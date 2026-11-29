@@ -1,11 +1,10 @@
 import { motion } from 'motion/react'
 import { useEffect, useState } from 'react'
 import { BotAvatar } from '@/components/bots/BotAvatar'
-import { HorizonBelow } from '@/components/launch/Horizon'
+import { HorizonAbove, HorizonBelow } from '@/components/launch/Horizon'
 import { Button } from '@/components/ui/Button'
 import type { BotAvatar as Avatar } from '@/lib/api/types'
 import { useReducedEffectsMotion } from '@/lib/effectsMotion'
-import { HORIZON } from '@/lib/frameLight'
 
 // Who stands on the line, and how far from the window's centre.
 const CAST: { avatar: Avatar; at: number; size: number }[] = [
@@ -27,11 +26,7 @@ export function OnboardingWelcome({ onStart }: { onStart: () => void }) {
   }, [])
   return (
     <>
-      <div
-        aria-hidden
-        className="night pointer-events-none fixed inset-x-0 h-[72px] overflow-hidden"
-        style={{ top: `calc(${HORIZON * 100}% - 73px)` }}
-      >
+      <HorizonAbove>
         {CAST.map(({ avatar, at, size }, index) => (
           <motion.div
             key={avatar.shape}
@@ -44,9 +39,9 @@ export function OnboardingWelcome({ onStart }: { onStart: () => void }) {
             <BotAvatar avatar={avatar} size={size} live completion={String(Math.ceil((turn - index) / CAST.length))} />
           </motion.div>
         ))}
-      </div>
+      </HorizonAbove>
       <HorizonBelow>
-        <h1 className="text-[15px] text-ink-2">A personal AI on machines you own</h1>
+        <h1 className="mt-4 text-[15px] text-ink-2">A personal AI on machines you own</h1>
         <Button variant="primary" size="lg" autoFocus className="mt-7 px-6" onClick={onStart}>
           Get Started
         </Button>

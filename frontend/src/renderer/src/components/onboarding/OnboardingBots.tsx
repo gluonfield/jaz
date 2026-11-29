@@ -7,14 +7,16 @@ import type { Bot } from '@/lib/api/types'
 import { BOT_COLORS } from '@/lib/bots'
 import { useReducedEffectsMotion } from '@/lib/effectsMotion'
 
-// Where the bot's work comes from, and the way each piece takes to it, in the
-// stage's 440×170 space with the bot at its middle.
-const SOURCES: { icon: LucideIcon; at: [number, number]; path: string }[] = [
-  { icon: Mail, at: [54, 34], path: 'M 54 34 C 110 34, 150 56, 180 76' },
-  { icon: CalendarDays, at: [386, 34], path: 'M 386 34 C 330 34, 290 56, 260 76' },
-  { icon: FileText, at: [30, 128], path: 'M 30 128 C 90 128, 140 112, 180 96' },
-  { icon: MessageCircle, at: [410, 128], path: 'M 410 128 C 350 128, 300 112, 260 96' },
-]
+// Where the bot's work comes from, and the curve each piece takes from there
+// to the bot, in the stage's 440×170 space with the bot at its middle.
+const SOURCES = (
+  [
+    { icon: Mail, at: [54, 34], curve: '110 34, 150 56, 180 76' },
+    { icon: CalendarDays, at: [386, 34], curve: '330 34, 290 56, 260 76' },
+    { icon: FileText, at: [30, 128], curve: '90 128, 140 112, 180 96' },
+    { icon: MessageCircle, at: [410, 128], curve: '350 128, 300 112, 260 96' },
+  ] satisfies { icon: LucideIcon; at: [number, number]; curve: string }[]
+).map(({ curve, ...source }) => ({ ...source, path: `M ${source.at[0]} ${source.at[1]} C ${curve}` }))
 
 const BOT = 88
 // One piece of work takes two beats: a beat on its way in, a beat being done.
@@ -91,8 +93,8 @@ export function BotName({
           </motion.span>
         )}
         <motion.div
-          className="absolute left-1/2 top-1/2"
-          style={{ width: BOT, height: BOT, marginLeft: -BOT / 2, marginTop: -BOT / 2 }}
+          className="absolute left-1/2 top-1/2 -translate-1/2"
+          style={{ width: BOT, height: BOT }}
           initial={reduced ? false : { scale: 0.3, opacity: 0 }}
           animate={{ scale: 1, opacity: 1 }}
           transition={{ type: 'spring', bounce: 0.5, duration: 0.7 }}

@@ -29,12 +29,12 @@ import { OnboardingWelcome } from './OnboardingWelcome'
 const MEMORY_AGENT_PRIORITY = ['codex', 'claude', 'kimi', 'opencode', 'antigravity', 'grok']
 
 // Granting Screen Recording makes macOS restart Jaz, so setup resumes on the
-// step it left.
+// step it left. A setup with no step saved has yet to begin.
 const STEP_KEY = 'jaz.onboarding.step'
 
-function savedStep(): SetupStep {
+function savedStep(): SetupStep | undefined {
   const value = window.localStorage.getItem(STEP_KEY)
-  return STEPS.find((step) => step === value) ?? STEPS[0]
+  return STEPS.find((step) => step === value)
 }
 
 // `?onboarding` pins the gate open so the flow can be iterated in a browser
@@ -44,8 +44,6 @@ const onboardingPreview = devPreview('onboarding') !== null
 export function OnboardingGate({ children }: { children: ReactNode }) {
   const isCloud = useIsCloud()
   const [preview, setPreview] = useState(onboardingPreview)
-  // A setup that has a step saved was already begun, and resumes there.
-  const [begun, setBegun] = useState(() => window.localStorage.getItem(STEP_KEY) !== null)
   const skipOnboarding = clientRuntime.windowKind === 'board' || isCloud || !clientRuntime.capabilities.localBackend
   const state = useQuery({ ...onboardingStateQuery, enabled: !preview && !skipOnboarding })
   const loadFull = !skipOnboarding && (preview || state.data?.completed === false || state.isError)
@@ -70,24 +68,13 @@ export function OnboardingGate({ children }: { children: ReactNode }) {
             text={onboarding.error.message}
           />
         </HorizonBelow>
-      ) : !onboarding.data ? null : begun ? (
+      ) : onboarding.data ? (
         <OnboardingScreen
           status={onboarding.data}
           onRefresh={() => void onboarding.refetch()}
-          onFinished={() => {
-            setPreview(false)
-            setBegun(false)
-          }}
+          onFinished={() => setPreview(false)}
         />
-      ) : (
-        <OnboardingWelcome
-          onStart={() => {
-            // The picker opens on three linked colours, unless a look was chosen.
-            if (isStockTheme()) setColorTheme({ colors: MAX_COLORS, harmony: 0 })
-            setBegun(true)
-          }}
-        />
-      )}
+      ) : null}
     </OnboardingShell>
   )
 }
@@ -123,7 +110,7 @@ function OnboardingScreen({
   }, [status])
 
   useEffect(() => {
-    window.localStorage.setItem(STEP_KEY, step)
+    if (step) window.localStorage.setItem(STEP_KEY, step)
   }, [step])
 
   const { loginJobs, trackLoginJob } = useACPLoginPolling(() => {
@@ -136,7 +123,7 @@ function OnboardingScreen({
     .filter((probe) => agentReady(probe, acpKeysByAgent[probe.agent] ?? ''))
     .map((probe) => probe.agent)
   const canContinue = readyAgents.length > 0
-  const position = STEPS.indexOf(step)
+  const position = STEPS.findIndex((name) => name === step)
 
   useEffect(() => {
     if (!canContinue && position > STEPS.indexOf('agents')) setStep('agents')
@@ -201,6 +188,17 @@ function OnboardingScreen({
 
   const next = STEPS.at(position + 1)
 
+  if (!step) {
+    return (
+      <OnboardingWelcome
+        onStart={() => {
+          // The picker opens on three linked colours, unless a look was chosen.
+          if (isStockTheme()) setColorTheme({ colors: MAX_COLORS, harmony: 0 })
+          setStep(STEPS[0])
+        }}
+      />
+    )
+  }
   return (
     <OnboardingStage
       step={step}

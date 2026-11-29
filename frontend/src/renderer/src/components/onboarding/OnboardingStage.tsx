@@ -63,7 +63,7 @@ export function OnboardingStage({
           ))}
         </div>
       </div>
-      <div className="h-[300px] shrink overflow-y-auto pt-7">
+      <div className="h-[324px] shrink overflow-y-auto pt-12">
         <AnimatePresence mode="wait">
           <motion.div
             key={step}

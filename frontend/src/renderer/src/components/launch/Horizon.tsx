@@ -41,6 +41,20 @@ export function HorizonBelow({ children }: { children: ReactNode }) {
   )
 }
 
+// What stands on the line: it is cut off at the line, so it can rise from
+// behind it. It does not hold the stage; what is under the line does.
+export function HorizonAbove({ children }: { children: ReactNode }) {
+  return (
+    <div
+      aria-hidden
+      className="night pointer-events-none fixed inset-x-0 top-0 overflow-hidden"
+      style={{ bottom: `calc(${(1 - HORIZON) * 100}% + 1px)` }}
+    >
+      {children}
+    </div>
+  )
+}
+
 // A wait: under the line where the stage is up, and otherwise late and quiet
 // in the page, without raising the stage for it.
 export function HorizonStatus({ children }: { children: ReactNode }) {
