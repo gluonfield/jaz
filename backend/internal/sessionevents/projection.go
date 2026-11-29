@@ -333,6 +333,14 @@ func StorageCoalesceKey(event Event) string {
 	if event.Type == TypeArtifact {
 		return event.ProjectionKey
 	}
+	if event.Type == TypeVoiceMessage {
+		if event.ProjectionKey != "" {
+			return event.ProjectionKey
+		}
+		if event.Voice != nil && event.Voice.CallID != "" && event.Voice.ID != "" {
+			return "voice:" + event.SessionID + ":" + event.Voice.CallID + ":" + event.Voice.ID
+		}
+	}
 	if event.Type == "acp_tool" && event.ACP != nil && event.ACP.ID != "" && len(event.ACP.ToolCalls) > 0 && event.ACP.ToolCalls[0].ID != "" {
 		return "acp_tool:" + event.ACP.ID + ":" + event.ACP.ToolCalls[0].ID
 	}

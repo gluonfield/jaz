@@ -112,6 +112,7 @@ func NewRoutes(deps routeDeps) server.Routes {
 		{Pattern: "GET /v1/settings/voice", Handler: http.HandlerFunc(deps.Voice.Settings)},
 		{Pattern: "PUT /v1/settings/voice", Handler: http.HandlerFunc(deps.Voice.Settings)},
 		{Pattern: "POST /v1/voice/connect", Handler: http.HandlerFunc(deps.Voice.Connect)},
+		{Pattern: "POST /v1/voice/prewarm", Handler: http.HandlerFunc(deps.Voice.Prewarm)},
 		{Pattern: "GET /v1/voice/desktop", Handler: http.HandlerFunc(deps.VoiceRelay.Desktop)},
 		{Pattern: "GET /v1/voice/claude/status", Handler: http.HandlerFunc(deps.VoiceRelay.Status)},
 		{Pattern: "GET /v1/sessions/{session}/voice/claude", Handler: http.HandlerFunc(deps.VoiceRelay.Call)},

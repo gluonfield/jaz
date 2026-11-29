@@ -44,7 +44,7 @@ func TestConnectUsesEachProviderContract(t *testing.T) {
 			store := &settingsStore{}
 			service := NewService(store, func(id string) (Credential, error) {
 				return Credential{Token: "secret-" + id, AccountID: "account"}, nil
-			}, nil, nil)
+			}, nil)
 			if _, err := service.SaveSettings(Settings{Agent: "openai", Provider: connection, Voice: map[string]string{ProviderOAuth: "ember", ProviderAPI: "quartz"}[connection]}); err != nil {
 				t.Fatal(err)
 			}
@@ -133,7 +133,7 @@ func TestExplicitProviderNeverFallsBack(t *testing.T) {
 			return Credential{}, errors.New("sign in")
 		}
 		return Credential{Token: "api"}, nil
-	}, nil, nil)
+	}, nil)
 	status, err := service.Settings()
 	if err != nil || status.Provider != ProviderAPI {
 		t.Fatalf("initial selection: %#v %v", status, err)
@@ -150,7 +150,7 @@ func TestExplicitProviderNeverFallsBack(t *testing.T) {
 func TestProviderErrorsDoNotExposeResponseSecrets(t *testing.T) {
 	service := NewService(&settingsStore{}, func(string) (Credential, error) {
 		return Credential{Token: "secret"}, nil
-	}, nil, nil)
+	}, nil)
 	for _, code := range []int{401, 403, 429, 500} {
 		service.client.Transport = roundTripFunc(func(*http.Request) (*http.Response, error) {
 			return &http.Response{StatusCode: code, Body: io.NopCloser(strings.NewReader("secret provider payload"))}, nil
@@ -169,7 +169,7 @@ func TestUnauthorizedRefreshesOnceAndPreservesTheSDPOffer(t *testing.T) {
 			refreshes++
 			return Credential{Token: "fresh", AccountID: "account"}, nil
 		}}, nil
-	}, nil, nil)
+	}, nil)
 	attempts := 0
 	var original []byte
 	service.client.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
@@ -202,7 +202,7 @@ func TestInvalidPersistedProviderCannotRouteCredentials(t *testing.T) {
 				t.Fatalf("resolved credentials for unknown provider %q", id)
 			}
 			return Credential{Token: "secret"}, nil
-		}, nil, nil)
+		}, nil)
 		service.client.Transport = roundTripFunc(func(*http.Request) (*http.Response, error) {
 			t.Fatal("invalid settings must be rejected before sending credentials")
 			return nil, nil
@@ -218,7 +218,7 @@ func TestVoiceSelectionPersistsAndRejectsAnotherProvidersCatalog(t *testing.T) {
 	store := &settingsStore{value: json.RawMessage(`{"agent":"openai","provider":"openai"}`)}
 	service := NewService(store, func(string) (Credential, error) {
 		return Credential{}, nil
-	}, nil, nil)
+	}, nil)
 	status, err := service.Settings()
 	if err != nil || status.Voice != "cove" {
 		t.Fatalf("existing selection: %#v %v", status, err)
@@ -255,7 +255,7 @@ func TestClaudeVoiceUsesClientAuthenticationAndModelSelection(t *testing.T) {
 			t.Fatal("Claude browser authentication must stay on the client")
 		}
 		return Credential{}, errors.New("unavailable")
-	}, nil, nil)
+	}, nil)
 	status, err := service.SaveSettings(Settings{Agent: "claude", Provider: ProviderClaude})
 	if err != nil || status.Voice != "buttery" {
 		t.Fatalf("Claude selection: %#v %v", status, err)
@@ -295,7 +295,7 @@ func TestConnectSkipsUnusedProviderProbes(t *testing.T) {
 	service := NewService(store, func(id string) (Credential, error) {
 		probed = append(probed, id)
 		return Credential{Token: "secret-" + id, AccountID: "account"}, nil
-	}, nil, nil)
+	}, nil)
 	service.client.Transport = roundTripFunc(func(*http.Request) (*http.Response, error) {
 		return &http.Response{StatusCode: 201, Body: io.NopCloser(strings.NewReader("v=0\r\nanswer"))}, nil
 	})
@@ -333,7 +333,7 @@ func TestConnectProactivelyRefreshesExpiringJWTWithout401RoundTrip(t *testing.T)
 				return Credential{Token: fresh, AccountID: "account"}, nil
 			},
 		}, nil
-	}, nil, nil)
+	}, nil)
 	service.now = func() time.Time { return now }
 	service.client.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		attempts++
@@ -347,5 +347,94 @@ func TestConnectProactivelyRefreshesExpiringJWTWithout401RoundTrip(t *testing.T)
 	}
 	if refreshes != 1 || attempts != 1 {
 		t.Fatalf("expected proactive refresh with 1 HTTP attempt, got refreshes=%d attempts=%d", refreshes, attempts)
+	}
+}
+
+func TestServiceConfiguresWarmHTTP2Pool(t *testing.T) {
+	service := NewService(&settingsStore{}, func(string) (Credential, error) {
+		return Credential{}, nil
+	}, nil)
+	transport, ok := service.client.Transport.(*http.Transport)
+	if !ok {
+		t.Fatalf("client.Transport = %T, want *http.Transport", service.client.Transport)
+	}
+	if !transport.ForceAttemptHTTP2 || transport.MaxIdleConnsPerHost < 4 || transport.IdleConnTimeout != 90*time.Second || transport.TLSHandshakeTimeout != 5*time.Second {
+		t.Fatalf("unexpected upstream transport config: h2=%v idlePerHost=%d idleTimeout=%v tlsTimeout=%v",
+			transport.ForceAttemptHTTP2, transport.MaxIdleConnsPerHost, transport.IdleConnTimeout, transport.TLSHandshakeTimeout)
+	}
+}
+
+func TestPrewarmRefreshesExpiringOAuthTokenOnlyWhenDue(t *testing.T) {
+	now := time.Unix(1_700_000_000, 0)
+	expiring := testJWT(now.Add(45 * time.Second))
+	fresh := testJWT(now.Add(10 * time.Minute))
+	current := expiring
+	refreshes := 0
+	store := &settingsStore{value: json.RawMessage(`{"agent":"openai","provider":"openai","voice":"cove"}`)}
+	service := NewService(store, func(string) (Credential, error) {
+		return Credential{
+			Token:     current,
+			AccountID: "account",
+			Refresh: func(context.Context) (Credential, error) {
+				refreshes++
+				current = fresh
+				return Credential{Token: fresh, AccountID: "account"}, nil
+			},
+		}, nil
+	}, nil)
+	service.now = func() time.Time { return now }
+
+	settings, err := service.Prewarm(context.Background())
+	if err != nil || settings.Provider != ProviderOAuth || settings.Voice != "cove" || refreshes != 1 {
+		t.Fatalf("first prewarm = %+v, refreshes=%d, err=%v", settings, refreshes, err)
+	}
+	if _, err := service.Prewarm(context.Background()); err != nil || refreshes != 1 {
+		t.Fatalf("second prewarm unexpectedly refreshed: refreshes=%d, err=%v", refreshes, err)
+	}
+}
+
+func TestNewOpenAIOfferEmitsSingleBoundedDeveloperStartupContext(t *testing.T) {
+	largeRole := strings.Repeat("Role detail line. ", 120)
+	var open []storage.Commitment
+	for i := range 8 {
+		open = append(open, storage.Commitment{ID: int64(i + 1), Status: "open", Request: strings.Repeat("Check status ", 20)})
+	}
+	briefing := buildStartupContext("Atlas", storage.Session{
+		ID:     "bot-1",
+		Title:  "Atlas",
+		Status: storage.StatusIdle,
+		Model:  "gpt-6.1-sol",
+		RuntimeRef: &storage.RuntimeRef{
+			Agent: "codex",
+		},
+	}, largeRole, open, storage.BotConversation{})
+	if len(briefing) > maxStartupContextBytes {
+		t.Fatalf("startup_context size = %d, want <= %d", len(briefing), maxStartupContextBytes)
+	}
+	if !strings.HasPrefix(briefing, "<startup_context>") || !strings.HasSuffix(briefing, "</startup_context>") {
+		t.Fatalf("startup_context missing envelope tags: %q", briefing)
+	}
+
+	offer, err := newOpenAIOffer(Settings{Agent: "openai", Provider: ProviderOAuth, Voice: "cove"}, startupContext{
+		instructions: "test instructions",
+		briefing:     briefing,
+	}, "v=0\r\noffer")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var payload struct {
+		Session struct {
+			InitialItems []voiceInputItem `json:"initial_items"`
+		} `json:"session"`
+	}
+	if err := json.Unmarshal(offer.body, &payload); err != nil {
+		t.Fatal(err)
+	}
+	if len(payload.Session.InitialItems) != 1 {
+		t.Fatalf("initial_items count = %d, want 1", len(payload.Session.InitialItems))
+	}
+	item := payload.Session.InitialItems[0]
+	if item.Role != "developer" || item.Content[0].Type != "input_text" || len(item.Content[0].Text) > maxStartupContextBytes {
+		t.Fatalf("unexpected initial item: %+v", item)
 	}
 }

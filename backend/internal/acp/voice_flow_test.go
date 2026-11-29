@@ -15,7 +15,6 @@ import (
 	"github.com/wins/jaz/backend/internal/httpapi/agentsessions"
 	httpsessions "github.com/wins/jaz/backend/internal/httpapi/sessions"
 	"github.com/wins/jaz/backend/internal/instructions"
-	"github.com/wins/jaz/backend/internal/memoryservice"
 	"github.com/wins/jaz/backend/internal/sessionevents"
 	"github.com/wins/jaz/backend/internal/settings"
 	"github.com/wins/jaz/backend/internal/transcript"
@@ -46,13 +45,6 @@ func TestVoiceClarificationKeepsTheAgentTurnAndDeliversRepliesBeforeIdle(t *test
 	if _, err := settings.SaveMemorySettings(store, settings.MemorySettings{Enabled: false}); err != nil {
 		t.Fatal(err)
 	}
-	docs := instructions.NewLocalFSStore(root, instructions.WithBotHomeResolver(bots.HomeResolver(store)))
-	service := live.NewService(store, func(string) (live.Credential, error) {
-		return live.Credential{Token: "fixture"}, nil
-	}, docs, memoryservice.New(nil, store, nil, ""))
-	if _, err := service.SaveSettings(live.Settings{Agent: "openai", Provider: live.ProviderOAuth}); err != nil {
-		t.Fatal(err)
-	}
 	originalTransport := http.DefaultTransport
 	t.Cleanup(func() { http.DefaultTransport = originalTransport })
 	http.DefaultTransport = voiceSessionTransport(func(r *http.Request) (*http.Response, error) {
@@ -66,6 +58,13 @@ func TestVoiceClarificationKeepsTheAgentTurnAndDeliversRepliesBeforeIdle(t *test
 		capture("session-builder", data)
 		return &http.Response{StatusCode: 201, Body: io.NopCloser(strings.NewReader("v=0\r\nanswer"))}, nil
 	})
+	docs := instructions.NewLocalFSStore(root, instructions.WithBotHomeResolver(bots.HomeResolver(store)))
+	service := live.NewService(store, func(string) (live.Credential, error) {
+		return live.Credential{Token: "fixture"}, nil
+	}, docs)
+	if _, err := service.SaveSettings(live.Settings{Agent: "openai", Provider: live.ProviderOAuth}); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := service.Connect(jaz.ctx, "v=0\r\noffer", "Current chat context: Voice Fixture", bot.ID); err != nil {
 		t.Fatal(err)
 	}

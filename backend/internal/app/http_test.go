@@ -115,6 +115,7 @@ func TestHTTPModuleProvidesRoute(t *testing.T) {
 	requireRoute(t, routes, "GET /v1/settings/voice")
 	requireRoute(t, routes, "PUT /v1/settings/voice")
 	requireRoute(t, routes, "POST /v1/voice/connect")
+	requireRoute(t, routes, "POST /v1/voice/prewarm")
 	requireRoute(t, routes, "POST /v1/sessions/{session}/voice/transcript")
 	requireRoute(t, routes, "GET /v1/cloud/status")
 	requireRoute(t, routes, "POST /v1/cloud/connect")

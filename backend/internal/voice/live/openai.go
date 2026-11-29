@@ -88,17 +88,7 @@ func voiceInput(startup startupContext) []voiceInputItem {
 	if startup.briefing == "" {
 		return nil
 	}
-	// Reserve 8 KiB for history and leave room in Codex's 8,192 estimated-token limit.
-	const startupTextBytes = 31 << 10
-	items := []voiceInputItem{voiceMessage("developer", "input_text", clip(startup.briefing, startupTextBytes-recentBotTextBytes))}
-	for _, line := range startup.history {
-		contentType := "input_text"
-		if line.role == "assistant" {
-			contentType = "output_text"
-		}
-		items = append(items, voiceMessage(line.role, contentType, line.text))
-	}
-	return items
+	return []voiceInputItem{voiceMessage("developer", "input_text", clip(startup.briefing, maxStartupContextBytes))}
 }
 
 func voiceMessage(role, contentType, text string) voiceInputItem {

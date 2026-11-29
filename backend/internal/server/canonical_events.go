@@ -3,7 +3,9 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
+	"time"
 
 	"github.com/wins/jaz/backend/internal/sessionevents"
 	"github.com/wins/jaz/backend/internal/storage"
@@ -65,14 +67,30 @@ func (s *Server) streamCanonicalEvents(w http.ResponseWriter, r *http.Request, s
 	if err := replay(head); err != nil || once {
 		return
 	}
-	for event := range notifications {
-		if event.Seq == 0 {
-			send(event)
-			continue
-		}
-		head, err := store.CanonicalEventHead(ctx, session.ID)
-		if err != nil || replay(head) != nil {
-			return
+	keepalive := s.sseKeepalive()
+	ticker := time.NewTicker(keepalive)
+	defer ticker.Stop()
+	for {
+		select {
+		case event, ok := <-notifications:
+			if !ok {
+				return
+			}
+			if event.Seq == 0 {
+				send(event)
+				ticker.Reset(keepalive)
+				continue
+			}
+			head, err := store.CanonicalEventHead(ctx, session.ID)
+			if err != nil || replay(head) != nil {
+				return
+			}
+			ticker.Reset(keepalive)
+		case <-ticker.C:
+			if _, err := fmt.Fprint(w, ": keepalive\n\n"); err != nil {
+				return
+			}
+			flusher.Flush()
 		}
 	}
 }

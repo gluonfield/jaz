@@ -7,11 +7,21 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/wins/jaz/backend/internal/sessionevents"
 	"github.com/wins/jaz/backend/internal/sessionview"
 	"github.com/wins/jaz/backend/internal/storage"
 )
+
+const defaultSSEKeepaliveInterval = 15 * time.Second
+
+func (s *Server) sseKeepalive() time.Duration {
+	if s.sseKeepaliveInterval > 0 {
+		return s.sseKeepaliveInterval
+	}
+	return defaultSSEKeepaliveInterval
+}
 
 func (s *Server) streamSessionEvents(w http.ResponseWriter, r *http.Request, sessionID string) {
 	if s.Events == nil {
@@ -79,20 +89,35 @@ func (s *Server) streamSessionEvents(w http.ResponseWriter, r *http.Request, ses
 	for _, event := range replay {
 		writeEventFrame(w, flusher, event, false)
 	}
-	for event := range events {
-		if event.Seq > 0 && event.Seq <= afterSeq {
-			continue
+	keepalive := s.sseKeepalive()
+	ticker := time.NewTicker(keepalive)
+	defer ticker.Stop()
+	for {
+		select {
+		case event, ok := <-events:
+			if !ok {
+				return
+			}
+			if event.Seq > 0 && event.Seq <= afterSeq {
+				continue
+			}
+			if event.Seq > afterSeq {
+				afterSeq = event.Seq
+			}
+			var visible bool
+			event, visible = storage.DisplayEvent(event)
+			if !visible {
+				continue
+			}
+			event = sessionevents.EnsureStatelessProjection(event)
+			writeEventFrame(w, flusher, event, false)
+			ticker.Reset(keepalive)
+		case <-ticker.C:
+			if _, err := fmt.Fprint(w, ": keepalive\n\n"); err != nil {
+				return
+			}
+			flusher.Flush()
 		}
-		if event.Seq > afterSeq {
-			afterSeq = event.Seq
-		}
-		var ok bool
-		event, ok = storage.DisplayEvent(event)
-		if !ok {
-			continue
-		}
-		event = sessionevents.EnsureStatelessProjection(event)
-		writeEventFrame(w, flusher, event, false)
 	}
 }
 

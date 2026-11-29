@@ -151,9 +151,10 @@ type Server struct {
 	acpAuthLoginJobs sync.Map
 	acpAuthProbes    acpAuthProbeCache
 	antigravityAuth  atomic.Pointer[acpAuthTurn]
-	worktreePruneMu  sync.Mutex
-	assetKeyOnce     sync.Once
-	assetKey         []byte
+	worktreePruneMu      sync.Mutex
+	assetKeyOnce         sync.Once
+	assetKey             []byte
+	sseKeepaliveInterval time.Duration
 }
 
 type sourceQueueStatsReader interface {

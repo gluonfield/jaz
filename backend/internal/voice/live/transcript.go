@@ -12,6 +12,7 @@ import (
 type TranscriptStore interface {
 	LoadSession(string) (storage.Session, error)
 	storage.SessionEventAppender
+	storage.VoiceDiagnosticStore
 }
 
 type Transcript struct {

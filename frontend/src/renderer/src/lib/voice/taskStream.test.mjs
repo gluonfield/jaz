@@ -438,4 +438,45 @@ describe('voice consumes the existing agent event stream', () => {
     expect(f.sent.filter((item) => item.speak).map((item) => item.text)).toEqual(['One deal: Park Place, at Lead.'])
     f.stream.stop()
   })
+
+  test('idle SSE reconnect and active-call window shifts never emit spurious context appends', async () => {
+    const f = fixture()
+    const callId = disk.messages[0].blocks.find((block) => block.type === 'voice_context').id
+    const base = {
+      ...structuredClone(disk),
+      session: { ...disk.session, status: 'idle', source_type: 'bot', title: 'Prime' },
+      acp_state: 'idle',
+      events: [
+        { seq: 10, session_id: disk.session.id, type: 'voice_message', at: '2026-11-29T10:00:00Z',
+          voice: { id: 'old-u', call_id: 'prior-call', role: 'user', text: 'Earlier question', at: '2026-11-29T10:00:00Z' } },
+        { seq: 11, session_id: disk.session.id, type: 'voice_message', at: '2026-11-29T10:00:01Z',
+          voice: { id: 'active-u', call_id: callId, role: 'user', text: 'Current call utterance', at: '2026-11-29T10:00:01Z' } },
+      ],
+      latest_event_seq: 11,
+    }
+    f.setRead(async () => structuredClone(base))
+    await f.stream.context()
+    f.stream.start()
+    const readsAfterStart = f.reads()
+    // Initial SSE open does not trigger a redundant refresh.
+    f.connect(true)
+    await tick()
+    expect(f.reads()).toBe(readsAfterStart)
+    expect(f.sent).toEqual([])
+
+    // Simulate an SSE drop + reconnect where active-call voice rows evicted the prior call's row from the paged window.
+    f.setRead(async () => ({
+      ...structuredClone(base),
+      events: [
+        { seq: 11, session_id: disk.session.id, type: 'voice_message', at: '2026-11-29T10:00:01Z',
+          voice: { id: 'active-u', call_id: callId, role: 'user', text: 'Current call utterance', at: '2026-11-29T10:00:01Z' } },
+      ],
+      latest_event_seq: 12,
+    }))
+    f.connect(false)
+    f.connect(true)
+    await f.stream.refresh()
+    expect(f.sent).toEqual([])
+    f.stream.stop()
+  })
 })

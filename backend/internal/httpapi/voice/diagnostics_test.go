@@ -14,7 +14,7 @@ import (
 	"github.com/wins/jaz/backend/internal/voice/live"
 )
 
-func TestDiagnosticsPreserveSeparateClientAndProviderClocks(t *testing.T) {
+func TestDiagnosticsPreserveSeparateClientAndProviderClocksOutOfSessionEvents(t *testing.T) {
 	store, err := sqlitestore.New(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -25,15 +25,16 @@ func TestDiagnosticsPreserveSeparateClientAndProviderClocks(t *testing.T) {
 		t.Fatal(err)
 	}
 	handler := NewHandler(nil, live.NewTranscript(store, sessionevents.New()))
-	record := live.Diagnostic{ID: "receipt", CallID: "call", Stage: "append_ack", RequestID: "delegation", EventID: "frame", SourceSeq: 7, At: time.Now().UTC().Add(-time.Second).Truncate(time.Millisecond), ElapsedMS: 321}
+	record := live.Diagnostic{
+		ID: "receipt", CallID: "call", Stage: "append_ack", RequestID: "delegation",
+		EventID: "frame", SourceSeq: 7, At: time.Now().UTC().Add(-time.Second).Truncate(time.Millisecond),
+		ElapsedMS: 321, Detail: "first",
+	}
 	start, end := 1234.0, 2345.0
 	record.ProviderStartMS, record.ProviderEndMS = &start, &end
-	for _, valid := range []bool{true, false} {
-		input := []live.Diagnostic{record}
-		if !valid {
-			input[0].CallID = ""
-		}
-		data, err := json.Marshal(input)
+	post := func(records []live.Diagnostic, want int) {
+		t.Helper()
+		data, err := json.Marshal(records)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -41,23 +42,28 @@ func TestDiagnosticsPreserveSeparateClientAndProviderClocks(t *testing.T) {
 		request.SetPathValue("session", session.ID)
 		response := httptest.NewRecorder()
 		handler.Diagnostics(response, request)
-		want := http.StatusNoContent
-		if !valid {
-			want = http.StatusBadRequest
-		}
 		if response.Code != want {
 			t.Fatalf("diagnostic HTTP %d, want %d: %s", response.Code, want, response.Body.String())
 		}
 	}
+	post([]live.Diagnostic{record}, http.StatusNoContent)
+	invalid := record
+	invalid.CallID = ""
+	post([]live.Diagnostic{invalid}, http.StatusBadRequest)
+	// Upserting the same (call_id, id) updates in place rather than duplicating.
+	record.Detail = "updated"
+	post([]live.Diagnostic{record}, http.StatusNoContent)
+
 	events, err := store.LoadSessionEvents(session.ID)
-	if err != nil || len(events) != 1 || events[0].Type != "voice_diagnostic" || events[0].Voice != nil || !events[0].At.After(record.At) {
-		t.Fatalf("diagnostic event = %#v, %v", events, err)
+	if err != nil || len(events) != 0 {
+		t.Fatalf("diagnostics polluted session_events: %#v, %v", events, err)
 	}
-	var got live.Diagnostic
-	if err := json.Unmarshal([]byte(events[0].Content), &got); err != nil {
-		t.Fatal(err)
+	stored, err := store.LoadVoiceDiagnostics(session.ID)
+	if err != nil || len(stored) != 1 {
+		t.Fatalf("stored diagnostics = %#v, %v", stored, err)
 	}
-	if got.ID != record.ID || got.CallID != record.CallID || got.RequestID != record.RequestID || got.EventID != record.EventID || got.SourceSeq != record.SourceSeq || !got.At.Equal(record.At) || got.ElapsedMS != 321 || *got.ProviderStartMS != start || *got.ProviderEndMS != end {
+	got := stored[0]
+	if got.ID != record.ID || got.CallID != record.CallID || got.RequestID != record.RequestID || got.EventID != record.EventID || got.SourceSeq != record.SourceSeq || !got.At.Equal(record.At) || !got.RecordedAt.After(record.At) || got.ElapsedMS != 321 || got.Detail != "updated" || got.ProviderStartMS == nil || *got.ProviderStartMS != start || got.ProviderEndMS == nil || *got.ProviderEndMS != end {
 		t.Fatalf("diagnostic clocks/identity changed: %#v", got)
 	}
 }

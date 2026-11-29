@@ -9,17 +9,13 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/gluonfield/jazmem/pkg/jazmem"
 	"github.com/wins/jaz/backend/internal/bots"
 	inststore "github.com/wins/jaz/backend/internal/instructions"
-	"github.com/wins/jaz/backend/internal/memoryservice"
 	"github.com/wins/jaz/backend/internal/sessionevents"
-	"github.com/wins/jaz/backend/internal/settings"
 	"github.com/wins/jaz/backend/internal/storage"
 	sqlitestore "github.com/wins/jaz/backend/internal/storage/sqlite"
 	"github.com/wins/jaz/backend/internal/voice/live"
@@ -38,24 +34,7 @@ func TestConnectBootstrapsSelectedBot(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer store.Close()
-	memory, err := jazmem.Open(jazmem.Config{Root: filepath.Join(root, "memory"), DBPath: filepath.Join(root, "memory.sqlite")})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer memory.Close()
-	docs := inststore.NewLocalFSStore(root, inststore.WithBotHomeResolver(bots.HomeResolver(store)))
-	service := live.NewService(store, func(string) (live.Credential, error) {
-		return live.Credential{Token: "fixture"}, nil
-	}, docs, memoryservice.New(memory, store, nil, ""))
-	spoken := live.NewTranscript(store, sessionevents.New())
-	handler := NewHandler(service, spoken)
-	for file, content := range map[string]string{
-		"LONG_TERM.md":  "A durable detail shared across Jaz.",
-		"SHORT_TERM.md": "A current project in Jaz memory.",
-		"daily/" + time.Now().Format("2006-01-02") + ".md": "A fresh daily update.",
-	} {
-		writeFixture(t, memory.Root(), file, content)
-	}
+
 	type textPart struct{ Type, Text string }
 	type item struct {
 		Type, Role string
@@ -91,6 +70,14 @@ func TestConnectBootstrapsSelectedBot(t *testing.T) {
 		}
 		return &http.Response{StatusCode: http.StatusCreated, Body: io.NopCloser(strings.NewReader(answer))}, nil
 	})
+
+	docs := inststore.NewLocalFSStore(root, inststore.WithBotHomeResolver(bots.HomeResolver(store)))
+	service := live.NewService(store, func(string) (live.Credential, error) {
+		return live.Credential{Token: "fixture"}, nil
+	}, docs)
+	spoken := live.NewTranscript(store, sessionevents.New())
+	handler := NewHandler(service, spoken)
+
 	for _, provider := range []string{live.ProviderOAuth, live.ProviderAPI} {
 		t.Run(provider, func(t *testing.T) {
 			if _, err := service.SaveSettings(live.Settings{Agent: "openai", Provider: provider}); err != nil {
@@ -114,10 +101,10 @@ func TestConnectBootstrapsSelectedBot(t *testing.T) {
 							t.Fatal(err)
 						}
 						writeFixture(t, input.RuntimeRef.Cwd, "BOTS.md", name+" coordinates the observatory.")
-						writeFixture(t, input.RuntimeRef.Cwd, "MEMORY.md", name+" remembers the telescope.")
+						writeFixture(t, input.RuntimeRef.Cwd, "MEMORY.md", name+" raw memory dump still said ChatGPT.")
 						seedBotVoiceHistory(t, store, spoken, session.ID, name)
 					}
-					connect := func(want string, memoryEnabled bool) {
+					connect := func(want string) {
 						t.Helper()
 						chatContext := "Current chat context (background only; earlier actions may already be complete):\nThread: " + name
 						body, err := json.Marshal(map[string]string{"session_id": session.ID, "sdp": "v=0\r\noffer", "context": chatContext})
@@ -132,6 +119,13 @@ func TestConnectBootstrapsSelectedBot(t *testing.T) {
 						if header := response.Header().Get("Server-Timing"); !strings.Contains(header, "voice_context;dur=") || !strings.Contains(header, "voice_upstream;dur=") {
 							t.Errorf("connect did not report startup durations: %q", header)
 						}
+						wantVoice := "cove"
+						if provider == live.ProviderAPI {
+							wantVoice = "marin"
+						}
+						if response.Header().Get("X-Jaz-Voice-Provider") != provider || response.Header().Get("X-Jaz-Voice-Name") != wantVoice {
+							t.Errorf("voice headers = (%q, %q), want (%q, %q)", response.Header().Get("X-Jaz-Voice-Provider"), response.Header().Get("X-Jaz-Voice-Name"), provider, wantVoice)
+						}
 						instructions := config.Instructions
 						items := config.Input
 						unexpected := config.InitialItems
@@ -141,17 +135,23 @@ func TestConnectBootstrapsSelectedBot(t *testing.T) {
 						if unexpected != nil {
 							t.Fatal("request mixed the public Live and Codex startup schemas")
 						}
-						if !strings.HasPrefix(instructions, "You are "+want+",") || !strings.Contains(instructions, `"I'm `+want+`."`) {
-							t.Errorf("voice instructions do not identify as %q", want)
-						}
-						for _, kept := range []string{"Jaz desktop app", "Jaz side browser", "Do not answer from these instructions: say you're checking, delegate the question"} {
-							if !strings.Contains(instructions, kept) {
-								t.Errorf("lost voice context or policy: %q", kept)
+						for _, required := range []string{
+							"## Identity",
+							"Your name is " + want + ".",
+							`"I'm ` + want + `."`,
+							"Never identify yourself as ChatGPT, Codex, or OpenAI.",
+							"## Call Boundary",
+							"Jaz desktop app",
+							"Jaz side browser",
+							"Do not answer from these instructions: say you're checking, delegate the question",
+						} {
+							if !strings.Contains(instructions, required) {
+								t.Errorf("voice instructions missing %q", required)
 							}
 						}
-						for _, private := range []string{"Private agent instructions.", "Private ACP text.", "Private internal turn."} {
+						for _, private := range []string{"Private agent instructions.", "Private ACP text.", "Private internal turn.", "raw memory dump"} {
 							if strings.Contains(wireBody, private) {
-								t.Errorf("private text reached the voice provider: %q", private)
+								t.Errorf("private or raw memory text reached the voice provider: %q", private)
 							}
 						}
 						if name == "ordinary" {
@@ -160,78 +160,78 @@ func TestConnectBootstrapsSelectedBot(t *testing.T) {
 							}
 							return
 						}
-						if len(items) == 0 || items[0].Role != "developer" || len(items[0].Content) != 1 {
-							t.Fatalf("missing developer briefing in startup items: %v", items)
-						}
-						if !strings.Contains(instructions, name+" coordinates the observatory.") {
-							t.Error("startup instructions are missing BOTS.md")
+						if len(items) != 1 || items[0].Type != "message" || items[0].Role != "developer" || len(items[0].Content) != 1 || items[0].Content[0].Type != "input_text" {
+							t.Fatalf("expected exactly 1 developer startup item and zero live turns, got: %#v", items)
 						}
 						briefing := items[0].Content[0].Text
+						if len(briefing) > 2500 {
+							t.Errorf("startup_context length = %d, want <= 2500", len(briefing))
+						}
+						if !strings.HasPrefix(briefing, "<startup_context>") || !strings.HasSuffix(briefing, "</startup_context>") {
+							t.Errorf("startup_context missing wrapper tags: %q", briefing)
+						}
 						for _, expected := range []string{
-							"This call continues the existing bot chat.",
-							"The spoken name for this call is \"" + want + "\"",
+							"You are " + want + ", on a live voice call in Jaz.",
+							"## Call Boundary",
+							"## Bot Role",
 							"Selected chat agent: antigravity.",
-							name + " remembers the telescope.",
+							name + " coordinates the observatory.",
+							"## Active Tasks",
 							name + " must check the mirrors.",
-							"Check the observatory schedule: completed",
+							"## Recent Conversation Background",
+							name + " typed question.",
+							name + " public reply.",
+							name + " spoken question.",
+							name + " spoken reply.",
+							name + " follow-up with no transcript.",
 						} {
 							if !strings.Contains(briefing, expected) {
-								t.Errorf("provider briefing missing %q", expected)
+								t.Errorf("startup_context missing %q:\n%s", expected, briefing)
 							}
 						}
-						var history []string
-						for _, item := range items {
-							wantType := "input_text"
-							if item.Role == "assistant" {
-								wantType = "output_text"
-							}
-							if item.Type != "message" || len(item.Content) != 1 || item.Content[0].Type != wantType {
-								t.Fatalf("invalid %s startup item: %v", item.Role, item)
-							}
-							if item.Role != "developer" {
-								history = append(history, item.Role+": "+item.Content[0].Text)
-							}
+						if strings.Count(briefing, name+" spoken question.") != 1 {
+							t.Errorf("voice_context duplicate was not collapsed in startup_context:\n%s", briefing)
 						}
-						if wantHistory := []string{
-							"user: " + name + " typed question.",
-							"assistant: " + name + " public reply.",
-							"user: " + name + " spoken question.",
-							"assistant: " + name + " spoken reply.",
-							"user: " + name + " follow-up with no transcript.",
-						}; !slices.Equal(history, wantHistory) {
-							t.Errorf("startup history = %v, want %v", history, wantHistory)
-						}
-						for _, horizon := range []string{"A durable detail", "A current project", "A fresh daily update"} {
-							if strings.Contains(briefing, horizon) != memoryEnabled {
-								t.Errorf("memory gate did not apply to %q", horizon)
-							}
-						}
-						if strings.Contains(briefing, "Old tool 0") {
-							t.Error("tool budget included the oldest activity at the expense of newer work")
+						if strings.Contains(briefing, "spoken partial") {
+							t.Errorf("superseded voice partial leaked into startup_context:\n%s", briefing)
 						}
 						if strings.Contains(wireBody, "Current chat context") || strings.Contains(instructions, "typed question.") ||
-							(name == "Second Bot" && strings.Contains(wireBody, "Prime remembers")) {
+							(name == "Second Bot" && strings.Contains(wireBody, "Prime coordinates")) {
 							t.Error("unrelated context reached the provider")
 						}
 					}
 					if name == "ordinary" {
-						connect("Jaz", true)
+						connect("Jaz")
 						return
 					}
-					connect(name, true)
+					connect(name)
 					if err := store.UpdateSessionTitle(session.ID, "Renamed "+name); err != nil {
 						t.Fatal(err)
 					}
-					if _, err := settings.SaveMemorySettings(store, settings.MemorySettings{Enabled: false}); err != nil {
-						t.Fatal(err)
-					}
-					connect("Renamed "+name, false)
-					if _, err := settings.SaveMemorySettings(store, settings.MemorySettings{Enabled: true}); err != nil {
-						t.Fatal(err)
-					}
+					connect("Renamed " + name)
 				})
 			}
 		})
+	}
+}
+
+func TestPrewarmReturnsVoiceHeaders(t *testing.T) {
+	store, err := sqlitestore.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	service := live.NewService(store, func(string) (live.Credential, error) {
+		return live.Credential{Token: "fixture", AccountID: "acct"}, nil
+	}, nil)
+	handler := NewHandler(service, nil)
+	response := httptest.NewRecorder()
+	handler.Prewarm(response, httptest.NewRequest(http.MethodPost, "/v1/voice/prewarm", nil))
+	if response.Code != http.StatusNoContent {
+		t.Fatalf("prewarm = %d: %s", response.Code, response.Body.String())
+	}
+	if response.Header().Get("X-Jaz-Voice-Provider") != live.ProviderOAuth || response.Header().Get("X-Jaz-Voice-Name") != "cove" {
+		t.Fatalf("prewarm headers = %v", response.Header())
 	}
 }
 
@@ -244,7 +244,7 @@ func TestConnectRejectsMissingThreadBeforeResolvingCredentials(t *testing.T) {
 	service := live.NewService(store, func(string) (live.Credential, error) {
 		t.Fatal("missing thread reached provider credentials")
 		return live.Credential{}, nil
-	}, nil, nil)
+	}, nil)
 	handler := NewHandler(service, nil)
 	response := httptest.NewRecorder()
 	handler.Connect(response, httptest.NewRequest(http.MethodPost, "/v1/voice/connect", strings.NewReader(`{"sdp":"v=0\r\noffer","session_id":"missing"}`)))
@@ -279,6 +279,12 @@ func seedBotVoiceHistory(t *testing.T, store *sqlitestore.Store, spoken *live.Tr
 		sessionevents.Event{Type: "acp_message", Content: "Private ACP text.", ACP: &sessionevents.ACPEvent{ID: id}},
 		sessionevents.Event{Type: "acp", ACP: &sessionevents.ACPEvent{ID: id, ToolCalls: tools}},
 	); err != nil {
+		t.Fatal(err)
+	}
+	// Simulate partial delta followed by final replacement on the same utterance ID.
+	if err := spoken.Append(id, []sessionevents.VoiceMessage{
+		{ID: "query", CallID: "previous", Role: "user", Text: name + " spoken partial", At: at.Add(2 * time.Second)},
+	}); err != nil {
 		t.Fatal(err)
 	}
 	if err := spoken.Append(id, []sessionevents.VoiceMessage{

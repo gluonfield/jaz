@@ -294,6 +294,60 @@ func TestStreamSessionEventsClearsRequestedGoalSnapshots(t *testing.T) {
 	}
 }
 
+func TestStreamSessionEventsEmitsKeepaliveDuringIdleAndResumesAfterSeq(t *testing.T) {
+	store, err := jsonstore.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, err := store.CreateSession(storage.CreateSession{Slug: "keepalive", Runtime: storage.RuntimeACP})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.AppendSessionEvents(session.ID,
+		sessionevents.Event{Type: "acp_message", Content: "old"},
+		sessionevents.Event{Type: "acp_message", Content: "resumed"},
+	); err != nil {
+		t.Fatal(err)
+	}
+	bus := sessionevents.New()
+	srv := &Server{Store: store, Events: bus, sseKeepaliveInterval: 15 * time.Millisecond}
+	httpServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		srv.streamSessionEvents(w, r, session.ID)
+	}))
+	t.Cleanup(httpServer.Close)
+
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, httpServer.URL+"?after_seq=1", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+
+	scanner := bufio.NewScanner(res.Body)
+	var sawResumed, sawKeepalive bool
+	for scanner.Scan() {
+		line := scanner.Text()
+		if strings.Contains(line, `"old"`) {
+			t.Fatalf("replayed event at or before after_seq: %s", line)
+		}
+		if strings.Contains(line, `"resumed"`) {
+			sawResumed = true
+		}
+		if line == ": keepalive" {
+			sawKeepalive = true
+		}
+		if sawResumed && sawKeepalive {
+			return
+		}
+	}
+	t.Fatalf("stream ended without resumed=%v keepalive=%v (err=%v)", sawResumed, sawKeepalive, scanner.Err())
+}
+
 func streamSessionEventsForTest(t *testing.T, srv *Server, sessionID, target, lastEventID, clientPlatform string) *httptest.ResponseRecorder {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())

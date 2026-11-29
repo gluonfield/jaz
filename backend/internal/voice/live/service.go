@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/wins/jaz/backend/internal/instructions"
-	"github.com/wins/jaz/backend/internal/memoryservice"
 	"github.com/wins/jaz/backend/internal/storage"
 )
 
@@ -36,7 +35,6 @@ type Service struct {
 	store        Store
 	credentials  Credentials
 	instructions instructions.Store
-	memory       *memoryservice.Service
 	client       *http.Client
 	now          func() time.Time
 }
@@ -45,6 +43,7 @@ type Connection struct {
 	SDP          string           `json:"sdp,omitempty"`
 	Instructions string           `json:"instructions,omitempty"`
 	Provider     string           `json:"provider"`
+	Voice        string           `json:"voice,omitempty"`
 	Model        string           `json:"model,omitempty"`
 	Timing       ConnectionTiming `json:"-"`
 }
@@ -53,18 +52,43 @@ type ConnectionTiming struct {
 	Context, Auth, Upstream time.Duration
 }
 
-func NewService(store Store, credentials Credentials, documents instructions.Store, memory *memoryservice.Service) *Service {
+func NewService(store Store, credentials Credentials, documents instructions.Store) *Service {
 	return &Service{
 		store:        store,
 		credentials:  credentials,
 		instructions: documents,
-		memory:       memory,
-		client:       &http.Client{Timeout: 30 * time.Second},
+		client:       newUpstreamClient(),
 		now:          time.Now,
 	}
 }
 
-const voiceInstructions = `You are %[1]s, the voice of this Jaz conversation. If asked who you are, answer "I'm %[1]s." If the bot is renamed, use the name supplied by the current chat identity update. You and the selected chat agent are one assistant. Handle ordinary conversation yourself and adapt your accent, language, tone, speaking pace, and reply length directly when asked, keeping the change for the rest of the call.
+func newUpstreamClient() *http.Client {
+	base, ok := http.DefaultTransport.(*http.Transport)
+	if !ok {
+		return &http.Client{Timeout: 30 * time.Second}
+	}
+	transport := base.Clone()
+	transport.ForceAttemptHTTP2 = true
+	transport.MaxIdleConns = 16
+	transport.MaxIdleConnsPerHost = 4
+	transport.IdleConnTimeout = 90 * time.Second
+	transport.TLSHandshakeTimeout = 5 * time.Second
+	transport.ExpectContinueTimeout = 1 * time.Second
+	return &http.Client{Timeout: 30 * time.Second, Transport: transport}
+}
+
+const voiceInstructions = `## Identity
+- Your name is %[1]s. You are the voice of this Jaz conversation.
+- If asked who you are, answer naturally as %[1]s (for example, "I'm %[1]s.").
+- Never identify yourself as ChatGPT, Codex, or OpenAI.
+- If the bot is renamed, use the name supplied by the current chat identity update.
+- You and the selected chat agent are one assistant ("I'll check that" — never refer to "the agent" or "the backend").
+- Handle ordinary conversation yourself and adapt your accent, language, tone, speaking pace, and reply length directly when asked, keeping the change for the rest of the call.
+
+## Call Boundary
+- A brand-new voice call just started. Supplied history, tasks, and startup context are passive background only.
+- Stay silent on connect until the caller speaks.
+- Never continue, reply to, or apologize for any prior message or previous call unless the caller brings it up.
 
 Speaking policy:
 - Lead with the result. Default to a gist of about 30 words: the verdict, then the one fact that matters most for what the user is working on, and a short offer to go deeper when more is worth hearing. Match their length, so a few words from them usually get a few words back. Go longer when they ask for detail or a walkthrough, or to relay every choice in an agent's question.
@@ -107,12 +131,32 @@ func (s *Service) Connect(ctx context.Context, sdp, chatContext, sessionID strin
 		return connection, err
 	}
 	connection.Provider = settings.Provider
+	connection.Voice = settings.Voice
 	if settings.Provider == ProviderClaude {
 		connection.Instructions = startup.prompt()
 		return connection, nil
 	}
 	connection.SDP, connection.Model, err = s.connectOpenAI(ctx, settings, startup, sdp, &connection.Timing)
 	return connection, err
+}
+
+func (s *Service) Prewarm(ctx context.Context) (Settings, error) {
+	settings, err := s.activeSettings()
+	if err != nil {
+		return Settings{}, err
+	}
+	if settings.Provider == ProviderOAuth {
+		credential, err := s.credentials(settings.Provider)
+		if err != nil {
+			return settings, fmt.Errorf("%w: %s", ErrUnavailable, err)
+		}
+		if credential.Refresh != nil && jwtExpiring(credential.Token, s.now(), 60*time.Second) {
+			if _, err := credential.Refresh(ctx); err != nil {
+				return settings, fmt.Errorf("%w: %s", ErrUnavailable, err)
+			}
+		}
+	}
+	return settings, nil
 }
 
 func (s *Service) prepare(ctx context.Context, sdp, chatContext, sessionID string) (startupContext, error) {

@@ -33,10 +33,11 @@ func (q *Queries) AdvanceSessionEventRevision(ctx context.Context, arg AdvanceSe
 
 const botChatPageStart = `-- name: BotChatPageStart :one
 SELECT CAST(COALESCE((
-  SELECT seq FROM session_events
+  SELECT MAX(seq) AS seq FROM session_events
   WHERE thread_id = ?1 AND seq < ?2
     AND (type IN ('room_message', 'voice_message', 'mcp_app', 'artifact', 'permission_request', 'loop_created', 'agent_switch')
       OR (type = 'bot_activity' AND json_extract(CASE WHEN json_valid(content) THEN content END, '$.kind') = 'unreachable'))
+  GROUP BY CASE WHEN projection_key <> '' THEN 'k:' || projection_key ELSE 's:' || CAST(seq AS TEXT) END
   ORDER BY seq DESC LIMIT 1 OFFSET ?3
 ), 0) AS INTEGER) AS seq
 `
@@ -57,10 +58,11 @@ func (q *Queries) BotChatPageStart(ctx context.Context, arg BotChatPageStartPara
 const botChatPageTarget = `-- name: BotChatPageTarget :one
 SELECT CAST(COALESCE(MIN(seq), 0) AS INTEGER) AS seq
 FROM (
-  SELECT seq FROM session_events
+  SELECT MAX(seq) AS seq FROM session_events
   WHERE thread_id = ?1
     AND (type IN ('room_message', 'voice_message', 'mcp_app', 'artifact', 'permission_request', 'loop_created', 'agent_switch')
       OR (type = 'bot_activity' AND json_extract(CASE WHEN json_valid(content) THEN content END, '$.kind') = 'unreachable'))
+  GROUP BY CASE WHEN projection_key <> '' THEN 'k:' || projection_key ELSE 's:' || CAST(seq AS TEXT) END
   ORDER BY seq DESC LIMIT ?2
 )
 `
@@ -582,20 +584,33 @@ func (q *Queries) ListOverviewEvents(ctx context.Context, threadID string) ([]Li
 }
 
 const listRecentBotConversationEvents = `-- name: ListRecentBotConversationEvents :many
+WITH ranked AS (
+  SELECT
+    type,
+    content,
+    created_at_ms,
+    seq,
+    ROW_NUMBER() OVER (
+      PARTITION BY CASE WHEN projection_key <> '' THEN 'k:' || projection_key ELSE 's:' || CAST(seq AS TEXT) END
+      ORDER BY seq DESC
+    ) AS rn
+  FROM session_events
+  WHERE thread_id = ?2 AND type IN ('room_message', 'voice_message')
+    AND (type = 'voice_message' OR (
+      json_extract(CASE WHEN json_valid(content) THEN content END, '$.speaker') = 'bot'
+      AND json_extract(CASE WHEN json_valid(content) THEN content END, '$.bot_id') = thread_id
+    ))
+)
 SELECT type, content, created_at_ms
-FROM session_events
-WHERE thread_id = ?1 AND type IN ('room_message', 'voice_message')
-  AND (type = 'voice_message' OR (
-    json_extract(CASE WHEN json_valid(content) THEN content END, '$.speaker') = 'bot'
-    AND json_extract(CASE WHEN json_valid(content) THEN content END, '$.bot_id') = thread_id
-  ))
+FROM ranked
+WHERE rn = 1
 ORDER BY seq DESC
-LIMIT ?2
+LIMIT ?1
 `
 
 type ListRecentBotConversationEventsParams struct {
-	ThreadID   string `json:"thread_id"`
 	LimitCount int64  `json:"limit_count"`
+	ThreadID   string `json:"thread_id"`
 }
 
 type ListRecentBotConversationEventsRow struct {
@@ -605,7 +620,7 @@ type ListRecentBotConversationEventsRow struct {
 }
 
 func (q *Queries) ListRecentBotConversationEvents(ctx context.Context, arg ListRecentBotConversationEventsParams) ([]ListRecentBotConversationEventsRow, error) {
-	rows, err := q.db.QueryContext(ctx, listRecentBotConversationEvents, arg.ThreadID, arg.LimitCount)
+	rows, err := q.db.QueryContext(ctx, listRecentBotConversationEvents, arg.LimitCount, arg.ThreadID)
 	if err != nil {
 		return nil, err
 	}

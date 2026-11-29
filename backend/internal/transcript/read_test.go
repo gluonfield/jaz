@@ -3,7 +3,6 @@ package transcript
 import (
 	"context"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
@@ -40,8 +39,12 @@ func TestLoadPreservesSpeechAndKeepsVoiceDiagnosticsInStorage(t *testing.T) {
 		t.Fatalf("voice transcript = %#v", view.Page.Events)
 	}
 	stored, err := store.LoadSessionEvents(session.ID)
-	if err != nil || len(stored) != 2 || stored[0].Type != "voice_diagnostic" || !strings.Contains(stored[0].Content, "append_ack") {
-		t.Fatalf("stored diagnostics = %#v, %v", stored, err)
+	if err != nil || len(stored) != 1 || stored[0].Type != sessionevents.TypeVoiceMessage {
+		t.Fatalf("voice diagnostics polluted session_events: %#v, %v", stored, err)
+	}
+	diagnostics, err := store.LoadVoiceDiagnostics(session.ID)
+	if err != nil || len(diagnostics) != 1 || diagnostics[0].Stage != "append_ack" {
+		t.Fatalf("stored diagnostics = %#v, %v", diagnostics, err)
 	}
 }
 

@@ -2,7 +2,7 @@ import type { SessionEvent, SessionMessages } from '@/lib/api/types'
 import { coalesceSessionEvents, mergeSessionEvent } from '@/lib/sessionEvents'
 import { taskFinished, voiceAgentRunning, voiceReplyChunks, voiceTaskActivity, voiceTaskUpdate, type VoiceTask } from '@/lib/voice/delegation'
 import { voiceQuestion } from '@/lib/voice/question'
-import { voiceChatContext, voiceToolContext } from '@/lib/voice/transcript'
+import { voiceChatContext, voiceReplies, voiceThreadEvents, voiceToolContext } from '@/lib/voice/transcript'
 import type { VoiceWorkActivity } from '@shared/voice'
 
 type Source = {
@@ -18,7 +18,10 @@ export class VoiceTaskStream {
   private reading?: Promise<void>
   private dirty = false
   private stopped = false
+  private disconnected = false
   private lastContext = ''
+  private lastMessageSeq = 0
+  private lastReplySeq = 0
   private lastTools = ''
   private status?: { activity: VoiceWorkActivity; error: string }
   private retry?: ReturnType<typeof setTimeout>
@@ -34,7 +37,10 @@ export class VoiceTaskStream {
   async context() {
     this.snapshot = await this.source.read()
     this.snapshot.events = coalesceSessionEvents(this.snapshot.events)
-    this.lastContext = voiceChatContext(this.snapshot)
+    this.lastContext = voiceChatContext(this.snapshot, this.callId)
+    const cursors = this.externalCursors(this.snapshot)
+    this.lastMessageSeq = cursors.messageSeq
+    this.lastReplySeq = cursors.replySeq
     this.lastTools = voiceToolContext(this.snapshot)
     return this.lastContext
   }
@@ -66,8 +72,12 @@ export class VoiceTaskStream {
       }
     }, (connected) => {
       if (connected) {
-        void this.refresh()
+        if (this.disconnected) {
+          this.disconnected = false
+          void this.refresh()
+        }
       } else if (!this.stopped) {
+        this.disconnected = true
         this.publish('Reconnecting to agent updates…')
       }
     })
@@ -154,6 +164,9 @@ export class VoiceTaskStream {
       const finished = taskFinished(update)
       const chunks = !finished || update.state === 'completed' ? voiceReplyChunks(task, snapshot) : []
       for (const chunk of chunks) {
+        if (chunk.seq) {
+          this.lastReplySeq = Math.max(this.lastReplySeq, chunk.seq)
+        }
         this.append(chunk.text, true, task.delegationId, chunk.seq)
       }
       const progress = `${update.state}:${update.text}`
@@ -173,17 +186,40 @@ export class VoiceTaskStream {
     }
     if (!this.tasks.length && snapshot.session.source_type === 'bot' && this.completedTask) {
       for (const chunk of voiceReplyChunks(this.completedTask, snapshot)) {
+        if (chunk.seq) {
+          this.lastReplySeq = Math.max(this.lastReplySeq, chunk.seq)
+        }
         this.append(chunk.text, true, this.completedTask.delegationId, chunk.seq)
       }
     }
     this.publish()
     if (!this.tasks.length && !voiceAgentRunning(snapshot)) {
       const context = voiceChatContext(snapshot, this.callId)
-      if (context !== this.lastContext) {
+      const cursors = this.externalCursors(snapshot)
+      const hasNewExternal = cursors.messageSeq > this.lastMessageSeq || cursors.replySeq > this.lastReplySeq
+      this.lastMessageSeq = Math.max(this.lastMessageSeq, cursors.messageSeq)
+      this.lastReplySeq = Math.max(this.lastReplySeq, cursors.replySeq)
+      if (hasNewExternal && context !== this.lastContext) {
         this.append(context, false)
-        this.lastContext = context
       }
+      this.lastContext = context
     }
+  }
+
+  private externalCursors(snapshot: SessionMessages): { messageSeq: number; replySeq: number } {
+    let messageSeq = 0
+    for (const message of snapshot.messages) {
+      if ((message.role !== 'user' && message.role !== 'assistant') ||
+        message.blocks?.some((block) => block.type === 'voice_context' && block.id === this.callId)) {
+        continue
+      }
+      messageSeq = Math.max(messageSeq, message.seq)
+    }
+    let replySeq = 0
+    for (const { event } of voiceReplies(snapshot, voiceThreadEvents(snapshot))) {
+      replySeq = Math.max(replySeq, event.seq ?? 0)
+    }
+    return { messageSeq, replySeq }
   }
 
   private publish(error = '') {

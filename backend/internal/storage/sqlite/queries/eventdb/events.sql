@@ -136,21 +136,35 @@ LIMIT sqlc.arg(limit_count);
 -- name: BotChatPageTarget :one
 SELECT CAST(COALESCE(MIN(seq), 0) AS INTEGER) AS seq
 FROM (
-  SELECT seq FROM session_events
+  SELECT MAX(seq) AS seq FROM session_events
   WHERE thread_id = sqlc.arg(thread_id)
     AND (type IN ('room_message', 'voice_message', 'mcp_app', 'artifact', 'permission_request', 'loop_created', 'agent_switch')
       OR (type = 'bot_activity' AND json_extract(CASE WHEN json_valid(content) THEN content END, '$.kind') = 'unreachable'))
+  GROUP BY CASE WHEN projection_key <> '' THEN 'k:' || projection_key ELSE 's:' || CAST(seq AS TEXT) END
   ORDER BY seq DESC LIMIT sqlc.arg(turns)
 );
 
 -- name: ListRecentBotConversationEvents :many
+WITH ranked AS (
+  SELECT
+    type,
+    content,
+    created_at_ms,
+    seq,
+    ROW_NUMBER() OVER (
+      PARTITION BY CASE WHEN projection_key <> '' THEN 'k:' || projection_key ELSE 's:' || CAST(seq AS TEXT) END
+      ORDER BY seq DESC
+    ) AS rn
+  FROM session_events
+  WHERE thread_id = sqlc.arg(thread_id) AND type IN ('room_message', 'voice_message')
+    AND (type = 'voice_message' OR (
+      json_extract(CASE WHEN json_valid(content) THEN content END, '$.speaker') = 'bot'
+      AND json_extract(CASE WHEN json_valid(content) THEN content END, '$.bot_id') = thread_id
+    ))
+)
 SELECT type, content, created_at_ms
-FROM session_events
-WHERE thread_id = sqlc.arg(thread_id) AND type IN ('room_message', 'voice_message')
-  AND (type = 'voice_message' OR (
-    json_extract(CASE WHEN json_valid(content) THEN content END, '$.speaker') = 'bot'
-    AND json_extract(CASE WHEN json_valid(content) THEN content END, '$.bot_id') = thread_id
-  ))
+FROM ranked
+WHERE rn = 1
 ORDER BY seq DESC
 LIMIT sqlc.arg(limit_count);
 
@@ -165,10 +179,11 @@ LIMIT sqlc.arg(limit_count);
 
 -- name: BotChatPageStart :one
 SELECT CAST(COALESCE((
-  SELECT seq FROM session_events
+  SELECT MAX(seq) AS seq FROM session_events
   WHERE thread_id = sqlc.arg(thread_id) AND seq < sqlc.arg(before_seq)
     AND (type IN ('room_message', 'voice_message', 'mcp_app', 'artifact', 'permission_request', 'loop_created', 'agent_switch')
       OR (type = 'bot_activity' AND json_extract(CASE WHEN json_valid(content) THEN content END, '$.kind') = 'unreachable'))
+  GROUP BY CASE WHEN projection_key <> '' THEN 'k:' || projection_key ELSE 's:' || CAST(seq AS TEXT) END
   ORDER BY seq DESC LIMIT 1 OFFSET sqlc.arg(turns)
 ), 0) AS INTEGER) AS seq;
 
