@@ -642,44 +642,6 @@ func (q *Queries) ListRecentBotConversationEvents(ctx context.Context, arg ListR
 	return items, nil
 }
 
-const listRecentBotToolSnapshots = `-- name: ListRecentBotToolSnapshots :many
-SELECT CAST(json_extract(acp, '$.tool_calls') AS TEXT) AS tools
-FROM session_events
-WHERE thread_id = ?1 AND type = 'acp'
-  AND json_extract(CASE WHEN json_valid(acp) THEN acp END, '$.id') = thread_id
-  AND json_array_length(CASE WHEN json_valid(acp) THEN acp END, '$.tool_calls') > 0
-ORDER BY seq DESC
-LIMIT ?2
-`
-
-type ListRecentBotToolSnapshotsParams struct {
-	ThreadID   string `json:"thread_id"`
-	LimitCount int64  `json:"limit_count"`
-}
-
-func (q *Queries) ListRecentBotToolSnapshots(ctx context.Context, arg ListRecentBotToolSnapshotsParams) ([]string, error) {
-	rows, err := q.db.QueryContext(ctx, listRecentBotToolSnapshots, arg.ThreadID, arg.LimitCount)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []string{}
-	for rows.Next() {
-		var tools string
-		if err := rows.Scan(&tools); err != nil {
-			return nil, err
-		}
-		items = append(items, tools)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listSessionEventCompactionPage = `-- name: ListSessionEventCompactionPage :many
 SELECT
   thread_id,

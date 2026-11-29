@@ -3,9 +3,7 @@ package server
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
-	"time"
 
 	"github.com/wins/jaz/backend/internal/sessionevents"
 	"github.com/wins/jaz/backend/internal/storage"
@@ -46,51 +44,41 @@ func (s *Server) streamCanonicalEvents(w http.ResponseWriter, r *http.Request, s
 		return
 	}
 	startThreadEventStream(w, flusher)
-	send := func(event sessionevents.Event) {
+	send := func(event sessionevents.Event) bool {
 		if visible, ok := storage.DisplayEvent(event); ok {
 			writeEventFrame(w, flusher, sessionevents.EnsureStatelessProjection(visible), true)
+			return true
 		}
+		return false
 	}
-	replay := func(head int64) error {
+	replay := func(head int64) (bool, error) {
+		wrote := false
 		for cursor < head {
 			batch, end, err := store.LoadCanonicalEvents(ctx, session.ID, cursor, head)
 			if err != nil {
-				return err
+				return wrote, err
 			}
 			for _, event := range batch {
-				send(event)
+				if send(event) {
+					wrote = true
+				}
 			}
 			cursor = end
 		}
-		return nil
+		return wrote, nil
 	}
-	if err := replay(head); err != nil || once {
+	if _, err := replay(head); err != nil || once {
 		return
 	}
-	keepalive := s.sseKeepalive()
-	ticker := time.NewTicker(keepalive)
-	defer ticker.Stop()
-	for {
-		select {
-		case event, ok := <-notifications:
-			if !ok {
-				return
-			}
-			if event.Seq == 0 {
-				send(event)
-				ticker.Reset(keepalive)
-				continue
-			}
-			head, err := store.CanonicalEventHead(ctx, session.ID)
-			if err != nil || replay(head) != nil {
-				return
-			}
-			ticker.Reset(keepalive)
-		case <-ticker.C:
-			if _, err := fmt.Fprint(w, ": keepalive\n\n"); err != nil {
-				return
-			}
-			flusher.Flush()
+	streamWithKeepalive(w, flusher, s.sseKeepalive(), notifications, func(event sessionevents.Event) (bool, bool) {
+		if event.Seq == 0 {
+			return send(event), true
 		}
-	}
+		head, err := store.CanonicalEventHead(ctx, session.ID)
+		if err != nil {
+			return false, false
+		}
+		wrote, err := replay(head)
+		return wrote, err == nil
+	})
 }

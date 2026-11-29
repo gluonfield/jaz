@@ -339,6 +339,7 @@ describe('voice consumes the existing agent event stream', () => {
     const spoken = f.sent.filter((item) => item.speak).map((item) => item.text).join('')
     expect(spoken).toContain('cancelled')
     expect(spoken).not.toContain('incomplete')
+    expect(f.sent.some((item) => item.text.includes('incomplete'))).toBe(false)
     expect(spoken).not.toContain('private')
     expect(spoken).not.toContain('child answer')
     f.stream.stop()

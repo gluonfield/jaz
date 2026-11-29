@@ -49,9 +49,8 @@ type TranscriptPageReader interface {
 }
 
 type BotConversation struct {
-	Messages  []Message
-	Events    []sessionevents.Event
-	ToolCalls []sessionevents.ACPToolCall
+	Messages []Message
+	Events   []sessionevents.Event
 }
 
 type TranscriptSessions struct {

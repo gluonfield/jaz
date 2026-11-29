@@ -37,10 +37,7 @@ export class VoiceTaskStream {
   async context() {
     this.snapshot = await this.source.read()
     this.snapshot.events = coalesceSessionEvents(this.snapshot.events)
-    this.lastContext = voiceChatContext(this.snapshot, this.callId)
-    const cursors = this.externalCursors(this.snapshot)
-    this.lastMessageSeq = cursors.messageSeq
-    this.lastReplySeq = cursors.replySeq
+    this.lastContext = this.syncIdleContext(this.snapshot)
     this.lastTools = voiceToolContext(this.snapshot)
     return this.lastContext
   }
@@ -159,14 +156,12 @@ export class VoiceTaskStream {
       this.append(tools, false)
       this.lastTools = tools
     }
+    const handledTasks = tasks.length > 0
     for (const task of [...tasks]) {
       const update = voiceTaskUpdate(task, snapshot)
       const finished = taskFinished(update)
       const chunks = !finished || update.state === 'completed' ? voiceReplyChunks(task, snapshot) : []
       for (const chunk of chunks) {
-        if (chunk.seq) {
-          this.lastReplySeq = Math.max(this.lastReplySeq, chunk.seq)
-        }
         this.append(chunk.text, true, task.delegationId, chunk.seq)
       }
       const progress = `${update.state}:${update.text}`
@@ -184,26 +179,35 @@ export class VoiceTaskStream {
         this.tasks.splice(this.tasks.indexOf(task), 1)
       }
     }
+    let deliveredLateReply = false
     if (!this.tasks.length && snapshot.session.source_type === 'bot' && this.completedTask) {
       for (const chunk of voiceReplyChunks(this.completedTask, snapshot)) {
-        if (chunk.seq) {
-          this.lastReplySeq = Math.max(this.lastReplySeq, chunk.seq)
-        }
+        deliveredLateReply = true
         this.append(chunk.text, true, this.completedTask.delegationId, chunk.seq)
       }
     }
     this.publish()
+    if (handledTasks || deliveredLateReply) {
+      if (!this.tasks.length && !voiceAgentRunning(snapshot)) {
+        this.lastContext = this.syncIdleContext(snapshot)
+      }
+      return
+    }
     if (!this.tasks.length && !voiceAgentRunning(snapshot)) {
-      const context = voiceChatContext(snapshot, this.callId)
       const cursors = this.externalCursors(snapshot)
       const hasNewExternal = cursors.messageSeq > this.lastMessageSeq || cursors.replySeq > this.lastReplySeq
-      this.lastMessageSeq = Math.max(this.lastMessageSeq, cursors.messageSeq)
-      this.lastReplySeq = Math.max(this.lastReplySeq, cursors.replySeq)
+      const context = this.syncIdleContext(snapshot, cursors)
       if (hasNewExternal && context !== this.lastContext) {
         this.append(context, false)
       }
       this.lastContext = context
     }
+  }
+
+  private syncIdleContext(snapshot: SessionMessages, cursors = this.externalCursors(snapshot)): string {
+    this.lastMessageSeq = Math.max(this.lastMessageSeq, cursors.messageSeq)
+    this.lastReplySeq = Math.max(this.lastReplySeq, cursors.replySeq)
+    return voiceChatContext(snapshot, this.callId)
   }
 
   private externalCursors(snapshot: SessionMessages): { messageSeq: number; replySeq: number } {

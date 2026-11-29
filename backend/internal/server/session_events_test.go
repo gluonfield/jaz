@@ -329,6 +329,22 @@ func TestStreamSessionEventsEmitsKeepaliveDuringIdleAndResumesAfterSeq(t *testin
 	defer res.Body.Close()
 
 	scanner := bufio.NewScanner(res.Body)
+	// Publish hidden events faster than the keepalive interval to ensure they
+	// never reset or starve the heartbeat timer.
+	stopHidden := make(chan struct{})
+	defer close(stopHidden)
+	go func() {
+		t := time.NewTicker(5 * time.Millisecond)
+		defer t.Stop()
+		for {
+			select {
+			case <-stopHidden:
+				return
+			case <-t.C:
+				bus.Publish(sessionevents.Event{SessionID: session.ID, Type: sessionevents.TypeVoiceDiagnostic, Content: "{}"})
+			}
+		}
+	}()
 	var sawResumed, sawKeepalive bool
 	for scanner.Scan() {
 		line := scanner.Text()

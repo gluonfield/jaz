@@ -3,8 +3,6 @@ package sqlite
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
-	"slices"
 
 	"github.com/wins/jaz/backend/internal/sessionevents"
 	"github.com/wins/jaz/backend/internal/storage"
@@ -34,8 +32,7 @@ func (s *Store) LoadBotConversation(ctx context.Context, id string, limit int) (
 		result.Messages = append(result.Messages, message)
 	}
 
-	queries := eventdb.New(tx)
-	events, err := queries.ListRecentBotConversationEvents(ctx, eventdb.ListRecentBotConversationEventsParams{
+	events, err := eventdb.New(tx).ListRecentBotConversationEvents(ctx, eventdb.ListRecentBotConversationEventsParams{
 		ThreadID: id, LimitCount: int64(limit),
 	})
 	if err != nil {
@@ -45,21 +42,6 @@ func (s *Store) LoadBotConversation(ctx context.Context, id string, limit int) (
 		event := sessionevents.Event{Type: row.Type, Content: row.Content, At: msToTime(row.CreatedAtMs)}
 		event.NormalizePayload()
 		result.Events = append(result.Events, event)
-	}
-
-	snapshots, err := queries.ListRecentBotToolSnapshots(ctx, eventdb.ListRecentBotToolSnapshotsParams{
-		ThreadID: id, LimitCount: int64(limit),
-	})
-	if err != nil {
-		return result, err
-	}
-	for _, snapshot := range snapshots {
-		var calls []sessionevents.ACPToolCall
-		if err := json.Unmarshal([]byte(snapshot), &calls); err != nil {
-			return result, err
-		}
-		slices.Reverse(calls)
-		result.ToolCalls = append(result.ToolCalls, calls...)
 	}
 	return result, tx.Commit()
 }

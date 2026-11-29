@@ -3,7 +3,6 @@ package voice
 import (
 	"bytes"
 	"encoding/json"
-	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -262,22 +261,15 @@ func seedBotVoiceHistory(t *testing.T, store *sqlitestore.Store, spoken *live.Tr
 	if err := store.AppendMessageRecords(id,
 		storage.Message{Role: "user", FromUser: true, Content: name + " typed question.", CreatedAt: at},
 		storage.Message{Role: "user", Content: "Private internal turn.", CreatedAt: at},
-		storage.Message{Role: "user", FromUser: true, Content: name + " spoken question.", CreatedAt: at.Add(2 * time.Second), Blocks: []storage.Block{{Type: storage.BlockTypeVoiceContext, ID: "previous"}}},
+		storage.Message{Role: "user", FromUser: true, Content: name + " spoken question", CreatedAt: at.Add(2 * time.Second), Blocks: []storage.Block{{Type: storage.BlockTypeVoiceContext, ID: "previous"}}},
 		storage.Message{Role: "user", FromUser: true, Content: name + " follow-up with no transcript.", CreatedAt: at.Add(4 * time.Second), Blocks: []storage.Block{{Type: storage.BlockTypeVoiceContext, ID: "previous"}}},
 	); err != nil {
 		t.Fatal(err)
 	}
-	var tools []sessionevents.ACPToolCall
-	for i := range 7 {
-		label := fmt.Sprintf("Old tool %d", i)
-		tools = append(tools, sessionevents.ACPToolCall{ID: label, Title: label + strings.Repeat(" detail", 36), Status: "completed"})
-	}
-	tools = append(tools, sessionevents.ACPToolCall{ID: "fixture", Title: "Check the observatory schedule", Status: "completed"})
 	if err := store.AppendSessionEvents(id,
 		sessionevents.Event{Type: sessionevents.TypeRoomMessage, At: at.Add(time.Second),
 			RoomMessage: &sessionevents.RoomMessageEvent{Speaker: "bot", BotID: id, Text: name + " public reply."}},
 		sessionevents.Event{Type: "acp_message", Content: "Private ACP text.", ACP: &sessionevents.ACPEvent{ID: id}},
-		sessionevents.Event{Type: "acp", ACP: &sessionevents.ACPEvent{ID: id, ToolCalls: tools}},
 	); err != nil {
 		t.Fatal(err)
 	}

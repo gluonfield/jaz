@@ -89,29 +89,44 @@ func (s *Server) streamSessionEvents(w http.ResponseWriter, r *http.Request, ses
 	for _, event := range replay {
 		writeEventFrame(w, flusher, event, false)
 	}
-	keepalive := s.sseKeepalive()
-	ticker := time.NewTicker(keepalive)
+	streamWithKeepalive(w, flusher, s.sseKeepalive(), events, func(event sessionevents.Event) (bool, bool) {
+		if event.Seq > 0 && event.Seq <= afterSeq {
+			return false, true
+		}
+		if event.Seq > afterSeq {
+			afterSeq = event.Seq
+		}
+		visible, ok := storage.DisplayEvent(event)
+		if !ok {
+			return false, true
+		}
+		writeEventFrame(w, flusher, sessionevents.EnsureStatelessProjection(visible), false)
+		return true, true
+	})
+}
+
+func streamWithKeepalive(
+	w http.ResponseWriter,
+	flusher http.Flusher,
+	interval time.Duration,
+	events <-chan sessionevents.Event,
+	handle func(sessionevents.Event) (wrote, ok bool),
+) {
+	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	for {
 		select {
-		case event, ok := <-events:
+		case event, open := <-events:
+			if !open {
+				return
+			}
+			wrote, ok := handle(event)
 			if !ok {
 				return
 			}
-			if event.Seq > 0 && event.Seq <= afterSeq {
-				continue
+			if wrote {
+				ticker.Reset(interval)
 			}
-			if event.Seq > afterSeq {
-				afterSeq = event.Seq
-			}
-			var visible bool
-			event, visible = storage.DisplayEvent(event)
-			if !visible {
-				continue
-			}
-			event = sessionevents.EnsureStatelessProjection(event)
-			writeEventFrame(w, flusher, event, false)
-			ticker.Reset(keepalive)
 		case <-ticker.C:
 			if _, err := fmt.Fprint(w, ": keepalive\n\n"); err != nil {
 				return

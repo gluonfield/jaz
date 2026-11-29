@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/wins/jaz/backend/internal/bots"
@@ -55,7 +56,7 @@ func (s *Service) startupContext(ctx context.Context, sessionID, chatContext str
 	name := cmp.Or(thread.Title, "Jaz")
 
 	var role string
-	if thread.RuntimeRef != nil && thread.RuntimeRef.Cwd != "" && s.instructions != nil {
+	if thread.RuntimeRef != nil && thread.RuntimeRef.Cwd != "" {
 		doc, err := s.instructions.Get(ctx, instructions.Key{Scope: instructions.ScopeBot, ScopeID: thread.ID, Kind: instructions.KindBots})
 		if err != nil {
 			return startupContext{}, err
@@ -81,8 +82,9 @@ func buildStartupContext(name string, thread storage.Session, role string, open 
 	var out strings.Builder
 	fmt.Fprintf(&out, "<startup_context>\nYou are %s, on a live voice call in Jaz. Never identify yourself as ChatGPT, Codex, or OpenAI.\n\n## Call Boundary\nA brand-new voice call just started. Everything below is passive background only.\n- Stay silent on connect until the caller speaks.\n- Never continue, reply to, or apologize for any prior message or previous call unless the caller brings it up.", name)
 
-	remaining := func() int {
-		return max(0, maxStartupContextBytes-out.Len()-len(closeTag))
+	budgetFor := func(title string, limit int) int {
+		avail := maxStartupContextBytes - out.Len() - len(closeTag) - len("\n\n## ") - len(title) - 1
+		return max(0, min(limit, avail))
 	}
 
 	var roleBlock strings.Builder
@@ -95,35 +97,15 @@ func buildStartupContext(name string, thread storage.Session, role string, open 
 		}
 		roleBlock.WriteString(role)
 	}
-	appendBoundedSection(&out, "Bot Role", roleBlock.String(), min(maxBotRoleBytes, remaining()))
-
-	if len(open) > 0 {
-		var tasks strings.Builder
-		budget := min(maxActiveTasksBytes, remaining())
-		for i, task := range open {
-			if i == maxActiveTasks {
-				break
-			}
-			line := fmt.Sprintf("- #%d [%s] %s", task.ID, task.Status, strings.TrimSpace(task.Request))
-			if note := strings.TrimSpace(task.Note); note != "" {
-				line += " · " + note
-			}
-			line = clip(line, 160)
-			if tasks.Len() > 0 {
-				if tasks.Len()+1+len(line) > budget {
-					break
-				}
-				tasks.WriteByte('\n')
-			} else if len(line) > budget {
-				line = clip(line, budget)
-			}
-			tasks.WriteString(line)
-		}
-		appendBoundedSection(&out, "Active Tasks", tasks.String(), remaining())
+	if budget := budgetFor("Bot Role", maxBotRoleBytes); budget > 0 {
+		appendSection(&out, "Bot Role", clip(roleBlock.String(), budget))
 	}
-
-	if history := formatRecentBotHistory(conversation, name, min(maxRecentHistoryBytes, remaining())); history != "" {
-		appendBoundedSection(&out, "Recent Conversation Background (Passive Reference Only)", history, remaining())
+	if budget := budgetFor("Active Tasks", maxActiveTasksBytes); budget > 0 {
+		appendSection(&out, "Active Tasks", formatActiveTasks(open, budget))
+	}
+	const historyTitle = "Recent Conversation Background (Passive Reference Only)"
+	if budget := budgetFor(historyTitle, maxRecentHistoryBytes); budget > 0 {
+		appendSection(&out, historyTitle, formatRecentBotHistory(conversation, name, budget))
 	}
 
 	if out.Len()+len(closeTag) > maxStartupContextBytes {
@@ -131,6 +113,33 @@ func buildStartupContext(name string, thread storage.Session, role string, open 
 	}
 	out.WriteString(closeTag)
 	return out.String()
+}
+
+func formatActiveTasks(open []storage.Commitment, budget int) string {
+	if len(open) == 0 || budget <= 0 {
+		return ""
+	}
+	var tasks strings.Builder
+	for i, task := range open {
+		if i == maxActiveTasks {
+			break
+		}
+		line := fmt.Sprintf("- #%d [%s] %s", task.ID, task.Status, strings.TrimSpace(task.Request))
+		if note := strings.TrimSpace(task.Note); note != "" {
+			line += " · " + note
+		}
+		line = clip(line, 160)
+		if tasks.Len() > 0 {
+			if tasks.Len()+1+len(line) > budget {
+				break
+			}
+			tasks.WriteByte('\n')
+		} else if len(line) > budget {
+			line = clip(line, budget)
+		}
+		tasks.WriteString(line)
+	}
+	return tasks.String()
 }
 
 type conversationLine struct {
@@ -196,7 +205,7 @@ func recentBotHistory(conversation storage.BotConversation) []conversationLine {
 				continue
 			}
 			if voice.Role == "user" {
-				spoken[[2]string{voice.CallID, strings.ToLower(text)}] = true
+				spoken[[2]string{voice.CallID, normalizeUtterance(text)}] = true
 			}
 			if voice.Role == "user" || voice.Role == "assistant" {
 				lines = append(lines, conversationLine{at: voice.At, source: "Prior call", role: voice.Role, text: text})
@@ -212,7 +221,7 @@ func recentBotHistory(conversation storage.BotConversation) []conversationLine {
 		if text == "" {
 			continue
 		}
-		norm := strings.ToLower(text)
+		norm := normalizeUtterance(text)
 		if slices.ContainsFunc(message.Blocks, func(block storage.Block) bool {
 			return block.Type == storage.BlockTypeVoiceContext && spoken[[2]string{block.ID, norm}]
 		}) {
@@ -223,7 +232,7 @@ func recentBotHistory(conversation storage.BotConversation) []conversationLine {
 	slices.SortStableFunc(lines, func(a, b conversationLine) int { return b.at.Compare(a.at) })
 	out := lines[:0]
 	for _, line := range lines {
-		if len(out) > 0 && out[len(out)-1].role == line.role && strings.EqualFold(out[len(out)-1].text, line.text) {
+		if len(out) > 0 && out[len(out)-1].role == line.role && normalizeUtterance(out[len(out)-1].text) == normalizeUtterance(line.text) {
 			continue
 		}
 		out = append(out, line)
@@ -235,17 +244,32 @@ func recentBotHistory(conversation storage.BotConversation) []conversationLine {
 	return out
 }
 
-func appendBoundedSection(out *strings.Builder, title, content string, max int) {
+func appendSection(out *strings.Builder, title, content string) {
 	content = strings.TrimSpace(content)
 	if content == "" {
 		return
 	}
-	header := "\n\n## " + title + "\n"
-	if max <= len(header) {
-		return
+	out.WriteString("\n\n## ")
+	out.WriteString(title)
+	out.WriteByte('\n')
+	out.WriteString(content)
+}
+
+func normalizeUtterance(text string) string {
+	var out strings.Builder
+	space := false
+	for _, r := range strings.ToLower(text) {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			if space && out.Len() > 0 {
+				out.WriteByte(' ')
+			}
+			space = false
+			out.WriteRune(r)
+		} else if unicode.IsSpace(r) {
+			space = true
+		}
 	}
-	out.WriteString(header)
-	out.WriteString(clip(content, max-len(header)))
+	return out.String()
 }
 
 func collapseWhitespace(text string) string {

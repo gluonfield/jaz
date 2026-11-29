@@ -63,28 +63,27 @@ func (h *Handler) Connect(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	if connection.Provider != "" {
-		w.Header().Set("X-Jaz-Voice-Provider", connection.Provider)
-	}
-	if connection.Voice != "" {
-		w.Header().Set("X-Jaz-Voice-Name", connection.Voice)
-	}
+	writeVoiceHeaders(w, connection.Provider, connection.Voice)
 	httpapi.WriteJSON(w, http.StatusCreated, connection)
 }
 
 func (h *Handler) Prewarm(w http.ResponseWriter, r *http.Request) {
 	settings, err := h.service.Prewarm(r.Context())
-	if settings.Provider != "" {
-		w.Header().Set("X-Jaz-Voice-Provider", settings.Provider)
-	}
-	if settings.Voice != "" {
-		w.Header().Set("X-Jaz-Voice-Name", settings.Voice)
-	}
+	writeVoiceHeaders(w, settings.Provider, settings.Voice)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func writeVoiceHeaders(w http.ResponseWriter, provider, voice string) {
+	if provider != "" {
+		w.Header().Set("X-Jaz-Voice-Provider", provider)
+	}
+	if voice != "" {
+		w.Header().Set("X-Jaz-Voice-Name", voice)
+	}
 }
 
 func (h *Handler) Transcript(w http.ResponseWriter, r *http.Request) {

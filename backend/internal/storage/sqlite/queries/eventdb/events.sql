@@ -168,15 +168,6 @@ WHERE rn = 1
 ORDER BY seq DESC
 LIMIT sqlc.arg(limit_count);
 
--- name: ListRecentBotToolSnapshots :many
-SELECT CAST(json_extract(acp, '$.tool_calls') AS TEXT) AS tools
-FROM session_events
-WHERE thread_id = sqlc.arg(thread_id) AND type = 'acp'
-  AND json_extract(CASE WHEN json_valid(acp) THEN acp END, '$.id') = thread_id
-  AND json_array_length(CASE WHEN json_valid(acp) THEN acp END, '$.tool_calls') > 0
-ORDER BY seq DESC
-LIMIT sqlc.arg(limit_count);
-
 -- name: BotChatPageStart :one
 SELECT CAST(COALESCE((
   SELECT MAX(seq) AS seq FROM session_events
