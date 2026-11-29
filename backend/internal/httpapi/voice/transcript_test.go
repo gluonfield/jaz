@@ -20,7 +20,7 @@ func TestTranscriptPersistsSpeechAndPublishesReplacements(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer store.Close()
-	session, err := store.CreateSession(storage.CreateSession{Slug: "voice"})
+	session, err := store.CreateSession(storage.CreateSession{Slug: "voice", SourceType: storage.SourceBot})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,11 +55,11 @@ func TestTranscriptPersistsSpeechAndPublishesReplacements(t *testing.T) {
 			t.Fatal("no transcript event published")
 		}
 	}
-	events, err := store.LoadSessionEvents(session.ID)
+	page, err := store.LoadTranscriptPage(t.Context(), session.ID, storage.TranscriptPageRequest{Turns: 14, ChatOnly: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	events = sessionevents.CompactTranscript(events)
+	events := sessionevents.CompactTranscript(page.Events)
 	if len(events) != 1 || events[0].Voice == nil || events[0].Voice.Text != "List the files." || !events[0].Voice.At.Equal(spokenAt) || events[0].Content != "" {
 		t.Fatalf("reloaded transcript = %#v", events)
 	}

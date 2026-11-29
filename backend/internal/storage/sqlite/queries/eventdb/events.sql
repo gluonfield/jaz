@@ -138,16 +138,36 @@ SELECT CAST(COALESCE(MIN(seq), 0) AS INTEGER) AS seq
 FROM (
   SELECT seq FROM session_events
   WHERE thread_id = sqlc.arg(thread_id)
-    AND (type IN ('room_message', 'mcp_app', 'artifact', 'permission_request', 'loop_created', 'agent_switch')
+    AND (type IN ('room_message', 'voice_message', 'mcp_app', 'artifact', 'permission_request', 'loop_created', 'agent_switch')
       OR (type = 'bot_activity' AND json_extract(CASE WHEN json_valid(content) THEN content END, '$.kind') = 'unreachable'))
   ORDER BY seq DESC LIMIT sqlc.arg(turns)
 );
+
+-- name: ListRecentBotConversationEvents :many
+SELECT type, content, created_at_ms
+FROM session_events
+WHERE thread_id = sqlc.arg(thread_id) AND type IN ('room_message', 'voice_message')
+  AND (type = 'voice_message' OR (
+    json_extract(CASE WHEN json_valid(content) THEN content END, '$.speaker') = 'bot'
+    AND json_extract(CASE WHEN json_valid(content) THEN content END, '$.bot_id') = thread_id
+  ))
+ORDER BY seq DESC
+LIMIT sqlc.arg(limit_count);
+
+-- name: ListRecentBotToolSnapshots :many
+SELECT CAST(json_extract(acp, '$.tool_calls') AS TEXT) AS tools
+FROM session_events
+WHERE thread_id = sqlc.arg(thread_id) AND type = 'acp'
+  AND json_extract(CASE WHEN json_valid(acp) THEN acp END, '$.id') = thread_id
+  AND json_array_length(CASE WHEN json_valid(acp) THEN acp END, '$.tool_calls') > 0
+ORDER BY seq DESC
+LIMIT sqlc.arg(limit_count);
 
 -- name: BotChatPageStart :one
 SELECT CAST(COALESCE((
   SELECT seq FROM session_events
   WHERE thread_id = sqlc.arg(thread_id) AND seq < sqlc.arg(before_seq)
-    AND (type IN ('room_message', 'mcp_app', 'artifact', 'permission_request', 'loop_created', 'agent_switch')
+    AND (type IN ('room_message', 'voice_message', 'mcp_app', 'artifact', 'permission_request', 'loop_created', 'agent_switch')
       OR (type = 'bot_activity' AND json_extract(CASE WHEN json_valid(content) THEN content END, '$.kind') = 'unreachable'))
   ORDER BY seq DESC LIMIT 1 OFFSET sqlc.arg(turns)
 ), 0) AS INTEGER) AS seq;
@@ -186,7 +206,7 @@ WHERE session_events.thread_id = sqlc.arg(thread_id)
   AND session_events.seq < sqlc.arg(before_seq)
   AND session_events.seq > sqlc.arg(start_seq)
   AND sqlc.arg(chat_only)
-  AND session_events.type IN ('acp', 'room_message', 'bot_activity', 'mcp_app', 'artifact', 'permission_request', 'permission_response', 'loop_created', 'agent_switch')
+  AND session_events.type IN ('acp', 'room_message', 'voice_message', 'bot_activity', 'mcp_app', 'artifact', 'permission_request', 'permission_response', 'loop_created', 'agent_switch')
 ORDER BY seq DESC
 LIMIT sqlc.arg(limit_count);
 
@@ -214,7 +234,7 @@ WHERE session_events.thread_id = sqlc.arg(thread_id)
   AND session_events.seq < sqlc.arg(before_seq)
   AND session_events.seq > sqlc.arg(start_seq)
   AND sqlc.arg(chat_only)
-  AND session_events.type IN ('acp', 'room_message', 'bot_activity', 'mcp_app', 'artifact', 'permission_request', 'permission_response', 'loop_created', 'agent_switch')
+  AND session_events.type IN ('acp', 'room_message', 'voice_message', 'bot_activity', 'mcp_app', 'artifact', 'permission_request', 'permission_response', 'loop_created', 'agent_switch')
 ORDER BY seq DESC
 LIMIT sqlc.arg(limit_count);
 

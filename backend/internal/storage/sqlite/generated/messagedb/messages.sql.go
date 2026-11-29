@@ -293,6 +293,51 @@ func (q *Queries) ListMessagesByThreadRange(ctx context.Context, arg ListMessage
 	return items, nil
 }
 
+const listRecentHumanMessages = `-- name: ListRecentHumanMessages :many
+SELECT thread_id, seq, role, content, reasoning, blocks, created_at_ms, from_user
+FROM messages
+WHERE thread_id = ?1 AND role = 'user' AND from_user = 1
+ORDER BY seq DESC
+LIMIT ?2
+`
+
+type ListRecentHumanMessagesParams struct {
+	ThreadID   string `json:"thread_id"`
+	LimitCount int64  `json:"limit_count"`
+}
+
+func (q *Queries) ListRecentHumanMessages(ctx context.Context, arg ListRecentHumanMessagesParams) ([]Message, error) {
+	rows, err := q.db.QueryContext(ctx, listRecentHumanMessages, arg.ThreadID, arg.LimitCount)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Message{}
+	for rows.Next() {
+		var i Message
+		if err := rows.Scan(
+			&i.ThreadID,
+			&i.Seq,
+			&i.Role,
+			&i.Content,
+			&i.Reasoning,
+			&i.Blocks,
+			&i.CreatedAtMs,
+			&i.FromUser,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listUserMessageBoundaries = `-- name: ListUserMessageBoundaries :many
 SELECT seq, created_at_ms
 FROM messages

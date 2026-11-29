@@ -17,6 +17,7 @@ import (
 	previewapi "github.com/wins/jaz/backend/internal/httpapi/preview"
 	"github.com/wins/jaz/backend/internal/m365copilot"
 	mcpruntime "github.com/wins/jaz/backend/internal/mcp"
+	"github.com/wins/jaz/backend/internal/memoryservice"
 	"github.com/wins/jaz/backend/internal/plugins"
 	"github.com/wins/jaz/backend/internal/runtimefiles"
 	"github.com/wins/jaz/backend/internal/server"
@@ -91,6 +92,7 @@ func TestHTTPModuleProvidesRoute(t *testing.T) {
 		),
 		fx.Provide(func() storage.UsageEventStore { return fakeUsageStore{} }),
 		fx.Provide(func() storage.FeedStore { return fakeFeedStore{} }),
+		fx.Provide(NewInstructionsStore, routeTestMemory(t)),
 		HTTPModule(),
 		fx.Populate(&routes, &publicRoutes),
 	)
@@ -271,6 +273,9 @@ func TestHTTPModuleWiresWithNewStore(t *testing.T) {
 		fx.Provide(func(store *sqlitestore.Store) *acp.Manager {
 			return acp.NewManager(store, acp.Config{}, nil)
 		}),
+		fx.Provide(NewInstructionsStore, routeTestMemory(t), func(store *sqlitestore.Store) *cloudsync.Service {
+			return cloudsync.New(store, nil)
+		}),
 		HTTPModule(),
 		fx.Populate(&routes, &publicRoutes, &store),
 	)
@@ -307,6 +312,17 @@ func TestHTTPModuleWiresWithNewStore(t *testing.T) {
 	}
 	if err := json.NewDecoder(response.Body).Decode(&push); err != nil || response.StatusCode != http.StatusOK || push.Configured {
 		t.Fatalf("push route did not start with the real router: status=%d configured=%v error=%v", response.StatusCode, push.Configured, err)
+	}
+}
+
+func routeTestMemory(t *testing.T) func(Config, runtimefiles.Layout, *sqlitestore.Store) (*memoryservice.Service, error) {
+	return func(cfg Config, layout runtimefiles.Layout, store *sqlitestore.Store) (*memoryservice.Service, error) {
+		memory, err := NewMemory(cfg, layout)
+		if err != nil {
+			return nil, err
+		}
+		t.Cleanup(func() { _ = memory.Close() })
+		return memoryservice.New(memory, store, nil, ""), nil
 	}
 }
 

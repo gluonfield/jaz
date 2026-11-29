@@ -22,6 +22,13 @@ WHERE thread_id = sqlc.arg(thread_id)
 ORDER BY seq DESC
 LIMIT sqlc.arg(limit_count);
 
+-- name: ListRecentHumanMessages :many
+SELECT thread_id, seq, role, content, reasoning, blocks, created_at_ms, from_user
+FROM messages
+WHERE thread_id = sqlc.arg(thread_id) AND role = 'user' AND from_user = 1
+ORDER BY seq DESC
+LIMIT sqlc.arg(limit_count);
+
 -- name: GetMessageTime :one
 SELECT created_at_ms
 FROM messages

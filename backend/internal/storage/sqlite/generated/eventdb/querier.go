@@ -32,6 +32,8 @@ type Querier interface {
 	ListBotActivityEvents(ctx context.Context, arg ListBotActivityEventsParams) ([]ListBotActivityEventsRow, error)
 	ListLatestACPTurn(ctx context.Context, threadID string) ([]ListLatestACPTurnRow, error)
 	ListOverviewEvents(ctx context.Context, threadID string) ([]ListOverviewEventsRow, error)
+	ListRecentBotConversationEvents(ctx context.Context, arg ListRecentBotConversationEventsParams) ([]ListRecentBotConversationEventsRow, error)
+	ListRecentBotToolSnapshots(ctx context.Context, arg ListRecentBotToolSnapshotsParams) ([]string, error)
 	ListSessionEventCompactionPage(ctx context.Context, arg ListSessionEventCompactionPageParams) ([]ListSessionEventCompactionPageRow, error)
 	ListSessionEventPage(ctx context.Context, arg ListSessionEventPageParams) ([]ListSessionEventPageRow, error)
 	ListSessionEventPageSizes(ctx context.Context, arg ListSessionEventPageSizesParams) ([]ListSessionEventPageSizesRow, error)

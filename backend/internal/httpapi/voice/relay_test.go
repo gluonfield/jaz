@@ -56,7 +56,7 @@ func newRelayFixture(t *testing.T) *relayFixture {
 	fixture.session = session.ID
 	service := live.NewService(store, func(string) (live.Credential, error) {
 		return live.Credential{}, errors.New("fixture has no OpenAI credentials")
-	})
+	}, nil, nil)
 	if _, err := service.SaveSettings(live.Settings{Agent: "claude", Provider: "claude", Voice: "buttery"}); err != nil {
 		t.Fatal(err)
 	}

@@ -264,8 +264,8 @@ type ChatTurn = {
 
 export type BotWork = { doing?: string }
 
-// A bot's chat, read from its thread in one pass: what people typed, what bots
-// sent with send_message, presented apps, questions with their answers, and
+// A bot's chat, read from its thread: what people typed, what bots
+// sent with send_message, spoken turns, presented apps, answered questions, and
 // activity rows. Lookups and work for other bots stay private.
 // A bot's turn opens when the person speaks to it or an activity, such as a
 // routine or another bot's message, starts work; messaging another bot or a
@@ -282,11 +282,14 @@ export function botChat(
   self: { id: string; name: string },
   entrypoints: MCPEntrypoint[],
 ): { entries: ChatEntry[]; work: BotWork; waiting: boolean } {
+  const spoken = new Set(events.flatMap(({ voice }) =>
+    voice?.role === 'user' ? [JSON.stringify([voice.call_id, voice.text])] : [],
+  ))
   const items = [
     ...messages.flatMap((message) =>
       message.role === 'user' && message.from_user ? [{ at: message.created_at, message, event: undefined }] : [],
     ),
-    ...events.map((event) => ({ at: event.at, message: undefined, event })),
+    ...events.map((event) => ({ at: event.voice?.at ?? event.at, message: undefined, event })),
   ].sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
   const entries: ChatEntry[] = []
   const questions = new Map<string, Extract<ChatEntry, { kind: 'question' }>>()
@@ -298,7 +301,9 @@ export function botChat(
   const sent = new Map<string, number>()
   for (const { at, message, event } of items) {
     if (message) {
+      turn = { at, user: true }
       const text = messageText(message)
+      if (message.blocks?.some((block) => block.type === 'voice_context' && spoken.has(JSON.stringify([block.id, text])))) continue
       const repeat = sent.get(text) ?? 0
       sent.set(text, repeat + 1)
       entries.push({
@@ -310,7 +315,6 @@ export function botChat(
         reply: messageReply(message),
         reactions: message.reactions,
       })
-      turn = { at, user: true }
       continue
     }
     const key = `${event.session_id}:${event.seq ?? at}`
@@ -323,6 +327,11 @@ export function botChat(
       const said = { key, at, seq: event.seq, anchor: eventAnchor(event), reactions: event.reactions, text: room.text }
       if (room.speaker === 'user') entries.push({ ...said, kind: 'user', attachments: room.attachments, attachmentSessionId: self.id })
       else entries.push({ ...said, kind: 'bot', botId: room.bot_id, name: room.name })
+    } else if (event.voice) {
+      const voice = event.voice
+      const said = { key: voice.call_id + ':' + voice.id, at, text: voice.text }
+      if (voice.role === 'user') entries.push({ ...said, kind: 'user' })
+      else entries.push({ ...said, kind: 'bot', botId: self.id, name: self.name })
     } else if (activity) {
       if (activity.kind === 'unreachable') entries.push({ kind: 'activity', key, at, event })
     } else if (event.type === 'mcp_app' && event.mcp_app && (event.mcp_app.presented || turn?.user || turn?.activity?.kind === 'routine') && isPresentedApp(event.mcp_app, entrypoints)) {

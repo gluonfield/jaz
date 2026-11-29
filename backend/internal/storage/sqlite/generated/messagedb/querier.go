@@ -17,6 +17,7 @@ type Querier interface {
 	ListMessageRangeSizes(ctx context.Context, arg ListMessageRangeSizesParams) ([]ListMessageRangeSizesRow, error)
 	ListMessagesByThread(ctx context.Context, threadID string) ([]Message, error)
 	ListMessagesByThreadRange(ctx context.Context, arg ListMessagesByThreadRangeParams) ([]Message, error)
+	ListRecentHumanMessages(ctx context.Context, arg ListRecentHumanMessagesParams) ([]Message, error)
 	ListUserMessageBoundaries(ctx context.Context, arg ListUserMessageBoundariesParams) ([]ListUserMessageBoundariesRow, error)
 	NextMessageSeq(ctx context.Context, threadID string) (int64, error)
 }

@@ -11,9 +11,13 @@ import (
 	"testing"
 
 	"github.com/wins/jaz/backend/internal/acp"
+	"github.com/wins/jaz/backend/internal/bots"
 	"github.com/wins/jaz/backend/internal/httpapi/agentsessions"
 	httpsessions "github.com/wins/jaz/backend/internal/httpapi/sessions"
+	"github.com/wins/jaz/backend/internal/instructions"
+	"github.com/wins/jaz/backend/internal/memoryservice"
 	"github.com/wins/jaz/backend/internal/sessionevents"
+	"github.com/wins/jaz/backend/internal/settings"
 	"github.com/wins/jaz/backend/internal/transcript"
 	"github.com/wins/jaz/backend/internal/voice/live"
 )
@@ -26,8 +30,11 @@ func (f voiceSessionTransport) RoundTrip(r *http.Request) (*http.Response, error
 
 func TestVoiceClarificationKeepsTheAgentTurnAndDeliversRepliesBeforeIdle(t *testing.T) {
 	store, root := newTestStore(t)
-	jaz := startJaz(t, testContext(t), store, root, map[string]string{})
-	bot := jaz.newBot("Voice Fixture")
+	jaz := startJazAgent(t, testContext(t), store, root, acp.AgentAntigravity, map[string]string{})
+	bot, err := jaz.bots.Create(jaz.ctx, bots.CreateBot{Name: "Voice Fixture", Agent: acp.AgentAntigravity})
+	if err != nil {
+		t.Fatal(err)
+	}
 	capture := func(name string, data []byte) {
 		t.Helper()
 		if directory := os.Getenv("JAZ_VOICE_CAPTURE_DIR"); directory != "" {
@@ -36,9 +43,13 @@ func TestVoiceClarificationKeepsTheAgentTurnAndDeliversRepliesBeforeIdle(t *test
 			}
 		}
 	}
+	if _, err := settings.SaveMemorySettings(store, settings.MemorySettings{Enabled: false}); err != nil {
+		t.Fatal(err)
+	}
+	docs := instructions.NewLocalFSStore(root, instructions.WithBotHomeResolver(bots.HomeResolver(store)))
 	service := live.NewService(store, func(string) (live.Credential, error) {
 		return live.Credential{Token: "fixture"}, nil
-	})
+	}, docs, memoryservice.New(nil, store, nil, ""))
 	if _, err := service.SaveSettings(live.Settings{Agent: "openai", Provider: live.ProviderOAuth}); err != nil {
 		t.Fatal(err)
 	}
@@ -133,7 +144,7 @@ func TestVoiceClarificationKeepsTheAgentTurnAndDeliversRepliesBeforeIdle(t *test
 		t.Fatalf("reply or answered question missing while agent runs: %s", reply["events"])
 	}
 	stored, err := store.LoadSession(bot.ID)
-	if err != nil || len(stored.QueuedMessages) != 0 || jaz.manager.AwaitsAnswer(bot.ID) {
+	if err != nil || stored.RuntimeRef == nil || stored.RuntimeRef.Agent != acp.AgentAntigravity || len(stored.QueuedMessages) != 0 || jaz.manager.AwaitsAnswer(bot.ID) {
 		t.Fatalf("answer remained waiting or queued: %#v, %v", stored, err)
 	}
 	jaz.release()

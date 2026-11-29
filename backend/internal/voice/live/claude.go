@@ -1,6 +1,7 @@
 package live
 
 import (
+	"context"
 	"fmt"
 )
 
@@ -25,8 +26,8 @@ type ClaudeStatus struct {
 	Reason    string `json:"reason,omitempty"`
 }
 
-func (s *Service) PrepareClaude(sdp, chatContext, sessionID string) (ClaudeStart, error) {
-	status, prompt, err := s.prepare(sdp, chatContext, sessionID)
+func (s *Service) PrepareClaude(ctx context.Context, sdp, chatContext, sessionID string) (ClaudeStart, error) {
+	status, prompt, err := s.prepare(ctx, sdp, chatContext, sessionID)
 	if err != nil {
 		return ClaudeStart{}, err
 	}
@@ -35,7 +36,7 @@ func (s *Service) PrepareClaude(sdp, chatContext, sessionID string) (ClaudeStart
 	}
 	return ClaudeStart{
 		SDP:     sdp,
-		Context: prompt + "\n\n" + chatContext,
+		Context: prompt,
 		Voice:   status.Voice,
 	}, nil
 }

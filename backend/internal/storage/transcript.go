@@ -48,6 +48,12 @@ type TranscriptPageReader interface {
 	LoadTranscriptSessions(context.Context, string, []string) (TranscriptSessions, error)
 }
 
+type BotConversation struct {
+	Messages  []Message
+	Events    []sessionevents.Event
+	ToolCalls []sessionevents.ACPToolCall
+}
+
 type TranscriptSessions struct {
 	Children   []TranscriptSession
 	References []TranscriptSession

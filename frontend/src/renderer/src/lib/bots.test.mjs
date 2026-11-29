@@ -44,6 +44,27 @@ describe('bot chat log', () => {
     expect(shape(botChat(messages, events, self, []).entries)).toEqual(['user: hi'])
   })
 
+  test('shows saved speech once with the same bot and keeps a handoff if its speech is missing', () => {
+    const handoff = (seq, callId, text) => ({
+      ...user(seq, 3, text),
+      blocks: [{ type: 'voice_context', id: callId, request_id: 'handoff' }],
+    })
+    const spoken = (minute, role, text) => event(5, {
+      type: 'voice_message',
+      voice: { id: role, call_id: 'call', role, text, at: at(minute) },
+    })
+    const { entries } = botChat(
+      [handoff(1, 'call', 'What did we decide?'), handoff(2, 'call', 'Please follow up'), handoff(3, 'missing', 'One more thing')],
+      [spoken(1, 'user', 'What did we decide?'), spoken(2, 'assistant', 'We chose Wednesday.'), said(4, 'Wednesday is confirmed.')],
+      self,
+      [],
+    )
+    expect(shape(entries)).toEqual([
+      'user: What did we decide?', 'bot: We chose Wednesday.', 'user: Please follow up', 'user: One more thing', 'bot: Wednesday is confirmed.',
+    ])
+    expect(entries[1].botId).toBe(self.id)
+  })
+
   test('an app the bot opens for the user shows and stands in for a reply, while its lookups stay private', () => {
     const app = { server_id: 'crm', tool: 'show_crm', arguments: { path: '/o/deals' }, result: { content: [{ type: 'text', text: '{"path":"/o/deals"}' }], structuredContent: { path: '/o/deals' } } }
     const lookup = { server_id: 'crm', tool: 'search_records', arguments: { object: 'deals' }, result: { content: [], structuredContent: { resource_uri: 'ui://jaz-crm/o/deals' } } }

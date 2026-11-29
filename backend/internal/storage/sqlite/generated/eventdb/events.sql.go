@@ -35,7 +35,7 @@ const botChatPageStart = `-- name: BotChatPageStart :one
 SELECT CAST(COALESCE((
   SELECT seq FROM session_events
   WHERE thread_id = ?1 AND seq < ?2
-    AND (type IN ('room_message', 'mcp_app', 'artifact', 'permission_request', 'loop_created', 'agent_switch')
+    AND (type IN ('room_message', 'voice_message', 'mcp_app', 'artifact', 'permission_request', 'loop_created', 'agent_switch')
       OR (type = 'bot_activity' AND json_extract(CASE WHEN json_valid(content) THEN content END, '$.kind') = 'unreachable'))
   ORDER BY seq DESC LIMIT 1 OFFSET ?3
 ), 0) AS INTEGER) AS seq
@@ -59,7 +59,7 @@ SELECT CAST(COALESCE(MIN(seq), 0) AS INTEGER) AS seq
 FROM (
   SELECT seq FROM session_events
   WHERE thread_id = ?1
-    AND (type IN ('room_message', 'mcp_app', 'artifact', 'permission_request', 'loop_created', 'agent_switch')
+    AND (type IN ('room_message', 'voice_message', 'mcp_app', 'artifact', 'permission_request', 'loop_created', 'agent_switch')
       OR (type = 'bot_activity' AND json_extract(CASE WHEN json_valid(content) THEN content END, '$.kind') = 'unreachable'))
   ORDER BY seq DESC LIMIT ?2
 )
@@ -581,6 +581,90 @@ func (q *Queries) ListOverviewEvents(ctx context.Context, threadID string) ([]Li
 	return items, nil
 }
 
+const listRecentBotConversationEvents = `-- name: ListRecentBotConversationEvents :many
+SELECT type, content, created_at_ms
+FROM session_events
+WHERE thread_id = ?1 AND type IN ('room_message', 'voice_message')
+  AND (type = 'voice_message' OR (
+    json_extract(CASE WHEN json_valid(content) THEN content END, '$.speaker') = 'bot'
+    AND json_extract(CASE WHEN json_valid(content) THEN content END, '$.bot_id') = thread_id
+  ))
+ORDER BY seq DESC
+LIMIT ?2
+`
+
+type ListRecentBotConversationEventsParams struct {
+	ThreadID   string `json:"thread_id"`
+	LimitCount int64  `json:"limit_count"`
+}
+
+type ListRecentBotConversationEventsRow struct {
+	Type        string `json:"type"`
+	Content     string `json:"content"`
+	CreatedAtMs int64  `json:"created_at_ms"`
+}
+
+func (q *Queries) ListRecentBotConversationEvents(ctx context.Context, arg ListRecentBotConversationEventsParams) ([]ListRecentBotConversationEventsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listRecentBotConversationEvents, arg.ThreadID, arg.LimitCount)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListRecentBotConversationEventsRow{}
+	for rows.Next() {
+		var i ListRecentBotConversationEventsRow
+		if err := rows.Scan(&i.Type, &i.Content, &i.CreatedAtMs); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRecentBotToolSnapshots = `-- name: ListRecentBotToolSnapshots :many
+SELECT CAST(json_extract(acp, '$.tool_calls') AS TEXT) AS tools
+FROM session_events
+WHERE thread_id = ?1 AND type = 'acp'
+  AND json_extract(CASE WHEN json_valid(acp) THEN acp END, '$.id') = thread_id
+  AND json_array_length(CASE WHEN json_valid(acp) THEN acp END, '$.tool_calls') > 0
+ORDER BY seq DESC
+LIMIT ?2
+`
+
+type ListRecentBotToolSnapshotsParams struct {
+	ThreadID   string `json:"thread_id"`
+	LimitCount int64  `json:"limit_count"`
+}
+
+func (q *Queries) ListRecentBotToolSnapshots(ctx context.Context, arg ListRecentBotToolSnapshotsParams) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listRecentBotToolSnapshots, arg.ThreadID, arg.LimitCount)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var tools string
+		if err := rows.Scan(&tools); err != nil {
+			return nil, err
+		}
+		items = append(items, tools)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSessionEventCompactionPage = `-- name: ListSessionEventCompactionPage :many
 SELECT
   thread_id,
@@ -690,7 +774,7 @@ WHERE session_events.thread_id = ?2
   AND session_events.seq < ?3
   AND session_events.seq > ?4
   AND ?5
-  AND session_events.type IN ('acp', 'room_message', 'bot_activity', 'mcp_app', 'artifact', 'permission_request', 'permission_response', 'loop_created', 'agent_switch')
+  AND session_events.type IN ('acp', 'room_message', 'voice_message', 'bot_activity', 'mcp_app', 'artifact', 'permission_request', 'permission_response', 'loop_created', 'agent_switch')
 ORDER BY seq DESC
 LIMIT ?1
 `
@@ -780,7 +864,7 @@ WHERE session_events.thread_id = ?2
   AND session_events.seq < ?3
   AND session_events.seq > ?4
   AND ?5
-  AND session_events.type IN ('acp', 'room_message', 'bot_activity', 'mcp_app', 'artifact', 'permission_request', 'permission_response', 'loop_created', 'agent_switch')
+  AND session_events.type IN ('acp', 'room_message', 'voice_message', 'bot_activity', 'mcp_app', 'artifact', 'permission_request', 'permission_response', 'loop_created', 'agent_switch')
 ORDER BY seq DESC
 LIMIT ?1
 `

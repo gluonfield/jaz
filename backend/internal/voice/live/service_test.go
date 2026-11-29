@@ -38,17 +38,18 @@ func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) {
 }
 
 func TestConnectUsesEachProviderContract(t *testing.T) {
+	const offer = "v=0\r\noffer"
 	for _, connection := range []string{ProviderOAuth, ProviderAPI} {
 		t.Run(connection, func(t *testing.T) {
 			store := &settingsStore{}
 			service := NewService(store, func(id string) (Credential, error) {
 				return Credential{Token: "secret-" + id, AccountID: "account"}, nil
-			})
+			}, nil, nil)
 			if _, err := service.SaveSettings(Settings{Agent: "openai", Provider: connection, Voice: map[string]string{ProviderOAuth: "ember", ProviderAPI: "quartz"}[connection]}); err != nil {
 				t.Fatal(err)
 			}
 			service.client.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
-				if r.Header.Get("Authorization") != "Bearer secret-"+connection {
+				if r.Header.Get("Authorization") != "Bearer secret-"+connection || r.Header.Get("Content-Type") != "application/json" {
 					t.Fatal("wrong credential selected")
 				}
 				var body map[string]json.RawMessage
@@ -77,7 +78,7 @@ func TestConnectUsesEachProviderContract(t *testing.T) {
 				if session.Delegation.Type != "client" {
 					t.Fatal("voice must delegate to Jaz, not launch a managed Responses agent")
 				}
-				if !strings.Contains(session.Instructions, "Current thread: check the directory") || !strings.Contains(session.Instructions, "Voice model: "+session.Model) {
+				if !strings.Contains(session.Instructions, "Current thread: check the directory") || !strings.Contains(session.Instructions, `"I'm Jaz."`) {
 					t.Fatal("startup context and voice identity must be sent before the media session starts")
 				}
 				answer := "v=0\r\nanswer"
@@ -91,6 +92,10 @@ func TestConnectUsesEachProviderContract(t *testing.T) {
 					if r.Header.Get("ChatGPT-Account-Id") != "account" || r.Header.Get("OpenAI-Alpha") != "quicksilver=v2" {
 						t.Fatal("subscription headers missing")
 					}
+					var sdp string
+					if err := json.Unmarshal(body["sdp"], &sdp); err != nil || sdp != offer {
+						t.Fatalf("subscription SDP = %q, %v", sdp, err)
+					}
 				} else {
 					if r.URL.Host != "api.openai.com" || r.URL.Path != "/v1/live/sessions" || session.Model != "gpt-live-1" || body["transport"] == nil || body["sdp"] != nil {
 						t.Fatal("public Live session contract changed")
@@ -98,11 +103,18 @@ func TestConnectUsesEachProviderContract(t *testing.T) {
 					if r.Header.Get("ChatGPT-Account-Id") != "" {
 						t.Fatal("subscription account leaked into API request")
 					}
+					var transport struct {
+						Type string `json:"type"`
+						SDP  string `json:"sdp"`
+					}
+					if err := json.Unmarshal(body["transport"], &transport); err != nil || transport.Type != "webrtc" || transport.SDP != offer {
+						t.Fatalf("public Live transport = %+v, %v", transport, err)
+					}
 					answer = `{"session":{"id":"sess_test"},"transport":{"type":"webrtc","sdp":"v=0\r\nanswer"}}`
 				}
 				return &http.Response{StatusCode: 201, Body: io.NopCloser(strings.NewReader(answer))}, nil
 			})
-			result, err := service.Connect(context.Background(), "v=0\r\noffer", "Current thread: check the directory", "")
+			result, err := service.Connect(context.Background(), offer, "Current thread: check the directory", "")
 			if err != nil || result.SDP != "v=0\r\nanswer" || result.Provider != connection {
 				t.Fatalf("connection = %#v, %v", result, err)
 			}
@@ -121,7 +133,7 @@ func TestExplicitProviderNeverFallsBack(t *testing.T) {
 			return Credential{}, errors.New("sign in")
 		}
 		return Credential{Token: "api"}, nil
-	})
+	}, nil, nil)
 	status, err := service.Settings()
 	if err != nil || status.Provider != ProviderAPI {
 		t.Fatalf("initial selection: %#v %v", status, err)
@@ -138,7 +150,7 @@ func TestExplicitProviderNeverFallsBack(t *testing.T) {
 func TestProviderErrorsDoNotExposeResponseSecrets(t *testing.T) {
 	service := NewService(&settingsStore{}, func(string) (Credential, error) {
 		return Credential{Token: "secret"}, nil
-	})
+	}, nil, nil)
 	for _, code := range []int{401, 403, 429, 500} {
 		service.client.Transport = roundTripFunc(func(*http.Request) (*http.Response, error) {
 			return &http.Response{StatusCode: code, Body: io.NopCloser(strings.NewReader("secret provider payload"))}, nil
@@ -157,7 +169,7 @@ func TestUnauthorizedRefreshesOnceAndPreservesTheSDPOffer(t *testing.T) {
 			refreshes++
 			return Credential{Token: "fresh", AccountID: "account"}, nil
 		}}, nil
-	})
+	}, nil, nil)
 	attempts := 0
 	var original []byte
 	service.client.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
@@ -190,7 +202,7 @@ func TestInvalidPersistedProviderCannotRouteCredentials(t *testing.T) {
 				t.Fatalf("resolved credentials for unknown provider %q", id)
 			}
 			return Credential{Token: "secret"}, nil
-		})
+		}, nil, nil)
 		service.client.Transport = roundTripFunc(func(*http.Request) (*http.Response, error) {
 			t.Fatal("invalid settings must be rejected before sending credentials")
 			return nil, nil
@@ -206,7 +218,7 @@ func TestVoiceSelectionPersistsAndRejectsAnotherProvidersCatalog(t *testing.T) {
 	store := &settingsStore{value: json.RawMessage(`{"agent":"openai","provider":"openai"}`)}
 	service := NewService(store, func(string) (Credential, error) {
 		return Credential{}, nil
-	})
+	}, nil, nil)
 	status, err := service.Settings()
 	if err != nil || status.Voice != "cove" {
 		t.Fatalf("existing selection: %#v %v", status, err)
@@ -243,7 +255,7 @@ func TestClaudeVoiceUsesClientAuthenticationAndModelSelection(t *testing.T) {
 			t.Fatal("Claude browser authentication must stay on the client")
 		}
 		return Credential{}, errors.New("unavailable")
-	})
+	}, nil, nil)
 	status, err := service.SaveSettings(Settings{Agent: "claude", Provider: ProviderClaude})
 	if err != nil || status.Voice != "buttery" {
 		t.Fatalf("Claude selection: %#v %v", status, err)
@@ -256,7 +268,7 @@ func TestClaudeVoiceUsesClientAuthenticationAndModelSelection(t *testing.T) {
 	if connection.Provider != ProviderClaude || connection.Model != "" || connection.SDP != "" || !strings.Contains(connection.Instructions, "inspect the supplied drawing") {
 		t.Fatalf("client connection configuration: %#v", connection)
 	}
-	setup, err := service.PrepareClaude("v=0\r\noffer", "Current thread: inspect the supplied drawing.", "")
+	setup, err := service.PrepareClaude(t.Context(), "v=0\r\noffer", "Current thread: inspect the supplied drawing.", "")
 	if err != nil || setup.Context != connection.Instructions || setup.Voice != status.Voice {
 		t.Fatalf("mobile and desktop received different Claude policy or voice: %#v %v", setup, err)
 	}
@@ -266,7 +278,7 @@ func TestClaudeVoiceUsesClientAuthenticationAndModelSelection(t *testing.T) {
 	if _, err := service.SaveSettings(Settings{Agent: "openai", Provider: ProviderOAuth}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := service.PrepareClaude("v=0\r\noffer", "Raw mobile context", ""); !errors.Is(err, ErrInput) {
+	if _, err := service.PrepareClaude(t.Context(), "v=0\r\noffer", "Raw mobile context", ""); !errors.Is(err, ErrInput) {
 		t.Fatalf("a provider change entered another provider's setup: %v", err)
 	}
 }
@@ -283,7 +295,7 @@ func TestConnectSkipsUnusedProviderProbes(t *testing.T) {
 	service := NewService(store, func(id string) (Credential, error) {
 		probed = append(probed, id)
 		return Credential{Token: "secret-" + id, AccountID: "account"}, nil
-	})
+	}, nil, nil)
 	service.client.Transport = roundTripFunc(func(*http.Request) (*http.Response, error) {
 		return &http.Response{StatusCode: 201, Body: io.NopCloser(strings.NewReader("v=0\r\nanswer"))}, nil
 	})
@@ -296,7 +308,7 @@ func TestConnectSkipsUnusedProviderProbes(t *testing.T) {
 
 	probed = nil
 	store.value = json.RawMessage(`{"agent":"claude","provider":"claude","voice":"buttery"}`)
-	if _, err := service.PrepareClaude("v=0\r\noffer", "context", ""); err != nil {
+	if _, err := service.PrepareClaude(t.Context(), "v=0\r\noffer", "context", ""); err != nil {
 		t.Fatal(err)
 	}
 	if len(probed) != 0 {
@@ -321,7 +333,7 @@ func TestConnectProactivelyRefreshesExpiringJWTWithout401RoundTrip(t *testing.T)
 				return Credential{Token: fresh, AccountID: "account"}, nil
 			},
 		}, nil
-	})
+	}, nil, nil)
 	service.now = func() time.Time { return now }
 	service.client.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		attempts++

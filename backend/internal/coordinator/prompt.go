@@ -3,7 +3,6 @@ package coordinator
 import (
 	"context"
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -261,20 +260,4 @@ func displayRoot(root string) string {
 		return "~/.jaz"
 	}
 	return root
-}
-
-// ReadPromptFile reads a single prompt file from root, returning "" when the
-// file does not exist or root is unset.
-func ReadPromptFile(root, name string) (string, error) {
-	if root == "" {
-		return "", nil
-	}
-	data, err := os.ReadFile(filepath.Join(root, name))
-	if err != nil {
-		if os.IsNotExist(err) {
-			return "", nil
-		}
-		return "", err
-	}
-	return strings.TrimSpace(string(data)), nil
 }
