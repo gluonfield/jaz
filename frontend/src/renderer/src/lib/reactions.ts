@@ -17,21 +17,6 @@ export interface MessageReactions {
   reactions: Reaction[]
 }
 
-export const QUICK_REACTIONS = ['❤️', '👍', '👎', '‼️', '😂', '✅']
-
-export const MORE_REACTIONS = [
-  '😀', '😄', '😁', '😊', '🙂', '😉', '😍', '🥰',
-  '😘', '😎', '🤩', '🥳', '🤗', '🤔', '🫡', '🤝',
-  '😅', '🤣', '😇', '😌', '😴', '🙃', '😐', '🙄',
-  '😬', '😮', '😳', '🥺', '😢', '😭', '😤', '😡',
-  '🤯', '😱', '🤐', '🤫', '🫠', '🤷', '🤦', '💀',
-  '👏', '🙌', '🙏', '💪', '👌', '🤞', '✌️', '👀',
-  '👋', '🫶', '💯', '🔥', '✨', '🎉', '🚀', '⭐',
-  '💡', '🎯', '🏆', '💰', '📌', '🧠', '⏳', '🐛',
-  '❓', '❗', '⚠️', '🚫', '❌', '➕', '➖', '💔',
-  '🧡', '💛', '💚', '💙', '💜', '🖤', '☕', '🍀',
-]
-
 // The ID the server keeps a message's reactions under: a stored message's seq,
 // or the key an event's message is rendered under.
 export function reactionMessageId(anchor: string): string {

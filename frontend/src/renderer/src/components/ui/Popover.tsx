@@ -117,7 +117,8 @@ export function Popover({
   )
 }
 
-// Like Popover, but anchored to a cursor point and clamped to the viewport.
+// Like Popover, but anchored to a cursor point and kept inside the viewport,
+// also as its content grows.
 export function ContextMenu({
   point,
   onClose,
@@ -134,14 +135,19 @@ export function ContextMenu({
   useLayoutEffect(() => {
     const el = ref.current
     if (!el) return
-    const { width, height } = layoutRect(el)
-    const vp = layoutViewport()
-    const p = layoutPoint(point.x, point.y)
-    const margin = 8
-    setPos({
-      x: Math.max(margin, Math.min(p.x, vp.width - width - margin)),
-      y: Math.max(margin, Math.min(p.y, vp.height - height - margin)),
-    })
+    const fit = () => {
+      const { width, height } = layoutRect(el)
+      const vp = layoutViewport()
+      const p = layoutPoint(point.x, point.y)
+      const margin = 8
+      const x = Math.max(margin, Math.min(p.x, vp.width - width - margin))
+      const y = Math.max(margin, Math.min(p.y, vp.height - height - margin))
+      setPos((pos) => (pos.x === x && pos.y === y ? pos : { x, y }))
+    }
+    fit()
+    const resized = new ResizeObserver(fit)
+    resized.observe(el)
+    return () => resized.disconnect()
   }, [point])
 
   useEffect(() => {

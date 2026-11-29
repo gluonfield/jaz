@@ -1,9 +1,24 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { SmilePlus } from 'lucide-react'
-import { createContext, useCallback } from 'react'
+import { createContext, useCallback, useState } from 'react'
 import { useToast } from '@/components/ui/toast'
 import { setMessageReaction } from '@/lib/api/canonicalThreads'
-import { applyMessageReactions, MORE_REACTIONS, QUICK_REACTIONS, type Reaction, toggledReactions } from '@/lib/reactions'
+import { applyMessageReactions, type Reaction, toggledReactions } from '@/lib/reactions'
+
+const QUICK_REACTIONS = ['❤️', '👍', '👎', '‼️', '😂', '✅']
+
+const MORE_REACTIONS = [
+  '😀', '😄', '😁', '😊', '🙂', '😉', '😍', '🥰',
+  '😘', '😎', '🤩', '🥳', '🤗', '🤔', '🫡', '🤝',
+  '😅', '🤣', '😇', '😌', '😴', '🙃', '😐', '🙄',
+  '😬', '😮', '😳', '🥺', '😢', '😭', '😤', '😡',
+  '🤯', '😱', '🤐', '🤫', '🫠', '🤷', '🤦', '💀',
+  '👏', '🙌', '🙏', '💪', '👌', '🤞', '✌️', '👀',
+  '👋', '🫶', '💯', '🔥', '✨', '🎉', '🚀', '⭐',
+  '💡', '🎯', '🏆', '💰', '📌', '🧠', '⏳', '🐛',
+  '❓', '❗', '⚠️', '🚫', '❌', '➕', '➖', '💔',
+  '🧡', '💛', '💚', '💙', '💜', '🖤', '☕', '🍀',
+]
 
 // Gives the reader's emoji to a message, or takes it back, given the reactions
 // the message shows now. Absent where the thread takes no reactions.
@@ -30,12 +45,8 @@ export function useReactToMessage(sessionId: string) {
 const EMOJI = 'grid cursor-pointer place-items-center rounded-full leading-none transition-[background-color,transform] duration-150 hover:bg-surface-2 active:scale-[0.96] aria-pressed:bg-primary-soft'
 
 // The top of a message's menu: the usual six, and the rest behind the last button.
-export function ReactionPicker({ reactions, more, onMore, onPick }: {
-  reactions: Reaction[]
-  more: boolean
-  onMore: () => void
-  onPick: (emoji: string) => void
-}) {
+export function ReactionPicker({ reactions, onPick }: { reactions: Reaction[]; onPick: (emoji: string) => void }) {
+  const [more, setMore] = useState(false)
   const mine = new Set(reactions.flatMap((reaction) => (reaction.reacted_by_me ? [reaction.emoji] : [])))
   const button = (emoji: string, size: string) => (
     <button key={emoji} type="button" aria-label={`React with ${emoji}`} aria-pressed={mine.has(emoji)} onClick={() => onPick(emoji)} className={`${EMOJI} ${size}`}>
@@ -46,7 +57,7 @@ export function ReactionPicker({ reactions, more, onMore, onPick }: {
     <div className="mb-1 w-64">
       <div className="flex items-center justify-between">
         {QUICK_REACTIONS.map((emoji) => button(emoji, 'size-9 text-[20px]'))}
-        <button type="button" aria-label="More emoji" aria-expanded={more} onClick={onMore} className={`${EMOJI} size-9 text-ink-3 hover:text-ink aria-expanded:bg-surface-2 aria-expanded:text-ink`}>
+        <button type="button" aria-label="More emoji" aria-expanded={more} onClick={() => setMore(!more)} className={`${EMOJI} size-9 text-ink-3 hover:text-ink aria-expanded:bg-surface-2 aria-expanded:text-ink`}>
           <SmilePlus size={18} />
         </button>
       </div>

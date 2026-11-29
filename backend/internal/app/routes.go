@@ -63,7 +63,6 @@ type routeDeps struct {
 	PluginViews      *pluginsapi.ViewHandler
 	Preview          *previewapi.Handler
 	SessionMessages  *sessionsapi.MessagesHandler
-	SessionReactions *sessionsapi.ReactionsHandler
 	SessionOverview  *sessionsapi.OverviewHandler
 	SessionGoal      *sessionsapi.GoalHandler
 	Canvas           *canvasapi.Handler
@@ -81,13 +80,11 @@ type routeDeps struct {
 func NewRoutes(deps routeDeps) server.Routes {
 	listHandler := sessionsapi.NewListHandler(deps.Store)
 	messagesHandler := deps.SessionMessages
-	reactionsHandler := deps.SessionReactions
 	usageService := deps.Usage
 	feedService := deps.Feed
 	if deps.Cloud != nil {
 		listHandler.WithCloud(deps.Cloud)
 		messagesHandler = messagesHandler.WithCloud(deps.Cloud)
-		reactionsHandler = reactionsHandler.WithCloud(deps.Cloud)
 		usageService = usageService.WithWorkspace(deps.Cloud.ActiveWorkspaceID)
 		feedService = feedService.WithWorkspace(deps.Cloud.ActiveWorkspaceID)
 	}
@@ -103,8 +100,6 @@ func NewRoutes(deps routeDeps) server.Routes {
 		{Pattern: "POST /v1/sessions/{session}/agent/input", Handler: http.HandlerFunc(deps.AgentSession.Input)},
 		{Pattern: "GET /v1/sessions/{session}/messages", Handler: messagesHandler},
 		{Pattern: "GET /v1/threads/{id}/messages", Handler: httpHandlerFunc(messagesHandler.CanonicalHistory)},
-		{Pattern: "POST /v1/sessions/{id}/messages/{message}/reactions", Handler: reactionsHandler},
-		{Pattern: "POST /v1/threads/{id}/messages/{message}/reactions", Handler: reactionsHandler},
 		{Pattern: "GET /v1/sessions/{session}/overview", Handler: deps.SessionOverview},
 		{Pattern: "POST /v1/sessions/{session}/plugin-views", Handler: http.HandlerFunc(deps.PluginViews.Open)},
 		{Pattern: "GET /v1/sessions/{session}/plugin-views/state", Handler: http.HandlerFunc(deps.PluginViews.State)},
@@ -153,6 +148,13 @@ func NewRoutes(deps routeDeps) server.Routes {
 		routes = append(routes, server.Route{Pattern: "POST " + serverconfig.CloudMCPPath, Handler: handler})
 	}
 	return append(routes, server.Route{Pattern: "/v1/preview/", Handler: deps.Preview})
+}
+
+func NewThreadRoutes(reactions *sessionsapi.ReactionsHandler) server.ThreadRoutes {
+	return server.ThreadRoutes{
+		{Pattern: "POST /v1/sessions/{id}/messages/{message}/reactions", Handle: reactions.Change},
+		{Pattern: "POST /v1/threads/{id}/messages/{message}/reactions", Handle: reactions.Change},
+	}
 }
 
 func appendCloudRoutes(routes server.Routes, cloud *cloudsync.Service, bridge machinebridge.Controller) server.Routes {

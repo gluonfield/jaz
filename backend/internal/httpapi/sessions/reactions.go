@@ -19,46 +19,21 @@ const (
 )
 
 type ReactionStore interface {
-	LoadTranscriptSession(context.Context, string) (storage.Session, error)
 	ChangeMessageReaction(ctx context.Context, threadID, messageID, emoji string, action storage.ReactionAction) ([]storage.Reaction, error)
-}
-
-type CloudProxy interface {
-	ActiveWorkspaceID() string
-	ProxyActiveWorkspace(http.ResponseWriter, *http.Request) bool
 }
 
 type ReactionsHandler struct {
 	store  ReactionStore
 	events *sessionevents.Bus
-	cloud  CloudProxy
 }
 
 func NewReactionsHandler(store ReactionStore, events *sessionevents.Bus) *ReactionsHandler {
 	return &ReactionsHandler{store: store, events: events}
 }
 
-func (h *ReactionsHandler) WithCloud(cloud CloudProxy) *ReactionsHandler {
-	copied := *h
-	copied.cloud = cloud
-	return &copied
-}
-
-func (h *ReactionsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	session, err := h.store.LoadTranscriptSession(r.Context(), r.PathValue("id"))
-	if err == nil && h.cloud != nil && storage.NormalizeWorkspaceID(session.WorkspaceID) != storage.NormalizeWorkspaceID(h.cloud.ActiveWorkspaceID()) {
-		err = storage.ErrSessionNotFound
-	}
-	if errors.Is(err, storage.ErrSessionNotFound) {
-		if h.cloud == nil || !h.cloud.ProxyActiveWorkspace(w, r) {
-			httpapi.WriteError(w, http.StatusNotFound, err)
-		}
-		return
-	}
-	if err != nil {
-		httpapi.WriteError(w, http.StatusInternalServerError, err)
-		return
-	}
+// Change gives or takes back one emoji on a message of the thread, and tells
+// everyone watching the thread what the message's reactions now are.
+func (h *ReactionsHandler) Change(w http.ResponseWriter, r *http.Request, session storage.Session) {
 	var request struct {
 		Emoji  string                 `json:"emoji"`
 		Action storage.ReactionAction `json:"action"`
@@ -67,8 +42,6 @@ func (h *ReactionsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		httpapi.WriteError(w, http.StatusBadRequest, err)
 		return
 	}
-	update := sessionevents.MessageReactions{MessageID: r.PathValue("message")}
-	emoji := strings.TrimSpace(request.Emoji)
 	switch request.Action {
 	case "":
 		request.Action = storage.ReactionToggle
@@ -77,11 +50,13 @@ func (h *ReactionsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		httpapi.WriteError(w, http.StatusBadRequest, fmt.Errorf("unknown reaction action %q", request.Action))
 		return
 	}
-	if emoji == "" || len(emoji) > maxReactionEmojiBytes || len(update.MessageID) > maxReactionKeyBytes {
+	emoji := strings.TrimSpace(request.Emoji)
+	messageID := r.PathValue("message")
+	if emoji == "" || len(emoji) > maxReactionEmojiBytes || len(messageID) > maxReactionKeyBytes {
 		httpapi.WriteError(w, http.StatusBadRequest, errors.New("a reaction needs one emoji and a message"))
 		return
 	}
-	update.Reactions, err = h.store.ChangeMessageReaction(r.Context(), session.ID, update.MessageID, emoji, request.Action)
+	reactions, err := h.store.ChangeMessageReaction(r.Context(), session.ID, messageID, emoji, request.Action)
 	if errors.Is(err, storage.ErrMessageNotFound) {
 		httpapi.WriteError(w, http.StatusNotFound, err)
 		return
@@ -90,6 +65,7 @@ func (h *ReactionsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		httpapi.WriteError(w, http.StatusInternalServerError, err)
 		return
 	}
+	update := sessionevents.MessageReactions{MessageID: messageID, Reactions: reactions}
 	h.events.Publish(sessionevents.Event{SessionID: session.ID, Type: sessionevents.TypeMessageReactionsUpdated, MessageReactions: &update})
 	httpapi.WriteJSON(w, http.StatusOK, update)
 }

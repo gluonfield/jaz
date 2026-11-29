@@ -30,6 +30,9 @@ func (s *Server) mountCanonicalThreads(mux *http.ServeMux) {
 	mux.HandleFunc("GET /v1/threads/{id}/repo", s.canonicalThread(s.handleSessionRepo))
 	mux.HandleFunc("GET /v1/threads/{id}/repo/changes", s.canonicalThread(s.handleSessionRepoChanges))
 	mux.HandleFunc("GET /v1/threads/{id}/repo/diff", s.canonicalThread(s.handleSessionRepoDiff))
+	for _, route := range s.ThreadRoutes {
+		mux.HandleFunc(route.Pattern, s.canonicalThread(route.Handle))
+	}
 }
 
 func (s *Server) canonicalThread(handle func(http.ResponseWriter, *http.Request, storage.Session)) http.HandlerFunc {

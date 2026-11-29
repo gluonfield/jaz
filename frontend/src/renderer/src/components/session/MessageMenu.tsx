@@ -18,21 +18,21 @@ const NO_REACTIONS: Reaction[] = []
 export function useMessageMenu(anchor: string | undefined, role: ReplyTarget['role'], text: string, reactions = NO_REACTIONS) {
   const begin = useContext(ReplyActions)?.start
   const toggle = useContext(ReactionActions)
-  const [menu, setMenu] = useState<{ x: number; y: number; more: boolean } | null>(null)
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
   const selected = useRef(false)
   const { copy } = useCopyAction(text)
   const reply = anchor && text && begin ? () => begin({ id: anchor, role, text: replyExcerpt(text) }) : undefined
   const pick = anchor && toggle ? (emoji: string) => toggle(reactionMessageId(anchor), emoji, reactions) : undefined
-  const run = (action: () => void) => () => {
+  const closing = <Args extends unknown[]>(action: (...args: Args) => void) => (...args: Args) => {
     setMenu(null)
-    action()
+    action(...args)
   }
   return {
     reply,
     react: pick
       ? (event: MouseEvent) => {
           const { left, bottom } = event.currentTarget.getBoundingClientRect()
-          setMenu({ x: left, y: bottom + 6, more: false })
+          setMenu({ x: left, y: bottom + 6 })
         }
       : undefined,
     target: {
@@ -52,32 +52,21 @@ export function useMessageMenu(anchor: string | undefined, role: ReplyTarget['ro
         if (!(reply || pick) || selected.current || touch || (target instanceof Element && target.closest('a, img'))) return
         event.preventDefault()
         window.getSelection()?.removeAllRanges()
-        setMenu({ x: event.clientX, y: event.clientY, more: false })
+        setMenu({ x: event.clientX, y: event.clientY })
       },
     },
     menu: menu ? (
       <ContextMenu point={menu} onClose={() => setMenu(null)}>
-        {pick ? (
-          // A new point lets the menu fit itself to the window again once it grows.
-          <ReactionPicker
-            reactions={reactions}
-            more={menu.more}
-            onMore={() => setMenu({ ...menu, more: !menu.more })}
-            onPick={(emoji) => {
-              setMenu(null)
-              pick(emoji)
-            }}
-          />
-        ) : null}
+        {pick ? <ReactionPicker reactions={reactions} onPick={closing(pick)} /> : null}
         {reply ? (
-          <MenuRow onClick={run(reply)}>
+          <MenuRow onClick={closing(reply)}>
             <span className="flex items-center gap-2">
               <Reply size={13} />
               Reply
             </span>
           </MenuRow>
         ) : null}
-        <MenuRow onClick={run(() => void copy())}>
+        <MenuRow onClick={closing(() => void copy())}>
           <span className="flex items-center gap-2">
             <Copy size={13} />
             Copy

@@ -34,11 +34,15 @@ func TestMessageReactionsReachHistoryAndLiveStreams(t *testing.T) {
 	events := sessionevents.New()
 	messages := sessionsapi.NewMessagesHandler(transcript.NewService(store, noLiveTranscript{}))
 	reactions := sessionsapi.NewReactionsHandler(store, events)
-	server := httptest.NewServer((&Server{Store: store, Events: events, Routes: Routes{
-		{Pattern: "GET /v1/threads/{id}/messages", Handler: http.HandlerFunc(messages.CanonicalHistory)},
-		{Pattern: "POST /v1/sessions/{id}/messages/{message}/reactions", Handler: reactions},
-		{Pattern: "POST /v1/threads/{id}/messages/{message}/reactions", Handler: reactions},
-	}}).Handler())
+	server := httptest.NewServer((&Server{
+		Store:  store,
+		Events: events,
+		Routes: Routes{{Pattern: "GET /v1/threads/{id}/messages", Handler: http.HandlerFunc(messages.CanonicalHistory)}},
+		ThreadRoutes: ThreadRoutes{
+			{Pattern: "POST /v1/sessions/{id}/messages/{message}/reactions", Handle: reactions.Change},
+			{Pattern: "POST /v1/threads/{id}/messages/{message}/reactions", Handle: reactions.Change},
+		},
+	}).Handler())
 	defer server.Close()
 
 	type history struct {

@@ -104,6 +104,7 @@ type Server struct {
 	Store                storage.Store
 	Cloud                CloudBridge
 	Routes               Routes
+	ThreadRoutes         ThreadRoutes
 	PublicRoutes         PublicRoutes
 	ACP                  ACPManager
 	ACPAdapters          ACPAdapterStatusReader
@@ -165,6 +166,15 @@ type Route struct {
 }
 
 type Routes []Route
+
+// ThreadRoute serves a thread of the active workspace. A thread that lives in
+// Cloud is forwarded there.
+type ThreadRoute struct {
+	Pattern string
+	Handle  func(http.ResponseWriter, *http.Request, storage.Session)
+}
+
+type ThreadRoutes []ThreadRoute
 
 type PublicRoute struct {
 	Match   func(*http.Request) bool

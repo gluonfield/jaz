@@ -120,6 +120,7 @@ func HTTPModule() fx.Option {
 		NewVaultHandler,
 		NewMachineBridge,
 		NewRoutes,
+		NewThreadRoutes,
 		NewPublicRoutes,
 	)
 }

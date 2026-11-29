@@ -294,9 +294,11 @@ export function ThreadView({
   const { jumping, toMessage: jumpToMessage, toReply: jumpToReply } = useThreadJump(scrollRef, pauseFollowing)
   const jumpedMessageRef = useRef(0)
   const cloudCapabilities = useCloudSession().capabilities
-  const startReply = !isReadOnly && (!isCloudThreadView || cloudCapabilities.message_replies === true) ? composerContexts.setReply : undefined
+  // Local takes replies and reactions; a Cloud thread takes what its server says it does.
+  const takes = (capability: 'message_replies' | 'message_reactions') => !isReadOnly && (!isCloudThreadView || cloudCapabilities[capability] === true)
+  const startReply = takes('message_replies') ? composerContexts.setReply : undefined
   const reactToMessage = useReactToMessage(sessionId)
-  const react = !isReadOnly && (!isCloudThreadView || cloudCapabilities.message_reactions === true) ? reactToMessage : null
+  const react = takes('message_reactions') ? reactToMessage : null
   const replyActions = useMemo(() => ({ start: startReply, jump: jumpToReply }), [startReply, jumpToReply])
 
   const stopSession = useCallback(() => {
