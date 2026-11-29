@@ -20,24 +20,37 @@ export const Favicon = memo(function Favicon({
   } catch {
     site = undefined
   }
+  const googleSource = site && `https://www.google.com/s2/favicons?domain=${encodeURIComponent(site.hostname)}&sz=64`
   const source = [
     iconUrl,
     site && `${site.origin}/favicon.ico`,
     site && `${site.origin}/favicon.svg`,
-    site && `https://www.google.com/s2/favicons?domain=${encodeURIComponent(site.hostname)}&sz=64`,
+    googleSource,
   ].find((candidate) => candidate && !failedSources.includes(candidate))
   if (!source) {
     return <Globe size={14} className={className} aria-hidden />
   }
+  const isGoogleFallback = source === googleSource
+  const fail = () => setFailedSources((previous) => [...previous, source])
   return (
     <img
+      key={source}
       src={source}
       alt=""
       width={14}
       height={14}
       loading="lazy"
       draggable={false}
-      onError={() => setFailedSources((previous) => [...previous, source])}
+      onError={fail}
+      onLoad={isGoogleFallback ? ({ currentTarget }) => {
+        // Google sends a decodable 16 px globe when the requested icon is missing.
+        if (currentTarget.naturalWidth === 16 && currentTarget.naturalHeight === 16) {
+          fail()
+          return
+        }
+        currentTarget.style.visibility = ''
+      } : undefined}
+      style={isGoogleFallback ? { visibility: 'hidden' } : undefined}
       className={`${className} rounded-sm outline outline-1 outline-black/10 dark:outline-white/10`}
     />
   )

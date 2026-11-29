@@ -41,8 +41,7 @@ func cloudMemoryData(ctx context.Context, store instructions.Store, cloud *Cloud
 // memoryData loads the jazmem horizons injected into every turn. The memory
 // protocol text lives in jazplatform.tmpl next to the rendered block. The
 // horizons always render — "(empty)" when blank — so every agent sees the
-// memory structure; daily pages appear only once something was captured. Memory
-// files are injected whole so agents can see the complete horizon state.
+// memory structure; daily pages appear only once something was captured.
 // Missing files read as "" (ReadPromptFile); real read errors propagate so
 // memory never vanishes silently.
 func memoryData(memoryRoot string, now time.Time) (*jazplatform.MemoryData, error) {
@@ -68,8 +67,51 @@ func memoryData(memoryRoot string, now time.Time) (*jazplatform.MemoryData, erro
 	if err != nil {
 		return nil, err
 	}
-	data.Today = today
+	data.Today = dailyMemoryExcerpt(today)
 	return data, nil
+}
+
+func dailyMemoryExcerpt(content string) string {
+	const limit = 5_000
+	const note = "_Daily memory truncated. Earlier entries from today remain searchable via `memory_search`._"
+	if utf8.RuneCountInString(content) <= limit {
+		return content
+	}
+
+	header, body := dailyMemoryHeader(strings.ReplaceAll(content, "\r\n", "\n"))
+	excerpt := note
+	if header != "" && utf8.RuneCountInString(header)+2+len(note) <= limit {
+		excerpt = header + "\n\n" + note
+	}
+	budget := limit - utf8.RuneCountInString(excerpt) - 2
+	remaining := utf8.RuneCountInString(body)
+	paragraphStart := true
+	for line := range strings.SplitAfterSeq(body, "\n") {
+		blank := strings.TrimSpace(line) == ""
+		entryStart := strings.HasPrefix(line, "- ") || strings.HasPrefix(line, "## ") ||
+			(paragraphStart && strings.TrimLeft(line, " \t") == line)
+		if remaining <= budget && !blank && entryStart {
+			return excerpt + "\n\n" + body
+		}
+		paragraphStart = blank
+		remaining -= utf8.RuneCountInString(line)
+		body = body[len(line):]
+	}
+	return excerpt
+}
+
+func dailyMemoryHeader(content string) (header, body string) {
+	body = content
+	if strings.HasPrefix(body, "---\n") {
+		if _, after, ok := strings.Cut(body[3:], "\n---\n"); ok {
+			body = after
+		}
+	}
+	body = strings.TrimLeft(body, "\n")
+	if strings.HasPrefix(body, "# ") {
+		_, body, _ = strings.Cut(body, "\n")
+	}
+	return strings.TrimRight(content[:len(content)-len(body)], "\n"), strings.TrimLeft(body, "\n")
 }
 
 func orEmpty(content string) string {
