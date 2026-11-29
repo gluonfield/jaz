@@ -22,6 +22,7 @@ import { keys } from '@/lib/query/keys'
 import { AgentList, agentReady } from './OnboardingAgents'
 import { BotName } from './OnboardingBots'
 import { ConnectionsList } from './OnboardingConnections'
+import { wakeBot } from './OnboardingLaunch'
 import { STEPS, type SetupStep } from './OnboardingSteps'
 import { OnboardingFooter, OnboardingStage } from './OnboardingStage'
 import { OnboardingWelcome } from './OnboardingWelcome'
@@ -155,6 +156,7 @@ function OnboardingScreen({
 
   const save = useMutation({
     mutationKey: keys.onboarding,
+    onMutate: () => main && wakeBot(main.avatar, botName?.trim() || main.name),
     mutationFn: async () => {
       const name = botName?.trim()
       if (main && name && name !== main.name) await updateBot(main.id, { name })
@@ -176,7 +178,10 @@ function OnboardingScreen({
         completed: true,
       })
     },
-    onSuccess: (saved) => {
+    onError: (_error, _variables, passage) => passage?.cancel(),
+    onSuccess: async (saved, _variables, passage) => {
+      // The app takes setup's place only once the window has closed over it.
+      await passage?.shut
       window.localStorage.removeItem(STEP_KEY)
       queryClient.setQueryData(keys.onboarding, saved)
       queryClient.setQueryData(keys.onboardingState, { completed: saved.completed })
@@ -184,6 +189,7 @@ function OnboardingScreen({
       queryClient.invalidateQueries({ queryKey: keys.acpAgents })
       queryClient.invalidateQueries({ queryKey: keys.bots })
       onFinished()
+      void passage?.arrive()
     },
   })
 
