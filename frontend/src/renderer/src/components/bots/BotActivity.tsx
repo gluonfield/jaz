@@ -84,11 +84,12 @@ function Heading({ count, accent, children }: { count?: number; accent?: boolean
 
 const ROW = '-mx-2 flex min-w-0 rounded-lg px-2 text-left text-[13px] transition-colors duration-150 hover:bg-list-hover'
 
-// A task and, once it has closed, when. Only the newest closed tasks are
-// listed, so a group holding one shows no count.
+// A task and, once it has closed, when.
 type TaskRow = { task: BotOwed; at?: string }
 
-const isClosed = (row: TaskRow): row is Required<TaskRow> => !!row.at
+// Only the newest closed tasks are listed, so a group holding one has no
+// count to give.
+const isClosed = (row: TaskRow): row is Required<TaskRow> => row.at !== undefined
 
 // Rows under the day each happened, in the order they come.
 function Days<T extends { at: string }>({ rows, now, children }: { rows: T[]; now: number; children: (row: T) => ReactNode }) {

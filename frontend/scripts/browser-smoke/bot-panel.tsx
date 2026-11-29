@@ -9,7 +9,7 @@ import { getAppearance, setAppearance } from '@/lib/appearance'
 import { botActivityQuery, botsQuery } from '@/lib/api/bots'
 import { installKeyboardFocus } from '@/lib/dom/keyboardFocus'
 import { TASK_GROUPS } from '@/lib/bots'
-import { clockTime, shortDate } from '@/lib/format/time'
+import { dayLabel, fullTime } from '@/lib/format/time'
 import { Route as botsIndexRoute } from '@/routes/bots.index'
 import type { Bot, BotActivity, BotFile, BotOwed, Loop, LoopRun } from '@/lib/api/types'
 
@@ -292,17 +292,20 @@ export async function exerciseBotPanel(): Promise<void> {
       'Waiting for you 4: Pause prompt suggestions on hidden turns|Choose public artifact sharing defaults|Choose the bot chat sync direction between Jaz and its connected agents|Resolve deferred bot identity changes',
       'In progress 4: Keep delegated work visible|Which fixes matter this weekNot delivered yet|Capacity test with 20 threadsNot delivered yet|Run the login suites',
       'Queued 1: Overnight stress runWaiting on another task',
-      `Done 1: Calmer bot faces${clockTime(facesClosed)}`,
-      `Stopped 2: Compare the supplier quotes|Muse-style identity cardsDropped${shortDate(droppedAt)}`,
+      'Done: Calmer bot faces',
+      'Stopped: Compare the supplier quotes|Muse-style identity cardsDropped',
     ]
     if (grouped.join('\n') !== expected.join('\n')) {
       throw new Error(`Bot panel: tasks are not grouped by state with whole names, got ${grouped.join('\n')}`)
+    }
+    if (groupOf('Calmer bot faces') !== dayLabel(facesClosed) || find('Calmer bot faces')!.title !== fullTime(facesClosed) || find('Muse-style identity cards')!.title !== fullTime(droppedAt)) {
+      throw new Error('Bot panel: a closed task lost its day or the time it closed')
     }
     const headingColor = (name: string) => getComputedStyle(group(name)!.querySelector('h3')!).color
     if (headingColor('Waiting for you') === headingColor('In progress') || new Set(TASK_GROUPS.slice(1).map(headingColor)).size !== 1) {
       throw new Error('Bot panel: the tasks waiting for you do not stand apart from the other groups')
     }
-    const long = find('Choose the bot chat sync direction')!.firstElementChild!.firstElementChild!
+    const long = find('Choose the bot chat sync direction')!.firstElementChild!
     if (long.getBoundingClientRect().height < 36 || long.scrollWidth > long.clientWidth) {
       throw new Error('Bot panel: a long task name is cut off instead of wrapping')
     }
@@ -407,7 +410,7 @@ export async function exerciseBotPanel(): Promise<void> {
       throw new Error('Bot panel: a routine run lost its thread, failure or reason')
     }
     await capture('bot-panel-history')
-    if (!link('side-c2')?.textContent?.endsWith('Running for 14m') || link('side-c2')?.closest('section')?.getAttribute('aria-label') !== 'Today') {
+    if (!link('side-c2')?.textContent?.endsWith('Running for 14m') || link('side-c2')?.closest('section')?.getAttribute('aria-label') !== 'Today' || !group('Threads')?.contains(link('side-c2')!)) {
       throw new Error('Bot panel: the newest day lost the running side chat or its state')
     }
     await click('Heartbeat')
