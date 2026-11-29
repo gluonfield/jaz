@@ -139,5 +139,25 @@ const replies = [{ start: () => {}, jump: () => {} }, { jump: () => {} }, null].
     )))
   return seen
 })
+// The same two messages with reactions, where the thread takes them and where it does not.
+const { ReactionActions } = await import('@/components/session/Reactions')
+const reacted = botChat(
+  [{ seq: 4, role: 'user', from_user: true, content: 'Shorter please', created_at: '2026-10-06T09:02:00Z', blocks: [{ type: 'text', text: 'Shorter please' }], reactions: [{ emoji: '👍', count: 1, reacted_by_me: true }] }],
+  [{ seq: 7, session_id: 'bot-1', type: 'room_message', at: '2026-10-06T09:01:00Z', room_message: { speaker: 'bot', bot_id: 'bot-1', name: 'Bot', text: 'Here is the draft' }, reactions: [{ emoji: '❤️', count: 1, reacted_by_me: true }, { emoji: '🚀', count: 3, reacted_by_me: false }] }],
+  self,
+  [],
+).entries
+const reactions = [() => {}, null].map((react) => {
+  const seen = { pills: [], reactButtons: 0 }
+  new globalThis.HTMLRewriter()
+    .on('button[aria-pressed]', { element: (element) => void seen.pills.push(`${element.getAttribute('aria-label')} ${element.getAttribute('aria-pressed')} ${element.hasAttribute('disabled') ? 'shown' : 'toggles'}`) })
+    .on('button[aria-label="React"]', { element: () => void seen.reactButtons++ })
+    .transform(renderToStaticMarkup(createElement(QueryClientProvider, { client },
+      createElement(ReactionActions, { value: react },
+        createElement(ChatLog, { entries: reacted, bots: [], named: false, working: [], ...history }),
+      ),
+    )))
+  return seen
+})
 client.clear()
-globalThis.postMessage({ attachments: html, mentions, delivery, replies })
+globalThis.postMessage({ attachments: html, mentions, delivery, replies, reactions })

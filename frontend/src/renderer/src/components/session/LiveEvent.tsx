@@ -59,7 +59,7 @@ export const LiveEvent = memo(function LiveEvent({
       {artifact ? <PresentedContent presentation={artifact} onSendPrompt={onArtifactPrompt} /> : null}
       {mcpApp ? <MCPAppResult app={mcpApp} /> : null}
       {event.content && !artifact ? (
-        <AssistantMarkdown text={event.content} createdAt={event.at} showCopy={showCopy} anchor={eventAnchor(event)} />
+        <AssistantMarkdown text={event.content} createdAt={event.at} showCopy={showCopy} anchor={eventAnchor(event)} reactions={event.reactions} />
       ) : null}
       {event.acp?.error ? <SessionErrorNotice message={event.acp.error} action={errorAction} /> : null}
       {toolCalls?.length ? <ToolDisclosure calls={toolCalls} active={working} /> : null}

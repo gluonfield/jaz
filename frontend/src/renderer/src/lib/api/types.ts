@@ -6,6 +6,7 @@ import type { VoiceLine } from '@shared/voice'
 import type { CallToolResult } from '@modelcontextprotocol/client'
 import type { MessageContextInput } from '@/lib/messageContext'
 import type { PlaceMap } from '@/lib/maps'
+import type { Reaction } from '@/lib/reactions'
 
 export interface RuntimeRef {
   type: string
@@ -417,6 +418,7 @@ export interface ChatMessage {
   reasoning?: string
   blocks: MessageBlock[]
   created_at: string
+  reactions?: Reaction[]
 }
 
 // Stored events carry only the acp session id; labels resolve through this
@@ -948,6 +950,10 @@ export interface SessionEvent {
   agent_task?: AgentTask
   provider_subagent?: ProviderSubagentEvent
   at: string
+  // An event shown as a message carries its reactions; a
+  // `message_reactions_updated` event names the message they now belong to.
+  message_id?: string
+  reactions?: Reaction[]
 }
 
 export interface AgentFile {

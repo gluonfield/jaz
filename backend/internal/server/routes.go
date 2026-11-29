@@ -106,7 +106,7 @@ func (s *Server) handleServerDiscovery(w http.ResponseWriter, r *http.Request) {
 		Auth: auth,
 		Capabilities: discoveryCapabilities{
 			healthCapabilities: healthCapabilities{SessionFileRead: true},
-			Pagination:         true, SSEResume: true, CreateWithInitialMessage: true, QueueMutations: true, GitDiff: true,
+			Pagination:         true, SSEResume: true, CreateWithInitialMessage: true, QueueMutations: true, GitDiff: true, MessageReactions: true,
 		},
 	})
 }
@@ -136,4 +136,5 @@ type discoveryCapabilities struct {
 	CreateWithInitialMessage bool `json:"create_with_initial_message"`
 	QueueMutations           bool `json:"queue_mutations"`
 	GitDiff                  bool `json:"git_diff"`
+	MessageReactions         bool `json:"message_reactions"`
 }

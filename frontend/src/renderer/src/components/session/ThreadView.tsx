@@ -26,6 +26,7 @@ import { GoalStatusBar } from '@/components/session/GoalStatusBar'
 import { CloudSpendBanner } from '@/components/session/CloudSpendBanner'
 import { PendingSteerBubble } from '@/components/session/PendingSteerBubble'
 import { PendingSessionHistory } from '@/components/session/PendingSessionHistory'
+import { ReactionActions, useReactToMessage } from '@/components/session/Reactions'
 import { ReplyActions } from '@/components/session/Reply'
 import { SidePanel } from '@/components/session/SidePanel'
 import { SidePanelLauncher } from '@/components/session/SidePanelTabs'
@@ -292,8 +293,10 @@ export function ThreadView({
   const threadFind = useThreadFind(sessionId, scrollRef, pauseFollowing)
   const { jumping, toMessage: jumpToMessage, toReply: jumpToReply } = useThreadJump(scrollRef, pauseFollowing)
   const jumpedMessageRef = useRef(0)
-  const cloudReplies = useCloudSession().capabilities.message_replies === true
-  const startReply = !isReadOnly && (!isCloudThreadView || cloudReplies) ? composerContexts.setReply : undefined
+  const cloudCapabilities = useCloudSession().capabilities
+  const startReply = !isReadOnly && (!isCloudThreadView || cloudCapabilities.message_replies === true) ? composerContexts.setReply : undefined
+  const reactToMessage = useReactToMessage(sessionId)
+  const react = !isReadOnly && (!isCloudThreadView || cloudCapabilities.message_reactions === true) ? reactToMessage : null
   const replyActions = useMemo(() => ({ start: startReply, jump: jumpToReply }), [startReply, jumpToReply])
 
   const stopSession = useCallback(() => {
@@ -554,6 +557,7 @@ export function ThreadView({
     <MCPAppThreadContext value={appThread}>
     <MessageDeliveryActions value={deliveryActions}>
     <ReplyActions value={replyActions}>
+    <ReactionActions value={react}>
     <MarkdownArtifactContext value={markdownArtifacts}>
     <ArtifactPanelContext value={artifactPanel}>
     <FileReaderLinkProvider sessionId={session.id} cloudRunId={cloudRunId} documentPath={session.runtime_ref?.cwd ? `${session.runtime_ref.cwd}/` : undefined} onOpen={sidePanel.openFile}>
@@ -759,6 +763,7 @@ export function ThreadView({
     </FileReaderLinkProvider>
     </ArtifactPanelContext>
     </MarkdownArtifactContext>
+    </ReactionActions>
     </ReplyActions>
     </MessageDeliveryActions>
     </MCPAppThreadContext>

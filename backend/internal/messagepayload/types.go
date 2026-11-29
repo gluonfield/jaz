@@ -54,6 +54,14 @@ type BrowserAnnotationViewport struct {
 	Height int `json:"height,omitempty"`
 }
 
+// Reaction is one emoji on a message: how many people gave it and whether the
+// reader is one of them.
+type Reaction struct {
+	Emoji       string `json:"emoji"`
+	Count       int    `json:"count"`
+	ReactedByMe bool   `json:"reacted_by_me"`
+}
+
 type Attachment struct {
 	ID         string `json:"id"`
 	Name       string `json:"name"`

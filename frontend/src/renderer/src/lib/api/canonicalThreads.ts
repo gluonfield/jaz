@@ -2,6 +2,7 @@ import { apiServerCapabilities, isCloudApiSession, post } from '@/lib/api/client
 import type { Capabilities, SubmitTurn, TurnSubmission } from '@/lib/api/canonicalThreadTypes'
 import { currentCloudAccount } from '@/lib/cloudAccount'
 import type { MessageContextInput } from '@/lib/messageContext'
+import type { MessageReactions } from '@/lib/reactions'
 
 export function threadCapabilities(cloud = isCloudApiSession()): Capabilities {
   return cloud && !isCloudApiSession() ? currentCloudAccount().capabilities : apiServerCapabilities()
@@ -40,4 +41,8 @@ export function submitThreadTurn(id: string, input: ThreadTurnInput, signal?: Ab
     ...input,
     client_request_id: input.client_request_id || newThreadRequestID(),
   } satisfies ThreadTurnInput, signal)
+}
+
+export function setMessageReaction(threadId: string, messageId: string, emoji: string, action: 'add' | 'remove') {
+  return post<MessageReactions>(threadPath(threadId, `/messages/${encodeURIComponent(messageId)}/reactions`), { emoji, action })
 }

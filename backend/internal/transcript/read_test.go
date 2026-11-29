@@ -87,6 +87,10 @@ func (s *readStore) LoadTranscriptPage(context.Context, string, storage.Transcri
 	return s.page, nil
 }
 
+func (s *readStore) MessageReactions(context.Context, string) (map[string][]storage.Reaction, error) {
+	return nil, nil
+}
+
 func (s *readStore) LoadTranscriptSessions(_ context.Context, parentID string, ids []string) (storage.TranscriptSessions, error) {
 	s.parentID = parentID
 	s.ids = append([]string(nil), ids...)

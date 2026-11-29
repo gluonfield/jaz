@@ -32,6 +32,9 @@ const (
 	TypeGoalClear        = "goal_clear"
 	TypeACPMessage       = "acp_message"
 	TypeACPThought       = "acp_thought"
+	// TypeMessageReactionsUpdated is sent live and never stored: history
+	// carries each message's reactions as they stand.
+	TypeMessageReactionsUpdated = "message_reactions_updated"
 )
 
 // OutsideAgentTranscript are events Jaz records beside an agent; they never reach its native session.
@@ -68,6 +71,15 @@ type Event struct {
 	At               time.Time              `json:"at"`
 	ProjectionKey    string                 `json:"projection_key,omitempty"`
 	ProjectionOp     string                 `json:"projection_op,omitempty"`
+	*MessageReactions
+}
+
+// MessageReactions is what a message's reactions now are, under the ID clients
+// react to it by. It is the body of a reactions update and rides on a history
+// event that is shown as a message.
+type MessageReactions struct {
+	MessageID string                    `json:"message_id"`
+	Reactions []messagepayload.Reaction `json:"reactions"`
 }
 
 type SideChatEvent struct {

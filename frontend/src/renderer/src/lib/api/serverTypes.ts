@@ -12,6 +12,8 @@ export interface ServerCapabilities extends Capabilities {
   cloud_environments?: boolean
   // Turns take a reply context, keep it on the message and show it to the agent.
   message_replies?: boolean
+  // Messages take emoji reactions and carry them in history.
+  message_reactions?: boolean
 }
 
 export interface OrgIcon {

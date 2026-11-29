@@ -433,6 +433,8 @@ type Message struct {
 	ActorUserID      string `json:"actor_user_id,omitempty"`
 	ActorDisplayName string `json:"actor_display_name,omitempty"`
 	ActorEmail       string `json:"actor_email,omitempty"`
+	// Reactions is read from its own table and never stored with the message.
+	Reactions []Reaction `json:"reactions,omitempty"`
 }
 
 type CreateSession struct {

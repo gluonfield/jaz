@@ -10,6 +10,7 @@ import (
 
 type Store interface {
 	storage.TranscriptPageReader
+	MessageReactions(context.Context, string) (map[string][]storage.Reaction, error)
 }
 
 type LiveReader interface {
@@ -48,6 +49,11 @@ func (s *Service) Load(ctx context.Context, ref string, request storage.Transcri
 		clearPendingSteer(&session, page.Messages)
 	}
 	page.Events = sessionevents.CompactTranscript(storage.DisplayEvents(page.Events))
+	reactions, err := s.store.MessageReactions(ctx, session.ID)
+	if err != nil {
+		return View{}, err
+	}
+	attachReactions(&page, reactions)
 	related, err := s.store.LoadTranscriptSessions(ctx, session.ID, referencedSessionIDs(page.Events, session.ID))
 	if err != nil {
 		return View{}, err

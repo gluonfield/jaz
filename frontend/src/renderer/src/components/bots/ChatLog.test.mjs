@@ -40,3 +40,9 @@ test('a bot chat offers Reply on each message where the thread takes replies, an
   expect(readOnly).toEqual({ ...open, replyButtons: 0 })
   expect(none).toEqual({ ...open, replyButtons: 0, quoteLeads: false })
 })
+
+test('a bot chat shows each message\'s reactions, and lets the reader change them only where the thread takes reactions', async () => {
+  const [open, closed] = (await rendered).reactions
+  expect(open).toEqual({ pills: ['❤️ 1 true toggles', '🚀 3 false toggles', '👍 1 true toggles'], reactButtons: 2 })
+  expect(closed).toEqual({ pills: ['❤️ 1 true shown', '🚀 3 false shown', '👍 1 true shown'], reactButtons: 0 })
+})

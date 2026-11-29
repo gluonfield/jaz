@@ -5,6 +5,7 @@ import { openSessionEvents } from '@/lib/api/sse'
 import type { SessionEvent, SessionMessages } from '@/lib/api/types'
 import { invalidateSessionTurnQueries } from '@/lib/query/invalidate'
 import { keys } from '@/lib/query/keys'
+import { applyMessageReactions } from '@/lib/reactions'
 import { isSessionRefreshEventType, mergeSessionEvent } from '@/lib/sessionEvents'
 
 // Subscribes to a session's SSE stream while mounted; events accumulate in
@@ -62,6 +63,8 @@ export function useSessionEvents(
       // 'assistant' and user/session lifecycle events are refresh signals, not transcript rows.
       if (event.type === 'queue_updated' || event.type === 'turn_queued' || event.type === 'turn.queued') {
         void queryClient.invalidateQueries({ queryKey: keys.sessionQueue(sessionId) })
+      } else if (event.type === 'message_reactions_updated') {
+        if (event.message_id) applyMessageReactions(queryClient, sessionId, { message_id: event.message_id, reactions: event.reactions ?? [] })
       } else if (event.type === 'assistant') {
         refetchMessages()
       } else if (isSessionRefreshEventType(event.type)) {

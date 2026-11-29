@@ -4,11 +4,13 @@ import { DeliveryStatus, SendingStatus } from '@/components/session/DeliveryStat
 import { PresentedContent } from '@/components/session/PresentedContent'
 import { MessageActions } from '@/components/session/MessageActions'
 import { MessageAttachments } from '@/components/session/MessageAttachments'
-import { ReplyQuote, useMessageReply } from '@/components/session/Reply'
+import { useMessageMenu } from '@/components/session/MessageMenu'
+import { ReplyQuote } from '@/components/session/Reply'
 import { PermissionCard } from '@/components/session/TranscriptPermissions'
 import { UserMessageMarkdown } from '@/components/session/MessageMarkdown'
 import { SystemEventRow } from '@/components/session/SystemEventRow'
 import { useHistoryWindow } from '@/components/session/useHistoryWindow'
+import type { Reaction } from '@/lib/reactions'
 import type { HistoryPaging } from '@/lib/hooks/useSessionHistory'
 import type { Bot, BotAvatar as Avatar } from '@/lib/api/types'
 import { botInk, botTarget, type BotWork, type ChatEntry } from '@/lib/bots'
@@ -110,7 +112,7 @@ export function ChatLog({
                       {entry.name}
                     </span>
                   ) : null}
-                  <ChatBubble text={entry.text} at={entry.at} mentions={mentions} anchor={entry.anchor} />
+                  <ChatBubble text={entry.text} at={entry.at} mentions={mentions} anchor={entry.anchor} reactions={entry.reactions} />
                 </div>
               </div>
             )}
@@ -150,41 +152,46 @@ function UserEntry({ entry, mentions }: {
         {entry.text ? null : sending}
         <MessageAttachments attachments={entry.attachments ?? []} attachmentSessionId={entry.attachmentSessionId} />
       </div>
-      {entry.text ? <ChatBubble text={entry.text} at={entry.at} mentions={mentions} status={sending} anchor={entry.anchor} mine /> : null}
+      {entry.text ? <ChatBubble text={entry.text} at={entry.at} mentions={mentions} status={sending} anchor={entry.anchor} reactions={entry.reactions} mine /> : null}
       {entry.delivery?.state === 'failed' ? <div className="flex justify-end"><DeliveryStatus delivery={entry.delivery} /></div> : null}
     </>
   )
 }
 
 // One message, rounded like a messenger's: the person's own on the right in the
-// brand tint, a bot's on the left, with copy and time beside it on hover. A
-// narrow log drops them so they never squeeze the message.
-const ChatBubble = memo(function ChatBubble({ text, at, mentions, status, anchor, mine = false }: {
+// brand tint, a bot's on the left, with its actions and time beside it on hover
+// and its reactions under it. A narrow log drops the actions so they never
+// squeeze the message.
+const ChatBubble = memo(function ChatBubble({ text, at, mentions, status, anchor, reactions, mine = false }: {
   text: string
   at: string
   mentions: ReadonlyMap<string, string>
-  // Stands in the place of copy and time.
+  // Stands in the place of the actions and time.
   status?: ReactNode
   // The key a reply names this message by.
   anchor?: string
+  reactions?: Reaction[]
   mine?: boolean
 }) {
-  const reply = useMessageReply(anchor, mine ? 'user' : 'assistant', text)
+  const menu = useMessageMenu(anchor, mine ? 'user' : 'assistant', text, reactions)
   return (
-    <div {...reply.target} className={`group/message flex items-center gap-3 ${mine ? 'flex-row-reverse' : ''}`}>
-      <div
-        className={`min-w-0 max-w-[84%] rounded-[20px] px-4 py-2.5 text-sm [overflow-wrap:break-word] select-text ${
-          mine ? 'bg-bubble-sent' : 'bg-surface'
-        }`}
-      >
-        <UserMessageMarkdown text={text} mentions={mentions} />
-      </div>
-      {status ?? (
-        <div className="shrink-0 whitespace-nowrap @max-xl:hidden">
-          <MessageActions text={text} createdAt={at} onReply={reply.start} />
+    <div {...menu.target} className="group/message flex flex-col gap-1">
+      <div className={`flex items-center gap-3 ${mine ? 'flex-row-reverse' : ''}`}>
+        <div
+          className={`min-w-0 max-w-[84%] rounded-[20px] px-4 py-2.5 text-sm [overflow-wrap:break-word] select-text ${
+            mine ? 'bg-bubble-sent' : 'bg-surface'
+          }`}
+        >
+          <UserMessageMarkdown text={text} mentions={mentions} />
         </div>
-      )}
-      {reply.menu}
+        {status ?? (
+          <div className="shrink-0 whitespace-nowrap @max-xl:hidden">
+            <MessageActions text={text} createdAt={at} onReply={menu.reply} onReact={menu.react} />
+          </div>
+        )}
+      </div>
+      {menu.pills ? <div className={mine ? 'self-end' : 'self-start'}>{menu.pills}</div> : null}
+      {menu.menu}
     </div>
   )
 })

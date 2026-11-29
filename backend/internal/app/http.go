@@ -104,6 +104,7 @@ func HTTPModule() fx.Option {
 		),
 		fx.Annotate(agentsessionsapi.NewHandler, fx.From(new(*acp.Manager))),
 		sessionsapi.NewMessagesHandler,
+		fx.Annotate(sessionsapi.NewReactionsHandler, fx.From(new(*sqlitestore.Store))),
 		sessionsapi.NewOverviewHandler,
 		fx.Annotate(sessionsapi.NewGoalHandler, fx.From(new(*acp.Manager))),
 		canvas.NewService,

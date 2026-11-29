@@ -3,6 +3,7 @@ import type { ChatMessage, MessageBlock, MessageDelivery } from '@/lib/api/types
 import { browserAnnotationFromJSON } from '@/lib/messageContext'
 import type { ComposerContext, ReplyTarget } from '@/lib/messageContext'
 import { messageText } from '@/lib/messageText'
+import type { Reaction } from '@/lib/reactions'
 import { messageReply } from '@/lib/reply'
 import { MessageActions } from '@/components/session/MessageActions'
 import { AssistantMarkdown } from './AssistantMarkdown'
@@ -10,7 +11,8 @@ import { DeliveryStatus } from './DeliveryStatus'
 import { UserMessageMarkdown } from './MessageMarkdown'
 import { MessageAttachments, type MessageAttachment } from '@/components/session/MessageAttachments'
 import { MessageContexts } from './MessageContexts'
-import { ReplyQuote, useMessageReply } from './Reply'
+import { useMessageMenu } from './MessageMenu'
+import { ReplyQuote } from './Reply'
 import { ThinkingBlock } from './ThinkingBlock'
 import { ToolCalls } from './ToolCalls'
 import { isHiddenToolName } from './toolVisibility'
@@ -64,6 +66,7 @@ export function UserBubble({
   delivery,
   anchor,
   reply,
+  reactions,
 }: {
   text: string
   createdAt?: string
@@ -75,10 +78,11 @@ export function UserBubble({
   anchor?: string
   // The earlier message this one answers.
   reply?: ReplyTarget
+  reactions?: Reaction[]
 }) {
-  const replying = useMessageReply(anchor, 'user', text)
+  const menu = useMessageMenu(anchor, 'user', text, reactions)
   return (
-    <div {...replying.target} className="group/message flex flex-col items-end gap-1">
+    <div {...menu.target} className="group/message flex flex-col items-end gap-1">
       {actorLabel ? (
         <span className="px-1 text-[11px] font-medium text-ink-3">{actorLabel}</span>
       ) : null}
@@ -90,8 +94,9 @@ export function UserBubble({
           <UserMessageMarkdown text={text} />
         </div>
       ) : null}
-      {delivery ? <DeliveryStatus delivery={delivery} /> : <MessageActions text={text} createdAt={createdAt} onReply={replying.start} />}
-      {replying.menu}
+      {menu.pills}
+      {delivery ? <DeliveryStatus delivery={delivery} /> : <MessageActions text={text} createdAt={createdAt} onReply={menu.reply} onReact={menu.react} />}
+      {menu.menu}
     </div>
   )
 }
@@ -104,6 +109,7 @@ export function AssistantBubble({
   showCopy = true,
   onArtifactPrompt,
   anchor,
+  reactions,
 }: {
   text: string
   createdAt?: string
@@ -112,11 +118,12 @@ export function AssistantBubble({
   showCopy?: boolean
   onArtifactPrompt?: (text: string) => void
   anchor?: string
+  reactions?: Reaction[]
 }) {
   return (
     <div className="flex min-w-0 max-w-[var(--prose-max)] flex-col gap-2">
       <ThinkingBlock text={reasoning} />
-      {text ? <AssistantMarkdown text={text} createdAt={createdAt} showCopy={showCopy} anchor={anchor} /> : null}
+      {text ? <AssistantMarkdown text={text} createdAt={createdAt} showCopy={showCopy} anchor={anchor} reactions={reactions} /> : null}
       <ToolCalls
         calls={tools.map((block) => ({
           key: block.id,
@@ -158,6 +165,7 @@ export const Bubble = memo(function Bubble({
           delivery={message.delivery}
           anchor={anchor}
           reply={messageReply(message)}
+          reactions={message.reactions}
         />
       )
     case 'assistant': {
@@ -170,6 +178,7 @@ export const Bubble = memo(function Bubble({
           showCopy={showAssistantCopy}
           onArtifactPrompt={onArtifactPrompt}
           anchor={anchor}
+          reactions={message.reactions}
         />
       )
     }
