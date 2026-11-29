@@ -185,13 +185,13 @@ export function ComposerCard({
 
   const suggestion = !streaming && !disabled && !dictation.phase && mention.text === '' ? suggestedPrompt : undefined
 
-  // Choosing a message to reply to moves the person to the draft.
-  const replyId = reply?.id
-  const shownReplyId = useRef(replyId)
+  // Choosing a message to reply to, even the same one again, moves the person
+  // to the draft; a reply the draft already held when it opened does not.
+  const shownReply = useRef(reply)
   useEffect(() => {
-    if (replyId && replyId !== shownReplyId.current) mention.textareaRef.current?.focus()
-    shownReplyId.current = replyId
-  }, [replyId, mention.textareaRef])
+    if (reply && reply !== shownReply.current) mention.textareaRef.current?.focus()
+    shownReply.current = reply
+  }, [reply, mention.textareaRef])
 
   const setGoalRequested = useCallback((next: boolean) => {
     if (goalRequestedRef.current === next) return

@@ -19,16 +19,17 @@ export interface ContextAttachment {
   size?: number
 }
 
-// The earlier message a reply answers: `anchor` is the key its element carries
-// in the transcript, `text` an excerpt of it.
+// The earlier message a reply answers, in the one shape it keeps from the
+// composer to the saved message: `id` is the key its element carries in the
+// transcript, `text` an excerpt of it.
 export interface ReplyTarget {
-  anchor: string
+  id: string
   role: 'user' | 'assistant'
   text: string
 }
 
 export type ComposerContext =
-  | ({ id: string; type: 'reply' } & ReplyTarget)
+  | ({ type: 'reply' } & ReplyTarget)
   | {
       id: string
       type: 'selection'
@@ -60,7 +61,7 @@ export type ComposerContext =
 
 export type MessageContextInput =
   | { type: 'voice'; id: string; request_id: string; text: string }
-  | { type: 'reply'; id: string; role: ReplyTarget['role']; text: string }
+  | ({ type: 'reply' } & ReplyTarget)
   | { type: 'selection'; text: string; comment?: string }
   | { type: 'browser_annotation'; browser_annotation: BrowserAnnotation }
   | { type: 'canvas'; page: string; id?: string; text: string }
@@ -72,7 +73,7 @@ export function hasMessageContextContent(contexts: MessageContextInput[]): boole
 
 export function contextInputs(contexts: ComposerContext[] = []): MessageContextInput[] {
   return contexts.flatMap<MessageContextInput>((context) => {
-    if (context.type === 'reply') return [{ type: 'reply' as const, id: context.anchor, role: context.role, text: context.text }]
+    if (context.type === 'reply') return [context]
     if (context.type === 'selection') {
       const text = context.text.trim()
       if (!text) return []

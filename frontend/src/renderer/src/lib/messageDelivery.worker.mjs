@@ -172,7 +172,7 @@ steps.cloudPersistedSettled = outboxTranscript(loaded(), outbox('thread')).settl
 delayCloudPersist = false
 
 // A reply names the message it answers to a Local agent and a Cloud turn alike.
-const answered = { id: 'draft', type: 'reply', anchor: 'm2', role: 'assistant', text: 'the report' }
+const answered = { type: 'reply', id: 'm2', role: 'assistant', text: 'the report' }
 for (const run of [undefined, 'run']) {
   await deliver(newOutboxSend(`reply ${run ?? 'local'}`, { contexts: [answered] }, loaded().at(-1).seq), undefined, run).settled
 }

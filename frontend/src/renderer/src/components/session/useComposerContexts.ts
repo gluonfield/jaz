@@ -24,10 +24,8 @@ function storedContext(value: unknown): ComposerContext | null {
   const type = typeof raw.type === 'string' ? raw.type : ''
   if (!id) return null
   if (type === 'reply') {
-    const { anchor, role, text } = raw
-    return typeof anchor === 'string' && typeof text === 'string' && (role === 'user' || role === 'assistant')
-      ? { id, type, anchor, role, text }
-      : null
+    const { role, text } = raw
+    return typeof text === 'string' && (role === 'user' || role === 'assistant') ? { id, type, role, text } : null
   }
   if (type === 'selection') {
     const text = typeof raw.text === 'string' ? raw.text.trim() : ''
@@ -183,7 +181,7 @@ export function useComposerContexts({
     if (disabled) return
     commitContexts([
       ...contextsRef.current.filter((context) => context.type !== 'reply'),
-      { id: crypto.randomUUID(), type: 'reply', ...target },
+      { type: 'reply', ...target },
     ])
   }, [commitContexts, disabled])
 

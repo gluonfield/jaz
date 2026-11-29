@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useLocation, useNavigate } from '@tanstack/react-router'
 import { ArrowDown, Play } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
-import { type ReactNode, type RefObject, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { type ReactNode, type RefObject, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { BottomDock } from '@/components/session/BottomDock'
 import { Composer, PlanDecisionCard } from '@/components/session/Composer'
@@ -36,6 +36,7 @@ import { ThreadOutline } from '@/components/session/ThreadOutline'
 import { Transcript } from '@/components/session/Transcript'
 import { deriveSessionView, isCodexACPSession, sessionEventErrorMessage } from '@/components/session/sessionView'
 import { THREAD_COLUMN_CLASS } from '@/components/session/threadLayout'
+import { useThreadJump } from '@/components/session/useThreadJump'
 import { useThreadFind } from '@/components/session/useThreadFind'
 import { useThreadAutoScroll } from '@/components/session/useThreadAutoScroll'
 import { useLiveSessionSend } from '@/components/session/useLiveSessionSend'
@@ -73,7 +74,6 @@ import { useVoiceMode } from '@/lib/hooks/useVoiceMode'
 import { VoiceMode } from '@/components/session/VoiceMode'
 import { invalidateSessionLists, invalidateSessionTurnQueries } from '@/lib/query/invalidate'
 import { keys } from '@/lib/query/keys'
-import { replyAnchorSelector } from '@/lib/reply'
 import { type PlanApprovalAction } from '@/lib/taskSurface'
 import { preparedSendMessage, type SendMessageOptions } from '@/lib/sendMessage'
 import { latestEventTimeISO } from '@/lib/sessionLiveness'
@@ -110,14 +110,6 @@ function ScrollToBottomButton({ visible, onClick }: { visible: boolean; onClick:
 
 const SESSION_DRAFT_KEY_PREFIX = 'jaz.sessionDraft.'
 
-// Marks the message a reply led to, long enough to find it.
-function flashMessage(target: HTMLElement) {
-  const tint = getComputedStyle(target).getPropertyValue('--color-primary-soft')
-  target.animate(
-    { borderRadius: ['12px', '12px'], backgroundColor: [tint, 'transparent'], boxShadow: [`0 0 0 6px ${tint}`, '0 0 0 6px transparent'] },
-    { duration: 1400, easing: 'ease-out' },
-  )
-}
 const TRANSCRIPT_DOCK_GAP_PX = 20
 const EMPTY_OVERVIEW: SessionOverview = { threads: [], subagents: [] }
 
@@ -297,38 +289,11 @@ export function ThreadView({
   const markdownArtifacts = useMemo(() => ({ mode: 'source' as const, onSendPrompt: handleSend }), [handleSend])
   const artifactPanel = useMemo(() => ({ openArtifact: sidePanel.openArtifact, openPublishedApp: sidePanel.openPublishedApp }), [sidePanel.openArtifact, sidePanel.openPublishedApp])
   const threadFind = useThreadFind(sessionId, scrollRef, pauseFollowing)
-  const [jump, setJump] = useState<{ selector: string; flash: boolean }>()
+  const { jumping, toMessage: jumpToMessage, toReply: jumpToReply } = useThreadJump(scrollRef, pauseFollowing)
   const jumpedMessageRef = useRef(0)
-
-  // The one way into a message: deep links, the outline rail and reply quotes
-  // all land here. A jump reveals and scrolls, never focusing the target; only
-  // a reply's marks it, briefly.
-  const scrollToJump = useCallback((selector: string) => {
-    const target = scrollRef.current?.querySelector<HTMLElement>(selector)
-    target?.scrollIntoView({ block: 'center', inline: 'nearest' })
-    return target
-  }, [scrollRef])
-  const jumpTo = useCallback((selector: string, flash = false) => {
-    pauseFollowing()
-    setJump({ selector, flash })
-    scrollToJump(selector)
-  }, [pauseFollowing, scrollToJump])
-  const jumpToMessage = useCallback((messageSeq: number) => jumpTo(`[data-message-seq="${messageSeq}"]`), [jumpTo])
-  useLayoutEffect(() => {
-    if (!jump) return
-    const frame = requestAnimationFrame(() => {
-      pauseFollowing()
-      const target = scrollToJump(jump.selector)
-      if (target && jump.flash) flashMessage(target)
-    })
-    return () => cancelAnimationFrame(frame)
-  }, [jump, pauseFollowing, scrollToJump])
   const cloudReplies = useCloudSession().capabilities.message_replies === true
   const startReply = !isReadOnly && (!isCloudThreadView || cloudReplies) ? composerContexts.setReply : undefined
-  const replyActions = useMemo(() => ({
-    start: startReply,
-    jump: (anchor: string) => jumpTo(replyAnchorSelector(anchor), true),
-  }), [startReply, jumpTo])
+  const replyActions = useMemo(() => ({ start: startReply, jump: jumpToReply }), [startReply, jumpToReply])
 
   const stopSession = useCallback(() => {
     if (isReadOnly) return
@@ -642,7 +607,7 @@ export function ThreadView({
               >
                 {chat ? (
                   <>
-                    {chat({ empty: empty && !paging.hasEarlier && detail.data.latest_event_seq === 0, messages: transcriptMessages, events: displayEvents, scrollRef, paging, working: sessionRunning, threads: spawnedThreads, send: handleSend, showDetails, revealAll: Boolean(jump) })}
+                    {chat({ empty: empty && !paging.hasEarlier && detail.data.latest_event_seq === 0, messages: transcriptMessages, events: displayEvents, scrollRef, paging, working: sessionRunning, threads: spawnedThreads, send: handleSend, showDetails, revealAll: jumping })}
                     {errorNotice}
                   </>
                 ) : empty ? (
@@ -660,7 +625,7 @@ export function ThreadView({
                       groupTurns={isACP}
                       working={sessionRunning}
                       findActive={threadFind.open && Boolean(threadFind.query.trim())}
-                      revealAll={Boolean(jump)}
+                      revealAll={jumping}
                       errorAction={visibleSessionError ? undefined : continueErrorAction}
                       onArtifactPrompt={handleSend}
                       paging={paging}

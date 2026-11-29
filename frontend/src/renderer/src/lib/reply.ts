@@ -15,10 +15,6 @@ export function eventAnchor(event: SessionEvent): string | undefined {
   return event.seq ? `e${event.session_id}:${event.seq}` : undefined
 }
 
-export function replyAnchorSelector(anchor: string): string {
-  return `[data-reply-anchor="${CSS.escape(anchor)}"]`
-}
-
 // Enough of a message to recognise it by, in a quote and for the agent.
 export function replyExcerpt(text: string): string {
   const trimmed = text.trim()
@@ -26,6 +22,5 @@ export function replyExcerpt(text: string): string {
 }
 
 export function messageReply(message: ChatMessage): ReplyTarget | undefined {
-  const block = message.blocks?.find((block) => block.type === 'reply')
-  return block ? { anchor: block.id, role: block.role, text: block.text } : undefined
+  return message.blocks?.find((block) => block.type === 'reply')
 }

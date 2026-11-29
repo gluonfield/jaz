@@ -32,9 +32,9 @@ test('an unselected active page accompanies a request without becoming an empty 
 })
 
 test('a reply reaches the send, the queue and the sent bubble naming the message it answers, and alone is not a message', () => {
-  const reply = { anchor: 'm12', role: 'assistant', text: 'Here is the draft' }
-  const { contexts } = preparedSendMessage({ contexts: [{ id: 'draft', type: 'reply', ...reply }] })
-  expect(contexts).toEqual([{ type: 'reply', id: 'm12', role: 'assistant', text: 'Here is the draft' }])
+  const reply = { type: 'reply', id: 'm12', role: 'assistant', text: 'Here is the draft' }
+  const { contexts } = preparedSendMessage({ contexts: [reply] })
+  expect(contexts).toEqual([reply])
   expect(normalizeQueuedMessageInput({ text: 'Shorter', contexts }).contexts).toEqual(contexts)
   expect(normalizeQueuedMessageInput({ text: '', contexts })).toBeNull()
   expect(messageReply({ blocks: userInputMessageBlocks('Shorter', contexts) })).toEqual(reply)

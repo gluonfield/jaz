@@ -11,7 +11,7 @@ import { MarkdownText } from './MarkdownText'
 // can send one, `jump` goes to the message a reply names.
 export const ReplyActions = createContext<{
   start?: (target: ReplyTarget) => void
-  jump: (anchor: string) => void
+  jump: (id: string) => void
 } | null>(null)
 
 // A message's part in replies. `target` goes on its element: the key replies
@@ -22,7 +22,7 @@ export function useMessageReply(anchor: string | undefined, role: ReplyTarget['r
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
   const selected = useRef(false)
   const { copy } = useCopyAction(text)
-  const start = anchor && text && begin ? () => begin({ anchor, role, text: replyExcerpt(text) }) : undefined
+  const start = anchor && text && begin ? () => begin({ id: anchor, role, text: replyExcerpt(text) }) : undefined
   const run = (action: () => void) => () => {
     setMenu(null)
     action()
@@ -39,7 +39,9 @@ export function useMessageReply(anchor: string | undefined, role: ReplyTarget['r
       // Text the person selected, a link, an image and a touch keep the
       // platform's own menu.
       onContextMenu: (event: MouseEvent) => {
-        if (!start || selected.current || (event.nativeEvent as PointerEvent).pointerType === 'touch' || (event.target as Element).closest('a, img')) return
+        const { nativeEvent, target } = event
+        const touch = nativeEvent instanceof PointerEvent && nativeEvent.pointerType === 'touch'
+        if (!start || selected.current || touch || (target instanceof Element && target.closest('a, img'))) return
         event.preventDefault()
         window.getSelection()?.removeAllRanges()
         setMenu({ x: event.clientX, y: event.clientY })
@@ -71,8 +73,8 @@ export function ReplyQuote({ reply }: { reply: ReplyTarget }) {
   return (
     <button
       type="button"
-      disabled={!jump || !reply.anchor}
-      onClick={() => jump?.(reply.anchor)}
+      disabled={!jump || !reply.id}
+      onClick={() => jump?.(reply.id)}
       className="flex max-w-[84%] min-w-0 items-center gap-1.5 px-1 text-[12px] text-ink-3 transition-colors duration-150 enabled:cursor-pointer enabled:hover:text-ink"
     >
       <Reply size={12} className="shrink-0" aria-hidden />
