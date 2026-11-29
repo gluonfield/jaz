@@ -180,6 +180,7 @@ func TestMCPServerSettingsAPI(t *testing.T) {
 }
 
 func TestAgentSettingsAPIControlsEnabledACPAgents(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("CODEX_HOME", t.TempDir())
 	store, err := sqlitestore.New(t.TempDir())
