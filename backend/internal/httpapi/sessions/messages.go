@@ -83,6 +83,7 @@ func (h *MessagesHandler) CanonicalHistory(w http.ResponseWriter, r *http.Reques
 }
 
 func (h *MessagesHandler) serveHistory(w http.ResponseWriter, r *http.Request, canonical bool) {
+	started := time.Now()
 	parse := pageRequest
 	sessionID := r.PathValue("session")
 	if canonical {
@@ -152,6 +153,7 @@ func (h *MessagesHandler) serveHistory(w http.ResponseWriter, r *http.Request, c
 	if view.Snapshot != nil {
 		response.acpStateResponse = stateResponse(*view.Snapshot)
 	}
+	w.Header().Set("Server-Timing", fmt.Sprintf("session_history;dur=%.3f", time.Since(started).Seconds()*1000))
 	if canonical {
 		response.Session.Backend = "local"
 		if response.Messages == nil {

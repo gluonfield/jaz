@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -29,7 +30,7 @@ func (f voiceTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	return f(r)
 }
 
-func TestConnectUsesCurrentBotIdentity(t *testing.T) {
+func TestConnectBootstrapsSelectedBot(t *testing.T) {
 	root := t.TempDir()
 	store, err := sqlitestore.New(root)
 	if err != nil {
@@ -54,7 +55,18 @@ func TestConnectUsesCurrentBotIdentity(t *testing.T) {
 	} {
 		writeFixture(t, memory.Root(), file, content)
 	}
-	var instructions string
+	type textPart struct{ Type, Text string }
+	type item struct {
+		Type, Role string
+		Content    []textPart
+	}
+	type sessionConfig struct {
+		Instructions string `json:"instructions"`
+		Input        []item `json:"input"`
+		InitialItems []item `json:"initial_items"`
+	}
+	var config sessionConfig
+	var wireBody string
 	original := http.DefaultTransport
 	t.Cleanup(func() {
 		http.DefaultTransport = original
@@ -65,14 +77,13 @@ func TestConnectUsesCurrentBotIdentity(t *testing.T) {
 			t.Fatal(err)
 		}
 		var body struct {
-			Session struct {
-				Instructions string `json:"instructions"`
-			} `json:"session"`
+			Session sessionConfig `json:"session"`
 		}
 		if err := json.Unmarshal(data, &body); err != nil {
 			t.Fatal(err)
 		}
-		instructions = body.Session.Instructions
+		config = body.Session
+		wireBody = string(data)
 		answer := "v=0\r\nanswer"
 		if r.URL.Host == "api.openai.com" {
 			answer = `{"transport":{"sdp":"v=0\r\nanswer"}}`
@@ -117,6 +128,18 @@ func TestConnectUsesCurrentBotIdentity(t *testing.T) {
 						if response.Code != http.StatusCreated {
 							t.Fatalf("connect = %d: %s", response.Code, response.Body.String())
 						}
+						if header := response.Header().Get("Server-Timing"); !strings.Contains(header, "voice_context;dur=") || !strings.Contains(header, "voice_upstream;dur=") {
+							t.Errorf("connect did not report startup durations: %q", header)
+						}
+						instructions := config.Instructions
+						items := config.Input
+						unexpected := config.InitialItems
+						if provider == live.ProviderOAuth {
+							items, unexpected = unexpected, items
+						}
+						if unexpected != nil {
+							t.Fatal("request mixed the public Live and Codex startup schemas")
+						}
 						if !strings.HasPrefix(instructions, "You are "+want+",") || !strings.Contains(instructions, `"I'm `+want+`."`) {
 							t.Errorf("voice instructions do not identify as %q", want)
 						}
@@ -126,42 +149,64 @@ func TestConnectUsesCurrentBotIdentity(t *testing.T) {
 							}
 						}
 						for _, private := range []string{"Private agent instructions.", "Private ACP text.", "Private internal turn."} {
-							if strings.Contains(instructions, private) {
+							if strings.Contains(wireBody, private) {
 								t.Errorf("private text reached the voice provider: %q", private)
 							}
 						}
 						if name == "ordinary" {
-							if !strings.Contains(instructions, chatContext) || strings.Contains(instructions, "## Bot memory") {
+							if !strings.Contains(instructions, chatContext) || items != nil {
 								t.Fatal("ordinary voice did not retain its client context")
 							}
 							return
 						}
+						if len(items) == 0 || items[0].Role != "developer" || len(items[0].Content) != 1 {
+							t.Fatalf("missing developer briefing in startup items: %v", items)
+						}
+						if !strings.Contains(instructions, name+" coordinates the observatory.") {
+							t.Error("startup instructions are missing BOTS.md")
+						}
+						briefing := items[0].Content[0].Text
 						for _, expected := range []string{
+							"This call continues the existing bot chat.",
+							"The spoken name for this call is \"" + want + "\"",
 							"Selected chat agent: antigravity.",
-							name + " coordinates the observatory.",
 							name + " remembers the telescope.",
 							name + " must check the mirrors.",
+							"Check the observatory schedule: completed",
+						} {
+							if !strings.Contains(briefing, expected) {
+								t.Errorf("provider briefing missing %q", expected)
+							}
+						}
+						var history []string
+						for _, item := range items {
+							wantType := "input_text"
+							if item.Role == "assistant" {
+								wantType = "output_text"
+							}
+							if item.Type != "message" || len(item.Content) != 1 || item.Content[0].Type != wantType {
+								t.Fatalf("invalid %s startup item: %v", item.Role, item)
+							}
+							if item.Role != "developer" {
+								history = append(history, item.Role+": "+item.Content[0].Text)
+							}
+						}
+						if wantHistory := []string{
 							"user: " + name + " typed question.",
 							"assistant: " + name + " public reply.",
 							"user: " + name + " spoken question.",
-							"user: " + name + " follow-up with no transcript.",
 							"assistant: " + name + " spoken reply.",
-							"Check the observatory schedule: completed",
-						} {
-							if !strings.Contains(instructions, expected) {
-								t.Errorf("provider instructions missing %q", expected)
-							}
-						}
-						if strings.Count(instructions, "user: "+name+" spoken question.") != 1 {
-							t.Error("the spoken question appeared more than once")
+							"user: " + name + " follow-up with no transcript.",
+						}; !slices.Equal(history, wantHistory) {
+							t.Errorf("startup history = %v, want %v", history, wantHistory)
 						}
 						for _, horizon := range []string{"A durable detail", "A current project", "A fresh daily update"} {
-							if strings.Contains(instructions, horizon) != memoryEnabled {
+							if strings.Contains(briefing, horizon) != memoryEnabled {
 								t.Errorf("memory gate did not apply to %q", horizon)
 							}
 						}
-						if strings.Contains(instructions, chatContext) ||
-							(name == "Second Bot" && strings.Contains(instructions, "Prime remembers")) {
+						if strings.Contains(wireBody, "Current chat context") || strings.Contains(instructions, "typed question.") ||
+							(name == "Second Bot" && strings.Contains(wireBody, "Prime remembers")) {
 							t.Error("unrelated context reached the provider")
 						}
 					}

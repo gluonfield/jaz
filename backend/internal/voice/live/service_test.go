@@ -83,7 +83,7 @@ func TestConnectUsesEachProviderContract(t *testing.T) {
 				}
 				answer := "v=0\r\nanswer"
 				if connection == ProviderOAuth {
-					if r.URL.Host != "chatgpt.com" || r.URL.Path != "/backend-api/codex/realtime/calls" || r.URL.Query().Get("architecture") != "avas" || session.Model != "gpt-live-1-codex" || body["sdp"] == nil || body["transport"] != nil {
+					if r.URL.Host != "chatgpt.com" || r.URL.Path != "/backend-api/codex/realtime/calls" || r.URL.Query().Get("architecture") != "avas" || session.Model != "gpt-live-1.1-codex" || body["sdp"] == nil || body["transport"] != nil {
 						t.Fatal("subscription session contract changed")
 					}
 					if session.Delegation.AckFiller == nil || *session.Delegation.AckFiller {

@@ -27,7 +27,11 @@ type ClaudeStatus struct {
 }
 
 func (s *Service) PrepareClaude(ctx context.Context, sdp, chatContext, sessionID string) (ClaudeStart, error) {
-	status, prompt, err := s.prepare(ctx, sdp, chatContext, sessionID)
+	startup, err := s.prepare(ctx, sdp, chatContext, sessionID)
+	if err != nil {
+		return ClaudeStart{}, err
+	}
+	status, err := s.activeSettings()
 	if err != nil {
 		return ClaudeStart{}, err
 	}
@@ -36,7 +40,7 @@ func (s *Service) PrepareClaude(ctx context.Context, sdp, chatContext, sessionID
 	}
 	return ClaudeStart{
 		SDP:     sdp,
-		Context: prompt,
+		Context: startup.prompt(),
 		Voice:   status.Voice,
 	}, nil
 }

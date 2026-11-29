@@ -3,7 +3,9 @@ package voice
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
+	"time"
 
 	"github.com/wins/jaz/backend/internal/httpapi"
 	"github.com/wins/jaz/backend/internal/sessionevents"
@@ -21,6 +23,7 @@ func NewHandler(service *live.Service, transcript *live.Transcript) *Handler {
 }
 
 func (h *Handler) Settings(w http.ResponseWriter, r *http.Request) {
+	started := time.Now()
 	var status live.Status
 	var err error
 	if r.Method == http.MethodPut {
@@ -32,6 +35,7 @@ func (h *Handler) Settings(w http.ResponseWriter, r *http.Request) {
 		status, err = h.service.SaveSettings(input)
 	} else {
 		status, err = h.service.Settings()
+		w.Header().Set("Server-Timing", fmt.Sprintf("voice_settings;dur=%.3f", time.Since(started).Seconds()*1000))
 	}
 	if err != nil {
 		writeError(w, err)
@@ -51,6 +55,9 @@ func (h *Handler) Connect(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	connection, err := h.service.Connect(r.Context(), input.SDP, input.Context, input.SessionID)
+	timing := connection.Timing
+	w.Header().Set("Server-Timing", fmt.Sprintf("voice_context;dur=%.3f, voice_auth;dur=%.3f, voice_upstream;dur=%.3f, voice_connect;dur=%.3f",
+		timing.Context.Seconds()*1000, timing.Auth.Seconds()*1000, timing.Upstream.Seconds()*1000, timing.Total.Seconds()*1000))
 	if err != nil {
 		writeError(w, err)
 		return

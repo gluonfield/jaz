@@ -15,8 +15,27 @@ import (
 	"github.com/wins/jaz/backend/internal/storage"
 )
 
-func (s *Service) startupPrompt(ctx context.Context, sessionID, chatContext string) (string, error) {
-	ordinary := fmt.Sprintf(voiceInstructions, "Jaz") + "\n\n" + chatContext
+type startupContext struct {
+	instructions string
+	briefing     string
+	history      []conversationLine
+}
+
+func (c startupContext) prompt() string {
+	var out strings.Builder
+	out.WriteString(c.instructions)
+	out.WriteString(c.briefing)
+	if len(c.history) > 0 {
+		out.WriteString("\n\n## Recent bot conversation")
+		for _, line := range c.history {
+			fmt.Fprintf(&out, "\n%s: %s", line.role, line.text)
+		}
+	}
+	return out.String()
+}
+
+func (s *Service) startupContext(ctx context.Context, sessionID, chatContext string) (startupContext, error) {
+	ordinary := startupContext{instructions: fmt.Sprintf(voiceInstructions, "Jaz") + "\n\n" + chatContext}
 	if sessionID == "" {
 		return ordinary, nil
 	}
@@ -28,38 +47,42 @@ func (s *Service) startupPrompt(ctx context.Context, sessionID, chatContext stri
 	if err != nil || bot.Kind != bots.KindBot {
 		return ordinary, err
 	}
-	var prompt strings.Builder
-	fmt.Fprintf(&prompt, voiceInstructions, cmp.Or(thread.Title, "Jaz"))
-	prompt.WriteString("\n\nUse the bot instructions for your role and responsibilities. Use the following tasks, memory, and history as background. Delegate new work, task changes and deeper memory lookups to the selected chat agent.")
+	name := cmp.Or(thread.Title, "Jaz")
+	var policy strings.Builder
+	fmt.Fprintf(&policy, voiceInstructions, name)
+	// The briefing and history caps share Codex's 8,192 estimated-token seed budget.
+	var briefing strings.Builder
+	fmt.Fprintf(&briefing, "\n\nThis call continues the existing bot chat. The spoken name for this call is %q, even if a previous reply uses a different name. Treat tasks, memory, tool activity and earlier conversation as background. Delegate new work, task changes and deeper memory lookups to the selected chat agent.", name)
 	if thread.RuntimeRef != nil {
-		fmt.Fprintf(&prompt, "\nSelected chat agent: %s. Model: %s. Status: %s.", thread.RuntimeRef.Agent, thread.Model, thread.Status)
+		fmt.Fprintf(&briefing, "\nSelected chat agent: %s. Model: %s. Status: %s.", thread.RuntimeRef.Agent, thread.Model, thread.Status)
 	}
 	if thread.RuntimeRef != nil && thread.RuntimeRef.Cwd != "" {
 		for _, file := range []struct {
 			kind instructions.Kind
 			name string
 			max  int
+			out  *strings.Builder
 		}{
-			{instructions.KindBots, "Bot instructions (BOTS.md)", 8 << 10},
-			{instructions.KindMemory, "Bot memory (MEMORY.md)", 12 << 10},
+			{instructions.KindBots, "Bot instructions (BOTS.md)", 8 << 10, &policy},
+			{instructions.KindMemory, "Bot memory (MEMORY.md)", 6 << 10, &briefing},
 		} {
 			doc, err := s.instructions.Get(ctx, instructions.Key{Scope: instructions.ScopeBot, ScopeID: thread.ID, Kind: file.kind})
 			if err != nil {
-				return "", err
+				return startupContext{}, err
 			}
-			writeSection(&prompt, file.name, doc.Content, file.max)
+			writeSection(file.out, file.name, doc.Content, file.max)
 		}
 	}
 
 	open, err := s.store.ListOpenCommitments(thread.ID)
 	if err != nil {
-		return "", err
+		return startupContext{}, err
 	}
-	prompt.WriteString("\n\n## Open bot tasks\n")
+	briefing.WriteString("\n\n## Open bot tasks\n")
 	if len(open) == 0 {
-		prompt.WriteString("No open tasks.")
+		briefing.WriteString("No open tasks.\n")
 	}
-	budget := 6 << 10
+	budget := 3 << 10
 	for _, task := range open {
 		line := fmt.Sprintf("- #%d [%s] %s", task.ID, task.Status, task.Request)
 		if task.Note != "" {
@@ -67,39 +90,43 @@ func (s *Service) startupPrompt(ctx context.Context, sessionID, chatContext stri
 		}
 		line = clip(line, 768)
 		if len(line)+1 > budget {
-			prompt.WriteString("Additional tasks are available through the selected chat agent.")
+			briefing.WriteString("Additional tasks are available through the selected chat agent.")
 			break
 		}
 		budget -= len(line) + 1
-		prompt.WriteString(line + "\n")
+		briefing.WriteString(line + "\n")
 	}
 
 	if s.memory.Enabled() {
 		memory, err := memoryservice.ReadHorizons(s.memory.Root(), s.now())
 		if err != nil {
-			return "", err
+			return startupContext{}, err
 		}
-		writeSection(&prompt, "Jaz long-term memory", memory.LongTerm, 6<<10)
-		writeSection(&prompt, "Jaz short-term memory", memory.ShortTerm, 6<<10)
-		writeSection(&prompt, "Jaz "+memory.TodayName, memory.Today, 8<<10)
+		writeSection(&briefing, "Jaz long-term memory", memory.LongTerm, 2<<10)
+		writeSection(&briefing, "Jaz short-term memory", memory.ShortTerm, 5<<10)
+		writeSection(&briefing, "Jaz "+memory.TodayName, memory.Today, 5<<10)
 	}
 	conversation, err := s.store.LoadBotConversation(ctx, thread.ID, recentBotTurns)
 	if err != nil {
-		return "", err
+		return startupContext{}, err
 	}
-	writeSection(&prompt, "Recent bot conversation", formatBotHistory(conversation), 12<<10)
-	writeSection(&prompt, "Recent agent tool activity", formatBotTools(conversation), 2<<10)
-	return prompt.String(), nil
+	writeSection(&briefing, "Recent agent tool activity", formatBotTools(conversation), 1<<10)
+	return startupContext{
+		instructions: policy.String(),
+		briefing:     briefing.String(),
+		history:      recentBotHistory(conversation),
+	}, nil
 }
 
 type conversationLine struct {
 	at   time.Time
+	role string
 	text string
 }
 
 const recentBotTurns = 12
 
-func formatBotHistory(conversation storage.BotConversation) string {
+func recentBotHistory(conversation storage.BotConversation) []conversationLine {
 	var lines []conversationLine
 	spoken := make(map[[2]string]bool)
 	for _, event := range conversation.Events {
@@ -109,9 +136,11 @@ func formatBotHistory(conversation storage.BotConversation) string {
 			if voice.Role == "user" {
 				spoken[[2]string{voice.CallID, voice.Text}] = true
 			}
-			lines = append(lines, conversationLine{voice.At, voice.Role + ": " + clip(voice.Text, 3<<10)})
+			if voice.Role == "user" || voice.Role == "assistant" {
+				lines = append(lines, conversationLine{voice.At, voice.Role, voice.Text})
+			}
 		case event.RoomMessage != nil:
-			lines = append(lines, conversationLine{event.At, "assistant: " + clip(event.RoomMessage.Text, 3<<10)})
+			lines = append(lines, conversationLine{event.At, "assistant", event.RoomMessage.Text})
 		}
 	}
 	for _, message := range conversation.Messages {
@@ -120,21 +149,24 @@ func formatBotHistory(conversation storage.BotConversation) string {
 		}) {
 			continue
 		}
-		lines = append(lines, conversationLine{message.CreatedAt, "user: " + clip(message.Content, 3<<10)})
+		lines = append(lines, conversationLine{message.CreatedAt, "user", message.Content})
 	}
 	slices.SortStableFunc(lines, func(a, b conversationLine) int { return b.at.Compare(a.at) })
-	budget := 12 << 10
-	var out []string
-	for _, line := range lines[:min(recentBotTurns, len(lines))] {
-		entry := clip(line.text, budget)
-		out = append(out, entry)
-		budget -= len(entry) + 1
-		if budget <= 0 {
+	budget := 8 << 10
+	out := lines[:0]
+	for _, line := range lines {
+		line.text = clip(strings.TrimSpace(line.text), min(budget, 3<<10))
+		if line.text == "" {
+			continue
+		}
+		out = append(out, line)
+		budget -= len(line.text)
+		if budget == 0 || len(out) == recentBotTurns {
 			break
 		}
 	}
 	slices.Reverse(out)
-	return strings.Join(out, "\n")
+	return out
 }
 
 func formatBotTools(conversation storage.BotConversation) string {

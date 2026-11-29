@@ -28,8 +28,9 @@ type Provider struct {
 
 type Status struct {
 	Settings
-	Providers []Provider `json:"providers"`
-	Voices    []string   `json:"voices"`
+	Providers        []Provider `json:"providers"`
+	Voices           []string   `json:"voices"`
+	ServerBotContext bool       `json:"server_bot_context"`
 }
 
 func (s *Service) Settings() (Status, error) {
@@ -57,7 +58,7 @@ func (s *Service) Settings() (Status, error) {
 	if err != nil {
 		return Status{}, err
 	}
-	return Status{Settings: settings, Providers: providers, Voices: voices(settings.Provider)}, nil
+	return Status{Settings: settings, Providers: providers, Voices: voices(settings.Provider), ServerBotContext: true}, nil
 }
 
 func (s *Service) activeSettings() (Settings, error) {
