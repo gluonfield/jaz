@@ -233,9 +233,9 @@ function OnboardingScreen({
         <div className="divide-y divide-ink/10">
           <SystemPermissionRows permissions={SYSTEM_PERMISSIONS} quiet />
         </div>
-      ) : (
+      ) : main ? (
         <BotName bot={main} name={botName} onNameChange={setBotName} />
-      )}
+      ) : null}
     </OnboardingStage>
   )
 }

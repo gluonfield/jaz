@@ -27,11 +27,10 @@ export function BotName({
   name,
   onNameChange,
 }: {
-  bot?: Pick<Bot, 'name' | 'avatar'>
+  bot: Pick<Bot, 'name' | 'avatar'>
   name?: string
   onNameChange: (name: string) => void
 }) {
-  const current = bot?.name ?? 'Prime'
   const reduced = useReducedEffectsMotion()
   const [tick, setTick] = useState(0)
   useEffect(() => {
@@ -49,13 +48,13 @@ export function BotName({
         animate={{ scale: 1, opacity: 1 }}
         transition={{ type: 'spring', bounce: 0.5, duration: 0.7 }}
       >
-        <BotAvatar avatar={bot?.avatar ?? { shape: 'blob', color: 'teal' }} size={42} live completion={String(turn + Number(done))} />
+        <BotAvatar avatar={bot.avatar} size={42} live completion={String(turn + Number(done))} />
       </motion.div>
       <div className="w-[200px] shrink-0">
         <Input
-          value={name ?? current}
+          value={name ?? bot.name}
           onChange={(event) => onNameChange(event.target.value)}
-          placeholder={current}
+          placeholder={bot.name}
           maxLength={20}
           autoComplete="off"
           spellCheck={false}
