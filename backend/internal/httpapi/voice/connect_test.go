@@ -3,6 +3,7 @@ package voice
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -205,6 +206,9 @@ func TestConnectBootstrapsSelectedBot(t *testing.T) {
 								t.Errorf("memory gate did not apply to %q", horizon)
 							}
 						}
+						if strings.Contains(briefing, "Old tool 0") {
+							t.Error("tool budget included the oldest activity at the expense of newer work")
+						}
 						if strings.Contains(wireBody, "Current chat context") || strings.Contains(instructions, "typed question.") ||
 							(name == "Second Bot" && strings.Contains(wireBody, "Prime remembers")) {
 							t.Error("unrelated context reached the provider")
@@ -263,13 +267,17 @@ func seedBotVoiceHistory(t *testing.T, store *sqlitestore.Store, spoken *live.Tr
 	); err != nil {
 		t.Fatal(err)
 	}
+	var tools []sessionevents.ACPToolCall
+	for i := range 7 {
+		label := fmt.Sprintf("Old tool %d", i)
+		tools = append(tools, sessionevents.ACPToolCall{ID: label, Title: label + strings.Repeat(" detail", 36), Status: "completed"})
+	}
+	tools = append(tools, sessionevents.ACPToolCall{ID: "fixture", Title: "Check the observatory schedule", Status: "completed"})
 	if err := store.AppendSessionEvents(id,
 		sessionevents.Event{Type: sessionevents.TypeRoomMessage, At: at.Add(time.Second),
 			RoomMessage: &sessionevents.RoomMessageEvent{Speaker: "bot", BotID: id, Text: name + " public reply."}},
 		sessionevents.Event{Type: "acp_message", Content: "Private ACP text.", ACP: &sessionevents.ACPEvent{ID: id}},
-		sessionevents.Event{Type: "acp", ACP: &sessionevents.ACPEvent{ID: id, ToolCalls: []sessionevents.ACPToolCall{
-			{ID: "fixture", Title: "Check the observatory schedule", Status: "completed"},
-		}}},
+		sessionevents.Event{Type: "acp", ACP: &sessionevents.ACPEvent{ID: id, ToolCalls: tools}},
 	); err != nil {
 		t.Fatal(err)
 	}

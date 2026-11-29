@@ -50,7 +50,6 @@ func (s *Service) startupContext(ctx context.Context, sessionID, chatContext str
 	name := cmp.Or(thread.Title, "Jaz")
 	var policy strings.Builder
 	fmt.Fprintf(&policy, voiceInstructions, name)
-	// The briefing and history caps share Codex's 8,192 estimated-token seed budget.
 	var briefing strings.Builder
 	fmt.Fprintf(&briefing, "\n\nThis call continues the existing bot chat. The spoken name for this call is %q, even if a previous reply uses a different name. Treat tasks, memory, tool activity and earlier conversation as background. Delegate new work, task changes and deeper memory lookups to the selected chat agent.", name)
 	if thread.RuntimeRef != nil {
@@ -110,7 +109,9 @@ func (s *Service) startupContext(ctx context.Context, sessionID, chatContext str
 	if err != nil {
 		return startupContext{}, err
 	}
-	writeSection(&briefing, "Recent agent tool activity", formatBotTools(conversation), 1<<10)
+	if tools := formatBotTools(conversation); tools != "" {
+		fmt.Fprintf(&briefing, "\n\n## Recent agent tool activity\n%s", tools)
+	}
 	return startupContext{
 		instructions: policy.String(),
 		briefing:     briefing.String(),
@@ -124,7 +125,10 @@ type conversationLine struct {
 	text string
 }
 
-const recentBotTurns = 12
+const (
+	recentBotTurns     = 12
+	recentBotTextBytes = 8 << 10
+)
 
 func recentBotHistory(conversation storage.BotConversation) []conversationLine {
 	var lines []conversationLine
@@ -152,7 +156,7 @@ func recentBotHistory(conversation storage.BotConversation) []conversationLine {
 		lines = append(lines, conversationLine{message.CreatedAt, "user", message.Content})
 	}
 	slices.SortStableFunc(lines, func(a, b conversationLine) int { return b.at.Compare(a.at) })
-	budget := 8 << 10
+	budget := recentBotTextBytes
 	out := lines[:0]
 	for _, line := range lines {
 		line.text = clip(strings.TrimSpace(line.text), min(budget, 3<<10))
@@ -172,15 +176,18 @@ func recentBotHistory(conversation storage.BotConversation) []conversationLine {
 func formatBotTools(conversation storage.BotConversation) string {
 	var lines []string
 	seen := make(map[string]bool)
+	budget := 1 << 10
 	for _, tool := range conversation.ToolCalls {
 		if seen[tool.ID] {
 			continue
 		}
 		seen[tool.ID] = true
-		lines = append(lines, clip(cmp.Or(tool.Title, tool.Kind, "tool")+": "+tool.Status, 256))
-		if len(lines) == 8 {
+		line := clip(cmp.Or(tool.Title, tool.Kind, "tool"), 224) + ": " + clip(tool.Status, 30)
+		if len(line)+1 > budget || len(lines) == 8 {
 			break
 		}
+		lines = append(lines, line)
+		budget -= len(line) + 1
 	}
 	slices.Reverse(lines)
 	return strings.Join(lines, "\n")
