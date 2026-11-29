@@ -16,6 +16,7 @@ const bundle = await build({
         contents: [
           `export * from ${JSON.stringify(new URL('./cloudGitHub.ts', import.meta.url).pathname)}`,
           `export * from ${JSON.stringify(new URL('./cloudThreadRepos.ts', import.meta.url).pathname)}`,
+          `export * from ${JSON.stringify(new URL('./threadRepo.ts', import.meta.url).pathname)}`,
           `export * from ${JSON.stringify(new URL('./cloudSpaces.ts', import.meta.url).pathname)}`,
           `export * from ${JSON.stringify(new URL('./cloudThreads.ts', import.meta.url).pathname)}`,
           `export * from ${JSON.stringify(new URL('./sessions.ts', import.meta.url).pathname)}`,
@@ -256,8 +257,11 @@ test('thread repo endpoints, compare-URL PR fallback, space defaults, and thread
   expect(prFallback.connect_required).toBe(true)
   expect(prFallback.compare_url).toContain('github.com/acme/app/compare/main...jaz%2Ffix')
 
-  const diff = await api.getCloudThreadRepoDiff('th_1', 'acme/app', 'src/a.ts')
-  expect(diff.diffs).toHaveLength(1)
+  const { QueryClient } = await import('@tanstack/react-query')
+  const diff = await new QueryClient().fetchQuery(api.sessionRepoFileDiffQuery('th_1', {
+    path: 'src/a.ts', status: 'modified', added: 1, deleted: 1,
+  }, undefined, 'acme/app', true))
+  expect(diff.previews).toHaveLength(1)
   expect(calls.at(-1)?.url).toBe('https://cloud.jaz.example/v1/threads/th_1/repo/diff?repo=acme%2Fapp&path=src%2Fa.ts')
 
   const space = await api.createSpace({
@@ -340,18 +344,19 @@ test('Cloud repo selections preserve inheritance, explicit empty lists, and per-
   await api.detachCloudThreadRepo('thread', 'guide')
   expect(calls.at(-1)).toMatchObject({ method: 'DELETE', pathname: '/v1/threads/thread/repos/guide' })
 
-  await api.getCloudThreadRepoChanges('thread', 'demo/docs')
+  const { QueryClient } = await import('@tanstack/react-query')
+  const queries = new QueryClient()
+  await queries.fetchQuery(api.sessionRepoChangesQuery('thread', 'demo/docs', true))
   expect(calls.at(-1).params).toEqual({ repo: 'demo/docs' })
   await api.pushCloudThreadRepo('thread', { repo: 'demo/docs', branch: 'work' })
   expect(calls.at(-1).body).toEqual({ repo: 'demo/docs', branch: 'work' })
   await api.createCloudThreadRepoPR('thread', { repo: 'demo/docs' })
   expect(calls.at(-1).body).toEqual({ repo: 'demo/docs' })
 
-  const first = api.cloudThreadRepoDiffQuery('thread', 'demo/app', 'README.md')
-  const second = api.cloudThreadRepoDiffQuery('thread', 'demo/docs', 'README.md')
-  const { QueryClient } = await import('@tanstack/react-query')
-  const queries = new QueryClient()
-  expect((await queries.fetchQuery(first)).diffs[0].content).toBe('demo/app')
-  expect((await queries.fetchQuery(second)).diffs[0].content).toBe('demo/docs')
+  const file = { path: 'README.md', status: 'modified', added: 0, deleted: 0 }
+  const first = api.sessionRepoFileDiffQuery('thread', file, undefined, 'demo/app', true)
+  const second = api.sessionRepoFileDiffQuery('thread', file, undefined, 'demo/docs', true)
+  expect((await queries.fetchQuery(first)).previews[0].content).toBe('demo/app')
+  expect((await queries.fetchQuery(second)).previews[0].content).toBe('demo/docs')
   expect(calls.at(-1).params).toEqual({ repo: 'demo/docs', path: 'README.md' })
 })

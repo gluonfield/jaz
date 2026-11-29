@@ -12,6 +12,7 @@ export function mergeLatestHistory(current: SessionMessages | undefined, latest:
     events: coalesceSessionEvents([...current.events, ...latest.events]),
     acp_meta: { ...current.acp_meta, ...latest.acp_meta },
     has_earlier: current.has_earlier,
+    oldest_seq: olderCursor(current.oldest_seq, latest.oldest_seq),
     before_message_seq: olderCursor(current.before_message_seq, latest.before_message_seq),
     before_event_seq: olderCursor(current.before_event_seq, latest.before_event_seq),
   }
@@ -30,6 +31,7 @@ export function mergeEarlierHistory(current: SessionMessages, ...pages: SessionM
     ]),
     acp_meta: Object.assign({}, ...chronological.map((page) => page.acp_meta), current.acp_meta),
     has_earlier: boundary.has_earlier,
+    oldest_seq: boundary.oldest_seq,
     before_message_seq: boundary.before_message_seq,
     before_event_seq: boundary.before_event_seq,
   }
@@ -42,7 +44,7 @@ export async function loadCompleteHistoryBatch(
   const pages: SessionMessages[] = []
   let cursor = current
   while (cursor.has_earlier) {
-    if (!cursor.before_message_seq && !cursor.before_event_seq) {
+    if (!cursor.oldest_seq && !cursor.before_message_seq && !cursor.before_event_seq) {
       throw new Error('Earlier history has no continuation cursor')
     }
     const page = await loadPage(cursor)
@@ -51,6 +53,7 @@ export async function loadCompleteHistoryBatch(
     }
     if (
       page.has_earlier &&
+      page.oldest_seq === cursor.oldest_seq &&
       page.before_message_seq === cursor.before_message_seq &&
       page.before_event_seq === cursor.before_event_seq
     ) {
@@ -58,7 +61,7 @@ export async function loadCompleteHistoryBatch(
     }
     pages.push(page)
     cursor = page
-    if (page.session.source_type === 'bot' || page.messages.some((message) => message.role === 'user') || page.events.some(opensBotTurn)) {
+    if (page.oldest_seq !== undefined || page.session.source_type === 'bot' || page.messages.some((message) => message.role === 'user') || page.events.some(opensBotTurn)) {
       break
     }
   }
@@ -73,7 +76,10 @@ function mergeMessages(...groups: ChatMessage[][]): ChatMessage[] {
   return [...messages.values()].sort((a, b) => a.seq - b.seq)
 }
 
-function historyOverlaps(current: SessionMessages, latest: SessionMessages): boolean {
+export function historyOverlaps(current: SessionMessages, latest: SessionMessages): boolean {
+  if (latest.oldest_seq !== undefined && current.replay_cursor !== undefined) {
+    return latest.oldest_seq <= current.replay_cursor
+  }
   if (!current.messages.length || !latest.messages.length) return true
   return current.messages.at(-1)!.seq >= latest.messages[0].seq
 }
@@ -82,4 +88,8 @@ function olderCursor(current?: number, latest?: number): number | undefined {
   if (!current) return latest
   if (!latest) return current
   return Math.min(current, latest)
+}
+
+export function historyReplayCursor(history?: SessionMessages): number | undefined {
+  return history?.replay_cursor ?? history?.latest_event_seq
 }

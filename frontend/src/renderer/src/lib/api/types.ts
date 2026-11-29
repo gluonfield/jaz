@@ -1,3 +1,4 @@
+import type { History } from '@/lib/api/canonicalThreadTypes'
 import type { BotAvatar } from '@shared/bots'
 import type { VoiceLine } from '@shared/voice'
 // Mirrors of the Go backend's JSON shapes (backend/internal/storage,
@@ -241,27 +242,8 @@ export interface RepoFileChange {
 // Identity of a changed file, for React keys and diff-cache keys alike.
 // Status is part of it because one path can legitimately be two rows —
 // tracked-deleted and recreated untracked.
-export function fileKey(file: RepoFileChange): string {
+export function fileKey(file: Pick<RepoFileChange, 'path'> & { status: string }): string {
   return `${file.status}:${file.path}`
-}
-
-// Numstat-level view of a session's work (GET /v1/sessions/:id/repo/changes):
-// which files changed and by how many lines, no patch text.
-export interface RepoChanges {
-  base?: string
-  base_kind?: 'head' | 'fork' | 'empty'
-  files: RepoFileChange[]
-  total_added: number
-  total_deleted: number
-}
-
-// One file's unified diff (GET /v1/sessions/:id/repo/diff?path=…), fetched
-// only when the user opens the file.
-export interface RepoFilePatch {
-  path: string
-  patch: string
-  binary?: boolean
-  truncated?: boolean
 }
 
 export interface SessionFileRead {
@@ -450,7 +432,7 @@ export type ACPMeta = Record<
   }
 >
 
-export interface SessionMessages {
+export interface SessionMessages extends Partial<Pick<History, 'oldest_seq' | 'server_head' | 'replay_cursor'>> {
   session: Session
   messages: ChatMessage[]
   events: SessionEvent[]
@@ -944,6 +926,7 @@ export interface VoiceMessage extends VoiceLine {
 }
 
 export interface SessionEvent {
+  source_seq?: number
   voice?: VoiceMessage
   seq?: number
   projection_key?: string

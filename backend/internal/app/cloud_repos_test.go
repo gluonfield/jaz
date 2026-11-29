@@ -35,6 +35,14 @@ func TestDesktopCloudMultiRepoRoutes(t *testing.T) {
 				response = `{"id":"new-project","name":"Demo","default_git_repos":` + string(body["default_git_repos"]) + `}`
 				break
 			}
+			if _, opening := body["initial_message"]; opening {
+				if body["directory"] != nil || body["runtime"] != nil || body["backend"] != nil || string(body["idempotency_key"]) != `"opening"` {
+					t.Errorf("unexpected canonical create fields: %v", body)
+				}
+				w.WriteHeader(http.StatusCreated)
+				response = `{"id":"thread-open","owner_user_id":"owner","opening_turn_id":"turn-open","status":"running"}`
+				break
+			}
 			want := map[string]string{`"Selected"`: repos, `"Cleared"`: "[]"}[string(body["title"])]
 			if got := string(body["git_repos"]); got != want {
 				t.Errorf("git_repos = %s, want %s", got, want)
@@ -80,6 +88,8 @@ func TestDesktopCloudMultiRepoRoutes(t *testing.T) {
 		{"POST", "/v1/sessions", `{"backend":"cloud","title":"Inherited","space_id":"project"}`, `"owner_user_id":"owner"`, 200},
 		{"POST", "/v1/sessions", `{"backend":"cloud","title":"Selected","space_id":"project","git_repos":` + repos + `}`, `"owner_user_id":"owner"`, 200},
 		{"POST", "/v1/sessions", `{"backend":"cloud","title":"Cleared","space_id":"project","git_repos":[]}`, `"owner_user_id":"owner"`, 200},
+		{"POST", "/v1/threads", `{"backend":"cloud","directory":"/local-only","runtime":"acp","initial_message":{"text":"Open"},"idempotency_key":"opening"}`, `"opening_turn_id":"turn-open"`, 201},
+		{"GET", "/v1/sessions/thread-open", "", `"status":"running"`, 200},
 		{"POST", "/v1/threads/thread/repos", `{"repo":"demo/docs","mount_dir":"guide","base_branch":"release"}`, `"ok":true`, 200},
 		{"DELETE", "/v1/threads/thread/repos/guide", "", `"deleted":true`, 200},
 		{"GET", "/v1/threads/thread/repo/diff?repo=demo%2Fdocs&path=README.md", "", `"repo":"demo/docs"`, 200},

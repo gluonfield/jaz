@@ -175,6 +175,7 @@ type SpawnRequest struct {
 }
 
 type SendRequest struct {
+	QueuedSteer    *storage.QueuedMessage
 	questionAnswer string
 	Session        string
 	Message        string
@@ -537,22 +538,11 @@ func (m *Manager) CreateSession(ctx context.Context, req SpawnRequest) (storage.
 // createSession stores a new thread and, in the write that records its
 // directory, the messages it starts with queued.
 func (m *Manager) createSession(ctx context.Context, req SpawnRequest, queue []storage.QueuedMessage) (createdSession, error) {
-	req, err := m.botThread(req)
+	req, cfg, effort, err := m.prepareSessionConfig(req)
 	if err != nil {
 		return createdSession{}, err
 	}
-	req.Workspaces, err = m.resolveBotWorkspaces(req.Workspaces)
-	if err != nil {
-		return createdSession{}, err
-	}
-	req, cfg, effort, err := m.spawnConfig(req)
-	if err != nil {
-		return createdSession{}, err
-	}
-	if req.Directory == "" && req.Home == "" && !req.Worktree {
-		req.Home = runtimefiles.New(m.cfg.Root).Chats
-	}
-	session, err := m.createStoredSession(req, cfg, effort)
+	session, err := m.store.CreateSession(m.storedSessionInput(req, cfg, effort))
 	if err != nil {
 		return createdSession{}, err
 	}
@@ -578,6 +568,25 @@ func (m *Manager) createSession(ctx context.Context, req SpawnRequest, queue []s
 		return createdSession{}, m.abandonSession(session, err)
 	}
 	return createdSession{Request: req, Config: cfg, Session: session}, nil
+}
+
+func (m *Manager) prepareSessionConfig(req SpawnRequest) (SpawnRequest, AgentConfig, string, error) {
+	req, err := m.botThread(req)
+	if err != nil {
+		return req, AgentConfig{}, "", err
+	}
+	req.Workspaces, err = m.resolveBotWorkspaces(req.Workspaces)
+	if err != nil {
+		return req, AgentConfig{}, "", err
+	}
+	req, cfg, effort, err := m.spawnConfig(req)
+	if err != nil {
+		return req, AgentConfig{}, "", err
+	}
+	if req.Directory == "" && req.Home == "" && !req.Worktree {
+		req.Home = runtimefiles.New(m.cfg.Root).Chats
+	}
+	return req, cfg, effort, nil
 }
 
 // abandonSession records why a session never started and archives it, so a

@@ -12,7 +12,7 @@ export function messageAnchor(message: ChatMessage): string | undefined {
 // A streamed event's seq changes with every update, so its projection names it.
 export function eventAnchor(event: SessionEvent): string | undefined {
   if (event.projection_key) return `e${event.projection_key}`
-  return event.seq ? `e${event.session_id}:${event.seq}` : undefined
+  return event.seq ? `e${event.session_id}:${event.source_seq ?? event.seq}` : undefined
 }
 
 // Enough of a message to recognise it by, in a quote and for the agent.

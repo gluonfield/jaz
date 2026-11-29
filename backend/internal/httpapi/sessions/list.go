@@ -44,12 +44,29 @@ func (h *ListHandler) WithCloud(cloud CloudSessionLister) *ListHandler {
 }
 
 func (h *ListHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	h.list(w, r, false)
+}
+
+func (h *ListHandler) CanonicalList(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Query().Get("space_id") != "" {
+		if proxy, ok := h.cloud.(interface {
+			ProxyActiveWorkspace(http.ResponseWriter, *http.Request) bool
+		}); ok && proxy.ProxyActiveWorkspace(w, r) {
+			return
+		}
+		httpapi.WriteJSON(w, http.StatusOK, map[string]any{"threads": []sessionview.Response{}})
+		return
+	}
+	h.list(w, r, true)
+}
+
+func (h *ListHandler) list(w http.ResponseWriter, r *http.Request, canonical bool) {
 	query := r.URL.Query()
 	workspaceID := storage.LocalWorkspaceID
 	if h.cloud != nil {
 		workspaceID = h.cloud.ActiveWorkspaceID()
 	}
-	if query.Get("last") == "true" {
+	if !canonical && query.Get("last") == "true" {
 		if h.cloud != nil {
 			sessions, err := h.store.ListSessions(storage.SessionFilter{WorkspaceID: workspaceID, RootOnly: true, Limit: 1})
 			if err != nil {
@@ -92,7 +109,7 @@ func (h *ListHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		ParentOnly:      query.Has("parent_id"),
 		RootOnly:        query.Get("root") == "true",
 		Runtime:         query.Get("runtime"),
-		IncludeChildren: query.Get("include_children") == "true",
+		IncludeChildren: canonical || query.Get("include_children") == "true",
 		SourceType:      query.Get("source_type"),
 		SourceID:        query.Get("source_id"),
 		IncludeSourced:  query.Get("include_sourced") == "true",
@@ -129,6 +146,10 @@ func (h *ListHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if cloudSessions, cloudErr := h.cloud.ListSessions(r.Context(), filter.Archived); cloudErr == nil && len(cloudSessions) > 0 {
 			sessions = mergeSessionLists(sessions, filterCloudSessions(cloudSessions, filter))
 		}
+	}
+	if canonical {
+		httpapi.WriteJSON(w, http.StatusOK, map[string]any{"threads": sessionview.Responses(sessions)})
+		return
 	}
 	var nextCursor string
 	if limit > 0 && len(sessions) > limit {

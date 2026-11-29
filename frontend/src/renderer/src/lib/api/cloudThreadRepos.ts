@@ -31,34 +31,6 @@ type CloudThreadRepoResponse = Partial<CloudThreadRepoStatus> & {
   repos?: CloudThreadRepoStatus[]
 }
 
-export interface CloudThreadRepoChange {
-  path: string
-  status: string
-  source: string
-  additions?: number
-  deletions?: number
-  size?: number
-}
-
-interface CloudThreadRepoChanges {
-  repo: string
-  base_branch: string
-  branch: string
-  changes: CloudThreadRepoChange[]
-}
-
-interface CloudThreadRepoDiffEntry {
-  path: string
-  status: string
-  source: string
-  patch?: string
-  content?: string
-}
-
-interface CloudThreadRepoDiff {
-  diffs: CloudThreadRepoDiffEntry[]
-}
-
 interface CloudThreadRepoPushInput {
   repo: string
   branch?: string
@@ -94,18 +66,6 @@ export async function getCloudThreadRepos(threadId: string, signal?: AbortSignal
   return repos ?? (repo ? [{ ...status, repo }] : [])
 }
 
-export async function getCloudThreadRepoChanges(threadId: string, repo: string, signal?: AbortSignal) {
-  const query = new URLSearchParams({ repo })
-  const response = await get<CloudThreadRepoChanges>(`${repoPath(threadId)}/changes?${query}`, { signal })
-  return { ...response, changes: response.changes ?? [] }
-}
-
-export async function getCloudThreadRepoDiff(threadId: string, repo: string, path: string, signal?: AbortSignal) {
-  const query = new URLSearchParams({ repo, path })
-  const response = await get<CloudThreadRepoDiff>(`${repoPath(threadId)}/diff?${query}`, { signal })
-  return { ...response, diffs: response.diffs ?? [] }
-}
-
 export function pushCloudThreadRepo(threadId: string, input: CloudThreadRepoPushInput) {
   return post<CloudThreadRepoPushResult>(`${repoPath(threadId)}/push`, input)
 }
@@ -130,37 +90,9 @@ export const cloudThreadReposQuery = (threadId: string) =>
     refetchInterval: 30_000,
   })
 
-export const cloudThreadRepoChangesQuery = (threadId: string, repo: string) =>
-  queryOptions({
-    queryKey: keys.cloudThreadRepoChanges(threadId, repo),
-    queryFn: ({ signal }) => getCloudThreadRepoChanges(threadId, repo, signal),
-    staleTime: 30_000,
-  })
-
-export const cloudThreadRepoDiffQuery = (threadId: string, repo: string, path: string) =>
-  queryOptions({
-    queryKey: keys.cloudThreadRepoDiff(threadId, repo, path),
-    queryFn: ({ signal }) => getCloudThreadRepoDiff(threadId, repo, path, signal),
-    staleTime: 30_000,
-  })
-
 export function useCloudThreadRepos(threadId: string, enabled = true) {
   return useQuery({
     ...cloudThreadReposQuery(threadId),
     enabled: enabled && Boolean(threadId),
-  })
-}
-
-export function useCloudThreadRepoChanges(threadId: string, repo: string, enabled: boolean) {
-  return useQuery({
-    ...cloudThreadRepoChangesQuery(threadId, repo),
-    enabled: enabled && Boolean(threadId && repo),
-  })
-}
-
-export function useCloudThreadRepoDiff(threadId: string, repo: string, path: string, enabled: boolean) {
-  return useQuery({
-    ...cloudThreadRepoDiffQuery(threadId, repo, path),
-    enabled: enabled && Boolean(threadId && repo),
   })
 }

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -27,7 +28,9 @@ func (s *Server) streamSessionEvents(w http.ResponseWriter, r *http.Request, ses
 		writeError(w, http.StatusInternalServerError, fmt.Errorf("streaming unsupported"))
 		return
 	}
-	events := s.Events.Subscribe(r.Context(), sessionID)
+	ctx, cancel := context.WithCancel(r.Context())
+	defer cancel()
+	events := s.Events.Subscribe(ctx, sessionID)
 	stored, err := s.Store.LoadSessionEventsAfter(sessionID, afterSeq)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err)
@@ -72,13 +75,9 @@ func (s *Server) streamSessionEvents(w http.ResponseWriter, r *http.Request, ses
 			}
 		}
 	}
-	w.Header().Set("Content-Type", "text/event-stream")
-	w.Header().Set("Cache-Control", "no-cache")
-	w.Header().Set("Connection", "keep-alive")
-	w.WriteHeader(http.StatusOK)
-	flusher.Flush()
+	startThreadEventStream(w, flusher)
 	for _, event := range replay {
-		writeSessionEventSSE(w, flusher, event)
+		writeEventFrame(w, flusher, event, false)
 	}
 	for event := range events {
 		if event.Seq > 0 && event.Seq <= afterSeq {
@@ -93,7 +92,7 @@ func (s *Server) streamSessionEvents(w http.ResponseWriter, r *http.Request, ses
 			continue
 		}
 		event = sessionevents.EnsureStatelessProjection(event)
-		writeSessionEventSSE(w, flusher, event)
+		writeEventFrame(w, flusher, event, false)
 	}
 }
 
@@ -127,13 +126,29 @@ func parseEventSeq(raw string) (int64, error) {
 	return seq, nil
 }
 
-func writeSessionEventSSE(w http.ResponseWriter, flusher http.Flusher, event sessionevents.Event) {
-	data, err := json.Marshal(sessionview.Event(event))
+func writeEventFrame(w http.ResponseWriter, flusher http.Flusher, event sessionevents.Event, named bool) {
+	if !named && event.Type == sessionevents.TypeQueueUpdated {
+		event.Type = "assistant"
+	}
+	view := sessionview.Event(event)
+	var data []byte
+	var err error
+	if named {
+		data, err = json.Marshal(struct {
+			sessionview.EventResponse
+			Seq int64 `json:"seq"`
+		}{view, event.Seq})
+	} else {
+		data, err = json.Marshal(view)
+	}
 	if err != nil {
 		return
 	}
 	if event.Seq > 0 {
 		_, _ = fmt.Fprintf(w, "id: %d\n", event.Seq)
+	}
+	if named {
+		_, _ = fmt.Fprintf(w, "event: %s\n", event.Type)
 	}
 	_, _ = fmt.Fprintf(w, "data: %s\n\n", data)
 	flusher.Flush()
@@ -150,12 +165,16 @@ func (s *Server) streamCloudSessionEvents(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusInternalServerError, fmt.Errorf("streaming unsupported"))
 		return
 	}
+	startThreadEventStream(w, flusher)
+	_ = s.Cloud.StreamEvents(r.Context(), sessionID, afterSeq, func(event sessionevents.Event) {
+		writeEventFrame(w, flusher, event, false)
+	})
+}
+
+func startThreadEventStream(w http.ResponseWriter, flusher http.Flusher) {
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Connection", "keep-alive")
 	w.WriteHeader(http.StatusOK)
 	flusher.Flush()
-	_ = s.Cloud.StreamEvents(r.Context(), sessionID, afterSeq, func(event sessionevents.Event) {
-		writeSessionEventSSE(w, flusher, event)
-	})
 }

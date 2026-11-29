@@ -75,18 +75,38 @@ func (h *MessagesHandler) WithCloud(cloud CloudTranscriptLoader) *MessagesHandle
 }
 
 func (h *MessagesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	request, err := pageRequest(r)
+	h.serveHistory(w, r, false)
+}
+
+func (h *MessagesHandler) CanonicalHistory(w http.ResponseWriter, r *http.Request) {
+	h.serveHistory(w, r, true)
+}
+
+func (h *MessagesHandler) serveHistory(w http.ResponseWriter, r *http.Request, canonical bool) {
+	parse := pageRequest
+	sessionID := r.PathValue("session")
+	if canonical {
+		parse = canonicalPageRequest
+		sessionID = r.PathValue("id")
+	}
+	request, err := parse(r)
 	if err != nil {
 		httpapi.WriteError(w, http.StatusBadRequest, err)
 		return
 	}
-	sessionID := r.PathValue("session")
 	view, err := h.service.Load(r.Context(), sessionID, request)
 	if err == nil && h.cloud != nil && storage.NormalizeWorkspaceID(view.Session.WorkspaceID) != storage.NormalizeWorkspaceID(h.cloud.ActiveWorkspaceID()) {
 		err = storage.ErrSessionNotFound
 	}
 	if err != nil {
-		if errors.Is(err, storage.ErrSessionNotFound) && h.cloud != nil {
+		if canonical && errors.Is(err, storage.ErrSessionNotFound) {
+			if proxy, ok := h.cloud.(interface {
+				ProxyActiveWorkspace(http.ResponseWriter, *http.Request) bool
+			}); ok && proxy.ProxyActiveWorkspace(w, r) {
+				return
+			}
+		}
+		if !canonical && errors.Is(err, storage.ErrSessionNotFound) && h.cloud != nil {
 			projected, found, cloudErr := h.cloud.LoadTranscript(r.Context(), sessionID)
 			if cloudErr != nil {
 				httpapi.WriteError(w, http.StatusBadGateway, cloudErr)
@@ -132,7 +152,42 @@ func (h *MessagesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if view.Snapshot != nil {
 		response.acpStateResponse = stateResponse(*view.Snapshot)
 	}
+	if canonical {
+		response.Session.Backend = "local"
+		if response.Messages == nil {
+			response.Messages = []storage.Message{}
+		}
+		if response.acpStateResponse == nil {
+			response.acpStateResponse = &acpStateResponse{}
+		}
+		httpapi.WriteJSON(w, http.StatusOK, struct {
+			messagesResponse
+			OldestSeq    int64 `json:"oldest_seq"`
+			ServerHead   int64 `json:"server_head"`
+			ReplayCursor int64 `json:"replay_cursor"`
+			LastSeq      int64 `json:"last_seq"`
+		}{response, page.OldestSeq, page.ServerHead, page.ReplayCursor, page.ReplayCursor})
+		return
+	}
 	httpapi.WriteJSON(w, http.StatusOK, response)
+}
+
+func canonicalPageRequest(r *http.Request) (storage.TranscriptPageRequest, error) {
+	query := r.URL.Query()
+	limit := 200
+	if query.Has("limit") {
+		count, err := strconv.Atoi(query.Get("limit"))
+		if err != nil || count < 1 || count > 1000 {
+			return storage.TranscriptPageRequest{}, fmt.Errorf("limit must be between 1 and 1000")
+		}
+		limit = count
+	}
+	before, err := nonNegative(query.Get("before_seq"), "before_seq")
+	if err != nil || (query.Has("before_seq") && before == 0) {
+		return storage.TranscriptPageRequest{}, fmt.Errorf("before_seq must be a positive integer")
+	}
+	revision, err := nonNegative(query.Get("history_revision"), "history_revision")
+	return storage.TranscriptPageRequest{Limit: limit, BeforeSeq: before, HistoryRevision: revision}, err
 }
 
 func stateResponse(job acp.Job) *acpStateResponse {

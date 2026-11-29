@@ -1,4 +1,5 @@
-import type { CloudThreadGitRepoSpec } from '@/lib/api/cloudThreadRepos'
+import { submitThreadTurn } from '@/lib/api/canonicalThreads'
+import type { Thread, Turn } from '@/lib/api/canonicalThreadTypes'
 import { queryOptions } from '@tanstack/react-query'
 import { ApiError } from '@/lib/api/response'
 import { cloudWorkspaceHeaders } from '@/lib/api/cloudScope'
@@ -8,16 +9,13 @@ import { formatModelLabel, modelSuggestionFor } from '@/lib/modelSuggestion'
 import { reasoningEffortLabel } from '@/lib/reasoningEfforts'
 import { keys } from '@/lib/query/keys'
 import {
-  apiFetch as cloudFetch,
-  apiSessionRevision,
   del as cloudDel,
   get as cloudGet,
-  onApiSessionChange as onCloudSessionChange,
   patch as cloudPatch,
   post as cloudPost,
 } from './client'
 import type { ConnectedMachine } from './serverTypes'
-import type { Attachment, ReasoningEffortOption, Session, SessionEvent, SessionMessages } from './types'
+import type { Attachment, ReasoningEffortOption, Session } from './types'
 
 export type RawCloudModelOption = string | ModelPickerOption
 
@@ -38,7 +36,7 @@ type RawCloudModelProfile = Omit<CloudModelProfile, 'models'> & {
   models?: RawCloudModelOption[] | null
 }
 
-export interface CloudThread {
+export interface CloudThread extends Omit<Thread, 'created_at'> {
   id: string
   org_id?: string
   owner_user_id?: string
@@ -68,16 +66,7 @@ export interface CloudThread {
   updated_at: string
 }
 
-export interface CloudTurn {
-  id: string
-  thread_id: string
-  org_id?: string
-  actor_user_id?: string
-  client_request_id?: string
-  turn_epoch?: number
-  status: string
-  created_at?: string
-}
+export type CloudTurn = Turn
 
 export interface CloudSessionEvent {
   thread_id: string
@@ -88,20 +77,6 @@ export interface CloudSessionEvent {
   type: string
   payload?: Record<string, unknown> | null
   created_at: string
-}
-
-export interface CreateCloudThreadInput {
-  environment_id?: string
-  git_repos?: CloudThreadGitRepoSpec[]
-  title?: string
-  space_id?: string
-  model_profile_id?: string
-  model?: string
-  reasoning_effort?: string
-  executor_target?: string
-  git_repo?: string
-  git_base_branch?: string
-  git_branch?: string
 }
 
 export interface CreateCloudTurnInput {
@@ -453,7 +428,7 @@ function inferCloudThreadAgent(modelProfileId?: string, model?: string): string 
 }
 
 export function cloudThreadToSession(thread: CloudThread): Session {
-  const ref = thread.runtime_ref_json && typeof thread.runtime_ref_json === 'object' ? thread.runtime_ref_json : {}
+  const ref = thread.runtime_ref ?? thread.runtime_ref_json ?? {}
   const updatedAt = thread.updated_at || thread.created_at || new Date().toISOString()
   const agent = (typeof ref.agent === 'string' && ref.agent.trim()) || inferCloudThreadAgent(thread.model_profile_id, thread.model)
   return {
@@ -499,22 +474,6 @@ export async function listCloudThreads(spaceId?: string, signal?: AbortSignal): 
   return threads.filter((thread) => thread.source_type !== 'native_mcp_context')
 }
 
-export async function createCloudThread(input: CreateCloudThreadInput): Promise<CloudThread> {
-  return cloudPost<CloudThread>('/v1/threads', {
-    ...(input.title ? { title: input.title } : {}),
-    ...(input.space_id ? { space_id: input.space_id } : {}),
-    ...(input.model_profile_id ? { model_profile_id: input.model_profile_id } : {}),
-    ...(input.model ? { model: input.model } : {}),
-    ...(input.reasoning_effort ? { reasoning_effort: input.reasoning_effort } : {}),
-    ...(input.executor_target ? { executor_target: input.executor_target } : {}),
-    ...(input.environment_id ? { environment_id: input.environment_id } : {}),
-    ...(input.git_repos !== undefined ? { git_repos: input.git_repos } : {}),
-    ...(input.git_repo ? { git_repo: input.git_repo } : {}),
-    ...(input.git_base_branch ? { git_base_branch: input.git_base_branch } : {}),
-    ...(input.git_branch ? { git_branch: input.git_branch } : {}),
-  })
-}
-
 export async function getCloudThread(threadId: string, signal?: AbortSignal): Promise<CloudThread> {
   return cloudGet<CloudThread>(`/v1/threads/${encodeURIComponent(threadId)}`, { signal })
 }
@@ -554,126 +513,8 @@ export function createCloudTurn(
   threadId: string,
   input: CreateCloudTurnInput,
 ): Promise<{ turn: CloudTurn; replayed: boolean; queued?: boolean }> {
-  const clientRequestId =
-    input.client_request_id?.trim() ||
-    (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-      ? crypto.randomUUID()
-      : `${Date.now()}-${Math.random().toString(36).slice(2)}`)
-  return cloudPost<{ turn: CloudTurn; replayed: boolean; queued?: boolean }>(
-    `/v1/threads/${encodeURIComponent(threadId)}/turns`,
-    {
-      client_request_id: clientRequestId,
-      text: input.text,
-      prompt: input.text,
-      ...(input.model_profile_id ? { model_profile_id: input.model_profile_id } : {}),
-      ...(input.executor_target ? { executor_target: input.executor_target } : {}),
-      ...(input.require_sandbox !== undefined ? { require_sandbox: input.require_sandbox } : {}),
-      ...(input.uploads?.length ? { uploads: input.uploads } : {}),
-      ...(input.contexts?.length ? { contexts: input.contexts } : {}),
-    },
-    input.signal,
-  )
+  const { signal, ...payload } = input
+  return submitThreadTurn(threadId, { ...payload, prompt: input.text }, signal)
 }
 
-export async function fetchCloudThreadMessages(threadId: string, signal?: AbortSignal): Promise<SessionMessages> {
-  const data = await cloudGet<SessionMessages>(`/v1/threads/${encodeURIComponent(threadId)}/messages`, { signal })
-  return {
-    ...data,
-    messages: data.messages ?? [],
-    events: data.events ?? [],
-  }
-}
-
-function parseSessionEventFrame(frame: string): SessionEvent | null {
-  const dataLines: string[] = []
-  for (const line of frame.split('\n')) {
-    if (!line || line.startsWith(':')) continue
-    if (line.startsWith('data:')) {
-      dataLines.push(line.slice(5).trimStart())
-    }
-  }
-  if (dataLines.length === 0) return null
-  try {
-    const parsed = JSON.parse(dataLines.join('\n')) as Partial<SessionEvent>
-    if (typeof parsed.type !== 'string') return null
-    return parsed as SessionEvent
-  } catch {
-    return null
-  }
-}
-
-export function openCloudThreadEvents(
-  threadId: string,
-  afterSeq: number,
-  onEvent: (event: SessionEvent) => void,
-  onConnection?: (connected: boolean) => void,
-): () => void {
-  let closed = false
-  let lastSeq = afterSeq
-  let retryTimer: ReturnType<typeof setTimeout> | undefined
-  let activeController: AbortController | null = null
-  const revision = apiSessionRevision()
-
-  async function connect(): Promise<void> {
-    if (closed || apiSessionRevision() !== revision) return
-    const controller = new AbortController()
-    activeController = controller
-    const params = new URLSearchParams({ format: 'session' })
-    if (lastSeq > 0) params.set('after_seq', String(lastSeq))
-    try {
-      const response = await cloudFetch(
-        `/v1/threads/${encodeURIComponent(threadId)}/events?${params.toString()}`,
-        {
-          headers: { Accept: 'text/event-stream' },
-          signal: controller.signal,
-        },
-      )
-      if (!response.ok || !response.body) {
-        if (response.status === 401 || response.status === 403 || response.status === 404) {
-          onConnection?.(false)
-          return
-        }
-        throw new Error(`Cloud event stream failed (${response.status})`)
-      }
-      if (closed || apiSessionRevision() !== revision) return
-      onConnection?.(true)
-      const reader = response.body.getReader()
-      const decoder = new TextDecoder()
-      let buffer = ''
-      for (;;) {
-        const { done, value } = await reader.read()
-        if (done) break
-        if (closed || apiSessionRevision() !== revision) return
-        buffer = (buffer + decoder.decode(value, { stream: true })).replace(/\r\n/g, '\n')
-        let sep = buffer.indexOf('\n\n')
-        while (sep !== -1) {
-          const parsed = parseSessionEventFrame(buffer.slice(0, sep).replace(/\r/g, ''))
-          buffer = buffer.slice(sep + 2)
-          if (parsed) {
-            if (typeof parsed.seq === 'number' && parsed.seq > lastSeq) lastSeq = parsed.seq
-            onEvent(parsed)
-          }
-          sep = buffer.indexOf('\n\n')
-        }
-      }
-    } catch {
-      // Reconnect below unless closed.
-    }
-    if (!closed && apiSessionRevision() === revision) {
-      onConnection?.(false)
-      retryTimer = setTimeout(() => void connect(), 2_000)
-    }
-  }
-
-  const unsubscribe = onCloudSessionChange(close)
-  function close(): void {
-    closed = true
-    clearTimeout(retryTimer)
-    activeController?.abort()
-    activeController = null
-    unsubscribe()
-  }
-
-  void connect()
-  return close
-}
+export { openCanonicalThreadEvents as openCloudThreadEvents } from '@/lib/api/sse'

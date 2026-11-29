@@ -39,7 +39,7 @@ import { invalidateSessionLists } from '@/lib/query/invalidate'
 import type { SendMessageOptions } from '@/lib/sendMessage'
 import { useGlobalVoice } from '@/lib/voice/VoiceProvider'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { submitNewSession } from './-newSessionSubmission'
+import { submitNewSession, type OpeningAttempt } from '@/routes/-newSessionSubmission'
 
 type NewSearch = {
   project?: string
@@ -165,6 +165,7 @@ function NewSessionPage() {
   )
   const gitRepos = repoOverride ?? environment.repos ?? spaceDefaultGitRepos(selectedSpace)
 
+  const openingAttempt = useRef<OpeningAttempt>(undefined)
   const handleStart = async (text?: string, options: SendMessageOptions = {}, fromApp = false) => {
     if (isViewer && targetIsCloud) {
       toast('Viewers have read-only access in this workspace.', 'danger')
@@ -236,6 +237,7 @@ function NewSessionPage() {
             state: { initialSessionPrompt },
           })
         },
+        openingAttempt,
       )
     } catch (error) {
       if (isSpendCapError(error)) {

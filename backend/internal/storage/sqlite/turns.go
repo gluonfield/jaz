@@ -156,6 +156,27 @@ func (s *Store) UpdateTurn(id string, update storage.TurnUpdate, messages ...sto
 		if updated == 0 {
 			return fmt.Errorf("%s has no active turn", id)
 		}
+		if update.QueuedSteer != nil {
+			row, err := q.GetSession(ctx, id)
+			if err != nil {
+				return err
+			}
+			current, err := sessionFromDB(row)
+			if err != nil {
+				return err
+			}
+			_, kept, err := storage.TakeQueuedMessage(current.QueuedMessages, *update.QueuedSteer)
+			if err != nil {
+				return err
+			}
+			queue, err := storage.MarshalQueuedMessages(kept)
+			if err != nil {
+				return err
+			}
+			if err := q.SetQueuedMessages(ctx, threaddb.SetQueuedMessagesParams{ID: id, QueuedMessages: queue}); err != nil {
+				return err
+			}
+		}
 		if update.User {
 			if err := q.SetTurnAnswersUser(ctx, id); err != nil {
 				return err

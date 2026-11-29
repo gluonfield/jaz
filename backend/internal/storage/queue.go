@@ -8,16 +8,17 @@ import (
 )
 
 type QueuedMessage struct {
-	ID            string            `json:"id,omitempty"`
-	Text          string            `json:"text"`
-	Kind          QueuedMessageKind `json:"kind,omitempty"`
-	Action        QueuedAction      `json:"action,omitempty"`
-	Contexts      []MessageContext  `json:"contexts,omitempty"`
-	Quotes        []string          `json:"quotes,omitempty"`
-	AttachmentIDs []string          `json:"attachment_ids,omitempty"`
-	PlanRequested bool              `json:"plan_requested,omitempty"`
-	GoalRequested bool              `json:"goal_requested,omitempty"`
-	Output        *TurnOutput       `json:"output,omitempty"`
+	ClientRequestID string            `json:"client_request_id,omitempty"`
+	ID              string            `json:"id,omitempty"`
+	Text            string            `json:"text"`
+	Kind            QueuedMessageKind `json:"kind,omitempty"`
+	Action          QueuedAction      `json:"action,omitempty"`
+	Contexts        []MessageContext  `json:"contexts,omitempty"`
+	Quotes          []string          `json:"quotes,omitempty"`
+	AttachmentIDs   []string          `json:"attachment_ids,omitempty"`
+	PlanRequested   bool              `json:"plan_requested,omitempty"`
+	GoalRequested   bool              `json:"goal_requested,omitempty"`
+	Output          *TurnOutput       `json:"output,omitempty"`
 	// From is the thread whose agent sent the message, or whose result an
 	// internal message reports.
 	From string `json:"from,omitempty"`

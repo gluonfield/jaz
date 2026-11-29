@@ -204,7 +204,7 @@ func agentProviderDefaultModel(agent, id string, providers map[string]provider.M
 	return strings.TrimSpace(provider.ResolveModelProvider(id, providers).Meta.DefaultModel)
 }
 
-func (m *Manager) createStoredSession(req SpawnRequest, cfg AgentConfig, effort string) (storage.Session, error) {
+func (m *Manager) storedSessionInput(req SpawnRequest, cfg AgentConfig, effort string) storage.CreateSession {
 	workspaceID := strings.TrimSpace(req.WorkspaceID)
 	if workspaceID == "" && req.ParentID != "" {
 		if parent, err := m.store.LoadSession(req.ParentID); err == nil {
@@ -216,7 +216,7 @@ func (m *Manager) createStoredSession(req SpawnRequest, cfg AgentConfig, effort 
 			workspaceID = source.WorkspaceID
 		}
 	}
-	return m.store.CreateSession(storage.CreateSession{
+	return storage.CreateSession{
 		Slug:            req.Slug,
 		Title:           req.Title,
 		ParentID:        req.ParentID,
@@ -235,7 +235,7 @@ func (m *Manager) createStoredSession(req SpawnRequest, cfg AgentConfig, effort 
 			MCPServerPolicy:          req.MCPServerPolicy,
 			CloudCredentialProfileID: req.CloudCredentialProfileID,
 		},
-	})
+	}
 }
 
 func sessionModelProvider(agent string, cfg AgentConfig) string {

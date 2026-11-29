@@ -427,6 +427,7 @@ func (m *Manager) reserveSteer(job *jobState, req SteerRequest, contexts []stora
 		return steerSlot{}, fmt.Errorf("active turn is missing from storage")
 	}
 	update := storage.TurnUpdate{
+		QueuedSteer:   req.QueuedSteer,
 		GoalRequested: session.Turn.GoalRequested || req.GoalRequested,
 		ParentVisible: session.Turn.ParentVisible || req.ParentVisible,
 		User:          req.FromUser,

@@ -4,7 +4,9 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"mime"
 	"os"
 	"path/filepath"
@@ -218,4 +220,54 @@ func pathWithin(root, path string) bool {
 		return false
 	}
 	return rel != "." && rel != ".." && !filepath.IsAbs(rel) && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
+var errAttachmentTooLarge = errors.New("attachment exceeds size limit")
+
+func (s *Server) storeAttachment(sessionID, filename, contentType string, input io.Reader, maxBytes int64) (storage.Attachment, error) {
+	root, err := s.attachmentRoot()
+	if err != nil {
+		return storage.Attachment{}, err
+	}
+	id, err := newAttachmentID()
+	if err != nil {
+		return storage.Attachment{}, err
+	}
+	name := safeAttachmentName(filename)
+	dir := filepath.Join(root, sessionID)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return storage.Attachment{}, err
+	}
+	path, err := filepath.Abs(filepath.Join(dir, id+"-"+name))
+	if err != nil {
+		return storage.Attachment{}, err
+	}
+	out, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		return storage.Attachment{}, err
+	}
+	n, copyErr := io.Copy(out, io.LimitReader(input, maxBytes+1))
+	err = errors.Join(copyErr, out.Close())
+	if err == nil && n > maxBytes {
+		err = fmt.Errorf("%w of %d bytes", errAttachmentTooLarge, maxBytes)
+	}
+	if err != nil {
+		_ = os.Remove(path)
+		return storage.Attachment{}, err
+	}
+	attachment := storage.Attachment{
+		ID: id, Name: name, MimeType: attachmentMimeType(contentType, name), Size: n, ServerPath: path,
+	}
+	if err := writeAttachmentMetadata(dir, attachment); err != nil {
+		_ = os.Remove(path)
+		return storage.Attachment{}, err
+	}
+	return attachment, nil
+}
+
+func removeStagedAttachments(attachments []storage.Attachment) {
+	for _, attachment := range attachments {
+		_ = os.Remove(attachment.ServerPath)
+		_ = os.Remove(filepath.Join(filepath.Dir(attachment.ServerPath), attachment.ID+".json"))
+	}
 }

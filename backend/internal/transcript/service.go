@@ -44,7 +44,7 @@ func (s *Service) Load(ctx context.Context, ref string, request storage.Transcri
 	if err != nil {
 		return View{}, err
 	}
-	if request.BeforeMessageSeq == 0 && request.BeforeEventSeq == 0 {
+	if request.BeforeSeq == 0 && request.BeforeMessageSeq == 0 && request.BeforeEventSeq == 0 {
 		clearPendingSteer(&session, page.Messages)
 	}
 	page.Events = sessionevents.CompactTranscript(storage.DisplayEvents(page.Events))

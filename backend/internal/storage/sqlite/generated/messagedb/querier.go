@@ -9,6 +9,7 @@ import (
 )
 
 type Querier interface {
+	CanonicalHistoryMessages(ctx context.Context, arg CanonicalHistoryMessagesParams) ([]Message, error)
 	DeleteMessagesByThread(ctx context.Context, threadID string) error
 	GetMessageTime(ctx context.Context, arg GetMessageTimeParams) (int64, error)
 	InsertMessage(ctx context.Context, arg InsertMessageParams) error

@@ -1,7 +1,8 @@
-import { useQueryClient } from '@tanstack/react-query'
+import { threadCapabilities } from '@/lib/api/canonicalThreads'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useRef } from 'react'
 import { useToast } from '@/components/ui/toast'
-import { mutateSessionQueue, type QueueMutation } from '@/lib/api/sessions'
+import { mutateSessionQueue, sessionQueueQuery, type QueueMutation } from '@/lib/api/sessions'
 import type { Session, SessionMessages } from '@/lib/api/types'
 import { useQueueAppender } from '@/lib/hooks/useQueueAppender'
 import { keys } from '@/lib/query/keys'
@@ -24,23 +25,31 @@ export function useSessionQueue({
   const queryClient = useQueryClient()
   const toast = useToast()
   const mutationChain = useRef<Promise<void>>(Promise.resolve())
-  const queuedPrompts = normalizeQueuedMessagesForDisplay(session?.queued_messages ?? [])
+  const isCloud = session?.backend === 'cloud'
+  const canonical = Boolean(threadCapabilities(isCloud).queue_mutations)
+  const queue = useQuery({ ...sessionQueueQuery(sessionId), enabled: Boolean(session) && canonical })
+  const queuedPrompts = normalizeQueuedMessagesForDisplay((canonical ? queue.data : undefined) ?? session?.queued_messages ?? [])
   const running = isSessionRunning({ session, acpState, streaming })
 
   useEffect(() => {
     mutationChain.current = Promise.resolve()
   }, [sessionId])
 
-  const isCloud = session?.backend === 'cloud'
   const mutateQueue = useCallback((mutation: QueueMutation) => {
     const run = async () => {
       try {
         const updated = await mutateSessionQueue(sessionId, mutation, isCloud)
-        queryClient.setQueryData<SessionMessages>(keys.sessionMessages(sessionId), (prev) =>
-          prev ? { ...prev, session: { ...prev.session, ...updated } } : prev,
-        )
+        if (updated.kind === 'canonical') {
+          if (updated.queue) queryClient.setQueryData(keys.sessionQueue(sessionId), updated.queue)
+        } else {
+          queryClient.setQueryData<SessionMessages>(keys.sessionMessages(sessionId), (prev) =>
+            prev ? { ...prev, session: { ...prev.session, ...updated.session } } : prev,
+          )
+        }
+        void queryClient.invalidateQueries({ queryKey: keys.sessionQueue(sessionId) })
         queryClient.invalidateQueries({ queryKey: keys.sidebarSessions })
       } catch (error) {
+        void queryClient.invalidateQueries({ queryKey: keys.sessionQueue(sessionId) })
         queryClient.invalidateQueries({ queryKey: keys.sessionMessages(sessionId) })
         throw error
       }
@@ -85,7 +94,7 @@ export function useSessionQueue({
   return {
     queuedPrompts,
     sessionRunning: running,
-    steerDisabled: false,
+    steerDisabled: canonical && !running,
     onSend,
     onQueuePrompt: queuePrompt,
     onQueueAction: queueAction,

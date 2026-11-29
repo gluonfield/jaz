@@ -18,7 +18,19 @@ import (
 
 func (s *Store) CreateSession(input storage.CreateSession) (storage.Session, error) {
 	s.writeMu.Lock()
+	session, err := s.newSessionLocked(input)
+	if err == nil {
+		err = s.insertNewSessionLocked(session, input.Commitment, nil)
+	}
+	s.writeMu.Unlock()
+	if err != nil {
+		return storage.Session{}, err
+	}
+	s.mirrorSession(session)
+	return session, nil
+}
 
+func (s *Store) newSessionLocked(input storage.CreateSession) (storage.Session, error) {
 	now := time.Now().UTC()
 	session := storage.Session{
 		ID:              s.NewSessionID(),
@@ -41,24 +53,14 @@ func (s *Store) CreateSession(input storage.CreateSession) (storage.Session, err
 	if session.Slug == "" {
 		session.Slug = defaultSlug(session)
 	}
-	slug, err := s.uniqueSlugLocked(session.Slug, "")
-	if err != nil {
-		s.writeMu.Unlock()
-		return storage.Session{}, err
-	}
-	session.Slug = slug
-	err = s.insertNewSessionLocked(session, input.Commitment)
-	s.writeMu.Unlock()
-	if err != nil {
-		return storage.Session{}, err
-	}
-	s.mirrorSession(session)
-	return session, nil
+	var err error
+	session.Slug, err = s.uniqueSlugLocked(session.Slug, "")
+	return session, err
 }
 
 // insertNewSessionLocked saves a new thread together with its link to the
 // open commitment of its bot it serves, if any, which then waits on it.
-func (s *Store) insertNewSessionLocked(session storage.Session, commitment int64) error {
+func (s *Store) insertNewSessionLocked(session storage.Session, commitment int64, key *threaddb.InsertThreadCreationKeyParams) error {
 	ctx := context.Background()
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -75,6 +77,11 @@ func (s *Store) insertNewSessionLocked(session storage.Session, commitment int64
 	}
 	if commitment != 0 {
 		if err := linkCommitmentThread(ctx, botdb.New(tx), session.SourceID, session.ID, commitment); err != nil {
+			return err
+		}
+	}
+	if key != nil && key.RequestKey != "" {
+		if err := threaddb.New(tx).InsertThreadCreationKey(ctx, *key); err != nil {
 			return err
 		}
 	}
@@ -679,12 +686,14 @@ func (s *Store) uniqueSlugLocked(value, currentID string) (string, error) {
 	base := normalizeSlug(value)
 	slug := base
 	for i := 2; ; i++ {
-		found, err := threaddb.New(s.db).GetThreadIDBySlug(context.Background(), slug)
-		if err == sql.ErrNoRows || found == currentID {
-			return slug, nil
-		}
-		if err != nil {
-			return "", err
+		if _, reserved := s.creationSlugs[slug]; !reserved {
+			found, err := threaddb.New(s.db).GetThreadIDBySlug(context.Background(), slug)
+			if err == sql.ErrNoRows || found == currentID {
+				return slug, nil
+			}
+			if err != nil {
+				return "", err
+			}
 		}
 		slug = fmt.Sprintf("%s-%d", base, i)
 	}

@@ -251,8 +251,13 @@ func (h *Handler) UsageSummary(w http.ResponseWriter, r *http.Request) {
 	WriteRawJSON(w, http.StatusOK, raw)
 }
 
-func (h *Handler) CreateTurn(w http.ResponseWriter, r *http.Request) {
-	h.proxyJSON(w, r, r.PathValue("id"), h.service.CreateTurn)
+func ForwardTurn(w http.ResponseWriter, r *http.Request, create func(context.Context, string, json.RawMessage) (json.RawMessage, int, error)) {
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 12<<20))
+	if err != nil {
+		httpapi.WriteError(w, http.StatusBadRequest, err)
+		return
+	}
+	forwardJSON(w, r, r.PathValue("id"), body, create)
 }
 
 func (h *Handler) CancelThread(w http.ResponseWriter, r *http.Request) {
@@ -322,6 +327,10 @@ func (h *Handler) proxyJSON(
 		httpapi.WriteError(w, http.StatusBadRequest, err)
 		return
 	}
+	forwardJSON(w, r, id, body, fn)
+}
+
+func forwardJSON(w http.ResponseWriter, r *http.Request, id string, body json.RawMessage, fn func(context.Context, string, json.RawMessage) (json.RawMessage, int, error)) {
 	raw, status, err := fn(r.Context(), id, body)
 	if err != nil {
 		WriteError(w, err)

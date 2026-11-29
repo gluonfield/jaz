@@ -4,7 +4,7 @@ import { getSessionMessagesPage } from '@/lib/api/sessions'
 import { ApiError } from '@/lib/api/client'
 import type { SessionMessages } from '@/lib/api/types'
 import { keys } from '@/lib/query/keys'
-import { loadCompleteHistoryBatch, mergeEarlierHistory, mergeLatestHistory } from '@/lib/sessionHistory'
+import { historyOverlaps, loadCompleteHistoryBatch, mergeEarlierHistory, mergeLatestHistory } from '@/lib/sessionHistory'
 
 function fetchCompleteHistoryBatch(
   sessionId: string,
@@ -14,6 +14,7 @@ function fetchCompleteHistoryBatch(
 ): Promise<SessionMessages> {
   return loadCompleteHistoryBatch(current, (cursor) =>
     getSessionMessagesPage(sessionId, {
+      beforeSeq: cursor.oldest_seq,
       beforeMessageSeq: cursor.before_message_seq,
       beforeEventSeq: cursor.before_event_seq,
       historyRevision: cursor.history_revision,
@@ -39,7 +40,9 @@ export function useSessionHistory(sessionId: string, onLoadError: (message: stri
       (error instanceof ApiError && error.status === 409) || failureCount < 1,
     queryFn: async ({ signal }) => {
       const latest = await getSessionMessagesPage(sessionId, {}, signal)
-      const complete = latest.session.source_type === 'bot' ? latest : await fetchCompleteHistoryBatch(sessionId, latest, signal)
+      const complete = latest.oldest_seq !== undefined || latest.session.source_type === 'bot'
+        ? latest
+        : await fetchCompleteHistoryBatch(sessionId, latest, signal)
       return mergeLatestHistory(
         queryClient.getQueryData<SessionMessages>(keys.sessionMessages(sessionId)),
         complete,
@@ -69,7 +72,7 @@ export function useSessionHistory(sessionId: string, onLoadError: (message: stri
         try {
           const batch = await fetchCompleteHistoryBatch(sessionId, current, controller.signal, turns)
           const cached = queryClient.getQueryData<SessionMessages>(keys.sessionMessages(sessionId))
-          if (cached?.history_revision !== batch.history_revision) {
+          if (!cached || cached.history_revision !== batch.history_revision || !historyOverlaps(current, cached)) {
             if (cached?.has_earlier && attempt === 0) {
               current = cached
               continue

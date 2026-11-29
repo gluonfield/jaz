@@ -10,7 +10,7 @@ import { diffSides, diffTokens } from '@/lib/diff/diffSides'
 import { parseUnifiedDiff, type DiffHunk } from '@/lib/diff/parseUnifiedDiff'
 
 // A file's +/− counts, shared by changed-file rows and diff section headers.
-export function FileCounts({ file }: { file: RepoFileChange }) {
+export function FileCounts({ file }: { file: Pick<RepoFileChange, 'binary' | 'added' | 'deleted'> }) {
   if (file.binary) return <span className="shrink-0 text-[11px] text-ink-3">binary</span>
   return (
     <span className="shrink-0 font-mono text-[11px] tabular-nums">

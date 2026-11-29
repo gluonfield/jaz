@@ -24,6 +24,7 @@ const bundle = await build({
           `export * from ${JSON.stringify(new URL('./cloudUsage.ts', import.meta.url).pathname)}`,
           `export * from ${JSON.stringify(new URL('./cloudThreads.ts', import.meta.url).pathname)}`,
           `export * from ${JSON.stringify(new URL('./sessions.ts', import.meta.url).pathname)}`,
+          `export * from ${JSON.stringify(new URL('../../routes/-newSessionSubmission.ts', import.meta.url).pathname)}`,
           `export * from ${JSON.stringify(new URL('./sse.ts', import.meta.url).pathname)}`,
           `export * from ${JSON.stringify(new URL('./client.ts', import.meta.url).pathname)}`,
           `export * from ${JSON.stringify(new URL('../sessionPrompt.ts', import.meta.url).pathname)}`,
@@ -1112,4 +1113,63 @@ test('listCloudModelProfiles preserves reasoning efforts and Cloud thread/projec
     'DELETE /v1/spaces/sp_priv/sources/src_1',
     'DELETE /v1/spaces/sp_priv',
   ])
+})
+
+test.each(['local', 'cloud'])('canonical %s history, queue and opening turn use the same endpoints', async (mode) => {
+  const { api } = fixture()
+  api.setApiServerMode(mode, {
+    pagination: true,
+    sse_resume: true,
+    create_with_initial_message: true,
+    queue_mutations: true,
+  })
+  const thread = { id: 'th', status: 'idle', created_at: '2026-11-22T12:05:00Z', updated_at: '2026-11-22T12:05:00Z' }
+  const session = { ...thread, slug: 'th', runtime: 'acp', backend: mode }
+  const requests = []
+  let failed = false
+  replace('fetch', async (url, init) => {
+    const { pathname, search } = new URL(url)
+    const body = init?.body ? JSON.parse(init.body) : undefined
+    requests.push({ pathname, search, body })
+    if (pathname === '/v1/threads') {
+      if (!failed) {
+        failed = true
+        return Response.json({ error: 'Dispatch interrupted' }, { status: 503 })
+      }
+      return Response.json({ ...(mode === 'cloud' ? thread : session), opening_turn_id: 'opening' })
+    }
+    if (pathname === '/v1/threads/th/messages') {
+      const latest = !new URLSearchParams(search).has('before_seq')
+      return Response.json({
+        session, messages: [], events: [],
+        has_earlier: latest, oldest_seq: latest ? 30 : 1,
+        server_head: 48, replay_cursor: latest ? 48 : 29,
+        last_seq: latest ? 48 : 29, latest_event_seq: latest ? 48 : 29, history_revision: 3,
+        acp_state: 'idle',
+      })
+    }
+    if (pathname === '/v1/threads/th/queue') {
+      return Response.json({
+        queue: [{ id: 'waiting', message: { text: body?.message.text ?? 'Next' } }],
+      })
+    }
+    throw new Error(`Unexpected request ${pathname}`)
+  })
+  const attempt = { current: undefined }
+  const opened = []
+  const submit = () => api.submitNewSession({ title: 'Thread', directory: '/local-only' }, 'Opening message', {}, (prompt) => opened.push(prompt), attempt)
+  await expect(submit()).rejects.toThrow('Dispatch interrupted')
+  await submit()
+  expect(requests[0].body).toEqual(requests[1].body)
+  expect(requests[0].body).toMatchObject({ initial_message: { text: 'Opening message' } })
+  expect(requests[0].body.idempotency_key).toBeTruthy()
+  expect(requests[0].body.directory).toBe(mode === 'local' ? '/local-only' : undefined)
+  expect(opened.map((item) => item.sessionId)).toEqual(['th'])
+
+  const latest = await api.getSessionMessagesPage('th')
+  const older = await api.getSessionMessagesPage('th', { beforeSeq: latest.oldest_seq, historyRevision: latest.history_revision })
+  expect(requests.slice(2).map((request) => request.search)).toEqual(['?limit=200', '?limit=200&before_seq=30&history_revision=3'])
+  expect(older).toMatchObject({ server_head: 48, replay_cursor: 29 })
+  const mutation = await api.mutateSessionQueue('th', { op: 'edit', id: 'waiting', message: { text: 'Revised' } })
+  expect(mutation).toEqual({ kind: 'canonical', queue: [{ id: 'waiting', text: 'Revised' }] })
 })

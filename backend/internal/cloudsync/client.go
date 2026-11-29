@@ -481,20 +481,20 @@ func (c *cloudClient) getThread(ctx context.Context, baseURL, token, threadID st
 	return item.toStorage(), nil
 }
 
-func (c *cloudClient) createThread(ctx context.Context, baseURL, token string, req CreateThreadRequest) (storage.CloudThread, error) {
-	raw, _, err := c.doJSON(ctx, http.MethodPost, baseURL, "/v1/threads", token, req)
+func (c *cloudClient) createThread(ctx context.Context, baseURL, token, executorTarget string, body any) (storage.CloudThread, json.RawMessage, int, error) {
+	raw, status, err := c.doJSON(ctx, http.MethodPost, baseURL, "/v1/threads", token, body)
 	if err != nil {
-		return storage.CloudThread{}, err
+		return storage.CloudThread{}, nil, status, err
 	}
 	var item wireThread
 	if err := json.Unmarshal(raw, &item); err != nil {
-		return storage.CloudThread{}, err
+		return storage.CloudThread{}, nil, status, err
 	}
-	th := item.toStorage()
-	if th.ExecutorTarget == "" {
-		th.ExecutorTarget = req.ExecutorTarget
+	thread := item.toStorage()
+	if thread.ExecutorTarget == "" {
+		thread.ExecutorTarget = executorTarget
 	}
-	return th, nil
+	return thread, raw, status, nil
 }
 
 func instructionPath(scope, scopeID, kind string) (string, error) {

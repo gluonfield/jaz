@@ -19,6 +19,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/sessions/{session}/side-chat", s.handleSessionSideChat)
 	mux.HandleFunc("PUT /v1/sessions/{session}/file", s.handleWriteSessionFile)
 	mux.HandleFunc("POST /v1/sessions/", s.handleSessionAction)
+	s.mountCanonicalThreads(mux)
 	for _, route := range s.Routes {
 		mux.Handle(route.Pattern, route.Handler)
 	}
@@ -103,8 +104,9 @@ func (s *Server) handleServerDiscovery(w http.ResponseWriter, r *http.Request) {
 		OK:   true,
 		Mode: "local",
 		Auth: auth,
-		Capabilities: healthCapabilities{
-			SessionFileRead: true,
+		Capabilities: discoveryCapabilities{
+			healthCapabilities: healthCapabilities{SessionFileRead: true},
+			Pagination:         true, SSEResume: true, CreateWithInitialMessage: true, QueueMutations: true, GitDiff: true,
 		},
 	})
 }
@@ -116,13 +118,22 @@ type healthResponse struct {
 }
 
 type serverDiscoveryResponse struct {
-	OK           bool               `json:"ok"`
-	Mode         string             `json:"mode"`
-	Auth         string             `json:"auth"`
-	OIDCLoginURL string             `json:"oidc_login_url,omitempty"`
-	Capabilities healthCapabilities `json:"capabilities"`
+	OK           bool                  `json:"ok"`
+	Mode         string                `json:"mode"`
+	Auth         string                `json:"auth"`
+	OIDCLoginURL string                `json:"oidc_login_url,omitempty"`
+	Capabilities discoveryCapabilities `json:"capabilities"`
 }
 
 type healthCapabilities struct {
 	SessionFileRead bool `json:"session_file_read"`
+}
+
+type discoveryCapabilities struct {
+	healthCapabilities
+	Pagination               bool `json:"pagination"`
+	SSEResume                bool `json:"sse_resume"`
+	CreateWithInitialMessage bool `json:"create_with_initial_message"`
+	QueueMutations           bool `json:"queue_mutations"`
+	GitDiff                  bool `json:"git_diff"`
 }

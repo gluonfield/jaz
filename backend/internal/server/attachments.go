@@ -1,8 +1,8 @@
 package server
 
 import (
+	"errors"
 	"fmt"
-	"io"
 	"mime"
 	"net/http"
 	"os"
@@ -29,62 +29,13 @@ func (s *Server) handleUploadAttachment(w http.ResponseWriter, r *http.Request, 
 	}
 	defer file.Close()
 
-	root, err := s.attachmentRoot()
+	attachment, err := s.storeAttachment(session.ID, header.Filename, header.Header.Get("Content-Type"), file, maxBytes)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err)
-		return
-	}
-	id, err := newAttachmentID()
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, err)
-		return
-	}
-	name := safeAttachmentName(header.Filename)
-	dir := filepath.Join(root, session.ID)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		writeError(w, http.StatusInternalServerError, err)
-		return
-	}
-	path := filepath.Join(dir, id+"-"+name)
-	out, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, err)
-		return
-	}
-	n, copyErr := io.Copy(out, io.LimitReader(file, maxBytes+1))
-	closeErr := out.Close()
-	if copyErr != nil {
-		_ = os.Remove(path)
-		writeError(w, http.StatusBadRequest, copyErr)
-		return
-	}
-	if closeErr != nil {
-		_ = os.Remove(path)
-		writeError(w, http.StatusInternalServerError, closeErr)
-		return
-	}
-	if n > maxBytes {
-		_ = os.Remove(path)
-		writeError(w, http.StatusRequestEntityTooLarge, fmt.Errorf("attachment exceeds %d bytes", maxBytes))
-		return
-	}
-
-	abs, err := filepath.Abs(path)
-	if err != nil {
-		_ = os.Remove(path)
-		writeError(w, http.StatusInternalServerError, err)
-		return
-	}
-	attachment := storage.Attachment{
-		ID:         id,
-		Name:       name,
-		MimeType:   attachmentMimeType(header.Header.Get("Content-Type"), name),
-		Size:       n,
-		ServerPath: abs,
-	}
-	if err := writeAttachmentMetadata(dir, attachment); err != nil {
-		_ = os.Remove(path)
-		writeError(w, http.StatusInternalServerError, err)
+		status := http.StatusInternalServerError
+		if errors.Is(err, errAttachmentTooLarge) {
+			status = http.StatusRequestEntityTooLarge
+		}
+		writeError(w, status, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, attachmentResponseFromStorage(attachment))

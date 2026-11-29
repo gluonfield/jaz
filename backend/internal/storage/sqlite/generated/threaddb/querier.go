@@ -24,12 +24,16 @@ type Querier interface {
 	FinishSessionTurn(ctx context.Context, arg FinishSessionTurnParams) (int64, error)
 	GetRunningTurn(ctx context.Context, id string) (string, error)
 	GetSession(ctx context.Context, ref string) (Thread, error)
+	GetThreadCreationKey(ctx context.Context, arg GetThreadCreationKeyParams) (GetThreadCreationKeyRow, error)
 	GetThreadIDByID(ctx context.Context, id string) (string, error)
 	GetThreadIDBySlug(ctx context.Context, slug string) (string, error)
+	GetThreadTurnReceipt(ctx context.Context, arg GetThreadTurnReceiptParams) (GetThreadTurnReceiptRow, error)
 	GetTranscriptRevision(ctx context.Context, id string) (int64, error)
 	// After an agent switch only the new agent's events count: its native session
 	// starts fresh at the switch, and a prompt it received always leaves events.
 	HasAgentTranscript(ctx context.Context, arg HasAgentTranscriptParams) (int64, error)
+	InsertThreadCreationKey(ctx context.Context, arg InsertThreadCreationKeyParams) error
+	InsertThreadTurnReceipt(ctx context.Context, arg InsertThreadTurnReceiptParams) error
 	IsMainBot(ctx context.Context, threadID string) (bool, error)
 	KeepTurnSteers(ctx context.Context, arg KeepTurnSteersParams) error
 	ListChildSessions(ctx context.Context, arg ListChildSessionsParams) ([]Thread, error)

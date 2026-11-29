@@ -59,27 +59,35 @@ func (s *Service) GetSession(ctx context.Context, id string) (storage.Session, b
 }
 
 func (s *Service) CreateThread(ctx context.Context, req CreateThreadRequest) (storage.Session, error) {
+	session, _, _, err := s.createThread(ctx, req.WorkspaceID, req.ExecutorTarget, req)
+	return session, err
+}
+
+func (s *Service) CreateCanonicalThread(ctx context.Context, workspaceID, executorTarget string, body json.RawMessage) (json.RawMessage, int, error) {
+	_, raw, status, err := s.createThread(ctx, workspaceID, executorTarget, body)
+	return raw, status, err
+}
+
+func (s *Service) createThread(ctx context.Context, workspaceID, executorTarget string, body any) (storage.Session, json.RawMessage, int, error) {
 	acc, gen, ok := s.activeAccountWithGen()
-	if req.WorkspaceID != "" && req.WorkspaceID != acc.ID {
-		return storage.Session{}, ErrWorkspaceChanged
+	if workspaceID != "" && workspaceID != acc.ID {
+		return storage.Session{}, nil, 0, ErrWorkspaceChanged
 	}
 	if !ok || acc.Token == "" {
-		return storage.Session{}, ErrNotConnected
+		return storage.Session{}, nil, 0, ErrNotConnected
 	}
-	created, err := s.clientFor(acc.ID).createThread(ctx, acc.BaseURL, acc.Token, req)
+	created, raw, status, err := s.clientFor(acc.ID).createThread(ctx, acc.BaseURL, acc.Token, executorTarget, body)
 	if !s.isGeneration(gen) {
-		return storage.Session{}, ErrWorkspaceChanged
+		return storage.Session{}, nil, 0, ErrWorkspaceChanged
 	}
 	if err != nil {
-		return storage.Session{}, err
+		return storage.Session{}, nil, status, err
 	}
 	created.AccountID = acc.ID
-	if s.isGeneration(gen) {
-		if err := s.store.UpsertCloudThread(ctx, acc.ID, created); err != nil {
-			return storage.Session{}, err
-		}
+	if err := s.store.UpsertCloudThread(ctx, acc.ID, created); err != nil {
+		return storage.Session{}, nil, status, err
 	}
-	return created.ToSession(), nil
+	return created.ToSession(), raw, status, nil
 }
 
 func (s *Service) LoadTranscript(ctx context.Context, id string) (ProjectedTranscript, bool, error) {

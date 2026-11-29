@@ -1,3 +1,4 @@
+import { historyReplayCursor } from '@/lib/sessionHistory'
 import { useComputerControl } from '@/lib/hooks/useComputerControl'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useLocation, useNavigate } from '@tanstack/react-router'
@@ -222,7 +223,7 @@ export function ThreadView({
     if (isPanelPresentation(event.artifact)) openView(event.artifact)
   }, [notifySessionEventError, openView])
   useEffect(() => setLastSessionEventAt(undefined), [sessionId])
-  useSessionEvents(sessionId, detail.data?.latest_event_seq, handleSessionEvent)
+  useSessionEvents(sessionId, historyReplayCursor(detail.data), handleSessionEvent)
   const showDetails = useCallback(() => {
     if (!panelOpen || panelMode !== 'overview') togglePanel('overview')
   }, [panelOpen, panelMode, togglePanel])
@@ -411,7 +412,7 @@ export function ThreadView({
     void markSessionSeen(sessionId, {
       isCloud: isCloudThreadView,
       unread: detail.data.session.unread,
-      lastReadSeq: detail.data.latest_event_seq,
+      lastReadSeq: detail.data.server_head ?? detail.data.latest_event_seq,
       readOnly: isReadOnly,
     }).then((marked) => {
       if (marked) invalidateSessionLists(queryClient)

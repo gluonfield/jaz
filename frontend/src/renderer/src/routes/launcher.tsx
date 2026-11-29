@@ -5,8 +5,7 @@ import { AgentModelControls, useNewThreadControls } from '@/components/session/u
 import { TaskWorkspaceControl } from '@/components/session/TaskWorkspaceControl'
 import { dataURLToFile } from '@/components/ui/fileTransfer'
 import { IconButton } from '@/components/ui/IconButton'
-import { createSession, uploadSessionAttachment } from '@/lib/api/sessions'
-import { streamSessionMessage } from '@/lib/api/stream'
+import { submitNewSession, type OpeningAttempt } from '@/routes/-newSessionSubmission'
 import { clientRuntime } from '@/lib/clientRuntime'
 import { useTaskWorkspace } from '@/lib/hooks/useTaskWorkspace'
 import { NEW_SESSION_DIRECTORY_KEY } from '@/lib/newSessionConfig'
@@ -116,6 +115,7 @@ function LauncherPage() {
     window.addEventListener('pointerup', up)
   }
 
+  const openingAttempt = useRef<OpeningAttempt>(undefined)
   const submit = async () => {
     const text = value.trim()
     if (!text || sending) return
@@ -136,21 +136,11 @@ function LauncherPage() {
     setSending(true)
     setError('')
     try {
-      const session = await createSession(controls.sessionConfig({ directory, worktree: workspace.worktree }, text))
-      const uploaded = await Promise.all(
-        shots.map(async (shot) =>
-          uploadSessionAttachment(session.id, await dataURLToFile(shot.dataUrl, 'screenshot.png')),
-        ),
-      )
-      const stream = streamSessionMessage({
-        sessionId: session.id,
-        message: text,
-        attachmentIds: uploaded.map((attachment) => attachment.id),
-        signal: new AbortController().signal,
-        onEvent: () => {},
-      })
-      void stream.finished.catch(() => {})
-      clientRuntime.openInMain?.(`/sessions/${session.id}`)
+      const input = controls.sessionConfig({ directory, worktree: workspace.worktree }, text)
+      const files = await Promise.all(shots.map((shot) => dataURLToFile(shot.dataUrl, 'screenshot.png')))
+      await submitNewSession(input, text, { files }, ({ sessionId }) => {
+        clientRuntime.openInMain?.(`/sessions/${sessionId}`)
+      }, openingAttempt)
       clientRuntime.hideLauncher?.()
       reset()
     } catch (err) {

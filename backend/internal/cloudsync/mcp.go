@@ -96,7 +96,7 @@ func (s *Service) findOrCreateMCPThread(ctx context.Context, acc storage.CloudAc
 	if !ok || acc.Token == "" {
 		return "", ErrNotConnected
 	}
-	thread, err := client.createThread(ctx, acc.BaseURL, acc.Token, CreateThreadRequest{
+	thread, _, _, err := client.createThread(ctx, acc.BaseURL, acc.Token, "", CreateThreadRequest{
 		SourceType: nativeMCPSource,
 		SourceID:   sourceID,
 	})

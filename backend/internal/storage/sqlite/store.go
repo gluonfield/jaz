@@ -26,6 +26,8 @@ type Store struct {
 	searchQueries  search.Querier
 	exportMirror   sessionExportMirror
 	writeMu        writeMutex
+	creationKeys   map[creationScope]chan struct{}
+	creationSlugs  map[string]struct{}
 	eventPlanner   eventCompactionPlanner
 	compactionWake chan struct{}
 }
@@ -89,7 +91,10 @@ func New(root string) (*Store, error) {
 }
 
 func openStore(root string) (_ *Store, err error) {
-	store := &Store{root: root, compactionWake: make(chan struct{}, 1)}
+	store := &Store{
+		root: root, compactionWake: make(chan struct{}, 1),
+		creationKeys: make(map[creationScope]chan struct{}), creationSlugs: make(map[string]struct{}),
+	}
 	if err := os.Chmod(root, 0o700); err != nil {
 		return nil, err
 	}

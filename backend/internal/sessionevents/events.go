@@ -19,6 +19,7 @@ const (
 	TypeAgentTask        = "agent_task"
 	TypeArtifact         = "artifact"
 	TypeSession          = "session"
+	TypeQueueUpdated     = "queue_updated"
 	TypeTurnFinished     = "turn_finished"
 	TypeLoopCreated      = "loop_created"
 	TypeBotActivity      = "bot_activity"
@@ -34,7 +35,7 @@ const (
 )
 
 // OutsideAgentTranscript are events Jaz records beside an agent; they never reach its native session.
-var OutsideAgentTranscript = []string{TypeAgentSession, TypeVoiceMessage, TypeVoiceDiagnostic, TypeAgentSwitch, TypeBotActivity}
+var OutsideAgentTranscript = []string{TypeQueueUpdated, TypeAgentSession, TypeVoiceMessage, TypeVoiceDiagnostic, TypeAgentSwitch, TypeBotActivity}
 
 type VoiceMessage struct {
 	ID     string    `json:"id"`
@@ -46,6 +47,7 @@ type VoiceMessage struct {
 
 type Event struct {
 	Voice            *VoiceMessage          `json:"voice,omitempty"`
+	SourceSeq        int64                  `json:"source_seq,omitempty"`
 	Seq              int64                  `json:"seq,omitempty"`
 	SessionID        string                 `json:"session_id"`
 	Type             string                 `json:"type"`

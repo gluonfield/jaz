@@ -1,0 +1,85 @@
+package sqlite
+
+import (
+	"context"
+	"database/sql"
+
+	"github.com/wins/jaz/backend/internal/storage"
+	"github.com/wins/jaz/backend/internal/storage/sqlite/generated/threaddb"
+)
+
+func (s *Store) SaveSessionQueue(id string, update storage.QueueUpdate) error {
+	previous, err := storage.MarshalQueuedMessages(update.Before)
+	if err != nil {
+		return err
+	}
+	next, err := storage.MarshalQueuedMessages(update.After)
+	if err != nil {
+		return err
+	}
+	ctx := context.Background()
+	s.writeMu.Lock()
+	err = func() error {
+		tx, err := s.db.BeginTx(ctx, nil)
+		if err != nil {
+			return err
+		}
+		defer tx.Rollback()
+		q := threaddb.New(tx)
+		row, err := q.GetSession(ctx, id)
+		if err != nil {
+			return err
+		}
+		current, err := storage.UnmarshalQueuedMessages(row.QueuedMessages)
+		if err != nil {
+			return err
+		}
+		actual, err := storage.MarshalQueuedMessages(current)
+		if err != nil {
+			return err
+		}
+		if actual != previous {
+			return storage.ErrQueueChanged
+		}
+		if err := q.SetQueuedMessages(ctx, threaddb.SetQueuedMessagesParams{ID: id, QueuedMessages: next}); err != nil {
+			return err
+		}
+		if !update.Attention.IsZero() {
+			err = q.TouchSessionAttention(ctx, threaddb.TouchSessionAttentionParams{
+				ID: id, UpdatedAtMs: timeToMs(update.Attention), LastAttentionAtMs: timeToMs(update.Attention),
+			})
+			if err != nil {
+				return err
+			}
+		}
+		if receipt := update.Receipt; receipt != nil {
+			err := q.InsertThreadTurnReceipt(ctx, threaddb.InsertThreadTurnReceiptParams{
+				ThreadID: id, RequestKey: receipt.RequestID, Fingerprint: receipt.Fingerprint,
+				TurnID: receipt.TurnID, CreatedAtMs: timeToMs(receipt.CreatedAt),
+			})
+			if err != nil {
+				return err
+			}
+		}
+		return tx.Commit()
+	}()
+	s.writeMu.Unlock()
+	if err == nil {
+		if current, loadErr := s.LoadSession(id); loadErr == nil {
+			s.mirrorSession(current)
+		}
+	}
+	return err
+}
+
+func (s *Store) LoadTurnReceipt(threadID, requestID string) (storage.TurnReceipt, bool, error) {
+	row, err := threaddb.New(s.db).GetThreadTurnReceipt(context.Background(), threaddb.GetThreadTurnReceiptParams{
+		ThreadID: threadID, RequestKey: requestID,
+	})
+	if err == sql.ErrNoRows {
+		return storage.TurnReceipt{}, false, nil
+	}
+	return storage.TurnReceipt{
+		TurnID: row.TurnID, Fingerprint: row.Fingerprint, RequestID: requestID, CreatedAt: msToTime(row.CreatedAtMs),
+	}, err == nil, err
+}

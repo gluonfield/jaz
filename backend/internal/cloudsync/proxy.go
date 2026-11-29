@@ -101,6 +101,9 @@ func (p preparedProxy) buildRequest(r *http.Request, token string) (*http.Reques
 	req.Header.Set("Authorization", "Bearer "+token)
 	if p.sse {
 		req.Header.Set("Accept", "text/event-stream")
+		if last := r.Header.Get("Last-Event-ID"); last != "" {
+			req.Header.Set("Last-Event-ID", last)
+		}
 	} else {
 		if ct := strings.TrimSpace(r.Header.Get("Content-Type")); ct != "" {
 			req.Header.Set("Content-Type", ct)

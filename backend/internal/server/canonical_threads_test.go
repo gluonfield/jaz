@@ -1,0 +1,274 @@
+package server
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/wins/jaz/backend/internal/acp"
+	sessionsapi "github.com/wins/jaz/backend/internal/httpapi/sessions"
+	"github.com/wins/jaz/backend/internal/sessionevents"
+	"github.com/wins/jaz/backend/internal/sessionlock"
+	"github.com/wins/jaz/backend/internal/storage"
+	sqlitestore "github.com/wins/jaz/backend/internal/storage/sqlite"
+	"github.com/wins/jaz/backend/internal/transcript"
+)
+
+func canonicalRequest(handler http.Handler, method, path, body string) *httptest.ResponseRecorder {
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, httptest.NewRequest(method, path, strings.NewReader(body)))
+	return response
+}
+
+func TestCanonicalHistoryPagesAndResumesAcrossHiddenEvents(t *testing.T) {
+	store, err := sqlitestore.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	session, err := store.CreateSession(storage.CreateSession{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	appendEvent := func(typ string) {
+		t.Helper()
+		if err := store.AppendSessionEvents(session.ID, sessionevents.Event{Type: typ}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	appendEvent(sessionevents.TypeSession)
+	if err := store.AppendMessageRecords(session.ID, storage.Message{Role: "user", Content: "first message"}); err != nil {
+		t.Fatal(err)
+	}
+	appendEvent(sessionevents.TypeVoiceDiagnostic)
+
+	messages := sessionsapi.NewMessagesHandler(transcript.NewService(store, noLiveTranscript{}))
+	handler := (&Server{Store: store, Events: sessionevents.New(), Routes: Routes{
+		{Pattern: "GET /v1/threads/{id}/messages", Handler: http.HandlerFunc(messages.CanonicalHistory)},
+		{Pattern: "GET /v1/sessions/{session}/messages", Handler: messages},
+	}}).Handler()
+	path := "/v1/threads/" + session.ID
+	type historyPage struct {
+		Messages []storage.Message     `json:"messages"`
+		Events   []sessionevents.Event `json:"events"`
+		Oldest   int64                 `json:"oldest_seq"`
+		Head     int64                 `json:"server_head"`
+		Cursor   int64                 `json:"replay_cursor"`
+		LastSeq  int64                 `json:"last_seq"`
+		Earlier  bool                  `json:"has_earlier"`
+	}
+	getPage := func(query string) historyPage {
+		t.Helper()
+		response := canonicalRequest(handler, "GET", path+"/messages"+query, "")
+		var page historyPage
+		if err := json.Unmarshal(response.Body.Bytes(), &page); response.Code != 200 || err != nil {
+			t.Fatalf("history %s = %d %s (%v)", query, response.Code, response.Body, err)
+		}
+		return page
+	}
+	latest := getPage("?limit=2")
+	if len(latest.Messages) != 1 || latest.Messages[0].Content != "first message" || len(latest.Events) != 0 ||
+		latest.Events == nil || !latest.Earlier || latest.Oldest >= latest.Cursor || latest.Cursor != latest.Head || latest.LastSeq != latest.Cursor {
+		t.Fatalf("latest page = %+v", latest)
+	}
+	empty := getPage("?before_seq=1&limit=2")
+	if empty.Oldest != 0 || empty.Cursor != 0 || empty.Head != latest.Head || empty.Messages == nil {
+		t.Fatalf("empty page = %+v", empty)
+	}
+	appendEvent(sessionevents.TypeSession)
+	older := getPage(fmt.Sprintf("?before_seq=%d&limit=2", latest.Oldest))
+	if older.Earlier || len(older.Events) != 1 || older.Head <= latest.Head || older.Cursor >= latest.Oldest {
+		t.Fatalf("older page = %+v", older)
+	}
+	req := httptest.NewRequest("GET", path+"/events?format=session&once=1&after_seq=0", nil)
+	req.Header.Set("Last-Event-ID", fmt.Sprint(latest.Cursor))
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, req)
+	if response.Code != 200 || strings.Count(response.Body.String(), "event: session") != 1 ||
+		!strings.Contains(response.Body.String(), fmt.Sprintf("id: %d\n", older.Head)) {
+		t.Fatalf("replay = %d %s", response.Code, response.Body)
+	}
+	for _, query := range []string{"?limit=1001", "?limit=0", "?before_seq=0", "?before_seq=x"} {
+		if response := canonicalRequest(handler, "GET", path+"/messages"+query, ""); response.Code != 400 {
+			t.Fatalf("invalid query %s returned %d", query, response.Code)
+		}
+	}
+	legacy := canonicalRequest(handler, "GET", "/v1/sessions/"+session.ID+"/messages", "")
+	if legacy.Code != 200 || strings.Contains(legacy.Body.String(), "replay_cursor") || !strings.Contains(legacy.Body.String(), "first message") {
+		t.Fatalf("legacy history = %d %s", legacy.Code, legacy.Body)
+	}
+}
+
+func TestCanonicalOpeningTurnIsAtomicAndReplayable(t *testing.T) {
+	root := t.TempDir()
+	store, err := sqlitestore.New(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	manager := acp.NewManager(store, acp.Config{
+		Root: root, Workspace: filepath.Join(root, "workspaces", "default"),
+		Agents: map[string]acp.AgentConfig{acp.AgentClaude: {Command: "/bin/sh", Args: []string{"-c", "cat >/dev/null"}, Model: "opus"}},
+	}, nil)
+	defer manager.Close()
+	handler := (&Server{Store: store, ACP: manager, Locks: sessionlock.New()}).Handler()
+	const body = `{"agent":"claude","title":"Start here","idempotency_key":"creation","client_message_id":"msg01","initial_message":{"text":"Open this conversation"}}`
+	type receipt struct {
+		ID      string `json:"id"`
+		Opening string `json:"opening_turn_id"`
+	}
+	responses := make([]*httptest.ResponseRecorder, 4)
+	var requests sync.WaitGroup
+	for i := range responses {
+		requests.Go(func() {
+			responses[i] = canonicalRequest(handler, "POST", "/v1/threads", body)
+		})
+	}
+	requests.Wait()
+	var expected receipt
+	created := 0
+	for _, response := range responses {
+		if response.Code == 201 {
+			created++
+		} else if response.Code != 200 {
+			t.Fatalf("create = %d %s", response.Code, response.Body)
+		}
+		var actual receipt
+		if err := json.Unmarshal(response.Body.Bytes(), &actual); err != nil || actual.ID == "" || actual.Opening == "" {
+			t.Fatalf("create response = %s (%v)", response.Body, err)
+		}
+		if expected == (receipt{}) {
+			expected = actual
+		} else if expected != actual {
+			t.Fatalf("receipt changed: %+v vs %+v", expected, actual)
+		}
+	}
+	if created != 1 {
+		t.Fatalf("created %d threads, want one", created)
+	}
+	sessions, err := store.ListSessions(storage.SessionFilter{})
+	if err != nil || len(sessions) != 1 || sessions[0].RuntimeRef.Cwd == "" {
+		t.Fatalf("sessions = %+v (%v)", sessions, err)
+	}
+	saved, err := store.LoadSession(expected.ID)
+	if err != nil || saved.Turn == nil || saved.Turn.PendingMessage == nil || saved.Turn.PendingMessage.ID != expected.Opening {
+		t.Fatalf("opening turn not claimed once: %+v (%v)", saved.Turn, err)
+	}
+	reordered := `{"initial_message":{"text":"Open this conversation"},"client_message_id":"msg01","idempotency_key":"creation","title":"Start here","agent":"claude"}`
+	if response := canonicalRequest(handler, "POST", "/v1/threads", reordered); response.Code != 200 {
+		t.Fatalf("identical request = %d %s", response.Code, response.Body)
+	}
+	changed := strings.Replace(body, "Open this conversation", "Other opening", 1)
+	if response := canonicalRequest(handler, "POST", "/v1/threads", changed); response.Code != 409 {
+		t.Fatalf("changed request = %d %s", response.Code, response.Body)
+	}
+}
+
+func TestCanonicalQueueMutatesPersistedWaitingTurns(t *testing.T) {
+	store, err := sqlitestore.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	session, err := store.CreateSession(storage.CreateSession{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := (&Server{Store: store, Events: sessionevents.New(), Locks: sessionlock.New()}).Handler()
+	path := "/v1/threads/" + session.ID
+	post := func(suffix, body string, status int) *httptest.ResponseRecorder {
+		t.Helper()
+		res := canonicalRequest(handler, "POST", path+suffix, body)
+		if res.Code != status {
+			t.Fatalf("%s %s = %d %s", suffix, body, res.Code, res.Body)
+		}
+		return res
+	}
+	const firstTurn = `{"text":"first","client_request_id":"m1"}`
+	first := post("/turns", firstTurn, 202)
+	var submitted struct {
+		Turn   storage.ThreadTurn `json:"turn"`
+		Queued bool               `json:"queued"`
+	}
+	if err := json.Unmarshal(first.Body.Bytes(), &submitted); err != nil || !submitted.Queued || submitted.Turn.ID == "" {
+		t.Fatalf("submission = %s (%v)", first.Body, err)
+	}
+	replayed := post("/turns", firstTurn, 200)
+	if !strings.Contains(replayed.Body.String(), submitted.Turn.ID) || !strings.Contains(replayed.Body.String(), `"replayed":true`) {
+		t.Fatalf("replayed submission = %s", replayed.Body)
+	}
+	post("/turns", `{"text":"different","client_request_id":"m1"}`, 409)
+	post("/turns", `{"text":"second"}`, 202)
+	type queueResponse struct {
+		Queue []canonicalQueuedTurn `json:"queue"`
+	}
+	read := func(res *httptest.ResponseRecorder) queueResponse {
+		t.Helper()
+		var q queueResponse
+		if err := json.Unmarshal(res.Body.Bytes(), &q); err != nil {
+			t.Fatal(err)
+		}
+		return q
+	}
+	q := read(canonicalRequest(handler, "GET", path+"/queue", ""))
+	one, two := q.Queue[0].ID, q.Queue[1].ID
+	if one != submitted.Turn.ID || q.Queue[0].ClientRequestID != "m1" {
+		t.Fatalf("queue = %+v", q)
+	}
+	post("/queue", fmt.Sprintf(`{"op":"reorder","ids":[%q,%q]}`, one, one), 409)
+	post("/queue", fmt.Sprintf(`{"op":"steer","id":%q}`, one), 409)
+	post("/queue", fmt.Sprintf(`{"op":"reorder","ids":[%q,%q]}`, two, one), 200)
+	q = read(post("/queue", fmt.Sprintf(`{"op":"edit","id":%q,"message":{"text":"edited"}}`, two), 200))
+	if q.Queue[0].ID != two || q.Queue[0].Message.Text != "edited" || q.Queue[1].ID != one {
+		t.Fatalf("edited queue = %+v", q)
+	}
+	post("/queue", fmt.Sprintf(`{"op":"delete","id":%q}`, one), 200)
+	post("/queue", fmt.Sprintf(`{"op":"delete","id":%q}`, one), 404)
+	replayed = post("/turns", firstTurn, 200)
+	if !strings.Contains(replayed.Body.String(), submitted.Turn.ID) || !strings.Contains(replayed.Body.String(), `"queued":false`) {
+		t.Fatalf("replay after removal = %s", replayed.Body)
+	}
+	q = read(canonicalRequest(handler, "GET", path+"/queue", ""))
+	if len(q.Queue) != 1 || q.Queue[0].ID != two || q.Queue[0].Message.Text != "edited" {
+		t.Fatalf("persisted queue = %+v", q)
+	}
+}
+
+func TestCanonicalFiniteReplayDrainsMultipleBoundedBatches(t *testing.T) {
+	store, err := sqlitestore.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	session, err := store.CreateSession(storage.CreateSession{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var events []sessionevents.Event
+	for i := range 150 {
+		events = append(events, sessionevents.Event{Type: "checkpoint", Content: fmt.Sprint(i)})
+	}
+	if err := store.AppendSessionEvents(session.ID, events...); err != nil {
+		t.Fatal(err)
+	}
+	head, err := store.CanonicalEventHead(t.Context(), session.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	batch, end, err := store.LoadCanonicalEvents(t.Context(), session.ID, 0, head)
+	if err != nil || len(batch) >= len(events) || end <= 0 || end >= head {
+		t.Fatalf("unbounded or invalid first replay batch: %d/%d, %d/%d (%v)", len(batch), len(events), end, head, err)
+	}
+	handler := (&Server{Store: store, Events: sessionevents.New()}).Handler()
+	path := "/v1/threads/" + session.ID + "/events?format=session&once=1"
+	response := canonicalRequest(handler, "GET", path, "")
+	if response.Code != 200 || strings.Count(response.Body.String(), "event: checkpoint") != len(events) ||
+		!strings.Contains(response.Body.String(), fmt.Sprintf("id: %d\n", head)) {
+		t.Fatalf("finite replay = %d (%d frames)", response.Code, strings.Count(response.Body.String(), "event: checkpoint"))
+	}
+}

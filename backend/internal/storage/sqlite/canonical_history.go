@@ -1,0 +1,139 @@
+package sqlite
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"math"
+
+	"github.com/wins/jaz/backend/internal/sessionevents"
+	"github.com/wins/jaz/backend/internal/storage"
+	"github.com/wins/jaz/backend/internal/storage/sqlite/generated/eventdb"
+	"github.com/wins/jaz/backend/internal/storage/sqlite/generated/messagedb"
+	"github.com/wins/jaz/backend/internal/storage/sqlite/generated/threaddb"
+)
+
+func (s *Store) canonicalHistory(ctx context.Context, id string, request storage.TranscriptPageRequest) (storage.TranscriptPage, error) {
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return storage.TranscriptPage{}, err
+	}
+	defer tx.Rollback()
+
+	page := storage.TranscriptPage{}
+	page.HistoryRevision, err = threaddb.New(tx).GetTranscriptRevision(ctx, id)
+	if err != nil {
+		return page, err
+	}
+	if request.HistoryRevision > 0 && page.HistoryRevision != request.HistoryRevision {
+		return page, storage.ErrTranscriptChanged
+	}
+	events := eventdb.New(tx)
+	page.ServerHead, err = events.CanonicalHistoryHead(ctx, id)
+	if err != nil {
+		return page, err
+	}
+	before := request.BeforeSeq
+	if before == 0 {
+		before = math.MaxInt64
+	}
+	window, err := events.CanonicalHistoryWindow(ctx, eventdb.CanonicalHistoryWindowParams{
+		ThreadID: id, BeforeSeq: before, LimitCount: int64(request.Limit + 1),
+	})
+	if err != nil || len(window) == 0 {
+		return page, err
+	}
+	page.ReplayCursor = window[0].Seq
+	page.LatestEventSeq = page.ReplayCursor
+	bytes := int64(0)
+	for i, row := range window {
+		if i == request.Limit || (i > 0 && bytes+row.Bytes > storage.MaxTranscriptPageBytes) {
+			page.HasEarlier = true
+			break
+		}
+		if row.Bytes > storage.MaxTranscriptPageBytes {
+			return page, fmt.Errorf("history record %d exceeds the transcript byte limit", row.Seq)
+		}
+		page.OldestSeq = row.Seq
+		bytes += row.Bytes
+	}
+
+	rows, err := messagedb.New(tx).CanonicalHistoryMessages(ctx, messagedb.CanonicalHistoryMessagesParams{
+		ThreadID: id, StartSeq: page.OldestSeq, EndSeq: page.ReplayCursor,
+	})
+	if err != nil {
+		return page, err
+	}
+	for _, row := range rows {
+		message, err := messageFromDB(messagedb.Message(row))
+		if err != nil {
+			return page, err
+		}
+		page.Messages = append(page.Messages, message)
+	}
+	page.Events, err = readCanonicalEvents(ctx, events, id, page.OldestSeq-1, page.ReplayCursor, request.ChatOnly)
+	if err != nil {
+		return page, err
+	}
+	return page, nil
+}
+
+func (s *Store) CanonicalEventHead(ctx context.Context, id string) (int64, error) {
+	return eventdb.New(s.db).CanonicalHistoryHead(ctx, id)
+}
+
+func (s *Store) LoadCanonicalEvents(ctx context.Context, id string, after, head int64) ([]sessionevents.Event, int64, error) {
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return nil, after, err
+	}
+	defer tx.Rollback()
+
+	queries := eventdb.New(tx)
+	window, err := queries.CanonicalReplayWindow(ctx, eventdb.CanonicalReplayWindowParams{
+		ThreadID: id, AfterSeq: after, HeadSeq: head,
+	})
+	if err != nil {
+		return nil, after, err
+	}
+	if len(window) == 0 {
+		return nil, head, nil
+	}
+	var end, bytes int64
+	for _, row := range window {
+		if end != 0 && bytes+row.Bytes > storage.MaxTranscriptEventBytes {
+			break
+		}
+		end = row.Seq
+		bytes += row.Bytes
+	}
+	events, err := readCanonicalEvents(ctx, queries, id, after, end, false)
+	return events, end, err
+}
+
+func readCanonicalEvents(ctx context.Context, queries *eventdb.Queries, id string, after, end int64, chatOnly bool) ([]sessionevents.Event, error) {
+	rows, err := queries.CanonicalHistoryEvents(ctx, eventdb.CanonicalHistoryEventsParams{ThreadID: id, AfterSeq: after, EndSeq: end})
+	if err != nil {
+		return nil, err
+	}
+	events := make([]sessionevents.Event, 0, len(rows))
+	for _, row := range rows {
+		event, err := eventFromDBFields(row.ThreadID, row.SourceSeq, row.ProjectionKey, row.ProjectionOp, row.Type, row.Content, row.Acp, row.Plan, row.Permission, row.CreatedAtMs)
+		if err != nil {
+			return nil, err
+		}
+		if chatOnly && event.Artifact != nil && !event.Artifact.Presented {
+			visible, err := queries.ArtifactChatVisibility(ctx, eventdb.ArtifactChatVisibilityParams{ThreadID: id, Seq: row.SourceSeq})
+			if err != nil {
+				return nil, err
+			}
+			event.Artifact.Presented = visible != 0
+		}
+		if event.ProjectionKey == "" {
+			event.SourceSeq = row.SourceSeq
+		}
+		event.Seq = row.Seq
+		events = append(events, event)
+	}
+	return events, nil
+}

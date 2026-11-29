@@ -31,6 +31,7 @@ export function sessionEventPlacement(event: SessionEvent): SessionEventPlacemen
   if (isSessionRefreshEventType(event.type)) return 'internal'
   switch (event.type) {
     case 'voice_diagnostic':
+    case 'queue_updated':
     case 'turn_queued':
     case 'turn.queued':
       return 'internal'

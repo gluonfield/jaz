@@ -35,6 +35,9 @@ func (s *Store) LoadTranscriptSession(ctx context.Context, ref string) (storage.
 }
 
 func (s *Store) LoadTranscriptPage(ctx context.Context, id string, request storage.TranscriptPageRequest) (storage.TranscriptPage, error) {
+	if request.Limit > 0 {
+		return s.canonicalHistory(ctx, id, request)
+	}
 	if request.Turns <= 0 {
 		return storage.TranscriptPage{}, fmt.Errorf("turn count must be positive")
 	}

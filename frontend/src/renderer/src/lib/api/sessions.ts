@@ -1,3 +1,5 @@
+import { legacySessionPath, submitThreadTurn, threadCapabilities, threadPath, threadReadPath } from '@/lib/api/canonicalThreads'
+import type { CreateThread, InitialMessage, Queue, QueueMutation as ThreadQueueMutation } from '@/lib/api/canonicalThreadTypes'
 import type { CloudThreadGitRepoSpec } from '@/lib/api/cloudThreadRepos'
 import type { UsageWindow } from '@/lib/usageWindow'
 import { ApiError, readAPIResponse } from '@/lib/api/response'
@@ -36,24 +38,18 @@ import {
 import {
   cancelCloudThread,
   cloudThreadToSession,
-  createCloudThread,
   deleteCloudThread,
-  fetchCloudThreadMessages,
-  getCloudThread,
-  listCloudThreads,
   patchCloudThread,
   steerCloudThread,
+  type CloudThread,
 } from './cloudThreads'
 import {
-  fileKey,
   type Attachment,
   type ChatMessage,
   type DailyUsage,
   type HealthResponse,
+  type QueuedMessage,
   type QueuedMessageInput,
-  type RepoChanges,
-  type RepoFileChange,
-  type RepoFilePatch,
   type RepoInfo,
   type RepoRevision,
   type SessionFileRead,
@@ -63,8 +59,8 @@ import {
   type SessionOverview,
 } from './types'
 
-export interface CreateSessionInput {
-  title?: string
+export interface CreateSessionInput extends Omit<CreateThread,
+  'initial_message' | 'idempotency_key' | 'client_message_id' | 'git_repos'> {
   runtime?: 'acp'
   agent?: string
   directory?: string
@@ -74,47 +70,67 @@ export interface CreateSessionInput {
   // applies to ACP agents with provider-backed models.
   model_provider?: string
   backend?: 'cloud'
-  model_profile_id?: string
   cloud_credential_profile_id?: string
   cloud_workspace_id?: string
-  model?: string
-  reasoning_effort?: string
   config_options?: Record<string, string>
-  space_id?: string
   visibility?: 'private' | 'space'
-  machine_id?: string
-  executor_target?: string
-  environment_id?: string
   git_repos?: CloudThreadGitRepoSpec[]
   git_repo?: string
   git_base_branch?: string
   git_branch?: string
 }
 
-export async function createSession(input: CreateSessionInput = {}): Promise<Session> {
-  if (isCloudApiSession()) {
-    if (input.cloud_credential_profile_id) throw new Error('Native runs must be started from the paired Desktop')
-    const thread = await createCloudThread({
-      title: input.title,
-      space_id: input.space_id,
-      model_profile_id: input.model_profile_id,
-      model: input.model,
-      reasoning_effort: input.reasoning_effort,
-      executor_target: input.executor_target ?? input.machine_id,
-      environment_id: input.environment_id,
-      git_repos: input.git_repos,
-      git_repo: input.git_repo,
-      git_base_branch: input.git_base_branch,
-      git_branch: input.git_branch,
-    })
-    return cloudThreadToSession(thread)
+type OpeningThreadInput = { message: InitialMessage; requestId: string }
+
+export function createsWithOpeningTurn(input: CreateSessionInput): boolean {
+  const cloud = isCloudApiSession() || input.backend === 'cloud' || Boolean(input.model_profile_id)
+  return Boolean(threadCapabilities(cloud).create_with_initial_message && !Object.keys(input.config_options ?? {}).length)
+}
+
+function threadSession(thread: Session | CloudThread): Session {
+  return 'slug' in thread ? thread : cloudThreadToSession(thread)
+}
+
+export async function createSession(input: CreateSessionInput = {}, opening?: OpeningThreadInput): Promise<Session> {
+  const directCloud = isCloudApiSession()
+  if (directCloud && input.cloud_credential_profile_id) {
+    throw new Error('Native runs must be started from the paired Desktop')
   }
   const { config_options, cloud_workspace_id, ...payload } = input
-  const session = await request<Session>('/v1/sessions', {
+  const useCanonical = directCloud || Boolean(opening)
+  const cloudWire = directCloud || Boolean(opening && (input.backend === 'cloud' || input.model_profile_id))
+  const path = useCanonical ? threadPath() : '/v1/sessions'
+  const outgoing = cloudWire ? {
+    title: input.title,
+    space_id: input.space_id,
+    model_profile_id: input.model_profile_id,
+    model: input.model,
+    reasoning_effort: input.reasoning_effort,
+    source_type: input.source_type,
+    source_id: input.source_id,
+    environment_id: input.environment_id,
+    git_repos: input.git_repos,
+    git_repo: input.git_repo,
+    git_base_branch: input.git_base_branch,
+    git_branch: input.git_branch,
+    backend: directCloud ? undefined : 'cloud',
+  } : payload
+  const init = {
     method: 'POST',
     headers: { ...cloudWorkspaceHeaders(cloud_workspace_id), 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  })
+    body: JSON.stringify({
+      ...outgoing,
+      executor_target: input.executor_target ?? input.machine_id,
+      ...(opening ? {
+        initial_message: opening.message,
+        idempotency_key: opening.requestId,
+        client_message_id: opening.requestId,
+      } : {}),
+    }),
+  }
+  const session = cloudWire
+    ? cloudThreadToSession(await request<CloudThread>(path, init))
+    : await request<Session>(path, init)
   if (session.backend !== 'cloud') {
     for (const [id, value] of Object.entries(config_options ?? {})) {
       await setSessionAgentConfig(session.id, id, value)
@@ -131,10 +147,9 @@ export async function createSession(input: CreateSessionInput = {}): Promise<Ses
 }
 
 export async function getSession(id: string, signal?: AbortSignal): Promise<Session> {
-  if (isCloudApiSession()) {
-    return cloudThreadToSession(await getCloudThread(id, signal))
-  }
-  return get<Session>(`/v1/sessions/${id}`, { signal })
+  const path = threadReadPath(id, '', 'pagination')
+  if (path === legacySessionPath(id)) return get<Session>(path, { signal })
+  return threadSession(await get<Session | CloudThread>(path, { signal }))
 }
 
 export function setSessionAgentConfig(sessionId: string, id: string, value: string): Promise<void> {
@@ -448,43 +463,7 @@ export const workspaceFilesQuery = (path: string) =>
     staleTime: 30_000,
   })
 
-// Polled while mounted — the branch and upstream change as agents work.
-export const sessionRepoQuery = (id: string) =>
-  queryOptions({
-    queryKey: keys.sessionRepo(id),
-    queryFn: () => get<RepoInfo>(`/v1/sessions/${id}/repo`),
-    staleTime: 15_000,
-    refetchInterval: 30_000,
-  })
-
-// What the session changed: per-file +/− line counts vs the session's diff
-// base. Deliberately not polled — computing it walks the whole tree, so it
-// refreshes via invalidation at turn boundaries and after repo actions, and
-// runs only while a surface showing it is mounted.
-export const sessionRepoChangesQuery = (id: string) =>
-  queryOptions({
-    queryKey: keys.sessionRepoChanges(id),
-    queryFn: () => get<RepoChanges>(`/v1/sessions/${id}/repo/changes`),
-    staleTime: 30_000,
-  })
-
-// One file's unified diff, fetched only when the user opens that file in the
-// Code Diff panel. The request carries the summary row's identity — status,
-// rename source, resolved base — so the patch matches the row even if the
-// tree moves between fetches. Cached per fileKey; the sessionRepo prefix
-// invalidation marks it stale alongside the summary.
-export const sessionRepoFileDiffQuery = (id: string, file: RepoFileChange, base?: string) =>
-  queryOptions({
-    queryKey: keys.sessionRepoDiff(id, fileKey(file), base ?? '', file.old_path ?? ''),
-    queryFn: () => {
-      const params = new URLSearchParams({ path: file.path })
-      if (file.old_path) params.set('old_path', file.old_path)
-      if (file.status === 'untracked') params.set('untracked', '1')
-      if (base) params.set('base', base)
-      return get<RepoFilePatch>(`/v1/sessions/${id}/repo/diff?${params}`)
-    },
-    staleTime: 30_000,
-  })
+export { sessionRepoQuery } from '@/lib/api/threadRepo'
 
 export const sessionFileQuery = (id: string, path: string, cloudRunId?: string) => {
   const runId = effectiveCloudRunId(id, cloudRunId)
@@ -589,22 +568,42 @@ export function compactSession(id: string): Promise<{ ok: boolean; acp_state?: s
   return post<{ ok: boolean; acp_state?: string }>(`/v1/sessions/${id}/compact`)
 }
 
-export type QueueMutation =
-  | { op: 'append'; message: QueuedMessageInput }
-  | { op: 'delete'; id: string }
-  | { op: 'edit'; id: string; message: { text: string } }
-  | { op: 'reorder'; ids: string[] }
-  | { op: 'steer'; id: string }
+export type QueueMutation = { op: 'append'; message: QueuedMessageInput } | ThreadQueueMutation
 
-export async function mutateSessionQueue(id: string, mutation: QueueMutation, isCloud = false): Promise<Session> {
-  if (isCloud || isCloudApiSession()) {
+function queuedMessages(result: Queue): QueuedMessage[] {
+  return result.queue.map((turn) => ({ ...turn.message, text: turn.message.text ?? '', id: turn.id }))
+}
+
+export const sessionQueueQuery = (id: string) =>
+  queryOptions({
+    queryKey: keys.sessionQueue(id),
+    queryFn: async ({ signal }) => queuedMessages(await get<Queue>(threadPath(id, '/queue'), { signal })),
+  })
+
+type QueueMutationResult =
+  | { kind: 'canonical'; queue?: QueuedMessage[] }
+  | { kind: 'legacy'; session: Session }
+
+export async function mutateSessionQueue(id: string, mutation: QueueMutation, isCloud = isCloudApiSession()): Promise<QueueMutationResult> {
+  const cloud = isCloud || isCloudApiSession()
+  if (threadCapabilities(cloud).queue_mutations) {
+    if (mutation.op !== 'append') {
+      const result = await post<Queue | undefined>(threadPath(id, '/queue'), mutation)
+      return { kind: 'canonical', queue: result && queuedMessages(result) }
+    }
+    if (!mutation.message.action) {
+      await submitThreadTurn(id, mutation.message)
+      return { kind: 'canonical' }
+    }
+  }
+  if (cloud) {
     if (mutation.op === 'append') {
       await steerCloudThread(id, mutation.message.text, 'queue')
-      return getSession(id)
+      return { kind: 'legacy', session: await getSession(id) }
     }
-    throw new Error('Cloud threads only support queueing new messages while running')
+    throw new Error('This server does not support editing the queue')
   }
-  return post<Session>(`/v1/sessions/${id}/queue`, mutation)
+  return { kind: 'legacy', session: await post<Session>(legacySessionPath(id, '/queue'), mutation) }
 }
 
 export function answerSessionInteractiveResponse(
@@ -624,10 +623,11 @@ export function answerSessionInteractiveResponse(
 export const sidebarSessionsQuery = queryOptions({
   queryKey: keys.sidebarSessions,
   queryFn: async ({ signal }) => {
-    if (isCloudApiSession()) {
-      return (await listCloudThreads(undefined, signal))
-        .map(cloudThreadToSession)
-        .filter((session) => !session.archived)
+    if (isCloudApiSession() || threadCapabilities().pagination) {
+      const data = await get<{ threads?: (Session | CloudThread)[] | null } | CloudThread[]>(threadPath(), { signal })
+      return (Array.isArray(data) ? data : data.threads ?? [])
+        .map(threadSession)
+        .filter((session) => !session.archived && session.source_type !== 'native_mcp_context')
     }
     const { sessions } = await get<{ sessions: Session[] | null }>('/v1/sessions?include_children=true', { signal })
     return sessions ?? []
@@ -672,6 +672,7 @@ function normalizedSessionMessages(data: SessionMessagesResponse): SessionMessag
 }
 
 type SessionMessagesPageRequest = {
+  beforeSeq?: number
   beforeMessageSeq?: number
   beforeEventSeq?: number
   historyRevision?: number
@@ -683,18 +684,21 @@ export async function getSessionMessagesPage(
   page: SessionMessagesPageRequest = {},
   signal?: AbortSignal,
 ): Promise<SessionMessages> {
-  if (isCloudApiSession()) {
-    return fetchCloudThreadMessages(id, signal)
-  }
   const params = new URLSearchParams()
-  if (page.beforeMessageSeq) params.set('before_message_seq', String(page.beforeMessageSeq))
-  if (page.beforeEventSeq) params.set('before_event_seq', String(page.beforeEventSeq))
+  const paged = threadCapabilities().pagination
+  if (paged) {
+    params.set('limit', '200')
+    if (page.beforeSeq) params.set('before_seq', String(page.beforeSeq))
+  } else {
+    if (page.beforeMessageSeq) params.set('before_message_seq', String(page.beforeMessageSeq))
+    if (page.beforeEventSeq) params.set('before_event_seq', String(page.beforeEventSeq))
+  }
   if (page.historyRevision) params.set('history_revision', String(page.historyRevision))
-  if (page.turns) params.set('turns', String(page.turns))
+  if (!paged && page.turns) params.set('turns', String(page.turns))
+  const path = threadReadPath(id, '/messages', 'pagination')
   const query = params.size ? `?${params.toString()}` : ''
-  return normalizedSessionMessages(
-    await get<SessionMessagesResponse>(`/v1/sessions/${id}/messages${query}`, { signal }),
-  )
+  const data = await get<SessionMessagesResponse>(path + query, { signal })
+  return normalizedSessionMessages(data)
 }
 
 export const sessionMessagesQuery = (id: string) =>

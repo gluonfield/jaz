@@ -1,7 +1,9 @@
-export type ServerMode = 'cloud' | 'local'
+import type { Capabilities, Discovery } from '@/lib/api/canonicalThreadTypes'
+
+export type ServerMode = Discovery['mode']
 export type ServerAuthMethod = 'oidc' | 'bearer' | 'none'
 
-export interface ServerCapabilities {
+export interface ServerCapabilities extends Capabilities {
   session_file_read?: boolean
   cloud_instructions?: boolean
   connected_machines?: boolean

@@ -19,6 +19,9 @@ const (
 )
 
 type TranscriptPage struct {
+	OldestSeq             int64
+	ServerHead            int64
+	ReplayCursor          int64
 	Messages              []Message
 	Events                []sessionevents.Event
 	HasEarlier            bool
@@ -30,6 +33,8 @@ type TranscriptPage struct {
 }
 
 type TranscriptPageRequest struct {
+	BeforeSeq        int64
+	Limit            int
 	BeforeMessageSeq int64
 	BeforeEventSeq   int64
 	HistoryRevision  int64

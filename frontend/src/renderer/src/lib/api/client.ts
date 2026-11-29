@@ -3,7 +3,7 @@ import { DEFAULT_API_BASE_URL, backendFetch, backendTransportUrl, clientRuntime 
 import { decodeStoredCredential, encodeStoredCredential } from '@/lib/credentialEnvelope'
 import { isPreviewProxyTargetHostname } from '@shared/preview'
 import type { ResourceTicket } from '@shared/connectionSession'
-import type { ServerMode } from './serverTypes'
+import type { ServerCapabilities, ServerMode } from './serverTypes'
 
 export { ApiError } from '@/lib/api/response'
 
@@ -242,8 +242,15 @@ export function isCloudApiSession(): boolean {
   return serverMode === 'cloud'
 }
 
-export function setApiServerMode(mode: ServerMode): void {
+let serverCapabilities: ServerCapabilities = {}
+
+export function apiServerCapabilities(): ServerCapabilities {
+  return serverCapabilities
+}
+
+export function setApiServerMode(mode: ServerMode, capabilities: ServerCapabilities = {}): void {
   serverMode = mode
+  serverCapabilities = capabilities
 }
 
 export function clearApiSession(): void {
@@ -252,7 +259,7 @@ export function clearApiSession(): void {
   refreshGenerations.clear()
   resourceTickets.clear()
   inFlightRefresh = null
-  serverMode = 'local'
+  setApiServerMode('local')
   notifySessionChange()
 }
 
