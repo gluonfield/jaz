@@ -28,10 +28,8 @@ import { SidebarWorkspaceSwitcher } from '@/components/sidebar/SidebarWorkspaceS
 import { TitlebarNavigation } from '@/components/sidebar/TitlebarNavigation'
 import { ToastProvider } from '@/components/ui/toast'
 import { clientRuntime, isMacDesktop } from '@/lib/clientRuntime'
-import { onWorkspaceChange } from '@/lib/cloudAccount'
 import { SidebarVisibility } from '@/lib/sidebar'
 import { SidePanelSlot } from '@/lib/sidePanelSlot'
-import { workspaceSwitchNavigation } from '@/lib/workspaceNavigation'
 import { VoiceProvider } from '@/lib/voice/VoiceProvider'
 import { GlobalVoice } from '@/components/session/FloatingVoice'
 import { VoiceDesktopBridge } from '@/lib/voice/VoiceDesktopBridge'
@@ -138,22 +136,6 @@ function RootLayout() {
   const [panelRow, setPanelRow] = useState<HTMLDivElement | null>(null)
   const [panelSlot, setPanelSlot] = useState<HTMLDivElement | null>(null)
   const sidePanelSlot = useMemo(() => ({ slot: panelSlot, row: panelRow }), [panelSlot, panelRow])
-
-  useEffect(
-    () =>
-      onWorkspaceChange(() => {
-        const location = router.state.location
-        const nextRoute = workspaceSwitchNavigation(location)
-        if (nextRoute) {
-          void navigate(nextRoute)
-          return
-        }
-        if ((location.search as RootSearch | undefined)?.plugin) {
-          void navigate({ to: '.', search: (prev) => ({ ...prev, plugin: undefined }), replace: true })
-        }
-      }),
-    [navigate, router],
-  )
 
   // Settings open-state is derived from the URL, not local state. lastSection
   // lets the sidebar button reopen the pane the user last viewed.

@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from 'bun:test'
+import { createMemoryHistory, createRootRoute, createRoute, createRouter } from '@tanstack/react-router'
 import { build } from 'bun'
 import { createRequire } from 'node:module'
 import * as React from 'react'
@@ -19,6 +20,7 @@ const bundle = await build({
           `export * from ${JSON.stringify(new URL('./connection.ts', import.meta.url).pathname)}`,
           `export * from ${JSON.stringify(new URL('./cloudAccount.ts', import.meta.url).pathname)}`,
           `export * from ${JSON.stringify(new URL('./cloudSession.ts', import.meta.url).pathname)}`,
+          `export * from ${JSON.stringify(new URL('./workspaceNavigation.ts', import.meta.url).pathname)}`,
           `export * from ${JSON.stringify(new URL('./api/client.ts', import.meta.url).pathname)}`,
           `export * from ${JSON.stringify(new URL('./api/cloudAuth.ts', import.meta.url).pathname)}`,
           `export { pluginCatalogQuery } from ${JSON.stringify(new URL('./api/plugins.ts', import.meta.url).pathname)}`,
@@ -76,10 +78,11 @@ async function fixture({
   onLocalCloudDisconnect,
   onLocalCloudSync,
   onLocalPlugins,
+  onLocalRequest,
+  stored = new Map(),
   onCloudAuthMe,
   orgIdentity,
 } = {}) {
-  const stored = new Map()
   const sessionStored = new Map()
   const openedExternal = []
   let oidcBeginCalls = 0
@@ -180,6 +183,7 @@ async function fixture({
       if (target.pathname === '/v1/plugins' && onLocalPlugins) {
         return onLocalPlugins(init)
       }
+      if (onLocalRequest) return onLocalRequest(target)
       throw new Error(`Unexpected local request ${target.pathname}`)
     }
     if (target.pathname === '/.well-known/jaz-server') {
@@ -503,9 +507,6 @@ test('Multi-workspace status, switchWorkspace, and per-workspace signOutCloudAcc
   }
   seedWorkspaceCaches()
 
-  const workspaceChanges = []
-  const unsubscribeChanges = f.mod.onWorkspaceChange((id) => workspaceChanges.push(id))
-
   const invalidated = []
   const origInvalidate = queryClient.invalidateQueries.bind(queryClient)
   queryClient.invalidateQueries = (opts) => {
@@ -513,13 +514,9 @@ test('Multi-workspace status, switchWorkspace, and per-workspace signOutCloudAcc
     return origInvalidate(opts)
   }
 
-  // Initial hydration must not have emitted a spurious workspace-switch event.
-  expect(workspaceChanges).toEqual([])
-
   // Switch to Local workspace: Cloud becomes inactive while preserving both Cloud workspaces.
   expect(await f.mod.switchWorkspace('local')).toBeNull()
   expect(switchPayloads).toEqual([{ workspace_id: 'local' }])
-  expect(workspaceChanges).toEqual(['local'])
   expect(f.mod.currentCloudAccount()).toMatchObject({
     status: 'disconnected',
     activeWorkspaceId: 'local',
@@ -604,7 +601,6 @@ test('Multi-workspace status, switchWorkspace, and per-workspace signOutCloudAcc
   })
   expect(f.mod.currentCloudAccount().workspaces).toEqual([wsPersonal])
   expect(queryClient.getQueryData(keys.bots)).toEqual([{ id: 'bot_personal' }])
-  expect(workspaceChanges).toEqual(['local', 'ws_personal'])
 
   // Sign out active ws_personal: falls back to local and clears workspace-scoped caches.
   await f.mod.signOutCloudAccount('ws_personal')
@@ -614,8 +610,6 @@ test('Multi-workspace status, switchWorkspace, and per-workspace signOutCloudAcc
     workspaces: [],
   })
   expect(queryClient.getQueryData(keys.bots)).toBeUndefined()
-  expect(workspaceChanges).toEqual(['local', 'ws_personal', 'local'])
-  unsubscribeChanges()
 })
 
 test('Cloud-only primary Cloud mode exposes connected primary workspace and NEVER activeWorkspaceId === local', async () => {
@@ -670,4 +664,197 @@ test('Cloud-only primary Cloud mode exposes connected primary workspace and NEVE
     ],
   })
   expect(f.mod.useCloudSession().activeWorkspaceId).not.toBe('local')
+})
+
+async function workspaceRoutesFixture({ active = 'local', stored, sessions = {}, projects } = {}) {
+  let expired = false
+  const workspaces = [
+    { id: 'ws_alpha', url: 'https://alpha.example', org_id: 'alpha' },
+    { id: 'ws_beta', url: 'https://beta.example', org_id: 'beta' },
+  ]
+  const status = () => {
+    const workspace = workspaces.find((item) => item.id === active)
+    const connected = Boolean(workspace) && !expired
+    return {
+      active_workspace_id: active,
+      connected,
+      status: connected ? 'connected' : 'disconnected',
+      workspaces,
+      url: workspace?.url,
+    }
+  }
+  const select = (id) => {
+    active = id
+    expired = false
+    return Response.json(status())
+  }
+  const f = await fixture({
+    stored,
+    cloudStatusResponse: status,
+    onLocalCloudSwitch: (init) => select(JSON.parse(init.body).workspace_id),
+    onLocalCloudDisconnect: () => select('local'),
+    onLocalCloudConnect: () => select('ws_alpha'),
+    onLocalRequest: async (url) => {
+      if (url.pathname === '/v1/projects' && projects) return Response.json({ projects: await projects })
+      if (!url.pathname.startsWith('/v1/sessions/')) throw new Error(`Unexpected request ${url.pathname}`)
+      const id = url.pathname.split('/').at(-1)
+      return sessions[active]?.includes(id) ? Response.json({ id }) : Response.json({ error: 'not found' }, { status: 404 })
+    },
+  })
+  let stop
+  const open = async (router) => {
+    stop?.()
+    const scope = f.mod.workspaceRouteScope(f.mod.currentConnection(), f.mod.currentCloudAccount())
+    expect(scope).toBeTruthy()
+    await new Promise((ready) => {
+      stop = f.mod.mountWorkspaceRoutes(router, scope, localStorage, ready)
+    })
+  }
+  return {
+    ...f,
+    open,
+    expire: () => {
+      expired = true
+      return f.mod.refreshCloudAccountStatus()
+    },
+    close: () => stop?.(),
+  }
+}
+
+function workspaceRouter(fixture, history = createMemoryHistory()) {
+  const root = createRootRoute()
+  const paths = ['/new', '/feed', '/apps/', '/sessions/$sessionId']
+  return createRouter({
+    history: fixture.mod.createWorkspaceHistory(history),
+    routeTree: root.addChildren(paths.map((path) => createRoute({ path, getParentRoute: () => root }))),
+  })
+}
+
+test('workspace switches restore the separately visited Local and Cloud routes', async () => {
+  const f = await workspaceRoutesFixture({ sessions: { local: ['local_thread'] } })
+  const router = workspaceRouter(f)
+  const { history } = router
+  try {
+    await f.open(router)
+    expect(router.state.location.href).toBe('/new')
+    history.push('/sessions/local_thread?message=3#notes')
+
+    const switchTo = async (id, expected) => {
+      expect(await f.mod.switchWorkspace(id)).toBeNull()
+      await f.open(router)
+      expect(router.state.location.href).toBe(expected)
+    }
+    await switchTo('ws_alpha', '/new')
+    history.push('/apps')
+    history.push('/apps?tab=boards')
+    await switchTo('ws_beta', '/new')
+    history.push('/feed')
+    await switchTo('local', '/sessions/local_thread?message=3#notes')
+    await switchTo('ws_alpha', '/apps?tab=boards')
+    await switchTo('ws_beta', '/feed')
+    history.back()
+    expect(history.location.href).toBe('/new')
+    history.back()
+    expect(history.location.href).toBe('/new')
+  } finally {
+    f.close()
+  }
+})
+
+test('reload restores the hydrated workspace route and replaces malformed or deleted destinations with Chats', async () => {
+  const sessions = { ws_alpha: ['cloud_thread'] }
+  const first = await workspaceRoutesFixture({ active: 'ws_alpha', sessions })
+  const initial = workspaceRouter(first)
+  await first.open(initial)
+  expect(await first.mod.switchWorkspace('local')).toBeNull()
+  await first.open(initial)
+  initial.history.push('/feed')
+  expect(await first.mod.switchWorkspace('ws_alpha')).toBeNull()
+  await first.open(initial)
+  initial.history.push('/sessions/cloud_thread?message=8')
+  first.close()
+
+  const reloaded = await workspaceRoutesFixture({ active: 'ws_alpha', sessions, stored: first.stored })
+  const history = createMemoryHistory()
+  const router = workspaceRouter(reloaded, history)
+  await reloaded.open(router)
+  expect(router.state.location.href).toBe('/sessions/cloud_thread?message=8')
+  const key = [...first.stored.entries()].find(([, value]) => value === '/sessions/cloud_thread?message=8')[0]
+  reloaded.close()
+
+  sessions.ws_alpha = []
+  const afterDeletion = await workspaceRoutesFixture({ active: 'ws_alpha', sessions, stored: first.stored })
+  try {
+    await afterDeletion.open(workspaceRouter(afterDeletion, history))
+    expect(router.history.location.href).toBe('/new')
+    expect(first.stored.get(key)).toBe('/new')
+
+    for (const invalid of ['/sessions/old/extra', '//elsewhere.example/new', '/sessions/%FF']) {
+      first.stored.set(key, invalid)
+      const fresh = workspaceRouter(afterDeletion)
+      await afterDeletion.open(fresh)
+      expect(fresh.state.location.href).toBe('/new')
+    }
+  } finally {
+    afterDeletion.close()
+  }
+})
+
+test('sign-out restores Local and signing back in checks the saved Cloud route', async () => {
+  const sessions = { ws_alpha: ['cloud_thread'] }
+  const f = await workspaceRoutesFixture({ active: 'ws_alpha', sessions })
+  const router = workspaceRouter(f)
+  const signIn = async () => {
+    await f.mod.attachCloudSignIn('https://alpha.example', '/v1/auth/login')
+    const oidcState = new URL(f.openedExternal.at(-1)).searchParams.get('state')
+    expect(await f.mod.completeAttachedOidcCallback(
+      `jaz://auth/callback#code=code&state=${oidcState}`,
+    )).toBeNull()
+    await f.open(router)
+  }
+  try {
+    await f.open(router)
+    router.history.push('/sessions/cloud_thread?settings=plugins&plugin=cloud_plugin')
+    await f.mod.signOutCloudAccount('ws_alpha')
+    await f.open(router)
+    expect(router.state.location.href).toBe('/new?settings=plugins')
+    await signIn()
+    expect(router.state.location.href).toBe('/sessions/cloud_thread?settings=plugins')
+
+    await f.expire()
+    await f.open(router)
+    expect(router.state.location.href).toBe('/new?settings=plugins')
+    await signIn()
+    expect(router.state.location.href).toBe('/sessions/cloud_thread?settings=plugins')
+
+    await f.mod.signOutCloudAccount('ws_alpha')
+    await f.open(router)
+    sessions.ws_alpha = []
+    await signIn()
+    expect(router.state.location.href).toBe('/new?settings=plugins')
+  } finally {
+    f.close()
+  }
+})
+
+test('switching replaces the outgoing URL while a saved project is checked', async () => {
+  const projects = Promise.withResolvers()
+  const f = await workspaceRoutesFixture({ projects: projects.promise })
+  const router = workspaceRouter(f)
+  try {
+    await f.open(router)
+    router.history.push('/new?project=%2Fremoved')
+    expect(await f.mod.switchWorkspace('ws_alpha')).toBeNull()
+    await f.open(router)
+    router.history.push('/feed')
+
+    expect(await f.mod.switchWorkspace('local')).toBeNull()
+    const opening = f.open(router)
+    expect(router.history.location.href).toBe('/new?project=%2Fremoved')
+    projects.resolve([])
+    await opening
+    expect(router.state.location.href).toBe('/new')
+  } finally {
+    f.close()
+  }
 })

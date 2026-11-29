@@ -350,7 +350,6 @@ test('SidebarWorkspaceSwitcher keeps an expired workspace selected and can retur
   buttons[2].props.onClick()
   await settled()
   expect(switched).toEqual(['ws_personal', 'local'])
-  // Navigation on workspace switch is owned solely by __root.tsx via onWorkspaceChange.
   expect(navigated).toEqual([])
 })
 
@@ -394,36 +393,6 @@ test('the app changes workspace only once the passage has closed over the old on
   shut()
   await settled()
   expect(events).toEqual([['turn', places, 0, 2], ['switch', 'local'], ['cancel']])
-})
-
-test('workspaceSwitchNavigation leaves workspace-specific routes cleanly and preserves Settings', async () => {
-  const { workspaceSwitchNavigation } = await import('../../lib/workspaceNavigation.ts')
-  const cases = [
-    { pathname: '/sessions/thr_123', search: {}, expected: { to: '/new' } },
-    { pathname: '/spaces/sp_123', search: {}, expected: { to: '/new' } },
-    { pathname: '/bots/bot_42', search: {}, expected: { to: '/bots' } },
-    { pathname: '/apps/app_9', search: {}, expected: { to: '/apps' } },
-    { pathname: '/loops/lp_3', search: {}, expected: { to: '/loops' } },
-    { pathname: '/plugins/tenders', search: {}, expected: { to: '/new' } },
-    { pathname: '/apps/crm/show_crm', search: {}, expected: { to: '/apps' } },
-    { pathname: '/new', search: { space: 'spc_old' }, expected: { to: '/new', search: {}, replace: true } },
-    {
-      pathname: '/bots/bot_42',
-      search: { settings: 'plugins' },
-      expected: { to: '/bots', search: { settings: 'plugins' }, replace: true },
-    },
-    {
-      pathname: '/apps/app_9',
-      search: { settings: 'cloud' },
-      expected: { to: '/apps', search: { settings: 'cloud' }, replace: true },
-    },
-    { pathname: '/apps', search: {}, expected: null },
-    { pathname: '/bots', search: {}, expected: null },
-  ]
-
-  for (const tc of cases) {
-    expect(workspaceSwitchNavigation({ pathname: tc.pathname, search: tc.search })).toEqual(tc.expected)
-  }
 })
 
 test('Add Cloud Workspace opens the sign-in modal in place instead of navigating to Settings', () => {

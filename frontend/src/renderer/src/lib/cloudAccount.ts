@@ -43,6 +43,7 @@ export interface CloudWorkspaceSummary {
 }
 
 export interface CloudAccountState {
+  loaded: boolean
   status: CloudAccountStatus
   activeWorkspaceId: string
   workspaces: CloudWorkspaceSummary[]
@@ -69,6 +70,7 @@ export interface BackendCloudStatus {
 }
 
 const EMPTY_STATE: CloudAccountState = {
+  loaded: false,
   status: 'disconnected',
   activeWorkspaceId: LOCAL_WORKSPACE_ID,
   workspaces: [],
@@ -81,28 +83,15 @@ const EMPTY_STATE: CloudAccountState = {
 }
 
 let state: CloudAccountState = { ...EMPTY_STATE }
-let statusHydrated = false
 let attemptSeq = 0
 let activeController: AbortController | null = null
 const listeners = new Set<() => void>()
-const workspaceChangeListeners = new Set<(workspaceId: string) => void>()
 
 function setState(next: Partial<CloudAccountState>): void {
   state = { ...state, ...next }
   for (const listener of listeners) {
     listener()
   }
-}
-
-function notifyWorkspaceChange(workspaceId: string): void {
-  for (const listener of workspaceChangeListeners) {
-    listener(workspaceId)
-  }
-}
-
-export function onWorkspaceChange(listener: (workspaceId: string) => void): () => void {
-  workspaceChangeListeners.add(listener)
-  return () => workspaceChangeListeners.delete(listener)
 }
 
 export function useCloudAccount(): CloudAccountState {
@@ -123,6 +112,7 @@ export function currentCloudAccount(): CloudAccountState {
 function applyBackendStatus(res: BackendCloudStatus): void {
   const workspaces = Array.isArray(res.workspaces) ? res.workspaces : []
   setState({
+    loaded: true,
     status: res.connected ? 'connected' : 'disconnected',
     activeWorkspaceId: res.active_workspace_id || (res.connected ? workspaces[0]?.id || '' : LOCAL_WORKSPACE_ID),
     workspaces,
@@ -167,16 +157,12 @@ function commitBackendStatus(
   source: 'load' | 'sign-in' | 'refresh' | 'sign-out',
 ): void {
   const previous = state
-  const wasHydrated = statusHydrated
-  statusHydrated = true
   applyBackendStatus(res)
   const workspaceChanged = previous.activeWorkspaceId !== state.activeWorkspaceId
-  const reset = workspaceChanged || source === 'sign-in'
-  if (reset || !res.connected || source === 'refresh' || previous.status !== state.status) {
+  const accessChanged = (previous.status === 'connected') !== res.connected
+  const reset = workspaceChanged || accessChanged || source === 'sign-in'
+  if (reset || !res.connected || source === 'refresh') {
     refreshWorkspaceQueries({ reset, connected: res.connected })
-  }
-  if (workspaceChanged && (source !== 'load' || wasHydrated)) {
-    notifyWorkspaceChange(state.activeWorkspaceId)
   }
 }
 
@@ -184,7 +170,6 @@ export function resetCloudAccountState(): void {
   activeController?.abort()
   activeController = null
   attemptSeq += 1
-  statusHydrated = false
   setState({ ...EMPTY_STATE })
 }
 
@@ -197,7 +182,7 @@ export async function refreshCloudAccountStatus(): Promise<void> {
     commitBackendStatus(res, 'load')
   } catch {
     if (!isCurrent(seq, controller)) return
-    setState({ ...EMPTY_STATE })
+    setState({ loaded: true })
   }
 }
 
@@ -317,12 +302,10 @@ export async function syncCloudAccount(): Promise<string | null> {
 }
 
 export async function signOutCloudAccount(workspaceId?: string): Promise<void> {
-  const prevWorkspaceId = state.activeWorkspaceId
   const { seq, controller } = beginAttempt()
   if (!clientRuntime.capabilities.localBackend || isCloudApiSession() || !apiBaseUrl()) {
-    setState({ ...EMPTY_STATE })
+    setState({ ...EMPTY_STATE, loaded: true })
     refreshWorkspaceQueries({ reset: true, connected: false })
-    if (prevWorkspaceId !== state.activeWorkspaceId) notifyWorkspaceChange(state.activeWorkspaceId)
     return
   }
   try {
@@ -337,9 +320,8 @@ export async function signOutCloudAccount(workspaceId?: string): Promise<void> {
     if (!isCurrent(seq, controller)) return
     const remaining = workspaceId ? state.workspaces.filter((ws) => ws.id !== workspaceId) : []
     if (!workspaceId || workspaceId === state.activeWorkspaceId) {
-      setState({ ...EMPTY_STATE, workspaces: remaining })
+      setState({ ...EMPTY_STATE, loaded: true, workspaces: remaining })
       refreshWorkspaceQueries({ reset: true, connected: false })
-      if (prevWorkspaceId !== state.activeWorkspaceId) notifyWorkspaceChange(state.activeWorkspaceId)
     } else {
       setState({ workspaces: remaining })
     }
