@@ -13,7 +13,7 @@ export const STEPS = ALL_STEPS.filter((step) => hasSystemPermissions || step !==
 
 // Each subtitle fits one line of the card, so the header is the same height
 // on every step.
-export const SLIDES: Record<SetupStep, { title: string; subtitle: string }> = {
+export const STEP_COPY: Record<SetupStep, { title: string; subtitle: string }> = {
   appearance: { title: 'Make it yours', subtitle: 'Pick a look, and whether Jaz remembers you.' },
   agents: { title: 'Connect your agents', subtitle: 'Jaz runs on the coding agents you already use.' },
   connections: { title: 'Connect your world', subtitle: 'Your email and chats become context for your agents.' },

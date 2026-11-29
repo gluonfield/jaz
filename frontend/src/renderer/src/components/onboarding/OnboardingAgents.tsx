@@ -88,14 +88,6 @@ function installState(probe: OnboardingACPProbe): AgentState {
   return state === 'unsupported' ? 'failed' : state ?? 'ready'
 }
 
-function installMessage(probe: OnboardingACPProbe): string {
-  return agentInstallation(probe)?.message ?? ''
-}
-
-function hasManagedInstall(probe: OnboardingACPProbe): boolean {
-  return Boolean(probe.managed_adapter || probe.managed_tool)
-}
-
 // A row, and what hangs below one, indented to its name.
 const ROW = 'flex min-h-11 items-center gap-2.5 px-3'
 const BELOW = 'pb-2.5 pl-[46px] pr-3'
@@ -122,26 +114,25 @@ function AgentRow({
   onAPIKeyChange: (value: string) => void
 }) {
   const label = onboardingAgentLabel(probe.agent)
-  const apiKeyEnv = probe.api_key?.source_env
   const apiKeyReady = Boolean(probe.api_key_configured || apiKeyValue.trim())
   const state = agentState(probe, preparePending)
   const running = loginPending || loginJob?.status === 'running'
-  const canKey = Boolean(apiKeyEnv)
+  const canKey = Boolean(probe.api_key?.source_env)
   const canLogin = Boolean(probe.auth_command_available)
   const keyCopy = agentAPIKeyCopy(probe.agent, label, Boolean(probe.api_key_configured))
   const [expanded, setExpanded] = useState(false)
   const [chosen, setChosen] = useState<'login' | 'key'>(apiKeyReady ? 'key' : 'login')
-  const method = canKey && !canLogin ? 'key' : !canKey ? 'login' : chosen
+  const method = canKey && canLogin ? chosen : canKey ? 'key' : 'login'
   const actionable = state === 'action'
   const downloading = state === 'downloading'
-  const canPrepare = hasManagedInstall(probe) && !installReady(probe)
+  const canPrepare = Boolean(probe.managed_adapter || probe.managed_tool) && !installReady(probe)
   const progress = downloading ? adapterDownloadPercent(probe.managed_adapter) : undefined
   const companionAppBlocked = Boolean(probe.app_installed && !probe.available && !probe.auth_command_available)
   let detail = ''
   if (companionAppBlocked) {
     detail = `${probe.app_name || authProviderLabel(probe.agent)} is installed on ${agentHost}, but ${label} is not available to Jaz.`
   } else if (state === 'missing' || state === 'failed') {
-    detail = installMessage(probe) || probe.reason || ''
+    detail = agentInstallation(probe)?.message || probe.reason || ''
   }
   const name = (
     <>
@@ -186,7 +177,7 @@ function AgentRow({
       )}
       {detail ? <p className={`${BELOW} text-pretty text-[12px] text-ink-3`}>{detail}</p> : null}
       <Collapse open={expanded && actionable}>
-        <div className={`${BELOW} flex flex-col items-start gap-2.5`}>
+        <div className={`${BELOW} flex flex-col gap-2.5`}>
           {canKey && canLogin ? (
             <Segmented
               layoutId={`onboarding-method-${probe.agent}`}
@@ -202,16 +193,14 @@ function AgentRow({
           {method === 'login' ? (
             <>
               {running ? null : (
-                <Button variant="primary" disabled={!canLogin} onClick={onStartLogin}>
-                  {`Sign in with ${authProviderLabel(probe.agent)}`}
+                <Button variant="primary" disabled={!canLogin} onClick={onStartLogin} className="self-start">
+                  Sign in with {authProviderLabel(probe.agent)}
                 </Button>
               )}
               {!canLogin && probe.auth_command_reason ? (
                 <p className="text-[12px] text-danger">{probe.auth_command_reason}</p>
               ) : null}
-              <div className="w-full empty:hidden">
-                <AuthLoginStatus job={loginJob} running={running} />
-              </div>
+              <AuthLoginStatus job={loginJob} running={running} />
             </>
           ) : (
             <>

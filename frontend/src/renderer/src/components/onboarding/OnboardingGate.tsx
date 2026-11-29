@@ -20,7 +20,7 @@ import { keys } from '@/lib/query/keys'
 import { AgentList, agentReady } from './OnboardingAgents'
 import { BotTeam } from './OnboardingBots'
 import { ConnectionsList } from './OnboardingConnections'
-import { Personalize, STEPS, type SetupStep } from './OnboardingSlides'
+import { Personalize, STEPS, type SetupStep } from './OnboardingSteps'
 import { OnboardingFooter, OnboardingStage } from './OnboardingStage'
 
 const MEMORY_AGENT_PRIORITY = ['codex', 'claude', 'kimi', 'opencode', 'antigravity', 'grok']
@@ -46,7 +46,7 @@ export function OnboardingGate({ children }: { children: ReactNode }) {
   const loadFull = !skipOnboarding && (preview || state.data?.completed === false || state.isError)
   const onboarding = useQuery({ ...onboardingQuery, enabled: loadFull })
   // The preview pin is one-shot: finishing the flow releases it so "Launch
-  // jaz" hands over to the app exactly like a real first run.
+  // Jaz" hands over to the app exactly like a real first run.
   const completed = !preview && (state.data?.completed === true || onboarding.data?.completed === true)
 
   if (skipOnboarding) return <>{children}</>
@@ -115,17 +115,10 @@ function OnboardingScreen({
     queryClient.invalidateQueries({ queryKey: keys.acpAgents })
   })
 
-  const readyAgentNames = useMemo(
-    () =>
-      orderedMemoryAgents(
-        onboardingProbes
-          .filter((probe) => agentReady(probe, acpKeysByAgent[probe.agent] ?? ''))
-          .map((probe) => probe.agent),
-      ),
-    [onboardingProbes, acpKeysByAgent],
-  )
-  const readyAgents = useMemo(() => new Set(readyAgentNames), [readyAgentNames])
-  const canContinue = readyAgentNames.length > 0
+  const readyAgents = onboardingProbes
+    .filter((probe) => agentReady(probe, acpKeysByAgent[probe.agent] ?? ''))
+    .map((probe) => probe.agent)
+  const canContinue = readyAgents.length > 0
   const position = STEPS.indexOf(step)
 
   useEffect(() => {
@@ -167,14 +160,14 @@ function OnboardingScreen({
         const current = next.acp[probe.agent]
         next.acp[probe.agent] = {
           ...current,
-          enabled: readyAgents.has(probe.agent),
+          enabled: readyAgents.includes(probe.agent),
         }
       }
       return completeOnboarding({
         settings: next,
         memory: {
           enabled: memoryEnabled,
-          agent: preferredMemoryAgent(status.memory?.agent ?? '', readyAgentNames) || undefined,
+          agent: memoryAgent(status.memory?.agent, readyAgents),
         },
         acp_keys: compactKeys(acpKeysByAgent),
         completed: true,
@@ -210,25 +203,25 @@ function OnboardingScreen({
         <Personalize memory={memoryEnabled} onMemoryChange={setMemoryEnabled} />
       ) : step === 'agents' ? (
         <AgentList
-            probes={onboardingProbes}
-            remote={remote}
-            acpKeysByAgent={acpKeysByAgent}
-            loginJobs={loginJobs}
-            loginPending={login.isPending ? login.variables?.agent : undefined}
-            preparePending={prepare.isPending ? prepare.variables : undefined}
-            onPrepare={(agent) => prepare.mutate(agent)}
-            onStartLogin={(agent) => {
-              const auth = onboardingLoginAuth(agent, draft.acp[agent]?.auth)
-              setDraft((current) => withAgentAuth(current, agent, auth))
-              login.mutate({ agent, auth })
-            }}
-            onAPIKeyChange={(agent, value) => setACPKeysByAgent((keys) => ({ ...keys, [agent]: value }))}
-          />
+          probes={onboardingProbes}
+          remote={remote}
+          acpKeysByAgent={acpKeysByAgent}
+          loginJobs={loginJobs}
+          loginPending={login.isPending ? login.variables?.agent : undefined}
+          preparePending={prepare.isPending ? prepare.variables : undefined}
+          onPrepare={(agent) => prepare.mutate(agent)}
+          onStartLogin={(agent) => {
+            const auth = onboardingLoginAuth(agent, draft.acp[agent]?.auth)
+            setDraft((current) => withAgentAuth(current, agent, auth))
+            login.mutate({ agent, auth })
+          }}
+          onAPIKeyChange={(agent, value) => setACPKeysByAgent((keys) => ({ ...keys, [agent]: value }))}
+        />
       ) : step === 'connections' ? (
         <ConnectionsList />
       ) : step === 'permissions' ? (
         <SettingsCard className="divide-y divide-border">
-          <SystemPermissionRows permissions={[...SYSTEM_PERMISSIONS]} />
+          <SystemPermissionRows permissions={SYSTEM_PERMISSIONS} />
         </SettingsCard>
       ) : (
         <BotTeam />
@@ -272,21 +265,11 @@ function OnboardingShell({ children, onDisconnect }: { children: ReactNode; onDi
   )
 }
 
-function orderedMemoryAgents(agents: string[]): string[] {
-  const unique = Array.from(new Set(agents.filter(selectableACPAgent)))
-  const rank = new Map(MEMORY_AGENT_PRIORITY.map((agent, index) => [agent, index]))
-  return unique.sort((left, right) => {
-    const leftRank = rank.get(left) ?? Number.MAX_SAFE_INTEGER
-    const rightRank = rank.get(right) ?? Number.MAX_SAFE_INTEGER
-    if (leftRank !== rightRank) return leftRank - rightRank
-    return left.localeCompare(right)
-  })
-}
-
-function preferredMemoryAgent(current: string, agents: string[]): string {
-  const value = current.trim()
-  if (value && agents.includes(value)) return value
-  return agents[0] ?? ''
+// The agent that keeps memory: the saved one while it is connected, else the
+// first connected agent in priority order.
+function memoryAgent(saved: string | undefined, ready: string[]): string | undefined {
+  if (saved && ready.includes(saved)) return saved
+  return MEMORY_AGENT_PRIORITY.find((agent) => ready.includes(agent)) ?? [...ready].sort()[0]
 }
 
 function draftFromStatus(status: OnboardingStatus): AgentSettings {

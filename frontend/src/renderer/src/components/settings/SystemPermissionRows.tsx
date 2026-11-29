@@ -21,7 +21,7 @@ const NOTIFICATION_DETAIL: Partial<Record<PermissionState, string>> = {
   off: 'Delivery not confirmed. Check System Settings.',
 }
 
-export function SystemPermissionRows({ permissions }: { permissions: SystemPermission[] }) {
+export function SystemPermissionRows({ permissions }: { permissions: readonly SystemPermission[] }) {
   const { status, error, checking, refresh, allow } = useSystemPermissions()
   return permissions.map((permission) => {
     const { detail, icon: Icon, action } = ROWS[permission]

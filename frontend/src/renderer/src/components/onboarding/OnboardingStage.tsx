@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import { type ReactNode, useRef } from 'react'
 import { useHorizon } from '@/components/launch/Horizon'
 import { Button } from '@/components/ui/Button'
-import { SLIDES, STEPS, type SetupStep } from './OnboardingSlides'
+import { STEPS, STEP_COPY, type SetupStep } from './OnboardingSteps'
 
 // Setup is one card of one size, held by the launch stage's frame of light,
 // which is lit as far round as setup has got. Only the header and body change
@@ -26,8 +26,8 @@ export function OnboardingStage({ step, children, footer }: { step: SetupStep; c
         >
           <header className="flex items-start gap-3 px-5 pb-3 pt-5">
             <div className="min-w-0 flex-1">
-              <h1 className="text-sm font-semibold text-ink">{SLIDES[step].title}</h1>
-              <p className="mt-0.5 truncate text-[13px] text-ink-2">{SLIDES[step].subtitle}</p>
+              <h1 className="text-sm font-semibold text-ink">{STEP_COPY[step].title}</h1>
+              <p className="mt-0.5 truncate text-[13px] text-ink-2">{STEP_COPY[step].subtitle}</p>
             </div>
             <p className="shrink-0 text-[12px] leading-5 tabular-nums text-ink-3">
               {position} of {STEPS.length}
