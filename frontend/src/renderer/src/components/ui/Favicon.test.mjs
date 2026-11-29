@@ -1,47 +1,30 @@
 import { expect, test } from 'bun:test'
-import { createElement } from 'react'
-import { renderToStaticMarkup } from 'react-dom/server'
-import { Favicon } from '@/components/ui/Favicon'
+import { build, spawn } from 'bun'
+import { mkdir, mkdtemp, rm } from 'node:fs/promises'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { electron } from '../../../../../scripts/test-electron.mjs'
 
-const url = 'https://console.cloud.google.com/'
-
-function renderAfterLoads(load) {
-  function Probe() {
-    const icon = Favicon.type({ url })
-    if (icon.type === 'img') load(icon.props)
-    return icon
+test('Chromium hides the decodable Google fallback and displays valid favicons', async () => {
+  const runs = fileURLToPath(new URL('../../../../../../runs/', import.meta.url))
+  const fixtures = fileURLToPath(new URL('../../../../../scripts/fixtures/', import.meta.url))
+  await mkdir(runs, { recursive: true })
+  const output = await mkdtemp(join(runs, 'favicon-'))
+  try {
+    await build({
+      entrypoints: [join(fixtures, 'favicon-renderer.tsx')],
+      target: 'browser',
+      outdir: output,
+      naming: 'renderer.js',
+    })
+    const child = spawn([electron, join(fixtures, 'favicon-main.mjs'), output], {
+      env: { ...process.env, TMPDIR: output },
+      stdout: 'pipe',
+      stderr: 'pipe',
+    })
+    const [code, stdout, stderr] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()])
+    expect({ code, error: code ? stdout + stderr : '' }).toEqual({ code: 0, error: '' })
+  } finally {
+    await rm(output, { recursive: true, force: true })
   }
-  return renderToStaticMarkup(createElement(Probe))
-}
-
-test.each([
-  [16, 'fallback'],
-  [64, 'site icon'],
-])('Google S2 %d px response renders the %s', (size, expected) => {
-  const html = renderAfterLoads(({ src, onError, onLoad, style }) => {
-    if (src.endsWith('/favicon.ico') || src.endsWith('/favicon.svg')) {
-      onError()
-    } else {
-      expect(src).toContain('google.com/s2/favicons?')
-      expect(style?.visibility).toBe('hidden')
-      onLoad({ currentTarget: { naturalWidth: size, naturalHeight: size, style } })
-    }
-  })
-  if (expected === 'fallback') {
-    expect(html).toContain('lucide-globe')
-    expect(html).not.toContain('<img')
-  } else {
-    expect(html).toContain('<img')
-    expect(html).toContain('google.com/s2/favicons?')
-    expect(html).not.toContain('visibility:hidden')
-  }
-})
-
-test('a site-served 16 px favicon remains visible', () => {
-  const html = renderAfterLoads(({ src, onLoad }) => {
-    expect(src).toBe(`${url}favicon.ico`)
-    onLoad?.({ currentTarget: { naturalWidth: 16, naturalHeight: 16 } })
-  })
-  expect(html).toContain(`src="${url}favicon.ico"`)
-  expect(html).not.toContain('visibility:hidden')
-})
+}, 20_000)

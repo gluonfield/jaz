@@ -133,9 +133,9 @@ func TestPromptCapsDailyMemoryAndKeepsStandingHorizons(t *testing.T) {
 	now := time.Date(2026, 6, 10, 9, 0, 0, 0, time.UTC)
 	today := now.Local().Format("2006-01-02")
 	header := "---\ndate: " + today + "\ntype: daily\n---\n\n# Daily " + today
-	recent := "- " + strings.Repeat("漢", 4_700) + "\n- Latest entry 🧠\n  Its continuation.\n\n## Open Loops"
+	recent := "* " + strings.Repeat("漢", 4_700) + "\n* Latest entry 🧠\n  Its continuation.\n\n## Open Loops"
 	daily := header + "\n\n## Notes\n\n- " + strings.Repeat("earlier ", 26_000) + "\n\n  Earlier continuation.\n" + recent
-	write(t, memoryRoot, "daily/"+today+".md", daily)
+	write(t, memoryRoot, "daily/"+today+".md", strings.ReplaceAll(daily, "\n", "\r\n"))
 
 	got, err := prompt(context.Background(), root, "", memoryRoot, "", nil, nil, false, visualize.SurfaceChat, now, nil, nil)
 	if err != nil {

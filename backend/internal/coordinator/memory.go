@@ -2,7 +2,7 @@ package coordinator
 
 import (
 	"context"
-	"fmt"
+	"regexp"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -62,7 +62,7 @@ func memoryData(memoryRoot string, now time.Time) (*jazplatform.MemoryData, erro
 		ShortTerm:           orEmpty(shortTerm),
 		ShortTermCharacters: utf8.RuneCountInString(shortTerm),
 	}
-	data.TodayName = fmt.Sprintf("daily/%s.md", now.Local().Format("2006-01-02"))
+	data.TodayName = "daily/" + now.Local().Format("2006-01-02") + ".md"
 	today, err := ReadPromptFile(memoryRoot, data.TodayName)
 	if err != nil {
 		return nil, err
@@ -71,14 +71,17 @@ func memoryData(memoryRoot string, now time.Time) (*jazplatform.MemoryData, erro
 	return data, nil
 }
 
+var dailyEntryMarker = regexp.MustCompile(`^(?:#{1,6}|[-+*]|[0-9]{1,9}[.)])[ \t]`)
+
 func dailyMemoryExcerpt(content string) string {
 	const limit = 5_000
 	const note = "_Daily memory truncated. Earlier entries from today remain searchable via `memory_search`._"
+	content = strings.ReplaceAll(content, "\r\n", "\n")
 	if utf8.RuneCountInString(content) <= limit {
 		return content
 	}
 
-	header, body := dailyMemoryHeader(strings.ReplaceAll(content, "\r\n", "\n"))
+	header, body := splitDailyMemoryHeader(content)
 	excerpt := note
 	if header != "" && utf8.RuneCountInString(header)+2+len(note) <= limit {
 		excerpt = header + "\n\n" + note
@@ -88,9 +91,8 @@ func dailyMemoryExcerpt(content string) string {
 	paragraphStart := true
 	for line := range strings.SplitAfterSeq(body, "\n") {
 		blank := strings.TrimSpace(line) == ""
-		entryStart := strings.HasPrefix(line, "- ") || strings.HasPrefix(line, "## ") ||
-			(paragraphStart && strings.TrimLeft(line, " \t") == line)
-		if remaining <= budget && !blank && entryStart {
+		if remaining <= budget && !blank &&
+			((paragraphStart && strings.TrimLeft(line, " \t") == line) || dailyEntryMarker.MatchString(line)) {
 			return excerpt + "\n\n" + body
 		}
 		paragraphStart = blank
@@ -100,7 +102,7 @@ func dailyMemoryExcerpt(content string) string {
 	return excerpt
 }
 
-func dailyMemoryHeader(content string) (header, body string) {
+func splitDailyMemoryHeader(content string) (header, body string) {
 	body = content
 	if strings.HasPrefix(body, "---\n") {
 		if _, after, ok := strings.Cut(body[3:], "\n---\n"); ok {

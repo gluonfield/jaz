@@ -30,7 +30,7 @@ export const Favicon = memo(function Favicon({
   if (!source) {
     return <Globe size={14} className={className} aria-hidden />
   }
-  const isGoogleFallback = source === googleSource
+  const isGoogleSource = source === googleSource
   const fail = () => setFailedSources((previous) => [...previous, source])
   return (
     <img
@@ -42,15 +42,15 @@ export const Favicon = memo(function Favicon({
       loading="lazy"
       draggable={false}
       onError={fail}
-      onLoad={isGoogleFallback ? ({ currentTarget }) => {
+      onLoad={isGoogleSource ? ({ currentTarget: image }) => {
         // Google sends a decodable 16 px globe when the requested icon is missing.
-        if (currentTarget.naturalWidth === 16 && currentTarget.naturalHeight === 16) {
+        if (image.naturalWidth === 16 && image.naturalHeight === 16) {
           fail()
-          return
+        } else {
+          image.style.removeProperty('visibility')
         }
-        currentTarget.style.visibility = ''
       } : undefined}
-      style={isGoogleFallback ? { visibility: 'hidden' } : undefined}
+      style={isGoogleSource ? { visibility: 'hidden' } : undefined}
       className={`${className} rounded-sm outline outline-1 outline-black/10 dark:outline-white/10`}
     />
   )
