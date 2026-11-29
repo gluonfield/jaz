@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Loader2, MoreHorizontal, Plus, RefreshCw, Settings2 } from 'lucide-react'
+import { ChevronDown, ChevronLeft, ChevronRight, Loader2, MoreHorizontal, Plus, RefreshCw, Settings2 } from 'lucide-react'
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { CloudSessionExpiredCard } from '@/components/settings/CloudSessionExpiredCard'
 import { Button } from '@/components/ui/Button'
@@ -31,7 +31,8 @@ import { CloudGitHubPluginSection } from './CloudGitHubPluginSection'
 import { ConnectionQRModal } from './ConnectionQRModal'
 import { MarketplacesModal } from './MarketplacesModal'
 import { PluginDetailModal } from './PluginDetailModal'
-import { categoryLabel, pluginCanConnect, pluginSummary } from './pluginFormatting'
+import { browsePlugins, catalogPage, indexPlugins, PLUGINS_PER_PAGE } from '@/components/settings/pluginCatalogBrowse'
+import { pluginCanConnect, pluginNeedsConfig, pluginSummary } from './pluginFormatting'
 import { PluginAvatar } from './PluginVisuals'
 import { CLOUD_GITHUB_ACCOUNT_ID, useCloudGitHubPlugin } from './useCloudGitHubPlugin'
 import { usePluginSignIn } from './usePluginSignIn'
@@ -54,6 +55,8 @@ export function PluginsSettings({
   const isCloudActive = Boolean(workspace)
   const canManageOrgPlugins = !isCloudActive || (!isViewer && cloud.user?.role?.trim().toLowerCase() === 'admin')
   const [query, setQuery] = useState('')
+  const [category, setCategory] = useState('')
+  const [page, setPage] = useState(0)
   const [localSelectedID, setLocalSelectedID] = useState<string | null>(selectedPlugin ?? null)
   const [addMode, setAddMode] = useState<AddPluginMode | null>(null)
   const [managingSources, setManagingSources] = useState(false)
@@ -99,6 +102,8 @@ export function PluginsSettings({
     onSuccess: (result) => {
       reportInstall(result, 'Installed')
       setAddMode(null)
+      const needsConfig = result.plugins.find(pluginNeedsConfig)
+      if (needsConfig) setSelectedID(needsConfig.id)
     },
     onError: (error: Error) => toast(`Couldn't install: ${error.message}`, 'danger'),
     onSettled: invalidateAll,
@@ -179,17 +184,16 @@ export function PluginsSettings({
       .catch(() => undefined)
   }, [canManageOrgPlugins, catalog.isSuccess, queryClient, sources])
 
-  const filtered = useMemo(() => filterPlugins(allPlugins, query), [allPlugins, query])
-
-  const connectedPlugins = useMemo(
-    () => filtered.filter(isActivePlugin),
-    [filtered],
+  const index = useMemo(() => indexPlugins(allPlugins), [allPlugins])
+  const categories = useMemo(() => [...new Set(index.map((item) => item.category))].sort(), [index])
+  const activeCategory = categories.includes(category) ? category : ''
+  const { connectedPlugins, groups, total } = useMemo(
+    () => browsePlugins(index, query, activeCategory),
+    [index, query, activeCategory],
   )
-
-  const catalogGroups = useMemo(() => {
-    const available = filtered.filter((plugin) => !isActivePlugin(plugin) || Boolean(plugin.auth?.multi_account))
-    return groupCatalogPlugins(available)
-  }, [filtered])
+  const lastPage = Math.max(0, Math.ceil(total / PLUGINS_PER_PAGE) - 1)
+  const visiblePage = Math.min(page, lastPage)
+  const catalogGroups = catalogPage(groups, visiblePage)
 
   const selected = useMemo(
     () => allPlugins.find((plugin) => plugin.id === selectedID) ?? null,
@@ -290,7 +294,10 @@ export function PluginsSettings({
         <div className="flex items-center gap-2">
           <SearchField
             value={query}
-            onChange={setQuery}
+            onChange={(value) => {
+              setQuery(value)
+              setPage(0)
+            }}
             placeholder="Search plugins"
             className="h-8 w-48 max-sm:w-full"
           />
@@ -336,12 +343,51 @@ export function PluginsSettings({
         <p className="py-2 text-[13px] text-danger" role="alert">
           {catalog.error.message}
         </p>
-      ) : filtered.length === 0 ? (
-        <p className="rounded-card bg-surface px-4 py-10 text-center text-[13px] text-ink-3" role="status">
-          {query ? 'No plugins match your search.' : 'No plugins available.'}
-        </p>
       ) : (
-        <div className="space-y-8">
+        <div className="space-y-5">
+          {index.length > 0 ? (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="relative">
+                <select
+                  aria-label="Plugin category"
+                  value={activeCategory}
+                  onChange={(event) => {
+                    setCategory(event.target.value)
+                    setPage(0)
+                  }}
+                  className="h-8 appearance-none rounded-control border border-border bg-surface pl-2.5 pr-7 text-[12px] text-ink"
+                >
+                  <option value="">All categories</option>
+                  {categories.map((label) => <option key={label}>{label}</option>)}
+                </select>
+                <ChevronDown aria-hidden size={13} className="pointer-events-none absolute right-2 top-2.5 text-ink-3" />
+              </div>
+              {total > 0 ? (
+                <div className="flex items-center gap-1">
+                  <span className="mr-1 text-[12px] tabular-nums text-ink-2" role="status">
+                    {lastPage > 0
+                      ? `${visiblePage * PLUGINS_PER_PAGE + 1}–${Math.min((visiblePage + 1) * PLUGINS_PER_PAGE, total)} of ${total} available`
+                      : `${total} available`}
+                  </span>
+                  {lastPage > 0 ? (
+                    <>
+                      <IconButton variant="ghost" size="sm" aria-label="Previous plugins" disabled={visiblePage === 0} onClick={() => setPage(visiblePage - 1)}>
+                        <ChevronLeft size={14} />
+                      </IconButton>
+                      <IconButton variant="ghost" size="sm" aria-label="Next plugins" disabled={visiblePage === lastPage} onClick={() => setPage(visiblePage + 1)}>
+                        <ChevronRight size={14} />
+                      </IconButton>
+                    </>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+          {connectedPlugins.length === 0 && total === 0 ? (
+            <p className="rounded-card bg-surface px-4 py-10 text-center text-[13px] text-ink-3" role="status">
+              {query.trim() || activeCategory ? 'No plugins match your filters.' : 'No plugins available.'}
+            </p>
+          ) : null}
           {connectedPlugins.length > 0 ? (
             <section className="space-y-2">
               <h3 className="text-[13px] font-semibold text-ink">Connected</h3>
@@ -600,62 +646,4 @@ function PluginRow({
       {children}
     </div>
   )
-}
-
-function isActivePlugin(plugin: Plugin): boolean {
-  if (plugin.auth) return plugin.auth.connected
-  return plugin.installed && plugin.enabled && plugin.origin !== 'builtin'
-}
-
-function groupCatalogPlugins(plugins: Plugin[]): { label: string; plugins: Plugin[] }[] {
-  const popular: Plugin[] = []
-  const byCategory = new Map<string, Plugin[]>()
-
-  for (const plugin of plugins) {
-    if (plugin.origin === 'builtin') {
-      popular.push(plugin)
-      continue
-    }
-    const label = categoryLabel(plugin.category)
-    const bucket = byCategory.get(label)
-    if (bucket) bucket.push(plugin)
-    else byCategory.set(label, [plugin])
-  }
-
-  const groups: { label: string; plugins: Plugin[] }[] = []
-  if (popular.length > 0) {
-    groups.push({ label: 'Popular', plugins: popular })
-  }
-  const preferredOrder = ['Meetings', 'Productivity']
-  for (const label of preferredOrder) {
-    const items = byCategory.get(label)
-    if (items?.length) {
-      groups.push({ label, plugins: items })
-      byCategory.delete(label)
-    }
-  }
-  const rest = Array.from(byCategory.entries()).sort(([a], [b]) => a.localeCompare(b))
-  for (const [label, items] of rest) {
-    groups.push({ label, plugins: items })
-  }
-  return groups
-}
-
-function filterPlugins(plugins: Plugin[], query: string): Plugin[] {
-  const needle = query.trim().toLowerCase()
-  if (!needle) return plugins
-  return plugins.filter((plugin) => {
-    const haystack = [
-      plugin.id,
-      plugin.display_name,
-      plugin.description,
-      plugin.category,
-      ...(plugin.keywords ?? []),
-      ...(plugin.skills?.map((s) => s.name) ?? []),
-    ]
-      .filter(Boolean)
-      .join(' ')
-      .toLowerCase()
-    return haystack.includes(needle)
-  })
 }

@@ -101,6 +101,7 @@ func mergeMetadata(base, extra Manifest) Manifest {
 	base.Homepage = cmp.Or(base.Homepage, extra.Homepage)
 	base.Repository = cmp.Or(base.Repository, extra.Repository)
 	base.IconPath = cmp.Or(base.IconPath, extra.IconPath)
+	base.MCPAuth = cmp.Or(base.MCPAuth, extra.MCPAuth)
 	if len(base.Keywords) == 0 && len(extra.Keywords) > 0 {
 		base.Keywords = extra.Keywords
 	}
@@ -189,6 +190,7 @@ type rawManifest struct {
 	Examples         stringList      `json:"examples"`
 	Skills           stringList      `json:"skills"`
 	MCPServers       json.RawMessage `json:"mcpServers"`
+	MCPAuth          string          `json:"mcpAuth"`
 	Page             *Page           `json:"page"`
 	Interface        struct {
 		DisplayName      string     `json:"displayName"`
@@ -213,6 +215,11 @@ func parseManifest(data []byte, rel, fallbackName string) (Manifest, error) {
 	}
 	if name == "" {
 		return Manifest{}, errors.New("plugin name is required")
+	}
+	switch raw.MCPAuth {
+	case "", MCPAuthPublic, MCPAuthAPIKey:
+	default:
+		return Manifest{}, fmt.Errorf("unsupported MCP authentication %q", raw.MCPAuth)
 	}
 	category := firstString(raw.Category)
 	if category == "" {
@@ -250,6 +257,7 @@ func parseManifest(data []byte, rel, fallbackName string) (Manifest, error) {
 		ManifestPath:     rel,
 		ExtraSkillPaths:  []string(raw.Skills),
 		MCPServers:       raw.MCPServers,
+		MCPAuth:          raw.MCPAuth,
 	}, nil
 }
 

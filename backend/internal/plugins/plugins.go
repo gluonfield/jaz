@@ -109,6 +109,7 @@ type Plugin struct {
 	Page             *Page             `json:"page,omitempty"`
 	Source           *Source           `json:"source,omitempty"`
 	Warnings         []string          `json:"warnings,omitempty"`
+	mcpAuth          string
 }
 
 type Store struct {
@@ -315,11 +316,16 @@ func applyState(plugin Plugin, state storage.PluginStateRecord) Plugin {
 	} else {
 		plugin.Enabled = state.Enabled
 	}
-	if len(state.Config) > 0 {
+	if len(state.Config)+len(plugin.ConfigVariables) > 0 {
 		plugin.ConfigSet = make(map[string]bool, len(state.Config))
-		for key, value := range state.Config {
+		for name, value := range state.Config {
 			if value != "" {
-				plugin.ConfigSet[key] = true
+				plugin.ConfigSet[name] = true
+			}
+		}
+		for _, v := range plugin.ConfigVariables {
+			if v.configured(state.Config) {
+				plugin.ConfigSet[v.Name] = true
 			}
 		}
 	}
@@ -374,6 +380,7 @@ func readPackage(dir, dataDir string, configValues map[string]string) (Plugin, e
 		Installed:        true,
 		Enabled:          true,
 		Warnings:         definition.Warnings,
+		mcpAuth:          definition.MCPAuth,
 	}
 	if definition.Page != nil {
 		plugin.Page = &Page{View: definition.Page.View}

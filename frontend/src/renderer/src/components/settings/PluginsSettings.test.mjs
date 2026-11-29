@@ -203,6 +203,7 @@ function renderPluginsSettings({
         return {
           categoryLabel: () => 'Other',
           pluginCanConnect: () => false,
+          pluginNeedsConfig: () => false,
           pluginSummary: () => '',
         }
       }

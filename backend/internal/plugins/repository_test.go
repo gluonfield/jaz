@@ -127,7 +127,7 @@ func TestRepositoryMaterializesInRepoSymlinksAndRejectsEscapes(t *testing.T) {
 	repo := t.TempDir()
 	fixtureGit(t, repo, "init", "--quiet")
 	fixtureFiles(t, repo, map[string]string{
-		"skills/app/SKILL.md":                    "---\nname: base44-app\ndescription: Build Base44 apps\n---\n",
+		"skills/app/SKILL.md":                      "---\nname: base44-app\ndescription: Build Base44 apps\n---\n",
 		"plugins/base44/.codex-plugin/plugin.json": `{"name":"base44","interface":{"displayName":"Base44"}}`,
 	})
 	skillsDir := filepath.Join(repo, "plugins", "base44", "skills")
@@ -213,6 +213,69 @@ func TestRepositorySourceConflictAndMarketplaceCatalogRefresh(t *testing.T) {
 	got, err := svc.Get(t.Context(), "alpha", false)
 	if err != nil || got.Source == nil || !got.Source.UpdateAvailable {
 		t.Fatalf("expected UpdateAvailable after remote commit: %+v, %v", got, err)
+	}
+}
+
+func TestMarketplaceRejectsDuplicatePluginIDs(t *testing.T) {
+	repo := makeGitRepo(t, map[string]string{
+		".agents/plugins/marketplace.json": `{"plugins":[{"name":"repeat","source":"./plugins/one"}]}`,
+		".jaz-plugin/marketplace.json":     `{"plugins":[{"name":"repeat","source":"./plugins/two"}]}`,
+		"plugins/one/plugin.json":          `{"name":"repeat","displayName":"First"}`,
+		"plugins/two/plugin.json":          `{"name":"repeat","displayName":"Second"}`,
+	})
+	store := New(runtimefiles.New(t.TempDir()))
+	if _, _, err := store.InspectSource(t.Context(), RepositoryInput{Repository: repo}); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("accepted duplicate source IDs: %v", err)
+	}
+}
+
+func TestMarketplacePublicAndAPIKeyPluginsInstallWithoutOAuth(t *testing.T) {
+	repo := makeGitRepo(t, map[string]string{
+		".agents/plugins/marketplace.json": `{"plugins":[{"name":"docs","source":"./plugins/docs"}]}`,
+		".jaz-plugin/marketplace.json":     `{"plugins":[{"name":"reports","source":"./plugins/reports"}]}`,
+		"plugins/docs/plugin.json":         `{"name":"docs","mcpAuth":"public","keywords":["reference"],"mcpServers":{"main":{"url":"https://docs.example/mcp","type":"http"}}}`,
+		"plugins/reports/plugin.json":      `{"name":"reports","mcpAuth":"api_key","mcpServers":{"main":{"url":"https://reports.example/mcp","type":"http","headers":{"Authorization":"Bearer ${REPORTS_TEST_KEY}"},"variables":[{"name":"REPORTS_TEST_KEY","required":true,"secret":true}]}}}`,
+	})
+	t.Setenv("REPORTS_TEST_KEY", "")
+	layout := runtimefiles.New(t.TempDir())
+	db, err := sqlitestore.New(layout.Root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	svc := NewService(New(layout), db, nil, nil, nil, nil)
+	if _, err := svc.AddSource(t.Context(), RepositoryInput{Repository: repo}); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"docs", "reports"} {
+		item, err := svc.Get(t.Context(), id, false)
+		if err != nil || item.Installed || item.Auth != nil {
+			t.Fatalf("browse %s: %+v, %v", id, item, err)
+		}
+		if _, err := svc.Install(t.Context(), RepositoryInput{PluginID: id}); err != nil {
+			t.Fatal(err)
+		}
+		item, err = svc.Get(t.Context(), id, false)
+		if err != nil || !item.Installed || item.Auth != nil {
+			t.Fatalf("installed %s: %+v, %v", id, item, err)
+		}
+	}
+	servers, err := svc.ListMCPServers()
+	if err != nil || len(servers) != 1 || servers[0].Name != "docs:main" {
+		t.Fatalf("MCP servers before a key is configured: %+v, %v", servers, err)
+	}
+	t.Setenv("REPORTS_TEST_KEY", "fixture-environment-key")
+	item, err := svc.Get(t.Context(), "reports", false)
+	if err != nil || !item.ConfigSet["REPORTS_TEST_KEY"] {
+		t.Fatalf("environment-configured reports: %+v, %v", item, err)
+	}
+	item, err = svc.SaveConfig(t.Context(), "reports", map[string]string{"REPORTS_TEST_KEY": "fixture-key"})
+	if err != nil || !item.ConfigSet["REPORTS_TEST_KEY"] || item.Auth != nil {
+		t.Fatalf("configured reports: %+v, %v", item, err)
+	}
+	servers, err = svc.ListMCPServers()
+	if err != nil || len(servers) != 2 || servers[1].Name != "reports:main" || len(servers[1].Headers) != 1 || servers[1].Headers[0].Value != "Bearer fixture-key" {
+		t.Fatalf("MCP servers after a key is configured: %+v, %v", servers, err)
 	}
 }
 

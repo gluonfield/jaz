@@ -8,6 +8,10 @@ export function pluginCanConnect(plugin: Plugin): boolean {
   return auth.kind === 'oauth' || auth.kind === 'session' || auth.kind === 'mcp_oauth' || auth.kind === 'mcp_connection'
 }
 
+export function pluginNeedsConfig(plugin: Plugin): boolean {
+  return plugin.config_variables?.some((variable) => variable.required && !plugin.config_set?.[variable.name]) ?? false
+}
+
 export function pluginActionLabel(plugin: Plugin, connecting: boolean): string {
   const auth = plugin.auth
   if (!auth) return 'Connect'
@@ -72,5 +76,6 @@ export function titleCase(value: string): string {
 
 export function categoryLabel(category?: string): string {
   if (!category) return 'Other'
+  if (category === 'ai' || category === 'crm') return category.toUpperCase()
   return titleCase(category)
 }

@@ -238,6 +238,9 @@ func (s *Service) Connect(ctx context.Context, id string, opts connections.Start
 	if err != nil {
 		return connections.ConnectResult{}, err
 	}
+	if plugin.Auth == nil {
+		return connections.ConnectResult{}, fmt.Errorf("%w: plugin %q does not use OAuth", ErrInvalid, id)
+	}
 	installedNow := false
 	if !plugin.Installed {
 		if plugin.Source == nil || plugin.Source.Repository == "" {
@@ -262,14 +265,12 @@ func (s *Service) Connect(ctx context.Context, id string, opts connections.Start
 			return connections.ConnectResult{}, err
 		}
 	}
-	for _, srv := range plugin.MCPServers {
-		if srv.Transport == string(mcpconfig.TransportStreamableHTTP) && srv.URL != "" {
-			res, startErr := s.connect.StartMCP(ctx, plugin.ID, MCPServerID(plugin.ID, srv.Name), plugin.DisplayName, srv.URL, opts.MCP)
-			if startErr != nil && installedNow && isPureRemoteMCP(plugin) {
-				_ = s.store.Remove(plugin.ID)
-			}
-			return res, startErr
+	if srv, ok := plugin.oauthMCPServer(); ok {
+		res, startErr := s.connect.StartMCP(ctx, plugin.ID, MCPServerID(plugin.ID, srv.Name), plugin.DisplayName, srv.URL, opts.MCP)
+		if startErr != nil && installedNow && isPureRemoteMCP(plugin) {
+			_ = s.store.Remove(plugin.ID)
 		}
+		return res, startErr
 	}
 	if installedNow && isPureRemoteMCP(plugin) {
 		_ = s.store.Remove(plugin.ID)
@@ -455,14 +456,7 @@ func (s *Service) stateMap(ctx context.Context) map[string]storage.PluginStateRe
 }
 
 func (s *Service) enrichInstalledAuth(ctx context.Context, plugin Plugin, loopbackAllowed bool) Plugin {
-	var hasRemoteHTTP bool
-	for _, srv := range plugin.MCPServers {
-		if srv.Transport == string(mcpconfig.TransportStreamableHTTP) && srv.URL != "" {
-			hasRemoteHTTP = true
-			break
-		}
-	}
-	if !hasRemoteHTTP {
+	if _, ok := plugin.oauthMCPServer(); !ok {
 		return plugin
 	}
 	auth := &PluginAuth{
@@ -547,7 +541,7 @@ func pluginFromMarketplace(src SourceView, entry MarketplaceEntry) Plugin {
 		icon = PluginIcon{Kind: kind, Value: entry.IconDataURL}
 	}
 	var auth *PluginAuth
-	if entry.HasRemoteMCP {
+	if entry.OffersOAuth {
 		auth = &PluginAuth{Kind: "mcp_oauth", Status: "available"}
 	}
 	return Plugin{
@@ -559,6 +553,7 @@ func pluginFromMarketplace(src SourceView, entry MarketplaceEntry) Plugin {
 		Category:         entry.Category,
 		Author:           entry.Author,
 		Homepage:         entry.Homepage,
+		Keywords:         entry.Keywords,
 		Repository:       cmp.Or(entry.Repository, src.Repository),
 		SuggestedPrompts: entry.SuggestedPrompts,
 		Icon:             icon,

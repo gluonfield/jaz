@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/wins/jaz/backend/internal/mcpconfig"
 	"github.com/wins/jaz/backend/internal/plugins/manifest"
 )
 
@@ -20,6 +19,7 @@ type MarketplaceEntry struct {
 	Category         string   `json:"category,omitempty"`
 	Author           string   `json:"author,omitempty"`
 	Homepage         string   `json:"homepage,omitempty"`
+	Keywords         []string `json:"keywords,omitempty"`
 	Repository       string   `json:"repository,omitempty"`
 	Ref              string   `json:"ref,omitempty"`
 	Path             string   `json:"path,omitempty"`
@@ -30,7 +30,7 @@ type MarketplaceEntry struct {
 	Execution        string   `json:"execution,omitempty"`
 	Privacy          string   `json:"privacy,omitempty"`
 	SourceRepo       string   `json:"source_repo,omitempty"`
-	HasRemoteMCP     bool     `json:"has_remote_mcp,omitempty"`
+	OffersOAuth      bool     `json:"has_remote_mcp,omitempty"` // Keep the cached catalog field name.
 }
 
 var marketplacePaths = []string{
@@ -40,7 +40,6 @@ var marketplacePaths = []string{
 }
 
 type rawMarketplace struct {
-	Name    string `json:"name"`
 	Plugins []struct {
 		Name        string          `json:"name"`
 		DisplayName string          `json:"displayName"`
@@ -97,20 +96,55 @@ func parseMarketplaceSource(raw json.RawMessage) (parsedEntrySource, bool) {
 	}
 }
 
-func (s *Store) marketplace(repoRoot, repoLabel string) ([]preparedPlugin, []MarketplaceEntry, []SkippedPlugin, bool, error) {
-	var raw []byte
-	for _, rel := range marketplacePaths {
-		data, err := os.ReadFile(filepath.Join(repoRoot, filepath.FromSlash(rel)))
-		if os.IsNotExist(err) {
-			continue
-		}
-		if err != nil {
-			return nil, nil, nil, false, err
-		}
-		raw = data
-		break
+func readMarketplaceFile(root *os.Root, path string) (*rawMarketplace, error) {
+	raw, err := root.ReadFile(path)
+	if os.IsNotExist(err) {
+		return nil, nil
 	}
-	if raw == nil {
+	if err != nil {
+		return nil, err
+	}
+	var doc rawMarketplace
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		return nil, fmt.Errorf("%w: invalid marketplace JSON in %s", ErrInvalid, path)
+	}
+	if doc.Plugins == nil {
+		return nil, fmt.Errorf("%w: %s needs a plugins array", ErrInvalid, path)
+	}
+	return &doc, nil
+}
+
+func readMarketplace(repoRoot string) (*rawMarketplace, error) {
+	root, err := os.OpenRoot(repoRoot)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	extra, err := readMarketplaceFile(root, ".jaz-plugin/marketplace.json")
+	if err != nil {
+		return nil, err
+	}
+	for _, rel := range marketplacePaths {
+		doc, err := readMarketplaceFile(root, rel)
+		if err != nil {
+			return nil, err
+		}
+		if doc != nil {
+			if extra != nil {
+				doc.Plugins = append(doc.Plugins, extra.Plugins...)
+			}
+			return doc, nil
+		}
+	}
+	return extra, nil
+}
+
+func (s *Store) marketplace(repoRoot, repoLabel string) ([]preparedPlugin, []MarketplaceEntry, []SkippedPlugin, bool, error) {
+	doc, err := readMarketplace(repoRoot)
+	if err != nil {
+		return nil, nil, nil, false, err
+	}
+	if doc == nil {
 		prepared, err := s.discover(repoRoot, repoRoot)
 		if err != nil {
 			return nil, nil, nil, false, err
@@ -121,22 +155,20 @@ func (s *Store) marketplace(repoRoot, repoLabel string) ([]preparedPlugin, []Mar
 		}
 		return prepared, entries, nil, false, nil
 	}
-	var doc rawMarketplace
-	if err := json.Unmarshal(raw, &doc); err != nil {
-		return nil, nil, nil, true, fmt.Errorf("%w: invalid marketplace JSON", ErrInvalid)
-	}
-	if doc.Plugins == nil {
-		return nil, nil, nil, true, fmt.Errorf("%w: marketplace needs a plugins array", ErrInvalid)
-	}
 	_, dataDir := s.workspaceDirs()
 	siblings := scanSiblingFlavors(repoRoot, dataDir)
 	var prepared []preparedPlugin
 	var entries []MarketplaceEntry
 	var skipped []SkippedPlugin
+	seen := make(map[string]bool, len(doc.Plugins))
 	for _, item := range doc.Plugins {
 		if item.Name == "" || !manifest.SafeName(item.Name) {
 			return nil, nil, nil, true, fmt.Errorf("%w: invalid marketplace plugin name %q", ErrInvalid, item.Name)
 		}
+		if seen[item.Name] {
+			return nil, nil, nil, true, fmt.Errorf("%w: duplicate marketplace plugin %q", ErrInvalid, item.Name)
+		}
+		seen[item.Name] = true
 		src, ok := parseMarketplaceSource(item.Source)
 		if !ok {
 			skipped = append(skipped, SkippedPlugin{Name: item.Name, Reason: "unsupported marketplace source"})
@@ -158,7 +190,7 @@ func (s *Store) marketplace(repoRoot, repoLabel string) ([]preparedPlugin, []Mar
 				Execution:      item.Execution,
 				Privacy:        item.Privacy,
 				SourceRepo:     repoLabel,
-				HasRemoteMCP:   strings.EqualFold(item.Policy.Authentication, "ON_USE"),
+				OffersOAuth:    strings.EqualFold(item.Policy.Authentication, "ON_USE"),
 			})
 			continue
 		}
@@ -235,13 +267,7 @@ func scanSiblingFlavors(repoRoot, dataDir string) map[string]Plugin {
 }
 
 func entryFromPlugin(plugin Plugin, repoLabel, relPath, ref string) MarketplaceEntry {
-	hasRemote := false
-	for _, srv := range plugin.MCPServers {
-		if srv.Transport == string(mcpconfig.TransportStreamableHTTP) && srv.URL != "" {
-			hasRemote = true
-			break
-		}
-	}
+	_, offersOAuth := plugin.oauthMCPServer()
 	return MarketplaceEntry{
 		ID:               plugin.ID,
 		DisplayName:      plugin.DisplayName,
@@ -250,12 +276,13 @@ func entryFromPlugin(plugin Plugin, repoLabel, relPath, ref string) MarketplaceE
 		Category:         plugin.Category,
 		Author:           plugin.Author,
 		Homepage:         plugin.Homepage,
+		Keywords:         plugin.Keywords,
 		Repository:       cmp.Or(repoLabel, plugin.Repository),
 		Ref:              ref,
 		Path:             relPath,
 		IconDataURL:      plugin.IconDataURL,
 		SuggestedPrompts: plugin.SuggestedPrompts,
 		SourceRepo:       repoLabel,
-		HasRemoteMCP:     hasRemote,
+		OffersOAuth:      offersOAuth,
 	}
 }

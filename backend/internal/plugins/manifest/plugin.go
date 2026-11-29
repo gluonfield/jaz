@@ -8,6 +8,11 @@ import (
 
 var ErrNotPlugin = errors.New("not a plugin: no supported manifest")
 
+const (
+	MCPAuthPublic = "public"
+	MCPAuthAPIKey = "api_key"
+)
+
 type Manifest struct {
 	Name             string
 	DisplayName      string
@@ -26,6 +31,7 @@ type Manifest struct {
 	ManifestPath     string
 	ExtraSkillPaths  []string
 	MCPServers       json.RawMessage
+	MCPAuth          string
 }
 
 type Page struct {

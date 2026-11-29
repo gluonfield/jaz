@@ -26,6 +26,25 @@ type ConfigVariable struct {
 	Secret      bool   `json:"secret,omitempty"`
 }
 
+func (v ConfigVariable) configured(values map[string]string) bool {
+	value, ok := values[v.Name]
+	if !ok {
+		value = os.Getenv(v.Name)
+	}
+	return value != ""
+}
+
+func (p Plugin) oauthMCPServer() (PluginMCPServer, bool) {
+	if p.mcpAuth == "" {
+		for _, server := range p.MCPServers {
+			if server.Transport == string(mcpconfig.TransportStreamableHTTP) && server.URL != "" {
+				return server, true
+			}
+		}
+	}
+	return PluginMCPServer{}, false
+}
+
 type mcpDocument struct {
 	Servers   map[string]json.RawMessage `json:"mcpServers"`
 	Variables []ConfigVariable           `json:"variables"`
@@ -232,7 +251,12 @@ func (s *Store) ListMCPServersWithConfig(enabled func(string) bool, configFor fu
 		if configFor != nil {
 			values = configFor(definition.Name)
 		}
-		loaded, _, _ := loadMCP(root, dataDir, definition, values)
+		loaded, variables, _ := loadMCP(root, dataDir, definition, values)
+		if definition.MCPAuth == manifest.MCPAuthAPIKey && slices.ContainsFunc(variables, func(v ConfigVariable) bool {
+			return v.Required && !v.configured(values)
+		}) {
+			continue
+		}
 		for i := range loaded {
 			loaded[i].WorkspaceID = ws
 		}
