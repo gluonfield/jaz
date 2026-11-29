@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertCircle } from 'lucide-react'
 import { type ReactNode, useEffect, useMemo, useState } from 'react'
 import { SYSTEM_PERMISSIONS } from '@shared/systemPermissions'
@@ -154,6 +154,7 @@ function OnboardingScreen({
   })
 
   const save = useMutation({
+    mutationKey: keys.onboarding,
     mutationFn: async () => {
       const name = botName?.trim()
       if (main && name && name !== main.name) await updateBot(main.id, { name })
@@ -207,7 +208,6 @@ function OnboardingScreen({
         <OnboardingFooter
           nextLabel={next ? 'Continue' : 'Launch'}
           nextDisabled={step === 'agents' && !canContinue}
-          busy={save.isPending}
           error={next ? undefined : save.error?.message}
           onBack={position > 0 ? () => setStep(STEPS[position - 1]) : undefined}
           onNext={() => (next ? setStep(next) : save.mutate())}
@@ -261,13 +261,14 @@ function StatusBlock({ icon, title, text }: { icon: ReactNode; title: string; te
 
 function OnboardingShell({ children, onDisconnect }: { children: ReactNode; onDisconnect?: () => void }) {
   const staged = useHorizonUp()
+  const launching = useIsMutating({ mutationKey: keys.onboarding }) > 0
   return (
     <div className="relative h-full">
-      {/* Always an escape back to the connect chooser, so onboarding a backend
-          you can't finish never traps the app. Right-aligned to clear the macOS
-          traffic lights. */}
+      {/* An escape back to the connect chooser, so onboarding a backend you
+          can't finish never traps the app; a launch under way has the window
+          to itself. Right-aligned to clear the macOS traffic lights. */}
       <div className={`titlebar-drag absolute inset-x-0 top-0 z-10 flex h-[52px] items-center justify-end px-3 ${staged ? 'night' : ''}`}>
-        {onDisconnect ? (
+        {onDisconnect && !launching ? (
           <button
             type="button"
             onClick={onDisconnect}
