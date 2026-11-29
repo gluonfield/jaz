@@ -1,6 +1,7 @@
-Changes since v0.0.304:
+Changes since v0.0.306:
 
-- Connect to Jaz Cloud using your server address, switch between Cloud and Local workspaces, and choose where new threads run.
-- Open published apps and boards in the Apps library.
-- Sent messages stay visible while saved history loads. Retry or delete failed sends from the transcript.
-- Browse bot tasks by status and open their summaries and related threads.
+- Adds Cloud environments to the composer and Projects, with a setup editor, when supported by the connected server.
+- Improves Cloud sign-in, workspace identity and credential refresh, chat, Apps, model selection and live bot updates.
+- Restores the last route for each workspace, adds a Boards tab to Apps, and simplifies Connected Machines settings.
+- Keeps MCP sign-in retryable, removes unnecessary anonymous preflight, and expands the plugin marketplace.
+- Reduces live voice connection latency and updates workspace-switching visuals.
