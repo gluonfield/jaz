@@ -4,9 +4,9 @@ import { Button } from '@/components/ui/Button'
 import { useSystemPermissions } from '@/lib/systemPermissions'
 
 const ROWS: Record<SystemPermission, { detail: string; icon: LucideIcon; action: string }> = {
-  accessibility: { detail: 'Enable Jaz in System Settings to use apps for you', icon: MousePointerClick, action: 'Open Settings' },
-  screenRecording: { detail: 'Enable Jaz in System Settings; reopen Jaz if asked', icon: ScreenShare, action: 'Open Settings' },
-  microphone: { detail: 'Talk to jaz and dictate', icon: Mic, action: 'Allow' },
+  accessibility: { detail: 'Lets Jaz click and type in your apps', icon: MousePointerClick, action: 'Open Settings' },
+  screenRecording: { detail: 'Lets Jaz see your screen. Reopen Jaz if asked.', icon: ScreenShare, action: 'Open Settings' },
+  microphone: { detail: 'Talk to Jaz and dictate', icon: Mic, action: 'Allow' },
   notifications: { detail: 'Send a test to check notification delivery', icon: Bell, action: 'Send test' },
 }
 
@@ -34,18 +34,18 @@ export function SystemPermissionRows({ permissions }: { permissions: SystemPermi
         : checking ? 'Checking permission…' : undefined
     const hint = notification ? NOTIFICATION_DETAIL[state ?? 'needed'] : undefined
     return (
-      <div key={permission} className="flex min-h-[60px] items-center gap-3 px-3.5 py-2.5">
-        <Icon size={18} className="shrink-0 text-ink-2" />
+      <div key={permission} className="flex min-h-[60px] items-center gap-2.5 px-3 py-2.5">
+        <Icon size={16} className="mx-1 shrink-0 text-ink-2" />
         <div className="min-w-0 flex-1">
-          <p className="text-[13.5px] font-medium text-ink">{SYSTEM_PERMISSION_TITLES[permission]}</p>
+          <p className="text-[13px] font-medium text-ink">{SYSTEM_PERMISSION_TITLES[permission]}</p>
           <p className="text-[12px] text-ink-3" role={failed || error ? 'alert' : 'status'}>{waiting ? 'Waiting for macOS' : feedback ?? hint ?? DETAIL[state ?? 'needed'] ?? detail}</p>
         </div>
-        {error ? <Button onClick={() => void refresh()}>Try again</Button> : checking || waiting ? (
+        {error ? <Button size="sm" onClick={() => void refresh()}>Try again</Button> : checking || waiting ? (
           <LoaderCircle size={16} aria-label={waiting ? 'Waiting' : 'Checking'} className="shrink-0 animate-spin text-ink-3" />
         ) : state === 'unavailable' ? null : state === 'granted' ? (
-          <CircleCheck size={20} aria-label={notification ? 'Test sent' : 'Allowed'} className="shrink-0 text-ok" />
+          <CircleCheck size={16} aria-label={notification ? 'Test sent' : 'Allowed'} className="shrink-0 text-ok" />
         ) : (
-          <Button variant="primary" disabled={allow.isPending} onClick={() => allow.mutate(permission)}>{state === 'off' ? 'Open Settings' : action}</Button>
+          <Button variant="primary" size="sm" disabled={allow.isPending} onClick={() => allow.mutate(permission)}>{state === 'off' ? 'Open Settings' : action}</Button>
         )}
       </div>
     )

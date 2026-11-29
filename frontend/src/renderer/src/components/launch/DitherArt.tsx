@@ -15,7 +15,7 @@ import { useTheme } from '@/lib/theme'
 // dissolve paints only newly-appeared dots each frame (no full-canvas
 // repaints); the idle grain repaints only the handful of re-rolled cells per
 // tick.
-export type Silhouette = (g: OffscreenCanvasRenderingContext2D, w: number, h: number) => void
+type Silhouette = (g: OffscreenCanvasRenderingContext2D, w: number, h: number) => void
 
 // prettier-ignore
 const BAYER8 = [
@@ -97,55 +97,8 @@ function sample(draw: Silhouette, cols: number, rows: number, palette: Palette):
 
 const GRAIN_EPOCH_MS = 150
 
-// Where a dot of a new mark waits before it flies home, and when (0 to 1)
-// in the mark's entrance it sets off. The entrance is the mark's signature:
-// the order and the waiting place say what the step is about.
-export type Entrance = (x: number, y: number, cols: number, rows: number) => { x: number; y: number; at: number }
-
-// With an entrance, a new silhouette is built from the old one's dots: they
-// gather at the new mark's waiting places, then fly home in its entrance
-// order and overshoot a little. Spare old dots burst outward and fade; new
-// dots without an old one fade in where they wait.
-const MORPH_GATHER = 0.3
-const MORPH_SPREAD = 0.35
-const MORPH_FLIGHT = 0.4
-export const MORPH_SECONDS = MORPH_GATHER + MORPH_SPREAD + MORPH_FLIGHT
-
-const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2)
-const overshoot = (t: number) => 1 + 2.4 * (t - 1) ** 3 + 1.4 * (t - 1) ** 2
-
-const clamp01 = (t: number) => Math.min(1, Math.max(0, t))
-
-type Place = (d: Dot, x: number, y: number, alpha: number) => void
-
-// The morph as a painter of second `t`; it reports whether it is still moving.
-// Its last frame is the new art itself.
-function morph(from: Dot[], to: Dot[], enter: Entrance, cols: number, rows: number, place: Place) {
-  const old = from.filter((d) => !d.ambient).sort((a, b) => a.x - b.x)
-  const flights = to
-    .filter((d) => !d.ambient)
-    .map((d) => ({ d, wait: enter(d.x, d.y, cols, rows) }))
-    .sort((a, b) => a.wait.x - b.wait.x)
-    .map((f, i, all) => ({ ...f, source: old.length ? old[Math.floor((i * old.length) / all.length)] : undefined }))
-  const paired = new Set(flights.map((f) => f.source))
-  const spare = old.filter((d) => !paired.has(d))
-  const dust = to.filter((d) => d.ambient)
-  return (t: number) => {
-    const gather = easeInOut(clamp01(t / MORPH_GATHER))
-    for (const d of dust) place(d, d.x, d.y, d.alpha)
-    for (const d of spare) place(d, d.x + (d.x - cols / 2) * gather, d.y + (d.y - rows / 2) * gather, d.alpha * (1 - gather))
-    for (const { d, wait, source } of flights) {
-      const gathering = t < MORPH_GATHER
-      const [a, b] = gathering ? [source ?? wait, wait] : [wait, d]
-      const k = gathering ? gather : overshoot(clamp01((t - MORPH_GATHER - wait.at * MORPH_SPREAD) / MORPH_FLIGHT))
-      place(d, a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k, source ? d.alpha : d.alpha * gather)
-    }
-    return t < MORPH_SECONDS
-  }
-}
-
 // The canvas footprint in CSS pixels: `cols × rows` cells, less the trailing gap.
-export const ditherSize = (cols: number, rows: number, dot = 3, gap = 1) => ({
+const ditherSize = (cols: number, rows: number, dot = 3, gap = 1) => ({
   width: cols * (dot + gap) - gap,
   height: rows * (dot + gap) - gap,
 })
@@ -154,7 +107,7 @@ export const ditherSize = (cols: number, rows: number, dot = 3, gap = 1) => ({
 // where replaying the build would read as a blink.
 const BUILT_KEYS = new Set<string>()
 
-export function DitherArt({
+function DitherArt({
   draw,
   cols,
   rows,
@@ -164,7 +117,6 @@ export function DitherArt({
   waitForFonts = false,
   buildKey,
   label,
-  enter,
 }: {
   draw: Silhouette
   cols: number
@@ -175,10 +127,8 @@ export function DitherArt({
   waitForFonts?: boolean
   buildKey?: string
   label?: string
-  enter?: Entrance
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
-  const shown = useRef<{ draw: Silhouette; dots: Dot[] }>(undefined)
   const effects = useEffectsEnabled()
   const reduced = useReducedMotion()
   const animate = effects && !reduced
@@ -208,8 +158,6 @@ export function DitherArt({
       if (cancelled) return
       const palette = readPalette()
       const dots = sample(draw, cols, rows, palette)
-      const previous = shown.current
-      shown.current = { draw, dots }
 
       const paintDot = (d: Dot, color: string, alpha: number) => {
         ctx.clearRect(d.x * pitch, d.y * pitch, dot, dot)
@@ -218,14 +166,8 @@ export function DitherArt({
         ctx.fillRect(d.x * pitch, d.y * pitch, dot, dot)
       }
 
-      const place: Place = (d, x, y, alpha) => {
-        ctx.globalAlpha = alpha
-        ctx.fillStyle = d.color
-        ctx.fillRect(Math.round(x) * pitch, Math.round(y) * pitch, dot, dot)
-      }
-
       const paint = (list: Dot[]) => {
-        for (const d of list) place(d, d.x, d.y, d.alpha)
+        for (const d of list) paintDot(d, d.color, d.alpha)
         ctx.globalAlpha = 1
       }
 
@@ -273,13 +215,7 @@ export function DitherArt({
         frame(t0)
       }
 
-      if (enter && previous && previous.draw !== draw) {
-        const step = morph(previous.dots, dots, enter, cols, rows, place)
-        play((t) => {
-          ctx.clearRect(0, 0, width, height)
-          return step(t)
-        })
-      } else if (built) {
+      if (built) {
         paint(dots)
         settle()
       } else {
@@ -306,7 +242,7 @@ export function DitherArt({
       cancelAnimationFrame(raf)
       window.clearInterval(grainTimer)
     }
-  }, [animate, draw, enter, cols, rows, dot, gap, pitch, width, height, delay, waitForFonts, buildKey, resolved, color])
+  }, [animate, draw, cols, rows, dot, gap, pitch, width, height, delay, waitForFonts, buildKey, resolved, color])
 
   return (
     <canvas

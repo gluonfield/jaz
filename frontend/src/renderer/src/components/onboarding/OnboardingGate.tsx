@@ -1,11 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertCircle } from 'lucide-react'
-import { motion } from 'motion/react'
 import { type ReactNode, useEffect, useMemo, useState } from 'react'
+import { SYSTEM_PERMISSIONS } from '@shared/systemPermissions'
 import { HorizonBelow, HorizonStatus, useHorizonUp } from '@/components/launch/Horizon'
+import { SettingsCard } from '@/components/settings/SettingsCard'
+import { SystemPermissionRows } from '@/components/settings/SystemPermissionRows'
 import { useToast } from '@/components/ui/toast'
 import { authProviderLabel } from '@/lib/agentLabel'
-import { pluginsQuery } from '@/lib/api/plugins'
 import { completeOnboarding, onboardingQuery, onboardingStateQuery } from '@/lib/api/onboarding'
 import { cloneAgentSettings, compactKeys } from '@/lib/agentSettings'
 import { prepareACPAgent, startACPAuthLogin } from '@/lib/api/settings'
@@ -17,17 +18,12 @@ import { useACPLoginPolling } from '@/lib/hooks/useACPLoginPolling'
 import { selectableACPAgent } from '@/lib/agentRuntimes'
 import { keys } from '@/lib/query/keys'
 import { AgentList, agentReady } from './OnboardingAgents'
-import { ConnectionsList } from './OnboardingConnections'
-import { MemoryCard, OnboardingFooter, type SetupStep, slideRise } from './OnboardingParts'
-import { SystemPermissionRows } from '@/components/settings/SystemPermissionRows'
-import { hasSystemPermissions, useSystemPermissions } from '@/lib/systemPermissions'
-import { OnboardingStage } from './OnboardingStage'
 import { BotTeam } from './OnboardingBots'
-import { SETUP_STEPS, SLIDES, ThemeChoice, slideFooter } from './OnboardingSlides'
+import { ConnectionsList } from './OnboardingConnections'
+import { Personalize, STEPS, type SetupStep } from './OnboardingSlides'
+import { OnboardingFooter, OnboardingStage } from './OnboardingStage'
 
 const MEMORY_AGENT_PRIORITY = ['codex', 'claude', 'kimi', 'opencode', 'antigravity', 'grok']
-
-const STEPS = SETUP_STEPS.filter((step) => hasSystemPermissions || !SLIDES[step].permissions)
 
 // Granting Screen Recording makes macOS restart Jaz, so setup resumes on the
 // step it left.
@@ -97,7 +93,6 @@ function OnboardingScreen({
   const [draft, setDraft] = useState(() => draftFromStatus(status))
   const [acpKeysByAgent, setACPKeysByAgent] = useState<Record<string, string>>({})
   const [memoryEnabled, setMemoryEnabled] = useState(status.memory?.enabled ?? true)
-  const [memoryAgent, setMemoryAgent] = useState(status.memory?.agent ?? '')
   const onboardingProbes = useMemo(() => status.acp.filter((probe) => selectableACPAgent(probe.agent)), [status.acp])
   const adapterPreparing = onboardingProbes.some(
     (probe) =>
@@ -105,9 +100,6 @@ function OnboardingScreen({
       probe.managed_adapter?.state === 'downloading' ||
       probe.managed_tool?.state === 'downloading',
   )
-  // Only for the connections slide's action label; shares the list's cache.
-  const plugins = useQuery(pluginsQuery)
-  const anyConnected = (plugins.data ?? []).some((plugin) => plugin.auth?.connected)
 
   useEffect(() => {
     setDraft(draftFromStatus(status))
@@ -134,16 +126,11 @@ function OnboardingScreen({
   )
   const readyAgents = useMemo(() => new Set(readyAgentNames), [readyAgentNames])
   const canContinue = readyAgentNames.length > 0
-  const memoryReady = !memoryEnabled || memoryAgent.trim() !== ''
-  const position = STEPS.findIndex((value) => value === step)
+  const position = STEPS.indexOf(step)
 
   useEffect(() => {
     setMemoryEnabled(status.memory?.enabled ?? true)
   }, [status.memory?.enabled])
-
-  useEffect(() => {
-    setMemoryAgent((current) => preferredMemoryAgent(current || status.memory?.agent || '', readyAgentNames))
-  }, [readyAgentNames, status.memory?.agent])
 
   useEffect(() => {
     if (!canContinue && position > STEPS.indexOf('agents')) setStep('agents')
@@ -187,7 +174,7 @@ function OnboardingScreen({
         settings: next,
         memory: {
           enabled: memoryEnabled,
-          agent: memoryAgent.trim() || undefined,
+          agent: preferredMemoryAgent(status.memory?.agent ?? '', readyAgentNames) || undefined,
         },
         acp_keys: compactKeys(acpKeysByAgent),
         completed: true,
@@ -203,50 +190,26 @@ function OnboardingScreen({
     },
   })
 
-  const next = STEPS[position + 1]
-  const slide = SLIDES[step]
-  const permissions = slide.permissions
-  const { status: systemPermissions } = useSystemPermissions(Boolean(permissions))
-  const skippable =
-    step === 'connections' ? !anyConnected : (permissions?.every((permission) => systemPermissions?.[permission] !== 'granted') ?? false)
-  const footer = slideFooter(step, { canContinue, memoryReady, skippable })
+  const next = STEPS.at(position + 1)
 
   return (
     <OnboardingStage
       step={step}
-      progress={(position + 1) / STEPS.length}
-      mark={slide.mark}
       footer={
         <OnboardingFooter
-          position={position}
-          count={STEPS.length}
-          nextLabel={footer.nextLabel}
-          nextDisabled={footer.nextDisabled}
-          busy={!next && save.isPending}
+          nextLabel={next ? 'Continue' : 'Launch Jaz'}
+          nextDisabled={step === 'agents' && !canContinue}
+          busy={save.isPending}
           error={next ? undefined : save.error?.message}
-          onBack={() => setStep(STEPS[position - 1])}
+          onBack={position > 0 ? () => setStep(STEPS[position - 1]) : undefined}
           onNext={() => (next ? setStep(next) : save.mutate())}
         />
       }
     >
-      <motion.h1
-        variants={slideRise}
-        className="mt-6 text-balance text-center text-[22px] font-semibold tracking-tight text-ink"
-      >
-        {slide.title}
-      </motion.h1>
-      <motion.p
-        variants={slideRise}
-        className="mt-2 max-w-[360px] text-center text-pretty text-[13px] leading-relaxed text-ink-2"
-      >
-        {slide.subtitle}
-      </motion.p>
-
-      <motion.div variants={slideRise} className="mt-7 w-full">
-        {step === 'appearance' ? (
-          <ThemeChoice />
-        ) : step === 'agents' ? (
-          <AgentList
+      {step === 'appearance' ? (
+        <Personalize memory={memoryEnabled} onMemoryChange={setMemoryEnabled} />
+      ) : step === 'agents' ? (
+        <AgentList
             probes={onboardingProbes}
             remote={remote}
             acpKeysByAgent={acpKeysByAgent}
@@ -261,27 +224,15 @@ function OnboardingScreen({
             }}
             onAPIKeyChange={(agent, value) => setACPKeysByAgent((keys) => ({ ...keys, [agent]: value }))}
           />
-        ) : step === 'memory' ? (
-          <MemoryCard
-            enabled={memoryEnabled}
-            agent={memoryAgent}
-            agents={readyAgentNames}
-            onEnabledChange={setMemoryEnabled}
-            onAgentChange={setMemoryAgent}
-          />
-        ) : step === 'connections' ? (
-          <ConnectionsList />
-        ) : permissions ? (
-          <>
-            <div className="divide-y divide-border rounded-[14px] bg-surface">
-              <SystemPermissionRows permissions={permissions} />
-            </div>
-            <p className="mt-2.5 text-center text-[12px] text-ink-3">You can change these any time in Settings.</p>
-          </>
-        ) : (
-          <BotTeam />
-        )}
-      </motion.div>
+      ) : step === 'connections' ? (
+        <ConnectionsList />
+      ) : step === 'permissions' ? (
+        <SettingsCard className="divide-y divide-border">
+          <SystemPermissionRows permissions={[...SYSTEM_PERMISSIONS]} />
+        </SettingsCard>
+      ) : (
+        <BotTeam />
+      )}
     </OnboardingStage>
   )
 }
@@ -316,9 +267,7 @@ function OnboardingShell({ children, onDisconnect }: { children: ReactNode; onDi
           </button>
         ) : null}
       </div>
-      <main className="relative min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-5 pb-[52px]">
-        <div className="flex min-h-full w-full items-center justify-center py-6 md:py-10">{children}</div>
-      </main>
+      <main className="flex min-h-0 flex-1 items-center justify-center px-5 pb-[52px]">{children}</main>
     </div>
   )
 }

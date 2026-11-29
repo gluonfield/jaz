@@ -1,86 +1,75 @@
+import { LoaderCircle } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { type ReactNode, useRef } from 'react'
-import { DitherArt, MORPH_SECONDS, ditherSize } from '@/components/launch/DitherArt'
 import { useHorizon } from '@/components/launch/Horizon'
-import { useReducedEffectsMotion } from '@/lib/effectsMotion'
-import { type Mark, type SetupStep, onboardingEase, slideRise, slideStagger } from './OnboardingParts'
+import { Button } from '@/components/ui/Button'
+import { SLIDES, STEPS, type SetupStep } from './OnboardingSlides'
 
-const HERO = { cols: 104, rows: 34, delay: 0.2 }
-const HERO_SIZE = ditherSize(HERO.cols, HERO.rows)
-
-// A slide without a mark draws nothing, so the old mark's dots all burst away.
-const NO_MARK: Mark = { draw: () => {}, enter: (x, y) => ({ x, y, at: 0 }) }
-
-// The new slide starts rising in as the mark lands.
-const ARRIVAL = HERO.delay + MORPH_SECONDS - 0.2
-
-// Setup is one card, held by the launch stage's frame of light, which is lit
-// `progress` of the way round. A slide without a mark is its own picture, and
-// the card widens to hold it.
-// A step change plays in three acts while the mark and footer stay put: the
-// slide's copy and controls leave bottom-up, the old mark's dots rebuild the
-// next mark through its own entrance, then the new slide rises in under it.
-// The mark floats over the stage and each slide reserves its room, so
-// outgoing and incoming slides never stack the mark's height onto the wrong
-// content.
-const content = {
-  hidden: {},
-  show: { transition: { staggerChildren: 0.07, delayChildren: ARRIVAL } },
-  out: { transition: { staggerChildren: 0.035, staggerDirection: -1 } },
-}
-
-export function OnboardingStage({
-  step,
-  progress,
-  mark,
-  children,
-  footer,
-}: {
-  step: SetupStep
-  progress: number
-  mark?: Mark
-  children: ReactNode
-  footer: ReactNode
-}) {
-  const reduced = useReducedEffectsMotion()
-  const { draw, enter } = mark ?? NO_MARK
+// Setup is one card of one size, held by the launch stage's frame of light,
+// which is lit as far round as setup has got. Only the header and body change
+// with the step; a body taller than the card scrolls inside it.
+export function OnboardingStage({ step, children, footer }: { step: SetupStep; children: ReactNode; footer: ReactNode }) {
   const card = useRef<HTMLDivElement>(null)
-  useHorizon(card, progress)
+  const position = STEPS.indexOf(step) + 1
+  useHorizon(card, position / STEPS.length)
 
   return (
-    <motion.div
-      ref={card}
-      variants={slideStagger}
-      initial="hidden"
-      animate="show"
-      className={`relative flex min-h-[min(696px,calc(100vh-184px))] w-full flex-col items-center overflow-x-clip rounded-[22px] bg-bg px-7 pb-6 pt-7 transition-[max-width] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${mark ? 'max-w-[516px]' : 'max-w-[856px]'}`}
-    >
-      <motion.div
-        initial={false}
-        animate={{ opacity: mark ? 1 : 0 }}
-        transition={{ duration: 0.4, ease: onboardingEase, delay: mark ? 0 : ARRIVAL }}
-        className="pointer-events-none absolute inset-x-7 top-7 z-10"
-      >
-        <DitherArt draw={draw} enter={enter} cols={HERO.cols} rows={HERO.rows} delay={HERO.delay} buildKey="onboarding-hero" />
-      </motion.div>
-      <AnimatePresence mode="wait">
+    <div ref={card} className="flex h-full max-h-[440px] w-full max-w-[480px] flex-col overflow-hidden rounded-card bg-bg">
+      <AnimatePresence mode="wait" initial={false}>
         <motion.div
           key={step}
-          variants={reduced ? slideStagger : content}
-          initial="hidden"
-          animate="show"
-          exit="out"
-          className="flex w-full flex-col items-center"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.15, ease: 'easeOut' }}
+          className="flex min-h-0 flex-1 flex-col"
         >
-          {mark && (
-            <div className="w-full" style={{ maxWidth: HERO_SIZE.width, aspectRatio: `${HERO_SIZE.width} / ${HERO_SIZE.height}` }} />
-          )}
-          {children}
+          <header className="flex items-start gap-3 px-5 pb-3 pt-5">
+            <div className="min-w-0 flex-1">
+              <h1 className="text-sm font-semibold text-ink">{SLIDES[step].title}</h1>
+              <p className="mt-0.5 truncate text-[13px] text-ink-2">{SLIDES[step].subtitle}</p>
+            </div>
+            <p className="shrink-0 text-[12px] leading-5 tabular-nums text-ink-3">
+              {position} of {STEPS.length}
+            </p>
+          </header>
+          <div className="min-h-0 flex-1 overflow-y-auto px-5 py-1">{children}</div>
         </motion.div>
       </AnimatePresence>
-      <motion.div variants={slideRise} className="mt-auto w-full">
-        {footer}
-      </motion.div>
-    </motion.div>
+      {footer}
+    </div>
+  )
+}
+
+// Back on the left from the second step on, the one primary action on the
+// right: the same two anchors on every step.
+export function OnboardingFooter({
+  nextLabel,
+  nextDisabled,
+  busy,
+  error,
+  onBack,
+  onNext,
+}: {
+  nextLabel: string
+  nextDisabled: boolean
+  busy: boolean
+  error?: string
+  onBack?: () => void
+  onNext: () => void
+}) {
+  return (
+    <footer className="shrink-0 px-5 pb-4 pt-3">
+      {error ? <p role="alert" className="mb-2 text-pretty text-[12px] text-danger">{error}</p> : null}
+      <div className="flex items-center justify-between">
+        <Button variant="ghost" onClick={onBack} className={`-ml-3 ${onBack ? '' : 'invisible'}`}>
+          Back
+        </Button>
+        <Button variant="primary" disabled={nextDisabled || busy} onClick={onNext}>
+          {busy ? <LoaderCircle size={14} className="animate-spin" /> : null}
+          {nextLabel}
+        </Button>
+      </div>
+    </footer>
   )
 }
