@@ -95,7 +95,7 @@ export function UserBubble({
         </div>
       ) : null}
       {menu.pills}
-      {delivery ? <DeliveryStatus delivery={delivery} /> : <MessageActions text={text} createdAt={createdAt} onReply={menu.reply} onReact={menu.react} />}
+      {delivery ? <DeliveryStatus delivery={delivery} /> : <MessageActions button={menu.button} createdAt={createdAt} mine />}
       {menu.menu}
     </div>
   )

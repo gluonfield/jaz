@@ -123,10 +123,10 @@ const answered = botChat(
   [],
 ).entries
 const replies = [{ start: () => {}, jump: () => {} }, { jump: () => {} }, null].map((actions) => {
-  const seen = { anchors: [], replyButtons: 0, quote: '', quoteLeads: false }
+  const seen = { anchors: [], menuButtons: 0, quote: '', quoteLeads: false }
   new globalThis.HTMLRewriter()
     .on('[data-reply-anchor]', { element: (element) => void seen.anchors.push(element.getAttribute('data-reply-anchor')) })
-    .on('button[aria-label="Reply"]', { element: () => void seen.replyButtons++ })
+    .on('button[aria-label="Message actions"]', { element: () => void seen.menuButtons++ })
     // The quote is the one button named by its text.
     .on('button:not([aria-label])', {
       element: (element) => void (seen.quoteLeads = !element.hasAttribute('disabled')),
@@ -148,16 +148,15 @@ const reacted = botChat(
   [],
 ).entries
 const reactions = [() => {}, null].map((react) => {
-  const seen = { pills: [], reactButtons: 0 }
+  const pills = []
   new globalThis.HTMLRewriter()
-    .on('button[aria-pressed]', { element: (element) => void seen.pills.push(`${element.getAttribute('aria-label')} ${element.getAttribute('aria-pressed')} ${element.hasAttribute('disabled') ? 'shown' : 'toggles'}`) })
-    .on('button[aria-label="React"]', { element: () => void seen.reactButtons++ })
+    .on('button[aria-pressed]', { element: (element) => void pills.push(`${element.getAttribute('aria-label')} ${element.getAttribute('aria-pressed')} ${element.hasAttribute('disabled') ? 'shown' : 'toggles'}`) })
     .transform(renderToStaticMarkup(createElement(QueryClientProvider, { client },
       createElement(ReactionActions, { value: react },
         createElement(ChatLog, { entries: reacted, bots: [], named: false, working: [], ...history }),
       ),
     )))
-  return seen
+  return pills
 })
 client.clear()
 globalThis.postMessage({ attachments: html, mentions, delivery, replies, reactions })

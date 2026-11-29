@@ -257,7 +257,7 @@ test('a running assistant turn keeps message controls hidden until completion', 
     groupTurns: true,
     working: true,
   }))
-  const copies = (html) => html.match(/aria-label="Copy message as Markdown"/g)?.length ?? 0
+  const copies = (html) => html.match(/aria-label="Message actions"/g)?.length ?? 0
 
   const interim = acp({ at: 2, content: 'interim-narration' })
   const work = acp({ at: 3, tool_calls: [{ id: 'read', tool_name: 'read', title: 'Read a file' }] })

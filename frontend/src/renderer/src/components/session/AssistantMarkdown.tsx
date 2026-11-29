@@ -25,7 +25,7 @@ export function AssistantMarkdown({
       <MessageMarkdown text={text} />
       <PreviewSuggestions text={text} />
       {menu.pills}
-      {showCopy ? <MessageActions text={text} createdAt={createdAt} onReply={menu.reply} onReact={menu.react} /> : null}
+      {showCopy ? <MessageActions button={menu.button} createdAt={createdAt} /> : null}
       {menu.menu}
     </div>
   )

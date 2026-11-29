@@ -159,14 +159,14 @@ function UserEntry({ entry, mentions }: {
 }
 
 // One message, rounded like a messenger's: the person's own on the right in the
-// brand tint, a bot's on the left, with its actions and time beside it on hover
-// and its reactions under it. A narrow log drops the actions so they never
-// squeeze the message.
+// brand tint, a bot's on the left, with its menu button beside it, its time
+// there on hover and its reactions under it. A narrow log drops the time so it
+// never squeezes the message.
 const ChatBubble = memo(function ChatBubble({ text, at, mentions, status, anchor, reactions, mine = false }: {
   text: string
   at: string
   mentions: ReadonlyMap<string, string>
-  // Stands in the place of the actions and time.
+  // Stands in the place of the menu button and time.
   status?: ReactNode
   // The key a reply names this message by.
   anchor?: string
@@ -185,8 +185,8 @@ const ChatBubble = memo(function ChatBubble({ text, at, mentions, status, anchor
           <UserMessageMarkdown text={text} mentions={mentions} />
         </div>
         {status ?? (
-          <div className="shrink-0 whitespace-nowrap @max-xl:hidden">
-            <MessageActions text={text} createdAt={at} onReply={menu.reply} onReact={menu.react} />
+          <div className="shrink-0 whitespace-nowrap @max-xl:[&_time]:hidden">
+            <MessageActions button={menu.button} createdAt={at} mine={mine} />
           </div>
         )}
       </div>

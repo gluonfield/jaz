@@ -1,40 +1,15 @@
-import { Reply, SmilePlus } from 'lucide-react'
-import type { MouseEvent } from 'react'
-import { CopyToggleIcon } from '@/components/ui/CopyToggleIcon'
+import type { ReactNode } from 'react'
 import { hasTime, messageTime } from '@/lib/format/time'
-import { useCopyAction } from '@/lib/useCopyAction'
 
-// Neighbours sit 16px apart, so the hit area reaches 8px to each side and 12px
-// above and below.
-const ACTION = "group relative grid size-4 shrink-0 cursor-pointer place-items-center rounded transition-[color,transform] duration-150 before:absolute before:-inset-x-2 before:-inset-y-3 before:content-[''] hover:text-ink active:scale-[0.96]"
-
-export function MessageActions({ text, createdAt, onReply, onReact }: { text: string; createdAt?: string; onReply?: () => void; onReact?: (event: MouseEvent) => void }) {
-  const { copied, copy } = useCopyAction(text)
+// What sits with a message: the button that opens its menu, always there, and
+// the time it was sent while the pointer is on it. `mine` keeps the button at
+// the right, where the person's own messages end.
+export function MessageActions({ button, createdAt, mine = false }: { button: ReactNode; createdAt?: string; mine?: boolean }) {
   return (
-    <div className="pointer-events-none mt-0.5 flex items-center gap-4 text-[12px] text-ink-3 opacity-0 group-hover/message:pointer-events-auto group-hover/message:opacity-100 has-focus-visible:pointer-events-auto has-focus-visible:opacity-100 group-data-menu-open/message:pointer-events-auto group-data-menu-open/message:opacity-100">
-      {onReact ? (
-        <button type="button" aria-label="React" title="React" onClick={onReact} className={ACTION}>
-          <SmilePlus size={14} />
-        </button>
-      ) : null}
-      {onReply ? (
-        <button type="button" aria-label="Reply" title="Reply" onClick={onReply} className={ACTION}>
-          <Reply size={14} />
-        </button>
-      ) : null}
-      {text ? (
-        <button
-          type="button"
-          aria-label={copied ? 'Copied message as Markdown' : 'Copy message as Markdown'}
-          title={copied ? 'Copied' : 'Copy message as Markdown'}
-          onClick={() => void copy()}
-          className={ACTION}
-        >
-          <CopyToggleIcon copied={copied} />
-        </button>
-      ) : null}
+    <div className={`mt-0.5 flex items-center gap-3 text-[12px] text-ink-3 ${mine ? 'flex-row-reverse' : ''}`}>
+      {button}
       {hasTime(createdAt) ? (
-        <time dateTime={createdAt} title={new Date(createdAt).toLocaleString()}>
+        <time dateTime={createdAt} title={new Date(createdAt).toLocaleString()} className="opacity-0 transition-opacity duration-150 group-hover/message:opacity-100">
           {messageTime(createdAt)}
         </time>
       ) : null}

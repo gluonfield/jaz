@@ -34,15 +34,15 @@ test('a send waiting on the server says so beside its message, adding no line; a
   })
 })
 
-test('a bot chat offers Reply on each message where the thread takes replies, and a reply shows the message it answers', async () => {
+test('a bot chat keeps a menu button on each message whatever the thread takes, and a reply shows the message it answers', async () => {
   const [open, readOnly, none] = (await rendered).replies
-  expect(open).toEqual({ anchors: ['ebot-1:7', 'm4'], replyButtons: 2, quote: 'In reply toHere is the draft', quoteLeads: true })
-  expect(readOnly).toEqual({ ...open, replyButtons: 0 })
-  expect(none).toEqual({ ...open, replyButtons: 0, quoteLeads: false })
+  expect(open).toEqual({ anchors: ['ebot-1:7', 'm4'], menuButtons: 2, quote: 'In reply toHere is the draft', quoteLeads: true })
+  expect(readOnly).toEqual(open)
+  expect(none).toEqual({ ...open, quoteLeads: false })
 })
 
 test('a bot chat shows each message\'s reactions, and lets the reader change them only where the thread takes reactions', async () => {
   const [open, closed] = (await rendered).reactions
-  expect(open).toEqual({ pills: ['❤️ 1 true toggles', '🚀 3 false toggles', '👍 1 true toggles'], reactButtons: 2 })
-  expect(closed).toEqual({ pills: ['❤️ 1 true shown', '🚀 3 false shown', '👍 1 true shown'], reactButtons: 0 })
+  expect(open).toEqual(['❤️ 1 true toggles', '🚀 3 false toggles', '👍 1 true toggles'])
+  expect(closed).toEqual(['❤️ 1 true shown', '🚀 3 false shown', '👍 1 true shown'])
 })

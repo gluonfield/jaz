@@ -117,20 +117,23 @@ export function Popover({
   )
 }
 
-// Like Popover, but anchored to a cursor point and kept inside the viewport,
-// also as its content grows.
+// Like Popover, but anchored to a point and kept inside the viewport, also as
+// its content grows. The point is the menu's top left corner, or with `align`
+// 'end' its top right.
 export function ContextMenu({
   point,
+  align = 'start',
   onClose,
   children,
 }: {
   point: { x: number; y: number }
+  align?: 'start' | 'end'
   onClose: () => void
   children: ReactNode
 }) {
   const ref = useRef<HTMLDivElement>(null)
   const reducedMotion = useReducedMotion()
-  const [pos, setPos] = useState(point)
+  const [pos, setPos] = useState<{ top: number; left?: number; right?: number }>({ top: point.y, left: point.x })
 
   useLayoutEffect(() => {
     const el = ref.current
@@ -140,15 +143,17 @@ export function ContextMenu({
       const vp = layoutViewport()
       const p = layoutPoint(point.x, point.y)
       const margin = 8
-      const x = Math.max(margin, Math.min(p.x, vp.width - width - margin))
-      const y = Math.max(margin, Math.min(p.y, vp.height - height - margin))
-      setPos((pos) => (pos.x === x && pos.y === y ? pos : { x, y }))
+      const top = Math.max(margin, Math.min(p.y, vp.height - height - margin))
+      // How far the menu's anchored edge sits from the viewport edge on its side.
+      const inset = Math.max(margin, Math.min(align === 'end' ? vp.width - p.x : p.x, vp.width - width - margin))
+      const next = align === 'end' ? { top, right: inset } : { top, left: inset }
+      setPos((pos) => (pos.top === next.top && pos.left === next.left && pos.right === next.right ? pos : next))
     }
     fit()
     const resized = new ResizeObserver(fit)
     resized.observe(el)
     return () => resized.disconnect()
-  }, [point])
+  }, [point, align])
 
   useEffect(() => {
     const onOutside = (e: Event) => {
@@ -181,7 +186,7 @@ export function ContextMenu({
       initial={{ opacity: 0, scale: reducedMotion ? 1 : 0.96 }}
       animate={{ opacity: 1, scale: 1 }}
       transition={{ duration: 0.12, ease: 'easeOut' }}
-      style={{ position: 'fixed', top: pos.y, left: pos.x, zIndex: 'var(--z-modal)' }}
+      style={{ position: 'fixed', ...pos, zIndex: 'var(--z-modal)' }}
       className={menuPanelClass}
     >
       {children}
