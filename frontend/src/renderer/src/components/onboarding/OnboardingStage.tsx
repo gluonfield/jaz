@@ -38,10 +38,7 @@ export function OnboardingStage({
           <LoaderCircle size={24} className="animate-spin" />
         </div>
       ) : null}
-      <div
-        inert={launching}
-        className={`flex h-full flex-col justify-center transition-opacity duration-200 ${launching ? 'opacity-0' : ''}`}
-      >
+      <div inert={launching} className="flex h-full flex-col justify-center transition-opacity duration-200 inert:opacity-0">
         <div className="relative h-14 shrink-0">
           <div className="relative mx-auto h-full w-(--column) overflow-hidden">
             <motion.h1

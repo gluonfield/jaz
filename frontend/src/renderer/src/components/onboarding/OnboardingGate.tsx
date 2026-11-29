@@ -203,7 +203,7 @@ function OnboardingScreen({
   return (
     <OnboardingStage
       step={step}
-      launching={save.isPending || save.isSuccess}
+      launching={save.isPending}
       footer={
         <OnboardingFooter
           nextLabel={next ? 'Continue' : 'Launch'}
