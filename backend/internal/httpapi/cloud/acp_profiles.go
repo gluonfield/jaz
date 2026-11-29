@@ -5,10 +5,11 @@ import (
 	"io"
 	"net/http"
 
+	"github.com/wins/jaz/backend/internal/cloudsync"
 	"github.com/wins/jaz/backend/internal/httpapi"
 )
 
-const WorkspaceHeader = "X-Jaz-Cloud-Workspace"
+const WorkspaceHeader = cloudsync.WorkspaceHeader
 
 func (h *Handler) ACPProfiles(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")

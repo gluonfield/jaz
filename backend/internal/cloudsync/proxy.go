@@ -77,6 +77,10 @@ func cloudSessionRejected(w http.ResponseWriter, resp *http.Response) bool {
 	return true
 }
 
+// WorkspaceHeader names the workspace a client request was made for, so a
+// request is refused once another workspace is active instead of reaching it.
+const WorkspaceHeader = "X-Jaz-Cloud-Workspace"
+
 type preparedProxy struct {
 	acc       storage.CloudAccount
 	cleanPath string
@@ -127,6 +131,10 @@ func (s *Service) prepareProxy(w http.ResponseWriter, r *http.Request, sse bool)
 	acc, err := s.activeAuthedAccount()
 	if err != nil {
 		writeProxyJSONError(w, http.StatusUnauthorized, err.Error())
+		return nil, true
+	}
+	if expected := r.Header.Get(WorkspaceHeader); expected != "" && expected != acc.ID {
+		writeProxyJSONError(w, http.StatusConflict, ErrWorkspaceChanged.Error())
 		return nil, true
 	}
 	target := acc.BaseURL + cleanPath

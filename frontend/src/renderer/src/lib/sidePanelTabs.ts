@@ -96,6 +96,10 @@ export function publishedAppTab(app: PublishedAppRef): PublishedAppTab {
   return { id: `published-app:${app.id}`, kind: 'published-app', app: { id: app.id, title: app.title } }
 }
 
+export function environmentTab(environmentId: string): Extract<SidePanelTab, { kind: 'environment' }> {
+  return { id: 'environment', kind: 'environment', environmentId }
+}
+
 export function pluginViewTab(view: PluginView): Extract<SidePanelTab, { kind: 'view' }> {
   return { id: pluginViewId(view), kind: 'view', view: view.reference ? { ...view, widget_code: '' } : view }
 }

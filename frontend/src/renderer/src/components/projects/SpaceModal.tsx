@@ -1,14 +1,13 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Lock, Trash2, UserCheck, Users } from 'lucide-react'
 import { useState } from 'react'
 import { GitHubRepoField } from '@/components/cloud/GitHubRepoPicker'
 import { MemberPicker, type PickedMember } from '@/components/cloud/MemberPicker'
+import { ProjectEnvironmentField, useProjectEnvironment } from '@/components/environments/ProjectEnvironment'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
 import { Modal } from '@/components/ui/Modal'
-import { Select } from '@/components/ui/Select'
 import { useToast } from '@/components/ui/toast'
-import { environmentsQuery } from '@/lib/api/cloudEnvironments'
 import {
   createSpace,
   deleteSpace,
@@ -17,7 +16,6 @@ import {
   type CloudSpace,
   type SpaceVisibility,
 } from '@/lib/api/cloudSpaces'
-import { DEFAULT_ENVIRONMENT_NAME, environmentFitsSpace, startableEnvironments } from '@/lib/cloudEnvironments'
 import { useCloudSession, useIsCloudViewer } from '@/lib/cloudSession'
 import { invalidateSessionLists } from '@/lib/query/invalidate'
 import { keys } from '@/lib/query/keys'
@@ -84,18 +82,7 @@ export function SpaceModal({
     initialSelectedMembers(space),
   )
   const [defaultGitRepos, setDefaultGitRepos] = useState(() => spaceDefaultGitRepos(space))
-  const environmentsAvailable = cloud.capabilities.cloud_environments === true
-  const environments = useQuery({ ...environmentsQuery, enabled: environmentsAvailable })
-  const [chosenEnvironmentId, setChosenEnvironmentId] = useState(space?.default_environment_id ?? '')
-  const environmentOptions = [
-    { value: '', label: DEFAULT_ENVIRONMENT_NAME },
-    ...startableEnvironments(environments.data ?? [])
-      .filter((environment) => environmentFitsSpace(environment, { visibility }))
-      .map(({ id, name }) => ({ value: id, label: name })),
-  ]
-  // An environment that stopped fitting the project's access falls back to Default.
-  const environmentId = environmentOptions.some((option) => option.value === chosenEnvironmentId) ? chosenEnvironmentId : ''
-  const environmentInput = environmentsAvailable && !environments.isPending ? { default_environment_id: environmentId } : {}
+  const environment = useProjectEnvironment(visibility, space?.default_environment_id)
   const [confirmDelete, setConfirmDelete] = useState(false)
 
   const save = useMutation({
@@ -108,7 +95,7 @@ export function SpaceModal({
           visibility,
           member_user_ids: visibility === 'selected' ? selectedMembers.map((m) => m.user_id) : [],
           default_git_repos: defaultGitRepos,
-          ...environmentInput,
+          ...environment.input,
         })
       }
       return createSpace({
@@ -118,7 +105,7 @@ export function SpaceModal({
           ? { member_user_ids: selectedMembers.map((m) => m.user_id) }
           : {}),
         default_git_repos: defaultGitRepos,
-        ...environmentInput,
+        ...environment.input,
       })
     },
     onSuccess: (saved) => {
@@ -288,24 +275,8 @@ export function SpaceModal({
             </div>
           ) : null}
 
-          {environmentsAvailable ? (
-            <div>
-              <div className="flex items-center gap-3">
-                <span className="min-w-0 flex-1 text-[12px] font-medium text-ink-2">Environment</span>
-                <Select
-                  aria-label="Project environment"
-                  value={environmentId}
-                  options={environmentOptions}
-                  disabled={!canEdit || save.isPending}
-                  onChange={setChosenEnvironmentId}
-                />
-              </div>
-              {environmentId ? (
-                <p className="mt-1.5 text-[12px] text-ink-3">New chats in this project start in this environment, with its repositories.</p>
-              ) : null}
-            </div>
-          ) : null}
-          {environmentId ? null : (
+          {environment.field ? <ProjectEnvironmentField {...environment.field} disabled={!canEdit || save.isPending} /> : null}
+          {environment.id ? null : (
             <GitHubRepoField
               value={defaultGitRepos}
               disabled={!canEdit || save.isPending}

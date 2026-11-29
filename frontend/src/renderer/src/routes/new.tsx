@@ -2,8 +2,7 @@ import type { CloudGitRepoSpec } from '@/lib/api/cloudThreadRepos'
 import { createFileRoute, useLocation, useNavigate } from '@tanstack/react-router'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { ThreadRepoPicker } from '@/components/cloud/GitHubRepoPicker'
-import { EnvironmentsModal } from '@/components/environments/EnvironmentsModal'
-import { useEnvironmentSetup } from '@/components/environments/useEnvironmentSetup'
+import { useThreadEnvironment } from '@/components/environments/useThreadEnvironment'
 import { ExecutionLocationPicker, type ExecutionLocation } from '@/components/home/ExecutionLocationPicker'
 import { NewSessionHome } from '@/components/home/NewSessionHome'
 import { NewThreadOptions } from '@/components/home/NewThreadOptions'
@@ -19,7 +18,6 @@ import { FastModeOption } from '@/components/session/NativeModelOptions'
 import { TaskWorkspaceControl } from '@/components/session/TaskWorkspaceControl'
 import { useToast } from '@/components/ui/toast'
 import { ApiError } from '@/lib/api/client'
-import { environmentsQuery } from '@/lib/api/cloudEnvironments'
 import { spaceDefaultGitRepos, spacesQuery } from '@/lib/api/cloudSpaces'
 import { useCloudMachinesQuery } from '@/lib/hooks/useCloudCatalogQueries'
 import { isSpendCapError } from '@/lib/api/cloudUsage'
@@ -27,7 +25,6 @@ import { voiceAvailableQuery } from '@/lib/api/liveVoice'
 import { isMachineBridgeUnavailable, machineBridgeQuery } from '@/lib/api/machineBridge'
 import { createSession, projectsQuery } from '@/lib/api/sessions'
 import { acpAgentSupportsGoal } from '@/lib/agentRuntimes'
-import { resolveThreadEnvironment, startableEnvironments } from '@/lib/cloudEnvironments'
 import { isCloudViewerRole, useCloudCatalogScope, useCloudSession, useIsCloudOnly } from '@/lib/cloudSession'
 import { isLocalBackendUrl, useConnection } from '@/lib/connection'
 import { useIsMobile } from '@/lib/hooks/useIsMobile'
@@ -90,8 +87,6 @@ function NewSessionPage() {
 
   const { account } = useCloudCatalogScope()
   const [execution, setExecution] = useState<{ account: string; location: ExecutionLocation; environmentId?: string }>()
-  const [managingEnvironments, setManagingEnvironments] = useState(false)
-  const environmentSetup = useEnvironmentSetup()
   const localDevice = useQuery({
     ...machineBridgeQuery,
     enabled: cloud.active && canRunHere,
@@ -116,8 +111,6 @@ function NewSessionPage() {
 
   const voiceAvailable = useQuery({ ...voiceAvailableQuery, enabled: !cloudOnly && !targetIsCloud }).data
   const spaces = useQuery({ ...spacesQuery, enabled: targetIsCloud && cloud.active })
-  const environmentsAvailable = cloud.active && !isViewer && cloud.capabilities.cloud_environments === true
-  const environments = useQuery({ ...environmentsQuery, enabled: environmentsAvailable })
   const controls = useNewThreadControls(effectiveLocation)
   const incomingPrompt = useLocation({ select: (loc) => loc.state.newThreadPrompt })
   const { setDraft } = useComposerDraft({ storageKey: NEW_SESSION_DRAFT_KEY })
@@ -165,7 +158,11 @@ function NewSessionPage() {
   }, [cloud.active, cloud.activeWorkspaceId, search.space])
 
   const selectedSpace = spaceId ? spaces.data?.find((item) => item.id === spaceId) : undefined
-  const environment = resolveThreadEnvironment(environments.data ?? [], chosen?.environmentId ?? search.environment, selectedSpace)
+  const { environment, choices: environmentChoices, modal: environmentsModal } = useThreadEnvironment(
+    cloud.active && !isViewer && cloud.capabilities.cloud_environments === true,
+    chosen?.environmentId ?? search.environment,
+    selectedSpace,
+  )
   const gitRepos = repoOverride ?? environment.repos ?? spaceDefaultGitRepos(selectedSpace)
 
   const handleStart = async (text?: string, options: SendMessageOptions = {}, fromApp = false) => {
@@ -300,13 +297,7 @@ function NewSessionPage() {
           location={effectiveLocation}
           localAvailable={canRunHere}
           machines={machines}
-          environments={environmentsAvailable ? {
-            items: startableEnvironments(environments.data ?? []),
-            current: environment,
-            space: selectedSpace,
-            onCreate: () => environmentSetup.mutate(undefined),
-            onManage: () => setManagingEnvironments(true),
-          } : undefined}
+          environments={environmentChoices}
           onChange={(location, environmentId) => {
             setExecution({ account, location, environmentId })
             if (environmentId) setRepoOverride(undefined)
@@ -367,7 +358,7 @@ function NewSessionPage() {
           {setupControls}
         </NewThreadOptions>
       ) : null}
-      {managingEnvironments ? <EnvironmentsModal onClose={() => setManagingEnvironments(false)} /> : null}
+      {environmentsModal}
       <NewSessionHome
         creating={creating}
         disabled={readOnly || !runtimeAvailable || (!targetIsCloud && !workspaceReady)}

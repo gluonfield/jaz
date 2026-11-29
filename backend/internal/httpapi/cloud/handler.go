@@ -331,10 +331,6 @@ func (h *Handler) proxyJSON(
 }
 
 func (h *Handler) Proxy(w http.ResponseWriter, r *http.Request) {
-	if expected := r.Header.Get(WorkspaceHeader); expected != "" && expected != h.service.ActiveWorkspaceID() {
-		WriteError(w, cloudsync.ErrWorkspaceChanged)
-		return
-	}
 	if !h.service.ProxyActiveWorkspace(w, r) {
 		WriteError(w, cloudsync.ErrNotConnected)
 	}

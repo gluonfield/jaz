@@ -70,18 +70,22 @@ export interface EnvironmentStatus {
   detail?: string
 }
 
+type PublishState = Pick<CloudEnvironmentDetail, 'publish' | 'published_version'> & { revision?: number }
+
+// The latest publish is the draft as it stands. The list has no draft
+// revision to compare, so a published environment counts as current there.
+export function publishedAsDrafted({ publish, revision }: PublishState): boolean {
+  return publish?.status === 'published' && (revision === undefined || publish.revision === revision)
+}
+
 // One line for the editor footer and the environments list.
-export function environmentStatus(
-  environment: Pick<CloudEnvironmentDetail, 'publish' | 'published_version'> & { revision?: number },
-  unsaved = false,
-): EnvironmentStatus {
+export function environmentStatus(environment: PublishState, unsaved = false): EnvironmentStatus {
   const { publish } = environment
   if (publish?.status === 'preparing') return { tone: 'working', label: publish.stage === 'queued' ? 'Queued' : 'Preparing' }
   if (unsaved) return { tone: 'idle', label: 'Unsaved changes' }
   if (publish?.status === 'failed') return { tone: 'danger', label: 'Preparation failed', detail: publish.error }
   if (environment.published_version === undefined) return { tone: 'idle', label: 'Draft' }
-  const current = environment.revision === undefined || publish?.revision === environment.revision
-  return current ? { tone: 'ok', label: 'Published' } : { tone: 'idle', label: 'Published, with unpublished changes' }
+  return publishedAsDrafted(environment) ? { tone: 'ok', label: 'Published' } : { tone: 'idle', label: 'Published, with unpublished changes' }
 }
 
 // Reads a host out of whatever URL or host the user pasted.

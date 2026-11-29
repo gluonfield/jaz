@@ -14,7 +14,7 @@ import { SidebarVisibility } from '@/lib/sidebar'
 import type { PluginView } from '@/lib/api/types'
 import type { MCPAppThread } from '@/lib/mcpAppThread'
 import type { ArtifactInput } from '@/lib/artifacts'
-import { OVERVIEW_PANEL_WIDTH, artifactTab, publishedAppTab, sidePanelTabs, pluginViewTab, refreshPluginTabs, type NewSidePanelTab, type PanelPresentation, type PublishedAppRef, type SidePanelMode, type SidePanelTab, type SidePanelTabs } from '@/lib/sidePanelTabs'
+import { OVERVIEW_PANEL_WIDTH, artifactTab, environmentTab, publishedAppTab, sidePanelTabs, pluginViewTab, refreshPluginTabs, type NewSidePanelTab, type PanelPresentation, type PublishedAppRef, type SidePanelMode, type SidePanelTab, type SidePanelTabs } from '@/lib/sidePanelTabs'
 
 const PANEL_MIN_THREAD_WIDTH = 360
 
@@ -100,18 +100,19 @@ export function useSidePanelState(sessionId: string, { sideChatAvailable = false
     setMode('tabs')
     setOpen(true)
   }, [setSidebarOpen])
+  // Tabs the thread itself brings; they open the panel on a first visit only.
+  const restoreTabs = useCallback((restored: SidePanelTab[]) => {
+    dispatch({ type: 'restore', tabs: restored })
+    if (!initialPanel.current) showTabs()
+  }, [showTabs])
   useEffect(() => {
     if (!pluginViews || restoredViews.current) return
     restoredViews.current = true
-    if (!pluginViews.length) return
-    dispatch({ type: 'restore', tabs: pluginViews.map(pluginViewTab) })
-    if (!initialPanel.current) showTabs()
-  }, [pluginViews, showTabs])
+    if (pluginViews.length) restoreTabs(pluginViews.map(pluginViewTab))
+  }, [pluginViews, restoreTabs])
   useEffect(() => {
-    if (!environmentId) return
-    dispatch({ type: 'restore', tabs: [{ id: 'environment', kind: 'environment', environmentId }] })
-    if (!initialPanel.current) showTabs()
-  }, [environmentId, showTabs])
+    if (environmentId) restoreTabs([environmentTab(environmentId)])
+  }, [environmentId, restoreTabs])
   const toggleMode = useCallback((next: SidePanelMode) => {
     if (open && mode === next) {
       setOpen(false)
