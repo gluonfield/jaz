@@ -106,5 +106,38 @@ await router.load()
 const mentions = renderToStaticMarkup(createElement(QueryClientProvider, { client },
   createElement(RouterProvider, { router }),
 ))
+// A bot's message and the person's reply to it, as the thread lets replies
+// start, lets them only be followed, or knows nothing of them.
+const { ReplyActions } = await import('@/components/session/Reply')
+const answered = botChat(
+  [{
+    seq: 4,
+    role: 'user',
+    from_user: true,
+    content: 'Shorter please',
+    created_at: '2026-10-06T09:02:00Z',
+    blocks: [{ type: 'reply', id: 'ebot-1:7', role: 'assistant', text: 'Here is the **draft**' }, { type: 'text', text: 'Shorter please' }],
+  }],
+  [{ seq: 7, session_id: 'bot-1', type: 'room_message', at: '2026-10-06T09:01:00Z', room_message: { speaker: 'bot', bot_id: 'bot-1', name: 'Bot', text: 'Here is the **draft**' } }],
+  self,
+  [],
+).entries
+const replies = [{ start: () => {}, jump: () => {} }, { jump: () => {} }, null].map((actions) => {
+  const seen = { anchors: [], replyButtons: 0, quote: '', quoteLeads: false }
+  new globalThis.HTMLRewriter()
+    .on('[data-reply-anchor]', { element: (element) => void seen.anchors.push(element.getAttribute('data-reply-anchor')) })
+    .on('button[aria-label="Reply"]', { element: () => void seen.replyButtons++ })
+    // The quote is the one button named by its text.
+    .on('button:not([aria-label])', {
+      element: (element) => void (seen.quoteLeads = !element.hasAttribute('disabled')),
+      text: (chunk) => void (seen.quote += chunk.text),
+    })
+    .transform(renderToStaticMarkup(createElement(QueryClientProvider, { client },
+      createElement(ReplyActions, { value: actions },
+        createElement(ChatLog, { entries: answered, bots: [], named: false, working: [], ...history }),
+      ),
+    )))
+  return seen
+})
 client.clear()
-globalThis.postMessage({ attachments: html, mentions, delivery })
+globalThis.postMessage({ attachments: html, mentions, delivery, replies })

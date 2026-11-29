@@ -2,7 +2,7 @@ import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { notifyComposerDraft, subscribeComposerDraft } from '@/components/session/composerDraftChanges'
 import type { Attachment } from '@/lib/api/types'
 import { browserAnnotationFromUnknown, normalizeBrowserAnnotation } from '@/lib/messageContext'
-import type { BrowserAnnotation, ComposerContext } from '@/lib/sendMessage'
+import type { BrowserAnnotation, ComposerContext, ReplyTarget } from '@/lib/sendMessage'
 import type { ComposerDraftStorage } from './useComposerDraft'
 
 function contextStore(kind: ComposerDraftStorage): Storage {
@@ -23,6 +23,12 @@ function storedContext(value: unknown): ComposerContext | null {
   const id = typeof raw.id === 'string' ? raw.id : ''
   const type = typeof raw.type === 'string' ? raw.type : ''
   if (!id) return null
+  if (type === 'reply') {
+    const { anchor, role, text } = raw
+    return typeof anchor === 'string' && typeof text === 'string' && (role === 'user' || role === 'assistant')
+      ? { id, type, anchor, role, text }
+      : null
+  }
   if (type === 'selection') {
     const text = typeof raw.text === 'string' ? raw.text.trim() : ''
     if (!text) return null
@@ -100,6 +106,7 @@ function persistedContext(context: ComposerContext): ComposerContext | null {
     return { id: context.id, type: 'selection', text, comment: context.comment?.trim() || undefined }
   }
   if (context.type === 'canvas' || context.type === 'app') return null
+  if (context.type === 'reply') return context
   const annotation = normalizeBrowserAnnotation(context.browser_annotation)
   if (!annotation) return null
   const screenshotAttachmentID =
@@ -171,9 +178,18 @@ export function useComposerContexts({
     ])
   }, [commitContexts, disabled])
 
+  // A message answers one other: a new reply takes the place of the last.
+  const setReply = useCallback((target: ReplyTarget) => {
+    if (disabled) return
+    commitContexts([
+      ...contextsRef.current.filter((context) => context.type !== 'reply'),
+      { id: crypto.randomUUID(), type: 'reply', ...target },
+    ])
+  }, [commitContexts, disabled])
+
   const removeContext = useCallback((id: string) => {
     commitContexts(contextsRef.current.filter((context) => context.id !== id))
   }, [commitContexts])
 
-  return { contexts, addSelection, addBrowserAnnotation, removeContext, replaceContexts: commitContexts }
+  return { contexts, addSelection, addBrowserAnnotation, setReply, removeContext, replaceContexts: commitContexts }
 }

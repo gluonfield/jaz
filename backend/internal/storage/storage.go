@@ -58,6 +58,7 @@ const (
 	BlockTypeAttachment        = "attachment"
 	BlockTypeQuote             = "quote"
 	BlockTypeBrowserAnnotation = "browser_annotation"
+	BlockTypeReply             = "reply"
 )
 
 func SessionStatusForACPState(state, stopReason string) string {
@@ -402,6 +403,7 @@ func SessionAttentionAt(session Session) time.Time {
 
 type Block struct {
 	Type       string      `json:"type"`
+	Role       string      `json:"role,omitempty"`
 	Text       string      `json:"text,omitempty"`
 	Comment    string      `json:"comment,omitempty"`
 	ID         string      `json:"id,omitempty"`

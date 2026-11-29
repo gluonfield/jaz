@@ -46,6 +46,36 @@ func TestAppendUserMessageWithSelectionContextPersists(t *testing.T) {
 	}
 }
 
+// A reply keeps the message it answers beside the person's own words, which
+// stay clean of it.
+func TestAppendUserMessageKeepsTheMessageItAnswers(t *testing.T) {
+	store, err := New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	session, err := store.CreateSession(storage.CreateSession{Slug: "reply-context"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	reply := storage.MessageContext{Type: storage.ContextTypeReply, ID: "m12", Role: "assistant", Text: "Here is the draft"}
+	if err := storage.AppendUserMessage(store, session.ID, "make it shorter", []storage.MessageContext{reply}, nil, true); err != nil {
+		t.Fatal(err)
+	}
+
+	records, err := store.LoadMessageRecords(session.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(records) != 1 || records[0].Content != "make it shorter" {
+		t.Fatalf("records = %#v", records)
+	}
+	want := storage.Block{Type: storage.BlockTypeReply, ID: "m12", Role: "assistant", Text: "Here is the draft"}
+	if got := records[0].Blocks[0]; got.Type != want.Type || got.ID != want.ID || got.Role != want.Role || got.Text != want.Text {
+		t.Fatalf("reply block = %#v, want %#v", got, want)
+	}
+}
+
 // A rewritten transcript, as an agent's snapshot after its turn, keeps who
 // wrote each stored message: an agent's message never turns into the user's.
 func TestSavedTranscriptKeepsWhichMessagesAnAgentWrote(t *testing.T) {

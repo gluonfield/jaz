@@ -1,6 +1,8 @@
 import type { ACPPermission, Attachment, Bot, BotActivityEvent, BotAvatar, BotColor, BotFileName, BotOwed, BotOwedThread, BotShape, BotThreadActivity, ChatMessage, MCPAppEvent, MCPEntrypoint, MessageDelivery, SessionEvent } from '@/lib/api/types'
+import type { ReplyTarget } from '@/lib/messageContext'
 import { messageText } from '@/lib/messageText'
 import { isPresentedApp } from '@/lib/mcpApps'
+import { eventAnchor, messageAnchor, messageReply } from '@/lib/reply'
 import { hasPermissionSurface } from '@/lib/sessionPermissions'
 import { type SpawnedThreadView, threadRunning } from '@/lib/spawnedThreads'
 
@@ -242,8 +244,10 @@ export function botAvatars(bot: Bot, bots: Bot[]): BotAvatar[] {
   return members.length ? members : [bot.avatar]
 }
 
-export type ChatEntry = { seq?: number } & (
-  | { kind: 'user'; key: string; at: string; text: string; attachments?: Attachment[]; attachmentSessionId?: string; delivery?: MessageDelivery }
+// `anchor` is the key a reply names a message by; `reply` the earlier message a
+// sent one answers.
+export type ChatEntry = { seq?: number; anchor?: string } & (
+  | { kind: 'user'; key: string; at: string; text: string; attachments?: Attachment[]; attachmentSessionId?: string; delivery?: MessageDelivery; reply?: ReplyTarget }
   | { kind: 'bot'; key: string; at: string; botId?: string; name: string; text: string }
   | { kind: 'activity'; key: string; at: string; event: SessionEvent }
   | { kind: 'app'; key: string; at: string; app: MCPAppEvent }
@@ -301,6 +305,8 @@ export function botChat(
         attachments: message.blocks?.filter((block) => block.type === 'attachment'),
         attachmentSessionId: self.id,
         delivery: message.delivery,
+        anchor: messageAnchor(message),
+        reply: messageReply(message),
       })
       turn = { at, user: true }
       continue
@@ -312,8 +318,9 @@ export function botChat(
       turn = activity ? { at, user: false, activity } : { at, user: true }
     }
     if (room) {
-      if (room.speaker === 'user') entries.push({ kind: 'user', key, at, seq: event.seq, text: room.text, attachments: room.attachments, attachmentSessionId: self.id })
-      else entries.push({ kind: 'bot', key, at, seq: event.seq, botId: room.bot_id, name: room.name, text: room.text })
+      const anchor = eventAnchor(event)
+      if (room.speaker === 'user') entries.push({ kind: 'user', key, at, seq: event.seq, anchor, text: room.text, attachments: room.attachments, attachmentSessionId: self.id })
+      else entries.push({ kind: 'bot', key, at, seq: event.seq, anchor, botId: room.bot_id, name: room.name, text: room.text })
     } else if (activity) {
       if (activity.kind === 'unreachable') entries.push({ kind: 'activity', key, at, event })
     } else if (event.type === 'mcp_app' && event.mcp_app && (event.mcp_app.presented || turn?.user || turn?.activity?.kind === 'routine') && isPresentedApp(event.mcp_app, entrypoints)) {

@@ -21,6 +21,7 @@ import { QueuedPromptList } from './QueuedPromptList'
 import { SendButton } from './SendButton'
 import { ComposerFrame } from './ComposerFrame'
 import { ContextChip } from './ContextChip'
+import { ReplyBar } from './Reply'
 import { GoalChip, GoalUnsupportedRow } from './GoalControls'
 import { useComposerAttachments } from './useComposerAttachments'
 import { useFitsOneRow } from './useFitsOneRow'
@@ -111,6 +112,8 @@ export function ComposerCard({
   const contextsRef = useRef(contexts)
   const clearGenerationRef = useRef(0)
   contextsRef.current = contexts
+  const reply = contexts.find((context) => context.type === 'reply')
+  const chipContexts = contexts.filter((context) => context.type !== 'reply')
   const fileInputRef = useRef<HTMLInputElement>(null)
   const planToggleDisabled = disabled || !planAvailable
   const goalToggleDisabled = disabled || !goalAvailable
@@ -181,6 +184,14 @@ export function ComposerCard({
   })
 
   const suggestion = !streaming && !disabled && !dictation.phase && mention.text === '' ? suggestedPrompt : undefined
+
+  // Choosing a message to reply to moves the person to the draft.
+  const replyId = reply?.id
+  const shownReplyId = useRef(replyId)
+  useEffect(() => {
+    if (replyId && replyId !== shownReplyId.current) mention.textareaRef.current?.focus()
+    shownReplyId.current = replyId
+  }, [replyId, mention.textareaRef])
 
   const setGoalRequested = useCallback((next: boolean) => {
     if (goalRequestedRef.current === next) return
@@ -338,6 +349,10 @@ export function ComposerCard({
           } else {
             void submit()
           }
+        } else if (e.key === 'Escape' && reply && onRemoveContext && !dictation.phase) {
+          e.preventDefault()
+          e.stopPropagation()
+          onRemoveContext(reply.id)
         }
       }}
     />
@@ -415,9 +430,10 @@ export function ComposerCard({
           inputRef={fileInputRef}
           onAddFiles={attachmentDraft.addFiles}
         />
-        {contexts.length > 0 ? (
+        {reply ? <ReplyBar reply={reply} onCancel={() => onRemoveContext?.(reply.id)} /> : null}
+        {chipContexts.length > 0 ? (
           <div className="flex flex-wrap gap-1 px-1.5 pt-0.5">
-            {contexts.map((context, index) => (
+            {chipContexts.map((context, index) => (
               <ContextChip
                 key={context.id}
                 index={index}

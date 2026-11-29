@@ -19,7 +19,16 @@ export interface ContextAttachment {
   size?: number
 }
 
+// The earlier message a reply answers: `anchor` is the key its element carries
+// in the transcript, `text` an excerpt of it.
+export interface ReplyTarget {
+  anchor: string
+  role: 'user' | 'assistant'
+  text: string
+}
+
 export type ComposerContext =
+  | ({ id: string; type: 'reply' } & ReplyTarget)
   | {
       id: string
       type: 'selection'
@@ -51,17 +60,19 @@ export type ComposerContext =
 
 export type MessageContextInput =
   | { type: 'voice'; id: string; request_id: string; text: string }
+  | { type: 'reply'; id: string; role: ReplyTarget['role']; text: string }
   | { type: 'selection'; text: string; comment?: string }
   | { type: 'browser_annotation'; browser_annotation: BrowserAnnotation }
   | { type: 'canvas'; page: string; id?: string; text: string }
   | { type: 'app'; id: string; text: string }
 
 export function hasMessageContextContent(contexts: MessageContextInput[]): boolean {
-  return contexts.some((context) => context.type !== 'app' && (context.type !== 'canvas' || Boolean(context.id)))
+  return contexts.some((context) => context.type !== 'app' && context.type !== 'reply' && (context.type !== 'canvas' || Boolean(context.id)))
 }
 
 export function contextInputs(contexts: ComposerContext[] = []): MessageContextInput[] {
   return contexts.flatMap<MessageContextInput>((context) => {
+    if (context.type === 'reply') return [{ type: 'reply' as const, id: context.anchor, role: context.role, text: context.text }]
     if (context.type === 'selection') {
       const text = context.text.trim()
       if (!text) return []
@@ -97,6 +108,7 @@ export function contextAttachmentIDs(contexts: ComposerContext[] = []): string[]
 export function contextLabel(context: ComposerContext): string {
   if (context.type === 'canvas') return context.label
   if (context.type === 'app') return context.tool
+  if (context.type === 'reply') return 'Reply'
   if (context.type !== 'selection') return 'Annotation'
   return context.comment?.trim() ? 'Comment' : 'Quote'
 }
@@ -106,7 +118,7 @@ export function contextPreviewText(context: ComposerContext): string {
     return [context.text, context.comment?.trim()].filter(Boolean).join('\n\n')
   }
   if (context.type === 'canvas') return context.label
-  if (context.type === 'app') return context.text
+  if (context.type === 'app' || context.type === 'reply') return context.text
   const annotation = context.browser_annotation
   return [annotation.target, annotation.comment || annotation.requested_changes].filter(Boolean).join('\n\n')
 }

@@ -20,6 +20,7 @@ let historyDown = false
 let refuse = ''
 let queueTurns = false
 let delayCloudPersist = false
+const sentContexts = []
 let accepting = Promise.resolve()
 let agentStart = Promise.resolve('')
 const page = () => ({
@@ -40,6 +41,7 @@ globalThis.fetch = async (input, init) => {
   const hold = accepting
   await Promise.race([hold, new Promise((_, reject) => init.signal.addEventListener('abort', () => reject(init.signal.reason)))])
   if (refuse) return globalThis.Response.json({ error: refuse }, { status: 500 })
+  if (body.contexts?.length) sentContexts.push(body.contexts)
   if (pathname === '/v1/sessions/thread/messages:stream') {
     const start = agentStart
     return new globalThis.Response(new globalThis.ReadableStream({
@@ -168,6 +170,13 @@ accept('cloud async persist')
 await queryClient.refetchQueries(history)
 steps.cloudPersistedSettled = outboxTranscript(loaded(), outbox('thread')).settled.includes(delayed.id)
 delayCloudPersist = false
+
+// A reply names the message it answers to a Local agent and a Cloud turn alike.
+const answered = { id: 'draft', type: 'reply', anchor: 'm2', role: 'assistant', text: 'the report' }
+for (const run of [undefined, 'run']) {
+  await deliver(newOutboxSend(`reply ${run ?? 'local'}`, { contexts: [answered] }, loaded().at(-1).seq), undefined, run).settled
+}
+steps.replyContexts = sentContexts
 
 // A command the server keeps no row for leaves once history has reloaded.
 const eighth = send('/compact')

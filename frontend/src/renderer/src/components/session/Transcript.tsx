@@ -4,6 +4,7 @@ import type { ChatMessage, MCPEntrypoint, SessionEvent } from '@/lib/api/types'
 import { mcpEntrypointsQuery } from '@/lib/api/mcp'
 import { Collapse } from '@/components/ui/Collapse'
 import { DisclosureTrigger } from '@/components/ui/DisclosureTrigger'
+import { messageAnchor } from '@/lib/reply'
 import { taskSurfaceFromEvent } from '@/lib/taskSurface'
 import {
   buildTimeline,
@@ -108,7 +109,7 @@ export const Transcript = memo(function Transcript({
   groupTurns = false,
   working = false,
   findActive = false,
-  revealSeq,
+  revealAll = false,
   tail,
   errorAction,
   onApprovePlan,
@@ -123,8 +124,8 @@ export const Transcript = memo(function Transcript({
   groupTurns?: boolean
   working?: boolean
   findActive?: boolean
-  // A jump target outside the rendered window: drop the window so it exists.
-  revealSeq?: number
+  // A jump target may lie outside the rendered window: drop the window so it exists.
+  revealAll?: boolean
   // in-flight live exchange, rendered between history and anchored live state
   tail?: ReactNode
   errorAction?: SessionErrorAction
@@ -177,7 +178,7 @@ export const Transcript = memo(function Transcript({
     },
     paging,
     // A find or a jump target must be able to land anywhere in the history.
-    showAll: findActive || Boolean(revealSeq),
+    showAll: findActive || revealAll,
   })
   const visibleChronological = chronological.slice(historyStart)
   const visibleTurns = turns.slice(historyStart)
@@ -200,6 +201,7 @@ export const Transcript = memo(function Transcript({
               showAssistantCopy={showAssistantCopy}
               onArtifactPrompt={onArtifactPrompt}
               attachmentSessionId={attachmentSessionId}
+              anchor={messageAnchor(item.message)}
             />
           </div>
         )

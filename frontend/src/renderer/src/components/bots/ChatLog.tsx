@@ -4,6 +4,7 @@ import { DeliveryStatus, SendingStatus } from '@/components/session/DeliveryStat
 import { PresentedContent } from '@/components/session/PresentedContent'
 import { MessageActions } from '@/components/session/MessageActions'
 import { MessageAttachments } from '@/components/session/MessageAttachments'
+import { ReplyQuote, useMessageReply } from '@/components/session/Reply'
 import { PermissionCard } from '@/components/session/TranscriptPermissions'
 import { UserMessageMarkdown } from '@/components/session/MessageMarkdown'
 import { SystemEventRow } from '@/components/session/SystemEventRow'
@@ -36,7 +37,7 @@ export function ChatLog({
   onSendPrompt,
   scrollRef,
   paging,
-  revealSeq,
+  revealAll = false,
 }: {
   entries: ChatEntry[]
   bots: Bot[]
@@ -48,7 +49,7 @@ export function ChatLog({
   onSendPrompt?: (text: string) => void
   scrollRef: RefObject<HTMLDivElement | null>
   paging: HistoryPaging
-  revealSeq?: number
+  revealAll?: boolean
 }) {
   const avatar = (id?: string) => bots.find((bot) => bot.id === id)?.avatar ?? GONE
   const mentions = useMemo(() => {
@@ -65,7 +66,7 @@ export function ChatLog({
     batch: VISIBLE_ENTRY_BATCH,
     keyAt: (index) => entries[index]?.key,
     paging,
-    showAll: Boolean(revealSeq),
+    showAll: revealAll,
   })
   // Messages newer than the open chat arrive; the rest are simply there.
   const [openedAt] = useState(Date.now)
@@ -109,7 +110,7 @@ export function ChatLog({
                       {entry.name}
                     </span>
                   ) : null}
-                  <ChatBubble text={entry.text} at={entry.at} mentions={mentions} />
+                  <ChatBubble text={entry.text} at={entry.at} mentions={mentions} anchor={entry.anchor} />
                 </div>
               </div>
             )}
@@ -144,11 +145,12 @@ function UserEntry({ entry, mentions }: {
   const sending = entry.delivery?.state === 'sending' ? <SendingStatus labelClassName="@max-xl:sr-only" /> : null
   return (
     <>
+      {entry.reply ? <div className="mb-1 flex justify-end"><ReplyQuote reply={entry.reply} /></div> : null}
       <div className="flex items-center justify-end gap-3">
         {entry.text ? null : sending}
         <MessageAttachments attachments={entry.attachments ?? []} attachmentSessionId={entry.attachmentSessionId} />
       </div>
-      {entry.text ? <ChatBubble text={entry.text} at={entry.at} mentions={mentions} status={sending} mine /> : null}
+      {entry.text ? <ChatBubble text={entry.text} at={entry.at} mentions={mentions} status={sending} anchor={entry.anchor} mine /> : null}
       {entry.delivery?.state === 'failed' ? <div className="flex justify-end"><DeliveryStatus delivery={entry.delivery} /></div> : null}
     </>
   )
@@ -157,16 +159,19 @@ function UserEntry({ entry, mentions }: {
 // One message, rounded like a messenger's: the person's own on the right in the
 // brand tint, a bot's on the left, with copy and time beside it on hover. A
 // narrow log drops them so they never squeeze the message.
-const ChatBubble = memo(function ChatBubble({ text, at, mentions, status, mine = false }: {
+const ChatBubble = memo(function ChatBubble({ text, at, mentions, status, anchor, mine = false }: {
   text: string
   at: string
   mentions: ReadonlyMap<string, string>
   // Stands in the place of copy and time.
   status?: ReactNode
+  // The key a reply names this message by.
+  anchor?: string
   mine?: boolean
 }) {
+  const reply = useMessageReply(anchor, mine ? 'user' : 'assistant', text)
   return (
-    <div className={`group/message flex items-center gap-3 ${mine ? 'flex-row-reverse' : ''}`}>
+    <div {...reply.target} className={`group/message flex items-center gap-3 ${mine ? 'flex-row-reverse' : ''}`}>
       <div
         className={`min-w-0 max-w-[84%] rounded-[20px] px-4 py-2.5 text-sm [overflow-wrap:break-word] select-text ${
           mine ? 'bg-bubble-sent' : 'bg-surface'
@@ -176,9 +181,10 @@ const ChatBubble = memo(function ChatBubble({ text, at, mentions, status, mine =
       </div>
       {status ?? (
         <div className="shrink-0 whitespace-nowrap @max-xl:hidden">
-          <MessageActions text={text} createdAt={at} />
+          <MessageActions text={text} createdAt={at} onReply={reply.start} />
         </div>
       )}
+      {reply.menu}
     </div>
   )
 })

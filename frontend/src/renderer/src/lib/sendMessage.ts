@@ -1,7 +1,7 @@
 import type { Attachment } from './api/types'
 import { contextAttachmentIDs, contextInputs } from './messageContext'
 import type { ComposerContext, MessageContextInput } from './messageContext'
-export type { BrowserAnnotation, ComposerContext, MessageContextInput } from './messageContext'
+export type { BrowserAnnotation, ComposerContext, MessageContextInput, ReplyTarget } from './messageContext'
 export { contextAttachmentIDs, contextInputs, contextLabel, contextPreviewText } from './messageContext'
 
 export interface SendMessageOptions {

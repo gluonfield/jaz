@@ -31,6 +31,7 @@ test('a sent message stays on screen from send until the saved copy of it is loa
       queuedTurnSettled: true,
       cloudPendingBeforePersist: 'cloud async persist',
       cloudPersistedSettled: true,
+      replyContexts: Array(2).fill([{ type: 'reply', id: 'm2', role: 'assistant', text: 'the report' }]),
       commandLeft: true,
     })
   } finally {

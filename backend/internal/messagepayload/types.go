@@ -14,6 +14,10 @@ const (
 	// ContextTypeApp is what an MCP App's view, named by its tool in ID, reports
 	// of its state through ui/update-model-context.
 	ContextTypeApp = "app"
+	// ContextTypeReply names the earlier message this one answers: ID is the
+	// key its element carries in the transcript, Role who wrote it and Text an
+	// excerpt of it.
+	ContextTypeReply = "reply"
 )
 
 type MessageContext struct {
@@ -21,6 +25,7 @@ type MessageContext struct {
 	Page              string             `json:"page,omitempty"`
 	RequestID         string             `json:"request_id,omitempty"`
 	Type              string             `json:"type"`
+	Role              string             `json:"role,omitempty"`
 	Text              string             `json:"text,omitempty"`
 	Comment           string             `json:"comment,omitempty"`
 	BrowserAnnotation *BrowserAnnotation `json:"browser_annotation,omitempty"`
@@ -60,7 +65,7 @@ type Attachment struct {
 
 func HasMessageContent(message string, contexts []MessageContext, attachments []Attachment) bool {
 	return strings.TrimSpace(message) != "" || len(attachments) > 0 || slices.ContainsFunc(NormalizeMessageContexts(contexts), func(context MessageContext) bool {
-		return context.Type != ContextTypeApp && (context.Type != ContextTypeCanvas || context.ID != "")
+		return context.Type != ContextTypeApp && context.Type != ContextTypeReply && (context.Type != ContextTypeCanvas || context.ID != "")
 	})
 }
 
@@ -110,6 +115,11 @@ func NormalizeMessageContexts(contexts []MessageContext) []MessageContext {
 			text := strings.TrimSpace(context.Text)
 			if id != "" && text != "" {
 				out = append(out, MessageContext{Type: ContextTypeApp, ID: id, Text: text})
+			}
+		case ContextTypeReply:
+			text := strings.TrimSpace(context.Text)
+			if text != "" && (context.Role == "user" || context.Role == "assistant") {
+				out = append(out, MessageContext{Type: ContextTypeReply, ID: strings.TrimSpace(context.ID), Role: context.Role, Text: text})
 			}
 		case ContextTypeBrowserAnnotation:
 			annotation := NormalizeBrowserAnnotation(context.BrowserAnnotation)

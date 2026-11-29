@@ -394,11 +394,3 @@ export const MessageMarkdown = memo(function MessageMarkdown({ text }: { text: s
   const prepared = useMemo(() => linkifyKnownSkills(text, skills.data ?? []), [text, skills.data])
   return <BaseMarkdown text={prepared} className="chat-prose" Link={MessageMarkdownLink} remarkPlugins={CHAT_REMARK_PLUGINS} documentCards />
 })
-
-const TEXT_REMARK_PLUGINS = [remarkGfm]
-
-// Markdown read as plain text for one-line previews: every element is
-// unwrapped to its text, so `**Deal**` reads Deal and a mention reads @Name.
-export const MarkdownText = memo(function MarkdownText({ text }: { text: string }) {
-  return <Markdown remarkPlugins={TEXT_REMARK_PLUGINS} allowedElements={[]} unwrapDisallowed>{text}</Markdown>
-})

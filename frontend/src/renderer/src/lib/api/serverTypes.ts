@@ -8,6 +8,8 @@ export interface ServerCapabilities {
   native_codex_exec_remote?: boolean
   spaces?: boolean
   cloud_environments?: boolean
+  // Turns take a reply context, keep it on the message and show it to the agent.
+  message_replies?: boolean
 }
 
 export interface OrgIcon {

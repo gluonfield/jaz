@@ -2,6 +2,7 @@ import type { CloudThreadGitRepoSpec } from '@/lib/api/cloudThreadRepos'
 import { queryOptions } from '@tanstack/react-query'
 import { ApiError } from '@/lib/api/response'
 import { cloudWorkspaceHeaders } from '@/lib/api/cloudScope'
+import type { MessageContextInput } from '@/lib/messageContext'
 import type { ModelPickerOption, PickerAgentOption } from '@/lib/modelPicker'
 import { formatModelLabel, modelSuggestionFor } from '@/lib/modelSuggestion'
 import { reasoningEffortLabel } from '@/lib/reasoningEfforts'
@@ -110,6 +111,7 @@ export interface CreateCloudTurnInput {
   executor_target?: string
   require_sandbox?: boolean
   uploads?: Attachment[]
+  contexts?: MessageContextInput[]
   signal?: AbortSignal
 }
 
@@ -567,6 +569,7 @@ export function createCloudTurn(
       ...(input.executor_target ? { executor_target: input.executor_target } : {}),
       ...(input.require_sandbox !== undefined ? { require_sandbox: input.require_sandbox } : {}),
       ...(input.uploads?.length ? { uploads: input.uploads } : {}),
+      ...(input.contexts?.length ? { contexts: input.contexts } : {}),
     },
     input.signal,
   )

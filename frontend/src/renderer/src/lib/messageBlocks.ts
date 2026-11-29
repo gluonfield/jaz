@@ -11,6 +11,8 @@ export function userInputMessageBlocks(
   return [
     ...contexts.flatMap<MessageBlock>((context) => {
       switch (context.type) {
+        case 'reply':
+          return [context]
         case 'selection':
           return context.text ? [{ type: 'quote', text: context.text, comment: context.comment }] : []
         case 'voice':

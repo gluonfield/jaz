@@ -396,6 +396,7 @@ export type MessageBlock =
   | { type: 'text'; text?: string }
   | { type: 'reasoning'; text?: string }
   | { type: 'quote'; text?: string; comment?: string }
+  | { type: 'reply'; id: string; role: 'user' | 'assistant'; text: string }
   | { type: 'browser_annotation'; input_json?: string }
   | {
       type: 'attachment'

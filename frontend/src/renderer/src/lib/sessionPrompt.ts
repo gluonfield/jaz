@@ -60,6 +60,7 @@ export async function appendSessionPrompt(
       model_profile_id: cloud?.modelProfileId,
       executor_target: cloud?.executorTarget,
       uploads: attachments,
+      contexts: prompt.contexts,
     })
   } else {
     const submit: Append = append ?? (async (mutation) => {

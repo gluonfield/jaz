@@ -13,6 +13,7 @@ const (
 	ContextTypeBrowserAnnotation = messagepayload.ContextTypeBrowserAnnotation
 	ContextTypeCanvas            = messagepayload.ContextTypeCanvas
 	ContextTypeApp               = messagepayload.ContextTypeApp
+	ContextTypeReply             = messagepayload.ContextTypeReply
 )
 
 type MessageContext = messagepayload.MessageContext

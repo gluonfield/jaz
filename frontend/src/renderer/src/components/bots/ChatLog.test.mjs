@@ -33,3 +33,10 @@ test('a send waiting on the server says so beside its message, adding no line; a
     'Read these': [{ lines: 3, sending: 0 }, { lines: 3, sending: 1 }, { lines: 4, sending: 0 }],
   })
 })
+
+test('a bot chat offers Reply on each message where the thread takes replies, and a reply shows the message it answers', async () => {
+  const [open, readOnly, none] = (await rendered).replies
+  expect(open).toEqual({ anchors: ['ebot-1:7', 'm4'], replyButtons: 2, quote: 'In reply toHere is the draft', quoteLeads: true })
+  expect(readOnly).toEqual({ ...open, replyButtons: 0 })
+  expect(none).toEqual({ ...open, replyButtons: 0, quoteLeads: false })
+})

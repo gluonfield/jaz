@@ -14,7 +14,7 @@ const TYPING_MS = 900
 // A bot's thread read as its chat, rebuilt only when the thread changes rather
 // than on every render of the thread view around it. The chat opens with the
 // bot's hello, as old as the bot; a bot you just created types it first.
-export const BotChat = memo(function BotChat({ bot, bots, newBot, empty, messages, events, scrollRef, paging, working, threads, send, showDetails, revealSeq }: ThreadChatView & { bot: Bot; bots: Bot[]; newBot: boolean }) {
+export const BotChat = memo(function BotChat({ bot, bots, newBot, empty, messages, events, scrollRef, paging, working, threads, send, showDetails, revealAll }: ThreadChatView & { bot: Bot; bots: Bot[]; newBot: boolean }) {
   const isCloudOnly = useIsCloudOnly()
   const entrypoints = useQuery({ ...mcpEntrypointsQuery, enabled: !isCloudOnly }).data ?? NO_ENTRYPOINTS
   const chat = useMemo(() => botChat(messages, events, bot, entrypoints), [messages, events, bot, entrypoints])
@@ -32,7 +32,7 @@ export const BotChat = memo(function BotChat({ bot, bots, newBot, empty, message
   const busy = doing ? [{ bot, doing }] : []
   return (
     <>
-      <ChatLog entries={entries} bots={bots} named={false} working={busy} onOpenRoutines={showDetails} onSendPrompt={send} scrollRef={scrollRef} paging={paging} revealSeq={revealSeq} />
+      <ChatLog entries={entries} bots={bots} named={false} working={busy} onOpenRoutines={showDetails} onSendPrompt={send} scrollRef={scrollRef} paging={paging} revealAll={revealAll} />
       {helloAt && empty ? <BotStarters arriving={newBot} onPick={send} /> : null}
     </>
   )

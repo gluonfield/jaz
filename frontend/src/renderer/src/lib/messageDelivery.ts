@@ -94,6 +94,7 @@ export function deliverMessage({
         text,
         client_request_id: id,
         uploads: [...(options.attachments ?? []), ...uploaded],
+        contexts: contextInputs(options.contexts),
         signal,
       })
       // Keep the sent message in the outbox until its saved row is loaded:
