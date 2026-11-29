@@ -12,34 +12,36 @@ const along = (index: number) => `calc(50% - var(--column) / 2 + var(--column) *
 // the step's room is the same height whatever it holds, so nothing moves from
 // step to step. One line crosses it: each step's title rises from behind the
 // line, which is lit from the window's edge to the step's tick. A launch
-// closes the window over all of it, and setup stays as it was until then;
-// where that passage is not played, setup clears at once for a loader at the
-// window's middle. A launch that fails brings the step back as it was left.
+// that is not `covered` by its passage clears setup for a loader at the
+// window's middle; one that fails brings the step back as it was left.
 export function OnboardingStage({
   step,
   launching,
+  covered,
   children,
   footer,
 }: {
   step: SetupStep
   launching: boolean
+  covered: boolean
   children: ReactNode
   footer: ReactNode
 }) {
   const reduced = useReducedEffectsMotion()
   const position = STEPS.indexOf(step)
+  const cleared = launching && !covered
   return (
     <div className="app-chrome relative h-full [--column:min(520px,100%_-_40px)]">
-      {launching ? (
+      {cleared ? (
         <div
           role="status"
           aria-label="Launching"
-          className={`absolute inset-0 grid place-items-center text-ink-2 transition-opacity duration-300 starting:opacity-0 ${reduced ? 'delay-150' : 'delay-500'}`}
+          className="absolute inset-0 grid place-items-center text-ink-2 transition-opacity delay-150 duration-300 starting:opacity-0"
         >
           <LoaderCircle size={24} className="animate-spin" />
         </div>
       ) : null}
-      <div inert={launching} className={`flex h-full flex-col justify-center transition-opacity duration-200 inert:opacity-0 ${reduced ? '' : 'inert:delay-500'}`}>
+      <div inert={launching} className={`flex h-full flex-col justify-center transition-opacity duration-200 ${cleared ? 'opacity-0' : ''}`}>
         <div className="relative h-14 shrink-0">
           <div className="relative mx-auto h-full w-(--column) overflow-hidden">
             <motion.h1

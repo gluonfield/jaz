@@ -26,7 +26,6 @@ export interface Passage {
   cancel: () => void
 }
 
-const STILL: Passage = { shut: Promise.resolve(), arrive: () => Promise.resolve(), cancel: () => {} }
 export const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 
 // A hue as a lamp's colour, as strong as the look's colours are.
@@ -41,21 +40,21 @@ export function lampTone(hue: number) {
 // puts there rises from behind the line as the wordmark does at launch, and
 // the line bursts open onto what the app shows by then. `word` may return
 // what to undo once the passage has ended. Reduced motion, or a browser that
-// cannot draw the light, goes without the passage.
+// cannot draw the light, goes without a passage.
 export function crossLine({
   label,
-  tones: colors,
+  tones,
   from,
   to,
-  word: fill,
+  word,
 }: {
   label: string
   tones: string[]
   from: number
   to: number
   word: (rising: HTMLElement) => (() => void) | void
-}): Passage {
-  if (!getAppearance().effects || matchMedia('(prefers-reduced-motion: reduce)').matches) return STILL
+}): Passage | undefined {
+  if (!getAppearance().effects || matchMedia('(prefers-reduced-motion: reduce)').matches) return
   const stage = document.createElement('div')
   stage.role = 'status'
   stage.ariaLabel = label
@@ -66,18 +65,18 @@ export function crossLine({
   const behind = stage.appendChild(document.createElement('div'))
   behind.className = 'absolute inset-x-0 flex h-[112px] items-end justify-center overflow-hidden'
   behind.style.top = `calc(${HORIZON * 100}% - 116px)`
-  const word = behind.appendChild(document.createElement('span'))
-  word.className = 'origin-bottom whitespace-nowrap text-[84px] font-semibold leading-[112px] tracking-[-0.04em] text-[#fff7ea] opacity-0'
+  const rising = behind.appendChild(document.createElement('span'))
+  rising.className = 'origin-bottom whitespace-nowrap text-[84px] font-semibold leading-[112px] tracking-[-0.04em] text-[#fff7ea] opacity-0'
   document.body.append(stage)
   const light = createFrameLight(canvas)
   if (!light) {
     stage.remove()
-    return STILL
+    return
   }
-  const undo = fill(word)
+  const undo = word(rising)
   // A long word is drawn smaller to fit the window.
-  const fit = Math.min(1, (0.84 * innerWidth) / word.offsetWidth)
-  const tones = colors.map(rgb)
+  const fit = Math.min(1, (0.84 * innerWidth) / rising.offsetWidth)
+  const colors = tones.map(rgb)
 
   const since = performance.now()
   let opens = Infinity
@@ -119,14 +118,14 @@ export function crossLine({
       field: easeOut(between(t, 260, 1100)),
       horizon: [lerp(rect[1] - rect[3], lineY, burst.closed), 1],
       sweepRate: 2.2,
-      cool: tones[to],
+      cool: colors[to],
       pan: at * gap,
       lamps: nearest.flatMap((place) => [(place - at) * gap, lit * bright(place), stretch]),
-      tones: nearest.flatMap((place) => tones[place]),
+      tones: nearest.flatMap((place) => colors[place]),
       pulse: [easeOut(beat) * (innerWidth / 2), Math.sin(Math.PI * beat) * burst.closed],
     })
-    word.style.opacity = String(Number(t >= NAME_AT_MS) * (1 - between(now, opens, 100)))
-    word.style.transform = `translateY(${114 * (1 - easeOut(between(t, NAME_AT_MS, 460)))}px) scale(${fit})`
+    rising.style.opacity = String(Number(t >= NAME_AT_MS) * (1 - between(now, opens, 100)))
+    rising.style.transform = `translateY(${114 * (1 - easeOut(between(t, NAME_AT_MS, 460)))}px) scale(${fit})`
   }
   tick()
   const end = () => {

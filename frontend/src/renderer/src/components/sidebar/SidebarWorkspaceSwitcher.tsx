@@ -100,13 +100,13 @@ export function SidebarWorkspaceSwitcher({
     const passage = turnToWorkspace(places, placeOf(currentId), placeOf(workspaceId))
     try {
       // The app turns into the new workspace only once the passage has closed over the old one.
-      await passage.shut
+      await passage?.shut
       const err = await switchWorkspace(workspaceId)
       if (err) {
-        passage.cancel()
+        passage?.cancel()
         toast(err, 'danger')
       } else {
-        await passage.arrive()
+        await passage?.arrive()
       }
     } finally {
       setSwitchingTo(null)

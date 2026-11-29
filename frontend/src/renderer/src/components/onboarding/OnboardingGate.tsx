@@ -210,6 +210,7 @@ function OnboardingScreen({
     <OnboardingStage
       step={step}
       launching={save.isPending}
+      covered={Boolean(save.context)}
       footer={
         <OnboardingFooter
           nextLabel={next ? 'Continue' : 'Launch'}
