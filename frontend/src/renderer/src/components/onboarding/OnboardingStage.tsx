@@ -8,9 +8,11 @@ import { STEPS, STEP_TITLES, type SetupStep } from './OnboardingSteps'
 // How far along the column a step's tick sits, from the window's left edge.
 const along = (index: number) => `calc(50% - var(--column) / 2 + var(--column) * ${index / (STEPS.length - 1)})`
 
-// Setup fills the window, in the look being picked. One line crosses it: each
-// step's title rises from behind the line, which is lit from the window's edge
-// to the step's tick, and all the way across once setup launches.
+// Setup fills the window, in the look being picked, and sits at its middle:
+// the step's room is the same height whatever it holds, so nothing moves from
+// step to step. One line crosses it: each step's title rises from behind the
+// line, which is lit from the window's edge to the step's tick, and all the
+// way across once setup launches.
 export function OnboardingStage({
   step,
   launching,
@@ -25,8 +27,8 @@ export function OnboardingStage({
   const reduced = useReducedEffectsMotion()
   const position = STEPS.indexOf(step)
   return (
-    <div className="app-chrome flex h-full flex-col [--column:min(520px,100%_-_40px)]">
-      <div className="relative h-[150px] shrink-0">
+    <div className="app-chrome flex h-full flex-col justify-center [--column:min(520px,100%_-_40px)]">
+      <div className="relative h-14 shrink-0">
         <div className="relative mx-auto h-full w-(--column) overflow-hidden">
           <motion.h1
             key={step}
@@ -61,8 +63,8 @@ export function OnboardingStage({
           ))}
         </div>
       </div>
-      <div className="min-h-[300px] shrink overflow-y-auto pt-7">
-        <AnimatePresence mode="wait" initial={false}>
+      <div className="h-[300px] shrink overflow-y-auto pt-7">
+        <AnimatePresence mode="wait">
           <motion.div
             key={step}
             initial={{ opacity: 0 }}

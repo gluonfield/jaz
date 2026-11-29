@@ -24,6 +24,7 @@ import { BotName } from './OnboardingBots'
 import { ConnectionsList } from './OnboardingConnections'
 import { STEPS, type SetupStep } from './OnboardingSteps'
 import { OnboardingFooter, OnboardingStage } from './OnboardingStage'
+import { OnboardingWelcome } from './OnboardingWelcome'
 
 const MEMORY_AGENT_PRIORITY = ['codex', 'claude', 'kimi', 'opencode', 'antigravity', 'grok']
 
@@ -43,6 +44,8 @@ const onboardingPreview = devPreview('onboarding') !== null
 export function OnboardingGate({ children }: { children: ReactNode }) {
   const isCloud = useIsCloud()
   const [preview, setPreview] = useState(onboardingPreview)
+  // A setup that has a step saved was already begun, and resumes there.
+  const [begun, setBegun] = useState(() => window.localStorage.getItem(STEP_KEY) !== null)
   const skipOnboarding = clientRuntime.windowKind === 'board' || isCloud || !clientRuntime.capabilities.localBackend
   const state = useQuery({ ...onboardingStateQuery, enabled: !preview && !skipOnboarding })
   const loadFull = !skipOnboarding && (preview || state.data?.completed === false || state.isError)
@@ -53,7 +56,8 @@ export function OnboardingGate({ children }: { children: ReactNode }) {
 
   if (skipOnboarding) return <>{children}</>
   if (completed) return <>{children}</>
-  // The launch stage's line stays up while this loads, then opens onto setup.
+  // The launch stage's line stays up while this loads and through the
+  // welcome, then opens onto setup.
   return (
     <OnboardingShell onDisconnect={disconnectBackend}>
       {(!preview && state.isPending) || onboarding.isPending ? (
@@ -66,13 +70,24 @@ export function OnboardingGate({ children }: { children: ReactNode }) {
             text={onboarding.error.message}
           />
         </HorizonBelow>
-      ) : onboarding.data ? (
+      ) : !onboarding.data ? null : begun ? (
         <OnboardingScreen
           status={onboarding.data}
           onRefresh={() => void onboarding.refetch()}
-          onFinished={() => setPreview(false)}
+          onFinished={() => {
+            setPreview(false)
+            setBegun(false)
+          }}
         />
-      ) : null}
+      ) : (
+        <OnboardingWelcome
+          onStart={() => {
+            // The picker opens on three linked colours, unless a look was chosen.
+            if (isStockTheme()) setColorTheme({ colors: MAX_COLORS, harmony: 0 })
+            setBegun(true)
+          }}
+        />
+      )}
     </OnboardingShell>
   )
 }
@@ -106,12 +121,6 @@ function OnboardingScreen({
   useEffect(() => {
     setDraft(draftFromStatus(status))
   }, [status])
-
-  // A first run opens the picker on three linked colours. A resumed one, or
-  // a look somebody chose, is left alone.
-  useEffect(() => {
-    if (window.localStorage.getItem(STEP_KEY) === null && isStockTheme()) setColorTheme({ colors: MAX_COLORS, harmony: 0 })
-  }, [])
 
   useEffect(() => {
     window.localStorage.setItem(STEP_KEY, step)
