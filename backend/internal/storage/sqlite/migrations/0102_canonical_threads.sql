@@ -81,3 +81,13 @@ CREATE TABLE thread_turn_receipts (
   created_at_ms INTEGER NOT NULL,
   PRIMARY KEY(thread_id, request_key)
 );
+
+-- +goose Down
+DROP TABLE thread_turn_receipts;
+DROP TABLE thread_creation_keys;
+DROP TRIGGER thread_history_event_delete;
+DROP TRIGGER thread_history_event_insert;
+DROP TRIGGER thread_history_message_delete;
+DROP TRIGGER thread_history_message_insert;
+DROP TABLE thread_history_heads;
+DROP TABLE thread_history;
