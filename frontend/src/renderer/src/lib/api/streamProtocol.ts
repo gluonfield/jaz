@@ -27,6 +27,8 @@ function deferred<T>() {
     resolve = resolvePromise
     reject = rejectPromise
   })
+  // A stage nobody waits on may still fail.
+  void promise.catch(() => undefined)
   return { promise, resolve, reject }
 }
 
@@ -37,8 +39,6 @@ export function readSessionMessageStream(
   const reception = deferred<void>()
   const acceptance = deferred<void>()
   let acknowledged = false
-  void reception.promise.catch(() => undefined)
-  void acceptance.promise.catch(() => undefined)
 
   const finished = (async () => {
     const res = await response
@@ -94,7 +94,7 @@ export function readSessionMessageStream(
   })().catch((cause: unknown) => {
     const error = cause instanceof Error ? cause : new Error('Something went wrong.')
     reception.reject(error)
-    if (!acknowledged) acceptance.reject(error)
+    acceptance.reject(error)
     throw error
   })
 
