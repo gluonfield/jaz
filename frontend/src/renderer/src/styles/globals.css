@@ -861,32 +861,16 @@ body {
   user-select: none;
 }
 
-/* Appearance theme tiles: a mini window in one mode's colours, whatever mode the app is in. */
-.theme-tile {
-  --chrome-ground: oklch(0.965 0.004 var(--hue));
-  --wash-l: 0.8;
-  background: var(--chrome-ground);
-}
-.theme-tile[data-mode='dark'] {
-  --chrome-ground: oklch(0.235 0.006 var(--hue));
-  --wash-l: 0.46;
-}
-
 /* The window behind the cards takes the theme's washes in Zen's (Arc's)
  * shapes: one from each top corner and one rising from the bottom. A film grain sits over the wash, under everything
- * else; its opacity is the Grain setting.
- * The Appearance theme tiles reuse the rule in each mode's colours. On macOS,
- * index.html adds .vibrant: the page goes transparent so the rail and thread
- * list show the native material through a weak surface tint under the wash;
- * the cards stay opaque. */
+ * else; its opacity is the Grain setting. On macOS, index.html adds .vibrant:
+ * the page goes transparent so the rail and thread list show the native
+ * material through a weak surface tint under the wash; the cards stay opaque. */
 @media (width >= 40rem) {
   .app-chrome {
     --chrome-ground: var(--color-surface);
     position: relative;
     isolation: isolate;
-  }
-  .app-chrome,
-  .theme-tile {
     background:
       radial-gradient(
         circle at 0% 0%,

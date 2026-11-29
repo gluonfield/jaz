@@ -58,6 +58,9 @@ export const tintOf = (c: Pick<ColorTheme, 'colors' | 'saturation'>) =>
 export const sameTheme = (a: ColorTheme, b: ColorTheme): boolean =>
   (Object.keys(STOCK) as (keyof ColorTheme)[]).every((key) => a[key] === b[key])
 
+// Whether the look is the stock one, which nobody has to have chosen.
+export const isStockTheme = () => sameTheme(current, STOCK)
+
 const inRange = (value: unknown, min: number, max: number, fallback: number): number =>
   typeof value === 'number' && value >= min && value <= max ? value : fallback
 
