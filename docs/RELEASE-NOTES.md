@@ -1,3 +1,5 @@
+# v0.0.308
+
 Changes since v0.0.306:
 
 - Adds Cloud environments to the composer and Projects, with a setup editor, when supported by the connected server.
