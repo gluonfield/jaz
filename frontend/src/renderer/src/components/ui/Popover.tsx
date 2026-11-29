@@ -1,6 +1,6 @@
 import { Check } from 'lucide-react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import { type CSSProperties, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { type CSSProperties, type ReactNode, type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { layoutPoint, layoutRect, layoutViewport } from '@/lib/dom/zoom'
 import { bindPopoverEvents } from './popoverEvents'
@@ -119,21 +119,25 @@ export function Popover({
 
 // Like Popover, but anchored to a point and kept inside the viewport, also as
 // its content grows. The point is the menu's top left corner, or with `align`
-// 'end' its top right.
+// 'end' its top right. A press on `opener`, the control that opens the menu,
+// is left for that control to answer.
 export function ContextMenu({
   point,
   align = 'start',
+  opener,
   onClose,
   children,
 }: {
   point: { x: number; y: number }
   align?: 'start' | 'end'
+  opener?: RefObject<Element | null>
   onClose: () => void
   children: ReactNode
 }) {
   const ref = useRef<HTMLDivElement>(null)
   const reducedMotion = useReducedMotion()
-  const [pos, setPos] = useState<{ top: number; left?: number; right?: number }>({ top: point.y, left: point.x })
+  // `inset` is how far the anchored edge sits from the viewport edge on its side.
+  const [pos, setPos] = useState({ top: point.y, inset: point.x })
 
   useLayoutEffect(() => {
     const el = ref.current
@@ -144,10 +148,8 @@ export function ContextMenu({
       const p = layoutPoint(point.x, point.y)
       const margin = 8
       const top = Math.max(margin, Math.min(p.y, vp.height - height - margin))
-      // How far the menu's anchored edge sits from the viewport edge on its side.
       const inset = Math.max(margin, Math.min(align === 'end' ? vp.width - p.x : p.x, vp.width - width - margin))
-      const next = align === 'end' ? { top, right: inset } : { top, left: inset }
-      setPos((pos) => (pos.top === next.top && pos.left === next.left && pos.right === next.right ? pos : next))
+      setPos((pos) => (pos.top === top && pos.inset === inset ? pos : { top, inset }))
     }
     fit()
     const resized = new ResizeObserver(fit)
@@ -157,7 +159,8 @@ export function ContextMenu({
 
   useEffect(() => {
     const onOutside = (e: Event) => {
-      if (ref.current?.contains(e.target as Node)) return
+      const target = e.target as Node
+      if (ref.current?.contains(target) || opener?.current?.contains(target)) return
       onClose()
     }
     const onKey = (e: KeyboardEvent) => {
@@ -177,7 +180,7 @@ export function ContextMenu({
       window.removeEventListener('scroll', onOutside, true)
       window.removeEventListener('resize', onClose)
     }
-  }, [onClose])
+  }, [onClose, opener])
 
   return createPortal(
     <motion.div
@@ -186,7 +189,7 @@ export function ContextMenu({
       initial={{ opacity: 0, scale: reducedMotion ? 1 : 0.96 }}
       animate={{ opacity: 1, scale: 1 }}
       transition={{ duration: 0.12, ease: 'easeOut' }}
-      style={{ position: 'fixed', ...pos, zIndex: 'var(--z-modal)' }}
+      style={{ position: 'fixed', top: pos.top, [align === 'end' ? 'right' : 'left']: pos.inset, zIndex: 'var(--z-modal)' }}
       className={menuPanelClass}
     >
       {children}

@@ -1,5 +1,6 @@
-import { Check, Copy, Ellipsis, Reply } from 'lucide-react'
+import { Copy, Ellipsis, Reply } from 'lucide-react'
 import { type MouseEvent, useContext, useRef, useState } from 'react'
+import { CopyToggleIcon } from '@/components/ui/CopyToggleIcon'
 import { ContextMenu, MenuRow } from '@/components/ui/Popover'
 import { type Reaction, reactionMessageId } from '@/lib/reactions'
 import { replyExcerpt } from '@/lib/reply'
@@ -72,7 +73,7 @@ export function useMessageMenu(anchor: string | undefined, role: ReplyTarget['ro
   const { reply, react } = useMessageOffers(message)
   const [menu, setMenu] = useState<{ x: number; y: number; align?: 'end' } | null>(null)
   const selected = useRef(false)
-  const openAtPress = useRef(false)
+  const button = useRef<HTMLButtonElement>(null)
   const { copied, copy } = useCopyAction(text)
   return {
     target: {
@@ -83,7 +84,7 @@ export function useMessageMenu(anchor: string | undefined, role: ReplyTarget['ro
         selected.current = !window.getSelection()?.isCollapsed
       },
       // Text the person selected, a link, an image and a touch keep the
-      // platform's own menu.
+      // platform's own menu, as does a message the thread takes nothing on.
       onContextMenu: (event: MouseEvent) => {
         const { nativeEvent, target } = event
         const touch = nativeEvent instanceof PointerEvent && nativeEvent.pointerType === 'touch'
@@ -95,29 +96,23 @@ export function useMessageMenu(anchor: string | undefined, role: ReplyTarget['ro
     },
     button: text || react ? (
       <button
+        ref={button}
         type="button"
         aria-label="Message actions"
         aria-haspopup="menu"
         aria-expanded={Boolean(menu)}
-        // The press that lands here has already closed an open menu, so the
-        // click that follows must not open it again.
-        onMouseDown={() => {
-          openAtPress.current = Boolean(menu)
-        }}
-        onClick={(event) => {
-          const { left, right, bottom } = event.currentTarget.getBoundingClientRect()
-          const open = openAtPress.current || Boolean(menu)
-          openAtPress.current = false
+        onClick={() => {
+          const { left, right, bottom } = button.current!.getBoundingClientRect()
           // The person's own messages end at the right, so their menu does too.
-          setMenu(open ? null : role === 'user' ? { x: right, y: bottom + 6, align: 'end' } : { x: left, y: bottom + 6 })
+          setMenu(menu ? null : role === 'user' ? { x: right, y: bottom + 6, align: 'end' } : { x: left, y: bottom + 6 })
         }}
         className={BUTTON}
       >
-        {copied ? <Check size={14} className="text-primary" aria-hidden /> : <Ellipsis size={16} aria-hidden />}
+        <CopyToggleIcon copied={copied} idle={<Ellipsis size={16} aria-hidden />} />
       </button>
     ) : null,
     menu: menu ? (
-      <ContextMenu point={menu} align={menu.align} onClose={() => setMenu(null)}>
+      <ContextMenu point={menu} align={menu.align} opener={button} onClose={() => setMenu(null)}>
         <MessageMenuRows message={message} onCopy={() => void copy()} onClose={() => setMenu(null)} />
       </ContextMenu>
     ) : null,
