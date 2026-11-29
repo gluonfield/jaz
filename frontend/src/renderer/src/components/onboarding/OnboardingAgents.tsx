@@ -1,8 +1,7 @@
-import { ChevronDown, CircleCheck, KeyRound, LoaderCircle, Lock, LogIn } from 'lucide-react'
+import { CircleCheck, KeyRound, LoaderCircle, Lock, LogIn } from 'lucide-react'
 import { useState } from 'react'
 import { AgentLogo } from '@/components/acp/AgentLogo'
 import { AuthLoginStatus } from '@/components/acp/AuthLoginStatus'
-import { SettingsCard } from '@/components/settings/SettingsCard'
 import { Button } from '@/components/ui/Button'
 import { Collapse } from '@/components/ui/Collapse'
 import { Input } from '@/components/ui/Input'
@@ -11,6 +10,7 @@ import { agentAPIKeyCopy, authProviderLabel, onboardingAgentLabel } from '@/lib/
 import { agentInstallation } from '@/lib/agentInstallation'
 import type { ACPAuthLogin, ACPAdapterStatus, OnboardingACPProbe } from '@/lib/api/types'
 import { localDeviceLabel } from '@/lib/deviceLabel'
+import { TWO_COLUMNS } from './OnboardingStage'
 
 export function AgentList({
   probes,
@@ -36,7 +36,7 @@ export function AgentList({
   const agentHost = remote ? 'your server' : localDeviceLabel()
   return (
     <>
-      <SettingsCard className="divide-y divide-border overflow-hidden">
+      <div className={TWO_COLUMNS}>
         {probes.map((probe) => (
           <AgentRow
             key={probe.agent}
@@ -51,8 +51,8 @@ export function AgentList({
             onAPIKeyChange={(value) => onAPIKeyChange(probe.agent, value)}
           />
         ))}
-      </SettingsCard>
-      <p className="mt-2 flex items-center gap-1.5 px-3 text-[12px] text-ink-3">
+      </div>
+      <p className="mt-3 flex items-center gap-1.5 text-[12px] text-ink-3">
         <Lock size={12} className="shrink-0" />
         Logins and keys stay on {agentHost}.
       </p>
@@ -88,9 +88,8 @@ function installState(probe: OnboardingACPProbe): AgentState {
   return state === 'unsupported' ? 'failed' : state ?? 'ready'
 }
 
-// A row, and what hangs below one, indented to its name.
-const ROW = 'flex min-h-11 items-center gap-2.5 px-3'
-const BELOW = 'pb-2.5 pl-[46px] pr-3'
+// What hangs below a row, indented to its name.
+const BELOW = 'pb-2.5 pl-[34px]'
 
 function AgentRow({
   probe,
@@ -134,47 +133,30 @@ function AgentRow({
   } else if (state === 'missing' || state === 'failed') {
     detail = agentInstallation(probe)?.message || probe.reason || ''
   }
-  const name = (
-    <>
-      <span className="grid size-6 shrink-0 place-items-center text-ink">
-        <AgentLogo agent={probe.agent} />
-      </span>
-      <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-ink">{label}</span>
-    </>
-  )
-
   return (
     <div>
-      {actionable ? (
-        <button
-          type="button"
-          aria-expanded={expanded}
-          onClick={() => setExpanded((open) => !open)}
-          className={`${ROW} w-full cursor-pointer text-left transition-colors duration-150 hover:bg-list-hover`}
-        >
-          {name}
-          <span className="flex shrink-0 items-center gap-1 text-[12px] text-ink-2">
+      <div className="flex min-h-[46px] items-center gap-2.5">
+        <span className="grid size-6 shrink-0 place-items-center text-ink">
+          <AgentLogo agent={probe.agent} />
+        </span>
+        <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-ink">{label}</span>
+        {actionable ? (
+          <Button variant="soft" size="sm" active={expanded} aria-expanded={expanded} onClick={() => setExpanded((open) => !open)}>
             {canLogin ? 'Sign in' : canKey ? 'Add API key' : 'Setup required'}
-            <ChevronDown size={14} className={`transition-transform duration-200 ${expanded ? 'rotate-180' : ''}`} />
+          </Button>
+        ) : state === 'ready' ? (
+          <CircleCheck size={16} aria-label="Connected" className="shrink-0 text-ok" />
+        ) : canPrepare ? (
+          <Button variant="soft" size="sm" disabled={downloading} onClick={onPrepare}>
+            {downloading ? <LoaderCircle size={13} className="animate-spin" /> : null}
+            {downloading ? `Downloading${progress === undefined ? '…' : ` ${progress}%`}` : 'Download'}
+          </Button>
+        ) : (
+          <span className="shrink-0 text-[12px] text-ink-3">
+            {companionAppBlocked ? `Needs ${label}` : state === 'failed' ? 'Download failed' : 'Not installed'}
           </span>
-        </button>
-      ) : (
-        <div className={ROW}>
-          {name}
-          {state === 'ready' ? (
-            <CircleCheck size={16} aria-label="Connected" className="shrink-0 text-ok" />
-          ) : canPrepare ? (
-            <Button variant="primary" size="sm" disabled={downloading} onClick={onPrepare}>
-              {downloading ? <LoaderCircle size={13} className="animate-spin" /> : null}
-              {downloading ? `Downloading${progress === undefined ? '…' : ` ${progress}%`}` : 'Download'}
-            </Button>
-          ) : (
-            <span className="shrink-0 text-[12px] text-ink-3">
-              {companionAppBlocked ? `Needs ${label}` : state === 'failed' ? 'Download failed' : 'Not installed'}
-            </span>
-          )}
-        </div>
-      )}
+        )}
+      </div>
       {detail ? <p className={`${BELOW} text-pretty text-[12px] text-ink-3`}>{detail}</p> : null}
       <Collapse open={expanded && actionable}>
         <div className={`${BELOW} flex flex-col gap-2.5`}>

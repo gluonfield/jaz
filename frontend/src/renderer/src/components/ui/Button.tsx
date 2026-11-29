@@ -1,6 +1,6 @@
 import { type HTMLMotionProps, motion } from 'motion/react'
 
-type Variant = 'primary' | 'secondary' | 'ghost' | 'danger'
+type Variant = 'primary' | 'soft' | 'secondary' | 'ghost' | 'danger'
 type Size = 'sm' | 'md' | 'lg'
 
 const base =
@@ -15,6 +15,7 @@ const sizes: Record<Size, string> = {
 const variants: Record<Variant, string> = {
   primary:
     'bg-primary text-on-primary hover:bg-primary-strong disabled:bg-surface-2 disabled:text-ink-3',
+  soft: 'bg-ink/[0.06] text-ink hover:bg-ink/10 disabled:opacity-50',
   secondary: 'text-ink-2 hover:bg-surface-2 hover:text-ink disabled:opacity-50',
   ghost: 'text-ink-2 hover:bg-surface-2 hover:text-ink disabled:opacity-50',
   danger: 'text-ink-2 hover:bg-danger-soft hover:text-danger disabled:opacity-50',

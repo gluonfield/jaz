@@ -3,14 +3,16 @@ import { AlertCircle } from 'lucide-react'
 import { type ReactNode, useEffect, useMemo, useState } from 'react'
 import { SYSTEM_PERMISSIONS } from '@shared/systemPermissions'
 import { HorizonBelow, HorizonStatus, useHorizonUp } from '@/components/launch/Horizon'
-import { SettingsCard } from '@/components/settings/SettingsCard'
+import { ColorThemeControls } from '@/components/settings/ColorThemeSettings'
 import { SystemPermissionRows } from '@/components/settings/SystemPermissionRows'
 import { useToast } from '@/components/ui/toast'
 import { authProviderLabel } from '@/lib/agentLabel'
 import { completeOnboarding, onboardingQuery, onboardingStateQuery } from '@/lib/api/onboarding'
 import { cloneAgentSettings, compactKeys } from '@/lib/agentSettings'
+import { botsQuery, updateBot } from '@/lib/api/bots'
 import { prepareACPAgent, startACPAuthLogin } from '@/lib/api/settings'
 import type { ACPAgentAuth, AgentSettings, OnboardingStatus } from '@/lib/api/types'
+import { MAX_COLORS, isStockTheme, setColorTheme } from '@/lib/appearanceScheme'
 import { disconnectBackend, isLocalBackendUrl, useConnection, useIsCloud } from '@/lib/connection'
 import { clientRuntime } from '@/lib/clientRuntime'
 import { devPreview } from '@/lib/devPreview'
@@ -18,9 +20,9 @@ import { useACPLoginPolling } from '@/lib/hooks/useACPLoginPolling'
 import { selectableACPAgent } from '@/lib/agentRuntimes'
 import { keys } from '@/lib/query/keys'
 import { AgentList, agentReady } from './OnboardingAgents'
-import { BotTeam } from './OnboardingBots'
+import { BotName } from './OnboardingBots'
 import { ConnectionsList } from './OnboardingConnections'
-import { Personalize, STEPS, type SetupStep } from './OnboardingSteps'
+import { STEPS, type SetupStep } from './OnboardingSteps'
 import { OnboardingFooter, OnboardingStage } from './OnboardingStage'
 
 const MEMORY_AGENT_PRIORITY = ['codex', 'claude', 'kimi', 'opencode', 'antigravity', 'grok']
@@ -45,14 +47,13 @@ export function OnboardingGate({ children }: { children: ReactNode }) {
   const state = useQuery({ ...onboardingStateQuery, enabled: !preview && !skipOnboarding })
   const loadFull = !skipOnboarding && (preview || state.data?.completed === false || state.isError)
   const onboarding = useQuery({ ...onboardingQuery, enabled: loadFull })
-  // The preview pin is one-shot: finishing the flow releases it so "Launch
-  // Jaz" hands over to the app exactly like a real first run.
+  // The preview pin is one-shot: finishing the flow releases it so "Launch"
+  // hands over to the app exactly like a real first run.
   const completed = !preview && (state.data?.completed === true || onboarding.data?.completed === true)
 
   if (skipOnboarding) return <>{children}</>
   if (completed) return <>{children}</>
-  // The launch stage's line stays up while this loads; setup then opens out
-  // of it as a card.
+  // The launch stage's line stays up while this loads, then opens onto setup.
   return (
     <OnboardingShell onDisconnect={disconnectBackend}>
       {(!preview && state.isPending) || onboarding.isPending ? (
@@ -92,7 +93,8 @@ function OnboardingScreen({
   const [step, setStep] = useState(savedStep)
   const [draft, setDraft] = useState(() => draftFromStatus(status))
   const [acpKeysByAgent, setACPKeysByAgent] = useState<Record<string, string>>({})
-  const [memoryEnabled, setMemoryEnabled] = useState(status.memory?.enabled ?? true)
+  const [botName, setBotName] = useState<string>()
+  const main = useQuery(botsQuery).data?.find((bot) => bot.main)
   const onboardingProbes = useMemo(() => status.acp.filter((probe) => selectableACPAgent(probe.agent)), [status.acp])
   const adapterPreparing = onboardingProbes.some(
     (probe) =>
@@ -104,6 +106,12 @@ function OnboardingScreen({
   useEffect(() => {
     setDraft(draftFromStatus(status))
   }, [status])
+
+  // A first run opens the picker on three linked colours. A resumed one, or
+  // a look somebody chose, is left alone.
+  useEffect(() => {
+    if (window.localStorage.getItem(STEP_KEY) === null && isStockTheme()) setColorTheme({ colors: MAX_COLORS, harmony: 0 })
+  }, [])
 
   useEffect(() => {
     window.localStorage.setItem(STEP_KEY, step)
@@ -120,10 +128,6 @@ function OnboardingScreen({
     .map((probe) => probe.agent)
   const canContinue = readyAgents.length > 0
   const position = STEPS.indexOf(step)
-
-  useEffect(() => {
-    setMemoryEnabled(status.memory?.enabled ?? true)
-  }, [status.memory?.enabled])
 
   useEffect(() => {
     if (!canContinue && position > STEPS.indexOf('agents')) setStep('agents')
@@ -154,7 +158,9 @@ function OnboardingScreen({
   })
 
   const save = useMutation({
-    mutationFn: () => {
+    mutationFn: async () => {
+      const name = botName?.trim()
+      if (main && name && name !== main.name) await updateBot(main.id, { name })
       const next = cloneAgentSettings(draft)
       for (const probe of onboardingProbes) {
         const current = next.acp[probe.agent]
@@ -166,7 +172,7 @@ function OnboardingScreen({
       return completeOnboarding({
         settings: next,
         memory: {
-          enabled: memoryEnabled,
+          enabled: true,
           agent: memoryAgent(status.memory?.agent, readyAgents),
         },
         acp_keys: compactKeys(acpKeysByAgent),
@@ -179,6 +185,7 @@ function OnboardingScreen({
       queryClient.setQueryData(keys.onboardingState, { completed: saved.completed })
       queryClient.invalidateQueries({ queryKey: keys.agentSettings })
       queryClient.invalidateQueries({ queryKey: keys.acpAgents })
+      queryClient.invalidateQueries({ queryKey: keys.bots })
       onFinished()
     },
   })
@@ -188,9 +195,10 @@ function OnboardingScreen({
   return (
     <OnboardingStage
       step={step}
+      launching={save.isPending || save.isSuccess}
       footer={
         <OnboardingFooter
-          nextLabel={next ? 'Continue' : 'Launch Jaz'}
+          nextLabel={next ? 'Continue' : 'Launch'}
           nextDisabled={step === 'agents' && !canContinue}
           busy={save.isPending}
           error={next ? undefined : save.error?.message}
@@ -200,7 +208,9 @@ function OnboardingScreen({
       }
     >
       {step === 'appearance' ? (
-        <Personalize memory={memoryEnabled} onMemoryChange={setMemoryEnabled} />
+        <div className="grid grid-cols-[240px_minmax(0,1fr)] gap-7">
+          <ColorThemeControls />
+        </div>
       ) : step === 'agents' ? (
         <AgentList
           probes={onboardingProbes}
@@ -220,11 +230,11 @@ function OnboardingScreen({
       ) : step === 'connections' ? (
         <ConnectionsList />
       ) : step === 'permissions' ? (
-        <SettingsCard className="divide-y divide-border">
-          <SystemPermissionRows permissions={SYSTEM_PERMISSIONS} />
-        </SettingsCard>
+        <div className="divide-y divide-ink/10">
+          <SystemPermissionRows permissions={SYSTEM_PERMISSIONS} quiet />
+        </div>
       ) : (
-        <BotTeam />
+        <BotName bot={main} name={botName} onNameChange={setBotName} />
       )}
     </OnboardingStage>
   )
@@ -245,11 +255,11 @@ function StatusBlock({ icon, title, text }: { icon: ReactNode; title: string; te
 function OnboardingShell({ children, onDisconnect }: { children: ReactNode; onDisconnect?: () => void }) {
   const staged = useHorizonUp()
   return (
-    <div className="relative flex h-full flex-col">
+    <div className="relative h-full">
       {/* Always an escape back to the connect chooser, so onboarding a backend
           you can't finish never traps the app. Right-aligned to clear the macOS
           traffic lights. */}
-      <div className={`titlebar-drag relative flex h-[52px] shrink-0 items-center justify-end px-3 ${staged ? 'night' : ''}`}>
+      <div className={`titlebar-drag absolute inset-x-0 top-0 z-10 flex h-[52px] items-center justify-end px-3 ${staged ? 'night' : ''}`}>
         {onDisconnect ? (
           <button
             type="button"
@@ -260,7 +270,7 @@ function OnboardingShell({ children, onDisconnect }: { children: ReactNode; onDi
           </button>
         ) : null}
       </div>
-      <main className="flex min-h-0 flex-1 items-center justify-center px-5 pb-[52px]">{children}</main>
+      <main className="h-full">{children}</main>
     </div>
   )
 }

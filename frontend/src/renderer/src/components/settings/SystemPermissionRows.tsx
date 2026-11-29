@@ -4,10 +4,10 @@ import { Button } from '@/components/ui/Button'
 import { useSystemPermissions } from '@/lib/systemPermissions'
 
 const ROWS: Record<SystemPermission, { detail: string; icon: LucideIcon; action: string }> = {
-  accessibility: { detail: 'Lets Jaz click and type in your apps', icon: MousePointerClick, action: 'Open Settings' },
-  screenRecording: { detail: 'Lets Jaz see your screen. Reopen Jaz if asked.', icon: ScreenShare, action: 'Open Settings' },
-  microphone: { detail: 'Talk to Jaz and dictate', icon: Mic, action: 'Allow' },
-  notifications: { detail: 'Send a test to check notification delivery', icon: Bell, action: 'Send test' },
+  accessibility: { detail: 'So agents can click and type in your apps for you', icon: MousePointerClick, action: 'Open Settings' },
+  screenRecording: { detail: 'So agents can see the app they are working in', icon: ScreenShare, action: 'Open Settings' },
+  microphone: { detail: 'So you can talk to Jaz and dictate', icon: Mic, action: 'Allow' },
+  notifications: { detail: 'So you know when a thread is done', icon: Bell, action: 'Send test' },
 }
 
 const DETAIL: Partial<Record<PermissionState, string>> = {
@@ -21,7 +21,7 @@ const NOTIFICATION_DETAIL: Partial<Record<PermissionState, string>> = {
   off: 'Delivery not confirmed. Check System Settings.',
 }
 
-export function SystemPermissionRows({ permissions }: { permissions: readonly SystemPermission[] }) {
+export function SystemPermissionRows({ permissions, quiet = false }: { permissions: readonly SystemPermission[]; quiet?: boolean }) {
   const { status, error, checking, refresh, allow } = useSystemPermissions()
   return permissions.map((permission) => {
     const { detail, icon: Icon, action } = ROWS[permission]
@@ -34,7 +34,7 @@ export function SystemPermissionRows({ permissions }: { permissions: readonly Sy
         : checking ? 'Checking permission…' : undefined
     const hint = notification ? NOTIFICATION_DETAIL[state ?? 'needed'] : undefined
     return (
-      <div key={permission} className="flex min-h-[60px] items-center gap-2.5 px-3 py-2.5">
+      <div key={permission} className={`flex min-h-[60px] items-center gap-2.5 py-2.5 ${quiet ? '' : 'px-3'}`}>
         <Icon size={16} className="mx-1 shrink-0 text-ink-2" />
         <div className="min-w-0 flex-1">
           <p className="text-[13px] font-medium text-ink">{SYSTEM_PERMISSION_TITLES[permission]}</p>
@@ -45,7 +45,7 @@ export function SystemPermissionRows({ permissions }: { permissions: readonly Sy
         ) : state === 'unavailable' ? null : state === 'granted' ? (
           <CircleCheck size={16} aria-label={notification ? 'Test sent' : 'Allowed'} className="shrink-0 text-ok" />
         ) : (
-          <Button variant="primary" size="sm" disabled={allow.isPending} onClick={() => allow.mutate(permission)}>{state === 'off' ? 'Open Settings' : action}</Button>
+          <Button variant={quiet ? 'soft' : 'primary'} size="sm" disabled={allow.isPending} onClick={() => allow.mutate(permission)}>{state === 'off' ? 'Open Settings' : action}</Button>
         )}
       </div>
     )

@@ -35,10 +35,10 @@ function themeBackground(theme: ColorTheme) {
   return `radial-gradient(circle at 0% 0%, ${a}, transparent 100%), radial-gradient(circle at 100% 0%, ${b}, transparent 100%), linear-gradient(to top, ${c} 0%, transparent 60%), ${a}`
 }
 
-export function ThemePresets({ className = 'flex justify-between' }: { className?: string }) {
+function ThemePresets() {
   const current = useColorTheme()
   return (
-    <div className={className}>
+    <div className="grid grid-cols-[repeat(6,auto)] justify-between gap-y-3.5">
       {THEMES.map(({ name, theme }) => {
         const active = isActive(current, theme)
         return (
@@ -60,8 +60,39 @@ export function ThemePresets({ className = 'flex justify-between' }: { className
   )
 }
 
-export function ColorThemeSettings() {
+// The picker: the pad, and beside it the named themes over the strength and,
+// where asked for, the grain. The caller lays the two halves out.
+export function ColorThemeControls({ grain = false }: { grain?: boolean }) {
   const theme = useColorTheme()
+  return (
+    <>
+      <ColorPad theme={theme} />
+      <div className="flex min-w-0 flex-col justify-center gap-7">
+        <div>
+          <div className="mb-3 flex items-baseline justify-between">
+            <p className="text-[13px] font-medium text-ink">Theme</p>
+            <p className="text-[12px] text-ink-3">{THEMES.find((t) => isActive(theme, t.theme))?.name ?? 'Custom'}</p>
+          </div>
+          <ThemePresets />
+        </div>
+        <div className={`flex items-start gap-4 ${grain ? 'justify-between' : 'justify-center'}`}>
+          <div>
+            <StrengthWave value={theme.strength} onChange={(strength) => setColorTheme({ strength })} />
+            <p className="mt-1 text-center text-[12px] text-ink-3">Strength</p>
+          </div>
+          {grain ? (
+            <div>
+              <GrainDial value={theme.grain} onChange={(value) => setColorTheme({ grain: value })} />
+              <p className="mt-1 text-center text-[12px] text-ink-3">Grain</p>
+            </div>
+          ) : null}
+        </div>
+      </div>
+    </>
+  )
+}
+
+export function ColorThemeSettings() {
   return (
     <>
       <div className="mt-6 flex items-end justify-between gap-3">
@@ -81,26 +112,7 @@ export function ColorThemeSettings() {
       </div>
 
       <SettingsCard className="mt-4 grid gap-5 p-3 md:grid-cols-[300px_minmax(0,1fr)]">
-        <ColorPad theme={theme} />
-        <div className="flex min-w-0 flex-col justify-center gap-7">
-          <div>
-            <div className="mb-3 flex items-baseline justify-between">
-              <p className="text-[13px] font-medium text-ink">Theme</p>
-              <p className="text-[12px] text-ink-3">{THEMES.find((t) => isActive(theme, t.theme))?.name ?? 'Custom'}</p>
-            </div>
-            <ThemePresets className="grid grid-cols-[repeat(6,auto)] justify-between gap-y-3.5" />
-          </div>
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <StrengthWave value={theme.strength} onChange={(strength) => setColorTheme({ strength })} />
-              <p className="mt-1 text-center text-[12px] text-ink-3">Strength</p>
-            </div>
-            <div>
-              <GrainDial value={theme.grain} onChange={(grain) => setColorTheme({ grain })} />
-              <p className="mt-1 text-center text-[12px] text-ink-3">Grain</p>
-            </div>
-          </div>
-        </div>
+        <ColorThemeControls grain />
       </SettingsCard>
     </>
   )
