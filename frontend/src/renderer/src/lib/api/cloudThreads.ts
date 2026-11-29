@@ -90,6 +90,7 @@ export interface CloudSessionEvent {
 }
 
 export interface CreateCloudThreadInput {
+  environment_id?: string
   git_repos?: CloudThreadGitRepoSpec[]
   title?: string
   space_id?: string
@@ -458,6 +459,7 @@ export function cloudThreadToSession(thread: CloudThread): Session {
     slug: thread.id,
     title: thread.title || undefined,
     source_type: thread.source_type || undefined,
+    source_id: thread.source_id || undefined,
     status: mapCloudThreadStatus(thread.status),
     runtime: 'acp',
     runtime_ref: {
@@ -503,6 +505,7 @@ export async function createCloudThread(input: CreateCloudThreadInput): Promise<
     ...(input.model ? { model: input.model } : {}),
     ...(input.reasoning_effort ? { reasoning_effort: input.reasoning_effort } : {}),
     ...(input.executor_target ? { executor_target: input.executor_target } : {}),
+    ...(input.environment_id ? { environment_id: input.environment_id } : {}),
     ...(input.git_repos !== undefined ? { git_repos: input.git_repos } : {}),
     ...(input.git_repo ? { git_repo: input.git_repo } : {}),
     ...(input.git_base_branch ? { git_base_branch: input.git_base_branch } : {}),

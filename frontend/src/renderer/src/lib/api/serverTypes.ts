@@ -7,6 +7,7 @@ export interface ServerCapabilities {
   connected_machines?: boolean
   native_codex_exec_remote?: boolean
   spaces?: boolean
+  cloud_environments?: boolean
 }
 
 export interface OrgIcon {

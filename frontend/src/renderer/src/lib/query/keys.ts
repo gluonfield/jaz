@@ -89,6 +89,8 @@ export const keys = {
   cloudSpaces: ['cloud', 'spaces'] as const,
   cloudSpace: (id: string) => ['cloud', 'spaces', id] as const,
   cloudSpaceSources: (id: string) => ['cloud', 'spaces', id, 'sources'] as const,
+  cloudEnvironments: ['cloud', 'environments'] as const,
+  cloudEnvironment: (id: string) => ['cloud', 'environments', id] as const,
   cloudMachines: ['cloud', 'machines'] as const,
   cloudModelProfiles: (account: string) => ['cloud', 'model-profiles', account] as const,
   cloudACPProfiles: (account: string) => ['cloud', 'acp-profiles', account] as const,

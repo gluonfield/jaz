@@ -7,6 +7,7 @@ import type { ProviderSubagentView } from '@/lib/providerSubagents'
 import { MCPAppFrame } from '@/components/apps/MCPAppFrame'
 import { PublishedAppPanel } from '@/components/apps/PublishedAppPanel'
 import { ArtifactFrame } from '@/components/artifacts/ArtifactFrame'
+import { EnvironmentEditor } from '@/components/environments/EnvironmentEditor'
 import { ViewPanel } from '@/components/session/ViewPanel'
 import { BrowserPanelSlot } from '@/components/browser/BrowserWorkspace'
 import type { SendMessageHandler, SendMessageOptions } from '@/lib/sendMessage'
@@ -132,6 +133,8 @@ export function SidePanel({
                 </div>
               ) : tab.kind === 'published-app' ? (
                 <PublishedAppPanel appId={tab.app.id} />
+              ) : tab.kind === 'environment' ? (
+                <EnvironmentEditor environmentId={tab.environmentId} agentWorking={working} />
               ) : tab.kind === 'view' ? (
                 <ViewPanel sessionId={session.id} cloudRunId={cloudRunId} view={tab.view} visible={visible} working={working} asking={asking} onOpenFile={panel.openFile} onOpenView={panel.openView} />
               ) : (

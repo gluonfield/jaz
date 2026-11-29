@@ -21,6 +21,8 @@ export type SidePanelTab =
   // An artifact tab shows an inline artifact larger, beside the chat.
   | { id: string; kind: 'artifact'; artifact: ArtifactInput }
   | { id: string; kind: 'published-app'; app: PublishedAppRef }
+  // The editor of the Cloud environment a setup thread is building.
+  | { id: string; kind: 'environment'; environmentId: string }
 export type PublishedAppRef = { id: string; title: string }
 type PublishedAppTab = Extract<SidePanelTab, { kind: 'published-app' }>
 export type ThreadContentTab = Extract<SidePanelTab, { kind: 'artifact' | 'canvas' | 'published-app' }>

@@ -16,7 +16,8 @@ const evaluate = new Function('require', 'module', 'exports', await bundle.outpu
 const require = createRequire(import.meta.url)
 const mod = { exports: {} }
 evaluate((name) => name === '@/components/ui/Popover' ? {
-  MenuRow: ({ role, selected, onClick, children }) => React.createElement('button', { role, 'aria-checked': selected, onClick }, children),
+  MenuRow: ({ role, selected, disabled, trailing, onClick, children }) =>
+    React.createElement('button', { role, 'aria-checked': selected, disabled, onClick }, children, trailing),
   Popover: ({ trigger, children }) => React.createElement(React.Fragment, null, trigger, children),
 } : require(name), mod, mod.exports)
 
@@ -32,11 +33,22 @@ function renderPicker(props) {
   }))
 }
 
-test('the Cloud workspace picker presents exactly two execution targets', () => {
+// The opening tag of the menu row whose text contains `name`.
+function row(html, name) {
+  const rows = html.match(/<button role="menuitem(?:radio)?"[^>]*>.*?<\/button>/g) ?? []
+  return rows.find((item) => item.replace(/<[^>]+>/g, '').includes(name))?.match(/^<button[^>]*>/)[0]
+}
+
+const environment = (id, name, visibility) => ({
+  id, name, visibility, owner_user_id: 'u1', can_edit: true, published_version: 1, repos: [], updated_at: '',
+})
+
+test('a workspace without environments offers this machine and Cloud', () => {
   const html = renderPicker({ location: 'local' })
   expect(html).toContain('aria-label="Work in: This machine"')
-  expect(html).toContain('<button role="menuitemradio" aria-checked="true">This machine</button>')
-  expect(html).toContain('<button role="menuitemradio" aria-checked="false">Cloud</button>')
+  expect(row(html, 'This machine')).toContain('aria-checked="true"')
+  expect(row(html, 'Cloud')).toContain('aria-checked="false"')
+  expect(html).not.toContain('Create environment')
 })
 
 test('peer tools remain visible when the Cloud workspace supports only Cloud execution', () => {
@@ -44,10 +56,39 @@ test('peer tools remain visible when the Cloud workspace supports only Cloud exe
     localAvailable: false,
     machines: [{ device_id: 'workstation', display_name: 'Workstation' }],
   })
-  expect(html).toContain('<button role="menuitemradio" aria-checked="true">Cloud</button>')
+  expect(row(html, 'Cloud')).toContain('aria-checked="true"')
   expect(html).not.toContain('This machine')
   expect(html).toContain('aria-label="Machines available to Cloud tools"')
   expect(html).toMatch(/<li[^>]*>Workstation<\/li>/)
   expect(html).not.toMatch(/<button[^>]*>Workstation<\/button>/)
   expect(renderPicker({ localAvailable: false })).not.toContain('aria-haspopup')
+})
+
+test('Cloud lists the Default environment, the usable environments and their management', () => {
+  const api = environment('api', 'API services', 'org')
+  const mine = environment('mine', 'My sandbox', 'only_me')
+  const html = renderPicker({
+    environments: {
+      items: [api, mine],
+      current: { environment: api, fromProject: true },
+      space: { id: 's1', name: 'Launch', visibility: 'team' },
+      onCreate: () => {},
+      onManage: () => {},
+    },
+  })
+  expect(html).toContain('aria-label="Work in: API services (project default)"')
+  expect(row(html, 'Default environment')).toContain('aria-checked="false"')
+  expect(row(html, 'API services')).toContain('aria-checked="true"')
+  expect(row(html, 'My sandbox')).toContain('disabled=""')
+  expect(row(html, 'Create environment')).toContain('role="menuitem"')
+  expect(row(html, 'Manage environments')).toContain('role="menuitem"')
+})
+
+test('the Default environment is the choice when no environment applies', () => {
+  const html = renderPicker({
+    localAvailable: false,
+    environments: { items: [], current: { fromProject: false }, onCreate: () => {}, onManage: () => {} },
+  })
+  expect(html).toContain('aria-label="Work in: Default environment"')
+  expect(row(html, 'Default environment')).toContain('aria-checked="true"')
 })

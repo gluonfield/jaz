@@ -31,12 +31,14 @@ export function SidePanelStateProvider({ children }: { children: ReactNode }) {
 // A thread's panel starts closed unless its owner opens it with `startOpen`,
 // then keeps its own state while the app runs. The agent's browser activity
 // opens it only while `followBrowser` is set.
-export function useSidePanelState(sessionId: string, { sideChatAvailable = false, canvasAvailable = true, startOpen = false, followBrowser = true, pluginViews }: {
+export function useSidePanelState(sessionId: string, { sideChatAvailable = false, canvasAvailable = true, startOpen = false, followBrowser = true, pluginViews, environmentId }: {
   sideChatAvailable?: boolean
   canvasAvailable?: boolean
   startOpen?: boolean
   followBrowser?: boolean
   pluginViews?: PluginView[]
+  // Set for a Cloud environment's setup thread, which opens beside its editor.
+  environmentId?: string
 } = {}) {
   const panels = useContext(PanelStates)
   if (!panels) {
@@ -105,6 +107,11 @@ export function useSidePanelState(sessionId: string, { sideChatAvailable = false
     dispatch({ type: 'restore', tabs: pluginViews.map(pluginViewTab) })
     if (!initialPanel.current) showTabs()
   }, [pluginViews, showTabs])
+  useEffect(() => {
+    if (!environmentId) return
+    dispatch({ type: 'restore', tabs: [{ id: 'environment', kind: 'environment', environmentId }] })
+    if (!initialPanel.current) showTabs()
+  }, [environmentId, showTabs])
   const toggleMode = useCallback((next: SidePanelMode) => {
     if (open && mode === next) {
       setOpen(false)

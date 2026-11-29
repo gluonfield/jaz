@@ -107,7 +107,7 @@ export function AddGitHubRepository({
   )
 }
 
-function RepositoryRows({
+export function RepositoryRows({
   value, disabled, onChange,
 }: Pick<PickerProps, 'value' | 'disabled'> & { onChange: (repos: CloudGitRepoSpec[]) => void }) {
   return value.map((item) => (

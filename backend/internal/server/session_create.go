@@ -33,6 +33,7 @@ type createSessionRequest struct {
 	SpaceID                  string                        `json:"space_id,omitempty"`
 	MachineID                string                        `json:"machine_id,omitempty"`
 	ExecutorTarget           string                        `json:"executor_target,omitempty"`
+	EnvironmentID            string                        `json:"environment_id,omitempty"`
 	GitRepo                  string                        `json:"git_repo,omitempty"`
 	GitBaseBranch            string                        `json:"git_base_branch,omitempty"`
 	GitBranch                string                        `json:"git_branch,omitempty"`
@@ -85,6 +86,7 @@ func (s *Server) createCloudSession(w http.ResponseWriter, r *http.Request, req 
 		Model:           strings.TrimSpace(req.Model),
 		ReasoningEffort: strings.TrimSpace(req.ReasoningEffort),
 		ExecutorTarget:  target,
+		EnvironmentID:   strings.TrimSpace(req.EnvironmentID),
 		GitRepos:        req.GitRepos,
 		GitRepo:         strings.TrimSpace(req.GitRepo),
 		GitBaseBranch:   strings.TrimSpace(req.GitBaseBranch),

@@ -84,6 +84,7 @@ export interface CreateSessionInput {
   visibility?: 'private' | 'space'
   machine_id?: string
   executor_target?: string
+  environment_id?: string
   git_repos?: CloudThreadGitRepoSpec[]
   git_repo?: string
   git_base_branch?: string
@@ -100,6 +101,7 @@ export async function createSession(input: CreateSessionInput = {}): Promise<Ses
       model: input.model,
       reasoning_effort: input.reasoning_effort,
       executor_target: input.executor_target ?? input.machine_id,
+      environment_id: input.environment_id,
       git_repos: input.git_repos,
       git_repo: input.git_repo,
       git_base_branch: input.git_base_branch,

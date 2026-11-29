@@ -1,0 +1,105 @@
+import type { CloudEnvironment, CloudEnvironmentDetail, EnvironmentDraft } from '@/lib/api/cloudEnvironments'
+import type { CloudSpace } from '@/lib/api/cloudSpaces'
+import type { CloudGitRepoSpec } from '@/lib/api/cloudThreadRepos'
+
+// The built-in, repo-free environment. A thread created with this
+// environment_id skips its Project's environment and repos; a thread created
+// with no environment_id resolves Project default, then Default, on the server.
+export const DEFAULT_ENVIRONMENT_ID = 'default'
+export const DEFAULT_ENVIRONMENT_NAME = 'Default environment'
+
+// An Only me environment runs only in its owner's private threads, which
+// includes a private Project.
+export function environmentFitsSpace(environment: CloudEnvironment, space?: Pick<CloudSpace, 'visibility'>): boolean {
+  return environment.visibility === 'org' || !space || space.visibility === 'private'
+}
+
+export function startableEnvironments(environments: CloudEnvironment[]): CloudEnvironment[] {
+  return environments.filter((environment) => environment.published_version !== undefined && !environment.disabled)
+}
+
+export interface ThreadEnvironment {
+  // Absent for the built-in Default environment.
+  environment?: CloudEnvironment
+  fromProject: boolean
+  // What a new thread sends; absent lets the server resolve Project, then Default.
+  requestId?: string
+  // Absent when the Project's own default repositories apply.
+  repos?: CloudGitRepoSpec[]
+}
+
+// Mirrors the server's resolution so the composer shows what a thread will get:
+// an explicit choice wins, then the Project's environment, then Default. A
+// choice that can no longer be used falls through as if it was never made.
+export function resolveThreadEnvironment(
+  environments: CloudEnvironment[],
+  chosenId: string | undefined,
+  space?: CloudSpace,
+): ThreadEnvironment {
+  const usable = startableEnvironments(environments).filter((environment) => environmentFitsSpace(environment, space))
+  const chosen = usable.find((environment) => environment.id === chosenId)
+  if (chosen) return { environment: chosen, fromProject: false, requestId: chosen.id, repos: chosen.repos }
+  if (chosenId === DEFAULT_ENVIRONMENT_ID) return { fromProject: false, requestId: DEFAULT_ENVIRONMENT_ID, repos: [] }
+  const project = usable.find((environment) => environment.id === space?.default_environment_id)
+  if (project) return { environment: project, fromProject: true, repos: project.repos }
+  return { fromProject: false }
+}
+
+const same = (left: unknown, right: unknown) => JSON.stringify(left) === JSON.stringify(right)
+
+export function draftChanged(base: EnvironmentDraft, draft: EnvironmentDraft): boolean {
+  return !same(base, draft)
+}
+
+// The setup agent and the editor write the same draft. Fields the other side
+// changed since `base` are taken; a field edited on both sides keeps the
+// editor's value, which the next save then writes.
+export function mergeDraft(base: EnvironmentDraft, local: EnvironmentDraft, remote: EnvironmentDraft): EnvironmentDraft {
+  const merged: Record<string, unknown> = { ...remote }
+  for (const key of Object.keys(local) as (keyof EnvironmentDraft)[]) {
+    if (!same(local[key], base[key])) merged[key] = local[key]
+  }
+  return merged as unknown as EnvironmentDraft
+}
+
+export type EnvironmentStatusTone = 'idle' | 'working' | 'ok' | 'danger'
+
+export interface EnvironmentStatus {
+  tone: EnvironmentStatusTone
+  label: string
+  detail?: string
+}
+
+// One line for the editor footer and the environments list.
+export function environmentStatus(
+  environment: Pick<CloudEnvironmentDetail, 'publish' | 'published_version'> & { revision?: number },
+  unsaved = false,
+): EnvironmentStatus {
+  const { publish } = environment
+  if (publish?.status === 'preparing') return { tone: 'working', label: publish.stage === 'queued' ? 'Queued' : 'Preparing' }
+  if (unsaved) return { tone: 'idle', label: 'Unsaved changes' }
+  if (publish?.status === 'failed') return { tone: 'danger', label: 'Preparation failed', detail: publish.error }
+  if (environment.published_version === undefined) return { tone: 'idle', label: 'Draft' }
+  const current = environment.revision === undefined || publish?.revision === environment.revision
+  return current ? { tone: 'ok', label: 'Published' } : { tone: 'idle', label: 'Published, with unpublished changes' }
+}
+
+// Reads a host out of whatever URL or host the user pasted.
+function pastedHost(input: string): URL | undefined {
+  const trimmed = input.trim().toLowerCase()
+  if (!trimmed) return undefined
+  try {
+    return new URL(/^[a-z][a-z0-9+.-]*:\/\//.test(trimmed) ? trimmed : `https://${trimmed}`)
+  } catch {
+    return undefined
+  }
+}
+
+export function secretHost(input: string): string {
+  return pastedHost(input)?.hostname ?? ''
+}
+
+// Allowed domains may carry a port and a leading wildcard label.
+export function parseDomains(input: string): string[] {
+  return [...new Set(input.split(/[\s,]+/).map((entry) => pastedHost(entry)?.host ?? '').filter(Boolean))]
+}

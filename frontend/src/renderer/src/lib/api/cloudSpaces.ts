@@ -33,6 +33,7 @@ export interface CloudSpace {
   default_git_repos?: CloudGitRepoSpec[]
   default_git_repo?: string
   default_git_branch?: string
+  default_environment_id?: string
   can_edit?: boolean
   created_at?: string
   member_count?: number
@@ -91,7 +92,7 @@ export const spaceQuery = (spaceId: string) =>
     staleTime: 15_000,
   })
 
-type SpaceInput = Pick<CloudSpace, 'name' | 'visibility' | 'default_git_repos' | 'default_git_repo' | 'default_git_branch'> & {
+type SpaceInput = Pick<CloudSpace, 'name' | 'visibility' | 'default_git_repos' | 'default_git_repo' | 'default_git_branch' | 'default_environment_id'> & {
   member_user_ids?: string[]
 }
 
