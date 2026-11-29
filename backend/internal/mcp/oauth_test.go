@@ -189,7 +189,6 @@ func TestRunAuthorizationCompletesFlow(t *testing.T) {
 
 	server := mcpconfig.Server{ID: "srv-oauth", URL: srv.URL + "/mcp"}
 	handler := newOAuthHandler(server, store, http.DefaultClient, nil)
-	handler.interactive = true
 	handler.redirectURL = "http://127.0.0.1:5599/callback"
 	// Fake browser: read the state from the authorization URL and return an
 	// authorization code, simulating the user approving access.
@@ -205,18 +204,9 @@ func TestRunAuthorizationCompletesFlow(t *testing.T) {
 		return mcpconfig.AuthorizationResponse{Code: "the-auth-code", State: q.Get("state")}, nil
 	}
 
-	resp := &http.Response{
-		StatusCode: http.StatusUnauthorized,
-		Header: http.Header{
-			"Www-Authenticate": []string{
-				`Bearer resource_metadata="` + srv.URL + `/.well-known/oauth-protected-resource/mcp"`,
-			},
-		},
-		Body: io.NopCloser(strings.NewReader("")),
-	}
-
-	if err := handler.Authorize(t.Context(), nil, resp); err != nil {
-		t.Fatalf("Authorize: %v", err)
+	challenge := &oauthChallenge{metadataURL: srv.URL + "/.well-known/oauth-protected-resource/mcp"}
+	if err := handler.authorize(t.Context(), challenge); err != nil {
+		t.Fatalf("authorize: %v", err)
 	}
 	tok, ok, err := store.LoadToken(t.Context(), server.TokenID())
 	if err != nil {
@@ -265,7 +255,6 @@ func TestAuthorizeFromMetadataUsesStaticOAuthClient(t *testing.T) {
 				},
 			}
 			handler := newOAuthHandler(server, store, http.DefaultClient, nil)
-			handler.interactive = true
 			handler.redirectURL = "http://127.0.0.1:5599/callback"
 			handler.fetch = func(_ context.Context, authURL string) (mcpconfig.AuthorizationResponse, error) {
 				u, err := url.Parse(authURL)
@@ -285,13 +274,11 @@ func TestAuthorizeFromMetadataUsesStaticOAuthClient(t *testing.T) {
 				return mcpconfig.AuthorizationResponse{Code: "the-auth-code", State: q.Get("state")}, nil
 			}
 
-			var err error
-			if test.challenge == "" {
-				err = handler.authorize(context.Background(), nil)
-			} else {
-				err = handler.Authorize(context.Background(), nil, &http.Response{StatusCode: http.StatusUnauthorized, Header: http.Header{"Www-Authenticate": {test.challenge}}, Body: io.NopCloser(strings.NewReader(""))})
-			}
+			challenge, err := parseOAuthChallenge([]string{test.challenge})
 			if err != nil {
+				t.Fatal(err)
+			}
+			if err := handler.authorize(t.Context(), challenge); err != nil {
 				t.Fatalf("authorize: %v", err)
 			}
 			tok, ok, err := store.LoadToken(context.Background(), mcpconfig.OAuthConnectionID("srv-static"))
@@ -304,10 +291,6 @@ func TestAuthorizeFromMetadataUsesStaticOAuthClient(t *testing.T) {
 			if tok.ClientID != "static-client" || tok.Issuer != srv.URL || tok.ClientSecret != "" {
 				t.Fatalf("token stored static client fields = %#v", tok)
 			}
-			if !handler.didAuthorize() {
-				t.Fatal("didAuthorize() = false, want true")
-			}
-
 		})
 	}
 }
@@ -316,7 +299,6 @@ func TestAuthorizeFromMetadataRequiresStaticClientWhenNoDCR(t *testing.T) {
 	srv := mockStaticAuthServer(t)
 	server := mcpconfig.Server{ID: "srv-static", URL: srv.URL + "/mcp"}
 	handler := newOAuthHandler(server, newMemTokenStore(), http.DefaultClient, nil)
-	handler.interactive = true
 	handler.redirectURL = "http://127.0.0.1:5599/callback"
 	handler.fetch = func(context.Context, string) (mcpconfig.AuthorizationResponse, error) {
 		t.Fatal("fetch should not run without a client")
@@ -346,7 +328,6 @@ func TestAuthorizeFromMetadataPrefersClientMetadataDocument(t *testing.T) {
 
 	store := newMemTokenStore()
 	handler := newOAuthHandler(mcpconfig.Server{ID: "srv-cimd", URL: srv.URL + "/mcp"}, store, http.DefaultClient, nil)
-	handler.interactive = true
 	handler.redirectURL = "http://127.0.0.1:5599/callback"
 	handler.broker = oauthbroker.Broker{URL: brokerURL}
 	handler.fetch = func(_ context.Context, authURL string) (mcpconfig.AuthorizationResponse, error) {

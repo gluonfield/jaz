@@ -99,6 +99,127 @@ func TestInteractiveOAuthUsesManagerLifetime(t *testing.T) {
 	}
 }
 
+func TestSignInReusesPendingURLWithoutConnectingToMCP(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	provider := mockAuthServer(t, nil)
+	mux := provider.Config.Handler.(*http.ServeMux)
+	discovering := make(chan struct{}, 1)
+	discovered := make(chan struct{})
+	endpoint := provider.URL + "/catalog"
+	mux.HandleFunc("/.well-known/oauth-protected-resource/catalog", func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case discovering <- struct{}{}:
+		default:
+		}
+		select {
+		case <-discovered:
+			writeJSONResp(w, map[string]any{"resource": endpoint, "authorization_servers": []string{provider.URL}})
+		case <-r.Context().Done():
+		}
+	})
+	var anonymousRequests atomic.Int32
+	remote := newEchoHandler()
+	mux.HandleFunc("/catalog", func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer access-token-123" {
+			anonymousRequests.Add(1)
+		}
+		remote.ServeHTTP(w, r)
+	})
+	server := mcpconfig.Server{ID: "catalog", URL: endpoint, Enabled: true}
+	manager := NewManager(&testStore{servers: []mcpconfig.Server{server}}, newMemTokenStore(), tools.NewRegistry(), log.New(io.Discard))
+	defer manager.Close()
+	opts := mcpconfig.AuthorizeOptions{RedirectURL: "http://127.0.0.1:5599/callback"}
+	started := make(chan mcpconfig.ServerStatus, 2)
+	go func() {
+		started <- manager.Authorize(ctx, server, opts)
+	}()
+	select {
+	case <-discovering:
+	case <-ctx.Done():
+		t.Fatal("sign-in did not discover protected resource metadata")
+	}
+	request, disconnect := context.WithTimeout(ctx, 25*time.Millisecond)
+	status := manager.Authorize(request, server, opts)
+	disconnect()
+	if status.AuthURL != "" || status.Error != context.DeadlineExceeded.Error() {
+		t.Fatalf("disconnected click returned %+v", status)
+	}
+	go func() {
+		started <- manager.Authorize(ctx, server, opts)
+	}()
+	close(discovered)
+	start, overlapping := <-started, <-started
+	if start.AuthURL == "" || overlapping.AuthURL != start.AuthURL || provider.registrations != 1 {
+		t.Fatalf("overlapping sign-in did not share a single registration and URL: %+v / %+v, registrations=%d", start, overlapping, provider.registrations)
+	}
+	for range 3 {
+		if retry := manager.Authorize(ctx, server, opts); retry.AuthURL != start.AuthURL {
+			t.Fatalf("retry did not reopen pending URL: %+v", retry)
+		}
+	}
+	if got := anonymousRequests.Load(); got != 0 {
+		t.Fatalf("made %d anonymous MCP requests before opening sign-in", got)
+	}
+	if err := manager.CompleteAuthorization(ctx, mcpconfig.AuthorizationResponse{State: authorizationStateFromURL(start.AuthURL), Code: "approved-code"}); err != nil {
+		t.Fatal(err)
+	}
+	if status := manager.Status(server.ID); status.Status != "connected" || status.ToolCount != 1 {
+		t.Fatalf("sign-in did not connect to MCP after consent: %+v", status)
+	}
+}
+
+func TestSignInHonorsDiscoveredChallengeWithoutReconnecting(t *testing.T) {
+	for _, endpointPath := range []string{"/mcp", "/challenge-only"} {
+		t.Run(endpointPath, func(t *testing.T) {
+			testSignInWithChallenge(t, endpointPath, endpointPath == "/mcp")
+		})
+	}
+}
+
+func testSignInWithChallenge(t *testing.T, endpointPath string, warm bool) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	provider := mockAuthServer(t, nil)
+	mux := provider.Config.Handler.(*http.ServeMux)
+	endpoint := provider.URL + endpointPath
+	mux.HandleFunc("/protected-resource", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSONResp(w, map[string]any{"resource": endpoint, "authorization_servers": []string{provider.URL}})
+	})
+	var anonymousRequests atomic.Int32
+	var authenticatedPosts atomic.Int32
+	remote := newEchoHandler()
+	mux.HandleFunc(endpointPath, func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") == "Bearer access-token-123" {
+			if r.Method == http.MethodPost {
+				authenticatedPosts.Add(1)
+			}
+			remote.ServeHTTP(w, r)
+			return
+		}
+		anonymousRequests.Add(1)
+		w.Header().Set("WWW-Authenticate", `Bearer resource_metadata="`+provider.URL+`/protected-resource", scope="account:read"`)
+		w.WriteHeader(http.StatusUnauthorized)
+	})
+	server := mcpconfig.Server{ID: "protected", URL: endpoint, Enabled: true}
+	manager := NewManager(&testStore{servers: []mcpconfig.Server{server}}, newMemTokenStore(), tools.NewRegistry(), log.New(io.Discard))
+	defer manager.Close()
+	if warm {
+		if status := manager.RefreshServer(ctx, server.ID); status.Status != "needs_auth" {
+			t.Fatalf("refresh did not surface the challenge: %+v", status)
+		}
+	}
+	before := anonymousRequests.Load()
+	completeCatalogAuthorization(t, ctx, manager, server, "account:read")
+	if warm && anonymousRequests.Load() != before {
+		t.Fatal("sign-in reconnected to rediscover the OAuth challenge")
+	}
+	if got := authenticatedPosts.Load(); got != 3 {
+		t.Fatalf("expected one authenticated initialize, initialized notification, and tools/list, got %d POSTs", got)
+	}
+}
+
 func TestSignInStartsFreshAndKeepsCredentialsUntilApproval(t *testing.T) {
 	for _, test := range []struct {
 		name         string
@@ -220,9 +341,8 @@ func TestCallbackCancellationAndExpiryLeaveOtherFlowsUsable(t *testing.T) {
 				ctx, cancel = context.WithTimeout(t.Context(), 20*time.Millisecond)
 			}
 			defer cancel()
-			started := make(chan string, 2)
-			old := &callbackReceiver{manager: manager, pending: newAuthorizationPending(), started: started}
-			other := &callbackReceiver{manager: manager, pending: newAuthorizationPending(), started: started}
+			old := &callbackReceiver{manager: manager, pending: newAuthorizationPending(ctx)}
+			other := &callbackReceiver{manager: manager, pending: newAuthorizationPending(t.Context())}
 			oldDone := make(chan error, 1)
 			go func() {
 				_, err := old.fetch(ctx, "https://auth.example/authorize?state=old-state")
@@ -236,9 +356,9 @@ func TestCallbackCancellationAndExpiryLeaveOtherFlowsUsable(t *testing.T) {
 				}
 				other.pending.complete(status)
 			}()
-			for range 2 {
+			for _, receiver := range []*callbackReceiver{old, other} {
 				select {
-				case <-started:
+				case <-receiver.pending.ready:
 				case <-time.After(time.Second):
 					t.Fatal("authorization did not start")
 				}

@@ -13,6 +13,18 @@ type oauthChallenge struct {
 	scopes      []string
 }
 
+type discoveredOAuthChallenge struct {
+	identity  oauthIdentity
+	challenge *oauthChallenge
+}
+
+func (h *oauthHandler) discoveredChallenge() *discoveredOAuthChallenge {
+	if challenge := h.authorizationChallenge(); challenge != nil {
+		return &discoveredOAuthChallenge{h.oauthIdentity, challenge}
+	}
+	return nil
+}
+
 func (c *oauthChallenge) hasParameters() bool {
 	return c.metadataURL != "" || len(c.scopes) > 0
 }

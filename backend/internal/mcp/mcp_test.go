@@ -32,11 +32,9 @@ func (s *testStore) ListMCPServers() ([]mcpconfig.Server, error) {
 
 func TestCallbackReceiverSurfacesAuthURLAndCompletesFromCallback(t *testing.T) {
 	manager := NewManager(&testStore{}, newMemTokenStore(), tools.NewRegistry(), log.New(io.Discard))
-	started := make(chan string, 1)
 	receiver := &callbackReceiver{
 		manager: manager,
-		started: started,
-		pending: newAuthorizationPending(),
+		pending: newAuthorizationPending(t.Context()),
 	}
 	authURL := "https://auth.example.com/authorize?client_id=jaz&state=state-1"
 	done := make(chan struct {
@@ -54,7 +52,8 @@ func TestCallbackReceiverSurfacesAuthURLAndCompletesFromCallback(t *testing.T) {
 	}()
 
 	select {
-	case start := <-started:
+	case <-receiver.pending.ready:
+		start := receiver.pending.authURL
 		if start != authURL {
 			t.Fatalf("auth url = %q, want %q", start, authURL)
 		}
@@ -97,18 +96,16 @@ func TestCallbackReceiverSurfacesAuthURLAndCompletesFromCallback(t *testing.T) {
 
 func TestCompleteAuthorizationReturnsFinalFailureStatus(t *testing.T) {
 	manager := NewManager(&testStore{}, newMemTokenStore(), tools.NewRegistry(), log.New(io.Discard))
-	started := make(chan string, 1)
 	receiver := &callbackReceiver{
 		manager: manager,
-		started: started,
-		pending: newAuthorizationPending(),
+		pending: newAuthorizationPending(t.Context()),
 	}
 	done := make(chan error, 1)
 	go func() {
 		_, _ = receiver.fetch(context.Background(), "https://auth.example.com/authorize?state=state-fail")
 	}()
 	select {
-	case <-started:
+	case <-receiver.pending.ready:
 	case <-time.After(time.Second):
 		t.Fatal("timed out waiting for auth url")
 	}

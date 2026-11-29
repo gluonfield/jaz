@@ -46,3 +46,31 @@ test.each([
   expect(client.getQueryData(keys.mcpServers).servers).toEqual(servers)
   client.clear()
 })
+
+test('MCP Settings keeps Sign in enabled while waiting for authorization', async () => {
+  const { MCPServerRow } = await import('@/components/settings/MCPSettings')
+  const noop = () => {}
+  const html = renderToStaticMarkup(createElement(MCPServerRow, {
+    server: {
+      id: 'custom',
+      name: 'Custom fixture',
+      transport: 'streamable_http',
+      url: 'https://example.invalid/mcp',
+      enabled: true,
+      status: 'needs_auth',
+    },
+    busy: true,
+    canMutate: true,
+    authorizing: true,
+    onEdit: noop,
+    onToggle: noop,
+    onDelete: noop,
+    onTest: noop,
+    onAuthorize: noop,
+    onTools: noop,
+  }))
+  const signIn = html.match(/<button[^>]*aria-label="Sign in to MCP server"[^>]*>/)?.[0]
+  expect(html).toContain('Waiting for sign-in…')
+  expect(signIn).toBeDefined()
+  expect(signIn).not.toMatch(/\sdisabled(?:[\s=>])/)
+})

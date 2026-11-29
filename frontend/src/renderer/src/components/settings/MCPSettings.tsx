@@ -11,7 +11,7 @@ import {
   RefreshCcw,
   Trash2,
 } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { AnimatedList, AnimatedListItem } from '@/components/ui/AnimatedList'
 import { Button } from '@/components/ui/Button'
@@ -85,15 +85,14 @@ export function MCPSettings() {
   const queryClient = useQueryClient()
   const toast = useToast()
   const cloud = useCloudSession()
-  const [pendingAuthServerID, setPendingAuthServerID] = useState<string | null>(null)
-  const authWindowRef = useRef<Window | null>(null)
+  const [pendingAuth, setPendingAuth] = useState<{ id: string; after: number } | null>(null)
   // Saving or enabling a server checks it in the background, so keep reading
   // until every enabled server has a status (and its Sign in action) to show.
   const servers = useQuery({
     ...mcpServersQuery,
     select: (data) => ({ ...data, servers: data.servers.filter((server) => !server.source) }),
     refetchInterval: (query) =>
-      pendingAuthServerID || query.state.data?.servers.some((server) => !server.source && server.enabled && server.status === 'unknown')
+      pendingAuth || query.state.data?.servers.some((server) => !server.source && server.enabled && server.status === 'unknown')
         ? 1000
         : 5000,
   })
@@ -138,22 +137,15 @@ export function MCPSettings() {
   })
   const authorize = useMutation({
     mutationFn: ({ id }: AuthorizeVariables) => authorizeMCPServer(id),
-    onSuccess: async (status, variables) => {
+    onSuccess: (status, variables) => {
       if (status.status === 'connected') {
         closeAuthWindow(variables.authWindow)
-        toast(`Connected, ${mcpToolCountLabel(status.tool_count)}`)
+        if (pendingAuth?.id !== variables.id) toast(`Connected, ${mcpToolCountLabel(status.tool_count)}`)
       } else if (status.auth_url) {
-        await queryClient.cancelQueries({ queryKey: mcpServersQuery.queryKey })
-        queryClient.setQueryData(mcpServersQuery.queryKey, (data) => data && {
-          ...data,
-          servers: data.servers.map<MCPServer>((server) => server.id === variables.id
-            ? { ...server, status: 'needs_auth', error: undefined }
-            : server),
-        })
         openAuthURL(status.auth_url, variables.authWindow)
-        authWindowRef.current = variables.authWindow
-        setPendingAuthServerID(variables.id)
-        toast('Finish sign-in in your browser')
+        const after = queryClient.getQueryState(mcpServersQuery.queryKey)?.dataUpdatedAt ?? 0
+        setPendingAuth({ id: variables.id, after })
+        if (pendingAuth?.id !== variables.id) toast('Finish sign-in in your browser')
       } else {
         closeAuthWindow(variables.authWindow)
         toast(status.error ? `Sign-in failed: ${status.error}` : 'Sign-in failed', 'danger')
@@ -186,28 +178,22 @@ export function MCPSettings() {
   const toolsServer = sortedServers.find((server) => server.id === toolsServerID) ?? null
 
   useEffect(() => {
-    if (!pendingAuthServerID) return
-    const server = sortedServers.find((item) => item.id === pendingAuthServerID)
+    if (!pendingAuth || servers.dataUpdatedAt <= pendingAuth.after) return
+    const server = sortedServers.find((item) => item.id === pendingAuth.id)
     if (server && server.status !== 'connected' && server.status !== 'error' && server.status !== 'auth_error') return
-    closeAuthWindow(authWindowRef.current)
-    authWindowRef.current = null
-    setPendingAuthServerID(null)
+    setPendingAuth(null)
     if (server?.status === 'connected') {
       toast(`Connected, ${mcpToolCountLabel(server.tool_count)}`)
     } else if (server) {
       toast(server.error ? `Sign-in failed: ${server.error}` : 'Sign-in failed', 'danger')
     }
-  }, [pendingAuthServerID, sortedServers, toast])
+  }, [pendingAuth, servers.dataUpdatedAt, sortedServers, toast])
 
   useEffect(() => {
-    if (!pendingAuthServerID) return
-    const timeout = window.setTimeout(() => {
-      closeAuthWindow(authWindowRef.current)
-      authWindowRef.current = null
-      setPendingAuthServerID(null)
-    }, 5 * 60 * 1000)
+    if (!pendingAuth) return
+    const timeout = window.setTimeout(() => setPendingAuth(null), 5 * 60 * 1000)
     return () => window.clearTimeout(timeout)
-  }, [pendingAuthServerID])
+  }, [pendingAuth])
 
   const busy = toggle.isPending || remove.isPending || test.isPending || authorize.isPending
   const isEdit = Boolean(draft?.id)
@@ -264,7 +250,7 @@ export function MCPSettings() {
                     busy={busy}
                     canMutate={!server.source && !(cloud.active && server.scope === 'org' && cloud.user?.role !== 'admin')}
                     authorizing={
-                      pendingAuthServerID === server.id ||
+                      pendingAuth?.id === server.id ||
                       (authorize.isPending && authorize.variables?.id === server.id)
                     }
                     onEdit={() => openEdit(server)}
@@ -333,7 +319,7 @@ export function MCPSettings() {
   )
 }
 
-function MCPServerRow({
+export function MCPServerRow({
   server,
   busy,
   canMutate,
@@ -358,7 +344,7 @@ function MCPServerRow({
 }) {
   const needsAuth = server.status === 'needs_auth' || server.status === 'auth_error'
   const oauthConfigured = Boolean(server.oauth?.client_id || server.oauth?.issuer)
-  const canAuthorize = needsAuth || (oauthConfigured && server.status !== 'connected')
+  const canAuthorize = authorizing || needsAuth || (oauthConfigured && server.status !== 'connected')
   const statusText = authorizing ? 'Waiting for sign-in…' : mcpStatusText(server)
   return (
     <div className="flex items-center gap-3 rounded-card px-3 py-2 text-[13px] text-ink-2 transition-colors duration-150 hover:bg-surface">
@@ -399,7 +385,7 @@ function MCPServerRow({
           size="sm"
           aria-label="Sign in to MCP server"
           title="Sign in"
-          disabled={busy || authorizing || !server.enabled}
+          disabled={!server.enabled}
           onClick={onAuthorize}
         >
           <KeyRound size={13} />

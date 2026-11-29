@@ -50,57 +50,74 @@ func (m *Manager) authorize(ctx context.Context, server mcpconfig.Server, opts m
 	if redirectURL == "" && !loopback {
 		return mcpconfig.ServerStatus{Status: "error", Error: "OAuth redirect URL is not configured", CheckedAt: time.Now().UTC()}
 	}
-	started := make(chan string, 1)
-	pending := newAuthorizationPending()
-	receiver := &callbackReceiver{
-		manager: m,
-		started: started,
-		pending: pending,
-	}
-	flowCtx, cancel := context.WithCancel(m.ctx)
-	pending.cancel = cancel
-	tokenID := server.TokenID()
-	m.authMu.Lock()
-	if err := cmp.Or(ctx.Err(), flowCtx.Err()); err != nil {
-		m.authMu.Unlock()
-		cancel()
-		return mcpconfig.ServerStatus{Status: "error", Error: err.Error(), CheckedAt: time.Now().UTC()}
-	}
-	if active := m.authFlows[tokenID]; active != nil {
-		if !opts.ReplacePending || !active.claimCallback() {
-			m.authMu.Unlock()
-			cancel()
-			return mcpconfig.ServerStatus{Status: "error", Error: "Sign-in is already in progress for this server", CheckedAt: time.Now().UTC()}
-		}
-		active.cancel()
-	}
-	m.authFlows[tokenID] = pending
-	m.clearAuthorizationFailure(server.ID)
-	m.authMu.Unlock()
-	go func() {
-		defer cancel()
-		status := receiver.authorize(flowCtx, server, redirectURL, onAuthorized)
+	target := authorizationTarget{oauthIdentityFor(server), redirectURL, onAuthorized != nil}
+	tokenID := target.tokenID
+	for {
 		m.authMu.Lock()
-		if m.authFlows[tokenID] == pending {
-			m.recordAuthorizationFailure(server.ID, status)
-			delete(m.authFlows, tokenID)
+		if err := cmp.Or(ctx.Err(), m.ctx.Err()); err != nil {
+			m.authMu.Unlock()
+			return authorizationError(err)
 		}
+		active := m.authFlows[tokenID]
+		if active != nil {
+			if active.target == target && !opts.ReplacePending && active.ctx.Err() == nil {
+				m.authMu.Unlock()
+				return active.awaitURL(ctx)
+			}
+			if !active.claimCallback() {
+				m.authMu.Unlock()
+				select {
+				case <-active.done:
+					continue
+				case <-ctx.Done():
+					return authorizationError(ctx.Err())
+				}
+			}
+			active.cancel()
+		}
+		flowCtx, cancel := context.WithTimeout(m.ctx, 3*time.Minute)
+		pending := newAuthorizationPending(flowCtx)
+		pending.target, pending.cancel = target, cancel
+		m.authFlows[tokenID] = pending
+		m.clearAuthorizationFailure(server.ID)
 		m.authMu.Unlock()
-		pending.complete(status)
-	}()
-
-	select {
-	case start := <-started:
-		if err := flowCtx.Err(); err != nil {
-			return mcpconfig.ServerStatus{Status: "error", Error: err.Error(), CheckedAt: time.Now().UTC()}
-		}
-		return mcpconfig.ServerStatus{Status: "needs_auth", Error: "Sign in required", AuthURL: start, CheckedAt: time.Now().UTC()}
-	case <-pending.done:
-		return pending.status
-	case <-ctx.Done():
-		cancel()
-		return mcpconfig.ServerStatus{Status: "error", Error: ctx.Err().Error(), CheckedAt: time.Now().UTC()}
+		receiver := &callbackReceiver{manager: m, pending: pending}
+		go func() {
+			defer cancel()
+			status := receiver.authorize(flowCtx, server, redirectURL, onAuthorized)
+			m.authMu.Lock()
+			if m.authFlows[tokenID] == pending {
+				m.recordAuthorizationFailure(server.ID, status)
+				delete(m.authFlows, tokenID)
+			}
+			pending.complete(status)
+			m.authMu.Unlock()
+		}()
+		return pending.awaitURL(ctx)
 	}
+}
+
+func (p *authorizationPending) awaitURL(ctx context.Context) mcpconfig.ServerStatus {
+	select {
+	case <-p.ready:
+		if !p.claimed.Load() && p.ctx.Err() == nil {
+			return mcpconfig.ServerStatus{Status: "needs_auth", Error: signInRequired, AuthURL: p.authURL, CheckedAt: time.Now().UTC()}
+		}
+		select {
+		case <-p.done:
+			return p.status
+		case <-ctx.Done():
+			return authorizationError(ctx.Err())
+		}
+	case <-p.done:
+		return p.status
+	case <-ctx.Done():
+		return authorizationError(ctx.Err())
+	}
+}
+
+func authorizationError(err error) mcpconfig.ServerStatus {
+	return mcpconfig.ServerStatus{Status: "error", Error: err.Error(), CheckedAt: time.Now().UTC()}
 }
 
 func (m *Manager) clearAuthorizationFailure(id string) {
@@ -126,52 +143,60 @@ func (m *Manager) recordAuthorizationFailure(id string, status mcpconfig.ServerS
 		status.Status = "auth_error"
 		status.ToolCount, status.Tools = current.ToolCount, current.Tools
 	}
-	m.statuses[id] = status
+	entry := m.statuses[id]
+	entry.ServerStatus = status
+	m.statuses[id] = entry
 }
 
 func (m *Manager) runAuthorize(ctx context.Context, server mcpconfig.Server, redirectURL string, fetch codeFetcher, onAuthorized AuthorizationHook) mcpconfig.ServerStatus {
-	handler := newOAuthHandler(server, m.tokens, http.DefaultClient, &m.oauthGuard)
-	handler.interactive = true
+	handler := newOAuthHandler(server, m.tokens, &http.Client{Timeout: 10 * time.Second}, &m.oauthGuard)
 	handler.redirectURL = redirectURL
 	handler.broker = m.broker
 	handler.fetch = fetch
 
-	sessionCtx, cancel := context.WithTimeout(ctx, 3*time.Minute)
-	defer cancel()
-	previous := m.session(server.ID)
-	if err := m.authorizeServer(sessionCtx, server, handler, previous); err != nil {
-		return mcpconfig.ServerStatus{Status: "error", Error: err.Error(), CheckedAt: time.Now().UTC()}
+	m.mu.RLock()
+	previous, hint := m.sessions[server.ID], m.statuses[server.ID].hint
+	m.mu.RUnlock()
+	if previous != nil && previous.oauth != nil {
+		hint = previous.oauth.discoveredChallenge()
 	}
-	if err := m.runAuthorizationHook(sessionCtx, server.ID, onAuthorized); err != nil {
-		return mcpconfig.ServerStatus{Status: "error", Error: err.Error(), CheckedAt: time.Now().UTC()}
+	if err := m.authorizeServer(ctx, server, handler, hint); err != nil {
+		return authorizationError(err)
+	}
+	if err := m.runAuthorizationHook(ctx, server.ID, onAuthorized); err != nil {
+		return authorizationError(err)
 	}
 
 	closeSession(previous)
-	status := m.RefreshServer(sessionCtx, server.ID)
+	status := m.RefreshServer(ctx, server.ID)
 	if status.Status == "" {
 		return mcpconfig.ServerStatus{Status: "error", Error: "The signed-in server is no longer available", CheckedAt: time.Now().UTC()}
+	}
+	if status.Status == "needs_auth" {
+		status.Error = "MCP server rejected the new OAuth grant"
 	}
 	return status
 }
 
-func (m *Manager) authorizeServer(ctx context.Context, server mcpconfig.Server, handler *oauthHandler, ss *serverSession) error {
-	if ss != nil && ss.oauth != nil {
-		previous := ss.oauth
-		if previous.serverURL == handler.serverURL && previous.oauth == handler.oauth && previous.tokenID == handler.tokenID {
-			if challenge := previous.authorizationChallenge(); challenge != nil {
-				return handler.authorize(ctx, challenge)
-			}
-		}
+func (m *Manager) authorizeServer(ctx context.Context, server mcpconfig.Server, handler *oauthHandler, hint *discoveredOAuthChallenge) error {
+	if hint != nil && hint.identity == handler.oauthIdentity {
+		return handler.authorize(ctx, hint.challenge)
 	}
-	ss, err := m.connect(ctx, server, handler)
-	if err != nil {
-		return err
+	discoveryCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	resource, discoveryErr := handler.protectedResourceMetadata(discoveryCtx, nil)
+	cancel()
+	if discoveryErr == nil {
+		return handler.authorizeResource(ctx, nil, resource)
 	}
+	probe := newOAuthHandler(server, nil, handler.httpClient, nil)
+	probeCtx, stopProbe := context.WithTimeout(ctx, handler.httpClient.Timeout)
+	ss, err := m.connect(probeCtx, server, probe)
+	stopProbe()
 	closeSession(ss)
-	if handler.didAuthorize() {
-		return nil
+	if challenge := probe.authorizationChallenge(); challenge != nil {
+		return handler.authorize(ctx, challenge)
 	}
-	return handler.authorize(ctx, nil)
+	return cmp.Or(err, discoveryErr)
 }
 
 func (m *Manager) runAuthorizationHook(ctx context.Context, serverID string, onAuthorized AuthorizationHook) error {
@@ -196,13 +221,21 @@ func (m *Manager) OAuthRedirectURL(localCallback string) string {
 
 type callbackReceiver struct {
 	manager  *Manager
-	started  chan<- string
 	pending  *authorizationPending
 	loopback net.Listener
 }
 
+type authorizationTarget struct {
+	oauthIdentity
+	redirectURL string
+	withHook    bool
+}
+
 type authorizationPending struct {
+	target  authorizationTarget
 	result  chan mcpconfig.AuthorizationResponse
+	ready   chan struct{}
+	authURL string
 	done    chan struct{}
 	status  mcpconfig.ServerStatus
 	ctx     context.Context
@@ -210,10 +243,12 @@ type authorizationPending struct {
 	claimed atomic.Bool
 }
 
-func newAuthorizationPending() *authorizationPending {
+func newAuthorizationPending(ctx context.Context) *authorizationPending {
 	return &authorizationPending{
 		result: make(chan mcpconfig.AuthorizationResponse, 1),
+		ready:  make(chan struct{}),
 		done:   make(chan struct{}),
+		ctx:    ctx,
 	}
 }
 
@@ -247,17 +282,14 @@ func (r *callbackReceiver) fetch(ctx context.Context, authURL string) (mcpconfig
 	if r.loopback != nil {
 		r.serveLoopback(ctx, state)
 	} else {
-		r.pending.ctx = ctx
 		if err := r.manager.registerAuthorizationState(state, r.pending); err != nil {
 			return mcpconfig.AuthorizationResponse{}, err
 		}
 		defer r.manager.unregisterAuthorizationState(state, r.pending)
 	}
 
-	select {
-	case r.started <- authURL:
-	default:
-	}
+	r.pending.authURL = authURL
+	close(r.pending.ready)
 	select {
 	case res := <-r.pending.result:
 		return res, nil

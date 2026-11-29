@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"os"
@@ -30,14 +29,20 @@ func isRejectedGrant(err error) bool {
 	return errors.As(err, &rejected) && rejected.ErrorCode == "invalid_grant"
 }
 
-// oauthHandler implements auth.OAuthHandler for a single MCP server. It is backed
-// by the persistent token store: TokenSource serves stored (refreshing) tokens, and
-// Authorize — only when interactive — runs the browser authorization-code flow and
-// persists the result.
+type oauthIdentity struct {
+	tokenID   string
+	serverURL string
+	oauth     mcpconfig.OAuthConfig
+}
+
+func oauthIdentityFor(server mcpconfig.Server) oauthIdentity {
+	return oauthIdentity{server.TokenID(), server.URL, server.OAuth}
+}
+
+// The MCP transport can refresh an existing grant or report an OAuth challenge.
+// Only an explicit sign-in can run the browser flow.
 type oauthHandler struct {
-	tokenID    string
-	serverURL  string
-	oauth      mcpconfig.OAuthConfig
+	oauthIdentity
 	store      integrationoauth.Store
 	httpClient *http.Client
 	guard      *integrationoauth.RefreshGuard
@@ -46,10 +51,8 @@ type oauthHandler struct {
 	broker      oauthbroker.Broker
 	fetch       codeFetcher
 
-	mu          sync.Mutex
-	interactive bool
-	authorized  bool
-	required    *oauthChallenge
+	mu       sync.Mutex
+	required *oauthChallenge
 }
 
 // codeFetcher directs the user through the authorization URL (e.g. opens a browser)
@@ -66,19 +69,17 @@ type oauthClientConfig struct {
 
 func newOAuthHandler(server mcpconfig.Server, store integrationoauth.Store, httpClient *http.Client, guard *integrationoauth.RefreshGuard) *oauthHandler {
 	return &oauthHandler{
-		tokenID:    server.TokenID(),
-		serverURL:  server.URL,
-		oauth:      server.OAuth,
-		store:      store,
-		httpClient: httpClient,
-		guard:      guard,
+		oauthIdentity: oauthIdentityFor(server),
+		store:         store,
+		httpClient:    httpClient,
+		guard:         guard,
 	}
 }
 
 // TokenSource is rebuilt per call: the SDK passes the current connection's
 // context, and a source cached across a redial would refresh on a closed one.
 func (h *oauthHandler) TokenSource(ctx context.Context) (oauth2.TokenSource, error) {
-	if h.interactive && !h.didAuthorize() {
+	if h.store == nil {
 		return nil, nil
 	}
 	src, err := (integrationoauth.Refresher{
@@ -93,12 +94,8 @@ func (h *oauthHandler) TokenSource(ctx context.Context) (oauth2.TokenSource, err
 	return src, err
 }
 
-func (h *oauthHandler) Authorize(ctx context.Context, _ *http.Request, resp *http.Response) error {
-	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+func (h *oauthHandler) Authorize(_ context.Context, _ *http.Request, resp *http.Response) error {
 	_ = resp.Body.Close()
-	if h.didAuthorize() {
-		return errors.New("MCP server rejected the new OAuth grant")
-	}
 	headers := resp.Header.Values("WWW-Authenticate")
 	challenge, err := parseOAuthChallenge(headers)
 	if err != nil {
@@ -110,14 +107,19 @@ func (h *oauthHandler) Authorize(ctx context.Context, _ *http.Request, resp *htt
 		}
 		challenge = &oauthChallenge{}
 	}
-	if !h.interactive {
-		return h.requireAuthorization(challenge)
-	}
-	return h.authorize(ctx, challenge)
+	return h.requireAuthorization(challenge)
 }
 
 func (h *oauthHandler) authorize(ctx context.Context, challenge *oauthChallenge) error {
-	tok, err := h.runAuthorization(ctx, challenge)
+	resource, err := h.protectedResourceMetadata(ctx, challenge)
+	if err != nil {
+		return err
+	}
+	return h.authorizeResource(ctx, challenge, resource)
+}
+
+func (h *oauthHandler) authorizeResource(ctx context.Context, challenge *oauthChallenge, resource *oauthex.ProtectedResourceMetadata) error {
+	tok, err := h.runAuthorization(ctx, challenge, resource)
 	if err != nil {
 		return err
 	}
@@ -133,9 +135,6 @@ func (h *oauthHandler) saveToken(ctx context.Context, tok integrationoauth.Token
 	if h.guard != nil {
 		h.guard.Reset(h.tokenID)
 	}
-	h.mu.Lock()
-	h.authorized = true
-	h.mu.Unlock()
 	return nil
 }
 
@@ -143,12 +142,6 @@ func (h *oauthHandler) authorizationChallenge() *oauthChallenge {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return h.required
-}
-
-func (h *oauthHandler) didAuthorize() bool {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	return h.authorized
 }
 
 func (h *oauthHandler) requireAuthorization(challenge *oauthChallenge) error {
@@ -163,12 +156,8 @@ func (h *oauthHandler) requireAuthorization(challenge *oauthChallenge) error {
 // runAuthorization performs the OAuth 2.0 authorization-code flow with PKCE.
 // It uses configured client credentials when present and otherwise follows MCP
 // client registration: a client ID metadata document, then dynamic registration.
-func (h *oauthHandler) runAuthorization(ctx context.Context, challenge *oauthChallenge) (integrationoauth.Token, error) {
+func (h *oauthHandler) runAuthorization(ctx context.Context, challenge *oauthChallenge, prm *oauthex.ProtectedResourceMetadata) (integrationoauth.Token, error) {
 	var zero integrationoauth.Token
-	prm, err := h.protectedResourceMetadata(ctx, challenge)
-	if err != nil {
-		return zero, err
-	}
 	asm, err := authorizationServerMetadata(ctx, prm.AuthorizationServers[0], h.httpClient)
 	if err != nil {
 		return zero, fmt.Errorf("authorization server metadata: %w", err)

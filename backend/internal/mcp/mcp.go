@@ -60,7 +60,7 @@ type Manager struct {
 
 	mu           sync.RWMutex
 	sessions     map[string]*serverSession
-	statuses     map[string]mcpconfig.ServerStatus
+	statuses     map[string]serverStatus
 	refreshGate  chan struct{}
 	proxy        *mcpsdk.Server
 	proxyCatalog map[string]remoteTool
@@ -157,14 +157,18 @@ type remoteTool struct {
 }
 
 type refreshResult struct {
-	server  mcpconfig.Server
-	session *serverSession
-	status  mcpconfig.ServerStatus
+	server mcpconfig.Server
+	connectResult
 }
 
 type connectResult struct {
 	session *serverSession
-	status  mcpconfig.ServerStatus
+	status  serverStatus
+}
+
+type serverStatus struct {
+	mcpconfig.ServerStatus
+	hint *discoveredOAuthChallenge
 }
 
 func NewManager(store mcpconfig.ServerReader, tokens tokenStore, registry *tools.Registry, logger *log.Logger, opts ...Option) *Manager {
@@ -181,7 +185,7 @@ func NewManager(store mcpconfig.ServerReader, tokens tokenStore, registry *tools
 		cancel:       cancel,
 		localServers: make(map[string]localServer),
 		sessions:     make(map[string]*serverSession),
-		statuses:     make(map[string]mcpconfig.ServerStatus),
+		statuses:     make(map[string]serverStatus),
 		refreshGate:  make(chan struct{}, 1),
 		authStates:   make(map[string]*authorizationPending),
 		authFlows:    make(map[string]*authorizationPending),
@@ -198,8 +202,6 @@ func NewManager(store mcpconfig.ServerReader, tokens tokenStore, registry *tools
 	return m
 }
 
-// backgroundHandler builds a non-interactive OAuth handler that serves stored
-// tokens (refreshing them when possible) but never opens a browser.
 func (m *Manager) backgroundHandler(server mcpconfig.Server) *oauthHandler {
 	if m.tokens == nil || server.UsesManualAuthorization() || server.Transport == mcpconfig.TransportStdio || server.Transport == mcpconfig.TransportSSE {
 		return nil
@@ -304,7 +306,7 @@ func (m *Manager) refreshServerList(ctx context.Context, servers []mcpconfig.Ser
 	for i, server := range servers {
 		results[i].server = server
 		if !server.Enabled {
-			results[i].status = mcpconfig.ServerStatus{Status: "disabled"}
+			results[i].status.Status = "disabled"
 			continue
 		}
 		if include != nil && !include(server) {
@@ -325,7 +327,7 @@ func (m *Manager) refreshServerList(ctx context.Context, servers []mcpconfig.Ser
 			defer cancel()
 			key, err := m.connectionKey(sessionCtx, server)
 			if err != nil {
-				results[index].status = connectErrorStatus(err)
+				results[index].status.ServerStatus = connectErrorStatus(err)
 				return
 			}
 			previous := old[server.ID]
@@ -336,18 +338,16 @@ func (m *Manager) refreshServerList(ctx context.Context, servers []mcpconfig.Ser
 			if result.session != nil {
 				result.session.key = key
 			}
-			results[index].status = result.status
+			results[index].connectResult = result
 			if err != nil {
 				m.log.Warn("mcp server unavailable", "server", server.Name, "error", err)
-				return
 			}
-			results[index].session = result.session
 		}(i, server)
 	}
 	wg.Wait()
 
 	next := make(map[string]*serverSession)
-	statuses := make(map[string]mcpconfig.ServerStatus)
+	statuses := make(map[string]serverStatus)
 	var remoteTools, builtinTools []tools.Tool
 	usedNames := map[string]string{}
 	for _, result := range results {
@@ -379,7 +379,8 @@ func (m *Manager) refreshServerList(ctx context.Context, servers []mcpconfig.Ser
 			}
 		}
 		result.session.tools = kept
-		statuses[result.server.ID] = statusWithTools(result.status, kept)
+		result.status.ServerStatus = statusWithTools(result.status.ServerStatus, kept)
+		statuses[result.server.ID] = result.status
 	}
 
 	m.mu.Lock()
@@ -419,7 +420,7 @@ func (m *Manager) Close() {
 	sessions := m.sessions
 	m.sessions = make(map[string]*serverSession)
 	m.updateProxyLocked()
-	m.statuses = make(map[string]mcpconfig.ServerStatus)
+	m.statuses = make(map[string]serverStatus)
 	m.mu.Unlock()
 	m.registry.RemoveGroup(BuiltinRegistryGroup)
 	m.registry.RemoveGroup(RegistryGroup)
@@ -446,7 +447,7 @@ func (m *Manager) Status(id string) mcpconfig.ServerStatus {
 }
 
 func (m *Manager) serverStatusLocked(id string) mcpconfig.ServerStatus {
-	status := m.statuses[id]
+	status := m.statuses[id].ServerStatus
 	if ss := m.sessions[id]; status.Status == "connected" && ss != nil && ss.oauth != nil && ss.oauth.authorizationChallenge() != nil {
 		status.Status, status.Error = "needs_auth", signInRequired
 	}
@@ -461,12 +462,12 @@ func (m *Manager) Test(ctx context.Context, server mcpconfig.Server) mcpconfig.S
 	defer cancel()
 	result, err := m.connectForStatus(sessionCtx, server, nil)
 	if err != nil {
-		return result.status
+		return result.status.ServerStatus
 	}
 	if result.session != nil {
 		closeSession(result.session)
 	}
-	return result.status
+	return result.status.ServerStatus
 }
 
 func (m *Manager) connectForStatus(ctx context.Context, server mcpconfig.Server, previous *serverSession) (connectResult, error) {
@@ -476,16 +477,21 @@ func (m *Manager) connectForStatus(ctx context.Context, server mcpconfig.Server,
 	}
 	if ss == nil {
 		var err error
-		ss, err = m.connect(ctx, server, m.backgroundHandler(server))
+		handler := m.backgroundHandler(server)
+		ss, err = m.connect(ctx, server, handler)
 		if err != nil {
-			return connectResult{status: connectErrorStatus(err)}, err
+			result := connectResult{status: serverStatus{ServerStatus: connectErrorStatus(err)}}
+			if handler != nil {
+				result.status.hint = handler.discoveredChallenge()
+			}
+			return result, err
 		}
 	}
 	if err := ss.checkOAuth(ctx, server); err != nil {
 		closeSession(ss)
-		return connectResult{status: statusWithTools(connectErrorStatus(err), ss.tools)}, nil
+		return connectResult{status: serverStatus{ServerStatus: statusWithTools(connectErrorStatus(err), ss.tools)}}, nil
 	}
-	return connectResult{session: ss, status: connectedStatus(ss.tools)}, nil
+	return connectResult{session: ss, status: serverStatus{ServerStatus: connectedStatus(ss.tools)}}, nil
 }
 
 func connectedStatus(items []remoteTool) mcpconfig.ServerStatus {
@@ -552,6 +558,9 @@ func (m *Manager) connect(ctx context.Context, server mcpconfig.Server, handler 
 		}
 	}
 	httpClient := &http.Client{Transport: transport}
+	if handler != nil {
+		httpClient.Timeout = handler.httpClient.Timeout
+	}
 	streamable := &mcpsdk.StreamableClientTransport{
 		Endpoint:             server.URL,
 		HTTPClient:           httpClient,
