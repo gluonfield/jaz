@@ -46,6 +46,21 @@ export function isToday(iso: string, now = Date.now()): boolean {
   return new Date(iso).toDateString() === new Date(now).toDateString()
 }
 
+// The day in words: "Today", "Yesterday", "28 November", and the year once it
+// is not this one.
+export function dayLabel(iso: string, now = Date.now()): string {
+  if (isToday(iso, now)) return 'Today'
+  const date = new Date(iso)
+  const today = new Date(now)
+  const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1)
+  if (date.toDateString() === yesterday.toDateString()) return 'Yesterday'
+  return date.toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'long',
+    year: date.getFullYear() === today.getFullYear() ? undefined : 'numeric',
+  })
+}
+
 export function messageTime(iso: string, now = Date.now()): string {
   return isToday(iso, now) ? clockTime(iso) : fullTime(iso)
 }

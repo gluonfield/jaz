@@ -6,16 +6,16 @@ import { Modal } from '@/components/ui/Modal'
 import { botActivityQuery } from '@/lib/api/bots'
 import type { Bot, BotActivity, BotOwed, BotOwedThread, BotThreadActivity } from '@/lib/api/types'
 import { type ConnectedTaskThread, TASK_GROUPS, connectedTaskThreads, taskBrief, taskName, taskState } from '@/lib/bots'
-import { clockTime, formatDuration, isToday, shortDate } from '@/lib/format/time'
+import { clockTime, dayLabel, formatDuration, fullTime } from '@/lib/format/time'
 
 const EMPTY_OWED: BotOwed[] = []
 const EMPTY_ITEMS: BotActivity[] = []
 const EMPTY_STARTED: Record<string, BotThreadActivity[]> = {}
 
 // What a bot is working on and what it did: its tasks grouped by state, open
-// and closed alike, then by day the threads it started. A task opens a modal
-// with what it is, its next step, and all connected threads; a thread line
-// opens its thread.
+// and closed alike, the done ones by day, then by day the threads it started.
+// A task opens a modal with what it is, its next step, and all connected
+// threads; a thread line opens its thread.
 export function BotActivity({ bot }: { bot: Bot }) {
   const activity = useQuery(botActivityQuery(bot.id))
   const [shown, setShown] = useState<number>()
@@ -30,36 +30,36 @@ export function BotActivity({ bot }: { bot: Bot }) {
     return <p role="alert" className="text-[13px] text-danger">Couldn’t load activity.</p>
   }
   const tasks: TaskRow[] = [...owed.map((task) => ({ task })), ...items.filter((item) => item.kind === 'task')]
-  const days = groupByDay(items.filter((item) => item.kind !== 'task'), now)
+  const threads = items.filter((item) => item.kind !== 'task')
   const task = tasks.find((row) => row.task.id === shown)?.task
-  if (!tasks.length && !days.length) {
+  if (!tasks.length && !threads.length) {
     return <p className="text-[13px] text-ink-3">No tasks yet.</p>
   }
+  const taskItem = (row: TaskRow) => (
+    <li key={row.task.id} className="flex flex-col">
+      <TaskButton task={row.task} at={row.at} onOpen={setShown} />
+    </li>
+  )
   return (
     <div className="flex flex-col gap-5">
       {TASK_GROUPS.map((group) => {
         const list = tasks.filter((row) => taskState(row.task)[1] === group)
+        const closed = list.filter(isClosed)
         return list.length ? (
           <section key={group} aria-label={group} className="flex flex-col">
-            <Heading count={list.length} accent={group === 'Waiting for you'}>{group}</Heading>
-            <ul className="flex flex-col">
-              {list.map((row) => (
-                <li key={row.task.id} className="flex flex-col">
-                  <TaskButton task={row.task} at={row.at} now={now} onOpen={setShown} />
-                </li>
-              ))}
-            </ul>
+            <Heading count={closed.length ? undefined : list.length} accent={group === 'Waiting for you'}>{group}</Heading>
+            {group === 'Done' ? <Days rows={closed} now={now}>{taskItem}</Days> : <ul className="flex flex-col">{list.map(taskItem)}</ul>}
           </section>
         ) : null
       })}
-      {days.map(([day, list]) => (
-        <section key={day} aria-label={day} className="flex flex-col">
-          <Heading>{day}</Heading>
-          <ul className="flex flex-col">
-            {list.map((item) => <li key={item.thread_id}><ThreadLink line={activityLine(item, now)} /></li>)}
-          </ul>
+      {threads.length ? (
+        <section aria-label="Threads" className="flex flex-col">
+          <Heading>Threads</Heading>
+          <Days rows={threads} now={now}>
+            {(item) => <li key={item.thread_id}><ThreadLink line={activityLine(item, now)} /></li>}
+          </Days>
         </section>
-      ))}
+      ) : null}
       {task ? (
         <TaskModal
           botId={bot.id}
@@ -84,20 +84,39 @@ function Heading({ count, accent, children }: { count?: number; accent?: boolean
 
 const ROW = '-mx-2 flex min-w-0 rounded-lg px-2 text-left text-[13px] transition-colors duration-150 hover:bg-list-hover'
 
-// A task and, once it has closed, when.
+// A task and, once it has closed, when. Only the newest closed tasks are
+// listed, so a group holding one shows no count.
 type TaskRow = { task: BotOwed; at?: string }
 
-// A task's whole name, wrapping as it needs; under it only a state that says
-// more than its group does, and beside it when a closed task closed.
-function TaskButton({ task, at, now, onOpen }: TaskRow & { now: number; onOpen: (id: number) => void }) {
+const isClosed = (row: TaskRow): row is Required<TaskRow> => !!row.at
+
+// Rows under the day each happened, in the order they come.
+function Days<T extends { at: string }>({ rows, now, children }: { rows: T[]; now: number; children: (row: T) => ReactNode }) {
+  const days = new Map<string, T[]>()
+  for (const row of rows) {
+    const day = dayLabel(row.at, now)
+    days.set(day, [...(days.get(day) ?? []), row])
+  }
+  return (
+    <div className="mt-1 flex flex-col gap-3">
+      {[...days].map(([day, list]) => (
+        <section key={day} aria-label={day} className="flex flex-col">
+          <h4 className="text-[12px] text-ink-3">{day}</h4>
+          <ul className="flex flex-col">{list.map(children)}</ul>
+        </section>
+      ))}
+    </div>
+  )
+}
+
+// A task's whole name across the row, wrapping as it needs; under it only a
+// state that says more than its group does, and when it closed on hover.
+function TaskButton({ task, at, onOpen }: TaskRow & { onOpen: (id: number) => void }) {
   const [label, group, detail] = taskState(task)
   return (
-    <button type="button" onClick={() => onOpen(task.id)} className={`${ROW} cursor-pointer items-baseline gap-3 py-[7px] leading-[18px] active:bg-list-active`}>
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className={`text-pretty wrap-break-word ${group === 'Done' || group === 'Stopped' ? 'text-ink-2' : 'text-ink'}`}>{taskName(task)}</span>
-        {detail ? <span className="text-[12px] text-ink-3">{label}</span> : null}
-      </span>
-      {at ? <span className="shrink-0 text-[12px] text-ink-3 tabular-nums">{isToday(at, now) ? clockTime(at) : shortDate(at)}</span> : null}
+    <button type="button" title={at ? fullTime(at) : undefined} onClick={() => onOpen(task.id)} className={`${ROW} cursor-pointer flex-col py-[7px] leading-[18px] active:bg-list-active`}>
+      <span className={`text-pretty wrap-break-word ${group === 'Done' || group === 'Stopped' ? 'text-ink-2' : 'text-ink'}`}>{taskName(task)}</span>
+      {detail ? <span className="text-[12px] text-ink-3">{label}</span> : null}
     </button>
   )
 }
@@ -228,15 +247,6 @@ function ThreadLink({ line, depth = 0, onClick, children }: { line: ThreadLine; 
 
 const TONES = { running: 'text-running', danger: 'text-danger' }
 type Tone = keyof typeof TONES
-
-function groupByDay(items: BotThreadActivity[], now: number): [string, BotThreadActivity[]][] {
-  const days = new Map<string, BotThreadActivity[]>()
-  for (const item of items) {
-    const day = isToday(item.at, now) ? 'Today' : shortDate(item.at)
-    days.set(day, [...(days.get(day) ?? []), item])
-  }
-  return [...days]
-}
 
 // A clock that ticks every half minute, for running times.
 function useNow(): number {
