@@ -10,9 +10,9 @@ export interface PendingUserMessage {
 }
 
 // A message the person sent, kept until the server's copy of it is on screen.
-// sending: the server has not accepted it. sent: accepted, its turn still
-// streaming here. delivered: accepted, with nothing more to wait for. failed:
-// the server never took it.
+// sending: the server has not answered. sent: it has the message, its turn
+// still starting or streaming here. delivered: accepted, with nothing more to
+// wait for. failed: the server never took it.
 export interface OutboxMessage extends PendingUserMessage {
   id: string
   state: 'sending' | 'sent' | 'delivered' | 'failed'

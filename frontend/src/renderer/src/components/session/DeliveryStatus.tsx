@@ -9,15 +9,17 @@ export const MessageDeliveryActions = createContext<{
 
 const ACTION = 'relative cursor-pointer rounded transition-colors duration-150 before:absolute before:-inset-2 before:content-[\'\'] active:scale-[0.96]'
 
-// Sits under a message the server has not accepted. A send that lands at once
-// never shows it; a refused one stays, with the way to send it again.
-export function DeliveryStatus({ delivery }: { delivery: MessageDelivery }) {
+// Stands where a message's copy and time do while the server has not answered
+// or has refused it. A send answered at once never shows it; a refused one
+// stays, with the way to send it again. `labelClassName` lets a narrow chat
+// keep only the clock.
+export function DeliveryStatus({ delivery, labelClassName }: { delivery: MessageDelivery; labelClassName?: string }) {
   const actions = useContext(MessageDeliveryActions)
   if (delivery.state === 'sending') {
     return (
-      <p role="status" className="mt-0.5 flex animate-[delivery-wait_0.2s_ease-out_0.4s_backwards] items-center gap-1 text-[12px] text-ink-3">
+      <p role="status" className="mt-0.5 flex shrink-0 animate-[delivery-wait_0.2s_ease-out_0.4s_backwards] items-center gap-1 whitespace-nowrap text-[12px] text-ink-3">
         <Clock size={11} aria-hidden />
-        Sending…
+        <span className={labelClassName}>Sending…</span>
       </p>
     )
   }

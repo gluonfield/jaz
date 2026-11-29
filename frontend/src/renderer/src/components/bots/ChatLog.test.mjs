@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-test('bot chat renders saved attachments and resolves bot mentions without linking code or ambiguous names', async () => {
+test('bot chat renders saved attachments, shows a waiting send without adding a line, and resolves bot mentions without linking code or ambiguous names', async () => {
   const worker = new globalThis.Worker(new globalThis.URL('./ChatLog.worker.mjs', import.meta.url).href)
   try {
     const result = await new Promise((resolve, reject) => {
@@ -23,6 +23,12 @@ test('bot chat renders saved attachments and resolves bot mentions without linki
     expect(result.mentions).toContain('[@Shared name] [@Missing] remain text.')
     expect(result.mentions).toContain('<code>[@Business Opportunist]</code>')
     expect(result.mentions).toContain('<code>[@Business Opportunist](bot:b)</code>')
+    // "Sending…" stands beside the message, so it adds no line when it comes
+    // or goes; only a refused message gains one, for Retry and Delete.
+    expect(result.delivery).toEqual({
+      '': [{ lines: 2, sending: 0 }, { lines: 2, sending: 1 }, { lines: 3, sending: 0 }],
+      'Read these': [{ lines: 3, sending: 0 }, { lines: 3, sending: 1 }, { lines: 4, sending: 0 }],
+    })
   } finally {
     worker.terminate()
   }

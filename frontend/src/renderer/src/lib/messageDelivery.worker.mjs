@@ -12,8 +12,8 @@ const { deliverMessage, newOutboxSend } = await import('./messageDelivery')
 const { outbox, outboxTranscript } = await import('./outbox')
 const { sessionMessagesQuery } = await import('./api/sessions')
 
-// A thread's server: it saves a message when it accepts it, and serves the
-// history it has saved by then.
+// A thread's server: it answers a send at once, saves the message when its
+// agent has started, and serves the history it has saved by then.
 const saved = [{ seq: 1, role: 'assistant', content: 'ready', blocks: [], created_at: '2026-11-28T06:00:00Z' }]
 const turns = []
 let historyDown = false
@@ -21,6 +21,7 @@ let refuse = ''
 let queueTurns = false
 let delayCloudPersist = false
 let accepting = Promise.resolve()
+let agentStart = Promise.resolve('')
 const page = () => ({
   session: { id: 'thread', runtime: 'acp', status: 'running' },
   messages: [...saved],
@@ -40,8 +41,16 @@ globalThis.fetch = async (input, init) => {
   await Promise.race([hold, new Promise((_, reject) => init.signal.addEventListener('abort', () => reject(init.signal.reason)))])
   if (refuse) return globalThis.Response.json({ error: refuse }, { status: 500 })
   if (pathname === '/v1/sessions/thread/messages:stream') {
-    if (body.message !== '/compact') accept(body.message)
-    return new globalThis.Response('event: accepted\ndata: {"type":"accepted"}\n\nevent: done\ndata: {"type":"done"}\n\n')
+    const start = agentStart
+    return new globalThis.Response(new globalThis.ReadableStream({
+      async start(controller) {
+        const error = await start
+        if (!error && body.message !== '/compact') accept(body.message)
+        const event = error ? { type: 'error', error } : { type: 'accepted' }
+        controller.enqueue(new globalThis.TextEncoder().encode(`data: ${JSON.stringify(event)}\n\ndata: {"type":"done"}\n\n`))
+        controller.close()
+      },
+    }))
   }
   if (pathname === '/v1/threads/thread/turns') {
     const replayed = turns.includes(body.client_request_id)
@@ -115,6 +124,20 @@ fifth.controller.abort()
 await fifth.settled
 steps.stopped = view().at(-1)
 accepting = Promise.resolve()
+
+// Answered at once while the agent is still starting: the server has the
+// message, so it no longer reads as sending, and a start that fails refuses it.
+const starting = Promise.withResolvers()
+agentStart = starting.promise
+const waking = send('wake the agent')
+await tick()
+steps.agentStarting = view().at(-1)
+starting.resolve('agent did not start')
+await waking.settled
+steps.agentStartFailed = view().at(-1)
+agentStart = Promise.resolve('')
+await deliver(outbox('thread').find((entry) => entry.id === waking.id)).settled
+steps.agentStarted = view().filter((content) => content.startsWith('wake the agent'))
 
 // Cloud: the retry of a turn whose answer was lost is a replay, not a second turn.
 const sixth = send('cloud turn', 'run')

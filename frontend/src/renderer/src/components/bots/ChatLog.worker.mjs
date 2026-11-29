@@ -43,6 +43,26 @@ const html = ['', 'Read these'].map((text) => {
     createElement(ChatLog, { entries, bots: [], named: false, working: [], ...history }),
   ))
 })
+// A message's lines, and how many say it is still sending, as its delivery changes.
+const delivery = Object.fromEntries(['', 'Read these'].map((text) => [text, [undefined, 'sending', 'failed'].map((state) => {
+  const { entries } = botChat([{
+    seq: 1,
+    role: 'user',
+    from_user: true,
+    content: text,
+    created_at: '2026-10-06T09:00:00Z',
+    blocks: text ? [{ type: 'text', text }] : attachments,
+    delivery: state && { id: 'a', state },
+  }], [], self, [])
+  const count = { lines: 0, sending: 0 }
+  new globalThis.HTMLRewriter()
+    .on('div[aria-busy] > div > *', { element: () => void count.lines++ })
+    .on('[role="status"]', { element: () => void count.sending++ })
+    .transform(renderToStaticMarkup(createElement(QueryClientProvider, { client },
+      createElement(ChatLog, { entries, bots: [], named: false, working: [], ...history }),
+    )))
+  return count
+})]))
 const bots = [
   { id: 'b', name: 'Business Opportunist', avatar: { shape: 'circle', color: 'purple' } },
   { id: 'c', name: 'Planner', avatar: { shape: 'blob', color: 'blue' } },
@@ -87,4 +107,4 @@ const mentions = renderToStaticMarkup(createElement(QueryClientProvider, { clien
   createElement(RouterProvider, { router }),
 ))
 client.clear()
-globalThis.postMessage({ attachments: html, mentions })
+globalThis.postMessage({ attachments: html, mentions, delivery })

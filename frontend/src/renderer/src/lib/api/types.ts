@@ -415,7 +415,7 @@ export interface Attachment {
   uri?: string
 }
 
-// Set by the client on a message the server has not accepted.
+// Set by the client on a message the server has not answered or has refused.
 export interface MessageDelivery {
   id: string
   state: 'sending' | 'failed'

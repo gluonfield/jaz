@@ -1,4 +1,4 @@
-import { memo, useMemo, useState, type RefObject } from 'react'
+import { memo, useMemo, useState, type ReactNode, type RefObject } from 'react'
 import { MCPAppResult } from '@/components/apps/MCPAppResult'
 import { DeliveryStatus } from '@/components/session/DeliveryStatus'
 import { PresentedContent } from '@/components/session/PresentedContent'
@@ -82,19 +82,26 @@ export function ChatLog({
           other?.kind === entry.kind && (entry.kind !== 'bot' || (other.kind === 'bot' && other.botId === entry.botId))
         const opensRun = stamped || !sameSpeaker(previous)
         const closesRun = nextStamped || !sameSpeaker(next)
+        // A send still waiting on the server says so beside the message, in the
+        // room its copy and time have, so nothing moves when it comes or goes.
+        // A narrow log keeps only the clock.
+        const sending = entry.kind === 'user' && entry.delivery?.state === 'sending'
+          ? <DeliveryStatus delivery={entry.delivery} labelClassName="@max-xl:sr-only" />
+          : null
         return (
           <div key={entry.key} id={entry.seq ? `message-${entry.seq}` : undefined} data-message-seq={entry.seq} className={`${opensRun ? 'mt-4 first:mt-0' : 'mt-1'} ${!reduced && Date.parse(entry.at) > openedAt ? ARRIVE : ''}`}>
             {stamped ? <p className="pb-3 text-center text-[12px] text-ink-3">{messageTime(entry.at)}</p> : null}
             {entry.kind === 'user' ? (
               <>
-                <div className="flex flex-col items-end">
+                <div className="flex items-center justify-end gap-3">
+                  {entry.text ? null : sending}
                   <MessageAttachments
                     attachments={entry.attachments ?? []}
                     attachmentSessionId={entry.attachmentSessionId}
                   />
                 </div>
-                {entry.text ? <ChatBubble text={entry.text} at={entry.at} mentions={mentions} mine /> : null}
-                {entry.delivery ? <div className="flex justify-end"><DeliveryStatus delivery={entry.delivery} /></div> : null}
+                {entry.text ? <ChatBubble text={entry.text} at={entry.at} mentions={mentions} status={sending} mine /> : null}
+                {entry.delivery?.state === 'failed' ? <div className="flex justify-end"><DeliveryStatus delivery={entry.delivery} /></div> : null}
               </>
             ) : entry.kind === 'activity' ? (
               <SystemEventRow event={entry.event} onOpen={entry.event.loop_created ? onOpenRoutines : undefined} />
@@ -145,10 +152,11 @@ export function ChatLog({
 // One message, rounded like a messenger's: the person's own on the right in the
 // brand tint, a bot's on the left, with copy and time beside it on hover. A
 // narrow log drops them so they never squeeze the message.
-const ChatBubble = memo(function ChatBubble({ text, at, mentions, mine = false }: {
+const ChatBubble = memo(function ChatBubble({ text, at, mentions, status, mine = false }: {
   text: string
   at: string
   mentions: ReadonlyMap<string, string>
+  status?: ReactNode
   mine?: boolean
 }) {
   return (
@@ -160,9 +168,11 @@ const ChatBubble = memo(function ChatBubble({ text, at, mentions, mine = false }
       >
         <UserMessageMarkdown text={text} mentions={mentions} />
       </div>
-      <div className="shrink-0 whitespace-nowrap @max-xl:hidden">
-        <MessageActions text={text} createdAt={at} />
-      </div>
+      {status ?? (
+        <div className="shrink-0 whitespace-nowrap @max-xl:hidden">
+          <MessageActions text={text} createdAt={at} />
+        </div>
+      )}
     </div>
   )
 })

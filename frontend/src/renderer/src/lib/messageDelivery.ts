@@ -51,10 +51,10 @@ function contextAttachments(contexts: ComposerContext[]): Attachment[] {
 }
 
 // Sends an outbox message and keeps its entry true to what the server said:
-// sent once accepted, failed if it never was. `accepted` tells which; `finished`
-// settles as the request does; `settled` follows the history reload, after
-// which an accepted message is delivered: it leaves the outbox when its row is
-// loaded.
+// sent once it answers, failed if it never accepts. `accepted` tells which;
+// `finished` settles as the request does; `settled` follows the history reload,
+// after which an accepted message is delivered: it leaves the outbox when its
+// row is loaded.
 // A Cloud thread names the run its uploads belong to.
 export function deliverMessage({
   queryClient,
@@ -98,7 +98,8 @@ export function deliverMessage({
       })
       // Keep the sent message in the outbox until its saved row is loaded:
       // Cloud turns may still be queueing or syncing when the first refetch runs.
-      return { accepted: Promise.resolve(), finished: Promise.resolve(), saved: false }
+      const done = Promise.resolve()
+      return { received: done, accepted: done, finished: done, saved: false }
     }
     const prepared = preparedSendMessage(options, uploaded)
     return {
@@ -116,11 +117,12 @@ export function deliverMessage({
     }
   })()
   const finished = started.then((stream) => stream.finished)
-  const accepted = started.then((stream) => stream.accepted).then(
-    () => {
-      patchOutboxMessage(sessionId, id, { state: 'sent' })
-      return true
-    },
+  const accepted = started.then(async (stream) => {
+    await stream.received
+    patchOutboxMessage(sessionId, id, { state: 'sent' })
+    await stream.accepted
+  }).then(
+    () => true,
     (error: Error) => {
       patchOutboxMessage(sessionId, id, { state: 'failed', error: signal.aborted ? undefined : error.message })
       return false

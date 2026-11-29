@@ -12,7 +12,10 @@ export interface AgentStreamEvent {
   at?: string
 }
 
+// received: the server answered the request. accepted: it saved the message,
+// which on a thread whose agent is still starting comes seconds later.
 export interface SessionMessageStream {
+  received: Promise<void>
   accepted: Promise<void>
   finished: Promise<void>
 }
@@ -31,8 +34,10 @@ export function readSessionMessageStream(
   response: Promise<Response>,
   onEvent: (event: AgentStreamEvent) => void,
 ): SessionMessageStream {
+  const reception = deferred<void>()
   const acceptance = deferred<void>()
   let acknowledged = false
+  void reception.promise.catch(() => undefined)
   void acceptance.promise.catch(() => undefined)
 
   const finished = (async () => {
@@ -47,6 +52,7 @@ export function readSessionMessageStream(
       }
       throw new ApiError(res.status, detail)
     }
+    reception.resolve()
 
     const reader = res.body.getReader()
     const decoder = new TextDecoder()
@@ -87,9 +93,10 @@ export function readSessionMessageStream(
     if (!acknowledged) throw new Error('Message was not accepted by the server.')
   })().catch((cause: unknown) => {
     const error = cause instanceof Error ? cause : new Error('Something went wrong.')
+    reception.reject(error)
     if (!acknowledged) acceptance.reject(error)
     throw error
   })
 
-  return { accepted: acceptance.promise, finished }
+  return { received: reception.promise, accepted: acceptance.promise, finished }
 }
