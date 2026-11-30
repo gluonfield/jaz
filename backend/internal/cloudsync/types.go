@@ -73,10 +73,10 @@ type ThreadGitRepoSpec struct {
 }
 
 type CreateThreadRequest struct {
-	WorkspaceID     string              `json:"-"`
-	Title           string              `json:"title,omitempty"`
-	SourceType      string              `json:"source_type,omitempty"`
-	SourceID        string              `json:"source_id,omitempty"`
+	WorkspaceID            string              `json:"-"`
+	Title                  string              `json:"title,omitempty"`
+	SourceType             string              `json:"source_type,omitempty"`
+	SourceID               string              `json:"source_id,omitempty"`
 	SpaceID                string              `json:"space_id,omitempty"`
 	Agent                  string              `json:"agent,omitempty"`
 	ModelProfileID         string              `json:"model_profile_id,omitempty"`
@@ -87,10 +87,10 @@ type CreateThreadRequest struct {
 	DeviceCwd              string              `json:"device_cwd,omitempty"`
 	PersonalSourcesEnabled bool                `json:"personal_sources_enabled,omitempty"`
 	EnvironmentID          string              `json:"environment_id,omitempty"`
-	GitRepo         string              `json:"git_repo,omitempty"`
-	GitBaseBranch   string              `json:"git_base_branch,omitempty"`
-	GitBranch       string              `json:"git_branch,omitempty"`
-	GitRepos        []ThreadGitRepoSpec `json:"git_repos,omitzero"`
+	GitRepo                string              `json:"git_repo,omitempty"`
+	GitBaseBranch          string              `json:"git_base_branch,omitempty"`
+	GitBranch              string              `json:"git_branch,omitempty"`
+	GitRepos               []ThreadGitRepoSpec `json:"git_repos,omitzero"`
 }
 
 type ProjectedTranscript struct {

@@ -87,10 +87,10 @@ func (exec cloudDeviceExecution) apply(body json.RawMessage) (json.RawMessage, e
 	if err := json.Unmarshal(body, &fields); err != nil || fields == nil {
 		return nil, fmt.Errorf("turn requires a JSON object")
 	}
-	if _, explicit := fields["executor_target"]; explicit {
+	if target := fields["executor_target"]; len(target) > 0 && string(target) != "null" && string(target) != `""` {
 		return body, nil
 	}
-	if _, explicit := fields["machine_id"]; explicit {
+	if machine := fields["machine_id"]; len(machine) > 0 && string(machine) != "null" && string(machine) != `""` {
 		return body, nil
 	}
 	fields["executor_target"], _ = json.Marshal(exec.Target)

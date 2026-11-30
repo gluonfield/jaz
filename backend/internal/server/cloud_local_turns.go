@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/wins/jaz/backend/internal/acp"
+	"github.com/wins/jaz/backend/internal/cloudlocal"
 	"github.com/wins/jaz/backend/internal/cloudsync"
 	cloudapi "github.com/wins/jaz/backend/internal/httpapi/cloud"
 	sessionsapi "github.com/wins/jaz/backend/internal/httpapi/sessions"
@@ -20,15 +21,17 @@ import (
 
 type cloudLocalTurnBridge interface {
 	cloudThreadCreator
+	cloudlocal.LeaseAPI
 	OpenWorkspaceRunFile(context.Context, string, string, string) (*http.Response, error)
-	StartLocalTurn(context.Context, string, string, cloudsync.StartLocalTurnRequest) (cloudsync.StartLocalTurnResponse, json.RawMessage, int, error)
-	AppendLocalTurnEvents(context.Context, string, string, string, cloudsync.AppendLocalTurnEventsRequest) (cloudsync.AppendLocalTurnEventsResponse, error)
-	CompleteLocalTurn(context.Context, string, string, string, cloudsync.CompleteLocalTurnRequest) (cloudsync.CompleteLocalTurnResponse, error)
+	StartLocalTurn(context.Context, string, string, cloudsync.StartLocalTurnRequest) (cloudsync.StartLocalTurnResponse, int, error)
 }
 
 type activeCloudLocalTurn struct {
-	runnerID string
-	finished chan *sessionevents.ACPEvent
+	runnerID  string
+	turnID    string
+	requestID string
+	admission context.CancelFunc
+	finished  chan *sessionevents.ACPEvent
 }
 
 func isLocalACPCreate(req sessionsapi.CreateRequest) bool {
@@ -66,45 +69,27 @@ func (s *Server) createModeBCloudThread(w http.ResponseWriter, r *http.Request, 
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	executorTarget := firstNonEmpty(req.ExecutorTarget, req.MachineID)
-	cloudBodyMap := map[string]any{
-		"personal_sources_enabled": req.PersonalSourcesEnabled,
-		"git_repos":                []any{},
+	input := req.CloudThread(workspace)
+	input.ModelProfileID = ""
+	input.GitRepo, input.GitBaseBranch, input.GitBranch = "", "", ""
+	input.DeviceCwd, input.DeviceGrantID = "", ""
+	input.GitRepos = []cloudsync.ThreadGitRepoSpec{}
+	input.SourceType = strings.TrimSpace(req.SourceType)
+	input.SourceID = strings.TrimSpace(req.SourceID)
+	input.EnvironmentID = ""
+	if input.ExecutorTarget == "" {
+		input.EnvironmentID = "default"
 	}
-	if executorTarget == "" {
-		cloudBodyMap["environment_id"] = "default"
-	} else {
-		cloudBodyMap["executor_target"] = executorTarget
+	body, err := json.Marshal(struct {
+		cloudsync.CreateThreadRequest
+		IdempotencyKey  string `json:"idempotency_key,omitempty"`
+		ClientMessageID string `json:"client_message_id,omitempty"`
+	}{input, optionalRequestID(req.IdempotencyKey), optionalRequestID(req.ClientMessageID)})
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
 	}
-	if title := strings.TrimSpace(req.Title); title != "" {
-		cloudBodyMap["title"] = title
-	}
-	if spaceID := strings.TrimSpace(req.SpaceID); spaceID != "" {
-		cloudBodyMap["space_id"] = spaceID
-	}
-	if agent := strings.TrimSpace(req.Agent); agent != "" {
-		cloudBodyMap["agent"] = agent
-	}
-	if model := strings.TrimSpace(req.Model); model != "" {
-		cloudBodyMap["model"] = model
-	}
-	if effort := strings.TrimSpace(req.ReasoningEffort); effort != "" {
-		cloudBodyMap["reasoning_effort"] = effort
-	}
-	if st := strings.TrimSpace(req.SourceType); st != "" {
-		cloudBodyMap["source_type"] = st
-	}
-	if sid := strings.TrimSpace(req.SourceID); sid != "" {
-		cloudBodyMap["source_id"] = sid
-	}
-	if key := optionalRequestID(req.IdempotencyKey); key != "" {
-		cloudBodyMap["idempotency_key"] = key
-	}
-	if msgID := optionalRequestID(req.ClientMessageID); msgID != "" {
-		cloudBodyMap["client_message_id"] = msgID
-	}
-	encodedBody, _ := json.Marshal(cloudBodyMap)
-	rawThread, status, err := bridge.CreateCanonicalThread(r.Context(), workspace, executorTarget, encodedBody)
+	rawThread, status, err := bridge.CreateCanonicalThread(r.Context(), workspace, input.ExecutorTarget, body)
 	if err != nil {
 		cloudapi.WriteError(w, err)
 		return
@@ -137,27 +122,24 @@ func (s *Server) createModeBCloudThread(w http.ResponseWriter, r *http.Request, 
 		}
 	}
 	if req.InitialMessage != nil {
-		turnResp, _, _, err := s.startCloudLocalTurn(r.Context(), bridge, workspace, id, runner, cloudsync.StartLocalTurnRequest{
+		turnResp, _, err := s.startCloudLocalTurn(r.Context(), bridge, workspace, id, runner, cloudsync.StartLocalTurnRequest{
 			ClientRequestID: firstNonEmpty(optionalRequestID(req.ClientMessageID), optionalRequestID(req.IdempotencyKey)),
 			Text:            req.InitialMessage.Text,
 			Images:          req.InitialMessage.Images,
 			Contexts:        req.InitialMessage.Contexts,
-			ExecutorTarget:  executorTarget,
-			Agent:           runner.RuntimeRef.Agent,
-			Model:           runner.Model,
-			ReasoningEffort: runner.ReasoningEffort,
+			ExecutorTarget:  input.ExecutorTarget,
 		}, req.InitialMessage.PlanRequested, req.InitialMessage.GoalRequested)
 		if err != nil {
 			cloudapi.WriteError(w, err)
 			return
 		}
-		var merged map[string]any
-		if json.Unmarshal(rawThread, &merged) == nil {
-			merged["opening_turn_id"] = turnResp.Turn.ID
-			if patched, merr := json.Marshal(merged); merr == nil {
-				rawThread = patched
-			}
+		var response map[string]json.RawMessage
+		if err := json.Unmarshal(rawThread, &response); err != nil {
+			writeError(w, http.StatusBadGateway, err)
+			return
 		}
+		response["opening_turn_id"], _ = json.Marshal(turnResp.Turn.ID)
+		rawThread, _ = json.Marshal(response)
 	}
 	cloudapi.WriteRawJSON(w, status, rawThread)
 }
@@ -202,18 +184,13 @@ func canonicalCloudID(data json.RawMessage) (string, error) {
 
 func (s *Server) trySubmitModeBTurn(w http.ResponseWriter, r *http.Request, workspace, cloudThreadID string, raw json.RawMessage) bool {
 	var req struct {
-		Text            string                      `json:"text"`
-		ClientRequestID string                      `json:"client_request_id,omitempty"`
-		ExecutionMode   string                      `json:"execution_mode,omitempty"`
-		ModelProfileID  string                      `json:"model_profile_id,omitempty"`
-		ExecutorTarget  string                      `json:"executor_target,omitempty"`
-		MachineID       string                      `json:"machine_id,omitempty"`
-		DeviceID        string                      `json:"device_id,omitempty"`
-		PlanRequested   bool                        `json:"plan_requested,omitempty"`
-		GoalRequested   bool                        `json:"goal_requested,omitempty"`
-		Contexts        []storage.MessageContext    `json:"contexts,omitempty"`
-		Images          []sessionsapi.InlineImage   `json:"images,omitempty"`
-		Uploads         []cloudsync.LocalTurnUpload `json:"uploads,omitempty"`
+		cloudsync.StartLocalTurnRequest
+		ExecutionMode  string `json:"execution_mode"`
+		ModelProfileID string `json:"model_profile_id"`
+		MachineID      string `json:"machine_id"`
+		PlanRequested  bool   `json:"plan_requested"`
+		GoalRequested  bool   `json:"goal_requested"`
+		RequireSandbox bool   `json:"require_sandbox"`
 	}
 	if json.Unmarshal(raw, &req) != nil {
 		return false
@@ -240,18 +217,13 @@ func (s *Server) trySubmitModeBTurn(w http.ResponseWriter, r *http.Request, work
 		writeError(w, http.StatusServiceUnavailable, cloudsync.ErrNotConnected)
 		return true
 	}
-	turnResp, _, status, err := s.startCloudLocalTurn(r.Context(), bridge, workspace, cloudThreadID, runner, cloudsync.StartLocalTurnRequest{
-		ClientRequestID: strings.TrimSpace(req.ClientRequestID),
-		Text:            req.Text,
-		Images:          req.Images,
-		Uploads:         req.Uploads,
-		Contexts:        req.Contexts,
-		ExecutorTarget:  firstNonEmpty(req.ExecutorTarget, req.MachineID),
-		DeviceID:        strings.TrimSpace(req.DeviceID),
-		Agent:           runner.RuntimeRef.Agent,
-		Model:           runner.Model,
-		ReasoningEffort: runner.ReasoningEffort,
-	}, req.PlanRequested, req.GoalRequested)
+	if req.RequireSandbox {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("local ACP cannot run in a Cloud sandbox"))
+		return true
+	}
+	req.ExecutorTarget = firstNonEmpty(req.ExecutorTarget, req.MachineID)
+	req.ClientRequestID = strings.TrimSpace(req.ClientRequestID)
+	turnResp, status, err := s.startCloudLocalTurn(r.Context(), bridge, workspace, cloudThreadID, runner, req.StartLocalTurnRequest, req.PlanRequested, req.GoalRequested)
 	if err != nil {
 		cloudapi.WriteError(w, err)
 		return true
@@ -271,25 +243,50 @@ func (s *Server) startCloudLocalTurn(
 	runner storage.Session,
 	req cloudsync.StartLocalTurnRequest,
 	plan, goal bool,
-) (cloudsync.StartLocalTurnResponse, json.RawMessage, int, error) {
+) (cloudsync.StartLocalTurnResponse, int, error) {
+	key := cloudLocalKey(workspace, threadID)
+	if running, ok := s.activeLocalTurns.Load(key); ok {
+		active := running.(*activeCloudLocalTurn)
+		if req.ClientRequestID == "" || req.ClientRequestID != active.requestID {
+			return cloudsync.StartLocalTurnResponse{}, http.StatusConflict, &cloudsync.UpstreamError{
+				StatusCode: http.StatusConflict, Message: "the local agent is still finishing the previous turn",
+			}
+		}
+	}
+	req.Agent = runner.RuntimeRef.Agent
+	req.Model = runner.Model
+	req.ReasoningEffort = runner.ReasoningEffort
 	events, err := s.Store.LoadSessionEvents(runner.ID)
 	if err != nil {
-		return cloudsync.StartLocalTurnResponse{}, nil, 0, err
+		return cloudsync.StartLocalTurnResponse{}, 0, err
 	}
 	var cursor int64
 	if len(events) > 0 {
 		cursor = events[len(events)-1].Seq
 	}
-	started, raw, status, err := bridge.StartLocalTurn(ctx, workspace, threadID, req)
+	started, status, err := bridge.StartLocalTurn(ctx, workspace, threadID, req)
 	if err != nil || started.Replayed {
-		return started, raw, status, err
+		return started, status, err
 	}
-	active := &activeCloudLocalTurn{runnerID: runner.ID, finished: make(chan *sessionevents.ACPEvent, 1)}
-	key := cloudLocalKey(workspace, threadID)
-	s.activeLocalTurns.Store(key, active)
 	admitCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Minute)
 	defer cancel()
+	active := &activeCloudLocalTurn{
+		runnerID: runner.ID, turnID: started.Turn.ID, requestID: req.ClientRequestID,
+		admission: cancel, finished: make(chan *sessionevents.ACPEvent, 1),
+	}
+	s.activeLocalTurns.Store(key, active)
+	relay := cloudlocal.Relay{
+		Ref:       cloudsync.LocalTurnRef{WorkspaceID: workspace, ThreadID: threadID, TurnID: started.Turn.ID, Epoch: started.TurnEpoch},
+		ExpiresAt: started.LeaseUntil, RunnerID: runner.ID, Cursor: cursor, Finished: active.finished,
+		Events: s.Store, Cloud: bridge, Log: s.logger(),
+		Cancel: func() {
+			_, _ = s.ACP.Cancel(context.Background(), runner.ID)
+		},
+	}
 	staged, err := s.stageCloudLocalInputs(admitCtx, bridge, workspace, runner.ID, started.RunID, req.Images, req.Uploads)
+	if err == nil && len(req.Uploads) > 0 {
+		relay.ExpiresAt, err = bridge.AppendLocalTurnEvents(admitCtx, relay.Ref, nil)
+	}
 	if err == nil {
 		_, err = s.ACP.Send(admitCtx, acp.SendRequest{
 			Session: runner.ID, Message: req.Text, Contexts: req.Contexts, Attachments: staged,
@@ -298,14 +295,15 @@ func (s *Server) startCloudLocalTurn(
 	}
 	if err != nil {
 		removeStagedAttachments(staged)
+		relay.Complete(cloudsync.CompleteLocalTurnRequest{Status: "failed", ErrorMessage: err.Error()})
 		s.activeLocalTurns.CompareAndDelete(key, active)
-		s.completeCloudLocalTurn(bridge, workspace, threadID, started, cloudsync.CompleteLocalTurnRequest{
-			TurnEpoch: started.TurnEpoch, Status: "failed", ErrorMessage: err.Error(),
-		})
-		return cloudsync.StartLocalTurnResponse{}, nil, 0, err
+		return cloudsync.StartLocalTurnResponse{}, 0, err
 	}
-	go s.syncCloudLocalTurn(bridge, workspace, threadID, started, cursor, active)
-	return started, raw, status, nil
+	go func() {
+		defer s.activeLocalTurns.CompareAndDelete(key, active)
+		relay.Run()
+	}()
+	return started, status, nil
 }
 
 func (s *Server) stageCloudLocalInputs(ctx context.Context, bridge cloudLocalTurnBridge, workspace, runnerID, runID string, images []sessionsapi.InlineImage, uploads []cloudsync.LocalTurnUpload) ([]storage.Attachment, error) {
@@ -345,8 +343,12 @@ func cloudLocalKey(workspace, threadID string) [2]string {
 	return [2]string{workspace, threadID}
 }
 
-func (s *Server) cancelCloudLocalTurn(workspace, threadID string) {
+func (s *Server) cancelCloudLocalTurn(workspace, threadID, turnID string) {
 	if val, ok := s.activeLocalTurns.Load(cloudLocalKey(workspace, threadID)); ok {
-		_, _ = s.ACP.Cancel(context.Background(), val.(*activeCloudLocalTurn).runnerID)
+		active := val.(*activeCloudLocalTurn)
+		if active.turnID == turnID {
+			active.admission()
+			_, _ = s.ACP.Cancel(context.Background(), active.runnerID)
+		}
 	}
 }

@@ -20,22 +20,10 @@ type Runtime interface {
 	Input(context.Context, acp.SteerRequest) (acp.Job, error)
 }
 
-type CloudProxy interface {
-	ProxyActiveWorkspace(http.ResponseWriter, *http.Request) bool
-}
-
-type Handler struct {
-	runtime Runtime
-	cloud   CloudProxy
-}
+type Handler struct{ runtime Runtime }
 
 func NewHandler(runtime Runtime) *Handler {
 	return &Handler{runtime: runtime}
-}
-
-func (h *Handler) WithCloud(cloud CloudProxy) *Handler {
-	h.cloud = cloud
-	return h
 }
 
 func (h *Handler) SetMCPDiscovery(w http.ResponseWriter, r *http.Request) {
@@ -87,9 +75,6 @@ func (h *Handler) StopTask(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) Input(w http.ResponseWriter, r *http.Request) {
-	if h.cloud != nil && h.cloud.ProxyActiveWorkspace(w, r) {
-		return
-	}
 	var input struct {
 		Message  string                   `json:"message"`
 		Contexts []storage.MessageContext `json:"contexts,omitempty"`
@@ -103,11 +88,7 @@ func (h *Handler) Input(w http.ResponseWriter, r *http.Request) {
 		httpapi.WriteError(w, http.StatusBadRequest, fmt.Errorf("message is required"))
 		return
 	}
-	sessionID := r.PathValue("session")
-	if sessionID == "" {
-		sessionID = r.PathValue("id")
-	}
-	_, err := h.runtime.Input(r.Context(), acp.SteerRequest{Session: sessionID, Message: input.Message, Contexts: input.Contexts, FromUser: true})
+	_, err := h.runtime.Input(r.Context(), acp.SteerRequest{Session: r.PathValue("session"), Message: input.Message, Contexts: input.Contexts, FromUser: true})
 	if err != nil {
 		status := http.StatusConflict
 		if errors.Is(err, acp.ErrSteeringUnsupported) {

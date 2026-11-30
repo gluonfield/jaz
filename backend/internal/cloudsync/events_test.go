@@ -248,14 +248,14 @@ func TestCancelAndSteerThreadRequests(t *testing.T) {
 		t.Fatalf("Connect: %v", err)
 	}
 
-	if _, _, err := svc.CancelThread(ctx, "../evil"); !errors.Is(err, cloudsync.ErrInvalidPath) {
+	if _, _, err := svc.CancelThread(ctx, svc.ActiveWorkspaceID(), "../evil"); !errors.Is(err, cloudsync.ErrInvalidPath) {
 		t.Fatalf("CancelThread invalid path err = %v, want ErrInvalidPath", err)
 	}
 	if _, _, err := svc.SteerThread(ctx, "../evil", "hi", "steer"); !errors.Is(err, cloudsync.ErrInvalidPath) {
 		t.Fatalf("SteerThread invalid path err = %v, want ErrInvalidPath", err)
 	}
 
-	raw, code, err := svc.CancelThread(ctx, "th_1")
+	raw, code, err := svc.CancelThread(ctx, svc.ActiveWorkspaceID(), "th_1")
 	if err != nil || code != http.StatusOK || len(raw) == 0 {
 		t.Fatalf("CancelThread failed: code=%d raw=%s err=%v", code, string(raw), err)
 	}

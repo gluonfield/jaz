@@ -37,7 +37,7 @@ func (s *Server) handleCreateSession(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, fmt.Errorf("native credentials require a native session"))
 			return
 		}
-		s.createCloudSession(w, r, req)
+		s.createCloudSession(w, r, req.CloudThread(workspaceID))
 		return
 	}
 	if strings.EqualFold(strings.TrimSpace(req.Backend), "cloud") || strings.TrimSpace(req.ModelProfileID) != "" {
@@ -54,33 +54,8 @@ func (s *Server) handleCreateSession(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (s *Server) createCloudSession(w http.ResponseWriter, r *http.Request, req createSessionRequest) {
-	if s.Cloud == nil {
-		writeError(w, http.StatusServiceUnavailable, fmt.Errorf("Jaz Cloud is not configured"))
-		return
-	}
-	target := strings.TrimSpace(req.ExecutorTarget)
-	if target == "" {
-		target = strings.TrimSpace(req.MachineID)
-	}
-	session, err := s.Cloud.CreateThread(r.Context(), cloudsync.CreateThreadRequest{
-		WorkspaceID:            r.Header.Get(cloudapi.WorkspaceHeader),
-		Title:                  strings.TrimSpace(req.Title),
-		SpaceID:                strings.TrimSpace(req.SpaceID),
-		Agent:                  strings.TrimSpace(req.Agent),
-		ModelProfileID:         strings.TrimSpace(req.ModelProfileID),
-		Model:                  strings.TrimSpace(req.Model),
-		ReasoningEffort:        strings.TrimSpace(req.ReasoningEffort),
-		ExecutorTarget:         target,
-		DeviceGrantID:          strings.TrimSpace(req.DeviceGrantID),
-		DeviceCwd:              strings.TrimSpace(req.DeviceCwd),
-		PersonalSourcesEnabled: req.PersonalSourcesEnabled,
-		EnvironmentID:          strings.TrimSpace(req.EnvironmentID),
-		GitRepos:               req.GitRepos,
-		GitRepo:                strings.TrimSpace(req.GitRepo),
-		GitBaseBranch:          strings.TrimSpace(req.GitBaseBranch),
-		GitBranch:              strings.TrimSpace(req.GitBranch),
-	})
+func (s *Server) createCloudSession(w http.ResponseWriter, r *http.Request, req cloudsync.CreateThreadRequest) {
+	session, err := s.Cloud.CreateThread(r.Context(), req)
 	if err != nil {
 		cloudapi.WriteError(w, err)
 		return

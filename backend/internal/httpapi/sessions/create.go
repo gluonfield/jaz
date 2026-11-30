@@ -2,6 +2,7 @@ package sessions
 
 import (
 	"encoding/json"
+	"strings"
 
 	"github.com/wins/jaz/backend/internal/cloudsync"
 	"github.com/wins/jaz/backend/internal/storage"
@@ -35,6 +36,22 @@ type CreateRequest struct {
 	GitBaseBranch            string                        `json:"git_base_branch,omitempty"`
 	GitBranch                string                        `json:"git_branch,omitempty"`
 	GitRepos                 []cloudsync.ThreadGitRepoSpec `json:"git_repos,omitzero"`
+}
+
+func (r CreateRequest) CloudThread(workspace string) cloudsync.CreateThreadRequest {
+	target := strings.TrimSpace(r.ExecutorTarget)
+	if target == "" {
+		target = strings.TrimSpace(r.MachineID)
+	}
+	return cloudsync.CreateThreadRequest{
+		WorkspaceID: workspace, Title: strings.TrimSpace(r.Title), SpaceID: strings.TrimSpace(r.SpaceID),
+		Agent: strings.TrimSpace(r.Agent), ModelProfileID: strings.TrimSpace(r.ModelProfileID),
+		Model: strings.TrimSpace(r.Model), ReasoningEffort: strings.TrimSpace(r.ReasoningEffort),
+		ExecutorTarget: target, DeviceGrantID: strings.TrimSpace(r.DeviceGrantID), DeviceCwd: strings.TrimSpace(r.DeviceCwd),
+		PersonalSourcesEnabled: r.PersonalSourcesEnabled, EnvironmentID: strings.TrimSpace(r.EnvironmentID),
+		GitRepo: strings.TrimSpace(r.GitRepo), GitBaseBranch: strings.TrimSpace(r.GitBaseBranch),
+		GitBranch: strings.TrimSpace(r.GitBranch), GitRepos: r.GitRepos,
+	}
 }
 
 type InlineImage = cloudsync.LocalTurnImage

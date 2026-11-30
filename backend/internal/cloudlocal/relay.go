@@ -1,4 +1,4 @@
-package server
+package cloudlocal
 
 import (
 	"context"
@@ -8,9 +8,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/charmbracelet/log"
 	"github.com/wins/jaz/backend/internal/acp"
 	"github.com/wins/jaz/backend/internal/cloudsync"
 	"github.com/wins/jaz/backend/internal/sessionevents"
+	"github.com/wins/jaz/backend/internal/storage"
 )
 
 const (
@@ -19,62 +21,79 @@ const (
 	localTurnBatchSize     = 50
 )
 
-func (s *Server) syncCloudLocalTurn(bridge cloudLocalTurnBridge, workspace, threadID string, turn cloudsync.StartLocalTurnResponse, cursor int64, active *activeCloudLocalTurn) {
-	defer s.activeLocalTurns.CompareAndDelete(cloudLocalKey(workspace, threadID), active)
+type LeaseAPI interface {
+	AppendLocalTurnEvents(context.Context, cloudsync.LocalTurnRef, []cloudsync.LocalTurnEvent) (time.Time, error)
+	CompleteLocalTurn(context.Context, cloudsync.LocalTurnRef, cloudsync.CompleteLocalTurnRequest) error
+}
+
+type Relay struct {
+	Ref       cloudsync.LocalTurnRef
+	ExpiresAt time.Time
+	RunnerID  string
+	Cursor    int64
+	Finished  <-chan *sessionevents.ACPEvent
+	Cancel    func()
+	Events    storage.SessionEventReader
+	Cloud     LeaseAPI
+	Log       *log.Logger
+}
+
+func (r Relay) Run() {
 	ticker := time.NewTicker(localTurnFlushInterval)
 	defer ticker.Stop()
-	lastPush := time.Now()
+	nextHeartbeat := time.Now().Add(localTurnHeartbeatTick)
+	leaseUntil := r.ExpiresAt
+	if leaseUntil.IsZero() {
+		leaseUntil = time.Now().Add(5 * time.Minute)
+	}
 	var assistant strings.Builder
 	var finished *sessionevents.ACPEvent
+	appendEvents := func(batch []cloudsync.LocalTurnEvent) error {
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		until, err := r.Cloud.AppendLocalTurnEvents(ctx, r.Ref, batch)
+		if err == nil {
+			nextHeartbeat = time.Now().Add(localTurnHeartbeatTick)
+			if !until.IsZero() {
+				leaseUntil = until
+			}
+		}
+		return err
+	}
 	for {
 		select {
-		case finished = <-active.finished:
+		case finished = <-r.Finished:
 		case <-ticker.C:
 		}
-		events, err := s.Store.LoadSessionEventsAfter(active.runnerID, cursor)
-		flush := func(batch []cloudsync.LocalTurnEvent) error {
-			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-			defer cancel()
-			_, err := bridge.AppendLocalTurnEvents(ctx, workspace, threadID, turn.Turn.ID, cloudsync.AppendLocalTurnEventsRequest{
-				TurnEpoch: turn.TurnEpoch, Events: batch,
-			})
-			if err == nil {
-				lastPush = time.Now()
-			}
-			return err
-		}
+		events, err := r.Events.LoadSessionEventsAfter(r.RunnerID, r.Cursor)
 		for err == nil && len(events) > 0 {
 			n := min(len(events), localTurnBatchSize)
-			next := events[:n]
 			var batch []cloudsync.LocalTurnEvent
 			var text strings.Builder
-			for _, ev := range next {
-				batch = append(batch, convertSessionEventForCloudLocalTurn(turn.Turn.ID, ev, &text)...)
+			for _, event := range events[:n] {
+				batch = append(batch, convertSessionEventForCloudLocalTurn(r.Ref.TurnID, event, &text)...)
 			}
 			if len(batch) > 0 {
-				if err = flush(batch); err != nil {
+				if err = appendEvents(batch); err != nil {
 					break
 				}
 				assistant.WriteString(text.String())
 			}
-			cursor = next[n-1].Seq
+			r.Cursor = events[n-1].Seq
 			events = events[n:]
 		}
-		if err == nil && time.Since(lastPush) >= localTurnHeartbeatTick {
-			err = flush(nil)
-		}
-		if errors.Is(err, cloudsync.ErrTurnFenced) {
-			if finished == nil {
-				_, _ = s.ACP.Cancel(context.Background(), active.runnerID)
-			}
-			return
+		if err == nil && time.Now().After(nextHeartbeat) {
+			err = appendEvents(nil)
 		}
 		if err != nil {
-			if time.Since(lastPush) > 5*time.Minute {
+			fenced := errors.Is(err, cloudsync.ErrTurnFenced)
+			if fenced || time.Now().After(leaseUntil) {
 				if finished == nil {
-					_, _ = s.ACP.Cancel(context.Background(), active.runnerID)
+					r.Cancel()
 				}
-				s.logger().Warn("local Cloud turn lease expired", "thread", threadID, "error", err)
+				if !fenced {
+					r.Log.Warn("local Cloud turn lease expired", "thread", r.Ref.ThreadID, "error", err)
+				}
 				return
 			}
 			time.Sleep(time.Second)
@@ -90,23 +109,26 @@ func (s *Server) syncCloudLocalTurn(bridge cloudLocalTurnBridge, workspace, thre
 		case acp.StateCancelled, acp.StateInterrupted:
 			status = "interrupted"
 		}
-		s.completeCloudLocalTurn(bridge, workspace, threadID, turn, cloudsync.CompleteLocalTurnRequest{
-			TurnEpoch: turn.TurnEpoch, Status: status, AssistantText: firstNonEmpty(finished.Assistant, assistant.String()),
-			ErrorMessage: finished.Error, NativeThreadID: finished.SessionID,
+		text := finished.Assistant
+		if text == "" {
+			text = assistant.String()
+		}
+		r.Complete(cloudsync.CompleteLocalTurnRequest{
+			Status: status, AssistantText: text, ErrorMessage: finished.Error, NativeThreadID: finished.SessionID,
 		})
 		return
 	}
 }
 
-func (s *Server) completeCloudLocalTurn(bridge cloudLocalTurnBridge, workspace, threadID string, turn cloudsync.StartLocalTurnResponse, req cloudsync.CompleteLocalTurnRequest) {
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-	defer cancel()
+func (r Relay) Complete(req cloudsync.CompleteLocalTurnRequest) {
 	var err error
 	for attempt := range 3 {
 		if attempt > 0 {
 			time.Sleep(time.Duration(1<<attempt) * 200 * time.Millisecond)
 		}
-		_, err = bridge.CompleteLocalTurn(ctx, workspace, threadID, turn.Turn.ID, req)
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		err = r.Cloud.CompleteLocalTurn(ctx, r.Ref, req)
+		cancel()
 		if err == nil || errors.Is(err, cloudsync.ErrTurnFenced) {
 			return
 		}
@@ -115,7 +137,7 @@ func (s *Server) completeCloudLocalTurn(bridge cloudLocalTurnBridge, workspace, 
 			break
 		}
 	}
-	s.logger().Warn("complete local Cloud turn", "thread", threadID, "error", err)
+	r.Log.Warn("complete local Cloud turn", "thread", r.Ref.ThreadID, "error", err)
 }
 
 func convertSessionEventForCloudLocalTurn(turnID string, ev sessionevents.Event, assistantBuf *strings.Builder) []cloudsync.LocalTurnEvent {
@@ -147,9 +169,13 @@ func convertSessionEventForCloudLocalTurn(turnID string, ev sessionevents.Event,
 			if call.Status == "completed" || call.Status == "failed" {
 				evType = "tool_result"
 			}
+			tool := call.ToolName
+			if tool == "" {
+				tool = call.Title
+			}
 			body := map[string]any{
 				"call_id": call.ID,
-				"tool":    firstNonEmpty(call.ToolName, call.Title),
+				"tool":    tool,
 				"title":   call.Title,
 				"kind":    call.Kind,
 				"status":  call.Status,

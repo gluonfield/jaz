@@ -236,13 +236,16 @@ func (s *Service) CreateTurn(ctx context.Context, workspace, threadID string, bo
 	return raw, code, nil
 }
 
-func (s *Service) CancelThread(ctx context.Context, threadID string) (json.RawMessage, int, error) {
+func (s *Service) CancelThread(ctx context.Context, workspace, threadID string) (json.RawMessage, int, error) {
 	if err := validatePathSegment(threadID); err != nil {
 		return nil, 0, err
 	}
 	acc, gen, ok := s.activeAccountWithGen()
 	if !ok || acc.Token == "" {
 		return nil, 0, ErrNotConnected
+	}
+	if acc.ID != workspace {
+		return nil, 0, ErrWorkspaceChanged
 	}
 	raw, code, err := s.clientFor(acc.ID).doJSON(ctx, http.MethodPost, acc.BaseURL, "/v1/threads/"+url.PathEscape(threadID)+"/cancel", acc.Token, nil)
 	if err != nil {

@@ -50,6 +50,8 @@ func TestCloudDesktopExecutionUsesCanonicalThreadAndTurn(t *testing.T) {
 	defer store.Close()
 	reply := make(chan cloudsync.CompleteLocalTurnRequest, 1)
 	events := make(chan cloudsync.AppendLocalTurnEventsRequest, 5)
+	fenceArrived := make(chan struct{}, 1)
+	releaseFence := make(chan struct{})
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer fixture" {
 			t.Error("Cloud request did not use workspace credentials")
@@ -91,7 +93,15 @@ func TestCloudDesktopExecutionUsesCanonicalThreadAndTurn(t *testing.T) {
 			reply <- result
 			writeJSON(w, http.StatusOK, map[string]any{"thread": map[string]any{"id": remoteThread, "run_id": "run-1", "status": "idle"}})
 		case nativePath + "/local-turns/fence/events":
+			fenceArrived <- struct{}{}
+			select {
+			case <-releaseFence:
+			case <-r.Context().Done():
+				return
+			}
 			writeJSON(w, http.StatusConflict, map[string]any{"error": "local turn is no longer active", "code": "turn_fenced"})
+		case nativePath + "/cancel":
+			writeJSON(w, http.StatusOK, map[string]any{"canceled": true, "turn": map[string]any{"id": "previous-turn"}})
 		case "/v1/threads/cloud-device/turns":
 			var in map[string]any
 			_ = json.NewDecoder(r.Body).Decode(&in)
@@ -109,6 +119,13 @@ func TestCloudDesktopExecutionUsesCanonicalThreadAndTurn(t *testing.T) {
 		}
 	}))
 	defer upstream.Close()
+	defer func() {
+		select {
+		case <-releaseFence:
+		default:
+			close(releaseFence)
+		}
+	}()
 	if err := store.SaveCloudAccount(t.Context(), storage.CloudAccount{ID: workspace, BaseURL: upstream.URL, Token: "fixture"}); err != nil {
 		t.Fatal(err)
 	}
@@ -169,6 +186,17 @@ func TestCloudDesktopExecutionUsesCanonicalThreadAndTurn(t *testing.T) {
 	}
 	request(http.MethodGet, "/v1/sessions/"+runner.ID, "", http.StatusNotFound)
 	request(http.MethodPost, nativePath+"/turns", `{"text":"fence"}`, http.StatusCreated)
+	select {
+	case <-fenceArrived:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the native turn did not relay events")
+	}
+	request(http.MethodPost, nativePath+"/turns", `{"text":"overlap"}`, http.StatusConflict)
+	request(http.MethodPost, nativePath+"/cancel", "", http.StatusOK)
+	if job, err := manager.Status(runner.ID); err != nil || job.State != acp.StateRunning {
+		t.Fatalf("cancellation for an earlier turn affected the active runner: %+v, %v", job, err)
+	}
+	close(releaseFence)
 	select {
 	case <-fixture.canceled:
 	case <-time.After(5 * time.Second):

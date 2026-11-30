@@ -89,14 +89,9 @@ func NewRoutes(deps routeDeps) server.Routes {
 		messagesHandler = messagesHandler.WithCloud(deps.Cloud)
 		usageService = usageService.WithWorkspace(deps.Cloud.ActiveWorkspaceID)
 		feedService = feedService.WithWorkspace(deps.Cloud.ActiveWorkspaceID)
-		if deps.Voice != nil {
-			deps.Voice.WithCloud(deps.Cloud)
-		}
-		if deps.AgentSession != nil {
-			deps.AgentSession.WithCloud(deps.Cloud)
-		}
+
 	}
-	voiceRoute := func(local http.HandlerFunc) http.HandlerFunc {
+	cloudFirst := func(local http.HandlerFunc) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
 			if deps.Cloud == nil || !deps.Cloud.ProxyActiveWorkspace(w, r) {
 				local(w, r)
@@ -112,7 +107,7 @@ func NewRoutes(deps routeDeps) server.Routes {
 		{Pattern: "PUT /v1/sessions/{session}/agent/config", Handler: http.HandlerFunc(deps.AgentSession.SetConfig)},
 		{Pattern: "PUT /v1/sessions/{session}/mcp/discovery", Handler: http.HandlerFunc(deps.AgentSession.SetMCPDiscovery)},
 		{Pattern: "POST /v1/sessions/{session}/agent/tasks/{task}/stop", Handler: http.HandlerFunc(deps.AgentSession.StopTask)},
-		{Pattern: "POST /v1/sessions/{session}/agent/input", Handler: http.HandlerFunc(deps.AgentSession.Input)},
+		{Pattern: "POST /v1/sessions/{session}/agent/input", Handler: cloudFirst(deps.AgentSession.Input)},
 		{Pattern: "GET /v1/sessions/{session}/messages", Handler: messagesHandler},
 		{Pattern: "GET /v1/threads/{id}/messages", Handler: httpHandlerFunc(messagesHandler.CanonicalHistory)},
 		{Pattern: "GET /v1/sessions/{session}/overview", Handler: deps.SessionOverview},
@@ -125,18 +120,18 @@ func NewRoutes(deps routeDeps) server.Routes {
 		{Pattern: "PATCH /v1/sessions/{session}/canvas", Handler: http.HandlerFunc(deps.Canvas.Patch)},
 		{Pattern: "PUT /v1/sessions/{session}/canvas/layout", Handler: http.HandlerFunc(deps.Canvas.PutLayout)},
 		{Pattern: "POST /v1/sessions/{session}/canvas/files", Handler: http.HandlerFunc(deps.Canvas.PostFile)},
-		{Pattern: "GET /v1/settings/voice", Handler: http.HandlerFunc(deps.Voice.Settings)},
-		{Pattern: "PUT /v1/settings/voice", Handler: http.HandlerFunc(deps.Voice.Settings)},
-		{Pattern: "POST /v1/voice/connect", Handler: http.HandlerFunc(deps.Voice.Connect)},
-		{Pattern: "POST /v1/voice/prewarm", Handler: http.HandlerFunc(deps.Voice.Prewarm)},
-		{Pattern: "GET /v1/voice/desktop", Handler: voiceRoute(deps.VoiceRelay.Desktop)},
-		{Pattern: "GET /v1/voice/claude/status", Handler: voiceRoute(deps.VoiceRelay.Status)},
+		{Pattern: "GET /v1/settings/voice", Handler: cloudFirst(deps.Voice.Settings)},
+		{Pattern: "PUT /v1/settings/voice", Handler: cloudFirst(deps.Voice.Settings)},
+		{Pattern: "POST /v1/voice/connect", Handler: cloudFirst(deps.Voice.Connect)},
+		{Pattern: "POST /v1/voice/prewarm", Handler: cloudFirst(deps.Voice.Prewarm)},
+		{Pattern: "GET /v1/voice/desktop", Handler: cloudFirst(deps.VoiceRelay.Desktop)},
+		{Pattern: "GET /v1/voice/claude/status", Handler: cloudFirst(deps.VoiceRelay.Status)},
 		{Pattern: "GET /v1/sessions/{session}/voice/claude", Handler: http.HandlerFunc(deps.VoiceRelay.Call)},
-		{Pattern: "POST /v1/sessions/{session}/voice/transcript", Handler: http.HandlerFunc(deps.Voice.Transcript)},
-		{Pattern: "POST /v1/sessions/{session}/voice/diagnostics", Handler: http.HandlerFunc(deps.Voice.Diagnostics)},
-		{Pattern: "POST /v1/threads/{id}/voice/transcript", Handler: http.HandlerFunc(deps.Voice.Transcript)},
-		{Pattern: "POST /v1/threads/{id}/voice/diagnostics", Handler: http.HandlerFunc(deps.Voice.Diagnostics)},
-		{Pattern: "POST /v1/threads/{id}/agent/input", Handler: http.HandlerFunc(deps.AgentSession.Input)},
+		{Pattern: "POST /v1/sessions/{session}/voice/transcript", Handler: cloudFirst(deps.Voice.Transcript)},
+		{Pattern: "POST /v1/sessions/{session}/voice/diagnostics", Handler: cloudFirst(deps.Voice.Diagnostics)},
+		{Pattern: "POST /v1/threads/{session}/voice/transcript", Handler: cloudFirst(deps.Voice.Transcript)},
+		{Pattern: "POST /v1/threads/{session}/voice/diagnostics", Handler: cloudFirst(deps.Voice.Diagnostics)},
+		{Pattern: "POST /v1/threads/{session}/agent/input", Handler: cloudFirst(deps.AgentSession.Input)},
 	}
 	routes = append(routes, usageRoutes(usageService)...)
 	push := mobilepushapi.Handler{Service: deps.Push}

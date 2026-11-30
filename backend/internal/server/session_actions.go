@@ -49,13 +49,7 @@ func (s *Server) handleCloudSessionAction(w http.ResponseWriter, r *http.Request
 		v := false
 		patch.Unread = &v
 	case "cancel":
-		raw, status, err := s.Cloud.CancelThread(r.Context(), session.ID)
-		if err != nil {
-			cloudapi.WriteError(w, err)
-			return
-		}
-		s.cancelCloudLocalTurn(session.WorkspaceID, session.ID)
-		cloudapi.WriteRawJSON(w, status, raw)
+		s.cancelCloudThread(w, r, session.WorkspaceID, session.ID)
 		return
 	default:
 		writeError(w, http.StatusNotFound, fmt.Errorf("action %q is not supported for cloud threads", action))

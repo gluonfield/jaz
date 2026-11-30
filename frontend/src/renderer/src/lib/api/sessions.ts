@@ -87,10 +87,14 @@ export interface CreateSessionInput extends Omit<CreateThread,
 
 type OpeningThreadInput = { message?: InitialMessage; requestId: string }
 
+export function usesCloudThread(input: CreateSessionInput): boolean {
+  return isCloudApiSession() || input.backend === 'cloud' || Boolean(input.model_profile_id) || input.execution_mode === 'local_acp'
+}
+
 export function createsWithOpeningTurn(input: CreateSessionInput): boolean {
-  const cloud = isCloudApiSession() || input.backend === 'cloud' || Boolean(input.model_profile_id)
-  if (input.backend === 'cloud' && input.executor_target && !isCloudApiSession()) return false
-  return Boolean(threadCapabilities(cloud || input.execution_mode === 'local_acp').create_with_initial_message && !Object.keys(input.config_options ?? {}).length)
+  if (!isCloudApiSession() && input.backend === 'cloud' && input.executor_target) return false
+  const deferredLocalConfig = input.execution_mode !== 'local_acp' && Object.keys(input.config_options ?? {}).length > 0
+  return !deferredLocalConfig && Boolean(threadCapabilities(usesCloudThread(input)).create_with_initial_message)
 }
 
 function threadSession(thread: Session | CloudThread): Session {
@@ -99,19 +103,17 @@ function threadSession(thread: Session | CloudThread): Session {
 
 export async function createSession(input: CreateSessionInput = {}, opening?: OpeningThreadInput): Promise<Session> {
   const directCloud = isCloudApiSession()
-  if (directCloud && input.cloud_credential_profile_id) {
+  if (directCloud && (input.cloud_credential_profile_id || input.execution_mode === 'local_acp')) {
     throw new Error('Native runs must be started from the paired Desktop')
   }
   const { config_options, cloud_workspace_id, ...payload } = input
-  const useCanonical = directCloud || Boolean(opening) || input.execution_mode === 'local_acp' || Boolean(input.backend === 'cloud' && input.executor_target)
-  const cloudWire = directCloud || Boolean(useCanonical && (input.backend === 'cloud' || input.model_profile_id))
-  const path = useCanonical ? threadPath() : '/v1/sessions'
-  const outgoing = cloudWire ? {
+  const canonical = directCloud || opening !== undefined || input.execution_mode === 'local_acp'
+    || (input.backend === 'cloud' && Boolean(input.executor_target))
+  const path = canonical ? threadPath() : '/v1/sessions'
+  const outgoing = directCloud ? {
     title: input.title,
     space_id: input.space_id,
     agent: input.agent,
-    directory: directCloud ? undefined : input.directory,
-    worktree: directCloud ? undefined : input.worktree,
     model_profile_id: input.model_profile_id,
     model: input.model,
     reasoning_effort: input.reasoning_effort,
@@ -125,7 +127,6 @@ export async function createSession(input: CreateSessionInput = {}, opening?: Op
     git_repo: input.git_repo,
     git_base_branch: input.git_base_branch,
     git_branch: input.git_branch,
-    backend: directCloud ? undefined : 'cloud',
   } : payload
   const init = {
     method: 'POST',
@@ -141,7 +142,7 @@ export async function createSession(input: CreateSessionInput = {}, opening?: Op
       } : {}),
     }),
   }
-  const session = cloudWire || input.execution_mode === 'local_acp'
+  const session = canonical
     ? threadSession(await request<Session | CloudThread>(path, init))
     : await request<Session>(path, init)
   if (session.backend !== 'cloud') {
@@ -640,7 +641,7 @@ export const sidebarSessionsQuery = queryOptions({
       const data = await get<{ threads?: (Session | CloudThread)[] | null } | CloudThread[]>(threadPath(), { signal })
       return (Array.isArray(data) ? data : data.threads ?? [])
         .map(threadSession)
-        .filter((session) => !session.archived)
+        .filter((session) => !session.archived && session.source_type !== 'native_mcp_context')
     }
     const { sessions } = await get<{ sessions: Session[] | null }>('/v1/sessions?include_children=true', { signal })
     return sessions ?? []

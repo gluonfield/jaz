@@ -260,15 +260,6 @@ func Forward(w http.ResponseWriter, r *http.Request, fn func(context.Context, st
 	forwardJSON(w, r, r.PathValue("id"), body, fn)
 }
 
-func (h *Handler) CancelThread(w http.ResponseWriter, r *http.Request) {
-	raw, status, err := h.service.CancelThread(r.Context(), r.PathValue("id"))
-	if err != nil {
-		WriteError(w, err)
-		return
-	}
-	WriteRawJSON(w, status, raw)
-}
-
 func (h *Handler) SteerThread(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Text string `json:"text"`

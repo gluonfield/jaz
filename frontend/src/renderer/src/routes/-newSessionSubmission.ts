@@ -1,6 +1,6 @@
 import { newThreadRequestID } from '@/lib/api/canonicalThreads'
 import type { InitialMessage } from '@/lib/api/canonicalThreadTypes'
-import { createSession, createsWithOpeningTurn, type CreateSessionInput } from '@/lib/api/sessions'
+import { createSession, createsWithOpeningTurn, usesCloudThread, type CreateSessionInput } from '@/lib/api/sessions'
 import { userInputMessageBlocks } from '@/lib/messageBlocks'
 import type { PendingUserMessage } from '@/lib/outbox'
 import type { SendMessageOptions } from '@/lib/sendMessage'
@@ -45,11 +45,15 @@ export async function submitNewSession(
 ): Promise<void> {
   const at = new Date().toISOString()
   const initial = createsWithOpeningTurn(input) ? await inlineOpening(text, options) : undefined
-  if (initial) {
-    const fingerprint = JSON.stringify([input, initial])
-    const requestId = attempt?.current?.fingerprint === fingerprint ? attempt.current.requestId : newThreadRequestID()
+  let requestId: string | undefined
+  if (initial || usesCloudThread(input)) {
+    const files = options.files?.map(({ name, size, lastModified }) => [name, size, lastModified])
+    const fingerprint = JSON.stringify([input, initial ?? { ...options, text, files }])
+    requestId = attempt?.current?.fingerprint === fingerprint ? attempt.current.requestId : newThreadRequestID()
     if (attempt) attempt.current = { fingerprint, requestId }
-    const session = await createSession(input, { message: initial, requestId })
+  }
+  const session = await createSession(input, requestId ? { message: initial, requestId } : undefined)
+  if (initial) {
     if (attempt) attempt.current = undefined
     open({
       sessionId: session.id,
@@ -58,13 +62,6 @@ export async function submitNewSession(
     })
     return
   }
-  const canonicalCloud = input.backend === 'cloud' || input.execution_mode === 'local_acp'
-  const fingerprint = JSON.stringify([input, text, (options.files ?? []).map(({ name, size, lastModified }) => [name, size, lastModified]), options.contexts, options.attachments, options.goalRequested, options.planRequested])
-  const requestId = canonicalCloud
-    ? attempt?.current?.fingerprint === fingerprint ? attempt.current.requestId : newThreadRequestID()
-    : undefined
-  if (attempt && requestId) attempt.current = { fingerprint, requestId }
-  const session = await createSession(input, requestId ? { requestId } : undefined)
   const appended = await appendSessionPrompt(session.id, text, options, 'initial', undefined, {
     isCloud: session.backend === 'cloud',
     runId: session.run_id || session.id,

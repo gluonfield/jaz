@@ -66,9 +66,11 @@ type AppendLocalTurnEventsRequest struct {
 	Events    []LocalTurnEvent `json:"events"`
 }
 
-type AppendLocalTurnEventsResponse struct {
-	LastSeq    int64     `json:"last_seq"`
-	LeaseUntil time.Time `json:"lease_until"`
+type LocalTurnRef struct {
+	WorkspaceID string
+	ThreadID    string
+	TurnID      string
+	Epoch       int64
 }
 
 type CompleteLocalTurnRequest struct {
@@ -82,12 +84,6 @@ type CompleteLocalTurnRequest struct {
 	OutputTokens   int64  `json:"output_tokens,omitempty"`
 }
 
-type CompleteLocalTurnResponse struct {
-	Turn             LocalTurn  `json:"turn"`
-	AlreadyCompleted bool       `json:"already_completed"`
-	Thread           wireThread `json:"thread"`
-}
-
 func isTurnFencedError(err error) bool {
 	var uerr *UpstreamError
 	if !errors.As(err, &uerr) || uerr.StatusCode != http.StatusConflict || len(uerr.Body) == 0 {
@@ -99,14 +95,34 @@ func isTurnFencedError(err error) bool {
 	return json.Unmarshal(uerr.Body, &payload) == nil && payload.Code == "turn_fenced"
 }
 
-func (s *Service) StartLocalTurn(ctx context.Context, workspace, threadID string, req StartLocalTurnRequest) (StartLocalTurnResponse, json.RawMessage, int, error) {
-	if err := validatePathSegment(threadID); err != nil {
-		return StartLocalTurnResponse{}, nil, 0, err
+func postLocalTurn[T any](ctx context.Context, s *Service, ref LocalTurnRef, operation string, req any) (T, int, error) {
+	var response T
+	if err := validatePathSegment(ref.ThreadID); err != nil {
+		return response, 0, err
 	}
-	acc, ok := s.currentAccountToken(workspace)
+	path := "/v1/threads/" + url.PathEscape(ref.ThreadID) + "/local-turns"
+	if operation != "" {
+		if err := validatePathSegment(ref.TurnID); err != nil {
+			return response, 0, err
+		}
+		path += "/" + url.PathEscape(ref.TurnID) + "/" + operation
+	}
+	acc, ok := s.currentAccountToken(ref.WorkspaceID)
 	if !ok || acc.Token == "" {
-		return StartLocalTurnResponse{}, nil, 0, ErrNotConnected
+		return response, 0, ErrNotConnected
 	}
+	raw, code, err := s.clientFor(acc.ID).doJSON(ctx, http.MethodPost, acc.BaseURL, path, acc.Token, req)
+	if isTurnFencedError(err) {
+		err = errors.Join(ErrTurnFenced, err)
+	}
+	if err == nil {
+		err = json.Unmarshal(raw, &response)
+	}
+	return response, code, err
+}
+
+func (s *Service) StartLocalTurn(ctx context.Context, workspace, threadID string, req StartLocalTurnRequest) (StartLocalTurnResponse, int, error) {
+	// The Cloud authorizes uploads by ID. Only the Desktop consumes their URIs.
 	if len(req.Uploads) > 0 {
 		uploads := make([]LocalTurnUpload, len(req.Uploads))
 		for i, upload := range req.Uploads {
@@ -114,89 +130,44 @@ func (s *Service) StartLocalTurn(ctx context.Context, workspace, threadID string
 		}
 		req.Uploads = uploads
 	}
-	raw, code, err := s.clientFor(acc.ID).doJSON(ctx, http.MethodPost, acc.BaseURL, "/v1/threads/"+url.PathEscape(threadID)+"/local-turns", acc.Token, req)
+	ref := LocalTurnRef{WorkspaceID: workspace, ThreadID: threadID}
+	resp, code, err := postLocalTurn[StartLocalTurnResponse](ctx, s, ref, "", req)
 	if err != nil {
-		if isTurnFencedError(err) {
-			return StartLocalTurnResponse{}, nil, code, errors.Join(ErrTurnFenced, err)
-		}
-		return StartLocalTurnResponse{}, nil, code, err
+		return resp, code, err
 	}
-	var resp StartLocalTurnResponse
-	if err := json.Unmarshal(raw, &resp); err != nil {
-		return StartLocalTurnResponse{}, raw, code, err
+	if resp.Turn.ThreadID != threadID || resp.TurnEpoch <= 0 || validatePathSegment(resp.Turn.ID) != nil {
+		return resp, code, errors.New("invalid Cloud local turn receipt")
 	}
 	if !resp.Replayed && s.ActiveWorkspaceID() == workspace {
-		_ = s.store.UpdateCloudThreadStatus(ctx, acc.ID, threadID, storage.StatusRunning, time.Now().UTC())
+		_ = s.store.UpdateCloudThreadStatus(ctx, workspace, threadID, storage.StatusRunning, time.Now().UTC())
 	}
-	return resp, raw, code, nil
+	return resp, code, nil
 }
 
-func (s *Service) AppendLocalTurnEvents(ctx context.Context, workspace, threadID, turnID string, req AppendLocalTurnEventsRequest) (AppendLocalTurnEventsResponse, error) {
-	if err := validatePathSegment(threadID); err != nil {
-		return AppendLocalTurnEventsResponse{}, err
+func (s *Service) AppendLocalTurnEvents(ctx context.Context, ref LocalTurnRef, events []LocalTurnEvent) (time.Time, error) {
+	var request = AppendLocalTurnEventsRequest{TurnEpoch: ref.Epoch, Events: events}
+	type receipt struct {
+		LeaseUntil time.Time `json:"lease_until"`
 	}
-	if err := validatePathSegment(turnID); err != nil {
-		return AppendLocalTurnEventsResponse{}, err
-	}
-	acc, ok := s.currentAccountToken(workspace)
-	if !ok || acc.Token == "" {
-		return AppendLocalTurnEventsResponse{}, ErrNotConnected
-	}
-	path := "/v1/threads/" + url.PathEscape(threadID) + "/local-turns/" + url.PathEscape(turnID) + "/events"
-	raw, _, err := s.clientFor(acc.ID).doJSON(ctx, http.MethodPost, acc.BaseURL, path, acc.Token, req)
-	if err != nil {
-		if isTurnFencedError(err) {
-			return AppendLocalTurnEventsResponse{}, errors.Join(ErrTurnFenced, err)
-		}
-		return AppendLocalTurnEventsResponse{}, err
-	}
-	var resp AppendLocalTurnEventsResponse
-	if err := json.Unmarshal(raw, &resp); err != nil {
-		return AppendLocalTurnEventsResponse{}, err
-	}
-	return resp, nil
+	resp, _, err := postLocalTurn[receipt](ctx, s, ref, "events", request)
+	return resp.LeaseUntil, err
 }
 
-func (s *Service) CompleteLocalTurn(ctx context.Context, workspace, threadID, turnID string, req CompleteLocalTurnRequest) (CompleteLocalTurnResponse, error) {
-	if err := validatePathSegment(threadID); err != nil {
-		return CompleteLocalTurnResponse{}, err
+func (s *Service) CompleteLocalTurn(ctx context.Context, ref LocalTurnRef, req CompleteLocalTurnRequest) error {
+	req.TurnEpoch = ref.Epoch
+	type receipt struct {
+		Thread wireThread `json:"thread"`
 	}
-	if err := validatePathSegment(turnID); err != nil {
-		return CompleteLocalTurnResponse{}, err
-	}
-	acc, ok := s.currentAccountToken(workspace)
-	if !ok || acc.Token == "" {
-		return CompleteLocalTurnResponse{}, ErrNotConnected
-	}
-	path := "/v1/threads/" + url.PathEscape(threadID) + "/local-turns/" + url.PathEscape(turnID) + "/complete"
-	raw, _, err := s.clientFor(acc.ID).doJSON(ctx, http.MethodPost, acc.BaseURL, path, acc.Token, req)
-	if err != nil {
-		if isTurnFencedError(err) {
-			return CompleteLocalTurnResponse{}, errors.Join(ErrTurnFenced, err)
-		}
-		return CompleteLocalTurnResponse{}, err
-	}
-	var resp CompleteLocalTurnResponse
-	if err := json.Unmarshal(raw, &resp); err != nil {
-		return CompleteLocalTurnResponse{}, err
-	}
-	if s.ActiveWorkspaceID() == workspace {
-		if resp.Thread.ID != "" {
-			stored := resp.Thread.toStorage()
-			stored.AccountID = acc.ID
-			_ = s.store.UpsertCloudThread(ctx, acc.ID, stored)
-		} else {
-			status := storage.StatusIdle
-			if req.Status == "failed" {
-				status = storage.StatusError
-			} else if req.Status == "interrupted" {
-				status = storage.StatusInterrupted
-			}
-			_ = s.store.UpdateCloudThreadStatus(ctx, acc.ID, threadID, status, time.Now().UTC())
+	resp, _, err := postLocalTurn[receipt](ctx, s, ref, "complete", req)
+	if err == nil && s.ActiveWorkspaceID() == ref.WorkspaceID {
+		if resp.Thread.ID == ref.ThreadID {
+			thread := resp.Thread.toStorage()
+			thread.AccountID = ref.WorkspaceID
+			_ = s.store.UpsertCloudThread(ctx, ref.WorkspaceID, thread)
 		}
 		s.TriggerSync()
 	}
-	return resp, nil
+	return err
 }
 
 func (s *Service) OpenWorkspaceRunFile(ctx context.Context, workspace, runID, relpath string) (*http.Response, error) {

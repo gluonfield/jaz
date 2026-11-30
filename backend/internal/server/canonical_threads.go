@@ -47,7 +47,7 @@ func (s *Server) canonicalThread(handle func(http.ResponseWriter, *http.Request,
 			return
 		}
 		if workspaceID != storage.LocalWorkspaceID {
-			if s.forwardCanonicalThread(w, r) {
+			if s.forwardCanonicalThread(w, r, workspaceID) {
 				return
 			}
 			writeError(w, http.StatusNotFound, storage.ErrSessionNotFound)
@@ -70,17 +70,7 @@ func (s *Server) handleCancelCanonicalThread(w http.ResponseWriter, r *http.Requ
 	}
 	id := r.PathValue("id")
 	if workspaceID != storage.LocalWorkspaceID {
-		if s.Cloud == nil {
-			cloud.WriteError(w, cloudsync.ErrNotConnected)
-			return
-		}
-		raw, status, err := s.Cloud.CancelThread(r.Context(), id)
-		if err != nil {
-			cloud.WriteError(w, err)
-			return
-		}
-		s.cancelCloudLocalTurn(workspaceID, id)
-		cloud.WriteRawJSON(w, status, raw)
+		s.cancelCloudThread(w, r, workspaceID, id)
 		return
 	}
 	session, err := s.Store.LoadSession(id)
@@ -94,7 +84,22 @@ func (s *Server) handleCancelCanonicalThread(w http.ResponseWriter, r *http.Requ
 	writeJSON(w, http.StatusOK, map[string]any{"canceled": true})
 }
 
-func (s *Server) forwardCanonicalThread(w http.ResponseWriter, r *http.Request) bool {
+func (s *Server) cancelCloudThread(w http.ResponseWriter, r *http.Request, workspace, id string) {
+	raw, status, err := s.Cloud.CancelThread(r.Context(), workspace, id)
+	if err != nil {
+		cloud.WriteError(w, err)
+		return
+	}
+	var result struct {
+		Turn cloudsync.LocalTurn `json:"turn"`
+	}
+	if json.Unmarshal(raw, &result) == nil && result.Turn.ID != "" {
+		s.cancelCloudLocalTurn(workspace, id, result.Turn.ID)
+	}
+	cloud.WriteRawJSON(w, status, raw)
+}
+
+func (s *Server) forwardCanonicalThread(w http.ResponseWriter, r *http.Request, workspace string) bool {
 	switch r.Pattern {
 	case "POST /v1/threads/{id}/turns":
 		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 12<<20))
@@ -102,7 +107,6 @@ func (s *Server) forwardCanonicalThread(w http.ResponseWriter, r *http.Request) 
 			writeError(w, http.StatusBadRequest, err)
 			return true
 		}
-		workspace := s.activeWorkspaceID()
 		id := r.PathValue("id")
 		if s.trySubmitModeBTurn(w, r, workspace, id, body) {
 			return true
