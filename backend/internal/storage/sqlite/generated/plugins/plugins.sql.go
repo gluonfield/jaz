@@ -46,7 +46,7 @@ func (q *Queries) DeletePluginState(ctx context.Context, arg DeletePluginStatePa
 }
 
 const getPluginSource = `-- name: GetPluginSource :one
-SELECT workspace_id, id, repository, url, ref, paths, commit_sha, auto_update, is_marketplace, catalog_json, checked_at_ms, updated_at_ms
+SELECT workspace_id, id, repository, url, ref, paths, commit_sha, auto_update, is_marketplace, catalog_json, checked_at_ms, updated_at_ms, catalog_import_key
 FROM plugin_sources
 WHERE workspace_id = ?1
   AND id = ?2
@@ -74,6 +74,7 @@ func (q *Queries) GetPluginSource(ctx context.Context, arg GetPluginSourceParams
 		&i.CatalogJson,
 		&i.CheckedAtMs,
 		&i.UpdatedAtMs,
+		&i.CatalogImportKey,
 	)
 	return i, err
 }
@@ -149,7 +150,7 @@ func (q *Queries) GetThreadPluginState(ctx context.Context, arg GetThreadPluginS
 }
 
 const listPluginSources = `-- name: ListPluginSources :many
-SELECT workspace_id, id, repository, url, ref, paths, commit_sha, auto_update, is_marketplace, catalog_json, checked_at_ms, updated_at_ms
+SELECT workspace_id, id, repository, url, ref, paths, commit_sha, auto_update, is_marketplace, catalog_json, checked_at_ms, updated_at_ms, catalog_import_key
 FROM plugin_sources
 WHERE workspace_id = ?1
 ORDER BY id ASC
@@ -177,6 +178,7 @@ func (q *Queries) ListPluginSources(ctx context.Context, workspaceID string) ([]
 			&i.CatalogJson,
 			&i.CheckedAtMs,
 			&i.UpdatedAtMs,
+			&i.CatalogImportKey,
 		); err != nil {
 			return nil, err
 		}
@@ -349,7 +351,7 @@ func (q *Queries) UpdateThreadPluginUIStateIfMatch(ctx context.Context, arg Upda
 }
 
 const upsertPluginSource = `-- name: UpsertPluginSource :exec
-INSERT INTO plugin_sources (workspace_id, id, repository, url, ref, paths, commit_sha, auto_update, is_marketplace, catalog_json, checked_at_ms, updated_at_ms)
+INSERT INTO plugin_sources (workspace_id, id, repository, url, ref, paths, commit_sha, auto_update, is_marketplace, catalog_json, checked_at_ms, updated_at_ms, catalog_import_key)
 VALUES (
   ?1,
   ?2,
@@ -362,7 +364,8 @@ VALUES (
   ?9,
   ?10,
   ?11,
-  ?12
+  ?12,
+  ?13
 )
 ON CONFLICT(workspace_id, id) DO UPDATE SET
   repository = excluded.repository,
@@ -374,22 +377,24 @@ ON CONFLICT(workspace_id, id) DO UPDATE SET
   is_marketplace = excluded.is_marketplace,
   catalog_json = excluded.catalog_json,
   checked_at_ms = excluded.checked_at_ms,
-  updated_at_ms = excluded.updated_at_ms
+  updated_at_ms = excluded.updated_at_ms,
+  catalog_import_key = excluded.catalog_import_key
 `
 
 type UpsertPluginSourceParams struct {
-	WorkspaceID   string `json:"workspace_id"`
-	ID            string `json:"id"`
-	Repository    string `json:"repository"`
-	Url           string `json:"url"`
-	Ref           string `json:"ref"`
-	Paths         string `json:"paths"`
-	CommitSha     string `json:"commit_sha"`
-	AutoUpdate    int64  `json:"auto_update"`
-	IsMarketplace int64  `json:"is_marketplace"`
-	CatalogJson   string `json:"catalog_json"`
-	CheckedAtMs   int64  `json:"checked_at_ms"`
-	UpdatedAtMs   int64  `json:"updated_at_ms"`
+	WorkspaceID      string `json:"workspace_id"`
+	ID               string `json:"id"`
+	Repository       string `json:"repository"`
+	Url              string `json:"url"`
+	Ref              string `json:"ref"`
+	Paths            string `json:"paths"`
+	CommitSha        string `json:"commit_sha"`
+	AutoUpdate       int64  `json:"auto_update"`
+	IsMarketplace    int64  `json:"is_marketplace"`
+	CatalogJson      string `json:"catalog_json"`
+	CheckedAtMs      int64  `json:"checked_at_ms"`
+	UpdatedAtMs      int64  `json:"updated_at_ms"`
+	CatalogImportKey string `json:"catalog_import_key"`
 }
 
 func (q *Queries) UpsertPluginSource(ctx context.Context, arg UpsertPluginSourceParams) error {
@@ -406,6 +411,7 @@ func (q *Queries) UpsertPluginSource(ctx context.Context, arg UpsertPluginSource
 		arg.CatalogJson,
 		arg.CheckedAtMs,
 		arg.UpdatedAtMs,
+		arg.CatalogImportKey,
 	)
 	return err
 }

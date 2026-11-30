@@ -158,7 +158,7 @@ func (s *Store) marketplace(repoRoot, repoLabel string) ([]preparedPlugin, []Mar
 	_, dataDir := s.workspaceDirs()
 	siblings := scanSiblingFlavors(repoRoot, dataDir)
 	var prepared []preparedPlugin
-	var entries []MarketplaceEntry
+	entries := make([]MarketplaceEntry, 0, len(doc.Plugins))
 	var skipped []SkippedPlugin
 	seen := make(map[string]bool, len(doc.Plugins))
 	for _, item := range doc.Plugins {

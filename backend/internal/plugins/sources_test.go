@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -93,11 +95,15 @@ func TestMarketplaceRepairsLegacyCatalogAtSameCommit(t *testing.T) {
 					}
 				}
 			}
+			sync := func() {
+				t.Helper()
+				if err := tc.sync(svc, ctx); err != nil {
+					t.Fatal(err)
+				}
+			}
 
 			assertCatalog(legacyCount)
-			if err := tc.sync(svc, ctx); err != nil {
-				t.Fatal(err)
-			}
+			sync()
 			assertCatalog(fullCount)
 
 			repaired, found, err := db.GetPluginSource(ctx, storage.LocalWorkspaceID, seed.ID)
@@ -112,13 +118,44 @@ func TestMarketplaceRepairsLegacyCatalogAtSameCommit(t *testing.T) {
 			if err := db.SavePluginSource(ctx, repaired); err != nil {
 				t.Fatal(err)
 			}
-			if err := tc.sync(svc, ctx); err != nil {
-				t.Fatal(err)
-			}
+			sync()
 			current, _, err := db.GetPluginSource(ctx, storage.LocalWorkspaceID, seed.ID)
 			if err != nil || !current.UpdatedAt.Equal(repaired.UpdatedAt) {
 				t.Fatalf("same-commit sync reimported current catalog: updated_at = %v, err = %v", current.UpdatedAt, err)
 			}
+
+			// Older binaries can replace the catalog while leaving the key untouched.
+			current.CatalogJSON = legacyJSON
+			if err := db.SavePluginSource(ctx, current); err != nil {
+				t.Fatal(err)
+			}
+			sync()
+			assertCatalog(fullCount)
 		})
+	}
+}
+
+func TestRefreshKeepsEmptyCatalogAtSameCommit(t *testing.T) {
+	repo := makeGitRepo(t, map[string]string{
+		".agents/plugins/marketplace.json": `{"plugins":[{"name":"unsupported","source":{"source":"unsupported"}}]}`,
+	})
+	sha := fixtureGit(t, repo, "rev-parse", "HEAD")
+	layout := runtimefiles.New(t.TempDir())
+	db, err := sqlitestore.New(layout.Root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	svc := NewService(New(layout), db, nil, nil, nil, nil)
+	source, err := svc.AddSource(t.Context(), RepositoryInput{Repository: repo, Ref: sha})
+	if err != nil || source.CommitSHA != sha || len(source.Plugins) != 0 {
+		t.Fatalf("empty catalog = %+v, err = %v", source, err)
+	}
+	// A pinned ref can be checked without the repository, but reimport needs it.
+	if err := os.Rename(repo, filepath.Join(t.TempDir(), "offline")); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.RefreshSources(t.Context()); err != nil {
+		t.Fatalf("refresh reimported a current empty catalog: %v", err)
 	}
 }

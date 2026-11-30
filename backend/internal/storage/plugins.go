@@ -13,18 +13,19 @@ var (
 )
 
 type PluginSourceRecord struct {
-	WorkspaceID   string          `json:"workspace_id,omitempty"`
-	ID            string          `json:"id"`
-	Repository    string          `json:"repository"`
-	URL           string          `json:"url"`
-	Ref           string          `json:"ref,omitempty"`
-	Paths         []string        `json:"paths,omitempty"`
-	CommitSHA     string          `json:"commit_sha,omitempty"`
-	AutoUpdate    bool            `json:"auto_update,omitempty"`
-	IsMarketplace bool            `json:"is_marketplace,omitempty"`
-	CatalogJSON   json.RawMessage `json:"catalog_json,omitempty"`
-	CheckedAt     time.Time       `json:"checked_at,omitempty"`
-	UpdatedAt     time.Time       `json:"updated_at,omitempty"`
+	WorkspaceID      string          `json:"workspace_id,omitempty"`
+	ID               string          `json:"id"`
+	Repository       string          `json:"repository"`
+	URL              string          `json:"url"`
+	Ref              string          `json:"ref,omitempty"`
+	Paths            []string        `json:"paths,omitempty"`
+	CommitSHA        string          `json:"commit_sha,omitempty"`
+	AutoUpdate       bool            `json:"auto_update,omitempty"`
+	IsMarketplace    bool            `json:"is_marketplace,omitempty"`
+	CatalogJSON      json.RawMessage `json:"catalog_json,omitempty"`
+	CatalogImportKey string          `json:"-"`
+	CheckedAt        time.Time       `json:"checked_at,omitempty"`
+	UpdatedAt        time.Time       `json:"updated_at,omitempty"`
 }
 
 type PluginStateRecord struct {

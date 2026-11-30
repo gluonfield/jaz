@@ -5,18 +5,19 @@
 package plugins
 
 type PluginSource struct {
-	WorkspaceID   string `json:"workspace_id"`
-	ID            string `json:"id"`
-	Repository    string `json:"repository"`
-	Url           string `json:"url"`
-	Ref           string `json:"ref"`
-	Paths         string `json:"paths"`
-	CommitSha     string `json:"commit_sha"`
-	AutoUpdate    int64  `json:"auto_update"`
-	IsMarketplace int64  `json:"is_marketplace"`
-	CatalogJson   string `json:"catalog_json"`
-	CheckedAtMs   int64  `json:"checked_at_ms"`
-	UpdatedAtMs   int64  `json:"updated_at_ms"`
+	WorkspaceID      string `json:"workspace_id"`
+	ID               string `json:"id"`
+	Repository       string `json:"repository"`
+	Url              string `json:"url"`
+	Ref              string `json:"ref"`
+	Paths            string `json:"paths"`
+	CommitSha        string `json:"commit_sha"`
+	AutoUpdate       int64  `json:"auto_update"`
+	IsMarketplace    int64  `json:"is_marketplace"`
+	CatalogJson      string `json:"catalog_json"`
+	CheckedAtMs      int64  `json:"checked_at_ms"`
+	UpdatedAtMs      int64  `json:"updated_at_ms"`
+	CatalogImportKey string `json:"catalog_import_key"`
 }
 
 type PluginState struct {

@@ -1,18 +1,18 @@
 -- name: ListPluginSources :many
-SELECT workspace_id, id, repository, url, ref, paths, commit_sha, auto_update, is_marketplace, catalog_json, checked_at_ms, updated_at_ms
+SELECT workspace_id, id, repository, url, ref, paths, commit_sha, auto_update, is_marketplace, catalog_json, checked_at_ms, updated_at_ms, catalog_import_key
 FROM plugin_sources
 WHERE workspace_id = sqlc.arg(workspace_id)
 ORDER BY id ASC;
 
 -- name: GetPluginSource :one
-SELECT workspace_id, id, repository, url, ref, paths, commit_sha, auto_update, is_marketplace, catalog_json, checked_at_ms, updated_at_ms
+SELECT workspace_id, id, repository, url, ref, paths, commit_sha, auto_update, is_marketplace, catalog_json, checked_at_ms, updated_at_ms, catalog_import_key
 FROM plugin_sources
 WHERE workspace_id = sqlc.arg(workspace_id)
   AND id = sqlc.arg(id)
 LIMIT 1;
 
 -- name: UpsertPluginSource :exec
-INSERT INTO plugin_sources (workspace_id, id, repository, url, ref, paths, commit_sha, auto_update, is_marketplace, catalog_json, checked_at_ms, updated_at_ms)
+INSERT INTO plugin_sources (workspace_id, id, repository, url, ref, paths, commit_sha, auto_update, is_marketplace, catalog_json, checked_at_ms, updated_at_ms, catalog_import_key)
 VALUES (
   sqlc.arg(workspace_id),
   sqlc.arg(id),
@@ -25,7 +25,8 @@ VALUES (
   sqlc.arg(is_marketplace),
   sqlc.arg(catalog_json),
   sqlc.arg(checked_at_ms),
-  sqlc.arg(updated_at_ms)
+  sqlc.arg(updated_at_ms),
+  sqlc.arg(catalog_import_key)
 )
 ON CONFLICT(workspace_id, id) DO UPDATE SET
   repository = excluded.repository,
@@ -37,7 +38,8 @@ ON CONFLICT(workspace_id, id) DO UPDATE SET
   is_marketplace = excluded.is_marketplace,
   catalog_json = excluded.catalog_json,
   checked_at_ms = excluded.checked_at_ms,
-  updated_at_ms = excluded.updated_at_ms;
+  updated_at_ms = excluded.updated_at_ms,
+  catalog_import_key = excluded.catalog_import_key;
 
 -- name: DeletePluginSource :execrows
 DELETE FROM plugin_sources

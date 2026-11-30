@@ -2,6 +2,7 @@ package plugins
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,27 +16,15 @@ import (
 // Bump when an importer change requires rebuilding catalogs at the same Git SHA.
 const sourceImporterVersion = 1
 
-type cachedMarketplaceEntry struct {
-	MarketplaceEntry
-	ImporterVersion int `json:"importer_version,omitempty"`
-}
-
-func marshalSourceCatalog(entries []MarketplaceEntry) ([]byte, error) {
-	cached := make([]cachedMarketplaceEntry, len(entries))
-	for i, entry := range entries {
-		cached[i].MarketplaceEntry = entry
+// Older backends can replace a cache without updating its import key.
+func catalogImportKey(source storage.PluginSourceRecord) string {
+	digest := sha256.New()
+	digest.Write(source.CatalogJSON)
+	for _, path := range source.Paths {
+		digest.Write([]byte{0})
+		digest.Write([]byte(path))
 	}
-	if len(cached) > 0 {
-		// Mark the first entry to preserve the array format older backends read.
-		cached[0].ImporterVersion = sourceImporterVersion
-	}
-	return json.Marshal(cached)
-}
-
-func sourceCatalogCurrent(data json.RawMessage) bool {
-	// Empty catalogs have no versioned entry and are eligible for reimport.
-	var first [1]cachedMarketplaceEntry
-	return json.Unmarshal(data, &first) == nil && first[0].ImporterVersion == sourceImporterVersion
+	return fmt.Sprintf("%d:%s:%x", sourceImporterVersion, source.CommitSHA, digest.Sum(nil))
 }
 
 type SourceView struct {
@@ -218,7 +207,7 @@ func (s *Service) refreshSources(ctx context.Context, skipSourceID string) error
 			errs = append(errs, res.err)
 			continue
 		}
-		if res.sha != src.CommitSHA || !sourceCatalogCurrent(src.CatalogJSON) {
+		if res.sha != src.CommitSHA || src.CatalogImportKey != catalogImportKey(src) {
 			updated, _, inspectErr := s.store.InspectSource(ctx, RepositoryInput{
 				Repository: src.Repository,
 				Ref:        src.Ref,

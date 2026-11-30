@@ -56,18 +56,19 @@ func (s *Store) SavePluginSource(ctx context.Context, record storage.PluginSourc
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
 	return pluginsdb.New(s.db).UpsertPluginSource(ctx, pluginsdb.UpsertPluginSourceParams{
-		WorkspaceID:   firstNonEmpty(record.WorkspaceID, storage.LocalWorkspaceID),
-		ID:            record.ID,
-		Repository:    record.Repository,
-		Url:           record.URL,
-		Ref:           record.Ref,
-		Paths:         string(pathsJSON),
-		CommitSha:     record.CommitSHA,
-		AutoUpdate:    boolInt(record.AutoUpdate),
-		IsMarketplace: boolInt(record.IsMarketplace),
-		CatalogJson:   catalogJSON,
-		CheckedAtMs:   optionalTimeToMs(record.CheckedAt),
-		UpdatedAtMs:   timeToMs(updatedAt),
+		WorkspaceID:      firstNonEmpty(record.WorkspaceID, storage.LocalWorkspaceID),
+		ID:               record.ID,
+		Repository:       record.Repository,
+		Url:              record.URL,
+		Ref:              record.Ref,
+		Paths:            string(pathsJSON),
+		CommitSha:        record.CommitSHA,
+		AutoUpdate:       boolInt(record.AutoUpdate),
+		IsMarketplace:    boolInt(record.IsMarketplace),
+		CatalogJson:      catalogJSON,
+		CatalogImportKey: record.CatalogImportKey,
+		CheckedAtMs:      optionalTimeToMs(record.CheckedAt),
+		UpdatedAtMs:      timeToMs(updatedAt),
 	})
 }
 
@@ -256,18 +257,19 @@ func pluginSourceFromDB(row pluginsdb.PluginSource) storage.PluginSourceRecord {
 	var paths []string
 	_ = json.Unmarshal([]byte(row.Paths), &paths)
 	return storage.PluginSourceRecord{
-		WorkspaceID:   firstNonEmpty(row.WorkspaceID, storage.LocalWorkspaceID),
-		ID:            row.ID,
-		Repository:    row.Repository,
-		URL:           row.Url,
-		Ref:           row.Ref,
-		Paths:         paths,
-		CommitSHA:     row.CommitSha,
-		AutoUpdate:    row.AutoUpdate != 0,
-		IsMarketplace: row.IsMarketplace != 0,
-		CatalogJSON:   json.RawMessage(row.CatalogJson),
-		CheckedAt:     msToTime(row.CheckedAtMs),
-		UpdatedAt:     msToTime(row.UpdatedAtMs),
+		WorkspaceID:      firstNonEmpty(row.WorkspaceID, storage.LocalWorkspaceID),
+		ID:               row.ID,
+		Repository:       row.Repository,
+		URL:              row.Url,
+		Ref:              row.Ref,
+		Paths:            paths,
+		CommitSHA:        row.CommitSha,
+		AutoUpdate:       row.AutoUpdate != 0,
+		IsMarketplace:    row.IsMarketplace != 0,
+		CatalogJSON:      json.RawMessage(row.CatalogJson),
+		CatalogImportKey: row.CatalogImportKey,
+		CheckedAt:        msToTime(row.CheckedAtMs),
+		UpdatedAt:        msToTime(row.UpdatedAtMs),
 	}
 }
 
