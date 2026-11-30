@@ -12,19 +12,29 @@ import (
 )
 
 const canonicalBotStatus = `-- name: CanonicalBotStatus :one
-SELECT h.seq
-FROM thread_history h
-JOIN session_events e ON e.thread_id = h.thread_id AND e.seq = h.source_seq
-WHERE h.thread_id = ?1 AND h.is_message = 0 AND e.type = 'acp'
-  AND json_extract(CASE WHEN json_valid(e.acp) THEN e.acp END, '$.id') = h.thread_id
-ORDER BY h.seq DESC LIMIT 1
+SELECT h.seq, CAST(
+  LENGTH(CAST(e.content AS BLOB)) +
+  COALESCE(LENGTH(CAST(e.acp AS BLOB)), 0) +
+  COALESCE(LENGTH(CAST(e.plan AS BLOB)), 0) +
+  COALESCE(LENGTH(CAST(e.permission AS BLOB)), 0)
+AS INTEGER) AS bytes
+FROM session_events e
+JOIN thread_history h ON h.thread_id = e.thread_id AND h.source_seq = e.seq AND h.is_message = 0
+WHERE e.thread_id = ?1 AND e.type = 'acp'
+  AND json_extract(CASE WHEN json_valid(e.acp) THEN e.acp END, '$.id') = e.thread_id
+ORDER BY e.seq DESC LIMIT 1
 `
 
-func (q *Queries) CanonicalBotStatus(ctx context.Context, threadID string) (int64, error) {
+type CanonicalBotStatusRow struct {
+	Seq   int64 `json:"seq"`
+	Bytes int64 `json:"bytes"`
+}
+
+func (q *Queries) CanonicalBotStatus(ctx context.Context, threadID string) (CanonicalBotStatusRow, error) {
 	row := q.db.QueryRowContext(ctx, canonicalBotStatus, threadID)
-	var seq int64
-	err := row.Scan(&seq)
-	return seq, err
+	var i CanonicalBotStatusRow
+	err := row.Scan(&i.Seq, &i.Bytes)
+	return i, err
 }
 
 const canonicalHistoryEvents = `-- name: CanonicalHistoryEvents :many

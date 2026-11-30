@@ -83,8 +83,8 @@ func (s *Store) canonicalHistory(ctx context.Context, id string, request storage
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return page, err
 		}
-		if err == nil {
-			seqs = append(seqs, status)
+		if err == nil && status.Bytes <= storage.MaxTranscriptPageBytes-bytes {
+			seqs = append(seqs, status.Seq)
 		}
 	}
 	page.Events, err = readCanonicalEvents(ctx, events, id, seqs, request.ChatOnly)

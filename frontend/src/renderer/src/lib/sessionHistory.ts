@@ -9,27 +9,23 @@ export function isLocalBotHistory(history?: SessionMessages): boolean {
 export function mergeLatestHistory(current: SessionMessages | undefined, latest: SessionMessages): SessionMessages {
   if (!current) return latest
   const continuous = current.history_revision === latest.history_revision && historyOverlaps(current, latest)
-  if (isLocalBotHistory(latest)) {
-    const currentStartsEarlier = (current.oldest_seq || Infinity) < (latest.oldest_seq || Infinity)
-    const sameStart = current.oldest_seq === latest.oldest_seq
-    const boundary = continuous && (currentStartsEarlier || (sameStart && !current.has_earlier)) ? current : latest
-    return {
-      ...latest,
-      messages: mergeMessages(current.messages, latest.messages),
-      events: coalesceSessionEvents([...latest.events, ...current.events]),
-      acp_meta: { ...current.acp_meta, ...latest.acp_meta },
-      has_earlier: boundary.has_earlier,
-      oldest_seq: boundary.oldest_seq,
-    }
-  }
-  if (!continuous) {
-    return latest
-  }
-  return {
+  const bot = isLocalBotHistory(latest)
+  if (!continuous && !bot) return latest
+
+  const merged = {
     ...latest,
     messages: mergeMessages(current.messages, latest.messages),
-    events: coalesceSessionEvents([...current.events, ...latest.events]),
+    events: coalesceSessionEvents(bot ? [...latest.events, ...current.events] : [...current.events, ...latest.events]),
     acp_meta: { ...current.acp_meta, ...latest.acp_meta },
+  }
+  if (bot) {
+    const older = olderCursor(current.oldest_seq, latest.oldest_seq)
+    const useCurrent = continuous && older === current.oldest_seq && (older !== latest.oldest_seq || !current.has_earlier)
+    const boundary = useCurrent ? current : latest
+    return { ...merged, has_earlier: boundary.has_earlier, oldest_seq: boundary.oldest_seq }
+  }
+  return {
+    ...merged,
     has_earlier: current.has_earlier,
     oldest_seq: olderCursor(current.oldest_seq, latest.oldest_seq),
     before_message_seq: olderCursor(current.before_message_seq, latest.before_message_seq),
@@ -50,17 +46,17 @@ export function mergeEarlierHistory(current: SessionMessages, ...pages: SessionM
     ]),
     acp_meta: Object.assign({}, ...chronological.map((page) => page.acp_meta), current.acp_meta),
     has_earlier: boundary.has_earlier,
-    oldest_seq: boundary.oldest_seq || current.oldest_seq,
+    oldest_seq: olderCursor(current.oldest_seq, chronological.find((page) => page.oldest_seq)?.oldest_seq),
     before_message_seq: boundary.before_message_seq,
     before_event_seq: boundary.before_event_seq,
   }
 }
 
-export async function loadCompleteHistoryBatch(
+export async function loadEarlierHistoryPages(
   current: SessionMessages,
   loadPage: (cursor: SessionMessages) => Promise<SessionMessages>,
   throughSeq?: number,
-): Promise<SessionMessages> {
+): Promise<SessionMessages[]> {
   const pages: SessionMessages[] = []
   let cursor = current
   while (cursor.has_earlier) {
@@ -86,7 +82,7 @@ export async function loadCompleteHistoryBatch(
       break
     }
   }
-  return mergeEarlierHistory(current, ...pages)
+  return pages
 }
 
 function mergeMessages(...groups: ChatMessage[][]): ChatMessage[] {
@@ -117,12 +113,24 @@ export function historyReplayCursor(history?: SessionMessages): number | undefin
 
 export function reconcileLiveHistory(live: SessionEvent[], history?: SessionMessages): SessionEvent[] {
   const cursor = historyReplayCursor(history)
-  if (!history || !cursor) return live
-  const covered = isLocalBotHistory(history) ? new Set(history.events.map((event) => event.seq)) : undefined
+  if (!history || !cursor || !live.some((event) => event.seq && event.seq <= cursor)) return live
+  const bot = isLocalBotHistory(history)
+  const covered = new Set<number>()
+  const replacements = new Map<string, number>()
+  if (bot) {
+    for (const event of history.events) {
+      if (!event.seq) continue
+      covered.add(event.seq)
+      if (event.projection_key && event.projection_op === 'replace') replacements.set(event.projection_key, event.seq)
+    }
+  }
   const next = live.filter((event) => {
     if (!event.seq || event.seq > cursor) return true
-    return covered && !covered.has(event.seq) && (opensBotTurn(event) || event.room_message || event.voice || event.artifact || event.mcp_app ||
-      event.permission || event.loop_created || event.side_chat || event.type === 'agent_switch' || event.type === 'acp')
+    if (!bot || covered.has(event.seq)) return false
+    if (event.projection_key && (replacements.get(event.projection_key) ?? 0) >= event.seq) return false
+    return Boolean(opensBotTurn(event) || event.room_message || event.voice || event.artifact || event.mcp_app ||
+      event.permission || event.loop_created || event.side_chat || event.goal ||
+      ['agent_switch', 'acp', 'goal_clear'].includes(event.type))
   })
   return next.length === live.length ? live : next
 }

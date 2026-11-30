@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { loadCompleteHistoryBatch, mergeEarlierHistory, mergeLatestHistory } from '../sessionHistory'
+import { loadEarlierHistoryPages, mergeEarlierHistory, mergeLatestHistory } from '@/lib/sessionHistory'
 
 const session = { id: 'thread' }
 const message = (seq, content) => ({ seq, role: seq % 2 ? 'user' : 'assistant', content, blocks: [], created_at: new Date(seq * 1000).toISOString() })
@@ -91,7 +91,7 @@ describe('session history ownership', () => {
     ]
     let calls = 0
 
-    const loaded = await loadCompleteHistoryBatch(current, async () => pages[calls++])
+    const loaded = mergeEarlierHistory(current, ...await loadEarlierHistoryPages(current, async () => pages[calls++]))
 
     expect(calls).toBe(3)
     expect(loaded.messages.map((item) => item.seq)).toEqual([1, 15])
@@ -108,7 +108,7 @@ describe('session history ownership', () => {
     ]
     let calls = 0
 
-    const loaded = await loadCompleteHistoryBatch(current, async () => pages[calls++])
+    const loaded = mergeEarlierHistory(current, ...await loadEarlierHistoryPages(current, async () => pages[calls++]))
 
     expect(calls).toBe(2)
     expect(loaded.events.map((event) => event.seq)).toEqual([300, 400, 600, 900])
@@ -125,7 +125,7 @@ describe('session history ownership', () => {
       before_message_seq: 15,
     }
 
-    expect(loadCompleteHistoryBatch(current, async () => current)).rejects.toThrow(
+    await expect(loadEarlierHistoryPages(current, async () => current)).rejects.toThrow(
       'Earlier history cursor did not advance',
     )
   })
@@ -138,17 +138,17 @@ test('loads one bot page and keeps a newer arrival while prepending it', async (
   }
   const earlier = { ...current, events: [text(80, 'earlier')], before_event_seq: 80 }
   let calls = 0
-  const batch = await loadCompleteHistoryBatch(current, async () => {
+  const pages = await loadEarlierHistoryPages(current, async () => {
     calls += 1
     if (calls > 1) {
       throw new Error('Fetched past one bot page')
     }
     return earlier
   })
-  const arrived = { ...current, events: [...current.events, { ...text(101, 'new'), projection_key: 'new' }], latest_event_seq: 101 }
-  const merged = mergeEarlierHistory(arrived, batch)
+  const arrived = { ...current, events: [text(101, 'latestnew')], latest_event_seq: 101 }
+  const merged = mergeEarlierHistory(arrived, ...pages)
   expect(calls).toBe(1)
-  expect(merged.events.at(-1).content).toBe('new')
+  expect(merged.events.at(-1).content).toBe('earlierlatestnew')
   expect(merged.latest_event_seq).toBe(101)
   expect(merged.before_event_seq).toBe(80)
 })

@@ -6,6 +6,7 @@ import (
 
 	"github.com/wins/jaz/backend/internal/sessionevents"
 	"github.com/wins/jaz/backend/internal/storage"
+	"github.com/wins/jaz/backend/internal/storage/sqlite/generated/eventdb"
 )
 
 func TestCanonicalBotHistorySurvivesPrivateToolTailAndCompaction(t *testing.T) {
@@ -83,5 +84,25 @@ func TestCanonicalBotHistorySurvivesPrivateToolTailAndCompaction(t *testing.T) {
 	earlier := read(storage.TranscriptPageRequest{Limit: 1, ChatOnly: true, BeforeSeq: latest.OldestSeq, HistoryRevision: latest.HistoryRevision})
 	if !latest.HasEarlier || len(latest.Events) != 1 || len(earlier.Messages) != 1 || earlier.HasEarlier || earlier.ReplayCursor >= latest.OldestSeq {
 		t.Fatalf("bot page cursor skipped chat: latest=%+v earlier=%+v", latest, earlier)
+	}
+
+	statuses := []sessionevents.Event{
+		{Type: "acp", ACP: &sessionevents.ACPEvent{ID: bot.ID, State: "idle", SuggestedPrompt: "older"}},
+		{Type: "acp", ACP: &sessionevents.ACPEvent{ID: bot.ID, State: "idle", SuggestedPrompt: "current"}},
+	}
+	if err := store.AppendSessionEvents(bot.ID, statuses...); err != nil {
+		t.Fatal(err)
+	}
+	// Simulate the canonical ordering left by legacy delete-and-reinsert maintenance.
+	queries := eventdb.New(store.db)
+	if err := queries.DeleteSessionEvent(t.Context(), eventdb.DeleteSessionEventParams{ThreadID: bot.ID, Seq: statuses[0].Seq}); err != nil {
+		t.Fatal(err)
+	}
+	if err := insertSessionEvent(t.Context(), queries, statuses[0], ""); err != nil {
+		t.Fatal(err)
+	}
+	page := read(request)
+	if len(page.Events) != 2 || page.Events[1].ACP == nil || page.Events[1].ACP.SuggestedPrompt != "current" {
+		t.Fatalf("bot page selected a stale status: %+v", page.Events)
 	}
 }

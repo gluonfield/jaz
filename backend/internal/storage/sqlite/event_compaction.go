@@ -1,6 +1,7 @@
 package sqlite
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -179,50 +180,34 @@ func (s *Store) prepareSessionEventCompactionPage(ctx context.Context, plan *ses
 			continue
 		}
 		slim := event.SlimForStorage()
-		key := sessionevents.StorageCoalesceKey(slim)
-		if key == "" {
-			if event.NeedsStorageSlimming() || event.ProjectionKey != projectionKeyBySeq[event.Seq] || event.ProjectionOp != projectionOpBySeq[event.Seq] {
-				snapshot := slim
-				bytes, sizeErr := sessionEventStorageSize(snapshot)
-				if sizeErr != nil {
-					return sizeErr
-				}
-				plan.mutations = append(plan.mutations, sessionEventMutation{
-					seq: event.Seq, key: coalesceKeyBySeq[event.Seq], snapshot: &snapshot,
-					snapshotBytes: bytes, latestSize: sizeBySeq[event.Seq],
-				})
-			}
+		semanticKey := sessionevents.StorageCoalesceKey(slim)
+		storedKey := coalesceKeyBySeq[event.Seq]
+		key := cmp.Or(semanticKey, storedKey)
+		index, replaces := byKey[semanticKey]
+		if !replaces && storedKey == key && reflect.DeepEqual(stored, slim) {
 			continue
 		}
-		if index, ok := byKey[key]; ok {
-			mutation := &plan.mutations[index]
-			mutation.deletes = append(mutation.deletes, sessionEventDelete{seq: mutation.seq, bytes: mutation.latestSize})
-			mutation.seq = event.Seq
-			snapshot := slim
-			mutation.snapshot = &snapshot
-			mutation.snapshotBytes, err = sessionEventStorageSize(snapshot)
-			if err != nil {
-				return err
-			}
-			mutation.latestSize = sizeBySeq[event.Seq]
-			continue
-		}
-		if coalesceKeyBySeq[event.Seq] == key && reflect.DeepEqual(stored, slim) {
-			continue
-		}
-		byKey[key] = len(plan.mutations)
-		snapshot := slim
-		bytes, sizeErr := sessionEventStorageSize(snapshot)
+		bytes, sizeErr := sessionEventStorageSize(slim)
 		if sizeErr != nil {
 			return sizeErr
 		}
-		plan.mutations = append(plan.mutations, sessionEventMutation{
+		mutation := sessionEventMutation{
 			seq:           event.Seq,
 			key:           key,
-			snapshot:      &snapshot,
+			snapshot:      &slim,
 			snapshotBytes: bytes,
 			latestSize:    sizeBySeq[event.Seq],
-		})
+		}
+		if replaces {
+			previous := plan.mutations[index]
+			mutation.deletes = append(previous.deletes, sessionEventDelete{seq: previous.seq, bytes: previous.latestSize})
+			plan.mutations[index] = mutation
+		} else {
+			if semanticKey != "" {
+				byKey[semanticKey] = len(plan.mutations)
+			}
+			plan.mutations = append(plan.mutations, mutation)
+		}
 	}
 	for _, segment := range sessionevents.CompactTextSegments(events, eventCompactionTextBytes) {
 		if segment.Event.ProjectionKey == "" {

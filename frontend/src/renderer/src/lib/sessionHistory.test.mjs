@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import { botChat } from './bots'
 import { coalesceSessionEvents } from './sessionEvents'
-import { loadCompleteHistoryBatch, mergeLatestHistory, reconcileLiveHistory } from './sessionHistory'
+import { loadEarlierHistoryPages, mergeEarlierHistory, mergeLatestHistory, reconcileLiveHistory } from './sessionHistory'
 
 const at = '2026-11-30T01:00:00Z'
 const bot = { id: 'bot', name: 'Bot' }
@@ -39,8 +39,16 @@ test('a gap refresh walks disjoint canonical pages to the previous cursor', asyn
     [10, history(7, 9, 2, [], [reply(8, 'during the gap')], true)],
     [7, history(3, 6, 2, [message], [reply(5, 'previous reply')], true)],
   ])
-  const hydrated = await loadCompleteHistoryBatch(latest, async (cursor) => before.get(cursor.oldest_seq), 5)
+  const pages = await loadEarlierHistoryPages(latest, async (cursor) => before.get(cursor.oldest_seq), 5)
+  const hydrated = mergeEarlierHistory(latest, ...pages)
   expect(hydrated.oldest_seq).toBe(3)
   expect(hydrated.replay_cursor).toBe(12)
   expect(bubbles(hydrated)).toEqual(['saved question', 'previous reply', 'during the gap', 'latest'])
+})
+
+test('a saved replacement retires a streamed snapshot while a gap keeps its live events', () => {
+  const previous = { ...event(2, 'voice_message'), voice: { text: 'partial' }, projection_key: 'utterance', projection_op: 'replace' }
+  const saved = { ...previous, seq: 4, voice: { text: 'final' } }
+  const goalClear = event(3, 'goal_clear')
+  expect(reconcileLiveHistory([previous, goalClear], history(4, 5, 2, [], [saved]))).toEqual([goalClear])
 })

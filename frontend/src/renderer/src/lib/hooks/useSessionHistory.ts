@@ -4,16 +4,15 @@ import { getSessionMessagesPage } from '@/lib/api/sessions'
 import { ApiError } from '@/lib/api/client'
 import type { SessionMessages } from '@/lib/api/types'
 import { keys } from '@/lib/query/keys'
-import { historyOverlaps, isLocalBotHistory, loadCompleteHistoryBatch, mergeEarlierHistory, mergeLatestHistory } from '@/lib/sessionHistory'
+import { historyOverlaps, isLocalBotHistory, loadEarlierHistoryPages, mergeEarlierHistory, mergeLatestHistory } from '@/lib/sessionHistory'
 
-function fetchCompleteHistoryBatch(
+function fetchEarlierHistoryPages(
   sessionId: string,
   current: SessionMessages,
   signal: AbortSignal,
-  turns = 24,
-  throughSeq?: number,
-): Promise<SessionMessages> {
-  return loadCompleteHistoryBatch(current, (cursor) =>
+  { turns = 24, throughSeq }: { turns?: number; throughSeq?: number } = {},
+): Promise<SessionMessages[]> {
+  return loadEarlierHistoryPages(current, (cursor) =>
     getSessionMessagesPage(sessionId, {
       beforeSeq: cursor.oldest_seq,
       beforeMessageSeq: cursor.before_message_seq,
@@ -46,16 +45,17 @@ export function useSessionHistory(sessionId: string, onLoadError: (message: stri
       (error instanceof ApiError && error.status === 409) || failureCount < 1,
     queryFn: async ({ signal }) => {
       const latest = await getSessionMessagesPage(sessionId, {}, signal)
-      const current = queryClient.getQueryData<SessionMessages>(keys.sessionMessages(sessionId))
       if (isLocalBotHistory(latest)) {
+        const current = queryClient.getQueryData<SessionMessages>(keys.sessionMessages(sessionId))
         if (current && !historyOverlaps(current, latest)) {
-          return fetchCompleteHistoryBatch(sessionId, latest, signal, undefined, current.replay_cursor)
+          const gap = await fetchEarlierHistoryPages(sessionId, latest, signal, { throughSeq: current.replay_cursor })
+          return mergeEarlierHistory(latest, ...gap)
         }
         return latest
       }
       const complete = latest.oldest_seq !== undefined || latest.session.source_type === 'bot'
         ? latest
-        : await fetchCompleteHistoryBatch(sessionId, latest, signal)
+        : mergeEarlierHistory(latest, ...await fetchEarlierHistoryPages(sessionId, latest, signal))
       return mergeLatestHistory(
         queryClient.getQueryData<SessionMessages>(keys.sessionMessages(sessionId)),
         complete,
@@ -83,9 +83,9 @@ export function useSessionHistory(sessionId: string, onLoadError: (message: stri
     try {
       for (let attempt = 0; attempt < 2; attempt += 1) {
         try {
-          const batch = await fetchCompleteHistoryBatch(sessionId, current, controller.signal, turns)
+          const pages = await fetchEarlierHistoryPages(sessionId, current, controller.signal, { turns })
           const cached = queryClient.getQueryData<SessionMessages>(keys.sessionMessages(sessionId))
-          if (!cached || cached.history_revision !== batch.history_revision || !historyOverlaps(current, cached)) {
+          if (!cached || cached.history_revision !== current.history_revision || !historyOverlaps(current, cached)) {
             if (cached?.has_earlier && attempt === 0) {
               current = cached
               continue
@@ -93,7 +93,7 @@ export function useSessionHistory(sessionId: string, onLoadError: (message: stri
             if (cached?.has_earlier) onLoadError('Session history changed again while loading')
             return false
           }
-          queryClient.setQueryData(keys.sessionMessages(sessionId), mergeEarlierHistory(cached, batch))
+          queryClient.setQueryData(keys.sessionMessages(sessionId), mergeEarlierHistory(cached, ...pages))
           return true
         } catch (error) {
           if (controller.signal.aborted) return false
