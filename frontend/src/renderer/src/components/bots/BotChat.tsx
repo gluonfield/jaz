@@ -1,10 +1,12 @@
 import { useQuery } from '@tanstack/react-query'
 import { memo, useEffect, useMemo, useState } from 'react'
+import { ReactionActions, useReactToMessage } from '@/components/session/Reactions'
+import { ReplyActions } from '@/components/session/Reply'
 import type { ThreadChatView } from '@/components/session/ThreadView'
 import { mcpEntrypointsQuery } from '@/lib/api/mcp'
 import type { Bot, MCPEntrypoint } from '@/lib/api/types'
 import { botChat, subtasksDoing, type ChatEntry } from '@/lib/bots'
-import { useIsCloudOnly } from '@/lib/cloudSession'
+import { useCloudSession, useIsCloudOnly } from '@/lib/cloudSession'
 import { BotStarters } from './BotStarters'
 import { ChatLog } from './ChatLog'
 
@@ -14,8 +16,16 @@ const TYPING_MS = 900
 // A bot's thread read as its chat, rebuilt only when the thread changes rather
 // than on every render of the thread view around it. The chat opens with the
 // bot's hello, as old as the bot; a bot you just created types it first.
-export const BotChat = memo(function BotChat({ bot, bots, newBot, empty, messages, events, scrollRef, paging, working, threads, send, showDetails, revealAll }: ThreadChatView & { bot: Bot; bots: Bot[]; newBot: boolean }) {
+export const BotChat = memo(function BotChat({
+  bot, bots, newBot, empty, messages, events, scrollRef, paging, working, threads, send, showDetails, revealAll,
+  isCloud, isReadOnly, startReply, jumpToReply,
+}: ThreadChatView & { bot: Bot; bots: Bot[]; newBot: boolean }) {
   const isCloudOnly = useIsCloudOnly()
+  const { capabilities } = useCloudSession()
+  const start = !isReadOnly && (!isCloud || capabilities.message_replies === true) ? startReply : undefined
+  const reply = useMemo(() => ({ start, jump: jumpToReply }), [start, jumpToReply])
+  const reactToMessage = useReactToMessage(bot.id)
+  const react = !isReadOnly && (!isCloud || capabilities.message_reactions === true) ? reactToMessage : null
   const entrypoints = useQuery({ ...mcpEntrypointsQuery, enabled: !isCloudOnly }).data ?? NO_ENTRYPOINTS
   const chat = useMemo(() => botChat(messages, events, bot, entrypoints), [messages, events, bot, entrypoints])
   const [helloAt, setHelloAt] = useState(newBot ? '' : bot.created_at ?? bot.updated_at)
@@ -32,7 +42,11 @@ export const BotChat = memo(function BotChat({ bot, bots, newBot, empty, message
   const busy = doing ? [{ bot, doing }] : []
   return (
     <>
-      <ChatLog entries={entries} bots={bots} named={false} working={busy} onOpenRoutines={showDetails} onSendPrompt={send} scrollRef={scrollRef} paging={paging} revealAll={revealAll} />
+      <ReplyActions value={reply}>
+        <ReactionActions value={react}>
+          <ChatLog entries={entries} bots={bots} named={false} working={busy} onOpenRoutines={showDetails} onSendPrompt={send} scrollRef={scrollRef} paging={paging} revealAll={revealAll} />
+        </ReactionActions>
+      </ReplyActions>
       {helloAt && empty ? <BotStarters arriving={newBot} onPick={send} /> : null}
     </>
   )

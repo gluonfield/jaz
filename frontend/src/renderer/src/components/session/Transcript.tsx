@@ -4,7 +4,6 @@ import type { ChatMessage, MCPEntrypoint, SessionEvent } from '@/lib/api/types'
 import { mcpEntrypointsQuery } from '@/lib/api/mcp'
 import { Collapse } from '@/components/ui/Collapse'
 import { DisclosureTrigger } from '@/components/ui/DisclosureTrigger'
-import { messageAnchor } from '@/lib/reply'
 import { taskSurfaceFromEvent } from '@/lib/taskSurface'
 import {
   buildTimeline,
@@ -201,7 +200,6 @@ export const Transcript = memo(function Transcript({
               showAssistantCopy={showAssistantCopy}
               onArtifactPrompt={onArtifactPrompt}
               attachmentSessionId={attachmentSessionId}
-              anchor={messageAnchor(item.message)}
             />
           </div>
         )

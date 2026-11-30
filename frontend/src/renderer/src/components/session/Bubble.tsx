@@ -1,18 +1,14 @@
 import { memo } from 'react'
 import type { ChatMessage, MessageBlock, MessageDelivery } from '@/lib/api/types'
 import { browserAnnotationFromJSON } from '@/lib/messageContext'
-import type { ComposerContext, ReplyTarget } from '@/lib/messageContext'
+import type { ComposerContext } from '@/lib/messageContext'
 import { messageText } from '@/lib/messageText'
-import type { Reaction } from '@/lib/reactions'
-import { messageReply } from '@/lib/reply'
-import { MessageActions } from '@/components/session/MessageActions'
+import { CopyMessageButton, MessageActions } from '@/components/session/MessageActions'
 import { AssistantMarkdown } from './AssistantMarkdown'
 import { DeliveryStatus } from './DeliveryStatus'
 import { UserMessageMarkdown } from './MessageMarkdown'
 import { MessageAttachments, type MessageAttachment } from '@/components/session/MessageAttachments'
 import { MessageContexts } from './MessageContexts'
-import { useMessageMenu } from './MessageMenu'
-import { ReplyQuote } from './Reply'
 import { ThinkingBlock } from './ThinkingBlock'
 import { ToolCalls } from './ToolCalls'
 import { isHiddenToolName } from './toolVisibility'
@@ -64,9 +60,6 @@ export function UserBubble({
   attachments = [],
   attachmentSessionId,
   delivery,
-  anchor,
-  reply,
-  reactions,
 }: {
   text: string
   createdAt?: string
@@ -75,18 +68,12 @@ export function UserBubble({
   attachments?: MessageAttachment[]
   attachmentSessionId?: string
   delivery?: MessageDelivery
-  anchor?: string
-  // The earlier message this one answers.
-  reply?: ReplyTarget
-  reactions?: Reaction[]
 }) {
-  const menu = useMessageMenu(anchor, 'user', text, reactions)
   return (
-    <div {...menu.target} className="group/message flex flex-col items-end gap-1">
+    <div className="group/message flex flex-col items-end gap-1">
       {actorLabel ? (
         <span className="px-1 text-[11px] font-medium text-ink-3">{actorLabel}</span>
       ) : null}
-      {reply ? <ReplyQuote reply={reply} /> : null}
       <MessageAttachments attachments={attachments} attachmentSessionId={attachmentSessionId} />
       {text || contexts.length ? (
         <div className="min-w-0 max-w-[84%] rounded-card bg-surface px-3.5 py-2.5 text-sm [overflow-wrap:break-word] select-text">
@@ -94,9 +81,7 @@ export function UserBubble({
           <UserMessageMarkdown text={text} />
         </div>
       ) : null}
-      {menu.pills}
-      {delivery ? <DeliveryStatus delivery={delivery} /> : <MessageActions button={menu.button} createdAt={createdAt} mine />}
-      {menu.menu}
+      {delivery ? <DeliveryStatus delivery={delivery} /> : <MessageActions button={text ? <CopyMessageButton text={text} /> : null} createdAt={createdAt} mine />}
     </div>
   )
 }
@@ -108,8 +93,6 @@ export function AssistantBubble({
   tools = [],
   showCopy = true,
   onArtifactPrompt,
-  anchor,
-  reactions,
 }: {
   text: string
   createdAt?: string
@@ -117,13 +100,11 @@ export function AssistantBubble({
   tools?: ToolBlock[]
   showCopy?: boolean
   onArtifactPrompt?: (text: string) => void
-  anchor?: string
-  reactions?: Reaction[]
 }) {
   return (
     <div className="flex min-w-0 max-w-[var(--prose-max)] flex-col gap-2">
       <ThinkingBlock text={reasoning} />
-      {text ? <AssistantMarkdown text={text} createdAt={createdAt} showCopy={showCopy} anchor={anchor} reactions={reactions} /> : null}
+      {text ? <AssistantMarkdown text={text} createdAt={createdAt} showCopy={showCopy} /> : null}
       <ToolCalls
         calls={tools.map((block) => ({
           key: block.id,
@@ -143,14 +124,11 @@ export const Bubble = memo(function Bubble({
   showAssistantCopy = true,
   onArtifactPrompt,
   attachmentSessionId,
-  anchor,
 }: {
   message: ChatMessage
   showAssistantCopy?: boolean
   onArtifactPrompt?: (text: string) => void
   attachmentSessionId?: string
-  // The key a reply names this message by.
-  anchor?: string
 }) {
   switch (message.role) {
     case 'user':
@@ -163,9 +141,6 @@ export const Bubble = memo(function Bubble({
           attachments={message.blocks?.filter((block) => block.type === 'attachment') ?? []}
           attachmentSessionId={attachmentSessionId}
           delivery={message.delivery}
-          anchor={anchor}
-          reply={messageReply(message)}
-          reactions={message.reactions}
         />
       )
     case 'assistant': {
@@ -177,8 +152,6 @@ export const Bubble = memo(function Bubble({
           tools={message.blocks?.filter(isVisibleToolBlock) ?? []}
           showCopy={showAssistantCopy}
           onArtifactPrompt={onArtifactPrompt}
-          anchor={anchor}
-          reactions={message.reactions}
         />
       )
     }

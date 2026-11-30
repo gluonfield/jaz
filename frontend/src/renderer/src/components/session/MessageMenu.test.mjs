@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { MessageMenuRows } from './MessageMenu'
+import { MessageMenuRows } from '@/components/bots/MessageMenu'
 import { ReactionActions } from './Reactions'
 import { ReplyActions } from './Reply'
 

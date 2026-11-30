@@ -1,9 +1,8 @@
 import type { ReactNode } from 'react'
+import { CopyToggleIcon } from '@/components/ui/CopyToggleIcon'
 import { hasTime, messageTime } from '@/lib/format/time'
+import { useCopyAction } from '@/lib/useCopyAction'
 
-// What sits with a message: the button that opens its menu, always there, and
-// the time it was sent while the pointer is on it. `mine` keeps the button at
-// the right, where the person's own messages end.
 export function MessageActions({ button, createdAt, mine = false }: { button: ReactNode; createdAt?: string; mine?: boolean }) {
   return (
     <div className={`mt-0.5 flex items-center gap-3 text-[12px] text-ink-3 ${mine ? 'flex-row-reverse' : ''}`}>
@@ -14,5 +13,21 @@ export function MessageActions({ button, createdAt, mine = false }: { button: Re
         </time>
       ) : null}
     </div>
+  )
+}
+
+export function CopyMessageButton({ text }: { text: string }) {
+  const { copied, copy } = useCopyAction(text)
+  const label = copied ? 'Copied' : 'Copy'
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      onClick={() => void copy()}
+      className="group relative grid size-7 shrink-0 cursor-pointer place-items-center rounded-md transition-[background-color,transform] duration-150 before:absolute before:-inset-1.5 before:content-[''] hover:bg-surface-2 active:scale-[0.96]"
+    >
+      <CopyToggleIcon copied={copied} />
+    </button>
   )
 }

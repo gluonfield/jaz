@@ -6,8 +6,8 @@ import { type Reaction, reactionMessageId } from '@/lib/reactions'
 import { replyExcerpt } from '@/lib/reply'
 import type { ReplyTarget } from '@/lib/sendMessage'
 import { useCopyAction } from '@/lib/useCopyAction'
-import { ReactionActions, ReactionPicker, ReactionPills } from './Reactions'
-import { ReplyActions } from './Reply'
+import { ReactionActions, ReactionPicker, ReactionPills } from '@/components/session/Reactions'
+import { ReplyActions } from '@/components/session/Reply'
 
 // `anchor` is the key replies and reactions name the message by; one still on
 // its way to the server has none.

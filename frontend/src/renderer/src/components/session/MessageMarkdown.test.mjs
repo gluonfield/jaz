@@ -175,7 +175,7 @@ test('connect links on their own line render live connect cards in assistant and
   expect(renderToStaticMarkup(createElement(RenderedMarkdown, { text: 'jaz://plugin/slack/connect' }))).toContain('<p>jaz://plugin/slack/connect</p>')
 })
 
-test.each(['user', 'assistant'])('saved %s messages show their timestamp beside the menu button and omit unknown dates', async (role) => {
+test.each(['user', 'assistant'])('saved %s messages show their timestamp beside Copy and omit unknown dates', async (role) => {
   const { Bubble } = await import('./Bubble')
   const created = '2026-09-10T08:26:13Z'
   for (const created_at of [created, undefined, 'invalid', '0001-01-01T00:00:00Z']) {
@@ -185,10 +185,10 @@ test.each(['user', 'assistant'])('saved %s messages show their timestamp beside 
       }),
     ))
 
-    expect(html).toContain('Message actions')
+    expect(html).toContain('aria-label="Copy"')
     if (created_at === created) {
       expect(html).toContain(`dateTime="${created}"`)
-      expect(html.indexOf('Message actions')).toBeLessThan(html.indexOf('<time'))
+      expect(html.indexOf('aria-label="Copy"')).toBeLessThan(html.indexOf('<time'))
     } else {
       expect(html).not.toContain('<time')
     }

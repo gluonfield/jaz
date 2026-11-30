@@ -119,47 +119,53 @@ function persistedContext(context: ComposerContext): ComposerContext | null {
   }
 }
 
+function supportedContexts(items: ComposerContext[], allowReply: boolean) {
+  return allowReply || !items.some((item) => item.type === 'reply')
+    ? items
+    : items.filter((item) => item.type !== 'reply')
+}
+
 export function useComposerContexts({
   storageKey,
   storage,
-  disabled,
+  allowReply,
 }: {
   storageKey?: string
   storage: ComposerDraftStorage
-  disabled?: boolean
+  allowReply: boolean
 }) {
-  const [contexts, setContexts] = useState<ComposerContext[]>(() => readContexts(storageKey, storage))
+  const [contexts, setContexts] = useState(() => supportedContexts(readContexts(storageKey, storage), allowReply))
   const contextsRef = useRef(contexts)
+  const updateContexts = useCallback((next: ComposerContext[]) => {
+    const items = supportedContexts(next, allowReply)
+    contextsRef.current = items
+    setContexts(items)
+    return items
+  }, [allowReply])
 
   useLayoutEffect(() => {
-    const next = readContexts(storageKey, storage)
-    contextsRef.current = next
-    setContexts(next)
+    updateContexts(readContexts(storageKey, storage))
     return subscribeComposerDraft(storage, storageKey, (change) => {
       if (change.field === 'contexts' && contextsRef.current !== change.value) {
-        contextsRef.current = change.value
-        setContexts(change.value)
+        updateContexts(change.value)
       }
     })
-  }, [storage, storageKey])
+  }, [storage, storageKey, updateContexts])
 
   const commitContexts = useCallback((next: ComposerContext[]) => {
-    contextsRef.current = next
-    setContexts(next)
-    writeContexts(storageKey, storage, next)
-  }, [storage, storageKey])
+    writeContexts(storageKey, storage, updateContexts(next))
+  }, [storage, storageKey, updateContexts])
 
   const addSelection = useCallback((text: string, comment?: string) => {
     const trimmed = text.trim()
-    if (disabled || !trimmed) return
+    if (!trimmed) return
     commitContexts([
       ...contextsRef.current,
       { id: crypto.randomUUID(), type: 'selection', text: trimmed, comment: comment?.trim() || undefined },
     ])
-  }, [commitContexts, disabled])
+  }, [commitContexts])
 
   const addBrowserAnnotation = useCallback((annotation: BrowserAnnotation, screenshotAttachment?: Attachment) => {
-    if (disabled) return
     const normalized = normalizeBrowserAnnotation(annotation)
     if (!normalized) return
     commitContexts([
@@ -174,16 +180,15 @@ export function useComposerContexts({
         screenshotAttachment,
       },
     ])
-  }, [commitContexts, disabled])
+  }, [commitContexts])
 
   // A message answers one other: a new reply takes the place of the last.
   const setReply = useCallback((target: ReplyTarget) => {
-    if (disabled) return
     commitContexts([
       ...contextsRef.current.filter((context) => context.type !== 'reply'),
       { type: 'reply', ...target },
     ])
-  }, [commitContexts, disabled])
+  }, [commitContexts])
 
   const removeContext = useCallback((id: string) => {
     commitContexts(contextsRef.current.filter((context) => context.id !== id))

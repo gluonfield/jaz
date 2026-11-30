@@ -109,19 +109,22 @@ const mentions = renderToStaticMarkup(createElement(QueryClientProvider, { clien
 // A bot's message and the person's reply to it, as the thread lets replies
 // start, lets them only be followed, or knows nothing of them.
 const { ReplyActions } = await import('@/components/session/Reply')
-const answered = botChat(
-  [{
-    seq: 4,
-    role: 'user',
-    from_user: true,
-    content: 'Shorter please',
-    created_at: '2026-10-06T09:02:00Z',
-    blocks: [{ type: 'reply', id: 'ebot-1:7', role: 'assistant', text: 'Here is the **draft**' }, { type: 'text', text: 'Shorter please' }],
-  }],
-  [{ seq: 7, session_id: 'bot-1', type: 'room_message', at: '2026-10-06T09:01:00Z', room_message: { speaker: 'bot', bot_id: 'bot-1', name: 'Bot', text: 'Here is the **draft**' } }],
-  self,
-  [],
-).entries
+const savedReply = {
+  seq: 4,
+  role: 'user',
+  from_user: true,
+  content: 'Shorter please',
+  created_at: '2026-10-06T09:02:00Z',
+  blocks: [{ type: 'reply', id: 'ebot-1:7', role: 'assistant', text: 'Excerpt from the earlier message' }, { type: 'text', text: 'Shorter please' }],
+}
+const roomMessage = {
+  seq: 7,
+  session_id: 'bot-1',
+  type: 'room_message',
+  at: '2026-10-06T09:01:00Z',
+  room_message: { speaker: 'bot', bot_id: 'bot-1', name: 'Bot', text: 'Here is the draft' },
+}
+const answered = botChat([savedReply], [roomMessage], self, []).entries
 const replies = [{ start: () => {}, jump: () => {} }, { jump: () => {} }, null].map((actions) => {
   const seen = { anchors: [], menuButtons: 0, quote: '', quoteLeads: false }
   new globalThis.HTMLRewriter()
@@ -141,9 +144,11 @@ const replies = [{ start: () => {}, jump: () => {} }, { jump: () => {} }, null].
 })
 // The same two messages with reactions, where the thread takes them and where it does not.
 const { ReactionActions } = await import('@/components/session/Reactions')
+const userReactions = [{ emoji: '👍', count: 1, reacted_by_me: true }]
+const assistantReactions = [{ emoji: '❤️', count: 1, reacted_by_me: true }, { emoji: '🚀', count: 3, reacted_by_me: false }]
 const reacted = botChat(
-  [{ seq: 4, role: 'user', from_user: true, content: 'Shorter please', created_at: '2026-10-06T09:02:00Z', blocks: [{ type: 'text', text: 'Shorter please' }], reactions: [{ emoji: '👍', count: 1, reacted_by_me: true }] }],
-  [{ seq: 7, session_id: 'bot-1', type: 'room_message', at: '2026-10-06T09:01:00Z', room_message: { speaker: 'bot', bot_id: 'bot-1', name: 'Bot', text: 'Here is the draft' }, reactions: [{ emoji: '❤️', count: 1, reacted_by_me: true }, { emoji: '🚀', count: 3, reacted_by_me: false }] }],
+  [{ ...savedReply, reactions: userReactions }],
+  [{ ...roomMessage, reactions: assistantReactions }],
   self,
   [],
 ).entries
@@ -158,5 +163,20 @@ const reactions = [() => {}, null].map((react) => {
     )))
   return pills
 })
+
+const { Transcript } = await import('@/components/session/Transcript')
+const regular = renderToStaticMarkup(createElement(QueryClientProvider, { client }, createElement(Transcript, {
+  ...history,
+  messages: [
+    { ...savedReply, reactions: userReactions },
+    { seq: 6, role: 'assistant', content: 'Saved assistant message', blocks: [], created_at: '2026-10-06T09:03:00Z', reactions: assistantReactions },
+  ],
+  events: [{ seq: 7, session_id: 'regular-1', type: 'acp', at: '2026-10-06T09:04:00Z', content: 'Live assistant message', reactions: assistantReactions }],
+})))
+const regularActions = []
+new globalThis.HTMLRewriter()
+  .on('button', { element: (element) => void regularActions.push([element.getAttribute('aria-label'), element.getAttribute('aria-haspopup'), element.getAttribute('aria-pressed')]) })
+  .transform(regular)
+
 client.clear()
-globalThis.postMessage({ attachments: html, mentions, delivery, replies, reactions })
+globalThis.postMessage({ attachments: html, mentions, delivery, replies, reactions, regular, regularActions })

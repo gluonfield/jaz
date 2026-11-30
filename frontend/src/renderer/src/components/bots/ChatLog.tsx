@@ -4,7 +4,7 @@ import { DeliveryStatus, SendingStatus } from '@/components/session/DeliveryStat
 import { PresentedContent } from '@/components/session/PresentedContent'
 import { MessageActions } from '@/components/session/MessageActions'
 import { MessageAttachments } from '@/components/session/MessageAttachments'
-import { useMessageMenu } from '@/components/session/MessageMenu'
+import { useMessageMenu } from '@/components/bots/MessageMenu'
 import { ReplyQuote } from '@/components/session/Reply'
 import { PermissionCard } from '@/components/session/TranscriptPermissions'
 import { UserMessageMarkdown } from '@/components/session/MessageMarkdown'

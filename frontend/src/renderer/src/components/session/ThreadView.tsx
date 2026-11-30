@@ -26,8 +26,6 @@ import { GoalStatusBar } from '@/components/session/GoalStatusBar'
 import { CloudSpendBanner } from '@/components/session/CloudSpendBanner'
 import { PendingSteerBubble } from '@/components/session/PendingSteerBubble'
 import { PendingSessionHistory } from '@/components/session/PendingSessionHistory'
-import { ReactionActions, useReactToMessage } from '@/components/session/Reactions'
-import { ReplyActions } from '@/components/session/Reply'
 import { SidePanel } from '@/components/session/SidePanel'
 import { SidePanelLauncher } from '@/components/session/SidePanelTabs'
 import { SessionTitlebar } from '@/components/session/SessionTitlebar'
@@ -64,7 +62,7 @@ import {
   uploadSessionFile,
 } from '@/lib/api/sessions'
 import type { AgentSessionState, ChatMessage, SessionEvent, SessionOverview } from '@/lib/api/types'
-import { useCloudSession, useIsCloudViewer } from '@/lib/cloudSession'
+import { useIsCloudViewer } from '@/lib/cloudSession'
 import { useIsMobile } from '@/lib/hooks/useIsMobile'
 import { MCPAppThreadContext, type MCPAppThread } from '@/lib/mcpAppThread'
 import { SidePanelSlot } from '@/lib/sidePanelSlot'
@@ -77,7 +75,7 @@ import { VoiceMode } from '@/components/session/VoiceMode'
 import { invalidateSessionLists, invalidateSessionTurnQueries } from '@/lib/query/invalidate'
 import { keys } from '@/lib/query/keys'
 import { type PlanApprovalAction } from '@/lib/taskSurface'
-import { preparedSendMessage, type SendMessageOptions } from '@/lib/sendMessage'
+import { preparedSendMessage, type ReplyTarget, type SendMessageOptions } from '@/lib/sendMessage'
 import { latestEventTimeISO } from '@/lib/sessionLiveness'
 import type { ProviderSubagentView } from '@/lib/providerSubagents'
 import type { SpawnedThreadView } from '@/lib/spawnedThreads'
@@ -126,6 +124,10 @@ export interface ThreadChatView {
   threads: SpawnedThreadView[]
   send: (text: string) => void
   showDetails: () => void
+  isCloud: boolean
+  isReadOnly: boolean
+  startReply: (target: ReplyTarget) => void
+  jumpToReply: (id: string) => void
 }
 
 export interface ThreadDetailsView {
@@ -270,6 +272,7 @@ export function ThreadView({
   const composerContexts = useComposerContexts({
     storageKey: `${SESSION_DRAFT_KEY_PREFIX}${sessionId}`,
     storage: 'local',
+    allowReply: Boolean(chat),
   })
   const canvasContexts = useCanvasContexts(composerContexts)
   const appContexts = useAppContexts(canvasContexts)
@@ -293,13 +296,6 @@ export function ThreadView({
   const threadFind = useThreadFind(sessionId, scrollRef, pauseFollowing)
   const { jumping, toMessage: jumpToMessage, toReply: jumpToReply } = useThreadJump(scrollRef, pauseFollowing)
   const jumpedMessageRef = useRef(0)
-  const cloudCapabilities = useCloudSession().capabilities
-  // Local takes replies and reactions; a Cloud thread takes what its server says it does.
-  const takes = (capability: 'message_replies' | 'message_reactions') => !isReadOnly && (!isCloudThreadView || cloudCapabilities[capability] === true)
-  const startReply = takes('message_replies') ? composerContexts.setReply : undefined
-  const reactToMessage = useReactToMessage(sessionId)
-  const react = takes('message_reactions') ? reactToMessage : null
-  const replyActions = useMemo(() => ({ start: startReply, jump: jumpToReply }), [startReply, jumpToReply])
 
   const stopSession = useCallback(() => {
     if (isReadOnly) return
@@ -558,8 +554,6 @@ export function ThreadView({
   return (
     <MCPAppThreadContext value={appThread}>
     <MessageDeliveryActions value={deliveryActions}>
-    <ReplyActions value={replyActions}>
-    <ReactionActions value={react}>
     <MarkdownArtifactContext value={markdownArtifacts}>
     <ArtifactPanelContext value={artifactPanel}>
     <FileReaderLinkProvider sessionId={session.id} cloudRunId={cloudRunId} documentPath={session.runtime_ref?.cwd ? `${session.runtime_ref.cwd}/` : undefined} onOpen={sidePanel.openFile}>
@@ -614,7 +608,22 @@ export function ThreadView({
               >
                 {chat ? (
                   <>
-                    {chat({ empty: empty && !paging.hasEarlier && detail.data.latest_event_seq === 0, messages: transcriptMessages, events: displayEvents, scrollRef, paging, working: sessionRunning, threads: spawnedThreads, send: handleSend, showDetails, revealAll: jumping })}
+                    {chat({
+                      empty: empty && !paging.hasEarlier && detail.data.latest_event_seq === 0,
+                      messages: transcriptMessages,
+                      events: displayEvents,
+                      scrollRef,
+                      paging,
+                      working: sessionRunning,
+                      threads: spawnedThreads,
+                      send: handleSend,
+                      showDetails,
+                      revealAll: jumping,
+                      isCloud: isCloudThreadView,
+                      isReadOnly,
+                      startReply: composerContexts.setReply,
+                      jumpToReply,
+                    })}
                     {errorNotice}
                   </>
                 ) : empty ? (
@@ -765,8 +774,6 @@ export function ThreadView({
     </FileReaderLinkProvider>
     </ArtifactPanelContext>
     </MarkdownArtifactContext>
-    </ReactionActions>
-    </ReplyActions>
     </MessageDeliveryActions>
     </MCPAppThreadContext>
   )

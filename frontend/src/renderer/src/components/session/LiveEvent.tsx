@@ -1,6 +1,5 @@
 import { memo } from 'react'
 import type { ACPPermission, SessionEvent } from '@/lib/api/types'
-import { eventAnchor } from '@/lib/reply'
 import { isParentChildACPEvent } from '@/lib/sessionEvents'
 import { taskSurfaceFromEvent } from '@/lib/taskSurface'
 import { ThinkingBlock } from '@/components/session/ThinkingBlock'
@@ -59,7 +58,7 @@ export const LiveEvent = memo(function LiveEvent({
       {artifact ? <PresentedContent presentation={artifact} onSendPrompt={onArtifactPrompt} /> : null}
       {mcpApp ? <MCPAppResult app={mcpApp} /> : null}
       {event.content && !artifact ? (
-        <AssistantMarkdown text={event.content} createdAt={event.at} showCopy={showCopy} anchor={eventAnchor(event)} reactions={event.reactions} />
+        <AssistantMarkdown text={event.content} createdAt={event.at} showCopy={showCopy} />
       ) : null}
       {event.acp?.error ? <SessionErrorNotice message={event.acp.error} action={errorAction} /> : null}
       {toolCalls?.length ? <ToolDisclosure calls={toolCalls} active={working} /> : null}

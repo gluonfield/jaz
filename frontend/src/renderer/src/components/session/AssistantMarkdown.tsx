@@ -1,32 +1,21 @@
-import { MessageActions } from '@/components/session/MessageActions'
-import type { Reaction } from '@/lib/reactions'
-import { MessageMarkdown } from './MessageMarkdown'
-import { PreviewSuggestions } from './PreviewSuggestion'
-import { useMessageMenu } from './MessageMenu'
+import { CopyMessageButton, MessageActions } from '@/components/session/MessageActions'
+import { MessageMarkdown } from '@/components/session/MessageMarkdown'
+import { PreviewSuggestions } from '@/components/session/PreviewSuggestion'
 
 export function AssistantMarkdown({
   text,
   createdAt,
   showCopy = true,
-  anchor,
-  reactions,
 }: {
   text: string
   createdAt?: string
   showCopy?: boolean
-  // The key a reply names this message by. Folded and still-streaming text,
-  // which shows no actions, takes none.
-  anchor?: string
-  reactions?: Reaction[]
 }) {
-  const menu = useMessageMenu(showCopy ? anchor : undefined, 'assistant', text, reactions)
   return (
-    <div {...menu.target} className="group/message flex min-w-0 flex-col items-start gap-1">
+    <div className="group/message flex min-w-0 flex-col items-start gap-1">
       <MessageMarkdown text={text} />
       <PreviewSuggestions text={text} />
-      {menu.pills}
-      {showCopy ? <MessageActions button={menu.button} createdAt={createdAt} /> : null}
-      {menu.menu}
+      {showCopy && text ? <MessageActions button={<CopyMessageButton text={text} />} createdAt={createdAt} /> : null}
     </div>
   )
 }

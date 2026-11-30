@@ -36,7 +36,7 @@ test('a send waiting on the server says so beside its message, adding no line; a
 
 test('a bot chat keeps a menu button on each message whatever the thread takes, and a reply shows the message it answers', async () => {
   const [open, readOnly, none] = (await rendered).replies
-  expect(open).toEqual({ anchors: ['ebot-1:7', 'm4'], menuButtons: 2, quote: 'In reply toHere is the draft', quoteLeads: true })
+  expect(open).toEqual({ anchors: ['ebot-1:7', 'm4'], menuButtons: 2, quote: 'In reply toExcerpt from the earlier message', quoteLeads: true })
   expect(readOnly).toEqual(open)
   expect(none).toEqual({ ...open, quoteLeads: false })
 })
@@ -45,4 +45,11 @@ test('a bot chat shows each message\'s reactions, and lets the reader change the
   const [open, closed] = (await rendered).reactions
   expect(open).toEqual(['❤️ 1 true toggles', '🚀 3 false toggles', '👍 1 true toggles'])
   expect(closed).toEqual(['❤️ 1 true shown', '🚀 3 false shown', '👍 1 true shown'])
+})
+
+test('a regular transcript offers direct Copy on saved and live messages with old reply and reaction data', async () => {
+  const { regular, regularActions } = await rendered
+  expect(regularActions).toEqual(Array.from({ length: 3 }, () => ['Copy', null, null]))
+  expect(regular).not.toContain('Excerpt from the earlier message')
+  expect(regular).not.toContain('data-reply-anchor')
 })
