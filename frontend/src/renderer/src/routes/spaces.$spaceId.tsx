@@ -28,7 +28,7 @@ import { FileDropScope } from '@/components/ui/FileDrop'
 import { SkeletonRows } from '@/components/ui/Skeleton'
 import { useToast } from '@/components/ui/toast'
 import { appsQuery } from '@/lib/api/apps'
-import { spaceQuery, spaceSourcesQuery, spacesQuery } from '@/lib/api/cloudSpaces'
+import { SPACE_ACCESS_LABEL, spaceQuery, spaceSourcesQuery, spacesQuery } from '@/lib/api/cloudSpaces'
 import { isSpendCapError } from '@/lib/api/cloudUsage'
 import { deleteSession, moveSessionToSpace, sidebarSessionsQuery } from '@/lib/api/sessions'
 import { useIsCloudViewer } from '@/lib/cloudSession'
@@ -167,13 +167,8 @@ function SpaceProjectPage() {
   if (!space) return null
 
   const canEdit = !isViewer && space.can_edit !== false
-  const visibilityMeta =
-    space.visibility === 'private'
-      ? { label: 'Private', Icon: Lock }
-      : space.visibility === 'team'
-        ? { label: 'Team', Icon: Users }
-        : { label: 'Selected people', Icon: UserCheck }
-  const VisibilityIcon = visibilityMeta.Icon
+  const visibility = space.visibility ?? 'selected'
+  const VisibilityIcon = visibility === 'private' ? Lock : visibility === 'team' ? Users : UserCheck
   const sourceCount = sources.data?.length ?? space.source_count ?? 0
   const controlPlacement = isMobile ? 'below' : 'above'
 
@@ -190,7 +185,7 @@ function SpaceProjectPage() {
               <div className="mt-0.5 flex items-center gap-2 text-[12px] text-ink-3">
                 <span className="inline-flex items-center gap-1">
                   <VisibilityIcon size={12} />
-                  {visibilityMeta.label}
+                  {SPACE_ACCESS_LABEL[visibility]}
                 </span>
                 <span>·</span>
                 <span>{projectChats.length} {projectChats.length === 1 ? 'chat' : 'chats'}</span>

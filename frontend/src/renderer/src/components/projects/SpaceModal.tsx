@@ -1,9 +1,10 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Lock, Trash2, UserCheck, Users } from 'lucide-react'
+import { Check, Lock, Trash2, UserPlus, Users } from 'lucide-react'
 import { useState } from 'react'
 import { MemberPicker, type PickedMember } from '@/components/cloud/MemberPicker'
 import { ProjectEnvironmentField, useProjectEnvironment } from '@/components/environments/ProjectEnvironment'
 import { Button } from '@/components/ui/Button'
+import { Collapse } from '@/components/ui/Collapse'
 import { Input } from '@/components/ui/Input'
 import { Modal } from '@/components/ui/Modal'
 import { useToast } from '@/components/ui/toast'
@@ -11,38 +12,22 @@ import {
   createSpace,
   deleteSpace,
   patchSpace,
+  SPACE_ACCESS_LABEL,
   type CloudSpace,
   type SpaceVisibility,
 } from '@/lib/api/cloudSpaces'
 import { useCloudSession, useIsCloudViewer } from '@/lib/cloudSession'
+import { activeCloudWorkspace } from '@/lib/cloudWorkspaceDisplay'
 import { invalidateSessionLists } from '@/lib/query/invalidate'
 import { keys } from '@/lib/query/keys'
 
-const SPACE_VISIBILITY_OPTIONS: {
-  value: SpaceVisibility
-  label: string
-  description: string
-  Icon: typeof Users
-}[] = [
-  {
-    value: 'private',
-    label: 'Private',
-    description: 'Only you can view sources, instructions, and chats in this project.',
-    Icon: Lock,
-  },
-  {
-    value: 'selected',
-    label: 'Selected',
-    description: 'Only you and the workspace members you choose.',
-    Icon: UserCheck,
-  },
-  {
-    value: 'team',
-    label: 'Team',
-    description: 'Everyone in this workspace can view and chat in this project.',
-    Icon: Users,
-  },
+const ACCESS: { value: SpaceVisibility; Icon: typeof Users; description: (workspace: string) => string }[] = [
+  { value: 'private', Icon: Lock, description: () => 'Only you' },
+  { value: 'selected', Icon: UserPlus, description: () => 'You and the people you add' },
+  { value: 'team', Icon: Users, description: (workspace) => `All members of ${workspace}` },
 ]
+
+const FIELD_LABEL = 'mb-2 block text-[13px] font-medium text-ink'
 
 function initialSelectedMembers(space?: CloudSpace): PickedMember[] {
   if (!space?.members) return []
@@ -135,8 +120,7 @@ export function SpaceModal({
 
   const creatorId = space ? space.created_by : cloud.user?.id
   const excludeUserIds = creatorId ? [creatorId] : []
-  const activeOption =
-    SPACE_VISIBILITY_OPTIONS.find((opt) => opt.value === visibility) ?? SPACE_VISIBILITY_OPTIONS[0]
+  const workspace = activeCloudWorkspace(cloud)?.org_name?.trim() || 'this workspace'
   const errorMessage = save.isError
     ? (save.error as Error).message
     : remove.isError
@@ -148,14 +132,7 @@ export function SpaceModal({
       open
       onClose={onClose}
       size="md"
-      title={isEdit ? `Project "${space?.name}"` : 'New project'}
-      description={
-        isEdit
-          ? canEdit
-            ? 'Rename this project or manage who in this workspace can access it.'
-            : 'View who has access to this project.'
-          : 'Organize related chats, source files, and custom instructions in one project.'
-      }
+      title={!space ? 'New project' : canEdit ? 'Edit project' : space.name}
       footer={
         <>
           <div className="flex min-w-0 items-center gap-2">
@@ -209,9 +186,9 @@ export function SpaceModal({
         </>
       }
     >
-      <div className="space-y-4">
+      <div className="space-y-6">
         <label className="block">
-          <span className="mb-1.5 block text-[12px] font-medium text-ink-2">Name</span>
+          <span className={FIELD_LABEL}>Name</span>
           <Input
             type="text"
             value={name}
@@ -220,58 +197,60 @@ export function SpaceModal({
             onKeyDown={(e) => {
               if (e.key === 'Enter' && canEdit && name.trim() && !save.isPending) save.mutate()
             }}
-            placeholder="Q4 Product Launch"
+            placeholder="Q4 product launch"
           />
         </label>
 
-        <div className="space-y-2.5">
-          <div>
-            <span className="mb-1.5 block text-[12px] font-medium text-ink-2">Access</span>
-            <div
-              role="radiogroup"
-              aria-label="Project access"
-              className="grid grid-cols-3 gap-1 rounded-card bg-surface p-1"
-            >
-              {SPACE_VISIBILITY_OPTIONS.map(({ value, label, Icon }) => {
-                const active = visibility === value
-                return (
+        <div>
+          <span className={FIELD_LABEL}>Who has access</span>
+          <div role="radiogroup" aria-label="Who has access" className="rounded-card bg-surface">
+            {ACCESS.map(({ value, Icon, description }) => {
+              const active = visibility === value
+              return (
+                <div key={value} className="group/option border-t border-border first:border-t-0">
                   <button
-                    key={value}
                     type="button"
                     role="radio"
                     aria-checked={active}
                     disabled={!canEdit}
                     onClick={() => setVisibility(value)}
-                    className={`flex cursor-pointer items-center justify-center gap-1.5 rounded-control px-2 py-1.5 text-[12.5px] font-medium transition-colors duration-150 ${
-                      active
-                        ? 'bg-bg text-ink shadow-xs ring-1 ring-border/70'
-                        : 'text-ink-3 hover:text-ink'
-                    } ${!canEdit ? 'cursor-default opacity-70' : ''}`}
+                    className="flex w-full cursor-pointer items-center gap-3 px-3.5 py-3 text-left transition-colors duration-150 enabled:hover:bg-ink/[0.03] disabled:cursor-default group-first/option:rounded-t-card group-last/option:rounded-b-card"
                   >
-                    <Icon size={13} className={active ? 'text-primary' : 'text-ink-3'} />
-                    <span className="truncate">{label}</span>
+                    <Icon size={16} className={`shrink-0 transition-colors duration-150 ${active ? 'text-ink' : 'text-ink-3'}`} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[13px] font-medium text-ink">{SPACE_ACCESS_LABEL[value]}</span>
+                      <span className="mt-0.5 block truncate text-[12px] text-ink-3">{description(workspace)}</span>
+                    </span>
+                    <span
+                      aria-hidden
+                      className={`grid size-[18px] shrink-0 place-items-center rounded-full transition-colors duration-150 ${
+                        active ? 'bg-primary text-on-primary' : 'ring-1 ring-ink/20 ring-inset'
+                      }`}
+                    >
+                      {active ? <Check size={11} strokeWidth={3} /> : null}
+                    </span>
                   </button>
-                )
-              })}
-            </div>
-            <p className="mt-1.5 text-[12px] text-ink-3">{activeOption.description}</p>
+                  {value === 'selected' ? (
+                    <Collapse open={active}>
+                      <div className="px-3.5 pb-3.5">
+                        <MemberPicker
+                          selected={selectedMembers}
+                          onChange={setSelectedMembers}
+                          excludeUserIds={excludeUserIds}
+                          canAddTeamMember={cloud.user?.role === 'admin'}
+                          placeholder="Add people by name or email"
+                          disabled={!canEdit}
+                        />
+                      </div>
+                    </Collapse>
+                  ) : null}
+                </div>
+              )
+            })}
           </div>
-
-          {visibility === 'selected' ? (
-            <div>
-              <span className="mb-1.5 block text-[12px] font-medium text-ink-2">People</span>
-              <MemberPicker
-                selected={selectedMembers}
-                onChange={setSelectedMembers}
-                excludeUserIds={excludeUserIds}
-                canAddTeamMember={cloud.user?.role === 'admin'}
-                disabled={!canEdit}
-              />
-            </div>
-          ) : null}
-
-          {environment.field ? <ProjectEnvironmentField {...environment.field} disabled={!canEdit || save.isPending} /> : null}
         </div>
+
+        {environment.field ? <ProjectEnvironmentField {...environment.field} disabled={!canEdit || save.isPending} /> : null}
       </div>
     </Modal>
   )

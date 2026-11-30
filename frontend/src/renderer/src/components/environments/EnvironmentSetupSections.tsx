@@ -1,9 +1,9 @@
 import { useState } from 'react'
-import { Card, EditRow, Hint, Row, Section, TextArea } from '@/components/environments/EnvironmentParts'
+import { Card, EditRow, Hint, Section, TextArea } from '@/components/environments/EnvironmentParts'
 import { Button } from '@/components/ui/Button'
-import { Switch } from '@/components/ui/Switch'
+import { Select } from '@/components/ui/Select'
 import type { EgressCeiling, EnvironmentDraft, EnvironmentEgress, EnvironmentTest } from '@/lib/api/cloudEnvironments'
-import { parseDomains } from '@/lib/cloudEnvironments'
+import { internetLevel, parseDomains } from '@/lib/cloudEnvironments'
 
 function firstLine(text: string): string {
   return text.trim().split('\n', 1)[0] || 'Not set'
@@ -75,53 +75,52 @@ const CEILING_NOTE: Record<EgressCeiling, string> = {
   full: '',
 }
 
-// The workspace's ceiling caps what an environment can open: a setting above
-// it shows off and locked, and the draft keeps its value.
+const INTERNET = [
+  { value: 'none', label: 'None', description: 'No internet, apart from the domains you allow' },
+  { value: 'trusted', label: 'Trusted', description: 'Package registries only' },
+  { value: 'full', label: 'Full', description: 'Any website' },
+]
+
+// The workspace's ceiling caps what an environment can open: levels above it
+// are not offered, and an untouched draft keeps its value.
 export function InternetAccessSection({ egress, ceiling, packageDomains, onChange }: {
   egress: EnvironmentEgress
   ceiling: EgressCeiling
   packageDomains: string[]
   onChange: (egress: EnvironmentEgress) => void
 }) {
-  const allowAll = ceiling === 'full'
   const allowDomains = ceiling !== 'no_internet'
-  const all = egress.all && allowAll
+  const options = INTERNET.slice(0, ceiling === 'full' ? 3 : allowDomains ? 2 : 1)
+  const level = internetLevel(egress, ceiling)
   const domains = egress.additional_allowed_domains
   return (
-    <Section title="Public internet access">
-      <Card>
-        <Row label="Enable all public internet access">
-          <Switch
-            aria-label="Enable all public internet access"
-            checked={all}
-            disabled={!allowAll}
-            onChange={(next) => onChange({ ...egress, all: next })}
-          />
-        </Row>
-        {all ? null : (
-          <>
-            <Row label="Enable package manager domains" info={packageDomains.join(', ')}>
-              <Switch
-                aria-label="Enable package manager domains"
-                checked={egress.package_manager_domains && allowDomains}
-                disabled={!allowDomains}
-                onChange={(package_manager_domains) => onChange({ ...egress, package_manager_domains })}
-              />
-            </Row>
-            <EditRow
-              label="Additional allowed domains"
-              summary={domains.length > 1 ? `${domains.length} domains` : domains[0] ?? 'No additional domains'}
-            >
-              <DomainsField
-                key={domains.join(' ')}
-                domains={domains}
-                disabled={!allowDomains}
-                onChange={(additional_allowed_domains) => onChange({ ...egress, additional_allowed_domains })}
-              />
-            </EditRow>
-          </>
-        )}
-      </Card>
+    <Section
+      title="Internet access"
+      info={level === 'trusted' ? packageDomains.join(', ') : undefined}
+      action={
+        <Select
+          aria-label="Internet access"
+          value={level}
+          options={options}
+          onChange={(next) => onChange({ ...egress, all: next === 'full', package_manager_domains: next !== 'none' })}
+        />
+      }
+    >
+      {level === 'full' ? null : (
+        <Card>
+          <EditRow
+            label="Allowed domains"
+            summary={domains.length > 1 ? `${domains.length} domains` : domains[0] ?? 'None'}
+          >
+            <DomainsField
+              key={domains.join(' ')}
+              domains={domains}
+              disabled={!allowDomains}
+              onChange={(additional_allowed_domains) => onChange({ ...egress, additional_allowed_domains })}
+            />
+          </EditRow>
+        </Card>
+      )}
       {CEILING_NOTE[ceiling] ? <div className="mt-1.5"><Hint>{CEILING_NOTE[ceiling]}</Hint></div> : null}
     </Section>
   )
@@ -138,7 +137,7 @@ function DomainsField({ domains, disabled, onChange }: {
     <>
       <TextArea
         mono
-        aria-label="Additional allowed domains"
+        aria-label="Allowed domains"
         rows={3}
         value={text}
         disabled={disabled}

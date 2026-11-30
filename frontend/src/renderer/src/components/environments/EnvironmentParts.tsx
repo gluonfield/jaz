@@ -14,7 +14,7 @@ export function Section({ title, info, action, children }: {
   title: string
   info?: string
   action?: ReactNode
-  children: ReactNode
+  children?: ReactNode
 }) {
   return (
     <section>

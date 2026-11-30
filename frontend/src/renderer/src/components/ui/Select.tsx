@@ -2,17 +2,19 @@ import { Check, ChevronDown } from 'lucide-react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { layoutRect } from '@/lib/dom/zoom'
+import { layoutRect, layoutViewport } from '@/lib/dom/zoom'
 
 export type SelectOption = { value: string; label: string; description?: string }
 
 // Codex-style dropdown: a filled trigger chip and a portalled popover menu
 // (rows with a check on the selected item and optional descriptions). Portalled
 // to the body so the menu escapes the `overflow-hidden` settings cards. The
-// plain trigger is right-aligned text that fills the rest of a settings row.
+// plain trigger is right-aligned text that fills the rest of a settings row;
+// the field trigger is a full-width form field matching `Input`.
 const TRIGGER = {
   chip: 'h-7 justify-between rounded-full bg-ink/10 px-3 text-[12px] text-ink hover:bg-ink/15',
   plain: 'min-w-0 flex-1 justify-end text-[13px] text-ink-2 hover:text-ink',
+  field: 'h-9 w-full justify-between rounded-control bg-bg px-3 text-[13px] text-ink ring-1 ring-border outline-none focus-visible:ring-primary aria-expanded:ring-primary',
 }
 
 export function Select({
@@ -188,7 +190,10 @@ export function Select({
               style={{
                 position: 'fixed',
                 top: rect.bottom + 4,
-                left: rect.left,
+                // A trigger on the right opens leftwards, so the edge never squeezes the menu.
+                ...(rect.left > layoutViewport().width / 2
+                  ? { right: layoutViewport().width - rect.right }
+                  : { left: rect.left }),
                 minWidth: rect.width,
                 zIndex: 'var(--z-modal)',
               }}

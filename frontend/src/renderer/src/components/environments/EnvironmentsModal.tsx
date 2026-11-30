@@ -10,7 +10,7 @@ import { Modal } from '@/components/ui/Modal'
 import { SkeletonRows } from '@/components/ui/Skeleton'
 import { useToast } from '@/components/ui/toast'
 import { archiveEnvironment, environmentsQuery, type CloudEnvironment } from '@/lib/api/cloudEnvironments'
-import { environmentStatus } from '@/lib/cloudEnvironments'
+import { environmentStatus, environmentSummary } from '@/lib/cloudEnvironments'
 import { useCloudCatalogScope } from '@/lib/cloudSession'
 import { keys } from '@/lib/query/keys'
 
@@ -18,8 +18,8 @@ import { keys } from '@/lib/query/keys'
 function summary(environment: CloudEnvironment): string {
   return [
     environment.can_edit ? '' : environment.owner_name ?? '',
-    environment.can_edit && environment.visibility === 'org' ? 'Workspace' : '',
-    environment.repos.map(({ repo }) => repo.split('/').at(-1)).join(', '),
+    environment.can_edit && environment.visibility === 'org' ? 'Everyone' : '',
+    environmentSummary(environment),
   ].filter(Boolean).join(' · ')
 }
 

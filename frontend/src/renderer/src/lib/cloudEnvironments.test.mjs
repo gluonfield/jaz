@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { environmentStatus, mergeDraft, parseDomains, resolveThreadEnvironment, secretHost } from '@/lib/cloudEnvironments'
+import { environmentStatus, environmentSummary, internetLevel, mergeDraft, parseDomains, resolveThreadEnvironment, secretHost } from '@/lib/cloudEnvironments'
 
 const repo = (name) => ({ repo: name })
 const environment = (id, visibility, extra = {}) => ({
@@ -51,4 +51,17 @@ test('pasted hosts are reduced to what the server accepts', () => {
   expect(secretHost('not a host')).toBe('')
   expect(parseDomains('api.example.com, https://files.example.com/a\n*.example.org:8443 api.example.com'))
     .toEqual(['api.example.com', 'files.example.com', '*.example.org:8443'])
+})
+
+test('internet access never shows above the workspace ceiling', () => {
+  const open = { all: true, package_manager_domains: true, additional_allowed_domains: [] }
+  expect(internetLevel(open, 'full')).toBe('full')
+  expect(internetLevel(open, 'allowlist')).toBe('trusted')
+  expect(internetLevel(open, 'no_internet')).toBe('none')
+  expect(internetLevel({ ...open, all: false, package_manager_domains: false }, 'full')).toBe('none')
+})
+
+test('an environment is summarised by its description, else its repositories', () => {
+  expect(environmentSummary({ repos: [repo('acme/api'), repo('acme/web')] })).toBe('api, web')
+  expect(environmentSummary({ description: ' Backend services ', repos: [repo('acme/api')] })).toBe('Backend services')
 })

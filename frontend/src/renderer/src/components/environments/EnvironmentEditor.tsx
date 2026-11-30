@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { AddGitHubRepository, RepositoryRows } from '@/components/cloud/GitHubRepoPicker'
 import { AdvancedSection, HTTPSecretsSection, VariablesSection } from '@/components/environments/EnvironmentAccess'
-import { Card, Row, Section, TextArea } from '@/components/environments/EnvironmentParts'
+import { Card, Section, TextArea } from '@/components/environments/EnvironmentParts'
 import { InternetAccessSection, ScriptsSection } from '@/components/environments/EnvironmentSetupSections'
 import { EnvironmentStatusLine } from '@/components/environments/EnvironmentStatusLine'
 import { useEnvironmentDraft } from '@/components/environments/useEnvironmentDraft'
@@ -20,8 +20,8 @@ import { environmentStatus, publishedAsDrafted } from '@/lib/cloudEnvironments'
 import { useCloudCatalogScope } from '@/lib/cloudSession'
 
 const VISIBILITY = [
-  { value: 'only_me', label: 'Only me', description: 'For your private threads and projects.' },
-  { value: 'org', label: 'Workspace', description: 'Anyone in the workspace can start threads in it.' },
+  { value: 'only_me', label: 'Private', description: 'Only you, in your private threads and projects' },
+  { value: 'org', label: 'Everyone', description: 'All members of this workspace' },
 ]
 
 const preparing = (detail?: CloudEnvironmentDetail) =>
@@ -97,18 +97,17 @@ function EnvironmentForm({ workspaceID, detail }: { workspaceID: string; detail:
           onChange={(http_secrets) => set({ http_secrets })}
         />
         <VariablesSection variables={form.env_vars} onChange={(env_vars) => set({ env_vars })} />
-        <Section title="Privacy">
-          <Card>
-            <Row label="Who can use">
-              <Select
-                aria-label="Who can use"
-                value={form.visibility}
-                options={VISIBILITY}
-                onChange={(visibility) => set({ visibility: visibility as EnvironmentVisibility })}
-              />
-            </Row>
-          </Card>
-        </Section>
+        <Section
+          title="Who can use it"
+          action={
+            <Select
+              aria-label="Who can use it"
+              value={form.visibility}
+              options={VISIBILITY}
+              onChange={(visibility) => set({ visibility: visibility as EnvironmentVisibility })}
+            />
+          }
+        />
         <AdvancedSection
           workspaceID={workspaceID}
           detail={detail}

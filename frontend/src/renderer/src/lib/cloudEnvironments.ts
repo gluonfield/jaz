@@ -1,4 +1,4 @@
-import type { CloudEnvironment, CloudEnvironmentDetail, EnvironmentDraft } from '@/lib/api/cloudEnvironments'
+import type { CloudEnvironment, CloudEnvironmentDetail, EgressCeiling, EnvironmentDraft, EnvironmentEgress } from '@/lib/api/cloudEnvironments'
 import type { CloudSpace } from '@/lib/api/cloudSpaces'
 
 // The built-in environment, whose threads pick their own repositories. A thread
@@ -15,6 +15,11 @@ export function environmentFitsSpace(environment: CloudEnvironment, space?: Pick
 
 export function startableEnvironments(environments: CloudEnvironment[]): CloudEnvironment[] {
   return environments.filter((environment) => environment.published_version !== undefined && !environment.disabled)
+}
+
+// What an environment brings, in a line: its own description, else its repositories.
+export function environmentSummary({ description, repos }: Pick<CloudEnvironment, 'description' | 'repos'>): string {
+  return description?.trim() || repos.map(({ repo }) => repo.split('/').at(-1)).join(', ')
 }
 
 export interface ThreadEnvironment {
@@ -85,6 +90,12 @@ export function environmentStatus(environment: PublishState, unsaved = false): E
   if (publish?.status === 'failed') return { tone: 'danger', label: 'Preparation failed', detail: publish.error }
   if (environment.published_version === undefined) return { tone: 'idle', label: 'Draft' }
   return publishedAsDrafted(environment) ? { tone: 'ok', label: 'Published' } : { tone: 'idle', label: 'Published, with unpublished changes' }
+}
+
+// The internet access an environment gets, capped by the workspace's ceiling.
+export function internetLevel(egress: EnvironmentEgress, ceiling: EgressCeiling): 'none' | 'trusted' | 'full' {
+  if (egress.all && ceiling === 'full') return 'full'
+  return egress.package_manager_domains && ceiling !== 'no_internet' ? 'trusted' : 'none'
 }
 
 // Reads a host out of whatever URL or host the user pasted.
