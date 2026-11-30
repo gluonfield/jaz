@@ -24,6 +24,7 @@ type Querier interface {
 	FinishSessionTurn(ctx context.Context, arg FinishSessionTurnParams) (int64, error)
 	GetRunningTurn(ctx context.Context, id string) (string, error)
 	GetSession(ctx context.Context, ref string) (Thread, error)
+	GetSessionWithTranscript(ctx context.Context, ref string) (GetSessionWithTranscriptRow, error)
 	GetThreadCreationKey(ctx context.Context, arg GetThreadCreationKeyParams) (GetThreadCreationKeyRow, error)
 	GetThreadIDByID(ctx context.Context, id string) (string, error)
 	GetThreadIDBySlug(ctx context.Context, slug string) (string, error)
@@ -36,12 +37,12 @@ type Querier interface {
 	InsertThreadTurnReceipt(ctx context.Context, arg InsertThreadTurnReceiptParams) error
 	IsMainBot(ctx context.Context, threadID string) (bool, error)
 	KeepTurnSteers(ctx context.Context, arg KeepTurnSteersParams) error
-	ListChildSessions(ctx context.Context, arg ListChildSessionsParams) ([]Thread, error)
+	ListChildSessions(ctx context.Context, arg ListChildSessionsParams) ([]ListChildSessionsRow, error)
 	ListErrorThreadIDsWithoutError(ctx context.Context, status string) ([]string, error)
 	ListOverviewChildren(ctx context.Context, parentID sql.NullString) ([]ListOverviewChildrenRow, error)
 	ListRunningBotChildren(ctx context.Context, arg ListRunningBotChildrenParams) ([]ListRunningBotChildrenRow, error)
 	ListSessionSubtree(ctx context.Context, id string) ([]string, error)
-	ListSessions(ctx context.Context, arg ListSessionsParams) ([]Thread, error)
+	ListSessions(ctx context.Context, arg ListSessionsParams) ([]ListSessionsRow, error)
 	// A thread's own children are the threads it started: unsourced ones, or a
 	// bot's work started by a thread other than the bot. A bot's own subtasks,
 	// routine runs and memory searches are not.

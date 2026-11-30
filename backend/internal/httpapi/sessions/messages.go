@@ -86,8 +86,10 @@ func (h *MessagesHandler) serveHistory(w http.ResponseWriter, r *http.Request, c
 	started := time.Now()
 	parse := pageRequest
 	sessionID := r.PathValue("session")
-	if canonical {
+	if canonical || r.URL.Query().Has("after_seq") {
 		parse = canonicalPageRequest
+	}
+	if canonical {
 		sessionID = r.PathValue("id")
 	}
 	request, err := parse(r)
@@ -96,7 +98,7 @@ func (h *MessagesHandler) serveHistory(w http.ResponseWriter, r *http.Request, c
 		return
 	}
 	view, err := h.service.Load(r.Context(), sessionID, request)
-	if err == nil && h.cloud != nil && (h.cloud.ActiveWorkspaceID() != storage.LocalWorkspaceID || storage.NormalizeWorkspaceID(view.Session.WorkspaceID) != storage.LocalWorkspaceID) {
+	if view.Session.ID != "" && h.cloud != nil && (h.cloud.ActiveWorkspaceID() != storage.LocalWorkspaceID || storage.NormalizeWorkspaceID(view.Session.WorkspaceID) != storage.LocalWorkspaceID) {
 		err = storage.ErrSessionNotFound
 	}
 	if err != nil {
@@ -107,7 +109,7 @@ func (h *MessagesHandler) serveHistory(w http.ResponseWriter, r *http.Request, c
 				return
 			}
 		}
-		if !canonical && errors.Is(err, storage.ErrSessionNotFound) && h.cloud != nil {
+		if !canonical && request.AfterSeq == nil && errors.Is(err, storage.ErrSessionNotFound) && h.cloud != nil {
 			projected, found, cloudErr := h.cloud.LoadTranscript(r.Context(), sessionID)
 			if cloudErr != nil {
 				httpapi.WriteError(w, http.StatusBadGateway, cloudErr)
@@ -142,6 +144,14 @@ func (h *MessagesHandler) serveHistory(w http.ResponseWriter, r *http.Request, c
 		return
 	}
 	page := view.Page
+	w.Header().Set("Server-Timing", fmt.Sprintf("session_history;dur=%.3f", time.Since(started).Seconds()*1000))
+	if request.AfterSeq != nil {
+		w.Header().Set("Cache-Control", "private, no-store")
+	}
+	if page.Unchanged {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
 	response := messagesResponse{
 		Session: sessionview.Public(view.Session), Messages: sessionview.Messages(page.Messages),
 		Events: sessionview.Events(page.Events), HasEarlier: page.HasEarlier,
@@ -153,8 +163,7 @@ func (h *MessagesHandler) serveHistory(w http.ResponseWriter, r *http.Request, c
 	if view.Snapshot != nil {
 		response.acpStateResponse = stateResponse(*view.Snapshot)
 	}
-	w.Header().Set("Server-Timing", fmt.Sprintf("session_history;dur=%.3f", time.Since(started).Seconds()*1000))
-	if canonical {
+	if canonical || request.AfterSeq != nil {
 		response.Session.Backend = "local"
 		if response.Messages == nil {
 			response.Messages = []storage.Message{}
@@ -184,12 +193,28 @@ func canonicalPageRequest(r *http.Request) (storage.TranscriptPageRequest, error
 		}
 		limit = count
 	}
+	revision, err := nonNegative(query.Get("history_revision"), "history_revision")
+	if err != nil {
+		return storage.TranscriptPageRequest{}, err
+	}
+	if query.Has("after_seq") {
+		if query.Has("before_seq") || query.Has("before_message_seq") || query.Has("before_event_seq") || query.Has("turns") {
+			return storage.TranscriptPageRequest{}, fmt.Errorf("after_seq cannot be combined with backward pagination")
+		}
+		after, err := nonNegative(query.Get("after_seq"), "after_seq")
+		if err != nil || strings.TrimSpace(query.Get("after_seq")) == "" {
+			return storage.TranscriptPageRequest{}, fmt.Errorf("after_seq must be a non-negative integer")
+		}
+		if revision == 0 {
+			return storage.TranscriptPageRequest{}, fmt.Errorf("history_revision is required with after_seq")
+		}
+		return storage.TranscriptPageRequest{Limit: limit, AfterSeq: &after, HistoryRevision: revision}, nil
+	}
 	before, err := nonNegative(query.Get("before_seq"), "before_seq")
 	if err != nil || (query.Has("before_seq") && before == 0) {
 		return storage.TranscriptPageRequest{}, fmt.Errorf("before_seq must be a positive integer")
 	}
-	revision, err := nonNegative(query.Get("history_revision"), "history_revision")
-	return storage.TranscriptPageRequest{Limit: limit, BeforeSeq: before, HistoryRevision: revision}, err
+	return storage.TranscriptPageRequest{Limit: limit, BeforeSeq: before, HistoryRevision: revision}, nil
 }
 
 func stateResponse(job acp.Job) *acpStateResponse {

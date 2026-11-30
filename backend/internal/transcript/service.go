@@ -43,7 +43,11 @@ func (s *Service) Load(ctx context.Context, ref string, request storage.Transcri
 	request.ChatOnly = session.SourceType == storage.SourceBot
 	page, err := s.store.LoadTranscriptPage(ctx, session.ID, request)
 	if err != nil {
-		return View{}, err
+		return View{Session: session}, err
+	}
+	session.Transcript = &storage.TranscriptCheckpoint{Revision: page.HistoryRevision, Head: page.ServerHead}
+	if page.Unchanged {
+		return View{Session: session, Page: page}, nil
 	}
 	if request.BeforeSeq == 0 && request.BeforeMessageSeq == 0 && request.BeforeEventSeq == 0 {
 		clearPendingSteer(&session, page.Messages)

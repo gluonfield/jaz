@@ -68,6 +68,8 @@ export interface CategoryUsage {
 }
 
 export interface Session {
+  transcript_revision?: number
+  latest_event_seq?: number
   id: string
   slug: string
   title?: string

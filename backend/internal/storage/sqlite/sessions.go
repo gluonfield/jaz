@@ -326,11 +326,11 @@ func listSessions(ctx context.Context, db *sql.DB, filter storage.SessionFilter)
 	q := threaddb.New(db)
 	params := sessionListParams(filter)
 	var (
-		rows []threaddb.Thread
+		rows []threaddb.ListSessionsRow
 		err  error
 	)
 	if filter.ParentOnly && filter.ParentID != "" {
-		rows, err = q.ListChildSessions(ctx, threaddb.ListChildSessionsParams{
+		children, childErr := q.ListChildSessions(ctx, threaddb.ListChildSessionsParams{
 			FilterParentID:         params.FilterParentID,
 			FilterArchived:         params.FilterArchived,
 			FilterWorkspaceID:      params.FilterWorkspaceID,
@@ -344,6 +344,11 @@ func listSessions(ctx context.Context, db *sql.DB, filter storage.SessionFilter)
 			FilterAfterID:          params.FilterAfterID,
 			FilterAfterAttentionMs: params.FilterAfterAttentionMs,
 		})
+		err = childErr
+		rows = make([]threaddb.ListSessionsRow, 0, len(children))
+		for _, row := range children {
+			rows = append(rows, threaddb.ListSessionsRow(row))
+		}
 	} else {
 		rows, err = q.ListSessions(ctx, params)
 	}
@@ -352,10 +357,11 @@ func listSessions(ctx context.Context, db *sql.DB, filter storage.SessionFilter)
 	}
 	sessions := make([]storage.Session, 0, len(rows))
 	for _, row := range rows {
-		session, err := sessionFromDB(row)
+		session, err := sessionFromDB(row.Thread)
 		if err != nil {
 			return nil, err
 		}
+		session.Transcript = &storage.TranscriptCheckpoint{Revision: row.Thread.TranscriptRevision, Head: row.TranscriptHead}
 		sessions = append(sessions, session)
 	}
 	return sessions, nil
@@ -437,14 +443,19 @@ func (s *Store) loadSession(ref string) (storage.Session, error) {
 	if ref == "" {
 		return storage.Session{}, fmt.Errorf("session id or slug is required")
 	}
-	row, err := threaddb.New(s.db).GetSession(context.Background(), ref)
+	row, err := threaddb.New(s.db).GetSessionWithTranscript(context.Background(), ref)
 	if err == sql.ErrNoRows {
 		return storage.Session{}, fmt.Errorf("%w: %s", storage.ErrSessionNotFound, ref)
 	}
 	if err != nil {
 		return storage.Session{}, err
 	}
-	return sessionFromDB(row)
+	session, err := sessionFromDB(row.Thread)
+	if err != nil {
+		return storage.Session{}, err
+	}
+	session.Transcript = &storage.TranscriptCheckpoint{Revision: row.Thread.TranscriptRevision, Head: row.TranscriptHead}
+	return session, nil
 }
 
 func (s *Store) saveSessionLocked(session storage.Session, touchUpdated bool) error {

@@ -1,0 +1,161 @@
+package server
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"strings"
+	"testing"
+
+	sessionsapi "github.com/wins/jaz/backend/internal/httpapi/sessions"
+	"github.com/wins/jaz/backend/internal/sessionevents"
+	"github.com/wins/jaz/backend/internal/sessionview"
+	"github.com/wins/jaz/backend/internal/storage"
+	sqlitestore "github.com/wins/jaz/backend/internal/storage/sqlite"
+	"github.com/wins/jaz/backend/internal/transcript"
+)
+
+func TestLocalTranscriptCheckpointAndDeltas(t *testing.T) {
+	store, err := sqlitestore.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	session, err := store.CreateSession(storage.CreateSession{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	bot, err := store.CreateSession(storage.CreateSession{SourceType: storage.SourceBot})
+	if err != nil {
+		t.Fatal(err)
+	}
+	messages := sessionsapi.NewMessagesHandler(transcript.NewService(store, noLiveTranscript{}))
+	handler := (&Server{Store: store, Events: sessionevents.New(), Routes: Routes{
+		{Pattern: "GET /v1/sessions", Handler: sessionsapi.NewListHandler(store)},
+		{Pattern: "GET /v1/sessions/{session}/messages", Handler: messages},
+		{Pattern: "GET /v1/threads/{id}/messages", Handler: http.HandlerFunc(messages.CanonicalHistory)},
+	}}).Handler()
+	get := func(path string, status int, out any) {
+		t.Helper()
+		response := canonicalRequest(handler, http.MethodGet, path, "")
+		if response.Code != status {
+			t.Fatalf("GET %s = %d %s, want %d", path, response.Code, response.Body, status)
+		}
+		if status == http.StatusNotModified && response.Body.Len() != 0 {
+			t.Fatalf("GET %s returned a body with 304: %s", path, response.Body)
+		}
+		if out != nil {
+			if err := json.Unmarshal(response.Body.Bytes(), out); err != nil {
+				t.Fatalf("GET %s: %v", path, err)
+			}
+		}
+	}
+	appendMessage := func(id, role, content string) {
+		t.Helper()
+		if err := store.AppendMessageRecords(id, storage.Message{Role: role, Content: content, FromUser: role == "user"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	appendEvent := func(id, kind string) {
+		t.Helper()
+		if err := store.AppendSessionEvents(id, sessionevents.Event{Type: kind}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	query := func(cursor, revision int64) string {
+		return fmt.Sprintf("?after_seq=%d&history_revision=%d", cursor, revision)
+	}
+	type page struct {
+		Session    sessionview.Response  `json:"session"`
+		Messages   []storage.Message     `json:"messages"`
+		Events     []sessionevents.Event `json:"events"`
+		Latest     int64                 `json:"latest_event_seq"`
+		Cursor     int64                 `json:"replay_cursor"`
+		Head       int64                 `json:"server_head"`
+		Revision   int64                 `json:"history_revision"`
+		HasEarlier bool                  `json:"has_earlier"`
+	}
+	detail := "/v1/sessions/" + session.ID
+	var empty struct {
+		Revision int64  `json:"transcript_revision"`
+		Head     *int64 `json:"latest_event_seq"`
+	}
+	get(detail, http.StatusOK, &empty)
+	if empty.Head == nil || *empty.Head != 0 || empty.Revision <= 0 {
+		t.Fatalf("empty thread checkpoint = %v", empty)
+	}
+	get(detail+"/messages"+query(0, empty.Revision), http.StatusNotModified, nil)
+
+	appendEvent(session.ID, sessionevents.TypeSession)
+	appendMessage(session.ID, "user", "before catch-up")
+	var sessionDetail sessionview.Response
+	get(detail, http.StatusOK, &sessionDetail)
+	checkpoint := sessionDetail.TranscriptCheckpoint
+	var listed struct {
+		Sessions []sessionview.Response `json:"sessions"`
+	}
+	get("/v1/sessions", http.StatusOK, &listed)
+	if checkpoint == nil || checkpoint.Revision != empty.Revision || checkpoint.Head <= 1 ||
+		len(listed.Sessions) != 1 || listed.Sessions[0].TranscriptCheckpoint == nil || *listed.Sessions[0].TranscriptCheckpoint != *checkpoint {
+		t.Fatalf("thread checkpoints: detail=%+v list=%+v", checkpoint, listed.Sessions)
+	}
+	legacy := canonicalRequest(handler, http.MethodGet, detail+"/messages", "")
+	var before page
+	if err := json.Unmarshal(legacy.Body.Bytes(), &before); legacy.Code != http.StatusOK || err != nil ||
+		before.Latest != 1 || before.Session.TranscriptCheckpoint == nil || *before.Session.TranscriptCheckpoint != *checkpoint ||
+		strings.Contains(legacy.Body.String(), `"replay_cursor"`) {
+		t.Fatalf("legacy transcript = %d %s (%v)", legacy.Code, legacy.Body, err)
+	}
+
+	appendMessage(session.ID, "assistant", "message-only write")
+	appendEvent(session.ID, sessionevents.TypeSession)
+	appendMessage(session.ID, "user", "last write")
+	for _, endpoint := range []string{detail + "/messages", "/v1/threads/" + session.ID + "/messages"} {
+		var first, rest page
+		get(endpoint+query(checkpoint.Head, checkpoint.Revision)+"&limit=1", http.StatusOK, &first)
+		if len(first.Messages) != 1 || first.Messages[0].Content != "message-only write" || len(first.Events) != 0 ||
+			first.Cursor <= checkpoint.Head || first.Cursor >= first.Head || first.HasEarlier || first.Revision != checkpoint.Revision {
+			t.Fatalf("%s first delta = %+v", endpoint, first)
+		}
+		get(endpoint+query(first.Cursor, first.Revision), http.StatusOK, &rest)
+		if len(rest.Events) != 1 || rest.Events[0].Seq <= first.Cursor || len(rest.Messages) != 1 || rest.Messages[0].Content != "last write" || rest.Cursor != first.Head {
+			t.Fatalf("%s remaining delta = %+v", endpoint, rest)
+		}
+		get(endpoint+query(rest.Cursor, rest.Revision), http.StatusNotModified, nil)
+		get(endpoint+query(rest.Cursor+1, rest.Revision), http.StatusConflict, nil)
+		get(endpoint+"?after_seq=0", http.StatusBadRequest, nil)
+		get(endpoint+query(0, rest.Revision)+"&before_seq=1", http.StatusBadRequest, nil)
+	}
+
+	var latest sessionview.Response
+	get(detail, http.StatusOK, &latest)
+	if _, err := store.ChangeMessageReaction(t.Context(), session.ID, "1", "👍", storage.ReactionAdd); err != nil {
+		t.Fatal(err)
+	}
+	get(detail+"/messages"+query(latest.Head, latest.Revision), http.StatusConflict, nil)
+	var rewritten sessionview.Response
+	get(detail, http.StatusOK, &rewritten)
+	if rewritten.Head != latest.Head || rewritten.Revision <= latest.Revision {
+		t.Fatalf("reaction change checkpoint = %+v, before %+v", rewritten.TranscriptCheckpoint, latest.TranscriptCheckpoint)
+	}
+	if _, err := store.ChangeMessageReaction(t.Context(), session.ID, "1", "👍", storage.ReactionAdd); err != nil {
+		t.Fatal(err)
+	}
+	get(detail+"/messages"+query(rewritten.Head, rewritten.Revision), http.StatusNotModified, nil)
+
+	botPath := "/v1/threads/" + bot.ID + "/messages"
+	var botDetail sessionview.Response
+	get("/v1/sessions/"+bot.ID, http.StatusOK, &botDetail)
+	appendMessage(bot.ID, "user", "visible")
+	var botPage, hidden page
+	get(botPath+query(0, botDetail.Revision), http.StatusOK, &botPage)
+	if len(botPage.Messages) != 1 || botPage.Messages[0].Content != "visible" || botPage.Cursor != botPage.Head {
+		t.Fatalf("bot delta from zero = %+v", botPage)
+	}
+	appendMessage(bot.ID, "assistant", "private")
+	get(botPath+query(botPage.Cursor, botPage.Revision), http.StatusOK, &hidden)
+	if len(hidden.Messages) != 0 || len(hidden.Events) != 0 || hidden.Cursor <= botPage.Cursor || hidden.Cursor != hidden.Head {
+		t.Fatalf("private bot delta = %+v", hidden)
+	}
+	get(botPath+query(hidden.Cursor, hidden.Revision), http.StatusNotModified, nil)
+}

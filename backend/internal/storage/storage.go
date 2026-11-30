@@ -187,6 +187,8 @@ type Session struct {
 	// took, in the form its turn note writes; empty when unknown.
 	PromptDigest string `json:"prompt_digest,omitempty"`
 	Unread       bool   `json:"unread,omitempty"`
+
+	Transcript *TranscriptCheckpoint `json:"-"`
 }
 
 // Owner is the thread a thread works for: the bot whose subtask, group seat

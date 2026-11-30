@@ -19,6 +19,7 @@ const (
 )
 
 type TranscriptPage struct {
+	Unchanged             bool
 	OldestSeq             int64
 	ServerHead            int64
 	ReplayCursor          int64
@@ -32,7 +33,14 @@ type TranscriptPage struct {
 	HistoryTargetEventSeq int64
 }
 
+type TranscriptCheckpoint struct {
+	Revision int64 `json:"transcript_revision"`
+	Head     int64 `json:"latest_event_seq"`
+}
+
 type TranscriptPageRequest struct {
+	// AfterSeq is a canonical history cursor on both messages endpoints.
+	AfterSeq         *int64
 	BeforeSeq        int64
 	Limit            int
 	BeforeMessageSeq int64

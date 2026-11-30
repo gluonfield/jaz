@@ -9,6 +9,7 @@ import (
 	"github.com/wins/jaz/backend/internal/storage"
 	"github.com/wins/jaz/backend/internal/storage/sqlite/generated/messagedb"
 	"github.com/wins/jaz/backend/internal/storage/sqlite/generated/reactions"
+	"github.com/wins/jaz/backend/internal/storage/sqlite/generated/threaddb"
 )
 
 // ChangeMessageReaction returns the reactions the message then has. A stored
@@ -33,15 +34,21 @@ func (s *Store) ChangeMessageReaction(ctx context.Context, threadID, messageID, 
 		}
 	}
 	queries := reactions.New(tx)
-	var removed int64
+	var changed int64
 	if action != storage.ReactionAdd {
-		removed, err = queries.RemoveMessageReaction(ctx, reactions.RemoveMessageReactionParams{ThreadID: threadID, MessageID: messageID, Emoji: emoji})
+		changed, err = queries.RemoveMessageReaction(ctx, reactions.RemoveMessageReactionParams{ThreadID: threadID, MessageID: messageID, Emoji: emoji})
 		if err != nil {
 			return nil, err
 		}
 	}
-	if action == storage.ReactionAdd || (action == storage.ReactionToggle && removed == 0) {
-		if _, err := queries.AddMessageReaction(ctx, reactions.AddMessageReactionParams{ThreadID: threadID, MessageID: messageID, Emoji: emoji}); err != nil {
+	if action == storage.ReactionAdd || (action == storage.ReactionToggle && changed == 0) {
+		changed, err = queries.AddMessageReaction(ctx, reactions.AddMessageReactionParams{ThreadID: threadID, MessageID: messageID, Emoji: emoji})
+		if err != nil {
+			return nil, err
+		}
+	}
+	if changed > 0 {
+		if err := threaddb.New(tx).AdvanceTranscriptRevision(ctx, threadID); err != nil {
 			return nil, err
 		}
 	}

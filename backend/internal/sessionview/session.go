@@ -8,6 +8,7 @@ import (
 
 type Response struct {
 	storage.Session
+	*storage.TranscriptCheckpoint
 	Goal    *goal.PublicState `json:"goal,omitempty"`
 	Actions *Actions          `json:"actions,omitempty"`
 }
@@ -28,7 +29,7 @@ func Public(session storage.Session) Response {
 	session = Canonical(session)
 	publicGoal := goal.PublicStateFrom(session.Goal)
 	session.Goal = nil
-	response := Response{Session: session, Goal: publicGoal}
+	response := Response{Session: session, TranscriptCheckpoint: session.Transcript, Goal: publicGoal}
 	if SupportsCompact(session) {
 		response.Actions = &Actions{Compact: true}
 	}

@@ -167,6 +167,77 @@ func (q *Queries) GetSession(ctx context.Context, ref string) (Thread, error) {
 	return i, err
 }
 
+const getSessionWithTranscript = `-- name: GetSessionWithTranscript :one
+SELECT threads.id, threads.slug, threads.title, threads.parent_id, threads.status, threads.error, threads.runtime, threads.acp_agent, threads.acp_session_id, threads.cwd, threads.model_provider, threads.model, threads.reasoning_effort, threads.input_tokens, threads.cached_input_tokens, threads.output_tokens, threads.reasoning_output_tokens, threads.total_tokens, threads.queued_messages, threads.source_type, threads.source_id, threads.archived, threads.created_at_ms, threads.updated_at_ms, threads.context_tokens, threads.context_window_tokens, threads.cached_write_tokens, threads.project_path, threads.last_attention_at_ms, threads.pinned, threads.artifact_surface, threads.mcp_server_policy, threads.pending_steer_message, threads.unread, threads.goal, threads.manual_title, threads.last_completed_at_ms, threads.title_locked, threads.event_compaction_version, threads.event_revision, threads.transcript_revision, threads.turn, threads.completed_turn_started_at_ms, threads.prompt_digest, threads.turns_ended, threads.background_work, threads.deferred_mcp_tools, threads.workspace_id, threads.cloud_credential_profile_id, threads.space_id, CAST(COALESCE((SELECT seq FROM thread_history_heads WHERE thread_id = threads.id), 0) AS INTEGER) AS transcript_head
+FROM threads
+WHERE id = ?1 OR slug = ?1
+LIMIT 1
+`
+
+type GetSessionWithTranscriptRow struct {
+	Thread         Thread `json:"thread"`
+	TranscriptHead int64  `json:"transcript_head"`
+}
+
+func (q *Queries) GetSessionWithTranscript(ctx context.Context, ref string) (GetSessionWithTranscriptRow, error) {
+	row := q.db.QueryRowContext(ctx, getSessionWithTranscript, ref)
+	var i GetSessionWithTranscriptRow
+	err := row.Scan(
+		&i.Thread.ID,
+		&i.Thread.Slug,
+		&i.Thread.Title,
+		&i.Thread.ParentID,
+		&i.Thread.Status,
+		&i.Thread.Error,
+		&i.Thread.Runtime,
+		&i.Thread.AcpAgent,
+		&i.Thread.AcpSessionID,
+		&i.Thread.Cwd,
+		&i.Thread.ModelProvider,
+		&i.Thread.Model,
+		&i.Thread.ReasoningEffort,
+		&i.Thread.InputTokens,
+		&i.Thread.CachedInputTokens,
+		&i.Thread.OutputTokens,
+		&i.Thread.ReasoningOutputTokens,
+		&i.Thread.TotalTokens,
+		&i.Thread.QueuedMessages,
+		&i.Thread.SourceType,
+		&i.Thread.SourceID,
+		&i.Thread.Archived,
+		&i.Thread.CreatedAtMs,
+		&i.Thread.UpdatedAtMs,
+		&i.Thread.ContextTokens,
+		&i.Thread.ContextWindowTokens,
+		&i.Thread.CachedWriteTokens,
+		&i.Thread.ProjectPath,
+		&i.Thread.LastAttentionAtMs,
+		&i.Thread.Pinned,
+		&i.Thread.ArtifactSurface,
+		&i.Thread.McpServerPolicy,
+		&i.Thread.PendingSteerMessage,
+		&i.Thread.Unread,
+		&i.Thread.Goal,
+		&i.Thread.ManualTitle,
+		&i.Thread.LastCompletedAtMs,
+		&i.Thread.TitleLocked,
+		&i.Thread.EventCompactionVersion,
+		&i.Thread.EventRevision,
+		&i.Thread.TranscriptRevision,
+		&i.Thread.Turn,
+		&i.Thread.CompletedTurnStartedAtMs,
+		&i.Thread.PromptDigest,
+		&i.Thread.TurnsEnded,
+		&i.Thread.BackgroundWork,
+		&i.Thread.DeferredMcpTools,
+		&i.Thread.WorkspaceID,
+		&i.Thread.CloudCredentialProfileID,
+		&i.Thread.SpaceID,
+		&i.TranscriptHead,
+	)
+	return i, err
+}
+
 const getThreadIDByID = `-- name: GetThreadIDByID :one
 SELECT id
 FROM threads
@@ -259,7 +330,7 @@ func (q *Queries) IsMainBot(ctx context.Context, threadID string) (bool, error) 
 }
 
 const listChildSessions = `-- name: ListChildSessions :many
-SELECT id, slug, title, parent_id, status, error, runtime, acp_agent, acp_session_id, cwd, model_provider, model, reasoning_effort, input_tokens, cached_input_tokens, output_tokens, reasoning_output_tokens, total_tokens, queued_messages, source_type, source_id, archived, created_at_ms, updated_at_ms, context_tokens, context_window_tokens, cached_write_tokens, project_path, last_attention_at_ms, pinned, artifact_surface, mcp_server_policy, pending_steer_message, unread, goal, manual_title, last_completed_at_ms, title_locked, event_compaction_version, event_revision, transcript_revision, turn, completed_turn_started_at_ms, prompt_digest, turns_ended, background_work, deferred_mcp_tools, workspace_id, cloud_credential_profile_id, space_id
+SELECT threads.id, threads.slug, threads.title, threads.parent_id, threads.status, threads.error, threads.runtime, threads.acp_agent, threads.acp_session_id, threads.cwd, threads.model_provider, threads.model, threads.reasoning_effort, threads.input_tokens, threads.cached_input_tokens, threads.output_tokens, threads.reasoning_output_tokens, threads.total_tokens, threads.queued_messages, threads.source_type, threads.source_id, threads.archived, threads.created_at_ms, threads.updated_at_ms, threads.context_tokens, threads.context_window_tokens, threads.cached_write_tokens, threads.project_path, threads.last_attention_at_ms, threads.pinned, threads.artifact_surface, threads.mcp_server_policy, threads.pending_steer_message, threads.unread, threads.goal, threads.manual_title, threads.last_completed_at_ms, threads.title_locked, threads.event_compaction_version, threads.event_revision, threads.transcript_revision, threads.turn, threads.completed_turn_started_at_ms, threads.prompt_digest, threads.turns_ended, threads.background_work, threads.deferred_mcp_tools, threads.workspace_id, threads.cloud_credential_profile_id, threads.space_id, CAST(COALESCE((SELECT seq FROM thread_history_heads WHERE thread_id = threads.id), 0) AS INTEGER) AS transcript_head
 FROM threads
 WHERE parent_id = ?1
   AND archived = ?2
@@ -296,7 +367,12 @@ type ListChildSessionsParams struct {
 	FilterLimit            interface{}    `json:"filter_limit"`
 }
 
-func (q *Queries) ListChildSessions(ctx context.Context, arg ListChildSessionsParams) ([]Thread, error) {
+type ListChildSessionsRow struct {
+	Thread         Thread `json:"thread"`
+	TranscriptHead int64  `json:"transcript_head"`
+}
+
+func (q *Queries) ListChildSessions(ctx context.Context, arg ListChildSessionsParams) ([]ListChildSessionsRow, error) {
 	rows, err := q.db.QueryContext(ctx, listChildSessions,
 		arg.FilterParentID,
 		arg.FilterArchived,
@@ -315,60 +391,61 @@ func (q *Queries) ListChildSessions(ctx context.Context, arg ListChildSessionsPa
 		return nil, err
 	}
 	defer rows.Close()
-	items := []Thread{}
+	items := []ListChildSessionsRow{}
 	for rows.Next() {
-		var i Thread
+		var i ListChildSessionsRow
 		if err := rows.Scan(
-			&i.ID,
-			&i.Slug,
-			&i.Title,
-			&i.ParentID,
-			&i.Status,
-			&i.Error,
-			&i.Runtime,
-			&i.AcpAgent,
-			&i.AcpSessionID,
-			&i.Cwd,
-			&i.ModelProvider,
-			&i.Model,
-			&i.ReasoningEffort,
-			&i.InputTokens,
-			&i.CachedInputTokens,
-			&i.OutputTokens,
-			&i.ReasoningOutputTokens,
-			&i.TotalTokens,
-			&i.QueuedMessages,
-			&i.SourceType,
-			&i.SourceID,
-			&i.Archived,
-			&i.CreatedAtMs,
-			&i.UpdatedAtMs,
-			&i.ContextTokens,
-			&i.ContextWindowTokens,
-			&i.CachedWriteTokens,
-			&i.ProjectPath,
-			&i.LastAttentionAtMs,
-			&i.Pinned,
-			&i.ArtifactSurface,
-			&i.McpServerPolicy,
-			&i.PendingSteerMessage,
-			&i.Unread,
-			&i.Goal,
-			&i.ManualTitle,
-			&i.LastCompletedAtMs,
-			&i.TitleLocked,
-			&i.EventCompactionVersion,
-			&i.EventRevision,
-			&i.TranscriptRevision,
-			&i.Turn,
-			&i.CompletedTurnStartedAtMs,
-			&i.PromptDigest,
-			&i.TurnsEnded,
-			&i.BackgroundWork,
-			&i.DeferredMcpTools,
-			&i.WorkspaceID,
-			&i.CloudCredentialProfileID,
-			&i.SpaceID,
+			&i.Thread.ID,
+			&i.Thread.Slug,
+			&i.Thread.Title,
+			&i.Thread.ParentID,
+			&i.Thread.Status,
+			&i.Thread.Error,
+			&i.Thread.Runtime,
+			&i.Thread.AcpAgent,
+			&i.Thread.AcpSessionID,
+			&i.Thread.Cwd,
+			&i.Thread.ModelProvider,
+			&i.Thread.Model,
+			&i.Thread.ReasoningEffort,
+			&i.Thread.InputTokens,
+			&i.Thread.CachedInputTokens,
+			&i.Thread.OutputTokens,
+			&i.Thread.ReasoningOutputTokens,
+			&i.Thread.TotalTokens,
+			&i.Thread.QueuedMessages,
+			&i.Thread.SourceType,
+			&i.Thread.SourceID,
+			&i.Thread.Archived,
+			&i.Thread.CreatedAtMs,
+			&i.Thread.UpdatedAtMs,
+			&i.Thread.ContextTokens,
+			&i.Thread.ContextWindowTokens,
+			&i.Thread.CachedWriteTokens,
+			&i.Thread.ProjectPath,
+			&i.Thread.LastAttentionAtMs,
+			&i.Thread.Pinned,
+			&i.Thread.ArtifactSurface,
+			&i.Thread.McpServerPolicy,
+			&i.Thread.PendingSteerMessage,
+			&i.Thread.Unread,
+			&i.Thread.Goal,
+			&i.Thread.ManualTitle,
+			&i.Thread.LastCompletedAtMs,
+			&i.Thread.TitleLocked,
+			&i.Thread.EventCompactionVersion,
+			&i.Thread.EventRevision,
+			&i.Thread.TranscriptRevision,
+			&i.Thread.Turn,
+			&i.Thread.CompletedTurnStartedAtMs,
+			&i.Thread.PromptDigest,
+			&i.Thread.TurnsEnded,
+			&i.Thread.BackgroundWork,
+			&i.Thread.DeferredMcpTools,
+			&i.Thread.WorkspaceID,
+			&i.Thread.CloudCredentialProfileID,
+			&i.Thread.SpaceID,
+			&i.TranscriptHead,
 		); err != nil {
 			return nil, err
 		}
@@ -558,7 +635,7 @@ func (q *Queries) ListSessionSubtree(ctx context.Context, id string) ([]string, 
 }
 
 const listSessions = `-- name: ListSessions :many
-SELECT id, slug, title, parent_id, status, error, runtime, acp_agent, acp_session_id, cwd, model_provider, model, reasoning_effort, input_tokens, cached_input_tokens, output_tokens, reasoning_output_tokens, total_tokens, queued_messages, source_type, source_id, archived, created_at_ms, updated_at_ms, context_tokens, context_window_tokens, cached_write_tokens, project_path, last_attention_at_ms, pinned, artifact_surface, mcp_server_policy, pending_steer_message, unread, goal, manual_title, last_completed_at_ms, title_locked, event_compaction_version, event_revision, transcript_revision, turn, completed_turn_started_at_ms, prompt_digest, turns_ended, background_work, deferred_mcp_tools, workspace_id, cloud_credential_profile_id, space_id
+SELECT threads.id, threads.slug, threads.title, threads.parent_id, threads.status, threads.error, threads.runtime, threads.acp_agent, threads.acp_session_id, threads.cwd, threads.model_provider, threads.model, threads.reasoning_effort, threads.input_tokens, threads.cached_input_tokens, threads.output_tokens, threads.reasoning_output_tokens, threads.total_tokens, threads.queued_messages, threads.source_type, threads.source_id, threads.archived, threads.created_at_ms, threads.updated_at_ms, threads.context_tokens, threads.context_window_tokens, threads.cached_write_tokens, threads.project_path, threads.last_attention_at_ms, threads.pinned, threads.artifact_surface, threads.mcp_server_policy, threads.pending_steer_message, threads.unread, threads.goal, threads.manual_title, threads.last_completed_at_ms, threads.title_locked, threads.event_compaction_version, threads.event_revision, threads.transcript_revision, threads.turn, threads.completed_turn_started_at_ms, threads.prompt_digest, threads.turns_ended, threads.background_work, threads.deferred_mcp_tools, threads.workspace_id, threads.cloud_credential_profile_id, threads.space_id, CAST(COALESCE((SELECT seq FROM thread_history_heads WHERE thread_id = threads.id), 0) AS INTEGER) AS transcript_head
 FROM threads
 WHERE archived = ?1
   AND (CAST(?2 AS TEXT) = '' OR workspace_id = ?2)
@@ -601,7 +678,12 @@ type ListSessionsParams struct {
 	FilterLimit            interface{}    `json:"filter_limit"`
 }
 
-func (q *Queries) ListSessions(ctx context.Context, arg ListSessionsParams) ([]Thread, error) {
+type ListSessionsRow struct {
+	Thread         Thread `json:"thread"`
+	TranscriptHead int64  `json:"transcript_head"`
+}
+
+func (q *Queries) ListSessions(ctx context.Context, arg ListSessionsParams) ([]ListSessionsRow, error) {
 	rows, err := q.db.QueryContext(ctx, listSessions,
 		arg.FilterArchived,
 		arg.FilterWorkspaceID,
@@ -623,60 +705,61 @@ func (q *Queries) ListSessions(ctx context.Context, arg ListSessionsParams) ([]T
 		return nil, err
 	}
 	defer rows.Close()
-	items := []Thread{}
+	items := []ListSessionsRow{}
 	for rows.Next() {
-		var i Thread
+		var i ListSessionsRow
 		if err := rows.Scan(
-			&i.ID,
-			&i.Slug,
-			&i.Title,
-			&i.ParentID,
-			&i.Status,
-			&i.Error,
-			&i.Runtime,
-			&i.AcpAgent,
-			&i.AcpSessionID,
-			&i.Cwd,
-			&i.ModelProvider,
-			&i.Model,
-			&i.ReasoningEffort,
-			&i.InputTokens,
-			&i.CachedInputTokens,
-			&i.OutputTokens,
-			&i.ReasoningOutputTokens,
-			&i.TotalTokens,
-			&i.QueuedMessages,
-			&i.SourceType,
-			&i.SourceID,
-			&i.Archived,
-			&i.CreatedAtMs,
-			&i.UpdatedAtMs,
-			&i.ContextTokens,
-			&i.ContextWindowTokens,
-			&i.CachedWriteTokens,
-			&i.ProjectPath,
-			&i.LastAttentionAtMs,
-			&i.Pinned,
-			&i.ArtifactSurface,
-			&i.McpServerPolicy,
-			&i.PendingSteerMessage,
-			&i.Unread,
-			&i.Goal,
-			&i.ManualTitle,
-			&i.LastCompletedAtMs,
-			&i.TitleLocked,
-			&i.EventCompactionVersion,
-			&i.EventRevision,
-			&i.TranscriptRevision,
-			&i.Turn,
-			&i.CompletedTurnStartedAtMs,
-			&i.PromptDigest,
-			&i.TurnsEnded,
-			&i.BackgroundWork,
-			&i.DeferredMcpTools,
-			&i.WorkspaceID,
-			&i.CloudCredentialProfileID,
-			&i.SpaceID,
+			&i.Thread.ID,
+			&i.Thread.Slug,
+			&i.Thread.Title,
+			&i.Thread.ParentID,
+			&i.Thread.Status,
+			&i.Thread.Error,
+			&i.Thread.Runtime,
+			&i.Thread.AcpAgent,
+			&i.Thread.AcpSessionID,
+			&i.Thread.Cwd,
+			&i.Thread.ModelProvider,
+			&i.Thread.Model,
+			&i.Thread.ReasoningEffort,
+			&i.Thread.InputTokens,
+			&i.Thread.CachedInputTokens,
+			&i.Thread.OutputTokens,
+			&i.Thread.ReasoningOutputTokens,
+			&i.Thread.TotalTokens,
+			&i.Thread.QueuedMessages,
+			&i.Thread.SourceType,
+			&i.Thread.SourceID,
+			&i.Thread.Archived,
+			&i.Thread.CreatedAtMs,
+			&i.Thread.UpdatedAtMs,
+			&i.Thread.ContextTokens,
+			&i.Thread.ContextWindowTokens,
+			&i.Thread.CachedWriteTokens,
+			&i.Thread.ProjectPath,
+			&i.Thread.LastAttentionAtMs,
+			&i.Thread.Pinned,
+			&i.Thread.ArtifactSurface,
+			&i.Thread.McpServerPolicy,
+			&i.Thread.PendingSteerMessage,
+			&i.Thread.Unread,
+			&i.Thread.Goal,
+			&i.Thread.ManualTitle,
+			&i.Thread.LastCompletedAtMs,
+			&i.Thread.TitleLocked,
+			&i.Thread.EventCompactionVersion,
+			&i.Thread.EventRevision,
+			&i.Thread.TranscriptRevision,
+			&i.Thread.Turn,
+			&i.Thread.CompletedTurnStartedAtMs,
+			&i.Thread.PromptDigest,
+			&i.Thread.TurnsEnded,
+			&i.Thread.BackgroundWork,
+			&i.Thread.DeferredMcpTools,
+			&i.Thread.WorkspaceID,
+			&i.Thread.CloudCredentialProfileID,
+			&i.Thread.SpaceID,
+			&i.TranscriptHead,
 		); err != nil {
 			return nil, err
 		}

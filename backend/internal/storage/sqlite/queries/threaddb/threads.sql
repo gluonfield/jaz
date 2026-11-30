@@ -1,5 +1,5 @@
 -- name: ListSessions :many
-SELECT *
+SELECT sqlc.embed(threads), CAST(COALESCE((SELECT seq FROM thread_history_heads WHERE thread_id = threads.id), 0) AS INTEGER) AS transcript_head
 FROM threads
 WHERE archived = sqlc.arg(filter_archived)
   AND (CAST(sqlc.arg(filter_workspace_id) AS TEXT) = '' OR workspace_id = sqlc.arg(filter_workspace_id))
@@ -24,7 +24,7 @@ ORDER BY last_attention_at_ms DESC, id
 LIMIT CASE WHEN sqlc.arg(filter_limit) > 0 THEN sqlc.arg(filter_limit) ELSE -1 END;
 
 -- name: ListChildSessions :many
-SELECT *
+SELECT sqlc.embed(threads), CAST(COALESCE((SELECT seq FROM thread_history_heads WHERE thread_id = threads.id), 0) AS INTEGER) AS transcript_head
 FROM threads
 WHERE parent_id = sqlc.arg(filter_parent_id)
   AND archived = sqlc.arg(filter_archived)
@@ -99,6 +99,12 @@ ORDER BY last_attention_at_ms DESC, id;
 
 -- name: GetSession :one
 SELECT * FROM threads
+WHERE id = sqlc.arg(ref) OR slug = sqlc.arg(ref)
+LIMIT 1;
+
+-- name: GetSessionWithTranscript :one
+SELECT sqlc.embed(threads), CAST(COALESCE((SELECT seq FROM thread_history_heads WHERE thread_id = threads.id), 0) AS INTEGER) AS transcript_head
+FROM threads
 WHERE id = sqlc.arg(ref) OR slug = sqlc.arg(ref)
 LIMIT 1;
 

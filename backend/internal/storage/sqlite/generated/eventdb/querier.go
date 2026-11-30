@@ -15,9 +15,10 @@ type Querier interface {
 	BotChatPageStart(ctx context.Context, arg BotChatPageStartParams) (int64, error)
 	BotChatPageTarget(ctx context.Context, arg BotChatPageTargetParams) (int64, error)
 	CanonicalBotStatus(ctx context.Context, threadID string) (CanonicalBotStatusRow, error)
+	CanonicalHistoryDelta(ctx context.Context, arg CanonicalHistoryDeltaParams) ([]TranscriptWindow, error)
 	CanonicalHistoryEvents(ctx context.Context, arg CanonicalHistoryEventsParams) ([]CanonicalHistoryEventsRow, error)
 	CanonicalHistoryHead(ctx context.Context, threadID string) (int64, error)
-	CanonicalHistoryWindow(ctx context.Context, arg CanonicalHistoryWindowParams) ([]CanonicalHistoryWindowRow, error)
+	CanonicalHistoryWindow(ctx context.Context, arg CanonicalHistoryWindowParams) ([]TranscriptWindow, error)
 	CanonicalReplayWindow(ctx context.Context, arg CanonicalReplayWindowParams) ([]CanonicalReplayWindowRow, error)
 	CompleteSessionEventCompaction(ctx context.Context, arg CompleteSessionEventCompactionParams) (int64, error)
 	DeleteSessionEvent(ctx context.Context, arg DeleteSessionEventParams) error

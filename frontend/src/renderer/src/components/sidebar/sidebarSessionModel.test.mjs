@@ -63,6 +63,35 @@ describe('sidebar session organization', () => {
     ])
   })
 
+  test.each(['project', 'date', 'status', 'none'])('keeps pinned families together when grouped by %s', (groupBy) => {
+    const { pinnedItems, recentItems, groups, ungrouped } = sidebarSessionSections([
+      session('grandchild', { parent: 'child', at: '2026-11-21T04:14:00Z' }),
+      session('pinned-child', { pinned: true, parent: 'recent' }),
+      session('other-child', { parent: 'pinned', path: '/beta' }),
+      session('recent', { path: '/beta' }),
+      session('pinned', { pinned: true, path: '/alpha' }),
+      session('child', { parent: 'pinned' }),
+      session('recent-child', { parent: 'recent' }),
+    ], [
+      { path: '/alpha', name: 'Alpha' },
+      { path: '/beta', name: 'Beta' },
+    ], { groupBy })
+
+    expect(pinnedItems.map(({ session, child }) => [session.id, child])).toEqual([
+      ['pinned', false],
+      ['child', true],
+      ['grandchild', true],
+      ['other-child', true],
+      ['pinned-child', false],
+    ])
+    expect(recentItems.map(({ session, child }) => [session.id, child])).toEqual([
+      ['recent', false],
+      ['recent-child', true],
+    ])
+    const groupedRecent = [...groups.flatMap((group) => group.items), ...ungrouped]
+    expect(groupedRecent.map(({ session }) => session.id)).toEqual(['recent', 'recent-child'])
+  })
+
   test('keeps project expansion independent from the no-project page', () => {
     const projectPath = 'ungrouped'
     const projectSessions = Array.from(

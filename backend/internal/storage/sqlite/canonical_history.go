@@ -26,7 +26,7 @@ func (s *Store) canonicalHistory(ctx context.Context, id string, request storage
 	if err != nil {
 		return page, err
 	}
-	if request.HistoryRevision > 0 && page.HistoryRevision != request.HistoryRevision {
+	if (request.HistoryRevision > 0 || request.AfterSeq != nil) && page.HistoryRevision != request.HistoryRevision {
 		return page, storage.ErrTranscriptChanged
 	}
 	events := eventdb.New(tx)
@@ -34,36 +34,62 @@ func (s *Store) canonicalHistory(ctx context.Context, id string, request storage
 	if err != nil {
 		return page, err
 	}
-	before := request.BeforeSeq
-	if before == 0 {
-		before = math.MaxInt64
+	var window []eventdb.TranscriptWindow
+	if request.AfterSeq != nil {
+		after := *request.AfterSeq
+		if after > page.ServerHead {
+			return page, storage.ErrTranscriptChanged
+		}
+		if after == page.ServerHead {
+			page.Unchanged = true
+			return page, nil
+		}
+		window, err = events.CanonicalHistoryDelta(ctx, eventdb.CanonicalHistoryDeltaParams{
+			ThreadID: id, AfterSeq: after, LimitCount: int64(request.Limit + 1), ChatOnly: request.ChatOnly,
+		})
+	} else {
+		before := request.BeforeSeq
+		if before == 0 {
+			before = math.MaxInt64
+		}
+		window, err = events.CanonicalHistoryWindow(ctx, eventdb.CanonicalHistoryWindowParams{
+			ThreadID: id, BeforeSeq: before, LimitCount: int64(request.Limit + 1), ChatOnly: request.ChatOnly,
+		})
 	}
-	window, err := events.CanonicalHistoryWindow(ctx, eventdb.CanonicalHistoryWindowParams{
-		ThreadID: id, BeforeSeq: before, LimitCount: int64(request.Limit + 1), ChatOnly: request.ChatOnly,
-	})
 	if err != nil {
 		return page, err
 	}
-	if request.BeforeSeq == 0 {
-		page.ReplayCursor = page.ServerHead
-	} else if len(window) > 0 {
-		page.ReplayCursor = window[0].Seq
-	}
-	page.LatestEventSeq = page.ReplayCursor
 	seqs := make([]int64, 0, min(request.Limit, len(window)))
 	bytes := int64(0)
 	for i, row := range window {
 		if i == request.Limit || (i > 0 && bytes+row.Bytes > storage.MaxTranscriptPageBytes) {
-			page.HasEarlier = true
 			break
 		}
 		if row.Bytes > storage.MaxTranscriptPageBytes {
 			return page, fmt.Errorf("history record %d exceeds the transcript byte limit", row.Seq)
 		}
-		page.OldestSeq = row.Seq
 		seqs = append(seqs, row.Seq)
 		bytes += row.Bytes
 	}
+	if request.AfterSeq != nil {
+		page.ReplayCursor = page.ServerHead
+		if len(seqs) > 0 {
+			page.OldestSeq = seqs[0]
+			if len(seqs) < len(window) {
+				page.ReplayCursor = seqs[len(seqs)-1]
+			}
+		}
+	} else {
+		page.HasEarlier = len(seqs) < len(window)
+		if len(seqs) > 0 {
+			page.OldestSeq = seqs[len(seqs)-1]
+			page.ReplayCursor = seqs[0]
+		}
+		if request.BeforeSeq == 0 {
+			page.ReplayCursor = page.ServerHead
+		}
+	}
+	page.LatestEventSeq = page.ReplayCursor
 
 	rows, err := messagedb.New(tx).CanonicalHistoryMessages(ctx, messagedb.CanonicalHistoryMessagesParams{
 		ThreadID: id, Seqs: seqs,
@@ -83,7 +109,8 @@ func (s *Store) canonicalHistory(ctx context.Context, id string, request storage
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return page, err
 		}
-		if err == nil && status.Bytes <= storage.MaxTranscriptPageBytes-bytes {
+		inRange := request.AfterSeq == nil || (status.Seq > *request.AfterSeq && status.Seq <= page.ReplayCursor)
+		if err == nil && inRange && status.Bytes <= storage.MaxTranscriptPageBytes-bytes {
 			seqs = append(seqs, status.Seq)
 		}
 	}

@@ -3,3 +3,10 @@
 //   sqlc v1.31.1
 
 package eventdb
+
+type TranscriptWindow struct {
+	ThreadID    string `json:"thread_id"`
+	Seq         int64  `json:"seq"`
+	Bytes       int64  `json:"bytes"`
+	ChatVisible int64  `json:"chat_visible"`
+}

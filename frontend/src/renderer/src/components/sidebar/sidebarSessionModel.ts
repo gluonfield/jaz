@@ -142,18 +142,22 @@ function matchesShowFilter(session: Session, show: SidebarShowFilter): boolean {
   return true
 }
 
-function groupSessionsForDisplay(sessions: Session[], sortBy: SidebarSortBy = 'updated'): SessionListItem[] {
-  const ids = new Set(sessions.map((session) => session.id))
+function sessionChildren(sessions: Session[]): Map<string, Session[]> {
   const children = new Map<string, Session[]>()
-  const roots: Session[] = []
-
   for (const session of sessions) {
-    if (session.parent_id && session.parent_id !== session.id && ids.has(session.parent_id)) {
-      children.set(session.parent_id, [...(children.get(session.parent_id) ?? []), session])
-    } else {
-      roots.push(session)
-    }
+    const parent = session.parent_id
+    if (!parent || parent === session.id) continue
+    const siblings = children.get(parent)
+    if (siblings) siblings.push(session)
+    else children.set(parent, [session])
   }
+  return children
+}
+
+function groupSessionsForDisplay(sessions: Session[], sortBy: SidebarSortBy): SessionListItem[] {
+  const ids = new Set(sessions.map((session) => session.id))
+  const children = sessionChildren(sessions)
+  const roots = sessions.filter((session) => !session.parent_id || session.parent_id === session.id || !ids.has(session.parent_id))
 
   const groupTimes = new Map<string, number>()
   const groupTime = (session: Session, visiting = new Set<string>()): number => {
@@ -188,6 +192,19 @@ function groupSessionsForDisplay(sessions: Session[], sortBy: SidebarSortBy = 'u
   for (const root of [...roots].sort(compareGroups)) append(root, false)
   for (const session of [...sessions].sort(compareGroups)) append(session, false)
   return ordered
+}
+
+function pinnedFamilyIDs(sessions: Session[]): Set<string> {
+  const pinned = new Set<string>()
+  const pending = sessions.filter((session) => session.pinned)
+  if (!pending.length) return pinned
+  const children = sessionChildren(sessions)
+  for (const session of pending) {
+    if (pinned.has(session.id)) continue
+    pinned.add(session.id)
+    for (const child of children.get(session.id) ?? []) pending.push(child)
+  }
+  return pinned
 }
 
 const DATE_BUCKETS = [
@@ -255,9 +272,9 @@ export function sidebarSessionSections(
   const now = options.now ?? new Date()
 
   const visible = show === 'all' ? sessions : sessions.filter((session) => matchesShowFilter(session, show))
-  const items = groupSessionsForDisplay(visible, sortBy)
-  const pinnedItems = withLocalChildState(items.filter((item) => item.session.pinned))
-  const recentItems = withLocalChildState(items.filter((item) => !item.session.pinned))
+  const pinned = pinnedFamilyIDs(visible)
+  const pinnedItems = groupSessionsForDisplay(visible.filter((session) => pinned.has(session.id)), sortBy)
+  const recentItems = groupSessionsForDisplay(visible.filter((session) => !pinned.has(session.id)), sortBy)
 
   if (groupBy === 'none') {
     return { pinnedItems, recentItems, groups: [], ungrouped: recentItems }

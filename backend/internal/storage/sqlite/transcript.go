@@ -161,6 +161,10 @@ func (s *Store) LoadTranscriptPage(ctx context.Context, id string, request stora
 	if err != nil {
 		return storage.TranscriptPage{}, err
 	}
+	page.ServerHead, err = events.CanonicalHistoryHead(ctx, id)
+	if err != nil {
+		return storage.TranscriptPage{}, err
+	}
 	if err := tx.Commit(); err != nil {
 		return storage.TranscriptPage{}, err
 	}

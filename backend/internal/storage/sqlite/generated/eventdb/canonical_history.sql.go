@@ -37,6 +37,54 @@ func (q *Queries) CanonicalBotStatus(ctx context.Context, threadID string) (Cano
 	return i, err
 }
 
+const canonicalHistoryDelta = `-- name: CanonicalHistoryDelta :many
+SELECT thread_id, seq, bytes, chat_visible FROM transcript_window
+WHERE thread_id = ?1 AND seq > ?2
+  AND (NOT ?3 OR chat_visible = 1)
+ORDER BY seq
+LIMIT ?4
+`
+
+type CanonicalHistoryDeltaParams struct {
+	ThreadID   string      `json:"thread_id"`
+	AfterSeq   int64       `json:"after_seq"`
+	ChatOnly   interface{} `json:"chat_only"`
+	LimitCount int64       `json:"limit_count"`
+}
+
+func (q *Queries) CanonicalHistoryDelta(ctx context.Context, arg CanonicalHistoryDeltaParams) ([]TranscriptWindow, error) {
+	rows, err := q.db.QueryContext(ctx, canonicalHistoryDelta,
+		arg.ThreadID,
+		arg.AfterSeq,
+		arg.ChatOnly,
+		arg.LimitCount,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []TranscriptWindow{}
+	for rows.Next() {
+		var i TranscriptWindow
+		if err := rows.Scan(
+			&i.ThreadID,
+			&i.Seq,
+			&i.Bytes,
+			&i.ChatVisible,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const canonicalHistoryEvents = `-- name: CanonicalHistoryEvents :many
 SELECT e.thread_id, h.seq, h.source_seq, e.projection_key, e.projection_op, e.type, e.content, e.acp, e.plan, e.permission, e.created_at_ms
 FROM thread_history h
@@ -123,23 +171,10 @@ func (q *Queries) CanonicalHistoryHead(ctx context.Context, threadID string) (in
 }
 
 const canonicalHistoryWindow = `-- name: CanonicalHistoryWindow :many
-SELECT h.seq, CAST(
-  COALESCE(length(CAST(m.content AS BLOB)) + length(CAST(m.blocks AS BLOB)), 0) +
-  COALESCE(length(CAST(m.reasoning AS BLOB)), 0) +
-  COALESCE(length(CAST(e.content AS BLOB)), 0) +
-  COALESCE(length(CAST(e.acp AS BLOB)), 0) +
-  COALESCE(length(CAST(e.plan AS BLOB)), 0) +
-  COALESCE(length(CAST(e.permission AS BLOB)), 0)
-AS INTEGER) AS bytes
-FROM thread_history h
-LEFT JOIN messages m ON h.is_message = 1 AND m.thread_id = h.thread_id AND m.seq = h.source_seq
-LEFT JOIN session_events e ON h.is_message = 0 AND e.thread_id = h.thread_id AND e.seq = h.source_seq
-WHERE h.thread_id = ?1 AND h.seq < ?2
-  AND (NOT ?3
-    OR (m.role = 'user' AND m.from_user = 1)
-    OR e.type IN ('room_message', 'voice_message', 'mcp_app', 'artifact', 'permission_request', 'permission_response', 'loop_created', 'agent_switch', 'side_chat_message', 'goal_update', 'goal_clear')
-    OR (e.type = 'bot_activity' AND json_extract(CASE WHEN json_valid(e.content) THEN e.content END, '$.kind') NOT IN ('message_sent', 'file_changed', 'file_edited')))
-ORDER BY h.seq DESC
+SELECT thread_id, seq, bytes, chat_visible FROM transcript_window
+WHERE thread_id = ?1 AND seq < ?2
+  AND (NOT ?3 OR chat_visible = 1)
+ORDER BY seq DESC
 LIMIT ?4
 `
 
@@ -150,12 +185,7 @@ type CanonicalHistoryWindowParams struct {
 	LimitCount int64       `json:"limit_count"`
 }
 
-type CanonicalHistoryWindowRow struct {
-	Seq   int64 `json:"seq"`
-	Bytes int64 `json:"bytes"`
-}
-
-func (q *Queries) CanonicalHistoryWindow(ctx context.Context, arg CanonicalHistoryWindowParams) ([]CanonicalHistoryWindowRow, error) {
+func (q *Queries) CanonicalHistoryWindow(ctx context.Context, arg CanonicalHistoryWindowParams) ([]TranscriptWindow, error) {
 	rows, err := q.db.QueryContext(ctx, canonicalHistoryWindow,
 		arg.ThreadID,
 		arg.BeforeSeq,
@@ -166,10 +196,15 @@ func (q *Queries) CanonicalHistoryWindow(ctx context.Context, arg CanonicalHisto
 		return nil, err
 	}
 	defer rows.Close()
-	items := []CanonicalHistoryWindowRow{}
+	items := []TranscriptWindow{}
 	for rows.Next() {
-		var i CanonicalHistoryWindowRow
-		if err := rows.Scan(&i.Seq, &i.Bytes); err != nil {
+		var i TranscriptWindow
+		if err := rows.Scan(
+			&i.ThreadID,
+			&i.Seq,
+			&i.Bytes,
+			&i.ChatVisible,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
