@@ -191,6 +191,7 @@ func (m *Manager) resumeLocked(ctx context.Context, ref string, auth *cloudLaunc
 	m.trackPromptSends(ac, job)
 	process := newAgentProcess(ac)
 	process.mcpPolicy = mcpServerPolicy
+	process.mcpAttached = m.cfg.MCPServers != nil && fullMCPPolicy(process.mcpPolicy) && supportsHTTPMCP(ac.initRaw)
 	process.mcpRevision = mcpRevision
 	process.mcpRefresh = supportedMCPRefresh(ac.initRaw, mcpServerPolicy)
 	m.disconnectAgentWork(job)
@@ -238,7 +239,7 @@ func (m *Manager) restoreACPSession(ctx context.Context, ac *agentConn, agentNam
 		}{
 			Meta:       meta,
 			Cwd:        cwd,
-			MCPServers: m.mcpServersForAgent(ctx, ac.initRaw, mcpServerPolicy),
+			MCPServers: m.mcpServersForAgent(ctx, ac.initRaw, mcpServerPolicy, deferredMCP(session)),
 			SessionID:  acpschema.SessionID(storedID),
 		})
 		if err == nil {

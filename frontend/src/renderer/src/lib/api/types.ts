@@ -14,6 +14,7 @@ export interface RuntimeRef {
   session_id?: string
   cwd?: string
   project_path?: string
+  deferred_mcp_tools?: boolean
   // Fixed when the thread is created; 'canvas' threads render a board instead
   // of a transcript.
   artifact_surface?: 'chat' | 'widget' | 'canvas'
@@ -112,6 +113,7 @@ export interface Session {
 
 export interface SessionActions {
   compact?: boolean
+  mcp_tool_search?: boolean
 }
 
 export interface FeedMessageTool {

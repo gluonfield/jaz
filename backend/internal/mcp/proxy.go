@@ -11,7 +11,6 @@ import (
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/wins/jaz/backend/internal/mcpconfig"
 	"github.com/wins/jaz/backend/internal/mcpdeferred"
-	"github.com/wins/jaz/backend/internal/mcpsession"
 	"github.com/wins/jaz/backend/internal/tools"
 )
 
@@ -62,24 +61,6 @@ func keepStreamingSessions(next http.Handler, interval time.Duration) http.Handl
 	})
 }
 
-func (m *Manager) recordToolLists(next mcpsdk.MethodHandler) mcpsdk.MethodHandler {
-	return func(ctx context.Context, method string, req mcpsdk.Request) (mcpsdk.Result, error) {
-		if extra := req.GetExtra(); method == "tools/list" && extra != nil {
-			m.mu.Lock()
-			m.listed[extra.Header.Get(mcpsession.HeaderName)] = m.revision
-			m.mu.Unlock()
-		}
-		return next(ctx, method, req)
-	}
-}
-
-func (m *Manager) ListedRevision(session string) (uint64, bool) {
-	m.mu.RLock()
-	defer m.mu.RUnlock()
-	revision, ok := m.listed[session]
-	return revision, ok
-}
-
 func (m *Manager) ensureProxyReady(ctx context.Context) {
 	if !m.proxyRefreshNeeded() {
 		return
@@ -93,16 +74,10 @@ func (m *Manager) ensureProxyReady(ctx context.Context) {
 	defer cancel()
 	_ = m.refresh(ctx, func(server mcpconfig.Server) bool {
 		return m.Status(server.ID).Status == ""
-	})
+	}, false)
 }
 
 func (m *Manager) proxyRefreshNeeded() bool {
-	m.mu.RLock()
-	ready := len(m.proxyCatalog) > 0
-	m.mu.RUnlock()
-	if ready {
-		return false
-	}
 	servers, err := m.servers(func(server mcpconfig.Server) bool {
 		return server.Enabled && !m.hasLocalServer(server.ID)
 	})
@@ -112,7 +87,7 @@ func (m *Manager) proxyRefreshNeeded() bool {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	for _, server := range servers {
-		if _, ok := m.statuses[server.ID]; !ok {
+		if m.statuses[server.ID].Status == "" {
 			return true
 		}
 	}

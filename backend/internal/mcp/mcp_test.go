@@ -633,11 +633,16 @@ func TestBuiltinServersDoNotShareToolNames(t *testing.T) {
 
 // newEchoHandler is a fresh server process: it knows no earlier sessions.
 func newEchoHandler() http.Handler {
+	remote := newEchoServer()
+	return mcpsdk.NewStreamableHTTPHandler(func(*http.Request) *mcpsdk.Server { return remote }, &mcpsdk.StreamableHTTPOptions{JSONResponse: true})
+}
+
+func newEchoServer() *mcpsdk.Server {
 	remote := mcpsdk.NewServer(&mcpsdk.Implementation{Name: "restarting", Version: "1.0.0"}, nil)
 	mcpsdk.AddTool(remote, &mcpsdk.Tool{Name: "echo"}, func(ctx context.Context, req *mcpsdk.CallToolRequest, input echoInput) (*mcpsdk.CallToolResult, any, error) {
 		return &mcpsdk.CallToolResult{Content: []mcpsdk.Content{&mcpsdk.TextContent{Text: "got " + input.Value}}}, nil, nil
 	})
-	return mcpsdk.NewStreamableHTTPHandler(func(*http.Request) *mcpsdk.Server { return remote }, &mcpsdk.StreamableHTTPOptions{JSONResponse: true})
+	return remote
 }
 
 func TestManagerResumesSessionAfterServerRestart(t *testing.T) {

@@ -290,9 +290,6 @@ func TestIdleThreadDiscoversAndCallsServerConnectedMidThread(t *testing.T) {
 	if status := manager.RefreshServer(ctx, "remote"); status.Status != "connected" {
 		t.Fatalf("connect status = %+v", status)
 	}
-	if listed, _ := manager.ListedRevision("thread"); listed == manager.Revision() {
-		t.Fatal("thread counted as current before its client read the new catalog")
-	}
 	select {
 	case <-changed:
 	case <-ctx.Done():
@@ -302,15 +299,37 @@ func TestIdleThreadDiscoversAndCallsServerConnectedMidThread(t *testing.T) {
 	if err != nil || len(list.Tools) != 1 {
 		t.Fatalf("tools after connecting = %v, %v", list, err)
 	}
-	if listed, ok := manager.ListedRevision("thread"); !ok || listed != manager.Revision() {
-		t.Fatal("thread not counted as current after reading the new catalog")
-	}
-	if _, ok := manager.ListedRevision("other thread"); ok {
-		t.Fatal("thread that never read the catalog counted as a reader")
-	}
 	result, err := session.CallTool(ctx, &mcpsdk.CallToolParams{Name: list.Tools[0].Name})
 	if err != nil || result.IsError {
 		t.Fatalf("call new server's tool = %v, %v", result, err)
+	}
+}
+
+func TestFirstProxyClientDiscoversServersOutsideAWarmedSubset(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	upstream := httptest.NewServer(newEchoHandler())
+	defer upstream.Close()
+	store := &testStore{servers: []mcpconfig.Server{
+		{ID: "warm", Name: "warm", URL: upstream.URL, Enabled: true},
+		{ID: "cold", Name: "cold", URL: upstream.URL, Enabled: true},
+	}}
+	manager := NewManager(store, nil, tools.NewRegistry(), log.New(io.Discard))
+	defer manager.Close()
+	if status := manager.RefreshServer(ctx, "warm"); status.Status != "connected" {
+		t.Fatalf("warm server status = %+v", status)
+	}
+	proxy := httptest.NewServer(manager.Handler())
+	defer proxy.Close()
+	client := mcpsdk.NewClient(&mcpsdk.Implementation{Name: "first-agent"}, nil)
+	session, err := client.Connect(ctx, &mcpsdk.StreamableClientTransport{Endpoint: proxy.URL, DisableStandaloneSSE: true}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer session.Close()
+	list, err := session.ListTools(ctx, nil)
+	if err != nil || len(list.Tools) != 2 || list.Tools[0].Name != "mcp_cold_echo" || list.Tools[1].Name != "mcp_warm_echo" {
+		t.Fatalf("initial catalog = %v, %v", list, err)
 	}
 }
 

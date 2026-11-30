@@ -65,9 +65,7 @@ type Manager struct {
 	proxy        *mcpsdk.Server
 	proxyCatalog map[string]remoteTool
 	revision     uint64
-	// listed is the catalog revision each agent session last read.
-	listed     map[string]uint64
-	sessionTTL time.Duration
+	sessionTTL   time.Duration
 
 	// refreshed closes when the first full refresh finishes.
 	refreshed     chan struct{}
@@ -190,12 +188,10 @@ func NewManager(store mcpconfig.ServerReader, tokens tokenStore, registry *tools
 		authStates:   make(map[string]*authorizationPending),
 		authFlows:    make(map[string]*authorizationPending),
 		proxyCatalog: make(map[string]remoteTool),
-		listed:       make(map[string]uint64),
 		refreshed:    make(chan struct{}),
 		sessionTTL:   30 * time.Minute,
 		proxy:        mcpsdk.NewServer(&mcpsdk.Implementation{Name: ProxyServerName, Version: "0.1.0"}, &mcpsdk.ServerOptions{Capabilities: &mcpsdk.ServerCapabilities{Tools: &mcpsdk.ToolCapabilities{ListChanged: true}}}),
 	}
-	m.proxy.AddReceivingMiddleware(m.recordToolLists)
 	for _, opt := range opts {
 		opt(m)
 	}
@@ -214,19 +210,23 @@ func (m *Manager) ListMCPServers() ([]mcpconfig.Server, error) {
 }
 
 func (m *Manager) Refresh(ctx context.Context) {
-	m.refresh(ctx, nil)
+	m.refresh(ctx, nil, false)
 }
 
 func (m *Manager) RefreshLocal(ctx context.Context) {
 	m.refresh(ctx, func(server mcpconfig.Server) bool {
 		return m.hasLocalServer(server.ID)
-	})
+	}, false)
 }
 
 func (m *Manager) RefreshServer(ctx context.Context, id string) mcpconfig.ServerStatus {
+	return m.refreshServer(ctx, id, false)
+}
+
+func (m *Manager) refreshServer(ctx context.Context, id string, reconnect bool) mcpconfig.ServerStatus {
 	if err := m.refresh(ctx, func(server mcpconfig.Server) bool {
 		return server.ID == id
-	}); err != nil {
+	}, reconnect); err != nil {
 		return connectErrorStatus(err)
 	}
 	return m.Status(id)
@@ -240,11 +240,11 @@ func (m *Manager) RefreshServersAsync(ids ...string) {
 	go func() {
 		ctx, cancel := context.WithTimeout(m.ctx, 30*time.Second)
 		defer cancel()
-		_ = m.refresh(ctx, func(server mcpconfig.Server) bool { return selected[server.ID] })
+		_ = m.refresh(ctx, func(server mcpconfig.Server) bool { return selected[server.ID] }, false)
 	}()
 }
 
-func (m *Manager) refresh(ctx context.Context, include func(mcpconfig.Server) bool) error {
+func (m *Manager) refresh(ctx context.Context, include func(mcpconfig.Server) bool, reconnect bool) error {
 	select {
 	case m.refreshGate <- struct{}{}:
 		defer func() { <-m.refreshGate }()
@@ -261,7 +261,7 @@ func (m *Manager) refresh(ctx context.Context, include func(mcpconfig.Server) bo
 	if err != nil {
 		return err
 	}
-	m.refreshServerList(ctx, servers, include)
+	m.refreshServerList(ctx, servers, include, reconnect)
 	return nil
 }
 
@@ -297,7 +297,7 @@ func (m *Manager) servers(include func(mcpconfig.Server) bool) ([]mcpconfig.Serv
 	return servers, nil
 }
 
-func (m *Manager) refreshServerList(ctx context.Context, servers []mcpconfig.Server, include func(mcpconfig.Server) bool) {
+func (m *Manager) refreshServerList(ctx context.Context, servers []mcpconfig.Server, include func(mcpconfig.Server) bool, reconnect bool) {
 	m.mu.RLock()
 	old := m.sessions
 	m.mu.RUnlock()
@@ -331,7 +331,7 @@ func (m *Manager) refreshServerList(ctx context.Context, servers []mcpconfig.Ser
 				return
 			}
 			previous := old[server.ID]
-			if previous != nil && previous.key != key {
+			if previous != nil && (reconnect || previous.key != key) {
 				previous = nil
 			}
 			result, err := m.connectForStatus(sessionCtx, server, previous)
@@ -488,7 +488,9 @@ func (m *Manager) connectForStatus(ctx context.Context, server mcpconfig.Server,
 		}
 	}
 	if err := ss.checkOAuth(ctx, server); err != nil {
-		closeSession(ss)
+		if previous == nil || ss.serverConnection != previous.serverConnection {
+			closeSession(ss)
+		}
 		return connectResult{status: serverStatus{ServerStatus: statusWithTools(connectErrorStatus(err), ss.tools)}}, nil
 	}
 	return connectResult{session: ss, status: serverStatus{ServerStatus: connectedStatus(ss.tools)}}, nil

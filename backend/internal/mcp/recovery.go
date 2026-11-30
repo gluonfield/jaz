@@ -18,7 +18,7 @@ func (m *Manager) Run() {
 			_ = m.refresh(m.ctx, func(server mcpconfig.Server) bool {
 				status := m.Status(server.ID)
 				return status.Status == "" || status.Retryable
-			})
+			}, false)
 		}
 	}
 }

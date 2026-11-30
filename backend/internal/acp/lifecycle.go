@@ -13,6 +13,7 @@ import (
 type agentProcess struct {
 	cloudOAuth  cloudOAuthLease
 	mcpPolicy   string
+	mcpAttached bool
 	mcpRefresh  string
 	mcpRevision uint64
 	conn        *promptTrackingConn

@@ -167,8 +167,7 @@ func (m *Manager) runAuthorize(ctx context.Context, server mcpconfig.Server, red
 		return authorizationError(err)
 	}
 
-	closeSession(previous)
-	status := m.RefreshServer(ctx, server.ID)
+	status := m.refreshServer(ctx, server.ID, true)
 	if status.Status == "" {
 		return mcpconfig.ServerStatus{Status: "error", Error: "The signed-in server is no longer available", CheckedAt: time.Now().UTC()}
 	}

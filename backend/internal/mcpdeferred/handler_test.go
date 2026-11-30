@@ -17,8 +17,8 @@ func TestDeferredDiscoveryDispatchAndValidation(t *testing.T) {
 	server := mcp.NewServer(&mcp.Implementation{Name: "test", Version: "1"}, &mcp.ServerOptions{PageSize: 17})
 	var calls atomic.Int32
 	canceled := make(chan struct{})
-	for i := range 80 {
-		mcp.AddTool(server, &mcp.Tool{Name: fmt.Sprintf("tool_%02d", i), Description: fmt.Sprintf("Capability number %d", i), InputSchema: json.RawMessage(`{"type":"object","properties":{"value":{"type":"string"}},"required":["value"],"additionalProperties":false}`)}, func(ctx context.Context, req *mcp.CallToolRequest, input struct {
+	for i := range 175 {
+		mcp.AddTool(server, &mcp.Tool{Name: fmt.Sprintf("tool_%03d", i), Description: fmt.Sprintf("Capability number %d", i), InputSchema: json.RawMessage(`{"type":"object","properties":{"value":{"type":"string"}},"required":["value"],"additionalProperties":false}`)}, func(ctx context.Context, req *mcp.CallToolRequest, input struct {
 			Value string `json:"value"`
 		}) (*mcp.CallToolResult, map[string]string, error) {
 			calls.Add(1)
@@ -62,7 +62,7 @@ func TestDeferredDiscoveryDispatchAndValidation(t *testing.T) {
 	if err != nil || len(listed.Tools) != 2 {
 		t.Fatalf("deferred catalogue: %v %v", listed, err)
 	}
-	for _, offset := range []int{0, 75} {
+	for _, offset := range []int{0, 170} {
 		result, err := lazy.CallTool(t.Context(), &mcp.CallToolParams{Name: "search_tools", Arguments: map[string]any{"offset": offset, "limit": 5}})
 		if err != nil {
 			t.Fatal(err)
@@ -76,11 +76,11 @@ func TestDeferredDiscoveryDispatchAndValidation(t *testing.T) {
 		if err := json.Unmarshal(data, &page); err != nil {
 			t.Fatal(err)
 		}
-		if len(page.Tools) != 5 || page.Total != 80 || page.Tools[0].Name != fmt.Sprintf("tool_%02d", offset) || page.Tools[0].InputSchema == nil {
+		if len(page.Tools) != 5 || page.Total != 175 || page.Tools[0].Name != fmt.Sprintf("tool_%03d", offset) || page.Tools[0].InputSchema == nil {
 			t.Fatalf("lost catalogue capabilities: %s", data)
 		}
 	}
-	matched, err := lazy.CallTool(t.Context(), &mcp.CallToolParams{Name: "search_tools", Arguments: map[string]any{"query": "tool_79"}})
+	matched, err := lazy.CallTool(t.Context(), &mcp.CallToolParams{Name: "search_tools", Arguments: map[string]any{"query": "tool_174"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,16 +88,16 @@ func TestDeferredDiscoveryDispatchAndValidation(t *testing.T) {
 		Tools []mcp.Tool `json:"tools"`
 	}
 	data, _ := json.Marshal(matched.StructuredContent)
-	if json.Unmarshal(data, &match) != nil || len(match.Tools) != 1 || match.Tools[0].Name != "tool_79" {
+	if json.Unmarshal(data, &match) != nil || len(match.Tools) != 1 || match.Tools[0].Name != "tool_174" {
 		t.Fatalf("search returned wrong tool: %s", data)
 	}
-	params := &mcp.CallToolParams{Name: "call_tool", Arguments: map[string]any{"name": "tool_79", "arguments": map[string]any{"value": "ok"}}}
+	params := &mcp.CallToolParams{Name: "call_tool", Arguments: map[string]any{"name": "tool_174", "arguments": map[string]any{"value": "ok"}}}
 	params.Meta = map[string]any{"test": "preserved"}
 	result, err := lazy.CallTool(t.Context(), params)
 	if err != nil || !result.IsError || len(result.Content) != 1 || result.Content[0].(*mcp.TextContent).Text != "original error" || result.StructuredContent == nil || calls.Load() != 1 {
 		t.Fatalf("dispatch changed result: %#v %v", result, err)
 	}
-	params.Arguments = map[string]any{"name": "tool_79", "arguments": map[string]any{"value": 42}}
+	params.Arguments = map[string]any{"name": "tool_174", "arguments": map[string]any{"value": 42}}
 	invalidResult, err := lazy.CallTool(t.Context(), params)
 	if err == nil && !invalidResult.IsError {
 		t.Fatal("original schema validation was bypassed")
@@ -112,11 +112,11 @@ func TestDeferredDiscoveryDispatchAndValidation(t *testing.T) {
 		{"search_tools", json.RawMessage(`null`)},
 		{"search_tools", []string{}},
 		{"search_tools", map[string]any{"query": nil}},
-		{"search_tools", map[string]any{"Query": "tool_79"}},
+		{"search_tools", map[string]any{"Query": "tool_174"}},
 		{"search_tools", map[string]any{"limit": 0}},
 		{"search_tools", map[string]any{"unexpected": true}},
-		{"call_tool", map[string]any{"Name": "tool_79", "arguments": map[string]any{"value": "ok"}}},
-		{"call_tool", map[string]any{"name": "tool_79", "arguments": map[string]any{"value": "ok"}, "unexpected": true}},
+		{"call_tool", map[string]any{"Name": "tool_174", "arguments": map[string]any{"value": "ok"}}},
+		{"call_tool", map[string]any{"name": "tool_174", "arguments": map[string]any{"value": "ok"}, "unexpected": true}},
 	} {
 		if _, err := lazy.CallTool(t.Context(), &mcp.CallToolParams{Name: invalid.name, Arguments: invalid.arguments}); err == nil {
 			t.Fatalf("accepted malformed %s arguments: %#v", invalid.name, invalid.arguments)
@@ -129,13 +129,13 @@ func TestDeferredDiscoveryDispatchAndValidation(t *testing.T) {
 	if result, err := lazy.CallTool(t.Context(), params); err == nil && !result.IsError {
 		t.Fatal("unknown tool accepted")
 	}
-	params.Arguments = map[string]any{"name": "tool_79", "arguments": nil}
+	params.Arguments = map[string]any{"name": "tool_174", "arguments": nil}
 	if _, err := lazy.CallTool(t.Context(), params); err == nil {
 		t.Fatal("null arguments accepted")
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
 	defer cancel()
-	params.Arguments = map[string]any{"name": "tool_79", "arguments": map[string]any{"value": "wait"}}
+	params.Arguments = map[string]any{"name": "tool_174", "arguments": map[string]any{"value": "wait"}}
 	if _, err := lazy.CallTool(ctx, params); err == nil {
 		t.Fatal("cancellation was lost")
 	}

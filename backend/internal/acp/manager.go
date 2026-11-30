@@ -517,7 +517,7 @@ func (m *Manager) newACPSession(ctx context.Context, ac *agentConn, agent string
 	return m.newACPProtocolSession(ctx, ac, "agent", newSessionRequest{
 		Meta:       meta,
 		Cwd:        cwd,
-		MCPServers: m.mcpServersForAgent(ctx, ac.initRaw, session.RuntimeRef.MCPServerPolicy),
+		MCPServers: m.mcpServersForAgent(ctx, ac.initRaw, session.RuntimeRef.MCPServerPolicy, deferredMCP(session)),
 	})
 }
 
@@ -672,6 +672,7 @@ func (m *Manager) startSession(ctx context.Context, created createdSession, stat
 	}
 	process := newAgentProcess(ac)
 	process.mcpPolicy = session.RuntimeRef.MCPServerPolicy
+	process.mcpAttached = m.cfg.MCPServers != nil && fullMCPPolicy(process.mcpPolicy) && supportsHTTPMCP(ac.initRaw)
 	process.mcpRevision = mcpRevision
 	process.mcpRefresh = supportedMCPRefresh(ac.initRaw, session.RuntimeRef.MCPServerPolicy)
 	job := newIdleJob(session, req.ACPAgent, acpSessionID, absCwd, modes)

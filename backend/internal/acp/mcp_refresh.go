@@ -18,8 +18,6 @@ const grokMCPUpdateMethod = "_x.ai/session/update_mcp_servers"
 
 type MCPRevisionSource interface {
 	Revision() uint64
-	// ListedRevision reports no revision for a session whose MCP client never read the catalog.
-	ListedRevision(session string) (uint64, bool)
 }
 
 func (m *Manager) SetMCPRevisionSource(source MCPRevisionSource) {
@@ -28,14 +26,10 @@ func (m *Manager) SetMCPRevisionSource(source MCPRevisionSource) {
 	m.mcpRevisionSource = source
 }
 
-func (m *Manager) mcpSource() MCPRevisionSource {
-	m.mu.RLock()
-	defer m.mu.RUnlock()
-	return m.mcpRevisionSource
-}
-
 func (m *Manager) mcpRevision() uint64 {
-	source := m.mcpSource()
+	m.mu.RLock()
+	source := m.mcpRevisionSource
+	m.mu.RUnlock()
 	if source == nil {
 		return 0
 	}
@@ -64,16 +58,10 @@ func supportedMCPRefresh(raw json.RawMessage, policy string) string {
 	return ""
 }
 
-// An agent has the changed catalog only once its MCP client rereads it. Codex
-// never does and other clients can miss tools/list_changed, so a relaunch that
-// resumes the thread reads it instead. An agent that never read the catalog
-// does not use it.
+// An MCP list request acknowledges transport discovery, not the agent's tool
+// inventory. Clients without a session refresh method resume at the next idle turn.
 func (m *Manager) retireStaleCatalog(job *jobState, process *agentProcess) {
-	source := m.mcpSource()
-	if source == nil || process.mcpRefresh != "" || process.mcpRevision == source.Revision() {
-		return
-	}
-	if listed, ok := source.ListedRevision(job.ID); !ok || listed == source.Revision() {
+	if !process.mcpAttached || process.mcpRefresh != "" || process.mcpRevision == m.mcpRevision() {
 		return
 	}
 	if !m.subagentsRunning(job) && !m.hasLivePermissionWaiter(job.ID) {
@@ -121,7 +109,7 @@ func (m *Manager) refreshMCPBeforeTurn(ctx context.Context, job *jobState) error
 }
 
 func (m *Manager) grokMCPServers(ctx context.Context, job *jobState, policy string, revision uint64) ([]json.RawMessage, error) {
-	servers, err := enabledHTTPMCPServers(mcpsession.With(ctx, job.ID), m.cfg.MCPServers, policy)
+	servers, err := enabledHTTPMCPServers(mcpsession.With(ctx, job.ID), m.cfg.MCPServers, policy, false)
 	if err != nil {
 		return nil, err
 	}

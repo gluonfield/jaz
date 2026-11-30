@@ -33,7 +33,7 @@ func (m *Manager) SetDeferredMCPTools(ctx context.Context, ref string, deferred 
 	if m.configuredLocal(agent) {
 		return fmt.Errorf("agent %q does not use an external MCP client", agent)
 	}
-	if deferred {
+	if deferred && !SupportsMCPToolSearch(session) {
 		return fmt.Errorf("agent %q requires native MCP tool names for permission checks", agent)
 	}
 	if previous := session.RuntimeRef.DeferredMCPTools; previous != nil && *previous == deferred {
@@ -55,4 +55,14 @@ func (m *Manager) SetDeferredMCPTools(ctx context.Context, ref string, deferred 
 	m.teardown(session.ID)
 	m.publishSessionChanged(session.ID)
 	return nil
+}
+
+func deferredMCP(session storage.Session) bool {
+	ref := session.RuntimeRef
+	return SupportsMCPToolSearch(session) && ref.DeferredMCPTools != nil && *ref.DeferredMCPTools
+}
+
+func SupportsMCPToolSearch(session storage.Session) bool {
+	return session.Backend != "cloud" && session.Runtime == storage.RuntimeACP && session.RuntimeRef != nil &&
+		CanonicalAgentName(session.RuntimeRef.Agent) == AgentAntigravity && fullMCPPolicy(effectiveMCPServerPolicy(session))
 }

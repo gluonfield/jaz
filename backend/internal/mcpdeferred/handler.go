@@ -217,7 +217,11 @@ func rankTools(query string, catalogue []json.RawMessage) []json.RawMessage {
 		_ = json.Unmarshal(raw, &spec)
 		documents[i] = toolsearch.Document{Name: spec.Name, Description: spec.Description, Parameters: spec.InputSchema}
 	}
-	ranked := toolsearch.New(documents).Rank(query)
+	index := toolsearch.New(documents)
+	ranked := index.Rank(query)
+	if len(ranked) == 0 && strings.Contains(query, "_") {
+		ranked = index.Rank(strings.ReplaceAll(query, "_", " "))
+	}
 	matches := make([]json.RawMessage, len(ranked))
 	for i, position := range ranked {
 		matches[i] = catalogue[position]

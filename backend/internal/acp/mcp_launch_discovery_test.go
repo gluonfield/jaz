@@ -22,7 +22,7 @@ import (
 	jsonstore "github.com/wins/jaz/backend/internal/storage/json"
 )
 
-func TestAntigravityKeepsNativeToolsOnStartAndResume(t *testing.T) {
+func TestAntigravityOptInDiscoverySurvivesResume(t *testing.T) {
 	root := t.TempDir()
 	store, err := jsonstore.New(root)
 	if err != nil {
@@ -57,31 +57,15 @@ func TestAntigravityKeepsNativeToolsOnStartAndResume(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
 	first := start()
-	revision := &catalogRevision{}
-	first.SetMCPRevisionSource(revision)
 	thread, err := first.Spawn(ctx, acp.SpawnRequest{ACPAgent: acp.AgentAntigravity, Slug: "scout"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	native := thread.Session.RuntimeRef.SessionID
-	for range 2 {
-		revision.listed.Store(revision.Add(1))
-		if err := turn(ctx, first, thread.SessionID, "Inspect the existing work."); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if processStarts(t, starts) != 1 {
-		t.Fatal("catalogue changes its MCP client read retired the running process")
+	if err := first.SetDeferredMCPTools(ctx, thread.SessionID, true); err != nil {
+		t.Fatal(err)
 	}
 	first.Close()
-	saved, err := store.LoadSession(thread.SessionID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	saved.RuntimeRef.DeferredMCPTools = new(true)
-	if err := store.SaveSession(saved); err != nil {
-		t.Fatal(err)
-	}
 	second := start()
 	if err := turn(ctx, second, thread.SessionID, "Continue the same work."); err != nil {
 		t.Fatal(err)
@@ -118,8 +102,8 @@ func TestAntigravityKeepsNativeToolsOnStartAndResume(t *testing.T) {
 		}
 		for _, server := range params.MCPServers {
 			endpoint, err := url.Parse(server.URL)
-			if err != nil || endpoint.Query().Has("jaz_deferred_tools") {
-				t.Errorf("%s replaced native tools on %s: %s", request.Method, server.Name, server.URL)
+			if err != nil || (endpoint.Query().Get("jaz_deferred_tools") == "1") != (request.Method == "session/resume") {
+				t.Errorf("%s used the wrong discovery mode on %s: %s", request.Method, server.Name, server.URL)
 			}
 			if len(server.Headers) != 1 || server.Headers[0].Name != mcpsession.HeaderName || server.Headers[0].Value != thread.SessionID {
 				t.Fatalf("%s lost its session context: %+v", server.Name, server.Headers)
