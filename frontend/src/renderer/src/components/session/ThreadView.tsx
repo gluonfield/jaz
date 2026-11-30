@@ -121,7 +121,6 @@ export interface ThreadChatView {
   scrollRef: RefObject<HTMLDivElement | null>
   paging: HistoryPaging
   working: boolean
-  threads: SpawnedThreadView[]
   send: (text: string) => void
   showDetails: () => void
   isCloud: boolean
@@ -615,7 +614,6 @@ export function ThreadView({
                       scrollRef,
                       paging,
                       working: sessionRunning,
-                      threads: spawnedThreads,
                       send: handleSend,
                       showDetails,
                       revealAll: jumping,

@@ -55,6 +55,17 @@ func NewOverviewHandler(service *sessionoverview.Service) *OverviewHandler {
 	return &OverviewHandler{service: service}
 }
 
+func (h *OverviewHandler) ActiveChildren(activeWorkspace func() string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		titles, err := h.service.WorkingTitles(r.Context(), activeWorkspace(), r.PathValue("session"))
+		if err != nil {
+			httpapi.WriteError(w, http.StatusInternalServerError, err)
+			return
+		}
+		httpapi.WriteJSON(w, http.StatusOK, titles)
+	}
+}
+
 func (h *OverviewHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	view, err := h.service.Load(r.Context(), r.PathValue("session"))
 	if err != nil {

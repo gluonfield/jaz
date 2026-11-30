@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { botChat, connectedTaskThreads, dragSections, lastBotId, placePin, rememberBot, taskBrief, taskName, taskState } from './bots'
+import { botChat, connectedTaskThreads, dragSections, lastBotId, placePin, rememberBot, subtasksDoing, taskBrief, taskName, taskState } from './bots'
 import { outboxTranscript } from './outbox'
 import { mergeEarlierHistory } from './sessionHistory'
 
@@ -137,6 +137,21 @@ describe('bot chat log', () => {
     expect(botChat([user(1, 1, 'hi')], events, self, []).work).toEqual({ doing: "working on Pip's message" })
     expect(botChat([user(1, 1, 'hi')], [...events, woke(5, 'routine', 'Say hi')], self, []).work).toEqual({ doing: 'running Say hi' })
     expect(botChat([user(1, 1, 'hi'), user(2, 6, 'still there?')], events, self, []).work.doing).toBeUndefined()
+  })
+
+  test('active work uses short plain titles and counts the remaining work', () => {
+    const titles = [
+      '## **Review designs** `/private/Project Folder/mockup.svg`\nDo not show this prompt.',
+      'Audit [export tests](https://example.test/mockup)',
+      '`Polish` the unusually long title of a new working thread',
+    ]
+    expect(subtasksDoing(titles)).toEqual({ doing: 'working on Review designs, Audit export tests', more: 1 })
+    expect(subtasksDoing(titles.slice(2)).doing).toBe('working on Polish the unusually…')
+    expect(subtasksDoing([...titles, 'Check layout', 'Capture screenshots']).more).toBe(3)
+    expect(subtasksDoing(['C:\\Users\\demo\\mockup.svg', 'Check exports src/assets/'])).toEqual({ doing: 'working on Check exports', more: 1 })
+    expect(subtasksDoing(['~/work/src/index.ts'])).toEqual({ doing: 'working on a thread' })
+    expect(subtasksDoing(['Review `settings.json`', '.gitignore'])).toEqual({ doing: 'working on Review', more: 1 })
+    expect(subtasksDoing([])).toBeUndefined()
   })
 })
 

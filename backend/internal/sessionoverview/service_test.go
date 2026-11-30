@@ -2,6 +2,7 @@ package sessionoverview
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -39,6 +40,10 @@ func TestDisconnectedAgentTasksPreserveNativeCapabilities(t *testing.T) {
 
 func (s overviewStore) LoadSessionOverview(context.Context, string) (storage.SessionOverview, error) {
 	return s.view, nil
+}
+
+func (overviewStore) ListRunningBotChildren(context.Context, string, string) ([]storage.ChildThreadTitle, error) {
+	return nil, nil
 }
 
 type overviewLive map[string]acp.HydrationView
@@ -95,6 +100,76 @@ func TestLoadFoldsLegacySubagentsAndOverlaysLiveThreads(t *testing.T) {
 	if !subagent.UpdatedAt.Equal(now) {
 		t.Fatalf("subagent updated at = %s, want %s", subagent.UpdatedAt, now)
 	}
+}
+
+func TestBotOverviewReportsOnlyActiveChildThreads(t *testing.T) {
+	layout := runtimefiles.New(t.TempDir())
+	store, err := sqlite.New(layout.Root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	bot, err := store.CreateSession(storage.CreateSession{Slug: "bot", SourceType: storage.SourceBot})
+	if err != nil {
+		t.Fatal(err)
+	}
+	live := overviewLive{}
+	start := func(title, state string) string {
+		t.Helper()
+		worker, err := store.CreateSession(storage.CreateSession{
+			Title: title, ParentID: bot.ID, SourceID: bot.ID, SourceType: storage.SourceBotWorker,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := store.StartSessionTurn(worker.ID, storage.Turn{StartedAt: time.Now()}); err != nil {
+			t.Fatal(err)
+		}
+		live[worker.ID] = acp.HydrationView{ID: worker.ID, State: state}
+		return worker.ID
+	}
+	finish := func(id string) {
+		t.Helper()
+		if err := store.FinishSessionTurn(id, storage.StatusIdle, "", time.Now(), nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stale := make([]sessionevents.Event, 0, 30)
+	for i := range 30 {
+		id := start(fmt.Sprintf("Finished worker %d", i), acp.StateRunning)
+		finish(id)
+		delete(live, id)
+		stale = append(stale, sessionevents.Event{
+			Type: "acp", At: time.Now().AddDate(0, 0, -2),
+			ACP: &sessionevents.ACPEvent{ID: id, ParentID: bot.ID, State: acp.StateRunning},
+		})
+	}
+	if err := store.AppendSessionEvents(bot.ID, stale...); err != nil {
+		t.Fatal(err)
+	}
+	service := NewService(store, live, plugins.New(layout))
+	check := func(want []string) {
+		t.Helper()
+		titles, err := service.WorkingTitles(t.Context(), storage.LocalWorkspaceID, bot.ID)
+		slices.Sort(titles)
+		if err != nil || !slices.Equal(titles, want) {
+			t.Fatalf("active titles = %q, %v; want %q", titles, err, want)
+		}
+	}
+	check(nil)
+	current := start("Review designs", acp.StateRunning)
+	start("Verify exports", acp.StateStarting)
+	start("Audit tests", acp.StateRunning)
+	delete(live, start("Disconnected", acp.StateRunning))
+	if err := store.SetArchived(start("Archived worker", acp.StateRunning), true); err != nil {
+		t.Fatal(err)
+	}
+	check([]string{"Audit tests", "Review designs", "Verify exports"})
+	if titles, err := service.WorkingTitles(t.Context(), "other-workspace", bot.ID); err != nil || len(titles) > 0 {
+		t.Fatalf("other workspace got active titles %q, %v", titles, err)
+	}
+	finish(current)
+	check([]string{"Audit tests", "Verify exports"})
 }
 
 func TestLoadRefreshesSavedViewsFromInstalledHTML(t *testing.T) {

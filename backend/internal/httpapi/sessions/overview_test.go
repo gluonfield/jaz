@@ -24,6 +24,10 @@ func (s overviewHandlerStore) LoadSessionOverview(context.Context, string) (stor
 	return s.view, nil
 }
 
+func (overviewHandlerStore) ListRunningBotChildren(context.Context, string, string) ([]storage.ChildThreadTitle, error) {
+	return nil, nil
+}
+
 type overviewHandlerLive struct{}
 
 func (overviewHandlerLive) HydrationJobs([]string) map[string]acp.HydrationView { return nil }

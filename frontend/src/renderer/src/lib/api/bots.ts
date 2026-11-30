@@ -11,6 +11,15 @@ export const botsQuery = queryOptions<BotListEntry[]>({
   staleTime: 10_000,
 })
 
+export const activeBotChildrenQuery = (botId: string) =>
+  queryOptions({
+    queryKey: [...keys.session(botId), 'active-children'],
+    queryFn: ({ signal }) => get<string[]>(`/v1/sessions/${encodeURIComponent(botId)}/active-children`, { signal }),
+    refetchInterval: 3_000,
+    retry: false,
+    gcTime: 0,
+  })
+
 export function createBot(input: {
   name: string
   avatar: BotAvatar

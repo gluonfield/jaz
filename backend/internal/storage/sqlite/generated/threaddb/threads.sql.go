@@ -474,6 +474,53 @@ func (q *Queries) ListOverviewChildren(ctx context.Context, parentID sql.NullStr
 	return items, nil
 }
 
+const listRunningBotChildren = `-- name: ListRunningBotChildren :many
+SELECT child.id, child.title
+FROM threads AS child
+JOIN threads AS bot ON bot.id = child.parent_id AND bot.source_type = 'bot' AND bot.archived = 0
+WHERE child.parent_id = ?1
+  AND bot.workspace_id = ?2
+  AND child.workspace_id = bot.workspace_id
+  AND child.archived = 0
+  AND child.runtime = 'acp'
+  AND child.status = 'running'
+  AND COALESCE(child.source_type, '') IN ('', 'bot_worker')
+ORDER BY child.last_attention_at_ms DESC, child.id
+`
+
+type ListRunningBotChildrenParams struct {
+	BotID       sql.NullString `json:"bot_id"`
+	WorkspaceID string         `json:"workspace_id"`
+}
+
+type ListRunningBotChildrenRow struct {
+	ID    string         `json:"id"`
+	Title sql.NullString `json:"title"`
+}
+
+func (q *Queries) ListRunningBotChildren(ctx context.Context, arg ListRunningBotChildrenParams) ([]ListRunningBotChildrenRow, error) {
+	rows, err := q.db.QueryContext(ctx, listRunningBotChildren, arg.BotID, arg.WorkspaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListRunningBotChildrenRow{}
+	for rows.Next() {
+		var i ListRunningBotChildrenRow
+		if err := rows.Scan(&i.ID, &i.Title); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSessionSubtree = `-- name: ListSessionSubtree :many
 WITH RECURSIVE subtree(id) AS (
   SELECT threads.id FROM threads WHERE threads.id = ?1

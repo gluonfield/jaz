@@ -5,7 +5,6 @@ import { isPresentedApp } from '@/lib/mcpApps'
 import type { Reaction } from '@/lib/reactions'
 import { eventAnchor, messageAnchor, messageReply } from '@/lib/reply'
 import { hasPermissionSurface } from '@/lib/sessionPermissions'
-import { type SpawnedThreadView, threadRunning } from '@/lib/spawnedThreads'
 
 export const BOT_SHAPES: BotShape[] = ['circle', 'blob', 'squircle', 'pill', 'triangle', 'hex', 'cloud', 'drop']
 
@@ -262,7 +261,7 @@ type ChatTurn = {
   activity?: BotActivityEvent
 }
 
-export type BotWork = { doing?: string }
+export type BotWork = { doing?: string; more?: number }
 
 // A bot's chat, read from its thread: what people typed, what bots
 // sent with send_message, spoken turns, presented apps, answered questions, and
@@ -362,17 +361,42 @@ export function botChat(
 
 // What a bot's running subtasks have it doing, said as one person doing
 // several things at once.
-export function subtasksDoing(threads: SpawnedThreadView[]): string | undefined {
-  const titles = threads.filter(threadRunning).map((thread) => thread.title || thread.slug)
-  return titles.length ? `working on ${titles.join(', ')}` : undefined
+export function subtasksDoing(activeTitles: string[]): BotWork | undefined {
+  if (!activeTitles.length) return
+  const titles = activeTitles.map(shortWorkTitle).filter(Boolean).slice(0, 2)
+  if (!titles.length) return { doing: activeTitles.length === 1 ? 'working on a thread' : `working on ${activeTitles.length} threads` }
+  return { doing: `working on ${titles.join(', ')}`, more: activeTitles.length - titles.length }
+}
+
+const titleSegments = new Intl.Segmenter()
+const pathStart = /(?:[a-z][\w+.-]*:)?(?:[\p{L}\p{N}_.~%+-]+[\\/]+|[\\/]+(?=\S))|[\p{L}\p{N}_.-]*\.[a-z][\w-]*\b/iu
+
+function shortWorkTitle(title: string): string {
+  const line = title.trimStart().split(/\r\n?|\n/, 1)[0]
+  const clean = line
+    .replace(/^\s*(?:#{1,6}|>|[-+*]|\d+[.)])\s+/, '')
+    .replace(/!?\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/(`+)(.+?)\1/g, (code, _delimiter, content: string) => pathStart.test(content) ? '' : code)
+    .split(pathStart, 1)[0]
+    .replace(/[`*]|\b_+|_+\b|~~/g, '')
+    .replace(/\s+/g, ' ')
+    .trimStart()
+    .replace(/[\s"'([,:;–—-]+$/, '')
+  const segments = Array.from(titleSegments.segment(clean), ({ segment }) => segment)
+  if (segments.length <= 26) return clean
+  const prefix = segments.slice(0, 25).join('')
+  return `${prefix.replace(/\s+\S*$/, '') || prefix}…`
 }
 
 function busyWith(activity?: BotActivityEvent): string | undefined {
-  switch (activity?.kind) {
+  if (!activity) return
+  const label = shortWorkTitle(activity.label)
+  if (!label) return
+  switch (activity.kind) {
     case 'message_received':
-      return `working on ${activity.label}'s message`
+      return `working on ${label}'s message`
     case 'routine':
-      return `running ${activity.label}`
+      return `running ${label}`
   }
   return undefined
 }

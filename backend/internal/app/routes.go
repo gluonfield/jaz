@@ -82,7 +82,9 @@ func NewRoutes(deps routeDeps) server.Routes {
 	messagesHandler := deps.SessionMessages
 	usageService := deps.Usage
 	feedService := deps.Feed
+	activeWorkspace := func() string { return storage.LocalWorkspaceID }
 	if deps.Cloud != nil {
+		activeWorkspace = deps.Cloud.ActiveWorkspaceID
 		listHandler.WithCloud(deps.Cloud)
 		messagesHandler = messagesHandler.WithCloud(deps.Cloud)
 		usageService = usageService.WithWorkspace(deps.Cloud.ActiveWorkspaceID)
@@ -101,6 +103,7 @@ func NewRoutes(deps routeDeps) server.Routes {
 		{Pattern: "GET /v1/sessions/{session}/messages", Handler: messagesHandler},
 		{Pattern: "GET /v1/threads/{id}/messages", Handler: httpHandlerFunc(messagesHandler.CanonicalHistory)},
 		{Pattern: "GET /v1/sessions/{session}/overview", Handler: deps.SessionOverview},
+		{Pattern: "GET /v1/sessions/{session}/active-children", Handler: deps.SessionOverview.ActiveChildren(activeWorkspace)},
 		{Pattern: "POST /v1/sessions/{session}/plugin-views", Handler: http.HandlerFunc(deps.PluginViews.Open)},
 		{Pattern: "GET /v1/sessions/{session}/plugin-views/state", Handler: http.HandlerFunc(deps.PluginViews.State)},
 		{Pattern: "PUT /v1/sessions/{session}/plugin-views/state", Handler: http.HandlerFunc(deps.PluginViews.SaveState)},

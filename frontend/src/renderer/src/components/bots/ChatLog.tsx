@@ -119,15 +119,16 @@ export function ChatLog({
           </div>
         )
       })}
-      {working.map(({ bot, doing = 'working' }) => (
+      {working.map(({ bot, doing = 'working', more }) => (
         <div key={bot.id} role="status" className="mt-4 flex items-start gap-2 text-sm text-ink-3 first:mt-0">
           <BotAvatar avatar={bot.avatar} size={22} mood="working" live />
-          <div className="flex min-w-0 flex-col gap-0.5 pt-px">
-            <p>
+          <div className="flex min-w-0 items-end gap-1 pt-px">
+            <p className="line-clamp-2 min-w-0 wrap-anywhere">
               <span className="live-shimmer">
-                {bot.name} is {doing}…
+                {bot.name} is {doing}{more || doing.endsWith('…') ? '' : '…'}
               </span>
             </p>
+            {more ? <span className="live-shimmer shrink-0 whitespace-nowrap tabular-nums">{' '}and {more} more</span> : null}
           </div>
         </div>
       ))}

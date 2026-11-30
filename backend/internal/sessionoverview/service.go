@@ -20,8 +20,13 @@ type PluginViewReader interface {
 	View(string) (string, error)
 }
 
+type Store interface {
+	storage.SessionOverviewReader
+	ListRunningBotChildren(ctx context.Context, workspaceID, botID string) ([]storage.ChildThreadTitle, error)
+}
+
 type Service struct {
-	store   storage.SessionOverviewReader
+	store   Store
 	live    LiveReader
 	plugins PluginViewReader
 }
@@ -53,8 +58,31 @@ type Subagent struct {
 	UpdatedAt time.Time
 }
 
-func NewService(store storage.SessionOverviewReader, live LiveReader, plugins PluginViewReader) *Service {
+func NewService(store Store, live LiveReader, plugins PluginViewReader) *Service {
 	return &Service{store: store, live: live, plugins: plugins}
+}
+
+func (s *Service) WorkingTitles(ctx context.Context, workspaceID, botID string) ([]string, error) {
+	children, err := s.store.ListRunningBotChildren(ctx, workspaceID, botID)
+	if err != nil {
+		return nil, err
+	}
+	titles := make([]string, 0, len(children))
+	if len(children) == 0 {
+		return titles, nil
+	}
+	ids := make([]string, len(children))
+	for i, child := range children {
+		ids[i] = child.ID
+	}
+	active := s.live.HydrationJobs(ids)
+	for _, child := range children {
+		switch active[child.ID].State {
+		case acp.StateRunning, acp.StateStarting:
+			titles = append(titles, child.Title)
+		}
+	}
+	return titles, nil
 }
 
 func (s *Service) Load(ctx context.Context, ref string) (View, error) {

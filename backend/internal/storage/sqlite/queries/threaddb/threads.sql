@@ -102,6 +102,19 @@ SELECT * FROM threads
 WHERE id = sqlc.arg(ref) OR slug = sqlc.arg(ref)
 LIMIT 1;
 
+-- name: ListRunningBotChildren :many
+SELECT child.id, child.title
+FROM threads AS child
+JOIN threads AS bot ON bot.id = child.parent_id AND bot.source_type = 'bot' AND bot.archived = 0
+WHERE child.parent_id = sqlc.arg(bot_id)
+  AND bot.workspace_id = sqlc.arg(workspace_id)
+  AND child.workspace_id = bot.workspace_id
+  AND child.archived = 0
+  AND child.runtime = 'acp'
+  AND child.status = 'running'
+  AND COALESCE(child.source_type, '') IN ('', 'bot_worker')
+ORDER BY child.last_attention_at_ms DESC, child.id;
+
 -- name: GetThreadIDByID :one
 SELECT id
 FROM threads

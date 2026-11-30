@@ -3,6 +3,7 @@ import { memo, useEffect, useMemo, useState } from 'react'
 import { ReactionActions, useReactToMessage } from '@/components/session/Reactions'
 import { ReplyActions } from '@/components/session/Reply'
 import type { ThreadChatView } from '@/components/session/ThreadView'
+import { activeBotChildrenQuery } from '@/lib/api/bots'
 import { mcpEntrypointsQuery } from '@/lib/api/mcp'
 import type { Bot, MCPEntrypoint } from '@/lib/api/types'
 import { botChat, subtasksDoing, type ChatEntry } from '@/lib/bots'
@@ -17,7 +18,7 @@ const TYPING_MS = 900
 // than on every render of the thread view around it. The chat opens with the
 // bot's hello, as old as the bot; a bot you just created types it first.
 export const BotChat = memo(function BotChat({
-  bot, bots, newBot, empty, messages, events, scrollRef, paging, working, threads, send, showDetails, revealAll,
+  bot, bots, newBot, empty, messages, events, scrollRef, paging, working, send, showDetails, revealAll,
   isCloud, isReadOnly, startReply, jumpToReply,
 }: ThreadChatView & { bot: Bot; bots: Bot[]; newBot: boolean }) {
   const isCloudOnly = useIsCloudOnly()
@@ -27,6 +28,7 @@ export const BotChat = memo(function BotChat({
   const reactToMessage = useReactToMessage(bot.id)
   const react = !isReadOnly && (!isCloud || capabilities.message_reactions === true) ? reactToMessage : null
   const entrypoints = useQuery({ ...mcpEntrypointsQuery, enabled: !isCloudOnly }).data ?? NO_ENTRYPOINTS
+  const activeChildren = useQuery({ ...activeBotChildrenQuery(bot.id), enabled: !isCloud })
   const chat = useMemo(() => botChat(messages, events, bot, entrypoints), [messages, events, bot, entrypoints])
   const [helloAt, setHelloAt] = useState(newBot ? '' : bot.created_at ?? bot.updated_at)
   useEffect(() => {
@@ -38,8 +40,10 @@ export const BotChat = memo(function BotChat({
     () => (helloAt && !paging.hasEarlier ? [hello(bot, helloAt), ...chat.entries] : chat.entries),
     [helloAt, paging.hasEarlier, bot, chat.entries],
   )
-  const doing = !helloAt ? 'typing' : working && !chat.waiting ? chat.work.doing ?? 'working' : subtasksDoing(threads)
-  const busy = doing ? [{ bot, doing }] : []
+  const work = !helloAt ? { doing: 'typing' } :
+    working && !chat.waiting ? chat.work :
+    !isCloud && activeChildren.isSuccess ? subtasksDoing(activeChildren.data) : undefined
+  const busy = work ? [{ bot, ...work }] : []
   return (
     <>
       <ReplyActions value={reply}>
