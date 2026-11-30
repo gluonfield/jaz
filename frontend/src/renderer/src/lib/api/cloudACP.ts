@@ -18,6 +18,7 @@ export interface CloudACPAgentSpec {
   default_effort: string
   executable?: boolean
   credential_kind: 'oauth_bundle' | 'api_key'
+  credential_kinds?: CloudACPAgentSpec['credential_kind'][]
   supports_web_auth: boolean
   web_auth_kind?: 'device_code' | 'oauth_code' | 'oauth_redirect'
 }
@@ -29,6 +30,8 @@ export interface CloudACPProfile {
   credential_kind: CloudACPAgentSpec['credential_kind']
   status: CloudACPProfileStatus
   account_label?: string
+  gcp_project?: string
+  gcp_location?: string
   version: number
   token_expires_at?: string | null
   last_refreshed_at?: string | null

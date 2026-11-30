@@ -183,3 +183,35 @@ test('cloudProfileToAgentOption maps personal OAuth ACP profiles with clean labe
     provider: 'claude_oauth',
   })
 })
+
+test('Grok device sign-in starts without a body and surfaces an expired session', async () => {
+  const signal = new AbortController().signal
+  const session = {
+    id: 'acplog_grok',
+    agent: 'grok',
+    status: 'awaiting_user',
+    verification_url: 'https://accounts.example/device',
+    user_code: 'WXYZ-5678',
+    expires_at: '2026-11-30T12:10:00Z',
+  }
+  globalThis.fetch = async (url, init) => {
+    const { pathname } = new URL(String(url))
+    if (init?.method === 'POST' && pathname === '/v1/acp/profiles/grok/login') {
+      expect(init.body).toBeUndefined()
+      return Response.json({ session }, { status: 202 })
+    }
+    if (pathname === '/v1/acp/profiles/grok/login/acplog_grok') {
+      return Response.json({ session: { ...session, status: 'expired' } })
+    }
+    return new Response('not found', { status: 404 })
+  }
+
+  const started = await startCloudACPLogin('grok', 'workspace-a', signal)
+  expect(toACPAuthLogin(started)).toMatchObject({
+    status: 'running',
+    auth_url: 'https://accounts.example/device',
+    auth_code: 'WXYZ-5678',
+  })
+  const expired = await getCloudACPLogin('grok', started.id, 'workspace-a', signal)
+  expect(toACPAuthLogin(expired)).toMatchObject({ status: 'failed', error: 'Sign-in timed out. Start sign-in again.' })
+})
