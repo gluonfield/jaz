@@ -16,6 +16,7 @@ import { exerciseSidePanelTabs } from './side-panel'
 import { exercisePluginViews } from './plugin-views'
 import { exerciseMarketplace } from './marketplace'
 import { exerciseEnvironmentPublish } from './environment-publish'
+import { exerciseCloudDesktopExecution } from './cloud-desktop-execution'
 import { exerciseMermaid } from './mermaid'
 import { exerciseModelPicker } from './model-picker'
 import { exerciseKeyboardFocus } from './keyboard-focus'
@@ -133,7 +134,8 @@ function Fixture() {
       if (suite === 'environment-publish') {
         progress('Cloud environment publishing and New Chat handoff')
         await exerciseEnvironmentPublish()
-        window.smoke.result({ ok: true, checks: ['Publish acknowledgement, inline failures, retry, completion refresh and selected New Chat environment'] })
+        await exerciseCloudDesktopExecution()
+        window.smoke.result({ ok: true, checks: ['Publish acknowledgement, inline failures, retry, completion refresh and selected New Chat environment', 'Cloud Project stays selected across execution targets, with a per-device folder and worktree'] })
         return
       }
       if (!suite || suite === 'marketplace') {
@@ -573,6 +575,7 @@ await tab.scroll('down', 0, targetRef)` } })
       if (!suite) {
         progress('Cloud environment publishing and New Chat handoff')
         await exerciseEnvironmentPublish()
+        await exerciseCloudDesktopExecution()
       }
       window.smoke.result({ ok: true, checks: [
           'side panel tabs: files, multiple browsers, side-chat drafts, persistent terminal, keyboard and mobile controls',

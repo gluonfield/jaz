@@ -237,6 +237,9 @@ func (h *Handler) CloseQR(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) Page(w http.ResponseWriter, r *http.Request) {
+	if h.proxyCloud(w, r) {
+		return
+	}
 	page, err := h.service.Store().PageWithContext(r.Context(), r.PathValue("plugin"), h.sessions)
 	if err != nil {
 		httpapi.WriteError(w, statusFor(err), err)
@@ -259,6 +262,9 @@ func (h *Handler) Install(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
+	if h.proxyCloud(w, r) {
+		return
+	}
 	result, err := h.service.Update(r.Context(), r.PathValue("plugin"))
 	h.writeInstalled(w, result, err)
 }

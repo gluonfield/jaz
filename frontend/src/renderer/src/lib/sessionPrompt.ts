@@ -24,7 +24,7 @@ export interface AppendPromptCloudContext {
   isCloud?: boolean
   runId?: string
   modelProfileId?: string
-  executorTarget?: string
+  clientRequestId?: string
 }
 
 export async function appendSessionPrompt(
@@ -58,7 +58,9 @@ export async function appendSessionPrompt(
     await createCloudTurn(sessionId, {
       text: prompt.text,
       model_profile_id: cloud?.modelProfileId,
-      executor_target: cloud?.executorTarget,
+      client_request_id: cloud?.clientRequestId,
+      plan_requested: prompt.plan_requested,
+      goal_requested: prompt.goal_requested,
       uploads: attachments,
       contexts: prompt.contexts,
     })

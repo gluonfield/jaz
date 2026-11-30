@@ -97,7 +97,7 @@ export function HTTPSecretsSection({ workspaceID, detail, secrets, onChange }: {
     (id: string) => revokeEnvironmentSecret(workspaceID, detail.id, id),
     "Couldn't remove the secret",
   )
-  const saved = new Set(detail.draft.http_secrets.filter((secret) => secret.has_value).map((secret) => secret.id))
+  const saved = new Set((detail.draft?.http_secrets ?? []).filter((secret) => secret.has_value).map((secret) => secret.id))
   const field = (key: keyof typeof entry, label: string, placeholder: string, type = 'text') => (
     <label className="block min-w-0">
       <span className="mb-1 block text-[11.5px] text-ink-3">{label}</span>

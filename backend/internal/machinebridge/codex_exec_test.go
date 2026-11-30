@@ -164,22 +164,35 @@ func TestCodexExecLauncherStartStopPermissionsAndEnvFiltering(t *testing.T) {
 		t.Fatalf("rejected starts left %d active sessions", launcher.ActiveCount())
 	}
 
+	if _, err := launcher.Start(ctx, ExecStartRequest{GrantID: "work", RunID: "r1", Cwd: roDir}); !errors.Is(err, ErrPathOutsideGrant) {
+		t.Fatalf("cwd outside writable grant: %v", err)
+	}
+	cwd := filepath.Join(grantDir, "checkout")
+	if err := os.Mkdir(cwd, 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	realCwd, err := filepath.EvalSymlinks(cwd)
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	// Valid start inside rw grant root spawns process, enforces strict env allowlist, handles >64KiB stdout, and returns AuthToken.
-	started, err := launcher.Start(ctx, ExecStartRequest{GrantID: "work", RunID: "r-ok"})
+	started, err := launcher.Start(ctx, ExecStartRequest{GrantID: "work", RunID: "r-ok", Cwd: cwd})
 	if err != nil {
 		t.Fatalf("Start failed: %v", err)
 	}
-	if !strings.HasPrefix(started.SessionID, "exec-") || !strings.HasPrefix(started.Endpoint, "ws://127.0.0.1:") || len(started.AuthToken) != 64 {
+	if !strings.HasPrefix(started.SessionID, "exec-") || !strings.HasPrefix(started.Endpoint, "ws://127.0.0.1:") || len(started.AuthToken) != 64 || started.Cwd != realCwd {
 		t.Fatalf("unexpected ExecStartResponse: %+v", started)
 	}
 	if launcher.ActiveCount() != 1 {
 		t.Fatalf("ActiveCount = %d, want 1", launcher.ActiveCount())
 	}
-	marker, err := os.ReadFile(filepath.Join(grantDir, ".exec-server-started"))
+	marker, err := os.ReadFile(filepath.Join(cwd, ".exec-server-started"))
 	if err != nil || !strings.HasSuffix(started.Endpoint, string(marker)) {
 		t.Fatalf("helper cwd marker = (%q, %v), endpoint = %q", string(marker), err, started.Endpoint)
 	}
-	childEnv, err := os.ReadFile(filepath.Join(grantDir, ".exec-server-env"))
+	childEnv, err := os.ReadFile(filepath.Join(cwd, ".exec-server-env"))
 	if err != nil {
 		t.Fatal(err)
 	}

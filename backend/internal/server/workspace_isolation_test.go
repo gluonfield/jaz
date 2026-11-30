@@ -328,19 +328,24 @@ func TestWorkspaceHTTPHandlerIsolation(t *testing.T) {
 	if len(projList.Projects) != 0 {
 		t.Fatalf("cloudA leaked local projects: %+v", projList.Projects)
 	}
-	if rec := doJSON(http.MethodPost, "/v1/projects", map[string]any{"path": dirCloudA}); rec.Code != http.StatusOK {
-		t.Fatalf("add cloudA project status=%d body=%s", rec.Code, rec.Body.String())
+	if rec := doJSON(http.MethodPost, "/v1/projects", map[string]any{"path": dirCloudA}); rec.Code != http.StatusBadRequest {
+		t.Fatalf("Cloud workspace accepted a Local project: %d %s", rec.Code, rec.Body)
 	}
-	rec = doJSON(http.MethodGet, "/v1/projects", nil)
-	_ = json.Unmarshal(rec.Body.Bytes(), &projList)
-	if len(projList.Projects) != 1 || projList.Projects[0].Path != dirCloudA {
-		t.Fatalf("cloudA projects = %+v", projList.Projects)
+	rec = doJSON(http.MethodPut, "/v1/cloud/space-folders", map[string]any{"space_id": "space-1", "path": dirCloudA})
+	var bindings map[string]string
+	if err := json.Unmarshal(rec.Body.Bytes(), &bindings); err != nil || bindings["space-1"] != filepath.Clean(dirCloudA) {
+		t.Fatalf("save Cloud project folder: %d %s (%v)", rec.Code, rec.Body, err)
 	}
 	cloud.active = "cloudB"
+	rec = doJSON(http.MethodGet, "/v1/cloud/space-folders", nil)
+	if rec.Code != http.StatusOK || rec.Body.String() != "{}\n" {
+		t.Fatalf("Cloud B inherited Cloud A's device binding: %d %s", rec.Code, rec.Body)
+	}
+	cloud.active = storage.LocalWorkspaceID
 	rec = doJSON(http.MethodGet, "/v1/projects", nil)
 	_ = json.Unmarshal(rec.Body.Bytes(), &projList)
-	if len(projList.Projects) != 0 {
-		t.Fatalf("cloudB leaked projects: %+v", projList.Projects)
+	if len(projList.Projects) != 1 || projList.Projects[0].Path != filepath.Clean(dirLocal) {
+		t.Fatalf("Local projects changed: %+v", projList.Projects)
 	}
 
 	// --- 5. Search, Feed, and Archived sessions isolation ---
@@ -359,15 +364,9 @@ func TestWorkspaceHTTPHandlerIsolation(t *testing.T) {
 	}
 
 	cloud.active = "cloudA"
-	var searchResp struct {
-		Results []struct {
-			ThreadID string `json:"thread_id"`
-		} `json:"results"`
-	}
 	rec = doJSON(http.MethodGet, "/v1/search/threads?q=AlphaSearch", nil)
-	_ = json.Unmarshal(rec.Body.Bytes(), &searchResp)
-	if len(searchResp.Results) != 1 || searchResp.Results[0].ThreadID != sCloudA.ID {
-		t.Fatalf("cloudA search = %+v", searchResp.Results)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("Cloud search fell back to Local: %d %s", rec.Code, rec.Body)
 	}
 	var feedResp struct {
 		Items []struct {
@@ -389,7 +388,7 @@ func TestWorkspaceHTTPHandlerIsolation(t *testing.T) {
 	}
 	rec = doJSON(http.MethodGet, "/v1/sessions?archived=true", nil)
 	_ = json.Unmarshal(rec.Body.Bytes(), &sessionsResp)
-	if len(sessionsResp.Sessions) != 1 || sessionsResp.Sessions[0].ID != sCloudA.ID {
+	if len(sessionsResp.Sessions) != 0 {
 		t.Fatalf("cloudA archived sessions = %+v", sessionsResp.Sessions)
 	}
 	cloud.active = "cloudB"

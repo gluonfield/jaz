@@ -423,7 +423,8 @@ export function SidebarSessions({ open }: { open: boolean }) {
   const isViewer = useIsCloudViewer()
   const sessions = useQuery(sidebarSessionsQuery)
   const cloudSpaces = useQuery({ ...spacesQuery, enabled: hasCloud })
-  const projects = useQuery({ ...projectsQuery, enabled: !cloudOnly })
+  const localProjects = !cloudOnly && !hasCloud
+  const projects = useQuery({ ...projectsQuery, enabled: localProjects })
   const [view, setView] = useSidebarView()
   const [visibleRecentCount, setVisibleRecentCount] = useState(SESSION_PAGE_SIZE)
   const [expandedProjects, setExpandedProjects] = useState<Set<string>>(() => new Set())
@@ -441,7 +442,7 @@ export function SidebarSessions({ open }: { open: boolean }) {
   const sections = useMemo(
     () => sidebarSessionSections(
       sessions.data ?? [],
-      cloudOnly ? [] : (projects.data ?? []),
+      localProjects ? (projects.data ?? []) : [],
       {
         spaces: hasCloud ? (cloudSpaces.data ?? []) : [],
         groupBy: view.groupBy,
@@ -449,7 +450,7 @@ export function SidebarSessions({ open }: { open: boolean }) {
         show: view.show,
       },
     ),
-    [cloudOnly, cloudSpaces.data, hasCloud, projects.data, sessions.data, view.groupBy, view.show, view.sortBy],
+    [localProjects, cloudSpaces.data, hasCloud, projects.data, sessions.data, view.groupBy, view.show, view.sortBy],
   )
   const groups = useMemo(
     () => (view.groupBy === 'project' ? applySessionDragOrder(sections.groups, dragOrder) : sections.groups),
@@ -517,7 +518,7 @@ export function SidebarSessions({ open }: { open: boolean }) {
 
   if (
     sessions.isPending ||
-    (view.groupBy === 'project' && ((!cloudOnly && projects.isPending) || (hasCloud && cloudSpaces.isPending)))
+    (view.groupBy === 'project' && ((localProjects && projects.isPending) || (hasCloud && cloudSpaces.isPending)))
   ) {
     return <SkeletonRows count={4} />
   }

@@ -28,12 +28,20 @@ func (s *Server) handleCreateSession(w http.ResponseWriter, r *http.Request) {
 		cloudapi.WriteError(w, cloudsync.ErrWorkspaceChanged)
 		return
 	}
-	if strings.EqualFold(strings.TrimSpace(req.Backend), "cloud") || strings.TrimSpace(req.ModelProfileID) != "" {
+	if workspaceID != storage.LocalWorkspaceID {
+		if isLocalACPCreate(req) {
+			s.createModeBCloudThread(w, r, workspaceID, &sessionsapi.ThreadCreateRequest{CreateRequest: req})
+			return
+		}
 		if req.CloudCredentialProfileID != "" {
 			writeError(w, http.StatusBadRequest, fmt.Errorf("native credentials require a native session"))
 			return
 		}
 		s.createCloudSession(w, r, req)
+		return
+	}
+	if strings.EqualFold(strings.TrimSpace(req.Backend), "cloud") || strings.TrimSpace(req.ModelProfileID) != "" {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("select a Cloud workspace to create a Cloud thread"))
 		return
 	}
 	switch strings.TrimSpace(req.Runtime) {
@@ -56,18 +64,22 @@ func (s *Server) createCloudSession(w http.ResponseWriter, r *http.Request, req 
 		target = strings.TrimSpace(req.MachineID)
 	}
 	session, err := s.Cloud.CreateThread(r.Context(), cloudsync.CreateThreadRequest{
-		WorkspaceID:     r.Header.Get(cloudapi.WorkspaceHeader),
-		Title:           strings.TrimSpace(req.Title),
-		SpaceID:         strings.TrimSpace(req.SpaceID),
-		ModelProfileID:  strings.TrimSpace(req.ModelProfileID),
-		Model:           strings.TrimSpace(req.Model),
-		ReasoningEffort: strings.TrimSpace(req.ReasoningEffort),
-		ExecutorTarget:  target,
-		EnvironmentID:   strings.TrimSpace(req.EnvironmentID),
-		GitRepos:        req.GitRepos,
-		GitRepo:         strings.TrimSpace(req.GitRepo),
-		GitBaseBranch:   strings.TrimSpace(req.GitBaseBranch),
-		GitBranch:       strings.TrimSpace(req.GitBranch),
+		WorkspaceID:            r.Header.Get(cloudapi.WorkspaceHeader),
+		Title:                  strings.TrimSpace(req.Title),
+		SpaceID:                strings.TrimSpace(req.SpaceID),
+		Agent:                  strings.TrimSpace(req.Agent),
+		ModelProfileID:         strings.TrimSpace(req.ModelProfileID),
+		Model:                  strings.TrimSpace(req.Model),
+		ReasoningEffort:        strings.TrimSpace(req.ReasoningEffort),
+		ExecutorTarget:         target,
+		DeviceGrantID:          strings.TrimSpace(req.DeviceGrantID),
+		DeviceCwd:              strings.TrimSpace(req.DeviceCwd),
+		PersonalSourcesEnabled: req.PersonalSourcesEnabled,
+		EnvironmentID:          strings.TrimSpace(req.EnvironmentID),
+		GitRepos:               req.GitRepos,
+		GitRepo:                strings.TrimSpace(req.GitRepo),
+		GitBaseBranch:          strings.TrimSpace(req.GitBaseBranch),
+		GitBranch:              strings.TrimSpace(req.GitBranch),
 	})
 	if err != nil {
 		cloudapi.WriteError(w, err)

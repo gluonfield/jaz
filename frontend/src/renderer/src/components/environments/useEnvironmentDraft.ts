@@ -19,7 +19,7 @@ type DraftAction = 'save' | keyof typeof preparation
 // The editor's copy of an environment's draft. The setup agent writes the same
 // draft, so each newer revision that arrives is merged under the edits made
 // here, and a save, test or publish always names the revision it was based on.
-export function useEnvironmentDraft(workspaceID: string, detail: CloudEnvironmentDetail) {
+export function useEnvironmentDraft(workspaceID: string, detail: CloudEnvironmentDetail & { draft: EnvironmentDraft }) {
   const queryClient = useQueryClient()
   const detailQuery = environmentQuery(detail.id)
   const filter = { queryKey: detailQuery.queryKey, exact: true }
@@ -51,8 +51,11 @@ export function useEnvironmentDraft(workspaceID: string, detail: CloudEnvironmen
   const saveDraft = async () => {
     const sent = form
     const saved = await saveEnvironmentDraft(workspaceID, detail.id, base.revision, sent)
-    setForm((current) => mergeDraft(sent, current, saved.draft))
-    setBase({ revision: saved.revision, draft: saved.draft })
+    const draft = saved.draft
+    if (draft) {
+      setForm((current) => mergeDraft(sent, current, draft))
+      setBase({ revision: saved.revision, draft })
+    }
     await cacheDetail(saved, 'save')
     return saved
   }

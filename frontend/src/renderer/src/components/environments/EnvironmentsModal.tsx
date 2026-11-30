@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Plus, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { ACCESS } from '@/components/cloud/access'
+import { EnvironmentUserSecretsDialog } from '@/components/environments/EnvironmentUserSecrets'
 import { EnvironmentStatusLine } from '@/components/environments/EnvironmentStatusLine'
 import { useEnvironmentSetup } from '@/components/environments/useEnvironmentSetup'
 import { SettingsCard } from '@/components/settings/SettingsCard'
@@ -19,7 +20,7 @@ import { keys } from '@/lib/query/keys'
 function summary(environment: CloudEnvironment): string {
   return [
     environment.can_edit ? '' : environment.owner_name ?? '',
-    environment.can_edit && environment.visibility === 'org' ? ACCESS.team.label : '',
+    environment.visibility === 'org' ? ACCESS.team.label : environment.visibility === 'space' ? 'Project' : '',
     environmentSummary(environment),
   ].filter(Boolean).join(' · ')
 }
@@ -31,12 +32,16 @@ export function EnvironmentsModal({ onClose }: { onClose: () => void }) {
   const queryClient = useQueryClient()
   const toast = useToast()
   const [confirming, setConfirming] = useState('')
+  const [secretEnvironment, setSecretEnvironment] = useState<CloudEnvironment>()
   const archive = useMutation({
     mutationFn: (id: string) => archiveEnvironment(workspaceID, id),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.cloudEnvironments }),
     onError: (error) => toast(`Couldn't archive the environment: ${error.message}`, 'danger'),
   })
 
+  if (secretEnvironment) return (
+    <EnvironmentUserSecretsDialog workspaceID={workspaceID} id={secretEnvironment.id} slots={secretEnvironment.required_user_secrets ?? []} onClose={() => setSecretEnvironment(undefined)} />
+  )
   return (
     <Modal
       open
@@ -81,6 +86,9 @@ export function EnvironmentsModal({ onClose }: { onClose: () => void }) {
                     </span>
                   ) : null}
                 </button>
+                {environment.required_user_secrets?.length ? (
+                  <Button size="sm" onClick={() => setSecretEnvironment(environment)}>Personal secrets</Button>
+                ) : null}
                 {!environment.can_edit ? null : confirming === environment.id ? (
                   <>
                     <Button size="sm" variant="ghost" onClick={() => setConfirming('')}>Cancel</Button>

@@ -17,6 +17,7 @@ import { CloudACPSettings } from './CloudACPSettings'
 import { ComputerSettings } from '@/components/settings/ComputerSettings'
 import { ConnectedMachinesSettings } from '@/components/settings/ConnectedMachinesSettings'
 import { NotificationsSettings } from '@/components/settings/NotificationsSettings'
+import { isLocalBackendUrl, useConnection } from '@/lib/connection'
 import { useHasCloud, useIsCloudAdmin, useIsCloudOnly } from '@/lib/cloudSession'
 import { AdminSettings } from './admin/AdminSettings'
 import { BrowserSettings } from './BrowserSettings'
@@ -198,6 +199,8 @@ function SectionContent({
   onNavigate: (section: SettingsSection, options?: SectionNavigationOptions) => void
 }) {
   const hasCloud = useHasCloud()
+  const cloudOnly = useIsCloudOnly()
+  const localAvailable = isLocalBackendUrl(useConnection().url) && !cloudOnly
   switch (section) {
     case 'voice':
       return <VoiceSettings />
@@ -216,7 +219,12 @@ function SectionContent({
     case 'providers':
       return <AgentProvidersSettings />
     case 'agents':
-      return hasCloud ? <CloudACPSettings /> : <ACPAgentsSettings onOpenProviders={() => onNavigate('providers')} />
+      return (
+        <>
+          {hasCloud && <CloudACPSettings />}
+          {(!hasCloud || localAvailable) && <ACPAgentsSettings onOpenProviders={() => onNavigate('providers')} />}
+        </>
+      )
     case 'archived':
       return <ArchivedThreadsSettings />
     case 'personalization':

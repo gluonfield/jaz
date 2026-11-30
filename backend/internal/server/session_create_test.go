@@ -202,7 +202,7 @@ func TestCreateACPSessionFixesTheArtifactSurface(t *testing.T) {
 	}
 }
 
-func TestNativeCloudProfileIsSavedWithItsWorkspace(t *testing.T) {
+func TestCloudNativeThreadRequiresCanonicalCloudAndMatchingWorkspace(t *testing.T) {
 	root := t.TempDir()
 	store, err := sqlitestore.New(root)
 	if err != nil {
@@ -221,20 +221,12 @@ func TestNativeCloudProfileIsSavedWithItsWorkspace(t *testing.T) {
 		return rec
 	}
 	const native = `{"agent":"codex","cloud_credential_profile_id":"acp:codex"}`
-	rec := create("workspace-a", native)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("native create returned %d: %s", rec.Code, rec.Body)
+	if rec := create("workspace-a", native); rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("create without a canonical bridge returned %d: %s", rec.Code, rec.Body)
 	}
-	var created storage.Session
-	if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil {
-		t.Fatal(err)
-	}
-	saved, err := store.LoadSession(created.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if saved.Backend == "cloud" || saved.WorkspaceID != "workspace-a" || saved.RuntimeRef == nil || saved.RuntimeRef.CloudCredentialProfileID != "acp:codex" {
-		t.Fatalf("credential selection did not survive reload: %s", rec.Body)
+	sessions, err := store.ListSessions(storage.SessionFilter{WorkspaceID: "workspace-a", IncludeSourced: true})
+	if err != nil || len(sessions) != 0 {
+		t.Fatalf("failed Cloud create persisted Local sessions: %+v, %v", sessions, err)
 	}
 	cloud.active = "workspace-b"
 	if rec := create("workspace-a", native); rec.Code != http.StatusConflict {

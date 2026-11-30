@@ -42,13 +42,13 @@ func (s *Service) GetSession(ctx context.Context, id string) (storage.Session, b
 		return storage.Session{}, false, err
 	}
 	if ok {
-		return th.ToSession(), true, nil
+		return th.ToSession(), th.SourceType != storage.SourceRetiredNativeMCP, nil
 	}
 	if acc.Token == "" {
 		return storage.Session{}, false, nil
 	}
 	remote, err := s.clientFor(acc.ID).getThread(ctx, acc.BaseURL, acc.Token, id)
-	if err != nil {
+	if err != nil || remote.SourceType == storage.SourceRetiredNativeMCP {
 		return storage.Session{}, false, nil
 	}
 	remote.AccountID = acc.ID
@@ -215,13 +215,16 @@ func (s *Service) StreamEvents(ctx context.Context, threadID string, afterSeq in
 	})
 }
 
-func (s *Service) CreateTurn(ctx context.Context, threadID string, body json.RawMessage) (json.RawMessage, int, error) {
+func (s *Service) CreateTurn(ctx context.Context, workspace, threadID string, body json.RawMessage) (json.RawMessage, int, error) {
 	if err := validatePathSegment(threadID); err != nil {
 		return nil, 0, err
 	}
 	acc, gen, ok := s.activeAccountWithGen()
 	if !ok || acc.Token == "" {
 		return nil, 0, ErrNotConnected
+	}
+	if acc.ID != workspace {
+		return nil, 0, ErrWorkspaceChanged
 	}
 	raw, code, err := s.clientFor(acc.ID).doJSON(ctx, http.MethodPost, acc.BaseURL, "/v1/threads/"+url.PathEscape(threadID)+"/turns", acc.Token, body)
 	if err != nil {

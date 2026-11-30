@@ -9,10 +9,18 @@ import { keys } from '@/lib/query/keys'
 
 export function CreateProjectDialog({
   initialPath = '',
+  title = 'New project',
+  submitLabel = 'Create project',
+  subtitle = 'Jaz server',
+  onSubmit,
   onClose,
   onCreated,
 }: {
   initialPath?: string
+  title?: string
+  submitLabel?: string
+  subtitle?: string
+  onSubmit?: (path: string) => Promise<Project>
   onClose: () => void
   onCreated: (project: Project) => void
 }) {
@@ -28,9 +36,9 @@ export function CreateProjectDialog({
     retry: false,
   })
   const add = useMutation({
-    mutationFn: addProject,
+    mutationFn: (path: string) => (onSubmit ? onSubmit(path) : addProject(path)),
     onSuccess: (project) => {
-      queryClient.invalidateQueries({ queryKey: keys.projects })
+      if (!onSubmit) queryClient.invalidateQueries({ queryKey: keys.projects })
       onCreated(project)
     },
   })
@@ -65,7 +73,7 @@ export function CreateProjectDialog({
     <Modal
       open
       chromeless
-      title="New project"
+      title={title}
       size="md"
       className="h-[440px]"
       onClose={() => {
@@ -74,8 +82,8 @@ export function CreateProjectDialog({
     >
       <div className="flex h-full flex-col">
         <header className="shrink-0 px-5 py-4 pr-14">
-          <h2 className="text-sm font-semibold text-ink">New project</h2>
-          <p className="mt-0.5 text-[11px] text-ink-3">Jaz server</p>
+          <h2 className="text-sm font-semibold text-ink">{title}</h2>
+          <p className="mt-0.5 text-[11px] text-ink-3">{subtitle}</p>
         </header>
         <fieldset disabled={busy} className="flex min-h-0 min-w-0 flex-1 flex-col">
           <form
@@ -194,7 +202,7 @@ export function CreateProjectDialog({
               disabled={!canChoose || folderName !== null}
               onClick={() => add.mutate(currentPath)}
             >
-              {add.isPending ? 'Creating…' : 'Create project'}
+              {add.isPending ? (onSubmit ? 'Saving…' : 'Creating…') : submitLabel}
             </Button>
           </div>
         </footer>

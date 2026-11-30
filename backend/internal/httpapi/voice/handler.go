@@ -13,16 +13,33 @@ import (
 	"github.com/wins/jaz/backend/internal/voice/live"
 )
 
+type CloudProxy interface {
+	ProxyActiveWorkspace(http.ResponseWriter, *http.Request) bool
+}
+
 type Handler struct {
 	service    *live.Service
 	transcript *live.Transcript
+	cloud      CloudProxy
 }
 
 func NewHandler(service *live.Service, transcript *live.Transcript) *Handler {
 	return &Handler{service: service, transcript: transcript}
 }
 
+func (h *Handler) WithCloud(cloud CloudProxy) *Handler {
+	h.cloud = cloud
+	return h
+}
+
+func (h *Handler) proxyCloud(w http.ResponseWriter, r *http.Request) bool {
+	return h.cloud != nil && h.cloud.ProxyActiveWorkspace(w, r)
+}
+
 func (h *Handler) Settings(w http.ResponseWriter, r *http.Request) {
+	if h.proxyCloud(w, r) {
+		return
+	}
 	started := time.Now()
 	var status live.Status
 	var err error
@@ -45,6 +62,9 @@ func (h *Handler) Settings(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) Connect(w http.ResponseWriter, r *http.Request) {
+	if h.proxyCloud(w, r) {
+		return
+	}
 	var input struct {
 		SDP       string `json:"sdp"`
 		Context   string `json:"context"`
@@ -68,6 +88,9 @@ func (h *Handler) Connect(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) Prewarm(w http.ResponseWriter, r *http.Request) {
+	if h.proxyCloud(w, r) {
+		return
+	}
 	settings, err := h.service.Prewarm(r.Context())
 	writeVoiceHeaders(w, settings.Provider, settings.Voice)
 	if err != nil {
@@ -87,12 +110,15 @@ func writeVoiceHeaders(w http.ResponseWriter, provider, voice string) {
 }
 
 func (h *Handler) Transcript(w http.ResponseWriter, r *http.Request) {
+	if h.proxyCloud(w, r) {
+		return
+	}
 	var messages []sessionevents.VoiceMessage
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 256<<10)).Decode(&messages); err != nil {
 		httpapi.WriteError(w, http.StatusBadRequest, err)
 		return
 	}
-	if err := h.transcript.Append(r.PathValue("session"), messages); err != nil {
+	if err := h.transcript.Append(sessionOrThreadID(r), messages); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -100,16 +126,26 @@ func (h *Handler) Transcript(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) Diagnostics(w http.ResponseWriter, r *http.Request) {
+	if h.proxyCloud(w, r) {
+		return
+	}
 	var records []live.Diagnostic
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 256<<10)).Decode(&records); err != nil {
 		httpapi.WriteError(w, http.StatusBadRequest, err)
 		return
 	}
-	if err := h.transcript.Record(r.PathValue("session"), records); err != nil {
+	if err := h.transcript.Record(sessionOrThreadID(r), records); err != nil {
 		writeError(w, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func sessionOrThreadID(r *http.Request) string {
+	if id := r.PathValue("session"); id != "" {
+		return id
+	}
+	return r.PathValue("id")
 }
 
 func writeError(w http.ResponseWriter, err error) {

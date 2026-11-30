@@ -3,7 +3,6 @@ import { useState } from 'react'
 import { ModelSelect } from '@/components/session/ModelSelect'
 import { acpAgentChecking, enabledACPAgents, enabledACPAgentsChecking, runtimeModelState } from '@/lib/agentRuntimes'
 import { agentLabel } from '@/lib/agentLabel'
-import { cloudACPProfilesQuery } from '@/lib/api/cloudACP'
 import { cloudProfileToAgentOption, resolveCloudProfileModel } from '@/lib/api/cloudThreads'
 import { useCloudModelProfilesQuery } from '@/lib/hooks/useCloudCatalogQueries'
 import type { CreateSessionInput } from '@/lib/api/sessions'
@@ -30,21 +29,11 @@ export function useNewThreadControls(targetLocation?: 'local' | 'cloud') {
   const cloudOnly = useIsCloudOnly()
   const cloudTarget = cloudOnly || targetLocation === 'cloud'
   const mixed = !cloudTarget && cloud.active
-  const { account, workspaceID } = useCloudCatalogScope()
+  const { workspaceID } = useCloudCatalogScope()
   const localQuery = useQuery({ ...agentSettingsQuery, enabled: !cloudTarget })
   const cloudQuery = useQuery({ ...useCloudModelProfilesQuery(), enabled: cloud.active })
-  const { data: legacyAntigravity } = useQuery({
-    ...cloudACPProfilesQuery(account, workspaceID),
-    enabled: mixed && cloudQuery.data?.some((profile) => profile.scope === 'user' && profile.profile_id === 'acp:antigravity') === true,
-    select: ({ profiles, supported_agents }) =>
-      supported_agents.some((spec) => spec.agent === 'antigravity' && spec.credential_kind === 'api_key') &&
-      profiles.some((profile) => profile.agent === 'antigravity' && profile.credential_kind === 'api_key'),
-  })
   const agentSettings = cloudTarget ? undefined : localQuery.data
-  const cloudProfiles = cloud.active ? (cloudQuery.data ?? []).filter((profile) =>
-    cloudTarget || (profile.scope === 'user' && profile.profile_id === `acp:${profile.agent}` &&
-      (profile.agent !== 'antigravity' || legacyAntigravity)),
-  ) : []
+  const cloudProfiles = cloud.active ? cloudQuery.data ?? [] : []
 
   const runtimeKey = cloudTarget ? NEW_SESSION_CLOUD_PROFILE_KEY : mixed ? NEW_SESSION_WORKSPACE_AGENT_KEY : NEW_SESSION_AGENT_KEY
   const [runtimes, setRuntimes] = useState(() => Object.fromEntries(
@@ -127,6 +116,7 @@ export function useNewThreadControls(targetLocation?: 'local' | 'cloud') {
     agentItems,
     activeAgentLabel,
     isCloudTarget: cloudTarget,
+    usesCloudModel: Boolean(activeCloudProfile),
     runtimeReady,
     runtimeAvailable,
     runtimeChecking,
@@ -158,22 +148,20 @@ export function useNewThreadControls(targetLocation?: 'local' | 'cloud') {
       ...(title ? { title } : {}),
       runtime: 'acp',
       agent: activeCloudProfile?.agent || runtime,
-      ...(cloudTarget
-        ? { backend: 'cloud' as const }
-        : {
-            directory: extra.directory,
-            worktree: extra.worktree,
-            ...(extra.canvas ? { artifact_surface: 'canvas' as const } : {}),
-          }),
+      ...(activeCloudProfile ? {
+        backend: 'cloud' as const,
+        model_profile_id: activeCloudProfile.profile_id,
+        model_provider: activeCloudProfile.provider,
+      } : {
+        ...(mixed ? { execution_mode: 'local_acp' as const } : {}),
+        ...(usesProvider && provider ? { model_provider: provider } : {}),
+      }),
+      ...(!cloudTarget ? {
+        directory: extra.directory,
+        worktree: extra.worktree,
+        ...(extra.canvas ? { artifact_surface: 'canvas' as const } : {}),
+      } : {}),
       ...(workspaceID ? { cloud_workspace_id: workspaceID } : {}),
-      ...(cloudTarget && activeCloudProfile
-        ? {
-            model_profile_id: activeCloudProfile.profile_id,
-            model_provider: activeCloudProfile.provider,
-          }
-        : activeCloudProfile
-          ? { cloud_credential_profile_id: activeCloudProfile.profile_id }
-          : usesProvider && provider ? { model_provider: provider } : {}),
       ...(selectedModel ? { model: selectedModel } : {}),
       ...(effort ? { reasoning_effort: effort } : {}),
       ...(fastModeConfigID && selection?.fastMode !== undefined

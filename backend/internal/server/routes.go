@@ -4,7 +4,9 @@ import (
 	"net/http"
 
 	"github.com/wins/jaz/backend/internal/api"
+	"github.com/wins/jaz/backend/internal/cloudsync"
 	"github.com/wins/jaz/backend/internal/serverconfig"
+	"github.com/wins/jaz/backend/internal/storage"
 )
 
 func (s *Server) Handler() http.Handler {
@@ -35,11 +37,23 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/acp/agents/{agent}/auth/disconnect", s.handleDisconnectACPAuth)
 	mux.HandleFunc("GET /v1/acp/auth-logins/", s.handleGetACPAuthLogin)
 	mux.HandleFunc("POST /v1/acp/auth-logins/{id}/input", s.handleACPAuthLoginInput)
-	mux.Handle("GET /v1/search/threads", api.NewThreadSearchHandler(s.Threads))
+	searchHandler := api.NewThreadSearchHandler(s.Threads)
+	mux.HandleFunc("GET /v1/search/threads", func(w http.ResponseWriter, r *http.Request) {
+		if s.proxyCloud(w, r) {
+			return
+		}
+		if s.activeWorkspaceID() != storage.LocalWorkspaceID {
+			writeError(w, http.StatusServiceUnavailable, cloudsync.ErrNotConnected)
+			return
+		}
+		searchHandler.ServeHTTP(w, r)
+	})
 	mux.HandleFunc("GET /v1/projects", s.handleListProjects)
 	mux.HandleFunc("POST /v1/projects", s.handleCreateProject)
 	mux.HandleFunc("DELETE /v1/projects", s.handleDeleteProject)
 	mux.HandleFunc("PUT /v1/projects/order", s.handleReorderProjects)
+	mux.HandleFunc("GET /v1/cloud/space-folders", s.handleSpaceFolders)
+	mux.HandleFunc("PUT /v1/cloud/space-folders", s.handleSpaceFolders)
 	mux.HandleFunc("GET /v1/filesystem/dirs", s.handleListFilesystemDirs)
 	mux.HandleFunc("GET /v1/workspace/files", s.handleListWorkspaceFiles)
 	mux.HandleFunc("GET /v1/skills", s.handleListSkills)

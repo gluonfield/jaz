@@ -54,6 +54,7 @@ func (s *Server) handleCloudSessionAction(w http.ResponseWriter, r *http.Request
 			cloudapi.WriteError(w, err)
 			return
 		}
+		s.cancelCloudLocalTurn(session.WorkspaceID, session.ID)
 		cloudapi.WriteRawJSON(w, status, raw)
 		return
 	default:

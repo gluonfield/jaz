@@ -1,5 +1,5 @@
 import { queryOptions, type QueryClient } from '@tanstack/react-query'
-import { get, request } from '@/lib/api/client'
+import { ApiError, get, request } from '@/lib/api/client'
 import { cloudWorkspaceHeaders } from '@/lib/api/cloudScope'
 import type { CloudGitRepoSpec } from '@/lib/api/cloudThreadRepos'
 import type { CloudThread } from '@/lib/api/cloudThreads'
@@ -8,7 +8,7 @@ import { keys } from '@/lib/query/keys'
 
 export const ENVIRONMENT_SETUP_SOURCE = 'cloud_environment_setup'
 
-export type EnvironmentVisibility = 'only_me' | 'org'
+export type EnvironmentVisibility = 'only_me' | 'space' | 'org'
 export type EgressCeiling = 'no_internet' | 'allowlist' | 'full'
 
 export interface EnvironmentEgress {
@@ -27,6 +27,19 @@ export interface EnvironmentHTTPSecret {
   has_value?: boolean
 }
 
+export interface EnvironmentUserSecret {
+  id: string
+  name?: string
+  description?: string
+  host: string
+  header: string
+  header_prefix?: string
+  path_prefix?: string
+  methods?: string[]
+  configured?: boolean
+  vault_item_id?: string
+}
+
 export interface EnvironmentVariable {
   name: string
   value: string
@@ -42,6 +55,8 @@ export interface EnvironmentDraft {
   http_secrets: EnvironmentHTTPSecret[]
   env_vars: EnvironmentVariable[]
   visibility: EnvironmentVisibility
+  space_id?: string
+  required_user_secrets?: EnvironmentUserSecret[]
   oidc_connection_ids: string[]
 }
 
@@ -72,11 +87,15 @@ export interface CloudEnvironment {
   name: string
   description?: string
   visibility: EnvironmentVisibility
+  space_id?: string
+  required_user_secrets?: EnvironmentUserSecret[]
   owner_user_id: string
   owner_name?: string
   can_edit: boolean
   published_version?: number
   repos: CloudGitRepoSpec[]
+  allows_repo_selection?: boolean
+  missing_user_secrets?: string[]
   publish?: EnvironmentPublish
   disabled?: boolean
   updated_at: string
@@ -91,7 +110,7 @@ export interface EnvironmentOIDCConnection {
 // The owner's view: the mutable draft and everything the editor shows.
 export interface CloudEnvironmentDetail extends CloudEnvironment {
   revision: number
-  draft: EnvironmentDraft
+  draft?: EnvironmentDraft
   test?: EnvironmentTest
   egress_ceiling: EgressCeiling
   package_manager_domains: string[]
@@ -133,14 +152,18 @@ export function syncPublishedEnvironment(client: QueryClient, detail: CloudEnvir
   const current = catalog.find((entry) => entry.id === detail.id)
   if (current?.published_version !== undefined && current.published_version >= publish.version) return
 
-  const { id, name, description, visibility, owner_user_id, owner_name, can_edit, disabled, repos, updated_at } = detail
+  const {
+    id, name, description, visibility, space_id, owner_user_id, owner_name, can_edit, disabled, repos,
+    allows_repo_selection, required_user_secrets, missing_user_secrets, updated_at,
+  } = detail
   const published: CloudEnvironment = {
-    id, name, description, visibility, owner_user_id, owner_name, can_edit, disabled, repos, updated_at,
+    id, name, description, visibility, space_id, owner_user_id, owner_name, can_edit, disabled, repos,
+    allows_repo_selection, required_user_secrets, missing_user_secrets, updated_at,
     published_version: publish.version, publish,
   }
   // Hold off older list reads so New Chat can use the confirmed publication immediately.
   void client.cancelQueries({ queryKey, exact: true })
-  client.setQueryData(queryKey, current ? catalog.map((entry) => entry.id === id ? published : entry) : [...catalog, published])
+  client.setQueryData(queryKey, current ? catalog.map((entry) => entry.id === detail.id ? published : entry) : [...catalog, published])
   void client.fetchQuery({ ...environmentsQuery, staleTime: 0 }).catch(() => {})
 }
 
@@ -197,4 +220,21 @@ export interface EnvironmentSetupModel {
 // first use and starts the setup agent's opening turn with `model`.
 export function openEnvironmentSetup(workspaceID: string, id: string, model: EnvironmentSetupModel) {
   return write<CloudThread>(workspaceID, 'POST', path(id, '/setup-session'), model)
+}
+
+
+export function setEnvironmentUserSecret(workspaceID: string, id: string, slot: string, value: string) {
+  return write<unknown>(workspaceID, 'PUT', path(id, `/user-secrets/${encodeURIComponent(slot)}`), { value })
+}
+
+export function deleteEnvironmentUserSecret(workspaceID: string, id: string, slot: string) {
+  return write<void>(workspaceID, 'DELETE', path(id, `/user-secrets/${encodeURIComponent(slot)}`))
+}
+
+export function missingEnvironmentSecrets(error: unknown): { id: string; slots: EnvironmentUserSecret[] } | undefined {
+  if (!(error instanceof ApiError) || error.status !== 428) return
+  const body = error.body as { code?: string; environment_id?: string; missing_user_secrets?: EnvironmentUserSecret[] } | undefined
+  if (body?.code === 'missing_user_secrets' && body.environment_id && body.missing_user_secrets?.length) {
+    return { id: body.environment_id, slots: body.missing_user_secrets }
+  }
 }

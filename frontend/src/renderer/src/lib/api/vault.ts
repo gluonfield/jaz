@@ -8,7 +8,7 @@ export type VaultKind = 'login' | 'card' | 'identity'
 
 export interface VaultItem {
   id: string
-  kind: VaultKind
+  kind: VaultKind | 'secret'
   label: string
   origins?: string[]
   username?: string

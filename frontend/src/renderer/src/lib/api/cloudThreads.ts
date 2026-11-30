@@ -85,6 +85,8 @@ export interface CreateCloudTurnInput {
   model_profile_id?: string
   executor_target?: string
   require_sandbox?: boolean
+  plan_requested?: boolean
+  goal_requested?: boolean
   uploads?: Attachment[]
   contexts?: MessageContextInput[]
   signal?: AbortSignal

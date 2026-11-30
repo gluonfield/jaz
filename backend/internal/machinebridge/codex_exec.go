@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -98,6 +99,10 @@ func (l *CodexExecLauncher) Start(ctx context.Context, req ExecStartRequest) (Ex
 	if err != nil {
 		return ExecStartResponse{}, err
 	}
+	execDir, err := resolveExecCwd(grantRoot, req.Cwd)
+	if err != nil {
+		return ExecStartResponse{}, err
+	}
 
 	l.mu.Lock()
 	if l.closed {
@@ -135,7 +140,7 @@ func (l *CodexExecLauncher) Start(ctx context.Context, req ExecStartRequest) (Ex
 	}
 
 	cmd := exec.Command(binaryPath, args...)
-	cmd.Dir = grantRoot
+	cmd.Dir = execDir
 	cmd.Env = filteredExecEnv(os.Environ())
 	configureExecProcessGroup(cmd)
 	stdout, err := cmd.StdoutPipe()
@@ -231,7 +236,38 @@ func (l *CodexExecLauncher) Start(ctx context.Context, req ExecStartRequest) (Ex
 		SessionID: sessionID,
 		Endpoint:  endpoint,
 		AuthToken: authToken,
+		Cwd:       execDir,
 	}, nil
+}
+
+func resolveExecCwd(grantRoot, rawCwd string) (string, error) {
+	cwd := strings.TrimSpace(rawCwd)
+	if cwd == "" {
+		return grantRoot, nil
+	}
+	if strings.ContainsRune(cwd, '\x00') {
+		return "", fmt.Errorf("%w: invalid cwd", ErrInvalidRequest)
+	}
+	candidate := cwd
+	if !filepath.IsAbs(candidate) {
+		candidate = filepath.Join(grantRoot, candidate)
+	}
+	realCandidate, err := filepath.EvalSymlinks(filepath.Clean(candidate))
+	if err != nil {
+		return "", fmt.Errorf("%w: cwd not found: %v", ErrNotFound, err)
+	}
+	info, err := os.Stat(realCandidate)
+	if err != nil {
+		return "", fmt.Errorf("%w: stat cwd: %v", ErrInvalidRequest, err)
+	}
+	if !info.IsDir() {
+		return "", fmt.Errorf("%w: cwd is not a directory", ErrInvalidRequest)
+	}
+	rel, err := filepath.Rel(grantRoot, realCandidate)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return "", fmt.Errorf("%w: cwd escapes folder grant", ErrPathOutsideGrant)
+	}
+	return realCandidate, nil
 }
 
 func (l *CodexExecLauncher) Stop(ctx context.Context, req ExecStopRequest) error {

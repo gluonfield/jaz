@@ -26,6 +26,10 @@ type CreateRequest struct {
 	SpaceID                  string                        `json:"space_id,omitempty"`
 	MachineID                string                        `json:"machine_id,omitempty"`
 	ExecutorTarget           string                        `json:"executor_target,omitempty"`
+	DeviceGrantID            string                        `json:"device_grant_id,omitempty"`
+	DeviceCwd                string                        `json:"device_cwd,omitempty"`
+	PersonalSourcesEnabled   bool                          `json:"personal_sources_enabled,omitempty"`
+	ExecutionMode            string                        `json:"execution_mode,omitempty"`
 	EnvironmentID            string                        `json:"environment_id,omitempty"`
 	GitRepo                  string                        `json:"git_repo,omitempty"`
 	GitBaseBranch            string                        `json:"git_base_branch,omitempty"`
@@ -33,10 +37,7 @@ type CreateRequest struct {
 	GitRepos                 []cloudsync.ThreadGitRepoSpec `json:"git_repos,omitzero"`
 }
 
-type InlineImage struct {
-	MediaType string `json:"media_type,omitempty"`
-	Base64    []byte `json:"base64,omitempty"`
-}
+type InlineImage = cloudsync.LocalTurnImage
 
 type ThreadPrompt struct {
 	Text           string                   `json:"text"`
@@ -50,11 +51,12 @@ type ThreadPrompt struct {
 
 type ThreadCreateRequest struct {
 	CreateRequest
-	SourceType      string        `json:"source_type,omitempty"`
-	SourceID        string        `json:"source_id,omitempty"`
-	InitialMessage  *ThreadPrompt `json:"initial_message,omitempty"`
-	IdempotencyKey  *string       `json:"idempotency_key,omitempty"`
-	ClientMessageID *string       `json:"client_message_id,omitempty"`
+	ConfigOptions   map[string]string `json:"config_options,omitempty"`
+	SourceType      string            `json:"source_type,omitempty"`
+	SourceID        string            `json:"source_id,omitempty"`
+	InitialMessage  *ThreadPrompt     `json:"initial_message,omitempty"`
+	IdempotencyKey  *string           `json:"idempotency_key,omitempty"`
+	ClientMessageID *string           `json:"client_message_id,omitempty"`
 }
 
 // A Local request can also carry the settings needed to start a native agent.
@@ -63,8 +65,9 @@ func CloudThreadCreateBody(raw json.RawMessage) json.RawMessage {
 	_ = json.Unmarshal(raw, &fields)
 	body := make(map[string]json.RawMessage)
 	for _, key := range []string{
-		"title", "space_id", "model_profile_id", "model", "reasoning_effort", "source_type", "source_id",
-		"executor_target", "machine_id", "environment_id", "git_repos", "git_repo", "git_base_branch", "git_branch",
+		"title", "space_id", "agent", "model_profile_id", "model", "reasoning_effort", "source_type", "source_id",
+		"executor_target", "machine_id", "device_grant_id", "device_cwd", "personal_sources_enabled",
+		"environment_id", "git_repos", "git_repo", "git_base_branch", "git_branch",
 		"initial_message", "idempotency_key", "client_message_id",
 	} {
 		if value, ok := fields[key]; ok {

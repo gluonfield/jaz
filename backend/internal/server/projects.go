@@ -36,6 +36,10 @@ type filesystemDir struct {
 }
 
 func (s *Server) handleListProjects(w http.ResponseWriter, r *http.Request) {
+	if s.activeWorkspaceID() != storage.LocalWorkspaceID {
+		writeJSON(w, http.StatusOK, map[string]any{"projects": []project{}})
+		return
+	}
 	paths, err := s.loadProjectPaths()
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err)
@@ -45,6 +49,10 @@ func (s *Server) handleListProjects(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleCreateProject(w http.ResponseWriter, r *http.Request) {
+	if s.activeWorkspaceID() != storage.LocalWorkspaceID {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("Cloud workspaces use Cloud Spaces for projects; use space folder bindings for local folders"))
+		return
+	}
 	var req struct {
 		Path string `json:"path"`
 	}
@@ -82,6 +90,10 @@ func (s *Server) handleCreateProject(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleDeleteProject(w http.ResponseWriter, r *http.Request) {
+	if s.activeWorkspaceID() != storage.LocalWorkspaceID {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("Cloud workspaces use Cloud Spaces for projects"))
+		return
+	}
 	path := strings.TrimSpace(r.URL.Query().Get("path"))
 	if path == "" {
 		writeError(w, http.StatusBadRequest, fmt.Errorf("path is required"))
@@ -106,6 +118,10 @@ func (s *Server) handleDeleteProject(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleReorderProjects(w http.ResponseWriter, r *http.Request) {
+	if s.activeWorkspaceID() != storage.LocalWorkspaceID {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("Cloud workspaces use Cloud Spaces for projects"))
+		return
+	}
 	var req struct {
 		Paths []string `json:"paths"`
 	}
@@ -265,16 +281,8 @@ func (s *Server) resolveWorkspaceFileRoot(path string) (string, error) {
 	return cleanExistingDir(abs)
 }
 
-func (s *Server) projectSettingKey() string {
-	ws := s.activeWorkspaceID()
-	if ws != storage.LocalWorkspaceID {
-		return projectSettingKey + ":" + ws
-	}
-	return projectSettingKey
-}
-
 func (s *Server) loadProjectPaths() ([]string, error) {
-	setting, err := s.Store.LoadSetting(projectSettingNamespace, s.projectSettingKey())
+	setting, err := s.Store.LoadSetting(projectSettingNamespace, projectSettingKey)
 	if err != nil {
 		if errors.Is(err, storage.ErrSettingNotFound) {
 			return nil, nil
@@ -293,7 +301,7 @@ func (s *Server) saveProjectPaths(paths []string) error {
 	if err != nil {
 		return err
 	}
-	_, err = s.Store.SaveSetting(projectSettingNamespace, s.projectSettingKey(), data)
+	_, err = s.Store.SaveSetting(projectSettingNamespace, projectSettingKey, data)
 	return err
 }
 

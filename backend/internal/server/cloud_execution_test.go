@@ -1,0 +1,183 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/wins/jaz/backend/internal/acp"
+	"github.com/wins/jaz/backend/internal/agent"
+	"github.com/wins/jaz/backend/internal/cloudsync"
+	"github.com/wins/jaz/backend/internal/sessionlock"
+	"github.com/wins/jaz/backend/internal/storage"
+	sqlitestore "github.com/wins/jaz/backend/internal/storage/sqlite"
+)
+
+type cloudFixtureAgent struct {
+	canceled chan struct{}
+}
+
+func (f cloudFixtureAgent) Run(ctx context.Context, req acp.LocalAgentRequest) <-chan agent.StreamEvent {
+	events := make(chan agent.StreamEvent, 3)
+	events <- agent.StreamEvent{Type: agent.StreamReasoning, Reasoning: "Fixture reasoning"}
+	events <- agent.StreamEvent{Type: agent.StreamDelta, Delta: "Answer to " + req.Message}
+	if req.Message == "fence" {
+		go func() {
+			<-ctx.Done()
+			close(f.canceled)
+			close(events)
+		}()
+	} else {
+		events <- agent.StreamEvent{Type: agent.StreamDone}
+		close(events)
+	}
+	return events
+}
+
+func TestCloudDesktopExecutionUsesCanonicalThreadAndTurn(t *testing.T) {
+	const workspace = "cloud-workspace"
+	const remoteThread = "cloud-native"
+	const nativePath = "/v1/threads/" + remoteThread
+	store, err := sqlitestore.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	reply := make(chan cloudsync.CompleteLocalTurnRequest, 1)
+	events := make(chan cloudsync.AppendLocalTurnEventsRequest, 5)
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer fixture" {
+			t.Error("Cloud request did not use workspace credentials")
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		switch r.URL.Path {
+		case "/v1/threads":
+			var create map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&create)
+			if create["space_id"] != "project-1" || create["directory"] != nil {
+				t.Errorf("canonical create = %v", create)
+			}
+			id := remoteThread
+			if create["executor_target"] == "device:machine-1" {
+				id = "cloud-device"
+			} else if create["initial_message"] != nil {
+				t.Errorf("native opening was sent to the Cloud harness: %v", create)
+			}
+			writeJSON(w, http.StatusCreated, map[string]any{"id": id, "run_id": "run-1", "status": "idle"})
+		case nativePath + "/local-turns":
+			var input cloudsync.StartLocalTurnRequest
+			_ = json.NewDecoder(r.Body).Decode(&input)
+			if input.Agent != "fixture" || input.Text == "" {
+				t.Errorf("local turn input = %+v", input)
+			}
+			writeJSON(w, http.StatusCreated, map[string]any{
+				"turn":       map[string]any{"id": input.Text, "thread_id": remoteThread, "turn_epoch": 9},
+				"turn_epoch": 9, "run_id": "run-1",
+			})
+		case nativePath + "/local-turns/opening/events":
+			var batch cloudsync.AppendLocalTurnEventsRequest
+			_ = json.NewDecoder(r.Body).Decode(&batch)
+			events <- batch
+			writeJSON(w, http.StatusCreated, map[string]any{"last_seq": 4})
+		case nativePath + "/local-turns/opening/complete":
+			var result cloudsync.CompleteLocalTurnRequest
+			_ = json.NewDecoder(r.Body).Decode(&result)
+			reply <- result
+			writeJSON(w, http.StatusOK, map[string]any{"thread": map[string]any{"id": remoteThread, "run_id": "run-1", "status": "idle"}})
+		case nativePath + "/local-turns/fence/events":
+			writeJSON(w, http.StatusConflict, map[string]any{"error": "local turn is no longer active", "code": "turn_fenced"})
+		case "/v1/threads/cloud-device/turns":
+			var in map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&in)
+			if in["executor_target"] != "device:machine-1" || in["device_grant_id"] != "grant-1" || in["device_cwd"] == "" {
+				t.Errorf("device turn lost its execution binding: %v", in)
+			}
+			writeJSON(w, http.StatusCreated, map[string]any{"turn": map[string]string{"id": "device-turn"}})
+		default:
+			if r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/v1/threads/") {
+				http.NotFound(w, r)
+				return
+			}
+			t.Errorf("unexpected Cloud request %s %s", r.Method, r.URL.Path)
+			http.NotFound(w, r)
+		}
+	}))
+	defer upstream.Close()
+	if err := store.SaveCloudAccount(t.Context(), storage.CloudAccount{ID: workspace, BaseURL: upstream.URL, Token: "fixture"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.ApplyCloudWorkspaceChange(t.Context(), storage.CloudWorkspaceChange{ActiveID: workspace}); err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	manager := acp.NewManager(store, acp.Config{
+		Root: root, Workspace: filepath.Join(root, "workspace"),
+		Agents: map[string]acp.AgentConfig{"fixture": {Local: true}},
+	}, nil)
+	defer manager.Close()
+	fixture := cloudFixtureAgent{canceled: make(chan struct{})}
+	manager.RegisterLocalAgent("fixture", fixture)
+	server := &Server{Store: store, ACP: manager, Cloud: cloudsync.New(store, nil), Locks: sessionlock.New()}
+	manager.TurnFinished = server.HandleACPTurnFinished
+	handler := server.Handler()
+	request := func(method, route, body string, status int) string {
+		t.Helper()
+		req := httptest.NewRequestWithContext(t.Context(), method, route, strings.NewReader(body))
+		req.Header.Set("X-Jaz-Cloud-Workspace", workspace)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != status {
+			t.Fatalf("%s %s = %d %s, want %d", method, route, rec.Code, rec.Body, status)
+		}
+		return rec.Body.String()
+	}
+	out := request(http.MethodPost, "/v1/threads", `{"agent":"fixture","space_id":"project-1","execution_mode":"local_acp","initial_message":{"text":"opening"}}`, http.StatusCreated)
+	if !strings.Contains(out, `"id":"cloud-native"`) || !strings.Contains(out, `"opening_turn_id":"opening"`) {
+		t.Fatalf("missing canonical opening identifiers: %s", out)
+	}
+	select {
+	case complete := <-reply:
+		if complete.Status != "completed" || complete.TurnEpoch != 9 || !strings.Contains(complete.AssistantText, "Answer to opening") {
+			t.Fatalf("completion = %+v", complete)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("native turn did not complete in Cloud")
+	}
+	var thought, answer bool
+	for len(events) > 0 {
+		batch := <-events
+		if batch.TurnEpoch != 9 {
+			t.Fatalf("event batch epoch = %d", batch.TurnEpoch)
+		}
+		for _, ev := range batch.Events {
+			thought = thought || ev.Type == "thinking_delta" && strings.Contains(string(ev.Payload), "Fixture reasoning")
+			answer = answer || ev.Type == "assistant_delta" && strings.Contains(string(ev.Payload), "Answer to opening")
+		}
+	}
+	if !thought || !answer {
+		t.Fatalf("Cloud transcript missed native events, reasoning=%t answer=%t", thought, answer)
+	}
+	runner, err := server.findCloudLocalRunner(workspace, remoteThread)
+	if err != nil || runner.ID == "" {
+		t.Fatal("native runtime did not save resumable execution state")
+	}
+	request(http.MethodGet, "/v1/sessions/"+runner.ID, "", http.StatusNotFound)
+	request(http.MethodPost, nativePath+"/turns", `{"text":"fence"}`, http.StatusCreated)
+	select {
+	case <-fixture.canceled:
+	case <-time.After(5 * time.Second):
+		t.Fatal("turn_fenced did not cancel the native run")
+	}
+	deviceCreate, _ := json.Marshal(map[string]any{
+		"backend": "cloud", "space_id": "project-1", "model_profile_id": "fixture", "executor_target": "device:machine-1",
+		"device_grant_id": "grant-1", "directory": root,
+	})
+	request(http.MethodPost, "/v1/threads", string(deviceCreate), http.StatusCreated)
+	request(http.MethodPost, "/v1/threads/cloud-device/turns", `{"text":"use the folder"}`, http.StatusCreated)
+}

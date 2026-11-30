@@ -96,7 +96,7 @@ func (h *MessagesHandler) serveHistory(w http.ResponseWriter, r *http.Request, c
 		return
 	}
 	view, err := h.service.Load(r.Context(), sessionID, request)
-	if err == nil && h.cloud != nil && storage.NormalizeWorkspaceID(view.Session.WorkspaceID) != storage.NormalizeWorkspaceID(h.cloud.ActiveWorkspaceID()) {
+	if err == nil && h.cloud != nil && (h.cloud.ActiveWorkspaceID() != storage.LocalWorkspaceID || storage.NormalizeWorkspaceID(view.Session.WorkspaceID) != storage.LocalWorkspaceID) {
 		err = storage.ErrSessionNotFound
 	}
 	if err != nil {

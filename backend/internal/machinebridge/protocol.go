@@ -272,6 +272,7 @@ type DeviceCommitResponse struct {
 type ExecStartRequest struct {
 	GrantID      string   `json:"grant_id"`
 	RunID        string   `json:"run_id"`
+	Cwd          string   `json:"cwd,omitempty"`
 	ReadOnlyDirs []string `json:"read_only_dirs,omitempty"`
 }
 
@@ -279,6 +280,7 @@ type ExecStartResponse struct {
 	SessionID string `json:"session_id"`
 	Endpoint  string `json:"endpoint"`
 	AuthToken string `json:"auth_token,omitempty"`
+	Cwd       string `json:"cwd,omitempty"`
 }
 
 type ExecStopRequest struct {

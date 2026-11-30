@@ -9,7 +9,8 @@ export const DEFAULT_ENVIRONMENT_NAME = 'Default environment'
 
 // An Only me environment runs only in its owner's private threads, which
 // includes a private Project.
-export function environmentFitsSpace(environment: CloudEnvironment, space?: Pick<CloudSpace, 'visibility'>): boolean {
+export function environmentFitsSpace(environment: CloudEnvironment, space?: Pick<CloudSpace, 'visibility'> & Partial<Pick<CloudSpace, 'id'>>): boolean {
+  if (environment.visibility === 'space') return Boolean(space?.id && space.id === environment.space_id)
   return environment.visibility === 'org' || !space || space.visibility === 'private'
 }
 
@@ -27,8 +28,7 @@ export interface ThreadEnvironment {
   environment?: CloudEnvironment
   // What a new thread sends; absent lets the server resolve Project, then Default.
   requestId?: string
-  // The thread names its own repositories, which only Default allows. False
-  // too while a Project's environment is unknown here and the server resolves it.
+  // Environments without pinned repositories can use thread-level repositories.
   picksRepos: boolean
 }
 
@@ -42,10 +42,10 @@ export function resolveThreadEnvironment(
 ): ThreadEnvironment {
   const usable = startableEnvironments(environments).filter((environment) => environmentFitsSpace(environment, space))
   const chosen = usable.find((environment) => environment.id === chosenId)
-  if (chosen) return { environment: chosen, requestId: chosen.id, picksRepos: false }
+  if (chosen) return { environment: chosen, requestId: chosen.id, picksRepos: chosen.allows_repo_selection ?? false }
   if (chosenId === DEFAULT_ENVIRONMENT_ID) return { requestId: DEFAULT_ENVIRONMENT_ID, picksRepos: true }
   const project = usable.find((environment) => environment.id === space?.default_environment_id)
-  if (project) return { environment: project, picksRepos: false }
+  if (project) return { environment: project, picksRepos: project.allows_repo_selection ?? false }
   return { picksRepos: !space?.default_environment_id }
 }
 

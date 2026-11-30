@@ -1,0 +1,104 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+
+	"github.com/wins/jaz/backend/internal/gitinfo"
+	"github.com/wins/jaz/backend/internal/httpapi/sessions"
+	"github.com/wins/jaz/backend/internal/storage"
+)
+
+type cloudDeviceExecution struct {
+	Target  string `json:"executor_target"`
+	GrantID string `json:"device_grant_id,omitempty"`
+	Cwd     string `json:"device_cwd,omitempty"`
+}
+
+func (s *Server) createCloudDeviceThread(ctx context.Context, bridge cloudThreadCreator, workspace string, req sessions.ThreadCreateRequest, raw json.RawMessage) (json.RawMessage, int, error) {
+	if req.Directory != "" || req.Worktree {
+		dir, err := cleanExistingDir(req.Directory)
+		if err != nil {
+			return nil, 0, err
+		}
+		req.Directory = dir
+	}
+	data := sessions.CloudThreadCreateBody(raw)
+	target := firstNonEmpty(req.ExecutorTarget, req.MachineID)
+	result, status, err := bridge.CreateCanonicalThread(ctx, workspace, target, data)
+	if err != nil {
+		return nil, status, err
+	}
+	id, err := canonicalCloudID(result)
+	if err != nil {
+		return nil, 0, err
+	}
+	unlock := s.lockSession(id)
+	defer unlock()
+	exec, err := s.loadCloudDeviceExecution(workspace, id)
+	if err != nil || exec.Target != "" {
+		return result, status, err
+	}
+	exec = cloudDeviceExecution{Target: target, GrantID: req.DeviceGrantID, Cwd: req.Directory}
+	if req.Worktree {
+		slug := "cloud-" + id
+		exec.Cwd = filepath.Join(req.Directory, ".worktrees", slug)
+		if info, statErr := os.Stat(exec.Cwd); statErr != nil || !info.IsDir() {
+			exec.Cwd, _, err = gitinfo.AddWorktree(ctx, req.Directory, req.Directory, slug, "")
+			if err != nil {
+				return nil, 0, err
+			}
+		}
+	}
+	encoded, err := json.Marshal(exec)
+	if err != nil {
+		return nil, 0, err
+	}
+	if _, err := s.Store.SaveSetting("cloud_device_execution:"+workspace, id, encoded); err != nil {
+		return nil, 0, err
+	}
+	return result, status, nil
+}
+
+var errDeviceOpeningTurn = errors.New("open a device thread before submitting its first turn")
+
+func (s *Server) loadCloudDeviceExecution(workspace, threadID string) (cloudDeviceExecution, error) {
+	var exec cloudDeviceExecution
+	setting, err := s.Store.LoadSetting("cloud_device_execution:"+workspace, threadID)
+	if errors.Is(err, storage.ErrSettingNotFound) {
+		return exec, nil
+	}
+	if err != nil {
+		return exec, err
+	}
+	err = json.Unmarshal(setting.Value, &exec)
+	return exec, err
+}
+
+func (exec cloudDeviceExecution) apply(body json.RawMessage) (json.RawMessage, error) {
+	if exec.Target == "" {
+		return body, nil
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(body, &fields); err != nil || fields == nil {
+		return nil, fmt.Errorf("turn requires a JSON object")
+	}
+	if _, explicit := fields["executor_target"]; explicit {
+		return body, nil
+	}
+	if _, explicit := fields["machine_id"]; explicit {
+		return body, nil
+	}
+	fields["executor_target"], _ = json.Marshal(exec.Target)
+	if exec.GrantID != "" {
+		fields["device_grant_id"], _ = json.Marshal(exec.GrantID)
+	}
+	if exec.Cwd != "" {
+		fields["device_cwd"], _ = json.Marshal(exec.Cwd)
+	}
+	return json.Marshal(fields)
+}

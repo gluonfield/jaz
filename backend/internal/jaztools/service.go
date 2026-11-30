@@ -512,7 +512,7 @@ func (s *Service) syncThreadToolsFor(slot *serverSlot, surface toolSurface) {
 }
 
 func (s *Service) syncMemoryToolsFor(slot *serverSlot, surface toolSurface) {
-	if slot.server == nil || surface == retiredWorkerSurface {
+	if slot.server == nil || surface == retiredWorkerSurface || surface == cloudThreadSurface {
 		return
 	}
 	if s.Memory.MCPToolsEnabled() {
@@ -546,7 +546,7 @@ func (s *Service) syncBrowserToolsFor(slot *serverSlot, surface toolSurface) {
 }
 
 func (s *Service) syncVaultToolsFor(slot *serverSlot, surface toolSurface) {
-	if surface.workerOnly() || slot.server == nil || s.vaultService == nil {
+	if surface.workerOnly() || surface == cloudThreadSurface || slot.server == nil || s.vaultService == nil {
 		return
 	}
 	if !slot.vaultTools {

@@ -67,16 +67,26 @@ func (h *ListHandler) list(w http.ResponseWriter, r *http.Request, canonical boo
 		workspaceID = h.cloud.ActiveWorkspaceID()
 	}
 	if !canonical && query.Get("last") == "true" {
+		if h.cloud != nil && workspaceID != storage.LocalWorkspaceID {
+			cloudSessions, cloudErr := h.cloud.ListSessions(r.Context(), false)
+			if cloudErr != nil {
+				httpapi.WriteError(w, http.StatusBadGateway, cloudErr)
+				return
+			}
+			filtered := filterCloudSessions(cloudSessions, storage.SessionFilter{RootOnly: true})
+			sortSessionsByAttention(filtered)
+			if len(filtered) == 0 {
+				httpapi.WriteError(w, http.StatusNotFound, fmt.Errorf("no root sessions found"))
+				return
+			}
+			httpapi.WriteJSON(w, http.StatusOK, sessionview.Public(filtered[0]))
+			return
+		}
 		if h.cloud != nil {
 			sessions, err := h.store.ListSessions(storage.SessionFilter{WorkspaceID: workspaceID, RootOnly: true, Limit: 1})
 			if err != nil {
 				httpapi.WriteError(w, http.StatusInternalServerError, err)
 				return
-			}
-			if workspaceID != storage.LocalWorkspaceID {
-				if cloudSessions, cloudErr := h.cloud.ListSessions(r.Context(), false); cloudErr == nil && len(cloudSessions) > 0 {
-					sessions = mergeSessionLists(sessions, filterCloudSessions(cloudSessions, storage.SessionFilter{RootOnly: true}))
-				}
 			}
 			if len(sessions) == 0 {
 				httpapi.WriteError(w, http.StatusNotFound, fmt.Errorf("no root sessions found"))
@@ -137,14 +147,21 @@ func (h *ListHandler) list(w http.ResponseWriter, r *http.Request, canonical boo
 		filter.Limit++
 	}
 
-	sessions, err := h.store.ListSessions(filter)
-	if err != nil {
-		httpapi.WriteError(w, http.StatusInternalServerError, err)
-		return
-	}
-	if h.cloud != nil && !filter.ParentOnly && workspaceID != storage.LocalWorkspaceID {
-		if cloudSessions, cloudErr := h.cloud.ListSessions(r.Context(), filter.Archived); cloudErr == nil && len(cloudSessions) > 0 {
-			sessions = mergeSessionLists(sessions, filterCloudSessions(cloudSessions, filter))
+	var sessions []storage.Session
+	if h.cloud != nil && workspaceID != storage.LocalWorkspaceID {
+		if !filter.ParentOnly {
+			cloudSessions, cloudErr := h.cloud.ListSessions(r.Context(), filter.Archived)
+			if cloudErr == nil {
+				sessions = filterCloudSessions(cloudSessions, filter)
+				sortSessionsByAttention(sessions)
+			}
+		}
+	} else {
+		var err error
+		sessions, err = h.store.ListSessions(filter)
+		if err != nil {
+			httpapi.WriteError(w, http.StatusInternalServerError, err)
+			return
 		}
 	}
 	if canonical {
@@ -193,29 +210,13 @@ func filterCloudSessions(items []storage.Session, filter storage.SessionFilter) 
 	return out
 }
 
-func mergeSessionLists(local, cloud []storage.Session) []storage.Session {
-	if len(cloud) == 0 {
-		return local
-	}
-	seen := make(map[string]struct{}, len(local)+len(cloud))
-	merged := make([]storage.Session, 0, len(local)+len(cloud))
-	for _, s := range local {
-		seen[s.ID] = struct{}{}
-		merged = append(merged, s)
-	}
-	for _, s := range cloud {
-		if _, ok := seen[s.ID]; !ok {
-			seen[s.ID] = struct{}{}
-			merged = append(merged, s)
-		}
-	}
-	sort.Slice(merged, func(i, j int) bool {
-		ti := storage.SessionAttentionAt(merged[i])
-		tj := storage.SessionAttentionAt(merged[j])
+func sortSessionsByAttention(items []storage.Session) {
+	sort.Slice(items, func(i, j int) bool {
+		ti := storage.SessionAttentionAt(items[i])
+		tj := storage.SessionAttentionAt(items[j])
 		if !ti.Equal(tj) {
 			return ti.After(tj)
 		}
-		return merged[i].ID < merged[j].ID
+		return items[i].ID < items[j].ID
 	})
-	return merged
 }

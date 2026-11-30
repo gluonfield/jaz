@@ -110,7 +110,7 @@ func (s *Service) SyncNow(ctx context.Context) (Status, error) {
 		return s.Status(ctx), err
 	}
 	threads = slices.DeleteFunc(threads, func(thread storage.CloudThread) bool {
-		return thread.SourceType == nativeMCPSource
+		return thread.SourceType == storage.SourceRetiredNativeMCP
 	})
 	if err := s.store.SyncCloudThreads(syncCtx, acc.ID, threads); err != nil {
 		return s.Status(ctx), err

@@ -7,7 +7,9 @@ import (
 
 	"github.com/wins/jaz/backend/internal/connections"
 	"github.com/wins/jaz/backend/internal/instructions"
+	"github.com/wins/jaz/backend/internal/sessioncontext"
 	"github.com/wins/jaz/backend/internal/skills"
+	"github.com/wins/jaz/backend/internal/storage"
 	"github.com/wins/jaz/backend/internal/visualize"
 )
 
@@ -143,9 +145,9 @@ func (b *Builder) ACPPromptForContext(ctx context.Context, cwd, surface string) 
 		return "", err
 	}
 	now := time.Now()
-	memoryRoot := b.memoryRootForPrompt()
+	memoryRoot := b.memoryRootForContext(ctx, cloud)
 	var agentConns []connections.AgentConnection
-	if cloud == nil {
+	if cloud == nil && !isCloudWorkspaceContext(ctx) {
 		agentConns, err = b.agentConnections(ctx, memoryRoot)
 		if err != nil {
 			return "", err
@@ -153,7 +155,7 @@ func (b *Builder) ACPPromptForContext(ctx context.Context, cwd, surface string) 
 	}
 	agents := b.agentNames()
 	runtimeWorkspace := ""
-	if cloud == nil {
+	if cloud == nil && !isCloudWorkspaceContext(ctx) {
 		runtimeWorkspace = b.runtimeWorkspace()
 	}
 	return platformPrompt(ctx, b.root, cwd, runtimeWorkspace, memoryRoot, catalog.PromptForContext(ctx), agentConns, agents, b.browserToolsEnabled(), visualize.NormalizeSurface(surface), now, b.instructions, cloud)
@@ -170,9 +172,9 @@ func (b *Builder) build(ctx context.Context, workspace string, surface visualize
 	}
 	skillsPrompt = catalog.Prompt()
 	now := time.Now()
-	memoryRoot := b.memoryRootForPrompt()
+	memoryRoot := b.memoryRootForContext(ctx, cloud)
 	var agentConns []connections.AgentConnection
-	if cloud == nil {
+	if cloud == nil && !isCloudWorkspaceContext(ctx) {
 		agentConns, err = b.agentConnections(ctx, memoryRoot)
 		if err != nil {
 			return "", "", err
@@ -185,6 +187,18 @@ func (b *Builder) build(ctx context.Context, workspace string, surface visualize
 
 func (b *Builder) browserToolsEnabled() bool {
 	return b.browserEnabled != nil && b.browserEnabled()
+}
+
+func isCloudWorkspaceContext(ctx context.Context) bool {
+	ws := sessioncontext.WorkspaceID(ctx)
+	return ws != "" && ws != storage.LocalWorkspaceID
+}
+
+func (b *Builder) memoryRootForContext(ctx context.Context, cloud *CloudScope) string {
+	if cloud != nil || isCloudWorkspaceContext(ctx) {
+		return ""
+	}
+	return b.memoryRootForPrompt()
 }
 
 func (b *Builder) memoryRootForPrompt() string {

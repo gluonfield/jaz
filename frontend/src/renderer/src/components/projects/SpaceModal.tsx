@@ -61,7 +61,7 @@ export function SpaceModal({
   const [selectedMembers, setSelectedMembers] = useState<PickedMember[]>(() =>
     initialSelectedMembers(space),
   )
-  const environment = useProjectEnvironment(visibility, space?.default_environment_id)
+  const environment = useProjectEnvironment(visibility, space?.default_environment_id, space?.id)
   const [confirmDelete, setConfirmDelete] = useState(false)
 
   const save = useMutation({

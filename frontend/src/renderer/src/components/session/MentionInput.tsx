@@ -21,6 +21,7 @@ import { projectsQuery, workspaceFilesQuery } from '@/lib/api/sessions'
 import { skillsQuery } from '@/lib/api/skills'
 import type { AgentSessionCommand, ThreadSearchResult } from '@/lib/api/types'
 import { botAvatars, botTarget } from '@/lib/bots'
+import { useHasCloud } from '@/lib/cloudSession'
 import { keys } from '@/lib/query/keys'
 import { threadSearchTitle } from '@/lib/threadDisplay'
 import { ComposerSuggestions, type SuggestionItem, type SuggestionSection } from './ComposerSuggestions'
@@ -154,7 +155,9 @@ export function useMentionInput({
     ...workspaceFilesQuery(fileRoot ?? ''),
     enabled: fileRoot !== undefined && focused,
   })
-  const projects = useQuery({ ...projectsQuery, enabled: focused })
+  const cloud = useHasCloud()
+  const projects = useQuery({ ...projectsQuery, enabled: focused && !cloud })
+  const projectFolders = cloud ? undefined : projects.data
   const bots = useQuery({ ...botsQuery, enabled: focused })
   const threadQuery = menuTrigger?.trigger === '@' ? menuTrigger.query : ''
   const threadSearchEnabled = focused && threadQuery.length >= 2
@@ -222,7 +225,7 @@ export function useMentionInput({
     const projectItems =
       query === ''
         ? []
-        : (projects.data ?? [])
+        : (projectFolders ?? [])
             .flatMap((project) => {
               const nameMatch = fuzzyMatch(query, project.name)
               const pathMatch = fuzzyMatch(query, project.path)
@@ -306,7 +309,7 @@ export function useMentionInput({
     if (threadItems.length > 0) sections.push({ title: 'Threads', items: threadItems })
     if (fileItems.length > 0) sections.push({ title: 'Files', items: fileItems })
     return sections
-  }, [commands, menuTrigger, skills.data, projects.data, bots.data, threadSearch.data, threadSearchEnabled, fileIndex.data])
+  }, [commands, menuTrigger, skills.data, projectFolders, bots.data, threadSearch.data, threadSearchEnabled, fileIndex.data])
 
   const flatItems = useMemo(() => sections.flatMap((section) => section.items), [sections])
   const menuOpen = menuTrigger !== null && flatItems.length > 0 && focused

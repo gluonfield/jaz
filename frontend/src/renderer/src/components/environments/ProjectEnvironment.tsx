@@ -8,14 +8,14 @@ import { useCloudSession } from '@/lib/cloudSession'
 
 // The environment a Project's new chats start in: Default when the ID is empty,
 // which is also where a choice lands once it stops fitting the Project's access.
-export function useProjectEnvironment(visibility: SpaceVisibility, saved = '') {
+export function useProjectEnvironment(visibility: SpaceVisibility, saved = '', spaceId?: string) {
   const available = useCloudSession().capabilities.cloud_environments === true
   const environments = useQuery({ ...environmentsQuery, enabled: available })
   const [chosen, setChosen] = useState(saved)
   const options: SelectOption[] = [
     { value: '', label: DEFAULT_ENVIRONMENT_NAME, description: 'Each chat picks its own repositories' },
     ...startableEnvironments(environments.data ?? [])
-      .filter((environment) => environmentFitsSpace(environment, { visibility }))
+      .filter((environment) => environmentFitsSpace(environment, { visibility, id: spaceId }))
       .map((environment) => ({ value: environment.id, label: environment.name, description: environmentSummary(environment) })),
   ]
   const id = options.some((option) => option.value === chosen) ? chosen : ''

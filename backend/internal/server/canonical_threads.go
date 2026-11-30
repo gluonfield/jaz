@@ -1,8 +1,10 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 
 	"github.com/wins/jaz/backend/internal/cloudsync"
@@ -28,6 +30,7 @@ func (s *Server) mountCanonicalThreads(mux *http.ServeMux) {
 	}))
 	mux.HandleFunc("POST /v1/threads/{id}/queue", s.canonicalThread(s.mutateCanonicalQueue))
 	mux.HandleFunc("POST /v1/threads/{id}/turns", s.canonicalThread(s.submitCanonicalTurn))
+	mux.HandleFunc("POST /v1/threads/{id}/cancel", s.handleCancelCanonicalThread)
 	mux.HandleFunc("GET /v1/threads/{id}/repo", s.canonicalThread(s.handleSessionRepo))
 	mux.HandleFunc("GET /v1/threads/{id}/repo/changes", s.canonicalThread(s.handleSessionRepoChanges))
 	mux.HandleFunc("GET /v1/threads/{id}/repo/diff", s.canonicalThread(s.handleSessionRepoDiff))
@@ -43,27 +46,89 @@ func (s *Server) canonicalThread(handle func(http.ResponseWriter, *http.Request,
 			cloud.WriteError(w, cloudsync.ErrWorkspaceChanged)
 			return
 		}
+		if workspaceID != storage.LocalWorkspaceID {
+			if s.forwardCanonicalThread(w, r) {
+				return
+			}
+			writeError(w, http.StatusNotFound, storage.ErrSessionNotFound)
+			return
+		}
 		session, err := s.Store.LoadSession(r.PathValue("id"))
 		if err == nil && storage.NormalizeWorkspaceID(session.WorkspaceID) == workspaceID {
 			handle(w, r, session)
-			return
-		}
-		if workspaceID != storage.LocalWorkspaceID && s.forwardCanonicalThread(w, r) {
 			return
 		}
 		writeError(w, http.StatusNotFound, storage.ErrSessionNotFound)
 	}
 }
 
+func (s *Server) handleCancelCanonicalThread(w http.ResponseWriter, r *http.Request) {
+	workspaceID := s.activeWorkspaceID()
+	if expected := r.Header.Get(cloud.WorkspaceHeader); expected != "" && expected != workspaceID {
+		cloud.WriteError(w, cloudsync.ErrWorkspaceChanged)
+		return
+	}
+	id := r.PathValue("id")
+	if workspaceID != storage.LocalWorkspaceID {
+		if s.Cloud == nil {
+			cloud.WriteError(w, cloudsync.ErrNotConnected)
+			return
+		}
+		raw, status, err := s.Cloud.CancelThread(r.Context(), id)
+		if err != nil {
+			cloud.WriteError(w, err)
+			return
+		}
+		s.cancelCloudLocalTurn(workspaceID, id)
+		cloud.WriteRawJSON(w, status, raw)
+		return
+	}
+	session, err := s.Store.LoadSession(id)
+	if err != nil || storage.NormalizeWorkspaceID(session.WorkspaceID) != workspaceID {
+		writeError(w, http.StatusNotFound, storage.ErrSessionNotFound)
+		return
+	}
+	if s.ACP != nil {
+		_, _ = s.ACP.Cancel(r.Context(), session.ID)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"canceled": true})
+}
+
 func (s *Server) forwardCanonicalThread(w http.ResponseWriter, r *http.Request) bool {
 	switch r.Pattern {
 	case "POST /v1/threads/{id}/turns":
-		if bridge, ok := s.Cloud.(interface {
-			CreateTurn(context.Context, string, json.RawMessage) (json.RawMessage, int, error)
-		}); ok {
-			cloud.Forward(w, r, bridge.CreateTurn)
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 12<<20))
+		if err != nil {
+			writeError(w, http.StatusBadRequest, err)
 			return true
 		}
+		workspace := s.activeWorkspaceID()
+		id := r.PathValue("id")
+		if s.trySubmitModeBTurn(w, r, workspace, id, body) {
+			return true
+		}
+		execution, err := s.loadCloudDeviceExecution(workspace, id)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, err)
+			return true
+		}
+		body, err = execution.apply(body)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, err)
+			return true
+		}
+		if bridge, ok := s.Cloud.(interface {
+			CreateTurn(context.Context, string, string, json.RawMessage) (json.RawMessage, int, error)
+		}); ok {
+			raw, status, err := bridge.CreateTurn(r.Context(), workspace, id, body)
+			if err != nil {
+				cloud.WriteError(w, err)
+				return true
+			}
+			cloud.WriteRawJSON(w, status, raw)
+			return true
+		}
+		r.Body = io.NopCloser(bytes.NewReader(body))
 	case "PATCH /v1/threads/{id}":
 		if bridge, ok := s.Cloud.(interface {
 			UpdateThread(context.Context, string, json.RawMessage) (json.RawMessage, int, error)

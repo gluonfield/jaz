@@ -46,7 +46,6 @@ type Service struct {
 	persistMu      sync.Mutex
 	refreshMu      sync.Mutex
 	refreshFlights map[refreshKey]*refreshFlight
-	mcpThreads     sync.Map
 }
 
 func New(store storage.CloudMirrorStore, logger *log.Logger) *Service {

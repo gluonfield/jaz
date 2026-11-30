@@ -77,12 +77,16 @@ type CreateThreadRequest struct {
 	Title           string              `json:"title,omitempty"`
 	SourceType      string              `json:"source_type,omitempty"`
 	SourceID        string              `json:"source_id,omitempty"`
-	SpaceID         string              `json:"space_id,omitempty"`
-	ModelProfileID  string              `json:"model_profile_id,omitempty"`
-	Model           string              `json:"model,omitempty"`
-	ReasoningEffort string              `json:"reasoning_effort,omitempty"`
-	ExecutorTarget  string              `json:"executor_target,omitempty"`
-	EnvironmentID   string              `json:"environment_id,omitempty"`
+	SpaceID                string              `json:"space_id,omitempty"`
+	Agent                  string              `json:"agent,omitempty"`
+	ModelProfileID         string              `json:"model_profile_id,omitempty"`
+	Model                  string              `json:"model,omitempty"`
+	ReasoningEffort        string              `json:"reasoning_effort,omitempty"`
+	ExecutorTarget         string              `json:"executor_target,omitempty"`
+	DeviceGrantID          string              `json:"device_grant_id,omitempty"`
+	DeviceCwd              string              `json:"device_cwd,omitempty"`
+	PersonalSourcesEnabled bool                `json:"personal_sources_enabled,omitempty"`
+	EnvironmentID          string              `json:"environment_id,omitempty"`
 	GitRepo         string              `json:"git_repo,omitempty"`
 	GitBaseBranch   string              `json:"git_base_branch,omitempty"`
 	GitBranch       string              `json:"git_branch,omitempty"`

@@ -71,6 +71,10 @@ export interface CreateSessionInput extends Omit<CreateThread,
   // applies to ACP agents with provider-backed models.
   model_provider?: string
   backend?: 'cloud'
+  execution_mode?: 'cloud' | 'local_acp'
+  device_grant_id?: string
+  device_cwd?: string
+  personal_sources_enabled?: boolean
   cloud_credential_profile_id?: string
   cloud_workspace_id?: string
   config_options?: Record<string, string>
@@ -81,11 +85,12 @@ export interface CreateSessionInput extends Omit<CreateThread,
   git_branch?: string
 }
 
-type OpeningThreadInput = { message: InitialMessage; requestId: string }
+type OpeningThreadInput = { message?: InitialMessage; requestId: string }
 
 export function createsWithOpeningTurn(input: CreateSessionInput): boolean {
   const cloud = isCloudApiSession() || input.backend === 'cloud' || Boolean(input.model_profile_id)
-  return Boolean(threadCapabilities(cloud).create_with_initial_message && !Object.keys(input.config_options ?? {}).length)
+  if (input.backend === 'cloud' && input.executor_target && !isCloudApiSession()) return false
+  return Boolean(threadCapabilities(cloud || input.execution_mode === 'local_acp').create_with_initial_message && !Object.keys(input.config_options ?? {}).length)
 }
 
 function threadSession(thread: Session | CloudThread): Session {
@@ -98,17 +103,23 @@ export async function createSession(input: CreateSessionInput = {}, opening?: Op
     throw new Error('Native runs must be started from the paired Desktop')
   }
   const { config_options, cloud_workspace_id, ...payload } = input
-  const useCanonical = directCloud || Boolean(opening)
-  const cloudWire = directCloud || Boolean(opening && (input.backend === 'cloud' || input.model_profile_id))
+  const useCanonical = directCloud || Boolean(opening) || input.execution_mode === 'local_acp' || Boolean(input.backend === 'cloud' && input.executor_target)
+  const cloudWire = directCloud || Boolean(useCanonical && (input.backend === 'cloud' || input.model_profile_id))
   const path = useCanonical ? threadPath() : '/v1/sessions'
   const outgoing = cloudWire ? {
     title: input.title,
     space_id: input.space_id,
+    agent: input.agent,
+    directory: directCloud ? undefined : input.directory,
+    worktree: directCloud ? undefined : input.worktree,
     model_profile_id: input.model_profile_id,
     model: input.model,
     reasoning_effort: input.reasoning_effort,
     source_type: input.source_type,
     source_id: input.source_id,
+    device_grant_id: input.device_grant_id,
+    device_cwd: input.device_cwd,
+    personal_sources_enabled: input.personal_sources_enabled,
     environment_id: input.environment_id,
     git_repos: input.git_repos,
     git_repo: input.git_repo,
@@ -121,6 +132,7 @@ export async function createSession(input: CreateSessionInput = {}, opening?: Op
     headers: { ...cloudWorkspaceHeaders(cloud_workspace_id), 'Content-Type': 'application/json' },
     body: JSON.stringify({
       ...outgoing,
+      ...(input.execution_mode === 'local_acp' ? { config_options } : {}),
       executor_target: input.executor_target ?? input.machine_id,
       ...(opening ? {
         initial_message: opening.message,
@@ -129,8 +141,8 @@ export async function createSession(input: CreateSessionInput = {}, opening?: Op
       } : {}),
     }),
   }
-  const session = cloudWire
-    ? cloudThreadToSession(await request<CloudThread>(path, init))
+  const session = cloudWire || input.execution_mode === 'local_acp'
+    ? threadSession(await request<Session | CloudThread>(path, init))
     : await request<Session>(path, init)
   if (session.backend !== 'cloud') {
     for (const [id, value] of Object.entries(config_options ?? {})) {
@@ -628,7 +640,7 @@ export const sidebarSessionsQuery = queryOptions({
       const data = await get<{ threads?: (Session | CloudThread)[] | null } | CloudThread[]>(threadPath(), { signal })
       return (Array.isArray(data) ? data : data.threads ?? [])
         .map(threadSession)
-        .filter((session) => !session.archived && session.source_type !== 'native_mcp_context')
+        .filter((session) => !session.archived)
     }
     const { sessions } = await get<{ sessions: Session[] | null }>('/v1/sessions?include_children=true', { signal })
     return sessions ?? []

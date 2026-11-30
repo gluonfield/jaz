@@ -584,7 +584,7 @@ func TestCloudSyncRejectsPathTraversalAndScopesContextBySessionWorkspace(t *test
 	if _, err := svc.OpenRunFile(ctx, "..", "report.pdf"); !errors.Is(err, cloudsync.ErrInvalidPath) {
 		t.Fatalf("OpenRunFile runID traversal err = %v, want ErrInvalidPath", err)
 	}
-	if _, _, err := svc.CreateTurn(ctx, "../other", json.RawMessage(`{"text":"hi"}`)); !errors.Is(err, cloudsync.ErrInvalidPath) {
+	if _, _, err := svc.CreateTurn(ctx, svc.ActiveWorkspaceID(), "../other", json.RawMessage(`{"text":"hi"}`)); !errors.Is(err, cloudsync.ErrInvalidPath) {
 		t.Fatalf("CreateTurn traversal err = %v, want ErrInvalidPath", err)
 	}
 	if upstreamHits != 0 {

@@ -207,15 +207,10 @@ func TestCloudHTTPRoutesAndWorkspaceIsolation(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// In Cloud A: ONLY ct_a + mac_in_a appear (never local_1!), and usage shows gemini-acme + gpt-mac-a (never gpt-local!).
+	// Cloud A lists its canonical thread even when old Local rows exist.
 	idsA := listIDs()
-	if len(idsA) != 2 || strings.Join(idsA, ",") == "local_1" {
-		t.Fatalf("Cloud A sessions = %v, want ct_a and mac_in_a only", idsA)
-	}
-	for _, id := range idsA {
-		if id == "local_1" {
-			t.Fatalf("local_1 leaked into Cloud A: %v", idsA)
-		}
+	if len(idsA) != 1 || idsA[0] != "ct_a" {
+		t.Fatalf("Cloud A sessions = %v, want ct_a only", idsA)
 	}
 	modelsA := usageModels()
 	if len(modelsA) != 2 {

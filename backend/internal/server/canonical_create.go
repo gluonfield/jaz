@@ -24,6 +24,10 @@ import (
 
 const localThreadActor = "local"
 
+type cloudThreadCreator interface {
+	CreateCanonicalThread(context.Context, string, string, json.RawMessage) (json.RawMessage, int, error)
+}
+
 type canonicalThreadCreator interface {
 	CreateThread(context.Context, acp.SpawnRequest, storage.ThreadCreation, func(string, *storage.QueuedMessage) error) (storage.ThreadCreationResult, error)
 }
@@ -48,16 +52,31 @@ func (s *Server) createCanonicalThread(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, fmt.Errorf("thread creation requires a JSON object"))
 		return
 	}
-	if req.Backend == "cloud" || req.ModelProfileID != "" {
+	if workspace != storage.LocalWorkspaceID {
+		if isLocalACPCreate(req.CreateRequest) {
+			s.createModeBCloudThread(w, r, workspace, req)
+			return
+		}
 		if strings.TrimSpace(req.CloudCredentialProfileID) != "" {
 			writeError(w, http.StatusBadRequest, fmt.Errorf("native credentials require a native session"))
 			return
 		}
-		bridge, ok := s.Cloud.(interface {
-			CreateCanonicalThread(context.Context, string, string, json.RawMessage) (json.RawMessage, int, error)
-		})
+		bridge, ok := s.Cloud.(cloudThreadCreator)
 		if !ok {
 			writeError(w, http.StatusServiceUnavailable, cloudsync.ErrNotConnected)
+			return
+		}
+		if target := firstNonEmpty(req.ExecutorTarget, req.MachineID); target != "" && target != "cloud" {
+			if req.InitialMessage != nil {
+				writeError(w, http.StatusBadRequest, errDeviceOpeningTurn)
+				return
+			}
+			response, status, err := s.createCloudDeviceThread(r.Context(), bridge, workspace, *req, raw)
+			if err != nil {
+				cloud.WriteError(w, err)
+				return
+			}
+			cloud.WriteRawJSON(w, status, response)
 			return
 		}
 		response, status, err := bridge.CreateCanonicalThread(r.Context(), workspace, firstNonEmpty(req.ExecutorTarget, req.MachineID), sessionsapi.CloudThreadCreateBody(raw))
@@ -66,6 +85,10 @@ func (s *Server) createCanonicalThread(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		cloud.WriteRawJSON(w, status, response)
+		return
+	}
+	if req.Backend == "cloud" || req.ModelProfileID != "" {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("select a Cloud workspace to create a Cloud thread"))
 		return
 	}
 	spawn, err := acpSpawnRequest(req.CreateRequest, workspace)

@@ -89,6 +89,19 @@ func NewRoutes(deps routeDeps) server.Routes {
 		messagesHandler = messagesHandler.WithCloud(deps.Cloud)
 		usageService = usageService.WithWorkspace(deps.Cloud.ActiveWorkspaceID)
 		feedService = feedService.WithWorkspace(deps.Cloud.ActiveWorkspaceID)
+		if deps.Voice != nil {
+			deps.Voice.WithCloud(deps.Cloud)
+		}
+		if deps.AgentSession != nil {
+			deps.AgentSession.WithCloud(deps.Cloud)
+		}
+	}
+	voiceRoute := func(local http.HandlerFunc) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			if deps.Cloud == nil || !deps.Cloud.ProxyActiveWorkspace(w, r) {
+				local(w, r)
+			}
+		}
 	}
 	routes := server.Routes{
 		{Pattern: "GET /v1/acp/agents/{agent}/models", Handler: modelcapabilitiesapi.NewAgentModelsHandler(deps.ACP)},
@@ -116,11 +129,14 @@ func NewRoutes(deps routeDeps) server.Routes {
 		{Pattern: "PUT /v1/settings/voice", Handler: http.HandlerFunc(deps.Voice.Settings)},
 		{Pattern: "POST /v1/voice/connect", Handler: http.HandlerFunc(deps.Voice.Connect)},
 		{Pattern: "POST /v1/voice/prewarm", Handler: http.HandlerFunc(deps.Voice.Prewarm)},
-		{Pattern: "GET /v1/voice/desktop", Handler: http.HandlerFunc(deps.VoiceRelay.Desktop)},
-		{Pattern: "GET /v1/voice/claude/status", Handler: http.HandlerFunc(deps.VoiceRelay.Status)},
+		{Pattern: "GET /v1/voice/desktop", Handler: voiceRoute(deps.VoiceRelay.Desktop)},
+		{Pattern: "GET /v1/voice/claude/status", Handler: voiceRoute(deps.VoiceRelay.Status)},
 		{Pattern: "GET /v1/sessions/{session}/voice/claude", Handler: http.HandlerFunc(deps.VoiceRelay.Call)},
 		{Pattern: "POST /v1/sessions/{session}/voice/transcript", Handler: http.HandlerFunc(deps.Voice.Transcript)},
 		{Pattern: "POST /v1/sessions/{session}/voice/diagnostics", Handler: http.HandlerFunc(deps.Voice.Diagnostics)},
+		{Pattern: "POST /v1/threads/{id}/voice/transcript", Handler: http.HandlerFunc(deps.Voice.Transcript)},
+		{Pattern: "POST /v1/threads/{id}/voice/diagnostics", Handler: http.HandlerFunc(deps.Voice.Diagnostics)},
+		{Pattern: "POST /v1/threads/{id}/agent/input", Handler: http.HandlerFunc(deps.AgentSession.Input)},
 	}
 	routes = append(routes, usageRoutes(usageService)...)
 	push := mobilepushapi.Handler{Service: deps.Push}
@@ -206,7 +222,6 @@ func appendCloudRoutes(routes server.Routes, cloud *cloudsync.Service, bridge ma
 		server.Route{Pattern: "PUT /v1/instructions/{scope}/{scope_id}/{kind}", Handler: httpHandlerFunc(h.PutInstruction)},
 		server.Route{Pattern: "GET /v1/usage/summary", Handler: httpHandlerFunc(h.UsageSummary)},
 		server.Route{Pattern: "DELETE /v1/threads/{id}", Handler: httpHandlerFunc(projects.DeleteThread)},
-		server.Route{Pattern: "POST /v1/threads/{id}/cancel", Handler: httpHandlerFunc(h.CancelThread)},
 		server.Route{Pattern: "POST /v1/threads/{id}/steer", Handler: httpHandlerFunc(h.SteerThread)},
 		server.Route{Pattern: "PUT /v1/threads/{id}/user-state", Handler: httpHandlerFunc(projects.UpdateThreadUserState)},
 		server.Route{Pattern: "POST /v1/runs/{run_id}/uploads/presign", Handler: httpHandlerFunc(h.PresignUpload)},

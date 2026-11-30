@@ -58,13 +58,20 @@ export async function submitNewSession(
     })
     return
   }
-  const session = await createSession(input)
+  const canonicalCloud = input.backend === 'cloud' || input.execution_mode === 'local_acp'
+  const fingerprint = JSON.stringify([input, text, (options.files ?? []).map(({ name, size, lastModified }) => [name, size, lastModified]), options.contexts, options.attachments, options.goalRequested, options.planRequested])
+  const requestId = canonicalCloud
+    ? attempt?.current?.fingerprint === fingerprint ? attempt.current.requestId : newThreadRequestID()
+    : undefined
+  if (attempt && requestId) attempt.current = { fingerprint, requestId }
+  const session = await createSession(input, requestId ? { requestId } : undefined)
   const appended = await appendSessionPrompt(session.id, text, options, 'initial', undefined, {
     isCloud: session.backend === 'cloud',
     runId: session.run_id || session.id,
     modelProfileId: input.model_profile_id,
-    executorTarget: input.executor_target ?? input.machine_id,
+    clientRequestId: requestId,
   })
+  if (attempt) attempt.current = undefined
   if (!appended) throw new Error('Cannot start a session without a message')
   open({
     sessionId: session.id,

@@ -56,3 +56,18 @@ export const machineBridgeQuery = queryOptions({
   refetchInterval: 10_000,
   retry: false,
 })
+
+
+export function writableMachineGrant(grants: MachineFolderGrant[], directory: string): MachineFolderGrant | undefined {
+  if (!directory) return grants.length === 1 && grants[0].mode !== 'ro' ? grants[0] : undefined
+  const normalize = (path: string) => {
+    const slash = path.replaceAll('\\', '/').replace(/\/+$/, '') || '/'
+    return /^[a-z]:/i.test(slash) ? slash.toLowerCase() : slash
+  }
+  const path = normalize(directory)
+  return grants.filter((grant) => {
+    if (grant.mode === 'ro') return false
+    const root = normalize(grant.root_path)
+    return path === root || path.startsWith(root === '/' ? root : `${root}/`)
+  }).sort((left, right) => right.root_path.length - left.root_path.length)[0]
+}

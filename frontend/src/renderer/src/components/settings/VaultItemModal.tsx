@@ -31,7 +31,7 @@ export function VaultItemModal({
   onClose: () => void
   onSubmit: (input: VaultItemInput & { kind: VaultKind }) => void
 }) {
-  const [kind, setKind] = useState<VaultKind>(item?.kind ?? initialKind)
+  const [kind, setKind] = useState<VaultKind>(item?.kind === 'secret' ? initialKind : item?.kind ?? initialKind)
   const [values, setValues] = useState<VaultFormValues>(() => initialVaultFormValues({ item }))
   const close = () => {
     if (!saving) onClose()

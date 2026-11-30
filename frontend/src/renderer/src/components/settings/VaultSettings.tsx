@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { CreditCard, KeyRound, Plus, Trash2, UserRound } from 'lucide-react'
+import { CreditCard, KeyRound, LockKeyhole, Plus, Trash2, UserRound } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
@@ -22,16 +22,17 @@ import { activeCloudWorkspace } from '@/lib/cloudWorkspaceDisplay'
 import { keys } from '@/lib/query/keys'
 import { VaultItemModal } from './VaultItemModal'
 
-type FilterKind = 'all' | VaultKind
+type FilterKind = 'all' | VaultItem['kind']
 
 const FILTERS: { value: FilterKind; label: string }[] = [
   { value: 'all', label: 'All' },
   { value: 'login', label: 'Logins' },
   { value: 'card', label: 'Cards' },
   { value: 'identity', label: 'Identities' },
+  { value: 'secret', label: 'Secrets' },
 ]
 
-const KIND_ICON = { login: KeyRound, card: CreditCard, identity: UserRound }
+const KIND_ICON = { login: KeyRound, card: CreditCard, identity: UserRound, secret: LockKeyhole }
 
 function itemSubtitle(item: VaultItem): string {
   if (item.kind === 'login') {
@@ -131,7 +132,7 @@ export function VaultSettings() {
       ) : (
         <>
           <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
-            <Segmented value={filter} options={FILTERS} onChange={setFilter} layoutId="vault-filter" />
+            <Segmented value={filter} options={cloud.active ? FILTERS : FILTERS.filter(({ value }) => value !== 'secret')} onChange={setFilter} layoutId="vault-filter" />
             <SearchField value={search} onChange={setSearch} placeholder="Search…" className="h-8 sm:w-[220px]" />
           </div>
           {filtered.length === 0 ? (
@@ -150,6 +151,7 @@ export function VaultSettings() {
                     <Icon className="size-4 shrink-0 text-ink-3" aria-hidden />
                     <button
                       type="button"
+                      disabled={item.kind === 'secret'}
                       onClick={() => edit(item)}
                       className="min-w-0 flex-1 cursor-pointer text-left after:absolute after:inset-0"
                     >
@@ -194,7 +196,7 @@ export function VaultSettings() {
       {editing ? (
         <VaultItemModal
           item={editing === 'new' ? null : editing}
-          initialKind={filter === 'all' ? 'login' : filter}
+          initialKind={filter === 'all' || filter === 'secret' ? 'login' : filter}
           saving={saveMutation.isPending}
           error={saveMutation.error?.message ?? ''}
           onClose={() => setEditing(null)}

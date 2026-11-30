@@ -55,7 +55,7 @@ function EnvironmentRows({ choices, active, onPick, onAction }: {
               role="menuitemradio"
               selected={active && current.environment?.id === item.id}
               disabled={!fits}
-              trailing={fits ? null : <span className="shrink-0 text-[11.5px] text-ink-3">Private threads only</span>}
+              trailing={fits ? null : <span className="shrink-0 text-[11.5px] text-ink-3">{item.visibility === 'space' ? 'Select its project' : 'Private threads only'}</span>}
               onClick={() => onPick(item.id)}
             >
               <Labelled icon={Box}>{item.name}</Labelled>

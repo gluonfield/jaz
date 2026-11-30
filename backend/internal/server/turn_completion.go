@@ -32,6 +32,17 @@ func (s *Server) finishTurn(job acp.Job) error {
 	if err != nil {
 		return err
 	}
+	if session.SourceType == storage.SourceCloudLocalExec {
+		if val, ok := s.activeLocalTurns.Load(cloudLocalKey(session.WorkspaceID, session.SourceID)); ok {
+			active := val.(*activeCloudLocalTurn)
+			if active.runnerID == job.ID {
+				select {
+				case active.finished <- acp.FinishedEvent(job, session.Turn):
+				default:
+				}
+			}
+		}
+	}
 	ids := []string{job.ID}
 	if session.ParentID != "" {
 		ids = append(ids, session.ParentID)

@@ -1,12 +1,13 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { ArrowRight } from 'lucide-react'
-import { useEffect, useEffectEvent } from 'react'
+import { useEffect, useEffectEvent, useState } from 'react'
 import { ACCESS } from '@/components/cloud/access'
 import { AddGitHubRepository, RepositoryRows } from '@/components/cloud/GitHubRepoPicker'
 import { AdvancedSection, HTTPSecretsSection, VariablesSection } from '@/components/environments/EnvironmentAccess'
 import { Card, Section, TextArea } from '@/components/environments/EnvironmentParts'
 import { InternetAccessSection, ScriptsSection } from '@/components/environments/EnvironmentSetupSections'
+import { EnvironmentUserSecretsDialog, EnvironmentUserSecretsSection } from '@/components/environments/EnvironmentUserSecrets'
 import { EnvironmentStatusLine } from '@/components/environments/EnvironmentStatusLine'
 import { useEnvironmentDraft } from '@/components/environments/useEnvironmentDraft'
 import { Button } from '@/components/ui/Button'
@@ -15,15 +16,19 @@ import { SkeletonRows } from '@/components/ui/Skeleton'
 import {
   environmentQuery,
   environmentsQuery,
+  missingEnvironmentSecrets,
   syncPublishedEnvironment,
   type CloudEnvironmentDetail,
+  type EnvironmentDraft,
   type EnvironmentVisibility,
 } from '@/lib/api/cloudEnvironments'
 import { confirmedPublish, environmentStatus, snapshotWarming } from '@/lib/cloudEnvironments'
-import { useCloudCatalogScope } from '@/lib/cloudSession'
+import { spacesQuery } from '@/lib/api/cloudSpaces'
+import { useCloudCatalogScope, useIsCloudAdmin } from '@/lib/cloudSession'
 
 const VISIBILITY = [
   { value: 'only_me', label: ACCESS.private.label, description: 'Only you, in your private threads and projects' },
+  { value: 'space', label: 'Project', description: 'Members of one project' },
   { value: 'org', label: ACCESS.team.label, description: 'All members of this workspace' },
 ]
 
@@ -57,11 +62,12 @@ export function EnvironmentEditor({ environmentId, agentWorking }: { environment
       ? <p role="alert" className="p-5 text-[13px] text-danger">{environment.error.message}</p>
       : <div className="p-5"><SkeletonRows count={6} /></div>
   }
+  if (!environment.data.draft) return <p className="p-5 text-[13px] text-ink-3">This environment is read-only.</p>
   return (
     <EnvironmentForm
       key={`${account}:${environmentId}`}
       workspaceID={workspaceID}
-      detail={environment.data}
+      detail={{ ...environment.data, draft: environment.data.draft }}
       refreshError={environment.error}
     />
   )
@@ -69,12 +75,21 @@ export function EnvironmentEditor({ environmentId, agentWorking }: { environment
 
 function EnvironmentForm({ workspaceID, detail, refreshError }: {
   workspaceID: string
-  detail: CloudEnvironmentDetail
+  detail: CloudEnvironmentDetail & { draft: EnvironmentDraft }
   refreshError: Error | null
 }) {
   const navigate = useNavigate()
+  const isAdmin = useIsCloudAdmin()
+  const { data: spaces = [] } = useQuery(spacesQuery)
+  const projectOptions = spaces.filter((space) => space.can_edit).map(({ id, name }) => ({ value: id, label: name }))
+  const scopes = VISIBILITY.filter(({ value }) =>
+    value === detail.visibility || (value !== 'org' || isAdmin) && (value !== 'space' || projectOptions.length > 0),
+  )
   const catalog = useQuery({ ...environmentsQuery, enabled: false })
   const { form, set, unsaved, action } = useEnvironmentDraft(workspaceID, detail)
+  const [managingSecrets, setManagingSecrets] = useState(false)
+  const blockedSecrets = missingEnvironmentSecrets(action.error)
+  const personalSlots = blockedSecrets?.slots ?? detail.draft.required_user_secrets ?? []
   const publishing = detail.publish?.status === 'preparing'
   const requestingPublish = action.isPending && action.variables === 'publish'
   const publication = confirmedPublish(detail)
@@ -102,7 +117,7 @@ function EnvironmentForm({ workspaceID, detail, refreshError }: {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-5 py-4">
+      <fieldset disabled={!detail.can_edit} className="min-h-0 min-w-0 flex-1 space-y-6 overflow-y-auto px-5 py-4">
         <input
           aria-label="Environment name"
           value={form.name}
@@ -149,6 +164,8 @@ function EnvironmentForm({ workspaceID, detail, refreshError }: {
           secrets={form.http_secrets}
           onChange={(http_secrets) => set({ http_secrets })}
         />
+        <EnvironmentUserSecretsSection slots={form.required_user_secrets ?? []} onChange={(required_user_secrets) => set({ required_user_secrets })} />
+        {personalSlots.length > 0 && <Button size="sm" onClick={() => setManagingSecrets(true)}>Set my secret values</Button>}
         <VariablesSection variables={form.env_vars} onChange={(env_vars) => set({ env_vars })} />
         <Section
           title="Who can use it"
@@ -156,18 +173,26 @@ function EnvironmentForm({ workspaceID, detail, refreshError }: {
             <Select
               aria-label="Who can use it"
               value={form.visibility}
-              options={VISIBILITY}
-              onChange={(visibility) => set({ visibility: visibility as EnvironmentVisibility })}
+              options={scopes}
+              onChange={(visibility) => set({
+                visibility: visibility as EnvironmentVisibility,
+                space_id: visibility === 'space' ? form.space_id || projectOptions[0]?.value : undefined,
+              })}
             />
           }
         />
+        {form.visibility === 'space' ? (
+          <Section title="Project" action={
+            <Select aria-label="Environment project" value={form.space_id ?? ''} options={projectOptions} onChange={(space_id) => set({ space_id })} />
+          } />
+        ) : null}
         <AdvancedSection
           workspaceID={workspaceID}
           detail={detail}
           connectionIds={form.oidc_connection_ids}
           onChange={(oidc_connection_ids) => set({ oidc_connection_ids })}
         />
-      </div>
+      </fieldset>
       <footer className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-t border-border px-5 py-3">
         {error && (
           <div className="flex w-full flex-wrap items-center gap-x-2">
@@ -195,8 +220,8 @@ function EnvironmentForm({ workspaceID, detail, refreshError }: {
           {canUse ? (
             <Button
               variant="primary"
-              disabled={busy || !availableInCatalog}
-              onClick={() => void navigate({ to: '/new', search: { environment: detail.id } })}
+              disabled={!availableInCatalog}
+              onClick={() => void navigate({ to: '/new', search: { environment: detail.id, space: detail.space_id } })}
             >
               Use in new chat
               <ArrowRight size={14} aria-hidden />
@@ -208,6 +233,7 @@ function EnvironmentForm({ workspaceID, detail, refreshError }: {
           )}
         </div>
       </footer>
+      {managingSecrets && <EnvironmentUserSecretsDialog workspaceID={workspaceID} id={detail.id} slots={personalSlots} onClose={() => setManagingSecrets(false)} />}
     </div>
   )
 }

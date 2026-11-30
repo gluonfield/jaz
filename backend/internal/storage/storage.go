@@ -44,6 +44,10 @@ const (
 	SourceMemoryDream  = "memory_dream"
 	SourceMemorySearch = "memory_search"
 	SourceMemorySource = "memory_source"
+	// SourceCloudLocalExec tags an internal local ACP execution runner bound to a
+	// canonical Cloud thread ID stored in SourceID.
+	SourceCloudLocalExec   = "cloud_local_exec"
+	SourceRetiredNativeMCP = "native_mcp_context"
 
 	// LegacySourceBrowserTask is retained only for persisted usage history.
 	LegacySourceBrowserTask = "browser_task"

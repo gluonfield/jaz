@@ -149,6 +149,7 @@ type Server struct {
 	terminalOnce sync.Once
 
 	acpAuthLoginJobs     sync.Map
+	activeLocalTurns     sync.Map
 	acpAuthProbes        acpAuthProbeCache
 	antigravityAuth      atomic.Pointer[acpAuthTurn]
 	worktreePruneMu      sync.Mutex
@@ -315,7 +316,7 @@ func (s *Server) handleGetSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	session, err := s.Store.LoadSession(sessionRef)
-	if err == nil && storage.NormalizeWorkspaceID(session.WorkspaceID) != s.activeWorkspaceID() {
+	if err == nil && (s.activeWorkspaceID() != storage.LocalWorkspaceID || storage.NormalizeWorkspaceID(session.WorkspaceID) != storage.LocalWorkspaceID) {
 		err = storage.ErrSessionNotFound
 	}
 	if err != nil {
@@ -379,7 +380,7 @@ func (s *Server) handleSessionAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	session, err := s.Store.LoadSession(sessionRef)
-	if err == nil && storage.NormalizeWorkspaceID(session.WorkspaceID) != s.activeWorkspaceID() {
+	if err == nil && (s.activeWorkspaceID() != storage.LocalWorkspaceID || storage.NormalizeWorkspaceID(session.WorkspaceID) != storage.LocalWorkspaceID) {
 		err = storage.ErrSessionNotFound
 	}
 	if err != nil {

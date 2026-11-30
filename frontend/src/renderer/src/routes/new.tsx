@@ -2,6 +2,7 @@ import type { CloudGitRepoSpec } from '@/lib/api/cloudThreadRepos'
 import { createFileRoute, useLocation, useNavigate } from '@tanstack/react-router'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { ThreadRepoPicker } from '@/components/cloud/GitHubRepoPicker'
+import { EnvironmentUserSecretsDialog } from '@/components/environments/EnvironmentUserSecrets'
 import { useThreadEnvironment } from '@/components/environments/useThreadEnvironment'
 import { ExecutionLocationPicker, type ExecutionLocation } from '@/components/home/ExecutionLocationPicker'
 import { NewSessionHome } from '@/components/home/NewSessionHome'
@@ -12,17 +13,20 @@ import { CloudSpendBanner } from '@/components/session/CloudSpendBanner'
 import { deleteAttachmentDraft, saveAttachmentDraft } from '@/components/session/composerAttachmentDraftStore'
 import { fileAttachment } from '@/components/session/composerAttachmentTypes'
 import { useComposerDraft } from '@/components/session/useComposerDraft'
+import { LocalFolderPicker } from '@/components/session/LocalFolderPicker'
 import { ProjectPicker } from '@/components/session/NewThreadControls'
 import { AgentModelControls, useNewThreadControls } from '@/components/session/useNewThreadControls'
 import { FastModeOption } from '@/components/session/NativeModelOptions'
 import { TaskWorkspaceControl } from '@/components/session/TaskWorkspaceControl'
 import { useToast } from '@/components/ui/toast'
 import { ApiError } from '@/lib/api/client'
+import { missingEnvironmentSecrets, type EnvironmentUserSecret } from '@/lib/api/cloudEnvironments'
 import { spacesQuery } from '@/lib/api/cloudSpaces'
 import { useCloudMachinesQuery } from '@/lib/hooks/useCloudCatalogQueries'
 import { isSpendCapError } from '@/lib/api/cloudUsage'
 import { voiceAvailableQuery } from '@/lib/api/liveVoice'
-import { isMachineBridgeUnavailable, machineBridgeQuery } from '@/lib/api/machineBridge'
+import { isMachineBridgeUnavailable, machineBridgeQuery, writableMachineGrant } from '@/lib/api/machineBridge'
+import { spaceFoldersQuery } from '@/lib/api/spaceFolders'
 import { createSession, projectsQuery } from '@/lib/api/sessions'
 import { acpAgentSupportsGoal } from '@/lib/agentRuntimes'
 import { isCloudViewerRole, useCloudCatalogScope, useCloudSession, useIsCloudOnly } from '@/lib/cloudSession'
@@ -81,11 +85,13 @@ function NewSessionPage() {
   const queryClient = useQueryClient()
   const toast = useToast()
   const [creating, setCreating] = useState(false)
+  const [missingSecrets, setMissingSecrets] = useState<{ account: string; id: string; slots: EnvironmentUserSecret[] }>()
   const [spendCapError, setSpendCapError] = useState<string | null>(null)
   const [spaceId, setSpaceId] = useState(() => search.space ?? '')
   const [repos, setRepos] = useState<CloudGitRepoSpec[]>([])
 
-  const { account } = useCloudCatalogScope()
+  const { account, workspaceID } = useCloudCatalogScope()
+  const [folderChoice, setFolderChoice] = useState<{ account: string; space: string; path: string }>()
   const [execution, setExecution] = useState<{ account: string; location: ExecutionLocation; environmentId?: string }>()
   const localDevice = useQuery({
     ...machineBridgeQuery,
@@ -109,44 +115,50 @@ function NewSessionPage() {
   const effectiveLocation = cloud.active && canRunHere && selection ? selection : defaultLocation
   const targetIsCloud = effectiveLocation === 'cloud'
 
-  const voiceAvailable = useQuery({ ...voiceAvailableQuery, enabled: !cloudOnly && !targetIsCloud }).data
-  const spaces = useQuery({ ...spacesQuery, enabled: targetIsCloud && cloud.active })
+  const voiceAvailable = useQuery({ ...voiceAvailableQuery, enabled: !cloudOnly && !cloud.active }).data
+  const spaces = useQuery({ ...spacesQuery, enabled: cloud.active })
   const controls = useNewThreadControls(effectiveLocation)
   const incomingPrompt = useLocation({ select: (loc) => loc.state.newThreadPrompt })
   const { setDraft } = useComposerDraft({ storageKey: NEW_SESSION_DRAFT_KEY })
   const { runtimeAvailable, runtime } = controls
   const [directory, setDirectory] = useState(
-    () => search.project ?? storedString(NEW_SESSION_DIRECTORY_KEY),
+    () => (!cloud.active ? search.project : undefined) ?? storedString(NEW_SESSION_DIRECTORY_KEY),
   )
   // Canvas threads show a board instead of a transcript; fixed at creation.
   const [canvas, setCanvas] = useState(false)
-  const projects = useQuery({ ...projectsQuery, enabled: !cloudOnly && !targetIsCloud })
+  const projects = useQuery({ ...projectsQuery, enabled: !cloudOnly && !cloud.active })
   const project = projects.data?.find((item) => item.path === directory)
-  const workspace = useTaskWorkspace(targetIsCloud ? '' : directory)
+  const spaceFolders = useQuery({ ...spaceFoldersQuery(workspaceID), enabled: cloud.active && canRunHere })
+  const folder = folderChoice?.account === account && folderChoice.space === spaceId
+    ? folderChoice.path
+    : spaceId ? spaceFolders.data?.[spaceId] ?? '' : ''
+  const executionDirectory = targetIsCloud ? '' : cloud.active ? folder : directory
+  const workspace = useTaskWorkspace(executionDirectory)
   const { source: directoryInfo, ready: workspaceReady, worktree } = workspace
-  const directoryIsGit = !targetIsCloud && directoryInfo.data?.git === true
+  const directoryIsGit = directoryInfo.data?.git === true
+  const needsBridge = cloud.active && !targetIsCloud && controls.usesCloudModel
+  const grant = needsBridge ? writableMachineGrant(localDevice.data?.config.grants ?? [], executionDirectory) : undefined
+  const bridgeReady = !needsBridge || Boolean(localDeviceID && localDevice.data?.connected && localDevice.data.config.allow_exec && grant)
+  const bridgeHelp = localDevice.data?.config.allow_exec
+    ? 'Choose a folder with write access in Connected machines'
+    : 'Enable execution in Connected machines to use a Cloud model here'
+  const folderReady = targetIsCloud || !cloud.active || !spaceId || !spaceFolders.isPending
 
   useEffect(() => {
-    if (search.project === undefined) return
-    setDirectory(search.project)
-  }, [search.project])
+    if (!cloud.active && search.project !== undefined) setDirectory(search.project)
+  }, [cloud.active, search.project])
 
   useEffect(() => {
-    if (search.space === undefined) return
-    setSpaceId(search.space)
-  }, [search.space])
-
-  useEffect(() => {
-    localStorage.setItem(NEW_SESSION_DIRECTORY_KEY, directory)
-  }, [directory])
+    if (!cloud.active) localStorage.setItem(NEW_SESSION_DIRECTORY_KEY, directory)
+  }, [cloud.active, directory])
 
   // A directory from another backend won't exist here; drop it on a 4xx reject.
   useEffect(() => {
     const error = directoryInfo.error
-    if (!targetIsCloud && directory && project === undefined && error instanceof ApiError && error.status >= 400 && error.status < 500) {
+    if (!cloud.active && !targetIsCloud && directory && project === undefined && error instanceof ApiError && error.status >= 400 && error.status < 500) {
       setDirectory('')
     }
-  }, [directory, project, directoryInfo.error, targetIsCloud])
+  }, [cloud.active, directory, project, directoryInfo.error, targetIsCloud])
 
   useEffect(() => {
     setRepos([])
@@ -158,6 +170,10 @@ function NewSessionPage() {
   }, [cloud.active, cloud.activeWorkspaceId, search.space])
 
   const selectedSpace = spaceId ? spaces.data?.find((item) => item.id === spaceId) : undefined
+  const [sharingDevice, setSharingDevice] = useState<{ account: string; space: string }>()
+  const sharedDevice = !targetIsCloud && selectedSpace && selectedSpace.visibility !== 'private'
+  const personalSources = Boolean(sharedDevice && sharingDevice?.account === account && sharingDevice.space === spaceId)
+  const canStart = workspaceReady && bridgeReady && folderReady && (!sharedDevice || personalSources)
   const { environment, choices: environmentChoices, modal: environmentsModal } = useThreadEnvironment(
     cloud.active && !isViewer && cloud.capabilities.cloud_environments === true,
     chosen?.environmentId ?? search.environment,
@@ -183,7 +199,7 @@ function NewSessionPage() {
       )
       return
     }
-    if (!targetIsCloud && !workspaceReady) {
+    if (!canStart) {
       toast('Check the project workspace before starting a chat.', 'danger')
       return
     }
@@ -197,15 +213,18 @@ function NewSessionPage() {
     setSpendCapError(null)
     try {
       const baseInput = controls.sessionConfig(
-        { directory: targetIsCloud ? '' : directory, worktree: targetIsCloud ? false : worktree, canvas: targetIsCloud ? false : canvas },
+        { directory: executionDirectory, worktree, canvas: !cloud.active && canvas },
         text?.trim() || undefined,
       )
-      const input = targetIsCloud
+      const input = cloud.active
         ? {
             ...baseInput,
             ...(spaceId ? { space_id: spaceId } : {}),
-            environment_id: environment.requestId,
-            git_repos: environment.picksRepos ? repos : undefined,
+            environment_id: targetIsCloud ? environment.requestId : undefined,
+            git_repos: targetIsCloud && environment.picksRepos && repos.length ? repos : undefined,
+            executor_target: !targetIsCloud && localDevice.data?.connected && localDeviceID ? `device:${localDeviceID}` : undefined,
+            device_grant_id: grant?.id,
+            personal_sources_enabled: personalSources || undefined,
           }
         : baseInput
       if (text === undefined) {
@@ -239,6 +258,12 @@ function NewSessionPage() {
         openingAttempt,
       )
     } catch (error) {
+      const missing = missingEnvironmentSecrets(error)
+      if (missing) {
+        setMissingSecrets({ account, ...missing })
+        setCreating(false)
+        return
+      }
       if (isSpendCapError(error)) {
         setSpendCapError((error as Error).message || 'Monthly spend cap reached.')
       }
@@ -261,9 +286,9 @@ function NewSessionPage() {
   })
   useEffect(() => {
     if (!incomingPrompt) return
-    if (incomingPrompt.mode === 'send' && (!controls.ready || (!targetIsCloud && !workspaceReady) || (search.project !== undefined && search.project !== directory))) return
+    if (incomingPrompt.mode === 'send' && (!controls.ready || !canStart || (!cloud.active && search.project !== undefined && search.project !== directory))) return
     consumePrompt(incomingPrompt)
-  }, [incomingPrompt, controls.ready, workspaceReady, search.project, directory, targetIsCloud])
+  }, [incomingPrompt, controls.ready, canStart, search.project, directory, cloud.active])
 
   // Phone: the controls live in a header dropdown, which sits above the
   // composer, so their own popovers open downward.
@@ -282,7 +307,7 @@ function NewSessionPage() {
   const optionsSubtitle = [
     targetIsCloud ? 'Cloud' : '',
     controls.showModelPicker ? controls.effort : '',
-    controls.showProjectPicker ? directoryLabel : '',
+    cloud.active ? selectedSpace?.name : controls.showProjectPicker ? directoryLabel : '',
   ]
     .filter(Boolean)
     .join(' · ')
@@ -299,23 +324,25 @@ function NewSessionPage() {
           localAvailable={canRunHere}
           machines={machines}
           environments={environmentChoices}
-          onChange={(location, environmentId) => setExecution({ account, location, environmentId })}
+          onChange={(location, environmentId) => setExecution({ account, location, environmentId: environmentId ?? chosen?.environmentId })}
           placement={controlPlacement}
           disabled={creating || readOnly}
         />
       )}
+      {cloud.active && (
+        <ThreadVisibilityPicker
+          spaceId={spaceId}
+          spaces={spaces.data ?? []}
+          placement={controlPlacement}
+          disabled={creating || readOnly}
+          onChange={(nextSpaceId) => {
+            setSpaceId(nextSpaceId)
+            setRepos([])
+          }}
+        />
+      )}
       {targetIsCloud ? (
         <>
-          <ThreadVisibilityPicker
-            spaceId={spaceId}
-            spaces={spaces.data ?? []}
-            placement={controlPlacement}
-            disabled={creating || readOnly}
-            onChange={(nextSpaceId) => {
-              setSpaceId(nextSpaceId)
-              setRepos([])
-            }}
-          />
           {environment.picksRepos ? (
             <ThreadRepoPicker
               value={repos}
@@ -329,7 +356,17 @@ function NewSessionPage() {
         </>
       ) : (
         <>
-          {controls.showProjectPicker ? (
+          {cloud.active ? (
+            <LocalFolderPicker
+              key={`${workspaceID}:${spaceId}`}
+              workspaceId={workspaceID}
+              spaceId={spaceId}
+              value={folder}
+              placement={controlPlacement}
+              disabled={creating || readOnly}
+              onChange={(path) => setFolderChoice({ account, space: spaceId, path })}
+            />
+          ) : controls.showProjectPicker ? (
             <ProjectPicker
               value={directory}
               placement={controlPlacement}
@@ -338,13 +375,19 @@ function NewSessionPage() {
             />
           ) : null}
           {directoryIsGit || directoryInfo.isError ? (
-            <TaskWorkspaceControl worktree={workspace.choice} revision={directoryInfo.data?.revision} directory={directory} disabled={creating} onChange={workspace.setChoice} />
+            <TaskWorkspaceControl worktree={workspace.choice} revision={directoryInfo.data?.revision} directory={executionDirectory} disabled={creating} onChange={workspace.setChoice} />
           ) : null}
           {directoryInfo.isError ? (
             <button type="button" onClick={() => void directoryInfo.refetch()} className="px-2 text-[12px] text-danger">Retry project check</button>
           ) : null}
           <span className="flex-1" />
-          <ThreadModeSwitch canvas={canvas} onChange={setCanvas} disabled={creating} />
+          {sharedDevice ? (
+            <label className="flex items-center gap-1.5 px-2 text-[12px] text-ink-2">
+              <input type="checkbox" checked={personalSources} disabled={creating} onChange={(event) => setSharingDevice(event.target.checked ? { account, space: spaceId } : undefined)} />
+              Enable personal sources
+            </label>
+          ) : null}
+          {!cloud.active && <ThreadModeSwitch canvas={canvas} onChange={setCanvas} disabled={creating} />}
         </>
       )}
     </>
@@ -359,23 +402,26 @@ function NewSessionPage() {
         </NewThreadOptions>
       ) : null}
       {environmentsModal}
+      {missingSecrets?.account === account ? (
+        <EnvironmentUserSecretsDialog workspaceID={workspaceID} id={missingSecrets.id} slots={missingSecrets.slots} onClose={() => setMissingSecrets(undefined)} />
+      ) : null}
       <NewSessionHome
         creating={creating}
-        disabled={readOnly || !runtimeAvailable || (!targetIsCloud && !workspaceReady)}
-        placeholder={readOnly ? 'View-only access — viewers cannot start new chats' : undefined}
-        goalAvailable={!targetIsCloud && acpAgentSupportsGoal(runtime)}
+        disabled={readOnly || !runtimeAvailable || !canStart}
+        placeholder={readOnly ? 'View-only access — viewers cannot start new chats' : !bridgeReady ? bridgeHelp : undefined}
+        goalAvailable={!cloud.active && acpAgentSupportsGoal(runtime)}
         leftSlot={isMobile ? null : agentControls}
         shelf={isMobile ? null : setupControls}
         banner={targetIsCloud ? <CloudSpendBanner capError={spendCapError} onClearError={() => setSpendCapError(null)} /> : null}
-        canvas={!targetIsCloud && canvas}
+        canvas={!cloud.active && canvas}
         optionsSlot={controls.fastMode ? <FastModeOption {...controls.fastMode} disabled={creating || readOnly} /> : null}
         draftStorageKey={NEW_SESSION_DRAFT_KEY}
         // Tokens freeze their absolute expansion at insert time, so re-picking
         // the directory after tagging keeps old tags valid rather than rebasing
         // them.
-        fileRoot={targetIsCloud ? '' : directory}
+        fileRoot={cloud.active && !executionDirectory ? undefined : executionDirectory}
         onSend={handleStart}
-        onVoice={!targetIsCloud && !readOnly && voiceAvailable ? () => void handleStart() : undefined}
+        onVoice={!targetIsCloud && !cloud.active && !readOnly && voiceAvailable ? () => void handleStart() : undefined}
       />
     </>
   )

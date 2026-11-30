@@ -93,6 +93,8 @@ export function deliverMessage({
       await createCloudTurn(sessionId, {
         text,
         client_request_id: id,
+        plan_requested: options.planRequested,
+        goal_requested: options.goalRequested,
         uploads: [...(options.attachments ?? []), ...uploaded],
         contexts: contextInputs(options.contexts),
         signal,
