@@ -14,7 +14,7 @@ import { useToast } from '@/components/ui/toast'
 import { spacesQuery } from '@/lib/api/cloudSpaces'
 import {
   deleteSession,
-  moveSessionToSpace,
+  projectsQuery,
   setSessionArchived,
   setSessionPinned,
   setSessionTitle,
@@ -24,6 +24,7 @@ import { useIsCloudViewer } from '@/lib/cloudSession'
 import { useContextMenuTrigger } from '@/lib/hooks/useContextMenuTrigger'
 import { invalidateSessionLists } from '@/lib/query/invalidate'
 import { RuntimeBadge } from './RuntimeBadge'
+import { endThreadDrag, startThreadDrag, useMoveThread } from './threadDrop'
 
 // Auto-generated chat slugs (chat-2026-06-06-153125) carry no scannable
 // signal; turn them into a friendly date label instead.
@@ -58,6 +59,7 @@ export function stateDot(session: Pick<Session, 'status' | 'unread' | 'error'>):
 export function SessionRow({
   session,
   child = false,
+  groupKey,
   shortcutIndex,
   shortcutMode = false,
   showRuntimeBadge = true,
@@ -65,6 +67,7 @@ export function SessionRow({
 }: {
   session: Session
   child?: boolean
+  groupKey?: string
   shortcutIndex?: number
   shortcutMode?: boolean
   showRuntimeBadge?: boolean
@@ -80,6 +83,7 @@ export function SessionRow({
   const menuTriggers = useContextMenuTrigger(setMenu)
   const startRename = () => setRename(isCoarsePointer() ? 'modal' : 'inline')
   const inlineEditing = rename === 'inline'
+  const movable = !child && !readOnlyCloud && !inlineEditing
   const icon = child ? (
     <CornerDownRight size={12} className="text-ink-3" />
   ) : showRuntimeBadge && session.runtime === 'acp' ? (
@@ -97,6 +101,9 @@ export function SessionRow({
           params={{ sessionId: session.id }}
           className="group relative flex h-[30px] select-none items-center gap-2 rounded-lg px-2.5 text-[13px] text-ink transition-colors duration-150 [-webkit-touch-callout:none] max-sm:h-11 max-sm:gap-2.5 max-sm:px-3 max-sm:text-[15px]"
           inactiveProps={{ className: 'hover:bg-list-hover' }}
+          draggable={movable}
+          onDragStart={movable ? (event) => startThreadDrag(event, { session, from: groupKey }) : undefined}
+          onDragEnd={endThreadDrag}
           {...menuTriggers}
         >
           {({ isActive }) => (
@@ -149,6 +156,7 @@ export function SessionRow({
       {menu && !readOnlyCloud ? (
         <RowActionsMenu
           session={session}
+          groupKey={groupKey}
           point={menu}
           onClose={() => setMenu(null)}
           onRename={startRename}
@@ -321,11 +329,13 @@ function ArchiveButton({ session }: { session: Session }) {
 // child threads; rename hands back to the row's inline editor or touch dialog.
 function RowActionsMenu({
   session,
+  groupKey,
   point,
   onClose,
   onRename,
 }: {
   session: Session
+  groupKey?: string
   point: { x: number; y: number }
   onClose: () => void
   onRename: () => void
@@ -336,19 +346,10 @@ function RowActionsMenu({
   const toast = useToast()
   const isCloud = session.backend === 'cloud'
   const spaces = useQuery({ ...spacesQuery, enabled: isCloud })
+  const projects = useQuery({ ...projectsQuery, enabled: !isCloud })
   const { pinned, toggle: togglePin } = usePinToggle(session)
   const archive = useArchive(session)
-
-  const move = useMutation({
-    mutationFn: (spaceId: string) => moveSessionToSpace(session.id, spaceId),
-    onSuccess: (_updated, spaceId) => {
-      invalidateSessionLists(queryClient, { session: session.id })
-      toast(spaceId ? 'Moved chat to project' : 'Removed chat from project')
-    },
-    onError: (error) => {
-      toast(error instanceof Error ? error.message : 'Could not move chat', 'danger')
-    },
-  })
+  const move = useMoveThread()
 
   const remove = useMutation({
     mutationFn: () => deleteSession(session.id),
@@ -369,7 +370,10 @@ function RowActionsMenu({
     fn()
   }
 
-  const targetSpaces = (spaces.data ?? []).filter((space) => space.id !== session.space_id)
+  const targets = (isCloud
+    ? (spaces.data ?? [])
+    : (projects.data ?? []).map((project) => ({ id: project.path, name: project.name }))
+  ).filter((space) => space.id !== session.space_id && space.id !== groupKey)
 
   return (
     <ContextMenu point={point} onClose={onClose}>
@@ -391,19 +395,19 @@ function RowActionsMenu({
           Archive
         </span>
       </MenuRow>
-      {isCloud && (targetSpaces.length > 0 || session.space_id) ? (
+      {targets.length > 0 || session.space_id ? (
         <div className="my-1 border-t border-border/60 pt-1">
           <p className="px-2.5 py-1 text-[11px] font-medium text-ink-3">Move to project</p>
           {session.space_id ? (
-            <MenuRow onClick={() => run(() => move.mutate(''))}>
+            <MenuRow onClick={() => run(() => move({ session, spaceId: '' }))}>
               <span className="flex items-center gap-2">
                 <FolderMinus size={13} />
                 Remove from project
               </span>
             </MenuRow>
           ) : null}
-          {targetSpaces.map((space) => (
-            <MenuRow key={space.id} onClick={() => run(() => move.mutate(space.id))}>
+          {targets.map((space) => (
+            <MenuRow key={space.id} onClick={() => run(() => move({ session, spaceId: space.id }))}>
               <span className="flex items-center gap-2 truncate">
                 <Folder size={13} className="shrink-0" />
                 <span className="truncate">{space.name}</span>

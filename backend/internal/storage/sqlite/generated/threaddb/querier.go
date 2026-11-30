@@ -55,6 +55,7 @@ type Querier interface {
 	SetQueuedMessages(ctx context.Context, arg SetQueuedMessagesParams) error
 	SetRunningTurn(ctx context.Context, arg SetRunningTurnParams) error
 	SetThreadError(ctx context.Context, arg SetThreadErrorParams) error
+	SetThreadSpace(ctx context.Context, arg SetThreadSpaceParams) error
 	SetThreadUnread(ctx context.Context, arg SetThreadUnreadParams) error
 	SetTurnAnswersUser(ctx context.Context, id string) error
 	SetTurnIntent(ctx context.Context, arg SetTurnIntentParams) (int64, error)

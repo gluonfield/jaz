@@ -22,6 +22,7 @@ import { useMetaHeld } from '@/lib/hooks/useMetaHeld'
 import { useWindowEvent } from '@/lib/hooks/useWindowEvent'
 import { keys } from '@/lib/query/keys'
 import { SessionRow } from './SessionRow'
+import { useThreadDropTarget } from './threadDrop'
 import {
   SidebarOrganizationMenu,
   type SidebarViewState,
@@ -83,11 +84,13 @@ function useThreadShortcuts(items: SessionListItem[], enabled: boolean): boolean
 
 function SessionRows({
   items,
+  groupKey,
   shortcutByID,
   shortcutMode,
   reserveIconSpace = true,
 }: {
   items: SessionListItem[]
+  groupKey?: string
   shortcutByID: Map<string, number>
   shortcutMode: boolean
   reserveIconSpace?: boolean
@@ -105,6 +108,7 @@ function SessionRows({
             <SessionRow
               session={item.session}
               child={item.child}
+              groupKey={groupKey}
               shortcutIndex={shortcutByID.get(item.session.id)}
               shortcutMode={shortcutMode}
               showRuntimeBadge={showRuntimeBadge}
@@ -175,6 +179,7 @@ function ProjectGroup({
   const isViewer = useIsCloudViewer()
   const dragControls = useDragControls()
   const { group, items, collapsed } = block
+  const { over, dropProps } = useThreadDropTarget(group)
   const isLocalProject = group.kind === 'local'
   const isCloudProject = group.kind === 'cloud' && Boolean(group.space)
   const isBucket = group.kind === 'bucket'
@@ -200,7 +205,12 @@ function ProjectGroup({
       dragControls={dragControls}
       onDragEnd={isLocalProject ? onReorderEnd : undefined}
     >
-      <div className="group/project flex h-[30px] items-center justify-between rounded-lg pr-1 transition-colors duration-150 hover:bg-list-hover max-sm:h-11">
+      <div
+        {...dropProps}
+        className={`group/project flex h-[30px] items-center justify-between rounded-lg pr-1 ring-1 ring-inset transition-[background-color,box-shadow] duration-150 max-sm:h-11 ${
+          over ? 'bg-primary/10 ring-primary/55' : 'ring-transparent hover:bg-list-hover'
+        }`}
+      >
         <motion.button
           type="button"
           onPointerDown={isLocalProject ? (event) => dragControls.start(event) : undefined}
@@ -264,6 +274,7 @@ function ProjectGroup({
         <Collapse open={!collapsed}>
           <SessionRows
             items={items}
+            groupKey={group.key}
             shortcutByID={shortcutByID}
             shortcutMode={shortcutMode}
             reserveIconSpace={!isBucket}

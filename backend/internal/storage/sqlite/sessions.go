@@ -178,6 +178,22 @@ func (s *Store) SetPinned(id string, pinned bool) error {
 	})
 }
 
+func (s *Store) SetThreadSpace(id, spaceID string) error {
+	s.writeMu.Lock()
+	err := threaddb.New(s.db).SetThreadSpace(context.Background(), threaddb.SetThreadSpaceParams{
+		SpaceID: nullDBString(spaceID),
+		ID:      id,
+	})
+	s.writeMu.Unlock()
+	if err != nil {
+		return err
+	}
+	if current, err := s.LoadSession(id); err == nil {
+		s.mirrorSession(current)
+	}
+	return nil
+}
+
 func (s *Store) UpdateSessionTitle(id, title string) error {
 	s.writeMu.Lock()
 	err := threaddb.New(s.db).UpdateSessionTitle(context.Background(), threaddb.UpdateSessionTitleParams{
@@ -574,6 +590,7 @@ func sessionFromDB(row threaddb.Thread) (storage.Session, error) {
 		SourceType:             row.SourceType.String,
 		SourceID:               row.SourceID.String,
 		WorkspaceID:            firstNonEmpty(row.WorkspaceID, storage.LocalWorkspaceID),
+		SpaceID:                row.SpaceID.String,
 		Archived:               row.Archived != 0,
 		Pinned:                 row.Pinned != 0,
 		CreatedAt:              msToTime(row.CreatedAtMs),

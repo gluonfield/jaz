@@ -56,20 +56,6 @@ func (h *ProjectsHandler) ProxySpaceSourceContent(w http.ResponseWriter, r *http
 	_, _ = io.Copy(w, resp.Body)
 }
 
-func (h *ProjectsHandler) PatchThread(w http.ResponseWriter, r *http.Request) {
-	body, err := ReadLimitedBody(w, r)
-	if err != nil {
-		httpapi.WriteError(w, http.StatusBadRequest, err)
-		return
-	}
-	raw, status, err := h.service.UpdateThread(r.Context(), r.PathValue("id"), body)
-	if err != nil {
-		WriteError(w, err)
-		return
-	}
-	WriteRawJSON(w, status, raw)
-}
-
 func (h *ProjectsHandler) DeleteThread(w http.ResponseWriter, r *http.Request) {
 	raw, status, err := h.service.DeleteThread(r.Context(), r.PathValue("id"))
 	if err != nil {

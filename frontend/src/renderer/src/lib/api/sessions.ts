@@ -18,6 +18,7 @@ import {
   del,
   get,
   isCloudApiSession,
+  patch,
   post,
   put,
   resolveBackendUrl,
@@ -544,8 +545,8 @@ export async function setSessionTitle(id: string, title: string, isCloud = false
   return post<Session>(`/v1/sessions/${id}/rename`, { title })
 }
 
-export async function moveSessionToSpace(id: string, spaceId: string): Promise<Session> {
-  return cloudThreadToSession(await patchCloudThread(id, { space_id: spaceId }))
+export function moveSessionToSpace(id: string, spaceId: string): Promise<unknown> {
+  return patch(threadPath(id), { space_id: spaceId })
 }
 
 export async function deleteSession(id: string): Promise<{ deleted: boolean; id: string }> {

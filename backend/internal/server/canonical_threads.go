@@ -21,6 +21,7 @@ func (s *Server) mountCanonicalThreads(mux *http.ServeMux) {
 	mux.HandleFunc("GET /v1/threads/{id}", s.canonicalThread(func(w http.ResponseWriter, _ *http.Request, session storage.Session) {
 		writeJSON(w, http.StatusOK, sessionview.Public(session))
 	}))
+	mux.HandleFunc("PATCH /v1/threads/{id}", s.canonicalThread(s.fileThreadInProject))
 	mux.HandleFunc("GET /v1/threads/{id}/events", s.canonicalThread(s.streamCanonicalEvents))
 	mux.HandleFunc("GET /v1/threads/{id}/queue", s.canonicalThread(func(w http.ResponseWriter, _ *http.Request, session storage.Session) {
 		writeCanonicalQueue(w, session)
@@ -60,7 +61,14 @@ func (s *Server) forwardCanonicalThread(w http.ResponseWriter, r *http.Request) 
 		if bridge, ok := s.Cloud.(interface {
 			CreateTurn(context.Context, string, json.RawMessage) (json.RawMessage, int, error)
 		}); ok {
-			cloud.ForwardTurn(w, r, bridge.CreateTurn)
+			cloud.Forward(w, r, bridge.CreateTurn)
+			return true
+		}
+	case "PATCH /v1/threads/{id}":
+		if bridge, ok := s.Cloud.(interface {
+			UpdateThread(context.Context, string, json.RawMessage) (json.RawMessage, int, error)
+		}); ok {
+			cloud.Forward(w, r, bridge.UpdateThread)
 			return true
 		}
 	case "GET /v1/threads/{id}/events":

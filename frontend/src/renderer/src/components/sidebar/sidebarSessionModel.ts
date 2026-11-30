@@ -57,10 +57,9 @@ function sessionProjectPath(item: SessionListItem): string {
 
 function sidebarProjectPath(
   item: SessionListItem,
-  byID: Map<string, SessionListItem>,
+  parent: SessionListItem | undefined,
   childProjectByParentID: Map<string, string>,
 ): string {
-  const parent = item.child && item.session.parent_id ? byID.get(item.session.parent_id) : undefined
   if (parent) {
     return (
       explicitSessionProjectPath(parent) ||
@@ -106,15 +105,14 @@ function sessionsBySavedProject(
   const ungrouped: SessionListItem[] = []
 
   for (const item of items) {
-    const spaceID = item.session.space_id?.trim()
-    if (spaceID) {
-      const cloudGroup = cloudGroups.get(spaceID)
-      if (cloudGroup) {
-        cloudGroup.items.push(item)
-        continue
-      }
+    const parent = item.child && item.session.parent_id ? byID.get(item.session.parent_id) : undefined
+    const spaceID = (parent ?? item).session.space_id?.trim()
+    const filedGroup = spaceID ? cloudGroups.get(spaceID) ?? localGroups.get(spaceID) : undefined
+    if (filedGroup) {
+      filedGroup.items.push(item)
+      continue
     }
-    const localGroup = localGroups.get(sidebarProjectPath(item, byID, childProjectByParentID))
+    const localGroup = localGroups.get(sidebarProjectPath(item, parent, childProjectByParentID))
     if (localGroup) {
       localGroup.items.push(item)
       continue

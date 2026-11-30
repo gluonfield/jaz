@@ -58,4 +58,5 @@ type Thread struct {
 	DeferredMcpTools         int64          `json:"deferred_mcp_tools"`
 	WorkspaceID              string         `json:"workspace_id"`
 	CloudCredentialProfileID sql.NullString `json:"cloud_credential_profile_id"`
+	SpaceID                  sql.NullString `json:"space_id"`
 }

@@ -306,6 +306,15 @@ func (s *Store) SetArchived(id string, archived bool) error {
 	return nil
 }
 
+func (s *Store) SetThreadSpace(id, spaceID string) error {
+	session, err := s.loadSessionByID(id)
+	if err != nil {
+		return err
+	}
+	session.SpaceID = spaceID
+	return s.saveSession(session)
+}
+
 func (s *Store) SetPinned(id string, pinned bool) error {
 	session, err := s.loadSessionByID(id)
 	if err != nil {

@@ -205,7 +205,6 @@ func appendCloudRoutes(routes server.Routes, cloud *cloudsync.Service, bridge ma
 		server.Route{Pattern: "GET /v1/instructions/{scope}/{scope_id}/{kind}", Handler: httpHandlerFunc(h.GetInstruction)},
 		server.Route{Pattern: "PUT /v1/instructions/{scope}/{scope_id}/{kind}", Handler: httpHandlerFunc(h.PutInstruction)},
 		server.Route{Pattern: "GET /v1/usage/summary", Handler: httpHandlerFunc(h.UsageSummary)},
-		server.Route{Pattern: "PATCH /v1/threads/{id}", Handler: httpHandlerFunc(projects.PatchThread)},
 		server.Route{Pattern: "DELETE /v1/threads/{id}", Handler: httpHandlerFunc(projects.DeleteThread)},
 		server.Route{Pattern: "POST /v1/threads/{id}/cancel", Handler: httpHandlerFunc(h.CancelThread)},
 		server.Route{Pattern: "POST /v1/threads/{id}/steer", Handler: httpHandlerFunc(h.SteerThread)},

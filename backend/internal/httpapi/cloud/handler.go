@@ -251,13 +251,13 @@ func (h *Handler) UsageSummary(w http.ResponseWriter, r *http.Request) {
 	WriteRawJSON(w, http.StatusOK, raw)
 }
 
-func ForwardTurn(w http.ResponseWriter, r *http.Request, create func(context.Context, string, json.RawMessage) (json.RawMessage, int, error)) {
+func Forward(w http.ResponseWriter, r *http.Request, fn func(context.Context, string, json.RawMessage) (json.RawMessage, int, error)) {
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 12<<20))
 	if err != nil {
 		httpapi.WriteError(w, http.StatusBadRequest, err)
 		return
 	}
-	forwardJSON(w, r, r.PathValue("id"), body, create)
+	forwardJSON(w, r, r.PathValue("id"), body, fn)
 }
 
 func (h *Handler) CancelThread(w http.ResponseWriter, r *http.Request) {

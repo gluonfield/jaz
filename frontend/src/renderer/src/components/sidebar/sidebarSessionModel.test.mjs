@@ -48,6 +48,21 @@ describe('sidebar session organization', () => {
     ])
   })
 
+  test('files a moved thread and its children under the project named by space_id', () => {
+    const { groups } = sidebarSessionSections([
+      { ...session('parent', { path: '/alpha' }), space_id: '/beta' },
+      session('child', { path: '/alpha', parent: 'parent' }),
+    ], [
+      { path: '/alpha', name: 'Alpha' },
+      { path: '/beta', name: 'Beta' },
+    ])
+
+    expect(groups.map((group) => [group.key, group.items.map(({ session, child }) => [session.id, child])])).toEqual([
+      ['/alpha', []],
+      ['/beta', [['parent', false], ['child', true]]],
+    ])
+  })
+
   test('keeps project expansion independent from the no-project page', () => {
     const projectPath = 'ungrouped'
     const projectSessions = Array.from(

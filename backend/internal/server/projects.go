@@ -8,11 +8,13 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/wins/jaz/backend/internal/gitinfo"
 	"github.com/wins/jaz/backend/internal/pathsafe"
+	"github.com/wins/jaz/backend/internal/sessionview"
 	"github.com/wins/jaz/backend/internal/storage"
 )
 
@@ -150,6 +152,42 @@ func (s *Server) handleReorderProjects(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"projects": projectsFromPaths(ordered)})
+}
+
+func (s *Server) fileThreadInProject(w http.ResponseWriter, r *http.Request, session storage.Session) {
+	var req struct {
+		SpaceID *string `json:"space_id"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	if req.SpaceID == nil {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("space_id is required"))
+		return
+	}
+	path := strings.TrimSpace(*req.SpaceID)
+	if path != "" {
+		paths, err := s.loadProjectPaths()
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, err)
+			return
+		}
+		if !slices.Contains(paths, path) {
+			writeError(w, http.StatusBadRequest, fmt.Errorf("project is not saved: %s", path))
+			return
+		}
+	}
+	if err := s.Store.SetThreadSpace(session.ID, path); err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	session, err := s.Store.LoadSession(session.ID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, sessionview.Public(session))
 }
 
 func (s *Server) handleListFilesystemDirs(w http.ResponseWriter, r *http.Request) {

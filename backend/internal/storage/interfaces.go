@@ -32,6 +32,9 @@ type SessionStore interface {
 	TouchSessionAttention(id string) error
 	SetArchived(id string, archived bool) error
 	SetPinned(id string, pinned bool) error
+	// SetThreadSpace files the thread under a project without changing where
+	// its agent runs; an empty space removes it.
+	SetThreadSpace(id, spaceID string) error
 	UpdateSessionTitle(id, title string) error
 	UpdateSessionTitleFromAgent(id, title string) (Session, bool, error)
 	UpdateGeneratedSessionTitle(id, title string) (Session, bool, error)
