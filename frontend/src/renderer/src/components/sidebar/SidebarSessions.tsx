@@ -18,9 +18,11 @@ import {
 import { useShowModelIcons } from '@/lib/appearance'
 import { useCloudSession, useIsCloudOnly, useIsCloudViewer } from '@/lib/cloudSession'
 import { modalDialogOpen } from '@/lib/dom/modal'
+import { useContextMenuTrigger } from '@/lib/hooks/useContextMenuTrigger'
 import { useMetaHeld } from '@/lib/hooks/useMetaHeld'
 import { useWindowEvent } from '@/lib/hooks/useWindowEvent'
 import { keys } from '@/lib/query/keys'
+import { CloudProjectActions, LocalProjectActions } from './ProjectActions'
 import { SessionRow } from './SessionRow'
 import { useThreadDropTarget } from './threadDrop'
 import {
@@ -180,12 +182,19 @@ function ProjectGroup({
   const dragControls = useDragControls()
   const { group, items, collapsed } = block
   const { over, dropProps } = useThreadDropTarget(group)
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
+  const menuTriggers = useContextMenuTrigger((point) => {
+    dragControls.cancel()
+    setMenu(point)
+  })
+  const closeMenu = () => setMenu(null)
   const isLocalProject = group.kind === 'local'
   const isCloudProject = group.kind === 'cloud' && Boolean(group.space)
   const isBucket = group.kind === 'bucket'
   const hasThreads = group.items.length > 0
   const rowHoverActionClass = `grid size-6 place-items-center rounded-md text-ink-3 transition-colors duration-150 hover:bg-surface-2 hover:text-ink focus-visible:opacity-100 group-hover/project:opacity-100 [@media(hover:none)]:opacity-100 ${hasThreads ? 'opacity-0' : ''}`
   const handleTap = () => {
+    if (menu) return
     if (hasThreads) {
       onToggle()
     } else if (isCloudProject && group.space) {
@@ -207,8 +216,9 @@ function ProjectGroup({
     >
       <div
         {...dropProps}
-        className={`group/project flex h-[30px] items-center justify-between rounded-lg pr-1 ring-1 ring-inset transition-[background-color,box-shadow] duration-150 max-sm:h-11 ${
-          over ? 'bg-primary/10 ring-primary/55' : 'ring-transparent hover:bg-list-hover'
+        {...(isBucket ? {} : menuTriggers)}
+        className={`group/project flex h-[30px] items-center justify-between rounded-lg pr-1 ring-1 ring-inset transition-[background-color,box-shadow] duration-150 [-webkit-touch-callout:none] max-sm:h-11 ${
+          over ? 'bg-primary/10 ring-primary/55' : menu ? 'bg-list-hover ring-transparent' : 'ring-transparent hover:bg-list-hover'
         }`}
       >
         <motion.button
@@ -270,6 +280,11 @@ function ProjectGroup({
           </div>
         ) : null}
       </div>
+      {isLocalProject ? (
+        <LocalProjectActions project={{ path: group.key, name: group.label }} point={menu} onClose={closeMenu} />
+      ) : isCloudProject && group.space ? (
+        <CloudProjectActions space={group.space} point={menu} onClose={closeMenu} />
+      ) : null}
       {hasThreads ? (
         <Collapse open={!collapsed}>
           <SessionRows

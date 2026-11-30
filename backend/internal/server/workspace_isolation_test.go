@@ -331,6 +331,9 @@ func TestWorkspaceHTTPHandlerIsolation(t *testing.T) {
 	if rec := doJSON(http.MethodPost, "/v1/projects", map[string]any{"path": dirCloudA}); rec.Code != http.StatusBadRequest {
 		t.Fatalf("Cloud workspace accepted a Local project: %d %s", rec.Code, rec.Body)
 	}
+	if rec := doJSON(http.MethodPatch, "/v1/projects", map[string]any{"path": dirLocal, "name": "Leaked"}); rec.Code != http.StatusBadRequest {
+		t.Fatalf("Cloud workspace renamed a Local project: %d %s", rec.Code, rec.Body)
+	}
 	rec = doJSON(http.MethodPut, "/v1/cloud/space-folders", map[string]any{"space_id": "space-1", "path": dirCloudA})
 	var bindings map[string]string
 	if err := json.Unmarshal(rec.Body.Bytes(), &bindings); err != nil || bindings["space-1"] != filepath.Clean(dirCloudA) {
@@ -344,7 +347,7 @@ func TestWorkspaceHTTPHandlerIsolation(t *testing.T) {
 	cloud.active = storage.LocalWorkspaceID
 	rec = doJSON(http.MethodGet, "/v1/projects", nil)
 	_ = json.Unmarshal(rec.Body.Bytes(), &projList)
-	if len(projList.Projects) != 1 || projList.Projects[0].Path != filepath.Clean(dirLocal) {
+	if len(projList.Projects) != 1 || projList.Projects[0].Path != filepath.Clean(dirLocal) || projList.Projects[0].Name != filepath.Base(dirLocal) {
 		t.Fatalf("Local projects changed: %+v", projList.Projects)
 	}
 

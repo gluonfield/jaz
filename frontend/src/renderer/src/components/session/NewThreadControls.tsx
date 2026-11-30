@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import {
   Check,
   Folder,
@@ -9,13 +9,11 @@ import {
   X,
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { Button } from '@/components/ui/Button'
 import { CreateProjectDialog } from '@/components/projects/CreateProjectDialog'
-import { Modal } from '@/components/ui/Modal'
+import { RemoveProjectDialog } from '@/components/projects/RemoveProjectDialog'
 import { ContextMenu, MenuRow, Popover } from '@/components/ui/Popover'
-import { deleteProject, projectsQuery, type Project } from '@/lib/api/sessions'
+import { projectsQuery, type Project } from '@/lib/api/sessions'
 import { useContextMenuTrigger } from '@/lib/hooks/useContextMenuTrigger'
-import { keys } from '@/lib/query/keys'
 
 function directoryName(path: string): string {
   const parts = path.split(/[\\/]+/).filter(Boolean)
@@ -33,7 +31,6 @@ export function ProjectPicker({
   placement?: 'above' | 'below'
   onChange: (path: string, git: boolean) => void
 }) {
-  const queryClient = useQueryClient()
   const triggerRef = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
   const [adding, setAdding] = useState(false)
@@ -45,15 +42,6 @@ export function ProjectPicker({
   }, [open])
 
   const projects = useQuery({ ...projectsQuery, enabled: open })
-
-  const remove = useMutation({
-    mutationFn: deleteProject,
-    onSuccess: (_, path) => {
-      queryClient.invalidateQueries({ queryKey: keys.projects })
-      if (path === value) onChange('', false)
-      setConfirm(null)
-    },
-  })
 
   const selected = projects.data?.find((project) => project.path === value)
   const label = value ? (selected?.name ?? directoryName(value)) : 'Choose a project'
@@ -175,32 +163,13 @@ export function ProjectPicker({
       </ContextMenu>
     ) : null}
     {confirm ? (
-      <Modal
-        open
-        onClose={() => {
-          if (!remove.isPending) setConfirm(null)
+      <RemoveProjectDialog
+        project={confirm}
+        onClose={() => setConfirm(null)}
+        onRemoved={() => {
+          if (confirm.path === value) onChange('', false)
         }}
-        title="Remove project"
-        size="sm"
-        footer={
-          <div className="flex w-full justify-end gap-2">
-            <Button variant="ghost" onClick={() => setConfirm(null)} disabled={remove.isPending}>
-              Cancel
-            </Button>
-            <Button variant="danger" onClick={() => remove.mutate(confirm.path)} disabled={remove.isPending}>
-              {remove.isPending ? 'Removing…' : 'Remove'}
-            </Button>
-          </div>
-        }
-      >
-        <p className="text-[13px] text-ink-2">
-          Remove <span className="font-medium text-ink">{confirm.name}</span> from your projects? This only
-          takes it off the list — the folder and its files stay on disk.
-        </p>
-        {remove.isError ? (
-          <p className="mt-2 text-[12px] text-danger">{(remove.error as Error).message}</p>
-        ) : null}
-      </Modal>
+      />
     ) : null}
     </>
   )

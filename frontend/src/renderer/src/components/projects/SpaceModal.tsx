@@ -37,6 +37,21 @@ function initialSelectedMembers(space?: CloudSpace): PickedMember[] {
     }))
 }
 
+export function useDeleteSpace(onDeleted: (spaceId: string) => void) {
+  const queryClient = useQueryClient()
+  const toast = useToast()
+  return useMutation({
+    mutationFn: (space: CloudSpace) => deleteSpace(space.id),
+    onSuccess: (_, space) => {
+      void queryClient.invalidateQueries({ queryKey: keys.cloudSpaces })
+      void queryClient.removeQueries({ queryKey: keys.cloudSpace(space.id) })
+      invalidateSessionLists(queryClient)
+      toast(`Deleted project ${space.name}`)
+      onDeleted(space.id)
+    },
+  })
+}
+
 export function SpaceModal({
   space,
   onClose,
@@ -99,20 +114,9 @@ export function SpaceModal({
     },
   })
 
-  const remove = useMutation({
-    mutationFn: () => {
-      if (!space) throw new Error('Project not found')
-      return deleteSpace(space.id)
-    },
-    onSuccess: () => {
-      if (!space) return
-      void queryClient.invalidateQueries({ queryKey: keys.cloudSpaces })
-      void queryClient.removeQueries({ queryKey: keys.cloudSpace(space.id) })
-      invalidateSessionLists(queryClient)
-      toast(`Deleted project ${space.name}`)
-      onDeleted?.(space.id)
-      onClose()
-    },
+  const remove = useDeleteSpace((spaceId) => {
+    onDeleted?.(spaceId)
+    onClose()
   })
 
   const creatorId = space ? space.created_by : cloud.user?.id
@@ -143,7 +147,7 @@ export function SpaceModal({
                   variant="danger"
                   size="sm"
                   disabled={remove.isPending}
-                  onClick={() => remove.mutate()}
+                  onClick={() => space && remove.mutate(space)}
                 >
                   <Trash2 size={13} />
                   {remove.isPending ? 'Deleting…' : 'Confirm delete'}

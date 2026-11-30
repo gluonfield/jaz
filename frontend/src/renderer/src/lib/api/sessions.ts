@@ -420,6 +420,10 @@ export function deleteProject(path: string): Promise<Project[]> {
   )
 }
 
+export function renameProject(path: string, name: string): Promise<Project[]> {
+  return patch<{ projects: Project[] | null }>('/v1/projects', { path, name }).then((data) => data.projects ?? [])
+}
+
 export function reorderProjects(paths: string[]): Promise<Project[]> {
   return put<{ projects: Project[] | null }>('/v1/projects/order', { paths }).then((data) => data.projects ?? [])
 }

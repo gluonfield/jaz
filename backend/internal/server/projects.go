@@ -21,6 +21,7 @@ import (
 const (
 	projectSettingNamespace = "projects"
 	projectSettingKey       = "list"
+	projectNamesSettingKey  = "names"
 )
 
 type project struct {
@@ -45,14 +46,21 @@ func (s *Server) handleListProjects(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"projects": projectsFromPaths(paths)})
+	s.writeProjects(w, paths)
+}
+
+// Saved folders are Local-only; Cloud workspaces keep their projects as Cloud Spaces.
+func (s *Server) localProjectsOnly(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if s.activeWorkspaceID() != storage.LocalWorkspaceID {
+			writeError(w, http.StatusBadRequest, fmt.Errorf("Cloud workspaces use Cloud Spaces for projects; use space folder bindings for local folders"))
+			return
+		}
+		next(w, r)
+	}
 }
 
 func (s *Server) handleCreateProject(w http.ResponseWriter, r *http.Request) {
-	if s.activeWorkspaceID() != storage.LocalWorkspaceID {
-		writeError(w, http.StatusBadRequest, fmt.Errorf("Cloud workspaces use Cloud Spaces for projects; use space folder bindings for local folders"))
-		return
-	}
 	var req struct {
 		Path string `json:"path"`
 	}
@@ -72,32 +80,39 @@ func (s *Server) handleCreateProject(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
-	found := false
-	for _, path := range paths {
-		if path == p.Path {
-			found = true
-			break
-		}
-	}
-	if !found {
+	if !slices.Contains(paths, p.Path) {
 		paths = append(paths, p.Path)
 		if err := s.saveProjectPaths(paths); err != nil {
 			writeError(w, http.StatusInternalServerError, err)
 			return
 		}
 	}
-	writeJSON(w, http.StatusOK, p)
-}
-
-func (s *Server) handleDeleteProject(w http.ResponseWriter, r *http.Request) {
-	if s.activeWorkspaceID() != storage.LocalWorkspaceID {
-		writeError(w, http.StatusBadRequest, fmt.Errorf("Cloud workspaces use Cloud Spaces for projects"))
+	names, err := s.loadProjectNames()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
+	writeJSON(w, http.StatusOK, p.named(names))
+}
+
+// The name is forgotten first, so a failed save never orphans it.
+func (s *Server) handleDeleteProject(w http.ResponseWriter, r *http.Request) {
 	path := strings.TrimSpace(r.URL.Query().Get("path"))
 	if path == "" {
 		writeError(w, http.StatusBadRequest, fmt.Errorf("path is required"))
 		return
+	}
+	names, err := s.loadProjectNames()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	if _, ok := names[path]; ok {
+		delete(names, path)
+		if err := s.saveProjectNames(names); err != nil {
+			writeError(w, http.StatusInternalServerError, err)
+			return
+		}
 	}
 	paths, err := s.loadProjectPaths()
 	if err != nil {
@@ -114,14 +129,48 @@ func (s *Server) handleDeleteProject(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"projects": projectsFromPaths(kept)})
+	s.writeProjects(w, kept)
+}
+
+// A display name only relabels the saved folder; threads stay filed by path.
+// An empty name, or the folder's own name, restores the default label.
+func (s *Server) handleRenameProject(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Path string `json:"path"`
+		Name string `json:"name"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	path := strings.TrimSpace(req.Path)
+	paths, err := s.loadProjectPaths()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	if !slices.Contains(paths, path) {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("project is not saved: %s", path))
+		return
+	}
+	names, err := s.loadProjectNames()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	if name := strings.TrimSpace(req.Name); name == "" || name == projectName(path) {
+		delete(names, path)
+	} else {
+		names[path] = name
+	}
+	if err := s.saveProjectNames(names); err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	s.writeProjects(w, paths)
 }
 
 func (s *Server) handleReorderProjects(w http.ResponseWriter, r *http.Request) {
-	if s.activeWorkspaceID() != storage.LocalWorkspaceID {
-		writeError(w, http.StatusBadRequest, fmt.Errorf("Cloud workspaces use Cloud Spaces for projects"))
-		return
-	}
 	var req struct {
 		Paths []string `json:"paths"`
 	}
@@ -167,7 +216,7 @@ func (s *Server) handleReorderProjects(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"projects": projectsFromPaths(ordered)})
+	s.writeProjects(w, ordered)
 }
 
 func (s *Server) fileThreadInProject(w http.ResponseWriter, r *http.Request, session storage.Session) {
@@ -305,23 +354,55 @@ func (s *Server) saveProjectPaths(paths []string) error {
 	return err
 }
 
+func (s *Server) loadProjectNames() (map[string]string, error) {
+	names := map[string]string{}
+	setting, err := s.Store.LoadSetting(projectSettingNamespace, projectNamesSettingKey)
+	if errors.Is(err, storage.ErrSettingNotFound) {
+		return names, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return names, json.Unmarshal(setting.Value, &names)
+}
+
+func (s *Server) saveProjectNames(names map[string]string) error {
+	data, err := json.Marshal(names)
+	if err != nil {
+		return err
+	}
+	_, err = s.Store.SaveSetting(projectSettingNamespace, projectNamesSettingKey, data)
+	return err
+}
+
+func (s *Server) writeProjects(w http.ResponseWriter, paths []string) {
+	names, err := s.loadProjectNames()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	projects := make([]project, 0, len(paths))
+	for _, path := range paths {
+		if p, err := projectFromPath(path); err == nil {
+			projects = append(projects, p.named(names))
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"projects": projects})
+}
+
+func (p project) named(names map[string]string) project {
+	if name := names[p.Path]; name != "" {
+		p.Name = name
+	}
+	return p
+}
+
 func projectFromPath(path string) (project, error) {
 	abs, err := cleanExistingDir(path)
 	if err != nil {
 		return project{}, err
 	}
 	return project{Name: projectName(abs), Path: abs, Git: pathsafe.IsGitRepo(abs)}, nil
-}
-
-func projectsFromPaths(paths []string) []project {
-	projects := make([]project, 0, len(paths))
-	for _, path := range paths {
-		p, err := projectFromPath(path)
-		if err == nil {
-			projects = append(projects, p)
-		}
-	}
-	return projects
 }
 
 func projectPathForRequest(directory, cwd string) string {
