@@ -14,6 +14,7 @@ import { exerciseBrowserLayout } from './layout'
 import { exerciseAnnotations } from './annotations'
 import { exerciseSidePanelTabs } from './side-panel'
 import { exercisePluginViews } from './plugin-views'
+import { exerciseMarketplace } from './marketplace'
 import { exerciseMermaid } from './mermaid'
 import { exerciseModelPicker } from './model-picker'
 import { exerciseKeyboardFocus } from './keyboard-focus'
@@ -128,6 +129,14 @@ function Fixture() {
         return result.result.value
       }
       const suite = new URLSearchParams(location.search).get('suite')
+      if (!suite || suite === 'marketplace') {
+        progress('Marketplace publisher links and logos')
+        await exerciseMarketplace()
+        if (suite === 'marketplace') {
+          window.smoke.result({ ok: true, checks: ['publisher links and installed-source fallback; logo decoding and failed-image initials'] })
+          return
+        }
+      }
       if (!suite || suite === 'tool-label-reveal') {
         progress('new tool label reveals')
         await exerciseToolLabelReveal()

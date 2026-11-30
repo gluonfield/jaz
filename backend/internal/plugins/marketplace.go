@@ -20,7 +20,8 @@ type MarketplaceEntry struct {
 	Author           string   `json:"author,omitempty"`
 	Homepage         string   `json:"homepage,omitempty"`
 	Keywords         []string `json:"keywords,omitempty"`
-	Repository       string   `json:"repository,omitempty"`
+	InstallRepo      string   `json:"repository,omitempty"`
+	UpstreamRepo     string   `json:"upstream_repo,omitempty"`
 	Ref              string   `json:"ref,omitempty"`
 	Path             string   `json:"path,omitempty"`
 	IconDataURL      string   `json:"icon_data_url,omitempty"`
@@ -31,6 +32,19 @@ type MarketplaceEntry struct {
 	Privacy          string   `json:"privacy,omitempty"`
 	SourceRepo       string   `json:"source_repo,omitempty"`
 	OffersOAuth      bool     `json:"has_remote_mcp,omitempty"` // Keep the cached catalog field name.
+}
+
+func (entry MarketplaceEntry) installSource(src SourceView) Source {
+	repo := cmp.Or(entry.InstallRepo, src.Repository)
+	ref := entry.Ref
+	if repo == src.Repository {
+		ref = cmp.Or(ref, src.Ref)
+	}
+	source := Source{ID: src.ID, Repository: repo, Ref: ref, Path: entry.Path, AutoUpdate: src.AutoUpdate}
+	if repo == src.Repository && ref == src.Ref {
+		source.Commit = src.CommitSHA
+	}
+	return source
 }
 
 var marketplacePaths = []string{
@@ -182,7 +196,8 @@ func (s *Store) marketplace(repoRoot, repoLabel string) ([]preparedPlugin, []Mar
 				Version:        item.Version,
 				Category:       item.Category,
 				Homepage:       item.Homepage,
-				Repository:     src.Repository,
+				InstallRepo:    src.Repository,
+				UpstreamRepo:   item.Repository,
 				Ref:            src.Ref,
 				Path:           src.Path,
 				Installation:   item.Policy.Installation,
@@ -277,7 +292,7 @@ func entryFromPlugin(plugin Plugin, repoLabel, relPath, ref string) MarketplaceE
 		Author:           plugin.Author,
 		Homepage:         plugin.Homepage,
 		Keywords:         plugin.Keywords,
-		Repository:       cmp.Or(repoLabel, plugin.Repository),
+		UpstreamRepo:     plugin.Repository,
 		Ref:              ref,
 		Path:             relPath,
 		IconDataURL:      plugin.IconDataURL,

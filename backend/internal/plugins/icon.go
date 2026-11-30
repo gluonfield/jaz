@@ -12,6 +12,17 @@ import (
 
 const maxIconBytes = 512 << 10
 
+func pluginIconFor(displayName, src string) PluginIcon {
+	switch {
+	case src == "":
+		return PluginIcon{Kind: "initials", Value: initialsFor(displayName)}
+	case strings.HasPrefix(src, "https://"):
+		return PluginIcon{Kind: "url", Value: src}
+	default:
+		return PluginIcon{Kind: "data", Value: src}
+	}
+}
+
 func readIcon(dir, iconPath string) (string, error) {
 	iconPath = strings.TrimSpace(iconPath)
 	if iconPath == "" {

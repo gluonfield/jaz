@@ -14,7 +14,7 @@ import (
 )
 
 // Bump when an importer change requires rebuilding catalogs at the same Git SHA.
-const sourceImporterVersion = 1
+const sourceImporterVersion = 2
 
 // Older backends can replace a cache without updating its import key.
 func catalogImportKey(source storage.PluginSourceRecord) string {

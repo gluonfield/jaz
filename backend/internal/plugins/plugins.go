@@ -408,17 +408,8 @@ func readPackage(dir, dataDir string, configValues map[string]string) (Plugin, e
 	if err != nil {
 		return Plugin{}, err
 	}
-	if iconDataURL != "" {
-		plugin.IconDataURL = iconDataURL
-		if strings.HasPrefix(iconDataURL, "https://") {
-			plugin.Icon = PluginIcon{Kind: "url", Value: iconDataURL}
-		} else {
-			plugin.Icon = PluginIcon{Kind: "data", Value: iconDataURL}
-		}
-	}
-	if plugin.Icon.Kind == "" {
-		plugin.Icon = PluginIcon{Kind: "initials", Value: initialsFor(plugin.DisplayName)}
-	}
+	plugin.IconDataURL = iconDataURL
+	plugin.Icon = pluginIconFor(plugin.DisplayName, iconDataURL)
 	servers, variables, mcpWarnings := loadMCP(dir, dataDir, definition, configValues)
 	plugin.Warnings = append(plugin.Warnings, mcpWarnings...)
 	plugin.ConfigVariables = variables

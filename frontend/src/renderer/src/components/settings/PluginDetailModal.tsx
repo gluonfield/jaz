@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/Input'
 import { Modal } from '@/components/ui/Modal'
 import { Switch } from '@/components/ui/Switch'
 import { useToast } from '@/components/ui/toast'
+import { githubRepoWebUrl } from '@/lib/api/cloudGitHub'
 import {
   savePluginConfig,
   type IntegrationConnectionAccount,
@@ -362,19 +363,45 @@ function SuggestedPromptsSection({ prompts }: { prompts: string[] }) {
   )
 }
 
+function webURL(value?: string): URL | undefined {
+  const url = value && URL.parse(value)
+  if (url && (url.protocol === 'https:' || url.protocol === 'http:') && !url.username && !url.password) {
+    return url
+  }
+}
+
+function repositoryHref(value?: string): string | undefined {
+  if (!value) return
+  const url = webURL(githubRepoWebUrl(value) || value
+    .replace(/^git\+(?=https?:)/i, '')
+    .replace(/^(?:git@github\.com:|ssh:\/\/git@github\.com\/)/i, 'https://github.com/'))
+  if (url?.host === 'github.com' && /^\/[^/]+\/[^/]+\/?$/.test(url.pathname)) {
+    url.pathname = url.pathname.replace(/\/$/, '').replace(/\.git$/i, '').toLowerCase()
+  }
+  return url?.href
+}
+
+function pluginSourceDetail(plugin: Plugin, homepage?: string): { value: string; href?: string } {
+  if (plugin.origin === 'builtin') return { value: 'Built-in' }
+  const install = plugin.source
+  const installedFrom = repositoryHref(install?.repository)
+  const upstream = repositoryHref(plugin.repository)
+  const href = (upstream !== installedFrom ? upstream : undefined) || homepage || installedFrom
+  const value = href?.replace(/^https?:\/\//, '') || install?.repository || plugin.origin
+  if (!install || href !== installedFrom) return { value, href }
+  const ref = install.ref ? `@${install.ref}` : ''
+  const commit = install.commit ? ` (${install.commit.slice(0, 8)})` : ''
+  return { value: `${value}${ref}${commit}`, href }
+}
+
 function InformationSection({ plugin }: { plugin: Plugin }) {
+  const homepage = webURL(plugin.homepage)?.href
+  const source = pluginSourceDetail(plugin, homepage)
   const rows: { label: string; value: string; href?: string }[] = []
-  if (plugin.author) rows.push({ label: 'Author', value: plugin.author, href: plugin.author_url })
+  if (plugin.author) rows.push({ label: 'Author', value: plugin.author, href: webURL(plugin.author_url)?.href })
   if (plugin.category) rows.push({ label: 'Category', value: categoryLabel(plugin.category) })
-  rows.push({
-    label: 'Source',
-    value: plugin.origin === 'builtin'
-      ? 'Built-in'
-      : plugin.source
-        ? `${plugin.source.repository}${plugin.source.ref ? `@${plugin.source.ref}` : ''}${plugin.source.commit ? ` (${plugin.source.commit.slice(0, 8)})` : ''}`
-        : plugin.repository || plugin.origin,
-  })
-  if (plugin.homepage) rows.push({ label: 'Homepage', value: plugin.homepage, href: plugin.homepage })
+  rows.push({ label: 'Source', ...source })
+  if (homepage && homepage !== source.href) rows.push({ label: 'Homepage', value: homepage, href: homepage })
 
   return (
     <section className="space-y-2.5">
@@ -383,16 +410,23 @@ function InformationSection({ plugin }: { plugin: Plugin }) {
         {rows.map((row) => (
           <div key={row.label} className="min-w-0">
             <dt className="text-ink-3">{row.label}</dt>
-            <dd className="mt-0.5 truncate text-ink">
+            <dd className="mt-0.5 text-ink [overflow-wrap:anywhere]">
               {row.href ? (
-                <button
-                  type="button"
-                  onClick={() => openExternal(row.href!)}
-                  className="inline-flex max-w-full items-center gap-1 truncate text-ink hover:underline"
+                <a
+                  href={row.href}
+                  target="_blank"
+                  rel="noreferrer"
+                  title={row.href}
+                  onClick={(event) => {
+                    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+                    event.preventDefault()
+                    openExternal(event.currentTarget.href)
+                  }}
+                  className="inline-flex max-w-full items-baseline gap-1 text-ink hover:underline"
                 >
-                  <span className="truncate">{row.value}</span>
-                  <ExternalLink size={11} className="shrink-0 text-ink-3" />
-                </button>
+                  <span>{row.value}</span>
+                  <ExternalLink aria-hidden size={11} className="shrink-0 text-ink-3" />
+                </a>
               ) : (
                 row.value
               )}

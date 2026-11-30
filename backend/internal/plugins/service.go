@@ -246,17 +246,7 @@ func (s *Service) Connect(ctx context.Context, id string, opts connections.Start
 		if plugin.Source == nil || plugin.Source.Repository == "" {
 			return connections.ConnectResult{}, fmt.Errorf("%w: plugin %q cannot be connected before installation", ErrInvalid, id)
 		}
-		var paths []string
-		if plugin.Source.Path != "" {
-			paths = []string{plugin.Source.Path}
-		}
-		if _, err := s.store.InstallRepository(ctx, RepositoryInput{
-			Repository: plugin.Source.Repository,
-			Ref:        plugin.Source.Ref,
-			Paths:      paths,
-			PluginID:   plugin.ID,
-			SourceID:   plugin.Source.ID,
-		}); err != nil {
+		if _, err := s.store.InstallRepository(ctx, plugin.Source.installInput(plugin.ID)); err != nil {
 			return connections.ConnectResult{}, err
 		}
 		installedNow = true
@@ -358,20 +348,7 @@ func (s *Service) installFromBrowse(ctx context.Context, pluginID string) (Insta
 			if entry.ID != pluginID {
 				continue
 			}
-			repo := cmp.Or(entry.Repository, src.Repository)
-			ref := cmp.Or(entry.Ref, src.Ref)
-			var paths []string
-			if entry.Path != "" {
-				paths = []string{entry.Path}
-			}
-			return s.store.InstallRepository(ctx, RepositoryInput{
-				Repository: repo,
-				Ref:        ref,
-				Paths:      paths,
-				PluginID:   entry.ID,
-				SourceID:   src.ID,
-				AutoUpdate: src.AutoUpdate,
-			})
+			return s.store.InstallRepository(ctx, entry.installSource(src).installInput(entry.ID))
 		}
 	}
 	return InstallResult{}, ErrNotFound
@@ -532,14 +509,7 @@ func pluginFromNative(native integrations.Plugin, state storage.PluginStateRecor
 
 func pluginFromMarketplace(src SourceView, entry MarketplaceEntry) Plugin {
 	displayName := cmp.Or(entry.DisplayName, entry.ID)
-	icon := PluginIcon{Kind: "initials", Value: initialsFor(displayName)}
-	if entry.IconDataURL != "" {
-		kind := "data"
-		if strings.HasPrefix(entry.IconDataURL, "https://") {
-			kind = "url"
-		}
-		icon = PluginIcon{Kind: kind, Value: entry.IconDataURL}
-	}
+	source := entry.installSource(src)
 	var auth *PluginAuth
 	if entry.OffersOAuth {
 		auth = &PluginAuth{Kind: "mcp_oauth", Status: "available"}
@@ -554,22 +524,15 @@ func pluginFromMarketplace(src SourceView, entry MarketplaceEntry) Plugin {
 		Author:           entry.Author,
 		Homepage:         entry.Homepage,
 		Keywords:         entry.Keywords,
-		Repository:       cmp.Or(entry.Repository, src.Repository),
+		Repository:       cmp.Or(entry.UpstreamRepo, entry.InstallRepo),
 		SuggestedPrompts: entry.SuggestedPrompts,
-		Icon:             icon,
+		Icon:             pluginIconFor(displayName, entry.IconDataURL),
 		IconDataURL:      entry.IconDataURL,
 		Origin:           "marketplace",
 		Execution:        cmp.Or(entry.Execution, "cloud"),
 		Installed:        false,
 		Enabled:          false,
 		Auth:             auth,
-		Source: &Source{
-			ID:         src.ID,
-			Repository: cmp.Or(entry.Repository, src.Repository),
-			Ref:        cmp.Or(entry.Ref, src.Ref),
-			Path:       entry.Path,
-			Commit:     src.CommitSHA,
-			AutoUpdate: src.AutoUpdate,
-		},
+		Source:           &source,
 	}
 }

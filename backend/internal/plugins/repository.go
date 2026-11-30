@@ -26,6 +26,20 @@ type RepositoryInput struct {
 	AutoUpdate bool     `json:"auto_update,omitempty"`
 }
 
+func (src Source) installInput(pluginID string) RepositoryInput {
+	input := RepositoryInput{
+		Repository: src.Repository,
+		Ref:        src.Ref,
+		PluginID:   pluginID,
+		SourceID:   src.ID,
+		AutoUpdate: src.AutoUpdate,
+	}
+	if src.Path != "" {
+		input.Paths = []string{src.Path}
+	}
+	return input
+}
+
 type SkippedPlugin struct {
 	Name   string `json:"name"`
 	Reason string `json:"reason"`
@@ -290,17 +304,9 @@ func (s *Store) installRepository(ctx context.Context, input RepositoryInput, wa
 		}
 		if len(selected) == 0 {
 			for _, entry := range entries {
-				if entry.ID == wanted && entry.Repository != "" && entry.Repository != strings.TrimSpace(input.Repository) {
-					var subpaths []string
-					if entry.Path != "" {
-						subpaths = []string{entry.Path}
-					}
-					return s.installRepository(ctx, RepositoryInput{
-						Repository: entry.Repository,
-						Ref:        entry.Ref,
-						Paths:      subpaths,
-						SourceID:   input.SourceID,
-					}, wanted, expectedCommit)
+				if entry.ID == wanted && entry.InstallRepo != "" && entry.InstallRepo != strings.TrimSpace(input.Repository) {
+					source := Source{ID: input.SourceID, Repository: entry.InstallRepo, Ref: entry.Ref, Path: entry.Path}
+					return s.installRepository(ctx, source.installInput(wanted), wanted, expectedCommit)
 				}
 			}
 			return result, fmt.Errorf("%w: plugin %q not found in repository", ErrInvalid, wanted)

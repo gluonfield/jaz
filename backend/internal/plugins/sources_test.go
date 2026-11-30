@@ -2,10 +2,12 @@ package plugins
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -157,5 +159,87 @@ func TestRefreshKeepsEmptyCatalogAtSameCommit(t *testing.T) {
 	}
 	if err := svc.RefreshSources(t.Context()); err != nil {
 		t.Fatalf("refresh reimported a current empty catalog: %v", err)
+	}
+}
+
+func TestMarketplaceKeepsUpstreamMetadataSeparateFromInstallSource(t *testing.T) {
+	const logo = `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"/>`
+	repo := makeGitRepo(t, map[string]string{
+		".jaz-plugin/marketplace.json": `{"plugins":[
+			{"name":"wrapped","source":"./plugins/wrapped"},
+			{"name":"external","source":{"source":"github","repo":"publisher/external","path":"plugin"}}
+		]}`,
+		"plugins/wrapped/plugin.json": `{"name":"wrapped","repository":{"url":"https://github.com/publisher/wrapped"},"logo":"./icon.svg"}`,
+		"plugins/wrapped/icon.svg":    logo,
+	})
+	upstream := makeGitRepo(t, map[string]string{"plugin/plugin.json": `{"name":"external"}`})
+	t.Setenv("GIT_CONFIG_COUNT", "1")
+	t.Setenv("GIT_CONFIG_KEY_0", "url."+upstream+".insteadOf")
+	t.Setenv("GIT_CONFIG_VALUE_0", "https://github.com/publisher/external.git")
+	registryCommit := fixtureGit(t, repo, "rev-parse", "HEAD")
+	layout := runtimefiles.New(t.TempDir())
+	db, err := sqlitestore.New(layout.Root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	svc := NewService(New(layout).WithStateStore(db), db, nil, nil, nil, nil)
+	ctx := t.Context()
+	source, err := svc.AddSource(ctx, RepositoryInput{Repository: repo, Ref: registryCommit})
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacy, found, err := db.GetPluginSource(ctx, storage.LocalWorkspaceID, source.ID)
+	if err != nil || !found {
+		t.Fatalf("missing marketplace cache: %v", err)
+	}
+	for i := range source.Plugins {
+		entry := &source.Plugins[i]
+		entry.UpstreamRepo = ""
+		if entry.InstallRepo == "" {
+			entry.InstallRepo = source.Repository
+		}
+	}
+	legacy.CatalogJSON, err = json.Marshal(source.Plugins)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, suffix, _ := strings.Cut(catalogImportKey(legacy), ":")
+	legacy.CatalogImportKey = "1:" + suffix
+	if err := db.SavePluginSource(ctx, legacy); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.RefreshSources(ctx); err != nil {
+		t.Fatal(err)
+	}
+	wrapped, err := svc.Get(ctx, "wrapped", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if wrapped.Repository != "https://github.com/publisher/wrapped" || wrapped.Source == nil ||
+		wrapped.Source.ID != source.ID || wrapped.Source.Repository != repo || wrapped.Source.Path != "plugins/wrapped" {
+		t.Fatalf("wrapped plugin metadata = %+v, source = %+v", wrapped, wrapped.Source)
+	}
+	if wrapped.Icon.Kind != "data" || wrapped.Icon.Value != "data:image/svg+xml;base64,"+base64.StdEncoding.EncodeToString([]byte(logo)) {
+		t.Fatalf("wrapped plugin icon = %+v", wrapped.Icon)
+	}
+	external, err := svc.Get(ctx, "external", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if external.Repository != "publisher/external" || external.Source == nil ||
+		external.Source.Repository != external.Repository || external.Source.Path != "plugin" ||
+		external.Source.Ref != "" || external.Source.Commit != "" {
+		t.Fatalf("external plugin metadata = %+v, source = %+v", external, external.Source)
+	}
+	result, err := svc.Install(ctx, RepositoryInput{PluginID: wrapped.ID})
+	if err != nil || len(result.Plugins) != 1 || result.Plugins[0].Source == nil || *result.Plugins[0].Source != *wrapped.Source ||
+		result.Plugins[0].Repository != wrapped.Repository || result.Plugins[0].Icon != wrapped.Icon {
+		t.Fatalf("install from marketplace = %+v, err = %v", result, err)
+	}
+	result, err = svc.Install(ctx, RepositoryInput{PluginID: external.ID})
+	upstreamCommit := fixtureGit(t, upstream, "rev-parse", "HEAD")
+	if err != nil || len(result.Plugins) != 1 || result.Plugins[0].Source == nil || result.Plugins[0].Source.Commit != upstreamCommit {
+		t.Fatalf("install external plugin = %+v, err = %v", result, err)
 	}
 }
