@@ -17,6 +17,11 @@ const TRIGGER = {
   field: 'h-9 w-full justify-between rounded-control bg-bg px-3 text-[13px] text-ink ring-1 ring-border outline-none focus-visible:ring-primary aria-expanded:ring-primary',
 }
 
+function menuSide(trigger: DOMRect) {
+  const { width } = layoutViewport()
+  return trigger.left > width / 2 ? { right: width - trigger.right } : { left: trigger.left }
+}
+
 export function Select({
   value,
   options,
@@ -191,9 +196,7 @@ export function Select({
                 position: 'fixed',
                 top: rect.bottom + 4,
                 // A trigger on the right opens leftwards, so the edge never squeezes the menu.
-                ...(rect.left > layoutViewport().width / 2
-                  ? { right: layoutViewport().width - rect.right }
-                  : { left: rect.left }),
+                ...menuSide(rect),
                 minWidth: rect.width,
                 zIndex: 'var(--z-modal)',
               }}

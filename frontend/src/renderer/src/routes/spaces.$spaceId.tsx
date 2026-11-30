@@ -5,13 +5,10 @@ import {
   FileText,
   Folder,
   FolderMinus,
-  Lock,
   MessageSquare,
   Settings2,
   Sparkles,
   Trash2,
-  UserCheck,
-  Users,
 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { CloudSpendBanner } from '@/components/session/CloudSpendBanner'
@@ -23,12 +20,13 @@ import { sessionLabel, stateDot } from '@/components/sidebar/SessionRow'
 import { SpaceModal } from '@/components/projects/SpaceModal'
 import { ProjectInstructionsPanel, ProjectSourcesPanel } from '@/components/spaces/ProjectSourcesPanel'
 import { Button } from '@/components/ui/Button'
+import { ACCESS } from '@/components/cloud/access'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { FileDropScope } from '@/components/ui/FileDrop'
 import { SkeletonRows } from '@/components/ui/Skeleton'
 import { useToast } from '@/components/ui/toast'
 import { appsQuery } from '@/lib/api/apps'
-import { SPACE_ACCESS_LABEL, spaceQuery, spaceSourcesQuery, spacesQuery } from '@/lib/api/cloudSpaces'
+import { spaceQuery, spaceSourcesQuery, spacesQuery } from '@/lib/api/cloudSpaces'
 import { isSpendCapError } from '@/lib/api/cloudUsage'
 import { deleteSession, moveSessionToSpace, sidebarSessionsQuery } from '@/lib/api/sessions'
 import { useIsCloudViewer } from '@/lib/cloudSession'
@@ -167,8 +165,7 @@ function SpaceProjectPage() {
   if (!space) return null
 
   const canEdit = !isViewer && space.can_edit !== false
-  const visibility = space.visibility ?? 'selected'
-  const VisibilityIcon = visibility === 'private' ? Lock : visibility === 'team' ? Users : UserCheck
+  const access = ACCESS[space.visibility ?? 'selected']
   const sourceCount = sources.data?.length ?? space.source_count ?? 0
   const controlPlacement = isMobile ? 'below' : 'above'
 
@@ -184,8 +181,8 @@ function SpaceProjectPage() {
               <h1 className="truncate text-[20px] font-semibold tracking-tight text-ink">{space.name}</h1>
               <div className="mt-0.5 flex items-center gap-2 text-[12px] text-ink-3">
                 <span className="inline-flex items-center gap-1">
-                  <VisibilityIcon size={12} />
-                  {SPACE_ACCESS_LABEL[visibility]}
+                  <access.Icon size={12} />
+                  {access.label}
                 </span>
                 <span>·</span>
                 <span>{projectChats.length} {projectChats.length === 1 ? 'chat' : 'chats'}</span>

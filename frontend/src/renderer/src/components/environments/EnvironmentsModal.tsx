@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Plus, Trash2 } from 'lucide-react'
 import { useState } from 'react'
+import { ACCESS } from '@/components/cloud/access'
 import { EnvironmentStatusLine } from '@/components/environments/EnvironmentStatusLine'
 import { useEnvironmentSetup } from '@/components/environments/useEnvironmentSetup'
 import { SettingsCard } from '@/components/settings/SettingsCard'
@@ -18,7 +19,7 @@ import { keys } from '@/lib/query/keys'
 function summary(environment: CloudEnvironment): string {
   return [
     environment.can_edit ? '' : environment.owner_name ?? '',
-    environment.can_edit && environment.visibility === 'org' ? 'Everyone' : '',
+    environment.can_edit && environment.visibility === 'org' ? ACCESS.team.label : '',
     environmentSummary(environment),
   ].filter(Boolean).join(' · ')
 }

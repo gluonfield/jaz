@@ -1,18 +1,19 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Check, Lock, Trash2, UserPlus, Users } from 'lucide-react'
+import { Check, Trash2 } from 'lucide-react'
 import { useState } from 'react'
+import { ACCESS } from '@/components/cloud/access'
 import { MemberPicker, type PickedMember } from '@/components/cloud/MemberPicker'
-import { ProjectEnvironmentField, useProjectEnvironment } from '@/components/environments/ProjectEnvironment'
+import { useProjectEnvironment } from '@/components/environments/ProjectEnvironment'
 import { Button } from '@/components/ui/Button'
 import { Collapse } from '@/components/ui/Collapse'
 import { Input } from '@/components/ui/Input'
 import { Modal } from '@/components/ui/Modal'
+import { Select } from '@/components/ui/Select'
 import { useToast } from '@/components/ui/toast'
 import {
   createSpace,
   deleteSpace,
   patchSpace,
-  SPACE_ACCESS_LABEL,
   type CloudSpace,
   type SpaceVisibility,
 } from '@/lib/api/cloudSpaces'
@@ -21,11 +22,7 @@ import { activeCloudWorkspace } from '@/lib/cloudWorkspaceDisplay'
 import { invalidateSessionLists } from '@/lib/query/invalidate'
 import { keys } from '@/lib/query/keys'
 
-const ACCESS: { value: SpaceVisibility; Icon: typeof Users; description: (workspace: string) => string }[] = [
-  { value: 'private', Icon: Lock, description: () => 'Only you' },
-  { value: 'selected', Icon: UserPlus, description: () => 'You and the people you add' },
-  { value: 'team', Icon: Users, description: (workspace) => `All members of ${workspace}` },
-]
+const ACCESS_ORDER: SpaceVisibility[] = ['private', 'selected', 'team']
 
 const FIELD_LABEL = 'mb-2 block text-[13px] font-medium text-ink'
 
@@ -120,7 +117,11 @@ export function SpaceModal({
 
   const creatorId = space ? space.created_by : cloud.user?.id
   const excludeUserIds = creatorId ? [creatorId] : []
-  const workspace = activeCloudWorkspace(cloud)?.org_name?.trim() || 'this workspace'
+  const accessDescription: Record<SpaceVisibility, string> = {
+    private: 'Only you',
+    selected: 'You and the people you add',
+    team: `All members of ${activeCloudWorkspace(cloud)?.org_name?.trim() || 'this workspace'}`,
+  }
   const errorMessage = save.isError
     ? (save.error as Error).message
     : remove.isError
@@ -204,7 +205,8 @@ export function SpaceModal({
         <div>
           <span className={FIELD_LABEL}>Who has access</span>
           <div role="radiogroup" aria-label="Who has access" className="rounded-card bg-surface">
-            {ACCESS.map(({ value, Icon, description }) => {
+            {ACCESS_ORDER.map((value) => {
+              const { label, Icon } = ACCESS[value]
               const active = visibility === value
               return (
                 <div key={value} className="group/option border-t border-border first:border-t-0">
@@ -218,8 +220,8 @@ export function SpaceModal({
                   >
                     <Icon size={16} className={`shrink-0 transition-colors duration-150 ${active ? 'text-ink' : 'text-ink-3'}`} />
                     <span className="min-w-0 flex-1">
-                      <span className="block text-[13px] font-medium text-ink">{SPACE_ACCESS_LABEL[value]}</span>
-                      <span className="mt-0.5 block truncate text-[12px] text-ink-3">{description(workspace)}</span>
+                      <span className="block text-[13px] font-medium text-ink">{label}</span>
+                      <span className="mt-0.5 block truncate text-[12px] text-ink-3">{accessDescription[value]}</span>
                     </span>
                     <span
                       aria-hidden
@@ -250,7 +252,13 @@ export function SpaceModal({
           </div>
         </div>
 
-        {environment.field ? <ProjectEnvironmentField {...environment.field} disabled={!canEdit || save.isPending} /> : null}
+        {environment.field ? (
+          <div>
+            <span className={FIELD_LABEL}>Environment</span>
+            <Select variant="field" aria-label="Environment" {...environment.field} disabled={!canEdit || save.isPending} />
+            <p className="mt-2 text-[12px] text-ink-3">The repositories and tools new chats in this project start with.</p>
+          </div>
+        ) : null}
       </div>
     </Modal>
   )

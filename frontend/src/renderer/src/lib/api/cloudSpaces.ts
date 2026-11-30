@@ -14,12 +14,6 @@ import { sha256Hex } from './cloudUploads'
 
 export type SpaceVisibility = 'private' | 'team' | 'selected'
 
-export const SPACE_ACCESS_LABEL: Record<SpaceVisibility, string> = {
-  private: 'Private',
-  selected: 'Specific people',
-  team: 'Everyone',
-}
-
 export interface CloudSpaceMember {
   space_id?: string
   user_id?: string

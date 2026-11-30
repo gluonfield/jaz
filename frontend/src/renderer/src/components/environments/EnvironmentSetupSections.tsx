@@ -75,6 +75,8 @@ const CEILING_NOTE: Record<EgressCeiling, string> = {
   full: '',
 }
 
+const OFFERED: Record<EgressCeiling, number> = { no_internet: 1, allowlist: 2, full: 3 }
+
 const INTERNET = [
   { value: 'none', label: 'None', description: 'No internet, apart from the domains you allow' },
   { value: 'trusted', label: 'Trusted', description: 'Package registries only' },
@@ -89,8 +91,7 @@ export function InternetAccessSection({ egress, ceiling, packageDomains, onChang
   packageDomains: string[]
   onChange: (egress: EnvironmentEgress) => void
 }) {
-  const allowDomains = ceiling !== 'no_internet'
-  const options = INTERNET.slice(0, ceiling === 'full' ? 3 : allowDomains ? 2 : 1)
+  const options = INTERNET.slice(0, OFFERED[ceiling])
   const level = internetLevel(egress, ceiling)
   const domains = egress.additional_allowed_domains
   return (
@@ -115,7 +116,7 @@ export function InternetAccessSection({ egress, ceiling, packageDomains, onChang
             <DomainsField
               key={domains.join(' ')}
               domains={domains}
-              disabled={!allowDomains}
+              disabled={ceiling === 'no_internet'}
               onChange={(additional_allowed_domains) => onChange({ ...egress, additional_allowed_domains })}
             />
           </EditRow>

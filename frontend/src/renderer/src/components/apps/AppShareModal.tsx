@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Folder, History, Lock, RotateCcw, UserCheck, Users } from 'lucide-react'
+import { Folder, History, RotateCcw } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { ACCESS } from '@/components/cloud/access'
 import { PinToBoard } from '@/components/apps/PinToBoard'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
@@ -19,11 +20,11 @@ import { spacesQuery } from '@/lib/api/cloudSpaces'
 import { useCloudSession } from '@/lib/cloudSession'
 import { keys } from '@/lib/query/keys'
 
-const VISIBILITY_OPTIONS: { id: AppVisibility; label: string; Icon: typeof Lock }[] = [
-  { id: 'private', label: 'Private', Icon: Lock },
-  { id: 'selected', label: 'Selected', Icon: UserCheck },
+const VISIBILITY_OPTIONS: { id: AppVisibility; label: string; Icon: typeof Folder }[] = [
+  { id: 'private', ...ACCESS.private },
+  { id: 'selected', ...ACCESS.selected },
   { id: 'space', label: 'Space', Icon: Folder },
-  { id: 'team', label: 'Team (Org)', Icon: Users },
+  { id: 'team', ...ACCESS.team },
 ]
 
 export function AppShareModal({
@@ -133,7 +134,7 @@ export function AppShareModal({
         {isCloud ? (
           <div>
             <label className="mb-1.5 block text-[12px] font-medium text-ink-2">Access</label>
-            <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+            <div className="grid grid-cols-2 gap-1.5">
               {VISIBILITY_OPTIONS.map(({ id, label, Icon }) => (
                 <button
                   key={id}

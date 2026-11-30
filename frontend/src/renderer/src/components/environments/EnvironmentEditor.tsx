@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
+import { ACCESS } from '@/components/cloud/access'
 import { AddGitHubRepository, RepositoryRows } from '@/components/cloud/GitHubRepoPicker'
 import { AdvancedSection, HTTPSecretsSection, VariablesSection } from '@/components/environments/EnvironmentAccess'
 import { Card, Section, TextArea } from '@/components/environments/EnvironmentParts'
@@ -20,8 +21,8 @@ import { environmentStatus, publishedAsDrafted } from '@/lib/cloudEnvironments'
 import { useCloudCatalogScope } from '@/lib/cloudSession'
 
 const VISIBILITY = [
-  { value: 'only_me', label: 'Private', description: 'Only you, in your private threads and projects' },
-  { value: 'org', label: 'Everyone', description: 'All members of this workspace' },
+  { value: 'only_me', label: ACCESS.private.label, description: 'Only you, in your private threads and projects' },
+  { value: 'org', label: ACCESS.team.label, description: 'All members of this workspace' },
 ]
 
 const preparing = (detail?: CloudEnvironmentDetail) =>
