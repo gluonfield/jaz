@@ -6,7 +6,7 @@ import type { SpaceVisibility } from '@/lib/api/cloudSpaces'
 import { DEFAULT_ENVIRONMENT_NAME, environmentFitsSpace, startableEnvironments } from '@/lib/cloudEnvironments'
 import { useCloudSession } from '@/lib/cloudSession'
 
-// The environment a Project's new chats start in. `id` is empty for Default,
+// The environment a Project's new chats start in: Default when the ID is empty,
 // which is also where a choice lands once it stops fitting the Project's access.
 export function useProjectEnvironment(visibility: SpaceVisibility, saved = '') {
   const available = useCloudSession().capabilities.cloud_environments === true
@@ -20,7 +20,6 @@ export function useProjectEnvironment(visibility: SpaceVisibility, saved = '') {
   ]
   const id = options.some((option) => option.value === chosen) ? chosen : ''
   return {
-    id,
     // Sent with the Project only once the list is known, so a saved choice is never cleared unseen.
     input: available && !environments.isPending ? { default_environment_id: id } : {},
     field: available ? { value: id, options, onChange: setChosen } : undefined,

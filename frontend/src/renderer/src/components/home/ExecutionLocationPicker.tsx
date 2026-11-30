@@ -97,9 +97,9 @@ export function ExecutionLocationPicker({
   const [open, setOpen] = useState(false)
   // The environments open beside the Cloud row, already showing when Cloud is where the thread runs.
   const [showEnvironments, setShowEnvironments] = useState(!local)
+  const chosen = local ? undefined : environments?.current.environment
   const environmentName = environments ? environments.current.environment?.name ?? DEFAULT_ENVIRONMENT_NAME : ''
   const label = local ? 'This machine' : 'Cloud'
-  const detail = local ? '' : environmentName
   const Icon = local ? Laptop : Cloud
   if (!localAvailable && machines.length === 0 && !environments) {
     return (
@@ -137,7 +137,7 @@ export function ExecutionLocationPicker({
           disabled={disabled}
           aria-haspopup="menu"
           aria-expanded={open && !disabled}
-          aria-label={`Work in: ${[label, detail].filter(Boolean).join(', ')}`}
+          aria-label={`Work in: ${local || !environments ? label : `Cloud, ${environmentName}`}`}
           onClick={() => {
             setShowEnvironments(!local)
             setOpen((value) => !value)
@@ -146,7 +146,7 @@ export function ExecutionLocationPicker({
         >
           <Icon size={13} className="shrink-0" />
           <span className="shrink-0">{label}</span>
-          {environments?.current.environment && !local ? <span className="truncate font-normal text-ink-3">{detail}</span> : null}
+          {chosen ? <span className="truncate font-normal text-ink-3">{chosen.name}</span> : null}
         </button>
       }
     >
