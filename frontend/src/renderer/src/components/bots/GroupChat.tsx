@@ -1,4 +1,3 @@
-import { historyReplayCursor } from '@/lib/sessionHistory'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { motion, useReducedMotion } from 'motion/react'
 import { useCallback, useContext, useEffect, useMemo, useState } from 'react'
@@ -46,7 +45,7 @@ export function GroupChat({ group, bots }: { group: Bot; bots: Bot[] }) {
   )
   const history = useSessionHistory(group.id, reportHistoryError)
   const live = useQuery(sessionEventsQuery(group.id))
-  useSessionEvents(group.id, historyReplayCursor(history.data))
+  useSessionEvents(group.id, history.data)
   const { scrollRef, attachScroll, onScroll, pinToBottom } = useThreadAutoScroll({ resetKey: group.id })
   const [detailsOpen, setDetailsOpen] = useState(false)
   const entries = useMemo(

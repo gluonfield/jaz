@@ -1,0 +1,46 @@
+import { expect, test } from 'bun:test'
+import { botChat } from './bots'
+import { coalesceSessionEvents } from './sessionEvents'
+import { loadCompleteHistoryBatch, mergeLatestHistory, reconcileLiveHistory } from './sessionHistory'
+
+const at = '2026-11-30T01:00:00Z'
+const bot = { id: 'bot', name: 'Bot' }
+const session = { id: bot.id, backend: 'local', source_type: 'bot' }
+const history = (oldest, head, revision, messages, events, hasEarlier = false) => ({
+  session, oldest_seq: oldest, replay_cursor: head, latest_event_seq: head, history_revision: revision,
+  messages, events, has_earlier: hasEarlier,
+})
+const event = (seq, type) => ({ seq, type, at, session_id: bot.id })
+const reply = (seq, text) => ({ ...event(seq, 'room_message'), room_message: { speaker: 'bot', text } })
+const message = { seq: 1, role: 'user', from_user: true, created_at: at, content: 'saved question' }
+const bubbles = (page, live = []) => botChat(page.messages, coalesceSessionEvents([...page.events, ...live]), bot, []).entries.map((entry) => entry.text)
+
+test('a private tool tail and new replay cursor cannot remove loaded bot chat', () => {
+  const saved = reply(2, 'saved reply')
+  const streamed = reply(3, 'reply received live')
+  const current = history(1, 2, 8, [message], [saved])
+  const tools = Array.from({ length: 200 }, (_, i) => event(i + 4, 'acp_tool'))
+  const tail = history(4, 203, 9, [], tools, true)
+  expect(bubbles(tail)).toEqual([])
+  for (const incoming of [tail, { ...tail, history_revision: 8 }, { ...tail, oldest_seq: 2 }]) {
+    const refreshed = mergeLatestHistory(current, incoming)
+    const live = reconcileLiveHistory([saved, streamed, tools[0]], refreshed)
+    expect(live).toEqual([streamed])
+    expect(bubbles(refreshed, live)).toEqual(['saved question', 'saved reply', 'reply received live'])
+    const hydrated = mergeLatestHistory(refreshed, history(1, 203, 9, [message], [saved, streamed]))
+    expect(reconcileLiveHistory(live, hydrated)).toEqual([])
+    expect(bubbles(hydrated)).toEqual(bubbles(refreshed, live))
+  }
+})
+
+test('a gap refresh walks disjoint canonical pages to the previous cursor', async () => {
+  const latest = history(10, 12, 2, [], [reply(10, 'latest')], true)
+  const before = new Map([
+    [10, history(7, 9, 2, [], [reply(8, 'during the gap')], true)],
+    [7, history(3, 6, 2, [message], [reply(5, 'previous reply')], true)],
+  ])
+  const hydrated = await loadCompleteHistoryBatch(latest, async (cursor) => before.get(cursor.oldest_seq), 5)
+  expect(hydrated.oldest_seq).toBe(3)
+  expect(hydrated.replay_cursor).toBe(12)
+  expect(bubbles(hydrated)).toEqual(['saved question', 'previous reply', 'during the gap', 'latest'])
+})

@@ -14,6 +14,7 @@ type Querier interface {
 	ArtifactChatVisibility(ctx context.Context, arg ArtifactChatVisibilityParams) (int64, error)
 	BotChatPageStart(ctx context.Context, arg BotChatPageStartParams) (int64, error)
 	BotChatPageTarget(ctx context.Context, arg BotChatPageTargetParams) (int64, error)
+	CanonicalBotStatus(ctx context.Context, threadID string) (int64, error)
 	CanonicalHistoryEvents(ctx context.Context, arg CanonicalHistoryEventsParams) ([]CanonicalHistoryEventsRow, error)
 	CanonicalHistoryHead(ctx context.Context, threadID string) (int64, error)
 	CanonicalHistoryWindow(ctx context.Context, arg CanonicalHistoryWindowParams) ([]CanonicalHistoryWindowRow, error)

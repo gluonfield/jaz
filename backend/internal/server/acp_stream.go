@@ -56,7 +56,10 @@ func (s *Server) streamACPSession(w http.ResponseWriter, flusher http.Flusher, c
 		return
 	}
 	s.publishMessagesChanged(session.ID)
-	writeSSE(w, flusher, agent.StreamEvent{Type: agent.StreamAccepted})
+	writeStreamFrame(w, flusher, agent.StreamAccepted, struct {
+		agent.StreamEvent
+		TranscriptOmitted bool `json:"transcript_omitted,omitempty"`
+	}{agent.StreamEvent{Type: agent.StreamAccepted}, compact})
 	if followUp {
 		writeSSE(w, flusher, agent.StreamEvent{Type: agent.StreamDone})
 		return

@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"reflect"
+	"slices"
 	"strconv"
 	"sync"
 
@@ -169,11 +171,10 @@ func (s *Store) prepareSessionEventCompactionPage(ctx context.Context, plan *ses
 		projectionOpBySeq[event.Seq] = row.ProjectionOp
 	}
 	annotator := plan.annotator.Clone()
-	for i := range events {
-		events[i] = annotator.Annotate(events[i])
-	}
 	byKey := make(map[string]int)
-	for _, event := range events {
+	for i, stored := range events {
+		event := annotator.Annotate(stored)
+		events[i] = event
 		if sessionevents.NeedsStorageCompaction(event) {
 			continue
 		}
@@ -204,6 +205,9 @@ func (s *Store) prepareSessionEventCompactionPage(ctx context.Context, plan *ses
 				return err
 			}
 			mutation.latestSize = sizeBySeq[event.Seq]
+			continue
+		}
+		if coalesceKeyBySeq[event.Seq] == key && reflect.DeepEqual(stored, slim) {
 			continue
 		}
 		byKey[key] = len(plan.mutations)
@@ -281,30 +285,26 @@ func (s *Store) applySessionEventCompactionPlan(ctx context.Context, plan *sessi
 	bytes := 0
 	for next < len(plan.mutations) && operations < eventCompactionBatchOperations {
 		mutation := &plan.mutations[next]
-		previousBytes := 0
-		removePrevious := false
-		// A later row already holds this key, so this page's rows for it go.
+		writeBytes := mutation.latestSize + mutation.snapshotBytes
+		seqs := make([]int64, len(mutation.deletes))
+		for i, item := range mutation.deletes {
+			seqs[i] = item.seq
+			writeBytes += item.bytes
+		}
 		stale := false
 		if mutation.snapshot != nil && mutation.key != "" {
 			previous, previousErr := q.GetSessionEventByCoalesceKey(ctx, eventdb.GetSessionEventByCoalesceKeyParams{
 				ThreadID: plan.id, CoalesceKey: mutation.key,
 			})
 			if previousErr == nil {
-				previousBytes = sessionEventFieldSize(previous.Content, previous.Acp, previous.Plan, previous.Permission)
-				removePrevious = previous.Seq < mutation.seq
 				stale = previous.Seq > mutation.seq
+				if previous.Seq < mutation.seq && !slices.Contains(seqs, previous.Seq) {
+					seqs = append(seqs, previous.Seq)
+					writeBytes += sessionEventFieldSize(previous.Content, previous.Acp, previous.Plan, previous.Permission)
+				}
 			} else if !errors.Is(previousErr, sql.ErrNoRows) {
 				return SessionEventCompaction{ThreadID: plan.id}, true, previousErr
 			}
-		}
-		writeBytes := mutation.snapshotBytes + mutation.latestSize + previousBytes
-		if mutation.snapshot == nil {
-			writeBytes = mutation.latestSize
-		}
-		seqs := make([]int64, len(mutation.deletes))
-		for i, item := range mutation.deletes {
-			seqs[i] = item.seq
-			writeBytes += item.bytes
 		}
 		if stale {
 			seqs = append(seqs, mutation.seq)
@@ -341,14 +341,7 @@ func (s *Store) applySessionEventCompactionPlan(ctx context.Context, plan *sessi
 				Seq:           mutation.seq,
 			})
 		default:
-			if mutation.key != "" {
-				_, err = q.DeleteSessionEventByCoalesceKey(ctx, eventdb.DeleteSessionEventByCoalesceKeyParams{
-					ThreadID: plan.id, CoalesceKey: mutation.key,
-				})
-			}
-			if err == nil {
-				err = insertSessionEvent(ctx, q, *mutation.snapshot, mutation.key)
-			}
+			err = insertSessionEvent(ctx, q, *mutation.snapshot, mutation.key)
 		}
 		if err != nil {
 			return SessionEventCompaction{ThreadID: plan.id}, true, err
@@ -356,9 +349,6 @@ func (s *Store) applySessionEventCompactionPlan(ctx context.Context, plan *sessi
 		operations++
 		bytes += writeBytes
 		removed += len(seqs)
-		if removePrevious {
-			removed++
-		}
 		next++
 	}
 	complete := false

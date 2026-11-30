@@ -5,11 +5,13 @@ function useHistoryScroll({
   scrollRef,
   firstKey,
   hasMore,
+  cursor,
   onLoadMore,
 }: {
   scrollRef: RefObject<HTMLDivElement | null>
   firstKey: string | undefined
   hasMore: boolean
+  cursor?: number
   onLoadMore: () => void
 }) {
   const historyRef = useRef<HTMLDivElement>(null)
@@ -48,7 +50,7 @@ function useHistoryScroll({
     }, { root: viewport, rootMargin: '240px 0px 0px' })
     observer.observe(sentinel)
     return () => observer.disconnect()
-  }, [firstKey, hasMore, scrollRef])
+  }, [firstKey, hasMore, cursor, scrollRef])
 
   return { historyRef, sentinelRef }
 }
@@ -93,6 +95,7 @@ export function useHistoryWindow({
     scrollRef,
     firstKey: keyAt(start),
     hasMore: start > 0 || Boolean(paging?.hasEarlier),
+    cursor: paging?.cursor,
     onLoadMore: reveal,
   })
   return { start, ...scroll }

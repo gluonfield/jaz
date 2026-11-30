@@ -148,9 +148,9 @@ type Server struct {
 	Terminal     *terminal.Manager
 	terminalOnce sync.Once
 
-	acpAuthLoginJobs sync.Map
-	acpAuthProbes    acpAuthProbeCache
-	antigravityAuth  atomic.Pointer[acpAuthTurn]
+	acpAuthLoginJobs     sync.Map
+	acpAuthProbes        acpAuthProbeCache
+	antigravityAuth      atomic.Pointer[acpAuthTurn]
 	worktreePruneMu      sync.Mutex
 	assetKeyOnce         sync.Once
 	assetKey             []byte
@@ -700,11 +700,15 @@ func (s *Server) lockSession(ids ...string) func() {
 }
 
 func writeSSE(w http.ResponseWriter, flusher http.Flusher, event agent.StreamEvent) {
+	writeStreamFrame(w, flusher, event.Type, event)
+}
+
+func writeStreamFrame(w http.ResponseWriter, flusher http.Flusher, kind string, event any) {
 	data, err := json.Marshal(event)
 	if err != nil {
 		return
 	}
-	_, _ = fmt.Fprintf(w, "event: %s\n", event.Type)
+	_, _ = fmt.Fprintf(w, "event: %s\n", kind)
 	_, _ = fmt.Fprintf(w, "data: %s\n\n", data)
 	flusher.Flush()
 }

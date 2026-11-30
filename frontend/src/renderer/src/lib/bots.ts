@@ -323,7 +323,7 @@ export function botChat(
       turn = activity ? { at, user: false, activity } : { at, user: true }
     }
     if (room) {
-      const said = { key, at, seq: event.seq, anchor: eventAnchor(event), reactions: event.reactions, text: room.text }
+      const said = { key, at, seq: event.source_seq ?? event.seq, anchor: eventAnchor(event), reactions: event.reactions, text: room.text }
       if (room.speaker === 'user') entries.push({ ...said, kind: 'user', attachments: room.attachments, attachmentSessionId: self.id })
       else entries.push({ ...said, kind: 'bot', botId: room.bot_id, name: room.name })
     } else if (event.voice) {

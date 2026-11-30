@@ -17,6 +17,7 @@ const { sessionMessagesQuery } = await import('./api/sessions')
 const saved = [{ seq: 1, role: 'assistant', content: 'ready', blocks: [], created_at: '2026-11-28T06:00:00Z' }]
 const turns = []
 let historyDown = false
+let historyClip = 0
 let refuse = ''
 let queueTurns = false
 let delayCloudPersist = false
@@ -25,7 +26,7 @@ let accepting = Promise.resolve()
 let agentStart = Promise.resolve('')
 const page = () => ({
   session: { id: 'thread', runtime: 'acp', status: 'running' },
-  messages: [...saved],
+  messages: saved.slice(0, saved.length - historyClip),
   events: [],
   has_earlier: false,
   history_revision: 1,
@@ -48,7 +49,7 @@ globalThis.fetch = async (input, init) => {
       async start(controller) {
         const error = await start
         if (!error && body.message !== '/compact') accept(body.message)
-        const event = error ? { type: 'error', error } : { type: 'accepted' }
+        const event = error ? { type: 'error', error } : { type: 'accepted', transcript_omitted: body.message === '/compact' }
         controller.enqueue(new globalThis.TextEncoder().encode(`data: ${JSON.stringify(event)}\n\ndata: {"type":"done"}\n\n`))
         controller.close()
       },
@@ -182,6 +183,14 @@ steps.replyContexts = sentContexts
 const eighth = send('/compact')
 await eighth.settled
 steps.commandLeft = !outbox('thread').some((entry) => entry.id === eighth.id)
+
+historyClip = 1
+const clipped = send('saved outside the loaded page')
+await clipped.settled
+steps.clippedLocalVisible = view().at(-1)
+historyClip = 0
+await queryClient.refetchQueries(history)
+steps.clippedLocalSettled = outboxTranscript(loaded(), outbox('thread')).settled.includes(clipped.id)
 
 queryClient.clear()
 globalThis.postMessage(steps)

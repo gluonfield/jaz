@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"math"
 
@@ -38,13 +39,18 @@ func (s *Store) canonicalHistory(ctx context.Context, id string, request storage
 		before = math.MaxInt64
 	}
 	window, err := events.CanonicalHistoryWindow(ctx, eventdb.CanonicalHistoryWindowParams{
-		ThreadID: id, BeforeSeq: before, LimitCount: int64(request.Limit + 1),
+		ThreadID: id, BeforeSeq: before, LimitCount: int64(request.Limit + 1), ChatOnly: request.ChatOnly,
 	})
-	if err != nil || len(window) == 0 {
+	if err != nil {
 		return page, err
 	}
-	page.ReplayCursor = window[0].Seq
+	if request.BeforeSeq == 0 {
+		page.ReplayCursor = page.ServerHead
+	} else if len(window) > 0 {
+		page.ReplayCursor = window[0].Seq
+	}
 	page.LatestEventSeq = page.ReplayCursor
+	seqs := make([]int64, 0, min(request.Limit, len(window)))
 	bytes := int64(0)
 	for i, row := range window {
 		if i == request.Limit || (i > 0 && bytes+row.Bytes > storage.MaxTranscriptPageBytes) {
@@ -55,11 +61,12 @@ func (s *Store) canonicalHistory(ctx context.Context, id string, request storage
 			return page, fmt.Errorf("history record %d exceeds the transcript byte limit", row.Seq)
 		}
 		page.OldestSeq = row.Seq
+		seqs = append(seqs, row.Seq)
 		bytes += row.Bytes
 	}
 
 	rows, err := messagedb.New(tx).CanonicalHistoryMessages(ctx, messagedb.CanonicalHistoryMessagesParams{
-		ThreadID: id, StartSeq: page.OldestSeq, EndSeq: page.ReplayCursor,
+		ThreadID: id, Seqs: seqs,
 	})
 	if err != nil {
 		return page, err
@@ -71,7 +78,16 @@ func (s *Store) canonicalHistory(ctx context.Context, id string, request storage
 		}
 		page.Messages = append(page.Messages, message)
 	}
-	page.Events, err = readCanonicalEvents(ctx, events, id, page.OldestSeq-1, page.ReplayCursor, request.ChatOnly)
+	if request.ChatOnly && request.BeforeSeq == 0 {
+		status, err := events.CanonicalBotStatus(ctx, id)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return page, err
+		}
+		if err == nil {
+			seqs = append(seqs, status)
+		}
+	}
+	page.Events, err = readCanonicalEvents(ctx, events, id, seqs, request.ChatOnly)
 	if err != nil {
 		return page, err
 	}
@@ -99,20 +115,21 @@ func (s *Store) LoadCanonicalEvents(ctx context.Context, id string, after, head 
 	if len(window) == 0 {
 		return nil, head, nil
 	}
-	var end, bytes int64
+	seqs := make([]int64, 0, len(window))
+	var bytes int64
 	for _, row := range window {
-		if end != 0 && bytes+row.Bytes > storage.MaxTranscriptEventBytes {
+		if len(seqs) > 0 && bytes+row.Bytes > storage.MaxTranscriptEventBytes {
 			break
 		}
-		end = row.Seq
+		seqs = append(seqs, row.Seq)
 		bytes += row.Bytes
 	}
-	events, err := readCanonicalEvents(ctx, queries, id, after, end, false)
-	return events, end, err
+	events, err := readCanonicalEvents(ctx, queries, id, seqs, false)
+	return events, seqs[len(seqs)-1], err
 }
 
-func readCanonicalEvents(ctx context.Context, queries *eventdb.Queries, id string, after, end int64, chatOnly bool) ([]sessionevents.Event, error) {
-	rows, err := queries.CanonicalHistoryEvents(ctx, eventdb.CanonicalHistoryEventsParams{ThreadID: id, AfterSeq: after, EndSeq: end})
+func readCanonicalEvents(ctx context.Context, queries *eventdb.Queries, id string, seqs []int64, chatOnly bool) ([]sessionevents.Event, error) {
+	rows, err := queries.CanonicalHistoryEvents(ctx, eventdb.CanonicalHistoryEventsParams{ThreadID: id, Seqs: seqs})
 	if err != nil {
 		return nil, err
 	}

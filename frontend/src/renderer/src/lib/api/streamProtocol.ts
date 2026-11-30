@@ -3,6 +3,7 @@ import type { ToolCallJSON } from './types'
 
 export interface AgentStreamEvent {
   type: 'accepted' | 'delta' | 'reasoning' | 'tool_call' | 'tool_result' | 'error' | 'done' | (string & {})
+  transcript_omitted?: boolean
   delta?: string
   reasoning?: string
   tool_call?: ToolCallJSON

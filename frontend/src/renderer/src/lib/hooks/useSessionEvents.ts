@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useEffect } from 'react'
+import { useEffect, useEffectEvent } from 'react'
 import { isCloudApiSession } from '@/lib/api/client'
 import { openSessionEvents } from '@/lib/api/sse'
 import type { SessionEvent, SessionMessages } from '@/lib/api/types'
@@ -7,28 +7,33 @@ import { invalidateSessionTurnQueries } from '@/lib/query/invalidate'
 import { keys } from '@/lib/query/keys'
 import { applyMessageReactions } from '@/lib/reactions'
 import { isSessionRefreshEventType, mergeSessionEvent } from '@/lib/sessionEvents'
+import { historyReplayCursor, isLocalBotHistory, reconcileLiveHistory } from '@/lib/sessionHistory'
 
 // Subscribes to a session's SSE stream while mounted; events accumulate in
 // the query cache. Cache writes are batched and sidebar invalidations
 // debounced so a busy turn costs one render per flush, not one per event.
 export function useSessionEvents(
   sessionId: string,
-  latestEventSeq: number | undefined,
+  history: SessionMessages | undefined,
   onEvent?: (event: SessionEvent) => void,
 ): void {
   const queryClient = useQueryClient()
-  const afterSeq = latestEventSeq
+  const afterSeq = historyReplayCursor(history)
+  const localBot = isLocalBotHistory(history)
+  const ready = afterSeq !== undefined
+  const subscriptionCursor = localBot ? undefined : afterSeq
+  const hydratedEvents = localBot ? history?.events : undefined
+  const readCursor = useEffectEvent(() => afterSeq ?? 0)
+  const notify = useEffectEvent((event: SessionEvent) => onEvent?.(event))
+
+  const pruneHydrated = useEffectEvent(() => {
+    if (!history) return
+    queryClient.setQueryData<SessionEvent[]>(keys.sessionEvents(sessionId), (prev) => prev && reconcileLiveHistory(prev, history))
+  })
+  useEffect(() => pruneHydrated(), [sessionId, afterSeq, hydratedEvents])
 
   useEffect(() => {
-    if (!afterSeq) return
-    queryClient.setQueryData<SessionEvent[]>(keys.sessionEvents(sessionId), (prev = []) => {
-      const next = prev.filter((event) => !event.seq || event.seq > afterSeq)
-      return next.length === prev.length ? prev : next
-    })
-  }, [sessionId, afterSeq, queryClient])
-
-  useEffect(() => {
-    if (afterSeq === undefined) return
+    if (!ready) return
     const refetchMessages = () => {
       void queryClient.invalidateQueries({ queryKey: keys.sessionQueue(sessionId) })
       queryClient.invalidateQueries({ queryKey: keys.sessionMessages(sessionId) })
@@ -45,9 +50,11 @@ export function useSessionEvents(
       flushTimer = null
       const batch = pending
       pending = []
-      queryClient.setQueryData<SessionEvent[]>(keys.sessionEvents(sessionId), (prev = []) =>
-        batch.reduce(mergeSessionEvent, prev),
-      )
+      const saved = queryClient.getQueryData<SessionMessages>(keys.sessionMessages(sessionId))
+      queryClient.setQueryData<SessionEvent[]>(keys.sessionEvents(sessionId), (prev = []) => {
+        const merged = batch.reduce(mergeSessionEvent, prev)
+        return localBot ? reconcileLiveHistory(merged, saved) : merged
+      })
     }
     const invalidateLists = () => {
       listsTimer = null
@@ -57,8 +64,8 @@ export function useSessionEvents(
         queryClient.invalidateQueries({ queryKey: keys.sessionOverview(sessionId) })
       }
     }
-    const stop = openSessionEvents(sessionId, afterSeq, (event: SessionEvent) => {
-      onEvent?.(event)
+    const stop = openSessionEvents(sessionId, subscriptionCursor ?? readCursor(), (event: SessionEvent) => {
+      notify(event)
       overviewChanged ||= ['agent_session', 'agent_task', 'provider_subagent'].includes(event.type) || event.artifact?.kind === 'plugin-view'
       // 'assistant' and user/session lifecycle events are refresh signals, not transcript rows.
       if (event.type === 'queue_updated' || event.type === 'turn_queued' || event.type === 'turn.queued') {
@@ -93,7 +100,9 @@ export function useSessionEvents(
       }
       listsTimer ??= setTimeout(invalidateLists, 500)
     }, (connected) => {
-      if (connected) void queryClient.invalidateQueries({ queryKey: keys.sessionQueue(sessionId) })
+      if (!connected) return
+      void queryClient.invalidateQueries({ queryKey: keys.sessionQueue(sessionId) })
+      if (localBot) void queryClient.invalidateQueries({ queryKey: keys.sessionMessages(sessionId) })
     })
     return () => {
       stop()
@@ -102,5 +111,5 @@ export function useSessionEvents(
       if (pending.length) flush()
       if (listsTimer !== null) clearTimeout(listsTimer)
     }
-  }, [sessionId, afterSeq, queryClient, onEvent])
+  }, [sessionId, ready, subscriptionCursor, queryClient, localBot])
 }

@@ -7,6 +7,7 @@ package messagedb
 
 import (
 	"context"
+	"strings"
 )
 
 const canonicalHistoryMessages = `-- name: CanonicalHistoryMessages :many
@@ -14,18 +15,28 @@ SELECT m.thread_id, m.seq, m.role, m.content, m.reasoning, m.blocks, m.created_a
 FROM thread_history h
 JOIN messages m ON m.thread_id = h.thread_id AND m.seq = h.source_seq
 WHERE h.thread_id = ?1 AND h.is_message = 1
-  AND h.seq >= ?2 AND h.seq <= ?3
+  AND h.seq IN (/*SLICE:seqs*/?)
 ORDER BY h.seq
 `
 
 type CanonicalHistoryMessagesParams struct {
-	ThreadID string `json:"thread_id"`
-	StartSeq int64  `json:"start_seq"`
-	EndSeq   int64  `json:"end_seq"`
+	ThreadID string  `json:"thread_id"`
+	Seqs     []int64 `json:"seqs"`
 }
 
 func (q *Queries) CanonicalHistoryMessages(ctx context.Context, arg CanonicalHistoryMessagesParams) ([]Message, error) {
-	rows, err := q.db.QueryContext(ctx, canonicalHistoryMessages, arg.ThreadID, arg.StartSeq, arg.EndSeq)
+	query := canonicalHistoryMessages
+	var queryParams []interface{}
+	queryParams = append(queryParams, arg.ThreadID)
+	if len(arg.Seqs) > 0 {
+		for _, v := range arg.Seqs {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:seqs*/?", strings.Repeat(",?", len(arg.Seqs))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:seqs*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
 	if err != nil {
 		return nil, err
 	}

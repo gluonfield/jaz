@@ -1,9 +1,28 @@
-import type { ChatMessage, SessionMessages } from '@/lib/api/types'
+import type { ChatMessage, SessionEvent, SessionMessages } from '@/lib/api/types'
 import { opensBotTurn } from '@/lib/bots'
 import { coalesceSessionEvents } from '@/lib/sessionEvents'
 
+export function isLocalBotHistory(history?: SessionMessages): boolean {
+  return history?.session.backend === 'local' && history.session.source_type === 'bot' && history.replay_cursor !== undefined
+}
+
 export function mergeLatestHistory(current: SessionMessages | undefined, latest: SessionMessages): SessionMessages {
-  if (!current || current.history_revision !== latest.history_revision || !historyOverlaps(current, latest)) {
+  if (!current) return latest
+  const continuous = current.history_revision === latest.history_revision && historyOverlaps(current, latest)
+  if (isLocalBotHistory(latest)) {
+    const currentStartsEarlier = (current.oldest_seq || Infinity) < (latest.oldest_seq || Infinity)
+    const sameStart = current.oldest_seq === latest.oldest_seq
+    const boundary = continuous && (currentStartsEarlier || (sameStart && !current.has_earlier)) ? current : latest
+    return {
+      ...latest,
+      messages: mergeMessages(current.messages, latest.messages),
+      events: coalesceSessionEvents([...latest.events, ...current.events]),
+      acp_meta: { ...current.acp_meta, ...latest.acp_meta },
+      has_earlier: boundary.has_earlier,
+      oldest_seq: boundary.oldest_seq,
+    }
+  }
+  if (!continuous) {
     return latest
   }
   return {
@@ -31,7 +50,7 @@ export function mergeEarlierHistory(current: SessionMessages, ...pages: SessionM
     ]),
     acp_meta: Object.assign({}, ...chronological.map((page) => page.acp_meta), current.acp_meta),
     has_earlier: boundary.has_earlier,
-    oldest_seq: boundary.oldest_seq,
+    oldest_seq: boundary.oldest_seq || current.oldest_seq,
     before_message_seq: boundary.before_message_seq,
     before_event_seq: boundary.before_event_seq,
   }
@@ -40,6 +59,7 @@ export function mergeEarlierHistory(current: SessionMessages, ...pages: SessionM
 export async function loadCompleteHistoryBatch(
   current: SessionMessages,
   loadPage: (cursor: SessionMessages) => Promise<SessionMessages>,
+  throughSeq?: number,
 ): Promise<SessionMessages> {
   const pages: SessionMessages[] = []
   let cursor = current
@@ -61,6 +81,7 @@ export async function loadCompleteHistoryBatch(
     }
     pages.push(page)
     cursor = page
+    if (throughSeq !== undefined && (page.oldest_seq ?? 0) > throughSeq) continue
     if (page.oldest_seq !== undefined || page.session.source_type === 'bot' || page.messages.some((message) => message.role === 'user') || page.events.some(opensBotTurn)) {
       break
     }
@@ -92,4 +113,16 @@ function olderCursor(current?: number, latest?: number): number | undefined {
 
 export function historyReplayCursor(history?: SessionMessages): number | undefined {
   return history?.replay_cursor ?? history?.latest_event_seq
+}
+
+export function reconcileLiveHistory(live: SessionEvent[], history?: SessionMessages): SessionEvent[] {
+  const cursor = historyReplayCursor(history)
+  if (!history || !cursor) return live
+  const covered = isLocalBotHistory(history) ? new Set(history.events.map((event) => event.seq)) : undefined
+  const next = live.filter((event) => {
+    if (!event.seq || event.seq > cursor) return true
+    return covered && !covered.has(event.seq) && (opensBotTurn(event) || event.room_message || event.voice || event.artifact || event.mcp_app ||
+      event.permission || event.loop_created || event.side_chat || event.type === 'agent_switch' || event.type === 'acp')
+  })
+  return next.length === live.length ? live : next
 }

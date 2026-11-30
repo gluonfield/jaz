@@ -1,16 +1,17 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { replaceEqualDeep, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { getSessionMessagesPage } from '@/lib/api/sessions'
 import { ApiError } from '@/lib/api/client'
 import type { SessionMessages } from '@/lib/api/types'
 import { keys } from '@/lib/query/keys'
-import { historyOverlaps, loadCompleteHistoryBatch, mergeEarlierHistory, mergeLatestHistory } from '@/lib/sessionHistory'
+import { historyOverlaps, isLocalBotHistory, loadCompleteHistoryBatch, mergeEarlierHistory, mergeLatestHistory } from '@/lib/sessionHistory'
 
 function fetchCompleteHistoryBatch(
   sessionId: string,
   current: SessionMessages,
   signal: AbortSignal,
   turns = 24,
+  throughSeq?: number,
 ): Promise<SessionMessages> {
   return loadCompleteHistoryBatch(current, (cursor) =>
     getSessionMessagesPage(sessionId, {
@@ -19,7 +20,7 @@ function fetchCompleteHistoryBatch(
       beforeEventSeq: cursor.before_event_seq,
       historyRevision: cursor.history_revision,
       turns,
-    }, signal),
+    }, signal), throughSeq,
   )
 }
 
@@ -27,6 +28,7 @@ function fetchCompleteHistoryBatch(
 export interface HistoryPaging {
   hasEarlier: boolean
   loading: boolean
+  cursor?: number
   loadEarlier: () => Promise<boolean>
 }
 
@@ -36,10 +38,21 @@ export function useSessionHistory(sessionId: string, onLoadError: (message: stri
   const [loadingEarlierHistory, setLoadingEarlierHistory] = useState(false)
   const query = useQuery<SessionMessages>({
     queryKey: keys.sessionMessages(sessionId),
+    structuralSharing: (previous, incoming) => {
+      const page = incoming as SessionMessages
+      return replaceEqualDeep(previous, isLocalBotHistory(page) ? mergeLatestHistory(previous as SessionMessages | undefined, page) : page)
+    },
     retry: (failureCount, error) =>
       (error instanceof ApiError && error.status === 409) || failureCount < 1,
     queryFn: async ({ signal }) => {
       const latest = await getSessionMessagesPage(sessionId, {}, signal)
+      const current = queryClient.getQueryData<SessionMessages>(keys.sessionMessages(sessionId))
+      if (isLocalBotHistory(latest)) {
+        if (current && !historyOverlaps(current, latest)) {
+          return fetchCompleteHistoryBatch(sessionId, latest, signal, undefined, current.replay_cursor)
+        }
+        return latest
+      }
       const complete = latest.oldest_seq !== undefined || latest.session.source_type === 'bot'
         ? latest
         : await fetchCompleteHistoryBatch(sessionId, latest, signal)
@@ -100,8 +113,10 @@ export function useSessionHistory(sessionId: string, onLoadError: (message: stri
       }
       return false
     } finally {
-      if (request.current === controller) request.current = null
-      setLoadingEarlierHistory(false)
+      if (request.current === controller) {
+        request.current = null
+        setLoadingEarlierHistory(false)
+      }
     }
   }, [onLoadError, queryClient, refetch, sessionId])
 
@@ -112,9 +127,10 @@ export function useSessionHistory(sessionId: string, onLoadError: (message: stri
   }, [query.data])
 
   const hasEarlier = query.data?.has_earlier ?? false
+  const cursor = query.data?.oldest_seq ?? query.data?.before_event_seq ?? query.data?.before_message_seq
   const paging = useMemo<HistoryPaging>(
-    () => ({ hasEarlier, loading: loadingEarlierHistory, loadEarlier: () => loadEarlierHistory() }),
-    [hasEarlier, loadingEarlierHistory, loadEarlierHistory],
+    () => ({ hasEarlier, loading: loadingEarlierHistory, cursor, loadEarlier: () => loadEarlierHistory() }),
+    [hasEarlier, loadingEarlierHistory, cursor, loadEarlierHistory],
   )
   return { ...query, paging }
 }

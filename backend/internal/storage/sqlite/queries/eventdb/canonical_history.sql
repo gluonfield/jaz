@@ -14,15 +14,27 @@ FROM thread_history h
 LEFT JOIN messages m ON h.is_message = 1 AND m.thread_id = h.thread_id AND m.seq = h.source_seq
 LEFT JOIN session_events e ON h.is_message = 0 AND e.thread_id = h.thread_id AND e.seq = h.source_seq
 WHERE h.thread_id = sqlc.arg(thread_id) AND h.seq < sqlc.arg(before_seq)
+  AND (NOT sqlc.arg(chat_only)
+    OR (m.role = 'user' AND m.from_user = 1)
+    OR e.type IN ('room_message', 'voice_message', 'mcp_app', 'artifact', 'permission_request', 'permission_response', 'loop_created', 'agent_switch', 'side_chat_message', 'goal_update', 'goal_clear')
+    OR (e.type = 'bot_activity' AND json_extract(CASE WHEN json_valid(e.content) THEN e.content END, '$.kind') NOT IN ('message_sent', 'file_changed', 'file_edited')))
 ORDER BY h.seq DESC
 LIMIT sqlc.arg(limit_count);
+
+-- name: CanonicalBotStatus :one
+SELECT h.seq
+FROM thread_history h
+JOIN session_events e ON e.thread_id = h.thread_id AND e.seq = h.source_seq
+WHERE h.thread_id = sqlc.arg(thread_id) AND h.is_message = 0 AND e.type = 'acp'
+  AND json_extract(CASE WHEN json_valid(e.acp) THEN e.acp END, '$.id') = h.thread_id
+ORDER BY h.seq DESC LIMIT 1;
 
 -- name: CanonicalHistoryEvents :many
 SELECT e.thread_id, h.seq, h.source_seq, e.projection_key, e.projection_op, e.type, e.content, e.acp, e.plan, e.permission, e.created_at_ms
 FROM thread_history h
 JOIN session_events e ON e.thread_id = h.thread_id AND e.seq = h.source_seq
 WHERE h.thread_id = sqlc.arg(thread_id) AND h.is_message = 0
-  AND h.seq > sqlc.arg(after_seq) AND h.seq <= sqlc.arg(end_seq)
+  AND h.seq IN (sqlc.slice('seqs'))
 ORDER BY h.seq;
 
 -- name: CanonicalReplayWindow :many

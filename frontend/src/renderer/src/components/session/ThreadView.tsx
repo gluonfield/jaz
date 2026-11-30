@@ -1,4 +1,3 @@
-import { historyReplayCursor } from '@/lib/sessionHistory'
 import { useComputerControl } from '@/lib/hooks/useComputerControl'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useLocation, useNavigate } from '@tanstack/react-router'
@@ -225,7 +224,7 @@ export function ThreadView({
     if (isPanelPresentation(event.artifact)) openView(event.artifact)
   }, [notifySessionEventError, openView])
   useEffect(() => setLastSessionEventAt(undefined), [sessionId])
-  useSessionEvents(sessionId, historyReplayCursor(detail.data), handleSessionEvent)
+  useSessionEvents(sessionId, detail.data, handleSessionEvent)
   const showDetails = useCallback(() => {
     if (!panelOpen || panelMode !== 'overview') togglePanel('overview')
   }, [panelOpen, panelMode, togglePanel])
@@ -424,8 +423,10 @@ export function ThreadView({
   // navigated away from it.
   useEffect(() => {
     if (!detail.isSuccess || !message || jumpedMessageRef.current === message) return
-    const loaded = chat ? detail.data.events : detail.data.messages
-    if (!loaded.some((item) => item.seq === message)) {
+    const loaded = chat
+      ? detail.data.events.some((event) => event.room_message && (event.source_seq ?? event.seq) === message)
+      : detail.data.messages.some((item) => item.seq === message)
+    if (!loaded) {
       if (paging.hasEarlier && !paging.loading) void paging.loadEarlier()
       return
     }

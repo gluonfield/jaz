@@ -3,10 +3,9 @@ import { createCloudTurn } from '@/lib/api/cloudThreads'
 import { uploadCloudFile } from '@/lib/api/cloudUploads'
 import { uploadSessionAttachment } from '@/lib/api/sessions'
 import { streamSessionMessage, type AgentStreamEvent } from '@/lib/api/stream'
-import type { Attachment, SessionMessages } from '@/lib/api/types'
+import type { Attachment } from '@/lib/api/types'
 import { userInputMessageBlocks } from '@/lib/messageBlocks'
 import {
-  outboxTranscript,
   patchOutboxMessage,
   putOutboxMessage,
   removeOutboxMessages,
@@ -72,6 +71,7 @@ export function deliverMessage({
   onEvent: (event: AgentStreamEvent) => void
 }): { accepted: Promise<boolean>; finished: Promise<void>; settled: Promise<void> } {
   const { id, text, options } = entry
+  let transcriptOmitted = false
   putOutboxMessage(sessionId, { ...entry, state: 'sending', error: undefined })
   const started = (async () => {
     let uploaded = entry.uploaded
@@ -100,22 +100,22 @@ export function deliverMessage({
       // Keep the sent message in the outbox until its saved row is loaded:
       // Cloud turns may still be queueing or syncing when the first refetch runs.
       const done = Promise.resolve()
-      return { received: done, accepted: done, finished: done, saved: false }
+      return { received: done, accepted: done, finished: done }
     }
     const prepared = preparedSendMessage(options, uploaded)
-    return {
-      ...streamSessionMessage({
-        sessionId,
-        message: text,
-        contexts: prepared.contexts,
-        attachmentIds: prepared.attachmentIds,
-        planRequested: options.planRequested,
-        goalRequested: options.goalRequested,
-        signal,
-        onEvent,
-      }),
-      saved: true,
-    }
+    return streamSessionMessage({
+      sessionId,
+      message: text,
+      contexts: prepared.contexts,
+      attachmentIds: prepared.attachmentIds,
+      planRequested: options.planRequested,
+      goalRequested: options.goalRequested,
+      signal,
+      onEvent: (event) => {
+        if (event.type === 'accepted') transcriptOmitted = event.transcript_omitted === true
+        onEvent(event)
+      },
+    })
   })()
   const finished = started.then((stream) => stream.finished)
   const accepted = started.then(async (stream) => {
@@ -131,16 +131,9 @@ export function deliverMessage({
   )
   const settled = finished.catch(() => undefined).then(async () => {
     const queryKey = keys.sessionMessages(sessionId)
-    const reloaded = await queryClient.refetchQueries({ queryKey }, { throwOnError: true }).then(
-      () => queryClient.getQueryState(queryKey)?.fetchStatus !== 'paused',
-      () => false,
-    )
+    await queryClient.refetchQueries({ queryKey })
     if (!(await accepted)) return
-    const delivered: OutboxSend = { ...entry, state: 'delivered' }
-    const messages = queryClient.getQueryData<SessionMessages>(queryKey)?.messages ?? []
-    // The server saved it before accepting, yet history loaded since holds no
-    // row for it: it keeps none, as for a command, so nothing is left to wait for.
-    if ((await started).saved && reloaded && !outboxTranscript(messages, [delivered]).settled.length) {
+    if (transcriptOmitted) {
       removeOutboxMessages(sessionId, [id])
     } else {
       patchOutboxMessage(sessionId, id, { state: 'delivered' })

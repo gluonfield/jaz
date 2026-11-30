@@ -8,21 +8,37 @@ package eventdb
 import (
 	"context"
 	"database/sql"
+	"strings"
 )
+
+const canonicalBotStatus = `-- name: CanonicalBotStatus :one
+SELECT h.seq
+FROM thread_history h
+JOIN session_events e ON e.thread_id = h.thread_id AND e.seq = h.source_seq
+WHERE h.thread_id = ?1 AND h.is_message = 0 AND e.type = 'acp'
+  AND json_extract(CASE WHEN json_valid(e.acp) THEN e.acp END, '$.id') = h.thread_id
+ORDER BY h.seq DESC LIMIT 1
+`
+
+func (q *Queries) CanonicalBotStatus(ctx context.Context, threadID string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, canonicalBotStatus, threadID)
+	var seq int64
+	err := row.Scan(&seq)
+	return seq, err
+}
 
 const canonicalHistoryEvents = `-- name: CanonicalHistoryEvents :many
 SELECT e.thread_id, h.seq, h.source_seq, e.projection_key, e.projection_op, e.type, e.content, e.acp, e.plan, e.permission, e.created_at_ms
 FROM thread_history h
 JOIN session_events e ON e.thread_id = h.thread_id AND e.seq = h.source_seq
 WHERE h.thread_id = ?1 AND h.is_message = 0
-  AND h.seq > ?2 AND h.seq <= ?3
+  AND h.seq IN (/*SLICE:seqs*/?)
 ORDER BY h.seq
 `
 
 type CanonicalHistoryEventsParams struct {
-	ThreadID string `json:"thread_id"`
-	AfterSeq int64  `json:"after_seq"`
-	EndSeq   int64  `json:"end_seq"`
+	ThreadID string  `json:"thread_id"`
+	Seqs     []int64 `json:"seqs"`
 }
 
 type CanonicalHistoryEventsRow struct {
@@ -40,7 +56,18 @@ type CanonicalHistoryEventsRow struct {
 }
 
 func (q *Queries) CanonicalHistoryEvents(ctx context.Context, arg CanonicalHistoryEventsParams) ([]CanonicalHistoryEventsRow, error) {
-	rows, err := q.db.QueryContext(ctx, canonicalHistoryEvents, arg.ThreadID, arg.AfterSeq, arg.EndSeq)
+	query := canonicalHistoryEvents
+	var queryParams []interface{}
+	queryParams = append(queryParams, arg.ThreadID)
+	if len(arg.Seqs) > 0 {
+		for _, v := range arg.Seqs {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:seqs*/?", strings.Repeat(",?", len(arg.Seqs))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:seqs*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
 	if err != nil {
 		return nil, err
 	}
@@ -98,14 +125,19 @@ FROM thread_history h
 LEFT JOIN messages m ON h.is_message = 1 AND m.thread_id = h.thread_id AND m.seq = h.source_seq
 LEFT JOIN session_events e ON h.is_message = 0 AND e.thread_id = h.thread_id AND e.seq = h.source_seq
 WHERE h.thread_id = ?1 AND h.seq < ?2
+  AND (NOT ?3
+    OR (m.role = 'user' AND m.from_user = 1)
+    OR e.type IN ('room_message', 'voice_message', 'mcp_app', 'artifact', 'permission_request', 'permission_response', 'loop_created', 'agent_switch', 'side_chat_message', 'goal_update', 'goal_clear')
+    OR (e.type = 'bot_activity' AND json_extract(CASE WHEN json_valid(e.content) THEN e.content END, '$.kind') NOT IN ('message_sent', 'file_changed', 'file_edited')))
 ORDER BY h.seq DESC
-LIMIT ?3
+LIMIT ?4
 `
 
 type CanonicalHistoryWindowParams struct {
-	ThreadID   string `json:"thread_id"`
-	BeforeSeq  int64  `json:"before_seq"`
-	LimitCount int64  `json:"limit_count"`
+	ThreadID   string      `json:"thread_id"`
+	BeforeSeq  int64       `json:"before_seq"`
+	ChatOnly   interface{} `json:"chat_only"`
+	LimitCount int64       `json:"limit_count"`
 }
 
 type CanonicalHistoryWindowRow struct {
@@ -114,7 +146,12 @@ type CanonicalHistoryWindowRow struct {
 }
 
 func (q *Queries) CanonicalHistoryWindow(ctx context.Context, arg CanonicalHistoryWindowParams) ([]CanonicalHistoryWindowRow, error) {
-	rows, err := q.db.QueryContext(ctx, canonicalHistoryWindow, arg.ThreadID, arg.BeforeSeq, arg.LimitCount)
+	rows, err := q.db.QueryContext(ctx, canonicalHistoryWindow,
+		arg.ThreadID,
+		arg.BeforeSeq,
+		arg.ChatOnly,
+		arg.LimitCount,
+	)
 	if err != nil {
 		return nil, err
 	}
