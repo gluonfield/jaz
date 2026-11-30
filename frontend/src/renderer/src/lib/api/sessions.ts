@@ -156,10 +156,6 @@ export function setSessionAgentConfig(sessionId: string, id: string, value: stri
   return put<void>(`/v1/sessions/${sessionId}/agent/config`, { id, value })
 }
 
-export function setSessionMCPDiscovery(id: string, deferred: boolean): Promise<void> {
-  return put<void>(legacySessionPath(id, '/mcp/discovery'), { deferred })
-}
-
 export const sessionQuery = (id: string) =>
   queryOptions({
     queryKey: keys.session(id),

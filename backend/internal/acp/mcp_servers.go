@@ -11,6 +11,7 @@ import (
 	"github.com/wins/jaz/backend/internal/mcpdeferred"
 	"github.com/wins/jaz/backend/internal/mcpsession"
 	"github.com/wins/jaz/backend/internal/serverconfig"
+	"github.com/wins/jaz/backend/internal/storage"
 )
 
 const jaztoolsSurfaceQueryParam = "jaztools_surface"
@@ -29,11 +30,12 @@ func supportsHTTPMCP(initRaw json.RawMessage) bool {
 	return json.Unmarshal(initRaw, &init) == nil && init.AgentCapabilities.MCPCapabilities != nil && init.AgentCapabilities.MCPCapabilities.HTTP
 }
 
-func (m *Manager) mcpServersForAgent(ctx context.Context, initRaw json.RawMessage, policy string, deferred bool) []json.RawMessage {
-	if !supportsHTTPMCP(initRaw) {
+func (m *Manager) mcpServersForAgent(ctx context.Context, ac *agentConn, policy string, session storage.Session) []json.RawMessage {
+	if !supportsHTTPMCP(ac.initRaw) {
 		return []json.RawMessage{}
 	}
-	servers, err := enabledHTTPMCPServers(ctx, m.cfg.MCPServers, policy, deferred && fullMCPPolicy(policy))
+	ac.mcpMode = m.mcpProxyMode(ctx, session, policy)
+	servers, err := enabledHTTPMCPServers(ctx, m.cfg.MCPServers, policy, ac.mcpMode == mcpSearch)
 	if err != nil {
 		m.log.Warn("load mcp servers for acp failed", "error", err)
 		servers = nil
@@ -100,16 +102,15 @@ func mcpServerAllowed(policy string, server mcpconfig.Server) bool {
 // and the same, so they cannot drift out of sync.
 func mcpServerURL(policy string, server mcpconfig.Server, deferred bool) string {
 	policy = strings.TrimSpace(policy)
-	raw := server.URL
 	if policy != MCPServerPolicyAll && isJaztoolsServer(server) {
-		raw = jaztoolsSurfaceURL(raw, policy)
+		return jaztoolsSurfaceURL(server.URL, policy)
 	}
-	if !deferred || (!isJaztoolsServer(server) && server.ID != "jaz_mcp") {
-		return raw
+	if !deferred || server.ID != "jaz_mcp" {
+		return server.URL
 	}
-	u, err := url.Parse(raw)
-	if err != nil || (u.Path != serverconfig.JazToolsMCPPath && u.Path != serverconfig.MCPProxyPath) {
-		return raw
+	u, err := url.Parse(server.URL)
+	if err != nil || u.Path != serverconfig.MCPProxyPath {
+		return server.URL
 	}
 	query := u.Query()
 	query.Set(mcpdeferred.QueryParam, "1")

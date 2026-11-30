@@ -289,6 +289,7 @@ type agentConn struct {
 	initRaw       json.RawMessage
 	stderr        *processStderrTail
 	promptTracker *promptTrackingConn
+	mcpMode       mcpProxyMode
 }
 
 func (c *agentConn) close() {
@@ -517,7 +518,7 @@ func (m *Manager) newACPSession(ctx context.Context, ac *agentConn, agent string
 	return m.newACPProtocolSession(ctx, ac, "agent", newSessionRequest{
 		Meta:       meta,
 		Cwd:        cwd,
-		MCPServers: m.mcpServersForAgent(ctx, ac.initRaw, session.RuntimeRef.MCPServerPolicy, deferredMCP(session)),
+		MCPServers: m.mcpServersForAgent(ctx, ac, session.RuntimeRef.MCPServerPolicy, session),
 	})
 }
 

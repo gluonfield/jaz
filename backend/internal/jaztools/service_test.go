@@ -395,13 +395,13 @@ func TestPublishWidgetToolOnlyAdvertisedForWidgetSurfaceSessions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if service.widgetSession(sessionRequest(ordinary.ID)) {
+	if service.isWidgetSession(ordinary.ID) {
 		t.Fatal("ordinary session treated as a loop run")
 	}
-	if service.widgetSession(sessionRequest(plainLoopRun.ID)) {
+	if service.isWidgetSession(plainLoopRun.ID) {
 		t.Fatal("loop run without board widget enabled widget publishing")
 	}
-	if !service.widgetSession(sessionRequest(loopRun.ID)) {
+	if !service.isWidgetSession(loopRun.ID) {
 		t.Fatal("a loop run on the widget surface did not enable board app publishing")
 	}
 	widgetQueryReq, _ := http.NewRequest(http.MethodPost, "http://127.0.0.1/mcp/jaztools?jaztools_surface=widget", nil)
@@ -585,6 +585,17 @@ func TestBotOnlyToolsStayOnTheBotSurface(t *testing.T) {
 		}
 		if hasTool(t, session, "send_message") != botOnly {
 			t.Fatalf("surface %v advertises send_message = %v", surface, !botOnly)
+		}
+		page, err := session.ListTools(t.Context(), nil)
+		if err != nil || page.NextCursor != "" {
+			t.Fatalf("list surface %v: %v, %v", surface, page, err)
+		}
+		policy := ""
+		if botOnly {
+			policy = "bot"
+		}
+		if count, err := service.ToolCount(t.Context(), storage.Session{}, policy); err != nil || count != len(page.Tools) {
+			t.Fatalf("surface %v count = %d, %v, want %d", surface, count, err, len(page.Tools))
 		}
 		closeSession()
 	}

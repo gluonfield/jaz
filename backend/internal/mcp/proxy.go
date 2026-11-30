@@ -94,6 +94,13 @@ func (m *Manager) proxyRefreshNeeded() bool {
 	return false
 }
 
+func (m *Manager) ProxyToolCount(ctx context.Context) int {
+	m.ensureProxyReady(ctx)
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return len(m.proxyCatalog)
+}
+
 func (m *Manager) Revision() uint64 {
 	m.mu.RLock()
 	defer m.mu.RUnlock()

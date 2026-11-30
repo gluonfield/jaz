@@ -379,8 +379,17 @@ func (s *Service) Handler() http.Handler {
 }
 
 func (s *Service) surface(r *http.Request) toolSurface {
-	requestedSurface := strings.ToLower(strings.TrimSpace(r.URL.Query().Get(surfaceQueryParam)))
-	switch requestedSurface {
+	requested := r.URL.Query().Get(surfaceQueryParam)
+	var session storage.Session
+	if strings.TrimSpace(requested) == "" {
+		session, _ = s.sessionFromRequest(r)
+	}
+	return s.surfaceFor(session, requested)
+}
+
+func (s *Service) surfaceFor(session storage.Session, requested string) toolSurface {
+	requested = strings.ToLower(strings.TrimSpace(requested))
+	switch requested {
 	case memorySearchSurfaceName:
 		return searchWorkerSurface
 	case memorySourceSurfaceName:
@@ -392,25 +401,24 @@ func (s *Service) surface(r *http.Request) toolSurface {
 	case botSurfaceName:
 		return botSurface
 	}
-	if requestedSurface != "" {
+	if requested != "" {
 		return retiredWorkerSurface
 	}
-	if session, ok := s.sessionFromRequest(r); ok {
-		if sourced, found := surfaceBySourceType[session.SourceType]; found {
-			return sourced
-		}
-		if session.RuntimeRef != nil && visualize.NormalizeSurface(session.RuntimeRef.ArtifactSurface) == visualize.SurfaceCanvas {
-			return canvasSurface
-		}
-		// A bot's routine run speaks through the bot, with the bot's tools.
-		if session.SourceType == storage.SourceLoopRun && session.ParentID != "" && !s.widgetSession(r) {
-			return botSurface
-		}
-		if session.WorkspaceID != "" && session.WorkspaceID != storage.LocalWorkspaceID {
-			return cloudThreadSurface
-		}
+	if sourced, found := surfaceBySourceType[session.SourceType]; found {
+		return sourced
 	}
-	if s.widgetSession(r) {
+	if session.RuntimeRef != nil && visualize.NormalizeSurface(session.RuntimeRef.ArtifactSurface) == visualize.SurfaceCanvas {
+		return canvasSurface
+	}
+	widget := s.isWidgetSession(session.ID)
+	// A bot's routine run speaks through the bot, with the bot's tools.
+	if session.SourceType == storage.SourceLoopRun && session.ParentID != "" && !widget {
+		return botSurface
+	}
+	if session.WorkspaceID != "" && session.WorkspaceID != storage.LocalWorkspaceID {
+		return cloudThreadSurface
+	}
+	if widget {
 		return widgetSurface
 	}
 	return threadSurface
@@ -427,11 +435,8 @@ var surfaceBySourceType = map[string]toolSurface{
 	storage.LegacySourceBrowserTask: retiredWorkerSurface,
 }
 
-func (s *Service) widgetSession(r *http.Request) bool {
-	session, ok := s.sessionFromRequest(r)
-	return ok &&
-		s.boardPublisher != nil &&
-		s.boardPublisher.WidgetSurfaceForSession(session.ID)
+func (s *Service) isWidgetSession(id string) bool {
+	return id != "" && s.boardPublisher != nil && s.boardPublisher.WidgetSurfaceForSession(id)
 }
 
 func (s *Service) sessionFromRequest(r *http.Request) (storage.Session, bool) {

@@ -21,6 +21,7 @@ import (
 	"github.com/wins/jaz/backend/internal/tools"
 	"github.com/wins/jaz/backend/pkg/integrations"
 	integrationoauth "github.com/wins/jaz/backend/pkg/integrations/oauth"
+	"go.uber.org/fx"
 )
 
 type acpMCPServerReader struct {
@@ -55,6 +56,36 @@ func (r acpMCPServerReader) ListMCPServersForSession(sessionID string) ([]mcpcon
 
 func NewACPMCPServers(jaz *jaztools.Service, urls serverconfig.URLs, key RuntimeAuthKey, store storage.Store) acp.SessionMCPServers {
 	return acpMCPServerReader{proxyURL: urls.MCPProxy, jaztoolsURL: jaz.URL(), cloudURL: urls.CloudMCP, authKey: string(key), loadSession: store.LoadSession}
+}
+
+type acpMCPCatalog struct {
+	*mcpruntime.Manager
+	jaztools *jaztools.Service
+}
+
+func (c acpMCPCatalog) ManagedMCPToolCount(ctx context.Context, session storage.Session, policy string) (int, error) {
+	proxyCount := c.ProxyToolCount(ctx)
+	builtinCount, err := c.jaztools.ToolCount(ctx, session, policy)
+	return proxyCount + builtinCount, err
+}
+
+func StartMCPManager(lc fx.Lifecycle, manager *mcpruntime.Manager, agents *acp.Manager, jaz *jaztools.Service) {
+	agents.SetMCPRevisionSource(acpMCPCatalog{Manager: manager, jaztools: jaz})
+	lc.Append(fx.Hook{
+		// Connecting to MCP servers must never block or fail startup: a slow or
+		// unreachable server would otherwise blow the lifecycle start deadline and
+		// take the whole backend down. Refresh in the background on its own context
+		// so the server comes up immediately regardless of MCP connectivity.
+		OnStart: func(ctx context.Context) error {
+			manager.RefreshLocal(ctx)
+			go manager.Run()
+			return nil
+		},
+		OnStop: func(context.Context) error {
+			manager.Close()
+			return nil
+		},
+	})
 }
 
 // DeclareMCPServers applies JAZ_MCP_SERVERS before the MCP manager first

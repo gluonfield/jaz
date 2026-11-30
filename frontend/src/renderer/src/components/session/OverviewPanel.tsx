@@ -15,14 +15,13 @@ import {
   LoaderCircle,
   Minimize2,
   RefreshCw,
-  Search,
 } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useToast } from '@/components/ui/toast'
 import { isCloudApiSession } from '@/lib/api/client'
-import { compactSession, sessionQuery, setSessionArchived, setSessionMCPDiscovery } from '@/lib/api/sessions'
+import { compactSession, setSessionArchived } from '@/lib/api/sessions'
 import { skillsQuery, type SkillInfo } from '@/lib/api/skills'
 import type { QueuedAction, RepoInfo, Session } from '@/lib/api/types'
 import { writeClipboard } from '@/lib/clipboard'
@@ -255,16 +254,6 @@ function ManageSection({
       queryClient.invalidateQueries({ queryKey: keys.usage })
     },
   })
-  const mcpSession = useQuery({ ...sessionQuery(session.id), enabled: Boolean(session.actions?.mcp_tool_search) })
-  const deferredMCP = (mcpSession.data ?? session).runtime_ref?.deferred_mcp_tools === true
-  const mcpDiscovery = useMutation({
-    mutationFn: (deferred: boolean) => setSessionMCPDiscovery(session.id, deferred),
-    onSuccess: (_, deferred) => {
-      toast(deferred ? 'MCP tool search enabled for this thread' : 'Native MCP tools enabled for this thread')
-      return queryClient.invalidateQueries({ queryKey: keys.session(session.id) })
-    },
-    onError: (error: Error) => toast(`Couldn't change MCP tool discovery: ${error.message}`, 'danger'),
-  })
   const archive = useMutation({
     mutationFn: (archived: boolean) => setSessionArchived(session.id, archived),
     onSuccess: (_, archived) => toast(archived ? 'Archived thread' : 'Restored thread'),
@@ -333,17 +322,6 @@ function ManageSection({
           queueHint="Queue Compact"
         >
           {compact.isPending ? 'Compacting…' : 'Compact'}
-        </ActionRow>
-      ) : null}
-      {session.actions?.mcp_tool_search ? (
-        <ActionRow
-          icon={mcpDiscovery.isPending ? LoaderCircle : Search}
-          spin={mcpDiscovery.isPending}
-          disabled={working || mcpDiscovery.isPending}
-          hint={deferredMCP ? 'Use Antigravity’s native tool discovery' : 'Use Jaz to find and run connected MCP tools on demand'}
-          onClick={() => mcpDiscovery.mutate(!deferredMCP)}
-        >
-          {deferredMCP ? 'Use native MCP tools' : 'Enable MCP tool search'}
         </ActionRow>
       ) : null}
       <ActionRow

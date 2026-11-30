@@ -13,8 +13,7 @@ type Response struct {
 }
 
 type Actions struct {
-	Compact       bool `json:"compact,omitempty"`
-	MCPToolSearch bool `json:"mcp_tool_search,omitempty"`
+	Compact bool `json:"compact,omitempty"`
 }
 
 func Responses(sessions []storage.Session) []Response {
@@ -30,9 +29,8 @@ func Public(session storage.Session) Response {
 	publicGoal := goal.PublicStateFrom(session.Goal)
 	session.Goal = nil
 	response := Response{Session: session, Goal: publicGoal}
-	actions := Actions{Compact: SupportsCompact(session), MCPToolSearch: acp.SupportsMCPToolSearch(session)}
-	if actions != (Actions{}) {
-		response.Actions = &actions
+	if SupportsCompact(session) {
+		response.Actions = &Actions{Compact: true}
 	}
 	return response
 }
