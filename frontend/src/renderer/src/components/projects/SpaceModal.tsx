@@ -1,7 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Lock, Trash2, UserCheck, Users } from 'lucide-react'
 import { useState } from 'react'
-import { GitHubRepoField } from '@/components/cloud/GitHubRepoPicker'
 import { MemberPicker, type PickedMember } from '@/components/cloud/MemberPicker'
 import { ProjectEnvironmentField, useProjectEnvironment } from '@/components/environments/ProjectEnvironment'
 import { Button } from '@/components/ui/Button'
@@ -12,7 +11,6 @@ import {
   createSpace,
   deleteSpace,
   patchSpace,
-  spaceDefaultGitRepos,
   type CloudSpace,
   type SpaceVisibility,
 } from '@/lib/api/cloudSpaces'
@@ -81,7 +79,6 @@ export function SpaceModal({
   const [selectedMembers, setSelectedMembers] = useState<PickedMember[]>(() =>
     initialSelectedMembers(space),
   )
-  const [defaultGitRepos, setDefaultGitRepos] = useState(() => spaceDefaultGitRepos(space))
   const environment = useProjectEnvironment(visibility, space?.default_environment_id)
   const [confirmDelete, setConfirmDelete] = useState(false)
 
@@ -94,7 +91,6 @@ export function SpaceModal({
           name: trimmed,
           visibility,
           member_user_ids: visibility === 'selected' ? selectedMembers.map((m) => m.user_id) : [],
-          default_git_repos: defaultGitRepos,
           ...environment.input,
         })
       }
@@ -104,7 +100,6 @@ export function SpaceModal({
         ...(visibility === 'selected'
           ? { member_user_ids: selectedMembers.map((m) => m.user_id) }
           : {}),
-        default_git_repos: defaultGitRepos,
         ...environment.input,
       })
     },
@@ -276,14 +271,6 @@ export function SpaceModal({
           ) : null}
 
           {environment.field ? <ProjectEnvironmentField {...environment.field} disabled={!canEdit || save.isPending} /> : null}
-          {environment.id ? null : (
-            <GitHubRepoField
-              value={defaultGitRepos}
-              disabled={!canEdit || save.isPending}
-              includePersonal={visibility === 'private'}
-              onChange={setDefaultGitRepos}
-            />
-          )}
         </div>
       </div>
     </Modal>

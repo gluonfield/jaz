@@ -1,4 +1,4 @@
-import { Check } from 'lucide-react'
+import { Check, Search } from 'lucide-react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { type CSSProperties, type ReactNode, type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -210,7 +210,7 @@ export function MenuRow({
   children,
 }: {
   autoFocus?: boolean
-  role?: 'menuitem' | 'menuitemradio'
+  role?: 'menuitem' | 'menuitemradio' | 'menuitemcheckbox'
   selected?: boolean
   // The row the keyboard is on, in a menu driven from somewhere else.
   active?: boolean
@@ -226,7 +226,7 @@ export function MenuRow({
       type="button"
       autoFocus={autoFocus}
       role={role}
-      aria-checked={role === 'menuitemradio' ? Boolean(selected) : undefined}
+      aria-checked={role && role !== 'menuitem' ? Boolean(selected) : undefined}
       disabled={disabled}
       onClick={onClick}
       className={`flex w-full cursor-pointer items-center gap-2 text-left transition-colors duration-150 enabled:hover:bg-surface-2 disabled:cursor-default disabled:opacity-50 ${
@@ -237,5 +237,22 @@ export function MenuRow({
       {trailing}
       {selected ? <Check size={large ? 15 : 13} className="shrink-0 text-primary" /> : null}
     </button>
+  )
+}
+
+// The search field at the top of a menu whose rows it narrows.
+export function MenuSearch({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
+  return (
+    <label className="mb-1 flex h-8 items-center gap-2 border-b border-border px-2.5 pb-1">
+      <Search size={13} className="shrink-0 text-ink-3" />
+      <input
+        autoFocus
+        aria-label={label}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        placeholder={label}
+        className="min-w-0 flex-1 bg-transparent text-[13px] text-ink outline-none placeholder:text-ink-3"
+      />
+    </label>
   )
 }

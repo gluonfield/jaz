@@ -1,18 +1,11 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { ChevronDown, GitBranch, LoaderCircle, Lock, Plus, Search, X } from 'lucide-react'
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { FolderGit2, LoaderCircle, Plus, X } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/Button'
-import { Input } from '@/components/ui/Input'
-import { Popover } from '@/components/ui/Popover'
+import { MenuRow, MenuSearch, Popover } from '@/components/ui/Popover'
 import { useToast } from '@/components/ui/toast'
-import {
-  useCloudGitHubBranches,
-  useCloudGitHubOAuth,
-  cloudGitHubReposQuery,
-  useCloudGitHubStatus,
-  withGitHubPluginSearch,
-} from '@/lib/api/cloudGitHub'
+import { cloudGitHubReposQuery, useCloudGitHubOAuth, useCloudGitHubStatus, withGitHubPluginSearch } from '@/lib/api/cloudGitHub'
 import type { CloudGitRepoSpec } from '@/lib/api/cloudThreadRepos'
 import { useIsCloudViewer } from '@/lib/cloudSession'
 import { keys } from '@/lib/query/keys'
@@ -23,142 +16,136 @@ interface PickerProps {
   disabled?: boolean
 }
 
-export function GitHubBranchField({
-  repo, value, disabled, onChange,
-}: {
-  repo: string
-  value: string
-  disabled?: boolean
-  onChange: (value: string) => void
-}) {
-  const id = useId()
-  const branches = useCloudGitHubBranches(repo, !disabled)
-  return (
-    <label className="block min-w-0">
-      <span className="mb-1 block text-[11px] text-ink-3">Base branch</span>
-      <Input
-        aria-label={`Base branch for ${repo}`}
-        value={value}
-        list={id}
-        placeholder={branches.isLoading ? 'Loading branches…' : 'Default branch'}
-        disabled={disabled}
-        onChange={(event) => onChange(event.target.value)}
-        className="h-8 text-[12px]"
-      />
-      <datalist id={id}>
-        {branches.data?.branches.map(({ name }) => <option key={name} value={name} />)}
-      </datalist>
-    </label>
-  )
+const sameRepo = (left: string, right: string) => left.toLowerCase() === right.toLowerCase()
+const shortName = (repo: string) => repo.split('/').at(-1) ?? repo
+
+function RepoName({ repo }: { repo: string }) {
+  const [owner, name] = repo.split('/')
+  return name ? <><span className="text-ink-3">{owner}/</span>{name}</> : owner
 }
 
-export function ThreadRepoPicker({
-  value, includePersonal, disabled, placement, onChange,
-}: PickerProps & {
+// The repositories a thread in the Default environment starts with.
+export function ThreadRepoPicker({ value, includePersonal, disabled, placement, onChange }: PickerProps & {
   placement?: 'above' | 'below'
   onChange: (repos: CloudGitRepoSpec[]) => void
 }) {
+  const [open, setOpen] = useState(false)
+  const showing = open && !disabled
+  const names = value.map(({ repo }) => repo)
   return (
-    <RepositoryMenu
-      value={value}
-      includePersonal={includePersonal}
-      disabled={disabled}
+    <Popover
+      open={showing}
+      onClose={() => setOpen(false)}
       placement={placement}
-      multiple
-      onSelect={(next) => {
-        const selected = value.some(({ repo }) => sameRepo(repo, next.repo))
-        onChange(selected ? value.filter(({ repo }) => !sameRepo(repo, next.repo)) : [...value, next])
-      }}
-    >
-      {value.length > 0 ? (
-        <div className="space-y-2 border-t border-border pt-2">
-          <RepositoryRows value={value} onChange={onChange} />
-          <Button variant="ghost" size="sm" onClick={() => onChange([])}>Clear selection</Button>
-        </div>
-      ) : null}
-    </RepositoryMenu>
-  )
-}
-
-export function GitHubRepoField({
-  value, disabled, includePersonal, onChange,
-}: PickerProps & { onChange: (repos: CloudGitRepoSpec[]) => void }) {
-  return (
-    <div className="space-y-2">
-      <p className="text-[12px] font-medium text-ink-2">Default repositories</p>
-      <RepositoryRows value={value} disabled={disabled} onChange={onChange} />
-      {!disabled ? (
-        <AddGitHubRepository value={value} includePersonal={includePersonal} onSelect={(repo) => onChange([...value, repo])} />
-      ) : null}
-    </div>
-  )
-}
-
-export function AddGitHubRepository({
-  value, includePersonal, disabled, onSelect,
-}: PickerProps & { onSelect: (repo: CloudGitRepoSpec) => void }) {
-  return (
-    <RepositoryMenu
-      value={value}
-      includePersonal={includePersonal}
-      disabled={disabled}
-      onSelect={onSelect}
-    />
-  )
-}
-
-export function RepositoryRows({
-  value, disabled, onChange,
-}: Pick<PickerProps, 'value' | 'disabled'> & { onChange: (repos: CloudGitRepoSpec[]) => void }) {
-  return value.map((item) => (
-    <div key={item.repo} className="flex items-end gap-2">
-      <span className="min-w-0 flex-1 truncate py-2 text-[12px] text-ink-2" title={item.repo}>{item.repo}</span>
-      <div className="min-w-0 flex-1">
-        <GitHubBranchField
-          repo={item.repo}
-          value={item.base_branch ?? ''}
-          disabled={disabled}
-          onChange={(base_branch) => onChange(value.map((repo) => repo === item ? { ...repo, base_branch } : repo))}
-        />
-      </div>
-      {!disabled ? (
+      trigger={
         <button
           type="button"
-          className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-control text-ink-3 hover:bg-surface-2 hover:text-ink"
-          aria-label={`Remove ${item.repo}`}
-          onClick={() => onChange(value.filter((repo) => repo !== item))}
+          disabled={disabled}
+          aria-haspopup="menu"
+          aria-expanded={showing}
+          aria-label={names.length ? `Repositories: ${names.join(', ')}` : 'Add repositories'}
+          title={names.join(', ') || undefined}
+          onClick={() => setOpen((current) => !current)}
+          className={`inline-flex h-7 max-w-[15rem] cursor-pointer items-center gap-1.5 rounded-full px-2.5 text-[12px] font-medium transition-[background-color,color,scale] duration-150 hover:bg-surface-2 hover:text-ink active:scale-[0.96] disabled:cursor-default disabled:opacity-50 ${names.length ? 'text-ink-2' : 'text-ink-3'}`}
         >
-          <X size={14} />
+          <FolderGit2 size={13} className="shrink-0" />
+          <span className="truncate">{names.slice(0, 2).map(shortName).join(', ') || 'Repository'}</span>
+          {names.length > 2 ? <span className="shrink-0 text-ink-3 tabular-nums">+{names.length - 2}</span> : null}
         </button>
-      ) : null}
+      }
+    >
+      <div role="menu" aria-label="Repositories" className="w-[min(300px,calc(100vw-32px))]">
+        <RepositoryChoices
+          value={value}
+          includePersonal={includePersonal}
+          onPick={(repo) => onChange(
+            names.some((name) => sameRepo(name, repo)) ? value.filter((item) => !sameRepo(item.repo, repo)) : [...value, { repo }],
+          )}
+          onDone={() => setOpen(false)}
+        />
+      </div>
+    </Popover>
+  )
+}
+
+// An environment's repositories, or a thread's: each added once, then removed by its row.
+export function AddGitHubRepository({ value, includePersonal, disabled, onSelect }: PickerProps & {
+  onSelect: (repo: CloudGitRepoSpec) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const showing = open && !disabled
+  return (
+    <Popover
+      open={showing}
+      onClose={() => setOpen(false)}
+      placement="below"
+      align="end"
+      trigger={
+        <Button variant="ghost" size="sm" disabled={disabled} aria-haspopup="menu" aria-expanded={showing} onClick={() => setOpen((current) => !current)}>
+          <Plus size={13} />
+          Add repository
+        </Button>
+      }
+    >
+      <div role="menu" aria-label="Add repository" className="w-[min(300px,calc(100vw-32px))]">
+        <RepositoryChoices
+          value={value}
+          includePersonal={includePersonal}
+          hideSelected
+          onPick={(repo) => {
+            onSelect({ repo })
+            setOpen(false)
+          }}
+          onDone={() => setOpen(false)}
+        />
+      </div>
+    </Popover>
+  )
+}
+
+export function RepositoryRows({ value, onChange }: {
+  value: CloudGitRepoSpec[]
+  onChange: (repos: CloudGitRepoSpec[]) => void
+}) {
+  return value.map((item) => (
+    <div key={item.repo} className="group/repo flex min-h-10 items-center gap-2.5 border-t border-border py-1 pr-1.5 pl-3 first:border-t-0">
+      <FolderGit2 size={13} className="shrink-0 text-ink-3" />
+      <span className="min-w-0 flex-1 truncate text-[13px] text-ink" title={item.repo}><RepoName repo={item.repo} /></span>
+      <button
+        type="button"
+        aria-label={`Remove ${item.repo}`}
+        onClick={() => onChange(value.filter((repo) => repo !== item))}
+        className="grid size-7 shrink-0 cursor-pointer place-items-center rounded-control text-ink-3 opacity-0 transition-[background-color,color,opacity] duration-150 hover:bg-ink/[0.06] hover:text-ink focus-visible:opacity-100 group-hover/repo:opacity-100 max-sm:opacity-100"
+      >
+        <X size={13} />
+      </button>
     </div>
   ))
 }
 
-function RepositoryMenu({
-  value, disabled, includePersonal, placement, multiple, onSelect, children,
-}: PickerProps & {
-  placement?: 'above' | 'below'
-  multiple?: boolean
-  onSelect: (repo: CloudGitRepoSpec) => void
-  children?: ReactNode
+// Mounted only while its menu is open, so each opening starts from a fresh
+// search with the current selection listed first.
+function RepositoryChoices({ value, includePersonal, hideSelected, onPick, onDone }: {
+  value: CloudGitRepoSpec[]
+  includePersonal: boolean
+  hideSelected?: boolean
+  onPick: (repo: string) => void
+  onDone: () => void
 }) {
-  const [open, setOpen] = useState(false)
   const [search, setSearch] = useState('')
-  const triggerRef = useRef<HTMLButtonElement>(null)
+  const [first] = useState(() => new Set(value.map(({ repo }) => repo.toLowerCase())))
   const navigate = useNavigate()
   const toast = useToast()
   const isViewer = useIsCloudViewer()
-  const showing = open && !disabled
+  const queryClient = useQueryClient()
   const oauth = useCloudGitHubOAuth({
     onStarted: () => toast('Finish GitHub sign-in in your browser'),
     onError: (err) => toast(err.message || 'Could not start GitHub sign-in', 'danger'),
   })
-  const queryClient = useQueryClient()
-  const status = useCloudGitHubStatus(showing)
+  const status = useCloudGitHubStatus()
   const repos = useQuery({
     ...cloudGitHubReposQuery('', includePersonal),
-    enabled: showing && Boolean(status.data?.configured),
+    enabled: Boolean(status.data?.configured),
     refetchInterval: oauth.polling ? 2_000 : false,
   })
 
@@ -169,134 +156,69 @@ function RepositoryMenu({
     }
   }, [oauth, queryClient, repos.data?.user_linked])
 
-  const selected = new Set(value.map(({ repo }) => repo.toLowerCase()))
-  const filter = search.trim().toLowerCase()
-  const matches = (repos.data?.repos ?? []).filter(({ full_name }) => {
-    const name = full_name.toLowerCase()
-    return name.includes(filter) && (multiple || !selected.has(name))
-  })
-  const Icon = multiple ? GitBranch : Plus
-  const label = multiple
-    ? value.slice(0, 2).map(({ repo }) => repo.split('/').at(-1)).join(', ') || 'Repositories'
-    : 'Add repository'
-  const close = () => {
-    setOpen(false)
-    setSearch('')
-  }
-  const manage = () => {
-    close()
-    void navigate({ to: '.', search: withGitHubPluginSearch })
-  }
-
-  const trigger = (
-    <button
-      ref={triggerRef}
-      type="button"
-      disabled={disabled}
-      aria-expanded={showing}
-      aria-label={multiple ? 'Select repositories' : label}
-      title={multiple && value.length ? value.map(({ repo }) => repo).join(', ') : label}
-      onClick={() => showing ? close() : setOpen(true)}
-      className="inline-flex h-7 max-w-[15rem] cursor-pointer items-center gap-1.5 rounded-full px-2.5 text-[12px] font-medium text-ink-2 transition-[background-color,color,scale] hover:bg-surface-2 hover:text-ink active:scale-[0.96] disabled:cursor-default disabled:opacity-50"
-    >
-      <Icon size={13} className="shrink-0" />
-      <span className="truncate">{label}</span>
-      {multiple && value.length > 2 ? <span className="shrink-0 text-ink-3 tabular-nums">+{value.length - 2}</span> : null}
-      <ChevronDown size={11} className={`shrink-0 transition-transform ${showing ? 'rotate-180' : ''}`} />
-    </button>
-  )
-  const content = (
-    <div className="flex max-h-[min(55dvh,28rem)] w-full min-w-0 flex-col gap-2 overflow-y-auto p-1.5">
-      {status.isPending || (status.data?.configured && repos.isPending) ? (
-        <p className="flex items-center gap-2 px-2 py-2 text-[12px] text-ink-3">
-          <LoaderCircle size={13} className="animate-spin" />
-          {status.isPending ? 'Checking GitHub…' : 'Loading repositories…'}
-        </p>
-      ) : status.isError || repos.isError ? (
-        <div className="px-2 text-[12px]">
-          <p className="text-danger">Couldn’t load GitHub repositories.</p>
-          <Button variant="ghost" size="sm" onClick={() => void (status.isError ? status.refetch() : repos.refetch())}>Retry</Button>
-        </div>
-      ) : !status.data?.configured || repos.data?.connect_required ? (
-        <div className="space-y-1 px-2 text-[12px] text-ink-2">
-          <p>{status.data?.configured ? 'Connect GitHub to browse repositories.' : 'GitHub is unavailable in this workspace.'}</p>
-          {repos.data?.connect_required && !isViewer ? (
-            <Button variant="primary" size="sm" disabled={oauth.isPending || oauth.polling} onClick={() => oauth.mutate(undefined)}>
-              {oauth.polling ? 'Waiting for GitHub…' : 'Connect GitHub'}
-            </Button>
-          ) : null}
-          <Button variant="ghost" size="sm" onClick={manage}>Manage in Plugins</Button>
-        </div>
-      ) : (
-        <>
-          <div className="relative">
-            <Search size={13} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-3" />
-            <Input
-              autoFocus
-              aria-label="Filter repositories"
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="Filter repositories…"
-              className="h-8 pl-7 text-[12px]"
-            />
-          </div>
-          <div className="max-h-44 shrink-0 overflow-y-auto">
-            {matches.map(({ full_name, default_branch, private: isPrivate }) => {
-              const pick = () => {
-                onSelect({ repo: full_name, base_branch: default_branch })
-                if (!multiple) {
-                  close()
-                  triggerRef.current?.focus()
-                }
-              }
-              const content = (
-                <>
-                  {isPrivate ? <Lock size={11} className="shrink-0 text-ink-3" aria-label="Private" /> : null}
-                  <span className="truncate">{full_name}</span>
-                </>
-              )
-              const className = 'flex min-h-9 w-full cursor-pointer items-center gap-2 rounded-control px-2 text-left text-[12px] text-ink-2 hover:bg-surface-2'
-              return multiple ? (
-                <label key={full_name} className={className} title={full_name}>
-                  <input
-                    type="checkbox"
-                    checked={selected.has(full_name.toLowerCase())}
-                    onChange={pick}
-                    className="accent-primary"
-                  />
-                  {content}
-                </label>
-              ) : (
-                <button key={full_name} type="button" className={className} title={full_name} onClick={pick}>{content}</button>
-              )
-            })}
-            {!matches.length ? (
-              <p className="px-2 py-2 text-[12px] text-ink-3">
-                {filter ? 'No matching repositories.' : 'No additional repositories available.'}
-              </p>
-            ) : null}
-          </div>
-        </>
-      )}
-      {children}
-    </div>
-  )
-
-  if (multiple) {
+  if (status.isPending || (status.data?.configured && repos.isPending)) {
     return (
-      <Popover open={showing} onClose={close} placement={placement} trigger={trigger}>
-        <div className="w-[min(330px,calc(100vw-32px))]">{content}</div>
-      </Popover>
+      <p className="flex h-7 items-center gap-2 px-2.5 text-[12.5px] text-ink-3">
+        <LoaderCircle size={13} className="animate-spin" />
+        Loading repositories…
+      </p>
     )
   }
-  return (
-    <div>
-      {trigger}
-      {showing ? <div className="rounded-control bg-surface-2/50">{content}</div> : null}
-    </div>
-  )
-}
+  if (status.isError || repos.isError) {
+    return (
+      <div className="flex items-center gap-2 py-0.5 pr-1 pl-2.5 text-[12.5px]">
+        <p className="min-w-0 flex-1 text-danger">Couldn’t load repositories.</p>
+        <Button variant="ghost" size="sm" onClick={() => void (status.isError ? status.refetch() : repos.refetch())}>Retry</Button>
+      </div>
+    )
+  }
+  if (!status.data?.configured || repos.data?.connect_required) {
+    const connect = repos.data?.connect_required && !isViewer
+    return (
+      <div className="space-y-2 px-2.5 py-1.5 text-[12.5px] text-ink-2">
+        <p>{status.data?.configured ? 'Connect GitHub to add repositories.' : 'GitHub is not set up in this workspace.'}</p>
+        {connect ? (
+          <Button variant="primary" size="sm" disabled={oauth.isPending || oauth.polling} onClick={() => oauth.mutate(undefined)}>
+            {oauth.polling ? 'Waiting for GitHub…' : 'Connect GitHub'}
+          </Button>
+        ) : (
+          <Button
+            size="sm"
+            onClick={() => {
+              onDone()
+              void navigate({ to: '.', search: withGitHubPluginSearch })
+            }}
+          >
+            Open Plugins
+          </Button>
+        )}
+      </div>
+    )
+  }
 
-function sameRepo(left: string, right: string) {
-  return left.toLowerCase() === right.toLowerCase()
+  const selected = new Set(value.map(({ repo }) => repo.toLowerCase()))
+  const filter = search.trim().toLowerCase()
+  const matches = (repos.data?.repos ?? [])
+    .filter(({ full_name }) => full_name.toLowerCase().includes(filter) && !(hideSelected && selected.has(full_name.toLowerCase())))
+    .sort((left, right) => Number(first.has(right.full_name.toLowerCase())) - Number(first.has(left.full_name.toLowerCase())))
+  return (
+    <>
+      <MenuSearch label="Search repositories" value={search} onChange={setSearch} />
+      <div className="max-h-[232px] overflow-y-auto">
+        {matches.map(({ full_name }) => (
+          <MenuRow
+            key={full_name}
+            role={hideSelected ? 'menuitem' : 'menuitemcheckbox'}
+            selected={selected.has(full_name.toLowerCase())}
+            onClick={() => onPick(full_name)}
+          >
+            <RepoName repo={full_name} />
+          </MenuRow>
+        ))}
+        {matches.length ? null : (
+          <p className="flex h-7 items-center px-2.5 text-[12.5px] text-ink-3">{filter ? 'No matching repositories' : 'No repositories to add'}</p>
+        )}
+      </div>
+    </>
+  )
 }

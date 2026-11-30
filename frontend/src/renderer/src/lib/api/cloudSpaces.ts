@@ -1,5 +1,4 @@
 import { queryOptions } from '@tanstack/react-query'
-import type { CloudGitRepoSpec } from '@/lib/api/cloudThreadRepos'
 import { ApiError } from '@/lib/api/response'
 import { keys } from '@/lib/query/keys'
 import {
@@ -30,20 +29,12 @@ export interface CloudSpace {
   name: string
   visibility?: SpaceVisibility
   created_by?: string
-  default_git_repos?: CloudGitRepoSpec[]
-  default_git_repo?: string
-  default_git_branch?: string
   default_environment_id?: string
   can_edit?: boolean
   created_at?: string
   member_count?: number
   source_count?: number
   members?: CloudSpaceMember[]
-}
-
-export function spaceDefaultGitRepos(space?: CloudSpace): CloudGitRepoSpec[] {
-  return space?.default_git_repos
-    ?? (space?.default_git_repo ? [{ repo: space.default_git_repo, base_branch: space.default_git_branch }] : [])
 }
 
 export interface SpaceSource {
@@ -92,19 +83,14 @@ export const spaceQuery = (spaceId: string) =>
     staleTime: 15_000,
   })
 
-type SpaceInput = Pick<CloudSpace, 'name' | 'visibility' | 'default_git_repos' | 'default_git_repo' | 'default_git_branch' | 'default_environment_id'> & {
+type SpaceInput = Pick<CloudSpace, 'name' | 'visibility' | 'default_environment_id'> & {
   member_user_ids?: string[]
 }
 
 export async function createSpace(input: SpaceInput): Promise<CloudSpace> {
   const name = input.name.trim()
   if (!name) throw new Error('Project name is required')
-  return cloudPost<CloudSpace>('/v1/spaces', {
-    ...input,
-    name,
-    default_git_repo: input.default_git_repo?.trim() || undefined,
-    default_git_branch: input.default_git_branch?.trim() || undefined,
-  })
+  return cloudPost<CloudSpace>('/v1/spaces', { ...input, name })
 }
 
 export async function patchSpace(spaceId: string, input: Partial<SpaceInput>): Promise<CloudSpace> {

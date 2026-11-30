@@ -78,7 +78,7 @@ function EnvironmentForm({ workspaceID, detail }: { workspaceID: string; detail:
           }
         >
           {form.repos.length ? (
-            <Card className="space-y-2 px-3 py-2">
+            <Card>
               <RepositoryRows value={form.repos} onChange={(repos) => set({ repos })} />
             </Card>
           ) : null}

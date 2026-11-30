@@ -1,4 +1,3 @@
-import type { CloudGitRepoSpec } from '@/lib/api/cloudThreadRepos'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import {
@@ -6,7 +5,6 @@ import {
   FileText,
   Folder,
   FolderMinus,
-  GitBranch,
   Lock,
   MessageSquare,
   Settings2,
@@ -15,8 +13,7 @@ import {
   UserCheck,
   Users,
 } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
-import { ThreadRepoPicker } from '@/components/cloud/GitHubRepoPicker'
+import { useMemo, useState } from 'react'
 import { CloudSpendBanner } from '@/components/session/CloudSpendBanner'
 import { ComposerCard } from '@/components/session/Composer'
 import { FastModeOption } from '@/components/session/NativeModelOptions'
@@ -31,7 +28,7 @@ import { FileDropScope } from '@/components/ui/FileDrop'
 import { SkeletonRows } from '@/components/ui/Skeleton'
 import { useToast } from '@/components/ui/toast'
 import { appsQuery } from '@/lib/api/apps'
-import { spaceDefaultGitRepos, spaceQuery, spaceSourcesQuery, spacesQuery } from '@/lib/api/cloudSpaces'
+import { spaceQuery, spaceSourcesQuery, spacesQuery } from '@/lib/api/cloudSpaces'
 import { isSpendCapError } from '@/lib/api/cloudUsage'
 import { deleteSession, moveSessionToSpace, sidebarSessionsQuery } from '@/lib/api/sessions'
 import { useIsCloudViewer } from '@/lib/cloudSession'
@@ -68,7 +65,6 @@ function SpaceProjectPage() {
   const [creating, setCreating] = useState(false)
   const [spendCapError, setSpendCapError] = useState<string | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
-  const [repoChoice, setRepoChoice] = useState<CloudGitRepoSpec[]>()
 
   const detail = useQuery(spaceQuery(spaceId))
   const allSpaces = useQuery(spacesQuery)
@@ -77,12 +73,6 @@ function SpaceProjectPage() {
   const sources = useQuery(spaceSourcesQuery(spaceId))
   const spaceApps = useQuery(appsQuery({ scope: 'space', spaceId }))
   const controls = useNewThreadControls('cloud')
-
-  useEffect(() => {
-    setRepoChoice(undefined)
-  }, [spaceId])
-
-  const defaultRepos = spaceDefaultGitRepos(space)
 
   const projectChats = useMemo(
     () => (sessions.data ?? []).filter((s) => s.space_id === spaceId && !s.archived),
@@ -131,7 +121,9 @@ function SpaceProjectPage() {
         {
           ...baseInput,
           space_id: spaceId,
-          git_repos: repoChoice,
+          // Repositories come from the Project's environment. The empty list
+          // keeps a Project once saved with its own from attaching them.
+          git_repos: space?.default_environment_id ? undefined : [],
         },
         text,
         options,
@@ -204,15 +196,6 @@ function SpaceProjectPage() {
                 <span>{projectChats.length} {projectChats.length === 1 ? 'chat' : 'chats'}</span>
                 <span>·</span>
                 <span>{sourceCount} {sourceCount === 1 ? 'source' : 'sources'}</span>
-                {defaultRepos.length > 0 ? (
-                  <>
-                    <span>·</span>
-                    <span className="inline-flex items-center gap-1 text-[11.5px] text-ink-2" title={defaultRepos.map(({ repo }) => repo).join(', ')}>
-                      <GitBranch size={11} />
-                      {defaultRepos.length} {defaultRepos.length === 1 ? 'repository' : 'repositories'}
-                    </span>
-                  </>
-                ) : null}
               </div>
             </div>
           </div>
@@ -231,15 +214,6 @@ function SpaceProjectPage() {
             </div>
           ) : (
             <div>
-              <div className="mb-1.5 flex items-center gap-1">
-                <ThreadRepoPicker
-                  value={repoChoice ?? defaultRepos}
-                  placement={controlPlacement}
-                  disabled={creating}
-                  includePersonal={space.visibility === 'private'}
-                  onChange={setRepoChoice}
-                />
-              </div>
               <ComposerCard
                 streaming={creating}
                 placeholder={`New chat in ${space.name}…`}

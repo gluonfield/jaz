@@ -1,7 +1,6 @@
-import { Box, ChevronDown, Cloud, Laptop, Plus, Settings2, type LucideIcon } from 'lucide-react'
+import { Box, Check, ChevronRight, Cloud, Laptop, Plus, Settings2, type LucideIcon } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
-import { Input } from '@/components/ui/Input'
-import { MenuRow, Popover } from '@/components/ui/Popover'
+import { MenuRow, MenuSearch, Popover } from '@/components/ui/Popover'
 import type { CloudEnvironment } from '@/lib/api/cloudEnvironments'
 import type { CloudSpace } from '@/lib/api/cloudSpaces'
 import type { ConnectedMachine } from '@/lib/api/serverTypes'
@@ -17,7 +16,7 @@ export interface EnvironmentChoices {
   onManage: () => void
 }
 
-const FILTER_FROM = 9
+const SEARCH_FROM = 9
 
 function Labelled({ icon: Icon, children }: { icon: LucideIcon; children: ReactNode }) {
   return (
@@ -28,33 +27,20 @@ function Labelled({ icon: Icon, children }: { icon: LucideIcon; children: ReactN
   )
 }
 
-const Separator = () => <div role="separator" className="my-1 border-t border-border" />
-
-// The Cloud half of the menu once a workspace has environments. `active` is
-// false while the thread is set to run on this machine.
+// Cloud's environments. `active` is false while the thread is set to run on this machine.
 function EnvironmentRows({ choices, active, onPick, onAction }: {
   choices: EnvironmentChoices
   active: boolean
   onPick: (environmentId: string) => void
   onAction: (action: () => void) => void
 }) {
-  const [filter, setFilter] = useState('')
+  const [search, setSearch] = useState('')
   const { items, current, space } = choices
-  const query = filter.trim().toLowerCase()
+  const query = search.trim().toLowerCase()
   const matches = items.filter((item) => item.name.toLowerCase().includes(query))
   return (
     <>
-      <p className="px-2.5 pt-1 pb-0.5 text-[11.5px] font-medium text-ink-3">Cloud</p>
-      {items.length >= FILTER_FROM ? (
-        <Input
-          autoFocus
-          aria-label="Filter environments"
-          value={filter}
-          onChange={(event) => setFilter(event.target.value)}
-          placeholder="Filter environments…"
-          className="my-1 h-7 text-[12px]"
-        />
-      ) : null}
+      {items.length >= SEARCH_FROM ? <MenuSearch label="Search environments" value={search} onChange={setSearch} /> : null}
       <div className="max-h-[232px] overflow-y-auto">
         {query ? null : (
           <MenuRow role="menuitemradio" selected={active && !current.environment} onClick={() => onPick(DEFAULT_ENVIRONMENT_ID)}>
@@ -62,24 +48,23 @@ function EnvironmentRows({ choices, active, onPick, onAction }: {
           </MenuRow>
         )}
         {matches.map((item) => {
-          const selected = active && current.environment?.id === item.id
-          const note = !environmentFitsSpace(item, space) ? 'Private threads only' : selected && current.fromProject ? 'Project default' : ''
+          const fits = environmentFitsSpace(item, space)
           return (
             <MenuRow
               key={item.id}
               role="menuitemradio"
-              selected={selected}
-              disabled={!environmentFitsSpace(item, space)}
-              trailing={note ? <span className="shrink-0 text-[11.5px] text-ink-3">{note}</span> : null}
+              selected={active && current.environment?.id === item.id}
+              disabled={!fits}
+              trailing={fits ? null : <span className="shrink-0 text-[11.5px] text-ink-3">Private threads only</span>}
               onClick={() => onPick(item.id)}
             >
               <Labelled icon={Box}>{item.name}</Labelled>
             </MenuRow>
           )
         })}
-        {query && !matches.length ? <p className="px-2.5 py-1.5 text-[12px] text-ink-3">No matching environments.</p> : null}
+        {query && !matches.length ? <p className="flex h-7 items-center px-2.5 text-[12.5px] text-ink-3">No matching environments</p> : null}
       </div>
-      <Separator />
+      <div role="separator" className="my-1 border-t border-border" />
       <MenuRow role="menuitem" onClick={() => onAction(choices.onCreate)}>
         <Labelled icon={Plus}>Create environment</Labelled>
       </MenuRow>
@@ -108,10 +93,13 @@ export function ExecutionLocationPicker({
   disabled?: boolean
   onChange: (location: ExecutionLocation, environmentId?: string) => void
 }) {
-  const [open, setOpen] = useState(false)
   const local = location === 'local'
-  const label = local ? 'This machine' : environments ? environments.current.environment?.name ?? DEFAULT_ENVIRONMENT_NAME : 'Cloud'
-  const fromProject = !local && Boolean(environments?.current.fromProject)
+  const [open, setOpen] = useState(false)
+  // The environments open beside the Cloud row, already showing when Cloud is where the thread runs.
+  const [showEnvironments, setShowEnvironments] = useState(!local)
+  const environmentName = environments ? environments.current.environment?.name ?? DEFAULT_ENVIRONMENT_NAME : ''
+  const label = local ? 'This machine' : 'Cloud'
+  const detail = local ? '' : environmentName
   const Icon = local ? Laptop : Cloud
   if (!localAvailable && machines.length === 0 && !environments) {
     return (
@@ -125,6 +113,17 @@ export function ExecutionLocationPicker({
     setOpen(false)
     onChange(next, environmentId)
   }
+  const environmentRows = environments ? (
+    <EnvironmentRows
+      choices={environments}
+      active={!local}
+      onPick={(environmentId) => pick('cloud', environmentId)}
+      onAction={(action) => {
+        setOpen(false)
+        action()
+      }}
+    />
+  ) : null
 
   return (
     <Popover
@@ -138,40 +137,60 @@ export function ExecutionLocationPicker({
           disabled={disabled}
           aria-haspopup="menu"
           aria-expanded={open && !disabled}
-          aria-label={`Work in: ${label}${fromProject ? ' (project default)' : ''}`}
-          onClick={() => setOpen((value) => !value)}
-          className="inline-flex h-7 max-w-[15rem] cursor-pointer items-center gap-1.5 rounded-full px-2.5 text-[12px] font-medium text-ink-2 transition-[background-color,color,scale] duration-150 hover:bg-surface-2 hover:text-ink active:scale-[0.96] disabled:cursor-default disabled:opacity-50"
+          aria-label={`Work in: ${[label, detail].filter(Boolean).join(', ')}`}
+          onClick={() => {
+            setShowEnvironments(!local)
+            setOpen((value) => !value)
+          }}
+          className="inline-flex h-7 max-w-[17rem] cursor-pointer items-center gap-1.5 rounded-full px-2.5 text-[12px] font-medium text-ink-2 transition-[background-color,color,scale] duration-150 hover:bg-surface-2 hover:text-ink active:scale-[0.96] disabled:cursor-default disabled:opacity-50"
         >
           <Icon size={13} className="shrink-0" />
-          <span className="truncate">{label}</span>
-          {fromProject ? <span className="shrink-0 font-normal text-ink-3">Project</span> : null}
-          <ChevronDown size={11} className={`shrink-0 transition-transform duration-150 ${open ? 'rotate-180' : ''}`} />
+          <span className="shrink-0">{label}</span>
+          {environments?.current.environment && !local ? <span className="truncate font-normal text-ink-3">{detail}</span> : null}
         </button>
       }
     >
-      <div role="menu" aria-label="Work in" className="w-[min(264px,calc(100vw-32px))]">
+      <div role="menu" aria-label="Work in" className="w-[min(280px,calc(100vw-32px))]">
         {localAvailable ? (
-          <MenuRow role="menuitemradio" selected={local} onClick={() => pick('local')}>
-            <Labelled icon={Laptop}>This machine</Labelled>
-          </MenuRow>
+          <div onMouseEnter={() => setShowEnvironments(false)}>
+            <MenuRow role="menuitemradio" selected={local} onClick={() => pick('local')}>
+              <Labelled icon={Laptop}>This machine</Labelled>
+            </MenuRow>
+          </div>
         ) : null}
-        {environments ? (
-          <>
-            {localAvailable ? <Separator /> : null}
-            <EnvironmentRows
-              choices={environments}
-              active={!local}
-              onPick={(environmentId) => pick('cloud', environmentId)}
-              onAction={(action) => {
-                setOpen(false)
-                action()
-              }}
-            />
-          </>
-        ) : (
+        {!environments ? (
           <MenuRow role="menuitemradio" selected={!local} onClick={() => pick('cloud')}>
             <Labelled icon={Cloud}>Cloud</Labelled>
           </MenuRow>
+        ) : !localAvailable ? environmentRows : (
+          <div className="relative" onMouseEnter={() => setShowEnvironments(true)}>
+            <MenuRow
+              role="menuitem"
+              active={showEnvironments}
+              trailing={
+                <>
+                  {local ? null : <Check size={13} className="shrink-0 text-primary" />}
+                  <ChevronRight size={13} className="shrink-0 text-ink-3" />
+                </>
+              }
+              onClick={() => setShowEnvironments(true)}
+            >
+              <span className={`flex min-w-0 items-center gap-2 ${local ? '' : 'text-ink'}`}>
+                <Cloud size={13} className="shrink-0" />
+                Cloud
+                <span className="truncate text-ink-3">{environmentName}</span>
+              </span>
+            </MenuRow>
+            {showEnvironments ? (
+              <div
+                role="menu"
+                aria-label="Cloud environments"
+                className="absolute -bottom-1.5 left-full ml-3 w-[min(264px,calc(100vw-32px))] rounded-[14px] bg-surface p-1.5 shadow-xl ring-1 ring-border max-sm:static max-sm:mt-1 max-sm:ml-0 max-sm:w-full max-sm:rounded-lg max-sm:bg-surface-2/60 max-sm:p-1 max-sm:shadow-none max-sm:ring-0"
+              >
+                {environmentRows}
+              </div>
+            ) : null}
+          </div>
         )}
       </div>
       {machines.length > 0 && (

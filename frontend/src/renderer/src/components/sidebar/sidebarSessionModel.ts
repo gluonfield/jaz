@@ -7,7 +7,7 @@ const PROJECT_SESSION_LIMIT = 5
 const UNGROUPED_BLOCK_KEY = 'ungrouped'
 export type SessionBlockKey = `project:${string}` | typeof UNGROUPED_BLOCK_KEY
 
-export type SidebarGroupBy = 'project' | 'date' | 'status' | 'environment' | 'none'
+export type SidebarGroupBy = 'project' | 'date' | 'status' | 'none'
 export type SidebarSortBy = 'updated' | 'created'
 export type SidebarShowFilter = 'all' | 'active' | 'unread'
 
@@ -207,11 +207,6 @@ const STATUS_BUCKETS = [
   { key: 'status:idle', label: 'Idle' },
 ] as const
 
-const ENVIRONMENT_BUCKETS = [
-  { key: 'env:cloud', label: 'Cloud' },
-  { key: 'env:local', label: 'Local' },
-] as const
-
 function startOfDay(date: Date): number {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime()
 }
@@ -282,16 +277,6 @@ export function sidebarSessionSections(
       pinnedItems,
       recentItems,
       groups: groupByBuckets(recentItems, STATUS_BUCKETS, (item) => statusBucketKey(item.session)),
-      ungrouped: [],
-    }
-  }
-  if (groupBy === 'environment') {
-    return {
-      pinnedItems,
-      recentItems,
-      groups: groupByBuckets(recentItems, ENVIRONMENT_BUCKETS, (item) =>
-        item.session.backend === 'cloud' ? 'env:cloud' : 'env:local',
-      ),
       ungrouped: [],
     }
   }

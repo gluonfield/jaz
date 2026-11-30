@@ -324,11 +324,6 @@ test('Cloud repo selections preserve inheritance, explicit empty lists, and per-
     return Response.json({})
   })
 
-  await api.createSpace({ name: 'Demo', default_git_repos: repos })
-  expect(calls.at(-1).body.default_git_repos).toEqual(repos)
-  await api.patchSpace('project', { default_git_repos: [] })
-  expect(calls.at(-1).body.default_git_repos).toEqual([])
-
   await api.createSession({ space_id: 'project' })
   expect(calls.at(-1).body).not.toHaveProperty('git_repos')
   await api.createSession({ space_id: 'project', git_repos: [] })

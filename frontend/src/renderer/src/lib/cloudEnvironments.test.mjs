@@ -10,17 +10,18 @@ const mine = environment('mine', 'only_me')
 const all = [shared, mine, environment('draft', 'org', { published_version: undefined }), environment('off', 'org', { disabled: true })]
 
 test('a thread uses the chosen environment, then its project default, then Default', () => {
-  const project = { id: 's1', name: 'Launch', visibility: 'team', default_environment_id: 'shared', default_git_repos: [repo('acme/legacy')] }
-  expect(resolveThreadEnvironment(all, 'mine', undefined)).toEqual({ environment: mine, fromProject: false, requestId: 'mine', repos: mine.repos })
-  expect(resolveThreadEnvironment(all, undefined, project)).toEqual({ environment: shared, fromProject: true, repos: shared.repos })
-  expect(resolveThreadEnvironment(all, 'default', project)).toEqual({ fromProject: false, requestId: 'default', repos: [] })
-  expect(resolveThreadEnvironment(all, undefined, undefined)).toEqual({ fromProject: false })
+  const project = { id: 's1', name: 'Launch', visibility: 'team', default_environment_id: 'shared' }
+  expect(resolveThreadEnvironment(all, 'mine', undefined)).toEqual({ environment: mine, requestId: 'mine', picksRepos: false })
+  expect(resolveThreadEnvironment(all, undefined, project)).toEqual({ environment: shared, picksRepos: false })
+  expect(resolveThreadEnvironment(all, 'default', project)).toEqual({ requestId: 'default', picksRepos: true })
+  expect(resolveThreadEnvironment(all, undefined, undefined)).toEqual({ picksRepos: true })
+  expect(resolveThreadEnvironment([], undefined, project)).toEqual({ picksRepos: false })
 })
 
 test('an environment that cannot start the thread is never sent', () => {
-  const project = { id: 's1', name: 'Launch', visibility: 'team', default_git_repos: [repo('acme/legacy')] }
+  const project = { id: 's1', name: 'Launch', visibility: 'team' }
   for (const id of ['mine', 'draft', 'off', 'gone']) {
-    expect(resolveThreadEnvironment(all, id, project)).toEqual({ fromProject: false })
+    expect(resolveThreadEnvironment(all, id, project)).toEqual({ picksRepos: true })
   }
   expect(resolveThreadEnvironment(all, 'mine', { ...project, visibility: 'private' }).requestId).toBe('mine')
 })

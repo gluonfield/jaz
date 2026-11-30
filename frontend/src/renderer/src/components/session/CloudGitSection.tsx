@@ -11,13 +11,14 @@ import {
   RefreshCw,
   X,
 } from 'lucide-react'
-import { useState } from 'react'
-import { AddGitHubRepository, GitHubBranchField } from '@/components/cloud/GitHubRepoPicker'
+import { useId, useState } from 'react'
+import { AddGitHubRepository } from '@/components/cloud/GitHubRepoPicker'
 import { SectionHeader } from '@/components/session/OverviewRuns'
 import { useCloudThreadRepoActions } from '@/components/session/useCloudThreadRepoActions'
 import { Button } from '@/components/ui/Button'
+import { Input } from '@/components/ui/Input'
 import { useToast } from '@/components/ui/toast'
-import { githubRepoWebUrl } from '@/lib/api/cloudGitHub'
+import { githubRepoWebUrl, useCloudGitHubBranches } from '@/lib/api/cloudGitHub'
 import { useCloudThreadRepos, type CloudThreadRepoStatus } from '@/lib/api/cloudThreadRepos'
 import { sessionQuery } from '@/lib/api/sessions'
 import type { Session } from '@/lib/api/types'
@@ -81,6 +82,33 @@ export function CloudGitSection({ session, onOpenDiff }: {
         </>
       )}
     </section>
+  )
+}
+
+function BaseBranchField({ repo, value, disabled, onChange }: {
+  repo: string
+  value: string
+  disabled?: boolean
+  onChange: (value: string) => void
+}) {
+  const id = useId()
+  const branches = useCloudGitHubBranches(repo, !disabled)
+  return (
+    <label className="block min-w-0">
+      <span className="mb-1 block text-[11px] text-ink-3">Base branch</span>
+      <Input
+        aria-label={`Base branch for ${repo}`}
+        value={value}
+        list={id}
+        placeholder={branches.isLoading ? 'Loading branches…' : 'Default branch'}
+        disabled={disabled}
+        onChange={(event) => onChange(event.target.value)}
+        className="h-8 text-[12px]"
+      />
+      <datalist id={id}>
+        {branches.data?.branches.map(({ name }) => <option key={name} value={name} />)}
+      </datalist>
+    </label>
   )
 }
 
@@ -158,8 +186,8 @@ function GitRepository({ repo, actions, canManage, isViewer, onOpenDiff }: {
       <div className="flex flex-wrap gap-x-2 gap-y-0.5 text-[11px] text-ink-3 tabular-nums">
         {base ? <span title={base}>Base · {base}</span> : null}
         {repo.dirty ? <span className="text-running">Uncommitted changes</span> : null}
-        {Boolean(repo.ahead) ? <span>{repo.ahead} ahead</span> : null}
-        {Boolean(repo.behind) ? <span>{repo.behind} behind</span> : null}
+        {repo.ahead ? <span>{repo.ahead} ahead</span> : null}
+        {repo.behind ? <span>{repo.behind} behind</span> : null}
         {repo.checks_status ? <span>Checks {repo.checks_status === 'success' ? 'passing' : repo.checks_status === 'failure' ? 'failing' : repo.checks_status}</span> : null}
         {repo.pr_state ? <span>PR {repo.pr_state}</span> : null}
       </div>
@@ -177,7 +205,7 @@ function GitRepository({ repo, actions, canManage, isViewer, onOpenDiff }: {
           event.preventDefault()
           if (canSaveBase) void saveBaseBranch()
         }}>
-          <GitHubBranchField repo={repo.repo} value={edit.branch} disabled={actions.busy} onChange={(branch) => setEdit({ kind: 'base', branch })} />
+          <BaseBranchField repo={repo.repo} value={edit.branch} disabled={actions.busy} onChange={(branch) => setEdit({ kind: 'base', branch })} />
           <div className="flex gap-1">
             <Button variant="ghost" size="sm" disabled={actions.busy} onClick={() => setEdit(undefined)}>Cancel</Button>
             <Button type="submit" variant="secondary" size="sm" disabled={!canSaveBase}>Save base branch</Button>

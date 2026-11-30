@@ -22,7 +22,6 @@ const GROUP_BY_LABEL: Record<SidebarGroupBy, string> = {
   date: 'Date',
   status: 'Status',
   project: 'Project',
-  environment: 'Environment',
   none: 'None',
 }
 
@@ -41,7 +40,6 @@ const SECTION_HEADING: Record<SidebarGroupBy, string> = {
   project: 'Projects',
   date: 'Recents',
   status: 'By status',
-  environment: 'Environments',
   none: 'Recents',
 }
 
@@ -136,12 +134,10 @@ function SubmenuRow({
 export function SidebarOrganizationMenu({
   view,
   onChange,
-  showEnvironmentOption = false,
   onCreateProject,
 }: {
   view: SidebarViewState
   onChange: (next: SidebarViewState) => void
-  showEnvironmentOption?: boolean
   onCreateProject?: () => void
 }) {
   const [open, setOpen] = useState(false)
@@ -221,14 +217,6 @@ export function SidebarOrganizationMenu({
                   {GROUP_BY_LABEL[option]}
                 </MenuRow>
               ))}
-              {showEnvironmentOption ? (
-                <MenuRow
-                  selected={view.groupBy === 'environment'}
-                  onClick={() => updateView({ groupBy: 'environment' })}
-                >
-                  {GROUP_BY_LABEL.environment}
-                </MenuRow>
-              ) : null}
               <div className="my-1 border-t border-border/70" />
               <MenuRow
                 selected={view.groupBy === 'none'}

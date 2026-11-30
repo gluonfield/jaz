@@ -504,6 +504,42 @@ func TestCloudSyncHandlesNullSpacesAndThreads(t *testing.T) {
 	}
 }
 
+func TestCloudSyncRefreshesWorkspaceCapabilities(t *testing.T) {
+	ctx := context.Background()
+	capabilities := `{"spaces":true}`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/.well-known/jaz-server":
+			_, _ = w.Write([]byte(`{"ok":true,"mode":"cloud","auth":"oidc","capabilities":` + capabilities + `}`))
+		case "/v1/auth/me":
+			_, _ = w.Write([]byte(`{"user_id":"u1","org_id":"o1","org_name":"Example Systems","email":"u@example.com","display_name":"Dev","role":"member"}`))
+		default:
+			_, _ = w.Write([]byte(`{}`))
+		}
+	}))
+	defer srv.Close()
+
+	store, err := sqlitestore.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	svc := cloudsync.New(store, nil)
+	if _, err := svc.Connect(ctx, cloudsync.ConnectRequest{URL: srv.URL, Token: "tok"}); err != nil {
+		t.Fatalf("Connect: %v", err)
+	}
+	capabilities = `{"spaces":true,"cloud_environments":true}`
+	st, err := svc.SyncNow(ctx)
+	if err != nil {
+		t.Fatalf("SyncNow: %v", err)
+	}
+	if string(st.Capabilities) != capabilities {
+		t.Fatalf("capabilities after sync = %s, want %s", st.Capabilities, capabilities)
+	}
+}
+
 func TestCloudSyncRejectsPathTraversalAndScopesContextBySessionWorkspace(t *testing.T) {
 	ctx := context.Background()
 	upstreamHits := 0

@@ -14,11 +14,12 @@ import { environmentStatus } from '@/lib/cloudEnvironments'
 import { useCloudCatalogScope } from '@/lib/cloudSession'
 import { keys } from '@/lib/query/keys'
 
+// Who else it is for, then what it brings. An environment of your own says nothing about sharing.
 function summary(environment: CloudEnvironment): string {
   return [
-    environment.visibility === 'org' ? 'Workspace' : 'Only me',
     environment.can_edit ? '' : environment.owner_name ?? '',
-    ...environment.repos.map(({ repo }) => repo),
+    environment.can_edit && environment.visibility === 'org' ? 'Workspace' : '',
+    environment.repos.map(({ repo }) => repo.split('/').at(-1)).join(', '),
   ].filter(Boolean).join(' · ')
 }
 
@@ -41,7 +42,7 @@ export function EnvironmentsModal({ onClose }: { onClose: () => void }) {
       onClose={onClose}
       size="lg"
       title="Environments"
-      description="Reusable setups for Cloud threads: repositories, installed dependencies and network access."
+      description="What a Cloud thread starts with: its repositories, installed tools and network access."
       footer={
         <>
           <span />
@@ -60,30 +61,45 @@ export function EnvironmentsModal({ onClose }: { onClose: () => void }) {
         <p className="text-[13px] text-ink-2">Cloud threads start in the Default environment until you create one.</p>
       ) : (
         <SettingsCard className="overflow-hidden">
-          {environments.data.map((environment) => (
-            <div key={environment.id} className="flex min-h-[52px] items-center gap-3 border-t border-border px-3 py-2 first:border-t-0">
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-[13px] font-medium text-ink">{environment.name}</p>
-                <p className="mt-0.5 flex min-w-0 items-center gap-2 text-[12px] text-ink-3">
-                  <EnvironmentStatusLine status={environmentStatus(environment)} className="shrink-0" />
-                  <span className="truncate">{summary(environment)}</span>
-                </p>
-              </div>
-              {!environment.can_edit ? null : confirming === environment.id ? (
-                <>
-                  <Button size="sm" variant="ghost" onClick={() => setConfirming('')}>Cancel</Button>
-                  <Button size="sm" variant="danger" disabled={archive.isPending} onClick={() => archive.mutate(environment.id)}>Archive</Button>
-                </>
-              ) : (
-                <>
-                  <Button size="sm" disabled={setup.isPending} onClick={() => setup.mutate(environment.id)}>Edit</Button>
-                  <IconButton size="sm" variant="danger" aria-label={`Archive ${environment.name}`} title="Archive" onClick={() => setConfirming(environment.id)}>
+          {environments.data.map((environment) => {
+            const status = environmentStatus(environment)
+            const detail = summary(environment)
+            return (
+              <div key={environment.id} className="group/row flex min-h-[52px] items-center gap-1 border-t border-border pr-2 transition-colors duration-150 first:border-t-0 has-[button:enabled:hover]:bg-ink/[0.03]">
+                <button
+                  type="button"
+                  disabled={!environment.can_edit || setup.isPending}
+                  onClick={() => setup.mutate(environment.id)}
+                  className="min-w-0 flex-1 cursor-pointer self-stretch px-3 py-2 text-left disabled:cursor-default"
+                >
+                  <span className="block truncate text-[13px] font-medium text-ink">{environment.name}</span>
+                  {status.tone !== 'ok' || detail ? (
+                    <span className="mt-0.5 flex min-w-0 items-center gap-2 text-[12px] text-ink-3">
+                      {status.tone === 'ok' ? null : <EnvironmentStatusLine status={status} className="shrink-0" />}
+                      <span className="truncate">{detail}</span>
+                    </span>
+                  ) : null}
+                </button>
+                {!environment.can_edit ? null : confirming === environment.id ? (
+                  <>
+                    <Button size="sm" variant="ghost" onClick={() => setConfirming('')}>Cancel</Button>
+                    <Button size="sm" variant="danger" disabled={archive.isPending} onClick={() => archive.mutate(environment.id)}>Archive</Button>
+                  </>
+                ) : (
+                  <IconButton
+                    size="sm"
+                    variant="danger"
+                    aria-label={`Archive ${environment.name}`}
+                    title="Archive"
+                    onClick={() => setConfirming(environment.id)}
+                    className="opacity-0 transition-opacity duration-150 focus-visible:opacity-100 group-hover/row:opacity-100 max-sm:opacity-100"
+                  >
                     <Trash2 size={14} />
                   </IconButton>
-                </>
-              )}
-            </div>
-          ))}
+                )}
+              </div>
+            )
+          })}
         </SettingsCard>
       )}
     </Modal>

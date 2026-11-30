@@ -33,10 +33,11 @@ function renderPicker(props) {
   }))
 }
 
-// The opening tag of the menu row whose text contains `name`.
+// The opening tag of the menu row whose text is `name`, or else contains it.
 function row(html, name) {
-  const rows = html.match(/<button role="menuitem(?:radio)?"[^>]*>.*?<\/button>/g) ?? []
-  return rows.find((item) => item.replace(/<[^>]+>/g, '').includes(name))?.match(/^<button[^>]*>/)[0]
+  const rows = (html.match(/<button role="menuitem(?:radio)?"[^>]*>.*?<\/button>/g) ?? [])
+    .map((item) => ({ tag: item.match(/^<button[^>]*>/)[0], text: item.replace(/<[^>]+>/g, '') }))
+  return (rows.find((item) => item.text === name) ?? rows.find((item) => item.text.includes(name)))?.tag
 }
 
 const environment = (id, name, visibility) => ({
@@ -64,19 +65,19 @@ test('peer tools remain visible when the Cloud workspace supports only Cloud exe
   expect(renderPicker({ localAvailable: false })).not.toContain('aria-haspopup')
 })
 
-test('Cloud lists the Default environment, the usable environments and their management', () => {
+const choices = (current, items = []) => ({ items, current, onCreate: () => {}, onManage: () => {} })
+
+test('Cloud opens its environments beside the menu, with their management', () => {
   const api = environment('api', 'API services', 'org')
   const mine = environment('mine', 'My sandbox', 'only_me')
   const html = renderPicker({
     environments: {
-      items: [api, mine],
-      current: { environment: api, fromProject: true },
+      ...choices({ environment: api, picksRepos: false }, [api, mine]),
       space: { id: 's1', name: 'Launch', visibility: 'team' },
-      onCreate: () => {},
-      onManage: () => {},
     },
   })
-  expect(html).toContain('aria-label="Work in: API services (project default)"')
+  expect(html).toContain('aria-label="Work in: Cloud, API services"')
+  expect(row(html, 'This machine')).toContain('aria-checked="false"')
   expect(row(html, 'Default environment')).toContain('aria-checked="false"')
   expect(row(html, 'API services')).toContain('aria-checked="true"')
   expect(row(html, 'My sandbox')).toContain('disabled=""')
@@ -84,11 +85,16 @@ test('Cloud lists the Default environment, the usable environments and their man
   expect(row(html, 'Manage environments')).toContain('role="menuitem"')
 })
 
-test('the Default environment is the choice when no environment applies', () => {
-  const html = renderPicker({
-    localAvailable: false,
-    environments: { items: [], current: { fromProject: false }, onCreate: () => {}, onManage: () => {} },
-  })
-  expect(html).toContain('aria-label="Work in: Default environment"')
+test('a thread on this machine keeps the environments behind the Cloud row', () => {
+  const html = renderPicker({ location: 'local', environments: choices({ picksRepos: true }) })
+  expect(html).toContain('aria-label="Work in: This machine"')
+  expect(row(html, 'Cloud')).toContain('role="menuitem"')
+  expect(html).not.toContain('Create environment')
+})
+
+test('without this machine the menu is the environments, Default chosen when none applies', () => {
+  const html = renderPicker({ localAvailable: false, environments: choices({ picksRepos: true }) })
+  expect(html).toContain('aria-label="Work in: Cloud, Default environment"')
+  expect(html).not.toContain('Cloud environments')
   expect(row(html, 'Default environment')).toContain('aria-checked="true"')
 })

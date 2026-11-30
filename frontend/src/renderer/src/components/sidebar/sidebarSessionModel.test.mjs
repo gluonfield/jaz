@@ -206,7 +206,7 @@ describe('unified cloud & local sidebar grouping, sorting, and filtering', () =>
     expect(sections.ungrouped.map((i) => i.session.id)).toEqual(['c_loose'])
   })
 
-  test('supports Date, Status, Environment grouping, Created sorting, and Show filters', () => {
+  test('supports Date and Status grouping, Created sorting, and Show filters', () => {
     const now = new Date('2026-11-25T12:00:00Z')
     const sessions = [
       { id: 'run', status: 'running', backend: 'cloud', created_at: '2026-11-20T10:00:00Z', updated_at: '2026-11-25T11:00:00Z', last_attention_at: '2026-11-25T11:00:00Z' },
@@ -226,12 +226,6 @@ describe('unified cloud & local sidebar grouping, sorting, and filtering', () =>
       ['Running', ['run']],
       ['Unread', ['unread']],
       ['Idle', ['old']],
-    ])
-
-    const byEnv = sidebarSessionSections(sessions, [], { groupBy: 'environment' })
-    expect(byEnv.groups.map((g) => [g.label, g.items.map((i) => i.session.id)])).toEqual([
-      ['Cloud', ['run', 'old']],
-      ['Local', ['unread']],
     ])
 
     const byCreated = sidebarSessionSections(sessions, [], { groupBy: 'none', sortBy: 'created' })

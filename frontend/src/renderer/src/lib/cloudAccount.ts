@@ -180,6 +180,11 @@ export async function refreshCloudAccountStatus(): Promise<void> {
     const res = await get<BackendCloudStatus>('/v1/cloud/status', { signal: controller.signal })
     if (!isCurrent(seq, controller)) return
     commitBackendStatus(res, 'load')
+    // A stored workspace is as old as its last sync, which brings its role and
+    // capabilities up to date.
+    if (!res.connected) return
+    const synced = await post<BackendCloudStatus>('/v1/cloud/sync', undefined, controller.signal).catch(() => null)
+    if (synced && isCurrent(seq, controller)) applyBackendStatus(synced)
   } catch {
     if (!isCurrent(seq, controller)) return
     setState({ loaded: true })

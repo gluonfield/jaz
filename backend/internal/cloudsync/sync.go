@@ -78,6 +78,9 @@ func (s *Service) SyncNow(ctx context.Context) (Status, error) {
 	acc.Email = me.Email
 	acc.DisplayName = me.DisplayName
 	acc.Role = me.Role
+	if disc, err := client.discover(syncCtx, acc.BaseURL); err == nil && len(disc.Capabilities) > 0 {
+		acc.CapabilitiesJSON = disc.Capabilities
+	}
 
 	var (
 		spaces  []storage.CloudSpace
@@ -149,6 +152,7 @@ func (s *Service) SyncNow(ctx context.Context) (Status, error) {
 	cur.Email = acc.Email
 	cur.DisplayName = acc.DisplayName
 	cur.Role = acc.Role
+	cur.CapabilitiesJSON = acc.CapabilitiesJSON
 	cur.LastSyncAt = time.Now().UTC()
 	cur.LastError = ""
 	if err := s.store.SaveCloudAccount(syncCtx, cur); err != nil {

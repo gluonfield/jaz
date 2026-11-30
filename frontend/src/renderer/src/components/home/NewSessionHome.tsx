@@ -88,7 +88,7 @@ export function NewSessionHome({
           <div>
             {banner}
             {shelf ? (
-              <div className="mx-5 -mb-3 flex items-center gap-1 rounded-t-[18px] bg-surface-2 px-2.5 pt-2 pb-5 ring-1 ring-border dark:bg-bg">
+              <div className="mx-3 -mb-3 flex items-center gap-0.5 rounded-t-[18px] bg-surface-2/60 px-1.5 dark:bg-surface/60 pt-1.5 pb-[18px]">
                 {shelf}
               </div>
             ) : null}

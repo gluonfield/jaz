@@ -364,6 +364,15 @@ test('Signing in again to the same Desktop workspace cancels an old plugin reque
   expect((await queryClient.fetchQuery(pluginCatalogQuery)).plugins).toEqual([{ id: 'fresh' }])
 })
 
+test('Loading a stored workspace syncs it, so capabilities the server gained since sign-in apply', async () => {
+  const stored = { active_workspace_id: 'ws_example', connected: true, workspaces: [{ id: 'ws_example', url: 'https://workspace.example' }], capabilities: { spaces: true } }
+  const f = await fixture({
+    cloudStatusResponse: stored,
+    onLocalCloudSync: () => Response.json({ ...stored, capabilities: { spaces: true, cloud_environments: true } }),
+  })
+  expect(f.mod.currentCloudAccount().capabilities).toEqual({ spaces: true, cloud_environments: true })
+})
+
 test('Sync reloads a rejected session while retaining its selected workspace for sign-in', async () => {
   const workspace = { id: 'ws_example', url: 'https://workspace.example' }
   let connected = true

@@ -18,7 +18,7 @@ import { FastModeOption } from '@/components/session/NativeModelOptions'
 import { TaskWorkspaceControl } from '@/components/session/TaskWorkspaceControl'
 import { useToast } from '@/components/ui/toast'
 import { ApiError } from '@/lib/api/client'
-import { spaceDefaultGitRepos, spacesQuery } from '@/lib/api/cloudSpaces'
+import { spacesQuery } from '@/lib/api/cloudSpaces'
 import { useCloudMachinesQuery } from '@/lib/hooks/useCloudCatalogQueries'
 import { isSpendCapError } from '@/lib/api/cloudUsage'
 import { voiceAvailableQuery } from '@/lib/api/liveVoice'
@@ -83,7 +83,7 @@ function NewSessionPage() {
   const [creating, setCreating] = useState(false)
   const [spendCapError, setSpendCapError] = useState<string | null>(null)
   const [spaceId, setSpaceId] = useState(() => search.space ?? '')
-  const [repoOverride, setRepoOverride] = useState<CloudGitRepoSpec[]>()
+  const [repos, setRepos] = useState<CloudGitRepoSpec[]>([])
 
   const { account } = useCloudCatalogScope()
   const [execution, setExecution] = useState<{ account: string; location: ExecutionLocation; environmentId?: string }>()
@@ -149,7 +149,7 @@ function NewSessionPage() {
   }, [directory, project, directoryInfo.error, targetIsCloud])
 
   useEffect(() => {
-    setRepoOverride(undefined)
+    setRepos([])
     if (!cloud.active) {
       setSpaceId('')
       return
@@ -163,7 +163,6 @@ function NewSessionPage() {
     chosen?.environmentId ?? search.environment,
     selectedSpace,
   )
-  const gitRepos = repoOverride ?? environment.repos ?? spaceDefaultGitRepos(selectedSpace)
 
   const openingAttempt = useRef<OpeningAttempt>(undefined)
   const handleStart = async (text?: string, options: SendMessageOptions = {}, fromApp = false) => {
@@ -206,7 +205,7 @@ function NewSessionPage() {
             ...baseInput,
             ...(spaceId ? { space_id: spaceId } : {}),
             environment_id: environment.requestId,
-            git_repos: repoOverride,
+            git_repos: environment.picksRepos ? repos : undefined,
           }
         : baseInput
       if (text === undefined) {
@@ -300,10 +299,7 @@ function NewSessionPage() {
           localAvailable={canRunHere}
           machines={machines}
           environments={environmentChoices}
-          onChange={(location, environmentId) => {
-            setExecution({ account, location, environmentId })
-            if (environmentId) setRepoOverride(undefined)
-          }}
+          onChange={(location, environmentId) => setExecution({ account, location, environmentId })}
           placement={controlPlacement}
           disabled={creating || readOnly}
         />
@@ -317,16 +313,18 @@ function NewSessionPage() {
             disabled={creating || readOnly}
             onChange={(nextSpaceId) => {
               setSpaceId(nextSpaceId)
-              setRepoOverride(undefined)
+              setRepos([])
             }}
           />
-          <ThreadRepoPicker
-            value={gitRepos}
-            placement={controlPlacement}
-            disabled={creating || readOnly}
-            includePersonal={!selectedSpace || selectedSpace.visibility === 'private'}
-            onChange={setRepoOverride}
-          />
+          {environment.picksRepos ? (
+            <ThreadRepoPicker
+              value={repos}
+              placement={controlPlacement}
+              disabled={creating || readOnly}
+              includePersonal={!selectedSpace || selectedSpace.visibility === 'private'}
+              onChange={setRepos}
+            />
+          ) : null}
           <span className="flex-1" />
         </>
       ) : (

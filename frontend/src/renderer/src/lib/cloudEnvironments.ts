@@ -1,10 +1,9 @@
 import type { CloudEnvironment, CloudEnvironmentDetail, EnvironmentDraft } from '@/lib/api/cloudEnvironments'
 import type { CloudSpace } from '@/lib/api/cloudSpaces'
-import type { CloudGitRepoSpec } from '@/lib/api/cloudThreadRepos'
 
-// The built-in, repo-free environment. A thread created with this
-// environment_id skips its Project's environment and repos; a thread created
-// with no environment_id resolves Project default, then Default, on the server.
+// The built-in environment, whose threads pick their own repositories. A thread
+// created with this environment_id skips its Project's environment; a thread
+// created with no environment_id resolves Project default, then Default, on the server.
 export const DEFAULT_ENVIRONMENT_ID = 'default'
 export const DEFAULT_ENVIRONMENT_NAME = 'Default environment'
 
@@ -21,11 +20,11 @@ export function startableEnvironments(environments: CloudEnvironment[]): CloudEn
 export interface ThreadEnvironment {
   // Absent for the built-in Default environment.
   environment?: CloudEnvironment
-  fromProject: boolean
   // What a new thread sends; absent lets the server resolve Project, then Default.
   requestId?: string
-  // Absent when the Project's own default repositories apply.
-  repos?: CloudGitRepoSpec[]
+  // The thread names its own repositories, which only Default allows. False
+  // too while a Project's environment is unknown here and the server resolves it.
+  picksRepos: boolean
 }
 
 // Mirrors the server's resolution so the composer shows what a thread will get:
@@ -38,11 +37,11 @@ export function resolveThreadEnvironment(
 ): ThreadEnvironment {
   const usable = startableEnvironments(environments).filter((environment) => environmentFitsSpace(environment, space))
   const chosen = usable.find((environment) => environment.id === chosenId)
-  if (chosen) return { environment: chosen, fromProject: false, requestId: chosen.id, repos: chosen.repos }
-  if (chosenId === DEFAULT_ENVIRONMENT_ID) return { fromProject: false, requestId: DEFAULT_ENVIRONMENT_ID, repos: [] }
+  if (chosen) return { environment: chosen, requestId: chosen.id, picksRepos: false }
+  if (chosenId === DEFAULT_ENVIRONMENT_ID) return { requestId: DEFAULT_ENVIRONMENT_ID, picksRepos: true }
   const project = usable.find((environment) => environment.id === space?.default_environment_id)
-  if (project) return { environment: project, fromProject: true, repos: project.repos }
-  return { fromProject: false }
+  if (project) return { environment: project, picksRepos: false }
+  return { picksRepos: !space?.default_environment_id }
 }
 
 const same = (left: unknown, right: unknown) => JSON.stringify(left) === JSON.stringify(right)

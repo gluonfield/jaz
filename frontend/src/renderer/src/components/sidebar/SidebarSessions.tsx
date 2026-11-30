@@ -427,14 +427,6 @@ export function SidebarSessions({ open }: { open: boolean }) {
     setShowAllUngrouped(false)
   }, [cloud.activeWorkspaceId, hasCloud])
 
-  const showEnvironmentOption = useMemo(() => {
-    if (hasCloud && !cloudOnly) return true
-    const list = sessions.data ?? []
-    const hasCloudThread = list.some((s) => s.backend === 'cloud')
-    const hasLocalThread = list.some((s) => s.backend !== 'cloud')
-    return hasCloudThread && hasLocalThread
-  }, [cloudOnly, hasCloud, sessions.data])
-
   const sections = useMemo(
     () => sidebarSessionSections(
       sessions.data ?? [],
@@ -536,7 +528,6 @@ export function SidebarSessions({ open }: { open: boolean }) {
           <SidebarOrganizationMenu
             view={view}
             onChange={changeView}
-            showEnvironmentOption={showEnvironmentOption}
             onCreateProject={canCreateProject ? () => setCreateProjectOpen(true) : undefined}
           />
           {view.groupBy !== 'none' ? (
