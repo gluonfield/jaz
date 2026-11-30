@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { ACCESS } from '@/components/cloud/access'
@@ -9,11 +9,13 @@ import { Collapse } from '@/components/ui/Collapse'
 import { Input } from '@/components/ui/Input'
 import { Modal } from '@/components/ui/Modal'
 import { Select } from '@/components/ui/Select'
+import { SkeletonRows } from '@/components/ui/Skeleton'
 import { useToast } from '@/components/ui/toast'
 import {
   createSpace,
   deleteSpace,
   patchSpace,
+  spaceQuery,
   type CloudSpace,
   type SpaceVisibility,
 } from '@/lib/api/cloudSpaces'
@@ -52,23 +54,46 @@ export function useDeleteSpace(onDeleted: (spaceId: string) => void) {
   })
 }
 
-export function SpaceModal({
-  space,
-  onClose,
-  onCreated,
-  onDeleted,
-}: {
+type SpaceModalProps = {
   space?: CloudSpace
   onClose: () => void
   onCreated?: (space: CloudSpace) => void
   onDeleted?: (spaceId: string) => void
-}) {
-  const cloud = useCloudSession()
+}
+
+// An existing project opens from its full record: lists omit members, and
+// saving without them would drop "Specific people".
+export function SpaceModal(props: SpaceModalProps) {
   const isViewer = useIsCloudViewer()
+  const detail = useQuery({ ...spaceQuery(props.space?.id ?? ''), enabled: Boolean(props.space) })
+  const canEdit = !isViewer && props.space?.can_edit !== false
+  const title = !props.space ? 'New project' : canEdit ? 'Edit project' : props.space.name
+  if (!props.space || detail.data) return <SpaceForm {...props} space={detail.data} canEdit={canEdit} title={title} />
+  return (
+    <Modal open onClose={props.onClose} size="md" title={title}>
+      {detail.error ? (
+        <p role="alert" className="text-[13px] text-danger">
+          {detail.error.message}
+        </p>
+      ) : (
+        <SkeletonRows count={3} />
+      )}
+    </Modal>
+  )
+}
+
+function SpaceForm({
+  space,
+  canEdit,
+  title,
+  onClose,
+  onCreated,
+  onDeleted,
+}: SpaceModalProps & { canEdit: boolean; title: string }) {
+  const cloud = useCloudSession()
   const queryClient = useQueryClient()
   const toast = useToast()
   const isEdit = Boolean(space)
-  const canEdit = !isViewer && (!space || space.can_edit !== false)
   const [name, setName] = useState(space?.name ?? '')
   const [visibility, setVisibility] = useState<SpaceVisibility>(
     space ? (space.visibility ?? 'selected') : 'private',
@@ -137,7 +162,7 @@ export function SpaceModal({
       open
       onClose={onClose}
       size="md"
-      title={!space ? 'New project' : canEdit ? 'Edit project' : space.name}
+      title={title}
       footer={
         <>
           <div className="flex min-w-0 items-center gap-2">

@@ -11,7 +11,7 @@ import type { Project } from '@/lib/api/sessions'
 import { useIsCloudViewer } from '@/lib/cloudSession'
 
 type MenuState = { point: { x: number; y: number } | null; onClose: () => void }
-type ProjectAction = { label: string; icon: LucideIcon; disabled?: boolean; onSelect: () => void }
+type ProjectAction = { label: string; icon: LucideIcon; onSelect: () => void }
 
 // The right-click / press-and-hold menu of a sidebar project. The destructive
 // action sits apart at the bottom.
@@ -27,7 +27,6 @@ function ProjectMenu({
     <MenuRow
       key={action.label}
       role="menuitem"
-      disabled={action.disabled}
       onClick={() => {
         onClose()
         action.onSelect()
@@ -76,21 +75,26 @@ export function LocalProjectActions({
   )
 }
 
-// The project modal needs the full record: the sidebar's list omits members,
-// and saving without them would drop "Specific people".
 export function CloudProjectActions({ space, point, onClose }: MenuState & { space: CloudSpace }) {
   const navigate = useNavigate()
   const pathname = useLocation({ select: (location) => location.pathname })
   const isViewer = useIsCloudViewer()
   const [dialog, setDialog] = useState<'edit' | 'delete' | null>(null)
   const canEdit = !isViewer && space.can_edit !== false
-  const detail = useQuery({ ...spaceQuery(space.id), enabled: canEdit && (point !== null || dialog === 'edit') })
+  // Loads the record Edit project opens with while the menu is up.
+  useQuery({ ...spaceQuery(space.id), enabled: canEdit && point !== null })
   const closeDialog = () => setDialog(null)
   const leaveDeleted = () => {
     if (pathname === `/spaces/${space.id}`) void navigate({ to: '/new' })
   }
-  const open: ProjectAction = {
-    label: 'Open project',
+  const newChat: ProjectAction = {
+    label: 'New chat',
+    icon: SquarePen,
+    onSelect: () => void navigate({ to: '/new', search: { space: space.id } }),
+  }
+  const edit: ProjectAction = { label: 'Edit project', icon: Pencil, onSelect: () => setDialog('edit') }
+  const view: ProjectAction = {
+    label: 'View project',
     icon: FolderOpen,
     onSelect: () => void navigate({ to: '/spaces/$spaceId', params: { spaceId: space.id } }),
   }
@@ -101,16 +105,10 @@ export function CloudProjectActions({ space, point, onClose }: MenuState & { spa
         label={space.name}
         point={point}
         onClose={onClose}
-        actions={isViewer ? [open] : [
-          { label: 'New chat', icon: SquarePen, onSelect: () => void navigate({ to: '/new', search: { space: space.id } }) },
-          open,
-          ...(canEdit ? [{ label: 'Edit project', icon: Pencil, disabled: !detail.data, onSelect: () => setDialog('edit') }] : []),
-        ]}
+        actions={isViewer ? [view] : [newChat, canEdit ? edit : view]}
         destructive={canEdit ? { label: 'Delete', icon: Trash2, onSelect: () => setDialog('delete') } : undefined}
       />
-      {dialog === 'edit' && detail.data ? (
-        <SpaceModal space={detail.data} onClose={closeDialog} onDeleted={leaveDeleted} />
-      ) : null}
+      {dialog === 'edit' ? <SpaceModal space={space} onClose={closeDialog} onDeleted={leaveDeleted} /> : null}
       {dialog === 'delete' ? <DeleteSpaceDialog space={space} onClose={closeDialog} onDeleted={leaveDeleted} /> : null}
     </>
   )
