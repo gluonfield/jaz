@@ -59,6 +59,8 @@ type Service struct {
 	appsRoot   string
 	workspace  string
 
+	publishMu sync.Mutex
+
 	keyOnce sync.Once
 	key     []byte
 	keyErr  error
@@ -240,18 +242,40 @@ func (s *Service) StageDraft(ctx context.Context, bundle appbundle.Bundle, targe
 
 // PublishBundle saves a bundle at once as a private app, or as the next version
 // of targetAppID. A bundle with elevated capabilities is staged for approval instead.
-func (s *Service) PublishBundle(ctx context.Context, bundle appbundle.Bundle, targetAppID, sourceThreadID string) (storage.App, storage.AppVersion, bool, error) {
+//
+// A sourceKey lets a thread save again into the same app and skip identical versions.
+func (s *Service) PublishBundle(ctx context.Context, bundle appbundle.Bundle, targetAppID, sourceThreadID, sourceKey string) (storage.App, storage.AppVersion, bool, error) {
 	if appbundle.RequiresPublishApproval(bundle.Manifest.Capabilities) {
 		return storage.App{}, storage.AppVersion{}, false, storage.ErrAppApprovalRequired
+	}
+	s.publishMu.Lock()
+	defer s.publishMu.Unlock()
+	if sourceKey != "" {
+		var saved storage.App
+		var err error
+		if targetAppID == "" {
+			saved, err = s.store.GetAppBySource(ctx, storage.LocalWorkspaceID, sourceThreadID, sourceKey)
+			targetAppID = saved.ID
+		} else {
+			saved, err = s.store.GetApp(ctx, targetAppID)
+		}
+		if err != nil && (targetAppID != "" || !errors.Is(err, storage.ErrAppNotFound)) {
+			return storage.App{}, storage.AppVersion{}, false, err
+		}
+		if saved.BundleSHA256 == bundle.BundleSHA256 {
+			ver, err := s.store.GetAppVersion(ctx, saved.ID, saved.CurrentVersion)
+			return saved, ver, false, err
+		}
 	}
 	draft, err := s.StageDraft(ctx, bundle, targetAppID, sourceThreadID)
 	if err != nil {
 		return storage.App{}, storage.AppVersion{}, false, err
 	}
-	return s.PublishFromDraft(ctx, PublishInput{
+	return s.publishFromDraft(ctx, PublishInput{
 		RequestedID:  draft.TargetAppID,
 		DraftID:      draft.ID,
 		BundleSHA256: draft.BundleSHA256,
+		SourceKey:    sourceKey,
 	})
 }
 
@@ -298,7 +322,7 @@ func (s *Service) PublishLoopApp(ctx context.Context, appID, title, html, source
 	if err != nil {
 		return storage.App{}, err
 	}
-	app, _, _, err := s.PublishBundle(ctx, bundle, appID, sourceThreadID)
+	app, _, _, err := s.PublishBundle(ctx, bundle, appID, sourceThreadID, "")
 	return app, err
 }
 
@@ -306,12 +330,19 @@ type PublishInput struct {
 	RequestedID  string
 	DraftID      string
 	BundleSHA256 string
+	SourceKey    string
 	Title        string
 	Description  string
 	Visibility   string
 }
 
 func (s *Service) PublishFromDraft(ctx context.Context, input PublishInput) (storage.App, storage.AppVersion, bool, error) {
+	s.publishMu.Lock()
+	defer s.publishMu.Unlock()
+	return s.publishFromDraft(ctx, input)
+}
+
+func (s *Service) publishFromDraft(ctx context.Context, input PublishInput) (storage.App, storage.AppVersion, bool, error) {
 	draftID := strings.TrimSpace(input.DraftID)
 	sha := strings.ToLower(strings.TrimSpace(input.BundleSHA256))
 	if draftID == "" || !IsValidSHA256(sha) {
@@ -387,6 +418,7 @@ func (s *Service) PublishFromDraft(ctx context.Context, input PublishInput) (sto
 		IsNew:          isNew,
 		WorkspaceID:    storage.LocalWorkspaceID,
 		DraftID:        draft.ID,
+		SourceKey:      input.SourceKey,
 		ExpectedSHA256: sha,
 		Title:          input.Title,
 		Description:    input.Description,
@@ -436,6 +468,8 @@ func (s *Service) Rollback(ctx context.Context, appID string, version int) (stor
 }
 
 func (s *Service) DeleteApp(ctx context.Context, appID string) error {
+	s.publishMu.Lock()
+	defer s.publishMu.Unlock()
 	dirs, err := s.store.MarkAppDeleting(ctx, appID)
 	if err != nil {
 		return err
@@ -449,7 +483,8 @@ func (s *Service) DeleteApp(ctx context.Context, appID string) error {
 	return s.store.FinalizeDeleteApp(ctx, appID)
 }
 
-type RemixResult struct {
+// ThreadCopy is a new thread holding a copy of an app's files to edit.
+type ThreadCopy struct {
 	Thread        storage.Session `json:"thread"`
 	RunID         string          `json:"run_id"`
 	SourceAppID   string          `json:"source_app_id"`
@@ -458,49 +493,49 @@ type RemixResult struct {
 	HydratedFiles []string        `json:"hydrated_files"`
 }
 
-func (s *Service) RemixApp(ctx context.Context, appID, title string) (RemixResult, error) {
+func (s *Service) CopyToThread(ctx context.Context, appID, title string) (ThreadCopy, error) {
 	if s.sessions == nil {
-		return RemixResult{}, errors.New("sessions store not configured")
+		return ThreadCopy{}, errors.New("sessions store not configured")
 	}
 	app, err := s.store.GetApp(ctx, appID)
 	if err != nil {
-		return RemixResult{}, err
+		return ThreadCopy{}, err
 	}
 	if app.CurrentVersion <= 0 {
-		return RemixResult{}, errors.New("app has no published version to remix")
+		return ThreadCopy{}, errors.New("app has nothing saved to copy")
 	}
 	ver, err := s.store.GetAppVersion(ctx, app.ID, app.CurrentVersion)
 	if err != nil {
-		return RemixResult{}, err
+		return ThreadCopy{}, err
 	}
 
-	remixDir := filepath.Join(s.workspace, "remixes", fmt.Sprintf("%s-%d", app.ID[:8], time.Now().UTC().Unix()))
-	if err := copyBundleFiles(ver.StorageDir, remixDir, ver.Files); err != nil {
-		_ = os.RemoveAll(remixDir)
-		return RemixResult{}, err
+	copyDir := filepath.Join(s.workspace, "app-copies", app.ID+"-"+uuid.NewString())
+	if err := copyBundleFiles(ver.StorageDir, copyDir, ver.Files); err != nil {
+		_ = os.RemoveAll(copyDir)
+		return ThreadCopy{}, err
 	}
 
 	threadTitle := strings.TrimSpace(title)
 	if threadTitle == "" {
-		threadTitle = "Remix: " + app.Title
+		threadTitle = "Copy of " + app.Title
 	}
 	session, err := s.sessions.CreateSession(storage.CreateSession{
 		Title:       threadTitle,
 		Runtime:     storage.RuntimeACP,
-		RuntimeRef:  &storage.RuntimeRef{Type: storage.RuntimeACP, Cwd: remixDir},
+		RuntimeRef:  &storage.RuntimeRef{Type: storage.RuntimeACP, Cwd: copyDir},
 		WorkspaceID: storage.LocalWorkspaceID,
 		SourceType:  "app_remix",
 		SourceID:    app.ID,
 	})
 	if err != nil {
-		_ = os.RemoveAll(remixDir)
-		return RemixResult{}, err
+		_ = os.RemoveAll(copyDir)
+		return ThreadCopy{}, err
 	}
 	paths := make([]string, 0, len(ver.Files))
 	for _, f := range ver.Files {
 		paths = append(paths, f.Path)
 	}
-	return RemixResult{
+	return ThreadCopy{
 		Thread:        session,
 		RunID:         session.ID,
 		SourceAppID:   app.ID,

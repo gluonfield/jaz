@@ -33,7 +33,7 @@ func (s *Store) ListBoardTiles(ctx context.Context, boardID string) ([]storage.B
 	for _, r := range rows {
 		tile := storage.BoardTile{
 			App: appFromRow(
-				r.ID, r.WorkspaceID, r.SourceThreadID, r.Title, r.Description,
+				r.ID, r.WorkspaceID, r.SourceThreadID, r.SourceKey, r.Title, r.Description,
 				r.IconJson, r.Kind, r.Visibility, r.CurrentVersion, r.Status,
 				r.CreatedAtMs, r.UpdatedAtMs, r.LoopID, r.BundleSha256, r.EntryPath,
 				r.CapabilitiesJson, r.AllowedToolsJson,

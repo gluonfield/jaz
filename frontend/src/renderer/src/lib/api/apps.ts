@@ -49,6 +49,8 @@ export interface JazApp {
   owner_email?: string
   space_id?: string | null
   source_thread_id?: string
+  // What the app was saved from in its source thread: a thread holds one app for each.
+  source_key?: string
   // The loop that publishes this app onto its boards.
   loop_id?: string
   title: string
@@ -72,6 +74,11 @@ export interface JazApp {
 export type BundledApp = JazApp & { kind: BundleKind }
 
 export const hasBundle = (app: JazApp): app is BundledApp => app.kind !== 'board'
+
+// What deleting an app loses, asked before it goes. Deleting a board keeps what was on it.
+export const appDeleteWarning = (app: JazApp) => hasBundle(app)
+  ? `Delete "${app.title}" and all its stored data?`
+  : `Delete board "${app.title}"? Its apps are kept. A loop on no other board stops publishing until you add it to one.`
 
 export const APP_KIND_LABEL: Record<BundleKind, string> = { artifact: 'Interactive', document: 'Document' }
 
@@ -166,7 +173,8 @@ export interface OrgAppPolicy {
   updated_at?: string
 }
 
-export interface AppRemixResult {
+// A new thread holding a copy of an app's files to edit.
+export interface AppThreadCopy {
   thread: { id: string; title?: string }
   run_id: string
   source_app_id: string
@@ -251,6 +259,7 @@ export const orgAppPolicyQuery = queryOptions({
 
 export interface AppBundleInput {
   source_thread_id?: string
+  source_key: string
   // The loop that publishes this app onto its boards.
   loop_id?: string
   title: string
@@ -271,10 +280,18 @@ export async function saveAppDraft(draft: PendingAppDraft): Promise<BundledApp> 
   return (await saved).app
 }
 
+// The app a thread already saved from the document or artifact sourceKey names.
+export function savedApp(apps: JazApp[], threadId: string | undefined, sourceKey: string): JazApp | undefined {
+  return apps.find((app) => app.source_key === sourceKey && (app.source_thread_id ?? '') === (threadId ?? ''))
+}
+
 // Saves an artifact or document as a private app in one request, with its own
-// sandboxed storage and nothing that needs approval.
-export async function saveApp(input: AppBundleInput): Promise<BundledApp> {
-  return (await post<{ app: BundledApp }>('/v1/apps', { ...input, capabilities: ['storage:personal'] })).app
+// sandboxed storage and nothing that needs approval. appId is the app its
+// source is already saved as, which gets the next version.
+export async function saveApp(input: AppBundleInput, appId?: string): Promise<BundledApp> {
+  const body = { ...input, capabilities: ['storage:personal'] }
+  const saved = appId ? put<{ app: BundledApp }>(`/v1/apps/${encodeURIComponent(appId)}`, body) : post<{ app: BundledApp }>('/v1/apps', body)
+  return (await saved).app
 }
 
 export function patchApp(
@@ -300,11 +317,11 @@ export function rollbackApp(id: string, version: number): Promise<{ app: JazApp;
   return post<{ app: JazApp; version: AppVersion }>(`/v1/apps/${encodeURIComponent(id)}/rollback`, { version })
 }
 
-export function remixApp(
+export function copyAppToThread(
   id: string,
   input: { title?: string; space_id?: string | null } = {},
-): Promise<AppRemixResult> {
-  return post<AppRemixResult>(`/v1/apps/${encodeURIComponent(id)}/remix`, input)
+): Promise<AppThreadCopy> {
+  return post<AppThreadCopy>(`/v1/apps/${encodeURIComponent(id)}/remix`, input)
 }
 
 export function issueAppTicket(id: string, version?: number): Promise<AppTicketResponse> {

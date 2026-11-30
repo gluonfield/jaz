@@ -57,7 +57,7 @@ func rawJSONOrNil(raw string) json.RawMessage {
 }
 
 func appFromRow(
-	id, workspaceID, sourceThreadID, title, description, iconJSON, kind, visibility string,
+	id, workspaceID, sourceThreadID, sourceKey, title, description, iconJSON, kind, visibility string,
 	currentVersion int64, status string, createdAtMs, updatedAtMs int64, loopID string,
 	bundleSHA, entryPath, capsJSON, toolsJSON string,
 ) storage.App {
@@ -67,6 +67,7 @@ func appFromRow(
 		WorkspaceID:    firstNonEmpty(workspaceID, storage.LocalWorkspaceID),
 		OwnerUserID:    storage.AppKVLocalOwnerID,
 		SourceThreadID: sourceThreadID,
+		SourceKey:      sourceKey,
 		Title:          title,
 		Description:    description,
 		IconJSON:       rawJSONOrNil(iconJSON),
@@ -302,6 +303,7 @@ func (s *Store) PublishAppFromDraft(ctx context.Context, params storage.PublishA
 			ID:             params.AppID,
 			WorkspaceID:    ws,
 			SourceThreadID: draftRow.SourceThreadID,
+			SourceKey:      params.SourceKey,
 			Title:          title,
 			Description:    desc,
 			IconJson:       draftRow.IconJson,
@@ -374,7 +376,7 @@ func (s *Store) PublishAppFromDraft(ctx context.Context, params storage.PublishA
 		return storage.App{}, storage.AppVersion{}, err
 	}
 	return appFromRow(
-		appRow.ID, appRow.WorkspaceID, appRow.SourceThreadID, appRow.Title, appRow.Description,
+		appRow.ID, appRow.WorkspaceID, appRow.SourceThreadID, appRow.SourceKey, appRow.Title, appRow.Description,
 		appRow.IconJson, appRow.Kind, appRow.Visibility, appRow.CurrentVersion, appRow.Status,
 		appRow.CreatedAtMs, appRow.UpdatedAtMs, appRow.LoopID, appRow.BundleSha256, appRow.EntryPath,
 		appRow.CapabilitiesJson, appRow.AllowedToolsJson,
@@ -394,7 +396,7 @@ func (s *Store) ListApps(ctx context.Context, workspaceID string, filter storage
 	out := make([]storage.App, 0, len(rows))
 	for _, r := range rows {
 		out = append(out, appFromRow(
-			r.ID, r.WorkspaceID, r.SourceThreadID, r.Title, r.Description,
+			r.ID, r.WorkspaceID, r.SourceThreadID, r.SourceKey, r.Title, r.Description,
 			r.IconJson, r.Kind, r.Visibility, r.CurrentVersion, r.Status,
 			r.CreatedAtMs, r.UpdatedAtMs, r.LoopID, r.BundleSha256, r.EntryPath,
 			r.CapabilitiesJson, r.AllowedToolsJson,
@@ -412,7 +414,7 @@ func (s *Store) GetApp(ctx context.Context, appID string) (storage.App, error) {
 		return storage.App{}, err
 	}
 	return appFromRow(
-		r.ID, r.WorkspaceID, r.SourceThreadID, r.Title, r.Description,
+		r.ID, r.WorkspaceID, r.SourceThreadID, r.SourceKey, r.Title, r.Description,
 		r.IconJson, r.Kind, r.Visibility, r.CurrentVersion, r.Status,
 		r.CreatedAtMs, r.UpdatedAtMs, r.LoopID, r.BundleSha256, r.EntryPath,
 		r.CapabilitiesJson, r.AllowedToolsJson,
@@ -421,6 +423,21 @@ func (s *Store) GetApp(ctx context.Context, appID string) (storage.App, error) {
 
 func (s *Store) GetAppByLoop(ctx context.Context, loopID string) (storage.App, error) {
 	id, err := appsdb.New(s.db).GetAppIDByLoop(ctx, loopID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return storage.App{}, storage.ErrAppNotFound
+	}
+	if err != nil {
+		return storage.App{}, err
+	}
+	return s.GetApp(ctx, id)
+}
+
+func (s *Store) GetAppBySource(ctx context.Context, workspaceID, sourceThreadID, sourceKey string) (storage.App, error) {
+	id, err := appsdb.New(s.db).GetAppIDBySource(ctx, appsdb.GetAppIDBySourceParams{
+		WorkspaceID:    workspaceID,
+		SourceThreadID: sourceThreadID,
+		SourceKey:      sourceKey,
+	})
 	if errors.Is(err, sql.ErrNoRows) {
 		return storage.App{}, storage.ErrAppNotFound
 	}

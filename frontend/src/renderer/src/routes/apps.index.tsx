@@ -22,8 +22,8 @@ import { useToast } from '@/components/ui/toast'
 import {
   APP_KIND_LABEL,
   appsQuery,
+  copyAppToThread,
   hasBundle,
-  remixApp,
   type BundleKind,
   type BundledApp,
   type JazApp,
@@ -53,7 +53,7 @@ const KINDS: { value: KindFilter; label: string }[] = [
 ]
 
 const EMPTY: Record<AppsTab, { title: string; text: string }> = {
-  mine: { title: 'No apps yet', text: 'Publish an artifact or document from a chat.' },
+  mine: { title: 'No apps yet', text: 'Save an artifact or document as an app from a chat.' },
   team: { title: 'Nothing shared yet', text: 'Apps shared with your team or a space appear here.' },
   desktop: { title: 'No installed apps', text: 'Install an app to give it its own window and icon.' },
   connected: { title: 'No connected apps', text: 'Apps from your connected MCP servers appear here.' },
@@ -92,15 +92,15 @@ function AppsLibraryPage() {
 
   const deleteAction = useDeleteApp()
 
-  const remixMutation = useMutation({
-    mutationFn: (id: string) => remixApp(id),
+  const copyMutation = useMutation({
+    mutationFn: (id: string) => copyAppToThread(id),
     onSuccess: (res) => {
-      toast('Remixed into a new thread')
+      toast('Opened a copy in a new chat')
       if (res.thread?.id) {
         void navigate({ to: '/sessions/$sessionId', params: { sessionId: res.thread.id } })
       }
     },
-    onError: (err) => toast(err instanceof Error ? err.message : 'Could not remix app', 'danger'),
+    onError: (err) => toast(err instanceof Error ? err.message : 'Could not open a copy', 'danger'),
   })
 
   const needle = search.trim().toLowerCase()
@@ -114,7 +114,7 @@ function AppsLibraryPage() {
     [allApps.data, desktop.records, kind, needle, tab],
   )
 
-  // A board has a window of its own and nothing to install, remix or permit.
+  // A board has a window of its own and nothing to install, copy or permit.
   const boardActions = (board: JazApp): MenuAction[] => [
     { label: 'Open in window', onSelect: () => popOutBoard(board.id) },
     { label: cloud.active ? 'Share' : 'Manage', onSelect: () => setShareApp(board) },
@@ -124,7 +124,7 @@ function AppsLibraryPage() {
   const appActions = (app: BundledApp): MenuAction[] => [
     ...[desktop.primary(app)].filter((action) => action !== null),
     { label: cloud.active ? 'Share' : 'Manage', onSelect: () => setShareApp(app) },
-    ...(isViewer ? [] : [{ label: 'Remix in a new chat', onSelect: () => remixMutation.mutate(app.id) }]),
+    ...(isViewer ? [] : [{ label: 'Edit a copy in a new chat', onSelect: () => copyMutation.mutate(app.id) }]),
     ...desktop.actions(app),
     ...deleteAction(app),
   ]

@@ -69,7 +69,7 @@ func AddMCPTools(server *mcpsdk.Server, svc *Service, sessions sessionLoader) {
 		if err != nil {
 			return nil, nil, err
 		}
-		app, _, _, err := svc.PublishBundle(ctx, bundle, args.TargetAppID, sessionID)
+		app, _, _, err := svc.PublishBundle(ctx, bundle, args.TargetAppID, sessionID, "")
 		if errors.Is(err, storage.ErrAppApprovalRequired) {
 			return stageForApproval(ctx, svc, bundle, args.TargetAppID, sessionID)
 		}

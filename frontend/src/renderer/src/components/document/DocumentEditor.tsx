@@ -2,9 +2,9 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import type { EditorView } from '@tiptap/pm/view'
 import { EditorContent, ReactNodeViewRenderer, useEditor } from '@tiptap/react'
-import { FileText, Share2, X } from 'lucide-react'
+import { FileText, X } from 'lucide-react'
 import { useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { useSaveApp } from '@/components/apps/useSaveApp'
+import { SaveAsApp } from '@/components/apps/SaveAsApp'
 import { FileReaderLinkProvider, usePreviewLink } from '@/components/session/MessageMarkdown'
 import { SidePanelCloseGuard } from '@/components/session/SidePanelState'
 import { FileActions } from '@/components/session/FileActions'
@@ -17,6 +17,7 @@ import { SAVE_LABEL, useDocumentSave, type DocumentVersion } from '@/lib/hooks/u
 import { headingAnchors, markdownDocumentTitle } from '@/lib/markdownDocuments'
 import { isPlainClick, markdownLinkTarget } from '@/lib/markdownLinks'
 import { useFileLocation } from '@/lib/hooks/useFileLocation'
+import { savedMarkdown } from '@/lib/savedMarkdown'
 import type { FileLocation, FileReference } from '@shared/fileReader'
 import { documentKit } from './documentKit'
 import { DocumentToolbar } from './DocumentToolbar'
@@ -70,7 +71,6 @@ export function DocumentEditor({
   const navigate = useNavigate()
   const openPreview = usePreviewLink()
   const toast = useToast()
-  const saveApp = useSaveApp()
   const runId = effectiveCloudRunId(sessionId, cloudRunId)
   const readOnly = Boolean(runId) || Boolean(file.read_only)
   const query = sessionFileQuery(sessionId, path, runId)
@@ -166,22 +166,11 @@ export function DocumentEditor({
             {state === 'failed' ? <Button size="sm" variant="ghost" onClick={() => void save()}>Retry</Button> : null}
           </>
         )}
-        <Button
-          size="sm"
-          variant="ghost"
-          disabled={saveApp.isPending}
-          onClick={() => saveApp.mutate({
-            title: markdownDocumentTitle(file.content ?? '', path),
-            kind: 'document',
-            entry: 'index.md',
-            markdown: file.content ?? '',
-            source_thread_id: sessionId,
-          })}
-          title="Save document to Apps"
-        >
-          <Share2 size={12} />
-          Publish
-        </Button>
+        <SaveAsApp threadId={sessionId} sourceKey={file.path} bundle={() => {
+          const source = file.content ?? ''
+          const markdown = editor ? savedMarkdown(editor, source) : source
+          return { title: markdownDocumentTitle(markdown, path), kind: 'document', entry: 'index.md', markdown }
+        }} />
         <FileActions sessionId={sessionId} cloudRunId={runId} path={file.path} beforeDownload={readOnly ? undefined : async () => !(await unsaved())} />
       </DocumentHeader>
       {state === 'conflict' ? (

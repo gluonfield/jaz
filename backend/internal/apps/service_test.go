@@ -14,6 +14,7 @@ import (
 	"github.com/wins/jaz/backend/internal/provider"
 	"github.com/wins/jaz/backend/internal/storage"
 	"github.com/wins/jaz/backend/internal/storage/sqlite"
+	"golang.org/x/sync/errgroup"
 )
 
 type fakeProvider struct {
@@ -136,15 +137,15 @@ func TestLocalAppsLifecycleKVTicketsAndAI(t *testing.T) {
 		t.Fatalf("CallTool allowed failed: tool=%q err=%v", tools.lastTool, err)
 	}
 
-	// Remix creates a new thread with bundle files and zero KV copied.
-	remix, err := svc.RemixApp(ctx, app.ID, "")
+	// A copy opens in a new thread with the bundle files and none of the KV.
+	threadCopy, err := svc.CopyToThread(ctx, app.ID, "")
 	if err != nil {
-		t.Fatalf("RemixApp: %v", err)
+		t.Fatalf("CopyToThread: %v", err)
 	}
-	if remix.Thread.RuntimeRef == nil || remix.Thread.RuntimeRef.Cwd == "" || len(remix.HydratedFiles) < 2 {
-		t.Fatalf("unexpected remix: %+v", remix)
+	if threadCopy.Thread.RuntimeRef == nil || threadCopy.Thread.RuntimeRef.Cwd == "" || len(threadCopy.HydratedFiles) < 2 {
+		t.Fatalf("unexpected copy: %+v", threadCopy)
 	}
-	if _, err := os.Stat(filepath.Join(remix.Thread.RuntimeRef.Cwd, "index.html")); err != nil {
+	if _, err := os.Stat(filepath.Join(threadCopy.Thread.RuntimeRef.Cwd, "index.html")); err != nil {
 		t.Fatalf("expected hydrated index.html: %v", err)
 	}
 
@@ -192,5 +193,85 @@ func TestBoardIsAnAppThatHoldsNoBundle(t *testing.T) {
 	}
 	if _, _, err := svc.GetApp(ctx, board.ID); !errors.Is(err, storage.ErrAppNotFound) {
 		t.Fatalf("deleted board: %v", err)
+	}
+}
+
+func TestSavingTheSameSourceKeepsOneApp(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	store, err := sqlite.New(root)
+	if err != nil {
+		t.Fatalf("sqlite.New: %v", err)
+	}
+	defer store.Close()
+	svc := apps.NewService(store, store, nil, nil, root, root)
+
+	document := func(markdown string) appbundle.Bundle {
+		bundle, err := appbundle.PackFiles(appbundle.Manifest{
+			Format: appbundle.Format,
+			Title:  "Report",
+			Kind:   appbundle.KindDocument,
+			Entry:  "index.md",
+		}, map[string][]byte{"index.md": []byte(markdown)})
+		if err != nil {
+			t.Fatalf("PackFiles: %v", err)
+		}
+		return bundle
+	}
+	library := func() []storage.App {
+		listed, err := svc.ListApps(ctx, storage.AppListFilter{Kind: storage.AppKindDocument})
+		if err != nil {
+			t.Fatalf("ListApps: %v", err)
+		}
+		return listed
+	}
+
+	const savers = 8
+	ids := make(chan string, savers)
+	var group errgroup.Group
+	for range savers {
+		group.Go(func() error {
+			app, _, _, err := svc.PublishBundle(ctx, document("# Report"), "", "thread", "docs/report.md")
+			ids <- app.ID
+			return err
+		})
+	}
+	if err := group.Wait(); err != nil {
+		t.Fatalf("saving at once: %v", err)
+	}
+	close(ids)
+	saved := library()
+	if len(saved) != 1 || saved[0].CurrentVersion != 1 || saved[0].SourceKey != "docs/report.md" {
+		t.Fatalf("saving one document %d times at once: %+v", savers, saved)
+	}
+	for id := range ids {
+		if id != saved[0].ID {
+			t.Fatalf("a save returned app %s, the library holds %s", id, saved[0].ID)
+		}
+	}
+
+	edited, _, isNew, err := svc.PublishBundle(ctx, document("# Report\n\nEdited."), "", "thread", "docs/report.md")
+	if err != nil || isNew || edited.ID != saved[0].ID || edited.CurrentVersion != 2 {
+		t.Fatalf("saving the edited document: %+v new=%v err=%v", edited, isNew, err)
+	}
+	unchanged, _, _, err := svc.PublishBundle(ctx, document("# Report\n\nEdited."), edited.ID, "thread", "docs/report.md")
+	if err != nil || unchanged.CurrentVersion != 2 {
+		t.Fatalf("saving an app's own content again: %+v err=%v", unchanged, err)
+	}
+	for _, other := range [][2]string{{"thread", "docs/other.md"}, {"other-thread", "docs/report.md"}} {
+		if _, _, isNew, err := svc.PublishBundle(ctx, document("# Report"), "", other[0], other[1]); err != nil || !isNew {
+			t.Fatalf("saving %v: new=%v err=%v", other, isNew, err)
+		}
+	}
+	if len(library()) != 3 {
+		t.Fatalf("another document and another thread each keep their own app: %+v", library())
+	}
+
+	if err := svc.DeleteApp(ctx, edited.ID); err != nil {
+		t.Fatalf("DeleteApp: %v", err)
+	}
+	again, _, isNew, err := svc.PublishBundle(ctx, document("# Report"), "", "thread", "docs/report.md")
+	if err != nil || !isNew || again.ID == edited.ID || again.CurrentVersion != 1 || len(library()) != 3 {
+		t.Fatalf("saving a removed document again: %+v new=%v err=%v", again, isNew, err)
 	}
 }

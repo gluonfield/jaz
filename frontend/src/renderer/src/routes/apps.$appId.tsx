@@ -13,7 +13,7 @@ import { EmptyState } from '@/components/ui/EmptyState'
 import { IconButton } from '@/components/ui/IconButton'
 import { ActionMenu, type MenuAction } from '@/components/ui/ActionMenu'
 import { useToast } from '@/components/ui/toast'
-import { appDetailQuery, detailApp, hasBundle, remixApp, type BundledApp } from '@/lib/api/apps'
+import { appDetailQuery, copyAppToThread, detailApp, hasBundle, type BundledApp } from '@/lib/api/apps'
 import { clientRuntime } from '@/lib/clientRuntime'
 import { useCloudSession, useIsCloudViewer } from '@/lib/cloudSession'
 import { desktopApps } from '@/lib/desktopApps'
@@ -75,10 +75,10 @@ function PublishedAppPage({ app }: { app: BundledApp }) {
     if (isStandaloneWindow) document.title = app.title
   }, [isStandaloneWindow, app.title])
 
-  const remixMutation = useMutation({
-    mutationFn: () => remixApp(app.id),
+  const copyMutation = useMutation({
+    mutationFn: () => copyAppToThread(app.id),
     onSuccess: (res) => {
-      toast('Remixed into a new thread')
+      toast('Opened a copy in a new chat')
       if (res.thread?.id) {
         if (isStandaloneWindow) {
           clientRuntime.openInMain?.(`/sessions/${res.thread.id}`)
@@ -87,7 +87,7 @@ function PublishedAppPage({ app }: { app: BundledApp }) {
         }
       }
     },
-    onError: (err) => toast(err instanceof Error ? err.message : 'Could not remix app', 'danger'),
+    onError: (err) => toast(err instanceof Error ? err.message : 'Could not open a copy', 'danger'),
   })
 
   const deleteAction = useDeleteApp(() => void navigate({ to: '/apps' }))
@@ -102,7 +102,7 @@ function PublishedAppPage({ app }: { app: BundledApp }) {
 
   const paused = installed?.permissionsPaused ?? false
   const actions: MenuAction[] = [
-    ...(isViewer ? [] : [{ label: 'Remix in a new chat', onSelect: () => remixMutation.mutate() }]),
+    ...(isViewer ? [] : [{ label: 'Edit a copy in a new chat', onSelect: () => copyMutation.mutate() }]),
     ...desktop.actions(app),
     ...(isStandaloneWindow ? [] : deleteAction(app)),
   ]

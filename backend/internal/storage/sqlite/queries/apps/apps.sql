@@ -66,7 +66,7 @@ WHERE id = sqlc.arg(id)
 
 -- name: GetApp :one
 SELECT
-  a.id, a.workspace_id, a.source_thread_id, a.title, a.description,
+  a.id, a.workspace_id, a.source_thread_id, a.source_key, a.title, a.description,
   a.icon_json, a.kind, a.visibility, a.current_version, a.status,
   a.created_at_ms, a.updated_at_ms,
   CAST(COALESCE(la.loop_id, '') AS TEXT) AS loop_id,
@@ -87,6 +87,14 @@ FROM loop_apps la
 JOIN apps a ON a.id = la.app_id AND a.status = 'active'
 WHERE la.loop_id = sqlc.arg(loop_id);
 
+-- name: GetAppIDBySource :one
+SELECT id
+FROM apps
+WHERE workspace_id = sqlc.arg(workspace_id)
+  AND source_thread_id = sqlc.arg(source_thread_id)
+  AND source_key = sqlc.arg(source_key)
+  AND status = 'active';
+
 -- name: GetAppVersionMax :one
 SELECT current_version, status
 FROM apps
@@ -100,7 +108,7 @@ WHERE app_id = sqlc.arg(app_id);
 
 -- name: ListApps :many
 SELECT
-  a.id, a.workspace_id, a.source_thread_id, a.title, a.description,
+  a.id, a.workspace_id, a.source_thread_id, a.source_key, a.title, a.description,
   a.icon_json, a.kind, a.visibility, a.current_version, a.status,
   a.created_at_ms, a.updated_at_ms,
   CAST(COALESCE(la.loop_id, '') AS TEXT) AS loop_id,
@@ -121,10 +129,10 @@ ORDER BY a.updated_at_ms DESC, a.id ASC;
 
 -- name: InsertApp :exec
 INSERT INTO apps (
-  id, workspace_id, source_thread_id, title, description, icon_json,
+  id, workspace_id, source_thread_id, source_key, title, description, icon_json,
   kind, visibility, current_version, status, created_at_ms, updated_at_ms
 ) VALUES (
-  sqlc.arg(id), sqlc.arg(workspace_id), sqlc.arg(source_thread_id),
+  sqlc.arg(id), sqlc.arg(workspace_id), sqlc.arg(source_thread_id), sqlc.arg(source_key),
   sqlc.arg(title), sqlc.arg(description), sqlc.arg(icon_json),
   sqlc.arg(kind), sqlc.arg(visibility), sqlc.arg(current_version),
   'active', sqlc.arg(created_at_ms), sqlc.arg(updated_at_ms)

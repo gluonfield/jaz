@@ -1,13 +1,13 @@
-import { PanelRight, Share2 } from 'lucide-react'
+import { PanelRight } from 'lucide-react'
 import { memo, use, useCallback, useMemo } from 'react'
-import { useSaveApp } from '@/components/apps/useSaveApp'
+import { SaveAsApp } from '@/components/apps/SaveAsApp'
 import { ArtifactFrame } from '@/components/artifacts/ArtifactFrame'
 import { IconButton } from '@/components/ui/IconButton'
 import { ArtifactPanelContext } from '@/lib/artifactPanel'
 import { useFileLinks } from '@/lib/fileLinks'
 import { resolveFileLink } from '@shared/fileReader'
 import type { ArtifactEvent } from '@/lib/api/types'
-import { artifactErrorForDisplay, artifactInputFromEvent, artifactToolError, parseArtifactToolArgs, type AgentState, type ResolvedAsset } from '@/lib/artifacts'
+import { artifactErrorForDisplay, artifactInputFromEvent, artifactSourceKey, artifactToolError, parseArtifactToolArgs, type AgentState, type ResolvedAsset } from '@/lib/artifacts'
 
 export const ArtifactBlock = memo(function ArtifactBlock({ artifact, args, result, pending = false, data = artifact?.data, agentState, viewState, pluginView = false, assetOrigin, onSendPrompt, onOpenFile, onOpenView, onViewState, onResolveAsset }: {
   artifact?: ArtifactEvent
@@ -27,7 +27,6 @@ export const ArtifactBlock = memo(function ArtifactBlock({ artifact, args, resul
 }) {
   const files = useFileLinks()
   const panel = use(ArtifactPanelContext)
-  const saveApp = useSaveApp(panel?.openPublishedApp)
   const openLink = useCallback((href: string) => {
     if (onOpenFile) return onOpenFile(href)
     if (!files) return false
@@ -50,9 +49,7 @@ export const ArtifactBlock = memo(function ArtifactBlock({ artifact, args, resul
       {canPublish ? (
         <div className="flex h-8 items-center gap-0.5">
           <span className="min-w-0 flex-1 truncate text-[12.5px] text-ink-3">{input.title}</span>
-          <IconButton size="sm" aria-label="Save as app" title="Save as app" disabled={saveApp.isPending} onClick={() => saveApp.mutate({ title: input.title, kind: 'artifact', html: input.code, source_thread_id: files?.sessionId })}>
-            <Share2 size={14} />
-          </IconButton>
+          <SaveAsApp compact threadId={files?.sessionId} sourceKey={artifactSourceKey(input)} bundle={() => ({ title: input.title, kind: 'artifact', html: input.code })} onSaved={panel?.openPublishedApp} />
           {panel ? (
             <IconButton size="sm" aria-label="Open in side panel" title="Open in side panel" onClick={() => panel.openArtifact(input)}>
               <PanelRight size={14} />

@@ -167,7 +167,7 @@ export function AddTileModal({
           </p>
         ) : !hasApps ? (
           <p className="py-6 text-center text-[13px] text-ink-3">
-            No published apps available to pin yet. Publish any artifact or document first.
+            No apps to pin yet. Save an artifact or document as an app first.
           </p>
         ) : (
           <div className={searchable ? 'min-h-72' : undefined}>

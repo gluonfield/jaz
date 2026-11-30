@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
-import { FileText, LoaderCircle, Share2, X } from 'lucide-react'
+import { FileText, LoaderCircle, X } from 'lucide-react'
 import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
-import { useSaveApp } from '@/components/apps/useSaveApp'
+import { SaveAsApp } from '@/components/apps/SaveAsApp'
 import { HighlightedCodeLine, useSyntaxHighlightedLines } from '@/components/session/HighlightedCode'
 import { DocumentEditor, DocumentHeader, isEditableDocument } from '@/components/document/DocumentEditor'
 import { FileReaderLinkProvider, RenderedMarkdown } from '@/components/session/MessageMarkdown'
@@ -66,21 +66,16 @@ export const FileReaderPanel = memo(function FileReaderPanel({
   const health = useQuery({ ...healthQuery, enabled: visible && Boolean(filePath) && !runId })
   const [draft, setDraft] = useState(filePath)
   const [inputError, setInputError] = useState('')
-  const saveApp = useSaveApp()
-  const isHtmlOrSvg = /\.(html?|svg)$/i.test(filePath)
   const content = file.data?.binary ? undefined : file.data?.content
-  const canPublish = (markdown || isHtmlOrSvg) && content !== undefined && !saveApp.isPending
-  const publish = () => {
-    if (content === undefined) return
-    saveApp.mutate({
+  const saveAsApp = file.data && content !== undefined && (markdown || /\.(html?|svg)$/i.test(filePath)) ? (
+    <SaveAsApp threadId={sessionId} sourceKey={file.data.path} bundle={() => ({
       title: markdown ? markdownDocumentTitle(content, filePath) : (filePath.split(/[\\/]/).at(-1) ?? 'App'),
       kind: markdown ? 'document' : 'artifact',
       entry: markdown ? 'index.md' : filePath.toLowerCase().endsWith('.svg') ? 'index.svg' : 'index.html',
       markdown: markdown ? content : undefined,
       html: markdown ? undefined : content,
-      source_thread_id: sessionId,
-    })
-  }
+    })} />
+  ) : null
 
   useEffect(() => {
     setDraft(filePath)
@@ -104,12 +99,7 @@ export const FileReaderPanel = memo(function FileReaderPanel({
     <div className="flex h-full min-h-0 flex-col">
       {markdown ? (
         <DocumentHeader title={markdownDocumentTitle(file.data?.content ?? '', filePath)} onClose={onClose}>
-          {canPublish ? (
-            <Button size="sm" variant="ghost" onClick={publish} title="Save to Apps">
-              <Share2 size={12} />
-              Publish
-            </Button>
-          ) : null}
+          {saveAsApp}
           <FileActions sessionId={sessionId} cloudRunId={runId} path={filePath} />
         </DocumentHeader>
       ) : <form
@@ -127,12 +117,7 @@ export const FileReaderPanel = memo(function FileReaderPanel({
           spellCheck={false}
           className="min-w-0 flex-1 bg-transparent font-mono text-[12px] text-ink outline-none placeholder:text-ink-3"
         />
-        {canPublish ? (
-          <Button size="sm" variant="ghost" type="button" onClick={publish} title="Save to Apps">
-            <Share2 size={12} />
-            Publish
-          </Button>
-        ) : null}
+        {saveAsApp}
         {filePath ? <FileActions sessionId={sessionId} cloudRunId={runId} path={filePath} /> : null}
         <IconButton size="sm" aria-label="Close file" onClick={onClose}><X size={16} /></IconButton>
       </form>}

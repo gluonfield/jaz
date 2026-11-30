@@ -6,6 +6,14 @@ export interface ArtifactInput {
   loadingMessages: string[]
 }
 
+export function artifactSourceKey({ title, code }: ArtifactInput): string {
+  let hash = 0
+  for (let index = 0; index < code.length; index++) {
+    hash = (hash * 31 + code.charCodeAt(index)) | 0
+  }
+  return `artifact:${title}:${hash}`
+}
+
 export interface ResolvedAsset {
   url: string
   size: number

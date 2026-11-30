@@ -6,6 +6,7 @@ import type { BrowserAnnotation } from '@/lib/messageContext'
 import type { ProviderSubagentView } from '@/lib/providerSubagents'
 import { MCPAppFrame } from '@/components/apps/MCPAppFrame'
 import { PublishedAppPanel } from '@/components/apps/PublishedAppPanel'
+import { SaveAsApp } from '@/components/apps/SaveAsApp'
 import { ArtifactFrame } from '@/components/artifacts/ArtifactFrame'
 import { EnvironmentEditor } from '@/components/environments/EnvironmentEditor'
 import { ViewPanel } from '@/components/session/ViewPanel'
@@ -129,6 +130,9 @@ export function SidePanel({
                 <MCPAppFrame app={tab.app} file={tab.file} call={tab.call} active={visible} />
               ) : tab.kind === 'artifact' ? (
                 <div className="scrollbar-quiet h-full overflow-auto px-4 pb-4">
+                  <div className="flex justify-end py-1">
+                    <SaveAsApp threadId={session.id} sourceKey={tab.id} bundle={() => ({ title: tab.artifact.title, kind: 'artifact', html: tab.artifact.code })} />
+                  </div>
                   <ArtifactFrame input={tab.artifact} onSendPrompt={(text) => void onSend(text)} onOpenLink={panel.openFile} />
                 </div>
               ) : tab.kind === 'published-app' ? (

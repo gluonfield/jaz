@@ -317,7 +317,7 @@ function SpaceProjectPage() {
           ) : tab === 'apps' ? (
             (spaceApps.data ?? []).length === 0 ? (
               <p className="py-6 text-center text-[13px] text-ink-3">
-                No apps shared in this Space yet. Publish any artifact or document and choose this Space to share it with members.
+                No apps shared in this Space yet. Save an artifact or document as an app and choose this Space to share it with members.
               </p>
             ) : (
               <div className="grid gap-3 sm:grid-cols-2">

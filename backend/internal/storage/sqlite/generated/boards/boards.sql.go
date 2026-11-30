@@ -155,7 +155,7 @@ func (q *Queries) ListAppBoards(ctx context.Context, appID string) ([]string, er
 const listBoardTiles = `-- name: ListBoardTiles :many
 SELECT
   t.x, t.y, t.w, t.h, t.placed_by,
-  a.id, a.workspace_id, a.source_thread_id, a.title, a.description,
+  a.id, a.workspace_id, a.source_thread_id, a.source_key, a.title, a.description,
   a.icon_json, a.kind, a.visibility, a.current_version, a.status,
   a.created_at_ms, a.updated_at_ms,
   CAST(COALESCE(la.loop_id, '') AS TEXT) AS loop_id,
@@ -186,6 +186,7 @@ type ListBoardTilesRow struct {
 	ID                string `json:"id"`
 	WorkspaceID       string `json:"workspace_id"`
 	SourceThreadID    string `json:"source_thread_id"`
+	SourceKey         string `json:"source_key"`
 	Title             string `json:"title"`
 	Description       string `json:"description"`
 	IconJson          string `json:"icon_json"`
@@ -225,6 +226,7 @@ func (q *Queries) ListBoardTiles(ctx context.Context, boardID string) ([]ListBoa
 			&i.ID,
 			&i.WorkspaceID,
 			&i.SourceThreadID,
+			&i.SourceKey,
 			&i.Title,
 			&i.Description,
 			&i.IconJson,

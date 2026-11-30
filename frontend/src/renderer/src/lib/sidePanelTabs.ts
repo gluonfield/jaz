@@ -1,6 +1,6 @@
 import type { FileReference } from '@shared/fileReader'
 import type { PluginView, PresentationEvent, MCPAppEvent, MCPEntrypoint } from '@/lib/api/types'
-import type { ArtifactInput } from '@/lib/artifacts'
+import { artifactSourceKey, type ArtifactInput } from '@/lib/artifacts'
 import type { OpenedFile } from '@/lib/mcpAppFiles'
 
 export type PanelView = PluginView
@@ -85,11 +85,7 @@ export function sidePanelTabs(state: SidePanelTabs, action: SidePanelTabAction):
 
 // The same artifact opens the same tab, so reopening it selects that tab.
 export function artifactTab(artifact: ArtifactInput): Extract<SidePanelTab, { kind: 'artifact' }> {
-  let hash = 0
-  for (let index = 0; index < artifact.code.length; index++) {
-    hash = (hash * 31 + artifact.code.charCodeAt(index)) | 0
-  }
-  return { id: `artifact:${artifact.title}:${hash}`, kind: 'artifact', artifact }
+  return { id: artifactSourceKey(artifact), kind: 'artifact', artifact }
 }
 
 export function publishedAppTab(app: PublishedAppRef): PublishedAppTab {

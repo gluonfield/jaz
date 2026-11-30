@@ -304,6 +304,7 @@ func (h *Handler) publish(w http.ResponseWriter, r *http.Request, requestedID st
 	}
 	var body struct {
 		createDraftBody
+		SourceKey    string `json:"source_key"`
 		DraftID      string `json:"draft_id"`
 		BundleSHA256 string `json:"bundle_sha256"`
 		Visibility   string `json:"visibility"`
@@ -337,7 +338,7 @@ func (h *Handler) publish(w http.ResponseWriter, r *http.Request, requestedID st
 		if targetID == "new" {
 			targetID = ""
 		}
-		app, ver, isNew, err = h.service.PublishBundle(r.Context(), bundle, targetID, strings.TrimSpace(body.SourceThreadID))
+		app, ver, isNew, err = h.service.PublishBundle(r.Context(), bundle, targetID, strings.TrimSpace(body.SourceThreadID), strings.TrimSpace(body.SourceKey))
 	} else {
 		app, ver, isNew, err = h.service.PublishFromDraft(r.Context(), appscore.PublishInput{
 			RequestedID:  requestedID,
@@ -459,7 +460,7 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 	httpapi.WriteJSON(w, http.StatusOK, map[string]any{"deleted": true, "id": appID})
 }
 
-func (h *Handler) Remix(w http.ResponseWriter, r *http.Request) {
+func (h *Handler) CopyToThread(w http.ResponseWriter, r *http.Request) {
 	if h.proxyCloud(w, r) {
 		return
 	}
@@ -472,7 +473,7 @@ func (h *Handler) Remix(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	res, err := h.service.RemixApp(r.Context(), strings.TrimSpace(r.PathValue("id")), body.Title)
+	res, err := h.service.CopyToThread(r.Context(), strings.TrimSpace(r.PathValue("id")), body.Title)
 	if err != nil {
 		writeAppError(w, err)
 		return

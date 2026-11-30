@@ -86,7 +86,7 @@ func (q *Queries) DeleteAppRow(ctx context.Context, id string) error {
 
 const getApp = `-- name: GetApp :one
 SELECT
-  a.id, a.workspace_id, a.source_thread_id, a.title, a.description,
+  a.id, a.workspace_id, a.source_thread_id, a.source_key, a.title, a.description,
   a.icon_json, a.kind, a.visibility, a.current_version, a.status,
   a.created_at_ms, a.updated_at_ms,
   CAST(COALESCE(la.loop_id, '') AS TEXT) AS loop_id,
@@ -106,6 +106,7 @@ type GetAppRow struct {
 	ID               string `json:"id"`
 	WorkspaceID      string `json:"workspace_id"`
 	SourceThreadID   string `json:"source_thread_id"`
+	SourceKey        string `json:"source_key"`
 	Title            string `json:"title"`
 	Description      string `json:"description"`
 	IconJson         string `json:"icon_json"`
@@ -129,6 +130,7 @@ func (q *Queries) GetApp(ctx context.Context, id string) (GetAppRow, error) {
 		&i.ID,
 		&i.WorkspaceID,
 		&i.SourceThreadID,
+		&i.SourceKey,
 		&i.Title,
 		&i.Description,
 		&i.IconJson,
@@ -201,6 +203,28 @@ func (q *Queries) GetAppIDByLoop(ctx context.Context, loopID string) (string, er
 	var app_id string
 	err := row.Scan(&app_id)
 	return app_id, err
+}
+
+const getAppIDBySource = `-- name: GetAppIDBySource :one
+SELECT id
+FROM apps
+WHERE workspace_id = ?1
+  AND source_thread_id = ?2
+  AND source_key = ?3
+  AND status = 'active'
+`
+
+type GetAppIDBySourceParams struct {
+	WorkspaceID    string `json:"workspace_id"`
+	SourceThreadID string `json:"source_thread_id"`
+	SourceKey      string `json:"source_key"`
+}
+
+func (q *Queries) GetAppIDBySource(ctx context.Context, arg GetAppIDBySourceParams) (string, error) {
+	row := q.db.QueryRowContext(ctx, getAppIDBySource, arg.WorkspaceID, arg.SourceThreadID, arg.SourceKey)
+	var id string
+	err := row.Scan(&id)
+	return id, err
 }
 
 const getAppKV = `-- name: GetAppKV :one
@@ -300,13 +324,13 @@ func (q *Queries) GetAppVersionMax(ctx context.Context, id string) (GetAppVersio
 
 const insertApp = `-- name: InsertApp :exec
 INSERT INTO apps (
-  id, workspace_id, source_thread_id, title, description, icon_json,
+  id, workspace_id, source_thread_id, source_key, title, description, icon_json,
   kind, visibility, current_version, status, created_at_ms, updated_at_ms
 ) VALUES (
-  ?1, ?2, ?3,
-  ?4, ?5, ?6,
-  ?7, ?8, ?9,
-  'active', ?10, ?11
+  ?1, ?2, ?3, ?4,
+  ?5, ?6, ?7,
+  ?8, ?9, ?10,
+  'active', ?11, ?12
 )
 `
 
@@ -314,6 +338,7 @@ type InsertAppParams struct {
 	ID             string `json:"id"`
 	WorkspaceID    string `json:"workspace_id"`
 	SourceThreadID string `json:"source_thread_id"`
+	SourceKey      string `json:"source_key"`
 	Title          string `json:"title"`
 	Description    string `json:"description"`
 	IconJson       string `json:"icon_json"`
@@ -329,6 +354,7 @@ func (q *Queries) InsertApp(ctx context.Context, arg InsertAppParams) error {
 		arg.ID,
 		arg.WorkspaceID,
 		arg.SourceThreadID,
+		arg.SourceKey,
 		arg.Title,
 		arg.Description,
 		arg.IconJson,
@@ -622,7 +648,7 @@ func (q *Queries) ListAppVersions(ctx context.Context, appID string) ([]AppVersi
 
 const listApps = `-- name: ListApps :many
 SELECT
-  a.id, a.workspace_id, a.source_thread_id, a.title, a.description,
+  a.id, a.workspace_id, a.source_thread_id, a.source_key, a.title, a.description,
   a.icon_json, a.kind, a.visibility, a.current_version, a.status,
   a.created_at_ms, a.updated_at_ms,
   CAST(COALESCE(la.loop_id, '') AS TEXT) AS loop_id,
@@ -653,6 +679,7 @@ type ListAppsRow struct {
 	ID               string `json:"id"`
 	WorkspaceID      string `json:"workspace_id"`
 	SourceThreadID   string `json:"source_thread_id"`
+	SourceKey        string `json:"source_key"`
 	Title            string `json:"title"`
 	Description      string `json:"description"`
 	IconJson         string `json:"icon_json"`
@@ -687,6 +714,7 @@ func (q *Queries) ListApps(ctx context.Context, arg ListAppsParams) ([]ListAppsR
 			&i.ID,
 			&i.WorkspaceID,
 			&i.SourceThreadID,
+			&i.SourceKey,
 			&i.Title,
 			&i.Description,
 			&i.IconJson,

@@ -104,6 +104,45 @@ func TestHTTPAppsDraftPublishTicketContentAndKV(t *testing.T) {
 	if filteredRec.Code != http.StatusOK || len(filtered.Apps) != 1 || filtered.Apps[0].ID != appID {
 		t.Fatalf("filtered list status=%d body=%s", filteredRec.Code, filteredRec.Body.String())
 	}
+	save := func(sourceKey string) (int, string) {
+		rec := httptest.NewRecorder()
+		body, err := json.Marshal(map[string]string{"title": "Plan", "markdown": "# Plan", "source_thread_id": "plan-thread", "source_key": sourceKey})
+		if err != nil {
+			t.Fatal(err)
+		}
+		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/apps", bytes.NewReader(body)))
+		var saved struct {
+			App struct {
+				ID        string `json:"id"`
+				SourceKey string `json:"source_key"`
+			} `json:"app"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &saved); err != nil || saved.App.SourceKey != "docs/plan.md" {
+			t.Fatalf("save status=%d body=%s", rec.Code, rec.Body.String())
+		}
+		return rec.Code, saved.App.ID
+	}
+	plans := func() int {
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/apps?source_thread_id=plan-thread", nil))
+		var listed struct {
+			Apps []struct{ ID string } `json:"apps"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &listed); err != nil {
+			t.Fatal(err)
+		}
+		return len(listed.Apps)
+	}
+	firstStatus, planID := save(" docs/plan.md ")
+	secondStatus, secondID := save("docs/plan.md")
+	if firstStatus != http.StatusCreated || secondStatus != http.StatusOK || secondID != planID || plans() != 1 {
+		t.Fatalf("saving a document twice: %d %s, then %d %s, %d apps", firstStatus, planID, secondStatus, secondID, plans())
+	}
+	removeRec := httptest.NewRecorder()
+	mux.ServeHTTP(removeRec, httptest.NewRequest(http.MethodDelete, "/v1/apps/"+planID, nil))
+	if removeRec.Code != http.StatusOK || plans() != 0 {
+		t.Fatalf("remove status=%d body=%s, %d apps left", removeRec.Code, removeRec.Body.String(), plans())
+	}
 	elevatedRec := httptest.NewRecorder()
 	mux.ServeHTTP(elevatedRec, httptest.NewRequest(http.MethodPost, "/v1/apps", strings.NewReader(`{"title":"Bot","html":"<p>hi</p>","capabilities":["tools:call"],"allowed_tools":["crm_search"]}`)))
 	if elevatedRec.Code != http.StatusForbidden {
