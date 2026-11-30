@@ -1,9 +1,9 @@
-import { queryOptions } from '@tanstack/react-query'
+import { queryOptions, type QueryClient } from '@tanstack/react-query'
 import { get, request } from '@/lib/api/client'
 import { cloudWorkspaceHeaders } from '@/lib/api/cloudScope'
 import type { CloudGitRepoSpec } from '@/lib/api/cloudThreadRepos'
 import type { CloudThread } from '@/lib/api/cloudThreads'
-import { DEFAULT_ENVIRONMENT_ID } from '@/lib/cloudEnvironments'
+import { confirmedPublish, DEFAULT_ENVIRONMENT_ID } from '@/lib/cloudEnvironments'
 import { keys } from '@/lib/query/keys'
 
 export const ENVIRONMENT_SETUP_SOURCE = 'cloud_environment_setup'
@@ -52,6 +52,8 @@ export interface EnvironmentPublish {
   status: 'preparing' | 'published' | 'failed'
   stage?: 'queued' | 'preparing'
   error?: string
+  snapshot_status?: 'queued' | 'preparing' | 'ready' | 'failed'
+  snapshot_error?: string
 }
 
 export interface EnvironmentTest {
@@ -122,6 +124,25 @@ export const environmentsQuery = queryOptions({
   queryFn: ({ signal }) => listEnvironments(signal),
   staleTime: 15_000,
 })
+
+export function syncPublishedEnvironment(client: QueryClient, detail: CloudEnvironmentDetail) {
+  const publish = confirmedPublish(detail)
+  if (!publish) return
+  const { queryKey } = environmentsQuery
+  const catalog = client.getQueryData(queryKey) ?? []
+  const current = catalog.find((entry) => entry.id === detail.id)
+  if (current?.published_version !== undefined && current.published_version >= publish.version) return
+
+  const { id, name, description, visibility, owner_user_id, owner_name, can_edit, disabled, repos, updated_at } = detail
+  const published: CloudEnvironment = {
+    id, name, description, visibility, owner_user_id, owner_name, can_edit, disabled, repos, updated_at,
+    published_version: publish.version, publish,
+  }
+  // Hold off older list reads so New Chat can use the confirmed publication immediately.
+  void client.cancelQueries({ queryKey, exact: true })
+  client.setQueryData(queryKey, current ? catalog.map((entry) => entry.id === id ? published : entry) : [...catalog, published])
+  void client.fetchQuery({ ...environmentsQuery, staleTime: 0 }).catch(() => {})
+}
 
 export const environmentQuery = (id: string) =>
   queryOptions({

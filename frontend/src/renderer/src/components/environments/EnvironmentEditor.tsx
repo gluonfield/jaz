@@ -1,5 +1,7 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
+import { ArrowRight } from 'lucide-react'
+import { useEffect, useEffectEvent } from 'react'
 import { ACCESS } from '@/components/cloud/access'
 import { AddGitHubRepository, RepositoryRows } from '@/components/cloud/GitHubRepoPicker'
 import { AdvancedSection, HTTPSecretsSection, VariablesSection } from '@/components/environments/EnvironmentAccess'
@@ -12,12 +14,12 @@ import { Select } from '@/components/ui/Select'
 import { SkeletonRows } from '@/components/ui/Skeleton'
 import {
   environmentQuery,
-  publishEnvironment,
-  testEnvironment,
+  environmentsQuery,
+  syncPublishedEnvironment,
   type CloudEnvironmentDetail,
   type EnvironmentVisibility,
 } from '@/lib/api/cloudEnvironments'
-import { environmentStatus, publishedAsDrafted } from '@/lib/cloudEnvironments'
+import { confirmedPublish, environmentStatus, snapshotWarming } from '@/lib/cloudEnvironments'
 import { useCloudCatalogScope } from '@/lib/cloudSession'
 
 const VISIBILITY = [
@@ -25,25 +27,75 @@ const VISIBILITY = [
   { value: 'org', label: ACCESS.team.label, description: 'All members of this workspace' },
 ]
 
-const preparing = (detail?: CloudEnvironmentDetail) =>
-  detail?.publish?.status === 'preparing' || detail?.test?.status === 'running'
+const ACTION_STATUS = { save: 'Saving draft…', test: 'Starting sandbox test…', publish: 'Publishing…' }
+const ACTION_ERROR = { save: 'Could not save the draft.', test: 'Could not start the sandbox test.', publish: 'Could not publish.' }
 
 // `agentWorking` keeps the form following the setup agent's edits to the draft.
 export function EnvironmentEditor({ environmentId, agentWorking }: { environmentId: string; agentWorking: boolean }) {
-  const { workspaceID } = useCloudCatalogScope()
+  const { account, workspaceID } = useCloudCatalogScope()
+  const queryClient = useQueryClient()
   const environment = useQuery({
     ...environmentQuery(environmentId),
-    refetchInterval: (query) => (agentWorking || preparing(query.state.data) ? 2_000 : false),
+    refetchInterval: ({ state: { data } }) =>
+      agentWorking || data?.publish?.status === 'preparing' || snapshotWarming(data?.publish) || data?.test?.status === 'running' ? 2_000 : false,
   })
-  if (environment.isPending) return <div className="p-5"><SkeletonRows count={6} /></div>
-  if (environment.isError) return <p className="p-5 text-[13px] text-danger">{environment.error.message}</p>
-  return <EnvironmentForm key={environmentId} workspaceID={workspaceID} detail={environment.data} />
+  const version = environment.data?.published_version
+  const publish = environment.data?.publish
+  const reportedVersion = publish?.status === 'published' ? publish.version : undefined
+  const { refetch } = environment
+  const syncCatalog = useEffectEvent(() => {
+    if (environment.data) syncPublishedEnvironment(queryClient, environment.data)
+  })
+  useEffect(() => {
+    // The detail response can see a completed job after it reads the environment's published version.
+    if (reportedVersion !== undefined && reportedVersion !== version) void refetch()
+    else syncCatalog()
+  }, [account, environmentId, refetch, reportedVersion, version])
+
+  if (!environment.data) {
+    return environment.isError
+      ? <p role="alert" className="p-5 text-[13px] text-danger">{environment.error.message}</p>
+      : <div className="p-5"><SkeletonRows count={6} /></div>
+  }
+  return (
+    <EnvironmentForm
+      key={`${account}:${environmentId}`}
+      workspaceID={workspaceID}
+      detail={environment.data}
+      refreshError={environment.error}
+    />
+  )
 }
 
-function EnvironmentForm({ workspaceID, detail }: { workspaceID: string; detail: CloudEnvironmentDetail }) {
+function EnvironmentForm({ workspaceID, detail, refreshError }: {
+  workspaceID: string
+  detail: CloudEnvironmentDetail
+  refreshError: Error | null
+}) {
   const navigate = useNavigate()
-  const { form, set, unsaved, pending, save, prepare } = useEnvironmentDraft(workspaceID, detail)
-  const busy = pending || preparing(detail)
+  const catalog = useQuery({ ...environmentsQuery, enabled: false })
+  const { form, set, unsaved, action } = useEnvironmentDraft(workspaceID, detail)
+  const publishing = detail.publish?.status === 'preparing'
+  const requestingPublish = action.isPending && action.variables === 'publish'
+  const publication = confirmedPublish(detail)
+  const canUse = !detail.disabled && !unsaved && publication?.revision === detail.revision
+  const availableInCatalog = publication && catalog.data?.some((environment) =>
+    environment.id === detail.id && !environment.disabled && (environment.published_version ?? 0) >= publication.version,
+  )
+  const snapshotFailed = publication?.snapshot_status === 'failed'
+  const busy = action.isPending || !detail.can_edit
+  let status = environmentStatus(detail, unsaved)
+  if (action.isPending) status = { tone: 'working', label: snapshotFailed && requestingPublish ? 'Retrying snapshot…' : ACTION_STATUS[action.variables] }
+  else if (!publishing && !unsaved && action.isSuccess && action.variables === 'save' && !canUse) status = { tone: 'ok', label: 'Draft saved' }
+  let error: string | undefined
+  if (action.isError) {
+    const prefix = action.variables === 'publish' && snapshotFailed && canUse ? 'Could not retry the snapshot.' : ACTION_ERROR[action.variables]
+    error = `${prefix} ${action.error.message}`
+  }
+  else if (detail.publish?.status === 'failed' && !requestingPublish) error = detail.publish.error || 'Sandbox preparation failed.'
+  else if (snapshotFailed && !requestingPublish) error = publication.snapshot_error || 'Snapshot preparation failed.'
+  else if (refreshError) error = `Could not refresh environment status. ${refreshError.message}`
+  else if (canUse && catalog.error) error = `Could not refresh the environments list. ${catalog.error.message}`
   const allowDomain = (domain: string) => set({
     egress: { ...form.egress, additional_allowed_domains: [...new Set([...form.egress.additional_allowed_domains, domain])] },
   })
@@ -116,19 +168,45 @@ function EnvironmentForm({ workspaceID, detail }: { workspaceID: string; detail:
           onChange={(oidc_connection_ids) => set({ oidc_connection_ids })}
         />
       </div>
-      <footer className="flex shrink-0 items-center gap-2 border-t border-border px-5 py-3">
-        <EnvironmentStatusLine status={environmentStatus(detail, unsaved)} className="flex-1 text-[12.5px] text-ink-3" />
-        <Button disabled={busy} onClick={() => prepare(testEnvironment)}>Test in sandbox</Button>
-        <Button disabled={!unsaved || pending} onClick={save}>Save draft</Button>
-        {!unsaved && publishedAsDrafted(detail) ? (
-          <Button variant="primary" onClick={() => void navigate({ to: '/new', search: { environment: detail.id } })}>
-            Start new thread
-          </Button>
-        ) : (
-          <Button variant="primary" disabled={busy || !form.name.trim()} onClick={() => prepare(publishEnvironment)}>
-            Publish
-          </Button>
+      <footer className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-t border-border px-5 py-3">
+        {error && (
+          <div className="flex w-full flex-wrap items-center gap-x-2">
+            <p role="alert" className="min-w-0 flex-1 wrap-anywhere text-[12.5px] text-danger">{error}</p>
+            {snapshotFailed && canUse && (
+              <Button size="sm" disabled={busy} onClick={() => action.mutate('publish')}>Retry snapshot</Button>
+            )}
+          </div>
         )}
+        <div role="status" className="min-w-0 flex-1 basis-32 text-[12.5px] text-ink-2">
+          <EnvironmentStatusLine status={status} className="max-w-full" />
+          {(publishing || (requestingPublish && !canUse && !unsaved)) && (
+            <p className="mt-0.5">
+              {unsaved ? 'Unsaved changes.' : 'Draft saved.'}
+              {publishing && ' Available in new chats when ready.'}
+            </p>
+          )}
+          {snapshotWarming(publication) && <p className="mt-0.5">Warming the snapshot for your first turn.</p>}
+        </div>
+        <div className="ml-auto flex flex-wrap justify-end gap-1">
+          <Button disabled={busy || publishing || detail.test?.status === 'running'} onClick={() => action.mutate('test')}>
+            Test in sandbox
+          </Button>
+          <Button disabled={!unsaved || busy} onClick={() => action.mutate('save')}>Save draft</Button>
+          {canUse ? (
+            <Button
+              variant="primary"
+              disabled={busy || !availableInCatalog}
+              onClick={() => void navigate({ to: '/new', search: { environment: detail.id } })}
+            >
+              Use in new chat
+              <ArrowRight size={14} aria-hidden />
+            </Button>
+          ) : (
+            <Button variant="primary" disabled={busy || publishing || !form.name.trim()} onClick={() => action.mutate('publish')}>
+              Publish
+            </Button>
+          )}
+        </div>
       </footer>
     </div>
   )

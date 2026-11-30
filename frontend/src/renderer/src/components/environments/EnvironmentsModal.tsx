@@ -56,7 +56,7 @@ export function EnvironmentsModal({ onClose }: { onClose: () => void }) {
     >
       {environments.isPending ? (
         <SkeletonRows />
-      ) : environments.isError ? (
+      ) : environments.isError && !environments.data ? (
         <p className="text-[13px] text-danger">{environments.error.message}</p>
       ) : environments.data.length === 0 ? (
         <p className="text-[13px] text-ink-2">Cloud threads start in the Default environment until you create one.</p>

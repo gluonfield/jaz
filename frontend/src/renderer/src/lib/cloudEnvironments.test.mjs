@@ -41,7 +41,7 @@ test('status reports preparation first, then unsaved and unpublished work', () =
   expect(environmentStatus({ ...published, revision: 6 }).label).toBe('Published, with unpublished changes')
   expect(environmentStatus({ revision: 1 }).label).toBe('Draft')
   expect(environmentStatus({ ...published, publish: { version: 3, revision: 6, status: 'preparing', stage: 'queued' } }, true))
-    .toEqual({ tone: 'working', label: 'Queued' })
+    .toEqual({ tone: 'working', label: 'Publish queued' })
   expect(environmentStatus({ ...published, publish: { version: 3, revision: 6, status: 'failed', error: 'npm ci exited 1' } }))
     .toEqual({ tone: 'danger', label: 'Preparation failed', detail: 'npm ci exited 1' })
 })

@@ -1,4 +1,4 @@
-import type { CloudEnvironment, CloudEnvironmentDetail, EgressCeiling, EnvironmentDraft, EnvironmentEgress } from '@/lib/api/cloudEnvironments'
+import type { CloudEnvironment, EgressCeiling, EnvironmentDraft, EnvironmentEgress, EnvironmentPublish } from '@/lib/api/cloudEnvironments'
 import type { CloudSpace } from '@/lib/api/cloudSpaces'
 
 // The built-in environment, whose threads pick their own repositories. A thread
@@ -74,18 +74,27 @@ export interface EnvironmentStatus {
   detail?: string
 }
 
-type PublishState = Pick<CloudEnvironmentDetail, 'publish' | 'published_version'> & { revision?: number }
+type PublishState = Pick<CloudEnvironment, 'publish' | 'published_version'> & { revision?: number }
+
+export function confirmedPublish({ publish, published_version }: PublishState): EnvironmentPublish | undefined {
+  return publish?.status === 'published' && publish.version === published_version ? publish : undefined
+}
+
+export function snapshotWarming(publish?: EnvironmentPublish): boolean {
+  return publish?.snapshot_status === 'queued' || publish?.snapshot_status === 'preparing'
+}
 
 // The latest publish is the draft as it stands. The list has no draft
 // revision to compare, so a published environment counts as current there.
-export function publishedAsDrafted({ publish, revision }: PublishState): boolean {
-  return publish?.status === 'published' && (revision === undefined || publish.revision === revision)
+function publishedAsDrafted(environment: PublishState): boolean {
+  const publish = confirmedPublish(environment)
+  return !!publish && (environment.revision === undefined || publish.revision === environment.revision)
 }
 
 // One line for the editor footer and the environments list.
 export function environmentStatus(environment: PublishState, unsaved = false): EnvironmentStatus {
   const { publish } = environment
-  if (publish?.status === 'preparing') return { tone: 'working', label: publish.stage === 'queued' ? 'Queued' : 'Preparing' }
+  if (publish?.status === 'preparing') return { tone: 'working', label: publish.stage === 'queued' ? 'Publish queued' : 'Preparing to publish' }
   if (unsaved) return { tone: 'idle', label: 'Unsaved changes' }
   if (publish?.status === 'failed') return { tone: 'danger', label: 'Preparation failed', detail: publish.error }
   if (environment.published_version === undefined) return { tone: 'idle', label: 'Draft' }

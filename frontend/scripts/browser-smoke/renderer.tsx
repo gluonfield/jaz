@@ -15,6 +15,7 @@ import { exerciseAnnotations } from './annotations'
 import { exerciseSidePanelTabs } from './side-panel'
 import { exercisePluginViews } from './plugin-views'
 import { exerciseMarketplace } from './marketplace'
+import { exerciseEnvironmentPublish } from './environment-publish'
 import { exerciseMermaid } from './mermaid'
 import { exerciseModelPicker } from './model-picker'
 import { exerciseKeyboardFocus } from './keyboard-focus'
@@ -129,6 +130,12 @@ function Fixture() {
         return result.result.value
       }
       const suite = new URLSearchParams(location.search).get('suite')
+      if (suite === 'environment-publish') {
+        progress('Cloud environment publishing and New Chat handoff')
+        await exerciseEnvironmentPublish()
+        window.smoke.result({ ok: true, checks: ['Publish acknowledgement, inline failures, retry, completion refresh and selected New Chat environment'] })
+        return
+      }
       if (!suite || suite === 'marketplace') {
         progress('Marketplace publisher links and logos')
         await exerciseMarketplace()
@@ -563,6 +570,10 @@ await tab.scroll('down', 0, targetRef)` } })
       await window.smoke.capture()
       socket.close()
       browser.dispose()
+      if (!suite) {
+        progress('Cloud environment publishing and New Chat handoff')
+        await exerciseEnvironmentPublish()
+      }
       window.smoke.result({ ok: true, checks: [
           'side panel tabs: files, multiple browsers, side-chat drafts, persistent terminal, keyboard and mobile controls',
           'Overview and tabs are exclusive; independent browser tabs preserve agent control and reopen after close','new-tab links stay in Jaz without replacing preview; popup callbacks and session are preserved', 'annotation survives renderer updates and reaches the composer; cancellation cleans up', 'browser opening collapses navigation, wider defaults, pointer and keyboard resizing', 'HTTPS password save/update/fill/delete, encrypted reload, consent and origin isolation', 'Chromium AX hierarchy, diffs, hidden-frame exclusion and root-index scrolling', 'trusted AX clicks on wrapped text, closed shadows and nested frames', 'hit-tested coordinates and obscured-target rejection', 'nested debugger sessions survive document replacement', 'native Chromium identity across first navigation, fetch, page, worker and client hints', 'cursor arrival precedes input', 'trusted click and hover', 'agent typing reaches the page while the composer keeps focus and its draft', 'persistent direct CDP without overlay movement', 'zero scroll animates and hovers without scrolling', 'animated and raw-command cancellation', 'cancellation during preview URL resolution', 'webview ownership', 'MCP script through Go and Electron with verified page result', 'profile import rejects untrusted callers', 'encrypted cookies and passwords import with type selection and existing-login preservation', 'browser menu, profile selection, partial import retry, themes and narrow layout'] })

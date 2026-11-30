@@ -54,6 +54,7 @@ app.commandLine.appendSwitch('host-resolver-rules', 'MAP linkedin.com 127.0.0.1,
 const timeout = Number(process.env.JAZ_BROWSER_SMOKE_TIMEOUT_MS || 30000)
 const googlePasskeys = process.env.JAZ_BROWSER_SMOKE_SUITE === 'google-passkeys'
 const marketplace = process.env.JAZ_BROWSER_SMOKE_SUITE === 'marketplace'
+const environmentPublish = process.env.JAZ_BROWSER_SMOKE_SUITE === 'environment-publish'
 const wordDocuments = process.env.JAZ_BROWSER_SMOKE_SUITE === 'word-documents'
 const openedURLs: string[] = []
 const popupURLs: string[] = []
@@ -355,10 +356,10 @@ body{font:16px system-ui;padding:60px;background:#faf9f6;color:#242424}form{disp
     width: 1050,
     height: 850,
     show: false,
-    focusable: !googlePasskeys && !wordDocuments && !marketplace,
+    focusable: !googlePasskeys && !wordDocuments && !marketplace && !environmentPublish,
     webPreferences: {
       ...previewHostPreferences(join(process.env.JAZ_BROWSER_SMOKE_DIR!, 'preload.js')),
-      offscreen: marketplace || process.env.JAZ_BROWSER_SMOKE_SUITE === 'bot-chat',
+      offscreen: marketplace || environmentPublish || process.env.JAZ_BROWSER_SMOKE_SUITE === 'bot-chat',
       backgroundThrottling: false,
       sandbox: !googlePasskeys,
     },
