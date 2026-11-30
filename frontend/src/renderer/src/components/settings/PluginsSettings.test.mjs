@@ -3,6 +3,7 @@ import { build } from 'bun'
 import { createRequire } from 'node:module'
 import * as React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
+import { PLUGIN_BATCH } from './pluginCatalogBrowse'
 
 const siblingExternals = new Set([
   './AddPluginModal',
@@ -66,6 +67,7 @@ function renderPluginsSettings({
   role,
   sources = [],
   plugins = [],
+  catalog = {},
 }) {
   let refreshCalls = 0
   const effects = []
@@ -227,17 +229,20 @@ function renderPluginsSettings({
         }
       }
       if (name === './usePluginSignIn') {
+        const query = {
+          isPending: false,
+          isSuccess: true,
+          isError: false,
+          isFetching: false,
+          error: null,
+          data: { plugins, sources },
+          refetch: () => Promise.resolve(),
+          ...catalog,
+        }
         return {
           usePluginSignIn: () => ({
-            catalog: {
-              isPending: false,
-              isSuccess: true,
-              isError: false,
-              error: null,
-              data: { plugins, sources },
-              refetch: () => Promise.resolve(),
-            },
-            plugins,
+            catalog: query,
+            plugins: query.data?.plugins ?? [],
             isConnecting: false,
             connectingPluginID: null,
             start: () => {},
@@ -285,4 +290,54 @@ test('PluginsSettings auto-refreshes stale/empty catalogs and exposes refresh co
   const localSession = renderPluginsSettings({ isCloudActive: false, role: '', sources: [] })
   expect(localSession.refreshCalls).toBe(1)
   expect(localSession.html).toContain('Refresh plugin catalogs')
+})
+
+function catalogPlugins(count) {
+  return Array.from({ length: count }, (_, i) => {
+    const name = `Plugin ${String(i).padStart(3, '0')}`
+    return {
+      id: name.toLowerCase().replace(' ', '-'),
+      name,
+      display_name: name,
+      category: i < 50 ? 'development' : 'finance',
+      origin: 'marketplace',
+      installed: false,
+      enabled: false,
+      icon: { kind: 'initials', value: 'Pl' },
+    }
+  })
+}
+
+const renderedRows = (html) => html.match(/>Plugin \d{3}</g) ?? []
+
+test('PluginsSettings renders the first batch under one header per category with no page controls', () => {
+  const { html } = renderPluginsSettings({ isCloudActive: false, role: '', plugins: catalogPlugins(100) })
+  expect(renderedRows(html)).toHaveLength(PLUGIN_BATCH)
+  expect(html.match(/>Development<\/h3>/g)).toHaveLength(1)
+  expect(html).not.toContain('>Finance</h3>')
+  expect(html).toContain('100 available')
+  expect(html).not.toContain('Next plugins')
+  expect(html).not.toContain('Previous plugins')
+})
+
+test('PluginsSettings keeps loaded plugins and offers Retry when a catalog refetch fails', () => {
+  const error = new Error('Network down')
+  const refetchFailed = renderPluginsSettings({
+    isCloudActive: true,
+    role: 'admin',
+    plugins: catalogPlugins(100),
+    catalog: { isSuccess: false, isError: true, error },
+  })
+  expect(refetchFailed.html).toContain('Network down')
+  expect(refetchFailed.html).toContain('Retry')
+  expect(renderedRows(refetchFailed.html)).toHaveLength(PLUGIN_BATCH)
+
+  const loadFailed = renderPluginsSettings({
+    isCloudActive: true,
+    role: 'admin',
+    catalog: { isSuccess: false, isError: true, error, data: undefined },
+  })
+  expect(loadFailed.html).toContain('Network down')
+  expect(loadFailed.html).toContain('Retry')
+  expect(loadFailed.html).not.toContain('No plugins available')
 })

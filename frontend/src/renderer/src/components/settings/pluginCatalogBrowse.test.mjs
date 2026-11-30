@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { browsePlugins, catalogPage, indexPlugins, PLUGINS_PER_PAGE } from './pluginCatalogBrowse'
+import { browsePlugins, indexPlugins, PLUGIN_BATCH, revealedGroups } from './pluginCatalogBrowse'
 
 function plugin(id, category, overrides = {}) {
   return {
@@ -23,17 +23,30 @@ test('search combines category, publisher and product terms across the full cata
   expect(browsePlugins(index, 'unknown', '').total).toBe(0)
 })
 
-test('page boundaries preserve order and every result across categories', () => {
+test('each revealed batch appends in order, never repeats a plugin, and merges a category split across batches', () => {
   const entries = Array.from({ length: 275 }, (_, i) => {
     const id = `plugin-${String(i).padStart(3, '0')}`
     return plugin(id, i % 2 === 0 ? 'finance' : 'development')
   })
   const browse = browsePlugins(indexPlugins(entries.toReversed()), '', '')
-  const pages = Array.from({ length: Math.ceil(browse.total / PLUGINS_PER_PAGE) }, (_, page) => catalogPage(browse.groups, page))
-  expect(pages.every((groups) => groups.flatMap((group) => group.plugins).length <= PLUGINS_PER_PAGE)).toBe(true)
-  expect(pages.flat(2).flatMap((group) => group.plugins.map((item) => item.id))).toEqual([
+  let previous = []
+  for (let limit = PLUGIN_BATCH; limit < browse.total + PLUGIN_BATCH; limit += PLUGIN_BATCH) {
+    const revealed = revealedGroups(browse.groups, limit)
+    const labels = revealed.map((group) => group.label)
+    const ids = revealed.flatMap((group) => group.plugins.map((item) => item.id))
+    expect(new Set(labels).size).toBe(labels.length)
+    expect(new Set(ids).size).toBe(ids.length)
+    expect(ids.length).toBe(Math.min(limit, browse.total))
+    expect(ids.slice(0, previous.length)).toEqual(previous)
+    previous = ids
+  }
+  expect(previous).toEqual([
     ...entries.filter((entry) => entry.category === 'development').map((entry) => entry.id),
     ...entries.filter((entry) => entry.category === 'finance').map((entry) => entry.id),
+  ])
+  expect(revealedGroups(browse.groups, 4 * PLUGIN_BATCH).map((group) => [group.label, group.plugins.length])).toEqual([
+    ['Development', 137],
+    ['Finance', 4 * PLUGIN_BATCH - 137],
   ])
 })
 

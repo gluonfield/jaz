@@ -2,9 +2,9 @@ import type { Plugin } from '@/lib/api/plugins'
 import { categoryLabel, pluginNeedsConfig } from '@/components/settings/pluginFormatting'
 
 const preferredGroups = ['Popular', 'Meetings', 'Productivity']
-export const PLUGINS_PER_PAGE = 36
+export const PLUGIN_BATCH = 36
 
-type CatalogGroup = { label: string; plugins: Plugin[] }
+export type CatalogGroup = { label: string; plugins: Plugin[] }
 
 function normalize(value: string): string {
   return value.normalize('NFKD').toLowerCase().replace(/\p{M}/gu, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
@@ -47,20 +47,13 @@ export function browsePlugins(index: ReturnType<typeof indexPlugins>, query: str
   return { connectedPlugins, groups, total }
 }
 
-export function catalogPage(groups: CatalogGroup[], page: number): CatalogGroup[] {
-  let offset = page * PLUGINS_PER_PAGE
-  let remaining = PLUGINS_PER_PAGE
+export function revealedGroups(groups: CatalogGroup[], limit: number): CatalogGroup[] {
   const out: CatalogGroup[] = []
   for (const group of groups) {
-    if (offset >= group.plugins.length) {
-      offset -= group.plugins.length
-      continue
-    }
-    const plugins = group.plugins.slice(offset, offset + remaining)
+    if (limit <= 0) break
+    const plugins = group.plugins.slice(0, limit)
     out.push({ label: group.label, plugins })
-    offset = 0
-    remaining -= plugins.length
-    if (remaining === 0) break
+    limit -= plugins.length
   }
   return out
 }

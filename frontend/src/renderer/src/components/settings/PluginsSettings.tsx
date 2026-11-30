@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { ChevronDown, ChevronLeft, ChevronRight, Loader2, MoreHorizontal, Plus, RefreshCw, Settings2 } from 'lucide-react'
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import { ChevronDown, Loader2, MoreHorizontal, Plus, RefreshCw, Settings2 } from 'lucide-react'
+import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { CloudSessionExpiredCard } from '@/components/settings/CloudSessionExpiredCard'
 import { Button } from '@/components/ui/Button'
 import { IconButton } from '@/components/ui/IconButton'
@@ -31,7 +31,7 @@ import { CloudGitHubPluginSection } from './CloudGitHubPluginSection'
 import { ConnectionQRModal } from './ConnectionQRModal'
 import { MarketplacesModal } from './MarketplacesModal'
 import { PluginDetailModal } from './PluginDetailModal'
-import { browsePlugins, catalogPage, indexPlugins, PLUGINS_PER_PAGE } from '@/components/settings/pluginCatalogBrowse'
+import { browsePlugins, type CatalogGroup, indexPlugins, PLUGIN_BATCH, revealedGroups } from '@/components/settings/pluginCatalogBrowse'
 import { pluginCanConnect, pluginNeedsConfig, pluginSummary } from './pluginFormatting'
 import { PluginAvatar } from './PluginVisuals'
 import { CLOUD_GITHUB_ACCOUNT_ID, useCloudGitHubPlugin } from './useCloudGitHubPlugin'
@@ -56,10 +56,10 @@ export function PluginsSettings({
   const canManageOrgPlugins = !isCloudActive || (!isViewer && cloud.user?.role?.trim().toLowerCase() === 'admin')
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState('')
-  const [page, setPage] = useState(0)
   const [localSelectedID, setLocalSelectedID] = useState<string | null>(selectedPlugin ?? null)
   const [addMode, setAddMode] = useState<AddPluginMode | null>(null)
   const [managingSources, setManagingSources] = useState(false)
+  const header = useRef<HTMLDivElement>(null)
 
   const selectedID = onSelectPlugin ? (selectedPlugin ?? null) : localSelectedID
   const setSelectedID = (next: string | null) => {
@@ -191,9 +191,6 @@ export function PluginsSettings({
     () => browsePlugins(index, query, activeCategory),
     [index, query, activeCategory],
   )
-  const lastPage = Math.max(0, Math.ceil(total / PLUGINS_PER_PAGE) - 1)
-  const visiblePage = Math.min(page, lastPage)
-  const catalogGroups = catalogPage(groups, visiblePage)
 
   const selected = useMemo(
     () => allPlugins.find((plugin) => plugin.id === selectedID) ?? null,
@@ -279,11 +276,19 @@ export function PluginsSettings({
   }
 
   const catalogAuthExpired = catalog.isError && isCloudAuthExpiredError(catalog.error)
+  const catalogError = catalog.isError && !catalogAuthExpired ? (
+    <div className="flex items-center justify-between gap-3" role="alert">
+      <p className="text-[13px] text-danger">{catalog.error.message}</p>
+      <Button variant="ghost" size="sm" disabled={catalog.isFetching} onClick={() => void catalog.refetch()}>
+        Retry
+      </Button>
+    </div>
+  ) : null
   const selectedIsCloudGitHub = isCloudGitHub(selected)
 
   return (
     <section className="pb-10">
-      <div className="flex flex-wrap items-center justify-between gap-4 pb-6 pt-3">
+      <div ref={header} className="flex flex-wrap items-center justify-between gap-4 pb-6 pt-3">
         <div className="min-w-0">
           <h2 className="text-[20px] font-semibold tracking-tight text-ink">Plugins</h2>
           <p className="mt-0.5 text-[13px] text-ink-2">
@@ -294,10 +299,7 @@ export function PluginsSettings({
         <div className="flex items-center gap-2">
           <SearchField
             value={query}
-            onChange={(value) => {
-              setQuery(value)
-              setPage(0)
-            }}
+            onChange={setQuery}
             placeholder="Search plugins"
             className="h-8 w-48 max-sm:w-full"
           />
@@ -339,22 +341,18 @@ export function PluginsSettings({
           description="Sign in again to manage plugins and connections."
           onRetry={catalog.refetch}
         />
-      ) : catalog.isError && !catalogAuthExpired ? (
-        <p className="py-2 text-[13px] text-danger" role="alert">
-          {catalog.error.message}
-        </p>
+      ) : catalogError && !catalog.data ? (
+        catalogError
       ) : (
         <div className="space-y-5">
+          {catalogError}
           {index.length > 0 ? (
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="relative">
                 <select
                   aria-label="Plugin category"
                   value={activeCategory}
-                  onChange={(event) => {
-                    setCategory(event.target.value)
-                    setPage(0)
-                  }}
+                  onChange={(event) => setCategory(event.target.value)}
                   className="h-8 appearance-none rounded-control border border-border bg-surface pl-2.5 pr-7 text-[12px] text-ink"
                 >
                   <option value="">All categories</option>
@@ -363,23 +361,9 @@ export function PluginsSettings({
                 <ChevronDown aria-hidden size={13} className="pointer-events-none absolute right-2 top-2.5 text-ink-3" />
               </div>
               {total > 0 ? (
-                <div className="flex items-center gap-1">
-                  <span className="mr-1 text-[12px] tabular-nums text-ink-2" role="status">
-                    {lastPage > 0
-                      ? `${visiblePage * PLUGINS_PER_PAGE + 1}–${Math.min((visiblePage + 1) * PLUGINS_PER_PAGE, total)} of ${total} available`
-                      : `${total} available`}
-                  </span>
-                  {lastPage > 0 ? (
-                    <>
-                      <IconButton variant="ghost" size="sm" aria-label="Previous plugins" disabled={visiblePage === 0} onClick={() => setPage(visiblePage - 1)}>
-                        <ChevronLeft size={14} />
-                      </IconButton>
-                      <IconButton variant="ghost" size="sm" aria-label="Next plugins" disabled={visiblePage === lastPage} onClick={() => setPage(visiblePage + 1)}>
-                        <ChevronRight size={14} />
-                      </IconButton>
-                    </>
-                  ) : null}
-                </div>
+                <span className="text-[12px] tabular-nums text-ink-2" role="status">
+                  {total} available
+                </span>
               ) : null}
             </div>
           ) : null}
@@ -399,29 +383,26 @@ export function PluginsSettings({
             </section>
           ) : null}
 
-          {catalogGroups.map((group) => (
-            <section key={group.label} className="space-y-2">
-              <h3 className="text-[13px] font-semibold text-ink">{group.label}</h3>
-              <div className={PLUGIN_GRID}>
-                {group.plugins.map((plugin) => {
-                  const busy =
-                    (isCloudGitHub(plugin) && cloudGitHub.connecting) ||
-                    (signIn.isConnecting && signIn.connectingPluginID === plugin.id) ||
-                    (install.isPending && install.variables?.plugin_id === plugin.id) ||
-                    (toggleEnabled.isPending && toggleEnabled.variables?.id === plugin.id)
-                  return (
-                    <CatalogPluginRow
-                      key={plugin.id}
-                      plugin={plugin}
-                      busy={busy}
-                      onOpen={() => setSelectedID(plugin.id)}
-                      onAdd={canQuickAdd(plugin) ? () => quickAdd(plugin) : undefined}
-                    />
-                  )
-                })}
-              </div>
-            </section>
-          ))}
+          <CatalogSections
+            key={`${activeCategory}\n${query}`}
+            top={header}
+            groups={groups}
+            total={total}
+            renderPlugin={(plugin) => (
+              <CatalogPluginRow
+                key={plugin.id}
+                plugin={plugin}
+                busy={
+                  (isCloudGitHub(plugin) && cloudGitHub.connecting) ||
+                  (signIn.isConnecting && signIn.connectingPluginID === plugin.id) ||
+                  (install.isPending && install.variables?.plugin_id === plugin.id) ||
+                  (toggleEnabled.isPending && toggleEnabled.variables?.id === plugin.id)
+                }
+                onOpen={() => setSelectedID(plugin.id)}
+                onAdd={canQuickAdd(plugin) ? () => quickAdd(plugin) : undefined}
+              />
+            )}
+          />
         </div>
       )}
 
@@ -579,6 +560,48 @@ function ConnectedPluginRow({
         </Popover>
       ) : null}
     </PluginRow>
+  )
+}
+
+function CatalogSections({
+  top,
+  groups,
+  total,
+  renderPlugin,
+}: {
+  top: RefObject<HTMLElement | null>
+  groups: CatalogGroup[]
+  total: number
+  renderPlugin: (plugin: Plugin) => ReactNode
+}) {
+  const [limit, setLimit] = useState(PLUGIN_BATCH)
+  const end = useRef<HTMLDivElement>(null)
+  const hasMore = limit < total
+
+  useLayoutEffect(() => {
+    top.current?.scrollIntoView({ block: 'nearest' })
+  }, [top])
+
+  useEffect(() => {
+    const target = end.current
+    if (!target || !hasMore) return
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) setLimit(limit + PLUGIN_BATCH)
+    })
+    observer.observe(target)
+    return () => observer.disconnect()
+  }, [hasMore, limit])
+
+  return (
+    <div className="relative flex flex-col gap-5">
+      {revealedGroups(groups, limit).map((group) => (
+        <section key={group.label} className="space-y-2">
+          <h3 className="text-[13px] font-semibold text-ink">{group.label}</h3>
+          <div className={PLUGIN_GRID}>{group.plugins.map(renderPlugin)}</div>
+        </section>
+      ))}
+      {hasMore ? <div ref={end} aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-[50vh]" /> : null}
+    </div>
   )
 }
 
