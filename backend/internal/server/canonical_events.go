@@ -12,6 +12,7 @@ import (
 type canonicalEventStore interface {
 	CanonicalEventHead(context.Context, string) (int64, error)
 	LoadCanonicalEvents(context.Context, string, int64, int64) ([]sessionevents.Event, int64, error)
+	HasCanonicalMessagesInRange(context.Context, string, int64, int64) (bool, error)
 }
 
 func (s *Server) streamCanonicalEvents(w http.ResponseWriter, r *http.Request, session storage.Session) {
@@ -52,6 +53,7 @@ func (s *Server) streamCanonicalEvents(w http.ResponseWriter, r *http.Request, s
 		return false
 	}
 	replay := func(head int64) (bool, error) {
+		startCursor := cursor
 		wrote := false
 		for cursor < head {
 			batch, end, err := store.LoadCanonicalEvents(ctx, session.ID, cursor, head)
@@ -64,6 +66,15 @@ func (s *Server) streamCanonicalEvents(w http.ResponseWriter, r *http.Request, s
 				}
 			}
 			cursor = end
+		}
+		if head > startCursor {
+			hasMessages, err := store.HasCanonicalMessagesInRange(ctx, session.ID, startCursor, head)
+			if err != nil {
+				return wrote, err
+			}
+			if hasMessages && send(sessionevents.Event{SessionID: session.ID, Type: "assistant"}) {
+				wrote = true
+			}
 		}
 		return wrote, nil
 	}

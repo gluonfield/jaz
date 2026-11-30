@@ -8,7 +8,16 @@ export function isLocalBotHistory(history?: SessionMessages): boolean {
 
 export function mergeLatestHistory(current: SessionMessages | undefined, latest: SessionMessages): SessionMessages {
   if (!current) return latest
-  const continuous = current.history_revision === latest.history_revision && historyOverlaps(current, latest)
+  if (current.history_revision > 0 && latest.history_revision > 0 && latest.history_revision < current.history_revision) {
+    return current
+  }
+  const sameRevision = current.history_revision === latest.history_revision
+  const currentCursor = historyReplayCursor(current)
+  const latestCursor = historyReplayCursor(latest)
+  if (sameRevision && currentCursor !== undefined && latestCursor !== undefined && latestCursor < currentCursor) {
+    return current
+  }
+  const continuous = sameRevision && historyOverlaps(current, latest)
   const bot = isLocalBotHistory(latest)
   if (!continuous && !bot) return latest
 
@@ -18,18 +27,22 @@ export function mergeLatestHistory(current: SessionMessages | undefined, latest:
     events: coalesceSessionEvents(bot ? [...latest.events, ...current.events] : [...current.events, ...latest.events]),
     acp_meta: { ...current.acp_meta, ...latest.acp_meta },
   }
-  if (bot) {
+  if (current.oldest_seq !== undefined || latest.oldest_seq !== undefined) {
     const older = olderCursor(current.oldest_seq, latest.oldest_seq)
     const useCurrent = continuous && older === current.oldest_seq && (older !== latest.oldest_seq || !current.has_earlier)
     const boundary = useCurrent ? current : latest
     return { ...merged, has_earlier: boundary.has_earlier, oldest_seq: boundary.oldest_seq }
   }
+  const reachedStart =
+    !current.has_earlier ||
+    (!latest.has_earlier &&
+      (!current.before_message_seq || (latest.messages[0]?.seq ?? Infinity) <= current.before_message_seq) &&
+      (!current.before_event_seq || (latest.events[0]?.seq ?? Infinity) <= current.before_event_seq))
   return {
     ...merged,
-    has_earlier: current.has_earlier,
-    oldest_seq: olderCursor(current.oldest_seq, latest.oldest_seq),
-    before_message_seq: olderCursor(current.before_message_seq, latest.before_message_seq),
-    before_event_seq: olderCursor(current.before_event_seq, latest.before_event_seq),
+    has_earlier: reachedStart ? false : current.has_earlier,
+    before_message_seq: reachedStart ? undefined : olderCursor(current.before_message_seq, latest.before_message_seq),
+    before_event_seq: reachedStart ? undefined : olderCursor(current.before_event_seq, latest.before_event_seq),
   }
 }
 

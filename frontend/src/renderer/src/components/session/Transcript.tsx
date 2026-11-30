@@ -183,7 +183,7 @@ export const Transcript = memo(function Transcript({
   const visibleTurns = turns.slice(historyStart)
   const errorActionEventIndex = errorAction ? trailingErrorEventIndex(chronological, anchored) : undefined
 
-  const historySentinel = <div ref={sentinelRef} className="pointer-events-none absolute inset-x-0 top-0 h-px" aria-hidden />
+  const historySentinel = <div ref={sentinelRef} className="pointer-events-none absolute inset-x-0 top-0 h-px [overflow-anchor:none]" aria-hidden />
 
   const renderItem = (item: TimelineItem, options: RenderOptions = {}): ReactNode => {
     const showAssistantCopy = options.showAssistantCopy ?? true

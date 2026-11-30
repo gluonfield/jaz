@@ -326,7 +326,7 @@ func (s *Store) applySessionEventCompactionPlan(ctx context.Context, plan *sessi
 				Seq:           mutation.seq,
 			})
 		default:
-			err = insertSessionEvent(ctx, q, *mutation.snapshot, mutation.key)
+			err = updateSessionEvent(ctx, q, *mutation.snapshot, mutation.key)
 		}
 		if err != nil {
 			return SessionEventCompaction{ThreadID: plan.id}, true, err

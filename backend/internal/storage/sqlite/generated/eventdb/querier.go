@@ -25,6 +25,7 @@ type Querier interface {
 	DeleteSessionEvents(ctx context.Context, arg DeleteSessionEventsParams) error
 	GetSessionEventByCoalesceKey(ctx context.Context, arg GetSessionEventByCoalesceKeyParams) (GetSessionEventByCoalesceKeyRow, error)
 	GetSessionEventCompactionState(ctx context.Context, threadID string) (GetSessionEventCompactionStateRow, error)
+	HasCanonicalMessagesInRange(ctx context.Context, arg HasCanonicalMessagesInRangeParams) (bool, error)
 	HasOpenQuestion(ctx context.Context, threadID string) (bool, error)
 	HasPendingSessionEventCompaction(ctx context.Context, runningStatus string) (bool, error)
 	LatestBotRoomMessage(ctx context.Context, arg LatestBotRoomMessageParams) (LatestBotRoomMessageRow, error)
@@ -48,6 +49,7 @@ type Querier interface {
 	SetSessionEventCoalesceKey(ctx context.Context, arg SetSessionEventCoalesceKeyParams) error
 	SetSessionEventProjection(ctx context.Context, arg SetSessionEventProjectionParams) error
 	SkipSessionEventCompaction(ctx context.Context, arg SkipSessionEventCompactionParams) (int64, error)
+	UpdateSessionEvent(ctx context.Context, arg UpdateSessionEventParams) (int64, error)
 	UpsertSessionEvent(ctx context.Context, arg UpsertSessionEventParams) error
 }
 

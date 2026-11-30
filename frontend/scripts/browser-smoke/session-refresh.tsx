@@ -59,7 +59,7 @@ export async function exerciseSessionRefresh(): Promise<void> {
     const history = useSessionHistory(id, (message) => {
       throw new Error(message)
     })
-    useSessionEvents(id, history.data?.latest_event_seq)
+    useSessionEvents(id, history.data)
     queue = useSessionQueue({ sessionId: id, session: history.data?.session, streaming: false, onSend: async () => {} })
     return <>
       <p data-session>{history.data?.session.title} {history.data?.session.status}</p>

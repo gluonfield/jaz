@@ -31,35 +31,42 @@ export interface HistoryPaging {
   loadEarlier: () => Promise<boolean>
 }
 
+const fetchedLatest = new WeakSet<SessionMessages>()
+
 export function useSessionHistory(sessionId: string, onLoadError: (message: string) => void) {
   const queryClient = useQueryClient()
   const request = useRef<AbortController | null>(null)
   const [loadingEarlierHistory, setLoadingEarlierHistory] = useState(false)
   const query = useQuery<SessionMessages>({
     queryKey: keys.sessionMessages(sessionId),
+    staleTime: queryClient.getDefaultOptions().queries?.staleTime === Infinity ? Infinity : 0,
     structuralSharing: (previous, incoming) => {
       const page = incoming as SessionMessages
-      return replaceEqualDeep(previous, isLocalBotHistory(page) ? mergeLatestHistory(previous as SessionMessages | undefined, page) : page)
+      return replaceEqualDeep(
+        previous,
+        fetchedLatest.has(page) ? mergeLatestHistory(previous as SessionMessages | undefined, page) : page,
+      )
     },
     retry: (failureCount, error) =>
       (error instanceof ApiError && error.status === 409) || failureCount < 1,
     queryFn: async ({ signal }) => {
       const latest = await getSessionMessagesPage(sessionId, {}, signal)
+      let result: SessionMessages
       if (isLocalBotHistory(latest)) {
         const current = queryClient.getQueryData<SessionMessages>(keys.sessionMessages(sessionId))
         if (current && !historyOverlaps(current, latest)) {
           const gap = await fetchEarlierHistoryPages(sessionId, latest, signal, { throughSeq: current.replay_cursor })
-          return mergeEarlierHistory(latest, ...gap)
+          result = mergeEarlierHistory(latest, ...gap)
+        } else {
+          result = latest
         }
-        return latest
+      } else {
+        result = latest.oldest_seq !== undefined || latest.session.source_type === 'bot'
+          ? latest
+          : mergeEarlierHistory(latest, ...await fetchEarlierHistoryPages(sessionId, latest, signal))
       }
-      const complete = latest.oldest_seq !== undefined || latest.session.source_type === 'bot'
-        ? latest
-        : mergeEarlierHistory(latest, ...await fetchEarlierHistoryPages(sessionId, latest, signal))
-      return mergeLatestHistory(
-        queryClient.getQueryData<SessionMessages>(keys.sessionMessages(sessionId)),
-        complete,
-      )
+      fetchedLatest.add(result)
+      return result
     },
   })
   const { refetch } = query

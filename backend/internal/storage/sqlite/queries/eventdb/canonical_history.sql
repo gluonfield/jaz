@@ -55,3 +55,13 @@ WHERE h.thread_id = sqlc.arg(thread_id) AND h.is_message = 0
   AND h.seq > sqlc.arg(after_seq) AND h.seq <= sqlc.arg(head_seq)
 ORDER BY h.seq
 LIMIT 128;
+
+-- name: HasCanonicalMessagesInRange :one
+SELECT EXISTS (
+  SELECT 1
+  FROM thread_history
+  WHERE thread_id = sqlc.arg(thread_id)
+    AND is_message = 1
+    AND seq > sqlc.arg(after_seq)
+    AND seq <= sqlc.arg(head_seq)
+);

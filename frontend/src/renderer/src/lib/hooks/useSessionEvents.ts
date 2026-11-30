@@ -21,8 +21,7 @@ export function useSessionEvents(
   const afterSeq = historyReplayCursor(history)
   const localBot = isLocalBotHistory(history)
   const ready = afterSeq !== undefined
-  const subscriptionCursor = localBot ? undefined : afterSeq
-  const hydratedEvents = localBot ? history?.events : undefined
+  const hydratedEvents = history?.events
   const readCursor = useEffectEvent(() => afterSeq ?? 0)
   const notify = useEffectEvent((event: SessionEvent) => onEvent?.(event))
 
@@ -34,6 +33,8 @@ export function useSessionEvents(
 
   useEffect(() => {
     if (!ready) return
+    let connectedOnce = false
+    let disconnected = false
     const refetchMessages = () => {
       void queryClient.invalidateQueries({ queryKey: keys.sessionQueue(sessionId) })
       queryClient.invalidateQueries({ queryKey: keys.sessionMessages(sessionId) })
@@ -53,7 +54,7 @@ export function useSessionEvents(
       const saved = queryClient.getQueryData<SessionMessages>(keys.sessionMessages(sessionId))
       queryClient.setQueryData<SessionEvent[]>(keys.sessionEvents(sessionId), (prev = []) => {
         const merged = batch.reduce(mergeSessionEvent, prev)
-        return localBot ? reconcileLiveHistory(merged, saved) : merged
+        return reconcileLiveHistory(merged, saved)
       })
     }
     const invalidateLists = () => {
@@ -64,7 +65,7 @@ export function useSessionEvents(
         queryClient.invalidateQueries({ queryKey: keys.sessionOverview(sessionId) })
       }
     }
-    const stop = openSessionEvents(sessionId, subscriptionCursor ?? readCursor(), (event: SessionEvent) => {
+    const stop = openSessionEvents(sessionId, readCursor(), (event: SessionEvent) => {
       notify(event)
       overviewChanged ||= ['agent_session', 'agent_task', 'provider_subagent'].includes(event.type) || event.artifact?.kind === 'plugin-view'
       // 'assistant' and user/session lifecycle events are refresh signals, not transcript rows.
@@ -100,9 +101,15 @@ export function useSessionEvents(
       }
       listsTimer ??= setTimeout(invalidateLists, 500)
     }, (connected) => {
-      if (!connected) return
+      if (!connected) {
+        if (connectedOnce) disconnected = true
+        return
+      }
+      const reconnected = disconnected
+      connectedOnce = true
+      disconnected = false
       void queryClient.invalidateQueries({ queryKey: keys.sessionQueue(sessionId) })
-      if (localBot) void queryClient.invalidateQueries({ queryKey: keys.sessionMessages(sessionId) })
+      if (localBot || reconnected) void queryClient.invalidateQueries({ queryKey: keys.sessionMessages(sessionId) })
     })
     return () => {
       stop()
@@ -111,5 +118,5 @@ export function useSessionEvents(
       if (pending.length) flush()
       if (listsTimer !== null) clearTimeout(listsTimer)
     }
-  }, [sessionId, ready, subscriptionCursor, queryClient, localBot])
+  }, [sessionId, ready, queryClient, localBot])
 }

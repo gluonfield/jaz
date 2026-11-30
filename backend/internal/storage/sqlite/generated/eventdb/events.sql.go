@@ -1191,6 +1191,54 @@ func (q *Queries) SkipSessionEventCompaction(ctx context.Context, arg SkipSessio
 	return result.RowsAffected()
 }
 
+const updateSessionEvent = `-- name: UpdateSessionEvent :execrows
+UPDATE session_events
+SET coalesce_key = ?1,
+    projection_key = ?2,
+    projection_op = ?3,
+    type = ?4,
+    content = ?5,
+    acp = ?6,
+    plan = ?7,
+    permission = ?8,
+    created_at_ms = ?9
+WHERE thread_id = ?10 AND seq = ?11
+`
+
+type UpdateSessionEventParams struct {
+	CoalesceKey   string         `json:"coalesce_key"`
+	ProjectionKey string         `json:"projection_key"`
+	ProjectionOp  string         `json:"projection_op"`
+	Type          string         `json:"type"`
+	Content       string         `json:"content"`
+	Acp           sql.NullString `json:"acp"`
+	Plan          sql.NullString `json:"plan"`
+	Permission    sql.NullString `json:"permission"`
+	CreatedAtMs   int64          `json:"created_at_ms"`
+	ThreadID      string         `json:"thread_id"`
+	Seq           int64          `json:"seq"`
+}
+
+func (q *Queries) UpdateSessionEvent(ctx context.Context, arg UpdateSessionEventParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, updateSessionEvent,
+		arg.CoalesceKey,
+		arg.ProjectionKey,
+		arg.ProjectionOp,
+		arg.Type,
+		arg.Content,
+		arg.Acp,
+		arg.Plan,
+		arg.Permission,
+		arg.CreatedAtMs,
+		arg.ThreadID,
+		arg.Seq,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const upsertSessionEvent = `-- name: UpsertSessionEvent :exec
 INSERT INTO session_events (
   thread_id,

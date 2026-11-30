@@ -2,15 +2,20 @@ import { type MouseEvent, type UIEvent, useCallback, useLayoutEffect, useRef, us
 
 const NEAR_BOTTOM_PX = 80
 
-type ScrollViewport = Pick<HTMLDivElement, 'clientHeight' | 'scrollHeight' | 'scrollTop'>
+export type ScrollViewport = Pick<HTMLDivElement, 'clientHeight' | 'scrollHeight' | 'scrollTop'>
 
-function isNearBottom(el: ScrollViewport): boolean {
+export function isNearBottom(el: ScrollViewport): boolean {
   return el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM_PX
+}
+
+function clampedScrollTop(el: ScrollViewport): number {
+  return Math.min(el.scrollTop, Math.max(0, el.scrollHeight - el.clientHeight))
 }
 
 export function createThreadScrollState() {
   let following = true
   let scrollHeight: number | undefined
+  let lastScrollTop: number | undefined
   return {
     follow() {
       following = true
@@ -19,15 +24,24 @@ export function createThreadScrollState() {
       following = false
     },
     scroll(el: ScrollViewport) {
+      const currentTop = clampedScrollTop(el)
+      const movedUp = lastScrollTop !== undefined && currentTop < lastScrollTop - 1
       const resized = scrollHeight !== undefined && el.scrollHeight !== scrollHeight
       scrollHeight = el.scrollHeight
-      if (following && resized) el.scrollTop = el.scrollHeight
-      else following = isNearBottom(el)
+      if (movedUp) {
+        following = false
+      } else if (following && resized) {
+        el.scrollTop = el.scrollHeight
+      } else {
+        following = isNearBottom(el)
+      }
+      lastScrollTop = clampedScrollTop(el)
       return !following
     },
     resize(el: ScrollViewport) {
       scrollHeight = el.scrollHeight
       if (following) el.scrollTop = el.scrollHeight
+      lastScrollTop = clampedScrollTop(el)
       return !following
     },
   }

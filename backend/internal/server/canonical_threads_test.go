@@ -272,3 +272,31 @@ func TestCanonicalFiniteReplayDrainsMultipleBoundedBatches(t *testing.T) {
 		t.Fatalf("finite replay = %d (%d frames)", response.Code, strings.Count(response.Body.String(), "event: checkpoint"))
 	}
 }
+
+func TestCanonicalEventsReplaySignalsMissedMessages(t *testing.T) {
+	store, err := sqlitestore.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	session, err := store.CreateSession(storage.CreateSession{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.AppendMessageRecords(session.ID, storage.Message{Role: "user", Content: "first"}); err != nil {
+		t.Fatal(err)
+	}
+	headBefore, err := store.CanonicalEventHead(t.Context(), session.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.AppendMessageRecords(session.ID, storage.Message{Role: "user", Content: "arrived while disconnected"}); err != nil {
+		t.Fatal(err)
+	}
+	handler := (&Server{Store: store, Events: sessionevents.New()}).Handler()
+	path := fmt.Sprintf("/v1/threads/%s/events?format=session&once=1&after_seq=%d", session.ID, headBefore)
+	response := canonicalRequest(handler, "GET", path, "")
+	if response.Code != 200 || !strings.Contains(response.Body.String(), "event: assistant") {
+		t.Fatalf("expected replay after missed message to emit refresh event, got %d %s", response.Code, response.Body)
+	}
+}

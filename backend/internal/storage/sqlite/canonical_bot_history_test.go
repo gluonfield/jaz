@@ -106,3 +106,169 @@ func TestCanonicalBotHistorySurvivesPrivateToolTailAndCompaction(t *testing.T) {
 		t.Fatalf("bot page selected a stale status: %+v", page.Events)
 	}
 }
+
+func TestRepairThreadHistoryRestoresCorruptedMapsAndLatestMessages(t *testing.T) {
+	dir := t.TempDir()
+	store, err := New(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	session, err := store.CreateSession(storage.CreateSession{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := int64(1_795_800_000_000)
+	var mapSeqs []int64
+	for i := range 6 {
+		turnAt := msToTime(base + int64(i*60_000))
+		if err := store.AppendMessageRecords(session.ID, storage.Message{
+			Role: "user", FromUser: true, Content: fmt.Sprintf("turn %d prompt", i+1), CreatedAt: turnAt,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		mapEvent := sessionevents.Event{
+			Type:          sessionevents.TypeArtifact,
+			ProjectionKey: fmt.Sprintf("map:%s:%d:Map %d", session.ID, turnAt.UnixNano(), i+1),
+			ProjectionOp:  sessionevents.ProjectionReplace,
+			Artifact: &sessionevents.PresentationEvent{
+				Kind:      sessionevents.PresentationMap,
+				Presented: true,
+				Map: &sessionevents.PlaceMap{
+					Title:  fmt.Sprintf("Map %d", i+1),
+					Places: []sessionevents.Place{{Name: fmt.Sprintf("Place %d", i+1), Latitude: 22.5 + float64(i)*0.01, Longitude: 114.0}},
+				},
+			},
+			At: msToTime(base + int64(i*60_000) + 1_000),
+		}
+		mapEvents := []sessionevents.Event{mapEvent}
+		if err := store.AppendSessionEvents(session.ID, mapEvents...); err != nil {
+			t.Fatal(err)
+		}
+		mapSeqs = append(mapSeqs, mapEvents[0].Seq)
+	}
+	// Add 205 old tool events before the photo turn, matching China Visit.
+	oldTools := make([]sessionevents.Event, 205)
+	for i := range oldTools {
+		oldTools[i] = sessionevents.Event{
+			Type: "acp_tool",
+			ACP: &sessionevents.ACPEvent{
+				ID: session.ID, Title: "legacy tool", State: "running",
+				ToolCalls: []sessionevents.ACPToolCall{{ID: fmt.Sprintf("tool-%d", i)}},
+			},
+			At: msToTime(base + 400_000 + int64(i)),
+		}
+	}
+	if err := store.AppendSessionEvents(session.ID, oldTools...); err != nil {
+		t.Fatal(err)
+	}
+	photoTurnAt := msToTime(base + 1_000_000)
+	if err := store.AppendMessageRecords(session.ID, storage.Message{
+		Role: "user", FromUser: true, Content: "show me 5 photos", CreatedAt: photoTurnAt,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.AppendSessionEvents(session.ID, sessionevents.Event{
+		Type: sessionevents.TypeACPMessage, Content: "Here are 5 photos and zero maps.",
+		ACP: &sessionevents.ACPEvent{ID: session.ID, TextRunID: "photos-turn"},
+		At:  msToTime(base + 1_001_000),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.AppendMessageRecords(session.ID, storage.Message{
+		Role: "user", FromUser: true, Content: "how many map embeds?", CreatedAt: msToTime(base + 1_010_000),
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Simulate legacy delete-and-reinsert compaction scrambling thread_history:
+	// move all 205 old tools and all 6 old map artifacts after the latest messages.
+	if _, err := store.db.ExecContext(t.Context(), `
+		DELETE FROM thread_history WHERE thread_id = ? AND is_message = 0 AND source_seq IN (
+			SELECT seq FROM session_events WHERE thread_id = ? AND (type = 'artifact' OR type = 'acp_tool')
+		);
+		INSERT INTO thread_history(thread_id, is_message, source_seq)
+		SELECT thread_id, 0, seq FROM session_events
+		WHERE thread_id = ? AND (type = 'artifact' OR type = 'acp_tool')
+		ORDER BY seq;
+		INSERT INTO thread_history_heads(thread_id, seq)
+		SELECT thread_id, MAX(seq) FROM thread_history WHERE thread_id = ? GROUP BY thread_id
+		ON CONFLICT(thread_id) DO UPDATE SET seq = MAX(thread_history_heads.seq, excluded.seq);
+	`, session.ID, session.ID, session.ID, session.ID); err != nil {
+		t.Fatal(err)
+	}
+	corrupted, err := store.LoadTranscriptPage(t.Context(), session.ID, storage.TranscriptPageRequest{Limit: 200})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(corrupted.Messages) != 0 {
+		t.Fatalf("expected corrupted tail to hide latest messages, got %d messages", len(corrupted.Messages))
+	}
+
+	// Re-run migration 0109 against the corrupted database.
+	if _, err := store.db.ExecContext(t.Context(), `DELETE FROM goose_db_version WHERE version_id = 109`); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	repairedStore, err := New(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer repairedStore.Close()
+	store = repairedStore
+
+	repaired, err := store.LoadTranscriptPage(t.Context(), session.ID, storage.TranscriptPageRequest{Limit: 200})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if repaired.HistoryRevision <= corrupted.HistoryRevision {
+		t.Fatalf("expected repair migration to advance transcript_revision: %d -> %d", corrupted.HistoryRevision, repaired.HistoryRevision)
+	}
+	if repaired.ServerHead <= corrupted.ServerHead {
+		t.Fatalf("expected repair migration to advance head monotonically: %d -> %d", corrupted.ServerHead, repaired.ServerHead)
+	}
+	if len(repaired.Messages) != 2 || repaired.Messages[0].Content != "show me 5 photos" || repaired.Messages[1].Content != "how many map embeds?" {
+		t.Fatalf("expected latest photo & question turns on first repaired page, got %+v", repaired.Messages)
+	}
+	for _, ev := range repaired.Events {
+		if ev.Type == sessionevents.TypeArtifact {
+			t.Fatalf("expected zero old map artifacts on repaired latest page, got %+v", ev)
+		}
+	}
+	// Verify compaction updates rows in place and never moves surviving thread_history seqs.
+	beforeCompactionHead := repaired.ServerHead
+	for {
+		res, err := store.CompactNextSessionEvents(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.ThreadID == "" || res.Complete {
+			break
+		}
+	}
+	afterCompaction, err := store.LoadTranscriptPage(t.Context(), session.ID, storage.TranscriptPageRequest{Limit: 200})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if afterCompaction.ServerHead != beforeCompactionHead {
+		t.Fatalf("compaction moved thread_history head: %d -> %d", beforeCompactionHead, afterCompaction.ServerHead)
+	}
+	if len(afterCompaction.Messages) != 2 {
+		t.Fatalf("compaction hid latest messages: %+v", afterCompaction.Messages)
+	}
+	for _, seq := range mapSeqs {
+		var hSeq int64
+		if err := store.db.QueryRowContext(t.Context(),
+			`SELECT seq FROM thread_history WHERE thread_id = ? AND is_message = 0 AND source_seq = ?`,
+			session.ID, seq,
+		).Scan(&hSeq); err != nil {
+			t.Fatal(err)
+		}
+		if hSeq >= afterCompaction.OldestSeq {
+			t.Fatalf("map source_seq=%d leaked into latest page (hSeq=%d >= oldest=%d)", seq, hSeq, afterCompaction.OldestSeq)
+		}
+	}
+}

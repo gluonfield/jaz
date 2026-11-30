@@ -132,7 +132,7 @@ export function ChatLog({
           </div>
         </div>
       ))}
-      <div ref={sentinelRef} className="pointer-events-none absolute inset-x-0 top-0 h-px" aria-hidden />
+      <div ref={sentinelRef} className="pointer-events-none absolute inset-x-0 top-0 h-px [overflow-anchor:none]" aria-hidden />
     </div>
   )
 }

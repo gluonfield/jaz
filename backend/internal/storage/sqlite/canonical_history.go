@@ -98,6 +98,15 @@ func (s *Store) CanonicalEventHead(ctx context.Context, id string) (int64, error
 	return eventdb.New(s.db).CanonicalHistoryHead(ctx, id)
 }
 
+func (s *Store) HasCanonicalMessagesInRange(ctx context.Context, id string, after, head int64) (bool, error) {
+	if head <= after {
+		return false, nil
+	}
+	return eventdb.New(s.db).HasCanonicalMessagesInRange(ctx, eventdb.HasCanonicalMessagesInRangeParams{
+		ThreadID: id, AfterSeq: after, HeadSeq: head,
+	})
+}
+
 func (s *Store) LoadCanonicalEvents(ctx context.Context, id string, after, head int64) ([]sessionevents.Event, int64, error) {
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {

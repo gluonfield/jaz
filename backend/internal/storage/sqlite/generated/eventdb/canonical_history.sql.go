@@ -231,3 +231,27 @@ func (q *Queries) CanonicalReplayWindow(ctx context.Context, arg CanonicalReplay
 	}
 	return items, nil
 }
+
+const hasCanonicalMessagesInRange = `-- name: HasCanonicalMessagesInRange :one
+SELECT EXISTS (
+  SELECT 1
+  FROM thread_history
+  WHERE thread_id = ?1
+    AND is_message = 1
+    AND seq > ?2
+    AND seq <= ?3
+)
+`
+
+type HasCanonicalMessagesInRangeParams struct {
+	ThreadID string `json:"thread_id"`
+	AfterSeq int64  `json:"after_seq"`
+	HeadSeq  int64  `json:"head_seq"`
+}
+
+func (q *Queries) HasCanonicalMessagesInRange(ctx context.Context, arg HasCanonicalMessagesInRangeParams) (bool, error) {
+	row := q.db.QueryRowContext(ctx, hasCanonicalMessagesInRange, arg.ThreadID, arg.AfterSeq, arg.HeadSeq)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}

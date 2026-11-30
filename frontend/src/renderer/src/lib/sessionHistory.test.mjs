@@ -52,3 +52,42 @@ test('a saved replacement retires a streamed snapshot while a gap keeps its live
   const goalClear = event(3, 'goal_clear')
   expect(reconcileLiveHistory([previous, goalClear], history(4, 5, 2, [], [saved]))).toEqual([goalClear])
 })
+
+test('out-of-order stale history responses cannot regress newer messages or cursors', () => {
+  const regular = { id: 'thread-1', backend: 'local' }
+  const newer = {
+    session: regular, oldest_seq: 10, replay_cursor: 25, latest_event_seq: 25, history_revision: 4,
+    messages: [{ seq: 2, role: 'user', created_at: at, content: 'latest prompt' }],
+    events: [event(25, 'acp_message')],
+    has_earlier: true,
+  }
+  const olderCursor = {
+    ...newer, oldest_seq: 1, replay_cursor: 15, latest_event_seq: 15,
+    messages: [{ seq: 1, role: 'user', created_at: at, content: 'old prompt' }],
+    events: [event(15, 'acp_message')],
+  }
+  const olderRevision = { ...olderCursor, history_revision: 3, replay_cursor: 99, latest_event_seq: 99 }
+
+  expect(mergeLatestHistory(newer, olderCursor)).toBe(newer)
+  expect(mergeLatestHistory(newer, olderRevision)).toBe(newer)
+})
+
+test('canonical mergeLatestHistory preserves has_earlier=false when earlier pages reach start', () => {
+  const regular = { id: 'thread-1', backend: 'local' }
+  const initial = {
+    session: regular, oldest_seq: 10, replay_cursor: 20, latest_event_seq: 20, history_revision: 2,
+    messages: [{ seq: 2, role: 'user', created_at: at, content: 'second' }],
+    events: [],
+    has_earlier: true,
+  }
+  const withEarlier = mergeEarlierHistory(initial, {
+    session: regular, oldest_seq: 1, replay_cursor: 9, latest_event_seq: 9, history_revision: 2,
+    messages: [{ seq: 1, role: 'user', created_at: at, content: 'first' }],
+    events: [],
+    has_earlier: false,
+  })
+  const merged = mergeLatestHistory(initial, withEarlier)
+  expect(merged.has_earlier).toBe(false)
+  expect(merged.oldest_seq).toBe(1)
+  expect(merged.messages.map((m) => m.seq)).toEqual([1, 2])
+})

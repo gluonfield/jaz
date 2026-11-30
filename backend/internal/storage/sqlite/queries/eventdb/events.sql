@@ -371,6 +371,19 @@ ON CONFLICT(thread_id, seq) DO UPDATE SET
   permission = excluded.permission,
   created_at_ms = excluded.created_at_ms;
 
+-- name: UpdateSessionEvent :execrows
+UPDATE session_events
+SET coalesce_key = sqlc.arg(coalesce_key),
+    projection_key = sqlc.arg(projection_key),
+    projection_op = sqlc.arg(projection_op),
+    type = sqlc.arg(type),
+    content = sqlc.arg(content),
+    acp = sqlc.narg(acp),
+    plan = sqlc.narg(plan),
+    permission = sqlc.narg(permission),
+    created_at_ms = sqlc.arg(created_at_ms)
+WHERE thread_id = sqlc.arg(thread_id) AND seq = sqlc.arg(seq);
+
 -- name: DeleteSessionEventByCoalesceKey :execrows
 DELETE FROM session_events
 WHERE thread_id = sqlc.arg(thread_id) AND coalesce_key = sqlc.arg(coalesce_key);

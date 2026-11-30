@@ -41,3 +41,14 @@ test('viewport movement without content growth pauses bottom following', () => {
   expect(scrollState.resize(viewport)).toBe(true)
   expect(viewport.scrollTop).toBe(300)
 })
+
+test('upward scroll on the same tick as content growth pauses bottom following instead of snapping back', () => {
+  const scrollState = createThreadScrollState()
+  const viewport = { clientHeight: 600, scrollHeight: 1000, scrollTop: 400 }
+  scrollState.resize(viewport)
+  viewport.scrollTop = 340
+  viewport.scrollHeight = 1240
+
+  expect(scrollState.scroll(viewport)).toBe(true)
+  expect(viewport.scrollTop).toBe(340)
+})

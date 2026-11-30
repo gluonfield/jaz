@@ -338,23 +338,23 @@ func (s *Store) loadSessionEventsAfter(id string, afterSeq int64) ([]sessioneven
 	return events, nil
 }
 
-func insertSessionEvent(ctx context.Context, q *eventdb.Queries, event sessionevents.Event, coalesceKey string) error {
+func marshalSessionEventRecord(event sessionevents.Event, coalesceKey string) (eventdb.UpsertSessionEventParams, error) {
 	rawACP, err := marshalOptionalJSON(event.ACP)
 	if err != nil {
-		return err
+		return eventdb.UpsertSessionEventParams{}, err
 	}
 	rawPermission, err := marshalOptionalJSON(event.Permission)
 	if err != nil {
-		return err
+		return eventdb.UpsertSessionEventParams{}, err
 	}
 	rawPlan, err := marshalOptionalJSON(event.Plan)
 	if err != nil {
-		return err
+		return eventdb.UpsertSessionEventParams{}, err
 	}
 	if size := sessionEventFieldSize(event.StorageContent(), rawACP, rawPlan, rawPermission); size > storage.MaxSessionEventBytes {
-		return fmt.Errorf("session event is %d bytes; limit is %d", size, storage.MaxSessionEventBytes)
+		return eventdb.UpsertSessionEventParams{}, fmt.Errorf("session event is %d bytes; limit is %d", size, storage.MaxSessionEventBytes)
 	}
-	return q.UpsertSessionEvent(ctx, eventdb.UpsertSessionEventParams{
+	return eventdb.UpsertSessionEventParams{
 		ThreadID:      event.SessionID,
 		Seq:           event.Seq,
 		CoalesceKey:   coalesceKey,
@@ -366,7 +366,42 @@ func insertSessionEvent(ctx context.Context, q *eventdb.Queries, event sessionev
 		Plan:          rawPlan,
 		Permission:    rawPermission,
 		CreatedAtMs:   timeToMs(event.At),
+	}, nil
+}
+
+func insertSessionEvent(ctx context.Context, q *eventdb.Queries, event sessionevents.Event, coalesceKey string) error {
+	params, err := marshalSessionEventRecord(event, coalesceKey)
+	if err != nil {
+		return err
+	}
+	return q.UpsertSessionEvent(ctx, params)
+}
+
+func updateSessionEvent(ctx context.Context, q *eventdb.Queries, event sessionevents.Event, coalesceKey string) error {
+	params, err := marshalSessionEventRecord(event, coalesceKey)
+	if err != nil {
+		return err
+	}
+	updated, err := q.UpdateSessionEvent(ctx, eventdb.UpdateSessionEventParams{
+		CoalesceKey:   params.CoalesceKey,
+		ProjectionKey: params.ProjectionKey,
+		ProjectionOp:  params.ProjectionOp,
+		Type:          params.Type,
+		Content:       params.Content,
+		Acp:           params.Acp,
+		Plan:          params.Plan,
+		Permission:    params.Permission,
+		CreatedAtMs:   params.CreatedAtMs,
+		ThreadID:      params.ThreadID,
+		Seq:           params.Seq,
 	})
+	if err != nil {
+		return err
+	}
+	if updated == 0 {
+		return fmt.Errorf("compacted session event %s/%d disappeared before update", params.ThreadID, params.Seq)
+	}
+	return nil
 }
 
 func eventFromDB(row eventdb.ListSessionEventsRow) (sessionevents.Event, error) {
