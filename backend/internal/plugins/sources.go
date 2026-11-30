@@ -12,6 +12,32 @@ import (
 	"github.com/wins/jaz/backend/internal/storage"
 )
 
+// Bump when an importer change requires rebuilding catalogs at the same Git SHA.
+const sourceImporterVersion = 1
+
+type cachedMarketplaceEntry struct {
+	MarketplaceEntry
+	ImporterVersion int `json:"importer_version,omitempty"`
+}
+
+func marshalSourceCatalog(entries []MarketplaceEntry) ([]byte, error) {
+	cached := make([]cachedMarketplaceEntry, len(entries))
+	for i, entry := range entries {
+		cached[i].MarketplaceEntry = entry
+	}
+	if len(cached) > 0 {
+		// Mark the first entry to preserve the array format older backends read.
+		cached[0].ImporterVersion = sourceImporterVersion
+	}
+	return json.Marshal(cached)
+}
+
+func sourceCatalogCurrent(data json.RawMessage) bool {
+	// Empty catalogs have no versioned entry and are eligible for reimport.
+	var first [1]cachedMarketplaceEntry
+	return json.Unmarshal(data, &first) == nil && first[0].ImporterVersion == sourceImporterVersion
+}
+
 type SourceView struct {
 	ID            string             `json:"id"`
 	Repository    string             `json:"repository"`
@@ -192,7 +218,7 @@ func (s *Service) refreshSources(ctx context.Context, skipSourceID string) error
 			errs = append(errs, res.err)
 			continue
 		}
-		if res.sha != src.CommitSHA {
+		if res.sha != src.CommitSHA || !sourceCatalogCurrent(src.CatalogJSON) {
 			updated, _, inspectErr := s.store.InspectSource(ctx, RepositoryInput{
 				Repository: src.Repository,
 				Ref:        src.Ref,

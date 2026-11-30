@@ -2,7 +2,6 @@ package plugins
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"io"
 	"net/url"
@@ -195,7 +194,7 @@ func (s *Store) InspectSource(ctx context.Context, input RepositoryInput) (stora
 		entries = discovered
 		isMarketplace = mk
 	}
-	catalogJSON, err := json.Marshal(entries)
+	catalogJSON, err := marshalSourceCatalog(entries)
 	if err != nil {
 		return storage.PluginSourceRecord{}, nil, err
 	}
