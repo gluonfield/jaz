@@ -26,6 +26,7 @@ FROM session_events e
 JOIN thread_history h ON h.thread_id = e.thread_id AND h.source_seq = e.seq AND h.is_message = 0
 WHERE e.thread_id = sqlc.arg(thread_id) AND e.type = 'acp'
   AND json_extract(CASE WHEN json_valid(e.acp) THEN e.acp END, '$.id') = e.thread_id
+  AND h.seq > sqlc.arg(after_seq) AND h.seq <= sqlc.arg(through_seq)
 ORDER BY e.seq DESC LIMIT 1;
 
 -- name: CanonicalHistoryEvents :many

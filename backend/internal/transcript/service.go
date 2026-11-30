@@ -40,10 +40,13 @@ func (s *Service) Load(ctx context.Context, ref string, request storage.Transcri
 	if err != nil {
 		return View{}, err
 	}
+	if storage.NormalizeWorkspaceID(session.WorkspaceID) != storage.LocalWorkspaceID {
+		return View{}, storage.ErrSessionNotFound
+	}
 	request.ChatOnly = session.SourceType == storage.SourceBot
 	page, err := s.store.LoadTranscriptPage(ctx, session.ID, request)
 	if err != nil {
-		return View{Session: session}, err
+		return View{}, err
 	}
 	session.Transcript = &storage.TranscriptCheckpoint{Revision: page.HistoryRevision, Head: page.ServerHead}
 	if page.Unchanged {

@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"math"
 	"strings"
@@ -35,24 +36,38 @@ func (s *Store) LoadTranscriptSession(ctx context.Context, ref string) (storage.
 }
 
 func (s *Store) LoadTranscriptPage(ctx context.Context, id string, request storage.TranscriptPageRequest) (storage.TranscriptPage, error) {
-	if request.Limit > 0 {
-		return s.canonicalHistory(ctx, id, request)
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return storage.TranscriptPage{}, err
 	}
+	defer tx.Rollback()
+	checkpoint, err := threaddb.New(tx).GetTranscriptCheckpoint(ctx, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return storage.TranscriptPage{}, storage.ErrSessionNotFound
+	}
+	if err != nil {
+		return storage.TranscriptPage{}, err
+	}
+	if (request.HistoryRevision > 0 || request.AfterSeq != nil) && checkpoint.Revision != request.HistoryRevision {
+		return storage.TranscriptPage{}, storage.ErrTranscriptChanged
+	}
+	page := storage.TranscriptPage{HistoryRevision: checkpoint.Revision, ServerHead: checkpoint.Head}
+	if request.Limit > 0 {
+		return canonicalHistory(ctx, tx, id, request, page)
+	}
+	return turnHistory(ctx, tx, id, request, page)
+}
+
+func turnHistory(ctx context.Context, tx *sql.Tx, id string, request storage.TranscriptPageRequest, page storage.TranscriptPage) (storage.TranscriptPage, error) {
 	if request.Turns <= 0 {
 		return storage.TranscriptPage{}, fmt.Errorf("turn count must be positive")
 	}
 	if (request.BeforeMessageSeq > 0 || request.BeforeEventSeq > 0) && request.HistoryRevision <= 0 {
 		return storage.TranscriptPage{}, fmt.Errorf("history revision is required with a transcript cursor")
 	}
-	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
-	if err != nil {
-		return storage.TranscriptPage{}, err
-	}
-	defer tx.Rollback()
-
 	messages := messagedb.New(tx)
-	page := storage.TranscriptPage{}
 	events := eventdb.New(tx)
+	var err error
 	if request.ChatOnly && request.HistoryRevision == 0 {
 		page.HistoryTargetEventSeq, err = events.BotChatPageTarget(ctx, eventdb.BotChatPageTargetParams{
 			ThreadID: id, Turns: int64(request.Turns),
@@ -60,13 +75,6 @@ func (s *Store) LoadTranscriptPage(ctx context.Context, id string, request stora
 		if err != nil {
 			return storage.TranscriptPage{}, err
 		}
-	}
-	page.HistoryRevision, err = threaddb.New(tx).GetTranscriptRevision(ctx, id)
-	if err != nil {
-		return storage.TranscriptPage{}, err
-	}
-	if request.HistoryRevision > 0 && request.HistoryRevision != page.HistoryRevision {
-		return storage.TranscriptPage{}, storage.ErrTranscriptChanged
 	}
 	var eventRows []eventdb.ListSessionEventPageRow
 	eventsMore := false
@@ -159,13 +167,6 @@ func (s *Store) LoadTranscriptPage(ctx context.Context, id string, request stora
 	page.HasEarlier = eventsMore || messageHasEarlier
 	page.LatestEventSeq, err = events.LatestSessionEventSeq(ctx, id)
 	if err != nil {
-		return storage.TranscriptPage{}, err
-	}
-	page.ServerHead, err = events.CanonicalHistoryHead(ctx, id)
-	if err != nil {
-		return storage.TranscriptPage{}, err
-	}
-	if err := tx.Commit(); err != nil {
 		return storage.TranscriptPage{}, err
 	}
 	return page, nil

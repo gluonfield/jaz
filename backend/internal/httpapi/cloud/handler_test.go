@@ -61,6 +61,8 @@ func TestCloudHTTPRoutesAndWorkspaceIsolation(t *testing.T) {
 					"id": threadID, "org_id": orgID, "owner_user_id": "u1", "run_id": threadID, "visibility": "private",
 					"title": threadTitle, "status": "idle", "pinned": pinnedState, "updated_at": now,
 				})
+			case r.URL.Path == "/v1/threads/"+threadID+"/messages" && r.URL.RawQuery == "after_seq=7":
+				w.WriteHeader(http.StatusNotModified)
 			case r.URL.Path == "/v1/threads/"+threadID+"/events":
 				w.Header().Set("Content-Type", "text/event-stream")
 				fmt.Fprintf(w, "id: 1\nevent: user_message\ndata: %s\n\n", fmt.Sprintf(`{"thread_id":%q,"seq":1,"type":"user_message","payload":{"text":"ping"}}`, threadID))
@@ -129,6 +131,7 @@ func TestCloudHTTPRoutesAndWorkspaceIsolation(t *testing.T) {
 		Routes: server.Routes{
 			{Pattern: "GET /v1/sessions", Handler: listHandler},
 			{Pattern: "GET /v1/sessions/{session}/messages", Handler: msgHandler},
+			{Pattern: "GET /v1/threads/{id}/messages", Handler: http.HandlerFunc(msgHandler.CanonicalHistory)},
 			{Pattern: "GET /v1/cloud/status", Handler: http.HandlerFunc(cloudHandler.Status)},
 			{Pattern: "POST /v1/cloud/connect", Handler: http.HandlerFunc(cloudHandler.Connect)},
 			{Pattern: "POST /v1/cloud/switch", Handler: http.HandlerFunc(cloudHandler.Switch)},
@@ -227,6 +230,11 @@ func TestCloudHTTPRoutesAndWorkspaceIsolation(t *testing.T) {
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/sessions/ct_a/messages", nil))
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"content":"pong"`) {
 		t.Fatalf("messages status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/threads/ct_a/messages?after_seq=7", nil))
+	if rec.Code != http.StatusNotModified || rec.Body.Len() != 0 {
+		t.Fatalf("Cloud conditional history status=%d body=%s", rec.Code, rec.Body.String())
 	}
 
 	// POST /v1/sessions with model_profile_id creates a Cloud thread in Cloud A.

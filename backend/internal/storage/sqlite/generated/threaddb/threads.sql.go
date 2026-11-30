@@ -266,17 +266,23 @@ func (q *Queries) GetThreadIDBySlug(ctx context.Context, slug string) (string, e
 	return id, err
 }
 
-const getTranscriptRevision = `-- name: GetTranscriptRevision :one
-SELECT transcript_revision
+const getTranscriptCheckpoint = `-- name: GetTranscriptCheckpoint :one
+SELECT transcript_revision AS revision,
+  CAST(COALESCE((SELECT seq FROM thread_history_heads WHERE thread_id = threads.id), 0) AS INTEGER) AS head
 FROM threads
 WHERE id = ?1
 `
 
-func (q *Queries) GetTranscriptRevision(ctx context.Context, id string) (int64, error) {
-	row := q.db.QueryRowContext(ctx, getTranscriptRevision, id)
-	var transcript_revision int64
-	err := row.Scan(&transcript_revision)
-	return transcript_revision, err
+type GetTranscriptCheckpointRow struct {
+	Revision int64 `json:"revision"`
+	Head     int64 `json:"head"`
+}
+
+func (q *Queries) GetTranscriptCheckpoint(ctx context.Context, id string) (GetTranscriptCheckpointRow, error) {
+	row := q.db.QueryRowContext(ctx, getTranscriptCheckpoint, id)
+	var i GetTranscriptCheckpointRow
+	err := row.Scan(&i.Revision, &i.Head)
+	return i, err
 }
 
 const hasAgentTranscript = `-- name: HasAgentTranscript :one

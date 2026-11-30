@@ -79,14 +79,43 @@ func (h *MessagesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *MessagesHandler) CanonicalHistory(w http.ResponseWriter, r *http.Request) {
+	if proxy, ok := h.cloud.(interface {
+		ProxyActiveWorkspace(http.ResponseWriter, *http.Request) bool
+	}); ok && proxy.ProxyActiveWorkspace(w, r) {
+		return
+	}
 	h.serveHistory(w, r, true)
+}
+
+func (h *MessagesHandler) serveCloudTranscript(w http.ResponseWriter, r *http.Request) {
+	projected, found, err := h.cloud.LoadTranscript(r.Context(), r.PathValue("session"))
+	switch {
+	case err != nil:
+		httpapi.WriteError(w, http.StatusBadGateway, err)
+	case !found:
+		httpapi.WriteError(w, http.StatusNotFound, storage.ErrSessionNotFound)
+	default:
+		httpapi.WriteJSON(w, http.StatusOK, messagesResponse{
+			Session:         sessionview.Public(projected.Session),
+			Messages:        sessionview.Messages(projected.Messages),
+			Events:          sessionview.Events(projected.Events),
+			HistoryRevision: projected.HistoryRevision,
+			LatestEventSeq:  projected.LatestSeq,
+			acpStateResponse: &acpStateResponse{
+				ACPState:     projected.ACPState,
+				ACPAssistant: projected.ACPAssistant,
+				ACPError:     projected.ACPError,
+			},
+		})
+	}
 }
 
 func (h *MessagesHandler) serveHistory(w http.ResponseWriter, r *http.Request, canonical bool) {
 	started := time.Now()
+	windowed := canonical || r.URL.Query().Has("after_seq")
 	parse := pageRequest
 	sessionID := r.PathValue("session")
-	if canonical || r.URL.Query().Has("after_seq") {
+	if windowed {
 		parse = canonicalPageRequest
 	}
 	if canonical {
@@ -97,42 +126,19 @@ func (h *MessagesHandler) serveHistory(w http.ResponseWriter, r *http.Request, c
 		httpapi.WriteError(w, http.StatusBadRequest, err)
 		return
 	}
+	if h.cloud != nil && h.cloud.ActiveWorkspaceID() != storage.LocalWorkspaceID {
+		if windowed {
+			httpapi.WriteError(w, http.StatusNotFound, storage.ErrSessionNotFound)
+		} else {
+			h.serveCloudTranscript(w, r)
+		}
+		return
+	}
 	view, err := h.service.Load(r.Context(), sessionID, request)
-	if view.Session.ID != "" && h.cloud != nil && (h.cloud.ActiveWorkspaceID() != storage.LocalWorkspaceID || storage.NormalizeWorkspaceID(view.Session.WorkspaceID) != storage.LocalWorkspaceID) {
+	if h.cloud != nil && h.cloud.ActiveWorkspaceID() != storage.LocalWorkspaceID {
 		err = storage.ErrSessionNotFound
 	}
 	if err != nil {
-		if canonical && errors.Is(err, storage.ErrSessionNotFound) {
-			if proxy, ok := h.cloud.(interface {
-				ProxyActiveWorkspace(http.ResponseWriter, *http.Request) bool
-			}); ok && proxy.ProxyActiveWorkspace(w, r) {
-				return
-			}
-		}
-		if !canonical && request.AfterSeq == nil && errors.Is(err, storage.ErrSessionNotFound) && h.cloud != nil {
-			projected, found, cloudErr := h.cloud.LoadTranscript(r.Context(), sessionID)
-			if cloudErr != nil {
-				httpapi.WriteError(w, http.StatusBadGateway, cloudErr)
-				return
-			}
-			if found {
-				response := messagesResponse{
-					Session:         sessionview.Public(projected.Session),
-					Messages:        sessionview.Messages(projected.Messages),
-					Events:          sessionview.Events(projected.Events),
-					HasEarlier:      false,
-					HistoryRevision: projected.HistoryRevision,
-					LatestEventSeq:  projected.LatestSeq,
-					acpStateResponse: &acpStateResponse{
-						ACPState:     projected.ACPState,
-						ACPAssistant: projected.ACPAssistant,
-						ACPError:     projected.ACPError,
-					},
-				}
-				httpapi.WriteJSON(w, http.StatusOK, response)
-				return
-			}
-		}
 		switch {
 		case errors.Is(err, storage.ErrSessionNotFound):
 			httpapi.WriteError(w, http.StatusNotFound, err)
@@ -163,7 +169,7 @@ func (h *MessagesHandler) serveHistory(w http.ResponseWriter, r *http.Request, c
 	if view.Snapshot != nil {
 		response.acpStateResponse = stateResponse(*view.Snapshot)
 	}
-	if canonical || request.AfterSeq != nil {
+	if windowed {
 		response.Session.Backend = "local"
 		if response.Messages == nil {
 			response.Messages = []storage.Message{}

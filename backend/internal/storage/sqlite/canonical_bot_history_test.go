@@ -2,7 +2,10 @@ package sqlite
 
 import (
 	"fmt"
+	"io/fs"
 	"testing"
+
+	"github.com/pressly/goose/v3"
 
 	"github.com/wins/jaz/backend/internal/sessionevents"
 	"github.com/wins/jaz/backend/internal/storage"
@@ -105,6 +108,21 @@ func TestCanonicalBotHistorySurvivesPrivateToolTailAndCompaction(t *testing.T) {
 	if len(page.Events) != 2 || page.Events[1].ACP == nil || page.Events[1].ACP.SuggestedPrompt != "current" {
 		t.Fatalf("bot page selected a stale status: %+v", page.Events)
 	}
+	for _, prompt := range []string{"first delta", "second delta"} {
+		if err := store.AppendSessionEvents(bot.ID, sessionevents.Event{Type: "acp", ACP: &sessionevents.ACPEvent{
+			ID: bot.ID, State: "idle", SuggestedPrompt: prompt,
+		}}); err != nil {
+			t.Fatal(err)
+		}
+		if err := store.AppendMessageRecords(bot.ID, storage.Message{Role: "user", FromUser: true, Content: prompt}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	firstDelta := read(storage.TranscriptPageRequest{Limit: 1, ChatOnly: true, AfterSeq: &page.ReplayCursor, HistoryRevision: page.HistoryRevision})
+	if len(firstDelta.Events) != 1 || firstDelta.Events[0].ACP == nil || firstDelta.Events[0].ACP.SuggestedPrompt != "first delta" ||
+		len(firstDelta.Messages) != 1 || firstDelta.Messages[0].Content != "first delta" || firstDelta.ReplayCursor >= firstDelta.ServerHead {
+		t.Fatalf("bot delta skipped status inside the page: %+v", firstDelta)
+	}
 }
 
 func TestRepairThreadHistoryRestoresCorruptedMapsAndLatestMessages(t *testing.T) {
@@ -206,8 +224,15 @@ func TestRepairThreadHistoryRestoresCorruptedMapsAndLatestMessages(t *testing.T)
 		t.Fatalf("expected corrupted tail to hide latest messages, got %d messages", len(corrupted.Messages))
 	}
 
-	// Re-run migration 0109 against the corrupted database.
-	if _, err := store.db.ExecContext(t.Context(), `DELETE FROM goose_db_version WHERE version_id = 109`); err != nil {
+	migrations, err := fs.Sub(sqliteMigrations, "migrations")
+	if err != nil {
+		t.Fatal(err)
+	}
+	provider, err := goose.NewProvider(goose.DialectSQLite3, store.db, migrations, goose.WithDisableGlobalRegistry(true))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := provider.DownTo(t.Context(), 108); err != nil {
 		t.Fatal(err)
 	}
 	if err := store.Close(); err != nil {

@@ -29,7 +29,7 @@ type Querier interface {
 	GetThreadIDByID(ctx context.Context, id string) (string, error)
 	GetThreadIDBySlug(ctx context.Context, slug string) (string, error)
 	GetThreadTurnReceipt(ctx context.Context, arg GetThreadTurnReceiptParams) (GetThreadTurnReceiptRow, error)
-	GetTranscriptRevision(ctx context.Context, id string) (int64, error)
+	GetTranscriptCheckpoint(ctx context.Context, id string) (GetTranscriptCheckpointRow, error)
 	// After an agent switch only the new agent's events count: its native session
 	// starts fresh at the switch, and a prompt it received always leaves events.
 	HasAgentTranscript(ctx context.Context, arg HasAgentTranscriptParams) (int64, error)

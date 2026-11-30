@@ -429,8 +429,9 @@ WHERE status = sqlc.arg(status)
 UPDATE threads
 SET error = sqlc.narg(error)
 WHERE id = sqlc.arg(id);
--- name: GetTranscriptRevision :one
-SELECT transcript_revision
+-- name: GetTranscriptCheckpoint :one
+SELECT transcript_revision AS revision,
+  CAST(COALESCE((SELECT seq FROM thread_history_heads WHERE thread_id = threads.id), 0) AS INTEGER) AS head
 FROM threads
 WHERE id = sqlc.arg(id);
 

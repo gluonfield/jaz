@@ -22,16 +22,23 @@ FROM session_events e
 JOIN thread_history h ON h.thread_id = e.thread_id AND h.source_seq = e.seq AND h.is_message = 0
 WHERE e.thread_id = ?1 AND e.type = 'acp'
   AND json_extract(CASE WHEN json_valid(e.acp) THEN e.acp END, '$.id') = e.thread_id
+  AND h.seq > ?2 AND h.seq <= ?3
 ORDER BY e.seq DESC LIMIT 1
 `
+
+type CanonicalBotStatusParams struct {
+	ThreadID   string `json:"thread_id"`
+	AfterSeq   int64  `json:"after_seq"`
+	ThroughSeq int64  `json:"through_seq"`
+}
 
 type CanonicalBotStatusRow struct {
 	Seq   int64 `json:"seq"`
 	Bytes int64 `json:"bytes"`
 }
 
-func (q *Queries) CanonicalBotStatus(ctx context.Context, threadID string) (CanonicalBotStatusRow, error) {
-	row := q.db.QueryRowContext(ctx, canonicalBotStatus, threadID)
+func (q *Queries) CanonicalBotStatus(ctx context.Context, arg CanonicalBotStatusParams) (CanonicalBotStatusRow, error) {
+	row := q.db.QueryRowContext(ctx, canonicalBotStatus, arg.ThreadID, arg.AfterSeq, arg.ThroughSeq)
 	var i CanonicalBotStatusRow
 	err := row.Scan(&i.Seq, &i.Bytes)
 	return i, err

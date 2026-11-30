@@ -199,8 +199,11 @@ func (s *Store) appendSessionEvents(ctx context.Context, id string, now time.Tim
 		}
 		if events[i].Seq == 0 {
 			events[i].Seq = nextSeq
-			nextSeq++
+		} else if events[i].Seq < nextSeq {
+			// An explicit sequence can replace a row without moving the history head.
+			historyChanged = true
 		}
+		nextSeq = max(nextSeq, events[i].Seq+1)
 		events[i] = sessionevents.EnsureStatelessProjection(events[i])
 		if sessionevents.NeedsStorageCompaction(events[i]) {
 			compactionPending = 1

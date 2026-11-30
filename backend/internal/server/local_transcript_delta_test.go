@@ -129,19 +129,15 @@ func TestLocalTranscriptCheckpointAndDeltas(t *testing.T) {
 
 	var latest sessionview.Response
 	get(detail, http.StatusOK, &latest)
-	if _, err := store.ChangeMessageReaction(t.Context(), session.ID, "1", "👍", storage.ReactionAdd); err != nil {
+	if err := store.AppendSessionEvents(session.ID, sessionevents.Event{Type: sessionevents.TypeSession, Seq: 1, Content: "revised"}); err != nil {
 		t.Fatal(err)
 	}
 	get(detail+"/messages"+query(latest.Head, latest.Revision), http.StatusConflict, nil)
 	var rewritten sessionview.Response
 	get(detail, http.StatusOK, &rewritten)
 	if rewritten.Head != latest.Head || rewritten.Revision <= latest.Revision {
-		t.Fatalf("reaction change checkpoint = %+v, before %+v", rewritten.TranscriptCheckpoint, latest.TranscriptCheckpoint)
+		t.Fatalf("event replacement checkpoint = %+v, before %+v", rewritten.TranscriptCheckpoint, latest.TranscriptCheckpoint)
 	}
-	if _, err := store.ChangeMessageReaction(t.Context(), session.ID, "1", "👍", storage.ReactionAdd); err != nil {
-		t.Fatal(err)
-	}
-	get(detail+"/messages"+query(rewritten.Head, rewritten.Revision), http.StatusNotModified, nil)
 
 	botPath := "/v1/threads/" + bot.ID + "/messages"
 	var botDetail sessionview.Response
@@ -158,4 +154,17 @@ func TestLocalTranscriptCheckpointAndDeltas(t *testing.T) {
 		t.Fatalf("private bot delta = %+v", hidden)
 	}
 	get(botPath+query(hidden.Cursor, hidden.Revision), http.StatusNotModified, nil)
+	if _, err := store.ChangeMessageReaction(t.Context(), bot.ID, "1", "👍", storage.ReactionAdd); err != nil {
+		t.Fatal(err)
+	}
+	get(botPath+query(hidden.Cursor, hidden.Revision), http.StatusConflict, nil)
+	var reacted page
+	get(botPath, http.StatusOK, &reacted)
+	if reacted.Cursor != hidden.Cursor || len(reacted.Messages) != 1 || len(reacted.Messages[0].Reactions) != 1 {
+		t.Fatalf("reaction revision did not refresh the existing message: %+v", reacted)
+	}
+	if _, err := store.ChangeMessageReaction(t.Context(), bot.ID, "1", "👍", storage.ReactionAdd); err != nil {
+		t.Fatal(err)
+	}
+	get(botPath+query(reacted.Cursor, reacted.Revision), http.StatusNotModified, nil)
 }

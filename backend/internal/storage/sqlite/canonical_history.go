@@ -11,30 +11,12 @@ import (
 	"github.com/wins/jaz/backend/internal/storage"
 	"github.com/wins/jaz/backend/internal/storage/sqlite/generated/eventdb"
 	"github.com/wins/jaz/backend/internal/storage/sqlite/generated/messagedb"
-	"github.com/wins/jaz/backend/internal/storage/sqlite/generated/threaddb"
 )
 
-func (s *Store) canonicalHistory(ctx context.Context, id string, request storage.TranscriptPageRequest) (storage.TranscriptPage, error) {
-	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
-	if err != nil {
-		return storage.TranscriptPage{}, err
-	}
-	defer tx.Rollback()
-
-	page := storage.TranscriptPage{}
-	page.HistoryRevision, err = threaddb.New(tx).GetTranscriptRevision(ctx, id)
-	if err != nil {
-		return page, err
-	}
-	if (request.HistoryRevision > 0 || request.AfterSeq != nil) && page.HistoryRevision != request.HistoryRevision {
-		return page, storage.ErrTranscriptChanged
-	}
+func canonicalHistory(ctx context.Context, tx *sql.Tx, id string, request storage.TranscriptPageRequest, page storage.TranscriptPage) (storage.TranscriptPage, error) {
 	events := eventdb.New(tx)
-	page.ServerHead, err = events.CanonicalHistoryHead(ctx, id)
-	if err != nil {
-		return page, err
-	}
 	var window []eventdb.TranscriptWindow
+	var err error
 	if request.AfterSeq != nil {
 		after := *request.AfterSeq
 		if after > page.ServerHead {
@@ -105,12 +87,17 @@ func (s *Store) canonicalHistory(ctx context.Context, id string, request storage
 		page.Messages = append(page.Messages, message)
 	}
 	if request.ChatOnly && request.BeforeSeq == 0 {
-		status, err := events.CanonicalBotStatus(ctx, id)
+		after := int64(0)
+		if request.AfterSeq != nil {
+			after = *request.AfterSeq
+		}
+		status, err := events.CanonicalBotStatus(ctx, eventdb.CanonicalBotStatusParams{
+			ThreadID: id, AfterSeq: after, ThroughSeq: page.ReplayCursor,
+		})
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return page, err
 		}
-		inRange := request.AfterSeq == nil || (status.Seq > *request.AfterSeq && status.Seq <= page.ReplayCursor)
-		if err == nil && inRange && status.Bytes <= storage.MaxTranscriptPageBytes-bytes {
+		if err == nil && status.Bytes <= storage.MaxTranscriptPageBytes-bytes {
 			seqs = append(seqs, status.Seq)
 		}
 	}
