@@ -5,13 +5,17 @@ package acp_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"io"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
-	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/charmbracelet/log"
+	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/wins/jaz/backend/internal/acp"
 	"github.com/wins/jaz/backend/internal/jaztools"
 	mcpruntime "github.com/wins/jaz/backend/internal/mcp"
@@ -22,19 +26,16 @@ import (
 	"github.com/wins/jaz/backend/internal/sessionlock"
 	"github.com/wins/jaz/backend/internal/storage"
 	jsonstore "github.com/wins/jaz/backend/internal/storage/json"
+	"github.com/wins/jaz/backend/internal/tools"
 )
 
-type countedMCPCatalog struct{ count *atomic.Int32 }
+type testMCPServerCatalog []mcpconfig.Server
 
-func (countedMCPCatalog) Revision() uint64 { return 0 }
+func (s testMCPServerCatalog) ListMCPServers() ([]mcpconfig.Server, error) { return s, nil }
 
-func (s countedMCPCatalog) ManagedMCPToolCount(context.Context, storage.Session, string) (int, error) {
-	return int(s.count.Load()), nil
-}
-
-func TestAntigravityDiscoveryFollowsCatalogOnStartAndResume(t *testing.T) {
-	for _, source := range []string{"", storage.SourceBot} {
-		t.Run(source, func(t *testing.T) {
+func TestAntigravityPreservesNativeMCPToolIdentityOnStartAndResume(t *testing.T) {
+	for name, source := range map[string]string{"regular": "", "bot": storage.SourceBot} {
+		t.Run(name, func(t *testing.T) {
 			testAntigravityDiscovery(t, source)
 		})
 	}
@@ -47,60 +48,78 @@ func testAntigravityDiscovery(t *testing.T, source string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	upstream := mcpsdk.NewServer(&mcpsdk.Implementation{Name: "fixture"}, nil)
+	schema := json.RawMessage(`{"type":"object"}`)
+	for i := range 175 {
+		upstream.AddTool(&mcpsdk.Tool{
+			Name:        fmt.Sprintf("action_%03d", i),
+			InputSchema: schema,
+			Annotations: &mcpsdk.ToolAnnotations{ReadOnlyHint: i == 0, DestructiveHint: new(i == 174)},
+		}, func(context.Context, *mcpsdk.CallToolRequest) (*mcpsdk.CallToolResult, error) {
+			return &mcpsdk.CallToolResult{}, nil
+		})
+	}
+	proxy := mcpruntime.NewManager(testMCPServerCatalog{{
+		ID: "fixture", Name: "fixture", Enabled: true, Transport: mcpconfig.TransportInProcess, LocalServer: upstream,
+	}}, nil, tools.NewRegistry(), log.New(io.Discard))
+	t.Cleanup(proxy.Close)
+	host := httptest.NewServer(proxy.Handler())
+	t.Cleanup(host.Close)
+	proxyURL := host.URL + "/mcp/proxy"
 	requests := filepath.Join(root, "requests.jsonl")
 	starts := filepath.Join(root, "starts")
 	env := map[string]string{
 		"JAZ_FAKE_ACP_MCP_HTTP":       "1",
 		"JAZ_FAKE_ACP_EXPECT_MCP":     "1",
+		"JAZ_FAKE_ACP_PROXY_URL":      proxyURL,
 		"JAZ_FAKE_ACP_RESUME":         "1",
 		"JAZ_FAKE_ACP_UNIQUE_SESSION": "1",
 		"JAZ_FAKE_ACP_REQUEST_LOG":    requests,
 		"JAZ_FAKE_ACP_START_LOG":      starts,
 	}
-	var count atomic.Int32
-	count.Store(96)
-	if source == storage.SourceBot {
-		count.Store(241)
-	}
-	start := func() *acp.Manager {
-		manager := newFakeNamedAgentManagerWithOptions(t, store, root, acp.AgentAntigravity, env, "", "", func(config *acp.Config) {
-			agent := acp.BuiltinAgents()[acp.AgentAntigravity]
-			agent.Env = config.Agents[acp.AgentAntigravity].Env
-			config.Agents[acp.AgentAntigravity] = agent
-			config.Adapters = fakeAdapterResolver{launch: acp.AdapterLaunch{Command: os.Args[0], Args: []string{"-test.run=TestFakeACPAgentProcess", "--"}}}
-			config.MCPServers = staticMCPServers{servers: []mcpconfig.Server{
-				jaztools.ServerConfig("http://127.0.0.1:5299/mcp/jaztools"),
-				mcpruntime.ProxyServerConfig("http://127.0.0.1:5299/mcp/proxy"),
-			}}
-		})
-		manager.SetMCPRevisionSource(countedMCPCatalog{count: &count})
-		manager.Events = sessionevents.New()
-		manager.TurnFinished = (&server.Server{Store: store, ACP: manager, Locks: sessionlock.New(), Events: manager.Events}).HandleACPTurnFinished
-		t.Cleanup(manager.Close)
-		return manager
-	}
+	revision := new(catalogRevision)
+	manager := newFakeNamedAgentManagerWithOptions(t, store, root, acp.AgentAntigravity, env, "", "", func(config *acp.Config) {
+		agent := acp.BuiltinAgents()[acp.AgentAntigravity]
+		agent.Env = config.Agents[acp.AgentAntigravity].Env
+		config.Agents[acp.AgentAntigravity] = agent
+		config.Adapters = fakeAdapterResolver{launch: acp.AdapterLaunch{Command: os.Args[0], Args: []string{"-test.run=TestFakeACPAgentProcess", "--"}}}
+		config.MCPServers = staticMCPServers{servers: []mcpconfig.Server{
+			jaztools.ServerConfig("http://127.0.0.1:5299/mcp/jaztools"),
+			mcpruntime.ProxyServerConfig(proxyURL),
+		}}
+	})
+	manager.SetMCPRevisionSource(revision)
+	manager.Events = sessionevents.New()
+	manager.TurnFinished = (&server.Server{Store: store, ACP: manager, Locks: sessionlock.New(), Events: manager.Events}).HandleACPTurnFinished
+	t.Cleanup(manager.Close)
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
-	first := start()
-	thread, err := first.Spawn(ctx, acp.SpawnRequest{ACPAgent: acp.AgentAntigravity, Slug: "scout", SourceType: source})
+	thread, err := manager.Spawn(ctx, acp.SpawnRequest{ACPAgent: acp.AgentAntigravity, Slug: "scout", SourceType: source})
 	if err != nil {
 		t.Fatal(err)
 	}
 	native := thread.Session.RuntimeRef.SessionID
-	count.Store(241)
-	if source == storage.SourceBot {
-		first.Close()
-		first = start()
+	if err := manager.SetDeferredMCPTools(ctx, thread.SessionID, true); err == nil {
+		t.Fatal("accepted a gateway that hides native permission identities")
 	}
-	if err := turn(ctx, first, thread.SessionID, "Continue the same work."); err != nil {
+	saved, err := store.LoadSession(thread.SessionID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved.RuntimeRef.DeferredMCPTools = new(true)
+	if err := store.SaveSession(saved); err != nil {
+		t.Fatal(err)
+	}
+	revision.Add(1)
+	if err := turn(ctx, manager, thread.SessionID, "Continue the same work."); err != nil {
 		t.Fatal(err)
 	}
 	persisted, err := store.LoadSession(thread.SessionID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if native == "" || persisted.RuntimeRef.SessionID != native || persisted.RuntimeRef.DeferredMCPTools != nil {
-		t.Fatalf("startup changed native identity or saved choice: %+v", persisted.RuntimeRef)
+	if native == "" || persisted.RuntimeRef.SessionID != native {
+		t.Fatalf("resume changed native session identity: %+v", persisted.RuntimeRef)
 	}
 	var attached []string
 	for _, request := range readFakeACPRequests(t, requests) {
@@ -127,9 +146,11 @@ func testAntigravityDiscovery(t *testing.T, source string) {
 		}
 		for _, server := range params.MCPServers {
 			endpoint, err := url.Parse(server.URL)
-			search := server.Name == "jaz_mcp" && (source == storage.SourceBot || request.Method == "session/resume")
-			if err != nil || (endpoint.Query().Get("jaz_deferred_tools") == "1") != search {
-				t.Errorf("%s used the wrong discovery mode on %s: %s", request.Method, server.Name, server.URL)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if server.Name == "jaz_mcp" {
+				assertNativeCatalog(t, ctx, request.Method, server.URL)
 			}
 			if server.Name == "jaztools" && source == storage.SourceBot && endpoint.Query().Get("jaztools_surface") != "bot" {
 				t.Fatal("bot lost its jaztools surface")
@@ -141,5 +162,34 @@ func testAntigravityDiscovery(t *testing.T, source string) {
 	}
 	if len(attached) != 2 || attached[0] != "session/new" || attached[1] != "session/resume" || processStarts(t, starts) != 2 {
 		t.Fatalf("unexpected process/session starts: %v", attached)
+	}
+}
+
+func assertNativeCatalog(t *testing.T, ctx context.Context, method, endpoint string) {
+	t.Helper()
+	client := mcpsdk.NewClient(&mcpsdk.Implementation{Name: "acp-catalog-client"}, nil)
+	session, err := client.Connect(ctx, &mcpsdk.StreamableClientTransport{Endpoint: endpoint}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer session.Close()
+	toolsByName := make(map[string]*mcpsdk.ToolAnnotations)
+	for tool, err := range session.Tools(ctx, nil) {
+		if err != nil {
+			t.Fatal(err)
+		}
+		toolsByName[tool.Name] = tool.Annotations
+	}
+	read := toolsByName["mcp_fixture_action_000"]
+	write := toolsByName["mcp_fixture_action_174"]
+	if len(toolsByName) != 175 || read == nil || !read.ReadOnlyHint || write == nil ||
+		write.ReadOnlyHint || write.DestructiveHint == nil || !*write.DestructiveHint {
+		t.Errorf("%s exposed %d tools; want 175 original names with read/write annotations (read=%+v, write=%+v)", method, len(toolsByName), read, write)
+		return
+	}
+	for i := range 175 {
+		if _, ok := toolsByName[fmt.Sprintf("mcp_fixture_action_%03d", i)]; !ok {
+			t.Fatalf("%s omitted fixture tool %03d", method, i)
+		}
 	}
 }

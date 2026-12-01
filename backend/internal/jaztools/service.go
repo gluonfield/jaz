@@ -379,16 +379,7 @@ func (s *Service) Handler() http.Handler {
 }
 
 func (s *Service) surface(r *http.Request) toolSurface {
-	requested := r.URL.Query().Get(surfaceQueryParam)
-	var session storage.Session
-	if strings.TrimSpace(requested) == "" {
-		session, _ = s.sessionFromRequest(r)
-	}
-	return s.surfaceFor(session, requested)
-}
-
-func (s *Service) surfaceFor(session storage.Session, requested string) toolSurface {
-	requested = strings.ToLower(strings.TrimSpace(requested))
+	requested := strings.ToLower(strings.TrimSpace(r.URL.Query().Get(surfaceQueryParam)))
 	switch requested {
 	case memorySearchSurfaceName:
 		return searchWorkerSurface
@@ -404,6 +395,7 @@ func (s *Service) surfaceFor(session storage.Session, requested string) toolSurf
 	if requested != "" {
 		return retiredWorkerSurface
 	}
+	session, _ := s.sessionFromRequest(r)
 	if sourced, found := surfaceBySourceType[session.SourceType]; found {
 		return sourced
 	}

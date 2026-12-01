@@ -33,7 +33,7 @@ func (m *Manager) SetDeferredMCPTools(ctx context.Context, ref string, deferred 
 	if m.configuredLocal(agent) {
 		return fmt.Errorf("agent %q does not use an external MCP client", agent)
 	}
-	if deferred && !supportsMCPToolSearch(session, effectiveMCPServerPolicy(session)) {
+	if deferred {
 		return fmt.Errorf("agent %q requires native MCP tool names for permission checks", agent)
 	}
 	if previous := session.RuntimeRef.DeferredMCPTools; previous != nil && *previous == deferred {
@@ -55,50 +55,4 @@ func (m *Manager) SetDeferredMCPTools(ctx context.Context, ref string, deferred 
 	m.teardown(session.ID)
 	m.publishSessionChanged(session.ID)
 	return nil
-}
-
-// Gemini Enterprise accepts 128 declarations. Reserve 32 for tools Antigravity
-// adds itself and apply this compatibility budget only to Jaz-managed MCP tools.
-const antigravityEagerMCPBudget = 96
-
-type managedMCPToolInventory interface {
-	ManagedMCPToolCount(context.Context, storage.Session, string) (int, error)
-}
-
-type mcpProxyMode uint8
-
-const (
-	mcpEager mcpProxyMode = iota
-	mcpEagerWithBudget
-	mcpSearch
-)
-
-func (m *Manager) mcpProxyMode(ctx context.Context, session storage.Session, policy string) mcpProxyMode {
-	if !supportsMCPToolSearch(session, policy) {
-		return mcpEager
-	}
-	if choice := session.RuntimeRef.DeferredMCPTools; choice != nil {
-		if *choice {
-			return mcpSearch
-		}
-		return mcpEager
-	}
-	inventory, ok := m.mcpSource().(managedMCPToolInventory)
-	if !ok {
-		return mcpEager
-	}
-	count, err := inventory.ManagedMCPToolCount(ctx, session, policy)
-	if err != nil {
-		m.log.Warn("count Antigravity MCP tools", "session", session.ID, "error", err)
-		return mcpSearch
-	}
-	if count > antigravityEagerMCPBudget {
-		return mcpSearch
-	}
-	return mcpEagerWithBudget
-}
-
-func supportsMCPToolSearch(session storage.Session, policy string) bool {
-	return session.Backend != "cloud" && session.Runtime == storage.RuntimeACP && session.RuntimeRef != nil &&
-		CanonicalAgentName(session.RuntimeRef.Agent) == AgentAntigravity && fullMCPPolicy(policy)
 }

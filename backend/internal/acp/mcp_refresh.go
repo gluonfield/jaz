@@ -26,14 +26,10 @@ func (m *Manager) SetMCPRevisionSource(source MCPRevisionSource) {
 	m.mcpRevisionSource = source
 }
 
-func (m *Manager) mcpSource() MCPRevisionSource {
-	m.mu.RLock()
-	defer m.mu.RUnlock()
-	return m.mcpRevisionSource
-}
-
 func (m *Manager) mcpRevision() uint64 {
-	source := m.mcpSource()
+	m.mu.RLock()
+	source := m.mcpRevisionSource
+	m.mu.RUnlock()
 	if source == nil {
 		return 0
 	}
@@ -64,25 +60,13 @@ func supportedMCPRefresh(raw json.RawMessage, policy string) string {
 
 // An MCP list request acknowledges transport discovery, not the agent's tool
 // inventory. Clients without a session refresh method resume at the next idle turn.
-func (m *Manager) retireStaleCatalog(ctx context.Context, job *jobState, process *agentProcess) {
-	if !process.mcpAttached {
-		return
-	}
-	stale := process.mcpRefresh == "" && process.mcpRevision != m.mcpRevision()
-	if !stale && !m.mcpBudgetExceeded(ctx, job.ID, process) {
+func (m *Manager) retireStaleCatalog(job *jobState, process *agentProcess) {
+	if !process.mcpAttached || process.mcpRefresh != "" || process.mcpRevision == m.mcpRevision() {
 		return
 	}
 	if !m.subagentsRunning(job) && !m.hasLivePermissionWaiter(job.ID) {
 		job.retire()
 	}
-}
-
-func (m *Manager) mcpBudgetExceeded(ctx context.Context, sessionID string, process *agentProcess) bool {
-	if process.mcpMode != mcpEagerWithBudget {
-		return false
-	}
-	session, err := m.store.LoadSession(sessionID)
-	return err == nil && m.mcpProxyMode(ctx, session, process.mcpPolicy) == mcpSearch
 }
 
 func (m *Manager) refreshMCPBeforeTurn(ctx context.Context, job *jobState) error {
@@ -125,7 +109,7 @@ func (m *Manager) refreshMCPBeforeTurn(ctx context.Context, job *jobState) error
 }
 
 func (m *Manager) grokMCPServers(ctx context.Context, job *jobState, policy string, revision uint64) ([]json.RawMessage, error) {
-	servers, err := enabledHTTPMCPServers(mcpsession.With(ctx, job.ID), m.cfg.MCPServers, policy, false)
+	servers, err := enabledHTTPMCPServers(mcpsession.With(ctx, job.ID), m.cfg.MCPServers, policy)
 	if err != nil {
 		return nil, err
 	}

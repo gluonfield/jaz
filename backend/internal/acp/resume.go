@@ -239,7 +239,7 @@ func (m *Manager) restoreACPSession(ctx context.Context, ac *agentConn, agentNam
 		}{
 			Meta:       meta,
 			Cwd:        cwd,
-			MCPServers: m.mcpServersForAgent(ctx, ac, mcpServerPolicy, session),
+			MCPServers: m.mcpServersForAgent(ctx, ac.initRaw, mcpServerPolicy),
 			SessionID:  acpschema.SessionID(storedID),
 		})
 		if err == nil {

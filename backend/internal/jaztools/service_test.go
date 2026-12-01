@@ -586,17 +586,6 @@ func TestBotOnlyToolsStayOnTheBotSurface(t *testing.T) {
 		if hasTool(t, session, "send_message") != botOnly {
 			t.Fatalf("surface %v advertises send_message = %v", surface, !botOnly)
 		}
-		page, err := session.ListTools(t.Context(), nil)
-		if err != nil || page.NextCursor != "" {
-			t.Fatalf("list surface %v: %v, %v", surface, page, err)
-		}
-		policy := ""
-		if botOnly {
-			policy = "bot"
-		}
-		if count, err := service.ToolCount(t.Context(), storage.Session{}, policy); err != nil || count != len(page.Tools) {
-			t.Fatalf("surface %v count = %d, %v, want %d", surface, count, err, len(page.Tools))
-		}
 		closeSession()
 	}
 	req, _ := http.NewRequest(http.MethodPost, "http://127.0.0.1/mcp/jaztools?jaztools_surface=bot", nil)

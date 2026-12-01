@@ -1158,7 +1158,7 @@ func validateFakeProxyAndJaztools(rawServers []json.RawMessage) error {
 	}
 	proxy, ok := servers["jaz_mcp"]
 	proxyURL, _, _ := strings.Cut(proxy.URL, "?")
-	if !ok || proxy.Type != "http" || proxyURL != "http://127.0.0.1:5299/mcp/proxy" {
+	if !ok || proxy.Type != "http" || proxyURL != cmp.Or(os.Getenv("JAZ_FAKE_ACP_PROXY_URL"), "http://127.0.0.1:5299/mcp/proxy") {
 		return fmt.Errorf("unexpected mcp proxy %#v", proxy)
 	}
 	if len(proxy.Headers) != 1 ||

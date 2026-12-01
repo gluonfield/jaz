@@ -14,7 +14,6 @@ type agentProcess struct {
 	cloudOAuth  cloudOAuthLease
 	mcpPolicy   string
 	mcpAttached bool
-	mcpMode     mcpProxyMode
 	mcpRefresh  string
 	mcpRevision uint64
 	conn        *promptTrackingConn
@@ -36,7 +35,6 @@ type cloudOAuthLease struct {
 func newAgentProcess(ac *agentConn) *agentProcess {
 	return &agentProcess{
 		cloudOAuth: ac.cloudOAuth,
-		mcpMode:    ac.mcpMode,
 		conn:       ac.promptTracker,
 		peer:       ac.peer,
 		cancel:     ac.cancel,
@@ -146,7 +144,7 @@ func (m *Manager) acquireSessionProcess(ctx context.Context, job *jobState) (*jo
 				job.retire()
 			}
 			if serveErr == nil && (!rejected || oauth.version > 0) {
-				m.retireStaleCatalog(ctx, job, process)
+				m.retireStaleCatalog(job, process)
 				if job.lease() {
 					return job, nil
 				}

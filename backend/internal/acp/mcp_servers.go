@@ -8,10 +8,7 @@ import (
 
 	acpschema "github.com/gluonfield/acp-transport/acp"
 	mcpconfig "github.com/wins/jaz/backend/internal/mcpconfig"
-	"github.com/wins/jaz/backend/internal/mcpdeferred"
 	"github.com/wins/jaz/backend/internal/mcpsession"
-	"github.com/wins/jaz/backend/internal/serverconfig"
-	"github.com/wins/jaz/backend/internal/storage"
 )
 
 const jaztoolsSurfaceQueryParam = "jaztools_surface"
@@ -30,12 +27,11 @@ func supportsHTTPMCP(initRaw json.RawMessage) bool {
 	return json.Unmarshal(initRaw, &init) == nil && init.AgentCapabilities.MCPCapabilities != nil && init.AgentCapabilities.MCPCapabilities.HTTP
 }
 
-func (m *Manager) mcpServersForAgent(ctx context.Context, ac *agentConn, policy string, session storage.Session) []json.RawMessage {
-	if !supportsHTTPMCP(ac.initRaw) {
+func (m *Manager) mcpServersForAgent(ctx context.Context, initRaw json.RawMessage, policy string) []json.RawMessage {
+	if !supportsHTTPMCP(initRaw) {
 		return []json.RawMessage{}
 	}
-	ac.mcpMode = m.mcpProxyMode(ctx, session, policy)
-	servers, err := enabledHTTPMCPServers(ctx, m.cfg.MCPServers, policy, ac.mcpMode == mcpSearch)
+	servers, err := enabledHTTPMCPServers(ctx, m.cfg.MCPServers, policy)
 	if err != nil {
 		m.log.Warn("load mcp servers for acp failed", "error", err)
 		servers = nil
@@ -50,7 +46,7 @@ type SessionMCPServers interface {
 	ListMCPServersForSession(string) ([]mcpconfig.Server, error)
 }
 
-func enabledHTTPMCPServers(ctx context.Context, source SessionMCPServers, policy string, deferred bool) ([]json.RawMessage, error) {
+func enabledHTTPMCPServers(ctx context.Context, source SessionMCPServers, policy string) ([]json.RawMessage, error) {
 	if source == nil {
 		return nil, nil
 	}
@@ -77,7 +73,7 @@ func enabledHTTPMCPServers(ctx context.Context, source SessionMCPServers, policy
 		payload := httpMCPServer{
 			Type:    "http",
 			Name:    server.Name,
-			URL:     mcpServerURL(policy, server, deferred),
+			URL:     mcpServerURL(policy, server),
 			Headers: headers,
 		}
 		data, err := json.Marshal(payload)
@@ -100,22 +96,12 @@ func mcpServerAllowed(policy string, server mcpconfig.Server) bool {
 // mcpServerURL routes the jaztools server to the tool surface named by the
 // policy itself: the policy string and the jaztools surface query param are one
 // and the same, so they cannot drift out of sync.
-func mcpServerURL(policy string, server mcpconfig.Server, deferred bool) string {
+func mcpServerURL(policy string, server mcpconfig.Server) string {
 	policy = strings.TrimSpace(policy)
 	if policy != MCPServerPolicyAll && isJaztoolsServer(server) {
 		return jaztoolsSurfaceURL(server.URL, policy)
 	}
-	if !deferred || server.ID != "jaz_mcp" {
-		return server.URL
-	}
-	u, err := url.Parse(server.URL)
-	if err != nil || u.Path != serverconfig.MCPProxyPath {
-		return server.URL
-	}
-	query := u.Query()
-	query.Set(mcpdeferred.QueryParam, "1")
-	u.RawQuery = query.Encode()
-	return u.String()
+	return server.URL
 }
 
 func isJaztoolsServer(server mcpconfig.Server) bool {

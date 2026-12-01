@@ -490,7 +490,7 @@ func startServer(
 			return stopHTTPServer(ctx, srv)
 		},
 	})
-	app.StartMCPManager(lc, mcpManager, manager, jazTools)
+	app.StartMCPManager(lc, mcpManager, manager)
 	app.StartBotTaskWatch(lc, botService, recovered)
 	app.StartSessionRecovery(lc, store, handler, locks, events, logger, func(context.Context) error {
 		defer close(recovered)

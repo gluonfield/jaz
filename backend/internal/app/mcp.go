@@ -58,19 +58,8 @@ func NewACPMCPServers(jaz *jaztools.Service, urls serverconfig.URLs, key Runtime
 	return acpMCPServerReader{proxyURL: urls.MCPProxy, jaztoolsURL: jaz.URL(), cloudURL: urls.CloudMCP, authKey: string(key), loadSession: store.LoadSession}
 }
 
-type acpMCPCatalog struct {
-	*mcpruntime.Manager
-	jaztools *jaztools.Service
-}
-
-func (c acpMCPCatalog) ManagedMCPToolCount(ctx context.Context, session storage.Session, policy string) (int, error) {
-	proxyCount := c.ProxyToolCount(ctx)
-	builtinCount, err := c.jaztools.ToolCount(ctx, session, policy)
-	return proxyCount + builtinCount, err
-}
-
-func StartMCPManager(lc fx.Lifecycle, manager *mcpruntime.Manager, agents *acp.Manager, jaz *jaztools.Service) {
-	agents.SetMCPRevisionSource(acpMCPCatalog{Manager: manager, jaztools: jaz})
+func StartMCPManager(lc fx.Lifecycle, manager *mcpruntime.Manager, agents *acp.Manager) {
+	agents.SetMCPRevisionSource(manager)
 	lc.Append(fx.Hook{
 		// Connecting to MCP servers must never block or fail startup: a slow or
 		// unreachable server would otherwise blow the lifecycle start deadline and
