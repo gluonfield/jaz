@@ -229,7 +229,7 @@ function NewSessionPage() {
   const consumePrompt = useEffectEvent((prompt: NewThreadPrompt) => {
     if (handledPrompt.current === prompt) return
     handledPrompt.current = prompt
-    void navigate({ replace: true, state: (previous) => ({ ...previous, newThreadPrompt: undefined }) })
+    void navigate({ replace: true, search: true, state: (previous) => ({ ...previous, newThreadPrompt: undefined }) })
     if (prompt.mode === 'send' && !(isViewer && targetIsCloud)) {
       void handleStart(prompt.text, { files: prompt.files }, true)
       return

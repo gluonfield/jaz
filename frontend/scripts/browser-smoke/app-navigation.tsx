@@ -11,9 +11,10 @@ import { Route as appRoute } from '@/routes/apps.$serverId.$tool'
 import { Route as newRoute } from '@/routes/new'
 import { Route as launcherRoute } from '@/routes/launcher'
 import { clientRuntime } from '@/lib/clientRuntime'
+import type { CreateSessionInput } from '@/lib/api/sessions'
 import type { AgentSettings } from '@/lib/api/types'
 import { keys } from '@/lib/query/keys'
-import { NEW_SESSION_AGENT_KEY, NEW_SESSION_DIRECTORY_KEY, NEW_SESSION_DRAFT_KEY } from '@/lib/newSessionConfig'
+import { NEW_SESSION_AGENT_KEY, NEW_SESSION_DRAFT_KEY } from '@/lib/newSessionConfig'
 
 const CALL = { arguments: { record: 'jim' }, result: { content: [] } }
 // The policy Jaz's backend puts first in an app with no declared origins.
@@ -62,35 +63,34 @@ export async function exerciseAppNavigation() {
   const settings: AgentSettings = {
     providers: [], agents: ['codex'],
     acp: { codex: { enabled: true, model: 'gpt', reasoning_effort: 'medium' } },
+    acp_auth: { codex: { authenticated: true, ready: true, api_key_configured: false, login_command_available: false } },
     acp_options: { codex: { local: true, supports_auth: false, reasoning_efforts: [], models: [{ value: 'gpt', label: 'GPT', reasoning: { status: 'ready', efforts: ['medium'], default_effort: 'medium' } }] } },
   }
-  const sessions: { directory: string; worktree: boolean }[] = []
-  let workspaceChecks = false
+  const sessions: CreateSessionInput[] = []
+  const projectFolders = { repo: '/fixture/repo', plain: '/fixture/plain' }
   let workspaceError = false
   let heldCheck: ReturnType<typeof Promise.withResolvers<void>> | undefined
   let checkingWorkspace = false
   const launcherOpens: string[] = []
-  const launcherPrompts: string[] = []
-  let showLauncher: (() => void) | undefined
-  const originalLauncher = { openInMain: clientRuntime.openInMain, hideLauncher: clientRuntime.hideLauncher, onLauncherShown: clientRuntime.onLauncherShown }
+  const originalLauncher = { openInMain: clientRuntime.openInMain, hideLauncher: clientRuntime.hideLauncher }
   const prompts: { message: { text: string } }[] = []
   const originalAgent = localStorage.getItem(NEW_SESSION_AGENT_KEY)
-  const originalDirectory = localStorage.getItem(NEW_SESSION_DIRECTORY_KEY)
   const originalSidebar = localStorage.getItem('jaz.sidebar')
   localStorage.setItem(NEW_SESSION_AGENT_KEY, 'codex')
-  localStorage.setItem(NEW_SESSION_DIRECTORY_KEY, '')
   window.addEventListener('message', observe)
   window.fetch = async (input, init) => {
     const url = String(input)
-    if (workspaceChecks && url.endsWith('/v1/projects')) return Response.json({ projects: [{ name: 'Repo', path: '/fixture/repo', git: true }, { name: 'Plain', path: '/fixture/plain', git: false }] })
-    if (workspaceChecks && url.includes('/v1/filesystem/dirs?')) {
+    if (url.endsWith('/v1/spaces')) return Response.json({ spaces: Object.keys(projectFolders).map((id) => ({ id, name: id, role: 'admin' })) })
+    if (url.endsWith('/v1/project-folders')) return Response.json(projectFolders)
+    if (url.includes('/v1/filesystem/dirs?')) {
       if (heldCheck) {
         checkingWorkspace = true
         await heldCheck.promise
       }
       if (workspaceError) return Response.json({ error: 'Git check unavailable' }, { status: 503 })
       const path = new URL(url).searchParams.get('path')
-      return Response.json({ path, git: path === '/fixture/repo', revision: path === '/fixture/repo' ? { branch: 'feature/current', head: 'abcdef1234567890' } : undefined, dirs: [] })
+      const git = path === projectFolders.repo
+      return Response.json({ path, git, revision: git ? { branch: 'feature/current', head: 'abcdef1234567890' } : undefined, dirs: [] })
     }
     if (url.endsWith('/v1/mcp/apps')) return Response.json({ entrypoints: ['crm', 'tasks'].map((id) => ({ server_id: id, tool: 'show', title: id, type: 'global' })) })
     if (url.includes('/resource?tool=')) {
@@ -101,13 +101,10 @@ export async function exerciseAppNavigation() {
     if (url.endsWith('/v1/settings/agents')) {
       return Response.json(settings)
     }
+    if (url.endsWith('/v1/acp/agents/codex/models')) return Response.json({ models: settings.acp_options?.codex.models })
     if (url.endsWith('/v1/sessions') && init?.method === 'POST') {
       sessions.push(JSON.parse(String(init.body)))
       return Response.json({ id: 'thread-smoke' })
-    }
-    if (url.endsWith('/v1/sessions/thread-smoke/messages:stream')) {
-      launcherPrompts.push(JSON.parse(String(init?.body)).message)
-      return new Response('event: done\ndata: {}\n\n', { headers: { 'Content-Type': 'text/event-stream' } })
     }
     if (url.endsWith('/v1/sessions/thread-smoke/queue')) {
       prompts.push(JSON.parse(String(init?.body)))
@@ -244,7 +241,10 @@ export async function exerciseAppNavigation() {
       throw new Error(`The app in use could not start a thread: ${thread}`)
     }
     await until(() => router.state.location.pathname === '/sessions/thread-smoke')
-    if (JSON.stringify(sessions) !== JSON.stringify([{ title: 'Email Jim', runtime: 'acp', agent: 'codex', directory: '', worktree: false, model: 'gpt', reasoning_effort: 'medium' }]) || prompts[0]?.message.text !== 'Email Jim') {
+    const [appSession] = sessions
+    if (sessions.length !== 1 || appSession.title !== 'Email Jim' || appSession.runtime !== 'acp' || appSession.agent !== 'codex'
+      || appSession.directory !== '' || appSession.worktree !== false || appSession.model !== 'gpt'
+      || appSession.reasoning_effort !== 'medium' || prompts[0]?.message.text !== 'Email Jim') {
       throw new Error(`The app's thread started wrong: ${JSON.stringify({ sessions, prompts })}`)
     }
     if (sessionStorage.getItem(NEW_SESSION_DRAFT_KEY) !== draft) {
@@ -330,39 +330,41 @@ export async function exerciseAppNavigation() {
     await until(() => router.state.location.pathname === '/sessions/sidebar-return' && toggle()?.getAttribute('aria-expanded') === 'true' && settled())
     if (sidebarWidth() < 200) throw new Error('Chat sidebar did not reopen')
     await window.smoke.capture('rail-sidebar-open')
-    workspaceChecks = true
-    await client.invalidateQueries({ queryKey: keys.projects })
-    await router.navigate({ to: '/new', search: { project: '/fixture/repo' } })
+    await router.navigate({ to: '/new', search: { space: 'repo' } })
     const workspace = () => document.querySelector<HTMLButtonElement>('button[role="checkbox"][aria-label="Run on a git worktree"]')
     await until(() => workspace()?.getAttribute('aria-checked') === 'true')
     await until(() => opaque(workspace()) && settled())
     await window.smoke.capture('new-task-worktree')
-    await router.navigate({ to: '/new', search: { project: '/fixture/repo' }, state: { newThreadPrompt: { text: 'Plugin draft', mode: 'draft' } } })
+    await router.navigate({ to: '/new', search: { space: 'repo' }, state: { newThreadPrompt: { text: 'Plugin draft', mode: 'draft' } } })
     await until(() => element.querySelector<HTMLTextAreaElement>('textarea')?.value === 'Plugin draft' && !router.state.location.state.newThreadPrompt)
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
-    if (sessions.length !== 1 || router.state.location.pathname !== '/new') throw new Error('A plugin prompt sent instead of remaining editable')
+    if (sessions.length !== 1 || router.state.location.pathname !== '/new' || router.state.location.search.space !== 'repo') {
+      throw new Error('A plugin draft lost its project or sent before editing')
+    }
     const draftInput = element.querySelector<HTMLTextAreaElement>('textarea')!
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(draftInput, 'Edited plugin draft')
     draftInput.dispatchEvent(new Event('input', { bubbles: true }))
     await until(() => element.querySelector<HTMLTextAreaElement>('textarea')?.value === 'Edited plugin draft')
-    await router.navigate({ to: '/new', search: { project: '/fixture/repo' }, state: { newThreadPrompt: { text: 'Isolated task', mode: 'send' } } })
+    await router.navigate({ to: '/new', search: { space: 'repo' }, state: { newThreadPrompt: { text: 'Isolated task', mode: 'send' } } })
     await until(() => sessions.length === 2 && router.state.location.pathname === '/sessions/thread-smoke')
-    if (sessions[1]?.directory !== '/fixture/repo' || sessions[1]?.worktree !== true) throw new Error('A Git task bypassed managed worktree creation')
-    await router.navigate({ to: '/new', search: { project: '/fixture/repo' } })
+    if (sessions[1]?.space_id !== 'repo' || sessions[1]?.directory !== projectFolders.repo || sessions[1]?.worktree !== true) {
+      throw new Error(`A Git project task bypassed managed worktree creation: ${JSON.stringify(sessions[1])}`)
+    }
+    await router.navigate({ to: '/new', search: { space: 'repo' } })
     await until(() => workspace()?.getAttribute('aria-checked') === 'true')
     workspace()!.closest('label')!.click()
     await until(() => workspace()?.getAttribute('aria-checked') === 'false')
     heldCheck = Promise.withResolvers<void>()
-    const refreshingWorkspace = client.invalidateQueries({ queryKey: keys.filesystemDirs('/fixture/repo') })
+    const refreshingWorkspace = client.invalidateQueries({ queryKey: keys.filesystemDirs(projectFolders.repo) })
     await until(() => checkingWorkspace)
     if (workspace()!.disabled || !element.querySelector('textarea:not(:disabled)')) throw new Error('A known-metadata refresh blocked an already usable draft')
     heldCheck.resolve()
     await refreshingWorkspace
     heldCheck = undefined
     if (workspace()?.getAttribute('aria-checked') !== 'false') throw new Error('Refreshing project metadata overwrote the explicit workspace choice')
-    await router.navigate({ to: '/new', search: { project: '/fixture/plain' } })
+    await router.navigate({ to: '/new', search: { space: 'plain' } })
     await until(() => !workspace())
-    await router.navigate({ to: '/new', search: { project: '/fixture/repo' } })
+    await router.navigate({ to: '/new', search: { space: 'repo' } })
     await until(() => workspace()?.getAttribute('aria-checked') === 'false')
     await window.smoke.resize(390, 844)
     const phoneOptions = () => [...element.querySelectorAll<HTMLButtonElement>('button[aria-haspopup="dialog"]')].find((button) => button.textContent?.startsWith('GPT'))
@@ -376,14 +378,14 @@ export async function exerciseAppNavigation() {
     if (document.documentElement.scrollWidth > innerWidth) throw new Error('Workspace choice overflows the phone viewport')
     await window.smoke.resize(1050, 850)
     workspaceError = true
-    await client.invalidateQueries({ queryKey: keys.filesystemDirs('/fixture/repo') })
+    await client.invalidateQueries({ queryKey: keys.filesystemDirs(projectFolders.repo) })
     await until(() => Boolean([...element.querySelectorAll('button')].find((button) => button.textContent === 'Retry project check')))
-    await router.navigate({ to: '/new', search: { project: '/fixture/repo' }, state: { newThreadPrompt: { text: 'Explicit local task', mode: 'send' } } })
+    await router.navigate({ to: '/new', search: { space: 'repo' }, state: { newThreadPrompt: { text: 'Explicit local task', mode: 'send' } } })
     await until(() => sessions.length === 3 && router.state.location.pathname === '/sessions/thread-smoke')
     if (sessions[2]?.worktree !== false) throw new Error('Explicit Local checkout was blocked by Git metadata or changed workspace')
-    await router.navigate({ to: '/new', search: { project: '/fixture/repo' } })
+    await router.navigate({ to: '/new', search: { space: 'repo' } })
     await until(() => Boolean([...element.querySelectorAll('button')].find((button) => button.textContent === 'Retry project check')))
-    await router.navigate({ to: '/new', search: { project: '/fixture/repo' }, state: { newThreadPrompt: { text: 'Unknown default workspace', mode: 'send' } } })
+    await router.navigate({ to: '/new', search: { space: 'repo' }, state: { newThreadPrompt: { text: 'Unknown default workspace', mode: 'send' } } })
     await new Promise((resolve) => setTimeout(resolve, 100))
     if (sessions.length !== 3) throw new Error('Unknown Git state silently launched a default-workspace task')
     workspaceError = false
@@ -391,60 +393,24 @@ export async function exerciseAppNavigation() {
     retryProject.click()
     await until(() => sessions.length === 4 && router.state.location.pathname === '/sessions/thread-smoke')
     if (sessions[3]?.worktree !== true) throw new Error('Default worktree choice was lost during Git-check recovery')
-    await router.navigate({ to: '/new', search: { project: '/fixture/plain' }, state: { newThreadPrompt: { text: 'Plain directory task', mode: 'send' } } })
+    await router.navigate({ to: '/new', search: { space: 'plain' }, state: { newThreadPrompt: { text: 'Plain directory task', mode: 'send' } } })
     await until(() => sessions.length === 5 && router.state.location.pathname === '/sessions/thread-smoke')
-    if (sessions[4]?.directory !== '/fixture/plain' || sessions[4]?.worktree !== false) throw new Error('A non-Git directory requested a worktree')
+    if (sessions[4]?.space_id !== 'plain' || sessions[4]?.directory !== projectFolders.plain || sessions[4]?.worktree !== false) throw new Error('A non-Git project requested a worktree')
 
-    localStorage.setItem(NEW_SESSION_DIRECTORY_KEY, '/fixture/repo')
     clientRuntime.openInMain = (path) => launcherOpens.push(path)
     clientRuntime.hideLauncher = () => {}
-    clientRuntime.onLauncherShown = (handler) => {
-      showLauncher = handler
-      return () => { showLauncher = undefined }
-    }
-    const renderLauncher = (key: string) => root.render(<QueryClientProvider client={client}>{createElement(launcherRoute.options.component!, { key })}</QueryClientProvider>)
-    const launcherInput = () => element.querySelector<HTMLTextAreaElement>('textarea')!
-    const launcherSend = () => element.querySelector<HTMLButtonElement>('button[aria-label="Send message"]')!
-    const fillLauncher = (text: string) => {
-      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(launcherInput(), text)
-      launcherInput().dispatchEvent(new Event('input', { bubbles: true }))
-    }
-    const sendLauncher = async (text: string) => {
-      const count = sessions.length
-      fillLauncher(text)
-      await until(() => !launcherSend().disabled)
-      launcherSend().click()
-      await until(() => sessions.length === count + 1 && launcherPrompts.at(-1) === text && !launcherInput().value)
-      if (launcherOpens.length !== launcherPrompts.length) throw new Error('Launcher direct send did not open the created session exactly once')
-    }
-    renderLauncher('known')
-    await until(() => workspace()?.getAttribute('aria-checked') === 'true' && Boolean(showLauncher) && opaque(workspace()) && settled())
-    await window.smoke.capture('launcher-worktree')
-    await sendLauncher('Launcher isolated task')
-    if (sessions[5]?.directory !== '/fixture/repo' || sessions[5]?.worktree !== true) throw new Error('Launcher Git task bypassed the managed workspace')
-    workspace()!.closest('label')!.click()
-    await until(() => workspace()?.getAttribute('aria-checked') === 'false')
-    workspaceError = true
-    await client.invalidateQueries({ queryKey: keys.filesystemDirs('/fixture/repo') })
-    await sendLauncher('Launcher explicit local')
-    if (sessions[6]?.worktree !== false) throw new Error('Launcher explicit Local was blocked or changed by metadata failure')
-    renderLauncher('unknown')
-    await until(() => Boolean(launcherInput()) && workspace()?.getAttribute('aria-checked') === 'true')
-    fillLauncher('Launcher recovered worktree')
-    await until(() => launcherInput().value === 'Launcher recovered worktree')
-    if (!launcherSend().disabled || sessions.length !== 7) throw new Error('Launcher guessed a workspace while the Git check was unknown')
-    workspaceError = false
-    const retryLauncher = [...element.querySelectorAll('button')].find((button) => button.textContent === 'Retry project check')!
-    retryLauncher.click()
-    await until(() => !launcherSend().disabled)
-    launcherSend().click()
-    await until(() => sessions.length === 8 && launcherPrompts.at(-1) === 'Launcher recovered worktree')
-    if (sessions[7]?.worktree !== true) throw new Error('Launcher recovery lost the default worktree choice')
-    localStorage.setItem(NEW_SESSION_DIRECTORY_KEY, '')
-    showLauncher!()
-    await until(() => !workspace())
-    await sendLauncher('Launcher without project')
-    if (sessions[8]?.directory !== '' || sessions[8]?.worktree !== false) throw new Error('Projectless launcher requested a worktree')
+    const promptCount = prompts.length
+    root.render(<QueryClientProvider client={client}>{createElement(launcherRoute.options.component!)}</QueryClientProvider>)
+    await until(() => Boolean(element.querySelector('button[aria-label="Send message"]')))
+    const launcherInput = element.querySelector<HTMLTextAreaElement>('textarea')!
+    const launcherSend = element.querySelector<HTMLButtonElement>('button[aria-label="Send message"]')!
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(launcherInput, 'Launcher without project')
+    launcherInput.dispatchEvent(new Event('input', { bubbles: true }))
+    await until(() => !launcherSend.disabled)
+    launcherSend.click()
+    await until(() => sessions.length === 6 && prompts.length === promptCount + 1 && !launcherInput.value)
+    if (prompts.at(-1)?.message.text !== 'Launcher without project' || launcherOpens.join() !== '/sessions/thread-smoke') throw new Error('Launcher direct send did not open the created session exactly once')
+    if (workspace() || sessions[5]?.space_id || sessions[5]?.directory || sessions[5]?.worktree) throw new Error('Launcher inherited a project workspace')
 
   } catch (error) {
     await window.smoke.capture('app-navigation-failure')
@@ -459,7 +425,7 @@ export async function exerciseAppNavigation() {
     window.fetch = originalFetch
     window.removeEventListener('message', observe)
     sessionStorage.removeItem(NEW_SESSION_DRAFT_KEY)
-    for (const [key, value] of [[NEW_SESSION_AGENT_KEY, originalAgent], [NEW_SESSION_DIRECTORY_KEY, originalDirectory], ['jaz.sidebar', originalSidebar]] as const) {
+    for (const [key, value] of [[NEW_SESSION_AGENT_KEY, originalAgent], ['jaz.sidebar', originalSidebar]] as const) {
       if (value === null) {
         localStorage.removeItem(key)
       } else {

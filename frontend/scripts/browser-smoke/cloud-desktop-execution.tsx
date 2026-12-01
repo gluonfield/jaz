@@ -44,7 +44,7 @@ export async function exerciseCloudDesktopExecution() {
         return Response.json({ models: [{ profile_id: 'cloud-model', provider: 'openai', default_model: 'gpt-5.4' }] })
       case '/v1/spaces':
         return Response.json({ spaces: [{ id: 'project-1', name: 'Example project', visibility: 'private' }] })
-      case '/v1/cloud/space-folders':
+      case '/v1/project-folders':
         return Response.json({ 'project-1': folder })
       case '/v1/cloud/machine-bridge':
         return Response.json({ connected: true, device_id: 'fixture-device', config: { allow_exec: true, grants: [{ id: 'fixture-grant', root_path: folder, mode: 'rw' }] } })
@@ -56,7 +56,7 @@ export async function exerciseCloudDesktopExecution() {
         localProjectReads++
         return Response.json({ projects: [{ name: 'Offline project', path: '/offline' }] })
       case '/v1/filesystem/dirs':
-        return Response.json({ path: folder, git: true, revision: 'main', dirs: [] })
+        return Response.json({ path: folder, git: url.searchParams.get('path') === folder, revision: { branch: 'main' }, dirs: [] })
       default:
         return Response.json({ error: 'Unavailable in the execution fixture' }, { status: 404 })
     }
@@ -102,7 +102,7 @@ export async function exerciseCloudDesktopExecution() {
     const local = await until(() => [...document.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')].find((button) => button.textContent === 'This machine'))
     local.click()
     await until(() => workIn('This machine'))
-    await until(() => host.querySelector(`[aria-label="Folder: ${folder}"]`))
+    await until(() => host.querySelector('[aria-label="Run on a git worktree"][aria-checked="true"]'))
     await until(project)
     if (localProjectReads) throw new Error('Cloud composer loaded offline folder bookmarks')
     await capture('cloud-this-machine-light')

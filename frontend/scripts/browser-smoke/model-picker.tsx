@@ -100,7 +100,7 @@ export async function exerciseModelPicker(): Promise<void> {
     await frame()
   }
   const configIs = (agent: string, model: string, effort: string) => {
-    const config = controls.sessionConfig({ directory: '', worktree: false })
+    const config = controls.sessionConfig()
     return config.agent === agent && config.model === model && config.reasoning_effort === effort
   }
   function Composer() {
@@ -159,7 +159,7 @@ export async function exerciseModelPicker(): Promise<void> {
     await until(() => controls?.modelSuggestions.length === 3)
     await openPicker()
     await click(button('Fast Mode'))
-    await until(() => controls.sessionConfig({ directory: '', worktree: false }).config_options?.['fast-mode'] === 'on')
+    await until(() => controls.sessionConfig().config_options?.['fast-mode'] === 'on')
     await close()
     if (!document.activeElement?.getAttribute('aria-label')?.endsWith(', Fast Mode')) {
       throw new Error('The closed picker hides that Fast Mode is on')
@@ -187,7 +187,7 @@ export async function exerciseModelPicker(): Promise<void> {
     await click(button('GPT-5.6 Terra'))
     await until(() => configIs('codex', 'gpt-5.6-terra', 'medium'))
     await until(() => !button('Fast Mode'))
-    if (controls.sessionConfig({ directory: '', worktree: false }).config_options) {
+    if (controls.sessionConfig().config_options) {
       throw new Error('Fast Mode was offered for a model without native support')
     }
     if (slider().max !== '3') {
@@ -288,7 +288,7 @@ export async function exerciseModelPicker(): Promise<void> {
     settings.acp.codex = { ...settings.acp.codex, model_provider: 'openrouter', model: 'qwen/qwen3', reasoning_effort: 'high' }
     client.setQueryData(keys.agentSettings, { ...settings })
     await until(() => configIs('codex', 'qwen/qwen3', 'high'))
-    if (controls.fastMode || controls.sessionConfig({ directory: '', worktree: false }).config_options) {
+    if (controls.fastMode || controls.sessionConfig().config_options) {
       throw new Error('Fast Mode leaked to a different provider')
     }
     settings.acp.codex = { ...settings.acp.codex, model_provider: 'openai', model: 'gpt-6-astra' }
