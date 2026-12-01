@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/wins/jaz/backend/internal/pathsafe"
 )
 
 const MaxFolderGrants = 32
@@ -214,4 +216,19 @@ func slugGrantID(leaf string) string {
 		return "folder"
 	}
 	return slug
+}
+
+// ShareFolders grants read-write access to each path that no grant covers yet,
+// reporting whether cfg changed. Whether sharing is on stays the user's choice.
+func ShareFolders(cfg ShareConfig, paths []string) (ShareConfig, bool) {
+	cfg = cfg.Clone()
+	changed := false
+	for _, path := range paths {
+		if slices.ContainsFunc(cfg.Grants, func(g FolderGrant) bool { return pathsafe.Within(g.RootPath, path) }) {
+			continue
+		}
+		cfg.Grants = append(cfg.Grants, FolderGrant{RootPath: path, Mode: AccessReadWrite, Label: filepath.Base(path)})
+		changed = true
+	}
+	return cfg, changed
 }

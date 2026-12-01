@@ -3,7 +3,7 @@ import { ApiError } from '@/lib/api/response'
 import type { VersionedMarkdownSource } from '@/lib/versionedMarkdown'
 import { keys } from '@/lib/query/keys'
 import { apiEmbeddedGetUrl, del, get, patch, post, put, request } from './client'
-import { cloudWorkspaceHeaders } from './cloudScope'
+import type { CloudGitRepoSpec } from './cloudThreadRepos'
 import type { BotAvatar, Loop } from './types'
 
 export type ProjectVisibility = 'private' | 'team' | 'selected'
@@ -17,6 +17,22 @@ export interface ProjectMember {
 // Admins change a project's settings, members add to it, viewers only read it.
 export type ProjectRole = 'admin' | 'member' | 'viewer'
 
+export type WorktreeMode = 'lazy' | 'always' | 'off'
+
+// A folder on one of its owner's computers; nobody else sees it.
+export interface ProjectLocalFolder {
+  id: string
+  device_id: string
+  path: string
+  label: string
+  is_default: boolean
+  worktree_mode: WorktreeMode
+  repo_slug?: string
+}
+
+// A folder added from this computer gets its identity and worktree mode when the project saves.
+export type ProjectFolderInput = Partial<ProjectLocalFolder> & Pick<ProjectLocalFolder, 'path' | 'is_default'>
+
 // Local and Cloud serve the same Project; visibility and members are Cloud's.
 export interface Project {
   id: string
@@ -26,6 +42,8 @@ export interface Project {
   archived: boolean
   default_model: string
   role: ProjectRole
+  repos?: CloudGitRepoSpec[]
+  local_folders?: ProjectLocalFolder[]
   file_count?: number
   created_at?: string
   updated_at?: string
@@ -45,7 +63,7 @@ export type ProjectInput = Partial<
     Project,
     'name' | 'description' | 'starred' | 'archived' | 'default_model' | 'visibility' | 'default_environment_id' | 'paused' | 'coordinator_bot_id'
   >
-> & { member_user_ids?: string[] }
+> & { member_user_ids?: string[]; repos?: CloudGitRepoSpec[]; local_folders?: ProjectFolderInput[] }
 
 export type ProjectOverviewState = 'working' | 'needs_attention' | 'ready_for_review' | 'idle' | 'resolved'
 
@@ -205,25 +223,6 @@ export function projectMemorySource(id: string): VersionedMarkdownSource {
       }),
     save: (content, expectedVersion) => put<MemoryPage>(memoryPath(id), { content, expected_version: expectedVersion }),
   }
-}
-
-type FolderBindings = Record<string, string>
-
-const foldersPath = '/v1/project-folders'
-
-export const projectFoldersQuery = (workspaceId: string) =>
-  queryOptions({
-    queryKey: keys.projectFolders(workspaceId),
-    queryFn: ({ signal }) => get<FolderBindings>(foldersPath, { signal, headers: cloudWorkspaceHeaders(workspaceId) }),
-    staleTime: 15_000,
-  })
-
-export function saveProjectFolder(workspaceId: string, projectId: string, path: string): Promise<FolderBindings> {
-  return request(foldersPath, {
-    method: 'PUT',
-    headers: { ...cloudWorkspaceHeaders(workspaceId), 'Content-Type': 'application/json' },
-    body: JSON.stringify({ space_id: projectId, path }),
-  })
 }
 
 export function splitDefaultModel(value = ''): { runtime: string; model: string } {

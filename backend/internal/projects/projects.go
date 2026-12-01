@@ -4,6 +4,7 @@ package projects
 
 import (
 	"cmp"
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -33,17 +34,21 @@ var (
 )
 
 type Project struct {
-	ID                   string    `json:"id"`
-	Name                 string    `json:"name"`
-	Description          string    `json:"description"`
-	Starred              bool      `json:"starred"`
-	Archived             bool      `json:"archived"`
-	Paused               bool      `json:"paused"`
-	DefaultModel         string    `json:"default_model"`
-	CoordinatorBotID     string    `json:"coordinator_bot_id,omitempty"`
-	StatusCanvasRevision int64     `json:"status_canvas_revision,omitempty"`
-	CreatedAt            time.Time `json:"created_at"`
-	UpdatedAt            time.Time `json:"updated_at"`
+	ID                   string `json:"id"`
+	Name                 string `json:"name"`
+	Description          string `json:"description"`
+	Starred              bool   `json:"starred"`
+	Archived             bool   `json:"archived"`
+	Paused               bool   `json:"paused"`
+	DefaultModel         string `json:"default_model"`
+	CoordinatorBotID     string `json:"coordinator_bot_id,omitempty"`
+	StatusCanvasRevision int64  `json:"status_canvas_revision,omitempty"`
+	// Repos are the GitHub repositories the project's Cloud chats check out.
+	Repos []storage.CloudGitRepoSpec `json:"repos,omitempty"`
+	// LocalFolders are the folders on this device the project's chats run in.
+	LocalFolders []storage.ProjectLocalFolder `json:"local_folders,omitempty"`
+	CreatedAt    time.Time                    `json:"created_at"`
+	UpdatedAt    time.Time                    `json:"updated_at"`
 }
 
 // Patch changes only the fields it sets.
@@ -55,6 +60,9 @@ type Patch struct {
 	Paused           *bool   `json:"paused"`
 	DefaultModel     *string `json:"default_model"`
 	CoordinatorBotID *string `json:"coordinator_bot_id"`
+	// Repos and LocalFolders replace the project's lists whole.
+	Repos        *[]storage.CloudGitRepoSpec   `json:"repos"`
+	LocalFolders *[]storage.ProjectLocalFolder `json:"local_folders"`
 }
 
 // View is a project as the Jaz Cloud contract carries it: this device's user
@@ -82,6 +90,9 @@ type Service struct {
 	store  Store
 	events *sessionevents.Bus
 	mu     sync.Mutex
+	// CloudFolders returns a Cloud project's folders on this device; without
+	// it Cloud projects run only in their legacy bound folder.
+	CloudFolders func(ctx context.Context, workspace, spaceID string) ([]storage.ProjectLocalFolder, error)
 }
 
 func New(layout runtimefiles.Layout, store Store, events *sessionevents.Bus) *Service {
@@ -141,9 +152,12 @@ func (s *Service) Dir(id string) (string, error) {
 }
 
 // Create adds a project with p's name and settings.
-func (s *Service) Create(p Project) (Project, error) {
+func (s *Service) Create(ctx context.Context, p Project) (Project, error) {
 	if !validName(p.Name) {
 		return Project{}, ErrInvalidName
+	}
+	if err := normalizeSources(ctx, &p.Repos, &p.LocalFolders); err != nil {
+		return Project{}, err
 	}
 	p.ID = newID()
 	p.CreatedAt = time.Now().UTC()
@@ -161,7 +175,10 @@ func (s *Service) Create(p Project) (Project, error) {
 	return p, err
 }
 
-func (s *Service) Update(id string, patch Patch) (Project, error) {
+func (s *Service) Update(ctx context.Context, id string, patch Patch) (Project, error) {
+	if err := normalizeSources(ctx, patch.Repos, patch.LocalFolders); err != nil {
+		return Project{}, err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	p, err := s.read(id)
@@ -195,6 +212,12 @@ func (s *Service) Update(id string, patch Patch) (Project, error) {
 		}
 		p.CoordinatorBotID = *patch.CoordinatorBotID
 	}
+	if patch.Repos != nil {
+		p.Repos = *patch.Repos
+	}
+	if patch.LocalFolders != nil {
+		p.LocalFolders = *patch.LocalFolders
+	}
 	p.UpdatedAt = time.Now().UTC()
 	if err := s.write(p); err != nil {
 		return Project{}, err
@@ -204,8 +227,7 @@ func (s *Service) Update(id string, patch Patch) (Project, error) {
 }
 
 // Delete removes the project with its instructions, memory, files and
-// routines, and takes its chats out of it. A folder bound on this device stays
-// untouched.
+// routines, and takes its chats out of it. Its folders stay untouched.
 func (s *Service) Delete(id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -219,9 +241,6 @@ func (s *Service) Delete(id string) error {
 		return s.store.SetThreadSpace(session.ID, "")
 	})
 	if err != nil {
-		return err
-	}
-	if err := s.setFolder(storage.LocalWorkspaceID, id, ""); err != nil {
 		return err
 	}
 	if err := s.store.DeleteSpaceLoops(id, time.Now().UTC()); err != nil {

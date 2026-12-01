@@ -8,6 +8,7 @@ import (
 	cloudapi "github.com/wins/jaz/backend/internal/httpapi/cloud"
 	projectsapi "github.com/wins/jaz/backend/internal/httpapi/projects"
 	"github.com/wins/jaz/backend/internal/instructions"
+	"github.com/wins/jaz/backend/internal/machinebridge"
 	"github.com/wins/jaz/backend/internal/projectoverview"
 	"github.com/wins/jaz/backend/internal/projects"
 	"github.com/wins/jaz/backend/internal/server"
@@ -16,13 +17,13 @@ import (
 
 // projectRoutes serves one project contract: Local projects from this device
 // and Cloud projects from the active Cloud workspace.
-func projectRoutes(service *projects.Service, inst instructions.Store, cloud *cloudsync.Service) server.Routes {
+func projectRoutes(service *projects.Service, inst instructions.Store, cloud *cloudsync.Service, bridge machinebridge.Controller) server.Routes {
 	active := func() string { return storage.LocalWorkspaceID }
 	if cloud != nil {
 		active = cloud.ActiveWorkspaceID
 	}
 	local := projectsapi.NewHandler(service, inst, active)
-	remote := cloudapi.NewHandler(cloud)
+	remote := cloudapi.NewHandler(cloud).WithMachineBridge(bridge)
 	remoteProjects := cloudapi.NewProjectsHandler(cloud)
 	syncedProxy := func(w http.ResponseWriter, r *http.Request) {
 		remote.Proxy(w, r)
@@ -45,8 +46,6 @@ func projectRoutes(service *projects.Service, inst instructions.Store, cloud *cl
 		route("PUT /v1/instructions/{scope}/{scope_id}/{kind}", local.PutInstruction, remote.PutInstruction),
 		route("GET /v1/memory/pages/{path...}", local.GetMemory, remote.Proxy),
 		route("PUT /v1/memory/pages/{path...}", local.PutMemory, syncedProxy),
-		route("GET /v1/project-folders", local.Folders, local.Folders),
-		route("PUT /v1/project-folders", local.Folders, local.Folders),
 		{Pattern: "GET /v1/projects", Handler: http.HandlerFunc(local.LegacyList)},
 		{Pattern: "POST /v1/projects", Handler: http.HandlerFunc(local.LegacyCreate)},
 	}

@@ -39,29 +39,43 @@ type CloudGitRepoSpec struct {
 	MountDir   string `json:"mount_dir,omitempty"`
 }
 
+// ProjectLocalFolder is a folder on one of the owner's devices that a
+// project's chats run in when they run on that device.
+type ProjectLocalFolder struct {
+	ID           string `json:"id"`
+	DeviceID     string `json:"device_id"`
+	Path         string `json:"path"`
+	Label        string `json:"label"`
+	IsDefault    bool   `json:"is_default"`
+	WorktreeMode string `json:"worktree_mode"`
+	RepoSlug     string `json:"repo_slug,omitempty"`
+}
+
 type CloudSpace struct {
-	AccountID            string             `json:"-"`
-	ID                   string             `json:"id"`
-	OrgID                string             `json:"org_id,omitempty"`
-	Name                 string             `json:"name"`
-	Description          string             `json:"description"`
-	Starred              bool               `json:"starred"`
-	Archived             bool               `json:"archived"`
-	DefaultModel         string             `json:"default_model"`
-	Role                 string             `json:"role,omitempty"`
-	Visibility           string             `json:"visibility,omitempty"`
-	CreatedBy            string             `json:"created_by,omitempty"`
-	DefaultGitRepos      []CloudGitRepoSpec `json:"default_git_repos,omitempty"`
-	DefaultGitRepo       string             `json:"default_git_repo,omitempty"`
-	DefaultGitBranch     string             `json:"default_git_branch,omitempty"`
-	DefaultEnvironmentID string             `json:"default_environment_id,omitempty"`
-	CanEdit              bool               `json:"can_edit,omitempty"`
-	MemberCount          int                `json:"member_count,omitempty"`
-	FileCount            int                `json:"file_count,omitempty"`
-	SourceCount          int                `json:"source_count,omitempty"`
-	Members              []CloudSpaceMember `json:"members,omitempty"`
-	CreatedAt            time.Time          `json:"created_at,omitzero"`
-	UpdatedAt            time.Time          `json:"updated_at,omitzero"`
+	AccountID            string               `json:"-"`
+	ID                   string               `json:"id"`
+	OrgID                string               `json:"org_id,omitempty"`
+	Name                 string               `json:"name"`
+	Description          string               `json:"description"`
+	Starred              bool                 `json:"starred"`
+	Archived             bool                 `json:"archived"`
+	DefaultModel         string               `json:"default_model"`
+	Role                 string               `json:"role,omitempty"`
+	Visibility           string               `json:"visibility,omitempty"`
+	CreatedBy            string               `json:"created_by,omitempty"`
+	DefaultGitRepos      []CloudGitRepoSpec   `json:"default_git_repos,omitempty"`
+	DefaultGitRepo       string               `json:"default_git_repo,omitempty"`
+	DefaultGitBranch     string               `json:"default_git_branch,omitempty"`
+	DefaultEnvironmentID string               `json:"default_environment_id,omitempty"`
+	CanEdit              bool                 `json:"can_edit,omitempty"`
+	MemberCount          int                  `json:"member_count,omitempty"`
+	FileCount            int                  `json:"file_count,omitempty"`
+	SourceCount          int                  `json:"source_count,omitempty"`
+	Members              []CloudSpaceMember   `json:"members,omitempty"`
+	Repos                []CloudGitRepoSpec   `json:"repos,omitempty"`
+	LocalFolders         []ProjectLocalFolder `json:"local_folders,omitempty"`
+	CreatedAt            time.Time            `json:"created_at,omitzero"`
+	UpdatedAt            time.Time            `json:"updated_at,omitzero"`
 }
 
 type CloudThread struct {

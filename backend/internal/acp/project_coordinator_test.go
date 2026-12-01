@@ -53,7 +53,7 @@ func TestACoordinatorBotStartsInItsProject(t *testing.T) {
 		if coordinates {
 			project.CoordinatorBotID = session.ID
 		}
-		if _, err := projectService.Create(project); err != nil {
+		if _, err := projectService.Create(t.Context(), project); err != nil {
 			t.Fatal(err)
 		}
 		sendAndWait(t, t.Context(), manager, session.ID, "How are the pump quotes going?")

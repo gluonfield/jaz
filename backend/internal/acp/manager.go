@@ -151,6 +151,8 @@ type SpawnRequest struct {
 	Workspaces []string
 	// Worktree runs the session on a disposable git worktree of Directory.
 	Worktree bool
+	// Folders are further directories the session works in beside Directory.
+	Folders []Folder
 	// Branch selects the base branch/ref for Worktree. Empty means Directory's HEAD.
 	Branch string
 	// Model overrides the agent's configured model for this session (empty
@@ -483,10 +485,18 @@ func (m *Manager) sessionPromptMeta(ctx context.Context, agent, cwd, artifactSur
 	return systemPromptMeta(agent, prompt, rendersPromptOnLaunch(agent, mcpServerPolicy)), nil
 }
 
+// Folder is a further working directory of a session; Worktree runs the
+// session on a worktree of it, as SpawnRequest.Worktree does for Directory.
+type Folder struct {
+	Path     string
+	Worktree bool
+}
+
 type newSessionRequest struct {
-	Meta       map[string]any    `json:"_meta,omitempty"`
-	Cwd        string            `json:"cwd"`
-	MCPServers []json.RawMessage `json:"mcpServers"`
+	Meta                  map[string]any    `json:"_meta,omitempty"`
+	Cwd                   string            `json:"cwd"`
+	AdditionalDirectories []string          `json:"additionalDirectories,omitempty"`
+	MCPServers            []json.RawMessage `json:"mcpServers"`
 }
 
 func (m *Manager) newACPProtocolSession(ctx context.Context, ac *agentConn, label string, req newSessionRequest) (acpSessionInfo, error) {
@@ -522,9 +532,10 @@ func (m *Manager) newACPSession(ctx context.Context, ac *agentConn, agent string
 		return acpSessionInfo{}, err
 	}
 	return m.newACPProtocolSession(ctx, ac, "agent", newSessionRequest{
-		Meta:       meta,
-		Cwd:        cwd,
-		MCPServers: m.mcpServersForAgent(ctx, ac.initRaw, session.RuntimeRef.MCPServerPolicy),
+		Meta:                  meta,
+		Cwd:                   cwd,
+		AdditionalDirectories: m.additionalDirectories(ac.initRaw, session),
+		MCPServers:            m.mcpServersForAgent(ctx, ac.initRaw, session.RuntimeRef.MCPServerPolicy),
 	})
 }
 
@@ -574,6 +585,9 @@ func (m *Manager) createSession(ctx context.Context, req SpawnRequest, queue []s
 	}
 	absCwd, projectPath, err := m.prepareSessionDir(ctx, req, cfg, session.Slug, session.ID, recordDirectory)
 	if err != nil {
+		return createdSession{}, m.abandonSession(session, err)
+	}
+	if session.RuntimeRef.AdditionalDirectories, err = m.prepareFolders(ctx, req.Folders, session.Slug); err != nil {
 		return createdSession{}, m.abandonSession(session, err)
 	}
 	session.QueuedMessages = queue

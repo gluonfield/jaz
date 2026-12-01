@@ -53,7 +53,6 @@ import {
   type QueuedMessage,
   type QueuedMessageInput,
   type RepoInfo,
-  type RepoRevision,
   type SessionFileRead,
   type Session,
   type SessionEvent,
@@ -397,20 +396,14 @@ export function createFilesystemDir(parent: string, name: string): Promise<{ pat
   return post<{ path: string }>('/v1/filesystem/dirs', { parent, name })
 }
 
-export function listFilesystemDirs(
-  path: string,
-): Promise<{ path: string; parent: string; git: boolean; revision?: RepoRevision; dirs: FilesystemDir[] }> {
+export function listFilesystemDirs(path: string): Promise<{ path: string; parent: string; dirs: FilesystemDir[] }> {
   return get<{
     path: string
     parent?: string
-    git?: boolean
-    revision?: RepoRevision
     dirs: FilesystemDir[] | null
   }>(`/v1/filesystem/dirs?path=${encodeURIComponent(path)}`).then((data) => ({
     path: data.path,
     parent: data.parent ?? '',
-    git: data.git ?? false,
-    revision: data.revision,
     dirs: data.dirs ?? [],
   }))
 }

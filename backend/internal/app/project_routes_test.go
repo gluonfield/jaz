@@ -17,7 +17,7 @@ import (
 
 // cloudHandler serves the Cloud routes with the shared project routes, as serve does.
 func cloudHandler(store *sqlitestore.Store, cloud *cloudsync.Service) http.Handler {
-	routes := append(appendCloudRoutes(nil, cloud, nil), projectRoutes(projects.New(runtimefiles.New(store.RootDir()), store, sessionevents.New()), nil, cloud)...)
+	routes := append(appendCloudRoutes(nil, cloud, nil), projectRoutes(projects.New(runtimefiles.New(store.RootDir()), store, sessionevents.New()), nil, cloud, nil)...)
 	return (&server.Server{Store: store, Cloud: cloud, Routes: routes, AuthKey: "local-key"}).Handler()
 }
 
@@ -31,7 +31,7 @@ func TestProjectRoutesServeTheCloudContractForLocalProjects(t *testing.T) {
 	layout := runtimefiles.New(root)
 	cloud := cloudsync.New(store, nil)
 	service := projects.New(layout, store, sessionevents.New())
-	handler := (&server.Server{Store: store, Cloud: cloud, Routes: projectRoutes(service, NewInstructionsStore(layout, store, cloud, service), cloud), AuthKey: "key"}).Handler()
+	handler := (&server.Server{Store: store, Cloud: cloud, Routes: projectRoutes(service, NewInstructionsStore(layout, store, cloud, service), cloud, nil), AuthKey: "key"}).Handler()
 	call := func(method, path, body string, header http.Header, status int) map[string]any {
 		t.Helper()
 		r := httptest.NewRequest(method, path, strings.NewReader(body))
@@ -59,6 +59,20 @@ func TestProjectRoutesServeTheCloudContractForLocalProjects(t *testing.T) {
 	id, _ := created["id"].(string)
 	if created["name"] != "Tenders" || created["can_edit"] != true || !projects.ValidID(id) {
 		t.Fatalf("created = %v", created)
+	}
+	folder := t.TempDir()
+	sources := call("PATCH", "/v1/spaces/"+id, `{"repos":[{"repo":"acme/pumps"}],"local_folders":[{"path":"`+folder+`","label":"Pumps"}]}`, nil, 200)
+	repos, _ := sources["repos"].([]any)
+	folders, _ := sources["local_folders"].([]any)
+	if len(repos) != 1 || len(folders) != 1 {
+		t.Fatalf("project sources = %v", sources)
+	}
+	repo, bound := repos[0].(map[string]any), folders[0].(map[string]any)
+	if repo["mount_dir"] != "pumps" || bound["path"] != folder || bound["device_id"] != projects.LocalDevice || bound["label"] != "Pumps" || bound["is_default"] != true || bound["worktree_mode"] != projects.WorktreeOff {
+		t.Fatalf("project sources = %v", sources)
+	}
+	if invalid := call("PATCH", "/v1/spaces/"+id, `{"local_folders":[{"path":"`+folder+`/missing"}]}`, nil, 400); invalid["code"] != "invalid" {
+		t.Fatalf("missing folder = %v", invalid)
 	}
 	if patched := call("PATCH", "/v1/spaces/"+id, `{"archived":true}`, nil, 200); patched["starred"] != true || patched["description"] != "Bids" || patched["role"] != "admin" {
 		t.Fatalf("patched = %v", patched)

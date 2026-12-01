@@ -52,7 +52,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	for _, field := range []*string{&body.Name, &body.Description, &body.DefaultModel, &body.CoordinatorBotID} {
 		*field = strings.TrimSpace(*field)
 	}
-	p, err := h.projects.Create(body)
+	p, err := h.projects.Create(r.Context(), body)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -79,7 +79,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 			*field = strings.TrimSpace(*field)
 		}
 	}
-	p, err := h.projects.Update(r.PathValue("id"), patch)
+	p, err := h.projects.Update(r.Context(), r.PathValue("id"), patch)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -96,36 +96,6 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 	httpapi.WriteJSON(w, http.StatusOK, map[string]any{"deleted": true, "id": id})
 }
 
-// Folders lists and binds the folder on this device each project's chats run
-// in, for the active workspace.
-func (h *Handler) Folders(w http.ResponseWriter, r *http.Request) {
-	workspace := h.workspace()
-	if r.Method == http.MethodPut {
-		var body struct {
-			SpaceID string `json:"space_id"`
-			Path    string `json:"path"`
-		}
-		if !decode(w, r, &body) {
-			return
-		}
-		id := strings.TrimSpace(body.SpaceID)
-		if id == "" {
-			httpapi.WriteError(w, http.StatusBadRequest, errors.New("project ID is required"))
-			return
-		}
-		if err := h.projects.BindFolder(workspace, id, strings.TrimSpace(body.Path)); err != nil {
-			writeError(w, err)
-			return
-		}
-	}
-	folders, err := h.projects.Folders(workspace)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	httpapi.WriteJSON(w, http.StatusOK, folders)
-}
-
 func decode(w http.ResponseWriter, r *http.Request, out any) bool {
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxJSONBody)).Decode(out); err != nil {
 		httpapi.WriteError(w, http.StatusBadRequest, err)
@@ -138,6 +108,8 @@ func decode(w http.ResponseWriter, r *http.Request, out any) bool {
 func writeError(w http.ResponseWriter, err error) {
 	status, code := http.StatusInternalServerError, "internal"
 	switch {
+	case errors.Is(err, projects.ErrInvalidSources):
+		status, code = http.StatusBadRequest, "invalid"
 	case errors.Is(err, fs.ErrNotExist), errors.Is(err, projects.ErrCoordinatorNotFound):
 		status, code = http.StatusNotFound, "not_found"
 	case errors.Is(err, projects.ErrCoordinatorUnavailable):

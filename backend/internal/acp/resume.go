@@ -233,15 +233,17 @@ func (m *Manager) restoreACPSession(ctx context.Context, ac *agentConn, agentNam
 			return "", ModeState{}, false, err
 		}
 		raw, err := ac.peer.Call(ctx, restoreMethod, struct {
-			Meta       map[string]any      `json:"_meta,omitempty"`
-			Cwd        string              `json:"cwd"`
-			MCPServers []json.RawMessage   `json:"mcpServers"`
-			SessionID  acpschema.SessionID `json:"sessionId"`
+			Meta                  map[string]any      `json:"_meta,omitempty"`
+			Cwd                   string              `json:"cwd"`
+			AdditionalDirectories []string            `json:"additionalDirectories,omitempty"`
+			MCPServers            []json.RawMessage   `json:"mcpServers"`
+			SessionID             acpschema.SessionID `json:"sessionId"`
 		}{
-			Meta:       meta,
-			Cwd:        cwd,
-			MCPServers: m.mcpServersForAgent(ctx, ac.initRaw, mcpServerPolicy),
-			SessionID:  acpschema.SessionID(storedID),
+			Meta:                  meta,
+			Cwd:                   cwd,
+			AdditionalDirectories: m.additionalDirectories(ac.initRaw, session),
+			MCPServers:            m.mcpServersForAgent(ctx, ac.initRaw, mcpServerPolicy),
+			SessionID:             acpschema.SessionID(storedID),
 		})
 		if err == nil {
 			var resp acpschema.LoadSessionResponse

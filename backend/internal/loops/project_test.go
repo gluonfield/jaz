@@ -28,12 +28,12 @@ func TestProjectRoutinesWaitWhileItIsHeldAndGoWithIt(t *testing.T) {
 	var changed []string
 	service := loops.NewService(store, runs, log.New(io.Discard), loops.WithProjects(projectService))
 	service.Changed = func(spaceID string) { changed = append(changed, spaceID) }
-	project, err := projectService.Create(projects.Project{Name: "Pumps"})
+	project, err := projectService.Create(t.Context(), projects.Project{Name: "Pumps"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	pause := func(paused bool) {
-		if _, err := projectService.Update(project.ID, projects.Patch{Paused: &paused}); err != nil {
+		if _, err := projectService.Update(t.Context(), project.ID, projects.Patch{Paused: &paused}); err != nil {
 			t.Fatal(err)
 		}
 	}

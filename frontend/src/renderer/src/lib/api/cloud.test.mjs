@@ -986,7 +986,7 @@ test('listCloudModelProfiles preserves reasoning efforts and Cloud thread/projec
   ])
 })
 
-test('project files, memory and device folders use the shared Project routes', async () => {
+test('project files and memory use the shared Project routes', async () => {
   const { api } = fixture()
   const calls = []
   const node = (path, kind = 'file') => ({ path, name: path.split('/').at(-1), kind, size_bytes: 3, updated_at: '2026-12-01T00:00:00Z' })
@@ -994,7 +994,7 @@ test('project files, memory and device folders use the shared Project routes', a
     const parsed = new URL(String(url))
     const method = init.method ?? 'GET'
     const body = typeof init.body === 'string' ? JSON.parse(init.body) : init.body
-    calls.push({ method, path: parsed.pathname, query: Object.fromEntries(parsed.searchParams), body, workspace: new Headers(init.headers).get('X-Jaz-Cloud-Workspace') })
+    calls.push({ method, path: parsed.pathname, query: Object.fromEntries(parsed.searchParams), body })
     if (parsed.pathname === '/v1/spaces/prj_1/files') {
       return method === 'DELETE' ? Response.json({ deleted: true, path: 'docs' }) : Response.json({ path: 'docs', entries: [node('docs/spec.md')] })
     }
@@ -1003,7 +1003,6 @@ test('project files, memory and device folders use the shared Project routes', a
     if (parsed.pathname === '/v1/spaces/prj_1/files/rename') return Response.json(node(body.new_path))
     if (parsed.pathname === '/v1/memory/pages/SHORT_TERM' && method === 'GET') return Response.json({ error: 'not found' }, { status: 404 })
     if (parsed.pathname === '/v1/memory/pages/SHORT_TERM') return Response.json({ slug: 'SHORT_TERM', body_md: body.content, version: 'v1' })
-    if (parsed.pathname === '/v1/project-folders') return Response.json({ prj_1: '/work/jaz' })
     return Response.json({}, { status: 404 })
   })
 
@@ -1016,19 +1015,15 @@ test('project files, memory and device folders use the shared Project routes', a
   const memory = api.projectMemorySource('prj_1')
   expect(await memory.load()).toEqual({ body_md: '', version: '' })
   expect(await memory.save('Ship Friday', '')).toMatchObject({ body_md: 'Ship Friday', version: 'v1' })
-  expect(await api.projectFoldersQuery('ws_acme').queryFn({})).toEqual({ prj_1: '/work/jaz' })
-  await api.saveProjectFolder('ws_acme', 'prj_1', '')
 
-  expect(calls.map(({ method, path, query, body, workspace }) => [method, path, query, body, workspace])).toEqual([
-    ['GET', '/v1/spaces/prj_1/files', { path: 'docs' }, undefined, null],
-    ['PUT', '/v1/spaces/prj_1/files/content', { path: 'docs/a b.md' }, upload, null],
-    ['POST', '/v1/spaces/prj_1/files/mkdir', {}, { path: 'docs/drafts', parents: false }, null],
-    ['POST', '/v1/spaces/prj_1/files/rename', {}, { old_path: 'docs/a b.md', new_path: 'docs/notes.md' }, null],
-    ['DELETE', '/v1/spaces/prj_1/files', { path: 'docs', recursive: '1' }, undefined, null],
-    ['GET', '/v1/memory/pages/SHORT_TERM', { scope: 'space', scope_id: 'prj_1' }, undefined, null],
-    ['PUT', '/v1/memory/pages/SHORT_TERM', { scope: 'space', scope_id: 'prj_1' }, { content: 'Ship Friday', expected_version: '' }, null],
-    ['GET', '/v1/project-folders', {}, undefined, 'ws_acme'],
-    ['PUT', '/v1/project-folders', {}, { space_id: 'prj_1', path: '' }, 'ws_acme'],
+  expect(calls.map(({ method, path, query, body }) => [method, path, query, body])).toEqual([
+    ['GET', '/v1/spaces/prj_1/files', { path: 'docs' }, undefined],
+    ['PUT', '/v1/spaces/prj_1/files/content', { path: 'docs/a b.md' }, upload],
+    ['POST', '/v1/spaces/prj_1/files/mkdir', {}, { path: 'docs/drafts', parents: false }],
+    ['POST', '/v1/spaces/prj_1/files/rename', {}, { old_path: 'docs/a b.md', new_path: 'docs/notes.md' }],
+    ['DELETE', '/v1/spaces/prj_1/files', { path: 'docs', recursive: '1' }, undefined],
+    ['GET', '/v1/memory/pages/SHORT_TERM', { scope: 'space', scope_id: 'prj_1' }, undefined],
+    ['PUT', '/v1/memory/pages/SHORT_TERM', { scope: 'space', scope_id: 'prj_1' }, { content: 'Ship Friday', expected_version: '' }],
   ])
 })
 

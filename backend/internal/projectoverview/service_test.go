@@ -80,7 +80,7 @@ func newFixture(t *testing.T) fixture {
 	if err := store.SaveBot(storage.BotRecord{ThreadID: ids["coordinator"], WorkspaceID: storage.LocalWorkspaceID, Kind: "bot"}); err != nil {
 		t.Fatal(err)
 	}
-	project, err := projectService.Create(projects.Project{Name: "Pumps", CoordinatorBotID: ids["coordinator"]})
+	project, err := projectService.Create(t.Context(), projects.Project{Name: "Pumps", CoordinatorBotID: ids["coordinator"]})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -154,7 +154,7 @@ func find(threads []projectoverview.Thread, id string) *projectoverview.Thread {
 func TestOverviewShowsTheProjectsWorkInJazCloudsShape(t *testing.T) {
 	f := newFixture(t)
 	paused := true
-	if _, err := f.projects.Update(f.project.ID, projects.Patch{Paused: &paused}); err != nil {
+	if _, err := f.projects.Update(t.Context(), f.project.ID, projects.Patch{Paused: &paused}); err != nil {
 		t.Fatal(err)
 	}
 	overview, err := f.overview.Get(context.Background(), f.project.ID)

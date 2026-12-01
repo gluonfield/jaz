@@ -9,7 +9,6 @@ import { NewSessionHome } from '@/components/home/NewSessionHome'
 import { NewThreadOptions } from '@/components/home/NewThreadOptions'
 import { ThreadModeSwitch } from '@/components/home/ThreadModeSwitch'
 import { ProjectPicker } from '@/components/home/ProjectPicker'
-import { useProjectWorkspace } from '@/components/home/useProjectWorkspace'
 import { CloudSpendBanner } from '@/components/session/CloudSpendBanner'
 import { deleteAttachmentDraft, saveAttachmentDraft } from '@/components/session/composerAttachmentDraftStore'
 import { fileAttachment } from '@/components/session/composerAttachmentTypes'
@@ -30,6 +29,7 @@ import { isLocalBackendUrl, useConnection } from '@/lib/connection'
 import { useIsMobile } from '@/lib/hooks/useIsMobile'
 import { modelSuggestionLabel } from '@/lib/models'
 import { NEW_SESSION_DRAFT_KEY, type NewThreadPrompt } from '@/lib/newSessionConfig'
+import { defaultFolder, LOCAL_DEVICE_ID } from '@/lib/projectFolders'
 import { invalidateSessionLists } from '@/lib/query/invalidate'
 import type { SendMessageOptions } from '@/lib/sendMessage'
 import { useGlobalVoice } from '@/lib/voice/VoiceProvider'
@@ -108,8 +108,10 @@ function NewSessionPage() {
   const { runtimeAvailable, runtime } = controls
   // Canvas threads show a board instead of a transcript; fixed at creation.
   const [canvas, setCanvas] = useState(false)
-  const workspace = useProjectWorkspace(workspaceID, targetIsCloud ? '' : spaceId, creating)
-  const { directory: executionDirectory, worktree } = workspace
+  // The backend places a project's folders; only a Cloud model on this machine
+  // needs the default folder named, to find the grant that lets it in.
+  const folder = !targetIsCloud && selectedProject ? defaultFolder(selectedProject.local_folders ?? [], cloud.active ? localDeviceID : LOCAL_DEVICE_ID) : undefined
+  const executionDirectory = folder?.path ?? ''
   const needsBridge = cloud.active && !targetIsCloud && controls.usesCloudModel
   const grant = needsBridge ? writableMachineGrant(localDevice.data?.config.grants ?? [], executionDirectory) : undefined
   const bridgeReady = !needsBridge || Boolean(localDeviceID && localDevice.data?.connected && localDevice.data.config.allow_exec && grant)
@@ -125,7 +127,7 @@ function NewSessionPage() {
   const [sharingDevice, setSharingDevice] = useState<{ account: string; space: string }>()
   const sharedDevice = !targetIsCloud && selectedProject?.visibility !== undefined && selectedProject.visibility !== 'private'
   const personalSources = Boolean(sharedDevice && sharingDevice?.account === account && sharingDevice.space === spaceId)
-  const canStart = workspace.ready && bridgeReady && (!sharedDevice || personalSources)
+  const canStart = bridgeReady && (!sharedDevice || personalSources)
   const { environment, choices: environmentChoices, modal: environmentsModal } = useThreadEnvironment(
     cloud.active && !isViewer && cloud.capabilities.cloud_environments === true,
     chosen?.environmentId ?? search.environment,
@@ -166,11 +168,8 @@ function NewSessionPage() {
     try {
       const input = {
         ...controls.sessionConfig(text?.trim() || undefined),
-        ...(!targetIsCloud ? {
-          directory: executionDirectory,
-          worktree,
-          ...(!cloud.active && canvas ? { artifact_surface: 'canvas' as const } : {}),
-        } : {}),
+        ...(needsBridge ? { directory: executionDirectory, worktree: Boolean(folder && folder.worktree_mode !== 'off') } : {}),
+        ...(!cloud.active && canvas ? { artifact_surface: 'canvas' as const } : {}),
         ...(spaceId ? { space_id: spaceId } : {}),
         ...(cloud.active ? {
           environment_id: targetIsCloud ? environment.requestId : undefined,
@@ -306,7 +305,6 @@ function NewSessionPage() {
         </>
       ) : (
         <>
-          {workspace.controls}
           <span className="flex-1" />
           {sharedDevice ? (
             <label className="flex items-center gap-1.5 px-2 text-[12px] text-ink-2">

@@ -219,7 +219,15 @@ func TestPruneSkipsManagedWorktreeOfThreadInUse(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git not installed")
 	}
-	workspace, _, worktree, store, session := managedWorktreeSession(t, "used-acp-thread", storage.RuntimeACP)
+	workspace, repo, worktree, store, session := managedWorktreeSession(t, "used-acp-thread", storage.RuntimeACP)
+	folder, folderRepo, err := gitinfo.AddWorktree(t.Context(), workspace, repo, session.Slug+".1", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	session.RuntimeRef.AdditionalDirectories = []storage.RuntimeDirectory{{Cwd: folder, ProjectPath: folderRepo}}
+	if err := store.SaveSession(session); err != nil {
+		t.Fatal(err)
+	}
 	if err := store.SetArchived(session.ID, true); err != nil {
 		t.Fatal(err)
 	}
@@ -233,14 +241,18 @@ func TestPruneSkipsManagedWorktreeOfThreadInUse(t *testing.T) {
 		}}},
 	}
 	server.PruneManagedWorktrees(t.Context())
-	if _, err := os.Stat(worktree); err != nil {
-		t.Fatalf("worktree of a thread in use was pruned: %v", err)
+	for _, dir := range []string{worktree, folder} {
+		if _, err := os.Stat(dir); err != nil {
+			t.Fatalf("worktree %s of a thread in use was pruned: %v", dir, err)
+		}
 	}
 
 	server.ACP = &fakeACPManager{}
 	server.PruneManagedWorktrees(t.Context())
-	if _, err := os.Stat(worktree); !os.IsNotExist(err) {
-		t.Fatalf("worktree of a thread not used since start still exists after prune: %v", err)
+	for _, dir := range []string{worktree, folder} {
+		if _, err := os.Stat(dir); !os.IsNotExist(err) {
+			t.Fatalf("worktree %s of a thread not used since start still exists after prune: %v", dir, err)
+		}
 	}
 }
 

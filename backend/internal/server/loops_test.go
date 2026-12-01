@@ -560,7 +560,7 @@ func TestLoopAPIFilesRoutinesInProjects(t *testing.T) {
 		}
 		return res.Body.String()
 	}
-	project, err := projectService.Create(projects.Project{Name: "Pumps"})
+	project, err := projectService.Create(t.Context(), projects.Project{Name: "Pumps"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -579,7 +579,7 @@ func TestLoopAPIFilesRoutinesInProjects(t *testing.T) {
 	}
 	call("POST", "/v1/loops", routine("missing"), 404)
 	paused := true
-	if _, err := projectService.Update(project.ID, projects.Patch{Paused: &paused}); err != nil {
+	if _, err := projectService.Update(t.Context(), project.ID, projects.Patch{Paused: &paused}); err != nil {
 		t.Fatal(err)
 	}
 	call("POST", "/v1/loops", routine(project.ID), 409)

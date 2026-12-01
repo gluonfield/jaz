@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"math"
 	"regexp"
@@ -501,6 +502,10 @@ func insertSession(db threaddb.DBTX, session storage.Session) error {
 	if err != nil {
 		return err
 	}
+	additionalDirectories, err := runtimeDirectoriesColumn(runtimeRef.AdditionalDirectories)
+	if err != nil {
+		return err
+	}
 	pendingSteerMessage, err := storage.MarshalQueuedMessage(session.PendingSteer)
 	if err != nil {
 		return err
@@ -526,6 +531,7 @@ func insertSession(db threaddb.DBTX, session storage.Session) error {
 		CloudCredentialProfileID: nullDBString(runtimeRef.CloudCredentialProfileID),
 		DeferredMcpTools:         mcpDiscoveryColumn(runtimeRef.DeferredMCPTools),
 		ProjectPath:              nullDBString(runtimeRef.ProjectPath),
+		AdditionalDirectories:    additionalDirectories,
 		Error:                    nullDBString(session.Error),
 		ModelProvider:            nullDBString(session.ModelProvider),
 		Model:                    nullDBString(session.Model),
@@ -621,7 +627,13 @@ func sessionFromDB(row threaddb.Thread) (storage.Session, error) {
 	if session.Status == "" {
 		session.Status = storage.StatusIdle
 	}
-	if row.AcpAgent.Valid || row.AcpSessionID.Valid || row.Cwd.Valid || row.ArtifactSurface.Valid || row.McpServerPolicy.Valid || row.DeferredMcpTools != 0 || row.ProjectPath.Valid {
+	if row.AcpAgent.Valid || row.AcpSessionID.Valid || row.Cwd.Valid || row.ArtifactSurface.Valid || row.McpServerPolicy.Valid || row.DeferredMcpTools != 0 || row.ProjectPath.Valid || row.AdditionalDirectories.Valid {
+		var additional []storage.RuntimeDirectory
+		if row.AdditionalDirectories.Valid {
+			if err := json.Unmarshal([]byte(row.AdditionalDirectories.String), &additional); err != nil {
+				return storage.Session{}, fmt.Errorf("session additional directories: %w", err)
+			}
+		}
 		session.RuntimeRef = &storage.RuntimeRef{
 			Type:                     session.Runtime,
 			Agent:                    row.AcpAgent.String,
@@ -632,6 +644,7 @@ func sessionFromDB(row threaddb.Thread) (storage.Session, error) {
 			MCPServerPolicy:          row.McpServerPolicy.String,
 			CloudCredentialProfileID: row.CloudCredentialProfileID.String,
 			DeferredMCPTools:         mcpDiscoveryOverride(row.DeferredMcpTools),
+			AdditionalDirectories:    additional,
 		}
 	}
 	return session, nil
@@ -736,6 +749,7 @@ type runtimeRefColumnsRow struct {
 	MCPServerPolicy          string
 	DeferredMCPTools         *bool
 	ProjectPath              string
+	AdditionalDirectories    []storage.RuntimeDirectory
 }
 
 func runtimeRefColumns(session storage.Session) runtimeRefColumnsRow {
@@ -751,7 +765,16 @@ func runtimeRefColumns(session storage.Session) runtimeRefColumnsRow {
 		CloudCredentialProfileID: session.RuntimeRef.CloudCredentialProfileID,
 		DeferredMCPTools:         session.RuntimeRef.DeferredMCPTools,
 		ProjectPath:              session.RuntimeRef.ProjectPath,
+		AdditionalDirectories:    session.RuntimeRef.AdditionalDirectories,
 	}
+}
+
+func runtimeDirectoriesColumn(dirs []storage.RuntimeDirectory) (sql.NullString, error) {
+	if len(dirs) == 0 {
+		return sql.NullString{}, nil
+	}
+	data, err := json.Marshal(dirs)
+	return sql.NullString{String: string(data), Valid: true}, err
 }
 
 func mcpDiscoveryColumn(override *bool) int64 {

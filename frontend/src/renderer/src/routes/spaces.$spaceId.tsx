@@ -4,6 +4,7 @@ import { FolderMinus, PanelRight, Pencil, Star, Trash2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { ProjectDocumentPanel } from '@/components/projects/ProjectDocumentPanel'
 import { ProjectFilesPanel } from '@/components/projects/ProjectFilesPanel'
+import { ProjectSourcesLine } from '@/components/projects/ProjectFolders'
 import { ProjectModal } from '@/components/projects/ProjectModal'
 import { ProjectPanelAside, useProjectPanelLayout } from '@/components/projects/ProjectPanel'
 import { useUpdateProject } from '@/components/projects/projectMutations'
@@ -112,9 +113,6 @@ function ProjectPage() {
         {
           ...controls.sessionConfig(text.trim() || undefined),
           space_id: spaceId,
-          // Repositories come from the Project's environment. The empty list
-          // keeps a Project once saved with its own from attaching them.
-          ...(isCloud ? { git_repos: project?.default_environment_id ? undefined : [] } : {}),
         },
         text,
         options,
@@ -175,6 +173,7 @@ function ProjectPage() {
             <div className="min-w-0">
               <h1 className="truncate text-[20px] font-semibold tracking-tight text-ink">{project.name}</h1>
               {project.description ? <p className="mt-1 text-[13px] text-ink-2">{project.description}</p> : null}
+              <ProjectSourcesLine project={project} onEdit={() => setEditing(true)} />
             </div>
             <div className="flex shrink-0 items-center gap-1">
               {canEdit ? (

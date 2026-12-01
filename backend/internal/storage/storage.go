@@ -91,6 +91,16 @@ type RuntimeRef struct {
 	ArtifactSurface          string `json:"artifact_surface,omitempty"`
 	MCPServerPolicy          string `json:"mcp_server_policy,omitempty"`
 	DeferredMCPTools         *bool  `json:"deferred_mcp_tools,omitempty"`
+	// AdditionalDirectories are the session's further working directories
+	// beside Cwd.
+	AdditionalDirectories []RuntimeDirectory `json:"additional_directories,omitempty"`
+}
+
+// RuntimeDirectory is a further working directory of a session. ProjectPath is
+// the checkout a managed worktree in Cwd was made from.
+type RuntimeDirectory struct {
+	Cwd         string `json:"cwd"`
+	ProjectPath string `json:"project_path,omitempty"`
 }
 
 // Usage follows provider-facing token vocabulary: InputTokens includes cache

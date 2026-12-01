@@ -217,10 +217,15 @@ func TestFakeACPAgentProcess(t *testing.T) {
 			if os.Getenv("JAZ_FAKE_ACP_LOGOUT") != "" {
 				capabilities["auth"] = map[string]any{"logout": map[string]any{}}
 			}
+			sessions := map[string]any{}
 			if os.Getenv("JAZ_FAKE_ACP_RESUME") == "1" {
-				capabilities["sessionCapabilities"] = map[string]any{
-					"resume": map[string]any{},
-				}
+				sessions["resume"] = map[string]any{}
+			}
+			if os.Getenv("JAZ_FAKE_ACP_ADDITIONAL_DIRECTORIES") == "1" {
+				sessions["additionalDirectories"] = map[string]any{}
+			}
+			if len(sessions) > 0 {
+				capabilities["sessionCapabilities"] = sessions
 			}
 			if os.Getenv("JAZ_FAKE_ACP_MCP_HTTP") == "1" {
 				capabilities["mcpCapabilities"] = map[string]any{"http": true}

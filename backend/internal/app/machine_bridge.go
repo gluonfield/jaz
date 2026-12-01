@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -337,6 +338,13 @@ func (s *MachineBridgeSupervisor) loadConfig(deviceID string) machinebridge.Shar
 		}
 	}
 	return machinebridge.DefaultShareConfig(s.workspace, deviceID)
+}
+
+// ProjectFolders returns a Cloud project's folders on this device.
+func (s *MachineBridgeSupervisor) ProjectFolders(ctx context.Context, workspace, spaceID string) ([]storage.ProjectLocalFolder, error) {
+	folders, err := s.cloud.SpaceLocalFolders(ctx, workspace, spaceID)
+	device := s.resolveDeviceID()
+	return slices.DeleteFunc(folders, func(f storage.ProjectLocalFolder) bool { return f.DeviceID != device }), err
 }
 
 func (s *MachineBridgeSupervisor) resolveDeviceID() string {

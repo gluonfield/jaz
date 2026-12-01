@@ -76,3 +76,21 @@ func (s *Service) spaceFilesPath(workspace, spaceID, suffix, rel string) (storag
 	}
 	return acc, "/v1/spaces/" + url.PathEscape(spaceID) + suffix + "?path=" + url.QueryEscape(rel), nil
 }
+
+// SpaceLocalFolders returns the folders on its owner's devices of a Cloud
+// project in workspace.
+func (s *Service) SpaceLocalFolders(ctx context.Context, workspace, spaceID string) ([]storage.ProjectLocalFolder, error) {
+	if err := validatePathSegment(spaceID); err != nil {
+		return nil, err
+	}
+	acc, ok := s.currentAccountToken(workspace)
+	if !ok || acc.Token == "" {
+		return nil, ErrNotConnected
+	}
+	raw, _, err := s.clientFor(acc.ID).doJSON(ctx, http.MethodGet, acc.BaseURL, "/v1/spaces/"+url.PathEscape(spaceID), s.latestToken(acc), nil)
+	if err != nil {
+		return nil, err
+	}
+	var space storage.CloudSpace
+	return space.LocalFolders, json.Unmarshal(raw, &space)
+}

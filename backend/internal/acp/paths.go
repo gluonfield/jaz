@@ -9,6 +9,7 @@ import (
 
 	"github.com/wins/jaz/backend/internal/gitinfo"
 	"github.com/wins/jaz/backend/internal/pathsafe"
+	"github.com/wins/jaz/backend/internal/storage"
 	"github.com/wins/jaz/backend/internal/worktrees"
 )
 
@@ -81,6 +82,33 @@ func (m *Manager) prepareSessionDir(ctx context.Context, req SpawnRequest, cfg A
 	}
 	m.log.Info("created worktree", "dir", abs, "worktree", worktree, "branch", "jaz/"+slug)
 	return worktree, repo, nil
+}
+
+// prepareFolders gives a session its further working directories, each on a
+// worktree of its own when asked, named after the session with the folder's
+// position so that it cannot clash with another session's.
+func (m *Manager) prepareFolders(ctx context.Context, folders []Folder, slug string) ([]storage.RuntimeDirectory, error) {
+	if len(folders) == 0 {
+		return nil, nil
+	}
+	workspace, err := m.resolveCwd("")
+	if err != nil {
+		return nil, err
+	}
+	dirs := make([]storage.RuntimeDirectory, 0, len(folders))
+	for i, folder := range folders {
+		if !folder.Worktree {
+			dirs = append(dirs, storage.RuntimeDirectory{Cwd: folder.Path})
+			continue
+		}
+		worktree, repo, err := gitinfo.AddWorktree(ctx, workspace, folder.Path, fmt.Sprintf("%s.%d", slug, i+1), "")
+		if err != nil {
+			return nil, err
+		}
+		m.log.Info("created worktree", "dir", folder.Path, "worktree", worktree)
+		dirs = append(dirs, storage.RuntimeDirectory{Cwd: worktree, ProjectPath: repo})
+	}
+	return dirs, nil
 }
 
 func (m *Manager) resolveCwd(configured string) (string, error) {

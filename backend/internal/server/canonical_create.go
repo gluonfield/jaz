@@ -91,7 +91,7 @@ func (s *Server) createCanonicalThread(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, fmt.Errorf("select a Cloud workspace to create a Cloud thread"))
 		return
 	}
-	spawn, err := s.acpSpawnRequest(req.CreateRequest, workspace)
+	spawn, err := s.acpSpawnRequest(r.Context(), req.CreateRequest, workspace)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err)
 		return

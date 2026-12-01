@@ -13,7 +13,6 @@ import { Route as launcherRoute } from '@/routes/launcher'
 import { clientRuntime } from '@/lib/clientRuntime'
 import type { CreateSessionInput } from '@/lib/api/sessions'
 import type { AgentSettings } from '@/lib/api/types'
-import { keys } from '@/lib/query/keys'
 import { NEW_SESSION_AGENT_KEY, NEW_SESSION_DRAFT_KEY } from '@/lib/newSessionConfig'
 
 const CALL = { arguments: { record: 'jim' }, result: { content: [] } }
@@ -67,10 +66,10 @@ export async function exerciseAppNavigation() {
     acp_options: { codex: { local: true, supports_auth: false, reasoning_efforts: [], models: [{ value: 'gpt', label: 'GPT', reasoning: { status: 'ready', efforts: ['medium'], default_effort: 'medium' } }] } },
   }
   const sessions: CreateSessionInput[] = []
-  const projectFolders = { repo: '/fixture/repo', plain: '/fixture/plain' }
-  let workspaceError = false
-  let heldCheck: ReturnType<typeof Promise.withResolvers<void>> | undefined
-  let checkingWorkspace = false
+  const project = {
+    id: 'repo', name: 'repo', role: 'admin', repos: [],
+    local_folders: [{ id: 'fld_repo', device_id: 'local', path: '/fixture/repo', label: 'repo', is_default: true, worktree_mode: 'lazy' }],
+  }
   const launcherOpens: string[] = []
   const originalLauncher = { openInMain: clientRuntime.openInMain, hideLauncher: clientRuntime.hideLauncher }
   const prompts: { message: { text: string } }[] = []
@@ -80,18 +79,7 @@ export async function exerciseAppNavigation() {
   window.addEventListener('message', observe)
   window.fetch = async (input, init) => {
     const url = String(input)
-    if (url.endsWith('/v1/spaces')) return Response.json({ spaces: Object.keys(projectFolders).map((id) => ({ id, name: id, role: 'admin' })) })
-    if (url.endsWith('/v1/project-folders')) return Response.json(projectFolders)
-    if (url.includes('/v1/filesystem/dirs?')) {
-      if (heldCheck) {
-        checkingWorkspace = true
-        await heldCheck.promise
-      }
-      if (workspaceError) return Response.json({ error: 'Git check unavailable' }, { status: 503 })
-      const path = new URL(url).searchParams.get('path')
-      const git = path === projectFolders.repo
-      return Response.json({ path, git, revision: git ? { branch: 'feature/current', head: 'abcdef1234567890' } : undefined, dirs: [] })
-    }
+    if (url.endsWith('/v1/spaces')) return Response.json({ spaces: [project] })
     if (url.endsWith('/v1/mcp/apps')) return Response.json({ entrypoints: ['crm', 'tasks'].map((id) => ({ server_id: id, tool: 'show', title: id, type: 'global' })) })
     if (url.includes('/resource?tool=')) {
       reads.push(url)
@@ -331,10 +319,9 @@ export async function exerciseAppNavigation() {
     if (sidebarWidth() < 200) throw new Error('Chat sidebar did not reopen')
     await window.smoke.capture('rail-sidebar-open')
     await router.navigate({ to: '/new', search: { space: 'repo' } })
-    const workspace = () => document.querySelector<HTMLButtonElement>('button[role="checkbox"][aria-label="Run on a git worktree"]')
-    await until(() => workspace()?.getAttribute('aria-checked') === 'true')
-    await until(() => opaque(workspace()) && settled())
-    await window.smoke.capture('new-task-worktree')
+    const projectChip = () => element.querySelector<HTMLButtonElement>('button[aria-label="Project: repo"]')
+    await until(() => opaque(projectChip()) && settled())
+    await window.smoke.capture('new-task-project')
     await router.navigate({ to: '/new', search: { space: 'repo' }, state: { newThreadPrompt: { text: 'Plugin draft', mode: 'draft' } } })
     await until(() => element.querySelector<HTMLTextAreaElement>('textarea')?.value === 'Plugin draft' && !router.state.location.state.newThreadPrompt)
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
@@ -345,57 +332,21 @@ export async function exerciseAppNavigation() {
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(draftInput, 'Edited plugin draft')
     draftInput.dispatchEvent(new Event('input', { bubbles: true }))
     await until(() => element.querySelector<HTMLTextAreaElement>('textarea')?.value === 'Edited plugin draft')
-    await router.navigate({ to: '/new', search: { space: 'repo' }, state: { newThreadPrompt: { text: 'Isolated task', mode: 'send' } } })
+    await router.navigate({ to: '/new', search: { space: 'repo' }, state: { newThreadPrompt: { text: 'Project task', mode: 'send' } } })
     await until(() => sessions.length === 2 && router.state.location.pathname === '/sessions/thread-smoke')
-    if (sessions[1]?.space_id !== 'repo' || sessions[1]?.directory !== projectFolders.repo || sessions[1]?.worktree !== true) {
-      throw new Error(`A Git project task bypassed managed worktree creation: ${JSON.stringify(sessions[1])}`)
+    if (sessions[1]?.space_id !== 'repo' || 'directory' in sessions[1] || 'worktree' in sessions[1]) {
+      throw new Error(`A Local project task chose its own folder instead of the project's: ${JSON.stringify(sessions[1])}`)
     }
     await router.navigate({ to: '/new', search: { space: 'repo' } })
-    await until(() => workspace()?.getAttribute('aria-checked') === 'true')
-    workspace()!.closest('label')!.click()
-    await until(() => workspace()?.getAttribute('aria-checked') === 'false')
-    heldCheck = Promise.withResolvers<void>()
-    const refreshingWorkspace = client.invalidateQueries({ queryKey: keys.filesystemDirs(projectFolders.repo) })
-    await until(() => checkingWorkspace)
-    if (workspace()!.disabled || !element.querySelector('textarea:not(:disabled)')) throw new Error('A known-metadata refresh blocked an already usable draft')
-    heldCheck.resolve()
-    await refreshingWorkspace
-    heldCheck = undefined
-    if (workspace()?.getAttribute('aria-checked') !== 'false') throw new Error('Refreshing project metadata overwrote the explicit workspace choice')
-    await router.navigate({ to: '/new', search: { space: 'plain' } })
-    await until(() => !workspace())
-    await router.navigate({ to: '/new', search: { space: 'repo' } })
-    await until(() => workspace()?.getAttribute('aria-checked') === 'false')
     await window.smoke.resize(390, 844)
     const phoneOptions = () => [...element.querySelectorAll<HTMLButtonElement>('button[aria-haspopup="dialog"]')].find((button) => button.textContent?.startsWith('GPT'))
     await until(() => Boolean(phoneOptions()))
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
     phoneOptions()!.click()
-    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
-    await until(() => Boolean(document.querySelector('[role="dialog"][aria-label="Thread settings"] button[role="checkbox"][aria-label="Run on a git worktree"]')))
     await until(() => opaque(document.querySelector('[role="dialog"][aria-label="Thread settings"]')) && settled())
     await window.smoke.capture('new-task-local-phone')
-    if (document.documentElement.scrollWidth > innerWidth) throw new Error('Workspace choice overflows the phone viewport')
+    if (document.documentElement.scrollWidth > innerWidth) throw new Error('Thread settings overflow the phone viewport')
     await window.smoke.resize(1050, 850)
-    workspaceError = true
-    await client.invalidateQueries({ queryKey: keys.filesystemDirs(projectFolders.repo) })
-    await until(() => Boolean([...element.querySelectorAll('button')].find((button) => button.textContent === 'Retry project check')))
-    await router.navigate({ to: '/new', search: { space: 'repo' }, state: { newThreadPrompt: { text: 'Explicit local task', mode: 'send' } } })
-    await until(() => sessions.length === 3 && router.state.location.pathname === '/sessions/thread-smoke')
-    if (sessions[2]?.worktree !== false) throw new Error('Explicit Local checkout was blocked by Git metadata or changed workspace')
-    await router.navigate({ to: '/new', search: { space: 'repo' } })
-    await until(() => Boolean([...element.querySelectorAll('button')].find((button) => button.textContent === 'Retry project check')))
-    await router.navigate({ to: '/new', search: { space: 'repo' }, state: { newThreadPrompt: { text: 'Unknown default workspace', mode: 'send' } } })
-    await new Promise((resolve) => setTimeout(resolve, 100))
-    if (sessions.length !== 3) throw new Error('Unknown Git state silently launched a default-workspace task')
-    workspaceError = false
-    const retryProject = [...element.querySelectorAll('button')].find((button) => button.textContent === 'Retry project check')!
-    retryProject.click()
-    await until(() => sessions.length === 4 && router.state.location.pathname === '/sessions/thread-smoke')
-    if (sessions[3]?.worktree !== true) throw new Error('Default worktree choice was lost during Git-check recovery')
-    await router.navigate({ to: '/new', search: { space: 'plain' }, state: { newThreadPrompt: { text: 'Plain directory task', mode: 'send' } } })
-    await until(() => sessions.length === 5 && router.state.location.pathname === '/sessions/thread-smoke')
-    if (sessions[4]?.space_id !== 'plain' || sessions[4]?.directory !== projectFolders.plain || sessions[4]?.worktree !== false) throw new Error('A non-Git project requested a worktree')
 
     clientRuntime.openInMain = (path) => launcherOpens.push(path)
     clientRuntime.hideLauncher = () => {}

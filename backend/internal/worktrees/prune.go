@@ -60,16 +60,14 @@ func managedDirectories(store sessionReader, workspace string) (map[string]*dire
 			return nil, err
 		}
 		for _, session := range sessions {
-			worktree, ok := Managed(workspace, session)
-			if !ok {
-				continue
+			for _, worktree := range All(workspace, session) {
+				item := groups[worktree.Cwd]
+				if item == nil {
+					item = &directory{worktree: worktree}
+					groups[worktree.Cwd] = item
+				}
+				item.sessions = append(item.sessions, session)
 			}
-			item := groups[worktree.Cwd]
-			if item == nil {
-				item = &directory{worktree: worktree}
-				groups[worktree.Cwd] = item
-			}
-			item.sessions = append(item.sessions, session)
 		}
 	}
 	return groups, nil
@@ -104,22 +102,23 @@ func (p Pruner) remove(ctx context.Context, item *directory) {
 		}
 		branch := "jaz/" + filepath.Base(item.worktree.Cwd)
 		for _, session := range currentItem.sessions {
-			if branch != "jaz/"+session.Slug {
-				continue
+			for _, owner := range All(p.Workspace, session) {
+				if owner.Cwd != item.worktree.Cwd || owner.Branch != branch {
+					continue
+				}
+				if err := gitinfo.CheckWorktree(ctx, owner.Cwd, owner.ProjectPath); err != nil {
+					return err
+				}
+				message := strings.TrimSpace(session.Title)
+				if message == "" {
+					message = "jaz session changes"
+				}
+				if err := gitinfo.RemoveManagedWorktree(ctx, item.worktree.Cwd, branch, message); err != nil {
+					return err
+				}
+				p.Log.Info("removed worktree", "session", session.ID, "path", item.worktree.Cwd)
+				return nil
 			}
-			owner, _ := Managed(p.Workspace, session)
-			if err := gitinfo.CheckWorktree(ctx, owner.Cwd, owner.ProjectPath); err != nil {
-				return err
-			}
-			message := strings.TrimSpace(session.Title)
-			if message == "" {
-				message = "jaz session changes"
-			}
-			if err := gitinfo.RemoveManagedWorktree(ctx, item.worktree.Cwd, branch, message); err != nil {
-				return err
-			}
-			p.Log.Info("removed worktree", "session", session.ID, "path", item.worktree.Cwd)
-			return nil
 		}
 		return nil
 	}

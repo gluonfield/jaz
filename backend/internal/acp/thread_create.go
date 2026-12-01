@@ -47,7 +47,8 @@ func (m *Manager) CreateThread(ctx context.Context, req SpawnRequest, creation s
 		}
 		session.RuntimeRef.Cwd = cwd
 		session.RuntimeRef.ProjectPath = project
-		return nil
+		session.RuntimeRef.AdditionalDirectories, err = m.prepareFolders(ctx, req.Folders, session.Slug)
+		return err
 	})
 	if err == nil && !result.Replayed && req.SpaceID != "" {
 		err = m.store.SetThreadSpace(result.Session.ID, req.SpaceID)

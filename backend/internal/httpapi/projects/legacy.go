@@ -16,22 +16,23 @@ type legacyProject struct {
 	Git  bool   `json:"git"`
 }
 
-// LegacyList lists the Local projects bound to a folder on this device.
+// LegacyList lists the Local projects with a folder on this device at its
+// default folder.
 func (h *Handler) LegacyList(w http.ResponseWriter, r *http.Request) {
 	list, err := h.projects.List(false)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	folders, err := h.projects.Folders(storage.LocalWorkspaceID)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
 	out := []legacyProject{}
 	for _, p := range list {
-		if path := folders[p.ID]; path != "" {
-			out = append(out, legacyProject{Name: p.Name, Path: path, Git: pathsafe.IsGitRepo(path)})
+		folders, err := h.projects.Folders(r.Context(), storage.LocalWorkspaceID, p.ID)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		if len(folders) > 0 {
+			out = append(out, legacyProject{Name: p.Name, Path: folders[0].Path, Git: pathsafe.IsGitRepo(folders[0].Path)})
 		}
 	}
 	httpapi.WriteJSON(w, http.StatusOK, map[string]any{"projects": out})
@@ -45,15 +46,16 @@ func (h *Handler) LegacyCreate(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &body) {
 		return
 	}
-	p, err := h.projects.AdoptFolder(strings.TrimSpace(body.Path))
+	p, err := h.projects.AdoptFolder(r.Context(), strings.TrimSpace(body.Path))
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	path, err := h.projects.Workdir(storage.LocalWorkspaceID, p.ID)
+	folders, err := h.projects.Folders(r.Context(), storage.LocalWorkspaceID, p.ID)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
+	path := folders[0].Path
 	httpapi.WriteJSON(w, http.StatusOK, legacyProject{Name: p.Name, Path: path, Git: pathsafe.IsGitRepo(path)})
 }

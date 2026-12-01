@@ -64,7 +64,7 @@ func overviewServer(t *testing.T, store *sqlitestore.Store, cloud *cloudsync.Ser
 		Apps:     noApps{},
 		Events:   bus,
 	}
-	routes := append(projectRoutes(service, nil, cloud), ProjectOverviewRoutes(overview, cloud)...)
+	routes := append(projectRoutes(service, nil, cloud, nil), ProjectOverviewRoutes(overview, cloud)...)
 	srv := httptest.NewServer((&server.Server{Store: store, Cloud: cloud, Routes: routes, AuthKey: "key"}).Handler())
 	t.Cleanup(srv.Close)
 	return srv
@@ -94,7 +94,7 @@ func TestLocalProjectOverviewStreamsItsChanges(t *testing.T) {
 	bus := sessionevents.New()
 	service := projects.New(runtimefiles.New(root), store, bus)
 	srv := overviewServer(t, store, cloudsync.New(store, nil), service, bus)
-	project, err := service.Create(projects.Project{Name: "Pumps"})
+	project, err := service.Create(t.Context(), projects.Project{Name: "Pumps"})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -419,17 +419,19 @@ func (c *cloudClient) listSpaces(ctx context.Context, baseURL, token string, arc
 }
 
 type CreateSpaceRequest struct {
-	Name                 string                     `json:"name"`
-	Description          string                     `json:"description,omitempty"`
-	Starred              bool                       `json:"starred,omitempty"`
-	Archived             bool                       `json:"archived,omitempty"`
-	DefaultModel         string                     `json:"default_model,omitempty"`
-	Visibility           string                     `json:"visibility,omitempty"`
-	MemberUserIDs        []string                   `json:"member_user_ids,omitempty"`
-	DefaultGitRepos      []storage.CloudGitRepoSpec `json:"default_git_repos,omitzero"`
-	DefaultGitRepo       string                     `json:"default_git_repo,omitempty"`
-	DefaultGitBranch     string                     `json:"default_git_branch,omitempty"`
-	DefaultEnvironmentID string                     `json:"default_environment_id,omitempty"`
+	Name                 string                       `json:"name"`
+	Description          string                       `json:"description,omitempty"`
+	Starred              bool                         `json:"starred,omitempty"`
+	Archived             bool                         `json:"archived,omitempty"`
+	DefaultModel         string                       `json:"default_model,omitempty"`
+	Visibility           string                       `json:"visibility,omitempty"`
+	MemberUserIDs        []string                     `json:"member_user_ids,omitempty"`
+	DefaultGitRepos      []storage.CloudGitRepoSpec   `json:"default_git_repos,omitzero"`
+	DefaultGitRepo       string                       `json:"default_git_repo,omitempty"`
+	DefaultGitBranch     string                       `json:"default_git_branch,omitempty"`
+	DefaultEnvironmentID string                       `json:"default_environment_id,omitempty"`
+	Repos                []storage.CloudGitRepoSpec   `json:"repos,omitempty"`
+	LocalFolders         []storage.ProjectLocalFolder `json:"local_folders,omitempty"`
 }
 
 func (c *cloudClient) createSpace(ctx context.Context, baseURL, token string, req CreateSpaceRequest) (storage.CloudSpace, error) {

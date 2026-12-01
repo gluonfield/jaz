@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -10,6 +11,7 @@ import (
 	"github.com/wins/jaz/backend/internal/cloudsync"
 	cloudapi "github.com/wins/jaz/backend/internal/httpapi/cloud"
 	sessionsapi "github.com/wins/jaz/backend/internal/httpapi/sessions"
+	"github.com/wins/jaz/backend/internal/projects"
 	"github.com/wins/jaz/backend/internal/sessionview"
 	"github.com/wins/jaz/backend/internal/storage"
 	"github.com/wins/jaz/backend/internal/visualize"
@@ -46,7 +48,7 @@ func (s *Server) handleCreateSession(w http.ResponseWriter, r *http.Request) {
 	}
 	switch strings.TrimSpace(req.Runtime) {
 	case "", storage.RuntimeACP:
-		s.createACPSession(w, req, workspaceID)
+		s.createACPSession(w, r, req, workspaceID)
 		return
 	default:
 		writeError(w, http.StatusBadRequest, fmt.Errorf("unsupported session runtime %q; use acp", req.Runtime))
@@ -63,12 +65,12 @@ func (s *Server) createCloudSession(w http.ResponseWriter, r *http.Request, req 
 	writeJSON(w, http.StatusOK, sessionview.Public(session))
 }
 
-func (s *Server) createACPSession(w http.ResponseWriter, req createSessionRequest, workspaceID string) {
+func (s *Server) createACPSession(w http.ResponseWriter, r *http.Request, req createSessionRequest, workspaceID string) {
 	if s.ACP == nil {
 		writeError(w, http.StatusInternalServerError, fmt.Errorf("acp manager is not configured"))
 		return
 	}
-	spawn, err := s.acpSpawnRequest(req, workspaceID)
+	spawn, err := s.acpSpawnRequest(r.Context(), req, workspaceID)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err)
 		return
@@ -83,7 +85,7 @@ func (s *Server) createACPSession(w http.ResponseWriter, req createSessionReques
 	writeJSON(w, http.StatusOK, sessionview.Public(session))
 }
 
-func (s *Server) acpSpawnRequest(req createSessionRequest, workspaceID string) (acp.SpawnRequest, error) {
+func (s *Server) acpSpawnRequest(ctx context.Context, req createSessionRequest, workspaceID string) (acp.SpawnRequest, error) {
 	if runtime := strings.TrimSpace(req.Runtime); runtime != "" && runtime != storage.RuntimeACP {
 		return acp.SpawnRequest{}, fmt.Errorf("unsupported session runtime %q; use acp", req.Runtime)
 	}
@@ -112,13 +114,14 @@ func (s *Server) acpSpawnRequest(req createSessionRequest, workspaceID string) (
 		Model:                    strings.TrimSpace(req.Model),
 		ReasoningEffort:          strings.TrimSpace(req.ReasoningEffort),
 	}
-	return spawn, s.placeInProject(workspaceID, &spawn)
+	return spawn, s.placeInProject(ctx, workspaceID, &spawn)
 }
 
-// placeInProject runs a project's new chat in the project's folder on this
-// device unless the request chose one, and files a Local chat started in a
-// project's folder into that project. A Local project must exist.
-func (s *Server) placeInProject(workspace string, spawn *acp.SpawnRequest) error {
+// placeInProject runs a project's new chat in the project's folders on this
+// device, its default first, unless the request chose a folder, and files a
+// Local chat started in a project's folder into that project. A Local project
+// without folders runs chats in its files. A Local project must exist.
+func (s *Server) placeInProject(ctx context.Context, workspace string, spawn *acp.SpawnRequest) error {
 	if spawn.SpaceID == "" {
 		if workspace != storage.LocalWorkspaceID || spawn.Directory == "" {
 			return nil
@@ -127,9 +130,23 @@ func (s *Server) placeInProject(workspace string, spawn *acp.SpawnRequest) error
 		spawn.SpaceID = id
 		return err
 	}
-	dir, err := s.Projects.Workdir(workspace, spawn.SpaceID)
-	if spawn.Directory == "" {
-		spawn.Directory = dir
+	if spawn.Directory != "" {
+		if workspace != storage.LocalWorkspaceID {
+			return nil
+		}
+		_, err := s.Projects.Get(spawn.SpaceID)
+		return err
 	}
-	return err
+	folders, err := s.Projects.Folders(ctx, workspace, spawn.SpaceID)
+	if err != nil || len(folders) == 0 {
+		if err == nil && workspace == storage.LocalWorkspaceID {
+			spawn.Directory, err = s.Projects.FilesDir(spawn.SpaceID)
+		}
+		return err
+	}
+	spawn.Directory, spawn.Worktree = folders[0].Path, projects.InWorktree(ctx, folders[0])
+	for _, folder := range folders[1:] {
+		spawn.Folders = append(spawn.Folders, acp.Folder{Path: folder.Path, Worktree: projects.InWorktree(ctx, folder)})
+	}
+	return nil
 }

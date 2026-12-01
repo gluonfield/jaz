@@ -60,7 +60,8 @@ type Info struct {
 // Inspect collects Info for dir. It never errors: a non-repo (or missing git
 // binary) yields the zero Info, and each field degrades independently.
 func Inspect(ctx context.Context, dir string) Info {
-	if _, err := git(ctx, dir, "rev-parse", "--is-inside-work-tree"); err != nil {
+	isGit, remote := Origin(ctx, dir)
+	if !isGit {
 		return Info{}
 	}
 	info := Info{Git: true, Revision: CurrentRevision(ctx, dir)}
@@ -85,11 +86,6 @@ func Inspect(ctx context.Context, dir string) Info {
 				}
 			}
 		}
-	}
-	remote, err := git(ctx, dir, "remote", "get-url", "origin")
-	if err != nil {
-		// No origin — fall back to the first configured remote, if any.
-		remote = firstRemoteURL(ctx, dir)
 	}
 	if remote == "" {
 		return info
@@ -154,6 +150,19 @@ func mainCheckout(ctx context.Context, dir string) (root, branch string, ok bool
 	root = filepath.Dir(common)
 	branch, _ = git(ctx, root, "symbolic-ref", "--short", "-q", "HEAD")
 	return root, branch, gitDir != common
+}
+
+// Origin reports whether dir is in a Git work tree, and the URL of its origin
+// remote or else of its first remote.
+func Origin(ctx context.Context, dir string) (bool, string) {
+	if _, err := git(ctx, dir, "rev-parse", "--is-inside-work-tree"); err != nil {
+		return false, ""
+	}
+	remote, err := git(ctx, dir, "remote", "get-url", "origin")
+	if err != nil {
+		remote = firstRemoteURL(ctx, dir)
+	}
+	return true, remote
 }
 
 // CommitAll stages everything in dir and commits it with message; a clean

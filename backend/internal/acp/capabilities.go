@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	acpschema "github.com/gluonfield/acp-transport/acp"
+	"github.com/wins/jaz/backend/internal/storage"
 )
 
 // systemPromptAppendMeta is advertised in initialize _meta by Jaz-patched
@@ -50,6 +51,24 @@ func sessionRestoreMethod(raw json.RawMessage) string {
 		return acpschema.AgentMethodSessionLoad
 	}
 	return ""
+}
+
+// additionalDirectories returns the session's further working directories
+// when its agent accepts them, logging those it would drop otherwise.
+func (m *Manager) additionalDirectories(raw json.RawMessage, session storage.Session) []string {
+	dirs := make([]string, 0, len(session.RuntimeRef.AdditionalDirectories))
+	for _, dir := range session.RuntimeRef.AdditionalDirectories {
+		dirs = append(dirs, dir.Cwd)
+	}
+	if len(dirs) == 0 {
+		return nil
+	}
+	var resp acpschema.InitializeResponse
+	if json.Unmarshal(raw, &resp) != nil || resp.AgentCapabilities == nil || resp.AgentCapabilities.SessionCapabilities == nil || resp.AgentCapabilities.SessionCapabilities.AdditionalDirectories == nil {
+		m.log.Warn("agent does not accept additional directories; the session runs without them", "session", session.ID, "directories", dirs)
+		return nil
+	}
+	return dirs
 }
 
 func validateProcessLifecycle(agent string, cfg AgentConfig, raw json.RawMessage) error {

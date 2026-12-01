@@ -2,20 +2,46 @@ package projects
 
 import (
 	"cmp"
+	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
 	"time"
 
+	"github.com/wins/jaz/backend/internal/gitinfo"
 	"github.com/wins/jaz/backend/internal/pathsafe"
 	"github.com/wins/jaz/backend/internal/storage"
 )
 
-// Each workspace keeps a map of project id to the folder on this device its
-// chats run in. The namespace predates Local projects and keeps its name so
-// existing Cloud bindings survive.
-const folderSettingsNamespace = "cloud_space_folders"
+// A folder's worktree mode: lazy and always run each chat on a worktree of its
+// own when the folder is in a Git repository, and off runs chats in the folder.
+// Agents cannot move into a worktree mid-session, so lazy makes it as the chat
+// starts, as always does.
+const (
+	WorktreeLazy   = "lazy"
+	WorktreeAlways = "always"
+	WorktreeOff    = "off"
+)
+
+// LocalDevice is this device in Local projects' folders.
+const LocalDevice = "local"
+
+// maxSources caps a project's repositories and its folders, as Jaz Cloud does.
+const maxSources = 100
+
+var ErrInvalidSources = errors.New("invalid project repositories or folders")
+
+// Each workspace kept a map of project id to the one folder on this device its
+// chats ran in before projects held folders. Local bindings move into their
+// projects; Cloud ones remain a fallback.
+const legacyFolderNamespace = "cloud_space_folders"
 
 const (
 	legacyNamespace = "projects"
@@ -23,103 +49,213 @@ const (
 	legacyNamesKey  = "names"
 )
 
-// Folders returns the bound folders that still exist on this device.
-func (s *Service) Folders(workspace string) (map[string]string, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	bindings, err := s.folders(workspace)
+var segment = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
+
+func normalizeSources(ctx context.Context, repos *[]storage.CloudGitRepoSpec, folders *[]storage.ProjectLocalFolder) error {
+	var err error
+	if repos != nil {
+		*repos, err = normalizeRepos(*repos)
+	}
+	if folders != nil && err == nil {
+		*folders, err = NormalizeFolders(ctx, LocalDevice, *folders)
+	}
+	if folders != nil && err == nil && slices.ContainsFunc(*folders, func(f storage.ProjectLocalFolder) bool { return f.DeviceID != LocalDevice }) {
+		err = fmt.Errorf("%w: a Local project's folders are on this device", ErrInvalidSources)
+	}
+	return err
+}
+
+// normalizeRepos checks GitHub repositories, each checked out at a distinct
+// mount directory, by default its name.
+func normalizeRepos(repos []storage.CloudGitRepoSpec) ([]storage.CloudGitRepoSpec, error) {
+	if len(repos) > maxSources {
+		return nil, fmt.Errorf("%w: at most %d repositories", ErrInvalidSources, maxSources)
+	}
+	out := make([]storage.CloudGitRepoSpec, 0, len(repos))
+	seen := map[string]bool{}
+	for _, r := range repos {
+		r.Repo, r.BaseBranch = strings.TrimSpace(r.Repo), strings.TrimSpace(r.BaseBranch)
+		owner, name, _ := strings.Cut(r.Repo, "/")
+		r.MountDir = cmp.Or(strings.TrimSpace(r.MountDir), name)
+		if !validSegment(owner) || !validSegment(name) || !validSegment(r.MountDir) {
+			return nil, fmt.Errorf("%w: %q is not an owner/name repository with a plain mount directory", ErrInvalidSources, r.Repo)
+		}
+		repoKey, mountKey := "repo:"+strings.ToLower(r.Repo), "mount:"+strings.ToLower(r.MountDir)
+		if seen[repoKey] || seen[mountKey] {
+			return nil, fmt.Errorf("%w: %s repeats a repository or mount directory", ErrInvalidSources, r.Repo)
+		}
+		seen[repoKey], seen[mountKey] = true, true
+		out = append(out, r)
+	}
+	return out, nil
+}
+
+func validSegment(s string) bool {
+	return segment.MatchString(s) && s != "." && s != ".."
+}
+
+// NormalizeFolders checks a project's folders and completes those on device:
+// each must be a directory here, is labelled by default with its name, matched
+// to its GitHub repository and run on worktrees when it is a Git folder.
+// Folders on other devices are left to their device. Exactly one folder is the
+// default, the first unless another is.
+func NormalizeFolders(ctx context.Context, device string, folders []storage.ProjectLocalFolder) ([]storage.ProjectLocalFolder, error) {
+	if len(folders) > maxSources {
+		return nil, fmt.Errorf("%w: at most %d folders", ErrInvalidSources, maxSources)
+	}
+	out := make([]storage.ProjectLocalFolder, 0, len(folders))
+	seen := map[string]bool{}
+	defaults := 0
+	for _, f := range folders {
+		f.ID, f.DeviceID = strings.TrimSpace(f.ID), cmp.Or(strings.TrimSpace(f.DeviceID), device)
+		if f.ID == "" {
+			f.ID = newFolderID()
+		}
+		if f.DeviceID == device {
+			if err := completeFolder(ctx, &f); err != nil {
+				return nil, err
+			}
+		}
+		idKey, pathKey := "id:"+f.ID, "path:"+f.DeviceID+"\x00"+f.Path
+		if seen[idKey] || seen[pathKey] {
+			return nil, fmt.Errorf("%w: %s is listed twice", ErrInvalidSources, f.Path)
+		}
+		seen[idKey], seen[pathKey] = true, true
+		if f.IsDefault {
+			defaults++
+		}
+		out = append(out, f)
+	}
+	if defaults > 1 {
+		return nil, fmt.Errorf("%w: only one folder can be the default", ErrInvalidSources)
+	}
+	if defaults == 0 && len(out) > 0 {
+		out[0].IsDefault = true
+	}
+	return out, nil
+}
+
+func completeFolder(ctx context.Context, f *storage.ProjectLocalFolder) error {
+	dir, err := pathsafe.ExistingDir(f.Path)
 	if err != nil {
-		return nil, err
+		return fmt.Errorf("%w: %w", ErrInvalidSources, err)
 	}
-	for id, path := range bindings {
-		if _, err := pathsafe.ExistingDir(path); err != nil {
-			delete(bindings, id)
+	isGit, remote := gitinfo.Origin(ctx, dir)
+	f.Path = dir
+	f.Label = cmp.Or(strings.TrimSpace(f.Label), folderName(dir))
+	f.RepoSlug = ""
+	if host, owner, repo := gitinfo.ParseRemote(remote); host == "github.com" {
+		f.RepoSlug = owner + "/" + repo
+	}
+	switch f.WorktreeMode {
+	case "":
+		f.WorktreeMode = WorktreeOff
+		if isGit {
+			f.WorktreeMode = WorktreeLazy
 		}
+	case WorktreeLazy, WorktreeAlways, WorktreeOff:
+	default:
+		return fmt.Errorf("%w: worktree mode must be lazy, always or off", ErrInvalidSources)
 	}
-	return bindings, nil
+	return nil
 }
 
-// BindFolder runs the project's chats in path on this device; an empty path
-// unbinds it. Local projects must exist; Cloud projects are checked by Cloud.
-func (s *Service) BindFolder(workspace, id, path string) error {
-	if path != "" {
-		dir, err := pathsafe.ExistingDir(path)
-		if err != nil {
-			return err
-		}
-		path = dir
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
+// InWorktree reports whether a chat runs on a worktree of folder: a Git folder
+// whose mode is not off.
+func InWorktree(ctx context.Context, folder storage.ProjectLocalFolder) bool {
+	isGit, _ := gitinfo.Origin(ctx, folder.Path)
+	return isGit && folder.WorktreeMode != WorktreeOff
+}
+
+// Folders returns the project's folders on this device that exist, its default
+// first. A Cloud project without any falls back to the folder it was bound to
+// before projects held folders.
+func (s *Service) Folders(ctx context.Context, workspace, id string) ([]storage.ProjectLocalFolder, error) {
+	var folders []storage.ProjectLocalFolder
 	if workspace == storage.LocalWorkspaceID {
-		if _, err := s.read(id); err != nil {
-			return err
-		}
-	}
-	return s.setFolder(workspace, id, path)
-}
-
-// Workdir is where a new chat in the project runs: its bound folder, or for a
-// Local project its files folder. A Cloud project without a folder has none.
-func (s *Service) Workdir(workspace, id string) (string, error) {
-	files := ""
-	if workspace == storage.LocalWorkspaceID {
-		dir, err := s.FilesDir(id)
+		p, err := s.Get(id)
 		if err != nil {
-			return "", err
+			return nil, err
 		}
-		files = dir
+		folders = p.LocalFolders
+	} else if s.CloudFolders != nil {
+		var err error
+		if folders, err = s.CloudFolders(ctx, workspace, id); err != nil {
+			return nil, err
+		}
 	}
-	folders, err := s.Folders(workspace)
-	if err != nil {
-		return "", err
+	if len(folders) == 0 && workspace != storage.LocalWorkspaceID {
+		bindings, err := s.legacyFolders(workspace)
+		if err != nil {
+			return nil, err
+		}
+		if path := bindings[id]; path != "" {
+			folders = []storage.ProjectLocalFolder{{Path: path, IsDefault: true, WorktreeMode: WorktreeOff}}
+		}
 	}
-	return cmp.Or(folders[id], files), nil
+	folders = slices.DeleteFunc(slices.Clone(folders), func(f storage.ProjectLocalFolder) bool {
+		_, err := pathsafe.ExistingDir(f.Path)
+		return err != nil
+	})
+	slices.SortStableFunc(folders, func(a, b storage.ProjectLocalFolder) int {
+		switch {
+		case a.IsDefault == b.IsDefault:
+			return 0
+		case a.IsDefault:
+			return -1
+		}
+		return 1
+	})
+	return folders, nil
 }
 
-// AdoptFolder returns the Local project bound to path, first creating one
-// named after the folder when none is.
-func (s *Service) AdoptFolder(path string) (Project, error) {
-	dir, err := pathsafe.ExistingDir(path)
+// AdoptFolder returns the Local project with a folder at path, first creating
+// one named after the folder when none has.
+func (s *Service) AdoptFolder(ctx context.Context, path string) (Project, error) {
+	folders, err := NormalizeFolders(ctx, LocalDevice, []storage.ProjectLocalFolder{{Path: path}})
 	if err != nil {
 		return Project{}, err
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	id, err := s.boundTo(dir)
+	byPath, err := s.projectsByFolder()
 	if err != nil {
 		return Project{}, err
 	}
-	if id != "" {
+	if id := byPath[folders[0].Path]; id != "" {
 		return s.read(id)
 	}
 	now := time.Now().UTC()
-	p, err := s.create(Project{ID: newID(), Name: folderName(dir), CreatedAt: now, UpdatedAt: now})
-	if err != nil {
-		return Project{}, err
-	}
-	return p, s.setFolder(storage.LocalWorkspaceID, p.ID, dir)
+	return s.create(Project{ID: newID(), Name: folders[0].Label, LocalFolders: folders, CreatedAt: now, UpdatedAt: now})
 }
 
-// ProjectAt returns the Local project bound to dir, or "" when none is.
+// ProjectAt returns the Local project with a folder at dir, or "" when none
+// has.
 func (s *Service) ProjectAt(dir string) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.boundTo(filepath.Clean(dir))
+	byPath, err := s.projectsByFolder()
+	return byPath[filepath.Clean(dir)], err
 }
 
-func (s *Service) boundTo(dir string) (string, error) {
-	bindings, err := s.folders(storage.LocalWorkspaceID)
-	if err != nil {
-		return "", err
-	}
-	match := ""
-	for id, path := range bindings {
-		if path == dir && (match == "" || id < match) {
-			match = id
+// projectsByFolder maps each folder of a Local project to the project, the
+// first by id when several share it.
+func (s *Service) projectsByFolder() (map[string]string, error) {
+	byPath := map[string]string{}
+	for _, archived := range []bool{false, true} {
+		list, err := s.List(archived)
+		if err != nil {
+			return nil, err
+		}
+		for _, p := range list {
+			for _, f := range p.LocalFolders {
+				if id := byPath[f.Path]; id == "" || p.ID < id {
+					byPath[f.Path] = p.ID
+				}
+			}
 		}
 	}
-	return match, nil
+	return byPath, nil
 }
 
 // FilesDir returns the files folder of an existing Local project.
@@ -132,27 +268,9 @@ func (s *Service) FilesDir(id string) (string, error) {
 	return files, os.MkdirAll(files, 0o755)
 }
 
-func (s *Service) folders(workspace string) (map[string]string, error) {
+func (s *Service) legacyFolders(workspace string) (map[string]string, error) {
 	bindings := map[string]string{}
-	return bindings, s.loadSetting(folderSettingsNamespace, workspace, &bindings)
-}
-
-func (s *Service) setFolder(workspace, id, path string) error {
-	bindings, err := s.folders(workspace)
-	if err != nil {
-		return err
-	}
-	if path == "" {
-		delete(bindings, id)
-	} else {
-		bindings[id] = path
-	}
-	data, err := json.Marshal(bindings)
-	if err != nil {
-		return err
-	}
-	_, err = s.store.SaveSetting(folderSettingsNamespace, workspace, data)
-	return err
+	return bindings, s.loadSetting(legacyFolderNamespace, workspace, &bindings)
 }
 
 func (s *Service) loadSetting(namespace, key string, out any) error {
@@ -166,13 +284,24 @@ func (s *Service) loadSetting(namespace, key string, out any) error {
 	return json.Unmarshal(setting.Value, out)
 }
 
-// MigrateLegacy turns the saved folders of the folder-only project model into
-// Projects bound to those folders, files their chats by project id, and then
-// forgets the saved folders. A rerun after a partial migration reuses the
-// projects already bound to a folder.
-func (s *Service) MigrateLegacy() error {
+func (s *Service) deleteSetting(namespace, key string) error {
+	if err := s.store.DeleteSetting(namespace, key); err != nil && !errors.Is(err, storage.ErrSettingNotFound) {
+		return err
+	}
+	return nil
+}
+
+// MigrateLegacy moves the folder each Local project was bound to into the
+// project as its default folder, run in place as before, and turns the saved
+// folders of the folder-only project model into Projects with those folders,
+// filing their chats by project id. Each step forgets what it moved once done,
+// so a rerun after a partial migration repeats only what remains.
+func (s *Service) MigrateLegacy(ctx context.Context) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if err := s.migrateBindings(ctx); err != nil {
+		return err
+	}
 	var paths []string
 	names := map[string]string{}
 	if err := s.loadSetting(legacyNamespace, legacyListKey, &paths); err != nil {
@@ -184,29 +313,24 @@ func (s *Service) MigrateLegacy() error {
 	if len(paths) == 0 && len(names) == 0 {
 		return nil
 	}
-	bindings, err := s.folders(storage.LocalWorkspaceID)
+	byPath, err := s.projectsByFolder()
 	if err != nil {
 		return err
-	}
-	byPath := make(map[string]string, len(bindings))
-	for id, path := range bindings {
-		byPath[path] = id
 	}
 	start := time.Now().UTC()
 	for i, path := range paths {
 		if path == "" || byPath[path] != "" {
 			continue
 		}
-		name := names[path]
-		if name == "" {
-			name = folderName(path)
-		}
 		at := start.Add(time.Duration(i) * time.Millisecond)
-		p, err := s.create(Project{ID: newID(), Name: name, CreatedAt: at, UpdatedAt: at})
+		p, err := s.create(Project{
+			ID:           newID(),
+			Name:         cmp.Or(names[path], folderName(path)),
+			LocalFolders: []storage.ProjectLocalFolder{legacyFolder(ctx, path)},
+			CreatedAt:    at,
+			UpdatedAt:    at,
+		})
 		if err != nil {
-			return err
-		}
-		if err := s.setFolder(storage.LocalWorkspaceID, p.ID, path); err != nil {
 			return err
 		}
 		byPath[path] = p.ID
@@ -227,12 +351,41 @@ func (s *Service) MigrateLegacy() error {
 	if err != nil {
 		return err
 	}
-	for _, key := range []string{legacyListKey, legacyNamesKey} {
-		if err := s.store.DeleteSetting(legacyNamespace, key); err != nil && !errors.Is(err, storage.ErrSettingNotFound) {
+	if err := s.deleteSetting(legacyNamespace, legacyListKey); err != nil {
+		return err
+	}
+	return s.deleteSetting(legacyNamespace, legacyNamesKey)
+}
+
+func (s *Service) migrateBindings(ctx context.Context) error {
+	bindings, err := s.legacyFolders(storage.LocalWorkspaceID)
+	if err != nil || len(bindings) == 0 {
+		return err
+	}
+	for id, path := range bindings {
+		p, err := s.read(id)
+		if errors.Is(err, ErrNotFound) || (err == nil && len(p.LocalFolders) > 0) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		p.LocalFolders = []storage.ProjectLocalFolder{legacyFolder(ctx, path)}
+		if err := s.write(p); err != nil {
 			return err
 		}
 	}
-	return nil
+	return s.deleteSetting(legacyFolderNamespace, storage.LocalWorkspaceID)
+}
+
+// legacyFolder is the default folder of a project that ran in path before
+// projects held folders; it keeps running chats in place.
+func legacyFolder(ctx context.Context, path string) storage.ProjectLocalFolder {
+	f := storage.ProjectLocalFolder{ID: newFolderID(), DeviceID: LocalDevice, Path: path, IsDefault: true, WorktreeMode: WorktreeOff}
+	if completeFolder(ctx, &f) != nil {
+		f.Label = folderName(path)
+	}
+	return f
 }
 
 func folderName(path string) string {
@@ -241,4 +394,10 @@ func folderName(path string) string {
 		return path
 	}
 	return name
+}
+
+func newFolderID() string {
+	var b [8]byte
+	_, _ = rand.Read(b[:])
+	return "fld_" + hex.EncodeToString(b[:])
 }

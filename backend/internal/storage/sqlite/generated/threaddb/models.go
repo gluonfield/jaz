@@ -59,4 +59,5 @@ type Thread struct {
 	WorkspaceID              string         `json:"workspace_id"`
 	CloudCredentialProfileID sql.NullString `json:"cloud_credential_profile_id"`
 	SpaceID                  sql.NullString `json:"space_id"`
+	AdditionalDirectories    sql.NullString `json:"additional_directories"`
 }

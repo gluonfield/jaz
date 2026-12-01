@@ -193,6 +193,11 @@ func (h *Handler) CreateSpace(w http.ResponseWriter, r *http.Request) {
 		httpapi.WriteError(w, http.StatusBadRequest, errors.New("project name is required"))
 		return
 	}
+	var err error
+	if body.LocalFolders, err = h.shareFolders(r.Context(), body.LocalFolders); err != nil {
+		httpapi.WriteError(w, http.StatusBadRequest, err)
+		return
+	}
 	created, err := h.service.CreateSpace(r.Context(), body)
 	if err != nil {
 		WriteError(w, err)
@@ -202,7 +207,15 @@ func (h *Handler) CreateSpace(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) PatchSpace(w http.ResponseWriter, r *http.Request) {
-	h.proxyJSON(w, r, r.PathValue("id"), h.service.PatchSpace)
+	body, err := ReadLimitedBody(w, r)
+	if err == nil {
+		body, err = h.patchFolders(r.Context(), body)
+	}
+	if err != nil {
+		httpapi.WriteError(w, http.StatusBadRequest, err)
+		return
+	}
+	forwardJSON(w, r, r.PathValue("id"), body, h.service.PatchSpace)
 }
 
 func (h *Handler) AddSpaceMember(w http.ResponseWriter, r *http.Request) {

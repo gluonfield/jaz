@@ -31,7 +31,7 @@ func TestProjectFileToolsReadTheChatsProject(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = store.Close() })
 	service := New(runtimefiles.New(root), store, sessionevents.New())
-	project, err := service.Create(Project{Name: "Pumps"})
+	project, err := service.Create(t.Context(), Project{Name: "Pumps"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -166,7 +166,7 @@ func TestStatusCanvasToolWritesTheProjectTheChatWorksIn(t *testing.T) {
 	if err := store.SaveBot(storage.BotRecord{ThreadID: bot.ID, WorkspaceID: storage.LocalWorkspaceID, Kind: "bot"}); err != nil {
 		t.Fatal(err)
 	}
-	project, err := service.Create(Project{Name: "Pumps", CoordinatorBotID: bot.ID})
+	project, err := service.Create(t.Context(), Project{Name: "Pumps", CoordinatorBotID: bot.ID})
 	if err != nil {
 		t.Fatal(err)
 	}

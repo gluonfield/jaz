@@ -257,6 +257,7 @@ func startServer(
 	store *sqlitestore.Store,
 	cloud *cloudsync.Service,
 	localProjects *projects.Service,
+	bridge *app.MachineBridgeSupervisor,
 	manager *acp.Manager,
 	adapters *acpadapter.Manager,
 	managedTools *managedtool.Manager,
@@ -351,6 +352,9 @@ func startServer(
 	)
 	loopService.Changed = localProjects.Changed
 	manager.ProjectOf = localProjects.ProjectOf
+	if bridge != nil {
+		localProjects.CloudFolders = bridge.ProjectFolders
+	}
 	botService := bots.NewService(store, layout.Bots, inst, manager, handler, handler, loopService, events, logger).WithWorkspace(cloud.ActiveWorkspaceID)
 	loopService.Notice = botService.Notice
 	mcpManager.AppVisible = botService.AppVisible

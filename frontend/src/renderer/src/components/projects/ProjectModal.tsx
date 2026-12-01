@@ -1,8 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check, Folder, Trash2, X } from 'lucide-react'
+import { Check, Trash2, X } from 'lucide-react'
 import { useState } from 'react'
 import { ACCESS } from '@/components/cloud/access'
+import { AddGitHubRepository, RepositoryRows } from '@/components/cloud/GitHubRepoPicker'
 import { MemberPicker, type PickedMember } from '@/components/cloud/MemberPicker'
+import { Section } from '@/components/environments/EnvironmentParts'
 import { useProjectEnvironment } from '@/components/environments/ProjectEnvironment'
 import { AgentModelControls, useNewThreadControls } from '@/components/session/useNewThreadControls'
 import { Button } from '@/components/ui/Button'
@@ -12,21 +14,22 @@ import { Modal } from '@/components/ui/Modal'
 import { Select } from '@/components/ui/Select'
 import { SkeletonRows } from '@/components/ui/Skeleton'
 import { useToast } from '@/components/ui/toast'
+import type { CloudGitRepoSpec } from '@/lib/api/cloudThreadRepos'
+import { machineBridgeQueryKey } from '@/lib/api/machineBridge'
 import {
   createProject,
   updateProject,
-  projectFoldersQuery,
   projectQuery,
-  saveProjectFolder,
   type Project,
+  type ProjectFolderInput,
   type ProjectInput,
   type ProjectVisibility,
 } from '@/lib/api/projects'
-import { useCloudCatalogScope, useCloudSession, useIsCloudOnly } from '@/lib/cloudSession'
+import { useCloudSession, useIsCloudOnly } from '@/lib/cloudSession'
 import { activeCloudWorkspace } from '@/lib/cloudWorkspaceDisplay'
 import { keys } from '@/lib/query/keys'
 import { DeleteProjectDialog } from './DeleteProjectDialog'
-import { FolderBrowserDialog } from './FolderBrowserDialog'
+import { ProjectFoldersSection } from './ProjectFolders'
 
 const ACCESS_ORDER: ProjectVisibility[] = ['private', 'selected', 'team']
 const FIELD_LABEL = 'mb-2 block text-[13px] font-medium text-ink'
@@ -74,7 +77,6 @@ function ProjectForm({
 }: ProjectModalProps & { canEdit: boolean; title: string }) {
   const cloud = useCloudSession()
   const cloudOnly = useIsCloudOnly()
-  const { workspaceID } = useCloudCatalogScope()
   const queryClient = useQueryClient()
   const toast = useToast()
   const cloudProject = cloud.active || cloudOnly
@@ -85,12 +87,11 @@ function ProjectForm({
   const [visibility, setVisibility] = useState<ProjectVisibility>(project ? (project.visibility ?? 'selected') : 'private')
   const [selectedMembers, setSelectedMembers] = useState<PickedMember[]>(() => initialSelectedMembers(project))
   const environment = useProjectEnvironment(visibility, project?.default_environment_id, project?.id)
-  const folders = useQuery({ ...projectFoldersQuery(workspaceID), enabled: !cloudOnly })
-  const [folder, setFolder] = useState<string>()
-  const [browsing, setBrowsing] = useState(false)
+  const [repos, setRepos] = useState<CloudGitRepoSpec[]>()
+  const [folders, setFolders] = useState<ProjectFolderInput[]>()
   const [confirmDelete, setConfirmDelete] = useState(false)
-  const boundFolder = project ? folders.data?.[project.id] ?? '' : ''
-  const shownFolder = folder ?? boundFolder
+  const shownRepos = repos ?? project?.repos ?? []
+  const shownFolders = folders ?? project?.local_folders ?? []
 
   const save = useMutation({
     mutationFn: async () => {
@@ -98,6 +99,8 @@ function ProjectForm({
         name: name.trim(),
         description: description.trim(),
         default_model: hasDefaultModel ? `${models.runtime}/${models.model}` : '',
+        ...(repos ? { repos } : {}),
+        ...(folders ? { local_folders: folders } : {}),
         ...(cloudProject
           ? {
               visibility,
@@ -106,17 +109,14 @@ function ProjectForm({
             }
           : {}),
       }
-      const saved = await (project ? updateProject(project.id, input) : createProject(input))
-      if (folder !== undefined && folder !== boundFolder) {
-        queryClient.setQueryData(keys.projectFolders(workspaceID), await saveProjectFolder(workspaceID, saved.id, folder))
-      }
-      return saved
+      return project ? updateProject(project.id, input) : createProject(input)
     },
     onSuccess: (saved) => {
       queryClient.setQueryData<Project[]>(keys.projectList, (list) =>
         project ? list?.map((item) => (item.id === saved.id ? { ...item, ...saved } : item)) : [...(list ?? []), saved])
       void queryClient.invalidateQueries({ queryKey: keys.projectList })
       void queryClient.invalidateQueries({ queryKey: keys.project(saved.id) })
+      if (folders) void queryClient.invalidateQueries({ queryKey: machineBridgeQueryKey })
       if (!project) onCreated?.(saved)
       toast(project ? `Updated ${saved.name}` : `Created ${saved.name}`)
       onClose()
@@ -218,23 +218,27 @@ function ProjectForm({
           )}
         </div>
 
-        {!cloudOnly && canEdit ? (
-          <div>
-            <span className={FIELD_LABEL}>Folder on this device</span>
-            <div className="flex items-center gap-1">
-              <Button variant="secondary" size="sm" className="min-w-0" title={shownFolder || undefined} onClick={() => setBrowsing(true)}>
-                <Folder size={13} className="shrink-0" />
-                <span className="truncate">{shownFolder || 'Choose a folder'}</span>
-              </Button>
-              {shownFolder ? (
-                <Button variant="ghost" size="sm" aria-label="Remove folder" onClick={() => setFolder('')}>
-                  <X size={13} />
-                </Button>
-              ) : null}
-            </div>
-            <p className="mt-2 text-[12px] text-ink-3">Chats here run in this folder.</p>
-          </div>
+        {canEdit || shownRepos.length ? (
+          <Section
+            title="Repositories"
+            info="Cloud chats in this project start with these."
+            action={canEdit ? (
+              <AddGitHubRepository
+                value={shownRepos}
+                includePersonal={!cloudProject || visibility === 'private'}
+                onSelect={(repo) => setRepos([...shownRepos, repo])}
+              />
+            ) : null}
+          >
+            {shownRepos.length ? (
+              <div className="rounded-card bg-surface">
+                <RepositoryRows value={shownRepos} onChange={setRepos} />
+              </div>
+            ) : null}
+          </Section>
         ) : null}
+
+        {canEdit || shownFolders.length ? <ProjectFoldersSection folders={shownFolders} onChange={setFolders} /> : null}
 
         {cloudProject ? (
           <div>
@@ -295,9 +299,6 @@ function ProjectForm({
           </div>
         ) : null}
       </fieldset>
-      {browsing ? (
-        <FolderBrowserDialog initialPath={shownFolder} onChoose={setFolder} onClose={() => setBrowsing(false)} />
-      ) : null}
       {confirmDelete && project ? (
         <DeleteProjectDialog
           project={project}

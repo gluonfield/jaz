@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -246,13 +247,13 @@ func TestCreateLocalChatRunsInItsProject(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	service := projects.New(runtimefiles.New(t.TempDir()), store, sessionevents.New())
-	project, err := service.Create(projects.Project{Name: "Pumps"})
-	if err != nil {
-		t.Fatal(err)
+	repo, plain := t.TempDir(), t.TempDir()
+	if out, err := exec.Command("git", "init", "-q", repo).CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v %s", err, out)
 	}
-	folder := t.TempDir()
-	if err := service.BindFolder(storage.LocalWorkspaceID, project.ID, folder); err != nil {
+	service := projects.New(runtimefiles.New(t.TempDir()), store, sessionevents.New())
+	project, err := service.Create(t.Context(), projects.Project{Name: "Pumps", LocalFolders: []storage.ProjectLocalFolder{{Path: plain}, {Path: repo, IsDefault: true}}})
+	if err != nil {
 		t.Fatal(err)
 	}
 	manager := &fakeACPManager{spawnStore: store}
@@ -263,11 +264,13 @@ func TestCreateLocalChatRunsInItsProject(t *testing.T) {
 		return res.Code
 	}
 
-	if code := create(`{"agent":"claude","space_id":"` + project.ID + `"}`); code != http.StatusOK || manager.created.Directory != folder || manager.created.SpaceID != project.ID {
-		t.Fatalf("project chat = %d in %q filed %q", code, manager.created.Directory, manager.created.SpaceID)
+	code := create(`{"agent":"claude","space_id":"` + project.ID + `"}`)
+	if spawn := manager.created; code != http.StatusOK || spawn.Directory != repo || !spawn.Worktree || spawn.SpaceID != project.ID ||
+		len(spawn.Folders) != 1 || spawn.Folders[0] != (acp.Folder{Path: plain}) {
+		t.Fatalf("project chat = %d placed %+v", code, spawn)
 	}
-	if code := create(`{"agent":"claude","directory":"` + folder + `"}`); code != http.StatusOK || manager.created.SpaceID != project.ID {
-		t.Fatalf("chat in the project folder = %d filed %q", code, manager.created.SpaceID)
+	if code := create(`{"agent":"claude","directory":"` + plain + `"}`); code != http.StatusOK || manager.created.SpaceID != project.ID || len(manager.created.Folders) != 0 {
+		t.Fatalf("chat in a project folder = %d placed %+v", code, manager.created)
 	}
 	if code := create(`{"agent":"claude","space_id":"prj_0000000000000000"}`); code != http.StatusBadRequest {
 		t.Fatalf("chat in a missing project = %d, want 400", code)
