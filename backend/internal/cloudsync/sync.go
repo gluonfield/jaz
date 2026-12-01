@@ -92,7 +92,7 @@ func (s *Service) SyncNow(ctx context.Context) (Status, error) {
 	wg.Add(2)
 	go func() {
 		defer wg.Done()
-		spaces, spErr = client.listSpaces(syncCtx, acc.BaseURL, s.latestToken(acc))
+		spaces, spErr = client.listSpaces(syncCtx, acc.BaseURL, s.latestToken(acc), false)
 	}()
 	go func() {
 		defer wg.Done()

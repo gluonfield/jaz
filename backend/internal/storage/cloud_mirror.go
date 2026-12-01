@@ -44,6 +44,11 @@ type CloudSpace struct {
 	ID                   string             `json:"id"`
 	OrgID                string             `json:"org_id,omitempty"`
 	Name                 string             `json:"name"`
+	Description          string             `json:"description"`
+	Starred              bool               `json:"starred"`
+	Archived             bool               `json:"archived"`
+	DefaultModel         string             `json:"default_model"`
+	Role                 string             `json:"role,omitempty"`
 	Visibility           string             `json:"visibility,omitempty"`
 	CreatedBy            string             `json:"created_by,omitempty"`
 	DefaultGitRepos      []CloudGitRepoSpec `json:"default_git_repos,omitempty"`
@@ -52,6 +57,7 @@ type CloudSpace struct {
 	DefaultEnvironmentID string             `json:"default_environment_id,omitempty"`
 	CanEdit              bool               `json:"can_edit,omitempty"`
 	MemberCount          int                `json:"member_count,omitempty"`
+	FileCount            int                `json:"file_count,omitempty"`
 	SourceCount          int                `json:"source_count,omitempty"`
 	Members              []CloudSpaceMember `json:"members,omitempty"`
 	CreatedAt            time.Time          `json:"created_at,omitzero"`

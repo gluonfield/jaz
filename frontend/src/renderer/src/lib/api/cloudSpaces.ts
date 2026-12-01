@@ -13,13 +13,14 @@ import {
 import { sha256Hex } from './cloudUploads'
 
 export type SpaceVisibility = 'private' | 'team' | 'selected'
+export type SpaceRole = 'admin' | 'member' | 'viewer'
 
 export interface CloudSpaceMember {
   space_id?: string
   user_id?: string
   email?: string
   display_name?: string
-  role?: string
+  role?: SpaceRole
   ok?: boolean
 }
 
@@ -27,12 +28,18 @@ export interface CloudSpace {
   id: string
   org_id?: string
   name: string
+  description?: string
+  starred?: boolean
+  archived?: boolean
+  default_model?: string
+  role?: SpaceRole
   visibility?: SpaceVisibility
   created_by?: string
   default_environment_id?: string
   can_edit?: boolean
   created_at?: string
   member_count?: number
+  file_count?: number
   source_count?: number
   members?: CloudSpaceMember[]
 }
@@ -60,8 +67,9 @@ export interface ThreadUserState {
   personal_sources_enabled: boolean
 }
 
-export async function listSpaces(signal?: AbortSignal): Promise<CloudSpace[]> {
-  const response = await cloudGet<{ spaces?: CloudSpace[] | null } | CloudSpace[]>('/v1/spaces', { signal })
+export async function listSpaces(signal?: AbortSignal, archived = false): Promise<CloudSpace[]> {
+  const path = archived ? '/v1/spaces?archived=true' : '/v1/spaces'
+  const response = await cloudGet<{ spaces?: CloudSpace[] | null } | CloudSpace[]>(path, { signal })
   if (Array.isArray(response)) return response
   return response.spaces ?? []
 }
@@ -83,7 +91,10 @@ export const spaceQuery = (spaceId: string) =>
     staleTime: 15_000,
   })
 
-type SpaceInput = Pick<CloudSpace, 'name' | 'visibility' | 'default_environment_id'> & {
+type SpaceInput = Pick<
+  CloudSpace,
+  'name' | 'visibility' | 'description' | 'starred' | 'archived' | 'default_model' | 'default_environment_id'
+> & {
   member_user_ids?: string[]
 }
 
@@ -187,10 +198,10 @@ export function spaceSourceContentUrl(spaceId: string, sourceId: string): string
 
 export async function addSpaceMember(
   spaceId: string,
-  input: { user_id?: string; email?: string; role?: string },
+  input: { user_id?: string; email?: string; role?: SpaceRole },
 ): Promise<CloudSpaceMember> {
-  const payload: { user_id?: string; email?: string; role: string } = {
-    role: input.role?.trim() || 'member',
+  const payload: { user_id?: string; email?: string; role: SpaceRole } = {
+    role: input.role ?? 'member',
   }
   if (input.email?.trim()) payload.email = input.email.trim()
   if (input.user_id?.trim()) payload.user_id = input.user_id.trim()

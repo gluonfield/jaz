@@ -41,6 +41,7 @@ type CloudSpace struct {
 	CreatedBy   string `json:"created_by"`
 	CreatedAtMs int64  `json:"created_at_ms"`
 	UpdatedAtMs int64  `json:"updated_at_ms"`
+	ViewJson    string `json:"view_json"`
 }
 
 type CloudThread struct {

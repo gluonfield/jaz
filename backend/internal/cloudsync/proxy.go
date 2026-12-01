@@ -82,11 +82,17 @@ func cloudSessionRejected(w http.ResponseWriter, resp *http.Response) bool {
 const WorkspaceHeader = "X-Jaz-Cloud-Workspace"
 
 type preparedProxy struct {
-	acc       storage.CloudAccount
-	cleanPath string
-	target    string
-	raw       []byte
-	sse       bool
+	acc                storage.CloudAccount
+	cleanPath          string
+	target             string
+	raw                []byte
+	sse                bool
+	projectFileContent bool
+}
+
+func isProjectFileContent(path string) bool {
+	return strings.HasPrefix(path, "/v1/spaces/") &&
+		strings.HasSuffix(path, "/files/content") && strings.Count(path, "/") == 5
 }
 
 func (p preparedProxy) buildRequest(r *http.Request, token string) (*http.Request, error) {
@@ -94,9 +100,19 @@ func (p preparedProxy) buildRequest(r *http.Request, token string) (*http.Reques
 	if len(p.raw) > 0 {
 		body = bytes.NewReader(p.raw)
 	}
+	streamUpload := p.projectFileContent && r.Method == http.MethodPut
+	if streamUpload {
+		body = r.Body
+	}
 	req, err := http.NewRequestWithContext(r.Context(), r.Method, p.target, body)
 	if err != nil {
 		return nil, err
+	}
+	if streamUpload {
+		req.ContentLength = r.ContentLength
+	}
+	if p.projectFileContent && r.Header.Get("Range") != "" {
+		req.Header.Set("Range", r.Header.Get("Range"))
 	}
 	req.Header.Set("Authorization", "Bearer "+token)
 	if p.sse {
@@ -145,7 +161,9 @@ func (s *Service) prepareProxy(w http.ResponseWriter, r *http.Request, sse bool)
 		target += "?" + q
 	}
 	var raw []byte
-	if !sse && r.Body != nil && (r.Method == http.MethodPost || r.Method == http.MethodPut || r.Method == http.MethodPatch || r.Method == http.MethodDelete) {
+	projectFileContent := isProjectFileContent(cleanPath)
+	streamUpload := projectFileContent && r.Method == http.MethodPut
+	if !sse && !streamUpload && r.Body != nil && (r.Method == http.MethodPost || r.Method == http.MethodPut || r.Method == http.MethodPatch || r.Method == http.MethodDelete) {
 		limit := maxProxyRequestBytes
 		if cleanPath == "/v1/apps/drafts" {
 			limit = maxAppDraftProxyBytes
@@ -161,7 +179,9 @@ func (s *Service) prepareProxy(w http.ResponseWriter, r *http.Request, sse bool)
 			return nil, true
 		}
 	}
-	return &preparedProxy{acc: acc, cleanPath: cleanPath, target: target, raw: raw, sse: sse}, true
+	return &preparedProxy{
+		acc: acc, cleanPath: cleanPath, target: target, raw: raw, sse: sse, projectFileContent: projectFileContent,
+	}, true
 }
 
 // ProxyActiveWorkspace transparently forwards a request to the active Cloud
@@ -183,13 +203,22 @@ func (s *Service) proxyActiveWorkspace(w http.ResponseWriter, r *http.Request, s
 	if prepared == nil {
 		return true
 	}
-	resp, err := s.clientFor(prepared.acc.ID).withSession(r.Context(), s.latestToken(prepared.acc), func(token string) (*http.Response, error) {
+	send := func(token string) (*http.Response, error) {
 		req, err := prepared.buildRequest(r, token)
 		if err != nil {
 			return nil, err
 		}
 		return s.client.http.Do(req)
-	})
+	}
+	token := s.latestToken(prepared.acc)
+	var resp *http.Response
+	var err error
+	if prepared.projectFileContent && r.Method == http.MethodPut {
+		// A streamed request body can only be sent once.
+		resp, err = send(token)
+	} else {
+		resp, err = s.clientFor(prepared.acc.ID).withSession(r.Context(), token, send)
+	}
 	if err != nil {
 		writeProxyJSONError(w, http.StatusBadGateway, "cloud request failed")
 		return true
@@ -204,10 +233,18 @@ func (s *Service) proxyActiveWorkspace(w http.ResponseWriter, r *http.Request, s
 			w.Header().Set(hdr, v)
 		}
 	}
+	if prepared.projectFileContent && resp.StatusCode < http.StatusMultipleChoices {
+		successLimit = 0
+		for _, hdr := range []string{"Content-Range", "Accept-Ranges", "Content-Length", "X-ProjectFS-Total-Size"} {
+			if v := resp.Header.Get(hdr); v != "" {
+				w.Header().Set(hdr, v)
+			}
+		}
+	}
 	w.WriteHeader(resp.StatusCode)
 	if resp.StatusCode != http.StatusNoContent {
 		limit := successLimit
-		if resp.StatusCode != http.StatusOK {
+		if resp.StatusCode >= http.StatusMultipleChoices || (resp.StatusCode != http.StatusOK && !prepared.projectFileContent) {
 			limit = maxProxyResponseBytes
 		}
 		body := io.Reader(resp.Body)

@@ -386,8 +386,12 @@ func (c *cloudClient) logout(ctx context.Context, baseURL, token, refreshToken s
 	return err
 }
 
-func (c *cloudClient) listSpaces(ctx context.Context, baseURL, token string) ([]storage.CloudSpace, error) {
-	raw, _, err := c.doJSON(ctx, http.MethodGet, baseURL, "/v1/spaces", token, nil)
+func (c *cloudClient) listSpaces(ctx context.Context, baseURL, token string, archived bool) ([]storage.CloudSpace, error) {
+	path := "/v1/spaces"
+	if archived {
+		path += "?archived=true"
+	}
+	raw, _, err := c.doJSON(ctx, http.MethodGet, baseURL, path, token, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -416,6 +420,10 @@ func (c *cloudClient) listSpaces(ctx context.Context, baseURL, token string) ([]
 
 type CreateSpaceRequest struct {
 	Name                 string                     `json:"name"`
+	Description          string                     `json:"description,omitempty"`
+	Starred              bool                       `json:"starred,omitempty"`
+	Archived             bool                       `json:"archived,omitempty"`
+	DefaultModel         string                     `json:"default_model,omitempty"`
 	Visibility           string                     `json:"visibility,omitempty"`
 	MemberUserIDs        []string                   `json:"member_user_ids,omitempty"`
 	DefaultGitRepos      []storage.CloudGitRepoSpec `json:"default_git_repos,omitzero"`

@@ -175,7 +175,7 @@ func TestCloudSyncSingleFlightRefreshAndRotationPersistence(t *testing.T) {
 	}()
 	go func() {
 		defer wg.Done()
-		if _, err := svc.ListSpaces(ctx); err != nil {
+		if _, err := svc.ListSpaces(ctx, false); err != nil {
 			errs <- err
 		}
 	}()

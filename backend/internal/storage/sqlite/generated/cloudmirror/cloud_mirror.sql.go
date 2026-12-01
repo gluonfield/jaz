@@ -316,10 +316,10 @@ func (q *Queries) ListCloudAccounts(ctx context.Context) ([]CloudAccount, error)
 }
 
 const listCloudSpaces = `-- name: ListCloudSpaces :many
-SELECT account_id, id, org_id, name, created_by, created_at_ms, updated_at_ms
+SELECT account_id, id, org_id, name, created_by, created_at_ms, updated_at_ms, view_json
 FROM cloud_spaces
 WHERE account_id = ?1
-ORDER BY name ASC, id ASC
+ORDER BY coalesce(json_extract(view_json, '$.starred'), 0) DESC, created_at_ms DESC, id ASC
 `
 
 func (q *Queries) ListCloudSpaces(ctx context.Context, accountID string) ([]CloudSpace, error) {
@@ -339,6 +339,7 @@ func (q *Queries) ListCloudSpaces(ctx context.Context, accountID string) ([]Clou
 			&i.CreatedBy,
 			&i.CreatedAtMs,
 			&i.UpdatedAtMs,
+			&i.ViewJson,
 		); err != nil {
 			return nil, err
 		}
@@ -750,7 +751,7 @@ func (q *Queries) UpsertCloudInstruction(ctx context.Context, arg UpsertCloudIns
 }
 
 const upsertCloudSpace = `-- name: UpsertCloudSpace :exec
-INSERT INTO cloud_spaces (account_id, id, org_id, name, created_by, created_at_ms, updated_at_ms)
+INSERT INTO cloud_spaces (account_id, id, org_id, name, created_by, created_at_ms, updated_at_ms, view_json)
 VALUES (
   ?1,
   ?2,
@@ -758,13 +759,15 @@ VALUES (
   ?4,
   ?5,
   ?6,
-  ?7
+  ?7,
+  ?8
 )
 ON CONFLICT(account_id, id) DO UPDATE SET
   org_id = excluded.org_id,
   name = excluded.name,
   created_by = excluded.created_by,
-  updated_at_ms = excluded.updated_at_ms
+  updated_at_ms = excluded.updated_at_ms,
+  view_json = excluded.view_json
 `
 
 type UpsertCloudSpaceParams struct {
@@ -775,6 +778,7 @@ type UpsertCloudSpaceParams struct {
 	CreatedBy   string `json:"created_by"`
 	CreatedAtMs int64  `json:"created_at_ms"`
 	UpdatedAtMs int64  `json:"updated_at_ms"`
+	ViewJson    string `json:"view_json"`
 }
 
 func (q *Queries) UpsertCloudSpace(ctx context.Context, arg UpsertCloudSpaceParams) error {
@@ -786,6 +790,7 @@ func (q *Queries) UpsertCloudSpace(ctx context.Context, arg UpsertCloudSpacePara
 		arg.CreatedBy,
 		arg.CreatedAtMs,
 		arg.UpdatedAtMs,
+		arg.ViewJson,
 	)
 	return err
 }

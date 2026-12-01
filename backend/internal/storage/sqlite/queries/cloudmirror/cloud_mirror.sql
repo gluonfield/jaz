@@ -98,13 +98,13 @@ WHERE id = sqlc.arg(id);
 DELETE FROM cloud_accounts WHERE id = sqlc.arg(id);
 
 -- name: ListCloudSpaces :many
-SELECT account_id, id, org_id, name, created_by, created_at_ms, updated_at_ms
+SELECT account_id, id, org_id, name, created_by, created_at_ms, updated_at_ms, view_json
 FROM cloud_spaces
 WHERE account_id = sqlc.arg(account_id)
-ORDER BY name ASC, id ASC;
+ORDER BY coalesce(json_extract(view_json, '$.starred'), 0) DESC, created_at_ms DESC, id ASC;
 
 -- name: UpsertCloudSpace :exec
-INSERT INTO cloud_spaces (account_id, id, org_id, name, created_by, created_at_ms, updated_at_ms)
+INSERT INTO cloud_spaces (account_id, id, org_id, name, created_by, created_at_ms, updated_at_ms, view_json)
 VALUES (
   sqlc.arg(account_id),
   sqlc.arg(id),
@@ -112,13 +112,15 @@ VALUES (
   sqlc.arg(name),
   sqlc.arg(created_by),
   sqlc.arg(created_at_ms),
-  sqlc.arg(updated_at_ms)
+  sqlc.arg(updated_at_ms),
+  sqlc.arg(view_json)
 )
 ON CONFLICT(account_id, id) DO UPDATE SET
   org_id = excluded.org_id,
   name = excluded.name,
   created_by = excluded.created_by,
-  updated_at_ms = excluded.updated_at_ms;
+  updated_at_ms = excluded.updated_at_ms,
+  view_json = excluded.view_json;
 
 -- name: DeleteCloudSpacesByAccount :exec
 DELETE FROM cloud_spaces WHERE account_id = sqlc.arg(account_id);

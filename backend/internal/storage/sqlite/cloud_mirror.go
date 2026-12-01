@@ -255,15 +255,7 @@ func (s *Store) ReplaceCloudSpaces(ctx context.Context, accountID string, spaces
 		return err
 	}
 	for _, sp := range spaces {
-		if err := q.UpsertCloudSpace(ctx, cloudmirror.UpsertCloudSpaceParams{
-			AccountID:   accountID,
-			ID:          sp.ID,
-			OrgID:       sp.OrgID,
-			Name:        sp.Name,
-			CreatedBy:   sp.CreatedBy,
-			CreatedAtMs: timeToMs(sp.CreatedAt),
-			UpdatedAtMs: timeToMs(sp.UpdatedAt),
-		}); err != nil {
+		if err := upsertCloudSpace(ctx, q, accountID, sp); err != nil {
 			return err
 		}
 	}
@@ -273,7 +265,15 @@ func (s *Store) ReplaceCloudSpaces(ctx context.Context, accountID string, spaces
 func (s *Store) UpsertCloudSpace(ctx context.Context, accountID string, sp storage.CloudSpace) error {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
-	return cloudmirror.New(s.db).UpsertCloudSpace(ctx, cloudmirror.UpsertCloudSpaceParams{
+	return upsertCloudSpace(ctx, cloudmirror.New(s.db), accountID, sp)
+}
+
+func upsertCloudSpace(ctx context.Context, q *cloudmirror.Queries, accountID string, sp storage.CloudSpace) error {
+	view, err := json.Marshal(sp)
+	if err != nil {
+		return err
+	}
+	return q.UpsertCloudSpace(ctx, cloudmirror.UpsertCloudSpaceParams{
 		AccountID:   accountID,
 		ID:          sp.ID,
 		OrgID:       sp.OrgID,
@@ -281,6 +281,7 @@ func (s *Store) UpsertCloudSpace(ctx context.Context, accountID string, sp stora
 		CreatedBy:   sp.CreatedBy,
 		CreatedAtMs: timeToMs(sp.CreatedAt),
 		UpdatedAtMs: timeToMs(sp.UpdatedAt),
+		ViewJson:    string(view),
 	})
 }
 
@@ -291,7 +292,7 @@ func (s *Store) ListCloudSpaces(ctx context.Context, accountID string) ([]storag
 	}
 	out := make([]storage.CloudSpace, 0, len(rows))
 	for _, row := range rows {
-		out = append(out, storage.CloudSpace{
+		sp := storage.CloudSpace{
 			AccountID: row.AccountID,
 			ID:        row.ID,
 			OrgID:     row.OrgID,
@@ -299,7 +300,11 @@ func (s *Store) ListCloudSpaces(ctx context.Context, accountID string) ([]storag
 			CreatedBy: row.CreatedBy,
 			CreatedAt: msToTime(row.CreatedAtMs),
 			UpdatedAt: msToTime(row.UpdatedAtMs),
-		})
+		}
+		if err := json.Unmarshal([]byte(row.ViewJson), &sp); err != nil {
+			return nil, err
+		}
+		out = append(out, sp)
 	}
 	return out, nil
 }

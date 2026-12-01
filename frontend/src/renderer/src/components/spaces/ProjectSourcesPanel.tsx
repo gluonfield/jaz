@@ -117,7 +117,7 @@ export function ProjectSourcesPanel({ spaceId, canEdit }: { spaceId: string; can
             </button>
           </p>
           <p className="text-[12px] text-ink-3">
-            Text, Markdown, code, JSON, and CSV files are automatically included in every chat in this project.
+            Chats in this project can find and read these files with project file tools.
           </p>
           {uploadingCount > 0 ? (
             <span className="inline-flex items-center gap-1.5 text-[12px] text-ink-2">

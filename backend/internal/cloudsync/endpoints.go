@@ -76,24 +76,37 @@ func (s *Service) Me(ctx context.Context) (CloudUser, error) {
 	return s.clientFor(acc.ID).getMe(ctx, acc.BaseURL, acc.Token)
 }
 
-func (s *Service) ListSpaces(ctx context.Context) ([]storage.CloudSpace, error) {
+func (s *Service) ListSpaces(ctx context.Context, archived bool) ([]storage.CloudSpace, error) {
 	acc, gen, ok := s.activeAccountWithGen()
 	if !ok {
 		return []storage.CloudSpace{}, nil
 	}
 	if acc.Token != "" {
-		if remote, err := s.clientFor(acc.ID).listSpaces(ctx, acc.BaseURL, acc.Token); err == nil {
-			if s.isGeneration(gen) {
+		remote, err := s.clientFor(acc.ID).listSpaces(ctx, acc.BaseURL, acc.Token, archived)
+		if err == nil {
+			if !archived && s.isGeneration(gen) {
 				_ = s.store.ReplaceCloudSpaces(ctx, acc.ID, remote)
 			}
 			return remote, nil
 		}
+		if archived {
+			return nil, err
+		}
+	}
+	if archived {
+		return nil, ErrNotConnected
 	}
 	spaces, err := s.store.ListCloudSpaces(ctx, acc.ID)
 	if err != nil {
 		return nil, err
 	}
-	return spaces, nil
+	active := make([]storage.CloudSpace, 0, len(spaces))
+	for _, sp := range spaces {
+		if !sp.Archived {
+			active = append(active, sp)
+		}
+	}
+	return active, nil
 }
 
 func (s *Service) CreateSpace(ctx context.Context, req CreateSpaceRequest) (storage.CloudSpace, error) {
