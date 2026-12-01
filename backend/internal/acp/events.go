@@ -23,7 +23,11 @@ func (m *Manager) awaitPermission(ctx context.Context, job *jobState, req acpsch
 	if ctx.Err() != nil || job.hasQueuedPromptSuccessor() {
 		return permissionCancelled()
 	}
-	if job.permissionToolCall(req.ToolCall).Kind != string(acpschema.ToolKindSwitchMode) {
+	kind := job.permissionToolCall(req.ToolCall).Kind
+	if kind == "" && job.refuseUnavailableInteraction() {
+		return permissionCancelled()
+	}
+	if kind != string(acpschema.ToolKindSwitchMode) {
 		for _, kind := range []acpschema.PermissionOptionKind{acpschema.PermissionOptionKindAllowOnce, acpschema.PermissionOptionKindAllowAlways} {
 			for _, option := range req.Options {
 				if option.Kind == kind {
