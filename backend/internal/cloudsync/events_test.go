@@ -251,8 +251,11 @@ func TestCancelAndSteerThreadRequests(t *testing.T) {
 	if _, _, err := svc.CancelThread(ctx, svc.ActiveWorkspaceID(), "../evil"); !errors.Is(err, cloudsync.ErrInvalidPath) {
 		t.Fatalf("CancelThread invalid path err = %v, want ErrInvalidPath", err)
 	}
-	if _, _, err := svc.SteerThread(ctx, "../evil", "hi", "steer"); !errors.Is(err, cloudsync.ErrInvalidPath) {
+	if _, _, err := svc.SteerThread(ctx, svc.ActiveWorkspaceID(), "../evil", json.RawMessage(`{"text":"hi","mode":"steer"}`)); !errors.Is(err, cloudsync.ErrInvalidPath) {
 		t.Fatalf("SteerThread invalid path err = %v, want ErrInvalidPath", err)
+	}
+	if _, _, err := svc.SteerThread(ctx, "stale-workspace", "th_1", json.RawMessage(`{"text":"hi"}`)); !errors.Is(err, cloudsync.ErrWorkspaceChanged) {
+		t.Fatalf("SteerThread after workspace switch err = %v, want ErrWorkspaceChanged", err)
 	}
 
 	raw, code, err := svc.CancelThread(ctx, svc.ActiveWorkspaceID(), "th_1")
@@ -264,7 +267,7 @@ func TestCancelAndSteerThreadRequests(t *testing.T) {
 		t.Fatalf("expected mirrored thread status idle after cancel, got found=%v status=%q err=%v", found, sess.Status, err)
 	}
 
-	rawSteer, codeSteer, err := svc.SteerThread(ctx, "th_1", "switch to plan B", "queue")
+	rawSteer, codeSteer, err := svc.SteerThread(ctx, svc.ActiveWorkspaceID(), "th_1", json.RawMessage(`{"text":"switch to plan B","mode":"queue"}`))
 	if err != nil || codeSteer != http.StatusAccepted || len(rawSteer) == 0 {
 		t.Fatalf("SteerThread failed: code=%d raw=%s err=%v", codeSteer, string(rawSteer), err)
 	}
@@ -380,7 +383,7 @@ func TestUpdateDeleteThreadAndDeleteSpaceMirrorSync(t *testing.T) {
 		t.Fatalf("Connect: %v", err)
 	}
 
-	if _, code, err := svc.UpdateThread(ctx, "th_1", json.RawMessage(`{"title":"Renamed","space_id":"sp_1"}`)); err != nil || code != http.StatusOK {
+	if _, code, err := svc.UpdateThread(ctx, svc.ActiveWorkspaceID(), "th_1", json.RawMessage(`{"title":"Renamed","space_id":"sp_1"}`)); err != nil || code != http.StatusOK {
 		t.Fatalf("UpdateThread: code=%d err=%v", code, err)
 	}
 	sess, found, err := svc.GetSession(ctx, "th_1")
@@ -388,7 +391,7 @@ func TestUpdateDeleteThreadAndDeleteSpaceMirrorSync(t *testing.T) {
 		t.Fatalf("expected mirrored renamed/moved session, got found=%v sess=%+v err=%v", found, sess, err)
 	}
 
-	if _, code, err := svc.DeleteThread(ctx, "th_1"); err != nil || code != http.StatusOK {
+	if _, code, err := svc.DeleteThread(ctx, svc.ActiveWorkspaceID(), "th_1"); err != nil || code != http.StatusOK {
 		t.Fatalf("DeleteThread: code=%d err=%v", code, err)
 	}
 	if _, found, err := svc.GetSession(ctx, "th_1"); err != nil || found {

@@ -112,7 +112,7 @@ test('visibleSettingsSections enforces requiresCloud and requiresLocal boundarie
   expect(desktopCloudIds).toContain('machines')
   expect(desktopCloudIds).toContain('vault')
   expect(desktopCloudIds).not.toContain('github')
-  expect(desktopCloudIds).not.toContain('memory')
+  expect(desktopCloudIds).toEqual(expect.arrayContaining(['memory', 'voice']))
   expect(desktopCloudIds).toEqual(expect.arrayContaining(['agents', 'providers', 'browser', 'computer']))
 
   const cloudOnlyIds = visibleSettingsSections(true, true, false).map((item) => item.id)
@@ -122,8 +122,7 @@ test('visibleSettingsSections enforces requiresCloud and requiresLocal boundarie
   expect(cloudOnlyIds).not.toContain('github')
   expect(cloudOnlyIds).toContain('agents')
   expect(cloudOnlyIds).toEqual(expect.arrayContaining(['general', 'appearance', 'notifications', 'keyboard']))
-  expect(cloudOnlyIds).not.toContain('memory')
-  expect(cloudOnlyIds).not.toContain('voice')
+  expect(cloudOnlyIds).toEqual(expect.arrayContaining(['memory', 'voice']))
   expect(cloudOnlyIds).not.toContain('providers')
   expect(cloudOnlyIds).not.toContain('browser')
   expect(cloudOnlyIds).not.toContain('computer')
@@ -133,6 +132,8 @@ test('visibleSettingsSections enforces requiresCloud and requiresLocal boundarie
   expect(cloudOnlyDisconnectedIds).not.toContain('vault')
   expect(cloudOnlyDisconnectedIds).not.toContain('github')
   expect(cloudOnlyDisconnectedIds).not.toContain('agents')
+  expect(cloudOnlyDisconnectedIds).not.toContain('memory')
+  expect(cloudOnlyDisconnectedIds).not.toContain('voice')
   expect(cloudOnlyDisconnectedIds).not.toContain('computer')
 })
 

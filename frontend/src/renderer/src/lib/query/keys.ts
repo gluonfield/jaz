@@ -69,6 +69,7 @@ export const keys = {
   plugins: ['plugins'] as const,
   pluginPage: (name: string) => ['plugins', name, 'page'] as const,
   pluginViewState: (session: string, reference: string, file: string) => ['sessions', session, 'plugin-view-state', reference, file] as const,
+  threadPluginViews: (session: string) => ['sessions', session, 'plugin-views'] as const,
   loops: ['loops'] as const,
   loopDetail: (id: string) => ['loops', id] as const,
   // Under loops so a routine change refreshes every loop view with one prefix.
@@ -120,6 +121,7 @@ export const WORKSPACE_QUERY_ROOTS = [
   keys.usage,
   keys.agentFiles,
   keys.memory,
+  keys.voiceSettings,
   keys.vaultRoot,
   keys.projects,
   keys.bots,

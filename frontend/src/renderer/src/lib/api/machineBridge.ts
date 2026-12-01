@@ -8,6 +8,7 @@ export interface MachineBridgeShareConfig {
   display_name: string
   grants: MachineFolderGrant[]
   allow_exec: boolean
+  local_mcps?: string[]
 }
 
 export interface MachineBridgeStatus {
@@ -38,6 +39,7 @@ function normalizeBridgeStatus(raw: Partial<MachineBridgeStatus> | null | undefi
       display_name: typeof cfg?.display_name === 'string' ? cfg.display_name : '',
       grants: Array.isArray(cfg?.grants) ? cfg.grants : [],
       allow_exec: Boolean(cfg?.allow_exec),
+      ...(cfg?.local_mcps?.length ? { local_mcps: cfg.local_mcps } : {}),
     },
   }
 }

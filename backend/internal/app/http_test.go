@@ -14,6 +14,7 @@ import (
 	"github.com/wins/jaz/backend/internal/acp"
 	"github.com/wins/jaz/backend/internal/cloudsync"
 	"github.com/wins/jaz/backend/internal/connections"
+	pluginsapi "github.com/wins/jaz/backend/internal/httpapi/plugins"
 	previewapi "github.com/wins/jaz/backend/internal/httpapi/preview"
 	"github.com/wins/jaz/backend/internal/m365copilot"
 	mcpruntime "github.com/wins/jaz/backend/internal/mcp"
@@ -66,6 +67,73 @@ func (fakeConnectionOAuthStore) DeleteConnection(context.Context, string) (bool,
 	return false, nil
 }
 
+func TestDesktopThreadPluginViewsProxyPreservesStateRevision(t *testing.T) {
+	const route = "/v1/threads/cloud-thread/plugin-views"
+	const workspace = "cloud-fixture"
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer cloud-key" {
+			t.Error("missing Cloud credentials")
+		}
+		switch r.Method + " " + r.URL.Path {
+		case "GET " + route:
+			_, _ = w.Write([]byte(`{"plugin_views":[]}`))
+		case "POST " + route:
+			_, _ = w.Write([]byte(`{"reference":"example/quiz","file":"state.json"}`))
+		case "GET " + route + "/state":
+			w.Header().Set("ETag", `"3"`)
+			_, _ = w.Write([]byte(`{"answer":"old"}`))
+		case "PUT " + route + "/state":
+			var state map[string]string
+			if r.Header.Get("If-Match") != `"3"` ||
+				r.URL.Query().Get("reference") != "example/quiz" ||
+				r.URL.Query().Get("file") != "state.json" ||
+				json.NewDecoder(r.Body).Decode(&state) != nil || state["answer"] != "new" {
+				t.Error("revision, view, or state missing on Cloud update")
+			}
+			w.Header().Set("ETag", `"4"`)
+			w.WriteHeader(http.StatusNoContent)
+		default:
+			t.Errorf("unexpected Cloud route %s %s", r.Method, r.URL.Path)
+			http.NotFound(w, r)
+		}
+	}))
+	defer upstream.Close()
+	store, err := sqlitestore.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	if err := store.SaveCloudAccount(t.Context(), storage.CloudAccount{ID: workspace, BaseURL: upstream.URL, Token: "cloud-key"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.ApplyCloudWorkspaceChange(t.Context(), storage.CloudWorkspaceChange{ActiveID: workspace}); err != nil {
+		t.Fatal(err)
+	}
+	handler := (&server.Server{
+		Store: store, Cloud: cloudsync.New(store, nil),
+		ThreadRoutes: NewThreadRoutes(nil, pluginsapi.NewViewHandler(nil)),
+	}).Handler()
+	state := route + "/state?reference=example%2Fquiz&file=state.json"
+	for _, req := range []struct {
+		method, path, body, etag string
+		status                   int
+	}{
+		{"GET", route, "", "", http.StatusOK},
+		{"POST", route, `{"reference":"example/status","file":"state.json","name":"quiz","title":"Quiz"}`, "", http.StatusOK},
+		{"GET", state, "", `"3"`, http.StatusOK},
+		{"PUT", state, `{"answer":"new"}`, `"4"`, http.StatusNoContent},
+	} {
+		request := httptest.NewRequest(req.method, req.path, strings.NewReader(req.body))
+		request.Header.Set(cloudsync.WorkspaceHeader, workspace)
+		request.Header.Set("If-Match", `"3"`)
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, request)
+		if response.Code != req.status || response.Header().Get("ETag") != req.etag {
+			t.Fatalf("%s %s = %d ETag %q", req.method, req.path, response.Code, response.Header().Get("ETag"))
+		}
+	}
+}
+
 func TestHTTPModuleProvidesRoute(t *testing.T) {
 	store, err := sqlitestore.New(t.TempDir())
 	if err != nil {
@@ -110,7 +178,6 @@ func TestHTTPModuleProvidesRoute(t *testing.T) {
 	requireRoute(t, routes, "GET /v1/notifications/stream")
 	requireRoute(t, routes, "GET /v1/sessions/{session}/messages")
 	requireRoute(t, routes, "GET /v1/sessions/{session}/overview")
-	requireRoute(t, routes, "POST /v1/sessions/{session}/plugin-views")
 	requireRoute(t, routes, "DELETE /v1/sessions/{session}/goal")
 	requireRoute(t, routes, "POST /v1/sessions/{session}/agent/input")
 	requireRoute(t, routes, "PUT /v1/sessions/{session}/mcp/discovery")

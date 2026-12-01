@@ -5,13 +5,16 @@ import { EmptyState } from '@/components/ui/EmptyState'
 import { Button } from '@/components/ui/Button'
 import { Select } from '@/components/ui/Select'
 import { Skeleton } from '@/components/ui/Skeleton'
-import { updateVoiceSettings, voiceSettingsQuery } from '@/lib/api/liveVoice'
+import { getVoiceSettings, updateVoiceSettings, voiceSettingsQuery, type VoiceSettingsInput } from '@/lib/api/liveVoice'
+import { useCloudSession } from '@/lib/cloudSession'
 
 export function VoiceSettings() {
-  const query = useQuery(voiceSettingsQuery)
+  const cloud = useCloudSession()
+  const workspaceID = cloud.active && cloud.source === 'attached' ? cloud.activeWorkspaceId : undefined
+  const query = useQuery({ ...voiceSettingsQuery, queryFn: ({ signal }) => getVoiceSettings(signal, workspaceID) })
   const client = useQueryClient()
   const save = useMutation({
-    mutationFn: updateVoiceSettings,
+    mutationFn: (settings: VoiceSettingsInput) => updateVoiceSettings(settings, workspaceID),
     onSuccess: (settings) => client.setQueryData(voiceSettingsQuery.queryKey, settings),
   })
 

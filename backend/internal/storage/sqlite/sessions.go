@@ -146,28 +146,28 @@ func (s *Store) SetArchived(id string, archived bool) error {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
 	ctx := context.Background()
-	if archived {
-		if main, err := threaddb.New(s.db).IsMainBot(ctx, id); err != nil || main {
-			return cmp.Or(err, storage.ErrMainBot)
-		}
-	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
-	q := threaddb.New(tx)
-	ids, err := q.ListSessionSubtree(ctx, id)
-	if err == nil {
-		err = q.SetArchived(ctx, threaddb.SetArchivedParams{
-			Archived: boolInt(archived),
-			Ids:      ids,
-		})
-	}
-	if err != nil {
-		_ = tx.Rollback()
+	defer tx.Rollback()
+	if err := setArchived(ctx, threaddb.New(tx), id, archived); err != nil {
 		return err
 	}
 	return tx.Commit()
+}
+
+func setArchived(ctx context.Context, q *threaddb.Queries, id string, archived bool) error {
+	if archived {
+		if main, err := q.IsMainBot(ctx, id); err != nil || main {
+			return cmp.Or(err, storage.ErrMainBot)
+		}
+	}
+	ids, err := q.ListSessionSubtree(ctx, id)
+	if err != nil {
+		return err
+	}
+	return q.SetArchived(ctx, threaddb.SetArchivedParams{Archived: boolInt(archived), Ids: ids})
 }
 
 func (s *Store) SetPinned(id string, pinned bool) error {

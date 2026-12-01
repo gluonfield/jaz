@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { HelpCircle, RefreshCcw, Sparkles } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { MarkdownEditor } from '@/components/agent/MarkdownEditor'
+import { VersionedMarkdownEditor } from '@/components/agent/VersionedMarkdownEditor'
 import { FileTabs } from './FileTabs'
 import { SettingsCard } from './SettingsCard'
 import { Button } from '@/components/ui/Button'
@@ -13,12 +14,15 @@ import { useToast } from '@/components/ui/toast'
 import { agentLabel } from '@/lib/agentLabel'
 import { agentSettingsQuery } from '@/lib/api/settings'
 import {
+  cloudMemorySource,
+  dreamCloudMemory,
   dreamMemory,
   memoryQuery,
   reindexMemory,
   saveMemoryHorizon,
   updateMemorySettings,
 } from '@/lib/api/memory'
+import { isCloudViewerRole, useCloudSession } from '@/lib/cloudSession'
 import type { MemoryHorizon, MemoryQueueStatus, MemoryStatus, MemoryTask } from '@/lib/api/types'
 import { enabledACPAgents, runtimeModelState } from '@/lib/agentRuntimes'
 import { ReasoningEffortSlider } from '@/components/acp/ReasoningEffortSlider'
@@ -91,6 +95,67 @@ function formatRelativeTime(value?: string): string {
 }
 
 export function MemorySettings() {
+  const cloud = useCloudSession()
+  return cloud.active
+    ? <CloudMemorySettings
+        key={cloud.activeWorkspaceId}
+        workspace={cloud.activeWorkspaceId}
+        attachedWorkspace={cloud.source === 'attached' ? cloud.activeWorkspaceId : undefined}
+        readOnly={isCloudViewerRole(cloud.user?.role)}
+      />
+    : <LocalMemorySettings />
+}
+
+function CloudMemorySettings({ workspace, attachedWorkspace, readOnly }: {
+  workspace: string
+  attachedWorkspace?: string
+  readOnly: boolean
+}) {
+  const [active, setActive] = useState('SHORT_TERM')
+  const toast = useToast()
+  const dream = useMutation({
+    mutationFn: () => dreamCloudMemory(attachedWorkspace),
+    onSuccess: (result) => toast(
+      result.status === 'scheduled'
+        ? 'Memory review scheduled'
+        : 'Memory review finished',
+    ),
+    onError: (error: Error) => toast(`Memory review failed: ${error.message}`, 'danger'),
+  })
+  const names = ['SHORT_TERM', 'LONG_TERM']
+  return (
+    <div className="mx-auto grid max-w-[860px] gap-4 px-4 md:px-10">
+      <div className="flex items-center justify-between gap-2">
+        <FileTabs tabs={names.map((name) => ({ name }))} active={active} onSelect={setActive} underlineId="cloud-memory" />
+        {!readOnly && <Button size="sm" variant="secondary" disabled={dream.isPending} onClick={() => dream.mutate()}>
+          <Sparkles size={14} /> Dream
+        </Button>}
+      </div>
+      {names.map((name) => (
+        <div key={name} role="tabpanel" hidden={active !== name}>
+          <VersionedMarkdownEditor
+            source={cloudMemorySource(workspace, name, attachedWorkspace)}
+            readOnly={readOnly || name === 'LONG_TERM'}
+            placeholder={HORIZON_DESCRIPTIONS[`${name}.md`]}
+            renderFrame={(frame) => (
+              <>
+                {frame.banner}
+                <SettingsCard className="h-64 overflow-hidden">{frame.children}</SettingsCard>
+                {!frame.readOnly && <div className="mt-3 flex justify-end">
+                  <Button size="sm" variant="primary" disabled={!frame.dirty || frame.saving} onClick={frame.onSave}>
+                    Save
+                  </Button>
+                </div>}
+              </>
+            )}
+          />
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function LocalMemorySettings() {
   const status = useQuery({ ...memoryQuery, refetchInterval: 5000 })
   const agentSettings = useQuery(agentSettingsQuery)
   const queryClient = useQueryClient()

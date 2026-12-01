@@ -14,10 +14,110 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
+	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/wins/jaz/backend/internal/cloudsync"
 	"github.com/wins/jaz/backend/internal/machinebridge"
+	"github.com/wins/jaz/backend/internal/mcpconfig"
 	sqlitestore "github.com/wins/jaz/backend/internal/storage/sqlite"
+	"go.uber.org/fx/fxtest"
 )
+
+func TestMachineBridgeCallsOnlySharedLocalMCPServers(t *testing.T) {
+	store, err := sqlitestore.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	type input struct {
+		Text string `json:"text"`
+	}
+	remote := mcpsdk.NewServer(&mcpsdk.Implementation{Name: "device-fixture", Version: "1"}, nil)
+	mcpsdk.AddTool(remote, &mcpsdk.Tool{Name: "echo"}, func(_ context.Context, _ *mcpsdk.CallToolRequest, in input) (*mcpsdk.CallToolResult, input, error) {
+		return nil, in, nil
+	})
+	mcpServer := httptest.NewServer(mcpsdk.NewStreamableHTTPHandler(func(*http.Request) *mcpsdk.Server {
+		return remote
+	}, &mcpsdk.StreamableHTTPOptions{JSONResponse: true}))
+	defer mcpServer.Close()
+	config := mcpconfig.ServerInput{Name: "Echo", URL: mcpServer.URL, Enabled: true}
+	allowed, err := store.CreateMCPServer(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	config.Name = "Private Echo"
+	private, err := store.CreateMCPServer(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	upgrader := websocket.Upgrader{}
+	replies := make(chan machinebridge.Frame, 2)
+	hub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		conn, err := upgrader.Upgrade(w, r, nil)
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		_ = conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+		var frame machinebridge.Frame
+		var hello machinebridge.HelloRequest
+		if conn.ReadJSON(&frame) != nil || json.Unmarshal(frame.Params, &hello) != nil {
+			t.Error("could not read bridge hello")
+			return
+		}
+		payload, _ := json.Marshal(machinebridge.NegotiateHello(hello, machinebridge.CurrentProtocolVersion, machinebridge.Capabilities{LocalMCPs: []string{allowed.ID, private.ID}}))
+		if err := conn.WriteJSON(machinebridge.Frame{ID: frame.ID, Result: payload}); err != nil {
+			t.Error(err)
+			return
+		}
+		for _, id := range []string{allowed.ID, private.ID} {
+			args, _ := json.Marshal(map[string]any{"plugin_id": id, "tool": "echo", "arguments": input{Text: "through the bridge"}})
+			if err := conn.WriteJSON(machinebridge.Frame{ID: id, Method: machinebridge.MethodMCPCall, Params: args}); err != nil {
+				t.Error(err)
+				return
+			}
+			var response machinebridge.Frame
+			if err := conn.ReadJSON(&response); err != nil {
+				t.Error(err)
+				return
+			}
+			replies <- response
+		}
+		_, _, _ = conn.ReadMessage()
+	}))
+	defer hub.Close()
+	lifecycle := fxtest.NewLifecycle(t)
+	defer lifecycle.RequireStop()
+	bridge := NewMachineBridge(machineBridgeDeps{
+		Lifecycle: lifecycle, Store: store, Cloud: cloudsync.New(store, nil),
+	}).Supervisor
+	lifecycle.RequireStart()
+	client, err := bridge.newClient(hub.URL, "fixture-token", "fixture-device", machinebridge.ShareConfig{
+		LocalMCPs: []string{allowed.ID},
+	}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	go func() { _ = client.Run(ctx) }()
+	for _, id := range []string{allowed.ID, private.ID} {
+		select {
+		case reply := <-replies:
+			if reply.ID != id {
+				t.Fatalf("reply ID = %s, want %s", reply.ID, id)
+			}
+			if id == allowed.ID {
+				if reply.Error != nil || !strings.Contains(string(reply.Result), "through the bridge") {
+					t.Fatalf("shared call failed: %+v %s", reply.Error, reply.Result)
+				}
+			} else if reply.Error == nil || reply.Error.Code != machinebridge.CodeAccessDenied {
+				t.Fatalf("private MCP server was reachable: %+v", reply)
+			}
+		case <-ctx.Done():
+			t.Fatal("device MCP call did not return")
+		}
+	}
+}
 
 func TestMachineBridgeSupervisorFollowsActiveCloudWorkspace(t *testing.T) {
 	ctx := t.Context()

@@ -25,6 +25,7 @@ type queueRequest struct {
 	ID      string                `json:"id,omitempty"`
 	IDs     []string              `json:"ids,omitempty"`
 	Message storage.QueuedMessage `json:"message,omitempty"`
+	first   bool
 }
 
 func (s *Server) handleQueueAction(w http.ResponseWriter, r *http.Request, session storage.Session) {
@@ -36,6 +37,7 @@ func (s *Server) handleQueueAction(w http.ResponseWriter, r *http.Request, sessi
 	req.Message.ID = ""
 	req.Message.ClientRequestID = ""
 	req.Message.SentAt = time.Time{}
+	req.Message.CloudLocal = nil
 	if req.op() == "steer" {
 		updated, err := s.steerQueuedPrompt(session.ID, req)
 		if err != nil {
@@ -88,12 +90,17 @@ func (s *Server) saveQueueMutation(session storage.Session, req queueRequest, re
 		return storage.Session{}, err
 	}
 	if req.op() == "append" && len(queue) > 0 {
-		if err := s.validateQueuedMessage(session, queue[len(queue)-1]); err != nil {
+		index := len(queue) - 1
+		if req.first {
+			index = 0
+		}
+		if err := s.validateQueuedMessage(session, queue[index]); err != nil {
 			return storage.Session{}, err
 		}
-		if queue[len(queue)-1].SentAt.IsZero() {
-			queue[len(queue)-1].SentAt = time.Now().UTC()
+		if queue[index].SentAt.IsZero() {
+			queue[index].SentAt = time.Now().UTC()
 		}
+		storage.MarkSessionAttention(&session, queue[index].SentAt)
 	}
 	if err := s.validateQueueAttachmentMutation(session.ID, req); err != nil {
 		return storage.Session{}, err
@@ -101,13 +108,10 @@ func (s *Server) saveQueueMutation(session storage.Session, req queueRequest, re
 	next := s.assignQueuedMessageIDs(append(internalQueue, queue...))
 	var attention time.Time
 	if req.op() == "append" {
-		attention = next[len(next)-1].SentAt
+		attention = session.LastAttentionAt
 	}
 	previous := session.QueuedMessages
 	session.QueuedMessages = next
-	if !attention.IsZero() {
-		storage.MarkSessionAttention(&session, attention)
-	}
 	if store, ok := s.Store.(storage.ThreadTurnQueue); ok {
 		err = store.SaveSessionQueue(session.ID, storage.QueueUpdate{
 			Before: previous, After: next, Attention: attention, Receipt: receipt,
@@ -145,6 +149,9 @@ func applyQueueMutation(queue []storage.QueuedMessage, req queueRequest) ([]stor
 		msgs := storage.NormalizeQueuedMessages([]storage.QueuedMessage{message})
 		if len(msgs) == 0 {
 			return queue, queueInputError{"queued prompt content is required"}
+		}
+		if req.first {
+			return append(msgs, queue...), nil
 		}
 		return append(queue, msgs[0]), nil
 	case "delete":
@@ -411,6 +418,9 @@ func (s *Server) claimNextTurn(sessionID string) (storage.Session, *storage.Queu
 		if session.Runtime == "" {
 			session.Runtime = storage.RuntimeACP
 		}
+		if session.SourceType == storage.SourceCloudLocalExec {
+			return session, nil, false, nil
+		}
 		if err := s.Store.CheckTaskAdmission(session.ID); err != nil {
 			if errors.Is(err, storage.ErrTaskStopped) {
 				return session, nil, false, nil
@@ -669,6 +679,9 @@ func (s *Server) canStartQueuedPrompt(session storage.Session) bool {
 }
 
 func (s *Server) canStartQueuedTurn(session storage.Session) bool {
+	if session.SourceType == storage.SourceCloudLocalExec {
+		return false
+	}
 	prompts := storage.CanonicalQueuedMessages(session.QueuedMessages)
 	if len(prompts) == 0 {
 		return false

@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
-	"strings"
 	"sync"
 	"time"
 
@@ -258,7 +257,7 @@ func (s *Service) CancelThread(ctx context.Context, workspace, threadID string) 
 	return raw, code, nil
 }
 
-func (s *Service) SteerThread(ctx context.Context, threadID, text, mode string) (json.RawMessage, int, error) {
+func (s *Service) SteerThread(ctx context.Context, workspace, threadID string, payload json.RawMessage) (json.RawMessage, int, error) {
 	if err := validatePathSegment(threadID); err != nil {
 		return nil, 0, err
 	}
@@ -266,11 +265,8 @@ func (s *Service) SteerThread(ctx context.Context, threadID, text, mode string) 
 	if !ok || acc.Token == "" {
 		return nil, 0, ErrNotConnected
 	}
-	payload := map[string]any{
-		"text": text,
-	}
-	if trimmedMode := strings.TrimSpace(mode); trimmedMode != "" {
-		payload["mode"] = trimmedMode
+	if acc.ID != workspace {
+		return nil, 0, ErrWorkspaceChanged
 	}
 	raw, code, err := s.clientFor(acc.ID).doJSON(ctx, http.MethodPost, acc.BaseURL, "/v1/threads/"+url.PathEscape(threadID)+"/steer", acc.Token, payload)
 	if err != nil {
@@ -282,13 +278,16 @@ func (s *Service) SteerThread(ctx context.Context, threadID, text, mode string) 
 	return raw, code, nil
 }
 
-func (s *Service) UpdateUserState(ctx context.Context, threadID string, patch storage.CloudThreadUserStatePatch) (storage.Session, json.RawMessage, error) {
+func (s *Service) UpdateUserState(ctx context.Context, workspace, threadID string, patch storage.CloudThreadUserStatePatch) (storage.Session, json.RawMessage, error) {
 	if err := validatePathSegment(threadID); err != nil {
 		return storage.Session{}, nil, err
 	}
 	acc, gen, ok := s.activeAccountWithGen()
 	if !ok || acc.Token == "" {
 		return storage.Session{}, nil, ErrNotConnected
+	}
+	if acc.ID != workspace {
+		return storage.Session{}, nil, ErrWorkspaceChanged
 	}
 	payload := map[string]any{}
 	if patch.Pinned != nil {
@@ -300,7 +299,9 @@ func (s *Service) UpdateUserState(ctx context.Context, threadID string, patch st
 	if patch.PersonalSourcesEnabled != nil {
 		payload["personal_sources_enabled"] = *patch.PersonalSourcesEnabled
 	}
-	if patch.Unread != nil && !*patch.Unread {
+	if patch.LastReadSeq != nil {
+		payload["last_read_seq"] = *patch.LastReadSeq
+	} else if patch.Unread != nil && !*patch.Unread {
 		if cur, found, err := s.store.GetCloudThread(ctx, acc.ID, threadID); err == nil && found && cur.LastSeq > 0 {
 			payload["last_read_seq"] = cur.LastSeq
 		}
@@ -319,13 +320,16 @@ func (s *Service) UpdateUserState(ctx context.Context, threadID string, patch st
 	return updated.ToSession(), raw, nil
 }
 
-func (s *Service) UpdateThread(ctx context.Context, threadID string, body json.RawMessage) (json.RawMessage, int, error) {
+func (s *Service) UpdateThread(ctx context.Context, workspace, threadID string, body json.RawMessage) (json.RawMessage, int, error) {
 	if err := validatePathSegment(threadID); err != nil {
 		return nil, 0, err
 	}
 	acc, gen, ok := s.activeAccountWithGen()
 	if !ok || acc.Token == "" {
 		return nil, 0, ErrNotConnected
+	}
+	if acc.ID != workspace {
+		return nil, 0, ErrWorkspaceChanged
 	}
 	raw, status, err := s.clientFor(acc.ID).doJSON(ctx, http.MethodPatch, acc.BaseURL, "/v1/threads/"+url.PathEscape(threadID), acc.Token, body)
 	if err != nil {
@@ -339,13 +343,16 @@ func (s *Service) UpdateThread(ctx context.Context, threadID string, body json.R
 	return raw, status, nil
 }
 
-func (s *Service) DeleteThread(ctx context.Context, threadID string) (json.RawMessage, int, error) {
+func (s *Service) DeleteThread(ctx context.Context, workspace, threadID string) (json.RawMessage, int, error) {
 	if err := validatePathSegment(threadID); err != nil {
 		return nil, 0, err
 	}
 	acc, gen, ok := s.activeAccountWithGen()
 	if !ok || acc.Token == "" {
 		return nil, 0, ErrNotConnected
+	}
+	if acc.ID != workspace {
+		return nil, 0, ErrWorkspaceChanged
 	}
 	raw, status, err := s.clientFor(acc.ID).doJSON(ctx, http.MethodDelete, acc.BaseURL, "/v1/threads/"+url.PathEscape(threadID), acc.Token, nil)
 	if err != nil {

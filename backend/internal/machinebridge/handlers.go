@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"os"
 	"path"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -42,7 +43,10 @@ type Handler struct {
 	guard        *PolicyGuard
 	httpClient   *http.Client
 	execLauncher ExecLauncher
+	callMCP      MCPCaller
 }
+
+type MCPCaller func(context.Context, string, string, json.RawMessage) (any, error)
 
 func NewHandler(guard *PolicyGuard, httpClient *http.Client, execLauncher ExecLauncher) *Handler {
 	allowLoopback := guard != nil && guard.allowLoopbackTransfers
@@ -135,6 +139,36 @@ func (h *Handler) Dispatch(ctx context.Context, caps Capabilities, method string
 			return nil, err
 		}
 		return h.ExecStop(ctx, caps, req)
+	case MethodMCPCall:
+		var req struct {
+			PluginID  string          `json:"plugin_id"`
+			Tool      string          `json:"tool"`
+			Arguments json.RawMessage `json:"arguments"`
+		}
+		if err := decodeParams(params, &req); err != nil {
+			return nil, err
+		}
+		if h.callMCP == nil || len(caps.LocalMCPs) == 0 {
+			return nil, ErrUnsupportedCapability
+		}
+		serverID, tool := strings.TrimSpace(req.PluginID), strings.TrimSpace(req.Tool)
+		if serverID == "" && len(caps.LocalMCPs) == 1 {
+			serverID = caps.LocalMCPs[0]
+		}
+		if serverID == "" || tool == "" {
+			return nil, fmt.Errorf("%w: plugin_id and tool are required", ErrInvalidRequest)
+		}
+		if !slices.Contains(caps.LocalMCPs, serverID) {
+			return nil, ErrAccessDenied
+		}
+		args := req.Arguments
+		if len(args) == 0 {
+			args = json.RawMessage(`{}`)
+		}
+		if args[0] != '{' {
+			return nil, fmt.Errorf("%w: arguments must be an object", ErrInvalidRequest)
+		}
+		return h.callMCP(ctx, serverID, tool, args)
 	default:
 		return nil, fmt.Errorf("%w: unsupported method %q", ErrUnsupportedCapability, method)
 	}

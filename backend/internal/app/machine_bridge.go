@@ -32,6 +32,7 @@ type MachineBridgeSupervisor struct {
 	store      storage.SettingsStorage
 	workspace  string
 	log        *log.Logger
+	callMCP    machinebridge.MCPCaller
 	minBackoff time.Duration
 	maxBackoff time.Duration
 
@@ -287,7 +288,9 @@ func (s *MachineBridgeSupervisor) newClient(baseURL, token, deviceID string, cfg
 			ACPProfiles: true,
 			FileStaging: true,
 			LocalExec:   cfg.AllowExec,
+			LocalMCPs:   cfg.LocalMCPs,
 		},
+		CallMCP:                s.callMCP,
 		FolderGrants:           cfg.Grants,
 		AllowLoopbackTransfers: cloudsync.IsLoopbackURL(baseURL),
 		ExecLauncherFactory:    execFactory,

@@ -19,6 +19,8 @@ type Querier interface {
 	ClaimTurn(ctx context.Context, arg ClaimTurnParams) (int64, error)
 	ClearBackgroundWork(ctx context.Context) error
 	CompleteSession(ctx context.Context, arg CompleteSessionParams) error
+	DeleteThread(ctx context.Context, id string) (int64, error)
+	DetachThreadChildren(ctx context.Context, parentID sql.NullString) error
 	// A compact brings the user nothing new to read. What a turn's agent was shown
 	// is kept only once the agent took the turn's prompt.
 	FinishSessionTurn(ctx context.Context, arg FinishSessionTurnParams) (int64, error)
@@ -48,6 +50,9 @@ type Querier interface {
 	// routine runs and memory searches are not.
 	LoadTranscriptSessions(ctx context.Context, arg LoadTranscriptSessionsParams) ([]LoadTranscriptSessionsRow, error)
 	MarkTurnShown(ctx context.Context, id string) error
+	PatchLocalThreadUserState(ctx context.Context, arg PatchLocalThreadUserStateParams) (PatchLocalThreadUserStateRow, error)
+	PatchThread(ctx context.Context, arg PatchThreadParams) (int64, error)
+	ReadHistoryHead(ctx context.Context, id string) (int64, error)
 	ReplaceRuntimeSessionID(ctx context.Context, arg ReplaceRuntimeSessionIDParams) (int64, error)
 	ResetRunningThreads(ctx context.Context, arg ResetRunningThreadsParams) error
 	SetArchived(ctx context.Context, arg SetArchivedParams) error

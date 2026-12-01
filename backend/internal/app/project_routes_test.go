@@ -2,6 +2,7 @@ package app
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -12,8 +13,76 @@ import (
 	"github.com/wins/jaz/backend/internal/runtimefiles"
 	"github.com/wins/jaz/backend/internal/server"
 	"github.com/wins/jaz/backend/internal/sessionevents"
+	"github.com/wins/jaz/backend/internal/storage"
 	sqlitestore "github.com/wins/jaz/backend/internal/storage/sqlite"
 )
+
+func TestDesktopProxiesCloudMemoryRoutesAndArchives(t *testing.T) {
+	paths := []string{
+		"GET /v1/memory/pages", "GET /v1/memory/pages/daily/note", "PUT /v1/memory/pages/daily/note",
+		"GET /v1/memory/revisions/daily/note", "POST /v1/memory/rollback/page",
+		"GET /v1/memory/search", "GET /v1/memory/grep",
+		"GET /v1/memory/export.tar.zst", "POST /v1/memory/import.tar.zst",
+		"GET /v1/memory/dream-runs", "POST /v1/memory/dream-runs",
+		"POST /v1/memory/dream-runs/run-1/rollback", "GET /v1/memory/stats",
+	}
+	archive := strings.Repeat("a", (16<<20)+1)
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer cloud-key" || r.URL.Query().Get("scope") != "user" {
+			t.Errorf("missing credentials or query for %s", r.URL.Path)
+		}
+		if r.URL.Path == "/v1/memory/import.tar.zst" {
+			n, err := io.Copy(io.Discard, r.Body)
+			if err != nil || n != int64(len(archive)) || r.Header.Get("Content-Type") != "application/zstd" {
+				t.Errorf("import = %d bytes, %s (%v)", n, r.Header.Get("Content-Type"), err)
+			}
+		}
+		if r.URL.Path == "/v1/memory/export.tar.zst" {
+			w.Header().Set("Content-Disposition", `attachment; filename="memory.tar.zst"`)
+			_, _ = io.WriteString(w, archive)
+			return
+		}
+		_, _ = io.WriteString(w, r.Method+" "+r.URL.Path)
+	}))
+	defer upstream.Close()
+	store, err := sqlitestore.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	const workspace = "fixture"
+	err = store.SaveCloudAccount(t.Context(), storage.CloudAccount{ID: workspace, BaseURL: upstream.URL, Token: "cloud-key"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.ApplyCloudWorkspaceChange(t.Context(), storage.CloudWorkspaceChange{ActiveID: workspace}); err != nil {
+		t.Fatal(err)
+	}
+	handler := cloudHandler(store, cloudsync.New(store, nil))
+	for _, route := range paths {
+		method, path, _ := strings.Cut(route, " ")
+		body := ""
+		if path == "/v1/memory/import.tar.zst" {
+			body = archive
+		}
+		request := httptest.NewRequest(method, path+"?scope=user", strings.NewReader(body))
+		request.Header.Set("Authorization", "Bearer local-key")
+		request.Header.Set(cloudsync.WorkspaceHeader, workspace)
+		request.Header.Set("Content-Type", "application/zstd")
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, request)
+		want := route
+		if path == "/v1/memory/export.tar.zst" {
+			want = archive
+			if response.Header().Get("Content-Disposition") == "" {
+				t.Fatal("archive name was lost")
+			}
+		}
+		if response.Code != http.StatusOK || response.Body.String() != want {
+			t.Fatalf("%s = %d (%d bytes), want 200 (%d bytes)", route, response.Code, response.Body.Len(), len(want))
+		}
+	}
+}
 
 // cloudHandler serves the Cloud routes with the shared project routes, as serve does.
 func cloudHandler(store *sqlitestore.Store, cloud *cloudsync.Service) http.Handler {

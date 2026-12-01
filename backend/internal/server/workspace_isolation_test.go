@@ -54,7 +54,7 @@ func (c *switchableCloudBridge) StreamEvents(context.Context, string, int64, fun
 	return nil
 }
 
-func (c *switchableCloudBridge) UpdateUserState(context.Context, string, storage.CloudThreadUserStatePatch) (storage.Session, json.RawMessage, error) {
+func (c *switchableCloudBridge) UpdateUserState(context.Context, string, string, storage.CloudThreadUserStatePatch) (storage.Session, json.RawMessage, error) {
 	return storage.Session{}, nil, nil
 }
 

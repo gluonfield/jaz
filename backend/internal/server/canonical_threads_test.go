@@ -27,6 +27,65 @@ func canonicalRequest(handler http.Handler, method, path, body string) *httptest
 	return response
 }
 
+func TestCanonicalThreadMutationsUpdateLocalStateAndRemoveHistory(t *testing.T) {
+	root := t.TempDir()
+	store, err := sqlitestore.New(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	bus := sessionevents.New()
+	s := &Server{Store: store, Events: bus, Locks: sessionlock.New(), Projects: projects.New(runtimefiles.New(root), store, bus)}
+	thread, err := store.CreateSession(storage.CreateSession{Title: "Before"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	project, err := s.Projects.Create(t.Context(), projects.Project{Name: "Filed"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := "/v1/threads/" + thread.ID
+	handler := s.Handler()
+	request := func(method, suffix, body string, want int) *httptest.ResponseRecorder {
+		t.Helper()
+		got := canonicalRequest(handler, method, path+suffix, body)
+		if got.Code != want {
+			t.Fatalf("%s %s: %d %s, want %d", method, suffix, got.Code, got.Body, want)
+		}
+		return got
+	}
+	request("PATCH", "", `{"title":"Invalid","space_id":"invalid"}`, 400)
+	if got, err := store.LoadSession(thread.ID); err != nil || got.Title != "Before" {
+		t.Fatalf("invalid patch changed title: %+v %v", got, err)
+	}
+	request("PATCH", "", fmt.Sprintf(`{"title":" After ","space_id":%q}`, project.ID), 200)
+	request("PATCH", "", `{"title":"Renamed"}`, 200)
+	if got, err := store.LoadSession(thread.ID); err != nil || got.Title != "Renamed" || got.SpaceID != project.ID || !got.ManualTitle {
+		t.Fatalf("updated thread = %+v %v", got, err)
+	}
+	request("POST", "/steer", `{"mode":"queue","text":"queued from steer"}`, 202)
+	if got := request("GET", "/queue", "", 200); !strings.Contains(got.Body.String(), "queued from steer") {
+		t.Fatalf("steer queue = %s", got.Body)
+	}
+	if err := store.AppendMessageRecords(thread.ID, storage.Message{Role: "assistant", Content: "Answer"}); err != nil {
+		t.Fatal(err)
+	}
+	var state storage.ThreadUserState
+	got := request("PUT", "/user-state", `{"pinned":true,"unread":false,"last_read_seq":7,"personal_sources_enabled":true}`, 200)
+	if err := json.Unmarshal(got.Body.Bytes(), &state); err != nil || !state.Pinned || state.LastReadSeq != 7 || !state.PersonalSourcesEnabled || state.Unread {
+		t.Fatalf("user state = %s (%v)", got.Body, err)
+	}
+	got = request("PUT", "/user-state", `{"pinned":false,"last_read_seq":1}`, 200)
+	if err := json.Unmarshal(got.Body.Bytes(), &state); err != nil || state.Pinned || state.LastReadSeq != 7 || !state.PersonalSourcesEnabled {
+		t.Fatalf("read cursor regressed = %s (%v)", got.Body, err)
+	}
+	request("DELETE", "", "", 200)
+	request("GET", "", "", 404)
+	if messages, err := store.LoadMessageRecords(thread.ID); err != nil || len(messages) != 0 {
+		t.Fatalf("deleted thread retained messages: %v (%v)", messages, err)
+	}
+}
+
 func TestCanonicalHistoryPagesAndResumesAcrossHiddenEvents(t *testing.T) {
 	store, err := sqlitestore.New(t.TempDir())
 	if err != nil {

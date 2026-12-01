@@ -48,6 +48,7 @@ import { ENVIRONMENT_SETUP_SOURCE } from '@/lib/api/cloudEnvironments'
 import { isCloudApiSession } from '@/lib/api/client'
 import { isSpendCapError } from '@/lib/api/cloudUsage'
 import { voiceAvailableQuery } from '@/lib/api/liveVoice'
+import { threadPluginViewsQuery } from '@/lib/api/plugins'
 import {
   answerSessionInteractiveResponse,
   cancelSession,
@@ -61,7 +62,7 @@ import {
   uploadSessionFile,
 } from '@/lib/api/sessions'
 import type { AgentSessionState, ChatMessage, SessionEvent, SessionOverview } from '@/lib/api/types'
-import { useIsCloudViewer } from '@/lib/cloudSession'
+import { isCloudViewerRole, useCloudSession } from '@/lib/cloudSession'
 import { useIsMobile } from '@/lib/hooks/useIsMobile'
 import { MCPAppThreadContext, type MCPAppThread } from '@/lib/mcpAppThread'
 import { SidePanelSlot } from '@/lib/sidePanelSlot'
@@ -173,11 +174,12 @@ export function ThreadView({
   }, [toast])
   const detail = useSessionHistory(sessionId, reportHistoryError)
   const isCloudThreadView = detail.data?.session.backend === 'cloud' || isCloudApiSession()
-  const isViewer = useIsCloudViewer()
-  const isReadOnly = isCloudThreadView && isViewer
+  const cloud = useCloudSession()
+  const isReadOnly = isCloudThreadView && cloud.active && isCloudViewerRole(cloud.user?.role)
   useComputerControl(sessionId, !isCloudThreadView)
   const voice = useVoiceMode(sessionId)
-  const voiceAvailable = useQuery({ ...voiceAvailableQuery, enabled: !isCloudThreadView }).data
+  const voiceEnabled = !isReadOnly && (!isCloudThreadView || cloud.capabilities.voice === true)
+  const voiceAvailable = useQuery({ ...voiceAvailableQuery, enabled: voiceEnabled }).data
   const { start: startVoiceConversation } = voice
   const startVoice = useLocation({ select: (location) => location.state.startVoice })
   const navigate = useNavigate()
@@ -187,6 +189,11 @@ export function ThreadView({
     startVoiceConversation()
   }, [navigate, startVoice, startVoiceConversation])
   const overview = useQuery({ ...sessionOverviewQuery(sessionId), enabled: !isCloudThreadView })
+  const cloudPluginViews = useQuery({
+    ...threadPluginViewsQuery(sessionId),
+    enabled: isCloudThreadView && cloud.capabilities.thread_plugin_views === true,
+  })
+  const pluginViews = isCloudThreadView ? cloudPluginViews.data : overview.data?.plugin_views
   useEffect(() => {
     if (!isCloudThreadView) void queryClient.prefetchQuery(sessionRepoQuery(sessionId))
   }, [isCloudThreadView, queryClient, sessionId])
@@ -215,7 +222,7 @@ export function ThreadView({
   // A canvas shows the agent's work on the board, so its browser stays out of
   // sight until the user opens it. Other threads follow it once they are known.
   const environmentId = detailSession?.source_type === ENVIRONMENT_SETUP_SOURCE ? detailSession.source_id : undefined
-  const sidePanel = useSidePanelState(sessionId, { sideChatAvailable, canvasAvailable: !canvas, startOpen: openDetails, pluginViews: overview.data?.plugin_views, followBrowser: Boolean(detailSession) && !canvas, environmentId })
+  const sidePanel = useSidePanelState(sessionId, { sideChatAvailable, canvasAvailable: !canvas, startOpen: openDetails, pluginViews, followBrowser: Boolean(detailSession) && !canvas, environmentId })
   const { open: panelOpen, mode: panelMode, toggleMode: togglePanel, openView } = sidePanel
   const handleSessionEvent = useCallback((event: SessionEvent) => {
     const at = event.at || new Date().toISOString()
@@ -568,7 +575,7 @@ export function ThreadView({
             isMobile={isMobile}
             panel={sidePanel}
             sideChatAvailable={sideChatAvailable}
-            pluginViews={overview.data?.plugin_views}
+            pluginViews={pluginViews}
             header={header}
             overviewLabel={overviewLabel}
           />
@@ -745,7 +752,7 @@ export function ThreadView({
                     onQueuePrompt={queue.onQueuePrompt}
                     onStop={chat ? undefined : stopSession}
                     onClearGoal={clearGoal}
-                    onVoice={voiceAvailable && voice.phase === 'off' ? voice.start : undefined}
+                    onVoice={voiceEnabled && voiceAvailable && voice.phase === 'off' ? voice.start : undefined}
                     voiceActive={voice.phase !== 'off'}
                     onUploadAttachment={uploadAttachment}
                     attachable={!canvas}

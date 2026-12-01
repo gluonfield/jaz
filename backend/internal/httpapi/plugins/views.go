@@ -9,6 +9,7 @@ import (
 
 	"github.com/wins/jaz/backend/internal/httpapi"
 	"github.com/wins/jaz/backend/internal/plugins"
+	"github.com/wins/jaz/backend/internal/sessionevents"
 )
 
 const maxViewStateBytes = 200_000
@@ -19,6 +20,18 @@ type ViewHandler struct {
 
 func NewViewHandler(service *plugins.ViewService) *ViewHandler {
 	return &ViewHandler{service: service}
+}
+
+func (h *ViewHandler) List(w http.ResponseWriter, r *http.Request) {
+	views, err := h.service.List(r.Context(), r.PathValue("id"))
+	if err != nil {
+		httpapi.WriteError(w, statusFor(err), err)
+		return
+	}
+	if views == nil {
+		views = []sessionevents.PluginView{}
+	}
+	httpapi.WriteJSON(w, http.StatusOK, map[string]any{"plugin_views": views})
 }
 
 func (h *ViewHandler) Open(w http.ResponseWriter, r *http.Request) {
@@ -32,7 +45,7 @@ func (h *ViewHandler) Open(w http.ResponseWriter, r *http.Request) {
 		httpapi.WriteError(w, http.StatusBadRequest, err)
 		return
 	}
-	view, err := h.service.Open(r.Context(), r.PathValue("session"), plugins.ViewRequest{Reference: input.Reference, File: input.File, Name: input.Name, Title: input.Title})
+	view, err := h.service.Open(r.Context(), r.PathValue("id"), plugins.ViewRequest{Reference: input.Reference, File: input.File, Name: input.Name, Title: input.Title})
 	if err != nil {
 		httpapi.WriteError(w, statusFor(err), err)
 		return
@@ -41,7 +54,7 @@ func (h *ViewHandler) Open(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *ViewHandler) State(w http.ResponseWriter, r *http.Request) {
-	state, rev, err := h.service.StateWithRevision(r.Context(), r.PathValue("session"), r.URL.Query().Get("reference"), r.URL.Query().Get("file"))
+	state, rev, err := h.service.StateWithRevision(r.Context(), r.PathValue("id"), r.URL.Query().Get("reference"), r.URL.Query().Get("file"))
 	if err != nil {
 		httpapi.WriteError(w, statusFor(err), err)
 		return
@@ -67,7 +80,7 @@ func (h *ViewHandler) SaveState(w http.ResponseWriter, r *http.Request) {
 		}
 		expectedRev = &parsed
 	}
-	rev, err := h.service.SaveStateWithRevision(r.Context(), r.PathValue("session"), r.URL.Query().Get("reference"), r.URL.Query().Get("file"), state, expectedRev)
+	rev, err := h.service.SaveStateWithRevision(r.Context(), r.PathValue("id"), r.URL.Query().Get("reference"), r.URL.Query().Get("file"), state, expectedRev)
 	if err != nil {
 		httpapi.WriteError(w, statusFor(err), err)
 		return

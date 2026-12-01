@@ -65,7 +65,6 @@ type routeDeps struct {
 	MCP              *mcpruntime.Manager               `optional:"true"`
 	Plugins          *plugins.Service                  `optional:"true"`
 	PluginSessions   plugins.SessionStore              `optional:"true"`
-	PluginViews      *pluginsapi.ViewHandler
 	Preview          *previewapi.Handler
 	SessionMessages  *sessionsapi.MessagesHandler
 	SessionOverview  *sessionsapi.OverviewHandler
@@ -105,6 +104,8 @@ func NewRoutes(deps routeDeps) server.Routes {
 			}
 		}
 	}
+	route := workspaceRoute(activeWorkspace)
+	cloudProxy := cloudapi.NewHandler(deps.Cloud).Proxy
 	routes := server.Routes{
 		{Pattern: "GET /v1/local/events", Handler: localevents.Stream(deps.Events, deps.ACP.HasActiveTurn)},
 		{Pattern: "GET /v1/acp/agents/{agent}/models", Handler: modelcapabilitiesapi.NewAgentModelsHandler(deps.ACP)},
@@ -120,16 +121,13 @@ func NewRoutes(deps routeDeps) server.Routes {
 		{Pattern: "GET /v1/threads/{id}/messages", Handler: httpHandlerFunc(messagesHandler.CanonicalHistory)},
 		{Pattern: "GET /v1/sessions/{session}/overview", Handler: deps.SessionOverview},
 		{Pattern: "GET /v1/sessions/{session}/active-children", Handler: deps.SessionOverview.ActiveChildren(activeWorkspace)},
-		{Pattern: "POST /v1/sessions/{session}/plugin-views", Handler: http.HandlerFunc(deps.PluginViews.Open)},
-		{Pattern: "GET /v1/sessions/{session}/plugin-views/state", Handler: http.HandlerFunc(deps.PluginViews.State)},
-		{Pattern: "PUT /v1/sessions/{session}/plugin-views/state", Handler: http.HandlerFunc(deps.PluginViews.SaveState)},
 		{Pattern: "DELETE /v1/sessions/{session}/goal", Handler: deps.SessionGoal},
 		{Pattern: "GET /v1/sessions/{session}/canvas", Handler: http.HandlerFunc(deps.Canvas.Get)},
 		{Pattern: "PATCH /v1/sessions/{session}/canvas", Handler: http.HandlerFunc(deps.Canvas.Patch)},
 		{Pattern: "PUT /v1/sessions/{session}/canvas/layout", Handler: http.HandlerFunc(deps.Canvas.PutLayout)},
 		{Pattern: "POST /v1/sessions/{session}/canvas/files", Handler: http.HandlerFunc(deps.Canvas.PostFile)},
-		{Pattern: "GET /v1/settings/voice", Handler: cloudFirst(deps.Voice.Settings)},
-		{Pattern: "PUT /v1/settings/voice", Handler: cloudFirst(deps.Voice.Settings)},
+		route("GET /v1/settings/voice", deps.Voice.Settings, cloudProxy),
+		route("PUT /v1/settings/voice", deps.Voice.Settings, cloudProxy),
 		{Pattern: "POST /v1/voice/connect", Handler: cloudFirst(deps.Voice.Connect)},
 		{Pattern: "POST /v1/voice/prewarm", Handler: cloudFirst(deps.Voice.Prewarm)},
 		{Pattern: "GET /v1/voice/desktop", Handler: cloudFirst(deps.VoiceRelay.Desktop)},
@@ -174,10 +172,23 @@ func NewRoutes(deps routeDeps) server.Routes {
 	return append(routes, server.Route{Pattern: "/v1/preview/", Handler: deps.Preview})
 }
 
-func NewThreadRoutes(reactions *sessionsapi.ReactionsHandler) server.ThreadRoutes {
+func NewThreadRoutes(reactions *sessionsapi.ReactionsHandler, views *pluginsapi.ViewHandler) server.ThreadRoutes {
+	view := func(pattern string, handle http.HandlerFunc) server.ThreadRoute {
+		return server.ThreadRoute{Pattern: pattern, Handle: func(w http.ResponseWriter, r *http.Request, session storage.Session) {
+			r.SetPathValue("id", session.ID)
+			handle(w, r)
+		}}
+	}
 	return server.ThreadRoutes{
 		{Pattern: "POST /v1/sessions/{id}/messages/{message}/reactions", Handle: reactions.Change},
 		{Pattern: "POST /v1/threads/{id}/messages/{message}/reactions", Handle: reactions.Change},
+		view("GET /v1/threads/{id}/plugin-views", views.List),
+		view("POST /v1/threads/{id}/plugin-views", views.Open),
+		view("GET /v1/threads/{id}/plugin-views/state", views.State),
+		view("PUT /v1/threads/{id}/plugin-views/state", views.SaveState),
+		view("POST /v1/sessions/{id}/plugin-views", views.Open),
+		view("GET /v1/sessions/{id}/plugin-views/state", views.State),
+		view("PUT /v1/sessions/{id}/plugin-views/state", views.SaveState),
 	}
 }
 
@@ -186,7 +197,6 @@ func appendCloudRoutes(routes server.Routes, cloud *cloudsync.Service, bridge ma
 		return routes
 	}
 	h := cloudapi.NewHandler(cloud).WithMachineBridge(bridge)
-	projects := cloudapi.NewProjectsHandler(cloud, bridge)
 	return append(routes,
 		server.Route{Pattern: "GET /v1/cloud/status", Handler: httpHandlerFunc(h.Status)},
 		server.Route{Pattern: "GET /v1/cloud/machine-bridge", Handler: httpHandlerFunc(h.MachineBridgeStatus)},
@@ -213,9 +223,6 @@ func appendCloudRoutes(routes server.Routes, cloud *cloudsync.Service, bridge ma
 		server.Route{Pattern: "DELETE /v1/members/{id}", Handler: httpHandlerFunc(h.DeleteMember)},
 		server.Route{Pattern: "POST /v1/spaces/{id}/members", Handler: httpHandlerFunc(h.AddSpaceMember)},
 		server.Route{Pattern: "GET /v1/usage/summary", Handler: httpHandlerFunc(h.UsageSummary)},
-		server.Route{Pattern: "DELETE /v1/threads/{id}", Handler: httpHandlerFunc(projects.DeleteThread)},
-		server.Route{Pattern: "POST /v1/threads/{id}/steer", Handler: httpHandlerFunc(h.SteerThread)},
-		server.Route{Pattern: "PUT /v1/threads/{id}/user-state", Handler: httpHandlerFunc(projects.UpdateThreadUserState)},
 		server.Route{Pattern: "POST /v1/runs/{run_id}/uploads/presign", Handler: httpHandlerFunc(h.PresignUpload)},
 		server.Route{Pattern: "POST /v1/runs/{run_id}/uploads/commit", Handler: httpHandlerFunc(h.CommitUpload)},
 		server.Route{Pattern: "POST /v1/runs/{run_id}/assets/grant", Handler: httpHandlerFunc(h.Proxy)},

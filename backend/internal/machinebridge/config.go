@@ -24,6 +24,7 @@ type ShareConfig struct {
 	DisplayName string        `json:"display_name"`
 	Grants      []FolderGrant `json:"grants"`
 	AllowExec   bool          `json:"allow_exec"`
+	LocalMCPs   []string      `json:"local_mcps,omitempty"`
 }
 
 type BridgeStatus struct {
@@ -144,16 +145,26 @@ func NormalizeShareConfig(cfg ShareConfig, fallbackName string) (ShareConfig, er
 		})
 	}
 
+	localMCPs := slices.Clone(cfg.LocalMCPs)
+	for i, id := range localMCPs {
+		localMCPs[i] = strings.TrimSpace(id)
+		if localMCPs[i] == "" || containsControlChar(id) {
+			return ShareConfig{}, fmt.Errorf("%w: invalid MCP server ID", ErrInvalidRequest)
+		}
+	}
+	slices.Sort(localMCPs)
 	return ShareConfig{
 		Enabled:     cfg.Enabled,
 		DisplayName: displayName,
 		Grants:      grants,
 		AllowExec:   cfg.AllowExec,
+		LocalMCPs:   slices.Compact(localMCPs),
 	}, nil
 }
 
 func (c ShareConfig) Clone() ShareConfig {
 	out := c
+	out.LocalMCPs = slices.Clone(c.LocalMCPs)
 	if len(c.Grants) == 0 {
 		out.Grants = []FolderGrant{}
 	} else {

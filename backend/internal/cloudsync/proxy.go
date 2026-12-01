@@ -17,6 +17,7 @@ const (
 	maxAppDraftProxyBytes   int64 = 32 << 20
 	maxProxyResponseBytes   int64 = 16 << 20
 	maxAppContentProxyBytes int64 = 25 << 20
+	maxMemoryImportBytes    int64 = 128 << 20
 )
 
 func cleanProxyPath(raw string) (string, error) {
@@ -111,12 +112,7 @@ func (p preparedProxy) buildRequest(r *http.Request, token string) (*http.Reques
 		if ct := strings.TrimSpace(r.Header.Get("Content-Type")); ct != "" {
 			req.Header.Set("Content-Type", ct)
 		}
-		for _, hdr := range []string{"Accept", "If-None-Match"} {
-			if v := strings.TrimSpace(r.Header.Get(hdr)); v != "" {
-				req.Header.Set(hdr, v)
-			}
-		}
-		for _, hdr := range []string{"If-Match", "If-None-Match"} {
+		for _, hdr := range []string{"Accept", "If-Match", "If-None-Match"} {
 			if v := strings.TrimSpace(r.Header.Get(hdr)); v != "" {
 				req.Header.Set(hdr, v)
 			}
@@ -161,8 +157,11 @@ func (s *Service) prepareProxy(w http.ResponseWriter, r *http.Request, sse bool)
 	var raw []byte
 	if !sse && r.Body != nil && (r.Method == http.MethodPost || r.Method == http.MethodPut || r.Method == http.MethodPatch || r.Method == http.MethodDelete) {
 		limit := maxProxyRequestBytes
-		if cleanPath == "/v1/apps/drafts" {
+		switch cleanPath {
+		case "/v1/apps/drafts":
 			limit = maxAppDraftProxyBytes
+		case "/v1/memory/import.tar.zst":
+			limit = maxMemoryImportBytes
 		}
 		raw, err = io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
 		if err != nil {
@@ -181,6 +180,9 @@ func (s *Service) prepareProxy(w http.ResponseWriter, r *http.Request, sse bool)
 // ProxyActiveWorkspace transparently forwards a request to the active Cloud
 // workspace when one is selected, returning false immediately for Local mode.
 func (s *Service) ProxyActiveWorkspace(w http.ResponseWriter, r *http.Request) bool {
+	if r.Method == http.MethodGet && r.URL.Path == "/v1/memory/export.tar.zst" {
+		return s.proxyActiveWorkspace(w, r, 0)
+	}
 	return s.proxyActiveWorkspace(w, r, maxProxyResponseBytes)
 }
 

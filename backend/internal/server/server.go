@@ -96,7 +96,7 @@ type CloudBridge interface {
 	GetSession(context.Context, string) (storage.Session, bool, error)
 	CreateThread(context.Context, cloudsync.CreateThreadRequest) (storage.Session, error)
 	StreamEvents(context.Context, string, int64, func(sessionevents.Event)) error
-	UpdateUserState(context.Context, string, storage.CloudThreadUserStatePatch) (storage.Session, json.RawMessage, error)
+	UpdateUserState(context.Context, string, string, storage.CloudThreadUserStatePatch) (storage.Session, json.RawMessage, error)
 	CancelThread(context.Context, string, string) (json.RawMessage, int, error)
 }
 
@@ -150,14 +150,15 @@ type Server struct {
 	Terminal     *terminal.Manager
 	terminalOnce sync.Once
 
-	acpAuthLoginJobs     sync.Map
-	activeLocalTurns     sync.Map
-	acpAuthProbes        acpAuthProbeCache
-	antigravityAuth      atomic.Pointer[acpAuthTurn]
-	worktreePruneMu      sync.Mutex
-	assetKeyOnce         sync.Once
-	assetKey             []byte
-	sseKeepaliveInterval time.Duration
+	acpAuthLoginJobs      sync.Map
+	activeLocalTurns      sync.Map
+	cloudLocalQueueDrains sync.Map
+	acpAuthProbes         acpAuthProbeCache
+	antigravityAuth       atomic.Pointer[acpAuthTurn]
+	worktreePruneMu       sync.Mutex
+	assetKeyOnce          sync.Once
+	assetKey              []byte
+	sseKeepaliveInterval  time.Duration
 }
 
 type sourceQueueStatsReader interface {

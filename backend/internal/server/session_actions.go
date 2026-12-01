@@ -55,7 +55,7 @@ func (s *Server) handleCloudSessionAction(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusNotFound, fmt.Errorf("action %q is not supported for cloud threads", action))
 		return
 	}
-	updated, _, err := s.Cloud.UpdateUserState(r.Context(), session.ID, patch)
+	updated, _, err := s.Cloud.UpdateUserState(r.Context(), session.WorkspaceID, session.ID, patch)
 	if err != nil {
 		cloudapi.WriteError(w, err)
 		return

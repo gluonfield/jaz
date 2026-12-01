@@ -47,6 +47,30 @@ type SessionTranscriptReader interface {
 	HasAgentTranscript(id string) (bool, error)
 }
 
+type ThreadUserStatePatch struct {
+	Pinned                 *bool  `json:"pinned"`
+	Archived               *bool  `json:"archived"`
+	Unread                 *bool  `json:"unread"`
+	LastReadSeq            *int64 `json:"last_read_seq"`
+	PersonalSourcesEnabled *bool  `json:"personal_sources_enabled"`
+}
+
+type ThreadUserState struct {
+	ThreadID               string `json:"thread_id"`
+	UserID                 string `json:"user_id"`
+	Pinned                 bool   `json:"pinned"`
+	Archived               bool   `json:"archived"`
+	Unread                 bool   `json:"unread"`
+	LastReadSeq            int64  `json:"last_read_seq"`
+	PersonalSourcesEnabled bool   `json:"personal_sources_enabled"`
+}
+
+type ThreadMutations interface {
+	PatchThread(id string, title, spaceID *string) (Session, error)
+	DeleteThread(id string) error
+	PatchThreadUserState(id string, patch ThreadUserStatePatch) (ThreadUserState, error)
+}
+
 type MessageStore interface {
 	LoadMessages(id string) ([]provider.Message, error)
 	SaveMessages(id string, messages []provider.Message) error

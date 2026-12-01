@@ -2,7 +2,6 @@ package server
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"os"
@@ -12,46 +11,12 @@ import (
 
 	"github.com/wins/jaz/backend/internal/gitinfo"
 	"github.com/wins/jaz/backend/internal/pathsafe"
-	"github.com/wins/jaz/backend/internal/sessionview"
-	"github.com/wins/jaz/backend/internal/storage"
 )
 
 type filesystemDir struct {
 	Name string `json:"name"`
 	Path string `json:"path"`
 	Git  bool   `json:"git"`
-}
-
-func (s *Server) fileThreadInProject(w http.ResponseWriter, r *http.Request, session storage.Session) {
-	var req struct {
-		SpaceID *string `json:"space_id"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, err)
-		return
-	}
-	if req.SpaceID == nil {
-		writeError(w, http.StatusBadRequest, fmt.Errorf("project ID is required"))
-		return
-	}
-	id := strings.TrimSpace(*req.SpaceID)
-	if id != "" {
-		if _, err := s.Projects.Get(id); err != nil {
-			writeError(w, http.StatusBadRequest, err)
-			return
-		}
-	}
-	if err := s.Store.SetThreadSpace(session.ID, id); err != nil {
-		writeError(w, http.StatusInternalServerError, err)
-		return
-	}
-	session, err := s.Store.LoadSession(session.ID)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, err)
-		return
-	}
-	s.publishSessionChanged(session.ID)
-	writeJSON(w, http.StatusOK, sessionview.Public(session))
 }
 
 func (s *Server) handleListFilesystemDirs(w http.ResponseWriter, r *http.Request) {

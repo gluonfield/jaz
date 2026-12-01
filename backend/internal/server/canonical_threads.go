@@ -23,7 +23,10 @@ func (s *Server) mountCanonicalThreads(mux *http.ServeMux) {
 	mux.HandleFunc("GET /v1/threads/{id}", s.canonicalThread(func(w http.ResponseWriter, _ *http.Request, session storage.Session) {
 		writeJSON(w, http.StatusOK, sessionview.Public(session))
 	}))
-	mux.HandleFunc("PATCH /v1/threads/{id}", s.canonicalThread(s.fileThreadInProject))
+	mux.HandleFunc("PATCH /v1/threads/{id}", s.canonicalThread(s.patchCanonicalThread))
+	mux.HandleFunc("DELETE /v1/threads/{id}", s.canonicalThread(s.deleteCanonicalThread))
+	mux.HandleFunc("PUT /v1/threads/{id}/user-state", s.canonicalThread(s.patchCanonicalUserState))
+	mux.HandleFunc("POST /v1/threads/{id}/steer", s.canonicalThread(s.steerCanonicalThread))
 	mux.HandleFunc("GET /v1/threads/{id}/events", s.canonicalThread(s.streamCanonicalEvents))
 	mux.HandleFunc("GET /v1/threads/{id}/queue", s.canonicalThread(func(w http.ResponseWriter, _ *http.Request, session storage.Session) {
 		writeCanonicalQueue(w, session)
@@ -47,6 +50,7 @@ func (s *Server) canonicalThread(handle func(http.ResponseWriter, *http.Request,
 			return
 		}
 		if workspaceID != storage.LocalWorkspaceID {
+			r.Header.Set(cloud.WorkspaceHeader, workspaceID)
 			if s.forwardCanonicalThread(w, r, workspaceID) {
 				return
 			}
@@ -101,6 +105,31 @@ func (s *Server) cancelCloudThread(w http.ResponseWriter, r *http.Request, works
 
 func (s *Server) forwardCanonicalThread(w http.ResponseWriter, r *http.Request, workspace string) bool {
 	switch r.Pattern {
+	case "GET /v1/threads/{id}/queue", "POST /v1/threads/{id}/queue":
+		if s.serveModeBQueue(w, r, workspace) {
+			return true
+		}
+	case "POST /v1/threads/{id}/steer":
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))
+		if err != nil {
+			writeError(w, http.StatusBadRequest, err)
+			return true
+		}
+		if s.trySubmitModeBTurn(w, r, workspace, r.PathValue("id"), body) {
+			return true
+		}
+		if bridge, ok := s.Cloud.(interface {
+			SteerThread(context.Context, string, string, json.RawMessage) (json.RawMessage, int, error)
+		}); ok {
+			raw, status, err := bridge.SteerThread(r.Context(), workspace, r.PathValue("id"), body)
+			if err != nil {
+				cloud.WriteError(w, err)
+			} else {
+				cloud.WriteRawJSON(w, status, raw)
+			}
+			return true
+		}
+		r.Body = io.NopCloser(bytes.NewReader(body))
 	case "POST /v1/threads/{id}/turns":
 		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 12<<20))
 		if err != nil {
@@ -135,10 +164,10 @@ func (s *Server) forwardCanonicalThread(w http.ResponseWriter, r *http.Request, 
 		r.Body = io.NopCloser(bytes.NewReader(body))
 	case "PATCH /v1/threads/{id}":
 		if bridge, ok := s.Cloud.(interface {
-			UpdateThread(context.Context, string, json.RawMessage) (json.RawMessage, int, error)
+			UpdateThread(context.Context, string, string, json.RawMessage) (json.RawMessage, int, error)
 		}); ok {
 			cloud.Forward(w, r, func(ctx context.Context, id string, body json.RawMessage) (json.RawMessage, int, error) {
-				raw, status, err := bridge.UpdateThread(ctx, id, body)
+				raw, status, err := bridge.UpdateThread(ctx, workspace, id, body)
 				if err == nil {
 					err = s.refileCloudLocalRunner(workspace, id, body)
 				}
@@ -146,6 +175,21 @@ func (s *Server) forwardCanonicalThread(w http.ResponseWriter, r *http.Request, 
 			})
 			return true
 		}
+	case "DELETE /v1/threads/{id}":
+		if bridge, ok := s.Cloud.(interface {
+			DeleteThread(context.Context, string, string) (json.RawMessage, int, error)
+		}); ok {
+			raw, status, err := bridge.DeleteThread(r.Context(), workspace, r.PathValue("id"))
+			if err != nil {
+				cloud.WriteError(w, err)
+			} else {
+				cloud.WriteRawJSON(w, status, raw)
+			}
+			return true
+		}
+	case "PUT /v1/threads/{id}/user-state":
+		cloud.UpdateThreadUserState(w, r, workspace, s.Cloud.UpdateUserState)
+		return true
 	case "GET /v1/threads/{id}/events":
 		if proxy, ok := s.Cloud.(canonicalCloudProxy); ok {
 			return proxy.ProxyActiveWorkspaceSSE(w, r)

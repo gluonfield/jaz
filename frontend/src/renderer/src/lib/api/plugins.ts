@@ -203,13 +203,22 @@ export function refreshPluginSources(): Promise<PluginCatalog> {
 }
 
 export function openPluginView(session: string, input: { reference: string; file: string; name: string; title: string }): Promise<PluginView> {
-  return post<PluginView>(`/v1/sessions/${encodeURIComponent(session)}/plugin-views`, input)
+  return post<PluginView>(pluginViewsPath(session), input)
 }
+
+const pluginViewsPath = (session: string) => `/v1/threads/${encodeURIComponent(session)}/plugin-views`
+
+export const threadPluginViewsQuery = (session: string) => queryOptions({
+  queryKey: keys.threadPluginViews(session),
+  queryFn: async ({ signal }) =>
+    (await get<{ plugin_views: PluginView[] }>(pluginViewsPath(session), { signal })).plugin_views,
+  retry: false,
+})
 
 type ShownView = { reference: string; file: string }
 
 const viewStatePath = (session: string, view: ShownView) =>
-  `/v1/sessions/${session}/plugin-views/state?${new URLSearchParams(view)}`
+  `${pluginViewsPath(session)}/state?${new URLSearchParams(view)}`
 
 export const pluginViewStateQuery = (session: string, view: ShownView) => queryOptions({
   queryKey: keys.pluginViewState(session, view.reference, view.file),

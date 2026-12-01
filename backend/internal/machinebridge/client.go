@@ -41,6 +41,7 @@ type ClientConfig struct {
 	Dialer                 *websocket.Dialer
 	ExecLauncher           ExecLauncher
 	ExecLauncherFactory    func(*PolicyGuard) (ExecLauncher, error)
+	CallMCP                MCPCaller
 	AllowedTransferHosts   []string
 	AllowLoopbackTransfers bool
 	MaxConcurrency         int
@@ -142,12 +143,17 @@ func NewClient(cfg ClientConfig) (*Client, error) {
 		copied := *websocket.DefaultDialer
 		dialer = &copied
 	}
+	handler := NewHandler(guard, cfg.HTTPClient, execLauncher)
+	handler.callMCP = cfg.CallMCP
+	if cfg.CallMCP == nil {
+		cfg.Capabilities.LocalMCPs = nil
+	}
 	return &Client{
 		cfg:          cfg,
 		connectURL:   connectURL,
 		guard:        guard,
 		execLauncher: execLauncher,
-		handler:      NewHandler(guard, cfg.HTTPClient, execLauncher),
+		handler:      handler,
 		dialer:       dialer,
 	}, nil
 }

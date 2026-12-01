@@ -406,7 +406,11 @@ func (s *Store) UpdateCloudThreadUserState(ctx context.Context, accountID, id st
 	if patch.PersonalSourcesEnabled != nil {
 		th.PersonalSourcesEnabled = *patch.PersonalSourcesEnabled
 	}
-	if patch.Unread != nil {
+	if patch.LastReadSeq != nil && (patch.Unread == nil || !*patch.Unread) {
+		if *patch.LastReadSeq > 0 && *patch.LastReadSeq >= th.LastSeq {
+			th.Unread = false
+		}
+	} else if patch.Unread != nil {
 		th.Unread = *patch.Unread
 	}
 	if err := q.UpdateCloudThreadUserState(ctx, cloudmirror.UpdateCloudThreadUserStateParams{

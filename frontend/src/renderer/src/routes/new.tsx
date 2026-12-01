@@ -99,7 +99,8 @@ function NewSessionPage() {
   const effectiveLocation = cloud.active && canRunHere && selection ? selection : defaultLocation
   const targetIsCloud = effectiveLocation === 'cloud'
 
-  const voiceAvailable = useQuery({ ...voiceAvailableQuery, enabled: !cloudOnly && !cloud.active }).data
+  const voiceEnabled = cloud.active ? cloud.capabilities.voice === true : !cloudOnly
+  const voiceAvailable = useQuery({ ...voiceAvailableQuery, enabled: voiceEnabled }).data
   const projects = useQuery(projectsQuery)
   const selectedProject = spaceId ? projects.data?.find((item) => item.id === spaceId) : undefined
   const controls = useNewThreadControls(effectiveLocation, { preset: selectedProject?.default_model })
@@ -346,7 +347,7 @@ function NewSessionPage() {
         // them.
         fileRoot={cloud.active && !executionDirectory ? undefined : executionDirectory}
         onSend={handleStart}
-        onVoice={!targetIsCloud && !cloud.active && !readOnly && voiceAvailable ? () => void handleStart() : undefined}
+        onVoice={!readOnly && voiceEnabled && voiceAvailable ? () => void handleStart() : undefined}
       />
     </>
   )

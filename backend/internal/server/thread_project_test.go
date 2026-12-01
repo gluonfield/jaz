@@ -44,8 +44,8 @@ func TestThreadPatchFilesLocalThreadInProject(t *testing.T) {
 		handler.ServeHTTP(res, req)
 		return res
 	}
-	if res := send(`{"title":"x"}`); res.Code != http.StatusBadRequest {
-		t.Fatalf("patch without space_id status = %d, want 400", res.Code)
+	if res := send(`{}`); res.Code != http.StatusBadRequest {
+		t.Fatalf("empty patch status = %d, want 400", res.Code)
 	}
 	if res := send(`{"space_id":"prj_0000000000000000"}`); res.Code != http.StatusBadRequest {
 		t.Fatalf("patch to a missing project status = %d, want 400", res.Code)
@@ -88,7 +88,7 @@ type patchingCloudBridge struct {
 	id, body string
 }
 
-func (c *patchingCloudBridge) UpdateThread(_ context.Context, id string, body json.RawMessage) (json.RawMessage, int, error) {
+func (c *patchingCloudBridge) UpdateThread(_ context.Context, _, id string, body json.RawMessage) (json.RawMessage, int, error) {
 	c.id, c.body = id, string(body)
 	return json.RawMessage(`{"id":"cloud-1","space_id":"space-ops"}`), http.StatusOK, nil
 }

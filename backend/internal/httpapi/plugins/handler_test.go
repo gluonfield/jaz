@@ -174,11 +174,11 @@ func TestOpenViewKeepsTheSavedCallerPluginFileAndThread(t *testing.T) {
 	}
 	handler := NewViewHandler(plugins.NewViewService(sessions, presenter, packages, layout))
 	mux := http.NewServeMux()
-	mux.HandleFunc("POST /v1/sessions/{session}/plugin-views", handler.Open)
+	mux.HandleFunc("POST /v1/threads/{id}/plugin-views", handler.Open)
 	call := func(session, reference, file, name string) *httptest.ResponseRecorder {
 		body, _ := json.Marshal(map[string]string{"reference": reference, "file": file, "name": name, "title": "Quiz"})
 		response := httptest.NewRecorder()
-		mux.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/v1/sessions/"+session+"/plugin-views", bytes.NewReader(body)))
+		mux.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/v1/threads/"+session+"/plugin-views", bytes.NewReader(body)))
 		return response
 	}
 	for _, name := range []string{"other/quiz", "../quiz", `other\quiz`, "quiz.html", "/quiz"} {
@@ -238,11 +238,11 @@ func TestViewStateSupportsETagAndIfMatchConflict(t *testing.T) {
 	}
 	handler := NewViewHandler(plugins.NewViewService(sessions, presenter, plugins.New(layout).WithStateStore(sessions), layout))
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /v1/sessions/{session}/plugin-views/state", handler.State)
-	mux.HandleFunc("PUT /v1/sessions/{session}/plugin-views/state", handler.SaveState)
+	mux.HandleFunc("GET /v1/threads/{id}/plugin-views/state", handler.State)
+	mux.HandleFunc("PUT /v1/threads/{id}/plugin-views/state", handler.SaveState)
 	call := func(method, session, reference, file, body, ifMatch string) *httptest.ResponseRecorder {
 		response := httptest.NewRecorder()
-		target := "/v1/sessions/" + session + "/plugin-views/state?reference=" + url.QueryEscape(reference) + "&file=" + url.QueryEscape(file)
+		target := "/v1/threads/" + session + "/plugin-views/state?reference=" + url.QueryEscape(reference) + "&file=" + url.QueryEscape(file)
 		req := httptest.NewRequest(method, target, strings.NewReader(body))
 		if ifMatch != "" {
 			req.Header.Set("If-Match", ifMatch)

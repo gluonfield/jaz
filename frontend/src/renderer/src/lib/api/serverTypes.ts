@@ -10,6 +10,7 @@ export interface ServerCapabilities extends Capabilities {
   native_codex_exec_remote?: boolean
   spaces?: boolean
   cloud_environments?: boolean
+  thread_plugin_views?: boolean
   // Turns take a reply context, keep it on the message and show it to the agent.
   message_replies?: boolean
   // Messages take emoji reactions and carry them in history.

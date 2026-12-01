@@ -14,7 +14,6 @@ import (
 	"github.com/wins/jaz/backend/internal/cloudsync"
 	"github.com/wins/jaz/backend/internal/httpapi"
 	"github.com/wins/jaz/backend/internal/machinebridge"
-	"github.com/wins/jaz/backend/internal/storage"
 )
 
 const maxCloudJSONBodyBytes int64 = 4 << 20
@@ -240,45 +239,6 @@ func Forward(w http.ResponseWriter, r *http.Request, fn func(context.Context, st
 		return
 	}
 	forwardJSON(w, r, r.PathValue("id"), body, fn)
-}
-
-func (h *Handler) SteerThread(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		Text string `json:"text"`
-		Mode string `json:"mode"`
-	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxCloudJSONBodyBytes)).Decode(&body); err != nil {
-		httpapi.WriteError(w, http.StatusBadRequest, err)
-		return
-	}
-	raw, status, err := h.service.SteerThread(r.Context(), r.PathValue("id"), body.Text, body.Mode)
-	if err != nil {
-		WriteError(w, err)
-		return
-	}
-	WriteRawJSON(w, status, raw)
-}
-
-func (h *Handler) UpdateThreadUserState(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		Pinned                 *bool `json:"pinned"`
-		Archived               *bool `json:"archived"`
-		PersonalSourcesEnabled *bool `json:"personal_sources_enabled"`
-	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxCloudJSONBodyBytes)).Decode(&body); err != nil {
-		httpapi.WriteError(w, http.StatusBadRequest, err)
-		return
-	}
-	_, raw, err := h.service.UpdateUserState(r.Context(), r.PathValue("id"), storage.CloudThreadUserStatePatch{
-		Pinned:                 body.Pinned,
-		Archived:               body.Archived,
-		PersonalSourcesEnabled: body.PersonalSourcesEnabled,
-	})
-	if err != nil {
-		WriteError(w, err)
-		return
-	}
-	WriteRawJSON(w, http.StatusOK, raw)
 }
 
 func (h *Handler) PresignUpload(w http.ResponseWriter, r *http.Request) {

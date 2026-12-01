@@ -100,6 +100,13 @@ func TestCloudDesktopExecutionUsesCanonicalThreadAndTurn(t *testing.T) {
 			_ = json.NewDecoder(r.Body).Decode(&result)
 			reply <- result
 			writeJSON(w, http.StatusOK, map[string]any{"thread": map[string]any{"id": remoteThread, "run_id": "run-1", "status": "idle"}})
+		case nativePath + "/local-turns/edited/events":
+			writeJSON(w, http.StatusCreated, map[string]any{"last_seq": 5})
+		case nativePath + "/local-turns/edited/complete":
+			var result cloudsync.CompleteLocalTurnRequest
+			_ = json.NewDecoder(r.Body).Decode(&result)
+			reply <- result
+			writeJSON(w, http.StatusOK, map[string]any{"thread": map[string]any{"id": remoteThread, "run_id": "run-1", "status": "idle"}})
 		case nativePath + "/local-turns/fence/events":
 			fenceArrived <- struct{}{}
 			select {
@@ -217,7 +224,23 @@ func TestCloudDesktopExecutionUsesCanonicalThreadAndTurn(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("the native turn did not relay events")
 	}
-	request(http.MethodPost, nativePath+"/turns", `{"text":"overlap"}`, http.StatusConflict)
+	const followup = `{"text":"overlap","client_request_id":"followup"}`
+	var accepted struct {
+		Turn   cloudsync.LocalTurn `json:"turn"`
+		Queued bool                `json:"queued"`
+	}
+	out = request(http.MethodPost, nativePath+"/turns", followup, http.StatusAccepted)
+	if err := json.Unmarshal([]byte(out), &accepted); err != nil || !accepted.Queued || accepted.Turn.ThreadID != remoteThread {
+		t.Fatalf("follow-up admission = %s (%v)", out, err)
+	}
+	if out := request(http.MethodPost, nativePath+"/turns", followup, http.StatusOK); !strings.Contains(out, accepted.Turn.ID) {
+		t.Fatalf("follow-up replay = %s", out)
+	}
+	if out := request(http.MethodGet, nativePath+"/queue", "", http.StatusOK); !strings.Contains(out, accepted.Turn.ID) {
+		t.Fatalf("queued follow-up missing: %s", out)
+	}
+	edit, _ := json.Marshal(queueRequest{Op: "edit", ID: accepted.Turn.ID, Message: storage.QueuedMessage{Text: "edited"}})
+	request(http.MethodPost, nativePath+"/queue", string(edit), http.StatusOK)
 	request(http.MethodPost, nativePath+"/cancel", "", http.StatusOK)
 	if job, err := manager.Status(runner.ID); err != nil || job.State != acp.StateRunning || !manager.HasActiveTurn() {
 		t.Fatalf("cancellation for an earlier turn affected the active runner: %+v, %v", job, err)
@@ -227,6 +250,17 @@ func TestCloudDesktopExecutionUsesCanonicalThreadAndTurn(t *testing.T) {
 	case <-fixture.canceled:
 	case <-time.After(5 * time.Second):
 		t.Fatal("turn_fenced did not cancel the native run")
+	}
+	select {
+	case complete := <-reply:
+		if complete.Status != "completed" || complete.AssistantText != "Answer to edited" {
+			t.Fatalf("queued completion = %+v", complete)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("queued native turn did not complete in Cloud")
+	}
+	if response := request(http.MethodPost, nativePath+"/turns", followup, http.StatusOK); !strings.Contains(response, `"queued":false`) {
+		t.Fatalf("completed follow-up replay = %s", response)
 	}
 	deviceCreate, _ := json.Marshal(map[string]any{
 		"backend": "cloud", "space_id": "project-1", "model_profile_id": "fixture", "executor_target": "device:machine-1",

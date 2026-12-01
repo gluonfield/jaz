@@ -63,7 +63,7 @@ export const SETTINGS_SECTIONS: SettingsNavItem[] = [
   { id: 'cloud', label: 'Workspace', icon: Layers, group: 'workspace' },
   { id: 'admin', label: 'Admin', icon: ShieldCheck, group: 'workspace', wide: true, requiresCloudAdmin: true },
   { id: 'personalization', label: 'Personalization', icon: Sparkles, group: 'workspace', fullHeight: true },
-  { id: 'memory', label: 'Memory', icon: Brain, group: 'workspace', requiresLocal: true },
+  { id: 'memory', label: 'Memory', icon: Brain, group: 'workspace', requiresLocalOrCloud: true },
   { id: 'vault', label: 'Vault', icon: Lock, group: 'workspace', requiresLocalOrCloud: true },
   { id: 'agents', label: 'Agents (ACP)', icon: Bot, group: 'workspace', requiresLocalOrCloud: true },
   { id: 'plugins', label: 'Plugins', icon: Puzzle, group: 'workspace', wide: true },
@@ -75,7 +75,7 @@ export const SETTINGS_SECTIONS: SettingsNavItem[] = [
   { id: 'appearance', label: 'Appearance', icon: Palette, group: 'app' },
   { id: 'notifications', label: 'Notifications', icon: Bell, group: 'app' },
   { id: 'keyboard', label: 'Keyboard shortcuts', icon: Keyboard, group: 'app' },
-  { id: 'voice', label: 'Voice', icon: AudioLines, group: 'app', requiresLocal: true },
+  { id: 'voice', label: 'Voice', icon: AudioLines, group: 'app', requiresLocalOrCloud: true },
   { id: 'providers', label: 'Model Providers', icon: Boxes, group: 'app', requiresLocal: true },
   { id: 'browser', label: 'Browser', icon: Globe, group: 'app', requiresLocal: true },
   { id: 'computer', label: 'Computer Use', icon: MonitorSmartphone, group: 'app', requiresLocal: true },
@@ -107,7 +107,6 @@ export function visibleSettingsSections(
     if (item.requiresCloud && !hasCloud) return false
     if (item.requiresCloudAdmin && !cloudAdmin) return false
     if (item.requiresLocal && !localBackend) return false
-    if (item.id === 'memory' && hasCloud) return false
     if (item.requiresLocalOrCloud && !localBackend && !hasCloud) return false
     if (!import.meta.env?.DEV && !experimentalEnabled && item.experimental) return false
     return true

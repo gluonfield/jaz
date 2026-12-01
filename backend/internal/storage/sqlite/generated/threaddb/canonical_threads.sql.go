@@ -7,7 +7,29 @@ package threaddb
 
 import (
 	"context"
+	"database/sql"
 )
+
+const deleteThread = `-- name: DeleteThread :execrows
+DELETE FROM threads WHERE id = ?
+`
+
+func (q *Queries) DeleteThread(ctx context.Context, id string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteThread, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const detachThreadChildren = `-- name: DetachThreadChildren :exec
+UPDATE threads SET parent_id = NULL WHERE parent_id = ?
+`
+
+func (q *Queries) DetachThreadChildren(ctx context.Context, parentID sql.NullString) error {
+	_, err := q.db.ExecContext(ctx, detachThreadChildren, parentID)
+	return err
+}
 
 const getThreadCreationKey = `-- name: GetThreadCreationKey :one
 SELECT fingerprint, thread_id, opening_turn_id FROM thread_creation_keys
@@ -104,4 +126,64 @@ func (q *Queries) InsertThreadTurnReceipt(ctx context.Context, arg InsertThreadT
 		arg.CreatedAtMs,
 	)
 	return err
+}
+
+const patchLocalThreadUserState = `-- name: PatchLocalThreadUserState :one
+INSERT INTO local_thread_user_state(thread_id, last_read_seq, personal_sources_enabled)
+VALUES (?1, ?2, ?3)
+ON CONFLICT(thread_id) DO UPDATE SET
+  last_read_seq = MAX(local_thread_user_state.last_read_seq, excluded.last_read_seq),
+  personal_sources_enabled = COALESCE(excluded.personal_sources_enabled, local_thread_user_state.personal_sources_enabled)
+RETURNING last_read_seq, personal_sources_enabled
+`
+
+type PatchLocalThreadUserStateParams struct {
+	ID                     string        `json:"id"`
+	LastReadSeq            int64         `json:"last_read_seq"`
+	PersonalSourcesEnabled sql.NullInt64 `json:"personal_sources_enabled"`
+}
+
+type PatchLocalThreadUserStateRow struct {
+	LastReadSeq            int64         `json:"last_read_seq"`
+	PersonalSourcesEnabled sql.NullInt64 `json:"personal_sources_enabled"`
+}
+
+func (q *Queries) PatchLocalThreadUserState(ctx context.Context, arg PatchLocalThreadUserStateParams) (PatchLocalThreadUserStateRow, error) {
+	row := q.db.QueryRowContext(ctx, patchLocalThreadUserState, arg.ID, arg.LastReadSeq, arg.PersonalSourcesEnabled)
+	var i PatchLocalThreadUserStateRow
+	err := row.Scan(&i.LastReadSeq, &i.PersonalSourcesEnabled)
+	return i, err
+}
+
+const patchThread = `-- name: PatchThread :execrows
+UPDATE threads SET
+  title = COALESCE(?1, title),
+  manual_title = CASE WHEN ?1 IS NULL THEN manual_title ELSE 1 END,
+  space_id = CASE WHEN ?2 IS NULL THEN space_id ELSE NULLIF(?2, '') END
+WHERE id = ?3
+`
+
+type PatchThreadParams struct {
+	Title   sql.NullString `json:"title"`
+	SpaceID interface{}    `json:"space_id"`
+	ID      string         `json:"id"`
+}
+
+func (q *Queries) PatchThread(ctx context.Context, arg PatchThreadParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, patchThread, arg.Title, arg.SpaceID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const readHistoryHead = `-- name: ReadHistoryHead :one
+SELECT CAST(COALESCE((SELECT seq FROM thread_history_heads WHERE thread_id = ?1), 0) AS INTEGER)
+`
+
+func (q *Queries) ReadHistoryHead(ctx context.Context, id string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, readHistoryHead, id)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
 }

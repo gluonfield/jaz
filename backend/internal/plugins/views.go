@@ -38,6 +38,14 @@ func NewViewService(sessions storage.SessionOverviewReader, presenter ViewPresen
 	return &ViewService{plugins: plugins, sessions: sessions, presenter: presenter, states: layout.ViewStates}
 }
 
+func (s *ViewService) List(ctx context.Context, session string) ([]sessionevents.PluginView, error) {
+	thread, err := s.sessions.LoadSessionOverview(ctx, session)
+	if err != nil {
+		return nil, err
+	}
+	return sessionevents.LatestPluginViews(thread.PresentationEvents), nil
+}
+
 func (s *ViewService) Open(ctx context.Context, session string, request ViewRequest) (sessionevents.PluginView, error) {
 	request.Name = strings.TrimSpace(request.Name)
 	request.Title = strings.TrimSpace(request.Title)

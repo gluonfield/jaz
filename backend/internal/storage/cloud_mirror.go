@@ -244,12 +244,7 @@ type CloudUsageEvent struct {
 	CreatedAt         time.Time `json:"created_at"`
 }
 
-type CloudThreadUserStatePatch struct {
-	Pinned                 *bool
-	Archived               *bool
-	PersonalSourcesEnabled *bool
-	Unread                 *bool
-}
+type CloudThreadUserStatePatch = ThreadUserStatePatch
 
 type CloudWorkspaceChange struct {
 	ActiveID  string

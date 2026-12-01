@@ -54,7 +54,7 @@ func (r CreateRequest) CloudThread(workspace string) cloudsync.CreateThreadReque
 	}
 }
 
-type InlineImage = cloudsync.LocalTurnImage
+type InlineImage = storage.InlineImage
 
 type ThreadPrompt struct {
 	Text           string                   `json:"text"`

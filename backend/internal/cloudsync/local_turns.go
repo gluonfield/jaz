@@ -13,27 +13,15 @@ import (
 
 var ErrTurnFenced = errors.New("local turn is no longer active")
 
-type LocalTurnImage struct {
-	MediaType string `json:"media_type,omitempty"`
-	Base64    []byte `json:"base64,omitempty"`
-}
-
-type LocalTurnUpload struct {
-	ID  string `json:"id"`
-	URI string `json:"uri,omitempty"`
-}
-
 type StartLocalTurnRequest struct {
 	ClientRequestID string                   `json:"client_request_id,omitempty"`
 	Text            string                   `json:"text"`
-	Images          []LocalTurnImage         `json:"images,omitempty"`
-	Uploads         []LocalTurnUpload        `json:"uploads,omitempty"`
 	Contexts        []storage.MessageContext `json:"contexts,omitempty"`
-	ExecutorTarget  string                   `json:"executor_target,omitempty"`
-	DeviceID        string                   `json:"device_id,omitempty"`
-	Agent           string                   `json:"agent,omitempty"`
-	Model           string                   `json:"model,omitempty"`
-	ReasoningEffort string                   `json:"reasoning_effort,omitempty"`
+	storage.CloudLocalPrompt
+	Agent           string `json:"agent,omitempty"`
+	Model           string `json:"model,omitempty"`
+	ReasoningEffort string `json:"reasoning_effort,omitempty"`
+	PlanRequested   bool   `json:"plan_requested,omitempty"`
 }
 
 type LocalTurn struct {
@@ -124,7 +112,7 @@ func postLocalTurn[T any](ctx context.Context, s *Service, ref LocalTurnRef, ope
 func (s *Service) StartLocalTurn(ctx context.Context, workspace, threadID string, req StartLocalTurnRequest) (StartLocalTurnResponse, int, error) {
 	// The Cloud authorizes uploads by ID. Only the Desktop consumes their URIs.
 	if len(req.Uploads) > 0 {
-		uploads := make([]LocalTurnUpload, len(req.Uploads))
+		uploads := make([]storage.CloudTurnUpload, len(req.Uploads))
 		for i, upload := range req.Uploads {
 			uploads[i].ID = upload.ID
 		}

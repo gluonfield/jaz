@@ -67,6 +67,9 @@ export function useSessionEvents(
     }
     const stop = openSessionEvents(sessionId, readCursor(), (event: SessionEvent) => {
       notify(event)
+      if (event.artifact?.kind === 'plugin-view') {
+        void queryClient.invalidateQueries({ queryKey: keys.threadPluginViews(sessionId) })
+      }
       overviewChanged ||= ['agent_session', 'agent_task', 'provider_subagent'].includes(event.type) || event.artifact?.kind === 'plugin-view'
       // 'assistant' and user/session lifecycle events are refresh signals, not transcript rows.
       if (event.type === 'queue_updated' || event.type === 'turn_queued' || event.type === 'turn.queued') {

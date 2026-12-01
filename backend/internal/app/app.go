@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -242,6 +243,7 @@ func NewPromptBuilder(store *sqlitestore.Store, inst instructions.Store, cloud *
 type machineBridgeDeps struct {
 	fx.In
 
+	Lifecycle fx.Lifecycle
 	Config    Config
 	Store     *sqlitestore.Store
 	Workspace Workspace          `optional:"true"`
@@ -262,6 +264,11 @@ func NewMachineBridge(deps machineBridgeDeps) machineBridgeOut {
 		return machineBridgeOut{}
 	}
 	sup := NewMachineBridgeSupervisor(deps.Cloud, deps.Store, string(deps.Workspace), deps.Logger)
+	localMCP := mcpruntime.NewManager(deps.Store, deps.Store, tools.NewRegistry(), deps.Logger)
+	sup.callMCP = func(ctx context.Context, serverID, tool string, args json.RawMessage) (any, error) {
+		return localMCP.CallDeviceTool(ctx, serverID, tool, args)
+	}
+	deps.Lifecycle.Append(fx.StopHook(localMCP.Close))
 	return machineBridgeOut{
 		Supervisor:        sup,
 		Controller:        sup,

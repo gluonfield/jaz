@@ -3,10 +3,12 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
 	"path"
+	"slices"
 	"strings"
 	"time"
 
@@ -123,12 +125,12 @@ func (s *Server) createModeBCloudThread(w http.ResponseWriter, r *http.Request, 
 	}
 	if req.InitialMessage != nil {
 		turnResp, _, err := s.startCloudLocalTurn(r.Context(), bridge, workspace, id, runner, cloudsync.StartLocalTurnRequest{
-			ClientRequestID: firstNonEmpty(optionalRequestID(req.ClientMessageID), optionalRequestID(req.IdempotencyKey)),
-			Text:            req.InitialMessage.Text,
-			Images:          req.InitialMessage.Images,
-			Contexts:        req.InitialMessage.Contexts,
-			ExecutorTarget:  input.ExecutorTarget,
-		}, req.InitialMessage.PlanRequested, req.InitialMessage.GoalRequested)
+			ClientRequestID:  firstNonEmpty(optionalRequestID(req.ClientMessageID), optionalRequestID(req.IdempotencyKey)),
+			Text:             req.InitialMessage.Text,
+			Contexts:         req.InitialMessage.Contexts,
+			CloudLocalPrompt: storage.CloudLocalPrompt{Images: req.InitialMessage.Images, ExecutorTarget: input.ExecutorTarget},
+			PlanRequested:    req.InitialMessage.PlanRequested,
+		}, req.InitialMessage.GoalRequested)
 		if err != nil {
 			cloudapi.WriteError(w, err)
 			return
@@ -204,9 +206,9 @@ func (s *Server) trySubmitModeBTurn(w http.ResponseWriter, r *http.Request, work
 		ExecutionMode  string `json:"execution_mode"`
 		ModelProfileID string `json:"model_profile_id"`
 		MachineID      string `json:"machine_id"`
-		PlanRequested  bool   `json:"plan_requested"`
 		GoalRequested  bool   `json:"goal_requested"`
 		RequireSandbox bool   `json:"require_sandbox"`
+		Mode           string `json:"mode"`
 	}
 	if json.Unmarshal(raw, &req) != nil {
 		return false
@@ -239,7 +241,86 @@ func (s *Server) trySubmitModeBTurn(w http.ResponseWriter, r *http.Request, work
 	}
 	req.ExecutorTarget = firstNonEmpty(req.ExecutorTarget, req.MachineID)
 	req.ClientRequestID = strings.TrimSpace(req.ClientRequestID)
-	turnResp, status, err := s.startCloudLocalTurn(r.Context(), bridge, workspace, cloudThreadID, runner, req.StartLocalTurnRequest, req.PlanRequested, req.GoalRequested)
+	req.Text = strings.TrimSpace(req.Text)
+	if req.Text == "" && !req.CloudLocalPrompt.HasMedia() {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("text, images, or uploads are required"))
+		return true
+	}
+	for _, image := range req.Images {
+		if inlineImageContentType(image) == "" {
+			writeError(w, http.StatusBadRequest, fmt.Errorf("inline images require base64-encoded image data"))
+			return true
+		}
+	}
+	active, running := s.activeLocalTurns.Load(cloudLocalKey(workspace, cloudThreadID))
+	if r.Pattern == "POST /v1/threads/{id}/steer" {
+		req.Mode = strings.ToLower(strings.TrimSpace(req.Mode))
+		switch req.Mode {
+		case "", "steer", "queue", "interrupt":
+		default:
+			writeError(w, http.StatusBadRequest, fmt.Errorf("mode must be steer, queue, or interrupt"))
+			return true
+		}
+		if running && (req.Mode == "" || req.Mode == "steer") {
+			if _, err := s.ACP.Steer(r.Context(), acp.SteerRequest{Session: runner.ID, Message: req.Text, Contexts: req.Contexts, FromUser: true}); err != nil {
+				writeError(w, http.StatusConflict, err)
+			} else {
+				writeJSON(w, http.StatusAccepted, map[string]any{"mode": "steer", "action": "steered", "queued": false})
+			}
+			return true
+		}
+	}
+	store, ok := s.Store.(storage.ThreadTurnQueue)
+	if !ok {
+		writeError(w, http.StatusServiceUnavailable, errors.New("canonical turn storage is unavailable"))
+		return true
+	}
+	_, hadReceipt, err := store.LoadTurnReceipt(runner.ID, req.ClientRequestID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return true
+	}
+	replayingActive := running && req.ClientRequestID != "" && req.ClientRequestID == active.(*activeCloudLocalTurn).requestID
+	if hadReceipt || (!replayingActive && (running || slices.ContainsFunc(runner.QueuedMessages, isCloudLocalMessage))) {
+		message := storage.QueuedMessage{
+			Text: req.Text, Contexts: req.Contexts, ClientRequestID: req.ClientRequestID,
+			CloudLocal: &req.CloudLocalPrompt, PlanRequested: req.PlanRequested, GoalRequested: req.GoalRequested,
+		}
+		interrupt := running && req.Mode == "interrupt"
+		accepted, err := s.admitCanonicalTurn(store, runner.ID, message, message, nil, interrupt)
+		switch {
+		case errors.Is(err, errCloudLocalQueueFull):
+			writeError(w, http.StatusTooManyRequests, err)
+			return true
+		case errors.Is(err, storage.ErrTurnRequestConflict), errors.Is(err, storage.ErrQueueChanged):
+			writeError(w, http.StatusConflict, err)
+			return true
+		case err != nil:
+			writeQueueError(w, err)
+			return true
+		}
+		if interrupt && !accepted.replayed {
+			active.(*activeCloudLocalTurn).admission()
+			_, _ = s.ACP.Cancel(r.Context(), runner.ID)
+		}
+		s.kickCloudLocalQueue(bridge, workspace, cloudThreadID, runner.ID)
+		status, state := http.StatusAccepted, "queued"
+		waiting := slices.ContainsFunc(accepted.session.QueuedMessages, func(message storage.QueuedMessage) bool {
+			return message.ID == accepted.message.ID
+		})
+		if accepted.replayed {
+			status = http.StatusOK
+			if !waiting {
+				state = "submitted"
+			}
+		}
+		writeJSON(w, status, map[string]any{
+			"turn":     queueTurn(storage.Session{ID: cloudThreadID}, accepted.message, state),
+			"replayed": accepted.replayed, "queued": waiting,
+		})
+		return true
+	}
+	turnResp, status, err := s.startCloudLocalTurn(r.Context(), bridge, workspace, cloudThreadID, runner, req.StartLocalTurnRequest, req.GoalRequested)
 	if err != nil {
 		cloudapi.WriteError(w, err)
 		return true
@@ -258,7 +339,7 @@ func (s *Server) startCloudLocalTurn(
 	workspace, threadID string,
 	runner storage.Session,
 	req cloudsync.StartLocalTurnRequest,
-	plan, goal bool,
+	goal bool,
 ) (cloudsync.StartLocalTurnResponse, int, error) {
 	key := cloudLocalKey(workspace, threadID)
 	if running, ok := s.activeLocalTurns.Load(key); ok {
@@ -281,8 +362,11 @@ func (s *Server) startCloudLocalTurn(
 		cursor = events[len(events)-1].Seq
 	}
 	started, status, err := bridge.StartLocalTurn(ctx, workspace, threadID, req)
-	if err != nil || started.Replayed {
-		return started, status, err
+	if err != nil {
+		return cloudsync.StartLocalTurnResponse{}, status, err
+	}
+	if started.Replayed {
+		return started, status, nil
 	}
 	admitCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Minute)
 	defer cancel()
@@ -297,6 +381,10 @@ func (s *Server) startCloudLocalTurn(
 		Events: s.Store, Bus: s.Events, Cloud: bridge, Log: s.logger(),
 		Cancel: func() {
 			_, _ = s.ACP.Cancel(context.Background(), runner.ID)
+			select {
+			case <-active.finished:
+			case <-time.After(5 * time.Second):
+			}
 		},
 	}
 	staged, err := s.stageCloudLocalInputs(admitCtx, bridge, workspace, runner.ID, started.RunID, req.Images, req.Uploads)
@@ -306,23 +394,25 @@ func (s *Server) startCloudLocalTurn(
 	if err == nil {
 		_, err = s.ACP.Send(admitCtx, acp.SendRequest{
 			Session: runner.ID, Message: req.Text, Contexts: req.Contexts, Attachments: staged,
-			PlanRequested: plan, GoalRequested: goal, FromUser: true, Completion: acp.CompletionAsync,
+			PlanRequested: req.PlanRequested, GoalRequested: goal, FromUser: true, Completion: acp.CompletionAsync,
 		})
 	}
 	if err != nil {
 		removeStagedAttachments(staged)
 		relay.Complete(cloudsync.CompleteLocalTurnRequest{Status: "failed", ErrorMessage: err.Error()})
 		s.activeLocalTurns.CompareAndDelete(key, active)
-		return cloudsync.StartLocalTurnResponse{}, 0, err
+		return started, status, err
 	}
 	go func() {
-		defer s.activeLocalTurns.CompareAndDelete(key, active)
 		relay.Run()
+		defer s.lockSession("cloud-local:" + threadID)()
+		s.activeLocalTurns.CompareAndDelete(key, active)
+		s.kickCloudLocalQueue(bridge, workspace, threadID, runner.ID)
 	}()
 	return started, status, nil
 }
 
-func (s *Server) stageCloudLocalInputs(ctx context.Context, bridge cloudLocalTurnBridge, workspace, runnerID, runID string, images []sessionsapi.InlineImage, uploads []cloudsync.LocalTurnUpload) ([]storage.Attachment, error) {
+func (s *Server) stageCloudLocalInputs(ctx context.Context, bridge cloudLocalTurnBridge, workspace, runnerID, runID string, images []sessionsapi.InlineImage, uploads []storage.CloudTurnUpload) ([]storage.Attachment, error) {
 	for _, image := range images {
 		if inlineImageContentType(image) == "" {
 			return nil, fmt.Errorf("inline images require base64-encoded image data")
