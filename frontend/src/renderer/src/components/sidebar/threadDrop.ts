@@ -11,7 +11,7 @@ import type { SessionProjectGroup } from './sidebarSessionModel'
 export const THREAD_DRAG_TYPE = 'application/x-jaz-thread'
 
 type ThreadDrag = { session: Session; from?: string }
-type DropGroup = Pick<SessionProjectGroup, 'key' | 'kind'>
+type DropGroup = Pick<SessionProjectGroup, 'key' | 'project'>
 export type ThreadMove = { session: Session; spaceId: string }
 
 // A window has one drag at a time; dragover can read only its types, so the
@@ -31,8 +31,8 @@ export function endThreadDrag(): void {
 
 function accepts(group: DropGroup, event: DragEvent): ThreadDrag | null {
   if (!dragged || !event.dataTransfer.types.includes(THREAD_DRAG_TYPE)) return null
-  if (group.key === dragged.from || group.key === dragged.session.space_id) return null
-  return group.kind === (dragged.session.backend === 'cloud' ? 'cloud' : 'local') ? dragged : null
+  if (!group.project || group.key === dragged.from || group.key === dragged.session.space_id) return null
+  return dragged
 }
 
 export function threadDropHandlers(group: DropGroup, setOver: (over: boolean) => void, move: (move: ThreadMove) => void) {

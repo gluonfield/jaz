@@ -4,25 +4,18 @@ import { useRef, useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
 import { Modal } from '@/components/ui/Modal'
-import { addProject, createFilesystemDir, listFilesystemDirs, type Project } from '@/lib/api/sessions'
+import { createFilesystemDir, listFilesystemDirs } from '@/lib/api/sessions'
 import { keys } from '@/lib/query/keys'
 
-export function CreateProjectDialog({
+// Browses folders on the machine running the Jaz backend and picks one.
+export function FolderBrowserDialog({
   initialPath = '',
-  title = 'New project',
-  submitLabel = 'Create project',
-  subtitle = 'Jaz server',
-  onSubmit,
+  onChoose,
   onClose,
-  onCreated,
 }: {
   initialPath?: string
-  title?: string
-  submitLabel?: string
-  subtitle?: string
-  onSubmit?: (path: string) => Promise<Project>
+  onChoose: (path: string) => unknown
   onClose: () => void
-  onCreated: (project: Project) => void
 }) {
   const queryClient = useQueryClient()
   const pathRef = useRef<HTMLInputElement>(null)
@@ -36,11 +29,10 @@ export function CreateProjectDialog({
     retry: false,
   })
   const add = useMutation({
-    mutationFn: (path: string) => (onSubmit ? onSubmit(path) : addProject(path)),
-    onSuccess: (project) => {
-      if (!onSubmit) queryClient.invalidateQueries({ queryKey: keys.projects })
-      onCreated(project)
+    mutationFn: async (path: string) => {
+      await onChoose(path)
     },
+    onSuccess: onClose,
   })
   const createFolder = useMutation({
     mutationFn: ({ parent, name }: { parent: string; name: string }) => createFilesystemDir(parent, name),
@@ -73,7 +65,7 @@ export function CreateProjectDialog({
     <Modal
       open
       chromeless
-      title={title}
+      title="Choose folder"
       size="md"
       className="h-[440px]"
       onClose={() => {
@@ -82,8 +74,8 @@ export function CreateProjectDialog({
     >
       <div className="flex h-full flex-col">
         <header className="shrink-0 px-5 py-4 pr-14">
-          <h2 className="text-sm font-semibold text-ink">{title}</h2>
-          <p className="mt-0.5 text-[11px] text-ink-3">{subtitle}</p>
+          <h2 className="text-sm font-semibold text-ink">Choose folder</h2>
+          <p className="mt-0.5 text-[11px] text-ink-3">This device</p>
         </header>
         <fieldset disabled={busy} className="flex min-h-0 min-w-0 flex-1 flex-col">
           <form
@@ -108,7 +100,7 @@ export function CreateProjectDialog({
             </Button>
             <input
               ref={pathRef}
-              aria-label="Project directory"
+              aria-label="Folder path"
               className="h-8 min-w-0 flex-1 rounded-[6px] bg-bg px-2 font-mono text-[11px] text-ink-2 outline-none ring-1 ring-border transition-[box-shadow] duration-150 focus:ring-primary/60"
               value={pathInput ?? currentPath}
               placeholder="Directory path"
@@ -202,7 +194,7 @@ export function CreateProjectDialog({
               disabled={!canChoose || folderName !== null}
               onClick={() => add.mutate(currentPath)}
             >
-              {add.isPending ? (onSubmit ? 'Saving…' : 'Creating…') : submitLabel}
+              {add.isPending ? 'Saving…' : 'Use folder'}
             </Button>
           </div>
         </footer>

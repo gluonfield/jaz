@@ -21,6 +21,18 @@ func WorkspaceID(ctx context.Context) string {
 	return id
 }
 
+type spaceIDKey struct{}
+
+// WithSpaceID names the project a session's thread is filed in.
+func WithSpaceID(ctx context.Context, spaceID string) context.Context {
+	return context.WithValue(ctx, spaceIDKey{}, spaceID)
+}
+
+func SpaceID(ctx context.Context) string {
+	id, _ := ctx.Value(spaceIDKey{}).(string)
+	return id
+}
+
 func WithSourceType(ctx context.Context, sourceType string) context.Context {
 	return context.WithValue(ctx, sourceTypeKey{}, sourceType)
 }

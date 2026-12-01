@@ -49,6 +49,10 @@ func (m *Manager) CreateThread(ctx context.Context, req SpawnRequest, creation s
 		session.RuntimeRef.ProjectPath = project
 		return nil
 	})
+	if err == nil && !result.Replayed && req.SpaceID != "" {
+		err = m.store.SetThreadSpace(result.Session.ID, req.SpaceID)
+		result.Session.SpaceID = req.SpaceID
+	}
 	if err == nil && !result.Replayed {
 		m.publishSessionChanged(result.Session.ID)
 	}

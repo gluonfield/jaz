@@ -193,7 +193,7 @@ func (s *Service) syncInstructions(ctx context.Context, gen uint64, acc storage.
 		{"user", acc.UserID, "short_term"},
 	}
 	for _, sp := range spaces {
-		targets = append(targets, target{"space", sp.ID, "agents"})
+		targets = append(targets, target{"space", sp.ID, "agents"}, target{"space", sp.ID, "short_term"})
 	}
 	sem := make(chan struct{}, 6)
 	var wg sync.WaitGroup
@@ -210,7 +210,12 @@ func (s *Service) syncInstructions(ctx context.Context, gen uint64, acc storage.
 			case <-ctx.Done():
 				return
 			}
-			doc, err := s.clientFor(acc.ID).getInstruction(ctx, acc.BaseURL, s.latestToken(acc), t.scope, t.scopeID, t.kind)
+			client := s.clientFor(acc.ID)
+			fetch := client.getInstruction
+			if t.scope == "space" && t.kind == "short_term" {
+				fetch = client.getSpaceMemory
+			}
+			doc, err := fetch(ctx, acc.BaseURL, s.latestToken(acc), t.scope, t.scopeID, t.kind)
 			if err != nil || !s.isGeneration(gen) {
 				return
 			}

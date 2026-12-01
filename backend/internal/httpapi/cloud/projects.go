@@ -2,7 +2,6 @@ package cloud
 
 import (
 	"encoding/json"
-	"io"
 	"net/http"
 
 	"github.com/wins/jaz/backend/internal/cloudsync"
@@ -40,26 +39,6 @@ func (h *ProjectsHandler) ProxyFileContent(w http.ResponseWriter, r *http.Reques
 	if !h.service.ProxyProjectFileContent(w, r) {
 		WriteError(w, cloudsync.ErrNotConnected)
 	}
-}
-
-func (h *ProjectsHandler) ProxySpaceSourceContent(w http.ResponseWriter, r *http.Request) {
-	resp, err := h.service.OpenSpaceSourceContent(r.Context(), r.PathValue("id"), r.PathValue("source_id"))
-	if err != nil {
-		WriteError(w, err)
-		return
-	}
-	defer resp.Body.Close()
-	for _, header := range []string{"Content-Type", "Content-Disposition", "Content-Length", "ETag"} {
-		if v := resp.Header.Get(header); v != "" {
-			w.Header().Set(header, v)
-		}
-	}
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Referrer-Policy", "no-referrer")
-	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
-	w.WriteHeader(resp.StatusCode)
-	_, _ = io.Copy(w, resp.Body)
 }
 
 func (h *ProjectsHandler) DeleteThread(w http.ResponseWriter, r *http.Request) {

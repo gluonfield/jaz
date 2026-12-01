@@ -17,7 +17,6 @@ const bundle = await build({
           `export * from ${JSON.stringify(new URL('./cloudGitHub.ts', import.meta.url).pathname)}`,
           `export * from ${JSON.stringify(new URL('./cloudThreadRepos.ts', import.meta.url).pathname)}`,
           `export * from ${JSON.stringify(new URL('./threadRepo.ts', import.meta.url).pathname)}`,
-          `export * from ${JSON.stringify(new URL('./cloudSpaces.ts', import.meta.url).pathname)}`,
           `export * from ${JSON.stringify(new URL('./cloudThreads.ts', import.meta.url).pathname)}`,
           `export * from ${JSON.stringify(new URL('./sessions.ts', import.meta.url).pathname)}`,
           `export * from ${JSON.stringify(new URL('./client.ts', import.meta.url).pathname)}`,
@@ -207,7 +206,7 @@ test('GitHub repo and branch listing expose reconnect on 428 and push preserves 
   })
 })
 
-test('thread repo endpoints, compare-URL PR fallback, space defaults, and thread git_repo forward exact payloads', async () => {
+test('thread repo endpoints, compare-URL PR fallback, and thread git_repo forward exact payloads', async () => {
   const api = setupCloudApi()
   const calls = []
   replace('fetch', async (url, init) => {
@@ -220,14 +219,6 @@ test('thread repo endpoints, compare-URL PR fallback, space defaults, and thread
         connect_required: true,
         connect_link: 'jaz://plugin/github/connect',
         compare_url: 'https://github.com/acme/app/compare/main...jaz%2Ffix?expand=1&title=Fix',
-      })
-    }
-    if (String(url).endsWith('/v1/spaces')) {
-      return Response.json({
-        id: 'sp_1',
-        name: 'Core',
-        default_git_repo: body.default_git_repo,
-        default_git_branch: body.default_git_branch,
       })
     }
     if (String(url).endsWith('/v1/threads')) {
@@ -263,14 +254,6 @@ test('thread repo endpoints, compare-URL PR fallback, space defaults, and thread
   }, undefined, 'acme/app', true))
   expect(diff.previews).toHaveLength(1)
   expect(calls.at(-1)?.url).toBe('https://cloud.jaz.example/v1/threads/th_1/repo/diff?repo=acme%2Fapp&path=src%2Fa.ts')
-
-  const space = await api.createSpace({
-    name: 'Core',
-    default_git_repo: 'acme/app',
-    default_git_branch: 'main',
-  })
-  expect(space.default_git_repo).toBe('acme/app')
-  expect(space.default_git_branch).toBe('main')
 
   const session = await api.createSession({
     title: 'Bugfix',

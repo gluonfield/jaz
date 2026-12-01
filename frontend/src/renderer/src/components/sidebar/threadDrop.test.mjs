@@ -40,10 +40,11 @@ afterAll(() => {
   }
 })
 
-const PROJECT = { path: '/work/jaz', name: 'jaz' }
+const PROJECT = { id: 'prj_jaz', name: 'jaz' }
 const SPACE = { id: 'space-ops', name: 'Ops', visibility: 'team' }
-const localGroup = { key: PROJECT.path, kind: 'local' }
-const cloudGroup = { key: SPACE.id, kind: 'cloud' }
+const localGroup = { key: PROJECT.id, project: PROJECT }
+const cloudGroup = { key: SPACE.id, project: SPACE }
+const dateBucket = { key: 'date:today' }
 
 function thread(id, overrides = {}) {
   return { id, status: 'idle', updated_at: '2026-11-30T05:00:00Z', last_attention_at: '2026-11-30T05:00:00Z', ...overrides }
@@ -101,7 +102,7 @@ function sidebar(sessions) {
   client.setQueryData(keys.sidebarSessions, sessions)
   const errors = []
   const move = (input) => new MutationObserver(client, drop.moveThreadMutation(client, (message) => errors.push(message))).mutate(input)
-  const groupOf = (id) => sections(client.getQueryData(keys.sidebarSessions), [PROJECT], { spaces: [SPACE] })
+  const groupOf = (id) => sections(client.getQueryData(keys.sidebarSessions), { projects: [PROJECT, SPACE] })
     .groups.find((group) => group.items.some((item) => item.session.id === id))?.key
   return { client, move, groupOf, errors }
 }
@@ -116,7 +117,7 @@ describe('thread drop targets', () => {
     local.handlers.onDragOver(event)
     expect([event.prevented, event.dataTransfer.dropEffect, local.states]).toEqual([true, 'move', [true]])
 
-    for (const [group, eventTypes] of [[cloudGroup, types], [localGroup, ['Files']]]) {
+    for (const [group, eventTypes] of [[dateBucket, types], [localGroup, ['Files']]]) {
       const target = overTarget(group)
       const other = dragEvent({ types: eventTypes })
       target.handlers.onDragOver(other)
@@ -136,7 +137,7 @@ describe('thread drop targets', () => {
   })
 
   test('does not offer the Project a thread already sits in', () => {
-    const types = startDrag(thread('local-1'), PROJECT.path)
+    const types = startDrag(thread('local-1'), PROJECT.id)
     const own = overTarget(localGroup)
     own.handlers.onDragOver(dragEvent({ types }))
     expect(own.states).toEqual([])
@@ -171,19 +172,19 @@ describe('thread drop targets', () => {
   test('shows the move at once and puts the thread back when the server refuses it', async () => {
     let refuse
     const requests = serve(() => new Promise((resolve) => {
-      refuse = () => resolve(json(400, { error: 'project is not saved: /work/jaz' }))
+      refuse = () => resolve(json(400, { error: 'project not found' }))
     }))
     const session = thread('local-1', { runtime_ref: { type: 'acp', cwd: '/work/default' } })
     const { move, groupOf, errors } = sidebar([session])
 
-    const pending = move({ session, spaceId: PROJECT.path })
+    const pending = move({ session, spaceId: PROJECT.id })
     for (let i = 0; i < 20 && !refuse; i += 1) await Promise.resolve()
-    expect(groupOf(session.id)).toBe(PROJECT.path)
+    expect(groupOf(session.id)).toBe(PROJECT.id)
 
     refuse()
     await expect(pending).rejects.toThrow()
     expect(requests).toHaveLength(1)
     expect(groupOf(session.id)).toBeUndefined()
-    expect(errors).toEqual(['project is not saved: /work/jaz'])
+    expect(errors).toEqual(['project not found'])
   })
 })

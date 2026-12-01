@@ -12,6 +12,8 @@ import (
 
 	"github.com/wins/jaz/backend/internal/acp"
 	sessionsapi "github.com/wins/jaz/backend/internal/httpapi/sessions"
+	"github.com/wins/jaz/backend/internal/projects"
+	"github.com/wins/jaz/backend/internal/runtimefiles"
 	"github.com/wins/jaz/backend/internal/sessionevents"
 	"github.com/wins/jaz/backend/internal/sessionlock"
 	"github.com/wins/jaz/backend/internal/storage"
@@ -116,7 +118,7 @@ func TestCanonicalOpeningTurnIsAtomicAndReplayable(t *testing.T) {
 		Agents: map[string]acp.AgentConfig{acp.AgentClaude: {Command: "/bin/sh", Args: []string{"-c", "cat >/dev/null"}, Model: "opus"}},
 	}, nil)
 	defer manager.Close()
-	handler := (&Server{Store: store, ACP: manager, Locks: sessionlock.New()}).Handler()
+	handler := (&Server{Store: store, ACP: manager, Projects: projects.New(runtimefiles.New(t.TempDir()), store), Locks: sessionlock.New()}).Handler()
 	const body = `{"agent":"claude","title":"Start here","idempotency_key":"creation","client_message_id":"msg01","initial_message":{"text":"Open this conversation"}}`
 	type receipt struct {
 		ID      string `json:"id"`

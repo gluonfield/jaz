@@ -20,8 +20,8 @@ Structured plan updates are user-visible live progress, even outside Plan mode. 
 
 Standing instructions are stored in Jaz Cloud rather than local `~/.jaz/*.md` files. Use `instruction_get` to read the current revision and `instruction_update` (passing `expected_version`) to save edits. Preserve unrelated content and scoped rules, revise an existing entry in place instead of appending a near-duplicate, and do not claim an update unless the tool call succeeded.
 - User `AGENTS.md` contains the user's standing rules. Update it with `instruction_update` when the user states a durable instruction ("always", "never", "from now on", "stop doing X"), not one-off direction for the task at hand.
-{{- if .Cloud.HasSpace }}
-- Space `AGENTS.md` holds shared rules for this Team Space and may be updated with `instruction_update`.
+{{- if .Project }}
+- Project `AGENTS.md` holds shared rules for this project and may be updated with `instruction_update`.
 {{- end }}
 {{- if .Cloud.HasOrg }}
 - Org `AGENTS.md` holds organization-wide rules and is read-only to agents by default; propose changes via `instruction_propose` for admin review instead of editing it directly.
@@ -32,12 +32,6 @@ Standing instructions are stored in Jaz Cloud rather than local `~/.jaz/*.md` fi
 ## Org AGENTS.md
 
 {{ .Cloud.OrgAgents }}
-{{- end }}
-{{- if .Cloud.HasSpace }}
-
-## Space AGENTS.md
-
-{{ .Cloud.SpaceAgents }}
 {{- end }}
 
 ## AGENTS.md
@@ -59,6 +53,24 @@ Standing instructions (`AGENTS.md`) are stored in Jaz's database and shared acro
 ## AGENTS.md
 
 {{ .Agents }}
+{{- end }}
+{{- with .Project }}
+
+## Project
+
+This thread belongs to a Jaz Project. Its files are not in this prompt: find and read them with `list_project_files`, `search_project_files` and `read_project_file`.
+
+### Project instructions
+
+{{ .Instructions }}
+
+### Project memory
+
+{{ .Memory }}
+{{- if .MemoryPath }}
+
+Project memory lives at {{ .MemoryPath }}. Record durable facts and decisions about this project there rather than in personal memory, and keep it short and current.
+{{- end }}
 {{- end }}
 
 {{ template "connections" .Connections }}

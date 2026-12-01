@@ -48,13 +48,6 @@ func (s *Server) Handler() http.Handler {
 		}
 		searchHandler.ServeHTTP(w, r)
 	})
-	mux.HandleFunc("GET /v1/projects", s.handleListProjects)
-	mux.HandleFunc("POST /v1/projects", s.localProjectsOnly(s.handleCreateProject))
-	mux.HandleFunc("DELETE /v1/projects", s.localProjectsOnly(s.handleDeleteProject))
-	mux.HandleFunc("PATCH /v1/projects", s.localProjectsOnly(s.handleRenameProject))
-	mux.HandleFunc("PUT /v1/projects/order", s.localProjectsOnly(s.handleReorderProjects))
-	mux.HandleFunc("GET /v1/cloud/space-folders", s.handleSpaceFolders)
-	mux.HandleFunc("PUT /v1/cloud/space-folders", s.handleSpaceFolders)
 	mux.HandleFunc("GET /v1/filesystem/dirs", s.handleListFilesystemDirs)
 	mux.HandleFunc("GET /v1/workspace/files", s.handleListWorkspaceFiles)
 	mux.HandleFunc("GET /v1/skills", s.handleListSkills)

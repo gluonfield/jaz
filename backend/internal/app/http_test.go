@@ -19,6 +19,7 @@ import (
 	mcpruntime "github.com/wins/jaz/backend/internal/mcp"
 	"github.com/wins/jaz/backend/internal/memoryservice"
 	"github.com/wins/jaz/backend/internal/plugins"
+	"github.com/wins/jaz/backend/internal/projects"
 	"github.com/wins/jaz/backend/internal/runtimefiles"
 	"github.com/wins/jaz/backend/internal/server"
 	"github.com/wins/jaz/backend/internal/serverconfig"
@@ -92,7 +93,7 @@ func TestHTTPModuleProvidesRoute(t *testing.T) {
 		),
 		fx.Provide(func() storage.UsageEventStore { return fakeUsageStore{} }),
 		fx.Provide(func() storage.FeedStore { return fakeFeedStore{} }),
-		fx.Provide(NewInstructionsStore, routeTestMemory(t)),
+		fx.Provide(NewInstructionsStore, projects.New, routeTestMemory(t)),
 		HTTPModule(),
 		fx.Populate(&routes, &publicRoutes),
 	)
@@ -274,7 +275,7 @@ func TestHTTPModuleWiresWithNewStore(t *testing.T) {
 		fx.Provide(func(store *sqlitestore.Store) *acp.Manager {
 			return acp.NewManager(store, acp.Config{}, nil)
 		}),
-		fx.Provide(NewInstructionsStore, routeTestMemory(t), func(store *sqlitestore.Store) *cloudsync.Service {
+		fx.Provide(NewInstructionsStore, projects.New, routeTestMemory(t), func(store *sqlitestore.Store) *cloudsync.Service {
 			return cloudsync.New(store, nil)
 		}),
 		HTTPModule(),

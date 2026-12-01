@@ -1,16 +1,14 @@
 import { useQuery } from '@tanstack/react-query'
 import { Cloud, Folder } from 'lucide-react'
-import { projectsQuery } from '@/lib/api/sessions'
+import { projectsQuery } from '@/lib/api/projects'
 import type { Session } from '@/lib/api/types'
-import { useIsCloud } from '@/lib/connection'
 import { fullTime, relativeTime } from '@/lib/format/time'
 
 export function SessionHoverDetails({ session, title }: { session: Session; title: string }) {
-  const isPrimaryCloud = useIsCloud()
   const isCloudSession = session.backend === 'cloud'
-  const projects = useQuery({ ...projectsQuery, enabled: !isPrimaryCloud && !isCloudSession })
+  const projects = useQuery(projectsQuery)
   const projectPath = session.runtime_ref?.project_path || session.runtime_ref?.cwd
-  const project = projects.data?.find((item) => item.path === projectPath)?.name
+  const project = projects.data?.find((item) => item.id === session.space_id)?.name
     ?? projectPath?.split(/[\\/]+/).filter(Boolean).at(-1)
   const edited = relativeTime(session.updated_at)
 

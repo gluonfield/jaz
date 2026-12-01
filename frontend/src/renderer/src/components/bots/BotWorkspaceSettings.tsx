@@ -1,16 +1,15 @@
 import { useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
 import { Button } from '@/components/ui/Button'
 import { Checkbox } from '@/components/ui/Checkbox'
 import { Modal } from '@/components/ui/Modal'
-import { projectsQuery } from '@/lib/api/sessions'
+import { useBoundProjectFolders } from '@/lib/hooks/useBoundProjectFolders'
 import type { Bot } from '@/lib/api/types'
 import { useCloudSession, useIsCloudOnly, useIsCloudViewer } from '@/lib/cloudSession'
 import { useUpdateBot } from './useUpdateBot'
 
 export function BotWorkspacePicker({ value, onChange }: { value: string[]; onChange: (paths: string[]) => void }) {
   const cloudOnly = useIsCloudOnly()
-  const projects = useQuery({ ...projectsQuery, enabled: !cloudOnly })
+  const projects = useBoundProjectFolders(!cloudOnly)
   const choices = [
     ...(projects.data ?? []),
     ...value.filter((path) => !projects.data?.some((project) => project.path === path)).map((path) => ({ path, name: path })),
@@ -21,8 +20,8 @@ export function BotWorkspacePicker({ value, onChange }: { value: string[]; onCha
       <p className="mt-1 text-[12px] text-ink-3">Choose folders on the backend. The bot and its workers read project instructions there; private bot memory stays in its own home.</p>
       {choices.length > 0 && value.length === 0 ? <p className="mt-2 text-[12px] text-ink-3">No project selected. This bot will start with its own instructions and memory only.</p> : null}
       {projects.isPending ? <p className="mt-3 text-[13px] text-ink-3">Loading projects…</p> : null}
-      {projects.isError ? <p className="mt-3 text-[13px] text-danger">Couldn't load projects: {projects.error.message}</p> : null}
-      {choices.length === 0 && projects.isSuccess ? <p className="mt-3 text-[13px] text-ink-3">No projects registered. The bot will use its private home.</p> : null}
+      {projects.error ? <p className="mt-3 text-[13px] text-danger">Couldn't load projects: {projects.error.message}</p> : null}
+      {choices.length === 0 && projects.data ? <p className="mt-3 text-[13px] text-ink-3">No projects have a folder on this device. The bot will use its private home.</p> : null}
       <div className="mt-2 flex max-h-52 flex-col gap-px overflow-y-auto">
         {choices.map((project) => (
           <label key={project.path} className="flex min-h-9 cursor-pointer items-center gap-2.5 rounded-lg px-2 hover:bg-list-hover">

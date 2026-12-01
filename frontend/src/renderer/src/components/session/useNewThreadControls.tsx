@@ -1,10 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useEffect, useEffectEvent, useState } from 'react'
 import { ModelSelect } from '@/components/session/ModelSelect'
 import { acpAgentChecking, enabledACPAgents, enabledACPAgentsChecking, runtimeModelState } from '@/lib/agentRuntimes'
 import { agentLabel } from '@/lib/agentLabel'
 import { cloudProfileToAgentOption, resolveCloudProfileModel } from '@/lib/api/cloudThreads'
 import { useCloudModelProfilesQuery } from '@/lib/hooks/useCloudCatalogQueries'
+import { splitDefaultModel } from '@/lib/api/projects'
 import type { CreateSessionInput } from '@/lib/api/sessions'
 import { agentSettingsQuery } from '@/lib/api/settings'
 import { useCloudCatalogScope, useCloudSession, useIsCloudOnly } from '@/lib/cloudSession'
@@ -24,7 +25,12 @@ import {
   NEW_SESSION_MODELS_KEY,
 } from '@/lib/newSessionConfig'
 
-export function useNewThreadControls(targetLocation?: 'local' | 'cloud') {
+// preset ("<runtime>/<model>") selects a project's default model once agents load.
+// A detached instance never writes the composer's remembered choice.
+export function useNewThreadControls(
+  targetLocation?: 'local' | 'cloud',
+  { preset, detached = false }: { preset?: string; detached?: boolean } = {},
+) {
   const cloud = useCloudSession()
   const cloudOnly = useIsCloudOnly()
   const cloudTarget = cloudOnly || targetLocation === 'cloud'
@@ -62,7 +68,17 @@ export function useNewThreadControls(targetLocation?: 'local' | 'cloud') {
 
   const selectRuntime = (next: string) => {
     setRuntimes((current) => ({ ...current, [runtimeKey]: next }))
-    localStorage.setItem(runtimeKey, next)
+    if (!detached) localStorage.setItem(runtimeKey, next)
+  }
+  const storeSelections = (updated: Record<string, ModelSelection>) => {
+    setSelections(updated)
+    if (!detached) localStorage.setItem(NEW_SESSION_MODELS_KEY, JSON.stringify(updated))
+  }
+  const selectionKeyFor = (id: string) => {
+    const profile = cloudProfiles.find((item) => item.profile_id === id)
+    return profile
+      ? `cloud:${cloud.activeWorkspaceId || cloud.url}:${profile.profile_id}`
+      : `${id}/${runtimeModelState(agentSettings, id).provider}`
   }
 
   const activeCloudProfile = cloudProfiles.find((profile) => profile.profile_id === runtime)
@@ -71,9 +87,7 @@ export function useNewThreadControls(targetLocation?: 'local' | 'cloud') {
   const model = runtimeModelState(agentSettings, nativeAgent)
   const { usesProvider, provider } = model
   const agentOptions = agentSettings?.acp_options?.[nativeAgent]
-  const selectionKey = activeCloudProfile
-    ? `cloud:${cloud.activeWorkspaceId || cloud.url}:${activeCloudProfile.profile_id}`
-    : `${nativeAgent}/${provider}`
+  const selectionKey = selectionKeyFor(runtime)
   const selection = selections[selectionKey]
   const cloudSelection = activeCloudProfile ? resolveCloudProfileModel(activeCloudProfile, selection) : undefined
   const selectedModel = cloudSelection?.model ?? selection?.model ?? model.defaultModel
@@ -102,10 +116,19 @@ export function useNewThreadControls(targetLocation?: 'local' | 'cloud') {
     : undefined
 
   const setSelection = (next: ModelSelection) => {
-    const updated = { ...selections, [selectionKey]: { ...selection, ...next } }
-    setSelections(updated)
-    localStorage.setItem(NEW_SESSION_MODELS_KEY, JSON.stringify(updated))
+    storeSelections({ ...selections, [selectionKey]: { ...selection, ...next } })
   }
+  const applyPreset = useEffectEvent((value: string) => {
+    const { runtime: next, model: presetModel } = splitDefaultModel(value)
+    if (!agents.includes(next)) return
+    const key = selectionKeyFor(next)
+    selectRuntime(next)
+    if (presetModel) storeSelections({ ...selections, [key]: { ...selections[key], effort: selections[key]?.effort ?? '', model: presetModel } })
+  })
+  const pendingPreset = preset && runtimeReady ? preset : ''
+  useEffect(() => {
+    if (pendingPreset) applyPreset(pendingPreset)
+  }, [pendingPreset])
   const fastMode = fastModeConfigID ? {
     checked: selection?.fastMode ?? false,
     onChange: (checked: boolean) => setSelection({ model: selectedModel, effort, fastMode: checked }),
@@ -128,7 +151,7 @@ export function useNewThreadControls(targetLocation?: 'local' | 'cloud') {
     // Picker visibility lives here so the controls and the mobile summary agree.
     showAgentPicker: agents.length > 1,
     showModelPicker: !composer.hideModelPicker,
-    showProjectPicker: !composer.hideProjectPicker && !cloudTarget,
+    showProjectPicker: !composer.hideProjectPicker,
     runtime,
     selectRuntime,
     model: selectedModel,

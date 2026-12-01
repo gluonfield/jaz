@@ -17,7 +17,8 @@ import { createPortal } from 'react-dom'
 import { layoutRect, layoutViewport } from '@/lib/dom/zoom'
 import { botsQuery } from '@/lib/api/bots'
 import { searchThreads } from '@/lib/api/search'
-import { projectsQuery, workspaceFilesQuery } from '@/lib/api/sessions'
+import { workspaceFilesQuery } from '@/lib/api/sessions'
+import { useBoundProjectFolders } from '@/lib/hooks/useBoundProjectFolders'
 import { skillsQuery } from '@/lib/api/skills'
 import type { AgentSessionCommand, ThreadSearchResult } from '@/lib/api/types'
 import { botAvatars, botTarget } from '@/lib/bots'
@@ -156,8 +157,7 @@ export function useMentionInput({
     enabled: fileRoot !== undefined && focused,
   })
   const cloud = useHasCloud()
-  const projects = useQuery({ ...projectsQuery, enabled: focused && !cloud })
-  const projectFolders = cloud ? undefined : projects.data
+  const projectFolders = useBoundProjectFolders(focused && !cloud).data
   const bots = useQuery({ ...botsQuery, enabled: focused })
   const threadQuery = menuTrigger?.trigger === '@' ? menuTrigger.query : ''
   const threadSearchEnabled = focused && threadQuery.length >= 2

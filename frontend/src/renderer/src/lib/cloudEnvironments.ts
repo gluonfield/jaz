@@ -1,5 +1,5 @@
 import type { CloudEnvironment, EgressCeiling, EnvironmentDraft, EnvironmentEgress, EnvironmentPublish } from '@/lib/api/cloudEnvironments'
-import type { CloudSpace } from '@/lib/api/cloudSpaces'
+import type { Project } from '@/lib/api/projects'
 
 // The built-in environment, whose threads pick their own repositories. A thread
 // created with this environment_id skips its Project's environment; a thread
@@ -9,7 +9,7 @@ export const DEFAULT_ENVIRONMENT_NAME = 'Default environment'
 
 // An Only me environment runs only in its owner's private threads, which
 // includes a private Project.
-export function environmentFitsSpace(environment: CloudEnvironment, space?: Pick<CloudSpace, 'visibility'> & Partial<Pick<CloudSpace, 'id'>>): boolean {
+export function environmentFitsSpace(environment: CloudEnvironment, space?: Pick<Project, 'visibility'> & Partial<Pick<Project, 'id'>>): boolean {
   if (environment.visibility === 'space') return Boolean(space?.id && space.id === environment.space_id)
   return environment.visibility === 'org' || !space || space.visibility === 'private'
 }
@@ -38,7 +38,7 @@ export interface ThreadEnvironment {
 export function resolveThreadEnvironment(
   environments: CloudEnvironment[],
   chosenId: string | undefined,
-  space?: CloudSpace,
+  space?: Project,
 ): ThreadEnvironment {
   const usable = startableEnvironments(environments).filter((environment) => environmentFitsSpace(environment, space))
   const chosen = usable.find((environment) => environment.id === chosenId)

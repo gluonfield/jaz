@@ -68,7 +68,7 @@ func (s *Server) createACPSession(w http.ResponseWriter, req createSessionReques
 		writeError(w, http.StatusInternalServerError, fmt.Errorf("acp manager is not configured"))
 		return
 	}
-	spawn, err := acpSpawnRequest(req, workspaceID)
+	spawn, err := s.acpSpawnRequest(req, workspaceID)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err)
 		return
@@ -83,7 +83,7 @@ func (s *Server) createACPSession(w http.ResponseWriter, req createSessionReques
 	writeJSON(w, http.StatusOK, sessionview.Public(session))
 }
 
-func acpSpawnRequest(req createSessionRequest, workspaceID string) (acp.SpawnRequest, error) {
+func (s *Server) acpSpawnRequest(req createSessionRequest, workspaceID string) (acp.SpawnRequest, error) {
 	if runtime := strings.TrimSpace(req.Runtime); runtime != "" && runtime != storage.RuntimeACP {
 		return acp.SpawnRequest{}, fmt.Errorf("unsupported session runtime %q; use acp", req.Runtime)
 	}
@@ -98,17 +98,38 @@ func acpSpawnRequest(req createSessionRequest, workspaceID string) (acp.SpawnReq
 	if surface != "" && surface != string(visualize.SurfaceChat) && surface != string(visualize.SurfaceCanvas) {
 		return acp.SpawnRequest{}, fmt.Errorf("unsupported artifact surface %q; use chat or canvas", surface)
 	}
-	return acp.SpawnRequest{
+	spawn := acp.SpawnRequest{
 		ACPAgent:                 strings.TrimSpace(req.Agent),
 		Slug:                     req.Slug,
 		Title:                    req.Title,
 		Directory:                directory,
 		Worktree:                 req.Worktree,
 		WorkspaceID:              workspaceID,
+		SpaceID:                  strings.TrimSpace(req.SpaceID),
 		CloudCredentialProfileID: req.CloudCredentialProfileID,
 		ArtifactSurface:          surface,
 		ModelProvider:            strings.TrimSpace(req.ModelProvider),
 		Model:                    strings.TrimSpace(req.Model),
 		ReasoningEffort:          strings.TrimSpace(req.ReasoningEffort),
-	}, nil
+	}
+	return spawn, s.placeInProject(workspaceID, &spawn)
+}
+
+// placeInProject runs a project's new chat in the project's folder on this
+// device unless the request chose one, and files a Local chat started in a
+// project's folder into that project. A Local project must exist.
+func (s *Server) placeInProject(workspace string, spawn *acp.SpawnRequest) error {
+	if spawn.SpaceID == "" {
+		if workspace != storage.LocalWorkspaceID || spawn.Directory == "" {
+			return nil
+		}
+		id, err := s.Projects.ProjectAt(spawn.Directory)
+		spawn.SpaceID = id
+		return err
+	}
+	dir, err := s.Projects.Workdir(workspace, spawn.SpaceID)
+	if spawn.Directory == "" {
+		spawn.Directory = dir
+	}
+	return err
 }

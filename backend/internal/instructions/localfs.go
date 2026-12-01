@@ -19,6 +19,7 @@ type LocalFSStore struct {
 	root           string
 	botsRoot       string
 	resolveBotHome func(botID string) (string, error)
+	projectHome    func(projectID string) (string, error)
 	mu             sync.Mutex
 }
 
@@ -33,6 +34,14 @@ func WithBotsRoot(dir string) LocalFSOption {
 func WithBotHomeResolver(fn func(botID string) (string, error)) LocalFSOption {
 	return func(s *LocalFSStore) {
 		s.resolveBotHome = fn
+	}
+}
+
+// WithProjectHomeResolver stores a Local project's instructions and memory in
+// the directory fn returns for it.
+func WithProjectHomeResolver(fn func(projectID string) (string, error)) LocalFSOption {
+	return func(s *LocalFSStore) {
+		s.projectHome = fn
 	}
 }
 
@@ -97,8 +106,21 @@ func (s *LocalFSStore) resolvePath(key Key) (string, bool, error) {
 		return "", false, err
 	}
 	switch key.Scope {
-	case ScopeOrg, ScopeSpace:
+	case ScopeOrg:
 		return "", false, ErrUnsupportedScope
+	case ScopeSpace:
+		if s.projectHome == nil {
+			return "", false, ErrUnsupportedScope
+		}
+		home, err := s.projectHome(key.ScopeID)
+		if err != nil {
+			return "", false, err
+		}
+		name := "AGENTS.md"
+		if key.Kind == KindShortTerm {
+			name = "SHORT_TERM.md"
+		}
+		return filepath.Join(home, name), true, nil
 	case ScopeUser:
 		if s.root == "" {
 			return "", false, nil

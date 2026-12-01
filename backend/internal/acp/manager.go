@@ -58,6 +58,7 @@ type Store interface {
 	LinkCommitmentThread(bot, thread string, commitment int64) error
 	ListSessions(storage.SessionFilter) ([]storage.Session, error)
 	SaveSession(storage.Session) error
+	SetThreadSpace(id, spaceID string) error
 	StartSessionTurn(string, storage.Turn, ...storage.Message) error
 	ClaimTurn(string, storage.Turn) (bool, error)
 	OweTurn(string, storage.Turn) error
@@ -161,9 +162,12 @@ type SpawnRequest struct {
 	// session (empty keeps the agent default).
 	ReasoningEffort string
 	// SourceType/SourceID tag sessions created by backend automation such as loops.
-	SourceType               string
-	SourceID                 string
-	WorkspaceID              string
+	SourceType  string
+	SourceID    string
+	WorkspaceID string
+	// SpaceID files the thread in a project, whose instructions and memory
+	// its agent then receives.
+	SpaceID                  string
 	CloudCredentialProfileID string
 	ArtifactSurface          string
 	MCPServerPolicy          string
@@ -547,6 +551,12 @@ func (m *Manager) createSession(ctx context.Context, req SpawnRequest, queue []s
 	if err != nil {
 		return createdSession{}, err
 	}
+	if req.SpaceID != "" {
+		if err := m.store.SetThreadSpace(session.ID, req.SpaceID); err != nil {
+			return createdSession{}, m.abandonSession(session, err)
+		}
+		session.SpaceID = req.SpaceID
+	}
 	if req.SourceType == storage.SourceBotWorker && m.cfg.ResumePrompt != nil {
 		modules, err := m.cfg.ResumePrompt(session)
 		if err != nil {
@@ -637,6 +647,7 @@ func (m *Manager) startSession(ctx context.Context, created createdSession, stat
 	ctx = mcpsession.With(ctx, session.ID)
 	ctx = sessioncontext.WithSourceType(ctx, session.SourceType)
 	ctx = sessioncontext.WithWorkspaceID(ctx, session.WorkspaceID)
+	ctx = sessioncontext.WithSpaceID(ctx, session.SpaceID)
 	if cfg.Local {
 		return m.spawnLocalSession(session, req.ACPAgent, absCwd, req.SystemPromptExtensions, state)
 	}

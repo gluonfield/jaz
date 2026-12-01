@@ -523,19 +523,17 @@ func (c *cloudClient) getInstruction(ctx context.Context, baseURL, token, scope,
 	if err != nil {
 		return storage.CloudInstruction{}, err
 	}
+	return decodeInstruction(raw, scope, scopeID, kind)
+}
+
+// decodeInstruction keys a Cloud instruction by the scope and kind it was
+// requested with; Cloud stores a project's AGENTS.md under its own kind name.
+func decodeInstruction(raw json.RawMessage, scope, scopeID, kind string) (storage.CloudInstruction, error) {
 	var doc storage.CloudInstruction
 	if err := json.Unmarshal(raw, &doc); err != nil {
 		return storage.CloudInstruction{}, err
 	}
-	if doc.Scope == "" {
-		doc.Scope = scope
-	}
-	if doc.ScopeID == "" {
-		doc.ScopeID = scopeID
-	}
-	if doc.Kind == "" {
-		doc.Kind = kind
-	}
+	doc.Scope, doc.ScopeID, doc.Kind = scope, scopeID, kind
 	return doc, nil
 }
 
@@ -551,11 +549,30 @@ func (c *cloudClient) saveInstruction(ctx context.Context, baseURL, token, scope
 	if err != nil {
 		return storage.CloudInstruction{}, err
 	}
-	var doc storage.CloudInstruction
-	if err := json.Unmarshal(raw, &doc); err != nil {
+	return decodeInstruction(raw, scope, scopeID, kind)
+}
+
+// getSpaceMemory reads a Cloud project's SHORT_TERM memory page as the
+// instruction it caches as; a project without one has empty memory.
+func (c *cloudClient) getSpaceMemory(ctx context.Context, baseURL, token, scope, scopeID, kind string) (storage.CloudInstruction, error) {
+	path := "/v1/memory/pages/SHORT_TERM?scope=space&scope_id=" + url.QueryEscape(scopeID)
+	raw, status, err := c.doJSON(ctx, http.MethodGet, baseURL, path, token, nil)
+	if status == http.StatusNotFound {
+		return storage.CloudInstruction{Scope: scope, ScopeID: scopeID, Kind: kind}, nil
+	}
+	if err != nil {
 		return storage.CloudInstruction{}, err
 	}
-	return doc, nil
+	var page struct {
+		BodyMD    string    `json:"body_md"`
+		Version   string    `json:"version"`
+		UpdatedBy string    `json:"updated_by"`
+		UpdatedAt time.Time `json:"updated_at"`
+	}
+	if err := json.Unmarshal(raw, &page); err != nil {
+		return storage.CloudInstruction{}, err
+	}
+	return storage.CloudInstruction{Scope: scope, ScopeID: scopeID, Kind: kind, BodyMD: page.BodyMD, Version: page.Version, UpdatedBy: page.UpdatedBy, UpdatedAt: page.UpdatedAt}, nil
 }
 
 func (c *cloudClient) listUsageEvents(ctx context.Context, baseURL, token string, afterID int64, limit int) ([]storage.CloudUsageEvent, error) {
@@ -626,17 +643,6 @@ func (c *cloudClient) openRunFile(ctx context.Context, baseURL, token, runID, re
 		return nil, err
 	}
 	path := fmt.Sprintf("/v1/runs/%s/files/%s", url.PathEscape(runID), strings.Join(segments, "/"))
-	return c.openCloudFilePath(ctx, baseURL, token, path)
-}
-
-func (c *cloudClient) openSpaceSourceContent(ctx context.Context, baseURL, token, spaceID, sourceID string) (*http.Response, error) {
-	if err := validatePathSegment(spaceID); err != nil {
-		return nil, err
-	}
-	if err := validatePathSegment(sourceID); err != nil {
-		return nil, err
-	}
-	path := fmt.Sprintf("/v1/spaces/%s/sources/%s/content", url.PathEscape(spaceID), url.PathEscape(sourceID))
 	return c.openCloudFilePath(ctx, baseURL, token, path)
 }
 

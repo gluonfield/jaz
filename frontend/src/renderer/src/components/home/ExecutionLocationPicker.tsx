@@ -2,7 +2,7 @@ import { Box, Check, ChevronRight, Cloud, Laptop, Plus, Settings2, type LucideIc
 import { useState, type ReactNode } from 'react'
 import { MenuRow, MenuSearch, Popover } from '@/components/ui/Popover'
 import type { CloudEnvironment } from '@/lib/api/cloudEnvironments'
-import type { CloudSpace } from '@/lib/api/cloudSpaces'
+import type { Project } from '@/lib/api/projects'
 import type { ConnectedMachine } from '@/lib/api/serverTypes'
 import { DEFAULT_ENVIRONMENT_ID, DEFAULT_ENVIRONMENT_NAME, environmentFitsSpace, type ThreadEnvironment } from '@/lib/cloudEnvironments'
 
@@ -11,7 +11,7 @@ export type ExecutionLocation = 'local' | 'cloud'
 export interface EnvironmentChoices {
   items: CloudEnvironment[]
   current: ThreadEnvironment
-  space?: CloudSpace
+  space?: Project
   onCreate: () => void
   onManage: () => void
 }

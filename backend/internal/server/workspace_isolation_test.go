@@ -312,46 +312,7 @@ func TestWorkspaceHTTPHandlerIsolation(t *testing.T) {
 		t.Fatalf("cross-workspace disable mcp server status=%d, want 404", cross.Code)
 	}
 
-	// --- 4. Projects isolation ---
-	dirLocal := t.TempDir()
-	dirCloudA := t.TempDir()
-	cloud.active = storage.LocalWorkspaceID
-	if rec := doJSON(http.MethodPost, "/v1/projects", map[string]any{"path": dirLocal}); rec.Code != http.StatusOK {
-		t.Fatalf("add local project status=%d body=%s", rec.Code, rec.Body.String())
-	}
-	cloud.active = "cloudA"
-	var projList struct {
-		Projects []project `json:"projects"`
-	}
-	rec = doJSON(http.MethodGet, "/v1/projects", nil)
-	_ = json.Unmarshal(rec.Body.Bytes(), &projList)
-	if len(projList.Projects) != 0 {
-		t.Fatalf("cloudA leaked local projects: %+v", projList.Projects)
-	}
-	if rec := doJSON(http.MethodPost, "/v1/projects", map[string]any{"path": dirCloudA}); rec.Code != http.StatusBadRequest {
-		t.Fatalf("Cloud workspace accepted a Local project: %d %s", rec.Code, rec.Body)
-	}
-	if rec := doJSON(http.MethodPatch, "/v1/projects", map[string]any{"path": dirLocal, "name": "Leaked"}); rec.Code != http.StatusBadRequest {
-		t.Fatalf("Cloud workspace renamed a Local project: %d %s", rec.Code, rec.Body)
-	}
-	rec = doJSON(http.MethodPut, "/v1/cloud/space-folders", map[string]any{"space_id": "space-1", "path": dirCloudA})
-	var bindings map[string]string
-	if err := json.Unmarshal(rec.Body.Bytes(), &bindings); err != nil || bindings["space-1"] != filepath.Clean(dirCloudA) {
-		t.Fatalf("save Cloud project folder: %d %s (%v)", rec.Code, rec.Body, err)
-	}
-	cloud.active = "cloudB"
-	rec = doJSON(http.MethodGet, "/v1/cloud/space-folders", nil)
-	if rec.Code != http.StatusOK || rec.Body.String() != "{}\n" {
-		t.Fatalf("Cloud B inherited Cloud A's device binding: %d %s", rec.Code, rec.Body)
-	}
-	cloud.active = storage.LocalWorkspaceID
-	rec = doJSON(http.MethodGet, "/v1/projects", nil)
-	_ = json.Unmarshal(rec.Body.Bytes(), &projList)
-	if len(projList.Projects) != 1 || projList.Projects[0].Path != filepath.Clean(dirLocal) || projList.Projects[0].Name != filepath.Base(dirLocal) {
-		t.Fatalf("Local projects changed: %+v", projList.Projects)
-	}
-
-	// --- 5. Search, Feed, and Archived sessions isolation ---
+	// --- 4. Search, Feed, and Archived sessions isolation ---
 	now := time.Now().UTC()
 	sLocal, err := store.CreateSession(storage.CreateSession{Slug: "s-local", Title: "AlphaSearch Local", WorkspaceID: storage.LocalWorkspaceID})
 	if err != nil {

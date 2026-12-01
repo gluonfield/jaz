@@ -21,6 +21,7 @@ import (
 	"github.com/wins/jaz/backend/internal/memoryservice"
 	"github.com/wins/jaz/backend/internal/places"
 	"github.com/wins/jaz/backend/internal/plugins"
+	"github.com/wins/jaz/backend/internal/projects"
 	"github.com/wins/jaz/backend/internal/serverconfig"
 	"github.com/wins/jaz/backend/internal/sessionevents"
 	"github.com/wins/jaz/backend/internal/sessiongoal"
@@ -87,6 +88,7 @@ type Service struct {
 	mapTools       *places.MCPTools
 	boardPublisher *boards.SessionPublisher
 	appsService    *apps.Service
+	projectTools   *projects.MCPTools
 	sessions       sessionSource
 
 	url string
@@ -132,6 +134,7 @@ type serverSlot struct {
 	computerTools bool
 	threadTools   bool
 	appsTools     bool
+	projectTools  bool
 }
 
 type sessionSource interface {
@@ -247,6 +250,24 @@ func (s *Service) SetThreads(service *threads.Service) {
 	s.syncThreadTools()
 }
 
+// SetProjects gives chats the tools that read their project's files.
+func (s *Service) SetProjects(tools *projects.MCPTools) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.projectTools = tools
+	for _, current := range s.slots() {
+		s.syncProjectToolsFor(current.slot, current.surface)
+	}
+}
+
+func (s *Service) syncProjectToolsFor(slot *serverSlot, surface toolSurface) {
+	if surface.workerOnly() || surface == widgetSurface || slot.server == nil || slot.projectTools || s.projectTools == nil {
+		return
+	}
+	s.projectTools.AddTo(slot.server)
+	slot.projectTools = true
+}
+
 func (s *Service) Server() *mcp.Server {
 	return s.server(threadSurface)
 }
@@ -260,6 +281,7 @@ func (s *Service) server(surface toolSurface) *mcp.Server {
 		s.syncAgentToolsFor(slot, surface)
 		s.syncThreadToolsFor(slot, surface)
 		s.syncAppsToolsFor(slot, surface)
+		s.syncProjectToolsFor(slot, surface)
 		s.syncMemoryToolsFor(slot, surface)
 		s.syncBrowserToolsFor(slot, surface)
 		s.syncVaultToolsFor(slot, surface)

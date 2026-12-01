@@ -1,13 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { MarkdownEditor } from '@/components/agent/MarkdownEditor'
-import { CloudInstructionEditor } from '@/components/cloud/CloudInstructionEditor'
+import { VersionedMarkdownEditor } from '@/components/agent/VersionedMarkdownEditor'
 import { Button } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { useToast } from '@/components/ui/toast'
 import { agentFilesQuery, saveAgentFile } from '@/lib/api/agentFiles'
-import { canEditCloudInstruction } from '@/lib/api/cloudInstructions'
+import { canEditCloudInstruction, instructionSource } from '@/lib/api/cloudInstructions'
 import type { AgentFile, AgentFilesResponse } from '@/lib/api/types'
 import { useCloudSession } from '@/lib/cloudSession'
 import { keys } from '@/lib/query/keys'
@@ -19,10 +19,9 @@ export function PersonalizationSettings() {
   const cloud = useCloudSession()
   if (cloud.active) {
     return (
-      <CloudInstructionEditor
+      <VersionedMarkdownEditor
         key={cloud.activeWorkspaceId || cloud.url}
-        scope="user"
-        scopeId={cloud.user?.id || 'me'}
+        source={instructionSource('user', cloud.user?.id || 'me', 'agents')}
         readOnly={!canEditCloudInstruction(cloud.user, 'user')}
         placeholder={DESCRIPTION}
         savedToast="Saved AGENTS"

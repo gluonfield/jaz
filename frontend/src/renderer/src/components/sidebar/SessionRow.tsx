@@ -11,10 +11,9 @@ import { KeyboardShortcut } from '@/components/ui/KeyboardShortcut'
 import { Modal } from '@/components/ui/Modal'
 import { ContextMenu, MenuRow } from '@/components/ui/Popover'
 import { useToast } from '@/components/ui/toast'
-import { spacesQuery } from '@/lib/api/cloudSpaces'
+import { projectsQuery } from '@/lib/api/projects'
 import {
   deleteSession,
-  projectsQuery,
   setSessionArchived,
   setSessionPinned,
   setSessionTitle,
@@ -345,8 +344,7 @@ function RowActionsMenu({
   const pathname = useLocation({ select: (loc) => loc.pathname })
   const toast = useToast()
   const isCloud = session.backend === 'cloud'
-  const spaces = useQuery({ ...spacesQuery, enabled: isCloud })
-  const projects = useQuery({ ...projectsQuery, enabled: !isCloud })
+  const projects = useQuery(projectsQuery)
   const { pinned, toggle: togglePin } = usePinToggle(session)
   const archive = useArchive(session)
   const move = useMoveThread()
@@ -370,10 +368,8 @@ function RowActionsMenu({
     fn()
   }
 
-  const targets = (isCloud
-    ? (spaces.data ?? [])
-    : (projects.data ?? []).map((project) => ({ id: project.path, name: project.name }))
-  ).filter((space) => space.id !== session.space_id && space.id !== groupKey)
+  const targets = (projects.data ?? []).filter((project) =>
+    !project.archived && project.id !== session.space_id && project.id !== groupKey)
 
   return (
     <ContextMenu point={point} onClose={onClose}>
@@ -406,11 +402,11 @@ function RowActionsMenu({
               </span>
             </MenuRow>
           ) : null}
-          {targets.map((space) => (
-            <MenuRow key={space.id} onClick={() => run(() => move({ session, spaceId: space.id }))}>
+          {targets.map((project) => (
+            <MenuRow key={project.id} onClick={() => run(() => move({ session, spaceId: project.id }))}>
               <span className="flex items-center gap-2 truncate">
                 <Folder size={13} className="shrink-0" />
-                <span className="truncate">{space.name}</span>
+                <span className="truncate">{project.name}</span>
               </span>
             </MenuRow>
           ))}

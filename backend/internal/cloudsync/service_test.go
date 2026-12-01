@@ -115,9 +115,18 @@ func TestCloudSyncConnectMirrorStreamAndInstructions(t *testing.T) {
 			}
 			body := instBody[key]
 			mu.Unlock()
+			kind := parts[2]
+			if parts[0] == "space" {
+				kind = "prompt"
+			}
 			_ = json.NewEncoder(w).Encode(map[string]any{
-				"org_id": "org_1", "scope": parts[0], "scope_id": parts[1], "kind": parts[2],
+				"org_id": "org_1", "scope": parts[0], "scope_id": parts[1], "kind": kind,
 				"body_md": body, "version": instructions.Digest([]byte(body)),
+			})
+		case r.URL.Path == "/v1/memory/pages/SHORT_TERM" && r.URL.Query().Get("scope") == "space" && r.URL.Query().Get("scope_id") == "sp_1":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"slug": "SHORT_TERM", "scope": map[string]string{"kind": "space", "id": "sp_1"},
+				"body_md": "Project memory: bid due Friday.", "version": "v1",
 			})
 		case r.URL.Path == "/v1/usage/events":
 			_ = json.NewEncoder(w).Encode(map[string]any{
@@ -214,6 +223,18 @@ func TestCloudSyncConnectMirrorStreamAndInstructions(t *testing.T) {
 	}
 	if strings.Contains(prompt, "SOUL") {
 		t.Fatalf("prompt must not mention deleted SOUL:\n%s", prompt)
+	}
+	projectPrompt, err := builder.ACPPromptForContext(sessioncontext.WithSpaceID(sessioncontext.WithWorkspaceID(ctx, st.ActiveWorkspaceID), "sp_1"), root, "chat")
+	if err != nil {
+		t.Fatalf("project ACPPrompt: %v", err)
+	}
+	for _, want := range []string{
+		"### Project instructions\n\nSpace rule: review PRs.",
+		"### Project memory\n\nProject memory: bid due Friday.",
+	} {
+		if !strings.Contains(projectPrompt, want) {
+			t.Fatalf("expected project prompt to contain %q; prompt:\n%s", want, projectPrompt)
+		}
 	}
 
 	// Verify offline read-only cache still serves transcript after upstream shuts down.

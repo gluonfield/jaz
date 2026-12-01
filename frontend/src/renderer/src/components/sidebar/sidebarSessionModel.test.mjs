@@ -1,28 +1,31 @@
 import { describe, expect, test } from 'bun:test'
 import {
   SESSION_PAGE_SIZE,
-  applySidebarProjectOrder,
   applySessionDragOrder,
+  orderProjects,
   sessionDisplayBlocks,
   sessionPage,
   sidebarSessionSections,
 } from './sidebarSessionModel'
 
-function session(id, { path = '', pinned = false, parent, at = '2026-11-21T04:00:00Z' } = {}) {
+function session(id, { space, pinned = false, parent, at = '2026-11-21T04:00:00Z' } = {}) {
   return {
     id,
     parent_id: parent,
     pinned,
-    runtime_ref: path ? { project_path: path } : undefined,
+    space_id: space,
     updated_at: at,
     last_attention_at: at,
   }
 }
 
+const ALPHA = { id: 'prj_alpha', name: 'Alpha' }
+const BETA = { id: 'prj_beta', name: 'Beta' }
+
 describe('sidebar session organization', () => {
   test('shows fifty recent sessions before exposing the remainder', () => {
     const sessions = Array.from({ length: 55 }, (_, index) => session(`session-${index}`))
-    const { recentItems } = sidebarSessionSections(sessions, [])
+    const { recentItems } = sidebarSessionSections(sessions)
 
     const page = sessionPage(recentItems, SESSION_PAGE_SIZE)
 
@@ -37,7 +40,7 @@ describe('sidebar session organization', () => {
       session('rust-child', { parent: 'rust', at: '2026-11-21T04:14:00Z' }),
       session('copilot', { at: '2026-11-13T11:38:00Z' }),
       session('rust', { at: '2026-11-21T04:02:00Z' }),
-    ], [])
+    ])
 
     expect(sections.recentItems.map(({ session, child }) => [session.id, child])).toEqual([
       ['rust', false],
@@ -48,34 +51,30 @@ describe('sidebar session organization', () => {
     ])
   })
 
-  test('files a moved thread and its children under the project named by space_id', () => {
-    const { groups } = sidebarSessionSections([
-      { ...session('parent', { path: '/alpha' }), space_id: '/beta' },
-      session('child', { path: '/alpha', parent: 'parent' }),
-    ], [
-      { path: '/alpha', name: 'Alpha' },
-      { path: '/beta', name: 'Beta' },
-    ])
+  test('files a thread and its children under the project named by the parent space_id', () => {
+    const { groups, ungrouped } = sidebarSessionSections([
+      session('parent', { space: BETA.id }),
+      session('child', { space: ALPHA.id, parent: 'parent' }),
+      { ...session('folder-only'), runtime_ref: { project_path: '/alpha', cwd: '/alpha' } },
+    ], { projects: [ALPHA, BETA] })
 
     expect(groups.map((group) => [group.key, group.items.map(({ session, child }) => [session.id, child])])).toEqual([
-      ['/alpha', []],
-      ['/beta', [['parent', false], ['child', true]]],
+      [ALPHA.id, []],
+      [BETA.id, [['parent', false], ['child', true]]],
     ])
+    expect(ungrouped.map((item) => item.session.id)).toEqual(['folder-only'])
   })
 
   test.each(['project', 'date', 'status', 'none'])('keeps pinned families together when grouped by %s', (groupBy) => {
     const { pinnedItems, recentItems, groups, ungrouped } = sidebarSessionSections([
       session('grandchild', { parent: 'child', at: '2026-11-21T04:14:00Z' }),
       session('pinned-child', { pinned: true, parent: 'recent' }),
-      session('other-child', { parent: 'pinned', path: '/beta' }),
-      session('recent', { path: '/beta' }),
-      session('pinned', { pinned: true, path: '/alpha' }),
+      session('other-child', { parent: 'pinned', space: BETA.id }),
+      session('recent', { space: BETA.id }),
+      session('pinned', { pinned: true, space: ALPHA.id }),
       session('child', { parent: 'pinned' }),
       session('recent-child', { parent: 'recent' }),
-    ], [
-      { path: '/alpha', name: 'Alpha' },
-      { path: '/beta', name: 'Beta' },
-    ], { groupBy })
+    ], { projects: [ALPHA, BETA], groupBy })
 
     expect(pinnedItems.map(({ session, child }) => [session.id, child])).toEqual([
       ['pinned', false],
@@ -93,10 +92,10 @@ describe('sidebar session organization', () => {
   })
 
   test('keeps project expansion independent from the no-project page', () => {
-    const projectPath = 'ungrouped'
+    const projectID = 'ungrouped'
     const projectSessions = Array.from(
       { length: 55 },
-      (_, index) => session(`project-${index}`, { path: projectPath }),
+      (_, index) => session(`project-${index}`, { space: projectID }),
     )
     const ungroupedSessions = Array.from(
       { length: 55 },
@@ -104,13 +103,13 @@ describe('sidebar session organization', () => {
     )
     const sections = sidebarSessionSections(
       [session('pinned', { pinned: true }), ...projectSessions, ...ungroupedSessions],
-      [{ path: projectPath, name: 'Named project' }],
+      { projects: [{ id: projectID, name: 'Named project' }] },
     )
 
     const blocks = sessionDisplayBlocks(
       sections.groups,
       sections.ungrouped,
-      new Set([projectPath]),
+      new Set([projectID]),
       false,
       new Set(),
     )
@@ -146,20 +145,17 @@ describe('sidebar session organization', () => {
     '2026-10-01T12:00:00Z',
   ])('keeps every project above Recents with ungrouped activity at %s', (at) => {
     const sections = sidebarSessionSections([
-      session('alpha', { path: '/alpha', at: '2026-10-06T12:00:00Z' }),
-      session('beta', { path: '/beta', at: '2026-10-04T12:00:00Z' }),
+      session('alpha', { space: ALPHA.id, at: '2026-10-06T12:00:00Z' }),
+      session('beta', { space: BETA.id, at: '2026-10-04T12:00:00Z' }),
       session('recent', { at }),
-    ], [
-      { path: '/alpha', name: 'Alpha' },
-      { path: '/beta', name: 'Beta' },
-    ])
+    ], { projects: [ALPHA, BETA] })
 
-    for (const order of [null, ['project:/beta', 'ungrouped', 'project:/alpha']]) {
+    for (const order of [null, ['project:prj_beta', 'ungrouped', 'project:prj_alpha']]) {
       const groups = applySessionDragOrder(sections.groups, order)
       const blocks = sessionDisplayBlocks(groups, sections.ungrouped, new Set(), false, new Set())
 
       expect(blocks.map((block) => block.key)).toEqual(
-        order ? ['project:/beta', 'project:/alpha', 'ungrouped'] : ['project:/alpha', 'project:/beta', 'ungrouped'],
+        order ? ['project:prj_beta', 'project:prj_alpha', 'ungrouped'] : ['project:prj_alpha', 'project:prj_beta', 'ungrouped'],
       )
     }
   })
@@ -175,81 +171,51 @@ describe('sidebar session organization', () => {
     expect(ordered.map((group) => group.key)).toEqual(['/beta', '/alpha'])
   })
 
-  test('reorders visible projects without moving projects absent from the sidebar', () => {
+  test('orders starred projects first, then the saved order, then the server order', () => {
     const projects = [
-      { path: '/alpha', name: 'Alpha' },
-      { path: '/hidden', name: 'Hidden' },
-      { path: '/beta', name: 'Beta' },
+      { id: 'a', name: 'A' },
+      { id: 'b', name: 'B', starred: true },
+      { id: 'c', name: 'C' },
+      { id: 'd', name: 'D', starred: false },
+      { id: 'e', name: 'E', starred: true },
     ]
 
-    const ordered = applySidebarProjectOrder(
-      projects,
-      ['project:/beta', 'ungrouped', 'project:/alpha'],
-    )
-
-    expect(ordered.map((project) => project.path)).toEqual(['/beta', '/hidden', '/alpha'])
+    expect(orderProjects(projects, []).map((project) => project.id)).toEqual(['b', 'e', 'a', 'c', 'd'])
+    expect(orderProjects(projects, ['d', 'e', 'c']).map((project) => project.id)).toEqual(['e', 'b', 'd', 'c', 'a'])
   })
 })
 
 
-test('keeps saved projects visible even when they have no unpinned sessions, and filters both local and cloud symmetrically when filtered', () => {
+test('keeps saved projects visible even when they have no unpinned sessions, and hides empty ones when filtered', () => {
   const projects = [
-    { path: '/empty', name: 'Empty' },
-    { path: '/pinned', name: 'Pinned only' },
-    { path: '/active', name: 'Active' },
+    { id: 'empty', name: 'Empty' },
+    { id: 'pinned', name: 'Pinned only' },
+    { id: 'active', name: 'Active' },
   ]
-  const sessions = [session('pinned', { path: '/pinned', pinned: true }), session('thread', { path: '/active' })]
-  const sections = sidebarSessionSections(sessions, projects)
+  const sessions = [session('pinned', { space: 'pinned', pinned: true }), session('thread', { space: 'active' })]
+  const sections = sidebarSessionSections(sessions, { projects })
   expect(sections.groups.map((group) => [group.key, group.items.length])).toEqual([
-    ['/empty', 0],
-    ['/pinned', 0],
-    ['/active', 1],
+    ['empty', 0],
+    ['pinned', 0],
+    ['active', 1],
   ])
   const blocks = sessionDisplayBlocks(sections.groups, [], new Set(), false, new Set())
-  expect(blocks.map((block) => block.key)).toEqual(['project:/empty', 'project:/pinned', 'project:/active'])
+  expect(blocks.map((block) => block.key)).toEqual(['project:empty', 'project:pinned', 'project:active'])
   expect(sections.pinnedItems.map((entry) => entry.session.id)).toEqual(['pinned'])
-  expect(sidebarSessionSections([], projects).groups.map((group) => [group.key, group.items.length])).toEqual([
-    ['/empty', 0],
-    ['/pinned', 0],
-    ['/active', 0],
+  expect(sidebarSessionSections([], { projects }).groups.map((group) => [group.key, group.items.length])).toEqual([
+    ['empty', 0],
+    ['pinned', 0],
+    ['active', 0],
   ])
 
-  const filteredUnread = sidebarSessionSections(sessions, projects, {
-    spaces: [{ id: 'sp_empty', name: 'Empty Cloud', visibility: 'private' }],
-    show: 'unread',
-  })
-  expect(filteredUnread.groups).toEqual([])
+  expect(sidebarSessionSections(sessions, { projects, show: 'unread' }).groups).toEqual([])
 
-  const removed = sidebarSessionSections(sessions, projects.filter((project) => project.path !== '/active'))
-  expect(removed.groups.map((group) => group.key)).toEqual(['/empty', '/pinned'])
+  const removed = sidebarSessionSections(sessions, { projects: projects.filter((project) => project.id !== 'active') })
+  expect(removed.groups.map((group) => group.key)).toEqual(['empty', 'pinned'])
   expect(removed.ungrouped.map((entry) => entry.session.id)).toEqual(['thread'])
 })
 
-describe('unified cloud & local sidebar grouping, sorting, and filtering', () => {
-  test('groups Cloud projects and Local projects symmetrically in Project view while preserving empty projects for both', () => {
-    const spaces = [
-      { id: 'sp_1', name: 'rockstars', visibility: 'team' },
-      { id: 'sp_empty', name: 'Q4', visibility: 'private' },
-    ]
-    const localProjects = [
-      { path: '/repo/jaz', name: 'jaz' },
-      { path: '/repo/empty', name: 'empty-local' },
-    ]
-    const sessions = [
-      { id: 'c1', space_id: 'sp_1', backend: 'cloud', updated_at: '2026-11-25T09:00:00Z', last_attention_at: '2026-11-25T09:00:00Z' },
-      { id: 'c_loose', backend: 'cloud', updated_at: '2026-11-25T08:00:00Z', last_attention_at: '2026-11-25T08:00:00Z' },
-      { id: 'l1', runtime_ref: { project_path: '/repo/jaz' }, updated_at: '2026-11-25T07:00:00Z', last_attention_at: '2026-11-25T07:00:00Z' },
-    ]
-    const sections = sidebarSessionSections(sessions, localProjects, { spaces, groupBy: 'project' })
-    expect(sections.groups.map((g) => [g.key, g.kind, g.items.map((i) => i.session.id)])).toEqual([
-      ['sp_1', 'cloud', ['c1']],
-      ['sp_empty', 'cloud', []],
-      ['/repo/jaz', 'local', ['l1']],
-      ['/repo/empty', 'local', []],
-    ])
-    expect(sections.ungrouped.map((i) => i.session.id)).toEqual(['c_loose'])
-  })
-
+describe('sidebar grouping, sorting, and filtering', () => {
   test('supports Date and Status grouping, Created sorting, and Show filters', () => {
     const now = new Date('2026-11-25T12:00:00Z')
     const sessions = [
@@ -258,27 +224,27 @@ describe('unified cloud & local sidebar grouping, sorting, and filtering', () =>
       { id: 'old', status: 'idle', backend: 'cloud', created_at: '2026-10-01T10:00:00Z', updated_at: '2026-10-01T10:00:00Z', last_attention_at: '2026-10-01T10:00:00Z' },
     ]
 
-    const byDate = sidebarSessionSections(sessions, [], { groupBy: 'date', now })
+    const byDate = sidebarSessionSections(sessions, { groupBy: 'date', now })
     expect(byDate.groups.map((g) => [g.label, g.items.map((i) => i.session.id)])).toEqual([
       ['Today', ['run']],
       ['Yesterday', ['unread']],
       ['Older', ['old']],
     ])
 
-    const byStatus = sidebarSessionSections(sessions, [], { groupBy: 'status' })
+    const byStatus = sidebarSessionSections(sessions, { groupBy: 'status' })
     expect(byStatus.groups.map((g) => [g.label, g.items.map((i) => i.session.id)])).toEqual([
       ['Running', ['run']],
       ['Unread', ['unread']],
       ['Idle', ['old']],
     ])
 
-    const byCreated = sidebarSessionSections(sessions, [], { groupBy: 'none', sortBy: 'created' })
+    const byCreated = sidebarSessionSections(sessions, { groupBy: 'none', sortBy: 'created' })
     expect(byCreated.recentItems.map((i) => i.session.id)).toEqual(['unread', 'run', 'old'])
 
-    const onlyUnread = sidebarSessionSections(sessions, [], { groupBy: 'none', show: 'unread' })
+    const onlyUnread = sidebarSessionSections(sessions, { groupBy: 'none', show: 'unread' })
     expect(onlyUnread.recentItems.map((i) => i.session.id)).toEqual(['unread'])
 
-    const onlyActive = sidebarSessionSections(sessions, [], { groupBy: 'none', show: 'active' })
+    const onlyActive = sidebarSessionSections(sessions, { groupBy: 'none', show: 'active' })
     expect(onlyActive.recentItems.map((i) => i.session.id)).toEqual(['run', 'unread'])
   })
 })

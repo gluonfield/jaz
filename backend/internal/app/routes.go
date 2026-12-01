@@ -32,12 +32,14 @@ import (
 	usageapi "github.com/wins/jaz/backend/internal/httpapi/usage"
 	vaultapi "github.com/wins/jaz/backend/internal/httpapi/vault"
 	voiceapi "github.com/wins/jaz/backend/internal/httpapi/voice"
+	"github.com/wins/jaz/backend/internal/instructions"
 	"github.com/wins/jaz/backend/internal/m365copilot"
 	"github.com/wins/jaz/backend/internal/machinebridge"
 	mcpruntime "github.com/wins/jaz/backend/internal/mcp"
 	"github.com/wins/jaz/backend/internal/mobilepush"
 	"github.com/wins/jaz/backend/internal/modelcatalog"
 	"github.com/wins/jaz/backend/internal/plugins"
+	"github.com/wins/jaz/backend/internal/projects"
 	"github.com/wins/jaz/backend/internal/server"
 	"github.com/wins/jaz/backend/internal/serverconfig"
 	"github.com/wins/jaz/backend/internal/sessionevents"
@@ -78,6 +80,8 @@ type routeDeps struct {
 	Vault            *vaultapi.Handler        `optional:"true"`
 	Cloud            *cloudsync.Service       `optional:"true"`
 	MachineBridge    machinebridge.Controller `optional:"true"`
+	Projects         *projects.Service
+	Instructions     instructions.Store
 }
 
 func NewRoutes(deps routeDeps) server.Routes {
@@ -162,6 +166,7 @@ func NewRoutes(deps routeDeps) server.Routes {
 	routes = appendAppsRoutes(routes, deps.Apps)
 	routes = appendVaultRoutes(routes, deps.Vault)
 	routes = appendCloudRoutes(routes, deps.Cloud, deps.MachineBridge)
+	routes = append(routes, projectRoutes(deps.Projects, deps.Instructions, deps.Cloud)...)
 	if deps.Cloud != nil {
 		handler := cloudapi.NewMCPHandler(deps.Cloud, deps.Store)
 		routes = append(routes, server.Route{Pattern: "POST " + serverconfig.CloudMCPPath, Handler: handler})
@@ -206,25 +211,7 @@ func appendCloudRoutes(routes server.Routes, cloud *cloudsync.Service, bridge ma
 		server.Route{Pattern: "POST /v1/members", Handler: httpHandlerFunc(h.CreateMember)},
 		server.Route{Pattern: "PATCH /v1/members/{id}", Handler: httpHandlerFunc(h.UpdateMember)},
 		server.Route{Pattern: "DELETE /v1/members/{id}", Handler: httpHandlerFunc(h.DeleteMember)},
-		server.Route{Pattern: "GET /v1/spaces", Handler: httpHandlerFunc(h.ListSpaces)},
-		server.Route{Pattern: "POST /v1/spaces", Handler: httpHandlerFunc(h.CreateSpace)},
-		server.Route{Pattern: "GET /v1/spaces/{id}", Handler: httpHandlerFunc(projects.GetSpace)},
-		server.Route{Pattern: "PATCH /v1/spaces/{id}", Handler: httpHandlerFunc(h.PatchSpace)},
-		server.Route{Pattern: "DELETE /v1/spaces/{id}", Handler: httpHandlerFunc(projects.DeleteSpace)},
 		server.Route{Pattern: "POST /v1/spaces/{id}/members", Handler: httpHandlerFunc(h.AddSpaceMember)},
-		server.Route{Pattern: "GET /v1/spaces/{id}/sources", Handler: httpHandlerFunc(h.Proxy)},
-		server.Route{Pattern: "POST /v1/spaces/{id}/sources/presign", Handler: httpHandlerFunc(h.Proxy)},
-		server.Route{Pattern: "POST /v1/spaces/{id}/sources/commit", Handler: httpHandlerFunc(h.Proxy)},
-		server.Route{Pattern: "DELETE /v1/spaces/{id}/sources/{source_id}", Handler: httpHandlerFunc(h.Proxy)},
-		server.Route{Pattern: "GET /v1/spaces/{id}/sources/{source_id}/content", Handler: httpHandlerFunc(projects.ProxySpaceSourceContent)},
-		server.Route{Pattern: "GET /v1/spaces/{id}/files", Handler: httpHandlerFunc(h.Proxy)},
-		server.Route{Pattern: "GET /v1/spaces/{id}/files/content", Handler: httpHandlerFunc(projects.ProxyFileContent)},
-		server.Route{Pattern: "PUT /v1/spaces/{id}/files/content", Handler: httpHandlerFunc(projects.ProxyFileContent)},
-		server.Route{Pattern: "POST /v1/spaces/{id}/files/mkdir", Handler: httpHandlerFunc(h.Proxy)},
-		server.Route{Pattern: "POST /v1/spaces/{id}/files/rename", Handler: httpHandlerFunc(h.Proxy)},
-		server.Route{Pattern: "DELETE /v1/spaces/{id}/files", Handler: httpHandlerFunc(h.Proxy)},
-		server.Route{Pattern: "GET /v1/instructions/{scope}/{scope_id}/{kind}", Handler: httpHandlerFunc(h.GetInstruction)},
-		server.Route{Pattern: "PUT /v1/instructions/{scope}/{scope_id}/{kind}", Handler: httpHandlerFunc(h.PutInstruction)},
 		server.Route{Pattern: "GET /v1/usage/summary", Handler: httpHandlerFunc(h.UsageSummary)},
 		server.Route{Pattern: "DELETE /v1/threads/{id}", Handler: httpHandlerFunc(projects.DeleteThread)},
 		server.Route{Pattern: "POST /v1/threads/{id}/steer", Handler: httpHandlerFunc(h.SteerThread)},

@@ -136,7 +136,7 @@ export function MemberPicker({
           type="text"
           value={query}
           disabled={disabled}
-          placeholder={selected.length === 0 ? placeholder : 'Add another person…'}
+          placeholder={disabled ? '' : selected.length === 0 ? placeholder : 'Add another person…'}
           aria-label="Search team members by name or email"
           aria-expanded={showDropdown}
           aria-autocomplete="list"

@@ -9,6 +9,8 @@ import (
 
 	"github.com/wins/jaz/backend/internal/cloudsync"
 	cloudapi "github.com/wins/jaz/backend/internal/httpapi/cloud"
+	"github.com/wins/jaz/backend/internal/projects"
+	"github.com/wins/jaz/backend/internal/runtimefiles"
 	"github.com/wins/jaz/backend/internal/server"
 	sqlitestore "github.com/wins/jaz/backend/internal/storage/sqlite"
 )
@@ -55,7 +57,7 @@ func TestDesktopCloudEnvironmentRoutes(t *testing.T) {
 	if _, err := cloud.Connect(t.Context(), cloudsync.ConnectRequest{URL: upstream.URL, Token: "test-token"}); err != nil {
 		t.Fatal(err)
 	}
-	handler := (&server.Server{Store: store, Cloud: cloud, Routes: appendCloudRoutes(nil, cloud, nil), AuthKey: "local-key"}).Handler()
+	handler := (&server.Server{Store: store, Cloud: cloud, Routes: append(appendCloudRoutes(nil, cloud, nil), projectRoutes(projects.New(runtimefiles.New(store.RootDir()), store), nil, cloud)...), AuthKey: "local-key"}).Handler()
 
 	const draft = `{"revision":1,"draft":{"name":"API services"}}`
 	for _, tc := range []struct {

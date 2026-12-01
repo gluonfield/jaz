@@ -6,28 +6,28 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/wins/jaz/backend/internal/projects"
+	"github.com/wins/jaz/backend/internal/runtimefiles"
 	"github.com/wins/jaz/backend/internal/storage"
 	sqlite "github.com/wins/jaz/backend/internal/storage/sqlite"
 )
 
-func TestThreadPatchFilesLocalThreadUnderSavedProject(t *testing.T) {
-	store, err := sqlite.New(t.TempDir())
+func TestThreadPatchFilesLocalThreadInProject(t *testing.T) {
+	root := t.TempDir()
+	store, err := sqlite.New(root)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer store.Close()
-	started := filepath.Join(t.TempDir(), "started")
-	project := filepath.Join(t.TempDir(), "project")
-	for _, dir := range []string{started, project} {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			t.Fatal(err)
-		}
+	service := projects.New(runtimefiles.New(root), store)
+	project, err := service.Create("Launch", "", "")
+	if err != nil {
+		t.Fatal(err)
 	}
+	started := t.TempDir()
 	session, err := store.CreateSession(storage.CreateSession{
 		Slug:       "file-me",
 		RuntimeRef: &storage.RuntimeRef{Type: storage.RuntimeACP, Cwd: started, ProjectPath: started},
@@ -35,25 +35,22 @@ func TestThreadPatchFilesLocalThreadUnderSavedProject(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	handler := (&Server{Store: store}).Handler()
-	send := func(method, path, body string) *httptest.ResponseRecorder {
-		req := httptest.NewRequest(method, path, strings.NewReader(body))
+	handler := (&Server{Store: store, Projects: service}).Handler()
+	send := func(body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPatch, "/v1/threads/"+session.ID, strings.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")
 		res := httptest.NewRecorder()
 		handler.ServeHTTP(res, req)
 		return res
 	}
-	if res := send(http.MethodPost, "/v1/projects", fmt.Sprintf(`{"path":%q}`, project)); res.Code != http.StatusOK {
-		t.Fatalf("save project status = %d, body = %s", res.Code, res.Body.String())
-	}
-	if res := send(http.MethodPatch, "/v1/threads/"+session.ID, `{"title":"x"}`); res.Code != http.StatusBadRequest {
+	if res := send(`{"title":"x"}`); res.Code != http.StatusBadRequest {
 		t.Fatalf("patch without space_id status = %d, want 400", res.Code)
 	}
-	if res := send(http.MethodPatch, "/v1/threads/"+session.ID, fmt.Sprintf(`{"space_id":%q}`, started)); res.Code != http.StatusBadRequest {
-		t.Fatalf("patch to unsaved project status = %d, want 400", res.Code)
+	if res := send(`{"space_id":"prj_0000000000000000"}`); res.Code != http.StatusBadRequest {
+		t.Fatalf("patch to a missing project status = %d, want 400", res.Code)
 	}
 
-	res := send(http.MethodPatch, "/v1/threads/"+session.ID, fmt.Sprintf(`{"space_id":%q}`, project))
+	res := send(fmt.Sprintf(`{"space_id":%q}`, project.ID))
 	if res.Code != http.StatusOK {
 		t.Fatalf("file status = %d, body = %s", res.Code, res.Body.String())
 	}
@@ -61,8 +58,8 @@ func TestThreadPatchFilesLocalThreadUnderSavedProject(t *testing.T) {
 	if err := json.Unmarshal(res.Body.Bytes(), &filed); err != nil {
 		t.Fatal(err)
 	}
-	if filed.SpaceID != project || filed.RuntimeRef.Cwd != started || filed.RuntimeRef.ProjectPath != started {
-		t.Fatalf("filed = space %q cwd %q project %q, want space %q with the started directory kept", filed.SpaceID, filed.RuntimeRef.Cwd, filed.RuntimeRef.ProjectPath, project)
+	if filed.SpaceID != project.ID || filed.RuntimeRef.Cwd != started {
+		t.Fatalf("filed = space %q cwd %q, want space %q with the started directory kept", filed.SpaceID, filed.RuntimeRef.Cwd, project.ID)
 	}
 
 	session.Title = "saved by a running turn"
@@ -73,11 +70,11 @@ func TestThreadPatchFilesLocalThreadUnderSavedProject(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if reloaded.SpaceID != project {
-		t.Fatalf("space after a stale save = %q, want %q", reloaded.SpaceID, project)
+	if reloaded.SpaceID != project.ID {
+		t.Fatalf("space after a stale save = %q, want %q", reloaded.SpaceID, project.ID)
 	}
 
-	if res := send(http.MethodPatch, "/v1/threads/"+session.ID, `{"space_id":""}`); res.Code != http.StatusOK {
+	if res := send(`{"space_id":""}`); res.Code != http.StatusOK {
 		t.Fatalf("remove status = %d, body = %s", res.Code, res.Body.String())
 	}
 	if reloaded, err = store.LoadSession(session.ID); err != nil || reloaded.SpaceID != "" {
@@ -101,11 +98,18 @@ func TestThreadPatchForwardsCloudThreadToCloud(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer store.Close()
+	runner, err := store.CreateSession(storage.CreateSession{Slug: "runner", WorkspaceID: "ws-cloud", SourceType: storage.SourceCloudLocalExec, SourceID: "cloud-1"})
+	if err != nil {
+		t.Fatal(err)
+	}
 	cloud := &patchingCloudBridge{switchableCloudBridge: switchableCloudBridge{active: "ws-cloud"}}
 	req := httptest.NewRequest(http.MethodPatch, "/v1/threads/cloud-1", strings.NewReader(`{"space_id":"space-ops"}`))
 	res := httptest.NewRecorder()
 	(&Server{Store: store, Cloud: cloud}).Handler().ServeHTTP(res, req)
 	if res.Code != http.StatusOK || cloud.id != "cloud-1" || cloud.body != `{"space_id":"space-ops"}` || !strings.Contains(res.Body.String(), `"space-ops"`) {
 		t.Fatalf("status = %d body = %s, forwarded %q %s", res.Code, res.Body.String(), cloud.id, cloud.body)
+	}
+	if runner, err = store.LoadSession(runner.ID); err != nil || runner.SpaceID != "space-ops" {
+		t.Fatalf("this device's agent for the thread is in project %q (%v), want space-ops", runner.SpaceID, err)
 	}
 }

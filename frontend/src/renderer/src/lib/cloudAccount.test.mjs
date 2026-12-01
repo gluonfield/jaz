@@ -489,7 +489,7 @@ test('Multi-workspace status, switchWorkspace, and per-workspace signOutCloudAcc
     queryClient.setQueryData(keys.session('thr_1'), { id: 'thr_1' })
     queryClient.setQueryData(keys.usageDaily({ days: 30 }, 'UTC'), [])
     queryClient.setQueryData(keys.agentFiles, { files: [] })
-    queryClient.setQueryData(keys.projects, [{ path: '/repo' }])
+    queryClient.setQueryData(keys.projectList, [{ id: 'prj_1', name: 'repo' }])
     queryClient.setQueryData(keys.bots, [{ id: 'bot_1' }])
     queryClient.setQueryData(keys.botActivity('bot_1'), { items: [], owed: [] })
     queryClient.setQueryData(keys.apps({ kind: 'board' }), [{ id: 'brd_1' }])
@@ -506,7 +506,6 @@ test('Multi-workspace status, switchWorkspace, and per-workspace signOutCloudAcc
     queryClient.setQueryData(keys.threadSearch('demo', true), [{ thread_id: 'thr_1' }])
     queryClient.setQueryData(keys.connectionSearch('demo'), [{ server_id: 'crm' }])
     queryClient.setQueryData(keys.skills('/repo'), [{ name: 'skill-a' }])
-    queryClient.setQueryData(keys.cloudSpaces, [{ id: 'spc_1' }])
     queryClient.setQueryData(keys.cloudMachines, [{ id: 'mac_1' }])
     queryClient.setQueryData(keys.cloudUsageSummary, { user_spent_usd: 1 })
     queryClient.setQueryData(keys.cloudInstruction('user', 'u1', 'agents'), { body_md: 'hi' })
@@ -571,7 +570,7 @@ test('Multi-workspace status, switchWorkspace, and per-workspace signOutCloudAcc
   expect(queryClient.getQueryData(keys.threadSearch('demo', true))).toBeUndefined()
   expect(queryClient.getQueryData(keys.connectionSearch('demo'))).toBeUndefined()
   expect(queryClient.getQueryData(keys.skills('/repo'))).toBeUndefined()
-  expect(queryClient.getQueryData(keys.cloudSpaces)).toBeUndefined()
+  expect(queryClient.getQueryData(keys.projectList)).toBeUndefined()
   expect(queryClient.getQueryData(keys.cloudMachines)).toBeUndefined()
   expect(queryClient.getQueryData(keys.cloudUsageSummary)).toBeUndefined()
   expect(queryClient.getQueryData(keys.cloudInstruction('user', 'u1', 'agents'))).toBeUndefined()
@@ -704,7 +703,10 @@ async function workspaceRoutesFixture({ active = 'local', stored, sessions = {},
     onLocalCloudDisconnect: () => select('local'),
     onLocalCloudConnect: () => select('ws_alpha'),
     onLocalRequest: async (url) => {
-      if (url.pathname === '/v1/projects' && projects) return Response.json({ projects: await projects })
+      if (url.pathname.startsWith('/v1/spaces/') && projects) {
+        await projects
+        return Response.json({ error: 'not found' }, { status: 404 })
+      }
       if (!url.pathname.startsWith('/v1/sessions/')) throw new Error(`Unexpected request ${url.pathname}`)
       const id = url.pathname.split('/').at(-1)
       return sessions[active]?.includes(id) ? Response.json({ id }) : Response.json({ error: 'not found' }, { status: 404 })
@@ -852,15 +854,15 @@ test('switching replaces the outgoing URL while a saved project is checked', asy
   const router = workspaceRouter(f)
   try {
     await f.open(router)
-    router.history.push('/new?project=%2Fremoved')
+    router.history.push('/new?space=prj_removed')
     expect(await f.mod.switchWorkspace('ws_alpha')).toBeNull()
     await f.open(router)
     router.history.push('/feed')
 
     expect(await f.mod.switchWorkspace('local')).toBeNull()
     const opening = f.open(router)
-    expect(router.history.location.href).toBe('/new?project=%2Fremoved')
-    projects.resolve([])
+    expect(router.history.location.href).toBe('/new?space=prj_removed')
+    projects.resolve()
     await opening
     expect(router.state.location.href).toBe('/new')
   } finally {

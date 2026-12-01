@@ -42,6 +42,7 @@ import (
 	"github.com/wins/jaz/backend/internal/memoryservice"
 	"github.com/wins/jaz/backend/internal/modelcatalog"
 	"github.com/wins/jaz/backend/internal/plugins"
+	"github.com/wins/jaz/backend/internal/projects"
 	"github.com/wins/jaz/backend/internal/provider"
 	"github.com/wins/jaz/backend/internal/runtimeauth"
 	"github.com/wins/jaz/backend/internal/runtimefiles"
@@ -90,6 +91,7 @@ func serveOptions(args []string) []fx.Option {
 			app.NewRuntimeLayout,
 			app.NewStore,
 			cloudsync.New,
+			projects.New,
 			app.NewRuntimeAuthKey,
 			app.NewWorkspace,
 			app.NewMemory,
@@ -163,6 +165,7 @@ func serveOptions(args []string) []fx.Option {
 			app.StartModelCatalogWarmup,
 			app.DeclareMCPServers,
 			app.StartCloudSync,
+			app.MigrateLegacyProjects,
 			startServer,
 		),
 	}
@@ -252,6 +255,7 @@ func startServer(
 	layout runtimefiles.Layout,
 	store *sqlitestore.Store,
 	cloud *cloudsync.Service,
+	localProjects *projects.Service,
 	manager *acp.Manager,
 	adapters *acpadapter.Manager,
 	managedTools *managedtool.Manager,
@@ -293,6 +297,7 @@ func startServer(
 		Agent:                 a,
 		Store:                 store,
 		Cloud:                 cloud,
+		Projects:              localProjects,
 		Routes:                routes,
 		ThreadRoutes:          threadRoutes,
 		PublicRoutes:          publicRoutes,
@@ -361,6 +366,7 @@ func startServer(
 	handler.RoutineOwner = botService.RoutineOwner
 	recordObservers.Add(loopService.HandleIncoming)
 	jazTools.SetThreads(threadService)
+	jazTools.SetProjects(&projects.MCPTools{Projects: localProjects, Sessions: store, Cloud: cloud})
 	jazTools.SetAgents(manager)
 	handler.Loops = loopService
 	handler.Boards = boardService

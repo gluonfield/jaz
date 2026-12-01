@@ -16,7 +16,7 @@ import {
   type JazApp,
 } from '@/lib/api/apps'
 import { orgMembersQuery } from '@/lib/api/cloudMembers'
-import { spacesQuery } from '@/lib/api/cloudSpaces'
+import { projectsQuery } from '@/lib/api/projects'
 import { useCloudSession } from '@/lib/cloudSession'
 import { keys } from '@/lib/query/keys'
 
@@ -56,7 +56,7 @@ export function AppShareModal({
     setMemberIds(app.members?.map((m) => m.user_id) ?? [])
   }, [open, app])
 
-  const spaces = useQuery({ ...spacesQuery, enabled: open && isCloud })
+  const spaces = useQuery({ ...projectsQuery, enabled: open && isCloud })
   const members = useQuery({ ...orgMembersQuery(), enabled: open && isCloud && visibility === 'selected' })
   // A board has no versions of its own and is not pinned to a board.
   const published = hasBundle(app)

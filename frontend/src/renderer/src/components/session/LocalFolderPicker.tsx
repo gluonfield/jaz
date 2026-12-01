@@ -1,10 +1,10 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Folder, FolderOpen, X } from 'lucide-react'
 import { useState } from 'react'
-import { CreateProjectDialog } from '@/components/projects/CreateProjectDialog'
+import { FolderBrowserDialog } from '@/components/projects/FolderBrowserDialog'
 import { MenuRow, Popover } from '@/components/ui/Popover'
 import { useToast } from '@/components/ui/toast'
-import { saveSpaceFolder } from '@/lib/api/spaceFolders'
+import { saveProjectFolder } from '@/lib/api/projects'
 import { keys } from '@/lib/query/keys'
 
 export function LocalFolderPicker({ workspaceId, spaceId, value, disabled, placement, onChange }: {
@@ -22,8 +22,8 @@ export function LocalFolderPicker({ workspaceId, spaceId, value, disabled, place
   const save = useMutation({
     mutationFn: async (path: string) => {
       if (spaceId) {
-        const bindings = await saveSpaceFolder(workspaceId, spaceId, path)
-        client.setQueryData(keys.cloudSpaceFolders(workspaceId), bindings)
+        const bindings = await saveProjectFolder(workspaceId, spaceId, path)
+        client.setQueryData(keys.projectFolders(workspaceId), bindings)
       }
       onChange(path)
     },
@@ -70,17 +70,10 @@ export function LocalFolderPicker({ workspaceId, spaceId, value, disabled, place
         </div>
       </Popover>
       {browsing ? (
-        <CreateProjectDialog
+        <FolderBrowserDialog
           initialPath={value}
-          title="Choose folder"
-          subtitle="This machine"
-          submitLabel="Use folder"
-          onSubmit={async (path) => {
-            await save.mutateAsync(path)
-            return { path, name: '', git: false }
-          }}
+          onChoose={(path) => save.mutateAsync(path)}
           onClose={() => setBrowsing(false)}
-          onCreated={() => setBrowsing(false)}
         />
       ) : null}
     </>

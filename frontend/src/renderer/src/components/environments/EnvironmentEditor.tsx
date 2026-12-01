@@ -23,7 +23,7 @@ import {
   type EnvironmentVisibility,
 } from '@/lib/api/cloudEnvironments'
 import { confirmedPublish, environmentStatus, snapshotWarming } from '@/lib/cloudEnvironments'
-import { spacesQuery } from '@/lib/api/cloudSpaces'
+import { projectsQuery } from '@/lib/api/projects'
 import { useCloudCatalogScope, useIsCloudAdmin } from '@/lib/cloudSession'
 
 const VISIBILITY = [
@@ -80,7 +80,7 @@ function EnvironmentForm({ workspaceID, detail, refreshError }: {
 }) {
   const navigate = useNavigate()
   const isAdmin = useIsCloudAdmin()
-  const { data: spaces = [] } = useQuery(spacesQuery)
+  const { data: spaces = [] } = useQuery(projectsQuery)
   const projectOptions = spaces.filter((space) => space.can_edit).map(({ id, name }) => ({ value: id, label: name }))
   const scopes = VISIBILITY.filter(({ value }) =>
     value === detail.visibility || (value !== 'org' || isAdmin) && (value !== 'space' || projectOptions.length > 0),

@@ -1,5 +1,4 @@
-import type { CloudSpace } from '@/lib/api/cloudSpaces'
-import type { Project } from '@/lib/api/sessions'
+import type { Project } from '@/lib/api/projects'
 import type { Session } from '@/lib/api/types'
 
 export const SESSION_PAGE_SIZE = 50
@@ -12,7 +11,7 @@ export type SidebarSortBy = 'updated' | 'created'
 export type SidebarShowFilter = 'all' | 'active' | 'unread'
 
 export interface SidebarFilterOptions {
-  spaces?: CloudSpace[]
+  projects?: Project[]
   groupBy?: SidebarGroupBy
   sortBy?: SidebarSortBy
   show?: SidebarShowFilter
@@ -28,8 +27,7 @@ export type SessionProjectGroup = {
   key: string
   label: string
   items: SessionListItem[]
-  kind?: 'local' | 'cloud' | 'bucket'
-  space?: CloudSpace
+  project?: Project
 }
 
 export type SessionSections = {
@@ -43,32 +41,8 @@ export type SessionDisplayBlock =
   | { kind: 'project'; key: `project:${string}`; group: SessionProjectGroup; items: SessionListItem[]; collapsed: boolean }
   | { kind: 'ungrouped'; key: typeof UNGROUPED_BLOCK_KEY; items: SessionListItem[]; total: number }
 
-export function sessionProjectBlockKey(path: string): `project:${string}` {
-  return `project:${path}`
-}
-
-function explicitSessionProjectPath(item: SessionListItem): string {
-  return item.session.runtime_ref?.project_path?.trim() || ''
-}
-
-function sessionProjectPath(item: SessionListItem): string {
-  return explicitSessionProjectPath(item) || item.session.runtime_ref?.cwd?.trim() || ''
-}
-
-function sidebarProjectPath(
-  item: SessionListItem,
-  parent: SessionListItem | undefined,
-  childProjectByParentID: Map<string, string>,
-): string {
-  if (parent) {
-    return (
-      explicitSessionProjectPath(parent) ||
-      explicitSessionProjectPath(item) ||
-      sessionProjectPath(parent) ||
-      sessionProjectPath(item)
-    )
-  }
-  return explicitSessionProjectPath(item) || childProjectByParentID.get(item.session.id) || sessionProjectPath(item)
+export function sessionProjectBlockKey(key: string): `project:${string}` {
+  return `project:${key}`
 }
 
 function withLocalChildState(items: SessionListItem[]): SessionListItem[] {
@@ -79,49 +53,22 @@ function withLocalChildState(items: SessionListItem[]): SessionListItem[] {
   }))
 }
 
-function sessionsBySavedProject(
-  items: SessionListItem[],
-  projects: Project[],
-  spaces: CloudSpace[],
-  keepEmpty: boolean,
-) {
-  const cloudGroups = new Map<string, SessionProjectGroup>(spaces.map((space) => [
-    space.id,
-    { key: space.id, label: space.name, items: [], kind: 'cloud', space },
-  ]))
-  const localGroups = new Map<string, SessionProjectGroup>(projects.map((project) => [
-    project.path,
-    { key: project.path, label: project.name, items: [], kind: 'local' },
+// Chats group by their project; a child follows its parent.
+function sessionsByProject(items: SessionListItem[], projects: Project[], keepEmpty: boolean) {
+  const groups = new Map<string, SessionProjectGroup>(projects.map((project) => [
+    project.id,
+    { key: project.id, label: project.name, items: [], project },
   ]))
   const byID = new Map(items.map((item) => [item.session.id, item]))
-  const childProjectByParentID = new Map<string, string>()
-  for (const item of items) {
-    const parentID = item.session.parent_id
-    const path = explicitSessionProjectPath(item) || sessionProjectPath(item)
-    if (item.child && parentID && path && !childProjectByParentID.has(parentID)) {
-      childProjectByParentID.set(parentID, path)
-    }
-  }
   const ungrouped: SessionListItem[] = []
-
   for (const item of items) {
     const parent = item.child && item.session.parent_id ? byID.get(item.session.parent_id) : undefined
-    const spaceID = (parent ?? item).session.space_id?.trim()
-    const filedGroup = spaceID ? cloudGroups.get(spaceID) ?? localGroups.get(spaceID) : undefined
-    if (filedGroup) {
-      filedGroup.items.push(item)
-      continue
-    }
-    const localGroup = localGroups.get(sidebarProjectPath(item, parent, childProjectByParentID))
-    if (localGroup) {
-      localGroup.items.push(item)
-      continue
-    }
-    ungrouped.push(item)
+    const group = groups.get((parent ?? item).session.space_id ?? '')
+    if (group) group.items.push(item)
+    else ungrouped.push(item)
   }
-
   return {
-    groups: [...cloudGroups.values(), ...localGroups.values()]
+    groups: [...groups.values()]
       .filter((group) => keepEmpty || group.items.length > 0)
       .map((group) => ({ ...group, items: withLocalChildState(group.items) })),
     ungrouped: withLocalChildState(ungrouped),
@@ -249,7 +196,7 @@ function groupByBuckets(
   bucketKeyOf: (item: SessionListItem) => string,
 ): SessionProjectGroup[] {
   const buckets = new Map<string, SessionProjectGroup>(
-    order.map((entry) => [entry.key, { key: entry.key, label: entry.label, items: [], kind: 'bucket' }]),
+    order.map((entry) => [entry.key, { key: entry.key, label: entry.label, items: [] }]),
   )
   for (const item of items) {
     const bucket = buckets.get(bucketKeyOf(item))
@@ -260,15 +207,10 @@ function groupByBuckets(
     .map((bucket) => ({ ...bucket, items: withLocalChildState(bucket.items) }))
 }
 
-export function sidebarSessionSections(
-  sessions: Session[],
-  projects: Project[],
-  options: SidebarFilterOptions = {},
-): SessionSections {
+export function sidebarSessionSections(sessions: Session[], options: SidebarFilterOptions = {}): SessionSections {
   const sortBy = options.sortBy ?? 'updated'
   const show = options.show ?? 'all'
   const groupBy = options.groupBy ?? 'project'
-  const spaces = options.spaces ?? []
   const now = options.now ?? new Date()
 
   const visible = show === 'all' ? sessions : sessions.filter((session) => matchesShowFilter(session, show))
@@ -295,7 +237,7 @@ export function sidebarSessionSections(
       ungrouped: [],
     }
   }
-  return { pinnedItems, recentItems, ...sessionsBySavedProject(recentItems, projects, spaces, show === 'all') }
+  return { pinnedItems, recentItems, ...sessionsByProject(recentItems, options.projects ?? [], show === 'all') }
 }
 
 export function applySessionDragOrder(
@@ -311,15 +253,12 @@ export function applySessionDragOrder(
   )
 }
 
-export function applySidebarProjectOrder(projects: Project[], blockOrder: SessionBlockKey[]): Project[] {
-  const byBlockKey = new Map<SessionBlockKey, Project>(
-    projects.map((project) => [sessionProjectBlockKey(project.path), project]),
-  )
-  const reordered = blockOrder
-    .map((key) => byBlockKey.get(key))
-    .filter((project): project is Project => Boolean(project))
-  const reorderedPaths = new Set(reordered.map((project) => project.path))
-  return projects.map((project) => (reorderedPaths.has(project.path) ? reordered.shift()! : project))
+// Starred first, then the viewer's own order on this device, then the server's.
+export function orderProjects(projects: Project[], order: string[]): Project[] {
+  const rank = new Map(order.map((id, index) => [id, index]))
+  return [...projects].sort((a, b) =>
+    Number(Boolean(b.starred)) - Number(Boolean(a.starred)) ||
+    (rank.get(a.id) ?? order.length) - (rank.get(b.id) ?? order.length))
 }
 
 export function sessionPage(items: SessionListItem[], limit: number) {

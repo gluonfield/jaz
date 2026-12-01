@@ -6,19 +6,10 @@ import { Button } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { SkeletonRows } from '@/components/ui/Skeleton'
 import { useToast } from '@/components/ui/toast'
-import {
-  cloudInstructionQuery,
-  extractInstructionConflictCurrent,
-  getInstruction,
-  saveInstruction,
-  type CloudInstructionDocument,
-  type InstructionKind,
-  type InstructionScope,
-} from '@/lib/api/cloudInstructions'
 import { ApiError } from '@/lib/api/response'
-import { keys } from '@/lib/query/keys'
+import type { VersionedMarkdown, VersionedMarkdownSource } from '@/lib/versionedMarkdown'
 
-export interface CloudInstructionEditorFrameProps {
+export interface VersionedMarkdownEditorFrameProps {
   dirty: boolean
   saving: boolean
   readOnly: boolean
@@ -27,26 +18,23 @@ export interface CloudInstructionEditorFrameProps {
   children: ReactNode
 }
 
-export function CloudInstructionEditor({
-  scope,
-  scopeId,
-  kind = 'agents',
+// Edits a Markdown document saved with its version, offering reload or overwrite on a conflict.
+export function VersionedMarkdownEditor({
+  source,
   readOnly = false,
   placeholder,
-  savedToast = 'Saved instructions',
-  conflictLabel = 'Instructions were updated elsewhere.',
+  savedToast = 'Saved',
+  conflictLabel = 'This was updated elsewhere.',
   loadingFallback,
   renderFrame,
 }: {
-  scope: InstructionScope
-  scopeId: string
-  kind?: InstructionKind
+  source: VersionedMarkdownSource
   readOnly?: boolean
   placeholder: string
   savedToast?: string
   conflictLabel?: string
   loadingFallback?: ReactNode
-  renderFrame: (props: CloudInstructionEditorFrameProps) => ReactNode
+  renderFrame: (props: VersionedMarkdownEditorFrameProps) => ReactNode
 }) {
   const queryClient = useQueryClient()
   const toast = useToast()
@@ -54,29 +42,29 @@ export function CloudInstructionEditor({
   const [hasConflict, setHasConflict] = useState(false)
   const [editorResetSeq, setEditorResetSeq] = useState(0)
 
-  const docQuery = useQuery(cloudInstructionQuery(scope, scopeId, kind))
+  const docQuery = useQuery({ queryKey: source.queryKey, queryFn: ({ signal }) => source.load(signal) })
   const doc = docQuery.data
   const locked = readOnly || doc?.read_only === true
 
   const save = useMutation({
     mutationFn: ({ body_md, expected_version }: { body_md: string; expected_version: string }) =>
-      saveInstruction(scope, scopeId, kind, { body_md, expected_version }),
-    onSuccess: (saved: CloudInstructionDocument, vars) => {
-      queryClient.setQueryData(keys.cloudInstruction(scope, scopeId, kind), saved)
+      source.save(body_md, expected_version),
+    onSuccess: (saved: VersionedMarkdown, vars) => {
+      queryClient.setQueryData(source.queryKey, saved)
       setDraft((prev) => (prev === vars.body_md ? undefined : prev))
       setHasConflict(false)
       toast(savedToast)
     },
     onError: (error: Error) => {
       if (error instanceof ApiError && error.status === 409) {
-        const current = extractInstructionConflictCurrent(error, scope, scopeId, kind)
+        const current = source.conflictCurrent?.(error)
         if (current) {
-          queryClient.setQueryData(keys.cloudInstruction(scope, scopeId, kind), current)
+          queryClient.setQueryData(source.queryKey, current)
         }
         setHasConflict(true)
         return
       }
-      toast(`Couldn't save instructions: ${error.message}`, 'danger')
+      toast(`Couldn't save: ${error.message}`, 'danger')
     },
   })
 
@@ -86,7 +74,7 @@ export function CloudInstructionEditor({
 
   if (docQuery.isError) {
     return (
-      <EmptyState title="Couldn't load instructions">
+      <EmptyState title="Couldn't load">
         <p>{docQuery.error.message}</p>
       </EmptyState>
     )
@@ -104,15 +92,15 @@ export function CloudInstructionEditor({
   const reloadLatest = async () => {
     setHasConflict(false)
     setDraft(undefined)
-    await queryClient.invalidateQueries({ queryKey: keys.cloudInstruction(scope, scopeId, kind) })
+    await queryClient.invalidateQueries({ queryKey: source.queryKey })
     setEditorResetSeq((n) => n + 1)
   }
 
   const overwriteWithMine = async () => {
     if (draft === undefined || save.isPending) return
     try {
-      const latest = await getInstruction(scope, scopeId, kind)
-      queryClient.setQueryData(keys.cloudInstruction(scope, scopeId, kind), latest)
+      const latest = await source.load()
+      queryClient.setQueryData(source.queryKey, latest)
       save.mutate({ body_md: draft, expected_version: latest.version })
     } catch (error) {
       toast((error as Error).message || 'Could not reload version', 'danger')
@@ -148,7 +136,7 @@ export function CloudInstructionEditor({
     banner,
     children: (
       <MarkdownEditor
-        key={`cloud:${scope}:${scopeId}:${kind}:${editorResetSeq}`}
+        key={`${source.queryKey.join(':')}:${editorResetSeq}`}
         initialValue={value}
         readOnly={locked}
         placeholder={placeholder}

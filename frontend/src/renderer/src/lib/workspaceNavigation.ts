@@ -3,12 +3,12 @@ import type { HistoryState, RouterHistory } from '@tanstack/history'
 import type { AnyRouteMatch, RegisteredRouter } from '@tanstack/react-router'
 import { appDetailQuery } from '@/lib/api/apps'
 import { botsQuery } from '@/lib/api/bots'
-import { spaceQuery } from '@/lib/api/cloudSpaces'
 import { loopDetailQuery } from '@/lib/api/loops'
 import { mcpEntrypointsQuery } from '@/lib/api/mcp'
 import { pluginPageQuery } from '@/lib/api/plugins'
+import { projectQuery } from '@/lib/api/projects'
 import { ApiError } from '@/lib/api/response'
-import { projectsQuery, sessionQuery } from '@/lib/api/sessions'
+import { sessionQuery } from '@/lib/api/sessions'
 import { LOCAL_WORKSPACE_ID, type CloudAccountState } from '@/lib/cloudAccount'
 import type { ConnectionState } from '@/lib/connection'
 import { queryClient } from '@/lib/query/queryClient'
@@ -76,7 +76,7 @@ function hasResource<T, TKey extends QueryKey>(
 type RouteCheck = (match: AnyRouteMatch) => boolean | Promise<boolean>
 const routeChecks: Partial<Record<string, RouteCheck>> = {
   '/sessions/$sessionId': ({ params }) => hasResource(sessionQuery(params.sessionId)),
-  '/spaces/$spaceId': ({ params }) => hasResource(spaceQuery(params.spaceId)),
+  '/spaces/$spaceId': ({ params }) => hasResource(projectQuery(params.spaceId)),
   '/loops/$loopId': ({ params }) => hasResource(loopDetailQuery(params.loopId)),
   '/apps/$appId': ({ params }) => hasResource(appDetailQuery(params.appId)),
   '/plugins/$plugin': ({ params }) => hasResource(pluginPageQuery(params.plugin)),
@@ -84,13 +84,7 @@ const routeChecks: Partial<Record<string, RouteCheck>> = {
   '/apps/$serverId/$tool': ({ params }) => hasResource(mcpEntrypointsQuery, (entries) => entries.some(
     (entry) => entry.type === 'global' && entry.server_id === params.serverId && entry.tool === params.tool,
   )),
-  '/new': ({ search }) => {
-    if (typeof search.space === 'string' && search.space) return hasResource(spaceQuery(search.space))
-    if (typeof search.project === 'string' && search.project) {
-      return hasResource(projectsQuery, (projects) => projects.some((project) => project.path === search.project))
-    }
-    return true
-  },
+  '/new': ({ search }) => typeof search.space !== 'string' || !search.space || hasResource(projectQuery(search.space)),
 } satisfies Partial<Record<keyof FileRoutesById, RouteCheck>>
 
 async function routeAvailable(route: AnyRouteMatch): Promise<boolean> {

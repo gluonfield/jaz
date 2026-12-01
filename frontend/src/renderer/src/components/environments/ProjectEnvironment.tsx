@@ -2,13 +2,13 @@ import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import type { SelectOption } from '@/components/ui/Select'
 import { environmentsQuery } from '@/lib/api/cloudEnvironments'
-import type { SpaceVisibility } from '@/lib/api/cloudSpaces'
+import type { ProjectVisibility } from '@/lib/api/projects'
 import { DEFAULT_ENVIRONMENT_NAME, environmentFitsSpace, environmentSummary, startableEnvironments } from '@/lib/cloudEnvironments'
 import { useCloudSession } from '@/lib/cloudSession'
 
 // The environment a Project's new chats start in: Default when the ID is empty,
 // which is also where a choice lands once it stops fitting the Project's access.
-export function useProjectEnvironment(visibility: SpaceVisibility, saved = '', spaceId?: string) {
+export function useProjectEnvironment(visibility: ProjectVisibility, saved = '', spaceId?: string) {
   const available = useCloudSession().capabilities.cloud_environments === true
   const environments = useQuery({ ...environmentsQuery, enabled: available })
   const [chosen, setChosen] = useState(saved)

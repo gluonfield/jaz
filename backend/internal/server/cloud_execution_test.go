@@ -13,6 +13,8 @@ import (
 	"github.com/wins/jaz/backend/internal/acp"
 	"github.com/wins/jaz/backend/internal/agent"
 	"github.com/wins/jaz/backend/internal/cloudsync"
+	"github.com/wins/jaz/backend/internal/projects"
+	"github.com/wins/jaz/backend/internal/runtimefiles"
 	"github.com/wins/jaz/backend/internal/sessionevents"
 	"github.com/wins/jaz/backend/internal/sessionlock"
 	"github.com/wins/jaz/backend/internal/storage"
@@ -143,7 +145,7 @@ func TestCloudDesktopExecutionUsesCanonicalThreadAndTurn(t *testing.T) {
 	manager.RegisterLocalAgent("fixture", fixture)
 	bus := sessionevents.New()
 	manager.Events = bus
-	server := &Server{Store: store, ACP: manager, Cloud: cloudsync.New(store, nil), Locks: sessionlock.New(), Events: bus}
+	server := &Server{Store: store, ACP: manager, Cloud: cloudsync.New(store, nil), Projects: projects.New(runtimefiles.New(root), store), Locks: sessionlock.New(), Events: bus}
 	manager.TurnFinished = server.HandleACPTurnFinished
 	handler := server.Handler()
 	request := func(method, route, body string, status int) string {
@@ -186,6 +188,9 @@ func TestCloudDesktopExecutionUsesCanonicalThreadAndTurn(t *testing.T) {
 	runner, err := server.findCloudLocalRunner(workspace, remoteThread)
 	if err != nil || runner.ID == "" {
 		t.Fatal("native runtime did not save resumable execution state")
+	}
+	if runner.SpaceID != "project-1" {
+		t.Fatalf("runner project = %q, want the Cloud thread's project so its agent gets the project's instructions", runner.SpaceID)
 	}
 	request(http.MethodGet, "/v1/sessions/"+runner.ID, "", http.StatusNotFound)
 	deadline := time.Now().Add(5 * time.Second)

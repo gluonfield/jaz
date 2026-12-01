@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/wins/jaz/backend/internal/pathsafe"
 	"os"
 	"path/filepath"
 
@@ -21,7 +22,7 @@ type cloudDeviceExecution struct {
 
 func (s *Server) createCloudDeviceThread(ctx context.Context, bridge cloudThreadCreator, workspace string, req sessions.ThreadCreateRequest, raw json.RawMessage) (json.RawMessage, int, error) {
 	if req.Directory != "" || req.Worktree {
-		dir, err := cleanExistingDir(req.Directory)
+		dir, err := pathsafe.ExistingDir(req.Directory)
 		if err != nil {
 			return nil, 0, err
 		}
