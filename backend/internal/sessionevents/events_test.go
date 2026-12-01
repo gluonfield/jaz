@@ -143,3 +143,28 @@ func expectBusEvent(t *testing.T, ch <-chan Event, content string) {
 		t.Fatal("timed out waiting for event")
 	}
 }
+
+func TestBusWatchCoalescesWithoutDisconnecting(t *testing.T) {
+	bus := New()
+	changes := bus.Watch(t.Context(), "thread", TypeSession)
+	for range 80 {
+		bus.Publish(Event{SessionID: "thread", Type: TypeSession})
+	}
+	if _, ok := <-changes; !ok {
+		t.Fatal("state watcher disconnected during a burst")
+	}
+	select {
+	case <-changes:
+		t.Fatal("state watcher retained a redundant signal")
+	default:
+	}
+	bus.Publish(Event{SessionID: "thread", Type: TypeSession})
+	select {
+	case _, ok := <-changes:
+		if !ok {
+			t.Fatal("state watcher closed")
+		}
+	default:
+		t.Fatal("state watcher missed the next change")
+	}
+}

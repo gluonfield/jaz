@@ -10,10 +10,12 @@ export function openEventStream(
   let source: EventSource | undefined
   let lastEventID = ''
   let retry: ReturnType<typeof setTimeout> | undefined
+  let retryMs = 2_000
   const controller = new AbortController()
   const { signal } = controller
 
   async function connect(): Promise<void> {
+    retry = undefined
     try {
       const ticket = isCloudApiSession()
         ? (await fetchAuthMe(undefined, { signal })).ticket
@@ -31,6 +33,7 @@ export function openEventStream(
           if (event.lastEventId) {
             lastEventID = event.lastEventId
           }
+          retryMs = 2_000
           handler(event)
         }) as EventListener)
       }
@@ -44,18 +47,21 @@ export function openEventStream(
   }
 
   function reconnect(): void {
-    if (signal.aborted) return
+    if (signal.aborted || retry !== undefined) return
     source?.close()
-    retry = setTimeout(() => void connect(), 2_000)
+    retry = setTimeout(() => void connect(), retryMs)
+    retryMs = Math.min(30_000, retryMs * 2)
     onConnection?.(false)
   }
 
   const unsubscribe = onApiSessionChange(close)
   function close(): void {
+    if (signal.aborted) return
     controller.abort()
     clearTimeout(retry)
     source?.close()
     unsubscribe()
+    onConnection?.(false)
   }
   void connect()
   return close

@@ -1,3 +1,4 @@
+import { hasLiveInvalidations } from '@/lib/query/liveInvalidations'
 import { legacySessionPath, submitThreadTurn, threadCapabilities, threadPath, threadReadPath } from '@/lib/api/canonicalThreads'
 import type { CreateThread, InitialMessage, Queue, QueueMutation as ThreadQueueMutation } from '@/lib/api/canonicalThreadTypes'
 import type { CloudThreadGitRepoSpec } from '@/lib/api/cloudThreadRepos'
@@ -651,8 +652,10 @@ export const sidebarSessionsQuery = queryOptions({
     return sessions ?? []
   },
   // Tighten the poll while a thread is running so status dots stay live.
-  refetchInterval: (query) =>
-    query.state.data?.some((session) => session.status === 'running') ? 3_000 : 15_000,
+  refetchInterval: (query) => {
+    if (hasLiveInvalidations('local')) return false
+    return query.state.data?.some((session) => session.status === 'running') ? 3_000 : 15_000
+  },
 })
 
 // Stored events carry only the acp session id and slug; session-constant

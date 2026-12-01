@@ -407,6 +407,7 @@ func (s *Server) handleSessionAction(w http.ResponseWriter, r *http.Request) {
 		if archived {
 			s.pruneManagedWorktreesSoon()
 		}
+		s.publishSessionChanged(session.ID)
 		writeJSON(w, http.StatusOK, sessionview.Public(session))
 		return
 	}
@@ -423,6 +424,7 @@ func (s *Server) handleSessionAction(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusInternalServerError, err)
 			return
 		}
+		s.publishSessionChanged(session.ID)
 		writeJSON(w, http.StatusOK, sessionview.Public(session))
 		return
 	}
@@ -440,6 +442,7 @@ func (s *Server) handleSessionAction(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusInternalServerError, err)
 			return
 		}
+		s.publishSessionChanged(session.ID)
 		writeJSON(w, http.StatusOK, sessionview.Public(session))
 		return
 	}
@@ -463,6 +466,7 @@ func (s *Server) handleSessionAction(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusInternalServerError, err)
 			return
 		}
+		s.publishSessionChanged(session.ID)
 		writeJSON(w, http.StatusOK, sessionview.Public(session))
 		return
 	}
@@ -658,7 +662,9 @@ func (s *Server) setSessionStatusWithError(session storage.Session, status, mess
 	if status == storage.StatusIdle || status == storage.StatusError {
 		attentionAt = time.Now().UTC()
 	}
-	_ = s.Store.UpdateSessionStatus(session.ID, status, errorMessage, attentionAt)
+	if s.Store.UpdateSessionStatus(session.ID, status, errorMessage, attentionAt) == nil {
+		s.publishSessionChanged(session.ID)
+	}
 }
 
 func (s *Server) addUsage(sessionID string, usage *provider.Usage) {

@@ -568,6 +568,7 @@ func (m *Manager) createSession(ctx context.Context, req SpawnRequest, queue []s
 	if err := recordDirectory(absCwd, projectPath); err != nil {
 		return createdSession{}, m.abandonSession(session, err)
 	}
+	m.publishSessionChanged(session.ID)
 	return createdSession{Request: req, Config: cfg, Session: session}, nil
 }
 

@@ -1,3 +1,4 @@
+import { hasLiveInvalidations } from '@/lib/query/liveInvalidations'
 import { queryOptions } from '@tanstack/react-query'
 import { keys } from '@/lib/query/keys'
 import { del, get, patch, post, put } from './client'
@@ -13,9 +14,9 @@ export const botsQuery = queryOptions<BotListEntry[]>({
 
 export const activeBotChildrenQuery = (botId: string) =>
   queryOptions({
-    queryKey: [...keys.session(botId), 'active-children'],
+    queryKey: keys.activeBotChildren(botId),
     queryFn: ({ signal }) => get<string[]>(`/v1/sessions/${encodeURIComponent(botId)}/active-children`, { signal }),
-    refetchInterval: 3_000,
+    refetchInterval: () => hasLiveInvalidations('bots') ? false : 3_000,
     retry: false,
     gcTime: 0,
   })
@@ -86,6 +87,7 @@ export const botActivityQuery = (botId: string) =>
       }
     },
     refetchInterval: (query) => {
+      if (hasLiveInvalidations('bots')) return false
       const data = query.state.data
       return data?.items.some((item) => item.kind !== 'task' && item.running) ||
         data?.owed.some((owed) => owed.moving || owed.threads?.some((thread) => thread.state === 'working' || thread.state === 'background')) ||

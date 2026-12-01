@@ -34,13 +34,17 @@ type Relay struct {
 	Finished  <-chan *sessionevents.ACPEvent
 	Cancel    func()
 	Events    storage.SessionEventReader
+	Bus       *sessionevents.Bus
 	Cloud     LeaseAPI
 	Log       *log.Logger
 }
 
 func (r Relay) Run() {
-	ticker := time.NewTicker(localTurnFlushInterval)
-	defer ticker.Stop()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	changes := r.Bus.Watch(ctx, r.RunnerID, sessionevents.TypeACPMessage, sessionevents.TypeACPThought, "acp_tool", "acp", sessionevents.TypeArtifact)
+	timer := time.NewTimer(localTurnHeartbeatTick)
+	defer timer.Stop()
 	nextHeartbeat := time.Now().Add(localTurnHeartbeatTick)
 	leaseUntil := r.ExpiresAt
 	if leaseUntil.IsZero() {
@@ -61,9 +65,15 @@ func (r Relay) Run() {
 		return err
 	}
 	for {
+		if finished == nil {
+			select {
+			case finished = <-r.Finished:
+			default:
+			}
+		}
 		select {
-		case finished = <-r.Finished:
-		case <-ticker.C:
+		case <-changes:
+		default:
 		}
 		events, err := r.Events.LoadSessionEventsAfter(r.RunnerID, r.Cursor)
 		for err == nil && len(events) > 0 {
@@ -82,7 +92,7 @@ func (r Relay) Run() {
 			r.Cursor = events[n-1].Seq
 			events = events[n:]
 		}
-		if err == nil && time.Now().After(nextHeartbeat) {
+		if err == nil && !time.Now().Before(nextHeartbeat) {
 			err = appendEvents(nil)
 		}
 		if err != nil {
@@ -100,6 +110,18 @@ func (r Relay) Run() {
 			continue
 		}
 		if finished == nil {
+			timer.Reset(time.Until(nextHeartbeat))
+			select {
+			case finished = <-r.Finished:
+			case <-changes:
+				timer.Reset(min(localTurnFlushInterval, max(0, time.Until(nextHeartbeat))))
+				select {
+				case finished = <-r.Finished:
+				case <-timer.C:
+				}
+			case <-timer.C:
+			}
+			timer.Stop()
 			continue
 		}
 		status := "completed"

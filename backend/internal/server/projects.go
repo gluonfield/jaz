@@ -252,6 +252,7 @@ func (s *Server) fileThreadInProject(w http.ResponseWriter, r *http.Request, ses
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
+	s.publishSessionChanged(session.ID)
 	writeJSON(w, http.StatusOK, sessionview.Public(session))
 }
 

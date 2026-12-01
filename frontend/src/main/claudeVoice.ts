@@ -24,7 +24,6 @@ export class ClaudeVoiceBridge {
         contextIsolation: true,
         sandbox: true,
         nodeIntegration: false,
-        backgroundThrottling: false,
         additionalArguments: [CLAUDE_VOICE_ARGUMENT],
       },
     })
@@ -172,6 +171,7 @@ export function installClaudeVoice(options?: { origin?: string; preload?: string
       entry.calls.add(command.id)
     }
     entry.requests++
+    entry.bridge.window.webContents.setBackgroundThrottling(false)
     try {
       return await entry.bridge.request(command)
     } catch (error) {
@@ -185,6 +185,7 @@ export function installClaudeVoice(options?: { origin?: string; preload?: string
       }
       entry.requests--
       if (!entry.calls.size && !entry.requests && !entry.bridge.window.isDestroyed()) {
+        entry.bridge.window.webContents.setBackgroundThrottling(true)
         if (idleTimeoutMs <= 0) {
           entry.bridge.dispose()
         } else {

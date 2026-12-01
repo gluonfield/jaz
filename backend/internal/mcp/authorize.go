@@ -126,6 +126,7 @@ func (m *Manager) clearAuthorizationFailure(id string) {
 	if current := m.statuses[id]; current.Status == "auth_error" {
 		current.Status, current.Error = "needs_auth", signInRequired
 		m.statuses[id] = current
+		m.wakeRecovery()
 	}
 }
 
@@ -146,6 +147,7 @@ func (m *Manager) recordAuthorizationFailure(id string, status mcpconfig.ServerS
 	entry := m.statuses[id]
 	entry.ServerStatus = status
 	m.statuses[id] = entry
+	m.wakeRecovery()
 }
 
 func (m *Manager) runAuthorize(ctx context.Context, server mcpconfig.Server, redirectURL string, fetch codeFetcher, onAuthorized AuthorizationHook) mcpconfig.ServerStatus {

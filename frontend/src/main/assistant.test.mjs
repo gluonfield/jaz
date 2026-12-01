@@ -33,6 +33,7 @@ if (process.env.JAZ_ASSISTANT_TEST_CHILD === '1') {
   }))
 
   mock.module('electron', () => ({
+    powerSaveBlocker: { start: () => 0, stop: () => {} },
     app: { isPackaged: true, isReady: () => appReady, getAppPath: () => '/Jaz' },
     ipcMain: {
       on(channel, handler) {
@@ -67,6 +68,7 @@ if (process.env.JAZ_ASSISTANT_TEST_CHILD === '1') {
         this.webContents = {
           mainFrame: { id: 1 },
           throttled: true,
+          isDestroyed: () => false,
           getBackgroundThrottling() {
             return this.throttled
           },

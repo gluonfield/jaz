@@ -1,3 +1,4 @@
+import { setPowerActivity, setVoiceActivity } from '@main/powerActivity'
 import { join } from 'node:path'
 import { BrowserWindow, ipcMain, screen, type IpcMainEvent } from 'electron'
 import type { VoiceCommand, VoiceOverlayState } from '@shared/voice'
@@ -9,7 +10,7 @@ export function attachVoiceOverlay(owner: BrowserWindow): void {
   let dragOrigin: { x: number; y: number; windowX: number; windowY: number } | null = null
   // Where the pill sits; the transcript below it may push the window up.
   let top = 0
-  const throttled = owner.webContents.getBackgroundThrottling()
+  const work = {}
 
   const present = () => {
     if (!state || (state.docked && owner.isFocused())) {
@@ -41,7 +42,6 @@ export function attachVoiceOverlay(owner: BrowserWindow): void {
           contextIsolation: true,
           nodeIntegration: false,
           sandbox: false,
-          backgroundThrottling: false,
           additionalArguments: ['--jaz-voice-window'],
         },
       })
@@ -67,9 +67,8 @@ export function attachVoiceOverlay(owner: BrowserWindow): void {
     if (!next) {
       dragOrigin = null
     }
-    if (Boolean(next) !== Boolean(state)) {
-      owner.webContents.setBackgroundThrottling(next ? false : throttled)
-    }
+    const working = next !== null && next.phase !== 'off' && next.phase !== 'error'
+    setVoiceActivity(owner.webContents, work, working)
     state = next
     overlay?.webContents.send('jaz:voice:state', state)
     present()
@@ -134,8 +133,8 @@ export function attachVoiceOverlay(owner: BrowserWindow): void {
     const next = Math.round(height)
     target.setBounds({ ...bounds, y: Math.max(workArea.y, Math.min(top, workArea.y + workArea.height - next)), height: next })
   }
-  const navigate = (_event: Electron.Event, _url: string, sameDocument: boolean, mainFrame: boolean) => {
-    if (mainFrame && !sameDocument) {
+  const navigate = ({ isMainFrame, isSameDocument }: Electron.Event<Electron.WebContentsDidStartNavigationEventParams>) => {
+    if (isMainFrame && !isSameDocument) {
       clear()
     }
   }
@@ -150,6 +149,7 @@ export function attachVoiceOverlay(owner: BrowserWindow): void {
   owner.webContents.on('did-start-navigation', navigate)
   owner.webContents.on('render-process-gone', clear)
   owner.once('closed', () => {
+    setPowerActivity(work, false)
     ipcMain.removeListener('jaz:voice:publish', publish)
     ipcMain.removeListener('jaz:voice:ready', ready)
     ipcMain.removeListener('jaz:voice:command', command)

@@ -16,11 +16,15 @@ let failNextLoad = false
 class FakeWindow extends EventEmitter {
   destroyed = false
   sent = []
+  throttled = true
   webContents = Object.assign(new EventEmitter(), {
     id: 1,
     mainFrame: { url: 'https://claude.ai/new' },
     isDestroyed: () => this.destroyed,
     setWindowOpenHandler() {},
+    setBackgroundThrottling: (value) => {
+      this.throttled = value
+    },
     send: (_channel, requestId, command) => {
       this.sent.push({ requestId, command })
       const value = command.type === 'status'
@@ -118,10 +122,12 @@ test('Claude voice bridge stays warm across status and start, then disposes afte
     options: { sdp: 'v=0\r\noffer', context: 'ctx', voice: 'buttery' },
   })
   expect(answer).toBe('v=0\r\nanswer')
+  expect(windows[0].throttled).toBe(false)
   expect(windows).toHaveLength(1)
   expect(windows[0].sent.map((item) => item.command.type)).toEqual(['status', 'start'])
 
   await invoke(event, { type: 'close', id: 'call-1' })
+  expect(windows[0].throttled).toBe(true)
   expect(windows[0].isDestroyed()).toBe(false)
 
   await delay(80)

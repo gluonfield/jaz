@@ -4,13 +4,14 @@ import { apiSessionRevision } from '@/lib/api/client'
 import { openEventStream } from '@/lib/api/eventStream'
 import type { Bot } from '@/lib/api/types'
 import type { BotListEntry } from '@/lib/api/bots'
-import { useCloudAccount } from '@/lib/cloudAccount'
+import { LOCAL_WORKSPACE_ID, useCloudAccount } from '@/lib/cloudAccount'
 import { useConnection } from '@/lib/connection'
+import { setLiveInvalidations } from '@/lib/query/liveInvalidations'
 import { keys } from '@/lib/query/keys'
 
 // Snapshots establish the baseline on every connection. Only live updates
 // advance the completion marker, including runs shorter than a render frame.
-function openBotEvents(client: QueryClient): () => void {
+function openBotEvents(client: QueryClient, local: boolean): () => void {
   const completions = new Map<string, string | undefined>()
   return openEventStream('/v1/bots/events', {
     snapshot: (event) => {
@@ -21,7 +22,8 @@ function openBotEvents(client: QueryClient): () => void {
       }
       void client.cancelQueries({ queryKey: keys.bots, exact: true })
       client.setQueryData(keys.bots, bots ?? [])
-      void client.invalidateQueries({ queryKey: keys.bots, predicate: (query) => query.queryKey.length > 1 })
+      if (local) setLiveInvalidations(client, 'bots', true)
+      else void client.invalidateQueries({ queryKey: keys.bots, predicate: (query) => query.queryKey.length > 1 })
     },
     changed: (event) => {
       const bot = JSON.parse(event.data) as Bot
@@ -35,24 +37,26 @@ function openBotEvents(client: QueryClient): () => void {
         return previous ? items.map((item) => item.id === bot.id ? next : item) : [...items, next]
       })
       void client.invalidateQueries({ queryKey: keys.botActivity(bot.id) })
+      if (local) void client.invalidateQueries({ queryKey: keys.activeBotChildren(bot.id) })
     },
     removed: (event) => {
       const id = JSON.parse(event.data) as string
       completions.delete(id)
       client.setQueryData<Bot[]>(keys.bots, (items = []) => items.filter((item) => item.id !== id))
     },
+  }, (connected) => {
+    if (local && !connected) setLiveInvalidations(client, 'bots', false)
   })
 }
 
 export function useBotEvents() {
   const client = useQueryClient()
-  const { status, user } = useConnection()
+  const { mode, status, user } = useConnection()
   const { activeWorkspaceId } = useCloudAccount()
   const revision = apiSessionRevision()
   const connected = status === 'connected' || status === 'reconnecting'
+  const local = mode === 'local' && activeWorkspaceId === LOCAL_WORKSPACE_ID
   useEffect(() => {
-    if (connected) {
-      return openBotEvents(client)
-    }
-  }, [client, revision, connected, activeWorkspaceId, user?.id, user?.org_id])
+    if (connected) return openBotEvents(client, local)
+  }, [client, revision, connected, local, activeWorkspaceId, user?.id, user?.org_id])
 }

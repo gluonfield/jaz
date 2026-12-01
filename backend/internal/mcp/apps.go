@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -42,6 +43,10 @@ type Entrypoint struct {
 	Title      string   `json:"title"`
 	Icon       string   `json:"icon,omitempty"`
 	Extensions []string `json:"extensions,omitempty"`
+}
+
+func sameAppCatalog(a, b *serverSession) bool {
+	return reflect.DeepEqual(a.apps.entrypoints, b.apps.entrypoints)
 }
 
 // toolMeta is what a tool's _meta declares for MCP Apps: the UI resource it

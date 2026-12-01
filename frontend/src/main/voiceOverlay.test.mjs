@@ -13,6 +13,7 @@ if (process.env.JAZ_VOICE_OVERLAY_TEST_CHILD === '1') {
     sent = []
     webContents = Object.assign(new EventEmitter(), {
       mainFrame: {},
+      isDestroyed: () => false,
       getBackgroundThrottling: () => this.throttled,
       setBackgroundThrottling: (value) => {
         this.throttled = value
@@ -77,7 +78,16 @@ if (process.env.JAZ_VOICE_OVERLAY_TEST_CHILD === '1') {
     loadURL() {}
   }
 
+  const blockers = new Set()
+  let nextBlocker = 0
   mock.module('electron', () => ({
+    powerSaveBlocker: {
+      start() {
+        blockers.add(nextBlocker)
+        return nextBlocker++
+      },
+      stop: (id) => blockers.delete(id),
+    },
     BrowserWindow: Window,
     ipcMain,
     screen: {
@@ -90,6 +100,28 @@ if (process.env.JAZ_VOICE_OVERLAY_TEST_CHILD === '1') {
   afterAll(() => mock.restore())
   const sender = (window) => ({ sender: window.webContents, senderFrame: window.webContents.mainFrame })
   const state = { face: null, home: '/bots/original', phase: 'listening', docked: true, muted: false, speakerMuted: false, activity: null, error: '', level: 0, outputLevel: 0 }
+
+  test('voice releases its throttling and sleep block without releasing overlapping work', async () => {
+    const { setVoiceActivity } = await import('./powerActivity')
+    const owner = new Window()
+    const dictation = {}
+    attachVoiceOverlay(owner)
+    try {
+      expect(blockers.size).toBe(0)
+      ipcMain.emit('jaz:voice:publish', sender(owner), state)
+      setVoiceActivity(owner.webContents, dictation, true)
+      expect(blockers.size).toBe(1)
+      expect(owner.throttled).toBe(false)
+      ipcMain.emit('jaz:voice:publish', sender(owner), { ...state, phase: 'error' })
+      expect(blockers.size).toBe(1)
+      expect(owner.throttled).toBe(false)
+      setVoiceActivity(owner.webContents, dictation, false)
+      expect(blockers.size).toBe(0)
+      expect(owner.throttled).toBe(true)
+    } finally {
+      owner.destroy()
+    }
+  })
 
   test('one overlay follows chat selection and owner focus without activating itself', () => {
     const owner = new Window()
@@ -157,10 +189,10 @@ if (process.env.JAZ_VOICE_OVERLAY_TEST_CHILD === '1') {
       expect(overlay.position).toEqual([115, 205])
       expect(owner.sent).toEqual([])
 
-      owner.webContents.emit('did-start-navigation', {}, '', true, true)
-      owner.webContents.emit('did-start-navigation', {}, '', false, false)
+      owner.webContents.emit('did-start-navigation', { isSameDocument: true, isMainFrame: true })
+      owner.webContents.emit('did-start-navigation', { isSameDocument: false, isMainFrame: false })
       expect(overlay.visible).toBe(true)
-      owner.webContents.emit('did-start-navigation', {}, '', false, true)
+      owner.webContents.emit('did-start-navigation', { isSameDocument: false, isMainFrame: true })
       expect(overlay.visible).toBe(false)
       expect(owner.throttled).toBe(true)
       ipcMain.emit('jaz:voice:command', sender(overlay), 'exit')

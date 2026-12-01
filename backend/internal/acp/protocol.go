@@ -248,7 +248,10 @@ func (m *Manager) applyJobUpdate(job *jobState, raw json.RawMessage) {
 			job.mu.Lock()
 			job.Title = session.Title
 			job.mu.Unlock()
-			publishACP = publishACP || updated && session.Title != currentTitle
+			if updated && session.Title != currentTitle {
+				m.publishSessionChanged(sessionID)
+				publishACP = true
+			}
 		}
 	}
 	if messageChunk != "" {

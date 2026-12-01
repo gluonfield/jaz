@@ -97,7 +97,6 @@ export function createIsland(open: (path: string) => void) {
         contextIsolation: true,
         nodeIntegration: false,
         sandbox: false,
-        backgroundThrottling: false,
         additionalArguments: ['--jaz-island-window'],
       },
     })

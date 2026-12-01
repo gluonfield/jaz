@@ -131,10 +131,12 @@ func (m *Manager) saveBackgroundWork(job *jobState) {
 	if live == job.backgroundWork {
 		return
 	}
-	job.backgroundWork = live
 	if err := m.store.SetBackgroundWork(job.ID, live); err != nil {
 		m.log.Error("save background work", "session", job.ID, "error", err)
+		return
 	}
+	job.backgroundWork = live
+	m.publishSessionChanged(job.ID)
 }
 
 func (m *Manager) StopBackgroundTask(ctx context.Context, session, taskID string) error {

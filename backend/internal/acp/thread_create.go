@@ -21,7 +21,7 @@ func (m *Manager) CreateThread(ctx context.Context, req SpawnRequest, creation s
 			unlock()
 		}
 	}()
-	return store.CreateThread(ctx, input, creation, func(session *storage.Session) error {
+	result, err := store.CreateThread(ctx, input, creation, func(session *storage.Session) error {
 		req, cfg, effort, err := m.prepareSessionConfig(req)
 		if err != nil {
 			return err
@@ -49,4 +49,8 @@ func (m *Manager) CreateThread(ctx context.Context, req SpawnRequest, creation s
 		session.RuntimeRef.ProjectPath = project
 		return nil
 	})
+	if err == nil && !result.Replayed {
+		m.publishSessionChanged(result.Session.ID)
+	}
+	return result, err
 }

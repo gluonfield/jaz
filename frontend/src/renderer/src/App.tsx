@@ -10,6 +10,7 @@ import { clientRuntime } from '@/lib/clientRuntime'
 import { useCloudAccount } from '@/lib/cloudAccount'
 import { useBackendChange, useConnection } from '@/lib/connection'
 import { devPreview } from '@/lib/devPreview'
+import { useLocalEvents } from '@/lib/hooks/useLocalEvents'
 import { useBotEvents } from '@/lib/hooks/useBotEvents'
 import { mountWorkspaceRoutes, workspaceRouteScope, type WorkspaceRouteScope } from '@/lib/workspaceNavigation'
 
@@ -22,6 +23,7 @@ export function App({ router }: { router: RegisteredRouter }) {
   const workspace = workspaceRouteScope(connection, useCloudAccount())
   const main = clientRuntime.windowKind === 'main'
   useBotEvents()
+  useLocalEvents()
   useBackendChange(() => {
     if (!main && clientRuntime.windowKind !== 'launcher') router.history.push('/')
   })

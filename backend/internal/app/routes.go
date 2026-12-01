@@ -20,6 +20,7 @@ import (
 	feedapi "github.com/wins/jaz/backend/internal/httpapi/feed"
 	filesystemapi "github.com/wins/jaz/backend/internal/httpapi/filesystem"
 	hooksapi "github.com/wins/jaz/backend/internal/httpapi/hooks"
+	"github.com/wins/jaz/backend/internal/httpapi/localevents"
 	m365copilotapi "github.com/wins/jaz/backend/internal/httpapi/m365copilot"
 	mcpappsapi "github.com/wins/jaz/backend/internal/httpapi/mcpapps"
 	mcpsearchapi "github.com/wins/jaz/backend/internal/httpapi/mcpsearch"
@@ -39,6 +40,7 @@ import (
 	"github.com/wins/jaz/backend/internal/plugins"
 	"github.com/wins/jaz/backend/internal/server"
 	"github.com/wins/jaz/backend/internal/serverconfig"
+	"github.com/wins/jaz/backend/internal/sessionevents"
 	"github.com/wins/jaz/backend/internal/storage"
 	usagecore "github.com/wins/jaz/backend/internal/usage"
 	"go.uber.org/fx"
@@ -48,6 +50,7 @@ type routeDeps struct {
 	fx.In
 
 	ACP              *acp.Manager
+	Events           *sessionevents.Bus
 	Usage            usagecore.Service
 	Feed             feedcore.Service
 	ModelCatalog     *modelcatalog.Service `optional:"true"`
@@ -99,6 +102,7 @@ func NewRoutes(deps routeDeps) server.Routes {
 		}
 	}
 	routes := server.Routes{
+		{Pattern: "GET /v1/local/events", Handler: localevents.Stream(deps.Events, deps.ACP.HasActiveTurn)},
 		{Pattern: "GET /v1/acp/agents/{agent}/models", Handler: modelcapabilitiesapi.NewAgentModelsHandler(deps.ACP)},
 		{Pattern: "GET " + m365copilot.OAuthCallbackPath, Handler: http.HandlerFunc(deps.MicrosoftCopilot.Callback)},
 		{Pattern: "POST /v1/filesystem/dirs", Handler: http.HandlerFunc(filesystemapi.CreateDirectory)},

@@ -278,7 +278,7 @@ func (s *Server) startCloudLocalTurn(
 	relay := cloudlocal.Relay{
 		Ref:       cloudsync.LocalTurnRef{WorkspaceID: workspace, ThreadID: threadID, TurnID: started.Turn.ID, Epoch: started.TurnEpoch},
 		ExpiresAt: started.LeaseUntil, RunnerID: runner.ID, Cursor: cursor, Finished: active.finished,
-		Events: s.Store, Cloud: bridge, Log: s.logger(),
+		Events: s.Store, Bus: s.Events, Cloud: bridge, Log: s.logger(),
 		Cancel: func() {
 			_, _ = s.ACP.Cancel(context.Background(), runner.ID)
 		},

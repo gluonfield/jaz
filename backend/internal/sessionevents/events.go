@@ -1,11 +1,8 @@
 package sessionevents
 
 import (
-	"context"
 	"encoding/json"
-	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/wins/jaz/backend/internal/goal"
@@ -19,6 +16,7 @@ const (
 	TypeAgentTask        = "agent_task"
 	TypeArtifact         = "artifact"
 	TypeSession          = "session"
+	TypeMCPCatalog       = "mcp_catalog"
 	TypeQueueUpdated     = "queue_updated"
 	TypeTurnFinished     = "turn_finished"
 	TypeLoopCreated      = "loop_created"
@@ -634,69 +632,6 @@ type ACPPermissionOption struct {
 type ACPPermissionLocation struct {
 	Path string `json:"path"`
 	Line int    `json:"line,omitempty"`
-}
-
-type Bus struct {
-	mu   sync.Mutex
-	subs map[string]map[chan Event][]string
-}
-
-const subscriberBuffer = 64
-
-func New() *Bus {
-	return &Bus{subs: map[string]map[chan Event][]string{}}
-}
-
-// An empty sessionID watches all threads. Types, when supplied, filter before
-// buffering so high-volume transcript traffic cannot displace state changes.
-func (b *Bus) Subscribe(ctx context.Context, sessionID string, types ...string) <-chan Event {
-	ch := make(chan Event, subscriberBuffer)
-	b.mu.Lock()
-	if b.subs[sessionID] == nil {
-		b.subs[sessionID] = map[chan Event][]string{}
-	}
-	b.subs[sessionID][ch] = types
-	b.mu.Unlock()
-	go func() {
-		<-ctx.Done()
-		b.mu.Lock()
-		if subs := b.subs[sessionID]; subs != nil {
-			if _, ok := subs[ch]; ok {
-				delete(subs, ch)
-				close(ch)
-			}
-			if len(subs) == 0 {
-				delete(b.subs, sessionID)
-			}
-		}
-		b.mu.Unlock()
-	}()
-	return ch
-}
-
-func (b *Bus) Publish(event Event) {
-	if event.At.IsZero() {
-		event.At = time.Now().UTC()
-	}
-	b.mu.Lock()
-	for _, id := range []string{event.SessionID, ""} {
-		subs := b.subs[id]
-		for ch, types := range subs {
-			if len(types) > 0 && !slices.Contains(types, event.Type) {
-				continue
-			}
-			select {
-			case ch <- event:
-			default:
-				delete(subs, ch)
-				close(ch)
-			}
-		}
-		if len(subs) == 0 {
-			delete(b.subs, id)
-		}
-	}
-	b.mu.Unlock()
 }
 
 func decodeContent[T any](e *Event, target **T) {

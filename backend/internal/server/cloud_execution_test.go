@@ -13,6 +13,7 @@ import (
 	"github.com/wins/jaz/backend/internal/acp"
 	"github.com/wins/jaz/backend/internal/agent"
 	"github.com/wins/jaz/backend/internal/cloudsync"
+	"github.com/wins/jaz/backend/internal/sessionevents"
 	"github.com/wins/jaz/backend/internal/sessionlock"
 	"github.com/wins/jaz/backend/internal/storage"
 	sqlitestore "github.com/wins/jaz/backend/internal/storage/sqlite"
@@ -140,7 +141,9 @@ func TestCloudDesktopExecutionUsesCanonicalThreadAndTurn(t *testing.T) {
 	defer manager.Close()
 	fixture := cloudFixtureAgent{canceled: make(chan struct{})}
 	manager.RegisterLocalAgent("fixture", fixture)
-	server := &Server{Store: store, ACP: manager, Cloud: cloudsync.New(store, nil), Locks: sessionlock.New()}
+	bus := sessionevents.New()
+	manager.Events = bus
+	server := &Server{Store: store, ACP: manager, Cloud: cloudsync.New(store, nil), Locks: sessionlock.New(), Events: bus}
 	manager.TurnFinished = server.HandleACPTurnFinished
 	handler := server.Handler()
 	request := func(method, route, body string, status int) string {
@@ -185,6 +188,16 @@ func TestCloudDesktopExecutionUsesCanonicalThreadAndTurn(t *testing.T) {
 		t.Fatal("native runtime did not save resumable execution state")
 	}
 	request(http.MethodGet, "/v1/sessions/"+runner.ID, "", http.StatusNotFound)
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		if _, active := server.activeLocalTurns.Load(cloudLocalKey(workspace, remoteThread)); !active {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("native turn relay did not release the runner after Cloud completion")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 	request(http.MethodPost, nativePath+"/turns", `{"text":"fence"}`, http.StatusCreated)
 	select {
 	case <-fenceArrived:
@@ -193,7 +206,7 @@ func TestCloudDesktopExecutionUsesCanonicalThreadAndTurn(t *testing.T) {
 	}
 	request(http.MethodPost, nativePath+"/turns", `{"text":"overlap"}`, http.StatusConflict)
 	request(http.MethodPost, nativePath+"/cancel", "", http.StatusOK)
-	if job, err := manager.Status(runner.ID); err != nil || job.State != acp.StateRunning {
+	if job, err := manager.Status(runner.ID); err != nil || job.State != acp.StateRunning || !manager.HasActiveTurn() {
 		t.Fatalf("cancellation for an earlier turn affected the active runner: %+v, %v", job, err)
 	}
 	close(releaseFence)

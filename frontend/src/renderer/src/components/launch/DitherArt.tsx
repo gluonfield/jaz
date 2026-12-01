@@ -36,7 +36,7 @@ function hash(n: number): number {
   return (x ^ (x >>> 15)) >>> 0
 }
 
-type Dot = { x: number; y: number; color: string; alpha: number; seed: number; appear: number; ambient: boolean }
+type Dot = { x: number; y: number; color: string; alpha: number; appear: number }
 
 type Palette = { primary: string; strong: string; ink: string; rainbow: string[] }
 
@@ -83,19 +83,17 @@ function sample(draw: Silhouette, cols: number, rows: number, palette: Palette):
       if (coverage > 0.05) {
         if (coverage < threshold(x, y, seed)) continue
         const base = coverage < 0.6 ? 0.55 + 0.25 * shade : 0.82 + 0.18 * shade
-        dots.push({ x, y, color: toneFor(seed, false, palette), alpha: base, seed, appear, ambient: false })
+        dots.push({ x, y, color: toneFor(seed, false, palette), alpha: base, appear })
       } else if (noise < 0.012) {
         // Sparse dust around the silhouette keeps the canvas reading as a
         // dithered field rather than a sticker on empty space.
-        dots.push({ x, y, color: toneFor(seed, true, palette), alpha: 0.09 + 0.08 * shade, seed, appear, ambient: true })
+        dots.push({ x, y, color: toneFor(seed, true, palette), alpha: 0.09 + 0.08 * shade, appear })
       }
     }
   }
   dots.sort((a, b) => a.appear - b.appear)
   return dots
 }
-
-const GRAIN_EPOCH_MS = 150
 
 // The canvas footprint in CSS pixels: `cols × rows` cells, less the trailing gap.
 const ditherSize = (cols: number, rows: number, dot = 3, gap = 1) => ({
@@ -151,7 +149,6 @@ function DitherArt({
 
     let cancelled = false
     let raf = 0
-    let grainTimer = 0
     const built = buildKey ? BUILT_KEYS.has(buildKey) : false
 
     const start = () => {
@@ -159,75 +156,35 @@ function DitherArt({
       const palette = readPalette()
       const dots = sample(draw, cols, rows, palette)
 
-      const paintDot = (d: Dot, color: string, alpha: number) => {
-        ctx.clearRect(d.x * pitch, d.y * pitch, dot, dot)
-        ctx.globalAlpha = alpha
-        ctx.fillStyle = color
-        ctx.fillRect(d.x * pitch, d.y * pitch, dot, dot)
-      }
-
       const paint = (list: Dot[]) => {
-        for (const d of list) paintDot(d, d.color, d.alpha)
+        for (const d of list) {
+          ctx.globalAlpha = d.alpha
+          ctx.fillStyle = d.color
+          ctx.fillRect(d.x * pitch, d.y * pitch, dot, dot)
+        }
         ctx.globalAlpha = 1
       }
 
-      if (!animate) {
+      if (built || !animate) {
         paint(dots)
         return
       }
 
-      // Idle grain: each tick restores last tick's cells, then re-rolls a
-      // small deterministic slice — a crawling-static texture for the cost of
-      // a few hundred rect ops per tick.
-      let epoch = 0
-      let rerolled: Dot[] = []
-      const grainTick = () => {
-        epoch++
-        for (const d of rerolled) paintDot(d, d.color, d.alpha)
-        rerolled = []
-        const count = Math.max(1, Math.floor(dots.length / 34))
-        for (let k = 0; k < count; k++) {
-          const d = dots[hash(epoch * 7919 + k) % dots.length]
-          const seed = hash(d.seed ^ Math.imul(epoch, 2654435761))
-          paintDot(d, toneFor(seed, d.ambient, palette), d.alpha)
-          rerolled.push(d)
+      const t0 = performance.now()
+      let index = 0
+      const frame = (now: number) => {
+        const t = (now - t0) / 1000 - delay
+        let next = index
+        while (next < dots.length && dots[next].appear <= t) next++
+        paint(dots.slice(index, next))
+        index = next
+        if (index < dots.length) {
+          raf = requestAnimationFrame(frame)
+        } else if (buildKey) {
+          BUILT_KEYS.add(buildKey)
         }
-        ctx.globalAlpha = 1
       }
-
-      const settle = () => {
-        if (buildKey) BUILT_KEYS.add(buildKey)
-        grainTimer = window.setInterval(grainTick, GRAIN_EPOCH_MS)
-      }
-
-      // Runs a painter of seconds since `delay` every frame, from this one on
-      // (the resize above already cleared the canvas), until it is done.
-      const play = (step: (t: number) => boolean) => {
-        const t0 = performance.now()
-        const frame = (now: number) => {
-          if (step((now - t0) / 1000 - delay)) {
-            raf = requestAnimationFrame(frame)
-            return
-          }
-          ctx.globalAlpha = 1
-          settle()
-        }
-        frame(t0)
-      }
-
-      if (built) {
-        paint(dots)
-        settle()
-      } else {
-        let index = 0
-        play((t) => {
-          let next = index
-          while (next < dots.length && dots[next].appear <= t) next++
-          paint(dots.slice(index, next))
-          index = next
-          return index < dots.length
-        })
-      }
+      frame(t0)
     }
 
     // Once built, fonts are certainly loaded — start synchronously so the
@@ -240,7 +197,6 @@ function DitherArt({
     return () => {
       cancelled = true
       cancelAnimationFrame(raf)
-      window.clearInterval(grainTimer)
     }
   }, [animate, draw, cols, rows, dot, gap, pitch, width, height, delay, waitForFonts, buildKey, resolved, color])
 

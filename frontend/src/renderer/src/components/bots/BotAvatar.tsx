@@ -53,10 +53,7 @@ export function BotSilhouette({ avatar, size }: { avatar: Avatar; size: number }
   )
 }
 
-// A face shows its bot's mood. A live one moves (breathes, blinks, turns its
-// head or follows the cursor, and acts out the mood), unless motion is
-// reduced; any other face holds still. Faces large enough to read it carry a
-// light from the top left and shade below it.
+// A live face blinks, follows the cursor and animates mood changes when motion is enabled.
 export function BotAvatar({
   avatar,
   size,
@@ -136,8 +133,6 @@ export function BotAvatar({
         <g fill="currentColor" className="text-ink-3">
           <circle data-face="dot" r="4.5" opacity="0" />
           <circle data-face="dot" r="3" opacity="0" />
-          <text data-face="z" fontSize="16" opacity="0">z</text>
-          <text data-face="z" fontSize="13" opacity="0">z</text>
         </g>
       ) : null}
     </svg>

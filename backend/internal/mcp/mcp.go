@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -20,6 +21,7 @@ import (
 	mcpconfig "github.com/wins/jaz/backend/internal/mcpconfig"
 	"github.com/wins/jaz/backend/internal/mcpsession"
 	"github.com/wins/jaz/backend/internal/oauthbroker"
+	"github.com/wins/jaz/backend/internal/sessionevents"
 	"github.com/wins/jaz/backend/internal/tools"
 	integrationoauth "github.com/wins/jaz/backend/pkg/integrations/oauth"
 )
@@ -61,6 +63,7 @@ type Manager struct {
 	mu           sync.RWMutex
 	sessions     map[string]*serverSession
 	statuses     map[string]serverStatus
+	refreshWake  chan struct{}
 	refreshGate  chan struct{}
 	proxy        *mcpsdk.Server
 	proxyCatalog map[string]remoteTool
@@ -184,6 +187,7 @@ func NewManager(store mcpconfig.ServerReader, tokens tokenStore, registry *tools
 		localServers: make(map[string]localServer),
 		sessions:     make(map[string]*serverSession),
 		statuses:     make(map[string]serverStatus),
+		refreshWake:  make(chan struct{}, 1),
 		refreshGate:  make(chan struct{}, 1),
 		authStates:   make(map[string]*authorizationPending),
 		authFlows:    make(map[string]*authorizationPending),
@@ -262,6 +266,7 @@ func (m *Manager) refresh(ctx context.Context, include func(mcpconfig.Server) bo
 		return err
 	}
 	m.refreshServerList(ctx, servers, include, reconnect)
+	m.wakeRecovery()
 	return nil
 }
 
@@ -391,6 +396,9 @@ func (m *Manager) refreshServerList(ctx context.Context, servers []mcpconfig.Ser
 	m.updateProxyLocked()
 	m.mu.Unlock()
 
+	if m.eventBus != nil && !maps.EqualFunc(old, next, sameAppCatalog) {
+		m.eventBus.Publish(sessionevents.Event{Type: sessionevents.TypeMCPCatalog})
+	}
 	for id, previous := range old {
 		if current := next[id]; current == nil || current.serverConnection != previous.serverConnection {
 			closeSession(previous)

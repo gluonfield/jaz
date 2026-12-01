@@ -66,6 +66,7 @@ export const keys = {
   loopDetail: (id: string) => ['loops', id] as const,
   // Under loops so a routine change refreshes every loop view with one prefix.
   botRoutines: (botId: string) => ['loops', 'bot', botId] as const,
+  activeBotChildren: (botId: string) => ['bots', botId, 'active-children'] as const,
   bots: ['bots'] as const,
   botActivity: (botId: string) => ['bots', botId, 'activity'] as const,
   botFiles: (botId: string) => ['bots', botId, 'files'] as const,

@@ -1,3 +1,4 @@
+import { setPowerActivity, setVoiceActivity } from '@main/powerActivity'
 import { spawn } from 'node:child_process'
 import { join } from 'node:path'
 import { app, BrowserWindow, ipcMain, screen, type Display, type IpcMainEvent } from 'electron'
@@ -57,7 +58,7 @@ export function createAssistant(
 ) {
   let owner: BrowserWindow | null = null
   let ownerReady = false
-  let ownerThrottled = true
+  const work = {}
   let pending: AssistantAction | null = null
   let pill: BrowserWindow | null = null
   let pillLoaded = false
@@ -112,7 +113,6 @@ export function createAssistant(
         contextIsolation: true,
         nodeIntegration: false,
         sandbox: false,
-        backgroundThrottling: false,
         additionalArguments: ['--jaz-quick-dictate-window'],
       },
     })
@@ -135,11 +135,10 @@ export function createAssistant(
 
   function updatePill(next: QuickDictatePublishState | null): void {
     const prevPhase = current?.phase
-    const wasActive = Boolean(current)
-    const nowActive = Boolean(next)
-    if (owner && !owner.isDestroyed() && wasActive !== nowActive) {
-      owner.webContents.setBackgroundThrottling(nowActive ? false : ownerThrottled)
-    }
+    const wasActive = current !== null
+    const working = next !== null && next.phase !== 'sent' && next.phase !== 'error'
+    if (owner && !owner.isDestroyed()) setVoiceActivity(owner.webContents, work, working)
+    else setPowerActivity(work, false)
     if (next?.phase === 'listening' && prevPhase !== 'listening') {
       playCue(SOUND_START)
     } else if (next?.phase === 'sent' && prevPhase !== 'sent') {
@@ -264,9 +263,8 @@ export function createAssistant(
   function attach(win: BrowserWindow): void {
     owner = win
     ownerReady = false
-    ownerThrottled = win.webContents.getBackgroundThrottling()
-    win.webContents.on('did-start-navigation', (_event, _url, sameDocument, mainFrame) => {
-      if (mainFrame && !sameDocument) {
+    win.webContents.on('did-start-navigation', ({ isMainFrame, isSameDocument }) => {
+      if (isMainFrame && !isSameDocument) {
         ownerReady = false
         updatePill(null)
       }
@@ -285,6 +283,8 @@ export function createAssistant(
   }
 
   function teardown(): void {
+    if (owner && !owner.isDestroyed()) setVoiceActivity(owner.webContents, work, false)
+    else setPowerActivity(work, false)
     if (hideTimer) clearTimeout(hideTimer)
     ipcMain.removeListener(`${ASSISTANT_CHANNEL}ready`, onReady)
     ipcMain.removeListener(`${ASSISTANT_CHANNEL}trigger`, onTrigger)

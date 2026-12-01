@@ -1,3 +1,4 @@
+import { hasLiveInvalidations } from '@/lib/query/liveInvalidations'
 import { queryOptions } from '@tanstack/react-query'
 import { keys } from '../query/keys'
 import { del, get, post, put } from './client'
@@ -81,7 +82,7 @@ export function authorizeMCPServer(id: string): Promise<MCPServerStatus> {
 export const mcpEntrypointsQuery = queryOptions({
   queryKey: keys.mcpApps,
   queryFn: async () => (await get<{ entrypoints: MCPEntrypoint[] }>('/v1/mcp/apps')).entrypoints,
-  refetchInterval: 5000,
+  refetchInterval: () => hasLiveInvalidations('local') ? false : 5000,
 })
 
 // Opening an entrypoint picks up a new app version; unchanged HTML keeps the
