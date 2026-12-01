@@ -14,6 +14,12 @@ import (
 	sqlitestore "github.com/wins/jaz/backend/internal/storage/sqlite"
 )
 
+// cloudHandler serves the Cloud routes with the shared project routes, as serve does.
+func cloudHandler(store *sqlitestore.Store, cloud *cloudsync.Service) http.Handler {
+	routes := append(appendCloudRoutes(nil, cloud, nil), projectRoutes(projects.New(runtimefiles.New(store.RootDir()), store), nil, cloud)...)
+	return (&server.Server{Store: store, Cloud: cloud, Routes: routes, AuthKey: "local-key"}).Handler()
+}
+
 func TestProjectRoutesServeTheCloudContractForLocalProjects(t *testing.T) {
 	root := t.TempDir()
 	store, err := sqlitestore.New(root)
@@ -48,14 +54,22 @@ func TestProjectRoutesServeTheCloudContractForLocalProjects(t *testing.T) {
 		return out
 	}
 
-	created := call("POST", "/v1/spaces", `{"name":" Tenders ","description":"Bids"}`, nil, 201)
+	created := call("POST", "/v1/spaces", `{"name":" Tenders ","description":"Bids","starred":true}`, nil, 201)
 	id, _ := created["id"].(string)
 	if created["name"] != "Tenders" || created["can_edit"] != true || !projects.ValidID(id) {
 		t.Fatalf("created = %v", created)
 	}
-	if patched := call("PATCH", "/v1/spaces/"+id, `{"starred":true}`, nil, 200); patched["starred"] != true || patched["description"] != "Bids" {
+	if patched := call("PATCH", "/v1/spaces/"+id, `{"archived":true}`, nil, 200); patched["starred"] != true || patched["description"] != "Bids" || patched["role"] != "admin" {
 		t.Fatalf("patched = %v", patched)
 	}
+	if active := call("GET", "/v1/spaces", "", nil, 200); len(active["spaces"].([]any)) != 0 {
+		t.Fatalf("archived project listed as active: %v", active)
+	}
+	if archived := call("GET", "/v1/spaces?archived=true", "", nil, 200); len(archived["spaces"].([]any)) != 1 {
+		t.Fatalf("archived listing = %v", archived)
+	}
+	call("GET", "/v1/spaces?archived=maybe", "", nil, 400)
+	call("PATCH", "/v1/spaces/"+id, `{"name":"`+strings.Repeat("é", 121)+`"}`, nil, 400)
 
 	saved := call("PUT", "/v1/instructions/space/"+id+"/agents", `{"body_md":"Cite clauses.","expected_version":""}`, nil, 200)
 	if got := call("GET", "/v1/instructions/space/"+id+"/agents", "", nil, 200); got["body_md"] != "Cite clauses." || got["version"] != saved["version"] {

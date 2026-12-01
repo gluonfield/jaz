@@ -7,7 +7,6 @@ import { ProjectModal } from '@/components/projects/ProjectModal'
 import { useUpdateProject } from '@/components/projects/projectMutations'
 import { ContextMenu, MenuRow } from '@/components/ui/Popover'
 import { projectQuery, type Project } from '@/lib/api/projects'
-import { useIsCloudViewer } from '@/lib/cloudSession'
 
 type ProjectAction = { label: string; icon: LucideIcon; onSelect: () => void }
 
@@ -23,10 +22,9 @@ export function ProjectActions({
 }) {
   const navigate = useNavigate()
   const pathname = useLocation({ select: (location) => location.pathname })
-  const isViewer = useIsCloudViewer()
   const update = useUpdateProject()
   const [dialog, setDialog] = useState<'edit' | 'delete' | null>(null)
-  const canEdit = !isViewer && project.can_edit !== false
+  const canEdit = project.role === 'admin'
   // Loads the record Edit opens with while the menu is up.
   useQuery({ ...projectQuery(project.id), enabled: canEdit && point !== null })
   const closeDialog = () => setDialog(null)
@@ -36,12 +34,12 @@ export function ProjectActions({
   const toggle = (field: 'starred' | 'archived') => update.mutate({ id: project.id, input: { [field]: !project[field] } })
   const actions: ProjectAction[] = [
     { label: 'Open', icon: FolderOpen, onSelect: () => void navigate({ to: '/spaces/$spaceId', params: { spaceId: project.id } }) },
-    ...(isViewer ? [] : [{ label: 'New chat', icon: SquarePen, onSelect: () => void navigate({ to: '/new', search: { space: project.id } }) }]),
+    ...(project.role === 'viewer' ? [] : [{ label: 'New chat', icon: SquarePen, onSelect: () => void navigate({ to: '/new', search: { space: project.id } }) }]),
     ...(canEdit ? [{ label: 'Edit', icon: Pencil, onSelect: () => setDialog('edit') }] : []),
-    ...(canEdit && project.starred !== undefined && !project.archived
+    ...(canEdit && !project.archived
       ? [{ label: project.starred ? 'Unstar' : 'Star', icon: project.starred ? StarOff : Star, onSelect: () => toggle('starred') }]
       : []),
-    ...(canEdit && project.archived !== undefined
+    ...(canEdit
       ? [{ label: project.archived ? 'Unarchive' : 'Archive', icon: project.archived ? ArchiveRestore : Archive, onSelect: () => toggle('archived') }]
       : []),
   ]

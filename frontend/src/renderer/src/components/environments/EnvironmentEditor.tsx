@@ -81,7 +81,7 @@ function EnvironmentForm({ workspaceID, detail, refreshError }: {
   const navigate = useNavigate()
   const isAdmin = useIsCloudAdmin()
   const { data: spaces = [] } = useQuery(projectsQuery)
-  const projectOptions = spaces.filter((space) => space.can_edit).map(({ id, name }) => ({ value: id, label: name }))
+  const projectOptions = spaces.filter((space) => space.role === 'admin').map(({ id, name }) => ({ value: id, label: name }))
   const scopes = VISIBILITY.filter(({ value }) =>
     value === detail.visibility || (value !== 'org' || isAdmin) && (value !== 'space' || projectOptions.length > 0),
   )

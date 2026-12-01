@@ -311,7 +311,7 @@ function NewSessionPage() {
       {controls.showProjectPicker ? (
         <ProjectPicker
           value={spaceId}
-          projects={(projects.data ?? []).filter((item) => !item.archived)}
+          projects={(projects.data ?? []).filter((item) => item.role !== 'viewer')}
           placement={controlPlacement}
           disabled={creating || readOnly}
           onChange={(next) => {

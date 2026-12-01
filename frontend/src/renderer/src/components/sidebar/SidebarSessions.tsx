@@ -8,7 +8,7 @@ import { ProjectModal } from '@/components/projects/ProjectModal'
 import { Collapse } from '@/components/ui/Collapse'
 import { HoverCardGroup } from '@/components/ui/HoverCard'
 import { SkeletonRows } from '@/components/ui/Skeleton'
-import { projectsQuery, type Project } from '@/lib/api/projects'
+import { archivedProjectsQuery, projectsQuery, type Project } from '@/lib/api/projects'
 import { sidebarSessionsQuery } from '@/lib/api/sessions'
 import { useShowModelIcons } from '@/lib/appearance'
 import { useCloudSession, useIsCloudViewer } from '@/lib/cloudSession'
@@ -165,7 +165,6 @@ function ProjectGroup({
   shortcutMode: boolean
 }) {
   const navigate = useNavigate()
-  const isViewer = useIsCloudViewer()
   const dragControls = useDragControls()
   const { group, items, collapsed } = block
   const { project } = group
@@ -229,7 +228,7 @@ function ProjectGroup({
             >
               <FolderOpen size={13} />
             </Link>
-            {!isViewer ? (
+            {project.role !== 'viewer' ? (
               <Link
                 to="/new"
                 search={{ space: project.id }}
@@ -450,10 +449,10 @@ export function SidebarSessions({ open }: { open: boolean }) {
   }, [cloud.activeWorkspaceId])
 
   const listed = useMemo(
-    () => orderProjects((projects.data ?? []).filter((project) => !project.archived), projectOrder),
+    () => orderProjects(projects.data ?? [], projectOrder),
     [projectOrder, projects.data],
   )
-  const archived = useMemo(() => (projects.data ?? []).filter((project) => project.archived), [projects.data])
+  const archived = useQuery({ ...archivedProjectsQuery, enabled: view.groupBy === 'project' }).data ?? []
   const sections = useMemo(
     () => sidebarSessionSections(sessions.data ?? [], {
       projects: listed,

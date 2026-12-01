@@ -56,6 +56,7 @@ export const keys = {
   modelProviderStatus: (provider: string) => ['model-providers', provider, 'status'] as const,
   projects: ['projects'] as const,
   projectList: ['projects', 'list'] as const,
+  archivedProjectList: ['projects', 'list', 'archived'] as const,
   project: (id: string) => ['projects', 'detail', id] as const,
   projectFiles: (id: string, path: string) => ['projects', 'files', id, path] as const,
   projectFilesRoot: (id: string) => ['projects', 'files', id] as const,

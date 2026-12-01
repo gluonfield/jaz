@@ -11,7 +11,7 @@ export function useUpdateProject() {
     mutationFn: ({ id, input }: { id: string; input: ProjectInput }) => updateProject(id, input),
     onSuccess: (saved) => {
       queryClient.setQueryData<Project[]>(keys.projectList, (list) =>
-        list?.map((project) => (project.id === saved.id ? { ...project, ...saved } : project)))
+        list?.flatMap((project) => (project.id !== saved.id ? [project] : saved.archived ? [] : [{ ...project, ...saved }])))
       void queryClient.invalidateQueries({ queryKey: keys.projectList })
       void queryClient.invalidateQueries({ queryKey: keys.project(saved.id) })
     },

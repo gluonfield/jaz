@@ -193,7 +193,8 @@ test('Spaces, Thread User State, Instructions body_md + 409 conflict, RBAC, and 
       })
     }
     if (parsed.pathname === '/v1/spaces' && (init?.method || 'GET') === 'GET') {
-      return Response.json({ spaces: [{ id: 'spc_1', name: 'Engineering', member_count: 4 }] })
+      const archived = parsed.searchParams.get('archived') === 'true'
+      return Response.json({ spaces: [archived ? { id: 'spc_0', name: 'Old', archived } : { id: 'spc_1', name: 'Engineering', member_count: 4 }] })
     }
     if (parsed.pathname === '/v1/spaces' && init?.method === 'POST') {
       return Response.json({ id: 'spc_2', name: body.name })
@@ -266,6 +267,7 @@ test('Spaces, Thread User State, Instructions body_md + 409 conflict, RBAC, and 
   expect(api.canEditCloudInstruction({ id: 'u', org_id: 'o', email: 'a@x', display_name: 'A', role: 'admin' }, 'org')).toBe(true)
 
   expect(await api.projectsQuery.queryFn({})).toEqual([{ id: 'spc_1', name: 'Engineering', member_count: 4 }])
+  expect(await api.archivedProjectsQuery.queryFn({})).toEqual([{ id: 'spc_0', name: 'Old', archived: true }])
   expect(await api.createProject({ name: 'Platform' })).toEqual({ id: 'spc_2', name: 'Platform' })
   expect(await api.updateThreadUserState('thr_1', { personal_sources_enabled: true })).toMatchObject({
     thread_id: 'thr_1',

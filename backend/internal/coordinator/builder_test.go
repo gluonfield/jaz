@@ -394,7 +394,7 @@ func TestBuilderLoadsLocalProjectSection(t *testing.T) {
 	root := t.TempDir()
 	ctx := context.Background()
 	service := projects.New(runtimefiles.New(root), nil)
-	project, err := service.Create("Tenders", "", "")
+	project, err := service.Create(projects.Project{Name: "Tenders"})
 	if err != nil {
 		t.Fatal(err)
 	}

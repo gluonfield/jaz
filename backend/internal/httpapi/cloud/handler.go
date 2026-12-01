@@ -169,14 +169,10 @@ func (h *Handler) DeleteMember(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) ListSpaces(w http.ResponseWriter, r *http.Request) {
-	var archived bool
-	if value := r.URL.Query().Get("archived"); value != "" {
-		var err error
-		archived, err = strconv.ParseBool(value)
-		if err != nil {
-			httpapi.WriteError(w, http.StatusBadRequest, errors.New("archived must be a boolean"))
-			return
-		}
+	archived, err := httpapi.QueryBool(r, "archived")
+	if err != nil {
+		httpapi.WriteError(w, http.StatusBadRequest, err)
+		return
 	}
 	spaces, err := h.service.ListSpaces(r.Context(), archived)
 	if err != nil {

@@ -16,14 +16,15 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/wins/jaz/backend/internal/runtimefiles"
 	"github.com/wins/jaz/backend/internal/storage"
 )
 
 var (
-	ErrNotFound     = fmt.Errorf("project not found: %w", fs.ErrNotExist)
-	ErrNameRequired = errors.New("project name is required")
+	ErrNotFound    = fmt.Errorf("project not found: %w", fs.ErrNotExist)
+	ErrInvalidName = errors.New("project name must be between 1 and 120 characters")
 )
 
 type Project struct {
@@ -71,7 +72,8 @@ func ValidID(id string) bool {
 	return err == nil
 }
 
-func (s *Service) List() ([]Project, error) {
+// List returns the projects that are archived, or the ones that are not.
+func (s *Service) List(archived bool) ([]Project, error) {
 	entries, err := os.ReadDir(s.root)
 	if errors.Is(err, fs.ErrNotExist) {
 		return []Project{}, nil
@@ -91,7 +93,9 @@ func (s *Service) List() ([]Project, error) {
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, p)
+		if p.Archived == archived {
+			out = append(out, p)
+		}
 	}
 	slices.SortFunc(out, func(a, b Project) int {
 		return cmp.Or(a.CreatedAt.Compare(b.CreatedAt), strings.Compare(a.ID, b.ID))
@@ -111,14 +115,17 @@ func (s *Service) Dir(id string) (string, error) {
 	return filepath.Join(s.root, id), nil
 }
 
-func (s *Service) Create(name, description, defaultModel string) (Project, error) {
-	if name == "" {
-		return Project{}, ErrNameRequired
+// Create adds a project with p's name and settings.
+func (s *Service) Create(p Project) (Project, error) {
+	if !validName(p.Name) {
+		return Project{}, ErrInvalidName
 	}
-	now := time.Now().UTC()
+	p.ID = newID()
+	p.CreatedAt = time.Now().UTC()
+	p.UpdatedAt = p.CreatedAt
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.create(Project{ID: newID(), Name: name, Description: description, DefaultModel: defaultModel, CreatedAt: now, UpdatedAt: now})
+	return s.create(p)
 }
 
 func (s *Service) Update(id string, patch Patch) (Project, error) {
@@ -129,8 +136,8 @@ func (s *Service) Update(id string, patch Patch) (Project, error) {
 		return Project{}, err
 	}
 	if patch.Name != nil {
-		if *patch.Name == "" {
-			return Project{}, ErrNameRequired
+		if !validName(*patch.Name) {
+			return Project{}, ErrInvalidName
 		}
 		p.Name = *patch.Name
 	}
@@ -234,6 +241,10 @@ func (s *Service) eachLocalSession(fn func(storage.Session) error) error {
 		}
 	}
 	return nil
+}
+
+func validName(name string) bool {
+	return name != "" && utf8.RuneCountInString(name) <= 120
 }
 
 func newID() string {

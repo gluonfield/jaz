@@ -2,6 +2,7 @@ package projects
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strings"
 	"testing"
@@ -28,11 +29,11 @@ func TestProjectFileToolsReadTheChatsProject(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = store.Close() })
 	service := New(runtimefiles.New(root), store)
-	project, err := service.Create("Pumps", "", "")
+	project, err := service.Create(Project{Name: "Pumps"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	long := strings.Repeat("a", maxReadBytes) + "tail"
+	long := strings.Repeat("a", readLimit-1) + "é" + "tail"
 	for path, body := range map[string]string{"specs/pump.md": "Model P-40\nFlow rate 40 l/s", "long.txt": long, "photo.bin": "\x00\x01"} {
 		if _, err := service.PutFile(project.ID, path, strings.NewReader(body)); err != nil {
 			t.Fatal(err)
@@ -54,32 +55,33 @@ func TestProjectFileToolsReadTheChatsProject(t *testing.T) {
 		t.Fatal(err)
 	}
 	tools := &MCPTools{Projects: service, Sessions: store}
+	tools.AddTo(mcp.NewServer(&mcp.Implementation{Name: "test"}, nil))
 
-	_, listed, err := tools.list(ctx, toolRequest(child.ID), ListFilesInput{})
-	files, _ := service.FilesDir(project.ID)
-	if err != nil || listed.Dir != files || len(listed.Entries) != 3 || listed.Entries[0].Path != "specs" {
+	_, listed, err := tools.list(ctx, toolRequest(child.ID), ListFilesInput{Limit: 1})
+	if err != nil || len(listed.Entries) != 1 || listed.Entries[0].Path != "specs" || listed.NextOffset != 1 {
 		t.Fatalf("subagent listing = %+v %v", listed, err)
 	}
 	_, first, err := tools.read(ctx, toolRequest(parent.ID), ReadFileInput{Path: "long.txt"})
-	if err != nil || first.NextOffset != maxReadBytes || len(first.Content) != maxReadBytes {
-		t.Fatalf("first page next_offset=%d len=%d %v", first.NextOffset, len(first.Content), err)
+	if err != nil || first.NextOffset == nil || *first.NextOffset != readLimit+1 || first.SizeBytes != int64(len(long)) || !strings.HasSuffix(first.Content, "é") {
+		t.Fatalf("first page = %d bytes, next %v, size %d, %v", len(first.Content), first.NextOffset, first.SizeBytes, err)
 	}
-	_, rest, err := tools.read(ctx, toolRequest(parent.ID), ReadFileInput{Path: "long.txt", Offset: first.NextOffset})
-	if err != nil || rest.Content != "tail" || rest.NextOffset != 0 {
+	_, rest, err := tools.read(ctx, toolRequest(parent.ID), ReadFileInput{Path: "long.txt", Offset: *first.NextOffset})
+	if err != nil || rest.Content != "tail" || rest.NextOffset != nil {
 		t.Fatalf("second page = %+v %v", rest, err)
 	}
-	if _, _, err := tools.read(ctx, toolRequest(parent.ID), ReadFileInput{Path: "photo.bin"}); err == nil {
-		t.Fatal("read a binary file as text")
+	if _, _, err := tools.read(ctx, toolRequest(parent.ID), ReadFileInput{Path: "photo.bin"}); !errors.Is(err, ErrNotText) {
+		t.Fatalf("binary read = %v", err)
 	}
-	_, found, err := tools.search(ctx, toolRequest(parent.ID), SearchFilesInput{Query: "FLOW RATE"})
-	if err != nil || len(found.Matches) != 1 || found.Matches[0] != (SearchMatch{Path: "specs/pump.md", Line: 2, Text: "Flow rate 40 l/s"}) {
+	_, found, err := tools.search(ctx, toolRequest(parent.ID), SearchFilesInput{Query: "RATE 40"})
+	if err != nil || len(found.Matches) != 1 || found.Matches[0] != (SearchMatch{Path: "specs/pump.md", Line: 2, Excerpt: "rate 40 l/s"}) {
 		t.Fatalf("search = %+v %v", found, err)
+	}
+	_, named, err := tools.search(ctx, toolRequest(parent.ID), SearchFilesInput{Query: "pump", Path: "specs/pump.md"})
+	if err != nil || len(named.Matches) != 1 || named.Matches[0] != (SearchMatch{Path: "specs/pump.md"}) {
+		t.Fatalf("file search = %+v %v", named, err)
 	}
 	if _, _, err := tools.list(ctx, toolRequest(loose.ID), ListFilesInput{}); err == nil {
 		t.Fatal("listed files for a chat outside any project")
-	}
-	if _, named, err := tools.list(ctx, toolRequest(loose.ID), ListFilesInput{ProjectID: project.ID, Path: "specs"}); err != nil || len(named.Entries) != 1 {
-		t.Fatalf("named project listing = %+v %v", named, err)
 	}
 }
 
@@ -90,9 +92,9 @@ func (c *cloudFiles) ListSpaceFiles(_ context.Context, workspace, spaceID, _ str
 	return []Node{{Path: "brief.md", Name: "brief.md", Kind: "file"}}, nil
 }
 
-func (c *cloudFiles) ReadSpaceFile(_ context.Context, workspace, spaceID, _ string, _, _ int64) ([]byte, error) {
+func (c *cloudFiles) ReadSpaceFile(_ context.Context, workspace, spaceID, _ string, _, _ int64) ([]byte, int64, error) {
 	c.workspace, c.space = workspace, spaceID
-	return []byte("Cloud brief"), nil
+	return []byte("Cloud brief"), 11, nil
 }
 
 func TestProjectFileToolsReadCloudProjectsFromCloud(t *testing.T) {
@@ -112,7 +114,7 @@ func TestProjectFileToolsReadCloudProjectsFromCloud(t *testing.T) {
 	cloud := &cloudFiles{}
 	tools := &MCPTools{Projects: New(runtimefiles.New(root), store), Sessions: store, Cloud: cloud}
 	_, out, err := tools.read(context.Background(), toolRequest(runner.ID), ReadFileInput{Path: "brief.md"})
-	if err != nil || out.Content != "Cloud brief" || cloud.workspace != "ws-cloud" || cloud.space != "space-1" {
+	if err != nil || out.Content != "Cloud brief" || out.SizeBytes != 11 || out.NextOffset != nil || cloud.workspace != "ws-cloud" || cloud.space != "space-1" {
 		t.Fatalf("cloud read = %+v %v via %+v", out, err, cloud)
 	}
 }

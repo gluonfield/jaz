@@ -22,7 +22,7 @@ import { instructionSource } from '@/lib/api/cloudInstructions'
 import { isSpendCapError } from '@/lib/api/cloudUsage'
 import { projectMemorySource, projectQuery, projectsQuery } from '@/lib/api/projects'
 import { deleteSession, moveSessionToSpace, sidebarSessionsQuery } from '@/lib/api/sessions'
-import { useCloudSession, useIsCloudOnly, useIsCloudViewer } from '@/lib/cloudSession'
+import { useCloudSession, useIsCloudOnly } from '@/lib/cloudSession'
 import { useIsMobile } from '@/lib/hooks/useIsMobile'
 import { invalidateSessionLists } from '@/lib/query/invalidate'
 import type { SendMessageOptions } from '@/lib/sendMessage'
@@ -50,7 +50,6 @@ function ProjectPage() {
   const queryClient = useQueryClient()
   const toast = useToast()
   const isMobile = useIsMobile()
-  const isViewer = useIsCloudViewer()
   const cloudOnly = useIsCloudOnly()
   const isCloud = useCloudSession().active || cloudOnly
 
@@ -62,6 +61,7 @@ function ProjectPage() {
   const detail = useQuery(projectQuery(spaceId))
   const listed = useQuery(projectsQuery)
   const project = detail.data ?? listed.data?.find((item) => item.id === spaceId)
+  const viewer = project?.role === 'viewer'
   const sessions = useQuery(sidebarSessionsQuery)
   const apps = useQuery({ ...appsQuery({ scope: 'space', spaceId }), enabled: isCloud })
   const update = useUpdateProject()
@@ -91,8 +91,8 @@ function ProjectPage() {
   })
 
   const handleStartChat = async (text: string, options: SendMessageOptions = {}) => {
-    if (isViewer) {
-      toast('Viewers have read-only access in this workspace.', 'danger')
+    if (viewer) {
+      toast('Viewers have read-only access to this project.', 'danger')
       return
     }
     if (!controls.runtimeAvailable) {
@@ -159,7 +159,7 @@ function ProjectPage() {
 
   if (!project) return null
 
-  const canEdit = !isViewer && project.can_edit !== false
+  const canEdit = project.role === 'admin'
   const controlPlacement = isMobile ? 'below' : 'above'
   const tabs: { id: ProjectTab; label: string }[] = [
     { id: 'chats', label: 'Chats' },
@@ -178,7 +178,7 @@ function ProjectPage() {
             {project.description ? <p className="mt-1 text-[13px] text-ink-2">{project.description}</p> : null}
           </div>
           <div className="flex shrink-0 items-center gap-1">
-            {canEdit && project.starred !== undefined ? (
+            {canEdit ? (
               <Button
                 variant="ghost"
                 size="sm"
@@ -199,7 +199,7 @@ function ProjectPage() {
 
         <div>
           <CloudSpendBanner capError={spendCapError} onClearError={() => setSpendCapError(null)} />
-          {isViewer ? (
+          {viewer ? (
             <div className="rounded-card border border-border bg-surface px-4 py-3 text-center text-[13px] text-ink-3">
               View-only access — viewers cannot start new chats in this project.
             </div>
@@ -265,7 +265,7 @@ function ProjectPage() {
                           {formatRelativeDate(chat.updated_at)}
                         </span>
                       </Link>
-                      {!isViewer ? (
+                      {!viewer ? (
                         <>
                           <button
                             type="button"
@@ -293,7 +293,7 @@ function ProjectPage() {
               </ul>
             )
           ) : tab === 'files' ? (
-            <ProjectFilesPanel projectId={spaceId} canEdit={canEdit} />
+            <ProjectFilesPanel projectId={spaceId} canEdit={!viewer} />
           ) : tab === 'instructions' ? (
             <ProjectDocumentPanel
               key="instructions"
@@ -307,7 +307,7 @@ function ProjectPage() {
             <ProjectDocumentPanel
               key="memory"
               source={projectMemorySource(spaceId)}
-              canEdit={canEdit}
+              canEdit={!viewer}
               description="Every chat in this project keeps this in mind."
               placeholder="Facts, decisions and context chats in this project should remember…"
               savedToast="Saved project memory"

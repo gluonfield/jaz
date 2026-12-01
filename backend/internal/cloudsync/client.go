@@ -515,6 +515,9 @@ func instructionPath(scope, scopeID, kind string) (string, error) {
 }
 
 func (c *cloudClient) getInstruction(ctx context.Context, baseURL, token, scope, scopeID, kind string) (storage.CloudInstruction, error) {
+	if scope == "space" && kind == "short_term" {
+		return c.getSpaceMemory(ctx, baseURL, token, scopeID)
+	}
 	path, err := instructionPath(scope, scopeID, kind)
 	if err != nil {
 		return storage.CloudInstruction{}, err
@@ -552,13 +555,15 @@ func (c *cloudClient) saveInstruction(ctx context.Context, baseURL, token, scope
 	return decodeInstruction(raw, scope, scopeID, kind)
 }
 
-// getSpaceMemory reads a Cloud project's SHORT_TERM memory page as the
-// instruction it caches as; a project without one has empty memory.
-func (c *cloudClient) getSpaceMemory(ctx context.Context, baseURL, token, scope, scopeID, kind string) (storage.CloudInstruction, error) {
+// getSpaceMemory reads a Cloud project's SHORT_TERM memory page, which Cloud
+// keeps as memory rather than as an instruction; a project without one has
+// empty memory.
+func (c *cloudClient) getSpaceMemory(ctx context.Context, baseURL, token, scopeID string) (storage.CloudInstruction, error) {
 	path := "/v1/memory/pages/SHORT_TERM?scope=space&scope_id=" + url.QueryEscape(scopeID)
 	raw, status, err := c.doJSON(ctx, http.MethodGet, baseURL, path, token, nil)
+	doc := storage.CloudInstruction{Scope: "space", ScopeID: scopeID, Kind: "short_term"}
 	if status == http.StatusNotFound {
-		return storage.CloudInstruction{Scope: scope, ScopeID: scopeID, Kind: kind}, nil
+		return doc, nil
 	}
 	if err != nil {
 		return storage.CloudInstruction{}, err
@@ -572,7 +577,8 @@ func (c *cloudClient) getSpaceMemory(ctx context.Context, baseURL, token, scope,
 	if err := json.Unmarshal(raw, &page); err != nil {
 		return storage.CloudInstruction{}, err
 	}
-	return storage.CloudInstruction{Scope: scope, ScopeID: scopeID, Kind: kind, BodyMD: page.BodyMD, Version: page.Version, UpdatedBy: page.UpdatedBy, UpdatedAt: page.UpdatedAt}, nil
+	doc.BodyMD, doc.Version, doc.UpdatedBy, doc.UpdatedAt = page.BodyMD, page.Version, page.UpdatedBy, page.UpdatedAt
+	return doc, nil
 }
 
 func (c *cloudClient) listUsageEvents(ctx context.Context, baseURL, token string, afterID int64, limit int) ([]storage.CloudUsageEvent, error) {

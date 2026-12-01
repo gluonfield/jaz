@@ -78,7 +78,7 @@ func TestMigrateLegacyTurnsSavedFoldersIntoProjects(t *testing.T) {
 	if err := service.MigrateLegacy(); err != nil {
 		t.Fatal(err)
 	}
-	list, err := service.List()
+	list, err := service.List(false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,14 +105,14 @@ func TestMigrateLegacyTurnsSavedFoldersIntoProjects(t *testing.T) {
 	if err := service.MigrateLegacy(); err != nil {
 		t.Fatal(err)
 	}
-	if again, err := service.List(); err != nil || len(again) != 2 {
+	if again, err := service.List(false); err != nil || len(again) != 2 {
 		t.Fatalf("rerun created duplicates: %+v %v", again, err)
 	}
 }
 
 func TestDeleteTakesChatsOutAndKeepsTheBoundFolder(t *testing.T) {
 	service, store := newService(t)
-	project, err := service.Create("Tenders", "", "")
+	project, err := service.Create(projects.Project{Name: "Tenders"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -144,7 +144,7 @@ func TestDeleteTakesChatsOutAndKeepsTheBoundFolder(t *testing.T) {
 
 func TestProjectFilesStayInsideTheProject(t *testing.T) {
 	service, _ := newService(t)
-	project, err := service.Create("Specs", "", "")
+	project, err := service.Create(projects.Project{Name: "Specs"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -196,7 +196,7 @@ func TestProjectFilesStayInsideTheProject(t *testing.T) {
 
 func TestFoldersAndWorkdirsArePerWorkspace(t *testing.T) {
 	service, _ := newService(t)
-	project, err := service.Create("Plant", "", "")
+	project, err := service.Create(projects.Project{Name: "Plant"})
 	if err != nil {
 		t.Fatal(err)
 	}

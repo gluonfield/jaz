@@ -368,8 +368,7 @@ function RowActionsMenu({
     fn()
   }
 
-  const targets = (projects.data ?? []).filter((project) =>
-    !project.archived && project.id !== session.space_id && project.id !== groupKey)
+  const targets = (projects.data ?? []).filter((project) => project.id !== session.space_id && project.id !== groupKey)
 
   return (
     <ContextMenu point={point} onClose={onClose}>

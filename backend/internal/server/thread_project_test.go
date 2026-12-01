@@ -23,7 +23,7 @@ func TestThreadPatchFilesLocalThreadInProject(t *testing.T) {
 	}
 	defer store.Close()
 	service := projects.New(runtimefiles.New(root), store)
-	project, err := service.Create("Launch", "", "")
+	project, err := service.Create(projects.Project{Name: "Launch"})
 	if err != nil {
 		t.Fatal(err)
 	}

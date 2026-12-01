@@ -18,7 +18,7 @@ type legacyProject struct {
 
 // LegacyList lists the Local projects bound to a folder on this device.
 func (h *Handler) LegacyList(w http.ResponseWriter, r *http.Request) {
-	list, err := h.projects.List()
+	list, err := h.projects.List(false)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -30,7 +30,7 @@ func (h *Handler) LegacyList(w http.ResponseWriter, r *http.Request) {
 	}
 	out := []legacyProject{}
 	for _, p := range list {
-		if path := folders[p.ID]; path != "" && !p.Archived {
+		if path := folders[p.ID]; path != "" {
 			out = append(out, legacyProject{Name: p.Name, Path: path, Git: pathsafe.IsGitRepo(path)})
 		}
 	}

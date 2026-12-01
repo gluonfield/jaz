@@ -246,7 +246,7 @@ func TestCreateLocalChatRunsInItsProject(t *testing.T) {
 		t.Fatal(err)
 	}
 	service := projects.New(runtimefiles.New(t.TempDir()), store)
-	project, err := service.Create("Pumps", "", "")
+	project, err := service.Create(projects.Project{Name: "Pumps"})
 	if err != nil {
 		t.Fatal(err)
 	}

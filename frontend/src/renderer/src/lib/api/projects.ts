@@ -13,15 +13,18 @@ export interface ProjectMember {
   display_name?: string
 }
 
-// Optional fields are capabilities: a server that omits one does not support it.
+// Admins change a project's settings, members add to it, viewers only read it.
+export type ProjectRole = 'admin' | 'member' | 'viewer'
+
+// Local and Cloud serve the same Project; visibility and members are Cloud's.
 export interface Project {
   id: string
   name: string
-  description?: string
-  starred?: boolean
-  archived?: boolean
-  default_model?: string
-  can_edit?: boolean
+  description: string
+  starred: boolean
+  archived: boolean
+  default_model: string
+  role: ProjectRole
   file_count?: number
   created_at?: string
   updated_at?: string
@@ -49,11 +52,16 @@ const projectPath = (id: string, rest = '') => `/v1/spaces/${encodeURIComponent(
 const filePath = (id: string, rest: string, path: string) =>
   projectPath(id, `/files${rest}?path=${encodeURIComponent(path)}`)
 
-export const projectsQuery = queryOptions({
-  queryKey: keys.projectList,
-  queryFn: async ({ signal }) => (await get<{ spaces: Project[] | null }>('/v1/spaces', { signal })).spaces ?? [],
-  staleTime: 15_000,
-})
+const listProjects = (archived: boolean) =>
+  queryOptions({
+    queryKey: archived ? keys.archivedProjectList : keys.projectList,
+    queryFn: async ({ signal }) =>
+      (await get<{ spaces: Project[] | null }>(archived ? '/v1/spaces?archived=true' : '/v1/spaces', { signal })).spaces ?? [],
+    staleTime: 15_000,
+  })
+
+export const projectsQuery = listProjects(false)
+export const archivedProjectsQuery = listProjects(true)
 
 export const projectQuery = (id: string) =>
   queryOptions({

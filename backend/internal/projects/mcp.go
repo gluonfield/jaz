@@ -3,8 +3,13 @@ package projects
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
+	"io/fs"
+	"path"
+	"regexp"
 	"strings"
 	"unicode/utf8"
 
@@ -13,18 +18,25 @@ import (
 	"github.com/wins/jaz/backend/internal/storage"
 )
 
+// The tools mirror Jaz Cloud's direct project file tools: the same names,
+// schemas, limits and results, so an agent sees one contract everywhere.
 const (
-	maxReadBytes       = 256 << 10
-	maxSearchFiles     = 500
-	maxSearchFileBytes = 1 << 20
-	maxSearchMatches   = 100
-	maxMatchText       = 300
+	listLimit       = 100
+	readLimit       = 64 << 10
+	searchLimit     = 50
+	searchEntries   = 1024
+	searchBytes     = 8 << 20
+	searchFileBytes = 256 << 10
+	excerptRunes    = 300
 )
+
+var ErrNotText = errors.New("project file is not UTF-8 text or the offset is not at a character boundary")
 
 // CloudFiles reads the files of a Jaz Cloud project in a Cloud workspace.
 type CloudFiles interface {
 	ListSpaceFiles(ctx context.Context, workspace, spaceID, path string) ([]Node, error)
-	ReadSpaceFile(ctx context.Context, workspace, spaceID, path string, offset, limit int64) ([]byte, error)
+	// ReadSpaceFile returns up to limit bytes from offset and the file's size.
+	ReadSpaceFile(ctx context.Context, workspace, spaceID, path string, offset, limit int64) ([]byte, int64, error)
 }
 
 type SessionLoader interface {
@@ -40,237 +52,302 @@ type MCPTools struct {
 }
 
 type ListFilesInput struct {
-	ProjectID string `json:"project_id,omitempty" jsonschema:"Project to use; defaults to this chat's project"`
-	Path      string `json:"path,omitempty" jsonschema:"Folder inside the project; empty for the top level"`
+	Path   string `json:"path"`
+	Offset int    `json:"offset"`
+	Limit  int    `json:"limit"`
 }
 
 type ListFilesOutput struct {
-	Path    string `json:"path"`
-	Dir     string `json:"dir,omitempty" jsonschema:"Absolute folder of a Local project's files on this machine"`
-	Entries []Node `json:"entries"`
+	Path       string `json:"path"`
+	Entries    []Node `json:"entries"`
+	NextOffset int    `json:"next_offset,omitempty"`
 }
 
 type ReadFileInput struct {
-	ProjectID string `json:"project_id,omitempty" jsonschema:"Project to use; defaults to this chat's project"`
-	Path      string `json:"path" jsonschema:"File path inside the project"`
-	Offset    int64  `json:"offset,omitempty" jsonschema:"Byte offset to continue a long file from next_offset"`
+	Path   string `json:"path"`
+	Offset int64  `json:"offset"`
+	Limit  int    `json:"limit"`
 }
 
 type ReadFileOutput struct {
 	Path       string `json:"path"`
 	Content    string `json:"content"`
-	NextOffset int64  `json:"next_offset,omitempty" jsonschema:"Set when the file continues; pass it as offset"`
+	SizeBytes  int64  `json:"size_bytes"`
+	NextOffset *int64 `json:"next_offset,omitempty"`
 }
 
 type SearchFilesInput struct {
-	ProjectID string `json:"project_id,omitempty" jsonschema:"Project to use; defaults to this chat's project"`
-	Query     string `json:"query" jsonschema:"Text to find in file names and text file contents, case-insensitive"`
-	Path      string `json:"path,omitempty" jsonschema:"Folder to search; empty for the whole project"`
+	Query string `json:"query"`
+	Path  string `json:"path"`
+	Limit int    `json:"limit"`
 }
 
 type SearchMatch struct {
-	Path string `json:"path"`
-	Line int    `json:"line,omitempty"`
-	Text string `json:"text,omitempty"`
+	Path    string `json:"path"`
+	Line    int    `json:"line,omitempty"`
+	Excerpt string `json:"excerpt,omitempty"`
 }
 
 type SearchFilesOutput struct {
 	Matches   []SearchMatch `json:"matches"`
-	Truncated bool          `json:"truncated,omitempty"`
+	Truncated bool          `json:"truncated"`
 }
 
 func (t *MCPTools) AddTo(server *mcp.Server) {
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "list_project_files",
-		Description: "List files and folders in this chat's Jaz project, or in project_id.",
+		Description: "List files and subdirectories in a folder of the current project, without starting a sandbox.",
+		InputSchema: json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{
+			"path":{"type":"string","description":"Project-relative directory path. Omit for the project root."},
+			"offset":{"type":"integer","minimum":0,"description":"Offset from a previous result's next_offset."},
+			"limit":{"type":"integer","minimum":1,"description":"Maximum entries to return, up to 100."}
+		}}`),
 	}, t.list)
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "read_project_file",
-		Description: "Read a text file from this chat's Jaz project, or from project_id. Long files continue from next_offset.",
+		Description: "Read UTF-8 text from a file in the current project, without starting a sandbox.",
+		InputSchema: json.RawMessage(`{"type":"object","required":["path"],"additionalProperties":false,"properties":{
+			"path":{"type":"string","description":"Project-relative file path."},
+			"offset":{"type":"integer","minimum":0,"description":"Byte offset, normally next_offset from a previous result."},
+			"limit":{"type":"integer","minimum":1,"description":"Maximum bytes to read, up to 64 KiB."}
+		}}`),
 	}, t.read)
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "search_project_files",
-		Description: "Find text in the names and contents of this chat's Jaz project files, or project_id's. Returns matching paths and lines to read with read_project_file.",
+		Description: "Find paths and matching lines of UTF-8 text in the current project, without starting a sandbox. Use a narrower path if results are truncated.",
+		InputSchema: json.RawMessage(`{"type":"object","required":["query"],"additionalProperties":false,"properties":{
+			"query":{"type":"string","description":"Literal case-insensitive search text."},
+			"path":{"type":"string","description":"Project-relative directory or file to search. Omit to search the project."},
+			"limit":{"type":"integer","minimum":1,"description":"Maximum matches to return, up to 50."}
+		}}`),
 	}, t.search)
 }
 
 func (t *MCPTools) list(ctx context.Context, req *mcp.CallToolRequest, in ListFilesInput) (*mcp.CallToolResult, ListFilesOutput, error) {
-	src, err := t.source(req, in.ProjectID)
+	src, rel, err := t.source(req, in.Path)
 	if err != nil {
 		return nil, ListFilesOutput{}, err
 	}
-	clean, err := CleanPath(in.Path)
+	nodes, err := src.list(ctx, rel)
 	if err != nil {
 		return nil, ListFilesOutput{}, err
 	}
-	entries, err := src.list(ctx, clean)
-	return nil, ListFilesOutput{Path: clean, Dir: src.dir, Entries: entries}, err
+	start := min(in.Offset, len(nodes))
+	end := min(len(nodes), start+toolLimit(in.Limit, listLimit))
+	out := ListFilesOutput{Path: rel, Entries: nodes[start:end]}
+	if end < len(nodes) {
+		out.NextOffset = end
+	}
+	return nil, out, nil
 }
 
 func (t *MCPTools) read(ctx context.Context, req *mcp.CallToolRequest, in ReadFileInput) (*mcp.CallToolResult, ReadFileOutput, error) {
-	src, err := t.source(req, in.ProjectID)
+	src, rel, err := t.source(req, in.Path)
 	if err != nil {
 		return nil, ReadFileOutput{}, err
 	}
-	clean, err := CleanPath(in.Path)
+	limit := toolLimit(in.Limit, readLimit)
+	data, size, err := src.read(ctx, rel, in.Offset, int64(limit+utf8.UTFMax-1))
 	if err != nil {
 		return nil, ReadFileOutput{}, err
 	}
-	offset := max(in.Offset, 0)
-	data, err := src.read(ctx, clean, offset, maxReadBytes+1)
-	if err != nil {
-		return nil, ReadFileOutput{}, err
+	end := min(limit, len(data))
+	for end < len(data) && !utf8.RuneStart(data[end]) {
+		end++
 	}
-	if binary(data) {
-		return nil, ReadFileOutput{}, errors.New("this is not a text file")
+	if !isText(data[:end]) {
+		return nil, ReadFileOutput{}, ErrNotText
 	}
-	out := ReadFileOutput{Path: clean}
-	if len(data) > maxReadBytes {
-		data = data[:maxReadBytes]
-		for len(data) > 0 && !utf8.Valid(data) {
-			data = data[:len(data)-1]
-		}
-		out.NextOffset = offset + int64(len(data))
+	out := ReadFileOutput{Path: rel, Content: string(data[:end]), SizeBytes: size}
+	if next := in.Offset + int64(end); next < size {
+		out.NextOffset = &next
 	}
-	out.Content = string(data)
 	return nil, out, nil
 }
 
 func (t *MCPTools) search(ctx context.Context, req *mcp.CallToolRequest, in SearchFilesInput) (*mcp.CallToolResult, SearchFilesOutput, error) {
-	query := strings.ToLower(strings.TrimSpace(in.Query))
-	if query == "" {
-		return nil, SearchFilesOutput{}, errors.New("query is required")
+	query := strings.TrimSpace(in.Query)
+	if query == "" || len(query) > 256 || !utf8.ValidString(query) {
+		return nil, SearchFilesOutput{}, errors.New("query must be 1 to 256 bytes of UTF-8 text")
 	}
-	src, err := t.source(req, in.ProjectID)
+	src, rel, err := t.source(req, in.Path)
 	if err != nil {
 		return nil, SearchFilesOutput{}, err
 	}
-	clean, err := CleanPath(in.Path)
-	if err != nil {
-		return nil, SearchFilesOutput{}, err
+	s := textSearch{
+		src:     src,
+		pattern: regexp.MustCompile("(?i)" + regexp.QuoteMeta(query)),
+		limit:   toolLimit(in.Limit, searchLimit),
+		bytes:   searchBytes,
+		result:  SearchFilesOutput{Matches: []SearchMatch{}},
 	}
-	out, err := searchFiles(ctx, src, clean, query)
+	out, err := s.run(ctx, rel)
 	return nil, out, err
 }
 
-func searchFiles(ctx context.Context, src fileSource, root, query string) (SearchFilesOutput, error) {
-	out := SearchFilesOutput{Matches: []SearchMatch{}}
-	queue := []string{root}
-	files := 0
-	for len(queue) > 0 {
-		entries, err := src.list(ctx, queue[0])
-		if err != nil {
-			return out, err
+type textSearch struct {
+	src     fileSource
+	pattern *regexp.Regexp
+	limit   int
+	bytes   int
+	result  SearchFilesOutput
+}
+
+// run scans a bounded number of entries and bytes under rel; the agent can
+// narrow the path or read the rest of a large file.
+func (s *textSearch) run(ctx context.Context, rel string) (SearchFilesOutput, error) {
+	root, err := s.src.stat(ctx, rel)
+	if err != nil {
+		return SearchFilesOutput{}, err
+	}
+	pending := []Node{root}
+	for visited := 0; len(pending) > 0; visited++ {
+		if visited == searchEntries || len(s.result.Matches) == s.limit {
+			s.result.Truncated = true
+			break
 		}
-		queue = queue[1:]
-		for _, entry := range entries {
-			if entry.Kind == "dir" {
-				if entry.Name != ".git" && entry.Name != "node_modules" {
-					queue = append(queue, entry.Path)
-				}
-				continue
-			}
-			if files == maxSearchFiles || len(out.Matches) >= maxSearchMatches {
-				out.Truncated = true
-				return out, nil
-			}
-			files++
-			if strings.Contains(strings.ToLower(entry.Path), query) {
-				out.Matches = append(out.Matches, SearchMatch{Path: entry.Path})
-			}
-			if entry.SizeBytes > maxSearchFileBytes {
-				continue
-			}
-			data, err := src.read(ctx, entry.Path, 0, maxSearchFileBytes)
+		node := pending[0]
+		pending = pending[1:]
+		if node.Kind == "dir" {
+			children, err := s.src.list(ctx, node.Path)
 			if err != nil {
-				return out, err
+				return SearchFilesOutput{}, err
 			}
-			if binary(data) {
-				continue
-			}
-			for i, line := range strings.Split(string(data), "\n") {
-				if strings.Contains(strings.ToLower(line), query) {
-					out.Matches = append(out.Matches, SearchMatch{Path: entry.Path, Line: i + 1, Text: clip(strings.TrimSpace(line))})
-				}
-			}
+			remaining := max(0, searchEntries-visited-1-len(pending))
+			s.result.Truncated = s.result.Truncated || len(children) > remaining
+			pending = append(pending, children[:min(remaining, len(children))]...)
+			continue
+		}
+		if err := s.file(ctx, node); err != nil {
+			return SearchFilesOutput{}, err
 		}
 	}
-	if len(out.Matches) > maxSearchMatches {
-		out.Matches = out.Matches[:maxSearchMatches]
-		out.Truncated = true
+	return s.result, nil
+}
+
+func (s *textSearch) file(ctx context.Context, node Node) error {
+	if s.pattern.MatchString(node.Path) {
+		s.result.Matches = append(s.result.Matches, SearchMatch{Path: node.Path})
 	}
-	return out, nil
+	if node.SizeBytes <= 0 {
+		return nil
+	}
+	if s.bytes == 0 || len(s.result.Matches) == s.limit {
+		s.result.Truncated = true
+		return nil
+	}
+	data, total, err := s.src.read(ctx, node.Path, 0, int64(min(s.bytes, searchFileBytes)))
+	if err != nil {
+		return err
+	}
+	s.bytes -= len(data)
+	if int64(len(data)) < total {
+		s.result.Truncated = true
+		last := len(data) - 1
+		for last > 0 && !utf8.RuneStart(data[last]) {
+			last--
+		}
+		if last >= 0 && !utf8.FullRune(data[last:]) {
+			data = data[:last]
+		}
+	}
+	if !isText(data) {
+		return nil
+	}
+	for i, line := range strings.Split(string(data), "\n") {
+		match := s.pattern.FindStringIndex(line)
+		if match == nil {
+			continue
+		}
+		if len(s.result.Matches) == s.limit {
+			s.result.Truncated = true
+			break
+		}
+		excerpt := []rune(line[match[0]:])
+		s.result.Matches = append(s.result.Matches, SearchMatch{Path: node.Path, Line: i + 1, Excerpt: string(excerpt[:min(excerptRunes, len(excerpt))])})
+	}
+	return nil
 }
 
 type fileSource struct {
-	dir  string
 	list func(ctx context.Context, rel string) ([]Node, error)
-	read func(ctx context.Context, rel string, offset, limit int64) ([]byte, error)
+	read func(ctx context.Context, rel string, offset, limit int64) ([]byte, int64, error)
 }
 
-func (t *MCPTools) source(req *mcp.CallToolRequest, projectID string) (fileSource, error) {
+// stat finds rel in its parent's listing, which both Local and Cloud serve.
+func (src fileSource) stat(ctx context.Context, rel string) (Node, error) {
+	if rel == "" {
+		return Node{Kind: "dir"}, nil
+	}
+	parent := path.Dir(rel)
+	if parent == "." {
+		parent = ""
+	}
+	nodes, err := src.list(ctx, parent)
+	if err != nil {
+		return Node{}, err
+	}
+	for _, node := range nodes {
+		if node.Path == rel {
+			return node, nil
+		}
+	}
+	return Node{}, fmt.Errorf("%s: %w", rel, fs.ErrNotExist)
+}
+
+// source resolves the project of the calling chat, or of the chat that
+// started it, and cleans rel inside that project.
+func (t *MCPTools) source(req *mcp.CallToolRequest, rel string) (fileSource, string, error) {
+	clean, err := CleanPath(rel)
+	if err != nil {
+		return fileSource{}, "", err
+	}
 	session, err := t.Sessions.LoadSession(mcpsession.SessionID(req))
 	if err != nil {
-		return fileSource{}, errors.New("project files are available inside a Jaz chat")
+		return fileSource{}, "", errors.New("project files are available inside a Jaz chat")
 	}
-	if projectID == "" {
-		projectID = session.SpaceID
-	}
-	if projectID == "" && session.ParentID != "" {
+	id := session.SpaceID
+	if id == "" && session.ParentID != "" {
 		if parent, err := t.Sessions.LoadSession(session.ParentID); err == nil {
-			projectID = parent.SpaceID
+			id = parent.SpaceID
 		}
 	}
-	if projectID == "" {
-		return fileSource{}, errors.New("this chat is not in a project; pass project_id")
+	if id == "" {
+		return fileSource{}, "", errors.New("this chat is not in a project")
 	}
 	if session.WorkspaceID != "" && session.WorkspaceID != storage.LocalWorkspaceID {
-		if t.Cloud == nil {
-			return fileSource{}, errors.New("Cloud project files are unavailable")
-		}
 		return fileSource{
 			list: func(ctx context.Context, rel string) ([]Node, error) {
-				return t.Cloud.ListSpaceFiles(ctx, session.WorkspaceID, projectID, rel)
+				return t.Cloud.ListSpaceFiles(ctx, session.WorkspaceID, id, rel)
 			},
-			read: func(ctx context.Context, rel string, offset, limit int64) ([]byte, error) {
-				return t.Cloud.ReadSpaceFile(ctx, session.WorkspaceID, projectID, rel, offset, limit)
+			read: func(ctx context.Context, rel string, offset, limit int64) ([]byte, int64, error) {
+				return t.Cloud.ReadSpaceFile(ctx, session.WorkspaceID, id, rel, offset, limit)
 			},
-		}, nil
-	}
-	dir, err := t.Projects.FilesDir(projectID)
-	if err != nil {
-		return fileSource{}, err
+		}, clean, nil
 	}
 	return fileSource{
-		dir: dir,
 		list: func(_ context.Context, rel string) ([]Node, error) {
-			return t.Projects.ListFiles(projectID, rel)
+			return t.Projects.ListFiles(id, rel)
 		},
-		read: func(_ context.Context, rel string, offset, limit int64) ([]byte, error) {
-			file, _, err := t.Projects.OpenFile(projectID, rel)
+		read: func(_ context.Context, rel string, offset, limit int64) ([]byte, int64, error) {
+			file, node, err := t.Projects.OpenFile(id, rel)
 			if err != nil {
-				return nil, err
+				return nil, 0, err
 			}
 			defer file.Close()
-			if _, err := file.Seek(offset, io.SeekStart); err != nil {
-				return nil, err
-			}
-			return io.ReadAll(io.LimitReader(file, limit))
+			data, err := io.ReadAll(io.NewSectionReader(file, offset, limit))
+			return data, node.SizeBytes, err
 		},
-	}, nil
+	}, clean, nil
 }
 
-func binary(data []byte) bool {
-	return bytes.IndexByte(data, 0) >= 0
+func toolLimit(requested, maximum int) int {
+	if requested == 0 {
+		return maximum
+	}
+	return min(requested, maximum)
 }
 
-func clip(text string) string {
-	if len(text) <= maxMatchText {
-		return text
-	}
-	text = text[:maxMatchText]
-	for len(text) > 0 && !utf8.ValidString(text) {
-		text = text[:len(text)-1]
-	}
-	return text + "…"
+func isText(data []byte) bool {
+	return utf8.Valid(data) && bytes.IndexByte(data, 0) < 0
 }

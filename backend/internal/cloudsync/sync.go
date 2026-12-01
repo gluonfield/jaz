@@ -210,12 +210,7 @@ func (s *Service) syncInstructions(ctx context.Context, gen uint64, acc storage.
 			case <-ctx.Done():
 				return
 			}
-			client := s.clientFor(acc.ID)
-			fetch := client.getInstruction
-			if t.scope == "space" && t.kind == "short_term" {
-				fetch = client.getSpaceMemory
-			}
-			doc, err := fetch(ctx, acc.BaseURL, s.latestToken(acc), t.scope, t.scopeID, t.kind)
+			doc, err := s.clientFor(acc.ID).getInstruction(ctx, acc.BaseURL, s.latestToken(acc), t.scope, t.scopeID, t.kind)
 			if err != nil || !s.isGeneration(gen) {
 				return
 			}

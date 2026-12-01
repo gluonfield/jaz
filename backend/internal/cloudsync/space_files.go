@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 
 	"github.com/wins/jaz/backend/internal/projects"
 	"github.com/wins/jaz/backend/internal/storage"
@@ -30,11 +31,12 @@ func (s *Service) ListSpaceFiles(ctx context.Context, workspace, spaceID, rel st
 	return listing.Entries, json.Unmarshal(raw, &listing)
 }
 
-// ReadSpaceFile reads up to limit bytes of a Cloud project file from offset.
-func (s *Service) ReadSpaceFile(ctx context.Context, workspace, spaceID, rel string, offset, limit int64) ([]byte, error) {
+// ReadSpaceFile reads up to limit bytes of a Cloud project file from offset,
+// with the file's size.
+func (s *Service) ReadSpaceFile(ctx context.Context, workspace, spaceID, rel string, offset, limit int64) ([]byte, int64, error) {
 	acc, path, err := s.spaceFilesPath(workspace, spaceID, "/files/content", rel)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	resp, err := s.clientFor(acc.ID).withSession(ctx, s.latestToken(acc), func(token string) (*http.Response, error) {
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, acc.BaseURL+path, nil)
@@ -46,21 +48,22 @@ func (s *Service) ReadSpaceFile(ctx context.Context, workspace, spaceID, rel str
 		return s.client.http.Do(req)
 	})
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	defer resp.Body.Close()
-	switch {
-	case resp.StatusCode == http.StatusRequestedRangeNotSatisfiable:
-		return nil, nil
-	case resp.StatusCode == http.StatusOK && offset > 0:
-		if _, err := io.CopyN(io.Discard, resp.Body, offset); err != nil {
-			return nil, nil
-		}
-	case resp.StatusCode < 200 || resp.StatusCode >= 300:
+	if resp.StatusCode != http.StatusRequestedRangeNotSatisfiable && (resp.StatusCode < 200 || resp.StatusCode >= 300) {
 		raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-		return nil, parseUpstreamError(resp.StatusCode, raw)
+		return nil, 0, parseUpstreamError(resp.StatusCode, raw)
 	}
-	return io.ReadAll(io.LimitReader(resp.Body, limit))
+	size, err := strconv.ParseInt(resp.Header.Get("X-ProjectFS-Total-Size"), 10, 64)
+	if err != nil {
+		return nil, 0, fmt.Errorf("Jaz Cloud did not report the size of %s", rel)
+	}
+	if resp.StatusCode == http.StatusRequestedRangeNotSatisfiable {
+		return nil, size, nil
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, limit))
+	return data, size, err
 }
 
 func (s *Service) spaceFilesPath(workspace, spaceID, suffix, rel string) (storage.CloudAccount, string, error) {

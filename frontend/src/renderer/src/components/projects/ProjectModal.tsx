@@ -17,13 +17,12 @@ import {
   updateProject,
   projectFoldersQuery,
   projectQuery,
-  projectsQuery,
   saveProjectFolder,
   type Project,
   type ProjectInput,
   type ProjectVisibility,
 } from '@/lib/api/projects'
-import { useCloudCatalogScope, useCloudSession, useIsCloudOnly, useIsCloudViewer } from '@/lib/cloudSession'
+import { useCloudCatalogScope, useCloudSession, useIsCloudOnly } from '@/lib/cloudSession'
 import { activeCloudWorkspace } from '@/lib/cloudWorkspaceDisplay'
 import { keys } from '@/lib/query/keys'
 import { DeleteProjectDialog } from './DeleteProjectDialog'
@@ -48,9 +47,8 @@ type ProjectModalProps = {
 // An existing project opens from its full record: lists omit members, and
 // saving without them would drop "Specific people".
 export function ProjectModal(props: ProjectModalProps) {
-  const isViewer = useIsCloudViewer()
   const detail = useQuery({ ...projectQuery(props.project?.id ?? ''), enabled: Boolean(props.project) })
-  const canEdit = !isViewer && props.project?.can_edit !== false
+  const canEdit = !props.project || props.project.role === 'admin'
   const title = !props.project ? 'New project' : canEdit ? 'Edit project' : props.project.name
   if (!props.project || detail.data) return <ProjectForm {...props} project={detail.data} canEdit={canEdit} title={title} />
   return (
@@ -79,11 +77,7 @@ function ProjectForm({
   const { workspaceID } = useCloudCatalogScope()
   const queryClient = useQueryClient()
   const toast = useToast()
-  const listed = useQuery({ ...projectsQuery, enabled: !project }).data ?? []
-  // Optional fields are capabilities; a new project follows what the server already returns.
-  const supports = (field: keyof Project) =>
-    project ? project[field] !== undefined : !cloud.active || listed.some((item) => item[field] !== undefined)
-  const cloudProject = project ? project.visibility !== undefined : cloud.active
+  const cloudProject = cloud.active || cloudOnly
   const [name, setName] = useState(project?.name ?? '')
   const [description, setDescription] = useState(project?.description ?? '')
   const [hasDefaultModel, setHasDefaultModel] = useState(Boolean(project?.default_model))
@@ -102,8 +96,8 @@ function ProjectForm({
     mutationFn: async () => {
       const input: ProjectInput = {
         name: name.trim(),
-        ...(supports('description') ? { description: description.trim() } : {}),
-        ...(supports('default_model') ? { default_model: hasDefaultModel ? `${models.runtime}/${models.model}` : '' } : {}),
+        description: description.trim(),
+        default_model: hasDefaultModel ? `${models.runtime}/${models.model}` : '',
         ...(cloudProject
           ? {
               visibility,
@@ -193,40 +187,36 @@ function ProjectForm({
           />
         </label>
 
-        {supports('description') ? (
-          <label className="block">
-            <span className={FIELD_LABEL}>Description</span>
-            <textarea
-              value={description}
-              rows={2}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="What this project is for"
-              className="w-full resize-y rounded-control bg-bg px-3 py-2 text-[13px] text-ink ring-1 ring-border outline-none transition duration-150 placeholder:text-ink-3 focus:ring-primary"
-            />
-          </label>
-        ) : null}
+        <label className="block">
+          <span className={FIELD_LABEL}>Description</span>
+          <textarea
+            value={description}
+            rows={2}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder="What this project is for"
+            className="w-full resize-y rounded-control bg-bg px-3 py-2 text-[13px] text-ink ring-1 ring-border outline-none transition duration-150 placeholder:text-ink-3 focus:ring-primary"
+          />
+        </label>
 
-        {supports('default_model') ? (
-          <div>
-            <span className={FIELD_LABEL}>Default model</span>
-            {hasDefaultModel ? (
-              <div className="flex items-center gap-1">
-                <AgentModelControls controls={{ ...models, effortOptions: [], fastMode: undefined }} placement="below" disabled={!canEdit} />
-                {canEdit ? (
-                  <Button variant="ghost" size="sm" aria-label="No default model" onClick={() => setHasDefaultModel(false)}>
-                    <X size={13} />
-                  </Button>
-                ) : null}
-              </div>
-            ) : canEdit ? (
-              <Button variant="secondary" size="sm" onClick={() => setHasDefaultModel(true)}>
-                Choose a model
-              </Button>
-            ) : (
-              <p className="text-[13px] text-ink-3">None</p>
-            )}
-          </div>
-        ) : null}
+        <div>
+          <span className={FIELD_LABEL}>Default model</span>
+          {hasDefaultModel ? (
+            <div className="flex items-center gap-1">
+              <AgentModelControls controls={{ ...models, effortOptions: [], fastMode: undefined }} placement="below" disabled={!canEdit} />
+              {canEdit ? (
+                <Button variant="ghost" size="sm" aria-label="No default model" onClick={() => setHasDefaultModel(false)}>
+                  <X size={13} />
+                </Button>
+              ) : null}
+            </div>
+          ) : canEdit ? (
+            <Button variant="secondary" size="sm" onClick={() => setHasDefaultModel(true)}>
+              Choose a model
+            </Button>
+          ) : (
+            <p className="text-[13px] text-ink-3">None</p>
+          )}
+        </div>
 
         {!cloudOnly && canEdit ? (
           <div>

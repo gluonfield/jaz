@@ -26,41 +26,50 @@ func NewHandler(service *projects.Service, inst instructions.Store, workspace fu
 	return &Handler{projects: service, instructions: inst, workspace: workspace}
 }
 
-// view adds what only the wire contract carries: a Local project is always
-// editable by this device's user.
+// view adds what only the wire contract carries: this device's user
+// administers its Local projects.
 type view struct {
 	projects.Project
-	CanEdit bool `json:"can_edit"`
+	Role    string `json:"role"`
+	CanEdit bool   `json:"can_edit"`
+}
+
+func viewOf(p projects.Project) view {
+	return view{Project: p, Role: "admin", CanEdit: true}
 }
 
 func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
-	list, err := h.projects.List()
+	archived, err := httpapi.QueryBool(r, "archived")
+	if err != nil {
+		httpapi.WriteError(w, http.StatusBadRequest, err)
+		return
+	}
+	list, err := h.projects.List(archived)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
 	views := make([]view, len(list))
 	for i, p := range list {
-		views[i] = view{Project: p, CanEdit: true}
+		views[i] = viewOf(p)
 	}
 	httpapi.WriteJSON(w, http.StatusOK, map[string]any{"spaces": views})
 }
 
 func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		Name         string `json:"name"`
-		Description  string `json:"description"`
-		DefaultModel string `json:"default_model"`
-	}
+	var body projects.Project
 	if !decode(w, r, &body) {
 		return
 	}
-	p, err := h.projects.Create(strings.TrimSpace(body.Name), strings.TrimSpace(body.Description), strings.TrimSpace(body.DefaultModel))
+	for _, field := range []*string{&body.Name, &body.Description, &body.DefaultModel} {
+		*field = strings.TrimSpace(*field)
+	}
+	p, err := h.projects.Create(body)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	httpapi.WriteJSON(w, http.StatusCreated, view{Project: p, CanEdit: true})
+	httpapi.WriteJSON(w, http.StatusCreated, viewOf(p))
 }
 
 func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
@@ -69,7 +78,7 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	httpapi.WriteJSON(w, http.StatusOK, view{Project: p, CanEdit: true})
+	httpapi.WriteJSON(w, http.StatusOK, viewOf(p))
 }
 
 func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
@@ -87,7 +96,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	httpapi.WriteJSON(w, http.StatusOK, view{Project: p, CanEdit: true})
+	httpapi.WriteJSON(w, http.StatusOK, viewOf(p))
 }
 
 func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
@@ -143,7 +152,7 @@ func writeError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		status, code = http.StatusNotFound, "not_found"
-	case errors.Is(err, projects.ErrNameRequired):
+	case errors.Is(err, projects.ErrInvalidName):
 		status, code = http.StatusBadRequest, "invalid"
 	case errors.Is(err, projects.ErrInvalidPath):
 		status, code = http.StatusBadRequest, "invalid_path"
