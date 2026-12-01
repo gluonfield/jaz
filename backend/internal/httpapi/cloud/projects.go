@@ -36,6 +36,12 @@ func (h *ProjectsHandler) DeleteSpace(w http.ResponseWriter, r *http.Request) {
 	WriteRawJSON(w, status, raw)
 }
 
+func (h *ProjectsHandler) ProxyFileContent(w http.ResponseWriter, r *http.Request) {
+	if !h.service.ProxyProjectFileContent(w, r) {
+		WriteError(w, cloudsync.ErrNotConnected)
+	}
+}
+
 func (h *ProjectsHandler) ProxySpaceSourceContent(w http.ResponseWriter, r *http.Request) {
 	resp, err := h.service.OpenSpaceSourceContent(r.Context(), r.PathValue("id"), r.PathValue("source_id"))
 	if err != nil {

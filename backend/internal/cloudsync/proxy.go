@@ -81,18 +81,15 @@ func cloudSessionRejected(w http.ResponseWriter, resp *http.Response) bool {
 // request is refused once another workspace is active instead of reaching it.
 const WorkspaceHeader = "X-Jaz-Cloud-Workspace"
 
-type preparedProxy struct {
-	acc                storage.CloudAccount
-	cleanPath          string
-	target             string
-	raw                []byte
-	sse                bool
-	projectFileContent bool
+type proxyTarget struct {
+	acc storage.CloudAccount
+	url string
 }
 
-func isProjectFileContent(path string) bool {
-	return strings.HasPrefix(path, "/v1/spaces/") &&
-		strings.HasSuffix(path, "/files/content") && strings.Count(path, "/") == 5
+type preparedProxy struct {
+	proxyTarget
+	raw []byte
+	sse bool
 }
 
 func (p preparedProxy) buildRequest(r *http.Request, token string) (*http.Request, error) {
@@ -100,19 +97,9 @@ func (p preparedProxy) buildRequest(r *http.Request, token string) (*http.Reques
 	if len(p.raw) > 0 {
 		body = bytes.NewReader(p.raw)
 	}
-	streamUpload := p.projectFileContent && r.Method == http.MethodPut
-	if streamUpload {
-		body = r.Body
-	}
-	req, err := http.NewRequestWithContext(r.Context(), r.Method, p.target, body)
+	req, err := http.NewRequestWithContext(r.Context(), r.Method, p.url, body)
 	if err != nil {
 		return nil, err
-	}
-	if streamUpload {
-		req.ContentLength = r.ContentLength
-	}
-	if p.projectFileContent && r.Header.Get("Range") != "" {
-		req.Header.Set("Range", r.Header.Get("Range"))
 	}
 	req.Header.Set("Authorization", "Bearer "+token)
 	if p.sse {
@@ -138,14 +125,9 @@ func (p preparedProxy) buildRequest(r *http.Request, token string) (*http.Reques
 	return req, nil
 }
 
-func (s *Service) prepareProxy(w http.ResponseWriter, r *http.Request, sse bool) (*preparedProxy, bool) {
+func (s *Service) resolveProxyTarget(w http.ResponseWriter, r *http.Request, cleanPath string) (*proxyTarget, bool) {
 	if s.ActiveWorkspaceID() == LocalWorkspaceID {
 		return nil, false
-	}
-	cleanPath, err := cleanProxyPath(r.URL.Path)
-	if err != nil {
-		writeProxyJSONError(w, http.StatusBadRequest, "invalid cloud request path")
-		return nil, true
 	}
 	acc, err := s.activeAuthedAccount()
 	if err != nil {
@@ -157,13 +139,27 @@ func (s *Service) prepareProxy(w http.ResponseWriter, r *http.Request, sse bool)
 		return nil, true
 	}
 	target := acc.BaseURL + cleanPath
-	if q := sanitizeProxyQuery(r.URL.RawQuery); q != "" {
-		target += "?" + q
+	if query := sanitizeProxyQuery(r.URL.RawQuery); query != "" {
+		target += "?" + query
+	}
+	return &proxyTarget{acc: acc, url: target}, true
+}
+
+func (s *Service) prepareProxy(w http.ResponseWriter, r *http.Request, sse bool) (*preparedProxy, bool) {
+	if s.ActiveWorkspaceID() == LocalWorkspaceID {
+		return nil, false
+	}
+	cleanPath, err := cleanProxyPath(r.URL.Path)
+	if err != nil {
+		writeProxyJSONError(w, http.StatusBadRequest, "invalid cloud request path")
+		return nil, true
+	}
+	target, handled := s.resolveProxyTarget(w, r, cleanPath)
+	if target == nil {
+		return nil, handled
 	}
 	var raw []byte
-	projectFileContent := isProjectFileContent(cleanPath)
-	streamUpload := projectFileContent && r.Method == http.MethodPut
-	if !sse && !streamUpload && r.Body != nil && (r.Method == http.MethodPost || r.Method == http.MethodPut || r.Method == http.MethodPatch || r.Method == http.MethodDelete) {
+	if !sse && r.Body != nil && (r.Method == http.MethodPost || r.Method == http.MethodPut || r.Method == http.MethodPatch || r.Method == http.MethodDelete) {
 		limit := maxProxyRequestBytes
 		if cleanPath == "/v1/apps/drafts" {
 			limit = maxAppDraftProxyBytes
@@ -179,9 +175,7 @@ func (s *Service) prepareProxy(w http.ResponseWriter, r *http.Request, sse bool)
 			return nil, true
 		}
 	}
-	return &preparedProxy{
-		acc: acc, cleanPath: cleanPath, target: target, raw: raw, sse: sse, projectFileContent: projectFileContent,
-	}, true
+	return &preparedProxy{proxyTarget: *target, raw: raw, sse: sse}, true
 }
 
 // ProxyActiveWorkspace transparently forwards a request to the active Cloud
@@ -203,22 +197,13 @@ func (s *Service) proxyActiveWorkspace(w http.ResponseWriter, r *http.Request, s
 	if prepared == nil {
 		return true
 	}
-	send := func(token string) (*http.Response, error) {
+	resp, err := s.clientFor(prepared.acc.ID).withSession(r.Context(), s.latestToken(prepared.acc), func(token string) (*http.Response, error) {
 		req, err := prepared.buildRequest(r, token)
 		if err != nil {
 			return nil, err
 		}
 		return s.client.http.Do(req)
-	}
-	token := s.latestToken(prepared.acc)
-	var resp *http.Response
-	var err error
-	if prepared.projectFileContent && r.Method == http.MethodPut {
-		// A streamed request body can only be sent once.
-		resp, err = send(token)
-	} else {
-		resp, err = s.clientFor(prepared.acc.ID).withSession(r.Context(), token, send)
-	}
+	})
 	if err != nil {
 		writeProxyJSONError(w, http.StatusBadGateway, "cloud request failed")
 		return true
@@ -233,18 +218,10 @@ func (s *Service) proxyActiveWorkspace(w http.ResponseWriter, r *http.Request, s
 			w.Header().Set(hdr, v)
 		}
 	}
-	if prepared.projectFileContent && resp.StatusCode < http.StatusMultipleChoices {
-		successLimit = 0
-		for _, hdr := range []string{"Content-Range", "Accept-Ranges", "Content-Length", "X-ProjectFS-Total-Size"} {
-			if v := resp.Header.Get(hdr); v != "" {
-				w.Header().Set(hdr, v)
-			}
-		}
-	}
 	w.WriteHeader(resp.StatusCode)
 	if resp.StatusCode != http.StatusNoContent {
 		limit := successLimit
-		if resp.StatusCode >= http.StatusMultipleChoices || (resp.StatusCode != http.StatusOK && !prepared.projectFileContent) {
+		if resp.StatusCode != http.StatusOK {
 			limit = maxProxyResponseBytes
 		}
 		body := io.Reader(resp.Body)

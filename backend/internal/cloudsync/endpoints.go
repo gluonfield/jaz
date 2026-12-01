@@ -81,24 +81,30 @@ func (s *Service) ListSpaces(ctx context.Context, archived bool) ([]storage.Clou
 	if !ok {
 		return []storage.CloudSpace{}, nil
 	}
-	if acc.Token != "" {
-		remote, err := s.clientFor(acc.ID).listSpaces(ctx, acc.BaseURL, acc.Token, archived)
-		if err == nil {
-			if !archived && s.isGeneration(gen) {
-				_ = s.store.ReplaceCloudSpaces(ctx, acc.ID, remote)
-			}
-			return remote, nil
-		}
-		if archived {
-			return nil, err
-		}
-	}
-	if archived {
+	if acc.Token == "" {
 		return nil, ErrNotConnected
+	}
+	remote, err := s.clientFor(acc.ID).listSpaces(ctx, acc.BaseURL, acc.Token, archived)
+	if !s.isGeneration(gen) {
+		return nil, ErrWorkspaceChanged
+	}
+	if err == nil {
+		if !archived {
+			_ = s.store.ReplaceCloudSpaces(ctx, acc.ID, remote)
+		}
+		return remote, nil
+	}
+	var upstream *UpstreamError
+	if archived || ctx.Err() != nil || errors.Is(err, ErrNotConnected) ||
+		(errors.As(err, &upstream) && (upstream.StatusCode == http.StatusUnauthorized || upstream.StatusCode == http.StatusForbidden)) {
+		return nil, err
 	}
 	spaces, err := s.store.ListCloudSpaces(ctx, acc.ID)
 	if err != nil {
 		return nil, err
+	}
+	if !s.isGeneration(gen) {
+		return nil, ErrWorkspaceChanged
 	}
 	active := make([]storage.CloudSpace, 0, len(spaces))
 	for _, sp := range spaces {

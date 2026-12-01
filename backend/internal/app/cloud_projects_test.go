@@ -20,19 +20,22 @@ func TestDesktopCloudProjectContract(t *testing.T) {
 	const archived = `{"id":"archived","name":"Old project","archived":true}`
 	const fileRoute = "/v1/spaces/project/files/content"
 	payload := strings.Repeat("x", (4<<20)+1)
-	var unavailable atomic.Bool
+	var spacesStatus atomic.Int32
+	var retryUploads atomic.Int32
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		if unavailable.Load() {
-			w.WriteHeader(http.StatusServiceUnavailable)
-			return
-		}
 		switch r.Method + " " + r.URL.Path {
 		case "GET /.well-known/jaz-server":
 			_, _ = io.WriteString(w, `{"ok":true,"mode":"cloud","auth":"oidc"}`)
 		case "GET /v1/auth/me":
 			_, _ = io.WriteString(w, `{"user_id":"owner","org_id":"demo","role":"member"}`)
+		case "POST /v1/auth/refresh":
+			_, _ = io.WriteString(w, `{"token":"refreshed","refresh_token":"next","user":{"user_id":"owner","org_id":"demo","role":"member"}}`)
 		case "GET /v1/spaces":
+			if status := int(spacesStatus.Load()); status != 0 {
+				w.WriteHeader(status)
+				return
+			}
 			item := project
 			if r.URL.Query().Get("archived") == "true" {
 				item = archived
@@ -47,11 +50,28 @@ func TestDesktopCloudProjectContract(t *testing.T) {
 			_, _ = io.WriteString(w, archived)
 		case "PUT " + fileRoute:
 			data, err := io.ReadAll(r.Body)
+			if r.URL.Query().Get("path") == "retry.txt" {
+				retryUploads.Add(1)
+				if err != nil || string(data) != "retry content" {
+					t.Errorf("retry upload changed: %q, %v", data, err)
+				}
+				if r.Header.Get("Authorization") != "Bearer refreshed" {
+					w.WriteHeader(http.StatusUnauthorized)
+					return
+				}
+				_, _ = io.WriteString(w, `{"path":"retry.txt"}`)
+				return
+			}
 			if err != nil || string(data) != payload || r.URL.Query().Get("path") != "guides/brief.txt" {
 				t.Errorf("upload changed (%d bytes): %v", len(data), err)
 			}
 			_, _ = io.WriteString(w, `{"path":"guides/brief.txt"}`)
 		case "GET " + fileRoute:
+			if r.URL.Query().Get("path") == "short.txt" {
+				w.Header().Set("Content-Range", "bytes */1")
+				w.WriteHeader(http.StatusRequestedRangeNotSatisfiable)
+				return
+			}
 			if r.Header.Get("Range") != "bytes=1-3" || r.URL.Query().Get("path") != "guides/brief.txt" {
 				t.Errorf("incorrect range request: %v %v", r.Header, r.URL.Query())
 			}
@@ -71,7 +91,7 @@ func TestDesktopCloudProjectContract(t *testing.T) {
 	}
 	defer store.Close()
 	cloud := cloudsync.New(store, nil)
-	if _, err := cloud.Connect(t.Context(), cloudsync.ConnectRequest{URL: upstream.URL, Token: "test-token"}); err != nil {
+	if _, err := cloud.Connect(t.Context(), cloudsync.ConnectRequest{URL: upstream.URL, Token: "test-token", RefreshToken: "initial-refresh"}); err != nil {
 		t.Fatal(err)
 	}
 	handler := (&server.Server{Store: store, Cloud: cloud, Routes: appendCloudRoutes(nil, cloud, nil), AuthKey: "local-key"}).Handler()
@@ -114,6 +134,19 @@ func TestDesktopCloudProjectContract(t *testing.T) {
 	if read.Header().Get("Content-Range") != "bytes 1-3/8" || read.Body.String() != "ata" {
 		t.Fatalf("range response = %v %s", read.Header(), read.Body)
 	}
-	unavailable.Store(true)
+	short := request(http.MethodGet, fileRoute+"?path=short.txt", "", http.StatusRequestedRangeNotSatisfiable)
+	if short.Header().Get("Content-Range") != "bytes */1" {
+		t.Fatalf("unsatisfiable range response dropped file size: %v", short.Header())
+	}
+	retryPath := fileRoute + "?path=retry.txt"
+	request(http.MethodPut, retryPath, "retry content", http.StatusUnauthorized)
+	if got := retryUploads.Load(); got != 1 {
+		t.Fatalf("streamed request was sent %d times", got)
+	}
+	request(http.MethodPut, retryPath, "retry content", http.StatusOK)
+
+	spacesStatus.Store(http.StatusServiceUnavailable)
 	checkActive()
+	spacesStatus.Store(http.StatusForbidden)
+	request(http.MethodGet, "/v1/spaces", "", http.StatusForbidden)
 }
