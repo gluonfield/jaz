@@ -26,6 +26,7 @@ const (
 type CloudTranscriptLoader interface {
 	ActiveWorkspaceID() string
 	LoadTranscript(context.Context, string) (cloudsync.ProjectedTranscript, bool, error)
+	ProxyThreadHistory(http.ResponseWriter, *http.Request) bool
 }
 
 type MessagesHandler struct {
@@ -79,9 +80,7 @@ func (h *MessagesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *MessagesHandler) CanonicalHistory(w http.ResponseWriter, r *http.Request) {
-	if proxy, ok := h.cloud.(interface {
-		ProxyActiveWorkspace(http.ResponseWriter, *http.Request) bool
-	}); ok && proxy.ProxyActiveWorkspace(w, r) {
+	if h.cloud != nil && h.cloud.ProxyThreadHistory(w, r) {
 		return
 	}
 	h.serveHistory(w, r, true)

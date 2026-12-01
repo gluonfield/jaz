@@ -6,7 +6,7 @@ export function isLocalBotHistory(history?: SessionMessages): boolean {
   return history?.session.backend === 'local' && history.session.source_type === 'bot' && history.replay_cursor !== undefined
 }
 
-export function isPagedCloudHistory(history: SessionMessages): boolean {
+function isPagedCloudHistory(history: SessionMessages): boolean {
   return history.session.backend === 'cloud' && history.oldest_seq !== undefined
 }
 
@@ -100,6 +100,29 @@ export async function loadEarlierHistoryPages(
     }
   }
   return pages
+}
+
+export async function completeLatestHistory(
+  current: SessionMessages | undefined,
+  latest: SessionMessages,
+  loadPage: (cursor: SessionMessages) => Promise<SessionMessages>,
+): Promise<SessionMessages> {
+  if (!latest.has_earlier) return latest
+  if (latest.oldest_seq === undefined && latest.session.source_type !== 'bot') {
+    return mergeEarlierHistory(latest, ...await loadEarlierHistoryPages(latest, loadPage))
+  }
+  if (!current) return latest
+
+  const cloud = isPagedCloudHistory(latest)
+  const sameRevision = current.history_revision === latest.history_revision
+  let throughSeq: number | undefined
+  if (cloud && latest.history_revision > current.history_revision) {
+    throughSeq = current.oldest_seq
+  } else if ((isLocalBotHistory(latest) || (cloud && sameRevision)) && !historyOverlaps(current, latest)) {
+    throughSeq = historyReplayCursor(current)
+  }
+  if (!throughSeq || (latest.oldest_seq ?? 0) <= throughSeq) return latest
+  return mergeEarlierHistory(latest, ...await loadEarlierHistoryPages(latest, loadPage, throughSeq))
 }
 
 function mergeMessages(...groups: ChatMessage[][]): ChatMessage[] {

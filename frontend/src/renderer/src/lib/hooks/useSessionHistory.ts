@@ -4,23 +4,21 @@ import { getSessionMessagesPage } from '@/lib/api/sessions'
 import { ApiError } from '@/lib/api/client'
 import type { SessionMessages } from '@/lib/api/types'
 import { keys } from '@/lib/query/keys'
-import { historyOverlaps, historyReplayCursor, isLocalBotHistory, isPagedCloudHistory, loadEarlierHistoryPages, mergeEarlierHistory, mergeLatestHistory } from '@/lib/sessionHistory'
+import { completeLatestHistory, historyOverlaps, loadEarlierHistoryPages, mergeEarlierHistory, mergeLatestHistory } from '@/lib/sessionHistory'
 
-function fetchEarlierHistoryPages(
+function fetchEarlierHistoryPage(
   sessionId: string,
-  current: SessionMessages,
+  cursor: SessionMessages,
   signal: AbortSignal,
-  { turns = 24, throughSeq }: { turns?: number; throughSeq?: number } = {},
-): Promise<SessionMessages[]> {
-  return loadEarlierHistoryPages(current, (cursor) =>
-    getSessionMessagesPage(sessionId, {
-      beforeSeq: cursor.oldest_seq,
-      beforeMessageSeq: cursor.before_message_seq,
-      beforeEventSeq: cursor.before_event_seq,
-      historyRevision: cursor.history_revision,
-      turns,
-    }, signal), throughSeq,
-  )
+  turns = 24,
+): Promise<SessionMessages> {
+  return getSessionMessagesPage(sessionId, {
+    beforeSeq: cursor.oldest_seq,
+    beforeMessageSeq: cursor.before_message_seq,
+    beforeEventSeq: cursor.before_event_seq,
+    historyRevision: cursor.history_revision,
+    turns,
+  }, signal)
 }
 
 // Earlier history the server still holds, fetched a page at a time.
@@ -51,21 +49,8 @@ export function useSessionHistory(sessionId: string, onLoadError: (message: stri
       (error instanceof ApiError && error.status === 409) || failureCount < 1,
     queryFn: async ({ signal }) => {
       const latest = await getSessionMessagesPage(sessionId, {}, signal)
-      let result: SessionMessages
-      const localBot = isLocalBotHistory(latest)
-      if (localBot || isPagedCloudHistory(latest)) {
-        const current = queryClient.getQueryData<SessionMessages>(keys.sessionMessages(sessionId))
-        if (current && (localBot || current.history_revision === latest.history_revision) && !historyOverlaps(current, latest)) {
-          const gap = await fetchEarlierHistoryPages(sessionId, latest, signal, { throughSeq: historyReplayCursor(current) })
-          result = mergeEarlierHistory(latest, ...gap)
-        } else {
-          result = latest
-        }
-      } else {
-        result = latest.oldest_seq !== undefined || latest.session.source_type === 'bot'
-          ? latest
-          : mergeEarlierHistory(latest, ...await fetchEarlierHistoryPages(sessionId, latest, signal))
-      }
+      const current = queryClient.getQueryData<SessionMessages>(keys.sessionMessages(sessionId))
+      const result = await completeLatestHistory(current, latest, (cursor) => fetchEarlierHistoryPage(sessionId, cursor, signal))
       fetchedLatest.add(result)
       return result
     },
@@ -91,7 +76,7 @@ export function useSessionHistory(sessionId: string, onLoadError: (message: stri
     try {
       for (let attempt = 0; attempt < 2; attempt += 1) {
         try {
-          const pages = await fetchEarlierHistoryPages(sessionId, current, controller.signal, { turns })
+          const pages = await loadEarlierHistoryPages(current, (cursor) => fetchEarlierHistoryPage(sessionId, cursor, controller.signal, turns))
           const cached = queryClient.getQueryData<SessionMessages>(keys.sessionMessages(sessionId))
           if (!cached || cached.history_revision !== current.history_revision || !historyOverlaps(current, cached)) {
             if (cached?.has_earlier && attempt === 0) {

@@ -13,6 +13,63 @@ import (
 	"github.com/wins/jaz/backend/internal/storage"
 )
 
+func TestCloudMirrorReplaysBarePresentationsAfterUpgrade(t *testing.T) {
+	ctx := t.Context()
+	store, err := New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	account := storage.CloudAccount{ID: "workspace", OrgID: "org", UserID: "member", BaseURL: "https://workspace.example"}
+	if err := store.SaveCloudAccount(ctx, account); err != nil {
+		t.Fatal(err)
+	}
+	bare := json.RawMessage(`{"kind":"artifact","presented":true,"artifact":{"title":"Status","widget_code":"<p>Ready</p>"}}`)
+	wrapped := json.RawMessage(`{"artifact":{"kind":"artifact","presented":true},"replace_key":"status"}`)
+	for _, tt := range []struct {
+		id      string
+		payload json.RawMessage
+	}{
+		{"bare", bare},
+		{"wrapped", wrapped},
+		{"invalid", json.RawMessage(`{"kind":`)},
+	} {
+		if err := store.UpsertCloudThread(ctx, account.ID, storage.CloudThread{ID: tt.id, OrgID: account.OrgID}); err != nil {
+			t.Fatal(err)
+		}
+		if err := store.AppendCloudThreadEvents(ctx, account.ID, tt.id, []storage.CloudThreadEvent{
+			{Seq: 4, Type: "artifact", PayloadJSON: tt.payload},
+			{Seq: 7, Type: "assistant_message", PayloadJSON: json.RawMessage(`{"text":"done"}`)},
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	migrations, err := fs.Sub(sqliteMigrations, "migrations")
+	if err != nil {
+		t.Fatal(err)
+	}
+	provider, err := goose.NewProvider(goose.DialectSQLite3, store.db, migrations, goose.WithDisableGlobalRegistry(true))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := provider.DownTo(ctx, 110); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.migrate(); err != nil {
+		t.Fatal(err)
+	}
+	for id, cursor := range map[string]int64{"bare": 3, "wrapped": 7, "invalid": 7} {
+		thread, exists, err := store.GetCloudThread(ctx, account.ID, id)
+		if err != nil || !exists || thread.LastSeq != cursor {
+			t.Fatalf("%s replay cursor = %d (exists %v, err %v), want %d", id, thread.LastSeq, exists, err, cursor)
+		}
+	}
+	events, err := store.ListCloudThreadEvents(ctx, account.ID, "bare", 0)
+	if err != nil || len(events) != 2 || string(events[0].PayloadJSON) != string(bare) {
+		t.Fatalf("upgrade changed cached history: %v, %v", events, err)
+	}
+}
+
 func TestCloudMirrorMultiWorkspaceIsolationAndUsage(t *testing.T) {
 	ctx := context.Background()
 	root := t.TempDir()

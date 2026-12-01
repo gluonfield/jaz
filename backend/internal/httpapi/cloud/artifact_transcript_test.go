@@ -38,7 +38,7 @@ func TestCloudArtifactTranscriptHistoryAndSSE(t *testing.T) {
 		Map: &sessionevents.PlaceMap{Title: "Locations", Places: []sessionevents.Place{{Name: "Workshop", Latitude: 51.5, Longitude: 0.1}}},
 	}
 	app := json.RawMessage(`{"app_id":"report-app","title":"Published report","kind":"artifact"}`)
-	draft := json.RawMessage(`{"draft_id":"report-draft","bundle_sha256":"hash","title":"Approval"}`)
+	draft := json.RawMessage(`{"draft_id":"report-draft","bundle_sha256":"hash","title":"Approval","sequence":9007199254740993}`)
 	wrapped := func(value sessionevents.PresentationEvent) map[string]any {
 		return map[string]any{"artifact": value, "replace_key": key}
 	}
@@ -187,6 +187,9 @@ func TestCloudArtifactTranscriptHistoryAndSSE(t *testing.T) {
 			}
 			if field == "error" && (call.Status != "failed" || out["app_id"] != nil) {
 				t.Fatal("failed publication masqueraded as a saved app")
+			}
+			if field == "draft_id" && string(call.RawOutput) != string(draft) {
+				t.Fatalf("structured output changed on the wire: %s", call.RawOutput)
 			}
 		}
 	}

@@ -167,6 +167,15 @@ func (s *Service) prepareProxy(w http.ResponseWriter, r *http.Request, sse bool)
 // ProxyActiveWorkspace transparently forwards a request to the active Cloud
 // workspace when one is selected, returning false immediately for Local mode.
 func (s *Service) ProxyActiveWorkspace(w http.ResponseWriter, r *http.Request) bool {
+	return s.proxyActiveWorkspace(w, r, maxProxyResponseBytes)
+}
+
+func (s *Service) ProxyThreadHistory(w http.ResponseWriter, r *http.Request) bool {
+	// The upstream transcript page can contain several large presentations.
+	return s.proxyActiveWorkspace(w, r, 0)
+}
+
+func (s *Service) proxyActiveWorkspace(w http.ResponseWriter, r *http.Request, successLimit int64) bool {
 	prepared, handled := s.prepareProxy(w, r, false)
 	if !handled {
 		return false
@@ -197,9 +206,13 @@ func (s *Service) ProxyActiveWorkspace(w http.ResponseWriter, r *http.Request) b
 	}
 	w.WriteHeader(resp.StatusCode)
 	if resp.StatusCode != http.StatusNoContent {
+		limit := successLimit
+		if resp.StatusCode != http.StatusOK {
+			limit = maxProxyResponseBytes
+		}
 		body := io.Reader(resp.Body)
-		if r.Pattern != "GET /v1/threads/{id}/messages" || resp.StatusCode != http.StatusOK {
-			body = io.LimitReader(body, maxProxyResponseBytes)
+		if limit > 0 {
+			body = io.LimitReader(body, limit)
 		}
 		_, _ = io.Copy(w, body)
 	}

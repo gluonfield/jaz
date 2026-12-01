@@ -96,12 +96,12 @@ func cloudTerminalState(kind string) string {
 	}
 }
 
-func payloadMap(raw json.RawMessage) map[string]any {
-	if len(raw) == 0 {
+func eventPayload(ev storage.CloudThreadEvent) map[string]any {
+	if ev.Type == sessionevents.TypeArtifact || len(ev.PayloadJSON) == 0 {
 		return nil
 	}
 	var out map[string]any
-	if json.Unmarshal(raw, &out) != nil {
+	if json.Unmarshal(ev.PayloadJSON, &out) != nil {
 		return nil
 	}
 	return out
@@ -148,6 +148,21 @@ func payloadArguments(p map[string]any) (string, map[string]any) {
 		return string(encoded), m
 	}
 	return string(encoded), map[string]any{"value": raw}
+}
+
+func cloudToolOutput(p map[string]any, raw json.RawMessage) string {
+	switch output := p["output"].(type) {
+	case string:
+		return output
+	case map[string]any:
+		var result struct {
+			Output json.RawMessage `json:"output"`
+		}
+		if json.Unmarshal(raw, &result) == nil {
+			return string(result.Output)
+		}
+	}
+	return ""
 }
 
 func normalizeCloudToolStatus(raw string) string {
@@ -377,11 +392,8 @@ func applyCloudToolEvent(tools map[string]*cloudToolState, ev storage.CloudThrea
 			statusRaw = "completed"
 		}
 		ts.status = normalizeCloudToolStatus(statusRaw)
-		if out := payloadString(p, "output"); out != "" {
+		if out := cloudToolOutput(p, ev.PayloadJSON); out != "" {
 			ts.finalOut = out
-		} else if out, ok := p["output"].(map[string]any); ok {
-			encoded, _ := json.Marshal(out)
-			ts.finalOut = string(encoded)
 		}
 		if errMsg := payloadString(p, "error"); errMsg != "" {
 			ts.errMsg = errMsg
@@ -539,12 +551,7 @@ func ProjectTranscript(thread storage.CloudThread, rawEvents []storage.CloudThre
 		if ev.Seq > latestSeq {
 			latestSeq = ev.Seq
 		}
-		if ev.Type == sessionevents.TypeArtifact {
-			turn.inThought = false
-			projector.Apply(cloudEventToSessionEvent(thread.ID, ev, ""))
-			continue
-		}
-		p := payloadMap(ev.PayloadJSON)
+		p := eventPayload(ev)
 		text := payloadText(p)
 
 		if isCloudUserEvent(ev.Type) {
@@ -626,7 +633,7 @@ func ProjectTranscript(thread storage.CloudThread, rawEvents []storage.CloudThre
 			acpError = strings.TrimSpace(payloadString(p, "error"))
 		}
 
-		projector.Apply(cloudEventToSessionEvent(thread.ID, ev, ""))
+		projector.Apply(cloudEventToSessionEvent(cmp.Or(ev.ThreadID, thread.ID), ev, p, ""))
 	}
 
 	if lastTurnTerminal != "" {
@@ -691,11 +698,7 @@ func (sp *StreamProjector) Convert(ev storage.CloudThreadEvent) sessionevents.Ev
 	if sessionID == "" {
 		sessionID = sp.turn.threadID
 	}
-	if ev.Type == sessionevents.TypeArtifact {
-		sp.turn.inThought = false
-		return cloudEventToSessionEvent(sessionID, ev, "")
-	}
-	p := payloadMap(ev.PayloadJSON)
+	p := eventPayload(ev)
 	switch {
 	case isCloudUserEvent(ev.Type):
 		sp.turn.resetTurn()
@@ -710,24 +713,19 @@ func (sp *StreamProjector) Convert(ev storage.CloudThreadEvent) sessionevents.Ev
 		}
 	case isCloudAssistantDelta(ev.Type):
 		sp.turn.onAssistantDelta(payloadText(p))
-		return cloudEventToSessionEvent(sp.turn.threadID, ev, sp.turn.assistant.String())
+		return cloudEventToSessionEvent(sessionID, ev, p, sp.turn.assistant.String())
 	case cloudTerminalState(ev.Type) != "":
 		sp.turn.resetTurn()
 	default:
 		sp.turn.inThought = false
 	}
-	return cloudEventToSessionEvent(sp.turn.threadID, ev, "")
+	return cloudEventToSessionEvent(sessionID, ev, p, "")
 }
 
-func cloudEventToSessionEvent(threadID string, ev storage.CloudThreadEvent, assistantOverride string) sessionevents.Event {
-	sessionID := ev.ThreadID
-	if sessionID == "" {
-		sessionID = threadID
-	}
+func cloudEventToSessionEvent(sessionID string, ev storage.CloudThreadEvent, p map[string]any, assistantOverride string) sessionevents.Event {
 	if ev.Type == sessionevents.TypeArtifact {
 		return cloudPresentationEvent(sessionID, ev)
 	}
-	p := payloadMap(ev.PayloadJSON)
 	if ev.Type == "acp" && p != nil && p["acp"] != nil {
 		var full sessionevents.Event
 		if json.Unmarshal(ev.PayloadJSON, &full) == nil {
