@@ -460,7 +460,7 @@ export function isFullHTMLDocument(code: string): boolean {
 const HEAD_PREFIX = /^\s*(?:<!doctype\s[^>]*>\s*)?(?:<html(?:\s[^>]*)?>\s*)?<head(?:\s[^>]*)?>/i
 const DOC_PREFIX = /^\s*(?:<!doctype\s[^>]*>\s*)?(?:<html(?:\s[^>]*)?>\s*)?/i
 
-function injectArtifactHost(code: string, theme: string, bridge: string, csp: string): string {
+export function injectArtifactHost(code: string, theme: string, bridge: string, csp: string): string {
   const support = `${contentSecurityMeta(csp)}<style>${theme}</style><script>${bridge}</script>`
   const head = HEAD_PREFIX.exec(code)
   if (head) {

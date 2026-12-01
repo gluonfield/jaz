@@ -45,6 +45,7 @@ type Querier interface {
 	ListSessionPluginViews(ctx context.Context) ([]ListSessionPluginViewsRow, error)
 	ListSessionQuestionEvents(ctx context.Context, threadID string) ([]ListSessionQuestionEventsRow, error)
 	ListThreadPluginViews(ctx context.Context, threadID string) ([]ListThreadPluginViewsRow, error)
+	ListThreadsArtifacts(ctx context.Context, arg ListThreadsArtifactsParams) ([]ListThreadsArtifactsRow, error)
 	NextSessionEventCompaction(ctx context.Context, runningStatus string) (string, error)
 	NextSessionEventSeq(ctx context.Context, threadID string) (int64, error)
 	SetSessionEventCoalesceKey(ctx context.Context, arg SetSessionEventCoalesceKeyParams) error

@@ -14,7 +14,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/wins/jaz/backend/internal/mcpsession"
 	"github.com/wins/jaz/backend/internal/storage"
 )
 
@@ -32,11 +31,13 @@ const (
 
 var ErrNotText = errors.New("project file is not UTF-8 text or the offset is not at a character boundary")
 
-// CloudFiles reads the files of a Jaz Cloud project in a Cloud workspace.
-type CloudFiles interface {
+// Cloud serves the projects of a Jaz Cloud workspace: it reads their files and
+// calls Jaz Cloud's own project tools for a chat.
+type Cloud interface {
 	ListSpaceFiles(ctx context.Context, workspace, spaceID, path string) ([]Node, error)
 	// ReadSpaceFile returns up to limit bytes from offset and the file's size.
 	ReadSpaceFile(ctx context.Context, workspace, spaceID, path string, offset, limit int64) ([]byte, int64, error)
+	CallMCP(ctx context.Context, session storage.Session, body json.RawMessage, bindThread bool) (json.RawMessage, int, error)
 }
 
 type SessionLoader interface {
@@ -48,7 +49,7 @@ type SessionLoader interface {
 type MCPTools struct {
 	Projects *Service
 	Sessions SessionLoader
-	Cloud    CloudFiles
+	Cloud    Cloud
 }
 
 type ListFilesInput struct {
@@ -121,6 +122,16 @@ func (t *MCPTools) AddTo(server *mcp.Server) {
 			"limit":{"type":"integer","minimum":1,"description":"Maximum matches to return, up to 50."}
 		}}`),
 	}, t.search)
+	mcp.AddTool(server, &mcp.Tool{
+		Name:        canvasTool,
+		Description: "Update the live Project Status Canvas rendered in the project overview right-hand panel. Pass a self-contained HTML fragment or document (up to 200 KiB) summarizing project status, threads, deliverables, and next actions.",
+		InputSchema: json.RawMessage(`{"type":"object","required":["html"],"additionalProperties":false,"properties":{
+			"html":{"type":"string","description":"Self-contained HTML fragment or document for the Project Status Canvas (max 200 KiB)."},
+			"title":{"type":"string","description":"Optional short title for the status canvas."},
+			"summary":{"type":"string","description":"Optional concise summary or recap line."},
+			"expected_revision":{"type":"integer","minimum":0,"description":"Optional optimistic-concurrency revision from a previous overview read or canvas update."}
+		}}`),
+	}, t.updateCanvas)
 }
 
 func (t *MCPTools) list(ctx context.Context, req *mcp.CallToolRequest, in ListFilesInput) (*mcp.CallToolResult, ListFilesOutput, error) {
@@ -302,20 +313,11 @@ func (t *MCPTools) source(req *mcp.CallToolRequest, rel string) (fileSource, str
 	if err != nil {
 		return fileSource{}, "", err
 	}
-	session, err := t.Sessions.LoadSession(mcpsession.SessionID(req))
+	session, id, err := t.project(req)
 	if err != nil {
-		return fileSource{}, "", errors.New("project files are available inside a Jaz chat")
+		return fileSource{}, "", err
 	}
-	id := session.SpaceID
-	if id == "" && session.ParentID != "" {
-		if parent, err := t.Sessions.LoadSession(session.ParentID); err == nil {
-			id = parent.SpaceID
-		}
-	}
-	if id == "" {
-		return fileSource{}, "", errors.New("this chat is not in a project")
-	}
-	if session.WorkspaceID != "" && session.WorkspaceID != storage.LocalWorkspaceID {
+	if cloudSession(session) {
 		return fileSource{
 			list: func(ctx context.Context, rel string) ([]Node, error) {
 				return t.Cloud.ListSpaceFiles(ctx, session.WorkspaceID, id, rel)

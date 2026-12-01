@@ -11,12 +11,13 @@ import (
 	"github.com/wins/jaz/backend/internal/projects"
 	"github.com/wins/jaz/backend/internal/runtimefiles"
 	"github.com/wins/jaz/backend/internal/server"
+	"github.com/wins/jaz/backend/internal/sessionevents"
 	sqlitestore "github.com/wins/jaz/backend/internal/storage/sqlite"
 )
 
 // cloudHandler serves the Cloud routes with the shared project routes, as serve does.
 func cloudHandler(store *sqlitestore.Store, cloud *cloudsync.Service) http.Handler {
-	routes := append(appendCloudRoutes(nil, cloud, nil), projectRoutes(projects.New(runtimefiles.New(store.RootDir()), store), nil, cloud)...)
+	routes := append(appendCloudRoutes(nil, cloud, nil), projectRoutes(projects.New(runtimefiles.New(store.RootDir()), store, sessionevents.New()), nil, cloud)...)
 	return (&server.Server{Store: store, Cloud: cloud, Routes: routes, AuthKey: "local-key"}).Handler()
 }
 
@@ -29,7 +30,7 @@ func TestProjectRoutesServeTheCloudContractForLocalProjects(t *testing.T) {
 	defer store.Close()
 	layout := runtimefiles.New(root)
 	cloud := cloudsync.New(store, nil)
-	service := projects.New(layout, store)
+	service := projects.New(layout, store, sessionevents.New())
 	handler := (&server.Server{Store: store, Cloud: cloud, Routes: projectRoutes(service, NewInstructionsStore(layout, store, cloud, service), cloud), AuthKey: "key"}).Handler()
 	call := func(method, path, body string, header http.Header, status int) map[string]any {
 		t.Helper()

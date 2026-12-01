@@ -2,7 +2,9 @@ package server
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"net/http"
 	"slices"
 	"strings"
@@ -25,6 +27,9 @@ func (s *Server) handleListLoops(w http.ResponseWriter, r *http.Request) {
 	}
 	if bot := r.URL.Query().Get("bot_id"); bot != "" {
 		items = slices.DeleteFunc(items, func(loop loops.Loop) bool { return loop.BotID != bot })
+	}
+	if space := r.URL.Query().Get("space_id"); space != "" {
+		items = slices.DeleteFunc(items, func(loop loops.Loop) bool { return loop.SpaceID != space })
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"loops": items})
 }
@@ -55,12 +60,13 @@ func (s *Server) handleCreateLoop(w http.ResponseWriter, r *http.Request) {
 		ReasoningEffort: req.ReasoningEffort,
 		Directory:       req.Directory,
 		BotID:           req.BotID,
+		SpaceID:         req.SpaceID,
 		Trigger:         req.Trigger,
 		WhenMissed:      req.WhenMissed,
 		Thread:          req.Thread,
 	}, req.BoardIDs, "")
 	if err != nil {
-		writeError(w, http.StatusBadRequest, err)
+		writeError(w, loopErrorStatus(err), err)
 		return
 	}
 	writeJSON(w, http.StatusOK, loop)
@@ -127,7 +133,7 @@ func (s *Server) handleLoopAction(w http.ResponseWriter, r *http.Request) {
 		}
 		run, err := s.Loops.RunNow(r.Context(), loopID)
 		if err != nil {
-			writeError(w, http.StatusBadRequest, err)
+			writeError(w, loopErrorStatus(err), err)
 			return
 		}
 		writeJSON(w, http.StatusOK, run)
@@ -179,9 +185,10 @@ func (s *Server) handlePatchLoop(w http.ResponseWriter, r *http.Request, loopID 
 		Directory:       req.Directory,
 		WhenMissed:      req.WhenMissed,
 		Thread:          req.Thread,
+		SpaceID:         req.SpaceID,
 	}, req.BoardIDs)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, err)
+		writeError(w, loopErrorStatus(err), err)
 		return
 	}
 	writeJSON(w, http.StatusOK, loop)
@@ -204,6 +211,18 @@ func (s *Server) handleListLoopRuns(w http.ResponseWriter, r *http.Request, loop
 	writeJSON(w, http.StatusOK, map[string]any{"runs": runs})
 }
 
+// loopErrorStatus answers a routine in a paused or archived project, or in no
+// project at all, as Jaz Cloud does.
+func loopErrorStatus(err error) int {
+	switch {
+	case errors.Is(err, loops.ErrProjectHeld):
+		return http.StatusConflict
+	case errors.Is(err, fs.ErrNotExist):
+		return http.StatusNotFound
+	}
+	return http.StatusBadRequest
+}
+
 type loopRequest struct {
 	Name            string         `json:"name,omitempty"`
 	Prompt          string         `json:"prompt"`
@@ -216,6 +235,7 @@ type loopRequest struct {
 	ReasoningEffort string         `json:"reasoning_effort,omitempty"`
 	Directory       string         `json:"directory,omitempty"`
 	BotID           string         `json:"bot_id,omitempty"`
+	SpaceID         string         `json:"space_id,omitempty"`
 	Trigger         *loops.Trigger `json:"trigger,omitempty"`
 	WhenMissed      string         `json:"when_missed,omitempty"`
 	Thread          string         `json:"thread,omitempty"`
@@ -237,5 +257,6 @@ type patchLoopRequest struct {
 	Directory       *string         `json:"directory,omitempty"`
 	WhenMissed      *string         `json:"when_missed,omitempty"`
 	Thread          *string         `json:"thread,omitempty"`
+	SpaceID         *string         `json:"space_id,omitempty"`
 	BoardIDs        *[]string       `json:"board_ids,omitempty"`
 }

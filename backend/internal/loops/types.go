@@ -93,7 +93,9 @@ type Loop struct {
 	CreatedAt       time.Time `json:"created_at"`
 	UpdatedAt       time.Time `json:"updated_at"`
 	// BotID is the thread of the bot that owns this routine.
-	BotID       string   `json:"bot_id"`
+	BotID string `json:"bot_id"`
+	// SpaceID is the project the routine works for; its runs are threads in it.
+	SpaceID     string   `json:"space_id,omitempty"`
 	Trigger     *Trigger `json:"trigger,omitempty"`
 	WhenMissed  string   `json:"when_missed"`
 	Thread      string   `json:"thread"`
@@ -145,6 +147,7 @@ type CreateLoop struct {
 	ReasoningEffort string
 	Directory       string
 	BotID           string
+	SpaceID         string
 	Trigger         *Trigger
 	WhenMissed      string
 	Thread          string
@@ -164,11 +167,18 @@ type UpdateLoop struct {
 	Directory       *string
 	Trigger         *Trigger
 	BotID           *string
+	SpaceID         *string
 	WhenMissed      *string
 	Thread          *string
 	KeepRunning     *bool
 	Reschedule      bool
 	RescheduleAt    time.Time
+}
+
+// Projects says why a project holds its routines' runs: it is paused or
+// archived. An unknown project is an error.
+type Projects interface {
+	Hold(spaceID string) (string, error)
 }
 
 // BoardSummary identifies a Jaz board a loop's app can be a tile on.

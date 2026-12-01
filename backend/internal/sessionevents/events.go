@@ -10,12 +10,15 @@ import (
 )
 
 const (
-	TypeVoiceMessage     = "voice_message"
-	TypeVoiceDiagnostic  = "voice_diagnostic"
-	TypeAgentSession     = "agent_session"
-	TypeAgentTask        = "agent_task"
-	TypeArtifact         = "artifact"
-	TypeSession          = "session"
+	TypeVoiceMessage    = "voice_message"
+	TypeVoiceDiagnostic = "voice_diagnostic"
+	TypeAgentSession    = "agent_session"
+	TypeAgentTask       = "agent_task"
+	TypeArtifact        = "artifact"
+	TypeSession         = "session"
+	// TypeProject says a project or one of its routines changed. It is sent
+	// live under the project's id and never stored.
+	TypeProject          = "project"
 	TypeMCPCatalog       = "mcp_catalog"
 	TypeQueueUpdated     = "queue_updated"
 	TypeTurnFinished     = "turn_finished"

@@ -38,6 +38,7 @@ func NormalizeCreate(input CreateLoop, now time.Time) (CreateLoop, time.Time, er
 	input.ModelProvider = strings.TrimSpace(input.ModelProvider)
 	input.Model = strings.TrimSpace(input.Model)
 	input.Directory = strings.TrimSpace(input.Directory)
+	input.SpaceID = strings.TrimSpace(input.SpaceID)
 	if input.WhenMissed, err = normalizeWhenMissed(input.WhenMissed); err != nil {
 		return input, time.Time{}, err
 	}
@@ -100,6 +101,9 @@ func NormalizeUpdate(current Loop, input UpdateLoop, now time.Time) (Loop, bool,
 	}
 	if input.Directory != nil {
 		next.Directory = strings.TrimSpace(*input.Directory)
+	}
+	if input.SpaceID != nil {
+		next.SpaceID = strings.TrimSpace(*input.SpaceID)
 	}
 	if input.BotID != nil {
 		next.BotID = *input.BotID

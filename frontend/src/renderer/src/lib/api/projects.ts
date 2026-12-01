@@ -4,6 +4,7 @@ import type { VersionedMarkdownSource } from '@/lib/versionedMarkdown'
 import { keys } from '@/lib/query/keys'
 import { apiEmbeddedGetUrl, del, get, patch, post, put, request } from './client'
 import { cloudWorkspaceHeaders } from './cloudScope'
+import type { BotAvatar, Loop } from './types'
 
 export type ProjectVisibility = 'private' | 'team' | 'selected'
 
@@ -33,11 +34,77 @@ export interface Project {
   default_environment_id?: string
   member_count?: number
   members?: ProjectMember[]
+  // A paused project's routines wait; its coordinator is the bot that runs it.
+  paused?: boolean
+  coordinator_bot_id?: string
+  status_canvas_revision?: number
 }
 
 export type ProjectInput = Partial<
-  Pick<Project, 'name' | 'description' | 'starred' | 'archived' | 'default_model' | 'visibility' | 'default_environment_id'>
+  Pick<
+    Project,
+    'name' | 'description' | 'starred' | 'archived' | 'default_model' | 'visibility' | 'default_environment_id' | 'paused' | 'coordinator_bot_id'
+  >
 > & { member_user_ids?: string[] }
+
+export type ProjectOverviewState = 'working' | 'needs_attention' | 'ready_for_review' | 'idle' | 'resolved'
+
+export interface ProjectWorkerProgress {
+  status: 'idle' | 'queued' | 'running' | 'failed'
+  thinking?: boolean
+  active_tool?: { tool: string; title?: string }
+}
+
+export interface ProjectOverviewThread {
+  id: string
+  title: string
+  overview_state: ProjectOverviewState
+  parent_thread_id?: string
+  git_pr_number?: number
+  updated_at: string
+  last_attention_at?: string
+  worker?: ProjectWorkerProgress
+  todo: { completed: number; total: number }
+  child_tally?: { done: number; total: number }
+  children?: ProjectOverviewThread[]
+}
+
+export interface ProjectStatusCanvas {
+  title?: string
+  html: string
+}
+
+export interface ProjectCoordinator {
+  bot_id: string
+  name: string
+  avatar?: BotAvatar
+  status: 'idle' | 'running' | 'error'
+  preview?: string
+  worker?: ProjectWorkerProgress
+}
+
+export interface ProjectOverviewArtifact {
+  id: string
+  title: string
+  thread_id?: string
+  app_id?: string
+  updated_at: string
+}
+
+export type ProjectOverviewRoutine = Loop & { effective_status: 'active' | 'paused'; running: boolean }
+
+// One live read of a project: the same for Local and Cloud, kept current by
+// its event stream.
+export interface ProjectOverview {
+  project: Project
+  status_canvas?: ProjectStatusCanvas | null
+  coordinator?: ProjectCoordinator | null
+  threads: ProjectOverviewThread[]
+  routines: ProjectOverviewRoutine[]
+  artifacts: ProjectOverviewArtifact[]
+  files: ProjectFile[]
+  counts: { working_threads: number; needs_attention: number; ready_for_review: number }
+}
 
 export interface ProjectFile {
   path: string
@@ -67,6 +134,15 @@ export const projectQuery = (id: string) =>
   queryOptions({
     queryKey: keys.project(id),
     queryFn: ({ signal }) => get<Project>(projectPath(id), { signal }),
+    staleTime: 15_000,
+  })
+
+export const projectOverviewPath = (id: string) => projectPath(id, '/overview')
+
+export const projectOverviewQuery = (id: string) =>
+  queryOptions({
+    queryKey: keys.projectOverview(id),
+    queryFn: ({ signal }) => get<ProjectOverview>(projectOverviewPath(id), { signal }),
     staleTime: 15_000,
   })
 

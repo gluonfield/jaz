@@ -61,6 +61,7 @@ export const keys = {
   projectFiles: (id: string, path: string) => ['projects', 'files', id, path] as const,
   projectFilesRoot: (id: string) => ['projects', 'files', id] as const,
   projectMemory: (id: string) => ['projects', 'memory', id] as const,
+  projectOverview: (id: string) => ['projects', 'overview', id] as const,
   projectFolders: (workspaceId: string) => ['projects', 'folders', workspaceId] as const,
   filesystemDirs: (path: string) => ['filesystem', 'dirs', path] as const,
   workspaceFiles: (root: string) => ['workspace', 'files', root] as const,

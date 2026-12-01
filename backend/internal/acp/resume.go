@@ -81,7 +81,7 @@ func (m *Manager) resumeLocked(ctx context.Context, ref string, auth *cloudLaunc
 	ctx = mcpsession.With(ctx, session.ID)
 	ctx = sessioncontext.WithSourceType(ctx, session.SourceType)
 	ctx = sessioncontext.WithWorkspaceID(ctx, session.WorkspaceID)
-	ctx = sessioncontext.WithSpaceID(ctx, session.SpaceID)
+	ctx = sessioncontext.WithSpaceID(ctx, m.projectOf(session))
 	mcpServerPolicy := effectiveMCPServerPolicy(session)
 	agentName := CanonicalAgentName(session.RuntimeRef.Agent)
 	sessionChanged := false

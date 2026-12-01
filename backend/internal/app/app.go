@@ -153,6 +153,7 @@ type Stores struct {
 	PluginStore      storage.PluginStore
 	PluginSessions   plugins.SessionStore
 	CloudMirrorStore storage.CloudMirrorStore
+	ProjectStore     projects.Store
 }
 
 func NewRuntimeLayout(cfg Config) (runtimefiles.Layout, error) {
@@ -192,6 +193,7 @@ func NewStore(layout runtimefiles.Layout, catalog acp.AgentCatalog) (Stores, err
 		PluginStore:      store,
 		PluginSessions:   store,
 		CloudMirrorStore: store,
+		ProjectStore:     store,
 	}, nil
 }
 

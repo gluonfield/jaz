@@ -8,6 +8,7 @@ import (
 	cloudapi "github.com/wins/jaz/backend/internal/httpapi/cloud"
 	projectsapi "github.com/wins/jaz/backend/internal/httpapi/projects"
 	"github.com/wins/jaz/backend/internal/instructions"
+	"github.com/wins/jaz/backend/internal/projectoverview"
 	"github.com/wins/jaz/backend/internal/projects"
 	"github.com/wins/jaz/backend/internal/server"
 	"github.com/wins/jaz/backend/internal/storage"
@@ -27,20 +28,7 @@ func projectRoutes(service *projects.Service, inst instructions.Store, cloud *cl
 		remote.Proxy(w, r)
 		cloud.TriggerSync()
 	}
-	route := func(pattern string, localHandler, cloudHandler http.HandlerFunc) server.Route {
-		return server.Route{Pattern: pattern, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			workspace := active()
-			if expected := r.Header.Get(cloudsync.WorkspaceHeader); expected != "" && expected != workspace {
-				httpapi.WriteError(w, http.StatusConflict, cloudsync.ErrWorkspaceChanged)
-				return
-			}
-			if workspace == storage.LocalWorkspaceID {
-				localHandler(w, r)
-				return
-			}
-			cloudHandler(w, r)
-		})}
-	}
+	route := workspaceRoute(active)
 	return server.Routes{
 		route("GET /v1/spaces", local.List, remote.ListSpaces),
 		route("POST /v1/spaces", local.Create, remote.CreateSpace),
@@ -61,5 +49,39 @@ func projectRoutes(service *projects.Service, inst instructions.Store, cloud *cl
 		route("PUT /v1/project-folders", local.Folders, local.Folders),
 		{Pattern: "GET /v1/projects", Handler: http.HandlerFunc(local.LegacyList)},
 		{Pattern: "POST /v1/projects", Handler: http.HandlerFunc(local.LegacyCreate)},
+	}
+}
+
+// ProjectOverviewRoutes serve a project's live overview from the active
+// workspace.
+func ProjectOverviewRoutes(overview *projectoverview.Service, cloud *cloudsync.Service) server.Routes {
+	local := &projectsapi.Overview{Service: overview}
+	route := workspaceRoute(cloud.ActiveWorkspaceID)
+	return server.Routes{
+		route("GET /v1/spaces/{id}/overview", local.Get, cloudapi.NewHandler(cloud).Proxy),
+		route("GET /v1/spaces/{id}/overview/events", local.Events, func(w http.ResponseWriter, r *http.Request) {
+			if !cloud.ProxyActiveWorkspaceSSE(w, r) {
+				httpapi.WriteError(w, http.StatusConflict, cloudsync.ErrWorkspaceChanged)
+			}
+		}),
+	}
+}
+
+// workspaceRoute builds routes served by Local handlers while this device's
+// workspace is active and by Cloud handlers otherwise.
+func workspaceRoute(active func() string) func(pattern string, localHandler, cloudHandler http.HandlerFunc) server.Route {
+	return func(pattern string, localHandler, cloudHandler http.HandlerFunc) server.Route {
+		return server.Route{Pattern: pattern, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			workspace := active()
+			if expected := r.Header.Get(cloudsync.WorkspaceHeader); expected != "" && expected != workspace {
+				httpapi.WriteError(w, http.StatusConflict, cloudsync.ErrWorkspaceChanged)
+				return
+			}
+			if workspace == storage.LocalWorkspaceID {
+				localHandler(w, r)
+				return
+			}
+			cloudHandler(w, r)
+		})}
 	}
 }

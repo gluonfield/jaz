@@ -157,6 +157,10 @@ func queryAuthAllowed(r *http.Request) bool {
 	if r.URL.Path == "/v1/bots/events" || r.URL.Path == "/v1/local/events" || r.URL.Path == "/v1/org/icon" {
 		return true
 	}
+	if spacePath, ok := strings.CutPrefix(r.URL.Path, "/v1/spaces/"); ok {
+		spaceID, overview := strings.CutSuffix(spacePath, "/overview/events")
+		return overview && spaceID != "" && !strings.Contains(spaceID, "/")
+	}
 	if runPath, ok := strings.CutPrefix(r.URL.Path, "/v1/runs/"); ok {
 		runID, rest, hasRest := strings.Cut(runPath, "/")
 		if hasRest && runID != "" {

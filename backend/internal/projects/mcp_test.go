@@ -2,6 +2,7 @@ package projects
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
@@ -10,6 +11,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/wins/jaz/backend/internal/mcpsession"
 	"github.com/wins/jaz/backend/internal/runtimefiles"
+	"github.com/wins/jaz/backend/internal/sessionevents"
 	"github.com/wins/jaz/backend/internal/storage"
 	sqlitestore "github.com/wins/jaz/backend/internal/storage/sqlite"
 )
@@ -28,7 +30,7 @@ func TestProjectFileToolsReadTheChatsProject(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = store.Close() })
-	service := New(runtimefiles.New(root), store)
+	service := New(runtimefiles.New(root), store, sessionevents.New())
 	project, err := service.Create(Project{Name: "Pumps"})
 	if err != nil {
 		t.Fatal(err)
@@ -85,7 +87,17 @@ func TestProjectFileToolsReadTheChatsProject(t *testing.T) {
 	}
 }
 
-type cloudFiles struct{ workspace, space string }
+type cloudFiles struct {
+	workspace, space string
+	thread           string
+	call             json.RawMessage
+}
+
+// CallMCP answers as Jaz Cloud's MCP broker answers a status canvas update.
+func (c *cloudFiles) CallMCP(_ context.Context, session storage.Session, body json.RawMessage, _ bool) (json.RawMessage, int, error) {
+	c.thread, c.call = session.ID, body
+	return json.RawMessage(`{"jsonrpc":"2.0","id":1,"result":{"content":[],"structuredContent":{"ok":true,"space_id":"space-1","title":"Pumps","summary":"","revision":4,"updated_at":"2026-12-01T10:00:00Z"}}}`), http.StatusOK, nil
+}
 
 func (c *cloudFiles) ListSpaceFiles(_ context.Context, workspace, spaceID, _ string) ([]Node, error) {
 	c.workspace, c.space = workspace, spaceID
@@ -112,9 +124,72 @@ func TestProjectFileToolsReadCloudProjectsFromCloud(t *testing.T) {
 		t.Fatal(err)
 	}
 	cloud := &cloudFiles{}
-	tools := &MCPTools{Projects: New(runtimefiles.New(root), store), Sessions: store, Cloud: cloud}
+	tools := &MCPTools{Projects: New(runtimefiles.New(root), store, sessionevents.New()), Sessions: store, Cloud: cloud}
 	_, out, err := tools.read(context.Background(), toolRequest(runner.ID), ReadFileInput{Path: "brief.md"})
 	if err != nil || out.Content != "Cloud brief" || out.SizeBytes != 11 || out.NextOffset != nil || cloud.workspace != "ws-cloud" || cloud.space != "space-1" {
 		t.Fatalf("cloud read = %+v %v via %+v", out, err, cloud)
+	}
+	_, canvas, err := tools.updateCanvas(context.Background(), toolRequest(runner.ID), CanvasUpdate{HTML: "<p>ok</p>", Title: "Pumps"})
+	if err != nil || canvas.Revision != 4 || canvas.SpaceID != "space-1" || cloud.thread != runner.ID {
+		t.Fatalf("cloud canvas = %+v %v via %s", canvas, err, cloud.thread)
+	}
+	var call struct {
+		Method string `json:"method"`
+		Params struct {
+			Name      string       `json:"name"`
+			Arguments CanvasUpdate `json:"arguments"`
+		} `json:"params"`
+	}
+	if err := json.Unmarshal(cloud.call, &call); err != nil || call.Method != "tools/call" || call.Params.Name != canvasTool || call.Params.Arguments.HTML != "<p>ok</p>" {
+		t.Fatalf("cloud call = %s, %v", cloud.call, err)
+	}
+}
+
+func TestStatusCanvasToolWritesTheProjectTheChatWorksIn(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	store, err := sqlitestore.New(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	service := New(runtimefiles.New(root), store, sessionevents.New())
+	thread := func(in storage.CreateSession) storage.Session {
+		in.Runtime, in.WorkspaceID = storage.RuntimeACP, storage.LocalWorkspaceID
+		session, err := store.CreateSession(in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return session
+	}
+	bot := thread(storage.CreateSession{})
+	if err := store.SaveBot(storage.BotRecord{ThreadID: bot.ID, WorkspaceID: storage.LocalWorkspaceID, Kind: "bot"}); err != nil {
+		t.Fatal(err)
+	}
+	project, err := service.Create(Project{Name: "Pumps", CoordinatorBotID: bot.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	worker := thread(storage.CreateSession{SourceType: storage.SourceBotWorker, SourceID: bot.ID})
+	loose := thread(storage.CreateSession{})
+	tools := &MCPTools{Projects: service, Sessions: store}
+
+	_, first, err := tools.updateCanvas(ctx, toolRequest(bot.ID), CanvasUpdate{HTML: "<p>coordinating</p>", Summary: "Two pumps quoted"})
+	if err != nil || !first.OK || first.SpaceID != project.ID || first.Revision != 1 || first.Summary != "Two pumps quoted" {
+		t.Fatalf("coordinator canvas = %+v, %v", first, err)
+	}
+	stale := int64(0)
+	if _, _, err := tools.updateCanvas(ctx, toolRequest(worker.ID), CanvasUpdate{HTML: "<p>late</p>", ExpectedRevision: &stale}); err == nil || err.Error() != "version conflict" {
+		t.Fatalf("stale worker canvas = %v", err)
+	}
+	_, second, err := tools.updateCanvas(ctx, toolRequest(worker.ID), CanvasUpdate{HTML: "<p>worker</p>", ExpectedRevision: &first.Revision})
+	if err != nil || second.Revision != 2 {
+		t.Fatalf("worker canvas = %+v, %v", second, err)
+	}
+	if canvas, err := service.Canvas(project.ID); err != nil || canvas.HTML != "<p>worker</p>" {
+		t.Fatalf("stored canvas = %+v, %v", canvas, err)
+	}
+	if _, _, err := tools.updateCanvas(ctx, toolRequest(loose.ID), CanvasUpdate{HTML: "<p/>"}); err == nil || err.Error() != "this chat is not in a project" {
+		t.Fatalf("loose chat canvas = %v", err)
 	}
 }

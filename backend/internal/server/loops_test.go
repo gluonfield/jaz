@@ -17,6 +17,8 @@ import (
 	"github.com/wins/jaz/backend/internal/apps"
 	"github.com/wins/jaz/backend/internal/boards"
 	"github.com/wins/jaz/backend/internal/loops"
+	"github.com/wins/jaz/backend/internal/projects"
+	"github.com/wins/jaz/backend/internal/runtimefiles"
 	"github.com/wins/jaz/backend/internal/sessionevents"
 	"github.com/wins/jaz/backend/internal/sessionlock"
 	"github.com/wins/jaz/backend/internal/storage"
@@ -534,5 +536,54 @@ func TestLoopAPIPutsTheLoopOnBoardsAndTakesItOff(t *testing.T) {
 	call(http.MethodDelete, "/v1/loops/"+loop.ID, "")
 	if view, err := boardService.View(ctx, board.ID); err != nil || len(view.Tiles) != 0 {
 		t.Fatalf("board after loop delete = %+v (%v)", view, err)
+	}
+}
+
+func TestLoopAPIFilesRoutinesInProjects(t *testing.T) {
+	store, err := sqlitestore.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	projectService := projects.New(runtimefiles.New(store.RootDir()), store, sessionevents.New())
+	executor := &fakeLoopExecutor{started: make(chan loops.Run, 1)}
+	service := loops.NewService(store, executor, nil, loops.WithProjects(projectService))
+	handler := (&Server{Store: store, Loops: service}).Handler()
+	call := func(method, path, body string, status int) string {
+		t.Helper()
+		req := httptest.NewRequest(method, path, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		res := httptest.NewRecorder()
+		handler.ServeHTTP(res, req)
+		if res.Code != status {
+			t.Fatalf("%s %s = %d %s, want %d", method, path, res.Code, res.Body, status)
+		}
+		return res.Body.String()
+	}
+	project, err := projectService.Create(projects.Project{Name: "Pumps"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	routine := func(space string) string {
+		return `{"name":"Quotes","prompt":"chase quotes","runtime":"acp","schedule":{"kind":"cron","expr":"0 * * * *","timezone":"UTC"},"space_id":"` + space + `"}`
+	}
+	var created loops.Loop
+	if err := json.Unmarshal([]byte(call("POST", "/v1/loops", routine(project.ID), 200)), &created); err != nil || created.SpaceID != project.ID {
+		t.Fatalf("created = %+v, %v", created, err)
+	}
+	if listed := call("GET", "/v1/loops?space_id="+project.ID, "", 200); !strings.Contains(listed, created.ID) {
+		t.Fatalf("project routines = %s", listed)
+	}
+	if listed := call("GET", "/v1/loops?space_id=other", "", 200); strings.Contains(listed, created.ID) {
+		t.Fatalf("other project lists the routine: %s", listed)
+	}
+	call("POST", "/v1/loops", routine("missing"), 404)
+	paused := true
+	if _, err := projectService.Update(project.ID, projects.Patch{Paused: &paused}); err != nil {
+		t.Fatal(err)
+	}
+	call("POST", "/v1/loops", routine(project.ID), 409)
+	if refused := call("POST", "/v1/loops/"+created.ID+"/run", "", 409); !strings.Contains(refused, "project is paused or archived") {
+		t.Fatalf("run in a paused project = %s", refused)
 	}
 }

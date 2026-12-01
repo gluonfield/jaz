@@ -88,6 +88,7 @@ func loopRunSpawn(loop loops.Loop) acp.SpawnRequest {
 		ACPAgent:        strings.TrimSpace(loop.ACPAgent),
 		ParentID:        loop.BotID,
 		WorkspaceID:     loop.WorkspaceID,
+		SpaceID:         loop.SpaceID,
 		ModelProvider:   loop.ModelProvider,
 		Model:           loop.Model,
 		ReasoningEffort: loop.ReasoningEffort,

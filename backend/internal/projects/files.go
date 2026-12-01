@@ -1,6 +1,7 @@
 package projects
 
 import (
+	"cmp"
 	"errors"
 	"io"
 	"io/fs"
@@ -90,6 +91,38 @@ func (s *Service) ListFiles(id, rel string) ([]Node, error) {
 	return out, nil
 }
 
+// RecentFiles returns up to limit of the project's files, most recently
+// changed first, and how many files it has.
+func (s *Service) RecentFiles(id string, limit int) ([]Node, int, error) {
+	root, _, err := s.openFiles(id, "")
+	if err != nil {
+		return nil, 0, err
+	}
+	defer root.Close()
+	var out []Node
+	err = fs.WalkDir(root.FS(), ".", func(rel string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if !entry.Type().IsRegular() || strings.HasPrefix(entry.Name(), tempPrefix) {
+			return nil
+		}
+		info, err := entry.Info()
+		if err != nil {
+			return err
+		}
+		out = append(out, nodeFrom(rel, info))
+		return nil
+	})
+	if err != nil {
+		return nil, 0, err
+	}
+	slices.SortFunc(out, func(a, b Node) int {
+		return cmp.Or(b.UpdatedAt.Compare(a.UpdatedAt), strings.Compare(a.Path, b.Path))
+	})
+	return out[:min(limit, len(out))], len(out), nil
+}
+
 // OpenFile opens a project file for reading; the caller closes it.
 func (s *Service) OpenFile(id, rel string) (*os.File, Node, error) {
 	root, clean, err := s.openFiles(id, rel)
@@ -151,6 +184,7 @@ func (s *Service) PutFile(id, rel string, body io.Reader) (Node, error) {
 	if err := root.Rename(osPath(temp), osPath(clean)); err != nil {
 		return Node{}, err
 	}
+	s.Changed(id)
 	return statNode(root, clean)
 }
 
@@ -171,6 +205,7 @@ func (s *Service) Mkdir(id, rel string, parents bool) (Node, error) {
 	if err != nil {
 		return Node{}, err
 	}
+	s.Changed(id)
 	return statNode(root, clean)
 }
 
@@ -190,6 +225,7 @@ func (s *Service) Rename(id, oldRel, newRel string) (Node, error) {
 	if err := root.Rename(osPath(oldClean), osPath(newClean)); err != nil {
 		return Node{}, err
 	}
+	s.Changed(id)
 	return statNode(root, newClean)
 }
 
@@ -206,9 +242,12 @@ func (s *Service) DeleteFile(id, rel string, recursive bool) error {
 		return err
 	}
 	if recursive {
-		return root.RemoveAll(osPath(clean))
+		err = root.RemoveAll(osPath(clean))
+	} else {
+		err = root.Remove(osPath(clean))
 	}
-	return root.Remove(osPath(clean))
+	s.Changed(id)
+	return err
 }
 
 func (s *Service) openFiles(id, rel string) (*os.Root, string, error) {

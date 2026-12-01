@@ -42,6 +42,7 @@ import (
 	"github.com/wins/jaz/backend/internal/memoryservice"
 	"github.com/wins/jaz/backend/internal/modelcatalog"
 	"github.com/wins/jaz/backend/internal/plugins"
+	"github.com/wins/jaz/backend/internal/projectoverview"
 	"github.com/wins/jaz/backend/internal/projects"
 	"github.com/wins/jaz/backend/internal/provider"
 	"github.com/wins/jaz/backend/internal/runtimeauth"
@@ -346,7 +347,10 @@ func startServer(
 		loops.WithRunCheck(boardService.RequireRunPublished),
 		loops.WithModelCheck(loopRunner.CheckModel),
 		loops.WithWorkspace(cloud.ActiveWorkspaceID),
+		loops.WithProjects(localProjects),
 	)
+	loopService.Changed = localProjects.Changed
+	manager.CoordinatedProject = localProjects.Coordinated
 	botService := bots.NewService(store, layout.Bots, inst, manager, handler, handler, loopService, events, logger).WithWorkspace(cloud.ActiveWorkspaceID)
 	loopService.Notice = botService.Notice
 	mcpManager.AppVisible = botService.AppVisible
@@ -362,6 +366,15 @@ func startServer(
 	boardService.WithApps(appsService)
 	handler.Routes = append(handler.Routes, app.BoardRoutes(boardsapi.NewHandler(boardService, loopService, cloud))...)
 	handler.Routes = append(handler.Routes, app.BotRoutes(botsapi.NewHandler(botService, events).WithCloud(cloud))...)
+	handler.Routes = append(handler.Routes, app.ProjectOverviewRoutes(&projectoverview.Service{
+		Projects: localProjects,
+		Store:    store,
+		Bots:     botService,
+		Routines: loopService,
+		Apps:     appsService,
+		Live:     manager,
+		Events:   events,
+	}, cloud)...)
 	handler.PublicRoutes = append(handler.PublicRoutes, app.HookRoute(hooksapi.NewHandler(loopService)))
 	handler.RoutineOwner = botService.RoutineOwner
 	recordObservers.Add(loopService.HandleIncoming)

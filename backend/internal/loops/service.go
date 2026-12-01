@@ -16,7 +16,10 @@ import (
 	"github.com/wins/jaz/backend/internal/templates/looprun"
 )
 
-var ErrNotFound = errors.New("loop not found")
+var (
+	ErrNotFound    = errors.New("loop not found")
+	ErrProjectHeld = errors.New("project is paused or archived")
+)
 
 type Service struct {
 	Repo        Repository
@@ -37,7 +40,12 @@ type Service struct {
 	// ModelCheck refuses a routine whose runs would not start on the model it
 	// names.
 	ModelCheck func(Loop) error
-	mu         sync.Mutex
+	// Projects holds the runs of routines whose project is paused or archived.
+	Projects Projects
+	// Changed hears of the project of each routine a request creates,
+	// changes or deletes.
+	Changed func(spaceID string)
+	mu      sync.Mutex
 	// ours holds the runs this process created and has not finished, which a
 	// previous process cannot have left behind.
 	ours map[string]bool
@@ -111,6 +119,12 @@ func WithModelCheck(check func(Loop) error) Option {
 	}
 }
 
+func WithProjects(projects Projects) Option {
+	return func(s *Service) {
+		s.Projects = projects
+	}
+}
+
 func WithWorkspace(fn func() string) Option {
 	return func(s *Service) {
 		s.workspace = fn
@@ -171,6 +185,7 @@ func (s *Service) Create(input CreateLoop) (Loop, error) {
 		CreatedAt:       now,
 		UpdatedAt:       now,
 		BotID:           input.BotID,
+		SpaceID:         input.SpaceID,
 		Trigger:         input.Trigger,
 		WhenMissed:      input.WhenMissed,
 		Thread:          input.Thread,
@@ -179,13 +194,20 @@ func (s *Service) Create(input CreateLoop) (Loop, error) {
 	if err := s.checkModel(Loop{}, loop); err != nil {
 		return Loop{}, err
 	}
+	if err := s.checkProject(loop.SpaceID); err != nil {
+		return Loop{}, err
+	}
 	ensureWebhookSecret(&loop)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := s.assignMemoryPathLocked(&loop); err != nil {
 		return Loop{}, err
 	}
-	return loop, s.Repo.SaveLoop(loop)
+	if err := s.Repo.SaveLoop(loop); err != nil {
+		return Loop{}, err
+	}
+	s.changed(loop)
+	return loop, nil
 }
 
 func (s *Service) Load(id string) (Loop, error) {
@@ -247,6 +269,9 @@ func (s *Service) blocked(items []Loop) []Loop {
 			if items[i].Blocked == "" && s.heldAway(items[i]) {
 				items[i].Blocked = "Waiting until you write to Jaz again. You have been away for 3 days."
 			}
+			if items[i].Blocked == "" {
+				items[i].Blocked = s.projectHold(items[i])
+			}
 		}
 	}
 	return items
@@ -273,6 +298,11 @@ func (s *Service) Update(id string, input UpdateLoop) (Loop, error) {
 	if err := s.checkModel(current, next); err != nil {
 		return Loop{}, err
 	}
+	if next.SpaceID != current.SpaceID {
+		if err := s.checkProject(next.SpaceID); err != nil {
+			return Loop{}, err
+		}
+	}
 	next.UpdatedAt = now
 	ensureWebhookSecret(&next)
 	if err := s.Repo.SaveLoop(next); err != nil {
@@ -280,7 +310,42 @@ func (s *Service) Update(id string, input UpdateLoop) (Loop, error) {
 	}
 	saved, err := s.Repo.LoadLoop(id)
 	saved.WebhookSecret = next.WebhookSecret
+	if current.SpaceID != saved.SpaceID {
+		s.changed(current)
+	}
+	s.changed(saved)
 	return saved, err
+}
+
+// checkProject refuses a project that is missing, paused or archived for a
+// routine, as Jaz Cloud does.
+func (s *Service) checkProject(spaceID string) error {
+	if spaceID == "" || s.Projects == nil {
+		return nil
+	}
+	hold, err := s.Projects.Hold(spaceID)
+	if err != nil {
+		return err
+	}
+	if hold != "" {
+		return ErrProjectHeld
+	}
+	return nil
+}
+
+// projectHold says why loop's project holds its runs, if it does.
+func (s *Service) projectHold(loop Loop) string {
+	if loop.SpaceID == "" || s.Projects == nil {
+		return ""
+	}
+	hold, _ := s.Projects.Hold(loop.SpaceID)
+	return hold
+}
+
+func (s *Service) changed(loop Loop) {
+	if s.Changed != nil && loop.SpaceID != "" {
+		s.Changed(loop.SpaceID)
+	}
 }
 
 // checkModel refuses the model next's runs would start on when the request
@@ -307,7 +372,11 @@ func (s *Service) Delete(id string) error {
 	loop.Status = StatusDeleted
 	loop.NextRunAt = time.Time{}
 	loop.UpdatedAt = s.now()
-	return s.Repo.SaveLoop(loop)
+	if err := s.Repo.SaveLoop(loop); err != nil {
+		return err
+	}
+	s.changed(loop)
+	return nil
 }
 
 func (s *Service) Runs(loopID string, limit int) ([]Run, error) {
@@ -415,7 +484,7 @@ func (s *Service) fireLocked(loop Loop, events []string, taken []SeenEvent, now 
 	if loop.Status == StatusDeleted {
 		return Loop{}, Run{}, false, fmt.Errorf("loop %s has been deleted", loop.ID)
 	}
-	if s.heldAway(loop) {
+	if s.heldAway(loop) || s.projectHold(loop) != "" {
 		return Loop{}, Run{}, false, nil
 	}
 	runs, err := s.Repo.ActiveRuns(loop.ID)
@@ -697,6 +766,12 @@ func (s *Service) claimDueRunLocked(now time.Time) (Loop, Run, bool, error) {
 			}
 			continue
 		}
+		if hold := s.projectHold(loop); hold != "" {
+			if err := s.skipRunLocked(loop, scheduledFor, nextRun, now, hold); err != nil {
+				return Loop{}, Run{}, false, err
+			}
+			continue
+		}
 		if runs, err := s.Repo.ActiveRuns(loop.ID); err != nil {
 			return Loop{}, Run{}, false, err
 		} else if len(runs) > 0 {
@@ -740,6 +815,9 @@ func (s *Service) startManualRunLocked(loopID string, now time.Time) (Loop, Run,
 	}
 	if loop.Status == StatusDeleted {
 		return Loop{}, Run{}, fmt.Errorf("loop %s has been deleted", loop.ID)
+	}
+	if s.projectHold(loop) != "" {
+		return Loop{}, Run{}, ErrProjectHeld
 	}
 	if runs, err := s.Repo.ActiveRuns(loop.ID); err != nil {
 		return Loop{}, Run{}, err

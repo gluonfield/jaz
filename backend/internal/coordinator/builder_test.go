@@ -14,6 +14,7 @@ import (
 	"github.com/wins/jaz/backend/internal/projects"
 	"github.com/wins/jaz/backend/internal/runtimefiles"
 	"github.com/wins/jaz/backend/internal/sessioncontext"
+	"github.com/wins/jaz/backend/internal/sessionevents"
 	"github.com/wins/jaz/backend/internal/storage"
 	"github.com/wins/jaz/backend/internal/visualize"
 )
@@ -393,7 +394,7 @@ func TestBuilderWithInstructionsAndCloudPromptMode(t *testing.T) {
 func TestBuilderLoadsLocalProjectSection(t *testing.T) {
 	root := t.TempDir()
 	ctx := context.Background()
-	service := projects.New(runtimefiles.New(root), nil)
+	service := projects.New(runtimefiles.New(root), nil, sessionevents.New())
 	project, err := service.Create(projects.Project{Name: "Tenders"})
 	if err != nil {
 		t.Fatal(err)

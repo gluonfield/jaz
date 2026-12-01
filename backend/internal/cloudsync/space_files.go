@@ -13,7 +13,7 @@ import (
 	"github.com/wins/jaz/backend/internal/storage"
 )
 
-var _ projects.CloudFiles = (*Service)(nil)
+var _ projects.Cloud = (*Service)(nil)
 
 // ListSpaceFiles lists a folder of a Cloud project for an agent of workspace.
 func (s *Service) ListSpaceFiles(ctx context.Context, workspace, spaceID, rel string) ([]projects.Node, error) {

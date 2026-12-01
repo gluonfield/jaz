@@ -10,6 +10,22 @@ import (
 	"database/sql"
 )
 
+const deleteSpaceLoops = `-- name: DeleteSpaceLoops :exec
+UPDATE loops
+SET status = 'deleted', next_run_at_ms = 0, updated_at_ms = ?1
+WHERE space_id = ?2 AND status <> 'deleted'
+`
+
+type DeleteSpaceLoopsParams struct {
+	UpdatedAtMs int64  `json:"updated_at_ms"`
+	SpaceID     string `json:"space_id"`
+}
+
+func (q *Queries) DeleteSpaceLoops(ctx context.Context, arg DeleteSpaceLoopsParams) error {
+	_, err := q.db.ExecContext(ctx, deleteSpaceLoops, arg.UpdatedAtMs, arg.SpaceID)
+	return err
+}
+
 const getLastFinishedAt = `-- name: GetLastFinishedAt :one
 SELECT CAST(COALESCE(MAX(finished_at_ms), 0) AS INTEGER)
 FROM loop_runs
@@ -69,7 +85,8 @@ SELECT
   when_missed,
   thread,
   keep_running,
-  workspace_id
+  workspace_id,
+  space_id
 FROM loops
 WHERE id = ?1
 LIMIT 1
@@ -108,6 +125,7 @@ func (q *Queries) GetLoop(ctx context.Context, id string) (Loop, error) {
 		&i.Thread,
 		&i.KeepRunning,
 		&i.WorkspaceID,
+		&i.SpaceID,
 	)
 	return i, err
 }
@@ -371,7 +389,8 @@ SELECT
   when_missed,
   thread,
   keep_running,
-  workspace_id
+  workspace_id,
+  space_id
 FROM loops
 WHERE status <> ?1
   AND (CAST(?2 AS TEXT) = '' OR workspace_id = ?2)
@@ -422,6 +441,7 @@ func (q *Queries) ListLoops(ctx context.Context, arg ListLoopsParams) ([]Loop, e
 			&i.Thread,
 			&i.KeepRunning,
 			&i.WorkspaceID,
+			&i.SpaceID,
 		); err != nil {
 			return nil, err
 		}
@@ -619,7 +639,8 @@ INSERT INTO loops (
   when_missed,
   thread,
   keep_running,
-  workspace_id
+  workspace_id,
+  space_id
 ) VALUES (
   ?1,
   ?2,
@@ -649,7 +670,8 @@ INSERT INTO loops (
   ?26,
   ?27,
   ?28,
-  ?29
+  ?29,
+  ?30
 )
 ON CONFLICT(id) DO UPDATE SET
   name = excluded.name,
@@ -657,7 +679,7 @@ ON CONFLICT(id) DO UPDATE SET
   schedule_kind = excluded.schedule_kind,
   schedule_expr = excluded.schedule_expr,
   timezone = excluded.timezone,
-  status = excluded.status,
+  status = CASE WHEN loops.status = 'deleted' THEN loops.status ELSE excluded.status END,
   runtime = excluded.runtime,
   acp_agent = excluded.acp_agent,
   reasoning_effort = excluded.reasoning_effort,
@@ -679,7 +701,8 @@ ON CONFLICT(id) DO UPDATE SET
   last_error = excluded.last_error,
   created_at_ms = excluded.created_at_ms,
   updated_at_ms = excluded.updated_at_ms,
-  workspace_id = excluded.workspace_id
+  workspace_id = excluded.workspace_id,
+  space_id = excluded.space_id
 `
 
 type UpsertLoopParams struct {
@@ -712,6 +735,7 @@ type UpsertLoopParams struct {
 	Thread          string         `json:"thread"`
 	KeepRunning     int64          `json:"keep_running"`
 	WorkspaceID     string         `json:"workspace_id"`
+	SpaceID         string         `json:"space_id"`
 }
 
 func (q *Queries) UpsertLoop(ctx context.Context, arg UpsertLoopParams) error {
@@ -745,6 +769,7 @@ func (q *Queries) UpsertLoop(ctx context.Context, arg UpsertLoopParams) error {
 		arg.Thread,
 		arg.KeepRunning,
 		arg.WorkspaceID,
+		arg.SpaceID,
 	)
 	return err
 }

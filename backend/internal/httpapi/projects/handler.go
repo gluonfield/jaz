@@ -26,18 +26,6 @@ func NewHandler(service *projects.Service, inst instructions.Store, workspace fu
 	return &Handler{projects: service, instructions: inst, workspace: workspace}
 }
 
-// view adds what only the wire contract carries: this device's user
-// administers its Local projects.
-type view struct {
-	projects.Project
-	Role    string `json:"role"`
-	CanEdit bool   `json:"can_edit"`
-}
-
-func viewOf(p projects.Project) view {
-	return view{Project: p, Role: "admin", CanEdit: true}
-}
-
 func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	archived, err := httpapi.QueryBool(r, "archived")
 	if err != nil {
@@ -49,9 +37,9 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	views := make([]view, len(list))
+	views := make([]projects.View, len(list))
 	for i, p := range list {
-		views[i] = viewOf(p)
+		views[i] = projects.ViewOf(p)
 	}
 	httpapi.WriteJSON(w, http.StatusOK, map[string]any{"spaces": views})
 }
@@ -61,7 +49,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &body) {
 		return
 	}
-	for _, field := range []*string{&body.Name, &body.Description, &body.DefaultModel} {
+	for _, field := range []*string{&body.Name, &body.Description, &body.DefaultModel, &body.CoordinatorBotID} {
 		*field = strings.TrimSpace(*field)
 	}
 	p, err := h.projects.Create(body)
@@ -69,7 +57,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	httpapi.WriteJSON(w, http.StatusCreated, viewOf(p))
+	httpapi.WriteJSON(w, http.StatusCreated, projects.ViewOf(p))
 }
 
 func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
@@ -78,7 +66,7 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	httpapi.WriteJSON(w, http.StatusOK, viewOf(p))
+	httpapi.WriteJSON(w, http.StatusOK, projects.ViewOf(p))
 }
 
 func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
@@ -86,7 +74,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &patch) {
 		return
 	}
-	for _, field := range []*string{patch.Name, patch.Description, patch.DefaultModel} {
+	for _, field := range []*string{patch.Name, patch.Description, patch.DefaultModel, patch.CoordinatorBotID} {
 		if field != nil {
 			*field = strings.TrimSpace(*field)
 		}
@@ -96,7 +84,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	httpapi.WriteJSON(w, http.StatusOK, viewOf(p))
+	httpapi.WriteJSON(w, http.StatusOK, projects.ViewOf(p))
 }
 
 func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
@@ -150,8 +138,10 @@ func decode(w http.ResponseWriter, r *http.Request, out any) bool {
 func writeError(w http.ResponseWriter, err error) {
 	status, code := http.StatusInternalServerError, "internal"
 	switch {
-	case errors.Is(err, fs.ErrNotExist):
+	case errors.Is(err, fs.ErrNotExist), errors.Is(err, projects.ErrCoordinatorNotFound):
 		status, code = http.StatusNotFound, "not_found"
+	case errors.Is(err, projects.ErrCoordinatorUnavailable):
+		status, code = http.StatusConflict, "unavailable"
 	case errors.Is(err, projects.ErrInvalidName):
 		status, code = http.StatusBadRequest, "invalid"
 	case errors.Is(err, projects.ErrInvalidPath):

@@ -19,48 +19,73 @@ import (
 	"unicode/utf8"
 
 	"github.com/wins/jaz/backend/internal/runtimefiles"
+	"github.com/wins/jaz/backend/internal/sessionevents"
 	"github.com/wins/jaz/backend/internal/storage"
 )
 
 var (
 	ErrNotFound    = fmt.Errorf("project not found: %w", fs.ErrNotExist)
 	ErrInvalidName = errors.New("project name must be between 1 and 120 characters")
+	// ErrCoordinatorUnavailable refuses a group, or a bot that already
+	// coordinates another project.
+	ErrCoordinatorUnavailable = errors.New("coordinator bot is unavailable for this project")
+	ErrCoordinatorNotFound    = errors.New("space or coordinator bot not found")
 )
 
 type Project struct {
-	ID           string    `json:"id"`
-	Name         string    `json:"name"`
-	Description  string    `json:"description"`
-	Starred      bool      `json:"starred"`
-	Archived     bool      `json:"archived"`
-	DefaultModel string    `json:"default_model"`
-	CreatedAt    time.Time `json:"created_at"`
-	UpdatedAt    time.Time `json:"updated_at"`
+	ID                   string    `json:"id"`
+	Name                 string    `json:"name"`
+	Description          string    `json:"description"`
+	Starred              bool      `json:"starred"`
+	Archived             bool      `json:"archived"`
+	Paused               bool      `json:"paused"`
+	DefaultModel         string    `json:"default_model"`
+	CoordinatorBotID     string    `json:"coordinator_bot_id,omitempty"`
+	StatusCanvasRevision int64     `json:"status_canvas_revision,omitempty"`
+	CreatedAt            time.Time `json:"created_at"`
+	UpdatedAt            time.Time `json:"updated_at"`
 }
 
 // Patch changes only the fields it sets.
 type Patch struct {
-	Name         *string `json:"name"`
-	Description  *string `json:"description"`
-	Starred      *bool   `json:"starred"`
-	Archived     *bool   `json:"archived"`
-	DefaultModel *string `json:"default_model"`
+	Name             *string `json:"name"`
+	Description      *string `json:"description"`
+	Starred          *bool   `json:"starred"`
+	Archived         *bool   `json:"archived"`
+	Paused           *bool   `json:"paused"`
+	DefaultModel     *string `json:"default_model"`
+	CoordinatorBotID *string `json:"coordinator_bot_id"`
+}
+
+// View is a project as the Jaz Cloud contract carries it: this device's user
+// administers its Local projects.
+type View struct {
+	Project
+	Role    string `json:"role"`
+	CanEdit bool   `json:"can_edit"`
+}
+
+func ViewOf(p Project) View {
+	return View{Project: p, Role: "admin", CanEdit: true}
 }
 
 type Store interface {
 	storage.SettingsStorage
 	ListSessions(storage.SessionFilter) ([]storage.Session, error)
 	SetThreadSpace(id, spaceID string) error
+	LoadBot(threadID string) (storage.BotRecord, error)
+	DeleteSpaceLoops(spaceID string, at time.Time) error
 }
 
 type Service struct {
-	root  string
-	store Store
-	mu    sync.Mutex
+	root   string
+	store  Store
+	events *sessionevents.Bus
+	mu     sync.Mutex
 }
 
-func New(layout runtimefiles.Layout, store storage.Store) *Service {
-	return &Service{root: layout.Projects, store: store}
+func New(layout runtimefiles.Layout, store Store, events *sessionevents.Bus) *Service {
+	return &Service{root: layout.Projects, store: store, events: events}
 }
 
 func ValidID(id string) bool {
@@ -123,9 +148,17 @@ func (s *Service) Create(p Project) (Project, error) {
 	p.ID = newID()
 	p.CreatedAt = time.Now().UTC()
 	p.UpdatedAt = p.CreatedAt
+	p.StatusCanvasRevision = 0
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.create(p)
+	if err := s.checkCoordinator(p.ID, p.CoordinatorBotID); err != nil {
+		return Project{}, err
+	}
+	p, err := s.create(p)
+	if err == nil {
+		s.Changed(p.ID)
+	}
+	return p, err
 }
 
 func (s *Service) Update(id string, patch Patch) (Project, error) {
@@ -150,15 +183,29 @@ func (s *Service) Update(id string, patch Patch) (Project, error) {
 	if patch.Archived != nil {
 		p.Archived = *patch.Archived
 	}
+	if patch.Paused != nil {
+		p.Paused = *patch.Paused
+	}
 	if patch.DefaultModel != nil {
 		p.DefaultModel = *patch.DefaultModel
 	}
+	if patch.CoordinatorBotID != nil {
+		if err := s.checkCoordinator(id, *patch.CoordinatorBotID); err != nil {
+			return Project{}, err
+		}
+		p.CoordinatorBotID = *patch.CoordinatorBotID
+	}
 	p.UpdatedAt = time.Now().UTC()
-	return p, s.write(p)
+	if err := s.write(p); err != nil {
+		return Project{}, err
+	}
+	s.Changed(id)
+	return p, nil
 }
 
-// Delete removes the project with its instructions, memory and files, and
-// takes its chats out of it. A folder bound on this device stays untouched.
+// Delete removes the project with its instructions, memory, files and
+// routines, and takes its chats out of it. A folder bound on this device stays
+// untouched.
 func (s *Service) Delete(id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -177,7 +224,14 @@ func (s *Service) Delete(id string) error {
 	if err := s.setFolder(storage.LocalWorkspaceID, id, ""); err != nil {
 		return err
 	}
-	return os.RemoveAll(filepath.Join(s.root, id))
+	if err := s.store.DeleteSpaceLoops(id, time.Now().UTC()); err != nil {
+		return err
+	}
+	if err := os.RemoveAll(filepath.Join(s.root, id)); err != nil {
+		return err
+	}
+	s.Changed(id)
+	return nil
 }
 
 func (s *Service) create(p Project) (Project, error) {
@@ -203,12 +257,16 @@ func (s *Service) read(id string) (Project, error) {
 }
 
 func (s *Service) write(p Project) error {
-	data, err := json.MarshalIndent(p, "", "  ")
+	return writeJSON(filepath.Join(s.root, p.ID), "project.json", p)
+}
+
+// writeJSON replaces the named file in dir whole.
+func writeJSON(dir, name string, value any) error {
+	data, err := json.MarshalIndent(value, "", "  ")
 	if err != nil {
 		return err
 	}
-	dir := filepath.Join(s.root, p.ID)
-	temp, err := os.CreateTemp(dir, ".project-*.json")
+	temp, err := os.CreateTemp(dir, ".write-*.json")
 	if err != nil {
 		return err
 	}
@@ -220,7 +278,7 @@ func (s *Service) write(p Project) error {
 	if err := temp.Close(); err != nil {
 		return err
 	}
-	return os.Rename(temp.Name(), filepath.Join(dir, "project.json"))
+	return os.Rename(temp.Name(), filepath.Join(dir, name))
 }
 
 func (s *Service) eachLocalSession(fn func(storage.Session) error) error {

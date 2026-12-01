@@ -9,6 +9,7 @@ import (
 )
 
 type Querier interface {
+	DeleteSpaceLoops(ctx context.Context, arg DeleteSpaceLoopsParams) error
 	GetLastFinishedAt(ctx context.Context, arg GetLastFinishedAtParams) (int64, error)
 	// The user's latest message of their own, queued message, answer to an agent,
 	// group post or voice message. Agents write the prompts of child threads and of

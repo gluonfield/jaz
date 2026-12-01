@@ -14,6 +14,7 @@ import (
 	sessionsapi "github.com/wins/jaz/backend/internal/httpapi/sessions"
 	"github.com/wins/jaz/backend/internal/projects"
 	"github.com/wins/jaz/backend/internal/runtimefiles"
+	"github.com/wins/jaz/backend/internal/sessionevents"
 	"github.com/wins/jaz/backend/internal/storage"
 	jsonstore "github.com/wins/jaz/backend/internal/storage/json"
 	sqlitestore "github.com/wins/jaz/backend/internal/storage/sqlite"
@@ -32,7 +33,7 @@ func TestCreateACPSessionUsesTitleForInitialSlug(t *testing.T) {
 	req.Header.Set("Content-Type", "application/json")
 	res := httptest.NewRecorder()
 
-	(&Server{Store: store, ACP: manager, Projects: projects.New(runtimefiles.New(t.TempDir()), store)}).Handler().ServeHTTP(res, req)
+	(&Server{Store: store, ACP: manager, Projects: projects.New(runtimefiles.New(t.TempDir()), store, sessionevents.New())}).Handler().ServeHTTP(res, req)
 
 	if res.Code != http.StatusOK {
 		t.Fatalf("status = %d, body = %s", res.Code, res.Body.String())
@@ -67,7 +68,7 @@ func TestProjectlessChatsKeepSeparateFilesAfterRestart(t *testing.T) {
 	}
 	manager := acp.NewManager(store, cfg, nil)
 	t.Cleanup(manager.Close)
-	handler := (&Server{Store: store, ACP: manager, Projects: projects.New(runtimefiles.New(t.TempDir()), store), Root: root, Workspace: cfg.Workspace}).Handler()
+	handler := (&Server{Store: store, ACP: manager, Projects: projects.New(runtimefiles.New(t.TempDir()), store, sessionevents.New()), Root: root, Workspace: cfg.Workspace}).Handler()
 	var sessions []storage.Session
 	contents := []string{"first chat", "second chat"}
 	for i, body := range []string{`{"agent":"fake"}`, `{"agent":"fake","directory":"  "}`} {
@@ -142,7 +143,7 @@ func TestNewThreadOpensWhileAgentStarts(t *testing.T) {
 		Agents:    map[string]acp.AgentConfig{acp.AgentClaude: silentAgent},
 	}, nil)
 	t.Cleanup(manager.Close)
-	handler := (&Server{Store: store, ACP: manager, Projects: projects.New(runtimefiles.New(t.TempDir()), store), Routes: Routes{{
+	handler := (&Server{Store: store, ACP: manager, Projects: projects.New(runtimefiles.New(t.TempDir()), store, sessionevents.New()), Routes: Routes{{
 		Pattern: "GET /v1/sessions/{session}/messages",
 		Handler: sessionsapi.NewMessagesHandler(transcript.NewService(store, manager)),
 	}}}).Handler()
@@ -192,7 +193,7 @@ func TestCreateACPSessionFixesTheArtifactSurface(t *testing.T) {
 		body := `{"runtime":"acp","agent":"claude","artifact_surface":"` + surface + `"}`
 		req := httptest.NewRequest(http.MethodPost, "/v1/sessions", strings.NewReader(body))
 		res := httptest.NewRecorder()
-		(&Server{Store: store, ACP: manager, Projects: projects.New(runtimefiles.New(t.TempDir()), store)}).Handler().ServeHTTP(res, req)
+		(&Server{Store: store, ACP: manager, Projects: projects.New(runtimefiles.New(t.TempDir()), store, sessionevents.New())}).Handler().ServeHTTP(res, req)
 		return res
 	}
 
@@ -214,7 +215,7 @@ func TestCloudNativeThreadRequiresCanonicalCloudAndMatchingWorkspace(t *testing.
 	manager := acp.NewManager(store, acp.Config{Root: root, Agents: acp.BuiltinAgents()}, nil)
 	defer manager.Close()
 	cloud := &switchableCloudBridge{active: "workspace-a"}
-	handler := (&Server{Root: root, Store: store, ACP: manager, Projects: projects.New(runtimefiles.New(t.TempDir()), store), Cloud: cloud}).Handler()
+	handler := (&Server{Root: root, Store: store, ACP: manager, Projects: projects.New(runtimefiles.New(t.TempDir()), store, sessionevents.New()), Cloud: cloud}).Handler()
 	create := func(workspaceID, body string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(http.MethodPost, "/v1/sessions", strings.NewReader(body))
 		req.Header.Set("X-Jaz-Cloud-Workspace", workspaceID)
@@ -245,7 +246,7 @@ func TestCreateLocalChatRunsInItsProject(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	service := projects.New(runtimefiles.New(t.TempDir()), store)
+	service := projects.New(runtimefiles.New(t.TempDir()), store, sessionevents.New())
 	project, err := service.Create(projects.Project{Name: "Pumps"})
 	if err != nil {
 		t.Fatal(err)

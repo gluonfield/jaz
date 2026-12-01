@@ -145,7 +145,7 @@ func TestCloudDesktopExecutionUsesCanonicalThreadAndTurn(t *testing.T) {
 	manager.RegisterLocalAgent("fixture", fixture)
 	bus := sessionevents.New()
 	manager.Events = bus
-	server := &Server{Store: store, ACP: manager, Cloud: cloudsync.New(store, nil), Projects: projects.New(runtimefiles.New(root), store), Locks: sessionlock.New(), Events: bus}
+	server := &Server{Store: store, ACP: manager, Cloud: cloudsync.New(store, nil), Projects: projects.New(runtimefiles.New(root), store, sessionevents.New()), Locks: sessionlock.New(), Events: bus}
 	manager.TurnFinished = server.HandleACPTurnFinished
 	handler := server.Handler()
 	request := func(method, route, body string, status int) string {

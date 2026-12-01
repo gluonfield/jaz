@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/wins/jaz/backend/internal/modelcatalog"
 )
@@ -153,5 +154,27 @@ func TestAuthMiddlewareRejectsRemoteBrowserExtensionWithoutKey(t *testing.T) {
 	})).ServeHTTP(res, req)
 	if res.Code != http.StatusUnauthorized {
 		t.Fatalf("status = %d, body = %s", res.Code, res.Body.String())
+	}
+}
+
+// The project panel opens its overview stream with a resource ticket, the
+// way EventSource authenticates; other project routes still need the key.
+func TestAuthMiddlewareAcceptsResourceTicketOnProjectOverviewStream(t *testing.T) {
+	ok := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) })
+	handler := (&Server{AuthKey: "secret", Routes: Routes{
+		{Pattern: "GET /v1/spaces/{id}/overview/events", Handler: ok},
+		{Pattern: "GET /v1/spaces/{id}/overview", Handler: ok},
+	}}).Handler()
+	ticket := issueResourceTicket("secret", time.Now()).Token
+	for path, want := range map[string]int{
+		"/v1/spaces/prj_1/overview/events?ticket=" + ticket:   http.StatusOK,
+		"/v1/spaces/prj_1/overview?ticket=" + ticket:          http.StatusUnauthorized,
+		"/v1/spaces/prj_1/overview/events?ticket=tk_forged.x": http.StatusUnauthorized,
+	} {
+		res := httptest.NewRecorder()
+		handler.ServeHTTP(res, httptest.NewRequest(http.MethodGet, path, nil))
+		if res.Code != want {
+			t.Fatalf("GET %s = %d, want %d", path, res.Code, want)
+		}
 	}
 }

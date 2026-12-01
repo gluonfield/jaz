@@ -138,6 +138,13 @@ func (s *Store) SaveLoop(loop loops.Loop) error {
 	return upsertLoop(context.Background(), loopdb.New(s.db), loop)
 }
 
+// DeleteSpaceLoops deletes the routines of a deleted project.
+func (s *Store) DeleteSpaceLoops(spaceID string, at time.Time) error {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	return loopdb.New(s.db).DeleteSpaceLoops(context.Background(), loopdb.DeleteSpaceLoopsParams{SpaceID: spaceID, UpdatedAtMs: loopTimeToMs(at)})
+}
+
 func (s *Store) SaveRun(run loops.Run) error {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
@@ -225,6 +232,7 @@ func upsertLoop(ctx context.Context, q *loopdb.Queries, loop loops.Loop) error {
 		Thread:          loop.Thread,
 		KeepRunning:     boolInt(loop.KeepRunning),
 		WorkspaceID:     firstNonEmpty(loop.WorkspaceID, storage.LocalWorkspaceID),
+		SpaceID:         loop.SpaceID,
 	})
 }
 
@@ -273,6 +281,7 @@ func loopFromDB(row loopdb.Loop) loops.Loop {
 		WhenMissed:      row.WhenMissed,
 		Thread:          row.Thread,
 		KeepRunning:     row.KeepRunning != 0,
+		SpaceID:         row.SpaceID,
 	}
 }
 

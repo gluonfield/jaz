@@ -697,6 +697,37 @@ img.chat-prose-link-icon {
   animation: none;
 }
 
+/* Project panel: a working dot breathes on the compositor. The panel pauses
+ * every animation in it while it is offscreen, hidden or at rest. */
+.project-breathe {
+  animation: project-breathe 3s ease-in-out infinite;
+}
+
+@keyframes project-breathe {
+  0%,
+  100% {
+    opacity: 0.6;
+    transform: scale(0.8);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+[data-project-panel][data-motion='paused'] * {
+  animation-play-state: paused !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .project-breathe {
+    animation: none;
+  }
+}
+:root.jaz-no-effects .project-breathe {
+  animation: none;
+}
+
 /* Music bubbles (welcome screen): bars dance while a preview plays and ride
  * the shimmer ramp — rainbow only while music is alive. Bubbles at rest drift
  * on a slow desynced bob. */

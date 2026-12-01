@@ -60,6 +60,27 @@ func (s *Store) LoadLatestACPTurn(ctx context.Context, id string) ([]sessioneven
 	return sessionevents.CompactTranscript(events), nil
 }
 
+// LoadArtifacts returns the newest artifacts the threads presented, up to
+// limit.
+func (s *Store) LoadArtifacts(ctx context.Context, threadIDs []string, limit int) ([]sessionevents.Event, error) {
+	if len(threadIDs) == 0 {
+		return nil, nil
+	}
+	rows, err := eventdb.New(s.db).ListThreadsArtifacts(ctx, eventdb.ListThreadsArtifactsParams{ThreadIds: threadIDs, Limit: int64(limit)})
+	if err != nil {
+		return nil, err
+	}
+	events := make([]sessionevents.Event, 0, len(rows))
+	for _, row := range rows {
+		event, err := eventFromDBFields(row.ThreadID, row.Seq, row.ProjectionKey, row.ProjectionOp, row.Type, row.Content, row.Acp, row.Plan, row.Permission, row.CreatedAtMs)
+		if err != nil {
+			return nil, err
+		}
+		events = append(events, event)
+	}
+	return events, nil
+}
+
 // LoadLatestSessionEvent returns the thread's newest event of eventType.
 func (s *Store) LoadLatestSessionEvent(id, eventType string) (sessionevents.Event, bool, error) {
 	row, err := eventdb.New(s.db).LatestSessionEventOfType(context.Background(), eventdb.LatestSessionEventOfTypeParams{ThreadID: id, Type: eventType})

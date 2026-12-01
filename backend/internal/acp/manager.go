@@ -88,6 +88,9 @@ type Manager struct {
 	TurnFinished func(context.Context, Job)
 	// TurnEnding delivers final output before publishing a successful turn's end.
 	TurnEnding func(Job)
+	// CoordinatedProject returns the Local project a bot coordinates, which
+	// its thread then works in as a project thread does.
+	CoordinatedProject func(botID string) (string, error)
 	// ThreadStarted hears of each thread an agent starts, with its first
 	// prompt.
 	ThreadStarted func(storage.Session, string)
@@ -646,7 +649,7 @@ func (m *Manager) startSession(ctx context.Context, created createdSession, stat
 	ctx = mcpsession.With(ctx, session.ID)
 	ctx = sessioncontext.WithSourceType(ctx, session.SourceType)
 	ctx = sessioncontext.WithWorkspaceID(ctx, session.WorkspaceID)
-	ctx = sessioncontext.WithSpaceID(ctx, session.SpaceID)
+	ctx = sessioncontext.WithSpaceID(ctx, m.projectOf(session))
 	if cfg.Local {
 		return m.spawnLocalSession(session, req.ACPAgent, absCwd, req.SystemPromptExtensions, state)
 	}
@@ -735,4 +738,17 @@ func (m *Manager) Agents() []string {
 		return []string{}
 	}
 	return SelectableAgentNames(names)
+}
+
+// projectOf is the project a thread works in: its own, or the one its bot
+// coordinates.
+func (m *Manager) projectOf(session storage.Session) string {
+	if session.SpaceID != "" || session.SourceType != storage.SourceBot || m.CoordinatedProject == nil || storage.NormalizeWorkspaceID(session.WorkspaceID) != storage.LocalWorkspaceID {
+		return session.SpaceID
+	}
+	id, err := m.CoordinatedProject(session.ID)
+	if err != nil {
+		m.log.Warn("coordinated project unavailable", "session", session.ID, "error", err)
+	}
+	return id
 }

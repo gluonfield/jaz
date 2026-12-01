@@ -80,6 +80,7 @@ func TestHTTPModuleProvidesRoute(t *testing.T) {
 		fx.Supply(mcpruntime.NewManager(store, nil, tools.NewRegistry(), nil), cloudsync.New(store, nil), Config{}, RuntimeAuthKey("secret"), serverconfig.Config{}, store, manager, acp.AgentCatalog{}, runtimefiles.New(store.RootDir())),
 		fx.Provide(NewOAuthBroker, NewMicrosoftCopilotAuth, NewProviderSource, sessionevents.New, fx.Annotate(visualize.NewService, fx.From(new(*sqlitestore.Store), new(*sqlitestore.Store), new(*sessionevents.Bus)))),
 		fx.Provide(func() storage.Store { return store }),
+		fx.Provide(func() projects.Store { return store }),
 		fx.Provide(func() storage.PluginStore { return store }),
 		fx.Provide(func() *connections.Catalog { return connections.NewCatalog(nil) }),
 		fx.Provide(

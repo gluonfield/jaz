@@ -12,6 +12,7 @@ import (
 
 	"github.com/wins/jaz/backend/internal/projects"
 	"github.com/wins/jaz/backend/internal/runtimefiles"
+	"github.com/wins/jaz/backend/internal/sessionevents"
 	"github.com/wins/jaz/backend/internal/storage"
 	sqlitestore "github.com/wins/jaz/backend/internal/storage/sqlite"
 )
@@ -24,7 +25,7 @@ func newService(t *testing.T) (*projects.Service, *sqlitestore.Store) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = store.Close() })
-	return projects.New(runtimefiles.New(root), store), store
+	return projects.New(runtimefiles.New(root), store, sessionevents.New()), store
 }
 
 func newThread(t *testing.T, store *sqlitestore.Store, ref *storage.RuntimeRef) string {
@@ -244,5 +245,88 @@ func TestFoldersAndWorkdirsArePerWorkspace(t *testing.T) {
 	}
 	if id, err := service.ProjectAt(fresh); err != nil || id != created.ID {
 		t.Fatalf("ProjectAt = %q %v", id, err)
+	}
+}
+
+func newBot(t *testing.T, store *sqlitestore.Store, kind string) string {
+	t.Helper()
+	id := newThread(t, store, nil)
+	if err := store.SaveBot(storage.BotRecord{ThreadID: id, WorkspaceID: storage.LocalWorkspaceID, Kind: kind}); err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+func TestABotCoordinatesOneProjectAtATime(t *testing.T) {
+	service, store := newService(t)
+	bot := newBot(t, store, "bot")
+	group := newBot(t, store, "group")
+	pumps, err := service.Create(projects.Project{Name: "Pumps", CoordinatorBotID: bot})
+	if err != nil {
+		t.Fatal(err)
+	}
+	valves, err := service.Create(projects.Project{Name: "Valves"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if coordinated, err := service.Coordinated(bot); err != nil || coordinated != pumps.ID {
+		t.Fatalf("bot coordinates %q, %v, want %s", coordinated, err, pumps.ID)
+	}
+	for botID, want := range map[string]error{bot: projects.ErrCoordinatorUnavailable, group: projects.ErrCoordinatorUnavailable, "missing": projects.ErrCoordinatorNotFound} {
+		if _, err := service.Update(valves.ID, projects.Patch{CoordinatorBotID: &botID}); !errors.Is(err, want) {
+			t.Fatalf("binding %s to a second project = %v, want %v", botID, err, want)
+		}
+	}
+	none := ""
+	if _, err := service.Update(pumps.ID, projects.Patch{CoordinatorBotID: &none}); err != nil {
+		t.Fatal(err)
+	}
+	moved, err := service.Update(valves.ID, projects.Patch{CoordinatorBotID: &bot})
+	if err != nil || moved.CoordinatorBotID != bot {
+		t.Fatalf("rebinding = %+v, %v", moved, err)
+	}
+	if coordinated, err := service.Coordinated(bot); err != nil || coordinated != valves.ID {
+		t.Fatalf("bot coordinates %q, %v, want %s", coordinated, err, valves.ID)
+	}
+}
+
+func TestStatusCanvasKeepsRevisionsInOrder(t *testing.T) {
+	service, _ := newService(t)
+	project, err := service.Create(projects.Project{Name: "Pumps"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if canvas, err := service.Canvas(project.ID); err != nil || canvas != nil {
+		t.Fatalf("new project canvas = %+v, %v", canvas, err)
+	}
+	zero := int64(0)
+	first, err := service.UpdateCanvas(project.ID, projects.CanvasUpdate{HTML: "<p>1</p>", Title: " Pump status ", ExpectedRevision: &zero})
+	if err != nil || first.Revision != 1 || first.Title != "Pump status" {
+		t.Fatalf("first canvas = %+v, %v", first, err)
+	}
+	if _, err := service.UpdateCanvas(project.ID, projects.CanvasUpdate{HTML: "<p>stale</p>", ExpectedRevision: &zero}); err == nil || err.Error() != "version conflict" {
+		t.Fatalf("stale write = %v", err)
+	}
+	for in, want := range map[*projects.CanvasUpdate]string{
+		{HTML: " "}:                            "html is required",
+		{HTML: "\xff"}:                         "html must be valid UTF-8",
+		{HTML: strings.Repeat("a", 200<<10+1)}: "html exceeds 200 KiB limit",
+		{HTML: "<p/>", Title: strings.Repeat("é", 161)}: "title exceeds 160 characters",
+	} {
+		if _, err := service.UpdateCanvas(project.ID, *in); err == nil || err.Error() != want {
+			t.Fatalf("canvas %.20q = %v, want %q", in.HTML, err, want)
+		}
+	}
+	second, err := service.UpdateCanvas(project.ID, projects.CanvasUpdate{HTML: "<p>2</p>"})
+	if err != nil || second.Revision != 2 {
+		t.Fatalf("second canvas = %+v, %v", second, err)
+	}
+	stored, err := service.Canvas(project.ID)
+	if err != nil || stored.HTML != "<p>2</p>" || stored.Revision != 2 || stored.Title != "" {
+		t.Fatalf("stored canvas = %+v, %v", stored, err)
+	}
+	reloaded, err := service.Get(project.ID)
+	if err != nil || reloaded.StatusCanvasRevision != 2 {
+		t.Fatalf("project revision = %+v, %v", reloaded, err)
 	}
 }

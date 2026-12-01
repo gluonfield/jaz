@@ -11,6 +11,7 @@ import (
 
 	"github.com/wins/jaz/backend/internal/projects"
 	"github.com/wins/jaz/backend/internal/runtimefiles"
+	"github.com/wins/jaz/backend/internal/sessionevents"
 	"github.com/wins/jaz/backend/internal/storage"
 	sqlite "github.com/wins/jaz/backend/internal/storage/sqlite"
 )
@@ -22,7 +23,7 @@ func TestThreadPatchFilesLocalThreadInProject(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer store.Close()
-	service := projects.New(runtimefiles.New(root), store)
+	service := projects.New(runtimefiles.New(root), store, sessionevents.New())
 	project, err := service.Create(projects.Project{Name: "Launch"})
 	if err != nil {
 		t.Fatal(err)

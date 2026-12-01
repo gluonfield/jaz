@@ -7,6 +7,8 @@ package eventdb
 
 import (
 	"context"
+	"database/sql"
+	"strings"
 )
 
 const artifactChatVisibility = `-- name: ArtifactChatVisibility :one
@@ -56,4 +58,85 @@ func (q *Queries) ArtifactChatVisibility(ctx context.Context, arg ArtifactChatVi
 	var visible int64
 	err := row.Scan(&visible)
 	return visible, err
+}
+
+const listThreadsArtifacts = `-- name: ListThreadsArtifacts :many
+SELECT
+  thread_id,
+  seq,
+  projection_key,
+  projection_op,
+  type,
+  content,
+  acp,
+  plan,
+  permission,
+  created_at_ms
+FROM session_events
+WHERE type = 'artifact' AND thread_id IN (/*SLICE:thread_ids*/?)
+ORDER BY created_at_ms DESC, seq DESC
+LIMIT ?
+`
+
+type ListThreadsArtifactsParams struct {
+	ThreadIds []string `json:"thread_ids"`
+	Limit     int64    `json:"limit"`
+}
+
+type ListThreadsArtifactsRow struct {
+	ThreadID      string         `json:"thread_id"`
+	Seq           int64          `json:"seq"`
+	ProjectionKey string         `json:"projection_key"`
+	ProjectionOp  string         `json:"projection_op"`
+	Type          string         `json:"type"`
+	Content       string         `json:"content"`
+	Acp           sql.NullString `json:"acp"`
+	Plan          sql.NullString `json:"plan"`
+	Permission    sql.NullString `json:"permission"`
+	CreatedAtMs   int64          `json:"created_at_ms"`
+}
+
+func (q *Queries) ListThreadsArtifacts(ctx context.Context, arg ListThreadsArtifactsParams) ([]ListThreadsArtifactsRow, error) {
+	query := listThreadsArtifacts
+	var queryParams []interface{}
+	if len(arg.ThreadIds) > 0 {
+		for _, v := range arg.ThreadIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:thread_ids*/?", strings.Repeat(",?", len(arg.ThreadIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:thread_ids*/?", "NULL", 1)
+	}
+	queryParams = append(queryParams, arg.Limit)
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListThreadsArtifactsRow{}
+	for rows.Next() {
+		var i ListThreadsArtifactsRow
+		if err := rows.Scan(
+			&i.ThreadID,
+			&i.Seq,
+			&i.ProjectionKey,
+			&i.ProjectionOp,
+			&i.Type,
+			&i.Content,
+			&i.Acp,
+			&i.Plan,
+			&i.Permission,
+			&i.CreatedAtMs,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

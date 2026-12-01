@@ -12,6 +12,7 @@ export function HorizontalResizeHandle({
   onResizeStart,
   onResize,
   onResizeEnd,
+  onReset,
 }: {
   label: string
   side?: 'left' | 'right'
@@ -22,6 +23,8 @@ export function HorizontalResizeHandle({
   onResizeStart: () => void
   onResize: (width: number) => void
   onResizeEnd: () => void
+  // Double-clicking the handle restores the default width.
+  onReset?: () => void
 }) {
   const cleanupRef = useRef<(() => void) | null>(null)
 
@@ -107,6 +110,7 @@ export function HorizontalResizeHandle({
       title="Drag left or right to resize · Arrow keys adjust width"
       onPointerDown={startResize}
       onKeyDown={resizeByKeyboard}
+      onDoubleClick={disabled ? undefined : onReset}
       className={`group absolute inset-y-0 ${side === 'right' ? 'right-0' : '-left-2'} z-shell hidden w-2 cursor-col-resize touch-none items-center justify-center outline-none! sm:flex`}
     >
       <span className={`absolute inset-y-0 ${side === 'right' ? 'right-0' : 'left-0'} w-px bg-transparent transition-colors duration-150 group-hover:bg-primary/50 group-focus-visible:bg-primary`} />
