@@ -1,9 +1,11 @@
-# v0.0.308
+# v0.0.309
 
-Changes since v0.0.306:
+Changes since v0.0.308:
 
-- Adds Cloud environments to the composer and Projects, with a setup editor, when supported by the connected server.
-- Improves Cloud sign-in, workspace identity and credential refresh, chat, Apps, model selection and live bot updates.
-- Restores the last route for each workspace, adds a Boards tab to Apps, and simplifies Connected Machines settings.
-- Keeps MCP sign-in retryable, removes unnecessary anonymous preflight, and expands the plugin marketplace.
-- Reduces live voice connection latency and updates workspace-switching visuals.
+- Unifies Local and Cloud Projects, files and execution, with consistent sharing and environment controls, sidebar project actions and thread drag-and-drop.
+- Keeps Cloud artifacts, app cards and transcript history intact across live delivery, refreshes and rewrites.
+- Adds message replies, emoji reactions and a shared message menu; improves delivery status, bot history and media scroll stability.
+- Lets you save documents and artifacts as apps, with removal available in the reader.
+- Reworks first-run setup, improves workspace switching and shows the active workspace's agents in Settings.
+- Improves MCP catalog discovery and refresh, plugin marketplace browsing, live voice context and Desktop idle energy use.
+- Preserves native agent tool names and permission rules. Cloud My Machine runs that need interactive approvals or questions now stop with guidance to use a Local thread; Antigravity's native catalog limits remain.
