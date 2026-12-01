@@ -246,10 +246,13 @@ func TestProxyShowsMCPAppsInCallersThread(t *testing.T) {
 
 	events.mu.Lock()
 	defer events.mu.Unlock()
-	if len(events.appended) != 1 || len(events.published) != 1 || events.published[0].Seq != events.appended[0].Seq {
-		t.Fatalf("only displayed calls open apps: appended %d, published %d", len(events.appended), len(events.published))
+	if len(events.appended) != 1 {
+		t.Fatalf("only displayed calls append app events: appended %d", len(events.appended))
 	}
 	event := events.appended[0]
+	if len(events.published) != 2 || events.published[0].Type != sessionevents.TypeMCPCatalog || events.published[0].SessionID != "" || !reflect.DeepEqual(events.published[1], event) {
+		t.Fatalf("catalog invalidation must precede the stored app event: published %#v", events.published)
+	}
 	var result mcpsdk.CallToolResult
 	if err := json.Unmarshal(event.MCPApp.Result, &result); err != nil {
 		t.Fatal(err)
