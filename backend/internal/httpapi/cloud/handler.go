@@ -190,7 +190,7 @@ func (h *Handler) CreateSpace(w http.ResponseWriter, r *http.Request) {
 	}
 	body.Name = strings.TrimSpace(body.Name)
 	if body.Name == "" {
-		httpapi.WriteError(w, http.StatusBadRequest, errors.New("space name is required"))
+		httpapi.WriteError(w, http.StatusBadRequest, errors.New("project name is required"))
 		return
 	}
 	created, err := h.service.CreateSpace(r.Context(), body)

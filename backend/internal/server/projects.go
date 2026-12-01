@@ -31,7 +31,7 @@ func (s *Server) fileThreadInProject(w http.ResponseWriter, r *http.Request, ses
 		return
 	}
 	if req.SpaceID == nil {
-		writeError(w, http.StatusBadRequest, fmt.Errorf("space_id is required"))
+		writeError(w, http.StatusBadRequest, fmt.Errorf("project ID is required"))
 		return
 	}
 	id := strings.TrimSpace(*req.SpaceID)

@@ -54,7 +54,7 @@ const KINDS: { value: KindFilter; label: string }[] = [
 
 const EMPTY: Record<AppsTab, { title: string; text: string }> = {
   mine: { title: 'No apps yet', text: 'Save an artifact or document as an app from a chat.' },
-  team: { title: 'Nothing shared yet', text: 'Apps shared with your team or a space appear here.' },
+  team: { title: 'Nothing shared yet', text: 'Apps shared with your team or a project appear here.' },
   desktop: { title: 'No installed apps', text: 'Install an app to give it its own window and icon.' },
   connected: { title: 'No connected apps', text: 'Apps from your connected MCP servers appear here.' },
   boards: { title: 'No boards yet', text: 'A board holds apps as tiles, and keeps the apps your loops publish up to date.' },
@@ -154,7 +154,7 @@ function AppsLibraryPage() {
         mark: installed?.permissionsPaused ? (
           <span title="Changed since you allowed its permissions" className="size-2 shrink-0 rounded-full bg-running" />
         ) : app.visibility !== 'private' ? (
-          <span title={app.visibility === 'team' ? 'Shared with your team' : app.visibility === 'space' ? 'Shared with a space' : 'Shared with selected people'} className="shrink-0 text-ink-3">
+          <span title={app.visibility === 'team' ? 'Shared with your team' : app.visibility === 'space' ? 'Shared with a project' : 'Shared with selected people'} className="shrink-0 text-ink-3">
             <Users size={15} aria-hidden />
           </span>
         ) : null,

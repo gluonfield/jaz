@@ -2,13 +2,10 @@ import { createFileRoute } from '@tanstack/react-router'
 import { ArrowUp, LoaderCircle, Sparkles, X } from 'lucide-react'
 import { type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { AgentModelControls, useNewThreadControls } from '@/components/session/useNewThreadControls'
-import { TaskWorkspaceControl } from '@/components/session/TaskWorkspaceControl'
 import { dataURLToFile } from '@/components/ui/fileTransfer'
 import { IconButton } from '@/components/ui/IconButton'
 import { submitNewSession, type OpeningAttempt } from '@/routes/-newSessionSubmission'
 import { clientRuntime } from '@/lib/clientRuntime'
-import { useTaskWorkspace } from '@/lib/hooks/useTaskWorkspace'
-import { NEW_SESSION_DIRECTORY_KEY } from '@/lib/newSessionConfig'
 
 export const Route = createFileRoute('/launcher')({
   component: LauncherPage,
@@ -30,9 +27,6 @@ const DRAG_THRESHOLD = 6
 
 function LauncherPage() {
   const controls = useNewThreadControls()
-  const [directory, setDirectory] = useState(() => localStorage.getItem(NEW_SESSION_DIRECTORY_KEY) ?? '')
-  const workspace = useTaskWorkspace(directory)
-
   const [value, setValue] = useState('')
   const [shots, setShots] = useState<Shot[]>([])
   const [sending, setSending] = useState(false)
@@ -53,9 +47,6 @@ function LauncherPage() {
 
   const shown = useEffectEvent(() => {
     reset()
-    const next = localStorage.getItem(NEW_SESSION_DIRECTORY_KEY) ?? ''
-    setDirectory(next)
-    if (next && next === directory) void workspace.source.refetch()
     focusInput()
   })
   useEffect(() => {
@@ -123,10 +114,6 @@ function LauncherPage() {
       setError('Connect an agent in Settings before starting a session.')
       return
     }
-    if (!workspace.ready) {
-      setError('Check the project workspace before starting a chat.')
-      return
-    }
     if (controls.reasoningBlocked) {
       setError(controls.reasoningStatus === 'error'
         ? 'Model capabilities are unavailable. Try again in a moment.'
@@ -136,7 +123,7 @@ function LauncherPage() {
     setSending(true)
     setError('')
     try {
-      const input = controls.sessionConfig({ directory, worktree: workspace.worktree }, text)
+      const input = controls.sessionConfig(text)
       const files = await Promise.all(shots.map((shot) => dataURLToFile(shot.dataUrl, 'screenshot.png')))
       await submitNewSession(input, text, { files }, ({ sessionId }) => {
         clientRuntime.openInMain?.(`/sessions/${sessionId}`)
@@ -194,7 +181,7 @@ function LauncherPage() {
               size="lg"
               aria-label="Send message"
               title="Send message"
-              disabled={value.trim() === '' || sending || !workspace.ready}
+              disabled={value.trim() === '' || sending}
               onClick={() => void submit()}
             >
               {sending ? <LoaderCircle size={16} className="animate-spin" /> : <ArrowUp size={18} />}
@@ -229,13 +216,6 @@ function LauncherPage() {
             </p>
           ) : null}
 
-          {workspace.source.data?.git || workspace.source.isError ? (
-            <div className="flex flex-wrap items-center gap-1.5 border-t border-border/40 px-3 py-1">
-              <span className="max-w-32 truncate text-[12px] text-ink-3" title={directory}>{directory.split(/[\\/]+/).filter(Boolean).at(-1) || directory}</span>
-              <TaskWorkspaceControl worktree={workspace.choice} revision={workspace.source.data?.revision} directory={directory} disabled={sending} onChange={workspace.setChoice} />
-              {workspace.source.isError ? <button type="button" onClick={() => void workspace.source.refetch()} className="px-2 text-[12px] text-danger">Retry project check</button> : null}
-            </div>
-          ) : null}
           <div className="flex flex-wrap items-center gap-1.5 border-t border-border/40 px-3 py-2">
             <AgentModelControls controls={controls} placement="above" disabled={sending} />
             <span className="ml-auto pr-1 text-[12px] text-ink-3">drag to screenshot · ↩ send · esc dismiss</span>

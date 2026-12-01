@@ -14,7 +14,7 @@ export function FolderBrowserDialog({
   onClose,
 }: {
   initialPath?: string
-  onChoose: (path: string) => unknown
+  onChoose: (path: string) => void
   onClose: () => void
 }) {
   const queryClient = useQueryClient()
@@ -28,12 +28,6 @@ export function FolderBrowserDialog({
     queryFn: () => listFilesystemDirs(browse),
     retry: false,
   })
-  const add = useMutation({
-    mutationFn: async (path: string) => {
-      await onChoose(path)
-    },
-    onSuccess: onClose,
-  })
   const createFolder = useMutation({
     mutationFn: ({ parent, name }: { parent: string; name: string }) => createFilesystemDir(parent, name),
     onSuccess: ({ path }) => {
@@ -41,7 +35,7 @@ export function FolderBrowserDialog({
       goTo(path)
     },
   })
-  const busy = add.isPending || createFolder.isPending
+  const busy = createFolder.isPending
   const currentPath = dirs.data?.path ?? browse
   const canChoose = dirs.isSuccess && pathInput === null && !busy
 
@@ -50,7 +44,6 @@ export function FolderBrowserDialog({
     setBrowse(path)
     setPathInput(null)
     setFolderName(null)
-    add.reset()
     createFolder.reset()
     requestAnimationFrame(() => pathRef.current?.focus())
   }
@@ -144,8 +137,8 @@ export function FolderBrowserDialog({
                 </Button>
               </form>
             ) : null}
-            {add.error || createFolder.error ? (
-              <p role="alert" className="break-words px-2.5 py-2 text-[12px] text-danger">{(add.error ?? createFolder.error)?.message}</p>
+            {createFolder.error ? (
+              <p role="alert" className="break-words px-2.5 py-2 text-[12px] text-danger">{createFolder.error.message}</p>
             ) : null}
             {dirs.isPending ? (
               <div role="status" className="flex h-full items-center justify-center gap-2 text-[13px] text-ink-3">
@@ -192,9 +185,12 @@ export function FolderBrowserDialog({
               size="sm"
               className="h-10 min-w-[108px]"
               disabled={!canChoose || folderName !== null}
-              onClick={() => add.mutate(currentPath)}
+              onClick={() => {
+                onChoose(currentPath)
+                onClose()
+              }}
             >
-              {add.isPending ? 'Saving…' : 'Use folder'}
+              Use folder
             </Button>
           </div>
         </footer>

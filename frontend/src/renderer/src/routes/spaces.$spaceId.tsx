@@ -108,13 +108,9 @@ function ProjectPage() {
     setCreating(true)
     setSpendCapError(null)
     try {
-      const baseInput = controls.sessionConfig(
-        { directory: '', worktree: false, canvas: false },
-        text.trim() || undefined,
-      )
       await submitNewSession(
         {
-          ...baseInput,
+          ...controls.sessionConfig(text.trim() || undefined),
           space_id: spaceId,
           // Repositories come from the Project's environment. The empty list
           // keeps a Project once saved with its own from attaching them.

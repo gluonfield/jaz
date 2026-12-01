@@ -101,7 +101,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	scope := strings.ToLower(strings.TrimSpace(q.Get("scope")))
 	if scope != "" && scope != "all" && scope != "mine" && scope != "space" && scope != "team" {
-		httpapi.WriteError(w, http.StatusBadRequest, errors.New("scope must be all, mine, space, or team"))
+		httpapi.WriteError(w, http.StatusBadRequest, errors.New("invalid app scope"))
 		return
 	}
 	kind := strings.ToLower(strings.TrimSpace(q.Get("kind")))

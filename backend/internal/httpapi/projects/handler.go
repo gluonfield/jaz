@@ -110,7 +110,7 @@ func (h *Handler) Folders(w http.ResponseWriter, r *http.Request) {
 		}
 		id := strings.TrimSpace(body.SpaceID)
 		if id == "" {
-			httpapi.WriteError(w, http.StatusBadRequest, errors.New("space_id is required"))
+			httpapi.WriteError(w, http.StatusBadRequest, errors.New("project ID is required"))
 			return
 		}
 		if err := h.projects.BindFolder(workspace, id, strings.TrimSpace(body.Path)); err != nil {

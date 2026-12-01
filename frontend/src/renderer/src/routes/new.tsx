@@ -9,34 +9,27 @@ import { NewSessionHome } from '@/components/home/NewSessionHome'
 import { NewThreadOptions } from '@/components/home/NewThreadOptions'
 import { ThreadModeSwitch } from '@/components/home/ThreadModeSwitch'
 import { ProjectPicker } from '@/components/home/ProjectPicker'
+import { useProjectWorkspace } from '@/components/home/useProjectWorkspace'
 import { CloudSpendBanner } from '@/components/session/CloudSpendBanner'
 import { deleteAttachmentDraft, saveAttachmentDraft } from '@/components/session/composerAttachmentDraftStore'
 import { fileAttachment } from '@/components/session/composerAttachmentTypes'
 import { useComposerDraft } from '@/components/session/useComposerDraft'
-import { LocalFolderPicker } from '@/components/session/LocalFolderPicker'
 import { AgentModelControls, useNewThreadControls } from '@/components/session/useNewThreadControls'
 import { FastModeOption } from '@/components/session/NativeModelOptions'
-import { TaskWorkspaceControl } from '@/components/session/TaskWorkspaceControl'
 import { useToast } from '@/components/ui/toast'
-import { ApiError } from '@/lib/api/client'
 import { missingEnvironmentSecrets, type EnvironmentUserSecret } from '@/lib/api/cloudEnvironments'
 import { useCloudMachinesQuery } from '@/lib/hooks/useCloudCatalogQueries'
 import { isSpendCapError } from '@/lib/api/cloudUsage'
 import { voiceAvailableQuery } from '@/lib/api/liveVoice'
 import { isMachineBridgeUnavailable, machineBridgeQuery, writableMachineGrant } from '@/lib/api/machineBridge'
-import { projectFoldersQuery, projectsQuery } from '@/lib/api/projects'
+import { projectsQuery } from '@/lib/api/projects'
 import { createSession } from '@/lib/api/sessions'
 import { acpAgentSupportsGoal } from '@/lib/agentRuntimes'
 import { isCloudViewerRole, useCloudCatalogScope, useCloudSession, useIsCloudOnly } from '@/lib/cloudSession'
 import { isLocalBackendUrl, useConnection } from '@/lib/connection'
 import { useIsMobile } from '@/lib/hooks/useIsMobile'
-import { useTaskWorkspace } from '@/lib/hooks/useTaskWorkspace'
 import { modelSuggestionLabel } from '@/lib/models'
-import {
-  NEW_SESSION_DIRECTORY_KEY,
-  NEW_SESSION_DRAFT_KEY,
-  type NewThreadPrompt,
-} from '@/lib/newSessionConfig'
+import { NEW_SESSION_DRAFT_KEY, type NewThreadPrompt } from '@/lib/newSessionConfig'
 import { invalidateSessionLists } from '@/lib/query/invalidate'
 import type { SendMessageOptions } from '@/lib/sendMessage'
 import { useGlobalVoice } from '@/lib/voice/VoiceProvider'
@@ -52,10 +45,6 @@ declare module '@tanstack/history' {
   interface HistoryState {
     startVoice?: boolean
   }
-}
-
-function storedString(key: string): string {
-  return localStorage.getItem(key) ?? ''
 }
 
 export const Route = createFileRoute('/new')({
@@ -117,35 +106,16 @@ function NewSessionPage() {
   const incomingPrompt = useLocation({ select: (loc) => loc.state.newThreadPrompt })
   const { setDraft } = useComposerDraft({ storageKey: NEW_SESSION_DRAFT_KEY })
   const { runtimeAvailable, runtime } = controls
-  // A chat outside any project runs in the folder last chosen here.
-  const [looseDirectory, setLooseDirectory] = useState(() => storedString(NEW_SESSION_DIRECTORY_KEY))
   // Canvas threads show a board instead of a transcript; fixed at creation.
   const [canvas, setCanvas] = useState(false)
-  const projectFolders = useQuery({ ...projectFoldersQuery(workspaceID), enabled: canRunHere })
-  const folder = spaceId ? projectFolders.data?.[spaceId] ?? '' : looseDirectory
-  const executionDirectory = targetIsCloud ? '' : folder
-  const workspace = useTaskWorkspace(executionDirectory)
-  const { source: directoryInfo, ready: workspaceReady, worktree } = workspace
-  const directoryIsGit = directoryInfo.data?.git === true
+  const workspace = useProjectWorkspace(workspaceID, targetIsCloud ? '' : spaceId, creating)
+  const { directory: executionDirectory, worktree } = workspace
   const needsBridge = cloud.active && !targetIsCloud && controls.usesCloudModel
   const grant = needsBridge ? writableMachineGrant(localDevice.data?.config.grants ?? [], executionDirectory) : undefined
   const bridgeReady = !needsBridge || Boolean(localDeviceID && localDevice.data?.connected && localDevice.data.config.allow_exec && grant)
   const bridgeHelp = localDevice.data?.config.allow_exec
-    ? 'Choose a folder with write access in Connected machines'
+    ? 'Set up a writable folder in Connected machines'
     : 'Enable execution in Connected machines to use a Cloud model here'
-  const folderReady = targetIsCloud || !spaceId || !projectFolders.isPending
-
-  useEffect(() => {
-    localStorage.setItem(NEW_SESSION_DIRECTORY_KEY, looseDirectory)
-  }, [looseDirectory])
-
-  // A directory from another backend won't exist here; drop it on a 4xx reject.
-  useEffect(() => {
-    const error = directoryInfo.error
-    if (!spaceId && !targetIsCloud && looseDirectory && error instanceof ApiError && error.status >= 400 && error.status < 500) {
-      setLooseDirectory('')
-    }
-  }, [spaceId, looseDirectory, directoryInfo.error, targetIsCloud])
 
   useEffect(() => {
     setRepos([])
@@ -155,7 +125,7 @@ function NewSessionPage() {
   const [sharingDevice, setSharingDevice] = useState<{ account: string; space: string }>()
   const sharedDevice = !targetIsCloud && selectedProject?.visibility !== undefined && selectedProject.visibility !== 'private'
   const personalSources = Boolean(sharedDevice && sharingDevice?.account === account && sharingDevice.space === spaceId)
-  const canStart = workspaceReady && bridgeReady && folderReady && (!sharedDevice || personalSources)
+  const canStart = workspace.ready && bridgeReady && (!sharedDevice || personalSources)
   const { environment, choices: environmentChoices, modal: environmentsModal } = useThreadEnvironment(
     cloud.active && !isViewer && cloud.capabilities.cloud_environments === true,
     chosen?.environmentId ?? search.environment,
@@ -194,12 +164,13 @@ function NewSessionPage() {
     setCreating(true)
     setSpendCapError(null)
     try {
-      const baseInput = controls.sessionConfig(
-        { directory: executionDirectory, worktree, canvas: !cloud.active && canvas },
-        text?.trim() || undefined,
-      )
       const input = {
-        ...baseInput,
+        ...controls.sessionConfig(text?.trim() || undefined),
+        ...(!targetIsCloud ? {
+          directory: executionDirectory,
+          worktree,
+          ...(!cloud.active && canvas ? { artifact_surface: 'canvas' as const } : {}),
+        } : {}),
         ...(spaceId ? { space_id: spaceId } : {}),
         ...(cloud.active ? {
           environment_id: targetIsCloud ? environment.requestId : undefined,
@@ -335,23 +306,7 @@ function NewSessionPage() {
         </>
       ) : (
         <>
-          <LocalFolderPicker
-            key={`${workspaceID}:${spaceId}`}
-            workspaceId={workspaceID}
-            spaceId={spaceId}
-            value={folder}
-            placement={controlPlacement}
-            disabled={creating || readOnly}
-            onChange={(path) => {
-              if (!spaceId) setLooseDirectory(path)
-            }}
-          />
-          {directoryIsGit || directoryInfo.isError ? (
-            <TaskWorkspaceControl worktree={workspace.choice} revision={directoryInfo.data?.revision} directory={executionDirectory} disabled={creating} onChange={workspace.setChoice} />
-          ) : null}
-          {directoryInfo.isError ? (
-            <button type="button" onClick={() => void directoryInfo.refetch()} className="px-2 text-[12px] text-danger">Retry project check</button>
-          ) : null}
+          {workspace.controls}
           <span className="flex-1" />
           {sharedDevice ? (
             <label className="flex items-center gap-1.5 px-2 text-[12px] text-ink-2">
@@ -389,7 +344,7 @@ function NewSessionPage() {
         optionsSlot={controls.fastMode ? <FastModeOption {...controls.fastMode} disabled={creating || readOnly} /> : null}
         draftStorageKey={NEW_SESSION_DRAFT_KEY}
         // Tokens freeze their absolute expansion at insert time, so re-picking
-        // the directory after tagging keeps old tags valid rather than rebasing
+        // the project after tagging keeps old tags valid rather than rebasing
         // them.
         fileRoot={cloud.active && !executionDirectory ? undefined : executionDirectory}
         onSend={handleStart}

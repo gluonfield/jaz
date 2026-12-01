@@ -19,7 +19,7 @@ export function useEnvironmentSetup() {
   return useMutation({
     mutationFn: async (environmentId?: string) => {
       const id = environmentId ?? (await createEnvironment(workspaceID)).id
-      const { model_profile_id, model, reasoning_effort } = controls.sessionConfig({ directory: '', worktree: false })
+      const { model_profile_id, model, reasoning_effort } = controls.sessionConfig()
       return openEnvironmentSetup(workspaceID, id, { model_profile_id, model, reasoning_effort })
     },
     onSuccess: (thread) => {

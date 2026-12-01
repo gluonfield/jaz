@@ -103,7 +103,7 @@ func NormalizeVisibility(raw string) (string, error) {
 	case storage.AppVisibilityTeam:
 		return storage.AppVisibilityTeam, nil
 	default:
-		return "", errors.New("visibility must be private, selected, space, or team (public links are disabled)")
+		return "", errors.New("invalid app access setting (public links are disabled)")
 	}
 }
 

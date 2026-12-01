@@ -23,7 +23,7 @@ import { keys } from '@/lib/query/keys'
 const VISIBILITY_OPTIONS: { id: AppVisibility; label: string; Icon: typeof Folder }[] = [
   { id: 'private', ...ACCESS.private },
   { id: 'selected', ...ACCESS.selected },
-  { id: 'space', label: 'Space', Icon: Folder },
+  { id: 'space', label: 'Project', Icon: Folder },
   { id: 'team', ...ACCESS.team },
 ]
 
@@ -44,7 +44,7 @@ export function AppShareModal({
   const [title, setTitle] = useState(app.title)
   const [description, setDescription] = useState(app.description ?? '')
   const [visibility, setVisibility] = useState<AppVisibility>(app.visibility)
-  const [spaceId, setSpaceId] = useState(app.space_id ?? '')
+  const [projectId, setProjectId] = useState(app.space_id ?? '')
   const [memberIds, setMemberIds] = useState<string[]>(app.members?.map((m) => m.user_id) ?? [])
 
   useEffect(() => {
@@ -52,11 +52,11 @@ export function AppShareModal({
     setTitle(app.title)
     setDescription(app.description ?? '')
     setVisibility(app.visibility)
-    setSpaceId(app.space_id ?? '')
+    setProjectId(app.space_id ?? '')
     setMemberIds(app.members?.map((m) => m.user_id) ?? [])
   }, [open, app])
 
-  const spaces = useQuery({ ...projectsQuery, enabled: open && isCloud })
+  const projects = useQuery({ ...projectsQuery, enabled: open && isCloud })
   const members = useQuery({ ...orgMembersQuery(), enabled: open && isCloud && visibility === 'selected' })
   // A board has no versions of its own and is not pinned to a board.
   const published = hasBundle(app)
@@ -68,7 +68,7 @@ export function AppShareModal({
         title: title.trim(),
         description: description.trim(),
         visibility: isCloud ? visibility : 'private',
-        space_id: isCloud && visibility === 'space' ? spaceId || null : null,
+        space_id: isCloud && visibility === 'space' ? projectId || null : null,
         member_user_ids: isCloud && visibility === 'selected' ? memberIds : undefined,
       }),
     onSuccess: () => {
@@ -109,7 +109,7 @@ export function AppShareModal({
               <Button
                 variant="primary"
                 size="md"
-                disabled={saveMutation.isPending || !title.trim() || (isCloud && visibility === 'space' && !spaceId)}
+                disabled={saveMutation.isPending || !title.trim() || (isCloud && visibility === 'space' && !projectId)}
                 onClick={() => saveMutation.mutate()}
               >
                 {saveMutation.isPending ? 'Saving…' : 'Save changes'}
@@ -155,14 +155,15 @@ export function AppShareModal({
 
             {visibility === 'space' ? (
               <select
-                value={spaceId}
+                aria-label="Project"
+                value={projectId}
                 disabled={app.can_edit === false}
-                onChange={(e) => setSpaceId(e.target.value)}
+                onChange={(e) => setProjectId(e.target.value)}
                 className="mt-2 w-full rounded-control border border-border bg-bg px-2.5 py-1.5 text-[12.5px] text-ink"
               >
-                <option value="">Select a Space…</option>
-                {(spaces.data ?? []).map((sp) => (
-                  <option key={sp.id} value={sp.id}>{sp.name}</option>
+                <option value="">Select a project…</option>
+                {(projects.data ?? []).map((project) => (
+                  <option key={project.id} value={project.id}>{project.name}</option>
                 ))}
               </select>
             ) : null}
