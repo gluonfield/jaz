@@ -1,51 +1,63 @@
 import { Bookmark, RefreshCw, Trash2 } from 'lucide-react'
-import { useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import { useSavedApp, type AppBundle } from '@/components/apps/useSavedApp'
-import { Button } from '@/components/ui/Button'
+import { ActionRow, focusFirstRow, MenuButton } from '@/components/ui/ActionMenu'
 import { IconButton } from '@/components/ui/IconButton'
-import { MenuRow, Popover } from '@/components/ui/Popover'
+import { Popover } from '@/components/ui/Popover'
 import type { JazApp } from '@/lib/api/apps'
 
-// Saves a thread's document or artifact as an app. Once saved it says so, and
-// opens a menu that updates the app or removes it. bundle is read at the click,
-// so the app gets what the reader shows then. compact is the icon alone.
-export function SaveAsApp({ threadId, sourceKey, bundle, compact = false, onSaved }: {
-  threadId?: string
-  sourceKey: string
-  bundle: () => AppBundle
-  compact?: boolean
-  onSaved?: (app: JazApp) => void
-}) {
-  const saved = useSavedApp(threadId, sourceKey, onSaved)
-  const [open, setOpen] = useState(false)
-  const isSaved = Boolean(saved.app)
-  const label = isSaved ? 'Saved as app' : 'Save as app'
-  const icon = <Bookmark size={compact ? 14 : 12} fill={isSaved ? 'currentColor' : 'none'} aria-hidden />
-  const control = {
-    disabled: saved.pending,
-    'aria-haspopup': isSaved ? 'menu' as const : undefined,
-    'aria-expanded': isSaved ? open : undefined,
-    onClick: () => (isSaved ? setOpen((value) => !value) : saved.save(bundle())),
-  }
+// A thread's document or artifact as an app. bundle is read when it is saved,
+// so the app gets what is shown then.
+export type AppSource = { sourceKey: string; bundle: () => AppBundle }
+
+// The rows that save a source as an app, or say it is one and update or remove it.
+function SavedAppRows({ saved, bundle, onClose }: { saved: ReturnType<typeof useSavedApp>; bundle: () => AppBundle; onClose: () => void }) {
+  const save = () => saved.save(bundle())
+  if (!saved.app) return <ActionRow action={{ label: 'Save as app', icon: Bookmark, disabled: saved.pending, onSelect: save }} onClose={onClose} />
   return (
-    <Popover open={open && isSaved} onClose={() => setOpen(false)} placement="below" align="end" trigger={compact ? (
-      <IconButton size="sm" aria-label={label} title={label} className={isSaved ? 'text-ink' : ''} {...control}>{icon}</IconButton>
-    ) : (
-      <Button size="sm" variant="ghost" {...control}>{icon}{label}</Button>
-    )}>
-      <div role="menu" aria-label={label}>
-        <MenuRow role="menuitem" autoFocus onClick={() => {
-          setOpen(false)
-          saved.save(bundle())
-        }}>
-          <span className="flex items-center gap-2"><RefreshCw size={15} aria-hidden />Update app</span>
-        </MenuRow>
-        <MenuRow role="menuitem" onClick={() => {
-          setOpen(false)
-          saved.remove()
-        }}>
-          <span className="flex items-center gap-2"><Trash2 size={15} aria-hidden />Remove from Apps</span>
-        </MenuRow>
+    <div role="group" aria-label="Saved as app">
+      <p aria-hidden className="flex h-7 items-center gap-2 px-2.5 text-[12px] text-ink-3">
+        <Bookmark size={13} fill="currentColor" className="shrink-0" />Saved as app
+      </p>
+      <ActionRow action={{ label: 'Update app', icon: RefreshCw, disabled: saved.pending, onSelect: save }} onClose={onClose} />
+      <ActionRow action={{ label: 'Remove from Apps', icon: Trash2, danger: true, disabled: saved.pending, onSelect: saved.remove }} onClose={onClose} />
+    </div>
+  )
+}
+
+// A panel's "…" menu, whose last rows save what the panel shows as an app.
+export function SaveAsAppMenu({ label, threadId, source, children }: { label: string; threadId?: string; source: AppSource; children?: (close: () => void) => ReactNode }) {
+  const saved = useSavedApp(threadId, source.sourceKey)
+  return (
+    <MenuButton label={label}>
+      {(close) => (
+        <>
+          {children?.(close)}
+          <div role="none" className={children ? 'mt-1 border-t border-border/60 pt-1' : undefined}>
+            <SavedAppRows saved={saved} bundle={source.bundle} onClose={close} />
+          </div>
+        </>
+      )}
+    </MenuButton>
+  )
+}
+
+// A bookmark that saves an artifact shown in a thread as an app. Once saved it
+// is filled, and opens the rows that update or remove the app.
+export function SaveAsApp({ threadId, source, onSaved }: { threadId?: string; source: AppSource; onSaved?: (app: JazApp) => void }) {
+  const saved = useSavedApp(threadId, source.sourceKey, onSaved)
+  const [open, setOpen] = useState(false)
+  const label = saved.app ? 'Saved as app' : 'Save as app'
+  return (
+    <Popover open={open && Boolean(saved.app)} onClose={() => setOpen(false)} placement="below" align="end" trigger={
+      <IconButton size="sm" aria-label={label} title={label} className={saved.app ? 'text-ink' : ''} disabled={saved.pending}
+        aria-haspopup={saved.app ? 'menu' : undefined} aria-expanded={saved.app ? open : undefined}
+        onClick={() => (saved.app ? setOpen((value) => !value) : saved.save(source.bundle()))}>
+        <Bookmark size={14} fill={saved.app ? 'currentColor' : 'none'} aria-hidden />
+      </IconButton>
+    }>
+      <div role="menu" aria-label={label} ref={focusFirstRow}>
+        <SavedAppRows saved={saved} bundle={source.bundle} onClose={() => setOpen(false)} />
       </div>
     </Popover>
   )

@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { FileText, LoaderCircle, X } from 'lucide-react'
 import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
-import { SaveAsApp } from '@/components/apps/SaveAsApp'
+import type { AppSource } from '@/components/apps/SaveAsApp'
 import { HighlightedCodeLine, useSyntaxHighlightedLines } from '@/components/session/HighlightedCode'
 import { DocumentEditor, DocumentHeader, isEditableDocument } from '@/components/document/DocumentEditor'
 import { FileReaderLinkProvider, RenderedMarkdown } from '@/components/session/MessageMarkdown'
@@ -67,15 +67,16 @@ export const FileReaderPanel = memo(function FileReaderPanel({
   const [draft, setDraft] = useState(filePath)
   const [inputError, setInputError] = useState('')
   const content = file.data?.binary ? undefined : file.data?.content
-  const saveAsApp = file.data && content !== undefined && (markdown || /\.(html?|svg)$/i.test(filePath)) ? (
-    <SaveAsApp threadId={sessionId} sourceKey={file.data.path} bundle={() => ({
+  const app: AppSource | undefined = file.data && content !== undefined && (markdown || /\.(html?|svg)$/i.test(filePath)) ? {
+    sourceKey: file.data.path,
+    bundle: () => ({
       title: markdown ? markdownDocumentTitle(content, filePath) : (filePath.split(/[\\/]/).at(-1) ?? 'App'),
       kind: markdown ? 'document' : 'artifact',
       entry: markdown ? 'index.md' : filePath.toLowerCase().endsWith('.svg') ? 'index.svg' : 'index.html',
       markdown: markdown ? content : undefined,
       html: markdown ? undefined : content,
-    })} />
-  ) : null
+    }),
+  } : undefined
 
   useEffect(() => {
     setDraft(filePath)
@@ -99,8 +100,7 @@ export const FileReaderPanel = memo(function FileReaderPanel({
     <div className="flex h-full min-h-0 flex-col">
       {markdown ? (
         <DocumentHeader title={markdownDocumentTitle(file.data?.content ?? '', filePath)} onClose={onClose}>
-          {saveAsApp}
-          <FileActions sessionId={sessionId} cloudRunId={runId} path={filePath} />
+          <FileActions sessionId={sessionId} cloudRunId={runId} path={filePath} app={app} />
         </DocumentHeader>
       ) : <form
         onSubmit={(event) => {
@@ -117,8 +117,7 @@ export const FileReaderPanel = memo(function FileReaderPanel({
           spellCheck={false}
           className="min-w-0 flex-1 bg-transparent font-mono text-[12px] text-ink outline-none placeholder:text-ink-3"
         />
-        {saveAsApp}
-        {filePath ? <FileActions sessionId={sessionId} cloudRunId={runId} path={filePath} /> : null}
+        {filePath ? <FileActions sessionId={sessionId} cloudRunId={runId} path={filePath} app={app} /> : null}
         <IconButton size="sm" aria-label="Close file" onClick={onClose}><X size={16} /></IconButton>
       </form>}
       {inputError ? (

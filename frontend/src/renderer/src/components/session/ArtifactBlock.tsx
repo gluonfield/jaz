@@ -49,7 +49,7 @@ export const ArtifactBlock = memo(function ArtifactBlock({ artifact, args, resul
       {canPublish ? (
         <div className="flex h-8 items-center gap-0.5">
           <span className="min-w-0 flex-1 truncate text-[12.5px] text-ink-3">{input.title}</span>
-          <SaveAsApp compact threadId={files?.sessionId} sourceKey={artifactSourceKey(input)} bundle={() => ({ title: input.title, kind: 'artifact', html: input.code })} onSaved={panel?.openPublishedApp} />
+          <SaveAsApp threadId={files?.sessionId} source={{ sourceKey: artifactSourceKey(input), bundle: () => ({ title: input.title, kind: 'artifact', html: input.code }) }} onSaved={panel?.openPublishedApp} />
           {panel ? (
             <IconButton size="sm" aria-label="Open in side panel" title="Open in side panel" onClick={() => panel.openArtifact(input)}>
               <PanelRight size={14} />

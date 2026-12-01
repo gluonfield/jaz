@@ -1,27 +1,29 @@
 import { useQuery } from '@tanstack/react-query'
-import { ChevronDown, Copy, Download, FolderOpen } from 'lucide-react'
-import { useState } from 'react'
-import { IconButton } from '@/components/ui/IconButton'
-import { MenuRow, Popover } from '@/components/ui/Popover'
+import { Copy, Download, FolderOpen } from 'lucide-react'
+import { SaveAsAppMenu, type AppSource } from '@/components/apps/SaveAsApp'
+import { ActionRow, MenuButton } from '@/components/ui/ActionMenu'
 import { useToast } from '@/components/ui/toast'
 import { apiBaseUrl } from '@/lib/api/client'
 import { effectiveCloudRunId, sessionFileDownloadUrl } from '@/lib/api/sessions'
 import { writeClipboard } from '@/lib/clipboard'
 
-export function CopyPathMenuRow({ path, onClose, autoFocus }: { path: string; onClose: () => void; autoFocus?: boolean }) {
+export function CopyPathMenuRow({ path, onClose }: { path: string; onClose: () => void }) {
   const toast = useToast()
-  return <MenuRow role="menuitem" autoFocus={autoFocus} onClick={async () => {
-    onClose()
+  return <ActionRow onClose={onClose} action={{ label: 'Copy path', icon: Copy, onSelect: async () => {
     if (await writeClipboard(path)) toast('Path copied')
     else toast('Could not copy path', 'danger')
-  }}>
-    <span className="flex items-center gap-2"><Copy size={15} aria-hidden />Copy path</span>
-  </MenuRow>
+  } }} />
 }
 
-export function FileActions({ sessionId, cloudRunId, path, beforeDownload }: { sessionId: string; cloudRunId?: string; path: string; beforeDownload?: () => Promise<boolean> }) {
+// A file's "…" menu. A file that can be an app saves as one from it too.
+export function FileActions({ sessionId, cloudRunId, path, beforeDownload, app }: {
+  sessionId: string
+  cloudRunId?: string
+  path: string
+  beforeDownload?: () => Promise<boolean>
+  app?: AppSource
+}) {
   const toast = useToast()
-  const [open, setOpen] = useState(false)
   const backendUrl = apiBaseUrl()
   const runId = effectiveCloudRunId(sessionId, cloudRunId)
   const href = sessionFileDownloadUrl(sessionId, path, runId)
@@ -33,30 +35,22 @@ export function FileActions({ sessionId, cloudRunId, path, beforeDownload }: { s
     retry: false,
   })
   const download = async () => {
-    setOpen(false)
     if (beforeDownload && !await beforeDownload()) return
     const link = document.createElement('a')
     link.href = href
     link.download = ''
     link.click()
   }
-  return <Popover open={open} onClose={() => setOpen(false)} placement="below" align="end"
-    trigger={<IconButton size="sm" aria-label="File actions" title="File actions" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
-      <ChevronDown size={15} />
-    </IconButton>}>
-    <div role="menu" aria-label="File actions">
-      <CopyPathMenuRow path={path} onClose={() => setOpen(false)} autoFocus />
-      {canReveal && (
-        <MenuRow role="menuitem" onClick={() => {
-          setOpen(false)
-          void window.jaz?.fileActions.reveal(backendUrl, sessionId, path).catch((error: Error) => toast(error.message, 'danger'))
-        }}>
-          <span className="flex items-center gap-2"><FolderOpen size={15} aria-hidden />Open folder</span>
-        </MenuRow>
-      )}
-      <MenuRow role="menuitem" onClick={() => void download()}>
-        <span className="flex items-center gap-2"><Download size={15} aria-hidden />Download file</span>
-      </MenuRow>
-    </div>
-  </Popover>
+  const rows = (close: () => void) => (
+    <>
+      <CopyPathMenuRow path={path} onClose={close} />
+      {canReveal ? <ActionRow onClose={close} action={{ label: 'Open folder', icon: FolderOpen, onSelect: () => {
+        void window.jaz?.fileActions.reveal(backendUrl, sessionId, path).catch((error: Error) => toast(error.message, 'danger'))
+      } }} /> : null}
+      <ActionRow onClose={close} action={{ label: 'Download file', icon: Download, onSelect: () => void download() }} />
+    </>
+  )
+  return app
+    ? <SaveAsAppMenu label="File actions" threadId={sessionId} source={app}>{rows}</SaveAsAppMenu>
+    : <MenuButton label="File actions">{rows}</MenuButton>
 }

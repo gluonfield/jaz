@@ -1,17 +1,20 @@
 import { type LucideIcon, MoreHorizontal } from 'lucide-react'
-import { useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import { IconButton } from '@/components/ui/IconButton'
 import { MenuRow, Popover } from '@/components/ui/Popover'
 
 // `danger` actions destroy something; the menu keeps them last, apart from the rest.
-export type MenuAction = { label: string; icon?: LucideIcon; danger?: boolean; onSelect: () => void }
+export type MenuAction = { label: string; icon?: LucideIcon; danger?: boolean; disabled?: boolean; onSelect: () => void }
 
-// A "…" button opening a menu of actions, named for what the actions act on.
-export function ActionMenu({ label, actions, className }: { label: string; actions: MenuAction[]; className?: string }) {
-  const [open, setOpen] = useState(false)
-  const row = ({ label, icon: Icon, danger, onSelect }: MenuAction) => (
-    <MenuRow key={label} role="menuitem" onClick={() => {
-      setOpen(false)
+// Opening a menu puts the keyboard on its first row.
+export function focusFirstRow(menu: HTMLElement | null) {
+  menu?.querySelector<HTMLElement>('[role="menuitem"]:enabled')?.focus()
+}
+
+export function ActionRow({ action: { label, icon: Icon, danger, disabled, onSelect }, onClose }: { action: MenuAction; onClose: () => void }) {
+  return (
+    <MenuRow role="menuitem" disabled={disabled} onClick={() => {
+      onClose()
       onSelect()
     }}>
       <span className={`flex items-center gap-2 ${danger ? 'text-danger' : ''}`}>
@@ -20,22 +23,39 @@ export function ActionMenu({ label, actions, className }: { label: string; actio
       </span>
     </MenuRow>
   )
-  const safe = actions.filter((action) => !action.danger)
-  const danger = actions.filter((action) => action.danger)
+}
+
+// A "…" button opening a menu named for what it acts on. Its rows are given
+// the way to close it.
+export function MenuButton({ label, className, children }: { label: string; className?: string; children: (close: () => void) => ReactNode }) {
+  const [open, setOpen] = useState(false)
+  const close = () => setOpen(false)
   return (
-    <Popover open={open} onClose={() => setOpen(false)} placement="below" align="end" trigger={
-      <IconButton size="sm" aria-label={label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((value) => !value)} className={className}>
+    <Popover open={open} onClose={close} placement="below" align="end" trigger={
+      <IconButton size="sm" aria-label={label} title={label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((value) => !value)} className={className}>
         <MoreHorizontal size={15} />
       </IconButton>
     }>
-      <div role="menu" aria-label={label}>
-        {safe.map(row)}
-        {danger.length ? (
-          <div role="none" className={safe.length ? 'mt-1 border-t border-border/60 pt-1' : undefined}>
-            {danger.map(row)}
-          </div>
-        ) : null}
-      </div>
+      <div role="menu" aria-label={label} ref={focusFirstRow}>{children(close)}</div>
     </Popover>
+  )
+}
+
+export function ActionMenu({ label, actions, className }: { label: string; actions: MenuAction[]; className?: string }) {
+  const safe = actions.filter((action) => !action.danger)
+  const danger = actions.filter((action) => action.danger)
+  return (
+    <MenuButton label={label} className={className}>
+      {(close) => (
+        <>
+          {safe.map((action) => <ActionRow key={action.label} action={action} onClose={close} />)}
+          {danger.length ? (
+            <div role="none" className={safe.length ? 'mt-1 border-t border-border/60 pt-1' : undefined}>
+              {danger.map((action) => <ActionRow key={action.label} action={action} onClose={close} />)}
+            </div>
+          ) : null}
+        </>
+      )}
+    </MenuButton>
   )
 }

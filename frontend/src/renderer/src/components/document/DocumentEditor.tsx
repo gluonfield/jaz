@@ -4,7 +4,6 @@ import type { EditorView } from '@tiptap/pm/view'
 import { EditorContent, ReactNodeViewRenderer, useEditor } from '@tiptap/react'
 import { FileText, X } from 'lucide-react'
 import { useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { SaveAsApp } from '@/components/apps/SaveAsApp'
 import { FileReaderLinkProvider, usePreviewLink } from '@/components/session/MessageMarkdown'
 import { SidePanelCloseGuard } from '@/components/session/SidePanelState'
 import { FileActions } from '@/components/session/FileActions'
@@ -166,12 +165,14 @@ export function DocumentEditor({
             {state === 'failed' ? <Button size="sm" variant="ghost" onClick={() => void save()}>Retry</Button> : null}
           </>
         )}
-        <SaveAsApp threadId={sessionId} sourceKey={file.path} bundle={() => {
-          const source = file.content ?? ''
-          const markdown = editor ? savedMarkdown(editor, source) : source
-          return { title: markdownDocumentTitle(markdown, path), kind: 'document', entry: 'index.md', markdown }
+        <FileActions sessionId={sessionId} cloudRunId={runId} path={file.path} beforeDownload={readOnly ? undefined : async () => !(await unsaved())} app={{
+          sourceKey: file.path,
+          bundle: () => {
+            const source = file.content ?? ''
+            const markdown = editor ? savedMarkdown(editor, source) : source
+            return { title: markdownDocumentTitle(markdown, path), kind: 'document', entry: 'index.md', markdown }
+          },
         }} />
-        <FileActions sessionId={sessionId} cloudRunId={runId} path={file.path} beforeDownload={readOnly ? undefined : async () => !(await unsaved())} />
       </DocumentHeader>
       {state === 'conflict' ? (
         <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border bg-surface px-3 py-2">
