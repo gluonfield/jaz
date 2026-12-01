@@ -110,6 +110,7 @@ type StreamView struct {
 type jobState struct {
 	Job
 
+	noInteractiveReply     bool
 	mu                     sync.RWMutex
 	sendMu                 sync.Mutex
 	turnMu                 sync.Mutex
@@ -157,6 +158,7 @@ type activeTurn struct {
 	promptHandoff         chan struct{}
 	promptCalls           int
 	promptFailure         *sessionFailure
+	interactiveErr        error
 	failureStopReason     string
 	allowSilence          bool
 	grokInterjections     map[string]*grokInterjection
@@ -221,7 +223,10 @@ func jobFromSession(session storage.Session, agentName, acpSessionID, cwd, state
 }
 
 func newIdleJob(session storage.Session, agentName, acpSessionID, cwd string, modes ModeState) *jobState {
-	job := &jobState{Job: jobFromSession(session, agentName, acpSessionID, cwd, StateIdle)}
+	job := &jobState{
+		Job:                jobFromSession(session, agentName, acpSessionID, cwd, StateIdle),
+		noInteractiveReply: session.SourceType == storage.SourceCloudLocalExec,
+	}
 	now := time.Now().UTC()
 	job.Modes = modes
 	job.UpdatedAt = now

@@ -114,6 +114,9 @@ func (m *Manager) completePromptCall(done chan struct{}, job *jobState, stopReas
 	if cancelRequested {
 		state = StateCancelled
 		stopReason = turn.cancelReason
+	} else if turn.interactiveErr != nil {
+		state = StateFailed
+		errMessage = turn.interactiveErr.Error()
 	} else if stopReason == StopReasonCancelled {
 		state = StateCancelled
 	}
@@ -214,6 +217,9 @@ func (m *Manager) failPromptCall(done chan struct{}, job *jobState, err error) {
 	if turn == nil || turn.done != done || turn.promptCalls == 0 {
 		job.mu.Unlock()
 		return
+	}
+	if turn.interactiveErr != nil {
+		err = turn.interactiveErr
 	}
 	if shouldCompleteClosedGrokPrompt(job, turn, err) {
 		stopReason := turn.grokStopReason

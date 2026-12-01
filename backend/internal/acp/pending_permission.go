@@ -2,6 +2,7 @@ package acp
 
 import (
 	"context"
+	"errors"
 	"slices"
 
 	"github.com/wins/jaz/backend/internal/sessionevents"
@@ -23,7 +24,24 @@ type pendingPermission struct {
 
 type answerPreparer func(map[string]InteractiveAnswerValue) (map[string]InteractiveAnswerValue, error)
 
+var errCloudLocalInteraction = errors.New("Interactive approvals and questions are unavailable in Cloud threads running on This machine. Start a Local thread to answer them.")
+
+func (j *jobState) refuseUnavailableInteraction() bool {
+	if !j.noInteractiveReply {
+		return false
+	}
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if j.turn != nil {
+		j.turn.interactiveErr = errCloudLocalInteraction
+	}
+	return true
+}
+
 func (m *Manager) awaitPermissionAnswer(ctx context.Context, job *jobState, permission sessionevents.ACPPermission, prepare answerPreparer) permissionAnswer {
+	if job.refuseUnavailableInteraction() {
+		return permissionAnswer{}
+	}
 	job.mu.RLock()
 	permission.SessionID = job.ID
 	if job.turn != nil {
