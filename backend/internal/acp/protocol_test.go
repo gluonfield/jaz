@@ -821,13 +821,18 @@ func TestSessionInfoUpdatePublishesAndPersistsTitle(t *testing.T) {
 		t.Fatalf("response = %s", raw)
 	}
 
-	select {
-	case event := <-sub:
-		if event.Type != "acp" || event.ACP == nil || event.ACP.Title != "Derived ACP title" {
-			t.Fatalf("unexpected event %#v", event)
+	for _, kind := range []string{sessionevents.TypeSession, "acp"} {
+		select {
+		case event := <-sub:
+			if event.Type != kind || event.SessionID != session.ID {
+				t.Fatalf("unexpected event %#v", event)
+			}
+			if kind == "acp" && (event.ACP == nil || event.ACP.Title != "Derived ACP title") {
+				t.Fatalf("unexpected title event %#v", event)
+			}
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
 		}
-	case <-ctx.Done():
-		t.Fatal(ctx.Err())
 	}
 	loaded, err := store.LoadSession(session.ID)
 	if err != nil {
