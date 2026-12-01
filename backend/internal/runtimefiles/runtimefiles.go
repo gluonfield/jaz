@@ -17,7 +17,9 @@ type Layout struct {
 	Workspaces       string
 	DefaultWorkspace string
 	// Bots holds each bot's own permanent directory, named after its id.
-	Bots       string
+	Bots string
+	// Projects holds each Local project's record, instructions, memory and files.
+	Projects   string
 	UserSkills string
 	// Plugins holds installed plugins: folders of skills and the views they show.
 	Plugins           string
@@ -41,6 +43,7 @@ func New(root string) Layout {
 		Workspaces:        filepath.Join(root, "workspaces"),
 		DefaultWorkspace:  filepath.Join(root, "workspaces", "default"),
 		Bots:              filepath.Join(root, "bots"),
+		Projects:          filepath.Join(root, "projects"),
 		UserSkills:        filepath.Join(root, "skills"),
 		Plugins:           filepath.Join(root, "plugins"),
 		Automations:       filepath.Join(root, "automations"),

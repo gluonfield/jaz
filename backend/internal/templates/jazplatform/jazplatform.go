@@ -39,16 +39,24 @@ type RuntimePaths struct {
 }
 
 type CloudInstructions struct {
-	HasOrg      bool
-	OrgAgents   string
-	HasSpace    bool
-	SpaceAgents string
+	HasOrg    bool
+	OrgAgents string
+}
+
+// ProjectData is the Jaz Project a thread belongs to. Its files stay out of
+// the prompt so it remains cacheable; agents reach them through tools.
+// MemoryPath is set only where agents edit project memory as a file.
+type ProjectData struct {
+	Instructions string
+	Memory       string
+	MemoryPath   string
 }
 
 type Data struct {
 	Agents          string
 	AgentNames      []string
 	Cloud           *CloudInstructions
+	Project         *ProjectData
 	Date            string
 	Time            string
 	Timezone        string

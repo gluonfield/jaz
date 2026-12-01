@@ -25,7 +25,7 @@ import {
   resolveBackendUrl,
   secureBackendConnection,
 } from './client'
-import { updateThreadUserState } from './cloudSpaces'
+import { updateThreadUserState } from './threadUserState'
 import { markThreadSeen } from './feed'
 import {
   cloudRunFileBytes,
@@ -387,46 +387,14 @@ function usageTimezone(): string {
   }
 }
 
-export interface Project {
-  name: string
-  path: string
-  git: boolean
-}
-
 export interface FilesystemDir {
   name: string
   path: string
   git: boolean
 }
 
-export const projectsQuery = queryOptions({
-  queryKey: keys.projects,
-  queryFn: async () => {
-    const data = await get<{ projects: Project[] | null }>('/v1/projects')
-    return data.projects ?? []
-  },
-})
-
-export function addProject(path: string): Promise<Project> {
-  return post<Project>('/v1/projects', { path })
-}
-
 export function createFilesystemDir(parent: string, name: string): Promise<{ path: string }> {
   return post<{ path: string }>('/v1/filesystem/dirs', { parent, name })
-}
-
-export function deleteProject(path: string): Promise<Project[]> {
-  return del<{ projects: Project[] | null }>(`/v1/projects?path=${encodeURIComponent(path)}`).then(
-    (data) => data.projects ?? [],
-  )
-}
-
-export function renameProject(path: string, name: string): Promise<Project[]> {
-  return patch<{ projects: Project[] | null }>('/v1/projects', { path, name }).then((data) => data.projects ?? [])
-}
-
-export function reorderProjects(paths: string[]): Promise<Project[]> {
-  return put<{ projects: Project[] | null }>('/v1/projects/order', { paths }).then((data) => data.projects ?? [])
 }
 
 export function listFilesystemDirs(

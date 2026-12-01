@@ -12,6 +12,8 @@ import (
 
 	"github.com/wins/jaz/backend/internal/acp"
 	sessionsapi "github.com/wins/jaz/backend/internal/httpapi/sessions"
+	"github.com/wins/jaz/backend/internal/projects"
+	"github.com/wins/jaz/backend/internal/runtimefiles"
 	"github.com/wins/jaz/backend/internal/storage"
 	jsonstore "github.com/wins/jaz/backend/internal/storage/json"
 	sqlitestore "github.com/wins/jaz/backend/internal/storage/sqlite"
@@ -30,7 +32,7 @@ func TestCreateACPSessionUsesTitleForInitialSlug(t *testing.T) {
 	req.Header.Set("Content-Type", "application/json")
 	res := httptest.NewRecorder()
 
-	(&Server{Store: store, ACP: manager}).Handler().ServeHTTP(res, req)
+	(&Server{Store: store, ACP: manager, Projects: projects.New(runtimefiles.New(t.TempDir()), store)}).Handler().ServeHTTP(res, req)
 
 	if res.Code != http.StatusOK {
 		t.Fatalf("status = %d, body = %s", res.Code, res.Body.String())
@@ -65,7 +67,7 @@ func TestProjectlessChatsKeepSeparateFilesAfterRestart(t *testing.T) {
 	}
 	manager := acp.NewManager(store, cfg, nil)
 	t.Cleanup(manager.Close)
-	handler := (&Server{Store: store, ACP: manager, Root: root, Workspace: cfg.Workspace}).Handler()
+	handler := (&Server{Store: store, ACP: manager, Projects: projects.New(runtimefiles.New(t.TempDir()), store), Root: root, Workspace: cfg.Workspace}).Handler()
 	var sessions []storage.Session
 	contents := []string{"first chat", "second chat"}
 	for i, body := range []string{`{"agent":"fake"}`, `{"agent":"fake","directory":"  "}`} {
@@ -140,7 +142,7 @@ func TestNewThreadOpensWhileAgentStarts(t *testing.T) {
 		Agents:    map[string]acp.AgentConfig{acp.AgentClaude: silentAgent},
 	}, nil)
 	t.Cleanup(manager.Close)
-	handler := (&Server{Store: store, ACP: manager, Routes: Routes{{
+	handler := (&Server{Store: store, ACP: manager, Projects: projects.New(runtimefiles.New(t.TempDir()), store), Routes: Routes{{
 		Pattern: "GET /v1/sessions/{session}/messages",
 		Handler: sessionsapi.NewMessagesHandler(transcript.NewService(store, manager)),
 	}}}).Handler()
@@ -190,7 +192,7 @@ func TestCreateACPSessionFixesTheArtifactSurface(t *testing.T) {
 		body := `{"runtime":"acp","agent":"claude","artifact_surface":"` + surface + `"}`
 		req := httptest.NewRequest(http.MethodPost, "/v1/sessions", strings.NewReader(body))
 		res := httptest.NewRecorder()
-		(&Server{Store: store, ACP: manager}).Handler().ServeHTTP(res, req)
+		(&Server{Store: store, ACP: manager, Projects: projects.New(runtimefiles.New(t.TempDir()), store)}).Handler().ServeHTTP(res, req)
 		return res
 	}
 
@@ -212,7 +214,7 @@ func TestCloudNativeThreadRequiresCanonicalCloudAndMatchingWorkspace(t *testing.
 	manager := acp.NewManager(store, acp.Config{Root: root, Agents: acp.BuiltinAgents()}, nil)
 	defer manager.Close()
 	cloud := &switchableCloudBridge{active: "workspace-a"}
-	handler := (&Server{Root: root, Store: store, ACP: manager, Cloud: cloud}).Handler()
+	handler := (&Server{Root: root, Store: store, ACP: manager, Projects: projects.New(runtimefiles.New(t.TempDir()), store), Cloud: cloud}).Handler()
 	create := func(workspaceID, body string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(http.MethodPost, "/v1/sessions", strings.NewReader(body))
 		req.Header.Set("X-Jaz-Cloud-Workspace", workspaceID)
@@ -235,5 +237,38 @@ func TestCloudNativeThreadRequiresCanonicalCloudAndMatchingWorkspace(t *testing.
 	const mixed = `{"agent":"codex","backend":"cloud","cloud_credential_profile_id":"acp:codex"}`
 	if rec := create("workspace-b", mixed); rec.Code != http.StatusBadRequest {
 		t.Fatalf("mixed launch returned %d: %s", rec.Code, rec.Body)
+	}
+}
+
+func TestCreateLocalChatRunsInItsProject(t *testing.T) {
+	store, err := jsonstore.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := projects.New(runtimefiles.New(t.TempDir()), store)
+	project, err := service.Create(projects.Project{Name: "Pumps"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	folder := t.TempDir()
+	if err := service.BindFolder(storage.LocalWorkspaceID, project.ID, folder); err != nil {
+		t.Fatal(err)
+	}
+	manager := &fakeACPManager{spawnStore: store}
+	handler := (&Server{Store: store, ACP: manager, Projects: service}).Handler()
+	create := func(body string) int {
+		res := httptest.NewRecorder()
+		handler.ServeHTTP(res, httptest.NewRequest(http.MethodPost, "/v1/sessions", strings.NewReader(body)))
+		return res.Code
+	}
+
+	if code := create(`{"agent":"claude","space_id":"` + project.ID + `"}`); code != http.StatusOK || manager.created.Directory != folder || manager.created.SpaceID != project.ID {
+		t.Fatalf("project chat = %d in %q filed %q", code, manager.created.Directory, manager.created.SpaceID)
+	}
+	if code := create(`{"agent":"claude","directory":"` + folder + `"}`); code != http.StatusOK || manager.created.SpaceID != project.ID {
+		t.Fatalf("chat in the project folder = %d filed %q", code, manager.created.SpaceID)
+	}
+	if code := create(`{"agent":"claude","space_id":"prj_0000000000000000"}`); code != http.StatusBadRequest {
+		t.Fatalf("chat in a missing project = %d, want 400", code)
 	}
 }

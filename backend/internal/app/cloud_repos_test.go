@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/wins/jaz/backend/internal/cloudsync"
-	"github.com/wins/jaz/backend/internal/server"
 	sqlitestore "github.com/wins/jaz/backend/internal/storage/sqlite"
 )
 
@@ -77,7 +76,7 @@ func TestDesktopCloudMultiRepoRoutes(t *testing.T) {
 	if _, err := cloud.Connect(t.Context(), cloudsync.ConnectRequest{URL: upstream.URL, Token: "test-token"}); err != nil {
 		t.Fatal(err)
 	}
-	handler := (&server.Server{Store: store, Cloud: cloud, Routes: appendCloudRoutes(nil, cloud, nil), AuthKey: "local-key"}).Handler()
+	handler := cloudHandler(store, cloud)
 
 	for _, tc := range []struct {
 		method, path, body, want string

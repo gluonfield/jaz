@@ -4,12 +4,12 @@ import { EnvironmentsModal } from '@/components/environments/EnvironmentsModal'
 import { useEnvironmentSetup } from '@/components/environments/useEnvironmentSetup'
 import type { EnvironmentChoices } from '@/components/home/ExecutionLocationPicker'
 import { environmentsQuery } from '@/lib/api/cloudEnvironments'
-import type { CloudSpace } from '@/lib/api/cloudSpaces'
+import type { Project } from '@/lib/api/projects'
 import { resolveThreadEnvironment, startableEnvironments } from '@/lib/cloudEnvironments'
 
 // The environment a new Cloud thread will start in, with the Work in picker's
 // choices for changing it. `choices` is absent where environments are not offered.
-export function useThreadEnvironment(available: boolean, chosenId: string | undefined, space?: CloudSpace) {
+export function useThreadEnvironment(available: boolean, chosenId: string | undefined, space?: Project) {
   const environments = useQuery({ ...environmentsQuery, enabled: available }).data ?? []
   const setup = useEnvironmentSetup()
   const [managing, setManaging] = useState(false)

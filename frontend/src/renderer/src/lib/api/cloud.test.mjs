@@ -193,14 +193,11 @@ test('Spaces, Thread User State, Instructions body_md + 409 conflict, RBAC, and 
       })
     }
     if (parsed.pathname === '/v1/spaces' && (init?.method || 'GET') === 'GET') {
-      return Response.json({ spaces: [{ id: 'spc_1', name: 'Engineering', member_count: 4 }] })
+      const archived = parsed.searchParams.get('archived') === 'true'
+      return Response.json({ spaces: [archived ? { id: 'spc_0', name: 'Old', archived } : { id: 'spc_1', name: 'Engineering', member_count: 4 }] })
     }
     if (parsed.pathname === '/v1/spaces' && init?.method === 'POST') {
       return Response.json({ id: 'spc_2', name: body.name })
-    }
-    if (parsed.pathname === '/v1/spaces/spc_2/members' && init?.method === 'POST') {
-      expect(body).toEqual({ email: 'teammate@acme.example', role: 'admin' })
-      return Response.json({ ok: true, space_id: 'spc_2', user_id: 'usr_2', email: body.email, role: body.role })
     }
     if (parsed.pathname === '/v1/threads/thr_1/user-state' && init?.method === 'PUT') {
       expect(body).toEqual({ personal_sources_enabled: true })
@@ -269,14 +266,9 @@ test('Spaces, Thread User State, Instructions body_md + 409 conflict, RBAC, and 
   expect(api.canEditCloudInstruction({ id: 'u', org_id: 'o', email: 'm@x', display_name: 'M', role: 'member' }, 'user')).toBe(true)
   expect(api.canEditCloudInstruction({ id: 'u', org_id: 'o', email: 'a@x', display_name: 'A', role: 'admin' }, 'org')).toBe(true)
 
-  expect(await api.listSpaces()).toEqual([{ id: 'spc_1', name: 'Engineering', member_count: 4 }])
-  expect(await api.createSpace({ name: 'Platform' })).toEqual({ id: 'spc_2', name: 'Platform' })
-  expect(await api.addSpaceMember('spc_2', { email: 'teammate@acme.example', role: 'admin' })).toMatchObject({
-    space_id: 'spc_2',
-    user_id: 'usr_2',
-    email: 'teammate@acme.example',
-    role: 'admin',
-  })
+  expect(await api.projectsQuery.queryFn({})).toEqual([{ id: 'spc_1', name: 'Engineering', member_count: 4 }])
+  expect(await api.archivedProjectsQuery.queryFn({})).toEqual([{ id: 'spc_0', name: 'Old', archived: true }])
+  expect(await api.createProject({ name: 'Platform' })).toEqual({ id: 'spc_2', name: 'Platform' })
   expect(await api.updateThreadUserState('thr_1', { personal_sources_enabled: true })).toMatchObject({
     thread_id: 'thr_1',
     personal_sources_enabled: true,
@@ -839,7 +831,7 @@ test('Org members API, typeahead filtering, email detection, and board requests 
   await api.reportTile('app_1', { error: 'chart is not defined' })
   expect(requests.at(-1)).toEqual({ method: 'POST', path: '/v1/apps/app_1/tile-feedback', body: { error: 'chart is not defined' } })
 
-  const createdSpace = await api.createSpace({ name: 'Eng', visibility: 'selected', member_user_ids: ['u_2'] })
+  const createdSpace = await api.createProject({ name: 'Eng', visibility: 'selected', member_user_ids: ['u_2'] })
   expect(createdSpace.visibility).toBe('selected')
   expect(requests.at(-1)).toEqual({
     method: 'POST',
@@ -847,7 +839,7 @@ test('Org members API, typeahead filtering, email detection, and board requests 
     body: { name: 'Eng', visibility: 'selected', member_user_ids: ['u_2'] },
   })
 
-  const patchedSpace = await api.patchSpace('sp_1', { visibility: 'team', member_user_ids: [] })
+  const patchedSpace = await api.updateProject('sp_1', { visibility: 'team', member_user_ids: [] })
   expect(patchedSpace.visibility).toBe('team')
   expect(requests.at(-1)).toEqual({
     method: 'PATCH',
@@ -958,12 +950,6 @@ test('listCloudModelProfiles preserves reasoning efforts and Cloud thread/projec
     if (parsed.pathname === '/v1/spaces' && init.method === 'POST') {
       return Response.json({ id: 'sp_priv', name: body.name, visibility: body.visibility, can_edit: true })
     }
-    if (parsed.pathname === '/v1/spaces/sp_priv/sources' && (init.method ?? 'GET') === 'GET') {
-      return Response.json({ sources: [{ id: 'src_1', space_id: 'sp_priv', filename: 'spec.md', size_bytes: 120, content_type: 'text/markdown', created_at: '2026-11-24T15:00:00Z' }] })
-    }
-    if (parsed.pathname === '/v1/spaces/sp_priv/sources/src_1' && init.method === 'DELETE') {
-      return Response.json({ deleted: true, id: 'src_1' })
-    }
     if (parsed.pathname === '/v1/spaces/sp_priv' && init.method === 'DELETE') {
       return Response.json({ deleted: true, id: 'sp_priv' })
     }
@@ -983,13 +969,9 @@ test('listCloudModelProfiles preserves reasoning efforts and Cloud thread/projec
   await api.mutateSessionQueue('thr_1', { op: 'append', message: { id: 'q1', text: 'Next step' } }, true)
   await api.deleteSession('thr_1')
 
-  const proj = await api.createSpace({ name: 'Private Folder', visibility: 'private' })
+  const proj = await api.createProject({ name: 'Private Folder', visibility: 'private' })
   expect(proj.visibility).toBe('private')
-  const srcs = await api.listSpaceSources('sp_priv')
-  expect(srcs).toHaveLength(1)
-  expect(srcs[0].filename).toBe('spec.md')
-  await api.deleteSpaceSource('sp_priv', 'src_1')
-  await api.deleteSpace('sp_priv')
+  await api.deleteProject('sp_priv')
 
   expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual([
     'GET /v1/models',
@@ -1000,9 +982,53 @@ test('listCloudModelProfiles preserves reasoning efforts and Cloud thread/projec
     'GET /v1/threads/thr_1',
     'DELETE /v1/threads/thr_1',
     'POST /v1/spaces',
-    'GET /v1/spaces/sp_priv/sources',
-    'DELETE /v1/spaces/sp_priv/sources/src_1',
     'DELETE /v1/spaces/sp_priv',
+  ])
+})
+
+test('project files, memory and device folders use the shared Project routes', async () => {
+  const { api } = fixture()
+  const calls = []
+  const node = (path, kind = 'file') => ({ path, name: path.split('/').at(-1), kind, size_bytes: 3, updated_at: '2026-12-01T00:00:00Z' })
+  replace('fetch', async (url, init = {}) => {
+    const parsed = new URL(String(url))
+    const method = init.method ?? 'GET'
+    const body = typeof init.body === 'string' ? JSON.parse(init.body) : init.body
+    calls.push({ method, path: parsed.pathname, query: Object.fromEntries(parsed.searchParams), body, workspace: new Headers(init.headers).get('X-Jaz-Cloud-Workspace') })
+    if (parsed.pathname === '/v1/spaces/prj_1/files') {
+      return method === 'DELETE' ? Response.json({ deleted: true, path: 'docs' }) : Response.json({ path: 'docs', entries: [node('docs/spec.md')] })
+    }
+    if (parsed.pathname === '/v1/spaces/prj_1/files/content') return Response.json(node(parsed.searchParams.get('path')))
+    if (parsed.pathname === '/v1/spaces/prj_1/files/mkdir') return Response.json(node(body.path, 'dir'), { status: 201 })
+    if (parsed.pathname === '/v1/spaces/prj_1/files/rename') return Response.json(node(body.new_path))
+    if (parsed.pathname === '/v1/memory/pages/SHORT_TERM' && method === 'GET') return Response.json({ error: 'not found' }, { status: 404 })
+    if (parsed.pathname === '/v1/memory/pages/SHORT_TERM') return Response.json({ slug: 'SHORT_TERM', body_md: body.content, version: 'v1' })
+    if (parsed.pathname === '/v1/project-folders') return Response.json({ prj_1: '/work/jaz' })
+    return Response.json({}, { status: 404 })
+  })
+
+  expect(await api.projectFilesQuery('prj_1', 'docs').queryFn({})).toEqual([node('docs/spec.md')])
+  const upload = new File(['abc'], 'a b.md', { type: 'text/markdown' })
+  expect(await api.uploadProjectFile('prj_1', 'docs/a b.md', upload)).toEqual(node('docs/a b.md'))
+  await api.makeProjectDir('prj_1', 'docs/drafts')
+  await api.renameProjectFile('prj_1', 'docs/a b.md', 'docs/notes.md')
+  await api.deleteProjectFile('prj_1', 'docs')
+  const memory = api.projectMemorySource('prj_1')
+  expect(await memory.load()).toEqual({ body_md: '', version: '' })
+  expect(await memory.save('Ship Friday', '')).toMatchObject({ body_md: 'Ship Friday', version: 'v1' })
+  expect(await api.projectFoldersQuery('ws_acme').queryFn({})).toEqual({ prj_1: '/work/jaz' })
+  await api.saveProjectFolder('ws_acme', 'prj_1', '')
+
+  expect(calls.map(({ method, path, query, body, workspace }) => [method, path, query, body, workspace])).toEqual([
+    ['GET', '/v1/spaces/prj_1/files', { path: 'docs' }, undefined, null],
+    ['PUT', '/v1/spaces/prj_1/files/content', { path: 'docs/a b.md' }, upload, null],
+    ['POST', '/v1/spaces/prj_1/files/mkdir', {}, { path: 'docs/drafts', parents: false }, null],
+    ['POST', '/v1/spaces/prj_1/files/rename', {}, { old_path: 'docs/a b.md', new_path: 'docs/notes.md' }, null],
+    ['DELETE', '/v1/spaces/prj_1/files', { path: 'docs', recursive: '1' }, undefined, null],
+    ['GET', '/v1/memory/pages/SHORT_TERM', { scope: 'space', scope_id: 'prj_1' }, undefined, null],
+    ['PUT', '/v1/memory/pages/SHORT_TERM', { scope: 'space', scope_id: 'prj_1' }, { content: 'Ship Friday', expected_version: '' }, null],
+    ['GET', '/v1/project-folders', {}, undefined, 'ws_acme'],
+    ['PUT', '/v1/project-folders', {}, { space_id: 'prj_1', path: '' }, 'ws_acme'],
   ])
 })
 

@@ -137,7 +137,13 @@ func (s *Server) forwardCanonicalThread(w http.ResponseWriter, r *http.Request, 
 		if bridge, ok := s.Cloud.(interface {
 			UpdateThread(context.Context, string, json.RawMessage) (json.RawMessage, int, error)
 		}); ok {
-			cloud.Forward(w, r, bridge.UpdateThread)
+			cloud.Forward(w, r, func(ctx context.Context, id string, body json.RawMessage) (json.RawMessage, int, error) {
+				raw, status, err := bridge.UpdateThread(ctx, id, body)
+				if err == nil {
+					err = s.refileCloudLocalRunner(workspace, id, body)
+				}
+				return raw, status, err
+			})
 			return true
 		}
 	case "GET /v1/threads/{id}/events":

@@ -2,7 +2,9 @@ package coordinator
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"path/filepath"
 	"strings"
 	"time"
@@ -24,10 +26,9 @@ import (
 var PromptFiles = []string{"AGENTS.md", "BOTS.md"}
 
 type CloudScope struct {
-	OrgID   string
-	SpaceID string
-	UserID  string
-	BotID   string
+	OrgID  string
+	UserID string
+	BotID  string
 }
 
 type cloudScopeKey struct{}
@@ -53,9 +54,6 @@ func mergeCloudScope(base *CloudScope, ctx context.Context) *CloudScope {
 	if hasCtx {
 		if fromCtx.OrgID != "" {
 			merged.OrgID = fromCtx.OrgID
-		}
-		if fromCtx.SpaceID != "" {
-			merged.SpaceID = fromCtx.SpaceID
 		}
 		if fromCtx.UserID != "" {
 			merged.UserID = fromCtx.UserID
@@ -101,13 +99,7 @@ type loadedInstructions struct {
 	cloud  *jazplatform.CloudInstructions
 }
 
-func loadPromptInstructions(ctx context.Context, root string, inst instructions.Store, cloud *CloudScope, isBot bool) (loadedInstructions, error) {
-	if inst == nil {
-		if cloud != nil {
-			return loadedInstructions{}, fmt.Errorf("cloud prompt mode requires an instructions store")
-		}
-		inst = instructions.NewLocalFSStore(root)
-	}
+func loadPromptInstructions(ctx context.Context, inst instructions.Store, cloud *CloudScope, isBot bool) (loadedInstructions, error) {
 	if cloud == nil {
 		agents, err := readInstruction(ctx, inst, instructions.Key{Scope: instructions.ScopeUser, Kind: instructions.KindAgents})
 		if err != nil {
@@ -122,24 +114,13 @@ func loadPromptInstructions(ctx context.Context, root string, inst instructions.
 		}
 		return loadedInstructions{agents: agents, bots: botText}, nil
 	}
-	var orgAgents, spaceAgents string
+	var orgAgents string
 	var err error
 	if cloud.OrgID != "" {
 		orgAgents, err = readInstruction(ctx, inst, instructions.Key{
 			OrgID:   cloud.OrgID,
 			Scope:   instructions.ScopeOrg,
 			ScopeID: cloud.OrgID,
-			Kind:    instructions.KindAgents,
-		})
-		if err != nil {
-			return loadedInstructions{}, err
-		}
-	}
-	if cloud.SpaceID != "" {
-		spaceAgents, err = readInstruction(ctx, inst, instructions.Key{
-			OrgID:   cloud.OrgID,
-			Scope:   instructions.ScopeSpace,
-			ScopeID: cloud.SpaceID,
 			Kind:    instructions.KindAgents,
 		})
 		if err != nil {
@@ -170,24 +151,61 @@ func loadPromptInstructions(ctx context.Context, root string, inst instructions.
 		agents: agents,
 		bots:   botText,
 		cloud: &jazplatform.CloudInstructions{
-			HasOrg:      cloud.OrgID != "",
-			OrgAgents:   orEmpty(orgAgents),
-			HasSpace:    cloud.SpaceID != "",
-			SpaceAgents: orEmpty(spaceAgents),
+			HasOrg:    cloud.OrgID != "",
+			OrgAgents: orEmpty(orgAgents),
 		},
 	}, nil
+}
+
+// projectData loads the project the session belongs to, the same way for
+// Local and Cloud projects. A project deleted since adds nothing.
+func projectData(ctx context.Context, root string, inst instructions.Store, cloud *CloudScope) (*jazplatform.ProjectData, error) {
+	id := sessioncontext.SpaceID(ctx)
+	if id == "" {
+		return nil, nil
+	}
+	key := instructions.Key{Scope: instructions.ScopeSpace, ScopeID: id, Kind: instructions.KindAgents}
+	memoryPath := ""
+	if cloud != nil {
+		key.OrgID = cloud.OrgID
+	} else {
+		memoryPath = filepath.Join(runtimefiles.New(root).Projects, id, "SHORT_TERM.md")
+	}
+	agents, err := readInstruction(ctx, inst, key)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	key.Kind = instructions.KindShortTerm
+	memory, err := readInstruction(ctx, inst, key)
+	if err != nil {
+		return nil, err
+	}
+	return &jazplatform.ProjectData{Instructions: orEmpty(agents), Memory: orEmpty(memory), MemoryPath: memoryPath}, nil
 }
 
 // platformPrompt selects a role template and loads its scoped inputs.
 func platformPrompt(ctx context.Context, root, cwd, workspace, memoryRoot, skillsPrompt string, connections []connections.AgentConnection, agentNames []string, browserEnabled bool, surface visualize.Surface, now time.Time, inst instructions.Store, cloud *CloudScope) (string, error) {
 	sourceType := sessioncontext.SourceType(ctx)
 	isBot := sourceType == storage.SourceBot || sourceType == storage.SourceBotMember
-	loaded, err := loadPromptInstructions(ctx, root, inst, cloud, isBot)
+	if inst == nil {
+		if cloud != nil {
+			return "", fmt.Errorf("cloud prompt mode requires an instructions store")
+		}
+		inst = instructions.NewLocalFSStore(root)
+	}
+	loaded, err := loadPromptInstructions(ctx, inst, cloud, isBot)
+	if err != nil {
+		return "", err
+	}
+	project, err := projectData(ctx, root, inst, cloud)
 	if err != nil {
 		return "", err
 	}
 	var memory *jazplatform.MemoryData
-	if cloud != nil && inst != nil {
+	if cloud != nil {
 		memory, err = cloudMemoryData(ctx, inst, cloud)
 	} else {
 		memory, err = memoryData(memoryRoot, now)
@@ -208,6 +226,7 @@ func platformPrompt(ctx context.Context, root, cwd, workspace, memoryRoot, skill
 		Agents:          orEmpty(loaded.agents),
 		AgentNames:      acp.SelectableAgentNames(agentNames),
 		Cloud:           loaded.cloud,
+		Project:         project,
 		Date:            now.Format("January 2, 2006"),
 		Time:            now.Format("15:04:05 MST"),
 		Timezone:        now.Format("MST (UTCZ07:00)"),

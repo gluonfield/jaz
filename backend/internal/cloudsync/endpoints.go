@@ -186,14 +186,6 @@ func (s *Service) DeleteSpace(ctx context.Context, spaceID string) (json.RawMess
 	return raw, status, nil
 }
 
-func (s *Service) OpenSpaceSourceContent(ctx context.Context, spaceID, sourceID string) (*http.Response, error) {
-	acc, err := s.activeAuthedAccount()
-	if err != nil {
-		return nil, err
-	}
-	return s.clientFor(acc.ID).openSpaceSourceContent(ctx, acc.BaseURL, acc.Token, spaceID, sourceID)
-}
-
 func (s *Service) GetInstruction(ctx context.Context, scope, scopeID, kind string) (storage.CloudInstruction, error) {
 	acc, gen, ok := s.activeAccountWithGen()
 	if !ok || acc.Token == "" {

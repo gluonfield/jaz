@@ -47,7 +47,7 @@ func (k Key) Validate() error {
 			return ErrInvalidKey
 		}
 	case ScopeSpace:
-		if k.ScopeID == "" || k.Kind != KindAgents {
+		if k.ScopeID == "" || (k.Kind != KindAgents && k.Kind != KindShortTerm) {
 			return ErrInvalidKey
 		}
 	case ScopeUser:

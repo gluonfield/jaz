@@ -33,6 +33,7 @@ import (
 	"github.com/wins/jaz/backend/internal/modelcatalog"
 	"github.com/wins/jaz/backend/internal/oauthbroker"
 	"github.com/wins/jaz/backend/internal/plugins"
+	"github.com/wins/jaz/backend/internal/projects"
 	"github.com/wins/jaz/backend/internal/promptmodule"
 	"github.com/wins/jaz/backend/internal/provider"
 	mockprovider "github.com/wins/jaz/backend/internal/provider/mock"
@@ -214,11 +215,12 @@ func NewMemory(cfg Config, layout runtimefiles.Layout) (*jazmem.Memory, error) {
 	return jazmem.Open(jazmem.Config{Root: memoryRoot, DBPath: dbPath, DisableProviderDreams: true})
 }
 
-func NewInstructionsStore(layout runtimefiles.Layout, store *sqlitestore.Store, cloud *cloudsync.Service) instructions.Store {
+func NewInstructionsStore(layout runtimefiles.Layout, store *sqlitestore.Store, cloud *cloudsync.Service, localProjects *projects.Service) instructions.Store {
 	fsStore := instructions.NewLocalFSStore(
 		layout.Root,
 		instructions.WithBotsRoot(layout.Bots),
 		instructions.WithBotHomeResolver(bots.HomeResolver(store)),
+		instructions.WithProjectHomeResolver(localProjects.Dir),
 	)
 	local := instructions.NewDBStore(store, layout.Root, fsStore)
 	return cloudsync.NewInstructionsStore(cloud, local)

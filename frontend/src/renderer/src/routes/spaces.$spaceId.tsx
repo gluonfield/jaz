@@ -1,45 +1,38 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
-import {
-  AppWindow,
-  FileText,
-  Folder,
-  FolderMinus,
-  MessageSquare,
-  Settings2,
-  Sparkles,
-  Trash2,
-} from 'lucide-react'
+import { FolderMinus, Pencil, Star, Trash2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
+import { ProjectDocumentPanel } from '@/components/projects/ProjectDocumentPanel'
+import { ProjectFilesPanel } from '@/components/projects/ProjectFilesPanel'
+import { ProjectModal } from '@/components/projects/ProjectModal'
+import { useUpdateProject } from '@/components/projects/projectMutations'
 import { CloudSpendBanner } from '@/components/session/CloudSpendBanner'
 import { ComposerCard } from '@/components/session/Composer'
 import { FastModeOption } from '@/components/session/NativeModelOptions'
 import { AgentModelControls, useNewThreadControls } from '@/components/session/useNewThreadControls'
 import { RuntimeBadge } from '@/components/sidebar/RuntimeBadge'
 import { sessionLabel, stateDot } from '@/components/sidebar/SessionRow'
-import { SpaceModal } from '@/components/projects/SpaceModal'
-import { ProjectInstructionsPanel, ProjectSourcesPanel } from '@/components/spaces/ProjectSourcesPanel'
 import { Button } from '@/components/ui/Button'
-import { ACCESS } from '@/components/cloud/access'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { FileDropScope } from '@/components/ui/FileDrop'
 import { SkeletonRows } from '@/components/ui/Skeleton'
 import { useToast } from '@/components/ui/toast'
 import { appsQuery } from '@/lib/api/apps'
-import { spaceQuery, spaceSourcesQuery, spacesQuery } from '@/lib/api/cloudSpaces'
+import { instructionSource } from '@/lib/api/cloudInstructions'
 import { isSpendCapError } from '@/lib/api/cloudUsage'
+import { projectMemorySource, projectQuery, projectsQuery } from '@/lib/api/projects'
 import { deleteSession, moveSessionToSpace, sidebarSessionsQuery } from '@/lib/api/sessions'
-import { useIsCloudViewer } from '@/lib/cloudSession'
+import { useCloudSession, useIsCloudOnly } from '@/lib/cloudSession'
 import { useIsMobile } from '@/lib/hooks/useIsMobile'
 import { invalidateSessionLists } from '@/lib/query/invalidate'
 import type { SendMessageOptions } from '@/lib/sendMessage'
 import { submitNewSession } from './-newSessionSubmission'
 
 export const Route = createFileRoute('/spaces/$spaceId')({
-  component: SpaceProjectPage,
+  component: ProjectPage,
 })
 
-type ProjectTab = 'chats' | 'apps' | 'sources' | 'instructions'
+type ProjectTab = 'chats' | 'files' | 'instructions' | 'memory' | 'apps'
 
 function formatRelativeDate(iso: string): string {
   const date = new Date(iso)
@@ -51,26 +44,28 @@ function formatRelativeDate(iso: string): string {
   return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
 }
 
-function SpaceProjectPage() {
+function ProjectPage() {
   const { spaceId } = Route.useParams()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const toast = useToast()
   const isMobile = useIsMobile()
-  const isViewer = useIsCloudViewer()
+  const cloudOnly = useIsCloudOnly()
+  const isCloud = useCloudSession().active || cloudOnly
 
   const [tab, setTab] = useState<ProjectTab>('chats')
   const [creating, setCreating] = useState(false)
   const [spendCapError, setSpendCapError] = useState<string | null>(null)
-  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [editing, setEditing] = useState(false)
 
-  const detail = useQuery(spaceQuery(spaceId))
-  const allSpaces = useQuery(spacesQuery)
-  const space = detail.data ?? allSpaces.data?.find((item) => item.id === spaceId)
+  const detail = useQuery(projectQuery(spaceId))
+  const listed = useQuery(projectsQuery)
+  const project = detail.data ?? listed.data?.find((item) => item.id === spaceId)
+  const viewer = project?.role === 'viewer'
   const sessions = useQuery(sidebarSessionsQuery)
-  const sources = useQuery(spaceSourcesQuery(spaceId))
-  const spaceApps = useQuery(appsQuery({ scope: 'space', spaceId }))
-  const controls = useNewThreadControls('cloud')
+  const apps = useQuery({ ...appsQuery({ scope: 'space', spaceId }), enabled: isCloud })
+  const update = useUpdateProject()
+  const controls = useNewThreadControls(isCloud ? 'cloud' : 'local', { preset: project?.default_model })
 
   const projectChats = useMemo(
     () => (sessions.data ?? []).filter((s) => s.space_id === spaceId && !s.archived),
@@ -96,12 +91,12 @@ function SpaceProjectPage() {
   })
 
   const handleStartChat = async (text: string, options: SendMessageOptions = {}) => {
-    if (isViewer) {
-      toast('Viewers have read-only access in this workspace.', 'danger')
+    if (viewer) {
+      toast('Viewers have read-only access to this project.', 'danger')
       return
     }
     if (!controls.runtimeAvailable) {
-      toast('No cloud models are configured for your workspace.', 'danger')
+      toast(isCloud ? 'No cloud models are configured for your workspace.' : 'Connect an agent in Settings before starting a chat.', 'danger')
       return
     }
     if (controls.reasoningBlocked) {
@@ -121,7 +116,7 @@ function SpaceProjectPage() {
           space_id: spaceId,
           // Repositories come from the Project's environment. The empty list
           // keeps a Project once saved with its own from attaching them.
-          git_repos: space?.default_environment_id ? undefined : [],
+          ...(isCloud ? { git_repos: project?.default_environment_id ? undefined : [] } : {}),
         },
         text,
         options,
@@ -143,7 +138,7 @@ function SpaceProjectPage() {
     }
   }
 
-  if (detail.isPending && !space) {
+  if (detail.isPending && !project) {
     return (
       <div className="mx-auto w-full max-w-[780px] px-6 py-10">
         <SkeletonRows count={4} />
@@ -151,7 +146,7 @@ function SpaceProjectPage() {
     )
   }
 
-  if (detail.isError && !space) {
+  if (detail.isError && !project) {
     return (
       <EmptyState title="Project not found">
         <p className="text-[13px] text-ink-3">This project may have been deleted or you no longer have access.</p>
@@ -162,108 +157,91 @@ function SpaceProjectPage() {
     )
   }
 
-  if (!space) return null
+  if (!project) return null
 
-  const canEdit = !isViewer && space.can_edit !== false
-  const access = ACCESS[space.visibility ?? 'selected']
-  const sourceCount = sources.data?.length ?? space.source_count ?? 0
+  const canEdit = project.role === 'admin'
   const controlPlacement = isMobile ? 'below' : 'above'
+  const tabs: { id: ProjectTab; label: string }[] = [
+    { id: 'chats', label: 'Chats' },
+    { id: 'files', label: 'Files' },
+    { id: 'instructions', label: 'Instructions' },
+    { id: 'memory', label: 'Memory' },
+    ...(isCloud ? [{ id: 'apps' as const, label: 'Apps' }] : []),
+  ]
 
   return (
     <FileDropScope className="flex h-full flex-col overflow-y-auto">
       <div className="mx-auto flex w-full max-w-[780px] flex-1 flex-col gap-6 px-6 py-8 max-sm:px-4">
-        <header className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-3">
-            <span className="grid size-10 shrink-0 place-items-center rounded-card bg-surface text-primary ring-1 ring-border/70">
-              <Folder size={20} />
-            </span>
-            <div className="min-w-0">
-              <h1 className="truncate text-[20px] font-semibold tracking-tight text-ink">{space.name}</h1>
-              <div className="mt-0.5 flex items-center gap-2 text-[12px] text-ink-3">
-                <span className="inline-flex items-center gap-1">
-                  <access.Icon size={12} />
-                  {access.label}
-                </span>
-                <span>·</span>
-                <span>{projectChats.length} {projectChats.length === 1 ? 'chat' : 'chats'}</span>
-                <span>·</span>
-                <span>{sourceCount} {sourceCount === 1 ? 'source' : 'sources'}</span>
-              </div>
-            </div>
+        <header className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h1 className="truncate text-[20px] font-semibold tracking-tight text-ink">{project.name}</h1>
+            {project.description ? <p className="mt-1 text-[13px] text-ink-2">{project.description}</p> : null}
           </div>
-
-          <Button variant="secondary" size="sm" onClick={() => setSettingsOpen(true)}>
-            <Settings2 size={13} />
-            {canEdit ? 'Settings & sharing' : 'Access'}
-          </Button>
+          <div className="flex shrink-0 items-center gap-1">
+            {canEdit ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                aria-pressed={project.starred}
+                aria-label={project.starred ? 'Unstar project' : 'Star project'}
+                title={project.starred ? 'Unstar' : 'Star'}
+                onClick={() => update.mutate({ id: project.id, input: { starred: !project.starred } })}
+              >
+                <Star size={14} className={project.starred ? 'fill-current text-primary' : ''} />
+              </Button>
+            ) : null}
+            <Button variant="secondary" size="sm" onClick={() => setEditing(true)}>
+              <Pencil size={13} />
+              {canEdit ? 'Edit' : 'Details'}
+            </Button>
+          </div>
         </header>
 
         <div>
           <CloudSpendBanner capError={spendCapError} onClearError={() => setSpendCapError(null)} />
-          {isViewer ? (
+          {viewer ? (
             <div className="rounded-card border border-border bg-surface px-4 py-3 text-center text-[13px] text-ink-3">
               View-only access — viewers cannot start new chats in this project.
             </div>
           ) : (
-            <div>
-              <ComposerCard
-                streaming={creating}
-                placeholder={`New chat in ${space.name}…`}
-                planAvailable
-                goalControlVisible={false}
-                goalAvailable={false}
-                disabled={creating || !controls.runtimeAvailable}
-                leftSlot={<AgentModelControls controls={controls} placement={controlPlacement} disabled={creating} />}
-                optionsSlot={controls.fastMode ? <FastModeOption {...controls.fastMode} disabled={creating} /> : null}
-                draftStorageKey={`jaz.project.draft.${spaceId}`}
-                clearTiming="never"
-                onSend={handleStartChat}
-              />
-            </div>
+            <ComposerCard
+              streaming={creating}
+              placeholder={`New chat in ${project.name}…`}
+              planAvailable
+              goalControlVisible={false}
+              goalAvailable={false}
+              disabled={creating || !controls.runtimeAvailable}
+              leftSlot={<AgentModelControls controls={controls} placement={controlPlacement} disabled={creating} />}
+              optionsSlot={controls.fastMode ? <FastModeOption {...controls.fastMode} disabled={creating} /> : null}
+              draftStorageKey={`jaz.project.draft.${spaceId}`}
+              clearTiming="never"
+              onSend={handleStartChat}
+            />
           )}
         </div>
 
         <div className="flex flex-col gap-4">
           <div role="tablist" aria-label="Project sections" className="flex items-center gap-1 border-b border-border/70">
-            {(
-              [
-                { id: 'chats', label: 'Chats', count: projectChats.length, Icon: MessageSquare },
-                { id: 'apps', label: 'Apps', count: (spaceApps.data ?? []).length, Icon: AppWindow },
-                { id: 'sources', label: 'Sources', count: sourceCount, Icon: FileText },
-                { id: 'instructions', label: 'Instructions', Icon: Sparkles },
-              ] as const
-            ).map((item) => {
-              const active = tab === item.id
-              const TabIcon = item.Icon
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => setTab(item.id)}
-                  className={`relative -mb-px flex cursor-pointer items-center gap-1.5 border-b-2 px-3 py-2 text-[13px] font-medium transition-colors ${
-                    active
-                      ? 'border-primary text-ink'
-                      : 'border-transparent text-ink-3 hover:text-ink'
-                  }`}
-                >
-                  <TabIcon size={13} />
-                  <span>{item.label}</span>
-                  {'count' in item ? (
-                    <span className="rounded-full bg-surface-2 px-1.5 py-0.5 text-[11px] text-ink-3 tabular-nums">
-                      {item.count}
-                    </span>
-                  ) : null}
-                </button>
-              )
-            })}
+            {tabs.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                role="tab"
+                aria-selected={tab === item.id}
+                onClick={() => setTab(item.id)}
+                className={`relative -mb-px cursor-pointer border-b-2 px-3 py-2 text-[13px] font-medium transition-colors ${
+                  tab === item.id ? 'border-primary text-ink' : 'border-transparent text-ink-3 hover:text-ink'
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
           </div>
 
           {tab === 'chats' ? (
             projectChats.length === 0 ? (
               <p className="py-6 text-center text-[13px] text-ink-3">
-                No chats in this project yet. Start one above or move an existing chat from the sidebar.
+                No chats yet. Start one above or drag a chat here from the sidebar.
               </p>
             ) : (
               <ul className="divide-y divide-border/70 rounded-card border border-border bg-surface">
@@ -287,7 +265,7 @@ function SpaceProjectPage() {
                           {formatRelativeDate(chat.updated_at)}
                         </span>
                       </Link>
-                      {!isViewer ? (
+                      {!viewer ? (
                         <>
                           <button
                             type="button"
@@ -314,47 +292,50 @@ function SpaceProjectPage() {
                 })}
               </ul>
             )
-          ) : tab === 'apps' ? (
-            (spaceApps.data ?? []).length === 0 ? (
-              <p className="py-6 text-center text-[13px] text-ink-3">
-                No apps shared in this Space yet. Save an artifact or document as an app and choose this Space to share it with members.
-              </p>
-            ) : (
-              <div className="grid gap-3 sm:grid-cols-2">
-                {(spaceApps.data ?? []).map((app) => (
-                  <Link
-                    key={app.id}
-                    to="/apps/$appId"
-                    params={{ appId: app.id }}
-                    className="flex flex-col justify-between gap-2 rounded-card border border-border bg-surface p-3.5 transition-colors hover:border-primary/40"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="truncate text-[13.5px] font-semibold text-ink">{app.title}</span>
-                      <span className="shrink-0 rounded-full bg-surface-2 px-1.5 py-0.5 text-[10.5px] text-ink-3">
-                        v{app.current_version} · {app.kind}
-                      </span>
-                    </div>
-                    {app.description ? (
-                      <p className="line-clamp-2 text-[12px] text-ink-2">{app.description}</p>
-                    ) : null}
-                  </Link>
-                ))}
-              </div>
-            )
-          ) : tab === 'sources' ? (
-            <ProjectSourcesPanel spaceId={spaceId} canEdit={canEdit} />
+          ) : tab === 'files' ? (
+            <ProjectFilesPanel projectId={spaceId} canEdit={!viewer} />
+          ) : tab === 'instructions' ? (
+            <ProjectDocumentPanel
+              key="instructions"
+              source={instructionSource('space', spaceId, 'agents')}
+              canEdit={canEdit}
+              description="Every chat in this project follows these instructions."
+              placeholder="Add standing rules, tone, formatting requirements, or domain context for chats in this project…"
+              savedToast="Saved project instructions"
+            />
+          ) : tab === 'memory' ? (
+            <ProjectDocumentPanel
+              key="memory"
+              source={projectMemorySource(spaceId)}
+              canEdit={!viewer}
+              description="Every chat in this project keeps this in mind."
+              placeholder="Facts, decisions and context chats in this project should remember…"
+              savedToast="Saved project memory"
+            />
+          ) : (apps.data ?? []).length === 0 ? (
+            <p className="py-6 text-center text-[13px] text-ink-3">
+              No apps shared in this project yet. Save an artifact or document as an app and share it with this project.
+            </p>
           ) : (
-            <ProjectInstructionsPanel spaceId={spaceId} canEdit={canEdit} />
+            <div className="grid gap-3 sm:grid-cols-2">
+              {(apps.data ?? []).map((app) => (
+                <Link
+                  key={app.id}
+                  to="/apps/$appId"
+                  params={{ appId: app.id }}
+                  className="flex flex-col justify-between gap-2 rounded-card border border-border bg-surface p-3.5 transition-colors hover:border-primary/40"
+                >
+                  <span className="truncate text-[13.5px] font-semibold text-ink">{app.title}</span>
+                  {app.description ? <p className="line-clamp-2 text-[12px] text-ink-2">{app.description}</p> : null}
+                </Link>
+              ))}
+            </div>
           )}
         </div>
       </div>
 
-      {settingsOpen ? (
-        <SpaceModal
-          space={space}
-          onClose={() => setSettingsOpen(false)}
-          onDeleted={() => void navigate({ to: '/new' })}
-        />
+      {editing ? (
+        <ProjectModal project={project} onClose={() => setEditing(false)} onDeleted={() => void navigate({ to: '/new' })} />
       ) : null}
     </FileDropScope>
   )

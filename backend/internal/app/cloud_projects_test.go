@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"github.com/wins/jaz/backend/internal/cloudsync"
-	"github.com/wins/jaz/backend/internal/server"
 	"github.com/wins/jaz/backend/internal/storage"
 	sqlitestore "github.com/wins/jaz/backend/internal/storage/sqlite"
 )
@@ -68,6 +67,7 @@ func TestDesktopCloudProjectContract(t *testing.T) {
 			_, _ = io.WriteString(w, `{"path":"guides/brief.txt"}`)
 		case "GET " + fileRoute:
 			if r.URL.Query().Get("path") == "short.txt" {
+				w.Header().Set("X-ProjectFS-Total-Size", "1")
 				w.Header().Set("Content-Range", "bytes */1")
 				w.WriteHeader(http.StatusRequestedRangeNotSatisfiable)
 				return
@@ -76,6 +76,7 @@ func TestDesktopCloudProjectContract(t *testing.T) {
 				t.Errorf("incorrect range request: %v %v", r.Header, r.URL.Query())
 			}
 			w.Header().Set("Content-Type", "text/plain")
+			w.Header().Set("X-ProjectFS-Total-Size", "8")
 			w.Header().Set("Content-Range", "bytes 1-3/8")
 			w.WriteHeader(http.StatusPartialContent)
 			_, _ = io.WriteString(w, "ata")
@@ -94,7 +95,7 @@ func TestDesktopCloudProjectContract(t *testing.T) {
 	if _, err := cloud.Connect(t.Context(), cloudsync.ConnectRequest{URL: upstream.URL, Token: "test-token", RefreshToken: "initial-refresh"}); err != nil {
 		t.Fatal(err)
 	}
-	handler := (&server.Server{Store: store, Cloud: cloud, Routes: appendCloudRoutes(nil, cloud, nil), AuthKey: "local-key"}).Handler()
+	handler := cloudHandler(store, cloud)
 	request := func(method, path, body string, status int) *httptest.ResponseRecorder {
 		t.Helper()
 		r := httptest.NewRequest(method, path, strings.NewReader(body))
@@ -137,6 +138,12 @@ func TestDesktopCloudProjectContract(t *testing.T) {
 	short := request(http.MethodGet, fileRoute+"?path=short.txt", "", http.StatusRequestedRangeNotSatisfiable)
 	if short.Header().Get("Content-Range") != "bytes */1" {
 		t.Fatalf("unsatisfiable range response dropped file size: %v", short.Header())
+	}
+	if data, size, err := cloud.ReadSpaceFile(t.Context(), cloud.ActiveWorkspaceID(), "project", "guides/brief.txt", 1, 3); err != nil || string(data) != "ata" || size != 8 {
+		t.Fatalf("agent range read = %q of %d, %v", data, size, err)
+	}
+	if data, size, err := cloud.ReadSpaceFile(t.Context(), cloud.ActiveWorkspaceID(), "project", "short.txt", 1, 3); err != nil || len(data) != 0 || size != 1 {
+		t.Fatalf("agent read past the end = %q of %d, %v", data, size, err)
 	}
 	retryPath := fileRoute + "?path=retry.txt"
 	request(http.MethodPut, retryPath, "retry content", http.StatusUnauthorized)

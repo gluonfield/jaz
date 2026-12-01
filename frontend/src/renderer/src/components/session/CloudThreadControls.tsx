@@ -18,7 +18,8 @@ import { useToast } from '@/components/ui/toast'
 import { isCloudApiSession } from '@/lib/api/client'
 import { openSafeGitHubUrl } from '@/lib/api/cloudGitHub'
 import { useCloudThreadRepos } from '@/lib/api/cloudThreadRepos'
-import { spacesQuery, updateThreadUserState } from '@/lib/api/cloudSpaces'
+import { projectsQuery } from '@/lib/api/projects'
+import { updateThreadUserState } from '@/lib/api/threadUserState'
 import type { Session } from '@/lib/api/types'
 import { useHasCloud, useIsCloudViewer } from '@/lib/cloudSession'
 import { keys } from '@/lib/query/keys'
@@ -39,7 +40,7 @@ export function CloudThreadControls({
   const isCloudSession = session.backend === 'cloud' || isCloudApiSession()
   const queryClient = useQueryClient()
   const toast = useToast()
-  const spaces = useQuery({ ...spacesQuery, enabled: isCloudSession && hasCloud })
+  const spaces = useQuery({ ...projectsQuery, enabled: isCloudSession && hasCloud })
   const repoQuery = useCloudThreadRepos(session.id, isCloudSession && hasCloud)
   const isShared = session.visibility === 'space'
   const spaceName = session.space_id

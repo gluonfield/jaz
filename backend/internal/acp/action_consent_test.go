@@ -14,6 +14,7 @@ import (
 	"github.com/wins/jaz/backend/internal/cloudsync"
 	"github.com/wins/jaz/backend/internal/coordinator"
 	"github.com/wins/jaz/backend/internal/plugins"
+	"github.com/wins/jaz/backend/internal/projects"
 	"github.com/wins/jaz/backend/internal/runtimefiles"
 	"github.com/wins/jaz/backend/internal/storage"
 	sqlitestore "github.com/wins/jaz/backend/internal/storage/sqlite"
@@ -30,7 +31,7 @@ func TestCodexBotPoliciesReachLaunchAndRetainedRefresh(t *testing.T) {
 			t.Cleanup(func() { _ = store.Close() })
 			requestLog := filepath.Join(root, "requests.jsonl")
 			capture := filepath.Join(root, "launch-prompt")
-			inst := app.NewInstructionsStore(runtimefiles.New(root), store, cloudsync.New(store, nil))
+			inst := app.NewInstructionsStore(runtimefiles.New(root), store, cloudsync.New(store, nil), projects.New(runtimefiles.New(root), store))
 			wiring, err := app.NewACPConfig(app.Config{}, store, inst, "", coordinator.NewBuilder(root, "", "", nil), nil, nil, nil, nil, nil, nil, nil, plugins.New(runtimefiles.New(root)), nil, nil)
 			if err != nil {
 				t.Fatal(err)

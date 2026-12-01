@@ -60,7 +60,7 @@ func (s *Server) createModeBCloudThread(w http.ResponseWriter, r *http.Request, 
 			return
 		}
 	}
-	spawn, err := acpSpawnRequest(req.CreateRequest, workspace)
+	spawn, err := s.acpSpawnRequest(req.CreateRequest, workspace)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err)
 		return
@@ -155,6 +155,22 @@ func (s *Server) ensureCloudLocalRunner(workspace, cloudThreadID string, spawn a
 	bootCtx, cancel := serverACPBootstrapContext()
 	defer cancel()
 	return s.ACP.CreateSession(bootCtx, spawn)
+}
+
+// refileCloudLocalRunner keeps the agent running a Cloud thread on this device
+// in the project the thread moved to.
+func (s *Server) refileCloudLocalRunner(workspace, cloudThreadID string, body json.RawMessage) error {
+	var patch struct {
+		SpaceID *string `json:"space_id"`
+	}
+	if json.Unmarshal(body, &patch) != nil || patch.SpaceID == nil {
+		return nil
+	}
+	runner, err := s.findCloudLocalRunner(workspace, cloudThreadID)
+	if err != nil || runner.ID == "" {
+		return err
+	}
+	return s.Store.SetThreadSpace(runner.ID, strings.TrimSpace(*patch.SpaceID))
 }
 
 func (s *Server) findCloudLocalRunner(workspace, cloudThreadID string) (storage.Session, error) {

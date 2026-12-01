@@ -5,7 +5,7 @@ import * as React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 
 const bundle = await build({
-  entrypoints: [new URL('./ThreadVisibilityPicker.tsx', import.meta.url).pathname],
+  entrypoints: [new URL('./ProjectPicker.tsx', import.meta.url).pathname],
   target: 'browser',
   format: 'cjs',
   external: [
@@ -13,7 +13,7 @@ const bundle = await build({
     'react/jsx-runtime',
     'react/jsx-dev-runtime',
     'lucide-react',
-    '@/components/projects/SpaceModal',
+    '@/components/projects/ProjectModal',
     '@/components/ui/Popover',
   ],
 })
@@ -44,9 +44,9 @@ function mountPicker(props) {
         },
       }
     }
-    if (name === '@/components/projects/SpaceModal') {
+    if (name === '@/components/projects/ProjectModal') {
       return {
-        SpaceModal: (modalProps) => {
+        ProjectModal: (modalProps) => {
           modal = modalProps
           return React.createElement('div', { 'data-space-modal': '' })
         },
@@ -71,7 +71,7 @@ function mountPicker(props) {
     stateCall = 0
     rows = []
     modal = undefined
-    return renderToStaticMarkup(React.createElement(mod.exports.ThreadVisibilityPicker, props))
+    return renderToStaticMarkup(React.createElement(mod.exports.ProjectPicker, props))
   }
   render()
   return {
@@ -91,15 +91,15 @@ function mountPicker(props) {
 test('a project created from the menu becomes the thread project', () => {
   const changes = []
   const picker = mountPicker({
-    spaceId: '',
-    spaces: [{ id: 'space-1', name: 'jaz' }],
+    value: '',
+    projects: [{ id: 'space-1', name: 'jaz' }],
     onChange: (spaceId) => changes.push(spaceId),
   })
   picker.openMenu()
   const html = picker.click('New project')
   expect(html).toContain('data-space-modal')
   expect(html).not.toContain('role="menu"')
-  expect(picker.modal().space).toBeUndefined()
+  expect(picker.modal().project).toBeUndefined()
 
   picker.modal().onCreated({ id: 'space-2', name: 'Launch' })
   picker.modal().onClose()

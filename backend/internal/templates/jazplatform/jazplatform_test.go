@@ -260,11 +260,10 @@ func TestRenderCloudPromptModeUsesMCPInstructions(t *testing.T) {
 	data := Data{
 		Agents: "User standing rule",
 		Cloud: &CloudInstructions{
-			HasOrg:      true,
-			OrgAgents:   "Org compliance rule",
-			HasSpace:    true,
-			SpaceAgents: "Space tender rule",
+			HasOrg:    true,
+			OrgAgents: "Org compliance rule",
 		},
+		Project:  &ProjectData{Instructions: "Project tender rule", Memory: "Bid due Friday"},
 		Date:     "June 16, 2026",
 		Time:     "12:34:56 BST",
 		Timezone: "BST (UTC+01:00)",
@@ -280,10 +279,13 @@ func TestRenderCloudPromptModeUsesMCPInstructions(t *testing.T) {
 		"## Instructions",
 		"`instruction_get`",
 		"`instruction_update`",
+		"Project `AGENTS.md`",
 		"`instruction_propose`",
 		"## Org AGENTS.md\n\nOrg compliance rule",
-		"## Space AGENTS.md\n\nSpace tender rule",
 		"## AGENTS.md\n\nUser standing rule",
+		"## Project",
+		"### Project instructions\n\nProject tender rule",
+		"### Project memory\n\nBid due Friday",
 	)
 	if strings.Contains(prompt, "## Runtime paths") || strings.Contains(prompt, "SOUL.md") {
 		t.Fatalf("cloud prompt must omit local Runtime paths and SOUL.md:\n%s", prompt)

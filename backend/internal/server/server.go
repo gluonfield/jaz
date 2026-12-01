@@ -30,6 +30,7 @@ import (
 	"github.com/wins/jaz/backend/internal/memoryservice"
 	"github.com/wins/jaz/backend/internal/modelcatalog"
 	"github.com/wins/jaz/backend/internal/pathsafe"
+	"github.com/wins/jaz/backend/internal/projects"
 	"github.com/wins/jaz/backend/internal/provider"
 	"github.com/wins/jaz/backend/internal/serverconfig"
 	"github.com/wins/jaz/backend/internal/sessionevents"
@@ -116,6 +117,7 @@ type Server struct {
 	Loops                *loops.Service
 	RoutineOwner         loops.OwnerFunc
 	Threads              *threads.Service
+	Projects             *projects.Service
 	Boards               *boards.Service
 	STT                  voice.STT
 	TTS                  voice.TTS

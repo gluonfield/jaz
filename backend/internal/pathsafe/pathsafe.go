@@ -31,6 +31,27 @@ func Resolve(root, name string) (string, error) {
 	return abs, nil
 }
 
+// ExistingDir returns the absolute, cleaned form of a user-supplied path to
+// an existing directory.
+func ExistingDir(path string) (string, error) {
+	path = strings.TrimSpace(path)
+	if path == "" {
+		return "", fmt.Errorf("path is required")
+	}
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return "", err
+	}
+	info, err := os.Stat(abs)
+	if err != nil {
+		return "", err
+	}
+	if !info.IsDir() {
+		return "", fmt.Errorf("path is not a directory: %s", abs)
+	}
+	return abs, nil
+}
+
 // Within reports whether path is root itself or a descendant of it.
 func Within(root, path string) bool {
 	rel, err := filepath.Rel(root, path)

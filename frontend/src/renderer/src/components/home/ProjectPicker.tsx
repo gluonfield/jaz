@@ -1,29 +1,28 @@
-import { Folder, Lock, Plus } from 'lucide-react'
+import { Folder, Plus } from 'lucide-react'
 import { useRef, useState } from 'react'
-import { SpaceModal } from '@/components/projects/SpaceModal'
+import { ProjectModal } from '@/components/projects/ProjectModal'
 import { MenuRow, Popover } from '@/components/ui/Popover'
-import type { CloudSpace } from '@/lib/api/cloudSpaces'
+import type { Project } from '@/lib/api/projects'
 
-// Which Project (if any) a new Cloud thread belongs to.
-export function ThreadVisibilityPicker({
-  spaceId,
-  spaces,
+// Which project (if any) a new thread belongs to.
+export function ProjectPicker({
+  value,
+  projects,
   placement,
   disabled,
   onChange,
 }: {
-  spaceId: string
-  spaces: CloudSpace[]
+  value: string
+  projects: Project[]
   placement?: 'above' | 'below'
   disabled?: boolean
-  onChange: (spaceId: string) => void
+  onChange: (value: string) => void
 }) {
   const triggerRef = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
   const [creating, setCreating] = useState(false)
-  const selected = spaceId ? spaces.find((space) => space.id === spaceId) : undefined
-  const Icon = spaceId ? Folder : Lock
-  const label = spaceId ? (selected?.name ?? 'Project') : 'No project'
+  const selected = value ? projects.find((project) => project.id === value) : undefined
+  const label = value ? (selected?.name ?? 'Project') : 'No project'
   const select = (next: string) => {
     setOpen(false)
     onChange(next)
@@ -47,24 +46,24 @@ export function ThreadVisibilityPicker({
             onClick={() => setOpen((value) => !value)}
             className="inline-flex h-7 max-w-[13rem] cursor-pointer items-center gap-1.5 rounded-full px-2.5 text-[12px] font-medium text-ink-2 transition-[background-color,color,scale] duration-150 hover:bg-surface-2 hover:text-ink active:scale-[0.96] disabled:cursor-default disabled:opacity-50"
           >
-            <Icon size={13} className="shrink-0" />
+            <Folder size={13} className="shrink-0" />
             <span className="truncate">{label}</span>
           </button>
         }
       >
         <div role="menu" aria-label="Project" className="max-w-[280px]">
           <div className="max-h-[240px] overflow-y-auto">
-            <MenuRow role="menuitemradio" selected={spaceId === ''} onClick={() => select('')}>
-              No project (Private)
+            <MenuRow role="menuitemradio" selected={value === ''} onClick={() => select('')}>
+              No project
             </MenuRow>
-            {spaces.map((space) => (
+            {projects.map((project) => (
               <MenuRow
-                key={space.id}
+                key={project.id}
                 role="menuitemradio"
-                selected={space.id === spaceId}
-                onClick={() => select(space.id)}
+                selected={project.id === value}
+                onClick={() => select(project.id)}
               >
-                {space.name}
+                {project.name}
               </MenuRow>
             ))}
           </div>
@@ -86,7 +85,7 @@ export function ThreadVisibilityPicker({
         </div>
       </Popover>
       {creating ? (
-        <SpaceModal onClose={() => setCreating(false)} onCreated={(space) => onChange(space.id)} />
+        <ProjectModal onClose={() => setCreating(false)} onCreated={(project) => onChange(project.id)} />
       ) : null}
     </>
   )

@@ -11,6 +11,8 @@ import (
 	"github.com/wins/jaz/backend/internal/connections"
 	"github.com/wins/jaz/backend/internal/instructions"
 	"github.com/wins/jaz/backend/internal/mcpsession"
+	"github.com/wins/jaz/backend/internal/projects"
+	"github.com/wins/jaz/backend/internal/runtimefiles"
 	"github.com/wins/jaz/backend/internal/sessioncontext"
 	"github.com/wins/jaz/backend/internal/storage"
 	"github.com/wins/jaz/backend/internal/visualize"
@@ -339,9 +341,9 @@ func TestBuilderWithInstructionsAndCloudPromptMode(t *testing.T) {
 
 	builder := NewBuilder("", "/workspace", "", nil).
 		WithInstructions(store).
-		WithCloud(CloudScope{OrgID: "org-1", SpaceID: "space-9", UserID: "user-42"})
+		WithCloud(CloudScope{OrgID: "org-1", UserID: "user-42"})
 
-	prompt, err := builder.ACPPromptForContext(context.Background(), "/workspace", string(visualize.SurfaceChat))
+	prompt, err := builder.ACPPromptForContext(sessioncontext.WithSpaceID(context.Background(), "space-9"), "/workspace", string(visualize.SurfaceChat))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -351,11 +353,14 @@ func TestBuilderWithInstructionsAndCloudPromptMode(t *testing.T) {
 		"`instruction_update`",
 		"`instruction_propose`",
 		"## Org AGENTS.md\n\nOrg rule: never leak customer data.",
-		"## Space AGENTS.md\n\nSpace rule: cite tender clauses.",
 		"## AGENTS.md\n\nUser rule: keep replies concise.",
+		"## Project",
+		"`read_project_file`",
+		"### Project instructions\n\nSpace rule: cite tender clauses.",
+		"### Project memory\n\n(empty)",
 		"Current working directory: /workspace",
 	)
-	for _, reject := range []string{"## Runtime paths", "~/.jaz/workspaces/default", "## SOUL.md"} {
+	for _, reject := range []string{"## Runtime paths", "~/.jaz/workspaces/default", "## SOUL.md", "Project memory lives at"} {
 		if strings.Contains(prompt, reject) {
 			t.Fatalf("cloud prompt must not contain %q:\n%s", reject, prompt)
 		}
@@ -382,5 +387,46 @@ func TestBuilderWithInstructionsAndCloudPromptMode(t *testing.T) {
 
 	if _, err := NewBuilder("", "/workspace", "", nil).WithCloud(CloudScope{OrgID: "org-1"}).ACPPrompt("/workspace"); err == nil {
 		t.Fatal("cloud mode without an instructions store must fail fast")
+	}
+}
+
+func TestBuilderLoadsLocalProjectSection(t *testing.T) {
+	root := t.TempDir()
+	ctx := context.Background()
+	service := projects.New(runtimefiles.New(root), nil)
+	project, err := service.Create(projects.Project{Name: "Tenders"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := instructions.NewLocalFSStore(root, instructions.WithProjectHomeResolver(service.Dir))
+	key := instructions.Key{Scope: instructions.ScopeSpace, ScopeID: project.ID, Kind: instructions.KindAgents}
+	if _, err := store.Save(ctx, key, "Cite tender clauses.", ""); err != nil {
+		t.Fatal(err)
+	}
+	key.Kind = instructions.KindShortTerm
+	if _, err := store.Save(ctx, key, "Bid due Friday.", ""); err != nil {
+		t.Fatal(err)
+	}
+	builder := NewBuilder(root, "", "", nil).WithInstructions(store)
+
+	prompt, err := builder.ACPPromptForContext(sessioncontext.WithSpaceID(ctx, project.ID), "/work", string(visualize.SurfaceChat))
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertOrder(t, prompt,
+		"## AGENTS.md",
+		"## Project",
+		"`search_project_files`",
+		"### Project instructions\n\nCite tender clauses.",
+		"### Project memory\n\nBid due Friday.",
+		"Project memory lives at "+filepath.Join(root, "projects", project.ID, "SHORT_TERM.md"),
+	)
+
+	gone, err := builder.ACPPromptForContext(sessioncontext.WithSpaceID(ctx, "prj_0123456789abcdef"), "/work", string(visualize.SurfaceChat))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(gone, "## Project") {
+		t.Fatalf("a deleted project must add no section:\n%s", gone)
 	}
 }

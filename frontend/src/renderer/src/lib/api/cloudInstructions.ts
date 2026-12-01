@@ -1,4 +1,4 @@
-import { queryOptions } from '@tanstack/react-query'
+import type { VersionedMarkdownSource } from '@/lib/versionedMarkdown'
 import { ApiError } from '@/lib/api/response'
 import { keys } from '@/lib/query/keys'
 import { get as cloudGet, put as cloudPut } from './client'
@@ -133,9 +133,11 @@ export async function saveInstruction(
   return normalizeInstruction(scope, scopeId, kind, raw)
 }
 
-export const cloudInstructionQuery = (scope: InstructionScope, scopeId: string, kind: InstructionKind) =>
-  queryOptions({
+export function instructionSource(scope: InstructionScope, scopeId: string, kind: InstructionKind): VersionedMarkdownSource {
+  return {
     queryKey: keys.cloudInstruction(scope, scopeId, kind),
-    queryFn: ({ signal }) => getInstruction(scope, scopeId, kind, signal),
-    enabled: Boolean(scopeId),
-  })
+    load: (signal) => getInstruction(scope, scopeId, kind, signal),
+    save: (body_md, expected_version) => saveInstruction(scope, scopeId, kind, { body_md, expected_version }),
+    conflictCurrent: (error) => extractInstructionConflictCurrent(error, scope, scopeId, kind),
+  }
+}
