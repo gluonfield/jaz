@@ -269,8 +269,9 @@ func TestABotCoordinatesOneProjectAtATime(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if coordinated, err := service.Coordinated(bot); err != nil || coordinated != pumps.ID {
-		t.Fatalf("bot coordinates %q, %v, want %s", coordinated, err, pumps.ID)
+	subtask := storage.Session{ID: "subtask", WorkspaceID: storage.LocalWorkspaceID, SourceType: storage.SourceBotWorker, SourceID: bot}
+	if project, err := service.ProjectOf(subtask); err != nil || project != pumps.ID {
+		t.Fatalf("the bot's subtask works in %q, %v, want %s", project, err, pumps.ID)
 	}
 	for botID, want := range map[string]error{bot: projects.ErrCoordinatorUnavailable, group: projects.ErrCoordinatorUnavailable, "missing": projects.ErrCoordinatorNotFound} {
 		if _, err := service.Update(valves.ID, projects.Patch{CoordinatorBotID: &botID}); !errors.Is(err, want) {
@@ -285,8 +286,8 @@ func TestABotCoordinatesOneProjectAtATime(t *testing.T) {
 	if err != nil || moved.CoordinatorBotID != bot {
 		t.Fatalf("rebinding = %+v, %v", moved, err)
 	}
-	if coordinated, err := service.Coordinated(bot); err != nil || coordinated != valves.ID {
-		t.Fatalf("bot coordinates %q, %v, want %s", coordinated, err, valves.ID)
+	if project, err := service.ProjectOf(storage.Session{ID: bot, WorkspaceID: storage.LocalWorkspaceID}); err != nil || project != valves.ID {
+		t.Fatalf("bot works in %q, %v, want %s", project, err, valves.ID)
 	}
 }
 

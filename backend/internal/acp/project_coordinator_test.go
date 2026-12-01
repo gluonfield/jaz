@@ -41,7 +41,7 @@ func TestACoordinatorBotStartsInItsProject(t *testing.T) {
 			cfg.SystemPrompt = wiring.SystemPrompt
 		})
 		t.Cleanup(manager.Close)
-		manager.CoordinatedProject = projectService.Coordinated
+		manager.ProjectOf = projectService.ProjectOf
 		session, err := manager.CreateSession(t.Context(), acp.SpawnRequest{ACPAgent: acp.AgentCodex, Slug: "foreman", SourceType: storage.SourceBot})
 		if err != nil {
 			t.Fatal(err)

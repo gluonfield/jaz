@@ -30,16 +30,14 @@ func (t *MCPTools) project(req *mcp.CallToolRequest) (storage.Session, string, e
 	if err != nil {
 		return storage.Session{}, "", errors.New("project tools are available inside a Jaz chat")
 	}
-	id := session.SpaceID
-	if id == "" && session.ParentID != "" {
-		if parent, err := t.Sessions.LoadSession(session.ParentID); err == nil {
-			id = parent.SpaceID
+	if session.SpaceID == "" && session.ParentID != "" {
+		if parent, err := t.Sessions.LoadSession(session.ParentID); err == nil && parent.SpaceID != "" {
+			return session, parent.SpaceID, nil
 		}
 	}
-	if id == "" && !cloudSession(session) {
-		if id, err = t.Projects.Coordinated(session.Owner()); err != nil {
-			return storage.Session{}, "", err
-		}
+	id, err := t.Projects.ProjectOf(session)
+	if err != nil {
+		return storage.Session{}, "", err
 	}
 	if id == "" {
 		return storage.Session{}, "", errors.New("this chat is not in a project")

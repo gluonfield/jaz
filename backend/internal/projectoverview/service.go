@@ -137,7 +137,7 @@ func (s *Service) members(p projects.Project) ([]storage.Session, error) {
 	for _, session := range all {
 		in := session.SpaceID == p.ID ||
 			session.SpaceID == "" && session.ParentID != "" && spaces[session.ParentID] == p.ID ||
-			session.SpaceID == "" && coordinator != "" && (session.SourceType == storage.SourceBotWorker || session.SourceType == storage.SourceLoopRun) && session.Owner() == coordinator
+			session.SpaceID == "" && coordinator != "" && session.Owner() == coordinator
 		if in && session.ID != coordinator {
 			out = append(out, session)
 		}

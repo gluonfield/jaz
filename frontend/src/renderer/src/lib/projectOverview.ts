@@ -8,6 +8,11 @@ export function workerNarration(worker: ProjectWorkerProgress | undefined): stri
   return worker?.status === 'queued' ? 'Queued' : 'Working'
 }
 
+// Events that replace one overview field with the value they carry.
+const FIELD_EVENTS = ['project', 'status_canvas', 'coordinator', 'routines', 'artifacts', 'files']
+
+export const OVERVIEW_EVENTS = ['snapshot', 'thread_updated', 'thread_removed', 'counts', ...FIELD_EVENTS]
+
 // applyOverviewEvent folds one event of a project's overview stream into the
 // overview it last showed. A diff before the first snapshot changes nothing.
 export function applyOverviewEvent(overview: ProjectOverview | undefined, kind: string, data: unknown): ProjectOverview | undefined {
@@ -15,26 +20,14 @@ export function applyOverviewEvent(overview: ProjectOverview | undefined, kind: 
   if (!overview) return overview
   const body = data as Record<string, unknown>
   switch (kind) {
-    case 'project':
-      return { ...overview, project: body.project as ProjectOverview['project'] }
-    case 'status_canvas':
-      return { ...overview, status_canvas: body.status_canvas as ProjectOverview['status_canvas'] }
-    case 'coordinator':
-      return { ...overview, coordinator: body.coordinator as ProjectOverview['coordinator'] }
     case 'thread_updated':
       return { ...overview, threads: upsertThread(overview.threads, data as ProjectOverviewThread) }
     case 'thread_removed':
       return { ...overview, threads: removeThread(overview.threads, body.thread_id as string) }
-    case 'routines':
-      return { ...overview, routines: body.routines as ProjectOverview['routines'] }
-    case 'artifacts':
-      return { ...overview, artifacts: body.artifacts as ProjectOverview['artifacts'] }
-    case 'files':
-      return { ...overview, files: body.files as ProjectOverview['files'] }
     case 'counts':
       return { ...overview, counts: data as ProjectOverview['counts'] }
   }
-  return overview
+  return FIELD_EVENTS.includes(kind) ? { ...overview, [kind]: body[kind] } : overview
 }
 
 // upsertThread puts a thread, with the children it carries, in place of its

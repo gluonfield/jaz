@@ -19,10 +19,9 @@ export function StatusCanvasFrame({ canvas, progress }: { canvas: ProjectStatusC
   const doc = useMemo(() => buildStatusCanvasDocument(canvas.html, theme), [canvas.html, theme])
   const [loaded, setLoaded] = useState('')
   const [height, setHeight] = useState(240)
-  const entries = JSON.stringify(progress)
   const post = useCallback(() => {
-    frame.current?.contentWindow?.postMessage({ sp: 'thread-progress', entries: JSON.parse(entries) as unknown }, '*')
-  }, [entries])
+    frame.current?.contentWindow?.postMessage({ sp: 'thread-progress', entries: progress }, '*')
+  }, [progress])
   useEffect(post, [post])
 
   useEffect(() => {

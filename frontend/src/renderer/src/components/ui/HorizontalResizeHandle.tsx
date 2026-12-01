@@ -19,7 +19,7 @@ export function HorizontalResizeHandle({
   width: number
   minWidth: number
   maxWidth: number
-  disabled: boolean
+  disabled?: boolean
   onResizeStart: () => void
   onResize: (width: number) => void
   onResizeEnd: () => void

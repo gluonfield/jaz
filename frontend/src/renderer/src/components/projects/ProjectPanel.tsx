@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from 'react'
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { ProjectCoordinator } from '@/components/projects/ProjectCoordinator'
 import { ProjectOverviewTabs } from '@/components/projects/ProjectOverviewTabs'
 import { StatusCanvasFrame } from '@/components/projects/StatusCanvasFrame'
@@ -36,7 +36,6 @@ export function ProjectPanelAside({ project, layout }: { project: Project; layou
         width={width}
         minWidth={MIN_WIDTH}
         maxWidth={maxWidth}
-        disabled={false}
         onResizeStart={() => layout.setResizing(true)}
         onResize={layout.setWidth}
         onResizeEnd={() => layout.setResizing(false)}
@@ -75,6 +74,7 @@ function ProjectPanel({ project }: { project: Project }) {
   const data = overview.data
   const working = Boolean(data && (data.counts.working_threads > 0 || data.coordinator?.status === 'running' || data.routines.some((routine) => routine.running)))
   const shownProject = data?.project ?? project
+  const progress = useMemo(() => threadProgress(data?.threads ?? []), [data?.threads])
 
   return (
     <div
@@ -86,7 +86,7 @@ function ProjectPanel({ project }: { project: Project }) {
       <ProjectCoordinator project={shownProject} coordinator={data?.coordinator} canEdit={project.role === 'admin'} />
       {data?.status_canvas?.html ? (
         <section aria-label="Project status" className="overflow-hidden rounded-card bg-surface ring-1 ring-border/70">
-          <StatusCanvasFrame canvas={data.status_canvas} progress={threadProgress(data.threads)} />
+          <StatusCanvasFrame canvas={data.status_canvas} progress={progress} />
         </section>
       ) : null}
       {data ? (

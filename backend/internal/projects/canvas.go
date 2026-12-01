@@ -48,6 +48,10 @@ func (s *Service) Canvas(id string) (*StatusCanvas, error) {
 	if _, err := s.read(id); err != nil {
 		return nil, err
 	}
+	return s.canvas(id)
+}
+
+func (s *Service) canvas(id string) (*StatusCanvas, error) {
 	data, err := os.ReadFile(filepath.Join(s.root, id, canvasFile))
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
@@ -82,11 +86,19 @@ func (s *Service) UpdateCanvas(id string, in CanvasUpdate) (StatusCanvas, error)
 	if err != nil {
 		return StatusCanvas{}, err
 	}
-	if in.ExpectedRevision != nil && *in.ExpectedRevision != p.StatusCanvasRevision {
+	current, err := s.canvas(id)
+	if err != nil {
+		return StatusCanvas{}, err
+	}
+	var revision int64
+	if current != nil {
+		revision = current.Revision
+	}
+	if in.ExpectedRevision != nil && *in.ExpectedRevision != revision {
 		return StatusCanvas{}, ErrStaleCanvas
 	}
 	now := time.Now().UTC()
-	canvas := StatusCanvas{Title: title, Summary: summary, HTML: in.HTML, Revision: p.StatusCanvasRevision + 1, UpdatedAt: &now}
+	canvas := StatusCanvas{Title: title, Summary: summary, HTML: in.HTML, Revision: revision + 1, UpdatedAt: &now}
 	if err := writeJSON(filepath.Join(s.root, id), canvasFile, canvas); err != nil {
 		return StatusCanvas{}, err
 	}

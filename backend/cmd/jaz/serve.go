@@ -350,7 +350,7 @@ func startServer(
 		loops.WithProjects(localProjects),
 	)
 	loopService.Changed = localProjects.Changed
-	manager.CoordinatedProject = localProjects.Coordinated
+	manager.ProjectOf = localProjects.ProjectOf
 	botService := bots.NewService(store, layout.Bots, inst, manager, handler, handler, loopService, events, logger).WithWorkspace(cloud.ActiveWorkspaceID)
 	loopService.Notice = botService.Notice
 	mcpManager.AppVisible = botService.AppVisible

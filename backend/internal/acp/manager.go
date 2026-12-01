@@ -88,9 +88,9 @@ type Manager struct {
 	TurnFinished func(context.Context, Job)
 	// TurnEnding delivers final output before publishing a successful turn's end.
 	TurnEnding func(Job)
-	// CoordinatedProject returns the Local project a bot coordinates, which
-	// its thread then works in as a project thread does.
-	CoordinatedProject func(botID string) (string, error)
+	// ProjectOf returns the project a thread works in, which may be one its
+	// bot coordinates rather than its own.
+	ProjectOf func(storage.Session) (string, error)
 	// ThreadStarted hears of each thread an agent starts, with its first
 	// prompt.
 	ThreadStarted func(storage.Session, string)
@@ -740,15 +740,14 @@ func (m *Manager) Agents() []string {
 	return SelectableAgentNames(names)
 }
 
-// projectOf is the project a thread works in: its own, or the one its bot
-// coordinates.
 func (m *Manager) projectOf(session storage.Session) string {
-	if session.SpaceID != "" || session.SourceType != storage.SourceBot || m.CoordinatedProject == nil || storage.NormalizeWorkspaceID(session.WorkspaceID) != storage.LocalWorkspaceID {
+	if m.ProjectOf == nil {
 		return session.SpaceID
 	}
-	id, err := m.CoordinatedProject(session.ID)
+	id, err := m.ProjectOf(session)
 	if err != nil {
-		m.log.Warn("coordinated project unavailable", "session", session.ID, "error", err)
+		m.log.Warn("project unavailable", "session", session.ID, "error", err)
+		return session.SpaceID
 	}
 	return id
 }

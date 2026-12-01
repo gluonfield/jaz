@@ -34,11 +34,15 @@ func (s *Service) checkCoordinator(id, botID string) error {
 	return nil
 }
 
-// Coordinated returns the project botID coordinates, or "".
-func (s *Service) Coordinated(botID string) (string, error) {
+// ProjectOf is the project a thread works in: its own, or else the one the
+// Local bot it works for coordinates.
+func (s *Service) ProjectOf(session storage.Session) (string, error) {
+	if session.SpaceID != "" || storage.NormalizeWorkspaceID(session.WorkspaceID) != storage.LocalWorkspaceID {
+		return session.SpaceID, nil
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.coordinated(botID)
+	return s.coordinated(session.Owner())
 }
 
 func (s *Service) coordinated(botID string) (string, error) {
