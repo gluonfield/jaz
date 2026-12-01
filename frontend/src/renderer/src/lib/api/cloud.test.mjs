@@ -32,6 +32,11 @@ const bundle = await build({
           `export * from ${JSON.stringify(new URL('../connectionProbe.ts', import.meta.url).pathname)}`,
           `export * from ${JSON.stringify(new URL('../backends.ts', import.meta.url).pathname)}`,
           `export * from ${JSON.stringify(new URL('../modelPicker.ts', import.meta.url).pathname)}`,
+          `export * from ${JSON.stringify(new URL('../sessionEvents.ts', import.meta.url).pathname)}`,
+          `export * from ${JSON.stringify(new URL('../sessionHistory.ts', import.meta.url).pathname)}`,
+          `export * from ${JSON.stringify(new URL('../../components/session/sessionView.ts', import.meta.url).pathname)}`,
+          `export * from ${JSON.stringify(new URL('../../components/session/timeline.ts', import.meta.url).pathname)}`,
+          `export * from ${JSON.stringify(new URL('../../components/session/appTool.ts', import.meta.url).pathname)}`,
         ].join('\n'),
         loader: 'ts',
       }))
@@ -674,6 +679,103 @@ test('Cloud mode routes session listing, creation, messages, and turns to /v1/th
   const turn = await api.createCloudTurn('thr_2', { text: 'Follow up' })
   expect(turn.turn.id).toBe('trn_1')
   expect(paths.every((p) => !p.includes('/v1/sessions'))).toBe(true)
+})
+
+test.each(['Desktop proxy', 'Web'])('%s keeps Cloud artifacts and app cards across SSE and a paged history refresh', async (surface) => {
+  const web = surface === 'Web'
+  const { api } = fixture({ web })
+  if (!web) api.setApiBaseUrl('http://127.0.0.1:5299')
+  api.setApiServerMode(web ? 'cloud' : 'local', { pagination: true, sse_resume: true })
+
+  const id = 'thread_artifacts'
+  const at = '2026-11-30T10:00:00Z'
+  const session = { id, slug: id, status: 'idle', runtime: 'acp', backend: 'cloud', created_at: at, updated_at: at }
+  const event = (seq, type) => ({ seq, type, session_id: id, at })
+  const artifact = (seq, title) => ({
+    ...event(seq, 'artifact'),
+    projection_key: 'widget:report',
+    projection_op: 'replace',
+    artifact: { kind: 'artifact', presented: true, artifact: { title, widget_code: '<p>Report</p>' } },
+  })
+  const original = artifact(4, 'Draft report')
+  const replacement = artifact(9, 'Final report')
+  const app = {
+    ...event(10, 'acp_tool'),
+    projection_key: `acp_tool:${id}:save`,
+    projection_op: 'replace',
+    acp: {
+      id,
+      session_id: id,
+      state: 'running',
+      tool_calls: [{ id: 'save', tool_name: 'publish_app', status: 'completed', raw_output: { app_id: 'saved', title: 'Published report', kind: 'artifact' } }],
+    },
+  }
+  const liveEvents = [replacement, app, event(11, 'artifact')]
+  const page = (oldest_seq, replay_cursor, events, has_earlier = false) => ({
+    session, messages: [], events, history_revision: 1, oldest_seq, replay_cursor, latest_event_seq: replay_cursor, has_earlier,
+  })
+  let refreshed = false
+  const paths = []
+  replace('fetch', async (url) => {
+    const parsed = new URL(String(url))
+    paths.push(parsed.pathname + parsed.search)
+    expect(parsed.origin).toBe(web ? 'https://cloud.jaz.example' : 'http://127.0.0.1:5299')
+    if (parsed.pathname === `/v1/threads/${id}/messages`) {
+      if (parsed.searchParams.get('before_seq') === '21') return Response.json(page(4, 20, [original, ...liveEvents]))
+      if (refreshed) return Response.json(page(21, 220, [], true))
+      return Response.json(page(4, 8, [original]))
+    }
+    if (parsed.pathname === `/v1/threads/${id}/events`) {
+      const body = liveEvents.map((ev) => `id: ${ev.seq}\nevent: ${ev.type}\ndata: ${JSON.stringify(ev)}\n\n`).join('')
+      return new Response(body, { headers: { 'content-type': 'text/event-stream' } })
+    }
+    throw new Error(`Unexpected transcript request ${parsed.pathname}`)
+  })
+
+  const cards = (history, live) => {
+    const view = api.deriveSessionView(history, live)
+    const timeline = api.buildTimeline(history.messages, view.displayEvents, id, true)
+    const { resultItems } = api.classifyTurnItems(timeline.chronological, timeline.pendingPermissionIds, new Map())
+    return resultItems.flatMap((item) => {
+      if (item.kind === 'event' && item.event.type === 'artifact') return [item.event.artifact.artifact.title]
+      if (item.kind === 'app') return [api.parseAppToolOutput(item.call.raw_output)?.app]
+      return []
+    })
+  }
+  const start = await api.getSessionMessagesPage(id)
+  expect(cards(start, [])).toEqual(['Draft report'])
+  let live = []
+  let stop
+  try {
+    await new Promise((resolve) => {
+      stop = api.openSessionEvents(id, api.historyReplayCursor(start), (ev) => {
+        live = api.mergeSessionEvent(live, ev)
+        if (ev.seq === 11) resolve()
+      })
+    })
+  } finally {
+    stop?.()
+  }
+  const expected = ['Final report', { id: 'saved', title: 'Published report', kind: 'artifact' }]
+  expect(cards(start, live)).toEqual(expected)
+
+  refreshed = true
+  const latest = await api.getSessionMessagesPage(id)
+  expect(cards(latest, api.reconcileLiveHistory(live, latest))).toEqual(expected)
+  const earlier = await api.loadEarlierHistoryPages(latest, (cursor) => api.getSessionMessagesPage(id, {
+    beforeSeq: cursor.oldest_seq,
+    historyRevision: cursor.history_revision,
+  }), api.historyReplayCursor(start))
+  const hydrated = api.mergeLatestHistory(start, api.mergeEarlierHistory(latest, ...earlier))
+  const retainedLive = api.reconcileLiveHistory(live, hydrated)
+  expect(retainedLive).toEqual([])
+  expect(cards(hydrated, retainedLive)).toEqual(expected)
+  expect(paths).toEqual([
+    `/v1/threads/${id}/messages?limit=200`,
+    `/v1/threads/${id}/events?format=session&after_seq=8`,
+    `/v1/threads/${id}/messages?limit=200`,
+    `/v1/threads/${id}/messages?limit=200&before_seq=21&history_revision=1`,
+  ])
 })
 
 test('cloud model profiles preserve server-provided model list without fabricating unknown models or efforts', async () => {

@@ -6,6 +6,10 @@ export function isLocalBotHistory(history?: SessionMessages): boolean {
   return history?.session.backend === 'local' && history.session.source_type === 'bot' && history.replay_cursor !== undefined
 }
 
+export function isPagedCloudHistory(history: SessionMessages): boolean {
+  return history.session.backend === 'cloud' && history.oldest_seq !== undefined
+}
+
 export function mergeLatestHistory(current: SessionMessages | undefined, latest: SessionMessages): SessionMessages {
   if (!current) return latest
   if (current.history_revision > 0 && latest.history_revision > 0 && latest.history_revision < current.history_revision) {
@@ -107,8 +111,9 @@ function mergeMessages(...groups: ChatMessage[][]): ChatMessage[] {
 }
 
 export function historyOverlaps(current: SessionMessages, latest: SessionMessages): boolean {
-  if (latest.oldest_seq !== undefined && current.replay_cursor !== undefined) {
-    return latest.oldest_seq <= current.replay_cursor
+  const cursor = historyReplayCursor(current)
+  if (latest.oldest_seq !== undefined && cursor !== undefined) {
+    return latest.oldest_seq <= cursor
   }
   if (!current.messages.length || !latest.messages.length) return true
   return current.messages.at(-1)!.seq >= latest.messages[0].seq
@@ -128,9 +133,10 @@ export function reconcileLiveHistory(live: SessionEvent[], history?: SessionMess
   const cursor = historyReplayCursor(history)
   if (!history || !cursor || !live.some((event) => event.seq && event.seq <= cursor)) return live
   const bot = isLocalBotHistory(history)
+  const oldest = isPagedCloudHistory(history) && history.has_earlier ? history.oldest_seq : undefined
   const covered = new Set<number>()
   const replacements = new Map<string, number>()
-  if (bot) {
+  if (bot || oldest !== undefined) {
     for (const event of history.events) {
       if (!event.seq) continue
       covered.add(event.seq)
@@ -139,8 +145,9 @@ export function reconcileLiveHistory(live: SessionEvent[], history?: SessionMess
   }
   const next = live.filter((event) => {
     if (!event.seq || event.seq > cursor) return true
-    if (!bot || covered.has(event.seq)) return false
+    if (covered.has(event.seq)) return false
     if (event.projection_key && (replacements.get(event.projection_key) ?? 0) >= event.seq) return false
+    if (!bot) return oldest !== undefined && event.seq < oldest
     return Boolean(opensBotTurn(event) || event.room_message || event.voice || event.artifact || event.mcp_app ||
       event.permission || event.loop_created || event.side_chat || event.goal ||
       ['agent_switch', 'acp', 'goal_clear'].includes(event.type))

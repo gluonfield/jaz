@@ -673,7 +673,8 @@ func (c *cloudClient) openCloudFilePathOnce(ctx context.Context, baseURL, token,
 
 func readSSEStream(r io.Reader, threadID string, onEvent func(storage.CloudThreadEvent) error) error {
 	scanner := bufio.NewScanner(r)
-	scanner.Buffer(make([]byte, 0, 64<<10), 4<<20)
+	// A 4 MiB Cloud request can expand sixfold when HTML is escaped for JSON.
+	scanner.Buffer(make([]byte, 0, 64<<10), (24<<20)+(64<<10))
 	var eventName, eventID string
 	var dataLines []string
 

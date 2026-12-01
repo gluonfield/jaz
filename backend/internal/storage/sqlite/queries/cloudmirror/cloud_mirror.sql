@@ -302,6 +302,7 @@ INSERT INTO cloud_thread_events (
   actor_user_id,
   type,
   payload_json,
+  projection_key,
   created_at_ms
 ) VALUES (
   sqlc.arg(account_id),
@@ -312,6 +313,7 @@ INSERT INTO cloud_thread_events (
   sqlc.arg(actor_user_id),
   sqlc.arg(type),
   sqlc.arg(payload_json),
+  sqlc.arg(projection_key),
   sqlc.arg(created_at_ms)
 )
 ON CONFLICT(account_id, thread_id, seq) DO UPDATE SET
@@ -319,19 +321,11 @@ ON CONFLICT(account_id, thread_id, seq) DO UPDATE SET
   actor_user_id = excluded.actor_user_id,
   type = excluded.type,
   payload_json = excluded.payload_json,
+  projection_key = excluded.projection_key,
   created_at_ms = excluded.created_at_ms;
 
 -- name: ListCloudThreadEventsAfter :many
-SELECT
-  account_id,
-  thread_id,
-  seq,
-  org_id,
-  turn_epoch,
-  actor_user_id,
-  type,
-  payload_json,
-  created_at_ms
+SELECT *
 FROM cloud_thread_events
 WHERE account_id = sqlc.arg(account_id)
   AND thread_id = sqlc.arg(thread_id)

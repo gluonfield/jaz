@@ -4,7 +4,7 @@ import { getSessionMessagesPage } from '@/lib/api/sessions'
 import { ApiError } from '@/lib/api/client'
 import type { SessionMessages } from '@/lib/api/types'
 import { keys } from '@/lib/query/keys'
-import { historyOverlaps, isLocalBotHistory, loadEarlierHistoryPages, mergeEarlierHistory, mergeLatestHistory } from '@/lib/sessionHistory'
+import { historyOverlaps, historyReplayCursor, isLocalBotHistory, isPagedCloudHistory, loadEarlierHistoryPages, mergeEarlierHistory, mergeLatestHistory } from '@/lib/sessionHistory'
 
 function fetchEarlierHistoryPages(
   sessionId: string,
@@ -52,10 +52,11 @@ export function useSessionHistory(sessionId: string, onLoadError: (message: stri
     queryFn: async ({ signal }) => {
       const latest = await getSessionMessagesPage(sessionId, {}, signal)
       let result: SessionMessages
-      if (isLocalBotHistory(latest)) {
+      const localBot = isLocalBotHistory(latest)
+      if (localBot || isPagedCloudHistory(latest)) {
         const current = queryClient.getQueryData<SessionMessages>(keys.sessionMessages(sessionId))
-        if (current && !historyOverlaps(current, latest)) {
-          const gap = await fetchEarlierHistoryPages(sessionId, latest, signal, { throughSeq: current.replay_cursor })
+        if (current && (localBot || current.history_revision === latest.history_revision) && !historyOverlaps(current, latest)) {
+          const gap = await fetchEarlierHistoryPages(sessionId, latest, signal, { throughSeq: historyReplayCursor(current) })
           result = mergeEarlierHistory(latest, ...gap)
         } else {
           result = latest

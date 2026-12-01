@@ -354,16 +354,7 @@ func (q *Queries) ListCloudSpaces(ctx context.Context, accountID string) ([]Clou
 }
 
 const listCloudThreadEventsAfter = `-- name: ListCloudThreadEventsAfter :many
-SELECT
-  account_id,
-  thread_id,
-  seq,
-  org_id,
-  turn_epoch,
-  actor_user_id,
-  type,
-  payload_json,
-  created_at_ms
+SELECT account_id, thread_id, seq, org_id, turn_epoch, actor_user_id, type, payload_json, created_at_ms, projection_key
 FROM cloud_thread_events
 WHERE account_id = ?1
   AND thread_id = ?2
@@ -396,6 +387,7 @@ func (q *Queries) ListCloudThreadEventsAfter(ctx context.Context, arg ListCloudT
 			&i.Type,
 			&i.PayloadJson,
 			&i.CreatedAtMs,
+			&i.ProjectionKey,
 		); err != nil {
 			return nil, err
 		}
@@ -941,6 +933,7 @@ INSERT INTO cloud_thread_events (
   actor_user_id,
   type,
   payload_json,
+  projection_key,
   created_at_ms
 ) VALUES (
   ?1,
@@ -951,26 +944,29 @@ INSERT INTO cloud_thread_events (
   ?6,
   ?7,
   ?8,
-  ?9
+  ?9,
+  ?10
 )
 ON CONFLICT(account_id, thread_id, seq) DO UPDATE SET
   turn_epoch = excluded.turn_epoch,
   actor_user_id = excluded.actor_user_id,
   type = excluded.type,
   payload_json = excluded.payload_json,
+  projection_key = excluded.projection_key,
   created_at_ms = excluded.created_at_ms
 `
 
 type UpsertCloudThreadEventParams struct {
-	AccountID   string `json:"account_id"`
-	ThreadID    string `json:"thread_id"`
-	Seq         int64  `json:"seq"`
-	OrgID       string `json:"org_id"`
-	TurnEpoch   int64  `json:"turn_epoch"`
-	ActorUserID string `json:"actor_user_id"`
-	Type        string `json:"type"`
-	PayloadJson string `json:"payload_json"`
-	CreatedAtMs int64  `json:"created_at_ms"`
+	AccountID     string `json:"account_id"`
+	ThreadID      string `json:"thread_id"`
+	Seq           int64  `json:"seq"`
+	OrgID         string `json:"org_id"`
+	TurnEpoch     int64  `json:"turn_epoch"`
+	ActorUserID   string `json:"actor_user_id"`
+	Type          string `json:"type"`
+	PayloadJson   string `json:"payload_json"`
+	ProjectionKey string `json:"projection_key"`
+	CreatedAtMs   int64  `json:"created_at_ms"`
 }
 
 func (q *Queries) UpsertCloudThreadEvent(ctx context.Context, arg UpsertCloudThreadEventParams) error {
@@ -983,6 +979,7 @@ func (q *Queries) UpsertCloudThreadEvent(ctx context.Context, arg UpsertCloudThr
 		arg.ActorUserID,
 		arg.Type,
 		arg.PayloadJson,
+		arg.ProjectionKey,
 		arg.CreatedAtMs,
 	)
 	return err

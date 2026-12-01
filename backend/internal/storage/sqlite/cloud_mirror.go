@@ -456,15 +456,16 @@ func (s *Store) AppendCloudThreadEvents(ctx context.Context, accountID, threadID
 			payload = "{}"
 		}
 		if err := q.UpsertCloudThreadEvent(ctx, cloudmirror.UpsertCloudThreadEventParams{
-			AccountID:   accountID,
-			ThreadID:    threadID,
-			Seq:         ev.Seq,
-			OrgID:       ev.OrgID,
-			TurnEpoch:   ev.TurnEpoch,
-			ActorUserID: ev.ActorUserID,
-			Type:        ev.Type,
-			PayloadJson: payload,
-			CreatedAtMs: timeToMs(ev.CreatedAt),
+			AccountID:     accountID,
+			ThreadID:      threadID,
+			Seq:           ev.Seq,
+			OrgID:         ev.OrgID,
+			TurnEpoch:     ev.TurnEpoch,
+			ActorUserID:   ev.ActorUserID,
+			Type:          ev.Type,
+			PayloadJson:   payload,
+			ProjectionKey: ev.ProjectionKey,
+			CreatedAtMs:   timeToMs(ev.CreatedAt),
 		}); err != nil {
 			return err
 		}
@@ -496,14 +497,15 @@ func (s *Store) ListCloudThreadEvents(ctx context.Context, accountID, threadID s
 	out := make([]storage.CloudThreadEvent, 0, len(rows))
 	for _, row := range rows {
 		out = append(out, storage.CloudThreadEvent{
-			ThreadID:    row.ThreadID,
-			Seq:         row.Seq,
-			OrgID:       row.OrgID,
-			TurnEpoch:   row.TurnEpoch,
-			ActorUserID: row.ActorUserID,
-			Type:        row.Type,
-			PayloadJSON: json.RawMessage(row.PayloadJson),
-			CreatedAt:   msToTime(row.CreatedAtMs),
+			ThreadID:      row.ThreadID,
+			Seq:           row.Seq,
+			OrgID:         row.OrgID,
+			TurnEpoch:     row.TurnEpoch,
+			ActorUserID:   row.ActorUserID,
+			Type:          row.Type,
+			PayloadJSON:   json.RawMessage(row.PayloadJson),
+			ProjectionKey: row.ProjectionKey,
+			CreatedAt:     msToTime(row.CreatedAtMs),
 		})
 	}
 	return out, nil

@@ -71,13 +71,14 @@ type CloudThread struct {
 }
 
 type CloudThreadEvent struct {
-	AccountID   string `json:"account_id"`
-	ThreadID    string `json:"thread_id"`
-	Seq         int64  `json:"seq"`
-	OrgID       string `json:"org_id"`
-	TurnEpoch   int64  `json:"turn_epoch"`
-	ActorUserID string `json:"actor_user_id"`
-	Type        string `json:"type"`
-	PayloadJson string `json:"payload_json"`
-	CreatedAtMs int64  `json:"created_at_ms"`
+	AccountID     string `json:"account_id"`
+	ThreadID      string `json:"thread_id"`
+	Seq           int64  `json:"seq"`
+	OrgID         string `json:"org_id"`
+	TurnEpoch     int64  `json:"turn_epoch"`
+	ActorUserID   string `json:"actor_user_id"`
+	Type          string `json:"type"`
+	PayloadJson   string `json:"payload_json"`
+	CreatedAtMs   int64  `json:"created_at_ms"`
+	ProjectionKey string `json:"projection_key"`
 }

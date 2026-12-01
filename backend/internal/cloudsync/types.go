@@ -172,14 +172,15 @@ func (w wireThread) toStorage() storage.CloudThread {
 }
 
 type wireEvent struct {
-	ThreadID    string          `json:"thread_id"`
-	Seq         int64           `json:"seq"`
-	OrgID       string          `json:"org_id"`
-	TurnEpoch   int64           `json:"turn_epoch"`
-	ActorUserID *string         `json:"actor_user_id"`
-	Type        string          `json:"type"`
-	Payload     json.RawMessage `json:"payload"`
-	CreatedAt   time.Time       `json:"created_at"`
+	ThreadID      string          `json:"thread_id"`
+	Seq           int64           `json:"seq"`
+	OrgID         string          `json:"org_id"`
+	TurnEpoch     int64           `json:"turn_epoch"`
+	ActorUserID   *string         `json:"actor_user_id"`
+	Type          string          `json:"type"`
+	Payload       json.RawMessage `json:"payload"`
+	ProjectionKey string          `json:"projection_key"`
+	CreatedAt     time.Time       `json:"created_at"`
 }
 
 func (w wireEvent) toStorage(fallbackThreadID string) storage.CloudThreadEvent {
@@ -196,13 +197,14 @@ func (w wireEvent) toStorage(fallbackThreadID string) storage.CloudThreadEvent {
 		created = time.Now().UTC()
 	}
 	return storage.CloudThreadEvent{
-		ThreadID:    threadID,
-		Seq:         w.Seq,
-		OrgID:       w.OrgID,
-		TurnEpoch:   w.TurnEpoch,
-		ActorUserID: actor,
-		Type:        w.Type,
-		PayloadJSON: w.Payload,
-		CreatedAt:   created,
+		ThreadID:      threadID,
+		Seq:           w.Seq,
+		OrgID:         w.OrgID,
+		TurnEpoch:     w.TurnEpoch,
+		ActorUserID:   actor,
+		Type:          w.Type,
+		PayloadJSON:   w.Payload,
+		ProjectionKey: w.ProjectionKey,
+		CreatedAt:     created,
 	}
 }

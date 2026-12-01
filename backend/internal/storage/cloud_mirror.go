@@ -188,14 +188,15 @@ func mapCloudStatus(raw string) string {
 }
 
 type CloudThreadEvent struct {
-	ThreadID    string          `json:"thread_id"`
-	Seq         int64           `json:"seq"`
-	OrgID       string          `json:"org_id,omitempty"`
-	TurnEpoch   int64           `json:"turn_epoch,omitempty"`
-	ActorUserID string          `json:"actor_user_id,omitempty"`
-	Type        string          `json:"type"`
-	PayloadJSON json.RawMessage `json:"payload,omitempty"`
-	CreatedAt   time.Time       `json:"created_at"`
+	ThreadID      string          `json:"thread_id"`
+	Seq           int64           `json:"seq"`
+	OrgID         string          `json:"org_id,omitempty"`
+	TurnEpoch     int64           `json:"turn_epoch,omitempty"`
+	ActorUserID   string          `json:"actor_user_id,omitempty"`
+	Type          string          `json:"type"`
+	PayloadJSON   json.RawMessage `json:"payload,omitempty"`
+	ProjectionKey string          `json:"projection_key,omitempty"`
+	CreatedAt     time.Time       `json:"created_at"`
 }
 
 type CloudInstruction struct {

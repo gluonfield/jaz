@@ -197,7 +197,11 @@ func (s *Service) ProxyActiveWorkspace(w http.ResponseWriter, r *http.Request) b
 	}
 	w.WriteHeader(resp.StatusCode)
 	if resp.StatusCode != http.StatusNoContent {
-		_, _ = io.Copy(w, io.LimitReader(resp.Body, maxProxyResponseBytes))
+		body := io.Reader(resp.Body)
+		if r.Pattern != "GET /v1/threads/{id}/messages" || resp.StatusCode != http.StatusOK {
+			body = io.LimitReader(body, maxProxyResponseBytes)
+		}
+		_, _ = io.Copy(w, body)
 	}
 	return true
 }

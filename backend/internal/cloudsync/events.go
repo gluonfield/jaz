@@ -1,6 +1,7 @@
 package cloudsync
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"strconv"
@@ -247,11 +248,12 @@ func (ts *cloudToolState) toACPToolCall() sessionevents.ACPToolCall {
 			call.Content = append(call.Content, sessionevents.ACPToolContent{Type: "text", Text: text})
 		}
 		if ts.status == "completed" || ts.status == "failed" {
-			rawOut, _ := json.Marshal(map[string]any{
-				"output": ts.finalOut,
-				"error":  ts.errMsg,
-			})
-			call.RawOutput = rawOut
+			out := strings.TrimSpace(ts.finalOut)
+			if ts.status == "completed" && ts.errMsg == "" && strings.HasPrefix(out, "{") && json.Valid([]byte(out)) {
+				call.RawOutput = json.RawMessage(out)
+			} else {
+				call.RawOutput, _ = json.Marshal(map[string]string{"output": ts.finalOut, "error": ts.errMsg})
+			}
 		}
 	}
 	if call.Kind == "execute" || ts.cwd != "" || ts.exitCode != nil {
@@ -377,6 +379,9 @@ func applyCloudToolEvent(tools map[string]*cloudToolState, ev storage.CloudThrea
 		ts.status = normalizeCloudToolStatus(statusRaw)
 		if out := payloadString(p, "output"); out != "" {
 			ts.finalOut = out
+		} else if out, ok := p["output"].(map[string]any); ok {
+			encoded, _ := json.Marshal(out)
+			ts.finalOut = string(encoded)
 		}
 		if errMsg := payloadString(p, "error"); errMsg != "" {
 			ts.errMsg = errMsg
@@ -534,6 +539,11 @@ func ProjectTranscript(thread storage.CloudThread, rawEvents []storage.CloudThre
 		if ev.Seq > latestSeq {
 			latestSeq = ev.Seq
 		}
+		if ev.Type == sessionevents.TypeArtifact {
+			turn.inThought = false
+			projector.Apply(cloudEventToSessionEvent(thread.ID, ev, ""))
+			continue
+		}
 		p := payloadMap(ev.PayloadJSON)
 		text := payloadText(p)
 
@@ -681,6 +691,10 @@ func (sp *StreamProjector) Convert(ev storage.CloudThreadEvent) sessionevents.Ev
 	if sessionID == "" {
 		sessionID = sp.turn.threadID
 	}
+	if ev.Type == sessionevents.TypeArtifact {
+		sp.turn.inThought = false
+		return cloudEventToSessionEvent(sessionID, ev, "")
+	}
 	p := payloadMap(ev.PayloadJSON)
 	switch {
 	case isCloudUserEvent(ev.Type):
@@ -709,6 +723,9 @@ func cloudEventToSessionEvent(threadID string, ev storage.CloudThreadEvent, assi
 	sessionID := ev.ThreadID
 	if sessionID == "" {
 		sessionID = threadID
+	}
+	if ev.Type == sessionevents.TypeArtifact {
+		return cloudPresentationEvent(sessionID, ev)
 	}
 	p := payloadMap(ev.PayloadJSON)
 	if ev.Type == "acp" && p != nil && p["acp"] != nil {
@@ -769,4 +786,30 @@ func cloudEventToSessionEvent(threadID string, ev storage.CloudThreadEvent, assi
 		Content:   payloadText(p),
 		At:        ev.CreatedAt,
 	}
+}
+
+func cloudPresentationEvent(sessionID string, ev storage.CloudThreadEvent) sessionevents.Event {
+	event := sessionevents.Event{Seq: ev.Seq, SessionID: sessionID, Type: ev.Type, At: ev.CreatedAt}
+	var payload struct {
+		Kind       sessionevents.PresentationKind `json:"kind"`
+		Artifact   json.RawMessage                `json:"artifact"`
+		ReplaceKey string                         `json:"replace_key"`
+	}
+	if json.Unmarshal(ev.PayloadJSON, &payload) != nil {
+		return event
+	}
+	raw := payload.Artifact
+	if payload.Kind != "" {
+		raw = ev.PayloadJSON
+	}
+	var presentation sessionevents.PresentationEvent
+	if json.Unmarshal(raw, &presentation) != nil || !presentation.Presented {
+		return event
+	}
+	event.Artifact = &presentation
+	if key := cmp.Or(payload.ReplaceKey, ev.ProjectionKey); key != "" {
+		event.ProjectionKey = key
+		event.ProjectionOp = sessionevents.ProjectionReplace
+	}
+	return event
 }
