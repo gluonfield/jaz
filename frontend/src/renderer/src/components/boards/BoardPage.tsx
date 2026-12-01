@@ -1,10 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { getRouteApi } from '@tanstack/react-router'
-import { Plus } from 'lucide-react'
+import { AppWindow, Plus } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { AppPageHeader } from '@/components/apps/AppPageHeader'
-import { AppShareModal } from '@/components/apps/AppShareModal'
-import { useDeleteApp } from '@/components/apps/useDeleteApp'
+import { useAppActions } from '@/components/apps/useAppActions'
 import { AddTileModal } from '@/components/boards/AddTileModal'
 import { BoardGrid } from '@/components/boards/BoardGrid'
 import { BoardTitle } from '@/components/boards/BoardTitle'
@@ -44,11 +43,10 @@ export function BoardPage({ board }: { board: JazApp }) {
   // "Add tile" picks from loops and apps; "New loop" in the picker hands off
   // to the loop modal. Either way the board scrolls the new tile into view.
   const [modal, setModal] = useState<'add' | 'new-loop' | null>(null)
-  const [sharing, setSharing] = useState(false)
   const pendingLoopId = useRef<string | null>(null)
   const viewKey = keys.appBoard(board.id)
   const refreshView = () => queryClient.invalidateQueries({ queryKey: viewKey })
-  const deleteAction = useDeleteApp(() => void navigate({ to: '/apps', search: { tab: 'boards' } }))
+  const appActions = useAppActions()
 
   const editingLoop = useMutation({
     mutationFn: (loopId: string) => queryClient.fetchQuery({ ...loopDetailQuery(loopId), staleTime: 0 }),
@@ -92,14 +90,11 @@ export function BoardPage({ board }: { board: JazApp }) {
     onSettled: refreshView,
   })
 
-  const actions: MenuAction[] = isBoardWindow ? [] : [
-    { label: 'Open in window', onSelect: () => popOutBoard(board.id) },
-    ...deleteAction(board),
-  ]
+  const actions: MenuAction[] = isBoardWindow ? [] : [...appActions.menu(board), { label: 'Open in window', icon: AppWindow, onSelect: () => popOutBoard(board.id) }]
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-surface">
-      <AppPageHeader tab="boards" title={<BoardTitle board={board} canEdit={canEdit} />}>
+      <AppPageHeader title={<BoardTitle board={board} canEdit={canEdit} />}>
         <BoardZoom boardId={board.id} scale={view.data?.font_scale ?? 1} save={canEdit} />
         {canEdit ? (
           <Button size="sm" onClick={() => setModal('add')}>
@@ -107,7 +102,7 @@ export function BoardPage({ board }: { board: JazApp }) {
             Add tile
           </Button>
         ) : null}
-        {cloud.active ? <Button size="sm" onClick={() => setSharing(true)}>Share</Button> : null}
+        {cloud.active ? <Button size="sm" onClick={() => appActions.share(board)}>Share</Button> : null}
         {actions.length ? <ActionMenu label="More actions" actions={actions} /> : null}
       </AppPageHeader>
 
@@ -144,7 +139,7 @@ export function BoardPage({ board }: { board: JazApp }) {
         </div>
       )}
 
-      {sharing ? <AppShareModal open onClose={() => setSharing(false)} app={board} /> : null}
+      {appActions.dialog}
       <AddTileModal
         open={modal === 'add'}
         onClose={() => setModal(null)}

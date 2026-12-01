@@ -1,24 +1,25 @@
-import { useNavigate } from '@tanstack/react-router'
-import { ArrowLeft } from 'lucide-react'
-import type { ReactNode } from 'react'
-import { IconButton } from '@/components/ui/IconButton'
-import type { AppsTab } from '@/lib/appsLibrary'
+import { type ReactNode, useMemo } from 'react'
 import { clientRuntime } from '@/lib/clientRuntime'
+import { useTitlebarActions, useTitlebarSlot } from '@/lib/titlebar'
 
-// The bar over an opened app: the way back to the library tab that lists it,
-// what the app is called, then what can be done with it. A window of its own
-// has no way back.
-export function AppPageHeader({ title, tab, children }: { title: ReactNode; tab?: AppsTab; children?: ReactNode }) {
-  const navigate = useNavigate()
-  return (
-    <header className="flex h-11 shrink-0 items-center gap-1 border-b border-border/70 bg-bg px-2">
-      {clientRuntime.windowKind === 'main' ? (
-        <IconButton size="sm" aria-label="Back to Apps" title="Back to Apps" onClick={() => void navigate({ to: '/apps', search: { tab } })}>
-          <ArrowLeft size={15} />
-        </IconButton>
-      ) : null}
-      <div className="min-w-0 flex-1 px-1.5 text-[13.5px] font-medium text-ink">{title}</div>
-      {children}
-    </header>
-  )
+// What an opened app is called, then what can be done with it. The main
+// window carries both on its title row, beside its own back and forward; a
+// window of its own shows them as a bar over the app.
+export function AppPageHeader({ title, children }: { title: ReactNode; children?: ReactNode }) {
+  return clientRuntime.windowKind === 'main'
+    ? <TitleRow title={title}>{children}</TitleRow>
+    : (
+      <header className="flex h-11 shrink-0 items-center gap-1 bg-bg px-2">
+        <div className="min-w-0 flex-1 px-1.5 text-[13.5px] font-medium text-ink">{title}</div>
+        {children}
+      </header>
+    )
+}
+
+function TitleRow({ title, children }: { title: ReactNode; children?: ReactNode }) {
+  // Kept stable: setting the title row re-renders this, and a new node would set it again.
+  const heading = useMemo(() => <div className="min-w-0 flex-1 text-[13px] font-medium text-ink-2">{title}</div>, [title])
+  useTitlebarSlot(heading)
+  useTitlebarActions(children)
+  return null
 }

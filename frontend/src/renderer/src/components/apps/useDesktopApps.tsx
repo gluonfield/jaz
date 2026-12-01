@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useMemo, useState } from 'react'
+import { AppWindow, CircleMinus, Download, FolderOpen, ShieldCheck } from 'lucide-react'
+import { type ComponentProps, useMemo, useState } from 'react'
 import { DesktopAppDialog } from '@/components/apps/DesktopAppDialog'
 import { Button } from '@/components/ui/Button'
 import type { MenuAction } from '@/components/ui/ActionMenu'
@@ -8,7 +9,7 @@ import { appDetailQuery, detailApp, hasBundle, type BundledApp } from '@/lib/api
 import { useCloudSession } from '@/lib/cloudSession'
 import { useConnection } from '@/lib/connection'
 import { revealInFolderLabel } from '@/lib/deviceLabel'
-import { activeDesktopAppScope, desktopApps, installDesktopApp, installFolder } from '@/lib/desktopApps'
+import { activeDesktopAppScope, desktopApps, installDesktopApp } from '@/lib/desktopApps'
 import { keys } from '@/lib/query/keys'
 import { declaredDesktopPermissions, matchesDesktopAppScope } from '@shared/desktopApps'
 
@@ -72,8 +73,8 @@ export function useDesktopApps() {
     if (!desktopApps) return null
     const id = refId(app)
     return records.has(id)
-      ? { label: 'Open App', onSelect: () => void desktopApps!.open(id).catch(fail) }
-      : { label: installing === id ? 'Installing…' : 'Install App', onSelect: () => void install(app) }
+      ? { label: 'Open App', icon: AppWindow, onSelect: () => void desktopApps!.open(id).catch(fail) }
+      : { label: installing === id ? 'Installing…' : 'Install App', icon: Download, onSelect: () => void install(app) }
   }
 
   const actions = (app: AppRef): MenuAction[] => {
@@ -82,14 +83,10 @@ export function useDesktopApps() {
     if (!record) return []
     return [
       ...(declaredDesktopPermissions(record.declaredCapabilities).length
-        ? [{ label: 'Permissions…', onSelect: () => void resolve(app).then(setDialog, fail) }]
+        ? [{ label: 'Permissions…', icon: ShieldCheck, onSelect: () => void resolve(app).then(setDialog, fail) }]
         : []),
-      {
-        label: revealInFolderLabel(),
-        hint: record.launcherPath && installFolder(record.launcherPath),
-        onSelect: () => void desktopApps!.reveal(id).catch(fail),
-      },
-      { label: 'Uninstall', onSelect: () => void desktopApps!.uninstall(id).then(refresh, fail) },
+      { label: revealInFolderLabel(), icon: FolderOpen, onSelect: () => void desktopApps!.reveal(id).catch(fail) },
+      { label: 'Uninstall', icon: CircleMinus, onSelect: () => void desktopApps!.uninstall(id).then(refresh, fail) },
     ]
   }
 
@@ -108,8 +105,8 @@ export function useDesktopApps() {
 
 export type DesktopApps = ReturnType<typeof useDesktopApps>
 
-export function DesktopAppButton({ desktop, app }: { desktop: DesktopApps; app: AppRef }) {
+export function DesktopAppButton({ desktop, app, variant }: { desktop: DesktopApps; app: AppRef; variant?: ComponentProps<typeof Button>['variant'] }) {
   const action = desktop.primary(app)
   if (!action) return null
-  return <Button size="sm" disabled={desktop.installing === refId(app)} onClick={action.onSelect}>{action.label}</Button>
+  return <Button size="sm" variant={variant} disabled={desktop.installing === refId(app)} onClick={action.onSelect}>{action.label}</Button>
 }

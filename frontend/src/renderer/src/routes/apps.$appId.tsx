@@ -1,21 +1,19 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { Pin } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { AppPageHeader } from '@/components/apps/AppPageHeader'
 import { AppRenderer } from '@/components/apps/AppRenderer'
-import { AppShareModal } from '@/components/apps/AppShareModal'
-import { useDeleteApp } from '@/components/apps/useDeleteApp'
+import { useAppActions } from '@/components/apps/useAppActions'
 import { DesktopAppButton, useDesktopApps } from '@/components/apps/useDesktopApps'
 import { BoardPage } from '@/components/boards/BoardPage'
 import { Button } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { IconButton } from '@/components/ui/IconButton'
-import { ActionMenu, type MenuAction } from '@/components/ui/ActionMenu'
-import { useToast } from '@/components/ui/toast'
-import { appDetailQuery, copyAppToThread, detailApp, hasBundle, type BundledApp } from '@/lib/api/apps'
+import { ActionMenu } from '@/components/ui/ActionMenu'
+import { appDetailQuery, detailApp, hasBundle, type BundledApp } from '@/lib/api/apps'
 import { clientRuntime } from '@/lib/clientRuntime'
-import { useCloudSession, useIsCloudViewer } from '@/lib/cloudSession'
+import { useCloudSession } from '@/lib/cloudSession'
 import { desktopApps } from '@/lib/desktopApps'
 import { keys } from '@/lib/query/keys'
 
@@ -50,16 +48,13 @@ function AppDetailPage() {
 }
 
 function PublishedAppPage({ app }: { app: BundledApp }) {
-  const navigate = useNavigate()
   const queryClient = useQueryClient()
-  const toast = useToast()
   const cloud = useCloudSession()
-  const isViewer = useIsCloudViewer()
   const isStandaloneWindow = clientRuntime.windowKind === 'app'
   const desktop = useDesktopApps()
+  const appActions = useAppActions()
 
   const [alwaysOnTop, setAlwaysOnTop] = useState(false)
-  const [shareOpen, setShareOpen] = useState(false)
   const installed = desktop.records.get(app.id)
 
   // An installed app's permissions pause when the app changed since they were allowed.
@@ -75,23 +70,6 @@ function PublishedAppPage({ app }: { app: BundledApp }) {
     if (isStandaloneWindow) document.title = app.title
   }, [isStandaloneWindow, app.title])
 
-  const copyMutation = useMutation({
-    mutationFn: () => copyAppToThread(app.id),
-    onSuccess: (res) => {
-      toast('Opened a copy in a new chat')
-      if (res.thread?.id) {
-        if (isStandaloneWindow) {
-          clientRuntime.openInMain?.(`/sessions/${res.thread.id}`)
-        } else {
-          void navigate({ to: '/sessions/$sessionId', params: { sessionId: res.thread.id } })
-        }
-      }
-    },
-    onError: (err) => toast(err instanceof Error ? err.message : 'Could not open a copy', 'danger'),
-  })
-
-  const deleteAction = useDeleteApp(() => void navigate({ to: '/apps' }))
-
   const canToggleTop = isStandaloneWindow && installed && !installed.permissionsPaused && installed.permissions.includes('always_on_top')
 
   const toggleTop = async () => {
@@ -101,11 +79,7 @@ function PublishedAppPage({ app }: { app: BundledApp }) {
   }
 
   const paused = installed?.permissionsPaused ?? false
-  const actions: MenuAction[] = [
-    ...(isViewer ? [] : [{ label: 'Edit a copy in a new chat', onSelect: () => copyMutation.mutate() }]),
-    ...desktop.actions(app),
-    ...(isStandaloneWindow ? [] : deleteAction(app)),
-  ]
+  const actions = [...appActions.menu(app), ...desktop.actions(app)]
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-bg">
@@ -121,8 +95,8 @@ function PublishedAppPage({ app }: { app: BundledApp }) {
             <Pin size={14} />
           </IconButton>
         ) : null}
-        {isStandaloneWindow ? null : <DesktopAppButton desktop={desktop} app={app} />}
-        <Button size="sm" onClick={() => setShareOpen(true)}>{cloud.active ? 'Share' : 'Manage'}</Button>
+        {cloud.active ? <Button size="sm" onClick={() => appActions.share(app)}>Share</Button> : null}
+        {isStandaloneWindow ? null : <DesktopAppButton desktop={desktop} app={app} variant="primary" />}
         {actions.length ? <ActionMenu label="More actions" actions={actions} /> : null}
       </AppPageHeader>
 
@@ -134,7 +108,7 @@ function PublishedAppPage({ app }: { app: BundledApp }) {
         />
       </div>
 
-      {shareOpen ? <AppShareModal open onClose={() => setShareOpen(false)} app={app} /> : null}
+      {appActions.dialog}
       {desktop.dialog}
     </div>
   )

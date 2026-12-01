@@ -1,12 +1,11 @@
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
-import { ListFilter, Plus, Users } from 'lucide-react'
+import { AppWindow, ListFilter, Plus, UserPlus, Users } from 'lucide-react'
 import { useMemo, useState, type ComponentProps, type ReactNode } from 'react'
 import { AppCard } from '@/components/apps/AppCard'
 import { AppIcon } from '@/components/apps/AppIcon'
-import { AppShareModal } from '@/components/apps/AppShareModal'
 import { AppThumbnail, ThumbnailSheet } from '@/components/apps/AppThumbnail'
-import { useDeleteApp } from '@/components/apps/useDeleteApp'
+import { useAppActions } from '@/components/apps/useAppActions'
 import { useDesktopApps } from '@/components/apps/useDesktopApps'
 import { BoardModal } from '@/components/boards/BoardModal'
 import { BoardThumbnail } from '@/components/boards/BoardThumbnail'
@@ -18,16 +17,7 @@ import { SearchField } from '@/components/ui/SearchField'
 import { Segmented } from '@/components/ui/Segmented'
 import { Skeleton } from '@/components/ui/Skeleton'
 import type { MenuAction } from '@/components/ui/ActionMenu'
-import { useToast } from '@/components/ui/toast'
-import {
-  APP_KIND_LABEL,
-  appsQuery,
-  copyAppToThread,
-  hasBundle,
-  type BundleKind,
-  type BundledApp,
-  type JazApp,
-} from '@/lib/api/apps'
+import { APP_KIND_LABEL, appsQuery, hasBundle, type BundleKind, type JazApp } from '@/lib/api/apps'
 import { mcpEntrypointsQuery } from '@/lib/api/mcp'
 import { APPS_TABS, libraryApps, type AppsTab } from '@/lib/appsLibrary'
 import { popOutBoard } from '@/lib/clientRuntime'
@@ -66,7 +56,6 @@ function Grid({ children }: { children: ReactNode }) {
 
 function AppsLibraryPage() {
   const navigate = useNavigate()
-  const toast = useToast()
   const cloud = useCloudSession()
   const isViewer = useIsCloudViewer()
   const desktop = useDesktopApps()
@@ -84,24 +73,12 @@ function AppsLibraryPage() {
   const [search, setSearch] = useState('')
   const [kindFilter, setKindFilter] = useState<KindFilter>('all')
   const [kindMenuOpen, setKindMenuOpen] = useState(false)
-  const [shareApp, setShareApp] = useState<JazApp | null>(null)
   const [creatingBoard, setCreatingBoard] = useState(false)
 
   const allApps = useQuery(appsQuery({ scope: 'all' }))
   const mcpApps = useQuery(mcpEntrypointsQuery)
 
-  const deleteAction = useDeleteApp()
-
-  const copyMutation = useMutation({
-    mutationFn: (id: string) => copyAppToThread(id),
-    onSuccess: (res) => {
-      toast('Opened a copy in a new chat')
-      if (res.thread?.id) {
-        void navigate({ to: '/sessions/$sessionId', params: { sessionId: res.thread.id } })
-      }
-    },
-    onError: (err) => toast(err instanceof Error ? err.message : 'Could not open a copy', 'danger'),
-  })
+  const appActions = useAppActions()
 
   const needle = search.trim().toLowerCase()
   // Boards are one kind and connected apps have none, so neither is filtered by it.
@@ -114,19 +91,12 @@ function AppsLibraryPage() {
     [allApps.data, desktop.records, kind, needle, tab],
   )
 
-  // A board has a window of its own and nothing to install, copy or permit.
-  const boardActions = (board: JazApp): MenuAction[] => [
-    { label: 'Open in window', onSelect: () => popOutBoard(board.id) },
-    { label: cloud.active ? 'Share' : 'Manage', onSelect: () => setShareApp(board) },
-    ...deleteAction(board),
-  ]
-
-  const appActions = (app: BundledApp): MenuAction[] => [
-    ...[desktop.primary(app)].filter((action) => action !== null),
-    { label: cloud.active ? 'Share' : 'Manage', onSelect: () => setShareApp(app) },
-    ...(isViewer ? [] : [{ label: 'Edit a copy in a new chat', onSelect: () => copyMutation.mutate(app.id) }]),
-    ...desktop.actions(app),
-    ...deleteAction(app),
+  // Opening comes first; a board opens in a window of its own and has nothing to install.
+  const cardActions = (app: JazApp): MenuAction[] => [
+    ...(hasBundle(app) ? [desktop.primary(app)].filter((action) => action !== null) : [{ label: 'Open in window', icon: AppWindow, onSelect: () => popOutBoard(app.id) }]),
+    ...appActions.menu(app),
+    ...(cloud.active ? [{ label: 'Share', icon: UserPlus, onSelect: () => appActions.share(app) }] : []),
+    ...(hasBundle(app) ? desktop.actions(app) : []),
   ]
 
   const cards: (ComponentProps<typeof AppCard> & { key: string })[] = tab === 'connected'
@@ -159,7 +129,7 @@ function AppsLibraryPage() {
           </span>
         ) : null,
         preview: hasBundle(app) ? <AppThumbnail app={app} /> : <BoardThumbnail boardId={app.id} />,
-        actions: hasBundle(app) ? appActions(app) : boardActions(app),
+        actions: cardActions(app),
         onOpen: () => void navigate({ to: '/apps/$appId', params: { appId: app.id } }),
       }
     })
@@ -172,8 +142,8 @@ function AppsLibraryPage() {
       <div className="flex items-center justify-between gap-3">
         <h1 className="text-[26px] font-semibold tracking-[-0.02em] text-ink">Apps</h1>
         {boards && !isViewer ? (
-          <Button variant="primary" onClick={() => setCreatingBoard(true)}>
-            <Plus size={14} />
+          <Button variant="primary" size="lg" onClick={() => setCreatingBoard(true)}>
+            <Plus size={15} />
             New board
           </Button>
         ) : null}
@@ -240,7 +210,7 @@ function AppsLibraryPage() {
       </div>
 
       {creatingBoard ? <BoardModal open onClose={() => setCreatingBoard(false)} /> : null}
-      {shareApp ? <AppShareModal open onClose={() => setShareApp(null)} app={shareApp} /> : null}
+      {appActions.dialog}
       {desktop.dialog}
     </div>
   )

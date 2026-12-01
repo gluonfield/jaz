@@ -88,7 +88,7 @@ function BoardName({ board }: { board: JazApp }) {
         if (e.key === 'Enter') e.currentTarget.blur()
         if (e.key === 'Escape') setDraft(null)
       }}
-      className="-mx-1.5 h-7 w-full max-w-80 rounded-md bg-ink/[0.06] px-1.5 outline-none"
+      className="-mx-1.5 h-7 w-full max-w-80 rounded-md bg-ink/[0.06] px-1.5 outline-none [-webkit-app-region:no-drag]"
     />
   )
 }
