@@ -23,8 +23,8 @@ func projectRoutes(service *projects.Service, inst instructions.Store, cloud *cl
 		active = cloud.ActiveWorkspaceID
 	}
 	local := projectsapi.NewHandler(service, inst, active)
-	remote := cloudapi.NewHandler(cloud).WithMachineBridge(bridge)
-	remoteProjects := cloudapi.NewProjectsHandler(cloud)
+	remote := cloudapi.NewHandler(cloud)
+	remoteProjects := cloudapi.NewProjectsHandler(cloud, bridge)
 	syncedProxy := func(w http.ResponseWriter, r *http.Request) {
 		remote.Proxy(w, r)
 		cloud.TriggerSync()
@@ -32,9 +32,9 @@ func projectRoutes(service *projects.Service, inst instructions.Store, cloud *cl
 	route := workspaceRoute(active)
 	return server.Routes{
 		route("GET /v1/spaces", local.List, remote.ListSpaces),
-		route("POST /v1/spaces", local.Create, remote.CreateSpace),
+		route("POST /v1/spaces", local.Create, remoteProjects.CreateSpace),
 		route("GET /v1/spaces/{id}", local.Get, remoteProjects.GetSpace),
-		route("PATCH /v1/spaces/{id}", local.Update, remote.PatchSpace),
+		route("PATCH /v1/spaces/{id}", local.Update, remoteProjects.PatchSpace),
 		route("DELETE /v1/spaces/{id}", local.Delete, remoteProjects.DeleteSpace),
 		route("GET /v1/spaces/{id}/files", local.ListFiles, remote.Proxy),
 		route("DELETE /v1/spaces/{id}/files", local.DeleteFile, remote.Proxy),

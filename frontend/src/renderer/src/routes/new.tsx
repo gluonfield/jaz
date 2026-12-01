@@ -108,10 +108,11 @@ function NewSessionPage() {
   const { runtimeAvailable, runtime } = controls
   // Canvas threads show a board instead of a transcript; fixed at creation.
   const [canvas, setCanvas] = useState(false)
-  // The backend places a project's folders; only a Cloud model on this machine
-  // needs the default folder named, to find the grant that lets it in.
-  const folder = !targetIsCloud && selectedProject ? defaultFolder(selectedProject.local_folders ?? [], cloud.active ? localDeviceID : LOCAL_DEVICE_ID) : undefined
-  const executionDirectory = folder?.path ?? ''
+  // The backend places a project's chats in its folders; the default folder here
+  // roots file mentions and, for a Cloud model on this machine, needs a grant.
+  const executionDirectory = !targetIsCloud && selectedProject
+    ? defaultFolder(selectedProject.local_folders ?? [], cloud.active ? localDeviceID : LOCAL_DEVICE_ID)?.path ?? ''
+    : ''
   const needsBridge = cloud.active && !targetIsCloud && controls.usesCloudModel
   const grant = needsBridge ? writableMachineGrant(localDevice.data?.config.grants ?? [], executionDirectory) : undefined
   const bridgeReady = !needsBridge || Boolean(localDeviceID && localDevice.data?.connected && localDevice.data.config.allow_exec && grant)
@@ -168,7 +169,6 @@ function NewSessionPage() {
     try {
       const input = {
         ...controls.sessionConfig(text?.trim() || undefined),
-        ...(needsBridge ? { directory: executionDirectory, worktree: Boolean(folder && folder.worktree_mode !== 'off') } : {}),
         ...(!cloud.active && canvas ? { artifact_surface: 'canvas' as const } : {}),
         ...(spaceId ? { space_id: spaceId } : {}),
         ...(cloud.active ? {

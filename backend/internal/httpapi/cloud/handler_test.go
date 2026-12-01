@@ -440,8 +440,8 @@ func TestCloudMembersAndBoardsProxyAndLocalFallback(t *testing.T) {
 			{Pattern: "PATCH /v1/members/{id}", Handler: http.HandlerFunc(cloudHandler.UpdateMember)},
 			{Pattern: "DELETE /v1/members/{id}", Handler: http.HandlerFunc(cloudHandler.DeleteMember)},
 			{Pattern: "GET /v1/spaces", Handler: http.HandlerFunc(cloudHandler.ListSpaces)},
-			{Pattern: "POST /v1/spaces", Handler: http.HandlerFunc(cloudHandler.CreateSpace)},
-			{Pattern: "PATCH /v1/spaces/{id}", Handler: http.HandlerFunc(cloudHandler.PatchSpace)},
+			{Pattern: "POST /v1/spaces", Handler: http.HandlerFunc(cloudapi.NewProjectsHandler(cloudSvc, nil).CreateSpace)},
+			{Pattern: "PATCH /v1/spaces/{id}", Handler: http.HandlerFunc(cloudapi.NewProjectsHandler(cloudSvc, nil).PatchSpace)},
 		}...),
 	}
 	h := srv.Handler()
@@ -964,7 +964,7 @@ func TestProxyGitHubAndThreadRepoAndSpaceGitDefaults(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/github/status", h.Proxy)
 	mux.HandleFunc("POST /v1/threads/{id}/repo/push", h.Proxy)
-	mux.HandleFunc("POST /v1/spaces", h.CreateSpace)
+	mux.HandleFunc("POST /v1/spaces", cloudapi.NewProjectsHandler(cloudSvc, nil).CreateSpace)
 
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/github/status", nil))

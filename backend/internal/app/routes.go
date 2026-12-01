@@ -186,7 +186,7 @@ func appendCloudRoutes(routes server.Routes, cloud *cloudsync.Service, bridge ma
 		return routes
 	}
 	h := cloudapi.NewHandler(cloud).WithMachineBridge(bridge)
-	projects := cloudapi.NewProjectsHandler(cloud)
+	projects := cloudapi.NewProjectsHandler(cloud, bridge)
 	return append(routes,
 		server.Route{Pattern: "GET /v1/cloud/status", Handler: httpHandlerFunc(h.Status)},
 		server.Route{Pattern: "GET /v1/cloud/machine-bridge", Handler: httpHandlerFunc(h.MachineBridgeStatus)},

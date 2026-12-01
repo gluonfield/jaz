@@ -55,6 +55,7 @@ func TestCloudDesktopExecutionUsesCanonicalThreadAndTurn(t *testing.T) {
 	events := make(chan cloudsync.AppendLocalTurnEventsRequest, 5)
 	fenceArrived := make(chan struct{}, 1)
 	releaseFence := make(chan struct{})
+	folder := t.TempDir()
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer fixture" {
 			t.Error("Cloud request did not use workspace credentials")
@@ -62,6 +63,10 @@ func TestCloudDesktopExecutionUsesCanonicalThreadAndTurn(t *testing.T) {
 			return
 		}
 		switch r.URL.Path {
+		case "/v1/spaces/project-1":
+			writeJSON(w, http.StatusOK, map[string]any{"id": "project-1", "local_folders": []storage.ProjectLocalFolder{
+				{ID: "fld_pumps", DeviceID: "machine-1", Path: folder, IsDefault: true, WorktreeMode: "off"},
+			}})
 		case "/v1/threads":
 			var create map[string]any
 			_ = json.NewDecoder(r.Body).Decode(&create)
@@ -108,7 +113,7 @@ func TestCloudDesktopExecutionUsesCanonicalThreadAndTurn(t *testing.T) {
 		case "/v1/threads/cloud-device/turns":
 			var in map[string]any
 			_ = json.NewDecoder(r.Body).Decode(&in)
-			if in["executor_target"] != "device:machine-1" || in["device_grant_id"] != "grant-1" || in["device_cwd"] == "" {
+			if in["executor_target"] != "device:machine-1" || in["device_grant_id"] != "grant-1" || in["device_cwd"] != folder {
 				t.Errorf("device turn lost its execution binding: %v", in)
 			}
 			writeJSON(w, http.StatusCreated, map[string]any{"turn": map[string]string{"id": "device-turn"}})
@@ -145,7 +150,10 @@ func TestCloudDesktopExecutionUsesCanonicalThreadAndTurn(t *testing.T) {
 	manager.RegisterLocalAgent("fixture", fixture)
 	bus := sessionevents.New()
 	manager.Events = bus
-	server := &Server{Store: store, ACP: manager, Cloud: cloudsync.New(store, nil), Projects: projects.New(runtimefiles.New(root), store, sessionevents.New()), Locks: sessionlock.New(), Events: bus}
+	cloud := cloudsync.New(store, nil)
+	projectService := projects.New(runtimefiles.New(root), store, sessionevents.New())
+	projectService.CloudFolders = cloud.SpaceLocalFolders
+	server := &Server{Store: store, ACP: manager, Cloud: cloud, Projects: projectService, Locks: sessionlock.New(), Events: bus}
 	manager.TurnFinished = server.HandleACPTurnFinished
 	handler := server.Handler()
 	request := func(method, route, body string, status int) string {
@@ -222,7 +230,7 @@ func TestCloudDesktopExecutionUsesCanonicalThreadAndTurn(t *testing.T) {
 	}
 	deviceCreate, _ := json.Marshal(map[string]any{
 		"backend": "cloud", "space_id": "project-1", "model_profile_id": "fixture", "executor_target": "device:machine-1",
-		"device_grant_id": "grant-1", "directory": root,
+		"device_grant_id": "grant-1",
 	})
 	request(http.MethodPost, "/v1/threads", string(deviceCreate), http.StatusCreated)
 	request(http.MethodPost, "/v1/threads/cloud-device/turns", `{"text":"use the folder"}`, http.StatusCreated)

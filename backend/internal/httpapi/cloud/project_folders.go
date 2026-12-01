@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 
 	"github.com/wins/jaz/backend/internal/machinebridge"
@@ -13,53 +14,63 @@ import (
 
 var errNoDevice = errors.New("connect this computer to Jaz Cloud to add its folders")
 
-// patchFolders completes the local folders a raw Cloud project patch sets.
-func (h *Handler) patchFolders(ctx context.Context, body json.RawMessage) (json.RawMessage, error) {
+// completeFolders completes a Cloud project's folders on this computer before
+// Cloud stores them. Folders on the owner's other computers pass through.
+func (h *ProjectsHandler) completeFolders(ctx context.Context, folders []storage.ProjectLocalFolder) ([]storage.ProjectLocalFolder, error) {
+	if h.bridge != nil {
+		return projects.NormalizeFolders(ctx, h.bridge.Status().DeviceID, folders)
+	}
+	if slices.ContainsFunc(folders, func(f storage.ProjectLocalFolder) bool { return f.DeviceID == "" }) {
+		return nil, errNoDevice
+	}
+	return folders, nil
+}
+
+// completePatch completes the folders a raw Cloud project patch sets, and
+// reports whether it sets them.
+func (h *ProjectsHandler) completePatch(ctx context.Context, body json.RawMessage) (json.RawMessage, bool, error) {
 	var patch map[string]json.RawMessage
 	if err := json.Unmarshal(body, &patch); err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	raw, ok := patch["local_folders"]
 	if !ok || string(raw) == "null" {
-		return body, nil
+		return body, false, nil
 	}
 	var folders []storage.ProjectLocalFolder
 	if err := json.Unmarshal(raw, &folders); err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	folders, err := h.shareFolders(ctx, folders)
+	folders, err := h.completeFolders(ctx, folders)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	if patch["local_folders"], err = json.Marshal(folders); err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	return json.Marshal(patch)
+	body, err = json.Marshal(patch)
+	return body, true, err
 }
 
-// shareFolders completes a Cloud project's folders on this device and grants
-// the owner's Cloud chats access to them through this device's bridge.
-// Folders on the owner's other devices pass through to Cloud unchanged.
-func (h *Handler) shareFolders(ctx context.Context, folders []storage.ProjectLocalFolder) ([]storage.ProjectLocalFolder, error) {
-	if h.machineBridge == nil {
-		if slices.ContainsFunc(folders, func(f storage.ProjectLocalFolder) bool { return f.DeviceID == "" }) {
-			return nil, errNoDevice
-		}
-		return folders, nil
+// shareFolders brings the grants that let a Cloud project's chats into its
+// folders on this computer in line with the folders Cloud stored for it.
+func (h *ProjectsHandler) shareFolders(ctx context.Context, project string, folders []storage.ProjectLocalFolder) error {
+	if h.bridge == nil {
+		return nil
 	}
-	status := h.machineBridge.Status()
-	folders, err := projects.NormalizeFolders(ctx, status.DeviceID, folders)
-	if err != nil {
-		return nil, err
-	}
-	var paths []string
+	status := h.bridge.Status()
+	here := map[string]string{}
 	for _, f := range folders {
 		if f.DeviceID == status.DeviceID {
-			paths = append(paths, f.Path)
+			here[f.ID] = f.Path
 		}
 	}
-	if cfg, changed := machinebridge.ShareFolders(status.Config, paths); changed {
-		_, err = h.machineBridge.UpdateConfig(ctx, cfg)
+	cfg, changed := machinebridge.ShareProjectFolders(status.Config, project, here)
+	if !changed {
+		return nil
 	}
-	return folders, err
+	if _, err := h.bridge.UpdateConfig(ctx, cfg); err != nil {
+		return fmt.Errorf("Jaz Cloud saved the change, but this computer's folder sharing did not update: %w", err)
+	}
+	return nil
 }

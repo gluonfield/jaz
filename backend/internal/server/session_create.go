@@ -137,16 +137,24 @@ func (s *Server) placeInProject(ctx context.Context, workspace string, spawn *ac
 		_, err := s.Projects.Get(spawn.SpaceID)
 		return err
 	}
-	folders, err := s.Projects.Folders(ctx, workspace, spawn.SpaceID)
-	if err != nil || len(folders) == 0 {
-		if err == nil && workspace == storage.LocalWorkspaceID {
-			spawn.Directory, err = s.Projects.FilesDir(spawn.SpaceID)
-		}
-		return err
+	folders, err := s.projectFolders(ctx, workspace, spawn.SpaceID)
+	switch {
+	case err != nil:
+	case len(folders) > 0:
+		spawn.Directory, spawn.Worktree, spawn.Folders = folders[0].Path, folders[0].Worktree, folders[1:]
+	case workspace == storage.LocalWorkspaceID:
+		spawn.Directory, err = s.Projects.FilesDir(spawn.SpaceID)
 	}
-	spawn.Directory, spawn.Worktree = folders[0].Path, projects.InWorktree(ctx, folders[0])
-	for _, folder := range folders[1:] {
-		spawn.Folders = append(spawn.Folders, acp.Folder{Path: folder.Path, Worktree: projects.InWorktree(ctx, folder)})
+	return err
+}
+
+// projectFolders returns where a project's new chat on this device works: its
+// default folder here first, each on a worktree of its own when it asks for one.
+func (s *Server) projectFolders(ctx context.Context, workspace, spaceID string) ([]acp.Folder, error) {
+	folders, err := s.Projects.Folders(ctx, workspace, spaceID)
+	out := make([]acp.Folder, len(folders))
+	for i, folder := range folders {
+		out[i] = acp.Folder{Path: folder.Path, Worktree: projects.InWorktree(ctx, folder)}
 	}
-	return nil
+	return out, err
 }

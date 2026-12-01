@@ -182,42 +182,6 @@ func (h *Handler) ListSpaces(w http.ResponseWriter, r *http.Request) {
 	httpapi.WriteJSON(w, http.StatusOK, map[string]any{"spaces": spaces})
 }
 
-func (h *Handler) CreateSpace(w http.ResponseWriter, r *http.Request) {
-	var body cloudsync.CreateSpaceRequest
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxCloudJSONBodyBytes)).Decode(&body); err != nil {
-		httpapi.WriteError(w, http.StatusBadRequest, err)
-		return
-	}
-	body.Name = strings.TrimSpace(body.Name)
-	if body.Name == "" {
-		httpapi.WriteError(w, http.StatusBadRequest, errors.New("project name is required"))
-		return
-	}
-	var err error
-	if body.LocalFolders, err = h.shareFolders(r.Context(), body.LocalFolders); err != nil {
-		httpapi.WriteError(w, http.StatusBadRequest, err)
-		return
-	}
-	created, err := h.service.CreateSpace(r.Context(), body)
-	if err != nil {
-		WriteError(w, err)
-		return
-	}
-	httpapi.WriteJSON(w, http.StatusCreated, created)
-}
-
-func (h *Handler) PatchSpace(w http.ResponseWriter, r *http.Request) {
-	body, err := ReadLimitedBody(w, r)
-	if err == nil {
-		body, err = h.patchFolders(r.Context(), body)
-	}
-	if err != nil {
-		httpapi.WriteError(w, http.StatusBadRequest, err)
-		return
-	}
-	forwardJSON(w, r, r.PathValue("id"), body, h.service.PatchSpace)
-}
-
 func (h *Handler) AddSpaceMember(w http.ResponseWriter, r *http.Request) {
 	h.proxyJSON(w, r, r.PathValue("id"), h.service.AddSpaceMember)
 }

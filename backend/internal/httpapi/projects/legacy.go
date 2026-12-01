@@ -46,16 +46,15 @@ func (h *Handler) LegacyCreate(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &body) {
 		return
 	}
-	p, err := h.projects.AdoptFolder(r.Context(), strings.TrimSpace(body.Path))
+	path, err := pathsafe.ExistingDir(strings.TrimSpace(body.Path))
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	folders, err := h.projects.Folders(r.Context(), storage.LocalWorkspaceID, p.ID)
+	p, err := h.projects.AdoptFolder(r.Context(), path)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	path := folders[0].Path
 	httpapi.WriteJSON(w, http.StatusOK, legacyProject{Name: p.Name, Path: path, Git: pathsafe.IsGitRepo(path)})
 }

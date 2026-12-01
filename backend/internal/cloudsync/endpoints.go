@@ -159,6 +159,24 @@ func (s *Service) GetSpace(ctx context.Context, spaceID string) (json.RawMessage
 	return s.authedSegmentJSON(ctx, http.MethodGet, "/v1/spaces/", spaceID, "", nil)
 }
 
+// SpaceLocalFolders returns the folders on its owner's devices of a Cloud
+// project in workspace.
+func (s *Service) SpaceLocalFolders(ctx context.Context, workspace, spaceID string) ([]storage.ProjectLocalFolder, error) {
+	if err := validatePathSegment(spaceID); err != nil {
+		return nil, err
+	}
+	acc, ok := s.currentAccountToken(workspace)
+	if !ok || acc.Token == "" {
+		return nil, ErrNotConnected
+	}
+	raw, _, err := s.clientFor(acc.ID).doJSON(ctx, http.MethodGet, acc.BaseURL, "/v1/spaces/"+url.PathEscape(spaceID), s.latestToken(acc), nil)
+	if err != nil {
+		return nil, err
+	}
+	var space storage.CloudSpace
+	return space.LocalFolders, json.Unmarshal(raw, &space)
+}
+
 func (s *Service) DeleteSpace(ctx context.Context, spaceID string) (json.RawMessage, int, error) {
 	if err := validatePathSegment(spaceID); err != nil {
 		return nil, 0, err
