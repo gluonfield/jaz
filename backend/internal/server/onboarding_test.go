@@ -32,7 +32,10 @@ func (r fakeACPAdapterStatusReader) Status(string) acpadapter.Status {
 	return r.status
 }
 
-func (r fakeACPAdapterStatusReader) Prepare(context.Context, string) error {
+func (r fakeACPAdapterStatusReader) Prepare(ctx context.Context, _ string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if r.prepared != nil {
 		*r.prepared = *r.prepared + 1
 	}
@@ -49,7 +52,10 @@ func (r fakeManagedToolStatusReader) Status(string, map[string]string) managedto
 	return r.status
 }
 
-func (r fakeManagedToolStatusReader) Prepare(context.Context, string, map[string]string) error {
+func (r fakeManagedToolStatusReader) Prepare(ctx context.Context, _ string, _ map[string]string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if r.prepared != nil {
 		*r.prepared = *r.prepared + 1
 	}
@@ -470,7 +476,7 @@ func TestOnboardingWaitsForManagedAntigravityCLI(t *testing.T) {
 	}
 }
 
-func TestPrepareACPAgentInstallsAntigravityAdapterAndCLI(t *testing.T) {
+func TestPrepareACPAgentInstallsAntigravityAfterClientDisconnect(t *testing.T) {
 	root := t.TempDir()
 	store, err := sqlitestore.New(root)
 	if err != nil {
@@ -491,7 +497,10 @@ func TestPrepareACPAgentInstallsAntigravityAdapterAndCLI(t *testing.T) {
 	}).Handler()
 
 	res := httptest.NewRecorder()
-	handler.ServeHTTP(res, httptest.NewRequest(http.MethodPost, "/v1/acp/agents/antigravity/prepare", nil))
+	ctx, disconnect := context.WithCancel(t.Context())
+	disconnect()
+	request := httptest.NewRequestWithContext(ctx, http.MethodPost, "/v1/acp/agents/antigravity/prepare", nil)
+	handler.ServeHTTP(res, request)
 	if res.Code != http.StatusOK {
 		t.Fatalf("status = %d, body = %s", res.Code, res.Body.String())
 	}

@@ -152,12 +152,14 @@ func (s *Server) handlePrepareACPAgent(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, fmt.Errorf("unknown acp agent %q", agent))
 		return
 	}
+	ctx, cancel := serverACPInstallContext(r.Context())
+	defer cancel()
 	if adapter := strings.TrimSpace(cfg.ManagedAdapter); adapter != "" {
 		if s.ACPAdapters == nil {
 			writeError(w, http.StatusServiceUnavailable, fmt.Errorf("managed adapter downloader is not available"))
 			return
 		}
-		if err := s.ACPAdapters.Prepare(r.Context(), adapter); err != nil {
+		if err := s.ACPAdapters.Prepare(ctx, adapter); err != nil {
 			writeError(w, http.StatusBadGateway, err)
 			return
 		}
@@ -167,7 +169,7 @@ func (s *Server) handlePrepareACPAgent(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusServiceUnavailable, fmt.Errorf("managed tool downloader is not available"))
 			return
 		}
-		if err := s.ManagedTools.Prepare(r.Context(), tool, cfg.Env); err != nil {
+		if err := s.ManagedTools.Prepare(ctx, tool, cfg.Env); err != nil {
 			writeError(w, http.StatusBadGateway, err)
 			return
 		}

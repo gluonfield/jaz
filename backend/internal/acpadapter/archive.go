@@ -10,7 +10,6 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
-	"net/http"
 	"os"
 	"path"
 	"path/filepath"
@@ -42,43 +41,6 @@ func (m *Manager) installArchive(ctx context.Context, spec adapterSpec) error {
 	}
 	_ = os.RemoveAll(spec.Root)
 	return os.Rename(tmp, spec.Root)
-}
-
-func (m *Manager) download(ctx context.Context, spec adapterSpec) ([]byte, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, spec.URL, nil)
-	if err != nil {
-		return nil, err
-	}
-	res, err := m.client.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer res.Body.Close()
-	if res.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("download adapter: %s", res.Status)
-	}
-	total := res.ContentLength
-	if total < 0 {
-		total = 0
-	}
-	m.setDownloadProgress(spec, 0, total)
-	var body bytes.Buffer
-	buf := make([]byte, 32*1024)
-	var downloaded int64
-	for {
-		n, readErr := res.Body.Read(buf)
-		if n > 0 {
-			body.Write(buf[:n])
-			downloaded += int64(n)
-			m.setDownloadProgress(spec, downloaded, total)
-		}
-		if readErr == io.EOF {
-			return body.Bytes(), nil
-		}
-		if readErr != nil {
-			return nil, readErr
-		}
-	}
 }
 
 func verifySHA256(body []byte, wantHex string) error {

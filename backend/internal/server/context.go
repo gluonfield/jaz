@@ -8,6 +8,7 @@ import (
 const (
 	serverActionTimeout       = 30 * time.Second
 	serverACPBootstrapTimeout = 5 * time.Minute
+	serverACPInstallTimeout   = 10 * time.Minute
 	serverSideChatTimeout     = 10 * time.Minute
 )
 
@@ -29,4 +30,9 @@ func serverACPBootstrapContextFrom(ctx context.Context) (context.Context, contex
 
 func serverSideChatContext() (context.Context, context.CancelFunc) {
 	return context.WithTimeout(context.Background(), serverSideChatTimeout)
+}
+
+// Agent installation can finish after the settings client disconnects.
+func serverACPInstallContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(ctx), serverACPInstallTimeout)
 }

@@ -1,0 +1,92 @@
+package acpadapter
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+func TestResolveAdapterDownloadsRangesConcurrentlyAndRetries(t *testing.T) {
+	payload := make([]byte, 2*archiveRangeBytes+123)
+	if _, err := rand.Read(payload); err != nil {
+		t.Fatal(err)
+	}
+	body := testTarball(t, map[string]string{"tool": string(payload)})
+	firstRange := fmt.Sprintf("bytes=0-%d", archiveRangeBytes-1)
+	secondRange := fmt.Sprintf("bytes=%d-%d", archiveRangeBytes, 2*archiveRangeBytes-1)
+	secondRetried := make(chan struct{})
+	peers := make(chan string, 2)
+	var attempts atomic.Int32
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.ProtoMajor != 2 {
+			http.Error(w, "HTTP/2 required", http.StatusHTTPVersionNotSupported)
+			return
+		}
+		switch r.Header.Get("Range") {
+		case "":
+			http.Error(w, "ranges required", http.StatusServiceUnavailable)
+			return
+		case firstRange:
+			select {
+			case peers <- r.RemoteAddr:
+			default:
+			}
+			select {
+			case <-secondRetried:
+			case <-r.Context().Done():
+				return
+			}
+		case secondRange:
+			switch attempts.Add(1) {
+			case 1:
+				http.Error(w, "retry this part", http.StatusServiceUnavailable)
+				return
+			case 2:
+				select {
+				case peers <- r.RemoteAddr:
+				default:
+				}
+				close(secondRetried)
+			}
+		}
+		http.ServeContent(w, r, "adapter.tgz", time.Time{}, bytes.NewReader(body))
+	}))
+	server.EnableHTTP2 = true
+	server.StartTLS()
+	t.Cleanup(server.Close)
+
+	manager := testManager(t, t.TempDir(), server, "claude", manifestAsset{
+		URL: server.URL + "/adapter.tgz", SHA256: sha256Hex(body), Binary: "tool",
+	})
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	launch, err := manager.ResolveAdapter(ctx, "claude")
+	if err != nil {
+		t.Fatal(err)
+	}
+	installed, err := os.ReadFile(launch.Command)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(payload, installed) {
+		t.Fatal("installed binary differs from the archive")
+	}
+	if attempts.Load() != 2 {
+		t.Fatalf("attempts for interrupted range = %d, want 2", attempts.Load())
+	}
+	if len(peers) != 2 {
+		t.Fatal("both range requests must reach the server")
+	}
+	first := <-peers
+	second := <-peers
+	if first == second {
+		t.Fatal("parallel ranges shared a connection")
+	}
+}

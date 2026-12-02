@@ -7,7 +7,6 @@ import (
 	"runtime"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/wins/jaz/backend/internal/acp"
 )
@@ -34,20 +33,21 @@ type Status struct {
 }
 
 type Manager struct {
-	root      string
-	manifest  manifest
-	client    *http.Client
-	installMu sync.Mutex
-	mu        sync.Mutex
-	status    map[string]Status
+	root       string
+	manifest   manifest
+	client     *http.Client
+	installing chan struct{}
+	mu         sync.Mutex
+	status     map[string]Status
 }
 
 func New(root string) *Manager {
 	return &Manager{
-		root:     root,
-		manifest: parsePinnedManifest(),
-		client:   &http.Client{Timeout: 10 * time.Minute},
-		status:   map[string]Status{},
+		root:       root,
+		manifest:   parsePinnedManifest(),
+		client:     http.DefaultClient,
+		installing: make(chan struct{}, 1),
+		status:     map[string]Status{},
 	}
 }
 
@@ -62,13 +62,22 @@ func (m *Manager) ResolveAdapter(ctx context.Context, name string) (acp.AdapterL
 		m.setStatus(name, readyStatus(spec))
 		return spec.launch(), nil
 	}
-	m.setStatus(name, downloadingStatus(spec))
-	m.installMu.Lock()
-	defer m.installMu.Unlock()
+	select {
+	case <-ctx.Done():
+		return acp.AdapterLaunch{}, ctx.Err()
+	case m.installing <- struct{}{}:
+	}
+	defer func() {
+		<-m.installing
+	}()
 	if m.installed(spec) {
 		m.setStatus(name, readyStatus(spec))
 		return spec.launch(), nil
 	}
+	if err := ctx.Err(); err != nil {
+		return acp.AdapterLaunch{}, err
+	}
+	m.setStatus(name, downloadingStatus(spec))
 	if err := m.installArchive(ctx, spec); err != nil {
 		m.setStatus(name, failedStatus(spec, err))
 		return acp.AdapterLaunch{}, err
@@ -128,16 +137,16 @@ func (m *Manager) setStatus(adapter string, status Status) {
 	m.status[adapter] = status
 }
 
-func (m *Manager) setDownloadProgress(spec adapterSpec, downloaded, total int64) {
+func (m *Manager) advanceDownload(spec adapterSpec, downloaded, total int64) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	status, ok := m.status[spec.Adapter]
 	if !ok || status.State != StateDownloading || status.Version != spec.Version || status.Platform != spec.Platform {
 		return
 	}
-	status.BytesDownloaded = downloaded
+	status.BytesDownloaded += downloaded
 	status.BytesTotal = total
-	status.ProgressPercent = progressPercent(downloaded, total)
+	status.ProgressPercent = progressPercent(status.BytesDownloaded, total)
 	m.status[spec.Adapter] = status
 }
 
