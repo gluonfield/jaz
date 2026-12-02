@@ -18,6 +18,7 @@ const (
 	archiveDownloadTimeout = 10 * time.Minute
 	archiveMaxBytes        = 512 << 20
 	archiveRangeBytes      = 1 << 20
+	archiveMinRangeBytes   = 64 << 10
 	archiveRangeWorkers    = 16
 	archiveRangeTimeout    = time.Minute
 	archiveUserAgent       = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
@@ -140,49 +141,77 @@ func (m *Manager) downloadRanges(ctx context.Context, spec adapterSpec, address 
 }
 
 func downloadRange(ctx context.Context, client *http.Client, address string, start, total int64, part []byte) error {
-	end := start + int64(len(part)) - 1
-	byteRange := fmt.Sprintf("bytes=%d-%d", start, end)
-	contentRange := fmt.Sprintf("bytes %d-%d/%d", start, end, total)
-	var err error
-	for retry := range 3 {
-		if retry > 0 {
+	window := len(part)
+	failures := 0
+	for len(part) > 0 {
+		if failures > 0 {
 			select {
 			case <-ctx.Done():
 				return ctx.Err()
-			case <-time.After(time.Duration(retry) * time.Second):
+			case <-time.After(time.Duration(failures) * time.Second):
 			}
 		}
 		attempt, cancel := context.WithTimeout(ctx, archiveRangeTimeout)
-		err = readRange(attempt, client, address, byteRange, contentRange, part)
+		received, err := readRange(attempt, client, address, start, total, part[:min(window, len(part))])
 		cancel()
-		if err == nil || errors.Is(err, errArchiveRangesUnavailable) {
+		start += int64(received)
+		part = part[received:]
+		if received > 0 {
+			failures = 0
+		}
+		if err == nil {
+			continue
+		}
+		if errors.Is(err, errArchiveRangesUnavailable) {
 			return err
 		}
+		if received == 0 {
+			failures++
+			if failures == 5 {
+				return err
+			}
+		}
+		// Retain validated bytes and vary both the connection and request size
+		// if a slow or stalled range needs another attempt.
+		client.CloseIdleConnections()
+		if errors.Is(err, context.DeadlineExceeded) || failures > 1 {
+			window = max(archiveMinRangeBytes, window/2)
+		}
 	}
-	return err
+	return nil
 }
 
-func readRange(ctx context.Context, client *http.Client, address, byteRange, contentRange string, part []byte) error {
+func readRange(ctx context.Context, client *http.Client, address string, start, total int64, part []byte) (int, error) {
+	end := start + int64(len(part)) - 1
+	byteRange := fmt.Sprintf("bytes=%d-%d", start, end)
+	contentRange := fmt.Sprintf("bytes %d-%d/%d", start, end, total)
 	response, err := requestArchive(ctx, client, address, byteRange)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	defer response.Body.Close()
 	status := response.StatusCode
 	if status == http.StatusRequestTimeout || status == http.StatusTooManyRequests ||
 		(status >= 500 && status != http.StatusNotImplemented) {
-		return fmt.Errorf("download adapter range: %s", response.Status)
+		return 0, fmt.Errorf("download adapter range: %s", response.Status)
 	}
 	if status != http.StatusPartialContent || response.Header.Get("Content-Range") != contentRange {
-		return fmt.Errorf("%w: %s, Content-Range %q", errArchiveRangesUnavailable, response.Status, response.Header.Get("Content-Range"))
+		return 0, fmt.Errorf("%w: %s, Content-Range %q", errArchiveRangesUnavailable, response.Status, response.Header.Get("Content-Range"))
 	}
-	_, err = io.ReadFull(response.Body, part)
-	if err != nil {
-		return err
+	if length := response.ContentLength; length >= 0 && length != int64(len(part)) {
+		return 0, fmt.Errorf("%w: invalid archive range length %d", errArchiveRangesUnavailable, length)
+	}
+	received, err := io.ReadFull(response.Body, part)
+	if err != nil || response.ContentLength >= 0 {
+		return received, err
 	}
 	var extra [1]byte
-	if _, err = io.ReadFull(response.Body, extra[:]); err != io.EOF {
-		return fmt.Errorf("invalid archive range body length")
+	count, err := io.ReadFull(response.Body, extra[:])
+	if count > 0 {
+		return 0, fmt.Errorf("%w: archive range body is too long", errArchiveRangesUnavailable)
 	}
-	return nil
+	if err != io.EOF {
+		return 0, fmt.Errorf("read end of archive range: %w", err)
+	}
+	return received, nil
 }

@@ -114,3 +114,48 @@ func TestResolveAdapterFallsBackWhenRangesAreRejected(t *testing.T) {
 		t.Fatalf("full archive requests = %d, adapter status = %s", count, manager.Status("claude").State)
 	}
 }
+
+func TestResolveAdapterResumesAndShrinksInterruptedRange(t *testing.T) {
+	payload := make([]byte, archiveRangeBytes+123)
+	rand.Read(payload)
+	body := testTarball(t, map[string]string{"tool": string(payload)})
+	half := archiveRangeBytes / 2
+	received := half / 4
+	fullRange := fmt.Sprintf("bytes=0-%d", archiveRangeBytes-1)
+	halfRange := fmt.Sprintf("bytes=0-%d", half-1)
+	resumedRange := fmt.Sprintf("bytes=%d-%d", received, received+half-1)
+	var resumed atomic.Bool
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var end, prefix int
+		switch r.Header.Get("Range") {
+		case fullRange:
+			end = archiveRangeBytes
+		case halfRange:
+			end = half
+			prefix = received
+		case resumedRange:
+			resumed.Store(true)
+		}
+		if end > 0 {
+			w.Header().Set("Content-Range", fmt.Sprintf("bytes 0-%d/%d", end-1, len(body)))
+			w.Header().Set("Content-Length", fmt.Sprint(end))
+			w.WriteHeader(http.StatusPartialContent)
+			_, _ = w.Write(body[:prefix])
+			return
+		}
+		http.ServeContent(w, r, "adapter.tgz", time.Time{}, bytes.NewReader(body))
+	}))
+	t.Cleanup(server.Close)
+
+	manager := testManager(t, t.TempDir(), server, "claude", manifestAsset{
+		URL: server.URL + "/adapter.tgz", SHA256: sha256Hex(body), Binary: "tool",
+	})
+	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
+	defer cancel()
+	if err := manager.Prepare(ctx, "claude"); err != nil {
+		t.Fatal(err)
+	}
+	if !resumed.Load() {
+		t.Fatalf("adapter never resumed the shortened range at byte %d", received)
+	}
+}
