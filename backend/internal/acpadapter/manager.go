@@ -35,7 +35,7 @@ type Status struct {
 type Manager struct {
 	root       string
 	manifest   manifest
-	client     *http.Client
+	transport  *http.Transport
 	installing chan struct{}
 	mu         sync.Mutex
 	status     map[string]Status
@@ -45,7 +45,7 @@ func New(root string) *Manager {
 	return &Manager{
 		root:       root,
 		manifest:   parsePinnedManifest(),
-		client:     http.DefaultClient,
+		transport:  http.DefaultTransport.(*http.Transport).Clone(),
 		installing: make(chan struct{}, 1),
 		status:     map[string]Status{},
 	}
@@ -137,14 +137,14 @@ func (m *Manager) setStatus(adapter string, status Status) {
 	m.status[adapter] = status
 }
 
-func (m *Manager) advanceDownload(spec adapterSpec, downloaded, total int64) {
+func (m *Manager) advanceDownload(spec adapterSpec, received, total int64) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	status, ok := m.status[spec.Adapter]
 	if !ok || status.State != StateDownloading || status.Version != spec.Version || status.Platform != spec.Platform {
 		return
 	}
-	status.BytesDownloaded += downloaded
+	status.BytesDownloaded += received
 	status.BytesTotal = total
 	status.ProgressPercent = progressPercent(status.BytesDownloaded, total)
 	m.status[spec.Adapter] = status

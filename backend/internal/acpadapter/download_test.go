@@ -15,9 +15,7 @@ import (
 
 func TestResolveAdapterDownloadsRangesConcurrentlyAndRetries(t *testing.T) {
 	payload := make([]byte, 2*archiveRangeBytes+123)
-	if _, err := rand.Read(payload); err != nil {
-		t.Fatal(err)
-	}
+	rand.Read(payload)
 	body := testTarball(t, map[string]string{"tool": string(payload)})
 	firstRange := fmt.Sprintf("bytes=0-%d", archiveRangeBytes-1)
 	secondRange := fmt.Sprintf("bytes=%d-%d", archiveRangeBytes, 2*archiveRangeBytes-1)
@@ -30,9 +28,6 @@ func TestResolveAdapterDownloadsRangesConcurrentlyAndRetries(t *testing.T) {
 			return
 		}
 		switch r.Header.Get("Range") {
-		case "":
-			http.Error(w, "ranges required", http.StatusServiceUnavailable)
-			return
 		case firstRange:
 			select {
 			case peers <- r.RemoteAddr:
@@ -88,5 +83,34 @@ func TestResolveAdapterDownloadsRangesConcurrentlyAndRetries(t *testing.T) {
 	second := <-peers
 	if first == second {
 		t.Fatal("parallel ranges shared a connection")
+	}
+}
+
+func TestResolveAdapterFallsBackWhenRangesAreRejected(t *testing.T) {
+	payload := make([]byte, archiveRangeBytes+123)
+	rand.Read(payload)
+	body := testTarball(t, map[string]string{"tool": string(payload)})
+	var fullRequests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Range") != "" {
+			http.Error(w, "range unavailable", http.StatusRequestedRangeNotSatisfiable)
+			return
+		}
+		fullRequests.Add(1)
+		w.Header().Set("Accept-Ranges", "bytes")
+		http.ServeContent(w, r, "adapter.tgz", time.Time{}, bytes.NewReader(body))
+	}))
+	t.Cleanup(server.Close)
+
+	manager := testManager(t, t.TempDir(), server, "claude", manifestAsset{
+		URL: server.URL + "/adapter.tgz", SHA256: sha256Hex(body), Binary: "tool",
+	})
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	if err := manager.Prepare(ctx, "claude"); err != nil {
+		t.Fatal(err)
+	}
+	if count := fullRequests.Load(); count != 2 || manager.Status("claude").State != StateReady {
+		t.Fatalf("full archive requests = %d, adapter status = %s", count, manager.Status("claude").State)
 	}
 }

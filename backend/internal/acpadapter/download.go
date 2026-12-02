@@ -8,7 +8,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -24,32 +23,35 @@ const (
 	archiveUserAgent       = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 )
 
+var errArchiveRangesUnavailable = errors.New("adapter archive ranges unavailable")
+
 func (m *Manager) download(ctx context.Context, spec adapterSpec) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, archiveDownloadTimeout)
 	defer cancel()
 
-	response, err := requestArchive(ctx, m.client, spec.URL, "bytes=0-0")
+	client := &http.Client{Transport: m.transport}
+	response, err := requestArchive(ctx, client, spec.URL, "")
 	if err != nil {
 		return nil, err
 	}
-	defer response.Body.Close()
-	switch response.StatusCode {
-	case http.StatusOK:
-		return m.readArchive(spec, response)
-	case http.StatusPartialContent:
-		total, err := archiveSize(response.Header.Get("Content-Range"))
+	total := response.ContentLength
+	if response.StatusCode == http.StatusOK && total > archiveRangeBytes && total <= archiveMaxBytes &&
+		strings.EqualFold(response.Header.Get("Accept-Ranges"), "bytes") {
+		// Use the final asset URL for the ranges. A fresh full request can
+		// still work if a proxy advertises ranges and then rejects them.
+		response.Body.Close()
+		body, rangeErr := m.downloadRanges(ctx, spec, response.Request.URL.String(), total)
+		if !errors.Is(rangeErr, errArchiveRangesUnavailable) {
+			return body, rangeErr
+		}
+		m.setStatus(spec.Adapter, downloadingStatus(spec))
+		response, err = requestArchive(ctx, client, spec.URL, "")
 		if err != nil {
 			return nil, err
 		}
-		// The final URL avoids repeating the release redirect for every range.
-		_, err = io.CopyN(io.Discard, response.Body, 1)
-		if err != nil {
-			return nil, err
-		}
-		return m.downloadRanges(ctx, spec, response.Request.URL.String(), total)
-	default:
-		return nil, fmt.Errorf("download adapter: %s", response.Status)
 	}
+	defer response.Body.Close()
+	return m.readArchive(spec, response)
 }
 
 func requestArchive(ctx context.Context, client *http.Client, address, byteRange string) (*http.Response, error) {
@@ -57,7 +59,9 @@ func requestArchive(ctx context.Context, client *http.Client, address, byteRange
 	if err != nil {
 		return nil, err
 	}
-	request.Header.Set("Range", byteRange)
+	if byteRange != "" {
+		request.Header.Set("Range", byteRange)
+	}
 	request.Header.Set("Accept-Encoding", "identity")
 	request.Header.Set("User-Agent", archiveUserAgent)
 	response, err := client.Do(request)
@@ -73,6 +77,9 @@ func requestArchive(ctx context.Context, client *http.Client, address, byteRange
 }
 
 func (m *Manager) readArchive(spec adapterSpec, response *http.Response) ([]byte, error) {
+	if response.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("download adapter: %s", response.Status)
+	}
 	total := max(response.ContentLength, 0)
 	if total > archiveMaxBytes {
 		return nil, fmt.Errorf("adapter archive exceeds %d bytes", archiveMaxBytes)
@@ -99,15 +106,6 @@ func (m *Manager) readArchive(spec adapterSpec, response *http.Response) ([]byte
 	}
 }
 
-func archiveSize(contentRange string) (int64, error) {
-	size, found := strings.CutPrefix(contentRange, "bytes 0-0/")
-	total, err := strconv.ParseInt(size, 10, 64)
-	if !found || err != nil || total <= 0 || total > archiveMaxBytes {
-		return 0, fmt.Errorf("invalid adapter archive Content-Range %q", contentRange)
-	}
-	return total, nil
-}
-
 func (m *Manager) downloadRanges(ctx context.Context, spec adapterSpec, address string, total int64) ([]byte, error) {
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
@@ -117,7 +115,8 @@ func (m *Manager) downloadRanges(ctx context.Context, spec adapterSpec, address 
 	var workers sync.WaitGroup
 	for range min(archiveRangeWorkers, (total+archiveRangeBytes-1)/archiveRangeBytes) {
 		workers.Go(func() {
-			client := rangeClient(m.client)
+			// A shared HTTP/2 connection would pace every range at the same rate.
+			client := &http.Client{Transport: m.transport.Clone()}
 			defer client.CloseIdleConnections()
 			for ctx.Err() == nil {
 				start := next.Add(archiveRangeBytes) - archiveRangeBytes
@@ -140,33 +139,24 @@ func (m *Manager) downloadRanges(ctx context.Context, spec adapterSpec, address 
 	return body, nil
 }
 
-// Independent connection pools prevent one throttled HTTP/2 connection from pacing every range.
-func rangeClient(base *http.Client) *http.Client {
-	client := *base
-	transport := base.Transport
-	if transport == nil {
-		transport = http.DefaultTransport
-	}
-	if pooled, ok := transport.(*http.Transport); ok {
-		client.Transport = pooled.Clone()
-	}
-	return &client
-}
-
 func downloadRange(ctx context.Context, client *http.Client, address string, start, total int64, part []byte) error {
 	end := start + int64(len(part)) - 1
 	byteRange := fmt.Sprintf("bytes=%d-%d", start, end)
 	contentRange := fmt.Sprintf("bytes %d-%d/%d", start, end, total)
 	var err error
-	for range 3 {
-		if ctx.Err() != nil {
-			return ctx.Err()
+	for retry := range 3 {
+		if retry > 0 {
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(time.Duration(retry) * time.Second):
+			}
 		}
 		attempt, cancel := context.WithTimeout(ctx, archiveRangeTimeout)
 		err = readRange(attempt, client, address, byteRange, contentRange, part)
 		cancel()
-		if err == nil {
-			return nil
+		if err == nil || errors.Is(err, errArchiveRangesUnavailable) {
+			return err
 		}
 	}
 	return err
@@ -178,8 +168,13 @@ func readRange(ctx context.Context, client *http.Client, address, byteRange, con
 		return err
 	}
 	defer response.Body.Close()
-	if response.StatusCode != http.StatusPartialContent || response.Header.Get("Content-Range") != contentRange {
-		return fmt.Errorf("unexpected archive range response: %s, Content-Range %q", response.Status, response.Header.Get("Content-Range"))
+	status := response.StatusCode
+	if status == http.StatusRequestTimeout || status == http.StatusTooManyRequests ||
+		(status >= 500 && status != http.StatusNotImplemented) {
+		return fmt.Errorf("download adapter range: %s", response.Status)
+	}
+	if status != http.StatusPartialContent || response.Header.Get("Content-Range") != contentRange {
+		return fmt.Errorf("%w: %s, Content-Range %q", errArchiveRangesUnavailable, response.Status, response.Header.Get("Content-Range"))
 	}
 	_, err = io.ReadFull(response.Body, part)
 	if err != nil {

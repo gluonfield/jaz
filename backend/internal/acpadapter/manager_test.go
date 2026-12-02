@@ -258,7 +258,7 @@ func testManager(t *testing.T, root string, server *httptest.Server, name string
 		t.Skip(err)
 	}
 	manager := New(root)
-	manager.client = server.Client()
+	manager.transport = server.Client().Transport.(*http.Transport)
 	manager.manifest = manifest{Adapters: map[string]manifestAdapter{
 		name: {Version: "1.2.3", Assets: map[string]manifestAsset{platform: asset}},
 	}}
