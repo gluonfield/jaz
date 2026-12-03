@@ -93,12 +93,16 @@ export function SidebarWorkspaceSwitcher({
     const currentId = activeCloud ? activeCloud.id : LOCAL_WORKSPACE_ID
     if (workspaceId === currentId || switchingTo !== null) return
     setSwitchingTo(workspaceId)
-    // The menu's order.
-    const places = workspaces.map((ws) => ({ id: ws.id, name: workspaceDisplayName(ws) }))
-    if (localAllowed) places.push({ id: LOCAL_WORKSPACE_ID, name: 'Local' })
-    const placeOf = (id: string) => places.findIndex((place) => place.id === id)
-    const passage = turnToWorkspace(places, placeOf(currentId), placeOf(workspaceId))
     try {
+      if (workspaceId === LOCAL_WORKSPACE_ID) {
+        const err = await switchWorkspace(workspaceId)
+        if (err) toast(err, 'danger')
+        return
+      }
+      const places = workspaces.map((ws) => ({ id: ws.id, name: workspaceDisplayName(ws) }))
+      if (localAllowed) places.push({ id: LOCAL_WORKSPACE_ID, name: 'Local' })
+      const placeOf = (id: string) => places.findIndex((place) => place.id === id)
+      const passage = turnToWorkspace(places, placeOf(currentId), placeOf(workspaceId))
       // The app turns into the new workspace only once the passage has closed over the old one.
       await passage?.shut
       const err = await switchWorkspace(workspaceId)

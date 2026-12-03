@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
-import { apiSessionRevision } from '@/lib/api/client'
+import { apiRequestRevision } from '@/lib/api/client'
 import { openEventStream } from '@/lib/api/eventStream'
 import { LOCAL_WORKSPACE_ID, useCloudAccount } from '@/lib/cloudAccount'
 import { useConnection } from '@/lib/connection'
@@ -11,7 +11,7 @@ export function useLocalEvents() {
   const client = useQueryClient()
   const { mode, status } = useConnection()
   const { activeWorkspaceId } = useCloudAccount()
-  const revision = apiSessionRevision()
+  const revision = apiRequestRevision()
   const enabled = mode === 'local' && activeWorkspaceId === LOCAL_WORKSPACE_ID &&
     (status === 'connected' || status === 'reconnecting')
   useEffect(() => {

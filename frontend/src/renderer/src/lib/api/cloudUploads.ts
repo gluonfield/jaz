@@ -3,6 +3,7 @@ import type { ResolvedAsset } from '@/lib/artifacts'
 import {
   apiEmbeddedGetUrl as cloudEmbeddedGetUrl,
   apiFetch as cloudFetch,
+  apiWorkspaceSignal,
   cachedResourceTicket,
   post as cloudPost,
   secureBackendConnection,
@@ -90,6 +91,7 @@ export async function uploadCloudFile(
   file: File,
   options: { relpath?: string; signal?: AbortSignal; onProgress?: (fraction: number) => void } = {},
 ): Promise<Attachment> {
+  const signal = apiWorkspaceSignal(options.signal)
   const relpath = options.relpath?.trim() || file.name
   const contentType = file.type || 'application/octet-stream'
   const buffer = await file.arrayBuffer()
@@ -99,7 +101,7 @@ export async function uploadCloudFile(
   const presigned = await presignUpload(
     runId,
     { relpath, content_type: contentType, sha256 },
-    options.signal,
+    signal,
   )
   const putUrl = presigned.put_url?.trim() ?? ''
   if (!putUrl || !secureBackendConnection(putUrl)) {
@@ -116,7 +118,7 @@ export async function uploadCloudFile(
     headers: uploadHeaders,
     body: buffer,
     credentials: 'omit',
-    signal: options.signal,
+    signal,
   })
   if (!putRes.ok) {
     throw new ApiError(putRes.status, `Upload storage rejected file (${putRes.status})`)
@@ -134,7 +136,7 @@ export async function uploadCloudFile(
       size_bytes: buffer.byteLength,
       content_type: presigned.content_type || contentType,
     },
-    options.signal,
+    signal,
   )
   options.onProgress?.(1)
 
@@ -214,15 +216,16 @@ async function fetchCloudRunFile(
   relpath: string,
   options: { signal?: AbortSignal; headers?: HeadersInit } = {},
 ): Promise<Response> {
+  const signal = apiWorkspaceSignal(options.signal)
   if (hasActiveResourceTicket()) {
     const response = await fetch(cloudRunFileUrl(runId, relpath), {
-      signal: options.signal,
+      signal,
       headers: options.headers,
       credentials: 'omit',
     })
     if (response.status !== 401) return response
   }
-  return cloudFetch(cloudRunFilePath(runId, relpath), { signal: options.signal, headers: options.headers })
+  return cloudFetch(cloudRunFilePath(runId, relpath), { signal, headers: options.headers })
 }
 
 export async function grantCloudRunAsset(runId: string, relpath: string, signal?: AbortSignal): Promise<ResolvedAsset> {

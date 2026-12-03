@@ -353,7 +353,7 @@ test('SidebarWorkspaceSwitcher keeps an expired workspace selected and can retur
   expect(navigated).toEqual([])
 })
 
-test('the app changes workspace only once the passage has closed over the old one, then the passage arrives or is cancelled', async () => {
+test('Cloud selection waits for the passage and returning to Local starts immediately', async () => {
   const events = []
   let shut
   const rows = workspaceRows(
@@ -390,9 +390,8 @@ test('the app changes workspace only once the passage has closed over the old on
 
   events.length = 0
   rows[2].props.onClick()
-  shut()
+  expect(events).toEqual([['switch', 'local']])
   await settled()
-  expect(events).toEqual([['turn', places, 0, 2], ['switch', 'local'], ['cancel']])
 })
 
 test('Add Cloud Workspace opens the sign-in modal in place instead of navigating to Settings', () => {

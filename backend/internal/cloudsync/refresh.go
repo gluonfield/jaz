@@ -67,25 +67,29 @@ func (s *Service) refreshAccountToken(ctx context.Context, accountID, failedToke
 		return "", ErrNotConnected
 	}
 	key := refreshKey{accountID: accountID, refreshToken: acc.RefreshToken}
-	if flight := s.refreshFlights[key]; flight != nil {
-		s.refreshMu.Unlock()
-		select {
-		case <-flight.done:
-			return flight.token, flight.err
-		case <-ctx.Done():
-			return "", ctx.Err()
-		}
+	flight := s.refreshFlights[key]
+	if flight == nil {
+		flight = &refreshFlight{done: make(chan struct{})}
+		s.refreshFlights[key] = flight
+		// A refresh may rotate the upstream token even after all callers leave.
+		go s.completeRefresh(key, flight, acc)
 	}
-	flight := &refreshFlight{done: make(chan struct{})}
-	s.refreshFlights[key] = flight
 	s.refreshMu.Unlock()
 
+	select {
+	case <-flight.done:
+		return flight.token, flight.err
+	case <-ctx.Done():
+		return "", ctx.Err()
+	}
+}
+
+func (s *Service) completeRefresh(key refreshKey, flight *refreshFlight, acc storage.CloudAccount) {
 	flight.token, flight.err = s.rotateAccountToken(acc)
 	s.refreshMu.Lock()
 	delete(s.refreshFlights, key)
 	close(flight.done)
 	s.refreshMu.Unlock()
-	return flight.token, flight.err
 }
 
 func (s *Service) rotateAccountToken(previous storage.CloudAccount) (string, error) {

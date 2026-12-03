@@ -6,6 +6,7 @@ import { Horizon, HorizonStatus, bootEntrance } from '@/components/launch/Horizo
 import { LaunchScreen, ReconnectingBanner } from '@/components/launch/LaunchScreen'
 import { OnboardingGate } from '@/components/onboarding/OnboardingGate'
 import { SidePanelStateProvider } from '@/components/session/SidePanelState'
+import { apiRequestRevision } from '@/lib/api/client'
 import { clientRuntime } from '@/lib/clientRuntime'
 import { useCloudAccount } from '@/lib/cloudAccount'
 import { useBackendChange, useConnection } from '@/lib/connection'
@@ -44,7 +45,7 @@ export function App({ router }: { router: RegisteredRouter }) {
                 {main ? (
                   <OnboardingGate>
                     {workspace
-                      ? <WorkspaceRouter key={workspace.owner} router={router} scope={workspace} />
+                      ? <WorkspaceRouter key={JSON.stringify([workspace.owner, apiRequestRevision()])} router={router} scope={workspace} />
                       : <HorizonStatus>Opening jaz…</HorizonStatus>}
                   </OnboardingGate>
                 ) : <RouterProvider router={router} />}

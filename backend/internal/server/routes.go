@@ -1,7 +1,9 @@
 package server
 
 import (
+	"context"
 	"net/http"
+	"strings"
 
 	"github.com/wins/jaz/backend/internal/api"
 	"github.com/wins/jaz/backend/internal/cloudsync"
@@ -78,7 +80,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle(serverconfig.MCPProxyPath, s.mcpProxyHandler())
 	mux.Handle("/jazmem/", http.StripPrefix("/jazmem", s.memoryAPIHandler()))
 	authed := withCORS(withGzip(s.withAuth(mux)), append([]string{serverconfig.ClientBaseURL(s.ServerConfig)}, s.ServerConfig.AllowedOrigins...)...)
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		for _, route := range s.PublicRoutes {
 			if route.Match(r) {
 				route.Handler.ServeHTTP(w, r)
@@ -90,6 +92,22 @@ func (s *Server) Handler() http.Handler {
 			return
 		}
 		authed.ServeHTTP(w, r)
+	})
+	workspace, ok := s.Cloud.(interface {
+		WorkspaceRequestContext(context.Context) (context.Context, func())
+	})
+	if !ok {
+		return handler
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		path := r.URL.Path
+		if strings.HasPrefix(path, "/v1/cloud/") || (!strings.HasPrefix(path, "/v1/") && !strings.HasPrefix(path, "/app-content/")) {
+			handler.ServeHTTP(w, r)
+			return
+		}
+		ctx, release := workspace.WorkspaceRequestContext(r.Context())
+		defer release()
+		handler.ServeHTTP(w, r.WithContext(ctx))
 	})
 }
 

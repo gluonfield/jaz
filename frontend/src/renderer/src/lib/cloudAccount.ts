@@ -14,6 +14,7 @@ import {
   normalizeBaseUrl,
   post,
   secureBackendConnection,
+  suspendWorkspaceRequests,
 } from '@/lib/api/client'
 import type { CloudUser, OrgIcon, ServerCapabilities } from '@/lib/api/serverTypes'
 import { clientRuntime } from '@/lib/clientRuntime'
@@ -130,13 +131,14 @@ function refreshWorkspaceQueries({ reset, connected }: { reset: boolean; connect
     void queryClient.cancelQueries({ queryKey: keys.cloud })
     queryClient.removeQueries({ queryKey: keys.cloud })
   }
-  if (connected) void queryClient.invalidateQueries({ queryKey: keys.cloud })
+  const refetchType = reset ? 'none' : 'active'
+  if (connected) void queryClient.invalidateQueries({ queryKey: keys.cloud, refetchType })
   for (const queryKey of WORKSPACE_QUERY_ROOTS) {
     if (reset) {
       void queryClient.cancelQueries({ queryKey })
       queryClient.removeQueries({ queryKey })
     }
-    void queryClient.invalidateQueries({ queryKey })
+    void queryClient.invalidateQueries({ queryKey, refetchType })
   }
 }
 
@@ -270,6 +272,7 @@ export async function switchWorkspace(workspaceId: string): Promise<string | nul
     return 'Workspace switching is unavailable in this session'
   }
   const { seq, controller } = beginAttempt()
+  const resume = suspendWorkspaceRequests()
   try {
     const res = await post<BackendCloudStatus>(
       '/v1/cloud/switch',
@@ -277,13 +280,18 @@ export async function switchWorkspace(workspaceId: string): Promise<string | nul
       controller.signal,
     )
     if (!isCurrent(seq, controller)) return null
+    resume()
     commitBackendStatus(res, 'refresh')
     return null
   } catch (error) {
     if (!isCurrent(seq, controller)) return null
     const message = error instanceof Error ? error.message : 'Could not switch workspace'
+    resume()
     setState({ error: message })
+    refreshWorkspaceQueries({ reset: false, connected: state.status === 'connected' })
     return message
+  } finally {
+    resume()
   }
 }
 

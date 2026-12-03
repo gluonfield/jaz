@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
-import { apiSessionRevision } from '@/lib/api/client'
+import { apiRequestRevision } from '@/lib/api/client'
 import { openEventStream } from '@/lib/api/eventStream'
 import { projectOverviewPath, projectOverviewQuery, type Project, type ProjectOverview } from '@/lib/api/projects'
 import { useCloudAccount } from '@/lib/cloudAccount'
@@ -12,7 +12,7 @@ import { keys } from '@/lib/query/keys'
 export function useProjectOverview(id: string) {
   const client = useQueryClient()
   const { activeWorkspaceId } = useCloudAccount()
-  const revision = apiSessionRevision()
+  const revision = apiRequestRevision()
   useEffect(() => {
     const key = keys.projectOverview(id)
     const apply = (kind: string) => (event: MessageEvent) => {

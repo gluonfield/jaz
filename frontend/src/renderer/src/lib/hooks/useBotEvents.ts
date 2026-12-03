@@ -1,6 +1,6 @@
 import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
-import { apiSessionRevision } from '@/lib/api/client'
+import { apiRequestRevision } from '@/lib/api/client'
 import { openEventStream } from '@/lib/api/eventStream'
 import type { Bot } from '@/lib/api/types'
 import type { BotListEntry } from '@/lib/api/bots'
@@ -53,7 +53,7 @@ export function useBotEvents() {
   const client = useQueryClient()
   const { mode, status, user } = useConnection()
   const { activeWorkspaceId } = useCloudAccount()
-  const revision = apiSessionRevision()
+  const revision = apiRequestRevision()
   const connected = status === 'connected' || status === 'reconnecting'
   const local = mode === 'local' && activeWorkspaceId === LOCAL_WORKSPACE_ID
   useEffect(() => {

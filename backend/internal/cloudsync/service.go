@@ -35,7 +35,8 @@ type Service struct {
 	accounts          map[string]storage.CloudAccount
 	activeWorkspaceID string
 	accountGen        uint64
-	activeSyncCancel  context.CancelFunc
+	workspaceCtx      context.Context
+	cancelWorkspace   context.CancelFunc
 	endpointCache     map[string]cachedEndpoint
 	onAccountChanged  []func(context.Context)
 
@@ -63,6 +64,7 @@ func New(store storage.CloudMirrorStore, logger *log.Logger) *Service {
 		refreshFlights:    map[refreshKey]*refreshFlight{},
 	}
 	s.loadWorkspaces(context.Background())
+	s.workspaceCtx, s.cancelWorkspace = context.WithCancel(context.Background())
 	return s
 }
 
@@ -167,14 +169,11 @@ func (s *Service) isGeneration(gen uint64) bool {
 	return s.currentGeneration() == gen
 }
 
-func (s *Service) cancelActiveSyncLocked() {
+func (s *Service) selectWorkspaceLocked(id string) {
+	s.cancelWorkspace()
+	s.workspaceCtx, s.cancelWorkspace = context.WithCancel(context.Background())
 	s.accountGen++
-	if s.activeSyncCancel != nil {
-		s.activeSyncCancel()
-	}
-}
-
-func (s *Service) clearEndpointCachesLocked() {
+	s.activeWorkspaceID = id
 	clear(s.endpointCache)
 }
 
@@ -259,6 +258,7 @@ func (s *Service) Status(_ context.Context) Status {
 }
 
 func (s *Service) Connect(ctx context.Context, req ConnectRequest) (Status, error) {
+	gen := s.currentGeneration()
 	baseURL, err := normalizeBaseURL(req.URL)
 	if err != nil {
 		return Status{}, err
@@ -317,7 +317,7 @@ func (s *Service) Connect(ctx context.Context, req ConnectRequest) (Status, erro
 		CapabilitiesJSON: caps,
 		ConnectedAt:      time.Now().UTC(),
 	}
-	if err := s.activateAccount(ctx, acc); err != nil {
+	if err := s.activateAccount(ctx, gen, acc); err != nil {
 		return Status{}, err
 	}
 
@@ -333,37 +333,27 @@ func (s *Service) SwitchWorkspace(ctx context.Context, workspaceID string) (Stat
 	if target == "" {
 		return Status{}, ErrNotFound
 	}
-	s.mu.Lock()
-	if target != LocalWorkspaceID {
-		if _, ok := s.accounts[target]; !ok {
-			s.mu.Unlock()
-			return Status{}, ErrNotFound
-		}
-	}
-	if s.activeWorkspaceID == target {
-		s.mu.Unlock()
-		return s.Status(ctx), nil
-	}
-	s.cancelActiveSyncLocked()
-	s.mu.Unlock()
-
-	s.syncMu.Lock()
+	s.persistMu.Lock()
 	s.mu.RLock()
 	_, exists := s.accounts[target]
+	same := target == s.activeWorkspaceID
 	s.mu.RUnlock()
+	if same {
+		s.persistMu.Unlock()
+		return s.Status(ctx), nil
+	}
 	if target != LocalWorkspaceID && !exists {
-		s.syncMu.Unlock()
+		s.persistMu.Unlock()
 		return Status{}, ErrNotFound
 	}
 	if err := s.store.ApplyCloudWorkspaceChange(ctx, storage.CloudWorkspaceChange{ActiveID: target}); err != nil {
-		s.syncMu.Unlock()
+		s.persistMu.Unlock()
 		return Status{}, err
 	}
 	s.mu.Lock()
-	s.activeWorkspaceID = target
-	s.clearEndpointCachesLocked()
+	s.selectWorkspaceLocked(target)
 	s.mu.Unlock()
-	s.syncMu.Unlock()
+	s.persistMu.Unlock()
 
 	if target != LocalWorkspaceID {
 		s.TriggerSync()
@@ -374,35 +364,16 @@ func (s *Service) SwitchWorkspace(ctx context.Context, workspaceID string) (Stat
 
 func (s *Service) Disconnect(ctx context.Context, workspaceID string) error {
 	target := strings.TrimSpace(workspaceID)
-	s.mu.Lock()
+	s.persistMu.Lock()
+	s.mu.RLock()
 	if target == "" {
 		target = s.activeWorkspaceID
 	}
-	if target == "" || target == LocalWorkspaceID {
-		s.mu.Unlock()
-		return nil
-	}
-	if _, existed := s.accounts[target]; !existed {
-		s.mu.Unlock()
-		return nil
-	}
-	if s.activeWorkspaceID == target {
-		s.cancelActiveSyncLocked()
-	}
-	s.mu.Unlock()
-
-	// Wait for any cancelled sync to unwind before deleting SQLite rows so it
-	// can never resurrect deleted rows, and persist
-	// before mutating in-memory state so DB errors never leave memory diverged.
-	s.syncMu.Lock()
-	s.persistMu.Lock()
-	s.mu.RLock()
 	prev, existed := s.accounts[target]
 	wasActive := s.activeWorkspaceID == target
 	s.mu.RUnlock()
 	if !existed {
 		s.persistMu.Unlock()
-		s.syncMu.Unlock()
 		return nil
 	}
 	activeID := ""
@@ -411,19 +382,15 @@ func (s *Service) Disconnect(ctx context.Context, workspaceID string) error {
 	}
 	if err := s.store.ApplyCloudWorkspaceChange(ctx, storage.CloudWorkspaceChange{ActiveID: activeID, RemoveIDs: []string{target}}); err != nil {
 		s.persistMu.Unlock()
-		s.syncMu.Unlock()
 		return err
 	}
 	s.mu.Lock()
 	delete(s.accounts, target)
 	if s.activeWorkspaceID == target {
-		s.accountGen++
-		s.activeWorkspaceID = LocalWorkspaceID
-		s.clearEndpointCachesLocked()
+		s.selectWorkspaceLocked(LocalWorkspaceID)
 	}
 	s.mu.Unlock()
 	s.persistMu.Unlock()
-	s.syncMu.Unlock()
 
 	if prev.BaseURL != "" && (prev.Token != "" || prev.RefreshToken != "") {
 		go func(baseURL, token, refreshToken string) {

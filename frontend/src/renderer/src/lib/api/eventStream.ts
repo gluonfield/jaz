@@ -1,5 +1,5 @@
 import type { ResourceTicket } from '@shared/connectionSession'
-import { apiBaseUrl, apiEventSourceUrl, get, isCloudApiSession, onApiSessionChange, setResourceTicket } from '@/lib/api/client'
+import { apiBaseUrl, apiEventSourceUrl, apiWorkspaceSignal, get, isCloudApiSession, setResourceTicket } from '@/lib/api/client'
 import { fetchAuthMe } from '@/lib/api/cloudAuth'
 
 export function openEventStream(
@@ -12,7 +12,8 @@ export function openEventStream(
   let retry: ReturnType<typeof setTimeout> | undefined
   let retryMs = 2_000
   const controller = new AbortController()
-  const { signal } = controller
+  const scope = apiWorkspaceSignal()
+  const signal = AbortSignal.any([scope, controller.signal])
 
   async function connect(): Promise<void> {
     retry = undefined
@@ -54,15 +55,17 @@ export function openEventStream(
     onConnection?.(false)
   }
 
-  const unsubscribe = onApiSessionChange(close)
   function close(): void {
-    if (signal.aborted) return
+    if (controller.signal.aborted) return
     controller.abort()
     clearTimeout(retry)
     source?.close()
-    unsubscribe()
+    scope.removeEventListener('abort', close)
     onConnection?.(false)
   }
-  void connect()
+  if (!scope.aborted) {
+    scope.addEventListener('abort', close, { once: true })
+    void connect()
+  }
   return close
 }

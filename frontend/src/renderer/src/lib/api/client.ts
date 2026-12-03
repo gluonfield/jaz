@@ -24,6 +24,8 @@ let serverMode: ServerMode = 'local'
 let credentialRevision = 0
 const sessionListeners = new Set<() => void>()
 let sessionRequests = new AbortController()
+let workspaceRequests = new AbortController()
+let workspaceRevision = 0
 const rejectionListeners = new Set<() => void>()
 let sessionRefresher: SessionRefresher | null = null
 let inFlightRefresh: { origin: string; revision: number; promise: Promise<SessionRefreshOutcome> } | null = null
@@ -268,13 +270,33 @@ export function forgetApiAuthToken(url: string): void {
   localStorage.removeItem(authStorageKey(url))
 }
 
-export function apiSessionRevision(): number {
-  return credentialRevision
+export function apiRequestRevision(): number {
+  return credentialRevision + workspaceRevision
 }
 
 export function onApiSessionChange(handler: () => void): () => void {
   sessionListeners.add(handler)
   return () => sessionListeners.delete(handler)
+}
+
+export function apiWorkspaceSignal(signal?: AbortSignal): AbortSignal {
+  const scope = [sessionRequests.signal, workspaceRequests.signal]
+  if (signal) scope.push(signal)
+  return AbortSignal.any(scope)
+}
+
+export function suspendWorkspaceRequests(): () => void {
+  const previous = workspaceRequests
+  const suspended = new AbortController()
+  suspended.abort()
+  workspaceRequests = suspended
+  previous.abort()
+  return () => {
+    if (workspaceRequests === suspended) {
+      workspaceRequests = new AbortController()
+      workspaceRevision += 1
+    }
+  }
 }
 
 export function onApiAuthRejected(handler: () => void): () => void {
@@ -353,6 +375,7 @@ function notifySessionChange(): void {
   inFlightRefresh = null
   sessionRequests.abort()
   sessionRequests = new AbortController()
+  workspaceRequests = new AbortController()
   for (const handler of sessionListeners) {
     handler()
   }
@@ -405,7 +428,10 @@ function isReplayableBody(body: BodyInit | null | undefined): boolean {
 export function apiFetch(path: string, init?: RequestInit, url = apiBaseUrl()): Promise<Response> {
   const targetUrl = resolveBackendUrl(path, url, 'apiFetch')
   const origin = normalizeBaseUrl(url)
-  const signal = init?.signal ? AbortSignal.any([init.signal, sessionRequests.signal]) : sessionRequests.signal
+  const signal = path.startsWith('/v1/cloud/')
+    ? AbortSignal.any(init?.signal ? [init.signal, sessionRequests.signal] : [sessionRequests.signal])
+    : apiWorkspaceSignal(init?.signal ?? undefined)
+  if (signal.aborted) return Promise.reject(signal.reason)
   const revision = credentialRevision
   const sentToken = cachedApiAuthToken(origin)
   const sentRefreshGen = apiRefreshGeneration(origin)
@@ -416,6 +442,7 @@ export function apiFetch(path: string, init?: RequestInit, url = apiBaseUrl()): 
   const usedSessionAuth = usedSessionBearer || usedSessionCookie
 
   return backendFetch(targetUrl, options).then(async (response) => {
+    signal.throwIfAborted()
     if ((response.status !== 401 && response.status !== 403) || !usedSessionAuth) {
       return response
     }
@@ -426,14 +453,13 @@ export function apiFetch(path: string, init?: RequestInit, url = apiBaseUrl()): 
     if (response.status === 401 && isCloudApiSession() && !isAuthLifecyclePath(targetUrl)) {
       const outcome = await refreshActiveApiSession(origin, sentToken, sentRefreshGen, usedSessionCookie)
       if (outcome === 'refreshed') {
-        if (revision !== credentialRevision || origin !== apiBaseUrl() || init?.signal?.aborted) {
+        if (revision !== credentialRevision || origin !== apiBaseUrl() || signal.aborted) {
           return response
         }
         if (!isReplayableBody(init?.body)) {
           return response
         }
-        const retrySignal = init?.signal ? AbortSignal.any([init.signal, sessionRequests.signal]) : sessionRequests.signal
-        const retryOptions = withAPIHeaders({ ...init, signal: retrySignal }, origin)
+        const retryOptions = withAPIHeaders({ ...init, signal }, origin)
         const retryResponse = await backendFetch(targetUrl, retryOptions)
         if (retryResponse.status === 401) {
           const retryBody = await retryResponse.clone().json().catch(() => null) as { code?: string } | null

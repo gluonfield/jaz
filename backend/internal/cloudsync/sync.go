@@ -39,29 +39,22 @@ func (s *Service) TriggerSync() {
 }
 
 func (s *Service) SyncNow(ctx context.Context) (Status, error) {
+	s.mu.RLock()
+	acc, ok := s.accounts[s.activeWorkspaceID]
+	gen := s.accountGen
+	workspace := s.workspaceCtx
+	s.mu.RUnlock()
+	if !ok || acc.BaseURL == "" || acc.Token == "" {
+		return s.Status(ctx), ErrNotConnected
+	}
+	syncCtx, cancel := withWorkspaceContext(ctx, workspace)
+	defer cancel()
+
 	s.syncMu.Lock()
 	defer s.syncMu.Unlock()
-
-	s.mu.Lock()
-	if s.activeWorkspaceID == "" || s.activeWorkspaceID == LocalWorkspaceID {
-		s.mu.Unlock()
-		return s.Status(ctx), ErrNotConnected
+	if err := syncCtx.Err(); err != nil {
+		return s.Status(ctx), err
 	}
-	acc, ok := s.accounts[s.activeWorkspaceID]
-	if !ok || acc.BaseURL == "" || acc.Token == "" {
-		s.mu.Unlock()
-		return s.Status(ctx), ErrNotConnected
-	}
-	gen := s.accountGen
-	syncCtx, cancel := context.WithCancel(ctx)
-	s.activeSyncCancel = cancel
-	s.mu.Unlock()
-	defer func() {
-		cancel()
-		s.mu.Lock()
-		s.activeSyncCancel = nil
-		s.mu.Unlock()
-	}()
 
 	client := s.clientFor(acc.ID)
 	me, err := client.getMe(syncCtx, acc.BaseURL, s.latestToken(acc))
@@ -103,16 +96,15 @@ func (s *Service) SyncNow(ctx context.Context) (Status, error) {
 		s.recordSyncError(syncCtx, gen, acc.ID, err.Error())
 		return s.Status(ctx), err
 	}
-	if !s.isGeneration(gen) {
-		return s.Status(ctx), context.Canceled
-	}
-	if err := s.store.ReplaceCloudSpaces(syncCtx, acc.ID, spaces); err != nil {
-		return s.Status(ctx), err
-	}
 	threads = slices.DeleteFunc(threads, func(thread storage.CloudThread) bool {
 		return thread.SourceType == storage.SourceRetiredNativeMCP
 	})
-	if err := s.store.SyncCloudThreads(syncCtx, acc.ID, threads); err != nil {
+	if err := s.persistSync(gen, func() error {
+		if err := s.store.ReplaceCloudSpaces(syncCtx, acc.ID, spaces); err != nil {
+			return err
+		}
+		return s.store.SyncCloudThreads(syncCtx, acc.ID, threads)
+	}); err != nil {
 		return s.Status(ctx), err
 	}
 
@@ -168,11 +160,20 @@ func (s *Service) SyncNow(ctx context.Context) (Status, error) {
 	return s.Status(ctx), nil
 }
 
+func (s *Service) persistSync(gen uint64, write func() error) error {
+	s.persistMu.Lock()
+	defer s.persistMu.Unlock()
+	if !s.isGeneration(gen) {
+		return context.Canceled
+	}
+	return write()
+}
+
 func (s *Service) recordSyncError(ctx context.Context, gen uint64, accountID, message string) {
 	s.persistMu.Lock()
 	defer s.persistMu.Unlock()
 	cur, ok := s.currentAccountToken(accountID)
-	if !ok || cur.Token == "" || !s.isGeneration(gen) {
+	if ctx.Err() != nil || !ok || cur.Token == "" || !s.isGeneration(gen) {
 		return
 	}
 	_ = s.store.UpdateCloudSyncState(ctx, accountID, cur.LastSyncAt, message)
@@ -211,13 +212,15 @@ func (s *Service) syncInstructions(ctx context.Context, gen uint64, acc storage.
 				return
 			}
 			doc, err := s.clientFor(acc.ID).getInstruction(ctx, acc.BaseURL, s.latestToken(acc), t.scope, t.scopeID, t.kind)
-			if err != nil || !s.isGeneration(gen) {
+			if err != nil {
 				return
 			}
 			if doc.OrgID == "" {
 				doc.OrgID = acc.OrgID
 			}
-			_ = s.store.UpsertCloudInstruction(ctx, acc.ID, doc)
+			_ = s.persistSync(gen, func() error {
+				return s.store.UpsertCloudInstruction(ctx, acc.ID, doc)
+			})
 		}(t)
 	}
 	wg.Wait()
@@ -230,10 +233,12 @@ func (s *Service) syncUsageEvents(ctx context.Context, gen uint64, acc storage.C
 	}
 	for range 10 {
 		events, err := s.clientFor(acc.ID).listUsageEvents(ctx, acc.BaseURL, s.latestToken(acc), afterID, 500)
-		if err != nil || len(events) == 0 || !s.isGeneration(gen) {
+		if err != nil || len(events) == 0 {
 			return
 		}
-		if err := s.store.UpsertCloudUsageEvents(ctx, acc.ID, events); err != nil {
+		if err := s.persistSync(gen, func() error {
+			return s.store.UpsertCloudUsageEvents(ctx, acc.ID, events)
+		}); err != nil {
 			return
 		}
 		for _, ev := range events {

@@ -1,4 +1,4 @@
-import { apiFetch, apiSessionRevision, isCloudApiSession, onApiSessionChange } from '@/lib/api/client'
+import { apiFetch, apiWorkspaceSignal, isCloudApiSession } from '@/lib/api/client'
 import { legacySessionPath, threadCapabilities, threadPath } from '@/lib/api/canonicalThreads'
 import { openEventStream } from '@/lib/api/eventStream'
 import type { SessionEvent } from './types'
@@ -52,10 +52,10 @@ export function openCanonicalThreadEvents(
   let lastSeq = afterSeq
   let retryTimer: ReturnType<typeof setTimeout> | undefined
   let activeController: AbortController | null = null
-  const revision = apiSessionRevision()
+  const scope = apiWorkspaceSignal()
 
   async function connect(): Promise<void> {
-    if (closed || apiSessionRevision() !== revision) return
+    if (closed || scope.aborted) return
     const controller = new AbortController()
     activeController = controller
     const params = new URLSearchParams({ format: 'session' })
@@ -75,7 +75,7 @@ export function openCanonicalThreadEvents(
         }
         throw new Error(`Thread event stream failed (${response.status})`)
       }
-      if (closed || apiSessionRevision() !== revision) return
+      if (closed || scope.aborted) return
       onConnection?.(true)
       const reader = response.body.getReader()
       const decoder = new TextDecoder()
@@ -83,7 +83,7 @@ export function openCanonicalThreadEvents(
       for (;;) {
         const { done, value } = await reader.read()
         if (done) break
-        if (closed || apiSessionRevision() !== revision) return
+        if (closed || scope.aborted) return
         buffer = (buffer + decoder.decode(value, { stream: true })).replace(/\r\n/g, '\n')
         let sep = buffer.indexOf('\n\n')
         while (sep !== -1) {
@@ -99,21 +99,23 @@ export function openCanonicalThreadEvents(
     } catch {
       // Reconnect below unless closed.
     }
-    if (!closed && apiSessionRevision() === revision) {
+    if (!closed && !scope.aborted) {
       onConnection?.(false)
       retryTimer = setTimeout(() => void connect(), 2_000)
     }
   }
 
-  const unsubscribe = onApiSessionChange(close)
   function close(): void {
     closed = true
     clearTimeout(retryTimer)
     activeController?.abort()
     activeController = null
-    unsubscribe()
+    scope.removeEventListener('abort', close)
   }
 
-  void connect()
+  if (!scope.aborted) {
+    scope.addEventListener('abort', close, { once: true })
+    void connect()
+  }
   return close
 }

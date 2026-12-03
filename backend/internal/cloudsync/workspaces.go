@@ -81,16 +81,13 @@ func preferWorkspace(candidate, current storage.CloudAccount, activeID string) b
 	return candidate.ConnectedAt.After(current.ConnectedAt)
 }
 
-func (s *Service) activateAccount(ctx context.Context, acc storage.CloudAccount) error {
-	s.mu.Lock()
-	s.cancelActiveSyncLocked()
-	s.mu.Unlock()
-
-	s.syncMu.Lock()
-	defer s.syncMu.Unlock()
+func (s *Service) activateAccount(ctx context.Context, gen uint64, acc storage.CloudAccount) error {
 	s.persistMu.Lock()
 	defer s.persistMu.Unlock()
 
+	if !s.isGeneration(gen) {
+		return ErrWorkspaceChanged
+	}
 	// Keep local caches scoped to the signed-in user when a workspace changes hands.
 	acc.ID = acc.OrgID + ":" + acc.UserID + "@" + acc.BaseURL
 	var replaced []string
@@ -114,8 +111,30 @@ func (s *Service) activateAccount(ctx context.Context, acc storage.CloudAccount)
 		delete(s.accounts, id)
 	}
 	s.accounts[acc.ID] = acc
-	s.activeWorkspaceID = acc.ID
-	s.clearEndpointCachesLocked()
+	s.selectWorkspaceLocked(acc.ID)
 	s.mu.Unlock()
 	return nil
+}
+
+func (s *Service) WorkspaceRequestContext(ctx context.Context) (context.Context, func()) {
+	s.mu.RLock()
+	workspace := s.workspaceCtx
+	local := s.activeWorkspaceID == LocalWorkspaceID
+	s.mu.RUnlock()
+	if local {
+		return ctx, func() {}
+	}
+	return withWorkspaceContext(ctx, workspace)
+}
+
+func withWorkspaceContext(ctx, workspace context.Context) (context.Context, func()) {
+	ctx, cancel := context.WithCancel(ctx)
+	stop := context.AfterFunc(workspace, cancel)
+	if workspace.Err() != nil {
+		cancel()
+	}
+	return ctx, func() {
+		stop()
+		cancel()
+	}
 }

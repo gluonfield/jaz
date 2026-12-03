@@ -154,23 +154,27 @@ export function mountWorkspaceRoutes(router: RegisteredRouter, { owner, storageK
   }
 
   let active = true
-  let restoring = true
+  let navigated = false
   const unsubscribe = history.subscribe(({ location: next }) => {
-    if (next.state.workspaceRouteKey !== owner || (restoring && next.href !== lastLocation)) {
+    if (next.state.workspaceRouteKey !== owner) {
       replace(lastLocation)
       return
     }
+    navigated = true
     lastLocation = next.href
-    if (!restoring && storageKey) rememberRoute(router, storage, storageKey, lastLocation)
+    if (storageKey) rememberRoute(router, storage, storageKey, lastLocation)
   })
   async function restore() {
-    const available = !match || await routeAvailable(match)
-    if (!active) return
-    restoring = false
-    if (!available) replace(hrefOf(chats))
-    else if (storageKey) rememberRoute(router, storage, storageKey, lastLocation)
+    const available = match && routeAvailable(match)
     await router.load()
-    if (active) ready()
+    if (!active) return
+    ready()
+    const valid = !available || await available
+    if (!active || navigated) return
+    if (!valid) {
+      replace(hrefOf(chats))
+      await router.load()
+    } else if (storageKey) rememberRoute(router, storage, storageKey, lastLocation)
   }
 
   void restore()

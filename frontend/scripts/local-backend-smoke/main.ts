@@ -1,6 +1,6 @@
 import { app, BrowserWindow, session } from 'electron'
 import assert from 'node:assert/strict'
-import { createServer } from 'node:http'
+import { createServer, type ServerResponse } from 'node:http'
 import { mkdir, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { gzipSync } from 'node:zlib'
@@ -25,6 +25,11 @@ async function run() {
   let ungrantedAssetHits = 0
   let redirectedAuthorization = ''
   let remoteMutations = 0
+  const cloudWorkspace = { id: 'cloud', url: 'https://cloud.example' }
+  let activeWorkspace = 'local'
+  const cloudStarted = new Set<string>()
+  const closedStreams = new Set<string>()
+  const stalledReads: ServerResponse[] = []
   const uploaded: string[] = []
   let initialPrompt = ''
   let visibleWindows = 0
@@ -107,7 +112,7 @@ async function run() {
       response.end('{"redirected":true}')
       return
     }
-    const resource = path === '/fixture/image' || path === '/fixture/events'
+    const resource = path === '/fixture/image' || path === '/fixture/events' || path === '/v1/bots/events'
     if (resource ? url.searchParams.get('ticket') !== 'fixture-ticket' : request.headers.authorization !== 'Bearer jaz_fixture') {
       response.writeHead(401)
       response.end('{"code":"unauthorized"}')
@@ -140,6 +145,40 @@ async function run() {
     }
     if (path === '/v1/auth/check') {
       response.end(JSON.stringify({ ok: true, auth_kind: 'bearer', resource_ticket: { token: 'fixture-ticket', expires_at: new Date(Date.now() + 60_000).toISOString() } }))
+      return
+    }
+    if (path === '/v1/cloud/status' || path === '/v1/cloud/switch') {
+      if (path.endsWith('/switch')) {
+        const chunks = []
+        for await (const chunk of request) chunks.push(chunk)
+        activeWorkspace = JSON.parse(Buffer.concat(chunks).toString()).workspace_id
+      }
+      const connected = activeWorkspace === cloudWorkspace.id
+      response.end(JSON.stringify({
+        active_workspace_id: activeWorkspace,
+        connected,
+        status: connected ? 'connected' : 'disconnected',
+        workspaces: [cloudWorkspace],
+      }))
+      return
+    }
+    if (activeWorkspace === 'cloud' && (path === '/v1/spaces' || path.endsWith('/events'))) {
+      if (path.endsWith('/events')) {
+        response.setHeader('Content-Type', 'text/event-stream')
+        response.write(': open\n\n')
+        response.on('close', () => { closedStreams.add(path) })
+      } else {
+        stalledReads.push(response)
+      }
+      cloudStarted.add(url.pathname + url.search)
+      return
+    }
+    if (path === '/v1/spaces' && activeWorkspace === 'local') {
+      response.end('{"spaces":[{"id":"local-project"}]}')
+      return
+    }
+    if (path === '/v1/sessions' && request.method === 'GET') {
+      response.end('{"sessions":[{"id":"local-thread"}]}')
       return
     }
     if (path === '/v1/sessions/stored-chat/messages') {
@@ -289,6 +328,29 @@ async function run() {
   await evaluate('abort.abort()')
   assert.equal(await evaluate('hanging'), 'AbortError')
   await until(() => cancelled)
+  stage = 'return to Local with Cloud fetches and streams stalled'
+  assert.equal(await evaluate('fixture.switchWorkspace("cloud")'), null)
+  await evaluate('fixture.startCloudReads()')
+  await until(() => cloudStarted.size === 8)
+  const switched = await evaluate(`Promise.race([
+    fixture.switchWorkspace('local').then(async error => ({
+      error,
+      workspace: fixture.currentWorkspace(),
+      projects: await fixture.projects(),
+      threads: await fixture.sidebar(),
+      discarded: await fixture.cloudReads(),
+    })),
+    new Promise((_, reject) => setTimeout(() => reject(new Error('Local switch waited for Cloud')), 3000)),
+  ])`)
+  assert.deepEqual(switched, {
+    error: null,
+    workspace: 'local',
+    projects: [{ id: 'local-project' }],
+    threads: [{ id: 'local-thread' }],
+    discarded: Array(6).fill('AbortError'),
+  })
+  await until(() => closedStreams.size === 2)
+  for (const response of stalledReads) response.end('{}')
   stage = 'remote transport and redirects remain offline'
   assert.equal(await evaluate(`fetch(${JSON.stringify(backend + '/health')}).then(() => true, () => false)`), false)
   assert.equal(await evaluate(`fixture.remoteMutation(${JSON.stringify(backend)})`), false)

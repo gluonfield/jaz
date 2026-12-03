@@ -797,6 +797,7 @@ test('reload restores the hydrated workspace route and replaces malformed or del
   const afterDeletion = await workspaceRoutesFixture({ active: 'ws_alpha', sessions, stored: first.stored })
   try {
     await afterDeletion.open(workspaceRouter(afterDeletion, history))
+    await settle()
     expect(router.history.location.href).toBe('/new')
     expect(first.stored.get(key)).toBe('/new')
 
@@ -842,13 +843,14 @@ test('sign-out restores Local and signing back in checks the saved Cloud route',
     await f.open(router)
     sessions.ws_alpha = []
     await signIn()
+    await settle()
     expect(router.state.location.href).toBe('/new?settings=plugins')
   } finally {
     f.close()
   }
 })
 
-test('switching replaces the outgoing URL while a saved project is checked', async () => {
+test('switching opens the workspace before a saved project responds', async () => {
   const projects = Promise.withResolvers()
   const f = await workspaceRoutesFixture({ projects: projects.promise })
   const router = workspaceRouter(f)
@@ -860,10 +862,11 @@ test('switching replaces the outgoing URL while a saved project is checked', asy
     router.history.push('/feed')
 
     expect(await f.mod.switchWorkspace('local')).toBeNull()
-    const opening = f.open(router)
+    await f.open(router)
     expect(router.history.location.href).toBe('/new?space=prj_removed')
+    expect(router.state.location.href).toBe('/new?space=prj_removed')
     projects.resolve()
-    await opening
+    await settle()
     expect(router.state.location.href).toBe('/new')
   } finally {
     f.close()
