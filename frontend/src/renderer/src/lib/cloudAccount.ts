@@ -178,7 +178,7 @@ export function resetCloudAccountState(): void {
 }
 
 export async function refreshCloudAccountStatus(): Promise<void> {
-  if (!clientRuntime.capabilities.localBackend || isCloudApiSession() || !apiBaseUrl()) return
+  if (isCloudApiSession() || !apiBaseUrl()) return
   const { seq, controller } = beginAttempt()
   try {
     const res = await get<BackendCloudStatus>('/v1/cloud/status', { signal: controller.signal, scope: 'session' })

@@ -15,7 +15,7 @@ const bundle = await build({
       builder.onResolve({ filter: /^connection-fixture$/ }, () => ({ path: 'entry', namespace: 'fixture' }))
       builder.onResolve({ filter: /^\//, namespace: 'fixture' }, (args) => ({ path: args.path, namespace: 'file' }))
       builder.onLoad({ filter: /.*/, namespace: 'fixture' }, () => ({
-        contents: `export * from ${JSON.stringify(new URL('./connection.ts', import.meta.url).pathname)}\nexport * from ${JSON.stringify(new URL('./api/client.ts', import.meta.url).pathname)}\nexport * from ${JSON.stringify(new URL('./api/cloudAuth.ts', import.meta.url).pathname)}\nexport { DesktopNotifications } from ${JSON.stringify(new URL('../components/notifications/DesktopNotifications.tsx', import.meta.url).pathname)}`,
+        contents: `export * from ${JSON.stringify(new URL('./connection.ts', import.meta.url).pathname)}\nexport * from ${JSON.stringify(new URL('./api/client.ts', import.meta.url).pathname)}\nexport * from ${JSON.stringify(new URL('./api/cloudAuth.ts', import.meta.url).pathname)}\nexport { DesktopNotifications } from ${JSON.stringify(new URL('../components/notifications/DesktopNotifications.tsx', import.meta.url).pathname)}\nexport { currentCloudAccount } from ${JSON.stringify(new URL('./cloudAccount.ts', import.meta.url).pathname)}\nexport { useIsCloudOnly } from ${JSON.stringify(new URL('./cloudSession.ts', import.meta.url).pathname)}`,
         loader: 'ts',
       }))
     },
@@ -228,6 +228,25 @@ async function fixture({ auth, authMe, authExchange, authRefresh, authLogout, cl
     browserCredentials,
   }
 }
+
+test.each([false, true])('remote bearer backend loads workspace state without requiring a local runtime (web: %j)', async (web) => {
+  let requests = 0
+  const { connection } = await fixture({
+    web,
+    auth: () => Response.json({ ok: true, auth_kind: 'bearer' }),
+    discovery: () => Response.json({ ok: true, mode: 'local', auth: 'bearer' }),
+    feature: (_init, url) => {
+      expect(url.pathname).toBe('/v1/cloud/status')
+      requests += 1
+      return Response.json({ active_workspace_id: 'local', connected: false, workspaces: [] })
+    },
+  })
+  expect(await connection.connectRemote('https://jaz.example#key=test-key')).toBeNull()
+  await settle()
+  expect(requests).toBe(1)
+  expect(connection.currentCloudAccount()).toMatchObject({ loaded: true, activeWorkspaceId: 'local' })
+  expect(connection.useIsCloudOnly()).toBe(false)
+})
 
 test.each([false, true])('a bearer credential rejected by verification does not connect (web: %j)', async (web) => {
   const { connection, browserCredentials } = await fixture({ web, auth: () => Response.json({ error: 'revoked' }, { status: 401 }) })

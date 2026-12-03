@@ -9,7 +9,7 @@ import {
   type CloudWorkspaceSummary,
 } from '@/lib/cloudAccount'
 import { activeCloudWorkspace } from '@/lib/cloudWorkspaceDisplay'
-import { useConnection } from '@/lib/connection'
+import { useConnection, type ConnectionState } from '@/lib/connection'
 
 export interface ActiveCloudSession {
   active: boolean
@@ -46,7 +46,7 @@ function useConnectedCloudSession(): ActiveCloudSession {
   const primary = useConnection()
   const attached = useCloudAccount()
 
-  if (primary.mode === 'cloud' || clientRuntime.capabilities?.localBackend === false) {
+  if (isCloudOnly(primary)) {
     const isPrimaryCloud = primary.mode === 'cloud'
     const primaryPresent = isPrimaryCloud && (primary.status === 'connected' || primary.status === 'reconnecting')
     const status: CloudAccountStatus = !isPrimaryCloud
@@ -110,7 +110,14 @@ export function useHasCloud(): boolean {
 }
 
 export function useIsCloudOnly(): boolean {
-  return useConnection().mode === 'cloud' || clientRuntime.capabilities?.localBackend === false
+  return isCloudOnly(useConnection())
+}
+
+function isCloudOnly(connection: ConnectionState): boolean {
+  if (connection.status === 'connected' || connection.status === 'reconnecting') {
+    return connection.mode === 'cloud'
+  }
+  return connection.mode === 'cloud' || clientRuntime.capabilities?.localBackend === false
 }
 
 export function useIsCloudAdmin(): boolean {
