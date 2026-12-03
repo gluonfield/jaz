@@ -3,7 +3,7 @@ INSERT INTO bots (thread_id, kind, prompt, shape, color, members, main, workspac
 VALUES (sqlc.arg(thread_id), sqlc.arg(kind), sqlc.arg(prompt), sqlc.arg(shape), sqlc.arg(color), sqlc.arg(members), sqlc.arg(main), sqlc.arg(workspaces), sqlc.arg(plugins), sqlc.arg(workspace_id))
 ON CONFLICT(thread_id) DO UPDATE SET
   kind = excluded.kind,
-  main = excluded.main,
+  main = MAX(bots.main, excluded.main),
   prompt = excluded.prompt,
   shape = excluded.shape,
   color = excluded.color,

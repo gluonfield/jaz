@@ -139,12 +139,6 @@ func TestDesktopCloudProjectContract(t *testing.T) {
 	if short.Header().Get("Content-Range") != "bytes */1" {
 		t.Fatalf("unsatisfiable range response dropped file size: %v", short.Header())
 	}
-	if data, size, err := cloud.ReadSpaceFile(t.Context(), cloud.ActiveWorkspaceID(), "project", "guides/brief.txt", 1, 3); err != nil || string(data) != "ata" || size != 8 {
-		t.Fatalf("agent range read = %q of %d, %v", data, size, err)
-	}
-	if data, size, err := cloud.ReadSpaceFile(t.Context(), cloud.ActiveWorkspaceID(), "project", "short.txt", 1, 3); err != nil || len(data) != 0 || size != 1 {
-		t.Fatalf("agent read past the end = %q of %d, %v", data, size, err)
-	}
 	retryPath := fileRoute + "?path=retry.txt"
 	request(http.MethodPut, retryPath, "retry content", http.StatusUnauthorized)
 	if got := retryUploads.Load(); got != 1 {

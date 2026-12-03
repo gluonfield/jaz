@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/wins/jaz/backend/internal/mcpsession"
 	"github.com/wins/jaz/backend/internal/storage"
 )
 
@@ -31,12 +32,8 @@ const (
 
 var ErrNotText = errors.New("project file is not UTF-8 text or the offset is not at a character boundary")
 
-// Cloud serves the projects of a Jaz Cloud workspace: it reads their files and
-// calls Jaz Cloud's own project tools for a chat.
+// Cloud runs project tools with the signed-in Cloud account and canonical thread.
 type Cloud interface {
-	ListSpaceFiles(ctx context.Context, workspace, spaceID, path string) ([]Node, error)
-	// ReadSpaceFile returns up to limit bytes from offset and the file's size.
-	ReadSpaceFile(ctx context.Context, workspace, spaceID, path string, offset, limit int64) ([]byte, int64, error)
 	CallMCP(ctx context.Context, session storage.Session, body json.RawMessage, bindThread bool) (json.RawMessage, int, error)
 }
 
@@ -52,10 +49,28 @@ type MCPTools struct {
 	Cloud    Cloud
 }
 
+const (
+	listProjectsTool = "list_projects"
+	listFilesTool    = "list_project_files"
+	readFileTool     = "read_project_file"
+	searchFilesTool  = "search_project_files"
+)
+
+type projectRef struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Archived bool   `json:"archived,omitempty"`
+}
+
+type listProjectsOutput struct {
+	Projects []projectRef `json:"projects"`
+}
+
 type ListFilesInput struct {
-	Path   string `json:"path"`
-	Offset int    `json:"offset"`
-	Limit  int    `json:"limit"`
+	Project string `json:"project,omitempty"`
+	Path    string `json:"path,omitempty"`
+	Offset  int    `json:"offset,omitempty"`
+	Limit   int    `json:"limit,omitempty"`
 }
 
 type ListFilesOutput struct {
@@ -65,9 +80,10 @@ type ListFilesOutput struct {
 }
 
 type ReadFileInput struct {
-	Path   string `json:"path"`
-	Offset int64  `json:"offset"`
-	Limit  int    `json:"limit"`
+	Project string `json:"project,omitempty"`
+	Path    string `json:"path"`
+	Offset  int64  `json:"offset,omitempty"`
+	Limit   int    `json:"limit,omitempty"`
 }
 
 type ReadFileOutput struct {
@@ -78,9 +94,10 @@ type ReadFileOutput struct {
 }
 
 type SearchFilesInput struct {
-	Query string `json:"query"`
-	Path  string `json:"path"`
-	Limit int    `json:"limit"`
+	Project string `json:"project,omitempty"`
+	Query   string `json:"query"`
+	Path    string `json:"path,omitempty"`
+	Limit   int    `json:"limit,omitempty"`
 }
 
 type SearchMatch struct {
@@ -96,27 +113,35 @@ type SearchFilesOutput struct {
 
 func (t *MCPTools) AddTo(server *mcp.Server) {
 	mcp.AddTool(server, &mcp.Tool{
-		Name:        "list_project_files",
-		Description: "List files and subdirectories in a folder of the current project, without starting a sandbox.",
+		Name:        listProjectsTool,
+		Description: "List accessible projects with their IDs and names.",
+		InputSchema: json.RawMessage(`{"type":"object","additionalProperties":false}`),
+	}, t.listProjects)
+	mcp.AddTool(server, &mcp.Tool{
+		Name:        listFilesTool,
+		Description: "List files and subdirectories in a folder of a project, without starting a sandbox.",
 		InputSchema: json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{
+			"project":{"type":"string","description":"Project ID or exact name from list_projects. Omit to use the current or coordinated project."},
 			"path":{"type":"string","description":"Project-relative directory path. Omit for the project root."},
 			"offset":{"type":"integer","minimum":0,"description":"Offset from a previous result's next_offset."},
 			"limit":{"type":"integer","minimum":1,"description":"Maximum entries to return, up to 100."}
 		}}`),
 	}, t.list)
 	mcp.AddTool(server, &mcp.Tool{
-		Name:        "read_project_file",
-		Description: "Read UTF-8 text from a file in the current project, without starting a sandbox.",
+		Name:        readFileTool,
+		Description: "Read UTF-8 text from a file in a project, without starting a sandbox.",
 		InputSchema: json.RawMessage(`{"type":"object","required":["path"],"additionalProperties":false,"properties":{
+			"project":{"type":"string","description":"Project ID or exact name from list_projects. Omit to use the current or coordinated project."},
 			"path":{"type":"string","description":"Project-relative file path."},
 			"offset":{"type":"integer","minimum":0,"description":"Byte offset, normally next_offset from a previous result."},
 			"limit":{"type":"integer","minimum":1,"description":"Maximum bytes to read, up to 64 KiB."}
 		}}`),
 	}, t.read)
 	mcp.AddTool(server, &mcp.Tool{
-		Name:        "search_project_files",
-		Description: "Find paths and matching lines of UTF-8 text in the current project, without starting a sandbox. Use a narrower path if results are truncated.",
+		Name:        searchFilesTool,
+		Description: "Find paths and matching lines of UTF-8 text in a project, without starting a sandbox. Use a narrower path if results are truncated.",
 		InputSchema: json.RawMessage(`{"type":"object","required":["query"],"additionalProperties":false,"properties":{
+			"project":{"type":"string","description":"Project ID or exact name from list_projects. Omit to use the current or coordinated project."},
 			"query":{"type":"string","description":"Literal case-insensitive search text."},
 			"path":{"type":"string","description":"Project-relative directory or file to search. Omit to search the project."},
 			"limit":{"type":"integer","minimum":1,"description":"Maximum matches to return, up to 50."}
@@ -134,8 +159,88 @@ func (t *MCPTools) AddTo(server *mcp.Server) {
 	}, t.updateCanvas)
 }
 
+func (t *MCPTools) session(req *mcp.CallToolRequest) (storage.Session, error) {
+	session, err := t.Sessions.LoadSession(mcpsession.SessionID(req))
+	if err != nil {
+		return storage.Session{}, errors.New("project tools are available inside a Jaz chat")
+	}
+	return session, nil
+}
+
+func (t *MCPTools) listProjects(ctx context.Context, req *mcp.CallToolRequest, in struct{}) (*mcp.CallToolResult, listProjectsOutput, error) {
+	session, err := t.session(req)
+	if err != nil {
+		return nil, listProjectsOutput{}, err
+	}
+	if cloudSession(session) {
+		out, err := callCloudProjectTool[listProjectsOutput](ctx, t.Cloud, session, listProjectsTool, in)
+		return nil, out, err
+	}
+	projects, err := t.Projects.listRefs()
+	return nil, listProjectsOutput{Projects: projects}, err
+}
+
+func (s *Service) listRefs() ([]projectRef, error) {
+	out := []projectRef{}
+	for _, archived := range []bool{false, true} {
+		projects, err := s.List(archived)
+		if err != nil {
+			return nil, err
+		}
+		for _, project := range projects {
+			out = append(out, projectRef{ID: project.ID, Name: project.Name, Archived: project.Archived})
+		}
+	}
+	return out, nil
+}
+
+func (t *MCPTools) project(session storage.Session, selector string) (string, error) {
+	if selector != "" {
+		projects, err := t.Projects.listRefs()
+		if err != nil {
+			return "", err
+		}
+		var id string
+		var matches int
+		for _, project := range projects {
+			if project.ID == selector {
+				return project.ID, nil
+			}
+			if project.Name == selector {
+				id = project.ID
+				matches++
+			}
+		}
+		if matches > 1 {
+			return "", errors.New("project name is ambiguous; use a project ID from list_projects")
+		}
+		if matches == 0 {
+			return "", ErrNotFound
+		}
+		return id, nil
+	}
+	if session.SpaceID == "" && session.ParentID != "" {
+		if parent, err := t.Sessions.LoadSession(session.ParentID); err == nil && parent.SpaceID != "" && !cloudSession(parent) {
+			return parent.SpaceID, nil
+		}
+	}
+	id, err := t.Projects.ProjectOf(session)
+	if err == nil && id == "" {
+		err = errors.New("this chat is not in a project")
+	}
+	return id, err
+}
+
 func (t *MCPTools) list(ctx context.Context, req *mcp.CallToolRequest, in ListFilesInput) (*mcp.CallToolResult, ListFilesOutput, error) {
-	src, rel, err := t.source(req, in.Path)
+	session, err := t.session(req)
+	if err != nil {
+		return nil, ListFilesOutput{}, err
+	}
+	if cloudSession(session) {
+		out, err := callCloudProjectTool[ListFilesOutput](ctx, t.Cloud, session, listFilesTool, in)
+		return nil, out, err
+	}
+	src, rel, err := t.source(session, in.Project, in.Path)
 	if err != nil {
 		return nil, ListFilesOutput{}, err
 	}
@@ -153,7 +258,15 @@ func (t *MCPTools) list(ctx context.Context, req *mcp.CallToolRequest, in ListFi
 }
 
 func (t *MCPTools) read(ctx context.Context, req *mcp.CallToolRequest, in ReadFileInput) (*mcp.CallToolResult, ReadFileOutput, error) {
-	src, rel, err := t.source(req, in.Path)
+	session, err := t.session(req)
+	if err != nil {
+		return nil, ReadFileOutput{}, err
+	}
+	if cloudSession(session) {
+		out, err := callCloudProjectTool[ReadFileOutput](ctx, t.Cloud, session, readFileTool, in)
+		return nil, out, err
+	}
+	src, rel, err := t.source(session, in.Project, in.Path)
 	if err != nil {
 		return nil, ReadFileOutput{}, err
 	}
@@ -177,11 +290,19 @@ func (t *MCPTools) read(ctx context.Context, req *mcp.CallToolRequest, in ReadFi
 }
 
 func (t *MCPTools) search(ctx context.Context, req *mcp.CallToolRequest, in SearchFilesInput) (*mcp.CallToolResult, SearchFilesOutput, error) {
+	session, err := t.session(req)
+	if err != nil {
+		return nil, SearchFilesOutput{}, err
+	}
+	if cloudSession(session) {
+		out, err := callCloudProjectTool[SearchFilesOutput](ctx, t.Cloud, session, searchFilesTool, in)
+		return nil, out, err
+	}
 	query := strings.TrimSpace(in.Query)
 	if query == "" || len(query) > 256 || !utf8.ValidString(query) {
 		return nil, SearchFilesOutput{}, errors.New("query must be 1 to 256 bytes of UTF-8 text")
 	}
-	src, rel, err := t.source(req, in.Path)
+	src, rel, err := t.source(session, in.Project, in.Path)
 	if err != nil {
 		return nil, SearchFilesOutput{}, err
 	}
@@ -306,26 +427,14 @@ func (src fileSource) stat(ctx context.Context, rel string) (Node, error) {
 	return Node{}, fmt.Errorf("%s: %w", rel, fs.ErrNotExist)
 }
 
-// source resolves the project of the calling chat, or of the chat that
-// started it, and cleans rel inside that project.
-func (t *MCPTools) source(req *mcp.CallToolRequest, rel string) (fileSource, string, error) {
+func (t *MCPTools) source(session storage.Session, selector, rel string) (fileSource, string, error) {
 	clean, err := CleanPath(rel)
 	if err != nil {
 		return fileSource{}, "", err
 	}
-	session, id, err := t.project(req)
+	id, err := t.project(session, strings.TrimSpace(selector))
 	if err != nil {
 		return fileSource{}, "", err
-	}
-	if cloudSession(session) {
-		return fileSource{
-			list: func(ctx context.Context, rel string) ([]Node, error) {
-				return t.Cloud.ListSpaceFiles(ctx, session.WorkspaceID, id, rel)
-			},
-			read: func(ctx context.Context, rel string, offset, limit int64) ([]byte, int64, error) {
-				return t.Cloud.ReadSpaceFile(ctx, session.WorkspaceID, id, rel, offset, limit)
-			},
-		}, clean, nil
 	}
 	return fileSource{
 		list: func(_ context.Context, rel string) ([]Node, error) {

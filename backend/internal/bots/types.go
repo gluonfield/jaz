@@ -79,6 +79,7 @@ type CreateBot struct {
 }
 
 type UpdateBot struct {
+	Main           *bool     `json:"main,omitempty"`
 	Workspaces     *[]string `json:"workspaces,omitempty"`
 	Plugins        *[]string `json:"plugins,omitempty"`
 	InheritPlugins bool      `json:"inherit_plugins,omitempty"`

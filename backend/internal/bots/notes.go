@@ -66,9 +66,9 @@ func TurnNote(store NoteStore, inst instructions.Store) func(storage.Session) (n
 			version := instructions.Digest([]byte(text))
 			note := ""
 			if thread.RuntimeRef.SessionID != "" && thread.PromptDigest != version {
-				note = "Your owner's connected project context changed. Use these current links:\n\n" + text + "\n\n"
+				note = "Your bot owner context has changed.\n\n" + text + "\n\n"
 			}
-			return note + workspaceFilesNote(store, thread), version
+			return note, version
 		}
 		if thread.SourceType != storage.SourceBot && thread.SourceType != storage.SourceBotMember || thread.RuntimeRef == nil {
 			return "", ""
@@ -76,7 +76,6 @@ func TurnNote(store NoteStore, inst instructions.Store) func(storage.Session) (n
 		last := lastShown(thread.PromptDigest)
 		note, identity := identityNote(store, inst, thread, last.Identity)
 		note += changedFilesNote(thread)
-		note += workspaceFilesNote(store, thread)
 		now := shown{Identity: identity, Session: thread.RuntimeRef.SessionID, Context: thread.Usage.ContextTokens}
 		if thread.SourceType == storage.SourceBot {
 			var tasks string
@@ -86,41 +85,6 @@ func TurnNote(store NoteStore, inst instructions.Store) func(storage.Session) (n
 		recorded, _ := json.Marshal(now)
 		return note, string(recorded)
 	}
-}
-
-func workspaceFilesNote(store PromptStore, thread storage.Session) string {
-	id := thread.ID
-	if thread.SourceType == storage.SourceBotWorker {
-		id = thread.SourceID
-	}
-	if thread.SourceType == storage.SourceBotMember {
-		member, err := store.LoadMembershipByThread(thread.ID)
-		if err != nil {
-			return ""
-		}
-		id = member.BotID
-	}
-	record, err := store.LoadBot(id)
-	if err != nil {
-		return ""
-	}
-	since := thread.CompletedTurnStartedAt
-	if since.IsZero() {
-		since = thread.CreatedAt
-	}
-	var b strings.Builder
-	for _, workspace := range record.Workspaces {
-		for _, name := range []string{"AGENTS.md", "MEMORY.md"} {
-			path := filepath.Join(workspace, name)
-			if info, err := os.Stat(path); err == nil && info.ModTime().After(since) {
-				fmt.Fprintf(&b, "Project context file %q changed; read it before working on that project.\n", path)
-			}
-		}
-	}
-	if b.Len() == 0 {
-		return ""
-	}
-	return b.String() + "\n"
 }
 
 // SteerNote opens a message steering a turn in a bot's own thread with the

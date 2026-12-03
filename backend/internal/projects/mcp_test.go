@@ -1,10 +1,13 @@
 package projects
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -87,26 +90,102 @@ func TestProjectFileToolsReadTheChatsProject(t *testing.T) {
 	}
 }
 
+func TestBotCanDiscoverAndReadOtherLocalProjects(t *testing.T) {
+	root := t.TempDir()
+	store, err := sqlitestore.New(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	service := New(runtimefiles.New(root), store, sessionevents.New())
+	bot, err := store.CreateSession(storage.CreateSession{Runtime: storage.RuntimeACP, SourceType: storage.SourceBot, WorkspaceID: storage.LocalWorkspaceID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SaveBot(storage.BotRecord{ThreadID: bot.ID, WorkspaceID: storage.LocalWorkspaceID, Kind: "bot"}); err != nil {
+		t.Fatal(err)
+	}
+	create := func(project Project, body string) Project {
+		t.Helper()
+		project, err := service.Create(t.Context(), project)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := service.PutFile(project.ID, "brief.md", strings.NewReader(body)); err != nil {
+			t.Fatal(err)
+		}
+		return project
+	}
+	current := create(Project{Name: "Pumps", CoordinatorBotID: bot.ID}, "Current project")
+	other := create(Project{Name: "Valves", Archived: true}, "Other project")
+	server := mcp.NewServer(&mcp.Implementation{Name: "project-test"}, nil)
+	(&MCPTools{Projects: service, Sessions: store}).AddTo(server)
+	handler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, &mcp.StreamableHTTPOptions{Stateless: true})
+	call := func(name string, args map[string]any) *httptest.ResponseRecorder {
+		t.Helper()
+		raw, err := json.Marshal(map[string]any{
+			"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+			"params": map[string]any{"name": name, "arguments": args},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest(http.MethodPost, "/", bytes.NewReader(raw))
+		req.Header.Set(mcpsession.HeaderName, bot.ID)
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Accept", "application/json, text/event-stream")
+		out := httptest.NewRecorder()
+		handler.ServeHTTP(out, req)
+		return out
+	}
+	check := func(name string, args map[string]any, want ...string) {
+		t.Helper()
+		out := call(name, args)
+		for _, part := range want {
+			if out.Code != http.StatusOK || !strings.Contains(out.Body.String(), part) {
+				t.Fatalf("%s %v = %d %s, missing %q", name, args, out.Code, out.Body, part)
+			}
+		}
+	}
+	check(listProjectsTool, map[string]any{}, current.ID, other.ID, "Valves")
+	check(readFileTool, map[string]any{"path": "brief.md"}, "Current project")
+	check(readFileTool, map[string]any{"path": "brief.md", "project": other.Name}, "Other project")
+	check(listFilesTool, map[string]any{"project": other.ID}, "brief.md")
+	check(searchFilesTool, map[string]any{"project": other.ID, "query": "OTHER"}, "Other project")
+	create(Project{Name: other.Name}, "Duplicate")
+	check(readFileTool, map[string]any{"path": "brief.md", "project": other.Name}, "project name is ambiguous")
+	check(readFileTool, map[string]any{"path": "brief.md", "project": other.ID}, "Other project")
+}
+
 type cloudFiles struct {
-	workspace, space string
-	thread           string
-	call             json.RawMessage
+	session storage.Session
+	bound   bool
+	call    json.RawMessage
 }
 
-// CallMCP answers as Jaz Cloud's MCP broker answers a status canvas update.
-func (c *cloudFiles) CallMCP(_ context.Context, session storage.Session, body json.RawMessage, _ bool) (json.RawMessage, int, error) {
-	c.thread, c.call = session.ID, body
-	return json.RawMessage(`{"jsonrpc":"2.0","id":1,"result":{"content":[],"structuredContent":{"ok":true,"space_id":"space-1","title":"Pumps","summary":"","revision":4,"updated_at":"2026-12-01T10:00:00Z"}}}`), http.StatusOK, nil
-}
-
-func (c *cloudFiles) ListSpaceFiles(_ context.Context, workspace, spaceID, _ string) ([]Node, error) {
-	c.workspace, c.space = workspace, spaceID
-	return []Node{{Path: "brief.md", Name: "brief.md", Kind: "file"}}, nil
-}
-
-func (c *cloudFiles) ReadSpaceFile(_ context.Context, workspace, spaceID, _ string, _, _ int64) ([]byte, int64, error) {
-	c.workspace, c.space = workspace, spaceID
-	return []byte("Cloud brief"), 11, nil
+func (c *cloudFiles) CallMCP(_ context.Context, session storage.Session, body json.RawMessage, bindThread bool) (json.RawMessage, int, error) {
+	c.session, c.bound, c.call = session, bindThread, body
+	var call struct {
+		Params struct {
+			Name string `json:"name"`
+		} `json:"params"`
+	}
+	if err := json.Unmarshal(body, &call); err != nil {
+		return nil, 0, err
+	}
+	var result string
+	switch call.Params.Name {
+	case listProjectsTool:
+		result = `{"projects":[{"id":"space-1","name":"Pumps"}]}`
+	case readFileTool:
+		result = `{"path":"brief.md","content":"Cloud brief","size_bytes":11}`
+	case canvasTool:
+		result = `{"ok":true,"space_id":"space-1","title":"Pumps","summary":"","revision":4,"updated_at":"2026-12-01T10:00:00Z"}`
+	default:
+		return nil, 0, errors.New("unexpected tool")
+	}
+	raw := `{"jsonrpc":"2.0","id":1,"result":{"content":[],"structuredContent":` + result + `}}`
+	return json.RawMessage(raw), http.StatusOK, nil
 }
 
 func TestProjectFileToolsReadCloudProjectsFromCloud(t *testing.T) {
@@ -120,18 +199,20 @@ func TestProjectFileToolsReadCloudProjectsFromCloud(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := store.SetThreadSpace(runner.ID, "space-1"); err != nil {
-		t.Fatal(err)
-	}
 	cloud := &cloudFiles{}
 	tools := &MCPTools{Projects: New(runtimefiles.New(root), store, sessionevents.New()), Sessions: store, Cloud: cloud}
-	_, out, err := tools.read(context.Background(), toolRequest(runner.ID), ReadFileInput{Path: "brief.md"})
-	if err != nil || out.Content != "Cloud brief" || out.SizeBytes != 11 || out.NextOffset != nil || cloud.workspace != "ws-cloud" || cloud.space != "space-1" {
+	ctx, req := t.Context(), toolRequest(runner.ID)
+	_, projects, err := tools.listProjects(ctx, req, struct{}{})
+	if err != nil || !slices.Equal(projects.Projects, []projectRef{{ID: "space-1", Name: "Pumps"}}) {
+		t.Fatalf("cloud project list = %+v, %v", projects, err)
+	}
+	_, out, err := tools.read(ctx, req, ReadFileInput{Path: "brief.md", Project: "Pumps"})
+	if err != nil || out.Content != "Cloud brief" || out.SizeBytes != 11 || out.NextOffset != nil || cloud.session.WorkspaceID != "ws-cloud" || !cloud.bound || !strings.Contains(string(cloud.call), `"project":"Pumps"`) {
 		t.Fatalf("cloud read = %+v %v via %+v", out, err, cloud)
 	}
 	_, canvas, err := tools.updateCanvas(context.Background(), toolRequest(runner.ID), CanvasUpdate{HTML: "<p>ok</p>", Title: "Pumps"})
-	if err != nil || canvas.Revision != 4 || canvas.SpaceID != "space-1" || cloud.thread != runner.ID {
-		t.Fatalf("cloud canvas = %+v %v via %s", canvas, err, cloud.thread)
+	if err != nil || canvas.Revision != 4 || canvas.SpaceID != "space-1" || cloud.session.ID != runner.ID {
+		t.Fatalf("cloud canvas = %+v %v via %s", canvas, err, cloud.session.ID)
 	}
 	var call struct {
 		Method string `json:"method"`

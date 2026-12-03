@@ -61,12 +61,20 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	if h.proxyCloud(w, r) {
 		return
 	}
-	bots, err := h.bots.List()
+	bots, err := h.bots.ListWithPrimary(r.Context())
 	if err != nil {
 		httpapi.WriteError(w, http.StatusInternalServerError, err)
 		return
 	}
 	httpapi.WriteJSON(w, http.StatusOK, listResponse{Bots: bots})
+}
+
+func (h *Handler) Primary(w http.ResponseWriter, r *http.Request) {
+	if h.proxyCloud(w, r) {
+		return
+	}
+	bot, err := h.bots.Primary(r.Context())
+	writeBot(w, bot, err)
 }
 
 func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
@@ -186,6 +194,9 @@ func writeBot(w http.ResponseWriter, bot botcore.Bot, err error) {
 }
 
 func errorStatus(err error) int {
+	if errors.Is(err, storage.ErrMainBot) {
+		return http.StatusConflict
+	}
 	if errors.Is(err, storage.ErrBotNotFound) {
 		return http.StatusNotFound
 	}

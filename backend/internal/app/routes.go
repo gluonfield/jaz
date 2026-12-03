@@ -402,6 +402,7 @@ func BotRoutes(handler *botsapi.Handler) server.Routes {
 	return server.Routes{
 		{Pattern: "GET /v1/bots/events", Handler: httpHandlerFunc(handler.Events)},
 		{Pattern: "GET /v1/bots", Handler: httpHandlerFunc(handler.List)},
+		{Pattern: "GET /v1/bots/primary", Handler: httpHandlerFunc(handler.Primary)},
 		{Pattern: "POST /v1/bots", Handler: httpHandlerFunc(handler.Create)},
 		{Pattern: "POST /v1/bots/groups", Handler: httpHandlerFunc(handler.CreateGroup)},
 		{Pattern: "PUT /v1/bots/pins", Handler: httpHandlerFunc(handler.Pin)},

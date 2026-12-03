@@ -17,20 +17,24 @@ import (
 	sqlitestore "github.com/wins/jaz/backend/internal/storage/sqlite"
 )
 
-func newConfiguredBotService(t *testing.T, root string) (*Service, *sqlitestore.Store, *acp.Manager) {
+func newConfiguredBotService(t *testing.T, root string, sources ...acp.AgentConfigSource) (*Service, *sqlitestore.Store, *acp.Manager) {
 	t.Helper()
 	store, err := sqlitestore.New(root)
 	if err != nil {
 		t.Fatal(err)
 	}
 	logger := log.New(io.Discard)
-	manager := acp.NewManager(store, acp.Config{
+	cfg := acp.Config{
 		Root: root,
 		Agents: map[string]acp.AgentConfig{
 			"fixture": {Command: "unused", Model: "default-model"},
 			"other":   {Command: "unused", Model: "other-default"},
 		},
-	}, logger)
+	}
+	if len(sources) > 0 {
+		cfg.AgentSource = sources[0]
+	}
+	manager := acp.NewManager(store, cfg, logger)
 	t.Cleanup(func() {
 		manager.Close()
 		_ = store.Close()

@@ -4,8 +4,10 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
+	"github.com/wins/jaz/backend/internal/acp"
 	"github.com/wins/jaz/backend/internal/storage"
 )
 
@@ -93,16 +95,49 @@ func TestAConfiguredBotNamedPrimeBecomesTheMainBot(t *testing.T) {
 	}
 }
 
-func TestAFreshInstallCreatesPrimeAsMain(t *testing.T) {
-	service, _, _ := newConfiguredBotService(t, t.TempDir())
-	if err := service.EnsureMain(t.Context()); err != nil {
+func TestListAndPrimaryConcurrentlyBackfillPrimeWithoutAnEnabledAgent(t *testing.T) {
+	service, store, _ := newConfiguredBotService(t, t.TempDir(), acp.AgentCatalog{})
+	start := make(chan struct{})
+	var callers sync.WaitGroup
+	for i := range 12 {
+		callers.Go(func() {
+			<-start
+			if i%2 == 0 {
+				bot, err := service.Primary(t.Context())
+				if err != nil || !bot.Main || bot.Name != "Prime" {
+					t.Errorf("primary bot = %+v, %v", bot, err)
+				}
+			} else {
+				bots, err := service.ListWithPrimary(t.Context())
+				if err != nil || len(bots) != 1 || !bots[0].Main {
+					t.Errorf("bot list = %+v, %v", bots, err)
+				}
+			}
+		})
+	}
+	close(start)
+	callers.Wait()
+	main := mainBot(t, service)
+	if main.Agent != acp.AgentCodex || main.Pinned != 1 || main.Model != "" {
+		t.Fatalf("unconfigured primary bot = %+v", main)
+	}
+	unset := false
+	if _, err := service.Update(t.Context(), main.ID, UpdateBot{Main: &unset}); !errors.Is(err, storage.ErrMainBot) {
+		t.Fatalf("unset primary = %v", err)
+	}
+	if err := service.Delete(main.ID); !errors.Is(err, storage.ErrMainBot) {
+		t.Fatalf("delete primary = %v", err)
+	}
+	record, err := store.LoadBot(main.ID)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if main := mainBot(t, service); main.Name != "Prime" || main.Pinned != 1 {
-		t.Fatalf("fresh install main bot = %+v, want Prime pinned first", main)
+	record.Main = false
+	if err := store.SaveBot(record); err != nil {
+		t.Fatal(err)
 	}
-	if bots, err := service.List(); err != nil || len(bots) != 1 {
-		t.Fatalf("bots = %+v, %v", bots, err)
+	if after := mainBot(t, service); after.ID != main.ID {
+		t.Fatalf("stale bot write lost the primary: %+v", after)
 	}
 }
 

@@ -17,7 +17,7 @@ func (h *Handler) Events(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	events := h.events.Subscribe(r.Context(), "", sessionevents.TypeSession, "acp", "acp_tool", "permission_request", "permission_response", sessionevents.TypeRoomMessage, sessionevents.TypeBotActivity)
-	bots, err := h.bots.List()
+	bots, err := h.bots.ListWithPrimary(r.Context())
 	if err != nil {
 		httpapi.WriteError(w, http.StatusInternalServerError, err)
 		return

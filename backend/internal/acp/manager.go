@@ -146,9 +146,6 @@ type SpawnRequest struct {
 	// Home gives the session a permanent directory of its own instead: one
 	// under this root named after the session's id, created if missing.
 	Home string
-	// Workspaces are project directories linked to a persistent bot home. They
-	// are carried to its child threads as available working directories.
-	Workspaces []string
 	// Worktree runs the session on a disposable git worktree of Directory.
 	Worktree bool
 	// Folders are further directories the session works in beside Directory.
@@ -603,13 +600,13 @@ func (m *Manager) prepareSessionConfig(req SpawnRequest) (SpawnRequest, AgentCon
 	if err != nil {
 		return req, AgentConfig{}, "", err
 	}
-	req.Workspaces, err = m.resolveBotWorkspaces(req.Workspaces)
-	if err != nil {
-		return req, AgentConfig{}, "", err
-	}
-	req, cfg, effort, err := m.spawnConfig(req)
-	if err != nil {
-		return req, AgentConfig{}, "", err
+	configured, cfg, effort, err := m.spawnConfig(req)
+	if errors.Is(err, errNoSelectableAgent) && req.SourceType == storage.SourceBot {
+		req.ACPAgent = AgentCodex
+	} else if err != nil {
+		return configured, AgentConfig{}, "", err
+	} else {
+		req = configured
 	}
 	if req.Directory == "" && req.Home == "" && !req.Worktree {
 		req.Home = runtimefiles.New(m.cfg.Root).Chats

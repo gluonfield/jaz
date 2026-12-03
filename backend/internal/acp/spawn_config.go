@@ -3,7 +3,6 @@ package acp
 import (
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/wins/jaz/backend/internal/promptmodule"
@@ -139,13 +138,6 @@ func (m *Manager) botThread(req SpawnRequest) (SpawnRequest, error) {
 	if bot.SourceType != storage.SourceBot || bot.RuntimeRef == nil {
 		return req, nil
 	}
-	if store, ok := m.store.(interface {
-		LoadBot(string) (storage.BotRecord, error)
-	}); ok {
-		if record, err := store.LoadBot(bot.ID); err == nil {
-			req.Workspaces = slices.Clone(record.Workspaces)
-		}
-	}
 	if req.SourceType == "" {
 		if req.Commitment == 0 {
 			return req, errors.New("a thread you start serves one of your tasks: create one with bot_task_create, then pass its id as task")
@@ -154,9 +146,6 @@ func (m *Manager) botThread(req SpawnRequest) (SpawnRequest, error) {
 	}
 	if req.Directory == "" && req.Home == "" && !req.Worktree {
 		req.Directory = bot.RuntimeRef.Cwd
-		if len(req.Workspaces) > 0 {
-			req.Directory = req.Workspaces[0]
-		}
 	}
 	if nested {
 		return req, nil
@@ -185,6 +174,8 @@ func requestedModelProvider(agent, stored string) string {
 	return stored
 }
 
+var errNoSelectableAgent = errors.New("no selectable acp agent is configured")
+
 func (m *Manager) defaultSpawnAgent() (string, error) {
 	names, err := m.agents.EnabledAgentNames()
 	if err != nil {
@@ -194,7 +185,7 @@ func (m *Manager) defaultSpawnAgent() (string, error) {
 	if len(names) > 0 {
 		return names[0], nil
 	}
-	return "", fmt.Errorf("no selectable acp agent is configured")
+	return "", errNoSelectableAgent
 }
 
 func agentProviderDefaultModel(agent, id string, providers map[string]provider.ModelProviderConfig) string {

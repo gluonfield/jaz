@@ -1,17 +1,18 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useRouter } from '@tanstack/react-router'
-import { useEffect, useRef } from 'react'
-import type { AssistantAction } from '@shared/assistant'
-import { botsQuery } from '@/lib/api/bots'
-import { isCloudApiSession, post } from '@/lib/api/client'
+import { useContext, useEffect, useRef } from 'react'
+import { getPrimaryBot } from '@/lib/api/bots'
+import { apiRequestRevision, isCloudApiSession, post } from '@/lib/api/client'
 import { createCloudTurn } from '@/lib/api/cloudThreads'
 import { voiceSettingsQuery } from '@/lib/api/liveVoice'
+import { waitForWorkspaceSelection } from '@/lib/cloudAccount'
 import { clientRuntime } from '@/lib/clientRuntime'
-import { useBackendChange, useConnection } from '@/lib/connection'
+import { useConnection } from '@/lib/connection'
 import { keys } from '@/lib/query/keys'
 import { useGlobalVoice } from '@/lib/voice/VoiceProvider'
 import { useToast } from '@/components/ui/toast'
-import { createAssistantController, findPrimaryBot } from './controller'
+import { AssistantActions } from '@/lib/assistant/AssistantTriggers'
+import { createAssistantController } from './controller'
 import { getAssistantWakeMode } from './settings'
 
 export function AssistantBridge() {
@@ -24,9 +25,8 @@ export function AssistantBridge() {
 
   const voiceRef = useRef(voice)
   voiceRef.current = voice
-  const connectionRef = useRef(connectionStatus)
-  connectionRef.current = connectionStatus
-  const pendingAction = useRef<AssistantAction | null>(null)
+  const { revision, take } = useContext(AssistantActions)
+  const scope = apiRequestRevision()
 
   const controllerRef = useRef<ReturnType<typeof createAssistantController> | null>(null)
   if (!controllerRef.current && assistant) {
@@ -35,13 +35,7 @@ export function AssistantBridge() {
       isCloud: isCloudApiSession,
       getVoice: () => voiceRef.current,
       getDictation: () => window.jaz?.dictation,
-      resolvePrimaryBot: async () => {
-        try {
-          return findPrimaryBot(await queryClient.ensureQueryData(botsQuery)) ?? null
-        } catch {
-          return null
-        }
-      },
+      resolvePrimaryBot: getPrimaryBot,
       isVoiceAvailable: async () => {
         const settings = await queryClient.ensureQueryData(voiceSettingsQuery)
         return settings.providers.some((provider) => provider.id === settings.provider && provider.available)
@@ -63,30 +57,14 @@ export function AssistantBridge() {
     })
   }
 
-  useBackendChange(() => {
-    pendingAction.current = null
-    controllerRef.current?.cancel(true)
-  })
-
   useEffect(() => {
     const controller = controllerRef.current
     if (!assistant || !controller) return
-    const offTrigger = assistant.onTrigger((action) => {
-      if (connectionRef.current !== 'connected') {
-        pendingAction.current = action
-        if (action.mode === 'voice' || (action.mode === 'default' && getAssistantWakeMode() === 'voice')) {
-          assistant.focusMain()
-        }
-        return
-      }
-      void controller.handleAction(action)
-    })
     const offCommand = assistant.onQuickDictateCommand((command) => {
       if (command.type !== 'hover') controller.handlePillCommand(command.type)
     })
     const offDictation = window.jaz?.dictation?.onEvent((id, event) => controller.handleDictationEvent(id, event))
     return () => {
-      offTrigger()
       offCommand()
       offDictation?.()
       controller.cancel(true)
@@ -94,11 +72,15 @@ export function AssistantBridge() {
   }, [assistant])
 
   useEffect(() => {
-    if (connectionStatus !== 'connected' || !pendingAction.current) return
-    const action = pendingAction.current
-    pendingAction.current = null
-    void controllerRef.current?.handleAction(action)
-  }, [connectionStatus])
+    if (connectionStatus !== 'connected') return
+    let current = true
+    void waitForWorkspaceSelection().then(() => {
+      if (!current || scope !== apiRequestRevision()) return
+      const action = take()
+      if (action) void controllerRef.current?.handleAction(action)
+    })
+    return () => { current = false }
+  }, [connectionStatus, revision, scope, take])
 
   return null
 }

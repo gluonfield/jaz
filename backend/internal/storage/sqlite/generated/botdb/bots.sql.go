@@ -206,7 +206,7 @@ INSERT INTO bots (thread_id, kind, prompt, shape, color, members, main, workspac
 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
 ON CONFLICT(thread_id) DO UPDATE SET
   kind = excluded.kind,
-  main = excluded.main,
+  main = MAX(bots.main, excluded.main),
   prompt = excluded.prompt,
   shape = excluded.shape,
   color = excluded.color,

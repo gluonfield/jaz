@@ -51,10 +51,6 @@ type ActiveDictation = {
   tickTimer: ReturnType<typeof setInterval> | null
 }
 
-export function findPrimaryBot(bots: readonly Bot[]): Bot | undefined {
-  return bots.find((bot) => bot.kind === 'bot' && bot.main) ?? bots.find((bot) => bot.kind === 'bot')
-}
-
 function pillState(
   bot: Pick<Bot, 'id' | 'name' | 'avatar'> | null,
   phase: QuickDictatePhase,
@@ -159,8 +155,11 @@ export function createAssistantController(deps: AssistantControllerDeps) {
     cancel(true)
     const runGen = generation
     deps.focusMain()
-    const bot = await deps.resolvePrimaryBot()
-    if (generation !== runGen) return
+    const bot = await deps.resolvePrimaryBot().catch((error: unknown) => {
+      if (generation === runGen) deps.toast(error instanceof Error ? error.message : 'Could not open the primary bot.', 'danger')
+      return undefined
+    })
+    if (generation !== runGen || bot === undefined) return
     if (!bot) {
       deps.openRoute('/bots')
       deps.toast('No primary bot found yet.', 'danger')
@@ -255,8 +254,11 @@ export function createAssistantController(deps: AssistantControllerDeps) {
   const runDirectSend = async (text: string) => {
     cancel(false)
     const runGen = generation
-    const bot = await deps.resolvePrimaryBot()
-    if (generation !== runGen) return
+    const bot = await deps.resolvePrimaryBot().catch((error: unknown) => {
+      if (generation === runGen) showError(null, error instanceof Error ? error.message : 'Could not open the primary bot.', runGen, text)
+      return undefined
+    })
+    if (generation !== runGen || bot === undefined) return
     if (!bot) {
       showError(null, 'No primary bot found.', runGen, text)
       return

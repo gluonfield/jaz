@@ -23,6 +23,7 @@ const bundle = await build({
           `export * from ${JSON.stringify(new URL('./workspaceNavigation.ts', import.meta.url).pathname)}`,
           `export * from ${JSON.stringify(new URL('./api/client.ts', import.meta.url).pathname)}`,
           `export * from ${JSON.stringify(new URL('./api/cloudAuth.ts', import.meta.url).pathname)}`,
+          `export { getPrimaryBot } from ${JSON.stringify(new URL('./api/bots.ts', import.meta.url).pathname)}`,
           `export { pluginCatalogQuery } from ${JSON.stringify(new URL('./api/plugins.ts', import.meta.url).pathname)}`,
           `export { queryClient } from ${JSON.stringify(new URL('./query/queryClient.ts', import.meta.url).pathname)}`,
           `export { keys } from ${JSON.stringify(new URL('./query/keys.ts', import.meta.url).pathname)}`,
@@ -183,7 +184,7 @@ async function fixture({
       if (target.pathname === '/v1/plugins' && onLocalPlugins) {
         return onLocalPlugins(init)
       }
-      if (onLocalRequest) return onLocalRequest(target)
+      if (onLocalRequest) return onLocalRequest(target, init)
       throw new Error(`Unexpected local request ${target.pathname}`)
     }
     if (target.pathname === '/.well-known/jaz-server') {
@@ -843,6 +844,42 @@ test('switching opens the workspace before a saved project responds', async () =
   } finally {
     f.close()
   }
+})
+
+test('the primary bot lookup waits for workspace selection and ignores stale bot lists', async () => {
+  const workspace = { id: 'ws_alpha', url: 'https://alpha.example', role: 'member' }
+  const lookupScopes = []
+  let selection = Promise.withResolvers()
+  const f = await fixture({
+    onLocalCloudSwitch: () => selection.promise,
+    onLocalRequest: (target, init) => {
+      expect(target.pathname).toBe('/v1/bots/primary')
+      const scope = new Headers(init.headers).get('X-Jaz-Cloud-Workspace') || 'local'
+      lookupScopes.push(scope)
+      return Response.json({ id: `prime_${scope}`, kind: 'bot', name: 'Prime', main: true })
+    },
+  })
+  await f.mod.refreshCloudAccountStatus()
+  f.mod.queryClient.setQueryData(f.mod.keys.bots, [{ id: 'stale', kind: 'bot', main: true }])
+  const cloud = f.mod.switchWorkspace(workspace.id)
+  const cloudPrimary = f.mod.getPrimaryBot()
+  await settle()
+  expect(lookupScopes).toEqual([])
+  selection.resolve(Response.json({
+    active_workspace_id: workspace.id, connected: true, url: workspace.url, workspaces: [workspace],
+  }))
+  expect(await cloud).toBeNull()
+  expect((await cloudPrimary).id).toBe('prime_ws_alpha')
+
+  selection = Promise.withResolvers()
+  const local = f.mod.switchWorkspace('local')
+  const localPrimary = f.mod.getPrimaryBot()
+  await settle()
+  expect(lookupScopes).toEqual(['ws_alpha'])
+  selection.resolve(Response.json({ active_workspace_id: 'local', connected: false, workspaces: [workspace] }))
+  expect(await local).toBeNull()
+  expect((await localPrimary).id).toBe('prime_local')
+  expect(lookupScopes).toEqual(['ws_alpha', 'local'])
 })
 
 test('late saved project validation respects navigation in the opened workspace', async () => {

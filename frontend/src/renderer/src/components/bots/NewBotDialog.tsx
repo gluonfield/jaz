@@ -6,12 +6,10 @@ import { Modal } from '@/components/ui/Modal'
 import { randomAvatar } from '@/lib/bots'
 import { useAgentModelCatalog } from '@/lib/hooks/useAgentModelCatalog'
 import { pickerEffortOptions } from '@/lib/modelPicker'
-import { useCreateBot } from './useCreateBot'
-import { BotWorkspacePicker } from './BotWorkspaceSettings'
+import { useCreateBot } from '@/components/bots/useCreateBot'
 
 export function NewBotDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [name, setName] = useState('')
-  const [workspaces, setWorkspaces] = useState<string[]>([])
   const [prompt, setPrompt] = useState('')
   const [profileId, setProfileId] = useState('')
   const [model, setModel] = useState('')
@@ -26,7 +24,6 @@ export function NewBotDialog({ open, onClose }: { open: boolean; onClose: () => 
   })
   const close = () => {
     setName('')
-    setWorkspaces([])
     setPrompt('')
     setProfileId('')
     setModel('')
@@ -39,7 +36,6 @@ export function NewBotDialog({ open, onClose }: { open: boolean; onClose: () => 
       {
         name: name.trim(),
         avatar: randomAvatar(),
-        workspaces: catalog.usingCloud ? [] : workspaces,
         prompt: prompt.trim(),
         ...(resolved
           ? {
@@ -70,7 +66,6 @@ export function NewBotDialog({ open, onClose }: { open: boolean; onClose: () => 
       <label className="mt-4 flex flex-col gap-1.5 text-[13px] text-ink">
         <span className="font-medium">Role and scope</span>
         <textarea aria-label="Role and scope" value={prompt} onChange={(event) => setPrompt(event.target.value)} rows={3} placeholder="What should this bot do, and what should it leave to others?" className="w-full resize-y rounded-control bg-bg px-3 py-2 text-[13px] text-ink ring-1 ring-border outline-none placeholder:text-ink-3 focus:ring-primary" />
-        <span className="text-[12px] text-ink-3">Saved as this bot's instructions. Project knowledge comes from the linked folders; private memory stays in the bot's home.</span>
       </label>
       {open && catalog.usingCloud ? (
         <div className="mt-4 flex items-center justify-between gap-3">
@@ -106,7 +101,6 @@ export function NewBotDialog({ open, onClose }: { open: boolean; onClose: () => 
           )}
         </div>
       ) : null}
-      {open && !catalog.usingCloud ? <BotWorkspacePicker value={workspaces} onChange={setWorkspaces} /> : null}
     </Modal>
   )
 }

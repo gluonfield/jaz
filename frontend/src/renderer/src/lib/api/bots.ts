@@ -1,7 +1,8 @@
+import { waitForWorkspaceSelection } from '@/lib/cloudAccount'
 import { hasLiveInvalidations } from '@/lib/query/liveInvalidations'
 import { queryOptions } from '@tanstack/react-query'
 import { keys } from '@/lib/query/keys'
-import { del, get, patch, post, put } from './client'
+import { ApiError, del, get, patch, post, put } from './client'
 import type { Bot, BotActivity, BotAvatar, BotFile, BotFileName, BotOwed, BotThreadActivity } from './types'
 
 export type BotListEntry = Bot & { celebrate?: string }
@@ -11,6 +12,19 @@ export const botsQuery = queryOptions<BotListEntry[]>({
   queryFn: async ({ signal }) => (await get<{ bots: Bot[] | null }>('/v1/bots', { signal })).bots ?? [],
   staleTime: 10_000,
 })
+
+export async function getPrimaryBot(): Promise<Bot | null> {
+  await waitForWorkspaceSelection()
+  try {
+    return await get<Bot>('/v1/bots/primary')
+  } catch (error) {
+    if (!(error instanceof ApiError) || error.status !== 404) throw error
+    const { bots } = await get<{ bots: Bot[] | null }>('/v1/bots')
+    return bots?.find((bot) => bot.kind === 'bot' && bot.main)
+      ?? bots?.find((bot) => bot.kind === 'bot' && bot.name === 'Prime')
+      ?? null
+  }
+}
 
 export const activeBotChildrenQuery = (botId: string) =>
   queryOptions({
@@ -24,7 +38,6 @@ export const activeBotChildrenQuery = (botId: string) =>
 export function createBot(input: {
   name: string
   avatar: BotAvatar
-  workspaces: string[]
   prompt?: string
   agent?: string
   model?: string
@@ -38,7 +51,7 @@ export function createGroup(input: { name: string; members: string[] }): Promise
 }
 
 export type BotPatch = Partial<
-  Pick<Bot, 'name' | 'avatar' | 'members' | 'agent' | 'model' | 'reasoning_effort' | 'workspaces' | 'plugins'>
+  Pick<Bot, 'name' | 'avatar' | 'members' | 'agent' | 'model' | 'reasoning_effort' | 'plugins'>
 > & { inherit_plugins?: boolean }
 
 export function updateBot(id: string, input: BotPatch): Promise<Bot> {

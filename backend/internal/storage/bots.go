@@ -15,7 +15,7 @@ type BotRecord struct {
 	WorkspaceID string
 	Kind        string
 	Prompt      string
-	Workspaces  []string
+	Workspaces  []string // Legacy bot API metadata.
 	Plugins     *[]string
 	Shape       string
 	Color       string

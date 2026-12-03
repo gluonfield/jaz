@@ -5,8 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"math/rand/v2"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -33,6 +31,7 @@ type Service struct {
 	workspace    func() string
 	log          *log.Logger
 
+	primaryMu sync.Mutex
 	mu        sync.Mutex
 	followUps map[string]int
 	// delivering serialises deliveries to each bot in each group it belongs
@@ -180,10 +179,6 @@ func (s *Service) Create(ctx context.Context, input CreateBot) (Bot, error) {
 		}
 		avatar = *input.Avatar
 	}
-	workspaces, err := checkedWorkspaces(input.Workspaces)
-	if err != nil {
-		return Bot{}, err
-	}
 	workspaceID := input.WorkspaceID
 	if workspaceID == "" {
 		workspaceID = s.ActiveWorkspaceID()
@@ -193,7 +188,6 @@ func (s *Service) Create(ctx context.Context, input CreateBot) (Bot, error) {
 		Slug:        "bot " + name,
 		Title:       name,
 		Home:        s.homes,
-		Workspaces:  workspaces,
 		Model:       strings.TrimSpace(input.Model),
 		StoredModel: input.StoredModel,
 		SourceType:  storage.SourceBot,
@@ -205,24 +199,60 @@ func (s *Service) Create(ctx context.Context, input CreateBot) (Bot, error) {
 	if err := s.store.UpdateSessionTitle(session.ID, name); err != nil {
 		return Bot{}, err
 	}
-	if err := s.store.SaveBot(storage.BotRecord{ThreadID: session.ID, WorkspaceID: workspaceID, Kind: KindBot, Prompt: strings.TrimSpace(input.Prompt), Workspaces: workspaces, Plugins: normalizeBotPlugins(input.Plugins), Shape: avatar.Shape, Color: avatar.Color, Main: input.Main}); err != nil {
+	if err := s.store.SaveBot(storage.BotRecord{ThreadID: session.ID, WorkspaceID: workspaceID, Kind: KindBot, Prompt: strings.TrimSpace(input.Prompt), Workspaces: input.Workspaces, Plugins: normalizeBotPlugins(input.Plugins), Shape: avatar.Shape, Color: avatar.Color, Main: input.Main}); err != nil {
 		return Bot{}, err
 	}
 	s.events.Publish(sessionevents.Event{SessionID: session.ID, Type: sessionevents.TypeSession})
 	return s.Load(session.ID)
 }
 
-// EnsureMain gives the user a main bot unless one exists, pinned first: their
-// bot named Prime, or else a new Prime on the agent and model Settings choose for a
-// new chat.
+// EnsureMain provisions the Local workspace's primary bot.
 func (s *Service) EnsureMain(ctx context.Context) error {
+	_, err := s.ensureMain(ctx)
+	return err
+}
+
+func (s *Service) Primary(ctx context.Context) (Bot, error) {
+	id, err := s.ensureMain(ctx)
+	if err != nil {
+		return Bot{}, err
+	}
+	return s.Load(id)
+}
+
+func (s *Service) ListWithPrimary(ctx context.Context) ([]Bot, error) {
+	ws := s.ActiveWorkspaceID()
+	if ws == storage.LocalWorkspaceID {
+		if err := s.EnsureMain(ctx); err != nil {
+			return nil, err
+		}
+	}
+	return s.ListForWorkspace(ws)
+}
+
+func (s *Service) ensureMain(ctx context.Context) (string, error) {
+	s.primaryMu.Lock()
+	defer s.primaryMu.Unlock()
 	records, err := s.listBotRecords(storage.LocalWorkspaceID)
-	if err != nil || slices.ContainsFunc(records, func(record storage.BotRecord) bool { return record.Main }) {
-		return err
+	if err != nil {
+		return "", err
+	}
+	for _, record := range records {
+		if record.Kind != KindBot || !record.Main {
+			continue
+		}
+		session, err := s.store.LoadSession(record.ThreadID)
+		if err != nil {
+			return "", err
+		}
+		if session.Archived {
+			err = s.store.SetArchived(session.ID, false)
+		}
+		return record.ThreadID, err
 	}
 	main, err := s.newMain(ctx)
 	if err != nil {
-		return err
+		return "", err
 	}
 	records = slices.DeleteFunc(records, func(record storage.BotRecord) bool { return record.Pinned == 0 || record.ThreadID == main })
 	slices.SortFunc(records, func(a, b storage.BotRecord) int { return a.Pinned - b.Pinned })
@@ -230,7 +260,7 @@ func (s *Service) EnsureMain(ctx context.Context) error {
 	for _, record := range records {
 		pins = append(pins, record.ThreadID)
 	}
-	return s.pinBotsForWorkspace(storage.LocalWorkspaceID, pins)
+	return main, s.pinBotsForWorkspace(storage.LocalWorkspaceID, pins)
 }
 
 // newMain makes the bot named Prime, as one configured by that name, the main
@@ -279,14 +309,14 @@ func (s *Service) Update(ctx context.Context, id string, input UpdateBot) (Bot, 
 	if err != nil {
 		return Bot{}, err
 	}
+	if record.Main && input.Main != nil && !*input.Main {
+		return Bot{}, storage.ErrMainBot
+	}
 	if input.Workspaces != nil {
 		if record.Kind != KindBot {
 			return Bot{}, errors.New("only a bot has workspaces")
 		}
-		record.Workspaces, err = checkedWorkspaces(*input.Workspaces)
-		if err != nil {
-			return Bot{}, err
-		}
+		record.Workspaces = *input.Workspaces
 	}
 	if input.InheritPlugins {
 		if record.Kind != KindBot {
@@ -361,31 +391,6 @@ func (s *Service) Update(ctx context.Context, id string, input UpdateBot) (Bot, 
 	return s.Load(id)
 }
 
-func checkedWorkspaces(paths []string) ([]string, error) {
-	var result []string
-	for _, path := range paths {
-		path = strings.TrimSpace(path)
-		if path == "" {
-			continue
-		}
-		if !filepath.IsAbs(path) {
-			return nil, errors.New("workspace must be an absolute server path")
-		}
-		path = filepath.Clean(path)
-		info, err := os.Stat(path)
-		if err != nil {
-			return nil, fmt.Errorf("workspace %q: %w", path, err)
-		}
-		if !info.IsDir() {
-			return nil, fmt.Errorf("workspace %q is not a directory", path)
-		}
-		if !slices.Contains(result, path) {
-			result = append(result, path)
-		}
-	}
-	return result, nil
-}
-
 // Pin pins exactly ids, in that order, and unpins every other bot and group.
 func (s *Service) Pin(ids []string) error {
 	ws := s.ActiveWorkspaceID()
@@ -405,12 +410,14 @@ func (s *Service) Pin(ids []string) error {
 // Delete archives the bot's thread, deletes the routines it owns and takes
 // it out of its groups. The main bot stays.
 func (s *Service) Delete(id string) error {
-	record, session, err := s.load(id)
+	s.primaryMu.Lock()
+	defer s.primaryMu.Unlock()
+	record, _, err := s.load(id)
 	if err != nil {
 		return err
 	}
 	if record.Main {
-		return fmt.Errorf("%s is your main bot and cannot be deleted", session.Title)
+		return storage.ErrMainBot
 	}
 	records, err := s.listBotRecords(normalizeWorkspaceID(record.WorkspaceID))
 	if err != nil {

@@ -7,6 +7,7 @@ import { LaunchScreen, ReconnectingBanner } from '@/components/launch/LaunchScre
 import { OnboardingGate } from '@/components/onboarding/OnboardingGate'
 import { SidePanelStateProvider } from '@/components/session/SidePanelState'
 import { apiRequestRevision } from '@/lib/api/client'
+import { AssistantTriggers } from '@/lib/assistant/AssistantTriggers'
 import { clientRuntime } from '@/lib/clientRuntime'
 import { useCloudAccount } from '@/lib/cloudAccount'
 import { useBackendChange, useConnection } from '@/lib/connection'
@@ -33,7 +34,7 @@ export function App({ router }: { router: RegisteredRouter }) {
   // Agents keep browsing through an outage, so their browsers and panels
   // outlive the launch screen; only a backend switch clears them.
   return (
-    <>
+    <AssistantTriggers>
       {/* plays over everything whenever the backend changes */}
       <BackendTransition />
       {/* the launch stage stays up until neither launch nor setup needs it */}
@@ -57,7 +58,7 @@ export function App({ router }: { router: RegisteredRouter }) {
           </SidePanelStateProvider>
         </BrowserWorkspace>
       </Horizon>
-    </>
+    </AssistantTriggers>
   )
 }
 

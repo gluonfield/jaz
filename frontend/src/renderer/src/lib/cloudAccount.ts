@@ -270,7 +270,21 @@ export async function completeAttachedOidcCallback(
   }
 }
 
-export async function switchWorkspace(workspaceId: string): Promise<string | null> {
+let workspaceSwitch: Promise<string | null> | undefined
+
+export async function waitForWorkspaceSelection(): Promise<void> {
+  while (workspaceSwitch) await workspaceSwitch
+}
+
+export function switchWorkspace(workspaceId: string): Promise<string | null> {
+  const switching = performWorkspaceSwitch(workspaceId)
+  workspaceSwitch = switching
+  return switching.finally(() => {
+    if (workspaceSwitch === switching) workspaceSwitch = undefined
+  })
+}
+
+async function performWorkspaceSwitch(workspaceId: string): Promise<string | null> {
   if (!clientRuntime.capabilities.localBackend || isCloudApiSession() || !apiBaseUrl()) {
     return 'Workspace switching is unavailable in this session'
   }
