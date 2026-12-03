@@ -1,4 +1,5 @@
 import type { VoiceHost } from '@/lib/voice/host'
+import { VoiceBargeInTracker } from '@/lib/voice/bargeIn'
 import { VoiceConnection } from '@/lib/voice/connection'
 import { VoiceAdmission } from '@/lib/voice/admission'
 import { VoiceTaskStream } from '@/lib/voice/taskStream'
@@ -54,11 +55,7 @@ export class VoiceSession {
     const started = performance.now()
     const trace: VoiceTrace = (stage, detail) => this.diagnostics.append({ id: crypto.randomUUID(), call_id: recorder.callId, stage, at: new Date().toISOString(), elapsed_ms: performance.now() - started, ...detail })
     const transcripts = new Set<string>()
-    let assistantSpeaking = false
-    let assistantEndedAt = 0
-    let lastAssistantMessageId: string | undefined
-    let interruptedAssistantMessageId: string | undefined
-    let bargeInActive = false
+    const bargeIn = new VoiceBargeInTracker()
     let submit = Promise.resolve()
     let followError = ''
     const stream = new VoiceTaskStream({
@@ -140,41 +137,19 @@ export class VoiceSession {
           this.update({ ...initialVoiceState, phase: error ? 'error' : 'off', error })
           return
         }
-        const triggerBargeIn = (userTurnId?: string) => {
-          const recentlyEnded = assistantEndedAt > 0 && performance.now() - assistantEndedAt <= 250
-          if (bargeInActive || (!assistantSpeaking && !recentlyEnded)) {
-            return
-          }
-          assistantSpeaking = false
-          assistantEndedAt = 0
-          interruptedAssistantMessageId = lastAssistantMessageId
-          bargeInActive = true
-          connection.duckPlayback()
-          trace('barge_in_started', { user_turn_id: userTurnId })
-        }
-        const beginAssistantSpeech = () => {
-          bargeInActive = false
-          interruptedAssistantMessageId = undefined
-          assistantEndedAt = 0
-          assistantSpeaking = true
-          connection.restorePlayback()
-        }
         if (event.type === 'transcript' || event.type === 'transcript_done') {
           const message = recorder.accept(event)
           if (event.type === 'transcript_done' && event.role === 'assistant') {
-            assistantSpeaking = false
-            assistantEndedAt = bargeInActive ? 0 : performance.now()
-            bargeInActive = false
+            bargeIn.onAssistantTurnFinished()
           }
           if (message) {
             if (event.type === 'transcript') {
-              if (message.role === 'user') {
-                triggerBargeIn(event.userTurnId)
-              } else if (message.role === 'assistant') {
-                lastAssistantMessageId = message.id
-                if (message.id !== interruptedAssistantMessageId) {
-                  beginAssistantSpeech()
-                }
+              const transition = bargeIn.onTranscript(message.role, message.id)
+              if (transition.bargeIn) {
+                connection.duckPlayback()
+                trace('barge_in_started', { user_turn_id: event.userTurnId })
+              } else if (transition.restorePlayback) {
+                connection.restorePlayback()
               }
             }
             if (!transcripts.has(message.id)) {
@@ -201,10 +176,15 @@ export class VoiceSession {
           }
           case 'turn_started':
             if (event.role === 'user') {
-              triggerBargeIn(event.userTurnId)
+              if (bargeIn.onUserTurnStarted()) {
+                connection.duckPlayback()
+                trace('barge_in_started', { user_turn_id: event.userTurnId })
+              }
               admission.begin(event.userTurnId)
             } else if (event.role === 'assistant') {
-              beginAssistantSpeech()
+              if (bargeIn.onAssistantTurnStarted()) {
+                connection.restorePlayback()
+              }
             }
             break
           case 'delegation':

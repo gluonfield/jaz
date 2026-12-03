@@ -113,7 +113,7 @@ export class VoiceConnection {
   }
 
   duckPlayback(durationMs = 450) {
-    if (this.closed || this.ending) return
+    if (this.closed || this.ending || this.audio.muted) return
     this.ducked = true
     clearTimeout(this.duckRestore)
     this.rampAudioVolume(0, 20)
@@ -126,6 +126,14 @@ export class VoiceConnection {
     if (!this.ducked || this.closed || this.ending) return
     this.ducked = false
     this.rampAudioVolume(1, 20)
+  }
+
+  private clearDuckTimers() {
+    clearTimeout(this.duckRestore)
+    this.duckRestore = undefined
+    clearInterval(this.duckRamp)
+    this.duckRamp = undefined
+    this.ducked = false
   }
 
   private rampAudioVolume(target: number, durationMs: number) {
@@ -159,8 +167,7 @@ export class VoiceConnection {
     this.mute(true)
     this.audio.muted = true
     clearTimeout(this.timer)
-    clearTimeout(this.duckRestore)
-    clearInterval(this.duckRamp)
+    this.clearDuckTimers()
     if (this.signaling) {
       this.signaling.end()
     } else {
@@ -173,8 +180,7 @@ export class VoiceConnection {
     if (this.closed) return
     this.closed = true
     clearTimeout(this.timer)
-    clearTimeout(this.duckRestore)
-    clearInterval(this.duckRamp)
+    this.clearDuckTimers()
     this.abort.abort()
     this.microphone?.getTracks().forEach((track) => track.stop())
     this.audio.pause()
