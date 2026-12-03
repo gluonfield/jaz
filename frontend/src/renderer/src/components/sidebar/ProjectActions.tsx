@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useLocation, useNavigate } from '@tanstack/react-router'
-import { Archive, ArchiveRestore, FolderOpen, type LucideIcon, Pencil, SquarePen, Star, StarOff, Trash2 } from 'lucide-react'
+import { Archive, ArchiveRestore, FolderOpen, type LucideIcon, Pencil, SquarePen, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { DeleteProjectDialog } from '@/components/projects/DeleteProjectDialog'
 import { ProjectModal } from '@/components/projects/ProjectModal'
@@ -31,16 +31,12 @@ export function ProjectActions({
   const leaveDeleted = () => {
     if (pathname === `/spaces/${project.id}`) void navigate({ to: '/new' })
   }
-  const toggle = (field: 'starred' | 'archived') => update.mutate({ id: project.id, input: { [field]: !project[field] } })
   const actions: ProjectAction[] = [
     { label: 'Open', icon: FolderOpen, onSelect: () => void navigate({ to: '/spaces/$spaceId', params: { spaceId: project.id } }) },
     ...(project.role === 'viewer' ? [] : [{ label: 'New chat', icon: SquarePen, onSelect: () => void navigate({ to: '/new', search: { space: project.id } }) }]),
     ...(canEdit ? [{ label: 'Edit', icon: Pencil, onSelect: () => setDialog('edit') }] : []),
-    ...(canEdit && !project.archived
-      ? [{ label: project.starred ? 'Unstar' : 'Star', icon: project.starred ? StarOff : Star, onSelect: () => toggle('starred') }]
-      : []),
     ...(canEdit
-      ? [{ label: project.archived ? 'Unarchive' : 'Archive', icon: project.archived ? ArchiveRestore : Archive, onSelect: () => toggle('archived') }]
+      ? [{ label: project.archived ? 'Unarchive' : 'Archive', icon: project.archived ? ArchiveRestore : Archive, onSelect: () => update.mutate({ id: project.id, input: { archived: !project.archived } }) }]
       : []),
   ]
   const row = (action: ProjectAction, danger = false) => (

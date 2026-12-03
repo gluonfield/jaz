@@ -10,7 +10,7 @@ import {
   type PermissionGuideAPI,
   type SystemPermissionsAPI,
 } from '@shared/systemPermissions'
-import { SECONDARY_WINDOW_KINDS } from '@shared/windowKind'
+import { SECONDARY_WINDOW_KINDS, type OpenRouteState } from '@shared/windowKind'
 import { browserPasswords } from '@preload/browserPasswords'
 import { browserDownloads } from '@preload/browserDownloads'
 import { installBrowserPasswordCapture } from '@preload/browser'
@@ -273,10 +273,10 @@ if (process.argv.includes(CLAUDE_VOICE_ARGUMENT)) {
       return () => ipcRenderer.removeListener('jaz:launcher-shown', listener)
     },
     // Board windows deep-link into the main app instead of navigating themselves.
-    openInMain: (path: string) => ipcRenderer.send('jaz:open-in-main', path),
-    onOpenRoute: (handler: (path: string) => void): (() => void) => {
-      const listener = (_event: unknown, path: unknown): void => {
-        if (typeof path === 'string') handler(path)
+    openInMain: (path: string, state?: OpenRouteState) => ipcRenderer.send('jaz:open-in-main', path, state),
+    onOpenRoute: (handler: (path: string, state?: OpenRouteState) => void): (() => void) => {
+      const listener = (_event: unknown, path: unknown, state?: OpenRouteState): void => {
+        if (typeof path === 'string') handler(path, state)
       }
       ipcRenderer.on('jaz:open-route', listener)
       return () => ipcRenderer.removeListener('jaz:open-route', listener)

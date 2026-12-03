@@ -4,7 +4,7 @@ export {}
 
 import type { ComputerAPI } from '@shared/computerControl'
 import type { PermissionGuideAPI, SystemPermissionsAPI } from '@shared/systemPermissions'
-import type { WindowKind } from '@shared/windowKind'
+import type { OpenRouteState, WindowKind } from '@shared/windowKind'
 
 import type { BrowserNavigationDirection } from '../shared/browserNavigation'
 import type { IslandAPI, NotchAccess, NotificationConfig } from '../shared/notifications'
@@ -69,8 +69,8 @@ declare global {
       }) => Promise<{ ok: boolean; data?: string; denied?: boolean }>
       hideLauncher: () => void
       onLauncherShown: (handler: () => void) => () => void
-      openInMain: (path: string) => void
-      onOpenRoute: (handler: (path: string) => void) => () => void
+      openInMain: (path: string, state?: OpenRouteState) => void
+      onOpenRoute: (handler: (path: string, state?: OpenRouteState) => void) => () => void
       onOpenPreviewURL: (handler: (url: string) => void) => () => void
       onBrowserNavigation: (handler: (direction: BrowserNavigationDirection) => void) => () => void
       onBrowserCloseShortcut: (handler: () => void) => () => void

@@ -2,14 +2,16 @@ import { Check, Search } from 'lucide-react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { type CSSProperties, type ReactNode, type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { usePanelHeight, verticalPlacement } from '@/lib/dom/placement'
 import { layoutPoint, layoutRect, layoutViewport } from '@/lib/dom/zoom'
 import { bindPopoverEvents } from './popoverEvents'
 
 const GAP = 6
 
 // no-drag keeps the panel clickable when it overlaps the titlebar drag region.
+// The corners are the rows' pill radius plus the panel's padding.
 const menuPanelClass =
-  'min-w-[176px] rounded-[14px] bg-surface p-1.5 shadow-xl ring-1 ring-border [-webkit-app-region:no-drag]'
+  'min-w-[176px] rounded-[20px] bg-surface p-1.5 shadow-(--shadow-floating) [-webkit-app-region:no-drag]'
 
 function sameRect(a: DOMRect | null, b: DOMRect): boolean {
   return a?.left === b.left && a.top === b.top && a.width === b.width && a.height === b.height
@@ -17,7 +19,8 @@ function sameRect(a: DOMRect | null, b: DOMRect): boolean {
 
 // A floating menu anchored to its trigger, dismissed on outside-click/Escape.
 // The panel is portaled and fixed-positioned to the trigger so it can't be
-// clipped by a scroll/overflow ancestor (e.g. a modal body); the anchor carries
+// clipped by a scroll/overflow ancestor (e.g. a modal body), and opens on the
+// side `placement` asks for only while it fits there; the anchor carries
 // `data-escape-surface` while open so a host modal lets Escape close the menu
 // first instead of closing itself.
 export function Popover({
@@ -44,6 +47,7 @@ export function Popover({
   const reducedMotion = useReducedMotion()
   const [rect, setRect] = useState<DOMRect | null>(null)
   const [menuWidth, setMenuWidth] = useState(0)
+  const menuHeight = usePanelHeight(menuRef, open)
   const wasOpen = useRef(false)
   const updateRect = useCallback(() => {
     const next = anchorRef.current ? layoutRect(anchorRef.current) : null
@@ -74,18 +78,20 @@ export function Popover({
     })
   }, [followAnchor, onClose, open, updateRect])
 
-  const slide = reducedMotion ? 0 : placement === 'above' ? 4 : -4
+  const placed = rect ? verticalPlacement(rect, menuHeight, placement, GAP) : undefined
+  const slide = reducedMotion ? 0 : placed?.side === 'below' ? -4 : 4
   const scale = reducedMotion ? 1 : 0.97
   let style: CSSProperties = {}
-  if (rect) {
-    const vp = layoutViewport()
+  if (rect && placed) {
+    const { side, ...edges } = placed
     const left = align === 'end' ? rect.right - menuWidth : rect.left
     style = {
       position: 'fixed',
       zIndex: 'calc(var(--z-modal) + 1)',
-      transformOrigin: `${placement === 'below' ? 'top' : 'bottom'} ${align === 'end' ? 'right' : 'left'}`,
-      ...(placement === 'below' ? { top: rect.bottom + GAP } : { bottom: vp.height - rect.top + GAP }),
-      left: Math.max(8, Math.min(left, vp.width - menuWidth - 8)),
+      transformOrigin: `${side === 'below' ? 'top' : 'bottom'} ${align === 'end' ? 'right' : 'left'}`,
+      ...edges,
+      overflowY: menuHeight > edges.maxHeight ? 'auto' : undefined,
+      left: Math.max(8, Math.min(left, layoutViewport().width - menuWidth - 8)),
     }
   }
 
@@ -189,7 +195,7 @@ export function ContextMenu({
       initial={{ opacity: 0, scale: reducedMotion ? 1 : 0.96 }}
       animate={{ opacity: 1, scale: 1 }}
       transition={{ duration: 0.12, ease: 'easeOut' }}
-      style={{ position: 'fixed', top: pos.top, [align === 'end' ? 'right' : 'left']: pos.inset, zIndex: 'var(--z-modal)' }}
+      style={{ position: 'fixed', top: pos.top, [align === 'end' ? 'right' : 'left']: pos.inset, zIndex: 'var(--z-modal)', transformOrigin: `top ${align === 'end' ? 'right' : 'left'}` }}
       className={menuPanelClass}
     >
       {children}
@@ -229,7 +235,7 @@ export function MenuRow({
       aria-checked={role && role !== 'menuitem' ? Boolean(selected) : undefined}
       disabled={disabled}
       onClick={onClick}
-      className={`flex w-full cursor-pointer items-center gap-2 text-left transition-colors duration-150 enabled:hover:bg-surface-2 disabled:cursor-default disabled:opacity-50 ${
+      className={`flex w-full cursor-pointer items-center gap-2 text-left transition-colors duration-150 enabled:hover:bg-surface-2 enabled:hover:text-ink disabled:cursor-default disabled:opacity-50 ${
         selected ? 'text-ink' : 'text-ink-2'
       } ${active ? 'bg-surface-2' : ''} ${large ? 'h-10 rounded-[10px] px-2 text-[14px]' : 'h-7 rounded-full px-2.5 text-[13px]'}`}
     >

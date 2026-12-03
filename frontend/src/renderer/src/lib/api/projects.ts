@@ -38,7 +38,6 @@ export interface Project {
   id: string
   name: string
   description: string
-  starred: boolean
   archived: boolean
   default_model: string
   role: ProjectRole
@@ -61,7 +60,7 @@ export interface Project {
 export type ProjectInput = Partial<
   Pick<
     Project,
-    'name' | 'description' | 'starred' | 'archived' | 'default_model' | 'visibility' | 'default_environment_id' | 'paused' | 'coordinator_bot_id'
+    'name' | 'description' | 'archived' | 'default_model' | 'visibility' | 'default_environment_id' | 'paused' | 'coordinator_bot_id'
   >
 > & { member_user_ids?: string[]; repos?: CloudGitRepoSpec[]; local_folders?: ProjectFolderInput[] }
 

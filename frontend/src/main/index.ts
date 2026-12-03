@@ -36,6 +36,7 @@ import { attachPreviewWebviews, configureBrowserSessions, previewHostPreferences
 import { installBrowserPasswords } from '@main/browserPasswords'
 import { installBrowserDownloads } from '@main/browserDownloads'
 import { setupLauncher, teardownLauncher } from './spotlight'
+import type { OpenRouteState } from '@shared/windowKind'
 import { attachVoiceOverlay } from './voiceOverlay'
 import { createUpdateController } from './updater'
 import { createConnectionSession } from '@main/connectionSession'
@@ -278,16 +279,16 @@ function createWindow(showOnReady = true): void {
 }
 
 // Deep link from a board window into the main app (e.g. "Open loop").
-function openInMain(path: string): void {
+function openInMain(path: string, state?: OpenRouteState): void {
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.show()
     mainWindow.focus()
-    mainWindow.webContents.send('jaz:open-route', path)
+    mainWindow.webContents.send('jaz:open-route', path, state)
     return
   }
   createWindow()
   mainWindow?.webContents.once('did-finish-load', () => {
-    mainWindow?.webContents.send('jaz:open-route', path)
+    mainWindow?.webContents.send('jaz:open-route', path, state)
   })
 }
 
@@ -442,8 +443,8 @@ if (singleInstanceLock) {
     if (typeof url === 'string') openExternalURL(url)
   })
 
-  ipcMain.on('jaz:open-in-main', (_event, path) => {
-    if (typeof path === 'string' && path.startsWith('/')) openInMain(path)
+  ipcMain.on('jaz:open-in-main', (_event, path, state) => {
+    if (typeof path === 'string' && path.startsWith('/')) openInMain(path, state?.startVoice === true ? { startVoice: true } : undefined)
   })
 
   ipcMain.on('jaz:set-preview-url-target-active', (event, active) => {

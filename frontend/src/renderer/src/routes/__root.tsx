@@ -119,7 +119,7 @@ function RootLayout() {
 
   // Deep links from board windows ("Open bot in Jaz") land here.
   useEffect(() => {
-    return clientRuntime.onOpenRoute?.((path) => router.history.push(path))
+    return clientRuntime.onOpenRoute?.((path, state) => router.history.push(path, state))
   }, [router])
   // Phones start with the full-screen drawer closed so the thread shows first;
   // the stored preference only governs the desktop column.

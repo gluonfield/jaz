@@ -171,7 +171,7 @@ describe('sidebar session organization', () => {
     expect(ordered.map((group) => group.key)).toEqual(['/beta', '/alpha'])
   })
 
-  test('orders starred projects first, then the saved order, then the server order', () => {
+  test('orders projects by the saved order, then the server order, whatever a legacy star says', () => {
     const projects = [
       { id: 'a', name: 'A' },
       { id: 'b', name: 'B', starred: true },
@@ -180,8 +180,8 @@ describe('sidebar session organization', () => {
       { id: 'e', name: 'E', starred: true },
     ]
 
-    expect(orderProjects(projects, []).map((project) => project.id)).toEqual(['b', 'e', 'a', 'c', 'd'])
-    expect(orderProjects(projects, ['d', 'e', 'c']).map((project) => project.id)).toEqual(['e', 'b', 'd', 'c', 'a'])
+    expect(orderProjects(projects, []).map((project) => project.id)).toEqual(['a', 'b', 'c', 'd', 'e'])
+    expect(orderProjects(projects, ['d', 'e', 'c']).map((project) => project.id)).toEqual(['d', 'e', 'c', 'a', 'b'])
   })
 })
 

@@ -1,13 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
-import { FolderMinus, PanelRight, Pencil, Star, Trash2 } from 'lucide-react'
+import { FolderMinus, PanelRight, Pencil, Trash2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { ProjectDocumentPanel } from '@/components/projects/ProjectDocumentPanel'
 import { ProjectFilesPanel } from '@/components/projects/ProjectFilesPanel'
 import { ProjectSourcesLine } from '@/components/projects/ProjectFolders'
 import { ProjectModal } from '@/components/projects/ProjectModal'
 import { ProjectPanelAside, useProjectPanelLayout } from '@/components/projects/ProjectPanel'
-import { useUpdateProject } from '@/components/projects/projectMutations'
 import { CloudSpendBanner } from '@/components/session/CloudSpendBanner'
 import { ComposerCard } from '@/components/session/Composer'
 import { FastModeOption } from '@/components/session/NativeModelOptions'
@@ -67,7 +66,6 @@ function ProjectPage() {
   const viewer = project?.role === 'viewer'
   const sessions = useQuery(sidebarSessionsQuery)
   const apps = useQuery({ ...appsQuery({ scope: 'space', spaceId }), enabled: isCloud })
-  const update = useUpdateProject()
   const controls = useNewThreadControls(isCloud ? 'cloud' : 'local', { preset: project?.default_model })
 
   const projectChats = useMemo(
@@ -176,18 +174,6 @@ function ProjectPage() {
               <ProjectSourcesLine project={project} onEdit={() => setEditing(true)} />
             </div>
             <div className="flex shrink-0 items-center gap-1">
-              {canEdit ? (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  aria-pressed={project.starred}
-                  aria-label={project.starred ? 'Unstar project' : 'Star project'}
-                  title={project.starred ? 'Unstar' : 'Star'}
-                  onClick={() => update.mutate({ id: project.id, input: { starred: !project.starred } })}
-                >
-                  <Star size={14} className={project.starred ? 'fill-current text-primary' : ''} />
-                </Button>
-              ) : null}
               <Button variant="secondary" size="sm" onClick={() => setEditing(true)}>
                 <Pencil size={13} />
                 {canEdit ? 'Edit' : 'Details'}

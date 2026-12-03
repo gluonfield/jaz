@@ -253,12 +253,10 @@ export function applySessionDragOrder(
   )
 }
 
-// Starred first, then the viewer's own order on this device, then the server's.
+// The viewer's own order on this device, then the server's.
 export function orderProjects(projects: Project[], order: string[]): Project[] {
   const rank = new Map(order.map((id, index) => [id, index]))
-  return [...projects].sort((a, b) =>
-    Number(Boolean(b.starred)) - Number(Boolean(a.starred)) ||
-    (rank.get(a.id) ?? order.length) - (rank.get(b.id) ?? order.length))
+  return [...projects].sort((a, b) => (rank.get(a.id) ?? order.length) - (rank.get(b.id) ?? order.length))
 }
 
 export function sessionPage(items: SessionListItem[], limit: number) {

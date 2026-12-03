@@ -1,11 +1,16 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { ArrowUp, LoaderCircle, Sparkles, X } from 'lucide-react'
-import { type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
-import { AgentModelControls, useNewThreadControls } from '@/components/session/useNewThreadControls'
+import { ArrowUp, AudioLines, LoaderCircle, Mic, X } from 'lucide-react'
+import { type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
+import { DictationControls } from '@/components/session/DictationControls'
+import { AgentModelControls, useNewThreadControls, useNewThreadVoice } from '@/components/session/useNewThreadControls'
 import { dataURLToFile } from '@/components/ui/fileTransfer'
 import { IconButton } from '@/components/ui/IconButton'
+import { IconSwap } from '@/components/ui/IconSwap'
 import { submitNewSession, type OpeningAttempt } from '@/routes/-newSessionSubmission'
+import { createSession } from '@/lib/api/sessions'
 import { clientRuntime } from '@/lib/clientRuntime'
+import { dictationText } from '@/lib/dictationText'
+import { useDictation } from '@/lib/hooks/useDictation'
 
 export const Route = createFileRoute('/launcher')({
   component: LauncherPage,
@@ -27,6 +32,7 @@ const DRAG_THRESHOLD = 6
 
 function LauncherPage() {
   const controls = useNewThreadControls()
+  const voiceAvailable = useNewThreadVoice()
   const [value, setValue] = useState('')
   const [shots, setShots] = useState<Shot[]>([])
   const [sending, setSending] = useState(false)
@@ -34,6 +40,18 @@ function LauncherPage() {
   const [selection, setSelection] = useState<Selection | null>(null)
   const [error, setError] = useState('')
   const inputRef = useRef<HTMLTextAreaElement>(null)
+  const dictation = useDictation({
+    identity: 'launcher',
+    disabled: sending,
+    onComplete: (transcript, send) => {
+      const start = inputRef.current?.selectionStart ?? value.length
+      const end = inputRef.current?.selectionEnd ?? start
+      const next = value.slice(0, start) + dictationText(value, start, end, transcript) + value.slice(end)
+      setValue(next)
+      if (send) submit(next)
+    },
+  })
+  const { cancel: cancelDictation } = dictation
 
   const focusInput = () => inputRef.current?.focus()
 
@@ -42,8 +60,21 @@ function LauncherPage() {
     setShots([])
     setSelection(null)
     setError('')
-    if (inputRef.current) inputRef.current.style.height = 'auto'
-  }, [])
+    cancelDictation()
+  }, [cancelDictation])
+
+  useLayoutEffect(() => {
+    if (inputRef.current) autosize(inputRef.current)
+  }, [value])
+
+  // A dismissed launcher stops listening.
+  useEffect(() => {
+    const hidden = () => {
+      if (document.hidden) cancelDictation()
+    }
+    document.addEventListener('visibilitychange', hidden)
+    return () => document.removeEventListener('visibilitychange', hidden)
+  }, [cancelDictation])
 
   const shown = useEffectEvent(() => {
     reset()
@@ -107,9 +138,8 @@ function LauncherPage() {
   }
 
   const openingAttempt = useRef<OpeningAttempt>(undefined)
-  const submit = async () => {
-    const text = value.trim()
-    if (!text || sending) return
+  const start = async (open: () => Promise<void>) => {
+    if (sending) return
     if (!controls.runtimeAvailable) {
       setError('Connect an agent in Settings before starting a session.')
       return
@@ -123,11 +153,7 @@ function LauncherPage() {
     setSending(true)
     setError('')
     try {
-      const input = controls.sessionConfig(text)
-      const files = await Promise.all(shots.map((shot) => dataURLToFile(shot.dataUrl, 'screenshot.png')))
-      await submitNewSession(input, text, { files }, ({ sessionId }) => {
-        clientRuntime.openInMain?.(`/sessions/${sessionId}`)
-      }, openingAttempt)
+      await open()
       clientRuntime.hideLauncher?.()
       reset()
     } catch (err) {
@@ -137,6 +163,22 @@ function LauncherPage() {
     }
   }
 
+  const submit = (draft = value) => {
+    const text = draft.trim()
+    if (!text) return
+    void start(async () => {
+      const files = await Promise.all(shots.map((shot) => dataURLToFile(shot.dataUrl, 'screenshot.png')))
+      await submitNewSession(controls.sessionConfig(text), text, { files }, ({ sessionId }) => {
+        clientRuntime.openInMain?.(`/sessions/${sessionId}`)
+      }, openingAttempt)
+    })
+  }
+
+  const startVoice = () => void start(async () => {
+    const session = await createSession(controls.sessionConfig())
+    clientRuntime.openInMain?.(`/sessions/${session.id}`, { startVoice: true })
+  })
+
   const onKeyDown = (event: ReactKeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key === 'Escape') {
       event.preventDefault()
@@ -145,9 +187,14 @@ function LauncherPage() {
     }
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault()
-      void submit()
+      if (dictation.phase) void dictation.stop()
+      else submit()
     }
   }
+
+  const typed = value.trim() !== ''
+  const voice = voiceAvailable && !typed
+  const shownError = error || dictation.error
 
   return (
     <div className="relative h-full w-full">
@@ -160,36 +207,71 @@ function LauncherPage() {
       ) : null}
 
       <div className="absolute bottom-[12%] left-1/2 w-[720px] max-w-[calc(100vw-2rem)] -translate-x-1/2">
-        <div className="overflow-hidden rounded-[18px] bg-surface shadow-[0_18px_50px_-12px_rgba(0,0,0,0.45)] ring-1 ring-border/60">
-          <div className="flex items-center gap-3 px-4 py-3">
-            <Sparkles size={20} className="shrink-0 text-primary" />
+        <div
+          className="flex flex-col gap-1 rounded-[26px] bg-surface p-2 shadow-[var(--shadow-floating),0_24px_64px_-16px_rgb(0_0_0/0.35)]"
+          onKeyDownCapture={(event) => {
+            if (dictation.phase && event.key === 'Escape') {
+              event.preventDefault()
+              event.stopPropagation()
+              dictation.cancel()
+            }
+          }}
+        >
+          <div className="relative flex items-end gap-1">
             <textarea
               ref={inputRef}
               rows={1}
               value={value}
+              readOnly={dictation.phase !== null}
               onChange={(event) => {
                 setValue(event.target.value)
-                autosize(event.currentTarget)
-                if (error) setError('')
+                setError('')
+                dictation.dismissError()
               }}
               onKeyDown={onKeyDown}
               placeholder="What can I help you with today?"
-              className="max-h-32 flex-1 resize-none self-center bg-transparent text-[15px] leading-6 text-ink placeholder:text-ink-3 focus:outline-none"
+              className="max-h-32 min-w-0 flex-1 resize-none bg-transparent py-2 pl-3 text-[15px] leading-6 text-ink placeholder:text-ink-3 focus:outline-none"
             />
-            <IconButton
-              variant="primary"
-              size="lg"
-              aria-label="Send message"
-              title="Send message"
-              disabled={value.trim() === '' || sending}
-              onClick={() => void submit()}
-            >
-              {sending ? <LoaderCircle size={16} className="animate-spin" /> : <ArrowUp size={18} />}
-            </IconButton>
+            <div className="flex h-10 shrink-0 items-center gap-1" inert={dictation.phase !== null}>
+              {dictation.showButton ? (
+                <IconButton
+                  size="lg"
+                  aria-label="Dictate"
+                  title={dictation.availability.available ? 'Dictate' : dictation.availability.reason || 'Checking dictation availability…'}
+                  disabled={sending || !dictation.availability.available}
+                  onClick={() => {
+                    focusInput()
+                    void dictation.start()
+                  }}
+                >
+                  <Mic size={18} />
+                </IconButton>
+              ) : null}
+              <IconButton
+                variant="primary"
+                size="lg"
+                aria-label={voice ? 'Voice mode' : 'Send message'}
+                aria-keyshortcuts={voice ? undefined : 'Enter'}
+                title={voice ? 'Voice mode' : 'Send message'}
+                disabled={sending || (!voice && !typed)}
+                onClick={voice ? startVoice : () => submit()}
+              >
+                {sending ? (
+                  <LoaderCircle size={16} className="animate-spin motion-reduce:animate-none" />
+                ) : (
+                  <IconSwap id={voice ? 'voice' : 'send'}>{voice ? <AudioLines size={18} /> : <ArrowUp size={18} />}</IconSwap>
+                )}
+              </IconButton>
+            </div>
+            {dictation.phase ? (
+              <div className="absolute inset-0 flex flex-col justify-end bg-surface">
+                <DictationControls dictation={dictation} canSend={!sending} queue={false} />
+              </div>
+            ) : null}
           </div>
 
           {shots.length > 0 ? (
-            <div className="flex flex-wrap gap-2 px-4 pb-3">
+            <div className="flex flex-wrap gap-2 px-3 py-1">
               {shots.map((shot) => (
                 <div key={shot.id} className="relative">
                   <img
@@ -210,15 +292,15 @@ function LauncherPage() {
             </div>
           ) : null}
 
-          {error ? (
-            <p className="px-4 pb-2 text-[13px] text-danger" role="alert">
-              {error}
+          {shownError ? (
+            <p className="px-3 text-[13px] text-danger" role="alert">
+              {shownError}
             </p>
           ) : null}
 
-          <div className="flex flex-wrap items-center gap-1.5 border-t border-border/40 px-3 py-2">
+          <div className="flex flex-wrap items-center gap-1.5">
             <AgentModelControls controls={controls} placement="above" disabled={sending} />
-            <span className="ml-auto pr-1 text-[12px] text-ink-3">drag to screenshot · ↩ send · esc dismiss</span>
+            <span className="ml-auto pr-2 text-[12px] text-ink-3">drag to screenshot · ↩ send · esc dismiss</span>
           </div>
         </div>
       </div>

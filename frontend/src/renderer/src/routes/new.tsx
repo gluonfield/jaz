@@ -13,13 +13,12 @@ import { CloudSpendBanner } from '@/components/session/CloudSpendBanner'
 import { deleteAttachmentDraft, saveAttachmentDraft } from '@/components/session/composerAttachmentDraftStore'
 import { fileAttachment } from '@/components/session/composerAttachmentTypes'
 import { useComposerDraft } from '@/components/session/useComposerDraft'
-import { AgentModelControls, useNewThreadControls } from '@/components/session/useNewThreadControls'
+import { AgentModelControls, useNewThreadControls, useNewThreadVoice } from '@/components/session/useNewThreadControls'
 import { FastModeOption } from '@/components/session/NativeModelOptions'
 import { useToast } from '@/components/ui/toast'
 import { missingEnvironmentSecrets, type EnvironmentUserSecret } from '@/lib/api/cloudEnvironments'
 import { useCloudMachinesQuery } from '@/lib/hooks/useCloudCatalogQueries'
 import { isSpendCapError } from '@/lib/api/cloudUsage'
-import { voiceAvailableQuery } from '@/lib/api/liveVoice'
 import { isMachineBridgeUnavailable, machineBridgeQuery, writableMachineGrant } from '@/lib/api/machineBridge'
 import { projectsQuery } from '@/lib/api/projects'
 import { createSession } from '@/lib/api/sessions'
@@ -99,8 +98,7 @@ function NewSessionPage() {
   const effectiveLocation = cloud.active && canRunHere && selection ? selection : defaultLocation
   const targetIsCloud = effectiveLocation === 'cloud'
 
-  const voiceEnabled = cloud.active ? cloud.capabilities.voice === true : !cloudOnly
-  const voiceAvailable = useQuery({ ...voiceAvailableQuery, enabled: voiceEnabled }).data
+  const voiceAvailable = useNewThreadVoice()
   const projects = useQuery(projectsQuery)
   const selectedProject = spaceId ? projects.data?.find((item) => item.id === spaceId) : undefined
   const controls = useNewThreadControls(effectiveLocation, { preset: selectedProject?.default_model })
@@ -347,7 +345,7 @@ function NewSessionPage() {
         // them.
         fileRoot={cloud.active && !executionDirectory ? undefined : executionDirectory}
         onSend={handleStart}
-        onVoice={!readOnly && voiceEnabled && voiceAvailable ? () => void handleStart() : undefined}
+        onVoice={!readOnly && voiceAvailable ? () => void handleStart() : undefined}
       />
     </>
   )

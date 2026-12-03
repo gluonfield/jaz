@@ -3,7 +3,7 @@ import type { NotchAccess, NotificationConfig } from '../../../shared/notificati
 import type { UpdateStatus } from '../../../shared/update'
 import type { VoiceOverlayAPI } from '@shared/voice'
 import type { AssistantAPI } from '@shared/assistant'
-import type { WindowKind } from '@shared/windowKind'
+import type { OpenRouteState, WindowKind } from '@shared/windowKind'
 import type { ConnectionSessionAPI } from '@shared/connectionSession'
 import type { DesktopAppsAPI } from '@shared/desktopApps'
 import { normalizeCloudUrl, parseBoolFlag } from '@shared/cloudConfig'
@@ -50,8 +50,8 @@ export interface ClientRuntime {
   captureScreenRect?: (rect: { x: number; y: number; width: number; height: number }) => Promise<{ ok: boolean; data?: string; denied?: boolean }>
   hideLauncher?: () => void
   onLauncherShown?: (handler: () => void) => () => void
-  openInMain?: (path: string) => void
-  onOpenRoute?: (handler: (path: string) => void) => () => void
+  openInMain?: (path: string, state?: OpenRouteState) => void
+  onOpenRoute?: (handler: (path: string, state?: OpenRouteState) => void) => () => void
   onOpenPreviewURL?: (handler: (url: string) => void) => () => void
   onBrowserNavigation?: (handler: (direction: BrowserNavigationDirection) => void) => () => void
   onBrowserCloseShortcut?: (handler: () => void) => () => void

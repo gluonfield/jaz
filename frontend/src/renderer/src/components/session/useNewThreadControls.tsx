@@ -7,6 +7,7 @@ import { cloudProfileToAgentOption, resolveCloudProfileModel } from '@/lib/api/c
 import { useCloudModelProfilesQuery } from '@/lib/hooks/useCloudCatalogQueries'
 import { splitDefaultModel } from '@/lib/api/projects'
 import type { CreateSessionInput } from '@/lib/api/sessions'
+import { voiceAvailableQuery } from '@/lib/api/liveVoice'
 import { agentSettingsQuery } from '@/lib/api/settings'
 import { useCloudCatalogScope, useCloudSession, useIsCloudOnly } from '@/lib/cloudSession'
 import { composerConfig } from '@/lib/jazDefaults'
@@ -186,6 +187,15 @@ export function useNewThreadControls(
         ? { config_options: { [fastModeConfigID]: selection.fastMode ? 'on' : 'off' } } : {}),
     }),
   }
+}
+
+// A new thread can open in voice where the workspace offers voice and a voice
+// provider is set up.
+export function useNewThreadVoice(): boolean {
+  const cloud = useCloudSession()
+  const cloudOnly = useIsCloudOnly()
+  const enabled = cloud.active ? cloud.capabilities.voice === true : !cloudOnly
+  return useQuery({ ...voiceAvailableQuery, enabled }).data === true
 }
 
 export function AgentModelControls({

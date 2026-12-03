@@ -2,8 +2,11 @@ import { Check } from 'lucide-react'
 import { motion, useReducedMotion } from 'motion/react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { usePanelHeight, verticalPlacement } from '@/lib/dom/placement'
 import { layoutRect } from '@/lib/dom/zoom'
 import { filterModelSuggestions, modelSuggestionLabel, type ModelSuggestion } from '@/lib/models'
+
+const MENU_HEIGHT = 280
 
 export function ModelCombobox({
   value,
@@ -36,6 +39,8 @@ export function ModelCombobox({
   const choices = allowDefault ? [{ value: '', label: placeholder, reasoning: { status: 'unavailable' as const } }, ...suggestions] : suggestions
   const filtered = filter === null ? choices : filterModelSuggestions(choices, filter)
   const hasMenu = suggestions.length > 0
+  const menuHeight = usePanelHeight(menuRef, open)
+  const placed = rect ? verticalPlacement(rect, Math.min(menuHeight, MENU_HEIGHT), 'below', 4) : undefined
 
   const openMenu = () => {
     if (!hasMenu) return
@@ -130,23 +135,25 @@ export function ModelCombobox({
         }}
         className={`h-7 rounded-full bg-ink/10 px-3 text-[12px] text-ink outline-none transition duration-150 placeholder:text-ink-3 focus:bg-ink/15 focus:ring-1 focus:ring-ink/25 disabled:opacity-50 ${className}`}
       />
-      {open && !disabled && rect && hasMenu ? createPortal(
+      {open && !disabled && rect && placed && hasMenu ? createPortal(
         <motion.div
           ref={menuRef}
           role="listbox"
           aria-label={ariaLabel}
-          initial={{ opacity: 0, y: reduce ? 0 : -4 }}
+          initial={{ opacity: 0, y: reduce ? 0 : placed.side === 'above' ? 4 : -4 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.12, ease: 'easeOut' }}
           style={{
             position: 'fixed',
-            top: rect.bottom + 4,
+            top: placed.top,
+            bottom: placed.bottom,
+            maxHeight: Math.min(placed.maxHeight, MENU_HEIGHT),
             left: rect.left,
             minWidth: rect.width,
             maxWidth: Math.max(rect.width, 320),
             zIndex: 'var(--z-modal)',
           }}
-          className="max-h-[280px] overflow-y-auto rounded-[8px] bg-surface p-1 shadow-xl ring-1 ring-border"
+          className="overflow-y-auto rounded-[8px] bg-surface p-1 shadow-xl ring-1 ring-border"
         >
           {filtered.length > 0 ? (
             filtered.map((s, index) => {
