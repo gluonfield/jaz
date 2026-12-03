@@ -176,7 +176,7 @@ Cutting a release: [`docs/RELEASE.md`](docs/RELEASE.md).
 
 ## Author
 
-**Augustinas Malinauskas** — [@amgauge](https://x.com/amgauge) · [amguage.com](https://amguage.com)
+**Augustinas Malinauskas** — [@amgauge](https://x.com/amgauge) · [amgauge.com](https://amgauge.com)
 
 ## License
 
