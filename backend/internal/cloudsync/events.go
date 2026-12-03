@@ -121,6 +121,15 @@ func payloadString(p map[string]any, key string) string {
 	return v
 }
 
+func payloadError(p map[string]any) string {
+	for _, key := range []string{"error", "error_message", "message"} {
+		if v := strings.TrimSpace(payloadString(p, key)); v != "" {
+			return v
+		}
+	}
+	return ""
+}
+
 func payloadToolCallID(p map[string]any) string {
 	for _, key := range []string{"call_id", "id", "tool_call_id"} {
 		if v := payloadString(p, key); v != "" {
@@ -630,7 +639,7 @@ func ProjectTranscript(thread storage.CloudThread, rawEvents []storage.CloudThre
 			hasOpenTurn = false
 			lastTurnTerminal = term
 			acpState = term
-			acpError = strings.TrimSpace(payloadString(p, "error"))
+			acpError = payloadError(p)
 		}
 
 		projector.Apply(cloudEventToSessionEvent(cmp.Or(ev.ThreadID, thread.ID), ev, p, ""))
@@ -658,6 +667,16 @@ func ProjectTranscript(thread storage.CloudThread, rawEvents []storage.CloudThre
 		acpAssistant = turn.assistant.String()
 	} else if acpState != "running" {
 		flushPending()
+	}
+
+	if session.Status == storage.StatusError {
+		if acpError != "" {
+			session.Error = acpError
+		} else if session.Error != "" {
+			acpError = session.Error
+		}
+	} else {
+		session.Error = ""
 	}
 
 	rev := latestSeq
@@ -768,7 +787,7 @@ func cloudEventToSessionEvent(sessionID string, ev storage.CloudThreadEvent, p m
 				Agent:       payloadString(p, "agent"),
 				SessionID:   sessionID,
 				State:       term,
-				Error:       strings.TrimSpace(payloadString(p, "error")),
+				Error:       payloadError(p),
 				LastEventAt: ev.CreatedAt,
 			},
 			At: ev.CreatedAt,

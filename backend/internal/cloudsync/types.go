@@ -128,6 +128,7 @@ type wireThread struct {
 	SourceID               string          `json:"source_id"`
 	Title                  string          `json:"title"`
 	Status                 string          `json:"status"`
+	Error                  string          `json:"error,omitempty"`
 	TurnEpoch              int64           `json:"turn_epoch"`
 	ModelProfileID         string          `json:"model_profile_id"`
 	Model                  string          `json:"model"`
@@ -157,6 +158,7 @@ func (w wireThread) toStorage() storage.CloudThread {
 		SourceID:               w.SourceID,
 		Title:                  w.Title,
 		Status:                 w.Status,
+		Error:                  w.Error,
 		TurnEpoch:              w.TurnEpoch,
 		ModelProfileID:         w.ModelProfileID,
 		Model:                  w.Model,

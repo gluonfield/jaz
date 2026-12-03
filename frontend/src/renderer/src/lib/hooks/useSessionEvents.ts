@@ -89,12 +89,20 @@ export function useSessionEvents(
         if (event.type === 'acp' && ['idle', 'failed', 'cancelled'].includes(state)) {
           if (event.acp?.id === sessionId) {
             const nextStatus = state === 'failed' ? 'error' : state === 'cancelled' ? 'interrupted' : 'idle'
+            const nextError = state === 'failed' ? event.acp?.error?.trim() || undefined : undefined
             queryClient.setQueryData<SessionMessages>(keys.sessionMessages(sessionId), (prev) =>
               prev
                 ? {
                     ...prev,
                     acp_state: state,
-                    session: prev.session.status === 'running' ? { ...prev.session, status: nextStatus } : prev.session,
+                    ...(state === 'failed' && nextError ? { acp_error: nextError } : {}),
+                    session: prev.session.status === 'running'
+                      ? {
+                          ...prev.session,
+                          status: nextStatus,
+                          ...(state === 'failed' && nextError ? { error: nextError } : {}),
+                        }
+                      : prev.session,
                   }
                 : prev,
             )

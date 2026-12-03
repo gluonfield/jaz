@@ -1085,3 +1085,43 @@ test.each(['local', 'cloud'])('canonical %s history, queue and opening turn use 
   const mutation = await api.mutateSessionQueue('th', { op: 'edit', id: 'waiting', message: { text: 'Revised' } })
   expect(mutation).toEqual({ kind: 'canonical', queue: [{ id: 'waiting', text: 'Revised' }] })
 })
+
+test('cloudThreadToSession preserves failed error text and resolves Codex/Claude/Gemini/Grok profiles uniformly', () => {
+  const { api } = fixture()
+  const failed = api.cloudThreadToSession({
+    id: 'thr_err',
+    run_id: 'thr_err',
+    visibility: 'private',
+    title: 'Failed Codex',
+    status: 'failed',
+    error: 'codex_oauth api error (status 400): model not supported',
+    model_profile_id: 'acp:codex',
+    model: 'gpt-6.2-sol',
+    updated_at: '2026-12-03T05:21:00Z',
+  })
+  expect(failed.status).toBe('error')
+  expect(failed.error).toBe('codex_oauth api error (status 400): model not supported')
+  expect(failed.runtime_ref?.agent).toBe('codex')
+
+  const profiles = [
+    { profile_id: 'vertex-default', provider: 'vertex', agent: 'gemini', default_model: 'google/gemini-4-neon', default_effort: 'high', models: [{ value: 'google/gemini-4-neon', label: 'Gemini 4 Neon' }] },
+    { profile_id: 'acp:codex', provider: 'codex_oauth', agent: 'codex', default_model: 'gpt-6.2-sol', default_effort: 'high', models: [{ value: 'gpt-6.2-sol', label: 'GPT-6.2 Sol' }] },
+    { profile_id: 'acp:claude', provider: 'anthropic', agent: 'claude', default_model: 'claude-opus-5-5', default_effort: 'high', models: [{ value: 'claude-opus-5-5', label: 'Claude Opus 5.5' }] },
+    { profile_id: 'acp:antigravity', provider: 'gemini', agent: 'antigravity', default_model: 'gemini-4-neon', default_effort: 'high', models: [{ value: 'gemini-4-neon', label: 'Gemini 4 Neon' }] },
+    { profile_id: 'acp:grok', provider: 'grok', agent: 'grok', default_model: 'grok-4.7', default_effort: 'high', models: [{ value: 'grok-4.7', label: 'Grok 4.7' }] },
+  ]
+  for (const [selector, wantProfile, wantModel] of [
+    ['codex', 'acp:codex', 'gpt-6.2-sol'],
+    ['acp:codex', 'acp:codex', 'gpt-6.2-sol'],
+    ['claude', 'acp:claude', 'claude-opus-5-5'],
+    ['vertex-default', 'vertex-default', 'google/gemini-4-neon'],
+    ['vertex', 'vertex-default', 'google/gemini-4-neon'],
+    ['gemini', 'acp:antigravity', 'gemini-4-neon'],
+    ['antigravity', 'acp:antigravity', 'gemini-4-neon'],
+    ['grok', 'acp:grok', 'grok-4.7'],
+  ]) {
+    const resolved = api.resolveCloudModelSelection(profiles, { profileId: selector })
+    expect(resolved.profileId).toBe(wantProfile)
+    expect(resolved.model).toBe(wantModel)
+  }
+})

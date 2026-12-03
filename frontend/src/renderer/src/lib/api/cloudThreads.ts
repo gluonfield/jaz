@@ -47,6 +47,7 @@ export interface CloudThread extends Omit<Thread, 'created_at'> {
   source_id?: string
   title: string
   status: string
+  error?: string
   turn_epoch?: number
   turn_actor_user_id?: string | null
   model_profile_id?: string
@@ -421,11 +422,11 @@ function inferCloudThreadAgent(modelProfileId?: string, model?: string): string 
     if (agent) return agent
   }
   const m = (model ?? '').trim().toLowerCase()
-  if (m.includes('gemini') || m.startsWith('google/') || profile.includes('vertex')) return 'gemini'
-  if (m.includes('claude') || profile.includes('anthropic')) return 'claude'
-  if (m.includes('grok') || profile.includes('xai')) return 'grok'
-  if (m.includes('kimi') || profile.includes('moonshot')) return 'kimi'
-  if (m.includes('gpt') || m.includes('codex') || profile.includes('openai')) return 'codex'
+  if (m.includes('gemini') || m.startsWith('google/') || profile.includes('vertex') || profile.includes('gemini') || profile.includes('antigravity')) return 'gemini'
+  if (m.includes('claude') || profile.includes('anthropic') || profile.includes('claude') || profile.includes('bedrock')) return 'claude'
+  if (m.includes('grok') || profile.includes('xai') || profile.includes('grok')) return 'grok'
+  if (m.includes('kimi') || profile.includes('moonshot') || profile.includes('kimi')) return 'kimi'
+  if (m.includes('gpt') || m.includes('codex') || profile.includes('openai') || profile.includes('codex')) return 'codex'
   return ''
 }
 
@@ -440,6 +441,7 @@ export function cloudThreadToSession(thread: CloudThread): Session {
     source_type: thread.source_type || undefined,
     source_id: thread.source_id || undefined,
     status: mapCloudThreadStatus(thread.status),
+    ...(thread.error?.trim() ? { error: thread.error.trim() } : {}),
     runtime: 'acp',
     runtime_ref: {
       type: 'acp',

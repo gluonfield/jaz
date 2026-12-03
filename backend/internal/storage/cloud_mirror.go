@@ -90,6 +90,7 @@ type CloudThread struct {
 	SourceID               string          `json:"source_id,omitempty"`
 	Title                  string          `json:"title,omitempty"`
 	Status                 string          `json:"status"`
+	Error                  string          `json:"error,omitempty"`
 	TurnEpoch              int64           `json:"turn_epoch,omitempty"`
 	ModelProfileID         string          `json:"model_profile_id,omitempty"`
 	Model                  string          `json:"model,omitempty"`
@@ -150,6 +151,7 @@ func (t CloudThread) ToSession() Session {
 		SourceID:               t.SourceID,
 		WorkspaceID:            t.AccountID,
 		Status:                 mapCloudStatus(t.Status),
+		Error:                  t.Error,
 		Runtime:                RuntimeACP,
 		RuntimeRef:             &RuntimeRef{Type: RuntimeACP, Agent: agentName, Cwd: cwd},
 		ModelProvider:          t.ModelProfileID,
@@ -179,15 +181,15 @@ func inferCloudThreadAgent(modelProfileID, model string) string {
 	}
 	m := strings.ToLower(strings.TrimSpace(model))
 	switch {
-	case strings.Contains(m, "gemini") || strings.HasPrefix(m, "google/") || strings.Contains(profile, "vertex"):
+	case strings.Contains(m, "gemini") || strings.HasPrefix(m, "google/") || strings.Contains(profile, "vertex") || strings.Contains(profile, "gemini") || strings.Contains(profile, "antigravity"):
 		return "gemini"
-	case strings.Contains(m, "claude") || strings.Contains(profile, "anthropic"):
+	case strings.Contains(m, "claude") || strings.Contains(profile, "anthropic") || strings.Contains(profile, "claude") || strings.Contains(profile, "bedrock"):
 		return "claude"
-	case strings.Contains(m, "grok") || strings.Contains(profile, "xai"):
+	case strings.Contains(m, "grok") || strings.Contains(profile, "xai") || strings.Contains(profile, "grok"):
 		return "grok"
-	case strings.Contains(m, "kimi") || strings.Contains(profile, "moonshot"):
+	case strings.Contains(m, "kimi") || strings.Contains(profile, "moonshot") || strings.Contains(profile, "kimi"):
 		return "kimi"
-	case strings.Contains(m, "gpt") || strings.Contains(m, "codex") || strings.Contains(profile, "openai"):
+	case strings.Contains(m, "gpt") || strings.Contains(m, "codex") || strings.Contains(profile, "openai") || strings.Contains(profile, "codex"):
 		return "codex"
 	default:
 		return ""

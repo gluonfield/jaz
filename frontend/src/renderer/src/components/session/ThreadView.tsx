@@ -496,7 +496,9 @@ export function ThreadView({
       !live &&
       !hasBlockingPendingPermission,
   )
-  const sessionError = session.status === 'error' ? session.error?.trim() || 'Unknown error.' : ''
+  const sessionError = session.status === 'error'
+    ? session.error?.trim() || detail.data.acp_error?.trim() || 'Unknown error.'
+    : ''
   const visibleSessionError = sessionError || live?.error?.trim() || ''
   const sessionErrorContext = [session.model_provider, session.model].filter(Boolean).join(' · ')
   const isACP = session.runtime === 'acp'

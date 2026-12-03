@@ -715,3 +715,45 @@ func TestCloudSyncSecurityRedirectsAndDiscoverySanitization(t *testing.T) {
 		t.Fatalf("same-origin preview status = %d, want 200", resp.StatusCode)
 	}
 }
+
+func TestProjectTranscriptAndCloudThreadPreserveRealErrorMessage(t *testing.T) {
+	now := time.Date(2026, 12, 3, 5, 21, 0, 0, time.UTC)
+	failedThread := storage.CloudThread{
+		ID:             "thr-failed",
+		RunID:          "thr-failed",
+		Visibility:     "private",
+		Title:          "Codex turn",
+		Status:         "failed",
+		Error:          "codex_oauth api error (status 400): model unavailable",
+		ModelProfileID: "acp:codex",
+		Model:          "gpt-6.2-sol",
+		UpdatedAt:      now,
+	}
+	sess := failedThread.ToSession()
+	if sess.Status != storage.StatusError || sess.Error != failedThread.Error {
+		t.Fatalf("ToSession() = status:%q error:%q, want error + message", sess.Status, sess.Error)
+	}
+
+	// ProjectTranscript populates session.Error from turn_failed when thread.Error is absent.
+	bareThread := failedThread
+	bareThread.Error = ""
+	bareThread.Status = "running"
+	projected := cloudsync.ProjectTranscript(bareThread, []storage.CloudThreadEvent{
+		{ThreadID: bareThread.ID, Seq: 1, Type: "user_message", PayloadJSON: json.RawMessage(`{"text":"hello"}`), CreatedAt: now},
+		{ThreadID: bareThread.ID, Seq: 2, Type: "turn_failed", PayloadJSON: json.RawMessage(`{"error":"upstream rate limited"}`), CreatedAt: now.Add(time.Second)},
+	})
+	if projected.Session.Status != storage.StatusError || projected.Session.Error != "upstream rate limited" || projected.ACPError != "upstream rate limited" {
+		t.Fatalf("ProjectTranscript failed turn = status:%q session.Error:%q acpError:%q", projected.Session.Status, projected.Session.Error, projected.ACPError)
+	}
+
+	// A subsequent completed turn clears the prior error.
+	recovered := cloudsync.ProjectTranscript(bareThread, []storage.CloudThreadEvent{
+		{ThreadID: bareThread.ID, Seq: 1, Type: "user_message", PayloadJSON: json.RawMessage(`{"text":"hello"}`), CreatedAt: now},
+		{ThreadID: bareThread.ID, Seq: 2, Type: "turn_failed", PayloadJSON: json.RawMessage(`{"error":"upstream rate limited"}`), CreatedAt: now.Add(time.Second)},
+		{ThreadID: bareThread.ID, Seq: 3, Type: "user_message", PayloadJSON: json.RawMessage(`{"text":"retry"}`), CreatedAt: now.Add(2 * time.Second)},
+		{ThreadID: bareThread.ID, Seq: 4, Type: "turn_completed", PayloadJSON: json.RawMessage(`{"status":"completed"}`), CreatedAt: now.Add(3 * time.Second)},
+	})
+	if recovered.Session.Status != storage.StatusIdle || recovered.Session.Error != "" || recovered.ACPError != "" {
+		t.Fatalf("ProjectTranscript recovered turn = status:%q session.Error:%q acpError:%q", recovered.Session.Status, recovered.Session.Error, recovered.ACPError)
+	}
+}

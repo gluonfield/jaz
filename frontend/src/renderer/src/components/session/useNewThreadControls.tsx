@@ -3,7 +3,7 @@ import { useEffect, useEffectEvent, useState } from 'react'
 import { ModelSelect } from '@/components/session/ModelSelect'
 import { acpAgentChecking, enabledACPAgents, enabledACPAgentsChecking, runtimeModelState } from '@/lib/agentRuntimes'
 import { agentLabel } from '@/lib/agentLabel'
-import { cloudProfileToAgentOption, resolveCloudProfileModel } from '@/lib/api/cloudThreads'
+import { cloudProfileToAgentOption, findCloudModelProfile, resolveCloudProfileModel } from '@/lib/api/cloudThreads'
 import { useCloudModelProfilesQuery } from '@/lib/hooks/useCloudCatalogQueries'
 import { splitDefaultModel } from '@/lib/api/projects'
 import type { CreateSessionInput } from '@/lib/api/sessions'
@@ -120,8 +120,11 @@ export function useNewThreadControls(
     storeSelections({ ...selections, [selectionKey]: { ...selection, ...next } })
   }
   const applyPreset = useEffectEvent((value: string) => {
-    const { runtime: next, model: presetModel } = splitDefaultModel(value)
-    if (!agents.includes(next)) return
+    const { runtime: rawNext, model: presetModel } = splitDefaultModel(value)
+    const next = agents.includes(rawNext)
+      ? rawNext
+      : findCloudModelProfile(cloudProfiles, rawNext)?.profile_id ?? ''
+    if (!next || !agents.includes(next)) return
     const key = selectionKeyFor(next)
     selectRuntime(next)
     if (presetModel) storeSelections({ ...selections, [key]: { ...selections[key], effort: selections[key]?.effort ?? '', model: presetModel } })
