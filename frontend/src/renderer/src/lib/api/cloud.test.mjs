@@ -1124,4 +1124,6 @@ test('cloudThreadToSession preserves failed error text and resolves Codex/Claude
     expect(resolved.profileId).toBe(wantProfile)
     expect(resolved.model).toBe(wantModel)
   }
+  expect(api.matchCloudModelProfile(profiles, 'kimi')).toBeUndefined()
+  expect(api.matchCloudModelProfile(profiles, 'deleted-profile')).toBeUndefined()
 })

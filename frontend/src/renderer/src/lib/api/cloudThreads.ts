@@ -292,7 +292,7 @@ export interface ResolvedCloudModelSelection {
   effortOptions: ReasoningEffortOption[]
 }
 
-export function findCloudModelProfile(
+export function matchCloudModelProfile(
   profiles: CloudModelProfile[],
   selector?: string,
   fallbackAgent?: string,
@@ -313,7 +313,15 @@ export function findCloudModelProfile(
     const byAgent = profiles.find((profile) => (profile.agent ?? '').toLowerCase() === agentTrimmed)
     if (byAgent) return byAgent
   }
-  return profiles[0]
+  return undefined
+}
+
+export function findCloudModelProfile(
+  profiles: CloudModelProfile[],
+  selector?: string,
+  fallbackAgent?: string,
+): CloudModelProfile | undefined {
+  return matchCloudModelProfile(profiles, selector, fallbackAgent) ?? profiles[0]
 }
 
 export function resolveCloudModelSelection(
