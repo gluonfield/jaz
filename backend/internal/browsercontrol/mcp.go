@@ -357,7 +357,11 @@ func formInputSchema() map[string]any {
 			},
 			"value": map[string]any{
 				"description": "String, number, or boolean value to set.",
-				"type":        []string{"string", "number", "boolean"},
+				"anyOf": []map[string]any{
+					{"type": "string"},
+					{"type": "number"},
+					{"type": "boolean"},
+				},
 			},
 		},
 	}

@@ -19,6 +19,7 @@ import (
 	"github.com/charmbracelet/log"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	mcpconfig "github.com/wins/jaz/backend/internal/mcpconfig"
+	"github.com/wins/jaz/backend/internal/mcpschema"
 	"github.com/wins/jaz/backend/internal/mcpsession"
 	"github.com/wins/jaz/backend/internal/oauthbroker"
 	"github.com/wins/jaz/backend/internal/sessionevents"
@@ -199,6 +200,7 @@ func NewManager(store mcpconfig.ServerReader, tokens tokenStore, registry *tools
 	for _, opt := range opts {
 		opt(m)
 	}
+	m.proxy.AddReceivingMiddleware(mcpschema.GeminiParameters(m.isLocalProxyTool))
 	return m
 }
 

@@ -3,9 +3,11 @@ package app
 import (
 	"testing"
 
+	"github.com/wins/jaz/backend/internal/acp"
 	"github.com/wins/jaz/backend/internal/jaztools"
 	mcpruntime "github.com/wins/jaz/backend/internal/mcp"
 	mcpconfig "github.com/wins/jaz/backend/internal/mcpconfig"
+	"github.com/wins/jaz/backend/internal/mcpschema"
 	"github.com/wins/jaz/backend/internal/mcpsession"
 	"github.com/wins/jaz/backend/internal/storage"
 	sqlitestore "github.com/wins/jaz/backend/internal/storage/sqlite"
@@ -72,5 +74,25 @@ func TestACPMCPServerReaderAlwaysIncludesProxyAndDirectJazTools(t *testing.T) {
 	if len(cloud.Headers) != 2 || cloud.Headers[0] != (mcpconfig.Header{Name: mcpsession.HeaderName, Value: mcpsession.HeaderPlaceholder}) ||
 		cloud.Headers[1] != (mcpconfig.Header{Name: "Authorization", Value: "Bearer internal-test-credential"}) {
 		t.Fatalf("Cloud MCP headers = %#v", cloud.Headers)
+	}
+	gemini, err := store.CreateSession(storage.CreateSession{
+		WorkspaceID: "cloud-workspace", Runtime: storage.RuntimeACP,
+		RuntimeRef: &storage.RuntimeRef{Type: storage.RuntimeACP, Agent: acp.AgentAntigravity},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	servers, err = reader.ListMCPServersForSession(gemini.ID)
+	if err != nil || len(servers) != 3 {
+		t.Fatalf("Antigravity servers = %+v, err = %v", servers, err)
+	}
+	profile := mcpconfig.Header{Name: mcpschema.Header, Value: mcpschema.Gemini}
+	for _, server := range servers[:2] {
+		if len(server.Headers) != 3 || server.Headers[1] != profile {
+			t.Fatalf("%s profile headers = %#v", server.Name, server.Headers)
+		}
+	}
+	if len(servers[2].Headers) != 2 {
+		t.Fatalf("Cloud relay headers = %#v", servers[2].Headers)
 	}
 }

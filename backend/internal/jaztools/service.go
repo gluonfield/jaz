@@ -17,6 +17,7 @@ import (
 	"github.com/wins/jaz/backend/internal/loops"
 	mcpconfig "github.com/wins/jaz/backend/internal/mcpconfig"
 	"github.com/wins/jaz/backend/internal/mcpdeferred"
+	"github.com/wins/jaz/backend/internal/mcpschema"
 	"github.com/wins/jaz/backend/internal/mcpsession"
 	"github.com/wins/jaz/backend/internal/memoryservice"
 	"github.com/wins/jaz/backend/internal/places"
@@ -331,6 +332,7 @@ func (s *Service) newServer(surface toolSurface) *mcp.Server {
 		Title:   "Jaz Tools",
 		Version: Version,
 	}, nil)
+	server.AddReceivingMiddleware(mcpschema.GeminiParameters(nil))
 	if surface.workerOnly() {
 		return server
 	}

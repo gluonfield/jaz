@@ -14,6 +14,13 @@ import (
 	"github.com/wins/jaz/backend/internal/tools"
 )
 
+func (m *Manager) isLocalProxyTool(name string) bool {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	tool, ok := m.proxyCatalog[name]
+	return ok && tool.connection.localSession != nil
+}
+
 func (m *Manager) Handler() http.Handler {
 	m.handlerOnce.Do(func() {
 		m.handler = mcpdeferred.Wrap(keepStreamingSessions(mcpsdk.NewStreamableHTTPHandler(func(req *http.Request) *mcpsdk.Server {

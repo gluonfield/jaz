@@ -11,6 +11,7 @@ import (
 	"github.com/wins/jaz/backend/internal/jaztools"
 	mcpruntime "github.com/wins/jaz/backend/internal/mcp"
 	mcpconfig "github.com/wins/jaz/backend/internal/mcpconfig"
+	"github.com/wins/jaz/backend/internal/mcpschema"
 	"github.com/wins/jaz/backend/internal/mcpsession"
 	"github.com/wins/jaz/backend/internal/oauthbroker"
 	"github.com/wins/jaz/backend/internal/plugins"
@@ -38,6 +39,11 @@ func (r acpMCPServerReader) ListMCPServersForSession(sessionID string) ([]mcpcon
 		session, err := r.loadSession(sessionID)
 		if err != nil {
 			return nil, err
+		}
+		if session.RuntimeRef != nil && session.RuntimeRef.Agent == acp.AgentAntigravity {
+			for i := range servers {
+				servers[i].Headers = append(servers[i].Headers, mcpconfig.Header{Name: mcpschema.Header, Value: mcpschema.Gemini})
+			}
 		}
 		if storage.NormalizeWorkspaceID(session.WorkspaceID) != storage.LocalWorkspaceID {
 			servers = append(servers, mcpconfig.Server{

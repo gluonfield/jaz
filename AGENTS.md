@@ -19,6 +19,7 @@
 - Split files when a feature starts mixing transport, persistence, formatting, and UI concerns. Avoid pushing files toward 1k lines without a strong structural reason.
 - Frontend shared hooks and lib code must not import component-owned types. Put cross-layer contracts in `lib`.
 - Keep feature diffs scoped. Do not mix unrelated UI polish, settings work, dependency churn, or generated output into behavioral changes.
+- Maintain API and wire compatibility across releases with the iOS app and Cloud backend. Verify changes to shared routes, payloads, and streamed events against both sibling repos. Prefer additive changes and coordinate migrations before releasing breaking changes. See [jaz-ios](https://github.com/gluonfield/jaz-ios) and [jaz-cloud](https://github.com/cambridgeadvancedsystems/jaz-cloud).
 - Prefer Viper's default field mapping. Add `mapstructure` tags only for real mismatches.
 - Keep `main.go` files as command dispatch and process entrypoints only. Arbitrary domain types, helper functions, clients, transports, URL builders, and request/response shapes belong in the package that owns that concept; the only allowed exception is global Viper bootstrap/config wiring.
 - Use Fx constructors directly in `fx.Provide`; avoid pass-through wrappers.

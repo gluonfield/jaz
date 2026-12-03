@@ -150,6 +150,10 @@ remote server you connect to over HTTP.
 
 Running the backend on a server: see [`docs/remote-backend.md`](docs/remote-backend.md).
 
+### API and wire compatibility
+
+Jaz must stay API- and wire-compatible with the iOS app and the Cloud backend across independent releases. Preserve existing routes, request and response payloads, and streamed events. Prefer additive changes and coordinate migrations across all affected repositories before releasing a breaking change. See [jaz-ios](https://github.com/gluonfield/jaz-ios) and [jaz-cloud](https://github.com/cambridgeadvancedsystems/jaz-cloud).
+
 ## Development
 
 Requirements: **Go 1.26**, **Bun 1.3.5**.
