@@ -11,7 +11,6 @@ import (
 
 	"github.com/wins/jaz/backend/internal/modelcatalog"
 	"github.com/wins/jaz/backend/internal/processenv"
-	"golang.org/x/sync/singleflight"
 )
 
 func antigravityExecutable(dirs string) (string, error) {
@@ -36,23 +35,30 @@ var (
 	errAntigravityProbeUnavailable = errors.New("Could not verify the Antigravity connection. Try again shortly.")
 	antigravityProbes              = struct {
 		sync.Mutex
-		cache *antigravityProbeCache
-	}{cache: &antigravityProbeCache{catalogs: make(map[string]antigravityCatalogEntry)}}
+		entries map[string]*antigravityProbeEntry
+	}{entries: make(map[string]*antigravityProbeEntry)}
 )
 
-type antigravityProbeCache struct {
-	flight   singleflight.Group
-	catalogs map[string]antigravityCatalogEntry
-}
-
-type antigravityCatalogEntry struct {
+type antigravityProbeEntry struct {
 	catalog   AgentModelCatalog
 	checkedAt time.Time
+	pending   *antigravityProbe
+}
+
+type antigravityProbe struct {
+	done   chan struct{}
+	result antigravityProbeResult
+}
+
+type antigravityProbeResult struct {
+	catalog   AgentModelCatalog
+	connected bool
+	err       error
 }
 
 func InvalidateAntigravityAuthCache() {
 	antigravityProbes.Lock()
-	antigravityProbes.cache = &antigravityProbeCache{catalogs: make(map[string]antigravityCatalogEntry)}
+	clear(antigravityProbes.entries)
 	antigravityProbes.Unlock()
 }
 
@@ -65,19 +71,11 @@ func resolveAntigravityAuth(auth AgentAuthConfig, env map[string]string) resolve
 	if err != nil {
 		return status
 	}
-	_, err = probeAntigravityModels(context.Background(), path, env)
-	if err == nil {
+	probe := probeAntigravityModels(context.Background(), path, env)
+	if probe.connected {
 		return antigravityAuthStatus(auth, true)
 	}
-	status.Reason = err.Error()
-	if errors.Is(err, errAntigravityProbeUnavailable) {
-		antigravityProbes.Lock()
-		_, wasConnected := antigravityProbes.cache.catalogs[antigravityProbeKey(path, env)]
-		antigravityProbes.Unlock()
-		if wasConnected {
-			return antigravityAuthStatus(auth, true)
-		}
-	}
+	status.Reason = probe.err.Error()
 	return status
 }
 
@@ -86,55 +84,72 @@ func antigravityModels(ctx context.Context, env map[string]string) (AgentModelCa
 	if err != nil {
 		return AgentModelCatalog{}, err
 	}
-	return probeAntigravityModels(ctx, path, env)
+	result := probeAntigravityModels(ctx, path, env)
+	if result.err != nil {
+		return AgentModelCatalog{}, result.err
+	}
+	return cloneAgentModelCatalog(result.catalog), nil
 }
 
 func antigravityProbeKey(path string, env map[string]string) string {
 	return path + "\x00" + env["HOME"]
 }
 
-func probeAntigravityModels(ctx context.Context, path string, env map[string]string) (AgentModelCatalog, error) {
+func probeAntigravityModels(ctx context.Context, path string, env map[string]string) antigravityProbeResult {
 	if err := ctx.Err(); err != nil {
-		return AgentModelCatalog{}, err
+		return antigravityProbeResult{err: err}
 	}
 	key := antigravityProbeKey(path, env)
 	antigravityProbes.Lock()
-	cache := antigravityProbes.cache
+	entry := antigravityProbes.entries[key]
+	if entry == nil {
+		entry = &antigravityProbeEntry{}
+		antigravityProbes.entries[key] = entry
+	}
+	if time.Since(entry.checkedAt) < antigravityProbeTTL {
+		result := antigravityProbeResult{catalog: entry.catalog, connected: true}
+		antigravityProbes.Unlock()
+		return result
+	}
+	pending := entry.pending
+	if pending == nil {
+		pending = &antigravityProbe{done: make(chan struct{})}
+		entry.pending = pending
+		go finishAntigravityProbe(key, path, env, entry, pending)
+	}
 	antigravityProbes.Unlock()
 
-	flight := cache.flight.DoChan(key, func() (any, error) {
-		antigravityProbes.Lock()
-		cached := cache.catalogs[key]
-		antigravityProbes.Unlock()
-		if time.Since(cached.checkedAt) < antigravityProbeTTL {
-			return cached.catalog, nil
-		}
-		// agy's own keyring attempt can take ten seconds before it retries.
-		probeCtx, cancel := context.WithTimeout(context.Background(), antigravityProbeTimeout)
-		defer cancel()
-		catalog, err := runAntigravityModels(probeCtx, path, env)
-		antigravityProbes.Lock()
-		defer antigravityProbes.Unlock()
-		if cache != antigravityProbes.cache {
-			return nil, errAntigravityProbeUnavailable
-		}
-		switch {
-		case err == nil:
-			cache.catalogs[key] = antigravityCatalogEntry{catalog: catalog, checkedAt: time.Now()}
-		case errors.Is(err, errAntigravitySignedOut):
-			delete(cache.catalogs, key)
-		}
-		return catalog, err
-	})
 	select {
 	case <-ctx.Done():
-		return AgentModelCatalog{}, ctx.Err()
-	case result := <-flight:
-		if result.Err != nil {
-			return AgentModelCatalog{}, result.Err
-		}
-		return cloneAgentModelCatalog(result.Val.(AgentModelCatalog)), nil
+		return antigravityProbeResult{err: ctx.Err()}
+	case <-pending.done:
+		return pending.result
 	}
+}
+
+func finishAntigravityProbe(key, path string, env map[string]string, entry *antigravityProbeEntry, pending *antigravityProbe) {
+	// agy's keyring attempt can take ten seconds before it retries.
+	ctx, cancel := context.WithTimeout(context.Background(), antigravityProbeTimeout)
+	defer cancel()
+	catalog, err := runAntigravityModels(ctx, path, env)
+
+	antigravityProbes.Lock()
+	defer antigravityProbes.Unlock()
+	defer close(pending.done)
+	if antigravityProbes.entries[key] != entry {
+		pending.result.err = errAntigravityProbeUnavailable
+		return
+	}
+	entry.pending = nil
+	switch {
+	case err == nil:
+		entry.catalog, entry.checkedAt = catalog, time.Now()
+	case errors.Is(err, errAntigravitySignedOut) || entry.checkedAt.IsZero():
+		delete(antigravityProbes.entries, key)
+		pending.result = antigravityProbeResult{err: err}
+		return
+	}
+	pending.result = antigravityProbeResult{catalog: catalog, connected: true, err: err}
 }
 
 func runAntigravityModels(ctx context.Context, path string, env map[string]string) (AgentModelCatalog, error) {

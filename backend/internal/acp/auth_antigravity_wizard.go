@@ -112,7 +112,7 @@ func runAntigravityWizard(ctx context.Context, cfg AgentConfig, root string, ste
 	if err != nil {
 		return err
 	}
-	if _, err := probeAntigravityModels(ctx, executable, env); err == nil {
+	if probeAntigravityModels(ctx, executable, env).err == nil {
 		return errors.New("Antigravity is already connected. Use Disconnect in Agents settings to change the account or billing mode.")
 	}
 	cmd := exec.CommandContext(ctx, executable)

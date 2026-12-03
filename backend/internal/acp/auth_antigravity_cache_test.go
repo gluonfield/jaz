@@ -76,9 +76,8 @@ func TestAntigravityAuthRetainsConnectionDuringProbeFailure(t *testing.T) {
 		t.Fatal("initial native check did not confirm the connection")
 	}
 	antigravityProbes.Lock()
-	entry := antigravityProbes.cache.catalogs[antigravityProbeKey(path, env)]
+	entry := antigravityProbes.entries[antigravityProbeKey(path, env)]
 	entry.checkedAt = time.Now().Add(-antigravityProbeTTL)
-	antigravityProbes.cache.catalogs[antigravityProbeKey(path, env)] = entry
 	antigravityProbes.Unlock()
 
 	writeFailure := func(stderr string) {
