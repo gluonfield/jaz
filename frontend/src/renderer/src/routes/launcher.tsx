@@ -138,7 +138,7 @@ function LauncherPage() {
   }
 
   const openingAttempt = useRef<OpeningAttempt>(undefined)
-  const start = async (open: () => Promise<void>) => {
+  const launch = async (open: () => Promise<void>) => {
     if (sending) return
     if (!controls.runtimeAvailable) {
       setError('Connect an agent in Settings before starting a session.')
@@ -166,7 +166,7 @@ function LauncherPage() {
   const submit = (draft = value) => {
     const text = draft.trim()
     if (!text) return
-    void start(async () => {
+    void launch(async () => {
       const files = await Promise.all(shots.map((shot) => dataURLToFile(shot.dataUrl, 'screenshot.png')))
       await submitNewSession(controls.sessionConfig(text), text, { files }, ({ sessionId }) => {
         clientRuntime.openInMain?.(`/sessions/${sessionId}`)
@@ -174,7 +174,7 @@ function LauncherPage() {
     })
   }
 
-  const startVoice = () => void start(async () => {
+  const startVoice = () => void launch(async () => {
     const session = await createSession(controls.sessionConfig())
     clientRuntime.openInMain?.(`/sessions/${session.id}`, { startVoice: true })
   })

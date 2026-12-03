@@ -2,7 +2,7 @@ import { Check, Search } from 'lucide-react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { type CSSProperties, type ReactNode, type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { usePanelHeight, verticalPlacement } from '@/lib/dom/placement'
+import { usePlacement } from '@/lib/dom/placement'
 import { layoutPoint, layoutRect, layoutViewport } from '@/lib/dom/zoom'
 import { bindPopoverEvents } from './popoverEvents'
 
@@ -47,7 +47,6 @@ export function Popover({
   const reducedMotion = useReducedMotion()
   const [rect, setRect] = useState<DOMRect | null>(null)
   const [menuWidth, setMenuWidth] = useState(0)
-  const menuHeight = usePanelHeight(menuRef, open)
   const wasOpen = useRef(false)
   const updateRect = useCallback(() => {
     const next = anchorRef.current ? layoutRect(anchorRef.current) : null
@@ -78,19 +77,19 @@ export function Popover({
     })
   }, [followAnchor, onClose, open, updateRect])
 
-  const placed = rect ? verticalPlacement(rect, menuHeight, placement, GAP) : undefined
+  const placed = usePlacement(menuRef, rect, placement, GAP)
   const slide = reducedMotion ? 0 : placed?.side === 'below' ? -4 : 4
   const scale = reducedMotion ? 1 : 0.97
   let style: CSSProperties = {}
   if (rect && placed) {
-    const { side, ...edges } = placed
+    const { side, scrolls, ...edges } = placed
     const left = align === 'end' ? rect.right - menuWidth : rect.left
     style = {
       position: 'fixed',
       zIndex: 'calc(var(--z-modal) + 1)',
       transformOrigin: `${side === 'below' ? 'top' : 'bottom'} ${align === 'end' ? 'right' : 'left'}`,
       ...edges,
-      overflowY: menuHeight > edges.maxHeight ? 'auto' : undefined,
+      overflowY: scrolls ? 'auto' : undefined,
       left: Math.max(8, Math.min(left, layoutViewport().width - menuWidth - 8)),
     }
   }

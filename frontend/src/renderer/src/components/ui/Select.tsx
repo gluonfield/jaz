@@ -2,7 +2,7 @@ import { Check, ChevronDown } from 'lucide-react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { usePanelHeight, verticalPlacement } from '@/lib/dom/placement'
+import { usePlacement } from '@/lib/dom/placement'
 import { layoutRect, layoutViewport } from '@/lib/dom/zoom'
 
 export type SelectOption = { value: string; label: string; description?: string }
@@ -50,8 +50,7 @@ export function Select({
   const menuRef = useRef<HTMLDivElement>(null)
   const optionRefs = useRef<Array<HTMLButtonElement | null>>([])
   const reduce = useReducedMotion()
-  const menuHeight = usePanelHeight(menuRef, open)
-  const placed = rect ? verticalPlacement(rect, Math.min(menuHeight, MENU_HEIGHT), 'below', 4) : undefined
+  const placed = usePlacement(menuRef, rect, 'below', 4, MENU_HEIGHT)
   const slide = reduce ? 0 : placed?.side === 'above' ? 4 : -4
   const selectedIndex = Math.max(
     0,
@@ -202,7 +201,7 @@ export function Select({
                 position: 'fixed',
                 top: placed.top,
                 bottom: placed.bottom,
-                maxHeight: Math.min(placed.maxHeight, MENU_HEIGHT),
+                maxHeight: placed.maxHeight,
                 // A trigger on the right opens leftwards, so the edge never squeezes the menu.
                 ...menuSide(rect),
                 minWidth: rect.width,

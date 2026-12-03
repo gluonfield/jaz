@@ -44,7 +44,7 @@ export function MessageMenuRows({ message, onCopy, onClose }: { message: Message
   return (
     <>
       {react ? <ReactionPicker reactions={message.reactions} onPick={closing(react)} /> : null}
-      {react && (reply || message.text) ? <div role="separator" className="mx-2.5 my-1 h-px bg-border/70" /> : null}
+      {react && message.text ? <div role="separator" className="mx-2.5 my-1 h-px bg-border/70" /> : null}
       {reply ? (
         <MenuRow onClick={closing(reply)}>
           <span className="flex items-center gap-2">

@@ -2,7 +2,7 @@ import { Check } from 'lucide-react'
 import { motion, useReducedMotion } from 'motion/react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { usePanelHeight, verticalPlacement } from '@/lib/dom/placement'
+import { usePlacement } from '@/lib/dom/placement'
 import { layoutRect } from '@/lib/dom/zoom'
 import { filterModelSuggestions, modelSuggestionLabel, type ModelSuggestion } from '@/lib/models'
 
@@ -39,8 +39,7 @@ export function ModelCombobox({
   const choices = allowDefault ? [{ value: '', label: placeholder, reasoning: { status: 'unavailable' as const } }, ...suggestions] : suggestions
   const filtered = filter === null ? choices : filterModelSuggestions(choices, filter)
   const hasMenu = suggestions.length > 0
-  const menuHeight = usePanelHeight(menuRef, open)
-  const placed = rect ? verticalPlacement(rect, Math.min(menuHeight, MENU_HEIGHT), 'below', 4) : undefined
+  const placed = usePlacement(menuRef, rect, 'below', 4, MENU_HEIGHT)
 
   const openMenu = () => {
     if (!hasMenu) return
@@ -147,7 +146,7 @@ export function ModelCombobox({
             position: 'fixed',
             top: placed.top,
             bottom: placed.bottom,
-            maxHeight: Math.min(placed.maxHeight, MENU_HEIGHT),
+            maxHeight: placed.maxHeight,
             left: rect.left,
             minWidth: rect.width,
             maxWidth: Math.max(rect.width, 320),

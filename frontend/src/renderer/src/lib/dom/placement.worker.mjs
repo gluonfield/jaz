@@ -10,4 +10,5 @@ globalThis.postMessage({
   flipsUp: verticalPlacement(field(600), 300, 'below', 6),
   flipsDown: verticalPlacement(field(80), 300, 'above', 6),
   scrolls: verticalPlacement(field(400), 600, 'above', 6),
+  capped: verticalPlacement(field(400), 600, 'below', 6, 280),
 })
