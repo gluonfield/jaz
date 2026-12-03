@@ -480,4 +480,46 @@ describe('voice consumes the existing agent event stream', () => {
     expect(f.sent).toEqual([])
     f.stream.stop()
   })
+
+  test('normalizes Cloud SSE acp.assistant replies and refreshes on user_message', async () => {
+    const f = fixture()
+    const base = {
+      ...structuredClone(disk),
+      session: { ...disk.session, status: 'running', source_type: '' },
+      acp_state: 'running',
+      messages: [disk.messages[0]],
+      events: [],
+      latest_event_seq: 10,
+    }
+    f.setRead(async () => structuredClone(base))
+    await f.stream.context()
+    f.stream.start()
+    f.stream.follow(f.task())
+    await f.stream.refresh()
+
+    const readsBeforeUser = f.reads()
+    f.emit({ seq: 11, session_id: disk.session.id, type: 'user_message', at: disk.messages[0].created_at })
+    await tick()
+    expect(f.reads()).toBeGreaterThan(readsBeforeUser)
+
+    f.emit({
+      seq: 12,
+      session_id: disk.session.id,
+      type: 'acp',
+      at: '2026-11-29T10:05:02Z',
+      acp: { id: disk.session.id, state: 'running', assistant: 'Cloud reply: 3 open PRs.' },
+    })
+    await delay(250)
+    f.emit({
+      seq: 13,
+      session_id: disk.session.id,
+      type: 'acp',
+      at: '2026-11-29T10:05:03Z',
+      acp: { id: disk.session.id, state: 'idle' },
+    })
+
+    const spoken = f.sent.filter((item) => item.speak).map((item) => item.text)
+    expect(spoken).toEqual(['Cloud reply: 3 open PRs.'])
+    f.stream.stop()
+  })
 })

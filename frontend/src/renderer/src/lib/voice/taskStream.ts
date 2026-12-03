@@ -10,6 +10,19 @@ type Source = {
   subscribe: (after: number, onEvent: (event: SessionEvent) => void, onConnection: (connected: boolean) => void) => () => void
 }
 
+function normalizeStreamEvent(event: SessionEvent): SessionEvent {
+  if (event.type === 'acp' && !event.content && event.acp?.assistant) {
+    return {
+      ...event,
+      type: 'acp_message',
+      content: event.acp.assistant,
+      projection_key: event.projection_key ?? `acp_text:${event.session_id}:live`,
+      projection_op: event.projection_op ?? 'replace',
+    }
+  }
+  return event
+}
+
 export class VoiceTaskStream {
   private snapshot?: SessionMessages
   private tasks: VoiceTask[] = []
@@ -50,15 +63,19 @@ export class VoiceTaskStream {
       if (this.stopped || !this.snapshot || event.session_id !== this.snapshot.session.id || (event.acp?.id && event.acp.id !== event.session_id)) {
         return
       }
-      if (event.type === 'session' || event.type === 'assistant') {
+      if (event.type === 'session' || event.type === 'assistant' || event.type === 'user_message') {
         void this.refresh()
         return
+      }
+      if (event.room_message?.speaker === 'user' && this.tasks.some((task) => !task.user)) {
+        void this.refresh()
       }
       if (!event.type.startsWith('acp') && !event.room_message && !event.permission) {
         return
       }
-      this.apply(this.snapshot, event)
-      if (event.type === 'acp_message') {
+      const normalized = normalizeStreamEvent(event)
+      this.apply(this.snapshot, normalized)
+      if (normalized.type === 'acp_message') {
         this.publish()
         this.outputTimer ??= setTimeout(() => {
           this.outputTimer = undefined

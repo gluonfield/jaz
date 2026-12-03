@@ -15,7 +15,7 @@ export interface VoiceTask {
 export type TaskUpdate = { state: 'running' | 'waiting' | 'approval' | 'completed' | 'failed' | 'cancelled' | 'superseded'; text: string }
 
 export function voiceAgentRunning(snapshot: SessionMessages): boolean {
-  return snapshot.session.status === 'running' || ['running', 'starting'].includes(snapshot.acp_state ?? '')
+  return ['running', 'queued', 'starting'].includes(snapshot.session.status) || ['running', 'starting'].includes(snapshot.acp_state ?? '')
 }
 
 function voiceTaskWindow(user: ChatMessage, snapshot: SessionMessages) {

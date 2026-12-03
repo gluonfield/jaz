@@ -133,3 +133,10 @@ test('a bot is heard through the messages it sends, and its narration stays priv
   voiceTaskUpdate(job, worker)
   expect(voiceReplyChunks(job, worker).map((chunk) => chunk.text)).toEqual(['I’ll check your CRM now.'])
 })
+
+test('queued and starting sessions remain running instead of completing early', () => {
+  for (const status of ['queued', 'starting']) {
+    const snap = snapshot([user(11, 'Check status')], { session: { status }, acp_state: 'idle' })
+    expect(voiceTaskUpdate(task(), snap)).toEqual({ state: 'running', text: 'The agent is working on the request.' })
+  }
+})
