@@ -280,7 +280,7 @@ function activate(value: Attempt, candidate: Candidate): void {
   setApiServerMode(meta.mode, meta.capabilities)
   setApiAuthToken(candidate.url, candidate.token, candidate.ticket, candidate.refreshToken)
   resetCloudAccountState()
-  if (meta.mode === 'local' && clientRuntime.capabilities.localBackend) {
+  if (meta.mode === 'local') {
     void refreshCloudAccountStatus()
   }
   setState({
