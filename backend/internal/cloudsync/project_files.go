@@ -12,14 +12,15 @@ func (s *Service) ProxyProjectFileContent(w http.ResponseWriter, r *http.Request
 		writeProxyJSONError(w, http.StatusBadRequest, "invalid project ID")
 		return true
 	}
-	target, handled := s.resolveProxyTarget(w, r, "/v1/spaces/"+url.PathEscape(id)+"/files/content")
-	if target == nil {
+	acc, handled := s.proxyAccount(w, r)
+	if acc.ID == "" {
 		return handled
 	}
-	client := s.clientFor(target.acc.ID)
-	token := s.latestToken(target.acc)
+	target := proxyURL(acc.BaseURL, "/v1/spaces/"+url.PathEscape(id)+"/files/content", r.URL.RawQuery)
+	client := s.clientFor(acc.ID)
+	token := s.latestToken(acc)
 	send := func(token string) (*http.Response, error) {
-		req, err := http.NewRequestWithContext(r.Context(), r.Method, target.url, r.Body)
+		req, err := http.NewRequestWithContext(r.Context(), r.Method, target, r.Body)
 		if err != nil {
 			return nil, err
 		}
@@ -39,7 +40,7 @@ func (s *Service) ProxyProjectFileContent(w http.ResponseWriter, r *http.Request
 		resp, err = send(token)
 		if err == nil && resp.StatusCode == http.StatusUnauthorized {
 			// Refresh for the next request. The caller owns the streamed body.
-			_, _ = s.refreshAccountToken(r.Context(), target.acc.ID, token)
+			_, _ = s.refreshAccountToken(r.Context(), acc.ID, token)
 		}
 	} else {
 		resp, err = client.withSession(r.Context(), token, send)

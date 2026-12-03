@@ -1,3 +1,4 @@
+import { CLOUD_WORKSPACE_HEADER } from '@/lib/api/cloudScope'
 import { readAPIResponse } from '@/lib/api/response'
 import { DEFAULT_API_BASE_URL, backendFetch, backendTransportUrl, clientRuntime } from '@/lib/clientRuntime'
 import { decodeStoredCredential, encodeStoredCredential } from '@/lib/credentialEnvelope'
@@ -25,7 +26,8 @@ let credentialRevision = 0
 const sessionListeners = new Set<() => void>()
 let sessionRequests = new AbortController()
 let workspaceRequests = new AbortController()
-let workspaceRevision = 0
+let workspaceID = ''
+let requestRevision = 0
 const rejectionListeners = new Set<() => void>()
 let sessionRefresher: SessionRefresher | null = null
 let inFlightRefresh: { origin: string; revision: number; promise: Promise<SessionRefreshOutcome> } | null = null
@@ -271,7 +273,7 @@ export function forgetApiAuthToken(url: string): void {
 }
 
 export function apiRequestRevision(): number {
-  return credentialRevision + workspaceRevision
+  return requestRevision
 }
 
 export function onApiSessionChange(handler: () => void): () => void {
@@ -280,9 +282,19 @@ export function onApiSessionChange(handler: () => void): () => void {
 }
 
 export function apiWorkspaceSignal(signal?: AbortSignal): AbortSignal {
-  const scope = [sessionRequests.signal, workspaceRequests.signal]
-  if (signal) scope.push(signal)
-  return AbortSignal.any(scope)
+  return signal ? AbortSignal.any([workspaceRequests.signal, signal]) : workspaceRequests.signal
+}
+
+export function setApiWorkspaceID(id: string): void {
+  if (workspaceID === id) return
+  workspaceID = id
+  renewWorkspaceRequests()
+}
+
+function renewWorkspaceRequests(): void {
+  workspaceRequests.abort()
+  workspaceRequests = new AbortController()
+  requestRevision += 1
 }
 
 export function suspendWorkspaceRequests(): () => void {
@@ -292,10 +304,7 @@ export function suspendWorkspaceRequests(): () => void {
   workspaceRequests = suspended
   previous.abort()
   return () => {
-    if (workspaceRequests === suspended) {
-      workspaceRequests = new AbortController()
-      workspaceRevision += 1
-    }
+    if (workspaceRequests === suspended) renewWorkspaceRequests()
   }
 }
 
@@ -375,7 +384,8 @@ function notifySessionChange(): void {
   inFlightRefresh = null
   sessionRequests.abort()
   sessionRequests = new AbortController()
-  workspaceRequests = new AbortController()
+  workspaceID = ''
+  renewWorkspaceRequests()
   for (const handler of sessionListeners) {
     handler()
   }
@@ -425,18 +435,24 @@ function isReplayableBody(body: BodyInit | null | undefined): boolean {
   return !(typeof ReadableStream !== 'undefined' && body instanceof ReadableStream)
 }
 
-export function apiFetch(path: string, init?: RequestInit, url = apiBaseUrl()): Promise<Response> {
+type ApiRequestInit = RequestInit & { scope?: 'session' }
+
+export function apiFetch(path: string, { scope, ...init }: ApiRequestInit = {}, url = apiBaseUrl()): Promise<Response> {
   const targetUrl = resolveBackendUrl(path, url, 'apiFetch')
   const origin = normalizeBaseUrl(url)
-  const signal = path.startsWith('/v1/cloud/')
-    ? AbortSignal.any(init?.signal ? [init.signal, sessionRequests.signal] : [sessionRequests.signal])
-    : apiWorkspaceSignal(init?.signal ?? undefined)
+  const lifetime = scope === 'session' ? sessionRequests.signal : workspaceRequests.signal
+  const signal = init.signal ? AbortSignal.any([init.signal, lifetime]) : lifetime
   if (signal.aborted) return Promise.reject(signal.reason)
   const revision = credentialRevision
   const sentToken = cachedApiAuthToken(origin)
   const sentRefreshGen = apiRefreshGeneration(origin)
-  const callerSuppliedAuth = new Headers(init?.headers).has('Authorization')
-  const options = withAPIHeaders({ ...init, signal }, origin)
+  const headers = new Headers(init.headers)
+  const callerSuppliedAuth = headers.has('Authorization')
+  if (scope !== 'session' && workspaceID && origin === apiBaseUrl() && !headers.has(CLOUD_WORKSPACE_HEADER)) {
+    headers.set(CLOUD_WORKSPACE_HEADER, workspaceID)
+  }
+  const requestInit = { ...init, headers, signal }
+  const options = withAPIHeaders(requestInit, origin)
   const usedSessionBearer = !callerSuppliedAuth && Boolean(sentToken)
   const usedSessionCookie = !callerSuppliedAuth && !sentToken && options.credentials === 'include'
   const usedSessionAuth = usedSessionBearer || usedSessionCookie
@@ -447,7 +463,7 @@ export function apiFetch(path: string, init?: RequestInit, url = apiBaseUrl()): 
       return response
     }
     const body = await response.clone().json().catch(() => null) as { code?: string } | null
-    if (revision !== credentialRevision || origin !== apiBaseUrl() || body?.code !== 'unauthorized') {
+    if (signal.aborted || revision !== credentialRevision || origin !== apiBaseUrl() || body?.code !== 'unauthorized') {
       return response
     }
     if (response.status === 401 && isCloudApiSession() && !isAuthLifecyclePath(targetUrl)) {
@@ -456,10 +472,10 @@ export function apiFetch(path: string, init?: RequestInit, url = apiBaseUrl()): 
         if (revision !== credentialRevision || origin !== apiBaseUrl() || signal.aborted) {
           return response
         }
-        if (!isReplayableBody(init?.body)) {
+        if (!isReplayableBody(init.body)) {
           return response
         }
-        const retryOptions = withAPIHeaders({ ...init, signal }, origin)
+        const retryOptions = withAPIHeaders(requestInit, origin)
         const retryResponse = await backendFetch(targetUrl, retryOptions)
         if (retryResponse.status === 401) {
           const retryBody = await retryResponse.clone().json().catch(() => null) as { code?: string } | null
@@ -482,11 +498,11 @@ export function apiEventSourceUrl(path: string): string {
   return backendTransportUrl(appendAuthQuery(resolveBackendUrl(path, apiBaseUrl(), 'apiEventSourceUrl')))
 }
 
-export async function request<T>(path: string, init?: RequestInit): Promise<T> {
+export async function request<T>(path: string, init?: ApiRequestInit): Promise<T> {
   return readAPIResponse<T>(await apiFetch(path, init))
 }
 
-export function get<T>(path: string, init?: RequestInit): Promise<T> {
+export function get<T>(path: string, init?: ApiRequestInit): Promise<T> {
   return request<T>(path, init)
 }
 
@@ -506,12 +522,13 @@ export function patch<T>(path: string, body: unknown): Promise<T> {
   })
 }
 
-export function post<T>(path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+export function post<T>(path: string, body?: unknown, signal?: AbortSignal, scope?: ApiRequestInit['scope']): Promise<T> {
   return request<T>(path, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
     signal,
+    scope,
   })
 }
 

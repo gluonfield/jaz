@@ -14,6 +14,7 @@ import {
   normalizeBaseUrl,
   post,
   secureBackendConnection,
+  setApiWorkspaceID,
   suspendWorkspaceRequests,
 } from '@/lib/api/client'
 import type { CloudUser, OrgIcon, ServerCapabilities } from '@/lib/api/serverTypes'
@@ -90,6 +91,7 @@ const listeners = new Set<() => void>()
 
 function setState(next: Partial<CloudAccountState>): void {
   state = { ...state, ...next }
+  setApiWorkspaceID(state.activeWorkspaceId === LOCAL_WORKSPACE_ID ? '' : state.activeWorkspaceId)
   for (const listener of listeners) {
     listener()
   }
@@ -110,9 +112,9 @@ export function currentCloudAccount(): CloudAccountState {
   return state
 }
 
-function applyBackendStatus(res: BackendCloudStatus): void {
+function parseBackendStatus(res: BackendCloudStatus): CloudAccountState {
   const workspaces = Array.isArray(res.workspaces) ? res.workspaces : []
-  setState({
+  return {
     loaded: true,
     status: res.connected ? 'connected' : 'disconnected',
     activeWorkspaceId: res.active_workspace_id || (res.connected ? workspaces[0]?.id || '' : LOCAL_WORKSPACE_ID),
@@ -123,22 +125,21 @@ function applyBackendStatus(res: BackendCloudStatus): void {
     oidcLoginUrl: res.oidc_login_url || (res.connected ? '/v1/auth/login' : ''),
     capabilities: res.capabilities ?? {},
     lastSyncAt: res.last_sync_at ?? '',
-  })
+  }
 }
 
-function refreshWorkspaceQueries({ reset, connected }: { reset: boolean; connected: boolean }): void {
-  if (reset || !connected) {
-    void queryClient.cancelQueries({ queryKey: keys.cloud })
-    queryClient.removeQueries({ queryKey: keys.cloud })
-  }
-  const refetchType = reset ? 'none' : 'active'
-  if (connected) void queryClient.invalidateQueries({ queryKey: keys.cloud, refetchType })
+function clearWorkspaceQueries(): void {
+  queryClient.removeQueries({ queryKey: keys.cloud })
   for (const queryKey of WORKSPACE_QUERY_ROOTS) {
-    if (reset) {
-      void queryClient.cancelQueries({ queryKey })
-      queryClient.removeQueries({ queryKey })
-    }
-    void queryClient.invalidateQueries({ queryKey, refetchType })
+    queryClient.removeQueries({ queryKey })
+  }
+}
+
+function refreshWorkspaceQueries(connected: boolean): void {
+  if (connected) void queryClient.invalidateQueries({ queryKey: keys.cloud })
+  else queryClient.removeQueries({ queryKey: keys.cloud })
+  for (const queryKey of WORKSPACE_QUERY_ROOTS) {
+    void queryClient.invalidateQueries({ queryKey })
   }
 }
 
@@ -158,13 +159,14 @@ function commitBackendStatus(
   res: BackendCloudStatus,
   source: 'load' | 'sign-in' | 'refresh' | 'sign-out',
 ): void {
-  const previous = state
-  applyBackendStatus(res)
-  const workspaceChanged = previous.activeWorkspaceId !== state.activeWorkspaceId
-  const accessChanged = (previous.status === 'connected') !== res.connected
+  const next = parseBackendStatus(res)
+  const workspaceChanged = state.activeWorkspaceId !== next.activeWorkspaceId
+  const accessChanged = (state.status === 'connected') !== res.connected
   const reset = workspaceChanged || accessChanged || source === 'sign-in'
-  if (reset || !res.connected || source === 'refresh') {
-    refreshWorkspaceQueries({ reset, connected: res.connected })
+  if (reset) clearWorkspaceQueries()
+  setState(next)
+  if (!reset && (!res.connected || source === 'refresh')) {
+    refreshWorkspaceQueries(res.connected)
   }
 }
 
@@ -179,14 +181,14 @@ export async function refreshCloudAccountStatus(): Promise<void> {
   if (!clientRuntime.capabilities.localBackend || isCloudApiSession() || !apiBaseUrl()) return
   const { seq, controller } = beginAttempt()
   try {
-    const res = await get<BackendCloudStatus>('/v1/cloud/status', { signal: controller.signal })
+    const res = await get<BackendCloudStatus>('/v1/cloud/status', { signal: controller.signal, scope: 'session' })
     if (!isCurrent(seq, controller)) return
     commitBackendStatus(res, 'load')
     // A stored workspace is as old as its last sync, which brings its role and
     // capabilities up to date.
     if (!res.connected) return
-    const synced = await post<BackendCloudStatus>('/v1/cloud/sync', undefined, controller.signal).catch(() => null)
-    if (synced && isCurrent(seq, controller)) applyBackendStatus(synced)
+    const synced = await post<BackendCloudStatus>('/v1/cloud/sync', undefined, controller.signal, 'session').catch(() => null)
+    if (synced && isCurrent(seq, controller)) commitBackendStatus(synced, 'load')
   } catch {
     if (!isCurrent(seq, controller)) return
     setState({ loaded: true })
@@ -252,6 +254,7 @@ export async function completeAttachedOidcCallback(
         ...(validated.token ? { token: validated.token } : {}),
       },
       controller.signal,
+      'session',
     )
     if (!isCurrent(seq, controller)) return null
     commitBackendStatus(res, 'sign-in')
@@ -278,27 +281,24 @@ export async function switchWorkspace(workspaceId: string): Promise<string | nul
       '/v1/cloud/switch',
       { workspace_id: workspaceId },
       controller.signal,
-    )
+      'session',
+    ).finally(resume)
     if (!isCurrent(seq, controller)) return null
-    resume()
     commitBackendStatus(res, 'refresh')
     return null
   } catch (error) {
     if (!isCurrent(seq, controller)) return null
     const message = error instanceof Error ? error.message : 'Could not switch workspace'
-    resume()
     setState({ error: message })
-    refreshWorkspaceQueries({ reset: false, connected: state.status === 'connected' })
+    refreshWorkspaceQueries(state.status === 'connected')
     return message
-  } finally {
-    resume()
   }
 }
 
 export async function syncCloudAccount(): Promise<string | null> {
   const { seq, controller } = beginAttempt()
   try {
-    const res = await post<BackendCloudStatus>('/v1/cloud/sync', undefined, controller.signal)
+    const res = await post<BackendCloudStatus>('/v1/cloud/sync', undefined, controller.signal, 'session')
     if (!isCurrent(seq, controller)) return null
     commitBackendStatus(res, 'refresh')
     return null
@@ -317,8 +317,8 @@ export async function syncCloudAccount(): Promise<string | null> {
 export async function signOutCloudAccount(workspaceId?: string): Promise<void> {
   const { seq, controller } = beginAttempt()
   if (!clientRuntime.capabilities.localBackend || isCloudApiSession() || !apiBaseUrl()) {
+    clearWorkspaceQueries()
     setState({ ...EMPTY_STATE, loaded: true })
-    refreshWorkspaceQueries({ reset: true, connected: false })
     return
   }
   try {
@@ -326,6 +326,7 @@ export async function signOutCloudAccount(workspaceId?: string): Promise<void> {
       '/v1/cloud/disconnect',
       workspaceId ? { workspace_id: workspaceId } : undefined,
       controller.signal,
+      'session',
     )
     if (!isCurrent(seq, controller)) return
     commitBackendStatus(res, 'sign-out')
@@ -333,8 +334,8 @@ export async function signOutCloudAccount(workspaceId?: string): Promise<void> {
     if (!isCurrent(seq, controller)) return
     const remaining = workspaceId ? state.workspaces.filter((ws) => ws.id !== workspaceId) : []
     if (!workspaceId || workspaceId === state.activeWorkspaceId) {
+      clearWorkspaceQueries()
       setState({ ...EMPTY_STATE, loaded: true, workspaces: remaining })
-      refreshWorkspaceQueries({ reset: true, connected: false })
     } else {
       setState({ workspaces: remaining })
     }

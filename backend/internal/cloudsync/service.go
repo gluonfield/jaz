@@ -40,10 +40,10 @@ type Service struct {
 	endpointCache     map[string]cachedEndpoint
 	onAccountChanged  []func(context.Context)
 
-	syncMu sync.Mutex
-	wake   chan struct{}
+	syncGate chan struct{}
+	wake     chan struct{}
 
-	// Lock ordering: syncMu -> persistMu -> mu. refreshMu is never held across persistMu or network I/O.
+	// persistMu serializes local writes and is never held across network I/O.
 	persistMu      sync.Mutex
 	refreshMu      sync.Mutex
 	refreshFlights map[refreshKey]*refreshFlight
@@ -60,6 +60,7 @@ func New(store storage.CloudMirrorStore, logger *log.Logger) *Service {
 		accounts:          map[string]storage.CloudAccount{},
 		activeWorkspaceID: LocalWorkspaceID,
 		endpointCache:     map[string]cachedEndpoint{},
+		syncGate:          make(chan struct{}, 1),
 		wake:              make(chan struct{}, 1),
 		refreshFlights:    map[refreshKey]*refreshFlight{},
 	}
@@ -317,11 +318,14 @@ func (s *Service) Connect(ctx context.Context, req ConnectRequest) (Status, erro
 		CapabilitiesJSON: caps,
 		ConnectedAt:      time.Now().UTC(),
 	}
-	if err := s.activateAccount(ctx, gen, acc); err != nil {
+	workspace, err := s.activateAccount(ctx, gen, acc)
+	if err != nil {
 		return Status{}, err
 	}
 
-	syncCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	attached, detach := withWorkspaceContext(ctx, workspace)
+	defer detach()
+	syncCtx, cancel := context.WithTimeout(attached, 10*time.Second)
 	defer cancel()
 	_, _ = s.SyncNow(syncCtx)
 	s.notifyAccountChanged(ctx)
@@ -339,8 +343,9 @@ func (s *Service) SwitchWorkspace(ctx context.Context, workspaceID string) (Stat
 	same := target == s.activeWorkspaceID
 	s.mu.RUnlock()
 	if same {
+		status := s.Status(ctx)
 		s.persistMu.Unlock()
-		return s.Status(ctx), nil
+		return status, nil
 	}
 	if target != LocalWorkspaceID && !exists {
 		s.persistMu.Unlock()
@@ -353,13 +358,14 @@ func (s *Service) SwitchWorkspace(ctx context.Context, workspaceID string) (Stat
 	s.mu.Lock()
 	s.selectWorkspaceLocked(target)
 	s.mu.Unlock()
+	status := s.Status(ctx)
 	s.persistMu.Unlock()
 
 	if target != LocalWorkspaceID {
 		s.TriggerSync()
 	}
 	s.notifyAccountChanged(ctx)
-	return s.Status(ctx), nil
+	return status, nil
 }
 
 func (s *Service) Disconnect(ctx context.Context, workspaceID string) error {

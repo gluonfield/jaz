@@ -52,6 +52,9 @@ func (s *Service) latestToken(acc storage.CloudAccount) string {
 }
 
 func (s *Service) refreshAccountToken(ctx context.Context, accountID, failedToken string) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
 	s.refreshMu.Lock()
 	acc, ok := s.currentAccountToken(accountID)
 	if !ok || acc.Token == "" {
@@ -71,7 +74,6 @@ func (s *Service) refreshAccountToken(ctx context.Context, accountID, failedToke
 	if flight == nil {
 		flight = &refreshFlight{done: make(chan struct{})}
 		s.refreshFlights[key] = flight
-		// A refresh may rotate the upstream token even after all callers leave.
 		go s.completeRefresh(key, flight, acc)
 	}
 	s.refreshMu.Unlock()
@@ -85,6 +87,7 @@ func (s *Service) refreshAccountToken(ctx context.Context, accountID, failedToke
 }
 
 func (s *Service) completeRefresh(key refreshKey, flight *refreshFlight, acc storage.CloudAccount) {
+	// A refresh may rotate the upstream token even after all callers leave.
 	flight.token, flight.err = s.rotateAccountToken(acc)
 	s.refreshMu.Lock()
 	delete(s.refreshFlights, key)

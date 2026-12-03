@@ -276,9 +276,6 @@ func (s *Server) activePluginsDir() string {
 }
 
 func (s *Server) proxyCloud(w http.ResponseWriter, r *http.Request) bool {
-	if s.activeWorkspaceID() == storage.LocalWorkspaceID || s.Cloud == nil {
-		return false
-	}
 	p, ok := s.Cloud.(interface {
 		ProxyActiveWorkspace(http.ResponseWriter, *http.Request) bool
 	})

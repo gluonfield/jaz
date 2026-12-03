@@ -160,7 +160,7 @@ export function mountWorkspaceRoutes(router: RegisteredRouter, { owner, storageK
       replace(lastLocation)
       return
     }
-    navigated = true
+    navigated ||= next.href !== lastLocation
     lastLocation = next.href
     if (storageKey) rememberRoute(router, storage, storageKey, lastLocation)
   })

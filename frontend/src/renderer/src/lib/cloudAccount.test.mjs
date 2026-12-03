@@ -515,13 +515,6 @@ test('Multi-workspace status, switchWorkspace, and per-workspace signOutCloudAcc
   }
   seedWorkspaceCaches()
 
-  const invalidated = []
-  const origInvalidate = queryClient.invalidateQueries.bind(queryClient)
-  queryClient.invalidateQueries = (opts) => {
-    invalidated.push(opts?.queryKey)
-    return origInvalidate(opts)
-  }
-
   // Switch to Local workspace: Cloud becomes inactive while preserving both Cloud workspaces.
   expect(await f.mod.switchWorkspace('local')).toBeNull()
   expect(switchPayloads).toEqual([{ workspace_id: 'local' }])
@@ -534,24 +527,9 @@ test('Multi-workspace status, switchWorkspace, and per-workspace signOutCloudAcc
   expect(f.mod.useCloudSession().active).toBe(false)
   expect(f.mod.useHasCloud()).toBe(false)
 
-  // Every workspace-scoped query root is invalidated and stale cached data is evicted.
-  for (const expectedKey of [
-    keys.sessions,
-    keys.usage,
-    keys.agentFiles,
-    keys.projects,
-    keys.bots,
-    keys.appsRoot,
-    keys.loops,
-    keys.plugins,
-    keys.mcp,
-    keys.feed,
-    keys.search,
-    keys.skillsRoot,
-  ]) {
-    expect(invalidated).toContainEqual(expectedKey)
-  }
   expect(queryClient.getQueryData(keys.sidebarSessions)).toBeUndefined()
+  expect(queryClient.getQueryData(keys.usageDaily({ days: 30 }, 'UTC'))).toBeUndefined()
+  expect(queryClient.getQueryData(keys.agentFiles)).toBeUndefined()
   expect(queryClient.getQueryData([...keys.archivedSessions, ''])).toBeUndefined()
   expect(queryClient.getQueryData(keys.session('thr_1'))).toBeUndefined()
   expect(queryClient.getQueryData(keys.bots)).toBeUndefined()
@@ -578,8 +556,7 @@ test('Multi-workspace status, switchWorkspace, and per-workspace signOutCloudAcc
   expect(queryClient.getQueryData(keys.agentSettings)).toEqual({ default_agent: 'codex' })
   expect(queryClient.getQueryData(keys.browserSettings)).toEqual({ enabled: true })
 
-  // Switch to second Cloud workspace: cloud root is also invalidated for refetch.
-  invalidated.length = 0
+  // Switching to another Cloud workspace also discards the previously selected data.
   seedWorkspaceCaches()
   expect(await f.mod.switchWorkspace('ws_personal')).toBeNull()
   expect(f.mod.currentCloudAccount()).toMatchObject({
@@ -589,12 +566,7 @@ test('Multi-workspace status, switchWorkspace, and per-workspace signOutCloudAcc
     user: { org_name: 'Personal Cloud' },
   })
   expect(f.mod.useHasCloud()).toBe(true)
-  expect(invalidated).toContainEqual(keys.cloud)
-  expect(invalidated).toContainEqual(keys.bots)
-  expect(invalidated).toContainEqual(keys.appsRoot)
-  expect(invalidated).toContainEqual(keys.loops)
-  expect(invalidated).toContainEqual(keys.plugins)
-  expect(invalidated).toContainEqual(keys.mcp)
+  expect(queryClient.getQueryData(keys.cloudMachines)).toBeUndefined()
   expect(queryClient.getQueryData(keys.bots)).toBeUndefined()
   expect(queryClient.getQueryData(keys.apps({ kind: 'board' }))).toBeUndefined()
 
@@ -868,6 +840,22 @@ test('switching opens the workspace before a saved project responds', async () =
     projects.resolve()
     await settle()
     expect(router.state.location.href).toBe('/new')
+  } finally {
+    f.close()
+  }
+})
+
+test('late saved project validation respects navigation in the opened workspace', async () => {
+  const projects = Promise.withResolvers()
+  const f = await workspaceRoutesFixture({ projects: projects.promise })
+  const router = workspaceRouter(f)
+  try {
+    router.history.push('/new?space=prj_removed')
+    await f.open(router)
+    router.history.push('/feed')
+    projects.resolve()
+    await settle()
+    expect(router.history.location.href).toBe('/feed')
   } finally {
     f.close()
   }

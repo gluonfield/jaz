@@ -48,16 +48,13 @@ export function openCanonicalThreadEvents(
   onEvent: (event: SessionEvent) => void,
   onConnection?: (connected: boolean) => void,
 ): () => void {
-  let closed = false
   let lastSeq = afterSeq
   let retryTimer: ReturnType<typeof setTimeout> | undefined
-  let activeController: AbortController | null = null
-  const scope = apiWorkspaceSignal()
+  const controller = new AbortController()
+  const signal = apiWorkspaceSignal(controller.signal)
 
   async function connect(): Promise<void> {
-    if (closed || scope.aborted) return
-    const controller = new AbortController()
-    activeController = controller
+    if (signal.aborted) return
     const params = new URLSearchParams({ format: 'session' })
     if (lastSeq > 0) params.set('after_seq', String(lastSeq))
     try {
@@ -65,7 +62,7 @@ export function openCanonicalThreadEvents(
         threadPath(threadId, '/events') + `?${params}`,
         {
           headers: { Accept: 'text/event-stream' },
-          signal: controller.signal,
+          signal,
         },
       )
       if (!response.ok || !response.body) {
@@ -75,7 +72,7 @@ export function openCanonicalThreadEvents(
         }
         throw new Error(`Thread event stream failed (${response.status})`)
       }
-      if (closed || scope.aborted) return
+      if (signal.aborted) return
       onConnection?.(true)
       const reader = response.body.getReader()
       const decoder = new TextDecoder()
@@ -83,10 +80,10 @@ export function openCanonicalThreadEvents(
       for (;;) {
         const { done, value } = await reader.read()
         if (done) break
-        if (closed || scope.aborted) return
+        if (signal.aborted) return
         buffer = (buffer + decoder.decode(value, { stream: true })).replace(/\r\n/g, '\n')
         let sep = buffer.indexOf('\n\n')
-        while (sep !== -1) {
+        while (sep !== -1 && !signal.aborted) {
           const parsed = parseSessionEventFrame(buffer.slice(0, sep).replace(/\r/g, ''))
           buffer = buffer.slice(sep + 2)
           if (parsed) {
@@ -99,22 +96,20 @@ export function openCanonicalThreadEvents(
     } catch {
       // Reconnect below unless closed.
     }
-    if (!closed && !scope.aborted) {
+    if (!signal.aborted) {
       onConnection?.(false)
       retryTimer = setTimeout(() => void connect(), 2_000)
     }
   }
 
   function close(): void {
-    closed = true
+    if (controller.signal.aborted) return
     clearTimeout(retryTimer)
-    activeController?.abort()
-    activeController = null
-    scope.removeEventListener('abort', close)
+    controller.abort()
   }
 
-  if (!scope.aborted) {
-    scope.addEventListener('abort', close, { once: true })
+  if (!signal.aborted) {
+    signal.addEventListener('abort', close, { once: true })
     void connect()
   }
   return close

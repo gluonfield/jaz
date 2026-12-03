@@ -79,11 +79,11 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle(serverconfig.JazmemMCPPath, s.memoryMCPHandler())
 	mux.Handle(serverconfig.MCPProxyPath, s.mcpProxyHandler())
 	mux.Handle("/jazmem/", http.StripPrefix("/jazmem", s.memoryAPIHandler()))
-	authed := withCORS(withGzip(s.withAuth(mux)), append([]string{serverconfig.ClientBaseURL(s.ServerConfig)}, s.ServerConfig.AllowedOrigins...)...)
-	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	authed := withCORS(withGzip(s.withAuth(s.withWorkspaceRequests(mux))), append([]string{serverconfig.ClientBaseURL(s.ServerConfig)}, s.ServerConfig.AllowedOrigins...)...)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		for _, route := range s.PublicRoutes {
 			if route.Match(r) {
-				route.Handler.ServeHTTP(w, r)
+				s.withWorkspaceRequests(route.Handler).ServeHTTP(w, r)
 				return
 			}
 		}
@@ -93,8 +93,11 @@ func (s *Server) Handler() http.Handler {
 		}
 		authed.ServeHTTP(w, r)
 	})
+}
+
+func (s *Server) withWorkspaceRequests(handler http.Handler) http.Handler {
 	workspace, ok := s.Cloud.(interface {
-		WorkspaceRequestContext(context.Context) (context.Context, func())
+		WorkspaceRequestContext(context.Context, string) (context.Context, context.CancelFunc, error)
 	})
 	if !ok {
 		return handler
@@ -105,7 +108,11 @@ func (s *Server) Handler() http.Handler {
 			handler.ServeHTTP(w, r)
 			return
 		}
-		ctx, release := workspace.WorkspaceRequestContext(r.Context())
+		ctx, release, err := workspace.WorkspaceRequestContext(r.Context(), r.Header.Get(cloudsync.WorkspaceHeader))
+		if err != nil {
+			writeError(w, http.StatusConflict, err)
+			return
+		}
 		defer release()
 		handler.ServeHTTP(w, r.WithContext(ctx))
 	})

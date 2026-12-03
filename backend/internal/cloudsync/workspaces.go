@@ -81,12 +81,12 @@ func preferWorkspace(candidate, current storage.CloudAccount, activeID string) b
 	return candidate.ConnectedAt.After(current.ConnectedAt)
 }
 
-func (s *Service) activateAccount(ctx context.Context, gen uint64, acc storage.CloudAccount) error {
+func (s *Service) activateAccount(ctx context.Context, gen uint64, acc storage.CloudAccount) (context.Context, error) {
 	s.persistMu.Lock()
 	defer s.persistMu.Unlock()
 
 	if !s.isGeneration(gen) {
-		return ErrWorkspaceChanged
+		return nil, ErrWorkspaceChanged
 	}
 	// Keep local caches scoped to the signed-in user when a workspace changes hands.
 	acc.ID = acc.OrgID + ":" + acc.UserID + "@" + acc.BaseURL
@@ -104,7 +104,7 @@ func (s *Service) activateAccount(ctx context.Context, gen uint64, acc storage.C
 	}
 	s.mu.RUnlock()
 	if err := s.store.ApplyCloudWorkspaceChange(ctx, storage.CloudWorkspaceChange{ActiveID: acc.ID, SignIn: &acc, RemoveIDs: replaced}); err != nil {
-		return err
+		return nil, err
 	}
 	s.mu.Lock()
 	for _, id := range replaced {
@@ -112,22 +112,27 @@ func (s *Service) activateAccount(ctx context.Context, gen uint64, acc storage.C
 	}
 	s.accounts[acc.ID] = acc
 	s.selectWorkspaceLocked(acc.ID)
-	s.mu.Unlock()
-	return nil
-}
-
-func (s *Service) WorkspaceRequestContext(ctx context.Context) (context.Context, func()) {
-	s.mu.RLock()
 	workspace := s.workspaceCtx
-	local := s.activeWorkspaceID == LocalWorkspaceID
-	s.mu.RUnlock()
-	if local {
-		return ctx, func() {}
-	}
-	return withWorkspaceContext(ctx, workspace)
+	s.mu.Unlock()
+	return workspace, nil
 }
 
-func withWorkspaceContext(ctx, workspace context.Context) (context.Context, func()) {
+func (s *Service) WorkspaceRequestContext(ctx context.Context, expected string) (context.Context, context.CancelFunc, error) {
+	s.mu.RLock()
+	id := s.activeWorkspaceID
+	workspace := s.workspaceCtx
+	s.mu.RUnlock()
+	if expected != "" && expected != id {
+		return nil, nil, ErrWorkspaceChanged
+	}
+	if id == LocalWorkspaceID {
+		return ctx, func() {}, nil
+	}
+	scoped, cancel := withWorkspaceContext(ctx, workspace)
+	return scoped, cancel, nil
+}
+
+func withWorkspaceContext(ctx, workspace context.Context) (context.Context, context.CancelFunc) {
 	ctx, cancel := context.WithCancel(ctx)
 	stop := context.AfterFunc(workspace, cancel)
 	if workspace.Err() != nil {

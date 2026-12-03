@@ -12,8 +12,7 @@ export function openEventStream(
   let retry: ReturnType<typeof setTimeout> | undefined
   let retryMs = 2_000
   const controller = new AbortController()
-  const scope = apiWorkspaceSignal()
-  const signal = AbortSignal.any([scope, controller.signal])
+  const signal = apiWorkspaceSignal(controller.signal)
 
   async function connect(): Promise<void> {
     retry = undefined
@@ -60,11 +59,10 @@ export function openEventStream(
     controller.abort()
     clearTimeout(retry)
     source?.close()
-    scope.removeEventListener('abort', close)
     onConnection?.(false)
   }
-  if (!scope.aborted) {
-    scope.addEventListener('abort', close, { once: true })
+  if (!signal.aborted) {
+    signal.addEventListener('abort', close, { once: true })
     void connect()
   }
   return close

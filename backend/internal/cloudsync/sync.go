@@ -40,20 +40,25 @@ func (s *Service) TriggerSync() {
 
 func (s *Service) SyncNow(ctx context.Context) (Status, error) {
 	s.mu.RLock()
-	acc, ok := s.accounts[s.activeWorkspaceID]
+	id := s.activeWorkspaceID
+	acc, ok := s.accounts[id]
 	gen := s.accountGen
 	workspace := s.workspaceCtx
 	s.mu.RUnlock()
-	if !ok || acc.BaseURL == "" || acc.Token == "" {
+	if id == LocalWorkspaceID || !ok || acc.BaseURL == "" || acc.Token == "" {
 		return s.Status(ctx), ErrNotConnected
 	}
 	syncCtx, cancel := withWorkspaceContext(ctx, workspace)
 	defer cancel()
 
-	s.syncMu.Lock()
-	defer s.syncMu.Unlock()
-	if err := syncCtx.Err(); err != nil {
-		return s.Status(ctx), err
+	select {
+	case s.syncGate <- struct{}{}:
+		defer func() { <-s.syncGate }()
+	case <-syncCtx.Done():
+		return s.Status(ctx), syncCtx.Err()
+	}
+	if !s.isGeneration(gen) {
+		return s.Status(ctx), context.Canceled
 	}
 
 	client := s.clientFor(acc.ID)
@@ -152,9 +157,7 @@ func (s *Service) SyncNow(ctx context.Context) (Status, error) {
 		return s.Status(ctx), err
 	}
 	s.mu.Lock()
-	if s.accountGen == gen {
-		s.accounts[acc.ID] = cur
-	}
+	s.accounts[acc.ID] = cur
 	s.mu.Unlock()
 	s.persistMu.Unlock()
 	return s.Status(ctx), nil
@@ -178,10 +181,8 @@ func (s *Service) recordSyncError(ctx context.Context, gen uint64, accountID, me
 	}
 	_ = s.store.UpdateCloudSyncState(ctx, accountID, cur.LastSyncAt, message)
 	s.mu.Lock()
-	if s.accountGen == gen {
-		cur.LastError = message
-		s.accounts[accountID] = cur
-	}
+	cur.LastError = message
+	s.accounts[accountID] = cur
 	s.mu.Unlock()
 }
 

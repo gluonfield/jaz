@@ -82,13 +82,9 @@ func cloudSessionRejected(w http.ResponseWriter, resp *http.Response) bool {
 // request is refused once another workspace is active instead of reaching it.
 const WorkspaceHeader = "X-Jaz-Cloud-Workspace"
 
-type proxyTarget struct {
+type preparedProxy struct {
 	acc storage.CloudAccount
 	url string
-}
-
-type preparedProxy struct {
-	proxyTarget
 	raw []byte
 	sse bool
 }
@@ -121,38 +117,42 @@ func (p preparedProxy) buildRequest(r *http.Request, token string) (*http.Reques
 	return req, nil
 }
 
-func (s *Service) resolveProxyTarget(w http.ResponseWriter, r *http.Request, cleanPath string) (*proxyTarget, bool) {
-	if s.ActiveWorkspaceID() == LocalWorkspaceID {
-		return nil, false
-	}
-	acc, err := s.activeAuthedAccount()
-	if err != nil {
-		writeProxyJSONError(w, http.StatusUnauthorized, err.Error())
-		return nil, true
-	}
-	if expected := r.Header.Get(WorkspaceHeader); expected != "" && expected != acc.ID {
+func (s *Service) proxyAccount(w http.ResponseWriter, r *http.Request) (storage.CloudAccount, bool) {
+	s.mu.RLock()
+	id := s.activeWorkspaceID
+	acc := s.accounts[id]
+	s.mu.RUnlock()
+	if expected := r.Header.Get(WorkspaceHeader); expected != "" && expected != id {
 		writeProxyJSONError(w, http.StatusConflict, ErrWorkspaceChanged.Error())
-		return nil, true
+		return storage.CloudAccount{}, true
 	}
-	target := acc.BaseURL + cleanPath
-	if query := sanitizeProxyQuery(r.URL.RawQuery); query != "" {
+	if id == LocalWorkspaceID {
+		return storage.CloudAccount{}, false
+	}
+	if acc.Token == "" {
+		writeProxyJSONError(w, http.StatusUnauthorized, ErrNotConnected.Error())
+		return storage.CloudAccount{}, true
+	}
+	return acc, true
+}
+
+func proxyURL(origin, cleanPath, rawQuery string) string {
+	target := origin + cleanPath
+	if query := sanitizeProxyQuery(rawQuery); query != "" {
 		target += "?" + query
 	}
-	return &proxyTarget{acc: acc, url: target}, true
+	return target
 }
 
 func (s *Service) prepareProxy(w http.ResponseWriter, r *http.Request, sse bool) (*preparedProxy, bool) {
-	if s.ActiveWorkspaceID() == LocalWorkspaceID {
-		return nil, false
+	acc, handled := s.proxyAccount(w, r)
+	if acc.ID == "" {
+		return nil, handled
 	}
 	cleanPath, err := cleanProxyPath(r.URL.Path)
 	if err != nil {
 		writeProxyJSONError(w, http.StatusBadRequest, "invalid cloud request path")
 		return nil, true
-	}
-	target, handled := s.resolveProxyTarget(w, r, cleanPath)
-	if target == nil {
-		return nil, handled
 	}
 	var raw []byte
 	if !sse && r.Body != nil && (r.Method == http.MethodPost || r.Method == http.MethodPut || r.Method == http.MethodPatch || r.Method == http.MethodDelete) {
@@ -174,7 +174,7 @@ func (s *Service) prepareProxy(w http.ResponseWriter, r *http.Request, sse bool)
 			return nil, true
 		}
 	}
-	return &preparedProxy{proxyTarget: *target, raw: raw, sse: sse}, true
+	return &preparedProxy{acc: acc, url: proxyURL(acc.BaseURL, cleanPath, r.URL.RawQuery), raw: raw, sse: sse}, true
 }
 
 // ProxyActiveWorkspace transparently forwards a request to the active Cloud
@@ -239,8 +239,9 @@ func (s *Service) proxyActiveWorkspace(w http.ResponseWriter, r *http.Request, s
 // /app-content/* requests to the active Cloud workspace without attaching
 // Cloud session bearer tokens or cookies.
 func (s *Service) ProxyActiveWorkspaceAppContent(w http.ResponseWriter, r *http.Request) bool {
-	if s.ActiveWorkspaceID() == LocalWorkspaceID {
-		return false
+	acc, handled := s.proxyAccount(w, r)
+	if acc.ID == "" {
+		return handled
 	}
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		w.Header().Set("Allow", "GET, HEAD")
@@ -254,11 +255,6 @@ func (s *Service) ProxyActiveWorkspaceAppContent(w http.ResponseWriter, r *http.
 	cleanPath, err := cleanAppContentProxyPath(r.URL.Path)
 	if err != nil {
 		writeProxyJSONError(w, http.StatusBadRequest, "invalid app content path")
-		return true
-	}
-	acc, err := s.activeAuthedAccount()
-	if err != nil {
-		writeProxyJSONError(w, http.StatusUnauthorized, err.Error())
 		return true
 	}
 	target := acc.BaseURL + cleanPath

@@ -123,6 +123,22 @@ func TestSwitchToLocalWhileCloudIsBlackholed(t *testing.T) {
 	defer cancelLocal()
 	assertResponse(local, http.MethodPost, "/v1/cloud/switch", `{"workspace_id":"local"}`, http.StatusOK, `"active_workspace_id":"local"`)
 	assertResponse(local, http.MethodGet, "/v1/spaces", "", http.StatusOK, "Local project")
+
+	late, err := http.NewRequestWithContext(local, http.MethodPost, desktop.URL+"/v1/spaces", strings.NewReader(`{"name":"Stale Cloud write"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	late.Header.Set("Authorization", "Bearer local-key")
+	late.Header.Set(cloudsync.WorkspaceHeader, "cloud")
+	rejected, err := desktop.Client().Do(late)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = rejected.Body.Close()
+	if rejected.StatusCode != http.StatusConflict {
+		t.Fatalf("stale Cloud write to Local returned %d", rejected.StatusCode)
+	}
+
 	waitForPaths(local, finished, len(requests))
 	if seen := waitForPaths(local, cancelled, len(requests)-1); seen[refresh] {
 		t.Fatal("in-flight credential rotation was cancelled")

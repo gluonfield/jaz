@@ -3,6 +3,7 @@ package server
 import (
 	"net/http"
 
+	"github.com/wins/jaz/backend/internal/cloudsync"
 	"github.com/wins/jaz/backend/internal/httpapi"
 )
 
@@ -19,7 +20,7 @@ func withCORS(next http.Handler, trusted ...string) http.Handler {
 			w.Header().Set("Access-Control-Allow-Origin", origin)
 			w.Header().Set("Vary", "Origin")
 			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
-			w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Accept, Authorization, X-Jaz-Client-Platform, If-Match, If-None-Match, X-Jaz-App-Ticket")
+			w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Accept, Authorization, X-Jaz-Client-Platform, If-Match, If-None-Match, X-Jaz-App-Ticket, "+cloudsync.WorkspaceHeader)
 			w.Header().Set("Access-Control-Expose-Headers", "ETag")
 			if r.Header.Get("Access-Control-Request-Private-Network") == "true" {
 				w.Header().Set("Access-Control-Allow-Private-Network", "true")

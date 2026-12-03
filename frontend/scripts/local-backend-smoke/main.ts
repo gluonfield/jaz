@@ -163,6 +163,9 @@ async function run() {
       return
     }
     if (activeWorkspace === 'cloud' && (path === '/v1/spaces' || path.endsWith('/events'))) {
+      if (path !== '/v1/bots/events') {
+        assert.equal(request.headers['x-jaz-cloud-workspace'], cloudWorkspace.id)
+      }
       if (path.endsWith('/events')) {
         response.setHeader('Content-Type', 'text/event-stream')
         response.write(': open\n\n')
@@ -174,6 +177,7 @@ async function run() {
       return
     }
     if (path === '/v1/spaces' && activeWorkspace === 'local') {
+      assert.equal(request.headers['x-jaz-cloud-workspace'], undefined)
       response.end('{"spaces":[{"id":"local-project"}]}')
       return
     }
