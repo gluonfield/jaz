@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 
@@ -168,5 +169,59 @@ esac
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("settings request started before disconnect did not return")
+	}
+}
+
+func TestAntigravityPayAsYouGoLeavesExistingLoginConnected(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the native sign-in wizard uses a Unix PTY")
+	}
+	home, bin := t.TempDir(), t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	testexec.Write(t, filepath.Join(bin, "antigravity"), `#!/bin/sh
+case "$1" in
+models)
+    [ -f "$HOME/signed-in" ] || exit 1
+    printf 'native-model\tNative Model\n'
+    ;;
+acp)
+    IFS= read -r init
+    printf '{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1,"agentCapabilities":{"auth":{"logout":{}}}}}\n'
+    IFS= read -r request
+    case "$request" in *'"method":"logout"'*) rm "$HOME/signed-in" ;; *) exit 2 ;; esac
+    printf '{"jsonrpc":"2.0","id":2,"result":{}}\n'
+    ;;
+*) exit 3 ;;
+esac
+`, "")
+	credential := filepath.Join(home, "signed-in")
+	if err := os.WriteFile(credential, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	store, err := sqlitestore.New(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	s := disconnectTestServer(store, root, acp.AgentAntigravity)
+	handler := s.Handler()
+	start := httptest.NewRecorder()
+	handler.ServeHTTP(start, httptest.NewRequest(http.MethodPost, "/v1/acp/agents/antigravity/auth/login",
+		strings.NewReader(`{"google_cloud":{"project":"credits-project","location":"global","pay_as_you_go":true}}`)))
+	if start.Code != http.StatusOK {
+		t.Fatalf("start login: %d %s", start.Code, start.Body.String())
+	}
+	var started acpAuthLoginResponse
+	if err := json.Unmarshal(start.Body.Bytes(), &started); err != nil {
+		t.Fatal(err)
+	}
+	done := waitForACPAuthLogin(t, handler, started.ID)
+	if _, err := os.Stat(credential); err != nil {
+		t.Fatalf("starting a new login removed the existing credentials: %v", err)
+	}
+	if done.Status != "failed" || !strings.Contains(done.Error, "Antigravity is already connected") {
+		t.Fatalf("login result = %#v", done)
 	}
 }

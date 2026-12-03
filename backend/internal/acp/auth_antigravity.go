@@ -45,10 +45,10 @@ func LoginAntigravityCloud(ctx context.Context, cfg AgentConfig, root string, lo
 	if login.Project != "" && login.Location == "" {
 		return errors.New("a Google Cloud project needs a location")
 	}
+	if login.PayAsYouGo && login.Project == "" {
+		return errors.New("pay-as-you-go needs a Google Cloud project")
+	}
 	if login.PayAsYouGo {
-		if login.Project == "" {
-			return errors.New("pay-as-you-go needs a Google Cloud project")
-		}
 		return runAntigravityWizard(ctx, cfg, root, antigravityPayAsYouGoSteps(login), browser)
 	}
 	if login.Project != "" {
@@ -56,10 +56,14 @@ func LoginAntigravityCloud(ctx context.Context, cfg AgentConfig, root string, lo
 			return err
 		}
 	}
-	return withAntigravityAccountPeer(ctx, cfg, root, "", func(peer *jsonrpc.Peer, _ acpschema.InitializeResponse) error {
+	err := withAntigravityAccountPeer(ctx, cfg, root, "", func(peer *jsonrpc.Peer, _ acpschema.InitializeResponse) error {
 		_, err := peer.Call(ctx, acpschema.AgentMethodAuthenticate, acpschema.AuthenticateRequest{MethodID: "oauth-business"})
 		return err
 	})
+	if err == nil {
+		InvalidateAntigravityAuthCache()
+	}
+	return err
 }
 
 func saveAntigravityCloudProject(login AntigravityCloudLogin) error {
@@ -128,7 +132,7 @@ func disconnectAntigravityAuth(ctx context.Context, cfg AgentConfig, root string
 		return nil
 	})
 	if err == nil {
-		invalidateAntigravityAuthCache()
+		InvalidateAntigravityAuthCache()
 	}
 	return err
 }

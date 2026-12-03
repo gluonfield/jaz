@@ -112,6 +112,9 @@ func runAntigravityWizard(ctx context.Context, cfg AgentConfig, root string, ste
 	if err != nil {
 		return err
 	}
+	if _, err := probeAntigravityModels(ctx, executable, env); err == nil {
+		return errors.New("Antigravity is already connected. Use Disconnect in Agents settings to change the account or billing mode.")
+	}
 	cmd := exec.CommandContext(ctx, executable)
 	cmd.Env = append(processenv.List(env), "TERM=xterm-256color")
 	cmd.Dir = antigravityLoginWorkspace(root)
@@ -132,7 +135,11 @@ func runAntigravityWizard(ctx context.Context, cfg AgentConfig, root string, ste
 		_ = cmd.Wait()
 	}()
 	var screen antigravityScreen
-	go func() { _, _ = io.Copy(&screen, tty) }()
+	screenClosed := make(chan struct{})
+	go func() {
+		defer close(screenClosed)
+		_, _ = io.Copy(&screen, tty)
+	}()
 
 	ticker := time.NewTicker(antigravityWizardTick)
 	defer ticker.Stop()
@@ -141,6 +148,8 @@ func runAntigravityWizard(ctx context.Context, cfg AgentConfig, root string, ste
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
+		case <-screenClosed:
+			return errors.New("Antigravity exited before finishing sign-in")
 		case code := <-browser.Codes:
 			if _, err := io.WriteString(tty, code+"\r"); err != nil {
 				return fmt.Errorf("answer Antigravity sign-in: %w", err)
@@ -158,7 +167,7 @@ func runAntigravityWizard(ctx context.Context, cfg AgentConfig, root string, ste
 			shown = text
 		}
 		if step == len(steps) {
-			if antigravityCLIAuthenticated(env) {
+			if _, err := antigravityModels(ctx, env); err == nil {
 				return nil
 			}
 		} else if strings.Contains(shown, steps[step].prompt) {
@@ -167,10 +176,13 @@ func runAntigravityWizard(ctx context.Context, cfg AgentConfig, root string, ste
 					return fmt.Errorf("answer Antigravity sign-in: %w", err)
 				}
 				step, answered, shown = step+1, time.Now(), ""
+				if step == len(steps) {
+					InvalidateAntigravityAuthCache()
+				}
 			}
 		}
 		if (step == len(steps) || !steps[step].waitsOnBrowser) && time.Since(answered) > antigravityWizardStall {
-			return fmt.Errorf("Antigravity sign-in stopped at a screen Jaz cannot answer: %s", shown)
+			return errors.New("Antigravity sign-in stopped at an unexpected screen")
 		}
 		size.Cols ^= 1
 		_ = pty.Setsize(tty, &size)

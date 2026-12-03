@@ -257,7 +257,7 @@ function ACPAgentRow({
       : selectedProviderNativeAuth || (supportsAuth && !usesModelProvider)
         ? authStatus?.api_key?.source_env
           ? `Connect ${authProviderLabel(agent)} or add an API key before enabling.`
-          : authStatus?.login_command_available === false && authStatus.reason
+	          : (agent === 'antigravity' || authStatus?.login_command_available === false) && authStatus?.reason
             ? authStatus.reason
             : `Connect ${authProviderLabel(agent)} before enabling.`
         : usesModelProvider && selectedProvider

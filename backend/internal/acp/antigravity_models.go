@@ -2,27 +2,17 @@ package acp
 
 import (
 	"context"
-	"fmt"
+	"errors"
 	"os/exec"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/wins/jaz/backend/internal/modelcatalog"
 	"github.com/wins/jaz/backend/internal/processenv"
+	"golang.org/x/sync/singleflight"
 )
-
-func antigravityModelsCommand(ctx context.Context, env map[string]string) (*exec.Cmd, error) {
-	path, err := antigravityExecutable(env["PATH"])
-	if err != nil {
-		return nil, err
-	}
-	cmd := exec.CommandContext(ctx, path, "models")
-	if len(env) > 0 {
-		cmd.Env = processenv.List(env)
-	}
-	return cmd, nil
-}
 
 func antigravityExecutable(dirs string) (string, error) {
 	for _, name := range []string{"antigravity", "agy"} {
@@ -36,24 +26,151 @@ func antigravityExecutable(dirs string) (string, error) {
 	return ResolveExecutable("agy")
 }
 
+const (
+	antigravityProbeTTL     = 30 * time.Second
+	antigravityProbeTimeout = 25 * time.Second
+)
+
+var (
+	errAntigravitySignedOut        = errors.New("Sign in with Antigravity")
+	errAntigravityProbeUnavailable = errors.New("Could not verify the Antigravity connection. Try again shortly.")
+	antigravityProbes              = struct {
+		sync.Mutex
+		cache *antigravityProbeCache
+	}{cache: &antigravityProbeCache{catalogs: make(map[string]antigravityCatalogEntry)}}
+)
+
+type antigravityProbeCache struct {
+	flight   singleflight.Group
+	catalogs map[string]antigravityCatalogEntry
+}
+
+type antigravityCatalogEntry struct {
+	catalog   AgentModelCatalog
+	checkedAt time.Time
+}
+
+func InvalidateAntigravityAuthCache() {
+	antigravityProbes.Lock()
+	antigravityProbes.cache = &antigravityProbeCache{catalogs: make(map[string]antigravityCatalogEntry)}
+	antigravityProbes.Unlock()
+}
+
+func resolveAntigravityAuth(auth AgentAuthConfig, env map[string]string) resolvedAgentAuth {
+	status := antigravityAuthStatus(auth, false)
+	if auth.Mode != AuthModeAuto && auth.Mode != AuthModeExistingCLI {
+		return status
+	}
+	path, err := antigravityExecutable(env["PATH"])
+	if err != nil {
+		return status
+	}
+	_, err = probeAntigravityModels(context.Background(), path, env)
+	if err == nil {
+		return antigravityAuthStatus(auth, true)
+	}
+	status.Reason = err.Error()
+	if errors.Is(err, errAntigravityProbeUnavailable) {
+		antigravityProbes.Lock()
+		_, wasConnected := antigravityProbes.cache.catalogs[antigravityProbeKey(path, env)]
+		antigravityProbes.Unlock()
+		if wasConnected {
+			return antigravityAuthStatus(auth, true)
+		}
+	}
+	return status
+}
+
 func antigravityModels(ctx context.Context, env map[string]string) (AgentModelCatalog, error) {
+	path, err := antigravityExecutable(env["PATH"])
+	if err != nil {
+		return AgentModelCatalog{}, err
+	}
+	return probeAntigravityModels(ctx, path, env)
+}
+
+func antigravityProbeKey(path string, env map[string]string) string {
+	return path + "\x00" + env["HOME"]
+}
+
+func probeAntigravityModels(ctx context.Context, path string, env map[string]string) (AgentModelCatalog, error) {
 	if err := ctx.Err(); err != nil {
 		return AgentModelCatalog{}, err
 	}
-	if catalog, ok := cachedAntigravityCatalog(env); ok {
-		return catalog, nil
+	key := antigravityProbeKey(path, env)
+	antigravityProbes.Lock()
+	cache := antigravityProbes.cache
+	antigravityProbes.Unlock()
+
+	flight := cache.flight.DoChan(key, func() (any, error) {
+		antigravityProbes.Lock()
+		cached := cache.catalogs[key]
+		antigravityProbes.Unlock()
+		if time.Since(cached.checkedAt) < antigravityProbeTTL {
+			return cached.catalog, nil
+		}
+		// agy's own keyring attempt can take ten seconds before it retries.
+		probeCtx, cancel := context.WithTimeout(context.Background(), antigravityProbeTimeout)
+		defer cancel()
+		catalog, err := runAntigravityModels(probeCtx, path, env)
+		antigravityProbes.Lock()
+		defer antigravityProbes.Unlock()
+		if cache != antigravityProbes.cache {
+			return nil, errAntigravityProbeUnavailable
+		}
+		switch {
+		case err == nil:
+			cache.catalogs[key] = antigravityCatalogEntry{catalog: catalog, checkedAt: time.Now()}
+		case errors.Is(err, errAntigravitySignedOut):
+			delete(cache.catalogs, key)
+		}
+		return catalog, err
+	})
+	select {
+	case <-ctx.Done():
+		return AgentModelCatalog{}, ctx.Err()
+	case result := <-flight:
+		if result.Err != nil {
+			return AgentModelCatalog{}, result.Err
+		}
+		return cloneAgentModelCatalog(result.Val.(AgentModelCatalog)), nil
 	}
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
-	cmd, err := antigravityModelsCommand(ctx, env)
-	if err != nil {
-		return AgentModelCatalog{}, err
-	}
+}
+
+func runAntigravityModels(ctx context.Context, path string, env map[string]string) (AgentModelCatalog, error) {
+	cmd := exec.CommandContext(ctx, path, "models")
+	cmd.Env = processenv.List(env)
+	cmd.WaitDelay = antigravityAccountGrace
 	out, err := cmd.Output()
-	if err != nil {
-		return AgentModelCatalog{}, fmt.Errorf("list Antigravity models: %w", err)
+	if err == nil {
+		return antigravityCatalog(string(out)), nil
 	}
-	return antigravityCatalog(string(out)), nil
+	if exit, ok := errors.AsType[*exec.ExitError](err); ok && ctx.Err() == nil {
+		for line := range strings.Lines(string(exit.Stderr)) {
+			if strings.TrimSpace(line) == "Error: Please sign in to view available models. Launch the CLI without arguments to sign in." {
+				return AgentModelCatalog{}, errAntigravitySignedOut
+			}
+		}
+	}
+	return AgentModelCatalog{}, errAntigravityProbeUnavailable
+}
+
+func cloneAgentModelCatalog(catalog AgentModelCatalog) AgentModelCatalog {
+	out := AgentModelCatalog{
+		DefaultModel: catalog.DefaultModel,
+		Models:       make([]AgentModel, len(catalog.Models)),
+	}
+	for i, model := range catalog.Models {
+		model.Aliases = append([]string(nil), model.Aliases...)
+		model.InputModalities = append([]string(nil), model.InputModalities...)
+		model.Reasoning.Efforts = append([]string(nil), model.Reasoning.Efforts...)
+		if model.Pricing != nil {
+			pricing := *model.Pricing
+			model.Pricing = &pricing
+		}
+		out.Models[i] = model
+	}
+	return out
 }
 
 // antigravityThoughtLevels are the levels agy accepts, lowest first.

@@ -52,6 +52,8 @@ func TestManagedAntigravityNeverUpdatesItself(t *testing.T) {
 }
 
 func TestAntigravityDiscoveryReadsNativeCatalogWithoutChangingSavedChoice(t *testing.T) {
+	InvalidateAntigravityAuthCache()
+	t.Cleanup(InvalidateAntigravityAuthCache)
 	root := fakeAntigravityCLI(t)
 	path := filepath.Join(root, "models")
 	write := func(text string) {
@@ -89,16 +91,19 @@ func TestAntigravityDiscoveryReadsNativeCatalogWithoutChangingSavedChoice(t *tes
 			t.Fatalf("native metadata changed or invented: %#v", got)
 		}
 	}
+	InvalidateAntigravityAuthCache()
 	write("native-new\tNew model\n")
 	refreshed, err := manager.DiscoverModels(t.Context(), AgentAntigravity)
 	if err != nil || len(refreshed.Models) != 1 || refreshed.Models[0].Value != "native-new" {
 		t.Fatalf("refresh = %#v, %v", refreshed, err)
 	}
+	InvalidateAntigravityAuthCache()
 	write("")
 	empty, err := manager.DiscoverModels(t.Context(), AgentAntigravity)
 	if err != nil || empty.Models == nil || len(empty.Models) != 0 || empty.DefaultModel != "" {
 		t.Fatalf("empty native list acquired fallback: %#v, %v", empty, err)
 	}
+	InvalidateAntigravityAuthCache()
 	if err := os.Remove(path); err != nil {
 		t.Fatal(err)
 	}

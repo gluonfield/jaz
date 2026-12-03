@@ -7,8 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
-	"time"
 
 	"github.com/pelletier/go-toml/v2"
 	modelprovider "github.com/wins/jaz/backend/internal/provider"
@@ -155,7 +153,7 @@ func resolveAgentAuthWithProviders(name string, cfg AgentConfig, root string, en
 	case AgentOpenCode:
 		return resolveOpenCodeAuth(auth, cfg, root, env, providers)
 	case AgentAntigravity:
-		return antigravityAuthStatus(auth, (auth.Mode == AuthModeAuto || auth.Mode == AuthModeExistingCLI) && antigravityCLIAuthenticated(env))
+		return resolveAntigravityAuth(auth, env)
 	case AgentMuse:
 		return resolveMuseAuth(root, env)
 	case AgentCopilot:
@@ -404,101 +402,6 @@ func antigravityAuthStatus(auth AgentAuthConfig, authenticated bool) resolvedAge
 	}
 	status.Reason = "Antigravity CLI OAuth via agy"
 	return status
-}
-
-// agy keeps its OAuth in the OS keyring. Cache successful `agy models` probes
-// (and their parsed model catalog) briefly, and keep signed-out probes fresh
-// for post-login verification.
-var antigravityAuthCache = struct {
-	sync.Mutex
-	authedUntil map[string]time.Time
-	catalog     map[string]AgentModelCatalog
-	generation  uint64
-}{
-	authedUntil: map[string]time.Time{},
-	catalog:     map[string]AgentModelCatalog{},
-}
-
-const antigravityAuthTTL = 30 * time.Second
-
-func antigravityCacheKey(path string, env map[string]string) string {
-	return path + "\x00" + env["HOME"]
-}
-
-func antigravityCLIAuthenticated(env map[string]string) bool {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	cmd, err := antigravityModelsCommand(ctx, env)
-	if err != nil {
-		return false
-	}
-	key := antigravityCacheKey(cmd.Path, env)
-	antigravityAuthCache.Lock()
-	fresh := time.Now().Before(antigravityAuthCache.authedUntil[key])
-	generation := antigravityAuthCache.generation
-	antigravityAuthCache.Unlock()
-	if fresh {
-		return true
-	}
-	out, err := cmd.Output()
-	if err != nil {
-		return false
-	}
-	catalog := antigravityCatalog(string(out))
-	antigravityAuthCache.Lock()
-	defer antigravityAuthCache.Unlock()
-	if generation != antigravityAuthCache.generation {
-		return false
-	}
-	antigravityAuthCache.authedUntil[key] = time.Now().Add(antigravityAuthTTL)
-	antigravityAuthCache.catalog[key] = catalog
-	return true
-}
-
-func cachedAntigravityCatalog(env map[string]string) (AgentModelCatalog, bool) {
-	path, err := antigravityExecutable(env["PATH"])
-	if err != nil {
-		return AgentModelCatalog{}, false
-	}
-	key := antigravityCacheKey(path, env)
-	antigravityAuthCache.Lock()
-	defer antigravityAuthCache.Unlock()
-	if !time.Now().Before(antigravityAuthCache.authedUntil[key]) {
-		return AgentModelCatalog{}, false
-	}
-	catalog, ok := antigravityAuthCache.catalog[key]
-	if !ok {
-		return AgentModelCatalog{}, false
-	}
-	return cloneAgentModelCatalog(catalog), true
-}
-
-func cloneAgentModelCatalog(catalog AgentModelCatalog) AgentModelCatalog {
-	out := AgentModelCatalog{
-		DefaultModel: catalog.DefaultModel,
-		Models:       make([]AgentModel, len(catalog.Models)),
-	}
-	for i, model := range catalog.Models {
-		model.Aliases = append([]string(nil), model.Aliases...)
-		model.InputModalities = append([]string(nil), model.InputModalities...)
-		model.Reasoning.Efforts = append([]string(nil), model.Reasoning.Efforts...)
-		if model.Pricing != nil {
-			pricing := *model.Pricing
-			model.Pricing = &pricing
-		}
-		out.Models[i] = model
-	}
-	return out
-}
-
-// invalidateAntigravityAuthCache drops cached results so a disconnect is
-// reflected on the next probe instead of lingering until the TTL expires.
-func invalidateAntigravityAuthCache() {
-	antigravityAuthCache.Lock()
-	antigravityAuthCache.generation++
-	clear(antigravityAuthCache.authedUntil)
-	clear(antigravityAuthCache.catalog)
-	antigravityAuthCache.Unlock()
 }
 
 func openCodeProviderID(model string) string {

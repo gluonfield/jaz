@@ -145,9 +145,11 @@ func (s *Server) handleStartACPAuthLogin(w http.ResponseWriter, r *http.Request)
 		writeJSON(w, http.StatusOK, job.response())
 		return
 	}
-	probeCfg := cfg
-	probeCfg.Auth = auth
-	auth = acp.ProbeAgentAuth(agent, probeCfg, s.runtimeRoot(), nil).RecommendedAuth
+	if agent != acp.AgentAntigravity {
+		probeCfg := cfg
+		probeCfg.Auth = auth
+		auth = acp.ProbeAgentAuth(agent, probeCfg, s.runtimeRoot(), nil).RecommendedAuth
+	}
 	invocation := acp.AgentLoginInvocationFor(agent, s.runtimeRoot(), auth, cfg.LoginBinDir, cfg.Env)
 	if !invocation.Available {
 		writeError(w, http.StatusBadRequest, fmt.Errorf("%s", invocation.Reason))
@@ -260,6 +262,9 @@ func (s *Server) runACPAuthLogin(ctx context.Context, agent string, auth acp.Age
 		// Wait already closed.
 		job.closeStdin()
 		if err == nil {
+			if agent == acp.AgentAntigravity {
+				acp.InvalidateAntigravityAuthCache()
+			}
 			err = s.verifyACPAuthLogin(agent, auth)
 		} else if last := job.failureLine(); last != "" {
 			// CLI exit codes are opaque; the printed error (e.g. agy's
