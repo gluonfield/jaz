@@ -80,7 +80,14 @@ async function fixture({ autoAck = true, history, lostResponse = false, rejected
   replace('window', { location: { origin: 'http://voice.invalid' }, ...(provider === 'claude' ? { jaz: { claudeVoice: native, apiBaseUrl: 'https://voice.invalid' } } : {}) })
   replace('localStorage', { getItem: () => null })
   replace('navigator', { platform: 'MacIntel', mediaDevices: { getUserMedia: async () => media } })
+  let audio
   replace('Audio', class extends EventTarget {
+    volume = 1
+    muted = false
+    constructor() {
+      super()
+      audio = this
+    }
     play() {
       throw new Error('This test must never play audio')
     }
@@ -183,7 +190,7 @@ async function fixture({ autoAck = true, history, lostResponse = false, rejected
   const texts = () => wire.map((event) => event.content?.[0]?.text ?? '').join('')
   const speakable = () => wire.filter((event) => event.channel === 'speakable').map((event) => event.content[0].text).join('')
   const delegate = (text, id = crypto.randomUUID(), turnId = userTurnId) => emit({ type: 'delegation.created', item: { id, user_bidi_turn_id: turnId, target: 'client', content: [{ type: 'input_text', text }] } })
-  return { requests, wire, states, snapshot, channel, emit, speak, agent, texts, speakable, delegate }
+  return { requests, wire, states, snapshot, channel, audio, emit, speak, agent, texts, speakable, delegate }
 }
 
 const inputs = (f) => f.requests.filter((request) => request.path.endsWith('/agent/input'))
@@ -474,4 +481,44 @@ test('voice connect proceeds after bounded fast ICE when gathering does not comp
   expect(f.states.at(-1).phase).toBe('listening')
   expect(elapsedMs).toBeGreaterThanOrEqual(140)
   expect(elapsedMs).toBeLessThan(2000)
+})
+
+test('barge-in smoothly ducks playback across FramelessBidi orderings and restores on new assistant speech', async () => {
+  const f = await fixture()
+
+  // Ordering 1: input_transcript.added arrives before turn.done(assistant) and turn.created(user).
+  f.emit({ type: 'turn.created', turn: { id: 'a1', role: 'assistant' } })
+  f.emit({ type: 'output_transcript.added', item: { text: 'Let me explain everything' } })
+  f.emit({ type: 'input_transcript.added', item: { text: 'Wait', user_bidi_turn_id: 'u1' } })
+  await delay(35)
+  expect(f.audio.volume).toBe(0)
+
+  // Late partial for the interrupted assistant message must not prematurely restore playback.
+  f.emit({ type: 'output_transcript.added', item: { text: ' in detail' } })
+  await delay(30)
+  expect(f.audio.volume).toBe(0)
+
+  f.emit({ type: 'turn.done', turn: { id: 'a1', role: 'assistant', transcript: 'Let me explain everything' } })
+  f.emit({ type: 'turn.created', turn: { id: 'u1', role: 'user' } })
+  f.emit({ type: 'turn.done', turn: { id: 'u1', role: 'user', transcript: 'Wait' } })
+
+  // New assistant turn smoothly restores volume back to 1.
+  f.emit({ type: 'turn.created', turn: { id: 'a2', role: 'assistant' } })
+  await delay(35)
+  expect(f.audio.volume).toBe(1)
+
+  // Ordering 2: turn.done(assistant) arrives right before turn.created(user) with no prior user partial.
+  f.emit({ type: 'turn.done', turn: { id: 'a2', role: 'assistant', transcript: 'Sure' } })
+  f.emit({ type: 'turn.created', turn: { id: 'u2', role: 'user' } })
+  await delay(35)
+  expect(f.audio.volume).toBe(0)
+
+  // Dispose flushes diagnostics; verify barge_in_started fired exactly twice (no double-trigger).
+  session.dispose()
+  await delay(10)
+  const stages = f.requests
+    .filter((req) => req.path.endsWith('/voice/diagnostics'))
+    .flatMap((req) => req.body)
+    .map((rec) => rec.stage)
+  expect(stages.filter((stage) => stage === 'barge_in_started')).toHaveLength(2)
 })

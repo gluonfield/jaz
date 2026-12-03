@@ -16,6 +16,9 @@ export class VoiceConnection {
   private ending = false
   private closed = false
   private timer?: ReturnType<typeof setTimeout>
+  private duckRamp?: ReturnType<typeof setInterval>
+  private duckRestore?: ReturnType<typeof setTimeout>
+  private ducked = false
   readonly analyser = this.context.createAnalyser()
   readonly outputAnalyser = this.context.createAnalyser()
 
@@ -109,12 +112,55 @@ export class VoiceConnection {
     this.audio.muted = muted
   }
 
+  duckPlayback(durationMs = 450) {
+    if (this.closed || this.ending) return
+    this.ducked = true
+    clearTimeout(this.duckRestore)
+    this.rampAudioVolume(0, 20)
+    this.duckRestore = setTimeout(() => this.restorePlayback(), durationMs)
+  }
+
+  restorePlayback() {
+    clearTimeout(this.duckRestore)
+    this.duckRestore = undefined
+    if (!this.ducked || this.closed || this.ending) return
+    this.ducked = false
+    this.rampAudioVolume(1, 20)
+  }
+
+  private rampAudioVolume(target: number, durationMs: number) {
+    clearInterval(this.duckRamp)
+    this.duckRamp = undefined
+    const start = typeof this.audio.volume === 'number' && Number.isFinite(this.audio.volume) ? this.audio.volume : 1
+    if (Math.abs(start - target) < 0.01) {
+      this.audio.volume = target
+      return
+    }
+    const steps = 4
+    const intervalMs = Math.max(4, Math.round(durationMs / steps))
+    let step = 0
+    this.duckRamp = setInterval(() => {
+      step += 1
+      if (this.closed || this.ending || step >= steps) {
+        clearInterval(this.duckRamp)
+        this.duckRamp = undefined
+        if (!this.closed && !this.ending) {
+          this.audio.volume = target
+        }
+        return
+      }
+      this.audio.volume = start + (target - start) * (step / steps)
+    }, intervalMs)
+  }
+
   end() {
     if (this.closed || this.ending) return
     this.ending = true
     this.mute(true)
     this.audio.muted = true
     clearTimeout(this.timer)
+    clearTimeout(this.duckRestore)
+    clearInterval(this.duckRamp)
     if (this.signaling) {
       this.signaling.end()
     } else {
@@ -127,6 +173,8 @@ export class VoiceConnection {
     if (this.closed) return
     this.closed = true
     clearTimeout(this.timer)
+    clearTimeout(this.duckRestore)
+    clearInterval(this.duckRamp)
     this.abort.abort()
     this.microphone?.getTracks().forEach((track) => track.stop())
     this.audio.pause()
