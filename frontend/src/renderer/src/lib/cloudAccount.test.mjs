@@ -846,6 +846,35 @@ test('switching opens the workspace before a saved project responds', async () =
   }
 })
 
+test('a late primary-bot 404 cannot fall back to the new workspace bot list', async () => {
+  const workspace = { id: 'ws_alpha', url: 'https://alpha.example', role: 'member' }
+  const requests = []
+  let reading = false
+  const bodyDone = Promise.withResolvers()
+  const f = await fixture({
+    onLocalCloudSwitch: () => Response.json({
+      active_workspace_id: workspace.id, connected: true, url: workspace.url, workspaces: [workspace],
+    }),
+    onLocalRequest: (target) => {
+      requests.push(target.pathname)
+      const response = Response.json({}, { status: 404 })
+      response.json = () => {
+        reading = true
+        return bodyDone.promise
+      }
+      return response
+    },
+  })
+  await f.mod.refreshCloudAccountStatus()
+  const lookup = f.mod.getPrimaryBot().catch((error) => error)
+  await settle()
+  expect(reading).toBe(true)
+  expect(await f.mod.switchWorkspace(workspace.id)).toBeNull()
+  bodyDone.resolve({ error: 'not found' })
+  expect(await lookup).toMatchObject({ name: 'AbortError' })
+  expect(requests).toEqual(['/v1/bots/primary'])
+})
+
 test('the primary bot lookup waits for workspace selection and ignores stale bot lists', async () => {
   const workspace = { id: 'ws_alpha', url: 'https://alpha.example', role: 'member' }
   const lookupScopes = []

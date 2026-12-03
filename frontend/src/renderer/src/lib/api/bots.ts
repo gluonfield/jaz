@@ -2,7 +2,7 @@ import { waitForWorkspaceSelection } from '@/lib/cloudAccount'
 import { hasLiveInvalidations } from '@/lib/query/liveInvalidations'
 import { queryOptions } from '@tanstack/react-query'
 import { keys } from '@/lib/query/keys'
-import { ApiError, del, get, patch, post, put } from './client'
+import { ApiError, apiWorkspaceSignal, del, get, patch, post, put } from './client'
 import type { Bot, BotActivity, BotAvatar, BotFile, BotFileName, BotOwed, BotThreadActivity } from './types'
 
 export type BotListEntry = Bot & { celebrate?: string }
@@ -15,11 +15,16 @@ export const botsQuery = queryOptions<BotListEntry[]>({
 
 export async function getPrimaryBot(): Promise<Bot | null> {
   await waitForWorkspaceSelection()
+  const signal = apiWorkspaceSignal()
   try {
-    return await get<Bot>('/v1/bots/primary')
+    const primary = await get<Bot>('/v1/bots/primary', { signal })
+    signal.throwIfAborted()
+    return primary
   } catch (error) {
+    signal.throwIfAborted()
     if (!(error instanceof ApiError) || error.status !== 404) throw error
-    const { bots } = await get<{ bots: Bot[] | null }>('/v1/bots')
+    const { bots } = await get<{ bots: Bot[] | null }>('/v1/bots', { signal })
+    signal.throwIfAborted()
     return bots?.find((bot) => bot.kind === 'bot' && bot.main)
       ?? bots?.find((bot) => bot.kind === 'bot' && bot.name === 'Prime')
       ?? null

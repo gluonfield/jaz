@@ -62,30 +62,30 @@ func TestProjectFileToolsReadTheChatsProject(t *testing.T) {
 	tools := &MCPTools{Projects: service, Sessions: store}
 	tools.AddTo(mcp.NewServer(&mcp.Implementation{Name: "test"}, nil))
 
-	_, listed, err := tools.list(ctx, toolRequest(child.ID), ListFilesInput{Limit: 1})
+	_, listed, err := projectTool(tools, listFilesTool, tools.list)(ctx, toolRequest(child.ID), ListFilesInput{Limit: 1})
 	if err != nil || len(listed.Entries) != 1 || listed.Entries[0].Path != "specs" || listed.NextOffset != 1 {
 		t.Fatalf("subagent listing = %+v %v", listed, err)
 	}
-	_, first, err := tools.read(ctx, toolRequest(parent.ID), ReadFileInput{Path: "long.txt"})
+	_, first, err := projectTool(tools, readFileTool, tools.read)(ctx, toolRequest(parent.ID), ReadFileInput{Path: "long.txt"})
 	if err != nil || first.NextOffset == nil || *first.NextOffset != readLimit+1 || first.SizeBytes != int64(len(long)) || !strings.HasSuffix(first.Content, "é") {
 		t.Fatalf("first page = %d bytes, next %v, size %d, %v", len(first.Content), first.NextOffset, first.SizeBytes, err)
 	}
-	_, rest, err := tools.read(ctx, toolRequest(parent.ID), ReadFileInput{Path: "long.txt", Offset: *first.NextOffset})
+	_, rest, err := projectTool(tools, readFileTool, tools.read)(ctx, toolRequest(parent.ID), ReadFileInput{Path: "long.txt", Offset: *first.NextOffset})
 	if err != nil || rest.Content != "tail" || rest.NextOffset != nil {
 		t.Fatalf("second page = %+v %v", rest, err)
 	}
-	if _, _, err := tools.read(ctx, toolRequest(parent.ID), ReadFileInput{Path: "photo.bin"}); !errors.Is(err, ErrNotText) {
+	if _, _, err := projectTool(tools, readFileTool, tools.read)(ctx, toolRequest(parent.ID), ReadFileInput{Path: "photo.bin"}); !errors.Is(err, ErrNotText) {
 		t.Fatalf("binary read = %v", err)
 	}
-	_, found, err := tools.search(ctx, toolRequest(parent.ID), SearchFilesInput{Query: "RATE 40"})
+	_, found, err := projectTool(tools, searchFilesTool, tools.search)(ctx, toolRequest(parent.ID), SearchFilesInput{Query: "RATE 40"})
 	if err != nil || len(found.Matches) != 1 || found.Matches[0] != (SearchMatch{Path: "specs/pump.md", Line: 2, Excerpt: "rate 40 l/s"}) {
 		t.Fatalf("search = %+v %v", found, err)
 	}
-	_, named, err := tools.search(ctx, toolRequest(parent.ID), SearchFilesInput{Query: "pump", Path: "specs/pump.md"})
+	_, named, err := projectTool(tools, searchFilesTool, tools.search)(ctx, toolRequest(parent.ID), SearchFilesInput{Query: "pump", Path: "specs/pump.md"})
 	if err != nil || len(named.Matches) != 1 || named.Matches[0] != (SearchMatch{Path: "specs/pump.md"}) {
 		t.Fatalf("file search = %+v %v", named, err)
 	}
-	if _, _, err := tools.list(ctx, toolRequest(loose.ID), ListFilesInput{}); err == nil {
+	if _, _, err := projectTool(tools, listFilesTool, tools.list)(ctx, toolRequest(loose.ID), ListFilesInput{}); err == nil {
 		t.Fatal("listed files for a chat outside any project")
 	}
 }
@@ -161,11 +161,14 @@ type cloudFiles struct {
 	session storage.Session
 	bound   bool
 	call    json.RawMessage
+	legacy  bool
+	reads   int
 }
 
 func (c *cloudFiles) CallMCP(_ context.Context, session storage.Session, body json.RawMessage, bindThread bool) (json.RawMessage, int, error) {
 	c.session, c.bound, c.call = session, bindThread, body
 	var call struct {
+		Method string `json:"method"`
 		Params struct {
 			Name string `json:"name"`
 		} `json:"params"`
@@ -173,11 +176,19 @@ func (c *cloudFiles) CallMCP(_ context.Context, session storage.Session, body js
 	if err := json.Unmarshal(body, &call); err != nil {
 		return nil, 0, err
 	}
+	if call.Method == "tools/list" {
+		tools := `[{"name":"list_projects"}]`
+		if c.legacy {
+			tools = `[{"name":"read_project_file"}]`
+		}
+		return json.RawMessage(`{"jsonrpc":"2.0","id":1,"result":{"tools":` + tools + `}}`), http.StatusOK, nil
+	}
 	var result string
 	switch call.Params.Name {
 	case listProjectsTool:
 		result = `{"projects":[{"id":"space-1","name":"Pumps"}]}`
 	case readFileTool:
+		c.reads++
 		result = `{"path":"brief.md","content":"Cloud brief","size_bytes":11}`
 	case canvasTool:
 		result = `{"ok":true,"space_id":"space-1","title":"Pumps","summary":"","revision":4,"updated_at":"2026-12-01T10:00:00Z"}`
@@ -202,15 +213,24 @@ func TestProjectFileToolsReadCloudProjectsFromCloud(t *testing.T) {
 	cloud := &cloudFiles{}
 	tools := &MCPTools{Projects: New(runtimefiles.New(root), store, sessionevents.New()), Sessions: store, Cloud: cloud}
 	ctx, req := t.Context(), toolRequest(runner.ID)
-	_, projects, err := tools.listProjects(ctx, req, struct{}{})
+	_, projects, err := projectTool(tools, listProjectsTool, tools.listProjects)(ctx, req, struct{}{})
 	if err != nil || !slices.Equal(projects.Projects, []projectRef{{ID: "space-1", Name: "Pumps"}}) {
 		t.Fatalf("cloud project list = %+v, %v", projects, err)
 	}
-	_, out, err := tools.read(ctx, req, ReadFileInput{Path: "brief.md", Project: "Pumps"})
+	_, out, err := projectTool(tools, readFileTool, tools.read)(ctx, req, ReadFileInput{Path: "brief.md", projectSelection: projectSelection{Project: "Pumps"}})
 	if err != nil || out.Content != "Cloud brief" || out.SizeBytes != 11 || out.NextOffset != nil || cloud.session.WorkspaceID != "ws-cloud" || !cloud.bound || !strings.Contains(string(cloud.call), `"project":"Pumps"`) {
 		t.Fatalf("cloud read = %+v %v via %+v", out, err, cloud)
 	}
-	_, canvas, err := tools.updateCanvas(context.Background(), toolRequest(runner.ID), CanvasUpdate{HTML: "<p>ok</p>", Title: "Pumps"})
+	cloud.legacy = true
+	_, _, err = projectTool(tools, readFileTool, tools.read)(ctx, req, ReadFileInput{Path: "brief.md", projectSelection: projectSelection{Project: "Pumps"}})
+	if err == nil || !strings.Contains(err.Error(), "does not support explicit project selection") || cloud.reads != 1 {
+		t.Fatalf("legacy Cloud explicit read = %v, backend reads = %d", err, cloud.reads)
+	}
+	_, out, err = projectTool(tools, readFileTool, tools.read)(ctx, req, ReadFileInput{Path: "brief.md"})
+	if err != nil || out.Content != "Cloud brief" || cloud.reads != 2 {
+		t.Fatalf("legacy Cloud default read = %+v, %v", out, err)
+	}
+	_, canvas, err := projectTool(tools, canvasTool, tools.updateCanvas)(context.Background(), toolRequest(runner.ID), CanvasUpdate{HTML: "<p>ok</p>", Title: "Pumps"})
 	if err != nil || canvas.Revision != 4 || canvas.SpaceID != "space-1" || cloud.session.ID != runner.ID {
 		t.Fatalf("cloud canvas = %+v %v via %s", canvas, err, cloud.session.ID)
 	}
@@ -255,22 +275,22 @@ func TestStatusCanvasToolWritesTheProjectTheChatWorksIn(t *testing.T) {
 	loose := thread(storage.CreateSession{})
 	tools := &MCPTools{Projects: service, Sessions: store}
 
-	_, first, err := tools.updateCanvas(ctx, toolRequest(bot.ID), CanvasUpdate{HTML: "<p>coordinating</p>", Summary: "Two pumps quoted"})
+	_, first, err := projectTool(tools, canvasTool, tools.updateCanvas)(ctx, toolRequest(bot.ID), CanvasUpdate{HTML: "<p>coordinating</p>", Summary: "Two pumps quoted"})
 	if err != nil || !first.OK || first.SpaceID != project.ID || first.Revision != 1 || first.Summary != "Two pumps quoted" {
 		t.Fatalf("coordinator canvas = %+v, %v", first, err)
 	}
 	stale := int64(0)
-	if _, _, err := tools.updateCanvas(ctx, toolRequest(worker.ID), CanvasUpdate{HTML: "<p>late</p>", ExpectedRevision: &stale}); err == nil || err.Error() != "version conflict" {
+	if _, _, err := projectTool(tools, canvasTool, tools.updateCanvas)(ctx, toolRequest(worker.ID), CanvasUpdate{HTML: "<p>late</p>", ExpectedRevision: &stale}); err == nil || err.Error() != "version conflict" {
 		t.Fatalf("stale worker canvas = %v", err)
 	}
-	_, second, err := tools.updateCanvas(ctx, toolRequest(worker.ID), CanvasUpdate{HTML: "<p>worker</p>", ExpectedRevision: &first.Revision})
+	_, second, err := projectTool(tools, canvasTool, tools.updateCanvas)(ctx, toolRequest(worker.ID), CanvasUpdate{HTML: "<p>worker</p>", ExpectedRevision: &first.Revision})
 	if err != nil || second.Revision != 2 {
 		t.Fatalf("worker canvas = %+v, %v", second, err)
 	}
 	if canvas, err := service.Canvas(project.ID); err != nil || canvas.HTML != "<p>worker</p>" {
 		t.Fatalf("stored canvas = %+v, %v", canvas, err)
 	}
-	if _, _, err := tools.updateCanvas(ctx, toolRequest(loose.ID), CanvasUpdate{HTML: "<p/>"}); err == nil || err.Error() != "this chat is not in a project" {
+	if _, _, err := projectTool(tools, canvasTool, tools.updateCanvas)(ctx, toolRequest(loose.ID), CanvasUpdate{HTML: "<p/>"}); err == nil || err.Error() != "this chat is not in a project" {
 		t.Fatalf("loose chat canvas = %v", err)
 	}
 }

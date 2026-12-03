@@ -110,6 +110,11 @@ func ValidID(id string) bool {
 
 // List returns the projects that are archived, or the ones that are not.
 func (s *Service) List(archived bool) ([]Project, error) {
+	projects, err := s.all()
+	return slices.DeleteFunc(projects, func(p Project) bool { return p.Archived != archived }), err
+}
+
+func (s *Service) all() ([]Project, error) {
 	entries, err := os.ReadDir(s.root)
 	if errors.Is(err, fs.ErrNotExist) {
 		return []Project{}, nil
@@ -129,14 +134,41 @@ func (s *Service) List(archived bool) ([]Project, error) {
 		if err != nil {
 			return nil, err
 		}
-		if p.Archived == archived {
-			out = append(out, p)
-		}
+		out = append(out, p)
 	}
 	slices.SortFunc(out, func(a, b Project) int {
+		if a.Archived != b.Archived {
+			if a.Archived {
+				return 1
+			}
+			return -1
+		}
 		return cmp.Or(a.CreatedAt.Compare(b.CreatedAt), strings.Compare(a.ID, b.ID))
 	})
 	return out, nil
+}
+
+func (s *Service) resolveSelector(selector string) (string, error) {
+	if project, err := s.Get(selector); !errors.Is(err, ErrNotFound) {
+		return project.ID, err
+	}
+	projects, err := s.all()
+	if err != nil {
+		return "", err
+	}
+	var id string
+	for _, p := range projects {
+		if p.Name == selector {
+			if id != "" {
+				return "", errors.New("project name is ambiguous; use a project ID from list_projects")
+			}
+			id = p.ID
+		}
+	}
+	if id == "" {
+		return "", ErrNotFound
+	}
+	return id, nil
 }
 
 func (s *Service) Get(id string) (Project, error) {

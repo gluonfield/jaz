@@ -14,7 +14,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/wins/jaz/backend/internal/mcpsession"
 	"github.com/wins/jaz/backend/internal/storage"
 )
 
@@ -66,11 +65,19 @@ type listProjectsOutput struct {
 	Projects []projectRef `json:"projects"`
 }
 
-type ListFilesInput struct {
+type projectSelection struct {
 	Project string `json:"project,omitempty"`
-	Path    string `json:"path,omitempty"`
-	Offset  int    `json:"offset,omitempty"`
-	Limit   int    `json:"limit,omitempty"`
+}
+
+func (s projectSelection) explicitProject() bool {
+	return strings.TrimSpace(s.Project) != ""
+}
+
+type ListFilesInput struct {
+	projectSelection
+	Path   string `json:"path,omitempty"`
+	Offset int    `json:"offset,omitempty"`
+	Limit  int    `json:"limit,omitempty"`
 }
 
 type ListFilesOutput struct {
@@ -80,10 +87,10 @@ type ListFilesOutput struct {
 }
 
 type ReadFileInput struct {
-	Project string `json:"project,omitempty"`
-	Path    string `json:"path"`
-	Offset  int64  `json:"offset,omitempty"`
-	Limit   int    `json:"limit,omitempty"`
+	projectSelection
+	Path   string `json:"path"`
+	Offset int64  `json:"offset,omitempty"`
+	Limit  int    `json:"limit,omitempty"`
 }
 
 type ReadFileOutput struct {
@@ -94,10 +101,10 @@ type ReadFileOutput struct {
 }
 
 type SearchFilesInput struct {
-	Project string `json:"project,omitempty"`
-	Query   string `json:"query"`
-	Path    string `json:"path,omitempty"`
-	Limit   int    `json:"limit,omitempty"`
+	projectSelection
+	Query string `json:"query"`
+	Path  string `json:"path,omitempty"`
+	Limit int    `json:"limit,omitempty"`
 }
 
 type SearchMatch struct {
@@ -112,12 +119,12 @@ type SearchFilesOutput struct {
 }
 
 func (t *MCPTools) AddTo(server *mcp.Server) {
-	mcp.AddTool(server, &mcp.Tool{
+	addProjectTool(server, &mcp.Tool{
 		Name:        listProjectsTool,
 		Description: "List accessible projects with their IDs and names.",
 		InputSchema: json.RawMessage(`{"type":"object","additionalProperties":false}`),
-	}, t.listProjects)
-	mcp.AddTool(server, &mcp.Tool{
+	}, t, t.listProjects)
+	addProjectTool(server, &mcp.Tool{
 		Name:        listFilesTool,
 		Description: "List files and subdirectories in a folder of a project, without starting a sandbox.",
 		InputSchema: json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{
@@ -126,8 +133,8 @@ func (t *MCPTools) AddTo(server *mcp.Server) {
 			"offset":{"type":"integer","minimum":0,"description":"Offset from a previous result's next_offset."},
 			"limit":{"type":"integer","minimum":1,"description":"Maximum entries to return, up to 100."}
 		}}`),
-	}, t.list)
-	mcp.AddTool(server, &mcp.Tool{
+	}, t, t.list)
+	addProjectTool(server, &mcp.Tool{
 		Name:        readFileTool,
 		Description: "Read UTF-8 text from a file in a project, without starting a sandbox.",
 		InputSchema: json.RawMessage(`{"type":"object","required":["path"],"additionalProperties":false,"properties":{
@@ -136,8 +143,8 @@ func (t *MCPTools) AddTo(server *mcp.Server) {
 			"offset":{"type":"integer","minimum":0,"description":"Byte offset, normally next_offset from a previous result."},
 			"limit":{"type":"integer","minimum":1,"description":"Maximum bytes to read, up to 64 KiB."}
 		}}`),
-	}, t.read)
-	mcp.AddTool(server, &mcp.Tool{
+	}, t, t.read)
+	addProjectTool(server, &mcp.Tool{
 		Name:        searchFilesTool,
 		Description: "Find paths and matching lines of UTF-8 text in a project, without starting a sandbox. Use a narrower path if results are truncated.",
 		InputSchema: json.RawMessage(`{"type":"object","required":["query"],"additionalProperties":false,"properties":{
@@ -146,8 +153,8 @@ func (t *MCPTools) AddTo(server *mcp.Server) {
 			"path":{"type":"string","description":"Project-relative directory or file to search. Omit to search the project."},
 			"limit":{"type":"integer","minimum":1,"description":"Maximum matches to return, up to 50."}
 		}}`),
-	}, t.search)
-	mcp.AddTool(server, &mcp.Tool{
+	}, t, t.search)
+	addProjectTool(server, &mcp.Tool{
 		Name:        canvasTool,
 		Description: "Update the live Project Status Canvas rendered in the project overview right-hand panel. Pass a self-contained HTML fragment or document (up to 200 KiB) summarizing project status, threads, deliverables, and next actions.",
 		InputSchema: json.RawMessage(`{"type":"object","required":["html"],"additionalProperties":false,"properties":{
@@ -156,68 +163,29 @@ func (t *MCPTools) AddTo(server *mcp.Server) {
 			"summary":{"type":"string","description":"Optional concise summary or recap line."},
 			"expected_revision":{"type":"integer","minimum":0,"description":"Optional optimistic-concurrency revision from a previous overview read or canvas update."}
 		}}`),
-	}, t.updateCanvas)
+	}, t, t.updateCanvas)
 }
 
-func (t *MCPTools) session(req *mcp.CallToolRequest) (storage.Session, error) {
-	session, err := t.Sessions.LoadSession(mcpsession.SessionID(req))
-	if err != nil {
-		return storage.Session{}, errors.New("project tools are available inside a Jaz chat")
-	}
-	return session, nil
-}
-
-func (t *MCPTools) listProjects(ctx context.Context, req *mcp.CallToolRequest, in struct{}) (*mcp.CallToolResult, listProjectsOutput, error) {
-	session, err := t.session(req)
-	if err != nil {
-		return nil, listProjectsOutput{}, err
-	}
-	if cloudSession(session) {
-		out, err := callCloudProjectTool[listProjectsOutput](ctx, t.Cloud, session, listProjectsTool, in)
-		return nil, out, err
-	}
+func (t *MCPTools) listProjects(_ context.Context, _ storage.Session, _ struct{}) (listProjectsOutput, error) {
 	projects, err := t.Projects.listRefs()
-	return nil, listProjectsOutput{Projects: projects}, err
+	return listProjectsOutput{Projects: projects}, err
 }
 
 func (s *Service) listRefs() ([]projectRef, error) {
-	out := []projectRef{}
-	for _, archived := range []bool{false, true} {
-		projects, err := s.List(archived)
-		if err != nil {
-			return nil, err
-		}
-		for _, project := range projects {
-			out = append(out, projectRef{ID: project.ID, Name: project.Name, Archived: project.Archived})
-		}
+	projects, err := s.all()
+	if err != nil {
+		return nil, err
+	}
+	out := make([]projectRef, 0, len(projects))
+	for _, project := range projects {
+		out = append(out, projectRef{ID: project.ID, Name: project.Name, Archived: project.Archived})
 	}
 	return out, nil
 }
 
 func (t *MCPTools) project(session storage.Session, selector string) (string, error) {
 	if selector != "" {
-		projects, err := t.Projects.listRefs()
-		if err != nil {
-			return "", err
-		}
-		var id string
-		var matches int
-		for _, project := range projects {
-			if project.ID == selector {
-				return project.ID, nil
-			}
-			if project.Name == selector {
-				id = project.ID
-				matches++
-			}
-		}
-		if matches > 1 {
-			return "", errors.New("project name is ambiguous; use a project ID from list_projects")
-		}
-		if matches == 0 {
-			return "", ErrNotFound
-		}
-		return id, nil
+		return t.Projects.resolveSelector(selector)
 	}
 	if session.SpaceID == "" && session.ParentID != "" {
 		if parent, err := t.Sessions.LoadSession(session.ParentID); err == nil && parent.SpaceID != "" && !cloudSession(parent) {
@@ -231,22 +199,14 @@ func (t *MCPTools) project(session storage.Session, selector string) (string, er
 	return id, err
 }
 
-func (t *MCPTools) list(ctx context.Context, req *mcp.CallToolRequest, in ListFilesInput) (*mcp.CallToolResult, ListFilesOutput, error) {
-	session, err := t.session(req)
-	if err != nil {
-		return nil, ListFilesOutput{}, err
-	}
-	if cloudSession(session) {
-		out, err := callCloudProjectTool[ListFilesOutput](ctx, t.Cloud, session, listFilesTool, in)
-		return nil, out, err
-	}
+func (t *MCPTools) list(_ context.Context, session storage.Session, in ListFilesInput) (ListFilesOutput, error) {
 	src, rel, err := t.source(session, in.Project, in.Path)
 	if err != nil {
-		return nil, ListFilesOutput{}, err
+		return ListFilesOutput{}, err
 	}
-	nodes, err := src.list(ctx, rel)
+	nodes, err := src.list(rel)
 	if err != nil {
-		return nil, ListFilesOutput{}, err
+		return ListFilesOutput{}, err
 	}
 	start := min(in.Offset, len(nodes))
 	end := min(len(nodes), start+toolLimit(in.Limit, listLimit))
@@ -254,57 +214,41 @@ func (t *MCPTools) list(ctx context.Context, req *mcp.CallToolRequest, in ListFi
 	if end < len(nodes) {
 		out.NextOffset = end
 	}
-	return nil, out, nil
+	return out, nil
 }
 
-func (t *MCPTools) read(ctx context.Context, req *mcp.CallToolRequest, in ReadFileInput) (*mcp.CallToolResult, ReadFileOutput, error) {
-	session, err := t.session(req)
-	if err != nil {
-		return nil, ReadFileOutput{}, err
-	}
-	if cloudSession(session) {
-		out, err := callCloudProjectTool[ReadFileOutput](ctx, t.Cloud, session, readFileTool, in)
-		return nil, out, err
-	}
+func (t *MCPTools) read(_ context.Context, session storage.Session, in ReadFileInput) (ReadFileOutput, error) {
 	src, rel, err := t.source(session, in.Project, in.Path)
 	if err != nil {
-		return nil, ReadFileOutput{}, err
+		return ReadFileOutput{}, err
 	}
 	limit := toolLimit(in.Limit, readLimit)
-	data, size, err := src.read(ctx, rel, in.Offset, int64(limit+utf8.UTFMax-1))
+	data, size, err := src.read(rel, in.Offset, int64(limit+utf8.UTFMax-1))
 	if err != nil {
-		return nil, ReadFileOutput{}, err
+		return ReadFileOutput{}, err
 	}
 	end := min(limit, len(data))
 	for end < len(data) && !utf8.RuneStart(data[end]) {
 		end++
 	}
 	if !isText(data[:end]) {
-		return nil, ReadFileOutput{}, ErrNotText
+		return ReadFileOutput{}, ErrNotText
 	}
 	out := ReadFileOutput{Path: rel, Content: string(data[:end]), SizeBytes: size}
 	if next := in.Offset + int64(end); next < size {
 		out.NextOffset = &next
 	}
-	return nil, out, nil
+	return out, nil
 }
 
-func (t *MCPTools) search(ctx context.Context, req *mcp.CallToolRequest, in SearchFilesInput) (*mcp.CallToolResult, SearchFilesOutput, error) {
-	session, err := t.session(req)
-	if err != nil {
-		return nil, SearchFilesOutput{}, err
-	}
-	if cloudSession(session) {
-		out, err := callCloudProjectTool[SearchFilesOutput](ctx, t.Cloud, session, searchFilesTool, in)
-		return nil, out, err
-	}
+func (t *MCPTools) search(ctx context.Context, session storage.Session, in SearchFilesInput) (SearchFilesOutput, error) {
 	query := strings.TrimSpace(in.Query)
 	if query == "" || len(query) > 256 || !utf8.ValidString(query) {
-		return nil, SearchFilesOutput{}, errors.New("query must be 1 to 256 bytes of UTF-8 text")
+		return SearchFilesOutput{}, errors.New("query must be 1 to 256 bytes of UTF-8 text")
 	}
 	src, rel, err := t.source(session, in.Project, in.Path)
 	if err != nil {
-		return nil, SearchFilesOutput{}, err
+		return SearchFilesOutput{}, err
 	}
 	s := textSearch{
 		src:     src,
@@ -314,7 +258,7 @@ func (t *MCPTools) search(ctx context.Context, req *mcp.CallToolRequest, in Sear
 		result:  SearchFilesOutput{Matches: []SearchMatch{}},
 	}
 	out, err := s.run(ctx, rel)
-	return nil, out, err
+	return out, err
 }
 
 type textSearch struct {
@@ -328,12 +272,15 @@ type textSearch struct {
 // run scans a bounded number of entries and bytes under rel; the agent can
 // narrow the path or read the rest of a large file.
 func (s *textSearch) run(ctx context.Context, rel string) (SearchFilesOutput, error) {
-	root, err := s.src.stat(ctx, rel)
+	root, err := s.src.stat(rel)
 	if err != nil {
 		return SearchFilesOutput{}, err
 	}
 	pending := []Node{root}
 	for visited := 0; len(pending) > 0; visited++ {
+		if err := ctx.Err(); err != nil {
+			return SearchFilesOutput{}, err
+		}
 		if visited == searchEntries || len(s.result.Matches) == s.limit {
 			s.result.Truncated = true
 			break
@@ -341,7 +288,7 @@ func (s *textSearch) run(ctx context.Context, rel string) (SearchFilesOutput, er
 		node := pending[0]
 		pending = pending[1:]
 		if node.Kind == "dir" {
-			children, err := s.src.list(ctx, node.Path)
+			children, err := s.src.list(node.Path)
 			if err != nil {
 				return SearchFilesOutput{}, err
 			}
@@ -350,14 +297,14 @@ func (s *textSearch) run(ctx context.Context, rel string) (SearchFilesOutput, er
 			pending = append(pending, children[:min(remaining, len(children))]...)
 			continue
 		}
-		if err := s.file(ctx, node); err != nil {
+		if err := s.file(node); err != nil {
 			return SearchFilesOutput{}, err
 		}
 	}
 	return s.result, nil
 }
 
-func (s *textSearch) file(ctx context.Context, node Node) error {
+func (s *textSearch) file(node Node) error {
 	if s.pattern.MatchString(node.Path) {
 		s.result.Matches = append(s.result.Matches, SearchMatch{Path: node.Path})
 	}
@@ -368,7 +315,7 @@ func (s *textSearch) file(ctx context.Context, node Node) error {
 		s.result.Truncated = true
 		return nil
 	}
-	data, total, err := s.src.read(ctx, node.Path, 0, int64(min(s.bytes, searchFileBytes)))
+	data, total, err := s.src.read(node.Path, 0, int64(min(s.bytes, searchFileBytes)))
 	if err != nil {
 		return err
 	}
@@ -402,12 +349,25 @@ func (s *textSearch) file(ctx context.Context, node Node) error {
 }
 
 type fileSource struct {
-	list func(ctx context.Context, rel string) ([]Node, error)
-	read func(ctx context.Context, rel string, offset, limit int64) ([]byte, int64, error)
+	projects *Service
+	id       string
 }
 
-// stat finds rel in its parent's listing, which both Local and Cloud serve.
-func (src fileSource) stat(ctx context.Context, rel string) (Node, error) {
+func (src fileSource) list(rel string) ([]Node, error) {
+	return src.projects.ListFiles(src.id, rel)
+}
+
+func (src fileSource) read(rel string, offset, limit int64) ([]byte, int64, error) {
+	file, node, err := src.projects.OpenFile(src.id, rel)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer file.Close()
+	data, err := io.ReadAll(io.NewSectionReader(file, offset, limit))
+	return data, node.SizeBytes, err
+}
+
+func (src fileSource) stat(rel string) (Node, error) {
 	if rel == "" {
 		return Node{Kind: "dir"}, nil
 	}
@@ -415,7 +375,7 @@ func (src fileSource) stat(ctx context.Context, rel string) (Node, error) {
 	if parent == "." {
 		parent = ""
 	}
-	nodes, err := src.list(ctx, parent)
+	nodes, err := src.list(parent)
 	if err != nil {
 		return Node{}, err
 	}
@@ -436,20 +396,7 @@ func (t *MCPTools) source(session storage.Session, selector, rel string) (fileSo
 	if err != nil {
 		return fileSource{}, "", err
 	}
-	return fileSource{
-		list: func(_ context.Context, rel string) ([]Node, error) {
-			return t.Projects.ListFiles(id, rel)
-		},
-		read: func(_ context.Context, rel string, offset, limit int64) ([]byte, int64, error) {
-			file, node, err := t.Projects.OpenFile(id, rel)
-			if err != nil {
-				return nil, 0, err
-			}
-			defer file.Close()
-			data, err := io.ReadAll(io.NewSectionReader(file, offset, limit))
-			return data, node.SizeBytes, err
-		},
-	}, clean, nil
+	return fileSource{projects: t.Projects, id: id}, clean, nil
 }
 
 func toolLimit(requested, maximum int) int {
