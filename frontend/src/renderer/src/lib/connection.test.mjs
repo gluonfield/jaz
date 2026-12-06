@@ -15,7 +15,14 @@ const bundle = await build({
       builder.onResolve({ filter: /^connection-fixture$/ }, () => ({ path: 'entry', namespace: 'fixture' }))
       builder.onResolve({ filter: /^\//, namespace: 'fixture' }, (args) => ({ path: args.path, namespace: 'file' }))
       builder.onLoad({ filter: /.*/, namespace: 'fixture' }, () => ({
-        contents: `export * from ${JSON.stringify(new URL('./connection.ts', import.meta.url).pathname)}\nexport * from ${JSON.stringify(new URL('./api/client.ts', import.meta.url).pathname)}\nexport * from ${JSON.stringify(new URL('./api/cloudAuth.ts', import.meta.url).pathname)}\nexport { DesktopNotifications } from ${JSON.stringify(new URL('../components/notifications/DesktopNotifications.tsx', import.meta.url).pathname)}\nexport { currentCloudAccount, signOutCloudAccount, switchWorkspace } from ${JSON.stringify(new URL('./cloudAccount.ts', import.meta.url).pathname)}\nexport { useIsCloudOnly } from ${JSON.stringify(new URL('./cloudSession.ts', import.meta.url).pathname)}`,
+        contents: [
+          `export * from ${JSON.stringify(new URL('./connection.ts', import.meta.url).pathname)}`,
+          `export * from ${JSON.stringify(new URL('./api/client.ts', import.meta.url).pathname)}`,
+          `export * from ${JSON.stringify(new URL('./api/cloudAuth.ts', import.meta.url).pathname)}`,
+          `export { DesktopNotifications } from ${JSON.stringify(new URL('../components/notifications/DesktopNotifications.tsx', import.meta.url).pathname)}`,
+          `export { currentCloudAccount, signOutCloudAccount, switchWorkspace, waitForWorkspaceSelection } from ${JSON.stringify(new URL('./cloudAccount.ts', import.meta.url).pathname)}`,
+          `export { useIsCloudOnly } from ${JSON.stringify(new URL('./cloudSession.ts', import.meta.url).pathname)}`,
+        ].join('\n'),
         loader: 'ts',
       }))
     },
@@ -274,6 +281,8 @@ test('self-hosted web switches workspaces and signs out after the backend confir
           expect(JSON.parse(init.body)).toEqual({ workspace_id: workspace.id })
           disconnectRequests += 1
           return disconnectRequests === 1 ? Response.json({ error: 'Disconnect failed' }, { status: 500 }) : disconnect.promise
+        case '/v1/acp/agents':
+          return Response.json([])
         default:
           throw new Error(`Unexpected request ${url}`)
       }
@@ -288,11 +297,15 @@ test('self-hosted web switches workspaces and signs out after the backend confir
   const active = connection.currentCloudAccount()
   await expect(connection.signOutCloudAccount(workspace.id)).rejects.toThrow('Disconnect failed')
   expect(connection.currentCloudAccount()).toBe(active)
+  expect((await connection.apiFetch('/v1/acp/agents')).ok).toBe(true)
   const signingOut = connection.signOutCloudAccount(workspace.id)
+  const nextAgents = connection.waitForWorkspaceSelection().then(() => connection.apiFetch('/v1/acp/agents'))
   expect(disconnectRequests).toBe(2)
   expect(connection.currentCloudAccount()).toBe(active)
+  await expect(connection.apiFetch('/v1/acp/agents')).rejects.toHaveProperty('name', 'AbortError')
   disconnect.resolve(status('local', []))
   await signingOut
+  expect((await nextAgents).ok).toBe(true)
   expect(connection.currentCloudAccount()).toMatchObject({ activeWorkspaceId: 'local', workspaces: [] })
 })
 

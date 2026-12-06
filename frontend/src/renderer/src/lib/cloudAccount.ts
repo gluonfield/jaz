@@ -84,7 +84,6 @@ const EMPTY_STATE: CloudAccountState = {
 }
 
 let state: CloudAccountState = { ...EMPTY_STATE }
-let attemptSeq = 0
 let activeController: AbortController | null = null
 const listeners = new Set<() => void>()
 
@@ -142,16 +141,11 @@ function refreshWorkspaceQueries(connected: boolean): void {
   }
 }
 
-function beginAttempt(): { seq: number; controller: AbortController } {
+function beginAttempt(): AbortController {
   activeController?.abort()
   const controller = new AbortController()
   activeController = controller
-  attemptSeq += 1
-  return { seq: attemptSeq, controller }
-}
-
-function isCurrent(seq: number, controller: AbortController): boolean {
-  return attemptSeq === seq && !controller.signal.aborted
+  return controller
 }
 
 function commitBackendStatus(
@@ -172,24 +166,23 @@ function commitBackendStatus(
 export function resetCloudAccountState(): void {
   activeController?.abort()
   activeController = null
-  attemptSeq += 1
   setState({ ...EMPTY_STATE })
 }
 
 export async function refreshCloudAccountStatus(): Promise<void> {
   if (isCloudApiSession() || !apiBaseUrl()) return
-  const { seq, controller } = beginAttempt()
+  const controller = beginAttempt()
   try {
     const res = await get<BackendCloudStatus>('/v1/cloud/status', { signal: controller.signal, scope: 'session' })
-    if (!isCurrent(seq, controller)) return
+    if (controller.signal.aborted) return
     commitBackendStatus(res, 'load')
     // A stored workspace is as old as its last sync, which brings its role and
     // capabilities up to date.
     if (!res.connected) return
     const synced = await post<BackendCloudStatus>('/v1/cloud/sync', undefined, controller.signal, 'session').catch(() => null)
-    if (synced && isCurrent(seq, controller)) commitBackendStatus(synced, 'load')
+    if (synced && !controller.signal.aborted) commitBackendStatus(synced, 'load')
   } catch {
-    if (!isCurrent(seq, controller)) return
+    if (controller.signal.aborted) return
     setState({ loaded: true })
   }
 }
@@ -242,7 +235,7 @@ export async function completeAttachedOidcCallback(
   }
 
   const wasConnected = state.status === 'connected'
-  const { seq, controller } = beginAttempt()
+  const controller = beginAttempt()
   setState(wasConnected ? { error: null } : { status: 'checking', url: validated.server, error: null })
   try {
     const res = await post<BackendCloudStatus>(
@@ -255,11 +248,11 @@ export async function completeAttachedOidcCallback(
       controller.signal,
       'session',
     )
-    if (!isCurrent(seq, controller)) return null
+    if (controller.signal.aborted) return null
     commitBackendStatus(res, 'sign-in')
     return null
   } catch (error) {
-    if (!isCurrent(seq, controller)) return null
+    if (controller.signal.aborted) return null
     const message = error instanceof Error ? error.message : 'Jaz Cloud sign-in failed'
     setState({
       ...(wasConnected ? {} : { status: 'disconnected' }),
@@ -269,54 +262,60 @@ export async function completeAttachedOidcCallback(
   }
 }
 
-let workspaceSwitch: Promise<string | null> | undefined
+let workspaceSelection: Promise<void> | undefined
 
 export async function waitForWorkspaceSelection(): Promise<void> {
-  while (workspaceSwitch) await workspaceSwitch
+  while (workspaceSelection) await workspaceSelection.catch(() => {})
 }
 
-export function switchWorkspace(workspaceId: string): Promise<string | null> {
-  const switching = performWorkspaceSwitch(workspaceId)
-  workspaceSwitch = switching
-  return switching.finally(() => {
-    if (workspaceSwitch === switching) workspaceSwitch = undefined
+function changeWorkspace(action: 'switch' | 'disconnect', workspaceId?: string) {
+  const { signal } = beginAttempt()
+  const changesSelection = action === 'switch' || !workspaceId || workspaceId === state.activeWorkspaceId
+  const resume = changesSelection ? suspendWorkspaceRequests() : undefined
+  const pending = post<BackendCloudStatus>(
+    `/v1/cloud/${action}`,
+    workspaceId ? { workspace_id: workspaceId } : undefined,
+    signal,
+    'session',
+  ).finally(resume).then((res) => {
+    signal.throwIfAborted()
+    commitBackendStatus(res, action === 'switch' ? 'refresh' : 'sign-out')
+  }).catch((error: unknown) => {
+    if (changesSelection && !signal.aborted) refreshWorkspaceQueries(state.status === 'connected')
+    throw error
   })
+  if (changesSelection) workspaceSelection = pending
+  const request = pending.finally(() => {
+    if (workspaceSelection === pending) workspaceSelection = undefined
+  })
+  return { request, signal }
 }
 
-async function performWorkspaceSwitch(workspaceId: string): Promise<string | null> {
+export async function switchWorkspace(workspaceId: string): Promise<string | null> {
   if (isCloudApiSession() || !apiBaseUrl()) {
     return 'Workspace switching is unavailable in this session'
   }
-  const { seq, controller } = beginAttempt()
-  const resume = suspendWorkspaceRequests()
+  const { request, signal } = changeWorkspace('switch', workspaceId)
   try {
-    const res = await post<BackendCloudStatus>(
-      '/v1/cloud/switch',
-      { workspace_id: workspaceId },
-      controller.signal,
-      'session',
-    ).finally(resume)
-    if (!isCurrent(seq, controller)) return null
-    commitBackendStatus(res, 'refresh')
+    await request
     return null
   } catch (error) {
-    if (!isCurrent(seq, controller)) return null
+    if (signal.aborted) return null
     const message = error instanceof Error ? error.message : 'Could not switch workspace'
     setState({ error: message })
-    refreshWorkspaceQueries(state.status === 'connected')
     return message
   }
 }
 
 export async function syncCloudAccount(): Promise<string | null> {
-  const { seq, controller } = beginAttempt()
+  const controller = beginAttempt()
   try {
     const res = await post<BackendCloudStatus>('/v1/cloud/sync', undefined, controller.signal, 'session')
-    if (!isCurrent(seq, controller)) return null
+    if (controller.signal.aborted) return null
     commitBackendStatus(res, 'refresh')
     return null
   } catch (error) {
-    if (!isCurrent(seq, controller)) return null
+    if (controller.signal.aborted) return null
     const message = error instanceof Error ? error.message : 'Cloud sync failed'
     if (error instanceof ApiError && error.status === 401) {
       await refreshCloudAccountStatus()
@@ -331,13 +330,5 @@ export async function signOutCloudAccount(workspaceId?: string): Promise<void> {
   if (isCloudApiSession() || !apiBaseUrl()) {
     throw new Error('Workspace sign-out is unavailable in this session')
   }
-  const { controller } = beginAttempt()
-  const res = await post<BackendCloudStatus>(
-    '/v1/cloud/disconnect',
-    workspaceId ? { workspace_id: workspaceId } : undefined,
-    controller.signal,
-    'session',
-  )
-  controller.signal.throwIfAborted()
-  commitBackendStatus(res, 'sign-out')
+  await changeWorkspace('disconnect', workspaceId).request
 }
