@@ -18,6 +18,20 @@ func (q *Queries) DeleteCloudAccount(ctx context.Context, id string) error {
 	return err
 }
 
+const deleteCloudHistoryPages = `-- name: DeleteCloudHistoryPages :exec
+DELETE FROM cloud_history_pages WHERE account_id = ? AND thread_id = ?
+`
+
+type DeleteCloudHistoryPagesParams struct {
+	AccountID string `json:"account_id"`
+	ThreadID  string `json:"thread_id"`
+}
+
+func (q *Queries) DeleteCloudHistoryPages(ctx context.Context, arg DeleteCloudHistoryPagesParams) error {
+	_, err := q.db.ExecContext(ctx, deleteCloudHistoryPages, arg.AccountID, arg.ThreadID)
+	return err
+}
+
 const deleteCloudInstructionsByAccount = `-- name: DeleteCloudInstructionsByAccount :exec
 DELETE FROM cloud_instructions WHERE account_id = ?1
 `
@@ -315,6 +329,53 @@ func (q *Queries) ListCloudAccounts(ctx context.Context) ([]CloudAccount, error)
 	return items, nil
 }
 
+const listCloudHistoryPages = `-- name: ListCloudHistoryPages :many
+SELECT after_seq, replay_cursor, history_revision, body
+FROM cloud_history_pages
+WHERE account_id = ? AND thread_id = ?
+ORDER BY after_seq
+`
+
+type ListCloudHistoryPagesParams struct {
+	AccountID string `json:"account_id"`
+	ThreadID  string `json:"thread_id"`
+}
+
+type ListCloudHistoryPagesRow struct {
+	AfterSeq        int64  `json:"after_seq"`
+	ReplayCursor    int64  `json:"replay_cursor"`
+	HistoryRevision int64  `json:"history_revision"`
+	Body            []byte `json:"body"`
+}
+
+func (q *Queries) ListCloudHistoryPages(ctx context.Context, arg ListCloudHistoryPagesParams) ([]ListCloudHistoryPagesRow, error) {
+	rows, err := q.db.QueryContext(ctx, listCloudHistoryPages, arg.AccountID, arg.ThreadID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListCloudHistoryPagesRow{}
+	for rows.Next() {
+		var i ListCloudHistoryPagesRow
+		if err := rows.Scan(
+			&i.AfterSeq,
+			&i.ReplayCursor,
+			&i.HistoryRevision,
+			&i.Body,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listCloudSpaces = `-- name: ListCloudSpaces :many
 SELECT account_id, id, org_id, name, created_by, created_at_ms, updated_at_ms, view_json
 FROM cloud_spaces
@@ -499,6 +560,82 @@ func (q *Queries) MaxCloudUsageEventID(ctx context.Context, accountID string) (i
 	var max_id interface{}
 	err := row.Scan(&max_id)
 	return max_id, err
+}
+
+const pruneCloudHistoryPages = `-- name: PruneCloudHistoryPages :exec
+DELETE FROM cloud_history_pages
+WHERE account_id = ?1 AND thread_id = ?2 AND after_seq >= 0
+  AND (history_revision < ?3 OR (
+    history_revision = ?3 AND (
+      after_seq < ?4 OR replay_cursor <= ?4
+    )
+  ))
+`
+
+type PruneCloudHistoryPagesParams struct {
+	AccountID       string `json:"account_id"`
+	ThreadID        string `json:"thread_id"`
+	HistoryRevision int64  `json:"history_revision"`
+	ReplayCursor    int64  `json:"replay_cursor"`
+}
+
+func (q *Queries) PruneCloudHistoryPages(ctx context.Context, arg PruneCloudHistoryPagesParams) error {
+	_, err := q.db.ExecContext(ctx, pruneCloudHistoryPages,
+		arg.AccountID,
+		arg.ThreadID,
+		arg.HistoryRevision,
+		arg.ReplayCursor,
+	)
+	return err
+}
+
+const saveCloudHistoryPage = `-- name: SaveCloudHistoryPage :exec
+INSERT INTO cloud_history_pages (account_id, thread_id, after_seq, replay_cursor, history_revision, body)
+SELECT ?1, ?2, ?3, ?4,
+       ?5, ?6
+WHERE ?3 < 0 OR (
+  EXISTS (
+    SELECT 1 FROM cloud_history_pages
+    WHERE account_id = ?1 AND thread_id = ?2
+      AND after_seq = -1 AND history_revision = ?5 AND replay_cursor <= ?3
+  ) AND (
+    SELECT count(*) < CAST(?7 AS INTEGER)
+       AND sum(length(p.body)) < CAST(?8 AS INTEGER)
+    FROM cloud_history_pages p WHERE p.account_id = ?1 AND p.thread_id = ?2
+  )
+)
+ON CONFLICT(account_id, thread_id, after_seq) DO UPDATE SET
+  replay_cursor = excluded.replay_cursor,
+  history_revision = excluded.history_revision,
+  body = excluded.body
+WHERE excluded.history_revision > cloud_history_pages.history_revision
+   OR (excluded.history_revision = cloud_history_pages.history_revision
+       AND excluded.replay_cursor >= cloud_history_pages.replay_cursor)
+`
+
+type SaveCloudHistoryPageParams struct {
+	AccountID       string `json:"account_id"`
+	ThreadID        string `json:"thread_id"`
+	AfterSeq        int64  `json:"after_seq"`
+	ReplayCursor    int64  `json:"replay_cursor"`
+	HistoryRevision int64  `json:"history_revision"`
+	Body            []byte `json:"body"`
+	MaxPages        int64  `json:"max_pages"`
+	MaxBytes        int64  `json:"max_bytes"`
+}
+
+func (q *Queries) SaveCloudHistoryPage(ctx context.Context, arg SaveCloudHistoryPageParams) error {
+	_, err := q.db.ExecContext(ctx, saveCloudHistoryPage,
+		arg.AccountID,
+		arg.ThreadID,
+		arg.AfterSeq,
+		arg.ReplayCursor,
+		arg.HistoryRevision,
+		arg.Body,
+		arg.MaxPages,
+		arg.MaxBytes,
+	)
+	return err
 }
 
 const updateCloudAccountSyncState = `-- name: UpdateCloudAccountSyncState :exec

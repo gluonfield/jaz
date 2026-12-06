@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import { botChat } from './bots'
 import { coalesceSessionEvents } from './sessionEvents'
-import { loadEarlierHistoryPages, mergeEarlierHistory, mergeLatestHistory, reconcileLiveHistory } from './sessionHistory'
+import { loadEarlierHistoryPages, mergeEarlierHistory, mergeHistoryDelta, mergeLatestHistory, reconcileLiveHistory } from './sessionHistory'
 
 const at = '2026-11-30T01:00:00Z'
 const bot = { id: 'bot', name: 'Bot' }
@@ -14,6 +14,24 @@ const event = (seq, type) => ({ seq, type, at, session_id: bot.id })
 const reply = (seq, text) => ({ ...event(seq, 'room_message'), room_message: { speaker: 'bot', text } })
 const message = { seq: 1, role: 'user', from_user: true, created_at: at, content: 'saved question' }
 const bubbles = (page, live = []) => botChat(page.messages, coalesceSessionEvents([...page.events, ...live]), bot, []).entries.map((entry) => entry.text)
+
+test('Cloud delta preserves earlier rows and replaces a resumed thought before applying the live suffix', () => {
+  const thought = (seq, text) => ({
+    ...event(seq, 'acp_thought'), projection_key: 'thought', projection_op: 'append', acp: { id: bot.id, thought: text },
+  })
+  const current = { ...history(1, 2, 1, [message], [thought(2, 'Review ')], true), session: { ...session, backend: 'cloud' } }
+  const reaction = { emoji: '👍', count: 1, reacted_by_me: false }
+  const delta = { ...current, replay_cursor: 4, oldest_seq: 3, has_earlier: false, messages: [],
+    events: [{ ...thought(3, 'Review finished'), projection_op: 'replace' }, { ...event(4, 'message_reactions_updated'), message_id: '1', reactions: [reaction] }],
+  }
+  const merged = mergeHistoryDelta(current, delta)
+  const live = reconcileLiveHistory([thought(3, 'finished'), thought(5, ' and saved')], merged)
+  const display = coalesceSessionEvents([...merged.events, ...live])
+  expect(display.map((item) => item.acp.thought)).toEqual(['Review finished and saved'])
+  expect(merged.messages).toEqual([{ ...message, reactions: [reaction] }])
+  expect(merged.oldest_seq).toBe(1)
+  expect(merged.has_earlier).toBe(true)
+})
 
 test('a private tool tail and new replay cursor cannot remove loaded bot chat', () => {
   const saved = reply(2, 'saved reply')

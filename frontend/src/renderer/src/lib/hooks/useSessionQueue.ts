@@ -1,9 +1,10 @@
 import { threadCapabilities } from '@/lib/api/canonicalThreads'
+import { isCloudApiSession } from '@/lib/api/client'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useRef } from 'react'
 import { useToast } from '@/components/ui/toast'
 import { mutateSessionQueue, sessionQueueQuery, type QueueMutation } from '@/lib/api/sessions'
-import type { Session, SessionMessages } from '@/lib/api/types'
+import type { QueuedMessage, Session, SessionMessages } from '@/lib/api/types'
 import { useQueueAppender } from '@/lib/hooks/useQueueAppender'
 import { keys } from '@/lib/query/keys'
 import { normalizeQueuedMessagesForDisplay } from '@/lib/sessionQueue'
@@ -12,12 +13,14 @@ import type { SendMessageHandler } from '@/lib/sendMessage'
 export function useSessionQueue({
   sessionId,
   session,
+  cloudQueue,
   acpState,
   streaming,
   onSend,
 }: {
   sessionId: string
   session?: Session
+  cloudQueue?: QueuedMessage[]
   acpState?: string
   streaming: boolean
   onSend: SendMessageHandler
@@ -27,8 +30,15 @@ export function useSessionQueue({
   const mutationChain = useRef<Promise<void>>(Promise.resolve())
   const isCloud = session?.backend === 'cloud'
   const canonical = Boolean(threadCapabilities(isCloud).queue_mutations)
-  const queue = useQuery({ ...sessionQueueQuery(sessionId), enabled: Boolean(session) && canonical })
-  const queuedPrompts = normalizeQueuedMessagesForDisplay((canonical ? queue.data : undefined) ?? session?.queued_messages ?? [])
+  const directCloud = isCloudApiSession()
+  const embeddedQueue = isCloud && cloudQueue !== undefined
+  const queue = useQuery({
+    ...sessionQueueQuery(sessionId, embeddedQueue),
+    enabled: Boolean(session) && canonical && !(embeddedQueue && directCloud),
+  })
+  const queuedPrompts = normalizeQueuedMessagesForDisplay(
+    (embeddedQueue && directCloud ? cloudQueue : queue.data) ?? cloudQueue ?? session?.queued_messages ?? [],
+  )
   const running = isSessionRunning({ session, acpState, streaming })
 
   useEffect(() => {
@@ -40,13 +50,20 @@ export function useSessionQueue({
       try {
         const updated = await mutateSessionQueue(sessionId, mutation, isCloud)
         if (updated.kind === 'canonical') {
-          if (updated.queue) queryClient.setQueryData(keys.sessionQueue(sessionId), updated.queue)
+          if (updated.queue && embeddedQueue && directCloud) {
+            queryClient.setQueryData<SessionMessages>(keys.sessionMessages(sessionId), (prev) =>
+              prev ? { ...prev, cloud_queue: updated.queue } : prev,
+            )
+          } else if (updated.queue) {
+            queryClient.setQueryData(keys.sessionQueue(sessionId), updated.queue)
+          }
         } else {
           queryClient.setQueryData<SessionMessages>(keys.sessionMessages(sessionId), (prev) =>
             prev ? { ...prev, session: { ...prev.session, ...updated.session } } : prev,
           )
         }
         void queryClient.invalidateQueries({ queryKey: keys.sessionQueue(sessionId) })
+        if (isCloud) void queryClient.invalidateQueries({ queryKey: keys.sessionMessages(sessionId) })
         queryClient.invalidateQueries({ queryKey: keys.sidebarSessions })
       } catch (error) {
         void queryClient.invalidateQueries({ queryKey: keys.sessionQueue(sessionId) })
@@ -57,7 +74,7 @@ export function useSessionQueue({
     const next = mutationChain.current.then(run, run)
     mutationChain.current = next.catch(() => undefined)
     return next
-  }, [isCloud, queryClient, sessionId])
+  }, [directCloud, embeddedQueue, isCloud, queryClient, sessionId])
 
   const showQueueError = useCallback((error: unknown) => {
     toast(`Queue update failed: ${(error as Error).message}`, 'danger')

@@ -46,14 +46,19 @@ func cloudLocalRequest(message storage.QueuedMessage) cloudsync.StartLocalTurnRe
 
 func (s *Server) serveModeBQueue(w http.ResponseWriter, r *http.Request, workspace string) bool {
 	threadID := r.PathValue("id")
-	unlock := s.lockSession("cloud-local:" + threadID)
-	defer unlock()
+	if r.Method == http.MethodPost {
+		defer s.lockSession("cloud-local:" + threadID)()
+	}
 	runner, err := s.findCloudLocalRunner(workspace, threadID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return true
 	}
 	if !slices.ContainsFunc(runner.QueuedMessages, isCloudLocalMessage) {
+		if r.Method == http.MethodGet && r.URL.Query().Get("local_only") == "1" {
+			w.WriteHeader(http.StatusNoContent)
+			return true
+		}
 		return false
 	}
 	if r.Method == http.MethodGet {

@@ -20,6 +20,8 @@ export function useSessionEvents(
   const queryClient = useQueryClient()
   const afterSeq = historyReplayCursor(history)
   const localBot = isLocalBotHistory(history)
+  const cloud = history?.session.backend === 'cloud' || isCloudApiSession()
+  const historyRevision = cloud ? history?.history_revision : undefined
   const ready = afterSeq !== undefined
   const hydratedEvents = history?.events
   const readCursor = useEffectEvent(() => afterSeq ?? 0)
@@ -35,13 +37,32 @@ export function useSessionEvents(
     if (!ready) return
     let connectedOnce = false
     let disconnected = false
-    const refetchMessages = () => {
+    let stopped = false
+    const historyKey = keys.sessionMessages(sessionId)
+    const cachedHistory = () => queryClient.getQueryData<SessionMessages>(historyKey)
+    let refreshTimer: ReturnType<typeof setTimeout> | undefined
+    let refreshThrough = 0
+    const refreshHistory = (seq = 0) => {
+      if (!cloud) {
+        void queryClient.invalidateQueries({ queryKey: historyKey })
+        return
+      }
+      refreshThrough = Math.max(refreshThrough, seq)
+      refreshTimer ??= setTimeout(async () => {
+        refreshTimer = undefined
+        const through = refreshThrough
+        refreshThrough = 0
+        const inFlight = queryClient.isFetching({ queryKey: historyKey }) > 0
+        await queryClient.invalidateQueries({ queryKey: historyKey }, { cancelRefetch: false })
+        if (!stopped && inFlight && (historyReplayCursor(cachedHistory()) ?? 0) < through) {
+          void queryClient.invalidateQueries({ queryKey: historyKey }, { cancelRefetch: false })
+        }
+      }, 50)
+    }
+    const refetchMessages = (seq?: number) => {
       void queryClient.invalidateQueries({ queryKey: keys.sessionQueue(sessionId) })
-      queryClient.invalidateQueries({ queryKey: keys.sessionMessages(sessionId) })
-      const isCloud =
-        isCloudApiSession() ||
-        queryClient.getQueryData<SessionMessages>(keys.sessionMessages(sessionId))?.session.backend === 'cloud'
-      invalidateSessionTurnQueries(queryClient, sessionId, isCloud, { includeOverview: true, includeLoops: true })
+      refreshHistory(seq)
+      invalidateSessionTurnQueries(queryClient, sessionId, cloud, { includeOverview: true, includeLoops: true })
     }
     let pending: SessionEvent[] = []
     let flushTimer: ReturnType<typeof setTimeout> | null = null
@@ -51,9 +72,15 @@ export function useSessionEvents(
       flushTimer = null
       const batch = pending
       pending = []
-      const saved = queryClient.getQueryData<SessionMessages>(keys.sessionMessages(sessionId))
+      const saved = cachedHistory()
       queryClient.setQueryData<SessionEvent[]>(keys.sessionEvents(sessionId), (prev = []) => {
-        const merged = batch.reduce(mergeSessionEvent, prev)
+        const merged = batch.reduce((events, event) => {
+          // A delta can hydrate part of a thought batch while later chunks are still live.
+          if (cloud && event.projection_op === 'append') {
+            return event.seq && events.some((item) => item.seq === event.seq) ? events : [...events, event]
+          }
+          return mergeSessionEvent(events, event)
+        }, prev)
         return reconcileLiveHistory(merged, saved)
       })
     }
@@ -66,6 +93,7 @@ export function useSessionEvents(
       }
     }
     const stop = openSessionEvents(sessionId, readCursor(), (event: SessionEvent) => {
+      if (cloud && event.seq && event.seq <= (historyReplayCursor(cachedHistory()) ?? 0)) return
       notify(event)
       if (event.artifact?.kind === 'plugin-view') {
         void queryClient.invalidateQueries({ queryKey: keys.threadPluginViews(sessionId) })
@@ -74,20 +102,22 @@ export function useSessionEvents(
       // 'assistant' and user/session lifecycle events are refresh signals, not transcript rows.
       if (event.type === 'queue_updated' || event.type === 'turn_queued' || event.type === 'turn.queued') {
         void queryClient.invalidateQueries({ queryKey: keys.sessionQueue(sessionId) })
+        if (cloud) refreshHistory(event.seq)
       } else if (event.type === 'message_reactions_updated') {
         if (event.message_id) applyMessageReactions(queryClient, sessionId, { message_id: event.message_id, reactions: event.reactions ?? [] })
+        if (cloud) refreshHistory(event.seq)
       } else if (event.type === 'assistant') {
-        refetchMessages()
+        refetchMessages(event.seq)
       } else if (isSessionRefreshEventType(event.type)) {
         void queryClient.invalidateQueries({ queryKey: keys.sessionQueue(sessionId) })
-        queryClient.invalidateQueries({ queryKey: keys.sessionMessages(sessionId) })
+        refreshHistory(event.seq)
       } else {
         pending.push(event)
         flushTimer ??= setTimeout(flush, 50)
         // turn finished: settle running state immediately and refetch persisted rows
         const state = (event.acp?.state ?? '').toLowerCase()
         if (event.type === 'acp' && ['idle', 'failed', 'cancelled'].includes(state)) {
-          if (event.acp?.id === sessionId) {
+          if (!cloud && event.acp?.id === sessionId) {
             const nextStatus = state === 'failed' ? 'error' : state === 'cancelled' ? 'interrupted' : 'idle'
             const nextError = state === 'failed' ? event.acp?.error?.trim() || undefined : undefined
             queryClient.setQueryData<SessionMessages>(keys.sessionMessages(sessionId), (prev) =>
@@ -107,7 +137,7 @@ export function useSessionEvents(
                 : prev,
             )
           }
-          refetchMessages()
+          refetchMessages(event.seq)
         }
       }
       listsTimer ??= setTimeout(invalidateLists, 500)
@@ -119,15 +149,17 @@ export function useSessionEvents(
       const reconnected = disconnected
       connectedOnce = true
       disconnected = false
-      void queryClient.invalidateQueries({ queryKey: keys.sessionQueue(sessionId) })
-      if (localBot || reconnected) void queryClient.invalidateQueries({ queryKey: keys.sessionMessages(sessionId) })
-    })
+      if (!cloud || reconnected) void queryClient.invalidateQueries({ queryKey: keys.sessionQueue(sessionId) })
+      if (localBot || reconnected) refreshHistory()
+    }, cloud ? () => historyReplayCursor(cachedHistory()) ?? 0 : undefined)
     return () => {
+      stopped = true
       stop()
+      clearTimeout(refreshTimer)
       if (flushTimer !== null) clearTimeout(flushTimer)
       // Don't drop a partial batch on unmount: the cache outlives this page.
       if (pending.length) flush()
       if (listsTimer !== null) clearTimeout(listsTimer)
     }
-  }, [sessionId, ready, queryClient, localBot])
+  }, [sessionId, ready, queryClient, localBot, cloud, historyRevision])
 }

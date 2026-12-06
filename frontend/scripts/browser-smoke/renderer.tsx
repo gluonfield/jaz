@@ -17,6 +17,7 @@ import { exercisePluginViews } from './plugin-views'
 import { exerciseMarketplace } from './marketplace'
 import { exerciseEnvironmentPublish } from './environment-publish'
 import { exerciseCloudDesktopExecution } from './cloud-desktop-execution'
+import { exerciseCloudThreadHistory } from './cloud-thread-history'
 import { exerciseMermaid } from './mermaid'
 import { exerciseModelPicker } from './model-picker'
 import { exerciseKeyboardFocus } from './keyboard-focus'
@@ -131,6 +132,11 @@ function Fixture() {
         return result.result.value
       }
       const suite = new URLSearchParams(location.search).get('suite')
+      if (suite === 'cloud-thread-history') {
+        const timing = await exerciseCloudThreadHistory()
+        window.smoke.result({ ok: true, checks: ['Cached switch, resumed SSE, persisted delta and quiet revalidation'], ...timing })
+        return
+      }
       if (suite === 'environment-publish') {
         progress('Cloud environment publishing and New Chat handoff')
         await exerciseEnvironmentPublish()

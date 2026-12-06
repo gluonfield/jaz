@@ -337,6 +337,47 @@ ORDER BY seq ASC;
 -- name: DeleteCloudThreadEventsByAccount :exec
 DELETE FROM cloud_thread_events WHERE account_id = sqlc.arg(account_id);
 
+-- name: ListCloudHistoryPages :many
+SELECT after_seq, replay_cursor, history_revision, body
+FROM cloud_history_pages
+WHERE account_id = ? AND thread_id = ?
+ORDER BY after_seq;
+
+-- name: SaveCloudHistoryPage :exec
+INSERT INTO cloud_history_pages (account_id, thread_id, after_seq, replay_cursor, history_revision, body)
+SELECT sqlc.arg(account_id), sqlc.arg(thread_id), sqlc.arg(after_seq), sqlc.arg(replay_cursor),
+       sqlc.arg(history_revision), sqlc.arg(body)
+WHERE sqlc.arg(after_seq) < 0 OR (
+  EXISTS (
+    SELECT 1 FROM cloud_history_pages
+    WHERE account_id = sqlc.arg(account_id) AND thread_id = sqlc.arg(thread_id)
+      AND after_seq = -1 AND history_revision = sqlc.arg(history_revision) AND replay_cursor <= sqlc.arg(after_seq)
+  ) AND (
+    SELECT count(*) < CAST(sqlc.arg(max_pages) AS INTEGER)
+       AND sum(length(p.body)) < CAST(sqlc.arg(max_bytes) AS INTEGER)
+    FROM cloud_history_pages p WHERE p.account_id = sqlc.arg(account_id) AND p.thread_id = sqlc.arg(thread_id)
+  )
+)
+ON CONFLICT(account_id, thread_id, after_seq) DO UPDATE SET
+  replay_cursor = excluded.replay_cursor,
+  history_revision = excluded.history_revision,
+  body = excluded.body
+WHERE excluded.history_revision > cloud_history_pages.history_revision
+   OR (excluded.history_revision = cloud_history_pages.history_revision
+       AND excluded.replay_cursor >= cloud_history_pages.replay_cursor);
+
+-- name: PruneCloudHistoryPages :exec
+DELETE FROM cloud_history_pages
+WHERE account_id = sqlc.arg(account_id) AND thread_id = sqlc.arg(thread_id) AND after_seq >= 0
+  AND (history_revision < sqlc.arg(history_revision) OR (
+    history_revision = sqlc.arg(history_revision) AND (
+      after_seq < sqlc.arg(replay_cursor) OR replay_cursor <= sqlc.arg(replay_cursor)
+    )
+  ));
+
+-- name: DeleteCloudHistoryPages :exec
+DELETE FROM cloud_history_pages WHERE account_id = ? AND thread_id = ?;
+
 -- name: GetCloudInstruction :one
 SELECT account_id, org_id, scope, scope_id, kind, body_md, version, updated_by, updated_at_ms
 FROM cloud_instructions

@@ -1,8 +1,10 @@
 import { replaceEqualDeep, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
+import { threadCapabilities } from '@/lib/api/canonicalThreads'
 import { getSessionMessagesPage } from '@/lib/api/sessions'
 import { ApiError } from '@/lib/api/client'
 import type { SessionMessages } from '@/lib/api/types'
+import { mirroredHistory, refreshCloudHistory } from '@/lib/query/cloudHistory'
 import { keys } from '@/lib/query/keys'
 import { completeLatestHistory, historyOverlaps, loadEarlierHistoryPages, mergeEarlierHistory, mergeLatestHistory } from '@/lib/sessionHistory'
 
@@ -31,7 +33,7 @@ export interface HistoryPaging {
 
 const fetchedLatest = new WeakSet<SessionMessages>()
 
-export function useSessionHistory(sessionId: string, onLoadError: (message: string) => void) {
+export function useSessionHistory(sessionId: string, onLoadError: (message: string) => void, cloud?: 'attached' | 'direct') {
   const queryClient = useQueryClient()
   const request = useRef<AbortController | null>(null)
   const [loadingEarlierHistory, setLoadingEarlierHistory] = useState(false)
@@ -46,16 +48,26 @@ export function useSessionHistory(sessionId: string, onLoadError: (message: stri
       )
     },
     retry: (failureCount, error) =>
-      (error instanceof ApiError && error.status === 409) || failureCount < 1,
+      (!cloud && error instanceof ApiError && error.status === 409) || (failureCount < 1 && !historyAccessDenied(error)),
     queryFn: async ({ signal }) => {
-      const latest = await getSessionMessagesPage(sessionId, {}, signal)
-      const current = queryClient.getQueryData<SessionMessages>(keys.sessionMessages(sessionId))
-      const result = await completeLatestHistory(current, latest, (cursor) => fetchEarlierHistoryPage(sessionId, cursor, signal))
-      fetchedLatest.add(result)
-      return result
+      const key = keys.sessionMessages(sessionId)
+      const cached = queryClient.getQueryData<SessionMessages>(key)
+      const canonical = cloud || cached?.session.backend === 'cloud' || (!cached && threadCapabilities().pagination)
+      const result = canonical && await refreshCloudHistory(queryClient, sessionId, cloud !== 'direct', signal)
+      if (result && !result.snapshot) return result.history
+      const latest = result ? result.history : await getSessionMessagesPage(sessionId, {}, signal)
+      const current = queryClient.getQueryData<SessionMessages>(key)
+      const complete = await completeLatestHistory(current, latest, (cursor) => fetchEarlierHistoryPage(sessionId, cursor, signal))
+      fetchedLatest.add(complete)
+      return complete
     },
   })
   const { refetch } = query
+  const snapshot = query.data
+
+  useEffect(() => {
+    if (snapshot && mirroredHistory.has(snapshot)) void refetch()
+  }, [snapshot, refetch])
 
   useEffect(() => {
     request.current?.abort()
@@ -126,4 +138,8 @@ export function useSessionHistory(sessionId: string, onLoadError: (message: stri
     [hasEarlier, loadingEarlierHistory, cursor, loadEarlierHistory],
   )
   return { ...query, paging }
+}
+
+export function historyAccessDenied(error: unknown): boolean {
+  return error instanceof ApiError && [401, 403, 404].includes(error.status)
 }

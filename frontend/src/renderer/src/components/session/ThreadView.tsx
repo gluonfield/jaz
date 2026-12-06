@@ -68,7 +68,7 @@ import { MCPAppThreadContext, type MCPAppThread } from '@/lib/mcpAppThread'
 import { SidePanelSlot } from '@/lib/sidePanelSlot'
 import { isPanelPresentation, type CanvasTarget } from '@/lib/sidePanelTabs'
 import { useSessionEvents } from '@/lib/hooks/useSessionEvents'
-import { type HistoryPaging, useSessionHistory } from '@/lib/hooks/useSessionHistory'
+import { historyAccessDenied, type HistoryPaging, useSessionHistory } from '@/lib/hooks/useSessionHistory'
 import { useSessionQueue } from '@/lib/hooks/useSessionQueue'
 import { useVoiceMode } from '@/lib/hooks/useVoiceMode'
 import { VoiceMode } from '@/components/session/VoiceMode'
@@ -172,9 +172,11 @@ export function ThreadView({
   const reportHistoryError = useCallback((message: string) => {
     toast(`Couldn't load earlier history: ${message}`, 'danger')
   }, [toast])
-  const detail = useSessionHistory(sessionId, reportHistoryError)
-  const isCloudThreadView = detail.data?.session.backend === 'cloud' || isCloudApiSession()
   const cloud = useCloudSession()
+  const cloudSource = isCloudApiSession() ? 'direct' : cloud.active ? 'attached' : undefined
+  const detail = useSessionHistory(sessionId, reportHistoryError, cloudSource)
+  const isCloudThreadView = Boolean(cloudSource) || detail.data?.session.backend === 'cloud'
+  const accessDenied = isCloudThreadView && historyAccessDenied(detail.error)
   const isReadOnly = isCloudThreadView && cloud.active && isCloudViewerRole(cloud.user?.role)
   useComputerControl(sessionId, !isCloudThreadView)
   const voice = useVoiceMode(sessionId)
@@ -231,7 +233,7 @@ export function ThreadView({
     if (isPanelPresentation(event.artifact)) openView(event.artifact)
   }, [notifySessionEventError, openView])
   useEffect(() => setLastSessionEventAt(undefined), [sessionId])
-  useSessionEvents(sessionId, detail.data, handleSessionEvent)
+  useSessionEvents(sessionId, accessDenied ? undefined : detail.data, handleSessionEvent)
   const showDetails = useCallback(() => {
     if (!panelOpen || panelMode !== 'overview') togglePanel('overview')
   }, [panelOpen, panelMode, togglePanel])
@@ -269,6 +271,7 @@ export function ThreadView({
   const queue = useSessionQueue({
     sessionId,
     session: currentSession,
+    cloudQueue: detail.data?.cloud_queue,
     acpState: detail.data?.acp_state,
     streaming,
     onSend: sendLiveMessage,
@@ -414,6 +417,7 @@ export function ThreadView({
 
   useEffect(() => {
     if (seenRequestedRef.current || !detail.isSuccess) return
+    if (isCloudThreadView && (!detail.data.session.unread || isReadOnly)) return
     seenRequestedRef.current = true
     void markSessionSeen(sessionId, {
       isCloud: isCloudThreadView,
@@ -452,7 +456,7 @@ export function ThreadView({
     return <PendingSessionHistory sessionId={sessionId} initialPrompt={initialPrompt} />
   }
 
-  if (detail.isError && !detail.data) {
+  if (detail.isError && (!detail.data || accessDenied)) {
     return (
       <EmptyState title="Couldn't load this session">
         <Button

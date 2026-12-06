@@ -554,10 +554,13 @@ function queuedMessages(result: Queue): QueuedMessage[] {
   return result.queue.map((turn) => ({ ...turn.message, text: turn.message.text ?? '', id: turn.id }))
 }
 
-export const sessionQueueQuery = (id: string) =>
+export const sessionQueueQuery = (id: string, localOnly = false) =>
   queryOptions({
     queryKey: keys.sessionQueue(id),
-    queryFn: async ({ signal }) => queuedMessages(await get<Queue>(threadPath(id, '/queue'), { signal })),
+    queryFn: async ({ signal }) => {
+      const result = await get<Queue | undefined>(threadPath(id, '/queue') + (localOnly ? '?local_only=1' : ''), { signal })
+      return result ? queuedMessages(result) : null
+    },
   })
 
 type QueueMutationResult =
@@ -625,6 +628,7 @@ export const sidebarSessionsQuery = queryOptions({
 type SessionMessagesResponse = Omit<SessionMessages, 'messages' | 'events'> & {
   messages: ChatMessage[] | null
   events: SessionEvent[] | null
+  queue?: Queue['queue'] | null
 }
 
 function hydrateEventLabels(data: SessionMessagesResponse): SessionEvent[] {
@@ -646,11 +650,43 @@ function hydrateEventLabels(data: SessionMessagesResponse): SessionEvent[] {
 }
 
 function normalizedSessionMessages(data: SessionMessagesResponse): SessionMessages {
+  const { queue, ...history } = data
+  const events = hydrateEventLabels(history)
   return {
-    ...data,
-    messages: data.messages ?? [],
-    events: hydrateEventLabels(data),
+    ...history,
+    messages: history.messages ?? [],
+    // Older Cloud versions marked already-coalesced HTTP thoughts as appends.
+    events: history.session.backend === 'cloud' && history.replay_cursor !== undefined
+      ? events.map((event) => event.projection_op === 'append' ? { ...event, projection_op: 'replace' } : event)
+      : events,
+    cloud_queue: queue === undefined ? undefined : queuedMessages({ queue: queue ?? [] }),
   }
+}
+
+type CloudHistoryMirror = { pages: [SessionMessagesResponse, ...SessionMessagesResponse[]]; checkpoint: boolean }
+type CloudHistoryStart = SessionMessages | { pages: [SessionMessages, ...SessionMessages[]]; checkpoint: boolean }
+
+export async function getLatestThreadHistory(id: string, preferMirror: boolean, signal: AbortSignal): Promise<CloudHistoryStart> {
+  const path = threadPath(id, '/messages') + `?limit=200${preferMirror ? '&prefer_mirror=1' : ''}`
+  const data = await get<SessionMessagesResponse | CloudHistoryMirror>(path, { signal })
+  if (!('pages' in data)) return normalizedSessionMessages(data)
+  const [base, ...deltas] = data.pages
+  return { pages: [normalizedSessionMessages(base), ...deltas.map(normalizedSessionMessages)], checkpoint: data.checkpoint }
+}
+
+export async function getCloudHistoryDelta(id: string, after: number, history: SessionMessages, signal: AbortSignal): Promise<SessionMessages | undefined> {
+  const params = new URLSearchParams({
+    limit: '200', after_seq: String(after), history_revision: String(history.history_revision),
+  })
+  const headers = new Headers()
+  if (history.history_view) params.set('history_view', history.history_view)
+  // Older Cloud servers only check metadata on a conditional delta request.
+  else headers.set('If-None-Match', history.history_etag ?? '"jaz-history"')
+  const response = await apiFetch(threadPath(id, '/messages') + `?${params}`, { headers, signal })
+  if (response.status === 304) return undefined
+  const historyPage = normalizedSessionMessages(await readAPIResponse<SessionMessagesResponse>(response))
+  if (!historyPage.history_view) historyPage.history_etag = response.headers.get('ETag') ?? undefined
+  return historyPage
 }
 
 type SessionMessagesPageRequest = {

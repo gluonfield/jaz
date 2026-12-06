@@ -254,6 +254,18 @@ type CloudWorkspaceChange struct {
 	RemoveIDs []string
 }
 
+type CloudHistoryPage struct {
+	AfterSeq        int64
+	ReplayCursor    int64
+	HistoryRevision int64
+	Body            json.RawMessage
+}
+
+const (
+	CloudHistoryMirrorMaxPages = 16
+	CloudHistoryMirrorMaxBytes = 32 << 20
+)
+
 type CloudMirrorStore interface {
 	ListCloudAccounts(context.Context) ([]CloudAccount, error)
 	SaveCloudAccount(context.Context, CloudAccount) error
@@ -275,6 +287,10 @@ type CloudMirrorStore interface {
 
 	AppendCloudThreadEvents(ctx context.Context, accountID, threadID string, events []CloudThreadEvent) error
 	ListCloudThreadEvents(ctx context.Context, accountID, threadID string, afterSeq int64) ([]CloudThreadEvent, error)
+
+	ListCloudHistoryPages(ctx context.Context, accountID, threadID string) ([]CloudHistoryPage, error)
+	SaveCloudHistoryPage(ctx context.Context, accountID, threadID string, page CloudHistoryPage) error
+	DeleteCloudHistoryPages(ctx context.Context, accountID, threadID string) error
 
 	UpsertCloudInstruction(ctx context.Context, accountID string, doc CloudInstruction) error
 	GetCloudInstruction(ctx context.Context, accountID, orgID, scope, scopeID, kind string) (CloudInstruction, bool, error)

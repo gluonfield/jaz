@@ -41,7 +41,7 @@ function eventsWithReactions(events: SessionEvent[], update: MessageReactions): 
   return index < 0 ? events : events.with(index, withReactions(events[index], update.reactions))
 }
 
-function historyWithReactions(history: SessionMessages, update: MessageReactions): SessionMessages {
+export function historyWithReactions(history: SessionMessages, update: MessageReactions): SessionMessages {
   const index = history.messages.findIndex((message) => String(message.seq) === update.message_id)
   if (index < 0) return { ...history, events: eventsWithReactions(history.events, update) }
   return { ...history, messages: history.messages.with(index, withReactions(history.messages[index], update.reactions)) }

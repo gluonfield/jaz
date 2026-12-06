@@ -8,9 +8,10 @@ export function openSessionEvents(
   afterSeq: number,
   onEvent: (event: SessionEvent) => void,
   onConnection?: (connected: boolean) => void,
+  syncedCursor?: () => number,
 ): () => void {
   if (isCloudApiSession() || threadCapabilities().sse_resume) {
-    return openCanonicalThreadEvents(sessionId, afterSeq, onEvent, onConnection)
+    return openCanonicalThreadEvents(sessionId, afterSeq, onEvent, onConnection, syncedCursor)
   }
   const suffix = afterSeq > 0 ? `?after_seq=${afterSeq}` : ''
 
@@ -47,6 +48,7 @@ export function openCanonicalThreadEvents(
   afterSeq: number,
   onEvent: (event: SessionEvent) => void,
   onConnection?: (connected: boolean) => void,
+  syncedCursor?: () => number,
 ): () => void {
   let lastSeq = afterSeq
   let retryTimer: ReturnType<typeof setTimeout> | undefined
@@ -56,6 +58,7 @@ export function openCanonicalThreadEvents(
   async function connect(): Promise<void> {
     if (signal.aborted) return
     const params = new URLSearchParams({ format: 'session' })
+    if (syncedCursor) lastSeq = Math.max(lastSeq, syncedCursor())
     if (lastSeq > 0) params.set('after_seq', String(lastSeq))
     try {
       const response = await apiFetch(

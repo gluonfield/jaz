@@ -186,31 +186,31 @@ func (s *Service) ProxyActiveWorkspace(w http.ResponseWriter, r *http.Request) b
 	return s.proxyActiveWorkspace(w, r, maxProxyResponseBytes)
 }
 
-func (s *Service) ProxyThreadHistory(w http.ResponseWriter, r *http.Request) bool {
-	// The upstream transcript page can contain several large presentations.
-	return s.proxyActiveWorkspace(w, r, 0)
-}
-
 func (s *Service) proxyActiveWorkspace(w http.ResponseWriter, r *http.Request, successLimit int64) bool {
 	prepared, handled := s.prepareProxy(w, r, false)
-	if !handled {
-		return false
-	}
 	if prepared == nil {
-		return true
+		return handled
 	}
-	resp, err := s.clientFor(prepared.acc.ID).withSession(r.Context(), s.latestToken(prepared.acc), func(token string) (*http.Response, error) {
+	return s.forwardProxy(w, r, prepared, successLimit, nil)
+}
+
+func (s *Service) forwardProxy(w http.ResponseWriter, r *http.Request, prepared *preparedProxy, successLimit int64, onResponse func(*http.Response)) bool {
+	client := s.clientFor(prepared.acc.ID)
+	resp, err := client.withSession(r.Context(), s.latestToken(prepared.acc), func(token string) (*http.Response, error) {
 		req, err := prepared.buildRequest(r, token)
 		if err != nil {
 			return nil, err
 		}
-		return s.client.http.Do(req)
+		return client.http.Do(req)
 	})
 	if err != nil {
 		writeProxyJSONError(w, http.StatusBadGateway, "cloud request failed")
 		return true
 	}
 	defer resp.Body.Close()
+	if onResponse != nil {
+		onResponse(resp)
+	}
 	if cloudSessionRejected(w, resp) {
 		return true
 	}

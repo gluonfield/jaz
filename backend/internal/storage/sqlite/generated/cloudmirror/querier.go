@@ -10,6 +10,7 @@ import (
 
 type Querier interface {
 	DeleteCloudAccount(ctx context.Context, id string) error
+	DeleteCloudHistoryPages(ctx context.Context, arg DeleteCloudHistoryPagesParams) error
 	DeleteCloudInstructionsByAccount(ctx context.Context, accountID string) error
 	DeleteCloudSpacesByAccount(ctx context.Context, accountID string) error
 	DeleteCloudThread(ctx context.Context, arg DeleteCloudThreadParams) error
@@ -21,10 +22,13 @@ type Querier interface {
 	GetCloudThread(ctx context.Context, arg GetCloudThreadParams) (CloudThread, error)
 	ListAllCloudThreadIDs(ctx context.Context, accountID string) ([]string, error)
 	ListCloudAccounts(ctx context.Context) ([]CloudAccount, error)
+	ListCloudHistoryPages(ctx context.Context, arg ListCloudHistoryPagesParams) ([]ListCloudHistoryPagesRow, error)
 	ListCloudSpaces(ctx context.Context, accountID string) ([]CloudSpace, error)
 	ListCloudThreadEventsAfter(ctx context.Context, arg ListCloudThreadEventsAfterParams) ([]CloudThreadEvent, error)
 	ListCloudThreads(ctx context.Context, arg ListCloudThreadsParams) ([]CloudThread, error)
 	MaxCloudUsageEventID(ctx context.Context, accountID string) (interface{}, error)
+	PruneCloudHistoryPages(ctx context.Context, arg PruneCloudHistoryPagesParams) error
+	SaveCloudHistoryPage(ctx context.Context, arg SaveCloudHistoryPageParams) error
 	UpdateCloudAccountSyncState(ctx context.Context, arg UpdateCloudAccountSyncStateParams) error
 	UpdateCloudAccountToken(ctx context.Context, arg UpdateCloudAccountTokenParams) error
 	UpdateCloudThreadLastSeq(ctx context.Context, arg UpdateCloudThreadLastSeqParams) error

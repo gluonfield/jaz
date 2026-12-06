@@ -17,6 +17,7 @@ import {
   taskSurfaceBelongsToSession,
 } from '@/lib/taskSurface'
 import { coalesceSessionEvents, sessionEventPlacement } from '@/lib/sessionEvents'
+import { reconcileLiveHistory } from '@/lib/sessionHistory'
 import type { TurnActivity } from '@/components/session/SessionLivenessIndicator'
 import {
   activePermissionIDs,
@@ -191,7 +192,7 @@ export type SessionView = ReturnType<typeof deriveSessionView>
 
 export function deriveSessionView(
   data: SessionMessages,
-  liveEvents: SessionEvent[],
+  incomingEvents: SessionEvent[],
   overview?: SessionOverview,
 ) {
   const {
@@ -213,6 +214,8 @@ export function deriveSessionView(
     acp_child_permissions: acpChildPermissions,
     events: persistedEvents = [],
   } = data
+  const cloud = session.backend === 'cloud'
+  const liveEvents = cloud ? reconcileLiveHistory(incomingEvents, data) : incomingEvents
   // The job snapshot is only a fallback: when events record the run, the
   // snapshot would repeat it and dump every tool call at the end.
   const eventsCoverOwnACP =
@@ -220,7 +223,10 @@ export function deriveSessionView(
       (event) =>
         (event.type === 'acp_message' || event.type === 'acp_thought' || event.type === 'acp_tool') &&
         event.acp?.id === session.id,
-    ) || hasStoredAssistantMessage(messages, acpAssistant)
+    )
+  const assistantCovered = hasStoredAssistantMessage(messages, acpAssistant) || (cloud
+    ? liveEvents.some((event) => event.type === 'acp_message' && event.acp?.id === session.id)
+    : eventsCoverOwnACP)
   const snapshotEvents: SessionEvent[] = [
     ...(session.runtime === 'acp'
       ? acpSnapshotEvents(
@@ -235,7 +241,7 @@ export function deriveSessionView(
             model: session.model,
             reasoning_effort: session.reasoning_effort,
             state: acpState ?? session.status,
-            assistant: eventsCoverOwnACP ? undefined : acpAssistant,
+            assistant: assistantCovered ? undefined : acpAssistant,
             thought: eventsCoverOwnACP ? undefined : acpThought,
             error: acpError,
             modes: acpModes,

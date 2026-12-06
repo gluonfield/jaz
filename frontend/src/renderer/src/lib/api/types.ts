@@ -444,6 +444,9 @@ export interface SessionMessages extends Partial<Pick<History, 'oldest_seq' | 's
   before_message_seq?: number
   before_event_seq?: number
   history_revision: number
+  history_view?: string
+  history_etag?: string
+  cloud_queue?: QueuedMessage[]
   latest_event_seq: number
   history_target_event_seq?: number
   acp_meta?: ACPMeta

@@ -1,5 +1,6 @@
 import type { ChatMessage, SessionEvent, SessionMessages } from '@/lib/api/types'
 import { opensBotTurn } from '@/lib/bots'
+import { historyWithReactions } from '@/lib/reactions'
 import { coalesceSessionEvents } from '@/lib/sessionEvents'
 
 export function isLocalBotHistory(history?: SessionMessages): boolean {
@@ -48,6 +49,19 @@ export function mergeLatestHistory(current: SessionMessages | undefined, latest:
     before_message_seq: reachedStart ? undefined : olderCursor(current.before_message_seq, latest.before_message_seq),
     before_event_seq: reachedStart ? undefined : olderCursor(current.before_event_seq, latest.before_event_seq),
   }
+}
+
+export function mergeHistoryDelta(current: SessionMessages, delta: SessionMessages): SessionMessages {
+  const updates = delta.events.filter((event) => event.type === 'message_reactions_updated')
+  return updates.reduce<SessionMessages>((history, event) => event.message_id
+    ? historyWithReactions(history, { message_id: event.message_id, reactions: event.reactions ?? [] })
+    : history, {
+    ...delta,
+    messages: mergeMessages(current.messages, delta.messages),
+    events: coalesceSessionEvents([...current.events, ...delta.events.filter((event) => event.type !== 'message_reactions_updated')]),
+    oldest_seq: current.oldest_seq || delta.oldest_seq,
+    has_earlier: current.has_earlier,
+  })
 }
 
 export function mergeEarlierHistory(current: SessionMessages, ...pages: SessionMessages[]): SessionMessages {
