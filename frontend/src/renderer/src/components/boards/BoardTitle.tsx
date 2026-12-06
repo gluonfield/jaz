@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
 import { useToast } from '@/components/ui/toast'
-import { patchApp, type AppDetail, type JazApp } from '@/lib/api/apps'
+import { patchApp, type JazApp } from '@/lib/api/apps'
 import { boardsQuery } from '@/lib/api/boards'
 import { clientRuntime } from '@/lib/clientRuntime'
 import { keys } from '@/lib/query/keys'
@@ -50,7 +50,7 @@ function BoardName({ board }: { board: JazApp }) {
     mutationFn: (title: string) => patchApp(board.id, { title }),
     onMutate: async (title) => {
       await queryClient.cancelQueries({ queryKey: keys.appDetail(board.id) })
-      queryClient.setQueryData<AppDetail>(keys.appDetail(board.id), (prev) => prev && { ...prev, app: { ...prev.app, title } })
+      queryClient.setQueryData<JazApp>(keys.appDetail(board.id), (prev) => prev && { ...prev, title })
     },
     onError: (err) => toast(err.message, 'danger'),
     onSettled: () => queryClient.invalidateQueries({ queryKey: keys.appsRoot }),

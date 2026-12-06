@@ -44,7 +44,6 @@ export async function installDesktopApp(
     kind: app.kind,
     icon: app.icon,
     iconPng: drawDesktopAppIcon(app),
-    version: app.current_version,
     bundleSha256: app.bundle_sha256 ?? '',
     declaredCapabilities: app.capabilities ?? [],
     permissions,

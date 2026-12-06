@@ -19,22 +19,6 @@ func (h *Handler) IssueTicket(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	appID := strings.TrimSpace(r.PathValue("id"))
-	var version int
-	if raw := strings.TrimSpace(r.URL.Query().Get("version")); raw != "" {
-		parsed, err := strconv.Atoi(raw)
-		if err != nil || parsed <= 0 {
-			httpapi.WriteError(w, http.StatusBadRequest, errors.New("version must be a positive integer"))
-			return
-		}
-		version = parsed
-	} else if r.Body != nil && r.ContentLength != 0 {
-		var body struct {
-			Version int `json:"version"`
-		}
-		if json.NewDecoder(r.Body).Decode(&body) == nil && body.Version > 0 {
-			version = body.Version
-		}
-	}
 	base := h.baseURL
 	if base == "" && r.Host != "" {
 		scheme := "http"
@@ -43,7 +27,7 @@ func (h *Handler) IssueTicket(w http.ResponseWriter, r *http.Request) {
 		}
 		base = scheme + "://" + r.Host
 	}
-	resp, err := h.service.IssueTicket(r.Context(), appID, version, base)
+	resp, err := h.service.IssueTicket(r.Context(), appID, base)
 	if err != nil {
 		writeAppError(w, err)
 		return

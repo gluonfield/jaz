@@ -293,8 +293,6 @@ func appendAppsRoutes(routes server.Routes, h *appsapi.Handler) server.Routes {
 		server.Route{Pattern: "PATCH /v1/apps/{id}", Handler: httpHandlerFunc(h.Patch)},
 		server.Route{Pattern: "PUT /v1/apps/{id}/acl", Handler: httpHandlerFunc(h.Patch)},
 		server.Route{Pattern: "DELETE /v1/apps/{id}", Handler: httpHandlerFunc(h.Delete)},
-		server.Route{Pattern: "GET /v1/apps/{id}/versions", Handler: httpHandlerFunc(h.ListVersions)},
-		server.Route{Pattern: "POST /v1/apps/{id}/rollback", Handler: httpHandlerFunc(h.Rollback)},
 		server.Route{Pattern: "POST /v1/apps/{id}/remix", Handler: httpHandlerFunc(h.CopyToThread)},
 		server.Route{Pattern: "POST /v1/apps/{id}/ticket", Handler: httpHandlerFunc(h.IssueTicket)},
 		server.Route{Pattern: "GET /v1/apps/{id}/kv", Handler: httpHandlerFunc(h.ListKV)},

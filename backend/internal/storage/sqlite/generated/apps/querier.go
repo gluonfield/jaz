@@ -13,23 +13,21 @@ type Querier interface {
 	DeleteAppDraftsForApp(ctx context.Context, appID string) error
 	DeleteAppKV(ctx context.Context, arg DeleteAppKVParams) error
 	DeleteAppRow(ctx context.Context, id string) error
+	DeleteReplacedAppBundle(ctx context.Context, appID string) (string, error)
 	GetApp(ctx context.Context, id string) (GetAppRow, error)
+	GetAppBundle(ctx context.Context, appID string) (GetAppBundleRow, error)
 	GetAppDraft(ctx context.Context, id string) (AppDraft, error)
+	GetAppForPublish(ctx context.Context, appID string) (GetAppForPublishRow, error)
 	GetAppIDByLoop(ctx context.Context, loopID string) (string, error)
 	GetAppIDBySource(ctx context.Context, arg GetAppIDBySourceParams) (string, error)
 	GetAppKV(ctx context.Context, arg GetAppKVParams) (AppKv, error)
-	GetAppVersion(ctx context.Context, arg GetAppVersionParams) (AppVersion, error)
-	GetAppVersionMax(ctx context.Context, id string) (GetAppVersionMaxRow, error)
 	InsertApp(ctx context.Context, arg InsertAppParams) error
+	InsertAppBundle(ctx context.Context, arg InsertAppBundleParams) error
 	InsertAppDraft(ctx context.Context, arg InsertAppDraftParams) error
-	InsertAppVersion(ctx context.Context, arg InsertAppVersionParams) error
 	ListAppKV(ctx context.Context, arg ListAppKVParams) ([]AppKv, error)
-	ListAppVersionStorageDirs(ctx context.Context, appID string) ([]string, error)
-	ListAppVersions(ctx context.Context, appID string) ([]AppVersion, error)
+	ListAppStorageDirs(ctx context.Context, appID string) ([]string, error)
 	ListApps(ctx context.Context, arg ListAppsParams) ([]ListAppsRow, error)
 	MarkAppDeleting(ctx context.Context, arg MarkAppDeletingParams) (int64, error)
-	MaxAppVersionRow(ctx context.Context, appID string) (int64, error)
-	SetAppCurrentVersion(ctx context.Context, arg SetAppCurrentVersionParams) error
 	SumAppKVBytes(ctx context.Context, appID string) (int64, error)
 	UpdateAppMeta(ctx context.Context, arg UpdateAppMetaParams) error
 	UpdateAppPublished(ctx context.Context, arg UpdateAppPublishedParams) error

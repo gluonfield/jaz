@@ -23,9 +23,8 @@ export function filterPermissionsForPolicy(
     (permission !== 'full_access' || allowDesktopFullAccess))
 }
 
-export function syncDesktopAppVersionRecord(
+export function syncDesktopAppBundle(
   record: InstalledDesktopApp,
-  version: number,
   latestBundleSha256: string,
   declaredCapabilities?: string[],
 ): InstalledDesktopApp {
@@ -33,7 +32,6 @@ export function syncDesktopAppVersionRecord(
   const changed = Boolean(nextSha && record.approvedBundleSha256 && nextSha !== record.approvedBundleSha256)
   return {
     ...record,
-    installedVersion: version > 0 ? version : record.installedVersion,
     latestBundleSha256: nextSha,
     declaredCapabilities: declaredCapabilities ?? record.declaredCapabilities,
     permissionsPaused: record.permissionsPaused || (changed && record.permissions.length > 0),
@@ -58,7 +56,7 @@ export function resolveScopedFolderTarget(
   relPath: string,
 ): string {
   if (!canUseDesktopPermission(record, 'fs')) {
-    throw new Error('Scoped folder permission is not approved for this app version')
+    throw new Error('Scoped folder permission is not approved for this app bundle')
   }
   const normalizedFolder = resolve(folderPath)
   const allowed = (record!.scopedFolders ?? []).some((f) => resolve(f) === normalizedFolder)

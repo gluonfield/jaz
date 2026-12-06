@@ -130,30 +130,12 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 	if h.proxyCloud(w, r) {
 		return
 	}
-	app, currentVer, err := h.service.GetApp(r.Context(), strings.TrimSpace(r.PathValue("id")))
+	app, err := h.service.GetApp(r.Context(), strings.TrimSpace(r.PathValue("id")))
 	if err != nil {
 		writeAppError(w, err)
 		return
 	}
-	httpapi.WriteJSON(w, http.StatusOK, map[string]any{
-		"app":             app,
-		"current_version": currentVer,
-	})
-}
-
-func (h *Handler) ListVersions(w http.ResponseWriter, r *http.Request) {
-	if h.proxyCloud(w, r) {
-		return
-	}
-	versions, err := h.service.ListVersions(r.Context(), strings.TrimSpace(r.PathValue("id")))
-	if err != nil {
-		writeAppError(w, err)
-		return
-	}
-	if versions == nil {
-		versions = []storage.AppVersion{}
-	}
-	httpapi.WriteJSON(w, http.StatusOK, map[string]any{"versions": versions})
+	httpapi.WriteJSON(w, http.StatusOK, map[string]any{"app": app})
 }
 
 type draftFileInput struct {
@@ -324,7 +306,6 @@ func (h *Handler) publish(w http.ResponseWriter, r *http.Request, requestedID st
 	}
 	var (
 		app   storage.App
-		ver   storage.AppVersion
 		isNew bool
 		err   error
 	)
@@ -338,9 +319,9 @@ func (h *Handler) publish(w http.ResponseWriter, r *http.Request, requestedID st
 		if targetID == "new" {
 			targetID = ""
 		}
-		app, ver, isNew, err = h.service.PublishBundle(r.Context(), bundle, targetID, strings.TrimSpace(body.SourceThreadID), strings.TrimSpace(body.SourceKey))
+		app, isNew, err = h.service.PublishBundle(r.Context(), bundle, targetID, strings.TrimSpace(body.SourceThreadID), strings.TrimSpace(body.SourceKey))
 	} else {
-		app, ver, isNew, err = h.service.PublishFromDraft(r.Context(), appscore.PublishInput{
+		app, isNew, err = h.service.PublishFromDraft(r.Context(), appscore.PublishInput{
 			RequestedID:  requestedID,
 			DraftID:      body.DraftID,
 			BundleSHA256: body.BundleSHA256,
@@ -363,10 +344,7 @@ func (h *Handler) publish(w http.ResponseWriter, r *http.Request, requestedID st
 	if isNew {
 		status = http.StatusCreated
 	}
-	httpapi.WriteJSON(w, status, map[string]any{
-		"app":     app,
-		"version": ver,
-	})
+	httpapi.WriteJSON(w, status, map[string]any{"app": app})
 }
 
 func (h *Handler) Patch(w http.ResponseWriter, r *http.Request) {
@@ -424,28 +402,6 @@ func (h *Handler) Patch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpapi.WriteJSON(w, http.StatusOK, updated)
-}
-
-func (h *Handler) Rollback(w http.ResponseWriter, r *http.Request) {
-	if h.proxyCloud(w, r) {
-		return
-	}
-	var body struct {
-		Version int `json:"version"`
-	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil || body.Version <= 0 {
-		httpapi.WriteError(w, http.StatusBadRequest, errors.New("positive target version is required"))
-		return
-	}
-	app, ver, err := h.service.Rollback(r.Context(), strings.TrimSpace(r.PathValue("id")), body.Version)
-	if err != nil {
-		writeAppError(w, err)
-		return
-	}
-	httpapi.WriteJSON(w, http.StatusOK, map[string]any{
-		"app":     app,
-		"version": ver,
-	})
 }
 
 func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {

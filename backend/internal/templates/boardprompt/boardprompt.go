@@ -15,9 +15,8 @@ var tmpl = template.Must(template.New("boardprompt").Parse(promptTemplate))
 
 type Data struct {
 	FilePath string
-	// Published is false for an app that has never shipped a version.
+	// Published is false for an app that has never published content.
 	Published      bool
-	Version        int
 	Title          string
 	SizeHint       string
 	LastError      string

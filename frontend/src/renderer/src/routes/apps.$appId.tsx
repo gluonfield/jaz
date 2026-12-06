@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { Pin } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { AppPageHeader } from '@/components/apps/AppPageHeader'
 import { AppRenderer } from '@/components/apps/AppRenderer'
 import { useAppActions } from '@/components/apps/useAppActions'
@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { IconButton } from '@/components/ui/IconButton'
 import { ActionMenu } from '@/components/ui/ActionMenu'
-import { appDetailQuery, detailApp, hasBundle, type BundledApp } from '@/lib/api/apps'
+import { appDetailQuery, hasBundle, type BundledApp } from '@/lib/api/apps'
 import { clientRuntime } from '@/lib/clientRuntime'
 import { useCloudSession } from '@/lib/cloudSession'
 import { desktopApps } from '@/lib/desktopApps'
@@ -27,7 +27,7 @@ function AppDetailPage() {
   const { appId } = Route.useParams()
   const navigate = useNavigate()
   const detail = useQuery(appDetailQuery(appId))
-  const app = useMemo(() => detail.data && detailApp(detail.data), [detail.data])
+  const app = detail.data
 
   if (detail.isPending) return null
 
@@ -59,9 +59,9 @@ function PublishedAppPage({ app }: { app: BundledApp }) {
 
   // An installed app's permissions pause when the app changed since they were allowed.
   useEffect(() => {
-    if (!desktopApps || !installed) return
+    if (!desktopApps || !installed || !app.bundle_sha256 || app.bundle_sha256 === installed.latestBundleSha256) return
     void desktopApps
-      .syncVersion(app.id, app.current_version, app.bundle_sha256 ?? '', app.capabilities ?? [])
+      .syncBundle(app.id, app.bundle_sha256, app.capabilities ?? [])
       .then((synced) => synced && queryClient.invalidateQueries({ queryKey: keys.desktopApps }))
       .catch(() => {})
   }, [app, installed, queryClient])
@@ -70,7 +70,8 @@ function PublishedAppPage({ app }: { app: BundledApp }) {
     if (isStandaloneWindow) document.title = app.title
   }, [isStandaloneWindow, app.title])
 
-  const canToggleTop = isStandaloneWindow && installed && !installed.permissionsPaused && installed.permissions.includes('always_on_top')
+  const paused = Boolean(installed?.permissionsPaused || (installed?.permissions.length && app.bundle_sha256 !== installed.approvedBundleSha256))
+  const canToggleTop = isStandaloneWindow && !paused && installed?.permissions.includes('always_on_top')
 
   const toggleTop = async () => {
     const next = !alwaysOnTop
@@ -78,7 +79,6 @@ function PublishedAppPage({ app }: { app: BundledApp }) {
     if (ok) setAlwaysOnTop(next)
   }
 
-  const paused = installed?.permissionsPaused ?? false
   const actions = [...appActions.menu(app), ...desktop.actions(app)]
 
   return (
@@ -104,7 +104,7 @@ function PublishedAppPage({ app }: { app: BundledApp }) {
         <AppRenderer
           app={app}
           desktopPermissions={installed?.permissions}
-          desktopPermissionsPaused={installed?.permissionsPaused ?? false}
+          desktopPermissionsPaused={paused}
         />
       </div>
 

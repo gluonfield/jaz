@@ -29,11 +29,11 @@ const published = [
 ]
 const installed = [
   { appId: 'document', workspaceId: 'local', title: 'Stale title', kind: 'document' },
-  { appId: 'gone', workspaceId: 'local', title: 'Gone', kind: 'artifact', icon: { kind: 'emoji', value: '⚡' }, installedVersion: 3 },
-  { appId: 'dev-local', workspaceId: 'local', origin: 'http://127.0.0.1:5299', title: 'New data centre builds', kind: 'artifact', installedVersion: 1 },
-  { appId: 'cloud-org-a', workspaceId: 'org_a', origin: 'https://staging.jaz.example', title: 'Org A App', kind: 'artifact', installedVersion: 2 },
-  { appId: 'cloud-org-a-prod', workspaceId: 'org_a', origin: 'https://prod.jaz.example', title: 'Org A Prod App', kind: 'artifact', installedVersion: 1 },
-  { appId: 'cloud-org-b', workspaceId: 'org_b', origin: 'https://staging.jaz.example', title: 'Org B App', kind: 'document', installedVersion: 1 },
+  { appId: 'gone', workspaceId: 'local', title: 'Gone', kind: 'artifact', icon: { kind: 'emoji', value: '⚡' }, latestBundleSha256: 'digest-3' },
+  { appId: 'dev-local', workspaceId: 'local', origin: 'http://127.0.0.1:5299', title: 'New data centre builds', kind: 'artifact', latestBundleSha256: 'digest-1' },
+  { appId: 'cloud-org-a', workspaceId: 'org_a', origin: 'https://staging.jaz.example', title: 'Org A App', kind: 'artifact', latestBundleSha256: 'digest-2' },
+  { appId: 'cloud-org-a-prod', workspaceId: 'org_a', origin: 'https://prod.jaz.example', title: 'Org A Prod App', kind: 'artifact', latestBundleSha256: 'digest-1' },
+  { appId: 'cloud-org-b', workspaceId: 'org_b', origin: 'https://staging.jaz.example', title: 'Org B App', kind: 'document', latestBundleSha256: 'digest-1' },
 ]
 const ids = (tab) => libraryApps(tab, published, installed).map((item) => item.id)
 
@@ -47,7 +47,7 @@ test('boards are listed on the Boards tab and on no other', () => {
 test('Installed lists the published app, or the install record with icon once the app is gone', () => {
   const apps = libraryApps('desktop', published, installed.slice(0, 2))
   expect(apps.map((item) => [item.id, item.title])).toEqual([['document', 'document'], ['gone', 'Gone']])
-  expect(apps[1]).toMatchObject({ kind: 'artifact', current_version: 3, visibility: 'private', icon: { kind: 'emoji', value: '⚡' } })
+  expect(apps[1]).toMatchObject({ kind: 'artifact', bundle_sha256: 'digest-3', visibility: 'private', icon: { kind: 'emoji', value: '⚡' } })
 })
 
 test('matchesDesktopAppScope scopes installed desktop apps strictly by workspace and origin', () => {

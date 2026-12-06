@@ -38,16 +38,15 @@ function menu(app, { viewer = false, windowKind = 'main' } = {}) {
   return labels
 }
 
-const app = { id: 'a1', title: 'Builds', kind: 'artifact', current_version: 3, can_edit: true }
+const app = { id: 'a1', title: 'Builds', kind: 'artifact', can_edit: true }
 
 test('an app\'s menu names each action on its own, and Delete as a danger', () => {
-  expect(menu(app)).toEqual(['Rename', 'Add to board', 'Edit a copy in a new chat', 'Version history', 'Delete!'])
-  expect(menu({ ...app, current_version: 1 })).toEqual(['Rename', 'Add to board', 'Edit a copy in a new chat', 'Delete!'])
+  expect(menu(app)).toEqual(['Rename', 'Add to board', 'Edit a copy in a new chat', 'Delete!'])
   expect(menu({ ...app, kind: 'board' })).toEqual(['Rename', 'Delete!'])
 })
 
 test('only someone who may change an app renames or deletes it, and only from the main window', () => {
-  expect(menu({ ...app, can_edit: false })).toEqual(['Add to board', 'Edit a copy in a new chat', 'Version history'])
-  expect(menu(app, { viewer: true })).toEqual(['Version history'])
-  expect(menu(app, { windowKind: 'app' })).toEqual(['Rename', 'Add to board', 'Edit a copy in a new chat', 'Version history'])
+  expect(menu({ ...app, can_edit: false })).toEqual(['Add to board', 'Edit a copy in a new chat'])
+  expect(menu(app, { viewer: true })).toEqual([])
+  expect(menu(app, { windowKind: 'app' })).toEqual(['Rename', 'Add to board', 'Edit a copy in a new chat'])
 })

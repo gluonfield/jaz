@@ -134,14 +134,14 @@ func TestAssignedLoopPublishesItsAppOntoTheBoard(t *testing.T) {
 		t.Fatalf("tile after hint = %+v", tile)
 	}
 
-	// Every later run publishes the next version of the same app.
+	// Every later run updates the same app.
 	second := f.publish(t, "run-2", boards.PublishInput{HTML: "<p>v2</p>", Title: "Open PRs"})
 	if second.App.ID != first.App.ID || second.App.CurrentVersion != 2 {
 		t.Fatalf("second publish = %+v, first app %s", second.App, first.App.ID)
 	}
-	version, err := f.store.GetAppVersion(ctx, second.App.ID, 2)
+	version, err := f.store.GetAppBundle(ctx, second.App.ID)
 	if err != nil {
-		t.Fatalf("app version: %v", err)
+		t.Fatalf("app bundle: %v", err)
 	}
 	html, err := os.ReadFile(filepath.Join(version.StorageDir, version.EntryPath))
 	if err != nil || string(html) != "<p>v2</p>" {
@@ -175,9 +175,9 @@ func TestAdoptLegacyHTMLTurnsOldTileHTMLIntoTheLoopApp(t *testing.T) {
 			t.Fatalf("adopt: %v", err)
 		}
 	}
-	version, err := f.store.GetAppVersion(ctx, appID, 1)
+	version, err := f.store.GetAppBundle(ctx, appID)
 	if err != nil {
-		t.Fatalf("app version: %v", err)
+		t.Fatalf("app bundle: %v", err)
 	}
 	html, err := os.ReadFile(filepath.Join(version.StorageDir, version.EntryPath))
 	if err != nil || string(html) != "<p>old</p>" {
@@ -444,7 +444,7 @@ func TestTileFeedbackReachesTheNextRunAndClearsOnPublish(t *testing.T) {
 	}
 	appID := published.App.ID
 
-	// The first version has no proven tile size yet, so empty space is not a
+	// The first publish has no proven tile size yet, so empty space is not a
 	// correction signal; hard rendering failures are.
 	if err := f.service.ReportTile(ctx, appID, boards.Feedback{
 		Error:  "ReferenceError: foo is not defined",
@@ -454,9 +454,9 @@ func TestTileFeedbackReachesTheNextRunAndClearsOnPublish(t *testing.T) {
 	}
 	section := f.service.LoopPromptExtra(f.loop, loops.Run{})
 	if strings.Contains(section, "40% of the tile is empty") {
-		t.Fatalf("first version must not optimize for empty space:\n%s", section)
+		t.Fatalf("first publish must not optimize for empty space:\n%s", section)
 	}
-	for _, want := range []string{"Current: version 1", "clip their content", "2 image(s) failed to load", "foo is not defined"} {
+	for _, want := range []string{"Current: title \"PR Tracker\"", "clip their content", "2 image(s) failed to load", "foo is not defined"} {
 		if !strings.Contains(section, want) {
 			t.Fatalf("prompt missing %q:\n%s", want, section)
 		}
@@ -474,7 +474,7 @@ func TestTileFeedbackReachesTheNextRunAndClearsOnPublish(t *testing.T) {
 		t.Fatalf("report after second publish: %v", err)
 	}
 	if section := f.service.LoopPromptExtra(f.loop, loops.Run{}); !strings.Contains(section, "40% of the tile is empty") {
-		t.Fatalf("established versions should surface empty-space telemetry:\n%s", section)
+		t.Fatalf("established apps should surface empty-space telemetry:\n%s", section)
 	}
 }
 

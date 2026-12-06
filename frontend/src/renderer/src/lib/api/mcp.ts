@@ -85,7 +85,7 @@ export const mcpEntrypointsQuery = queryOptions({
   refetchInterval: () => hasLiveInvalidations('local') ? false : 5000,
 })
 
-// Opening an entrypoint picks up a new app version; unchanged HTML keeps the
+// Opening an entrypoint picks up app changes; unchanged HTML keeps the
 // running app as it is. An app is megabytes read from its server, so views
 // opened within a minute share one read.
 export function mcpAppQuery(serverId: string, tool: string) {

@@ -32,7 +32,7 @@ import {
   canUseDesktopPermission,
   filterPermissionsForPolicy,
   resolveScopedFolderTarget,
-  syncDesktopAppVersionRecord,
+  syncDesktopAppBundle,
 } from './desktopAppsLogic'
 import {
   appIconPath,
@@ -291,7 +291,6 @@ export function installDesktopApps(deps: {
       description: input.description,
       kind: input.kind,
       icon: input.icon,
-      installedVersion: input.version,
       approvedBundleSha256: input.bundleSha256,
       latestBundleSha256: input.bundleSha256,
       declaredCapabilities: declared,
@@ -386,13 +385,13 @@ export function installDesktopApps(deps: {
   )
 
   ipcMain.handle(
-    `${DESKTOP_APPS_CHANNEL}syncVersion`,
-    (event, appId: string, version: number, bundleSha256: string, declaredCapabilities?: string[]) => {
+    `${DESKTOP_APPS_CHANNEL}syncBundle`,
+    (event, appId: string, bundleSha256: string, declaredCapabilities?: string[]) => {
       trustedWindow(event)
       const registry = loadRegistry()
       const existing = registry[appId]
       if (!existing) return null
-      const synced = syncDesktopAppVersionRecord(existing, version, bundleSha256, declaredCapabilities)
+      const synced = syncDesktopAppBundle(existing, bundleSha256, declaredCapabilities)
       if (synced.permissionsPaused) {
         clearAppRuntimeGrants(appId)
       }

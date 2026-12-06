@@ -78,14 +78,15 @@ func TestPublishAppSavesDirectlyHoldsElevatedAppsAndIsDiscoverable(t *testing.T)
 
 	saved, failed := call("publish_app", map[string]any{"title": "World Clock", "html": "<div><h1>Clock</h1></div>"})
 	appID, _ := saved["app_id"].(string)
-	app, version, err := appsSvc.GetApp(context.Background(), appID)
-	if failed || err != nil || version == nil || app.Title != "World Clock" || app.Visibility != storage.AppVisibilityPrivate || app.CurrentVersion != 1 {
-		t.Fatalf("publish_app payload = %#v, app = %#v, version = %#v, err = %v", saved, app, version, err)
+	app, err := appsSvc.GetApp(context.Background(), appID)
+	if failed || err != nil || app.Title != "World Clock" || app.Visibility != storage.AppVisibilityPrivate || app.BundleSHA256 == "" {
+		t.Fatalf("publish_app payload = %#v, app = %#v, err = %v", saved, app, err)
 	}
 
 	updated, failed := call("publish_app", map[string]any{"title": "World Clock", "html": "<div>v2</div>", "target_app_id": appID})
-	if failed || updated["app_id"] != appID || updated["version"] != float64(2) {
-		t.Fatalf("publish_app with target_app_id must save version 2 of the same app: %#v", updated)
+	current, err := appsSvc.GetApp(context.Background(), appID)
+	if failed || err != nil || updated["app_id"] != appID || current.BundleSHA256 == app.BundleSHA256 {
+		t.Fatalf("publish_app with target_app_id must update the same app: %+v, %v", current, err)
 	}
 
 	held, failed := call("publish_app", map[string]any{"title": "Summariser", "html": "<div>Summarise</div>", "capabilities": []string{"ai:complete"}})

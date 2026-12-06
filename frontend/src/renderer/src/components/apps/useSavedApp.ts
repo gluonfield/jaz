@@ -20,7 +20,7 @@ export function useSavedApp(threadId: string | undefined, sourceKey: string, onS
       saveApp({ ...bundle, source_thread_id: threadId, source_key: sourceKey }, saved?.id),
     onSuccess: async (app, { saved }) => {
       await refresh()
-      const unchanged = saved?.current_version === app.current_version
+      const unchanged = saved?.bundle_sha256 && saved.bundle_sha256 === app.bundle_sha256
       toast(!saved ? `Saved "${app.title}" to Apps` : unchanged ? `"${app.title}" is already up to date` : `Updated "${app.title}" in Apps`)
       onSaved?.(app)
     },

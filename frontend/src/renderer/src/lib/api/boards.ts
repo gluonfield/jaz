@@ -40,7 +40,7 @@ export const boardViewQuery = (id: string) =>
   queryOptions({
     queryKey: keys.appBoard(id),
     queryFn: () => get<BoardView>(boardPath(id)),
-    // A publish shows up as a tile app's new version; poll tighter while any
+    // A publish shows up as updated tile content; poll tighter while any
     // tile's loop is mid-run.
     refetchInterval: (query) =>
       query.state.data?.tiles.some((tile) => activeRunStatus(tile.loop?.last_run_status)) ? 3_000 : 15_000,

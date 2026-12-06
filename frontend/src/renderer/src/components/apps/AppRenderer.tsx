@@ -70,7 +70,6 @@ function recordSharedWriteAck(appId: string): void {
 
 export function AppRenderer({
   app,
-  version,
   fill = false,
   desktopPermissions,
   desktopPermissionsPaused = false,
@@ -78,7 +77,6 @@ export function AppRenderer({
   onReady,
 }: {
   app: JazApp
-  version?: number
   // A board tile stretches the app over its cell. Opened, an app is a page: a
   // full HTML document takes all of it and frames itself, and a fragment or a
   // document sits in a centred column at its own height, as inline in a chat.
@@ -101,15 +99,13 @@ export function AppRenderer({
   const sharedPromptResolverRef = useRef<((allowed: boolean) => void) | null>(null)
   const sharedPromptPromiseRef = useRef<Promise<boolean> | null>(null)
 
-  const targetVersion = version && version > 0 ? version : app.current_version
-
   useEffect(() => {
     const controller = new AbortController()
     setLoading(true)
     setError('')
     setRuntimeError('')
     setContent(null)
-    void issueAppTicket(app.id, targetVersion)
+    void issueAppTicket(app.id, app.bundle_sha256, controller.signal)
       .then(async (issued) => {
         if (controller.signal.aborted) return
         setTicket(issued)
@@ -124,7 +120,7 @@ export function AppRenderer({
         setLoading(false)
       })
     return () => controller.abort()
-  }, [app.id, targetVersion, app.bundle_sha256])
+  }, [app.id, app.bundle_sha256])
 
   const confirmSharedWrite = useCallback(async (): Promise<boolean> => {
     if (hasSharedWriteAck(app.id)) return true

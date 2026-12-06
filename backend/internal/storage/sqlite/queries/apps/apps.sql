@@ -95,16 +95,13 @@ WHERE workspace_id = sqlc.arg(workspace_id)
   AND source_key = sqlc.arg(source_key)
   AND status = 'active';
 
--- name: GetAppVersionMax :one
-SELECT current_version, status
-FROM apps
-WHERE id = sqlc.arg(id)
-LIMIT 1;
-
--- name: MaxAppVersionRow :one
-SELECT CAST(COALESCE(MAX(version), 0) AS INTEGER) AS max_version
-FROM app_versions
-WHERE app_id = sqlc.arg(app_id);
+-- name: GetAppForPublish :one
+SELECT a.kind, a.visibility, a.status,
+  CAST(MAX(a.current_version, COALESCE((
+    SELECT MAX(v.version) FROM app_versions v WHERE v.app_id = a.id
+  ), 0)) + 1 AS INTEGER) AS next_revision
+FROM apps a
+WHERE a.id = sqlc.arg(app_id);
 
 -- name: ListApps :many
 SELECT
@@ -160,13 +157,6 @@ SET title = sqlc.arg(title),
 WHERE id = sqlc.arg(id)
   AND status = 'active';
 
--- name: SetAppCurrentVersion :exec
-UPDATE apps
-SET current_version = sqlc.arg(current_version),
-    updated_at_ms = sqlc.arg(updated_at_ms)
-WHERE id = sqlc.arg(id)
-  AND status = 'active';
-
 -- name: MarkAppDeleting :execrows
 UPDATE apps
 SET status = 'deleting',
@@ -174,7 +164,7 @@ SET status = 'deleting',
 WHERE id = sqlc.arg(id)
   AND status = 'active';
 
--- name: ListAppVersionStorageDirs :many
+-- name: ListAppStorageDirs :many
 SELECT storage_dir
 FROM app_versions
 WHERE app_id = sqlc.arg(app_id);
@@ -187,37 +177,30 @@ WHERE target_app_id = sqlc.arg(app_id);
 DELETE FROM apps
 WHERE id = sqlc.arg(id);
 
--- name: InsertAppVersion :exec
+-- name: DeleteReplacedAppBundle :one
+DELETE FROM app_versions
+WHERE app_id = sqlc.arg(app_id) AND retained = 0
+RETURNING storage_dir;
+
+-- name: InsertAppBundle :exec
 INSERT INTO app_versions (
   app_id, version, bundle_sha256, entry_path, storage_dir,
   size_bytes, file_count, manifest_json, capabilities_json,
-  allowed_tools_json, external_urls_json, files_json, created_at_ms
+  allowed_tools_json, external_urls_json, files_json, created_at_ms, retained
 ) VALUES (
   sqlc.arg(app_id), sqlc.arg(version), sqlc.arg(bundle_sha256),
   sqlc.arg(entry_path), sqlc.arg(storage_dir), sqlc.arg(size_bytes),
   sqlc.arg(file_count), sqlc.arg(manifest_json), sqlc.arg(capabilities_json),
   sqlc.arg(allowed_tools_json), sqlc.arg(external_urls_json),
-  sqlc.arg(files_json), sqlc.arg(created_at_ms)
+  sqlc.arg(files_json), sqlc.arg(created_at_ms), 0
 );
 
--- name: GetAppVersion :one
-SELECT
-  app_id, version, bundle_sha256, entry_path, storage_dir,
-  size_bytes, file_count, manifest_json, capabilities_json,
-  allowed_tools_json, external_urls_json, files_json, created_at_ms
-FROM app_versions
-WHERE app_id = sqlc.arg(app_id)
-  AND version = sqlc.arg(version)
-LIMIT 1;
-
--- name: ListAppVersions :many
-SELECT
-  app_id, version, bundle_sha256, entry_path, storage_dir,
-  size_bytes, file_count, manifest_json, capabilities_json,
-  allowed_tools_json, external_urls_json, files_json, created_at_ms
-FROM app_versions
-WHERE app_id = sqlc.arg(app_id)
-ORDER BY version DESC;
+-- name: GetAppBundle :one
+SELECT v.version, v.bundle_sha256, v.entry_path, v.storage_dir,
+  v.capabilities_json, v.allowed_tools_json, v.files_json
+FROM apps a
+JOIN app_versions v ON v.app_id = a.id AND v.version = a.current_version
+WHERE a.id = sqlc.arg(app_id) AND a.status = 'active';
 
 -- name: ListAppKV :many
 SELECT app_id, scope_type, scope_owner_id, key, value_text, revision, size_bytes, updated_by, updated_at_ms

@@ -40,7 +40,7 @@ interface Layer {
   key: string
   app: JazApp
   ready: boolean
-  // A version published while the tile was on screen.
+  // An app update published while the tile was on screen.
   fresh: boolean
 }
 
@@ -133,32 +133,30 @@ export function BoardTile({
   const queryClient = useQueryClient()
   const reduce = useReducedMotion()
   const { app, loop } = tile
-  const version = app.current_version
-  // A loop's app has no version until the loop's first run publishes one.
-  const contentKey = version > 0 ? `${app.id}:${version}` : ''
+  const contentKey = app.bundle_sha256 ? `${app.id}:${app.bundle_sha256}` : ''
   const reportsFeedback = Boolean(loop)
 
-  // Double-buffered content: the old version stays visible until the new one
+  // Double-buffered content: the old content stays visible until the new content
   // has loaded, then the rainbow scanline wipes the new one in.
   const [layers, setLayers] = useState<Layer[]>([])
   const stackRef = useRef<HTMLDivElement>(null)
-  // One report per loaded version: a render-loop error would otherwise spam
+  // One report per loaded bundle: a render-loop error would otherwise spam
   // the backend (and the loop's next-run prompt) on every poll.
   const reportedRef = useRef('')
   const layoutReportedRef = useRef('')
-  const lastVersionRef = useRef(version)
+  const lastContentKey = useRef(contentKey)
   const [pulse, setPulse] = useState(0)
 
   useEffect(() => {
     if (!contentKey) return
-    const fresh = version > lastVersionRef.current
-    lastVersionRef.current = version
+    const fresh = contentKey !== lastContentKey.current
+    lastContentKey.current = contentKey
     setLayers((current) =>
       current.at(-1)?.key === contentKey
         ? current
         : [...current.filter((layer) => layer.ready), { key: contentKey, app, ready: false, fresh }],
     )
-  }, [app, contentKey, version])
+  }, [app, contentKey])
 
   // Fires again whenever a layer's document reloads (a theme change), and a
   // reloaded document is back at zoom 1.
@@ -200,7 +198,7 @@ export function BoardTile({
           clipped: msg.clipped ?? 0,
           img_errors: msg.img_errors ?? 0,
         }
-        // Dedupe on version + measurement, not just version: a resize that
+        // Dedupe on bundle and measurement: a resize that
         // changes the layout must replace the stale report, while identical
         // re-measures (polls, crossfade layers) stay silent.
         const key = `${contentKey}:${JSON.stringify(layout)}`
@@ -329,7 +327,7 @@ export function BoardTile({
           className={`relative m-2.5 min-h-0 flex-1 ${dragging ? 'pointer-events-none' : ''}`}
         >
           {layers.map((layer) => {
-            // A fresh version is wiped in left-to-right behind the rainbow
+            // Updated content is wiped in left-to-right behind the rainbow
             // scanline; the first load quietly fades in.
             const wipe = layer.fresh && !reduce
             return (

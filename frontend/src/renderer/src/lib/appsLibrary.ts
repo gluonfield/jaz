@@ -16,7 +16,6 @@ function installedAsApp(installed: InstalledDesktopApp): BundledApp {
     icon: installed.icon,
     kind: installed.kind,
     visibility: 'private',
-    current_version: installed.installedVersion,
     status: 'active',
     bundle_sha256: installed.latestBundleSha256,
     capabilities: installed.declaredCapabilities,

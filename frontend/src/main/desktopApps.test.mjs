@@ -7,7 +7,7 @@ import {
   canUseDesktopPermission,
   filterPermissionsForPolicy,
   resolveScopedFolderTarget,
-  syncDesktopAppVersionRecord,
+  syncDesktopAppBundle,
 } from './desktopAppsLogic.ts'
 import { appLaunchArg, createLauncher, removeLauncher, shimAppId, windowsArgs } from './desktopAppLaunchers.ts'
 
@@ -36,7 +36,6 @@ describe('Electron Desktop Apps version-locked permissions & launchers', () => {
       workspaceId: 'local',
       title: 'Tracker',
       kind: 'artifact',
-      installedVersion: 1,
       approvedBundleSha256: 'a'.repeat(64),
       latestBundleSha256: 'a'.repeat(64),
       declaredCapabilities: ['desktop:notifications'],
@@ -49,7 +48,7 @@ describe('Electron Desktop Apps version-locked permissions & launchers', () => {
     }
     expect(canUseDesktopPermission(base, 'notifications')).toBe(true)
 
-    const updated = syncDesktopAppVersionRecord(base, 2, 'b'.repeat(64))
+    const updated = syncDesktopAppBundle(base, 'b'.repeat(64))
     expect(updated.permissionsPaused).toBe(true)
     expect(canUseDesktopPermission(updated, 'notifications')).toBe(false)
     expect(canUseDesktopPermission(updated, 'fs')).toBe(false)
@@ -79,7 +78,6 @@ describe('Electron Desktop Apps version-locked permissions & launchers', () => {
         workspaceId: 'local',
         title: 'Notes',
         kind: 'artifact',
-        installedVersion: 1,
         approvedBundleSha256: 'a'.repeat(64),
         latestBundleSha256: 'a'.repeat(64),
         declaredCapabilities: ['desktop:fs'],

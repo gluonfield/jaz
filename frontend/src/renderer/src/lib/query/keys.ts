@@ -82,8 +82,7 @@ export const keys = {
   apps: (filter?: { scope?: string; spaceId?: string; kind?: string; q?: string; sourceThreadId?: string }) =>
     ['apps', 'list', filter?.scope ?? 'all', filter?.spaceId ?? '', filter?.kind ?? '', filter?.q ?? '', filter?.sourceThreadId ?? ''] as const,
   appDetail: (id: string) => ['apps', 'detail', id] as const,
-  appVersions: (id: string) => ['apps', 'versions', id] as const,
-  appPreview: (id: string, version: number) => ['apps', 'preview', id, version] as const,
+  appPreview: (id: string, contentKey: string) => ['apps', 'preview', id, contentKey] as const,
   appBoards: ['apps', 'board'] as const,
   appBoard: (id: string) => ['apps', 'board', id] as const,
   orgAppPolicy: ['apps', 'policy'] as const,

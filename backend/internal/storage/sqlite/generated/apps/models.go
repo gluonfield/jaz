@@ -44,19 +44,3 @@ type AppKv struct {
 	UpdatedBy    string `json:"updated_by"`
 	UpdatedAtMs  int64  `json:"updated_at_ms"`
 }
-
-type AppVersion struct {
-	AppID            string `json:"app_id"`
-	Version          int64  `json:"version"`
-	BundleSha256     string `json:"bundle_sha256"`
-	EntryPath        string `json:"entry_path"`
-	StorageDir       string `json:"storage_dir"`
-	SizeBytes        int64  `json:"size_bytes"`
-	FileCount        int64  `json:"file_count"`
-	ManifestJson     string `json:"manifest_json"`
-	CapabilitiesJson string `json:"capabilities_json"`
-	AllowedToolsJson string `json:"allowed_tools_json"`
-	ExternalUrlsJson string `json:"external_urls_json"`
-	FilesJson        string `json:"files_json"`
-	CreatedAtMs      int64  `json:"created_at_ms"`
-}

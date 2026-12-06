@@ -895,6 +895,10 @@ func TestBoardsAsAppsMigrationKeepsBoardsTilesAndLoopApps(t *testing.T) {
 	if notes.Loop != nil || notes.App.ID != pinned || notes.Y != 4 || notes.W != 3 || notes.H != 3 {
 		t.Fatalf("pinned app tile = %+v", notes)
 	}
+	bundle, err := store.GetAppBundle(ctx, pinned)
+	if err != nil || bundle.BundleSHA256 != "sha-notes" || bundle.StorageDir != "/tmp/notes" {
+		t.Fatalf("existing app bundle after migration = %+v, %v", bundle, err)
+	}
 	loopApp, err := store.GetLoopApp(ctx, "loop-html")
 	if err != nil || loopApp.AppID != html.App.ID || loopApp.SizeHint != "3x2" || loopApp.LastLayout != `{"clipped":1}` || loopApp.PublishedRunID != "run-9" {
 		t.Fatalf("loop app = %+v, %v", loopApp, err)

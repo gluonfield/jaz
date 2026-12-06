@@ -58,7 +58,6 @@ export interface JazApp {
   icon?: AppIconSpec
   kind: AppKind
   visibility: AppVisibility
-  current_version: number
   status: 'active' | 'deleting'
   bundle_sha256?: string
   entry_path?: string
@@ -82,22 +81,6 @@ export const appDeleteWarning = (app: JazApp) => hasBundle(app)
 
 export const APP_KIND_LABEL: Record<BundleKind, string> = { artifact: 'Interactive', document: 'Document' }
 
-export interface AppVersion {
-  app_id: string
-  version: number
-  bundle_sha256: string
-  entry_path: string
-  size_bytes: number
-  file_count: number
-  manifest?: Record<string, unknown>
-  capabilities: string[]
-  allowed_tools: string[]
-  external_urls: AppExternalURL[]
-  files?: AppBundleFile[]
-  created_by?: string
-  created_at: string
-}
-
 // A staged draft as saving it needs it.
 export interface PendingAppDraft {
   draft_id: string
@@ -120,7 +103,6 @@ export interface AppTicketResponse {
   ticket: string
   expires_at: string
   app_id: string
-  version: number
   bundle_sha256: string
   entry_path: string
   content_origin: string
@@ -178,7 +160,6 @@ export interface AppThreadCopy {
   thread: { id: string; title?: string }
   run_id: string
   source_app_id: string
-  source_version: number
   bundle_sha256: string
   hydrated_files: string[]
 }
@@ -210,45 +191,23 @@ export function appsQuery(filter?: AppListFilter) {
   })
 }
 
-export interface AppDetail {
-  app: JazApp
-  current_version: AppVersion | null
-}
-
-// A caller that learns of new versions elsewhere passes the version it knows,
-// so a newer one fetches the detail again.
-export function appDetailQuery(id: string, version?: number) {
+export function appDetailQuery(id: string) {
   return queryOptions({
-    queryKey: version === undefined ? keys.appDetail(id) : [...keys.appDetail(id), version],
-    queryFn: async () => get<AppDetail>(`/v1/apps/${encodeURIComponent(id)}`),
+    queryKey: keys.appDetail(id),
+    queryFn: async () => (await get<{ app: JazApp }>(`/v1/apps/${encodeURIComponent(id)}`)).app,
   })
 }
 
-// The app of a detail response, with the bundle hash its current version carries.
-export function detailApp(detail: AppDetail): JazApp {
-  return { ...detail.app, bundle_sha256: detail.app.bundle_sha256 ?? detail.current_version?.bundle_sha256 }
-}
-
-// The entry file of an app's current version, as its library thumbnail draws it.
-export function appPreviewQuery(app: Pick<JazApp, 'id' | 'current_version'>) {
+// The entry file an app's library thumbnail draws.
+export function appPreviewQuery(app: Pick<JazApp, 'id' | 'bundle_sha256' | 'updated_at'>) {
   return queryOptions({
-    queryKey: keys.appPreview(app.id, app.current_version),
+    queryKey: keys.appPreview(app.id, app.bundle_sha256 || app.updated_at),
     queryFn: async ({ signal }) => {
-      const ticket = await issueAppTicket(app.id, app.current_version)
+      const ticket = await issueAppTicket(app.id, app.bundle_sha256, signal)
       return { entryPath: ticket.entry_path, content: await fetchAppContentText(ticket, ticket.entry_path, signal) }
     },
     staleTime: Infinity,
     retry: false,
-  })
-}
-
-export function appVersionsQuery(id: string) {
-  return queryOptions({
-    queryKey: keys.appVersions(id),
-    queryFn: async () => {
-      const data = await get<{ versions: AppVersion[] | null }>(`/v1/apps/${encodeURIComponent(id)}/versions`)
-      return data.versions ?? []
-    },
   })
 }
 
@@ -313,10 +272,6 @@ export function deleteApp(id: string): Promise<{ deleted: boolean; id: string }>
   return del<{ deleted: boolean; id: string }>(`/v1/apps/${encodeURIComponent(id)}`)
 }
 
-export function rollbackApp(id: string, version: number): Promise<{ app: JazApp; version: AppVersion }> {
-  return post<{ app: JazApp; version: AppVersion }>(`/v1/apps/${encodeURIComponent(id)}/rollback`, { version })
-}
-
 export function copyAppToThread(
   id: string,
   input: { title?: string; space_id?: string | null } = {},
@@ -324,9 +279,12 @@ export function copyAppToThread(
   return post<AppThreadCopy>(`/v1/apps/${encodeURIComponent(id)}/remix`, input)
 }
 
-export function issueAppTicket(id: string, version?: number): Promise<AppTicketResponse> {
-  const qs = version && version > 0 ? `?version=${version}` : ''
-  return post<AppTicketResponse>(`/v1/apps/${encodeURIComponent(id)}/ticket${qs}`, {})
+export async function issueAppTicket(id: string, expectedDigest?: string, signal?: AbortSignal): Promise<AppTicketResponse> {
+  const ticket = await post<AppTicketResponse>(`/v1/apps/${encodeURIComponent(id)}/ticket`, {}, signal)
+  if (expectedDigest && ticket.bundle_sha256 !== expectedDigest) {
+    throw new Error('This app changed. Refresh to load the current content.')
+  }
+  return ticket
 }
 
 export function appContentFileUrl(ticket: AppTicketResponse, relpath: string): string {

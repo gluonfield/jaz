@@ -50,7 +50,7 @@ func TestPublishToolPublishesForSession(t *testing.T) {
 	if err := json.Unmarshal([]byte(result.Content), &out); err != nil {
 		t.Fatal(err)
 	}
-	if out.AppID != "app-1" || out.Version != 2 || out.SizeHint != "2x2" || len(out.Warnings) != 1 {
+	if out.AppID != "app-1" || out.SizeHint != "2x2" || len(out.Warnings) != 1 {
 		t.Fatalf("result = %#v", out)
 	}
 }

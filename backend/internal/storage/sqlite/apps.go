@@ -86,25 +86,6 @@ func appFromRow(
 	}
 }
 
-func appVersionFromRow(row appsdb.AppVersion) storage.AppVersion {
-	return storage.AppVersion{
-		AppID:        row.AppID,
-		Version:      int(row.Version),
-		BundleSHA256: row.BundleSha256,
-		EntryPath:    row.EntryPath,
-		StorageDir:   row.StorageDir,
-		SizeBytes:    row.SizeBytes,
-		FileCount:    int(row.FileCount),
-		ManifestJSON: rawJSONOrNil(row.ManifestJson),
-		Capabilities: unmarshalStringSlice(row.CapabilitiesJson),
-		AllowedTools: unmarshalStringSlice(row.AllowedToolsJson),
-		ExternalURLs: unmarshalExternalURLs(row.ExternalUrlsJson),
-		Files:        unmarshalBundleFiles(row.FilesJson),
-		CreatedBy:    storage.AppKVLocalOwnerID,
-		CreatedAt:    msToTime(row.CreatedAtMs),
-	}
-}
-
 func appDraftFromRow(row appsdb.AppDraft) storage.AppDraft {
 	var consumed *time.Time
 	if row.ConsumedAtMs.Valid {
@@ -226,53 +207,30 @@ func (s *Store) GetAppDraft(ctx context.Context, draftID string) (storage.AppDra
 	return appDraftFromRow(row), nil
 }
 
-func (s *Store) ReserveNextAppVersion(ctx context.Context, appID string) (bool, int, error) {
-	q := appsdb.New(s.db)
-	row, err := q.GetAppVersionMax(ctx, appID)
-	if errors.Is(err, sql.ErrNoRows) {
-		return false, 1, nil
-	}
-	if err != nil {
-		return false, 0, err
-	}
-	if row.Status != storage.AppStatusActive {
-		return false, 0, storage.ErrAppNotFound
-	}
-	maxVer, err := q.MaxAppVersionRow(ctx, appID)
-	if err != nil {
-		return false, 0, err
-	}
-	next := int(maxVer) + 1
-	if int(row.CurrentVersion)+1 > next {
-		next = int(row.CurrentVersion) + 1
-	}
-	return true, next, nil
-}
-
-func (s *Store) PublishAppFromDraft(ctx context.Context, params storage.PublishAppDraftParams) (storage.App, storage.AppVersion, error) {
+func (s *Store) PublishAppFromDraft(ctx context.Context, params storage.PublishAppDraftParams) (storage.AppPublication, error) {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return storage.App{}, storage.AppVersion{}, err
+		return storage.AppPublication{}, err
 	}
 	defer func() { _ = tx.Rollback() }()
 
 	q := appsdb.New(tx)
 	draftRow, err := q.GetAppDraft(ctx, params.DraftID)
 	if errors.Is(err, sql.ErrNoRows) {
-		return storage.App{}, storage.AppVersion{}, storage.ErrAppNotFound
+		return storage.AppPublication{}, storage.ErrAppNotFound
 	}
 	if err != nil {
-		return storage.App{}, storage.AppVersion{}, err
+		return storage.AppPublication{}, err
 	}
 	now := time.Now().UTC()
 	nowMs := timeToMs(now)
 	if draftRow.ConsumedAtMs.Valid || nowMs >= draftRow.ExpiresAtMs {
-		return storage.App{}, storage.AppVersion{}, storage.ErrAppDraftConsumed
+		return storage.AppPublication{}, storage.ErrAppDraftConsumed
 	}
 	if draftRow.BundleSha256 != params.ExpectedSHA256 {
-		return storage.App{}, storage.AppVersion{}, storage.ErrAppDraftMismatch
+		return storage.AppPublication{}, storage.ErrAppDraftMismatch
 	}
 	consumedRows, err := q.ConsumeAppDraft(ctx, appsdb.ConsumeAppDraftParams{
 		ConsumedAtMs: sql.NullInt64{Int64: nowMs, Valid: true},
@@ -281,10 +239,10 @@ func (s *Store) PublishAppFromDraft(ctx context.Context, params storage.PublishA
 		BundleSha256: params.ExpectedSHA256,
 	})
 	if err != nil {
-		return storage.App{}, storage.AppVersion{}, err
+		return storage.AppPublication{}, err
 	}
 	if consumedRows == 0 {
-		return storage.App{}, storage.AppVersion{}, storage.ErrAppDraftConsumed
+		return storage.AppPublication{}, storage.ErrAppDraftConsumed
 	}
 
 	title := strings.TrimSpace(params.Title)
@@ -298,7 +256,13 @@ func (s *Store) PublishAppFromDraft(ctx context.Context, params storage.PublishA
 	vis := firstNonEmpty(params.Visibility, storage.AppVisibilityPrivate)
 	ws := firstNonEmpty(params.WorkspaceID, storage.LocalWorkspaceID)
 
-	if params.IsNew {
+	existing, err := q.GetAppForPublish(ctx, params.AppID)
+	created := errors.Is(err, sql.ErrNoRows)
+	if err != nil && !created {
+		return storage.AppPublication{}, err
+	}
+	nextRevision := int64(1)
+	if created {
 		if err := q.InsertApp(ctx, appsdb.InsertAppParams{
 			ID:             params.AppID,
 			WorkspaceID:    ws,
@@ -309,23 +273,20 @@ func (s *Store) PublishAppFromDraft(ctx context.Context, params storage.PublishA
 			IconJson:       draftRow.IconJson,
 			Kind:           draftRow.Kind,
 			Visibility:     vis,
-			CurrentVersion: int64(params.Version),
+			CurrentVersion: nextRevision,
 			CreatedAtMs:    nowMs,
 			UpdatedAtMs:    nowMs,
 		}); err != nil {
-			return storage.App{}, storage.AppVersion{}, err
+			return storage.AppPublication{}, err
 		}
 	} else {
-		existing, err := q.GetApp(ctx, params.AppID)
-		if errors.Is(err, sql.ErrNoRows) {
-			return storage.App{}, storage.AppVersion{}, storage.ErrAppNotFound
-		}
-		if err != nil {
-			return storage.App{}, storage.AppVersion{}, err
+		if existing.Status != storage.AppStatusActive {
+			return storage.AppPublication{}, storage.ErrAppNotFound
 		}
 		if existing.Kind == storage.AppKindBoard {
-			return storage.App{}, storage.AppVersion{}, storage.ErrAppConflict
+			return storage.AppPublication{}, storage.ErrAppConflict
 		}
+		nextRevision = existing.NextRevision
 		if params.Visibility == "" {
 			vis = existing.Visibility
 		}
@@ -335,17 +296,21 @@ func (s *Store) PublishAppFromDraft(ctx context.Context, params storage.PublishA
 			IconJson:       draftRow.IconJson,
 			Kind:           draftRow.Kind,
 			Visibility:     vis,
-			CurrentVersion: int64(params.Version),
+			CurrentVersion: nextRevision,
 			UpdatedAtMs:    nowMs,
 			ID:             params.AppID,
 		}); err != nil {
-			return storage.App{}, storage.AppVersion{}, err
+			return storage.AppPublication{}, err
 		}
 	}
 
-	if err := q.InsertAppVersion(ctx, appsdb.InsertAppVersionParams{
+	replacedDir, err := q.DeleteReplacedAppBundle(ctx, params.AppID)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return storage.AppPublication{}, err
+	}
+	if err := q.InsertAppBundle(ctx, appsdb.InsertAppBundleParams{
 		AppID:            params.AppID,
-		Version:          int64(params.Version),
+		Version:          nextRevision,
 		BundleSha256:     draftRow.BundleSha256,
 		EntryPath:        draftRow.EntryPath,
 		StorageDir:       params.StorageDir,
@@ -358,29 +323,23 @@ func (s *Store) PublishAppFromDraft(ctx context.Context, params storage.PublishA
 		FilesJson:        draftRow.FilesJson,
 		CreatedAtMs:      nowMs,
 	}); err != nil {
-		return storage.App{}, storage.AppVersion{}, err
+		return storage.AppPublication{}, err
 	}
 
 	appRow, err := q.GetApp(ctx, params.AppID)
 	if err != nil {
-		return storage.App{}, storage.AppVersion{}, err
-	}
-	verRow, err := q.GetAppVersion(ctx, appsdb.GetAppVersionParams{
-		AppID:   params.AppID,
-		Version: int64(params.Version),
-	})
-	if err != nil {
-		return storage.App{}, storage.AppVersion{}, err
+		return storage.AppPublication{}, err
 	}
 	if err := tx.Commit(); err != nil {
-		return storage.App{}, storage.AppVersion{}, err
+		return storage.AppPublication{}, err
 	}
-	return appFromRow(
+	app := appFromRow(
 		appRow.ID, appRow.WorkspaceID, appRow.SourceThreadID, appRow.SourceKey, appRow.Title, appRow.Description,
 		appRow.IconJson, appRow.Kind, appRow.Visibility, appRow.CurrentVersion, appRow.Status,
 		appRow.CreatedAtMs, appRow.UpdatedAtMs, appRow.LoopID, appRow.BundleSha256, appRow.EntryPath,
 		appRow.CapabilitiesJson, appRow.AllowedToolsJson,
-	), appVersionFromRow(verRow), nil
+	)
+	return storage.AppPublication{App: app, Created: created, ReplacedDir: replacedDir}, nil
 }
 
 func (s *Store) ListApps(ctx context.Context, workspaceID string, filter storage.AppListFilter) ([]storage.App, error) {
@@ -447,30 +406,23 @@ func (s *Store) GetAppBySource(ctx context.Context, workspaceID, sourceThreadID,
 	return s.GetApp(ctx, id)
 }
 
-func (s *Store) GetAppVersion(ctx context.Context, appID string, version int) (storage.AppVersion, error) {
-	row, err := appsdb.New(s.db).GetAppVersion(ctx, appsdb.GetAppVersionParams{
-		AppID:   appID,
-		Version: int64(version),
-	})
+func (s *Store) GetAppBundle(ctx context.Context, appID string) (storage.AppBundle, error) {
+	row, err := appsdb.New(s.db).GetAppBundle(ctx, appID)
 	if errors.Is(err, sql.ErrNoRows) {
-		return storage.AppVersion{}, storage.ErrAppNotFound
+		return storage.AppBundle{}, storage.ErrAppNotFound
 	}
 	if err != nil {
-		return storage.AppVersion{}, err
+		return storage.AppBundle{}, err
 	}
-	return appVersionFromRow(row), nil
-}
-
-func (s *Store) ListAppVersions(ctx context.Context, appID string) ([]storage.AppVersion, error) {
-	rows, err := appsdb.New(s.db).ListAppVersions(ctx, appID)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]storage.AppVersion, 0, len(rows))
-	for _, r := range rows {
-		out = append(out, appVersionFromRow(r))
-	}
-	return out, nil
+	return storage.AppBundle{
+		Version:      int(row.Version),
+		BundleSHA256: row.BundleSha256,
+		EntryPath:    row.EntryPath,
+		StorageDir:   row.StorageDir,
+		Capabilities: unmarshalStringSlice(row.CapabilitiesJson),
+		AllowedTools: unmarshalStringSlice(row.AllowedToolsJson),
+		Files:        unmarshalBundleFiles(row.FilesJson),
+	}, nil
 }
 
 func (s *Store) UpdateApp(ctx context.Context, appID string, patch storage.AppPatch) (storage.App, error) {
@@ -513,39 +465,6 @@ func (s *Store) UpdateApp(ctx context.Context, appID string, patch storage.AppPa
 	return s.GetApp(ctx, appID)
 }
 
-func (s *Store) RollbackAppVersion(ctx context.Context, appID string, targetVersion int) (storage.App, storage.AppVersion, error) {
-	s.writeMu.Lock()
-	defer s.writeMu.Unlock()
-	q := appsdb.New(s.db)
-	if _, err := q.GetApp(ctx, appID); errors.Is(err, sql.ErrNoRows) {
-		return storage.App{}, storage.AppVersion{}, storage.ErrAppNotFound
-	} else if err != nil {
-		return storage.App{}, storage.AppVersion{}, err
-	}
-	verRow, err := q.GetAppVersion(ctx, appsdb.GetAppVersionParams{
-		AppID:   appID,
-		Version: int64(targetVersion),
-	})
-	if errors.Is(err, sql.ErrNoRows) {
-		return storage.App{}, storage.AppVersion{}, storage.ErrAppNotFound
-	}
-	if err != nil {
-		return storage.App{}, storage.AppVersion{}, err
-	}
-	if err := q.SetAppCurrentVersion(ctx, appsdb.SetAppCurrentVersionParams{
-		CurrentVersion: int64(targetVersion),
-		UpdatedAtMs:    timeToMs(time.Now().UTC()),
-		ID:             appID,
-	}); err != nil {
-		return storage.App{}, storage.AppVersion{}, err
-	}
-	updated, err := s.GetApp(ctx, appID)
-	if err != nil {
-		return storage.App{}, storage.AppVersion{}, err
-	}
-	return updated, appVersionFromRow(verRow), nil
-}
-
 func (s *Store) MarkAppDeleting(ctx context.Context, appID string) ([]string, error) {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
@@ -560,7 +479,7 @@ func (s *Store) MarkAppDeleting(ctx context.Context, appID string) ([]string, er
 	if affected == 0 {
 		return nil, storage.ErrAppNotFound
 	}
-	return q.ListAppVersionStorageDirs(ctx, appID)
+	return q.ListAppStorageDirs(ctx, appID)
 }
 
 func (s *Store) FinalizeDeleteApp(ctx context.Context, appID string) error {

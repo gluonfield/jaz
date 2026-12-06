@@ -77,7 +77,7 @@ func TestLocalAppsLifecycleKVTicketsAndAI(t *testing.T) {
 	}
 
 	// Wrong SHA must fail closed.
-	if _, _, _, err := svc.PublishFromDraft(ctx, apps.PublishInput{
+	if _, _, err := svc.PublishFromDraft(ctx, apps.PublishInput{
 		RequestedID:  "new",
 		DraftID:      draft1.ID,
 		BundleSHA256: "0000000000000000000000000000000000000000000000000000000000000000",
@@ -85,7 +85,7 @@ func TestLocalAppsLifecycleKVTicketsAndAI(t *testing.T) {
 		t.Fatalf("expected ErrAppDraftMismatch, got %v", err)
 	}
 
-	app, ver1, isNew, err := svc.PublishFromDraft(ctx, apps.PublishInput{
+	app, isNew, err := svc.PublishFromDraft(ctx, apps.PublishInput{
 		RequestedID:  "new",
 		DraftID:      draft1.ID,
 		BundleSHA256: draft1.BundleSHA256,
@@ -94,12 +94,12 @@ func TestLocalAppsLifecycleKVTicketsAndAI(t *testing.T) {
 	if err != nil {
 		t.Fatalf("PublishFromDraft v1: %v", err)
 	}
-	if !isNew || ver1.Version != 1 || app.CurrentVersion != 1 {
-		t.Fatalf("unexpected publish result: isNew=%v app=%+v ver=%+v", isNew, app, ver1)
+	if !isNew || app.CurrentVersion != 1 {
+		t.Fatalf("unexpected publish result: isNew=%v app=%+v", isNew, app)
 	}
 
 	// Ticket + bundle content serving.
-	ticket, err := svc.IssueTicket(ctx, app.ID, 0, "http://127.0.0.1:4242")
+	ticket, err := svc.IssueTicket(ctx, app.ID, "http://127.0.0.1:4242")
 	if err != nil {
 		t.Fatalf("IssueTicket: %v", err)
 	}
@@ -149,6 +149,46 @@ func TestLocalAppsLifecycleKVTicketsAndAI(t *testing.T) {
 		t.Fatalf("expected hydrated index.html: %v", err)
 	}
 
+	previous, err := store.GetAppBundle(ctx, app.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	updatedBundle, err := appbundle.PackFiles(bundle1.Manifest, map[string][]byte{"index.html": []byte("<h1>Updated budget</h1>")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	draft, err := svc.StageDraft(ctx, updatedBundle, app.ID, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	updated, isNew, err := svc.PublishFromDraft(ctx, apps.PublishInput{
+		RequestedID: app.ID, DraftID: draft.ID, BundleSHA256: draft.BundleSHA256,
+	})
+	if err != nil || isNew || updated.ID != app.ID || updated.BundleSHA256 != draft.BundleSHA256 {
+		t.Fatalf("update in place: %+v new=%v err=%v", updated, isNew, err)
+	}
+	if _, err := os.Stat(previous.StorageDir); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("superseded bundle directory still exists: %v", err)
+	}
+	if _, err := svc.ReadBundleFile(ctx, claims, "index.html"); !errors.Is(err, storage.ErrAppNotFound) {
+		t.Fatalf("superseded ticket can still read content: %v", err)
+	}
+	newTicket, err := svc.IssueTicket(ctx, app.ID, "http://127.0.0.1:4242")
+	if err != nil {
+		t.Fatal(err)
+	}
+	claims, err = svc.ParseTicket(newTicket.Ticket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fileRead, err = svc.ReadBundleFile(ctx, claims, "index.html")
+	if err != nil || string(fileRead.Data) != "<h1>Updated budget</h1>" {
+		t.Fatalf("updated content: %q, %v", fileRead.Data, err)
+	}
+	if entry, err := svc.GetKV(ctx, app.ID, storage.AppKVScopePersonal, "theme"); err != nil || entry.Value != "warm" {
+		t.Fatalf("update lost personal storage: %+v, %v", entry, err)
+	}
+
 	// Delete immediately invalidates ticket reads.
 	if err := svc.DeleteApp(ctx, app.ID); err != nil {
 		t.Fatalf("DeleteApp: %v", err)
@@ -191,7 +231,7 @@ func TestBoardIsAnAppThatHoldsNoBundle(t *testing.T) {
 	if err := svc.DeleteApp(ctx, board.ID); err != nil {
 		t.Fatalf("DeleteApp: %v", err)
 	}
-	if _, _, err := svc.GetApp(ctx, board.ID); !errors.Is(err, storage.ErrAppNotFound) {
+	if _, err := svc.GetApp(ctx, board.ID); !errors.Is(err, storage.ErrAppNotFound) {
 		t.Fatalf("deleted board: %v", err)
 	}
 }
@@ -231,7 +271,7 @@ func TestSavingTheSameSourceKeepsOneApp(t *testing.T) {
 	var group errgroup.Group
 	for range savers {
 		group.Go(func() error {
-			app, _, _, err := svc.PublishBundle(ctx, document("# Report"), "", "thread", "docs/report.md")
+			app, _, err := svc.PublishBundle(ctx, document("# Report"), "", "thread", "docs/report.md")
 			ids <- app.ID
 			return err
 		})
@@ -250,16 +290,16 @@ func TestSavingTheSameSourceKeepsOneApp(t *testing.T) {
 		}
 	}
 
-	edited, _, isNew, err := svc.PublishBundle(ctx, document("# Report\n\nEdited."), "", "thread", "docs/report.md")
+	edited, isNew, err := svc.PublishBundle(ctx, document("# Report\n\nEdited."), "", "thread", "docs/report.md")
 	if err != nil || isNew || edited.ID != saved[0].ID || edited.CurrentVersion != 2 {
 		t.Fatalf("saving the edited document: %+v new=%v err=%v", edited, isNew, err)
 	}
-	unchanged, _, _, err := svc.PublishBundle(ctx, document("# Report\n\nEdited."), edited.ID, "thread", "docs/report.md")
+	unchanged, _, err := svc.PublishBundle(ctx, document("# Report\n\nEdited."), edited.ID, "thread", "docs/report.md")
 	if err != nil || unchanged.CurrentVersion != 2 {
 		t.Fatalf("saving an app's own content again: %+v err=%v", unchanged, err)
 	}
 	for _, other := range [][2]string{{"thread", "docs/other.md"}, {"other-thread", "docs/report.md"}} {
-		if _, _, isNew, err := svc.PublishBundle(ctx, document("# Report"), "", other[0], other[1]); err != nil || !isNew {
+		if _, isNew, err := svc.PublishBundle(ctx, document("# Report"), "", other[0], other[1]); err != nil || !isNew {
 			t.Fatalf("saving %v: new=%v err=%v", other, isNew, err)
 		}
 	}
@@ -270,7 +310,7 @@ func TestSavingTheSameSourceKeepsOneApp(t *testing.T) {
 	if err := svc.DeleteApp(ctx, edited.ID); err != nil {
 		t.Fatalf("DeleteApp: %v", err)
 	}
-	again, _, isNew, err := svc.PublishBundle(ctx, document("# Report"), "", "thread", "docs/report.md")
+	again, isNew, err := svc.PublishBundle(ctx, document("# Report"), "", "thread", "docs/report.md")
 	if err != nil || !isNew || again.ID == edited.ID || again.CurrentVersion != 1 || len(library()) != 3 {
 		t.Fatalf("saving a removed document again: %+v new=%v err=%v", again, isNew, err)
 	}

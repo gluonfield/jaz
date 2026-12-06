@@ -15,11 +15,10 @@ func PromptSection(loop loops.Loop, loopApp storage.LoopApp, app storage.App) st
 	return boardprompt.Render(boardprompt.Data{
 		FilePath:       AppFilePath(loop),
 		Published:      app.CurrentVersion > 0,
-		Version:        app.CurrentVersion,
 		Title:          app.Title,
 		SizeHint:       loopApp.SizeHint,
 		LastError:      loopApp.LastError,
-		LayoutFeedback: layoutFeedback(loopApp.LastLayout, app.CurrentVersion),
+		LayoutFeedback: layoutFeedback(loopApp.LastLayout, app.CurrentVersion > 1),
 	})
 }
 
@@ -33,7 +32,7 @@ type layoutReport struct {
 
 // layoutFeedback turns stored telemetry into actionable prompt text; empty
 // when the layout is healthy so healthy tiles cost no tokens.
-func layoutFeedback(payload string, version int) string {
+func layoutFeedback(payload string, established bool) string {
 	if strings.TrimSpace(payload) == "" {
 		return ""
 	}
@@ -42,7 +41,7 @@ func layoutFeedback(payload string, version int) string {
 		return ""
 	}
 	var parts []string
-	if version > 1 && r.DeadSpacePct >= 20 {
+	if established && r.DeadSpacePct >= 20 {
 		parts = append(parts, fmt.Sprintf("~%d%% of the tile is empty at the bottom — let the main content area grow to fill the height or publish a smaller size_hint", r.DeadSpacePct))
 	}
 	if r.OverflowPx > 8 {

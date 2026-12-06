@@ -118,7 +118,7 @@ func AppFilePath(loop loops.Loop) string {
 	return filepath.Join(filepath.Dir(memory), "widget", appFileName)
 }
 
-// Publish saves the HTML as the next version of the loop's app, which its
+// Publish saves the HTML as the current content of the loop's app, which its
 // board tiles show. When input.HTML is empty the loop's app file is read. A
 // loop has an app only while it is on a board.
 func (s *Service) Publish(ctx context.Context, loop loops.Loop, runID, sessionID string, input PublishInput) (Published, error) {
@@ -177,7 +177,7 @@ func (s *Service) Publish(ctx context.Context, loop loops.Loop, runID, sessionID
 }
 
 // AdoptLegacyHTML turns HTML that loops published before tiles became apps
-// into versions of their apps. Each conversion deletes its source, so an app
+// into app bundles. Each conversion deletes its source, so an app
 // converts once.
 func (s *Service) AdoptLegacyHTML(ctx context.Context) error {
 	s.mu.Lock()
@@ -243,7 +243,7 @@ func (s *Service) RequireRunPublished(loop loops.Loop, run loops.Run) error {
 	return err
 }
 
-// Feedback is what a board measured while showing an app's current version.
+// Feedback is what a board measured while showing an app's current bundle.
 // A loop's next run reads it; other apps have no run to tell.
 type Feedback struct {
 	Error  string

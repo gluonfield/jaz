@@ -82,7 +82,7 @@ func AuditFiles(files []FileEntry, manifest Manifest) ([]ExternalURL, []string) 
 		case CapToolsCall:
 			warnSet["app declares tool calls: viewer's own connector auth will be used for allowlisted tools"] = true
 		case CapDesktopFullAccess:
-			warnSet["app declares desktop:full_access: requires org admin policy and per-version user re-approval"] = true
+			warnSet["app declares desktop:full_access: requires org admin policy and user re-approval after content changes"] = true
 		}
 	}
 

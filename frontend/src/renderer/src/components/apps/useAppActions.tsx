@@ -1,8 +1,8 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useParams } from '@tanstack/react-router'
-import { History, LayoutDashboard, MessageSquarePlus, Pencil, Trash2 } from 'lucide-react'
+import { LayoutDashboard, MessageSquarePlus, Pencil, Trash2 } from 'lucide-react'
 import { type ComponentType, useState } from 'react'
-import { AddToBoardModal, AppVersionsModal, RenameAppModal } from '@/components/apps/AppDialogs'
+import { AddToBoardModal, RenameAppModal } from '@/components/apps/AppDialogs'
 import { AppShareModal } from '@/components/apps/AppShareModal'
 import type { MenuAction } from '@/components/ui/ActionMenu'
 import { useToast } from '@/components/ui/toast'
@@ -56,7 +56,6 @@ export function useAppActions() {
         { label: 'Add to board', icon: LayoutDashboard, onSelect: open(AddToBoardModal) },
         { label: 'Edit a copy in a new chat', icon: MessageSquarePlus, onSelect: () => copy.mutate(app) },
       ] : []),
-      ...(published && app.current_version > 1 ? [{ label: 'Version history', icon: History, onSelect: open(AppVersionsModal) }] : []),
       // A window of its own has nowhere to go once its app is gone.
       ...(editable && clientRuntime.windowKind === 'main' ? [{
         label: 'Delete',

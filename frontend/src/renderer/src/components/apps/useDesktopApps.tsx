@@ -5,7 +5,7 @@ import { DesktopAppDialog } from '@/components/apps/DesktopAppDialog'
 import { Button } from '@/components/ui/Button'
 import type { MenuAction } from '@/components/ui/ActionMenu'
 import { useToast } from '@/components/ui/toast'
-import { appDetailQuery, detailApp, hasBundle, type BundledApp } from '@/lib/api/apps'
+import { appDetailQuery, hasBundle, type BundledApp } from '@/lib/api/apps'
 import { useCloudSession } from '@/lib/cloudSession'
 import { useConnection } from '@/lib/connection'
 import { revealInFolderLabel } from '@/lib/deviceLabel'
@@ -46,7 +46,7 @@ export function useDesktopApps() {
   const fail = (error: unknown) => toast(error instanceof Error ? error.message : 'Something went wrong', 'danger')
   const resolve = async (app: AppRef): Promise<BundledApp> => {
     if (typeof app !== 'string') return app
-    const fetched = detailApp(await queryClient.fetchQuery(appDetailQuery(app)))
+    const fetched = await queryClient.fetchQuery(appDetailQuery(app))
     if (!hasBundle(fetched)) throw new Error('A board cannot be installed as an app')
     return fetched
   }

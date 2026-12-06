@@ -28,19 +28,8 @@ type TicketResponse struct {
 	ContentURL    string `json:"content_url"`
 }
 
-func (s *Service) IssueTicket(ctx context.Context, appID string, requestedVersion int, baseURL string) (TicketResponse, error) {
-	app, err := s.store.GetApp(ctx, appID)
-	if err != nil {
-		return TicketResponse{}, err
-	}
-	version := app.CurrentVersion
-	if requestedVersion > 0 {
-		version = requestedVersion
-	}
-	if version <= 0 {
-		return TicketResponse{}, storage.ErrAppNotFound
-	}
-	ver, err := s.store.GetAppVersion(ctx, app.ID, version)
+func (s *Service) IssueTicket(ctx context.Context, appID, baseURL string) (TicketResponse, error) {
+	ver, err := s.store.GetAppBundle(ctx, appID)
 	if err != nil {
 		return TicketResponse{}, err
 	}
@@ -51,7 +40,7 @@ func (s *Service) IssueTicket(ctx context.Context, appID string, requestedVersio
 	now := time.Now().UTC()
 	exp := now.Add(ticketTTL)
 	tok, err := signHS256(key, TicketClaims{
-		AppID:        app.ID,
+		AppID:        appID,
 		Version:      ver.Version,
 		BundleSHA256: ver.BundleSHA256,
 		Scope:        ticketScope,
@@ -65,11 +54,11 @@ func (s *Service) IssueTicket(ctx context.Context, appID string, requestedVersio
 		return TicketResponse{}, err
 	}
 	base := strings.TrimRight(strings.TrimSpace(baseURL), "/")
-	contentURL := fmt.Sprintf("%s/app-content/%s/%s?ticket=%s", base, app.ID, ver.EntryPath, tok)
+	contentURL := fmt.Sprintf("%s/app-content/%s/%s?ticket=%s", base, appID, ver.EntryPath, tok)
 	return TicketResponse{
 		Ticket:        tok,
 		ExpiresAt:     exp.Format(time.RFC3339),
-		AppID:         app.ID,
+		AppID:         appID,
 		Version:       ver.Version,
 		BundleSHA256:  ver.BundleSHA256,
 		EntryPath:     ver.EntryPath,
@@ -93,12 +82,11 @@ type BundleFileRead struct {
 }
 
 func (s *Service) ReadBundleFile(ctx context.Context, claims TicketClaims, rawRelpath string) (BundleFileRead, error) {
-	app, err := s.store.GetApp(ctx, claims.AppID)
+	ver, err := s.store.GetAppBundle(ctx, claims.AppID)
 	if err != nil {
 		return BundleFileRead{}, err
 	}
-	ver, err := s.store.GetAppVersion(ctx, app.ID, claims.Version)
-	if err != nil || ver.BundleSHA256 != claims.BundleSHA256 {
+	if ver.BundleSHA256 != claims.BundleSHA256 {
 		return BundleFileRead{}, storage.ErrAppNotFound
 	}
 	relpath := strings.TrimPrefix(rawRelpath, "/")
@@ -137,22 +125,15 @@ func (s *Service) ReadBundleFile(ctx context.Context, claims TicketClaims, rawRe
 	}, nil
 }
 
-func (s *Service) authorizeCapability(ctx context.Context, appID, capName string) (storage.App, storage.AppVersion, error) {
-	app, err := s.store.GetApp(ctx, appID)
+func (s *Service) authorizeCapability(ctx context.Context, appID, capName string) (storage.AppBundle, error) {
+	bundle, err := s.store.GetAppBundle(ctx, appID)
 	if err != nil {
-		return storage.App{}, storage.AppVersion{}, err
+		return storage.AppBundle{}, err
 	}
-	if app.CurrentVersion <= 0 {
-		return storage.App{}, storage.AppVersion{}, storage.ErrAppNotFound
+	if !slices.Contains(bundle.Capabilities, capName) {
+		return storage.AppBundle{}, fmt.Errorf("%w: %s", ErrCapabilityDenied, capName)
 	}
-	ver, err := s.store.GetAppVersion(ctx, app.ID, app.CurrentVersion)
-	if err != nil {
-		return storage.App{}, storage.AppVersion{}, err
-	}
-	if capName != "" && !slices.Contains(ver.Capabilities, capName) {
-		return storage.App{}, storage.AppVersion{}, fmt.Errorf("%w: %s", ErrCapabilityDenied, capName)
-	}
-	return app, ver, nil
+	return bundle, nil
 }
 
 func resolveLocalKVScope(rawScope string) (string, string, error) {
@@ -171,7 +152,7 @@ func (s *Service) ListKV(ctx context.Context, appID, rawScope, prefix string) ([
 	if err != nil {
 		return nil, 0, 0, err
 	}
-	if _, _, err := s.authorizeCapability(ctx, appID, appbundle.CapStoragePersonal); err != nil {
+	if _, err := s.authorizeCapability(ctx, appID, appbundle.CapStoragePersonal); err != nil {
 		return nil, 0, 0, err
 	}
 	items, total, err := s.store.ListAppKV(ctx, appID, scope, owner, prefix)
@@ -183,7 +164,7 @@ func (s *Service) GetKV(ctx context.Context, appID, rawScope, key string) (stora
 	if err != nil {
 		return storage.AppKVEntry{}, err
 	}
-	if _, _, err := s.authorizeCapability(ctx, appID, appbundle.CapStoragePersonal); err != nil {
+	if _, err := s.authorizeCapability(ctx, appID, appbundle.CapStoragePersonal); err != nil {
 		return storage.AppKVEntry{}, err
 	}
 	return s.store.GetAppKV(ctx, appID, scope, owner, key)
@@ -194,7 +175,7 @@ func (s *Service) PutKV(ctx context.Context, appID, rawScope, key, value string,
 	if err != nil {
 		return storage.AppKVEntry{}, 0, err
 	}
-	if _, _, err := s.authorizeCapability(ctx, appID, appbundle.CapStoragePersonal); err != nil {
+	if _, err := s.authorizeCapability(ctx, appID, appbundle.CapStoragePersonal); err != nil {
 		return storage.AppKVEntry{}, 0, err
 	}
 	return s.store.PutAppKV(ctx, appID, scope, owner, key, value, storage.AppKVLocalOwnerID, expectedRev, storage.DefaultMaxAppKVBytes)
@@ -205,7 +186,7 @@ func (s *Service) DeleteKV(ctx context.Context, appID, rawScope, key string, exp
 	if err != nil {
 		return 0, err
 	}
-	if _, _, err := s.authorizeCapability(ctx, appID, appbundle.CapStoragePersonal); err != nil {
+	if _, err := s.authorizeCapability(ctx, appID, appbundle.CapStoragePersonal); err != nil {
 		return 0, err
 	}
 	return s.store.DeleteAppKV(ctx, appID, scope, owner, key, expectedRev)
@@ -226,7 +207,7 @@ type AICompleteResult struct {
 }
 
 func (s *Service) AIComplete(ctx context.Context, appID string, req AICompleteRequest) (AICompleteResult, error) {
-	if _, _, err := s.authorizeCapability(ctx, appID, appbundle.CapAIComplete); err != nil {
+	if _, err := s.authorizeCapability(ctx, appID, appbundle.CapAIComplete); err != nil {
 		return AICompleteResult{}, err
 	}
 	if s.provider == nil {
@@ -267,7 +248,7 @@ func (s *Service) AIComplete(ctx context.Context, appID string, req AICompleteRe
 }
 
 func (s *Service) CallTool(ctx context.Context, appID, toolName string, arguments json.RawMessage) (any, error) {
-	_, ver, err := s.authorizeCapability(ctx, appID, appbundle.CapToolsCall)
+	ver, err := s.authorizeCapability(ctx, appID, appbundle.CapToolsCall)
 	if err != nil {
 		return nil, err
 	}

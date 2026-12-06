@@ -109,8 +109,8 @@ if (process.argv.includes(CLAUDE_VOICE_ARGUMENT)) {
           scopedFolders,
           allowDesktopFullAccess,
         ),
-      syncVersion: (appId, version, bundleSha256, declaredCapabilities) =>
-        ipcRenderer.invoke(`${DESKTOP_APPS_CHANNEL}syncVersion`, appId, version, bundleSha256, declaredCapabilities),
+      syncBundle: (appId, bundleSha256, declaredCapabilities) =>
+        ipcRenderer.invoke(`${DESKTOP_APPS_CHANNEL}syncBundle`, appId, bundleSha256, declaredCapabilities),
       setAlwaysOnTop: (appId, enabled) => ipcRenderer.invoke(`${DESKTOP_APPS_CHANNEL}setAlwaysOnTop`, appId, enabled),
       showNotification: (appId, title, body) => ipcRenderer.invoke(`${DESKTOP_APPS_CHANNEL}showNotification`, appId, title, body),
       registerShortcut: (appId, accelerator) => ipcRenderer.invoke(`${DESKTOP_APPS_CHANNEL}registerShortcut`, appId, accelerator),

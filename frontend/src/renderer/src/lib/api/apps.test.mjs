@@ -1,6 +1,6 @@
 import { expect, spyOn, test } from 'bun:test'
 import { QueryClient } from '@tanstack/react-query'
-import { appsQuery, saveApp, savedApp } from '@/lib/api/apps'
+import { appPreviewQuery, appsQuery, saveApp, savedApp } from '@/lib/api/apps'
 
 const thread = 'thread-1'
 const report = { title: 'Report', kind: 'document', entry: 'index.md', markdown: '# Report', source_thread_id: thread, source_key: '/work/report.md' }
@@ -17,8 +17,8 @@ function library() {
     if (method === 'GET') return Response.json({ apps })
     const body = JSON.parse(init.body)
     let app = apps.find((candidate) => candidate.id === id)
-    if (app) app.current_version += 1
-    else apps.push(app = { id: `app-${apps.length + 1}`, status: 'active', current_version: 1, ...body })
+    if (!app) apps.push(app = { id: `app-${apps.length + 1}`, status: 'active' })
+    Object.assign(app, body)
     return Response.json({ app })
   })
   return { apps, requests, fetch }
@@ -44,9 +44,28 @@ test('a saved document is found by its thread and path, and saving it again upda
 
     const updated = await saveApp({ ...report, markdown: '# Report\n\nEdited.' }, app.id)
     expect(requests.at(-1)).toBe(`PUT /v1/apps/${app.id}`)
-    expect(updated.current_version).toBe(2)
+    expect(updated.markdown).toBe('# Report\n\nEdited.')
     expect(apps).toHaveLength(1)
     expect((await saved()).id).toBe(app.id)
+  } finally {
+    client.clear()
+    fetch.mockRestore()
+  }
+})
+
+test('a preview does not cache a newer bundle under the requested digest', async () => {
+  const fetch = spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({
+    ticket: 'current',
+    app_id: 'app-1',
+    bundle_sha256: 'new-digest',
+    entry_path: 'index.html',
+  }))
+  const client = new QueryClient()
+  const preview = appPreviewQuery({ id: 'app-1', bundle_sha256: 'old-digest', updated_at: '' })
+  try {
+    await expect(client.fetchQuery(preview)).rejects.toThrow('This app changed')
+    expect(client.getQueryData(preview.queryKey)).toBeUndefined()
+    expect(fetch).toHaveBeenCalledTimes(1)
   } finally {
     client.clear()
     fetch.mockRestore()

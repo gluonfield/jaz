@@ -27,7 +27,7 @@ type AppToolArgs struct {
 	Paths        []string            `json:"paths,omitempty" jsonschema:"files in this thread's working directory to bundle, by relative path, instead of inline content"`
 	Capabilities []string            `json:"capabilities,omitempty" jsonschema:"only what the app uses. storage:personal and storage:shared are saved at once; ai:complete, tools:call and desktop:* wait for the user's approval"`
 	AllowedTools []string            `json:"allowed_tools,omitempty" jsonschema:"MCP tools the app may call; requires the tools:call capability"`
-	TargetAppID  string              `json:"target_app_id,omitempty" jsonschema:"app_id of an app published earlier, to publish this as its next version"`
+	TargetAppID  string              `json:"target_app_id,omitempty" jsonschema:"app_id of an app published earlier, to update that app in place"`
 	Icon         *appbundle.IconSpec `json:"icon,omitempty"`
 }
 
@@ -62,14 +62,14 @@ func AddMCPTools(server *mcpsdk.Server, svc *Service, sessions sessionLoader) {
 	mcpsdk.AddTool(server, &mcpsdk.Tool{
 		Name:        "publish_app",
 		Title:       "Publish app",
-		Description: "Publishes an artifact or a Markdown document as an app in the user's private Jaz Apps library, where they reopen, install and share it. Use it when the user asks for an app, or asks to save, keep, publish, share or install an artifact or document. Pass html (the same code show_artifact takes), markdown, or workspace file paths. The app is saved at once and Jaz shows its card with Show App and Install App. An app that declares AI, MCP tool or desktop capabilities is held on that card until the user approves them. Pass target_app_id to publish a new version.",
+		Description: "Publishes an artifact or a Markdown document as an app in the user's private Jaz Apps library, where they reopen, install and share it. Use it when the user asks for an app, or asks to save, keep, publish, share or install an artifact or document. Pass html (the same code show_artifact takes), markdown, or workspace file paths. The app is saved at once and Jaz shows its card with Show App and Install App. An app that declares AI, MCP tool or desktop capabilities is held on that card until the user approves them. Pass target_app_id to publish changes to an existing app.",
 	}, func(ctx context.Context, req *mcpsdk.CallToolRequest, args AppToolArgs) (*mcpsdk.CallToolResult, any, error) {
 		sessionID := mcpsession.SessionID(req)
 		bundle, err := packToolBundle(args, sessionID, sessions)
 		if err != nil {
 			return nil, nil, err
 		}
-		app, _, _, err := svc.PublishBundle(ctx, bundle, args.TargetAppID, sessionID, "")
+		app, _, err := svc.PublishBundle(ctx, bundle, args.TargetAppID, sessionID, "")
 		if errors.Is(err, storage.ErrAppApprovalRequired) {
 			return stageForApproval(ctx, svc, bundle, args.TargetAppID, sessionID)
 		}
@@ -81,7 +81,6 @@ func AddMCPTools(server *mcpsdk.Server, svc *Service, sessions sessionLoader) {
 			"app_id":     app.ID,
 			"title":      app.Title,
 			"kind":       app.Kind,
-			"version":    app.CurrentVersion,
 			"visibility": app.Visibility,
 		})
 	})

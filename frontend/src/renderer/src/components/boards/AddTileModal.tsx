@@ -275,7 +275,7 @@ function AppPickRow({
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[13px] font-medium text-ink">{app.title}</span>
         <span className="block truncate text-[11px] text-ink-3">
-          {APP_KIND_LABEL[app.kind]} · v{app.current_version}
+          {APP_KIND_LABEL[app.kind]}
         </span>
       </span>
     </button>

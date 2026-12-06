@@ -10,13 +10,13 @@
 - App file: {{.FilePath}} — create or overwrite it this run, then publish it.
 {{- end}}
 {{- if .Published}}
-Current: version {{.Version}}, title {{printf "%q" .Title}}{{if .SizeHint}}, size {{.SizeHint}}{{end}}.
+Current: title {{printf "%q" .Title}}{{if .SizeHint}}, size {{.SizeHint}}{{end}}.
 {{- if .LastError}}
 Runtime error reported by the board since the last publish (fix it this run): {{.LastError}}
 {{- end}}
 {{- if .LayoutFeedback}}
-Board rendering feedback for the current version: {{.LayoutFeedback}}.
+Board rendering feedback for the current content: {{.LayoutFeedback}}.
 {{- end}}
 {{- else}}
-Current: never published. Create the first version this run.
+Current: never published. Publish this app on this run.
 {{- end}}

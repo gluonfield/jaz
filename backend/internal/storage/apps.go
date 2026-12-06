@@ -70,21 +70,14 @@ type AppExternalURL struct {
 	SourceFile  string `json:"source_file,omitempty"`
 }
 
-type AppVersion struct {
-	AppID        string           `json:"app_id"`
-	Version      int              `json:"version"`
-	BundleSHA256 string           `json:"bundle_sha256"`
-	EntryPath    string           `json:"entry_path"`
-	StorageDir   string           `json:"-"`
-	SizeBytes    int64            `json:"size_bytes"`
-	FileCount    int              `json:"file_count"`
-	ManifestJSON json.RawMessage  `json:"manifest,omitempty"`
-	Capabilities []string         `json:"capabilities"`
-	AllowedTools []string         `json:"allowed_tools"`
-	ExternalURLs []AppExternalURL `json:"external_urls"`
-	Files        []AppBundleFile  `json:"files,omitempty"`
-	CreatedBy    string           `json:"created_by,omitempty"`
-	CreatedAt    time.Time        `json:"created_at"`
+type AppBundle struct {
+	Version      int
+	BundleSHA256 string
+	EntryPath    string
+	StorageDir   string
+	Capabilities []string
+	AllowedTools []string
+	Files        []AppBundleFile
 }
 
 type AppDraft struct {
@@ -193,7 +186,6 @@ func DefaultLocalAppPolicy() OrgAppPolicy {
 
 type PublishAppDraftParams struct {
 	AppID          string
-	IsNew          bool
 	WorkspaceID    string
 	DraftID        string
 	SourceKey      string
@@ -201,28 +193,30 @@ type PublishAppDraftParams struct {
 	Title          string
 	Description    string
 	Visibility     string
-	Version        int
 	StorageDir     string
 }
 
+type AppPublication struct {
+	App         App
+	Created     bool
+	ReplacedDir string
+}
+
 type AppStore interface {
-	// CreateApp adds an app with no published version: a board, or the app of
+	// CreateApp adds an app with no published bundle: a board, or the app of
 	// app.LoopID before the loop's first run.
 	CreateApp(ctx context.Context, app App) (App, error)
 	CreateAppDraft(ctx context.Context, draft AppDraft) (AppDraft, error)
 	GetAppDraft(ctx context.Context, draftID string) (AppDraft, error)
-	ReserveNextAppVersion(ctx context.Context, appID string) (exists bool, nextVersion int, err error)
-	PublishAppFromDraft(ctx context.Context, params PublishAppDraftParams) (App, AppVersion, error)
+	PublishAppFromDraft(ctx context.Context, params PublishAppDraftParams) (AppPublication, error)
 	ListApps(ctx context.Context, workspaceID string, filter AppListFilter) ([]App, error)
 	GetApp(ctx context.Context, appID string) (App, error)
 	GetAppByLoop(ctx context.Context, loopID string) (App, error)
 	// GetAppBySource returns the app a thread saved from sourceKey, which names
 	// one of its documents or artifacts. A thread holds one active app for each.
 	GetAppBySource(ctx context.Context, workspaceID, sourceThreadID, sourceKey string) (App, error)
-	GetAppVersion(ctx context.Context, appID string, version int) (AppVersion, error)
-	ListAppVersions(ctx context.Context, appID string) ([]AppVersion, error)
+	GetAppBundle(ctx context.Context, appID string) (AppBundle, error)
 	UpdateApp(ctx context.Context, appID string, patch AppPatch) (App, error)
-	RollbackAppVersion(ctx context.Context, appID string, targetVersion int) (App, AppVersion, error)
 	MarkAppDeleting(ctx context.Context, appID string) ([]string, error)
 	FinalizeDeleteApp(ctx context.Context, appID string) error
 	ListAppKV(ctx context.Context, appID, scopeType, scopeOwnerID, prefix string) ([]AppKVEntry, int64, error)

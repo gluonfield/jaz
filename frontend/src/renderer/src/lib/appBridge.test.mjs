@@ -65,6 +65,7 @@ describe('window.jaz v2 app bridge', () => {
         sharedPromptCalled = true
         return false
       },
+      desktopApps: { showNotification: async () => true },
       desktopPermissions: ['notifications'],
       desktopPermissionsPaused: true,
     }
@@ -74,6 +75,10 @@ describe('window.jaz v2 app bridge', () => {
     await expect(dispatchAppBridgeCall(ctx, 'storage.set', { key: 'k', value: 'v', shared: true })).rejects.toThrow('cancelled')
     expect(sharedPromptCalled).toBe(true)
     await expect(dispatchAppBridgeCall(ctx, 'desktop.notify', { title: 'Hi', body: 'There' })).rejects.toThrow('not approved')
+    const active = { ...ctx, desktopPermissionsPaused: false }
+    expect(await dispatchAppBridgeCall(active, 'desktop.notify', {})).toBe(true)
+    const updated = { ...active, ticket: { ...active.ticket, bundle_sha256: 'b'.repeat(64) } }
+    await expect(dispatchAppBridgeCall(updated, 'desktop.notify', {})).rejects.toThrow('not approved')
     await expect(dispatchAppBridgeCall(ctx, 'resolveAsset', { path: '../secret.txt' })).rejects.toThrow('relative')
 
     const kv = await dispatchAppBridgeCall(ctx, 'storage.get', { key: 'theme' })

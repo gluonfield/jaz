@@ -17,7 +17,6 @@ export interface InstalledDesktopApp {
   description?: string
   kind: 'artifact' | 'document'
   icon?: DesktopAppIconSpec
-  installedVersion: number
   approvedBundleSha256: string
   latestBundleSha256: string
   declaredCapabilities: string[]
@@ -43,7 +42,6 @@ export interface InstallDesktopAppInput {
   icon?: DesktopAppIconSpec
   // The launcher icon as a square PNG data URL.
   iconPng: string
-  version: number
   bundleSha256: string
   declaredCapabilities: string[]
   permissions?: DesktopAppPermission[]
@@ -74,9 +72,8 @@ export interface DesktopAppsAPI {
     scopedFolders?: string[],
     allowDesktopFullAccess?: boolean,
   ) => Promise<InstalledDesktopApp>
-  syncVersion: (
+  syncBundle: (
     appId: string,
-    version: number,
     bundleSha256: string,
     declaredCapabilities?: string[],
   ) => Promise<InstalledDesktopApp | null>

@@ -84,6 +84,19 @@ func (q *Queries) DeleteAppRow(ctx context.Context, id string) error {
 	return err
 }
 
+const deleteReplacedAppBundle = `-- name: DeleteReplacedAppBundle :one
+DELETE FROM app_versions
+WHERE app_id = ?1 AND retained = 0
+RETURNING storage_dir
+`
+
+func (q *Queries) DeleteReplacedAppBundle(ctx context.Context, appID string) (string, error) {
+	row := q.db.QueryRowContext(ctx, deleteReplacedAppBundle, appID)
+	var storage_dir string
+	err := row.Scan(&storage_dir)
+	return storage_dir, err
+}
+
 const getApp = `-- name: GetApp :one
 SELECT
   a.id, a.workspace_id, a.source_thread_id, a.source_key, a.title, a.description,
@@ -149,6 +162,39 @@ func (q *Queries) GetApp(ctx context.Context, id string) (GetAppRow, error) {
 	return i, err
 }
 
+const getAppBundle = `-- name: GetAppBundle :one
+SELECT v.version, v.bundle_sha256, v.entry_path, v.storage_dir,
+  v.capabilities_json, v.allowed_tools_json, v.files_json
+FROM apps a
+JOIN app_versions v ON v.app_id = a.id AND v.version = a.current_version
+WHERE a.id = ?1 AND a.status = 'active'
+`
+
+type GetAppBundleRow struct {
+	Version          int64  `json:"version"`
+	BundleSha256     string `json:"bundle_sha256"`
+	EntryPath        string `json:"entry_path"`
+	StorageDir       string `json:"storage_dir"`
+	CapabilitiesJson string `json:"capabilities_json"`
+	AllowedToolsJson string `json:"allowed_tools_json"`
+	FilesJson        string `json:"files_json"`
+}
+
+func (q *Queries) GetAppBundle(ctx context.Context, appID string) (GetAppBundleRow, error) {
+	row := q.db.QueryRowContext(ctx, getAppBundle, appID)
+	var i GetAppBundleRow
+	err := row.Scan(
+		&i.Version,
+		&i.BundleSha256,
+		&i.EntryPath,
+		&i.StorageDir,
+		&i.CapabilitiesJson,
+		&i.AllowedToolsJson,
+		&i.FilesJson,
+	)
+	return i, err
+}
+
 const getAppDraft = `-- name: GetAppDraft :one
 SELECT
   id, workspace_id, target_app_id, source_thread_id, title, description,
@@ -187,6 +233,34 @@ func (q *Queries) GetAppDraft(ctx context.Context, id string) (AppDraft, error) 
 		&i.ExpiresAtMs,
 		&i.ConsumedAtMs,
 		&i.CreatedAtMs,
+	)
+	return i, err
+}
+
+const getAppForPublish = `-- name: GetAppForPublish :one
+SELECT a.kind, a.visibility, a.status,
+  CAST(MAX(a.current_version, COALESCE((
+    SELECT MAX(v.version) FROM app_versions v WHERE v.app_id = a.id
+  ), 0)) + 1 AS INTEGER) AS next_revision
+FROM apps a
+WHERE a.id = ?1
+`
+
+type GetAppForPublishRow struct {
+	Kind         string `json:"kind"`
+	Visibility   string `json:"visibility"`
+	Status       string `json:"status"`
+	NextRevision int64  `json:"next_revision"`
+}
+
+func (q *Queries) GetAppForPublish(ctx context.Context, appID string) (GetAppForPublishRow, error) {
+	row := q.db.QueryRowContext(ctx, getAppForPublish, appID)
+	var i GetAppForPublishRow
+	err := row.Scan(
+		&i.Kind,
+		&i.Visibility,
+		&i.Status,
+		&i.NextRevision,
 	)
 	return i, err
 }
@@ -266,62 +340,6 @@ func (q *Queries) GetAppKV(ctx context.Context, arg GetAppKVParams) (AppKv, erro
 	return i, err
 }
 
-const getAppVersion = `-- name: GetAppVersion :one
-SELECT
-  app_id, version, bundle_sha256, entry_path, storage_dir,
-  size_bytes, file_count, manifest_json, capabilities_json,
-  allowed_tools_json, external_urls_json, files_json, created_at_ms
-FROM app_versions
-WHERE app_id = ?1
-  AND version = ?2
-LIMIT 1
-`
-
-type GetAppVersionParams struct {
-	AppID   string `json:"app_id"`
-	Version int64  `json:"version"`
-}
-
-func (q *Queries) GetAppVersion(ctx context.Context, arg GetAppVersionParams) (AppVersion, error) {
-	row := q.db.QueryRowContext(ctx, getAppVersion, arg.AppID, arg.Version)
-	var i AppVersion
-	err := row.Scan(
-		&i.AppID,
-		&i.Version,
-		&i.BundleSha256,
-		&i.EntryPath,
-		&i.StorageDir,
-		&i.SizeBytes,
-		&i.FileCount,
-		&i.ManifestJson,
-		&i.CapabilitiesJson,
-		&i.AllowedToolsJson,
-		&i.ExternalUrlsJson,
-		&i.FilesJson,
-		&i.CreatedAtMs,
-	)
-	return i, err
-}
-
-const getAppVersionMax = `-- name: GetAppVersionMax :one
-SELECT current_version, status
-FROM apps
-WHERE id = ?1
-LIMIT 1
-`
-
-type GetAppVersionMaxRow struct {
-	CurrentVersion int64  `json:"current_version"`
-	Status         string `json:"status"`
-}
-
-func (q *Queries) GetAppVersionMax(ctx context.Context, id string) (GetAppVersionMaxRow, error) {
-	row := q.db.QueryRowContext(ctx, getAppVersionMax, id)
-	var i GetAppVersionMaxRow
-	err := row.Scan(&i.CurrentVersion, &i.Status)
-	return i, err
-}
-
 const insertApp = `-- name: InsertApp :exec
 INSERT INTO apps (
   id, workspace_id, source_thread_id, source_key, title, description, icon_json,
@@ -363,6 +381,55 @@ func (q *Queries) InsertApp(ctx context.Context, arg InsertAppParams) error {
 		arg.CurrentVersion,
 		arg.CreatedAtMs,
 		arg.UpdatedAtMs,
+	)
+	return err
+}
+
+const insertAppBundle = `-- name: InsertAppBundle :exec
+INSERT INTO app_versions (
+  app_id, version, bundle_sha256, entry_path, storage_dir,
+  size_bytes, file_count, manifest_json, capabilities_json,
+  allowed_tools_json, external_urls_json, files_json, created_at_ms, retained
+) VALUES (
+  ?1, ?2, ?3,
+  ?4, ?5, ?6,
+  ?7, ?8, ?9,
+  ?10, ?11,
+  ?12, ?13, 0
+)
+`
+
+type InsertAppBundleParams struct {
+	AppID            string `json:"app_id"`
+	Version          int64  `json:"version"`
+	BundleSha256     string `json:"bundle_sha256"`
+	EntryPath        string `json:"entry_path"`
+	StorageDir       string `json:"storage_dir"`
+	SizeBytes        int64  `json:"size_bytes"`
+	FileCount        int64  `json:"file_count"`
+	ManifestJson     string `json:"manifest_json"`
+	CapabilitiesJson string `json:"capabilities_json"`
+	AllowedToolsJson string `json:"allowed_tools_json"`
+	ExternalUrlsJson string `json:"external_urls_json"`
+	FilesJson        string `json:"files_json"`
+	CreatedAtMs      int64  `json:"created_at_ms"`
+}
+
+func (q *Queries) InsertAppBundle(ctx context.Context, arg InsertAppBundleParams) error {
+	_, err := q.db.ExecContext(ctx, insertAppBundle,
+		arg.AppID,
+		arg.Version,
+		arg.BundleSha256,
+		arg.EntryPath,
+		arg.StorageDir,
+		arg.SizeBytes,
+		arg.FileCount,
+		arg.ManifestJson,
+		arg.CapabilitiesJson,
+		arg.AllowedToolsJson,
+		arg.ExternalUrlsJson,
+		arg.FilesJson,
+		arg.CreatedAtMs,
 	)
 	return err
 }
@@ -466,55 +533,6 @@ func (q *Queries) InsertAppDraft(ctx context.Context, arg InsertAppDraftParams) 
 	return err
 }
 
-const insertAppVersion = `-- name: InsertAppVersion :exec
-INSERT INTO app_versions (
-  app_id, version, bundle_sha256, entry_path, storage_dir,
-  size_bytes, file_count, manifest_json, capabilities_json,
-  allowed_tools_json, external_urls_json, files_json, created_at_ms
-) VALUES (
-  ?1, ?2, ?3,
-  ?4, ?5, ?6,
-  ?7, ?8, ?9,
-  ?10, ?11,
-  ?12, ?13
-)
-`
-
-type InsertAppVersionParams struct {
-	AppID            string `json:"app_id"`
-	Version          int64  `json:"version"`
-	BundleSha256     string `json:"bundle_sha256"`
-	EntryPath        string `json:"entry_path"`
-	StorageDir       string `json:"storage_dir"`
-	SizeBytes        int64  `json:"size_bytes"`
-	FileCount        int64  `json:"file_count"`
-	ManifestJson     string `json:"manifest_json"`
-	CapabilitiesJson string `json:"capabilities_json"`
-	AllowedToolsJson string `json:"allowed_tools_json"`
-	ExternalUrlsJson string `json:"external_urls_json"`
-	FilesJson        string `json:"files_json"`
-	CreatedAtMs      int64  `json:"created_at_ms"`
-}
-
-func (q *Queries) InsertAppVersion(ctx context.Context, arg InsertAppVersionParams) error {
-	_, err := q.db.ExecContext(ctx, insertAppVersion,
-		arg.AppID,
-		arg.Version,
-		arg.BundleSha256,
-		arg.EntryPath,
-		arg.StorageDir,
-		arg.SizeBytes,
-		arg.FileCount,
-		arg.ManifestJson,
-		arg.CapabilitiesJson,
-		arg.AllowedToolsJson,
-		arg.ExternalUrlsJson,
-		arg.FilesJson,
-		arg.CreatedAtMs,
-	)
-	return err
-}
-
 const listAppKV = `-- name: ListAppKV :many
 SELECT app_id, scope_type, scope_owner_id, key, value_text, revision, size_bytes, updated_by, updated_at_ms
 FROM app_kv
@@ -570,14 +588,14 @@ func (q *Queries) ListAppKV(ctx context.Context, arg ListAppKVParams) ([]AppKv, 
 	return items, nil
 }
 
-const listAppVersionStorageDirs = `-- name: ListAppVersionStorageDirs :many
+const listAppStorageDirs = `-- name: ListAppStorageDirs :many
 SELECT storage_dir
 FROM app_versions
 WHERE app_id = ?1
 `
 
-func (q *Queries) ListAppVersionStorageDirs(ctx context.Context, appID string) ([]string, error) {
-	rows, err := q.db.QueryContext(ctx, listAppVersionStorageDirs, appID)
+func (q *Queries) ListAppStorageDirs(ctx context.Context, appID string) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listAppStorageDirs, appID)
 	if err != nil {
 		return nil, err
 	}
@@ -589,53 +607,6 @@ func (q *Queries) ListAppVersionStorageDirs(ctx context.Context, appID string) (
 			return nil, err
 		}
 		items = append(items, storage_dir)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listAppVersions = `-- name: ListAppVersions :many
-SELECT
-  app_id, version, bundle_sha256, entry_path, storage_dir,
-  size_bytes, file_count, manifest_json, capabilities_json,
-  allowed_tools_json, external_urls_json, files_json, created_at_ms
-FROM app_versions
-WHERE app_id = ?1
-ORDER BY version DESC
-`
-
-func (q *Queries) ListAppVersions(ctx context.Context, appID string) ([]AppVersion, error) {
-	rows, err := q.db.QueryContext(ctx, listAppVersions, appID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []AppVersion{}
-	for rows.Next() {
-		var i AppVersion
-		if err := rows.Scan(
-			&i.AppID,
-			&i.Version,
-			&i.BundleSha256,
-			&i.EntryPath,
-			&i.StorageDir,
-			&i.SizeBytes,
-			&i.FileCount,
-			&i.ManifestJson,
-			&i.CapabilitiesJson,
-			&i.AllowedToolsJson,
-			&i.ExternalUrlsJson,
-			&i.FilesJson,
-			&i.CreatedAtMs,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err
@@ -762,38 +733,6 @@ func (q *Queries) MarkAppDeleting(ctx context.Context, arg MarkAppDeletingParams
 		return 0, err
 	}
 	return result.RowsAffected()
-}
-
-const maxAppVersionRow = `-- name: MaxAppVersionRow :one
-SELECT CAST(COALESCE(MAX(version), 0) AS INTEGER) AS max_version
-FROM app_versions
-WHERE app_id = ?1
-`
-
-func (q *Queries) MaxAppVersionRow(ctx context.Context, appID string) (int64, error) {
-	row := q.db.QueryRowContext(ctx, maxAppVersionRow, appID)
-	var max_version int64
-	err := row.Scan(&max_version)
-	return max_version, err
-}
-
-const setAppCurrentVersion = `-- name: SetAppCurrentVersion :exec
-UPDATE apps
-SET current_version = ?1,
-    updated_at_ms = ?2
-WHERE id = ?3
-  AND status = 'active'
-`
-
-type SetAppCurrentVersionParams struct {
-	CurrentVersion int64  `json:"current_version"`
-	UpdatedAtMs    int64  `json:"updated_at_ms"`
-	ID             string `json:"id"`
-}
-
-func (q *Queries) SetAppCurrentVersion(ctx context.Context, arg SetAppCurrentVersionParams) error {
-	_, err := q.db.ExecContext(ctx, setAppCurrentVersion, arg.CurrentVersion, arg.UpdatedAtMs, arg.ID)
-	return err
 }
 
 const sumAppKVBytes = `-- name: SumAppKVBytes :one

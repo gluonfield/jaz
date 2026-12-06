@@ -240,13 +240,13 @@ func (s *Service) StageDraft(ctx context.Context, bundle appbundle.Bundle, targe
 	return draft, nil
 }
 
-// PublishBundle saves a bundle at once as a private app, or as the next version
-// of targetAppID. A bundle with elevated capabilities is staged for approval instead.
+// PublishBundle saves a private app or updates targetAppID in place.
+// Bundles with elevated capabilities require approval.
 //
-// A sourceKey lets a thread save again into the same app and skip identical versions.
-func (s *Service) PublishBundle(ctx context.Context, bundle appbundle.Bundle, targetAppID, sourceThreadID, sourceKey string) (storage.App, storage.AppVersion, bool, error) {
+// A sourceKey lets a thread save again into the same app and skip identical bundles.
+func (s *Service) PublishBundle(ctx context.Context, bundle appbundle.Bundle, targetAppID, sourceThreadID, sourceKey string) (storage.App, bool, error) {
 	if appbundle.RequiresPublishApproval(bundle.Manifest.Capabilities) {
-		return storage.App{}, storage.AppVersion{}, false, storage.ErrAppApprovalRequired
+		return storage.App{}, false, storage.ErrAppApprovalRequired
 	}
 	s.publishMu.Lock()
 	defer s.publishMu.Unlock()
@@ -260,16 +260,15 @@ func (s *Service) PublishBundle(ctx context.Context, bundle appbundle.Bundle, ta
 			saved, err = s.store.GetApp(ctx, targetAppID)
 		}
 		if err != nil && (targetAppID != "" || !errors.Is(err, storage.ErrAppNotFound)) {
-			return storage.App{}, storage.AppVersion{}, false, err
+			return storage.App{}, false, err
 		}
 		if saved.BundleSHA256 == bundle.BundleSHA256 {
-			ver, err := s.store.GetAppVersion(ctx, saved.ID, saved.CurrentVersion)
-			return saved, ver, false, err
+			return saved, false, nil
 		}
 	}
 	draft, err := s.StageDraft(ctx, bundle, targetAppID, sourceThreadID)
 	if err != nil {
-		return storage.App{}, storage.AppVersion{}, false, err
+		return storage.App{}, false, err
 	}
 	return s.publishFromDraft(ctx, PublishInput{
 		RequestedID:  draft.TargetAppID,
@@ -310,8 +309,7 @@ func (s *Service) createApp(ctx context.Context, app storage.App) (storage.App, 
 	return s.store.CreateApp(ctx, app)
 }
 
-// PublishLoopApp saves html as the next version of the app a loop keeps on its
-// boards.
+// PublishLoopApp updates the app a loop keeps on its boards.
 func (s *Service) PublishLoopApp(ctx context.Context, appID, title, html, sourceThreadID string) (storage.App, error) {
 	bundle, err := appbundle.PackFiles(appbundle.Manifest{
 		Format: appbundle.Format,
@@ -322,7 +320,7 @@ func (s *Service) PublishLoopApp(ctx context.Context, appID, title, html, source
 	if err != nil {
 		return storage.App{}, err
 	}
-	app, _, _, err := s.PublishBundle(ctx, bundle, appID, sourceThreadID, "")
+	app, _, err := s.PublishBundle(ctx, bundle, appID, sourceThreadID, "")
 	return app, err
 }
 
@@ -336,23 +334,23 @@ type PublishInput struct {
 	Visibility   string
 }
 
-func (s *Service) PublishFromDraft(ctx context.Context, input PublishInput) (storage.App, storage.AppVersion, bool, error) {
+func (s *Service) PublishFromDraft(ctx context.Context, input PublishInput) (storage.App, bool, error) {
 	s.publishMu.Lock()
 	defer s.publishMu.Unlock()
 	return s.publishFromDraft(ctx, input)
 }
 
-func (s *Service) publishFromDraft(ctx context.Context, input PublishInput) (storage.App, storage.AppVersion, bool, error) {
+func (s *Service) publishFromDraft(ctx context.Context, input PublishInput) (storage.App, bool, error) {
 	draftID := strings.TrimSpace(input.DraftID)
 	sha := strings.ToLower(strings.TrimSpace(input.BundleSHA256))
 	if draftID == "" || !IsValidSHA256(sha) {
-		return storage.App{}, storage.AppVersion{}, false, errors.New("draft_id and 64-hex bundle_sha256 are required (stage a preflight draft first)")
+		return storage.App{}, false, errors.New("draft_id and 64-hex bundle_sha256 are required (stage a preflight draft first)")
 	}
 	if title := strings.TrimSpace(input.Title); title != "" && utf8.RuneCountInString(title) > appbundle.MaxTitleRunes {
-		return storage.App{}, storage.AppVersion{}, false, errors.New("title exceeds maximum length")
+		return storage.App{}, false, errors.New("title exceeds maximum length")
 	}
 	if desc := strings.TrimSpace(input.Description); utf8.RuneCountInString(desc) > appbundle.MaxDescRunes {
-		return storage.App{}, storage.AppVersion{}, false, errors.New("description exceeds maximum length")
+		return storage.App{}, false, errors.New("description exceeds maximum length")
 	}
 
 	var vis string
@@ -360,62 +358,47 @@ func (s *Service) publishFromDraft(ctx context.Context, input PublishInput) (sto
 		var err error
 		vis, err = NormalizeVisibility(input.Visibility)
 		if err != nil {
-			return storage.App{}, storage.AppVersion{}, false, err
+			return storage.App{}, false, err
 		}
 	}
 
 	draft, err := s.store.GetAppDraft(ctx, draftID)
 	if err != nil {
-		return storage.App{}, storage.AppVersion{}, false, err
+		return storage.App{}, false, err
 	}
 	if draft.ConsumedAt != nil || time.Now().UTC().After(draft.ExpiresAt) {
-		return storage.App{}, storage.AppVersion{}, false, storage.ErrAppDraftConsumed
+		return storage.App{}, false, storage.ErrAppDraftConsumed
 	}
 	if draft.BundleSHA256 != sha {
-		return storage.App{}, storage.AppVersion{}, false, storage.ErrAppDraftMismatch
+		return storage.App{}, false, storage.ErrAppDraftMismatch
 	}
 
-	var (
-		appID       string
-		isNew       bool
-		nextVersion int
-	)
-	requestedID := strings.TrimSpace(input.RequestedID)
-	if requestedID == "" || requestedID == "new" {
+	appID := strings.TrimSpace(input.RequestedID)
+	if appID == "" || appID == "new" {
 		if draft.TargetAppID != "" {
-			return storage.App{}, storage.AppVersion{}, false, fmt.Errorf("draft is bound to target_app_id %s", draft.TargetAppID)
+			return storage.App{}, false, fmt.Errorf("draft is bound to target_app_id %s", draft.TargetAppID)
 		}
 		appID, err = generateAppID()
 		if err != nil {
-			return storage.App{}, storage.AppVersion{}, false, err
+			return storage.App{}, false, err
 		}
-		isNew = true
-		nextVersion = 1
 	} else {
-		if !IsValidAppID(requestedID) {
-			return storage.App{}, storage.AppVersion{}, false, errors.New("app id must be 26 lowercase alphanumeric characters or 'new'")
+		if !IsValidAppID(appID) {
+			return storage.App{}, false, errors.New("app id must be 26 lowercase alphanumeric characters or 'new'")
 		}
-		if draft.TargetAppID != "" && draft.TargetAppID != requestedID {
-			return storage.App{}, storage.AppVersion{}, false, storage.ErrAppForbidden
+		if draft.TargetAppID != "" && draft.TargetAppID != appID {
+			return storage.App{}, false, storage.ErrAppForbidden
 		}
-		exists, nv, err := s.store.ReserveNextAppVersion(ctx, requestedID)
-		if err != nil {
-			return storage.App{}, storage.AppVersion{}, false, err
-		}
-		appID = requestedID
-		isNew = !exists
-		nextVersion = nv
 	}
 
-	dstDir := filepath.Join(s.appsRoot, appID, fmt.Sprintf("v%d", nextVersion))
+	dstDir := filepath.Join(s.appsRoot, appID, uuid.NewString())
 	if err := copyBundleFiles(draft.StorageDir, dstDir, draft.Files); err != nil {
 		_ = os.RemoveAll(dstDir)
-		return storage.App{}, storage.AppVersion{}, false, err
+		return storage.App{}, false, err
 	}
 
-	app, ver, err := s.store.PublishAppFromDraft(ctx, storage.PublishAppDraftParams{
+	published, err := s.store.PublishAppFromDraft(ctx, storage.PublishAppDraftParams{
 		AppID:          appID,
-		IsNew:          isNew,
 		WorkspaceID:    storage.LocalWorkspaceID,
 		DraftID:        draft.ID,
 		SourceKey:      input.SourceKey,
@@ -423,48 +406,29 @@ func (s *Service) publishFromDraft(ctx context.Context, input PublishInput) (sto
 		Title:          input.Title,
 		Description:    input.Description,
 		Visibility:     vis,
-		Version:        nextVersion,
 		StorageDir:     dstDir,
 	})
 	if err != nil {
 		_ = os.RemoveAll(dstDir)
-		return storage.App{}, storage.AppVersion{}, false, err
+		return storage.App{}, false, err
 	}
 	_ = os.RemoveAll(draft.StorageDir)
-	return app, ver, isNew, nil
+	if published.ReplacedDir != "" {
+		_ = os.RemoveAll(published.ReplacedDir)
+	}
+	return published.App, published.Created, nil
 }
 
 func (s *Service) ListApps(ctx context.Context, filter storage.AppListFilter) ([]storage.App, error) {
 	return s.store.ListApps(ctx, storage.LocalWorkspaceID, filter)
 }
 
-func (s *Service) GetApp(ctx context.Context, appID string) (storage.App, *storage.AppVersion, error) {
-	app, err := s.store.GetApp(ctx, appID)
-	if err != nil {
-		return storage.App{}, nil, err
-	}
-	var currentVer *storage.AppVersion
-	if app.CurrentVersion > 0 {
-		if v, err := s.store.GetAppVersion(ctx, app.ID, app.CurrentVersion); err == nil {
-			currentVer = &v
-		}
-	}
-	return app, currentVer, nil
-}
-
-func (s *Service) ListVersions(ctx context.Context, appID string) ([]storage.AppVersion, error) {
-	if _, err := s.store.GetApp(ctx, appID); err != nil {
-		return nil, err
-	}
-	return s.store.ListAppVersions(ctx, appID)
+func (s *Service) GetApp(ctx context.Context, appID string) (storage.App, error) {
+	return s.store.GetApp(ctx, appID)
 }
 
 func (s *Service) UpdateApp(ctx context.Context, appID string, patch storage.AppPatch) (storage.App, error) {
 	return s.store.UpdateApp(ctx, appID, patch)
-}
-
-func (s *Service) Rollback(ctx context.Context, appID string, version int) (storage.App, storage.AppVersion, error) {
-	return s.store.RollbackAppVersion(ctx, appID, version)
 }
 
 func (s *Service) DeleteApp(ctx context.Context, appID string) error {
@@ -488,7 +452,6 @@ type ThreadCopy struct {
 	Thread        storage.Session `json:"thread"`
 	RunID         string          `json:"run_id"`
 	SourceAppID   string          `json:"source_app_id"`
-	SourceVersion int             `json:"source_version"`
 	BundleSHA256  string          `json:"bundle_sha256"`
 	HydratedFiles []string        `json:"hydrated_files"`
 }
@@ -504,7 +467,7 @@ func (s *Service) CopyToThread(ctx context.Context, appID, title string) (Thread
 	if app.CurrentVersion <= 0 {
 		return ThreadCopy{}, errors.New("app has nothing saved to copy")
 	}
-	ver, err := s.store.GetAppVersion(ctx, app.ID, app.CurrentVersion)
+	ver, err := s.store.GetAppBundle(ctx, app.ID)
 	if err != nil {
 		return ThreadCopy{}, err
 	}
@@ -539,7 +502,6 @@ func (s *Service) CopyToThread(ctx context.Context, appID, title string) (Thread
 		Thread:        session,
 		RunID:         session.ID,
 		SourceAppID:   app.ID,
-		SourceVersion: ver.Version,
 		BundleSHA256:  ver.BundleSHA256,
 		HydratedFiles: paths,
 	}, nil

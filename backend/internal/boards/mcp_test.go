@@ -39,7 +39,7 @@ func TestMCPPublishUsesSessionHeader(t *testing.T) {
 	if publisher.input.Title != "Inbox" || publisher.input.SizeHint != "2x2" || publisher.input.HTML != "<p>hi</p>" {
 		t.Fatalf("input = %#v", publisher.input)
 	}
-	if out.AppID != "app-1" || out.Version != 4 || out.SizeHint != "2x2" || len(out.Warnings) != 1 {
+	if out.AppID != "app-1" || out.SizeHint != "2x2" || len(out.Warnings) != 1 {
 		t.Fatalf("output = %#v", out)
 	}
 	if !strings.Contains(out.Note, "warnings") {

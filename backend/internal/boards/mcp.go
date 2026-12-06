@@ -30,7 +30,6 @@ type MCPPublishOutput struct {
 	AppID    string   `json:"app_id"`
 	Title    string   `json:"title"`
 	Kind     string   `json:"kind"`
-	Version  int      `json:"version"`
 	SizeHint string   `json:"size_hint,omitempty"`
 	Warnings []string `json:"warnings,omitempty"`
 }
@@ -45,7 +44,6 @@ func PublishOutput(published Published) MCPPublishOutput {
 		AppID:    published.App.ID,
 		Title:    published.App.Title,
 		Kind:     published.App.Kind,
-		Version:  published.App.CurrentVersion,
 		SizeHint: published.SizeHint,
 		Warnings: published.Warnings,
 	}

@@ -146,7 +146,7 @@ export async function dispatchAppBridgeCall(
 ): Promise<unknown> {
   const caps = new Set(ctx.app.capabilities ?? [])
   const desktopAllowed = (perm: string): boolean => {
-    if (!ctx.desktopApps || ctx.desktopPermissionsPaused) return false
+    if (!ctx.desktopApps || ctx.desktopPermissionsPaused || ctx.ticket.bundle_sha256 !== ctx.app.bundle_sha256) return false
     return (ctx.desktopPermissions ?? []).includes(perm)
   }
 
@@ -216,7 +216,7 @@ export async function dispatchAppBridgeCall(
       return { url: ctx.resolveBundleAssetUrl(relpath) }
     }
     case 'desktop.notify': {
-      if (!desktopAllowed('notifications')) throw new Error('Desktop notifications permission not approved for this app version')
+      if (!desktopAllowed('notifications')) throw new Error('Desktop notifications permission not approved for this app bundle')
       return ctx.desktopApps!.showNotification(
         ctx.app.id,
         typeof params.title === 'string' ? params.title : ctx.app.title,
@@ -224,27 +224,27 @@ export async function dispatchAppBridgeCall(
       )
     }
     case 'desktop.setAlwaysOnTop': {
-      if (!desktopAllowed('always_on_top')) throw new Error('Always-on-top permission not approved for this app version')
+      if (!desktopAllowed('always_on_top')) throw new Error('Always-on-top permission not approved for this app bundle')
       return ctx.desktopApps!.setAlwaysOnTop(ctx.app.id, Boolean(params.enabled))
     }
     case 'desktop.fs.pickFolder': {
-      if (!desktopAllowed('fs')) throw new Error('Scoped folder permission not approved for this app version')
+      if (!desktopAllowed('fs')) throw new Error('Scoped folder permission not approved for this app bundle')
       return ctx.desktopApps!.pickScopedFolder(ctx.app.id)
     }
     case 'desktop.fs.list': {
-      if (!desktopAllowed('fs')) throw new Error('Scoped folder permission not approved for this app version')
+      if (!desktopAllowed('fs')) throw new Error('Scoped folder permission not approved for this app bundle')
       const folder = typeof params.folder === 'string' ? params.folder : ''
       const relPath = typeof params.relPath === 'string' ? params.relPath : ''
       return ctx.desktopApps!.fsList(ctx.app.id, folder, relPath)
     }
     case 'desktop.fs.read': {
-      if (!desktopAllowed('fs')) throw new Error('Scoped folder permission not approved for this app version')
+      if (!desktopAllowed('fs')) throw new Error('Scoped folder permission not approved for this app bundle')
       const folder = typeof params.folder === 'string' ? params.folder : ''
       const relPath = typeof params.relPath === 'string' ? params.relPath : ''
       return ctx.desktopApps!.fsRead(ctx.app.id, folder, relPath)
     }
     case 'desktop.fs.write': {
-      if (!desktopAllowed('fs')) throw new Error('Scoped folder permission not approved for this app version')
+      if (!desktopAllowed('fs')) throw new Error('Scoped folder permission not approved for this app bundle')
       const folder = typeof params.folder === 'string' ? params.folder : ''
       const relPath = typeof params.relPath === 'string' ? params.relPath : ''
       const content = typeof params.content === 'string' ? params.content : ''
