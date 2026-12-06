@@ -25,6 +25,7 @@ const bundle = await build({
           `export * from ${JSON.stringify(new URL('./api/cloudAuth.ts', import.meta.url).pathname)}`,
           `export { getPrimaryBot } from ${JSON.stringify(new URL('./api/bots.ts', import.meta.url).pathname)}`,
           `export { pluginCatalogQuery } from ${JSON.stringify(new URL('./api/plugins.ts', import.meta.url).pathname)}`,
+          `export { sidebarSessionsQuery } from ${JSON.stringify(new URL('./api/sessions.ts', import.meta.url).pathname)}`,
           `export { queryClient } from ${JSON.stringify(new URL('./query/queryClient.ts', import.meta.url).pathname)}`,
           `export { keys } from ${JSON.stringify(new URL('./query/keys.ts', import.meta.url).pathname)}`,
         ].join('\n'),
@@ -363,6 +364,42 @@ test('Signing in again to the same Desktop workspace cancels an old plugin reque
   })
   expect(f.mod.useCloudSession().workspaces.map((entry) => entry.org_name)).toEqual(['Current server', 'Other server'])
   expect((await queryClient.fetchQuery(pluginCatalogQuery)).plugins).toEqual([{ id: 'fresh' }])
+})
+
+test('Desktop account selection replaces the sidebar list for another identity in the same organization', async () => {
+  const url = 'https://workspace.example'
+  const other = { id: 'other', url, org_id: 'org_example', display_name: 'Alex' }
+  const owner = { ...other, id: 'owner' }
+  const status = (workspace) => ({ active_workspace_id: workspace.id, connected: true, url, workspaces: [workspace] })
+  const ownedThread = { id: 'private-thread', slug: 'private-thread', title: 'Private chat', backend: 'cloud' }
+  const previousThread = { id: 'previous-thread', slug: 'previous-thread', title: 'Previous chat', backend: 'cloud' }
+  const f = await fixture({
+    cloudStatusResponse: status(other),
+    onLocalCloudConnect: ({ body }) => {
+      expect(JSON.parse(body).code).toBe('owner-code')
+      return Response.json(status(owner))
+    },
+    onLocalRequest: (target, init) => {
+      expect(target.pathname).toBe('/v1/sessions')
+      const workspace = new Headers(init.headers).get('X-Jaz-Cloud-Workspace')
+      expect([other.id, owner.id]).toContain(workspace)
+      return Response.json({ sessions: workspace === owner.id ? [ownedThread] : [previousThread] })
+    },
+  })
+  const { queryClient, sidebarSessionsQuery } = f.mod
+  expect(await queryClient.fetchQuery(sidebarSessionsQuery)).toEqual([previousThread])
+
+  expect(await f.mod.attachCloudSignIn(url, '/v1/auth/login')).toBeNull()
+  const login = new URL(f.openedExternal[0])
+  expect(login.searchParams.get('prompt')).toBe('select_account')
+  expect(login.searchParams.get('client_redirect')).toBe('http://127.0.0.1:45555/auth/callback')
+  const pending = f.mod.peekPendingOidcLogin()
+  expect(login.searchParams.get('code_challenge')).toBe(await f.mod.pkceS256Challenge(pending.codeVerifier))
+  const state = login.searchParams.get('state')
+  expect(await f.mod.completeOidcCallback(`jaz://auth/callback#code=owner-code&state=${state}`)).toBeNull()
+
+  expect(queryClient.getQueryData(sidebarSessionsQuery.queryKey)).toBeUndefined()
+  expect(await queryClient.fetchQuery(sidebarSessionsQuery)).toEqual([ownedThread])
 })
 
 test('Loading a stored workspace syncs it, so capabilities the server gained since sign-in apply', async () => {

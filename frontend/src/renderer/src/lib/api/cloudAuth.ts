@@ -166,7 +166,7 @@ export function clearPendingOidcLogin(): void {
 export function buildOidcLoginUrl(
   baseUrl: string,
   oidcLoginUrl = '/v1/auth/login',
-  options: { clientRedirect?: string; state?: string; codeChallenge?: string } = {},
+  options: { clientRedirect?: string; state?: string; codeChallenge?: string; prompt?: 'select_account' } = {},
 ): string {
   const origin = normalizeBaseUrl(baseUrl)
   if (!secureBackendConnection(origin)) {
@@ -193,6 +193,9 @@ export function buildOidcLoginUrl(
   }
   if (options.codeChallenge?.trim()) {
     url.searchParams.set('code_challenge', options.codeChallenge.trim())
+  }
+  if (options.prompt) {
+    url.searchParams.set('prompt', options.prompt)
   }
   return url.toString()
 }
@@ -345,35 +348,25 @@ export async function launchOidcBrowserFlow(
   pending: PendingOidcLogin,
 ): Promise<void> {
   const codeChallenge = pending.codeVerifier ? await pkceS256Challenge(pending.codeVerifier) : undefined
-  if (clientRuntime.kind === 'web') {
-    const sameOrigin = window.location.origin === origin
-    const clientRedirect = sameOrigin ? undefined : `${window.location.origin}/`
-    const target = buildOidcLoginUrl(origin, loginPath, {
-      clientRedirect,
-      ...(clientRedirect ? { state: pending.state } : {}),
-      ...(clientRedirect && codeChallenge ? { codeChallenge } : {}),
-    })
-    if (sameOrigin) {
-      clearPendingOidcLogin()
-    }
-    if (typeof window.location.assign === 'function') {
-      window.location.assign(target)
-    } else {
-      openExternal(target)
-    }
-    return
+  const web = clientRuntime.kind === 'web'
+  let clientRedirect: string | undefined
+  if (web) {
+    if (window.location.origin !== origin) clientRedirect = `${window.location.origin}/`
+  } else {
+    const started = await clientRuntime.beginOidcSignIn?.()
+    clientRedirect = (started && started.redirectUri?.trim()) || 'jaz://auth/callback'
   }
-  const started = await clientRuntime.beginOidcSignIn?.()
-  const clientRedirect =
-    started && typeof started === 'object' && typeof started.redirectUri === 'string' && started.redirectUri.trim()
-      ? started.redirectUri.trim()
-      : 'jaz://auth/callback'
   const target = buildOidcLoginUrl(origin, loginPath, {
     clientRedirect,
-    state: pending.state,
-    ...(codeChallenge ? { codeChallenge } : {}),
+    ...(clientRedirect ? { state: pending.state, codeChallenge } : {}),
+    prompt: pending.purpose === 'attached' ? 'select_account' : undefined,
   })
-  openExternal(target)
+  if (!clientRedirect) clearPendingOidcLogin()
+  if (web && typeof window.location.assign === 'function') {
+    window.location.assign(target)
+  } else {
+    openExternal(target)
+  }
 }
 
 export async function fetchAuthMe(

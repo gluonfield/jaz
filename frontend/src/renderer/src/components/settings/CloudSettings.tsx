@@ -6,7 +6,7 @@ import { ActionMenu } from '@/components/ui/ActionMenu'
 import { Button } from '@/components/ui/Button'
 import { useToast } from '@/components/ui/toast'
 import { attachCloudSignIn, signOutCloudAccount, syncCloudAccount } from '@/lib/cloudAccount'
-import { useCloudSession, useIsCloudOnly } from '@/lib/cloudSession'
+import { useCloudSession } from '@/lib/cloudSession'
 import { selectedCloudWorkspace, workspaceDisplayName } from '@/lib/cloudWorkspaceDisplay'
 import { disconnectBackend } from '@/lib/connection'
 
@@ -18,7 +18,7 @@ function host(url: string): string {
 // this page never lists the others.
 export function CloudSettings() {
   const cloud = useCloudSession()
-  const isPrimaryOnly = useIsCloudOnly()
+  const isPrimaryOnly = cloud.source === 'primary'
   const toast = useToast()
   const [adding, setAdding] = useState(false)
   const [running, setRunning] = useState(false)
@@ -38,6 +38,10 @@ export function CloudSettings() {
     } finally {
       setRunning(false)
     }
+  }
+
+  const signIn = () => {
+    if (workspace) void run(() => attachCloudSignIn(workspace.url, workspace.oidc_login_url))
   }
 
   const signOut = () => {
@@ -67,6 +71,7 @@ export function CloudSettings() {
             label="Workspace actions"
             actions={[
               ...(isPrimaryOnly ? [] : [
+                { label: 'Switch account', disabled: running, onSelect: signIn },
                 { label: 'Sync now', disabled: running, onSelect: () => void run(syncCloudAccount) },
                 { label: 'Add Cloud Workspace', onSelect: () => setAdding(true) },
               ]),
@@ -82,7 +87,7 @@ export function CloudSettings() {
         <div className="flex items-center justify-between gap-3">
           <p role="alert" className="min-w-0 text-[13px] text-danger">{error || 'Sign in to Jaz Cloud.'}</p>
           {needsSignIn ? (
-            <Button size="sm" disabled={running} onClick={() => void run(() => attachCloudSignIn(workspace.url, workspace.oidc_login_url))}>
+            <Button size="sm" disabled={running} onClick={signIn}>
               Sign in
             </Button>
           ) : null}

@@ -74,6 +74,12 @@ func TestCloudWorkspacesReuseServerAndOrgOnSignIn(t *testing.T) {
 			_ = json.NewEncoder(w).Encode(map[string]string{"user_id": user, "org_id": "org-a"})
 		case "/v1/auth/logout":
 			t.Error("replacing a workspace must not sign out of Cloud")
+		case "/v1/threads":
+			if r.Header.Get("Authorization") == "Bearer bob-first" {
+				_, _ = w.Write([]byte(`{"threads":[{"id":"private-thread","title":"Private chat","owner_user_id":"bob","visibility":"private"}]}`))
+				return
+			}
+			_, _ = w.Write([]byte(`{"threads":[]}`))
 		default:
 			_, _ = w.Write([]byte("{}"))
 		}
@@ -107,6 +113,9 @@ func TestCloudWorkspacesReuseServerAndOrgOnSignIn(t *testing.T) {
 	if account, found, err := store.LoadCloudAccount(ctx, relog.ActiveWorkspaceID); err != nil || !found || account.RefreshToken != "refresh-alice-second" {
 		t.Fatalf("refreshed credentials persisted: found=%v err=%v", found, err)
 	}
+	if sessions, err := svc.ListSessions(ctx, false); err != nil || len(sessions) != 0 {
+		t.Fatalf("other account's sidebar = %v, err = %v", sessions, err)
+	}
 
 	replaced, err := svc.Connect(ctx, cloudsync.ConnectRequest{URL: variant, Code: "bob-first"})
 	if err != nil || !replaced.Connected || len(replaced.Workspaces) != 1 || replaced.ActiveWorkspaceID == relog.ActiveWorkspaceID || replaced.User.ID != "bob" {
@@ -115,5 +124,8 @@ func TestCloudWorkspacesReuseServerAndOrgOnSignIn(t *testing.T) {
 	accounts, err := store.ListCloudAccounts(ctx)
 	if err != nil || len(accounts) != 1 || accounts[0].ID != replaced.ActiveWorkspaceID {
 		t.Fatalf("saved accounts after replacement: count=%d err=%v", len(accounts), err)
+	}
+	if sessions, err := svc.ListSessions(ctx, false); err != nil || len(sessions) != 1 || sessions[0].ID != "private-thread" {
+		t.Fatalf("owner's sidebar = %v, err = %v", sessions, err)
 	}
 }
