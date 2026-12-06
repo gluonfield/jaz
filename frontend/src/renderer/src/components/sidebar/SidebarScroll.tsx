@@ -26,11 +26,13 @@ export function ActiveRowHighlight({ layoutId }: { layoutId: string }) {
   )
 }
 
-// The panel's top row: its title or primary action, then icon buttons.
-export function SidebarHeader({ children }: { children: ReactNode }) {
+// The panel's top row: its title or primary action, then icon buttons. `below`
+// holds the rows that stay under it while the list scrolls.
+export function SidebarHeader({ children, below }: { children: ReactNode; below?: ReactNode }) {
   return (
-    <div className="flex shrink-0 flex-col pl-1.5 pr-3 pt-1.5 pb-px max-sm:px-4 max-sm:pt-2">
+    <div className="flex shrink-0 flex-col gap-px pl-1.5 pr-3 pt-1.5 pb-px max-sm:px-4 max-sm:pt-2">
       <div className="flex items-center gap-px">{children}</div>
+      {below}
     </div>
   )
 }
