@@ -522,4 +522,51 @@ describe('voice consumes the existing agent event stream', () => {
     expect(spoken).toEqual(['Cloud reply: 3 open PRs.'])
     f.stream.stop()
   })
+
+  test('delivers unsent final assistant tail when Cloud completed snapshot flushes assistant_delta into messages', async () => {
+    const f = fixture()
+    const running = {
+      ...structuredClone(disk),
+      session: { ...disk.session, status: 'running', source_type: '' },
+      acp_state: 'running',
+      messages: [disk.messages[0]],
+      events: [],
+      latest_event_seq: 10,
+    }
+    const completed = {
+      ...structuredClone(disk),
+      session: { ...disk.session, status: 'idle', source_type: '' },
+      acp_state: 'idle',
+      messages: [
+        disk.messages[0],
+        { seq: 14, role: 'assistant', content: 'Checked staging. Fixed the steer bug.', blocks: [], created_at: '2026-11-29T10:05:05Z' },
+      ],
+      events: [
+        { seq: 15, session_id: disk.session.id, type: 'acp', at: '2026-11-29T10:05:05Z', acp: { id: disk.session.id, state: 'idle' } },
+      ],
+      latest_event_seq: 15,
+    }
+    f.setRead(async () => structuredClone(running))
+    await f.stream.context()
+    f.stream.start()
+    f.stream.follow(f.task())
+    await f.stream.refresh()
+
+    f.emit({
+      seq: 12,
+      session_id: disk.session.id,
+      type: 'acp',
+      at: '2026-11-29T10:05:02Z',
+      acp: { id: disk.session.id, state: 'running', assistant: 'Checked staging. ' },
+    })
+    await delay(250)
+
+    f.setRead(async () => structuredClone(completed))
+    f.emit({ seq: 15, session_id: disk.session.id, type: 'session', at: '2026-11-29T10:05:05Z' })
+    await f.stream.refresh()
+
+    const spoken = f.sent.filter((item) => item.speak).map((item) => item.text)
+    expect(spoken).toEqual(['Checked staging. ', 'Fixed the steer bug.'])
+    f.stream.stop()
+  })
 })

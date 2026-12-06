@@ -56,6 +56,40 @@ export function voiceReplyChunks(task: VoiceTask, snapshot: SessionMessages): { 
   return chunks
 }
 
+export function voiceCompletedReplyTail(task: VoiceTask, snapshot: SessionMessages): { text: string; seq?: number } | null {
+  if (snapshot.session.source_type === 'bot' || !task.user || !task.output?.size) {
+    return null
+  }
+  const { after, nextUser } = voiceTaskWindow(task.user, snapshot)
+  const writtenMessage = after.findLast((message) => message.role === 'assistant' && (!nextUser || message.seq < nextUser.seq))
+  if (!writtenMessage) {
+    return null
+  }
+  const rawWritten = writtenMessage.content
+  const trimmedWritten = rawWritten.trim()
+  if (!trimmedWritten) {
+    return null
+  }
+  for (const sent of task.output.values()) {
+    if (sent === rawWritten || sent.trim() === trimmedWritten || sent.endsWith(rawWritten)) {
+      return null
+    }
+  }
+  let longestPrefix = ''
+  for (const sent of task.output.values()) {
+    if (sent && rawWritten.startsWith(sent) && sent.length > longestPrefix.length) {
+      longestPrefix = sent
+    }
+  }
+  const delta = longestPrefix ? rawWritten.slice(longestPrefix.length) : rawWritten
+  if (!delta.trim()) {
+    return null
+  }
+  task.output.set(`message:${writtenMessage.seq}`, rawWritten)
+  task.outputSeq = Math.max(task.outputSeq ?? 0, writtenMessage.seq)
+  return { text: delta, seq: writtenMessage.seq }
+}
+
 export function voiceTaskUpdate(task: VoiceTask, snapshot: SessionMessages): TaskUpdate {
   task.user ??= snapshot.messages.find((message) => message.role === 'user' && message.blocks?.some((block) =>
     block.type === 'voice_context' && block.id === task.callId && block.request_id === task.id,
