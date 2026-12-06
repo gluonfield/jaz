@@ -345,9 +345,12 @@ test('SidebarWorkspaceSwitcher keeps an expired workspace selected and can retur
   expect(navigated).toEqual([])
 })
 
-test('Cloud selection waits for the passage and returning to Local starts immediately', async () => {
+test.each([
+  [1, 'ws_personal'],
+  [2, 'local'],
+])('workspace row %i plays the shared passage when switching to %s', async (index, destination) => {
   const events = []
-  let shut
+  const closed = Promise.withResolvers()
   const rows = workspaceRows(
     loadSwitcher(
       { ...noWorkspaces, active: true, source: 'attached', status: 'connected', activeWorkspaceId: 'ws_example', workspaces: [exampleWorkspace, personalWorkspace] },
@@ -355,14 +358,11 @@ test('Cloud selection waits for the passage and returning to Local starts immedi
         forcePopoverOpen: true,
         onTurn: (places, from, to) => {
           events.push(['turn', places, from, to])
-          const closed = new Promise((resolve) => {
-            shut = resolve
-          })
-          return { shut: closed, arrive: async () => events.push(['arrive']), cancel: () => events.push(['cancel']) }
+          return { shut: closed.promise, arrive: async () => events.push(['arrive']), cancel: () => events.push(['cancel']) }
         },
         onSwitchWorkspace: async (id) => {
           events.push(['switch', id])
-          return id === 'local' ? 'Local is not running' : null
+          return null
         },
       },
     ),
@@ -373,17 +373,12 @@ test('Cloud selection waits for the passage and returning to Local starts immedi
     { id: 'local', name: 'Local' },
   ]
 
-  rows[1].props.onClick()
+  rows[index].props.onClick()
   await settled()
-  expect(events).toEqual([['turn', places, 0, 1]])
-  shut()
+  expect(events).toEqual([['turn', places, 0, index]])
+  closed.resolve()
   await settled()
-  expect(events.slice(1)).toEqual([['switch', 'ws_personal'], ['arrive']])
-
-  events.length = 0
-  rows[2].props.onClick()
-  expect(events).toEqual([['switch', 'local']])
-  await settled()
+  expect(events.slice(1)).toEqual([['switch', destination], ['arrive']])
 })
 
 test('Add Cloud Workspace opens the sign-in modal in place instead of navigating to Settings', () => {

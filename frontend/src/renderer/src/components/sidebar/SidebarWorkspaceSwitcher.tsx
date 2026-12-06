@@ -93,11 +93,6 @@ export function SidebarWorkspaceSwitcher({
     if (workspaceId === currentId || switchingTo !== null) return
     setSwitchingTo(workspaceId)
     try {
-      if (workspaceId === LOCAL_WORKSPACE_ID) {
-        const err = await switchWorkspace(workspaceId)
-        if (err) toast(err, 'danger')
-        return
-      }
       const places = workspaces.map((ws) => ({ id: ws.id, name: workspaceDisplayName(ws) }))
       if (localAllowed) places.push({ id: LOCAL_WORKSPACE_ID, name: 'Local' })
       const placeOf = (id: string) => places.findIndex((place) => place.id === id)

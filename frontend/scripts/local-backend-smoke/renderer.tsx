@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { onlineManager, QueryClientProvider } from '@tanstack/react-query'
 import { ReconnectingBanner } from '@/components/launch/LaunchScreen'
 import { Composer } from '@/components/session/Composer'
+import { SidebarWorkspaceSwitcher } from '@/components/sidebar/SidebarWorkspaceSwitcher'
 import { installFileDropGuard } from '@/components/ui/FileDrop'
 import { ToastProvider } from '@/components/ui/toast'
 import { apiBaseUrl, apiEmbeddedGetUrl, apiEventSourceUrl, apiUrl, get, post, setApiBaseUrl } from '@/lib/api/client'
@@ -67,6 +68,12 @@ Object.assign(window, {
     apiUrl,
     apiBaseUrl,
     switchWorkspace,
+    showWorkspaceSwitcher: () => {
+      const element = document.body.appendChild(document.createElement('div'))
+      createRoot(element).render(createElement(QueryClientProvider, { client: queryClient },
+        createElement(ToastProvider, null, createElement(SidebarWorkspaceSwitcher)),
+      ))
+    },
     currentWorkspace: () => currentCloudAccount().activeWorkspaceId,
     projects: () => queryClient.fetchQuery(projectsQuery),
     sidebar: () => queryClient.fetchQuery(sidebarSessionsQuery),

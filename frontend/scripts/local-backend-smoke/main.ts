@@ -12,7 +12,6 @@ import type { SessionMessages } from '@/lib/api/types'
 
 const output = process.env.JAZ_LOCAL_BACKEND_TEST_DIR!
 if (process.platform === 'darwin') app.setActivationPolicy('prohibited')
-app.disableHardwareAcceleration()
 app.setPath('userData', join(output, 'profile'))
 registerLocalBackendTransport()
 let stage = 'startup'
@@ -25,7 +24,7 @@ async function run() {
   let ungrantedAssetHits = 0
   let redirectedAuthorization = ''
   let remoteMutations = 0
-  const cloudWorkspace = { id: 'cloud', url: 'https://cloud.example' }
+  const cloudWorkspace = { id: 'cloud', url: 'https://cloud.example', org_name: 'Cloud' }
   let activeWorkspace = 'local'
   const cloudStarted = new Set<string>()
   const closedStreams = new Set<string>()
@@ -332,22 +331,32 @@ async function run() {
   await evaluate('abort.abort()')
   assert.equal(await evaluate('hanging'), 'AbortError')
   await until(() => cancelled)
-  stage = 'return to Local with Cloud fetches and streams stalled'
+  stage = 'animate the return to Local with Cloud fetches and streams stalled'
+  await window.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', {
+    features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }],
+  })
   assert.equal(await evaluate('fixture.switchWorkspace("cloud")'), null)
+  await evaluate('fixture.showWorkspaceSwitcher()')
+  const cloudButton = `document.querySelector('button[aria-label="Workspace: Cloud"]')`
+  await until(() => evaluate(`Boolean(${cloudButton})`))
   await evaluate('fixture.startCloudReads()')
   await until(() => cloudStarted.size === 8)
+  await evaluate(`${cloudButton}.click()`)
+  const localRow = `[...document.querySelectorAll('[role="menuitemradio"]')].find(row => row.textContent.trim() === 'Local')`
+  await until(() => evaluate(`Boolean(${localRow})`))
+  const passage = `document.querySelector('[role="status"][aria-label="Switching to Local"]')`
+  assert.equal(await evaluate(`(${localRow}).click(); Boolean(${passage}) && fixture.currentWorkspace() === 'cloud'`), true)
+  await until(() => evaluate(`fixture.currentWorkspace() === 'local' && !${passage}`))
   const switched = await evaluate(`Promise.race([
-    fixture.switchWorkspace('local').then(async error => ({
-      error,
+    (async () => ({
       workspace: fixture.currentWorkspace(),
       projects: await fixture.projects(),
       threads: await fixture.sidebar(),
       discarded: await fixture.cloudReads(),
-    })),
+    }))(),
     new Promise((_, reject) => setTimeout(() => reject(new Error('Local switch waited for Cloud')), 3000)),
   ])`)
   assert.deepEqual(switched, {
-    error: null,
     workspace: 'local',
     projects: [{ id: 'local-project' }],
     threads: [{ id: 'local-thread' }],
