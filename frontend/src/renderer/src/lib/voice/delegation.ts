@@ -33,8 +33,16 @@ export function voiceTaskActivity(task: VoiceTask, snapshot: SessionMessages): V
   return latest?.type === 'acp_thought' ? 'thinking' : 'working'
 }
 
-export function voiceReplyChunks(task: VoiceTask, snapshot: SessionMessages): { text: string; seq?: number }[] {
-  const replies = task.user ? voiceReplies(snapshot, voiceTaskWindow(task.user, snapshot).events) : []
+function lastAssistantMessage(after: ChatMessage[], nextUser?: ChatMessage): ChatMessage | undefined {
+  return after.findLast((message) => message.role === 'assistant' && (!nextUser || message.seq < nextUser.seq))
+}
+
+export function voiceReplyChunks(task: VoiceTask, snapshot: SessionMessages, includeWrittenFallback = false): { text: string; seq?: number }[] {
+  if (!task.user) {
+    return []
+  }
+  const window = voiceTaskWindow(task.user, snapshot)
+  const replies = voiceReplies(snapshot, window.events)
   const output = task.output ??= new Map()
   const chunks: { text: string; seq?: number }[] = []
   for (const { event: reply, text } of replies) {
@@ -53,41 +61,28 @@ export function voiceReplyChunks(task: VoiceTask, snapshot: SessionMessages): { 
       task.outputSeq = Math.max(task.outputSeq ?? 0, reply.seq ?? 0)
     }
   }
+  if (includeWrittenFallback && !replies.length && snapshot.session.source_type !== 'bot' && output.size > 0) {
+    const writtenMessage = lastAssistantMessage(window.after, window.nextUser)
+    if (writtenMessage) {
+      const rawWritten = writtenMessage.content
+      const trimmedWritten = rawWritten.trim()
+      if (trimmedWritten && ![...output.values()].some((sent) => sent === rawWritten || sent.trim() === trimmedWritten || sent.endsWith(rawWritten))) {
+        let longestPrefix = ''
+        for (const sent of output.values()) {
+          if (sent && rawWritten.startsWith(sent) && sent.length > longestPrefix.length) {
+            longestPrefix = sent
+          }
+        }
+        const delta = longestPrefix ? rawWritten.slice(longestPrefix.length) : rawWritten
+        if (delta.trim()) {
+          chunks.push({ text: delta, seq: writtenMessage.seq })
+          output.set(`message:${writtenMessage.seq}`, rawWritten)
+          task.outputSeq = Math.max(task.outputSeq ?? 0, writtenMessage.seq)
+        }
+      }
+    }
+  }
   return chunks
-}
-
-export function voiceCompletedReplyTail(task: VoiceTask, snapshot: SessionMessages): { text: string; seq?: number } | null {
-  if (snapshot.session.source_type === 'bot' || !task.user || !task.output?.size) {
-    return null
-  }
-  const { after, nextUser } = voiceTaskWindow(task.user, snapshot)
-  const writtenMessage = after.findLast((message) => message.role === 'assistant' && (!nextUser || message.seq < nextUser.seq))
-  if (!writtenMessage) {
-    return null
-  }
-  const rawWritten = writtenMessage.content
-  const trimmedWritten = rawWritten.trim()
-  if (!trimmedWritten) {
-    return null
-  }
-  for (const sent of task.output.values()) {
-    if (sent === rawWritten || sent.trim() === trimmedWritten || sent.endsWith(rawWritten)) {
-      return null
-    }
-  }
-  let longestPrefix = ''
-  for (const sent of task.output.values()) {
-    if (sent && rawWritten.startsWith(sent) && sent.length > longestPrefix.length) {
-      longestPrefix = sent
-    }
-  }
-  const delta = longestPrefix ? rawWritten.slice(longestPrefix.length) : rawWritten
-  if (!delta.trim()) {
-    return null
-  }
-  task.output.set(`message:${writtenMessage.seq}`, rawWritten)
-  task.outputSeq = Math.max(task.outputSeq ?? 0, writtenMessage.seq)
-  return { text: delta, seq: writtenMessage.seq }
 }
 
 export function voiceTaskUpdate(task: VoiceTask, snapshot: SessionMessages): TaskUpdate {
@@ -113,7 +108,7 @@ export function voiceTaskUpdate(task: VoiceTask, snapshot: SessionMessages): Tas
     if (error || terminal?.state === 'failed') return { state: 'failed', text: error || 'The agent task failed.' }
     // A bot's saved assistant text is its private narration, so only other
     // agents fall back to it.
-    const written = snapshot.session.source_type === 'bot' ? undefined : after.findLast((message) => message.role === 'assistant' && (!nextUser || message.seq < nextUser.seq))?.content
+    const written = snapshot.session.source_type === 'bot' ? undefined : lastAssistantMessage(after, nextUser)?.content
     const answer = voiceReplies(snapshot, events).at(-1)?.text || written
     if (answer) return { state: 'completed', text: answer }
     return { state: 'completed', text: 'The agent finished without a written answer. Check the chat for its tool results.' }

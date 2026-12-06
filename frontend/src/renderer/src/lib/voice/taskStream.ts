@@ -1,6 +1,6 @@
 import type { SessionEvent, SessionMessages } from '@/lib/api/types'
 import { coalesceSessionEvents, mergeSessionEvent } from '@/lib/sessionEvents'
-import { taskFinished, voiceAgentRunning, voiceCompletedReplyTail, voiceReplyChunks, voiceTaskActivity, voiceTaskUpdate, type VoiceTask } from '@/lib/voice/delegation'
+import { taskFinished, voiceAgentRunning, voiceReplyChunks, voiceTaskActivity, voiceTaskUpdate, type VoiceTask } from '@/lib/voice/delegation'
 import { voiceQuestion } from '@/lib/voice/question'
 import { voiceChatContext, voiceReplies, voiceThreadEvents, voiceToolContext } from '@/lib/voice/transcript'
 import type { VoiceWorkActivity } from '@shared/voice'
@@ -177,15 +177,11 @@ export class VoiceTaskStream {
     for (const task of [...tasks]) {
       const update = voiceTaskUpdate(task, snapshot)
       const finished = taskFinished(update)
-      const chunks = !finished || update.state === 'completed' ? voiceReplyChunks(task, snapshot) : []
+      const chunks = !finished || update.state === 'completed'
+        ? voiceReplyChunks(task, snapshot, finished && update.state === 'completed')
+        : []
       for (const chunk of chunks) {
         this.append(chunk.text, true, task.delegationId, chunk.seq)
-      }
-      if (finished && update.state === 'completed') {
-        const tail = voiceCompletedReplyTail(task, snapshot)
-        if (tail) {
-          this.append(tail.text, true, task.delegationId, tail.seq)
-        }
       }
       const progress = `${update.state}:${update.text}`
       if (progress !== task.progress) {

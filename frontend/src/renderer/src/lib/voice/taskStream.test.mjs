@@ -569,4 +569,40 @@ describe('voice consumes the existing agent event stream', () => {
     expect(spoken).toEqual(['Checked staging. ', 'Fixed the steer bug.'])
     f.stream.stop()
   })
+
+  test('does not duplicate multi-run Local acp_message turns when messages concatenates both runs', async () => {
+    const f = fixture()
+    const completed = {
+      ...structuredClone(disk),
+      session: { ...disk.session, status: 'idle', source_type: '' },
+      acp_state: 'idle',
+      messages: [
+        disk.messages[0],
+        { seq: 14, role: 'assistant', content: 'Checking files. Done.', blocks: [], created_at: '2026-11-29T10:05:05Z' },
+      ],
+      events: [
+        { seq: 11, session_id: disk.session.id, type: 'acp_message', at: '2026-11-29T10:05:02Z', projection_key: 'acp_text:run1', content: 'Checking files. ' },
+        { seq: 12, session_id: disk.session.id, type: 'acp_message', at: '2026-11-29T10:05:04Z', projection_key: 'acp_text:run2', content: 'Done.' },
+        { seq: 13, session_id: disk.session.id, type: 'acp', at: '2026-11-29T10:05:05Z', acp: { id: disk.session.id, state: 'idle' } },
+      ],
+      latest_event_seq: 13,
+    }
+    f.setRead(async () => ({ ...structuredClone(disk), session: { ...disk.session, status: 'running', source_type: '' }, messages: [disk.messages[0]], events: [], latest_event_seq: 10 }))
+    await f.stream.context()
+    f.stream.start()
+    f.stream.follow(f.task())
+    await f.stream.refresh()
+
+    f.emit(completed.events[0])
+    f.emit(completed.events[1])
+    await delay(250)
+
+    f.setRead(async () => structuredClone(completed))
+    f.emit({ seq: 14, session_id: disk.session.id, type: 'session', at: '2026-11-29T10:05:05Z' })
+    await f.stream.refresh()
+
+    const spoken = f.sent.filter((item) => item.speak).map((item) => item.text)
+    expect(spoken).toEqual(['Checking files. ', 'Done.'])
+    f.stream.stop()
+  })
 })
