@@ -5,7 +5,6 @@ import { WorkspaceMark } from '@/components/sidebar/WorkspaceMark'
 import { turnToWorkspace } from '@/components/sidebar/workspaceSwitchPassage'
 import { MenuRow, Popover } from '@/components/ui/Popover'
 import { useToast } from '@/components/ui/toast'
-import { clientRuntime } from '@/lib/clientRuntime'
 import { type CloudWorkspaceSummary, LOCAL_WORKSPACE_ID, switchWorkspace } from '@/lib/cloudAccount'
 import { useCloudSession } from '@/lib/cloudSession'
 import { selectedCloudWorkspace, workspaceDisplayName } from '@/lib/cloudWorkspaceDisplay'
@@ -58,7 +57,7 @@ export function SidebarWorkspaceSwitcher({
   const [adding, setAdding] = useState(false)
   const triggerRef = useRef<HTMLButtonElement>(null)
 
-  const localAllowed = clientRuntime.capabilities.localBackend && cloud.source !== 'primary'
+  const localAllowed = cloud.source !== 'primary'
   const workspaces = cloud.workspaces
   const activeCloud = selectedCloudWorkspace(cloud)
   const activeName = activeCloud ? workspaceDisplayName(activeCloud) : 'Local'

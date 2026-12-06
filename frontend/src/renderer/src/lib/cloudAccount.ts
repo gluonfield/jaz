@@ -18,7 +18,6 @@ import {
   suspendWorkspaceRequests,
 } from '@/lib/api/client'
 import type { CloudUser, OrgIcon, ServerCapabilities } from '@/lib/api/serverTypes'
-import { clientRuntime } from '@/lib/clientRuntime'
 import { LOCAL_WORKSPACE_ID } from '@/lib/cloudWorkspaceDisplay'
 import { fetchServerDiscovery } from '@/lib/connectionProbe'
 import { keys, WORKSPACE_QUERY_ROOTS } from '@/lib/query/keys'
@@ -285,7 +284,7 @@ export function switchWorkspace(workspaceId: string): Promise<string | null> {
 }
 
 async function performWorkspaceSwitch(workspaceId: string): Promise<string | null> {
-  if (!clientRuntime.capabilities.localBackend || isCloudApiSession() || !apiBaseUrl()) {
+  if (isCloudApiSession() || !apiBaseUrl()) {
     return 'Workspace switching is unavailable in this session'
   }
   const { seq, controller } = beginAttempt()
@@ -329,29 +328,16 @@ export async function syncCloudAccount(): Promise<string | null> {
 }
 
 export async function signOutCloudAccount(workspaceId?: string): Promise<void> {
-  const { seq, controller } = beginAttempt()
-  if (!clientRuntime.capabilities.localBackend || isCloudApiSession() || !apiBaseUrl()) {
-    clearWorkspaceQueries()
-    setState({ ...EMPTY_STATE, loaded: true })
-    return
+  if (isCloudApiSession() || !apiBaseUrl()) {
+    throw new Error('Workspace sign-out is unavailable in this session')
   }
-  try {
-    const res = await post<BackendCloudStatus>(
-      '/v1/cloud/disconnect',
-      workspaceId ? { workspace_id: workspaceId } : undefined,
-      controller.signal,
-      'session',
-    )
-    if (!isCurrent(seq, controller)) return
-    commitBackendStatus(res, 'sign-out')
-  } catch {
-    if (!isCurrent(seq, controller)) return
-    const remaining = workspaceId ? state.workspaces.filter((ws) => ws.id !== workspaceId) : []
-    if (!workspaceId || workspaceId === state.activeWorkspaceId) {
-      clearWorkspaceQueries()
-      setState({ ...EMPTY_STATE, loaded: true, workspaces: remaining })
-    } else {
-      setState({ workspaces: remaining })
-    }
-  }
+  const { controller } = beginAttempt()
+  const res = await post<BackendCloudStatus>(
+    '/v1/cloud/disconnect',
+    workspaceId ? { workspace_id: workspaceId } : undefined,
+    controller.signal,
+    'session',
+  )
+  controller.signal.throwIfAborted()
+  commitBackendStatus(res, 'sign-out')
 }

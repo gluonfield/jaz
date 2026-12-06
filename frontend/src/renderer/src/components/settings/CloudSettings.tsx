@@ -67,10 +67,10 @@ export function CloudSettings() {
             label="Workspace actions"
             actions={[
               ...(isPrimaryOnly ? [] : [
-                { label: 'Sync now', onSelect: () => void run(syncCloudAccount) },
+                { label: 'Sync now', disabled: running, onSelect: () => void run(syncCloudAccount) },
                 { label: 'Add Cloud Workspace', onSelect: () => setAdding(true) },
               ]),
-              { label: 'Sign out', onSelect: signOut },
+              { label: 'Sign out', disabled: running, onSelect: signOut },
             ]}
           />
         ) : isPrimaryOnly ? null : (

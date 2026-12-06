@@ -15,7 +15,7 @@ const bundle = await build({
       builder.onResolve({ filter: /^connection-fixture$/ }, () => ({ path: 'entry', namespace: 'fixture' }))
       builder.onResolve({ filter: /^\//, namespace: 'fixture' }, (args) => ({ path: args.path, namespace: 'file' }))
       builder.onLoad({ filter: /.*/, namespace: 'fixture' }, () => ({
-        contents: `export * from ${JSON.stringify(new URL('./connection.ts', import.meta.url).pathname)}\nexport * from ${JSON.stringify(new URL('./api/client.ts', import.meta.url).pathname)}\nexport * from ${JSON.stringify(new URL('./api/cloudAuth.ts', import.meta.url).pathname)}\nexport { DesktopNotifications } from ${JSON.stringify(new URL('../components/notifications/DesktopNotifications.tsx', import.meta.url).pathname)}\nexport { currentCloudAccount } from ${JSON.stringify(new URL('./cloudAccount.ts', import.meta.url).pathname)}\nexport { useIsCloudOnly } from ${JSON.stringify(new URL('./cloudSession.ts', import.meta.url).pathname)}`,
+        contents: `export * from ${JSON.stringify(new URL('./connection.ts', import.meta.url).pathname)}\nexport * from ${JSON.stringify(new URL('./api/client.ts', import.meta.url).pathname)}\nexport * from ${JSON.stringify(new URL('./api/cloudAuth.ts', import.meta.url).pathname)}\nexport { DesktopNotifications } from ${JSON.stringify(new URL('../components/notifications/DesktopNotifications.tsx', import.meta.url).pathname)}\nexport { currentCloudAccount, signOutCloudAccount, switchWorkspace } from ${JSON.stringify(new URL('./cloudAccount.ts', import.meta.url).pathname)}\nexport { useIsCloudOnly } from ${JSON.stringify(new URL('./cloudSession.ts', import.meta.url).pathname)}`,
         loader: 'ts',
       }))
     },
@@ -246,6 +246,54 @@ test.each([false, true])('remote bearer backend loads workspace state without re
   expect(requests).toBe(1)
   expect(connection.currentCloudAccount()).toMatchObject({ loaded: true, activeWorkspaceId: 'local' })
   expect(connection.useIsCloudOnly()).toBe(false)
+})
+
+test('self-hosted web switches workspaces and signs out after the backend confirms', async () => {
+  const workspace = { id: 'cloud-a', url: 'https://cloud.example' }
+  const status = (id, workspaces = [workspace]) => Response.json({
+    active_workspace_id: id,
+    connected: id === workspace.id,
+    workspaces,
+  })
+  const disconnect = Promise.withResolvers()
+  let disconnectRequests = 0
+  const { connection } = await fixture({
+    web: true,
+    auth: () => Response.json({ ok: true, auth_kind: 'bearer' }),
+    discovery: () => Response.json({ ok: true, mode: 'local', auth: 'bearer' }),
+    feature: (init, url) => {
+      switch (url.pathname) {
+        case '/v1/cloud/status':
+        case '/v1/cloud/sync':
+          return status(workspace.id)
+        case '/v1/cloud/switch':
+          expect(init.method).toBe('POST')
+          return status(JSON.parse(init.body).workspace_id)
+        case '/v1/cloud/disconnect':
+          expect(init.method).toBe('POST')
+          expect(JSON.parse(init.body)).toEqual({ workspace_id: workspace.id })
+          disconnectRequests += 1
+          return disconnectRequests === 1 ? Response.json({ error: 'Disconnect failed' }, { status: 500 }) : disconnect.promise
+        default:
+          throw new Error(`Unexpected request ${url}`)
+      }
+    },
+  })
+  expect(await connection.connectRemote('https://jaz.example#key=test-key')).toBeNull()
+  await settle()
+  expect(connection.currentCloudAccount().activeWorkspaceId).toBe(workspace.id)
+  expect(await connection.switchWorkspace('local')).toBeNull()
+  expect(connection.currentCloudAccount().activeWorkspaceId).toBe('local')
+  expect(await connection.switchWorkspace(workspace.id)).toBeNull()
+  const active = connection.currentCloudAccount()
+  await expect(connection.signOutCloudAccount(workspace.id)).rejects.toThrow('Disconnect failed')
+  expect(connection.currentCloudAccount()).toBe(active)
+  const signingOut = connection.signOutCloudAccount(workspace.id)
+  expect(disconnectRequests).toBe(2)
+  expect(connection.currentCloudAccount()).toBe(active)
+  disconnect.resolve(status('local', []))
+  await signingOut
+  expect(connection.currentCloudAccount()).toMatchObject({ activeWorkspaceId: 'local', workspaces: [] })
 })
 
 test.each([false, true])('a bearer credential rejected by verification does not connect (web: %j)', async (web) => {

@@ -19,7 +19,6 @@ const bundle = await build({
     '@/components/ui/Popover',
     '@/components/ui/toast',
     '@/lib/api/client',
-    '@/lib/clientRuntime',
     '@/lib/cloudAccount',
     '@/lib/cloudSession',
   ],
@@ -34,7 +33,6 @@ const require = createRequire(import.meta.url)
 function loadSwitcher(
   cloudState,
   {
-    localBackend = true,
     forcePopoverOpen = false,
     pathname = '/new',
     search = {},
@@ -97,11 +95,6 @@ function loadSwitcher(
       if (name === '@/lib/api/client') {
         return {
           apiEmbeddedGetUrl: (path) => `https://backend.example${path}&ticket=t`,
-        }
-      }
-      if (name === '@/lib/clientRuntime') {
-        return {
-          clientRuntime: { capabilities: { localBackend } },
         }
       }
       if (name === '@/lib/cloudAccount') {
@@ -179,27 +172,27 @@ function checkedRow(html) {
 }
 
 test('SidebarWorkspaceSwitcher stays out of the main sidebar until a Cloud workspace is connected', () => {
-  const Switcher = loadSwitcher(noWorkspaces, { localBackend: true, forcePopoverOpen: true })
+  const Switcher = loadSwitcher(noWorkspaces, { forcePopoverOpen: true })
   expect(renderToStaticMarkup(React.createElement(Switcher))).toBe('')
 })
 
 test('SidebarWorkspaceSwitcher offers Local and Add Cloud Workspace in Settings before any Cloud workspace exists', () => {
-  const Switcher = loadSwitcher(noWorkspaces, { localBackend: true, forcePopoverOpen: true })
+  const Switcher = loadSwitcher(noWorkspaces, { forcePopoverOpen: true })
   const html = renderToStaticMarkup(React.createElement(Switcher, { showWithoutCloud: true }))
   expect(html).toContain('aria-label="Workspace: Local"')
   expect(checkedRow(html)).toBe('Local')
   expect(html).toContain('Add Cloud Workspace')
 })
 
-test('SidebarWorkspaceSwitcher renders nothing when Local is disabled and no Cloud workspace is connected', () => {
+test('SidebarWorkspaceSwitcher renders nothing before a primary Cloud workspace is connected', () => {
   const Switcher = loadSwitcher(
     { ...noWorkspaces, source: 'primary', activeWorkspaceId: '' },
-    { localBackend: false, forcePopoverOpen: true },
+    { forcePopoverOpen: true },
   )
   expect(renderToStaticMarkup(React.createElement(Switcher, { showWithoutCloud: true }))).toBe('')
 })
 
-test('SidebarWorkspaceSwitcher lists Cloud workspaces, Local, and Add Cloud Workspace as single-line rows when localBackend=true', () => {
+test('SidebarWorkspaceSwitcher lists Cloud workspaces, Local, and Add Cloud Workspace for an attached Cloud workspace', () => {
   const cloudActiveHtml = renderToStaticMarkup(
     React.createElement(
       loadSwitcher(
@@ -216,7 +209,7 @@ test('SidebarWorkspaceSwitcher lists Cloud workspaces, Local, and Add Cloud Work
           capabilities: { spaces: true },
           lastSyncAt: '',
         },
-        { localBackend: true, forcePopoverOpen: true },
+        { forcePopoverOpen: true },
       ),
     ),
   )
@@ -247,7 +240,7 @@ test('SidebarWorkspaceSwitcher lists Cloud workspaces, Local, and Add Cloud Work
           capabilities: {},
           lastSyncAt: '',
         },
-        { localBackend: true, forcePopoverOpen: true },
+        { forcePopoverOpen: true },
       ),
     ),
   )
@@ -256,7 +249,7 @@ test('SidebarWorkspaceSwitcher lists Cloud workspaces, Local, and Add Cloud Work
   expect(checkedRow(localActiveHtml)).toBe('Local')
 })
 
-test('SidebarWorkspaceSwitcher NEVER shows Local in cloud-only mode (localBackend=false)', () => {
+test('SidebarWorkspaceSwitcher omits Local on a primary Cloud backend', () => {
   // Single primary Cloud workspace: clean static header, no dropdown, no Local.
   const singleCloudHtml = renderToStaticMarkup(
     React.createElement(
@@ -274,7 +267,7 @@ test('SidebarWorkspaceSwitcher NEVER shows Local in cloud-only mode (localBacken
           capabilities: { spaces: true },
           lastSyncAt: '',
         },
-        { localBackend: false, forcePopoverOpen: true },
+        { forcePopoverOpen: true },
       ),
     ),
   )
@@ -283,7 +276,7 @@ test('SidebarWorkspaceSwitcher NEVER shows Local in cloud-only mode (localBacken
   expect(singleCloudHtml).not.toContain('aria-haspopup')
   expect(singleCloudHtml).not.toContain('Add Cloud Workspace')
 
-  // Multiple Cloud workspaces with localBackend=false: lists Cloud workspaces only, NEVER Local.
+  // Multiple primary Cloud workspaces also omit Local.
   const multiCloudHtml = renderToStaticMarkup(
     React.createElement(
       loadSwitcher(
@@ -300,7 +293,7 @@ test('SidebarWorkspaceSwitcher NEVER shows Local in cloud-only mode (localBacken
           capabilities: { spaces: true },
           lastSyncAt: '',
         },
-        { localBackend: false, forcePopoverOpen: true },
+        { forcePopoverOpen: true },
       ),
     ),
   )
@@ -328,7 +321,6 @@ test('SidebarWorkspaceSwitcher keeps an expired workspace selected and can retur
       lastSyncAt: '',
     },
     {
-      localBackend: true,
       forcePopoverOpen: true,
       pathname: '/sessions/thr_123',
       onSwitchWorkspace: async (id) => {
@@ -447,7 +439,7 @@ test('SidebarWorkspaceSwitcher shows each org icon: uploaded image, preset, or t
             { ...personalWorkspace, id: 'ws_other', org_name: 'Other Org', org_icon: { kind: 'preset', preset: 'retired-preset' } },
           ],
         },
-        { localBackend: true, forcePopoverOpen: true },
+        { forcePopoverOpen: true },
       ),
     ),
   )
