@@ -13,6 +13,7 @@ import { Route as NewRouteImport } from './routes/new'
 import { Route as LauncherRouteImport } from './routes/launcher'
 import { Route as FeedRouteImport } from './routes/feed'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as ProjectsIndexRouteImport } from './routes/projects.index'
 import { Route as LoopsIndexRouteImport } from './routes/loops.index'
 import { Route as BotsIndexRouteImport } from './routes/bots.index'
 import { Route as AppsIndexRouteImport } from './routes/apps.index'
@@ -42,6 +43,11 @@ const FeedRoute = FeedRouteImport.update({
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ProjectsIndexRoute = ProjectsIndexRouteImport.update({
+  id: '/projects/',
+  path: '/projects/',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LoopsIndexRoute = LoopsIndexRouteImport.update({
@@ -109,6 +115,7 @@ export interface FileRoutesByFullPath {
   '/apps/': typeof AppsIndexRoute
   '/bots/': typeof BotsIndexRoute
   '/loops/': typeof LoopsIndexRoute
+  '/projects/': typeof ProjectsIndexRoute
   '/apps/$serverId/$tool': typeof AppsServerIdToolRoute
 }
 export interface FileRoutesByTo {
@@ -125,6 +132,7 @@ export interface FileRoutesByTo {
   '/apps': typeof AppsIndexRoute
   '/bots': typeof BotsIndexRoute
   '/loops': typeof LoopsIndexRoute
+  '/projects': typeof ProjectsIndexRoute
   '/apps/$serverId/$tool': typeof AppsServerIdToolRoute
 }
 export interface FileRoutesById {
@@ -142,6 +150,7 @@ export interface FileRoutesById {
   '/apps/': typeof AppsIndexRoute
   '/bots/': typeof BotsIndexRoute
   '/loops/': typeof LoopsIndexRoute
+  '/projects/': typeof ProjectsIndexRoute
   '/apps/$serverId/$tool': typeof AppsServerIdToolRoute
 }
 export interface FileRouteTypes {
@@ -160,6 +169,7 @@ export interface FileRouteTypes {
     | '/apps/'
     | '/bots/'
     | '/loops/'
+    | '/projects/'
     | '/apps/$serverId/$tool'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -176,6 +186,7 @@ export interface FileRouteTypes {
     | '/apps'
     | '/bots'
     | '/loops'
+    | '/projects'
     | '/apps/$serverId/$tool'
   id:
     | '__root__'
@@ -192,6 +203,7 @@ export interface FileRouteTypes {
     | '/apps/'
     | '/bots/'
     | '/loops/'
+    | '/projects/'
     | '/apps/$serverId/$tool'
   fileRoutesById: FileRoutesById
 }
@@ -209,6 +221,7 @@ export interface RootRouteChildren {
   AppsIndexRoute: typeof AppsIndexRoute
   BotsIndexRoute: typeof BotsIndexRoute
   LoopsIndexRoute: typeof LoopsIndexRoute
+  ProjectsIndexRoute: typeof ProjectsIndexRoute
   AppsServerIdToolRoute: typeof AppsServerIdToolRoute
 }
 
@@ -240,6 +253,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/projects/': {
+      id: '/projects/'
+      path: '/projects'
+      fullPath: '/projects/'
+      preLoaderRoute: typeof ProjectsIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/loops/': {
@@ -329,6 +349,7 @@ const rootRouteChildren: RootRouteChildren = {
   AppsIndexRoute: AppsIndexRoute,
   BotsIndexRoute: BotsIndexRoute,
   LoopsIndexRoute: LoopsIndexRoute,
+  ProjectsIndexRoute: ProjectsIndexRoute,
   AppsServerIdToolRoute: AppsServerIdToolRoute,
 }
 export const routeTree = rootRouteImport

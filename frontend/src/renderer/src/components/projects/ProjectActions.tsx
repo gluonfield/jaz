@@ -10,7 +10,7 @@ import { projectQuery, type Project } from '@/lib/api/projects'
 
 type ProjectAction = { label: string; icon: LucideIcon; onSelect: () => void }
 
-// The right-click / press-and-hold menu of a sidebar project. Delete sits apart at the bottom.
+// The right-click / press-and-hold menu of a project. Delete sits apart at the bottom.
 export function ProjectActions({
   project,
   point,
