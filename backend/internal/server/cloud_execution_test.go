@@ -275,6 +275,21 @@ func TestCloudDesktopExecutionUsesCanonicalThreadAndTurn(t *testing.T) {
 	if explicitReplay := request(http.MethodPost, nativePath+"/agent/input", voiceQueuedExplicitID, http.StatusOK); !strings.Contains(explicitReplay, `"replayed":true`) {
 		t.Fatalf("mode B retry with explicit client_request_id must still match existing voiceKey receipt: %s", explicitReplay)
 	}
+	const voiceQueuedExplicitFirst = `{"message":"explicit first followup","mode":"queue","client_request_id":"explicit-b-first","contexts":[{"type":"voice","id":"call-b","request_id":"req-b2"}]}`
+	explicitFirstOut := request(http.MethodPost, nativePath+"/agent/input", voiceQueuedExplicitFirst, http.StatusAccepted)
+	if !strings.Contains(explicitFirstOut, `"queued":true`) {
+		t.Fatalf("mode B explicit-first voice queue = %s", explicitFirstOut)
+	}
+	const voiceOnlyReplay = `{"message":"explicit first followup","mode":"queue","contexts":[{"type":"voice","id":"call-b","request_id":"req-b2"}]}`
+	if replay := request(http.MethodPost, nativePath+"/agent/input", voiceOnlyReplay, http.StatusOK); !strings.Contains(replay, `"replayed":true`) {
+		t.Fatalf("mode B voice-only retry of explicit-id queued delegation must replay without double-queueing: %s", replay)
+	}
+	var explicitFirstAccepted struct {
+		Turn cloudsync.LocalTurn `json:"turn"`
+	}
+	_ = json.Unmarshal([]byte(explicitFirstOut), &explicitFirstAccepted)
+	removeExplicitFirst, _ := json.Marshal(queueRequest{Op: "remove", ID: explicitFirstAccepted.Turn.ID})
+	request(http.MethodPost, nativePath+"/queue", string(removeExplicitFirst), http.StatusOK)
 	request(http.MethodPost, nativePath+"/agent/input", `{"message":"live steer"}`, http.StatusNotImplemented)
 	request(http.MethodPost, nativePath+"/agent/input", `{"message":"bad","mode":"bogus"}`, http.StatusBadRequest)
 	var voiceAccepted struct {

@@ -495,6 +495,19 @@ func TestCanonicalVoiceAgentInputModesAndPlanMode(t *testing.T) {
 	if explicitQueueReplay.Code != http.StatusOK || !strings.Contains(explicitQueueReplay.Body.String(), `"replayed":true`) {
 		t.Fatalf("explicit client_request_id queue replay must match existing voiceKey receipt = %d %s", explicitQueueReplay.Code, explicitQueueReplay.Body.String())
 	}
+	// Reverse direction: queue with explicit client_request_id + voice context, then retry with ONLY voice context.
+	explicitFirst := canonicalRequest(handler, http.MethodPost, path, `{"message":"Second queued step","mode":"queue","client_request_id":"explicit-first","contexts":[{"type":"voice","id":"call-1","request_id":"r3"}]}`)
+	if explicitFirst.Code != http.StatusAccepted || !strings.Contains(explicitFirst.Body.String(), `"queued":true`) {
+		t.Fatalf("explicit-first queue = %d %s", explicitFirst.Code, explicitFirst.Body.String())
+	}
+	voiceOnlyRetry := canonicalRequest(handler, http.MethodPost, path, `{"message":"Second queued step","mode":"queue","contexts":[{"type":"voice","id":"call-1","request_id":"r3"}]}`)
+	if voiceOnlyRetry.Code != http.StatusOK || !strings.Contains(voiceOnlyRetry.Body.String(), `"replayed":true`) {
+		t.Fatalf("voice-only retry of explicit-id queued item must replay without double-queueing = %d %s", voiceOnlyRetry.Code, voiceOnlyRetry.Body.String())
+	}
+	voiceOnlySteerRetry := canonicalRequest(handler, http.MethodPost, path, `{"message":"Second queued step","contexts":[{"type":"voice","id":"call-1","request_id":"r3"}]}`)
+	if voiceOnlySteerRetry.Code != http.StatusOK || !strings.Contains(voiceOnlySteerRetry.Body.String(), `"replayed":true`) {
+		t.Fatalf("voice-only steer retry of explicit-id queued item must replay = %d %s", voiceOnlySteerRetry.Code, voiceOnlySteerRetry.Body.String())
+	}
 	// Cross-mode retry of a queued voice receipt resolves BEFORE steer/interrupt dispatch (no 501, no cancel).
 	fake.steerSupported = false
 	crossModeReplay := canonicalRequest(handler, http.MethodPost, path, `{"message":"Apply after plan","contexts":[{"type":"voice","id":"call-1","request_id":"r2"}]}`)
@@ -522,5 +535,62 @@ func TestCanonicalVoiceAgentInputModesAndPlanMode(t *testing.T) {
 	res = canonicalRequest(handler, http.MethodPost, path, `{"message":"Interrupt and replan","mode":"interrupt","plan_requested":true}`)
 	if res.Code != http.StatusOK || !fake.cancelled || fake.sent.Message != "Interrupt and replan" || !fake.sent.PlanRequested {
 		t.Fatalf("interrupt mode = %d %s (cancelled=%v sent=%+v)", res.Code, res.Body.String(), fake.cancelled, fake.sent)
+	}
+}
+
+type stubModeBBridge struct {
+	CloudBridge
+	cloudLocalTurnBridge
+}
+
+func TestModeBVoiceSteerForwardsClientRequestIDAndReplays(t *testing.T) {
+	store, err := sqlitestore.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	const workspace, cloudThreadID = "ws-cloud", "thr-modeb-steer"
+	runner, err := store.CreateSession(storage.CreateSession{
+		Runtime: storage.RuntimeACP,
+		RuntimeRef: &storage.RuntimeRef{
+			Type: storage.RuntimeACP, Agent: acp.AgentCodex,
+		},
+		SourceType:  storage.SourceCloudLocalExec,
+		SourceID:    cloudThreadID,
+		WorkspaceID: workspace,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fake := &fakeACPManager{job: acp.Job{ID: runner.ID, State: acp.StateRunning}, steerSupported: true}
+	srv := &Server{Store: store, ACP: fake, Cloud: stubModeBBridge{}, Events: sessionevents.New(), Locks: sessionlock.New()}
+	srv.activeLocalTurns.Store(cloudLocalKey(workspace, cloudThreadID), &activeCloudLocalTurn{
+		runnerID: runner.ID, turnID: "turn-1", requestID: "initial-turn",
+	})
+
+	req := httptest.NewRequest(http.MethodPost, "/v1/threads/"+cloudThreadID+"/agent/input", nil)
+	req.Pattern = "POST /v1/threads/{id}/agent/input"
+	body := json.RawMessage(`{"message":"Steer with id only","client_request_id":"steer-id-only"}`)
+	rec := httptest.NewRecorder()
+	if !srv.trySubmitModeBTurn(rec, req, workspace, cloudThreadID, body) {
+		t.Fatal("expected Mode B handler to claim request")
+	}
+	if rec.Code != http.StatusAccepted || fake.steered.ClientRequestID != "steer-id-only" {
+		t.Fatalf("first steer = %d %s (steered=%+v)", rec.Code, rec.Body.String(), fake.steered)
+	}
+
+	// Persist the client_request block that real ACP.Steer writes, then retry with the same ID-only payload.
+	msg := storage.UserMessageRecord("Steer with id only", nil, nil)
+	msg.Blocks = append(msg.Blocks, storage.Block{Type: storage.BlockTypeClientRequest, RequestID: "steer-id-only"})
+	if err := store.StartSessionTurn(runner.ID, storage.Turn{}, msg); err != nil {
+		t.Fatal(err)
+	}
+	fake.steered = acp.SteerRequest{}
+	retryRec := httptest.NewRecorder()
+	if !srv.trySubmitModeBTurn(retryRec, req, workspace, cloudThreadID, body) {
+		t.Fatal("expected Mode B handler to claim retry")
+	}
+	if retryRec.Code != http.StatusOK || !strings.Contains(retryRec.Body.String(), `"replayed":true`) || fake.steered.Message != "" {
+		t.Fatalf("id-only Mode B steer retry must replay without steering twice: %d %s (steered=%+v)", retryRec.Code, retryRec.Body.String(), fake.steered)
 	}
 }

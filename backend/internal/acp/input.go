@@ -63,6 +63,14 @@ func (m *Manager) inputOutcome(ctx context.Context, req SendRequest, behavior in
 					return status, turnrunner.DispositionStarted, statusErr
 				}
 			}
+			if voiceKey != "" {
+				for _, item := range session.QueuedMessages {
+					if storage.VoiceDelegationKey(item.Contexts) == voiceKey {
+						status, statusErr := m.Status(session.ID)
+						return status, turnrunner.DispositionStarted, statusErr
+					}
+				}
+			}
 		}
 		reader, ok := m.store.(storage.MessageRecordReader)
 		if !ok {

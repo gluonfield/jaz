@@ -288,6 +288,21 @@ func (s *Server) trySubmitModeBTurn(w http.ResponseWriter, r *http.Request, work
 			req.ClientRequestID = voiceKey
 		}
 	}
+	if !hadReceipt {
+		if queuedItem, ok := findQueuedByVoiceKey(runner.QueuedMessages, voiceKey); ok {
+			if queuedItem.ClientRequestID != "" {
+				req.ClientRequestID = queuedItem.ClientRequestID
+				hadReceipt = true
+			} else {
+				writeJSON(w, http.StatusOK, map[string]any{
+					"turn":     queueTurn(storage.Session{ID: cloudThreadID}, queuedItem, "queued"),
+					"replayed": true,
+					"queued":   true,
+				})
+				return true
+			}
+		}
+	}
 	replayingActive := false
 	if running {
 		activeReqID := active.(*activeCloudLocalTurn).requestID
@@ -310,7 +325,14 @@ func (s *Server) trySubmitModeBTurn(w http.ResponseWriter, r *http.Request, work
 		return true
 	}
 	if isSteerOrVoice && !replayingActive && !hadReceipt && running && (req.Mode == "" || req.Mode == "steer") {
-		if _, err := s.ACP.Steer(r.Context(), acp.SteerRequest{Session: runner.ID, Message: req.Text, Contexts: req.Contexts, PlanRequested: req.PlanRequested, FromUser: true}); err != nil {
+		if _, err := s.ACP.Steer(r.Context(), acp.SteerRequest{
+			Session:         runner.ID,
+			Message:         req.Text,
+			Contexts:        req.Contexts,
+			ClientRequestID: explicitReqID,
+			PlanRequested:   req.PlanRequested,
+			FromUser:        true,
+		}); err != nil {
 			if isVoiceInput {
 				agentsessions.WriteInputError(w, err)
 			} else {

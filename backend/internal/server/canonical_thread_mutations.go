@@ -177,7 +177,18 @@ func (s *Server) voiceAgentInput(w http.ResponseWriter, r *http.Request, session
 		return
 	}
 	if req.Mode == "queue" {
-		if voiceKey != "" && voiceKey != reqID {
+		if item, ok := findQueuedByVoiceKey(session.QueuedMessages, voiceKey); ok {
+			if item.ClientRequestID != "" {
+				reqID = item.ClientRequestID
+			} else {
+				writeJSON(w, http.StatusOK, map[string]any{
+					"turn":     queueTurn(session, item, "queued"),
+					"replayed": true,
+					"queued":   true,
+				})
+				return
+			}
+		} else if voiceKey != "" && voiceKey != reqID {
 			if queueStore, ok := s.Store.(storage.ThreadTurnQueue); ok {
 				if _, found, err := queueStore.LoadTurnReceipt(session.ID, reqID); err != nil {
 					writeError(w, http.StatusInternalServerError, err)
@@ -209,6 +220,18 @@ func (s *Server) voiceAgentInput(w http.ResponseWriter, r *http.Request, session
 	writeJSON(w, http.StatusOK, struct{}{})
 }
 
+func findQueuedByVoiceKey(messages []storage.QueuedMessage, voiceKey string) (storage.QueuedMessage, bool) {
+	if voiceKey == "" {
+		return storage.QueuedMessage{}, false
+	}
+	for _, item := range messages {
+		if storage.VoiceDelegationKey(item.Contexts) == voiceKey {
+			return item, true
+		}
+	}
+	return storage.QueuedMessage{}, false
+}
+
 func (s *Server) replayLocalVoiceReceipt(
 	w http.ResponseWriter,
 	session storage.Session,
@@ -221,6 +244,16 @@ func (s *Server) replayLocalVoiceReceipt(
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"replayed": true})
 		return true, nil
+	}
+	if mode != "queue" {
+		if item, ok := findQueuedByVoiceKey(session.QueuedMessages, voiceKey); ok {
+			writeJSON(w, http.StatusOK, map[string]any{
+				"turn":     queueTurn(session, item, "queued"),
+				"replayed": true,
+				"queued":   true,
+			})
+			return true, nil
+		}
 	}
 	if mode != "queue" && reqID != "" {
 		if queueStore, ok := s.Store.(storage.ThreadTurnQueue); ok {
