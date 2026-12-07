@@ -50,6 +50,16 @@ func (m *Manager) inputOutcome(ctx context.Context, req SendRequest, behavior in
 	}
 	receipt := inputReceipt(req)
 	if receipt.Type != "" {
+		if voiceKey := storage.VoiceDelegationKey(req.Contexts); voiceKey != "" {
+			if queueStore, ok := m.store.(storage.ThreadTurnQueue); ok {
+				if _, found, err := queueStore.LoadTurnReceipt(session.ID, voiceKey); err != nil {
+					return Job{}, "", err
+				} else if found {
+					status, statusErr := m.Status(session.ID)
+					return status, turnrunner.DispositionStarted, statusErr
+				}
+			}
+		}
 		reader, ok := m.store.(storage.MessageRecordReader)
 		if !ok {
 			return Job{}, "", fmt.Errorf("identified input requires durable message records")

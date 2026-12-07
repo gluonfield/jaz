@@ -491,6 +491,22 @@ func TestCanonicalVoiceAgentInputModesAndPlanMode(t *testing.T) {
 	if replay.Code != http.StatusOK || !strings.Contains(replay.Body.String(), `"replayed":true`) {
 		t.Fatalf("queue replay = %d %s", replay.Code, replay.Body.String())
 	}
+	// Cross-mode retry of a queued voice receipt resolves BEFORE steer/interrupt dispatch (no 501, no cancel).
+	fake.steerSupported = false
+	crossModeReplay := canonicalRequest(handler, http.MethodPost, path, `{"message":"Apply after plan","contexts":[{"type":"voice","id":"call-1","request_id":"r2"}]}`)
+	if crossModeReplay.Code != http.StatusOK || !strings.Contains(crossModeReplay.Body.String(), `"replayed":true`) || fake.cancelled {
+		t.Fatalf("cross-mode queue receipt replay = %d %s (cancelled=%v)", crossModeReplay.Code, crossModeReplay.Body.String(), fake.cancelled)
+	}
+	fake.steerSupported = true
+
+	// Durable voice message receipt also replays before mode="queue" can enqueue a duplicate.
+	if err := store.StartSessionTurn(session.ID, storage.Turn{PlanRequested: true}, storage.UserMessageRecord("Already admitted", []storage.MessageContext{{Type: storage.ContextTypeVoice, ID: "call-1", RequestID: "r-msg"}}, nil)); err != nil {
+		t.Fatal(err)
+	}
+	msgReplay := canonicalRequest(handler, http.MethodPost, path, `{"message":"Already admitted","mode":"queue","contexts":[{"type":"voice","id":"call-1","request_id":"r-msg"}]}`)
+	if msgReplay.Code != http.StatusOK || !strings.Contains(msgReplay.Body.String(), `"replayed":true`) {
+		t.Fatalf("voice message receipt replay = %d %s", msgReplay.Code, msgReplay.Body.String())
+	}
 
 	// 4. Invalid mode returns 400.
 	bad := canonicalRequest(handler, http.MethodPost, path, `{"message":"Bad","mode":"bogus"}`)

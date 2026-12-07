@@ -273,9 +273,10 @@ describe('voice consumes the existing agent event stream', () => {
     expect(f.reads()).toBe(reads)
     f.emit(terminal)
     f.emit(final)
+    await tick()
     expect(f.sent.filter((item) => item.speak).map((item) => item.text).join('')).toBe(final.content)
     expect(f.states.at(-1).activity).toBe(null)
-    expect(f.reads()).toBe(reads)
+    expect(f.reads()).toBe(reads + 1)
     f.stream.stop()
     expect(f.closed()).toBe(true)
   })
@@ -619,7 +620,9 @@ describe('voice consumes the existing agent event stream', () => {
       { name: 'complete second run', written: 'Checking staging.\n\nFixed the steer bug.', emitted: ['Checking staging.', 'Fixed the steer bug.'], want: ['Checking staging.', 'Fixed the steer bug.'] },
       { name: 'only first run streamed', written: 'Checking staging.\n\nFixed the steer bug.', emitted: ['Checking staging.'], want: ['Checking staging.', 'Fixed the steer bug.'] },
       { name: 'no streamed chunks before completion', written: 'Checking staging.\n\nFixed the steer bug.', emitted: [], want: ['Checking staging.\n\nFixed the steer bug.'] },
-      { name: 'mid-turn join on single-newline separated run', written: 'Checking staging.\nFixed the steer bug.', emitted: ['Fixed '], want: ['Fixed ', 'the steer bug.'] },
+      { name: 'mid-turn join preserves unheard earlier run on double newline', written: 'Checked staging.\n\nFixed the steer bug.', emitted: ['Fixed '], want: ['Fixed ', 'Checked staging.\n\nthe steer bug.'] },
+      { name: 'mid-turn join preserves unheard earlier run on single newline', written: 'Checking staging.\nFixed the steer bug.', emitted: ['Fixed '], want: ['Fixed ', 'Checking staging.\n\nthe steer bug.'] },
+      { name: 'skipped middle run is preserved when later run streamed', written: 'Run 1.\n\nRun 2.\n\nRun 3.', emitted: ['Run 1.', 'Run 3.'], want: ['Run 1.', 'Run 3.', 'Run 2.'] },
       { name: 'single-newline separated runs both streamed', written: 'Checking staging.\nFixed the steer bug.', emitted: ['Checking staging.\n', 'Fixed the steer bug.'], want: ['Checking staging.\n', 'Fixed the steer bug.'] },
     ]) {
       const f = fixture()
@@ -715,11 +718,12 @@ describe('voice consumes the existing agent event stream', () => {
       projection_op: 'append',
       acp: { id: disk.session.id, state: 'running' },
     })
+    f.setRead(async () => structuredClone(completed))
     f.emit({ seq: 15, session_id: disk.session.id, type: 'acp', at: '2026-11-29T10:05:05Z', acp: { id: disk.session.id, state: 'idle' } })
     expect(f.sent.filter((item) => item.speak).map((item) => item.text)).toEqual(['Checked staging. '])
 
-    f.setRead(async () => structuredClone(completed))
-    await f.stream.refresh()
+    // Without any manual refresh(), terminal acp:idle automatically refreshes the canonical snapshot and delivers the unsent tail.
+    await tick()
     expect(f.sent.filter((item) => item.speak).map((item) => item.text)).toEqual(['Checked staging. ', 'Fixed the steer bug.'])
     f.stream.stop()
   })

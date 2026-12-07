@@ -267,6 +267,10 @@ func TestCloudDesktopExecutionUsesCanonicalThreadAndTurn(t *testing.T) {
 	if replay := request(http.MethodPost, nativePath+"/agent/input", voiceQueued, http.StatusOK); !strings.Contains(replay, `"replayed":true`) {
 		t.Fatalf("mode B voice queue replay = %s", replay)
 	}
+	const voiceQueuedDefaultMode = `{"message":"spoken followup","contexts":[{"type":"voice","id":"call-b","request_id":"req-b"}]}`
+	if crossReplay := request(http.MethodPost, nativePath+"/agent/input", voiceQueuedDefaultMode, http.StatusOK); !strings.Contains(crossReplay, `"replayed":true`) {
+		t.Fatalf("mode B voice receipt must replay before ACP.Steer (no 501): %s", crossReplay)
+	}
 	request(http.MethodPost, nativePath+"/agent/input", `{"message":"live steer"}`, http.StatusNotImplemented)
 	request(http.MethodPost, nativePath+"/agent/input", `{"message":"bad","mode":"bogus"}`, http.StatusBadRequest)
 	var voiceAccepted struct {

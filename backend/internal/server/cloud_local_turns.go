@@ -257,25 +257,14 @@ func (s *Server) trySubmitModeBTurn(w http.ResponseWriter, r *http.Request, work
 	}
 	active, running := s.activeLocalTurns.Load(cloudLocalKey(workspace, cloudThreadID))
 	isVoiceInput := r.Pattern == "POST /v1/threads/{id}/agent/input"
-	if r.Pattern == "POST /v1/threads/{id}/steer" || isVoiceInput {
+	isSteerOrVoice := r.Pattern == "POST /v1/threads/{id}/steer" || isVoiceInput
+	if isSteerOrVoice {
 		mode, err := agentsessions.ParseTurnMode(req.Mode)
 		if err != nil {
 			writeError(w, http.StatusBadRequest, err)
 			return true
 		}
 		req.Mode = mode
-		if running && (req.Mode == "" || req.Mode == "steer") {
-			if _, err := s.ACP.Steer(r.Context(), acp.SteerRequest{Session: runner.ID, Message: req.Text, Contexts: req.Contexts, PlanRequested: req.PlanRequested, FromUser: true}); err != nil {
-				if isVoiceInput {
-					agentsessions.WriteInputError(w, err)
-				} else {
-					writeError(w, http.StatusConflict, err)
-				}
-			} else {
-				writeJSON(w, http.StatusAccepted, map[string]any{"mode": "steer", "action": "steered", "queued": false})
-			}
-			return true
-		}
 	}
 	store, ok := s.Store.(storage.ThreadTurnQueue)
 	if !ok {
@@ -288,12 +277,33 @@ func (s *Server) trySubmitModeBTurn(w http.ResponseWriter, r *http.Request, work
 		return true
 	}
 	replayingActive := running && req.ClientRequestID != "" && req.ClientRequestID == active.(*activeCloudLocalTurn).requestID
+	hasVoiceMsg, err := hasVoiceMessageReceipt(s.Store, runner.ID, req.Contexts)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return true
+	}
+	if !replayingActive && !hadReceipt && hasVoiceMsg {
+		writeJSON(w, http.StatusOK, map[string]any{"mode": "steer", "action": "steered", "replayed": true, "queued": false})
+		return true
+	}
+	if isSteerOrVoice && !replayingActive && !hadReceipt && running && (req.Mode == "" || req.Mode == "steer") {
+		if _, err := s.ACP.Steer(r.Context(), acp.SteerRequest{Session: runner.ID, Message: req.Text, Contexts: req.Contexts, PlanRequested: req.PlanRequested, FromUser: true}); err != nil {
+			if isVoiceInput {
+				agentsessions.WriteInputError(w, err)
+			} else {
+				writeError(w, http.StatusConflict, err)
+			}
+		} else {
+			writeJSON(w, http.StatusAccepted, map[string]any{"mode": "steer", "action": "steered", "queued": false})
+		}
+		return true
+	}
 	if hadReceipt || (!replayingActive && (running || slices.ContainsFunc(runner.QueuedMessages, isCloudLocalMessage))) {
 		message := storage.QueuedMessage{
 			Text: req.Text, Contexts: req.Contexts, ClientRequestID: req.ClientRequestID,
 			CloudLocal: &req.CloudLocalPrompt, PlanRequested: req.PlanRequested, GoalRequested: req.GoalRequested,
 		}
-		interrupt := running && req.Mode == "interrupt"
+		interrupt := !hadReceipt && running && req.Mode == "interrupt"
 		accepted, err := s.admitCanonicalTurn(store, runner.ID, message, message, nil, interrupt)
 		switch {
 		case errors.Is(err, errCloudLocalQueueFull):

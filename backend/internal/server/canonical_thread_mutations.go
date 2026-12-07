@@ -167,6 +167,13 @@ func (s *Server) voiceAgentInput(w http.ResponseWriter, r *http.Request, session
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
+	reqID := cmp.Or(req.ClientRequestID, storage.VoiceDelegationKey(req.Contexts))
+	if replayed, err := s.replayLocalVoiceReceipt(w, session, req.Mode, reqID, req.Contexts); err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	} else if replayed {
+		return
+	}
 	if req.Mode == "queue" {
 		s.admitCanonicalPrompt(w, session, canonicalTurnRequest{
 			ThreadPrompt: sessionsapi.ThreadPrompt{
@@ -174,7 +181,7 @@ func (s *Server) voiceAgentInput(w http.ResponseWriter, r *http.Request, session
 				Contexts:      req.Contexts,
 				PlanRequested: req.PlanRequested,
 			},
-			ClientRequestID: cmp.Or(req.ClientRequestID, storage.VoiceDelegationKey(req.Contexts)),
+			ClientRequestID: reqID,
 		})
 		return
 	}
@@ -183,4 +190,79 @@ func (s *Server) voiceAgentInput(w http.ResponseWriter, r *http.Request, session
 		return
 	}
 	writeJSON(w, http.StatusOK, struct{}{})
+}
+
+func (s *Server) replayLocalVoiceReceipt(
+	w http.ResponseWriter,
+	session storage.Session,
+	mode, reqID string,
+	contexts []storage.MessageContext,
+) (bool, error) {
+	if hasMsg, err := hasVoiceMessageReceipt(s.Store, session.ID, contexts); err != nil || hasMsg {
+		if err != nil {
+			return false, err
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"replayed": true})
+		return true, nil
+	}
+	if mode != "queue" && reqID != "" {
+		if queueStore, ok := s.Store.(storage.ThreadTurnQueue); ok {
+			prior, found, err := queueStore.LoadTurnReceipt(session.ID, reqID)
+			if err != nil {
+				return false, err
+			}
+			if found {
+				waiting := false
+				for _, item := range session.QueuedMessages {
+					if item.ID == prior.TurnID {
+						waiting = true
+						break
+					}
+				}
+				state := "submitted"
+				if waiting {
+					state = "queued"
+				}
+				writeJSON(w, http.StatusOK, map[string]any{
+					"turn":     queueTurn(session, storage.QueuedMessage{ID: prior.TurnID, SentAt: prior.CreatedAt}, state),
+					"replayed": true,
+					"queued":   waiting,
+				})
+				return true, nil
+			}
+		}
+	}
+	return false, nil
+}
+
+func hasVoiceMessageReceipt(store storage.Store, sessionID string, contexts []storage.MessageContext) (bool, error) {
+	var voiceID, requestID string
+	for _, item := range storage.NormalizeMessageContexts(contexts) {
+		if item.Type == storage.ContextTypeVoice && item.ID != "" && item.RequestID != "" {
+			voiceID, requestID = item.ID, item.RequestID
+			break
+		}
+	}
+	if voiceID == "" {
+		return false, nil
+	}
+	reader, ok := store.(storage.MessageRecordReader)
+	if !ok {
+		return false, nil
+	}
+	records, err := reader.LoadMessageRecords(sessionID)
+	if err != nil {
+		return false, err
+	}
+	for _, record := range records {
+		if record.Role != "user" {
+			continue
+		}
+		for _, block := range record.Blocks {
+			if block.Type == storage.BlockTypeVoiceContext && block.ID == voiceID && block.RequestID == requestID {
+				return true, nil
+			}
+		}
+	}
+	return false, nil
 }

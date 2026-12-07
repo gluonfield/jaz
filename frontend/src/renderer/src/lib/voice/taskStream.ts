@@ -77,6 +77,9 @@ export class VoiceTaskStream {
         }, 200)
       } else {
         this.deliver(this.tasks.filter((task) => task.user))
+        if (event.type === 'acp' && event.acp?.state === 'idle' && this.snapshot.session.source_type !== 'bot') {
+          void this.refresh()
+        }
       }
     }, (connected) => {
       if (connected) {

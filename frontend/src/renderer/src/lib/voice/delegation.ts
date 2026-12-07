@@ -48,6 +48,7 @@ function reconcileWrittenTail(rawWritten: string, delivered: Iterable<string>): 
   }
   let cursor = 0
   let matched = false
+  const unheard: string[] = []
   for (const segment of segments) {
     if (segment === rawWritten || segment.trim() === trimmedWritten || segment.endsWith(rawWritten)) {
       return ''
@@ -65,6 +66,10 @@ function reconcileWrittenTail(rawWritten: string, delivered: Iterable<string>): 
       const needle = segment.startsWith('\n') ? segment : `\n${segment}`
       const boundary = rawWritten.indexOf(needle, cursor)
       if (boundary >= 0) {
+        const gap = rawWritten.slice(cursor, boundary).replace(/^(?:\r?\n)+|(?:\r?\n)+$/g, '')
+        if (gap.trim()) {
+          unheard.push(gap)
+        }
         cursor = boundary + needle.length
         matched = true
       }
@@ -74,7 +79,10 @@ function reconcileWrittenTail(rawWritten: string, delivered: Iterable<string>): 
     return rawWritten
   }
   const tail = rawWritten.slice(cursor).replace(/^(?:\r?\n)+/, '')
-  return tail.trim() ? tail : ''
+  if (tail.trim()) {
+    unheard.push(tail)
+  }
+  return unheard.join('\n\n')
 }
 
 export function voiceReplyChunks(task: VoiceTask, snapshot: SessionMessages, includeWrittenFallback = false): { text: string; seq?: number }[] {
