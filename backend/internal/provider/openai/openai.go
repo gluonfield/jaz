@@ -8,10 +8,10 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/gluonfield/jaz/backend/internal/provider"
 	oa "github.com/openai/openai-go/v3"
 	"github.com/openai/openai-go/v3/option"
 	"github.com/openai/openai-go/v3/shared"
-	"github.com/wins/jaz/backend/internal/provider"
 )
 
 type ChatMessage = oa.ChatCompletionMessageParamUnion

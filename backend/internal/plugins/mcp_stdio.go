@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/mcpconfig"
-	"github.com/wins/jaz/backend/internal/plugins/manifest"
+	"github.com/gluonfield/jaz/backend/internal/mcpconfig"
+	"github.com/gluonfield/jaz/backend/internal/plugins/manifest"
 )
 
 func normalizeStdioMCP(root, data string, raw json.RawMessage, configValues map[string]string) (mcpconfig.Server, error) {

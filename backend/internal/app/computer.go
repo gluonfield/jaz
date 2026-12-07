@@ -5,12 +5,12 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/computercontrol"
-	computerapi "github.com/wins/jaz/backend/internal/httpapi/computer"
-	"github.com/wins/jaz/backend/internal/jaztools"
-	mcpruntime "github.com/wins/jaz/backend/internal/mcp"
-	"github.com/wins/jaz/backend/internal/settings"
-	sqlitestore "github.com/wins/jaz/backend/internal/storage/sqlite"
+	"github.com/gluonfield/jaz/backend/internal/computercontrol"
+	computerapi "github.com/gluonfield/jaz/backend/internal/httpapi/computer"
+	"github.com/gluonfield/jaz/backend/internal/jaztools"
+	mcpruntime "github.com/gluonfield/jaz/backend/internal/mcp"
+	"github.com/gluonfield/jaz/backend/internal/settings"
+	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
 	"go.uber.org/fx"
 )
 

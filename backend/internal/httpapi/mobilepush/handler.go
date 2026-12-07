@@ -7,8 +7,8 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/wins/jaz/backend/internal/httpapi"
-	"github.com/wins/jaz/backend/internal/mobilepush"
+	"github.com/gluonfield/jaz/backend/internal/httpapi"
+	"github.com/gluonfield/jaz/backend/internal/mobilepush"
 )
 
 type Handler struct {

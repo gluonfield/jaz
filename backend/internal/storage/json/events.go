@@ -11,9 +11,9 @@ import (
 	"slices"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/goal"
-	"github.com/wins/jaz/backend/internal/sessionevents"
-	"github.com/wins/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/goal"
+	"github.com/gluonfield/jaz/backend/internal/sessionevents"
+	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
 func (s *Store) LoadSessionEvents(id string) ([]sessionevents.Event, error) {

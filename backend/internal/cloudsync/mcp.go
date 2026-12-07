@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/wins/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
 var ErrMissingCloudThread = errors.New("cloud MCP tool calls require a canonical Cloud thread")

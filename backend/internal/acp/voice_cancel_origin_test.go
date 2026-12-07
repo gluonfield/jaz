@@ -10,13 +10,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gluonfield/jaz/backend/internal/acp"
+	"github.com/gluonfield/jaz/backend/internal/memorydream"
+	"github.com/gluonfield/jaz/backend/internal/sessionevents"
+	"github.com/gluonfield/jaz/backend/internal/settings"
+	"github.com/gluonfield/jaz/backend/internal/sourcequeue"
+	"github.com/gluonfield/jaz/backend/internal/storage"
 	"github.com/gluonfield/jazmem/pkg/jazmem"
-	"github.com/wins/jaz/backend/internal/acp"
-	"github.com/wins/jaz/backend/internal/memorydream"
-	"github.com/wins/jaz/backend/internal/sessionevents"
-	"github.com/wins/jaz/backend/internal/settings"
-	"github.com/wins/jaz/backend/internal/sourcequeue"
-	"github.com/wins/jaz/backend/internal/storage"
 )
 
 func TestVoiceCancellationOriginSurvivesStorageAndClient(t *testing.T) {

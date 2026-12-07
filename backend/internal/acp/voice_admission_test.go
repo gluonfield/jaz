@@ -14,14 +14,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gluonfield/jaz/backend/internal/acp"
+	"github.com/gluonfield/jaz/backend/internal/httpapi/agentsessions"
+	httpsessions "github.com/gluonfield/jaz/backend/internal/httpapi/sessions"
+	"github.com/gluonfield/jaz/backend/internal/mcpsession"
+	"github.com/gluonfield/jaz/backend/internal/sessionevents"
+	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/transcript"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/wins/jaz/backend/internal/acp"
-	"github.com/wins/jaz/backend/internal/httpapi/agentsessions"
-	httpsessions "github.com/wins/jaz/backend/internal/httpapi/sessions"
-	"github.com/wins/jaz/backend/internal/mcpsession"
-	"github.com/wins/jaz/backend/internal/sessionevents"
-	"github.com/wins/jaz/backend/internal/storage"
-	"github.com/wins/jaz/backend/internal/transcript"
 )
 
 // The provider/media boundary is scripted. Session, HTTP, SQLite, SSE, MCP

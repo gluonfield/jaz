@@ -13,8 +13,8 @@ import (
 
 	"github.com/charmbracelet/log"
 	"github.com/gluonfield/acp-transport/jsonrpc"
-	"github.com/wins/jaz/backend/internal/storage"
-	jsonstore "github.com/wins/jaz/backend/internal/storage/json"
+	"github.com/gluonfield/jaz/backend/internal/storage"
+	jsonstore "github.com/gluonfield/jaz/backend/internal/storage/json"
 )
 
 // A send can find a job after the stopper retired it but before its process

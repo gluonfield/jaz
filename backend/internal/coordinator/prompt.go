@@ -9,17 +9,17 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/acp"
-	"github.com/wins/jaz/backend/internal/canvas"
-	"github.com/wins/jaz/backend/internal/connections"
-	"github.com/wins/jaz/backend/internal/instructions"
-	"github.com/wins/jaz/backend/internal/mcpsession"
-	"github.com/wins/jaz/backend/internal/runtimefiles"
-	"github.com/wins/jaz/backend/internal/sessioncontext"
-	"github.com/wins/jaz/backend/internal/storage"
-	"github.com/wins/jaz/backend/internal/templates/jazagent"
-	"github.com/wins/jaz/backend/internal/templates/jazplatform"
-	"github.com/wins/jaz/backend/internal/visualize"
+	"github.com/gluonfield/jaz/backend/internal/acp"
+	"github.com/gluonfield/jaz/backend/internal/canvas"
+	"github.com/gluonfield/jaz/backend/internal/connections"
+	"github.com/gluonfield/jaz/backend/internal/instructions"
+	"github.com/gluonfield/jaz/backend/internal/mcpsession"
+	"github.com/gluonfield/jaz/backend/internal/runtimefiles"
+	"github.com/gluonfield/jaz/backend/internal/sessioncontext"
+	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/templates/jazagent"
+	"github.com/gluonfield/jaz/backend/internal/templates/jazplatform"
+	"github.com/gluonfield/jaz/backend/internal/visualize"
 )
 
 // PromptFiles are editable personal files. BOTS.md is loaded only by bot chats.

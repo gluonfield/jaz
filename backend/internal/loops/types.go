@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/promptmodule"
+	"github.com/gluonfield/jaz/backend/internal/promptmodule"
 )
 
 const (

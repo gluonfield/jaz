@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/filepathx"
+	"github.com/gluonfield/jaz/backend/internal/filepathx"
 )
 
 func TestFilePreview(t *testing.T) {

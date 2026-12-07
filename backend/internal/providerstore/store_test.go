@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/wins/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
 // memStore is an in-memory SettingsStorage for unit tests.

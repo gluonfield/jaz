@@ -5,8 +5,8 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/wins/jaz/backend/internal/mcpconfig"
-	"github.com/wins/jaz/backend/pkg/integrations"
+	"github.com/gluonfield/jaz/backend/internal/mcpconfig"
+	"github.com/gluonfield/jaz/backend/pkg/integrations"
 )
 
 type ConnectStart struct {

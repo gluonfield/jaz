@@ -12,9 +12,9 @@ import (
 	"testing"
 
 	"github.com/charmbracelet/log"
+	mcpconfig "github.com/gluonfield/jaz/backend/internal/mcpconfig"
+	"github.com/gluonfield/jaz/backend/internal/tools"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
-	mcpconfig "github.com/wins/jaz/backend/internal/mcpconfig"
-	"github.com/wins/jaz/backend/internal/tools"
 )
 
 type searchOutput struct {

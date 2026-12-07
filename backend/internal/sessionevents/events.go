@@ -5,8 +5,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/goal"
-	"github.com/wins/jaz/backend/internal/messagepayload"
+	"github.com/gluonfield/jaz/backend/internal/goal"
+	"github.com/gluonfield/jaz/backend/internal/messagepayload"
 )
 
 const (

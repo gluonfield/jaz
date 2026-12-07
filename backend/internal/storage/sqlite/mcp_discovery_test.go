@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/wins/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
 func TestDeferredMCPToolsRoundTripPreservesRuntimeAndPolicy(t *testing.T) {

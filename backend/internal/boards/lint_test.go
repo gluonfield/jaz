@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wins/jaz/backend/internal/boards"
+	"github.com/gluonfield/jaz/backend/internal/boards"
 )
 
 func TestLintHTMLFlagsAntipatterns(t *testing.T) {

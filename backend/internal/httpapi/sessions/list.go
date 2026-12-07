@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/httpapi"
-	"github.com/wins/jaz/backend/internal/sessionview"
-	"github.com/wins/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/httpapi"
+	"github.com/gluonfield/jaz/backend/internal/sessionview"
+	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
 type sessionListStore interface {

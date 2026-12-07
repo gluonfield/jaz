@@ -9,9 +9,9 @@ import (
 	"errors"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/bots"
-	"github.com/wins/jaz/backend/internal/sessionevents"
-	"github.com/wins/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/bots"
+	"github.com/gluonfield/jaz/backend/internal/sessionevents"
+	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
 type contentState struct {

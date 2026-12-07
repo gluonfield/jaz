@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/storage/sqlite/generated/botdb"
+	"github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/botdb"
 )
 
 func (s *Store) ArchiveFinishedBotWork(ctx context.Context, before time.Time, worktreeRoot string) error {

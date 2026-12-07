@@ -5,10 +5,10 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/wins/jaz/backend/internal/boards"
-	"github.com/wins/jaz/backend/internal/sessioncontext"
-	"github.com/wins/jaz/backend/internal/storage"
-	"github.com/wins/jaz/backend/internal/tools"
+	"github.com/gluonfield/jaz/backend/internal/boards"
+	"github.com/gluonfield/jaz/backend/internal/sessioncontext"
+	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/tools"
 )
 
 type fakePublisher struct {

@@ -10,12 +10,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/acp"
-	m365copilotapi "github.com/wins/jaz/backend/internal/httpapi/m365copilot"
-	"github.com/wins/jaz/backend/internal/m365copilot"
-	"github.com/wins/jaz/backend/internal/modelcatalog"
-	"github.com/wins/jaz/backend/internal/oauthbroker"
-	sqlitestore "github.com/wins/jaz/backend/internal/storage/sqlite"
+	"github.com/gluonfield/jaz/backend/internal/acp"
+	m365copilotapi "github.com/gluonfield/jaz/backend/internal/httpapi/m365copilot"
+	"github.com/gluonfield/jaz/backend/internal/m365copilot"
+	"github.com/gluonfield/jaz/backend/internal/modelcatalog"
+	"github.com/gluonfield/jaz/backend/internal/oauthbroker"
+	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
 )
 
 func TestMicrosoftCopilotOAuthSettingsCallbackAndDisconnect(t *testing.T) {

@@ -8,7 +8,7 @@ import (
 	"slices"
 
 	acpschema "github.com/gluonfield/acp-transport/acp"
-	"github.com/wins/jaz/backend/internal/sessionevents"
+	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 )
 
 func (m *Manager) applySessionControls(job *jobState, raw json.RawMessage) bool {

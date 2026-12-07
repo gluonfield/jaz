@@ -7,9 +7,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/wins/jaz/backend/internal/httpapi"
-	"github.com/wins/jaz/backend/internal/plugins"
-	"github.com/wins/jaz/backend/internal/sessionevents"
+	"github.com/gluonfield/jaz/backend/internal/httpapi"
+	"github.com/gluonfield/jaz/backend/internal/plugins"
+	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 )
 
 const maxViewStateBytes = 200_000

@@ -14,12 +14,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/acp"
-	"github.com/wins/jaz/backend/internal/cloudsync"
-	"github.com/wins/jaz/backend/internal/httpapi/cloud"
-	sessionsapi "github.com/wins/jaz/backend/internal/httpapi/sessions"
-	"github.com/wins/jaz/backend/internal/sessionview"
-	"github.com/wins/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/acp"
+	"github.com/gluonfield/jaz/backend/internal/cloudsync"
+	"github.com/gluonfield/jaz/backend/internal/httpapi/cloud"
+	sessionsapi "github.com/gluonfield/jaz/backend/internal/httpapi/sessions"
+	"github.com/gluonfield/jaz/backend/internal/sessionview"
+	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
 const localThreadActor = "local"

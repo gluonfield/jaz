@@ -3,9 +3,9 @@ package sessiongoal
 import (
 	"context"
 
+	"github.com/gluonfield/jaz/backend/internal/goal"
+	"github.com/gluonfield/jaz/backend/internal/mcpsession"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/wins/jaz/backend/internal/goal"
-	"github.com/wins/jaz/backend/internal/mcpsession"
 )
 
 const (

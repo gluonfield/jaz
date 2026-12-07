@@ -6,11 +6,11 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/wins/jaz/backend/internal/runtimefiles"
-	"github.com/wins/jaz/backend/internal/sessionevents"
-	"github.com/wins/jaz/backend/internal/storage"
-	"github.com/wins/jaz/backend/internal/storage/sqlite"
-	"github.com/wins/jaz/backend/internal/visualize"
+	"github.com/gluonfield/jaz/backend/internal/runtimefiles"
+	"github.com/gluonfield/jaz/backend/internal/sessionevents"
+	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/storage/sqlite"
+	"github.com/gluonfield/jaz/backend/internal/visualize"
 )
 
 func TestOpeningViewSavesOnlyChangedLatestHTML(t *testing.T) {

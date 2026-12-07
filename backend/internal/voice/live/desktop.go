@@ -7,9 +7,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/gluonfield/jaz/backend/internal/desktopbridge"
 	"github.com/google/uuid"
 	"github.com/gorilla/websocket"
-	"github.com/wins/jaz/backend/internal/desktopbridge"
 )
 
 var ErrDesktopDisconnected = errors.New("open Jaz Desktop and keep it connected to use Claude voice")

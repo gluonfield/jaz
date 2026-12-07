@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wins/jaz/backend/internal/instructions"
+	"github.com/gluonfield/jaz/backend/internal/instructions"
 )
 
 func TestAgentFilesIgnoreHeartbeat(t *testing.T) {

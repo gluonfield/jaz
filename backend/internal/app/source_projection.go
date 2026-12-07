@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/charmbracelet/log"
-	"github.com/wins/jaz/backend/internal/integrationingest"
+	"github.com/gluonfield/jaz/backend/internal/integrationingest"
 	"go.uber.org/fx"
 )
 

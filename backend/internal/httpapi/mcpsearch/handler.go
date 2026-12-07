@@ -6,8 +6,8 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/wins/jaz/backend/internal/httpapi"
-	"github.com/wins/jaz/backend/internal/mcp"
+	"github.com/gluonfield/jaz/backend/internal/httpapi"
+	"github.com/gluonfield/jaz/backend/internal/mcp"
 )
 
 type Searcher interface {

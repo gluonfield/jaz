@@ -8,9 +8,9 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/wins/jaz/backend/internal/codexcompat"
-	"github.com/wins/jaz/backend/internal/storage"
-	"github.com/wins/jaz/backend/internal/storage/sqlite/generated/search"
+	"github.com/gluonfield/jaz/backend/internal/codexcompat"
+	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/search"
 )
 
 const (

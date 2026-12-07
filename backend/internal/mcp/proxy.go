@@ -8,10 +8,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gluonfield/jaz/backend/internal/mcpconfig"
+	"github.com/gluonfield/jaz/backend/internal/mcpdeferred"
+	"github.com/gluonfield/jaz/backend/internal/tools"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/wins/jaz/backend/internal/mcpconfig"
-	"github.com/wins/jaz/backend/internal/mcpdeferred"
-	"github.com/wins/jaz/backend/internal/tools"
 )
 
 func (m *Manager) isLocalProxyTool(name string) bool {

@@ -8,11 +8,11 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/wins/jaz/backend/internal/acp"
-	"github.com/wins/jaz/backend/internal/instructions"
-	"github.com/wins/jaz/backend/internal/promptmodule"
-	"github.com/wins/jaz/backend/internal/storage"
-	"github.com/wins/jaz/backend/internal/templates/jazplatform"
+	"github.com/gluonfield/jaz/backend/internal/acp"
+	"github.com/gluonfield/jaz/backend/internal/instructions"
+	"github.com/gluonfield/jaz/backend/internal/promptmodule"
+	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/templates/jazplatform"
 )
 
 // NoteStore is what the note a bot's turn opens with is read from.

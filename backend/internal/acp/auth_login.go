@@ -7,8 +7,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/gluonfield/jaz/backend/internal/runtimefiles"
 	"github.com/pelletier/go-toml/v2"
-	"github.com/wins/jaz/backend/internal/runtimefiles"
 )
 
 type codexLoginConfig struct {

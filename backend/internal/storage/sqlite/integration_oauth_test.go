@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	oauthdb "github.com/wins/jaz/backend/internal/storage/sqlite/generated/integrationoauth"
-	integrationoauth "github.com/wins/jaz/backend/pkg/integrations/oauth"
+	oauthdb "github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/integrationoauth"
+	integrationoauth "github.com/gluonfield/jaz/backend/pkg/integrations/oauth"
 )
 
 func TestIntegrationOAuthTokenRoundTrip(t *testing.T) {

@@ -10,11 +10,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wins/jaz/backend/internal/acp"
-	"github.com/wins/jaz/backend/internal/modelcatalog"
-	"github.com/wins/jaz/backend/internal/runtimeenv"
-	agentsettings "github.com/wins/jaz/backend/internal/settings"
-	sqlitestore "github.com/wins/jaz/backend/internal/storage/sqlite"
+	"github.com/gluonfield/jaz/backend/internal/acp"
+	"github.com/gluonfield/jaz/backend/internal/modelcatalog"
+	"github.com/gluonfield/jaz/backend/internal/runtimeenv"
+	agentsettings "github.com/gluonfield/jaz/backend/internal/settings"
+	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
 )
 
 func TestCopilotDisconnectRequiresNativeSignOutWithoutChangingSettings(t *testing.T) {

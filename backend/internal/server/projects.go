@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/gitinfo"
-	"github.com/wins/jaz/backend/internal/pathsafe"
+	"github.com/gluonfield/jaz/backend/internal/gitinfo"
+	"github.com/gluonfield/jaz/backend/internal/pathsafe"
 )
 
 type filesystemDir struct {

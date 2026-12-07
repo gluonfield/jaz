@@ -5,7 +5,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/wins/jaz/backend/internal/processenv"
+	"github.com/gluonfield/jaz/backend/internal/processenv"
 )
 
 func prepareCopilotEnv(env map[string]string) {

@@ -8,9 +8,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/media"
-	"github.com/wins/jaz/backend/internal/provider"
-	"github.com/wins/jaz/backend/internal/tools"
+	"github.com/gluonfield/jaz/backend/internal/media"
+	"github.com/gluonfield/jaz/backend/internal/provider"
+	"github.com/gluonfield/jaz/backend/internal/tools"
 )
 
 const (

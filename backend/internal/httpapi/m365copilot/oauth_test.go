@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	core "github.com/wins/jaz/backend/internal/m365copilot"
-	"github.com/wins/jaz/backend/internal/oauthbroker"
-	sqlitestore "github.com/wins/jaz/backend/internal/storage/sqlite"
+	core "github.com/gluonfield/jaz/backend/internal/m365copilot"
+	"github.com/gluonfield/jaz/backend/internal/oauthbroker"
+	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
 )
 
 func TestCallbackURLPrefersConfiguredBaseAndFallsBackToRequestHost(t *testing.T) {

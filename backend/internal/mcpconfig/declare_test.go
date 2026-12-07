@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wins/jaz/backend/internal/mcpconfig"
-	sqlitestore "github.com/wins/jaz/backend/internal/storage/sqlite"
+	"github.com/gluonfield/jaz/backend/internal/mcpconfig"
+	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
 )
 
 // JAZ_MCP_SERVERS wires a deployment's servers on every start: added once,

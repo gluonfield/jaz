@@ -6,15 +6,15 @@ import (
 	"testing"
 
 	"github.com/charmbracelet/log"
-	"github.com/wins/jaz/backend/internal/connections"
-	driveconnector "github.com/wins/jaz/backend/internal/connectors/drive"
-	slackconnector "github.com/wins/jaz/backend/internal/connectors/slack"
-	mcpruntime "github.com/wins/jaz/backend/internal/mcp"
-	mcpconfig "github.com/wins/jaz/backend/internal/mcpconfig"
-	"github.com/wins/jaz/backend/internal/storage"
-	"github.com/wins/jaz/backend/internal/tools"
-	"github.com/wins/jaz/backend/pkg/integrations"
-	integrationoauth "github.com/wins/jaz/backend/pkg/integrations/oauth"
+	"github.com/gluonfield/jaz/backend/internal/connections"
+	driveconnector "github.com/gluonfield/jaz/backend/internal/connectors/drive"
+	slackconnector "github.com/gluonfield/jaz/backend/internal/connectors/slack"
+	mcpruntime "github.com/gluonfield/jaz/backend/internal/mcp"
+	mcpconfig "github.com/gluonfield/jaz/backend/internal/mcpconfig"
+	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/tools"
+	"github.com/gluonfield/jaz/backend/pkg/integrations"
+	integrationoauth "github.com/gluonfield/jaz/backend/pkg/integrations/oauth"
 )
 
 type fakeConnectionTokenStore struct {

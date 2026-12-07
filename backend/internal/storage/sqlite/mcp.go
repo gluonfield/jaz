@@ -9,10 +9,10 @@ import (
 	"fmt"
 	"time"
 
-	mcpconfig "github.com/wins/jaz/backend/internal/mcpconfig"
-	"github.com/wins/jaz/backend/internal/storage"
-	oauthdb "github.com/wins/jaz/backend/internal/storage/sqlite/generated/integrationoauth"
-	"github.com/wins/jaz/backend/internal/storage/sqlite/generated/mcpdb"
+	mcpconfig "github.com/gluonfield/jaz/backend/internal/mcpconfig"
+	"github.com/gluonfield/jaz/backend/internal/storage"
+	oauthdb "github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/integrationoauth"
+	"github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/mcpdb"
 )
 
 const emptyMCPEnvHeadersJSON = "[]"

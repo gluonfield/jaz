@@ -3,7 +3,7 @@ package server
 import (
 	"strings"
 
-	"github.com/wins/jaz/backend/internal/provider"
+	"github.com/gluonfield/jaz/backend/internal/provider"
 )
 
 type resolvedModelProvider struct {

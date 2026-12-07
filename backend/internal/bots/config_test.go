@@ -8,13 +8,13 @@ import (
 	"time"
 
 	"github.com/charmbracelet/log"
-	"github.com/wins/jaz/backend/internal/acp"
-	"github.com/wins/jaz/backend/internal/instructions"
-	"github.com/wins/jaz/backend/internal/loops"
-	"github.com/wins/jaz/backend/internal/promptmodule"
-	"github.com/wins/jaz/backend/internal/sessionevents"
-	"github.com/wins/jaz/backend/internal/storage"
-	sqlitestore "github.com/wins/jaz/backend/internal/storage/sqlite"
+	"github.com/gluonfield/jaz/backend/internal/acp"
+	"github.com/gluonfield/jaz/backend/internal/instructions"
+	"github.com/gluonfield/jaz/backend/internal/loops"
+	"github.com/gluonfield/jaz/backend/internal/promptmodule"
+	"github.com/gluonfield/jaz/backend/internal/sessionevents"
+	"github.com/gluonfield/jaz/backend/internal/storage"
+	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
 )
 
 func newConfiguredBotService(t *testing.T, root string, sources ...acp.AgentConfigSource) (*Service, *sqlitestore.Store, *acp.Manager) {

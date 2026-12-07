@@ -6,13 +6,13 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/gluonfield/jaz/backend/internal/connections"
+	telegramconnector "github.com/gluonfield/jaz/backend/internal/connectors/telegram"
 	"github.com/google/uuid"
 	tgclient "github.com/gotd/td/telegram"
 	telegramauth "github.com/gotd/td/telegram/auth"
 	"github.com/gotd/td/telegram/auth/qrlogin"
 	"github.com/gotd/td/tgerr"
-	"github.com/wins/jaz/backend/internal/connections"
-	telegramconnector "github.com/wins/jaz/backend/internal/connectors/telegram"
 )
 
 const firstQRCodeTimeout = 20 * time.Second

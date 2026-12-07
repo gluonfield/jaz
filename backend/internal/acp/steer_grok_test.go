@@ -12,10 +12,10 @@ import (
 	"time"
 
 	"github.com/gluonfield/acp-transport/jsonrpc"
-	"github.com/wins/jaz/backend/internal/acp"
-	"github.com/wins/jaz/backend/internal/httpapi/agentsessions"
-	"github.com/wins/jaz/backend/internal/storage"
-	sqlitestore "github.com/wins/jaz/backend/internal/storage/sqlite"
+	"github.com/gluonfield/jaz/backend/internal/acp"
+	"github.com/gluonfield/jaz/backend/internal/httpapi/agentsessions"
+	"github.com/gluonfield/jaz/backend/internal/storage"
+	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
 )
 
 func TestVoiceInputUsesGrokInterjectionsUntilNativeCompletion(t *testing.T) {

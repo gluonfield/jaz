@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/integrationingest"
+	"github.com/gluonfield/jaz/backend/internal/integrationingest"
 )
 
 // HandleIncoming hands each active routine the observed messages its trigger

@@ -4,10 +4,10 @@ import (
 	"context"
 
 	"github.com/charmbracelet/log"
-	"github.com/wins/jaz/backend/internal/acp"
-	"github.com/wins/jaz/backend/internal/mobilepush"
-	"github.com/wins/jaz/backend/internal/sessionevents"
-	sqlitestore "github.com/wins/jaz/backend/internal/storage/sqlite"
+	"github.com/gluonfield/jaz/backend/internal/acp"
+	"github.com/gluonfield/jaz/backend/internal/mobilepush"
+	"github.com/gluonfield/jaz/backend/internal/sessionevents"
+	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
 	"go.uber.org/fx"
 )
 

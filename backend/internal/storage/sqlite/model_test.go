@@ -3,8 +3,8 @@ package sqlite
 import (
 	"testing"
 
-	"github.com/wins/jaz/backend/internal/storage"
-	jsonstore "github.com/wins/jaz/backend/internal/storage/json"
+	"github.com/gluonfield/jaz/backend/internal/storage"
+	jsonstore "github.com/gluonfield/jaz/backend/internal/storage/json"
 )
 
 func TestModelSelectionOwnsContextLimit(t *testing.T) {

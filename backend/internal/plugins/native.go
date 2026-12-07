@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/wins/jaz/backend/internal/plugins/manifest"
-	"github.com/wins/jaz/backend/internal/skills"
+	"github.com/gluonfield/jaz/backend/internal/plugins/manifest"
+	"github.com/gluonfield/jaz/backend/internal/skills"
 )
 
 type NativePlugin struct {

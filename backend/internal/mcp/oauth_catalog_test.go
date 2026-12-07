@@ -12,11 +12,11 @@ import (
 	"time"
 
 	"github.com/charmbracelet/log"
+	"github.com/gluonfield/jaz/backend/internal/mcpconfig"
+	"github.com/gluonfield/jaz/backend/internal/mcpdeferred"
+	"github.com/gluonfield/jaz/backend/internal/tools"
+	integrationoauth "github.com/gluonfield/jaz/backend/pkg/integrations/oauth"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/wins/jaz/backend/internal/mcpconfig"
-	"github.com/wins/jaz/backend/internal/mcpdeferred"
-	"github.com/wins/jaz/backend/internal/tools"
-	integrationoauth "github.com/wins/jaz/backend/pkg/integrations/oauth"
 )
 
 func TestOAuthReconnectSwapsLiveCatalog(t *testing.T) {

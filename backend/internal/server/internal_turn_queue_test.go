@@ -9,11 +9,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/acp"
-	"github.com/wins/jaz/backend/internal/sessionlock"
-	"github.com/wins/jaz/backend/internal/sessionview"
-	"github.com/wins/jaz/backend/internal/storage"
-	jsonstore "github.com/wins/jaz/backend/internal/storage/json"
+	"github.com/gluonfield/jaz/backend/internal/acp"
+	"github.com/gluonfield/jaz/backend/internal/sessionlock"
+	"github.com/gluonfield/jaz/backend/internal/sessionview"
+	"github.com/gluonfield/jaz/backend/internal/storage"
+	jsonstore "github.com/gluonfield/jaz/backend/internal/storage/json"
 )
 
 func TestSessionQueueActionPreservesInternalMessages(t *testing.T) {

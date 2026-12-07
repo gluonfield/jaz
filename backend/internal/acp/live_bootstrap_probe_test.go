@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/charmbracelet/log"
-	jsonstore "github.com/wins/jaz/backend/internal/storage/json"
+	jsonstore "github.com/gluonfield/jaz/backend/internal/storage/json"
 )
 
 func TestLiveACPManagerBootstrapProbe(t *testing.T) {

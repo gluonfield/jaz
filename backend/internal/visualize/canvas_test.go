@@ -10,14 +10,14 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gluonfield/jaz/backend/internal/canvas"
+	"github.com/gluonfield/jaz/backend/internal/mcpsession"
+	"github.com/gluonfield/jaz/backend/internal/runtimefiles"
+	"github.com/gluonfield/jaz/backend/internal/sessionevents"
+	"github.com/gluonfield/jaz/backend/internal/storage"
+	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
+	"github.com/gluonfield/jaz/backend/internal/visualize"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/wins/jaz/backend/internal/canvas"
-	"github.com/wins/jaz/backend/internal/mcpsession"
-	"github.com/wins/jaz/backend/internal/runtimefiles"
-	"github.com/wins/jaz/backend/internal/sessionevents"
-	"github.com/wins/jaz/backend/internal/storage"
-	sqlitestore "github.com/wins/jaz/backend/internal/storage/sqlite"
-	"github.com/wins/jaz/backend/internal/visualize"
 )
 
 func TestCanvasDiscoveryAndPresentationInAnOrdinaryThread(t *testing.T) {

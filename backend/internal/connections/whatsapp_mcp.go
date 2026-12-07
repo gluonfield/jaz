@@ -7,9 +7,9 @@ import (
 	"strings"
 	"time"
 
+	whatsappconnector "github.com/gluonfield/jaz/backend/internal/connectors/whatsapp"
+	"github.com/gluonfield/jaz/backend/pkg/integrations"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	whatsappconnector "github.com/wins/jaz/backend/internal/connectors/whatsapp"
-	"github.com/wins/jaz/backend/pkg/integrations"
 )
 
 type WhatsAppMCPTools struct {

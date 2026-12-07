@@ -7,14 +7,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wins/jaz/backend/internal/canvas"
-	"github.com/wins/jaz/backend/internal/runtimefiles"
-	"github.com/wins/jaz/backend/internal/sessioncontext"
-	"github.com/wins/jaz/backend/internal/sessionevents"
-	"github.com/wins/jaz/backend/internal/storage"
-	sqlitestore "github.com/wins/jaz/backend/internal/storage/sqlite"
-	"github.com/wins/jaz/backend/internal/tools"
-	visualizesvc "github.com/wins/jaz/backend/internal/visualize"
+	"github.com/gluonfield/jaz/backend/internal/canvas"
+	"github.com/gluonfield/jaz/backend/internal/runtimefiles"
+	"github.com/gluonfield/jaz/backend/internal/sessioncontext"
+	"github.com/gluonfield/jaz/backend/internal/sessionevents"
+	"github.com/gluonfield/jaz/backend/internal/storage"
+	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
+	"github.com/gluonfield/jaz/backend/internal/tools"
+	visualizesvc "github.com/gluonfield/jaz/backend/internal/visualize"
 )
 
 func TestDefinitions(t *testing.T) {

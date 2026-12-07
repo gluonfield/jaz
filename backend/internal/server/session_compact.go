@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/wins/jaz/backend/internal/acp"
-	"github.com/wins/jaz/backend/internal/sessionview"
-	"github.com/wins/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/acp"
+	"github.com/gluonfield/jaz/backend/internal/sessionview"
+	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
 func (s *Server) handleSessionCompact(w http.ResponseWriter, r *http.Request, session storage.Session) {

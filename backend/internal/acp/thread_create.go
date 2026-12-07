@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 
-	"github.com/wins/jaz/backend/internal/storage"
-	"github.com/wins/jaz/backend/internal/worktrees"
+	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/worktrees"
 )
 
 func (m *Manager) CreateThread(ctx context.Context, req SpawnRequest, creation storage.ThreadCreation, prepareOpening func(string, *storage.QueuedMessage) error) (storage.ThreadCreationResult, error) {

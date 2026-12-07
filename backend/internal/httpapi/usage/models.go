@@ -4,8 +4,8 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/wins/jaz/backend/internal/httpapi"
-	usagecore "github.com/wins/jaz/backend/internal/usage"
+	"github.com/gluonfield/jaz/backend/internal/httpapi"
+	usagecore "github.com/gluonfield/jaz/backend/internal/usage"
 )
 
 type modelsHandler struct {

@@ -15,9 +15,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/gitinfo"
-	"github.com/wins/jaz/backend/internal/pathsafe"
-	"github.com/wins/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/gitinfo"
+	"github.com/gluonfield/jaz/backend/internal/pathsafe"
+	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
 // A folder's worktree mode: lazy and always run each chat on a worktree of its

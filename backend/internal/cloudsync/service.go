@@ -12,9 +12,9 @@ import (
 	"time"
 
 	"github.com/charmbracelet/log"
-	"github.com/wins/jaz/backend/internal/coordinator"
-	"github.com/wins/jaz/backend/internal/sessioncontext"
-	"github.com/wins/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/coordinator"
+	"github.com/gluonfield/jaz/backend/internal/sessioncontext"
+	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
 const (

@@ -8,13 +8,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wins/jaz/backend/internal/cloudsync"
-	"github.com/wins/jaz/backend/internal/projects"
-	"github.com/wins/jaz/backend/internal/runtimefiles"
-	"github.com/wins/jaz/backend/internal/server"
-	"github.com/wins/jaz/backend/internal/sessionevents"
-	"github.com/wins/jaz/backend/internal/storage"
-	sqlitestore "github.com/wins/jaz/backend/internal/storage/sqlite"
+	"github.com/gluonfield/jaz/backend/internal/cloudsync"
+	"github.com/gluonfield/jaz/backend/internal/projects"
+	"github.com/gluonfield/jaz/backend/internal/runtimefiles"
+	"github.com/gluonfield/jaz/backend/internal/server"
+	"github.com/gluonfield/jaz/backend/internal/sessionevents"
+	"github.com/gluonfield/jaz/backend/internal/storage"
+	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
 )
 
 func TestDesktopProxiesCloudMemoryRoutesAndArchives(t *testing.T) {

@@ -15,10 +15,10 @@ import (
 	"time"
 
 	"github.com/charmbracelet/log"
-	"github.com/wins/jaz/backend/internal/mcpconfig"
-	"github.com/wins/jaz/backend/internal/oauthbroker"
-	"github.com/wins/jaz/backend/internal/tools"
-	integrationoauth "github.com/wins/jaz/backend/pkg/integrations/oauth"
+	"github.com/gluonfield/jaz/backend/internal/mcpconfig"
+	"github.com/gluonfield/jaz/backend/internal/oauthbroker"
+	"github.com/gluonfield/jaz/backend/internal/tools"
+	integrationoauth "github.com/gluonfield/jaz/backend/pkg/integrations/oauth"
 	"golang.org/x/oauth2"
 )
 

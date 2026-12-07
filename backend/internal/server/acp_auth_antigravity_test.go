@@ -12,10 +12,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/acp"
-	agentsettings "github.com/wins/jaz/backend/internal/settings"
-	sqlitestore "github.com/wins/jaz/backend/internal/storage/sqlite"
-	"github.com/wins/jaz/backend/internal/testexec"
+	"github.com/gluonfield/jaz/backend/internal/acp"
+	agentsettings "github.com/gluonfield/jaz/backend/internal/settings"
+	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
+	"github.com/gluonfield/jaz/backend/internal/testexec"
 )
 
 func TestAntigravityDisconnectDoesNotWaitForSettingsProbe(t *testing.T) {

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/mcpconfig"
+	"github.com/gluonfield/jaz/backend/internal/mcpconfig"
 	"golang.org/x/net/http/httpguts"
 )
 

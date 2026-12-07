@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	gmailconnector "github.com/wins/jaz/backend/internal/connectors/gmail"
-	"github.com/wins/jaz/backend/pkg/integrations"
+	gmailconnector "github.com/gluonfield/jaz/backend/internal/connectors/gmail"
+	"github.com/gluonfield/jaz/backend/pkg/integrations"
 )
 
 func TestGmailMaterializerCreatesMessageSourceArtifact(t *testing.T) {

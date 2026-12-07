@@ -9,12 +9,12 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/gluonfield/jaz/backend/internal/runtimefiles"
+	"github.com/gluonfield/jaz/backend/internal/sessionevents"
+	"github.com/gluonfield/jaz/backend/internal/skills"
+	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
+	"github.com/gluonfield/jaz/backend/internal/testgit"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/wins/jaz/backend/internal/runtimefiles"
-	"github.com/wins/jaz/backend/internal/sessionevents"
-	"github.com/wins/jaz/backend/internal/skills"
-	sqlitestore "github.com/wins/jaz/backend/internal/storage/sqlite"
-	"github.com/wins/jaz/backend/internal/testgit"
 )
 
 func manifestJSON(t *testing.T, fields map[string]any) string {
@@ -52,8 +52,8 @@ func skillNames(list []PluginSkill) []string {
 }
 
 var repositoryFixture = map[string]string{
-	"README.md":                                   "# plugins",
-	"plugins/tenders/plugin.json":                 `{"name":"tenders","displayName":"Tenders","description":"Query sheets","version":"0.2.0"}`,
+	"README.md":                   "# plugins",
+	"plugins/tenders/plugin.json": `{"name":"tenders","displayName":"Tenders","description":"Query sheets","version":"0.2.0"}`,
 	"plugins/tenders/skills/query-sheet/SKILL.md": "---\nname: query-sheet\ndescription: Draft the query sheet\n---\n",
 	"plugins/tenders/views/status.html":           "<p id=status></p>",
 	"plugins/tenders/views/question.html":         "<p id=question></p>",

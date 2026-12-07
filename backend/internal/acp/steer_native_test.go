@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wins/jaz/backend/internal/acp"
-	"github.com/wins/jaz/backend/internal/provider"
-	"github.com/wins/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/acp"
+	"github.com/gluonfield/jaz/backend/internal/provider"
+	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
 func nativeSteeringFixture(t *testing.T, response string) (*jazProcess, string) {

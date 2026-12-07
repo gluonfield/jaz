@@ -7,10 +7,10 @@ import (
 	"time"
 
 	acpschema "github.com/gluonfield/acp-transport/acp"
-	"github.com/wins/jaz/backend/internal/goal"
-	"github.com/wins/jaz/backend/internal/sessiongoal"
-	"github.com/wins/jaz/backend/internal/storage"
-	"github.com/wins/jaz/backend/internal/turnrunner"
+	"github.com/gluonfield/jaz/backend/internal/goal"
+	"github.com/gluonfield/jaz/backend/internal/sessiongoal"
+	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/turnrunner"
 )
 
 var ErrSteeringUnsupported = fmt.Errorf("acp %w", turnrunner.ErrSteeringUnsupported)

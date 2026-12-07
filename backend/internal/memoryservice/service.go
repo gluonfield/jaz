@@ -10,10 +10,10 @@ import (
 	"sync"
 
 	"github.com/charmbracelet/log"
+	"github.com/gluonfield/jaz/backend/internal/settings"
+	"github.com/gluonfield/jaz/backend/internal/storage"
 	"github.com/gluonfield/jazmem/pkg/jazmem"
 	"github.com/gluonfield/jazmem/pkg/jazmemhttp"
-	"github.com/wins/jaz/backend/internal/settings"
-	"github.com/wins/jaz/backend/internal/storage"
 )
 
 type SchedulerControl interface {

@@ -11,10 +11,10 @@ import (
 	"time"
 
 	"github.com/charmbracelet/log"
-	"github.com/wins/jaz/backend/internal/acp"
-	"github.com/wins/jaz/backend/internal/coordinator"
-	jsonstore "github.com/wins/jaz/backend/internal/storage/json"
-	"github.com/wins/jaz/backend/internal/visualize"
+	"github.com/gluonfield/jaz/backend/internal/acp"
+	"github.com/gluonfield/jaz/backend/internal/coordinator"
+	jsonstore "github.com/gluonfield/jaz/backend/internal/storage/json"
+	"github.com/gluonfield/jaz/backend/internal/visualize"
 )
 
 // A canvas thread's instructions name its board, so every way an agent session

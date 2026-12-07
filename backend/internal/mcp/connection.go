@@ -8,9 +8,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/gluonfield/jaz/backend/internal/mcpconfig"
+	integrationoauth "github.com/gluonfield/jaz/backend/pkg/integrations/oauth"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/wins/jaz/backend/internal/mcpconfig"
-	integrationoauth "github.com/wins/jaz/backend/pkg/integrations/oauth"
 )
 
 type serverConnection struct {

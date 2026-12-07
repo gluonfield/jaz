@@ -9,12 +9,12 @@ import (
 	"time"
 
 	"github.com/charmbracelet/log"
-	"github.com/wins/jaz/backend/internal/acp"
-	"github.com/wins/jaz/backend/internal/server"
-	"github.com/wins/jaz/backend/internal/sessionevents"
-	"github.com/wins/jaz/backend/internal/sessionlock"
-	"github.com/wins/jaz/backend/internal/sessionrecovery"
-	"github.com/wins/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/acp"
+	"github.com/gluonfield/jaz/backend/internal/server"
+	"github.com/gluonfield/jaz/backend/internal/sessionevents"
+	"github.com/gluonfield/jaz/backend/internal/sessionlock"
+	"github.com/gluonfield/jaz/backend/internal/sessionrecovery"
+	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
 func TestStoppedContinuationRemainsDormantAcrossRecovery(t *testing.T) {

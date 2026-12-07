@@ -12,7 +12,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/wins/jaz/backend/internal/acpcredentials"
+	"github.com/gluonfield/jaz/backend/internal/acpcredentials"
 )
 
 func Enabled(args []string) bool {

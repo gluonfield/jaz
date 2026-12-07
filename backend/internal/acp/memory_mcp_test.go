@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	mcpconfig "github.com/wins/jaz/backend/internal/mcpconfig"
-	"github.com/wins/jaz/backend/internal/mcpsession"
+	mcpconfig "github.com/gluonfield/jaz/backend/internal/mcpconfig"
+	"github.com/gluonfield/jaz/backend/internal/mcpsession"
 )
 
 func TestMCPServersForAgentUsesConfiguredStore(t *testing.T) {

@@ -11,12 +11,12 @@ import (
 	"testing"
 
 	"github.com/charmbracelet/log"
+	mcpruntime "github.com/gluonfield/jaz/backend/internal/mcp"
+	"github.com/gluonfield/jaz/backend/internal/mcpconfig"
+	"github.com/gluonfield/jaz/backend/internal/modelcatalog"
+	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
+	"github.com/gluonfield/jaz/backend/internal/tools"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
-	mcpruntime "github.com/wins/jaz/backend/internal/mcp"
-	"github.com/wins/jaz/backend/internal/mcpconfig"
-	"github.com/wins/jaz/backend/internal/modelcatalog"
-	sqlitestore "github.com/wins/jaz/backend/internal/storage/sqlite"
-	"github.com/wins/jaz/backend/internal/tools"
 )
 
 func TestSavedMCPRetryRecoversLiveToolsWithoutCheckingOtherServers(t *testing.T) {

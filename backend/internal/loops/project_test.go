@@ -7,11 +7,11 @@ import (
 	"testing"
 
 	"github.com/charmbracelet/log"
-	"github.com/wins/jaz/backend/internal/loops"
-	"github.com/wins/jaz/backend/internal/projects"
-	"github.com/wins/jaz/backend/internal/runtimefiles"
-	"github.com/wins/jaz/backend/internal/sessionevents"
-	sqlitestore "github.com/wins/jaz/backend/internal/storage/sqlite"
+	"github.com/gluonfield/jaz/backend/internal/loops"
+	"github.com/gluonfield/jaz/backend/internal/projects"
+	"github.com/gluonfield/jaz/backend/internal/runtimefiles"
+	"github.com/gluonfield/jaz/backend/internal/sessionevents"
+	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
 )
 
 // A paused or archived project holds its routines, and deleting it deletes

@@ -8,11 +8,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/acp"
-	"github.com/wins/jaz/backend/internal/bots"
-	"github.com/wins/jaz/backend/internal/httpapi/agentsessions"
-	"github.com/wins/jaz/backend/internal/loops"
-	"github.com/wins/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/acp"
+	"github.com/gluonfield/jaz/backend/internal/bots"
+	"github.com/gluonfield/jaz/backend/internal/httpapi/agentsessions"
+	"github.com/gluonfield/jaz/backend/internal/loops"
+	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
 var hourly = loops.Schedule{Kind: loops.ScheduleCron, Expr: "0 * * * *", Timezone: "UTC"}

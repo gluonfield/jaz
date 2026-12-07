@@ -6,8 +6,8 @@ import (
 	"strconv"
 	"strings"
 
-	appscore "github.com/wins/jaz/backend/internal/apps"
-	"github.com/wins/jaz/backend/internal/httpapi"
+	appscore "github.com/gluonfield/jaz/backend/internal/apps"
+	"github.com/gluonfield/jaz/backend/internal/httpapi"
 )
 
 var appContentSandboxCSP = strings.Join([]string{

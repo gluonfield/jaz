@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/provider"
-	"github.com/wins/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/provider"
+	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
 // Quote blocks must survive the codec; a missing case in validateBlocks once

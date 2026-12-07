@@ -7,9 +7,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/storage"
-	"github.com/wins/jaz/backend/internal/storage/sqlite/generated/threaddb"
-	usagequeries "github.com/wins/jaz/backend/internal/storage/sqlite/generated/usage"
+	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/threaddb"
+	usagequeries "github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/usage"
 )
 
 var _ storage.WorkspaceUsageEventStore = (*Store)(nil)

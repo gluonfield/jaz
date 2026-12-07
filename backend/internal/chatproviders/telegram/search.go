@@ -5,9 +5,9 @@ import (
 	"strconv"
 	"strings"
 
+	telegramconnector "github.com/gluonfield/jaz/backend/internal/connectors/telegram"
 	"github.com/gotd/td/telegram"
 	"github.com/gotd/td/tg"
-	telegramconnector "github.com/wins/jaz/backend/internal/connectors/telegram"
 )
 
 const telegramSearchDialogLimit = 100

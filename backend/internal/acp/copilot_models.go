@@ -3,7 +3,7 @@ package acp
 import (
 	"context"
 
-	"github.com/wins/jaz/backend/internal/modelcatalog"
+	"github.com/gluonfield/jaz/backend/internal/modelcatalog"
 )
 
 func copilotModels(ctx context.Context, env map[string]string) (AgentModelCatalog, error) {

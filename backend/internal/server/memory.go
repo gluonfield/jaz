@@ -7,10 +7,10 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/gluonfield/jaz/backend/internal/acp"
+	jazsettings "github.com/gluonfield/jaz/backend/internal/settings"
+	"github.com/gluonfield/jaz/backend/internal/storage"
 	"github.com/gluonfield/jazmem/pkg/jazmem"
-	"github.com/wins/jaz/backend/internal/acp"
-	jazsettings "github.com/wins/jaz/backend/internal/settings"
-	"github.com/wins/jaz/backend/internal/storage"
 )
 
 type memoryHorizon struct {

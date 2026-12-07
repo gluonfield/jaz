@@ -11,13 +11,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/acp"
-	"github.com/wins/jaz/backend/internal/coordinator"
-	"github.com/wins/jaz/backend/internal/plugins"
-	"github.com/wins/jaz/backend/internal/runtimefiles"
-	"github.com/wins/jaz/backend/internal/skills"
-	"github.com/wins/jaz/backend/internal/storage"
-	sqlitestore "github.com/wins/jaz/backend/internal/storage/sqlite"
+	"github.com/gluonfield/jaz/backend/internal/acp"
+	"github.com/gluonfield/jaz/backend/internal/coordinator"
+	"github.com/gluonfield/jaz/backend/internal/plugins"
+	"github.com/gluonfield/jaz/backend/internal/runtimefiles"
+	"github.com/gluonfield/jaz/backend/internal/skills"
+	"github.com/gluonfield/jaz/backend/internal/storage"
+	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
 )
 
 func TestNativePluginOwnershipAcrossNewAndRestore(t *testing.T) {
@@ -170,12 +170,12 @@ func TestNativePluginOwnershipAcrossNewAndRestore(t *testing.T) {
 func TestDisabledPluginExcludedFromNativeAndCatalogueFallback(t *testing.T) {
 	root := t.TempDir()
 	files := map[string]string{
-		"plugins/enabled-broken/plugin.json":              `{"name":"enabled-broken"}`,
-		"plugins/enabled-broken/skills/query/SKILL.md":    "---\nname: query\ndescription: Enabled fallback skill\n---\n",
-		"plugins/disabled-broken/plugin.json":             `{"name":"disabled-broken"}`,
-		"plugins/disabled-broken/skills/query/SKILL.md":   "---\nname: query\ndescription: Disabled fallback skill\n---\n",
-		"plugins/disabled-native/plugin.json":             `{"name":"disabled-native"}`,
-		"plugins/disabled-native/skills/native/SKILL.md":  "---\nname: native\ndescription: Disabled native skill\n---\n",
+		"plugins/enabled-broken/plugin.json":             `{"name":"enabled-broken"}`,
+		"plugins/enabled-broken/skills/query/SKILL.md":   "---\nname: query\ndescription: Enabled fallback skill\n---\n",
+		"plugins/disabled-broken/plugin.json":            `{"name":"disabled-broken"}`,
+		"plugins/disabled-broken/skills/query/SKILL.md":  "---\nname: query\ndescription: Disabled fallback skill\n---\n",
+		"plugins/disabled-native/plugin.json":            `{"name":"disabled-native"}`,
+		"plugins/disabled-native/skills/native/SKILL.md": "---\nname: native\ndescription: Disabled native skill\n---\n",
 	}
 	for path, body := range files {
 		path = filepath.Join(root, filepath.FromSlash(path))

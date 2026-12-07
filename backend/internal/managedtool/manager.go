@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/execpath"
+	"github.com/gluonfield/jaz/backend/internal/execpath"
 )
 
 const (

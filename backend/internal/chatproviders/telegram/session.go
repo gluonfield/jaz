@@ -6,9 +6,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/connections"
-	telegramconnector "github.com/wins/jaz/backend/internal/connectors/telegram"
-	"github.com/wins/jaz/backend/pkg/integrations"
+	"github.com/gluonfield/jaz/backend/internal/connections"
+	telegramconnector "github.com/gluonfield/jaz/backend/internal/connectors/telegram"
+	"github.com/gluonfield/jaz/backend/pkg/integrations"
 )
 
 type qrSession struct {

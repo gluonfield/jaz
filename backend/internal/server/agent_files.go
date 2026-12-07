@@ -8,10 +8,10 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/wins/jaz/backend/internal/cloudsync"
-	"github.com/wins/jaz/backend/internal/coordinator"
-	cloudapi "github.com/wins/jaz/backend/internal/httpapi/cloud"
-	"github.com/wins/jaz/backend/internal/instructions"
+	"github.com/gluonfield/jaz/backend/internal/cloudsync"
+	"github.com/gluonfield/jaz/backend/internal/coordinator"
+	cloudapi "github.com/gluonfield/jaz/backend/internal/httpapi/cloud"
+	"github.com/gluonfield/jaz/backend/internal/instructions"
 )
 
 type agentFile struct {

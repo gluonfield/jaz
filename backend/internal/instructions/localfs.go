@@ -10,7 +10,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/wins/jaz/backend/internal/pathsafe"
+	"github.com/gluonfield/jaz/backend/internal/pathsafe"
 )
 
 type LocalFSOption func(*LocalFSStore)

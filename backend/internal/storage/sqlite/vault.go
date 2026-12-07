@@ -7,8 +7,8 @@ import (
 	"errors"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/storage"
-	vaultdb "github.com/wins/jaz/backend/internal/storage/sqlite/generated/vault"
+	"github.com/gluonfield/jaz/backend/internal/storage"
+	vaultdb "github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/vault"
 )
 
 type vaultMetaJSON struct {

@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/wins/jaz/backend/internal/sourcequeue"
+	"github.com/gluonfield/jaz/backend/internal/sourcequeue"
 )
 
 func writeSources(file string, sources []sourcequeue.Source) error {

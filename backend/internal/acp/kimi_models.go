@@ -12,7 +12,7 @@ import (
 
 	acpschema "github.com/gluonfield/acp-transport/acp"
 	"github.com/gluonfield/acp-transport/jsonrpc"
-	"github.com/wins/jaz/backend/internal/modelcatalog"
+	"github.com/gluonfield/jaz/backend/internal/modelcatalog"
 )
 
 func (m *Manager) kimiModels(ctx context.Context, cfg AgentConfig) (catalog AgentModelCatalog, err error) {

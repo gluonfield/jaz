@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 
-	calendarconnector "github.com/wins/jaz/backend/internal/connectors/calendar"
-	"github.com/wins/jaz/backend/pkg/integrations"
-	integrationoauth "github.com/wins/jaz/backend/pkg/integrations/oauth"
+	calendarconnector "github.com/gluonfield/jaz/backend/internal/connectors/calendar"
+	"github.com/gluonfield/jaz/backend/pkg/integrations"
+	integrationoauth "github.com/gluonfield/jaz/backend/pkg/integrations/oauth"
 )
 
 const (

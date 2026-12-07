@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/wins/jaz/backend/pkg/integrations"
+	"github.com/gluonfield/jaz/backend/pkg/integrations"
 	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/types/events"
 )

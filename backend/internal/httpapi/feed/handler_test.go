@@ -6,8 +6,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	feedcore "github.com/wins/jaz/backend/internal/feed"
-	"github.com/wins/jaz/backend/internal/storage"
+	feedcore "github.com/gluonfield/jaz/backend/internal/feed"
+	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
 type fakeStore struct {

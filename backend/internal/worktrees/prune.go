@@ -9,8 +9,8 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/log"
-	"github.com/wins/jaz/backend/internal/gitinfo"
-	"github.com/wins/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/gitinfo"
+	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
 type Runtime interface {

@@ -4,7 +4,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/wins/jaz/backend/internal/provider"
+	"github.com/gluonfield/jaz/backend/internal/provider"
 )
 
 func (m *Manager) resolveAgentModelAlias(agent string, cfg AgentConfig) string {

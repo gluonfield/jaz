@@ -4,9 +4,9 @@ import (
 	"context"
 	"strings"
 
-	"github.com/wins/jaz/backend/internal/sessionevents"
-	"github.com/wins/jaz/backend/internal/storage"
-	"github.com/wins/jaz/backend/internal/storage/sqlite/generated/feed"
+	"github.com/gluonfield/jaz/backend/internal/sessionevents"
+	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/feed"
 )
 
 func (s *Store) LoadFeed() ([]storage.FeedItem, error) {

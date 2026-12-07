@@ -4,8 +4,8 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/wins/jaz/backend/internal/connectors/drive"
-	googleconnector "github.com/wins/jaz/backend/internal/connectors/google"
+	"github.com/gluonfield/jaz/backend/internal/connectors/drive"
+	googleconnector "github.com/gluonfield/jaz/backend/internal/connectors/google"
 )
 
 func newDriveOAuthProvider(config googleconnector.OAuthClientConfig) oauthProvider {

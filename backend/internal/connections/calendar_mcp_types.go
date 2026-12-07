@@ -1,8 +1,8 @@
 package connections
 
 import (
-	calendarconnector "github.com/wins/jaz/backend/internal/connectors/calendar"
-	"github.com/wins/jaz/backend/pkg/integrations"
+	calendarconnector "github.com/gluonfield/jaz/backend/internal/connectors/calendar"
+	"github.com/gluonfield/jaz/backend/pkg/integrations"
 )
 
 type CalendarGetEventsInput struct {

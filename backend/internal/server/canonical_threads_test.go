@@ -10,15 +10,15 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/wins/jaz/backend/internal/acp"
-	sessionsapi "github.com/wins/jaz/backend/internal/httpapi/sessions"
-	"github.com/wins/jaz/backend/internal/projects"
-	"github.com/wins/jaz/backend/internal/runtimefiles"
-	"github.com/wins/jaz/backend/internal/sessionevents"
-	"github.com/wins/jaz/backend/internal/sessionlock"
-	"github.com/wins/jaz/backend/internal/storage"
-	sqlitestore "github.com/wins/jaz/backend/internal/storage/sqlite"
-	"github.com/wins/jaz/backend/internal/transcript"
+	"github.com/gluonfield/jaz/backend/internal/acp"
+	sessionsapi "github.com/gluonfield/jaz/backend/internal/httpapi/sessions"
+	"github.com/gluonfield/jaz/backend/internal/projects"
+	"github.com/gluonfield/jaz/backend/internal/runtimefiles"
+	"github.com/gluonfield/jaz/backend/internal/sessionevents"
+	"github.com/gluonfield/jaz/backend/internal/sessionlock"
+	"github.com/gluonfield/jaz/backend/internal/storage"
+	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
+	"github.com/gluonfield/jaz/backend/internal/transcript"
 )
 
 func canonicalRequest(handler http.Handler, method, path, body string) *httptest.ResponseRecorder {

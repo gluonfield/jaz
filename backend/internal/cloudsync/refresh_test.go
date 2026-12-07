@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/cloudsync"
-	sqlitestore "github.com/wins/jaz/backend/internal/storage/sqlite"
+	"github.com/gluonfield/jaz/backend/internal/cloudsync"
+	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
 )
 
 func TestCloudSyncSingleFlightRefreshAndRotationPersistence(t *testing.T) {

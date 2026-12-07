@@ -8,7 +8,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/wins/jaz/backend/internal/provider"
+	"github.com/gluonfield/jaz/backend/internal/provider"
 )
 
 func TestProviderStreamsTextReasoningAndToolCalls(t *testing.T) {

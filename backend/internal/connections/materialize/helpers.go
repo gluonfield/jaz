@@ -3,7 +3,7 @@ package materialize
 import (
 	"strings"
 
-	"github.com/wins/jaz/backend/pkg/integrations"
+	"github.com/gluonfield/jaz/backend/pkg/integrations"
 )
 
 func recordAccountSlug(recordAccount string) string {

@@ -6,9 +6,9 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/wins/jaz/backend/internal/storage"
-	jsonstore "github.com/wins/jaz/backend/internal/storage/json"
-	usagecore "github.com/wins/jaz/backend/internal/usage"
+	"github.com/gluonfield/jaz/backend/internal/storage"
+	jsonstore "github.com/gluonfield/jaz/backend/internal/storage/json"
+	usagecore "github.com/gluonfield/jaz/backend/internal/usage"
 )
 
 func TestDailyHandler(t *testing.T) {

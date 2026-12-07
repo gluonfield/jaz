@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	telegramconnector "github.com/wins/jaz/backend/internal/connectors/telegram"
-	whatsappconnector "github.com/wins/jaz/backend/internal/connectors/whatsapp"
-	"github.com/wins/jaz/backend/pkg/integrations"
+	telegramconnector "github.com/gluonfield/jaz/backend/internal/connectors/telegram"
+	whatsappconnector "github.com/gluonfield/jaz/backend/internal/connectors/whatsapp"
+	"github.com/gluonfield/jaz/backend/pkg/integrations"
 )
 
 func TestWhatsAppMCPToolsReportsNotConnected(t *testing.T) {

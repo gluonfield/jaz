@@ -5,8 +5,8 @@ import (
 	"slices"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/loops"
-	"github.com/wins/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/loops"
+	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
 const (

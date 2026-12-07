@@ -11,15 +11,15 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wins/jaz/backend/internal/acp"
-	"github.com/wins/jaz/backend/internal/acpadapter"
-	"github.com/wins/jaz/backend/internal/managedtool"
-	"github.com/wins/jaz/backend/internal/modelcatalog"
-	"github.com/wins/jaz/backend/internal/onboardingstate"
-	"github.com/wins/jaz/backend/internal/runtimeenv"
-	agentsettings "github.com/wins/jaz/backend/internal/settings"
-	sqlitestore "github.com/wins/jaz/backend/internal/storage/sqlite"
-	"github.com/wins/jaz/backend/internal/testexec"
+	"github.com/gluonfield/jaz/backend/internal/acp"
+	"github.com/gluonfield/jaz/backend/internal/acpadapter"
+	"github.com/gluonfield/jaz/backend/internal/managedtool"
+	"github.com/gluonfield/jaz/backend/internal/modelcatalog"
+	"github.com/gluonfield/jaz/backend/internal/onboardingstate"
+	"github.com/gluonfield/jaz/backend/internal/runtimeenv"
+	agentsettings "github.com/gluonfield/jaz/backend/internal/settings"
+	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
+	"github.com/gluonfield/jaz/backend/internal/testexec"
 )
 
 type fakeACPAdapterStatusReader struct {

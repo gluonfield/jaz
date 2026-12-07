@@ -8,13 +8,13 @@ import (
 	"testing"
 	"time"
 
-	mcpconfig "github.com/wins/jaz/backend/internal/mcpconfig"
-	"github.com/wins/jaz/backend/internal/media"
-	"github.com/wins/jaz/backend/internal/provider"
-	"github.com/wins/jaz/backend/internal/storage"
-	jsonstore "github.com/wins/jaz/backend/internal/storage/json"
-	usagecore "github.com/wins/jaz/backend/internal/usage"
-	integrationoauth "github.com/wins/jaz/backend/pkg/integrations/oauth"
+	mcpconfig "github.com/gluonfield/jaz/backend/internal/mcpconfig"
+	"github.com/gluonfield/jaz/backend/internal/media"
+	"github.com/gluonfield/jaz/backend/internal/provider"
+	"github.com/gluonfield/jaz/backend/internal/storage"
+	jsonstore "github.com/gluonfield/jaz/backend/internal/storage/json"
+	usagecore "github.com/gluonfield/jaz/backend/internal/usage"
+	integrationoauth "github.com/gluonfield/jaz/backend/pkg/integrations/oauth"
 )
 
 func TestSessionsHaveStableUniqueSlugsAndRootListing(t *testing.T) {

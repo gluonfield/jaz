@@ -8,10 +8,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gluonfield/jaz/backend/internal/httpapi"
+	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/terminal"
 	"github.com/gorilla/websocket"
-	"github.com/wins/jaz/backend/internal/httpapi"
-	"github.com/wins/jaz/backend/internal/storage"
-	"github.com/wins/jaz/backend/internal/terminal"
 )
 
 const terminalWriteTimeout = 5 * time.Second

@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wins/jaz/backend/internal/mobilepush"
-	sqlitestore "github.com/wins/jaz/backend/internal/storage/sqlite"
+	"github.com/gluonfield/jaz/backend/internal/mobilepush"
+	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
 )
 
 func TestRegistrationPersistsAuthenticatedPushAndRejectsInvalidUpdates(t *testing.T) {

@@ -4,9 +4,9 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/wins/jaz/backend/internal/httpapi"
-	"github.com/wins/jaz/backend/internal/pathsafe"
-	"github.com/wins/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/httpapi"
+	"github.com/gluonfield/jaz/backend/internal/pathsafe"
+	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
 // legacyProject is the folder shape iOS clients still read from /v1/projects.

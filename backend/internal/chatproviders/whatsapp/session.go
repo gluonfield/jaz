@@ -4,8 +4,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/connections"
-	whatsappconnector "github.com/wins/jaz/backend/internal/connectors/whatsapp"
+	"github.com/gluonfield/jaz/backend/internal/connections"
+	whatsappconnector "github.com/gluonfield/jaz/backend/internal/connectors/whatsapp"
 	"go.mau.fi/whatsmeow"
 )
 

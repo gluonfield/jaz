@@ -8,8 +8,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/wins/jaz/backend/internal/mcpschema"
-	"github.com/wins/jaz/backend/internal/toolsearch"
+	"github.com/gluonfield/jaz/backend/internal/mcpschema"
+	"github.com/gluonfield/jaz/backend/internal/toolsearch"
 )
 
 const QueryParam = "jaz_deferred_tools"

@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/charmbracelet/log"
-	jsonstore "github.com/wins/jaz/backend/internal/storage/json"
+	jsonstore "github.com/gluonfield/jaz/backend/internal/storage/json"
 )
 
 func TestDeferredMCPToolsRetiresOnlyIdleTargetAndKeepsNativeSession(t *testing.T) {

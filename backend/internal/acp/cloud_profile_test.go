@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/acp"
-	"github.com/wins/jaz/backend/internal/acpcredentials"
-	jsonstore "github.com/wins/jaz/backend/internal/storage/sqlite"
+	"github.com/gluonfield/jaz/backend/internal/acp"
+	"github.com/gluonfield/jaz/backend/internal/acpcredentials"
+	jsonstore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
 )
 
 func TestCloudClaudeRestoresNativeSessionWithRefreshedCredentials(t *testing.T) {

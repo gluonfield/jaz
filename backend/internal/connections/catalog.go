@@ -4,14 +4,14 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/wins/jaz/backend/internal/connectors/calendar"
-	"github.com/wins/jaz/backend/internal/connectors/drive"
-	"github.com/wins/jaz/backend/internal/connectors/gmail"
-	"github.com/wins/jaz/backend/internal/connectors/slack"
-	"github.com/wins/jaz/backend/internal/connectors/telegram"
-	"github.com/wins/jaz/backend/internal/connectors/whatsapp"
-	"github.com/wins/jaz/backend/internal/mcpconfig"
-	"github.com/wins/jaz/backend/pkg/integrations"
+	"github.com/gluonfield/jaz/backend/internal/connectors/calendar"
+	"github.com/gluonfield/jaz/backend/internal/connectors/drive"
+	"github.com/gluonfield/jaz/backend/internal/connectors/gmail"
+	"github.com/gluonfield/jaz/backend/internal/connectors/slack"
+	"github.com/gluonfield/jaz/backend/internal/connectors/telegram"
+	"github.com/gluonfield/jaz/backend/internal/connectors/whatsapp"
+	"github.com/gluonfield/jaz/backend/internal/mcpconfig"
+	"github.com/gluonfield/jaz/backend/pkg/integrations"
 )
 
 type Catalog struct {

@@ -3,9 +3,9 @@ package integrationingest
 import (
 	"encoding/json"
 
-	gmailconnector "github.com/wins/jaz/backend/internal/connectors/gmail"
-	"github.com/wins/jaz/backend/internal/emailclean"
-	"github.com/wins/jaz/backend/pkg/integrations"
+	gmailconnector "github.com/gluonfield/jaz/backend/internal/connectors/gmail"
+	"github.com/gluonfield/jaz/backend/internal/emailclean"
+	"github.com/gluonfield/jaz/backend/pkg/integrations"
 )
 
 func cleanGmailSyncRecords(records []integrations.Record) ([]integrations.Record, error) {

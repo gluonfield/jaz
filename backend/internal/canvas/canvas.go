@@ -12,7 +12,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/wins/jaz/backend/internal/runtimefiles"
+	"github.com/gluonfield/jaz/backend/internal/runtimefiles"
 )
 
 type File struct {

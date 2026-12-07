@@ -3,7 +3,7 @@ package live
 import (
 	"fmt"
 
-	"github.com/wins/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
 type Diagnostic = storage.VoiceDiagnostic

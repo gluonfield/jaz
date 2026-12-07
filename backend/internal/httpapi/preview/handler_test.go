@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gluonfield/jaz/backend/internal/serverconfig"
 	"github.com/gorilla/websocket"
-	"github.com/wins/jaz/backend/internal/serverconfig"
 )
 
 const testCapabilityID = "0123456789abcdef0123456789abcdef"

@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/wins/jaz/backend/internal/provider"
+	"github.com/gluonfield/jaz/backend/internal/provider"
 )
 
 func TestMergeAgentsCommandOverrideReplacesManagedAdapterLaunch(t *testing.T) {

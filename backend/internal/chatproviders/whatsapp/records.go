@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	whatsappconnector "github.com/wins/jaz/backend/internal/connectors/whatsapp"
-	"github.com/wins/jaz/backend/pkg/integrations"
+	whatsappconnector "github.com/gluonfield/jaz/backend/internal/connectors/whatsapp"
+	"github.com/gluonfield/jaz/backend/pkg/integrations"
 	waHistorySync "go.mau.fi/whatsmeow/proto/waHistorySync"
 	waWeb "go.mau.fi/whatsmeow/proto/waWeb"
 	"go.mau.fi/whatsmeow/store"

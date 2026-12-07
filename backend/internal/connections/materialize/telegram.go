@@ -8,8 +8,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/wins/jaz/backend/internal/sourcepaths"
-	"github.com/wins/jaz/backend/pkg/integrations"
+	"github.com/gluonfield/jaz/backend/internal/sourcepaths"
+	"github.com/gluonfield/jaz/backend/pkg/integrations"
 )
 
 type TelegramMaterializer struct{}

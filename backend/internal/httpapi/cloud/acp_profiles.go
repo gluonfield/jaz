@@ -5,8 +5,8 @@ import (
 	"io"
 	"net/http"
 
-	"github.com/wins/jaz/backend/internal/cloudsync"
-	"github.com/wins/jaz/backend/internal/httpapi"
+	"github.com/gluonfield/jaz/backend/internal/cloudsync"
+	"github.com/gluonfield/jaz/backend/internal/httpapi"
 )
 
 const WorkspaceHeader = cloudsync.WorkspaceHeader

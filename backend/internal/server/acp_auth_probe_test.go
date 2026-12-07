@@ -10,11 +10,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/acp"
-	modelcapabilitiesapi "github.com/wins/jaz/backend/internal/httpapi/modelcapabilities"
-	"github.com/wins/jaz/backend/internal/modelcatalog"
-	sqlitestore "github.com/wins/jaz/backend/internal/storage/sqlite"
-	"github.com/wins/jaz/backend/internal/testexec"
+	"github.com/gluonfield/jaz/backend/internal/acp"
+	modelcapabilitiesapi "github.com/gluonfield/jaz/backend/internal/httpapi/modelcapabilities"
+	"github.com/gluonfield/jaz/backend/internal/modelcatalog"
+	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
+	"github.com/gluonfield/jaz/backend/internal/testexec"
 )
 
 func TestAgentSettingsDoesNotBlockOnSlowAntigravityProbe(t *testing.T) {

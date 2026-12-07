@@ -1,8 +1,8 @@
 package storage
 
 import (
-	"github.com/wins/jaz/backend/internal/codexcompat"
-	"github.com/wins/jaz/backend/internal/sessionevents"
+	"github.com/gluonfield/jaz/backend/internal/codexcompat"
+	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 )
 
 func DisplayEvents(events []sessionevents.Event) []sessionevents.Event {

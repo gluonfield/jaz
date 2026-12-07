@@ -4,7 +4,7 @@ import (
 	"cmp"
 	"fmt"
 
-	"github.com/wins/jaz/backend/internal/templates/acpcompletion"
+	"github.com/gluonfield/jaz/backend/internal/templates/acpcompletion"
 )
 
 // CompletionPrompt hands a finished session's result to its parent, to report

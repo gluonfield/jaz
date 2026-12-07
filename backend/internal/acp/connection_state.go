@@ -9,7 +9,7 @@ import (
 
 	acpschema "github.com/gluonfield/acp-transport/acp"
 	"github.com/gluonfield/acp-transport/jsonrpc"
-	"github.com/wins/jaz/backend/internal/sessionevents"
+	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 )
 
 // Grok answers initialize and session/new from a built-in model list while it

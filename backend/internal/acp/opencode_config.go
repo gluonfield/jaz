@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	modelprovider "github.com/wins/jaz/backend/internal/provider"
+	modelprovider "github.com/gluonfield/jaz/backend/internal/provider"
 )
 
 const openCodeOpenAICompatibleNPM = "@ai-sdk/openai-compatible"

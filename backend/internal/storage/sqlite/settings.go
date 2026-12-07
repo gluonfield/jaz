@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/storage"
-	"github.com/wins/jaz/backend/internal/storage/sqlite/generated/settingsdb"
+	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/settingsdb"
 )
 
 func (s *Store) LoadSetting(namespace, key string) (storage.Setting, error) {

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wins/jaz/backend/internal/acpcredentials"
+	"github.com/gluonfield/jaz/backend/internal/acpcredentials"
 )
 
 func TestRelayAuthenticatesBeforeAdapterUsesCodexAndRefreshesRejectedVersion(t *testing.T) {

@@ -9,7 +9,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/wins/jaz/backend/internal/serverconfig"
+	"github.com/gluonfield/jaz/backend/internal/serverconfig"
 )
 
 type Connection struct {

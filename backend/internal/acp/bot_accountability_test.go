@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wins/jaz/backend/internal/acp"
-	"github.com/wins/jaz/backend/internal/bots"
-	"github.com/wins/jaz/backend/internal/loops"
+	"github.com/gluonfield/jaz/backend/internal/acp"
+	"github.com/gluonfield/jaz/backend/internal/bots"
+	"github.com/gluonfield/jaz/backend/internal/loops"
 )
 
 func (p *jazProcess) namedBot(name string) string {

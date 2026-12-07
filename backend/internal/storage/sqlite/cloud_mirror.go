@@ -8,9 +8,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/storage"
-	"github.com/wins/jaz/backend/internal/storage/sqlite/generated/cloudmirror"
-	"github.com/wins/jaz/backend/internal/storage/sqlite/generated/settingsdb"
+	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/cloudmirror"
+	"github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/settingsdb"
 )
 
 const (

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	usagecore "github.com/wins/jaz/backend/internal/usage"
+	usagecore "github.com/gluonfield/jaz/backend/internal/usage"
 )
 
 func parseDailyQuery(r *http.Request) (usagecore.DailyQuery, error) {

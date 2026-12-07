@@ -11,9 +11,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/m365copilot"
-	"github.com/wins/jaz/backend/internal/plugins"
-	"github.com/wins/jaz/backend/internal/sessioncontext"
+	"github.com/gluonfield/jaz/backend/internal/m365copilot"
+	"github.com/gluonfield/jaz/backend/internal/plugins"
+	"github.com/gluonfield/jaz/backend/internal/sessioncontext"
 )
 
 const (

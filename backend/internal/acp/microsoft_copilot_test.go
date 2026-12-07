@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/m365copilot"
-	"github.com/wins/jaz/backend/internal/oauthbroker"
-	sqlitestore "github.com/wins/jaz/backend/internal/storage/sqlite"
-	integrationoauth "github.com/wins/jaz/backend/pkg/integrations/oauth"
+	"github.com/gluonfield/jaz/backend/internal/m365copilot"
+	"github.com/gluonfield/jaz/backend/internal/oauthbroker"
+	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
+	integrationoauth "github.com/gluonfield/jaz/backend/pkg/integrations/oauth"
 )
 
 func TestMicrosoftCopilotManagerSpawnStreamResumeAndModels(t *testing.T) {

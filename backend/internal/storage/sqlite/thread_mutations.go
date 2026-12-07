@@ -5,8 +5,8 @@ import (
 	"context"
 	"database/sql"
 
-	"github.com/wins/jaz/backend/internal/storage"
-	"github.com/wins/jaz/backend/internal/storage/sqlite/generated/threaddb"
+	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/threaddb"
 )
 
 func (s *Store) PatchThread(id string, title, spaceID *string) (storage.Session, error) {

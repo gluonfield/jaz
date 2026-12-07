@@ -6,11 +6,11 @@ import (
 	"slices"
 	"testing"
 
-	gmailconnector "github.com/wins/jaz/backend/internal/connectors/gmail"
-	slackconnector "github.com/wins/jaz/backend/internal/connectors/slack"
-	"github.com/wins/jaz/backend/internal/connectors/telegram"
-	"github.com/wins/jaz/backend/internal/connectors/whatsapp"
-	"github.com/wins/jaz/backend/pkg/integrations"
+	gmailconnector "github.com/gluonfield/jaz/backend/internal/connectors/gmail"
+	slackconnector "github.com/gluonfield/jaz/backend/internal/connectors/slack"
+	"github.com/gluonfield/jaz/backend/internal/connectors/telegram"
+	"github.com/gluonfield/jaz/backend/internal/connectors/whatsapp"
+	"github.com/gluonfield/jaz/backend/pkg/integrations"
 )
 
 func TestServiceReportsGmailConnectionState(t *testing.T) {

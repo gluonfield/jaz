@@ -13,12 +13,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gluonfield/jaz/backend/internal/cloudsync"
+	"github.com/gluonfield/jaz/backend/internal/machinebridge"
+	"github.com/gluonfield/jaz/backend/internal/mcpconfig"
+	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
 	"github.com/gorilla/websocket"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/wins/jaz/backend/internal/cloudsync"
-	"github.com/wins/jaz/backend/internal/machinebridge"
-	"github.com/wins/jaz/backend/internal/mcpconfig"
-	sqlitestore "github.com/wins/jaz/backend/internal/storage/sqlite"
 	"go.uber.org/fx/fxtest"
 )
 

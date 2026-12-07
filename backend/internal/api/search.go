@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/threads"
+	"github.com/gluonfield/jaz/backend/internal/threads"
 )
 
 type threadSearchResponse struct {

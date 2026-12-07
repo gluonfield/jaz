@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wins/jaz/backend/internal/loops"
+	"github.com/gluonfield/jaz/backend/internal/loops"
 )
 
 type fakeRoutines struct {

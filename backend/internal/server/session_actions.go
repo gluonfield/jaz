@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"net/http"
 
-	cloudapi "github.com/wins/jaz/backend/internal/httpapi/cloud"
-	"github.com/wins/jaz/backend/internal/sessionview"
-	"github.com/wins/jaz/backend/internal/storage"
+	cloudapi "github.com/gluonfield/jaz/backend/internal/httpapi/cloud"
+	"github.com/gluonfield/jaz/backend/internal/sessionview"
+	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
 func knownSessionAction(action string) bool {

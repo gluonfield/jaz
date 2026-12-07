@@ -6,10 +6,10 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/wins/jaz/backend/internal/provider"
-	"github.com/wins/jaz/backend/internal/providerstore"
-	"github.com/wins/jaz/backend/internal/runtimeenv"
-	"github.com/wins/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/provider"
+	"github.com/gluonfield/jaz/backend/internal/providerstore"
+	"github.com/gluonfield/jaz/backend/internal/runtimeenv"
+	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
 // providerView is the API shape for a custom provider: the stored record plus

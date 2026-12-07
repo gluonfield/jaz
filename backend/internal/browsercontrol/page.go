@@ -3,7 +3,7 @@ package browsercontrol
 import (
 	"context"
 	"fmt"
-	"github.com/wins/jaz/backend/internal/desktopbridge"
+	"github.com/gluonfield/jaz/backend/internal/desktopbridge"
 	"sync"
 )
 

@@ -8,10 +8,10 @@ import (
 	"path/filepath"
 	"strings"
 
+	modelprovider "github.com/gluonfield/jaz/backend/internal/provider"
+	"github.com/gluonfield/jaz/backend/internal/runtimeenv"
+	"github.com/gluonfield/jaz/backend/internal/runtimefiles"
 	"github.com/pelletier/go-toml/v2"
-	modelprovider "github.com/wins/jaz/backend/internal/provider"
-	"github.com/wins/jaz/backend/internal/runtimeenv"
-	"github.com/wins/jaz/backend/internal/runtimefiles"
 )
 
 const (

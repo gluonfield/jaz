@@ -8,7 +8,7 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
 func (s *Service) storeEndpointCache(gen uint64, path string, raw json.RawMessage) {

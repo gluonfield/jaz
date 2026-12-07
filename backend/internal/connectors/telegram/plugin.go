@@ -1,8 +1,8 @@
 package telegram
 
 import (
-	"github.com/wins/jaz/backend/internal/connectors/chat"
-	"github.com/wins/jaz/backend/pkg/integrations"
+	"github.com/gluonfield/jaz/backend/internal/connectors/chat"
+	"github.com/gluonfield/jaz/backend/pkg/integrations"
 )
 
 const (

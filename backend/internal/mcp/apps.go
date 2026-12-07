@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gluonfield/jaz/backend/internal/mcpsession"
+	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/wins/jaz/backend/internal/mcpsession"
-	"github.com/wins/jaz/backend/internal/sessionevents"
 )
 
 // AppMIMEType marks an MCP Apps UI resource (the io.modelcontextprotocol/ui

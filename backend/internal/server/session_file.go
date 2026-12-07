@@ -13,8 +13,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/wins/jaz/backend/internal/filepathx"
-	"github.com/wins/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/filepathx"
+	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
 const sessionFileReadLimit = 1024 * 1024

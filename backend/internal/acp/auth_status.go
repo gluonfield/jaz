@@ -4,8 +4,8 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/wins/jaz/backend/internal/provider"
-	"github.com/wins/jaz/backend/internal/runtimefiles"
+	"github.com/gluonfield/jaz/backend/internal/provider"
+	"github.com/gluonfield/jaz/backend/internal/runtimefiles"
 )
 
 type AgentAuthStatus struct {

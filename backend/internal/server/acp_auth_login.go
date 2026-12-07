@@ -17,9 +17,9 @@ import (
 	"time"
 
 	"github.com/creack/pty"
-	"github.com/wins/jaz/backend/internal/acp"
-	m365copilotapi "github.com/wins/jaz/backend/internal/httpapi/m365copilot"
-	"github.com/wins/jaz/backend/internal/processenv"
+	"github.com/gluonfield/jaz/backend/internal/acp"
+	m365copilotapi "github.com/gluonfield/jaz/backend/internal/httpapi/m365copilot"
+	"github.com/gluonfield/jaz/backend/internal/processenv"
 )
 
 const acpAuthLoginTimeout = 16 * time.Minute

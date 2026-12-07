@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/pathsafe"
+	"github.com/gluonfield/jaz/backend/internal/pathsafe"
 )
 
 const MaxFolderGrants = 32

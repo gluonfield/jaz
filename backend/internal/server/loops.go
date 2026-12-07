@@ -9,7 +9,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/wins/jaz/backend/internal/loops"
+	"github.com/gluonfield/jaz/backend/internal/loops"
 )
 
 func (s *Server) handleListLoops(w http.ResponseWriter, r *http.Request) {

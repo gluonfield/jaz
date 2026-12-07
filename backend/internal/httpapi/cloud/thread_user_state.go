@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"net/http"
 
-	"github.com/wins/jaz/backend/internal/httpapi"
-	"github.com/wins/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/httpapi"
+	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
 func UpdateThreadUserState(w http.ResponseWriter, r *http.Request, workspace string, update func(context.Context, string, string, storage.CloudThreadUserStatePatch) (storage.Session, json.RawMessage, error)) {

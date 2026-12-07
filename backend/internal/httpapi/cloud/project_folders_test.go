@@ -12,14 +12,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wins/jaz/backend/internal/app"
-	"github.com/wins/jaz/backend/internal/cloudsync"
-	cloudapi "github.com/wins/jaz/backend/internal/httpapi/cloud"
-	"github.com/wins/jaz/backend/internal/machinebridge"
-	"github.com/wins/jaz/backend/internal/projects"
-	"github.com/wins/jaz/backend/internal/server"
-	"github.com/wins/jaz/backend/internal/storage"
-	sqlitestore "github.com/wins/jaz/backend/internal/storage/sqlite"
+	"github.com/gluonfield/jaz/backend/internal/app"
+	"github.com/gluonfield/jaz/backend/internal/cloudsync"
+	cloudapi "github.com/gluonfield/jaz/backend/internal/httpapi/cloud"
+	"github.com/gluonfield/jaz/backend/internal/machinebridge"
+	"github.com/gluonfield/jaz/backend/internal/projects"
+	"github.com/gluonfield/jaz/backend/internal/server"
+	"github.com/gluonfield/jaz/backend/internal/storage"
+	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
 )
 
 func TestCloudProjectFoldersOnThisDeviceAreCompletedAndShared(t *testing.T) {

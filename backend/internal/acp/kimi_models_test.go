@@ -12,7 +12,7 @@ import (
 	"time"
 
 	acpschema "github.com/gluonfield/acp-transport/acp"
-	"github.com/wins/jaz/backend/internal/modelcatalog"
+	"github.com/gluonfield/jaz/backend/internal/modelcatalog"
 )
 
 func newKimiCatalogManager(t *testing.T) (*Manager, string) {

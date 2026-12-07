@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/mcpconfig"
+	"github.com/gluonfield/jaz/backend/internal/mcpconfig"
 )
 
 func (r *callbackReceiver) serveLoopback(ctx context.Context, state string) {

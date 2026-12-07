@@ -4,9 +4,9 @@ import (
 	"context"
 	"strings"
 
+	"github.com/gluonfield/jaz/backend/internal/connections"
+	"github.com/gluonfield/jaz/backend/internal/storage"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/wins/jaz/backend/internal/connections"
-	"github.com/wins/jaz/backend/internal/storage"
 )
 
 type SearchInput struct {

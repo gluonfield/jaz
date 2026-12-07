@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/cloudsync"
-	"github.com/wins/jaz/backend/internal/httpapi/sessions"
-	"github.com/wins/jaz/backend/internal/storage"
-	"github.com/wins/jaz/backend/internal/storage/sqlite"
+	"github.com/gluonfield/jaz/backend/internal/cloudsync"
+	"github.com/gluonfield/jaz/backend/internal/httpapi/sessions"
+	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/storage/sqlite"
 )
 
 func TestCloudHistoryMirrorServesWhileCloudIsBlocked(t *testing.T) {

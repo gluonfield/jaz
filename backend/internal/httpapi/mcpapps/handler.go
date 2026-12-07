@@ -6,9 +6,9 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/gluonfield/jaz/backend/internal/httpapi"
+	"github.com/gluonfield/jaz/backend/internal/mcp"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/wins/jaz/backend/internal/httpapi"
-	"github.com/wins/jaz/backend/internal/mcp"
 )
 
 // Runtime serves MCP Apps from the servers' live, authenticated sessions.

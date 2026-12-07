@@ -3,7 +3,7 @@ package loops
 import (
 	"time"
 
-	"github.com/wins/jaz/backend/internal/sessionevents"
+	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 )
 
 // LoopWriter is the slice of the loop service the coordinator needs; both

@@ -2,11 +2,11 @@ package app
 
 import (
 	"github.com/charmbracelet/log"
+	"github.com/gluonfield/jaz/backend/internal/connections/materialize"
+	"github.com/gluonfield/jaz/backend/internal/integrationingest"
+	"github.com/gluonfield/jaz/backend/internal/runtimefiles"
+	"github.com/gluonfield/jaz/backend/internal/sourcequeue"
 	"github.com/gluonfield/jazmem/pkg/jazmem"
-	"github.com/wins/jaz/backend/internal/connections/materialize"
-	"github.com/wins/jaz/backend/internal/integrationingest"
-	"github.com/wins/jaz/backend/internal/runtimefiles"
-	"github.com/wins/jaz/backend/internal/sourcequeue"
 )
 
 type MemorySourceQueue struct {

@@ -9,11 +9,11 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/wins/jaz/backend/internal/canvas"
-	canvasapi "github.com/wins/jaz/backend/internal/httpapi/canvas"
-	"github.com/wins/jaz/backend/internal/runtimefiles"
-	"github.com/wins/jaz/backend/internal/storage"
-	sqlitestore "github.com/wins/jaz/backend/internal/storage/sqlite"
+	"github.com/gluonfield/jaz/backend/internal/canvas"
+	canvasapi "github.com/gluonfield/jaz/backend/internal/httpapi/canvas"
+	"github.com/gluonfield/jaz/backend/internal/runtimefiles"
+	"github.com/gluonfield/jaz/backend/internal/storage"
+	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
 )
 
 func mountCanvasFixture(t *testing.T, mux *http.ServeMux, store *sqlitestore.Store) {

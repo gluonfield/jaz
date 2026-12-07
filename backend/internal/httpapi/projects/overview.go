@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/httpapi"
-	"github.com/wins/jaz/backend/internal/projectoverview"
+	"github.com/gluonfield/jaz/backend/internal/httpapi"
+	"github.com/gluonfield/jaz/backend/internal/projectoverview"
 )
 
 const (

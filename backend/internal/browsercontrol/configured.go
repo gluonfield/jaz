@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 
-	"github.com/wins/jaz/backend/internal/settings"
-	"github.com/wins/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/settings"
+	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
 type ConfiguredBackend struct {

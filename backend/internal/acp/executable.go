@@ -3,7 +3,7 @@ package acp
 import (
 	"strings"
 
-	"github.com/wins/jaz/backend/internal/execpath"
+	"github.com/gluonfield/jaz/backend/internal/execpath"
 )
 
 func ResolveExecutable(executable string) (string, error) {

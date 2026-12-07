@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/charmbracelet/log"
-	sqlitestore "github.com/wins/jaz/backend/internal/storage/sqlite"
+	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
 )
 
 type maintenanceResult struct {

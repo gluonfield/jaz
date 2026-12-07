@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/storage"
-	usagequeries "github.com/wins/jaz/backend/internal/storage/sqlite/generated/usage"
+	"github.com/gluonfield/jaz/backend/internal/storage"
+	usagequeries "github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/usage"
 )
 
 func TestUsageEventsWindow(t *testing.T) {

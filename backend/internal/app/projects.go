@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/charmbracelet/log"
-	"github.com/wins/jaz/backend/internal/projects"
+	"github.com/gluonfield/jaz/backend/internal/projects"
 )
 
 // MigrateLegacyProjects moves saved Local folders into Projects before the

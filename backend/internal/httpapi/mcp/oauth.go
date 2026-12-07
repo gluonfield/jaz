@@ -3,8 +3,8 @@ package mcp
 import (
 	"net/http"
 
-	"github.com/wins/jaz/backend/internal/httpapi"
-	"github.com/wins/jaz/backend/internal/mcpconfig"
+	"github.com/gluonfield/jaz/backend/internal/httpapi"
+	"github.com/gluonfield/jaz/backend/internal/mcpconfig"
 )
 
 func AuthorizeOptions(r *http.Request, publicBaseURL string) mcpconfig.AuthorizeOptions {

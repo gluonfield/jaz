@@ -3,8 +3,8 @@ package feed
 import (
 	"net/http"
 
-	feedcore "github.com/wins/jaz/backend/internal/feed"
-	"github.com/wins/jaz/backend/internal/httpapi"
+	feedcore "github.com/gluonfield/jaz/backend/internal/feed"
+	"github.com/gluonfield/jaz/backend/internal/httpapi"
 )
 
 type Handler struct {

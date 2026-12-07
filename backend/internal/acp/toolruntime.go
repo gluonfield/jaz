@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"strconv"
 
-	"github.com/wins/jaz/backend/internal/sessionevents"
+	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 )
 
 func acpToolRuntime(meta map[string]any) sessionevents.ACPToolRuntime {

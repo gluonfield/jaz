@@ -6,8 +6,8 @@ import (
 	"errors"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/storage"
-	boardsdb "github.com/wins/jaz/backend/internal/storage/sqlite/generated/boards"
+	"github.com/gluonfield/jaz/backend/internal/storage"
+	boardsdb "github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/boards"
 )
 
 func (s *Store) BoardFontScale(ctx context.Context, boardID string) (float64, error) {

@@ -4,8 +4,8 @@ import (
 	"context"
 	"database/sql"
 
-	"github.com/wins/jaz/backend/internal/storage"
-	"github.com/wins/jaz/backend/internal/storage/sqlite/generated/threaddb"
+	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/threaddb"
 )
 
 func (s *Store) SaveSessionQueue(id string, update storage.QueueUpdate) error {

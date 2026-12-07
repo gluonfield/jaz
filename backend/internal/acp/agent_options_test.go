@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wins/jaz/backend/internal/modelcatalog"
-	"github.com/wins/jaz/backend/internal/provider"
+	"github.com/gluonfield/jaz/backend/internal/modelcatalog"
+	"github.com/gluonfield/jaz/backend/internal/provider"
 )
 
 func TestAgentOptionsIncludesConfiguredModelOptions(t *testing.T) {

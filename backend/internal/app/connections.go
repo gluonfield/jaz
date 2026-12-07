@@ -4,13 +4,13 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/wins/jaz/backend/internal/connections"
-	googleconnector "github.com/wins/jaz/backend/internal/connectors/google"
-	slackconnector "github.com/wins/jaz/backend/internal/connectors/slack"
-	"github.com/wins/jaz/backend/internal/integrationingest"
-	mcpruntime "github.com/wins/jaz/backend/internal/mcp"
-	"github.com/wins/jaz/backend/internal/oauthbroker"
-	sqlitestore "github.com/wins/jaz/backend/internal/storage/sqlite"
+	"github.com/gluonfield/jaz/backend/internal/connections"
+	googleconnector "github.com/gluonfield/jaz/backend/internal/connectors/google"
+	slackconnector "github.com/gluonfield/jaz/backend/internal/connectors/slack"
+	"github.com/gluonfield/jaz/backend/internal/integrationingest"
+	mcpruntime "github.com/gluonfield/jaz/backend/internal/mcp"
+	"github.com/gluonfield/jaz/backend/internal/oauthbroker"
+	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
 )
 
 func NewOAuthBroker(cfg Config) oauthbroker.Broker {

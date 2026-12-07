@@ -2,7 +2,7 @@ package acp
 
 import (
 	acpschema "github.com/gluonfield/acp-transport/acp"
-	"github.com/wins/jaz/backend/internal/codexcompat"
+	"github.com/gluonfield/jaz/backend/internal/codexcompat"
 )
 
 func codexHiddenWarning(agent string, update acpschema.DecodedSessionUpdate) bool {

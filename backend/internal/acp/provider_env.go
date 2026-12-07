@@ -3,7 +3,7 @@ package acp
 import (
 	"strings"
 
-	"github.com/wins/jaz/backend/internal/provider"
+	"github.com/gluonfield/jaz/backend/internal/provider"
 )
 
 func modelProviderSecretEnvNames(configs map[string]provider.ModelProviderConfig) map[string]struct{} {

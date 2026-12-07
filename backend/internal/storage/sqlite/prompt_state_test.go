@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/storage"
-	sqlitestore "github.com/wins/jaz/backend/internal/storage/sqlite"
+	"github.com/gluonfield/jaz/backend/internal/storage"
+	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
 )
 
 func TestPromptConfirmationCannotRegressOrConfirmALaterTurn(t *testing.T) {

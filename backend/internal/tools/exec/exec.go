@@ -13,9 +13,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/sessioncontext"
-	"github.com/wins/jaz/backend/internal/shellcmd"
-	"github.com/wins/jaz/backend/internal/tools"
+	"github.com/gluonfield/jaz/backend/internal/sessioncontext"
+	"github.com/gluonfield/jaz/backend/internal/shellcmd"
+	"github.com/gluonfield/jaz/backend/internal/tools"
 )
 
 type CommandManager struct {

@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/httpapi/localevents"
-	"github.com/wins/jaz/backend/internal/sessionevents"
+	"github.com/gluonfield/jaz/backend/internal/httpapi/localevents"
+	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 )
 
 func TestLocalEventsInvalidateCatalogAndSnapshotActivityAfterReconnect(t *testing.T) {

@@ -5,7 +5,7 @@ import (
 	"sort"
 	"strings"
 
-	whatsappconnector "github.com/wins/jaz/backend/internal/connectors/whatsapp"
+	whatsappconnector "github.com/gluonfield/jaz/backend/internal/connectors/whatsapp"
 	waTypes "go.mau.fi/whatsmeow/types"
 )
 

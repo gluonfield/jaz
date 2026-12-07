@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wins/jaz/backend/internal/acp"
+	"github.com/gluonfield/jaz/backend/internal/acp"
 )
 
 // .github/acp-adapter-assets.json is the single source of truth for managed

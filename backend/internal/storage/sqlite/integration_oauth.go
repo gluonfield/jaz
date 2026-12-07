@@ -6,8 +6,8 @@ import (
 	"encoding/json"
 	"time"
 
-	oauthdb "github.com/wins/jaz/backend/internal/storage/sqlite/generated/integrationoauth"
-	integrationoauth "github.com/wins/jaz/backend/pkg/integrations/oauth"
+	oauthdb "github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/integrationoauth"
+	integrationoauth "github.com/gluonfield/jaz/backend/pkg/integrations/oauth"
 )
 
 func (s *Store) LoadToken(ctx context.Context, connectionID string) (integrationoauth.Token, bool, error) {

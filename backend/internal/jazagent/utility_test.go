@@ -5,12 +5,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wins/jaz/backend/internal/agent"
-	"github.com/wins/jaz/backend/internal/provider"
-	"github.com/wins/jaz/backend/internal/storage"
-	jsonstore "github.com/wins/jaz/backend/internal/storage/json"
-	"github.com/wins/jaz/backend/internal/tools"
-	"github.com/wins/jaz/backend/internal/visualize"
+	"github.com/gluonfield/jaz/backend/internal/agent"
+	"github.com/gluonfield/jaz/backend/internal/provider"
+	"github.com/gluonfield/jaz/backend/internal/storage"
+	jsonstore "github.com/gluonfield/jaz/backend/internal/storage/json"
+	"github.com/gluonfield/jaz/backend/internal/tools"
+	"github.com/gluonfield/jaz/backend/internal/visualize"
 )
 
 type utilityProvider struct {

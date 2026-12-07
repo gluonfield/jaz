@@ -6,9 +6,9 @@ import (
 	"sort"
 	"strings"
 
-	whatsappconnector "github.com/wins/jaz/backend/internal/connectors/whatsapp"
-	"github.com/wins/jaz/backend/internal/sourcepaths"
-	"github.com/wins/jaz/backend/pkg/integrations"
+	whatsappconnector "github.com/gluonfield/jaz/backend/internal/connectors/whatsapp"
+	"github.com/gluonfield/jaz/backend/internal/sourcepaths"
+	"github.com/gluonfield/jaz/backend/pkg/integrations"
 )
 
 type WhatsAppMaterializer struct{}

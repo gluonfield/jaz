@@ -17,7 +17,7 @@ import (
 	acpschema "github.com/gluonfield/acp-transport/acp"
 	"github.com/gluonfield/acp-transport/jsonrpc"
 	"github.com/gluonfield/acp-transport/stdio"
-	"github.com/wins/jaz/backend/internal/subprocess"
+	"github.com/gluonfield/jaz/backend/internal/subprocess"
 )
 
 func TestLiveACPProbe(t *testing.T) {

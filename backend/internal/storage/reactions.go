@@ -3,7 +3,7 @@ package storage
 import (
 	"errors"
 
-	"github.com/wins/jaz/backend/internal/messagepayload"
+	"github.com/gluonfield/jaz/backend/internal/messagepayload"
 )
 
 var ErrMessageNotFound = errors.New("message not found")

@@ -1,8 +1,8 @@
 package providerstore
 
 import (
-	"github.com/wins/jaz/backend/internal/provider"
-	"github.com/wins/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/provider"
+	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
 // Loader adapts the store to provider.CustomProviderLoader so provider.Source can

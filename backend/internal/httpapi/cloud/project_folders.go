@@ -7,9 +7,9 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/wins/jaz/backend/internal/machinebridge"
-	"github.com/wins/jaz/backend/internal/projects"
-	"github.com/wins/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/machinebridge"
+	"github.com/gluonfield/jaz/backend/internal/projects"
+	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
 var errNoDevice = errors.New("connect this computer to Jaz Cloud to add its folders")

@@ -4,9 +4,9 @@ import (
 	"context"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/storage"
-	"github.com/wins/jaz/backend/internal/storage/sqlite/generated/threaddb"
-	usagequeries "github.com/wins/jaz/backend/internal/storage/sqlite/generated/usage"
+	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/threaddb"
+	usagequeries "github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/usage"
 )
 
 func (s *Store) AddUsage(id string, usage storage.Usage) error {

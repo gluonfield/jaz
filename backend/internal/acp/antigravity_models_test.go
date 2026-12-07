@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wins/jaz/backend/internal/modelcatalog"
+	"github.com/gluonfield/jaz/backend/internal/modelcatalog"
 )
 
 func fakeAntigravityCLI(t *testing.T) string {

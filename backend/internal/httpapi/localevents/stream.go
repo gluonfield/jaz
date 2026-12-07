@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/sessionevents"
+	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 )
 
 func Stream(bus *sessionevents.Bus, active func() bool) http.HandlerFunc {

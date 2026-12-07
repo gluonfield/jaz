@@ -6,8 +6,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/wins/jaz/backend/internal/modelcatalog"
-	"github.com/wins/jaz/backend/internal/provider"
+	"github.com/gluonfield/jaz/backend/internal/modelcatalog"
+	"github.com/gluonfield/jaz/backend/internal/provider"
 )
 
 var ErrReasoningCapabilitiesUnavailable = errors.New("reasoning capabilities are unavailable")

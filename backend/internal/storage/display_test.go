@@ -3,8 +3,8 @@ package storage
 import (
 	"testing"
 
-	"github.com/wins/jaz/backend/internal/goal"
-	"github.com/wins/jaz/backend/internal/sessionevents"
+	"github.com/gluonfield/jaz/backend/internal/goal"
+	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 )
 
 func TestDisplayEventsConvertsRequestOnlyGoalSnapshotToClear(t *testing.T) {

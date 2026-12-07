@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
 func TestUsageWriteFailureRetainsSnapshotsAndDeltas(t *testing.T) {

@@ -9,13 +9,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gluonfield/jaz/backend/internal/computercontrol"
+	computerapi "github.com/gluonfield/jaz/backend/internal/httpapi/computer"
+	"github.com/gluonfield/jaz/backend/internal/server"
+	"github.com/gluonfield/jaz/backend/internal/settings"
+	"github.com/gluonfield/jaz/backend/internal/storage"
+	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
 	"github.com/gorilla/websocket"
-	"github.com/wins/jaz/backend/internal/computercontrol"
-	computerapi "github.com/wins/jaz/backend/internal/httpapi/computer"
-	"github.com/wins/jaz/backend/internal/server"
-	"github.com/wins/jaz/backend/internal/settings"
-	"github.com/wins/jaz/backend/internal/storage"
-	sqlitestore "github.com/wins/jaz/backend/internal/storage/sqlite"
 )
 
 func TestComputerRoutesAuthenticateAndRouteToDesktop(t *testing.T) {

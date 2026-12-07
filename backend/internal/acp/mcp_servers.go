@@ -7,8 +7,8 @@ import (
 	"strings"
 
 	acpschema "github.com/gluonfield/acp-transport/acp"
-	mcpconfig "github.com/wins/jaz/backend/internal/mcpconfig"
-	"github.com/wins/jaz/backend/internal/mcpsession"
+	mcpconfig "github.com/gluonfield/jaz/backend/internal/mcpconfig"
+	"github.com/gluonfield/jaz/backend/internal/mcpsession"
 )
 
 const jaztoolsSurfaceQueryParam = "jaztools_surface"

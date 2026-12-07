@@ -1,10 +1,10 @@
 package app
 
 import (
-	"github.com/wins/jaz/backend/internal/acp"
-	"github.com/wins/jaz/backend/internal/memorysearch"
-	"github.com/wins/jaz/backend/internal/memoryservice"
-	sqlitestore "github.com/wins/jaz/backend/internal/storage/sqlite"
+	"github.com/gluonfield/jaz/backend/internal/acp"
+	"github.com/gluonfield/jaz/backend/internal/memorysearch"
+	"github.com/gluonfield/jaz/backend/internal/memoryservice"
+	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
 )
 
 func ConfigureMemorySearch(memory *memoryservice.Service, store *sqlitestore.Store, manager *acp.Manager) {

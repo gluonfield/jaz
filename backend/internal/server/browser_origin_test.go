@@ -6,11 +6,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gluonfield/jaz/backend/internal/browsercontrol"
+	browserapi "github.com/gluonfield/jaz/backend/internal/httpapi/browser"
+	"github.com/gluonfield/jaz/backend/internal/settings"
+	sqlite "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
 	"github.com/gorilla/websocket"
-	"github.com/wins/jaz/backend/internal/browsercontrol"
-	browserapi "github.com/wins/jaz/backend/internal/httpapi/browser"
-	"github.com/wins/jaz/backend/internal/settings"
-	sqlite "github.com/wins/jaz/backend/internal/storage/sqlite"
 )
 
 func TestPackagedBrowserOriginPreservesAuthentication(t *testing.T) {

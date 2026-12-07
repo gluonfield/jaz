@@ -7,10 +7,10 @@ import (
 	"fmt"
 	"math"
 
-	"github.com/wins/jaz/backend/internal/sessionevents"
-	"github.com/wins/jaz/backend/internal/storage"
-	"github.com/wins/jaz/backend/internal/storage/sqlite/generated/eventdb"
-	"github.com/wins/jaz/backend/internal/storage/sqlite/generated/messagedb"
+	"github.com/gluonfield/jaz/backend/internal/sessionevents"
+	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/eventdb"
+	"github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/messagedb"
 )
 
 func canonicalHistory(ctx context.Context, tx *sql.Tx, id string, request storage.TranscriptPageRequest, page storage.TranscriptPage) (storage.TranscriptPage, error) {

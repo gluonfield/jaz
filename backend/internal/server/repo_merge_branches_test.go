@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wins/jaz/backend/internal/gitinfo"
-	"github.com/wins/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/gitinfo"
+	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
 func TestSessionMergeSelectedWorktreeBranch(t *testing.T) {

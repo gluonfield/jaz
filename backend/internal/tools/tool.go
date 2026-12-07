@@ -4,9 +4,9 @@ import (
 	"context"
 	"encoding/json"
 
+	"github.com/gluonfield/jaz/backend/internal/media"
 	oa "github.com/openai/openai-go/v3"
 	"github.com/openai/openai-go/v3/shared"
-	"github.com/wins/jaz/backend/internal/media"
 )
 
 type Definition = oa.ChatCompletionToolUnionParam

@@ -17,9 +17,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gluonfield/jaz/backend/internal/connectors/drive"
+	integrationoauth "github.com/gluonfield/jaz/backend/pkg/integrations/oauth"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/wins/jaz/backend/internal/connectors/drive"
-	integrationoauth "github.com/wins/jaz/backend/pkg/integrations/oauth"
 )
 
 func TestDriveMCPUploadsContentSourcesAndConvertsNativeFiles(t *testing.T) {

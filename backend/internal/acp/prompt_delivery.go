@@ -1,6 +1,6 @@
 package acp
 
-import "github.com/wins/jaz/backend/internal/storage"
+import "github.com/gluonfield/jaz/backend/internal/storage"
 
 func (m *Manager) promptSending(job *jobState, id string) error {
 	job.mu.Lock()

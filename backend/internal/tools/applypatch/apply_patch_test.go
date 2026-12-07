@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wins/jaz/backend/internal/sessioncontext"
+	"github.com/gluonfield/jaz/backend/internal/sessioncontext"
 )
 
 func TestApplyPatchAddUpdateDelete(t *testing.T) {

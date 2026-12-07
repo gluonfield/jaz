@@ -13,10 +13,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wins/jaz/backend/internal/canvas"
-	"github.com/wins/jaz/backend/internal/runtimefiles"
-	"github.com/wins/jaz/backend/internal/storage"
-	jsonstore "github.com/wins/jaz/backend/internal/storage/json"
+	"github.com/gluonfield/jaz/backend/internal/canvas"
+	"github.com/gluonfield/jaz/backend/internal/runtimefiles"
+	"github.com/gluonfield/jaz/backend/internal/storage"
+	jsonstore "github.com/gluonfield/jaz/backend/internal/storage/json"
 )
 
 func newTestServer(t *testing.T) (*http.ServeMux, string, string, *canvas.Service) {

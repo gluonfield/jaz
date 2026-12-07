@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/charmbracelet/log"
-	"github.com/wins/jaz/backend/internal/sourcequeue"
+	"github.com/gluonfield/jaz/backend/internal/sourcequeue"
 )
 
 func logSourceQueueStatus(ctx context.Context, logger *log.Logger, prefix string, queue *sourcequeue.Queue, processed int) {

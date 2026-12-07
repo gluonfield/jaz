@@ -11,10 +11,10 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/wins/jaz/backend/internal/storage/sqlite/generated/cloudmirror"
-	oauthdb "github.com/wins/jaz/backend/internal/storage/sqlite/generated/integrationoauth"
-	"github.com/wins/jaz/backend/internal/storage/sqlite/generated/mcpdb"
-	vaultdb "github.com/wins/jaz/backend/internal/storage/sqlite/generated/vault"
+	"github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/cloudmirror"
+	oauthdb "github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/integrationoauth"
+	"github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/mcpdb"
+	vaultdb "github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/vault"
 )
 
 const secretPrefix = "encrypted:v1:"

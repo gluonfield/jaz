@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/wins/jaz/backend/internal/mcpconfig"
+	"github.com/gluonfield/jaz/backend/internal/mcpconfig"
 )
 
 // mcpServerInput is the settings a client sends, where a missing enabled

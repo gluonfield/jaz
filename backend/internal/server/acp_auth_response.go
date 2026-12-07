@@ -1,6 +1,6 @@
 package server
 
-import "github.com/wins/jaz/backend/internal/acp"
+import "github.com/gluonfield/jaz/backend/internal/acp"
 
 type acpAuthStatusResponse struct {
 	Authenticated         bool                      `json:"authenticated"`

@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gluonfield/jaz/backend/internal/storage"
 	"github.com/pressly/goose/v3"
-	"github.com/wins/jaz/backend/internal/storage"
 )
 
 func TestReopenMarksRunningChatsInterruptedWithoutLosingState(t *testing.T) {

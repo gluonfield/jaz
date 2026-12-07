@@ -1,6 +1,6 @@
 package slack
 
-import "github.com/wins/jaz/backend/pkg/integrations"
+import "github.com/gluonfield/jaz/backend/pkg/integrations"
 
 func Plugin() integrations.Plugin {
 	return integrations.Plugin{

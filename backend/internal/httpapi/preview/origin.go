@@ -7,7 +7,7 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/wins/jaz/backend/internal/httpapi"
+	"github.com/gluonfield/jaz/backend/internal/httpapi"
 )
 
 const (

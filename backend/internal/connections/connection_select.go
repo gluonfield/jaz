@@ -3,7 +3,7 @@ package connections
 import (
 	"strings"
 
-	"github.com/wins/jaz/backend/pkg/integrations"
+	"github.com/gluonfield/jaz/backend/pkg/integrations"
 )
 
 func selectConnection(connections []integrations.Connection, account string) (integrations.Connection, bool) {

@@ -8,8 +8,8 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/wins/jaz/backend/internal/httpapi"
-	"github.com/wins/jaz/backend/internal/loops"
+	"github.com/gluonfield/jaz/backend/internal/httpapi"
+	"github.com/gluonfield/jaz/backend/internal/loops"
 )
 
 type Handler struct {

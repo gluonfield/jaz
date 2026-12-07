@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/modelcatalog"
+	"github.com/gluonfield/jaz/backend/internal/modelcatalog"
 )
 
 func TestAuthMiddlewareKeepsHealthPublic(t *testing.T) {

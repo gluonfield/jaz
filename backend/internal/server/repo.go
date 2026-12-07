@@ -11,9 +11,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/gitinfo"
-	"github.com/wins/jaz/backend/internal/storage"
-	"github.com/wins/jaz/backend/internal/worktrees"
+	"github.com/gluonfield/jaz/backend/internal/gitinfo"
+	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/worktrees"
 )
 
 // handleSessionRepo reports the git/forge state of the session's working

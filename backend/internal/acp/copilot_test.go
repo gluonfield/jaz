@@ -15,8 +15,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wins/jaz/backend/internal/modelcatalog"
-	"github.com/wins/jaz/backend/internal/processenv"
+	"github.com/gluonfield/jaz/backend/internal/modelcatalog"
+	"github.com/gluonfield/jaz/backend/internal/processenv"
 )
 
 func TestCopilotNativeLoginAndModelDiscovery(t *testing.T) {

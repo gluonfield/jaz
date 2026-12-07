@@ -13,8 +13,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/gluonfield/jaz/backend/internal/storage"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/wins/jaz/backend/internal/storage"
 )
 
 // The tools mirror Jaz Cloud's direct project file tools: the same names,

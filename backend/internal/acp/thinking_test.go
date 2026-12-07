@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/acp"
+	"github.com/gluonfield/jaz/backend/internal/acp"
 )
 
 // A bot thinks while its agent holds the prompt and has called no tool: not

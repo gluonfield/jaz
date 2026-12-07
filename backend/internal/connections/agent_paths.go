@@ -1,11 +1,11 @@
 package connections
 
 import (
-	gmailconnector "github.com/wins/jaz/backend/internal/connectors/gmail"
-	telegramconnector "github.com/wins/jaz/backend/internal/connectors/telegram"
-	whatsappconnector "github.com/wins/jaz/backend/internal/connectors/whatsapp"
-	"github.com/wins/jaz/backend/internal/sourcepaths"
-	"github.com/wins/jaz/backend/pkg/integrations"
+	gmailconnector "github.com/gluonfield/jaz/backend/internal/connectors/gmail"
+	telegramconnector "github.com/gluonfield/jaz/backend/internal/connectors/telegram"
+	whatsappconnector "github.com/gluonfield/jaz/backend/internal/connectors/whatsapp"
+	"github.com/gluonfield/jaz/backend/internal/sourcepaths"
+	"github.com/gluonfield/jaz/backend/pkg/integrations"
 )
 
 func (s *Service) relevantPaths(connection integrations.Connection) []AgentPath {

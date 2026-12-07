@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	telegramconnector "github.com/wins/jaz/backend/internal/connectors/telegram"
-	whatsappconnector "github.com/wins/jaz/backend/internal/connectors/whatsapp"
+	telegramconnector "github.com/gluonfield/jaz/backend/internal/connectors/telegram"
+	whatsappconnector "github.com/gluonfield/jaz/backend/internal/connectors/whatsapp"
 )
 
 func TestProviderMCPToolsRejectDuplicateAdapters(t *testing.T) {

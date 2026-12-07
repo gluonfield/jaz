@@ -6,7 +6,7 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/wins/jaz/backend/internal/sessionevents"
+	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 )
 
 // changeTypes are the events that can change an overview.

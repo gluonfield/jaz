@@ -5,7 +5,7 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/wins/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
 const (

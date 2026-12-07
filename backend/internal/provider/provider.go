@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/gluonfield/jaz/backend/internal/media"
+	"github.com/gluonfield/jaz/backend/internal/tools"
 	oa "github.com/openai/openai-go/v3"
-	"github.com/wins/jaz/backend/internal/media"
-	"github.com/wins/jaz/backend/internal/tools"
 )
 
 type Message = oa.ChatCompletionMessageParamUnion

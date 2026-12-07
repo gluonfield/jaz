@@ -12,8 +12,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/processenv"
-	"github.com/wins/jaz/backend/internal/subprocess"
+	"github.com/gluonfield/jaz/backend/internal/processenv"
+	"github.com/gluonfield/jaz/backend/internal/subprocess"
 )
 
 // Copilot's SDK metadata RPC uses Content-Length framing, unlike its ACP transport.

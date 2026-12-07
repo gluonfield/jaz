@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/wins/jaz/backend/pkg/integrations"
+	"github.com/gluonfield/jaz/backend/pkg/integrations"
 )
 
 func TestPluginDescribesGoogleCalendarConnection(t *testing.T) {

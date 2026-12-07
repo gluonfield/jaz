@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wins/jaz/backend/internal/machinebridge"
+	"github.com/gluonfield/jaz/backend/internal/machinebridge"
 )
 
 func TestParseConnectCloudArgs(t *testing.T) {

@@ -4,8 +4,8 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/wins/jaz/backend/internal/httpapi"
-	core "github.com/wins/jaz/backend/internal/m365copilot"
+	"github.com/gluonfield/jaz/backend/internal/httpapi"
+	core "github.com/gluonfield/jaz/backend/internal/m365copilot"
 )
 
 type Handler struct {

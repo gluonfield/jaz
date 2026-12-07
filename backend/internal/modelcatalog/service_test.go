@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/provider"
+	"github.com/gluonfield/jaz/backend/internal/provider"
 )
 
 func TestServiceReturnsStartupOpenRouterCatalog(t *testing.T) {

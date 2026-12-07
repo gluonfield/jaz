@@ -6,10 +6,10 @@ import (
 	"strings"
 	"time"
 
-	gmailconnector "github.com/wins/jaz/backend/internal/connectors/gmail"
-	slackconnector "github.com/wins/jaz/backend/internal/connectors/slack"
-	whatsappconnector "github.com/wins/jaz/backend/internal/connectors/whatsapp"
-	"github.com/wins/jaz/backend/pkg/integrations"
+	gmailconnector "github.com/gluonfield/jaz/backend/internal/connectors/gmail"
+	slackconnector "github.com/gluonfield/jaz/backend/internal/connectors/slack"
+	whatsappconnector "github.com/gluonfield/jaz/backend/internal/connectors/whatsapp"
+	"github.com/gluonfield/jaz/backend/pkg/integrations"
 )
 
 // Incoming is a message someone else sent the user, reduced to what routines

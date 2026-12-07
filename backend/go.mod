@@ -1,4 +1,4 @@
-module github.com/wins/jaz/backend
+module github.com/gluonfield/jaz/backend
 
 go 1.26.0
 

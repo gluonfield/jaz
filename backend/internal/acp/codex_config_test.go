@@ -7,8 +7,8 @@ import (
 	"slices"
 	"testing"
 
-	modelprovider "github.com/wins/jaz/backend/internal/provider"
-	"github.com/wins/jaz/backend/internal/runtimeenv"
+	modelprovider "github.com/gluonfield/jaz/backend/internal/provider"
+	"github.com/gluonfield/jaz/backend/internal/runtimeenv"
 )
 
 func TestConfigureCodexEnv(t *testing.T) {

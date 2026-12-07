@@ -4,10 +4,10 @@ import (
 	"io/fs"
 	"testing"
 
+	"github.com/gluonfield/jaz/backend/internal/sessionevents"
+	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/search"
 	"github.com/pressly/goose/v3"
-	"github.com/wins/jaz/backend/internal/sessionevents"
-	"github.com/wins/jaz/backend/internal/storage"
-	"github.com/wins/jaz/backend/internal/storage/sqlite/generated/search"
 )
 
 func TestEventSearchUpgradeAndMutationLifecycle(t *testing.T) {

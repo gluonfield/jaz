@@ -1,8 +1,8 @@
 package connections
 
 import (
-	gmailconnector "github.com/wins/jaz/backend/internal/connectors/gmail"
-	"github.com/wins/jaz/backend/internal/emailclean"
+	gmailconnector "github.com/gluonfield/jaz/backend/internal/connectors/gmail"
+	"github.com/gluonfield/jaz/backend/internal/emailclean"
 )
 
 func gmailToolThread(content gmailconnector.ThreadContent) GmailThreadContent {

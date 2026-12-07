@@ -15,15 +15,15 @@ import (
 	"testing"
 
 	"github.com/charmbracelet/log"
-	mcpruntime "github.com/wins/jaz/backend/internal/mcp"
-	"github.com/wins/jaz/backend/internal/plugins"
-	"github.com/wins/jaz/backend/internal/runtimefiles"
-	"github.com/wins/jaz/backend/internal/sessionevents"
-	"github.com/wins/jaz/backend/internal/storage"
-	sqlitestore "github.com/wins/jaz/backend/internal/storage/sqlite"
-	"github.com/wins/jaz/backend/internal/testgit"
-	"github.com/wins/jaz/backend/internal/tools"
-	"github.com/wins/jaz/backend/internal/visualize"
+	mcpruntime "github.com/gluonfield/jaz/backend/internal/mcp"
+	"github.com/gluonfield/jaz/backend/internal/plugins"
+	"github.com/gluonfield/jaz/backend/internal/runtimefiles"
+	"github.com/gluonfield/jaz/backend/internal/sessionevents"
+	"github.com/gluonfield/jaz/backend/internal/storage"
+	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
+	"github.com/gluonfield/jaz/backend/internal/testgit"
+	"github.com/gluonfield/jaz/backend/internal/tools"
+	"github.com/gluonfield/jaz/backend/internal/visualize"
 )
 
 func makeRepo(t *testing.T, files map[string]string) string {

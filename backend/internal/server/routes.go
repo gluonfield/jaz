@@ -5,10 +5,10 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/wins/jaz/backend/internal/api"
-	"github.com/wins/jaz/backend/internal/cloudsync"
-	"github.com/wins/jaz/backend/internal/serverconfig"
-	"github.com/wins/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/api"
+	"github.com/gluonfield/jaz/backend/internal/cloudsync"
+	"github.com/gluonfield/jaz/backend/internal/serverconfig"
+	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
 func (s *Server) Handler() http.Handler {

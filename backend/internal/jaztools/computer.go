@@ -1,9 +1,9 @@
 package jaztools
 
 import (
-	"github.com/wins/jaz/backend/internal/computercontrol"
-	"github.com/wins/jaz/backend/internal/settings"
-	"github.com/wins/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/computercontrol"
+	"github.com/gluonfield/jaz/backend/internal/settings"
+	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
 func (s *Service) SetComputer(store storage.SettingsStorage, backend computercontrol.Backend) {

@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"net/http"
 
-	calendarconnector "github.com/wins/jaz/backend/internal/connectors/calendar"
-	googleconnector "github.com/wins/jaz/backend/internal/connectors/google"
+	calendarconnector "github.com/gluonfield/jaz/backend/internal/connectors/calendar"
+	googleconnector "github.com/gluonfield/jaz/backend/internal/connectors/google"
 )
 
 func newCalendarOAuthProvider(config googleconnector.OAuthClientConfig) oauthProvider {

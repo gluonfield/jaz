@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/wins/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
 func (m *Manager) SetDeferredMCPTools(ctx context.Context, ref string, deferred bool) error {

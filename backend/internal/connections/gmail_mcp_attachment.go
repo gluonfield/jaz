@@ -5,11 +5,11 @@ import (
 	"errors"
 	"strings"
 
+	gmailconnector "github.com/gluonfield/jaz/backend/internal/connectors/gmail"
+	"github.com/gluonfield/jaz/backend/internal/emailclean"
+	"github.com/gluonfield/jaz/backend/internal/integrationingest"
+	"github.com/gluonfield/jaz/backend/pkg/integrations"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	gmailconnector "github.com/wins/jaz/backend/internal/connectors/gmail"
-	"github.com/wins/jaz/backend/internal/emailclean"
-	"github.com/wins/jaz/backend/internal/integrationingest"
-	"github.com/wins/jaz/backend/pkg/integrations"
 )
 
 const maxGmailAttachmentTextPreviewChars = 1200

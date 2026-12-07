@@ -6,9 +6,9 @@ import (
 	"sync"
 	"time"
 
-	slackconnector "github.com/wins/jaz/backend/internal/connectors/slack"
-	"github.com/wins/jaz/backend/pkg/integrations"
-	integrationoauth "github.com/wins/jaz/backend/pkg/integrations/oauth"
+	slackconnector "github.com/gluonfield/jaz/backend/internal/connectors/slack"
+	"github.com/gluonfield/jaz/backend/pkg/integrations"
+	integrationoauth "github.com/gluonfield/jaz/backend/pkg/integrations/oauth"
 )
 
 type SlackSyncStore interface {

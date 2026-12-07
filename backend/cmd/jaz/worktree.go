@@ -8,10 +8,10 @@ import (
 	"os/signal"
 	"path/filepath"
 
-	configloader "github.com/wins/jaz/backend/internal/config"
-	"github.com/wins/jaz/backend/internal/runtimefiles"
-	sqlitestore "github.com/wins/jaz/backend/internal/storage/sqlite"
-	"github.com/wins/jaz/backend/internal/worktrees"
+	configloader "github.com/gluonfield/jaz/backend/internal/config"
+	"github.com/gluonfield/jaz/backend/internal/runtimefiles"
+	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
+	"github.com/gluonfield/jaz/backend/internal/worktrees"
 )
 
 func runWorktree(args []string) error {

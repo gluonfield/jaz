@@ -10,11 +10,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gluonfield/jaz/backend/internal/connections"
+	"github.com/gluonfield/jaz/backend/pkg/integrations"
 	tgclient "github.com/gotd/td/telegram"
 	"github.com/gotd/td/tg"
 	"github.com/gotd/td/tgerr"
-	"github.com/wins/jaz/backend/internal/connections"
-	"github.com/wins/jaz/backend/pkg/integrations"
 )
 
 func TestInputPeerFromResolvedUser(t *testing.T) {

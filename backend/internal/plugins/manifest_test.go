@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wins/jaz/backend/internal/plugins/manifest"
-	"github.com/wins/jaz/backend/internal/runtimefiles"
-	"github.com/wins/jaz/backend/internal/skills"
+	"github.com/gluonfield/jaz/backend/internal/plugins/manifest"
+	"github.com/gluonfield/jaz/backend/internal/runtimefiles"
+	"github.com/gluonfield/jaz/backend/internal/skills"
 )
 
 func TestManifestLayoutsDriveInventoryAndAgentSkills(t *testing.T) {

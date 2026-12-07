@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/acp"
+	"github.com/gluonfield/jaz/backend/internal/acp"
 )
 
 func TestManagerRejectsUnsupportedProtocolAndClosesProcess(t *testing.T) {

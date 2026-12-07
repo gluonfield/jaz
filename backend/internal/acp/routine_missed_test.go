@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/integrationingest"
-	"github.com/wins/jaz/backend/internal/loops"
-	"github.com/wins/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/integrationingest"
+	"github.com/gluonfield/jaz/backend/internal/loops"
+	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
 var quotes = &loops.Trigger{Kind: loops.TriggerGmail, Contains: "quote"}

@@ -9,7 +9,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/wins/jaz/backend/internal/visualize"
+	"github.com/gluonfield/jaz/backend/internal/visualize"
 )
 
 func TestPromptCombinesCoordinatorFiles(t *testing.T) {

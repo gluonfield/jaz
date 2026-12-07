@@ -8,10 +8,10 @@ import (
 	"strings"
 	"time"
 
-	mcpapi "github.com/wins/jaz/backend/internal/httpapi/mcp"
-	mcpconfig "github.com/wins/jaz/backend/internal/mcpconfig"
-	"github.com/wins/jaz/backend/internal/mcpsession"
-	"github.com/wins/jaz/backend/internal/storage"
+	mcpapi "github.com/gluonfield/jaz/backend/internal/httpapi/mcp"
+	mcpconfig "github.com/gluonfield/jaz/backend/internal/mcpconfig"
+	"github.com/gluonfield/jaz/backend/internal/mcpsession"
+	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
 const mcpOAuthCallbackPath = mcpconfig.OAuthCallbackPath

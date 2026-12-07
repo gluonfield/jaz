@@ -5,10 +5,10 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/httpapi"
-	"github.com/wins/jaz/backend/internal/sessionevents"
-	"github.com/wins/jaz/backend/internal/sessionoverview"
-	"github.com/wins/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/httpapi"
+	"github.com/gluonfield/jaz/backend/internal/sessionevents"
+	"github.com/gluonfield/jaz/backend/internal/sessionoverview"
+	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
 type OverviewHandler struct {

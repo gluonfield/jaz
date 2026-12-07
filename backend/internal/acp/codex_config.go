@@ -7,7 +7,7 @@ import (
 	"os"
 	"strings"
 
-	modelprovider "github.com/wins/jaz/backend/internal/provider"
+	modelprovider "github.com/gluonfield/jaz/backend/internal/provider"
 )
 
 const (

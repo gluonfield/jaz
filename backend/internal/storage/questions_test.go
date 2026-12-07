@@ -3,10 +3,10 @@ package storage_test
 import (
 	"testing"
 
-	"github.com/wins/jaz/backend/internal/sessionevents"
-	"github.com/wins/jaz/backend/internal/storage"
-	jsonstore "github.com/wins/jaz/backend/internal/storage/json"
-	"github.com/wins/jaz/backend/internal/storage/sqlite"
+	"github.com/gluonfield/jaz/backend/internal/sessionevents"
+	"github.com/gluonfield/jaz/backend/internal/storage"
+	jsonstore "github.com/gluonfield/jaz/backend/internal/storage/json"
+	"github.com/gluonfield/jaz/backend/internal/storage/sqlite"
 )
 
 func TestQuestionReadersKeepThreadScopeAndResolution(t *testing.T) {

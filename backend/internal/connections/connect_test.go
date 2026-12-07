@@ -6,10 +6,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/connectors/telegram"
-	"github.com/wins/jaz/backend/internal/connectors/whatsapp"
-	mcpconfig "github.com/wins/jaz/backend/internal/mcpconfig"
-	"github.com/wins/jaz/backend/pkg/integrations"
+	"github.com/gluonfield/jaz/backend/internal/connectors/telegram"
+	"github.com/gluonfield/jaz/backend/internal/connectors/whatsapp"
+	mcpconfig "github.com/gluonfield/jaz/backend/internal/mcpconfig"
+	"github.com/gluonfield/jaz/backend/pkg/integrations"
 )
 
 func TestConnectServiceReportsMissingQRProviderForSessionPlugin(t *testing.T) {

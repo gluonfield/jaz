@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wins/jaz/backend/internal/connections"
+	"github.com/gluonfield/jaz/backend/internal/connections"
 )
 
 // A turn's date, time and directory close the prompt, so everything before

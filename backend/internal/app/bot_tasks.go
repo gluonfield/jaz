@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/bots"
+	"github.com/gluonfield/jaz/backend/internal/bots"
 	"go.uber.org/fx"
 )
 

@@ -7,7 +7,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/wins/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
 func (m *Manager) Status(ref string) (Job, error) {

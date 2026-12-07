@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	cursordb "github.com/wins/jaz/backend/internal/storage/sqlite/generated/integrationcursors"
-	"github.com/wins/jaz/backend/pkg/integrations"
+	cursordb "github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/integrationcursors"
+	"github.com/gluonfield/jaz/backend/pkg/integrations"
 )
 
 func (s *Store) LoadIntegrationCursor(ctx context.Context, connectionID, kind string) (integrations.Cursor, bool, error) {

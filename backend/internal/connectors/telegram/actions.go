@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/wins/jaz/backend/pkg/integrations"
+	"github.com/gluonfield/jaz/backend/pkg/integrations"
 )
 
 const (

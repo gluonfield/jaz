@@ -12,9 +12,9 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/gluonfield/jaz/backend/internal/browsercontrol"
+	"github.com/gluonfield/jaz/backend/internal/mcpsession"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/wins/jaz/backend/internal/browsercontrol"
-	"github.com/wins/jaz/backend/internal/mcpsession"
 )
 
 func checkCodexBrowser(ctx context.Context, binary, endpoint, session, url string, client *mcp.ClientSession) error {

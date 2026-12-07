@@ -18,7 +18,7 @@ import (
 
 	"github.com/gluonfield/acp-transport/jsonrpc"
 	"github.com/gluonfield/acp-transport/stdio"
-	"github.com/wins/jaz/backend/internal/mcpsession"
+	"github.com/gluonfield/jaz/backend/internal/mcpsession"
 )
 
 var fakeSubagentReport = regexp.MustCompile(`subagent (\w+)=(\w+)`)

@@ -15,16 +15,16 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gluonfield/jaz/backend/internal/browsercontrol"
+	browserapi "github.com/gluonfield/jaz/backend/internal/httpapi/browser"
+	previewapi "github.com/gluonfield/jaz/backend/internal/httpapi/preview"
+	"github.com/gluonfield/jaz/backend/internal/mcpsession"
+	serverapi "github.com/gluonfield/jaz/backend/internal/server"
+	"github.com/gluonfield/jaz/backend/internal/serverconfig"
+	"github.com/gluonfield/jaz/backend/internal/settings"
+	"github.com/gluonfield/jaz/backend/internal/storage"
+	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/wins/jaz/backend/internal/browsercontrol"
-	browserapi "github.com/wins/jaz/backend/internal/httpapi/browser"
-	previewapi "github.com/wins/jaz/backend/internal/httpapi/preview"
-	"github.com/wins/jaz/backend/internal/mcpsession"
-	serverapi "github.com/wins/jaz/backend/internal/server"
-	"github.com/wins/jaz/backend/internal/serverconfig"
-	"github.com/wins/jaz/backend/internal/settings"
-	"github.com/wins/jaz/backend/internal/storage"
-	sqlitestore "github.com/wins/jaz/backend/internal/storage/sqlite"
 )
 
 func TestDesktopElectron(t *testing.T) {

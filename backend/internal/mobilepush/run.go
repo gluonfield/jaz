@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/sessionevents"
+	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 )
 
 func (s *Service) Start(ctx context.Context, bus *sessionevents.Bus, report func(error)) <-chan struct{} {

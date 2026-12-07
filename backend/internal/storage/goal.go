@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/goal"
-	"github.com/wins/jaz/backend/internal/sessionevents"
+	"github.com/gluonfield/jaz/backend/internal/goal"
+	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 )
 
 type SessionGoalStore interface {

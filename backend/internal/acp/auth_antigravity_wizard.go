@@ -15,7 +15,7 @@ import (
 	"time"
 
 	"github.com/creack/pty"
-	"github.com/wins/jaz/backend/internal/processenv"
+	"github.com/gluonfield/jaz/backend/internal/processenv"
 )
 
 const (

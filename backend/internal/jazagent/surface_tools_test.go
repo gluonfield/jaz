@@ -3,8 +3,8 @@ package jazagent
 import (
 	"testing"
 
-	"github.com/wins/jaz/backend/internal/boards"
-	"github.com/wins/jaz/backend/internal/visualize"
+	"github.com/gluonfield/jaz/backend/internal/boards"
+	"github.com/gluonfield/jaz/backend/internal/visualize"
 )
 
 func TestIncludeToolForArtifactSurface(t *testing.T) {

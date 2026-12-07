@@ -13,9 +13,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gluonfield/jaz/backend/internal/mcpconfig"
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	"github.com/modelcontextprotocol/go-sdk/oauthex"
-	"github.com/wins/jaz/backend/internal/mcpconfig"
 )
 
 func (c *serverConnection) checkOAuth(ctx context.Context, server mcpconfig.Server) error {

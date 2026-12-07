@@ -1,9 +1,9 @@
 package app
 
 import (
-	"github.com/wins/jaz/backend/internal/connections"
-	telegramconnector "github.com/wins/jaz/backend/internal/connectors/telegram"
-	whatsappconnector "github.com/wins/jaz/backend/internal/connectors/whatsapp"
+	"github.com/gluonfield/jaz/backend/internal/connections"
+	telegramconnector "github.com/gluonfield/jaz/backend/internal/connectors/telegram"
+	whatsappconnector "github.com/gluonfield/jaz/backend/internal/connectors/whatsapp"
 	"go.uber.org/fx"
 )
 

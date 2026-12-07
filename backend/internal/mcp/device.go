@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/gluonfield/jaz/backend/internal/mcpconfig"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/wins/jaz/backend/internal/mcpconfig"
 )
 
 func (m *Manager) CallDeviceTool(ctx context.Context, serverID, name string, args json.RawMessage) (*mcpsdk.CallToolResult, error) {

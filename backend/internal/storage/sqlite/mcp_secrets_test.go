@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wins/jaz/backend/internal/mcpconfig"
-	"github.com/wins/jaz/backend/internal/storage/sqlite/generated/mcpdb"
+	"github.com/gluonfield/jaz/backend/internal/mcpconfig"
+	"github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/mcpdb"
 )
 
 func TestStdioConfigurationSurvivesReopenAndTransportChanges(t *testing.T) {

@@ -5,11 +5,11 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/browsercontrol"
-	browserapi "github.com/wins/jaz/backend/internal/httpapi/browser"
-	"github.com/wins/jaz/backend/internal/jaztools"
-	mcpruntime "github.com/wins/jaz/backend/internal/mcp"
-	sqlitestore "github.com/wins/jaz/backend/internal/storage/sqlite"
+	"github.com/gluonfield/jaz/backend/internal/browsercontrol"
+	browserapi "github.com/gluonfield/jaz/backend/internal/httpapi/browser"
+	"github.com/gluonfield/jaz/backend/internal/jaztools"
+	mcpruntime "github.com/gluonfield/jaz/backend/internal/mcp"
+	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
 	"go.uber.org/fx"
 )
 

@@ -12,8 +12,8 @@ import (
 	"syscall"
 
 	"github.com/charmbracelet/log"
-	"github.com/wins/jaz/backend/internal/cloudsync"
-	"github.com/wins/jaz/backend/internal/machinebridge"
+	"github.com/gluonfield/jaz/backend/internal/cloudsync"
+	"github.com/gluonfield/jaz/backend/internal/machinebridge"
 )
 
 type connectCloudConfig struct {

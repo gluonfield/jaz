@@ -5,7 +5,7 @@ import (
 	"fmt"
 
 	acpschema "github.com/gluonfield/acp-transport/acp"
-	"github.com/wins/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
 // systemPromptAppendMeta is advertised in initialize _meta by Jaz-patched

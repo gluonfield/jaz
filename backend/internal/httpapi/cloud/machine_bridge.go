@@ -6,8 +6,8 @@ import (
 	"io"
 	"net/http"
 
-	"github.com/wins/jaz/backend/internal/httpapi"
-	"github.com/wins/jaz/backend/internal/machinebridge"
+	"github.com/gluonfield/jaz/backend/internal/httpapi"
+	"github.com/gluonfield/jaz/backend/internal/machinebridge"
 )
 
 var errMachineBridgeUnavailable = errors.New("machine bridge is unavailable")

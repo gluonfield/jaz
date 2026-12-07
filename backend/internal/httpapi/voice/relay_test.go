@@ -11,12 +11,12 @@ import (
 	"testing"
 	"time"
 
+	voiceapi "github.com/gluonfield/jaz/backend/internal/httpapi/voice"
+	"github.com/gluonfield/jaz/backend/internal/server"
+	"github.com/gluonfield/jaz/backend/internal/storage"
+	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
+	"github.com/gluonfield/jaz/backend/internal/voice/live"
 	"github.com/gorilla/websocket"
-	voiceapi "github.com/wins/jaz/backend/internal/httpapi/voice"
-	"github.com/wins/jaz/backend/internal/server"
-	"github.com/wins/jaz/backend/internal/storage"
-	sqlitestore "github.com/wins/jaz/backend/internal/storage/sqlite"
-	"github.com/wins/jaz/backend/internal/voice/live"
 )
 
 type relayFixture struct {

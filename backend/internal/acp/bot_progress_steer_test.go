@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wins/jaz/backend/internal/acp"
+	"github.com/gluonfield/jaz/backend/internal/acp"
 )
 
 func TestUserSteeringSeesWorkersThatFinishedDuringTheBotsTurn(t *testing.T) {

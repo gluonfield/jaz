@@ -7,8 +7,8 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/gluonfield/jaz/backend/internal/storage"
 	"github.com/pressly/goose/v3"
-	"github.com/wins/jaz/backend/internal/storage"
 )
 
 // Threads that a bot's subtasks, group seats and routine runs started before

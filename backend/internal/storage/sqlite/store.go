@@ -12,9 +12,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/filelock"
-	jsonstore "github.com/wins/jaz/backend/internal/storage/json"
-	"github.com/wins/jaz/backend/internal/storage/sqlite/generated/search"
+	"github.com/gluonfield/jaz/backend/internal/filelock"
+	jsonstore "github.com/gluonfield/jaz/backend/internal/storage/json"
+	"github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/search"
 	_ "modernc.org/sqlite"
 )
 

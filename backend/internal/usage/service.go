@@ -5,7 +5,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
 var ErrUnsupported = errors.New("usage statistics are not supported")

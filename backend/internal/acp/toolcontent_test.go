@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	acpschema "github.com/gluonfield/acp-transport/acp"
-	"github.com/wins/jaz/backend/internal/sessionevents"
+	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 )
 
 func rawContent(t *testing.T, items ...string) []acpschema.ToolCallContent {

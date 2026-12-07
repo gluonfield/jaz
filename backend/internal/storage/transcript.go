@@ -5,7 +5,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/sessionevents"
+	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 )
 
 var ErrTranscriptChanged = errors.New("session history changed; reload from the latest page")

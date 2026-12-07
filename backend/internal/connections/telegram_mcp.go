@@ -7,9 +7,9 @@ import (
 	"strings"
 	"time"
 
+	telegramconnector "github.com/gluonfield/jaz/backend/internal/connectors/telegram"
+	"github.com/gluonfield/jaz/backend/pkg/integrations"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	telegramconnector "github.com/wins/jaz/backend/internal/connectors/telegram"
-	"github.com/wins/jaz/backend/pkg/integrations"
 )
 
 type TelegramMCPTools struct {

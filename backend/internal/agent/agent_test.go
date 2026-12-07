@@ -10,9 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wins/jaz/backend/internal/media"
-	"github.com/wins/jaz/backend/internal/provider"
-	"github.com/wins/jaz/backend/internal/tools"
+	"github.com/gluonfield/jaz/backend/internal/media"
+	"github.com/gluonfield/jaz/backend/internal/provider"
+	"github.com/gluonfield/jaz/backend/internal/tools"
 )
 
 type fakeProvider struct {

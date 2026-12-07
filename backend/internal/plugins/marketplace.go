@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/wins/jaz/backend/internal/plugins/manifest"
+	"github.com/gluonfield/jaz/backend/internal/plugins/manifest"
 )
 
 type MarketplaceEntry struct {

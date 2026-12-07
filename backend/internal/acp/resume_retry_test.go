@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/wins/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
 func TestAResumeWhoseAgentDiesOnItsWayUpSucceedsOnTheNextTry(t *testing.T) {

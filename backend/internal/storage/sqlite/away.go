@@ -6,8 +6,8 @@ import (
 	"errors"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/storage"
-	"github.com/wins/jaz/backend/internal/storage/sqlite/generated/loopdb"
+	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/loopdb"
 )
 
 // LastUserMessageAt is when the user last wrote to Jaz: a message in a chat or

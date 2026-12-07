@@ -9,8 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/wins/jaz/backend/internal/filepathx"
-	"github.com/wins/jaz/backend/internal/httpapi"
+	"github.com/gluonfield/jaz/backend/internal/filepathx"
+	"github.com/gluonfield/jaz/backend/internal/httpapi"
 )
 
 func (h *Handler) createFile(w http.ResponseWriter, r *http.Request) {

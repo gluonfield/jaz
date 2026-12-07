@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
+	calendarconnector "github.com/gluonfield/jaz/backend/internal/connectors/calendar"
+	"github.com/gluonfield/jaz/backend/pkg/integrations"
+	integrationoauth "github.com/gluonfield/jaz/backend/pkg/integrations/oauth"
 	"github.com/google/jsonschema-go/jsonschema"
-	calendarconnector "github.com/wins/jaz/backend/internal/connectors/calendar"
-	"github.com/wins/jaz/backend/pkg/integrations"
-	integrationoauth "github.com/wins/jaz/backend/pkg/integrations/oauth"
 )
 
 func newTestCalendarMCPTools(store CalendarToolStore) *CalendarMCPTools {

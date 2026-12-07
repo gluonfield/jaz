@@ -7,9 +7,9 @@ import (
 
 	"github.com/pressly/goose/v3"
 
-	"github.com/wins/jaz/backend/internal/sessionevents"
-	"github.com/wins/jaz/backend/internal/storage"
-	"github.com/wins/jaz/backend/internal/storage/sqlite/generated/eventdb"
+	"github.com/gluonfield/jaz/backend/internal/sessionevents"
+	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/eventdb"
 )
 
 func TestCanonicalBotHistorySurvivesPrivateToolTailAndCompaction(t *testing.T) {

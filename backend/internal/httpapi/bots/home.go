@@ -4,8 +4,8 @@ import (
 	"errors"
 	"net/http"
 
-	botcore "github.com/wins/jaz/backend/internal/bots"
-	"github.com/wins/jaz/backend/internal/httpapi"
+	botcore "github.com/gluonfield/jaz/backend/internal/bots"
+	"github.com/gluonfield/jaz/backend/internal/httpapi"
 )
 
 type filesResponse struct {

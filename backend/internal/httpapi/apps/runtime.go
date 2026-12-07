@@ -9,9 +9,9 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	appscore "github.com/wins/jaz/backend/internal/apps"
-	"github.com/wins/jaz/backend/internal/httpapi"
-	"github.com/wins/jaz/backend/internal/storage"
+	appscore "github.com/gluonfield/jaz/backend/internal/apps"
+	"github.com/gluonfield/jaz/backend/internal/httpapi"
+	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
 func (h *Handler) IssueTicket(w http.ResponseWriter, r *http.Request) {

@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
 // Bump when an importer change requires rebuilding catalogs at the same Git SHA.

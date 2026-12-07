@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/connections/materialize"
-	"github.com/wins/jaz/backend/internal/sourcequeue"
-	"github.com/wins/jaz/backend/pkg/integrations"
+	"github.com/gluonfield/jaz/backend/internal/connections/materialize"
+	"github.com/gluonfield/jaz/backend/internal/sourcequeue"
+	"github.com/gluonfield/jaz/backend/pkg/integrations"
 )
 
 func TestMaterializingWriterWritesObservedRecordsAndQueuesProjection(t *testing.T) {

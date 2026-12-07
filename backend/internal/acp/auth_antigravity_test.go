@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/gluonfield/acp-transport/jsonrpc"
-	"github.com/wins/jaz/backend/internal/acp"
+	"github.com/gluonfield/jaz/backend/internal/acp"
 )
 
 func TestAntigravityDisconnectUsesNativeLogout(t *testing.T) {

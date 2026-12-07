@@ -6,10 +6,10 @@ import (
 	"errors"
 	"slices"
 
+	"github.com/gluonfield/jaz/backend/internal/mcpsession"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/wins/jaz/backend/internal/mcpsession"
 
-	"github.com/wins/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
 func addProjectTool[In, Out any](server *mcp.Server, tool *mcp.Tool, t *MCPTools, local func(context.Context, storage.Session, In) (Out, error)) {

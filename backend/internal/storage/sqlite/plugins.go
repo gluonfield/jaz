@@ -7,8 +7,8 @@ import (
 	"errors"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/storage"
-	pluginsdb "github.com/wins/jaz/backend/internal/storage/sqlite/generated/plugins"
+	"github.com/gluonfield/jaz/backend/internal/storage"
+	pluginsdb "github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/plugins"
 )
 
 func (s *Store) ListPluginSources(ctx context.Context, workspaceID string) ([]storage.PluginSourceRecord, error) {

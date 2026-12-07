@@ -8,9 +8,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/gluonfield/jaz/backend/internal/mcpconfig"
+	"github.com/gluonfield/jaz/backend/internal/subprocess"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/wins/jaz/backend/internal/mcpconfig"
-	"github.com/wins/jaz/backend/internal/subprocess"
 )
 
 func (m *Manager) connectStdio(ctx context.Context, server mcpconfig.Server) (*serverSession, error) {

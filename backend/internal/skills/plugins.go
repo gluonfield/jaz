@@ -5,7 +5,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/wins/jaz/backend/internal/plugins/manifest"
+	"github.com/gluonfield/jaz/backend/internal/plugins/manifest"
 )
 
 func LoadPlugin(root, pluginName string, extraSkillPaths []string) ([]Skill, []string) {

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
 type BudgetPolicy struct {

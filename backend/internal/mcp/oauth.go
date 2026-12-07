@@ -13,10 +13,10 @@ import (
 	"strings"
 	"sync"
 
+	mcpconfig "github.com/gluonfield/jaz/backend/internal/mcpconfig"
+	"github.com/gluonfield/jaz/backend/internal/oauthbroker"
+	integrationoauth "github.com/gluonfield/jaz/backend/pkg/integrations/oauth"
 	"github.com/modelcontextprotocol/go-sdk/oauthex"
-	mcpconfig "github.com/wins/jaz/backend/internal/mcpconfig"
-	"github.com/wins/jaz/backend/internal/oauthbroker"
-	integrationoauth "github.com/wins/jaz/backend/pkg/integrations/oauth"
 	"golang.org/x/oauth2"
 )
 

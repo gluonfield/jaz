@@ -13,8 +13,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/plugins/manifest"
-	"github.com/wins/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/plugins/manifest"
+	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
 type RepositoryInput struct {

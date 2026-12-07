@@ -3,7 +3,7 @@ package mcp
 import (
 	"time"
 
-	"github.com/wins/jaz/backend/internal/mcpconfig"
+	"github.com/gluonfield/jaz/backend/internal/mcpconfig"
 )
 
 func (m *Manager) Run() {

@@ -11,8 +11,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/wins/jaz/backend/internal/mcpconfig"
-	"github.com/wins/jaz/backend/internal/plugins/manifest"
+	"github.com/gluonfield/jaz/backend/internal/mcpconfig"
+	"github.com/gluonfield/jaz/backend/internal/plugins/manifest"
 )
 
 func MCPServerID(plugin, name string) string {

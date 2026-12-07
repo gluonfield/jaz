@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wins/jaz/backend/pkg/integrations"
+	"github.com/gluonfield/jaz/backend/pkg/integrations"
 )
 
 func TestMessageRecordPreservesGmailMessage(t *testing.T) {

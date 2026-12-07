@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/wins/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
 func (s *Server) handleUploadAttachment(w http.ResponseWriter, r *http.Request, session storage.Session) {

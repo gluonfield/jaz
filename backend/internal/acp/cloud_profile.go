@@ -9,10 +9,10 @@ import (
 	"path/filepath"
 	"slices"
 
-	"github.com/wins/jaz/backend/internal/acpcredentials"
-	"github.com/wins/jaz/backend/internal/codexauthbridge"
-	"github.com/wins/jaz/backend/internal/provider"
-	"github.com/wins/jaz/backend/internal/sessioncontext"
+	"github.com/gluonfield/jaz/backend/internal/acpcredentials"
+	"github.com/gluonfield/jaz/backend/internal/codexauthbridge"
+	"github.com/gluonfield/jaz/backend/internal/provider"
+	"github.com/gluonfield/jaz/backend/internal/sessioncontext"
 )
 
 func (m *Manager) sessionAgentConfig(agent, profileID string) (AgentConfig, error) {

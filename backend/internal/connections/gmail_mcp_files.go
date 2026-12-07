@@ -8,8 +8,8 @@ import (
 	"os"
 	"path/filepath"
 
-	gmailconnector "github.com/wins/jaz/backend/internal/connectors/gmail"
-	"github.com/wins/jaz/backend/internal/filepathx"
+	gmailconnector "github.com/gluonfield/jaz/backend/internal/connectors/gmail"
+	"github.com/gluonfield/jaz/backend/internal/filepathx"
 )
 
 func gmailFileAttachments(paths []string) ([]gmailconnector.AttachmentContent, error) {

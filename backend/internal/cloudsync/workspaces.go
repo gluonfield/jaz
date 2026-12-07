@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/wins/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
 var errCloudIdentityChanged = errors.New("Cloud credentials identify a different workspace or user")

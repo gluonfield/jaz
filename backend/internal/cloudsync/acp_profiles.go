@@ -6,7 +6,7 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/wins/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
 var ErrWorkspaceChanged = errors.New("active Cloud workspace changed")

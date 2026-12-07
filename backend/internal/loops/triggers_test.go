@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/integrationingest"
+	"github.com/gluonfield/jaz/backend/internal/integrationingest"
 )
 
 func TestTriggerFiltersMatchSenderSubjectAndText(t *testing.T) {

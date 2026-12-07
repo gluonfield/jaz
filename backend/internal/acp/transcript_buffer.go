@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/sessionevents"
+	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 )
 
 const acpTranscriptFlushInterval = 100 * time.Millisecond

@@ -3,8 +3,8 @@ package sqlite
 import (
 	"context"
 
-	"github.com/wins/jaz/backend/internal/storage"
-	"github.com/wins/jaz/backend/internal/storage/sqlite/generated/cloudmirror"
+	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/cloudmirror"
 )
 
 func (s *Store) ListCloudHistoryPages(ctx context.Context, accountID, threadID string) ([]storage.CloudHistoryPage, error) {

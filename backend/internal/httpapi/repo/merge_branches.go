@@ -8,8 +8,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/gitinfo"
-	"github.com/wins/jaz/backend/internal/httpapi"
+	"github.com/gluonfield/jaz/backend/internal/gitinfo"
+	"github.com/gluonfield/jaz/backend/internal/httpapi"
 )
 
 func MergeBranches(w http.ResponseWriter, r *http.Request, cwd string) {

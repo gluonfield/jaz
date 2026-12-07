@@ -13,13 +13,13 @@ import (
 	"time"
 
 	"github.com/charmbracelet/log"
-	"github.com/wins/jaz/backend/internal/acp"
-	botcore "github.com/wins/jaz/backend/internal/bots"
-	"github.com/wins/jaz/backend/internal/instructions"
-	"github.com/wins/jaz/backend/internal/loops"
-	"github.com/wins/jaz/backend/internal/sessionevents"
-	"github.com/wins/jaz/backend/internal/storage"
-	sqlitestore "github.com/wins/jaz/backend/internal/storage/sqlite"
+	"github.com/gluonfield/jaz/backend/internal/acp"
+	botcore "github.com/gluonfield/jaz/backend/internal/bots"
+	"github.com/gluonfield/jaz/backend/internal/instructions"
+	"github.com/gluonfield/jaz/backend/internal/loops"
+	"github.com/gluonfield/jaz/backend/internal/sessionevents"
+	"github.com/gluonfield/jaz/backend/internal/storage"
+	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
 )
 
 func TestBotStreamSnapshotsAndPublishesChangesAcrossThreads(t *testing.T) {
@@ -35,6 +35,10 @@ func TestBotStreamSnapshotsAndPublishesChangesAcrossThreads(t *testing.T) {
 	defer manager.Close()
 	inst := instructions.NewLocalFSStore(root, instructions.WithBotHomeResolver(botcore.HomeResolver(store)))
 	service := botcore.NewService(store, filepath.Join(root, "bots"), inst, manager, nil, nil, loops.NewService(store, nil, logger), bus, logger)
+	primary, err := service.Primary(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
 	handler := NewHandler(service, bus)
 	httpServer := httptest.NewServer(http.HandlerFunc(handler.Events))
 	defer httpServer.Close()
@@ -64,7 +68,7 @@ func TestBotStreamSnapshotsAndPublishesChangesAcrossThreads(t *testing.T) {
 	}
 	var initial listResponse
 	next("snapshot", &initial)
-	if len(initial.Bots) != 0 {
+	if len(initial.Bots) != 1 || initial.Bots[0].ID != primary.ID {
 		t.Fatalf("initial = %+v", initial)
 	}
 	bot, err := service.Create(ctx, botcore.CreateBot{Name: "Research"})
@@ -77,13 +81,17 @@ func TestBotStreamSnapshotsAndPublishesChangesAcrossThreads(t *testing.T) {
 	if changed.ID != bot.ID {
 		t.Fatalf("created = %+v", changed)
 	}
-	if err := service.Pin([]string{bot.ID}); err != nil {
+	if err := service.Pin([]string{primary.ID, bot.ID}); err != nil {
 		t.Fatal(err)
 	}
-	changed = botcore.Bot{}
-	next("changed", &changed)
-	if changed.Pinned != 1 {
-		t.Fatalf("pin = %+v", changed)
+	pins := make(map[string]int)
+	for range 2 {
+		changed = botcore.Bot{}
+		next("changed", &changed)
+		pins[changed.ID] = changed.Pinned
+	}
+	if pins[primary.ID] != 1 || pins[bot.ID] != 2 {
+		t.Fatalf("pins = %v", pins)
 	}
 	worker, err := store.CreateSession(storage.CreateSession{Slug: "worker", ParentID: bot.ID, SourceType: storage.SourceBotWorker, SourceID: bot.ID})
 	if err != nil {

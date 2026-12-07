@@ -7,8 +7,8 @@ import (
 	"os"
 	"testing"
 
-	"github.com/wins/jaz/backend/internal/acp"
-	sqlitestore "github.com/wins/jaz/backend/internal/storage/sqlite"
+	"github.com/gluonfield/jaz/backend/internal/acp"
+	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
 )
 
 func TestDisconnectMuseAllowsNativeKeylessEndpoint(t *testing.T) {

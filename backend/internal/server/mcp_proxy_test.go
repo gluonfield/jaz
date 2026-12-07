@@ -6,8 +6,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	mcpconfig "github.com/wins/jaz/backend/internal/mcpconfig"
-	"github.com/wins/jaz/backend/internal/mcpsession"
+	mcpconfig "github.com/gluonfield/jaz/backend/internal/mcpconfig"
+	"github.com/gluonfield/jaz/backend/internal/mcpsession"
 )
 
 type proxyRuntime struct {

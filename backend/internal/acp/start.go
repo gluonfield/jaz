@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/wins/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
 // Start stores a new thread with first queued, claims it as the thread's turn

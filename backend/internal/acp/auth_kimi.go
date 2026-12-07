@@ -7,9 +7,9 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/gluonfield/jaz/backend/internal/processenv"
+	"github.com/gluonfield/jaz/backend/internal/runtimefiles"
 	"github.com/pelletier/go-toml/v2"
-	"github.com/wins/jaz/backend/internal/processenv"
-	"github.com/wins/jaz/backend/internal/runtimefiles"
 )
 
 var errKimiModelNotConfigured = errors.New("Kimi sign-in did not finish configuring a model; sign in again")

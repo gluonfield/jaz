@@ -9,8 +9,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/httpapi"
-	"github.com/wins/jaz/backend/internal/serverconfig"
+	"github.com/gluonfield/jaz/backend/internal/httpapi"
+	"github.com/gluonfield/jaz/backend/internal/serverconfig"
 )
 
 const probePath = "/.well-known/jaz-preview"

@@ -7,10 +7,10 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/gluonfield/jaz/backend/internal/mcpsession"
 	"github.com/gluonfield/jazmem/pkg/jazmem"
 	"github.com/gluonfield/jazmem/pkg/jazmemhttp"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/wins/jaz/backend/internal/mcpsession"
 )
 
 const (

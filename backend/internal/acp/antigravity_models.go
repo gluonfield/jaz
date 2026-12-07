@@ -9,8 +9,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/modelcatalog"
-	"github.com/wins/jaz/backend/internal/processenv"
+	"github.com/gluonfield/jaz/backend/internal/modelcatalog"
+	"github.com/gluonfield/jaz/backend/internal/processenv"
 )
 
 func antigravityExecutable(dirs string) (string, error) {

@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wins/jaz/backend/internal/storage"
-	sqlitestore "github.com/wins/jaz/backend/internal/storage/sqlite"
-	vaultcore "github.com/wins/jaz/backend/internal/vault"
+	"github.com/gluonfield/jaz/backend/internal/storage"
+	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
+	vaultcore "github.com/gluonfield/jaz/backend/internal/vault"
 )
 
 type stubCloudProxy struct {

@@ -3,7 +3,7 @@ package codexcompat
 import (
 	"strings"
 
-	"github.com/wins/jaz/backend/internal/sessionevents"
+	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 )
 
 // Codex reports warnings as ordinary agent message chunks. The app-server

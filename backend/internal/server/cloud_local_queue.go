@@ -7,8 +7,8 @@ import (
 	"slices"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/cloudsync"
-	"github.com/wins/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/cloudsync"
+	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
 var errCloudLocalQueueFull = errors.New("this thread's queue is full")

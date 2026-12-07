@@ -8,7 +8,7 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
 var ErrTurnFenced = errors.New("local turn is no longer active")

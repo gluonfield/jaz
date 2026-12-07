@@ -5,10 +5,10 @@ import (
 	"errors"
 	"slices"
 
+	"github.com/gluonfield/jaz/backend/internal/mcpsession"
+	"github.com/gluonfield/jaz/backend/internal/sessionevents"
+	"github.com/gluonfield/jaz/backend/internal/templates/jazplatform"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/wins/jaz/backend/internal/mcpsession"
-	"github.com/wins/jaz/backend/internal/sessionevents"
-	"github.com/wins/jaz/backend/internal/templates/jazplatform"
 )
 
 const ShowCanvasDescription = "Presents this thread's existing canvas as a side-panel tab, or its existing main board in a canvas thread. First request the canvas module from artifact_guide, then write the canvas file. Does not create a canvas or change the thread layout."

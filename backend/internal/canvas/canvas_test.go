@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wins/jaz/backend/internal/runtimefiles"
+	"github.com/gluonfield/jaz/backend/internal/runtimefiles"
 )
 
 func newTestService(t *testing.T) *Service {

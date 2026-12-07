@@ -11,8 +11,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	mcpconfig "github.com/wins/jaz/backend/internal/mcpconfig"
-	integrationoauth "github.com/wins/jaz/backend/pkg/integrations/oauth"
+	mcpconfig "github.com/gluonfield/jaz/backend/internal/mcpconfig"
+	integrationoauth "github.com/gluonfield/jaz/backend/pkg/integrations/oauth"
 )
 
 type AuthorizationHook = func(context.Context) error

@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"path"
 
-	"github.com/wins/jaz/backend/internal/httpapi"
+	"github.com/gluonfield/jaz/backend/internal/httpapi"
 )
 
 func (h *Handler) ListFiles(w http.ResponseWriter, r *http.Request) {

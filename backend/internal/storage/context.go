@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 
-	"github.com/wins/jaz/backend/internal/messagepayload"
+	"github.com/gluonfield/jaz/backend/internal/messagepayload"
 )
 
 const (

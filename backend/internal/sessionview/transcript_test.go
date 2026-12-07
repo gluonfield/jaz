@@ -3,8 +3,8 @@ package sessionview
 import (
 	"testing"
 
-	"github.com/wins/jaz/backend/internal/messagepayload"
-	"github.com/wins/jaz/backend/internal/sessionevents"
+	"github.com/gluonfield/jaz/backend/internal/messagepayload"
+	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 )
 
 func TestEventKeepsGroupFilesServerPathsFromClients(t *testing.T) {

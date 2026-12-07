@@ -3,8 +3,8 @@ package storage
 import (
 	"encoding/json"
 
-	"github.com/wins/jaz/backend/internal/media"
-	"github.com/wins/jaz/backend/internal/provider"
+	"github.com/gluonfield/jaz/backend/internal/media"
+	"github.com/gluonfield/jaz/backend/internal/provider"
 )
 
 func TextBlock(text string) Block {

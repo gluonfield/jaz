@@ -17,6 +17,6 @@ case "$telegram_id" in
     exit 1
     ;;
 esac
-ldflags="${ldflags} -X github.com/wins/jaz/backend/internal/connectors/telegram.bundledClientID=${telegram_id} -X github.com/wins/jaz/backend/internal/connectors/telegram.bundledClientHash=${telegram_hash}"
+ldflags="${ldflags} -X github.com/gluonfield/jaz/backend/internal/connectors/telegram.bundledClientID=${telegram_id} -X github.com/gluonfield/jaz/backend/internal/connectors/telegram.bundledClientHash=${telegram_hash}"
 
 printf '%s\n' "$ldflags"

@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	gmailconnector "github.com/wins/jaz/backend/internal/connectors/gmail"
+	gmailconnector "github.com/gluonfield/jaz/backend/internal/connectors/gmail"
 )
 
 func gmailCreateDraftRequest(input GmailCreateDraftInput) (gmailconnector.ComposeMessageRequest, error) {

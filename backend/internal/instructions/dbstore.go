@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
 // DBStore stores user AGENTS instructions in SQLite (with a one-time read

@@ -11,13 +11,13 @@ import (
 	"time"
 
 	"github.com/charmbracelet/log"
-	"github.com/wins/jaz/backend/internal/app"
-	"github.com/wins/jaz/backend/internal/apps"
-	boardscore "github.com/wins/jaz/backend/internal/boards"
-	boardsapi "github.com/wins/jaz/backend/internal/httpapi/boards"
-	"github.com/wins/jaz/backend/internal/loops"
-	"github.com/wins/jaz/backend/internal/storage"
-	sqlitestore "github.com/wins/jaz/backend/internal/storage/sqlite"
+	"github.com/gluonfield/jaz/backend/internal/app"
+	"github.com/gluonfield/jaz/backend/internal/apps"
+	boardscore "github.com/gluonfield/jaz/backend/internal/boards"
+	boardsapi "github.com/gluonfield/jaz/backend/internal/httpapi/boards"
+	"github.com/gluonfield/jaz/backend/internal/loops"
+	"github.com/gluonfield/jaz/backend/internal/storage"
+	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
 )
 
 type cloud struct{ proxied bool }

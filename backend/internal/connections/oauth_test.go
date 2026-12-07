@@ -10,13 +10,13 @@ import (
 	"strings"
 	"testing"
 
-	calendarconnector "github.com/wins/jaz/backend/internal/connectors/calendar"
-	gmailconnector "github.com/wins/jaz/backend/internal/connectors/gmail"
-	googleconnector "github.com/wins/jaz/backend/internal/connectors/google"
-	slackconnector "github.com/wins/jaz/backend/internal/connectors/slack"
-	"github.com/wins/jaz/backend/internal/oauthbroker"
-	"github.com/wins/jaz/backend/pkg/integrations"
-	integrationoauth "github.com/wins/jaz/backend/pkg/integrations/oauth"
+	calendarconnector "github.com/gluonfield/jaz/backend/internal/connectors/calendar"
+	gmailconnector "github.com/gluonfield/jaz/backend/internal/connectors/gmail"
+	googleconnector "github.com/gluonfield/jaz/backend/internal/connectors/google"
+	slackconnector "github.com/gluonfield/jaz/backend/internal/connectors/slack"
+	"github.com/gluonfield/jaz/backend/internal/oauthbroker"
+	"github.com/gluonfield/jaz/backend/pkg/integrations"
+	integrationoauth "github.com/gluonfield/jaz/backend/pkg/integrations/oauth"
 )
 
 type memoryOAuthStore struct {

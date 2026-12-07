@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/processenv"
+	"github.com/gluonfield/jaz/backend/internal/processenv"
 )
 
 func TestMuseNativeAccountLoginAndDisconnect(t *testing.T) {

@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wins/jaz/backend/internal/cloudsync"
-	cloudapi "github.com/wins/jaz/backend/internal/httpapi/cloud"
-	sqlitestore "github.com/wins/jaz/backend/internal/storage/sqlite"
+	"github.com/gluonfield/jaz/backend/internal/cloudsync"
+	cloudapi "github.com/gluonfield/jaz/backend/internal/httpapi/cloud"
+	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
 )
 
 func TestDesktopCloudEnvironmentRoutes(t *testing.T) {

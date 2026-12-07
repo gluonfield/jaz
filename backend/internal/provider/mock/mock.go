@@ -3,7 +3,7 @@ package mock
 import (
 	"context"
 
-	"github.com/wins/jaz/backend/internal/provider"
+	"github.com/gluonfield/jaz/backend/internal/provider"
 )
 
 type Provider struct{}

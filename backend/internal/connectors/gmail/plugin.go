@@ -1,6 +1,6 @@
 package gmail
 
-import "github.com/wins/jaz/backend/pkg/integrations"
+import "github.com/gluonfield/jaz/backend/pkg/integrations"
 
 const (
 	ProviderID   = "gmail"

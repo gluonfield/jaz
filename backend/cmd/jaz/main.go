@@ -7,7 +7,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/wins/jaz/backend/internal/codexauthbridge"
+	"github.com/gluonfield/jaz/backend/internal/codexauthbridge"
 )
 
 func main() {

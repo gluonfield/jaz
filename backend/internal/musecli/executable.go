@@ -6,7 +6,7 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/wins/jaz/backend/internal/execpath"
+	"github.com/gluonfield/jaz/backend/internal/execpath"
 )
 
 func Resolve(env map[string]string, binDirs string) (string, error) {

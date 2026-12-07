@@ -6,7 +6,7 @@ import (
 	"strings"
 	"unicode"
 
-	whatsappconnector "github.com/wins/jaz/backend/internal/connectors/whatsapp"
+	whatsappconnector "github.com/gluonfield/jaz/backend/internal/connectors/whatsapp"
 	waE2E "go.mau.fi/whatsmeow/proto/waE2E"
 	waTypes "go.mau.fi/whatsmeow/types"
 	"google.golang.org/protobuf/proto"

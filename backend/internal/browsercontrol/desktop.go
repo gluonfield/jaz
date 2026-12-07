@@ -7,8 +7,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/gluonfield/jaz/backend/internal/desktopbridge"
 	"github.com/gorilla/websocket"
-	"github.com/wins/jaz/backend/internal/desktopbridge"
 )
 
 type DesktopBackend struct {

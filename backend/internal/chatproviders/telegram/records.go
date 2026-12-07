@@ -6,9 +6,9 @@ import (
 	"strings"
 	"time"
 
+	telegramconnector "github.com/gluonfield/jaz/backend/internal/connectors/telegram"
+	"github.com/gluonfield/jaz/backend/pkg/integrations"
 	"github.com/gotd/td/tg"
-	telegramconnector "github.com/wins/jaz/backend/internal/connectors/telegram"
-	"github.com/wins/jaz/backend/pkg/integrations"
 )
 
 func telegramConnection(connectionID string, self *tg.User) integrations.Connection {

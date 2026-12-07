@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 
-	"github.com/wins/jaz/backend/internal/sessioncontext"
-	"github.com/wins/jaz/backend/internal/tools"
-	visualizesvc "github.com/wins/jaz/backend/internal/visualize"
+	"github.com/gluonfield/jaz/backend/internal/sessioncontext"
+	"github.com/gluonfield/jaz/backend/internal/tools"
+	visualizesvc "github.com/gluonfield/jaz/backend/internal/visualize"
 )
 
 type GuideTool struct{ Visualize *visualizesvc.Service }

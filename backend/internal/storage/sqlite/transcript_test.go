@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/provider"
-	"github.com/wins/jaz/backend/internal/sessionevents"
-	"github.com/wins/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/provider"
+	"github.com/gluonfield/jaz/backend/internal/sessionevents"
+	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
 func TestLoadTranscriptPageAdvancesMessageAndEventWindowsTogether(t *testing.T) {

@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"strings"
 
+	gmailconnector "github.com/gluonfield/jaz/backend/internal/connectors/gmail"
+	"github.com/gluonfield/jaz/backend/internal/integrationingest"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	gmailconnector "github.com/wins/jaz/backend/internal/connectors/gmail"
-	"github.com/wins/jaz/backend/internal/integrationingest"
 )
 
 type GmailMCPTools struct {

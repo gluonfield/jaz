@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/creack/pty"
-	"github.com/wins/jaz/backend/internal/shellcmd"
+	"github.com/gluonfield/jaz/backend/internal/shellcmd"
 )
 
 const defaultReplayBytes = 128 * 1024

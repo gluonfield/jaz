@@ -8,9 +8,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/storage"
-	appsdb "github.com/wins/jaz/backend/internal/storage/sqlite/generated/apps"
-	boardsdb "github.com/wins/jaz/backend/internal/storage/sqlite/generated/boards"
+	"github.com/gluonfield/jaz/backend/internal/storage"
+	appsdb "github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/apps"
+	boardsdb "github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/boards"
 )
 
 func marshalJSONString(v any, fallback string) string {

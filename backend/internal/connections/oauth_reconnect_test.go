@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	googleconnector "github.com/wins/jaz/backend/internal/connectors/google"
-	"github.com/wins/jaz/backend/pkg/integrations"
-	integrationoauth "github.com/wins/jaz/backend/pkg/integrations/oauth"
+	googleconnector "github.com/gluonfield/jaz/backend/internal/connectors/google"
+	"github.com/gluonfield/jaz/backend/pkg/integrations"
+	integrationoauth "github.com/gluonfield/jaz/backend/pkg/integrations/oauth"
 	"golang.org/x/oauth2"
 )
 

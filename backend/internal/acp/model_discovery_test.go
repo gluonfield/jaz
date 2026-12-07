@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/wins/jaz/backend/internal/modelcatalog"
+	"github.com/gluonfield/jaz/backend/internal/modelcatalog"
 )
 
 func TestNativeMuseModelsPreserveCatalogAndUnknownCapabilities(t *testing.T) {

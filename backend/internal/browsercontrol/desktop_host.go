@@ -5,8 +5,8 @@ import (
 	"errors"
 	"time"
 
+	"github.com/gluonfield/jaz/backend/internal/desktopbridge"
 	"github.com/gorilla/websocket"
-	"github.com/wins/jaz/backend/internal/desktopbridge"
 )
 
 func (b *DesktopBackend) ConnectHost(ctx context.Context, ws *websocket.Conn) {

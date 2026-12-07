@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	integrationoauth "github.com/wins/jaz/backend/pkg/integrations/oauth"
+	integrationoauth "github.com/gluonfield/jaz/backend/pkg/integrations/oauth"
 )
 
 const (

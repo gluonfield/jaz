@@ -10,9 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	appscore "github.com/wins/jaz/backend/internal/apps"
-	appsapi "github.com/wins/jaz/backend/internal/httpapi/apps"
-	"github.com/wins/jaz/backend/internal/storage/sqlite"
+	appscore "github.com/gluonfield/jaz/backend/internal/apps"
+	appsapi "github.com/gluonfield/jaz/backend/internal/httpapi/apps"
+	"github.com/gluonfield/jaz/backend/internal/storage/sqlite"
 )
 
 func TestHTTPAppsDraftPublishTicketContentAndKV(t *testing.T) {

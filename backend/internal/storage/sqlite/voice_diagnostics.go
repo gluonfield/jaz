@@ -5,8 +5,8 @@ import (
 	"database/sql"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/storage"
-	"github.com/wins/jaz/backend/internal/storage/sqlite/generated/voicediagnostics"
+	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/voicediagnostics"
 )
 
 func (s *Store) SaveVoiceDiagnostics(sessionID string, records ...storage.VoiceDiagnostic) error {

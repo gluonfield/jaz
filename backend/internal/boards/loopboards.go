@@ -3,7 +3,7 @@ package boards
 import (
 	"context"
 
-	"github.com/wins/jaz/backend/internal/loops"
+	"github.com/gluonfield/jaz/backend/internal/loops"
 )
 
 // loopBoards adapts the service to loops.BoardService, which loops owns

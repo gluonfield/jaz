@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gluonfield/jaz/backend/internal/serverconfig"
+	sqlite "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/wins/jaz/backend/internal/serverconfig"
-	sqlite "github.com/wins/jaz/backend/internal/storage/sqlite"
 )
 
 func TestAuthenticatedMCPProtocol(t *testing.T) {

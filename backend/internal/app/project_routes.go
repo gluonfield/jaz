@@ -3,16 +3,16 @@ package app
 import (
 	"net/http"
 
-	"github.com/wins/jaz/backend/internal/cloudsync"
-	"github.com/wins/jaz/backend/internal/httpapi"
-	cloudapi "github.com/wins/jaz/backend/internal/httpapi/cloud"
-	projectsapi "github.com/wins/jaz/backend/internal/httpapi/projects"
-	"github.com/wins/jaz/backend/internal/instructions"
-	"github.com/wins/jaz/backend/internal/machinebridge"
-	"github.com/wins/jaz/backend/internal/projectoverview"
-	"github.com/wins/jaz/backend/internal/projects"
-	"github.com/wins/jaz/backend/internal/server"
-	"github.com/wins/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/cloudsync"
+	"github.com/gluonfield/jaz/backend/internal/httpapi"
+	cloudapi "github.com/gluonfield/jaz/backend/internal/httpapi/cloud"
+	projectsapi "github.com/gluonfield/jaz/backend/internal/httpapi/projects"
+	"github.com/gluonfield/jaz/backend/internal/instructions"
+	"github.com/gluonfield/jaz/backend/internal/machinebridge"
+	"github.com/gluonfield/jaz/backend/internal/projectoverview"
+	"github.com/gluonfield/jaz/backend/internal/projects"
+	"github.com/gluonfield/jaz/backend/internal/server"
+	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
 // projectRoutes serves one project contract: Local projects from this device

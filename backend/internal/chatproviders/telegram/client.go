@@ -6,10 +6,10 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/gluonfield/jaz/backend/pkg/integrations"
 	"github.com/gotd/td/session"
 	"github.com/gotd/td/telegram"
 	"github.com/gotd/td/tg"
-	"github.com/wins/jaz/backend/pkg/integrations"
 )
 
 type clientRun struct {

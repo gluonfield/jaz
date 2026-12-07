@@ -5,8 +5,8 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/wins/jaz/backend/internal/instructions"
-	"github.com/wins/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/instructions"
+	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
 type InstructionsStore struct {

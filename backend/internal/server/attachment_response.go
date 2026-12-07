@@ -1,6 +1,6 @@
 package server
 
-import "github.com/wins/jaz/backend/internal/storage"
+import "github.com/gluonfield/jaz/backend/internal/storage"
 
 type attachmentResponse struct {
 	ID       string `json:"id"`

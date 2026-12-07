@@ -6,12 +6,12 @@ import (
 	"encoding/json"
 	"time"
 
-	mcpconfig "github.com/wins/jaz/backend/internal/mcpconfig"
-	connectiondb "github.com/wins/jaz/backend/internal/storage/sqlite/generated/integrationconnections"
-	cursordb "github.com/wins/jaz/backend/internal/storage/sqlite/generated/integrationcursors"
-	oauthdb "github.com/wins/jaz/backend/internal/storage/sqlite/generated/integrationoauth"
-	"github.com/wins/jaz/backend/pkg/integrations"
-	integrationoauth "github.com/wins/jaz/backend/pkg/integrations/oauth"
+	mcpconfig "github.com/gluonfield/jaz/backend/internal/mcpconfig"
+	connectiondb "github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/integrationconnections"
+	cursordb "github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/integrationcursors"
+	oauthdb "github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/integrationoauth"
+	"github.com/gluonfield/jaz/backend/pkg/integrations"
+	integrationoauth "github.com/gluonfield/jaz/backend/pkg/integrations/oauth"
 )
 
 func (s *Store) LoadConnection(ctx context.Context, id string) (integrations.Connection, bool, error) {

@@ -3,7 +3,7 @@ package server
 import (
 	"fmt"
 
-	"github.com/wins/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
 func (s *Server) validateGoalRequest(session storage.Session, requested bool) error {

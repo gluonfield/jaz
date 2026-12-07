@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/wins/jaz/backend/internal/sessionevents"
+	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 )
 
 func questionAnswers(questions []sessionevents.ACPQuestion, answers map[string]InteractiveAnswerValue) (map[string]InteractiveAnswerValue, error) {

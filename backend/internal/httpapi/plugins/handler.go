@@ -10,11 +10,11 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/wins/jaz/backend/internal/connections"
-	"github.com/wins/jaz/backend/internal/httpapi"
-	mcpapi "github.com/wins/jaz/backend/internal/httpapi/mcp"
-	"github.com/wins/jaz/backend/internal/plugins"
-	"github.com/wins/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/connections"
+	"github.com/gluonfield/jaz/backend/internal/httpapi"
+	mcpapi "github.com/gluonfield/jaz/backend/internal/httpapi/mcp"
+	"github.com/gluonfield/jaz/backend/internal/plugins"
+	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
 type MCPRuntime interface {

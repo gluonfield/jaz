@@ -8,8 +8,8 @@ import (
 	"testing"
 
 	"github.com/charmbracelet/log"
-	"github.com/wins/jaz/backend/internal/mcpconfig"
-	"github.com/wins/jaz/backend/internal/tools"
+	"github.com/gluonfield/jaz/backend/internal/mcpconfig"
+	"github.com/gluonfield/jaz/backend/internal/tools"
 )
 
 func TestSelectiveRefreshPreservesOtherServerSessionAndTools(t *testing.T) {

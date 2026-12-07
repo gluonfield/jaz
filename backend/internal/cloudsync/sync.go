@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
 func (s *Service) Run(ctx context.Context) {

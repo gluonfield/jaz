@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	calendarconnector "github.com/wins/jaz/backend/internal/connectors/calendar"
+	calendarconnector "github.com/gluonfield/jaz/backend/internal/connectors/calendar"
 )
 
 func calendarGetEventsRequest(input CalendarGetEventsInput) (calendarconnector.GetEventsRequest, error) {

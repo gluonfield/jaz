@@ -6,10 +6,10 @@ import (
 	"errors"
 	"strconv"
 
-	"github.com/wins/jaz/backend/internal/storage"
-	"github.com/wins/jaz/backend/internal/storage/sqlite/generated/messagedb"
-	"github.com/wins/jaz/backend/internal/storage/sqlite/generated/reactions"
-	"github.com/wins/jaz/backend/internal/storage/sqlite/generated/threaddb"
+	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/messagedb"
+	"github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/reactions"
+	"github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/threaddb"
 )
 
 // ChangeMessageReaction returns the reactions the message then has. A stored

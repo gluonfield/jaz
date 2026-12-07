@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wins/jaz/backend/internal/mcpconfig"
+	"github.com/gluonfield/jaz/backend/internal/mcpconfig"
 )
 
 func TestStdioSettingsMaskAndPreserveEnvironment(t *testing.T) {

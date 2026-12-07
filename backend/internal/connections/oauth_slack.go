@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"net/http"
 
-	slackconnector "github.com/wins/jaz/backend/internal/connectors/slack"
-	integrationoauth "github.com/wins/jaz/backend/pkg/integrations/oauth"
+	slackconnector "github.com/gluonfield/jaz/backend/internal/connectors/slack"
+	integrationoauth "github.com/gluonfield/jaz/backend/pkg/integrations/oauth"
 )
 
 type slackOAuthProvider struct {

@@ -3,12 +3,12 @@ package app
 import (
 	"context"
 
-	"github.com/wins/jaz/backend/internal/acp"
-	"github.com/wins/jaz/backend/internal/browsercontrol"
-	"github.com/wins/jaz/backend/internal/cloudsync"
-	vaultapi "github.com/wins/jaz/backend/internal/httpapi/vault"
-	"github.com/wins/jaz/backend/internal/jaztools"
-	vaultcore "github.com/wins/jaz/backend/internal/vault"
+	"github.com/gluonfield/jaz/backend/internal/acp"
+	"github.com/gluonfield/jaz/backend/internal/browsercontrol"
+	"github.com/gluonfield/jaz/backend/internal/cloudsync"
+	vaultapi "github.com/gluonfield/jaz/backend/internal/httpapi/vault"
+	"github.com/gluonfield/jaz/backend/internal/jaztools"
+	vaultcore "github.com/gluonfield/jaz/backend/internal/vault"
 	"go.uber.org/fx"
 )
 

@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
+	calendarconnector "github.com/gluonfield/jaz/backend/internal/connectors/calendar"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	calendarconnector "github.com/wins/jaz/backend/internal/connectors/calendar"
 )
 
 type CalendarMCPTools struct {

@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/sessiongoal"
-	"github.com/wins/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/sessiongoal"
+	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
 type usageStore interface {

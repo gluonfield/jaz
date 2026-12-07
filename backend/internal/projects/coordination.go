@@ -3,8 +3,8 @@ package projects
 import (
 	"errors"
 
-	"github.com/wins/jaz/backend/internal/sessionevents"
-	"github.com/wins/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/sessionevents"
+	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
 // checkCoordinator refuses a bot that cannot coordinate project id: one that

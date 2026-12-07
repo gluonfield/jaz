@@ -3,7 +3,7 @@ package acp
 import (
 	"testing"
 
-	"github.com/wins/jaz/backend/internal/sessionevents"
+	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 )
 
 func TestVaultApprovalAndRequestPermissionRoundTrip(t *testing.T) {

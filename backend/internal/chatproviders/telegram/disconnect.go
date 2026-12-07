@@ -5,7 +5,7 @@ import (
 	"errors"
 	"os"
 
-	"github.com/wins/jaz/backend/pkg/integrations"
+	"github.com/gluonfield/jaz/backend/pkg/integrations"
 )
 
 func (p *Provider) Disconnect(ctx context.Context, connection integrations.Connection) error {

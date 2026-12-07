@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/goal"
-	"github.com/wins/jaz/backend/internal/media"
+	"github.com/gluonfield/jaz/backend/internal/goal"
+	"github.com/gluonfield/jaz/backend/internal/media"
 )
 
 var ErrSessionNotFound = errors.New("session not found")

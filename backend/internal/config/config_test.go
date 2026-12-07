@@ -5,11 +5,11 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/gluonfield/jaz/backend/internal/app"
+	"github.com/gluonfield/jaz/backend/internal/provider"
+	openaiprovider "github.com/gluonfield/jaz/backend/internal/provider/openai"
+	openrouterprovider "github.com/gluonfield/jaz/backend/internal/provider/openrouter"
 	"github.com/spf13/viper"
-	"github.com/wins/jaz/backend/internal/app"
-	"github.com/wins/jaz/backend/internal/provider"
-	openaiprovider "github.com/wins/jaz/backend/internal/provider/openai"
-	openrouterprovider "github.com/wins/jaz/backend/internal/provider/openrouter"
 )
 
 func TestApplyProviderBuildsModelProviderCatalog(t *testing.T) {

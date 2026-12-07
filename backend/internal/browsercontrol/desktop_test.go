@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gluonfield/jaz/backend/internal/desktopbridge"
 	"github.com/gorilla/websocket"
-	"github.com/wins/jaz/backend/internal/desktopbridge"
 )
 
 func desktopPeer(t *testing.T, backend *DesktopBackend, session string) *websocket.Conn {

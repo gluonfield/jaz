@@ -8,8 +8,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/wins/jaz/backend/internal/plugins/manifest"
-	"github.com/wins/jaz/backend/internal/templates/skillsprompt"
+	"github.com/gluonfield/jaz/backend/internal/plugins/manifest"
+	"github.com/gluonfield/jaz/backend/internal/templates/skillsprompt"
 )
 
 type Skill struct {

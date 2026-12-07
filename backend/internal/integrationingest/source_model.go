@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/sourcequeue"
-	"github.com/wins/jaz/backend/pkg/integrations"
+	"github.com/gluonfield/jaz/backend/internal/sourcequeue"
+	"github.com/gluonfield/jaz/backend/pkg/integrations"
 )
 
 func sourceFromTarget(target integrations.SourceTarget, pendingAt time.Time) sourcequeue.Source {

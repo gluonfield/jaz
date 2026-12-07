@@ -6,8 +6,8 @@ import (
 	"net/http"
 	"strings"
 
-	googleconnector "github.com/wins/jaz/backend/internal/connectors/google"
-	integrationoauth "github.com/wins/jaz/backend/pkg/integrations/oauth"
+	googleconnector "github.com/gluonfield/jaz/backend/internal/connectors/google"
+	integrationoauth "github.com/gluonfield/jaz/backend/pkg/integrations/oauth"
 	"golang.org/x/oauth2"
 )
 

@@ -4,10 +4,10 @@ import (
 	"context"
 
 	"github.com/charmbracelet/log"
-	"github.com/wins/jaz/backend/internal/sessionevents"
-	"github.com/wins/jaz/backend/internal/sessionlock"
-	"github.com/wins/jaz/backend/internal/sessionrecovery"
-	"github.com/wins/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/sessionevents"
+	"github.com/gluonfield/jaz/backend/internal/sessionlock"
+	"github.com/gluonfield/jaz/backend/internal/sessionrecovery"
+	"github.com/gluonfield/jaz/backend/internal/storage"
 	"go.uber.org/fx"
 )
 

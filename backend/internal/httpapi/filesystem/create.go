@@ -9,7 +9,7 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/wins/jaz/backend/internal/httpapi"
+	"github.com/gluonfield/jaz/backend/internal/httpapi"
 )
 
 func CreateDirectory(w http.ResponseWriter, r *http.Request) {

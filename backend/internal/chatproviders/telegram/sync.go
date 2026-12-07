@@ -6,8 +6,8 @@ import (
 	"os"
 	"time"
 
+	"github.com/gluonfield/jaz/backend/pkg/integrations"
 	"github.com/gotd/td/tg"
-	"github.com/wins/jaz/backend/pkg/integrations"
 )
 
 const telegramSyncCursorKind = "telegram.sync"

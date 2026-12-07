@@ -3,7 +3,7 @@ package sqlite
 import (
 	"testing"
 
-	"github.com/wins/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
 // Every block type the app stores must pass the codec allowlist. A type added

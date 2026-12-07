@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/musecli"
-	"github.com/wins/jaz/backend/internal/processenv"
+	"github.com/gluonfield/jaz/backend/internal/musecli"
+	"github.com/gluonfield/jaz/backend/internal/processenv"
 )
 
 func prepareMuseEnv(root string, env map[string]string) {

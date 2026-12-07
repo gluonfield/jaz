@@ -1,8 +1,8 @@
 package bots
 
 import (
-	"github.com/wins/jaz/backend/internal/sessionevents"
-	"github.com/wins/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/sessionevents"
+	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
 // ChangedBots includes a worker's owner and the room a group member works in.

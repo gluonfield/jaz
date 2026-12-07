@@ -1,6 +1,6 @@
 package acp
 
-import "github.com/wins/jaz/backend/internal/sessionevents"
+import "github.com/gluonfield/jaz/backend/internal/sessionevents"
 
 type ThreadSnapshot struct {
 	ThreadID      string                        `json:"threadId"`

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"text/template"
 
-	"github.com/wins/jaz/backend/internal/connections"
+	"github.com/gluonfield/jaz/backend/internal/connections"
 )
 
 //go:embed *.tmpl

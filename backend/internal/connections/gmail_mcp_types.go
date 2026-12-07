@@ -1,8 +1,8 @@
 package connections
 
 import (
-	gmailconnector "github.com/wins/jaz/backend/internal/connectors/gmail"
-	"github.com/wins/jaz/backend/pkg/integrations"
+	gmailconnector "github.com/gluonfield/jaz/backend/internal/connectors/gmail"
+	"github.com/gluonfield/jaz/backend/pkg/integrations"
 )
 
 type GmailProfileInput struct {

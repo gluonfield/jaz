@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"net/http"
 
-	gmailconnector "github.com/wins/jaz/backend/internal/connectors/gmail"
-	googleconnector "github.com/wins/jaz/backend/internal/connectors/google"
+	gmailconnector "github.com/gluonfield/jaz/backend/internal/connectors/gmail"
+	googleconnector "github.com/gluonfield/jaz/backend/internal/connectors/google"
 )
 
 func newGmailOAuthProvider(config googleconnector.OAuthClientConfig) oauthProvider {

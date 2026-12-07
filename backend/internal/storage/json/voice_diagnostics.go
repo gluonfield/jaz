@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
 func (s *Store) SaveVoiceDiagnostics(sessionID string, records ...storage.VoiceDiagnostic) error {

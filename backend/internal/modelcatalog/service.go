@@ -7,7 +7,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/wins/jaz/backend/internal/provider"
+	"github.com/gluonfield/jaz/backend/internal/provider"
 )
 
 const codexOpenAIAPIKeyProvider = "openai-api-key"

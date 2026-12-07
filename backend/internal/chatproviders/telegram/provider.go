@@ -8,8 +8,8 @@ import (
 	"sync"
 	"time"
 
-	telegramconnector "github.com/wins/jaz/backend/internal/connectors/telegram"
-	"github.com/wins/jaz/backend/pkg/integrations"
+	telegramconnector "github.com/gluonfield/jaz/backend/internal/connectors/telegram"
+	"github.com/gluonfield/jaz/backend/pkg/integrations"
 )
 
 type Config struct {

@@ -4,8 +4,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/wins/jaz/backend/internal/storage"
-	jsonstore "github.com/wins/jaz/backend/internal/storage/json"
+	"github.com/gluonfield/jaz/backend/internal/storage"
+	jsonstore "github.com/gluonfield/jaz/backend/internal/storage/json"
 )
 
 // An agent that queues prompts takes one in when it answers the prompt before

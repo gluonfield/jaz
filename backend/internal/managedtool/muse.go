@@ -11,8 +11,8 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/wins/jaz/backend/internal/musecli"
-	"github.com/wins/jaz/backend/internal/subprocess"
+	"github.com/gluonfield/jaz/backend/internal/musecli"
+	"github.com/gluonfield/jaz/backend/internal/subprocess"
 )
 
 func (m *Manager) museStatus(platform string, overrides map[string]string) Status {

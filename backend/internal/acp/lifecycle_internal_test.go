@@ -7,7 +7,7 @@ import (
 
 	"github.com/charmbracelet/log"
 	"github.com/gluonfield/acp-transport/jsonrpc"
-	jsonstore "github.com/wins/jaz/backend/internal/storage/json"
+	jsonstore "github.com/gluonfield/jaz/backend/internal/storage/json"
 )
 
 func TestWaitServeErrRecordsSynchronousTransportClosure(t *testing.T) {

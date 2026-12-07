@@ -6,9 +6,9 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/wins/jaz/backend/internal/httpapi"
-	"github.com/wins/jaz/backend/internal/storage"
-	vaultcore "github.com/wins/jaz/backend/internal/vault"
+	"github.com/gluonfield/jaz/backend/internal/httpapi"
+	"github.com/gluonfield/jaz/backend/internal/storage"
+	vaultcore "github.com/gluonfield/jaz/backend/internal/vault"
 )
 
 const maxVaultBodyBytes int64 = 1 << 20

@@ -47,7 +47,7 @@ function telegramBackendLDFlags(requireBundle: boolean): string[] {
   }
   if (!id) return []
   return [
-    `-X github.com/wins/jaz/backend/internal/connectors/telegram.bundledClientID=${id}`,
-    `-X github.com/wins/jaz/backend/internal/connectors/telegram.bundledClientHash=${hash}`,
+    `-X github.com/gluonfield/jaz/backend/internal/connectors/telegram.bundledClientID=${id}`,
+    `-X github.com/gluonfield/jaz/backend/internal/connectors/telegram.bundledClientHash=${hash}`,
   ]
 }

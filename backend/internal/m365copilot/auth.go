@@ -14,8 +14,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/wins/jaz/backend/internal/oauthbroker"
-	integrationoauth "github.com/wins/jaz/backend/pkg/integrations/oauth"
+	"github.com/gluonfield/jaz/backend/internal/oauthbroker"
+	integrationoauth "github.com/gluonfield/jaz/backend/pkg/integrations/oauth"
 	"golang.org/x/oauth2"
 )
 

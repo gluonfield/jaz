@@ -9,12 +9,12 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/wins/jaz/backend/internal/acp"
-	"github.com/wins/jaz/backend/internal/acpadapter"
-	"github.com/wins/jaz/backend/internal/managedtool"
-	"github.com/wins/jaz/backend/internal/onboardingstate"
-	agentsettings "github.com/wins/jaz/backend/internal/settings"
-	"github.com/wins/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/acp"
+	"github.com/gluonfield/jaz/backend/internal/acpadapter"
+	"github.com/gluonfield/jaz/backend/internal/managedtool"
+	"github.com/gluonfield/jaz/backend/internal/onboardingstate"
+	agentsettings "github.com/gluonfield/jaz/backend/internal/settings"
+	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
 type onboardingResponse struct {

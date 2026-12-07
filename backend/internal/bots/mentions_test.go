@@ -4,7 +4,7 @@ import (
 	"cmp"
 	"testing"
 
-	"github.com/wins/jaz/backend/internal/sessionevents"
+	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 )
 
 func TestGroupMentionsLinkToTheirBot(t *testing.T) {
