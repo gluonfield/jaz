@@ -101,7 +101,7 @@ func updateCommitment(ctx context.Context, q *botdb.Queries, commitment storage.
 		return err
 	}
 	for _, motion := range motions {
-		if err := botcommitment.CheckWork(commitment.Status, motion.Moving != 0, motion.Blocked != 0); err != nil {
+		if err := botcommitment.CheckWork(next.Status, motion.Moving != 0, motion.Blocked != 0); err != nil {
 			return err
 		}
 	}

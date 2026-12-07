@@ -509,6 +509,20 @@ func TestTaskDependenciesBlockExecutionAndRejectCyclesOrOtherBots(t *testing.T) 
 	if err := store.UpdateCommitment(loaded); err == nil {
 		t.Fatal("an active task was reset to pending")
 	}
+
+	// Simulate a persisted pending task with a running worker. A partial edit
+	// still has to validate the status it will preserve.
+	if _, err := store.db.Exec("UPDATE bot_commitments SET status = ? WHERE id = ?", storage.CommitmentPending, dependent.ID); err != nil {
+		t.Fatal(err)
+	}
+	patch := storage.Commitment{ID: dependent.ID, BotID: bot.ID, Note: "Check supplier quotes"}
+	if err := store.UpdateCommitment(patch); err == nil {
+		t.Fatal("a partial edit preserved pending status while a worker was active")
+	}
+	after, err := store.LoadCommitment(dependent.ID)
+	if err != nil || after.Status != storage.CommitmentPending || !after.Moving || after.Note != loaded.Note {
+		t.Fatalf("failed partial edit was not rolled back: %+v, %v", after, err)
+	}
 }
 
 func TestTaskQuestionSurvivesHistoryReplacementAndResumesExplicitly(t *testing.T) {

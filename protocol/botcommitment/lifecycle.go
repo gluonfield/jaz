@@ -22,6 +22,7 @@ var (
 	ErrStaged           = errors.New("this turn's answer delivers it")
 	ErrStopped          = errors.New("task is stopped; explicitly resume it with a justified message first")
 	errQuestionRequired = errors.New("waiting_for_user requires a delivered question")
+	errWaitingCheck     = errors.New("check_at is for active tasks; waiting_for_user waits for the user's answer")
 )
 
 // State holds the persisted lifecycle and retry state. Times are Unix milliseconds, with zero meaning unset.
@@ -45,6 +46,10 @@ func active(status string) bool {
 
 func editable(status string) bool {
 	return active(status) || status == WaitingForUser
+}
+
+func scheduledWhileWaiting(status string, checkAt *time.Time) bool {
+	return status == WaitingForUser && checkAt != nil
 }
 
 func IsOpen(status string) bool {
@@ -105,8 +110,8 @@ func (s State) Plan(change Change) (Action, error) {
 		return 0, fmt.Errorf("invalid task status %q", status)
 	case s.Status == WaitingForUser && status != WaitingForUser && !s.answered(change.AnsweredQuestion):
 		return 0, errors.New("resuming requires answered_question matching the current question and a new user reply")
-	case status == WaitingForUser && change.CheckAt != nil:
-		return 0, errors.New("check_at is for active tasks; waiting_for_user waits for the user's answer")
+	case scheduledWhileWaiting(status, change.CheckAt):
+		return 0, errWaitingCheck
 	case status == WaitingForUser && change.Message != "":
 		return Ask, nil
 	case change.Message != "":
@@ -122,6 +127,7 @@ func (s State) answered(seq int64) bool {
 
 // Edit revalidates the intended update against the current stored state.
 func (s State) Edit(status string, questionSeq int64, checkAt *time.Time) (State, error) {
+	nextStatus := cmp.Or(status, s.Status)
 	switch {
 	case status == Stopped:
 		return State{}, ErrStopped
@@ -135,6 +141,8 @@ func (s State) Edit(status string, questionSeq int64, checkAt *time.Time) (State
 		return State{}, ErrNotOpen
 	case active(status) && s.Status == WaitingForUser && !s.answered(questionSeq):
 		return State{}, ErrNotOpen
+	case scheduledWhileWaiting(nextStatus, checkAt):
+		return State{}, errWaitingCheck
 	}
 	if active(status) {
 		if s.Status == WaitingForUser {
@@ -144,7 +152,7 @@ func (s State) Edit(status string, questionSeq int64, checkAt *time.Time) (State
 		s.QuestionSeq = 0
 		s.ReplySeq = 0
 	}
-	s.Status = cmp.Or(status, s.Status)
+	s.Status = nextStatus
 	if checkAt != nil {
 		s.CheckAtMS = 0
 		if !checkAt.IsZero() {

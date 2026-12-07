@@ -83,6 +83,28 @@ func TestQuestionWaitRequiresCurrentDeliveryAndFreshReply(t *testing.T) {
 	}
 }
 
+func TestEditRejectsScheduledCheckAfterTaskStartsWaiting(t *testing.T) {
+	check := time.UnixMilli(1_000_000)
+	active := task.State{Status: task.InProgress}
+	change := task.Change{ID: 1, CheckAt: &check}
+	if action, err := active.Plan(change); err != nil || action != task.Edit {
+		t.Fatalf("plan active check = %v, %v", action, err)
+	}
+	waiting, err := active.Ask(7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, want := waiting.Plan(change)
+	if want == nil {
+		t.Fatal("plan accepted a check while waiting for the user")
+	}
+	for _, status := range []string{"", task.WaitingForUser} {
+		if next, err := waiting.Edit(status, waiting.QuestionSeq, change.CheckAt); !errors.Is(err, want) {
+			t.Errorf("edit with status %q = %+v, %v; want %v", status, next, err, want)
+		}
+	}
+}
+
 func TestStopAndResumeClearOldStateAndRefuseLiveWork(t *testing.T) {
 	activity := task.Activity{Status: task.WaitingForUser, LiveWorker: true}
 	if _, err := activity.Transition(task.Stopped); !errors.Is(err, task.ErrWorking) {
