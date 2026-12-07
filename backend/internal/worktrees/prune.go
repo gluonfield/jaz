@@ -34,11 +34,22 @@ type directory struct {
 }
 
 func (p Pruner) Prune(ctx context.Context) error {
+	return p.prune(ctx, "")
+}
+
+func (p Pruner) PruneThread(ctx context.Context, owner string) error {
+	return p.prune(ctx, owner)
+}
+
+func (p Pruner) prune(ctx context.Context, owner string) error {
 	groups, err := managedDirectories(p.Store, p.Workspace)
 	if err != nil {
 		return err
 	}
 	for _, item := range groups {
+		if owner != "" && (item.owner == nil || item.owner.ID != owner) {
+			continue
+		}
 		if err := ctx.Err(); err != nil {
 			return err
 		}
@@ -49,7 +60,12 @@ func (p Pruner) Prune(ctx context.Context) error {
 			continue
 		}
 		if !slices.ContainsFunc(item.sessions, retained) {
-			p.remove(ctx, item)
+			if err := p.remove(ctx, item); err != nil {
+				if owner != "" {
+					return err
+				}
+				p.Log.Warn("remove worktree failed", "path", item.worktree.Cwd, "error", err)
+			}
 		}
 	}
 	return nil
@@ -82,10 +98,10 @@ func managedDirectories(store sessionReader, workspace string) (map[string]*dire
 func retained(session storage.Session) bool {
 	return !session.Archived || session.Pinned || session.Status == storage.StatusRunning ||
 		session.Turn != nil || len(session.QueuedMessages) != 0 ||
-		session.PendingSteer != nil || (session.SourceType != "" && session.SourceType != storage.SourceBotWorker)
+		session.PendingSteer != nil || (session.SourceType != "" && session.SourceType != storage.SourceBotWorker && session.SourceType != storage.SourceSwarmWorker)
 }
 
-func (p Pruner) remove(ctx context.Context, item *directory) {
+func (p Pruner) remove(ctx context.Context, item *directory) error {
 	ids := make([]string, 0, len(item.sessions))
 	for _, session := range item.sessions {
 		ids = append(ids, session.ID)
@@ -120,13 +136,8 @@ func (p Pruner) remove(ctx context.Context, item *directory) {
 		p.Log.Info("removed worktree", "session", owner.ID, "path", worktree.Cwd)
 		return nil
 	}
-	var err error
 	if p.Runtime == nil {
-		err = remove()
-	} else {
-		err = p.Runtime.WithStoppedSessions(ids, remove)
+		return remove()
 	}
-	if err != nil {
-		p.Log.Warn("remove worktree failed", "path", item.worktree.Cwd, "error", err)
-	}
+	return p.Runtime.WithStoppedSessions(ids, remove)
 }

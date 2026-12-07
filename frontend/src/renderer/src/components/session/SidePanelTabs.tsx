@@ -1,4 +1,4 @@
-import { AppWindow, Box, Copy, PencilRuler, FileSpreadsheet, FileText, FileType, FolderGit2, Globe, LayoutDashboard, MessageCirclePlus, Plus, RotateCw, Terminal, X, type LucideIcon } from 'lucide-react'
+import { AppWindow, Box, Copy, PencilRuler, Network, FileSpreadsheet, FileText, FileType, FolderGit2, Globe, LayoutDashboard, MessageCirclePlus, Plus, RotateCw, Terminal, X, type LucideIcon } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { motion, Reorder } from 'motion/react'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
@@ -28,7 +28,7 @@ const MENU_TYPES = {
   diff: { label: 'Code diff', icon: FolderGit2 },
 }
 
-const TAB_TYPES = { ...MENU_TYPES, canvas: { label: 'Canvas', icon: PencilRuler }, artifact: { label: 'Artifact', icon: AppWindow }, 'published-app': { label: 'App', icon: AppWindow }, environment: { label: 'Cloud environment', icon: Box } }
+const TAB_TYPES = { ...MENU_TYPES, swarm: { label: 'Swarm', icon: Network }, canvas: { label: 'Canvas', icon: PencilRuler }, artifact: { label: 'Artifact', icon: AppWindow }, 'published-app': { label: 'App', icon: AppWindow }, environment: { label: 'Cloud environment', icon: Box } }
 const RECENT_APPS = 5
 
 function KindIcon({ kind, path = '' }: { kind: keyof typeof TAB_TYPES; path?: string }) {

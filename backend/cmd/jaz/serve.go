@@ -30,6 +30,7 @@ import (
 	boardsapi "github.com/gluonfield/jaz/backend/internal/httpapi/boards"
 	botsapi "github.com/gluonfield/jaz/backend/internal/httpapi/bots"
 	hooksapi "github.com/gluonfield/jaz/backend/internal/httpapi/hooks"
+	swarmapi "github.com/gluonfield/jaz/backend/internal/httpapi/swarm"
 	"github.com/gluonfield/jaz/backend/internal/instructions"
 	"github.com/gluonfield/jaz/backend/internal/integrationingest"
 	"github.com/gluonfield/jaz/backend/internal/jaztools"
@@ -51,6 +52,7 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/sessionlock"
 	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
+	"github.com/gluonfield/jaz/backend/internal/swarm"
 	"github.com/gluonfield/jaz/backend/internal/terminal"
 	"github.com/gluonfield/jaz/backend/internal/threads"
 	exectool "github.com/gluonfield/jaz/backend/internal/tools/exec"
@@ -133,6 +135,9 @@ func serveOptions(args []string) []fx.Option {
 			sessionlock.New,
 			sessionevents.New,
 			app.NewThreadService,
+			app.NewSwarmRuntime,
+			fx.Annotate(swarm.New, fx.From(new(*sqlitestore.Store), new(*sqlitestore.Store))),
+			swarmapi.NewHandler,
 			app.NewBoardService,
 			app.NewBoardSessionPublisher,
 			app.NewToolRegistry,
@@ -287,6 +292,8 @@ func startServer(
 	appsService *appscore.Service,
 	terminals *terminal.Manager,
 	threadService *threads.Service,
+	swarmService *swarm.Service,
+	swarmHandler *swarmapi.Handler,
 	runtimeAuthKey app.RuntimeAuthKey,
 	routes server.Routes,
 	threadRoutes server.ThreadRoutes,
@@ -383,6 +390,8 @@ func startServer(
 	handler.RoutineOwner = botService.RoutineOwner
 	recordObservers.Add(loopService.HandleIncoming)
 	jazTools.SetThreads(threadService)
+	jazTools.SetSwarm(swarmService, manager)
+	handler.ThreadRoutes = append(handler.ThreadRoutes, app.SwarmRoutes(swarmHandler)...)
 	jazTools.SetProjects(&projects.MCPTools{Projects: localProjects, Sessions: store, Cloud: cloud})
 	jazTools.SetAgents(manager)
 	handler.Loops = loopService
@@ -517,6 +526,7 @@ func startServer(
 		defer close(recovered)
 		return errors.Join(handler.ResumeQueuedTurns(), botService.WatchAll())
 	})
+	app.StartSwarm(lc, swarmService, handler.NotifyQueuedThread)
 	return nil
 }
 

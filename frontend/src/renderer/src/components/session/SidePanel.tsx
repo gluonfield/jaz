@@ -20,6 +20,7 @@ import { OverviewPanel } from '@/components/session/OverviewPanel'
 import { SideChatPanel } from '@/components/session/SideChatPanel'
 import { TerminalPanel } from '@/components/session/TerminalPanel'
 import { SidePanelControl } from '@/components/session/SidePanelControl'
+import { SwarmOverviewPanel } from '@/components/session/SwarmOverviewPanel'
 import { SidePanelTabs } from '@/components/session/SidePanelTabs'
 import type { CanvasTarget } from '@/lib/sidePanelTabs'
 import { useIsMobile } from '@/lib/hooks/useIsMobile'
@@ -139,6 +140,8 @@ export function SidePanel({
                 <PublishedAppPanel appId={tab.app.id} />
               ) : tab.kind === 'environment' ? (
                 <EnvironmentEditor environmentId={tab.environmentId} agentWorking={working} />
+              ) : tab.kind === 'swarm' ? (
+                <SwarmOverviewPanel key={session.id} threadId={session.id} visible={visible} />
               ) : tab.kind === 'view' ? (
                 <ViewPanel sessionId={session.id} cloudRunId={cloudRunId} view={tab.view} visible={visible} working={working} asking={asking} onOpenFile={panel.openFile} onOpenView={panel.openView} />
               ) : (

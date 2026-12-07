@@ -252,3 +252,13 @@ sql:
         emit_interface: true
         emit_empty_slices: true
         omit_unused_structs: true
+  - engine: "sqlite"
+    schema: "internal/storage/sqlite/migrations"
+    queries: "internal/storage/sqlite/queries/swarm"
+    gen:
+      go:
+        package: "swarm"
+        out: "internal/storage/sqlite/generated/swarm"
+        sql_package: "database/sql"
+        emit_empty_slices: true
+        omit_unused_structs: true

@@ -33,8 +33,9 @@ const (
 )
 
 const (
-	SourceLoopRun = "loop_run"
-	SourceBot     = "bot"
+	SourceLoopRun     = "loop_run"
+	SourceSwarmWorker = "swarm_worker"
+	SourceBot         = "bot"
 	// SourceBotWorker tags a thread a bot started for background work; its
 	// source id is the bot.
 	SourceBotWorker = "bot_worker"

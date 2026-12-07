@@ -1,5 +1,6 @@
 import { type ReactNode, useMemo, useState } from 'react'
-import { PanelsTopLeft } from 'lucide-react'
+import { Network, PanelsTopLeft } from 'lucide-react'
+import { IconButton } from '@/components/ui/IconButton'
 import { Popover } from '@/components/ui/Popover'
 import { SidePanelControl } from '@/components/session/SidePanelControl'
 import type { useSidePanelState } from '@/components/session/SidePanelState'
@@ -13,7 +14,7 @@ import { useTitlebarActions, useTitlebarSlot } from '@/lib/titlebar'
 // An owner's titlebar identity, given whether the Overview panel is open and how to toggle it.
 export type TitlebarHeader = (details: { open: boolean; onToggle: () => void }) => ReactNode
 
-export function SessionTitlebar({ session, isMobile, panel, sideChatAvailable, header, overviewLabel, pluginViews }: {
+export function SessionTitlebar({ session, isMobile, panel, sideChatAvailable, header, overviewLabel, pluginViews, swarmAvailable }: {
   session: Session
   isMobile: boolean
   panel: ReturnType<typeof useSidePanelState>
@@ -21,6 +22,7 @@ export function SessionTitlebar({ session, isMobile, panel, sideChatAvailable, h
   header?: TitlebarHeader
   overviewLabel?: string
   pluginViews?: PluginView[]
+  swarmAvailable?: boolean
 }) {
   const { open, mode, tabs, activeTab, selectTab, reorderTabs, closeTab, addTab, openDiff, duplicateTab, toggleMode } = panel
   const activeId = activeTab?.id
@@ -42,9 +44,10 @@ export function SessionTitlebar({ session, isMobile, panel, sideChatAvailable, h
     const views = pluginViews?.length ? <Popover open={viewsOpen} onClose={() => setViewsOpen(false)} placement="below" align="end" trigger={
       <button type="button" aria-label="Plugin views" title="Plugin views" aria-expanded={viewsOpen} onClick={() => setViewsOpen((value) => !value)} className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-ink-2 hover:bg-surface hover:text-ink"><PanelsTopLeft size={14} /></button>
     }><div role="menu">{pluginViews.map((view) => <button key={`${view.reference}:${view.file}`} type="button" role="menuitem" className="block w-full rounded-lg px-3 py-2 text-left text-sm text-ink hover:bg-surface-2" onClick={() => { panel.openView({ kind: 'plugin-view', view }); setViewsOpen(false) }}>{view.title}</button>)}</div></Popover> : null
+    const swarm = swarmAvailable ? <IconButton size="sm" aria-label="Swarm overview" title="Swarm overview" aria-pressed={open && mode === 'tabs' && activeId === 'swarm'} onClick={() => addTab('swarm')}><Network size={15} /></IconButton> : null
     const control = <SidePanelControl open={open} mode={mode} overviewLabel={overviewLabel} onToggle={toggleMode} />
     if (!isMobile) {
-      return <div className="flex items-center gap-1">{views}{open ? null : control}</div>
+      return <div className="flex items-center gap-1">{views}{swarm}{open ? null : control}</div>
     }
     return (
       <div className="flex min-w-0 items-center gap-1" style={{ width: open && mode === 'tabs' ? '100%' : undefined }}>
@@ -59,10 +62,11 @@ export function SessionTitlebar({ session, isMobile, panel, sideChatAvailable, h
           onDuplicate={duplicateTab}
         /> : null}
         {views}
+        {swarm}
         {control}
       </div>
     )
-  }, [pluginViews, viewsOpen, panel.openView, open, mode, isMobile, tabs, activeId, sideChatAvailable, overviewLabel, selectTab, reorderTabs, closeTab, addTab, duplicateTab, toggleMode])
+  }, [pluginViews, swarmAvailable, viewsOpen, panel.openView, open, mode, isMobile, tabs, activeId, sideChatAvailable, overviewLabel, selectTab, reorderTabs, closeTab, addTab, duplicateTab, toggleMode])
   useTitlebarActions(actions)
   return null
 }

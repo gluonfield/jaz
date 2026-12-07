@@ -248,6 +248,10 @@ func writeQueueError(w http.ResponseWriter, err error) {
 	writeError(w, status, err)
 }
 
+func (s *Server) NotifyQueuedThread(sessionID string) {
+	s.drainQueueSoon(sessionID)
+}
+
 func (s *Server) drainQueueSoon(sessionID string) string {
 	if strings.TrimSpace(sessionID) == "" {
 		return ""
@@ -349,7 +353,7 @@ func (s *Server) runClaimedTurn(ctx context.Context, session storage.Session, pr
 			return
 		}
 		s.logger().Error("queued prompt start failed", "session", session.ID, "error", err)
-		if prompt.Output.LoopRun() != "" {
+		if prompt.Kind == storage.QueuedMessageKindSwarmWake || prompt.Output.LoopRun() != "" {
 			s.failClaimedTurn(session.ID, *prompt, err)
 			return
 		}

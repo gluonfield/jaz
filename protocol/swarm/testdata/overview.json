@@ -1,0 +1,57 @@
+{
+  "thread_id": "root",
+  "title": "Build",
+  "head_seq": 1,
+  "members": [
+    {
+      "thread_id": "root",
+      "name": "coordinator",
+      "agent": "codex",
+      "state": "working",
+      "last_read_seq": 0,
+      "last_nudged_seq": 0
+    },
+    {
+      "thread_id": "worker",
+      "name": "review",
+      "parent_id": "root",
+      "agent": "antigravity",
+      "model": "neon",
+      "state": "waiting",
+      "last_read_seq": 0,
+      "last_nudged_seq": 0,
+      "wait_since": "2026-12-07T18:00:00Z"
+    }
+  ],
+  "messages": [
+    {
+      "seq": 1,
+      "author": "coordinator",
+      "text": "@review take a look\nScreenshot: runs/result.png",
+      "at": "2026-12-07T18:00:00Z",
+      "mentions": [
+        "review"
+      ],
+      "screenshots": [
+        "runs/result.png"
+      ]
+    }
+  ],
+  "plan": {
+    "goal": {
+      "title": "Verify changes",
+      "line": "Review the render"
+    },
+    "groups": [
+      {
+        "title": "Review",
+        "tasks": [
+          {
+            "title": "Check screenshot",
+            "member": "review"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -63,6 +63,7 @@ func ServerConfig(url string) mcpconfig.Server {
 }
 
 type Service struct {
+	swarm            *swarmTools
 	Memory           *memoryservice.Service
 	browserSettings  storage.SettingsStorage
 	browserBackend   browsercontrol.Backend
@@ -126,6 +127,7 @@ type surfaceSlot struct {
 }
 
 type serverSlot struct {
+	swarmTools    bool
 	once          sync.Once
 	server        *mcp.Server
 	memoryTools   bool
@@ -281,6 +283,7 @@ func (s *Service) server(surface toolSurface) *mcp.Server {
 		slot.server = server
 		s.syncAgentToolsFor(slot, surface)
 		s.syncThreadToolsFor(slot, surface)
+		s.syncSwarmTools(slot, surface)
 		s.syncAppsToolsFor(slot, surface)
 		s.syncProjectToolsFor(slot, surface)
 		s.syncMemoryToolsFor(slot, surface)

@@ -10,7 +10,7 @@ export const isPanelPresentation = (view?: PresentationEvent): view is PanelPres
 export type CanvasTarget = { page: string; item?: string; navigationKey?: string }
 
 export type SidePanelTab =
-  | { id: string; kind: 'preview' | 'terminal' | 'side-chat' }
+  | { id: string; kind: 'preview' | 'terminal' | 'side-chat' | 'swarm' }
   | { id: string; kind: 'canvas'; target?: CanvasTarget }
   | { id: string; kind: 'diff'; repo?: string }
   | { id: string; kind: 'file'; file: FileReference | null }
@@ -26,7 +26,7 @@ export type SidePanelTab =
 export type PublishedAppRef = { id: string; title: string }
 type PublishedAppTab = Extract<SidePanelTab, { kind: 'published-app' }>
 export type ThreadContentTab = Extract<SidePanelTab, { kind: 'artifact' | 'canvas' | 'published-app' }>
-export type NewSidePanelTab = 'file' | 'side-chat' | 'preview' | 'terminal' | 'diff' | MCPEntrypoint | ThreadContentTab
+export type NewSidePanelTab = 'file' | 'side-chat' | 'swarm' | 'preview' | 'terminal' | 'diff' | MCPEntrypoint | ThreadContentTab
 export type SidePanelMode = 'tabs' | 'overview'
 export const OVERVIEW_PANEL_WIDTH = 300
 

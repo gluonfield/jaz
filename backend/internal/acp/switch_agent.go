@@ -19,6 +19,10 @@ import (
 // conversation while the Jaz transcript stays. An agent_switch event records
 // the move, so resuming knows a fresh native session is intended.
 func (m *Manager) SwitchAgent(ctx context.Context, sessionID, agent string) error {
+	return m.switchAgent(ctx, sessionID, SpawnRequest{ACPAgent: agent})
+}
+
+func (m *Manager) switchAgent(ctx context.Context, sessionID string, choice SpawnRequest) error {
 	defer m.resumeLocks.Lock(sessionID)()
 	if job, err := m.job(sessionID); err == nil && job.turnDone() != nil {
 		return errors.New("wait for the active turn before switching agent")
@@ -30,21 +34,20 @@ func (m *Manager) SwitchAgent(ctx context.Context, sessionID, agent string) erro
 	if session.Runtime != storage.RuntimeACP || session.RuntimeRef == nil {
 		return fmt.Errorf("session %s is not acp-backed", sessionID)
 	}
-	agent = CanonicalAgentName(agent)
-	if agent == CanonicalAgentName(session.RuntimeRef.Agent) {
+	agent := CanonicalAgentName(choice.ACPAgent)
+	if agent == CanonicalAgentName(session.RuntimeRef.Agent) && choice.Model == "" {
 		return nil
 	}
 	var profileID string
 	if session.RuntimeRef.CloudCredentialProfileID != "" {
 		profileID = "acp:" + agent
 	}
-	req, cfg, effort, err := m.spawnConfig(SpawnRequest{
-		CloudCredentialProfileID: profileID,
-		ACPAgent:                 agent,
-		SourceType:               session.SourceType,
-		ArtifactSurface:          session.RuntimeRef.ArtifactSurface,
-		MCPServerPolicy:          session.RuntimeRef.MCPServerPolicy,
-	})
+	choice.CloudCredentialProfileID = profileID
+	choice.ACPAgent = agent
+	choice.SourceType = session.SourceType
+	choice.ArtifactSurface = session.RuntimeRef.ArtifactSurface
+	choice.MCPServerPolicy = session.RuntimeRef.MCPServerPolicy
+	req, cfg, effort, err := m.spawnConfig(choice)
 	if err != nil {
 		return err
 	}
@@ -108,7 +111,7 @@ func (m *Manager) modelChoice(sessionID, model, effort string) (storage.Session,
 	if session.Runtime != storage.RuntimeACP || session.RuntimeRef == nil {
 		return storage.Session{}, AgentConfig{}, "", false, fmt.Errorf("session %s is not acp-backed", sessionID)
 	}
-	_, cfg, effort, err := m.spawnConfig(SpawnRequest{ACPAgent: session.RuntimeRef.Agent, Model: model, ReasoningEffort: effort, CloudCredentialProfileID: session.RuntimeRef.CloudCredentialProfileID})
+	_, cfg, effort, err := m.spawnConfig(SpawnRequest{ACPAgent: session.RuntimeRef.Agent, Model: model, ModelProvider: requestedModelProvider(session.RuntimeRef.Agent, session.ModelProvider), ReasoningEffort: effort, CloudCredentialProfileID: session.RuntimeRef.CloudCredentialProfileID})
 	job, _ := m.job(sessionID)
 	return session, cfg, effort, session.RuntimeRef.SessionID != "" || job != nil, err
 }

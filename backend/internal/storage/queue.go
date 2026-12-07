@@ -69,9 +69,10 @@ func (message QueuedMessage) Turn(at time.Time) *Turn {
 type QueuedMessageKind string
 
 const (
-	QueuedMessageKindPublic   QueuedMessageKind = ""
-	QueuedMessageKindInternal QueuedMessageKind = "internal"
-	QueuedMessageKindTaskWake QueuedMessageKind = "task_wake"
+	QueuedMessageKindPublic    QueuedMessageKind = ""
+	QueuedMessageKindInternal  QueuedMessageKind = "internal"
+	QueuedMessageKindTaskWake  QueuedMessageKind = "task_wake"
+	QueuedMessageKindSwarmWake QueuedMessageKind = "swarm_wake"
 )
 
 type QueuedAction string
@@ -197,7 +198,7 @@ func PublicQueuedMessages(messages []QueuedMessage) []QueuedMessage {
 }
 
 func (message QueuedMessage) IsInternal() bool {
-	return message.Kind == QueuedMessageKindInternal || message.Kind == QueuedMessageKindTaskWake
+	return normalizeQueuedMessageKind(message.Kind) != QueuedMessageKindPublic
 }
 
 func (message QueuedMessage) IsAction() bool {
@@ -219,7 +220,7 @@ func (message QueuedMessage) AsPublic() QueuedMessage {
 
 func normalizeQueuedMessageKind(kind QueuedMessageKind) QueuedMessageKind {
 	switch kind {
-	case QueuedMessageKindInternal, QueuedMessageKindTaskWake:
+	case QueuedMessageKindInternal, QueuedMessageKindTaskWake, QueuedMessageKindSwarmWake:
 		return kind
 	default:
 		return QueuedMessageKindPublic

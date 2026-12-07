@@ -1290,6 +1290,16 @@
         "type": "object",
         "x-jaz-generated": true
       },
+      "MemberState": {
+        "enum": [
+          "waiting",
+          "working",
+          "stopped",
+          "killed"
+        ],
+        "type": "string",
+        "x-jaz-generated": true
+      },
       "Message": {
         "type": "object",
         "required": [
@@ -2484,6 +2494,215 @@
           }
         }
       },
+      "Swarm": {
+        "properties": {
+          "head_seq": {
+            "type": "integer"
+          },
+          "thread_id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "thread_id",
+          "title",
+          "head_seq"
+        ],
+        "type": "object",
+        "x-jaz-generated": true
+      },
+      "SwarmGoal": {
+        "properties": {
+          "line": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "type": "object",
+        "x-jaz-generated": true
+      },
+      "SwarmGroup": {
+        "properties": {
+          "tasks": {
+            "items": {
+              "$ref": "#/components/schemas/SwarmTask"
+            },
+            "type": "array"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "tasks"
+        ],
+        "type": "object",
+        "x-jaz-generated": true
+      },
+      "SwarmMember": {
+        "properties": {
+          "agent": {
+            "type": "string"
+          },
+          "last_nudged_seq": {
+            "type": "integer"
+          },
+          "last_read_seq": {
+            "type": "integer"
+          },
+          "model": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "parent_id": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/MemberState"
+          },
+          "thread_id": {
+            "type": "string"
+          },
+          "wait_since": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "thread_id",
+          "name",
+          "agent",
+          "state",
+          "last_read_seq",
+          "last_nudged_seq"
+        ],
+        "type": "object",
+        "x-jaz-generated": true
+      },
+      "SwarmMessage": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "author": {
+            "type": "string"
+          },
+          "mentions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "screenshots": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "seq": {
+            "type": "integer"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "seq",
+          "author",
+          "text",
+          "at"
+        ],
+        "type": "object",
+        "x-jaz-generated": true
+      },
+      "SwarmOverview": {
+        "properties": {
+          "head_seq": {
+            "type": "integer"
+          },
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/SwarmMember"
+            },
+            "type": "array"
+          },
+          "messages": {
+            "items": {
+              "$ref": "#/components/schemas/SwarmMessage"
+            },
+            "type": "array"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/SwarmPlan"
+          },
+          "thread_id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "members",
+          "messages",
+          "thread_id",
+          "title",
+          "head_seq"
+        ],
+        "type": "object",
+        "x-jaz-generated": true
+      },
+      "SwarmPlan": {
+        "properties": {
+          "done": {
+            "type": "boolean"
+          },
+          "goal": {
+            "$ref": "#/components/schemas/SwarmGoal"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/SwarmGroup"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "goal"
+        ],
+        "type": "object",
+        "x-jaz-generated": true
+      },
+      "SwarmTask": {
+        "properties": {
+          "done": {
+            "type": "boolean"
+          },
+          "member": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "type": "object",
+        "x-jaz-generated": true
+      },
       "TaskChange": {
         "properties": {
           "ids": {
@@ -3045,7 +3264,7 @@
       ],
       "get": {
         "operationId": "streamThreadEvents",
-        "description": "Request format=session for projected events. Each SSE id is a sequence\nnumber and event is the projected type. JSON in data matches SessionEvent.\nReconnect after the highest sequence applied, or start from the latest\nhistory page's replay_cursor. If both cursors are sent, use the higher\nvalue. Set once=1 for finite replay. A message_reactions_updated event\nincludes message_id and current reactions for the signed-in viewer.\n",
+        "description": "Request format=session for projected events. Each SSE id is a sequence\nnumber and event is the projected type. JSON in data matches SessionEvent.\nReconnect after the highest sequence applied, or start from the latest\nhistory page's replay_cursor. If both cursors are sent, use the higher\nvalue. Set once=1 for finite replay. A message_reactions_updated event\nincludes message_id and current reactions for the signed-in viewer.\nLocal swarm_updated events signal that the swarm snapshot changed. They are live-only. Fetch the snapshot when connecting or reconnecting.\n",
         "parameters": [
           {
             "name": "after_seq",
@@ -3099,6 +3318,77 @@
           },
           "default": {
             "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/threads/{id}/swarm": {
+      "get": {
+        "operationId": "getThreadSwarm",
+        "parameters": [
+          {
+            "name": "before_seq",
+            "in": "query",
+            "description": "Return board messages strictly before this sequence.",
+            "schema": {
+              "$ref": "#/components/schemas/Sequence"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Swarm roster, plan and recent board messages.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SwarmOverview"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Swarm not found."
+          }
+        }
+      },
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ThreadID"
+        }
+      ]
+    },
+    "/v1/threads/{id}/swarm/screenshots/{seq}/{index}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ThreadID"
+        },
+        {
+          "name": "seq",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        {
+          "name": "index",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      ],
+      "get": {
+        "operationId": "getThreadSwarmScreenshot",
+        "responses": {
+          "200": {
+            "description": "Image captured with the board post."
+          },
+          "404": {
+            "description": "Screenshot not found."
           }
         }
       }

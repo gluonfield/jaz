@@ -1,0 +1,255 @@
+package swarm
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/threads"
+	wire "github.com/gluonfield/jaz/protocol/swarm"
+)
+
+type AddInput struct {
+	Name      string   `json:"name,omitempty"`
+	Brief     string   `json:"brief,omitempty"`
+	Workspace string   `json:"workspace,omitempty"`
+	Fork      string   `json:"fork,omitempty"`
+	Tasks     []string `json:"tasks,omitempty"`
+	N         int      `json:"n,omitempty"`
+	ModelChoice
+}
+
+func (s *Service) Add(ctx context.Context, thread string, input AddInput) ([]wire.SwarmMember, error) {
+	input.Name = strings.ToLower(strings.TrimSpace(input.Name))
+	input.Brief = strings.TrimSpace(input.Brief)
+	input.Workspace = strings.TrimSpace(input.Workspace)
+	input.Fork = strings.ToLower(strings.TrimSpace(input.Fork))
+	briefs, err := assignments(input)
+	if err != nil {
+		return nil, err
+	}
+	root, err := s.root(ctx, thread, true)
+	if err != nil {
+		return nil, err
+	}
+	defer s.locks.Lock(root)()
+	board, err := s.store.SwarmBoard(ctx, root)
+	if err != nil && !errors.Is(err, storage.ErrSwarmNotFound) {
+		return nil, err
+	}
+	if err == nil {
+		if _, err := findMember(board, thread); err != nil {
+			return nil, err
+		}
+	}
+	names := make([]string, len(briefs))
+	for i := range briefs {
+		name := input.Name
+		if len(briefs) > 1 {
+			name += "-" + strconv.Itoa(i+1)
+		}
+		if !wire.ValidName(name) || slices.ContainsFunc(board.Members, func(member wire.SwarmMember) bool { return member.Name == name }) {
+			return nil, fmt.Errorf("worker name %q is unavailable", name)
+		}
+		names[i] = name
+	}
+	caller, err := s.sessions.LoadSession(thread)
+	if err != nil {
+		return nil, err
+	}
+	seed, err := s.forkContext(ctx, board, root, input.Fork)
+	if err != nil {
+		return nil, err
+	}
+
+	members := make([]wire.SwarmMember, 0, len(names))
+	managed := input.Workspace == "share" || input.Workspace == "branch"
+	rollback := func(cause error) ([]wire.SwarmMember, error) {
+		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+		defer cancel()
+		for _, member := range members {
+			cause = errors.Join(cause, s.runtime.DiscardWorker(cleanup, member.ThreadID, managed))
+		}
+		return nil, cause
+	}
+	for _, name := range names {
+		session, err := s.runtime.CreateWorker(ctx, caller, Worker{Name: name, Workspace: input.Workspace, ModelChoice: input.ModelChoice})
+		if err != nil {
+			return rollback(err)
+		}
+		members = append(members, wire.SwarmMember{
+			ThreadID: session.ID, Name: name, ParentID: thread, Agent: session.RuntimeRef.Agent, Model: session.Model, State: wire.Working,
+		})
+	}
+	err = s.update(ctx, root, thread, true, func(board *storage.SwarmBoard, actor *wire.SwarmMember, now time.Time) (storage.SwarmUpdate, error) {
+		author := actor.Name
+		var changes storage.SwarmUpdate
+		head := board.HeadSeq
+		for i, member := range members {
+			member.LastReadSeq = head
+			board.Members = append(board.Members, member)
+			board.ManagedCheckouts[member.ThreadID] = managed
+			message := board.Address(author, member.Name, briefs[i], now)
+			member.LastNudgedSeq = message.Seq
+			member.PendingSeq = message.Seq
+			board.Members[len(board.Members)-1].Cursor = member.Cursor
+			members[i] = member
+			changes.Messages = append(changes.Messages, message)
+			changes.Wakes = append(changes.Wakes, storage.SwarmWake{ThreadID: member.ThreadID, Prompt: wakePrompt(member, message.Seq) + "\n\nAssignment:\n" + briefs[i] + seed})
+		}
+		board.Progress(now)
+		return changes, nil
+	})
+	if err != nil {
+		return rollback(err)
+	}
+	return members, nil
+}
+
+func assignments(in AddInput) ([]string, error) {
+	switch in.Workspace {
+	case "", "inherit", "share", "branch":
+	default:
+		return nil, errors.New("workspace must be inherit, share or branch")
+	}
+	if !wire.ValidName(in.Name) || in.Name == Coordinator || in.Name == watchdogName {
+		return nil, errors.New("use a worker name of up to 48 letters, digits, hyphens or underscores")
+	}
+	if in.N < 0 || in.N > 16 || len(in.Tasks) > 16 || (in.N != 0 && len(in.Tasks) > 0) {
+		return nil, errors.New("provide either tasks or n for up to 16 workers")
+	}
+	briefs := make([]string, max(1, in.N, len(in.Tasks)))
+	for i := range briefs {
+		brief := in.Brief
+		switch {
+		case len(in.Tasks) > 0:
+			task := strings.TrimSpace(in.Tasks[i])
+			if task == "" {
+				return nil, errors.New("task slices must be nonempty")
+			}
+			brief = strings.TrimSpace(brief + "\n\nTask slice: " + task)
+		case in.N > 1:
+			if brief == "" {
+				return nil, errors.New("brief is required for n workers")
+			}
+			brief += fmt.Sprintf("\n\nShard %d of %d. For an ordered list, take zero-based item indices where index %% %d = %d.", i+1, in.N, in.N, i)
+		}
+		if brief == "" || len(brief) > maxPost {
+			return nil, errors.New("each assignment must be 1–32768 bytes")
+		}
+		briefs[i] = brief
+	}
+	return briefs, nil
+}
+
+func (s *Service) forkContext(ctx context.Context, board storage.SwarmBoard, root, name string) (string, error) {
+	if name == "" {
+		return "", nil
+	}
+	source := root
+	if name != Coordinator {
+		i := slices.IndexFunc(board.Members, func(member wire.SwarmMember) bool { return member.Name == name })
+		if i < 0 {
+			return "", fmt.Errorf("unknown fork member %q", name)
+		}
+		source = board.Members[i].ThreadID
+	}
+	history, err := s.history.Context(ctx, threads.ContextRequest{Session: source, Limit: 32, IncludeTools: threads.IncludeToolsNone, MaxTextChars: 4000})
+	if err != nil {
+		return "", err
+	}
+	var lines []string
+	const maxForkBytes = 64 << 10
+	remaining := maxForkBytes
+	for i := len(history.Messages) - 1; i >= 0; i-- {
+		record := history.Messages[i]
+		line := record.Role + ": " + record.Text
+		if len(line) > remaining {
+			break
+		}
+		lines = append(lines, line)
+		remaining -= len(line)
+	}
+	slices.Reverse(lines)
+	if len(lines) == 0 {
+		return "", nil
+	}
+	return "\n\nConversation excerpt from @" + name + " (background for the assignment):\n" + strings.Join(lines, "\n\n"), nil
+}
+
+func (s *Service) Kill(ctx context.Context, thread, name string) error {
+	return s.withWorkers(ctx, thread, name, true, func(board storage.SwarmBoard, members []wire.SwarmMember) error {
+		err := s.update(ctx, board.ThreadID, thread, false, func(board *storage.SwarmBoard, _ *wire.SwarmMember, now time.Time) (storage.SwarmUpdate, error) {
+			for _, member := range members {
+				board.SetMemberState(member.ThreadID, wire.Killed, now)
+			}
+			board.Progress(now)
+			return storage.SwarmUpdate{}, nil
+		})
+		if err != nil {
+			return err
+		}
+		for _, member := range members {
+			err = errors.Join(err, s.runtime.Kill(ctx, member.ThreadID, board.ManagedCheckouts[member.ThreadID]))
+		}
+		return err
+	})
+}
+
+func (s *Service) Model(ctx context.Context, thread, name string, choice ModelChoice) error {
+	if strings.TrimSpace(choice.Model) == "" {
+		return errors.New("model is required")
+	}
+	return s.withWorkers(ctx, thread, name, false, func(board storage.SwarmBoard, members []wire.SwarmMember) error {
+		if len(members) != 1 {
+			return errors.New("model requires one exact worker name")
+		}
+		member := members[0]
+		if s.runtime.Activity(member.ThreadID).State == wire.Working {
+			return fmt.Errorf("worker %q has an active or queued turn", member.Name)
+		}
+		err := s.runtime.SetModel(ctx, member.ThreadID, choice)
+		s.changed(ctx, board.ThreadID)
+		return err
+	})
+}
+
+func (s *Service) withWorkers(ctx context.Context, thread, name string, killing bool, fn func(storage.SwarmBoard, []wire.SwarmMember) error) error {
+	name = strings.ToLower(strings.TrimSpace(name))
+	if !wire.ValidName(name) {
+		return errors.New("worker name is required")
+	}
+	root, err := s.root(ctx, thread, false)
+	if err != nil {
+		return err
+	}
+	defer s.locks.Lock(root)()
+	board, err := s.store.SwarmBoard(ctx, root)
+	if err != nil {
+		return err
+	}
+	if _, err := findMember(board, thread); err != nil {
+		return err
+	}
+	var targets []wire.SwarmMember
+	for _, member := range board.Members {
+		if member.Name != name && !(killing && wire.GroupMember(member.Name, name)) {
+			continue
+		}
+		if member.ThreadID == root || (thread != root && member.ParentID != thread && (killing || member.ThreadID != thread)) {
+			return fmt.Errorf("not permitted to manage worker %q", member.Name)
+		}
+		if member.State != wire.Killed || killing {
+			targets = append(targets, member)
+		}
+	}
+	if len(targets) == 0 {
+		return fmt.Errorf("unknown worker %q", name)
+	}
+	return fn(board, targets)
+}

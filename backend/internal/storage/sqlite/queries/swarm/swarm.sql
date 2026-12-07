@@ -1,0 +1,68 @@
+-- name: RootForMember :one
+SELECT swarm_id FROM swarm_members WHERE thread_id = ?;
+
+-- name: ListRoots :many
+SELECT thread_id FROM swarms ORDER BY thread_id;
+
+-- name: GetBoard :one
+SELECT * FROM swarms WHERE thread_id = ?;
+
+-- name: SaveBoard :exec
+INSERT INTO swarms (thread_id, title, head_seq, progress_at, alerted)
+VALUES (?, ?, ?, ?, ?)
+ON CONFLICT(thread_id) DO UPDATE SET title = excluded.title, head_seq = excluded.head_seq,
+  progress_at = excluded.progress_at, alerted = excluded.alerted;
+
+-- name: SaveMember :execrows
+INSERT INTO swarm_members (thread_id, swarm_id, name, parent_id, state, managed_checkout)
+VALUES (?, ?, ?, ?, ?, ?)
+ON CONFLICT(thread_id) DO UPDATE SET state = excluded.state, managed_checkout = excluded.managed_checkout
+WHERE swarm_members.swarm_id = excluded.swarm_id;
+
+-- name: SaveCursor :exec
+INSERT INTO swarm_cursors (thread_id, last_read_seq, last_nudged_seq, pending_seq, wait_since)
+VALUES (?, ?, ?, ?, ?)
+ON CONFLICT(thread_id) DO UPDATE SET last_read_seq = excluded.last_read_seq,
+  last_nudged_seq = excluded.last_nudged_seq, pending_seq = excluded.pending_seq, wait_since = excluded.wait_since;
+
+-- name: ListMembers :many
+SELECT m.thread_id, m.name, m.parent_id, m.state, m.managed_checkout,
+  coalesce(t.acp_agent, '') AS agent, coalesce(t.model, '') AS model,
+  c.last_read_seq, c.last_nudged_seq, c.pending_seq, c.wait_since
+FROM swarm_members m
+JOIN swarm_cursors c ON c.thread_id = m.thread_id
+JOIN threads t ON t.id = m.thread_id
+WHERE m.swarm_id = ? ORDER BY m.parent_id != '', m.name;
+
+-- name: AppendMessage :exec
+INSERT INTO swarm_messages (swarm_id, seq, body) VALUES (?, ?, ?);
+
+-- name: RecentMessages :many
+SELECT body FROM swarm_messages WHERE swarm_id = sqlc.arg(swarm_id) AND seq <= sqlc.arg(through_seq)
+ORDER BY seq DESC LIMIT sqlc.arg(page_limit);
+
+-- name: ReadMessages :many
+SELECT body FROM swarm_messages WHERE swarm_id = sqlc.arg(swarm_id) AND seq > sqlc.arg(after_seq)
+ORDER BY seq LIMIT sqlc.arg(page_limit);
+
+-- name: GetScreenshot :one
+SELECT content_type, data FROM swarm_screenshots WHERE swarm_id = ? AND seq = ? AND item_index = ?;
+
+-- name: SaveScreenshot :exec
+INSERT INTO swarm_screenshots (swarm_id, seq, item_index, content_type, data)
+VALUES (?, ?, ?, ?, ?);
+
+-- name: GetPlan :one
+SELECT body FROM swarm_plans WHERE swarm_id = ?;
+
+-- name: SavePlan :exec
+INSERT INTO swarm_plans (swarm_id, body) VALUES (?, ?)
+ON CONFLICT(swarm_id) DO UPDATE SET body = excluded.body;
+
+-- name: DropWakes :exec
+UPDATE threads
+SET archived = 1, queued_messages = (
+  SELECT json_group_array(json(value)) FROM json_each(coalesce(nullif(queued_messages, ''), '[]'))
+  WHERE json_extract(value, '$.kind') IS NOT 'swarm_wake'
+)
+WHERE id = ?;

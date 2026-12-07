@@ -25,6 +25,7 @@ import { GoalStatusBar } from '@/components/session/GoalStatusBar'
 import { CloudSpendBanner } from '@/components/session/CloudSpendBanner'
 import { PendingSteerBubble } from '@/components/session/PendingSteerBubble'
 import { PendingSessionHistory } from '@/components/session/PendingSessionHistory'
+import { swarmQuery } from '@/lib/api/swarm'
 import { SidePanel } from '@/components/session/SidePanel'
 import { SidePanelLauncher } from '@/components/session/SidePanelTabs'
 import { SessionTitlebar, type TitlebarHeader } from '@/components/session/SessionTitlebar'
@@ -220,6 +221,7 @@ export function ThreadView({
   const [planDecisionError, setPlanDecisionError] = useState('')
   const seenRequestedRef = useRef(false)
   const detailSession = detail.data?.session
+  const swarm = useQuery({ ...swarmQuery(sessionId), enabled: !!detailSession && !isCloudThreadView && !accessDenied })
   const sideChatAvailable = isCodexACPSession(detailSession)
   const canvas = detailSession?.runtime_ref?.artifact_surface === 'canvas'
   // A canvas shows the agent's work on the board, so its browser stays out of
@@ -583,6 +585,7 @@ export function ThreadView({
             panel={sidePanel}
             sideChatAvailable={sideChatAvailable}
             pluginViews={pluginViews}
+            swarmAvailable={Boolean(swarm.data)}
             header={header}
             overviewLabel={overviewLabel}
           />

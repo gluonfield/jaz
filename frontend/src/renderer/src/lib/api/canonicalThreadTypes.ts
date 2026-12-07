@@ -365,6 +365,8 @@ export type MCPAppEvent = {
   tool: string
 }
 
+export type MemberState = "waiting" | "working" | "stopped" | "killed"
+
 export type Message = {
   actor_display_name?: string
   actor_email?: string
@@ -694,6 +696,64 @@ export type SubmitTurn = {
     name?: string
     path: string
   }>
+}
+
+export type Swarm = {
+  head_seq: number
+  thread_id: string
+  title: string
+}
+
+export type SwarmGoal = {
+  line?: string
+  title: string
+}
+
+export type SwarmGroup = {
+  tasks: Array<SwarmTask>
+  title: string
+}
+
+export type SwarmMember = {
+  agent: string
+  last_nudged_seq: number
+  last_read_seq: number
+  model?: string
+  name: string
+  parent_id?: string
+  state: MemberState
+  thread_id: string
+  wait_since?: string
+}
+
+export type SwarmMessage = {
+  at: string
+  author: string
+  mentions?: Array<string>
+  screenshots?: Array<string>
+  seq: number
+  text: string
+}
+
+export type SwarmOverview = {
+  head_seq: number
+  members: Array<SwarmMember>
+  messages: Array<SwarmMessage>
+  plan?: SwarmPlan
+  thread_id: string
+  title: string
+}
+
+export type SwarmPlan = {
+  done?: boolean
+  goal: SwarmGoal
+  groups?: Array<SwarmGroup>
+}
+
+export type SwarmTask = {
+  done?: boolean
+  member?: string
+  title: string
 }
 
 export type TaskChange = {
