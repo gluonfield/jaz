@@ -148,7 +148,14 @@ func (s *Server) steerCanonicalThread(w http.ResponseWriter, r *http.Request, se
 		writeError(w, http.StatusConflict, acp.ErrSteeringUnsupported)
 		return
 	}
-	input := acp.SteerRequest{Session: session.ID, Message: req.Text, Contexts: req.Contexts, PlanRequested: req.PlanRequested, FromUser: true}
+	input := acp.SteerRequest{
+		Session:         session.ID,
+		Message:         req.Text,
+		Contexts:        req.Contexts,
+		ClientRequestID: strings.TrimSpace(req.ClientRequestID),
+		PlanRequested:   req.PlanRequested,
+		FromUser:        true,
+	}
 	action := "steered"
 	apply := s.ACP.Steer
 	if req.Mode == "interrupt" {

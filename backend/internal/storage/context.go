@@ -42,7 +42,6 @@ func HasInputMessageReceipt(store Store, sessionID, clientRequestID string, cont
 			break
 		}
 	}
-	clientRequestID = strings.TrimSpace(clientRequestID)
 	if voiceID == "" && clientRequestID == "" {
 		return false, nil
 	}

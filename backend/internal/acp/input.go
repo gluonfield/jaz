@@ -50,6 +50,11 @@ func (m *Manager) inputOutcome(ctx context.Context, req SendRequest, behavior in
 	}
 	receipts := inputReceipts(req)
 	if len(receipts) > 0 {
+		if fresh, loadErr := m.store.LoadSession(session.ID); loadErr != nil {
+			return Job{}, "", loadErr
+		} else {
+			session = fresh
+		}
 		if queueStore, ok := m.store.(storage.ThreadTurnQueue); ok {
 			voiceKey := storage.VoiceDelegationKey(req.Contexts)
 			for i, key := range []string{req.ClientRequestID, voiceKey} {
