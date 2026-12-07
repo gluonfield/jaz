@@ -17,7 +17,6 @@ export async function exerciseBrowserVisibility(): Promise<void> {
   const primary = (await (await fetch(`${backend}/v1/sessions/tabs`)).json()).id as string
   const background = (await (await fetch(`${backend}/v1/sessions/browser-background`)).json()).id as string
   const originalURL = apiBaseUrl()
-  const fixture = await (await fetch(backend + '/exercise-startup-backend')).json() as { url: string; token: string }
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   client.setQueryData(keys.browserSettings, { enabled: true })
   client.setQueryData(keys.mcpApps, [])
@@ -68,7 +67,7 @@ export async function exerciseBrowserVisibility(): Promise<void> {
   }
   const view = (id: string) => document.querySelector<PreviewWebviewElement>(`[data-browser-session="${id}"] webview`)
   try {
-    const error = await connectRemote(fixture.url + '#key=' + fixture.token)
+    const error = await connectRemote(backend + '#key=browser-smoke-credential')
     if (error) throw new Error('Could not connect the browser visibility fixture: ' + error)
     root.render(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>)
     await until(async () => (await fetch(`${backend}/v1/sessions/${primary}/browser`, { method: 'POST', body: '{"action":"status"}' })).ok)

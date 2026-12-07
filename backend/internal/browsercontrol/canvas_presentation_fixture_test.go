@@ -54,7 +54,6 @@ func mountCanvasPresentationFixture(t *testing.T, mux *http.ServeMux, store *sql
 		json.NewEncoder(w).Encode(map[string]any{"session": sessionview.Public(current), "messages": []any{}, "events": sessionview.Events(events), "latest_event_seq": 0})
 	})
 	mux.Handle("POST /v1/sessions/canvas-agent/seen", shell)
-	mux.HandleFunc("GET /v1/auth/check", func(w http.ResponseWriter, _ *http.Request) { json.NewEncoder(w).Encode(map[string]any{}) })
 	mux.HandleFunc("GET /v1/sessions/canvas-agent/overview", func(w http.ResponseWriter, _ *http.Request) {
 		json.NewEncoder(w).Encode(map[string]any{"agent_events": []any{}})
 	})

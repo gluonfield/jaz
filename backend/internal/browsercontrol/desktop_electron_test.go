@@ -129,15 +129,20 @@ func TestDesktopElectron(t *testing.T) {
 		}
 		json.NewEncoder(w).Encode(map[string]string{"url": request.URL})
 	})
-	mux.Handle("GET /v1/sessions/{session}/browser", (&serverapi.Server{
+	browserTransport := (&serverapi.Server{
 		Store: store, AuthKey: "browser-smoke-credential",
-		Routes: serverapi.Routes{{Pattern: "GET /v1/sessions/{session}/browser", Handler: handler}},
-	}).Handler())
+		Routes: serverapi.Routes{
+			{Pattern: "GET /v1/sessions/{session}/browser", Handler: handler},
+			{Pattern: "GET /v1/browser/desktop", Handler: handler},
+		},
+	}).Handler()
+	for _, pattern := range []string{
+		"GET /health", "GET /.well-known/jaz-server", "GET /v1/auth/check",
+		"GET /v1/sessions/{session}/browser", "GET /v1/browser/desktop",
+	} {
+		mux.Handle(pattern, browserTransport)
+	}
 	mux.Handle("POST /v1/sessions/{session}/browser", handler)
-	mux.Handle("GET /v1/browser/desktop", (&serverapi.Server{
-		Store: store, AuthKey: "browser-smoke-credential",
-		Routes: serverapi.Routes{{Pattern: "GET /v1/browser/desktop", Handler: handler}},
-	}).Handler())
 	mux.Handle("/mcp", mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return mcpServer }, nil))
 	var client *mcp.ClientSession
 	mux.HandleFunc("/exercise", func(w http.ResponseWriter, r *http.Request) {

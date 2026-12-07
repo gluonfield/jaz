@@ -11,6 +11,8 @@ import { Route as appRoute } from '@/routes/apps.$serverId.$tool'
 import { Route as newRoute } from '@/routes/new'
 import { Route as launcherRoute } from '@/routes/launcher'
 import { clientRuntime } from '@/lib/clientRuntime'
+import { apiServerCapabilities, apiServerMode, setApiServerMode } from '@/lib/api/client'
+import type { InitialMessage } from '@/lib/api/canonicalThreadTypes'
 import type { CreateSessionInput } from '@/lib/api/sessions'
 import type { AgentSettings } from '@/lib/api/types'
 import { NEW_SESSION_AGENT_KEY, NEW_SESSION_DRAFT_KEY } from '@/lib/newSessionConfig'
@@ -65,13 +67,15 @@ export async function exerciseAppNavigation() {
     acp_auth: { codex: { authenticated: true, ready: true, api_key_configured: false, login_command_available: false } },
     acp_options: { codex: { local: true, supports_auth: false, reasoning_efforts: [], models: [{ value: 'gpt', label: 'GPT', reasoning: { status: 'ready', efforts: ['medium'], default_effort: 'medium' } }] } },
   }
-  const sessions: CreateSessionInput[] = []
+  const sessions: (CreateSessionInput & { initial_message?: InitialMessage })[] = []
   const project = {
     id: 'repo', name: 'repo', role: 'admin', repos: [],
     local_folders: [{ id: 'fld_repo', device_id: 'local', path: '/fixture/repo', label: 'repo', is_default: true, worktree_mode: 'lazy' }],
   }
   const launcherOpens: string[] = []
   const originalLauncher = { openInMain: clientRuntime.openInMain, hideLauncher: clientRuntime.hideLauncher }
+  const originalMode = apiServerMode()
+  const originalCapabilities = apiServerCapabilities()
   const prompts: { message: { text: string } }[] = []
   const originalAgent = localStorage.getItem(NEW_SESSION_AGENT_KEY)
   const originalSidebar = localStorage.getItem('jaz.sidebar')
@@ -90,9 +94,9 @@ export async function exerciseAppNavigation() {
       return Response.json(settings)
     }
     if (url.endsWith('/v1/acp/agents/codex/models')) return Response.json({ models: settings.acp_options?.codex.models })
-    if (url.endsWith('/v1/sessions') && init?.method === 'POST') {
+    if ((url.endsWith('/v1/sessions') || url.endsWith('/v1/threads')) && init?.method === 'POST') {
       sessions.push(JSON.parse(String(init.body)))
-      return Response.json({ id: 'thread-smoke' })
+      return Response.json({ id: 'thread-smoke', slug: 'thread-smoke' })
     }
     if (url.endsWith('/v1/sessions/thread-smoke/queue')) {
       prompts.push(JSON.parse(String(init?.body)))
@@ -231,7 +235,7 @@ export async function exerciseAppNavigation() {
     await until(() => router.state.location.pathname === '/sessions/thread-smoke')
     const [appSession] = sessions
     if (sessions.length !== 1 || appSession.title !== 'Email Jim' || appSession.runtime !== 'acp' || appSession.agent !== 'codex'
-      || appSession.directory !== '' || appSession.worktree !== false || appSession.model !== 'gpt'
+      || (appSession.directory ?? '') !== '' || (appSession.worktree ?? false) !== false || appSession.model !== 'gpt'
       || appSession.reasoning_effort !== 'medium' || prompts[0]?.message.text !== 'Email Jim') {
       throw new Error(`The app's thread started wrong: ${JSON.stringify({ sessions, prompts })}`)
     }
@@ -350,24 +354,33 @@ export async function exerciseAppNavigation() {
 
     clientRuntime.openInMain = (path) => launcherOpens.push(path)
     clientRuntime.hideLauncher = () => {}
+    setApiServerMode('local', { ...originalCapabilities, create_with_initial_message: true })
     const promptCount = prompts.length
+    const sessionCount = sessions.length
     root.render(<QueryClientProvider client={client}>{createElement(launcherRoute.options.component!)}</QueryClientProvider>)
-    await until(() => Boolean(element.querySelector('button[aria-label="Send message"]')))
-    const launcherInput = element.querySelector<HTMLTextAreaElement>('textarea')!
-    const launcherSend = element.querySelector<HTMLButtonElement>('button[aria-label="Send message"]')!
+    const launcherTextarea = 'textarea[placeholder="What can I help you with today?"]'
+    await until(() => Boolean(element.querySelector(launcherTextarea)))
+    const launcherInput = element.querySelector<HTMLTextAreaElement>(launcherTextarea)!
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(launcherInput, 'Launcher without project')
     launcherInput.dispatchEvent(new Event('input', { bubbles: true }))
-    await until(() => !launcherSend.disabled)
-    launcherSend.click()
-    await until(() => sessions.length === 6 && prompts.length === promptCount + 1 && !launcherInput.value)
-    if (prompts.at(-1)?.message.text !== 'Launcher without project' || launcherOpens.join() !== '/sessions/thread-smoke') throw new Error('Launcher direct send did not open the created session exactly once')
-    if (workspace() || sessions[5]?.space_id || sessions[5]?.directory || sessions[5]?.worktree) throw new Error('Launcher inherited a project workspace')
+    await until(() => element.querySelector<HTMLButtonElement>('button[aria-label="Send message"]')?.disabled === false)
+    launcherInput.focus()
+    await window.smoke.key('Enter')
+    await until(() => launcherOpens.length === 1 && !launcherInput.value).catch((error) => {
+      throw new Error(`Launcher send stalled: ${JSON.stringify({ launcherOpens, sessions: sessions.slice(sessionCount), prompts: prompts.slice(promptCount), input: launcherInput.value, alert: element.querySelector('[role="alert"]')?.textContent })}`, { cause: error })
+    })
+    const launcherSession = sessions.at(-1)
+    if (sessions.length !== sessionCount + 1 || prompts.length !== promptCount || launcherSession?.initial_message?.text !== 'Launcher without project' || launcherOpens[0] !== '/sessions/thread-smoke') {
+      throw new Error(`Launcher direct send did not create and open one session: ${JSON.stringify({ launcherSession, launcherOpens })}`)
+    }
+    if (launcherSession?.space_id || launcherSession?.directory || launcherSession?.worktree) throw new Error('Launcher inherited a project workspace')
 
   } catch (error) {
     await window.smoke.capture('app-navigation-failure')
     throw error
   } finally {
     root.unmount()
+    setApiServerMode(originalMode, originalCapabilities)
     Object.assign(clientRuntime, originalLauncher)
     client.clear()
     history.destroy()
