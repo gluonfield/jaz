@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/gluonfield/jaz/backend/internal/acp"
@@ -167,8 +168,9 @@ func (s *Server) voiceAgentInput(w http.ResponseWriter, r *http.Request, session
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	reqID := cmp.Or(req.ClientRequestID, storage.VoiceDelegationKey(req.Contexts))
-	if replayed, err := s.replayLocalVoiceReceipt(w, session, req.Mode, reqID, req.Contexts); err != nil {
+	voiceKey := storage.VoiceDelegationKey(req.Contexts)
+	reqID := cmp.Or(req.ClientRequestID, voiceKey)
+	if replayed, err := s.replayLocalVoiceReceipt(w, session, req.Mode, reqID, voiceKey, req.Contexts); err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	} else if replayed {
@@ -195,10 +197,10 @@ func (s *Server) voiceAgentInput(w http.ResponseWriter, r *http.Request, session
 func (s *Server) replayLocalVoiceReceipt(
 	w http.ResponseWriter,
 	session storage.Session,
-	mode, reqID string,
+	mode, reqID, voiceKey string,
 	contexts []storage.MessageContext,
 ) (bool, error) {
-	if hasMsg, err := hasVoiceMessageReceipt(s.Store, session.ID, contexts); err != nil || hasMsg {
+	if hasMsg, err := storage.HasVoiceMessageReceipt(s.Store, session.ID, contexts); err != nil || hasMsg {
 		if err != nil {
 			return false, err
 		}
@@ -211,14 +213,16 @@ func (s *Server) replayLocalVoiceReceipt(
 			if err != nil {
 				return false, err
 			}
-			if found {
-				waiting := false
-				for _, item := range session.QueuedMessages {
-					if item.ID == prior.TurnID {
-						waiting = true
-						break
-					}
+			if !found && voiceKey != "" && voiceKey != reqID {
+				prior, found, err = queueStore.LoadTurnReceipt(session.ID, voiceKey)
+				if err != nil {
+					return false, err
 				}
+			}
+			if found {
+				waiting := slices.ContainsFunc(session.QueuedMessages, func(item storage.QueuedMessage) bool {
+					return item.ID == prior.TurnID
+				})
 				state := "submitted"
 				if waiting {
 					state = "queued"
@@ -228,38 +232,6 @@ func (s *Server) replayLocalVoiceReceipt(
 					"replayed": true,
 					"queued":   waiting,
 				})
-				return true, nil
-			}
-		}
-	}
-	return false, nil
-}
-
-func hasVoiceMessageReceipt(store storage.Store, sessionID string, contexts []storage.MessageContext) (bool, error) {
-	var voiceID, requestID string
-	for _, item := range storage.NormalizeMessageContexts(contexts) {
-		if item.Type == storage.ContextTypeVoice && item.ID != "" && item.RequestID != "" {
-			voiceID, requestID = item.ID, item.RequestID
-			break
-		}
-	}
-	if voiceID == "" {
-		return false, nil
-	}
-	reader, ok := store.(storage.MessageRecordReader)
-	if !ok {
-		return false, nil
-	}
-	records, err := reader.LoadMessageRecords(sessionID)
-	if err != nil {
-		return false, err
-	}
-	for _, record := range records {
-		if record.Role != "user" {
-			continue
-		}
-		for _, block := range record.Blocks {
-			if block.Type == storage.BlockTypeVoiceContext && block.ID == voiceID && block.RequestID == requestID {
 				return true, nil
 			}
 		}

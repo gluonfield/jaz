@@ -134,7 +134,7 @@ export class VoiceTaskStream {
         this.liveEvents = this.liveEvents.filter((event) => (event.seq ?? 0) > cursor)
         for (const event of this.liveEvents) this.apply(snapshot, event)
         this.snapshot = snapshot
-        this.deliver(following.filter((task) => this.tasks.includes(task)))
+        this.deliver(following.filter((task) => this.tasks.includes(task)), true)
       } catch (error) {
         if (!this.stopped) {
           this.publish(`Couldn't follow agent work: ${(error as Error).message}`)
@@ -163,7 +163,7 @@ export class VoiceTaskStream {
     return true
   }
 
-  private deliver(tasks: VoiceTask[]) {
+  private deliver(tasks: VoiceTask[], fromSnapshot = false) {
     if (tasks.length && this.outputTimer) {
       clearTimeout(this.outputTimer)
       this.outputTimer = undefined
@@ -184,10 +184,11 @@ export class VoiceTaskStream {
       for (const chunk of chunks) {
         this.append(chunk.text, true, task.delegationId, chunk.seq)
       }
+      const hasOutput = Boolean(task.output?.size)
+      const deferEmptyCompletion = !fromSnapshot && update.state === 'completed' && !hasOutput && snapshot.session.source_type !== 'bot'
       const progress = `${update.state}:${update.text}`
-      if (progress !== task.progress) {
+      if (!deferEmptyCompletion && progress !== task.progress) {
         task.progress = progress
-        const hasOutput = Boolean(task.output?.size)
         const speak = update.state === 'approval' || update.state === 'failed' || update.state === 'cancelled' || (update.state === 'waiting' && !hasOutput) || (update.state === 'completed' && !hasOutput)
         const text = update.state === 'completed' && hasOutput ? 'Agent work completed.' : `Agent task ${update.state}: ${update.text.slice(0, 12000)}`
         this.append(text, speak, task.delegationId)
@@ -204,6 +205,15 @@ export class VoiceTaskStream {
       for (const chunk of voiceReplyChunks(this.completedTask, snapshot, true)) {
         deliveredLateReply = true
         this.append(chunk.text, true, this.completedTask.delegationId, chunk.seq)
+      }
+      if (fromSnapshot && !this.completedTask.output?.size) {
+        const update = voiceTaskUpdate(this.completedTask, snapshot)
+        const progress = `${update.state}:${update.text}`
+        if (update.state === 'completed' && progress !== this.completedTask.progress) {
+          this.completedTask.progress = progress
+          deliveredLateReply = true
+          this.append(`Agent task ${update.state}: ${update.text.slice(0, 12000)}`, true, this.completedTask.delegationId)
+        }
       }
     }
     this.publish()

@@ -277,7 +277,7 @@ func (s *Server) trySubmitModeBTurn(w http.ResponseWriter, r *http.Request, work
 		return true
 	}
 	replayingActive := running && req.ClientRequestID != "" && req.ClientRequestID == active.(*activeCloudLocalTurn).requestID
-	hasVoiceMsg, err := hasVoiceMessageReceipt(s.Store, runner.ID, req.Contexts)
+	hasVoiceMsg, err := storage.HasVoiceMessageReceipt(s.Store, runner.ID, req.Contexts)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return true

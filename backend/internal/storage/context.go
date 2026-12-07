@@ -34,6 +34,38 @@ func VoiceDelegationKey(contexts []MessageContext) string {
 	return messagepayload.VoiceDelegationKey(contexts)
 }
 
+func HasVoiceMessageReceipt(store Store, sessionID string, contexts []MessageContext) (bool, error) {
+	var voiceID, requestID string
+	for _, item := range NormalizeMessageContexts(contexts) {
+		if item.Type == ContextTypeVoice && item.ID != "" && item.RequestID != "" {
+			voiceID, requestID = item.ID, item.RequestID
+			break
+		}
+	}
+	if voiceID == "" {
+		return false, nil
+	}
+	reader, ok := store.(MessageRecordReader)
+	if !ok {
+		return false, nil
+	}
+	records, err := reader.LoadMessageRecords(sessionID)
+	if err != nil {
+		return false, err
+	}
+	for _, record := range records {
+		if record.Role != "user" {
+			continue
+		}
+		for _, block := range record.Blocks {
+			if block.Type == BlockTypeVoiceContext && block.ID == voiceID && block.RequestID == requestID {
+				return true, nil
+			}
+		}
+	}
+	return false, nil
+}
+
 func HasMessageContent(message string, contexts []MessageContext, attachments []Attachment) bool {
 	return messagepayload.HasMessageContent(message, contexts, attachments)
 }

@@ -728,6 +728,42 @@ describe('voice consumes the existing agent event stream', () => {
     f.stream.stop()
   })
 
+  test('fast Cloud turn ending with acp idle and zero streamed deltas speaks only the canonical written answer', async () => {
+    const f = fixture()
+    const running = {
+      ...structuredClone(disk),
+      session: { ...disk.session, status: 'running', source_type: '' },
+      acp_state: 'running',
+      messages: [disk.messages[0]],
+      events: [],
+      latest_event_seq: 10,
+    }
+    const completed = {
+      ...structuredClone(disk),
+      session: { ...disk.session, status: 'idle', source_type: '' },
+      acp_state: 'idle',
+      messages: [
+        disk.messages[0],
+        { seq: 14, role: 'assistant', content: 'Fixed the steer bug.', blocks: [], created_at: '2026-11-29T10:05:05Z' },
+      ],
+      events: [
+        { seq: 15, session_id: disk.session.id, type: 'acp', at: '2026-11-29T10:05:05Z', acp: { id: disk.session.id, state: 'idle' } },
+      ],
+      latest_event_seq: 15,
+    }
+    f.setRead(async () => structuredClone(running))
+    await f.stream.context()
+    f.stream.start()
+    f.stream.follow(f.task())
+    await f.stream.refresh()
+
+    f.setRead(async () => structuredClone(completed))
+    f.emit({ seq: 15, session_id: disk.session.id, type: 'acp', at: '2026-11-29T10:05:05Z', acp: { id: disk.session.id, state: 'idle' } })
+    await tick()
+    expect(f.sent.filter((item) => item.speak).map((item) => item.text)).toEqual(['Fixed the steer bug.'])
+    f.stream.stop()
+  })
+
   test('replays canonical voice-tail golden fixture across snapshot replace and live append without duplication', async () => {
     const sent = []
     let emit

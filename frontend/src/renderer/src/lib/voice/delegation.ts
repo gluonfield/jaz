@@ -66,7 +66,7 @@ function reconcileWrittenTail(rawWritten: string, delivered: Iterable<string>): 
       const needle = segment.startsWith('\n') ? segment : `\n${segment}`
       const boundary = rawWritten.indexOf(needle, cursor)
       if (boundary >= 0) {
-        const gap = rawWritten.slice(cursor, boundary).replace(/^(?:\r?\n)+|(?:\r?\n)+$/g, '')
+        const gap = rawWritten.slice(cursor, boundary).replace(/^[\r\n]+|[\r\n]+$/g, '')
         if (gap.trim()) {
           unheard.push(gap)
         }
@@ -78,7 +78,7 @@ function reconcileWrittenTail(rawWritten: string, delivered: Iterable<string>): 
   if (!matched) {
     return rawWritten
   }
-  const tail = rawWritten.slice(cursor).replace(/^(?:\r?\n)+/, '')
+  const tail = rawWritten.slice(cursor).replace(/^[\r\n]+/, '')
   if (tail.trim()) {
     unheard.push(tail)
   }
