@@ -202,17 +202,7 @@ func mergeACPTextEvent(previous Event, previousSeq int64, next Event) (Event, bo
 	if !next.At.IsZero() {
 		merged.At = next.At
 	}
-	acp := *previous.ACP
-	if next.ACP.State != "" {
-		acp.State = next.ACP.State
-	}
-	if next.ACP.StopReason != "" {
-		acp.StopReason = next.ACP.StopReason
-	}
-	if next.ACP.Error != "" {
-		acp.Error = next.ACP.Error
-	}
-	merged.ACP = &acp
+	merged.ACP = mergeAppendedACP(previous.ACP, next.ACP)
 	return merged, true
 }
 
@@ -274,17 +264,13 @@ func acpStatusKeepsTextStreamOpen(acp *ACPEvent) bool {
 
 func dedupeBySeq(events []Event) []Event {
 	out := make([]Event, 0, len(events))
-	type seqKey struct {
-		sessionID string
-		seq       int64
-	}
-	bySeq := map[seqKey]int{}
+	bySeq := map[eventSequence]int{}
 	for _, event := range events {
 		if event.Seq == 0 {
 			out = append(out, event)
 			continue
 		}
-		key := seqKey{sessionID: event.SessionID, seq: event.Seq}
+		key := eventSequence{sessionID: event.SessionID, seq: event.Seq}
 		if idx, ok := bySeq[key]; ok {
 			out[idx] = event
 			continue

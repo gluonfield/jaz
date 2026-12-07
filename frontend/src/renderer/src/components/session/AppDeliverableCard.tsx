@@ -1,3 +1,4 @@
+import type { DisplayToolCall } from './toolPresentation'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { AppWindow, FileText, LoaderCircle } from 'lucide-react'
@@ -7,7 +8,6 @@ import { DesktopAppButton, useDesktopApps } from '@/components/apps/useDesktopAp
 import { ActionMenu } from '@/components/ui/ActionMenu'
 import { Button } from '@/components/ui/Button'
 import { elevatedCapabilities, saveAppDraft, type BundleKind, type PendingAppDraft } from '@/lib/api/apps'
-import type { ACPToolCall } from '@/lib/api/types'
 import { ArtifactPanelContext } from '@/lib/artifactPanel'
 import { installFolder } from '@/lib/desktopApps'
 import { keys } from '@/lib/query/keys'
@@ -107,7 +107,7 @@ function PendingApp({ draft }: { draft: PendingAppDraft }) {
 }
 
 // An app the agent saved, shown in the message stream with its two actions.
-export const AppDeliverableCard = memo(function AppDeliverableCard({ call }: { call: ACPToolCall }) {
+export const AppDeliverableCard = memo(function AppDeliverableCard({ call }: { call: DisplayToolCall }) {
   const result = useMemo(() => parseAppToolOutput(call.raw_output), [call.raw_output])
   if (!result) {
     return <Card icon={<LoaderCircle size={16} className="animate-spin text-running" aria-hidden />} title="Saving app…" note="It will appear here in a moment." />

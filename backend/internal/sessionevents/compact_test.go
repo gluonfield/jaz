@@ -99,10 +99,10 @@ func TestCompactTranscriptPreservesThoughtToolThoughtOrder(t *testing.T) {
 
 func TestProjectorOwnsAppendAndBoundaryIdentity(t *testing.T) {
 	projector := NewProjector()
-	first := projector.Apply(compactACPTextRun(1, TypeACPMessage, "Hel", "message:m1", compactACPState("thread", "running")))
-	delta := projector.Apply(compactACPTextRun(2, TypeACPMessage, "lo", "message:m1", compactACPState("thread", "running")))
+	first, _ := projector.Apply(compactACPTextRun(1, TypeACPMessage, "Hel", "message:m1", compactACPState("thread", "running")))
+	delta, _ := projector.Apply(compactACPTextRun(2, TypeACPMessage, "lo", "message:m1", compactACPState("thread", "running")))
 	projector.Apply(compactACP(3, "acp", "", compactACPState("thread", "idle")))
-	afterBoundary := projector.Apply(compactACPTextRun(4, TypeACPMessage, "again", "message:m1", compactACPState("thread", "running")))
+	afterBoundary, _ := projector.Apply(compactACPTextRun(4, TypeACPMessage, "again", "message:m1", compactACPState("thread", "running")))
 
 	if first.ProjectionKey == "" || first.ProjectionOp != ProjectionAppend {
 		t.Fatalf("first projection = %#v", first)

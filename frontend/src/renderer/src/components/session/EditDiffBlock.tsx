@@ -1,6 +1,7 @@
+import type { DisplayToolCall } from './toolPresentation'
 import { FileText } from 'lucide-react'
 import { memo, useMemo } from 'react'
-import type { ACPToolCall, ACPToolContent } from '@/lib/api/types'
+import type { ACPToolContent } from '@/lib/api/types'
 import { computeLineDiffHunks } from '@/lib/diff/lineDiff'
 import { DiffHunkTable } from './DiffView'
 
@@ -42,7 +43,7 @@ const EditDiffFile = memo(function EditDiffFile({ block }: { block: ACPToolConte
   )
 })
 
-export const EditDiffBlock = memo(function EditDiffBlock({ call }: { call: ACPToolCall }) {
+export const EditDiffBlock = memo(function EditDiffBlock({ call }: { call: DisplayToolCall }) {
   const diffs = (call.content ?? []).filter(isRenderableDiff)
   if (!diffs.length) return null
   return (
@@ -58,6 +59,6 @@ function isRenderableDiff(block: ACPToolContent): boolean {
   return block.type === 'diff' && (block.old_text ?? '') !== (block.new_text ?? '')
 }
 
-export function hasInlineDiff(call: ACPToolCall): boolean {
+export function hasInlineDiff(call: DisplayToolCall): boolean {
   return (call.content ?? []).some(isRenderableDiff)
 }

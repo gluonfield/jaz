@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -132,6 +133,25 @@ func TestLocalTranscriptCheckpointAndDeltas(t *testing.T) {
 	}
 
 	endpoint := "/v1/threads/" + session.ID + "/messages"
+	etagRequest := func(path string, validators ...string) *httptest.ResponseRecorder {
+		t.Helper()
+		request := httptest.NewRequest(http.MethodGet, path, nil)
+		for _, value := range validators {
+			request.Header.Add("If-None-Match", value)
+		}
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, request)
+		return response
+	}
+	baseline := etagRequest(endpoint)
+	tag := baseline.Header().Get("ETag")
+	if baseline.Code != http.StatusOK || tag == "" {
+		t.Fatalf("initial ETag = %q, status %d", tag, baseline.Code)
+	}
+	unchanged := etagRequest(endpoint, `"unrelated"`, "W/"+tag)
+	if unchanged.Code != http.StatusNotModified || unchanged.Header().Get("ETag") != tag || unchanged.Body.Len() != 0 {
+		t.Fatalf("matching weak ETag returned %d %q", unchanged.Code, unchanged.Body)
+	}
 	var named, renamed page
 	get(endpoint, http.StatusOK, &named)
 	rename := canonicalRequest(handler, http.MethodPost, detail+"/rename", `{"title":"A new title"}`)
@@ -146,6 +166,12 @@ func TestLocalTranscriptCheckpointAndDeltas(t *testing.T) {
 		t.Fatalf("rename delta = %+v, before %+v", renamed, named)
 	}
 	get(delta+"&history_view="+renamed.View, http.StatusNotModified, nil)
+	if response := etagRequest(delta, "W/"+named.MetadataETag); response.Code != http.StatusOK {
+		t.Fatalf("stale metadata ETag returned %d %q", response.Code, response.Body)
+	}
+	if response := etagRequest(delta, `"unrelated", W/`+renamed.MetadataETag); response.Code != http.StatusNotModified || response.Body.Len() != 0 {
+		t.Fatalf("current metadata ETag returned %d %q", response.Code, response.Body)
+	}
 
 	var latest sessionview.Response
 	get(detail, http.StatusOK, &latest)

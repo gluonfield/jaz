@@ -16,6 +16,7 @@ type replayTrace struct {
 	Prefix      [][]string        `json:"prefix"`
 	ResumeAfter int64             `json:"resume_after"`
 	Pages       []replayPage      `json:"pages"`
+	Projected   []json.RawMessage `json:"projected"`
 }
 
 type replayPage struct {
@@ -48,11 +49,15 @@ func TestGoldenReplay(t *testing.T) {
 			}
 			projector := NewProjector()
 			var reconnect Annotator
-			journal := make([]Event, 0, len(trace.Input))
 			for i, raw := range trace.Input {
-				event := projector.Apply(raw)
-				journal = append(journal, event)
+				event, applied := projector.Apply(raw)
+				if !applied {
+					t.Fatalf("unexpected duplicate source event %d", raw.Seq)
+				}
 				assertJSON(t, event.Wire(nil), trace.Live[i])
+				if _, applied := projector.Apply(raw); raw.Seq != 0 && applied {
+					t.Fatalf("replayed sequence %d was applied twice", raw.Seq)
+				}
 				if replay := reconnect.Annotate(raw); raw.Seq > trace.ResumeAfter {
 					assertJSON(t, replay.Wire(nil), trace.Live[i])
 				}
@@ -62,7 +67,10 @@ func TestGoldenReplay(t *testing.T) {
 				}
 			}
 			for _, page := range trace.Pages {
-				checkReplayPage(t, journal[:page.Through], page)
+				checkReplayPage(t, trace.Input[:page.Through], page)
+			}
+			if trace.Projected != nil {
+				assertProjectedJSON(t, projector.Events(), trace.Projected)
 			}
 		})
 	}
@@ -100,12 +108,25 @@ func checkReplayPage(t *testing.T, journal []Event, page replayPage) {
 	if validators := cursor.Validators(metadata.Bytes()); validators != page.Want.HistoryValidators {
 		t.Fatalf("history at %d: got %+v, want %+v", cursor.ReplayCursor, validators, page.Want.HistoryValidators)
 	}
-	events = ProjectHistory(events, page.After == nil && page.Before == 0 && !limited)
-	if len(events) != len(page.Want.Events) {
-		t.Fatalf("history at %d: got %d events, want %d", cursor.ReplayCursor, len(events), len(page.Want.Events))
+	var seed Annotator
+	if cursor.OldestSeq > 0 {
+		for _, event := range journal {
+			if event.Seq >= cursor.OldestSeq {
+				break
+			}
+			seed.Annotate(event)
+		}
+	}
+	assertProjectedJSON(t, seed.ProjectHistory(events, page.After == nil && page.Before == 0 && !limited), page.Want.Events)
+}
+
+func assertProjectedJSON(t *testing.T, events []Event, want []json.RawMessage) {
+	t.Helper()
+	if len(events) != len(want) {
+		t.Fatalf("got %d events, want %d", len(events), len(want))
 	}
 	for i, event := range events {
-		assertJSON(t, event.Wire(nil), page.Want.Events[i])
+		assertJSON(t, event.Wire(nil), want[i])
 	}
 }
 
@@ -143,5 +164,25 @@ func assertJSON(t *testing.T, got any, want json.RawMessage) {
 	}
 	if !reflect.DeepEqual(actual, expected) {
 		t.Fatalf("wire: got %s, want %s", b, want)
+	}
+}
+
+func TestProjectorDeduplicatesDurableSequencesPerSession(t *testing.T) {
+	projector := NewProjector()
+	for _, event := range []Event{
+		{SessionID: "first", Seq: 1, Type: TypeRoomMessage},
+		{SessionID: "another", Seq: 1, Type: TypeRoomMessage},
+		{SessionID: "first", Type: TypeRoomMessage},
+		{SessionID: "first", Type: TypeRoomMessage},
+	} {
+		if _, applied := projector.Apply(event); !applied {
+			t.Fatalf("distinct event was discarded: %+v", event)
+		}
+	}
+	if _, applied := projector.Apply(Event{SessionID: "first", Seq: 1, Type: TypeRoomMessage}); applied {
+		t.Fatal("repeated durable event was applied")
+	}
+	if got := len(projector.Events()); got != 4 {
+		t.Fatalf("projected %d events, want 4", got)
 	}
 }

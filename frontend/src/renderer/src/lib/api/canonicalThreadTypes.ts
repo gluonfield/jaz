@@ -169,8 +169,8 @@ export type AgentConfigValue = {
 
 export type AgentSession = {
   auth?: AgentAuthIdentity
-  commands: Array<AgentCommand>
-  config_options: Array<AgentConfigOption>
+  commands: Array<AgentCommand> | null
+  config_options: Array<AgentConfigOption> | null
   notices?: Array<string>
 }
 
@@ -214,7 +214,7 @@ export type Attachment = {
 }
 
 export type BotActivityEvent = {
-  kind: string
+  kind: "routine" | "message_sent" | "message_received" | "group" | "unreachable" | "file_changed" | "file_edited"
   label: string
   text?: string
 }
@@ -327,7 +327,15 @@ export type Image = {
   url?: string
 }
 
-export type InitialMessage = unknown | unknown
+export type InitialMessage = {
+  images?: Array<Image>
+  require_sandbox?: boolean
+  text: string
+} | {
+  images: Array<Image>
+  require_sandbox?: boolean
+  text?: string
+}
 
 export type InstallationID = string
 
@@ -348,7 +356,9 @@ export type LoopCreatedEvent = {
 }
 
 export type MCPAppEvent = {
-  arguments?: unknown
+  arguments?: {
+    [key: string]: unknown
+  }
   presented?: boolean
   result: unknown
   server_id: string
@@ -447,12 +457,23 @@ export type PluginView = {
 }
 
 export type PresentationEvent = {
-  artifact?: ArtifactEvent
-  kind: string
-  map?: PlaceMap
+  artifact: ArtifactEvent
+  kind: PresentationKind & "artifact"
   presented?: boolean
-  view?: PluginView
+} | {
+  kind: PresentationKind & "plugin-view"
+  presented?: boolean
+  view: PluginView
+} | {
+  kind: PresentationKind & "canvas"
+  presented?: boolean
+} | {
+  kind: PresentationKind & "map"
+  map: PlaceMap
+  presented?: boolean
 }
+
+export type PresentationKind = "artifact" | "plugin-view" | "canvas" | "map"
 
 export type ProjectionOp = "append" | "replace"
 
@@ -467,11 +488,13 @@ export type ProviderSubagentEvent = {
   reasoning_effort?: string
   role?: string
   started_at_ms?: number
-  status?: string
+  status?: ProviderSubagentStatus
   summary?: string
   task?: string
   thread_id?: string
 }
+
+export type ProviderSubagentStatus = "running" | "completed" | "failed" | "cancelled"
 
 export type PublicGoal = {
   id?: string
@@ -580,7 +603,7 @@ export type RoomMessageEvent = {
   attachments?: Array<Attachment>
   bot_id?: string
   name: string
-  speaker: string
+  speaker: "user" | "bot"
   task?: TaskChange
   text: string
 }
@@ -738,6 +761,6 @@ export type VoiceMessage = {
   at: string
   call_id: string
   id: string
-  role: string
+  role: "user" | "assistant"
   text: string
 }

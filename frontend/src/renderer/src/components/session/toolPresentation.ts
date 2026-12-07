@@ -1,6 +1,8 @@
 import type { ACPToolCall, ACPToolContent } from '@/lib/api/types'
 import { normalized } from './TranscriptUtils'
 
+export type DisplayToolCall = Omit<ACPToolCall, 'raw_input'> & { raw_input?: unknown }
+
 export type ToolCategory =
   | 'agent'
   | 'web_search'
@@ -90,7 +92,7 @@ export function toolNameLabel(name?: string): string {
   return toolNames[toolNameKey(name)]?.label ?? name ?? ''
 }
 
-export function toolCallCategory(call: ACPToolCall): ToolCategory {
+export function toolCallCategory(call: DisplayToolCall): ToolCategory {
   if (agentToolLabel(call)) return 'agent'
   const category =
     toolNames[toolNameKey(call.tool_name)]?.category || kindCategories[(call.kind ?? '').toLowerCase()]
@@ -133,7 +135,7 @@ const agentActions: Record<string, { active: string; completed: string; verb: st
   interrupted: { active: 'Interrupting', completed: 'Interrupted', verb: 'interrupt' },
 }
 
-function agentToolLabel(call: ACPToolCall): string | undefined {
+function agentToolLabel(call: DisplayToolCall): string | undefined {
   const input = objectValue(call.raw_input) ?? {}
   const activity = typeof input.agentThreadId === 'string' && typeof input.activityKind === 'string'
     ? input.activityKind
@@ -191,7 +193,7 @@ function webResults(content?: ACPToolContent[]): WebResult[] {
   return results
 }
 
-function searchQuery(call: ACPToolCall): string {
+function searchQuery(call: DisplayToolCall): string {
   const title = cleanTitle(call.title)
   return (
     readField(call.raw_input, 'query') ||
@@ -199,7 +201,7 @@ function searchQuery(call: ACPToolCall): string {
   )
 }
 
-function fetchURL(call: ACPToolCall): string {
+function fetchURL(call: DisplayToolCall): string {
   const inputURL = readField(call.raw_input, 'url')
   if (inputURL) return inputURL
   const titleURL = (call.title ?? '').match(/https?:\/\/\S+/)?.[0]
@@ -224,11 +226,11 @@ function previewText(content?: ACPToolContent[]): string {
   return parts.join('\n\n').trim()
 }
 
-function rawOutput(call: ACPToolCall): unknown {
+function rawOutput(call: DisplayToolCall): unknown {
   return call.raw_output ?? (call.runtime?.terminal_output || previewText(call.content) || undefined)
 }
 
-function inputHint(call: ACPToolCall): string {
+function inputHint(call: DisplayToolCall): string {
   for (const key of ['file_path', 'path', 'target_file', 'target_directory', 'pattern', 'query', 'url']) {
     const value = readField(call.raw_input, key)
     if (value) return value
@@ -236,7 +238,7 @@ function inputHint(call: ACPToolCall): string {
   return ''
 }
 
-function commandText(call: ACPToolCall): string {
+function commandText(call: DisplayToolCall): string {
   const input = objectValue(call.raw_input)
   for (const key of ['command', 'cmd', 'script']) {
     const value = input?.[key]
@@ -246,7 +248,7 @@ function commandText(call: ACPToolCall): string {
   return ''
 }
 
-function callLabel(call: ACPToolCall, category: ToolCategory, command: string, description: string): string {
+function callLabel(call: DisplayToolCall, category: ToolCategory, command: string, description: string): string {
   const agentLabel = agentToolLabel(call)
   if (agentLabel) return agentLabel
   if (category === 'web_search') return searchQuery(call) || 'Web search'
@@ -263,7 +265,7 @@ function callLabel(call: ACPToolCall, category: ToolCategory, command: string, d
   return title || hint || toolNameLabel(call.tool_name) || 'Tool'
 }
 
-function callMeta(call: ACPToolCall, category: ToolCategory, totalResults: number): string {
+function callMeta(call: DisplayToolCall, category: ToolCategory, totalResults: number): string {
   if (normalized(call.status) === 'failed') return category === 'agent' ? '' : 'failed'
   if (totalResults) return `${totalResults} result${totalResults === 1 ? '' : 's'}`
   const elapsed = call.runtime?.elapsed_time_seconds
@@ -273,7 +275,7 @@ function callMeta(call: ACPToolCall, category: ToolCategory, totalResults: numbe
   return status && !['completed', 'complete', 'done'].includes(status) ? call.status ?? '' : ''
 }
 
-export function toolCallPresentation(call: ACPToolCall): ToolPresentation {
+export function toolCallPresentation(call: DisplayToolCall): ToolPresentation {
   const category = toolCallCategory(call)
   const command = commandText(call)
   const description = readField(call.raw_input, 'description')
@@ -297,7 +299,7 @@ export function toolCallPresentation(call: ACPToolCall): ToolPresentation {
 // `rawOutput` is the same expression toolCallPresentation exposes as `output`,
 // evaluated last so the cheap field checks short-circuit before it concatenates
 // every content block.
-export function hasToolCallDetail(call: ACPToolCall): boolean {
+export function hasToolCallDetail(call: DisplayToolCall): boolean {
   return Boolean(
     call.title ||
       call.tool_name ||
@@ -307,7 +309,7 @@ export function hasToolCallDetail(call: ACPToolCall): boolean {
   )
 }
 
-export function toolRunLabel(calls: ACPToolCall[]): string {
+export function toolRunLabel(calls: DisplayToolCall[]): string {
   const counts = new Map<ToolCategory, number>()
   let failed = 0
   for (const call of calls) {

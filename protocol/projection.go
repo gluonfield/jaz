@@ -20,10 +20,16 @@ type projectedItem struct {
 	chunks []string
 }
 
+type eventSequence struct {
+	sessionID string
+	seq       int64
+}
+
 // Projector consumes one thread's events in journal order.
 type Projector struct {
 	items     []projectedItem
 	byKey     map[string]int
+	seen      map[eventSequence]struct{}
 	annotator Annotator
 }
 
@@ -39,10 +45,17 @@ func (a Annotator) Clone() Annotator {
 }
 
 func NewProjector() *Projector {
-	return &Projector{byKey: map[string]int{}}
+	return &Projector{byKey: map[string]int{}, seen: map[eventSequence]struct{}{}}
 }
 
-func (p *Projector) Apply(event Event) Event {
+func (p *Projector) Apply(event Event) (Event, bool) {
+	if event.Seq != 0 {
+		sequence := eventSequence{event.SessionID, event.Seq}
+		if _, seen := p.seen[sequence]; seen {
+			return Event{}, false
+		}
+		p.seen[sequence] = struct{}{}
+	}
 	event = p.annotator.Annotate(event)
 	key := event.ProjectionKey
 	index, exists := p.byKey[key]
@@ -61,8 +74,12 @@ func (p *Projector) Apply(event Event) Event {
 	if text {
 		item.chunks = append(item.chunks, acpTextChunk(event))
 	}
+	previous := item.event.ACP
 	item.event = event
-	return event
+	if exists && text && event.ProjectionOp == ProjectionAppend {
+		item.event.ACP = mergeAppendedACP(previous, event.ACP)
+	}
+	return event, true
 }
 
 func (a *Annotator) Annotate(event Event) Event {

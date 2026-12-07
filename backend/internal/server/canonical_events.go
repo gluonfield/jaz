@@ -13,6 +13,7 @@ import (
 type canonicalEventStore interface {
 	CanonicalEventHead(context.Context, string) (int64, error)
 	LoadCanonicalEvents(context.Context, string, int64, int64) ([]sessionevents.Event, int64, error)
+	LoadCanonicalProjectionSeed(context.Context, string, int64) (protocol.Annotator, error)
 	HasCanonicalMessagesInRange(context.Context, string, int64, int64) (bool, error)
 }
 
@@ -47,12 +48,26 @@ func (s *Server) streamCanonicalEvents(w http.ResponseWriter, r *http.Request, s
 	}
 	startThreadEventStream(w, flusher)
 	var projector protocol.Annotator
-	send := func(event sessionevents.Event) bool {
-		if visible, ok := storage.DisplayEvent(event); ok {
-			writeEventFrame(w, flusher, projector.Annotate(visible), true)
-			return true
+	seeded := cursor == 0
+	send := func(event sessionevents.Event) (bool, error) {
+		event, visible := storage.DisplayEvent(event)
+		if !visible {
+			return false, nil
 		}
-		return false
+		if event.Seq == 0 {
+			writeEventFrame(w, flusher, protocol.EnsureStatelessProjection(event), true)
+			return true, nil
+		}
+		if !seeded && protocol.NeedsProjection(event) {
+			seed, err := store.LoadCanonicalProjectionSeed(ctx, session.ID, event.Seq-1)
+			if err != nil {
+				return false, err
+			}
+			projector = seed
+			seeded = true
+		}
+		writeEventFrame(w, flusher, projector.Annotate(event), true)
+		return true, nil
 	}
 	replay := func(head int64) (bool, error) {
 		startCursor := cursor
@@ -63,9 +78,11 @@ func (s *Server) streamCanonicalEvents(w http.ResponseWriter, r *http.Request, s
 				return wrote, err
 			}
 			for _, event := range batch {
-				if send(event) {
-					wrote = true
+				sent, err := send(event)
+				if err != nil {
+					return wrote, err
 				}
+				wrote = wrote || sent
 			}
 			cursor = end
 		}
@@ -74,8 +91,9 @@ func (s *Server) streamCanonicalEvents(w http.ResponseWriter, r *http.Request, s
 			if err != nil {
 				return wrote, err
 			}
-			if hasMessages && send(sessionevents.Event{SessionID: session.ID, Type: "assistant"}) {
-				wrote = true
+			if hasMessages {
+				sent, err := send(sessionevents.Event{SessionID: session.ID, Type: "assistant"})
+				return wrote || sent, err
 			}
 		}
 		return wrote, nil
@@ -85,7 +103,8 @@ func (s *Server) streamCanonicalEvents(w http.ResponseWriter, r *http.Request, s
 	}
 	streamWithKeepalive(w, flusher, s.sseKeepalive(), notifications, func(event sessionevents.Event) (bool, bool) {
 		if event.Seq == 0 {
-			return send(event), true
+			wrote, err := send(event)
+			return wrote, err == nil
 		}
 		head, err := store.CanonicalEventHead(ctx, session.ID)
 		if err != nil {

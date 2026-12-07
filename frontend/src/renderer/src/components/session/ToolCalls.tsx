@@ -1,5 +1,5 @@
+import type { DisplayToolCall } from './toolPresentation'
 import type { ReactNode } from 'react'
-import type { ACPToolCall } from '@/lib/api/types'
 import { AppDeliverableCard } from './AppDeliverableCard'
 import { isAppToolCall } from './appTool'
 import { ArtifactBlock } from './ArtifactBlock'
@@ -24,7 +24,7 @@ function inputValue(raw?: string): unknown {
 }
 
 function ToolCallRun({ calls, live }: { calls: ToolCallItem[]; live: boolean }) {
-  const toolCalls: ACPToolCall[] = calls.map((call) => ({
+  const toolCalls: DisplayToolCall[] = calls.map((call) => ({
     id: call.key,
     tool_name: call.name,
     status: call.pending ? 'running' : 'completed',
@@ -52,7 +52,7 @@ export function ToolCalls({
   }
 
   for (const call of calls) {
-    const acpCall: ACPToolCall = {
+    const acpCall: DisplayToolCall = {
       id: call.key,
       tool_name: call.name,
       status: call.pending ? 'running' : 'completed',

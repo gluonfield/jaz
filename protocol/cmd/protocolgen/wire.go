@@ -21,11 +21,41 @@ func wireSchemas() map[string]shape {
 	event := schemas["SessionEvent"]["properties"].(shape)
 	event["seq"] = shape{"$ref": schemaRef + "Sequence", "description": "Durable sequence, or zero for an ephemeral notification."}
 	event["content"] = shape{"type": "string", "description": "Assistant text is top-level, with append or replace semantics when a projection key is present. Thinking is represented in acp.thought."}
-	schemas["ProjectionOp"] = shape{"type": "string", "enum": []protocol.ProjectionOp{protocol.ProjectionAppend, protocol.ProjectionReplace}}
-	schemas["GoalStatus"] = shape{"type": "string", "enum": []protocol.GoalStatus{
+	schemas["ProjectionOp"] = stringEnum(protocol.ProjectionAppend, protocol.ProjectionReplace)
+	schemas["GoalStatus"] = stringEnum(
 		protocol.StatusRequested, protocol.StatusActive, protocol.StatusPaused, protocol.StatusBlocked,
 		protocol.StatusUsageLimited, protocol.StatusBudgetLimited, protocol.StatusComplete,
-	}}
+	)
+	schemas["PresentationKind"] = stringEnum(protocol.PresentationArtifact, protocol.PresentationPluginView, protocol.PresentationCanvas, protocol.PresentationMap)
+	schemas["ProviderSubagentStatus"] = stringEnum(protocol.SubagentRunning, protocol.SubagentCompleted, protocol.SubagentFailed, protocol.SubagentCancelled)
+	presentation := schemas["PresentationEvent"]
+	properties := presentation["properties"].(shape)
+	var variants []shape
+	for _, entry := range []struct {
+		kind    protocol.PresentationKind
+		payload string
+	}{
+		{protocol.PresentationArtifact, "artifact"}, {protocol.PresentationPluginView, "view"},
+		{protocol.PresentationCanvas, ""}, {protocol.PresentationMap, "map"},
+	} {
+		fields := shape{"kind": stringEnum(entry.kind)}
+		required := []string{"kind"}
+		if entry.payload != "" {
+			fields[entry.payload] = properties[entry.payload]
+			required = append(required, entry.payload)
+			delete(properties, entry.payload)
+		}
+		variants = append(variants, shape{"properties": fields, "required": required})
+	}
+	presentation["oneOf"] = variants
+	schemas["VoiceMessage"]["properties"].(shape)["role"] = stringEnum("user", "assistant")
+	schemas["RoomMessageEvent"]["properties"].(shape)["speaker"] = stringEnum("user", "bot")
+	schemas["BotActivityEvent"]["properties"].(shape)["kind"] = stringEnum("routine", "message_sent", "message_received", "group", "unreachable", "file_changed", "file_edited")
+	schemas["MCPAppEvent"]["properties"].(shape)["arguments"] = shape{"type": "object", "additionalProperties": true}
+	agentSession := schemas["AgentSession"]["properties"].(shape)
+	for _, field := range []string{"commands", "config_options"} {
+		agentSession[field] = shape{"anyOf": []shape{agentSession[field].(shape), {"type": "null"}}}
+	}
 	cursors := schemas["HistoryCursor"]["properties"].(shape)
 	for name, description := range map[string]string{
 		"oldest_seq":       "First source sequence in the window, or zero for an empty window. Use as before_seq.",
@@ -41,13 +71,18 @@ func wireSchemas() map[string]shape {
 	return schemas
 }
 
+func stringEnum[T ~string](values ...T) shape {
+	return shape{"type": "string", "enum": values}
+}
+
 func describe(t reflect.Type, schemas map[string]shape) shape {
 	switch t {
 	case reflect.TypeFor[time.Time]():
 		return shape{"type": "string", "format": "date-time"}
 	case reflect.TypeFor[json.RawMessage]():
 		return shape{}
-	case reflect.TypeFor[protocol.GoalStatus](), reflect.TypeFor[protocol.ProjectionOp]():
+	case reflect.TypeFor[protocol.GoalStatus](), reflect.TypeFor[protocol.ProjectionOp](),
+		reflect.TypeFor[protocol.PresentationKind](), reflect.TypeFor[protocol.ProviderSubagentStatus]():
 		return shape{"$ref": schemaRef + t.Name()}
 	}
 	switch t.Kind() {

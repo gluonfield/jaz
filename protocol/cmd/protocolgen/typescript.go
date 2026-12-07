@@ -58,12 +58,15 @@ func (s schema) tsValue(indent string) string {
 	case len(s.AllOf) > 0:
 		return tsJoin(s.AllOf, indent, " & ")
 	case len(s.OneOf) > 0:
-		return tsJoin(s.OneOf, indent, " | ")
+		return s.tsUnion(s.OneOf, indent)
 	case len(s.AnyOf) > 0:
-		return tsJoin(s.AnyOf, indent, " | ")
+		return s.tsUnion(s.AnyOf, indent)
 	}
 	switch s.Type {
 	case "array":
+		if s.Items == nil {
+			return "Array<unknown>"
+		}
 		return "Array<" + s.Items.ts(indent) + ">"
 	case "object":
 		return s.tsObject(indent)
@@ -76,6 +79,37 @@ func (s schema) tsValue(indent string) string {
 	default:
 		panic("unsupported schema type " + s.Type)
 	}
+}
+
+func (s schema) tsUnion(branches []schema, indent string) string {
+	if s.Type != "object" {
+		return tsJoin(branches, indent, " | ")
+	}
+	s.OneOf, s.AnyOf = nil, nil
+	variants := make([]schema, 0, len(branches))
+	for _, branch := range branches {
+		variant := s
+		variant.Required = slices.Concat(s.Required, branch.Required)
+		variant.Properties = make(map[string]schema, len(s.Properties)+len(branch.Properties))
+		maps.Copy(variant.Properties, s.Properties)
+		for name, field := range branch.Properties {
+			if base, exists := s.Properties[name]; exists {
+				baseType, fieldType := base.ts(""), field.ts("")
+				switch {
+				case fieldType == "unknown" || fieldType == baseType:
+					field = base
+				case baseType != "unknown":
+					field = schema{AllOf: []schema{base, field}}
+				}
+			}
+			variant.Properties[name] = field
+		}
+		if len(branch.Additional) > 0 {
+			variant.Additional = branch.Additional
+		}
+		variants = append(variants, variant)
+	}
+	return tsJoin(variants, indent, " | ")
 }
 
 func (s schema) tsObject(indent string) string {
@@ -110,6 +144,9 @@ func tsJoin(schemas []schema, indent, sep string) string {
 	items := make([]string, len(schemas))
 	for i, s := range schemas {
 		items[i] = s.ts(indent)
+		if sep == " & " && (s.Nullable || len(s.AnyOf) > 0 || len(s.OneOf) > 0 || len(s.Enum) > 1) {
+			items[i] = "(" + items[i] + ")"
+		}
 	}
 	return strings.Join(items, sep)
 }

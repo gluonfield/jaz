@@ -8,6 +8,7 @@ import { EmptyState } from '@/components/ui/EmptyState'
 import { callMCPAppTool, deepLinkTarget, entrypointKey, mcpAppQuery, mcpEntrypointsQuery } from '@/lib/api/mcp'
 import { useCloudSession } from '@/lib/cloudSession'
 import type { MCPAppEvent, MCPEntrypoint } from '@/lib/api/types'
+import { readMCPAppResult } from '@/lib/mcpApps'
 import { serveFile, type OpenedFile } from '@/lib/mcpAppFiles'
 import { mcpAppHostContext } from '@/lib/mcpAppHost'
 import { mcpAppKeyboard } from '@/lib/mcpAppKeyboard'
@@ -160,7 +161,7 @@ export function MCPAppFrame({ app, active, inline = false, file, call, deepLink,
   // The opening input and result: the agent's call, or a call to the entrypoint.
   const open = useEffectEvent(() => {
     const input = call?.arguments ?? (file ? { file: { name: file.name, resourceUri: file.uri } } : {})
-    const result = call ? Promise.resolve(call.result) : callTool(input)
+    const result = call ? Promise.resolve(readMCPAppResult(call.result)) : callTool(input)
     return { input, result }
   })
 
@@ -217,7 +218,7 @@ export function MCPAppFrame({ app, active, inline = false, file, call, deepLink,
         if (!created.getAppCapabilities()?.experimental?.['jaz/navigation'] || !hostContext(iframe)['jaz/navigation']) {
           void created.sendToolInput({ arguments: input })
         }
-        void result.then((value) => created.sendToolResult(value))
+        void result.then((value) => value && created.sendToolResult(value))
         // The app themes itself as it initializes; two frames let that paint land.
         requestAnimationFrame(() => requestAnimationFrame(() => setReadyFor(html)))
       }

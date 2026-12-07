@@ -600,16 +600,30 @@
             "$ref": "#/components/schemas/AgentAuthIdentity"
           },
           "commands": {
-            "items": {
-              "$ref": "#/components/schemas/AgentCommand"
-            },
-            "type": "array"
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/AgentCommand"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "config_options": {
-            "items": {
-              "$ref": "#/components/schemas/AgentConfigOption"
-            },
-            "type": "array"
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/AgentConfigOption"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "notices": {
             "items": {
@@ -754,6 +768,15 @@
       "BotActivityEvent": {
         "properties": {
           "kind": {
+            "enum": [
+              "routine",
+              "message_sent",
+              "message_received",
+              "group",
+              "unreachable",
+              "file_changed",
+              "file_edited"
+            ],
             "type": "string"
           },
           "label": {
@@ -1244,7 +1267,10 @@
       },
       "MCPAppEvent": {
         "properties": {
-          "arguments": {},
+          "arguments": {
+            "additionalProperties": true,
+            "type": "object"
+          },
           "presented": {
             "type": "boolean"
           },
@@ -1577,27 +1603,94 @@
         "x-jaz-generated": true
       },
       "PresentationEvent": {
+        "oneOf": [
+          {
+            "properties": {
+              "artifact": {
+                "$ref": "#/components/schemas/ArtifactEvent"
+              },
+              "kind": {
+                "enum": [
+                  "artifact"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "artifact"
+            ]
+          },
+          {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "plugin-view"
+                ],
+                "type": "string"
+              },
+              "view": {
+                "$ref": "#/components/schemas/PluginView"
+              }
+            },
+            "required": [
+              "kind",
+              "view"
+            ]
+          },
+          {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "canvas"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "map"
+                ],
+                "type": "string"
+              },
+              "map": {
+                "$ref": "#/components/schemas/PlaceMap"
+              }
+            },
+            "required": [
+              "kind",
+              "map"
+            ]
+          }
+        ],
         "properties": {
-          "artifact": {
-            "$ref": "#/components/schemas/ArtifactEvent"
-          },
           "kind": {
-            "type": "string"
-          },
-          "map": {
-            "$ref": "#/components/schemas/PlaceMap"
+            "$ref": "#/components/schemas/PresentationKind"
           },
           "presented": {
             "type": "boolean"
-          },
-          "view": {
-            "$ref": "#/components/schemas/PluginView"
           }
         },
         "required": [
           "kind"
         ],
         "type": "object",
+        "x-jaz-generated": true
+      },
+      "PresentationKind": {
+        "enum": [
+          "artifact",
+          "plugin-view",
+          "canvas",
+          "map"
+        ],
+        "type": "string",
         "x-jaz-generated": true
       },
       "ProjectionOp": {
@@ -1641,7 +1734,7 @@
             "type": "integer"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/ProviderSubagentStatus"
           },
           "summary": {
             "type": "string"
@@ -1657,6 +1750,16 @@
           "id"
         ],
         "type": "object",
+        "x-jaz-generated": true
+      },
+      "ProviderSubagentStatus": {
+        "enum": [
+          "running",
+          "completed",
+          "failed",
+          "cancelled"
+        ],
+        "type": "string",
         "x-jaz-generated": true
       },
       "PublicGoal": {
@@ -2062,6 +2165,10 @@
             "type": "string"
           },
           "speaker": {
+            "enum": [
+              "user",
+              "bot"
+            ],
             "type": "string"
           },
           "task": {
@@ -2603,6 +2710,10 @@
             "type": "string"
           },
           "role": {
+            "enum": [
+              "user",
+              "assistant"
+            ],
             "type": "string"
           },
           "text": {
@@ -2822,7 +2933,7 @@
             "schema": {
               "type": "string"
             },
-            "description": "Use metadata_etag as the conditional validator for a delta when history_view is unavailable."
+            "description": "Weak comparison against a prior ETag. An unchanged delta also accepts metadata_etag when history_view is absent."
           }
         ],
         "responses": {
@@ -2834,10 +2945,26 @@
                   "$ref": "#/components/schemas/History"
                 }
               }
+            },
+            "headers": {
+              "ETag": {
+                "description": "Validator for the selected history representation.",
+                "schema": {
+                  "type": "string"
+                }
+              }
             }
           },
           "304": {
-            "description": "The delta cursor is current and the metadata validator matched."
+            "description": "The delta cursor is current and the metadata validator matched.",
+            "headers": {
+              "ETag": {
+                "description": "Validator for the selected history representation.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "409": {
             "description": "The revision changed or the delta cursor is ahead of the server. Reload the latest page.",

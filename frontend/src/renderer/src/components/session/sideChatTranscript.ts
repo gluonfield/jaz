@@ -1,5 +1,5 @@
 import type { Attachment, ChatMessage, SessionEvent } from '@/lib/api/types'
-import type { MessageContextInput } from '@/lib/messageContext'
+import type { MessageContext } from '@/lib/api/canonicalThreadTypes'
 import { userInputMessageBlocks } from '@/lib/messageBlocks'
 
 export type SideChatTranscript = {
@@ -75,7 +75,7 @@ export function sideChatTranscript(events: SessionEvent[]): SideChatTranscript {
 
 export function sideChatUserMessage(
   content: string,
-  contexts: MessageContextInput[],
+  contexts: MessageContext[],
   attachments: Attachment[],
   at: string,
   seq: number,

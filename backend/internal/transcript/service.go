@@ -6,7 +6,6 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/acp"
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/storage"
-	"github.com/gluonfield/jaz/protocol"
 )
 
 type Store interface {
@@ -55,7 +54,7 @@ func (s *Service) Load(ctx context.Context, ref string, request storage.Transcri
 	}
 	events := storage.DisplayEvents(page.Events)
 	if request.Limit > 0 {
-		page.Events = protocol.ProjectHistory(events, request.AfterSeq == nil && request.BeforeSeq == 0 && !page.HasEarlier)
+		page.Events = page.ProjectionSeed.ProjectHistory(events, request.AfterSeq == nil && request.BeforeSeq == 0 && !page.HasEarlier)
 	} else {
 		page.Events = sessionevents.CompactTranscript(events)
 	}

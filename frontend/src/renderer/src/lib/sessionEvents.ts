@@ -1,4 +1,4 @@
-import type { SessionEvent } from '@/lib/api/types'
+import type { ACPEvent, SessionEvent } from '@/lib/api/types'
 import { taskSurfaceFromEvent } from '@/lib/taskSurface'
 
 // A child agent's run as seen from its parent. Bare child status belongs in
@@ -102,17 +102,35 @@ function appendProjection(prev: SessionEvent, event: SessionEvent): SessionEvent
       event.type === 'acp_message'
         ? `${prev.content ?? ''}${event.content ?? ''}`
         : (event.content ?? prev.content),
-    acp: event.acp
-      ? {
-          ...prev.acp,
-          ...event.acp,
-          thought:
-            event.type === 'acp_thought'
-              ? `${prev.acp?.thought ?? ''}${event.acp.thought ?? ''}`
-              : (event.acp.thought ?? prev.acp?.thought),
-        }
-      : event.acp,
+    acp: appendACP(prev.acp, event.acp, event.type === 'acp_thought'),
   }
+}
+
+function appendACP(previous: ACPEvent | undefined, next: ACPEvent | undefined, thought: boolean): ACPEvent | undefined {
+  if (!previous || !next) return next ?? previous
+  return {
+    ...previous,
+    ...next,
+    id: next.id || previous.id,
+    slug: next.slug || previous.slug,
+    agent: next.agent || previous.agent,
+    session_id: next.session_id || previous.session_id,
+    state: next.state || previous.state,
+    modes: next.modes ? { ...previous.modes, ...next.modes } : previous.modes,
+    thought: thought ? `${previous.thought ?? ''}${next.thought ?? ''}` : next.thought ?? previous.thought,
+    images: appendDistinct(previous.images, next.images),
+    citations: appendDistinct(previous.citations, next.citations),
+  }
+}
+
+function appendDistinct<T extends object>(previous?: T[], next?: T[]): T[] | undefined {
+  if (!next?.length) return previous
+  const distinct = new Map<string, T>()
+  for (const item of [...previous ?? [], ...next]) {
+    const key = JSON.stringify(item, Object.keys(item).sort())
+    if (!distinct.has(key)) distinct.set(key, item)
+  }
+  return [...distinct.values()]
 }
 
 function compareEvents(a: SessionEvent, b: SessionEvent): number {

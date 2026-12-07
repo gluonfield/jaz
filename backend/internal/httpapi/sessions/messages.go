@@ -152,23 +152,33 @@ func writeHistory(w http.ResponseWriter, r *http.Request, response messagesRespo
 		return
 	}
 	validators := page.HistoryCursor.Validators(body)
-	queryView := r.URL.Query().Get("history_view")
-	if page.Unchanged && (queryView == validators.HistoryView ||
-		(queryView == "" && r.Header.Get("If-None-Match") == validators.MetadataETag)) {
-		w.WriteHeader(http.StatusNotModified)
-		return
-	}
 	if response.Messages == nil {
 		response.Messages = []storage.Message{}
 	}
 	if response.acpStateResponse == nil {
 		response.acpStateResponse = &acpStateResponse{}
 	}
-	httpapi.WriteJSON(w, http.StatusOK, struct {
+	body, err = json.Marshal(struct {
 		messagesResponse
 		protocol.HistoryCursor
 		protocol.HistoryValidators
 	}{response, page.HistoryCursor, validators})
+	if err != nil {
+		httpapi.WriteError(w, http.StatusInternalServerError, err)
+		return
+	}
+	tag := protocol.ETag(body)
+	w.Header().Set("ETag", tag)
+	conditions := r.Header.Values("If-None-Match")
+	queryView := r.URL.Query().Get("history_view")
+	unchangedView := page.Unchanged && (queryView == validators.HistoryView ||
+		(queryView == "" && protocol.MatchesETag(conditions, validators.MetadataETag)))
+	if unchangedView || protocol.MatchesETag(conditions, tag) {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = w.Write(body)
 }
 
 func canonicalPageRequest(r *http.Request) (storage.TranscriptPageRequest, error) {

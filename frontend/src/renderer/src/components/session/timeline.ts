@@ -2,13 +2,13 @@
 // events) into the ordered, filtered, grouped items the Transcript component
 // renders. Pure data — no JSX — so the component can memoize one buildTimeline
 // call per data change.
-import type { ACPEvent, ACPPermission, ACPToolCall, ChatMessage, MCPEntrypoint, SessionEvent } from '@/lib/api/types'
+import type { ACPEvent, ACPPermission, ChatMessage, MCPEntrypoint, SessionEvent } from '@/lib/api/types'
 import { isPresentedApp } from '@/lib/mcpApps'
 import { taskSurfaceFromEvent } from '@/lib/taskSurface'
 import { messageText } from '@/lib/messageText'
 import { isParentChildACPEvent, sessionEventCoalesceKey } from '@/lib/sessionEvents'
 import { isAppToolCall, parseAppToolOutput } from './appTool'
-import { isRunningToolStatus } from './toolPresentation'
+import { isRunningToolStatus, type DisplayToolCall } from './toolPresentation'
 import { hasPermissionSurface, normalized } from './TranscriptUtils'
 
 export type TimelineItem =
@@ -22,11 +22,11 @@ export type TimelineItem =
       header?: ActivityHeader
     }
   // An app the agent saved: a deliverable, shown outside the folded work.
-  | { kind: 'app'; call: ACPToolCall; at: number; key: string }
+  | { kind: 'app'; call: DisplayToolCall; at: number; key: string }
 
 export type ActivityEntry =
   | { kind: 'thought'; text: string; key: string }
-  | { kind: 'tool'; call: ACPToolCall; key: string }
+  | { kind: 'tool'; call: DisplayToolCall; key: string }
 
 export interface ActivityHeader {
   agent: string

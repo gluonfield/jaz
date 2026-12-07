@@ -1,5 +1,5 @@
+import type { DisplayToolCall } from './toolPresentation'
 import { memo } from 'react'
-import type { ACPToolCall } from '@/lib/api/types'
 import { ActivityBlock } from './ActivityBlock'
 import type { ActivityEntry } from './timeline'
 
@@ -8,7 +8,7 @@ export const ToolDisclosure = memo(function ToolDisclosure({
   active = false,
   reveal = false,
 }: {
-  calls: ACPToolCall[]
+  calls: DisplayToolCall[]
   active?: boolean
   reveal?: boolean
 }) {

@@ -1,12 +1,30 @@
-import type { History, SessionEvent as WireSessionEvent } from '@/lib/api/canonicalThreadTypes'
+import type {
+  ACPModeState,
+  ACPPermission,
+  ACPToolCall,
+  History,
+  PlanEntry as ACPPlanEntry,
+  PluginView,
+  ProviderSubagentEvent,
+  PublicGoal as GoalState,
+  SessionEvent as WireSessionEvent,
+} from '@/lib/api/canonicalThreadTypes'
 import type { BotAvatar } from '@shared/bots'
-import type { VoiceLine } from '@shared/voice'
 // Mirrors of the Go backend's JSON shapes (backend/internal/storage,
 // sessionevents, server). Field names must match exactly.
-import type { CallToolResult } from '@modelcontextprotocol/client'
 import type { MessageContextInput } from '@/lib/messageContext'
-import type { PlaceMap } from '@/lib/maps'
 import type { Reaction } from '@/lib/reactions'
+
+export type {
+  ACPEvent, ACPMode, ACPModeState, ACPPermission, ACPPermissionLocation, ACPPermissionOption,
+  ACPQuestion, ACPQuestionOption, ACPToolCall, ACPToolContent, ACPToolLocation, ACPToolRuntime,
+  AgentCommand as AgentSessionCommand, AgentConfigOption as AgentSessionConfigOption,
+  AgentSession as AgentSessionState, AgentTask, ArtifactEvent, Attachment, BotActivityEvent,
+  GoalStatus, LoopCreatedEvent, MCPAppEvent, PlanEntry, PlanEntry as ACPPlanEntry, PlanEvent,
+  PluginView, PresentationEvent, ProviderSubagentEvent, ProviderSubagentStatus,
+  PublicGoal as GoalEvent, PublicGoal as GoalState, RoomMessageEvent, SideChatEvent,
+  VaultApprovalSpec, VaultRequestSpec, VoiceMessage,
+} from '@/lib/api/canonicalThreadTypes'
 
 export interface RuntimeRef {
   type: string
@@ -393,14 +411,6 @@ export type MessageBlock =
     }
   | { type: 'tool'; id: string; name: string; input_json?: string; result?: string }
 
-export interface Attachment {
-  id: string
-  name: string
-  mime_type?: string
-  size?: number
-  uri?: string
-}
-
 // Set by the client on a message the server has not answered or has refused.
 export interface MessageDelivery {
   id: string
@@ -465,126 +475,6 @@ export interface SessionMessages extends Partial<Pick<History, 'oldest_seq' | 's
   acp_child_permissions?: ACPPermission[]
 }
 
-export interface ACPToolContent {
-  type: 'text' | 'link' | 'diff'
-  text?: string
-  uri?: string
-  title?: string
-  path?: string
-  old_text?: string
-  new_text?: string
-}
-
-export interface ACPToolCall {
-  id: string
-  title?: string
-  status?: string
-  kind?: string
-  tool_name?: string
-  content?: ACPToolContent[]
-  locations?: ACPToolLocation[]
-  raw_input?: unknown
-  raw_output?: unknown
-  runtime?: ACPToolRuntime
-  started_at?: string
-  updated_at?: string
-}
-
-export interface ACPToolLocation {
-  path: string
-  line?: number
-}
-
-export interface ACPToolRuntime {
-  terminal_id?: string
-  terminal_cwd?: string
-  elapsed_time_seconds?: number
-  terminal_output?: string
-  terminal_exit_code?: number
-  terminal_exit_signal?: string
-}
-
-export interface ACPMode {
-  id: string
-  name?: string
-  description?: string
-}
-
-export interface ACPModeState {
-  current_mode_id?: string
-  plan_mode_id?: string
-  available_modes?: ACPMode[]
-}
-
-export interface PlanEntry {
-  content: string
-  status?: string
-  priority?: string
-}
-
-export type ACPPlanEntry = PlanEntry
-
-export interface PlanEvent {
-  explanation?: string
-  plan?: PlanEntry[]
-  awaiting_approval?: boolean
-}
-
-export type GoalStatus =
-  | 'requested'
-  | 'active'
-  | 'paused'
-  | 'blocked'
-  | 'usageLimited'
-  | 'budgetLimited'
-  | 'complete'
-
-export interface GoalState {
-  id?: string
-  thread_id?: string
-  objective?: string
-  status: GoalStatus
-  token_budget?: number
-  tokens_used?: number
-  remaining_tokens?: number
-  time_used_seconds?: number
-}
-
-export type GoalEvent = GoalState
-
-export interface ArtifactEvent {
-  title: string
-  widget_code: string
-  loading_messages?: string[]
-  artifact_type?: 'svg' | 'html'
-  // A plugin's view draws data, which it reads as window.data.
-  data?: unknown
-}
-
-export interface PluginView {
-  reference?: string
-  title: string
-  widget_code: string
-  file: string
-}
-
-export type PresentationEvent = { presented?: boolean } & (
-  | { kind: 'artifact'; artifact: ArtifactEvent }
-  | { kind: 'plugin-view'; view: PluginView }
-  | { kind: 'canvas' }
-  | { kind: 'map'; map: PlaceMap }
-)
-
-// MCPAppEvent is an agent's call to a tool its MCP server links to an MCP
-// App, which the thread shows with the call's arguments and result.
-export interface MCPAppEvent {
-  server_id: string
-  tool: string
-  presented?: boolean
-  arguments?: Record<string, unknown>
-  result: CallToolResult
-}
-
 export type { BotAvatar, BotColor, BotShape } from '@shared/bots'
 
 // A bot is a thread with a face; a group is a thread whose members are bots.
@@ -619,13 +509,6 @@ export interface Bot {
   thinking?: boolean
   // Set while the bot's routines wait for the person to come back.
   away?: boolean
-}
-
-export interface BotActivityEvent {
-  kind: 'routine' | 'message_sent' | 'message_received' | 'group' | 'unreachable' | 'file_changed' | 'file_edited'
-  label: string
-  // What a message between bots said.
-  text?: string
 }
 
 // What a bot did: a task it closed, or a thread it started.
@@ -688,51 +571,6 @@ export interface BotFile {
   updated_at?: string
 }
 
-export interface RoomMessageEvent {
-  speaker: 'user' | 'bot'
-  bot_id?: string
-  name: string
-  text: string
-  attachments?: Attachment[]
-}
-
-export interface LoopCreatedEvent {
-  loop_name: string
-}
-
-export interface SideChatEvent {
-  id: string
-  command?: string
-  parent_session_id?: string
-  thread_id?: string
-  role: 'user' | 'assistant' | 'thought' | 'tool' | 'error' | string
-  content: string
-  status?: string
-  contexts?: MessageContextInput[]
-  attachments?: Attachment[]
-}
-
-// Where a provider's subagent stands, as the backend reads every word Codex and
-// Claude use for it. Absent reports no change.
-export type ProviderSubagentStatus = 'running' | 'completed' | 'failed' | 'cancelled'
-
-export interface ProviderSubagentEvent {
-  provider?: string
-  id: string
-  thread_id?: string
-  parent_id?: string
-  name?: string
-  task?: string
-  role?: string
-  status?: ProviderSubagentStatus
-  summary?: string
-  prompt?: string
-  model?: string
-  reasoning_effort?: string
-  started_at_ms?: number
-  completed_at_ms?: number
-}
-
 export interface SessionOverviewSubagent extends Pick<
   ProviderSubagentEvent,
   'provider' | 'id' | 'name' | 'task' | 'role' | 'status' | 'summary' | 'prompt' | 'model' | 'reasoning_effort' | 'started_at_ms'
@@ -762,77 +600,6 @@ export interface SessionOverview {
   subagents: SessionOverviewSubagent[]
 }
 
-export interface AgentSessionState {
-  notices?: string[]
-  config_options: AgentSessionConfigOption[] | null
-  commands: AgentSessionCommand[] | null
-  auth?: {
-    kind: string
-    label: string
-    detail?: string
-    account?: { email?: string; organization?: string; plan?: string }
-  }
-}
-
-export interface AgentSessionConfigOption {
-  id: string
-  name: string
-  description?: string
-  category?: string
-  current_value: string
-  recommended_value?: string
-  options: { value: string; name: string; description?: string; group?: string }[]
-}
-
-export interface AgentSessionCommand {
-  name: string
-  description: string
-  input_hint?: string
-}
-
-export interface AgentTask {
-  id: string
-  name: string
-  type?: string
-  state: string
-  description?: string
-  summary?: string
-  last_tool_name?: string
-  output_file_path?: string
-  tool_call_id?: string
-  can_stop: boolean
-  connection_lost?: boolean
-  show_in_transcript: boolean
-  usage?: { total_tokens: number; tool_uses: number; duration_ms: number }
-}
-
-export interface ACPEvent {
-  origin?: string
-  id: string
-  slug: string
-  title?: string
-  parent_id?: string
-  agent: string
-  session_id: string
-  model_provider?: string
-  model?: string
-  reasoning_effort?: string
-  state: string
-  stop_reason?: string
-  assistant?: string
-  thought?: string
-  text_run_id?: string
-  error?: string
-  modes?: ACPModeState
-  plan?: ACPPlanEntry[]
-  tool_calls?: ACPToolCall[]
-  permissions?: ACPPermission[]
-  goal_requested?: boolean
-  suggested_prompt?: string
-  last_event_at?: string
-  last_tool_at?: string
-}
-
 export interface ACPJobSnapshot {
   id: string
   slug: string
@@ -860,89 +627,7 @@ export interface ACPJobSnapshot {
   updated_at: string
 }
 
-export interface ACPPermissionOption {
-  id: string
-  name: string
-  kind?: string
-}
-
-export interface ACPPermissionLocation {
-  path: string
-  line?: number
-}
-
-export interface ACPQuestionOption {
-  label: string
-  description?: string
-}
-
-export interface ACPQuestion {
-  id: string
-  header?: string
-  question: string
-  is_other?: boolean
-  is_secret?: boolean
-  multi_select?: boolean
-  options?: ACPQuestionOption[]
-}
-
-export interface VaultApprovalSpec {
-  item_id: string
-  kind: 'login' | 'card' | 'identity' | string
-  label: string
-  card_brand?: string
-  card_last4?: string
-  card_exp_month?: number
-  card_exp_year?: number
-  merchant_origin: string
-  checkout_summary?: string
-}
-
-export interface VaultRequestSpec {
-  kind: 'login' | 'card' | 'identity' | string
-  domain?: string
-  label?: string
-  reason?: string
-}
-
-export interface ACPPermission {
-  after_message_seq?: number
-  origin?: string
-  turn_started_at?: string
-  id: string
-  session_id?: string
-  title?: string
-  tool_call_id?: string
-  content?: string
-  options?: ACPPermissionOption[]
-  locations?: ACPPermissionLocation[]
-  questions?: ACPQuestion[]
-  answers?: Record<string, string[]>
-  vault_approval?: VaultApprovalSpec
-  vault_request?: VaultRequestSpec
-  status?: string
-  selected_option_id?: string
-}
-
-export interface VoiceMessage extends VoiceLine {
-  call_id: string
-  at: string
-}
-
-type EventViewFields = 'artifact' | 'bot_activity' | 'loop_created' | 'mcp_app' | 'provider_subagent' | 'room_message' | 'side_chat' | 'voice'
-
-export interface SessionEvent extends Omit<WireSessionEvent, EventViewFields | 'acp' | 'seq'> {
-  seq?: number
-  acp?: ACPEvent
-  artifact?: PresentationEvent
-  loop_created?: LoopCreatedEvent
-  bot_activity?: BotActivityEvent
-  room_message?: RoomMessageEvent
-  mcp_app?: MCPAppEvent
-  side_chat?: SideChatEvent
-  provider_subagent?: ProviderSubagentEvent
-  voice?: VoiceMessage
-}
+export type SessionEvent = Omit<WireSessionEvent, 'seq'> & { seq?: number }
 
 export interface AgentFile {
   name: string

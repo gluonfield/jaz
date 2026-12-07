@@ -19,6 +19,7 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
 	"github.com/gluonfield/jaz/backend/internal/transcript"
+	"github.com/gluonfield/jaz/protocol"
 )
 
 func canonicalRequest(handler http.Handler, method, path, body string) *httptest.ResponseRecorder {
@@ -359,4 +360,74 @@ func TestCanonicalEventsReplaySignalsMissedMessages(t *testing.T) {
 	if response.Code != 200 || !strings.Contains(response.Body.String(), "event: assistant") {
 		t.Fatalf("expected replay after missed message to emit refresh event, got %d %s", response.Code, response.Body)
 	}
+}
+
+func TestCanonicalHistoryAndResumeKeepProjectionKeyForUnannotatedRun(t *testing.T) {
+	store, err := sqlitestore.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	session, err := store.CreateSession(storage.CreateSession{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	messages := sessionsapi.NewMessagesHandler(transcript.NewService(store, noLiveTranscript{}))
+	handler := (&Server{Store: store, Events: sessionevents.New(), Routes: Routes{
+		{Pattern: "GET /v1/threads/{id}/messages", Handler: http.HandlerFunc(messages.CanonicalHistory)},
+	}}).Handler()
+	thread := "/v1/threads/" + session.ID
+	write := func(content string) {
+		t.Helper()
+		event := sessionevents.Event{
+			Type:    sessionevents.TypeACPMessage,
+			Content: content,
+			ACP:     &sessionevents.ACPEvent{ID: session.ID, TextRunID: "test-run"},
+		}
+		if err := store.AppendSessionEvents(session.ID, event); err != nil {
+			t.Fatal(err)
+		}
+	}
+	load := func(query string) (historyPage struct {
+		protocol.HistoryCursor
+		Events []protocol.SessionEvent `json:"events"`
+	}) {
+		t.Helper()
+		response := canonicalRequest(handler, http.MethodGet, thread+"/messages"+query, "")
+		if err := json.Unmarshal(response.Body.Bytes(), &historyPage); response.Code != http.StatusOK || err != nil {
+			t.Fatalf("read history %s: %d %s (%v)", query, response.Code, response.Body, err)
+		}
+		return
+	}
+
+	write("First ")
+	first := load("")
+	if len(first.Events) != 1 || first.Events[0].ProjectionKey == "" {
+		t.Fatalf("initial history = %+v", first)
+	}
+	key := first.Events[0].ProjectionKey
+	write("and second")
+	check := func(event protocol.SessionEvent) {
+		t.Helper()
+		if event.ProjectionKey != key || event.ProjectionOp != protocol.ProjectionAppend || event.Content != "and second" {
+			t.Fatalf("resumed event = %+v, want append to %q", event, key)
+		}
+	}
+	delta := load(fmt.Sprintf("?after_seq=%d&history_revision=%d", first.ReplayCursor, first.HistoryRevision))
+	if len(delta.Events) != 1 {
+		t.Fatalf("history delta = %+v", delta)
+	}
+	check(delta.Events[0])
+	bounded := load("?limit=1")
+	if len(bounded.Events) != 1 || !bounded.HasEarlier {
+		t.Fatalf("bounded history = %+v", bounded)
+	}
+	check(bounded.Events[0])
+	response := canonicalRequest(handler, http.MethodGet, fmt.Sprintf("%s/events?once=1&after_seq=%d", thread, first.ReplayCursor), "")
+	var resumed protocol.SessionEvent
+	_, data, ok := strings.Cut(response.Body.String(), "data: ")
+	if err := json.Unmarshal([]byte(data), &resumed); response.Code != http.StatusOK || !ok || err != nil {
+		t.Fatalf("resume stream = %d %s (%v)", response.Code, response.Body, err)
+	}
+	check(resumed)
 }

@@ -12,6 +12,7 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	"github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/eventdb"
 	"github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/messagedb"
+	"github.com/gluonfield/jaz/protocol"
 )
 
 func canonicalHistory(ctx context.Context, tx *sql.Tx, id string, request storage.TranscriptPageRequest, page storage.TranscriptPage) (storage.TranscriptPage, error) {
@@ -94,7 +95,10 @@ func canonicalHistory(ctx context.Context, tx *sql.Tx, id string, request storag
 	if err != nil {
 		return page, err
 	}
-	return page, nil
+	if page.OldestSeq > 1 && slices.ContainsFunc(page.Events, protocol.NeedsProjection) {
+		page.ProjectionSeed, err = readCanonicalProjectionSeed(ctx, events, id, page.OldestSeq-1)
+	}
+	return page, err
 }
 
 func (s *Store) CanonicalEventHead(ctx context.Context, id string) (int64, error) {
@@ -117,7 +121,36 @@ func (s *Store) LoadCanonicalEvents(ctx context.Context, id string, after, head 
 	}
 	defer tx.Rollback()
 
-	queries := eventdb.New(tx)
+	return readCanonicalReplayBatch(ctx, eventdb.New(tx), id, after, head)
+}
+
+func (s *Store) LoadCanonicalProjectionSeed(ctx context.Context, id string, through int64) (protocol.Annotator, error) {
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return protocol.Annotator{}, err
+	}
+	defer tx.Rollback()
+	return readCanonicalProjectionSeed(ctx, eventdb.New(tx), id, through)
+}
+
+func readCanonicalProjectionSeed(ctx context.Context, queries *eventdb.Queries, id string, through int64) (protocol.Annotator, error) {
+	var seed protocol.Annotator
+	for cursor := int64(0); cursor < through; {
+		events, end, err := readCanonicalReplayBatch(ctx, queries, id, cursor, through)
+		if err != nil {
+			return protocol.Annotator{}, err
+		}
+		for _, event := range events {
+			if visible, ok := storage.DisplayEvent(event); ok {
+				seed.Annotate(visible)
+			}
+		}
+		cursor = end
+	}
+	return seed, nil
+}
+
+func readCanonicalReplayBatch(ctx context.Context, queries *eventdb.Queries, id string, after, head int64) ([]sessionevents.Event, int64, error) {
 	window, err := queries.CanonicalReplayWindow(ctx, eventdb.CanonicalReplayWindowParams{
 		ThreadID: id, AfterSeq: after, HeadSeq: head,
 	})

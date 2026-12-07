@@ -1,3 +1,4 @@
+import type { DisplayToolCall } from './toolPresentation'
 import { MarkdownManager } from '@tiptap/markdown'
 import { findFileReferences, isHTMLPath, isMarkdownPath, isSpreadsheetPath, isWordPath, type FileReference } from '@shared/fileReader'
 import { itemLabel } from '@/components/canvas/board'
@@ -5,7 +6,7 @@ import { isAppToolCall, parseAppToolOutput } from '@/components/session/appTool'
 import type { LiveExchange } from '@/components/session/liveTranscript'
 import { isArtifactToolName } from '@/components/session/toolVisibility'
 import type { CanvasDocument } from '@/lib/api/canvas'
-import type { ACPToolCall, ChatMessage, Session, SessionEvent } from '@/lib/api/types'
+import type { ChatMessage, Session, SessionEvent } from '@/lib/api/types'
 import { artifactErrorForDisplay, artifactInputFromEvent, artifactToolError, parseArtifactToolArgs } from '@/lib/artifacts'
 import { standaloneFileReference } from '@/lib/markdownDocuments'
 import { markdownLinkTarget } from '@/lib/markdownLinks'
@@ -68,7 +69,7 @@ export function threadPanelItems({ session, messages, events, live, apps, canvas
       }
     })
   }
-  const addTool = (call: Pick<ACPToolCall, 'tool_name' | 'title' | 'status' | 'raw_input' | 'raw_output'>) => {
+  const addTool = (call: Pick<DisplayToolCall, 'tool_name' | 'title' | 'status' | 'raw_input' | 'raw_output'>) => {
     if (isAppToolCall(call)) {
       const result = parseAppToolOutput(call.raw_output)
       if (result && 'app' in result) add(publishedAppTab(result.app), result.app.title)

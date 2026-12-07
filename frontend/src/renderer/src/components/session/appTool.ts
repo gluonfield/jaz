@@ -1,5 +1,5 @@
+import type { DisplayToolCall } from './toolPresentation'
 import type { BundleKind, PendingAppDraft } from '@/lib/api/apps'
-import type { ACPToolCall } from '@/lib/api/types'
 import type { PublishedAppRef } from '@/lib/sidePanelTabs'
 
 // What publish_app returned: the saved app, or a draft held until the user
@@ -27,7 +27,7 @@ function isDeferredCallToolName(name?: string): boolean {
   )
 }
 
-export function isAppToolCall(call: Pick<ACPToolCall, 'tool_name' | 'title' | 'raw_input'>): boolean {
+export function isAppToolCall(call: Pick<DisplayToolCall, 'tool_name' | 'title' | 'raw_input'>): boolean {
   if (isAppToolName(call.tool_name) || isAppToolName(call.title)) {
     return true
   }

@@ -12,6 +12,20 @@ function visible(events) {
   return events.flatMap((event) => [event.room_message?.text ?? event.voice?.text ?? event.content ?? event.acp?.thought].filter(Boolean))
 }
 
+function structured(events) {
+  return events.flatMap(({ seq, acp, room_message: room }) => {
+    if (!(acp?.tool_calls || acp?.images || acp?.citations || room)) return []
+    return [{
+      seq,
+      calls: acp?.tool_calls?.map(({ id, status, locations, content }) => ({ id, status, locations, content })),
+      images: acp?.images,
+      citations: acp?.citations,
+      speaker: room?.speaker,
+      bot: room?.bot_id,
+    }]
+  })
+}
+
 for (const file of readdirSync(traceDir).filter((name) => name.endsWith('.json'))) {
   const trace = JSON.parse(readFileSync(new URL(file, traceDir), 'utf8'))
   test(`canonical replay / ${trace.name}`, async () => {
@@ -45,6 +59,12 @@ for (const file of readdirSync(traceDir).filter((name) => name.endsWith('.json')
     }
     expect(received).toEqual(pending)
     expect(prefixes).toEqual(trace.prefix)
+    const expected = trace.projected ?? trace.pages.at(-1).want.events
+    expect(structured(live)).toEqual(structured(expected))
+    if (trace.projected) {
+      const projected = live.find((event) => event.seq === trace.projected.at(-1).seq)
+      expect(projected.acp).toMatchObject(trace.projected.at(-1).acp)
+    }
 
     let history
     for (const step of trace.pages) {
@@ -70,7 +90,13 @@ for (const file of readdirSync(traceDir).filter((name) => name.endsWith('.json')
       const cursor = historyReplayCursor(history)
       expect(cursor).toBe(step.before ? page.server_head_seq : page.replay_cursor)
       if (cursor === page.server_head_seq) {
-        expect(visible(coalesceSessionEvents(history.events))).toEqual(trace.prefix[step.through - 1])
+        const projected = coalesceSessionEvents(history.events)
+        expect(visible(projected)).toEqual(trace.prefix[step.through - 1])
+        if (cursor === trace.live.at(-1).seq) {
+          expect(structured(projected)).toEqual(structured(expected))
+        } else if (step.after === null && !step.before) {
+          expect(structured(projected)).toEqual(structured(step.want.events))
+        }
       }
     }
   })

@@ -46,12 +46,18 @@ func (cursor HistoryCursor) Window(seqs []int64, before int64, after *int64, lim
 	return cursor
 }
 
-// ProjectHistory emits journal operations for bounded pages, so a consumer can
-// join overlapping windows by sequence before applying appends. A full page
-// can safely collapse appends into replacements.
-func ProjectHistory(events []Event, complete bool) []Event {
+// ProjectHistory consumes a history window. To resume a bounded window, seed
+// the annotator with preceding journal events in order before calling it.
+// Only a complete page can safely collapse appends into replacements.
+func (a *Annotator) ProjectHistory(events []Event, complete bool) []Event {
 	if complete {
-		events = CompactTranscript(events)
+		projector := NewProjector()
+		projector.annotator = *a
+		for _, event := range events {
+			projector.Apply(event)
+		}
+		*a = projector.annotator
+		events = projector.Events()
 		for i := range events {
 			if events[i].ProjectionKey != "" {
 				events[i].ProjectionOp = ProjectionReplace
@@ -59,10 +65,9 @@ func ProjectHistory(events []Event, complete bool) []Event {
 		}
 		return events
 	}
-	var annotator Annotator
 	out := make([]Event, 0, len(events))
 	for _, event := range events {
-		out = append(out, annotator.Annotate(event))
+		out = append(out, a.Annotate(event))
 	}
 	return out
 }

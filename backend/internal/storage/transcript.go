@@ -22,6 +22,7 @@ const (
 type TranscriptPage struct {
 	Unchanged bool
 	protocol.HistoryCursor
+	ProjectionSeed        protocol.Annotator
 	Messages              []Message
 	Events                []sessionevents.Event
 	BeforeMessageSeq      int64

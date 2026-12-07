@@ -1,3 +1,4 @@
+import type { DisplayToolCall } from './toolPresentation'
 import {
   Bot,
   ChevronRight,
@@ -16,7 +17,6 @@ import { memo, useState } from 'react'
 import { Collapse } from '@/components/ui/Collapse'
 import { Favicon } from '@/components/ui/Favicon'
 import { ToolActivityReveal } from '@/components/session/ToolActivityReveal'
-import type { ACPToolCall } from '@/lib/api/types'
 import {
   isRunningToolStatus,
   toolCallPresentation,
@@ -61,7 +61,7 @@ function HumanToolPreview({
   category,
   preview,
 }: {
-  call: ACPToolCall
+  call: DisplayToolCall
   category: ToolCategory
   preview?: ToolPreview
 }) {
@@ -112,7 +112,7 @@ export const ToolCallDetail = memo(function ToolCallDetail({
   active = false,
   reveal = false,
 }: {
-  call: ACPToolCall
+  call: DisplayToolCall
   active?: boolean
   reveal?: boolean
 }) {
