@@ -1,0 +1,218 @@
+package botcommitment
+
+import (
+	"cmp"
+	"errors"
+	"fmt"
+	"time"
+)
+
+const (
+	Pending        = "pending"
+	InProgress     = "in_progress"
+	WaitingForUser = "waiting_for_user"
+	Stopped        = "stopped"
+	Completed      = "completed"
+	Cancelled      = "cancelled"
+)
+
+var (
+	ErrNotOpen          = errors.New("no such open task")
+	ErrWorking          = errors.New("a thread serving it is still working")
+	ErrStaged           = errors.New("this turn's answer delivers it")
+	ErrStopped          = errors.New("task is stopped; explicitly resume it with a justified message first")
+	errQuestionRequired = errors.New("waiting_for_user requires a delivered question")
+)
+
+// State holds the persisted lifecycle and retry state. Times are Unix milliseconds, with zero meaning unset.
+type State struct {
+	Status      string
+	QuestionSeq int64
+	ReplySeq    int64
+	CheckAtMS   int64
+	Retry       Retry
+}
+
+type Retry struct {
+	Progress string
+	Attempts int
+	AtMS     int64
+}
+
+func active(status string) bool {
+	return status == Pending || status == InProgress
+}
+
+func editable(status string) bool {
+	return active(status) || status == WaitingForUser
+}
+
+func IsOpen(status string) bool {
+	return editable(status) || status == Stopped
+}
+
+type Change struct {
+	ID               int64
+	Name             string
+	Request          string
+	Next             string
+	Status           string
+	Message          string
+	DependsOn        *[]int64
+	AnsweredQuestion int64
+	CheckAt          *time.Time
+}
+
+type Action uint8
+
+const (
+	Create Action = iota + 1
+	Edit
+	Ask
+	Transition
+	Complete
+	Cancel
+)
+
+func (s State) Plan(change Change) (Action, error) {
+	if change.ID == 0 {
+		if change.Request == "" {
+			return 0, errors.New("request is required to create a task")
+		}
+		return Create, nil
+	}
+	if !IsOpen(s.Status) {
+		return 0, ErrNotOpen
+	}
+	status := cmp.Or(change.Status, s.Status)
+	messageOnly := change.Message != "" && change.Name == "" && change.Request == "" && change.Next == "" &&
+		change.DependsOn == nil && change.CheckAt == nil && change.AnsweredQuestion == 0
+	switch {
+	case status == Stopped || s.Status == Stopped && status != Cancelled:
+		if !messageOnly || s.Status == Stopped && status != Pending {
+			return 0, errors.New("stopping requires status stopped and an explanation; resuming requires status pending and a justified message only")
+		}
+		return Transition, nil
+	case status == Completed || status == Cancelled:
+		if !messageOnly {
+			return 0, errors.New("completing or cancelling requires status and message only")
+		}
+		if status == Completed {
+			return Complete, nil
+		}
+		return Cancel, nil
+	case !editable(status):
+		return 0, fmt.Errorf("invalid task status %q", status)
+	case s.Status == WaitingForUser && status != WaitingForUser && !s.answered(change.AnsweredQuestion):
+		return 0, errors.New("resuming requires answered_question matching the current question and a new user reply")
+	case status == WaitingForUser && change.CheckAt != nil:
+		return 0, errors.New("check_at is for active tasks; waiting_for_user waits for the user's answer")
+	case status == WaitingForUser && change.Message != "":
+		return Ask, nil
+	case change.Message != "":
+		return 0, errors.New("message is used with waiting_for_user, completed or cancelled")
+	default:
+		return Edit, nil
+	}
+}
+
+func (s State) answered(seq int64) bool {
+	return s.QuestionSeq == seq && s.ReplySeq > 0
+}
+
+// Edit revalidates the intended update against the current stored state.
+func (s State) Edit(status string, questionSeq int64, checkAt *time.Time) (State, error) {
+	switch {
+	case status == Stopped:
+		return State{}, ErrStopped
+	case status != "" && !editable(status):
+		return State{}, fmt.Errorf("invalid open task status %q", status)
+	case status == WaitingForUser && questionSeq <= 0:
+		return State{}, errQuestionRequired
+	case !editable(s.Status):
+		return State{}, ErrNotOpen
+	case status == WaitingForUser && (s.Status != WaitingForUser || questionSeq != s.QuestionSeq):
+		return State{}, ErrNotOpen
+	case active(status) && s.Status == WaitingForUser && !s.answered(questionSeq):
+		return State{}, ErrNotOpen
+	}
+	if active(status) {
+		if s.Status == WaitingForUser {
+			s.Retry.AtMS = 0
+			s.Retry.Attempts = 0
+		}
+		s.QuestionSeq = 0
+		s.ReplySeq = 0
+	}
+	s.Status = cmp.Or(status, s.Status)
+	if checkAt != nil {
+		s.CheckAtMS = 0
+		if !checkAt.IsZero() {
+			s.CheckAtMS = checkAt.UnixMilli()
+		}
+	}
+	return s, nil
+}
+
+func (s State) Ask(deliveredSeq int64) (State, error) {
+	if deliveredSeq <= 0 {
+		return State{}, errQuestionRequired
+	}
+	if !editable(s.Status) {
+		return State{}, ErrNotOpen
+	}
+	s.Status = WaitingForUser
+	s.QuestionSeq = deliveredSeq
+	s.ReplySeq = 0
+	s.CheckAtMS = 0
+	return s, nil
+}
+
+// Transition applies a stop or an explicit resume alongside its explanation.
+func (s State) Transition(status string, live, staged bool) (State, error) {
+	switch {
+	case live:
+		return State{}, ErrWorking
+	case staged:
+		return State{}, ErrStaged
+	case status == Stopped && editable(s.Status), status == Pending && s.Status == Stopped:
+		return State{Status: status}, nil
+	default:
+		return State{}, ErrNotOpen
+	}
+}
+
+func Start(current string, blocked bool) (string, error) {
+	if blocked || !active(current) {
+		return "", ErrNotOpen
+	}
+	return InProgress, nil
+}
+
+func CheckWork(status string, moving, blocked bool) error {
+	if moving && (blocked || status == Pending) {
+		return errors.New("an active task cannot be pending or have unfinished prerequisites")
+	}
+	return nil
+}
+
+func CheckClose(current, target string, working bool) error {
+	switch {
+	case !IsOpen(current):
+		return ErrNotOpen
+	case current == Stopped:
+		if target != Cancelled {
+			return ErrStopped
+		}
+	case working:
+		return ErrWorking
+	}
+	return nil
+}
+
+func CheckRecipient(id int64, requested, recipient, name string) error {
+	if requested != recipient {
+		return fmt.Errorf("#%d is owed to %s; deliver it where they asked", id, cmp.Or(name, "the user"))
+	}
+	return nil
+}

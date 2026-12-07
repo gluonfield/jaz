@@ -1,6 +1,6 @@
 -- name: InsertCommitment :one
 INSERT INTO bot_commitments (bot_id, requester, name, request, note, status, opened_at_ms, opened_turn_ms)
-VALUES (sqlc.arg(bot_id), sqlc.arg(requester), sqlc.arg(name), sqlc.arg(request), sqlc.arg(note), 'pending', sqlc.arg(opened_at_ms), sqlc.arg(opened_turn_ms))
+VALUES (sqlc.arg(bot_id), sqlc.arg(requester), sqlc.arg(name), sqlc.arg(request), sqlc.arg(note), sqlc.arg(status), sqlc.arg(opened_at_ms), sqlc.arg(opened_turn_ms))
 RETURNING id;
 
 -- name: OpenedTask :one
@@ -8,31 +8,22 @@ SELECT EXISTS (
   SELECT 1 FROM bot_commitments WHERE bot_id = sqlc.arg(bot_id) AND opened_turn_ms = sqlc.arg(turn_ms)
 );
 
--- name: UpdateCommitment :execrows
+-- name: UpdateCommitment :exec
 UPDATE bot_commitments
-SET name = coalesce(sqlc.narg(name), name), request = coalesce(sqlc.narg(request), request), note = coalesce(sqlc.narg(note), note), status = coalesce(sqlc.narg(status), status),
-  wake_at_ms = CASE WHEN status = 'waiting_for_user' AND sqlc.narg(status) IS NOT NULL AND sqlc.narg(status) <> 'waiting_for_user' THEN 0 ELSE wake_at_ms END,
-  wake_attempts = CASE WHEN status = 'waiting_for_user' AND sqlc.narg(status) IS NOT NULL AND sqlc.narg(status) <> 'waiting_for_user' THEN 0 ELSE wake_attempts END,
-  check_at_ms = coalesce(sqlc.narg(check_at_ms), check_at_ms),
-  reply_seq = CASE WHEN sqlc.narg(status) IS NULL OR sqlc.narg(status) = 'waiting_for_user' THEN reply_seq ELSE 0 END,
-  question_seq = CASE WHEN sqlc.narg(status) IS NULL OR sqlc.narg(status) = 'waiting_for_user' THEN question_seq ELSE 0 END
-WHERE id = sqlc.arg(id) AND bot_id = sqlc.arg(bot_id) AND status IN ('pending', 'in_progress', 'waiting_for_user')
-  AND (status <> 'waiting_for_user' OR sqlc.narg(status) IS NULL OR sqlc.narg(status) = 'waiting_for_user'
-       OR (question_seq = sqlc.arg(question_seq) AND reply_seq > 0))
-  AND (sqlc.narg(status) IS NOT 'waiting_for_user' OR (status = 'waiting_for_user' AND question_seq = sqlc.arg(question_seq)));
-
--- name: AskCommitment :exec
-UPDATE bot_commitments SET status = 'waiting_for_user', question_seq = sqlc.arg(question_seq), reply_seq = 0, check_at_ms = 0
-WHERE id = sqlc.arg(id) AND bot_id = sqlc.arg(bot_id) AND status IN ('pending', 'in_progress', 'waiting_for_user');
+SET name = coalesce(sqlc.narg(name), name), request = coalesce(sqlc.narg(request), request), note = coalesce(sqlc.narg(note), note),
+  status = sqlc.arg(status), question_seq = sqlc.arg(question_seq), reply_seq = sqlc.arg(reply_seq), check_at_ms = sqlc.arg(check_at_ms),
+  wake_progress = sqlc.arg(wake_progress), wake_attempts = sqlc.arg(wake_attempts), wake_at_ms = sqlc.arg(wake_at_ms)
+WHERE id = sqlc.arg(id) AND bot_id = sqlc.arg(bot_id);
 
 -- name: RecordTaskReply :exec
 UPDATE bot_commitments SET reply_seq = sqlc.arg(reply_seq)
-WHERE bot_id = sqlc.arg(bot_id) AND status = 'waiting_for_user';
+WHERE bot_id = sqlc.arg(bot_id) AND status = sqlc.arg(status);
 
--- name: CommitmentWorking :one
-SELECT EXISTS (
-  SELECT 1 FROM bot_commitment_thread_states WHERE commitment_id = sqlc.arg(id) AND state = 'working'
-);
+-- name: CommitmentClosure :one
+SELECT c.status, CAST(EXISTS (
+  SELECT 1 FROM bot_commitment_thread_states WHERE commitment_id = c.id AND state = 'working'
+) AS INTEGER) AS working
+FROM bot_commitments c WHERE c.id = ?;
 
 -- name: CommitmentStaged :one
 -- A running turn of its bot holds an answer that delivers it.
@@ -46,7 +37,7 @@ SELECT EXISTS (
 -- name: CloseCommitment :execrows
 UPDATE bot_commitments
 SET status = sqlc.arg(status), note = COALESCE(sqlc.narg(note), note), closed_at_ms = sqlc.arg(closed_at_ms)
-WHERE id = sqlc.arg(id) AND (status IN ('pending', 'in_progress', 'waiting_for_user') OR (status = 'stopped' AND sqlc.arg(status) = 'cancelled'));
+WHERE id = sqlc.arg(id);
 
 -- name: DropDeliveredResults :exec
 -- The results a commitment's threads queued for its bot before it closed as
@@ -76,45 +67,39 @@ ORDER BY closed_at_ms DESC;
 -- name: GetCommitment :one
 SELECT * FROM bot_commitments WHERE id = ?;
 
+-- name: CommitmentStart :one
+SELECT c.status, CAST(p.blocked AS INTEGER) AS blocked
+FROM bot_commitments c JOIN bot_commitment_progress p ON p.commitment_id = c.id
+WHERE c.id = sqlc.arg(id) AND c.bot_id = sqlc.arg(bot_id);
+
 -- name: LinkCommitmentThread :execrows
--- A thread the bot started serves its open task, whether new or continued.
 INSERT INTO bot_commitment_threads (thread_id, commitment_id)
 SELECT t.id, c.id FROM bot_commitments c
 JOIN threads t ON t.id = sqlc.arg(thread_id) AND t.source_type = 'bot_worker' AND t.source_id = c.bot_id
-WHERE c.id = sqlc.arg(commitment_id) AND c.bot_id = sqlc.arg(bot_id) AND c.status IN ('pending', 'in_progress')
-  AND NOT EXISTS (
-    SELECT 1 FROM bot_commitment_dependencies d JOIN bot_commitments p ON p.id = d.prerequisite_id
-    WHERE d.commitment_id = c.id AND p.status IN ('pending', 'in_progress', 'waiting_for_user', 'stopped')
-  )
+WHERE c.id = sqlc.arg(commitment_id) AND c.bot_id = sqlc.arg(bot_id)
 ON CONFLICT (commitment_id, thread_id) DO UPDATE SET id = id;
 
 -- name: StartCommitment :exec
-UPDATE bot_commitments SET status = 'in_progress' WHERE id = ?;
+UPDATE bot_commitments SET status = sqlc.arg(status) WHERE id = sqlc.arg(id);
 
 -- name: ListCommitmentMotion :many
-SELECT c.id, CAST(p.moving AS INTEGER) AS moving, CAST(p.blocked AS INTEGER) AS blocked,
-  CAST(c.status IN ('pending', 'in_progress') AND NOT p.moving AND NOT p.blocked AND c.wake_attempts > 0 AS INTEGER) AS stalled
-FROM bot_commitments c
-JOIN bot_commitment_progress p ON p.commitment_id = c.id
+SELECT c.id, CAST(p.moving AS INTEGER) AS moving, CAST(p.blocked AS INTEGER) AS blocked
+FROM bot_commitments c JOIN bot_commitment_progress p ON p.commitment_id = c.id
 WHERE c.id IN (sqlc.slice(ids));
 
--- name: WakeStalled :many
-UPDATE bot_commitments
-SET wake_progress = (SELECT progress FROM bot_commitment_progress WHERE commitment_id = bot_commitments.id),
-  wake_at_ms = CAST(sqlc.arg(now_ms) AS INTEGER) + CASE WHEN bot_commitments.wake_progress = (SELECT progress FROM bot_commitment_progress WHERE commitment_id = bot_commitments.id)
-    THEN min(300000, 30000 << bot_commitments.wake_attempts) ELSE 30000 END,
-  wake_attempts = CASE WHEN bot_commitments.wake_progress = (SELECT progress FROM bot_commitment_progress WHERE commitment_id = bot_commitments.id)
-    THEN min(4, bot_commitments.wake_attempts + 1) ELSE 1 END
-WHERE id IN (
-  SELECT w.id FROM bot_commitment_watch w
-  WHERE w.bot_id = sqlc.arg(bot_id) AND w.check_at_ms <= CAST(sqlc.arg(now_ms) AS INTEGER) AND (w.wake_at_ms <= CAST(sqlc.arg(now_ms) AS INTEGER) OR w.wake_progress <> w.progress)
-)
-RETURNING id;
+-- name: ListCommitmentWatches :many
+SELECT c.id, c.bot_id, c.status, c.check_at_ms, c.wake_at_ms, c.wake_attempts, c.wake_progress,
+  CAST(p.progress AS TEXT) AS progress, CAST(p.moving AS INTEGER) AS moving, CAST(p.blocked AS INTEGER) AS blocked,
+  CAST(b.archived = 0 AND b.background_work = 0 AND b.status IN ('idle', 'error') AND b.turn = ''
+    AND json_array_length(COALESCE(NULLIF(b.queued_messages, ''), '[]')) = 0 AS INTEGER) AS bot_ready
+FROM bot_commitments c JOIN bot_commitment_progress p ON p.commitment_id = c.id
+JOIN threads b ON b.id = c.bot_id
+WHERE c.bot_id = sqlc.narg(bot_id) OR CAST(sqlc.narg(bot_id) AS TEXT) IS NULL
+ORDER BY c.id;
 
--- name: ListWatchBots :many
-SELECT DISTINCT bot_id FROM bot_commitment_watch
-WHERE check_at_ms <= CAST(sqlc.arg(now_ms) AS INTEGER)
-  AND (wake_at_ms <= CAST(sqlc.arg(now_ms) AS INTEGER) OR wake_progress <> progress);
+-- name: SetCommitmentRetry :exec
+UPDATE bot_commitments SET wake_progress = sqlc.arg(progress), wake_at_ms = sqlc.arg(at_ms), wake_attempts = sqlc.arg(attempts)
+WHERE id = sqlc.arg(id);
 
 -- name: DeleteCommitmentDependencies :exec
 DELETE FROM bot_commitment_dependencies WHERE commitment_id = ?;
@@ -187,19 +172,5 @@ SELECT EXISTS (
   WHERE w.commitment_id = sqlc.arg(id) AND (t.status IN ('running', 'interrupted') OR t.background_work <> 0)
 );
 
--- name: TransitionCommitment :execrows
-UPDATE bot_commitments SET status = sqlc.arg(status), note = sqlc.arg(note),
-  question_seq = 0, reply_seq = 0, check_at_ms = 0, wake_at_ms = 0, wake_attempts = 0, wake_progress = ''
-WHERE id = sqlc.arg(id) AND bot_id = sqlc.arg(bot_id)
-  AND ((sqlc.arg(status) = 'stopped' AND status IN ('pending', 'in_progress', 'waiting_for_user'))
-    OR (sqlc.arg(status) = 'pending' AND status = 'stopped'));
-
 -- name: CommitmentWorkerIDs :many
 SELECT DISTINCT thread_id FROM bot_commitment_workers WHERE commitment_id = ?;
-
--- name: HasOwedTasks :one
-SELECT EXISTS (
-  SELECT 1 FROM bot_commitments c JOIN bot_commitment_progress p ON p.commitment_id = c.id
-  WHERE c.bot_id = sqlc.arg(bot_id) AND c.status IN ('pending', 'in_progress')
-    AND NOT p.moving AND NOT p.blocked AND c.check_at_ms <= sqlc.arg(now_ms)
-);

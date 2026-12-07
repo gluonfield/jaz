@@ -10,6 +10,7 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	"github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/botdb"
 	"github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/threaddb"
+	"github.com/gluonfield/jaz/protocol/botcommitment"
 )
 
 func (s *Store) OpenCommitment(commitment storage.Commitment) (storage.Commitment, error) {
@@ -19,7 +20,7 @@ func (s *Store) OpenCommitment(commitment storage.Commitment) (storage.Commitmen
 	defer s.writeMu.Unlock()
 	id, err := botdb.New(s.db).InsertCommitment(context.Background(), botdb.InsertCommitmentParams{
 		BotID: commitment.BotID, Requester: commitment.Requester, Name: commitment.Name, Request: commitment.Request, Note: commitment.Note, OpenedAtMs: timeToMs(commitment.OpenedAt),
-		OpenedTurnMs: loopTimeToMs(commitment.OpenedTurn),
+		OpenedTurnMs: loopTimeToMs(commitment.OpenedTurn), Status: commitment.Status,
 	})
 	commitment.ID = id
 	return commitment, err
@@ -41,38 +42,38 @@ func (s *Store) UpdateCommitment(commitment storage.Commitment) error {
 		return err
 	}
 	defer tx.Rollback()
-	if err := updateCommitment(ctx, botdb.New(tx), commitment); err != nil {
+	if err := updateCommitment(ctx, botdb.New(tx), commitment, 0); err != nil {
 		return err
 	}
 	return tx.Commit()
 }
 
-func updateCommitment(ctx context.Context, q *botdb.Queries, commitment storage.Commitment) error {
-	if commitment.Status == storage.CommitmentStopped {
-		return storage.ErrTaskStopped
+func updateCommitment(ctx context.Context, q *botdb.Queries, commitment storage.Commitment, deliveredQuestionSeq int64) error {
+	row, err := q.GetCommitment(ctx, commitment.ID)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
 	}
-	if commitment.Status != "" && !commitment.IsOpen() {
-		return fmt.Errorf("invalid open task status %q", commitment.Status)
-	}
-	if commitment.Status == storage.CommitmentWaitingForUser && commitment.QuestionSeq <= 0 {
-		return errors.New("waiting_for_user requires a delivered question")
-	}
-	checkAt := sql.NullInt64{}
-	if commitment.CheckAt != nil {
-		checkAt.Valid = true
-		if !commitment.CheckAt.IsZero() {
-			checkAt.Int64 = commitment.CheckAt.UnixMilli()
+	var current botcommitment.State
+	if row.BotID == commitment.BotID {
+		current = botcommitment.State{
+			Status: row.Status, QuestionSeq: row.QuestionSeq, ReplySeq: row.ReplySeq, CheckAtMS: row.CheckAtMs,
+			Retry: botcommitment.Retry{Progress: row.WakeProgress, Attempts: int(row.WakeAttempts), AtMS: row.WakeAtMs},
 		}
 	}
-	updated, err := q.UpdateCommitment(ctx, botdb.UpdateCommitmentParams{
-		ID: commitment.ID, BotID: commitment.BotID, Name: nullDBString(commitment.Name), Request: nullDBString(commitment.Request), Note: nullDBString(commitment.Note),
-		Status: nullDBString(commitment.Status), QuestionSeq: commitment.QuestionSeq, CheckAtMs: checkAt,
-	})
+	var next botcommitment.State
+	if deliveredQuestionSeq != 0 {
+		next, err = current.Ask(deliveredQuestionSeq)
+	} else {
+		next, err = current.Edit(commitment.Status, commitment.QuestionSeq, commitment.CheckAt)
+	}
+	if errors.Is(err, storage.ErrCommitmentNotOpen) {
+		return fmt.Errorf("#%d: %w", commitment.ID, err)
+	}
 	if err != nil {
 		return err
 	}
-	if updated == 0 {
-		return fmt.Errorf("#%d: %w", commitment.ID, storage.ErrCommitmentNotOpen)
+	if err := writeCommitmentState(ctx, q, commitment, next); err != nil {
+		return err
 	}
 	if commitment.DependsOn != nil {
 		if err := q.DeleteCommitmentDependencies(ctx, commitment.ID); err != nil {
@@ -100,15 +101,19 @@ func updateCommitment(ctx context.Context, q *botdb.Queries, commitment storage.
 		return err
 	}
 	for _, motion := range motions {
-		if motion.Moving != 0 && (motion.Blocked != 0 || commitment.Status == storage.CommitmentPending) {
-			return errors.New("an active task cannot be pending or have unfinished prerequisites")
+		if err := botcommitment.CheckWork(commitment.Status, motion.Moving != 0, motion.Blocked != 0); err != nil {
+			return err
 		}
 	}
 	return nil
 }
 
-func (s *Store) ListWatchBots() ([]string, error) {
-	return botdb.New(s.db).ListWatchBots(context.Background(), time.Now().UnixMilli())
+func writeCommitmentState(ctx context.Context, q *botdb.Queries, task storage.Commitment, next botcommitment.State) error {
+	return q.UpdateCommitment(ctx, botdb.UpdateCommitmentParams{
+		ID: task.ID, BotID: task.BotID, Name: nullDBString(task.Name), Request: nullDBString(task.Request), Note: nullDBString(task.Note),
+		Status: next.Status, QuestionSeq: next.QuestionSeq, ReplySeq: next.ReplySeq, CheckAtMs: next.CheckAtMS,
+		WakeProgress: next.Retry.Progress, WakeAttempts: int64(next.Retry.Attempts), WakeAtMs: next.Retry.AtMS,
+	})
 }
 
 // DropCommitment closes an open commitment without a delivery, saying why;
@@ -172,21 +177,14 @@ func closeAnswered(ctx context.Context, q *botdb.Queries, ids []int64, at time.T
 
 // closable refuses a commitment that is closed or one of whose threads still
 // works.
-func closable(ctx context.Context, q *botdb.Queries, id int64) error {
-	row, err := q.GetCommitment(ctx, id)
-	commitment := storage.Commitment{Status: row.Status}
-	if errors.Is(err, sql.ErrNoRows) || err == nil && !commitment.IsOpen() {
-		return fmt.Errorf("#%d: %w", id, storage.ErrCommitmentNotOpen)
-	}
-	if err != nil {
+func closable(ctx context.Context, q *botdb.Queries, id int64, target string) error {
+	row, err := q.CommitmentClosure(ctx, id)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
-	if row.Status == storage.CommitmentStopped {
-		return storage.ErrTaskStopped
-	}
-	working, err := q.CommitmentWorking(ctx, id)
-	if err == nil && working {
-		err = fmt.Errorf("#%d: %w", id, storage.ErrCommitmentWorking)
+	err = botcommitment.CheckClose(row.Status, target, row.Working != 0)
+	if errors.Is(err, storage.ErrCommitmentNotOpen) || errors.Is(err, storage.ErrCommitmentWorking) {
+		return fmt.Errorf("#%d: %w", id, err)
 	}
 	return err
 }
@@ -194,7 +192,7 @@ func closable(ctx context.Context, q *botdb.Queries, id int64) error {
 // closeCommitment closes an open commitment none of whose threads works. One
 // closed as done delivered the results its threads queued for its bot.
 func closeCommitment(ctx context.Context, q *botdb.Queries, id int64, status, note string, at time.Time) error {
-	if err := closable(ctx, q, id); err != nil && !(status == storage.CommitmentDropped && errors.Is(err, storage.ErrTaskStopped)) {
+	if err := closable(ctx, q, id, status); err != nil {
 		return err
 	}
 	if _, err := q.CloseCommitment(ctx, botdb.CloseCommitmentParams{
@@ -235,6 +233,14 @@ func (s *Store) LinkCommitmentThread(bot, thread string, commitment int64) error
 }
 
 func linkCommitmentThread(ctx context.Context, q *botdb.Queries, bot, thread string, commitment int64) error {
+	start, err := q.CommitmentStart(ctx, botdb.CommitmentStartParams{ID: commitment, BotID: bot})
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	status, err := botcommitment.Start(start.Status, start.Blocked != 0)
+	if err != nil {
+		return fmt.Errorf("#%d: %w for a thread this bot started", commitment, err)
+	}
 	linked, err := q.LinkCommitmentThread(ctx, botdb.LinkCommitmentThreadParams{ThreadID: thread, CommitmentID: commitment, BotID: bot})
 	if err != nil {
 		return err
@@ -242,7 +248,7 @@ func linkCommitmentThread(ctx context.Context, q *botdb.Queries, bot, thread str
 	if linked == 0 {
 		return fmt.Errorf("#%d: %w for a thread this bot started", commitment, storage.ErrCommitmentNotOpen)
 	}
-	return q.StartCommitment(ctx, commitment)
+	return q.StartCommitment(ctx, botdb.StartCommitmentParams{Status: status, ID: commitment})
 }
 
 func (s *Store) LoadCommitment(id int64) (storage.Commitment, error) {
@@ -352,9 +358,14 @@ func withThreads(ctx context.Context, q *botdb.Queries, rows []botdb.BotCommitme
 			at := msToTime(row.CheckAtMs)
 			checkAt = &at
 		}
+		progress, hasProgress := motion[row.ID]
+		watch := botcommitment.Watch{
+			State:  botcommitment.State{Status: row.Status, Retry: botcommitment.Retry{Attempts: int(row.WakeAttempts)}},
+			Moving: progress.Moving != 0, Blocked: progress.Blocked != 0,
+		}
 		commitments = append(commitments, storage.Commitment{
 			ID: row.ID, BotID: row.BotID, Requester: row.Requester, Name: row.Name, Request: row.Request, Note: row.Note, QuestionSeq: row.QuestionSeq, Question: question[row.ID], OpeningSeq: openingSeq[row.ID], ReplySeq: row.ReplySeq, CheckAt: checkAt, DependsOn: dependencies[row.ID],
-			Moving: motion[row.ID].Moving != 0, Blocked: motion[row.ID].Blocked != 0, Stalled: motion[row.ID].Stalled != 0, Status: row.Status,
+			Moving: watch.Moving, Blocked: watch.Blocked, Stalled: hasProgress && watch.Stalled(), Status: row.Status,
 			OpenedAt: msToTime(row.OpenedAtMs), OpenedTurn: msToTime(row.OpenedTurnMs), ClosedAt: msToTime(row.ClosedAtMs.Int64), Threads: threads[row.ID],
 		})
 	}

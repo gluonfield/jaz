@@ -13,6 +13,7 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/botdb"
 	"github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/eventdb"
 	"github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/threaddb"
+	"github.com/gluonfield/jaz/protocol/botcommitment"
 )
 
 func (s *Store) CheckTaskAdmission(id string) error {
@@ -29,7 +30,7 @@ func taskAdmission(ctx context.Context, q *botdb.Queries, id string) error {
 
 func queuedTaskAdmission(ctx context.Context, q *botdb.Queries, thread string, message storage.QueuedMessage) error {
 	if message.Kind == storage.QueuedMessageKindTaskWake {
-		owed, err := q.HasOwedTasks(ctx, botdb.HasOwedTasksParams{BotID: thread, NowMs: time.Now().UnixMilli()})
+		owed, err := hasOwedTasks(ctx, q, thread, time.Now().UnixMilli())
 		if err != nil {
 			return err
 		}
@@ -64,22 +65,25 @@ func transitionCommitment(ctx context.Context, tx *sql.Tx, task storage.Commitme
 	if err != nil {
 		return err
 	}
-	if live {
-		return storage.ErrCommitmentWorking
-	}
 	staged, err := q.CommitmentStaged(ctx, task.ID)
 	if err != nil {
 		return err
 	}
-	if staged {
-		return storage.ErrCommitmentStaged
+	row, err := q.GetCommitment(ctx, task.ID)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
 	}
-	updated, err := q.TransitionCommitment(ctx, botdb.TransitionCommitmentParams{ID: task.ID, BotID: task.BotID, Status: task.Status, Note: task.Note})
+	var current botcommitment.State
+	if row.BotID == task.BotID {
+		current.Status = row.Status
+	}
+	next, err := current.Transition(task.Status, live, staged)
 	if err != nil {
 		return err
 	}
-	if updated == 0 {
-		return storage.ErrCommitmentNotOpen
+	patch := storage.Commitment{ID: task.ID, BotID: task.BotID, Note: task.Note}
+	if err := writeCommitmentState(ctx, q, patch, next); err != nil {
+		return err
 	}
 	return retireCommitmentQueues(ctx, tx, task.ID, task.BotID, task.Status == storage.CommitmentPending)
 }
@@ -135,7 +139,7 @@ func retireTaskQueue(ctx context.Context, tx *sql.Tx, taskID int64, id, botID st
 	for _, message := range session.QueuedMessages {
 		retire := owned(message)
 		if bot && message.Kind == storage.QueuedMessageKindTaskWake {
-			owed, err := botdb.New(tx).HasOwedTasks(ctx, botdb.HasOwedTasksParams{BotID: id, NowMs: time.Now().UnixMilli()})
+			owed, err := hasOwedTasks(ctx, botdb.New(tx), id, time.Now().UnixMilli())
 			if err != nil {
 				return err
 			}

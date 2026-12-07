@@ -3,6 +3,8 @@ package storage
 import (
 	"errors"
 	"time"
+
+	"github.com/gluonfield/jaz/protocol/botcommitment"
 )
 
 var ErrBotNotFound = errors.New("bot not found")
@@ -39,26 +41,26 @@ type BotMembership struct {
 }
 
 const (
-	CommitmentPending        = "pending"
-	CommitmentInProgress     = "in_progress"
-	CommitmentWaitingForUser = "waiting_for_user"
-	CommitmentStopped        = "stopped"
-	CommitmentDone           = "completed"
-	CommitmentDropped        = "cancelled"
+	CommitmentPending        = botcommitment.Pending
+	CommitmentInProgress     = botcommitment.InProgress
+	CommitmentWaitingForUser = botcommitment.WaitingForUser
+	CommitmentStopped        = botcommitment.Stopped
+	CommitmentDone           = botcommitment.Completed
+	CommitmentDropped        = botcommitment.Cancelled
 )
 
 // ErrCommitmentNotOpen refuses a commitment that is closed or another bot's.
-var ErrCommitmentNotOpen = errors.New("no such open task")
+var ErrCommitmentNotOpen = botcommitment.ErrNotOpen
 
 // ErrCommitmentWorking refuses closing a commitment while one of its threads
 // works.
-var ErrCommitmentWorking = errors.New("a thread serving it is still working")
+var ErrCommitmentWorking = botcommitment.ErrWorking
 
 // ErrCommitmentStaged refuses dropping a commitment that the answer of its
 // bot's running turn delivers.
-var ErrCommitmentStaged = errors.New("this turn's answer delivers it")
+var ErrCommitmentStaged = botcommitment.ErrStaged
 
-var ErrTaskStopped = errors.New("task is stopped; explicitly resume it with a justified message first")
+var ErrTaskStopped = botcommitment.ErrStopped
 
 // ErrNothingStalled refuses a wake when no unfinished task needs recovery.
 var ErrNothingStalled = errors.New("nothing stalls")
@@ -98,7 +100,7 @@ type Commitment struct {
 }
 
 func (c Commitment) IsOpen() bool {
-	return c.Status == CommitmentPending || c.Status == CommitmentInProgress || c.Status == CommitmentWaitingForUser || c.Status == CommitmentStopped
+	return botcommitment.IsOpen(c.Status)
 }
 
 // CommitmentThread is a thread serving a commitment and how far it has got:

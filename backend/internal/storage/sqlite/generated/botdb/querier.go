@@ -11,14 +11,14 @@ import (
 
 type Querier interface {
 	ArchiveFinishedBotWork(ctx context.Context, arg ArchiveFinishedBotWorkParams) error
-	AskCommitment(ctx context.Context, arg AskCommitmentParams) error
 	CloseCommitment(ctx context.Context, arg CloseCommitmentParams) (int64, error)
+	CommitmentClosure(ctx context.Context, id int64) (CommitmentClosureRow, error)
 	CommitmentDependencyCycle(ctx context.Context, arg CommitmentDependencyCycleParams) (bool, error)
 	CommitmentLive(ctx context.Context, id int64) (bool, error)
 	// A running turn of its bot holds an answer that delivers it.
 	CommitmentStaged(ctx context.Context, id int64) (bool, error)
+	CommitmentStart(ctx context.Context, arg CommitmentStartParams) (CommitmentStartRow, error)
 	CommitmentWorkerIDs(ctx context.Context, commitmentID int64) ([]string, error)
-	CommitmentWorking(ctx context.Context, id int64) (bool, error)
 	DeleteCommitmentDependencies(ctx context.Context, commitmentID int64) error
 	// The results a commitment's threads queued for its bot before it closed as
 	// done: they had all finished, so the delivery answered them. A thread still
@@ -28,10 +28,8 @@ type Querier interface {
 	GetCommitment(ctx context.Context, id int64) (BotCommitment, error)
 	GetMembership(ctx context.Context, arg GetMembershipParams) (BotMembership, error)
 	GetMembershipByThread(ctx context.Context, threadID string) (BotMembership, error)
-	HasOwedTasks(ctx context.Context, arg HasOwedTasksParams) (bool, error)
 	InsertCommitment(ctx context.Context, arg InsertCommitmentParams) (int64, error)
 	LinkCommitmentDependency(ctx context.Context, arg LinkCommitmentDependencyParams) (int64, error)
-	// A thread the bot started serves its open task, whether new or continued.
 	LinkCommitmentThread(ctx context.Context, arg LinkCommitmentThreadParams) (int64, error)
 	ListBots(ctx context.Context, filterWorkspaceID string) ([]Bot, error)
 	ListClosedCommitments(ctx context.Context, arg ListClosedCommitmentsParams) ([]BotCommitment, error)
@@ -40,21 +38,20 @@ type Querier interface {
 	ListCommitmentOpeningMessages(ctx context.Context, ids []int64) ([]ListCommitmentOpeningMessagesRow, error)
 	ListCommitmentQuestions(ctx context.Context, ids []int64) ([]ListCommitmentQuestionsRow, error)
 	ListCommitmentThreads(ctx context.Context, ids []int64) ([]ListCommitmentThreadsRow, error)
+	ListCommitmentWatches(ctx context.Context, botID sql.NullString) ([]ListCommitmentWatchesRow, error)
 	ListFinishedBotWork(ctx context.Context, beforeMs sql.NullInt64) ([]string, error)
 	ListMemberships(ctx context.Context) ([]BotMembership, error)
 	ListOpenCommitments(ctx context.Context, botID string) ([]BotCommitment, error)
-	ListWatchBots(ctx context.Context, nowMs int64) ([]string, error)
 	OpenedTask(ctx context.Context, arg OpenedTaskParams) (bool, error)
 	PinBot(ctx context.Context, arg PinBotParams) error
 	RecordTaskReply(ctx context.Context, arg RecordTaskReplyParams) error
 	SaveMembership(ctx context.Context, arg SaveMembershipParams) error
-	StartCommitment(ctx context.Context, id int64) error
+	SetCommitmentRetry(ctx context.Context, arg SetCommitmentRetryParams) error
+	StartCommitment(ctx context.Context, arg StartCommitmentParams) error
 	StoppedTaskOwner(ctx context.Context, threadID string) (bool, error)
-	TransitionCommitment(ctx context.Context, arg TransitionCommitmentParams) (int64, error)
 	UnpinBots(ctx context.Context, workspaceID string) error
-	UpdateCommitment(ctx context.Context, arg UpdateCommitmentParams) (int64, error)
+	UpdateCommitment(ctx context.Context, arg UpdateCommitmentParams) error
 	UpsertBot(ctx context.Context, arg UpsertBotParams) error
-	WakeStalled(ctx context.Context, arg WakeStalledParams) ([]int64, error)
 }
 
 var _ Querier = (*Queries)(nil)

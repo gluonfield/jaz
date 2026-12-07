@@ -270,8 +270,21 @@ func TestUnfinishedTasksRetryWithoutDuplicateWakesAndKeepBackoffAcrossRestart(t 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.OpenCommitment(storage.Commitment{BotID: bot.ID, Request: "Compare the quotes"}); err != nil {
-		t.Fatal(err)
+	for _, request := range []string{"Compare the quotes", "Confirm lead times"} {
+		if _, err := store.OpenCommitment(storage.Commitment{BotID: bot.ID, Request: request}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	retryAt := func(wantAttempts int) int64 {
+		t.Helper()
+		var earliest, latest int64
+		var minAttempts, maxAttempts int
+		err := store.db.QueryRow("SELECT min(wake_at_ms), max(wake_at_ms), min(wake_attempts), max(wake_attempts) FROM bot_commitments").
+			Scan(&earliest, &latest, &minAttempts, &maxAttempts)
+		if err != nil || earliest == 0 || earliest != latest || minAttempts != wantAttempts || maxAttempts != wantAttempts {
+			t.Fatalf("batched retry: times %d–%d, attempts %d–%d, error %v", earliest, latest, minAttempts, maxAttempts, err)
+		}
+		return latest
 	}
 	wake := func(want bool) {
 		t.Helper()
@@ -299,10 +312,7 @@ func TestUnfinishedTasksRetryWithoutDuplicateWakesAndKeepBackoffAcrossRestart(t 
 	wake(false)
 	finish()
 	wake(false)
-	var first int64
-	if err := store.db.QueryRow("SELECT wake_at_ms FROM bot_commitments").Scan(&first); err != nil {
-		t.Fatal(err)
-	}
+	first := retryAt(1)
 	if err := store.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -319,9 +329,8 @@ func TestUnfinishedTasksRetryWithoutDuplicateWakesAndKeepBackoffAcrossRestart(t 
 		t.Fatalf("eligible bots = %v, %v", eligible, err)
 	}
 	wake(true)
-	var second int64
-	if err := store.db.QueryRow("SELECT wake_at_ms FROM bot_commitments").Scan(&second); err != nil || second <= first {
-		t.Fatalf("retry did not back off: first %d, second %d, error %v", first, second, err)
+	if second := retryAt(2); second <= first {
+		t.Fatalf("retry did not back off: first %d, second %d", first, second)
 	}
 	wake(false)
 	finish()

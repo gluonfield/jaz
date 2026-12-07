@@ -121,7 +121,7 @@ func (s *Store) AppendTurnReply(id, message string, done []int64) error {
 	}
 	defer tx.Rollback()
 	for _, commitment := range done {
-		if err := closable(ctx, botdb.New(tx), commitment); err != nil {
+		if err := closable(ctx, botdb.New(tx), commitment, storage.CommitmentDone); err != nil {
 			return err
 		}
 	}
@@ -369,11 +369,11 @@ func (s *Store) QueueTurn(delivery storage.TurnDelivery) error {
 		}
 		defer tx.Rollback()
 		if delivery.Wake {
-			woken, err := botdb.New(tx).WakeStalled(ctx, botdb.WakeStalledParams{BotID: delivery.SessionID, NowMs: time.Now().UnixMilli()})
+			woken, err := wakeStalled(ctx, botdb.New(tx), delivery.SessionID, time.Now().UnixMilli())
 			if err != nil {
 				return err
 			}
-			if len(woken) == 0 {
+			if !woken {
 				return storage.ErrNothingStalled
 			}
 			delivery.Message.Kind = storage.QueuedMessageKindTaskWake

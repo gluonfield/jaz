@@ -272,14 +272,7 @@ func (s *Store) appendSessionEvents(ctx context.Context, id string, now time.Tim
 			return false, err
 		}
 	} else if change != nil {
-		change.CheckAt = nil
-		change.Status = storage.CommitmentWaitingForUser
-		change.QuestionSeq = events[len(events)-1].Seq
-		q := botdb.New(tx)
-		if err := q.AskCommitment(ctx, botdb.AskCommitmentParams{ID: change.ID, BotID: change.BotID, QuestionSeq: change.QuestionSeq}); err != nil {
-			return false, err
-		}
-		if err := updateCommitment(ctx, q, *change); err != nil {
+		if err := updateCommitment(ctx, botdb.New(tx), *change, events[len(events)-1].Seq); err != nil {
 			return false, err
 		}
 	}

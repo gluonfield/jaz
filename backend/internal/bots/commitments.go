@@ -1,7 +1,6 @@
 package bots
 
 import (
-	"cmp"
 	"errors"
 	"fmt"
 	"strings"
@@ -9,6 +8,7 @@ import (
 
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/protocol/botcommitment"
 )
 
 // CommitmentStore keeps what bots owe. A commitment closes as done only in
@@ -27,101 +27,74 @@ type CommitmentStore interface {
 	ListWatchBots() ([]string, error)
 }
 
-type Commit struct {
-	ID               int64
-	Name             string
-	Request          string
-	Next             string
-	Status           string
-	Message          string
-	DependsOn        *[]int64
-	AnsweredQuestion int64
-	CheckAt          *time.Time
-}
+type Commit = botcommitment.Change
 
 func (s *Service) Commit(threadID string, change Commit) (int64, error) {
 	record, session, err := s.load(threadID)
 	if err != nil || record.Kind != KindBot {
 		return 0, errors.New("tasks are kept in a bot's own chat")
 	}
-	name := strings.TrimSpace(change.Name)
-	request := strings.TrimSpace(change.Request)
-	next := strings.TrimSpace(change.Next)
-	message := strings.TrimSpace(change.Message)
-	if change.ID == 0 {
-		if request == "" {
-			return 0, errors.New("request is required to create a task")
+	change.Name = strings.TrimSpace(change.Name)
+	change.Request = strings.TrimSpace(change.Request)
+	change.Next = strings.TrimSpace(change.Next)
+	change.Message = strings.TrimSpace(change.Message)
+
+	task := storage.Commitment{BotID: threadID}
+	if change.ID != 0 {
+		task, err = s.open(threadID, change.ID)
+		if err != nil {
+			return 0, err
 		}
-		task := storage.Commitment{BotID: threadID, Name: name, Request: request, Note: next}
-		if session.Turn != nil {
-			task.OpenedTurn = session.Turn.StartedAt
-		}
-		if session.Turn != nil && session.Turn.Output != nil {
-			task.Requester = session.Turn.Output.ReplyTo
-		}
-		commitment, err := s.store.OpenCommitment(task)
-		return commitment.ID, err
 	}
-	commitment, err := s.open(threadID, change.ID)
+	state := botcommitment.State{Status: task.Status, QuestionSeq: task.QuestionSeq, ReplySeq: task.ReplySeq}
+	action, err := state.Plan(change)
 	if err != nil {
 		return 0, err
 	}
-	status := cmp.Or(change.Status, commitment.Status)
-	if status == storage.CommitmentStopped || commitment.Status == storage.CommitmentStopped && status != storage.CommitmentDropped {
-		if message == "" || name != "" || request != "" || next != "" || change.DependsOn != nil || change.CheckAt != nil || change.AnsweredQuestion != 0 || commitment.Status == storage.CommitmentStopped && status != storage.CommitmentPending {
-			return 0, errors.New("stopping requires status stopped and an explanation; resuming requires status pending and a justified message only")
+	switch action {
+	case botcommitment.Create:
+		task.Name, task.Request, task.Note = change.Name, change.Request, change.Next
+		if session.Turn != nil {
+			task.OpenedTurn = session.Turn.StartedAt
+			if session.Turn.Output != nil {
+				task.Requester = session.Turn.Output.ReplyTo
+			}
 		}
-		commitment.Status = status
-		var stopped *sessionevents.TaskChange
-		if status == storage.CommitmentStopped {
-			stopped = &sessionevents.TaskChange{IDs: []int64{commitment.ID}, Status: status}
-		}
-		event, err := s.store.TransitionCommitment(commitment, taskMessage(session, message, stopped))
-		if err == nil {
-			s.events.Publish(event)
-		}
-		return commitment.ID, explain(err)
-	}
-	if status == storage.CommitmentDone || status == storage.CommitmentDropped {
-		if message == "" || name != "" || request != "" || next != "" || change.DependsOn != nil || change.CheckAt != nil || change.AnsweredQuestion != 0 {
-			return 0, errors.New("completing or cancelling requires status and message only")
-		}
-		if status == storage.CommitmentDone {
-			return commitment.ID, s.Say(threadID, message, commitment.ID)
-		}
-		return commitment.ID, explain(s.store.DropCommitment(commitment.ID, message, time.Now()))
-	}
-	if status != storage.CommitmentPending && status != storage.CommitmentInProgress && status != storage.CommitmentWaitingForUser {
-		return 0, fmt.Errorf("invalid task status %q", status)
-	}
-	if commitment.Status == storage.CommitmentWaitingForUser && status != commitment.Status {
-		if change.AnsweredQuestion != commitment.QuestionSeq || commitment.ReplySeq == 0 {
-			return 0, errors.New("resuming requires answered_question matching the current question and a new user reply")
-		}
-	}
-	if status == storage.CommitmentWaitingForUser && change.CheckAt != nil {
-		return 0, errors.New("check_at is for active tasks; waiting_for_user waits for the user's answer")
-	}
-	commitment.CheckAt = change.CheckAt
-	commitment.Name = name
-	commitment.Request = request
-	commitment.Note = next
-	commitment.DependsOn = nil
-	if change.DependsOn != nil {
-		commitment.DependsOn = append([]int64{}, *change.DependsOn...)
-	}
-	commitment.Status = change.Status
-	if status == storage.CommitmentWaitingForUser && message != "" {
-		event, err := s.store.AskCommitment(commitment, taskMessage(session, message, &sessionevents.TaskChange{IDs: []int64{commitment.ID}, Status: status}))
-		if err == nil {
-			s.events.Publish(event)
-		}
+		commitment, err := s.store.OpenCommitment(task)
 		return commitment.ID, err
+	case botcommitment.Transition:
+		task.Status = change.Status
+		var stopped *sessionevents.TaskChange
+		if task.Status == storage.CommitmentStopped {
+			stopped = &sessionevents.TaskChange{IDs: []int64{task.ID}, Status: task.Status}
+		}
+		event, err := s.store.TransitionCommitment(task, taskMessage(session, change.Message, stopped))
+		if err == nil {
+			s.events.Publish(event)
+		}
+		return task.ID, explain(err)
+	case botcommitment.Complete:
+		return task.ID, s.Say(threadID, change.Message, task.ID)
+	case botcommitment.Cancel:
+		return task.ID, explain(s.store.DropCommitment(task.ID, change.Message, time.Now()))
 	}
-	if message != "" {
-		return 0, errors.New("message is used with waiting_for_user, completed or cancelled")
+	task.CheckAt = change.CheckAt
+	task.Name = change.Name
+	task.Request = change.Request
+	task.Note = change.Next
+	task.DependsOn = nil
+	if change.DependsOn != nil {
+		task.DependsOn = append([]int64{}, *change.DependsOn...)
 	}
-	return commitment.ID, s.store.UpdateCommitment(commitment)
+	task.Status = change.Status
+	if action == botcommitment.Ask {
+		event, err := s.store.AskCommitment(task, taskMessage(session, change.Message, &sessionevents.TaskChange{IDs: []int64{task.ID}, Status: storage.CommitmentWaitingForUser}))
+		if err == nil {
+			s.events.Publish(event)
+		}
+		return task.ID, err
+	}
+	return task.ID, s.store.UpdateCommitment(task)
 }
 
 // taskMessage is a bot's message in its own chat that changes its tasks as
@@ -142,8 +115,8 @@ func (s *Service) delivers(threadID, to string, done []int64) error {
 		if err != nil {
 			return err
 		}
-		if thread != to {
-			return fmt.Errorf("#%d is owed to %s; deliver it where they asked", id, cmp.Or(name, "the user"))
+		if err := botcommitment.CheckRecipient(id, thread, to, name); err != nil {
+			return err
 		}
 	}
 	return nil
