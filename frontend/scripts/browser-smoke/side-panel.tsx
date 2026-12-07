@@ -1,4 +1,5 @@
 import { exercisePluginViews } from './plugin-views'
+import { createWorkspaceHistory } from '@/lib/workspaceNavigation'
 import { exerciseFrameNavigation } from './links'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet } from '@tanstack/react-router'
@@ -139,7 +140,7 @@ export async function exerciseSidePanelTabs(closeShortcutOnly = false): Promise<
   })
   const router = createRouter({
     routeTree: rootRoute.addChildren([chatRoute]),
-    history: createMemoryHistory({ initialEntries: ['/sessions/tabs'] }),
+    history: createWorkspaceHistory(createMemoryHistory({ initialEntries: ['/sessions/tabs'] })),
   })
   const until = async (check: () => boolean | Promise<boolean>) => {
     const end = Date.now() + 5000

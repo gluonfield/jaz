@@ -1,16 +1,18 @@
 import { focusManager, QueryClientProvider } from '@tanstack/react-query'
+import { createWorkspaceHistory } from '@/lib/workspaceNavigation'
 import { createMemoryHistory, createRootRoute, createRouter } from '@tanstack/react-router'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from '@/App'
 import { apiBaseUrl, setApiBaseUrl } from '@/lib/api/client'
-import { connectRemote, disconnectBackend } from '@/lib/connection'
+import { connectRemote, currentConnection, disconnectBackend } from '@/lib/connection'
 import { queryClient } from '@/lib/query/queryClient'
 
 export async function exerciseBrowserStartup(): Promise<void> {
   const backend = await window.smoke.backend()
   const fixture = await (await fetch(backend + '/exercise-startup-backend')).json() as { url: string; token: string; session: string }
   const originalURL = apiBaseUrl()
+  const originalConnection = currentConnection()
   const originalFetch = window.fetch
   let unauthorizedSettings = 0
   window.fetch = async (input, init) => {
@@ -23,7 +25,7 @@ export async function exerciseBrowserStartup(): Promise<void> {
   document.body.append(element)
   const root = createRoot(element)
   const route = createRootRoute({ component: () => <div>Startup fixture</div> })
-  const router = createRouter({ routeTree: route, history: createMemoryHistory() })
+  const router = createRouter({ routeTree: route, history: createWorkspaceHistory(createMemoryHistory()) })
   disconnectBackend()
   setApiBaseUrl(fixture.url)
   focusManager.setFocused(false)
@@ -63,6 +65,10 @@ export async function exerciseBrowserStartup(): Promise<void> {
     window.fetch = originalFetch
     disconnectBackend()
   }
-  const error = await connectRemote(originalURL)
-  if (error) throw new Error('Could not restore the smoke connection: ' + error)
+  if (originalConnection.status === 'connected') {
+    const error = await connectRemote(originalURL)
+    if (error) throw new Error('Could not restore the smoke connection: ' + error)
+  } else {
+    setApiBaseUrl(originalURL)
+  }
 }

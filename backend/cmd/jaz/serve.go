@@ -378,7 +378,7 @@ func startServer(
 		Apps:     appsService,
 		Live:     manager,
 		Events:   events,
-	}, cloud)...)
+	})...)
 	handler.PublicRoutes = append(handler.PublicRoutes, app.HookRoute(hooksapi.NewHandler(loopService)))
 	handler.RoutineOwner = botService.RoutineOwner
 	recordObservers.Add(loopService.HandleIncoming)

@@ -13,7 +13,7 @@ async function until(check: () => boolean | Promise<boolean>): Promise<void> {
   }
 }
 
-export async function exerciseBrowserPopups(preload: string, openedURLs: string[]): Promise<void> {
+export async function exerciseBrowserPopups(openedURLs: string[]): Promise<void> {
   let origin = ''
   let posted = ''
   const server = createServer(async (request, response) => {
@@ -61,7 +61,7 @@ export async function exerciseBrowserPopups(preload: string, openedURLs: string[
   const childOrigin = origin.replace('127.0.0.1', 'localhost')
   await session.fromPartition(PREVIEW_PARTITION).cookies.set({ url: childOrigin, name: 'popup_fixture', value: 'active' })
   const host = new BrowserWindow({ show: false, webPreferences: { webviewTag: true, contextIsolation: true, nodeIntegration: false, sandbox: true } })
-  attachPreviewWebviews(host.webContents, preload)
+  attachPreviewWebviews(host.webContents)
   const attached = once(host.webContents, 'did-attach-webview')
   try {
     await host.loadURL(origin + '/host')

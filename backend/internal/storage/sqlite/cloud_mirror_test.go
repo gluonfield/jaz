@@ -13,63 +13,6 @@ import (
 	"github.com/pressly/goose/v3"
 )
 
-func TestCloudMirrorReplaysBarePresentationsAfterUpgrade(t *testing.T) {
-	ctx := t.Context()
-	store, err := New(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
-	account := storage.CloudAccount{ID: "workspace", OrgID: "org", UserID: "member", BaseURL: "https://workspace.example"}
-	if err := store.SaveCloudAccount(ctx, account); err != nil {
-		t.Fatal(err)
-	}
-	bare := json.RawMessage(`{"kind":"artifact","presented":true,"artifact":{"title":"Status","widget_code":"<p>Ready</p>"}}`)
-	wrapped := json.RawMessage(`{"artifact":{"kind":"artifact","presented":true},"replace_key":"status"}`)
-	for _, tt := range []struct {
-		id      string
-		payload json.RawMessage
-	}{
-		{"bare", bare},
-		{"wrapped", wrapped},
-		{"invalid", json.RawMessage(`{"kind":`)},
-	} {
-		if err := store.UpsertCloudThread(ctx, account.ID, storage.CloudThread{ID: tt.id, OrgID: account.OrgID}); err != nil {
-			t.Fatal(err)
-		}
-		if err := store.AppendCloudThreadEvents(ctx, account.ID, tt.id, []storage.CloudThreadEvent{
-			{Seq: 4, Type: "artifact", PayloadJSON: tt.payload},
-			{Seq: 7, Type: "assistant_message", PayloadJSON: json.RawMessage(`{"text":"done"}`)},
-		}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	migrations, err := fs.Sub(sqliteMigrations, "migrations")
-	if err != nil {
-		t.Fatal(err)
-	}
-	provider, err := goose.NewProvider(goose.DialectSQLite3, store.db, migrations, goose.WithDisableGlobalRegistry(true))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := provider.DownTo(ctx, 110); err != nil {
-		t.Fatal(err)
-	}
-	if err := store.migrate(); err != nil {
-		t.Fatal(err)
-	}
-	for id, cursor := range map[string]int64{"bare": 3, "wrapped": 7, "invalid": 7} {
-		thread, exists, err := store.GetCloudThread(ctx, account.ID, id)
-		if err != nil || !exists || thread.LastSeq != cursor {
-			t.Fatalf("%s replay cursor = %d (exists %v, err %v), want %d", id, thread.LastSeq, exists, err, cursor)
-		}
-	}
-	events, err := store.ListCloudThreadEvents(ctx, account.ID, "bare", 0)
-	if err != nil || len(events) != 2 || string(events[0].PayloadJSON) != string(bare) {
-		t.Fatalf("upgrade changed cached history: %v, %v", events, err)
-	}
-}
-
 func TestCloudMirrorMultiWorkspaceIsolationAndUsage(t *testing.T) {
 	ctx := context.Background()
 	root := t.TempDir()
@@ -176,40 +119,23 @@ func TestCloudMirrorMultiWorkspaceIsolationAndUsage(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("SyncCloudThreads B: %v", err)
 	}
-	if err := store.AppendCloudThreadEvents(ctx, accA.ID, "ct_1", []storage.CloudThreadEvent{
-		{ThreadID: "ct_1", Seq: 1, OrgID: "org_a", Type: "user_message", PayloadJSON: json.RawMessage(`{"text":"hi alpha"}`), CreatedAt: now},
-		{ThreadID: "ct_1", Seq: 2, OrgID: "org_a", Type: "assistant_message", PayloadJSON: json.RawMessage(`{"text":"hello alpha"}`), CreatedAt: now.Add(time.Second)},
-	}); err != nil {
-		t.Fatalf("AppendCloudThreadEvents A: %v", err)
-	}
-	if err := store.AppendCloudThreadEvents(ctx, accB.ID, "ct_1", []storage.CloudThreadEvent{
-		{ThreadID: "ct_1", Seq: 1, OrgID: "org_b", Type: "user_message", PayloadJSON: json.RawMessage(`{"text":"hi beta"}`), CreatedAt: now},
-	}); err != nil {
-		t.Fatalf("AppendCloudThreadEvents B: %v", err)
-	}
-
-	// Resyncing A without ct_2 removes ct_2 from A, preserves A's ct_1 last_seq, and never touches B.
+	// Resyncing A without ct_2 removes ct_2 from A, and never touches B.
 	if err := store.SyncCloudThreads(ctx, accA.ID, []storage.CloudThread{
 		{ID: "ct_1", OrgID: "org_a", OwnerUserID: "usr_1", SpaceID: "sp_shared", RunID: "ct_1", Visibility: "space", Title: "Alpha 1 Updated", Status: "idle", ModelProfileID: "vertex", Model: "google/gemini-4-neon", CreatedAt: now, UpdatedAt: now.Add(time.Minute)},
 	}); err != nil {
 		t.Fatalf("SyncCloudThreads A 2: %v", err)
 	}
 	ct1A, ok, err := store.GetCloudThread(ctx, accA.ID, "ct_1")
-	if err != nil || !ok || ct1A.Title != "Alpha 1 Updated" || ct1A.LastSeq != 2 {
+	if err != nil || !ok || ct1A.Title != "Alpha 1 Updated" {
 		t.Fatalf("GetCloudThread A ct_1: %+v ok=%v err=%v", ct1A, ok, err)
 	}
 	if _, ok, err := store.GetCloudThread(ctx, accA.ID, "ct_2"); err != nil || ok {
 		t.Fatalf("expected ct_2 deleted from A, ok=%v err=%v", ok, err)
 	}
 	ct1B, ok, err := store.GetCloudThread(ctx, accB.ID, "ct_1")
-	if err != nil || !ok || ct1B.Title != "Beta 1" || ct1B.LastSeq != 1 {
+	if err != nil || !ok || ct1B.Title != "Beta 1" {
 		t.Fatalf("GetCloudThread B ct_1: %+v ok=%v err=%v", ct1B, ok, err)
 	}
-	evsA, err := store.ListCloudThreadEvents(ctx, accA.ID, "ct_1", 1)
-	if err != nil || len(evsA) != 1 || evsA[0].Seq != 2 {
-		t.Fatalf("ListCloudThreadEvents A(after=1): %+v err=%v", evsA, err)
-	}
-
 	// Instructions scoped by account_id.
 	if err := store.UpsertCloudInstruction(ctx, accA.ID, storage.CloudInstruction{
 		OrgID: "org_a", Scope: "org", ScopeID: "org_a", Kind: "agents",
@@ -419,10 +345,6 @@ func TestWorkspacesMigrationUpgradesLegacySingleCloudAccount(t *testing.T) {
 	threads, err := upgraded.ListCloudThreads(ctx, wantAccountID, false)
 	if err != nil || len(threads) != 1 || threads[0].Title != "Legacy Cloud Thread" {
 		t.Fatalf("migrated threads = %+v err=%v", threads, err)
-	}
-	evs, err := upgraded.ListCloudThreadEvents(ctx, wantAccountID, "ct_leg", 0)
-	if err != nil || len(evs) != 1 || evs[0].Seq != 1 {
-		t.Fatalf("migrated events = %+v err=%v", evs, err)
 	}
 	inst, ok, err := upgraded.GetCloudInstruction(ctx, wantAccountID, "org_leg", "org", "org_leg", "agents")
 	if err != nil || !ok || inst.BodyMD != "Legacy Org Rule" {

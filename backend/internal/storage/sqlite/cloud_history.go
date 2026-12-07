@@ -52,10 +52,10 @@ func (s *Store) SaveCloudHistoryPage(ctx context.Context, accountID, threadID st
 	return tx.Commit()
 }
 
-func (s *Store) DeleteCloudHistoryPages(ctx context.Context, accountID, threadID string) error {
+func (s *Store) DeleteCloudHistoryPages(ctx context.Context, accountID, threadID string, revision int64) error {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
 	return cloudmirror.New(s.db).DeleteCloudHistoryPages(ctx, cloudmirror.DeleteCloudHistoryPagesParams{
-		AccountID: accountID, ThreadID: threadID,
+		AccountID: accountID, ThreadID: threadID, Revision: revision,
 	})
 }

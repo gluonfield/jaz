@@ -209,18 +209,6 @@ func mapCloudStatus(raw string) string {
 	}
 }
 
-type CloudThreadEvent struct {
-	ThreadID      string          `json:"thread_id"`
-	Seq           int64           `json:"seq"`
-	OrgID         string          `json:"org_id,omitempty"`
-	TurnEpoch     int64           `json:"turn_epoch,omitempty"`
-	ActorUserID   string          `json:"actor_user_id,omitempty"`
-	Type          string          `json:"type"`
-	PayloadJSON   json.RawMessage `json:"payload,omitempty"`
-	ProjectionKey string          `json:"projection_key,omitempty"`
-	CreatedAt     time.Time       `json:"created_at"`
-}
-
 type CloudInstruction struct {
 	OrgID     string    `json:"org_id"`
 	Scope     string    `json:"scope"`
@@ -285,12 +273,9 @@ type CloudMirrorStore interface {
 	UpdateCloudThreadStatus(ctx context.Context, accountID, id, status string, updatedAt time.Time) error
 	DeleteCloudThread(ctx context.Context, accountID, id string) error
 
-	AppendCloudThreadEvents(ctx context.Context, accountID, threadID string, events []CloudThreadEvent) error
-	ListCloudThreadEvents(ctx context.Context, accountID, threadID string, afterSeq int64) ([]CloudThreadEvent, error)
-
 	ListCloudHistoryPages(ctx context.Context, accountID, threadID string) ([]CloudHistoryPage, error)
 	SaveCloudHistoryPage(ctx context.Context, accountID, threadID string, page CloudHistoryPage) error
-	DeleteCloudHistoryPages(ctx context.Context, accountID, threadID string) error
+	DeleteCloudHistoryPages(ctx context.Context, accountID, threadID string, revision int64) error
 
 	UpsertCloudInstruction(ctx context.Context, accountID string, doc CloudInstruction) error
 	GetCloudInstruction(ctx context.Context, accountID, orgID, scope, scopeID, kind string) (CloudInstruction, bool, error)

@@ -1,7 +1,7 @@
 import { readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { app } from 'electron'
 import { join } from 'node:path'
-import { passwordOrigin } from '@shared/browserPasswords'
+import { passwordOrigin } from '@shared/browserPasswordFrames'
 import { getDesktopSecretStore, SecretStoreError, type DesktopSecretStore } from '@main/secretStore'
 
 export type BrowserPassword = { origin: string; username: string; password: string }

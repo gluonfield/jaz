@@ -14,7 +14,6 @@ type Querier interface {
 	DeleteCloudInstructionsByAccount(ctx context.Context, accountID string) error
 	DeleteCloudSpacesByAccount(ctx context.Context, accountID string) error
 	DeleteCloudThread(ctx context.Context, arg DeleteCloudThreadParams) error
-	DeleteCloudThreadEventsByAccount(ctx context.Context, accountID string) error
 	DeleteCloudThreadsByAccount(ctx context.Context, accountID string) error
 	DeleteCloudUsageEventsByAccount(ctx context.Context, accountID string) error
 	GetCloudAccount(ctx context.Context, id string) (CloudAccount, error)
@@ -24,21 +23,18 @@ type Querier interface {
 	ListCloudAccounts(ctx context.Context) ([]CloudAccount, error)
 	ListCloudHistoryPages(ctx context.Context, arg ListCloudHistoryPagesParams) ([]ListCloudHistoryPagesRow, error)
 	ListCloudSpaces(ctx context.Context, accountID string) ([]CloudSpace, error)
-	ListCloudThreadEventsAfter(ctx context.Context, arg ListCloudThreadEventsAfterParams) ([]CloudThreadEvent, error)
 	ListCloudThreads(ctx context.Context, arg ListCloudThreadsParams) ([]CloudThread, error)
 	MaxCloudUsageEventID(ctx context.Context, accountID string) (interface{}, error)
 	PruneCloudHistoryPages(ctx context.Context, arg PruneCloudHistoryPagesParams) error
 	SaveCloudHistoryPage(ctx context.Context, arg SaveCloudHistoryPageParams) error
 	UpdateCloudAccountSyncState(ctx context.Context, arg UpdateCloudAccountSyncStateParams) error
 	UpdateCloudAccountToken(ctx context.Context, arg UpdateCloudAccountTokenParams) error
-	UpdateCloudThreadLastSeq(ctx context.Context, arg UpdateCloudThreadLastSeqParams) error
 	UpdateCloudThreadStatus(ctx context.Context, arg UpdateCloudThreadStatusParams) error
 	UpdateCloudThreadUserState(ctx context.Context, arg UpdateCloudThreadUserStateParams) error
 	UpsertCloudAccount(ctx context.Context, arg UpsertCloudAccountParams) error
 	UpsertCloudInstruction(ctx context.Context, arg UpsertCloudInstructionParams) error
 	UpsertCloudSpace(ctx context.Context, arg UpsertCloudSpaceParams) error
 	UpsertCloudThread(ctx context.Context, arg UpsertCloudThreadParams) error
-	UpsertCloudThreadEvent(ctx context.Context, arg UpsertCloudThreadEventParams) error
 	UpsertCloudUsageEvent(ctx context.Context, arg UpsertCloudUsageEventParams) error
 }
 

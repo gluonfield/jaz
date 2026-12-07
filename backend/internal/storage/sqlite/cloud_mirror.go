@@ -209,7 +209,6 @@ func (s *Store) ApplyCloudWorkspaceChange(ctx context.Context, change storage.Cl
 
 func deleteCloudAccount(ctx context.Context, q *cloudmirror.Queries, accountID string) error {
 	for _, fn := range []func(context.Context, string) error{
-		q.DeleteCloudThreadEventsByAccount,
 		q.DeleteCloudThreadsByAccount,
 		q.DeleteCloudSpacesByAccount,
 		q.DeleteCloudInstructionsByAccount,
@@ -444,80 +443,6 @@ func (s *Store) DeleteCloudThread(ctx context.Context, accountID, id string) err
 		AccountID: accountID,
 		ID:        id,
 	})
-}
-
-func (s *Store) AppendCloudThreadEvents(ctx context.Context, accountID, threadID string, events []storage.CloudThreadEvent) error {
-	if len(events) == 0 {
-		return nil
-	}
-	s.writeMu.Lock()
-	defer s.writeMu.Unlock()
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	q := cloudmirror.New(s.db).WithTx(tx)
-	var maxSeq int64
-	for _, ev := range events {
-		payload := strings.TrimSpace(string(ev.PayloadJSON))
-		if payload == "" {
-			payload = "{}"
-		}
-		if err := q.UpsertCloudThreadEvent(ctx, cloudmirror.UpsertCloudThreadEventParams{
-			AccountID:     accountID,
-			ThreadID:      threadID,
-			Seq:           ev.Seq,
-			OrgID:         ev.OrgID,
-			TurnEpoch:     ev.TurnEpoch,
-			ActorUserID:   ev.ActorUserID,
-			Type:          ev.Type,
-			PayloadJson:   payload,
-			ProjectionKey: ev.ProjectionKey,
-			CreatedAtMs:   timeToMs(ev.CreatedAt),
-		}); err != nil {
-			return err
-		}
-		if ev.Seq > maxSeq {
-			maxSeq = ev.Seq
-		}
-	}
-	if maxSeq > 0 {
-		if err := q.UpdateCloudThreadLastSeq(ctx, cloudmirror.UpdateCloudThreadLastSeqParams{
-			AccountID: accountID,
-			ID:        threadID,
-			LastSeq:   maxSeq,
-		}); err != nil {
-			return err
-		}
-	}
-	return tx.Commit()
-}
-
-func (s *Store) ListCloudThreadEvents(ctx context.Context, accountID, threadID string, afterSeq int64) ([]storage.CloudThreadEvent, error) {
-	rows, err := cloudmirror.New(s.db).ListCloudThreadEventsAfter(ctx, cloudmirror.ListCloudThreadEventsAfterParams{
-		AccountID: accountID,
-		ThreadID:  threadID,
-		AfterSeq:  afterSeq,
-	})
-	if err != nil {
-		return nil, err
-	}
-	out := make([]storage.CloudThreadEvent, 0, len(rows))
-	for _, row := range rows {
-		out = append(out, storage.CloudThreadEvent{
-			ThreadID:      row.ThreadID,
-			Seq:           row.Seq,
-			OrgID:         row.OrgID,
-			TurnEpoch:     row.TurnEpoch,
-			ActorUserID:   row.ActorUserID,
-			Type:          row.Type,
-			PayloadJSON:   json.RawMessage(row.PayloadJson),
-			ProjectionKey: row.ProjectionKey,
-			CreatedAt:     msToTime(row.CreatedAtMs),
-		})
-	}
-	return out, nil
 }
 
 func (s *Store) UpsertCloudInstruction(ctx context.Context, accountID string, doc storage.CloudInstruction) error {

@@ -19,16 +19,19 @@ func (q *Queries) DeleteCloudAccount(ctx context.Context, id string) error {
 }
 
 const deleteCloudHistoryPages = `-- name: DeleteCloudHistoryPages :exec
-DELETE FROM cloud_history_pages WHERE account_id = ? AND thread_id = ?
+DELETE FROM cloud_history_pages
+WHERE account_id = ?1 AND thread_id = ?2
+  AND (CAST(?3 AS INTEGER) = 0 OR history_revision = ?3)
 `
 
 type DeleteCloudHistoryPagesParams struct {
 	AccountID string `json:"account_id"`
 	ThreadID  string `json:"thread_id"`
+	Revision  int64  `json:"revision"`
 }
 
 func (q *Queries) DeleteCloudHistoryPages(ctx context.Context, arg DeleteCloudHistoryPagesParams) error {
-	_, err := q.db.ExecContext(ctx, deleteCloudHistoryPages, arg.AccountID, arg.ThreadID)
+	_, err := q.db.ExecContext(ctx, deleteCloudHistoryPages, arg.AccountID, arg.ThreadID, arg.Revision)
 	return err
 }
 
@@ -63,15 +66,6 @@ type DeleteCloudThreadParams struct {
 
 func (q *Queries) DeleteCloudThread(ctx context.Context, arg DeleteCloudThreadParams) error {
 	_, err := q.db.ExecContext(ctx, deleteCloudThread, arg.AccountID, arg.ID)
-	return err
-}
-
-const deleteCloudThreadEventsByAccount = `-- name: DeleteCloudThreadEventsByAccount :exec
-DELETE FROM cloud_thread_events WHERE account_id = ?1
-`
-
-func (q *Queries) DeleteCloudThreadEventsByAccount(ctx context.Context, accountID string) error {
-	_, err := q.db.ExecContext(ctx, deleteCloudThreadEventsByAccount, accountID)
 	return err
 }
 
@@ -333,7 +327,7 @@ const listCloudHistoryPages = `-- name: ListCloudHistoryPages :many
 SELECT after_seq, replay_cursor, history_revision, body
 FROM cloud_history_pages
 WHERE account_id = ? AND thread_id = ?
-ORDER BY after_seq
+ORDER BY after_seq, replay_cursor DESC
 `
 
 type ListCloudHistoryPagesParams struct {
@@ -401,55 +395,6 @@ func (q *Queries) ListCloudSpaces(ctx context.Context, accountID string) ([]Clou
 			&i.CreatedAtMs,
 			&i.UpdatedAtMs,
 			&i.ViewJson,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listCloudThreadEventsAfter = `-- name: ListCloudThreadEventsAfter :many
-SELECT account_id, thread_id, seq, org_id, turn_epoch, actor_user_id, type, payload_json, created_at_ms, projection_key
-FROM cloud_thread_events
-WHERE account_id = ?1
-  AND thread_id = ?2
-  AND seq > ?3
-ORDER BY seq ASC
-`
-
-type ListCloudThreadEventsAfterParams struct {
-	AccountID string `json:"account_id"`
-	ThreadID  string `json:"thread_id"`
-	AfterSeq  int64  `json:"after_seq"`
-}
-
-func (q *Queries) ListCloudThreadEventsAfter(ctx context.Context, arg ListCloudThreadEventsAfterParams) ([]CloudThreadEvent, error) {
-	rows, err := q.db.QueryContext(ctx, listCloudThreadEventsAfter, arg.AccountID, arg.ThreadID, arg.AfterSeq)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []CloudThreadEvent{}
-	for rows.Next() {
-		var i CloudThreadEvent
-		if err := rows.Scan(
-			&i.AccountID,
-			&i.ThreadID,
-			&i.Seq,
-			&i.OrgID,
-			&i.TurnEpoch,
-			&i.ActorUserID,
-			&i.Type,
-			&i.PayloadJson,
-			&i.CreatedAtMs,
-			&i.ProjectionKey,
 		); err != nil {
 			return nil, err
 		}
@@ -564,10 +509,12 @@ func (q *Queries) MaxCloudUsageEventID(ctx context.Context, accountID string) (i
 
 const pruneCloudHistoryPages = `-- name: PruneCloudHistoryPages :exec
 DELETE FROM cloud_history_pages
-WHERE account_id = ?1 AND thread_id = ?2 AND after_seq >= 0
+WHERE account_id = ?1 AND thread_id = ?2
   AND (history_revision < ?3 OR (
     history_revision = ?3 AND (
-      after_seq < ?4 OR replay_cursor <= ?4
+      replay_cursor < ?4 OR (
+        after_seq >= 0 AND after_seq < ?4
+      )
     )
   ))
 `
@@ -593,24 +540,23 @@ const saveCloudHistoryPage = `-- name: SaveCloudHistoryPage :exec
 INSERT INTO cloud_history_pages (account_id, thread_id, after_seq, replay_cursor, history_revision, body)
 SELECT ?1, ?2, ?3, ?4,
        ?5, ?6
-WHERE ?3 < 0 OR (
-  EXISTS (
+WHERE (?3 < 0 AND NOT EXISTS (
+    SELECT 1 FROM cloud_history_pages
+    WHERE account_id = ?1 AND thread_id = ?2 AND after_seq < 0
+      AND (history_revision, replay_cursor) > (?5, ?4)
+  )) OR (?3 >= 0 AND ?4 > ?3 AND EXISTS (
     SELECT 1 FROM cloud_history_pages
     WHERE account_id = ?1 AND thread_id = ?2
-      AND after_seq = -1 AND history_revision = ?5 AND replay_cursor <= ?3
+      AND history_revision = ?5 AND replay_cursor = ?3
   ) AND (
     SELECT count(*) < CAST(?7 AS INTEGER)
-       AND sum(length(p.body)) < CAST(?8 AS INTEGER)
+       AND sum(length(p.body)) + length(?6) <= CAST(?8 AS INTEGER)
     FROM cloud_history_pages p WHERE p.account_id = ?1 AND p.thread_id = ?2
-  )
-)
-ON CONFLICT(account_id, thread_id, after_seq) DO UPDATE SET
-  replay_cursor = excluded.replay_cursor,
-  history_revision = excluded.history_revision,
+  ))
+ON CONFLICT(account_id, thread_id, history_revision, replay_cursor) DO UPDATE SET
+  after_seq = excluded.after_seq,
   body = excluded.body
-WHERE excluded.history_revision > cloud_history_pages.history_revision
-   OR (excluded.history_revision = cloud_history_pages.history_revision
-       AND excluded.replay_cursor >= cloud_history_pages.replay_cursor)
+WHERE excluded.after_seq <= cloud_history_pages.after_seq
 `
 
 type SaveCloudHistoryPageParams struct {
@@ -669,24 +615,6 @@ type UpdateCloudAccountTokenParams struct {
 
 func (q *Queries) UpdateCloudAccountToken(ctx context.Context, arg UpdateCloudAccountTokenParams) error {
 	_, err := q.db.ExecContext(ctx, updateCloudAccountToken, arg.TokenEncrypted, arg.ID)
-	return err
-}
-
-const updateCloudThreadLastSeq = `-- name: UpdateCloudThreadLastSeq :exec
-UPDATE cloud_threads
-SET last_seq = MAX(last_seq, ?1)
-WHERE account_id = ?2
-  AND id = ?3
-`
-
-type UpdateCloudThreadLastSeqParams struct {
-	LastSeq   interface{} `json:"last_seq"`
-	AccountID string      `json:"account_id"`
-	ID        string      `json:"id"`
-}
-
-func (q *Queries) UpdateCloudThreadLastSeq(ctx context.Context, arg UpdateCloudThreadLastSeqParams) error {
-	_, err := q.db.ExecContext(ctx, updateCloudThreadLastSeq, arg.LastSeq, arg.AccountID, arg.ID)
 	return err
 }
 
@@ -1061,68 +989,6 @@ func (q *Queries) UpsertCloudThread(ctx context.Context, arg UpsertCloudThreadPa
 		arg.LastSeq,
 		arg.CreatedAtMs,
 		arg.UpdatedAtMs,
-	)
-	return err
-}
-
-const upsertCloudThreadEvent = `-- name: UpsertCloudThreadEvent :exec
-INSERT INTO cloud_thread_events (
-  account_id,
-  thread_id,
-  seq,
-  org_id,
-  turn_epoch,
-  actor_user_id,
-  type,
-  payload_json,
-  projection_key,
-  created_at_ms
-) VALUES (
-  ?1,
-  ?2,
-  ?3,
-  ?4,
-  ?5,
-  ?6,
-  ?7,
-  ?8,
-  ?9,
-  ?10
-)
-ON CONFLICT(account_id, thread_id, seq) DO UPDATE SET
-  turn_epoch = excluded.turn_epoch,
-  actor_user_id = excluded.actor_user_id,
-  type = excluded.type,
-  payload_json = excluded.payload_json,
-  projection_key = excluded.projection_key,
-  created_at_ms = excluded.created_at_ms
-`
-
-type UpsertCloudThreadEventParams struct {
-	AccountID     string `json:"account_id"`
-	ThreadID      string `json:"thread_id"`
-	Seq           int64  `json:"seq"`
-	OrgID         string `json:"org_id"`
-	TurnEpoch     int64  `json:"turn_epoch"`
-	ActorUserID   string `json:"actor_user_id"`
-	Type          string `json:"type"`
-	PayloadJson   string `json:"payload_json"`
-	ProjectionKey string `json:"projection_key"`
-	CreatedAtMs   int64  `json:"created_at_ms"`
-}
-
-func (q *Queries) UpsertCloudThreadEvent(ctx context.Context, arg UpsertCloudThreadEventParams) error {
-	_, err := q.db.ExecContext(ctx, upsertCloudThreadEvent,
-		arg.AccountID,
-		arg.ThreadID,
-		arg.Seq,
-		arg.OrgID,
-		arg.TurnEpoch,
-		arg.ActorUserID,
-		arg.Type,
-		arg.PayloadJson,
-		arg.ProjectionKey,
-		arg.CreatedAtMs,
 	)
 	return err
 }

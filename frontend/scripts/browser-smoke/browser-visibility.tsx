@@ -7,7 +7,8 @@ import { SidePanel } from '@/components/session/SidePanel'
 import { SidePanelDrawer } from '@/components/session/SidePanelDrawer'
 import { SidePanelStateProvider, useSidePanelState } from '@/components/session/SidePanelState'
 import type { PreviewWebviewElement } from '@/components/session/previewWebview'
-import { cachedApiAuthToken, apiBaseUrl, setApiAuthToken, setApiBaseUrl } from '@/lib/api/client'
+import { apiBaseUrl, setApiBaseUrl } from '@/lib/api/client'
+import { connectRemote, disconnectBackend } from '@/lib/connection'
 import type { Session } from '@/lib/api/types'
 import { keys } from '@/lib/query/keys'
 
@@ -16,9 +17,7 @@ export async function exerciseBrowserVisibility(): Promise<void> {
   const primary = (await (await fetch(`${backend}/v1/sessions/tabs`)).json()).id as string
   const background = (await (await fetch(`${backend}/v1/sessions/browser-background`)).json()).id as string
   const originalURL = apiBaseUrl()
-  const originalToken = cachedApiAuthToken(backend)
-  setApiBaseUrl(backend)
-  setApiAuthToken(backend, 'browser-smoke-credential')
+  const fixture = await (await fetch(backend + '/exercise-startup-backend')).json() as { url: string; token: string }
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   client.setQueryData(keys.browserSettings, { enabled: true })
   client.setQueryData(keys.mcpApps, [])
@@ -69,12 +68,22 @@ export async function exerciseBrowserVisibility(): Promise<void> {
   }
   const view = (id: string) => document.querySelector<PreviewWebviewElement>(`[data-browser-session="${id}"] webview`)
   try {
+    const error = await connectRemote(fixture.url + '#key=' + fixture.token)
+    if (error) throw new Error('Could not connect the browser visibility fixture: ' + error)
     root.render(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>)
     await until(async () => (await fetch(`${backend}/v1/sessions/${primary}/browser`, { method: 'POST', body: '{"action":"status"}' })).ok)
     if (panel!.open || view(primary)) {
       throw new Error('Browser fixture did not start closed')
     }
-    await action(background, { action: 'navigate', url: `${location.origin}/target?unvisited` })
+    await until(async () => {
+      try {
+        await action(background, { action: 'navigate', url: `${location.origin}/target?unvisited` })
+        return true
+      } catch (error) {
+        if (error instanceof Error && error.message.includes('side browser is not connected')) return false
+        throw error
+      }
+    })
     if (panel!.open || !view(background)) {
       throw new Error('An unvisited conversation could not open its own browser in the background')
     }
@@ -146,7 +155,7 @@ export async function exerciseBrowserVisibility(): Promise<void> {
     root.unmount()
     client.clear()
     element.remove()
-    setApiAuthToken(backend, originalToken)
+    disconnectBackend()
     setApiBaseUrl(originalURL)
   }
 }

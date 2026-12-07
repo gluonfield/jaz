@@ -526,30 +526,7 @@ func (s *Server) handleSessionAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if action == "interactive-response" || action == "permission" {
-		if s.ACP == nil {
-			writeError(w, http.StatusInternalServerError, fmt.Errorf("acp manager is not configured"))
-			return
-		}
-		var req interactiveResponseRequest
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			writeError(w, http.StatusBadRequest, err)
-			return
-		}
-		ctx, cancel := serverActionContext()
-		defer cancel()
-		if err := s.ACP.AnswerInteractive(ctx, acp.InteractiveAnswer{
-			Session:       session.ID,
-			RequestID:     req.RequestID,
-			OptionID:      req.OptionID,
-			Text:          req.Text,
-			Answers:       req.Answers,
-			PlanRequested: req.PlanRequested,
-			ParentVisible: req.ParentVisible,
-		}); err != nil {
-			writeError(w, http.StatusBadRequest, err)
-			return
-		}
-		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+		s.answerSessionInteractive(w, r, session.ID)
 		return
 	}
 	var req streamRequest

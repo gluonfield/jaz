@@ -2,7 +2,6 @@ import { app, ipcMain, session, type WebContents, type WebPreferences } from 'el
 import {
   BROWSER_PASSKEY_FALLBACK_ARGUMENT,
   BROWSER_PASSKEY_FALLBACK_CHANNEL,
-  BROWSER_PRELOAD_ARGUMENT,
   PREVIEW_PARTITION,
   isPreviewURL,
 } from '@shared/preview'
@@ -52,20 +51,20 @@ export function previewHostPreferences(preload: string): WebPreferences {
   }
 }
 
-export function attachPreviewWebviews(host: WebContents, preload: string): void {
+export function attachPreviewWebviews(host: WebContents): void {
   host.on('will-attach-webview', (event, preferences, params) => {
     if (!isPreviewURL(params.src) || params.partition !== PREVIEW_PARTITION) {
       event.preventDefault()
       return
     }
     delete (preferences as WebPreferences & { preloadURL?: string }).preloadURL
-    preferences.preload = preload
-    preferences.additionalArguments = [BROWSER_PRELOAD_ARGUMENT]
+    delete preferences.preload
+    preferences.additionalArguments = []
     Object.assign(preferences, PREVIEW_WEB_PREFERENCES)
   })
 }
 
-export function configureBrowserSessions(chromePreload: string, passkeyFallbackPreload: string, browserPasswordsPreload?: string): void {
+export function configureBrowserSessions(chromePreload: string, passkeyFallbackPreload: string, browserPasswordsPreload: string): void {
   const browserApp = app as typeof app & { enableWebAuthnBrowserAuthenticator?: () => boolean }
   browserPasskeyFallback = process.platform === 'darwin' && browserApp.enableWebAuthnBrowserAuthenticator?.() !== true
   const appProduct = `${app.getName().replaceAll(' ', '')}/${app.getVersion()}`
@@ -74,9 +73,7 @@ export function configureBrowserSessions(chromePreload: string, passkeyFallbackP
     .replace(` Electron/${process.versions.electron}`, '')
   const browser = session.fromPartition(PREVIEW_PARTITION)
   browser.registerPreloadScript({ type: 'frame', filePath: chromePreload })
-  if (browserPasswordsPreload) {
-    browser.registerPreloadScript({ type: 'frame', filePath: browserPasswordsPreload })
-  }
+  browser.registerPreloadScript({ type: 'frame', filePath: browserPasswordsPreload })
   if (browserPasskeyFallback) {
     browser.registerPreloadScript({ type: 'frame', filePath: passkeyFallbackPreload })
     if (!passkeyFallbackListening) {

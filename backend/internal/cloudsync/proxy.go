@@ -99,20 +99,13 @@ func (p preparedProxy) buildRequest(r *http.Request, token string) (*http.Reques
 		return nil, err
 	}
 	req.Header.Set("Authorization", "Bearer "+token)
-	if p.sse {
+	for _, hdr := range []string{"Accept", "Content-Type", "If-Match", "If-None-Match", "If-Modified-Since", "If-Unmodified-Since", "If-Range", "Range", "Last-Event-ID"} {
+		if v := r.Header.Get(hdr); v != "" {
+			req.Header.Set(hdr, v)
+		}
+	}
+	if p.sse && req.Header.Get("Accept") == "" {
 		req.Header.Set("Accept", "text/event-stream")
-		if last := r.Header.Get("Last-Event-ID"); last != "" {
-			req.Header.Set("Last-Event-ID", last)
-		}
-	} else {
-		if ct := strings.TrimSpace(r.Header.Get("Content-Type")); ct != "" {
-			req.Header.Set("Content-Type", ct)
-		}
-		for _, hdr := range []string{"Accept", "If-Match", "If-None-Match"} {
-			if v := strings.TrimSpace(r.Header.Get(hdr)); v != "" {
-				req.Header.Set(hdr, v)
-			}
-		}
 	}
 	return req, nil
 }
@@ -180,26 +173,28 @@ func (s *Service) prepareProxy(w http.ResponseWriter, r *http.Request, sse bool)
 // ProxyActiveWorkspace transparently forwards a request to the active Cloud
 // workspace when one is selected, returning false immediately for Local mode.
 func (s *Service) ProxyActiveWorkspace(w http.ResponseWriter, r *http.Request) bool {
-	if r.Method == http.MethodGet && r.URL.Path == "/v1/memory/export.tar.zst" {
-		return s.proxyActiveWorkspace(w, r, 0)
-	}
-	return s.proxyActiveWorkspace(w, r, maxProxyResponseBytes)
+	return s.proxyActiveWorkspace(w, r, strings.Contains(r.Header.Get("Accept"), "text/event-stream") ||
+		r.Header.Get("Last-Event-ID") != "" ||
+		r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/events") && r.URL.Path != "/v1/usage/events")
 }
 
-func (s *Service) proxyActiveWorkspace(w http.ResponseWriter, r *http.Request, successLimit int64) bool {
-	prepared, handled := s.prepareProxy(w, r, false)
+func (s *Service) proxyActiveWorkspace(w http.ResponseWriter, r *http.Request, sse bool) bool {
+	prepared, handled := s.prepareProxy(w, r, sse)
 	if prepared == nil {
 		return handled
 	}
-	return s.forwardProxy(w, r, prepared, successLimit, nil)
+	return s.forwardProxy(w, r, prepared, nil)
 }
 
-func (s *Service) forwardProxy(w http.ResponseWriter, r *http.Request, prepared *preparedProxy, successLimit int64, onResponse func(*http.Response)) bool {
+func (s *Service) forwardProxy(w http.ResponseWriter, r *http.Request, prepared *preparedProxy, onResponse func(*http.Response)) bool {
 	client := s.clientFor(prepared.acc.ID)
 	resp, err := client.withSession(r.Context(), s.latestToken(prepared.acc), func(token string) (*http.Response, error) {
 		req, err := prepared.buildRequest(r, token)
 		if err != nil {
 			return nil, err
+		}
+		if prepared.sse {
+			return client.stream.Do(req)
 		}
 		return client.http.Do(req)
 	})
@@ -215,22 +210,20 @@ func (s *Service) forwardProxy(w http.ResponseWriter, r *http.Request, prepared 
 		return true
 	}
 
-	for _, hdr := range []string{"Content-Type", "Content-Disposition", "ETag", "Cache-Control", "X-Content-Type-Options", "Content-Security-Policy", "X-Jaz-Voice-Provider", "X-Jaz-Voice-Name"} {
+	for _, hdr := range []string{"Content-Type", "Content-Disposition", "ETag", "Cache-Control", "X-Content-Type-Options", "Content-Security-Policy", "Accept-Ranges", "Content-Range", "Last-Modified", "Retry-After", "Server-Timing", "X-Jaz-Voice-Provider", "X-Jaz-Voice-Name"} {
 		if v := resp.Header.Get(hdr); v != "" {
 			w.Header().Set(hdr, v)
 		}
 	}
 	w.WriteHeader(resp.StatusCode)
-	if resp.StatusCode != http.StatusNoContent {
-		limit := successLimit
-		if resp.StatusCode != http.StatusOK {
-			limit = maxProxyResponseBytes
-		}
-		body := io.Reader(resp.Body)
-		if limit > 0 {
-			body = io.LimitReader(body, limit)
-		}
-		_, _ = io.Copy(w, body)
+	if strings.HasPrefix(resp.Header.Get("Content-Type"), "text/event-stream") {
+		flush := http.NewResponseController(w).Flush
+		_ = flush()
+		_, _ = io.Copy(proxyStreamWriter{w: w, flush: flush}, resp.Body)
+	} else if resp.StatusCode >= 400 {
+		_, _ = io.Copy(w, io.LimitReader(resp.Body, maxProxyResponseBytes))
+	} else {
+		_, _ = io.Copy(w, resp.Body)
 	}
 	return true
 }
@@ -302,57 +295,19 @@ func (s *Service) ProxyActiveWorkspaceAppContent(w http.ResponseWriter, r *http.
 	return true
 }
 
-// ProxyActiveWorkspaceSSE streams an SSE endpoint from the active Cloud
-// workspace, returning false immediately for Local mode.
 func (s *Service) ProxyActiveWorkspaceSSE(w http.ResponseWriter, r *http.Request) bool {
-	prepared, handled := s.prepareProxy(w, r, true)
-	if !handled {
-		return false
-	}
-	if prepared == nil {
-		return true
-	}
-	resp, err := s.clientFor(prepared.acc.ID).withSession(r.Context(), s.latestToken(prepared.acc), func(token string) (*http.Response, error) {
-		req, err := prepared.buildRequest(r, token)
-		if err != nil {
-			return nil, err
-		}
-		return s.client.stream.Do(req)
-	})
-	if err != nil {
-		writeProxyJSONError(w, http.StatusBadGateway, "cloud event stream failed")
-		return true
-	}
-	defer resp.Body.Close()
-	if cloudSessionRejected(w, resp) {
-		return true
-	}
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		if ct := resp.Header.Get("Content-Type"); ct != "" {
-			w.Header().Set("Content-Type", ct)
-		}
-		w.WriteHeader(resp.StatusCode)
-		_, _ = io.Copy(w, io.LimitReader(resp.Body, 1<<20))
-		return true
-	}
-	w.Header().Set("Content-Type", "text/event-stream")
-	w.Header().Set("Cache-Control", "no-cache, no-store")
-	w.Header().Set("Connection", "keep-alive")
-	controller := http.NewResponseController(w)
-	w.WriteHeader(http.StatusOK)
-	_ = controller.Flush()
+	return s.proxyActiveWorkspace(w, r, true)
+}
 
-	buf := make([]byte, 4096)
-	for {
-		n, readErr := resp.Body.Read(buf)
-		if n > 0 {
-			if _, writeErr := w.Write(buf[:n]); writeErr != nil {
-				return true
-			}
-			_ = controller.Flush()
-		}
-		if readErr != nil {
-			return true
-		}
+type proxyStreamWriter struct {
+	w     io.Writer
+	flush func() error
+}
+
+func (w proxyStreamWriter) Write(p []byte) (int, error) {
+	n, err := w.w.Write(p)
+	if err == nil {
+		err = w.flush()
 	}
+	return n, err
 }

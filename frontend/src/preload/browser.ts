@@ -6,7 +6,7 @@ import {
   PASSWORD_RESULT_CHANNEL,
   PASSWORD_USERNAME_CHANNEL,
   passwordOrigin,
-} from '@shared/browserPasswords'
+} from '@shared/browserPasswordFrames'
 
 const USERNAME_HINT = /user|email|mail|login|account|identifier|handle|phone/i
 const NON_SUBMIT_BUTTON = /\b(show|hide|reveal|toggle|visibility|clear|forgot|reset|cancel|back|close|dismiss|cookie|privacy|terms)\b/i

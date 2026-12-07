@@ -2,16 +2,18 @@ import { randomUUID } from 'node:crypto'
 import { ipcMain, session, webContents, type IpcMainInvokeEvent, type WebContents, type WebFrameMain } from 'electron'
 import {
   PASSWORD_CHANNEL,
-  PASSWORD_CAPTURE_CHANNEL,
-  PASSWORD_USERNAME_CHANNEL,
-  PASSWORD_FILL_CHANNEL,
-  PASSWORD_RESULT_CHANNEL,
   PASSWORD_CHANGED_CHANNEL,
-  passwordOrigin,
   type BrowserPasswordAction,
   type BrowserPasswordEntry,
   type BrowserPasswordState,
 } from '@shared/browserPasswords'
+import {
+  PASSWORD_CAPTURE_CHANNEL,
+  PASSWORD_USERNAME_CHANNEL,
+  PASSWORD_FILL_CHANNEL,
+  PASSWORD_RESULT_CHANNEL,
+  passwordOrigin,
+} from '@shared/browserPasswordFrames'
 import { PREVIEW_PARTITION } from '@shared/preview'
 import { getBrowserPasswordStore, type BrowserPassword, type BrowserPasswordStore } from '@main/browserPasswordStore'
 import { isTrustedRendererURL } from '@main/permissions'

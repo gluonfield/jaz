@@ -41,9 +41,6 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/acp/auth-logins/{id}/input", s.handleACPAuthLoginInput)
 	searchHandler := api.NewThreadSearchHandler(s.Threads)
 	mux.HandleFunc("GET /v1/search/threads", func(w http.ResponseWriter, r *http.Request) {
-		if s.proxyCloud(w, r) {
-			return
-		}
 		if s.activeWorkspaceID() != storage.LocalWorkspaceID {
 			writeError(w, http.StatusServiceUnavailable, cloudsync.ErrNotConnected)
 			return
@@ -79,7 +76,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle(serverconfig.JazmemMCPPath, s.memoryMCPHandler())
 	mux.Handle(serverconfig.MCPProxyPath, s.mcpProxyHandler())
 	mux.Handle("/jazmem/", http.StripPrefix("/jazmem", s.memoryAPIHandler()))
-	authed := withCORS(withGzip(s.withAuth(s.withWorkspaceRequests(mux))), append([]string{serverconfig.ClientBaseURL(s.ServerConfig)}, s.ServerConfig.AllowedOrigins...)...)
+	authed := withCORS(withGzip(s.withAuth(s.withWorkspaceRequests(s.routeWorkspace(mux)))), append([]string{serverconfig.ClientBaseURL(s.ServerConfig)}, s.ServerConfig.AllowedOrigins...)...)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		for _, route := range s.PublicRoutes {
 			if route.Match(r) {

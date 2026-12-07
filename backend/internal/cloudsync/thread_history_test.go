@@ -17,8 +17,9 @@ import (
 func TestCloudHistoryMirrorServesWhileCloudIsBlocked(t *testing.T) {
 	const baseline = `{"session":{"id":"thread","backend":"cloud"},"messages":[{"seq":1,"content":"before"}],"replay_cursor":4,"history_revision":1}`
 	const delta = `{"session":{"id":"thread","backend":"cloud"},"messages":[{"seq":5,"content":"after"}],"replay_cursor":6,"history_revision":1}`
+	const revisedBaseline = `{"session":{"id":"thread","backend":"cloud"},"messages":[{"seq":1,"content":"revised"}],"replay_cursor":6,"history_revision":2}`
 	var requests atomic.Int32
-	var forbidden atomic.Bool
+	var forbidden, revised atomic.Bool
 	deltaStarted := make(chan struct{})
 	releaseDelta := make(chan struct{})
 	release := sync.OnceFunc(func() { close(releaseDelta) })
@@ -32,6 +33,14 @@ func TestCloudHistoryMirrorServesWhileCloudIsBlocked(t *testing.T) {
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
+		if revised.Load() {
+			if r.URL.Query().Get("history_revision") == "1" {
+				w.WriteHeader(http.StatusConflict)
+				return
+			}
+			_, _ = w.Write([]byte(revisedBaseline))
+			return
+		}
 		switch r.URL.Query().Get("after_seq") {
 		case "4":
 			close(deltaStarted)
@@ -109,6 +118,16 @@ func TestCloudHistoryMirrorServesWhileCloudIsBlocked(t *testing.T) {
 	}
 	if rejected := request(mirror, "other"); rejected.Code != http.StatusConflict {
 		t.Fatalf("cross-workspace mirror request returned %d %s", rejected.Code, rejected.Body)
+	}
+	revised.Store(true)
+	if fresh := request("", account.ID); fresh.Body.String() != revisedBaseline {
+		t.Fatalf("revision read: %d %s", fresh.Code, fresh.Body)
+	}
+	if stale := request("&after_seq=6&history_revision=1", account.ID); stale.Code != http.StatusConflict {
+		t.Fatalf("stale delta status: %d", stale.Code)
+	}
+	if cached := request(mirror, account.ID); cached.Body.String() != mirrorBody(revisedBaseline) {
+		t.Fatalf("stale delta displaced current revision: %s", cached.Body)
 	}
 	forbidden.Store(true)
 	if rejected := request("&after_seq=6&history_revision=1", account.ID); rejected.Code != http.StatusForbidden {

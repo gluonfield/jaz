@@ -12,6 +12,7 @@ import (
 	"github.com/gluonfield/acp-transport/jsonrpc"
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/protocol"
 )
 
 func (m *Manager) handleJSONRPC(ctx context.Context, req jsonrpc.Request) (json.RawMessage, *jsonrpc.Error) {
@@ -79,6 +80,7 @@ func (m *Manager) applyJobUpdate(job *jobState, raw json.RawMessage) {
 	var publishACP bool
 	var messageChunk string
 	var messageID string
+	var messageImage *protocol.Image
 	var thoughtChunk string
 	var thoughtMessageID string
 	var toolEvent *sessionevents.ACPToolCall
@@ -152,7 +154,13 @@ func (m *Manager) applyJobUpdate(job *jobState, raw json.RawMessage) {
 	}
 	switch event := update.(type) {
 	case acpschema.AgentMessageChunkUpdate:
-		messageChunk = contentText(event.Content)
+		block, _ := acpschema.DecodeContentBlock(event.Content)
+		switch content := block.(type) {
+		case acpschema.TextContentBlock:
+			messageChunk = content.Text
+		case acpschema.ImageContentBlock:
+			messageImage = &protocol.Image{Base64: content.Data, MediaType: content.MimeType, URL: content.URI}
+		}
 		messageID = derefString(event.MessageID)
 		job.appendAssistantLocked(messageChunk)
 		if messageChunk != "" {
@@ -218,7 +226,7 @@ func (m *Manager) applyJobUpdate(job *jobState, raw json.RawMessage) {
 		}
 	}
 	if job.turn != nil {
-		progress := warning == nil && (messageChunk != "" || thoughtChunk != "" || toolEvent != nil || planned)
+		progress := warning == nil && (messageChunk != "" || messageImage != nil || thoughtChunk != "" || toolEvent != nil || planned)
 		job.turn.trackProviderRetries(warning, progress)
 		retrying := warning != nil && !warning.notice()
 		if progress {
@@ -256,6 +264,16 @@ func (m *Manager) applyJobUpdate(job *jobState, raw json.RawMessage) {
 	}
 	if messageChunk != "" {
 		m.queueACPMessageWithID(job, messageChunk, messageID)
+	}
+	if messageImage != nil {
+		view := job.eventView()
+		frame := acpEventEnvelope(view)
+		frame.Images = []protocol.Image{*messageImage}
+		events := make([]sessionevents.Event, 0, 2)
+		for _, id := range surfaceSessionIDs(view) {
+			events = append(events, sessionevents.Event{SessionID: id, Type: "acp_image", ACP: frame})
+		}
+		_ = m.publishOrderedACPEvents(view, events...)
 	}
 	if thoughtChunk != "" {
 		m.queueACPThoughtWithID(job, thoughtChunk, thoughtMessageID)

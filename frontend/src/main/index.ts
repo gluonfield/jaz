@@ -268,7 +268,7 @@ function createWindow(showOnReady = true): void {
     if (mainWindow === win) mainWindow = null
   })
 
-  attachPreviewWebviews(win.webContents, join(__dirname, '../preload/index.js'))
+  attachPreviewWebviews(win.webContents)
 
   if (process.env['ELECTRON_RENDERER_URL']) {
     win.loadURL(process.env['ELECTRON_RENDERER_URL'])

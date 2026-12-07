@@ -95,17 +95,7 @@ func NewRoutes(deps routeDeps) server.Routes {
 		messagesHandler = messagesHandler.WithCloud(deps.Cloud)
 		usageService = usageService.WithWorkspace(deps.Cloud.ActiveWorkspaceID)
 		feedService = feedService.WithWorkspace(deps.Cloud.ActiveWorkspaceID)
-
 	}
-	cloudFirst := func(local http.HandlerFunc) http.HandlerFunc {
-		return func(w http.ResponseWriter, r *http.Request) {
-			if deps.Cloud == nil || !deps.Cloud.ProxyActiveWorkspace(w, r) {
-				local(w, r)
-			}
-		}
-	}
-	route := workspaceRoute(activeWorkspace)
-	cloudProxy := cloudapi.NewHandler(deps.Cloud).Proxy
 	routes := server.Routes{
 		{Pattern: "GET /v1/local/events", Handler: localevents.Stream(deps.Events, deps.ACP.HasActiveTurn)},
 		{Pattern: "GET /v1/acp/agents/{agent}/models", Handler: modelcapabilitiesapi.NewAgentModelsHandler(deps.ACP)},
@@ -116,7 +106,7 @@ func NewRoutes(deps routeDeps) server.Routes {
 		{Pattern: "PUT /v1/sessions/{session}/agent/config", Handler: http.HandlerFunc(deps.AgentSession.SetConfig)},
 		{Pattern: "PUT /v1/sessions/{session}/mcp/discovery", Handler: http.HandlerFunc(deps.AgentSession.SetMCPDiscovery)},
 		{Pattern: "POST /v1/sessions/{session}/agent/tasks/{task}/stop", Handler: http.HandlerFunc(deps.AgentSession.StopTask)},
-		{Pattern: "POST /v1/sessions/{session}/agent/input", Handler: cloudFirst(deps.AgentSession.Input)},
+		{Pattern: "POST /v1/sessions/{session}/agent/input", Handler: http.HandlerFunc(deps.AgentSession.Input)},
 		{Pattern: "GET /v1/sessions/{session}/messages", Handler: messagesHandler},
 		{Pattern: "GET /v1/threads/{id}/messages", Handler: httpHandlerFunc(messagesHandler.CanonicalHistory)},
 		{Pattern: "GET /v1/sessions/{session}/overview", Handler: deps.SessionOverview},
@@ -126,18 +116,18 @@ func NewRoutes(deps routeDeps) server.Routes {
 		{Pattern: "PATCH /v1/sessions/{session}/canvas", Handler: http.HandlerFunc(deps.Canvas.Patch)},
 		{Pattern: "PUT /v1/sessions/{session}/canvas/layout", Handler: http.HandlerFunc(deps.Canvas.PutLayout)},
 		{Pattern: "POST /v1/sessions/{session}/canvas/files", Handler: http.HandlerFunc(deps.Canvas.PostFile)},
-		route("GET /v1/settings/voice", deps.Voice.Settings, cloudProxy),
-		route("PUT /v1/settings/voice", deps.Voice.Settings, cloudProxy),
-		{Pattern: "POST /v1/voice/connect", Handler: cloudFirst(deps.Voice.Connect)},
-		{Pattern: "POST /v1/voice/prewarm", Handler: cloudFirst(deps.Voice.Prewarm)},
-		{Pattern: "GET /v1/voice/desktop", Handler: cloudFirst(deps.VoiceRelay.Desktop)},
-		{Pattern: "GET /v1/voice/claude/status", Handler: cloudFirst(deps.VoiceRelay.Status)},
+		{Pattern: "GET /v1/settings/voice", Handler: http.HandlerFunc(deps.Voice.Settings)},
+		{Pattern: "PUT /v1/settings/voice", Handler: http.HandlerFunc(deps.Voice.Settings)},
+		{Pattern: "POST /v1/voice/connect", Handler: http.HandlerFunc(deps.Voice.Connect)},
+		{Pattern: "POST /v1/voice/prewarm", Handler: http.HandlerFunc(deps.Voice.Prewarm)},
+		{Pattern: "GET /v1/voice/desktop", Handler: http.HandlerFunc(deps.VoiceRelay.Desktop)},
+		{Pattern: "GET /v1/voice/claude/status", Handler: http.HandlerFunc(deps.VoiceRelay.Status)},
 		{Pattern: "GET /v1/sessions/{session}/voice/claude", Handler: http.HandlerFunc(deps.VoiceRelay.Call)},
-		{Pattern: "POST /v1/sessions/{session}/voice/transcript", Handler: cloudFirst(deps.Voice.Transcript)},
-		{Pattern: "POST /v1/sessions/{session}/voice/diagnostics", Handler: cloudFirst(deps.Voice.Diagnostics)},
-		{Pattern: "POST /v1/threads/{session}/voice/transcript", Handler: cloudFirst(deps.Voice.Transcript)},
-		{Pattern: "POST /v1/threads/{session}/voice/diagnostics", Handler: cloudFirst(deps.Voice.Diagnostics)},
-		{Pattern: "POST /v1/threads/{session}/agent/input", Handler: cloudFirst(deps.AgentSession.Input)},
+		{Pattern: "POST /v1/sessions/{session}/voice/transcript", Handler: http.HandlerFunc(deps.Voice.Transcript)},
+		{Pattern: "POST /v1/sessions/{session}/voice/diagnostics", Handler: http.HandlerFunc(deps.Voice.Diagnostics)},
+		{Pattern: "POST /v1/threads/{session}/voice/transcript", Handler: http.HandlerFunc(deps.Voice.Transcript)},
+		{Pattern: "POST /v1/threads/{session}/voice/diagnostics", Handler: http.HandlerFunc(deps.Voice.Diagnostics)},
+		{Pattern: "POST /v1/threads/{session}/agent/input", Handler: http.HandlerFunc(deps.AgentSession.Input)},
 	}
 	routes = append(routes, usageRoutes(usageService)...)
 	push := mobilepushapi.Handler{Service: deps.Push}
@@ -149,7 +139,7 @@ func NewRoutes(deps routeDeps) server.Routes {
 		server.Route{Pattern: "DELETE /v1/mobile/activities/{activity}", Handler: http.HandlerFunc(push.Unregister)},
 		server.Route{Pattern: "GET /v1/notifications/stream", Handler: http.HandlerFunc(push.Stream)},
 	)
-	routes = appendPluginRoutes(routes, deps.Plugins, deps.PluginSessions, deps.MCP, deps.Config, deps.Cloud)
+	routes = appendPluginRoutes(routes, deps.Plugins, deps.PluginSessions, deps.MCP, deps.Config)
 	routes = append(routes, feedRoutes(feedService)...)
 	routes = append(routes, modelCapabilityRoutes(deps.ModelCatalog)...)
 	if deps.Computer != nil && deps.ComputerSettings != nil {
@@ -160,7 +150,7 @@ func NewRoutes(deps routeDeps) server.Routes {
 		)
 	}
 	routes = appendBrowserRoutes(routes, deps.BrowserSettings, deps.Browser, deps.Store)
-	routes = appendMCPRoutes(routes, deps.MCP, deps.Cloud)
+	routes = appendMCPRoutes(routes, deps.MCP)
 	routes = appendAppsRoutes(routes, deps.Apps)
 	routes = appendVaultRoutes(routes, deps.Vault)
 	routes = appendCloudRoutes(routes, deps.Cloud, deps.MachineBridge)
@@ -213,8 +203,6 @@ func appendCloudRoutes(routes server.Routes, cloud *cloudsync.Service, bridge ma
 		server.Route{Pattern: "GET /v1/acp/profiles/{agent}/login/{id}", Handler: httpHandlerFunc(h.ACPProfiles)},
 		server.Route{Pattern: "POST /v1/acp/profiles/{agent}/login/{id}/complete", Handler: httpHandlerFunc(h.ACPProfiles)},
 		server.Route{Pattern: "GET /v1/auth/me", Handler: httpHandlerFunc(h.Me)},
-		server.Route{Pattern: "/v1/admin/", Handler: httpHandlerFunc(h.Proxy)},
-		server.Route{Pattern: "GET /v1/org/icon", Handler: httpHandlerFunc(h.Proxy)},
 		server.Route{Pattern: "GET /v1/models", Handler: httpHandlerFunc(h.ListModels)},
 		server.Route{Pattern: "GET /v1/machines", Handler: httpHandlerFunc(h.ListMachines)},
 		server.Route{Pattern: "GET /v1/members", Handler: httpHandlerFunc(h.ListMembers)},
@@ -225,27 +213,7 @@ func appendCloudRoutes(routes server.Routes, cloud *cloudsync.Service, bridge ma
 		server.Route{Pattern: "GET /v1/usage/summary", Handler: httpHandlerFunc(h.UsageSummary)},
 		server.Route{Pattern: "POST /v1/runs/{run_id}/uploads/presign", Handler: httpHandlerFunc(h.PresignUpload)},
 		server.Route{Pattern: "POST /v1/runs/{run_id}/uploads/commit", Handler: httpHandlerFunc(h.CommitUpload)},
-		server.Route{Pattern: "POST /v1/runs/{run_id}/assets/grant", Handler: httpHandlerFunc(h.Proxy)},
 		server.Route{Pattern: "GET /v1/runs/{run_id}/files/{path...}", Handler: httpHandlerFunc(h.ProxyRunFile)},
-		server.Route{Pattern: "GET /v1/user-skills", Handler: httpHandlerFunc(h.Proxy)},
-		server.Route{Pattern: "PUT /v1/user-skills/{name}", Handler: httpHandlerFunc(h.Proxy)},
-		server.Route{Pattern: "DELETE /v1/user-skills/{name}", Handler: httpHandlerFunc(h.Proxy)},
-		server.Route{Pattern: "GET /v1/connectors", Handler: httpHandlerFunc(h.Proxy)},
-		server.Route{Pattern: "DELETE /v1/connectors/{id}", Handler: httpHandlerFunc(h.Proxy)},
-		server.Route{Pattern: "GET /v1/github/status", Handler: httpHandlerFunc(h.Proxy)},
-		server.Route{Pattern: "POST /v1/github/install/start", Handler: httpHandlerFunc(h.Proxy)},
-		server.Route{Pattern: "POST /v1/github/oauth/start", Handler: httpHandlerFunc(h.Proxy)},
-		server.Route{Pattern: "GET /v1/github/installations", Handler: httpHandlerFunc(h.Proxy)},
-		server.Route{Pattern: "PATCH /v1/github/installations/{id}", Handler: httpHandlerFunc(h.Proxy)},
-		server.Route{Pattern: "DELETE /v1/github/installations/{id}", Handler: httpHandlerFunc(h.Proxy)},
-		server.Route{Pattern: "GET /v1/github/repos", Handler: httpHandlerFunc(h.Proxy)},
-		server.Route{Pattern: "GET /v1/github/repos/{owner}/{repo}/branches", Handler: httpHandlerFunc(h.Proxy)},
-		server.Route{Pattern: "/v1/environments", Handler: httpHandlerFunc(h.Proxy)},
-		server.Route{Pattern: "/v1/environments/", Handler: httpHandlerFunc(h.Proxy)},
-		server.Route{Pattern: "POST /v1/threads/{id}/repos", Handler: httpHandlerFunc(h.Proxy)},
-		server.Route{Pattern: "DELETE /v1/threads/{id}/repos/{mount_dir}", Handler: httpHandlerFunc(h.Proxy)},
-		server.Route{Pattern: "POST /v1/threads/{id}/repo/push", Handler: httpHandlerFunc(h.Proxy)},
-		server.Route{Pattern: "POST /v1/threads/{id}/repo/pr", Handler: httpHandlerFunc(h.Proxy)},
 	)
 }
 
@@ -262,14 +230,11 @@ func modelCapabilityRoutes(catalog *modelcatalog.Service) server.Routes {
 	}
 }
 
-func appendMCPRoutes(routes server.Routes, mcp *mcpruntime.Manager, cloud *cloudsync.Service) server.Routes {
+func appendMCPRoutes(routes server.Routes, mcp *mcpruntime.Manager) server.Routes {
 	if mcp == nil {
 		return routes
 	}
 	handler := mcpappsapi.NewHandler(mcp)
-	if cloud != nil {
-		handler.WithCloud(cloud)
-	}
 	return append(routes,
 		server.Route{Pattern: "GET /v1/mcp/apps", Handler: httpHandlerFunc(handler.List)},
 		server.Route{Pattern: "GET /v1/mcp/apps/{server}/resource", Handler: httpHandlerFunc(handler.Resource)},
@@ -339,14 +304,11 @@ func usageRoutes(usage usagecore.Service) server.Routes {
 	}
 }
 
-func appendPluginRoutes(routes server.Routes, service *plugins.Service, sessions plugins.SessionStore, mcp pluginsapi.MCPRuntime, cfg serverconfig.Config, cloud *cloudsync.Service) server.Routes {
+func appendPluginRoutes(routes server.Routes, service *plugins.Service, sessions plugins.SessionStore, mcp pluginsapi.MCPRuntime, cfg serverconfig.Config) server.Routes {
 	if service == nil {
 		return routes
 	}
 	handler := pluginsapi.NewHandler(service, sessions, mcp, cfg.PublicBaseURL())
-	if cloud != nil {
-		handler.WithCloud(cloud)
-	}
 	return append(routes,
 		server.Route{Pattern: "GET /v1/plugins", Handler: httpHandlerFunc(handler.List)},
 		server.Route{Pattern: "GET /v1/plugins/sources", Handler: httpHandlerFunc(handler.ListSources)},

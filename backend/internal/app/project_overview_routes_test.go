@@ -64,7 +64,7 @@ func overviewServer(t *testing.T, store *sqlitestore.Store, cloud *cloudsync.Ser
 		Apps:     noApps{},
 		Events:   bus,
 	}
-	routes := append(projectRoutes(service, nil, cloud, nil), ProjectOverviewRoutes(overview, cloud)...)
+	routes := append(projectRoutes(service, nil, cloud, nil), ProjectOverviewRoutes(overview)...)
 	srv := httptest.NewServer((&server.Server{Store: store, Cloud: cloud, Routes: routes, AuthKey: "key"}).Handler())
 	t.Cleanup(srv.Close)
 	return srv
@@ -154,6 +154,14 @@ func TestCloudProjectOverviewComesFromCloud(t *testing.T) {
 			_, _ = io.WriteString(w, `{"ok":true,"mode":"cloud","auth":"oidc"}`)
 		case "/v1/auth/me":
 			_, _ = io.WriteString(w, `{"user_id":"owner","org_id":"demo","role":"member"}`)
+		case "/v1/future-resource":
+			if r.Header.Get("Authorization") != "Bearer test-token" || r.URL.Query().Has("ticket") ||
+				r.Header.Get("If-None-Match") != `"stale"` {
+				t.Errorf("unexpected authentication or revalidation upstream")
+			}
+			w.Header().Set("ETag", `"current"`)
+			w.WriteHeader(http.StatusAccepted)
+			_, _ = io.Copy(w, r.Body)
 		case "/v1/spaces/cloud-project/overview":
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = io.WriteString(w, `{"project":{"id":"cloud-project","name":"Turbines"}}`)
@@ -178,6 +186,33 @@ func TestCloudProjectOverviewComesFromCloud(t *testing.T) {
 	}
 	bus := sessionevents.New()
 	srv := overviewServer(t, store, cloud, projects.New(runtimefiles.New(root), store, bus), bus)
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPatch, srv.URL+"/v1/future-resource?ticket=local", strings.NewReader("new resource"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("If-None-Match", `"stale"`)
+	rejected, err := http.DefaultClient.Do(req.Clone(t.Context()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rejected.Body.Close()
+	if rejected.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated proxy status = %d", rejected.StatusCode)
+	}
+	req.Body, err = req.GetBody()
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer key")
+	forwarded, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := io.ReadAll(forwarded.Body)
+	forwarded.Body.Close()
+	if err != nil || string(data) != "new resource" || forwarded.StatusCode != http.StatusAccepted || forwarded.Header.Get("ETag") != `"current"` {
+		t.Fatalf("pass-through response = %d %q, %v", forwarded.StatusCode, data, err)
+	}
 	base := srv.URL + "/v1/spaces/cloud-project/overview"
 
 	resp := open(t, t.Context(), "GET", base, "")

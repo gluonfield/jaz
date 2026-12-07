@@ -4,6 +4,7 @@ import type { VoiceMessage } from '@/lib/api/types'
 import type { MessageContextInput } from '@/lib/messageContext'
 import type { VoiceDiagnostic } from '@/lib/voice/diagnostics'
 import { get, post, request } from '@/lib/api/client'
+import { threadReadPath } from '@/lib/api/canonicalThreads'
 import { cloudWorkspaceHeaders } from '@/lib/api/cloudScope'
 import { keys } from '@/lib/query/keys'
 
@@ -60,13 +61,13 @@ export function connectVoice(sessionId: string, sdp: string, context: string, si
 }
 
 export function sendVoiceTask(sessionId: string, message: string, contexts: MessageContextInput[], signal: AbortSignal): Promise<void> {
-  return post(`/v1/sessions/${sessionId}/agent/input`, { message, contexts }, signal)
+  return post(threadReadPath(sessionId, '/agent/input', 'pagination'), { message, contexts }, signal)
 }
 
 export function saveVoiceTranscript(sessionId: string, messages: VoiceMessage[]): Promise<void> {
-  return post(`/v1/sessions/${sessionId}/voice/transcript`, messages)
+  return post(threadReadPath(sessionId, '/voice/transcript', 'pagination'), messages)
 }
 
 export function saveVoiceDiagnostics(sessionId: string, records: VoiceDiagnostic[]): Promise<void> {
-  return post(`/v1/sessions/${sessionId}/voice/diagnostics`, records)
+  return post(threadReadPath(sessionId, '/voice/diagnostics', 'pagination'), records)
 }

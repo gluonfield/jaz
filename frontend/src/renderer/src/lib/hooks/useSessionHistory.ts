@@ -1,6 +1,6 @@
 import { replaceEqualDeep, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
-import { threadCapabilities } from '@/lib/api/canonicalThreads'
+import { threadHistoryTransport } from '@/lib/api/canonicalThreads'
 import { getSessionMessagesPage } from '@/lib/api/sessions'
 import { ApiError } from '@/lib/api/client'
 import type { SessionMessages } from '@/lib/api/types'
@@ -52,8 +52,8 @@ export function useSessionHistory(sessionId: string, onLoadError: (message: stri
     queryFn: async ({ signal }) => {
       const key = keys.sessionMessages(sessionId)
       const cached = queryClient.getQueryData<SessionMessages>(key)
-      const canonical = cloud || cached?.session.backend === 'cloud' || (!cached && threadCapabilities().pagination)
-      const result = canonical && await refreshCloudHistory(queryClient, sessionId, cloud !== 'direct', signal)
+      const transport = threadHistoryTransport(cloud, cached?.session.backend === 'cloud')
+      const result = transport.canonical && await refreshCloudHistory(queryClient, sessionId, transport.preferMirror, signal)
       if (result && !result.snapshot) return result.history
       const latest = result ? result.history : await getSessionMessagesPage(sessionId, {}, signal)
       const current = queryClient.getQueryData<SessionMessages>(key)

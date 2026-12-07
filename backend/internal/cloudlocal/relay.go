@@ -1,10 +1,11 @@
 package cloudlocal
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -13,12 +14,14 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/cloudsync"
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/protocol"
 )
 
 const (
 	localTurnFlushInterval = 150 * time.Millisecond
 	localTurnHeartbeatTick = 15 * time.Second
 	localTurnBatchSize     = 50
+	localTurnBatchBytes    = 24 << 20
 )
 
 type LeaseAPI interface {
@@ -42,7 +45,7 @@ type Relay struct {
 func (r Relay) Run() {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	changes := r.Bus.Watch(ctx, r.RunnerID, sessionevents.TypeACPMessage, sessionevents.TypeACPThought, "acp_tool", "acp", sessionevents.TypeArtifact)
+	changes := r.Bus.Watch(ctx, r.RunnerID)
 	timer := time.NewTimer(localTurnHeartbeatTick)
 	defer timer.Stop()
 	nextHeartbeat := time.Now().Add(localTurnHeartbeatTick)
@@ -77,20 +80,30 @@ func (r Relay) Run() {
 		}
 		events, err := r.Events.LoadSessionEventsAfter(r.RunnerID, r.Cursor)
 		for err == nil && len(events) > 0 {
-			n := min(len(events), localTurnBatchSize)
 			var batch []cloudsync.LocalTurnEvent
-			var text strings.Builder
-			for _, event := range events[:n] {
-				batch = append(batch, convertSessionEventForCloudLocalTurn(r.Ref.TurnID, event, &text)...)
+			var consumed, size int
+			for _, event := range events[:min(len(events), localTurnBatchSize)] {
+				if item, ok := r.event(event); ok {
+					if size > 0 && size+len(item.Payload) > localTurnBatchBytes {
+						break
+					}
+					size += len(item.Payload)
+					batch = append(batch, item)
+				}
+				consumed++
 			}
 			if len(batch) > 0 {
 				if err = appendEvents(batch); err != nil {
 					break
 				}
-				assistant.WriteString(text.String())
 			}
-			r.Cursor = events[n-1].Seq
-			events = events[n:]
+			for _, event := range events[:consumed] {
+				if event.Type == protocol.TypeACPMessage && (event.ACP == nil || event.ACP.ID == r.RunnerID) {
+					assistant.WriteString(event.Content)
+				}
+			}
+			r.Cursor = events[consumed-1].Seq
+			events = events[consumed:]
 		}
 		if err == nil && !time.Now().Before(nextHeartbeat) {
 			err = appendEvents(nil)
@@ -162,86 +175,59 @@ func (r Relay) Complete(req cloudsync.CompleteLocalTurnRequest) {
 	r.Log.Warn("complete local Cloud turn", "thread", r.Ref.ThreadID, "error", err)
 }
 
-func convertSessionEventForCloudLocalTurn(turnID string, ev sessionevents.Event, assistantBuf *strings.Builder) []cloudsync.LocalTurnEvent {
-	var idemp string
-	if ev.Seq > 0 {
-		idemp = fmt.Sprintf("local:%s:%d", turnID, ev.Seq)
-	}
-	switch ev.Type {
-	case sessionevents.TypeACPMessage:
-		if ev.Content == "" {
-			return nil
-		}
-		assistantBuf.WriteString(ev.Content)
-		payload, _ := json.Marshal(map[string]any{"text": ev.Content})
-		return []cloudsync.LocalTurnEvent{{Type: "assistant_delta", Payload: payload, IdempotencyKey: idemp}}
-	case sessionevents.TypeACPThought:
-		if ev.ACP == nil || ev.ACP.Thought == "" {
-			return nil
-		}
-		payload, _ := json.Marshal(map[string]any{"text": ev.ACP.Thought})
-		return []cloudsync.LocalTurnEvent{{Type: "thinking_delta", Payload: payload, IdempotencyKey: idemp}}
-	case "acp_tool":
-		if ev.ACP == nil || len(ev.ACP.ToolCalls) == 0 {
-			return nil
-		}
-		out := make([]cloudsync.LocalTurnEvent, 0, len(ev.ACP.ToolCalls))
-		for i, call := range ev.ACP.ToolCalls {
-			evType := "tool_call"
-			if call.Status == "completed" || call.Status == "failed" {
-				evType = "tool_result"
-			}
-			tool := call.ToolName
-			if tool == "" {
-				tool = call.Title
-			}
-			body := map[string]any{
-				"call_id": call.ID,
-				"tool":    tool,
-				"title":   call.Title,
-				"kind":    call.Kind,
-				"status":  call.Status,
-			}
-			if len(call.RawInput) > 0 {
-				body["arguments"] = call.RawInput
-			}
-			if len(call.Content) > 0 {
-				var texts []string
-				for _, c := range call.Content {
-					if c.Text != "" {
-						texts = append(texts, c.Text)
-					}
-				}
-				if len(texts) > 0 {
-					body["output"] = strings.Join(texts, "\n")
-				}
-			}
-			payload, _ := json.Marshal(body)
-			key := idemp
-			if key != "" && i > 0 {
-				key = fmt.Sprintf("%s:%d", key, i)
-			}
-			out = append(out, cloudsync.LocalTurnEvent{
-				Type:           evType,
-				Payload:        payload,
-				ProjectionKey:  ev.ProjectionKey,
-				IdempotencyKey: key,
-			})
-		}
-		return out
-	case "acp":
-		if ev.ACP == nil || ev.ACP.Plan == nil {
-			return nil
-		}
-		payload, _ := json.Marshal(map[string]any{"entries": ev.ACP.Plan})
-		return []cloudsync.LocalTurnEvent{{Type: "plan_update", Payload: payload, ProjectionKey: ev.ProjectionKey, IdempotencyKey: idemp}}
-	case sessionevents.TypeArtifact:
-		if ev.Artifact == nil {
-			return nil
-		}
-		payload, _ := json.Marshal(ev.Artifact)
-		return []cloudsync.LocalTurnEvent{{Type: "artifact", Payload: payload, ProjectionKey: ev.ProjectionKey, IdempotencyKey: idemp}}
+func (r Relay) event(event protocol.Event) (cloudsync.LocalTurnEvent, bool) {
+	switch event.Type {
+	case protocol.TypeACPMessage, protocol.TypeACPThought, protocol.TypeArtifact, protocol.TypeGoalUpdate,
+		protocol.TypeGoalClear, protocol.TypeAgentTask, protocol.TypeAgentSession, protocol.TypeProviderSubagent,
+		protocol.TypeMCPApp, protocol.TypeLoopCreated, protocol.TypeSideChatMessage,
+		"acp", "acp_tool", "acp_image", "acp_citations", "permission_request", "permission_response", "plan_update", "proposed_plan":
 	default:
-		return nil
+		return cloudsync.LocalTurnEvent{}, false
 	}
+	event.SessionID = r.Ref.ThreadID
+	if event.ACP != nil {
+		frame := *event.ACP
+		event.ACP = &frame
+		if event.ACP.ID == r.RunnerID {
+			event.ACP.ID = r.Ref.ThreadID
+		}
+		if event.ACP.ParentID == r.RunnerID {
+			event.ACP.ParentID = r.Ref.ThreadID
+		}
+	}
+	if event.Permission != nil {
+		permission := *event.Permission
+		if permission.SessionID == r.RunnerID {
+			permission.SessionID = r.Ref.ThreadID
+		}
+		if permission.VaultApproval != nil || permission.VaultRequest != nil {
+			return cloudsync.LocalTurnEvent{}, false
+		}
+		event.Permission = &permission
+	}
+	if event.AgentSession != nil && event.AgentSession.Auth != nil {
+		state := *event.AgentSession
+		state.Auth = nil
+		event.AgentSession = &state
+	}
+	if event.Goal != nil && event.Goal.ThreadID == r.RunnerID {
+		goal := *event.Goal
+		goal.ThreadID = r.Ref.ThreadID
+		event.Goal = &goal
+	}
+	if event.ProviderSubagent != nil && event.ProviderSubagent.ParentID == r.RunnerID {
+		subagent := *event.ProviderSubagent
+		subagent.ParentID = r.Ref.ThreadID
+		event.ProviderSubagent = &subagent
+	}
+	event.SourceSeq = cmp.Or(event.SourceSeq, event.Seq)
+	payload, err := json.Marshal(event)
+	if err != nil {
+		r.Log.Warn("encode local turn event", "thread", r.Ref.ThreadID, "seq", event.Seq, "error", err)
+		return cloudsync.LocalTurnEvent{}, false
+	}
+	return cloudsync.LocalTurnEvent{
+		Type: event.Type, Payload: payload, ProjectionKey: event.ProjectionKey,
+		IdempotencyKey: strconv.FormatInt(event.Seq, 10),
+	}, true
 }

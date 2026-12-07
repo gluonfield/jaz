@@ -7,6 +7,8 @@ import { Bubble } from '@/components/session/Bubble'
 import { ACPEventHeader } from './ACPEventHeader'
 import { PresentedContent } from './PresentedContent'
 import { AssistantMarkdown } from './AssistantMarkdown'
+import { MarkdownImage } from './MarkdownImage'
+import { markdownImageSource } from '@/lib/markdownImages'
 import { MCPAppResult } from '@/components/apps/MCPAppResult'
 import { SessionErrorNotice, type SessionErrorAction } from './SessionErrorNotice'
 import { SystemEventRow } from './SystemEventRow'
@@ -60,6 +62,10 @@ export const LiveEvent = memo(function LiveEvent({
       {event.content && !artifact ? (
         <AssistantMarkdown text={event.content} createdAt={event.at} showCopy={showCopy} />
       ) : null}
+      {event.acp?.images?.map((image, index) => {
+        const source = image.base64 ? `data:${image.media_type || 'image/png'};base64,${image.base64}` : image.url ?? ''
+        return <MarkdownImage key={index} alt="Assistant image" src={markdownImageSource(source, String(index))} />
+      })}
       {event.acp?.error ? <SessionErrorNotice message={event.acp.error} action={errorAction} /> : null}
       {toolCalls?.length ? <ToolDisclosure calls={toolCalls} active={working} /> : null}
       {event.permission ? (

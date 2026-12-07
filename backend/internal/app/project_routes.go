@@ -25,10 +25,6 @@ func projectRoutes(service *projects.Service, inst instructions.Store, cloud *cl
 	local := projectsapi.NewHandler(service, inst, active)
 	remote := cloudapi.NewHandler(cloud)
 	remoteProjects := cloudapi.NewProjectsHandler(cloud, bridge)
-	syncedProxy := func(w http.ResponseWriter, r *http.Request) {
-		remote.Proxy(w, r)
-		cloud.TriggerSync()
-	}
 	route := workspaceRoute(active)
 	return server.Routes{
 		route("GET /v1/spaces", local.List, remote.ListSpaces),
@@ -36,27 +32,16 @@ func projectRoutes(service *projects.Service, inst instructions.Store, cloud *cl
 		route("GET /v1/spaces/{id}", local.Get, remoteProjects.GetSpace),
 		route("PATCH /v1/spaces/{id}", local.Update, remoteProjects.PatchSpace),
 		route("DELETE /v1/spaces/{id}", local.Delete, remoteProjects.DeleteSpace),
-		route("GET /v1/spaces/{id}/files", local.ListFiles, remote.Proxy),
-		route("DELETE /v1/spaces/{id}/files", local.DeleteFile, remote.Proxy),
+		{Pattern: "GET /v1/spaces/{id}/files", Handler: http.HandlerFunc(local.ListFiles)},
+		{Pattern: "DELETE /v1/spaces/{id}/files", Handler: http.HandlerFunc(local.DeleteFile)},
 		route("GET /v1/spaces/{id}/files/content", local.GetFile, remoteProjects.ProxyFileContent),
 		route("PUT /v1/spaces/{id}/files/content", local.PutFile, remoteProjects.ProxyFileContent),
-		route("POST /v1/spaces/{id}/files/mkdir", local.Mkdir, remote.Proxy),
-		route("POST /v1/spaces/{id}/files/rename", local.RenameFile, remote.Proxy),
-		route("GET /v1/instructions/{scope}/{scope_id}/{kind}", local.GetInstruction, remote.GetInstruction),
-		route("PUT /v1/instructions/{scope}/{scope_id}/{kind}", local.PutInstruction, remote.PutInstruction),
-		route("GET /v1/memory/pages", http.NotFound, remote.Proxy),
-		route("GET /v1/memory/pages/{path...}", local.GetMemory, remote.Proxy),
-		route("PUT /v1/memory/pages/{path...}", local.PutMemory, syncedProxy),
-		route("GET /v1/memory/revisions/{path...}", http.NotFound, remote.Proxy),
-		route("POST /v1/memory/rollback/page", http.NotFound, syncedProxy),
-		route("GET /v1/memory/search", http.NotFound, remote.Proxy),
-		route("GET /v1/memory/grep", http.NotFound, remote.Proxy),
-		route("GET /v1/memory/export.tar.zst", http.NotFound, remote.Proxy),
-		route("POST /v1/memory/import.tar.zst", http.NotFound, syncedProxy),
-		route("GET /v1/memory/dream-runs", http.NotFound, remote.Proxy),
-		route("POST /v1/memory/dream-runs", http.NotFound, remote.Proxy),
-		route("POST /v1/memory/dream-runs/{id}/rollback", http.NotFound, syncedProxy),
-		route("GET /v1/memory/stats", http.NotFound, remote.Proxy),
+		{Pattern: "POST /v1/spaces/{id}/files/mkdir", Handler: http.HandlerFunc(local.Mkdir)},
+		{Pattern: "POST /v1/spaces/{id}/files/rename", Handler: http.HandlerFunc(local.RenameFile)},
+		{Pattern: "GET /v1/instructions/{scope}/{scope_id}/{kind}", Handler: http.HandlerFunc(local.GetInstruction)},
+		{Pattern: "PUT /v1/instructions/{scope}/{scope_id}/{kind}", Handler: http.HandlerFunc(local.PutInstruction)},
+		{Pattern: "GET /v1/memory/pages/{path...}", Handler: http.HandlerFunc(local.GetMemory)},
+		{Pattern: "PUT /v1/memory/pages/{path...}", Handler: http.HandlerFunc(local.PutMemory)},
 		{Pattern: "GET /v1/projects", Handler: http.HandlerFunc(local.LegacyList)},
 		{Pattern: "POST /v1/projects", Handler: http.HandlerFunc(local.LegacyCreate)},
 	}
@@ -64,16 +49,11 @@ func projectRoutes(service *projects.Service, inst instructions.Store, cloud *cl
 
 // ProjectOverviewRoutes serve a project's live overview from the active
 // workspace.
-func ProjectOverviewRoutes(overview *projectoverview.Service, cloud *cloudsync.Service) server.Routes {
+func ProjectOverviewRoutes(overview *projectoverview.Service) server.Routes {
 	local := &projectsapi.Overview{Service: overview}
-	route := workspaceRoute(cloud.ActiveWorkspaceID)
 	return server.Routes{
-		route("GET /v1/spaces/{id}/overview", local.Get, cloudapi.NewHandler(cloud).Proxy),
-		route("GET /v1/spaces/{id}/overview/events", local.Events, func(w http.ResponseWriter, r *http.Request) {
-			if !cloud.ProxyActiveWorkspaceSSE(w, r) {
-				httpapi.WriteError(w, http.StatusConflict, cloudsync.ErrWorkspaceChanged)
-			}
-		}),
+		{Pattern: "GET /v1/spaces/{id}/overview", Handler: http.HandlerFunc(local.Get)},
+		{Pattern: "GET /v1/spaces/{id}/overview/events", Handler: http.HandlerFunc(local.Events)},
 	}
 }
 

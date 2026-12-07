@@ -45,15 +45,17 @@ func (s *Service) ProxyThreadHistory(w http.ResponseWriter, r *http.Request) boo
 	if preferMirror && mirrorable && after == latestHistoryPage && s.serveThreadHistoryMirror(w, r, accountID, threadID, gen) {
 		return true
 	}
-	return s.forwardProxy(w, r, prepared, 0, func(resp *http.Response) {
+	return s.forwardProxy(w, r, prepared, func(resp *http.Response) {
 		switch resp.StatusCode {
 		case http.StatusOK:
 			if mirrorable {
 				s.mirrorHistoryResponse(r, resp, accountID, threadID, gen, after)
 			}
-		case http.StatusForbidden, http.StatusNotFound, http.StatusConflict:
-			if resp.StatusCode != http.StatusConflict || (mirrorable && after >= 0) {
-				_ = s.persistSync(gen, func() error { return s.store.DeleteCloudHistoryPages(r.Context(), accountID, threadID) })
+		case http.StatusForbidden, http.StatusNotFound:
+			_ = s.persistSync(gen, func() error { return s.store.DeleteCloudHistoryPages(r.Context(), accountID, threadID, 0) })
+		case http.StatusConflict:
+			if revision, _ := strconv.ParseInt(query.Get("history_revision"), 10, 64); mirrorable && after >= 0 && revision > 0 {
+				_ = s.persistSync(gen, func() error { return s.store.DeleteCloudHistoryPages(r.Context(), accountID, threadID, revision) })
 			}
 		}
 	})

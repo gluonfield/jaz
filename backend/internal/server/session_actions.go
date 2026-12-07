@@ -1,9 +1,11 @@
 package server
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 
+	"github.com/gluonfield/jaz/backend/internal/acp"
 	cloudapi "github.com/gluonfield/jaz/backend/internal/httpapi/cloud"
 	"github.com/gluonfield/jaz/backend/internal/sessionview"
 	"github.com/gluonfield/jaz/backend/internal/storage"
@@ -48,6 +50,13 @@ func (s *Server) handleCloudSessionAction(w http.ResponseWriter, r *http.Request
 	case "seen":
 		v := false
 		patch.Unread = &v
+	case "interactive-response", "permission":
+		if active, ok := s.activeLocalTurns.Load(cloudLocalKey(session.WorkspaceID, session.ID)); ok {
+			s.answerSessionInteractive(w, r, active.(*activeCloudLocalTurn).runnerID)
+			return
+		}
+		writeError(w, http.StatusConflict, fmt.Errorf("no active local runner for this thread"))
+		return
 	case "cancel":
 		s.cancelCloudThread(w, r, session.WorkspaceID, session.ID)
 		return
@@ -61,4 +70,31 @@ func (s *Server) handleCloudSessionAction(w http.ResponseWriter, r *http.Request
 		return
 	}
 	writeJSON(w, http.StatusOK, sessionview.Public(updated))
+}
+
+func (s *Server) answerSessionInteractive(w http.ResponseWriter, r *http.Request, sessionID string) {
+	if s.ACP == nil {
+		writeError(w, http.StatusInternalServerError, fmt.Errorf("acp manager is not configured"))
+		return
+	}
+	var req interactiveResponseRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 256<<10)).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	ctx, cancel := serverActionContext()
+	defer cancel()
+	if err := s.ACP.AnswerInteractive(ctx, acp.InteractiveAnswer{
+		Session:       sessionID,
+		RequestID:     req.RequestID,
+		OptionID:      req.OptionID,
+		Text:          req.Text,
+		Answers:       req.Answers,
+		PlanRequested: req.PlanRequested,
+		ParentVisible: req.ParentVisible,
+	}); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }

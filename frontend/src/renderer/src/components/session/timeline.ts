@@ -74,6 +74,7 @@ function hasVisibleACPSurface(event: SessionEvent): boolean {
   }
   return Boolean(
     event.content ||
+      acp.images?.length ||
       acp.thought ||
       acp.error ||
       acp.tool_calls?.length ||

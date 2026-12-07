@@ -13,11 +13,9 @@ import {
 import { SECONDARY_WINDOW_KINDS, type OpenRouteState } from '@shared/windowKind'
 import { browserPasswords } from '@preload/browserPasswords'
 import { browserDownloads } from '@preload/browserDownloads'
-import { installBrowserPasswordCapture } from '@preload/browser'
 import {
   BROWSER_PASSKEY_FALLBACK_ARGUMENT,
   BROWSER_PASSKEY_FALLBACK_CHANNEL,
-  BROWSER_PRELOAD_ARGUMENT,
 } from '@shared/preview'
 import { BROWSER_COMMAND_CHANNEL, type BrowserCommandRequest } from '@shared/browserControl'
 import { BROWSER_PROFILE_CHANNELS, type BrowserProfileAPI } from '@shared/browserProfile'
@@ -80,8 +78,6 @@ const connectionSession: ConnectionSessionAPI = {
 
 if (process.argv.includes(CLAUDE_VOICE_ARGUMENT)) {
   installClaudeVoice()
-} else if (process.argv.includes(BROWSER_PRELOAD_ARGUMENT)) {
-  installBrowserPasswordCapture()
 } else {
   contextBridge.exposeInMainWorld('jaz', {
     claudeVoice,

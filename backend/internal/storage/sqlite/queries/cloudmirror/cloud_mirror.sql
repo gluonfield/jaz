@@ -280,12 +280,6 @@ SET status = sqlc.arg(status), updated_at_ms = sqlc.arg(updated_at_ms)
 WHERE account_id = sqlc.arg(account_id)
   AND id = sqlc.arg(id);
 
--- name: UpdateCloudThreadLastSeq :exec
-UPDATE cloud_threads
-SET last_seq = MAX(last_seq, sqlc.arg(last_seq))
-WHERE account_id = sqlc.arg(account_id)
-  AND id = sqlc.arg(id);
-
 -- name: DeleteCloudThread :exec
 DELETE FROM cloud_threads
 WHERE account_id = sqlc.arg(account_id)
@@ -294,89 +288,49 @@ WHERE account_id = sqlc.arg(account_id)
 -- name: DeleteCloudThreadsByAccount :exec
 DELETE FROM cloud_threads WHERE account_id = sqlc.arg(account_id);
 
--- name: UpsertCloudThreadEvent :exec
-INSERT INTO cloud_thread_events (
-  account_id,
-  thread_id,
-  seq,
-  org_id,
-  turn_epoch,
-  actor_user_id,
-  type,
-  payload_json,
-  projection_key,
-  created_at_ms
-) VALUES (
-  sqlc.arg(account_id),
-  sqlc.arg(thread_id),
-  sqlc.arg(seq),
-  sqlc.arg(org_id),
-  sqlc.arg(turn_epoch),
-  sqlc.arg(actor_user_id),
-  sqlc.arg(type),
-  sqlc.arg(payload_json),
-  sqlc.arg(projection_key),
-  sqlc.arg(created_at_ms)
-)
-ON CONFLICT(account_id, thread_id, seq) DO UPDATE SET
-  turn_epoch = excluded.turn_epoch,
-  actor_user_id = excluded.actor_user_id,
-  type = excluded.type,
-  payload_json = excluded.payload_json,
-  projection_key = excluded.projection_key,
-  created_at_ms = excluded.created_at_ms;
-
--- name: ListCloudThreadEventsAfter :many
-SELECT *
-FROM cloud_thread_events
-WHERE account_id = sqlc.arg(account_id)
-  AND thread_id = sqlc.arg(thread_id)
-  AND seq > sqlc.arg(after_seq)
-ORDER BY seq ASC;
-
--- name: DeleteCloudThreadEventsByAccount :exec
-DELETE FROM cloud_thread_events WHERE account_id = sqlc.arg(account_id);
-
 -- name: ListCloudHistoryPages :many
 SELECT after_seq, replay_cursor, history_revision, body
 FROM cloud_history_pages
 WHERE account_id = ? AND thread_id = ?
-ORDER BY after_seq;
+ORDER BY after_seq, replay_cursor DESC;
 
 -- name: SaveCloudHistoryPage :exec
 INSERT INTO cloud_history_pages (account_id, thread_id, after_seq, replay_cursor, history_revision, body)
 SELECT sqlc.arg(account_id), sqlc.arg(thread_id), sqlc.arg(after_seq), sqlc.arg(replay_cursor),
        sqlc.arg(history_revision), sqlc.arg(body)
-WHERE sqlc.arg(after_seq) < 0 OR (
-  EXISTS (
+WHERE (sqlc.arg(after_seq) < 0 AND NOT EXISTS (
+    SELECT 1 FROM cloud_history_pages
+    WHERE account_id = sqlc.arg(account_id) AND thread_id = sqlc.arg(thread_id) AND after_seq < 0
+      AND (history_revision, replay_cursor) > (sqlc.arg(history_revision), sqlc.arg(replay_cursor))
+  )) OR (sqlc.arg(after_seq) >= 0 AND sqlc.arg(replay_cursor) > sqlc.arg(after_seq) AND EXISTS (
     SELECT 1 FROM cloud_history_pages
     WHERE account_id = sqlc.arg(account_id) AND thread_id = sqlc.arg(thread_id)
-      AND after_seq = -1 AND history_revision = sqlc.arg(history_revision) AND replay_cursor <= sqlc.arg(after_seq)
+      AND history_revision = sqlc.arg(history_revision) AND replay_cursor = sqlc.arg(after_seq)
   ) AND (
     SELECT count(*) < CAST(sqlc.arg(max_pages) AS INTEGER)
-       AND sum(length(p.body)) < CAST(sqlc.arg(max_bytes) AS INTEGER)
+       AND sum(length(p.body)) + length(sqlc.arg(body)) <= CAST(sqlc.arg(max_bytes) AS INTEGER)
     FROM cloud_history_pages p WHERE p.account_id = sqlc.arg(account_id) AND p.thread_id = sqlc.arg(thread_id)
-  )
-)
-ON CONFLICT(account_id, thread_id, after_seq) DO UPDATE SET
-  replay_cursor = excluded.replay_cursor,
-  history_revision = excluded.history_revision,
+  ))
+ON CONFLICT(account_id, thread_id, history_revision, replay_cursor) DO UPDATE SET
+  after_seq = excluded.after_seq,
   body = excluded.body
-WHERE excluded.history_revision > cloud_history_pages.history_revision
-   OR (excluded.history_revision = cloud_history_pages.history_revision
-       AND excluded.replay_cursor >= cloud_history_pages.replay_cursor);
+WHERE excluded.after_seq <= cloud_history_pages.after_seq;
 
 -- name: PruneCloudHistoryPages :exec
 DELETE FROM cloud_history_pages
-WHERE account_id = sqlc.arg(account_id) AND thread_id = sqlc.arg(thread_id) AND after_seq >= 0
+WHERE account_id = sqlc.arg(account_id) AND thread_id = sqlc.arg(thread_id)
   AND (history_revision < sqlc.arg(history_revision) OR (
     history_revision = sqlc.arg(history_revision) AND (
-      after_seq < sqlc.arg(replay_cursor) OR replay_cursor <= sqlc.arg(replay_cursor)
+      replay_cursor < sqlc.arg(replay_cursor) OR (
+        after_seq >= 0 AND after_seq < sqlc.arg(replay_cursor)
+      )
     )
   ));
 
 -- name: DeleteCloudHistoryPages :exec
-DELETE FROM cloud_history_pages WHERE account_id = ? AND thread_id = ?;
+DELETE FROM cloud_history_pages
+WHERE account_id = sqlc.arg(account_id) AND thread_id = sqlc.arg(thread_id)
+  AND (CAST(sqlc.arg(revision) AS INTEGER) = 0 OR history_revision = sqlc.arg(revision));
 
 -- name: GetCloudInstruction :one
 SELECT account_id, org_id, scope, scope_id, kind, body_md, version, updated_by, updated_at_ms

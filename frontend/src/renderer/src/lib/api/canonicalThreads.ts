@@ -8,6 +8,13 @@ export function threadCapabilities(cloud = isCloudApiSession()): Capabilities {
   return cloud && !isCloudApiSession() ? currentCloudAccount().capabilities : apiServerCapabilities()
 }
 
+export function threadHistoryTransport(source: 'attached' | 'direct' | undefined, cachedCloud: boolean) {
+  return {
+    canonical: Boolean(source || cachedCloud || threadCapabilities().pagination),
+    preferMirror: source === 'attached' || (cachedCloud && !isCloudApiSession()),
+  }
+}
+
 export function threadPath(id?: string, suffix = ''): string {
   return id ? `/v1/threads/${encodeURIComponent(id)}${suffix}` : '/v1/threads'
 }

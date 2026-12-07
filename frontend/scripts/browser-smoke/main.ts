@@ -245,6 +245,7 @@ server.listen(0, '127.0.0.1', async () => {
   configureBrowserSessions(
     join(process.env.JAZ_BROWSER_SMOKE_DIR!, 'chrome.js'),
     join(process.env.JAZ_BROWSER_SMOKE_DIR!, 'passkeyFallback.js'),
+    join(process.env.JAZ_BROWSER_SMOKE_DIR!, 'browserPasswordsFrame.js'),
   )
   ipcMain.handle('smoke:navigation-probe', (_event, enabled?: boolean) => {
     if (enabled !== undefined) {
@@ -404,7 +405,7 @@ body{font:16px system-ui;padding:60px;background:#faf9f6;color:#242424}form{disp
     return { contrast: max - min, inkPixels: Math.min(high, pixels.length / 4 - high), frames, paintedAt: at }
   })
   if (!googlePasskeys && !wordDocuments && !marketplace) await exerciseClipboard(process.env.ELECTRON_RENDERER_URL, packagedRendererPath)
-  attachPreviewWebviews(window.webContents, join(process.env.JAZ_BROWSER_SMOKE_DIR!, 'index.js'))
+  attachPreviewWebviews(window.webContents)
   ipcMain.handle('smoke:password-store', async () => {
     const file = join(app.getPath('userData'), 'browser-passwords.enc')
     const encrypted = await readFile(file)
@@ -451,7 +452,7 @@ body{font:16px system-ui;padding:60px;background:#faf9f6;color:#242424}form{disp
   })
   if (!googlePasskeys) {
     await assertUntrustedProfileCaller(process.env.JAZ_BROWSER_SMOKE_DIR!)
-    await exerciseBrowserPopups(join(process.env.JAZ_BROWSER_SMOKE_DIR!, 'index.js'), openedURLs)
+    await exerciseBrowserPopups(openedURLs)
   }
   if (!googlePasskeys) {
     app.on('web-contents-created', (_event, contents) => {
@@ -501,10 +502,10 @@ body{font:16px system-ui;padding:60px;background:#faf9f6;color:#242424}form{disp
     console.log(JSON.stringify(result))
     server.close()
     secureServer.close()
-    process.exit(result.ok ? 0 : 1)
+    app.exit(result.ok ? 0 : 1)
   })
   await window.loadURL(`http://127.0.0.1:${address.port}?timeout=${timeout}&suite=${encodeURIComponent(process.env.JAZ_BROWSER_SMOKE_SUITE || '')}`)
   window.webContents.debugger.attach('1.3')
   await window.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true })
 })
-setTimeout(() => process.exit(2), timeout + 10000)
+setTimeout(() => app.exit(2), timeout + 10000)

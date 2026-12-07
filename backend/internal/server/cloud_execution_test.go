@@ -19,6 +19,7 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/sessionlock"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
+	"github.com/gluonfield/jaz/protocol"
 )
 
 type cloudFixtureAgent struct {
@@ -193,8 +194,12 @@ func TestCloudDesktopExecutionUsesCanonicalThreadAndTurn(t *testing.T) {
 			t.Fatalf("event batch epoch = %d", batch.TurnEpoch)
 		}
 		for _, ev := range batch.Events {
-			thought = thought || ev.Type == "thinking_delta" && strings.Contains(string(ev.Payload), "Fixture reasoning")
-			answer = answer || ev.Type == "assistant_delta" && strings.Contains(string(ev.Payload), "Answer to opening")
+			var frame protocol.Event
+			if err := json.Unmarshal(ev.Payload, &frame); err != nil || frame.SessionID != remoteThread {
+				t.Fatalf("invalid canonical event: %s, %v", ev.Payload, err)
+			}
+			thought = thought || ev.Type == protocol.TypeACPThought && frame.ACP != nil && frame.ACP.ID == remoteThread && frame.ACP.Thought == "Fixture reasoning"
+			answer = answer || ev.Type == protocol.TypeACPMessage && frame.ACP != nil && frame.ACP.ID == remoteThread && frame.Content == "Answer to opening"
 		}
 	}
 	if !thought || !answer {
