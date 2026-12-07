@@ -177,6 +177,21 @@ func (s *Server) voiceAgentInput(w http.ResponseWriter, r *http.Request, session
 		return
 	}
 	if req.Mode == "queue" {
+		if voiceKey != "" && voiceKey != reqID {
+			if queueStore, ok := s.Store.(storage.ThreadTurnQueue); ok {
+				if _, found, err := queueStore.LoadTurnReceipt(session.ID, reqID); err != nil {
+					writeError(w, http.StatusInternalServerError, err)
+					return
+				} else if !found {
+					if _, voiceFound, err := queueStore.LoadTurnReceipt(session.ID, voiceKey); err != nil {
+						writeError(w, http.StatusInternalServerError, err)
+						return
+					} else if voiceFound {
+						reqID = voiceKey
+					}
+				}
+			}
+		}
 		s.admitCanonicalPrompt(w, session, canonicalTurnRequest{
 			ThreadPrompt: sessionsapi.ThreadPrompt{
 				Text:          req.Text,

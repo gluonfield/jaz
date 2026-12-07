@@ -271,15 +271,7 @@ func (m *Manager) sendOnce(ctx context.Context, req SendRequest, opts sendOption
 	}
 	var messages []storage.Message
 	if opts.transcript == sendTranscriptUserMessage {
-		message := storage.UserMessageRecord(req.Message, contexts, req.Attachments)
-		if req.questionAnswer != "" {
-			message.Blocks = append(message.Blocks, storage.Block{Type: storage.BlockTypeQuestionAnswer, RequestID: req.questionAnswer})
-		}
-		if req.ClientRequestID != "" {
-			message.Blocks = append(message.Blocks, storage.Block{Type: storage.BlockTypeClientRequest, RequestID: req.ClientRequestID})
-		}
-		message.FromUser = req.FromUser
-		messages = append(messages, message)
+		messages = append(messages, userMessageRecord(req, contexts))
 	}
 	done, err := m.claimTurn(job, turn, req.Completion, opts.claimed, messages)
 	if err != nil {
@@ -446,15 +438,7 @@ func (m *Manager) reserveSteer(job *jobState, req SteerRequest, contexts []stora
 	}
 	var messages []storage.Message
 	if req.transcript == sendTranscriptUserMessage {
-		message := storage.UserMessageRecord(req.Message, contexts, req.Attachments)
-		if req.questionAnswer != "" {
-			message.Blocks = append(message.Blocks, storage.Block{Type: storage.BlockTypeQuestionAnswer, RequestID: req.questionAnswer})
-		}
-		if req.ClientRequestID != "" {
-			message.Blocks = append(message.Blocks, storage.Block{Type: storage.BlockTypeClientRequest, RequestID: req.ClientRequestID})
-		}
-		message.FromUser = req.FromUser
-		messages = append(messages, message)
+		messages = append(messages, userMessageRecord(req, contexts))
 	}
 	if err := m.store.UpdateTurn(job.ID, update, messages...); err != nil {
 		return steerSlot{}, fmt.Errorf("reserve steering: %w", err)
@@ -515,4 +499,16 @@ func (m *Manager) answering(sender string) (*storage.TurnOutput, error) {
 		return nil, err
 	}
 	return session.Turn.Output.Continuation(), nil
+}
+
+func userMessageRecord(req SendRequest, contexts []storage.MessageContext) storage.Message {
+	message := storage.UserMessageRecord(req.Message, contexts, req.Attachments)
+	if req.questionAnswer != "" {
+		message.Blocks = append(message.Blocks, storage.Block{Type: storage.BlockTypeQuestionAnswer, RequestID: req.questionAnswer})
+	}
+	if req.ClientRequestID != "" {
+		message.Blocks = append(message.Blocks, storage.Block{Type: storage.BlockTypeClientRequest, RequestID: req.ClientRequestID})
+	}
+	message.FromUser = req.FromUser
+	return message
 }

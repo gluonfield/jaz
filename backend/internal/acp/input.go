@@ -51,8 +51,9 @@ func (m *Manager) inputOutcome(ctx context.Context, req SendRequest, behavior in
 	receipts := inputReceipts(req)
 	if len(receipts) > 0 {
 		if queueStore, ok := m.store.(storage.ThreadTurnQueue); ok {
-			for _, key := range []string{req.ClientRequestID, storage.VoiceDelegationKey(req.Contexts)} {
-				if key == "" {
+			voiceKey := storage.VoiceDelegationKey(req.Contexts)
+			for i, key := range []string{req.ClientRequestID, voiceKey} {
+				if key == "" || (i == 1 && key == req.ClientRequestID) {
 					continue
 				}
 				if _, found, err := queueStore.LoadTurnReceipt(session.ID, key); err != nil {

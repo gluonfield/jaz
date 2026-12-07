@@ -491,6 +491,10 @@ func TestCanonicalVoiceAgentInputModesAndPlanMode(t *testing.T) {
 	if replay.Code != http.StatusOK || !strings.Contains(replay.Body.String(), `"replayed":true`) {
 		t.Fatalf("queue replay = %d %s", replay.Code, replay.Body.String())
 	}
+	explicitQueueReplay := canonicalRequest(handler, http.MethodPost, path, `{"message":"Apply after plan","mode":"queue","client_request_id":"explicit-local-q","contexts":[{"type":"voice","id":"call-1","request_id":"r2"}]}`)
+	if explicitQueueReplay.Code != http.StatusOK || !strings.Contains(explicitQueueReplay.Body.String(), `"replayed":true`) {
+		t.Fatalf("explicit client_request_id queue replay must match existing voiceKey receipt = %d %s", explicitQueueReplay.Code, explicitQueueReplay.Body.String())
+	}
 	// Cross-mode retry of a queued voice receipt resolves BEFORE steer/interrupt dispatch (no 501, no cancel).
 	fake.steerSupported = false
 	crossModeReplay := canonicalRequest(handler, http.MethodPost, path, `{"message":"Apply after plan","contexts":[{"type":"voice","id":"call-1","request_id":"r2"}]}`)
