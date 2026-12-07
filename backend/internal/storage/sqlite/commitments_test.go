@@ -412,6 +412,11 @@ func TestWaitingTaskResumesOnlyItsDeliveredQuestionAfterARealUserReply(t *testin
 	if err != nil || loaded.Status != storage.CommitmentWaitingForUser || loaded.QuestionSeq != task.QuestionSeq || loaded.ReplySeq == 0 {
 		t.Fatalf("user reply must leave the task blocked with answer evidence: %+v, %v", loaded, err)
 	}
+	// Earlier editors could store a check after the question was delivered.
+	staleCheck := time.Now().Add(time.Hour).UnixMilli()
+	if _, err := store.db.Exec("UPDATE bot_commitments SET check_at_ms = ? WHERE id = ?", staleCheck, task.ID); err != nil {
+		t.Fatal(err)
+	}
 	resume := storage.Commitment{ID: task.ID, BotID: bot.ID, Status: storage.CommitmentPending, QuestionSeq: task.QuestionSeq + 1}
 	if err := store.UpdateCommitment(resume); err == nil {
 		t.Fatal("a different question's receipt resumed the wait")
@@ -421,7 +426,7 @@ func TestWaitingTaskResumesOnlyItsDeliveredQuestionAfterARealUserReply(t *testin
 		t.Fatal(err)
 	}
 	loaded, err = store.LoadCommitment(task.ID)
-	if err != nil || loaded.Status != storage.CommitmentPending || loaded.QuestionSeq != 0 || loaded.ReplySeq != 0 {
+	if err != nil || loaded.Status != storage.CommitmentPending || loaded.QuestionSeq != 0 || loaded.ReplySeq != 0 || loaded.CheckAt != nil {
 		t.Fatalf("explicit resume = %+v, %v", loaded, err)
 	}
 	if err := store.UpdateCommitment(task); err == nil {

@@ -62,12 +62,19 @@ func TestQuestionWaitRequiresCurrentDeliveryAndFreshReply(t *testing.T) {
 	}
 
 	wait.ReplySeq = 1
-	if next, err := wait.Edit("", 0, nil); err != nil || next != wait {
-		t.Fatalf("editing progress must keep the reply evidence: %+v, %v", next, err)
+	wait.CheckAtMS = active.CheckAtMS
+	cleanWait := wait
+	cleanWait.CheckAtMS = 0
+	if next, err := wait.Edit("", 0, nil); err != nil || next != cleanWait {
+		t.Fatalf("editing must preserve the reply and clear the old check: %+v, %v", next, err)
 	}
 	resumed, err := wait.Edit(task.Pending, wait.QuestionSeq, nil)
 	if want := (task.State{Status: task.Pending, Retry: task.Retry{Progress: retry.Progress}}); err != nil || resumed != want {
 		t.Fatalf("resume = %+v, %v; want %+v", resumed, err, want)
+	}
+	check := time.UnixMilli(3_000_000)
+	if next, err := wait.Edit(task.Pending, wait.QuestionSeq, &check); err != nil || next.CheckAtMS != check.UnixMilli() {
+		t.Fatalf("resume did not schedule the new check: %+v, %v", next, err)
 	}
 	if _, err := resumed.Edit(task.WaitingForUser, wait.QuestionSeq, nil); !errors.Is(err, task.ErrNotOpen) {
 		t.Fatalf("stale wait reinstated after resume: %v", err)

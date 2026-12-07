@@ -152,13 +152,13 @@ func (s State) Edit(status string, questionSeq int64, checkAt *time.Time) (State
 		s.QuestionSeq = 0
 		s.ReplySeq = 0
 	}
-	s.Status = nextStatus
-	if checkAt != nil {
+	switch {
+	case checkAt != nil && !checkAt.IsZero():
+		s.CheckAtMS = checkAt.UnixMilli()
+	case checkAt != nil || s.Status == WaitingForUser:
 		s.CheckAtMS = 0
-		if !checkAt.IsZero() {
-			s.CheckAtMS = checkAt.UnixMilli()
-		}
 	}
+	s.Status = nextStatus
 	return s, nil
 }
 

@@ -42,13 +42,14 @@ func (s *Store) UpdateCommitment(commitment storage.Commitment) error {
 		return err
 	}
 	defer tx.Rollback()
-	if err := updateCommitment(ctx, botdb.New(tx), commitment, 0); err != nil {
+	if err := updateCommitment(ctx, tx, commitment, 0); err != nil {
 		return err
 	}
 	return tx.Commit()
 }
 
-func updateCommitment(ctx context.Context, q *botdb.Queries, commitment storage.Commitment, deliveredQuestionSeq int64) error {
+func updateCommitment(ctx context.Context, tx *sql.Tx, commitment storage.Commitment, deliveredQuestionSeq int64) error {
+	q := botdb.New(tx)
 	row, err := q.GetCommitment(ctx, commitment.ID)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
