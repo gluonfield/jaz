@@ -10,6 +10,7 @@ import {
   type ComponentProps,
   type ComponentType,
   type ReactNode,
+  type Ref,
 } from 'react'
 import Markdown, { defaultUrlTransform, type Components, type ExtraProps, type Options } from 'react-markdown'
 import rehypeKatex from 'rehype-katex'
@@ -22,6 +23,8 @@ import { markdownImageSource } from '@/lib/markdownImages'
 import { decoded, isPlainClick, markdownLinkTarget } from '@/lib/markdownLinks'
 import { remarkMathDelimiters } from '@/lib/markdownMath'
 import { remarkHeadingAnchors, remarkMarkdownDocuments } from '@/lib/markdownDocuments'
+import { rehypeStreamReveal, tableColumnWeights } from '@/lib/streamingMarkdown'
+import { useStreamReveal } from '@/lib/hooks/useStreamReveal'
 import { MarkdownDocumentCard } from '@/components/session/MarkdownDocumentCard'
 import { MarkdownArtifactContext } from '@/components/session/MarkdownArtifact'
 import { findFileReferences, parseFileReference, resolveFileLink } from '@shared/fileReader'
@@ -210,20 +213,39 @@ function mentionSigil(label: string): '$' | '@' | null {
 }
 
 type AnchorComponent = ComponentType<ComponentProps<'a'> & ExtraProps>
+type TableComponent = ComponentType<ComponentProps<'table'> & ExtraProps>
 
 // Wide tables can't shrink below their column min-widths; left bare they force
 // the prose column wider than the viewport. A scroll wrapper (min-content 0)
 // keeps the table inside its own horizontal scroll without stretching the chat,
 // on the same card as a code block.
-const MarkdownTable: ComponentType<ComponentProps<'table'> & ExtraProps> = ({ node: _node, ...props }) => (
+const MarkdownTable: TableComponent = ({ node: _node, ...props }) => (
   <div className="prose-card markdown-table">
     <table {...props} />
   </div>
 )
 
+// A reply's table sizes its columns from their longest cells instead of from
+// every cell, so rows arriving one by one leave the columns where they are.
+// Columns keep a width worth reading and the card scrolls when they outgrow it.
+const ReplyTable: TableComponent = ({ node, children, ...props }) => {
+  const weights = node ? tableColumnWeights(node) : []
+  const total = weights.reduce((sum, weight) => sum + weight, 0)
+  return (
+    <MarkdownTable {...props} className="reply-table" style={{ minWidth: `${total * 8}ch` }}>
+      <colgroup>
+        {weights.map((weight, column) => <col key={column} style={{ width: `${((100 * weight) / total).toFixed(2)}%` }} />)}
+      </colgroup>
+      {children}
+    </MarkdownTable>
+  )
+}
+
 const REMARK_PLUGINS = [remarkGfm, [remarkMath, { singleDollarTextMath: false }], remarkMathDelimiters, remarkFileReferences, remarkHeadingAnchors] satisfies Options['remarkPlugins']
 const CHAT_REMARK_PLUGINS = [...REMARK_PLUGINS, remarkConnectCards]
 const USER_REMARK_PLUGINS = [...CHAT_REMARK_PLUGINS, remarkLineBreaks]
+const REHYPE_PLUGINS = [[rehypeKatex, { trust: false }]] satisfies Options['rehypePlugins']
+const STREAMING_REHYPE_PLUGINS = [rehypeStreamReveal, ...REHYPE_PLUGINS]
 
 const MarkdownFileImage: NonNullable<Components['img']> = ({ src, ...props }) => {
   const files = useFileLinks()
@@ -238,6 +260,9 @@ function BaseMarkdown({
   mentions,
   remarkPlugins = REMARK_PLUGINS,
   documentCards = false,
+  Table = MarkdownTable,
+  streaming = false,
+  rootRef,
 }: {
   text: string
   className: string
@@ -245,6 +270,9 @@ function BaseMarkdown({
   mentions?: ReadonlyMap<string, string>
   remarkPlugins?: NonNullable<Options['remarkPlugins']>
   documentCards?: boolean
+  Table?: TableComponent
+  streaming?: boolean
+  rootRef?: Ref<HTMLDivElement>
 }) {
   const files = useFileLinks()
   const plugins = useMemo<NonNullable<Options['remarkPlugins']>>(() => {
@@ -253,12 +281,12 @@ function BaseMarkdown({
     if (mentions?.size) plugins.push([remarkMentions, mentions])
     return plugins
   }, [documentCards, files, mentions, remarkPlugins])
-  const components = useMemo<Components>(() => ({ a: Link, img: MarkdownFileImage, pre: CodeBlock, table: MarkdownTable, 'connect-card': ConnectCard, 'markdown-document': MarkdownDocument }), [Link])
+  const components = useMemo<Components>(() => ({ a: Link, img: MarkdownFileImage, pre: CodeBlock, table: Table, 'connect-card': ConnectCard, 'markdown-document': MarkdownDocument }), [Link, Table])
   return (
-    <div className={className} data-markdown-root>
+    <div ref={rootRef} className={className} data-markdown-root>
       <Markdown
         remarkPlugins={plugins}
-        rehypePlugins={[[rehypeKatex, { trust: false }]]}
+        rehypePlugins={streaming ? STREAMING_REHYPE_PLUGINS : REHYPE_PLUGINS}
         components={components}
         urlTransform={(url, key, node) => key === 'src' && node.tagName === 'img'
           ? url
@@ -388,9 +416,11 @@ export const UserMessageMarkdown = memo(function UserMessageMarkdown({
 
 // Shared renderer for assistant prose: GitHub-flavored Markdown + LaTeX via KaTeX.
 // Memoized: the remark/rehype pipeline is the priciest per-item work in a
-// transcript, so it must only run when the text actually changes.
+// transcript, so it must only run when the text actually changes. Text that
+// grows while it is shown is a reply streaming in, and fades in as it arrives.
 export const MessageMarkdown = memo(function MessageMarkdown({ text }: { text: string }) {
   const skills = useQuery(skillsQuery())
   const prepared = useMemo(() => linkifyKnownSkills(text, skills.data ?? []), [text, skills.data])
-  return <BaseMarkdown text={prepared} className="chat-prose" Link={MessageMarkdownLink} remarkPlugins={CHAT_REMARK_PLUGINS} documentCards />
+  const reveal = useStreamReveal(prepared)
+  return <BaseMarkdown rootRef={reveal.root} text={reveal.text} streaming={reveal.streaming} className="chat-prose" Link={MessageMarkdownLink} remarkPlugins={CHAT_REMARK_PLUGINS} documentCards Table={ReplyTable} />
 })

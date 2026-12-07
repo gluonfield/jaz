@@ -395,3 +395,20 @@ test('Markdown cards leave prose, code, mentions and document-body links unchang
   expect(body).not.toContain('markdown-document-card')
   client.clear()
 })
+
+test('a finished reply is drawn at once and its table columns hold as rows arrive', async () => {
+  const { MessageMarkdown } = await import('./MessageMarkdown')
+  const render = (text) => renderToStaticMarkup(createElement(QueryClientProvider, { client: new QueryClient() },
+    createElement(MessageMarkdown, { text }),
+  ))
+  const table = '**Compare** the `two`:\n\n| Process | Best for |\n| --- | --- |\n| Stamping | Flat parts made in high volume |'
+  const html = render(table)
+  const columns = (markup) => markup.match(/<colgroup>.*<\/colgroup>/)[0]
+
+  expect(html).not.toContain('data-reveal')
+  expect(html).toContain('<p><strong>Compare</strong> the <code>two</code>:</p>')
+  expect(html).toContain('<table class="reply-table"')
+  expect(columns(html)).toBe('<colgroup><col style="width:38.46%"/><col style="width:61.54%"/></colgroup>')
+  expect(columns(render(table + '\n| Laser | Prototypes and short runs |'))).toBe(columns(html))
+  expect(render('| Half |\n| --- |\n| a row with no clos')).toContain('a row with no clos')
+})
