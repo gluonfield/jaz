@@ -2,6 +2,10 @@
 .env.*
 !.env.example
 
+# Local Go workspaces
+go.work
+go.work.sum
+
 # build artifacts and OS junk
 .DS_Store
 backend/jaz
