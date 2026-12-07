@@ -1,6 +1,7 @@
 package agentsessions
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -18,6 +19,10 @@ type Runtime interface {
 	SetDeferredMCPTools(context.Context, string, bool) error
 	StopBackgroundTask(context.Context, string, string) error
 	Input(context.Context, acp.SteerRequest) (acp.Job, error)
+}
+
+type interrupter interface {
+	Interrupt(context.Context, acp.SendRequest) (acp.Job, error)
 }
 
 type Handler struct{ runtime Runtime }
@@ -76,19 +81,50 @@ func (h *Handler) StopTask(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) Input(w http.ResponseWriter, r *http.Request) {
 	var input struct {
-		Message  string                   `json:"message"`
-		Contexts []storage.MessageContext `json:"contexts,omitempty"`
+		Message       string                   `json:"message"`
+		Text          string                   `json:"text"`
+		Mode          string                   `json:"mode"`
+		PlanRequested bool                     `json:"plan_requested"`
+		Contexts      []storage.MessageContext `json:"contexts,omitempty"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 256<<10)).Decode(&input); err != nil {
 		httpapi.WriteError(w, http.StatusBadRequest, err)
 		return
 	}
-	input.Message = strings.TrimSpace(input.Message)
-	if input.Message == "" {
+	text := cmp.Or(strings.TrimSpace(input.Message), strings.TrimSpace(input.Text))
+	if text == "" {
 		httpapi.WriteError(w, http.StatusBadRequest, fmt.Errorf("message is required"))
 		return
 	}
-	_, err := h.runtime.Input(r.Context(), acp.SteerRequest{Session: r.PathValue("session"), Message: input.Message, Contexts: input.Contexts, FromUser: true})
+	mode := strings.ToLower(strings.TrimSpace(input.Mode))
+	switch mode {
+	case "", "steer", "queue", "interrupt":
+	default:
+		httpapi.WriteError(w, http.StatusBadRequest, fmt.Errorf("mode must be steer, queue, or interrupt"))
+		return
+	}
+	req := acp.SteerRequest{
+		Session:       r.PathValue("session"),
+		Message:       text,
+		Contexts:      input.Contexts,
+		PlanRequested: input.PlanRequested,
+		FromUser:      true,
+	}
+	var err error
+	switch mode {
+	case "interrupt":
+		run, ok := h.runtime.(interrupter)
+		if !ok {
+			httpapi.WriteError(w, http.StatusNotImplemented, errors.New("interrupt is not supported by this runtime"))
+			return
+		}
+		_, err = run.Interrupt(r.Context(), req)
+	case "queue":
+		httpapi.WriteError(w, http.StatusNotImplemented, errors.New("queueing requires the canonical /v1/threads/{id}/agent/input route"))
+		return
+	default:
+		_, err = h.runtime.Input(r.Context(), req)
+	}
 	if err != nil {
 		status := http.StatusConflict
 		if errors.Is(err, acp.ErrSteeringUnsupported) {

@@ -443,3 +443,64 @@ func TestCanonicalHistoryAndResumeKeepProjectionKeyForUnannotatedRun(t *testing.
 		t.Fatalf("compacted history = %+v, want full text at key %q and advanced revision", compacted, key)
 	}
 }
+
+func TestCanonicalVoiceAgentInputModesAndPlanMode(t *testing.T) {
+	store, err := sqlitestore.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	session, err := store.CreateSession(storage.CreateSession{
+		Runtime: storage.RuntimeACP,
+		RuntimeRef: &storage.RuntimeRef{
+			Type: storage.RuntimeACP, Agent: acp.AgentCodex,
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fake := &fakeACPManager{job: acp.Job{ID: session.ID, State: acp.StateRunning}, steerSupported: true}
+	if err := store.StartSessionTurn(session.ID, storage.Turn{PlanRequested: true}); err != nil {
+		t.Fatal(err)
+	}
+	srv := &Server{Store: store, ACP: fake, Events: sessionevents.New(), Locks: sessionlock.New()}
+	handler := srv.Handler()
+	path := "/v1/threads/" + session.ID + "/agent/input"
+
+	// 1. Default mode steers running plan-mode turn without cancelling.
+	res := canonicalRequest(handler, http.MethodPost, path, `{"message":"Include rollback notes","contexts":[{"type":"voice","id":"call-1","request_id":"r1"}]}`)
+	if res.Code != http.StatusOK || fake.steered.Message != "Include rollback notes" || fake.steered.PlanRequested || fake.cancelled {
+		t.Fatalf("default steer = %d %s (steered=%+v cancelled=%v)", res.Code, res.Body.String(), fake.steered, fake.cancelled)
+	}
+
+	// 2. Unsupported steering returns 501 without cancelling or queueing.
+	fake.steerSupported = false
+	unsupported := canonicalRequest(handler, http.MethodPost, path, `{"message":"Check again"}`)
+	if unsupported.Code != http.StatusNotImplemented || fake.cancelled {
+		t.Fatalf("unsupported steer = %d %s (cancelled=%v)", unsupported.Code, unsupported.Body.String(), fake.cancelled)
+	}
+	fake.steerSupported = true
+
+	// 3. Explicit mode="queue" enqueues behind the active turn and replays idempotently on voice context key.
+	queueBody := `{"message":"Apply after plan","mode":"queue","contexts":[{"type":"voice","id":"call-1","request_id":"r2"}]}`
+	res = canonicalRequest(handler, http.MethodPost, path, queueBody)
+	if res.Code != http.StatusAccepted || !strings.Contains(res.Body.String(), `"queued":true`) {
+		t.Fatalf("queue mode = %d %s", res.Code, res.Body.String())
+	}
+	replay := canonicalRequest(handler, http.MethodPost, path, queueBody)
+	if replay.Code != http.StatusOK || !strings.Contains(replay.Body.String(), `"replayed":true`) {
+		t.Fatalf("queue replay = %d %s", replay.Code, replay.Body.String())
+	}
+
+	// 3. Invalid mode returns 400.
+	bad := canonicalRequest(handler, http.MethodPost, path, `{"message":"Bad","mode":"bogus"}`)
+	if bad.Code != http.StatusBadRequest {
+		t.Fatalf("invalid mode = %d %s", bad.Code, bad.Body.String())
+	}
+
+	// 4. Explicit mode="interrupt" cancels the active turn and dispatches the new turn with plan_requested forwarded.
+	res = canonicalRequest(handler, http.MethodPost, path, `{"message":"Interrupt and replan","mode":"interrupt","plan_requested":true}`)
+	if res.Code != http.StatusOK || !fake.cancelled || fake.sent.Message != "Interrupt and replan" || !fake.sent.PlanRequested {
+		t.Fatalf("interrupt mode = %d %s (cancelled=%v sent=%+v)", res.Code, res.Body.String(), fake.cancelled, fake.sent)
+	}
+}

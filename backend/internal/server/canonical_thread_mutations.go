@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -8,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/gluonfield/jaz/backend/internal/acp"
+	sessionsapi "github.com/gluonfield/jaz/backend/internal/httpapi/sessions"
 	"github.com/gluonfield/jaz/backend/internal/sessionview"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 )
@@ -145,11 +147,11 @@ func (s *Server) steerCanonicalThread(w http.ResponseWriter, r *http.Request, se
 		writeError(w, http.StatusConflict, acp.ErrSteeringUnsupported)
 		return
 	}
-	input := acp.SteerRequest{Session: session.ID, Message: req.Text, Contexts: req.Contexts, FromUser: true}
+	input := acp.SteerRequest{Session: session.ID, Message: req.Text, Contexts: req.Contexts, PlanRequested: req.PlanRequested, FromUser: true}
 	action := "steered"
 	apply := s.ACP.Steer
 	if req.Mode == "interrupt" {
-		apply = s.ACP.SendNow
+		apply = s.ACP.Interrupt
 		action = "interrupted"
 	}
 	if _, err := apply(r.Context(), input); err != nil {
@@ -157,4 +159,79 @@ func (s *Server) steerCanonicalThread(w http.ResponseWriter, r *http.Request, se
 		return
 	}
 	writeJSON(w, http.StatusAccepted, map[string]any{"action": action, "queued": false})
+}
+
+func (s *Server) voiceAgentInput(w http.ResponseWriter, r *http.Request, session storage.Session) {
+	var body struct {
+		Message         string                   `json:"message"`
+		Text            string                   `json:"text"`
+		Mode            string                   `json:"mode"`
+		PlanRequested   bool                     `json:"plan_requested"`
+		ClientRequestID string                   `json:"client_request_id"`
+		Contexts        []storage.MessageContext `json:"contexts,omitempty"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 256<<10)).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	text := cmp.Or(strings.TrimSpace(body.Message), strings.TrimSpace(body.Text))
+	if text == "" {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("message is required"))
+		return
+	}
+	mode := strings.ToLower(strings.TrimSpace(body.Mode))
+	switch mode {
+	case "", "steer", "queue", "interrupt":
+	default:
+		writeError(w, http.StatusBadRequest, fmt.Errorf("mode must be steer, queue, or interrupt"))
+		return
+	}
+	if mode == "queue" {
+		reqID := cmp.Or(strings.TrimSpace(body.ClientRequestID), voiceDelegationKey(body.Contexts))
+		s.admitCanonicalPrompt(w, session, canonicalTurnRequest{
+			ThreadPrompt: sessionsapi.ThreadPrompt{
+				Text:          text,
+				Contexts:      body.Contexts,
+				PlanRequested: body.PlanRequested,
+			},
+			ClientRequestID: reqID,
+		})
+		return
+	}
+	if s.ACP == nil {
+		writeError(w, http.StatusNotImplemented, errors.New("This agent cannot accept live follow-ups while it is working."))
+		return
+	}
+	input := acp.SteerRequest{
+		Session:       session.ID,
+		Message:       text,
+		Contexts:      body.Contexts,
+		PlanRequested: body.PlanRequested,
+		FromUser:      true,
+	}
+	var err error
+	if mode == "interrupt" {
+		_, err = s.ACP.Interrupt(r.Context(), input)
+	} else {
+		_, err = s.ACP.Input(r.Context(), input)
+	}
+	if err != nil {
+		status := http.StatusConflict
+		if errors.Is(err, acp.ErrSteeringUnsupported) {
+			status = http.StatusNotImplemented
+			err = errors.New("This agent cannot accept live follow-ups while it is working.")
+		}
+		writeError(w, status, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, struct{}{})
+}
+
+func voiceDelegationKey(contexts []storage.MessageContext) string {
+	for _, item := range storage.NormalizeMessageContexts(contexts) {
+		if item.Type == storage.ContextTypeVoice && item.ID != "" && item.RequestID != "" {
+			return "voice:" + item.ID + ":" + item.RequestID
+		}
+	}
+	return ""
 }

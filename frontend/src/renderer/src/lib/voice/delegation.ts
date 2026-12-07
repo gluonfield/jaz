@@ -37,6 +37,45 @@ function lastAssistantMessage(after: ChatMessage[], nextUser?: ChatMessage): Cha
   return after.findLast((message) => message.role === 'assistant' && (!nextUser || message.seq < nextUser.seq))
 }
 
+function reconcileWrittenTail(rawWritten: string, delivered: Iterable<string>): string {
+  const trimmedWritten = rawWritten.trim()
+  if (!trimmedWritten) {
+    return ''
+  }
+  const segments = [...delivered].filter(Boolean)
+  if (!segments.length) {
+    return rawWritten
+  }
+  let cursor = 0
+  let matched = false
+  for (const segment of segments) {
+    if (segment === rawWritten || segment.trim() === trimmedWritten || segment.endsWith(rawWritten)) {
+      return ''
+    }
+    let start = cursor
+    if (cursor > 0) {
+      while (start < rawWritten.length && (rawWritten[start] === '\n' || rawWritten[start] === '\r')) {
+        start += 1
+      }
+    }
+    if (rawWritten.startsWith(segment, start)) {
+      cursor = start + segment.length
+      matched = true
+    } else if (cursor === 0) {
+      const boundary = rawWritten.indexOf(`\n\n${segment}`)
+      if (boundary >= 0) {
+        cursor = boundary + 2 + segment.length
+        matched = true
+      }
+    }
+  }
+  if (!matched) {
+    return rawWritten
+  }
+  const tail = rawWritten.slice(cursor).replace(/^(?:\r?\n)+/, '')
+  return tail.trim() ? tail : ''
+}
+
 export function voiceReplyChunks(task: VoiceTask, snapshot: SessionMessages, includeWrittenFallback = false): { text: string; seq?: number }[] {
   if (!task.user) {
     return []
@@ -61,24 +100,14 @@ export function voiceReplyChunks(task: VoiceTask, snapshot: SessionMessages, inc
       task.outputSeq = Math.max(task.outputSeq ?? 0, reply.seq ?? 0)
     }
   }
-  if (includeWrittenFallback && !replies.length && snapshot.session.source_type !== 'bot' && output.size > 0) {
+  if (includeWrittenFallback && !replies.length && snapshot.session.source_type !== 'bot') {
     const writtenMessage = lastAssistantMessage(window.after, window.nextUser)
     if (writtenMessage) {
-      const rawWritten = writtenMessage.content
-      const trimmedWritten = rawWritten.trim()
-      if (trimmedWritten && ![...output.values()].some((sent) => sent === rawWritten || sent.trim() === trimmedWritten || sent.endsWith(rawWritten))) {
-        let longestPrefix = ''
-        for (const sent of output.values()) {
-          if (sent && rawWritten.startsWith(sent) && sent.length > longestPrefix.length) {
-            longestPrefix = sent
-          }
-        }
-        const delta = longestPrefix ? rawWritten.slice(longestPrefix.length) : rawWritten
-        if (delta.trim()) {
-          chunks.push({ text: delta, seq: writtenMessage.seq })
-          output.set(`message:${writtenMessage.seq}`, rawWritten)
-          task.outputSeq = Math.max(task.outputSeq ?? 0, writtenMessage.seq)
-        }
+      const delta = reconcileWrittenTail(writtenMessage.content, output.values())
+      if (delta.trim()) {
+        chunks.push({ text: delta, seq: writtenMessage.seq })
+        output.set(`message:${writtenMessage.seq}`, writtenMessage.content)
+        task.outputSeq = Math.max(task.outputSeq ?? 0, writtenMessage.seq)
       }
     }
   }

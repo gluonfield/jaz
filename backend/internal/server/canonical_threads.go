@@ -22,6 +22,7 @@ func (s *Server) mountCanonicalThreads(mux workspaceMux) {
 	mux.handleAdapter("DELETE /v1/threads/{id}", s.canonicalThread(s.deleteCanonicalThread))
 	mux.handleAdapter("PUT /v1/threads/{id}/user-state", s.canonicalThread(s.patchCanonicalUserState))
 	mux.handleAdapter("POST /v1/threads/{id}/steer", s.canonicalThread(s.steerCanonicalThread))
+	mux.handleAdapter("POST /v1/threads/{id}/agent/input", s.canonicalThread(s.voiceAgentInput))
 	mux.HandleFunc("GET /v1/threads/{id}/events", s.canonicalThread(s.streamCanonicalEvents))
 	mux.handleAdapter("GET /v1/threads/{id}/queue", s.canonicalThread(func(w http.ResponseWriter, _ *http.Request, session storage.Session) {
 		writeCanonicalQueue(w, session)

@@ -9,17 +9,30 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/turnrunner"
 )
 
+type inputBehavior int
+
+const (
+	inputSteer inputBehavior = iota
+	inputSendNow
+	inputInterrupt
+)
+
 func (m *Manager) Input(ctx context.Context, req SteerRequest) (Job, error) {
-	job, _, err := m.inputOutcome(ctx, req, false)
+	job, _, err := m.inputOutcome(ctx, req, inputSteer)
 	return job, err
 }
 
 func (m *Manager) SendNow(ctx context.Context, req SendRequest) (Job, error) {
-	job, _, err := m.inputOutcome(ctx, req, true)
+	job, _, err := m.inputOutcome(ctx, req, inputSendNow)
 	return job, err
 }
 
-func (m *Manager) inputOutcome(ctx context.Context, req SendRequest, interrupt bool) (Job, turnrunner.Disposition, error) {
+func (m *Manager) Interrupt(ctx context.Context, req SendRequest) (Job, error) {
+	job, _, err := m.inputOutcome(ctx, req, inputInterrupt)
+	return job, err
+}
+
+func (m *Manager) inputOutcome(ctx context.Context, req SendRequest, behavior inputBehavior) (Job, turnrunner.Disposition, error) {
 	req.Completion = CompletionAsync
 	if req.Commitment != 0 {
 		if err := m.store.LinkCommitmentThread(req.From, req.Session, req.Commitment); err != nil {
@@ -73,6 +86,15 @@ func (m *Manager) inputOutcome(ctx context.Context, req SendRequest, interrupt b
 			}
 			return job, disposition, err
 		}
+		if behavior == inputInterrupt {
+			if active.done != nil {
+				if _, err := m.cancel(ctx, req.Session, "user_input", active.done); err != nil {
+					return Job{}, "", err
+				}
+				interrupted = true
+			}
+			continue
+		}
 		job, err = m.Steer(ctx, req)
 		switch {
 		case err == nil:
@@ -86,7 +108,7 @@ func (m *Manager) inputOutcome(ctx context.Context, req SendRequest, interrupt b
 			if err := m.waitPromptSent(ctx, req.Session); err != nil {
 				return Job{}, "", err
 			}
-		case interrupt && (errors.Is(err, ErrSteeringUnsupported) || errors.Is(err, errPlanChange)):
+		case behavior == inputSendNow && (errors.Is(err, ErrSteeringUnsupported) || errors.Is(err, errPlanChange)):
 			if active.done != nil {
 				if _, err := m.cancel(ctx, req.Session, "user_input", active.done); err != nil {
 					return Job{}, "", err

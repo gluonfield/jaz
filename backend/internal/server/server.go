@@ -50,6 +50,8 @@ type ACPManager interface {
 	CheckSpawn(acp.SpawnRequest) error
 	Send(context.Context, acp.SendRequest) (acp.Job, error)
 	SendNow(context.Context, acp.SendRequest) (acp.Job, error)
+	Input(context.Context, acp.SteerRequest) (acp.Job, error)
+	Interrupt(context.Context, acp.SendRequest) (acp.Job, error)
 	ResumeInterruptedTurn(context.Context, string) error
 	StartInternalTurn(context.Context, acp.InternalTurnRequest) (acp.Job, error)
 	ContinueGoal(context.Context, string) (acp.Job, error)

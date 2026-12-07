@@ -60,7 +60,7 @@ export class VoiceSession {
     let followError = ''
     const stream = new VoiceTaskStream({
       read: () => this.host.readSession(this.sessionId, abort.signal),
-      subscribe: (after, onEvent, onConnection) => this.host.subscribeSession(this.sessionId, after, onEvent, onConnection),
+      subscribe: (after, onEvent, onConnection, syncedCursor) => this.host.subscribeSession(this.sessionId, after, onEvent, onConnection, syncedCursor),
     }, recorder.callId, (text, speak, id, sourceSeq) => connection.append(text, speak, id, sourceSeq), (activity, error) => {
       this.update({ activity, ...(error || this.state.error === followError ? { error } : {}) })
       followError = error

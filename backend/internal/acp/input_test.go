@@ -5,6 +5,8 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -232,5 +234,79 @@ func TestManagerAdmissionWaitsForCompletionCallback(t *testing.T) {
 				t.Fatalf("next turn result = %+v, %v", job, err)
 			}
 		})
+	}
+}
+
+func TestManagerInputPreservesRunningPlanModeTurnAndInterruptReplacesIt(t *testing.T) {
+	store, root := newTestStore(t)
+	jaz := startJaz(t, testContext(t), store, root, map[string]string{
+		"JAZ_FAKE_ACP_NATIVE_STEERING": "1",
+		"JAZ_FAKE_ACP_UNIQUE_SESSION":  "1",
+	})
+	thread, err := jaz.manager.CreateSession(jaz.ctx, acp.SpawnRequest{Slug: "voice-plan", Directory: root})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := jaz.manager.Send(jaz.ctx, acp.SendRequest{
+		Session: thread.ID, Message: "Draft plan: block until cancelled", PlanRequested: true, Completion: acp.CompletionAsync, FromUser: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	waitForBlockingTool(t, jaz.ctx, jaz.manager, thread.ID)
+
+	// Spoken follow-up without plan_requested steers into the running plan-mode turn without cancelling it.
+	if _, err := jaz.manager.Input(jaz.ctx, acp.SteerRequest{
+		Session: thread.ID, Message: "Include rollback notes", FromUser: true,
+		Contexts: []storage.MessageContext{{Type: storage.ContextTypeVoice, ID: "call", RequestID: "plan-steer", Text: "User: Include rollback notes"}},
+	}); err != nil {
+		t.Fatalf("spoken steer into running plan turn failed: %v", err)
+	}
+	jaz.idle(thread.ID)
+	raw, err := os.ReadFile(filepath.Join(root, "requests.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), `"method":"session/cancel"`) {
+		t.Fatalf("spoken steer cancelled the running plan-mode turn: %s", raw)
+	}
+
+	// Running writable turn rejects spoken plan_requested=true without cancelling.
+	if _, err := jaz.manager.Send(jaz.ctx, acp.SendRequest{
+		Session: thread.ID, Message: "Apply edits: block until cancelled", Completion: acp.CompletionAsync, FromUser: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	waitForBlockingTool(t, jaz.ctx, jaz.manager, thread.ID)
+	if _, err := jaz.manager.Input(jaz.ctx, acp.SteerRequest{
+		Session: thread.ID, Message: "Switch to plan mode", PlanRequested: true, FromUser: true,
+	}); err == nil || !strings.Contains(err.Error(), "cannot switch a running turn") {
+		t.Fatalf("expected plan change rejection, got %v", err)
+	}
+	raw, err = os.ReadFile(filepath.Join(root, "requests.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), `"method":"session/cancel"`) {
+		t.Fatalf("rejected plan switch cancelled the running turn: %s", raw)
+	}
+
+	// Explicit Interrupt cancels the active turn and starts a fresh plan-mode turn.
+	if _, err := jaz.manager.Interrupt(jaz.ctx, acp.SendRequest{
+		Session: thread.ID, Message: "Stop and plan instead", PlanRequested: true, FromUser: true,
+		Contexts: []storage.MessageContext{{Type: storage.ContextTypeVoice, ID: "call", RequestID: "plan-interrupt", Text: "User: Stop and plan instead"}},
+	}); err != nil {
+		t.Fatalf("interrupt failed: %v", err)
+	}
+	jaz.idle(thread.ID)
+	raw, err = os.ReadFile(filepath.Join(root, "requests.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), `"method":"session/cancel"`) {
+		t.Fatalf("explicit interrupt did not cancel the active turn: %s", raw)
+	}
+	status, err := jaz.manager.Status(thread.ID)
+	if err != nil || status.Modes.CurrentModeID != "plan" {
+		t.Fatalf("interrupted turn lost plan mode: %+v, %v", status.Modes, err)
 	}
 }

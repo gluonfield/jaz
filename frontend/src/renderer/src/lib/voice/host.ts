@@ -18,7 +18,7 @@ type VoiceServices = {
   getSettings(signal: AbortSignal): Promise<VoiceSettings>
   connect(sessionId: string, sdp: string, context: string, signal: AbortSignal): Promise<VoiceConnectionResult>
   readSession(sessionId: string, signal: AbortSignal): Promise<SessionMessages>
-  subscribeSession(sessionId: string, after: number, onEvent: (event: SessionEvent) => void, onConnection: (connected: boolean) => void): () => void
+  subscribeSession(sessionId: string, after: number, onEvent: (event: SessionEvent) => void, onConnection: (connected: boolean) => void, syncedCursor?: () => number): () => void
   sendTask(sessionId: string, message: string, contexts: MessageContextInput[], signal: AbortSignal): Promise<void>
   saveDiagnostics(sessionId: string, records: VoiceDiagnostic[]): Promise<void>
   requestMicrophone(): Promise<MediaStream>

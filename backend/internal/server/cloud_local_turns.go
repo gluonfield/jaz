@@ -262,7 +262,7 @@ func (s *Server) trySubmitModeBTurn(w http.ResponseWriter, r *http.Request, work
 			return true
 		}
 		if running && (req.Mode == "" || req.Mode == "steer") {
-			if _, err := s.ACP.Steer(r.Context(), acp.SteerRequest{Session: runner.ID, Message: req.Text, Contexts: req.Contexts, FromUser: true}); err != nil {
+			if _, err := s.ACP.Steer(r.Context(), acp.SteerRequest{Session: runner.ID, Message: req.Text, Contexts: req.Contexts, PlanRequested: req.PlanRequested, FromUser: true}); err != nil {
 				writeError(w, http.StatusConflict, err)
 			} else {
 				writeJSON(w, http.StatusAccepted, map[string]any{"mode": "steer", "action": "steered", "queued": false})

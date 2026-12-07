@@ -127,7 +127,6 @@ func NewRoutes(deps routeDeps) server.Routes {
 		{Pattern: "POST /v1/sessions/{session}/voice/diagnostics", Handler: http.HandlerFunc(deps.Voice.Diagnostics)},
 		{Pattern: "POST /v1/threads/{session}/voice/transcript", Handler: http.HandlerFunc(deps.Voice.Transcript)},
 		{Pattern: "POST /v1/threads/{session}/voice/diagnostics", Handler: http.HandlerFunc(deps.Voice.Diagnostics)},
-		{Pattern: "POST /v1/threads/{session}/agent/input", Handler: http.HandlerFunc(deps.AgentSession.Input)},
 	}
 	routes = append(routes, usageRoutes(usageService)...)
 	push := mobilepushapi.Handler{Service: deps.Push}

@@ -159,6 +159,23 @@ func (f *fakeACPManager) SendNow(ctx context.Context, req acp.SendRequest) (acp.
 	return f.Send(ctx, req)
 }
 
+func (f *fakeACPManager) Input(ctx context.Context, req acp.SteerRequest) (acp.Job, error) {
+	return f.SendNow(ctx, req)
+}
+
+func (f *fakeACPManager) Interrupt(ctx context.Context, req acp.SendRequest) (acp.Job, error) {
+	req.Completion = acp.CompletionAsync
+	f.mu.Lock()
+	state := f.job.State
+	f.mu.Unlock()
+	if state == acp.StateRunning || state == acp.StateStarting {
+		if _, err := f.Cancel(ctx, req.Session); err != nil {
+			return acp.Job{}, err
+		}
+	}
+	return f.Send(ctx, req)
+}
+
 func (f *fakeACPManager) StartInternalTurn(_ context.Context, req acp.InternalTurnRequest) (acp.Job, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

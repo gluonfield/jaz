@@ -8,7 +8,12 @@ import type { VoiceWorkActivity } from '@shared/voice'
 
 type Source = {
   read: () => Promise<SessionMessages>
-  subscribe: (after: number, onEvent: (event: SessionEvent) => void, onConnection: (connected: boolean) => void) => () => void
+  subscribe: (
+    after: number,
+    onEvent: (event: SessionEvent) => void,
+    onConnection: (connected: boolean) => void,
+    syncedCursor?: () => number,
+  ) => () => void
 }
 
 export class VoiceTaskStream {
@@ -83,7 +88,7 @@ export class VoiceTaskStream {
         this.disconnected = true
         this.publish('Reconnecting to agent updates…')
       }
-    })
+    }, () => historyReplayCursor(this.snapshot) ?? 0)
   }
 
   follow(task: VoiceTask) {
@@ -156,6 +161,10 @@ export class VoiceTaskStream {
   }
 
   private deliver(tasks: VoiceTask[]) {
+    if (tasks.length && this.outputTimer) {
+      clearTimeout(this.outputTimer)
+      this.outputTimer = undefined
+    }
     const snapshot = this.snapshot!
     const tools = voiceToolContext(snapshot)
     if (tools !== this.lastTools) {
@@ -188,8 +197,8 @@ export class VoiceTaskStream {
       }
     }
     let deliveredLateReply = false
-    if (!this.tasks.length && snapshot.session.source_type === 'bot' && this.completedTask) {
-      for (const chunk of voiceReplyChunks(this.completedTask, snapshot)) {
+    if (!this.tasks.length && this.completedTask) {
+      for (const chunk of voiceReplyChunks(this.completedTask, snapshot, true)) {
         deliveredLateReply = true
         this.append(chunk.text, true, this.completedTask.delegationId, chunk.seq)
       }

@@ -37,7 +37,11 @@ func (m *Manager) SteerOrQueue(ctx context.Context, req turnrunner.TurnRequest) 
 	if !storage.HasMessageContent(req.Message, req.Contexts, req.Attachments) {
 		return turnrunner.TurnResult{}, turnrunner.ErrEmptyMessage
 	}
-	job, disposition, err := m.inputOutcome(ctx, sendRequestFromTurn(req), req.Interrupt)
+	behavior := inputSteer
+	if req.Interrupt {
+		behavior = inputSendNow
+	}
+	job, disposition, err := m.inputOutcome(ctx, sendRequestFromTurn(req), behavior)
 	if err != nil {
 		return turnrunner.TurnResult{}, mapTurnError(err)
 	}
