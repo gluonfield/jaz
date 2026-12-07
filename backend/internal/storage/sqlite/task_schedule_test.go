@@ -45,7 +45,7 @@ func TestTaskChecksWaitUntilDueAcrossProgressAndRestart(t *testing.T) {
 	if bots, err := store.ListWatchBots(); err != nil || len(bots) != 0 {
 		t.Fatalf("future check became eligible: %v, %v", bots, err)
 	}
-	wake := storage.TurnDelivery{SessionID: bot.ID, Message: storage.NewInternalQueuedMessage("Check unfinished work"), Wake: true}
+	wake := storage.TurnDelivery{SessionID: bot.ID, Message: storage.NewTaskWake("Check unfinished work")}
 	if err := store.QueueTurn(wake); !errors.Is(err, storage.ErrNothingStalled) {
 		t.Fatalf("queue bypassed the due time: %v", err)
 	}

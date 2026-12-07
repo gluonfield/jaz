@@ -121,7 +121,7 @@ func (s *Store) AppendTurnReply(id, message string, done []int64) error {
 	}
 	defer tx.Rollback()
 	for _, commitment := range done {
-		if err := closable(ctx, botdb.New(tx), commitment, storage.CommitmentDone); err != nil {
+		if err := checkCommitmentDelivery(ctx, botdb.New(tx), commitment); err != nil {
 			return err
 		}
 	}
@@ -320,7 +320,8 @@ func (s *Store) finishSessionTurn(id, status, errorMessage string, at time.Time,
 		return err
 	}
 	for _, delivery := range deliveries {
-		if delivery.Wake {
+		if delivery.Message.Kind == storage.QueuedMessageKindTaskWake ||
+			delivery.Fallback != nil && delivery.Fallback.Kind == storage.QueuedMessageKindTaskWake {
 			return fmt.Errorf("a finished turn's delivery cannot wake a bot")
 		}
 		dormant := false
@@ -368,16 +369,6 @@ func (s *Store) QueueTurn(delivery storage.TurnDelivery) error {
 			return err
 		}
 		defer tx.Rollback()
-		if delivery.Wake {
-			woken, err := wakeStalled(ctx, botdb.New(tx), delivery.SessionID, time.Now().UnixMilli())
-			if err != nil {
-				return err
-			}
-			if !woken {
-				return storage.ErrNothingStalled
-			}
-			delivery.Message.Kind = storage.QueuedMessageKindTaskWake
-		}
 		queued, err := s.queueMessage(ctx, tx, delivery.SessionID, delivery.Message)
 		if err != nil {
 			return err
@@ -399,21 +390,26 @@ func (s *Store) QueueTurn(delivery storage.TurnDelivery) error {
 	return err
 }
 
-// queueMessage queues message in thread unless the thread is archived or
-// gone.
-func (s *Store) queueMessage(ctx context.Context, db threaddb.DBTX, thread string, message storage.QueuedMessage) (bool, error) {
-	if err := queuedTaskAdmission(ctx, botdb.New(db), thread, message); err != nil {
-		if errors.Is(err, storage.ErrTaskStopped) || errors.Is(err, storage.ErrNothingStalled) {
+// queueMessage reserves a watchdog retry and appends its wake in the caller's transaction.
+func (s *Store) queueMessage(ctx context.Context, tx *sql.Tx, thread string, message storage.QueuedMessage) (bool, error) {
+	tasks := botdb.New(tx)
+	if err := taskSenderAdmission(ctx, tasks, message); err != nil {
+		if errors.Is(err, storage.ErrTaskStopped) {
 			return true, nil
 		}
 		return false, err
+	}
+	if message.Kind == storage.QueuedMessageKindTaskWake {
+		if err := reserveTaskWake(ctx, tasks, thread, time.Now().UnixMilli()); err != nil {
+			return false, err
+		}
 	}
 	message.ID = s.NewSessionID()
 	raw, err := storage.MarshalQueuedMessage(&message)
 	if err != nil {
 		return false, err
 	}
-	updated, err := threaddb.New(db).AppendQueuedTurn(ctx, threaddb.AppendQueuedTurnParams{ID: thread, Message: raw})
+	updated, err := threaddb.New(tx).AppendQueuedTurn(ctx, threaddb.AppendQueuedTurnParams{ID: thread, Message: raw})
 	return updated > 0, err
 }
 

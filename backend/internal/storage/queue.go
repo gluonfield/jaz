@@ -174,6 +174,10 @@ func NewInternalQueuedMessage(text string) QueuedMessage {
 	return NewQueuedMessage(text, nil).AsInternal()
 }
 
+func NewTaskWake(text string) QueuedMessage {
+	return QueuedMessage{Kind: QueuedMessageKindTaskWake, Text: text}
+}
+
 func PublicQueuedMessages(messages []QueuedMessage) []QueuedMessage {
 	messages = CanonicalQueuedMessages(messages)
 	if len(messages) == 0 {

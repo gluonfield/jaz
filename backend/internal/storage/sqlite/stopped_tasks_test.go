@@ -102,7 +102,7 @@ func TestStoppedTaskPersistsDormancyAndRetiresOnlyItsOldIntentOnResume(t *testin
 	if bots, err := s.ListWatchBots(); err != nil || len(bots) != 0 {
 		t.Fatalf("stopped task woke bot: %v, %v", bots, err)
 	}
-	if err := s.QueueTurn(storage.TurnDelivery{SessionID: bot.ID, Message: storage.NewInternalQueuedMessage("owed"), Wake: true}); !errors.Is(err, storage.ErrNothingStalled) {
+	if err := s.QueueTurn(storage.TurnDelivery{SessionID: bot.ID, Message: storage.NewTaskWake("owed")}); !errors.Is(err, storage.ErrNothingStalled) {
 		t.Fatalf("stopped wake = %v", err)
 	}
 	for _, id := range []string{worker.ID, child.ID, child.Slug} {
@@ -327,7 +327,7 @@ func TestStoppedTaskRetiresItsOwedWakeWithoutLosingUnrelatedQueuedOrRunningWork(
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.QueueTurn(storage.TurnDelivery{SessionID: bot.ID, Message: storage.NewInternalQueuedMessage("Reconcile owed work"), Wake: true}); err != nil {
+	if err := s.QueueTurn(storage.TurnDelivery{SessionID: bot.ID, Message: storage.NewTaskWake("Reconcile owed work")}); err != nil {
 		t.Fatal(err)
 	}
 	for _, message := range []storage.QueuedMessage{storage.NewInternalQueuedMessage("A separate routine"), storage.NewQueuedMessage("Unrelated user work", nil)} {

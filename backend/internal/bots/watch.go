@@ -50,7 +50,7 @@ func (s *Service) RunWatch(ctx context.Context, interval time.Duration) {
 }
 
 func (s *Service) watch(bot string) {
-	err := s.queue.QueueInternalTurn(context.Background(), storage.TurnDelivery{SessionID: bot, Message: storage.NewInternalQueuedMessage(botcommitment.WakePrompt), Wake: true})
+	err := s.queue.QueueInternalTurn(context.Background(), storage.TurnDelivery{SessionID: bot, Message: storage.NewTaskWake(botcommitment.WakePrompt)})
 	if err != nil && !errors.Is(err, storage.ErrNothingStalled) {
 		s.log.Warn("waking a bot about its unfinished tasks failed", "bot", bot, "error", err)
 	}

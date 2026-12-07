@@ -8,13 +8,13 @@ import (
 
 func TestWatchBacksOffUntilProgress(t *testing.T) {
 	now := int64(1_000_000)
-	watch := task.Watch{State: task.State{Status: task.Pending}, Progress: "0:0"}
+	watch := task.Watch{Status: task.Pending, Progress: "0:0"}
 	for i, delay := range []int64{30_000, 60_000, 120_000, 240_000, 300_000, 300_000} {
 		if _, ok := watch.NextWake(now-1, true); i > 0 && ok {
 			t.Fatalf("retry %d woke before its deadline", i)
 		}
 		got, ok := watch.NextWake(now, true)
-		want := task.Retry{Progress: watch.Progress, Attempts: min(i+1, 4), AtMS: now + delay}
+		want := task.Retry{Progress: watch.Progress, Attempts: int64(min(i+1, 4)), AtMS: now + delay}
 		if !ok || got != want {
 			t.Fatalf("retry %d = %+v, %v; want %+v", i, got, ok, want)
 		}
@@ -50,10 +50,8 @@ func TestWatchAdmissionRespectsCheckTimeAndTaskState(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			watch := task.Watch{
-				State: task.State{
-					Status: tt.status, CheckAtMS: tt.checkAt, QuestionSeq: 7, ReplySeq: 1,
-					Retry: task.Retry{Progress: "1:2", Attempts: 2, AtMS: now + 60_000},
-				},
+				Status: tt.status, CheckAtMS: tt.checkAt,
+				Retry:    task.Retry{Progress: "1:2", Attempts: 2, AtMS: now + 60_000},
 				Progress: "1:3", Moving: tt.moving, Blocked: tt.blocked,
 			}
 			if got := watch.Owed(now); got != tt.owed {

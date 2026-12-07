@@ -84,17 +84,18 @@ func TestQuestionWaitRequiresCurrentDeliveryAndFreshReply(t *testing.T) {
 }
 
 func TestStopAndResumeClearOldStateAndRefuseLiveWork(t *testing.T) {
-	state := task.State{
-		Status: task.WaitingForUser, QuestionSeq: 7, ReplySeq: 1,
-		Retry: task.Retry{Progress: "1:4", Attempts: 3, AtMS: 2_000_000},
-	}
-	if _, err := state.Transition(task.Stopped, true, false); !errors.Is(err, task.ErrWorking) {
+	activity := task.Activity{Status: task.WaitingForUser, LiveWorker: true}
+	if _, err := activity.Transition(task.Stopped); !errors.Is(err, task.ErrWorking) {
 		t.Fatalf("stop with live worker = %v", err)
 	}
-	if _, err := state.Transition(task.Stopped, false, true); !errors.Is(err, task.ErrStaged) {
+	activity.LiveWorker = false
+	activity.StagedDelivery = true
+	if _, err := activity.Transition(task.Stopped); !errors.Is(err, task.ErrStaged) {
 		t.Fatalf("stop with staged delivery = %v", err)
 	}
-	stopped, err := state.Transition(task.Stopped, false, false)
+	activity.StagedDelivery = false
+	activity.RunningOrQueued = true
+	stopped, err := activity.Transition(task.Stopped)
 	if want := (task.State{Status: task.Stopped}); err != nil || stopped != want {
 		t.Fatalf("stop = %+v, %v; want %+v", stopped, err, want)
 	}
@@ -107,7 +108,7 @@ func TestStopAndResumeClearOldStateAndRefuseLiveWork(t *testing.T) {
 	if _, err := task.Start(stopped.Status, false); !errors.Is(err, task.ErrNotOpen) {
 		t.Fatalf("worker admitted to stopped task: %v", err)
 	}
-	if next, err := stopped.Transition(task.Pending, false, false); err != nil || next.Status != task.Pending {
+	if next, err := (task.Activity{Status: stopped.Status}).Transition(task.Pending); err != nil || next.Status != task.Pending {
 		t.Fatalf("explicit resume = %+v, %v", next, err)
 	}
 	if _, err := task.Start(task.Pending, true); !errors.Is(err, task.ErrNotOpen) {
@@ -120,23 +121,28 @@ func TestStopAndResumeClearOldStateAndRefuseLiveWork(t *testing.T) {
 
 func TestCompletionAndCancellationGuards(t *testing.T) {
 	for _, tt := range []struct {
-		current string
-		target  string
-		working bool
-		want    error
+		activity task.Activity
+		target   string
+		want     error
 	}{
-		{task.InProgress, task.Completed, false, nil},
-		{task.InProgress, task.Completed, true, task.ErrWorking},
-		{task.WaitingForUser, task.Cancelled, false, nil},
-		{task.InProgress, task.Cancelled, true, task.ErrWorking},
-		{task.Stopped, task.Completed, false, task.ErrStopped},
-		{task.Stopped, task.Cancelled, false, nil},
-		{task.Completed, task.Cancelled, false, task.ErrNotOpen},
-		{task.Cancelled, task.Completed, false, task.ErrNotOpen},
+		{task.Activity{Status: task.InProgress}, task.Completed, nil},
+		{task.Activity{Status: task.InProgress, LiveWorker: true}, task.Completed, nil},
+		{task.Activity{Status: task.InProgress, RunningOrQueued: true}, task.Completed, task.ErrWorking},
+		{task.Activity{Status: task.WaitingForUser}, task.Cancelled, nil},
+		{task.Activity{Status: task.InProgress, RunningOrQueued: true}, task.Cancelled, task.ErrWorking},
+		{task.Activity{Status: task.InProgress, StagedDelivery: true}, task.Cancelled, task.ErrStaged},
+		{task.Activity{Status: task.InProgress, StagedDelivery: true}, task.Completed, nil},
+		{task.Activity{Status: task.Stopped}, task.Completed, task.ErrStopped},
+		{task.Activity{Status: task.Stopped}, task.Cancelled, nil},
+		{task.Activity{Status: task.Completed}, task.Cancelled, task.ErrNotOpen},
+		{task.Activity{Status: task.Cancelled}, task.Completed, task.ErrNotOpen},
 	} {
-		if err := task.CheckClose(tt.current, tt.target, tt.working); !errors.Is(err, tt.want) {
-			t.Errorf("%s to %s, working=%t: %v; want %v", tt.current, tt.target, tt.working, err, tt.want)
+		if err := tt.activity.CheckClose(tt.target); !errors.Is(err, tt.want) {
+			t.Errorf("%+v to %s: %v; want %v", tt.activity, tt.target, err, tt.want)
 		}
+	}
+	if err := (task.Activity{Status: task.Pending}).CheckClose(task.InProgress); err == nil {
+		t.Error("an open status was accepted as a closure")
 	}
 	if err := task.CheckRecipient(1, "requesting-worker", "requesting-bot", "Research"); err == nil {
 		t.Error("delivery to another thread of the same bot was accepted")

@@ -286,9 +286,10 @@ func TestUnfinishedTasksRetryWithoutDuplicateWakesAndKeepBackoffAcrossRestart(t 
 		}
 		return latest
 	}
+	delivery := storage.TurnDelivery{SessionID: bot.ID, Message: storage.NewTaskWake("[owed]")}
 	wake := func(want bool) {
 		t.Helper()
-		err := store.QueueTurn(storage.TurnDelivery{SessionID: bot.ID, Message: storage.NewInternalQueuedMessage("[owed]"), Wake: true})
+		err := store.QueueTurn(delivery)
 		if want && err != nil || !want && !errors.Is(err, storage.ErrNothingStalled) {
 			t.Fatalf("wake = %v, want eligible %v", err, want)
 		}
@@ -307,6 +308,11 @@ func TestUnfinishedTasksRetryWithoutDuplicateWakesAndKeepBackoffAcrossRestart(t 
 		if err := store.FinishSessionTurn(bot.ID, storage.StatusIdle, "", time.Now(), nil); err != nil {
 			t.Fatal(err)
 		}
+	}
+	invalid := delivery
+	invalid.Closes = []int64{-1}
+	if err := store.QueueTurn(invalid); !errors.Is(err, storage.ErrCommitmentNotOpen) {
+		t.Fatalf("wake with failed delivery = %v", err)
 	}
 	wake(true)
 	wake(false)

@@ -19,22 +19,22 @@ WHERE id = sqlc.arg(id) AND bot_id = sqlc.arg(bot_id);
 UPDATE bot_commitments SET reply_seq = sqlc.arg(reply_seq)
 WHERE bot_id = sqlc.arg(bot_id) AND status = sqlc.arg(status);
 
--- name: CommitmentClosure :one
-SELECT c.status, CAST(EXISTS (
-  SELECT 1 FROM bot_commitment_thread_states WHERE commitment_id = c.id AND state = 'working'
-) AS INTEGER) AS working
-FROM bot_commitments c WHERE c.id = ?;
+-- name: CommitmentActivity :one
+SELECT c.bot_id, c.status,
+  CAST(COALESCE(MAX(w.state = 'working'), 0) AS INTEGER) AS running_or_queued,
+  CAST(COALESCE(MAX(t.status IN ('running', 'interrupted') OR t.background_work <> 0), 0) AS INTEGER) AS live_worker,
+  CAST(EXISTS (
+    SELECT 1 FROM threads b
+    JOIN json_each(COALESCE(json_extract(NULLIF(b.turn, ''), '$.output.done'), '[]')) d
+    WHERE b.id = c.bot_id AND d.value = c.id
+  ) AS INTEGER) AS staged_delivery
+FROM bot_commitments c
+LEFT JOIN bot_commitment_thread_states w ON w.commitment_id = c.id
+LEFT JOIN threads t ON t.id = w.thread_id
+WHERE c.id = sqlc.arg(id)
+GROUP BY c.id;
 
--- name: CommitmentStaged :one
--- A running turn of its bot holds an answer that delivers it.
-SELECT EXISTS (
-  SELECT 1 FROM bot_commitments c
-  JOIN threads t ON t.id = c.bot_id
-  JOIN json_each(COALESCE(json_extract(NULLIF(t.turn, ''), '$.output.done'), '[]')) d
-  WHERE c.id = sqlc.arg(id) AND d.value = c.id
-);
-
--- name: CloseCommitment :execrows
+-- name: CloseCommitment :exec
 UPDATE bot_commitments
 SET status = sqlc.arg(status), note = COALESCE(sqlc.narg(note), note), closed_at_ms = sqlc.arg(closed_at_ms)
 WHERE id = sqlc.arg(id);
@@ -67,9 +67,11 @@ ORDER BY closed_at_ms DESC;
 -- name: GetCommitment :one
 SELECT * FROM bot_commitments WHERE id = ?;
 
--- name: CommitmentStart :one
-SELECT c.status, CAST(p.blocked AS INTEGER) AS blocked
-FROM bot_commitments c JOIN bot_commitment_progress p ON p.commitment_id = c.id
+-- name: CommitmentStart :many
+SELECT c.status, CAST(COALESCE(p.status, '') AS TEXT) AS prerequisite_status
+FROM bot_commitments c
+LEFT JOIN bot_commitment_dependencies d ON d.commitment_id = c.id
+LEFT JOIN bot_commitments p ON p.id = d.prerequisite_id
 WHERE c.id = sqlc.arg(id) AND c.bot_id = sqlc.arg(bot_id);
 
 -- name: LinkCommitmentThread :execrows
@@ -164,12 +166,6 @@ SELECT EXISTS (
   SELECT 1 FROM bot_commitment_workers w JOIN bot_commitments c ON c.id = w.commitment_id
   JOIN threads t ON t.id = w.thread_id
   WHERE (t.id = sqlc.arg(thread_id) OR t.slug = sqlc.arg(thread_id)) AND c.status = 'stopped'
-);
-
--- name: CommitmentLive :one
-SELECT EXISTS (
-  SELECT 1 FROM bot_commitment_workers w JOIN threads t ON t.id = w.thread_id
-  WHERE w.commitment_id = sqlc.arg(id) AND (t.status IN ('running', 'interrupted') OR t.background_work <> 0)
 );
 
 -- name: CommitmentWorkerIDs :many

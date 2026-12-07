@@ -13,7 +13,6 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/botdb"
 	"github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/eventdb"
 	"github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/threaddb"
-	"github.com/gluonfield/jaz/protocol/botcommitment"
 )
 
 func (s *Store) CheckTaskAdmission(id string) error {
@@ -38,6 +37,10 @@ func queuedTaskAdmission(ctx context.Context, q *botdb.Queries, thread string, m
 			return storage.ErrNothingStalled
 		}
 	}
+	return taskSenderAdmission(ctx, q, message)
+}
+
+func taskSenderAdmission(ctx context.Context, q *botdb.Queries, message storage.QueuedMessage) error {
 	if message.IsInternal() && message.From != "" {
 		return taskAdmission(ctx, q, message.From)
 	}
@@ -61,23 +64,14 @@ func (s *Store) TransitionCommitment(task storage.Commitment, event sessionevent
 
 func transitionCommitment(ctx context.Context, tx *sql.Tx, task storage.Commitment) error {
 	q := botdb.New(tx)
-	live, err := q.CommitmentLive(ctx, task.ID)
+	row, err := q.CommitmentActivity(ctx, task.ID)
+	if errors.Is(err, sql.ErrNoRows) || err == nil && row.BotID != task.BotID {
+		return storage.ErrCommitmentNotOpen
+	}
 	if err != nil {
 		return err
 	}
-	staged, err := q.CommitmentStaged(ctx, task.ID)
-	if err != nil {
-		return err
-	}
-	row, err := q.GetCommitment(ctx, task.ID)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return err
-	}
-	var current botcommitment.State
-	if row.BotID == task.BotID {
-		current.Status = row.Status
-	}
-	next, err := current.Transition(task.Status, live, staged)
+	next, err := taskActivity(row).Transition(task.Status)
 	if err != nil {
 		return err
 	}

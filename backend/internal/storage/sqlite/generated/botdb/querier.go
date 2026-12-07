@@ -11,13 +11,10 @@ import (
 
 type Querier interface {
 	ArchiveFinishedBotWork(ctx context.Context, arg ArchiveFinishedBotWorkParams) error
-	CloseCommitment(ctx context.Context, arg CloseCommitmentParams) (int64, error)
-	CommitmentClosure(ctx context.Context, id int64) (CommitmentClosureRow, error)
+	CloseCommitment(ctx context.Context, arg CloseCommitmentParams) error
+	CommitmentActivity(ctx context.Context, id int64) (CommitmentActivityRow, error)
 	CommitmentDependencyCycle(ctx context.Context, arg CommitmentDependencyCycleParams) (bool, error)
-	CommitmentLive(ctx context.Context, id int64) (bool, error)
-	// A running turn of its bot holds an answer that delivers it.
-	CommitmentStaged(ctx context.Context, id int64) (bool, error)
-	CommitmentStart(ctx context.Context, arg CommitmentStartParams) (CommitmentStartRow, error)
+	CommitmentStart(ctx context.Context, arg CommitmentStartParams) ([]CommitmentStartRow, error)
 	CommitmentWorkerIDs(ctx context.Context, commitmentID int64) ([]string, error)
 	DeleteCommitmentDependencies(ctx context.Context, commitmentID int64) error
 	// The results a commitment's threads queued for its bot before it closed as

@@ -29,7 +29,7 @@ func TestQueueDrainRetiresObsoleteWakeAndReachesUnrelatedInternalDelivery(t *tes
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := store.QueueTurn(storage.TurnDelivery{SessionID: bot.ID, Message: storage.NewInternalQueuedMessage("Obsolete owed wake"), Wake: true}); err != nil {
+			if err := store.QueueTurn(storage.TurnDelivery{SessionID: bot.ID, Message: storage.NewTaskWake("Obsolete owed wake")}); err != nil {
 				t.Fatal(err)
 			}
 			queued, err := store.LoadSession(bot.ID)

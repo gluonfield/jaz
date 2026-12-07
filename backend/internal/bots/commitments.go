@@ -39,21 +39,23 @@ func (s *Service) Commit(threadID string, change Commit) (int64, error) {
 	change.Next = strings.TrimSpace(change.Next)
 	change.Message = strings.TrimSpace(change.Message)
 
-	task := storage.Commitment{BotID: threadID}
+	var state botcommitment.State
 	if change.ID != 0 {
-		task, err = s.open(threadID, change.ID)
+		current, err := s.open(threadID, change.ID)
 		if err != nil {
 			return 0, err
 		}
+		state.Status = current.Status
+		state.QuestionSeq = current.QuestionSeq
+		state.ReplySeq = current.ReplySeq
 	}
-	state := botcommitment.State{Status: task.Status, QuestionSeq: task.QuestionSeq, ReplySeq: task.ReplySeq}
 	action, err := state.Plan(change)
 	if err != nil {
 		return 0, err
 	}
+	task := storage.Commitment{ID: change.ID, BotID: threadID, Name: change.Name, Request: change.Request, Note: change.Next}
 	switch action {
 	case botcommitment.Create:
-		task.Name, task.Request, task.Note = change.Name, change.Request, change.Next
 		if session.Turn != nil {
 			task.OpenedTurn = session.Turn.StartedAt
 			if session.Turn.Output != nil {
@@ -78,15 +80,12 @@ func (s *Service) Commit(threadID string, change Commit) (int64, error) {
 	case botcommitment.Cancel:
 		return task.ID, explain(s.store.DropCommitment(task.ID, change.Message, time.Now()))
 	}
+	task.Status = change.Status
+	task.QuestionSeq = state.QuestionSeq
 	task.CheckAt = change.CheckAt
-	task.Name = change.Name
-	task.Request = change.Request
-	task.Note = change.Next
-	task.DependsOn = nil
 	if change.DependsOn != nil {
 		task.DependsOn = append([]int64{}, *change.DependsOn...)
 	}
-	task.Status = change.Status
 	if action == botcommitment.Ask {
 		event, err := s.store.AskCommitment(task, taskMessage(session, change.Message, &sessionevents.TaskChange{IDs: []int64{task.ID}, Status: storage.CommitmentWaitingForUser}))
 		if err == nil {

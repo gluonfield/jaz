@@ -35,7 +35,7 @@ type State struct {
 
 type Retry struct {
 	Progress string
-	Attempts int
+	Attempts int64
 	AtMS     int64
 }
 
@@ -168,14 +168,23 @@ func (s State) Ask(deliveredSeq int64) (State, error) {
 	return s, nil
 }
 
+type Activity struct {
+	Status string
+	// RunningOrQueued includes interrupted work. LiveWorker includes background
+	// work and activity on archived workers, and excludes queued instructions.
+	RunningOrQueued bool
+	LiveWorker      bool
+	StagedDelivery  bool
+}
+
 // Transition applies a stop or an explicit resume alongside its explanation.
-func (s State) Transition(status string, live, staged bool) (State, error) {
+func (a Activity) Transition(status string) (State, error) {
 	switch {
-	case live:
+	case a.LiveWorker:
 		return State{}, ErrWorking
-	case staged:
+	case a.StagedDelivery:
 		return State{}, ErrStaged
-	case status == Stopped && editable(s.Status), status == Pending && s.Status == Stopped:
+	case status == Stopped && editable(a.Status), status == Pending && a.Status == Stopped:
 		return State{Status: status}, nil
 	default:
 		return State{}, ErrNotOpen
@@ -196,15 +205,19 @@ func CheckWork(status string, moving, blocked bool) error {
 	return nil
 }
 
-func CheckClose(current, target string, working bool) error {
+func (a Activity) CheckClose(target string) error {
 	switch {
-	case !IsOpen(current):
+	case target != Completed && target != Cancelled:
+		return fmt.Errorf("invalid closing task status %q", target)
+	case target == Cancelled && a.StagedDelivery:
+		return ErrStaged
+	case !IsOpen(a.Status):
 		return ErrNotOpen
-	case current == Stopped:
+	case a.Status == Stopped:
 		if target != Cancelled {
 			return ErrStopped
 		}
-	case working:
+	case a.RunningOrQueued:
 		return ErrWorking
 	}
 	return nil
