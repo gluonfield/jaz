@@ -492,13 +492,13 @@ func TestCanonicalVoiceAgentInputModesAndPlanMode(t *testing.T) {
 		t.Fatalf("queue replay = %d %s", replay.Code, replay.Body.String())
 	}
 
-	// 3. Invalid mode returns 400.
+	// 4. Invalid mode returns 400.
 	bad := canonicalRequest(handler, http.MethodPost, path, `{"message":"Bad","mode":"bogus"}`)
 	if bad.Code != http.StatusBadRequest {
 		t.Fatalf("invalid mode = %d %s", bad.Code, bad.Body.String())
 	}
 
-	// 4. Explicit mode="interrupt" cancels the active turn and dispatches the new turn with plan_requested forwarded.
+	// 5. Explicit mode="interrupt" cancels the active turn and dispatches the new turn with plan_requested forwarded.
 	res = canonicalRequest(handler, http.MethodPost, path, `{"message":"Interrupt and replan","mode":"interrupt","plan_requested":true}`)
 	if res.Code != http.StatusOK || !fake.cancelled || fake.sent.Message != "Interrupt and replan" || !fake.sent.PlanRequested {
 		t.Fatalf("interrupt mode = %d %s (cancelled=%v sent=%+v)", res.Code, res.Body.String(), fake.cancelled, fake.sent)

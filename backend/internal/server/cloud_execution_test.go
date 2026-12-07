@@ -259,6 +259,22 @@ func TestCloudDesktopExecutionUsesCanonicalThreadAndTurn(t *testing.T) {
 	if out := request(http.MethodPost, nativePath+"/turns", followup, http.StatusOK); !strings.Contains(out, accepted.Turn.ID) {
 		t.Fatalf("follow-up replay = %s", out)
 	}
+	const voiceQueued = `{"message":"spoken followup","mode":"queue","contexts":[{"type":"voice","id":"call-b","request_id":"req-b"}]}`
+	voiceOut := request(http.MethodPost, nativePath+"/agent/input", voiceQueued, http.StatusAccepted)
+	if !strings.Contains(voiceOut, `"queued":true`) {
+		t.Fatalf("mode B voice queue = %s", voiceOut)
+	}
+	if replay := request(http.MethodPost, nativePath+"/agent/input", voiceQueued, http.StatusOK); !strings.Contains(replay, `"replayed":true`) {
+		t.Fatalf("mode B voice queue replay = %s", replay)
+	}
+	request(http.MethodPost, nativePath+"/agent/input", `{"message":"live steer"}`, http.StatusNotImplemented)
+	request(http.MethodPost, nativePath+"/agent/input", `{"message":"bad","mode":"bogus"}`, http.StatusBadRequest)
+	var voiceAccepted struct {
+		Turn cloudsync.LocalTurn `json:"turn"`
+	}
+	_ = json.Unmarshal([]byte(voiceOut), &voiceAccepted)
+	removeVoice, _ := json.Marshal(queueRequest{Op: "remove", ID: voiceAccepted.Turn.ID})
+	request(http.MethodPost, nativePath+"/queue", string(removeVoice), http.StatusOK)
 	if out := request(http.MethodGet, nativePath+"/queue", "", http.StatusOK); !strings.Contains(out, accepted.Turn.ID) {
 		t.Fatalf("queued follow-up missing: %s", out)
 	}

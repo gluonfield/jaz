@@ -73,6 +73,16 @@ func (m *Manager) inputOutcome(ctx context.Context, req SendRequest, behavior in
 		m.ThreadStarted(session, req.Message)
 	}
 	interrupted := false
+	cancelActive := func(done <-chan struct{}) error {
+		if done == nil {
+			return nil
+		}
+		if _, err := m.cancel(ctx, req.Session, "user_input", done); err != nil {
+			return err
+		}
+		interrupted = true
+		return nil
+	}
 	for {
 		if err := ctx.Err(); err != nil {
 			return Job{}, "", err
@@ -87,11 +97,8 @@ func (m *Manager) inputOutcome(ctx context.Context, req SendRequest, behavior in
 			return job, disposition, err
 		}
 		if behavior == inputInterrupt {
-			if active.done != nil {
-				if _, err := m.cancel(ctx, req.Session, "user_input", active.done); err != nil {
-					return Job{}, "", err
-				}
-				interrupted = true
+			if err := cancelActive(active.done); err != nil {
+				return Job{}, "", err
 			}
 			continue
 		}
@@ -109,11 +116,8 @@ func (m *Manager) inputOutcome(ctx context.Context, req SendRequest, behavior in
 				return Job{}, "", err
 			}
 		case behavior == inputSendNow && (errors.Is(err, ErrSteeringUnsupported) || errors.Is(err, errPlanChange)):
-			if active.done != nil {
-				if _, err := m.cancel(ctx, req.Session, "user_input", active.done); err != nil {
-					return Job{}, "", err
-				}
-				interrupted = true
+			if err := cancelActive(active.done); err != nil {
+				return Job{}, "", err
 			}
 		default:
 			return job, "", err

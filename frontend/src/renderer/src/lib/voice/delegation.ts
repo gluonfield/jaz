@@ -61,10 +61,11 @@ function reconcileWrittenTail(rawWritten: string, delivered: Iterable<string>): 
     if (rawWritten.startsWith(segment, start)) {
       cursor = start + segment.length
       matched = true
-    } else if (cursor === 0) {
-      const boundary = rawWritten.indexOf(`\n\n${segment}`)
+    } else {
+      const needle = segment.startsWith('\n') ? segment : `\n${segment}`
+      const boundary = rawWritten.indexOf(needle, cursor)
       if (boundary >= 0) {
-        cursor = boundary + 2 + segment.length
+        cursor = boundary + needle.length
         matched = true
       }
     }

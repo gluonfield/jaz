@@ -30,6 +30,10 @@ func NormalizeMessageContexts(contexts []MessageContext) []MessageContext {
 	return messagepayload.NormalizeMessageContexts(contexts)
 }
 
+func VoiceDelegationKey(contexts []MessageContext) string {
+	return messagepayload.VoiceDelegationKey(contexts)
+}
+
 func HasMessageContent(message string, contexts []MessageContext, attachments []Attachment) bool {
 	return messagepayload.HasMessageContent(message, contexts, attachments)
 }

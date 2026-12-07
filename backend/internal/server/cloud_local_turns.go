@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -15,6 +16,7 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/acp"
 	"github.com/gluonfield/jaz/backend/internal/cloudlocal"
 	"github.com/gluonfield/jaz/backend/internal/cloudsync"
+	"github.com/gluonfield/jaz/backend/internal/httpapi/agentsessions"
 	cloudapi "github.com/gluonfield/jaz/backend/internal/httpapi/cloud"
 	sessionsapi "github.com/gluonfield/jaz/backend/internal/httpapi/sessions"
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
@@ -203,6 +205,7 @@ func canonicalCloudID(data json.RawMessage) (string, error) {
 func (s *Server) trySubmitModeBTurn(w http.ResponseWriter, r *http.Request, workspace, cloudThreadID string, raw json.RawMessage) bool {
 	var req struct {
 		cloudsync.StartLocalTurnRequest
+		Message        string `json:"message"`
 		ExecutionMode  string `json:"execution_mode"`
 		ModelProfileID string `json:"model_profile_id"`
 		MachineID      string `json:"machine_id"`
@@ -240,8 +243,8 @@ func (s *Server) trySubmitModeBTurn(w http.ResponseWriter, r *http.Request, work
 		return true
 	}
 	req.ExecutorTarget = firstNonEmpty(req.ExecutorTarget, req.MachineID)
-	req.ClientRequestID = strings.TrimSpace(req.ClientRequestID)
-	req.Text = strings.TrimSpace(req.Text)
+	req.ClientRequestID = cmp.Or(strings.TrimSpace(req.ClientRequestID), storage.VoiceDelegationKey(req.Contexts))
+	req.Text = cmp.Or(strings.TrimSpace(req.Text), strings.TrimSpace(req.Message))
 	if req.Text == "" && !req.CloudLocalPrompt.HasMedia() {
 		writeError(w, http.StatusBadRequest, fmt.Errorf("text, images, or uploads are required"))
 		return true
@@ -253,17 +256,21 @@ func (s *Server) trySubmitModeBTurn(w http.ResponseWriter, r *http.Request, work
 		}
 	}
 	active, running := s.activeLocalTurns.Load(cloudLocalKey(workspace, cloudThreadID))
-	if r.Pattern == "POST /v1/threads/{id}/steer" {
-		req.Mode = strings.ToLower(strings.TrimSpace(req.Mode))
-		switch req.Mode {
-		case "", "steer", "queue", "interrupt":
-		default:
-			writeError(w, http.StatusBadRequest, fmt.Errorf("mode must be steer, queue, or interrupt"))
+	isVoiceInput := r.Pattern == "POST /v1/threads/{id}/agent/input"
+	if r.Pattern == "POST /v1/threads/{id}/steer" || isVoiceInput {
+		mode, err := agentsessions.ParseTurnMode(req.Mode)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, err)
 			return true
 		}
+		req.Mode = mode
 		if running && (req.Mode == "" || req.Mode == "steer") {
 			if _, err := s.ACP.Steer(r.Context(), acp.SteerRequest{Session: runner.ID, Message: req.Text, Contexts: req.Contexts, PlanRequested: req.PlanRequested, FromUser: true}); err != nil {
-				writeError(w, http.StatusConflict, err)
+				if isVoiceInput {
+					agentsessions.WriteInputError(w, err)
+				} else {
+					writeError(w, http.StatusConflict, err)
+				}
 			} else {
 				writeJSON(w, http.StatusAccepted, map[string]any{"mode": "steer", "action": "steered", "queued": false})
 			}

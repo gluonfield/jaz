@@ -615,10 +615,12 @@ describe('voice consumes the existing agent event stream', () => {
 
   test('reconciles multi-run Cloud turns flushed into messages without duplicating already-spoken runs', async () => {
     for (const scenario of [
-      { name: 'partial second run', emitted: ['Checking staging.', 'Fixed '], want: ['Checking staging.', 'Fixed ', 'the steer bug.'] },
-      { name: 'complete second run', emitted: ['Checking staging.', 'Fixed the steer bug.'], want: ['Checking staging.', 'Fixed the steer bug.'] },
-      { name: 'only first run streamed', emitted: ['Checking staging.'], want: ['Checking staging.', 'Fixed the steer bug.'] },
-      { name: 'no streamed chunks before completion', emitted: [], want: ['Checking staging.\n\nFixed the steer bug.'] },
+      { name: 'partial second run', written: 'Checking staging.\n\nFixed the steer bug.', emitted: ['Checking staging.', 'Fixed '], want: ['Checking staging.', 'Fixed ', 'the steer bug.'] },
+      { name: 'complete second run', written: 'Checking staging.\n\nFixed the steer bug.', emitted: ['Checking staging.', 'Fixed the steer bug.'], want: ['Checking staging.', 'Fixed the steer bug.'] },
+      { name: 'only first run streamed', written: 'Checking staging.\n\nFixed the steer bug.', emitted: ['Checking staging.'], want: ['Checking staging.', 'Fixed the steer bug.'] },
+      { name: 'no streamed chunks before completion', written: 'Checking staging.\n\nFixed the steer bug.', emitted: [], want: ['Checking staging.\n\nFixed the steer bug.'] },
+      { name: 'mid-turn join on single-newline separated run', written: 'Checking staging.\nFixed the steer bug.', emitted: ['Fixed '], want: ['Fixed ', 'the steer bug.'] },
+      { name: 'single-newline separated runs both streamed', written: 'Checking staging.\nFixed the steer bug.', emitted: ['Checking staging.\n', 'Fixed the steer bug.'], want: ['Checking staging.\n', 'Fixed the steer bug.'] },
     ]) {
       const f = fixture()
       const running = {
@@ -635,7 +637,7 @@ describe('voice consumes the existing agent event stream', () => {
         acp_state: 'idle',
         messages: [
           disk.messages[0],
-          { seq: 15, role: 'assistant', content: 'Checking staging.\n\nFixed the steer bug.', blocks: [], created_at: '2026-11-29T10:05:05Z' },
+          { seq: 15, role: 'assistant', content: scenario.written, blocks: [], created_at: '2026-11-29T10:05:05Z' },
         ],
         events: [
           { seq: 16, session_id: disk.session.id, type: 'acp', at: '2026-11-29T10:05:05Z', acp: { id: disk.session.id, state: 'idle' } },

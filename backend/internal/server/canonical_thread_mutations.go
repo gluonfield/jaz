@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/gluonfield/jaz/backend/internal/acp"
+	"github.com/gluonfield/jaz/backend/internal/httpapi/agentsessions"
 	sessionsapi "github.com/gluonfield/jaz/backend/internal/httpapi/sessions"
 	"github.com/gluonfield/jaz/backend/internal/sessionview"
 	"github.com/gluonfield/jaz/backend/internal/storage"
@@ -127,13 +128,12 @@ func (s *Server) steerCanonicalThread(w http.ResponseWriter, r *http.Request, se
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	req.Mode = strings.ToLower(strings.TrimSpace(req.Mode))
-	switch req.Mode {
-	case "", "steer", "interrupt", "queue":
-	default:
-		writeError(w, http.StatusBadRequest, fmt.Errorf("mode must be steer, queue, or interrupt"))
+	mode, err := agentsessions.ParseTurnMode(req.Mode)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
 		return
 	}
+	req.Mode = mode
 	req.Text = strings.TrimSpace(req.Text)
 	if req.Text == "" {
 		writeError(w, http.StatusBadRequest, fmt.Errorf("text is required"))
@@ -162,76 +162,25 @@ func (s *Server) steerCanonicalThread(w http.ResponseWriter, r *http.Request, se
 }
 
 func (s *Server) voiceAgentInput(w http.ResponseWriter, r *http.Request, session storage.Session) {
-	var body struct {
-		Message         string                   `json:"message"`
-		Text            string                   `json:"text"`
-		Mode            string                   `json:"mode"`
-		PlanRequested   bool                     `json:"plan_requested"`
-		ClientRequestID string                   `json:"client_request_id"`
-		Contexts        []storage.MessageContext `json:"contexts,omitempty"`
-	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 256<<10)).Decode(&body); err != nil {
+	req, err := agentsessions.DecodeInput(w, r)
+	if err != nil {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	text := cmp.Or(strings.TrimSpace(body.Message), strings.TrimSpace(body.Text))
-	if text == "" {
-		writeError(w, http.StatusBadRequest, fmt.Errorf("message is required"))
-		return
-	}
-	mode := strings.ToLower(strings.TrimSpace(body.Mode))
-	switch mode {
-	case "", "steer", "queue", "interrupt":
-	default:
-		writeError(w, http.StatusBadRequest, fmt.Errorf("mode must be steer, queue, or interrupt"))
-		return
-	}
-	if mode == "queue" {
-		reqID := cmp.Or(strings.TrimSpace(body.ClientRequestID), voiceDelegationKey(body.Contexts))
+	if req.Mode == "queue" {
 		s.admitCanonicalPrompt(w, session, canonicalTurnRequest{
 			ThreadPrompt: sessionsapi.ThreadPrompt{
-				Text:          text,
-				Contexts:      body.Contexts,
-				PlanRequested: body.PlanRequested,
+				Text:          req.Text,
+				Contexts:      req.Contexts,
+				PlanRequested: req.PlanRequested,
 			},
-			ClientRequestID: reqID,
+			ClientRequestID: cmp.Or(req.ClientRequestID, storage.VoiceDelegationKey(req.Contexts)),
 		})
 		return
 	}
-	if s.ACP == nil {
-		writeError(w, http.StatusNotImplemented, errors.New("This agent cannot accept live follow-ups while it is working."))
-		return
-	}
-	input := acp.SteerRequest{
-		Session:       session.ID,
-		Message:       text,
-		Contexts:      body.Contexts,
-		PlanRequested: body.PlanRequested,
-		FromUser:      true,
-	}
-	var err error
-	if mode == "interrupt" {
-		_, err = s.ACP.Interrupt(r.Context(), input)
-	} else {
-		_, err = s.ACP.Input(r.Context(), input)
-	}
-	if err != nil {
-		status := http.StatusConflict
-		if errors.Is(err, acp.ErrSteeringUnsupported) {
-			status = http.StatusNotImplemented
-			err = errors.New("This agent cannot accept live follow-ups while it is working.")
-		}
-		writeError(w, status, err)
+	if err := agentsessions.DispatchInput(r.Context(), s.ACP, session.ID, req); err != nil {
+		agentsessions.WriteInputError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, struct{}{})
-}
-
-func voiceDelegationKey(contexts []storage.MessageContext) string {
-	for _, item := range storage.NormalizeMessageContexts(contexts) {
-		if item.Type == storage.ContextTypeVoice && item.ID != "" && item.RequestID != "" {
-			return "voice:" + item.ID + ":" + item.RequestID
-		}
-	}
-	return ""
 }

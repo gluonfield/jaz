@@ -105,6 +105,16 @@ func (s *Server) forwardCanonicalThread(w http.ResponseWriter, r *http.Request, 
 		if s.serveModeBQueue(w, r, workspace) {
 			return true
 		}
+	case "POST /v1/threads/{id}/agent/input":
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 256<<10))
+		if err != nil {
+			writeError(w, http.StatusBadRequest, err)
+			return true
+		}
+		if s.trySubmitModeBTurn(w, r, workspace, r.PathValue("id"), body) {
+			return true
+		}
+		r.Body = io.NopCloser(bytes.NewReader(body))
 	case "POST /v1/threads/{id}/steer":
 		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))
 		if err != nil {

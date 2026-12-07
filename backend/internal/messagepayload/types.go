@@ -101,6 +101,15 @@ func NormalizeMessageContexts(contexts []MessageContext) []MessageContext {
 	return out
 }
 
+func VoiceDelegationKey(contexts []MessageContext) string {
+	for _, item := range NormalizeMessageContexts(contexts) {
+		if item.Type == ContextTypeVoice && item.ID != "" && item.RequestID != "" {
+			return "voice:" + item.ID + ":" + item.RequestID
+		}
+	}
+	return ""
+}
+
 func NormalizeBrowserAnnotation(annotation *BrowserAnnotation) *BrowserAnnotation {
 	if annotation == nil {
 		return nil

@@ -80,12 +80,12 @@ func (r *runtimeStub) Interrupt(_ context.Context, request acp.SendRequest) (acp
 
 func TestInputValidatesModesAndForwardsInterruptAndPlanRequested(t *testing.T) {
 	for _, tc := range []struct {
-		name      string
-		body      string
-		status    int
-		wantText  string
-		wantPlan  bool
-		wantInt   bool
+		name     string
+		body     string
+		status   int
+		wantText string
+		wantPlan bool
+		wantInt  bool
 	}{
 		{"text fallback", `{"text":"Check status"}`, http.StatusOK, "Check status", false, false},
 		{"explicit interrupt with plan", `{"message":"Replan now","mode":"interrupt","plan_requested":true}`, http.StatusOK, "Replan now", true, true},
