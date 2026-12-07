@@ -57,6 +57,7 @@ const (
 	BlockTypeText              = "text"
 	BlockTypeVoiceContext      = "voice_context"
 	BlockTypeQuestionAnswer    = "question_answer"
+	BlockTypeClientRequest     = "client_request"
 	BlockTypeReasoning         = "reasoning"
 	BlockTypeTool              = "tool"
 	BlockTypeAttachment        = "attachment"

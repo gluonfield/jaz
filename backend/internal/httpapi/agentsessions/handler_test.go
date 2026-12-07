@@ -19,6 +19,7 @@ type runtimeStub struct {
 	deferred           bool
 	planRequested      bool
 	interrupted        bool
+	clientRequestID    string
 }
 
 func (r *runtimeStub) SetDeferredMCPTools(_ context.Context, session string, deferred bool) error {
@@ -67,6 +68,7 @@ func (r *runtimeStub) Input(_ context.Context, request acp.SteerRequest) (acp.Jo
 	r.session, r.value = request.Session, request.Message
 	r.contexts = request.Contexts
 	r.planRequested = request.PlanRequested
+	r.clientRequestID = request.ClientRequestID
 	return acp.Job{}, r.err
 }
 
@@ -74,23 +76,25 @@ func (r *runtimeStub) Interrupt(_ context.Context, request acp.SendRequest) (acp
 	r.session, r.value = request.Session, request.Message
 	r.contexts = request.Contexts
 	r.planRequested = request.PlanRequested
+	r.clientRequestID = request.ClientRequestID
 	r.interrupted = true
 	return acp.Job{}, r.err
 }
 
 func TestInputValidatesModesAndForwardsInterruptAndPlanRequested(t *testing.T) {
 	for _, tc := range []struct {
-		name     string
-		body     string
-		status   int
-		wantText string
-		wantPlan bool
-		wantInt  bool
+		name      string
+		body      string
+		status    int
+		wantText  string
+		wantPlan  bool
+		wantInt   bool
+		wantReqID string
 	}{
-		{"text fallback", `{"text":"Check status"}`, http.StatusOK, "Check status", false, false},
-		{"explicit interrupt with plan", `{"message":"Replan now","mode":"interrupt","plan_requested":true}`, http.StatusOK, "Replan now", true, true},
-		{"invalid mode", `{"message":"Check status","mode":"bogus"}`, http.StatusBadRequest, "", false, false},
-		{"queue unsupported on legacy session route", `{"message":"Later","mode":"queue"}`, http.StatusNotImplemented, "", false, false},
+		{"text fallback", `{"text":"Check status","client_request_id":"req-text"}`, http.StatusOK, "Check status", false, false, "req-text"},
+		{"explicit interrupt with plan", `{"message":"Replan now","mode":"interrupt","plan_requested":true,"client_request_id":"req-int"}`, http.StatusOK, "Replan now", true, true, "req-int"},
+		{"invalid mode", `{"message":"Check status","mode":"bogus"}`, http.StatusBadRequest, "", false, false, ""},
+		{"queue unsupported on legacy session route", `{"message":"Later","mode":"queue"}`, http.StatusNotImplemented, "", false, false, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			runtime := &runtimeStub{}
@@ -101,7 +105,7 @@ func TestInputValidatesModesAndForwardsInterruptAndPlanRequested(t *testing.T) {
 			if response.Code != tc.status {
 				t.Fatalf("status = %d (%s), want %d", response.Code, response.Body.String(), tc.status)
 			}
-			if runtime.value != tc.wantText || runtime.planRequested != tc.wantPlan || runtime.interrupted != tc.wantInt {
+			if runtime.value != tc.wantText || runtime.planRequested != tc.wantPlan || runtime.interrupted != tc.wantInt || runtime.clientRequestID != tc.wantReqID {
 				t.Fatalf("runtime = %+v", runtime)
 			}
 		})

@@ -1,7 +1,7 @@
 import type { SessionEvent, SessionMessages } from '@/lib/api/types'
 import { coalesceSessionEvents, mergeSessionEvent } from '@/lib/sessionEvents'
 import { historyReplayCursor } from '@/lib/sessionHistory'
-import { taskFinished, voiceAgentRunning, voiceReplyChunks, voiceTaskActivity, voiceTaskUpdate, type VoiceTask } from '@/lib/voice/delegation'
+import { taskFinished, voiceAgentRunning, voiceReplyChunks, voiceTaskActivity, voiceTaskTerminalSeq, voiceTaskUpdate, type VoiceTask } from '@/lib/voice/delegation'
 import { voiceQuestion } from '@/lib/voice/question'
 import { voiceChatContext, voiceReplies, voiceThreadEvents, voiceToolContext } from '@/lib/voice/transcript'
 import type { VoiceWorkActivity } from '@shared/voice'
@@ -134,7 +134,7 @@ export class VoiceTaskStream {
         this.liveEvents = this.liveEvents.filter((event) => (event.seq ?? 0) > cursor)
         for (const event of this.liveEvents) this.apply(snapshot, event)
         this.snapshot = snapshot
-        this.deliver(following.filter((task) => this.tasks.includes(task)), true)
+        this.deliver(following.filter((task) => this.tasks.includes(task)), cursor)
       } catch (error) {
         if (!this.stopped) {
           this.publish(`Couldn't follow agent work: ${(error as Error).message}`)
@@ -163,12 +163,13 @@ export class VoiceTaskStream {
     return true
   }
 
-  private deliver(tasks: VoiceTask[], fromSnapshot = false) {
+  private deliver(tasks: VoiceTask[], fetchedCursor = -1) {
     if (tasks.length && this.outputTimer) {
       clearTimeout(this.outputTimer)
       this.outputTimer = undefined
     }
     const snapshot = this.snapshot!
+    const snapshotCoversTerminal = (task: VoiceTask) => fetchedCursor >= 0 && fetchedCursor >= voiceTaskTerminalSeq(task, snapshot)
     const tools = voiceToolContext(snapshot)
     if (tools !== this.lastTools) {
       this.append(tools, false)
@@ -185,7 +186,7 @@ export class VoiceTaskStream {
         this.append(chunk.text, true, task.delegationId, chunk.seq)
       }
       const hasOutput = Boolean(task.output?.size)
-      const deferEmptyCompletion = !fromSnapshot && update.state === 'completed' && !hasOutput && snapshot.session.source_type !== 'bot'
+      const deferEmptyCompletion = !snapshotCoversTerminal(task) && update.state === 'completed' && !hasOutput && snapshot.session.source_type !== 'bot'
       const progress = `${update.state}:${update.text}`
       if (!deferEmptyCompletion && progress !== task.progress) {
         task.progress = progress
@@ -206,7 +207,7 @@ export class VoiceTaskStream {
         deliveredLateReply = true
         this.append(chunk.text, true, this.completedTask.delegationId, chunk.seq)
       }
-      if (fromSnapshot && !this.completedTask.output?.size) {
+      if (snapshotCoversTerminal(this.completedTask) && !this.completedTask.output?.size) {
         const update = voiceTaskUpdate(this.completedTask, snapshot)
         const progress = `${update.state}:${update.text}`
         if (update.state === 'completed' && progress !== this.completedTask.progress) {

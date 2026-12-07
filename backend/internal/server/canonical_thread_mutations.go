@@ -170,7 +170,7 @@ func (s *Server) voiceAgentInput(w http.ResponseWriter, r *http.Request, session
 	}
 	voiceKey := storage.VoiceDelegationKey(req.Contexts)
 	reqID := cmp.Or(req.ClientRequestID, voiceKey)
-	if replayed, err := s.replayLocalVoiceReceipt(w, session, req.Mode, reqID, voiceKey, req.Contexts); err != nil {
+	if replayed, err := s.replayLocalVoiceReceipt(w, session, req.Mode, req.ClientRequestID, reqID, voiceKey, req.Contexts); err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	} else if replayed {
@@ -197,10 +197,10 @@ func (s *Server) voiceAgentInput(w http.ResponseWriter, r *http.Request, session
 func (s *Server) replayLocalVoiceReceipt(
 	w http.ResponseWriter,
 	session storage.Session,
-	mode, reqID, voiceKey string,
+	mode, explicitReqID, reqID, voiceKey string,
 	contexts []storage.MessageContext,
 ) (bool, error) {
-	if hasMsg, err := storage.HasVoiceMessageReceipt(s.Store, session.ID, contexts); err != nil || hasMsg {
+	if hasMsg, err := storage.HasInputMessageReceipt(s.Store, session.ID, explicitReqID, contexts); err != nil || hasMsg {
 		if err != nil {
 			return false, err
 		}

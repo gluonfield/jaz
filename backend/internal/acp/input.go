@@ -48,11 +48,14 @@ func (m *Manager) inputOutcome(ctx context.Context, req SendRequest, behavior in
 	if req.questionAnswer == "" {
 		defer m.inputLocks.Lock(session.ID)()
 	}
-	receipt := inputReceipt(req)
-	if receipt.Type != "" {
-		if voiceKey := storage.VoiceDelegationKey(req.Contexts); voiceKey != "" {
-			if queueStore, ok := m.store.(storage.ThreadTurnQueue); ok {
-				if _, found, err := queueStore.LoadTurnReceipt(session.ID, voiceKey); err != nil {
+	receipts := inputReceipts(req)
+	if len(receipts) > 0 {
+		if queueStore, ok := m.store.(storage.ThreadTurnQueue); ok {
+			for _, key := range []string{req.ClientRequestID, storage.VoiceDelegationKey(req.Contexts)} {
+				if key == "" {
+					continue
+				}
+				if _, found, err := queueStore.LoadTurnReceipt(session.ID, key); err != nil {
 					return Job{}, "", err
 				} else if found {
 					status, statusErr := m.Status(session.ID)
@@ -69,12 +72,17 @@ func (m *Manager) inputOutcome(ctx context.Context, req SendRequest, behavior in
 			return Job{}, "", err
 		}
 		for _, record := range records {
+			if record.Role != "user" {
+				continue
+			}
 			for _, block := range record.Blocks {
-				if record.Role == "user" && block.Type == receipt.Type && block.ID == receipt.ID && block.RequestID == receipt.RequestID {
-					// Persistence acknowledges admission, even when a crash left
-					// provider dispatch uncertain. A retry must not dispatch again.
-					status, statusErr := m.Status(session.ID)
-					return status, turnrunner.DispositionStarted, statusErr
+				for _, receipt := range receipts {
+					if block.Type == receipt.Type && block.ID == receipt.ID && block.RequestID == receipt.RequestID {
+						// Persistence acknowledges admission, even when a crash left
+						// provider dispatch uncertain. A retry must not dispatch again.
+						status, statusErr := m.Status(session.ID)
+						return status, turnrunner.DispositionStarted, statusErr
+					}
 				}
 			}
 		}
@@ -135,16 +143,21 @@ func (m *Manager) inputOutcome(ctx context.Context, req SendRequest, behavior in
 	}
 }
 
-func inputReceipt(req SendRequest) storage.Block {
+func inputReceipts(req SendRequest) []storage.Block {
+	var receipts []storage.Block
 	if req.questionAnswer != "" {
-		return storage.Block{Type: storage.BlockTypeQuestionAnswer, RequestID: req.questionAnswer}
+		receipts = append(receipts, storage.Block{Type: storage.BlockTypeQuestionAnswer, RequestID: req.questionAnswer})
+	}
+	if req.ClientRequestID != "" {
+		receipts = append(receipts, storage.Block{Type: storage.BlockTypeClientRequest, RequestID: req.ClientRequestID})
 	}
 	for _, context := range storage.NormalizeMessageContexts(req.Contexts) {
 		if context.Type == storage.ContextTypeVoice && context.ID != "" && context.RequestID != "" {
-			return storage.Block{Type: storage.BlockTypeVoiceContext, ID: context.ID, RequestID: context.RequestID}
+			receipts = append(receipts, storage.Block{Type: storage.BlockTypeVoiceContext, ID: context.ID, RequestID: context.RequestID})
+			break
 		}
 	}
-	return storage.Block{}
+	return receipts
 }
 
 func (m *Manager) waitPromptSent(ctx context.Context, session string) error {

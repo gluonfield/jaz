@@ -17,6 +17,7 @@ func TestMarshalBlocksAcceptsEveryKnownBlockType(t *testing.T) {
 		storage.BlockTypeQuote:          {Type: storage.BlockTypeQuote, Text: "selected"},
 		storage.BlockTypeVoiceContext:   {Type: storage.BlockTypeVoiceContext, ID: "call", RequestID: "handoff"},
 		storage.BlockTypeQuestionAnswer: {Type: storage.BlockTypeQuestionAnswer, RequestID: "question"},
+		storage.BlockTypeClientRequest:  {Type: storage.BlockTypeClientRequest, RequestID: "client-req"},
 		storage.BlockTypeBrowserAnnotation: {
 			Type:      storage.BlockTypeBrowserAnnotation,
 			InputJSON: `{"url":"http://127.0.0.1:3000","target":"headline","comment":"tighten copy"}`,

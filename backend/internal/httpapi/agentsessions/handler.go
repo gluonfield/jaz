@@ -81,11 +81,12 @@ func DispatchInput(ctx context.Context, runtime InputRuntime, sessionID string, 
 		return acp.ErrSteeringUnsupported
 	}
 	input := acp.SteerRequest{
-		Session:       sessionID,
-		Message:       req.Text,
-		Contexts:      req.Contexts,
-		PlanRequested: req.PlanRequested,
-		FromUser:      true,
+		Session:         sessionID,
+		Message:         req.Text,
+		Contexts:        req.Contexts,
+		ClientRequestID: req.ClientRequestID,
+		PlanRequested:   req.PlanRequested,
+		FromUser:        true,
 	}
 	if req.Mode == "interrupt" {
 		_, err := runtime.Interrupt(ctx, input)

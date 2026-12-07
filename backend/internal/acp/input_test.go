@@ -309,4 +309,40 @@ func TestManagerInputPreservesRunningPlanModeTurnAndInterruptReplacesIt(t *testi
 	if err != nil || status.Modes.CurrentModeID != "plan" {
 		t.Fatalf("interrupted turn lost plan mode: %+v, %v", status.Modes, err)
 	}
+
+	// Interrupt carrying only ClientRequestID (no voice context) is idempotent on retry
+	// and never cancels its own running replacement turn.
+	if _, err := jaz.manager.Send(jaz.ctx, acp.SendRequest{
+		Session: thread.ID, Message: "Work before client_request_id interrupt: block until cancelled", Completion: acp.CompletionAsync, FromUser: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	waitForBlockingTool(t, jaz.ctx, jaz.manager, thread.ID)
+	interruptReq := acp.SendRequest{
+		Session:         thread.ID,
+		Message:         "Replacement turn: block until cancelled",
+		ClientRequestID: "client-only-interrupt-1",
+		FromUser:        true,
+	}
+	if _, err := jaz.manager.Interrupt(jaz.ctx, interruptReq); err != nil {
+		t.Fatalf("client_request_id interrupt failed: %v", err)
+	}
+	waitForBlockingTool(t, jaz.ctx, jaz.manager, thread.ID)
+	rawBeforeRetry, err := os.ReadFile(filepath.Join(root, "requests.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cancelsBeforeRetry := strings.Count(string(rawBeforeRetry), `"method":"session/cancel"`)
+	if _, err := jaz.manager.Interrupt(jaz.ctx, interruptReq); err != nil {
+		t.Fatalf("client_request_id interrupt retry failed: %v", err)
+	}
+	rawAfterRetry, err := os.ReadFile(filepath.Join(root, "requests.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Count(string(rawAfterRetry), `"method":"session/cancel"`); got != cancelsBeforeRetry {
+		t.Fatalf("retried client_request_id interrupt cancelled its own replacement turn: cancels %d -> %d", cancelsBeforeRetry, got)
+	}
+	_, _ = jaz.manager.Cancel(jaz.ctx, thread.ID)
+	jaz.idle(thread.ID)
 }

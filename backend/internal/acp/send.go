@@ -273,7 +273,10 @@ func (m *Manager) sendOnce(ctx context.Context, req SendRequest, opts sendOption
 	if opts.transcript == sendTranscriptUserMessage {
 		message := storage.UserMessageRecord(req.Message, contexts, req.Attachments)
 		if req.questionAnswer != "" {
-			message.Blocks = append(message.Blocks, inputReceipt(req))
+			message.Blocks = append(message.Blocks, storage.Block{Type: storage.BlockTypeQuestionAnswer, RequestID: req.questionAnswer})
+		}
+		if req.ClientRequestID != "" {
+			message.Blocks = append(message.Blocks, storage.Block{Type: storage.BlockTypeClientRequest, RequestID: req.ClientRequestID})
 		}
 		message.FromUser = req.FromUser
 		messages = append(messages, message)
@@ -445,7 +448,10 @@ func (m *Manager) reserveSteer(job *jobState, req SteerRequest, contexts []stora
 	if req.transcript == sendTranscriptUserMessage {
 		message := storage.UserMessageRecord(req.Message, contexts, req.Attachments)
 		if req.questionAnswer != "" {
-			message.Blocks = append(message.Blocks, inputReceipt(req))
+			message.Blocks = append(message.Blocks, storage.Block{Type: storage.BlockTypeQuestionAnswer, RequestID: req.questionAnswer})
+		}
+		if req.ClientRequestID != "" {
+			message.Blocks = append(message.Blocks, storage.Block{Type: storage.BlockTypeClientRequest, RequestID: req.ClientRequestID})
 		}
 		message.FromUser = req.FromUser
 		messages = append(messages, message)

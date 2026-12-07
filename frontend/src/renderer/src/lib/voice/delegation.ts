@@ -33,6 +33,16 @@ export function voiceTaskActivity(task: VoiceTask, snapshot: SessionMessages): V
   return latest?.type === 'acp_thought' ? 'thinking' : 'working'
 }
 
+export function voiceTaskTerminalSeq(task: VoiceTask, snapshot: SessionMessages): number {
+  if (!task.user) {
+    return 0
+  }
+  const terminal = voiceTaskWindow(task.user, snapshot).events.findLast((event) =>
+    event.acp && ['idle', 'failed', 'cancelled'].includes(event.acp.state ?? ''),
+  )
+  return terminal?.seq ?? 0
+}
+
 function lastAssistantMessage(after: ChatMessage[], nextUser?: ChatMessage): ChatMessage | undefined {
   return after.findLast((message) => message.role === 'assistant' && (!nextUser || message.seq < nextUser.seq))
 }
@@ -53,25 +63,30 @@ function reconcileWrittenTail(rawWritten: string, delivered: Iterable<string>): 
     if (segment === rawWritten || segment.trim() === trimmedWritten || segment.endsWith(rawWritten)) {
       return ''
     }
-    let start = cursor
-    if (cursor > 0) {
-      while (start < rawWritten.length && (rawWritten[start] === '\n' || rawWritten[start] === '\r')) {
-        start += 1
-      }
-    }
-    if (rawWritten.startsWith(segment, start)) {
-      cursor = start + segment.length
+    if (rawWritten.startsWith(segment, cursor)) {
+      cursor += segment.length
       matched = true
     } else {
-      const needle = segment.startsWith('\n') ? segment : `\n${segment}`
-      const boundary = rawWritten.indexOf(needle, cursor)
-      if (boundary >= 0) {
-        const gap = rawWritten.slice(cursor, boundary).replace(/^[\r\n]+|[\r\n]+$/g, '')
-        if (gap.trim()) {
-          unheard.push(gap)
+      let start = cursor
+      if (cursor > 0) {
+        while (start < rawWritten.length && (rawWritten[start] === '\n' || rawWritten[start] === '\r')) {
+          start += 1
         }
-        cursor = boundary + needle.length
+      }
+      if (start > cursor && rawWritten.startsWith(segment, start)) {
+        cursor = start + segment.length
         matched = true
+      } else {
+        const needle = segment[0] === '\n' || segment[0] === '\r' ? segment : `\n${segment}`
+        const boundary = rawWritten.indexOf(needle, cursor)
+        if (boundary >= 0) {
+          const gap = rawWritten.slice(cursor, boundary).replace(/^[\r\n]+|[\r\n]+$/g, '')
+          if (gap.trim()) {
+            unheard.push(gap)
+          }
+          cursor = boundary + needle.length
+          matched = true
+        }
       }
     }
   }

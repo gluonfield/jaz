@@ -181,16 +181,17 @@ type SpawnRequest struct {
 }
 
 type SendRequest struct {
-	QueuedSteer    *storage.QueuedMessage
-	questionAnswer string
-	Session        string
-	Message        string
-	Contexts       []storage.MessageContext
-	Attachments    []storage.Attachment
-	Completion     CompletionMode
-	PlanRequested  bool
-	GoalRequested  bool
-	ParentVisible  bool
+	QueuedSteer     *storage.QueuedMessage
+	questionAnswer  string
+	ClientRequestID string
+	Session         string
+	Message         string
+	Contexts        []storage.MessageContext
+	Attachments     []storage.Attachment
+	Completion      CompletionMode
+	PlanRequested   bool
+	GoalRequested   bool
+	ParentVisible   bool
 	// FromUser is set only at a human input boundary.
 	FromUser bool
 	// From is the thread whose agent sent Message, when known.

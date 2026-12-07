@@ -243,7 +243,9 @@ func (s *Server) trySubmitModeBTurn(w http.ResponseWriter, r *http.Request, work
 		return true
 	}
 	req.ExecutorTarget = firstNonEmpty(req.ExecutorTarget, req.MachineID)
-	req.ClientRequestID = cmp.Or(strings.TrimSpace(req.ClientRequestID), storage.VoiceDelegationKey(req.Contexts))
+	explicitReqID := strings.TrimSpace(req.ClientRequestID)
+	voiceKey := storage.VoiceDelegationKey(req.Contexts)
+	req.ClientRequestID = cmp.Or(explicitReqID, voiceKey)
 	req.Text = cmp.Or(strings.TrimSpace(req.Text), strings.TrimSpace(req.Message))
 	if req.Text == "" && !req.CloudLocalPrompt.HasMedia() {
 		writeError(w, http.StatusBadRequest, fmt.Errorf("text, images, or uploads are required"))
@@ -276,8 +278,29 @@ func (s *Server) trySubmitModeBTurn(w http.ResponseWriter, r *http.Request, work
 		writeError(w, http.StatusInternalServerError, err)
 		return true
 	}
-	replayingActive := running && req.ClientRequestID != "" && req.ClientRequestID == active.(*activeCloudLocalTurn).requestID
-	hasVoiceMsg, err := storage.HasVoiceMessageReceipt(s.Store, runner.ID, req.Contexts)
+	if !hadReceipt && voiceKey != "" && voiceKey != req.ClientRequestID {
+		_, hadReceipt, err = store.LoadTurnReceipt(runner.ID, voiceKey)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, err)
+			return true
+		}
+		if hadReceipt {
+			req.ClientRequestID = voiceKey
+		}
+	}
+	replayingActive := false
+	if running {
+		activeReqID := active.(*activeCloudLocalTurn).requestID
+		if activeReqID != "" {
+			if activeReqID == req.ClientRequestID {
+				replayingActive = true
+			} else if voiceKey != "" && activeReqID == voiceKey {
+				replayingActive = true
+				req.ClientRequestID = voiceKey
+			}
+		}
+	}
+	hasVoiceMsg, err := storage.HasInputMessageReceipt(s.Store, runner.ID, explicitReqID, req.Contexts)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return true

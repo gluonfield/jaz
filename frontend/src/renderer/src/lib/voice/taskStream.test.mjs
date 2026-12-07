@@ -624,6 +624,7 @@ describe('voice consumes the existing agent event stream', () => {
       { name: 'mid-turn join preserves unheard earlier run on single newline', written: 'Checking staging.\nFixed the steer bug.', emitted: ['Fixed '], want: ['Fixed ', 'Checking staging.\n\nthe steer bug.'] },
       { name: 'skipped middle run is preserved when later run streamed', written: 'Run 1.\n\nRun 2.\n\nRun 3.', emitted: ['Run 1.', 'Run 3.'], want: ['Run 1.', 'Run 3.', 'Run 2.'] },
       { name: 'single-newline separated runs both streamed', written: 'Checking staging.\nFixed the steer bug.', emitted: ['Checking staging.\n', 'Fixed the steer bug.'], want: ['Checking staging.\n', 'Fixed the steer bug.'] },
+      { name: 'CRLF-leading second run matches at cursor without repetition', written: 'Checked.\n\r\nFixed it.', emitted: ['Checked.\n', '\r\nFixed '], want: ['Checked.\n', '\r\nFixed ', 'it.'] },
     ]) {
       const f = fixture()
       const running = {
@@ -760,6 +761,61 @@ describe('voice consumes the existing agent event stream', () => {
     f.setRead(async () => structuredClone(completed))
     f.emit({ seq: 15, session_id: disk.session.id, type: 'acp', at: '2026-11-29T10:05:05Z', acp: { id: disk.session.id, state: 'idle' } })
     await tick()
+    expect(f.sent.filter((item) => item.speak).map((item) => item.text)).toEqual(['Fixed the steer bug.'])
+    f.stream.stop()
+  })
+
+  test('in-flight stale pre-idle read cannot speak empty-completion fallback before post-idle snapshot arrives', async () => {
+    const f = fixture()
+    const running = {
+      ...structuredClone(disk),
+      session: { ...disk.session, status: 'running', source_type: '' },
+      acp_state: 'running',
+      messages: [disk.messages[0]],
+      events: [],
+      latest_event_seq: 10,
+      replay_cursor: 10,
+    }
+    const completed = {
+      ...structuredClone(disk),
+      session: { ...disk.session, status: 'idle', source_type: '' },
+      acp_state: 'idle',
+      messages: [
+        disk.messages[0],
+        { seq: 14, role: 'assistant', content: 'Fixed the steer bug.', blocks: [], created_at: '2026-11-29T10:05:05Z' },
+      ],
+      events: [
+        { seq: 15, session_id: disk.session.id, type: 'acp', at: '2026-11-29T10:05:05Z', acp: { id: disk.session.id, state: 'idle' } },
+      ],
+      latest_event_seq: 15,
+      replay_cursor: 15,
+    }
+    f.setRead(async () => structuredClone(running))
+    await f.stream.context()
+    f.stream.start()
+    f.stream.follow(f.task())
+    await f.stream.refresh()
+
+    const staleRead = deferred()
+    const freshRead = deferred()
+    let calls = 0
+    f.setRead(() => {
+      calls += 1
+      return calls === 1 ? staleRead.promise : freshRead.promise
+    })
+
+    // Kick off a pre-idle read, then deliver acp:idle (seq 15) while staleRead is still in flight.
+    const pendingRefresh = f.stream.refresh()
+    f.emit({ seq: 15, session_id: disk.session.id, type: 'acp', at: '2026-11-29T10:05:05Z', acp: { id: disk.session.id, state: 'idle' } })
+
+    // Resolving staleRead (cursor 10 < terminal seq 15) must NOT speak an empty-completion fallback.
+    staleRead.resolve(structuredClone(running))
+    await tick()
+    expect(f.sent.filter((item) => item.speak)).toEqual([])
+
+    // Once the post-idle snapshot (cursor 15) arrives, only the canonical written answer is spoken.
+    freshRead.resolve(structuredClone(completed))
+    await pendingRefresh
     expect(f.sent.filter((item) => item.speak).map((item) => item.text)).toEqual(['Fixed the steer bug.'])
     f.stream.stop()
   })

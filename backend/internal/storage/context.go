@@ -34,7 +34,7 @@ func VoiceDelegationKey(contexts []MessageContext) string {
 	return messagepayload.VoiceDelegationKey(contexts)
 }
 
-func HasVoiceMessageReceipt(store Store, sessionID string, contexts []MessageContext) (bool, error) {
+func HasInputMessageReceipt(store Store, sessionID, clientRequestID string, contexts []MessageContext) (bool, error) {
 	var voiceID, requestID string
 	for _, item := range NormalizeMessageContexts(contexts) {
 		if item.Type == ContextTypeVoice && item.ID != "" && item.RequestID != "" {
@@ -42,7 +42,8 @@ func HasVoiceMessageReceipt(store Store, sessionID string, contexts []MessageCon
 			break
 		}
 	}
-	if voiceID == "" {
+	clientRequestID = strings.TrimSpace(clientRequestID)
+	if voiceID == "" && clientRequestID == "" {
 		return false, nil
 	}
 	reader, ok := store.(MessageRecordReader)
@@ -58,7 +59,10 @@ func HasVoiceMessageReceipt(store Store, sessionID string, contexts []MessageCon
 			continue
 		}
 		for _, block := range record.Blocks {
-			if block.Type == BlockTypeVoiceContext && block.ID == voiceID && block.RequestID == requestID {
+			if voiceID != "" && block.Type == BlockTypeVoiceContext && block.ID == voiceID && block.RequestID == requestID {
+				return true, nil
+			}
+			if clientRequestID != "" && block.Type == BlockTypeClientRequest && block.RequestID == clientRequestID {
 				return true, nil
 			}
 		}
