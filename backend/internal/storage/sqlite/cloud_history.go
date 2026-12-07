@@ -23,6 +23,7 @@ func (s *Store) ListCloudHistoryPages(ctx context.Context, accountID, threadID s
 	return pages, nil
 }
 
+// The last delta may cross the byte threshold so a subsequent mirror read requests a new snapshot.
 func (s *Store) SaveCloudHistoryPage(ctx context.Context, accountID, threadID string, page storage.CloudHistoryPage) error {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()

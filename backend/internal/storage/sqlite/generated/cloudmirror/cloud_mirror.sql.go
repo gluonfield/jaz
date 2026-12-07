@@ -550,7 +550,7 @@ WHERE (?3 < 0 AND NOT EXISTS (
       AND history_revision = ?5 AND replay_cursor = ?3
   ) AND (
     SELECT count(*) < CAST(?7 AS INTEGER)
-       AND sum(length(p.body)) + length(?6) <= CAST(?8 AS INTEGER)
+       AND sum(length(p.body)) < CAST(?8 AS INTEGER)
     FROM cloud_history_pages p WHERE p.account_id = ?1 AND p.thread_id = ?2
   ))
 ON CONFLICT(account_id, thread_id, history_revision, replay_cursor) DO UPDATE SET

@@ -308,7 +308,7 @@ WHERE (sqlc.arg(after_seq) < 0 AND NOT EXISTS (
       AND history_revision = sqlc.arg(history_revision) AND replay_cursor = sqlc.arg(after_seq)
   ) AND (
     SELECT count(*) < CAST(sqlc.arg(max_pages) AS INTEGER)
-       AND sum(length(p.body)) + length(sqlc.arg(body)) <= CAST(sqlc.arg(max_bytes) AS INTEGER)
+       AND sum(length(p.body)) < CAST(sqlc.arg(max_bytes) AS INTEGER)
     FROM cloud_history_pages p WHERE p.account_id = sqlc.arg(account_id) AND p.thread_id = sqlc.arg(thread_id)
   ))
 ON CONFLICT(account_id, thread_id, history_revision, replay_cursor) DO UPDATE SET
