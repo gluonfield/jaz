@@ -1,6 +1,7 @@
 package protocol
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"sort"
@@ -87,7 +88,7 @@ func (a *Annotator) Annotate(event Event) Event {
 	a.index++
 	if isACPTextEvent(event) {
 		if event.ProjectionKey == "" {
-			if a.open.ProjectionKey != "" && canMergeACPTextEvent(a.open, a.open.Seq, event) {
+			if a.open.ProjectionKey != "" && canMergeACPTextEvent(a.open, event) {
 				event.ProjectionKey = a.open.ProjectionKey
 			} else {
 				event.ProjectionKey = textProjectionKey(event, index)
@@ -176,8 +177,9 @@ func textProjectionKey(event Event, sourceIndex int) string {
 	if event.ACP == nil || event.ACP.TextRunID == "" {
 		return ""
 	}
-	start := strconv.FormatInt(event.Seq, 10)
-	if event.Seq == 0 {
+	seq := cmp.Or(event.SourceSeq, event.Seq)
+	start := strconv.FormatInt(seq, 10)
+	if seq == 0 {
 		start = strconv.FormatInt(eventUnixNano(event.At), 10) + ":" + strconv.Itoa(sourceIndex+1)
 	}
 	return "acp_text:" + event.SessionID + ":" + event.ACP.ID + ":" + event.Type + ":" + event.ACP.TextRunID + ":" + start

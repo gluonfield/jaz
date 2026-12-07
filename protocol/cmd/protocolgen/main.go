@@ -42,10 +42,10 @@ func main() {
 	document["components"] = rawJSON(components)
 	formatted, err := json.MarshalIndent(document, "", "  ")
 	must(err)
-	write(schemaPath, append(formatted, '\n'), *check)
-
 	output, err := typeScript(schemas)
 	must(err)
+
+	write(schemaPath, append(formatted, '\n'), *check)
 	write(typesPath, output, *check)
 }
 

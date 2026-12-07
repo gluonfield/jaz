@@ -68,7 +68,7 @@ func CompactTextChunks(events []Event) []Event {
 	if len(events) == 0 {
 		return nil
 	}
-	items := compactACPTextRuns(dedupeBySeq(events))
+	items := compactACPTextRuns(events, 0)
 	out := make([]Event, 0, len(items))
 	for _, item := range items {
 		out = append(out, item.event)
@@ -84,45 +84,11 @@ func CompactTextChunks(events []Event) []Event {
 
 func CompactTextSegments(events []Event, maxBytes int) []TextChunkCompaction {
 	var segments []TextChunkCompaction
-	var open *compactedTextItem
-	openBytes := 0
-	flush := func() {
-		if open == nil {
-			return
+	for _, item := range compactACPTextRuns(events, maxBytes) {
+		if len(item.chunks) > 0 {
+			segments = append(segments, TextChunkCompaction{Event: item.event, DeleteSeqs: item.deleteSeqs})
 		}
-		if len(open.chunks) > 1 {
-			setACPText(&open.event, strings.Join(open.chunks, ""))
-		}
-		segments = append(segments, TextChunkCompaction{Event: open.event, DeleteSeqs: open.deleteSeqs})
-		open = nil
-		openBytes = 0
 	}
-	for _, event := range dedupeBySeq(events) {
-		if !isACPTextEvent(event) {
-			if open != nil && !keepsACPTextStreamOpen(open.event, event) {
-				flush()
-			}
-			continue
-		}
-		chunk := acpTextChunk(event)
-		if open != nil {
-			merged, ok := mergeACPTextEvent(open.event, open.lastSeq, event)
-			if ok && (maxBytes <= 0 || openBytes+len(chunk) <= maxBytes) {
-				if open.event.Seq != 0 && event.Seq != 0 {
-					open.deleteSeqs = append(open.deleteSeqs, open.event.Seq)
-				}
-				open.event = merged
-				open.lastSeq = event.Seq
-				open.chunks = append(open.chunks, chunk)
-				openBytes += len(chunk)
-				continue
-			}
-			flush()
-		}
-		open = &compactedTextItem{event: event, lastSeq: event.Seq, chunks: []string{chunk}}
-		openBytes = len(chunk)
-	}
-	flush()
 	return segments
 }
 
@@ -132,35 +98,35 @@ func NeedsStorageCompaction(event Event) bool {
 
 type compactedTextItem struct {
 	event      Event
-	index      int
-	lastSeq    int64
 	chunks     []string
 	deleteSeqs []int64
 }
 
-func compactACPTextRuns(events []Event) []compactedTextItem {
+func compactACPTextRuns(events []Event, maxBytes int) []compactedTextItem {
 	items := make([]compactedTextItem, 0, len(events))
 	openTextIndex := -1
-	for sourceIndex, event := range events {
+	openBytes := 0
+	for _, event := range dedupeBySeq(events) {
 		if isACPTextEvent(event) {
+			chunk := acpTextChunk(event)
 			if openTextIndex >= 0 {
 				last := &items[openTextIndex]
-				if merged, ok := mergeACPTextEvent(last.event, last.lastSeq, event); ok {
-					last.event = merged
-					last.chunks = append(last.chunks, acpTextChunk(event))
-					if event.Seq != 0 {
-						last.lastSeq = event.Seq
+				if (maxBytes <= 0 || openBytes+len(chunk) <= maxBytes) && canMergeACPTextEvent(last.event, event) {
+					if last.event.Seq != 0 && event.Seq != 0 {
+						last.deleteSeqs = append(last.deleteSeqs, last.event.Seq)
 					}
+					last.event = mergeACPTextEvent(last.event, event)
+					last.chunks = append(last.chunks, chunk)
+					openBytes += len(chunk)
 					continue
 				}
 			}
-			items = append(items, compactedTextItem{
-				event: event, index: sourceIndex, lastSeq: event.Seq, chunks: []string{acpTextChunk(event)},
-			})
+			items = append(items, compactedTextItem{event: event, chunks: []string{chunk}})
 			openTextIndex = len(items) - 1
+			openBytes = len(chunk)
 			continue
 		}
-		items = append(items, compactedTextItem{event: event, index: sourceIndex, lastSeq: event.Seq})
+		items = append(items, compactedTextItem{event: event})
 		if openTextIndex >= 0 && !keepsACPTextStreamOpen(items[openTextIndex].event, event) {
 			openTextIndex = -1
 		}
@@ -191,10 +157,7 @@ func setACPText(event *Event, text string) {
 	event.ACP = &acp
 }
 
-func mergeACPTextEvent(previous Event, previousSeq int64, next Event) (Event, bool) {
-	if !canMergeACPTextEvent(previous, previousSeq, next) {
-		return Event{}, false
-	}
+func mergeACPTextEvent(previous, next Event) Event {
 	merged := previous
 	if next.Seq != 0 {
 		merged.Seq = next.Seq
@@ -203,10 +166,10 @@ func mergeACPTextEvent(previous Event, previousSeq int64, next Event) (Event, bo
 		merged.At = next.At
 	}
 	merged.ACP = mergeAppendedACP(previous.ACP, next.ACP)
-	return merged, true
+	return merged
 }
 
-func canMergeACPTextEvent(previous Event, previousSeq int64, next Event) bool {
+func canMergeACPTextEvent(previous, next Event) bool {
 	if next.ProjectionOp == ProjectionReplace || !isProjectableACPTextEvent(previous) || !isProjectableACPTextEvent(next) || previous.Type != next.Type {
 		return false
 	}
@@ -219,7 +182,7 @@ func canMergeACPTextEvent(previous Event, previousSeq int64, next Event) bool {
 	if previous.ACP.TextRunID != next.ACP.TextRunID {
 		return false
 	}
-	return next.Seq == 0 || previousSeq == 0 || next.Seq > previousSeq
+	return next.Seq == 0 || previous.Seq == 0 || next.Seq > previous.Seq
 }
 
 func isACPTextEvent(event Event) bool {

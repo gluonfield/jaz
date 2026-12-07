@@ -400,6 +400,9 @@ func TestCanonicalHistoryAndResumeKeepProjectionKeyForUnannotatedRun(t *testing.
 		return
 	}
 
+	if err := store.AppendMessageRecords(session.ID, storage.Message{Role: "user", Content: "prompt"}); err != nil {
+		t.Fatal(err)
+	}
 	write("First ")
 	first := load("")
 	if len(first.Events) != 1 || first.Events[0].ProjectionKey == "" {
@@ -430,4 +433,13 @@ func TestCanonicalHistoryAndResumeKeepProjectionKeyForUnannotatedRun(t *testing.
 		t.Fatalf("resume stream = %d %s (%v)", response.Code, response.Body, err)
 	}
 	check(resumed)
+	result, err := store.CompactNextSessionEvents(t.Context())
+	if err != nil || result.Removed != 1 || !result.Complete {
+		t.Fatalf("compact run: %+v (%v)", result, err)
+	}
+	compacted := load("")
+	if len(compacted.Events) != 1 || compacted.Events[0].ProjectionKey != key ||
+		compacted.Events[0].Content != "First and second" || compacted.HistoryRevision <= first.HistoryRevision {
+		t.Fatalf("compacted history = %+v, want full text at key %q and advanced revision", compacted, key)
+	}
 }

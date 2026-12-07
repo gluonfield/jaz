@@ -37,4 +37,8 @@ jobs:
         working-directory: frontend
         run: |
           bun run typecheck
-          bun test +            src/renderer/src/lib/api/canonicalReplay.test.mjs +            src/renderer/src/lib/sessionEvents.test.mjs +            src/renderer/src/lib/sessionHistory.test.mjs +            src/renderer/src/lib/voice/taskStream.test.mjs
+          bun test \
+            src/renderer/src/lib/api/canonicalReplay.test.mjs \
+            src/renderer/src/lib/sessionEvents.test.mjs \
+            src/renderer/src/lib/sessionHistory.test.mjs \
+            src/renderer/src/lib/voice/taskStream.test.mjs
