@@ -344,7 +344,8 @@ func (s *Server) trySubmitModeBTurn(w http.ResponseWriter, r *http.Request, work
 		interrupt := !hadReceipt && running && req.Mode == "interrupt"
 		fingerprintPayload := message
 		fingerprintPayload.ClientRequestID = ""
-		accepted, err := s.admitCanonicalTurn(store, runner.ID, message, fingerprintPayload, nil, interrupt)
+		// Accept pre-upgrade receipts fingerprinted with ClientRequestID included.
+		accepted, err := s.admitCanonicalTurn(store, runner.ID, message, fingerprintPayload, nil, interrupt, message)
 		switch {
 		case errors.Is(err, errCloudLocalQueueFull):
 			writeError(w, http.StatusTooManyRequests, err)

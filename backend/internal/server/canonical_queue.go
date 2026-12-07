@@ -196,7 +196,20 @@ type acceptedTurn struct {
 	replayed bool
 }
 
-func (s *Server) admitCanonicalTurn(store storage.ThreadTurnQueue, id string, message storage.QueuedMessage, payload any, images []sessionsapi.InlineImage, first bool) (acceptedTurn, error) {
+func fingerprintJSON(payload any) (string, error) {
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		return "", err
+	}
+	hash := sha256.Sum256(raw)
+	return hex.EncodeToString(hash[:]), nil
+}
+
+func matchesFingerprint(stored, primary string, compat []string) bool {
+	return stored == primary || slices.Contains(compat, stored)
+}
+
+func (s *Server) admitCanonicalTurn(store storage.ThreadTurnQueue, id string, message storage.QueuedMessage, payload any, images []sessionsapi.InlineImage, first bool, compatPayloads ...any) (acceptedTurn, error) {
 	unlock := s.lockSession(id)
 	defer unlock()
 
@@ -207,14 +220,27 @@ func (s *Server) admitCanonicalTurn(store storage.ThreadTurnQueue, id string, me
 	message.SentAt = time.Now().UTC().Truncate(time.Millisecond)
 	message.ID = "turn-" + s.Store.NewSessionID()
 	voiceKey := storage.VoiceDelegationKey(message.Contexts)
-	var fingerprint string
+	var (
+		fingerprint        string
+		compatFingerprints []string
+	)
 	if message.ClientRequestID != "" || voiceKey != "" {
-		raw, err := json.Marshal(payload)
+		fingerprint, err = fingerprintJSON(payload)
 		if err != nil {
 			return acceptedTurn{}, err
 		}
-		hash := sha256.Sum256(raw)
-		fingerprint = hex.EncodeToString(hash[:])
+		for _, compat := range compatPayloads {
+			if compat == nil {
+				continue
+			}
+			fp, err := fingerprintJSON(compat)
+			if err != nil {
+				return acceptedTurn{}, err
+			}
+			if fp != fingerprint {
+				compatFingerprints = append(compatFingerprints, fp)
+			}
+		}
 	}
 	if priorQueued, ok := findQueuedByVoiceKey(session.QueuedMessages, voiceKey); ok {
 		priorReceiptKey := cmp.Or(priorQueued.ClientRequestID, voiceKey)
@@ -224,7 +250,7 @@ func (s *Server) admitCanonicalTurn(store storage.ThreadTurnQueue, id string, me
 				return acceptedTurn{}, err
 			}
 			if found {
-				if fingerprint != priorReceipt.Fingerprint {
+				if !matchesFingerprint(priorReceipt.Fingerprint, fingerprint, compatFingerprints) {
 					return acceptedTurn{}, storage.ErrTurnRequestConflict
 				}
 				return acceptedTurn{session: session, message: priorQueued, replayed: true}, nil
@@ -248,7 +274,7 @@ func (s *Server) admitCanonicalTurn(store storage.ThreadTurnQueue, id string, me
 			}
 		}
 		if found {
-			if fingerprint != prior.Fingerprint {
+			if !matchesFingerprint(prior.Fingerprint, fingerprint, compatFingerprints) {
 				return acceptedTurn{}, storage.ErrTurnRequestConflict
 			}
 			message.ID = prior.TurnID

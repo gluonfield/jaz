@@ -140,7 +140,17 @@ func (s *Server) steerCanonicalThread(w http.ResponseWriter, r *http.Request, se
 		writeError(w, http.StatusBadRequest, fmt.Errorf("text is required"))
 		return
 	}
+	explicitReqID := strings.TrimSpace(req.ClientRequestID)
+	voiceKey := storage.VoiceDelegationKey(req.Contexts)
+	reqID := cmp.Or(explicitReqID, voiceKey)
+	if replayed, err := s.replayLocalVoiceReceipt(w, session, req.Mode, explicitReqID, reqID, voiceKey, req.Contexts); err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	} else if replayed {
+		return
+	}
 	if req.Mode == "queue" || !s.sessionRuntimeRunning(session) {
+		req.ClientRequestID = reqID
 		s.admitCanonicalPrompt(w, session, req.canonicalTurnRequest)
 		return
 	}
@@ -148,11 +158,24 @@ func (s *Server) steerCanonicalThread(w http.ResponseWriter, r *http.Request, se
 		writeError(w, http.StatusConflict, acp.ErrSteeringUnsupported)
 		return
 	}
+	unlock := s.lockSession(promptAdmissionKey(session.ID))
+	defer unlock()
+	current, err := s.Store.LoadSession(session.ID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	if replayed, err := s.replayLocalVoiceReceipt(w, current, req.Mode, explicitReqID, reqID, voiceKey, req.Contexts); err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	} else if replayed {
+		return
+	}
 	input := acp.SteerRequest{
-		Session:         session.ID,
+		Session:         current.ID,
 		Message:         req.Text,
 		Contexts:        req.Contexts,
-		ClientRequestID: strings.TrimSpace(req.ClientRequestID),
+		ClientRequestID: explicitReqID,
 		PlanRequested:   req.PlanRequested,
 		FromUser:        true,
 	}

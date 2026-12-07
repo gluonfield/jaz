@@ -343,6 +343,33 @@ func TestManagerInputPreservesRunningPlanModeTurnAndInterruptReplacesIt(t *testi
 	if got := strings.Count(string(rawAfterRetry), `"method":"session/cancel"`); got != cancelsBeforeRetry {
 		t.Fatalf("retried client_request_id interrupt cancelled its own replacement turn: cancels %d -> %d", cancelsBeforeRetry, got)
 	}
+
+	// Direct ACP.Steer with ClientRequestID deduplicates exact retries without double-applying.
+	directSteerReq := acp.SteerRequest{
+		Session:         thread.ID,
+		Message:         "Direct steer once only",
+		ClientRequestID: "direct-steer-dedupe-1",
+		FromUser:        true,
+	}
+	if _, err := jaz.manager.Steer(jaz.ctx, directSteerReq); err != nil {
+		t.Fatalf("first direct steer failed: %v", err)
+	}
+	if _, err := jaz.manager.Steer(jaz.ctx, directSteerReq); err != nil {
+		t.Fatalf("retried direct steer failed: %v", err)
+	}
+	records, err := jaz.store.LoadMessageRecords(thread.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	directSteerCount := 0
+	for _, rec := range records {
+		if rec.Role == "user" && rec.Content == "Direct steer once only" {
+			directSteerCount++
+		}
+	}
+	if directSteerCount != 1 {
+		t.Fatalf("expected direct ACP.Steer retry to persist once, got %d", directSteerCount)
+	}
 	_, _ = jaz.manager.Cancel(jaz.ctx, thread.ID)
 	jaz.idle(thread.ID)
 }

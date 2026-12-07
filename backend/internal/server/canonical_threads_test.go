@@ -565,6 +565,24 @@ func TestCanonicalVoiceAgentInputModesAndPlanMode(t *testing.T) {
 	if res.Code != http.StatusOK || !fake.cancelled || fake.sent.Message != "Interrupt and replan" || !fake.sent.PlanRequested {
 		t.Fatalf("interrupt mode = %d %s (cancelled=%v sent=%+v)", res.Code, res.Body.String(), fake.cancelled, fake.sent)
 	}
+
+	// 6. Local /v1/threads/{id}/steer deduplicates retries by client_request_id instead of steering twice.
+	steerPath := "/v1/threads/" + session.ID + "/steer"
+	fake.steered = acp.SteerRequest{}
+	steerFirst := canonicalRequest(handler, http.MethodPost, steerPath, `{"text":"Live steer once","client_request_id":"canonical-steer-1"}`)
+	if steerFirst.Code != http.StatusAccepted || fake.steered.ClientRequestID != "canonical-steer-1" {
+		t.Fatalf("first /steer = %d %s (steered=%+v)", steerFirst.Code, steerFirst.Body.String(), fake.steered)
+	}
+	steerMsg := storage.UserMessageRecord("Live steer once", nil, nil)
+	steerMsg.Blocks = append(steerMsg.Blocks, storage.Block{Type: storage.BlockTypeClientRequest, RequestID: "canonical-steer-1"})
+	if err := store.StartSessionTurn(session.ID, storage.Turn{}, steerMsg); err != nil {
+		t.Fatal(err)
+	}
+	fake.steered = acp.SteerRequest{}
+	steerRetry := canonicalRequest(handler, http.MethodPost, steerPath, `{"text":"Live steer once","client_request_id":"canonical-steer-1"}`)
+	if steerRetry.Code != http.StatusOK || !strings.Contains(steerRetry.Body.String(), `"replayed":true`) || fake.steered.Message != "" {
+		t.Fatalf("retry of /steer must replay without calling ACP.Steer twice: %d %s (steered=%+v)", steerRetry.Code, steerRetry.Body.String(), fake.steered)
+	}
 }
 
 type stubModeBBridge struct {
@@ -698,5 +716,42 @@ func TestModeBVoiceSteerForwardsClientRequestIDAndReplays(t *testing.T) {
 	}
 	if retryRec.Code != http.StatusOK || !strings.Contains(retryRec.Body.String(), `"replayed":true`) || fake.steered.Message != "" {
 		t.Fatalf("id-only Mode B steer retry must replay without steering twice: %d %s (steered=%+v)", retryRec.Code, retryRec.Body.String(), fake.steered)
+	}
+
+	// Pre-upgrade Mode B TurnReceipt compatibility: receipts written before ClientRequestID normalization
+	// included ClientRequestID in their JSON fingerprint. Retrying the exact request must replay (200),
+	// while a modified payload must still conflict (409).
+	legacyMsg := storage.QueuedMessage{
+		Text:            "Pre-upgrade queued Mode B turn",
+		ClientRequestID: "legacy-modeb-q1",
+		CloudLocal:      &storage.CloudLocalPrompt{},
+	}
+	legacyFP, err := fingerprintJSON(legacyMsg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SaveSessionQueue(runner.ID, storage.QueueUpdate{
+		Receipt: &storage.TurnReceipt{
+			TurnID:      "turn-legacy-modeb-q1",
+			RequestID:   "legacy-modeb-q1",
+			Fingerprint: legacyFP,
+			CreatedAt:   time.Now().UTC().Truncate(time.Millisecond),
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	legacyRetry := httptest.NewRecorder()
+	if !srv.trySubmitModeBTurn(legacyRetry, req, workspace, cloudThreadID, json.RawMessage(`{"message":"Pre-upgrade queued Mode B turn","mode":"queue","client_request_id":"legacy-modeb-q1"}`)) {
+		t.Fatal("expected Mode B handler to claim legacy receipt retry")
+	}
+	if legacyRetry.Code != http.StatusOK || !strings.Contains(legacyRetry.Body.String(), `"replayed":true`) {
+		t.Fatalf("pre-upgrade Mode B receipt retry must replay cleanly, got %d %s", legacyRetry.Code, legacyRetry.Body.String())
+	}
+	legacyConflict := httptest.NewRecorder()
+	if !srv.trySubmitModeBTurn(legacyConflict, req, workspace, cloudThreadID, json.RawMessage(`{"message":"Tampered payload","mode":"queue","client_request_id":"legacy-modeb-q1"}`)) {
+		t.Fatal("expected Mode B handler to claim conflicting legacy retry")
+	}
+	if legacyConflict.Code != http.StatusConflict {
+		t.Fatalf("conflicting payload against pre-upgrade Mode B receipt must return 409, got %d %s", legacyConflict.Code, legacyConflict.Body.String())
 	}
 }

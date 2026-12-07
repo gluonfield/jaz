@@ -372,6 +372,9 @@ func (m *Manager) Steer(ctx context.Context, req SteerRequest) (Job, error) {
 		return Job{}, err
 	}
 	slot, err := m.reserveSteer(job, req, contexts, prepared)
+	if errors.Is(err, errSteerReplayed) {
+		return job.Snapshot(), nil
+	}
 	if err != nil {
 		return Job{}, err
 	}
@@ -401,6 +404,8 @@ type steerSlot struct {
 	sent  chan struct{}
 }
 
+var errSteerReplayed = errors.New("steer receipt already admitted")
+
 func (m *Manager) reserveSteer(job *jobState, req SteerRequest, contexts []storage.MessageContext, prepared string) (steerSlot, error) {
 	job.mu.Lock()
 	defer job.mu.Unlock()
@@ -421,6 +426,13 @@ func (m *Manager) reserveSteer(job *jobState, req SteerRequest, contexts []stora
 	}
 	if session.Turn == nil {
 		return steerSlot{}, fmt.Errorf("active turn is missing from storage")
+	}
+	if req.transcript == sendTranscriptUserMessage && req.QueuedSteer == nil {
+		if replayed, err := m.hasInputReceipt(session, req); err != nil {
+			return steerSlot{}, err
+		} else if replayed {
+			return steerSlot{}, errSteerReplayed
+		}
 	}
 	update := storage.TurnUpdate{
 		QueuedSteer:   req.QueuedSteer,

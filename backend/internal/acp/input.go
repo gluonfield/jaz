@@ -48,57 +48,19 @@ func (m *Manager) inputOutcome(ctx context.Context, req SendRequest, behavior in
 	if req.questionAnswer == "" {
 		defer m.inputLocks.Lock(session.ID)()
 	}
-	receipts := inputReceipts(req)
-	if len(receipts) > 0 {
+	if len(inputReceipts(req)) > 0 {
 		if fresh, loadErr := m.store.LoadSession(session.ID); loadErr != nil {
 			return Job{}, "", loadErr
 		} else {
 			session = fresh
 		}
-		if queueStore, ok := m.store.(storage.ThreadTurnQueue); ok {
-			voiceKey := storage.VoiceDelegationKey(req.Contexts)
-			for i, key := range []string{req.ClientRequestID, voiceKey} {
-				if key == "" || (i == 1 && key == req.ClientRequestID) {
-					continue
-				}
-				if _, found, err := queueStore.LoadTurnReceipt(session.ID, key); err != nil {
-					return Job{}, "", err
-				} else if found {
-					status, statusErr := m.Status(session.ID)
-					return status, turnrunner.DispositionStarted, statusErr
-				}
-			}
-			if voiceKey != "" {
-				for _, item := range session.QueuedMessages {
-					if storage.VoiceDelegationKey(item.Contexts) == voiceKey {
-						status, statusErr := m.Status(session.ID)
-						return status, turnrunner.DispositionStarted, statusErr
-					}
-				}
-			}
-		}
-		reader, ok := m.store.(storage.MessageRecordReader)
-		if !ok {
-			return Job{}, "", fmt.Errorf("identified input requires durable message records")
-		}
-		records, err := reader.LoadMessageRecords(session.ID)
-		if err != nil {
+		if found, err := m.hasInputReceipt(session, req); err != nil {
 			return Job{}, "", err
-		}
-		for _, record := range records {
-			if record.Role != "user" {
-				continue
-			}
-			for _, block := range record.Blocks {
-				for _, receipt := range receipts {
-					if block.Type == receipt.Type && block.ID == receipt.ID && block.RequestID == receipt.RequestID {
-						// Persistence acknowledges admission, even when a crash left
-						// provider dispatch uncertain. A retry must not dispatch again.
-						status, statusErr := m.Status(session.ID)
-						return status, turnrunner.DispositionStarted, statusErr
-					}
-				}
-			}
+		} else if found {
+			// Persistence acknowledges admission, even when a crash left
+			// provider dispatch uncertain. A retry must not dispatch again.
+			status, statusErr := m.Status(session.ID)
+			return status, turnrunner.DispositionStarted, statusErr
 		}
 	}
 	if m.ThreadStarted != nil {
@@ -155,6 +117,54 @@ func (m *Manager) inputOutcome(ctx context.Context, req SendRequest, behavior in
 			return job, "", err
 		}
 	}
+}
+
+func (m *Manager) hasInputReceipt(session storage.Session, req SendRequest) (bool, error) {
+	receipts := inputReceipts(req)
+	if len(receipts) == 0 {
+		return false, nil
+	}
+	if queueStore, ok := m.store.(storage.ThreadTurnQueue); ok {
+		voiceKey := storage.VoiceDelegationKey(req.Contexts)
+		for i, key := range []string{req.ClientRequestID, voiceKey} {
+			if key == "" || (i == 1 && key == req.ClientRequestID) {
+				continue
+			}
+			if _, found, err := queueStore.LoadTurnReceipt(session.ID, key); err != nil {
+				return false, err
+			} else if found {
+				return true, nil
+			}
+		}
+		if voiceKey != "" {
+			for _, item := range session.QueuedMessages {
+				if storage.VoiceDelegationKey(item.Contexts) == voiceKey {
+					return true, nil
+				}
+			}
+		}
+	}
+	reader, ok := m.store.(storage.MessageRecordReader)
+	if !ok {
+		return false, fmt.Errorf("identified input requires durable message records")
+	}
+	records, err := reader.LoadMessageRecords(session.ID)
+	if err != nil {
+		return false, err
+	}
+	for _, record := range records {
+		if record.Role != "user" {
+			continue
+		}
+		for _, block := range record.Blocks {
+			for _, receipt := range receipts {
+				if block.Type == receipt.Type && block.ID == receipt.ID && block.RequestID == receipt.RequestID {
+					return true, nil
+				}
+			}
+		}
+	}
+	return false, nil
 }
 
 func inputReceipts(req SendRequest) []storage.Block {
