@@ -205,6 +205,10 @@ func (s *Server) admitCanonicalTurn(store storage.ThreadTurnQueue, id string, me
 	}
 	message.SentAt = time.Now().UTC().Truncate(time.Millisecond)
 	message.ID = "turn-" + s.Store.NewSessionID()
+	voiceKey := storage.VoiceDelegationKey(message.Contexts)
+	if priorQueued, ok := findQueuedByVoiceKey(session.QueuedMessages, voiceKey); ok {
+		return acceptedTurn{session: session, message: priorQueued, replayed: true}, nil
+	}
 	var receipt *storage.TurnReceipt
 	if message.ClientRequestID != "" {
 		raw, err := json.Marshal(payload)
@@ -217,8 +221,14 @@ func (s *Server) admitCanonicalTurn(store storage.ThreadTurnQueue, id string, me
 		if err != nil {
 			return acceptedTurn{}, err
 		}
+		if !found && voiceKey != "" && voiceKey != message.ClientRequestID {
+			prior, found, err = store.LoadTurnReceipt(id, voiceKey)
+			if err != nil {
+				return acceptedTurn{}, err
+			}
+		}
 		if found {
-			if fingerprint != prior.Fingerprint {
+			if fingerprint != prior.Fingerprint && message.ClientRequestID == prior.RequestID {
 				return acceptedTurn{}, storage.ErrTurnRequestConflict
 			}
 			message.ID = prior.TurnID
