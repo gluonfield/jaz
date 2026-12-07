@@ -13,6 +13,7 @@ var deviceRoutePrefixes = []string{
 	"/v1/workspace/files",
 	"/v1/settings/agents",
 	"/v1/providers",
+	"/v1/model-providers/",
 	"/v1/acp/agents",
 	"/v1/acp/auth-logins/",
 	"/v1/browser",

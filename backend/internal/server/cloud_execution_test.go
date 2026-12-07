@@ -13,6 +13,7 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/acp"
 	"github.com/gluonfield/jaz/backend/internal/agent"
 	"github.com/gluonfield/jaz/backend/internal/cloudsync"
+	"github.com/gluonfield/jaz/backend/internal/httpapi/modelcapabilities"
 	"github.com/gluonfield/jaz/backend/internal/modelcatalog"
 	"github.com/gluonfield/jaz/backend/internal/projects"
 	"github.com/gluonfield/jaz/backend/internal/runtimefiles"
@@ -164,6 +165,10 @@ func TestCloudDesktopExecutionUsesCanonicalThreadAndTurn(t *testing.T) {
 	projectService := projects.New(runtimefiles.New(root), store, sessionevents.New())
 	projectService.CloudFolders = cloud.SpaceLocalFolders
 	server := &Server{Store: store, ACP: manager, Cloud: cloud, ModelCatalog: catalog, Projects: projectService, Locks: sessionlock.New(), Events: bus}
+	server.Routes = Routes{{
+		Pattern: "GET /v1/model-providers/{provider}/models",
+		Handler: http.HandlerFunc(modelcapabilities.NewHandler(catalog).ProviderModels),
+	}}
 	manager.TurnFinished = server.HandleACPTurnFinished
 	handler := server.Handler()
 	request := func(method, route, body string, status int) string {
@@ -180,6 +185,13 @@ func TestCloudDesktopExecutionUsesCanonicalThreadAndTurn(t *testing.T) {
 	var settings agentSettingsResponse
 	if err := json.Unmarshal([]byte(request(http.MethodGet, "/v1/settings/agents", "", http.StatusOK)), &settings); err != nil || len(settings.Agents) == 0 {
 		t.Fatalf("Cloud workspace lost Desktop agent settings: %v", err)
+	}
+	var models struct {
+		Models []acp.AgentModel `json:"models"`
+	}
+	modelBody := request(http.MethodGet, "/v1/model-providers/openai/models?agent=codex", "", http.StatusOK)
+	if err := json.Unmarshal([]byte(modelBody), &models); err != nil || len(models.Models) == 0 {
+		t.Fatalf("Cloud workspace lost Desktop provider models: %v", err)
 	}
 	out := request(http.MethodPost, "/v1/threads", `{"agent":"fixture","space_id":"project-1","execution_mode":"local_acp","initial_message":{"text":"opening"}}`, http.StatusCreated)
 	if !strings.Contains(out, `"id":"cloud-native"`) || !strings.Contains(out, `"opening_turn_id":"opening"`) {
