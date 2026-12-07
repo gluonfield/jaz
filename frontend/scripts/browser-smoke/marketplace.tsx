@@ -47,9 +47,10 @@ export async function exerciseMarketplace(): Promise<void> {
         for (const image of [card.querySelector('img'), dialog?.querySelector('img')]) {
           await image?.decode().catch(() => undefined)
         }
-        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
-        if (card.querySelector('img') || dialog?.querySelector('img') || !card.querySelector('[aria-hidden="true"]')?.textContent?.includes('HO')) {
-          throw new Error('A broken logo did not fall back to initials')
+        const deadline = performance.now() + 3000
+        while (card.querySelector('img') || dialog?.querySelector('img') || !card.querySelector('[aria-hidden="true"]')?.textContent?.includes('HO')) {
+          if (performance.now() > deadline) throw new Error('A broken logo did not fall back to initials')
+          await new Promise(requestAnimationFrame)
         }
       }
       const close = dialog?.querySelector<HTMLButtonElement>('button[aria-label="Close"]')

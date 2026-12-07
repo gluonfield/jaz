@@ -19,7 +19,6 @@ import (
 const maxDraftBodyBytes int64 = 32 << 20
 
 type CloudProxy interface {
-	ProxyActiveWorkspace(w http.ResponseWriter, r *http.Request) bool
 	ProxyActiveWorkspaceAppContent(w http.ResponseWriter, r *http.Request) bool
 }
 
@@ -39,10 +38,6 @@ func NewHandler(service *appscore.Service, baseURL string) *Handler {
 func (h *Handler) WithCloud(cloud CloudProxy) *Handler {
 	h.cloud = cloud
 	return h
-}
-
-func (h *Handler) proxyCloud(w http.ResponseWriter, r *http.Request) bool {
-	return h.cloud != nil && h.cloud.ProxyActiveWorkspace(w, r)
 }
 
 func writeAppError(w http.ResponseWriter, err error) {
@@ -81,23 +76,14 @@ func writeBundleError(w http.ResponseWriter, err error) {
 }
 
 func (h *Handler) GetPolicy(w http.ResponseWriter, r *http.Request) {
-	if h.proxyCloud(w, r) {
-		return
-	}
 	httpapi.WriteJSON(w, http.StatusOK, h.service.Policy())
 }
 
 func (h *Handler) PutPolicy(w http.ResponseWriter, r *http.Request) {
-	if h.proxyCloud(w, r) {
-		return
-	}
 	httpapi.WriteError(w, http.StatusForbidden, errors.New("org app policies require a Jaz Cloud workspace"))
 }
 
 func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
-	if h.proxyCloud(w, r) {
-		return
-	}
 	q := r.URL.Query()
 	scope := strings.ToLower(strings.TrimSpace(q.Get("scope")))
 	if scope != "" && scope != "all" && scope != "mine" && scope != "space" && scope != "team" {
@@ -127,9 +113,6 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
-	if h.proxyCloud(w, r) {
-		return
-	}
 	app, err := h.service.GetApp(r.Context(), strings.TrimSpace(r.PathValue("id")))
 	if err != nil {
 		writeAppError(w, err)
@@ -162,9 +145,6 @@ type createDraftBody struct {
 }
 
 func (h *Handler) CreateDraft(w http.ResponseWriter, r *http.Request) {
-	if h.proxyCloud(w, r) {
-		return
-	}
 	r.Body = http.MaxBytesReader(w, r.Body, maxDraftBodyBytes)
 	ct := strings.ToLower(strings.TrimSpace(r.Header.Get("Content-Type")))
 	var (
@@ -281,9 +261,6 @@ func (h *Handler) Put(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) publish(w http.ResponseWriter, r *http.Request, requestedID string) {
-	if h.proxyCloud(w, r) {
-		return
-	}
 	var body struct {
 		createDraftBody
 		SourceKey    string `json:"source_key"`
@@ -348,9 +325,6 @@ func (h *Handler) publish(w http.ResponseWriter, r *http.Request, requestedID st
 }
 
 func (h *Handler) Patch(w http.ResponseWriter, r *http.Request) {
-	if h.proxyCloud(w, r) {
-		return
-	}
 	appID := strings.TrimSpace(r.PathValue("id"))
 	var body struct {
 		Title       *string             `json:"title"`
@@ -405,9 +379,6 @@ func (h *Handler) Patch(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
-	if h.proxyCloud(w, r) {
-		return
-	}
 	appID := strings.TrimSpace(r.PathValue("id"))
 	if err := h.service.DeleteApp(r.Context(), appID); err != nil {
 		writeAppError(w, err)
@@ -417,9 +388,6 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) CopyToThread(w http.ResponseWriter, r *http.Request) {
-	if h.proxyCloud(w, r) {
-		return
-	}
 	var body struct {
 		Title string `json:"title"`
 	}

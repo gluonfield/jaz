@@ -12,20 +12,24 @@ import (
 )
 
 func (s *Server) Handler() http.Handler {
-	mux := http.NewServeMux()
+	mux := workspaceMux{ServeMux: http.NewServeMux(), adapters: make(map[string]bool)}
 	mux.HandleFunc("GET /health", s.handleHealth)
 	mux.HandleFunc("GET /.well-known/jaz-server", s.handleServerDiscovery)
 	mux.HandleFunc("GET /v1/auth/check", s.handleAuthCheck)
-	mux.HandleFunc("GET /v1/sessions/", s.handleGetSession)
+	mux.handleAdapter("GET /v1/sessions/", s.handleGetSession)
 	mux.HandleFunc("GET /v1/sessions/{session}/assets/{rel...}", s.handleSessionAssetUnauthorized)
-	mux.HandleFunc("POST /v1/sessions", s.handleCreateSession)
+	mux.handleAdapter("POST /v1/sessions", s.handleCreateSession)
 	mux.HandleFunc("POST /v1/sessions/{session}/assets/grant", s.handleGrantSessionAsset)
 	mux.HandleFunc("POST /v1/sessions/{session}/side-chat", s.handleSessionSideChat)
 	mux.HandleFunc("PUT /v1/sessions/{session}/file", s.handleWriteSessionFile)
-	mux.HandleFunc("POST /v1/sessions/", s.handleSessionAction)
+	mux.handleAdapter("POST /v1/sessions/", s.handleSessionAction)
 	s.mountCanonicalThreads(mux)
 	for _, route := range s.Routes {
-		mux.Handle(route.Pattern, route.Handler)
+		if route.WorkspaceAdapter {
+			mux.handleAdapter(route.Pattern, route.Handler.ServeHTTP)
+		} else {
+			mux.Handle(route.Pattern, route.Handler)
+		}
 	}
 	mux.HandleFunc("GET /v1/loops", s.handleListLoops)
 	mux.HandleFunc("POST /v1/loops", s.handleCreateLoop)

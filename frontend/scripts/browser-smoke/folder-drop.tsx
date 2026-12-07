@@ -44,7 +44,7 @@ export async function exerciseFolderDrop(): Promise<void> {
       throw new Error('A dropped folder did not send its absolute path: ' + sent[0])
     }
 
-    setApiBaseUrl(originalBase)
+    setApiBaseUrl('https://folder-drop.fixture')
     await drop()
     await until(() => element.textContent!.includes('Folders attach only in the desktop app with a local backend'))
     if (textarea().value || element.querySelector('button[aria-label^="Remove "]')) {

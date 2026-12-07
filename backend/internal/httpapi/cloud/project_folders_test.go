@@ -60,8 +60,8 @@ func TestCloudProjectFoldersOnThisDeviceAreCompletedAndShared(t *testing.T) {
 	projectsHandler := cloudapi.NewProjectsHandler(cloud, bridge)
 	h := (&server.Server{Store: store, Cloud: cloud, Routes: server.Routes{
 		{Pattern: "POST /v1/cloud/connect", Handler: http.HandlerFunc(cloudapi.NewHandler(cloud).WithMachineBridge(bridge).Connect)},
-		{Pattern: "PATCH /v1/spaces/{id}", Handler: http.HandlerFunc(projectsHandler.PatchSpace)},
-		{Pattern: "DELETE /v1/spaces/{id}", Handler: http.HandlerFunc(projectsHandler.DeleteSpace)},
+		{Pattern: "PATCH /v1/spaces/{id}", WorkspaceAdapter: true, Handler: http.HandlerFunc(projectsHandler.PatchSpace)},
+		{Pattern: "DELETE /v1/spaces/{id}", WorkspaceAdapter: true, Handler: http.HandlerFunc(projectsHandler.DeleteSpace)},
 	}}).Handler()
 	call := func(method, path, body string) *httptest.ResponseRecorder {
 		rec := httptest.NewRecorder()

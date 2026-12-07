@@ -108,7 +108,7 @@ func NewRoutes(deps routeDeps) server.Routes {
 		{Pattern: "POST /v1/sessions/{session}/agent/tasks/{task}/stop", Handler: http.HandlerFunc(deps.AgentSession.StopTask)},
 		{Pattern: "POST /v1/sessions/{session}/agent/input", Handler: http.HandlerFunc(deps.AgentSession.Input)},
 		{Pattern: "GET /v1/sessions/{session}/messages", Handler: messagesHandler},
-		{Pattern: "GET /v1/threads/{id}/messages", Handler: httpHandlerFunc(messagesHandler.CanonicalHistory)},
+		{Pattern: "GET /v1/threads/{id}/messages", WorkspaceAdapter: true, Handler: httpHandlerFunc(messagesHandler.CanonicalHistory)},
 		{Pattern: "GET /v1/sessions/{session}/overview", Handler: deps.SessionOverview},
 		{Pattern: "GET /v1/sessions/{session}/active-children", Handler: deps.SessionOverview.ActiveChildren(activeWorkspace)},
 		{Pattern: "DELETE /v1/sessions/{session}/goal", Handler: deps.SessionGoal},
@@ -202,9 +202,9 @@ func appendCloudRoutes(routes server.Routes, cloud *cloudsync.Service, bridge ma
 		server.Route{Pattern: "POST /v1/acp/profiles/{agent}/login", Handler: httpHandlerFunc(h.ACPProfiles)},
 		server.Route{Pattern: "GET /v1/acp/profiles/{agent}/login/{id}", Handler: httpHandlerFunc(h.ACPProfiles)},
 		server.Route{Pattern: "POST /v1/acp/profiles/{agent}/login/{id}/complete", Handler: httpHandlerFunc(h.ACPProfiles)},
-		server.Route{Pattern: "GET /v1/auth/me", Handler: httpHandlerFunc(h.Me)},
-		server.Route{Pattern: "GET /v1/models", Handler: httpHandlerFunc(h.ListModels)},
-		server.Route{Pattern: "GET /v1/machines", Handler: httpHandlerFunc(h.ListMachines)},
+		server.Route{Pattern: "GET /v1/auth/me", WorkspaceAdapter: true, Handler: httpHandlerFunc(h.Me)},
+		server.Route{Pattern: "GET /v1/models", WorkspaceAdapter: true, Handler: httpHandlerFunc(h.ListModels)},
+		server.Route{Pattern: "GET /v1/machines", WorkspaceAdapter: true, Handler: httpHandlerFunc(h.ListMachines)},
 		server.Route{Pattern: "GET /v1/members", Handler: httpHandlerFunc(h.ListMembers)},
 		server.Route{Pattern: "POST /v1/members", Handler: httpHandlerFunc(h.CreateMember)},
 		server.Route{Pattern: "PATCH /v1/members/{id}", Handler: httpHandlerFunc(h.UpdateMember)},
@@ -213,7 +213,7 @@ func appendCloudRoutes(routes server.Routes, cloud *cloudsync.Service, bridge ma
 		server.Route{Pattern: "GET /v1/usage/summary", Handler: httpHandlerFunc(h.UsageSummary)},
 		server.Route{Pattern: "POST /v1/runs/{run_id}/uploads/presign", Handler: httpHandlerFunc(h.PresignUpload)},
 		server.Route{Pattern: "POST /v1/runs/{run_id}/uploads/commit", Handler: httpHandlerFunc(h.CommitUpload)},
-		server.Route{Pattern: "GET /v1/runs/{run_id}/files/{path...}", Handler: httpHandlerFunc(h.ProxyRunFile)},
+		server.Route{Pattern: "GET /v1/runs/{run_id}/files/{path...}", WorkspaceAdapter: true, Handler: httpHandlerFunc(h.ProxyRunFile)},
 	)
 }
 

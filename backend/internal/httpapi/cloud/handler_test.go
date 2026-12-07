@@ -621,8 +621,8 @@ data: {"id":"bot_cloud_1","status":"running","thinking":true,"preview":"Starting
 
 	cloudSvc := cloudsync.New(store, nil)
 	cloudHandler := cloudapi.NewHandler(cloudSvc)
-	botsHandler := botsapi.NewHandler(nil, nil).WithCloud(cloudSvc)
-	pluginsHandler := pluginsapi.NewHandler(nil, nil, nil, "").WithCloud(cloudSvc)
+	botsHandler := botsapi.NewHandler(nil, nil)
+	pluginsHandler := pluginsapi.NewHandler(nil, nil, nil, "")
 	loopSvc := loops.NewService(store, nil, nil, loops.WithWorkspace(cloudSvc.ActiveWorkspaceID))
 	boardSvc := boards.NewService(store, cloudSvc.ActiveWorkspaceID, log.New(io.Discard))
 
@@ -730,12 +730,10 @@ func TestExpiredCloudSessionIsNotRelayedAsLocalAuthRejection(t *testing.T) {
 	defer store.Close()
 	cloudSvc := cloudsync.New(store, nil)
 	cloudHandler := cloudapi.NewHandler(cloudSvc)
-	botsHandler := botsapi.NewHandler(nil, nil).WithCloud(cloudSvc)
-	mux := http.NewServeMux()
-	mux.HandleFunc("POST /v1/cloud/connect", cloudHandler.Connect)
-	mux.HandleFunc("GET /v1/cloud/members", cloudHandler.ListMembers)
-	mux.HandleFunc("GET /v1/connectors", cloudHandler.Proxy)
-	mux.HandleFunc("GET /v1/bots/events", botsHandler.Events)
+	mux := (&server.Server{Store: store, Cloud: cloudSvc, Routes: server.Routes{
+		{Pattern: "POST /v1/cloud/connect", Handler: http.HandlerFunc(cloudHandler.Connect)},
+		{Pattern: "GET /v1/cloud/members", Handler: http.HandlerFunc(cloudHandler.ListMembers)},
+	}}).Handler()
 
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/cloud/connect", bytes.NewBufferString(fmt.Sprintf(`{"url":%q,"token":"tok"}`, upstream.URL))))

@@ -22,6 +22,11 @@ import { configureAppPermissions, setTrustedRendererPath } from '@main/permissio
 import { clipboardFixture, exerciseClipboard } from './clipboard'
 import { configureLocalBackendTransport, registerLocalBackendTransport } from '@main/localBackendTransport'
 
+process.on('uncaughtException', (error) => {
+  console.error(error)
+  process.exit(1)
+})
+
 const packagedRendererPath = join(process.env.JAZ_BROWSER_SMOKE_DIR!, 'renderer', 'index.html')
 app.setName('Jaz')
 setTrustedRendererPath(packagedRendererPath)

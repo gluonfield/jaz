@@ -2,9 +2,11 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Composer } from '@/components/session/Composer'
+import { DeliveryStatus, MessageDeliveryActions } from '@/components/session/DeliveryStatus'
+import { outbox, removeOutboxMessages } from '@/lib/outbox'
 import { useLiveSessionSend } from '@/components/session/useLiveSessionSend'
 import { useComposerContexts } from '@/components/session/useComposerContexts'
-import { deleteAttachmentDraft, loadAttachmentDraft } from '@/components/session/composerAttachmentDraftStore'
+import { deleteAttachmentDraft } from '@/components/session/composerAttachmentDraftStore'
 
 export async function exerciseComposerSend(): Promise<void> {
   const key = (id: string) => `composer-send-smoke:${id}`
@@ -13,7 +15,6 @@ export async function exerciseComposerSend(): Promise<void> {
     attachmentIds: string[]
     contexts: unknown[]
     signal: AbortSignal
-    persisted: boolean
     headers: () => void
     accept: () => void
     reject: () => void
@@ -41,10 +42,8 @@ export async function exerciseComposerSend(): Promise<void> {
       attachmentIds: payload.attachment_ids as string[],
       contexts: payload.contexts as unknown[],
       signal,
-      persisted: false,
       headers: () => response.resolve(new Response(stream, { headers: { 'Content-Type': 'text/event-stream' } })),
       accept: () => {
-        request.persisted = true
         frame('accepted')
       },
       reject: () => {
@@ -78,8 +77,12 @@ export async function exerciseComposerSend(): Promise<void> {
     const contexts = useComposerContexts({ storageKey: key(id), storage: 'local' })
     return <div data-chat={id}>
       <button data-add-context onClick={() => contexts.addSelection('New quote')}>Quote</button>
-      <button data-clear-context onClick={() => contexts.replaceContexts([])}>Clear Quote</button>
-      <Composer streaming={live.streaming} onSend={live.send} onStop={live.abort} draftStorageKey={key(id)}
+      <MessageDeliveryActions.Provider value={{ retry: live.retry, discard: live.discard }}>
+        {live.messages.map(({ content, delivery, seq }) => delivery?.state === 'failed' ? (
+          <div key={delivery.id} data-failed-send={content}><DeliveryStatus delivery={delivery} /></div>
+        ) : <p key={seq}>{content}</p>)}
+      </MessageDeliveryActions.Provider>
+      <Composer streaming={live.streaming} onSend={live.send} onStop={live.abort} draftStorageKey={key(id)} draftStorage="local"
         onUploadAttachment={async (file) => ({ id: 'uploaded-' + file.name, name: file.name, size: file.size })}
         contexts={contexts.contexts} onReplaceContexts={contexts.replaceContexts} />
     </div>
@@ -122,7 +125,7 @@ export async function exerciseComposerSend(): Promise<void> {
       }
       await until(() => request.signal.aborted)
       await render('a')
-      if (!request.persisted || textarea().value || localStorage.getItem(key('a'))) {
+      if (textarea().value || localStorage.getItem(key('a'))) {
         throw new Error('An accepted message reappeared in the composer after navigation: ' + textarea().value)
       }
     }
@@ -153,118 +156,52 @@ export async function exerciseComposerSend(): Promise<void> {
     await until(() => accepted.signal.aborted)
     await render('a')
 
-    await type('Rejected message')
-    const rejected = await send()
-    rejected.headers()
-    rejected.reject()
-    await until(() => textarea().value === rejected.message)
-    await render('b')
-    await render('a')
-    if (textarea().value !== rejected.message) {
-      throw new Error('Navigation lost a rejected message')
-    }
-
-    const retry = await send()
-    retry.headers()
-    retry.accept()
-    await type('Next draft')
-    await render('b')
-    await until(() => retry.signal.aborted)
-    await render('a')
-    if (textarea().value !== 'Next draft') {
-      throw new Error('Previous send overwrote the next draft')
-    }
-
-    const delayedRejection = await send()
-    delayedRejection.headers()
-    await render('b')
-    await render('a')
-    await type('New draft after returning')
-    delayedRejection.reject()
-    await until(() => delayedRejection.signal.aborted)
-    await render('b')
-    await render('a')
-    if (textarea().value !== 'New draft after returning') {
-      throw new Error('A detached failed send overwrote the new draft: ' + textarea().value)
-    }
-
-    const restoredFile = new DataTransfer()
-    restoredFile.items.add(new File(['original attachment'], 'rejected.txt', { type: 'text/plain' }))
-    const restoredInput = element.querySelector<HTMLInputElement>('input[type="file"]')!
-    restoredInput.files = restoredFile.files
-    restoredInput.dispatchEvent(new Event('change', { bubbles: true }))
-    await until(() => Boolean(element.querySelector('button[aria-label="Send message"]:not(:disabled)')))
-    element.querySelector<HTMLButtonElement>('[data-add-context]')!.click()
-    await until(() => element.textContent!.includes('New quote'))
-    const returning = await send()
-    returning.headers()
-    await render('b')
-    await render('a')
-    returning.reject()
-    await until(() => textarea().value === returning.message && returning.signal.aborted)
-    if (!element.textContent!.includes('New quote')) {
-      throw new Error('A rejected send restored its text but lost its quote after returning')
-    }
-    if (!element.querySelector('button[aria-label="Remove rejected.txt"]')) {
-      throw new Error('A rejected send restored its text but lost its attachment after returning')
-    }
-
-    const otherChat = await send()
-    if (otherChat.attachmentIds[0] !== 'uploaded-rejected.txt' || otherChat.contexts.length !== 1) {
-      throw new Error('Retry omitted the restored attachment or quote')
-    }
-    otherChat.headers()
-    await render('b')
-    await type('Other chat draft', 'b')
-    otherChat.reject()
-    await until(() => otherChat.signal.aborted)
-    if (textarea().value !== 'Other chat draft') {
-      throw new Error('A rejected send changed another chat')
-    }
-    await render('a')
-    if (textarea().value !== otherChat.message) {
-      throw new Error('Another chat invalidated restoration of a rejected send')
-    }
-
-    const withNewFile = await send()
-    withNewFile.headers()
-    await render('b')
-    await render('a')
+    await type('Rejected with a file and quote')
     const transfer = new DataTransfer()
-    transfer.items.add(new File(['new attachment'], 'new-draft.txt', { type: 'text/plain' }))
+    transfer.items.add(new File(['original attachment'], 'rejected.txt', { type: 'text/plain' }))
     const fileInput = element.querySelector<HTMLInputElement>('input[type="file"]')!
     fileInput.files = transfer.files
     fileInput.dispatchEvent(new Event('change', { bubbles: true }))
-    await until(() => element.textContent!.includes('new-draft.txt'))
-    withNewFile.reject()
-    await until(() => withNewFile.signal.aborted)
-    const attachments = await loadAttachmentDraft(key('a'), 'local')
-    if (textarea().value || attachments.length !== 1 || attachments[0].name !== 'new-draft.txt') {
-      throw new Error('A detached failed send replaced the new attachment draft')
-    }
-    await deleteAttachmentDraft(key('a'), 'local')
-    await render('b')
-    await render('a')
-
-    await type('Send before quoting')
-    const withNewQuote = await send()
-    withNewQuote.headers()
-    await render('b')
-    await render('a')
+    await until(() => Boolean(element.querySelector('button[aria-label="Remove rejected.txt"]')))
     element.querySelector<HTMLButtonElement>('[data-add-context]')!.click()
-    await until(() => JSON.parse(localStorage.getItem(key('a') + '.contexts') ?? '[]').length === 1)
-    withNewQuote.reject()
-    await until(() => withNewQuote.signal.aborted)
-    if (textarea().value || JSON.parse(localStorage.getItem(key('a') + '.contexts') ?? '[]')[0]?.text !== 'New quote') {
-      throw new Error('A detached failed send replaced the new quoted context')
+    await until(() => element.textContent!.includes('New quote'))
+    const rejected = await send()
+    rejected.headers()
+    await render('b')
+    await type('Other chat draft', 'b')
+    rejected.reject()
+    await until(() => rejected.signal.aborted)
+    if (textarea().value !== 'Other chat draft' || element.querySelector('[data-failed-send]')) {
+      throw new Error('A rejected send affected a different thread')
     }
-    element.querySelector<HTMLButtonElement>('[data-clear-context]')!.click()
-    await until(() => !localStorage.getItem(key('a') + '.contexts'))
+
+    await render('a')
+    const failedSend = () => element.querySelector(`[data-failed-send="${rejected.message}"]`)
+    await until(() => Boolean(failedSend()))
+    if (textarea().value) throw new Error('The failed message appeared in both the outbox and draft')
+    await type('Next draft')
+    const beforeRetry = requests.length
+    const retryButton = [...failedSend()!.querySelectorAll('button')].find((button) => button.textContent === 'Retry')!
+    retryButton.click()
+    await until(() => requests.length === beforeRetry + 1)
+    const retry = requests.at(-1)!
+    if (retry.message !== rejected.message || retry.attachmentIds[0] !== 'uploaded-rejected.txt' || retry.contexts.length !== 1) {
+      throw new Error('Retry lost the failed message, attachment or quote')
+    }
+    retry.headers()
+    retry.accept()
+    await until(() => !failedSend())
+    await render('b')
+    await until(() => retry.signal.aborted)
+    await render('a')
+    if (textarea().value !== 'Next draft') throw new Error('Retry overwrote the draft')
+
     await type('Stopped message')
     const stopped = await send()
     await until(() => Boolean(element.querySelector('button[aria-label="Stop response"]')))
     element.querySelector<HTMLButtonElement>('button[aria-label="Stop response"]')!.click()
-    await until(() => stopped.signal.aborted && textarea().value === stopped.message)
+    await until(() => stopped.signal.aborted && Boolean(element.querySelector('[data-failed-send="Stopped message"]')))
+    if (textarea().value) throw new Error('The stopped message appeared in both the outbox and draft')
   } finally {
     root.unmount()
     client.clear()
@@ -272,6 +209,7 @@ export async function exerciseComposerSend(): Promise<void> {
     window.fetch = originalFetch
     await deleteAttachmentDraft(key('a'), 'local')
     for (const id of ['a', 'b']) {
+      removeOutboxMessages(id, outbox(id).map((message) => message.id))
       localStorage.removeItem(key(id))
       localStorage.removeItem(key(id) + '.contexts')
     }

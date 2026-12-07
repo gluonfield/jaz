@@ -13,26 +13,12 @@ import (
 
 const maxVaultBodyBytes int64 = 1 << 20
 
-type CloudProxy interface {
-	ProxyActiveWorkspace(w http.ResponseWriter, r *http.Request) bool
-}
-
 type Handler struct {
 	service *vaultcore.Service
-	cloud   CloudProxy
 }
 
 func NewHandler(service *vaultcore.Service) *Handler {
 	return &Handler{service: service}
-}
-
-func (h *Handler) WithCloud(cloud CloudProxy) *Handler {
-	h.cloud = cloud
-	return h
-}
-
-func (h *Handler) proxyCloud(w http.ResponseWriter, r *http.Request) bool {
-	return h.cloud != nil && h.cloud.ProxyActiveWorkspace(w, r)
 }
 
 func writeVaultError(w http.ResponseWriter, err error) {
@@ -47,9 +33,6 @@ func writeVaultError(w http.ResponseWriter, err error) {
 }
 
 func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
-	if h.proxyCloud(w, r) {
-		return
-	}
 	q := r.URL.Query()
 	items, err := h.service.List(r.Context(), strings.TrimSpace(q.Get("kind")), strings.TrimSpace(q.Get("domain")))
 	if err != nil {
@@ -60,9 +43,6 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
-	if h.proxyCloud(w, r) {
-		return
-	}
 	var body vaultcore.CreateInput
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxVaultBodyBytes)).Decode(&body); err != nil {
 		httpapi.WriteError(w, http.StatusBadRequest, errors.New("invalid json"))
@@ -77,9 +57,6 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
-	if h.proxyCloud(w, r) {
-		return
-	}
 	var body vaultcore.UpdateInput
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxVaultBodyBytes)).Decode(&body); err != nil {
 		httpapi.WriteError(w, http.StatusBadRequest, errors.New("invalid json"))
@@ -94,9 +71,6 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
-	if h.proxyCloud(w, r) {
-		return
-	}
 	id := strings.TrimSpace(r.PathValue("id"))
 	if err := h.service.Delete(r.Context(), id); err != nil {
 		writeVaultError(w, err)

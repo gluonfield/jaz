@@ -13,27 +13,22 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
-type canonicalCloudProxy interface {
-	ProxyActiveWorkspace(http.ResponseWriter, *http.Request) bool
-	ProxyActiveWorkspaceSSE(http.ResponseWriter, *http.Request) bool
-}
-
-func (s *Server) mountCanonicalThreads(mux *http.ServeMux) {
-	mux.HandleFunc("POST /v1/threads", s.createCanonicalThread)
+func (s *Server) mountCanonicalThreads(mux workspaceMux) {
+	mux.handleAdapter("POST /v1/threads", s.createCanonicalThread)
 	mux.HandleFunc("GET /v1/threads/{id}", s.canonicalThread(func(w http.ResponseWriter, _ *http.Request, session storage.Session) {
 		writeJSON(w, http.StatusOK, sessionview.Public(session))
 	}))
-	mux.HandleFunc("PATCH /v1/threads/{id}", s.canonicalThread(s.patchCanonicalThread))
-	mux.HandleFunc("DELETE /v1/threads/{id}", s.canonicalThread(s.deleteCanonicalThread))
-	mux.HandleFunc("PUT /v1/threads/{id}/user-state", s.canonicalThread(s.patchCanonicalUserState))
-	mux.HandleFunc("POST /v1/threads/{id}/steer", s.canonicalThread(s.steerCanonicalThread))
+	mux.handleAdapter("PATCH /v1/threads/{id}", s.canonicalThread(s.patchCanonicalThread))
+	mux.handleAdapter("DELETE /v1/threads/{id}", s.canonicalThread(s.deleteCanonicalThread))
+	mux.handleAdapter("PUT /v1/threads/{id}/user-state", s.canonicalThread(s.patchCanonicalUserState))
+	mux.handleAdapter("POST /v1/threads/{id}/steer", s.canonicalThread(s.steerCanonicalThread))
 	mux.HandleFunc("GET /v1/threads/{id}/events", s.canonicalThread(s.streamCanonicalEvents))
-	mux.HandleFunc("GET /v1/threads/{id}/queue", s.canonicalThread(func(w http.ResponseWriter, _ *http.Request, session storage.Session) {
+	mux.handleAdapter("GET /v1/threads/{id}/queue", s.canonicalThread(func(w http.ResponseWriter, _ *http.Request, session storage.Session) {
 		writeCanonicalQueue(w, session)
 	}))
-	mux.HandleFunc("POST /v1/threads/{id}/queue", s.canonicalThread(s.mutateCanonicalQueue))
-	mux.HandleFunc("POST /v1/threads/{id}/turns", s.canonicalThread(s.submitCanonicalTurn))
-	mux.HandleFunc("POST /v1/threads/{id}/cancel", s.handleCancelCanonicalThread)
+	mux.handleAdapter("POST /v1/threads/{id}/queue", s.canonicalThread(s.mutateCanonicalQueue))
+	mux.handleAdapter("POST /v1/threads/{id}/turns", s.canonicalThread(s.submitCanonicalTurn))
+	mux.handleAdapter("POST /v1/threads/{id}/cancel", s.handleCancelCanonicalThread)
 	mux.HandleFunc("GET /v1/threads/{id}/repo", s.canonicalThread(s.handleSessionRepo))
 	mux.HandleFunc("GET /v1/threads/{id}/repo/changes", s.canonicalThread(s.handleSessionRepoChanges))
 	mux.HandleFunc("GET /v1/threads/{id}/repo/diff", s.canonicalThread(s.handleSessionRepoDiff))
@@ -190,10 +185,6 @@ func (s *Server) forwardCanonicalThread(w http.ResponseWriter, r *http.Request, 
 	case "PUT /v1/threads/{id}/user-state":
 		cloud.UpdateThreadUserState(w, r, workspace, s.Cloud.UpdateUserState)
 		return true
-	case "GET /v1/threads/{id}/events":
-		if proxy, ok := s.Cloud.(canonicalCloudProxy); ok {
-			return proxy.ProxyActiveWorkspaceSSE(w, r)
-		}
 	}
 	return s.proxyCloud(w, r)
 }

@@ -57,19 +57,22 @@ export class ClaudeVoiceBridge {
     }
     ipcMain.on(CLAUDE_VOICE_CHANNEL + ':reply', reply)
     ipcMain.on(CLAUDE_VOICE_CHANNEL + ':event', receive)
+    const ownerContents = owner.webContents
     const dispose = () => this.dispose()
-    owner.webContents.once('destroyed', dispose)
-    owner.webContents.once('render-process-gone', dispose)
+    ownerContents.once('destroyed', dispose)
+    ownerContents.once('render-process-gone', dispose)
     const navigate = ({ isMainFrame, isSameDocument }: Electron.Event<Electron.WebContentsDidStartNavigationEventParams>) => {
       if (isMainFrame && !isSameDocument) {
         this.dispose()
       }
     }
-    owner.webContents.on('did-start-navigation', navigate)
+    ownerContents.on('did-start-navigation', navigate)
     this.window.once('closed', () => {
-      owner.webContents.removeListener('destroyed', dispose)
-      owner.webContents.removeListener('render-process-gone', dispose)
-      owner.webContents.removeListener('did-start-navigation', navigate)
+      if (!ownerContents.isDestroyed()) {
+        ownerContents.removeListener('destroyed', dispose)
+        ownerContents.removeListener('render-process-gone', dispose)
+        ownerContents.removeListener('did-start-navigation', navigate)
+      }
       ipcMain.removeListener(CLAUDE_VOICE_CHANNEL + ':reply', reply)
       ipcMain.removeListener(CLAUDE_VOICE_CHANNEL + ':event', receive)
       for (const pending of this.pending.values()) {

@@ -1,35 +1,34 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createRoot } from 'react-dom/client'
 import { MessageMarkdown } from '@/components/session/MessageMarkdown'
-import type { IntegrationPlugin } from '@/lib/api/types'
+import type { Plugin } from '@/lib/api/plugins'
 
 export async function exerciseConnectCard(): Promise<void> {
   const authURL = 'https://slack.example/oauth/authorize?state=smoke'
-  const slack = {
+  const slack: Plugin = {
     id: 'slack',
     name: 'Slack',
+    display_name: 'Slack',
     description: 'Search channels and send messages.',
-    provider: { id: 'slack', name: 'Slack' },
-    icon: { kind: 'asset', value: 'slack' },
-    auth: [{ kind: 'oauth' }],
-    capabilities: [],
-    multi_account: true,
-    implementation: { status: 'available', owner: 'jaz' },
-    connection: { status: 'not_connected' },
-  } as IntegrationPlugin
+    icon: { kind: 'initials', value: 'SL' },
+    origin: 'builtin',
+    installed: true,
+    enabled: true,
+    auth: { kind: 'oauth', status: 'not_connected', connected: false, multi_account: true },
+  }
   let starts = 0
   const originalFetch = window.fetch
   window.fetch = async (input, init) => {
     const url = String(input)
-    if (url.endsWith('/v1/connections/plugins/slack/connect') && init?.method === 'POST') {
+    if (url.endsWith('/v1/plugins/slack/connect') && init?.method === 'POST') {
       starts += 1
       return Response.json({ type: 'oauth', auth_url: authURL })
     }
-    if (url.endsWith('/v1/connections/plugins')) {
-      const connection = starts
-        ? { status: 'connected', accounts: [{ id: 'slack:team', provider: 'slack', account_name: 'Cambridge team' }] }
-        : slack.connection
-      return Response.json({ plugins: [{ ...slack, connection }] })
+    if (url.endsWith('/v1/plugins')) {
+      const auth = starts
+        ? { ...slack.auth, status: 'connected', connected: true, accounts: [{ id: 'slack:team', provider: 'slack', account_name: 'Fixture team' }] }
+        : slack.auth
+      return Response.json({ plugins: [{ ...slack, auth }] })
     }
     return originalFetch(input, init)
   }
@@ -52,7 +51,7 @@ export async function exerciseConnectCard(): Promise<void> {
     await window.smoke.pointer('mouseDown', x, y)
     await window.smoke.pointer('mouseUp', x, y)
     await until(async () => (await window.smoke.openedURLs()).includes(authURL))
-    await until(() => Boolean(element.textContent?.includes('Cambridge team') && element.textContent.includes('Add account')))
+    await until(() => Boolean(element.textContent?.includes('Fixture team') && element.textContent.includes('Add account')))
     if (starts !== 1) {
       throw new Error(`A connect card click started sign-in ${starts} times`)
     }

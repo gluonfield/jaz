@@ -148,7 +148,7 @@ func (s *Service) prepareProxy(w http.ResponseWriter, r *http.Request, sse bool)
 		return nil, true
 	}
 	var raw []byte
-	if !sse && r.Body != nil && (r.Method == http.MethodPost || r.Method == http.MethodPut || r.Method == http.MethodPatch || r.Method == http.MethodDelete) {
+	if r.Body != nil && (r.Method == http.MethodPost || r.Method == http.MethodPut || r.Method == http.MethodPatch || r.Method == http.MethodDelete) {
 		limit := maxProxyRequestBytes
 		switch cleanPath {
 		case "/v1/apps/drafts":
@@ -173,12 +173,9 @@ func (s *Service) prepareProxy(w http.ResponseWriter, r *http.Request, sse bool)
 // ProxyActiveWorkspace transparently forwards a request to the active Cloud
 // workspace when one is selected, returning false immediately for Local mode.
 func (s *Service) ProxyActiveWorkspace(w http.ResponseWriter, r *http.Request) bool {
-	return s.proxyActiveWorkspace(w, r, strings.Contains(r.Header.Get("Accept"), "text/event-stream") ||
+	sse := strings.Contains(r.Header.Get("Accept"), "text/event-stream") ||
 		r.Header.Get("Last-Event-ID") != "" ||
-		r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/events") && r.URL.Path != "/v1/usage/events")
-}
-
-func (s *Service) proxyActiveWorkspace(w http.ResponseWriter, r *http.Request, sse bool) bool {
+		r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/events") && r.URL.Path != "/v1/usage/events"
 	prepared, handled := s.prepareProxy(w, r, sse)
 	if prepared == nil {
 		return handled
@@ -293,10 +290,6 @@ func (s *Service) ProxyActiveWorkspaceAppContent(w http.ResponseWriter, r *http.
 		_, _ = io.Copy(w, io.LimitReader(resp.Body, maxAppContentProxyBytes))
 	}
 	return true
-}
-
-func (s *Service) ProxyActiveWorkspaceSSE(w http.ResponseWriter, r *http.Request) bool {
-	return s.proxyActiveWorkspace(w, r, true)
 }
 
 type proxyStreamWriter struct {

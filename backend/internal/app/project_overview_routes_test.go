@@ -191,6 +191,7 @@ func TestCloudProjectOverviewComesFromCloud(t *testing.T) {
 		t.Fatal(err)
 	}
 	req.Header.Set("If-None-Match", `"stale"`)
+	req.Header.Set("Accept", "text/event-stream")
 	rejected, err := http.DefaultClient.Do(req.Clone(t.Context()))
 	if err != nil {
 		t.Fatal(err)

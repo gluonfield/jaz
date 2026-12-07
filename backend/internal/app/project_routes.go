@@ -38,8 +38,8 @@ func projectRoutes(service *projects.Service, inst instructions.Store, cloud *cl
 		route("PUT /v1/spaces/{id}/files/content", local.PutFile, remoteProjects.ProxyFileContent),
 		{Pattern: "POST /v1/spaces/{id}/files/mkdir", Handler: http.HandlerFunc(local.Mkdir)},
 		{Pattern: "POST /v1/spaces/{id}/files/rename", Handler: http.HandlerFunc(local.RenameFile)},
-		{Pattern: "GET /v1/instructions/{scope}/{scope_id}/{kind}", Handler: http.HandlerFunc(local.GetInstruction)},
-		{Pattern: "PUT /v1/instructions/{scope}/{scope_id}/{kind}", Handler: http.HandlerFunc(local.PutInstruction)},
+		route("GET /v1/instructions/{scope}/{scope_id}/{kind}", local.GetInstruction, remote.GetInstruction),
+		route("PUT /v1/instructions/{scope}/{scope_id}/{kind}", local.PutInstruction, remote.PutInstruction),
 		{Pattern: "GET /v1/memory/pages/{path...}", Handler: http.HandlerFunc(local.GetMemory)},
 		{Pattern: "PUT /v1/memory/pages/{path...}", Handler: http.HandlerFunc(local.PutMemory)},
 		{Pattern: "GET /v1/projects", Handler: http.HandlerFunc(local.LegacyList)},
@@ -61,7 +61,7 @@ func ProjectOverviewRoutes(overview *projectoverview.Service) server.Routes {
 // workspace is active and by Cloud handlers otherwise.
 func workspaceRoute(active func() string) func(pattern string, localHandler, cloudHandler http.HandlerFunc) server.Route {
 	return func(pattern string, localHandler, cloudHandler http.HandlerFunc) server.Route {
-		return server.Route{Pattern: pattern, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		return server.Route{Pattern: pattern, WorkspaceAdapter: true, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			workspace := active()
 			if expected := r.Header.Get(cloudsync.WorkspaceHeader); expected != "" && expected != workspace {
 				httpapi.WriteError(w, http.StatusConflict, cloudsync.ErrWorkspaceChanged)

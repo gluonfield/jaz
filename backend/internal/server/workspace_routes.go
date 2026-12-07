@@ -11,6 +11,8 @@ var deviceRoutePrefixes = []string{
 	"/v1/onboarding",
 	"/v1/filesystem/",
 	"/v1/workspace/files",
+	"/v1/settings/agents",
+	"/v1/providers",
 	"/v1/acp/agents",
 	"/v1/acp/auth-logins/",
 	"/v1/browser",
@@ -38,31 +40,14 @@ var deviceRoutePatterns = map[string]bool{
 	"GET /v1/feed":                             true,
 }
 
-var workspaceAdapterPatterns = map[string]bool{
-	"POST /v1/sessions":                     true,
-	"POST /v1/sessions/":                    true,
-	"GET /v1/sessions/":                     true,
-	"GET /v1/auth/me":                       true,
-	"GET /v1/models":                        true,
-	"GET /v1/machines":                      true,
-	"POST /v1/threads":                      true,
-	"PATCH /v1/threads/{id}":                true,
-	"DELETE /v1/threads/{id}":               true,
-	"PUT /v1/threads/{id}/user-state":       true,
-	"POST /v1/threads/{id}/turns":           true,
-	"POST /v1/threads/{id}/steer":           true,
-	"POST /v1/threads/{id}/cancel":          true,
-	"GET /v1/threads/{id}/queue":            true,
-	"POST /v1/threads/{id}/queue":           true,
-	"GET /v1/threads/{id}/messages":         true,
-	"GET /v1/spaces":                        true,
-	"POST /v1/spaces":                       true,
-	"GET /v1/spaces/{id}":                   true,
-	"PATCH /v1/spaces/{id}":                 true,
-	"DELETE /v1/spaces/{id}":                true,
-	"GET /v1/spaces/{id}/files/content":     true,
-	"PUT /v1/spaces/{id}/files/content":     true,
-	"GET /v1/runs/{run_id}/files/{path...}": true,
+type workspaceMux struct {
+	*http.ServeMux
+	adapters map[string]bool
+}
+
+func (mux workspaceMux) handleAdapter(pattern string, handler http.HandlerFunc) {
+	mux.adapters[pattern] = true
+	mux.HandleFunc(pattern, handler)
 }
 
 func deviceRoute(r *http.Request, pattern string) bool {
@@ -77,14 +62,12 @@ func deviceRoute(r *http.Request, pattern string) bool {
 	return false
 }
 
-func (s *Server) routeWorkspace(mux *http.ServeMux) http.Handler {
+func (s *Server) routeWorkspace(mux workspaceMux) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/v1/") {
 			_, pattern := mux.Handler(r)
-			if !deviceRoute(r, pattern) && !workspaceAdapterPatterns[pattern] {
-				if s.proxyCloud(w, r) {
-					return
-				}
+			if !deviceRoute(r, pattern) && !mux.adapters[pattern] && s.proxyCloud(w, r) {
+				return
 			}
 		}
 		mux.ServeHTTP(w, r)

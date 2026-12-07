@@ -65,10 +65,9 @@ export async function exerciseBotFaces(): Promise<void> {
     await until('the faces never rendered', () => part('offscreen', 'body') !== null)
     await until('an idle face never moved', () => moved('a') !== null)
     const before = moved('a')
-    await wait(300)
-    if (moved('a') === before) {
-      throw new Error('Bot faces: an idle face froze')
-    }
+    const face = part('a', 'body')!.getBoundingClientRect()
+    await window.smoke.pointer('mouseMove', Math.round(face.right + 96), Math.round(face.top + face.height / 2))
+    await until('an idle face did not follow the cursor', () => moved('a') !== before)
     if (moved('still') !== null || moved('offscreen') !== null) {
       throw new Error('Bot faces: a still face or one off screen moved')
     }
@@ -97,12 +96,9 @@ export async function exerciseBotFaces(): Promise<void> {
     // A thinking face has dots circling it.
     show({ ...moods, a: 'working', b: 'thinking' })
     const dot = () => element.querySelector('[data-test-face="b"] [data-face="dot"]')
-    await until('a thinking face has no dots', () => dot()?.getAttribute('opacity') === '1')
+    await until('a thinking face has no dots', () => Number(dot()?.getAttribute('opacity')) > 0.5)
     const circling = dot()!.getAttribute('transform')
-    await wait(200)
-    if (dot()!.getAttribute('transform') === circling) {
-      throw new Error('Bot faces: the thinking dots stand still')
-    }
+    await until('the thinking dots stand still', () => dot()!.getAttribute('transform') !== circling)
 
     completion = 'finished-run'
     show({ ...moods, a: 'idle', b: 'failed' })

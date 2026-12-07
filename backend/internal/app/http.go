@@ -14,6 +14,7 @@ import (
 	pluginsapi "github.com/gluonfield/jaz/backend/internal/httpapi/plugins"
 	previewapi "github.com/gluonfield/jaz/backend/internal/httpapi/preview"
 	sessionsapi "github.com/gluonfield/jaz/backend/internal/httpapi/sessions"
+	vaultapi "github.com/gluonfield/jaz/backend/internal/httpapi/vault"
 	voiceapi "github.com/gluonfield/jaz/backend/internal/httpapi/voice"
 	mcpruntime "github.com/gluonfield/jaz/backend/internal/mcp"
 	"github.com/gluonfield/jaz/backend/internal/plugins"
@@ -117,7 +118,7 @@ func HTTPModule() fx.Option {
 		NewAppsService,
 		NewAppsHandler,
 		fx.Annotate(vaultcore.NewService, fx.From(new(*sqlitestore.Store))),
-		NewVaultHandler,
+		vaultapi.NewHandler,
 		NewMachineBridge,
 		NewRoutes,
 		NewThreadRoutes,

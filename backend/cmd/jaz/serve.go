@@ -369,7 +369,7 @@ func startServer(
 	jazTools.SetApps(appsService)
 	boardService.WithApps(appsService)
 	handler.Routes = append(handler.Routes, app.BoardRoutes(boardsapi.NewHandler(boardService, loopService, cloud))...)
-	handler.Routes = append(handler.Routes, app.BotRoutes(botsapi.NewHandler(botService, events).WithCloud(cloud))...)
+	handler.Routes = append(handler.Routes, app.BotRoutes(botsapi.NewHandler(botService, events))...)
 	handler.Routes = append(handler.Routes, app.ProjectOverviewRoutes(&projectoverview.Service{
 		Projects: localProjects,
 		Store:    store,

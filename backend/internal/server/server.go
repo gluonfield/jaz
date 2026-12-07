@@ -165,8 +165,9 @@ type sourceQueueStatsReader interface {
 }
 
 type Route struct {
-	Pattern string
-	Handler http.Handler
+	Pattern          string
+	Handler          http.Handler
+	WorkspaceAdapter bool
 }
 
 type Routes []Route

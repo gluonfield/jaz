@@ -5,27 +5,9 @@ import (
 
 	"github.com/gluonfield/jaz/backend/internal/acp"
 	"github.com/gluonfield/jaz/backend/internal/browsercontrol"
-	"github.com/gluonfield/jaz/backend/internal/cloudsync"
-	vaultapi "github.com/gluonfield/jaz/backend/internal/httpapi/vault"
 	"github.com/gluonfield/jaz/backend/internal/jaztools"
 	vaultcore "github.com/gluonfield/jaz/backend/internal/vault"
-	"go.uber.org/fx"
 )
-
-type vaultHandlerDeps struct {
-	fx.In
-
-	Service *vaultcore.Service
-	Cloud   *cloudsync.Service `optional:"true"`
-}
-
-func NewVaultHandler(deps vaultHandlerDeps) *vaultapi.Handler {
-	h := vaultapi.NewHandler(deps.Service)
-	if deps.Cloud != nil {
-		h.WithCloud(deps.Cloud)
-	}
-	return h
-}
 
 type browserVaultFiller struct {
 	backend *browsercontrol.ConfiguredBackend

@@ -15,9 +15,6 @@ import (
 )
 
 func (h *Handler) IssueTicket(w http.ResponseWriter, r *http.Request) {
-	if h.proxyCloud(w, r) {
-		return
-	}
 	appID := strings.TrimSpace(r.PathValue("id"))
 	base := h.baseURL
 	if base == "" && r.Host != "" {
@@ -74,9 +71,6 @@ func isValidKVKey(key string) bool {
 }
 
 func (h *Handler) ListKV(w http.ResponseWriter, r *http.Request) {
-	if h.proxyCloud(w, r) {
-		return
-	}
 	items, total, quota, err := h.service.ListKV(
 		r.Context(),
 		strings.TrimSpace(r.PathValue("id")),
@@ -99,9 +93,6 @@ func (h *Handler) ListKV(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) GetKV(w http.ResponseWriter, r *http.Request) {
-	if h.proxyCloud(w, r) {
-		return
-	}
 	key := r.PathValue("key")
 	if !isValidKVKey(key) {
 		httpapi.WriteError(w, http.StatusBadRequest, errors.New("invalid kv key"))
@@ -117,9 +108,6 @@ func (h *Handler) GetKV(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) PutKV(w http.ResponseWriter, r *http.Request) {
-	if h.proxyCloud(w, r) {
-		return
-	}
 	key := r.PathValue("key")
 	if !isValidKVKey(key) {
 		httpapi.WriteError(w, http.StatusBadRequest, errors.New("invalid kv key"))
@@ -171,9 +159,6 @@ func (h *Handler) PutKV(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) DeleteKV(w http.ResponseWriter, r *http.Request) {
-	if h.proxyCloud(w, r) {
-		return
-	}
 	key := r.PathValue("key")
 	if !isValidKVKey(key) {
 		httpapi.WriteError(w, http.StatusBadRequest, errors.New("invalid kv key"))
@@ -200,9 +185,6 @@ func (h *Handler) DeleteKV(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) AIComplete(w http.ResponseWriter, r *http.Request) {
-	if h.proxyCloud(w, r) {
-		return
-	}
 	var body struct {
 		Prompt string `json:"prompt"`
 		System string `json:"system"`
@@ -225,9 +207,6 @@ func (h *Handler) AIComplete(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) CallTool(w http.ResponseWriter, r *http.Request) {
-	if h.proxyCloud(w, r) {
-		return
-	}
 	var body struct {
 		Tool      string          `json:"tool"`
 		Name      string          `json:"name"`
