@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -206,29 +207,48 @@ func (s *Server) admitCanonicalTurn(store storage.ThreadTurnQueue, id string, me
 	message.SentAt = time.Now().UTC().Truncate(time.Millisecond)
 	message.ID = "turn-" + s.Store.NewSessionID()
 	voiceKey := storage.VoiceDelegationKey(message.Contexts)
-	if priorQueued, ok := findQueuedByVoiceKey(session.QueuedMessages, voiceKey); ok {
-		return acceptedTurn{session: session, message: priorQueued, replayed: true}, nil
-	}
-	var receipt *storage.TurnReceipt
-	if message.ClientRequestID != "" {
+	var fingerprint string
+	if message.ClientRequestID != "" || voiceKey != "" {
 		raw, err := json.Marshal(payload)
 		if err != nil {
 			return acceptedTurn{}, err
 		}
 		hash := sha256.Sum256(raw)
-		fingerprint := hex.EncodeToString(hash[:])
-		prior, found, err := store.LoadTurnReceipt(id, message.ClientRequestID)
+		fingerprint = hex.EncodeToString(hash[:])
+	}
+	if priorQueued, ok := findQueuedByVoiceKey(session.QueuedMessages, voiceKey); ok {
+		priorReceiptKey := cmp.Or(priorQueued.ClientRequestID, voiceKey)
+		if priorReceiptKey != "" {
+			priorReceipt, found, err := store.LoadTurnReceipt(id, priorReceiptKey)
+			if err != nil {
+				return acceptedTurn{}, err
+			}
+			if found {
+				if fingerprint != priorReceipt.Fingerprint {
+					return acceptedTurn{}, storage.ErrTurnRequestConflict
+				}
+				return acceptedTurn{session: session, message: priorQueued, replayed: true}, nil
+			}
+		}
+		if priorQueued.Text != message.Text || priorQueued.PlanRequested != message.PlanRequested {
+			return acceptedTurn{}, storage.ErrTurnRequestConflict
+		}
+		return acceptedTurn{session: session, message: priorQueued, replayed: true}, nil
+	}
+	var receipt *storage.TurnReceipt
+	if receiptKey := cmp.Or(message.ClientRequestID, voiceKey); receiptKey != "" {
+		prior, found, err := store.LoadTurnReceipt(id, receiptKey)
 		if err != nil {
 			return acceptedTurn{}, err
 		}
-		if !found && voiceKey != "" && voiceKey != message.ClientRequestID {
+		if !found && voiceKey != "" && voiceKey != receiptKey {
 			prior, found, err = store.LoadTurnReceipt(id, voiceKey)
 			if err != nil {
 				return acceptedTurn{}, err
 			}
 		}
 		if found {
-			if fingerprint != prior.Fingerprint && message.ClientRequestID == prior.RequestID {
+			if fingerprint != prior.Fingerprint {
 				return acceptedTurn{}, storage.ErrTurnRequestConflict
 			}
 			message.ID = prior.TurnID
@@ -236,7 +256,7 @@ func (s *Server) admitCanonicalTurn(store storage.ThreadTurnQueue, id string, me
 			return acceptedTurn{session: session, message: message, replayed: true}, nil
 		}
 		receipt = &storage.TurnReceipt{
-			TurnID: message.ID, RequestID: message.ClientRequestID, Fingerprint: fingerprint, CreatedAt: message.SentAt,
+			TurnID: message.ID, RequestID: receiptKey, Fingerprint: fingerprint, CreatedAt: message.SentAt,
 		}
 	}
 	if message.CloudLocal != nil && cloudLocalQueueFull(session.QueuedMessages, message.CloudLocal) {

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -9,8 +10,10 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/gluonfield/jaz/backend/internal/acp"
+	"github.com/gluonfield/jaz/backend/internal/cloudsync"
 	sessionsapi "github.com/gluonfield/jaz/backend/internal/httpapi/sessions"
 	"github.com/gluonfield/jaz/backend/internal/projects"
 	"github.com/gluonfield/jaz/backend/internal/runtimefiles"
@@ -508,6 +511,32 @@ func TestCanonicalVoiceAgentInputModesAndPlanMode(t *testing.T) {
 	if voiceOnlySteerRetry.Code != http.StatusOK || !strings.Contains(voiceOnlySteerRetry.Body.String(), `"replayed":true`) {
 		t.Fatalf("voice-only steer retry of explicit-id queued item must replay = %d %s", voiceOnlySteerRetry.Code, voiceOnlySteerRetry.Body.String())
 	}
+	// Fingerprint conflict checks on queued voiceKey and fallback voiceKey receipts must return 409.
+	conflictVoiceOnly := canonicalRequest(handler, http.MethodPost, path, `{"message":"Tampered queued step","mode":"queue","contexts":[{"type":"voice","id":"call-1","request_id":"r3"}]}`)
+	if conflictVoiceOnly.Code != http.StatusConflict {
+		t.Fatalf("conflicting voice-only retry of queued item must return 409, got %d %s", conflictVoiceOnly.Code, conflictVoiceOnly.Body.String())
+	}
+	conflictExplicitOnVoice := canonicalRequest(handler, http.MethodPost, path, `{"message":"Tampered r2 step","mode":"queue","client_request_id":"explicit-conflict-r2","contexts":[{"type":"voice","id":"call-1","request_id":"r2"}]}`)
+	if conflictExplicitOnVoice.Code != http.StatusConflict {
+		t.Fatalf("conflicting explicit-id retry of voiceKey queued item must return 409, got %d %s", conflictExplicitOnVoice.Code, conflictExplicitOnVoice.Body.String())
+	}
+	// After the queued item is removed from the queue, the persisted voiceKey TurnReceipt must still reject conflicting payloads.
+	loadedSession, err := store.LoadSession(session.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SaveSessionQueue(session.ID, storage.QueueUpdate{Before: loadedSession.QueuedMessages, After: nil}); err != nil {
+		t.Fatal(err)
+	}
+	conflictAfterDequeue := canonicalRequest(handler, http.MethodPost, path, `{"message":"Tampered after dequeue","mode":"queue","client_request_id":"explicit-after-dequeue","contexts":[{"type":"voice","id":"call-1","request_id":"r2"}]}`)
+	if conflictAfterDequeue.Code != http.StatusConflict {
+		t.Fatalf("conflicting retry matching persisted fallback voiceKey receipt must return 409, got %d %s", conflictAfterDequeue.Code, conflictAfterDequeue.Body.String())
+	}
+	// Re-queue r2 so subsequent cross-mode replay assertion continues cleanly.
+	requeueR2 := canonicalRequest(handler, http.MethodPost, path, queueBody)
+	if requeueR2.Code != http.StatusOK || !strings.Contains(requeueR2.Body.String(), `"replayed":true`) {
+		t.Fatalf("matching replay of persisted fallback voiceKey receipt must return 200 replayed, got %d %s", requeueR2.Code, requeueR2.Body.String())
+	}
 	// Cross-mode retry of a queued voice receipt resolves BEFORE steer/interrupt dispatch (no 501, no cancel).
 	fake.steerSupported = false
 	crossModeReplay := canonicalRequest(handler, http.MethodPost, path, `{"message":"Apply after plan","contexts":[{"type":"voice","id":"call-1","request_id":"r2"}]}`)
@@ -541,6 +570,83 @@ func TestCanonicalVoiceAgentInputModesAndPlanMode(t *testing.T) {
 type stubModeBBridge struct {
 	CloudBridge
 	cloudLocalTurnBridge
+}
+
+func (stubModeBBridge) StartLocalTurn(_ context.Context, _, _ string, req cloudsync.StartLocalTurnRequest) (cloudsync.StartLocalTurnResponse, int, error) {
+	return cloudsync.StartLocalTurnResponse{
+		Turn:       cloudsync.LocalTurn{ID: "turn-" + req.ClientRequestID, Status: "running"},
+		TurnEpoch:  1,
+		LeaseUntil: time.Now().Add(time.Minute),
+	}, http.StatusCreated, nil
+}
+
+func (stubModeBBridge) AppendLocalTurnEvents(_ context.Context, _ cloudsync.LocalTurnRef, _ []cloudsync.LocalTurnEvent) (time.Time, error) {
+	return time.Now().Add(time.Minute), nil
+}
+
+func (stubModeBBridge) CompleteLocalTurn(_ context.Context, _ cloudsync.LocalTurnRef, _ cloudsync.CompleteLocalTurnRequest) error {
+	return nil
+}
+
+func TestModeBIdleStartForwardsClientRequestIDAndReplaysDuringLaterTurn(t *testing.T) {
+	store, err := sqlitestore.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	const workspace, cloudThreadID = "ws-cloud", "thr-modeb-idle-id"
+	runner, err := store.CreateSession(storage.CreateSession{
+		Runtime: storage.RuntimeACP,
+		RuntimeRef: &storage.RuntimeRef{
+			Type: storage.RuntimeACP, Agent: acp.AgentCodex,
+		},
+		SourceType:  storage.SourceCloudLocalExec,
+		SourceID:    cloudThreadID,
+		WorkspaceID: workspace,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fake := &fakeACPManager{job: acp.Job{ID: runner.ID, State: acp.StateIdle}, steerSupported: true}
+	srv := &Server{Store: store, ACP: fake, Cloud: stubModeBBridge{}, Events: sessionevents.New(), Locks: sessionlock.New()}
+
+	req := httptest.NewRequest(http.MethodPost, "/v1/threads/"+cloudThreadID+"/agent/input", nil)
+	req.Pattern = "POST /v1/threads/{id}/agent/input"
+	body := json.RawMessage(`{"message":"Idle start with id only","client_request_id":"idle-id-only"}`)
+	rec := httptest.NewRecorder()
+	if !srv.trySubmitModeBTurn(rec, req, workspace, cloudThreadID, body) {
+		t.Fatal("expected Mode B handler to claim idle start")
+	}
+	if rec.Code != http.StatusCreated || fake.sent.ClientRequestID != "idle-id-only" {
+		t.Fatalf("idle Mode B start = %d %s (sent=%+v)", rec.Code, rec.Body.String(), fake.sent)
+	}
+	// Finish the first turn's relay goroutine cleanly.
+	if v, ok := srv.activeLocalTurns.Load(cloudLocalKey(workspace, cloudThreadID)); ok {
+		active := v.(*activeCloudLocalTurn)
+		select {
+		case active.finished <- nil:
+		default:
+		}
+	}
+	// Persist the client_request block that real ACP.Send writes on idle start.
+	msg := storage.UserMessageRecord("Idle start with id only", nil, nil)
+	msg.Blocks = append(msg.Blocks, storage.Block{Type: storage.BlockTypeClientRequest, RequestID: "idle-id-only"})
+	if err := store.StartSessionTurn(runner.ID, storage.Turn{}, msg); err != nil {
+		t.Fatal(err)
+	}
+	// Simulate a LATER Mode B turn now running on the same thread.
+	srv.activeLocalTurns.Store(cloudLocalKey(workspace, cloudThreadID), &activeCloudLocalTurn{
+		runnerID: runner.ID, turnID: "turn-later", requestID: "later-turn-id",
+	})
+	fake.steered = acp.SteerRequest{}
+
+	retryRec := httptest.NewRecorder()
+	if !srv.trySubmitModeBTurn(retryRec, req, workspace, cloudThreadID, body) {
+		t.Fatal("expected Mode B handler to claim retry during later turn")
+	}
+	if retryRec.Code != http.StatusOK || !strings.Contains(retryRec.Body.String(), `"replayed":true`) || fake.steered.Message != "" {
+		t.Fatalf("id-only Mode B idle start retried during later turn must replay without steering later turn: %d %s (steered=%+v)", retryRec.Code, retryRec.Body.String(), fake.steered)
+	}
 }
 
 func TestModeBVoiceSteerForwardsClientRequestIDAndReplays(t *testing.T) {

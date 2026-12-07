@@ -292,15 +292,8 @@ func (s *Server) trySubmitModeBTurn(w http.ResponseWriter, r *http.Request, work
 		if queuedItem, ok := findQueuedByVoiceKey(runner.QueuedMessages, voiceKey); ok {
 			if queuedItem.ClientRequestID != "" {
 				req.ClientRequestID = queuedItem.ClientRequestID
-				hadReceipt = true
-			} else {
-				writeJSON(w, http.StatusOK, map[string]any{
-					"turn":     queueTurn(storage.Session{ID: cloudThreadID}, queuedItem, "queued"),
-					"replayed": true,
-					"queued":   true,
-				})
-				return true
 			}
+			hadReceipt = true
 		}
 	}
 	replayingActive := false
@@ -349,7 +342,9 @@ func (s *Server) trySubmitModeBTurn(w http.ResponseWriter, r *http.Request, work
 			CloudLocal: &req.CloudLocalPrompt, PlanRequested: req.PlanRequested, GoalRequested: req.GoalRequested,
 		}
 		interrupt := !hadReceipt && running && req.Mode == "interrupt"
-		accepted, err := s.admitCanonicalTurn(store, runner.ID, message, message, nil, interrupt)
+		fingerprintPayload := message
+		fingerprintPayload.ClientRequestID = ""
+		accepted, err := s.admitCanonicalTurn(store, runner.ID, message, fingerprintPayload, nil, interrupt)
 		switch {
 		case errors.Is(err, errCloudLocalQueueFull):
 			writeError(w, http.StatusTooManyRequests, err)
@@ -456,7 +451,7 @@ func (s *Server) startCloudLocalTurn(
 	if err == nil {
 		_, err = s.ACP.Send(admitCtx, acp.SendRequest{
 			Session: runner.ID, Message: req.Text, Contexts: req.Contexts, Attachments: staged,
-			PlanRequested: req.PlanRequested, GoalRequested: goal, FromUser: true, Completion: acp.CompletionAsync,
+			ClientRequestID: req.ClientRequestID, PlanRequested: req.PlanRequested, GoalRequested: goal, FromUser: true, Completion: acp.CompletionAsync,
 		})
 	}
 	if err != nil {
