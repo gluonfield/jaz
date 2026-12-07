@@ -629,6 +629,7 @@ type SessionMessagesResponse = Omit<SessionMessages, 'messages' | 'events'> & {
   messages: ChatMessage[] | null
   events: SessionEvent[] | null
   queue?: Queue['queue'] | null
+  server_head?: number
 }
 
 function hydrateEventLabels(data: SessionMessagesResponse): SessionEvent[] {
@@ -650,15 +651,12 @@ function hydrateEventLabels(data: SessionMessagesResponse): SessionEvent[] {
 }
 
 function normalizedSessionMessages(data: SessionMessagesResponse): SessionMessages {
-  const { queue, ...history } = data
-  const events = hydrateEventLabels(history)
+  const { queue, server_head, ...history } = data
   return {
     ...history,
+    server_head_seq: history.server_head_seq ?? server_head,
     messages: history.messages ?? [],
-    // Older Cloud versions marked already-coalesced HTTP thoughts as appends.
-    events: history.session.backend === 'cloud' && history.replay_cursor !== undefined
-      ? events.map((event) => event.projection_op === 'append' ? { ...event, projection_op: 'replace' } : event)
-      : events,
+    events: hydrateEventLabels(history),
     cloud_queue: queue === undefined ? undefined : queuedMessages({ queue: queue ?? [] }),
   }
 }
@@ -680,7 +678,7 @@ export async function getCloudHistoryDelta(id: string, after: number, history: S
   })
   const headers = new Headers()
   if (history.history_view) params.set('history_view', history.history_view)
-  // Older Cloud servers only check metadata on a conditional delta request.
+  else if (history.metadata_etag) headers.set('If-None-Match', history.metadata_etag)
   else headers.set('If-None-Match', history.history_etag ?? '"jaz-history"')
   const response = await apiFetch(threadPath(id, '/messages') + `?${params}`, { headers, signal })
   if (response.status === 304) return undefined

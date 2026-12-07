@@ -58,7 +58,7 @@ func TestBotConversationAndPaginationDeduplicateLegacyVoicePartialsByProjectionK
 			Seq:           int64(i + 2),
 			CoalesceKey:   "",
 			ProjectionKey: projKey,
-			ProjectionOp:  sessionevents.ProjectionReplace,
+			ProjectionOp:  string(sessionevents.ProjectionReplace),
 			Type:          sessionevents.TypeVoiceMessage,
 			Content:       string(raw),
 			CreatedAtMs:   timeToMs(voice.At),

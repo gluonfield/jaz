@@ -1,7 +1,6 @@
 package cloudsync
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -13,7 +12,6 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
-	"strconv"
 	"strings"
 	"time"
 
@@ -598,50 +596,6 @@ func (c *cloudClient) listUsageEvents(ctx context.Context, baseURL, token string
 	return wrapper.Events, nil
 }
 
-func (c *cloudClient) openEvents(ctx context.Context, client *http.Client, baseURL, token, threadID, query string) (*http.Response, error) {
-	path := fmt.Sprintf("/v1/threads/%s/events?%s", url.PathEscape(threadID), query)
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, baseURL+path, nil)
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Accept", "text/event-stream")
-	if token != "" {
-		req.Header.Set("Authorization", "Bearer "+token)
-	}
-	return client.Do(req)
-}
-
-func (c *cloudClient) readEvents(ctx context.Context, client *http.Client, baseURL, token, threadID, query string, onEvent func(storage.CloudThreadEvent) error) error {
-	if err := validatePathSegment(threadID); err != nil {
-		return err
-	}
-	resp, err := c.withSession(ctx, token, func(token string) (*http.Response, error) {
-		return c.openEvents(ctx, client, baseURL, token, threadID, query)
-	})
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-		return parseUpstreamError(resp.StatusCode, raw)
-	}
-	return readSSEStream(resp.Body, threadID, onEvent)
-}
-
-func (c *cloudClient) fetchEventsOnce(ctx context.Context, baseURL, token, threadID string, afterSeq int64) ([]storage.CloudThreadEvent, error) {
-	var events []storage.CloudThreadEvent
-	err := c.readEvents(ctx, c.http, baseURL, token, threadID, fmt.Sprintf("once=1&after_seq=%d", afterSeq), func(ev storage.CloudThreadEvent) error {
-		events = append(events, ev)
-		return nil
-	})
-	return events, err
-}
-
-func (c *cloudClient) streamEvents(ctx context.Context, baseURL, token, threadID string, afterSeq int64, onEvent func(storage.CloudThreadEvent) error) error {
-	return c.readEvents(ctx, c.stream, baseURL, token, threadID, fmt.Sprintf("after_seq=%d", afterSeq), onEvent)
-}
-
 func (c *cloudClient) openRunFile(ctx context.Context, baseURL, token, runID, relpath string) (*http.Response, error) {
 	if err := validatePathSegment(runID); err != nil {
 		return nil, err
@@ -691,61 +645,4 @@ func (c *cloudClient) openCloudFilePathOnce(ctx context.Context, baseURL, token,
 		},
 	}
 	return fileClient.Do(req)
-}
-
-func readSSEStream(r io.Reader, threadID string, onEvent func(storage.CloudThreadEvent) error) error {
-	scanner := bufio.NewScanner(r)
-	// A 4 MiB Cloud request can expand sixfold when HTML is escaped for JSON.
-	scanner.Buffer(make([]byte, 0, 64<<10), (24<<20)+(64<<10))
-	var eventName, eventID string
-	var dataLines []string
-
-	flush := func() error {
-		if len(dataLines) == 0 {
-			eventName, eventID = "", ""
-			return nil
-		}
-		raw := strings.Join(dataLines, "\n")
-		name, id := eventName, eventID
-		eventName, eventID, dataLines = "", "", dataLines[:0]
-		var w wireEvent
-		if err := json.Unmarshal([]byte(raw), &w); err != nil {
-			return nil
-		}
-		if w.Seq == 0 && id != "" {
-			w.Seq, _ = strconv.ParseInt(id, 10, 64)
-		}
-		if w.Type == "" {
-			if name != "" {
-				w.Type = name
-			} else {
-				w.Type = "message"
-			}
-		}
-		return onEvent(w.toStorage(threadID))
-	}
-
-	for scanner.Scan() {
-		line := strings.TrimSuffix(scanner.Text(), "\r")
-		if line == "" {
-			if err := flush(); err != nil {
-				return err
-			}
-			continue
-		}
-		if strings.HasPrefix(line, ":") {
-			continue
-		}
-		if v, ok := strings.CutPrefix(line, "event:"); ok {
-			eventName = strings.TrimSpace(v)
-		} else if v, ok := strings.CutPrefix(line, "id:"); ok {
-			eventID = strings.TrimSpace(v)
-		} else if v, ok := strings.CutPrefix(line, "data:"); ok {
-			dataLines = append(dataLines, strings.TrimPrefix(v, " "))
-		}
-	}
-	if err := scanner.Err(); err != nil {
-		return err
-	}
-	return flush()
 }

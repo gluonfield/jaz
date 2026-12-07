@@ -7,8 +7,8 @@ export function isLocalBotHistory(history?: SessionMessages): boolean {
   return history?.session.backend === 'local' && history.session.source_type === 'bot' && history.replay_cursor !== undefined
 }
 
-function isPagedCloudHistory(history: SessionMessages): boolean {
-  return history.session.backend === 'cloud' && history.oldest_seq !== undefined
+function isPagedHistory(history: SessionMessages): boolean {
+  return history.oldest_seq !== undefined && (history.metadata_etag !== undefined || history.session.backend === 'cloud')
 }
 
 export function mergeLatestHistory(current: SessionMessages | undefined, latest: SessionMessages): SessionMessages {
@@ -24,12 +24,12 @@ export function mergeLatestHistory(current: SessionMessages | undefined, latest:
   }
   const continuous = sameRevision && historyOverlaps(current, latest)
   const bot = isLocalBotHistory(latest)
-  if (!continuous && !bot) return latest
+  if (!continuous && (!bot || latest.metadata_etag)) return latest
 
   const merged = {
     ...latest,
     messages: mergeMessages(current.messages, latest.messages),
-    events: coalesceSessionEvents(bot ? [...latest.events, ...current.events] : [...current.events, ...latest.events]),
+    events: historyEvents(latest, bot && !latest.metadata_etag ? [...latest.events, ...current.events] : [...current.events, ...latest.events]),
     acp_meta: { ...current.acp_meta, ...latest.acp_meta },
   }
   if (current.oldest_seq !== undefined || latest.oldest_seq !== undefined) {
@@ -58,7 +58,7 @@ export function mergeHistoryDelta(current: SessionMessages, delta: SessionMessag
     : history, {
     ...delta,
     messages: mergeMessages(current.messages, delta.messages),
-    events: coalesceSessionEvents([...current.events, ...delta.events.filter((event) => event.type !== 'message_reactions_updated')]),
+    events: historyEvents(delta, [...current.events, ...delta.events.filter((event) => event.type !== 'message_reactions_updated')]),
     oldest_seq: current.oldest_seq || delta.oldest_seq,
     has_earlier: current.has_earlier,
   })
@@ -71,7 +71,7 @@ export function mergeEarlierHistory(current: SessionMessages, ...pages: SessionM
   return {
     ...current,
     messages: mergeMessages(...chronological.map((page) => page.messages), current.messages),
-    events: coalesceSessionEvents([
+    events: historyEvents(current, [
       ...chronological.flatMap((page) => page.events),
       ...current.events,
     ]),
@@ -127,16 +127,28 @@ export async function completeLatestHistory(
   }
   if (!current) return latest
 
-  const cloud = isPagedCloudHistory(latest)
+  const paged = isPagedHistory(latest)
   const sameRevision = current.history_revision === latest.history_revision
   let throughSeq: number | undefined
-  if (cloud && latest.history_revision > current.history_revision) {
+  if (paged && latest.history_revision > current.history_revision) {
     throughSeq = current.oldest_seq
-  } else if ((isLocalBotHistory(latest) || (cloud && sameRevision)) && !historyOverlaps(current, latest)) {
+  } else if ((isLocalBotHistory(latest) || (paged && sameRevision)) && !historyOverlaps(current, latest)) {
     throughSeq = historyReplayCursor(current)
   }
   if (!throughSeq || (latest.oldest_seq ?? 0) <= throughSeq) return latest
   return mergeEarlierHistory(latest, ...await loadEarlierHistoryPages(latest, loadPage, throughSeq))
+}
+
+function historyEvents(history: SessionMessages, events: SessionEvent[]): SessionEvent[] {
+  if (!history.metadata_etag) return coalesceSessionEvents(events)
+  const bySequence = new Map<number, SessionEvent>()
+  for (const event of events) {
+    if (event.seq === undefined) continue
+    const previous = bySequence.get(event.seq)
+    if (event.projection_op === 'append' && previous?.projection_op === 'replace') continue
+    bySequence.set(event.seq, event)
+  }
+  return [...bySequence.entries()].sort(([a], [b]) => a - b).map(([, event]) => event)
 }
 
 function mergeMessages(...groups: ChatMessage[][]): ChatMessage[] {
@@ -170,7 +182,7 @@ export function reconcileLiveHistory(live: SessionEvent[], history?: SessionMess
   const cursor = historyReplayCursor(history)
   if (!history || !cursor || !live.some((event) => event.seq && event.seq <= cursor)) return live
   const bot = isLocalBotHistory(history)
-  const oldest = isPagedCloudHistory(history) && history.has_earlier ? history.oldest_seq : undefined
+  const oldest = isPagedHistory(history) && history.has_earlier ? history.oldest_seq : undefined
   const covered = new Set<number>()
   const replacements = new Map<string, number>()
   if (bot || oldest !== undefined) {

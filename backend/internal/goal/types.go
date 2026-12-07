@@ -2,57 +2,28 @@ package goal
 
 import (
 	"strings"
-	"time"
+
+	"github.com/gluonfield/jaz/protocol"
 )
 
-type Status string
+type (
+	Status      = protocol.GoalStatus
+	State       = protocol.GoalState
+	Identity    = protocol.GoalIdentity
+	Budget      = protocol.GoalBudget
+	Timestamps  = protocol.GoalTimestamps
+	PublicState = protocol.PublicGoal
+)
 
 const (
-	StatusRequested     Status = "requested"
-	StatusActive        Status = "active"
-	StatusPaused        Status = "paused"
-	StatusBlocked       Status = "blocked"
-	StatusUsageLimited  Status = "usageLimited"
-	StatusBudgetLimited Status = "budgetLimited"
-	StatusComplete      Status = "complete"
+	StatusRequested     = protocol.StatusRequested
+	StatusActive        = protocol.StatusActive
+	StatusPaused        = protocol.StatusPaused
+	StatusBlocked       = protocol.StatusBlocked
+	StatusUsageLimited  = protocol.StatusUsageLimited
+	StatusBudgetLimited = protocol.StatusBudgetLimited
+	StatusComplete      = protocol.StatusComplete
 )
-
-type State struct {
-	Identity
-	Budget
-	Timestamps
-	TimeUsedSeconds int64 `json:"time_used_seconds,omitempty"`
-}
-
-type Identity struct {
-	ID        string `json:"id,omitempty"`
-	ThreadID  string `json:"thread_id,omitempty"`
-	Objective string `json:"objective,omitempty"`
-	Status    Status `json:"status"`
-}
-
-type Budget struct {
-	TokenBudget     *int64 `json:"token_budget,omitempty"`
-	TokensUsed      int64  `json:"tokens_used,omitempty"`
-	RemainingTokens *int64 `json:"remaining_tokens,omitempty"`
-}
-
-type Timestamps struct {
-	CreatedAt   time.Time `json:"created_at,omitzero"`
-	UpdatedAt   time.Time `json:"updated_at,omitzero"`
-	CompletedAt time.Time `json:"completed_at,omitzero"`
-}
-
-type PublicState struct {
-	ID              string `json:"id,omitempty"`
-	ThreadID        string `json:"thread_id,omitempty"`
-	Objective       string `json:"objective,omitempty"`
-	Status          Status `json:"status"`
-	TokenBudget     *int64 `json:"token_budget,omitempty"`
-	TokensUsed      int64  `json:"tokens_used,omitempty"`
-	RemainingTokens *int64 `json:"remaining_tokens,omitempty"`
-	TimeUsedSeconds int64  `json:"time_used_seconds,omitempty"`
-}
 
 func PublicStateFrom(state *State) *PublicState {
 	normalized := NormalizeState(state)

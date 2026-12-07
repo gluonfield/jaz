@@ -5,10 +5,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
-	"sync"
 	"time"
 
-	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
@@ -87,131 +85,6 @@ func (s *Service) createThread(ctx context.Context, workspaceID, executorTarget 
 		return storage.Session{}, nil, status, err
 	}
 	return created.ToSession(), raw, status, nil
-}
-
-func (s *Service) LoadTranscript(ctx context.Context, id string) (ProjectedTranscript, bool, error) {
-	if err := validatePathSegment(id); err != nil {
-		return ProjectedTranscript{}, false, nil
-	}
-	acc, gen, connected := s.activeAccountWithGen()
-	if !connected {
-		return ProjectedTranscript{}, false, nil
-	}
-	th, ok, err := s.store.GetCloudThread(ctx, acc.ID, id)
-	if err != nil {
-		return ProjectedTranscript{}, false, err
-	}
-	client := s.clientFor(acc.ID)
-	fetchedRemote := false
-	if !ok {
-		if acc.Token == "" {
-			return ProjectedTranscript{}, false, nil
-		}
-		remote, fetchErr := client.getThread(ctx, acc.BaseURL, s.latestToken(acc), id)
-		if fetchErr != nil {
-			return ProjectedTranscript{}, false, nil
-		}
-		remote.AccountID = acc.ID
-		th = remote
-		fetchedRemote = true
-		if s.isGeneration(gen) {
-			_ = s.store.UpsertCloudThread(ctx, acc.ID, th)
-		}
-	}
-	if acc.Token != "" {
-		var (
-			remote    storage.CloudThread
-			remoteErr error
-			fresh     []storage.CloudThreadEvent
-			freshErr  error
-			wg        sync.WaitGroup
-		)
-		if !fetchedRemote {
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
-				remote, remoteErr = client.getThread(ctx, acc.BaseURL, s.latestToken(acc), th.ID)
-			}()
-		}
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			fresh, freshErr = client.fetchEventsOnce(ctx, acc.BaseURL, s.latestToken(acc), th.ID, th.LastSeq)
-		}()
-		wg.Wait()
-		if !fetchedRemote && remoteErr == nil {
-			remote.AccountID = acc.ID
-			remote.LastSeq = max(remote.LastSeq, th.LastSeq)
-			th = remote
-			if s.isGeneration(gen) {
-				_ = s.store.UpsertCloudThread(ctx, acc.ID, th)
-			}
-		}
-		if freshErr == nil && len(fresh) > 0 && s.isGeneration(gen) {
-			_ = s.store.AppendCloudThreadEvents(ctx, acc.ID, th.ID, fresh)
-		}
-	}
-	events, err := s.store.ListCloudThreadEvents(ctx, acc.ID, th.ID, 0)
-	if err != nil {
-		return ProjectedTranscript{}, true, err
-	}
-	projected := ProjectTranscript(th, events)
-	if projected.Session.Status != th.ToSession().Status && s.isGeneration(gen) {
-		_ = s.store.UpdateCloudThreadStatus(ctx, acc.ID, th.ID, projected.Session.Status, projected.Session.UpdatedAt)
-	}
-	return projected, true, nil
-}
-
-func (s *Service) StreamEvents(ctx context.Context, threadID string, afterSeq int64, emit func(sessionevents.Event)) error {
-	if err := validatePathSegment(threadID); err != nil {
-		return err
-	}
-	acc, gen, ok := s.activeAccountWithGen()
-	if !ok || acc.Token == "" {
-		return ErrNotConnected
-	}
-	projector := NewStreamProjector(threadID)
-	allCached, err := s.store.ListCloudThreadEvents(ctx, acc.ID, threadID, 0)
-	if err != nil {
-		return err
-	}
-	lastSeq := afterSeq
-	for _, ev := range allCached {
-		if ev.Seq <= afterSeq {
-			// Seed streaming assistant buffer for mid-turn reconnects without re-emitting.
-			_ = projector.Convert(ev)
-			continue
-		}
-		if ev.Seq > lastSeq {
-			lastSeq = ev.Seq
-		}
-		emit(projector.Convert(ev))
-	}
-	return s.clientFor(acc.ID).streamEvents(ctx, acc.BaseURL, acc.Token, threadID, lastSeq, func(ev storage.CloudThreadEvent) error {
-		if ev.Seq > 0 && ev.Seq <= lastSeq {
-			return nil
-		}
-		if ev.Seq > lastSeq {
-			lastSeq = ev.Seq
-		}
-		if s.isGeneration(gen) {
-			_ = s.store.AppendCloudThreadEvents(ctx, acc.ID, threadID, []storage.CloudThreadEvent{ev})
-			if term := cloudTerminalState(ev.Type); term != "" {
-				status := storage.StatusIdle
-				if term == "failed" {
-					status = storage.StatusError
-				} else if term == "cancelled" {
-					status = storage.StatusInterrupted
-				}
-				_ = s.store.UpdateCloudThreadStatus(ctx, acc.ID, threadID, status, ev.CreatedAt)
-				s.TriggerSync()
-			} else if isCloudUserEvent(ev.Type) || isCloudAssistantDelta(ev.Type) || isCloudThinkingDelta(ev.Type) || isCloudToolEvent(ev.Type) {
-				_ = s.store.UpdateCloudThreadStatus(ctx, acc.ID, threadID, storage.StatusRunning, ev.CreatedAt)
-			}
-		}
-		emit(projector.Convert(ev))
-		return nil
-	})
 }
 
 func (s *Service) CreateTurn(ctx context.Context, workspace, threadID string, body json.RawMessage) (json.RawMessage, int, error) {

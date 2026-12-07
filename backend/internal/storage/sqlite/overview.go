@@ -81,7 +81,7 @@ func (s *Store) LoadSessionOverview(ctx context.Context, ref string) (storage.Se
 	}
 	for _, row := range views {
 		event := sessionevents.Event{Type: sessionevents.TypeArtifact, Seq: row.Seq, Content: row.Content}
-		event.NormalizePayload()
+		sessionevents.NormalizeStoredPayload(&event)
 		if event.Artifact != nil {
 			view.PresentationEvents = append(view.PresentationEvents, event)
 		}

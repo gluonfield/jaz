@@ -6,6 +6,7 @@ import (
 
 	"github.com/gluonfield/jaz/backend/internal/connections"
 	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/protocol"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -37,10 +38,12 @@ func AddSearchTools(server *mcp.Server, store *Store, connService *connections.S
 }
 
 func (s *Service) AddSearchTo(server *mcp.Server) {
+	tool := protocol.BuiltinTools()[protocol.ToolPluginsSearch]
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        SearchMCPToolName,
+		InputSchema: tool.InputSchema,
 		Title:       "Search plugins",
-		Description: "Search plugins and services Jaz can connect to, such as email, chat, calendars, skills, and MCP apps. Each match lists its connected accounts and, when it can be connected, a connect link. Search before saying a service is unavailable. To offer a connection, write its connect link alone on its own line; Jaz renders it as a card the user clicks to connect.",
+		Description: tool.Description,
 	}, s.searchMCP)
 }
 

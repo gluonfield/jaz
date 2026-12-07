@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -18,12 +17,11 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/coordinator"
 	"github.com/gluonfield/jaz/backend/internal/instructions"
 	"github.com/gluonfield/jaz/backend/internal/sessioncontext"
-	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
 )
 
-func TestCloudSyncConnectMirrorStreamAndInstructions(t *testing.T) {
+func TestCloudSyncConnectMirrorAndInstructions(t *testing.T) {
 	ctx := context.Background()
 	var (
 		mu        sync.Mutex
@@ -35,12 +33,6 @@ func TestCloudSyncConnectMirrorStreamAndInstructions(t *testing.T) {
 			"user/usr_1/long_term":  "Long term context from DB.",
 			"user/usr_1/short_term": "Short term sprint from DB.",
 			"space/sp_1/agents":     "Space rule: review PRs.",
-		}
-		events = []map[string]any{
-			{"thread_id": "ct_1", "seq": 1, "org_id": "org_1", "actor_user_id": "usr_1", "type": "user_message", "payload": map[string]any{"text": "hello cloud"}, "created_at": time.Now().UTC().Format(time.RFC3339)},
-			{"thread_id": "ct_1", "seq": 2, "org_id": "org_1", "type": "assistant_delta", "payload": map[string]any{"text": "hi "}, "created_at": time.Now().UTC().Format(time.RFC3339)},
-			{"thread_id": "ct_1", "seq": 3, "org_id": "org_1", "type": "assistant_delta", "payload": map[string]any{"text": "there"}, "created_at": time.Now().UTC().Format(time.RFC3339)},
-			{"thread_id": "ct_1", "seq": 4, "org_id": "org_1", "type": "turn_completed", "payload": map[string]any{}, "created_at": time.Now().UTC().Format(time.RFC3339)},
 		}
 	)
 
@@ -100,12 +92,6 @@ func TestCloudSyncConnectMirrorStreamAndInstructions(t *testing.T) {
 				"model_profile_id": "vertex", "model": "google/gemini-4-neon",
 				"updated_at": time.Now().UTC().Format(time.RFC3339),
 			})
-		case r.URL.Path == "/v1/threads/ct_1/events":
-			w.Header().Set("Content-Type", "text/event-stream")
-			for _, ev := range events {
-				raw, _ := json.Marshal(ev)
-				fmt.Fprintf(w, "id: %v\nevent: %v\ndata: %s\n\n", ev["seq"], ev["type"], raw)
-			}
 		case strings.HasPrefix(r.URL.Path, "/v1/instructions/"):
 			key := strings.TrimPrefix(r.URL.Path, "/v1/instructions/")
 			parts := strings.Split(key, "/")
@@ -192,15 +178,6 @@ func TestCloudSyncConnectMirrorStreamAndInstructions(t *testing.T) {
 		t.Fatalf("workspace UsageEvents: %+v err=%v", usageEvents, err)
 	}
 
-	// Verify transcript projection pulls events and stores them in SQLite.
-	transcript, found, err := svc.LoadTranscript(ctx, "ct_1")
-	if err != nil || !found {
-		t.Fatalf("LoadTranscript: found=%v err=%v", found, err)
-	}
-	if len(transcript.Messages) != 2 || transcript.Messages[0].Content != "hello cloud" || transcript.Messages[1].Content != "hi there" {
-		t.Fatalf("unexpected projected messages: %+v", transcript.Messages)
-	}
-
 	// Verify DB-stored instructions inject into local coordinator prompts when signed into Cloud (no SOUL!).
 	instStore := cloudsync.NewInstructionsStore(svc, instructions.NewDBStore(store, root, instructions.NewLocalFSStore(root)))
 	builder := coordinator.NewBuilder(root, root, root, func() bool { return true }).
@@ -236,26 +213,6 @@ func TestCloudSyncConnectMirrorStreamAndInstructions(t *testing.T) {
 			t.Fatalf("expected project prompt to contain %q; prompt:\n%s", want, projectPrompt)
 		}
 	}
-
-	// Verify offline read-only cache still serves transcript after upstream shuts down.
-	srv.Close()
-	offlineTranscript, found, err := svc.LoadTranscript(ctx, "ct_1")
-	if err != nil || !found || len(offlineTranscript.Messages) != 2 {
-		t.Fatalf("offline LoadTranscript failed: found=%v msgs=%d err=%v", found, len(offlineTranscript.Messages), err)
-	}
-
-	// Verify StreamProjector accumulates deltas properly.
-	proj := cloudsync.NewStreamProjector("ct_1")
-	ev1 := proj.Convert(storage.CloudThreadEvent{ThreadID: "ct_1", Seq: 10, Type: "assistant_delta", PayloadJSON: json.RawMessage(`{"text":"hel"}`)})
-	ev2 := proj.Convert(storage.CloudThreadEvent{ThreadID: "ct_1", Seq: 11, Type: "assistant_delta", PayloadJSON: json.RawMessage(`{"text":"lo"}`)})
-	if ev1.ACP == nil || ev1.ACP.Assistant != "hel" || ev2.ACP == nil || ev2.ACP.Assistant != "hello" {
-		t.Fatalf("StreamProjector delta accumulation failed: ev1=%+v ev2=%+v", ev1, ev2)
-	}
-	evDone := proj.Convert(storage.CloudThreadEvent{ThreadID: "ct_1", Seq: 12, Type: "turn_completed", PayloadJSON: json.RawMessage(`{}`)})
-	if evDone.ACP == nil || evDone.ACP.State != "idle" || evDone.Type != "acp" {
-		t.Fatalf("StreamProjector terminal failed: %+v", evDone)
-	}
-	_ = sessionevents.Event{}
 
 	// Verify Disconnect clears mirror and falls back to local prompt mode.
 	if err := svc.Disconnect(ctx, ""); err != nil {
@@ -716,7 +673,7 @@ func TestCloudSyncSecurityRedirectsAndDiscoverySanitization(t *testing.T) {
 	}
 }
 
-func TestProjectTranscriptAndCloudThreadPreserveRealErrorMessage(t *testing.T) {
+func TestCloudThreadPreservesRealErrorMessage(t *testing.T) {
 	now := time.Date(2026, 12, 3, 5, 21, 0, 0, time.UTC)
 	failedThread := storage.CloudThread{
 		ID:             "thr-failed",
@@ -734,26 +691,4 @@ func TestProjectTranscriptAndCloudThreadPreserveRealErrorMessage(t *testing.T) {
 		t.Fatalf("ToSession() = status:%q error:%q, want error + message", sess.Status, sess.Error)
 	}
 
-	// ProjectTranscript populates session.Error from turn_failed when thread.Error is absent.
-	bareThread := failedThread
-	bareThread.Error = ""
-	bareThread.Status = "running"
-	projected := cloudsync.ProjectTranscript(bareThread, []storage.CloudThreadEvent{
-		{ThreadID: bareThread.ID, Seq: 1, Type: "user_message", PayloadJSON: json.RawMessage(`{"text":"hello"}`), CreatedAt: now},
-		{ThreadID: bareThread.ID, Seq: 2, Type: "turn_failed", PayloadJSON: json.RawMessage(`{"error":"upstream rate limited"}`), CreatedAt: now.Add(time.Second)},
-	})
-	if projected.Session.Status != storage.StatusError || projected.Session.Error != "upstream rate limited" || projected.ACPError != "upstream rate limited" {
-		t.Fatalf("ProjectTranscript failed turn = status:%q session.Error:%q acpError:%q", projected.Session.Status, projected.Session.Error, projected.ACPError)
-	}
-
-	// A subsequent completed turn clears the prior error.
-	recovered := cloudsync.ProjectTranscript(bareThread, []storage.CloudThreadEvent{
-		{ThreadID: bareThread.ID, Seq: 1, Type: "user_message", PayloadJSON: json.RawMessage(`{"text":"hello"}`), CreatedAt: now},
-		{ThreadID: bareThread.ID, Seq: 2, Type: "turn_failed", PayloadJSON: json.RawMessage(`{"error":"upstream rate limited"}`), CreatedAt: now.Add(time.Second)},
-		{ThreadID: bareThread.ID, Seq: 3, Type: "user_message", PayloadJSON: json.RawMessage(`{"text":"retry"}`), CreatedAt: now.Add(2 * time.Second)},
-		{ThreadID: bareThread.ID, Seq: 4, Type: "turn_completed", PayloadJSON: json.RawMessage(`{"status":"completed"}`), CreatedAt: now.Add(3 * time.Second)},
-	})
-	if recovered.Session.Status != storage.StatusIdle || recovered.Session.Error != "" || recovered.ACPError != "" {
-		t.Fatalf("ProjectTranscript recovered turn = status:%q session.Error:%q acpError:%q", recovered.Session.Status, recovered.Session.Error, recovered.ACPError)
-	}
 }

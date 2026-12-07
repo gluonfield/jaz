@@ -8,21 +8,24 @@ import (
 	"strings"
 
 	"github.com/gluonfield/jaz/backend/internal/mcpsession"
+	"github.com/gluonfield/jaz/protocol"
 	"github.com/gluonfield/jazmem/pkg/jazmem"
 	"github.com/gluonfield/jazmem/pkg/jazmemhttp"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 const (
-	PublicSearchToolName = "memory_search"
+	PublicSearchToolName = protocol.ToolMemorySearch
 )
 
 func (s *Service) AddMCPTools(server *mcp.Server) {
+	tool := protocol.BuiltinTools()[protocol.ToolMemorySearch]
 	tools := memoryTools{service: s}
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        PublicSearchToolName,
+		InputSchema: tool.InputSchema,
 		Title:       "Search Jaz memory",
-		Description: "Search Jaz memory with the configured Memory agent. Returns a concise answer with source page references; search-agent tokens are recorded separately as Memory Search. Use memory_get_page for complete source text or edit context.",
+		Description: tool.Description,
 	}, tools.Search)
 	jazmemhttp.AddMCPGetPageTool(server, gatedJazmem{service: s})
 }

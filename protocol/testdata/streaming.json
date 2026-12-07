@@ -1,0 +1,75 @@
+{
+  "name": "streaming",
+  "input": [
+    {"session_id": "streaming", "seq": 1, "type": "acp_message", "at": "2026-12-07T12:00:00Z", "content": "Hel", "acp": {"id": "streaming", "slug": "streaming", "agent": "codex", "session_id": "streaming", "state": "running", "text_run_id": "reply"}},
+    {"session_id": "streaming", "seq": 2, "type": "acp_message", "at": "2026-12-07T12:00:00Z", "content": "lo", "acp": {"id": "streaming", "slug": "streaming", "agent": "codex", "session_id": "streaming", "state": "running", "text_run_id": "reply"}},
+    {"session_id": "streaming", "seq": 3, "type": "acp_thought", "at": "2026-12-07T12:00:00Z", "acp": {"id": "streaming", "slug": "streaming", "agent": "codex", "session_id": "streaming", "state": "running", "text_run_id": "think", "thought": "Checking"}},
+    {"session_id": "streaming", "seq": 4, "type": "acp", "at": "2026-12-07T12:00:00Z", "acp": {"id": "streaming", "slug": "streaming", "agent": "codex", "session_id": "streaming", "state": "idle"}}
+  ],
+  "live": [
+    {"session_id": "streaming", "seq": 1, "type": "acp_message", "at": "2026-12-07T12:00:00Z", "content": "Hel", "acp": {"id": "streaming", "slug": "streaming", "agent": "codex", "session_id": "streaming", "state": "running", "text_run_id": "reply"}, "projection_key": "acp_text:streaming:streaming:acp_message:reply:1", "projection_op": "append"},
+    {"session_id": "streaming", "seq": 2, "type": "acp_message", "at": "2026-12-07T12:00:00Z", "content": "lo", "acp": {"id": "streaming", "slug": "streaming", "agent": "codex", "session_id": "streaming", "state": "running", "text_run_id": "reply"}, "projection_key": "acp_text:streaming:streaming:acp_message:reply:1", "projection_op": "append"},
+    {"session_id": "streaming", "seq": 3, "type": "acp_thought", "at": "2026-12-07T12:00:00Z", "acp": {"id": "streaming", "slug": "streaming", "agent": "codex", "session_id": "streaming", "state": "running", "text_run_id": "think", "thought": "Checking"}, "projection_key": "acp_text:streaming:streaming:acp_thought:think:3", "projection_op": "append"},
+    {"session_id": "streaming", "seq": 4, "type": "acp", "at": "2026-12-07T12:00:00Z", "acp": {"id": "streaming", "slug": "streaming", "agent": "codex", "session_id": "streaming", "state": "idle"}, "projection_key": "acp_status:streaming", "projection_op": "replace"}
+  ],
+  "prefix": [
+    [
+      "Hel"
+    ],
+    [
+      "Hello"
+    ],
+    [
+      "Hello",
+      "Checking"
+    ],
+    [
+      "Hello",
+      "Checking"
+    ]
+  ],
+  "pages": [
+    {
+      "through": 1,
+      "after": null,
+      "before": 0,
+      "limit": 200,
+      "want": {"session": {"id": "streaming", "title": "streaming"}, "oldest_seq": 1, "server_head_seq": 1, "replay_cursor": 1, "history_revision": 7, "has_earlier": false, "metadata_etag": "\"c42e5f2c5fdab2c04fecaadf7266b49ba527bb9a595359181446ba1a530c136c\"", "history_view": "7-c42e5f2c5fdab2c04fecaadf7266b49ba527bb9a595359181446ba1a530c136c", "events": [{"session_id": "streaming", "seq": 1, "type": "acp_message", "at": "2026-12-07T12:00:00Z", "content": "Hel", "acp": {"id": "streaming", "slug": "streaming", "agent": "codex", "session_id": "streaming", "state": "running", "text_run_id": "reply"}, "projection_key": "acp_text:streaming:streaming:acp_message:reply:1", "projection_op": "replace"}]}
+    },
+    {
+      "through": 4,
+      "after": 1,
+      "before": 0,
+      "limit": 1,
+      "want": {"session": {"id": "streaming", "title": "streaming"}, "oldest_seq": 2, "server_head_seq": 4, "replay_cursor": 2, "history_revision": 7, "has_earlier": false, "metadata_etag": "\"c42e5f2c5fdab2c04fecaadf7266b49ba527bb9a595359181446ba1a530c136c\"", "history_view": "7-c42e5f2c5fdab2c04fecaadf7266b49ba527bb9a595359181446ba1a530c136c", "events": [{"session_id": "streaming", "seq": 2, "type": "acp_message", "at": "2026-12-07T12:00:00Z", "content": "lo", "acp": {"id": "streaming", "slug": "streaming", "agent": "codex", "session_id": "streaming", "state": "running", "text_run_id": "reply"}, "projection_key": "acp_text:streaming:streaming:acp_message:reply:1", "projection_op": "append"}]}
+    },
+    {
+      "through": 4,
+      "after": 2,
+      "before": 0,
+      "limit": 2,
+      "want": {"session": {"id": "streaming", "title": "streaming"}, "oldest_seq": 3, "server_head_seq": 4, "replay_cursor": 4, "history_revision": 7, "has_earlier": false, "metadata_etag": "\"c42e5f2c5fdab2c04fecaadf7266b49ba527bb9a595359181446ba1a530c136c\"", "history_view": "7-c42e5f2c5fdab2c04fecaadf7266b49ba527bb9a595359181446ba1a530c136c", "events": [{"session_id": "streaming", "seq": 3, "type": "acp_thought", "at": "2026-12-07T12:00:00Z", "acp": {"id": "streaming", "slug": "streaming", "agent": "codex", "session_id": "streaming", "state": "running", "text_run_id": "think", "thought": "Checking"}, "projection_key": "acp_text:streaming:streaming:acp_thought:think:3", "projection_op": "append"}, {"session_id": "streaming", "seq": 4, "type": "acp", "at": "2026-12-07T12:00:00Z", "acp": {"id": "streaming", "slug": "streaming", "agent": "codex", "session_id": "streaming", "state": "idle"}, "projection_key": "acp_status:streaming", "projection_op": "replace"}]}
+    },
+    {
+      "through": 4,
+      "after": null,
+      "before": 3,
+      "limit": 1,
+      "want": {"session": {"id": "streaming", "title": "streaming"}, "oldest_seq": 2, "server_head_seq": 4, "replay_cursor": 2, "history_revision": 7, "has_earlier": true, "metadata_etag": "\"c42e5f2c5fdab2c04fecaadf7266b49ba527bb9a595359181446ba1a530c136c\"", "history_view": "7-c42e5f2c5fdab2c04fecaadf7266b49ba527bb9a595359181446ba1a530c136c", "events": [{"session_id": "streaming", "seq": 2, "type": "acp_message", "at": "2026-12-07T12:00:00Z", "content": "lo", "acp": {"id": "streaming", "slug": "streaming", "agent": "codex", "session_id": "streaming", "state": "running", "text_run_id": "reply"}, "projection_key": "acp_text:streaming:streaming:acp_message:reply:1", "projection_op": "append"}]}
+    },
+    {
+      "through": 4,
+      "after": null,
+      "before": 0,
+      "limit": 200,
+      "want": {"session": {"id": "streaming", "title": "streaming"}, "oldest_seq": 1, "server_head_seq": 4, "replay_cursor": 4, "history_revision": 7, "has_earlier": false, "metadata_etag": "\"c42e5f2c5fdab2c04fecaadf7266b49ba527bb9a595359181446ba1a530c136c\"", "history_view": "7-c42e5f2c5fdab2c04fecaadf7266b49ba527bb9a595359181446ba1a530c136c", "events": [{"session_id": "streaming", "seq": 2, "type": "acp_message", "at": "2026-12-07T12:00:00Z", "content": "Hello", "acp": {"id": "streaming", "slug": "streaming", "agent": "codex", "session_id": "streaming", "state": "running", "text_run_id": "reply"}, "projection_key": "acp_text:streaming:streaming:acp_message:reply:1", "projection_op": "replace"}, {"session_id": "streaming", "seq": 3, "type": "acp_thought", "at": "2026-12-07T12:00:00Z", "acp": {"id": "streaming", "slug": "streaming", "agent": "codex", "session_id": "streaming", "state": "running", "text_run_id": "think", "thought": "Checking"}, "projection_key": "acp_text:streaming:streaming:acp_thought:think:3", "projection_op": "replace"}, {"session_id": "streaming", "seq": 4, "type": "acp", "at": "2026-12-07T12:00:00Z", "acp": {"id": "streaming", "slug": "streaming", "agent": "codex", "session_id": "streaming", "state": "idle"}, "projection_key": "acp_status:streaming", "projection_op": "replace"}]}
+    },
+    {
+      "through": 4,
+      "after": null,
+      "before": 0,
+      "limit": 3,
+      "want": {"session": {"id": "streaming", "title": "streaming"}, "oldest_seq": 2, "server_head_seq": 4, "replay_cursor": 4, "history_revision": 7, "has_earlier": true, "metadata_etag": "\"c42e5f2c5fdab2c04fecaadf7266b49ba527bb9a595359181446ba1a530c136c\"", "history_view": "7-c42e5f2c5fdab2c04fecaadf7266b49ba527bb9a595359181446ba1a530c136c", "events": [{"session_id": "streaming", "seq": 2, "type": "acp_message", "at": "2026-12-07T12:00:00Z", "content": "lo", "acp": {"id": "streaming", "slug": "streaming", "agent": "codex", "session_id": "streaming", "state": "running", "text_run_id": "reply"}, "projection_key": "acp_text:streaming:streaming:acp_message:reply:1", "projection_op": "append"}, {"session_id": "streaming", "seq": 3, "type": "acp_thought", "at": "2026-12-07T12:00:00Z", "acp": {"id": "streaming", "slug": "streaming", "agent": "codex", "session_id": "streaming", "state": "running", "text_run_id": "think", "thought": "Checking"}, "projection_key": "acp_text:streaming:streaming:acp_thought:think:3", "projection_op": "append"}, {"session_id": "streaming", "seq": 4, "type": "acp", "at": "2026-12-07T12:00:00Z", "acp": {"id": "streaming", "slug": "streaming", "agent": "codex", "session_id": "streaming", "state": "idle"}, "projection_key": "acp_status:streaming", "projection_op": "replace"}]}
+    }
+  ]
+}

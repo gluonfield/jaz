@@ -179,7 +179,7 @@ func (s *Store) prepareSessionEventCompactionPage(ctx context.Context, plan *ses
 		if sessionevents.NeedsStorageCompaction(event) {
 			continue
 		}
-		slim := event.SlimForStorage()
+		slim := sessionevents.SlimForStorage(event)
 		semanticKey := sessionevents.StorageCoalesceKey(slim)
 		storedKey := coalesceKeyBySeq[event.Seq]
 		key := cmp.Or(semanticKey, storedKey)
@@ -219,15 +219,15 @@ func (s *Store) prepareSessionEventCompactionPage(ctx context.Context, plan *ses
 			deletes = append(deletes, sessionEventDelete{seq: seq, bytes: sizeBySeq[seq]})
 		}
 		storedKey := coalesceKeyBySeq[segment.Event.Seq]
-		if len(deletes) == 0 && storedKey == key && projectionKeyBySeq[segment.Event.Seq] == segment.Event.ProjectionKey && projectionOpBySeq[segment.Event.Seq] == segment.Event.ProjectionOp {
+		if len(deletes) == 0 && storedKey == key && projectionKeyBySeq[segment.Event.Seq] == segment.Event.ProjectionKey && projectionOpBySeq[segment.Event.Seq] == string(segment.Event.ProjectionOp) {
 			continue
 		}
 		mutation := sessionEventMutation{
 			seq: segment.Event.Seq, key: key, projectionKey: segment.Event.ProjectionKey,
-			projectionOp: segment.Event.ProjectionOp, latestSize: sizeBySeq[segment.Event.Seq], deletes: deletes,
+			projectionOp: string(segment.Event.ProjectionOp), latestSize: sizeBySeq[segment.Event.Seq], deletes: deletes,
 		}
 		if len(deletes) > 0 || sizeBySeq[segment.Event.Seq] <= eventCompactionTextBytes {
-			snapshot := segment.Event.SlimForStorage()
+			snapshot := sessionevents.SlimForStorage(segment.Event)
 			mutation.snapshot = &snapshot
 			mutation.snapshotBytes, err = sessionEventStorageSize(snapshot)
 			if err != nil {
@@ -414,5 +414,5 @@ func sessionEventStorageSize(event sessionevents.Event) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	return sessionEventFieldSize(event.StorageContent(), acp, plan, permission), nil
+	return sessionEventFieldSize(sessionevents.StoredPayload(event), acp, plan, permission), nil
 }

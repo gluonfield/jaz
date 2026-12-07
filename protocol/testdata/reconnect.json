@@ -1,0 +1,41 @@
+{
+  "name": "reconnect",
+  "input": [
+    {"session_id": "reconnect", "seq": 1, "type": "acp_message", "at": "2026-12-07T12:00:00Z", "content": "Part ", "acp": {"id": "reconnect", "slug": "reconnect", "agent": "codex", "session_id": "reconnect", "state": "running", "text_run_id": "reply"}},
+    {"session_id": "reconnect", "seq": 2, "type": "acp_message", "at": "2026-12-07T12:00:00Z", "content": "one. ", "acp": {"id": "reconnect", "slug": "reconnect", "agent": "codex", "session_id": "reconnect", "state": "running", "text_run_id": "reply"}},
+    {"session_id": "reconnect", "seq": 3, "type": "acp_message", "at": "2026-12-07T12:00:00Z", "content": "Part two.", "acp": {"id": "reconnect", "slug": "reconnect", "agent": "codex", "session_id": "reconnect", "state": "running", "text_run_id": "reply"}}
+  ],
+  "live": [
+    {"session_id": "reconnect", "seq": 1, "type": "acp_message", "at": "2026-12-07T12:00:00Z", "content": "Part ", "acp": {"id": "reconnect", "slug": "reconnect", "agent": "codex", "session_id": "reconnect", "state": "running", "text_run_id": "reply"}, "projection_key": "acp_text:reconnect:reconnect:acp_message:reply:1", "projection_op": "append"},
+    {"session_id": "reconnect", "seq": 2, "type": "acp_message", "at": "2026-12-07T12:00:00Z", "content": "one. ", "acp": {"id": "reconnect", "slug": "reconnect", "agent": "codex", "session_id": "reconnect", "state": "running", "text_run_id": "reply"}, "projection_key": "acp_text:reconnect:reconnect:acp_message:reply:1", "projection_op": "append"},
+    {"session_id": "reconnect", "seq": 3, "type": "acp_message", "at": "2026-12-07T12:00:00Z", "content": "Part two.", "acp": {"id": "reconnect", "slug": "reconnect", "agent": "codex", "session_id": "reconnect", "state": "running", "text_run_id": "reply"}, "projection_key": "acp_text:reconnect:reconnect:acp_message:reply:1", "projection_op": "append"}
+  ],
+  "resume_after": 2,
+  "prefix": [
+    [
+      "Part "
+    ],
+    [
+      "Part one. "
+    ],
+    [
+      "Part one. Part two."
+    ]
+  ],
+  "pages": [
+    {
+      "through": 2,
+      "after": null,
+      "before": 0,
+      "limit": 200,
+      "want": {"session": {"id": "reconnect", "title": "reconnect"}, "oldest_seq": 1, "server_head_seq": 2, "replay_cursor": 2, "history_revision": 7, "has_earlier": false, "metadata_etag": "\"bb77188d86f7c5b89cd3d3a8f497b4c2075a75fadb997374264448c5f81854da\"", "history_view": "7-bb77188d86f7c5b89cd3d3a8f497b4c2075a75fadb997374264448c5f81854da", "events": [{"session_id": "reconnect", "seq": 2, "type": "acp_message", "at": "2026-12-07T12:00:00Z", "content": "Part one. ", "acp": {"id": "reconnect", "slug": "reconnect", "agent": "codex", "session_id": "reconnect", "state": "running", "text_run_id": "reply"}, "projection_key": "acp_text:reconnect:reconnect:acp_message:reply:1", "projection_op": "replace"}]}
+    },
+    {
+      "through": 3,
+      "after": 2,
+      "before": 0,
+      "limit": 200,
+      "want": {"session": {"id": "reconnect", "title": "reconnect"}, "oldest_seq": 3, "server_head_seq": 3, "replay_cursor": 3, "history_revision": 7, "has_earlier": false, "metadata_etag": "\"bb77188d86f7c5b89cd3d3a8f497b4c2075a75fadb997374264448c5f81854da\"", "history_view": "7-bb77188d86f7c5b89cd3d3a8f497b4c2075a75fadb997374264448c5f81854da", "events": [{"session_id": "reconnect", "seq": 3, "type": "acp_message", "at": "2026-12-07T12:00:00Z", "content": "Part two.", "acp": {"id": "reconnect", "slug": "reconnect", "agent": "codex", "session_id": "reconnect", "state": "running", "text_run_id": "reply"}, "projection_key": "acp_text:reconnect:reconnect:acp_message:reply:1", "projection_op": "append"}]}
+    }
+  ]
+}

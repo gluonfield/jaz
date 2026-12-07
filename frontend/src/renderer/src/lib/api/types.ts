@@ -1,4 +1,4 @@
-import type { History } from '@/lib/api/canonicalThreadTypes'
+import type { History, SessionEvent as WireSessionEvent } from '@/lib/api/canonicalThreadTypes'
 import type { BotAvatar } from '@shared/bots'
 import type { VoiceLine } from '@shared/voice'
 // Mirrors of the Go backend's JSON shapes (backend/internal/storage,
@@ -436,7 +436,7 @@ export type ACPMeta = Record<
   }
 >
 
-export interface SessionMessages extends Partial<Pick<History, 'oldest_seq' | 'server_head' | 'replay_cursor'>> {
+export interface SessionMessages extends Partial<Pick<History, 'oldest_seq' | 'server_head_seq' | 'replay_cursor' | 'history_view' | 'metadata_etag'>> {
   session: Session
   messages: ChatMessage[]
   events: SessionEvent[]
@@ -444,7 +444,6 @@ export interface SessionMessages extends Partial<Pick<History, 'oldest_seq' | 's
   before_message_seq?: number
   before_event_seq?: number
   history_revision: number
-  history_view?: string
   history_etag?: string
   cloud_queue?: QueuedMessage[]
   latest_event_seq: number
@@ -930,33 +929,19 @@ export interface VoiceMessage extends VoiceLine {
   at: string
 }
 
-export interface SessionEvent {
-  source_seq?: number
-  voice?: VoiceMessage
+type EventViewFields = 'artifact' | 'bot_activity' | 'loop_created' | 'mcp_app' | 'provider_subagent' | 'room_message' | 'side_chat' | 'voice'
+
+export interface SessionEvent extends Omit<WireSessionEvent, EventViewFields | 'acp' | 'seq'> {
   seq?: number
-  projection_key?: string
-  projection_op?: 'append' | 'replace'
-  session_id: string
-  type: string
-  content?: string
   acp?: ACPEvent
-  plan?: PlanEvent
-  goal?: GoalEvent
-  permission?: ACPPermission
   artifact?: PresentationEvent
   loop_created?: LoopCreatedEvent
   bot_activity?: BotActivityEvent
   room_message?: RoomMessageEvent
   mcp_app?: MCPAppEvent
   side_chat?: SideChatEvent
-  agent_session?: AgentSessionState
-  agent_task?: AgentTask
   provider_subagent?: ProviderSubagentEvent
-  at: string
-  // An event shown as a message carries its reactions; a
-  // `message_reactions_updated` event names the message they now belong to.
-  message_id?: string
-  reactions?: Reaction[]
+  voice?: VoiceMessage
 }
 
 export interface AgentFile {

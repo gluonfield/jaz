@@ -206,7 +206,7 @@ func unmarshalSessionEventsJSONL(data []byte) ([]sessionevents.Event, error) {
 			}
 			return nil, err
 		}
-		event.NormalizePayload()
+		sessionevents.NormalizeStoredPayload(&event)
 		events = append(events, event)
 	}
 }

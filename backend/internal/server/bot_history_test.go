@@ -249,7 +249,7 @@ func TestHistoricalArtifactVisibilityIsIndependentOfItsHistoryPage(t *testing.T)
 			full := read("?turns=24")
 			merged := append(earlier.Events, latest.Events...)
 			if len(merged) != 16 || !slices.EqualFunc(merged, full.Events, func(a, b sessionevents.Event) bool {
-				return a.SessionID == b.SessionID && a.Seq == b.Seq && a.StorageContent() == b.StorageContent()
+				return a.SessionID == b.SessionID && a.Seq == b.Seq && sessionevents.StoredPayload(a) == sessionevents.StoredPayload(b)
 			}) {
 				t.Fatal("merging earlier history changed artifact provenance")
 			}

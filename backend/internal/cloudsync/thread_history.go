@@ -8,6 +8,7 @@ import (
 	"strconv"
 
 	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/protocol"
 )
 
 const (
@@ -100,8 +101,8 @@ func (s *Service) mirrorHistoryResponse(r *http.Request, resp *http.Response, ac
 		return
 	}
 	var meta struct {
-		ReplayCursor    *int64 `json:"replay_cursor"`
-		HistoryRevision int64  `json:"history_revision"`
+		protocol.HistoryCursor
+		ReplayCursor *int64 `json:"replay_cursor"`
 	}
 	if json.Unmarshal(body, &meta) != nil || meta.ReplayCursor == nil || *meta.ReplayCursor < max(after, 0) || meta.HistoryRevision <= 0 {
 		return

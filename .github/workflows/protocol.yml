@@ -1,0 +1,40 @@
+name: Go and protocol
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  GOWORK: 'off'
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - name: Verify standalone protocol and generated DTOs
+        working-directory: protocol
+        run: |
+          test "$(go list -m all)" = "$(go list -m)"
+          go run ./cmd/protocolgen -check
+          go test ./...
+      - name: Install renderer test dependencies
+        working-directory: frontend
+        run: bun install --frozen-lockfile --ignore-scripts
+      - name: Run Go backend tests
+        working-directory: backend
+        run: go test ./...
+      - name: Verify TypeScript DTOs and replay
+        working-directory: frontend
+        run: |
+          bun run typecheck
+          bun test src/renderer/src/lib/api/canonicalReplay.test.mjs

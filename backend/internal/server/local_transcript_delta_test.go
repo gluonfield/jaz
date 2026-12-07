@@ -66,14 +66,16 @@ func TestLocalTranscriptCheckpointAndDeltas(t *testing.T) {
 		return fmt.Sprintf("?after_seq=%d&history_revision=%d", cursor, revision)
 	}
 	type page struct {
-		Session    sessionview.Response  `json:"session"`
-		Messages   []storage.Message     `json:"messages"`
-		Events     []sessionevents.Event `json:"events"`
-		Latest     int64                 `json:"latest_event_seq"`
-		Cursor     int64                 `json:"replay_cursor"`
-		Head       int64                 `json:"server_head"`
-		Revision   int64                 `json:"history_revision"`
-		HasEarlier bool                  `json:"has_earlier"`
+		Session      sessionview.Response  `json:"session"`
+		Messages     []storage.Message     `json:"messages"`
+		Events       []sessionevents.Event `json:"events"`
+		Latest       int64                 `json:"latest_event_seq"`
+		Cursor       int64                 `json:"replay_cursor"`
+		Head         int64                 `json:"server_head_seq"`
+		Revision     int64                 `json:"history_revision"`
+		HasEarlier   bool                  `json:"has_earlier"`
+		View         string                `json:"history_view"`
+		MetadataETag string                `json:"metadata_etag"`
 	}
 	detail := "/v1/sessions/" + session.ID
 	var empty struct {
@@ -84,7 +86,9 @@ func TestLocalTranscriptCheckpointAndDeltas(t *testing.T) {
 	if empty.Head == nil || *empty.Head != 0 || empty.Revision <= 0 {
 		t.Fatalf("empty thread checkpoint = %v", empty)
 	}
-	get(detail+"/messages"+query(0, empty.Revision), http.StatusNotModified, nil)
+	var blank page
+	get(detail+"/messages"+query(0, empty.Revision), http.StatusOK, &blank)
+	get(detail+"/messages"+query(0, empty.Revision)+"&history_view="+blank.View, http.StatusNotModified, nil)
 
 	appendEvent(session.ID, sessionevents.TypeSession)
 	appendMessage(session.ID, "user", "before catch-up")
@@ -121,11 +125,27 @@ func TestLocalTranscriptCheckpointAndDeltas(t *testing.T) {
 		if len(rest.Events) != 1 || rest.Events[0].Seq <= first.Cursor || len(rest.Messages) != 1 || rest.Messages[0].Content != "last write" || rest.Cursor != first.Head {
 			t.Fatalf("%s remaining delta = %+v", endpoint, rest)
 		}
-		get(endpoint+query(rest.Cursor, rest.Revision), http.StatusNotModified, nil)
+		get(endpoint+query(rest.Cursor, rest.Revision)+"&history_view="+rest.View, http.StatusNotModified, nil)
 		get(endpoint+query(rest.Cursor+1, rest.Revision), http.StatusConflict, nil)
 		get(endpoint+"?after_seq=0", http.StatusBadRequest, nil)
 		get(endpoint+query(0, rest.Revision)+"&before_seq=1", http.StatusBadRequest, nil)
 	}
+
+	endpoint := "/v1/threads/" + session.ID + "/messages"
+	var named, renamed page
+	get(endpoint, http.StatusOK, &named)
+	rename := canonicalRequest(handler, http.MethodPost, detail+"/rename", `{"title":"A new title"}`)
+	if rename.Code != http.StatusOK {
+		t.Fatalf("rename = %d %s", rename.Code, rename.Body)
+	}
+	delta := endpoint + query(named.Cursor, named.Revision)
+	get(delta+"&history_view="+named.View, http.StatusOK, &renamed)
+	if renamed.Session.Title != "A new title" || renamed.Cursor != named.Cursor || renamed.Head != named.Head ||
+		renamed.Revision != named.Revision || renamed.View == named.View || renamed.MetadataETag == named.MetadataETag ||
+		len(renamed.Events) != 0 || len(renamed.Messages) != 0 {
+		t.Fatalf("rename delta = %+v, before %+v", renamed, named)
+	}
+	get(delta+"&history_view="+renamed.View, http.StatusNotModified, nil)
 
 	var latest sessionview.Response
 	get(detail, http.StatusOK, &latest)
@@ -153,7 +173,7 @@ func TestLocalTranscriptCheckpointAndDeltas(t *testing.T) {
 	if len(hidden.Messages) != 0 || len(hidden.Events) != 0 || hidden.Cursor <= botPage.Cursor || hidden.Cursor != hidden.Head {
 		t.Fatalf("private bot delta = %+v", hidden)
 	}
-	get(botPath+query(hidden.Cursor, hidden.Revision), http.StatusNotModified, nil)
+	get(botPath+query(hidden.Cursor, hidden.Revision)+"&history_view="+hidden.View, http.StatusNotModified, nil)
 	if _, err := store.ChangeMessageReaction(t.Context(), bot.ID, "1", "👍", storage.ReactionAdd); err != nil {
 		t.Fatal(err)
 	}
@@ -166,5 +186,5 @@ func TestLocalTranscriptCheckpointAndDeltas(t *testing.T) {
 	if _, err := store.ChangeMessageReaction(t.Context(), bot.ID, "1", "👍", storage.ReactionAdd); err != nil {
 		t.Fatal(err)
 	}
-	get(botPath+query(reacted.Cursor, reacted.Revision), http.StatusNotModified, nil)
+	get(botPath+query(reacted.Cursor, reacted.Revision)+"&history_view="+reacted.View, http.StatusNotModified, nil)
 }

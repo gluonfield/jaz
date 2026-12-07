@@ -40,7 +40,7 @@ func (s *Store) LoadBotConversation(ctx context.Context, id string, limit int) (
 	}
 	for _, row := range events {
 		event := sessionevents.Event{Type: row.Type, Content: row.Content, At: msToTime(row.CreatedAtMs)}
-		event.NormalizePayload()
+		sessionevents.NormalizeStoredPayload(&event)
 		result.Events = append(result.Events, event)
 	}
 	return result, tx.Commit()

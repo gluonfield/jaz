@@ -1,0 +1,102 @@
+{
+  "search_tools": {
+    "description": "Find available tools by describing what you want to do. Returns the original tool names, descriptions and complete input schemas. Use an empty query to browse; follow next_offset for more results. Discover a tool before calling it with call_tool. All tools remain available through this catalogue.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string"
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10
+        }
+      },
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true
+    }
+  },
+  "call_tool": {
+    "description": "Execute an available tool discovered with search_tools. Pass its exact name and arguments matching its input schema. The original server validates the call and applies its access rules.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "arguments": {
+          "type": "object",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "name",
+        "arguments"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "memory_search": {
+    "description": "Search Jaz memory with the configured Memory agent. Returns a concise answer with source page references; search-agent tokens are recorded separately as Memory Search. Use memory_get_page for complete source text or edit context.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string",
+          "description": "Question or topic to answer from Jaz memory"
+        },
+        "limit": {
+          "type": "integer",
+          "description": "Page limit, default 10, maximum 50"
+        },
+        "deep": {
+          "type": "boolean",
+          "description": "Wider retrieval with linked-page expansion"
+        }
+      },
+      "required": [
+        "query"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "memory_get_page": {
+    "description": "Read one Jaz memory page by path.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "Memory page path, for example people/alice or projects/jazmem"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "plugins_search": {
+    "description": "Search plugins and services Jaz can connect to, such as email, chat, calendars, skills, and MCP apps. Each match lists its connected accounts and, when it can be connected, a connect link. Search before saying a service is unavailable. To offer a connection, write its connect link alone on its own line; Jaz renders it as a card the user clicks to connect.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string",
+          "description": "Plugin or service name or what it does, such as gmail, slack, calendar or tenders"
+        }
+      },
+      "required": [
+        "query"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

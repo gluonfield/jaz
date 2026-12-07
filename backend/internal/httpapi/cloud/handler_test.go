@@ -63,10 +63,8 @@ func TestCloudHTTPRoutesAndWorkspaceIsolation(t *testing.T) {
 				})
 			case r.URL.Path == "/v1/threads/"+threadID+"/messages" && r.URL.RawQuery == "after_seq=7":
 				w.WriteHeader(http.StatusNotModified)
-			case r.URL.Path == "/v1/threads/"+threadID+"/events":
-				w.Header().Set("Content-Type", "text/event-stream")
-				fmt.Fprintf(w, "id: 1\nevent: user_message\ndata: %s\n\n", fmt.Sprintf(`{"thread_id":%q,"seq":1,"type":"user_message","payload":{"text":"ping"}}`, threadID))
-				fmt.Fprintf(w, "id: 2\nevent: assistant_message\ndata: %s\n\n", fmt.Sprintf(`{"thread_id":%q,"seq":2,"type":"assistant_message","payload":{"text":"pong"}}`, threadID))
+			case r.URL.Path == "/v1/threads/"+threadID+"/messages":
+				fmt.Fprint(w, `{"messages":[{"seq":2,"role":"assistant","content":"pong"}],"events":[]}`)
 			case r.URL.Path == "/v1/threads/"+threadID+"/user-state" && r.Method == http.MethodPut:
 				var body struct {
 					Pinned *bool `json:"pinned"`
@@ -225,9 +223,9 @@ func TestCloudHTTPRoutesAndWorkspaceIsolation(t *testing.T) {
 		}
 	}
 
-	// GET /v1/sessions/ct_a/messages projects Cloud A thread events transparently.
+	// Canonical Cloud history is passed through under the selected account.
 	rec = httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/sessions/ct_a/messages", nil))
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/threads/ct_a/messages", nil))
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"content":"pong"`) {
 		t.Fatalf("messages status=%d body=%s", rec.Code, rec.Body.String())
 	}
@@ -235,6 +233,12 @@ func TestCloudHTTPRoutesAndWorkspaceIsolation(t *testing.T) {
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/threads/ct_a/messages?after_seq=7", nil))
 	if rec.Code != http.StatusNotModified || rec.Body.Len() != 0 {
 		t.Fatalf("Cloud conditional history status=%d body=%s", rec.Code, rec.Body.String())
+	}
+
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/sessions/ct_a/messages", nil))
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("legacy Cloud history status=%d body=%s", rec.Code, rec.Body.String())
 	}
 
 	// POST /v1/sessions with model_profile_id creates a Cloud thread in Cloud A.

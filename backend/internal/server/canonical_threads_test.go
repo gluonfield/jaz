@@ -118,9 +118,8 @@ func TestCanonicalHistoryPagesAndResumesAcrossHiddenEvents(t *testing.T) {
 		Messages []storage.Message     `json:"messages"`
 		Events   []sessionevents.Event `json:"events"`
 		Oldest   int64                 `json:"oldest_seq"`
-		Head     int64                 `json:"server_head"`
+		Head     int64                 `json:"server_head_seq"`
 		Cursor   int64                 `json:"replay_cursor"`
-		LastSeq  int64                 `json:"last_seq"`
 		Earlier  bool                  `json:"has_earlier"`
 	}
 	getPage := func(query string) historyPage {
@@ -134,7 +133,7 @@ func TestCanonicalHistoryPagesAndResumesAcrossHiddenEvents(t *testing.T) {
 	}
 	latest := getPage("?limit=2")
 	if len(latest.Messages) != 1 || latest.Messages[0].Content != "first message" || len(latest.Events) != 0 ||
-		latest.Events == nil || !latest.Earlier || latest.Oldest >= latest.Cursor || latest.Cursor != latest.Head || latest.LastSeq != latest.Cursor {
+		latest.Events == nil || !latest.Earlier || latest.Oldest >= latest.Cursor || latest.Cursor != latest.Head {
 		t.Fatalf("latest page = %+v", latest)
 	}
 	empty := getPage("?before_seq=1&limit=2")

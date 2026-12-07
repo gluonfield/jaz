@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -14,7 +13,6 @@ import (
 	sessionsapi "github.com/gluonfield/jaz/backend/internal/httpapi/sessions"
 	"github.com/gluonfield/jaz/backend/internal/server"
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
-	"github.com/gluonfield/jaz/backend/internal/storage"
 	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
 	"github.com/gluonfield/jaz/backend/internal/transcript"
 )
@@ -22,7 +20,6 @@ import (
 func TestCloudArtifactTranscriptHistoryAndSSE(t *testing.T) {
 	const threadID, key = "thread_artifact", "widget:report"
 	const cloudPath = "/v1/threads/" + threadID
-	const localPath = "/v1/sessions/" + threadID
 	at := time.Unix(1700000000, 0).UTC()
 	initial := sessionevents.PresentationEvent{
 		Kind: sessionevents.PresentationArtifact, Presented: true,
@@ -31,35 +28,7 @@ func TestCloudArtifactTranscriptHistoryAndSSE(t *testing.T) {
 	code := strings.Repeat("<p>Report</p>", 200_000)
 	final := initial
 	final.Artifact = &sessionevents.ArtifactEvent{Title: "Final report", WidgetCode: code}
-	hidden := initial
-	hidden.Presented = false
-	placeMap := sessionevents.PresentationEvent{
-		Kind: sessionevents.PresentationMap, Presented: true,
-		Map: &sessionevents.PlaceMap{Title: "Locations", Places: []sessionevents.Place{{Name: "Workshop", Latitude: 51.5, Longitude: 0.1}}},
-	}
 	app := json.RawMessage(`{"app_id":"report-app","title":"Published report","kind":"artifact"}`)
-	draft := json.RawMessage(`{"draft_id":"report-draft","bundle_sha256":"hash","title":"Approval","sequence":9007199254740993}`)
-	wrapped := func(value sessionevents.PresentationEvent) map[string]any {
-		return map[string]any{"artifact": value, "replace_key": key}
-	}
-	rawEvent := func(seq int64, typ, projectionKey string, payload any) storage.CloudThreadEvent {
-		t.Helper()
-		body, err := json.Marshal(payload)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return storage.CloudThreadEvent{ThreadID: threadID, Seq: seq, Type: typ, ProjectionKey: projectionKey, PayloadJSON: body, CreatedAt: at}
-	}
-	raw := []storage.CloudThreadEvent{
-		rawEvent(1, sessionevents.TypeArtifact, "unused", wrapped(initial)),
-		rawEvent(2, sessionevents.TypeArtifact, key, final),
-		rawEvent(3, sessionevents.TypeArtifact, "", wrapped(hidden)),
-		rawEvent(4, sessionevents.TypeArtifact, "map:workshop", placeMap),
-		rawEvent(5, "tool_result", "", map[string]any{"call_id": "save", "tool": "publish_app", "output": string(app)}),
-		rawEvent(6, "tool_result", "", map[string]any{"call_id": "held", "tool": "publish_app", "output": draft}),
-		rawEvent(7, "tool_result", "", map[string]any{"call_id": "failed", "tool": "publish_app", "status": "failed", "output": string(app), "error": "save failed"}),
-	}
-
 	artifact := func(seq int64, projectionKey string, presentation *sessionevents.PresentationEvent) sessionevents.Event {
 		return sessionevents.Event{
 			Seq: seq, SessionID: threadID, Type: sessionevents.TypeArtifact, At: at,
@@ -91,14 +60,6 @@ func TestCloudArtifactTranscriptHistoryAndSSE(t *testing.T) {
 					fmt.Fprintf(w, "id: %d\nevent: %s\ndata: %s\n\n", ev.Seq, ev.Type, data)
 				}
 				return
-			}
-			after, _ := strconv.ParseInt(r.URL.Query().Get("after_seq"), 10, 64)
-			for _, ev := range raw {
-				if ev.Seq <= after || (after == 0 && r.URL.Query().Get("once") == "1" && ev.Seq > 1) {
-					continue
-				}
-				data, _ := json.Marshal(ev)
-				fmt.Fprintf(w, "id: %d\nevent: %s\ndata: %s\n\n", ev.Seq, ev.Type, data)
 			}
 		default:
 			http.NotFound(w, r)
@@ -166,42 +127,6 @@ func TestCloudArtifactTranscriptHistoryAndSSE(t *testing.T) {
 		}
 		return ev.ACP.ToolCalls[0]
 	}
-	checkProjected := func(events []sessionevents.Event) {
-		t.Helper()
-		if len(events) != 6 {
-			t.Fatalf("expected replacement, hidden frame, map and three tool results, got %d events", len(events))
-		}
-		checkArtifact(events[0], 2, final)
-		if events[1].Seq != 3 || events[1].Artifact != nil || events[1].ProjectionKey != "" {
-			t.Fatal("unpresented artifact exposed content or replaced the visible artifact")
-		}
-		if ev := events[2]; ev.Artifact == nil || ev.Artifact.Map == nil || ev.Artifact.Map.Title != "Locations" ||
-			ev.ProjectionKey != "map:workshop" || ev.ProjectionOp != sessionevents.ProjectionReplace {
-			t.Fatal("bare map lost its replacement identity")
-		}
-		for index, field := range []string{"app_id", "draft_id", "error"} {
-			call := readTool(events[index+3])
-			var out map[string]any
-			if err := json.Unmarshal(call.RawOutput, &out); err != nil || out[field] == nil {
-				t.Fatalf("publish_app output at seq %d = %s", events[index+3].Seq, call.RawOutput)
-			}
-			if field == "error" && (call.Status != "failed" || out["app_id"] != nil) {
-				t.Fatal("failed publication masqueraded as a saved app")
-			}
-			if field == "draft_id" && string(call.RawOutput) != string(draft) {
-				t.Fatalf("structured output changed on the wire: %s", call.RawOutput)
-			}
-		}
-	}
-
-	before := history(localPath + "/messages")
-	if len(before) != 1 {
-		t.Fatalf("initial legacy history contains %d events", len(before))
-	}
-	checkArtifact(before[0], 1, initial)
-	checkProjected(stream(localPath + "/events?after_seq=1"))
-	checkProjected(history(localPath + "/messages"))
-
 	paged := history(cloudPath + "/messages?limit=200")
 	if len(paged) != 4 || string(readTool(paged[3]).RawOutput) != string(app) {
 		t.Fatal("canonical history dropped the app after a large artifact page")

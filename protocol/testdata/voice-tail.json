@@ -1,0 +1,43 @@
+{
+  "name": "voice-tail",
+  "input": [
+    {"session_id": "voice-tail", "seq": 1, "type": "voice_message", "at": "2026-12-07T12:00:00Z", "voice": {"id": "u1", "call_id": "call-1", "role": "user", "text": "What changed?", "at": "2026-12-07T12:00:00Z"}},
+    {"session_id": "voice-tail", "seq": 2, "type": "acp_message", "at": "2026-12-07T12:00:00Z", "content": "Checked staging. ", "acp": {"id": "voice-tail", "slug": "voice-tail", "agent": "codex", "session_id": "voice-tail", "state": "running", "text_run_id": "reply"}},
+    {"session_id": "voice-tail", "seq": 3, "type": "acp_message", "at": "2026-12-07T12:00:00Z", "content": "Fixed the steer bug.", "acp": {"id": "voice-tail", "slug": "voice-tail", "agent": "codex", "session_id": "voice-tail", "state": "running", "text_run_id": "reply"}}
+  ],
+  "live": [
+    {"session_id": "voice-tail", "seq": 1, "type": "voice_message", "at": "2026-12-07T12:00:00Z", "voice": {"id": "u1", "call_id": "call-1", "role": "user", "text": "What changed?", "at": "2026-12-07T12:00:00Z"}, "projection_key": "voice:voice-tail:call-1:u1", "projection_op": "replace"},
+    {"session_id": "voice-tail", "seq": 2, "type": "acp_message", "at": "2026-12-07T12:00:00Z", "content": "Checked staging. ", "acp": {"id": "voice-tail", "slug": "voice-tail", "agent": "codex", "session_id": "voice-tail", "state": "running", "text_run_id": "reply"}, "projection_key": "acp_text:voice-tail:voice-tail:acp_message:reply:2", "projection_op": "append"},
+    {"session_id": "voice-tail", "seq": 3, "type": "acp_message", "at": "2026-12-07T12:00:00Z", "content": "Fixed the steer bug.", "acp": {"id": "voice-tail", "slug": "voice-tail", "agent": "codex", "session_id": "voice-tail", "state": "running", "text_run_id": "reply"}, "projection_key": "acp_text:voice-tail:voice-tail:acp_message:reply:2", "projection_op": "append"}
+  ],
+  "resume_after": 2,
+  "prefix": [
+    [
+      "What changed?"
+    ],
+    [
+      "What changed?",
+      "Checked staging. "
+    ],
+    [
+      "What changed?",
+      "Checked staging. Fixed the steer bug."
+    ]
+  ],
+  "pages": [
+    {
+      "through": 2,
+      "after": null,
+      "before": 0,
+      "limit": 200,
+      "want": {"session": {"id": "voice-tail", "title": "voice-tail"}, "oldest_seq": 1, "server_head_seq": 2, "replay_cursor": 2, "history_revision": 7, "has_earlier": false, "metadata_etag": "\"146c0539bd2e0723320368971234257a218094c8343291809c025d389e7c7fd2\"", "history_view": "7-146c0539bd2e0723320368971234257a218094c8343291809c025d389e7c7fd2", "events": [{"session_id": "voice-tail", "seq": 1, "type": "voice_message", "at": "2026-12-07T12:00:00Z", "voice": {"id": "u1", "call_id": "call-1", "role": "user", "text": "What changed?", "at": "2026-12-07T12:00:00Z"}, "projection_key": "voice:voice-tail:call-1:u1", "projection_op": "replace"}, {"session_id": "voice-tail", "seq": 2, "type": "acp_message", "at": "2026-12-07T12:00:00Z", "content": "Checked staging. ", "acp": {"id": "voice-tail", "slug": "voice-tail", "agent": "codex", "session_id": "voice-tail", "state": "running", "text_run_id": "reply"}, "projection_key": "acp_text:voice-tail:voice-tail:acp_message:reply:2", "projection_op": "replace"}]}
+    },
+    {
+      "through": 3,
+      "after": 2,
+      "before": 0,
+      "limit": 200,
+      "want": {"session": {"id": "voice-tail", "title": "voice-tail"}, "oldest_seq": 3, "server_head_seq": 3, "replay_cursor": 3, "history_revision": 7, "has_earlier": false, "metadata_etag": "\"146c0539bd2e0723320368971234257a218094c8343291809c025d389e7c7fd2\"", "history_view": "7-146c0539bd2e0723320368971234257a218094c8343291809c025d389e7c7fd2", "events": [{"session_id": "voice-tail", "seq": 3, "type": "acp_message", "at": "2026-12-07T12:00:00Z", "content": "Fixed the steer bug.", "acp": {"id": "voice-tail", "slug": "voice-tail", "agent": "codex", "session_id": "voice-tail", "state": "running", "text_run_id": "reply"}, "projection_key": "acp_text:voice-tail:voice-tail:acp_message:reply:2", "projection_op": "append"}]}
+    }
+  ]
+}

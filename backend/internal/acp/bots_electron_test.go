@@ -52,11 +52,8 @@ func TestBotListElectron(t *testing.T) {
 	manager.TurnFinished = serverCore.HandleACPTurnFinished
 	inst := instructions.NewLocalFSStore(root, instructions.WithBotHomeResolver(bots.HomeResolver(store)))
 	service := bots.NewService(store, filepath.Join(root, "bots"), inst, manager, serverCore, serverCore, loops.NewService(store, nil, logger), bus, logger)
-	bot, err := service.Create(t.Context(), bots.CreateBot{Name: "Live Bot"})
+	bot, err := service.Primary(t.Context())
 	if err != nil {
-		t.Fatal(err)
-	}
-	if err := service.Pin([]string{bot.ID}); err != nil {
 		t.Fatal(err)
 	}
 	worker, err := manager.Spawn(t.Context(), acp.SpawnRequest{Slug: "worker", ParentID: bot.ID, SourceType: storage.SourceBotWorker, SourceID: bot.ID})
@@ -65,10 +62,7 @@ func TestBotListElectron(t *testing.T) {
 	}
 	handler := botapi.NewHandler(service, bus)
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = io.WriteString(w, `{"ok":true}`)
-	})
+	mux.Handle("/", serverCore.Handler())
 	mux.HandleFunc("GET /v1/bots", handler.List)
 	mux.HandleFunc("GET /v1/bots/events", handler.Events)
 	mux.HandleFunc("POST /exercise/{step}", func(w http.ResponseWriter, r *http.Request) {
@@ -93,7 +87,7 @@ func TestBotListElectron(t *testing.T) {
 		case "ask":
 			_, err = manager.Send(r.Context(), acp.SendRequest{Session: id, Message: "ask then block", ParentVisible: true, Completion: acp.CompletionInline})
 		case "cancel":
-			_, err = manager.Cancel(r.Context(), id)
+			_, err = manager.Stop(r.Context(), id)
 		case "status":
 			var current bots.Bot
 			current, err = service.Load(bot.ID)

@@ -50,10 +50,6 @@ func (c *switchableCloudBridge) CreateThread(context.Context, cloudsync.CreateTh
 	return storage.Session{}, nil
 }
 
-func (c *switchableCloudBridge) StreamEvents(context.Context, string, int64, func(sessionevents.Event)) error {
-	return nil
-}
-
 func (c *switchableCloudBridge) UpdateUserState(context.Context, string, string, storage.CloudThreadUserStatePatch) (storage.Session, json.RawMessage, error) {
 	return storage.Session{}, nil, nil
 }

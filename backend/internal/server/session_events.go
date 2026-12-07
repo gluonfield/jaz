@@ -171,16 +171,15 @@ func writeEventFrame(w http.ResponseWriter, flusher http.Flusher, event sessione
 		event.Type = "assistant"
 	}
 	view := sessionview.Event(event)
-	var data []byte
-	var err error
-	if named {
-		data, err = json.Marshal(struct {
+
+	var frame any = view
+	if !named && event.Seq == 0 {
+		frame = struct {
 			sessionview.EventResponse
-			Seq int64 `json:"seq"`
-		}{view, event.Seq})
-	} else {
-		data, err = json.Marshal(view)
+			Seq int64 `json:"seq,omitempty"`
+		}{EventResponse: view}
 	}
+	data, err := json.Marshal(frame)
 	if err != nil {
 		return
 	}
@@ -192,23 +191,6 @@ func writeEventFrame(w http.ResponseWriter, flusher http.Flusher, event sessione
 	}
 	_, _ = fmt.Fprintf(w, "data: %s\n\n", data)
 	flusher.Flush()
-}
-
-func (s *Server) streamCloudSessionEvents(w http.ResponseWriter, r *http.Request, sessionID string) {
-	afterSeq, err := sessionEventsAfterSeq(r)
-	if err != nil {
-		writeError(w, http.StatusBadRequest, err)
-		return
-	}
-	flusher, ok := w.(http.Flusher)
-	if !ok {
-		writeError(w, http.StatusInternalServerError, fmt.Errorf("streaming unsupported"))
-		return
-	}
-	startThreadEventStream(w, flusher)
-	_ = s.Cloud.StreamEvents(r.Context(), sessionID, afterSeq, func(event sessionevents.Event) {
-		writeEventFrame(w, flusher, event, false)
-	})
 }
 
 func startThreadEventStream(w http.ResponseWriter, flusher http.Flusher) {

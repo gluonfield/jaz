@@ -1,7 +1,7 @@
 package sessions
 
 import (
-	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -10,12 +10,12 @@ import (
 	"time"
 
 	"github.com/gluonfield/jaz/backend/internal/acp"
-	"github.com/gluonfield/jaz/backend/internal/cloudsync"
 	"github.com/gluonfield/jaz/backend/internal/httpapi"
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/sessionview"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	"github.com/gluonfield/jaz/backend/internal/transcript"
+	"github.com/gluonfield/jaz/protocol"
 )
 
 const (
@@ -23,31 +23,25 @@ const (
 	maxTurns     = 48
 )
 
-type CloudTranscriptLoader interface {
+type CloudHistoryProxy interface {
 	ActiveWorkspaceID() string
-	LoadTranscript(context.Context, string) (cloudsync.ProjectedTranscript, bool, error)
 	ProxyThreadHistory(http.ResponseWriter, *http.Request) bool
 }
 
 type MessagesHandler struct {
 	service *transcript.Service
-	cloud   CloudTranscriptLoader
+	cloud   CloudHistoryProxy
 }
 
 type messagesResponse struct {
 	*acpStateResponse
-	Session               sessionview.Response           `json:"session"`
-	Messages              []storage.Message              `json:"messages"`
-	Events                []sessionview.EventResponse    `json:"events"`
-	HasEarlier            bool                           `json:"has_earlier"`
-	BeforeMessageSeq      int64                          `json:"before_message_seq,omitempty"`
-	BeforeEventSeq        int64                          `json:"before_event_seq,omitempty"`
-	HistoryRevision       int64                          `json:"history_revision"`
-	LatestEventSeq        int64                          `json:"latest_event_seq"`
-	HistoryTargetEventSeq int64                          `json:"history_target_event_seq,omitempty"`
-	ACPMeta               map[string]transcript.Metadata `json:"acp_meta,omitempty"`
-	ACPChildren           []acp.Job                      `json:"acp_children,omitempty"`
-	ChildPermissions      []sessionevents.ACPPermission  `json:"acp_child_permissions,omitempty"`
+	Session          sessionview.Response           `json:"session"`
+	Messages         []storage.Message              `json:"messages"`
+	Events           []sessionview.EventResponse    `json:"events"`
+	LatestEventSeq   int64                          `json:"latest_event_seq"`
+	ACPMeta          map[string]transcript.Metadata `json:"acp_meta,omitempty"`
+	ACPChildren      []acp.Job                      `json:"acp_children,omitempty"`
+	ChildPermissions []sessionevents.ACPPermission  `json:"acp_child_permissions,omitempty"`
 }
 
 type acpStateResponse struct {
@@ -69,7 +63,7 @@ func NewMessagesHandler(service *transcript.Service) *MessagesHandler {
 	return &MessagesHandler{service: service}
 }
 
-func (h *MessagesHandler) WithCloud(cloud CloudTranscriptLoader) *MessagesHandler {
+func (h *MessagesHandler) WithCloud(cloud CloudHistoryProxy) *MessagesHandler {
 	copied := *h
 	copied.cloud = cloud
 	return &copied
@@ -84,29 +78,6 @@ func (h *MessagesHandler) CanonicalHistory(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	h.serveHistory(w, r, true)
-}
-
-func (h *MessagesHandler) serveCloudTranscript(w http.ResponseWriter, r *http.Request) {
-	projected, found, err := h.cloud.LoadTranscript(r.Context(), r.PathValue("session"))
-	switch {
-	case err != nil:
-		httpapi.WriteError(w, http.StatusBadGateway, err)
-	case !found:
-		httpapi.WriteError(w, http.StatusNotFound, storage.ErrSessionNotFound)
-	default:
-		httpapi.WriteJSON(w, http.StatusOK, messagesResponse{
-			Session:         sessionview.Public(projected.Session),
-			Messages:        sessionview.Messages(projected.Messages),
-			Events:          sessionview.Events(projected.Events),
-			HistoryRevision: projected.HistoryRevision,
-			LatestEventSeq:  projected.LatestSeq,
-			acpStateResponse: &acpStateResponse{
-				ACPState:     projected.ACPState,
-				ACPAssistant: projected.ACPAssistant,
-				ACPError:     projected.ACPError,
-			},
-		})
-	}
 }
 
 func (h *MessagesHandler) serveHistory(w http.ResponseWriter, r *http.Request, canonical bool) {
@@ -126,11 +97,7 @@ func (h *MessagesHandler) serveHistory(w http.ResponseWriter, r *http.Request, c
 		return
 	}
 	if h.cloud != nil && h.cloud.ActiveWorkspaceID() != storage.LocalWorkspaceID {
-		if windowed {
-			httpapi.WriteError(w, http.StatusNotFound, storage.ErrSessionNotFound)
-		} else {
-			h.serveCloudTranscript(w, r)
-		}
+		httpapi.WriteError(w, http.StatusNotFound, storage.ErrSessionNotFound)
 		return
 	}
 	view, err := h.service.Load(r.Context(), sessionID, request)
@@ -153,39 +120,55 @@ func (h *MessagesHandler) serveHistory(w http.ResponseWriter, r *http.Request, c
 	if request.AfterSeq != nil {
 		w.Header().Set("Cache-Control", "private, no-store")
 	}
-	if page.Unchanged {
-		w.WriteHeader(http.StatusNotModified)
-		return
-	}
 	response := messagesResponse{
 		Session: sessionview.Public(view.Session), Messages: sessionview.Messages(page.Messages),
-		Events: sessionview.Events(page.Events), HasEarlier: page.HasEarlier,
-		BeforeMessageSeq: page.BeforeMessageSeq, BeforeEventSeq: page.BeforeEventSeq,
-		HistoryRevision: page.HistoryRevision, LatestEventSeq: page.LatestEventSeq,
-		HistoryTargetEventSeq: page.HistoryTargetEventSeq,
-		ACPMeta:               view.Meta, ACPChildren: view.Children, ChildPermissions: view.ChildPermissions,
+		Events: sessionview.Events(page.Events), LatestEventSeq: page.LatestEventSeq,
+		ACPMeta: view.Meta, ACPChildren: view.Children, ChildPermissions: view.ChildPermissions,
 	}
 	if view.Snapshot != nil {
 		response.acpStateResponse = stateResponse(*view.Snapshot)
 	}
 	if windowed {
-		response.Session.Backend = "local"
-		if response.Messages == nil {
-			response.Messages = []storage.Message{}
-		}
-		if response.acpStateResponse == nil {
-			response.acpStateResponse = &acpStateResponse{}
-		}
-		httpapi.WriteJSON(w, http.StatusOK, struct {
-			messagesResponse
-			OldestSeq    int64 `json:"oldest_seq"`
-			ServerHead   int64 `json:"server_head"`
-			ReplayCursor int64 `json:"replay_cursor"`
-			LastSeq      int64 `json:"last_seq"`
-		}{response, page.OldestSeq, page.ServerHead, page.ReplayCursor, page.ReplayCursor})
+		writeHistory(w, r, response, page)
 		return
 	}
-	httpapi.WriteJSON(w, http.StatusOK, response)
+	httpapi.WriteJSON(w, http.StatusOK, struct {
+		messagesResponse
+		HasEarlier            bool  `json:"has_earlier"`
+		BeforeMessageSeq      int64 `json:"before_message_seq,omitempty"`
+		BeforeEventSeq        int64 `json:"before_event_seq,omitempty"`
+		HistoryRevision       int64 `json:"history_revision"`
+		HistoryTargetEventSeq int64 `json:"history_target_event_seq,omitempty"`
+	}{response, page.HasEarlier, page.BeforeMessageSeq, page.BeforeEventSeq, page.HistoryRevision, page.HistoryTargetEventSeq})
+}
+
+func writeHistory(w http.ResponseWriter, r *http.Request, response messagesResponse, page storage.TranscriptPage) {
+	response.Session.Backend = "local"
+	metadata := response.Session
+	metadata.TranscriptCheckpoint = nil
+	body, err := json.Marshal(metadata)
+	if err != nil {
+		httpapi.WriteError(w, http.StatusInternalServerError, err)
+		return
+	}
+	validators := page.HistoryCursor.Validators(body)
+	queryView := r.URL.Query().Get("history_view")
+	if page.Unchanged && (queryView == validators.HistoryView ||
+		(queryView == "" && r.Header.Get("If-None-Match") == validators.MetadataETag)) {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	if response.Messages == nil {
+		response.Messages = []storage.Message{}
+	}
+	if response.acpStateResponse == nil {
+		response.acpStateResponse = &acpStateResponse{}
+	}
+	httpapi.WriteJSON(w, http.StatusOK, struct {
+		messagesResponse
+		protocol.HistoryCursor
+		protocol.HistoryValidators
+	}{response, page.HistoryCursor, validators})
 }
 
 func canonicalPageRequest(r *http.Request) (storage.TranscriptPageRequest, error) {

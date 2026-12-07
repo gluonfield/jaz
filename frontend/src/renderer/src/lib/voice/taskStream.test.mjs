@@ -481,7 +481,7 @@ describe('voice consumes the existing agent event stream', () => {
     f.stream.stop()
   })
 
-  test('normalizes Cloud SSE acp.assistant replies and refreshes on user_message', async () => {
+  test('reads canonical SSE replies and refreshes on user_message', async () => {
     const f = fixture()
     const base = {
       ...structuredClone(disk),
@@ -505,9 +505,12 @@ describe('voice consumes the existing agent event stream', () => {
     f.emit({
       seq: 12,
       session_id: disk.session.id,
-      type: 'acp',
+      type: 'acp_message',
       at: '2026-11-29T10:05:02Z',
-      acp: { id: disk.session.id, state: 'running', assistant: 'Cloud reply: 3 open PRs.' },
+      content: 'Cloud reply: 3 open PRs.',
+      projection_key: 'acp_text:cloud:reply',
+      projection_op: 'append',
+      acp: { id: disk.session.id, state: 'running' },
     })
     await delay(250)
     f.emit({
@@ -555,9 +558,12 @@ describe('voice consumes the existing agent event stream', () => {
     f.emit({
       seq: 12,
       session_id: disk.session.id,
-      type: 'acp',
+      type: 'acp_message',
       at: '2026-11-29T10:05:02Z',
-      acp: { id: disk.session.id, state: 'running', assistant: 'Checked staging. ' },
+      content: 'Checked staging. ',
+      projection_key: 'acp_text:cloud:reply',
+      projection_op: 'append',
+      acp: { id: disk.session.id, state: 'running' },
     })
     await delay(250)
 

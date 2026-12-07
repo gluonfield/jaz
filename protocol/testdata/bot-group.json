@@ -1,0 +1,36 @@
+{
+  "name": "bot-group",
+  "input": [
+    {"session_id": "bot-group", "seq": 1, "type": "room_message", "at": "2026-12-07T12:00:00Z", "room_message": {"speaker": "user", "name": "You", "text": "Any update?"}},
+    {"session_id": "bot-group", "seq": 2, "type": "room_message", "at": "2026-12-07T12:00:00Z", "room_message": {"speaker": "bot", "bot_id": "bot-2", "name": "Bot 2", "text": "Planning complete."}},
+    {"session_id": "bot-group", "seq": 3, "type": "room_message", "at": "2026-12-07T12:00:00Z", "room_message": {"speaker": "bot", "bot_id": "bot-3", "name": "Bot 3", "text": "Review complete."}}
+  ],
+  "live": [
+    {"session_id": "bot-group", "seq": 1, "type": "room_message", "at": "2026-12-07T12:00:00Z", "room_message": {"speaker": "user", "name": "You", "text": "Any update?"}},
+    {"session_id": "bot-group", "seq": 2, "type": "room_message", "at": "2026-12-07T12:00:00Z", "room_message": {"speaker": "bot", "bot_id": "bot-2", "name": "Bot 2", "text": "Planning complete."}},
+    {"session_id": "bot-group", "seq": 3, "type": "room_message", "at": "2026-12-07T12:00:00Z", "room_message": {"speaker": "bot", "bot_id": "bot-3", "name": "Bot 3", "text": "Review complete."}}
+  ],
+  "prefix": [
+    [
+      "Any update?"
+    ],
+    [
+      "Any update?",
+      "Planning complete."
+    ],
+    [
+      "Any update?",
+      "Planning complete.",
+      "Review complete."
+    ]
+  ],
+  "pages": [
+    {
+      "through": 3,
+      "after": null,
+      "before": 0,
+      "limit": 200,
+      "want": {"session": {"id": "bot-group", "title": "bot-group"}, "oldest_seq": 1, "server_head_seq": 3, "replay_cursor": 3, "history_revision": 7, "has_earlier": false, "metadata_etag": "\"7365ae0d081bc4eb9b758f0c0eedf01cf9712e17af64dbccdcdaa96cbc7bacff\"", "history_view": "7-7365ae0d081bc4eb9b758f0c0eedf01cf9712e17af64dbccdcdaa96cbc7bacff", "events": [{"session_id": "bot-group", "seq": 1, "type": "room_message", "at": "2026-12-07T12:00:00Z", "room_message": {"speaker": "user", "name": "You", "text": "Any update?"}}, {"session_id": "bot-group", "seq": 2, "type": "room_message", "at": "2026-12-07T12:00:00Z", "room_message": {"speaker": "bot", "bot_id": "bot-2", "name": "Bot 2", "text": "Planning complete."}}, {"session_id": "bot-group", "seq": 3, "type": "room_message", "at": "2026-12-07T12:00:00Z", "room_message": {"speaker": "bot", "bot_id": "bot-3", "name": "Bot 3", "text": "Review complete."}}]}
+    }
+  ]
+}

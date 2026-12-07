@@ -41,7 +41,7 @@ func TestBotChatPageBoundsMetadataReads(t *testing.T) {
 			}
 			bytes := 0
 			for _, event := range stored {
-				bytes += len(event.StorageContent())
+				bytes += len(sessionevents.StoredPayload(event))
 				if event.ACP != nil {
 					raw, err := json.Marshal(event.ACP)
 					if err != nil {

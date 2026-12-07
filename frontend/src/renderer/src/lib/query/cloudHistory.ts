@@ -35,7 +35,7 @@ export async function refreshCloudHistory(
         if (!page) break
         deltas.push(page)
         const next = historyReplayCursor(page)
-        if (next === undefined || next <= cursor || next >= (page.server_head ?? next)) break
+        if (next === undefined || next <= cursor || next >= (page.server_head_seq ?? next)) break
         cursor = next
       }
       signal.throwIfAborted()

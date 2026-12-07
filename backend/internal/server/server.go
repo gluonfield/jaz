@@ -95,7 +95,6 @@ type CloudBridge interface {
 	ActiveWorkspaceID() string
 	GetSession(context.Context, string) (storage.Session, bool, error)
 	CreateThread(context.Context, cloudsync.CreateThreadRequest) (storage.Session, error)
-	StreamEvents(context.Context, string, int64, func(sessionevents.Event)) error
 	UpdateUserState(context.Context, string, string, storage.CloudThreadUserStatePatch) (storage.Session, json.RawMessage, error)
 	CancelThread(context.Context, string, string) (json.RawMessage, int, error)
 }
@@ -325,10 +324,6 @@ func (s *Server) handleGetSession(w http.ResponseWriter, r *http.Request) {
 			if cloudErr == nil && found {
 				if !hasAction {
 					writeJSON(w, http.StatusOK, sessionview.Public(cloudSession))
-					return
-				}
-				if action == "events" {
-					s.streamCloudSessionEvents(w, r, cloudSession.ID)
 					return
 				}
 				writeError(w, http.StatusNotFound, fmt.Errorf("not found"))

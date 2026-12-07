@@ -1,0 +1,3269 @@
+{
+  "components": {
+    "parameters": {
+      "ThreadID": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "RepoSelector": {
+        "name": "repo",
+        "in": "query",
+        "schema": {
+          "type": "string"
+        },
+        "description": "Cloud repository name or mount directory. Defaults to the primary repository."
+      }
+    },
+    "responses": {
+      "Error": {
+        "description": "Request failed",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Queue": {
+        "description": "Current waiting turns in promotion order",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Queue"
+            }
+          }
+        }
+      },
+      "TurnSubmission": {
+        "description": "Existing, started, or waiting turn",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/TurnSubmission"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "ACPEvent": {
+        "properties": {
+          "agent": {
+            "type": "string"
+          },
+          "assistant": {
+            "type": "string"
+          },
+          "citations": {
+            "items": {
+              "$ref": "#/components/schemas/Citation"
+            },
+            "type": "array"
+          },
+          "error": {
+            "type": "string"
+          },
+          "goal_requested": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "images": {
+            "items": {
+              "$ref": "#/components/schemas/Image"
+            },
+            "type": "array"
+          },
+          "last_event_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "last_tool_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "model_provider": {
+            "type": "string"
+          },
+          "modes": {
+            "$ref": "#/components/schemas/ACPModeState"
+          },
+          "origin": {
+            "type": "string"
+          },
+          "parent_id": {
+            "type": "string"
+          },
+          "permissions": {
+            "items": {
+              "$ref": "#/components/schemas/ACPPermission"
+            },
+            "type": "array"
+          },
+          "plan": {
+            "items": {
+              "$ref": "#/components/schemas/PlanEntry"
+            },
+            "type": "array"
+          },
+          "reasoning_effort": {
+            "type": "string"
+          },
+          "session_id": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "stop_reason": {
+            "type": "string"
+          },
+          "suggested_prompt": {
+            "type": "string"
+          },
+          "text_run_id": {
+            "type": "string"
+          },
+          "thought": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "tool_calls": {
+            "items": {
+              "$ref": "#/components/schemas/ACPToolCall"
+            },
+            "type": "array"
+          },
+          "turn_started_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "agent",
+          "session_id",
+          "state"
+        ],
+        "type": "object",
+        "x-jaz-generated": true
+      },
+      "ACPMode": {
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object",
+        "x-jaz-generated": true
+      },
+      "ACPModeState": {
+        "properties": {
+          "available_modes": {
+            "items": {
+              "$ref": "#/components/schemas/ACPMode"
+            },
+            "type": "array"
+          },
+          "current_mode_id": {
+            "type": "string"
+          },
+          "plan_mode_id": {
+            "type": "string"
+          }
+        },
+        "type": "object",
+        "x-jaz-generated": true
+      },
+      "ACPPermission": {
+        "properties": {
+          "after_message_seq": {
+            "type": "integer"
+          },
+          "answers": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "type": "object"
+          },
+          "content": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "locations": {
+            "items": {
+              "$ref": "#/components/schemas/ACPPermissionLocation"
+            },
+            "type": "array"
+          },
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/ACPPermissionOption"
+            },
+            "type": "array"
+          },
+          "origin": {
+            "type": "string"
+          },
+          "questions": {
+            "items": {
+              "$ref": "#/components/schemas/ACPQuestion"
+            },
+            "type": "array"
+          },
+          "selected_option_id": {
+            "type": "string"
+          },
+          "session_id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "tool_call_id": {
+            "type": "string"
+          },
+          "turn_started_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "vault_approval": {
+            "$ref": "#/components/schemas/VaultApprovalSpec"
+          },
+          "vault_request": {
+            "$ref": "#/components/schemas/VaultRequestSpec"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object",
+        "x-jaz-generated": true
+      },
+      "ACPPermissionLocation": {
+        "properties": {
+          "line": {
+            "type": "integer"
+          },
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object",
+        "x-jaz-generated": true
+      },
+      "ACPPermissionOption": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object",
+        "x-jaz-generated": true
+      },
+      "ACPQuestion": {
+        "properties": {
+          "header": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "is_other": {
+            "type": "boolean"
+          },
+          "is_secret": {
+            "type": "boolean"
+          },
+          "multi_select": {
+            "type": "boolean"
+          },
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/ACPQuestionOption"
+            },
+            "type": "array"
+          },
+          "question": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "question"
+        ],
+        "type": "object",
+        "x-jaz-generated": true
+      },
+      "ACPQuestionOption": {
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "label"
+        ],
+        "type": "object",
+        "x-jaz-generated": true
+      },
+      "ACPToolCall": {
+        "properties": {
+          "content": {
+            "items": {
+              "$ref": "#/components/schemas/ACPToolContent"
+            },
+            "type": "array"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "locations": {
+            "items": {
+              "$ref": "#/components/schemas/ACPToolLocation"
+            },
+            "type": "array"
+          },
+          "raw_input": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "raw_output": {},
+          "runtime": {
+            "$ref": "#/components/schemas/ACPToolRuntime"
+          },
+          "started_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "tool_name": {
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object",
+        "x-jaz-generated": true
+      },
+      "ACPToolContent": {
+        "properties": {
+          "new_text": {
+            "type": "string"
+          },
+          "old_text": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "type": "object",
+        "x-jaz-generated": true
+      },
+      "ACPToolLocation": {
+        "properties": {
+          "line": {
+            "type": "integer"
+          },
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object",
+        "x-jaz-generated": true
+      },
+      "ACPToolRuntime": {
+        "properties": {
+          "elapsed_time_seconds": {
+            "type": "number"
+          },
+          "terminal_cwd": {
+            "type": "string"
+          },
+          "terminal_exit_code": {
+            "type": "integer"
+          },
+          "terminal_exit_signal": {
+            "type": "string"
+          },
+          "terminal_id": {
+            "type": "string"
+          },
+          "terminal_output": {
+            "type": "string"
+          }
+        },
+        "type": "object",
+        "x-jaz-generated": true
+      },
+      "AgentAuthAccount": {
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "organization": {
+            "type": "string"
+          },
+          "plan": {
+            "type": "string"
+          }
+        },
+        "type": "object",
+        "x-jaz-generated": true
+      },
+      "AgentAuthIdentity": {
+        "properties": {
+          "account": {
+            "$ref": "#/components/schemas/AgentAuthAccount"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "label"
+        ],
+        "type": "object",
+        "x-jaz-generated": true
+      },
+      "AgentCommand": {
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "input_hint": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "description"
+        ],
+        "type": "object",
+        "x-jaz-generated": true
+      },
+      "AgentConfigOption": {
+        "properties": {
+          "category": {
+            "type": "string"
+          },
+          "current_value": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/AgentConfigValue"
+            },
+            "type": "array"
+          },
+          "recommended_value": {
+            "type": "string"
+          },
+          "user_value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "current_value",
+          "options"
+        ],
+        "type": "object",
+        "x-jaz-generated": true
+      },
+      "AgentConfigValue": {
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "group": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "value",
+          "name"
+        ],
+        "type": "object",
+        "x-jaz-generated": true
+      },
+      "AgentSession": {
+        "properties": {
+          "auth": {
+            "$ref": "#/components/schemas/AgentAuthIdentity"
+          },
+          "commands": {
+            "items": {
+              "$ref": "#/components/schemas/AgentCommand"
+            },
+            "type": "array"
+          },
+          "config_options": {
+            "items": {
+              "$ref": "#/components/schemas/AgentConfigOption"
+            },
+            "type": "array"
+          },
+          "notices": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "config_options",
+          "commands"
+        ],
+        "type": "object",
+        "x-jaz-generated": true
+      },
+      "AgentTask": {
+        "properties": {
+          "can_stop": {
+            "type": "boolean"
+          },
+          "connection_lost": {
+            "type": "boolean"
+          },
+          "description": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "last_tool_name": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "output_file_path": {
+            "type": "string"
+          },
+          "show_in_transcript": {
+            "type": "boolean"
+          },
+          "state": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "tool_call_id": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/AgentTaskUsage"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "state",
+          "can_stop",
+          "show_in_transcript"
+        ],
+        "type": "object",
+        "x-jaz-generated": true
+      },
+      "AgentTaskUsage": {
+        "properties": {
+          "duration_ms": {
+            "type": "integer"
+          },
+          "tool_uses": {
+            "type": "integer"
+          },
+          "total_tokens": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total_tokens",
+          "tool_uses",
+          "duration_ms"
+        ],
+        "type": "object",
+        "x-jaz-generated": true
+      },
+      "ArtifactEvent": {
+        "properties": {
+          "artifact_type": {
+            "type": "string"
+          },
+          "data": {},
+          "loading_messages": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "title": {
+            "type": "string"
+          },
+          "widget_code": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "widget_code"
+        ],
+        "type": "object",
+        "x-jaz-generated": true
+      },
+      "Attachment": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "mime_type": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "server_path": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer"
+          },
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object",
+        "x-jaz-generated": true
+      },
+      "BotActivityEvent": {
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "label"
+        ],
+        "type": "object",
+        "x-jaz-generated": true
+      },
+      "BrowserAnnotation": {
+        "properties": {
+          "comment": {
+            "type": "string"
+          },
+          "frame": {
+            "type": "string"
+          },
+          "node_position": {
+            "$ref": "#/components/schemas/BrowserAnnotationPosition"
+          },
+          "path": {
+            "type": "string"
+          },
+          "requested_changes": {
+            "type": "string"
+          },
+          "screenshot_attachment_id": {
+            "type": "string"
+          },
+          "selector": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "viewport": {
+            "$ref": "#/components/schemas/BrowserAnnotationViewport"
+          }
+        },
+        "type": "object",
+        "x-jaz-generated": true
+      },
+      "BrowserAnnotationPosition": {
+        "properties": {
+          "x": {
+            "type": "integer"
+          },
+          "y": {
+            "type": "integer"
+          }
+        },
+        "type": "object",
+        "x-jaz-generated": true
+      },
+      "BrowserAnnotationViewport": {
+        "properties": {
+          "height": {
+            "type": "integer"
+          },
+          "width": {
+            "type": "integer"
+          }
+        },
+        "type": "object",
+        "x-jaz-generated": true
+      },
+      "Capabilities": {
+        "type": "object",
+        "description": "Missing capability keys have the same meaning as false.",
+        "additionalProperties": {
+          "type": "boolean"
+        },
+        "properties": {
+          "pagination": {
+            "type": "boolean"
+          },
+          "sse_resume": {
+            "type": "boolean"
+          },
+          "create_with_initial_message": {
+            "type": "boolean"
+          },
+          "message_replies": {
+            "type": "boolean"
+          },
+          "message_reactions": {
+            "type": "boolean"
+          },
+          "queue_mutations": {
+            "type": "boolean"
+          },
+          "git_diff": {
+            "type": "boolean"
+          },
+          "push": {
+            "type": "boolean"
+          },
+          "voice": {
+            "type": "boolean"
+          },
+          "environments": {
+            "type": "boolean"
+          },
+          "memory": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Citation": {
+        "properties": {
+          "cited_text": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "type": "object",
+        "x-jaz-generated": true
+      },
+      "CreateThread": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "space_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "model_profile_id": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "reasoning_effort": {
+            "type": "string"
+          },
+          "source_type": {
+            "type": "string"
+          },
+          "source_id": {
+            "type": "string"
+          },
+          "executor_target": {
+            "type": "string"
+          },
+          "machine_id": {
+            "type": "string"
+          },
+          "environment_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "git_repos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RepoAttachment"
+            }
+          },
+          "initial_message": {
+            "$ref": "#/components/schemas/InitialMessage"
+          },
+          "idempotency_key": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "client_message_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Opening turn request ID and fallback creation key when idempotency_key is omitted."
+          }
+        }
+      },
+      "Discovery": {
+        "type": "object",
+        "required": [
+          "mode",
+          "capabilities"
+        ],
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "local",
+              "cloud"
+            ]
+          },
+          "capabilities": {
+            "$ref": "#/components/schemas/Capabilities"
+          }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          }
+        }
+      },
+      "GoalStatus": {
+        "enum": [
+          "requested",
+          "active",
+          "paused",
+          "blocked",
+          "usageLimited",
+          "budgetLimited",
+          "complete"
+        ],
+        "type": "string",
+        "x-jaz-generated": true
+      },
+      "History": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/HistoryCursor"
+          },
+          {
+            "$ref": "#/components/schemas/HistoryValidators"
+          },
+          {
+            "type": "object",
+            "required": [
+              "session",
+              "messages",
+              "events",
+              "latest_event_seq",
+              "acp_state"
+            ],
+            "properties": {
+              "session": {
+                "$ref": "#/components/schemas/Session"
+              },
+              "messages": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Message"
+                }
+              },
+              "events": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/SessionEvent"
+                }
+              },
+              "queue": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/QueuedTurn"
+                }
+              },
+              "latest_event_seq": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Sequence"
+                  }
+                ],
+                "description": "Compatibility name for replay_cursor in paged history."
+              },
+              "acp_state": {
+                "type": "string"
+              },
+              "acp_assistant": {
+                "type": "string"
+              },
+              "acp_error": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      },
+      "HistoryCursor": {
+        "properties": {
+          "has_earlier": {
+            "type": "boolean"
+          },
+          "history_revision": {
+            "$ref": "#/components/schemas/Sequence",
+            "description": "Persisted transcript generation. Appends preserve it; history rewrites invalidate older cursors."
+          },
+          "oldest_seq": {
+            "$ref": "#/components/schemas/Sequence",
+            "description": "First source sequence in the window, or zero for an empty window. Use as before_seq."
+          },
+          "replay_cursor": {
+            "$ref": "#/components/schemas/Sequence",
+            "description": "Inclusive source boundary represented by this page. Latest and exhausted forward pages reach server_head_seq."
+          },
+          "server_head_seq": {
+            "$ref": "#/components/schemas/Sequence",
+            "description": "Latest durable sequence when the page was read."
+          }
+        },
+        "required": [
+          "oldest_seq",
+          "server_head_seq",
+          "replay_cursor",
+          "history_revision",
+          "has_earlier"
+        ],
+        "type": "object",
+        "x-jaz-generated": true
+      },
+      "HistoryValidators": {
+        "properties": {
+          "history_view": {
+            "description": "Opaque validator for this history revision and its session metadata.",
+            "type": "string"
+          },
+          "metadata_etag": {
+            "description": "Quoted validator for session metadata, independent of the journal cursor.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "metadata_etag",
+          "history_view"
+        ],
+        "type": "object",
+        "x-jaz-generated": true
+      },
+      "Image": {
+        "properties": {
+          "base64": {
+            "type": "string"
+          },
+          "base64_bytes": {
+            "type": "integer"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "media_type": {
+            "type": "string"
+          },
+          "omitted_base64": {
+            "type": "boolean"
+          },
+          "path": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "type": "object",
+        "x-jaz-generated": true
+      },
+      "InitialMessage": {
+        "type": "object",
+        "description": "Requires text or at least one inline image.",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "images": {
+            "type": "array",
+            "maxItems": 5,
+            "items": {
+              "$ref": "#/components/schemas/Image"
+            }
+          },
+          "require_sandbox": {
+            "type": "boolean"
+          }
+        },
+        "anyOf": [
+          {
+            "required": [
+              "text"
+            ],
+            "properties": {
+              "text": {
+                "minLength": 1
+              }
+            }
+          },
+          {
+            "required": [
+              "images"
+            ],
+            "properties": {
+              "images": {
+                "minItems": 1
+              }
+            }
+          }
+        ]
+      },
+      "InstallationID": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "LoopBoardRef": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object",
+        "x-jaz-generated": true
+      },
+      "LoopCreatedEvent": {
+        "properties": {
+          "agent": {
+            "type": "string"
+          },
+          "boards": {
+            "items": {
+              "$ref": "#/components/schemas/LoopBoardRef"
+            },
+            "type": "array"
+          },
+          "loop_id": {
+            "type": "string"
+          },
+          "loop_name": {
+            "type": "string"
+          },
+          "next_run_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "schedule": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "timezone": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "loop_id",
+          "loop_name"
+        ],
+        "type": "object",
+        "x-jaz-generated": true
+      },
+      "MCPAppEvent": {
+        "properties": {
+          "arguments": {},
+          "presented": {
+            "type": "boolean"
+          },
+          "result": {},
+          "server_id": {
+            "type": "string"
+          },
+          "tool": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "server_id",
+          "tool",
+          "result"
+        ],
+        "type": "object",
+        "x-jaz-generated": true
+      },
+      "Message": {
+        "type": "object",
+        "required": [
+          "seq",
+          "role",
+          "content",
+          "created_at"
+        ],
+        "properties": {
+          "seq": {
+            "$ref": "#/components/schemas/Sequence"
+          },
+          "client_message_id": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "from_user": {
+            "type": "boolean"
+          },
+          "actor_user_id": {
+            "type": "string"
+          },
+          "actor_display_name": {
+            "type": "string"
+          },
+          "actor_email": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "blocks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MessageBlock"
+            }
+          },
+          "reactions": {
+            "description": "Current reactions, omitted when empty.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MessageReaction"
+            }
+          }
+        }
+      },
+      "MessageBlock": {
+        "type": "object",
+        "required": [
+          "type"
+        ],
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "user",
+              "assistant"
+            ]
+          },
+          "text": {
+            "type": "string"
+          },
+          "image": {
+            "$ref": "#/components/schemas/Image"
+          },
+          "path": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "content_type": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "citations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Citation"
+            }
+          }
+        }
+      },
+      "MessageContext": {
+        "properties": {
+          "browser_annotation": {
+            "$ref": "#/components/schemas/BrowserAnnotation"
+          },
+          "comment": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "page": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "type": "object",
+        "x-jaz-generated": true
+      },
+      "MessageReaction": {
+        "type": "object",
+        "required": [
+          "emoji",
+          "count",
+          "reacted_by_me"
+        ],
+        "properties": {
+          "emoji": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "reacted_by_me": {
+            "type": "boolean"
+          }
+        }
+      },
+      "MessageReactionMutation": {
+        "type": "object",
+        "required": [
+          "emoji"
+        ],
+        "properties": {
+          "emoji": {
+            "type": "string",
+            "minLength": 1,
+            "description": "An emoji sequence of at most 64 UTF-8 bytes.",
+            "example": "\u2764\ufe0f"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "toggle",
+              "add",
+              "remove"
+            ],
+            "default": "toggle"
+          }
+        }
+      },
+      "MessageReactionsUpdate": {
+        "type": "object",
+        "required": [
+          "message_id",
+          "reactions"
+        ],
+        "properties": {
+          "message_id": {
+            "type": "string"
+          },
+          "reactions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MessageReaction"
+            }
+          }
+        }
+      },
+      "Place": {
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "latitude": {
+            "type": "number"
+          },
+          "longitude": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "price": {
+            "type": "string"
+          },
+          "rating": {
+            "type": "number"
+          },
+          "reviews": {
+            "type": "integer"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "latitude",
+          "longitude"
+        ],
+        "type": "object",
+        "x-jaz-generated": true
+      },
+      "PlaceMap": {
+        "properties": {
+          "places": {
+            "items": {
+              "$ref": "#/components/schemas/Place"
+            },
+            "type": "array"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "places"
+        ],
+        "type": "object",
+        "x-jaz-generated": true
+      },
+      "PlanEntry": {
+        "properties": {
+          "content": {
+            "type": "string"
+          },
+          "priority": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "content"
+        ],
+        "type": "object",
+        "x-jaz-generated": true
+      },
+      "PlanEvent": {
+        "properties": {
+          "awaiting_approval": {
+            "type": "boolean"
+          },
+          "explanation": {
+            "type": "string"
+          },
+          "plan": {
+            "items": {
+              "$ref": "#/components/schemas/PlanEntry"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object",
+        "x-jaz-generated": true
+      },
+      "PluginView": {
+        "properties": {
+          "file": {
+            "type": "string"
+          },
+          "reference": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "widget_code": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "widget_code",
+          "file"
+        ],
+        "type": "object",
+        "x-jaz-generated": true
+      },
+      "PresentationEvent": {
+        "properties": {
+          "artifact": {
+            "$ref": "#/components/schemas/ArtifactEvent"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "map": {
+            "$ref": "#/components/schemas/PlaceMap"
+          },
+          "presented": {
+            "type": "boolean"
+          },
+          "view": {
+            "$ref": "#/components/schemas/PluginView"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "type": "object",
+        "x-jaz-generated": true
+      },
+      "ProjectionOp": {
+        "enum": [
+          "append",
+          "replace"
+        ],
+        "type": "string",
+        "x-jaz-generated": true
+      },
+      "ProviderSubagentEvent": {
+        "properties": {
+          "completed_at_ms": {
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "parent_id": {
+            "type": "string"
+          },
+          "prompt": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "reasoning_effort": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "started_at_ms": {
+            "type": "integer"
+          },
+          "status": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "task": {
+            "type": "string"
+          },
+          "thread_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object",
+        "x-jaz-generated": true
+      },
+      "PublicGoal": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "objective": {
+            "type": "string"
+          },
+          "remaining_tokens": {
+            "type": "integer"
+          },
+          "status": {
+            "$ref": "#/components/schemas/GoalStatus"
+          },
+          "thread_id": {
+            "type": "string"
+          },
+          "time_used_seconds": {
+            "type": "integer"
+          },
+          "token_budget": {
+            "type": "integer"
+          },
+          "tokens_used": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "type": "object",
+        "x-jaz-generated": true
+      },
+      "PushInstallation": {
+        "type": "object",
+        "required": [
+          "installation_id",
+          "token",
+          "environment"
+        ],
+        "properties": {
+          "installation_id": {
+            "$ref": "#/components/schemas/InstallationID"
+          },
+          "token": {
+            "type": "string",
+            "pattern": "^(?:[0-9a-fA-F]{2}){16,128}$"
+          },
+          "environment": {
+            "type": "string",
+            "enum": [
+              "development",
+              "production"
+            ]
+          }
+        }
+      },
+      "Queue": {
+        "type": "object",
+        "required": [
+          "queue"
+        ],
+        "properties": {
+          "queue": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QueuedTurn"
+            }
+          }
+        }
+      },
+      "QueueMutation": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "op",
+              "id",
+              "message"
+            ],
+            "properties": {
+              "op": {
+                "type": "string",
+                "enum": [
+                  "edit"
+                ]
+              },
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "message": {
+                "type": "object",
+                "required": [
+                  "text"
+                ],
+                "properties": {
+                  "text": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "op",
+              "id"
+            ],
+            "properties": {
+              "op": {
+                "type": "string",
+                "enum": [
+                  "delete",
+                  "steer"
+                ]
+              },
+              "id": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "op",
+              "ids"
+            ],
+            "properties": {
+              "op": {
+                "type": "string",
+                "enum": [
+                  "reorder"
+                ]
+              },
+              "ids": {
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          }
+        ]
+      },
+      "QueuedTurn": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Turn"
+          },
+          {
+            "type": "object",
+            "required": [
+              "message"
+            ],
+            "properties": {
+              "message": {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "type": "string"
+                  },
+                  "attachments": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "images": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/Image"
+                    }
+                  },
+                  "require_sandbox": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      "Reaction": {
+        "properties": {
+          "count": {
+            "type": "integer"
+          },
+          "emoji": {
+            "type": "string"
+          },
+          "reacted_by_me": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "emoji",
+          "count",
+          "reacted_by_me"
+        ],
+        "type": "object",
+        "x-jaz-generated": true
+      },
+      "ReplyContext": {
+        "type": "object",
+        "required": [
+          "type",
+          "id",
+          "role",
+          "text"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "reply"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "user",
+              "assistant"
+            ]
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "RepoAttachment": {
+        "type": "object",
+        "required": [
+          "repo"
+        ],
+        "properties": {
+          "repo": {
+            "type": "string"
+          },
+          "base_branch": {
+            "type": "string"
+          },
+          "branch": {
+            "type": "string"
+          },
+          "mount_dir": {
+            "type": "string"
+          }
+        }
+      },
+      "RepoChangeSummary": {
+        "type": "object",
+        "required": [
+          "files",
+          "total_added",
+          "total_deleted"
+        ],
+        "properties": {
+          "base": {
+            "type": "string"
+          },
+          "base_kind": {
+            "type": "string"
+          },
+          "total_added": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "total_deleted": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "path",
+                "status",
+                "added",
+                "deleted"
+              ],
+              "properties": {
+                "path": {
+                  "type": "string"
+                },
+                "old_path": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string"
+                },
+                "added": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "deleted": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "binary": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        }
+      },
+      "RepoFilePatch": {
+        "type": "object",
+        "required": [
+          "path",
+          "patch"
+        ],
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "patch": {
+            "type": "string"
+          },
+          "binary": {
+            "type": "boolean"
+          },
+          "truncated": {
+            "type": "boolean"
+          },
+          "available": {
+            "type": "boolean",
+            "description": "Cloud supplies false when it cannot reconstruct a saved patch."
+          }
+        }
+      },
+      "RepoStatus": {
+        "type": "object",
+        "required": [
+          "git"
+        ],
+        "properties": {
+          "git": {
+            "type": "boolean"
+          },
+          "attached": {
+            "type": "boolean"
+          },
+          "repo": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "branch": {
+            "type": "string"
+          },
+          "default_branch": {
+            "type": "string"
+          },
+          "head": {
+            "type": "string"
+          },
+          "dirty": {
+            "type": "boolean"
+          },
+          "web_url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "repos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RepoAttachment"
+            }
+          }
+        }
+      },
+      "RoomMessageEvent": {
+        "properties": {
+          "answers": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "attachments": {
+            "items": {
+              "$ref": "#/components/schemas/Attachment"
+            },
+            "type": "array"
+          },
+          "bot_id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "speaker": {
+            "type": "string"
+          },
+          "task": {
+            "$ref": "#/components/schemas/TaskChange"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "speaker",
+          "name",
+          "text"
+        ],
+        "type": "object",
+        "x-jaz-generated": true
+      },
+      "RuntimeRef": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "agent": {
+            "type": "string",
+            "description": "Explicit agent identity when recorded."
+          },
+          "cwd": {
+            "type": "string"
+          }
+        }
+      },
+      "Sequence": {
+        "type": "integer",
+        "format": "int64",
+        "minimum": 0
+      },
+      "Session": {
+        "type": "object",
+        "required": [
+          "id",
+          "slug",
+          "status",
+          "runtime",
+          "backend",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "runtime": {
+            "type": "string"
+          },
+          "runtime_ref": {
+            "$ref": "#/components/schemas/RuntimeRef"
+          },
+          "model_provider": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "reasoning_effort": {
+            "type": "string"
+          },
+          "source_type": {
+            "type": "string"
+          },
+          "source_id": {
+            "type": "string"
+          },
+          "owner_user_id": {
+            "type": "string"
+          },
+          "space_id": {
+            "type": "string"
+          },
+          "visibility": {
+            "type": "string"
+          },
+          "run_id": {
+            "type": "string"
+          },
+          "backend": {
+            "type": "string",
+            "enum": [
+              "local",
+              "cloud"
+            ]
+          },
+          "pinned": {
+            "type": "boolean"
+          },
+          "archived": {
+            "type": "boolean"
+          },
+          "unread": {
+            "type": "boolean"
+          },
+          "personal_sources_enabled": {
+            "type": "boolean"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_attention_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "completed_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "SessionEvent": {
+        "properties": {
+          "acp": {
+            "$ref": "#/components/schemas/ACPEvent"
+          },
+          "agent_session": {
+            "$ref": "#/components/schemas/AgentSession"
+          },
+          "agent_task": {
+            "$ref": "#/components/schemas/AgentTask"
+          },
+          "artifact": {
+            "$ref": "#/components/schemas/PresentationEvent"
+          },
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "bot_activity": {
+            "$ref": "#/components/schemas/BotActivityEvent"
+          },
+          "content": {
+            "description": "Assistant text is top-level, with append or replace semantics when a projection key is present. Thinking is represented in acp.thought.",
+            "type": "string"
+          },
+          "goal": {
+            "$ref": "#/components/schemas/PublicGoal"
+          },
+          "loop_created": {
+            "$ref": "#/components/schemas/LoopCreatedEvent"
+          },
+          "mcp_app": {
+            "$ref": "#/components/schemas/MCPAppEvent"
+          },
+          "message_id": {
+            "type": "string"
+          },
+          "permission": {
+            "$ref": "#/components/schemas/ACPPermission"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/PlanEvent"
+          },
+          "projection_key": {
+            "type": "string"
+          },
+          "projection_op": {
+            "$ref": "#/components/schemas/ProjectionOp"
+          },
+          "provider_subagent": {
+            "$ref": "#/components/schemas/ProviderSubagentEvent"
+          },
+          "reactions": {
+            "items": {
+              "$ref": "#/components/schemas/Reaction"
+            },
+            "type": "array"
+          },
+          "room_message": {
+            "$ref": "#/components/schemas/RoomMessageEvent"
+          },
+          "seq": {
+            "$ref": "#/components/schemas/Sequence",
+            "description": "Durable sequence, or zero for an ephemeral notification."
+          },
+          "session_id": {
+            "type": "string"
+          },
+          "side_chat": {
+            "$ref": "#/components/schemas/SideChatEvent"
+          },
+          "source_seq": {
+            "type": "integer"
+          },
+          "type": {
+            "type": "string"
+          },
+          "voice": {
+            "$ref": "#/components/schemas/VoiceMessage"
+          }
+        },
+        "required": [
+          "seq",
+          "session_id",
+          "type",
+          "at"
+        ],
+        "type": "object",
+        "x-jaz-generated": true
+      },
+      "SideChatEvent": {
+        "properties": {
+          "attachments": {
+            "items": {
+              "$ref": "#/components/schemas/Attachment"
+            },
+            "type": "array"
+          },
+          "command": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          },
+          "contexts": {
+            "items": {
+              "$ref": "#/components/schemas/MessageContext"
+            },
+            "type": "array"
+          },
+          "id": {
+            "type": "string"
+          },
+          "parent_session_id": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "thread_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "role",
+          "content"
+        ],
+        "type": "object",
+        "x-jaz-generated": true
+      },
+      "SubmitTurn": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "client_request_id": {
+            "type": "string"
+          },
+          "require_sandbox": {
+            "type": "boolean"
+          },
+          "executor_target": {
+            "type": "string"
+          },
+          "machine_id": {
+            "type": "string"
+          },
+          "contexts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReplyContext"
+            }
+          },
+          "images": {
+            "type": "array",
+            "maxItems": 5,
+            "items": {
+              "$ref": "#/components/schemas/Image"
+            }
+          },
+          "uploads": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "path"
+              ],
+              "properties": {
+                "path": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "TaskChange": {
+        "properties": {
+          "ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ids",
+          "status"
+        ],
+        "type": "object",
+        "x-jaz-generated": true
+      },
+      "Thread": {
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "visibility": {
+            "type": "string",
+            "enum": [
+              "private",
+              "space"
+            ]
+          },
+          "runtime_ref": {
+            "$ref": "#/components/schemas/RuntimeRef"
+          },
+          "model": {
+            "type": "string"
+          },
+          "model_profile_id": {
+            "type": "string"
+          },
+          "reasoning_effort": {
+            "type": "string"
+          },
+          "owner_user_id": {
+            "type": "string"
+          },
+          "source_type": {
+            "type": "string"
+          },
+          "source_id": {
+            "type": "string"
+          },
+          "space_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "run_id": {
+            "type": "string"
+          },
+          "environment_id": {
+            "type": "string"
+          },
+          "opening_turn_id": {
+            "type": "string",
+            "description": "Present on create responses that include an opening turn."
+          },
+          "latest_event_seq": {
+            "$ref": "#/components/schemas/Sequence"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Turn": {
+        "type": "object",
+        "required": [
+          "id",
+          "thread_id",
+          "actor_user_id",
+          "client_request_id",
+          "status",
+          "turn_epoch",
+          "created_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "thread_id": {
+            "type": "string"
+          },
+          "actor_user_id": {
+            "type": "string"
+          },
+          "client_request_id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "turn_epoch": {
+            "$ref": "#/components/schemas/Sequence"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "TurnSubmission": {
+        "type": "object",
+        "required": [
+          "turn",
+          "replayed",
+          "queued"
+        ],
+        "properties": {
+          "turn": {
+            "$ref": "#/components/schemas/Turn"
+          },
+          "replayed": {
+            "type": "boolean"
+          },
+          "queued": {
+            "type": "boolean"
+          }
+        }
+      },
+      "VaultApprovalSpec": {
+        "properties": {
+          "card_brand": {
+            "type": "string"
+          },
+          "card_exp_month": {
+            "type": "integer"
+          },
+          "card_exp_year": {
+            "type": "integer"
+          },
+          "card_last4": {
+            "type": "string"
+          },
+          "checkout_summary": {
+            "type": "string"
+          },
+          "item_id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "merchant_origin": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "item_id",
+          "kind",
+          "label",
+          "merchant_origin"
+        ],
+        "type": "object",
+        "x-jaz-generated": true
+      },
+      "VaultRequestSpec": {
+        "properties": {
+          "domain": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "type": "object",
+        "x-jaz-generated": true
+      },
+      "VoiceMessage": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "call_id": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "call_id",
+          "role",
+          "text",
+          "at"
+        ],
+        "type": "object",
+        "x-jaz-generated": true
+      }
+    },
+    "securitySchemes": {
+      "bearer": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    }
+  },
+  "info": {
+    "title": "Jaz Canonical Thread API",
+    "version": "1.1.0",
+    "description": "Shared thread wire contract for Jaz Local, Jaz Cloud, Desktop/Web and iOS.\nClients discover optional operations on each server. Existing Local session\nroutes remain available.\n"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/.well-known/jaz-server": {
+      "get": {
+        "operationId": "discoverJazServer",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Server mode and available functionality",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Discovery"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/threads": {
+      "get": {
+        "operationId": "listThreads",
+        "parameters": [
+          {
+            "name": "space_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Accessible threads",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "threads"
+                  ],
+                  "properties": {
+                    "threads": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Thread"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createThread",
+        "description": "Creation with an opening turn commits the thread and turn together.\nThe idempotency key is scoped to the signed-in user and workspace.\nReuse the key and request fields after a timeout or a dispatch failure.\nAn identical replay returns the same IDs. Changed fields return 409.\n",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateThread"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "New thread",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Thread"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Existing thread from an identical request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Thread"
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/threads/{id}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ThreadID"
+        }
+      ],
+      "get": {
+        "operationId": "getThread",
+        "responses": {
+          "200": {
+            "description": "Current thread",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Thread"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/threads/{id}/messages": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ThreadID"
+        }
+      ],
+      "get": {
+        "operationId": "getThreadHistory",
+        "description": "Omit both cursors for the latest page. Send oldest_seq as before_seq for earlier history. Send replay_cursor as after_seq for a delta and continue until it reaches server_head_seq. Pass the page history_revision with either cursor. Limits count source records before display projection. A delta may contain updated metadata at the same replay_cursor.",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000
+            },
+            "description": "Maximum source events. The default with either cursor is 200."
+          },
+          {
+            "name": "before_seq",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            },
+            "description": "Exclusive upper bound for history."
+          },
+          {
+            "name": "after_seq",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/Sequence"
+            },
+            "description": "Exclusive lower bound for an incremental delta. Mutually exclusive with before_seq."
+          },
+          {
+            "name": "history_revision",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/Sequence"
+            },
+            "description": "Revision of the loaded page. Omit or use zero to skip the revision check."
+          },
+          {
+            "name": "history_view",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "View validator from the previous history page. A current delta returns 304 only when the metadata and revision still match."
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Use metadata_etag as the conditional validator for a delta when history_view is unavailable."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "History and the cursor represented by this page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/History"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "The delta cursor is current and the metadata validator matched."
+          },
+          "409": {
+            "description": "The revision changed or the delta cursor is ahead of the server. Reload the latest page.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/threads/{id}/messages/{messageId}/reactions": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ThreadID"
+        },
+        {
+          "name": "messageId",
+          "in": "path",
+          "required": true,
+          "description": "The message's persisted seq as a decimal string. For a message\npresented by a Cloud room event, use e{thread_id}:{event_seq}.\n",
+          "schema": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      ],
+      "post": {
+        "operationId": "changeMessageReaction",
+        "description": "Change the signed-in user's reaction. Add and remove are idempotent.\nA change emits message_reactions_updated to thread subscribers.\n",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MessageReactionMutation"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Current reaction summary for the signed-in user",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageReactionsUpdate"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/threads/{id}/events": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ThreadID"
+        }
+      ],
+      "get": {
+        "operationId": "streamThreadEvents",
+        "description": "Request format=session for projected events. Each SSE id is a sequence\nnumber and event is the projected type. JSON in data matches SessionEvent.\nReconnect after the highest sequence applied, or start from the latest\nhistory page's replay_cursor. If both cursors are sent, use the higher\nvalue. Set once=1 for finite replay. A message_reactions_updated event\nincludes message_id and current reactions for the signed-in viewer.\n",
+        "parameters": [
+          {
+            "name": "after_seq",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/Sequence"
+            }
+          },
+          {
+            "name": "Last-Event-ID",
+            "in": "header",
+            "schema": {
+              "$ref": "#/components/schemas/Sequence"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "description": "Requests the canonical transcript event envelope.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "session"
+              ]
+            }
+          },
+          {
+            "name": "once",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "SSE wire stream",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                },
+                "x-event-schema": {
+                  "$ref": "#/components/schemas/SessionEvent"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/threads/{id}/queue": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ThreadID"
+        }
+      ],
+      "get": {
+        "operationId": "getThreadQueue",
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Queue"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "post": {
+        "operationId": "mutateThreadQueue",
+        "description": "Applies to waiting turns. Owners and admins can manage the entire queue.\nOther writers can change their own turns. Reorder must include each\nwaiting ID exactly once. Steer signals the active turn with a text-only\nqueue item. The workflow removes it when it accepts the message. A\nstale ordering or unavailable steer returns 409.\nTo append a turn use POST /v1/threads/{id}/turns.\n",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QueueMutation"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Queue"
+          },
+          "202": {
+            "description": "Steer signal submitted. Reconcile the queue after queue_updated."
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/threads/{id}/turns": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ThreadID"
+        }
+      ],
+      "post": {
+        "operationId": "submitThreadTurn",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmitTurn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/TurnSubmission"
+          },
+          "201": {
+            "$ref": "#/components/responses/TurnSubmission"
+          },
+          "202": {
+            "$ref": "#/components/responses/TurnSubmission"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/threads/{id}/repo": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ThreadID"
+        }
+      ],
+      "get": {
+        "operationId": "getThreadRepo",
+        "responses": {
+          "200": {
+            "description": "Primary repository and Cloud attachments",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepoStatus"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/threads/{id}/repo/changes": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ThreadID"
+        },
+        {
+          "$ref": "#/components/parameters/RepoSelector"
+        }
+      ],
+      "get": {
+        "operationId": "getThreadRepoChanges",
+        "responses": {
+          "200": {
+            "description": "Changes for the selected repository or primary by default. Legacy Cloud arrays still include all repositories if there is no selector.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepoChangeSummary"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/threads/{id}/repo/diff": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ThreadID"
+        },
+        {
+          "$ref": "#/components/parameters/RepoSelector"
+        }
+      ],
+      "get": {
+        "operationId": "getThreadRepoDiff",
+        "description": "Cloud reads saved workspace changes and repository revisions. A patch\nmay be unavailable if the saved revision is inaccessible. Cloud's\nlegacy response also includes diffs and accepts omission of path.\n",
+        "parameters": [
+          {
+            "name": "path",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Repository-relative file path."
+          },
+          {
+            "name": "old_path",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Repository-relative rename source."
+          },
+          {
+            "name": "base",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{4,64}$"
+            }
+          },
+          {
+            "name": "untracked",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "File patch",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepoFilePatch"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/devices/push": {
+      "get": {
+        "operationId": "getPushStatus",
+        "responses": {
+          "200": {
+            "description": "Push delivery availability",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "configured"
+                  ],
+                  "properties": {
+                    "configured": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "post": {
+        "operationId": "registerPushInstallation",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PushInstallation"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Installation registered or refreshed"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "unregisterPushInstallation",
+        "parameters": [
+          {
+            "name": "installation_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/InstallationID"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Installation no longer registered"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    }
+  },
+  "security": [
+    {
+      "bearer": []
+    }
+  ],
+  "servers": [
+    {
+      "url": "/"
+    }
+  ]
+}

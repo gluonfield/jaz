@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
@@ -93,17 +92,6 @@ type CreateThreadRequest struct {
 	GitRepos               []ThreadGitRepoSpec `json:"git_repos,omitzero"`
 }
 
-type ProjectedTranscript struct {
-	Session         storage.Session
-	Messages        []storage.Message
-	Events          []sessionevents.Event
-	LatestSeq       int64
-	HistoryRevision int64
-	ACPState        string
-	ACPAssistant    string
-	ACPError        string
-}
-
 type UpstreamError struct {
 	StatusCode int
 	Message    string
@@ -170,43 +158,5 @@ func (w wireThread) toStorage() storage.CloudThread {
 		Archived:               w.Archived,
 		CreatedAt:              w.CreatedAt,
 		UpdatedAt:              w.UpdatedAt,
-	}
-}
-
-type wireEvent struct {
-	ThreadID      string          `json:"thread_id"`
-	Seq           int64           `json:"seq"`
-	OrgID         string          `json:"org_id"`
-	TurnEpoch     int64           `json:"turn_epoch"`
-	ActorUserID   *string         `json:"actor_user_id"`
-	Type          string          `json:"type"`
-	Payload       json.RawMessage `json:"payload"`
-	ProjectionKey string          `json:"projection_key"`
-	CreatedAt     time.Time       `json:"created_at"`
-}
-
-func (w wireEvent) toStorage(fallbackThreadID string) storage.CloudThreadEvent {
-	threadID := w.ThreadID
-	if threadID == "" {
-		threadID = fallbackThreadID
-	}
-	var actor string
-	if w.ActorUserID != nil {
-		actor = *w.ActorUserID
-	}
-	created := w.CreatedAt
-	if created.IsZero() {
-		created = time.Now().UTC()
-	}
-	return storage.CloudThreadEvent{
-		ThreadID:      threadID,
-		Seq:           w.Seq,
-		OrgID:         w.OrgID,
-		TurnEpoch:     w.TurnEpoch,
-		ActorUserID:   actor,
-		Type:          w.Type,
-		PayloadJSON:   w.Payload,
-		ProjectionKey: w.ProjectionKey,
-		CreatedAt:     created,
 	}
 }

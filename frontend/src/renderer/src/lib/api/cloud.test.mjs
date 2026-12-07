@@ -1081,7 +1081,7 @@ test.each(['local', 'cloud'])('canonical %s history, queue and opening turn use 
   const latest = await api.getSessionMessagesPage('th')
   const older = await api.getSessionMessagesPage('th', { beforeSeq: latest.oldest_seq, historyRevision: latest.history_revision })
   expect(requests.slice(2).map((request) => request.search)).toEqual(['?limit=200', '?limit=200&before_seq=30&history_revision=3'])
-  expect(older).toMatchObject({ server_head: 48, replay_cursor: 29 })
+  expect(older).toMatchObject({ server_head_seq: 48, replay_cursor: 29 })
   const mutation = await api.mutateSessionQueue('th', { op: 'edit', id: 'waiting', message: { text: 'Revised' } })
   expect(mutation).toEqual({ kind: 'canonical', queue: [{ id: 'waiting', text: 'Revised' }] })
 })

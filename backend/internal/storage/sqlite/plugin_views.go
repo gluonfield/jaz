@@ -16,7 +16,7 @@ func (s *Store) ListSessionPluginViews() ([]storage.SessionPluginView, error) {
 	views := make([]storage.SessionPluginView, 0, len(rows))
 	for _, row := range rows {
 		event := sessionevents.Event{Type: sessionevents.TypeArtifact, Content: row.Content}
-		event.NormalizePayload()
+		sessionevents.NormalizeStoredPayload(&event)
 		if event.Artifact == nil || event.Artifact.Kind != sessionevents.PresentationPluginView {
 			continue
 		}

@@ -22,7 +22,7 @@ func TestStoredPresentationsNormalizeAndRoundTrip(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			event := Event{Type: TypeArtifact, Content: tc.stored}
-			event.NormalizePayload()
+			NormalizeStoredPayload(&event)
 			if event.Artifact == nil || event.Artifact.Kind != tc.kind || event.Content != "" || !event.Delivers() {
 				t.Fatalf("normalized event = %+v", event)
 			}
@@ -30,8 +30,8 @@ func TestStoredPresentationsNormalizeAndRoundTrip(t *testing.T) {
 			if err != nil || strings.Contains(string(wire), "/private/runtime") {
 				t.Fatalf("public presentation = %s, %v", wire, err)
 			}
-			round := Event{Type: TypeArtifact, Content: event.StorageContent()}
-			round.NormalizePayload()
+			round := Event{Type: TypeArtifact, Content: StoredPayload(event)}
+			NormalizeStoredPayload(&round)
 			if round.Artifact == nil || round.Artifact.Kind != tc.kind || !round.Delivers() {
 				t.Fatalf("round trip = %+v", round)
 			}

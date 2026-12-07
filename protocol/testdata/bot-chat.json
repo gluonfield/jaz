@@ -1,0 +1,29 @@
+{
+  "name": "bot-chat",
+  "input": [
+    {"session_id": "bot-chat", "seq": 1, "type": "room_message", "at": "2026-12-07T12:00:00Z", "room_message": {"speaker": "user", "name": "You", "text": "Any update?"}},
+    {"session_id": "bot-chat", "seq": 2, "type": "room_message", "at": "2026-12-07T12:00:00Z", "room_message": {"speaker": "bot", "bot_id": "bot-2", "name": "Bot 2", "text": "Delivered."}}
+  ],
+  "live": [
+    {"session_id": "bot-chat", "seq": 1, "type": "room_message", "at": "2026-12-07T12:00:00Z", "room_message": {"speaker": "user", "name": "You", "text": "Any update?"}},
+    {"session_id": "bot-chat", "seq": 2, "type": "room_message", "at": "2026-12-07T12:00:00Z", "room_message": {"speaker": "bot", "bot_id": "bot-2", "name": "Bot 2", "text": "Delivered."}}
+  ],
+  "prefix": [
+    [
+      "Any update?"
+    ],
+    [
+      "Any update?",
+      "Delivered."
+    ]
+  ],
+  "pages": [
+    {
+      "through": 2,
+      "after": null,
+      "before": 0,
+      "limit": 200,
+      "want": {"session": {"id": "bot-chat", "title": "bot-chat"}, "oldest_seq": 1, "server_head_seq": 2, "replay_cursor": 2, "history_revision": 7, "has_earlier": false, "metadata_etag": "\"77dfba92d16b6c51f369be35218cf03e1cc9bdfffe11e65b1c802ba54eb92a7d\"", "history_view": "7-77dfba92d16b6c51f369be35218cf03e1cc9bdfffe11e65b1c802ba54eb92a7d", "events": [{"session_id": "bot-chat", "seq": 1, "type": "room_message", "at": "2026-12-07T12:00:00Z", "room_message": {"speaker": "user", "name": "You", "text": "Any update?"}}, {"session_id": "bot-chat", "seq": 2, "type": "room_message", "at": "2026-12-07T12:00:00Z", "room_message": {"speaker": "bot", "bot_id": "bot-2", "name": "Bot 2", "text": "Delivered."}}]}
+    }
+  ]
+}

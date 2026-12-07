@@ -22,7 +22,7 @@ export function threadReadPath(id: string, suffix: string, feature: keyof Capabi
     : legacySessionPath(id, suffix)
 }
 
-export type ThreadTurnInput = Omit<SubmitTurn, 'uploads'> & {
+export type ThreadTurnInput = Omit<SubmitTurn, 'uploads' | 'contexts'> & {
   uploads?: Array<NonNullable<SubmitTurn['uploads']>[number] | { id: string; name?: string }>
   prompt?: string
   model_profile_id?: string

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/storage"
@@ -24,6 +25,8 @@ func canonicalHistory(ctx context.Context, tx *sql.Tx, id string, request storag
 		}
 		if after == page.ServerHead {
 			page.Unchanged = true
+			page.ReplayCursor = after
+			page.LatestEventSeq = after
 			return page, nil
 		}
 		window, err = events.CanonicalHistoryDelta(ctx, eventdb.CanonicalHistoryDeltaParams{
@@ -53,24 +56,10 @@ func canonicalHistory(ctx context.Context, tx *sql.Tx, id string, request storag
 		seqs = append(seqs, row.Seq)
 		bytes += row.Bytes
 	}
-	if request.AfterSeq != nil {
-		page.ReplayCursor = page.ServerHead
-		if len(seqs) > 0 {
-			page.OldestSeq = seqs[0]
-			if len(seqs) < len(window) {
-				page.ReplayCursor = seqs[len(seqs)-1]
-			}
-		}
-	} else {
-		page.HasEarlier = len(seqs) < len(window)
-		if len(seqs) > 0 {
-			page.OldestSeq = seqs[len(seqs)-1]
-			page.ReplayCursor = seqs[0]
-		}
-		if request.BeforeSeq == 0 {
-			page.ReplayCursor = page.ServerHead
-		}
+	if request.AfterSeq == nil {
+		slices.Reverse(seqs)
 	}
+	page.HistoryCursor = page.HistoryCursor.Window(seqs, request.BeforeSeq, request.AfterSeq, len(seqs) < len(window))
 	page.LatestEventSeq = page.ReplayCursor
 
 	rows, err := messagedb.New(tx).CanonicalHistoryMessages(ctx, messagedb.CanonicalHistoryMessagesParams{

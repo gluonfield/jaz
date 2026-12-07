@@ -13,6 +13,7 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/eventdb"
 	"github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/messagedb"
 	"github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/threaddb"
+	"github.com/gluonfield/jaz/protocol"
 )
 
 const (
@@ -51,7 +52,7 @@ func (s *Store) LoadTranscriptPage(ctx context.Context, id string, request stora
 	if (request.HistoryRevision > 0 || request.AfterSeq != nil) && checkpoint.Revision != request.HistoryRevision {
 		return storage.TranscriptPage{}, storage.ErrTranscriptChanged
 	}
-	page := storage.TranscriptPage{HistoryRevision: checkpoint.Revision, ServerHead: checkpoint.Head}
+	page := storage.TranscriptPage{HistoryCursor: protocol.HistoryCursor{HistoryRevision: checkpoint.Revision, ServerHead: checkpoint.Head}}
 	if request.Limit > 0 {
 		return canonicalHistory(ctx, tx, id, request, page)
 	}

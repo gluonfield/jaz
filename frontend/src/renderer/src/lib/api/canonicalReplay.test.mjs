@@ -1,0 +1,77 @@
+import { afterEach, expect, test } from 'bun:test'
+import { readdirSync, readFileSync } from 'node:fs'
+import { coalesceSessionEvents, mergeSessionEvent } from '@/lib/sessionEvents'
+import { historyReplayCursor, mergeEarlierHistory, mergeHistoryDelta, mergeLatestHistory } from '@/lib/sessionHistory'
+import { fixture, replace, restoreCloudApiGlobals } from './cloudTestFixture'
+
+const traceDir = new URL('../../../../../../protocol/testdata/', import.meta.url)
+
+afterEach(restoreCloudApiGlobals)
+
+function visible(events) {
+  return events.flatMap((event) => [event.room_message?.text ?? event.voice?.text ?? event.content ?? event.acp?.thought].filter(Boolean))
+}
+
+for (const file of readdirSync(traceDir).filter((name) => name.endsWith('.json'))) {
+  const trace = JSON.parse(readFileSync(new URL(file, traceDir), 'utf8'))
+  test(`canonical replay / ${trace.name}`, async () => {
+    const { api } = fixture({ web: true })
+    const after = trace.resume_after ?? 0
+    const start = trace.live.filter((event) => event.seq <= after)
+    const pending = trace.live.filter((event) => event.seq > after)
+    let live = coalesceSessionEvents(start)
+    const prefixes = trace.live.slice(0, start.length).map((_, i) => visible(coalesceSessionEvents(start.slice(0, i + 1))))
+    const sessionId = trace.input[0].session_id
+    replace('fetch', async (input) => {
+      const url = new URL(String(input))
+      expect(url.pathname).toBe(`/v1/threads/${sessionId}/events`)
+      expect(url.searchParams.get('after_seq')).toBe(after ? String(after) : null)
+      const frames = pending.map((event) => `id: ${event.seq}\nevent: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`)
+      return new Response(frames.join(''), { headers: { 'content-type': 'text/event-stream' } })
+    })
+    const received = []
+    let stop
+    try {
+      await new Promise((done) => {
+        stop = api.openCanonicalThreadEvents(sessionId, after, (event) => {
+          received.push(event)
+          live = mergeSessionEvent(live, event)
+          prefixes.push(visible(live))
+          if (event.seq === pending.at(-1).seq) done()
+        })
+      })
+    } finally {
+      stop?.()
+    }
+    expect(received).toEqual(pending)
+    expect(prefixes).toEqual(trace.prefix)
+
+    let history
+    for (const step of trace.pages) {
+      const page = { ...step.want, messages: [], session: { ...step.want.session, backend: 'local' } }
+      if (step.after !== null) {
+        expect(historyReplayCursor(history)).toBe(step.after)
+        replace('fetch', async (input) => {
+          const url = new URL(String(input))
+          expect(url.pathname).toBe(`/v1/threads/${sessionId}/messages`)
+          expect(url.searchParams.get('history_view')).toBe(history.history_view)
+          expect(url.searchParams.get('history_revision')).toBe(String(history.history_revision))
+          expect(url.searchParams.get('after_seq')).toBe(String(step.after))
+          return Response.json(page)
+        })
+        const delta = await api.getCloudHistoryDelta(sessionId, step.after, history, new AbortController().signal)
+        history = mergeHistoryDelta(history, delta)
+      } else if (step.before) {
+        history = mergeEarlierHistory(history, page)
+      } else {
+        history = mergeLatestHistory(history, page)
+      }
+      expect(history.session.title).toBe(step.want.session.title)
+      const cursor = historyReplayCursor(history)
+      expect(cursor).toBe(step.before ? page.server_head_seq : page.replay_cursor)
+      if (cursor === page.server_head_seq) {
+        expect(visible(coalesceSessionEvents(history.events))).toEqual(trace.prefix[step.through - 1])
+      }
+    }
+  })
+}

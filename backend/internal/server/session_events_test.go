@@ -178,7 +178,7 @@ func TestStreamSessionEventsUsesBoundedReplayForProjectedEvents(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	text := func(content, op string) sessionevents.Event {
+	text := func(content string, op sessionevents.ProjectionOp) sessionevents.Event {
 		return sessionevents.Event{
 			Type: sessionevents.TypeACPMessage, Content: content,
 			ProjectionKey: "acp_text:thread:agent:message:one", ProjectionOp: op,

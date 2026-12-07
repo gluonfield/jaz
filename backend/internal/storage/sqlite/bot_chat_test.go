@@ -174,7 +174,7 @@ func TestBotChatByteBudgetAdvancesThroughAuxiliaryHistory(t *testing.T) {
 				t.Fatal("byte-limited history duplicated a record")
 			}
 			seen[event.Seq] = true
-			bytes += len(event.StorageContent())
+			bytes += len(sessionevents.StoredPayload(event))
 			if event.ACP != nil {
 				if len(event.ACP.Error) != 512<<10 {
 					t.Fatal("auxiliary status payload changed")

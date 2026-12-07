@@ -4,10 +4,22 @@ import (
 	"encoding/json"
 
 	"github.com/gluonfield/jaz/backend/internal/mcpschema"
+	"github.com/gluonfield/jaz/protocol"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-var gatewayTools = json.RawMessage(`{"tools":[{"name":"search_tools","description":"Find available tools by describing what you want to do. Returns the original tool names, descriptions and complete input schemas. Use an empty query to browse; follow next_offset for more results. Discover a tool before calling it with call_tool. All tools remain available through this catalogue.","inputSchema":{"type":"object","properties":{"query":{"type":"string"},"offset":{"type":"integer","minimum":0},"limit":{"type":"integer","minimum":1,"maximum":10}},"additionalProperties":false},"annotations":{"readOnlyHint":true}},{"name":"call_tool","description":"Execute an available tool discovered with search_tools. Pass its exact name and arguments matching its input schema. The original server validates the call and applies its access rules.","inputSchema":{"type":"object","properties":{"name":{"type":"string"},"arguments":{"type":"object","additionalProperties":true}},"required":["name","arguments"],"additionalProperties":false}}]}`)
+var gatewayTools = gatewayToolList()
+
+func gatewayToolList() json.RawMessage {
+	tools := protocol.BuiltinTools()
+	data, err := json.Marshal(struct {
+		Tools []protocol.BuiltinTool `json:"tools"`
+	}{[]protocol.BuiltinTool{tools[protocol.ToolSearchTools], tools[protocol.ToolCallTool]}})
+	if err != nil {
+		panic(err)
+	}
+	return data
+}
 
 var geminiGatewayTools = projectGatewayTools()
 

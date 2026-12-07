@@ -423,7 +423,7 @@ export function ThreadView({
     void markSessionSeen(sessionId, {
       isCloud: isCloudThreadView,
       unread: detail.data.session.unread,
-      lastReadSeq: detail.data.server_head ?? detail.data.latest_event_seq,
+      lastReadSeq: detail.data.server_head_seq ?? detail.data.latest_event_seq,
       readOnly: isReadOnly,
     }).then((marked) => {
       if (marked) invalidateSessionLists(queryClient)

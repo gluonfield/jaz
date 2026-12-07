@@ -21,7 +21,7 @@ export function useSessionEvents(
   const afterSeq = historyReplayCursor(history)
   const localBot = isLocalBotHistory(history)
   const cloud = history?.session.backend === 'cloud' || isCloudApiSession()
-  const historyRevision = cloud ? history?.history_revision : undefined
+  const historyRevision = history?.replay_cursor !== undefined ? history.history_revision : undefined
   const ready = afterSeq !== undefined
   const hydratedEvents = history?.events
   const readCursor = useEffectEvent(() => afterSeq ?? 0)
@@ -76,7 +76,7 @@ export function useSessionEvents(
       queryClient.setQueryData<SessionEvent[]>(keys.sessionEvents(sessionId), (prev = []) => {
         const merged = batch.reduce((events, event) => {
           // A delta can hydrate part of a thought batch while later chunks are still live.
-          if (cloud && event.projection_op === 'append') {
+          if (event.projection_op === 'append') {
             return event.seq && events.some((item) => item.seq === event.seq) ? events : [...events, event]
           }
           return mergeSessionEvent(events, event)
@@ -93,7 +93,7 @@ export function useSessionEvents(
       }
     }
     const stop = openSessionEvents(sessionId, readCursor(), (event: SessionEvent) => {
-      if (cloud && event.seq && event.seq <= (historyReplayCursor(cachedHistory()) ?? 0)) return
+      if (event.seq && event.seq <= (historyReplayCursor(cachedHistory()) ?? 0)) return
       notify(event)
       if (event.artifact?.kind === 'plugin-view') {
         void queryClient.invalidateQueries({ queryKey: keys.threadPluginViews(sessionId) })
@@ -151,7 +151,7 @@ export function useSessionEvents(
       disconnected = false
       if (!cloud || reconnected) void queryClient.invalidateQueries({ queryKey: keys.sessionQueue(sessionId) })
       if (localBot || reconnected) refreshHistory()
-    }, cloud ? () => historyReplayCursor(cachedHistory()) ?? 0 : undefined)
+    }, () => historyReplayCursor(cachedHistory()) ?? 0)
     return () => {
       stopped = true
       stop()

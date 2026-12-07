@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
+	"github.com/gluonfield/jaz/protocol"
 )
 
 var ErrTranscriptChanged = errors.New("session history changed; reload from the latest page")
@@ -19,16 +20,12 @@ const (
 )
 
 type TranscriptPage struct {
-	Unchanged             bool
-	OldestSeq             int64
-	ServerHead            int64
-	ReplayCursor          int64
+	Unchanged bool
+	protocol.HistoryCursor
 	Messages              []Message
 	Events                []sessionevents.Event
-	HasEarlier            bool
 	BeforeMessageSeq      int64
 	BeforeEventSeq        int64
-	HistoryRevision       int64
 	LatestEventSeq        int64
 	HistoryTargetEventSeq int64
 }

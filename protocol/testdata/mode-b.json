@@ -1,0 +1,26 @@
+{
+  "name": "mode-b",
+  "input": [
+    {"session_id": "mode-b", "seq": 1, "type": "acp_tool", "at": "2026-12-07T12:00:00Z", "acp": {"id": "mode-b", "slug": "mode-b", "agent": "codex", "session_id": "mode-b", "state": "running", "tool_calls": [{"id": "edit-1", "status": "completed", "tool_name": "apply_patch", "locations": [{"path": "example.go", "line": 8}], "content": [{"type": "diff", "path": "example.go", "old_text": "old", "new_text": "new"}]}]}},
+    {"session_id": "mode-b", "seq": 2, "type": "acp_message", "at": "2026-12-07T12:00:00Z", "content": "Updated the example.", "acp": {"id": "mode-b", "slug": "mode-b", "agent": "codex", "session_id": "mode-b", "state": "running", "text_run_id": "reply", "citations": [{"url": "https://example.com/docs", "title": "Example"}], "images": [{"url": "https://example.com/diagram.png"}]}}
+  ],
+  "live": [
+    {"session_id": "mode-b", "seq": 1, "type": "acp_tool", "at": "2026-12-07T12:00:00Z", "acp": {"id": "mode-b", "slug": "mode-b", "agent": "codex", "session_id": "mode-b", "state": "running", "tool_calls": [{"id": "edit-1", "status": "completed", "tool_name": "apply_patch", "locations": [{"path": "example.go", "line": 8}], "content": [{"type": "diff", "path": "example.go", "old_text": "old", "new_text": "new"}]}]}, "projection_key": "acp_tool:mode-b:edit-1", "projection_op": "replace"},
+    {"session_id": "mode-b", "seq": 2, "type": "acp_message", "at": "2026-12-07T12:00:00Z", "content": "Updated the example.", "acp": {"id": "mode-b", "slug": "mode-b", "agent": "codex", "session_id": "mode-b", "state": "running", "text_run_id": "reply", "citations": [{"url": "https://example.com/docs", "title": "Example"}], "images": [{"url": "https://example.com/diagram.png"}]}, "projection_key": "acp_text:mode-b:mode-b:acp_message:reply:2", "projection_op": "append"}
+  ],
+  "prefix": [
+    [],
+    [
+      "Updated the example."
+    ]
+  ],
+  "pages": [
+    {
+      "through": 2,
+      "after": null,
+      "before": 0,
+      "limit": 200,
+      "want": {"session": {"id": "mode-b", "title": "mode-b"}, "oldest_seq": 1, "server_head_seq": 2, "replay_cursor": 2, "history_revision": 7, "has_earlier": false, "metadata_etag": "\"0c28b28a19ebf54abf852a0b63135d181e7c42db2895975fd20447b7ab37a534\"", "history_view": "7-0c28b28a19ebf54abf852a0b63135d181e7c42db2895975fd20447b7ab37a534", "events": [{"session_id": "mode-b", "seq": 1, "type": "acp_tool", "at": "2026-12-07T12:00:00Z", "acp": {"id": "mode-b", "slug": "mode-b", "agent": "codex", "session_id": "mode-b", "state": "running", "tool_calls": [{"id": "edit-1", "status": "completed", "tool_name": "apply_patch", "locations": [{"path": "example.go", "line": 8}], "content": [{"type": "diff", "path": "example.go", "old_text": "old", "new_text": "new"}]}]}, "projection_key": "acp_tool:mode-b:edit-1", "projection_op": "replace"}, {"session_id": "mode-b", "seq": 2, "type": "acp_message", "at": "2026-12-07T12:00:00Z", "content": "Updated the example.", "acp": {"id": "mode-b", "slug": "mode-b", "agent": "codex", "session_id": "mode-b", "state": "running", "text_run_id": "reply", "citations": [{"url": "https://example.com/docs", "title": "Example"}], "images": [{"url": "https://example.com/diagram.png"}]}, "projection_key": "acp_text:mode-b:mode-b:acp_message:reply:2", "projection_op": "replace"}]}
+    }
+  ]
+}

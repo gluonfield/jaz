@@ -7,6 +7,7 @@ import (
 
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/protocol"
 )
 
 type canonicalEventStore interface {
@@ -45,9 +46,10 @@ func (s *Server) streamCanonicalEvents(w http.ResponseWriter, r *http.Request, s
 		return
 	}
 	startThreadEventStream(w, flusher)
+	var projector protocol.Annotator
 	send := func(event sessionevents.Event) bool {
 		if visible, ok := storage.DisplayEvent(event); ok {
-			writeEventFrame(w, flusher, sessionevents.EnsureStatelessProjection(visible), true)
+			writeEventFrame(w, flusher, projector.Annotate(visible), true)
 			return true
 		}
 		return false

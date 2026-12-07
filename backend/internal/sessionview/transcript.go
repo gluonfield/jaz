@@ -7,12 +7,10 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/messagepayload"
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/protocol"
 )
 
-type EventResponse struct {
-	sessionevents.Event
-	Goal *goal.PublicState `json:"goal,omitempty"`
-}
+type EventResponse = protocol.SessionEvent
 
 func Events(events []sessionevents.Event) []EventResponse {
 	out := make([]EventResponse, 0, len(events))
@@ -24,7 +22,6 @@ func Events(events []sessionevents.Event) []EventResponse {
 
 func Event(event sessionevents.Event) EventResponse {
 	publicGoal := goal.PublicStateFrom(event.Goal)
-	event.Goal = nil
 	if event.SideChat != nil && len(event.SideChat.Attachments) > 0 {
 		sideChat := *event.SideChat
 		sideChat.Attachments = attachments(sideChat.Attachments)
@@ -35,7 +32,7 @@ func Event(event sessionevents.Event) EventResponse {
 		room.Attachments = attachments(room.Attachments)
 		event.RoomMessage = &room
 	}
-	return EventResponse{Event: event, Goal: publicGoal}
+	return event.Wire(publicGoal)
 }
 
 func Messages(records []storage.Message) []storage.Message {

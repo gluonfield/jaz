@@ -102,7 +102,7 @@ func GoalProjectionFromEvent(event sessionevents.Event) (GoalProjection, bool, e
 	if event.Type != sessionevents.TypeGoalUpdate {
 		return GoalProjection{}, false, nil
 	}
-	event.NormalizePayload()
+	sessionevents.NormalizeStoredPayload(&event)
 	if event.Goal == nil {
 		return GoalProjection{}, true, fmt.Errorf("goal update missing goal")
 	}

@@ -32,7 +32,7 @@ func (s *Service) process(ctx context.Context, event sessionevents.Event) error 
 	if !s.Enabled() && !s.listening() {
 		return nil
 	}
-	event.NormalizePayload()
+	sessionevents.NormalizeStoredPayload(&event)
 	if event.Type == sessionevents.TypeRoomMessage && (event.RoomMessage == nil || event.RoomMessage.Speaker != "bot") {
 		return nil
 	}

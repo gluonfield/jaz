@@ -1,0 +1,28 @@
+{
+  "name": "metadata-rename",
+  "input": [
+    {"session_id": "metadata-rename", "seq": 1, "type": "session", "at": "2026-12-07T12:00:00Z"}
+  ],
+  "live": [
+    {"session_id": "metadata-rename", "seq": 1, "type": "session", "at": "2026-12-07T12:00:00Z"}
+  ],
+  "prefix": [
+    []
+  ],
+  "pages": [
+    {
+      "through": 1,
+      "after": null,
+      "before": 0,
+      "limit": 200,
+      "want": {"session": {"id": "metadata-rename", "title": "Before"}, "oldest_seq": 1, "server_head_seq": 1, "replay_cursor": 1, "history_revision": 7, "has_earlier": false, "metadata_etag": "\"83f79ee4545abb2a3f6b0305320cfc879b88858673c3a3369f96c0f27fa50ed8\"", "history_view": "7-83f79ee4545abb2a3f6b0305320cfc879b88858673c3a3369f96c0f27fa50ed8", "events": [{"session_id": "metadata-rename", "seq": 1, "type": "session", "at": "2026-12-07T12:00:00Z"}]}
+    },
+    {
+      "through": 1,
+      "after": 1,
+      "before": 0,
+      "limit": 200,
+      "want": {"session": {"id": "metadata-rename", "title": "After"}, "oldest_seq": 0, "server_head_seq": 1, "replay_cursor": 1, "history_revision": 7, "has_earlier": false, "metadata_etag": "\"9b1144ccb24def11ebb92dd143150d28a496d9d00d5f746cbb63e01f3d050781\"", "history_view": "7-9b1144ccb24def11ebb92dd143150d28a496d9d00d5f746cbb63e01f3d050781", "events": []}
+    }
+  ]
+}

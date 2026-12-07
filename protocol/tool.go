@@ -1,4 +1,4 @@
-package sessionevents
+package protocol
 
 import (
 	"bytes"

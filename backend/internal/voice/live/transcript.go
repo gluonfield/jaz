@@ -44,8 +44,6 @@ func (s *Transcript) Append(sessionID string, messages []sessionevents.VoiceMess
 		}
 		events = append(events, sessionevents.Event{
 			SessionID: sessionID, Type: sessionevents.TypeVoiceMessage, Voice: &message,
-			ProjectionKey: "voice:" + sessionID + ":" + message.CallID + ":" + message.ID,
-			ProjectionOp:  sessionevents.ProjectionReplace,
 		})
 	}
 	return s.append(sessionID, events)

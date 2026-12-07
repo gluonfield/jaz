@@ -375,7 +375,7 @@ func marshalSessionEventRecord(event sessionevents.Event, coalesceKey string) (e
 	if err != nil {
 		return eventdb.UpsertSessionEventParams{}, err
 	}
-	if size := sessionEventFieldSize(event.StorageContent(), rawACP, rawPlan, rawPermission); size > storage.MaxSessionEventBytes {
+	if size := sessionEventFieldSize(sessionevents.StoredPayload(event), rawACP, rawPlan, rawPermission); size > storage.MaxSessionEventBytes {
 		return eventdb.UpsertSessionEventParams{}, fmt.Errorf("session event is %d bytes; limit is %d", size, storage.MaxSessionEventBytes)
 	}
 	return eventdb.UpsertSessionEventParams{
@@ -383,9 +383,9 @@ func marshalSessionEventRecord(event sessionevents.Event, coalesceKey string) (e
 		Seq:           event.Seq,
 		CoalesceKey:   coalesceKey,
 		ProjectionKey: event.ProjectionKey,
-		ProjectionOp:  event.ProjectionOp,
+		ProjectionOp:  string(event.ProjectionOp),
 		Type:          event.Type,
-		Content:       event.StorageContent(),
+		Content:       sessionevents.StoredPayload(event),
 		Acp:           rawACP,
 		Plan:          rawPlan,
 		Permission:    rawPermission,
@@ -441,7 +441,7 @@ func eventFromDBFields(threadID string, seq int64, projectionKey, projectionOp, 
 		SessionID:     threadID,
 		Seq:           seq,
 		ProjectionKey: projectionKey,
-		ProjectionOp:  projectionOp,
+		ProjectionOp:  sessionevents.ProjectionOp(projectionOp),
 		Type:          typ,
 		Content:       content,
 		At:            msToTime(createdAtMs),
@@ -467,7 +467,7 @@ func eventFromDBFields(threadID string, seq int64, projectionKey, projectionOp, 
 		}
 		event.Permission = &permission
 	}
-	event.NormalizePayload()
+	sessionevents.NormalizeStoredPayload(&event)
 	return event, nil
 }
 

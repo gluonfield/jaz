@@ -1,5 +1,6 @@
 import type { SessionEvent, SessionMessages } from '@/lib/api/types'
 import { coalesceSessionEvents, mergeSessionEvent } from '@/lib/sessionEvents'
+import { historyReplayCursor } from '@/lib/sessionHistory'
 import { taskFinished, voiceAgentRunning, voiceReplyChunks, voiceTaskActivity, voiceTaskUpdate, type VoiceTask } from '@/lib/voice/delegation'
 import { voiceQuestion } from '@/lib/voice/question'
 import { voiceChatContext, voiceReplies, voiceThreadEvents, voiceToolContext } from '@/lib/voice/transcript'
@@ -10,21 +11,9 @@ type Source = {
   subscribe: (after: number, onEvent: (event: SessionEvent) => void, onConnection: (connected: boolean) => void) => () => void
 }
 
-function normalizeStreamEvent(event: SessionEvent): SessionEvent {
-  if (event.type === 'acp' && !event.content && event.acp?.assistant) {
-    return {
-      ...event,
-      type: 'acp_message',
-      content: event.acp.assistant,
-      projection_key: event.projection_key ?? `acp_text:${event.session_id}:live`,
-      projection_op: event.projection_op ?? 'replace',
-    }
-  }
-  return event
-}
-
 export class VoiceTaskStream {
   private snapshot?: SessionMessages
+  private liveEvents: SessionEvent[] = []
   private tasks: VoiceTask[] = []
   private completedTask?: VoiceTask
   private stopEvents = () => {}
@@ -59,7 +48,7 @@ export class VoiceTaskStream {
     if (this.stopped || !this.snapshot) {
       return
     }
-    this.stopEvents = this.source.subscribe(this.snapshot.latest_event_seq, (event) => {
+    this.stopEvents = this.source.subscribe(historyReplayCursor(this.snapshot) ?? 0, (event) => {
       if (this.stopped || !this.snapshot || event.session_id !== this.snapshot.session.id || (event.acp?.id && event.acp.id !== event.session_id)) {
         return
       }
@@ -73,9 +62,9 @@ export class VoiceTaskStream {
       if (!event.type.startsWith('acp') && !event.room_message && !event.permission) {
         return
       }
-      const normalized = normalizeStreamEvent(event)
-      this.apply(this.snapshot, normalized)
-      if (normalized.type === 'acp_message') {
+      if (!this.apply(this.snapshot, event)) return
+      if (event.seq) this.liveEvents.push(event)
+      if (event.type === 'acp_message') {
         this.publish()
         this.outputTimer ??= setTimeout(() => {
           this.outputTimer = undefined
@@ -133,11 +122,9 @@ export class VoiceTaskStream {
           this.append(`Current chat identity: the user renamed you to ${JSON.stringify(snapshot.session.title)}. This is now your own name.`, false)
         }
         snapshot.events = coalesceSessionEvents(snapshot.events)
-        for (const event of [...this.snapshot?.events ?? []].sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0))) {
-          if ((event.seq ?? 0) > snapshot.latest_event_seq) {
-            this.apply(snapshot, { ...event, projection_op: 'replace' })
-          }
-        }
+        const cursor = historyReplayCursor(snapshot) ?? 0
+        this.liveEvents = this.liveEvents.filter((event) => (event.seq ?? 0) > cursor)
+        for (const event of this.liveEvents) this.apply(snapshot, event)
         this.snapshot = snapshot
         this.deliver(following.filter((task) => this.tasks.includes(task)))
       } catch (error) {
@@ -150,11 +137,12 @@ export class VoiceTaskStream {
   }
 
   private apply(snapshot: SessionMessages, event: SessionEvent) {
-    if (event.seq && event.seq <= snapshot.latest_event_seq) {
-      return
+    if (event.seq && event.seq <= (historyReplayCursor(snapshot) ?? 0)) {
+      return false
     }
     snapshot.events = mergeSessionEvent(snapshot.events, event)
     snapshot.latest_event_seq = Math.max(snapshot.latest_event_seq, event.seq ?? 0)
+    if (snapshot.replay_cursor !== undefined) snapshot.replay_cursor = Math.max(snapshot.replay_cursor, event.seq ?? 0)
     snapshot.acp_state = event.acp?.state ?? snapshot.acp_state
     snapshot.acp_permissions = event.acp?.permissions ?? snapshot.acp_permissions
     const permission = event.permission
@@ -164,6 +152,7 @@ export class VoiceTaskStream {
         snapshot.acp_permissions.push(permission)
       }
     }
+    return true
   }
 
   private deliver(tasks: VoiceTask[]) {

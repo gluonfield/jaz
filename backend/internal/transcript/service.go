@@ -6,6 +6,7 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/acp"
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/protocol"
 )
 
 type Store interface {
@@ -49,18 +50,22 @@ func (s *Service) Load(ctx context.Context, ref string, request storage.Transcri
 		return View{}, err
 	}
 	session.Transcript = &storage.TranscriptCheckpoint{Revision: page.HistoryRevision, Head: page.ServerHead}
-	if page.Unchanged {
-		return View{Session: session, Page: page}, nil
-	}
 	if request.BeforeSeq == 0 && request.BeforeMessageSeq == 0 && request.BeforeEventSeq == 0 {
 		clearPendingSteer(&session, page.Messages)
 	}
-	page.Events = sessionevents.CompactTranscript(storage.DisplayEvents(page.Events))
-	reactions, err := s.store.MessageReactions(ctx, session.ID)
-	if err != nil {
-		return View{}, err
+	events := storage.DisplayEvents(page.Events)
+	if request.Limit > 0 {
+		page.Events = protocol.ProjectHistory(events, request.AfterSeq == nil && request.BeforeSeq == 0 && !page.HasEarlier)
+	} else {
+		page.Events = sessionevents.CompactTranscript(events)
 	}
-	attachReactions(&page, reactions)
+	if len(page.Events) != 0 || len(page.Messages) != 0 {
+		reactions, err := s.store.MessageReactions(ctx, session.ID)
+		if err != nil {
+			return View{}, err
+		}
+		attachReactions(&page, reactions)
+	}
 	related, err := s.store.LoadTranscriptSessions(ctx, session.ID, referencedSessionIDs(page.Events, session.ID))
 	if err != nil {
 		return View{}, err
