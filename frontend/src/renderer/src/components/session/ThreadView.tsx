@@ -27,7 +27,7 @@ import { PendingSteerBubble } from '@/components/session/PendingSteerBubble'
 import { PendingSessionHistory } from '@/components/session/PendingSessionHistory'
 import { SidePanel } from '@/components/session/SidePanel'
 import { SidePanelLauncher } from '@/components/session/SidePanelTabs'
-import { SessionTitlebar } from '@/components/session/SessionTitlebar'
+import { SessionTitlebar, type TitlebarHeader } from '@/components/session/SessionTitlebar'
 import { SidePanelDrawer } from '@/components/session/SidePanelDrawer'
 import { useSidePanelState } from '@/components/session/SidePanelState'
 import { ThreadFindBar } from '@/components/session/ThreadFindBar'
@@ -136,9 +136,10 @@ export interface ThreadDetailsView {
   subagents: ProviderSubagentView[]
 }
 
-// One thread's full view: transcript, composer, and side panel. `header` and
-// `details` let an owning surface (a bot) replace the titlebar identity and the
-// Overview panel, and `openDetails` decide whether that panel starts open;
+// One thread's full view: transcript, composer, and side panel. An owning
+// surface (a bot) may replace the Overview panel with `details` and the titlebar
+// identity with `header`, which toggles that panel; `openDetails` decides
+// whether the panel starts open;
 // `chat` replaces the agent transcript with a chat log and the composer with
 // its messenger layout.
 export function ThreadView({
@@ -160,7 +161,7 @@ export function ThreadView({
   item?: string
   navigationKey?: string
   initialPrompt?: PendingUserMessage
-  header?: ReactNode
+  header?: TitlebarHeader
   details?: (view: ThreadDetailsView) => ReactNode
   openDetails?: boolean
   placeholder?: string

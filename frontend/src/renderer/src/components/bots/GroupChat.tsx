@@ -61,7 +61,8 @@ export function GroupChat({ group, bots }: { group: Bot; bots: Bot[] }) {
   useEffect(() => {
     void markThreadSeen(group.id).finally(() => invalidateSessionLists(queryClient))
   }, [group.id, queryClient])
-  useTitlebarSlot(useMemo(() => <BotPill avatars={botAvatars(group, bots)} name={group.name} />, [group, bots]))
+  const toggleDetails = useCallback(() => setDetailsOpen((open) => !open), [])
+  useTitlebarSlot(useMemo(() => <BotPill avatars={botAvatars(group, bots)} name={group.name} open={detailsOpen} onToggle={toggleDetails} />, [group, bots, detailsOpen, toggleDetails]))
   useTitlebarActions(
     useMemo(
       () => (
@@ -70,17 +71,17 @@ export function GroupChat({ group, bots }: { group: Bot; bots: Bot[] }) {
           mode="overview"
           modes={['overview']}
           overviewLabel="Details"
-          onToggle={() => setDetailsOpen((open) => !open)}
+          onToggle={toggleDetails}
         />
       ),
-      [detailsOpen],
+      [detailsOpen, toggleDetails],
     ),
   )
   useWindowEvent('keydown', (e) => {
     if (e.defaultPrevented || !e.metaKey || e.shiftKey || e.altKey || e.ctrlKey || modalDialogOpen()) return
     if (e.key.toLowerCase() !== 'o') return
     e.preventDefault()
-    setDetailsOpen((open) => !open)
+    toggleDetails()
   })
   const send = async (text: string, options: SendMessageOptions = {}) => {
     if (isViewer) return

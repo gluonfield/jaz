@@ -10,12 +10,15 @@ import { RuntimeBadge } from '@/components/sidebar/RuntimeBadge'
 import type { PluginView, Session } from '@/lib/api/types'
 import { useTitlebarActions, useTitlebarSlot } from '@/lib/titlebar'
 
+// An owner's titlebar identity, given whether the Overview panel is open and how to toggle it.
+export type TitlebarHeader = (details: { open: boolean; onToggle: () => void }) => ReactNode
+
 export function SessionTitlebar({ session, isMobile, panel, sideChatAvailable, header, overviewLabel, pluginViews }: {
   session: Session
   isMobile: boolean
   panel: ReturnType<typeof useSidePanelState>
   sideChatAvailable: boolean
-  header?: ReactNode
+  header?: TitlebarHeader
   overviewLabel?: string
   pluginViews?: PluginView[]
 }) {
@@ -28,11 +31,11 @@ export function SessionTitlebar({ session, isMobile, panel, sideChatAvailable, h
     },
     [mode, open, toggleMode],
   )
-  const slot = useMemo(() => header ?? <>
+  const slot = useMemo(() => header ? header({ open: open && mode === 'overview', onToggle: () => toggleMode('overview') }) : <>
     <RuntimeBadge session={session} truncate />
     <TokenStats session={session} />
     <CloudThreadControls session={session} onOpenDiff={openDiff} onOpenOverview={openOverview} />
-  </>, [header, openDiff, openOverview, session])
+  </>, [header, open, mode, toggleMode, openDiff, openOverview, session])
   useTitlebarSlot(slot)
   // On desktop the open panel's own header carries its tabs and controls.
   const actions = useMemo(() => {

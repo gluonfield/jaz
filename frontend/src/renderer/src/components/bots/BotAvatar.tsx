@@ -183,13 +183,20 @@ export function BotIcon({ avatars, size, mood, completion, live = false, badge, 
   )
 }
 
-// The bot's identity centered in the titlebar.
-export function BotPill({ avatars, name }: { avatars: Avatar[]; name: string }) {
+// The bot's identity centered in the titlebar; it opens and closes the bot's details.
+export function BotPill({ avatars, name, open, onToggle }: { avatars: Avatar[]; name: string; open: boolean; onToggle: () => void }) {
   return (
-    <span className="mx-auto flex min-w-0 items-center gap-1.5 rounded-full bg-surface py-0.5 pr-3 pl-1 text-[13px] font-medium text-ink">
+    <button
+      type="button"
+      aria-label={`${name} details`}
+      aria-expanded={open}
+      title={`${open ? 'Hide' : 'Open'} details`}
+      onClick={onToggle}
+      className="mx-auto flex min-w-0 cursor-pointer items-center gap-1.5 rounded-full bg-surface py-0.5 pr-3 pl-1 text-[13px] font-medium text-ink transition-[background-color,scale] duration-150 hover:bg-surface-2 active:scale-[0.96] pointer-coarse:py-[5px]"
+    >
       <BotIcon avatars={avatars} size={22} />
       <span className="truncate">{name}</span>
-    </span>
+    </button>
   )
 }
 

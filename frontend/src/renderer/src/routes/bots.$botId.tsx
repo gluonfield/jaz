@@ -44,7 +44,7 @@ function BotRoute() {
       key={bot.id}
       sessionId={bot.id}
       message={message}
-      header={<BotPill avatars={[bot.avatar]} name={bot.name} />}
+      header={(details) => <BotPill avatars={[bot.avatar]} name={bot.name} {...details} />}
       details={(view) => <BotDetails bot={bot} focusName={newBot} {...view} />}
       openDetails={newBot}
       placeholder={`Message ${bot.name}`}

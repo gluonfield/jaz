@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from '@tanstack/react-router'
+import { createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider, type AnyRouter } from '@tanstack/react-router'
 import { StrictMode, useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 import { flushSync } from 'react-dom'
@@ -9,14 +9,15 @@ import { BrowserWorkspace } from '@/components/browser/BrowserWorkspace'
 import { SidePanelStateProvider } from '@/components/session/SidePanelState'
 import { ThreadView } from '@/components/session/ThreadView'
 import { ToastProvider } from '@/components/ui/toast'
-import { apiBaseUrl, setApiBaseUrl } from '@/lib/api/client'
+import { apiBaseUrl, apiServerMode, setApiBaseUrl, setApiServerMode } from '@/lib/api/client'
 import { mcpEntrypointsQuery } from '@/lib/api/mcp'
-import { botActivityQuery } from '@/lib/api/bots'
+import { botActivityQuery, botsQuery } from '@/lib/api/bots'
 import type { Bot, SessionEvent, SessionMessages } from '@/lib/api/types'
 import { keys } from '@/lib/query/keys'
-import { TitlebarProvider } from '@/lib/titlebar'
+import { TitlebarActionsOutlet, TitlebarProvider, TitlebarSlotOutlet } from '@/lib/titlebar'
 import { SidePanelSlot } from '@/lib/sidePanelSlot'
 import { VoiceProvider } from '@/lib/voice/VoiceProvider'
+import { Route as BotRoute } from '@/routes/bots.$botId'
 import { exerciseHistoryHydration } from './history-hydration'
 
 export async function exerciseBotChat() {
@@ -59,7 +60,7 @@ export async function exerciseBotChat() {
     }, [])
     return null
   }
-  const mount = () => flushSync(() => root.render(<StrictMode><StrictProbe /><QueryClientProvider client={client}><ToastProvider><VoiceProvider><SidePanelSlot.Provider value={{ slot, row: element }}><RouterProvider router={router} /></SidePanelSlot.Provider></VoiceProvider></ToastProvider></QueryClientProvider></StrictMode>))
+  const mount = (current: AnyRouter = router) => flushSync(() => root.render(<StrictMode><StrictProbe /><QueryClientProvider client={client}><ToastProvider><VoiceProvider><SidePanelSlot.Provider value={{ slot, row: element }}><RouterProvider router={current} /></SidePanelSlot.Provider></VoiceProvider></ToastProvider></QueryClientProvider></StrictMode>))
   const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
   const until = async (label: string, check: () => boolean) => {
     const deadline = performance.now() + 5000
@@ -72,6 +73,7 @@ export async function exerciseBotChat() {
   const viewport = () => element.querySelector<HTMLDivElement>('.scrollbar-quiet.overflow-y-auto')!
   const page = () => client.getQueryData<SessionMessages>(keys.sessionMessages(id))
   const bubbles = () => [...element.querySelectorAll<HTMLElement>('[class~="group/message"]')]
+  const mine = (bubble: Element) => Boolean(bubble.querySelector(':scope > .flex-row-reverse'))
   const painted = async (text: string, name: string) => {
     const node = paragraph(text)
     const bounds = node?.getBoundingClientRect()
@@ -80,7 +82,7 @@ export async function exerciseBotChat() {
       throw new Error(`Bot chat: ${name} is not visibly inside the viewport: ${JSON.stringify(bounds)}`)
     }
     const bubble = node.closest('[class~="group/message"]')!
-    if (bubble.classList.contains('flex-row-reverse') || getComputedStyle(node).visibility !== 'visible') {
+    if (mine(bubble) || getComputedStyle(node).visibility !== 'visible') {
       throw new Error('Bot chat: response lost its author or visibility')
     }
     const paint = await window.smoke.paint(name, { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height })
@@ -106,7 +108,7 @@ export async function exerciseBotChat() {
     await sleep(450)
     if (!paragraph('Bot response 19')) {
       await window.smoke.paint('bot-chat-before-scroll')
-      const initial = { humans: bubbles().filter((node) => node.classList.contains('flex-row-reverse')).length, botEvents: page()!.events.filter((event) => event.room_message).length }
+      const initial = { humans: bubbles().filter(mine).length, botEvents: page()!.events.filter((event) => event.room_message).length }
       await fetch(backend + '/exercise-bot-chat-release', { method: 'POST' })
       for (let attempt = 0; attempt < 12 && !paragraph('Bot response 19'); attempt++) {
         viewport().scrollTop = viewport().scrollHeight
@@ -156,7 +158,7 @@ export async function exerciseBotChat() {
     }
     for (const node of bubbles()) {
       const text = node.querySelector('p')?.textContent ?? ''
-      if (text.startsWith('Human request') !== node.classList.contains('flex-row-reverse') || bubbles().filter((other) => other.querySelector('p')?.textContent === text).length !== 1) {
+      if (text.startsWith('Human request') !== mine(node) || bubbles().filter((other) => other.querySelector('p')?.textContent === text).length !== 1) {
         throw new Error('Bot chat: history was duplicated or reclassified: ' + text)
       }
     }
@@ -231,6 +233,73 @@ export async function exerciseBotChat() {
     const paint = await window.smoke.paint('session-message-outline-jump', { x: box.x, y: box.y, width: box.width, height: box.height })
     if (paint.contrast < 60 || paint.inkPixels < 20) throw new Error('Standard transcript target was not painted')
     console.warn(JSON.stringify({ transcriptJump: { seq: human.seq, messageAndRepeatedOutline: true, paint } }))
+    // The real bot page under the app's title row: the name pill is the bot's
+    // details button, as on iOS, in a Local and a Cloud workspace and in a group.
+    flushSync(() => root.render(null))
+    const group: Bot = { ...bot, id: 'paint-room', kind: 'group', name: 'Paint Room', members: [id] }
+    client.setQueryData(botsQuery.queryKey, [bot, group])
+    client.setQueryData(botActivityQuery(id).queryKey, { owed: [], items: [], started: {} })
+    const shell = createRootRoute({
+      component: () => <TitlebarProvider>
+        <div className="relative flex min-w-0 flex-1 overflow-hidden bg-bg sm:mr-2 sm:mb-2 sm:rounded-[14px] sm:shadow-[var(--shadow-raised)] sm:[--titlebar-height:2.5rem]">
+          <div className="titlebar-drag absolute inset-x-0 top-0 z-shell flex h-10 items-center pr-3 pl-2 bg-gradient-to-b from-bg from-60% to-transparent">
+            <div id="titlebar-slot" className="relative z-shell ml-3 flex min-w-0 flex-1 items-center gap-1.5"><TitlebarSlotOutlet /></div>
+            <div id="titlebar-actions" className="relative z-shell ml-auto flex min-w-0 items-center gap-1.5"><TitlebarActionsOutlet /></div>
+          </div>
+          <main className="scrollbar-quiet min-w-0 flex-1 overflow-y-auto bg-bg pt-[var(--titlebar-height,0px)]"><BrowserWorkspace><SidePanelStateProvider><Outlet /></SidePanelStateProvider></BrowserWorkspace></main>
+        </div>
+      </TitlebarProvider>,
+    })
+    const app = createRouter({
+      routeTree: shell.addChildren([BotRoute.update({ id: '/bots/$botId', path: '/bots/$botId', getParentRoute: () => shell } as never)]),
+      history: createMemoryHistory({ initialEntries: [`/bots/${id}`] }),
+    })
+    const pill = () => document.querySelector<HTMLButtonElement>('#titlebar-slot button')
+    const shown = (node: Element | null | undefined) => {
+      const box = node?.getBoundingClientRect()
+      return Boolean(box?.width && !node!.closest('[inert]') && node!.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)))
+    }
+    const toggle = async (label: string, name: string, details: () => Element | null | undefined) => {
+      await window.smoke.pointer('mouseMove', 2, 2)
+      await until(`${label} pill missing`, () => pill()?.textContent === name)
+      const button = pill()!
+      const box = button.getBoundingClientRect()
+      const x = Math.round(box.x + box.width / 2)
+      const y = Math.round(box.y + box.height / 2)
+      const resting = getComputedStyle(button).backgroundColor
+      if (button.getAttribute('aria-label') !== `${name} details` || button.getAttribute('aria-expanded') !== 'false' || getComputedStyle(button).cursor !== 'pointer' || getComputedStyle(button).getPropertyValue('-webkit-app-region') !== 'no-drag' || !button.contains(document.elementFromPoint(x, y)) || shown(details())) {
+        throw new Error(`Bot chat: ${label} pill is not an uncovered, clickable, closed details button`)
+      }
+      await window.smoke.pointer('mouseMove', x, y)
+      await until(`${label} pill has no hover state`, () => getComputedStyle(button).backgroundColor !== resting)
+      await sleep(200)
+      const hover = getComputedStyle(button).backgroundColor
+      await window.smoke.pointer('mouseDown', x, y)
+      await window.smoke.pointer('mouseUp', x, y)
+      await until(`${label} pill click did not open its details`, () => pill()?.getAttribute('aria-expanded') === 'true' && shown(details()))
+      await sleep(450)
+      await window.smoke.capture(`bot-pill-${label}-open`)
+      pill()!.focus()
+      await window.smoke.key('Enter')
+      await until(`${label} pill Enter did not close its details`, () => pill()?.getAttribute('aria-expanded') === 'false' && !shown(details()))
+      return { label, resting, hover }
+    }
+    const botDetails = () => document.querySelector('[role="tablist"][aria-label="Bot details"]')
+    const previousMode = apiServerMode()
+    try {
+      mount(app)
+      const pills = [await toggle('local-bot', bot.name, botDetails)]
+      await app.navigate({ to: '/bots/$botId', params: { botId: group.id } })
+      pills.push(await toggle('local-group', group.name, () => document.querySelector(`[aria-label="Remove ${bot.name}"]`)))
+      flushSync(() => root.render(null))
+      setApiServerMode('cloud')
+      await app.navigate({ to: '/bots/$botId', params: { botId: id } })
+      mount(app)
+      pills.push(await toggle('cloud-bot', bot.name, botDetails))
+      console.warn(JSON.stringify({ botPill: pills }))
+    } finally {
+      setApiServerMode(previousMode)
+    }
   } finally {
     root.unmount()
     client.clear()
