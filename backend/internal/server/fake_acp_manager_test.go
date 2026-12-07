@@ -34,6 +34,7 @@ type fakeACPManager struct {
 	internalErr    error
 	compactErr     error
 	steerErr       error
+	onSteer        func()
 	steerSupported bool
 	sideErr        error
 	answerErr      error
@@ -200,6 +201,12 @@ func (f *fakeACPManager) Compact(ctx context.Context, req acp.CompactRequest) (a
 }
 
 func (f *fakeACPManager) Steer(ctx context.Context, req acp.SteerRequest) (acp.Job, error) {
+	f.mu.Lock()
+	hook := f.onSteer
+	f.mu.Unlock()
+	if hook != nil {
+		hook()
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if !f.steerSupported {

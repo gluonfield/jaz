@@ -583,6 +583,54 @@ func TestCanonicalVoiceAgentInputModesAndPlanMode(t *testing.T) {
 	if steerRetry.Code != http.StatusOK || !strings.Contains(steerRetry.Body.String(), `"replayed":true`) || fake.steered.Message != "" {
 		t.Fatalf("retry of /steer must replay without calling ACP.Steer twice: %d %s (steered=%+v)", steerRetry.Code, steerRetry.Body.String(), fake.steered)
 	}
+
+	// 7. Releasing promptAdmissionKey after /steer drains queued work if the active turn finished
+	// while /steer held the lock (whose completion TryLock had to bail out).
+	if err := store.SaveSessionQueue(session.ID, storage.QueueUpdate{
+		After: []storage.QueuedMessage{{ID: "q-drain-after-steer", Text: "Queued follow-up to drain"}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	fake.mu.Lock()
+	fake.sent = acp.SendRequest{}
+	fake.job.State = acp.StateRunning
+	fake.steerErr = acp.ErrSteeringUnsupported
+	fake.onSteer = func() {
+		// Active turn completes while /steer holds promptAdmissionKey; completion callback's
+		// TryLock cannot acquire the lock, so /steer's unlock-then-drain must drain the queue.
+		fake.mu.Lock()
+		fake.job.State = acp.StateIdle
+		fake.mu.Unlock()
+		if err := store.FinishSessionTurn(session.ID, storage.StatusIdle, "", time.Now().UTC(), nil); err != nil {
+			t.Errorf("finish turn during steer: %v", err)
+		}
+		if started := srv.drainQueueSoon(session.ID); started != "" {
+			t.Errorf("drainQueueSoon while promptAdmissionKey is held should not start queued turn, got %q", started)
+		}
+	}
+	fake.mu.Unlock()
+	drainResp := canonicalRequest(handler, http.MethodPost, steerPath, `{"text":"Late steer as turn ends"}`)
+	fake.mu.Lock()
+	fake.onSteer = nil
+	fake.steerErr = nil
+	fake.mu.Unlock()
+	if drainResp.Code != http.StatusConflict {
+		t.Fatalf("late steer = %d %s", drainResp.Code, drainResp.Body.String())
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	var drainedMsg string
+	for time.Now().Before(deadline) {
+		fake.mu.Lock()
+		drainedMsg = fake.sent.Message
+		fake.mu.Unlock()
+		if drainedMsg == "Queued follow-up to drain" {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if drainedMsg != "Queued follow-up to drain" {
+		t.Fatalf("expected /steer unlock-then-drain to start queued follow-up, got sent=%q", drainedMsg)
+	}
 }
 
 type stubModeBBridge struct {

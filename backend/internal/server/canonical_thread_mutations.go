@@ -159,7 +159,10 @@ func (s *Server) steerCanonicalThread(w http.ResponseWriter, r *http.Request, se
 		return
 	}
 	unlock := s.lockSession(promptAdmissionKey(session.ID))
-	defer unlock()
+	defer func() {
+		unlock()
+		s.drainQueueSoon(session.ID)
+	}()
 	current, err := s.Store.LoadSession(session.ID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err)
