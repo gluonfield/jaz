@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto'
-import { fileURLToPath } from 'node:url'
 import { ipcMain, type BrowserWindow, type IpcMainEvent, type IpcMainInvokeEvent, type WebFrameMain } from 'electron'
-import { setTrustedRendererPath, trustedWindow } from '@main/permissions'
+import { isTrustedRendererURL, setTrustedRendererPath, trustedWindow } from '@main/permissions'
 import {
   CONNECTION_SESSION_CHANNEL,
   LOCAL_SESSION_CHANNEL,
@@ -14,7 +13,7 @@ import {
 } from '@shared/connectionSession'
 import { LOCAL_BACKEND_URL as LOCAL_URL } from '@shared/localBackend'
 
-type WindowDocument = { window: BrowserWindow; document: number; frame?: WebFrameMain; active: boolean }
+type WindowDocument = { window: BrowserWindow; document: number; frame?: WebFrameMain }
 type Dependencies = {
   rendererPath: string
   localEnabled?: boolean
@@ -31,21 +30,9 @@ export function createConnectionSession(deps: Dependencies) {
   let localGeneration = 0
   let localFlight: { generation: number; promise: Promise<LocalSession>; settled: boolean } | null = null
 
-  function expectedDocument(value: string): boolean {
-    try {
-      const url = new URL(value)
-      const dev = process.env.ELECTRON_RENDERER_URL
-      return dev ? url.origin === new URL(dev).origin : url.protocol === 'file:' && fileURLToPath(url) === deps.rendererPath
-    } catch {
-      return false
-    }
-  }
-
   function authorize(event: IpcMainEvent | IpcMainInvokeEvent, document?: number): WindowDocument {
-    trustedWindow(event)
-    const record = windows.get(event.sender.id)
-    if (!record || !record.active || event.senderFrame !== event.sender.mainFrame || !expectedDocument(event.senderFrame.url) ||
-      (document !== undefined && record.document !== document)) {
+    const record = windows.get(trustedWindow(event))
+    if (!record || (document !== undefined && record.document !== document)) {
       throw new Error('Connection session requires the current app document')
     }
     return record
@@ -59,10 +46,11 @@ export function createConnectionSession(deps: Dependencies) {
     return record
   }
 
-  function deliver(record: WindowDocument): void {
-    const contents = record.window.webContents
-    if (!record.window.isDestroyed() && !contents.isDestroyed() && record.active && record.frame === contents.mainFrame && expectedDocument(record.frame.url)) {
-      record.frame.send(CONNECTION_SESSION_CHANNEL, { document: record.document, snapshot })
+  function deliver({ window, document, frame }: WindowDocument): void {
+    if (!frame || window.isDestroyed()) return
+    const contents = window.webContents
+    if (!contents.isDestroyed() && frame === contents.mainFrame && isTrustedRendererURL(frame.url)) {
+      frame.send(CONNECTION_SESSION_CHANNEL, { document, snapshot })
     }
   }
 
@@ -88,22 +76,14 @@ export function createConnectionSession(deps: Dependencies) {
     if (connectionOwner) {
       owner = window
     }
-    const record: WindowDocument = { window, document: ++nextDocument, active: false }
+    const record: WindowDocument = { window, document: ++nextDocument }
     windows.set(window.webContents.id, record)
-    window.webContents.on('did-start-navigation', (event) => {
-      if (!event.isMainFrame || event.isSameDocument) {
-        return
-      }
+    // A navigation that never commits leaves the current document and its subscribers intact.
+    window.webContents.on('did-navigate', () => {
       record.document = ++nextDocument
-      record.active = false
       record.frame = undefined
       if (window === owner && snapshot.phase === 'pending' && !snapshot.localPending) {
         clear('Connection interrupted. Connect again.')
-      }
-    })
-    window.webContents.on('did-frame-navigate', (_event, _url, _code, _status, mainFrame) => {
-      if (mainFrame) {
-        record.active = true
       }
     })
     const contentsId = window.webContents.id
@@ -120,9 +100,8 @@ export function createConnectionSession(deps: Dependencies) {
 
   // Only windows this process attached share the session; others, such as overlays, have none.
   function read(event: IpcMainEvent): SessionDocument | null {
-    trustedWindow(event)
-    if (!windows.has(event.sender.id)) return null
-    const record = authorize(event)
+    const record = windows.get(trustedWindow(event))
+    if (!record) return null
     record.frame = event.senderFrame ?? undefined
     return { document: record.document, owner: record.window === owner, snapshot }
   }

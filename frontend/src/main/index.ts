@@ -22,8 +22,8 @@ import { attachWindowOpenHandler } from '@main/browserPopups'
 import { attachWindowLifecycle, installMainDiagnostics } from './diagnostics'
 import { installCredentialEncryption } from './credentialEncryption'
 import { registerDictation } from './dictation'
-import { configureAppPermissions, setTrustedRendererPath, trustedWindow } from './permissions'
-import { OIDC_BEGIN_CHANNEL, createOidcCallbackGate, extractOidcCallbackArg } from './oidcProtocol'
+import { configureAppPermissions, trustedWindow } from './permissions'
+import { createOidcCallbackGate, extractOidcCallbackArg } from './oidcProtocol'
 import { createNotifications } from './notifications'
 import { notchAccess, shareFocus } from './notchHelper'
 import { attachPreviewFindShortcuts } from './previewFind'
@@ -70,7 +70,6 @@ installBrowserProfileImport()
 installBrowserPasswords()
 
 const rendererPath = join(__dirname, '../renderer/index.html')
-setTrustedRendererPath(rendererPath)
 
 const singleInstanceLock = app.requestSingleInstanceLock()
 if (!singleInstanceLock) {
@@ -404,11 +403,7 @@ if (singleInstanceLock) {
       return result
     })
   })
-  ipcMain.handle(OIDC_BEGIN_CHANNEL, async (event) => {
-    const record = connectionSession.authorizeOwner(event)
-    const redirectUri = await oidcGate.beginLoopback(record.window.webContents.id, () => mainWindow)
-    return { redirectUri }
-  })
+  oidcGate.registerBegin(ipcMain, connectionSession.authorizeOwner, () => mainWindow)
   ipcMain.handle('jaz:pick-directory', async (event) => {
     trustedWindow(event)
     const win = BrowserWindow.fromWebContents(event.sender)

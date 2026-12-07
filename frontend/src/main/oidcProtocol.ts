@@ -1,6 +1,6 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import type { BrowserWindow } from 'electron'
+import type { BrowserWindow, IpcMain, IpcMainInvokeEvent } from 'electron'
 import { isTrustedRendererURL } from './permissions'
 
 export const OIDC_BEGIN_CHANNEL = 'jaz:oidc-begin'
@@ -248,5 +248,16 @@ export function createOidcCallbackGate({
     return `${expectedOrigin}/auth/callback`
   }
 
-  return { begin, beginLoopback, clear, consume }
+  function registerBegin(
+    ipc: Pick<IpcMain, 'handle'>,
+    authorizeOwner: (event: IpcMainInvokeEvent) => { window: BrowserWindow },
+    getTargetWindow: () => BrowserWindow | null,
+  ): void {
+    ipc.handle(OIDC_BEGIN_CHANNEL, async (event) => {
+      const { window } = authorizeOwner(event)
+      return { redirectUri: await beginLoopback(window.webContents.id, getTargetWindow) }
+    })
+  }
+
+  return { begin, beginLoopback, clear, consume, registerBegin }
 }

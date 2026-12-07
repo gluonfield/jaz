@@ -22,7 +22,9 @@ export function isTrustedRendererURL(value: string | undefined, expectedPath = t
   try {
     const url = new URL(value)
     const devURL = process.env['ELECTRON_RENDERER_URL']
-    if (devURL) return url.origin === new URL(devURL).origin
+    if (devURL) {
+      return (url.protocol === 'http:' || url.protocol === 'https:') && url.origin === new URL(devURL).origin
+    }
     return url.protocol === 'file:' && resolve(fileURLToPath(url)) === resolve(expectedPath)
   } catch {
     return false
@@ -55,8 +57,9 @@ export function configureAppPermissions(target: Session): void {
 // IPC that drives the machine (computer use, system permission prompts) only
 // answers Jaz's own top-level renderer; returns the sender's id.
 export function trustedWindow(event: IpcMainEvent | IpcMainInvokeEvent): number {
-  if (event.sender.getType() !== 'window' || event.senderFrame !== event.sender.mainFrame || !isTrustedRendererURL(event.senderFrame.url)) {
+  const { sender, senderFrame } = event
+  if (!senderFrame || sender.getType() !== 'window' || senderFrame !== sender.mainFrame || !isTrustedRendererURL(senderFrame.url)) {
     throw new Error('Requires a trusted Jaz window')
   }
-  return event.sender.id
+  return sender.id
 }

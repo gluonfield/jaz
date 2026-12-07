@@ -73,7 +73,7 @@ function fixture({ start, authCheck, deviceRegister, authKind = 'bearer', localE
     value.navigate = (target = url) => {
       contents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false })
       contents.mainFrame = { url: target, send: (_name, message) => value.messages.push(message) }
-      contents.emit('did-frame-navigate', null, target, 200, '', true)
+      contents.emit('did-navigate', null, target, 200, '')
     }
     service.attach(value, owner)
     value.navigate()
@@ -129,6 +129,8 @@ test('owner reload during local startup resumes one flight and rejects the old d
   const first = owner.read()
   const pending = owner.call({ operation: 'begin', document: first.document, url: 'http://127.0.0.1:5299' })
   const old = owner.local(first.document, pending.revision).catch((error) => error)
+  owner.webContents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false })
+  expect(owner.read()).toMatchObject({ document: first.document, snapshot: { phase: 'pending' } })
   owner.navigate()
   const next = owner.read()
   expect(next.snapshot.localPending).toBe(true)
