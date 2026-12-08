@@ -133,6 +133,16 @@ export function useIsCloudViewer(): boolean {
   return cloud.active && isCloudViewerRole(cloud.user?.role)
 }
 
+// A public link is the owner's to manage, and only Cloud issues them.
+export function useCanSharePublicly(ownerUserId?: string): boolean {
+  const cloud = useCloudSession()
+  return cloud.active
+    && cloud.capabilities.public_shares === true
+    && Boolean(ownerUserId)
+    && ownerUserId === cloud.user?.id
+    && !isCloudViewerRole(cloud.user?.role)
+}
+
 export function useCloudCatalogScope() {
   const cloud = useCloudSession()
   return {

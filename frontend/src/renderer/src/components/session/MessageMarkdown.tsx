@@ -27,6 +27,7 @@ import { rehypeStreamReveal, tableColumnWeights } from '@/lib/streamingMarkdown'
 import { useStreamReveal } from '@/lib/hooks/useStreamReveal'
 import { useSessionFileRawUrl } from '@/lib/hooks/useSessionFileRawUrl'
 import { MarkdownDocumentCard } from '@/components/session/MarkdownDocumentCard'
+import { MarkdownTable } from '@/components/session/MarkdownTable'
 import { MarkdownArtifactContext } from '@/components/session/MarkdownArtifact'
 import { findFileReferences, isFileURL, parseFileReference, resolveFileLink } from '@shared/fileReader'
 import { FileReaderLinkProvider, useFileLinks } from '@/lib/fileLinks'
@@ -214,17 +215,7 @@ function mentionSigil(label: string): '$' | '@' | null {
 }
 
 type AnchorComponent = ComponentType<ComponentProps<'a'> & ExtraProps>
-type TableComponent = ComponentType<ComponentProps<'table'> & ExtraProps>
-
-// Wide tables can't shrink below their column min-widths; left bare they force
-// the prose column wider than the viewport. A scroll wrapper (min-content 0)
-// keeps the table inside its own horizontal scroll without stretching the chat,
-// on the same card as a code block.
-const MarkdownTable: TableComponent = ({ node: _node, ...props }) => (
-  <div className="prose-card markdown-table">
-    <table {...props} />
-  </div>
-)
+type TableComponent = typeof MarkdownTable
 
 // A reply's table sizes its columns from their longest cells instead of from
 // every cell, so rows arriving one by one leave the columns where they are.

@@ -12,6 +12,8 @@ export interface ServerCapabilities extends Capabilities {
   cloud_environments?: boolean
   thread_plugin_views?: boolean
   swarm?: boolean
+  // Threads and published apps take a revocable public read-only link.
+  public_shares?: boolean
   // Turns take a reply context, keep it on the message and show it to the agent.
   message_replies?: boolean
   // Messages take emoji reactions and carry them in history.

@@ -88,6 +88,7 @@ export const keys = {
   appBoard: (id: string) => ['apps', 'board', id] as const,
   orgAppPolicy: ['apps', 'policy'] as const,
   desktopApps: ['desktop-apps'] as const,
+  publicShare: (kind: 'thread' | 'app', id: string) => ['public-share', kind, id] as const,
   cloud: ['cloud'] as const,
   cloudOrgIdentity: ['cloud', 'org-identity'] as const,
   cloudAdminOrg: ['cloud', 'admin', 'org'] as const,

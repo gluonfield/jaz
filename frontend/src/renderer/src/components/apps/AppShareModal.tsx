@@ -2,12 +2,14 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Folder } from 'lucide-react'
 import { useState } from 'react'
 import { ACCESS } from '@/components/cloud/access'
+import { PublicLinkControl } from '@/components/share/PublicLinkControl'
 import { Button } from '@/components/ui/Button'
 import { Modal } from '@/components/ui/Modal'
 import { useToast } from '@/components/ui/toast'
-import { patchApp, type AppVisibility, type JazApp } from '@/lib/api/apps'
+import { hasBundle, patchApp, type AppVisibility, type JazApp } from '@/lib/api/apps'
 import { orgMembersQuery } from '@/lib/api/cloudMembers'
 import { projectsQuery } from '@/lib/api/projects'
+import { useCanSharePublicly } from '@/lib/cloudSession'
 import { keys } from '@/lib/query/keys'
 
 const VISIBILITY_OPTIONS: { id: AppVisibility; label: string; Icon: typeof Folder }[] = [
@@ -17,11 +19,12 @@ const VISIBILITY_OPTIONS: { id: AppVisibility; label: string; Icon: typeof Folde
   { id: 'team', ...ACCESS.team },
 ]
 
-// Who in the Cloud workspace can open an app or board.
+// Who in the Cloud workspace can open an app or board, and an app's public link.
 export function AppShareModal({ app, onClose }: { app: JazApp; onClose: () => void }) {
   const queryClient = useQueryClient()
   const toast = useToast()
   const editable = app.can_edit !== false
+  const publicLink = useCanSharePublicly(app.owner_user_id) && hasBundle(app)
 
   const [visibility, setVisibility] = useState<AppVisibility>(app.visibility)
   const [projectId, setProjectId] = useState(app.space_id ?? '')
@@ -125,6 +128,12 @@ export function AppShareModal({ app, onClose }: { app: JazApp; onClose: () => vo
                 <span className="truncate font-medium text-ink">{m.display_name || m.email}</span>
               </label>
             ))}
+          </div>
+        ) : null}
+
+        {publicLink ? (
+          <div className="mt-4 border-t border-border pt-4">
+            <PublicLinkControl target={{ kind: 'app', id: app.id }} changedAt={app.updated_at} />
           </div>
         ) : null}
       </div>
