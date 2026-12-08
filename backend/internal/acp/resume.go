@@ -158,7 +158,6 @@ func (m *Manager) resumeLocked(ctx context.Context, ref string, auth *cloudLaunc
 		ac.close()
 		return nil, err
 	}
-	mcpRevision := m.mcpRevision()
 	acpSessionID, modes, loaded, err := m.restoreACPSession(ctx, ac, agentName, session, cfg, cwd, mcpServerPolicy, systemPromptExtensions)
 	if err != nil {
 		ac.close()
@@ -194,10 +193,6 @@ func (m *Manager) resumeLocked(ctx context.Context, ref string, auth *cloudLaunc
 	job.steerMethod = supportedSteerMethod(ac.initRaw)
 	m.trackPromptSends(ac, job)
 	process := newAgentProcess(ac)
-	process.mcpPolicy = mcpServerPolicy
-	process.mcpAttached = m.cfg.MCPServers != nil && fullMCPPolicy(process.mcpPolicy) && supportsHTTPMCP(ac.initRaw)
-	process.mcpRevision = mcpRevision
-	process.mcpRefresh = supportedMCPRefresh(ac.initRaw, mcpServerPolicy)
 	m.disconnectAgentWork(job)
 	if err := m.register(job, process); err != nil {
 		ac.close()
@@ -245,7 +240,7 @@ func (m *Manager) restoreACPSession(ctx context.Context, ac *agentConn, agentNam
 			Meta:                  meta,
 			Cwd:                   cwd,
 			AdditionalDirectories: m.additionalDirectories(ac.initRaw, session),
-			MCPServers:            m.mcpServersForAgent(ctx, ac.initRaw, mcpServerPolicy),
+			MCPServers:            ac.mcpServers,
 			SessionID:             acpschema.SessionID(storedID),
 		})
 		if err == nil {

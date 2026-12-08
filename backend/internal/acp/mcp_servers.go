@@ -20,6 +20,13 @@ type httpMCPServer struct {
 	Headers []mcpconfig.Header `json:"headers"`
 }
 
+type mcpProcess struct {
+	mcpPolicy   string
+	mcpAttached bool
+	mcpRefresh  string
+	mcpRevision uint64
+}
+
 func supportsHTTPMCP(initRaw json.RawMessage) bool {
 	var init struct {
 		AgentCapabilities acpschema.AgentCapabilities `json:"agentCapabilities"`
@@ -47,6 +54,22 @@ type SessionMCPServers interface {
 }
 
 func enabledHTTPMCPServers(ctx context.Context, source SessionMCPServers, policy string) ([]json.RawMessage, error) {
+	servers, err := sessionHTTPMCPServers(ctx, source, policy)
+	if err != nil {
+		return nil, err
+	}
+	var out []json.RawMessage
+	for _, server := range servers {
+		data, err := json.Marshal(server)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, data)
+	}
+	return out, nil
+}
+
+func sessionHTTPMCPServers(ctx context.Context, source SessionMCPServers, policy string) ([]httpMCPServer, error) {
 	if source == nil {
 		return nil, nil
 	}
@@ -54,7 +77,7 @@ func enabledHTTPMCPServers(ctx context.Context, source SessionMCPServers, policy
 	if err != nil {
 		return nil, err
 	}
-	var out []json.RawMessage
+	var out []httpMCPServer
 	for _, server := range servers {
 		if !server.Enabled {
 			continue
@@ -70,17 +93,12 @@ func enabledHTTPMCPServers(ctx context.Context, source SessionMCPServers, policy
 			// codex-acp's schema requires an array; null fails session/new.
 			headers = []mcpconfig.Header{}
 		}
-		payload := httpMCPServer{
+		out = append(out, httpMCPServer{
 			Type:    "http",
 			Name:    server.Name,
 			URL:     mcpServerURL(policy, server),
 			Headers: headers,
-		}
-		data, err := json.Marshal(payload)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, json.RawMessage(data))
+		})
 	}
 	return out, nil
 }

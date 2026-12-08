@@ -288,6 +288,7 @@ func (m *Manager) providers() map[string]provider.ModelProviderConfig {
 }
 
 type agentConn struct {
+	mcpProcess
 	cloudOAuth    cloudOAuthLease
 	state         *connectionState
 	conn          jsonrpc.MessageConn
@@ -295,6 +296,7 @@ type agentConn struct {
 	cancel        context.CancelFunc
 	closed        <-chan struct{}
 	initRaw       json.RawMessage
+	mcpServers    []json.RawMessage
 	stderr        *processStderrTail
 	promptTracker *promptTrackingConn
 }
@@ -325,10 +327,11 @@ func (m *Manager) trackPromptSends(c *agentConn, job *jobState) {
 }
 
 func (m *Manager) connect(ctx context.Context, name string, cfg AgentConfig, cwd, artifactSurface, mcpServerPolicy string, systemPromptExtensions promptmodule.Modules, auth *cloudLaunchAuth) (*agentConn, error) {
-	return m.connectWithHandler(ctx, name, cfg, cwd, artifactSurface, mcpServerPolicy, systemPromptExtensions, auth, jsonrpc.HandlerFunc(m.handleJSONRPC))
+	tools := &mcpProcess{mcpPolicy: mcpServerPolicy, mcpRevision: m.mcpRevision()}
+	return m.connectWithHandler(ctx, name, cfg, cwd, artifactSurface, tools, systemPromptExtensions, auth, jsonrpc.HandlerFunc(m.handleJSONRPC))
 }
 
-func (m *Manager) connectWithHandler(ctx context.Context, name string, cfg AgentConfig, cwd, artifactSurface, mcpServerPolicy string, systemPromptExtensions promptmodule.Modules, launchAuth *cloudLaunchAuth, handler jsonrpc.Handler) (_ *agentConn, err error) {
+func (m *Manager) connectWithHandler(ctx context.Context, name string, cfg AgentConfig, cwd, artifactSurface string, tools *mcpProcess, systemPromptExtensions promptmodule.Modules, launchAuth *cloudLaunchAuth, handler jsonrpc.Handler) (_ *agentConn, err error) {
 	modelMetadata, err := m.resolveCodexCustomProviderModelMetadata(name, cfg)
 	if err != nil {
 		return nil, err
@@ -346,8 +349,19 @@ func (m *Manager) connectWithHandler(ctx context.Context, name string, cfg Agent
 		env["CODEX_ACP_PROMPT_SUGGESTIONS"] = "false"
 	}
 	launchPrompt := ""
+	policy := MCPServerPolicyAll
+	if tools != nil {
+		policy = tools.mcpPolicy
+	}
 	if agentPolicyForAgent(name).systemPromptAtLaunch || CanonicalAgentName(name) == AgentOpenCode {
-		launchPrompt, err = m.systemPrompt(ctx, cwd, artifactSurface, mcpServerPolicy, systemPromptExtensions)
+		launchPrompt, err = m.systemPrompt(ctx, cwd, artifactSurface, policy, systemPromptExtensions)
+		if err != nil {
+			return nil, err
+		}
+	}
+	var profile string
+	if tools != nil {
+		profile, launchAuth, err = m.antigravityMCPLaunch(ctx, cwd, policy, env, &cfg, launchAuth)
 		if err != nil {
 			return nil, err
 		}
@@ -356,7 +370,11 @@ func (m *Manager) connectWithHandler(ctx context.Context, name string, cfg Agent
 	conn, stderr, err := m.openConn(runCtx, name, cfg, env, cwd, launchPrompt, launchAuth)
 	if err != nil {
 		cancel()
+		removeAntigravityProfile(profile)
 		return nil, err
+	}
+	if profile != "" {
+		cancel = closeAntigravityProfile(cancel, stderr.done, profile)
 	}
 	promptTracker := newPromptTrackingConn(conn)
 	state := newConnectionState()
@@ -427,6 +445,15 @@ func (m *Manager) connectWithHandler(ctx context.Context, name string, cfg Agent
 		return nil, err
 	}
 	ac.initRaw = initRaw
+	if tools != nil {
+		ac.mcpProcess = *tools
+		ac.mcpServers = []json.RawMessage{}
+		if profile == "" {
+			ac.mcpServers = m.mcpServersForAgent(ctx, initRaw, policy)
+			ac.mcpRefresh = supportedMCPRefresh(initRaw, policy)
+		}
+		ac.mcpAttached = fullMCPPolicy(policy) && (profile != "" || m.cfg.MCPServers != nil && supportsHTTPMCP(initRaw))
+	}
 	return ac, nil
 }
 
@@ -534,7 +561,7 @@ func (m *Manager) newACPSession(ctx context.Context, ac *agentConn, agent string
 		Meta:                  meta,
 		Cwd:                   cwd,
 		AdditionalDirectories: m.additionalDirectories(ac.initRaw, session),
-		MCPServers:            m.mcpServersForAgent(ctx, ac.initRaw, session.RuntimeRef.MCPServerPolicy),
+		MCPServers:            ac.mcpServers,
 	})
 }
 
@@ -678,7 +705,6 @@ func (m *Manager) startSession(ctx context.Context, created createdSession, stat
 		ac.close()
 		return nil, err
 	}
-	mcpRevision := m.mcpRevision()
 	acpSession, err := m.newACPSession(ctx, ac, req.ACPAgent, cfg, absCwd, session, req.SystemPromptExtensions)
 	if err != nil {
 		ac.close()
@@ -699,10 +725,6 @@ func (m *Manager) startSession(ctx context.Context, created createdSession, stat
 		}
 	}
 	process := newAgentProcess(ac)
-	process.mcpPolicy = session.RuntimeRef.MCPServerPolicy
-	process.mcpAttached = m.cfg.MCPServers != nil && fullMCPPolicy(process.mcpPolicy) && supportsHTTPMCP(ac.initRaw)
-	process.mcpRevision = mcpRevision
-	process.mcpRefresh = supportedMCPRefresh(ac.initRaw, session.RuntimeRef.MCPServerPolicy)
 	job := newIdleJob(session, req.ACPAgent, acpSessionID, absCwd, modes)
 	job.State = state
 	job.steerMethod = supportedSteerMethod(ac.initRaw)

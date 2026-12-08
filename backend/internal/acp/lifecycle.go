@@ -11,18 +11,15 @@ import (
 )
 
 type agentProcess struct {
-	cloudOAuth  cloudOAuthLease
-	mcpPolicy   string
-	mcpAttached bool
-	mcpRefresh  string
-	mcpRevision uint64
-	conn        *promptTrackingConn
-	peer        *jsonrpc.Peer
-	cancel      context.CancelFunc
-	closed      <-chan struct{}
-	stderr      *processStderrTail
-	serveErr    error
-	serveDone   chan struct{}
+	mcpProcess
+	cloudOAuth cloudOAuthLease
+	conn       *promptTrackingConn
+	peer       *jsonrpc.Peer
+	cancel     context.CancelFunc
+	closed     <-chan struct{}
+	stderr     *processStderrTail
+	serveErr   error
+	serveDone  chan struct{}
 }
 
 type cloudOAuthLease struct {
@@ -34,6 +31,7 @@ type cloudOAuthLease struct {
 
 func newAgentProcess(ac *agentConn) *agentProcess {
 	return &agentProcess{
+		mcpProcess: ac.mcpProcess,
 		cloudOAuth: ac.cloudOAuth,
 		conn:       ac.promptTracker,
 		peer:       ac.peer,

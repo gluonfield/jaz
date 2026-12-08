@@ -7,9 +7,11 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 
 	"github.com/charmbracelet/log"
+	"github.com/gluonfield/jaz/backend/internal/acp"
 	"github.com/gluonfield/jaz/backend/internal/apps"
 	"github.com/gluonfield/jaz/backend/internal/boards"
 	"github.com/gluonfield/jaz/backend/internal/bots"
@@ -28,6 +30,7 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	jazsettings "github.com/gluonfield/jaz/backend/internal/settings"
 	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
+	"github.com/gluonfield/jaz/backend/internal/swarm"
 	"github.com/gluonfield/jaz/backend/internal/threads"
 	"github.com/gluonfield/jaz/backend/internal/tools"
 	"github.com/gluonfield/jaz/backend/internal/vault"
@@ -36,7 +39,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-func TestLocalToolInputsFitVertexGeminiSchema(t *testing.T) {
+func TestLocalToolInputsFitAntigravitySchema(t *testing.T) {
 	root := t.TempDir()
 	store, err := sqlitestore.New(root)
 	if err != nil {
@@ -64,7 +67,9 @@ func TestLocalToolInputsFitVertexGeminiSchema(t *testing.T) {
 	service.SetBots(bots.NewMCPTools(nil))
 	service.SetApps(apps.NewService(store, store, nil, nil, root, t.TempDir()))
 	service.SetProjects(&projects.MCPTools{Projects: projects.New(files, store, events), Sessions: store})
-	service.SetThreads(threads.NewService(sqlitestore.NewSearchQueries(store), store))
+	history := threads.NewService(sqlitestore.NewSearchQueries(store), store)
+	service.SetThreads(history)
+	service.SetSwarm(swarm.New(store, store, history, nil, events, log.New(io.Discard)), new(acp.Manager))
 	service.SetAgents(fakeACPService{})
 	service.SetBrowser(store, fakeBrowserBackend{})
 	service.SetComputer(store, fakeComputerBackend{})
@@ -81,9 +86,28 @@ func TestLocalToolInputsFitVertexGeminiSchema(t *testing.T) {
 				return service.server(current.surface)
 			}, &mcp.StreamableHTTPOptions{JSONResponse: true})
 			client := connectSchemaClient(t, handler, "", mcpschema.Gemini)
-			count := checkLocalToolSchemas(t, client)
-			if count == 0 && current.surface != retiredWorkerSurface {
+			names := checkLocalToolSchemas(t, client)
+			if len(names) == 0 && current.surface != retiredWorkerSurface {
 				t.Fatal("no tools listed")
+			}
+			standard := connectSchemaClient(t, handler, "", "")
+			var original []string
+			for tool, err := range standard.Tools(t.Context(), nil) {
+				if err != nil {
+					t.Fatal(err)
+				}
+				original = append(original, tool.Name)
+			}
+			slices.Sort(original)
+			if !slices.Equal(names, original) {
+				t.Fatalf("Antigravity tool names = %v, standard MCP = %v", names, original)
+			}
+			if current.surface == botSurface {
+				for _, name := range []string{"loop_boards", "loop_create", "loop_delete", "loop_get", "loop_list", "loop_run", "loop_update", "send_message", "swarm"} {
+					if !slices.Contains(names, name) {
+						t.Errorf("%s missing from bot tools", name)
+					}
+				}
 			}
 		})
 	}
@@ -95,13 +119,13 @@ func TestLocalToolInputsFitVertexGeminiSchema(t *testing.T) {
 		defer manager.Close()
 		manager.Refresh(t.Context())
 		client := connectSchemaClient(t, manager.Handler(), "", mcpschema.Gemini)
-		if checkLocalToolSchemas(t, client) == 0 {
+		if len(checkLocalToolSchemas(t, client)) == 0 {
 			t.Fatal("no Drive tools listed")
 		}
 	})
 	t.Run("deferred", func(t *testing.T) {
 		client := connectSchemaClient(t, service.Handler(), "?"+mcpdeferred.QueryParam+"=1", mcpschema.Gemini)
-		if checkLocalToolSchemas(t, client) != 2 {
+		if len(checkLocalToolSchemas(t, client)) != 2 {
 			t.Fatal("expected the deferred search and call tools")
 		}
 	})
@@ -147,14 +171,14 @@ func connectSchemaClient(t *testing.T, handler http.Handler, query, profile stri
 	return client
 }
 
-func checkLocalToolSchemas(t *testing.T, client *mcp.ClientSession) int {
+func checkLocalToolSchemas(t *testing.T, client *mcp.ClientSession) []string {
 	t.Helper()
-	count := 0
+	var names []string
 	for tool, err := range client.Tools(t.Context(), nil) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		count++
+		names = append(names, tool.Name)
 		data, err := json.Marshal(tool.InputSchema)
 		if err != nil {
 			t.Errorf("%s: %v", tool.Name, err)
@@ -172,8 +196,9 @@ func checkLocalToolSchemas(t *testing.T, client *mcp.ClientSession) int {
 		}
 		schema.check(t, tool.Name)
 	}
-	t.Logf("validated %d tool declarations", count)
-	return count
+	slices.Sort(names)
+	t.Logf("validated %d tool declarations", len(names))
+	return names
 }
 
 // FunctionDeclaration.parameters uses the shared fields of the Vertex and

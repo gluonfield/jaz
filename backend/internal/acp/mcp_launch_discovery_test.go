@@ -16,6 +16,7 @@ import (
 
 	"github.com/charmbracelet/log"
 	"github.com/gluonfield/jaz/backend/internal/acp"
+	"github.com/gluonfield/jaz/backend/internal/acpcredentials"
 	"github.com/gluonfield/jaz/backend/internal/jaztools"
 	mcpruntime "github.com/gluonfield/jaz/backend/internal/mcp"
 	"github.com/gluonfield/jaz/backend/internal/mcpconfig"
@@ -34,16 +35,30 @@ type testMCPServerCatalog []mcpconfig.Server
 func (s testMCPServerCatalog) ListMCPServers() ([]mcpconfig.Server, error) { return s, nil }
 
 func TestAntigravityPreservesNativeMCPToolIdentityOnStartAndResume(t *testing.T) {
-	for name, source := range map[string]string{"regular": "", "bot": storage.SourceBot} {
-		t.Run(name, func(t *testing.T) {
-			testAntigravityDiscovery(t, source)
+	for _, tc := range []struct {
+		name, source, profileID string
+	}{
+		{name: "regular"},
+		{name: "bot", source: storage.SourceBot},
+		{name: "workspace-credentials", profileID: "acp:antigravity"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			testAntigravityDiscovery(t, tc.source, tc.profileID)
 		})
 	}
 }
 
-func testAntigravityDiscovery(t *testing.T, source string) {
+func testAntigravityDiscovery(t *testing.T, source, profileID string) {
 	t.Helper()
 	root := t.TempDir()
+	profile := filepath.Join(root, "gemini")
+	config := filepath.Join(profile, "config")
+	if err := os.MkdirAll(config, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(config, "mcp_config.json"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	store, err := jsonstore.New(root)
 	if err != nil {
 		t.Fatal(err)
@@ -70,8 +85,6 @@ func testAntigravityDiscovery(t *testing.T, source string) {
 	starts := filepath.Join(root, "starts")
 	env := map[string]string{
 		"JAZ_FAKE_ACP_MCP_HTTP":       "1",
-		"JAZ_FAKE_ACP_EXPECT_MCP":     "1",
-		"JAZ_FAKE_ACP_PROXY_URL":      proxyURL,
 		"JAZ_FAKE_ACP_RESUME":         "1",
 		"JAZ_FAKE_ACP_UNIQUE_SESSION": "1",
 		"JAZ_FAKE_ACP_REQUEST_LOG":    requests,
@@ -81,12 +94,19 @@ func testAntigravityDiscovery(t *testing.T, source string) {
 	manager := newFakeNamedAgentManagerWithOptions(t, store, root, acp.AgentAntigravity, env, "", "", func(config *acp.Config) {
 		agent := acp.BuiltinAgents()[acp.AgentAntigravity]
 		agent.Env = config.Agents[acp.AgentAntigravity].Env
+		agent.ManagedAdapterArgs = append(agent.ManagedAdapterArgs, "--gemini-dir", profile)
+		if source == "" && profileID == "" {
+			agent.ManagedAdapterArgs = append(agent.ManagedAdapterArgs, "--app-data-dir", "fixture-app")
+		}
 		config.Agents[acp.AgentAntigravity] = agent
 		config.Adapters = fakeAdapterResolver{launch: acp.AdapterLaunch{Command: os.Args[0], Args: []string{"-test.run=TestFakeACPAgentProcess", "--"}}}
 		config.MCPServers = staticMCPServers{servers: []mcpconfig.Server{
 			jaztools.ServerConfig("http://127.0.0.1:5299/mcp/jaztools"),
 			mcpruntime.ProxyServerConfig(proxyURL),
 		}}
+		config.ResolveCloudProfile = func(_ context.Context, _, id string, _ int64) (acpcredentials.Profile, error) {
+			return acpcredentials.Profile{ID: id, Agent: acp.AgentAntigravity, Kind: acpcredentials.APIKey, Version: 1, APIKey: "fixture-key"}, nil
+		}
 	})
 	manager.SetMCPRevisionSource(revision)
 	manager.Events = sessionevents.New()
@@ -94,11 +114,28 @@ func testAntigravityDiscovery(t *testing.T, source string) {
 	t.Cleanup(manager.Close)
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
-	thread, err := manager.Spawn(ctx, acp.SpawnRequest{ACPAgent: acp.AgentAntigravity, Slug: "scout", SourceType: source})
+	thread, err := manager.Spawn(ctx, acp.SpawnRequest{ACPAgent: acp.AgentAntigravity, Slug: "scout", SourceType: source, CloudCredentialProfileID: profileID})
 	if err != nil {
 		t.Fatal(err)
 	}
 	native := thread.Session.RuntimeRef.SessionID
+	firstProfile := assertAntigravityNativeProfile(t, ctx, root, thread.SessionID, source)
+	scoped := filepath.Dir(filepath.Dir(firstProfile))
+	if profileID != "" {
+		settings, err := os.ReadFile(filepath.Join(scoped, "antigravity-cli", "settings.json"))
+		if err != nil || string(settings) != `{"modelProvider":"gemini"}` {
+			t.Fatalf("workspace credentials lost their native settings: %v", err)
+		}
+	} else if source == "" {
+		shared, err := os.Stat(filepath.Join(profile, "fixture-app", "conversations"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := os.Stat(filepath.Join(scoped, "fixture-app", "conversations"))
+		if err != nil || !os.SameFile(shared, got) {
+			t.Fatalf("custom app-data directory lost its shared conversations: %v", err)
+		}
+	}
 	if err := manager.SetDeferredMCPTools(ctx, thread.SessionID, true); err == nil {
 		t.Fatal("accepted a gateway that hides native permission identities")
 	}
@@ -121,6 +158,9 @@ func testAntigravityDiscovery(t *testing.T, source string) {
 	if native == "" || persisted.RuntimeRef.SessionID != native {
 		t.Fatalf("resume changed native session identity: %+v", persisted.RuntimeRef)
 	}
+	if resumed := assertAntigravityNativeProfile(t, ctx, root, thread.SessionID, source); resumed == firstProfile {
+		t.Fatal("resumed Antigravity reused the old MCP schema cache")
+	}
 	var attached []string
 	for _, request := range readFakeACPRequests(t, requests) {
 		if request.Method != "session/new" && request.Method != "session/resume" {
@@ -128,12 +168,8 @@ func testAntigravityDiscovery(t *testing.T, source string) {
 		}
 		attached = append(attached, request.Method)
 		var params struct {
-			SessionID  string `json:"sessionId"`
-			MCPServers []struct {
-				Name    string             `json:"name"`
-				URL     string             `json:"url"`
-				Headers []mcpconfig.Header `json:"headers"`
-			} `json:"mcpServers"`
+			SessionID  string            `json:"sessionId"`
+			MCPServers []json.RawMessage `json:"mcpServers"`
 		}
 		if err := json.Unmarshal(request.Params, &params); err != nil {
 			t.Fatal(err)
@@ -141,28 +177,48 @@ func testAntigravityDiscovery(t *testing.T, source string) {
 		if request.Method == "session/resume" && params.SessionID != native {
 			t.Fatal("resume replaced native history")
 		}
-		if len(params.MCPServers) != 2 {
-			t.Fatalf("%s changed connections: %+v", request.Method, params.MCPServers)
-		}
-		for _, server := range params.MCPServers {
-			endpoint, err := url.Parse(server.URL)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if server.Name == "jaz_mcp" {
-				assertNativeCatalog(t, ctx, request.Method, server.URL)
-			}
-			if server.Name == "jaztools" && source == storage.SourceBot && endpoint.Query().Get("jaztools_surface") != "bot" {
-				t.Fatal("bot lost its jaztools surface")
-			}
-			if len(server.Headers) != 1 || server.Headers[0].Name != mcpsession.HeaderName || server.Headers[0].Value != thread.SessionID {
-				t.Fatalf("%s lost its session context: %+v", server.Name, server.Headers)
-			}
+		if params.MCPServers == nil || len(params.MCPServers) != 0 {
+			t.Fatalf("%s must send an empty MCP server list, got %+v", request.Method, params.MCPServers)
 		}
 	}
 	if len(attached) != 2 || attached[0] != "session/new" || attached[1] != "session/resume" || processStarts(t, starts) != 2 {
 		t.Fatalf("unexpected process/session starts: %v", attached)
 	}
+}
+
+func assertAntigravityNativeProfile(t *testing.T, ctx context.Context, root, sessionID, surface string) string {
+	t.Helper()
+	paths, err := filepath.Glob(filepath.Join(root, "acp", "antigravity-mcp-*", "config", "mcp_config.json"))
+	if err != nil || len(paths) != 1 {
+		t.Fatalf("native MCP config paths = %v, err = %v", paths, err)
+	}
+	data, err := os.ReadFile(paths[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var config struct {
+		Servers map[string]struct {
+			URL     string            `json:"serverUrl"`
+			Headers map[string]string `json:"headers"`
+		} `json:"mcpServers"`
+	}
+	if err := json.Unmarshal(data, &config); err != nil {
+		t.Fatal(err)
+	}
+	if len(config.Servers) != 2 {
+		t.Fatalf("native MCP connections = %v", config.Servers)
+	}
+	for _, name := range []string{"jaz_mcp", "jaztools"} {
+		if config.Servers[name].Headers[mcpsession.HeaderName] != sessionID {
+			t.Errorf("%s lost its session context", name)
+		}
+	}
+	toolsURL, err := url.Parse(config.Servers["jaztools"].URL)
+	if err != nil || toolsURL.Query().Get("jaztools_surface") != surface {
+		t.Fatalf("native Jaztools endpoint did not select the expected surface: %v, err = %v", toolsURL, err)
+	}
+	assertNativeCatalog(t, ctx, "native config", config.Servers["jaz_mcp"].URL)
+	return paths[0]
 }
 
 func assertNativeCatalog(t *testing.T, ctx context.Context, method, endpoint string) {

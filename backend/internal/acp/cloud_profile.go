@@ -55,9 +55,22 @@ func cloudKeyEnv(agent string) string {
 }
 
 type cloudLaunchAuth struct {
-	workspaceID string
-	initial     acpcredentials.Profile
-	resolve     func(context.Context, int64) (acpcredentials.Profile, error)
+	workspaceID    string
+	initial        acpcredentials.Profile
+	resolve        func(context.Context, int64) (acpcredentials.Profile, error)
+	antigravityDir string
+}
+
+func (a *cloudLaunchAuth) profileRoot(root string) string {
+	return filepath.Join(root, "acp", "cloud", fmt.Sprintf("%x", sha256.Sum256([]byte(a.workspaceID))))
+}
+
+func (a *cloudLaunchAuth) antigravityProfile(root string) (string, error) {
+	if a.antigravityDir != "" {
+		return a.antigravityDir, nil
+	}
+	dir := filepath.Join(a.profileRoot(root), "gemini")
+	return dir, writeAntigravitySettings(filepath.Join(dir, "antigravity-cli"), []byte(`{"modelProvider":"gemini"}`))
 }
 
 func (m *Manager) cloudLaunchAuth(ctx context.Context, profileID string, rejectedVersion int64) (*cloudLaunchAuth, error) {
@@ -92,7 +105,6 @@ func (a *cloudLaunchAuth) prepare(ctx context.Context, agent, root string, env m
 	if a == nil {
 		return func() {}, nil
 	}
-	profileRoot := filepath.Join(root, "acp", "cloud", fmt.Sprintf("%x", sha256.Sum256([]byte(a.workspaceID))))
 	switch agent {
 	case AgentCodex:
 		codex := env["CODEX_PATH"]
@@ -103,7 +115,7 @@ func (a *cloudLaunchAuth) prepare(ctx context.Context, agent, root string, env m
 				return nil, errors.New("Codex CLI is required to use the workspace profile")
 			}
 		}
-		home := filepath.Join(profileRoot, "codex")
+		home := filepath.Join(a.profileRoot(root), "codex")
 		if err := os.MkdirAll(home, 0o700); err != nil {
 			return nil, err
 		}
@@ -126,8 +138,8 @@ func (a *cloudLaunchAuth) prepare(ctx context.Context, agent, root string, env m
 		delete(env, "GOOGLE_API_KEY")
 		delete(env, "GOOGLE_GENAI_USE_VERTEXAI")
 		delete(env, "GOOGLE_GEMINI_BASE_URL")
-		geminiDir := filepath.Join(profileRoot, "gemini")
-		if err := writeAntigravitySettings(filepath.Join(geminiDir, "antigravity-cli"), []byte(`{"modelProvider":"gemini"}`)); err != nil {
+		geminiDir, err := a.antigravityProfile(root)
+		if err != nil {
 			return nil, err
 		}
 		cfg.Args = append(slices.Clone(cfg.Args), "--gemini-dir", geminiDir)
