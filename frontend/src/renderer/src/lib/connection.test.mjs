@@ -322,7 +322,7 @@ test('connecting to an authenticated remote server without a credential fails cl
   expect(connection.useConnection().status).toBe('disconnected')
 })
 
-test('desktop startup auto-starts local backend without touching encrypted storage', async () => {
+test('desktop startup discovers local thread capabilities without touching encrypted storage', async () => {
   const target = 'http://127.0.0.1:5299'
   let unlocks = 0
   let encryptions = 0
@@ -337,8 +337,10 @@ test('desktop startup auto-starts local backend without touching encrypted stora
       throw new Error('Denied')
     },
     startLocalBackend: async () => ({ ok: true, url: target, key: 'local-bootstrap-key' }),
+    discovery: () => Response.json({ ok: true, mode: 'local', auth: 'bearer', capabilities: { pagination: true, sse_resume: true } }),
   })
   expect(connection.useConnection().status).toBe('connected')
+  expect(connection.apiServerCapabilities()).toMatchObject({ pagination: true, sse_resume: true })
   expect(connection.cachedApiAuthToken(target)).toBe('local-bearer-token')
   expect(stored.get('jaz.backendAuth.' + target)).toBe('enc:v1:previous-ciphertext')
   connection.disconnectBackend()

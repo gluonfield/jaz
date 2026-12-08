@@ -83,6 +83,7 @@ func SessionStatusForACPState(state, stopReason string) string {
 }
 
 type RuntimeRef struct {
+	ExecutionMode            string `json:"execution_mode,omitempty"`
 	CloudCredentialProfileID string `json:"cloud_credential_profile_id,omitempty"`
 	Type                     string `json:"type"`
 	Agent                    string `json:"agent,omitempty"`

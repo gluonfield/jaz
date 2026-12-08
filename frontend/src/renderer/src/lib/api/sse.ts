@@ -1,4 +1,4 @@
-import { apiFetch, apiWorkspaceSignal, isCloudApiSession } from '@/lib/api/client'
+import { apiFetch, apiWorkspaceSignal, isCloudApiWorkspace } from '@/lib/api/client'
 import { legacySessionPath, threadCapabilities, threadPath } from '@/lib/api/canonicalThreads'
 import { openEventStream } from '@/lib/api/eventStream'
 import type { SessionEvent } from './types'
@@ -10,7 +10,7 @@ export function openSessionEvents(
   onConnection?: (connected: boolean) => void,
   syncedCursor?: () => number,
 ): () => void {
-  if (isCloudApiSession() || threadCapabilities().sse_resume) {
+  if (isCloudApiWorkspace() || threadCapabilities().sse_resume) {
     return openCanonicalThreadEvents(sessionId, afterSeq, onEvent, onConnection, syncedCursor)
   }
   const suffix = afterSeq > 0 ? `?after_seq=${afterSeq}` : ''

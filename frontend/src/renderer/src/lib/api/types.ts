@@ -29,6 +29,7 @@ export type {
 export interface RuntimeRef {
   type: string
   agent?: string
+  execution_mode?: 'local_acp'
   session_id?: string
   cwd?: string
   project_path?: string

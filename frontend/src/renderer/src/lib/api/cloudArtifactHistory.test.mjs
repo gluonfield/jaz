@@ -11,8 +11,11 @@ afterEach(restoreCloudApiGlobals)
 test.each([['Desktop proxy', 1], ['Web', 2]])('%s keeps Cloud cards across SSE and history revision %i', async (surface, revision) => {
   const web = surface === 'Web'
   const { api } = fixture({ web })
-  if (!web) api.setApiBaseUrl('http://127.0.0.1:5299')
-  api.setApiServerMode(web ? 'cloud' : 'local', { pagination: true, sse_resume: true })
+  const origin = web ? 'https://cloud.jaz.example' : 'http://127.0.0.1:5299'
+  api.setApiBaseUrl(origin)
+  api.setApiServerMode(web ? 'cloud' : 'local', { pagination: true })
+  api.setApiAuthToken(origin, web ? '' : 'desktop-key')
+  if (!web) api.setApiWorkspaceID('cloud-workspace')
 
   const id = 'thread_artifacts'
   const at = '2026-11-30T10:00:00Z'
@@ -44,10 +47,11 @@ test.each([['Desktop proxy', 1], ['Web', 2]])('%s keeps Cloud cards across SSE a
     session, messages: [], events, history_revision: refreshed ? revision : 1, oldest_seq, replay_cursor, latest_event_seq: replay_cursor, has_earlier,
   })
   const paths = []
-  replace('fetch', async (url) => {
+  let sendLive
+  replace('fetch', async (url, init) => {
     const parsed = new URL(String(url))
     paths.push(parsed.pathname + parsed.search)
-    expect(parsed.origin).toBe(web ? 'https://cloud.jaz.example' : 'http://127.0.0.1:5299')
+    expect(parsed.origin).toBe(origin)
     if (parsed.pathname === `/v1/threads/${id}/messages`) {
       if (parsed.searchParams.get('before_seq') === '21') return Response.json(page(8, 20, liveEvents, true))
       if (parsed.searchParams.get('before_seq') === '8') {
@@ -57,7 +61,18 @@ test.each([['Desktop proxy', 1], ['Web', 2]])('%s keeps Cloud cards across SSE a
       return Response.json(page(4, 8, [original, archive]))
     }
     if (parsed.pathname === `/v1/threads/${id}/events`) {
-      const body = liveEvents.map((ev) => `id: ${ev.seq}\nevent: ${ev.type}\ndata: ${JSON.stringify(ev)}\n\n`).join('')
+      expect(init.credentials).toBe(web ? 'include' : undefined)
+      expect(init.headers.get('Authorization')).toBe(web ? null : 'Bearer desktop-key')
+      expect(init.headers.get('X-Jaz-Cloud-Workspace')).toBe(web ? null : 'cloud-workspace')
+      const body = new ReadableStream({
+        start(controller) {
+          sendLive = () => {
+            const frames = liveEvents.map((ev) => `id: ${ev.seq}\nevent: ${ev.type}\ndata: ${JSON.stringify(ev)}\n\n`).join('')
+            controller.enqueue(new TextEncoder().encode(frames))
+            controller.close()
+          }
+        },
+      })
       return new Response(body, { headers: { 'content-type': 'text/event-stream' } })
     }
     throw new Error(`Unexpected transcript request ${parsed.pathname}`)
@@ -78,10 +93,16 @@ test.each([['Desktop proxy', 1], ['Web', 2]])('%s keeps Cloud cards across SSE a
   let live = []
   let stop
   try {
-    await new Promise((resolve) => {
+    await new Promise((resolve, reject) => {
       stop = api.openSessionEvents(id, historyReplayCursor(start), (ev) => {
         live = mergeSessionEvent(live, ev)
         if (ev.seq === 11) resolve()
+      }, (connected) => {
+        if (!connected) {
+          reject(new Error('Cloud SSE did not open'))
+          return
+        }
+        sendLive()
       })
     })
   } finally {

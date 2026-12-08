@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useLocation, useNavigate } from '@tanstack/react-router'
-import { Archive, Cloud, CornerDownRight, Folder, FolderMinus, Pencil, Pin, Trash2 } from 'lucide-react'
+import { Archive, Cloud, CornerDownRight, Folder, FolderMinus, Laptop, Pencil, Pin, Trash2 } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { SessionHoverDetails } from '@/components/sidebar/SessionHoverDetails'
 import { ActiveRowHighlight } from '@/components/sidebar/SidebarScroll'
@@ -77,6 +77,9 @@ export function SessionRow({
   const shortcut = shortcutMode && shortcutIndex ? shortcutIndex : undefined
   const title = sessionLabel(session)
   const state = stateDot(session)
+  const runsOnDevice = session.runtime_ref?.execution_mode === 'local_acp'
+  const ExecutionIcon = session.backend === 'cloud' ? (runsOnDevice ? Laptop : Cloud) : null
+  const executionLabel = runsOnDevice ? 'This machine' : 'Jaz Cloud'
   const [rename, setRename] = useState<null | 'inline' | 'modal'>(null)
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
   const menuTriggers = useContextMenuTrigger(setMenu)
@@ -120,26 +123,21 @@ export function SessionRow({
                   {title}
                 </span>
               )}
-              {!inlineEditing && session.backend === 'cloud' ? (
-                <span
-                  title="Jaz Cloud"
-                  aria-label="Cloud thread"
-                  className="shrink-0 text-ink-3 group-hover:hidden"
-                >
-                  <Cloud size={12} />
-                </span>
-              ) : null}
-              {inlineEditing ? null : shortcut ? (
-                <span className="flex min-w-8 shrink-0 justify-end">
-                  <KeyboardShortcut value={shortcut} />
-                </span>
-              ) : state ? (
-                <span
-                  className={`flex min-w-8 shrink-0 items-center justify-end ${
-                    shortcutMode ? '' : 'group-hover:hidden'
-                  }`}
-                >
-                  <span title={state.title} className={`size-1.5 shrink-0 rounded-full ${state.className}`} />
+              {!inlineEditing && (ExecutionIcon || state || shortcutMode) ? (
+                <span className={`flex shrink-0 items-center gap-1.5 ${shortcutMode || readOnlyCloud ? '' : 'group-hover:hidden'}`}>
+                  <span className="grid grid-cols-[12px_6px] items-center gap-1">
+                    {ExecutionIcon ? (
+                      <span role="img" title={executionLabel} aria-label={runsOnDevice ? 'This machine thread' : 'Cloud thread'} className="text-ink-3">
+                        <ExecutionIcon size={12} />
+                      </span>
+                    ) : null}
+                    {state && <span title={state.title} className={`col-start-2 size-1.5 rounded-full ${state.className}`} />}
+                  </span>
+                  {shortcutMode && (
+                    <span className="min-w-8">
+                      {shortcut && <KeyboardShortcut value={shortcut} />}
+                    </span>
+                  )}
                 </span>
               ) : null}
               {shortcutMode || inlineEditing || readOnlyCloud ? null : (

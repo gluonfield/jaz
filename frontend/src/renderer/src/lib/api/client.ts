@@ -246,6 +246,10 @@ export function isCloudApiSession(): boolean {
   return serverMode === 'cloud'
 }
 
+export function isCloudApiWorkspace(): boolean {
+  return isCloudApiSession() || workspaceID !== ''
+}
+
 let serverCapabilities: ServerCapabilities = {}
 
 export function apiServerCapabilities(): ServerCapabilities {

@@ -288,7 +288,7 @@ func TestCloudDesktopExecutionUsesCanonicalThreadAndTurn(t *testing.T) {
 		Turn cloudsync.LocalTurn `json:"turn"`
 	}
 	_ = json.Unmarshal([]byte(explicitFirstOut), &explicitFirstAccepted)
-	removeExplicitFirst, _ := json.Marshal(queueRequest{Op: "remove", ID: explicitFirstAccepted.Turn.ID})
+	removeExplicitFirst, _ := json.Marshal(queueRequest{Op: "delete", ID: explicitFirstAccepted.Turn.ID})
 	request(http.MethodPost, nativePath+"/queue", string(removeExplicitFirst), http.StatusOK)
 	request(http.MethodPost, nativePath+"/agent/input", `{"message":"live steer"}`, http.StatusNotImplemented)
 	request(http.MethodPost, nativePath+"/agent/input", `{"message":"bad","mode":"bogus"}`, http.StatusBadRequest)
@@ -296,7 +296,7 @@ func TestCloudDesktopExecutionUsesCanonicalThreadAndTurn(t *testing.T) {
 		Turn cloudsync.LocalTurn `json:"turn"`
 	}
 	_ = json.Unmarshal([]byte(voiceOut), &voiceAccepted)
-	removeVoice, _ := json.Marshal(queueRequest{Op: "remove", ID: voiceAccepted.Turn.ID})
+	removeVoice, _ := json.Marshal(queueRequest{Op: "delete", ID: voiceAccepted.Turn.ID})
 	request(http.MethodPost, nativePath+"/queue", string(removeVoice), http.StatusOK)
 	if out := request(http.MethodGet, nativePath+"/queue", "", http.StatusOK); !strings.Contains(out, accepted.Turn.ID) {
 		t.Fatalf("queued follow-up missing: %s", out)

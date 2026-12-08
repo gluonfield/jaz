@@ -717,7 +717,8 @@ export async function startLocal(): Promise<string | null> {
     if (!current(value)) {
       return null
     }
-    activate(value, candidate)
+    const discovery = await discoverServer(candidate.url, value.controller.signal)
+    activate(value, { ...candidate, meta: discovery.ok ? discoveryMeta(discovery) : DEFAULT_META })
     return null
   } catch (error) {
     if (!current(value)) {

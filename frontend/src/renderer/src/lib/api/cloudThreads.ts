@@ -15,7 +15,7 @@ import {
   post as cloudPost,
 } from './client'
 import type { ConnectedMachine } from './serverTypes'
-import type { Attachment, ReasoningEffortOption, Session } from './types'
+import type { Attachment, ReasoningEffortOption, RuntimeRef, Session } from './types'
 
 export type RawCloudModelOption = string | ModelPickerOption
 
@@ -53,6 +53,7 @@ export interface CloudThread extends Omit<Thread, 'created_at'> {
   model_profile_id?: string
   model?: string
   reasoning_effort?: string
+  runtime_ref?: Partial<RuntimeRef>
   runtime_ref_json?: Record<string, unknown> | null
   git_repo?: string
   git_base_branch?: string
@@ -454,6 +455,7 @@ export function cloudThreadToSession(thread: CloudThread): Session {
     runtime_ref: {
       type: 'acp',
       agent,
+      ...(ref.execution_mode === 'local_acp' ? { execution_mode: ref.execution_mode } : {}),
       ...(typeof ref.cwd === 'string' ? { cwd: ref.cwd } : {}),
     },
     model_provider: thread.model_profile_id || undefined,

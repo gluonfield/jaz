@@ -362,7 +362,7 @@ body{font:16px system-ui;padding:60px;background:#faf9f6;color:#242424}form{disp
     width: 1050,
     height: 850,
     show: false,
-    focusable: !googlePasskeys && !wordDocuments && !marketplace && !environmentPublish,
+    focusable: !googlePasskeys && !wordDocuments && !marketplace && !environmentPublish && process.env.JAZ_BROWSER_SMOKE_SUITE !== 'cloud-thread-history',
     webPreferences: {
       ...previewHostPreferences(join(process.env.JAZ_BROWSER_SMOKE_DIR!, 'preload.js')),
       offscreen: marketplace || environmentPublish || process.env.JAZ_BROWSER_SMOKE_SUITE === 'bot-chat',

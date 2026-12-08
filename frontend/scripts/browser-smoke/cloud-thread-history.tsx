@@ -1,8 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { createMemoryHistory, createRootRoute, createRoute, createRouter, Link, Outlet, RouterProvider } from '@tanstack/react-router'
+import { createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider } from '@tanstack/react-router'
 import { createRoot } from 'react-dom/client'
 import { SidePanelStateProvider } from '@/components/session/SidePanelState'
+import { SessionRow } from '@/components/sidebar/SessionRow'
+import { HoverCardGroup } from '@/components/ui/HoverCard'
 import { ToastProvider } from '@/components/ui/toast'
+import { cloudThreadToSession } from '@/lib/api/cloudThreads'
 import type { SessionEvent, SessionMessages } from '@/lib/api/types'
 import { BrowserSessions, BrowserSessionsContext } from '@/lib/browserSessions'
 import { refreshCloudAccountStatus, resetCloudAccountState } from '@/lib/cloudAccount'
@@ -42,7 +45,7 @@ export async function exerciseCloudThreadHistory() {
   window.fetch = async (input, init) => {
     const url = new URL(String(input), location.origin)
     if (url.pathname === '/.well-known/jaz-server') {
-      return Response.json({ ok: true, mode: 'local', auth: 'none', capabilities: { pagination: true, sse_resume: true, queue_mutations: true } })
+      return Response.json({ ok: true, mode: 'local', auth: 'none', capabilities: { pagination: true, queue_mutations: true } })
     }
     if (url.pathname === '/health') return Response.json({ ok: true, auth_required: false })
     if (url.pathname === '/v1/cloud/status') {
@@ -68,7 +71,7 @@ export async function exerciseCloudThreadHistory() {
       await new Promise((resolve) => setTimeout(resolve, rtt))
       return Response.json({ ...base, queue: [] })
     }
-    if (url.pathname.endsWith('/events')) {
+    if (url.pathname.startsWith('/v1/threads/') && url.pathname.endsWith('/events') && url.searchParams.get('format') === 'session') {
       if (url.pathname.includes('/second/')) streams.push(url.searchParams.get('after_seq') ?? '')
       return new Response(new ReadableStream({
         start(controller) {
@@ -81,10 +84,21 @@ export async function exerciseCloudThreadHistory() {
     if (url.pathname.endsWith('/queue') && url.searchParams.has('local_only')) return new Response(null, { status: 204 })
     return Response.json({}, { status: 404 })
   }
+  const rows = [
+    { id: 'first', status: 'idle', title: 'Cloud chat' },
+    { id: 'second', status: 'running', title: 'Desktop-run Cloud chat', runtime_ref: { execution_mode: 'local_acp' as const } },
+    { id: 'failed', status: 'failed', title: 'Failed Cloud chat' },
+    { id: 'plain', status: 'idle', title: 'Plain Cloud chat' },
+  ].map((row) => cloudThreadToSession({ run_id: row.id, visibility: 'private', updated_at: at, ...row }))
   const layout = createRootRoute({
     component: () => <VoiceProvider><TitlebarProvider><ToastProvider><BrowserSessionsContext.Provider value={sessions}><SidePanelStateProvider>
-      <Link to="/sessions/$sessionId" params={{ sessionId: 'first' }}>First thread</Link>
-      <Link to="/sessions/$sessionId" params={{ sessionId: 'second' }}>Second thread</Link>
+      <aside className="w-72">
+        <HoverCardGroup>
+          {rows.map((session, index) => (
+            <SessionRow key={session.id} session={session} shortcutMode shortcutIndex={index < 2 ? index + 1 : undefined} reserveIconSpace={false} showRuntimeBadge={false} />
+          ))}
+        </HoverCardGroup>
+      </aside>
       <Outlet />
     </SidePanelStateProvider></BrowserSessionsContext.Provider></ToastProvider></TitlebarProvider></VoiceProvider>,
   })
@@ -103,7 +117,13 @@ export async function exerciseCloudThreadHistory() {
     }
   }
   const visible = (text: string) => host.textContent?.includes(text) === true
-  const click = (id: string) => host.querySelector<HTMLAnchorElement>(`a[href="/sessions/${id}"]`)!.click()
+  const row = (id: string) => host.querySelector<HTMLAnchorElement>(`a[href="/sessions/${id}"]`)!
+  const click = (id: string) => row(id).click()
+  const box = (id: string, selector: string) => {
+    const element = row(id).querySelector(selector)
+    if (!element) throw new Error(`Missing sidebar indicator ${selector} in ${id}`)
+    return element.getBoundingClientRect()
+  }
 
   try {
     const error = await connectRemote(origin)
@@ -111,6 +131,17 @@ export async function exerciseCloudThreadHistory() {
     await refreshCloudAccountStatus()
     root.render(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>)
     await until(() => Boolean(host.querySelector('a[href="/sessions/second"]')), 'thread links')
+    const cloud = '[aria-label="Cloud thread"]'
+    const icons = [box('first', cloud), box('second', '[aria-label="This machine thread"]'), box('failed', cloud), box('plain', cloud)]
+    if (icons.some((icon) => Math.abs(icon.left - icons[0].left) > 1)) throw new Error('Sidebar execution icons shifted columns')
+    const running = box('second', '[title="Running"]')
+    const failed = box('failed', '[title="Failed"]')
+    const firstShortcut = box('first', 'kbd')
+    const runningShortcut = box('second', 'kbd')
+    if (Math.abs(running.left - failed.left) > 1 || running.left - icons[1].right > 5 ||
+      runningShortcut.left - running.right > 7 || Math.abs(firstShortcut.left - runningShortcut.left) > 1) {
+      throw new Error('Sidebar dots and shortcuts did not align in compact columns')
+    }
     const firstClick = performance.now()
     click('second')
     await until(() => visible('The previous message'), 'cold Cloud history')

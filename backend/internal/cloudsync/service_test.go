@@ -24,10 +24,9 @@ import (
 func TestCloudSyncConnectMirrorAndInstructions(t *testing.T) {
 	ctx := context.Background()
 	var (
-		mu        sync.Mutex
-		loggedOut bool
-		soulRead  bool
-		instBody  = map[string]string{
+		mu       sync.Mutex
+		soulRead bool
+		instBody = map[string]string{
 			"org/org_1/agents":      "Org standing rule: prefer Go.",
 			"user/usr_1/agents":     "User rule: be concise.",
 			"user/usr_1/long_term":  "Long term context from DB.",
@@ -66,9 +65,6 @@ func TestCloudSyncConnectMirrorAndInstructions(t *testing.T) {
 				"user_id": "usr_1", "org_id": "org_1", "org_name": "Example Systems", "email": "u@example.com", "display_name": "Dev", "role": "admin",
 			})
 		case r.URL.Path == "/v1/auth/logout":
-			mu.Lock()
-			loggedOut = true
-			mu.Unlock()
 			_ = json.NewEncoder(w).Encode(map[string]any{"ok": true})
 		case r.URL.Path == "/v1/spaces" && r.Method == http.MethodGet:
 			_ = json.NewEncoder(w).Encode(map[string]any{
@@ -81,7 +77,8 @@ func TestCloudSyncConnectMirrorAndInstructions(t *testing.T) {
 						"id": "ct_1", "org_id": "org_1", "owner_user_id": "usr_1", "space_id": "sp_1",
 						"run_id": "ct_1", "visibility": "space", "title": "Cloud Review", "status": "idle",
 						"model_profile_id": "vertex", "model": "google/gemini-4-neon",
-						"updated_at": time.Now().UTC().Format(time.RFC3339),
+						"runtime_ref_json": map[string]string{"execution_mode": "local_acp"},
+						"updated_at":       time.Now().UTC().Format(time.RFC3339),
 					},
 				},
 			})
@@ -173,6 +170,9 @@ func TestCloudSyncConnectMirrorAndInstructions(t *testing.T) {
 	if err != nil || len(sessions) != 1 || sessions[0].ID != "ct_1" || sessions[0].Backend != "cloud" || sessions[0].WorkspaceID != st.ActiveWorkspaceID {
 		t.Fatalf("ListSessions: %+v err=%v", sessions, err)
 	}
+	if ref := sessions[0].RuntimeRef; ref == nil || ref.ExecutionMode != "local_acp" {
+		t.Fatalf("mirrored thread lost its execution mode: %+v", ref)
+	}
 	usageEvents, err := store.UsageEvents(time.Now().Add(-time.Hour), time.Now().Add(time.Hour))
 	if err != nil || len(usageEvents) != 1 || usageEvents[0].Model != "google/gemini-4-neon" {
 		t.Fatalf("workspace UsageEvents: %+v err=%v", usageEvents, err)
@@ -224,7 +224,6 @@ func TestCloudSyncConnectMirrorAndInstructions(t *testing.T) {
 	if svc.CloudScope(ctx) != nil {
 		t.Fatalf("expected CloudScope nil after Disconnect")
 	}
-	_ = loggedOut
 }
 
 func TestCloudSyncMultiWorkspaceSwitchAndIsolation(t *testing.T) {
