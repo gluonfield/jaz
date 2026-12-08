@@ -55,6 +55,7 @@ if (process.env.JAZ_PRIVILEGED_IPC_TEST_CHILD === '1') {
   subframe.senderFrame.url = mainFrame.url
   const { setupLauncher } = await import('./spotlight')
   const { registerDictation } = await import('./dictation')
+  const { scopedFileOperation } = await import('./desktopAppFiles')
 
   test.if(process.platform === 'darwin')('only the trusted launcher main frame captures pixels or hides the launcher', async () => {
     setupLauncher(() => {})
@@ -87,6 +88,14 @@ if (process.env.JAZ_PRIVILEGED_IPC_TEST_CHILD === '1') {
     const availability = handlers.get('jaz:dictation:availability')
     expect(() => availability(subframe)).toThrow('trusted Jaz window')
     expect(await availability(trusted)).toEqual(expect.objectContaining({ available: false }))
+  })
+
+  test('scoped desktop file requests require an approved folder and bundle', () => {
+    const record = { permissions: ['fs'], approvedBundleSha256: 'approved', latestBundleSha256: 'approved', scopedFolders: [import.meta.dir] }
+    expect(() => scopedFileOperation('read', record, `${import.meta.dir}/..`, 'report.txt')).toThrow('approved scopedFolders')
+    expect(() => scopedFileOperation('write', { ...record, latestBundleSha256: 'changed' }, import.meta.dir, 'report.txt', 'blocked'))
+      .toThrow('not approved for this app bundle')
+    expect(() => scopedFileOperation('write', record, import.meta.dir, 'report.txt')).toThrow('file content must be text')
   })
 } else {
   test('privileged launcher and dictation IPC in an isolated Electron fixture', () => {

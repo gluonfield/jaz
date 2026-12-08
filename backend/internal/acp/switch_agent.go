@@ -46,7 +46,7 @@ func (m *Manager) switchAgent(ctx context.Context, sessionID string, choice Spaw
 	if job != nil && !job.retire() {
 		return errors.New("wait for the agent to become idle before switching")
 	}
-	event, err := choiceStore.SwitchSessionAgent(ctx, sessionID, selection)
+	event, err := choiceStore.SwitchSessionAgent(sessioncontext.WithWorkspaceID(ctx, session.WorkspaceID), sessionID, selection)
 	if err != nil {
 		if job != nil {
 			job.mu.Lock()

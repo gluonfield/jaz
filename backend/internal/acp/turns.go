@@ -282,8 +282,10 @@ func (m *Manager) finishTurn(done chan struct{}, job *jobState) {
 	if completion.propagates() && parentVisible && !planRequested && snapshot.StopReason != StopReasonServerShutdown && snapshot.StopReason != StopReasonParked && m.Done != nil {
 		go m.Done(context.Background(), snapshot)
 	}
-	m.discardTurnResultWhenReleased(job)
-	m.replayDeferred(job)
+	if m.jobByID(job.ID) == job {
+		m.discardTurnResultWhenReleased(job)
+		m.replayDeferred(job)
+	}
 }
 
 func (m *Manager) attachmentResourceResolver(job *jobState) (attachmentResourceResolver, error) {

@@ -8,17 +8,18 @@ import (
 	"strings"
 
 	"github.com/gluonfield/jaz/backend/internal/codexauthbridge"
+	"github.com/gluonfield/jaz/backend/internal/desktopfiles"
 )
 
 func main() {
-	if codexauthbridge.Enabled(os.Args[1:]) {
+	args, action := commandArgs(os.Args[1:])
+	if action != mainDesktopFiles && codexauthbridge.Enabled(os.Args[1:]) {
 		if err := codexauthbridge.Run(context.Background(), os.Args[1:]); err != nil {
 			fmt.Fprintln(os.Stderr, "Codex workspace authentication:", err)
 			os.Exit(1)
 		}
 		return
 	}
-	args, action := commandArgs(os.Args[1:])
 	switch action {
 	case mainHelp:
 		usage(os.Stdout)
@@ -47,6 +48,12 @@ func main() {
 			os.Exit(1)
 		}
 		return
+	case mainDesktopFiles:
+		if err := desktopfiles.Run(args, os.Stdin, os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
 	}
 	if err := runServe(args); err != nil {
 		fmt.Fprintln(os.Stderr, "serve:", err)
@@ -64,6 +71,7 @@ const (
 	mainUpdate
 	mainConnectCloud
 	mainWorktree
+	mainDesktopFiles
 )
 
 func commandArgs(args []string) ([]string, mainAction) {
@@ -82,6 +90,8 @@ func commandArgs(args []string) ([]string, mainAction) {
 		return args[1:], mainConnectCloud
 	case "worktree":
 		return args[1:], mainWorktree
+	case "desktop-files":
+		return args[1:], mainDesktopFiles
 	case "help":
 		return nil, mainHelp
 	}

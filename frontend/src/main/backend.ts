@@ -1,11 +1,12 @@
 import { execFileSync, type ChildProcess, spawn } from 'node:child_process'
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { join } from 'node:path'
 import { app, powerMonitor } from 'electron'
 import { createBackendEventStream } from '@main/notificationStream'
 import { setPowerActivity } from '@main/powerActivity'
 import { logMain } from './diagnostics'
+import { localBackendCommand } from './backendCommand'
 import { LOCAL_BACKEND_URL } from '@shared/localBackend'
 
 const LOCAL_HEALTH_URL = `${LOCAL_BACKEND_URL}/health`
@@ -61,7 +62,6 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 const pidFilePath = (): string => join(app.getPath('userData'), 'local-backend.pid')
 const defaultRootPath = (): string => join(homedir(), '.jaz')
 const authFilePath = (root = defaultRootPath()): string => join(root, 'auth.json')
-const backendBinaryName = (): string => (process.platform === 'win32' ? 'jaz.exe' : 'jaz')
 
 function backendLog(message: string, fields: Record<string, LogValue> = {}): void {
   const suffix = Object.entries(fields)
@@ -234,17 +234,13 @@ async function localBackendResult(
 }
 
 function backendSpawnSpec(): BackendSpawnSpec {
+  const { command, args, cwd = defaultRootPath() } = localBackendCommand(app.isPackaged)
   if (app.isPackaged) {
     // Run from the runtime root so application.yaml and .env can live next to
     // the server's data.
-    const bin = join(process.resourcesPath, 'bin', backendBinaryName())
-    const cwd = join(homedir(), '.jaz')
     mkdirSync(cwd, { recursive: true })
-    return { command: bin, args: [], cwd, packaged: true }
   }
-  // Dev: out/main → frontend/out/main, so the backend module sits three up.
-  const backendDir = resolve(__dirname, '../../../backend')
-  return { command: 'go', args: ['run', './cmd/jaz'], cwd: backendDir, packaged: false }
+  return { command, args, cwd, packaged: app.isPackaged }
 }
 
 function spawnBackend(): ChildProcess {

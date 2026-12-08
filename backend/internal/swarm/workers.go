@@ -24,6 +24,11 @@ type AddInput struct {
 	ModelChoice
 }
 
+type workerAssignment struct {
+	name  string
+	brief string
+}
+
 func (s *Service) Add(ctx context.Context, thread string, input AddInput) ([]wire.SwarmMember, error) {
 	input.Name = strings.ToLower(strings.TrimSpace(input.Name))
 	input.Brief = strings.TrimSpace(input.Brief)
@@ -32,7 +37,7 @@ func (s *Service) Add(ctx context.Context, thread string, input AddInput) ([]wir
 		input.Workspace = "branch"
 	}
 	input.Fork = strings.ToLower(strings.TrimSpace(input.Fork))
-	briefs, err := assignments(input)
+	assignments, err := workerAssignments(input)
 	if err != nil {
 		return nil, err
 	}
@@ -52,18 +57,7 @@ func (s *Service) Add(ctx context.Context, thread string, input AddInput) ([]wir
 			return nil, err
 		}
 	}
-	names := make([]string, len(briefs))
-	for i := range briefs {
-		name := input.Name
-		if len(briefs) > 1 {
-			name += "-" + strconv.Itoa(i+1)
-		}
-		if !wire.ValidName(name) {
-			return nil, fmt.Errorf("worker name %q is unavailable", name)
-		}
-		names[i] = name
-	}
-	if err := checkWorkerSlots(board, names); err != nil {
+	if err := checkWorkerSlots(board.Members, assignments); err != nil {
 		return nil, err
 	}
 	caller, err := s.sessions.LoadSession(thread)
@@ -75,7 +69,7 @@ func (s *Service) Add(ctx context.Context, thread string, input AddInput) ([]wir
 		return nil, err
 	}
 
-	members := make([]wire.SwarmMember, 0, len(names))
+	members := make([]wire.SwarmMember, 0, len(assignments))
 	managed := input.Workspace == "branch"
 	rollback := func(cause error) ([]wire.SwarmMember, error) {
 		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
@@ -85,33 +79,34 @@ func (s *Service) Add(ctx context.Context, thread string, input AddInput) ([]wir
 		}
 		return nil, cause
 	}
-	for _, name := range names {
-		session, err := s.runtime.CreateWorker(ctx, caller, Worker{Name: name, Workspace: input.Workspace, ModelChoice: input.ModelChoice})
+	for _, assignment := range assignments {
+		session, err := s.runtime.CreateWorker(ctx, caller, Worker{Name: assignment.name, Workspace: input.Workspace, ModelChoice: input.ModelChoice})
 		if err != nil {
 			return rollback(err)
 		}
 		members = append(members, wire.SwarmMember{
-			ThreadID: session.ID, Name: name, ParentID: thread, Agent: session.RuntimeRef.Agent, Model: session.Model, State: wire.Working,
+			ThreadID: session.ID, Name: assignment.name, ParentID: thread, Agent: session.RuntimeRef.Agent, Model: session.Model, State: wire.Working,
 		})
 	}
 	updated, err = s.update(ctx, root, thread, true, func(board *storage.SwarmBoard, actor *wire.SwarmMember, now time.Time) (storage.SwarmUpdate, error) {
-		if err := checkWorkerSlots(*board, names); err != nil {
+		if err := checkWorkerSlots(board.Members, assignments); err != nil {
 			return storage.SwarmUpdate{}, err
 		}
 		author := actor.Name
 		var changes storage.SwarmUpdate
 		head := board.HeadSeq
 		for i, member := range members {
+			brief := assignments[i].brief
 			member.LastReadSeq = head
 			board.Members = append(board.Members, member)
 			board.ManagedCheckouts[member.ThreadID] = managed
-			message := board.Address(author, member.Name, briefs[i], now)
+			message := board.Address(author, member.Name, brief, now)
 			member.LastNudgedSeq = message.Seq
 			member.PendingSeq = message.Seq
 			board.Members[len(board.Members)-1].Cursor = member.Cursor
 			members[i] = member
 			changes.Messages = append(changes.Messages, message)
-			changes.Wakes = append(changes.Wakes, storage.SwarmWake{ThreadID: member.ThreadID, Prompt: wakePrompt(member, message.Seq) + "\n\nAssignment:\n" + briefs[i] + seed})
+			changes.Wakes = append(changes.Wakes, storage.SwarmWake{ThreadID: member.ThreadID, Prompt: wakePrompt(member, message.Seq) + "\n\nAssignment:\n" + brief + seed})
 		}
 		board.Progress(now)
 		return changes, nil
@@ -122,19 +117,19 @@ func (s *Service) Add(ctx context.Context, thread string, input AddInput) ([]wir
 	return members, nil
 }
 
-func checkWorkerSlots(board storage.SwarmBoard, names []string) error {
-	if max(1, len(board.Members))+len(names) > wire.MaxMembers {
+func checkWorkerSlots(members []wire.SwarmMember, assignments []workerAssignment) error {
+	if max(1, len(members))+len(assignments) > wire.MaxMembers {
 		return fmt.Errorf("swarm is limited to %d members", wire.MaxMembers)
 	}
-	for _, name := range names {
-		if slices.ContainsFunc(board.Members, func(member wire.SwarmMember) bool { return member.Name == name }) {
-			return fmt.Errorf("worker name %q is unavailable", name)
+	for _, assignment := range assignments {
+		if slices.ContainsFunc(members, func(member wire.SwarmMember) bool { return member.Name == assignment.name }) {
+			return fmt.Errorf("worker name %q is unavailable", assignment.name)
 		}
 	}
 	return nil
 }
 
-func assignments(in AddInput) ([]string, error) {
+func workerAssignments(in AddInput) ([]workerAssignment, error) {
 	switch in.Workspace {
 	case "", "inherit", "branch":
 	default:
@@ -146,8 +141,15 @@ func assignments(in AddInput) ([]string, error) {
 	if in.N < 0 || in.N > 16 || len(in.Tasks) > 16 || (in.N != 0 && len(in.Tasks) > 0) {
 		return nil, errors.New("provide either tasks or n for up to 16 workers")
 	}
-	briefs := make([]string, max(1, in.N, len(in.Tasks)))
-	for i := range briefs {
+	assignments := make([]workerAssignment, max(1, in.N, len(in.Tasks)))
+	for i := range assignments {
+		name := in.Name
+		if len(assignments) > 1 {
+			name += "-" + strconv.Itoa(i+1)
+		}
+		if !wire.ValidName(name) {
+			return nil, fmt.Errorf("worker name %q is unavailable", name)
+		}
 		brief := in.Brief
 		switch {
 		case len(in.Tasks) > 0:
@@ -165,9 +167,9 @@ func assignments(in AddInput) ([]string, error) {
 		if brief == "" || len(brief) > wire.MaxPostBytes {
 			return nil, fmt.Errorf("each assignment must be 1–%d bytes", wire.MaxPostBytes)
 		}
-		briefs[i] = brief
+		assignments[i] = workerAssignment{name: name, brief: brief}
 	}
-	return briefs, nil
+	return assignments, nil
 }
 
 func (s *Service) forkContext(ctx context.Context, board storage.SwarmBoard, root, name string) (string, error) {

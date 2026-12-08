@@ -27,15 +27,12 @@ import {
 } from '@shared/desktopApps'
 import { logMain } from './diagnostics'
 import { trustedWindow } from './permissions'
+import { scopedFileOperation } from './desktopAppFiles'
 import {
   VALID_APP_ID_RE,
   canUseDesktopPermission,
   filterPermissionsForPolicy,
-  listScopedDirectory,
-  readScopedFile,
-  resolveScopedFolderTarget,
   syncDesktopAppBundle,
-  writeScopedFile,
 } from './desktopAppsLogic'
 import {
   appIconPath,
@@ -490,19 +487,20 @@ export function installDesktopApps(deps: {
     return res.canceled ? null : (res.filePaths[0] ?? null)
   })
 
-  ipcMain.handle(`${DESKTOP_APPS_CHANNEL}fsList`, (event, appId: string, folderPath: string, relPath = ''): DesktopAppFSEntry[] => {
+  ipcMain.handle(`${DESKTOP_APPS_CHANNEL}fsList`, async (event, appId: string, folderPath: string, relPath = ''): Promise<DesktopAppFSEntry[]> => {
     trustedWindow(event)
-    return listScopedDirectory(resolveScopedFolderTarget(loadRegistry()[appId], folderPath, relPath))
+    return JSON.parse(await scopedFileOperation('list', loadRegistry()[appId], folderPath, relPath))
   })
 
-  ipcMain.handle(`${DESKTOP_APPS_CHANNEL}fsRead`, (event, appId: string, folderPath: string, relPath: string): string => {
+  ipcMain.handle(`${DESKTOP_APPS_CHANNEL}fsRead`, (event, appId: string, folderPath: string, relPath: string) => {
     trustedWindow(event)
-    return readScopedFile(resolveScopedFolderTarget(loadRegistry()[appId], folderPath, relPath))
+    return scopedFileOperation('read', loadRegistry()[appId], folderPath, relPath)
   })
 
-  ipcMain.handle(`${DESKTOP_APPS_CHANNEL}fsWrite`, (event, appId: string, folderPath: string, relPath: string, content: string): boolean => {
+  ipcMain.handle(`${DESKTOP_APPS_CHANNEL}fsWrite`, async (event, appId: string, folderPath: string, relPath: string, content: string) => {
     trustedWindow(event)
-    return writeScopedFile(resolveScopedFolderTarget(loadRegistry()[appId], folderPath, relPath), content)
+    await scopedFileOperation('write', loadRegistry()[appId], folderPath, relPath, content)
+    return true
   })
 
   return {

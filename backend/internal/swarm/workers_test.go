@@ -148,7 +148,7 @@ func TestModelPublishesUpdatedRosterAndStagesActiveSelfSwitch(t *testing.T) {
 func TestSwarmPostAndAssignmentUseByteLimit(t *testing.T) {
 	svc, _, root := workerTestService(t)
 	ctx := t.Context()
-	text := strings.Repeat("é", wire.MaxPostBytes/2)
+	text := strings.Repeat("é", 16<<10)
 	if _, err := svc.Add(ctx, root, AddInput{Name: "worker", Brief: text}); err != nil {
 		t.Fatal(err)
 	}
