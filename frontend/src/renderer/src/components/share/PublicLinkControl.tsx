@@ -11,6 +11,7 @@ import {
   type PublicShareStatus,
   type PublicShareTarget,
 } from '@/lib/api/publicShares'
+import { ApiError } from '@/lib/api/response'
 import { openExternal } from '@/lib/clientRuntime'
 import { fullTime } from '@/lib/format/time'
 import { useCopyAction } from '@/lib/useCopyAction'
@@ -24,7 +25,13 @@ export function PublicLinkControl({ target, changedAt }: { target: PublicShareTa
   const options = publicShareQuery(target)
   const { data: share, error } = useQuery(options)
   const settle = (status: PublicShareStatus) => queryClient.setQueryData(options.queryKey, status)
-  const fail = (failure: Error) => toast(failure.message, 'danger')
+  // Cloud refuses a thread's update when its link was changed elsewhere
+  // meanwhile, so what the link is now is read again.
+  const fail = (failure: Error) => {
+    const superseded = target.kind === 'thread' && failure instanceof ApiError && failure.status === 409
+    toast(superseded ? 'This link was just changed somewhere else, so nothing was updated' : failure.message, 'danger')
+    void queryClient.invalidateQueries({ queryKey: options.queryKey })
+  }
   const publish = useMutation({ mutationFn: () => publishPublicShare(target), onSuccess: settle, onError: fail })
   const revoke = useMutation({
     mutationFn: () => revokePublicShare(target),

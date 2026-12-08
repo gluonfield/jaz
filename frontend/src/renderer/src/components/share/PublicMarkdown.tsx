@@ -7,7 +7,6 @@ import remarkMath from 'remark-math'
 import { CodeCard, fencedCode } from '@/components/session/CodeCard'
 import { MarkdownImageLinkContext } from '@/components/session/MarkdownImage'
 import { MarkdownTable } from '@/components/session/MarkdownTable'
-import { PublicFrame } from '@/components/share/PublicFrame'
 import { parseMapFence } from '@/lib/maps'
 import { remarkMathDelimiters } from '@/lib/markdownMath'
 import { isWebLink } from '@/lib/publicShare'
@@ -39,24 +38,35 @@ function PublicImage({ src, alt }: ComponentProps<'img'> & ExtraProps) {
   )
 }
 
-function PublicCodeBlock({ node, children }: ComponentProps<'pre'> & ExtraProps) {
+type FenceProps = ComponentProps<'pre'> & ExtraProps
+
+// A map stands as its title: its tiles would load from another site.
+function PublicCodeBlock({ node, children }: FenceProps) {
   const code = fencedCode(node)
   if (!code) return <pre>{children}</pre>
-  const fence = code.language.toLowerCase()
-  if (fence === 'jaz-artifact') return <PublicFrame title={code.meta || 'Interactive artifact'} code={code.text} />
-  const map = fence === 'jaz-map' ? parseMapFence(code.text) : undefined
+  const map = code.language.toLowerCase() === 'jaz-map' ? parseMapFence(code.text) : undefined
   if (map) return <p className="text-sm text-ink-3">{map.title} · Map</p>
   return <CodeCard language={code.language} text={code.text} />
 }
 
+// A document's artifact stands as its title too. It has no address on Cloud to
+// be framed from, and HTML runs here only from one.
+function PublicDocumentBlock(props: FenceProps) {
+  const code = fencedCode(props.node)
+  if (code?.language.toLowerCase() !== 'jaz-artifact') return <PublicCodeBlock {...props} />
+  return <p className="text-sm text-ink-3">{code.meta ? `${code.meta} · ` : ''}Interactive artifact</p>
+}
+
 const COMPONENTS: Components = { a: PublicLink, img: PublicImage, pre: PublicCodeBlock, table: MarkdownTable }
+const DOCUMENT_COMPONENTS: Components = { ...COMPONENTS, pre: PublicDocumentBlock }
 
 // Markdown as a public link shows it: the same prose, code, tables and math as
-// in a thread, with nothing that opens a file, a thread or another site by itself.
-export const PublicMarkdown = memo(function PublicMarkdown({ text, className = 'chat-prose' }: { text: string; className?: string }) {
+// in the workspace, with nothing that opens a file, a thread or another site by
+// itself. A thread message shows an artifact fence as the code it is.
+export const PublicMarkdown = memo(function PublicMarkdown({ text, asDocument = false }: { text: string; asDocument?: boolean }) {
   return (
-    <div className={className}>
-      <Markdown remarkPlugins={REMARK_PLUGINS} rehypePlugins={REHYPE_PLUGINS} components={COMPONENTS}>{text}</Markdown>
+    <div className={asDocument ? 'file-prose' : 'chat-prose'}>
+      <Markdown remarkPlugins={REMARK_PLUGINS} rehypePlugins={REHYPE_PLUGINS} components={asDocument ? DOCUMENT_COMPONENTS : COMPONENTS}>{text}</Markdown>
     </div>
   )
 })

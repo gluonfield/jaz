@@ -36,7 +36,7 @@ export function PublicSharePage({ token }: { token: string }) {
         {found ? (
           found.kind === 'thread'
             ? <PublicThread token={token} thread={found.thread} />
-            : <PublicApp token={token} title={found.title} app={found.app} />
+            : <PublicApp title={found.title} app={found.app} />
         ) : found === null ? (
           <EmptyState title="This link is no longer available">
             Its owner may have stopped sharing it, or the address is incomplete.

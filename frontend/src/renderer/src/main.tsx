@@ -14,4 +14,4 @@ import { publicShareToken } from './lib/publicShare'
 // opening one never connects, signs in or counts as opening the app.
 const token = clientRuntime.kind === 'web' ? publicShareToken(window.location.pathname) : null
 if (token === null) void import('./workspace')
-else void import('./publicShare').then(({ mountPublicShare }) => mountPublicShare(token))
+else void import('./share').then(({ mountPublicShare }) => mountPublicShare(token))

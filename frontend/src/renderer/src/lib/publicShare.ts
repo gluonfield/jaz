@@ -67,11 +67,6 @@ export function publicShareAssetPath(token: string, kind: 'artifacts' | 'attachm
   return `${SHARE_API}${token}/${kind}/${encodeURIComponent(id)}`
 }
 
-// An app's entry file, when it sits in the bundle this link pins.
-export function publicAppContentPath(token: string, app: PublicShareApp): string | null {
-  return app.content_url.startsWith(`${SHARE_API}${token}/bundle/`) ? app.content_url : null
-}
-
 // The only links a public page follows lead to the web.
 export function isWebLink(href: unknown): href is string {
   return typeof href === 'string' && /^https?:\/\//i.test(href)

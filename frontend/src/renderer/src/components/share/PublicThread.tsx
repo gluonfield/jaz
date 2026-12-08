@@ -1,13 +1,10 @@
-import { useQuery } from '@tanstack/react-query'
 import { File as FileIcon } from 'lucide-react'
 import { useMemo } from 'react'
 import { MarkdownImage } from '@/components/session/MarkdownImage'
 import { THREAD_COLUMN_CLASS } from '@/components/session/threadLayout'
 import { PublicFrame } from '@/components/share/PublicFrame'
 import { PublicMarkdown } from '@/components/share/PublicMarkdown'
-import { Skeleton } from '@/components/ui/Skeleton'
 import {
-  fetchPublicShareText,
   publicShareAssetPath,
   publicThreadItems,
   type PublicShareArtifact,
@@ -84,20 +81,12 @@ function PublicPicture({ src, alt }: { src: string; alt: string }) {
 }
 
 function PublicArtifact({ token, artifact }: { token: string; artifact: PublicShareArtifact }) {
-  const path = publicShareAssetPath(token, 'artifacts', artifact.seq)
-  const code = useQuery({ queryKey: [path], queryFn: ({ signal }) => fetchPublicShareText(path, signal) })
   return (
     <div className="w-full">
       <div className="flex h-8 items-center text-[12.5px] text-ink-3">
         <span className="min-w-0 truncate">{artifact.title}</span>
       </div>
-      {code.data !== undefined ? (
-        <PublicFrame title={artifact.title} code={code.data} />
-      ) : code.isError ? (
-        <p className="text-[12.5px] text-ink-3">This artifact is no longer available.</p>
-      ) : (
-        <Skeleton className="h-[280px]" />
-      )}
+      <PublicFrame title={artifact.title} src={publicShareAssetPath(token, 'artifacts', artifact.seq)} className="h-[420px] rounded-card ring-1 ring-border" />
     </div>
   )
 }

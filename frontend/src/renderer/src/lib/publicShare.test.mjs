@@ -1,5 +1,5 @@
 import { afterEach, expect, spyOn, test } from 'bun:test'
-import { fetchPublicShare, publicAppContentPath, publicShareToken, publicThreadItems } from '@/lib/publicShare'
+import { fetchPublicShare, publicShareToken, publicThreadItems } from '@/lib/publicShare'
 
 const token = 'A'.repeat(43)
 
@@ -27,15 +27,6 @@ test('a shared thread reads in sequence, artifacts between the messages around t
     artifacts: [{ seq: 4, title: 'Second' }, { seq: 3, title: 'First' }],
   })
   expect(items.map((item) => 'message' in item ? item.message.content : item.artifact.title)).toEqual(['Chart it', 'Here', 'First', 'Second', 'Done'])
-})
-
-test('an app is read only from the bundle its own link pins', () => {
-  const own = `/v1/public/shares/${token}/bundle/3/index.html`
-  const app = (content_url) => ({ kind: 'artifact', description: '', entry_path: 'index.html', content_url })
-  expect(publicAppContentPath(token, app(own))).toBe(own)
-  expect(publicAppContentPath(token, app(`/v1/public/shares/${'B'.repeat(43)}/bundle/3/index.html`))).toBeNull()
-  expect(publicAppContentPath(token, app('https://elsewhere.example/index.html'))).toBeNull()
-  expect(publicAppContentPath(token, app('/v1/apps/a1/content'))).toBeNull()
 })
 
 test('a snapshot is read without credentials, and a removed link reads as gone', async () => {

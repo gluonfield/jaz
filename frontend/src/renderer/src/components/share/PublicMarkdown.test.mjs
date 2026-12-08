@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 
-// The theme is read from the page, by the code highlighter and by each frame.
+// The theme is read from the page as the code highlighter loads.
 globalThis.window ??= { addEventListener: () => {}, matchMedia: () => ({ matches: false, addEventListener: () => {} }) }
 globalThis.localStorage ??= { getItem: () => null }
 globalThis.document ??= {
@@ -12,7 +12,6 @@ globalThis.document ??= {
     style: { setProperty: () => {}, removeProperty: () => {} },
   },
 }
-globalThis.getComputedStyle ??= () => ({ getPropertyValue: () => '' })
 const { PublicMarkdown } = await import('@/components/share/PublicMarkdown')
 
 const render = (text) => renderToStaticMarkup(createElement(PublicMarkdown, { text }))
@@ -40,13 +39,15 @@ test('a public page loads no image by itself', () => {
   expect(html.match(/<a /g)).toHaveLength(2)
 })
 
-test('an artifact in a public document runs in a frame with no origin', () => {
-  const html = render('```jaz-artifact Costs\n<button onclick="parent.location=1">Go</button>\n```')
-  expect(html).toContain('<iframe')
-  expect(html).toContain('title="Costs"')
-  expect(html).toContain('sandbox="allow-scripts"')
-  expect(html).toContain('referrerPolicy="no-referrer"')
-  expect(html).not.toContain('allow-same-origin')
+test('an artifact or a map in a public document stands as its title, and nothing of it runs or loads', () => {
+  const html = renderToStaticMarkup(createElement(PublicMarkdown, {
+    asDocument: true,
+    text: '```jaz-artifact Costs\n<button onclick="parent.location=1">Go</button>\n```\n\n```jaz-map\n{"title":"Sites","places":[{"name":"A","latitude":52.2,"longitude":0.1}]}\n```',
+  }))
+  expect(html).toContain('Costs · Interactive artifact')
+  expect(html).toContain('Sites · Map')
+  expect(html).not.toContain('<iframe')
+  expect(html).not.toContain('onclick')
 })
 
 test('prose, tables and math read as they do in a thread', () => {
