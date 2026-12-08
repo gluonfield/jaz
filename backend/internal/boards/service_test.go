@@ -452,7 +452,7 @@ func TestTileFeedbackReachesTheNextRunAndClearsOnPublish(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("report: %v", err)
 	}
-	section := f.service.LoopPromptExtra(f.loop, loops.Run{})
+	section := f.service.LoopContext(f.loop, loops.Run{}).Text
 	if strings.Contains(section, "40% of the tile is empty") {
 		t.Fatalf("first publish must not optimize for empty space:\n%s", section)
 	}
@@ -466,14 +466,14 @@ func TestTileFeedbackReachesTheNextRunAndClearsOnPublish(t *testing.T) {
 	if loopApp := f.loopApp(t, f.loop); loopApp.LastLayout != "" || loopApp.LastError != "" {
 		t.Fatalf("feedback not cleared on publish: %+v", loopApp)
 	}
-	if section := f.service.LoopPromptExtra(f.loop, loops.Run{}); strings.Contains(section, "Board rendering feedback") {
+	if section := f.service.LoopContext(f.loop, loops.Run{}).Text; strings.Contains(section, "Board rendering feedback") {
 		t.Fatalf("healthy tile still carries telemetry text:\n%s", section)
 	}
 
 	if err := f.service.ReportTile(ctx, appID, boards.Feedback{Layout: `{"dead_space_pct":40}`}); err != nil {
 		t.Fatalf("report after second publish: %v", err)
 	}
-	if section := f.service.LoopPromptExtra(f.loop, loops.Run{}); !strings.Contains(section, "40% of the tile is empty") {
+	if section := f.service.LoopContext(f.loop, loops.Run{}).Text; !strings.Contains(section, "40% of the tile is empty") {
 		t.Fatalf("established apps should surface empty-space telemetry:\n%s", section)
 	}
 }

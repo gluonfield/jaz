@@ -10,9 +10,8 @@ import (
 
 	"github.com/gluonfield/jaz/backend/internal/acp"
 	"github.com/gluonfield/jaz/backend/internal/instructions"
-	"github.com/gluonfield/jaz/backend/internal/promptmodule"
 	"github.com/gluonfield/jaz/backend/internal/storage"
-	"github.com/gluonfield/jaz/backend/internal/templates/jazplatform"
+	"github.com/gluonfield/jaz/protocol/prompt"
 )
 
 // NoteStore is what the note a bot's turn opens with is read from.
@@ -55,35 +54,37 @@ func (s shown) held(thread storage.Session) map[int64]string {
 // it: the bot's identity, and the identity files that changed since its last
 // successful turn started. Agents load those files as a session starts, not
 // every turn.
-func TurnNote(store NoteStore, inst instructions.Store) func(storage.Session) (note, promptDigest string) {
-	return func(thread storage.Session) (string, string) {
+func TurnNote(store NoteStore, inst instructions.Store) func(storage.Session) (prompt.Sections, string) {
+	return func(thread storage.Session) (prompt.Sections, string) {
+		var sections prompt.Sections
 		if thread.SourceType == storage.SourceBotWorker && thread.RuntimeRef != nil {
 			modules, err := WorkerPrompt(store, thread)
 			if err != nil {
-				return fmt.Sprintf("Owner context unavailable: %v\n\n", err), thread.PromptDigest
+				sections.Add(prompt.Identity, fmt.Sprintf("Owner context unavailable: %v", err))
+				return sections, thread.PromptDigest
 			}
 			text := modules.Text()
 			version := instructions.Digest([]byte(text))
-			note := ""
 			if thread.RuntimeRef.SessionID != "" && thread.PromptDigest != version {
-				note = "Your bot owner context has changed.\n\n" + text + "\n\n"
+				sections.Add(prompt.Identity, "Your bot owner context has changed.\n\n"+text)
 			}
-			return note, version
+			return sections, version
 		}
 		if thread.SourceType != storage.SourceBot && thread.SourceType != storage.SourceBotMember || thread.RuntimeRef == nil {
-			return "", ""
+			return nil, ""
 		}
 		last := lastShown(thread.PromptDigest)
-		note, identity := identityNote(store, inst, thread, last.Identity)
-		note += changedFilesNote(thread)
+		identityText, identity := identityNote(store, inst, thread, last.Identity)
+		sections.Add(prompt.Identity, identityText)
+		sections.Add(prompt.Environment, strings.TrimRight(changedFilesNote(thread), "\n"))
 		now := shown{Identity: identity, Session: thread.RuntimeRef.SessionID, Context: thread.Usage.ContextTokens}
 		if thread.SourceType == storage.SourceBot {
 			var tasks string
 			tasks, now.Tasks = taskNote(store, thread.ID, last.held(thread))
-			note += tasks
+			sections.Add(prompt.Tasks, strings.TrimRight(tasks, "\n"))
 		}
 		recorded, _ := json.Marshal(now)
-		return note, string(recorded)
+		return sections, string(recorded)
 	}
 }
 
@@ -113,16 +114,12 @@ func identityNote(store PromptStore, inst instructions.Store, thread storage.Ses
 	if err != nil || identity == nil {
 		return "", seen
 	}
-	policy, err := jazplatform.RenderBotPolicy()
-	if err != nil {
-		return "", seen
-	}
-	text := promptmodule.New(policy, identity.Text()).Text()
-	version = instructions.Digest([]byte(text))
+	text := identity.Text()
+	version = instructions.Digest([]byte(prompt.Revision + text))
 	if thread.RuntimeRef.SessionID == "" || seen == version {
 		return "", version
 	}
-	return "These are your current bot instructions. They replace any earlier version in this conversation:\n\n<bot_instructions>\n" + text + "\n</bot_instructions>\n\n", version
+	return "These are your current bot identity and instructions:\n\n<bot_instructions>\n" + text + "\n</bot_instructions>", version
 }
 
 func changedFilesNote(thread storage.Session) string {

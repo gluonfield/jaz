@@ -110,32 +110,32 @@ type StreamView struct {
 type jobState struct {
 	Job
 
-	noInteractiveReply     bool
-	mu                     sync.RWMutex
-	sendMu                 sync.Mutex
-	turnMu                 sync.Mutex
-	agentSession           sessionevents.AgentSession
-	publishedSession       sessionevents.AgentSession
-	suggestedPrompt        string
-	promptWrapped          bool
-	backgroundTasks        map[string]sessionevents.AgentTask
-	backgroundWork         bool
-	steerMethod            steerMethod
-	turn                   *activeTurn
-	finishing              chan struct{}
-	toolByID               map[string]sessionevents.ACPToolCall
-	pendingToolUpdateByID  map[string]sessionevents.ACPToolCall
-	subagentToolIDs        map[string]struct{}
-	deferredToolIDs        map[string]struct{}
-	savedAssistantLen      int
-	usage                  usageAccumulator
-	turnResultDiscarded    bool
-	systemPromptExtensions promptmodule.Modules
-	assistantText          strings.Builder
-	thoughtText            strings.Builder
-	replyText              strings.Builder
-	replyID                string
-	resultText             strings.Builder
+	noInteractiveReply    bool
+	mu                    sync.RWMutex
+	sendMu                sync.Mutex
+	turnMu                sync.Mutex
+	agentSession          sessionevents.AgentSession
+	publishedSession      sessionevents.AgentSession
+	suggestedPrompt       string
+	promptWrapped         bool
+	backgroundTasks       map[string]sessionevents.AgentTask
+	backgroundWork        bool
+	steerMethod           steerMethod
+	turn                  *activeTurn
+	finishing             chan struct{}
+	toolByID              map[string]sessionevents.ACPToolCall
+	pendingToolUpdateByID map[string]sessionevents.ACPToolCall
+	subagentToolIDs       map[string]struct{}
+	deferredToolIDs       map[string]struct{}
+	savedAssistantLen     int
+	usage                 usageAccumulator
+	turnResultDiscarded   bool
+	turnContextExtensions promptmodule.Modules
+	assistantText         strings.Builder
+	thoughtText           strings.Builder
+	replyText             strings.Builder
+	replyID               string
+	resultText            strings.Builder
 	// leases counts callers holding the process outside a turn; retired marks
 	// a job whose process is being stopped as idle, which takes no more.
 	leases  int
@@ -407,11 +407,12 @@ func (j *jobState) beginTurnLocked(completion CompletionMode, stored storage.Tur
 		planRequested:   stored.PlanRequested,
 		startedAt:       stored.StartedAt,
 		firstPromptSent: make(chan struct{}),
-		promptCalls:     1,
+		promptCalls:     1 + len(stored.Steers),
 		allowSilence:    stored.AllowSilence,
 		goalRequested:   stored.GoalRequested,
 		retries:         stored.Retries,
-		unsent:          1,
+		unsent:          1 + len(stored.Steers),
+		kept:            len(stored.Steers),
 		prompts:         map[string]struct{}{},
 	}
 	j.ParentVisible = stored.ParentVisible

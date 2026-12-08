@@ -56,17 +56,18 @@ func (q *Queries) AppendTurnReply(ctx context.Context, arg AppendTurnReplyParams
 
 const appendTurnSteer = `-- name: AppendTurnSteer :exec
 UPDATE threads
-SET turn = json_set(turn, '$.steers', json_insert(COALESCE(json_extract(turn, '$.steers'), '[]'), '$[#]', json(?1)))
-WHERE id = ?2 AND status = 'running' AND turn <> ''
+SET turn = json_set(turn, ?1, json_insert(COALESCE(json_extract(turn, ?1), '[]'), '$[#]', json(?2)))
+WHERE id = ?3 AND status = 'running' AND turn <> ''
 `
 
 type AppendTurnSteerParams struct {
+	Path  interface{} `json:"path"`
 	Steer interface{} `json:"steer"`
 	ID    string      `json:"id"`
 }
 
 func (q *Queries) AppendTurnSteer(ctx context.Context, arg AppendTurnSteerParams) error {
-	_, err := q.db.ExecContext(ctx, appendTurnSteer, arg.Steer, arg.ID)
+	_, err := q.db.ExecContext(ctx, appendTurnSteer, arg.Path, arg.Steer, arg.ID)
 	return err
 }
 

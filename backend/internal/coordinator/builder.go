@@ -11,6 +11,7 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/skills"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	"github.com/gluonfield/jaz/backend/internal/visualize"
+	"github.com/gluonfield/jaz/protocol/prompt"
 )
 
 type ConnectionSource interface {
@@ -96,42 +97,19 @@ func (b *Builder) resolvedCloudScope(ctx context.Context) *CloudScope {
 	return mergeCloudScope(base, ctx)
 }
 
-func (b *Builder) SystemPrompt() (string, error) {
-	return b.SystemPromptForWorkspace(b.workspace)
+func (b *Builder) SystemPromptForContext(ctx context.Context, surface visualize.Surface) (string, error) {
+	return prompt.Prefix(promptRole(ctx), prompt.Surface(surface), prompt.Direct), nil
 }
 
-func (b *Builder) SystemPromptForWorkspace(workspace string) (string, error) {
-	return b.SystemPromptForWorkspaceSurface(workspace, visualize.SurfaceChat)
+func (b *Builder) ACPPromptForContext(ctx context.Context, surface string) (string, error) {
+	return prompt.Prefix(promptRole(ctx), prompt.Surface(surface), prompt.ACP), nil
 }
 
-func (b *Builder) SystemPromptForWorkspaceSurface(workspace string, surface visualize.Surface) (string, error) {
-	return b.SystemPromptForContext(context.Background(), workspace, surface)
+func (b *Builder) TurnContext(ctx context.Context, cwd, surface string) (prompt.Sections, error) {
+	return b.turnContextAt(ctx, cwd, surface, time.Now())
 }
 
-func (b *Builder) SystemPromptForContext(ctx context.Context, workspace string, surface visualize.Surface) (string, error) {
-	if strings.TrimSpace(workspace) == "" {
-		workspace = b.workspace
-	}
-	system, _, err := b.build(ctx, workspace, surface)
-	return system, err
-}
-
-func (b *Builder) SkillsPrompt() (string, error) {
-	_, skillsPrompt, err := b.build(context.Background(), b.workspace, visualize.SurfaceChat)
-	return skillsPrompt, err
-}
-
-// ACPPrompt builds a thread extension without replacing the provider's identity.
-// ACPPromptForContext selects the bot template for stored bot chats/group seats.
-func (b *Builder) ACPPrompt(cwd string) (string, error) {
-	return b.ACPPromptForArtifactSurface(cwd, string(visualize.SurfaceChat))
-}
-
-func (b *Builder) ACPPromptForArtifactSurface(cwd, surface string) (string, error) {
-	return b.ACPPromptForContext(context.Background(), cwd, surface)
-}
-
-func (b *Builder) ACPPromptForContext(ctx context.Context, cwd, surface string) (string, error) {
+func (b *Builder) turnContextAt(ctx context.Context, cwd, surface string, now time.Time) (prompt.Sections, error) {
 	cloud := b.resolvedCloudScope(ctx)
 	cwd = strings.TrimSpace(cwd)
 	if cwd == "" {
@@ -142,15 +120,14 @@ func (b *Builder) ACPPromptForContext(ctx context.Context, cwd, surface string) 
 	}
 	catalog, err := skills.LoadForWorkspaceWithPluginsDir(b.root, cwd, b.activePluginsDir(), b.pluginFilter)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	now := time.Now()
 	memoryRoot := b.memoryRootForContext(ctx, cloud)
 	var agentConns []connections.AgentConnection
 	if cloud == nil && !isCloudWorkspaceContext(ctx) {
 		agentConns, err = b.agentConnections(ctx, memoryRoot)
 		if err != nil {
-			return "", err
+			return nil, err
 		}
 	}
 	agents := b.agentNames()
@@ -158,31 +135,7 @@ func (b *Builder) ACPPromptForContext(ctx context.Context, cwd, surface string) 
 	if cloud == nil && !isCloudWorkspaceContext(ctx) {
 		runtimeWorkspace = b.runtimeWorkspace()
 	}
-	return platformPrompt(ctx, b.root, cwd, runtimeWorkspace, memoryRoot, catalog.PromptForContext(ctx), agentConns, agents, b.browserToolsEnabled(), visualize.NormalizeSurface(surface), now, b.instructions, cloud)
-}
-
-func (b *Builder) build(ctx context.Context, workspace string, surface visualize.Surface) (system, skillsPrompt string, err error) {
-	cloud := b.resolvedCloudScope(ctx)
-	if strings.TrimSpace(workspace) == "" {
-		workspace = b.workspace
-	}
-	catalog, err := skills.LoadForWorkspaceWithPluginsDir(b.root, workspace, b.activePluginsDir(), b.pluginFilter)
-	if err != nil {
-		return "", "", err
-	}
-	skillsPrompt = catalog.Prompt()
-	now := time.Now()
-	memoryRoot := b.memoryRootForContext(ctx, cloud)
-	var agentConns []connections.AgentConnection
-	if cloud == nil && !isCloudWorkspaceContext(ctx) {
-		agentConns, err = b.agentConnections(ctx, memoryRoot)
-		if err != nil {
-			return "", "", err
-		}
-	}
-	agents := b.agentNames()
-	system, err = prompt(ctx, b.root, workspace, memoryRoot, skillsPrompt, agentConns, agents, b.browserToolsEnabled(), surface, now, b.instructions, cloud)
-	return system, skillsPrompt, err
+	return platformContext(ctx, b.root, cwd, runtimeWorkspace, memoryRoot, catalog.PromptForContext(ctx), agentConns, agents, b.browserToolsEnabled(), visualize.NormalizeSurface(surface), now, b.instructions, cloud)
 }
 
 func (b *Builder) browserToolsEnabled() bool {

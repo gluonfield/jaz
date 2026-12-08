@@ -99,7 +99,7 @@ func TestBotChatsReceiveIdentityAndRoutineWorkersReceiveMemoryAccess(t *testing.
 		return modules.Strings()
 	}
 	routine := func(directory string) string {
-		return RoutineInstructions(store)(loops.Loop{BotID: bot.ID, Directory: directory}, loops.Run{})
+		return RoutineInstructions(store)(loops.Loop{BotID: bot.ID, Directory: directory}, loops.Run{}).Text
 	}
 
 	write(t, filepath.Join(home, memoryFile), "The user's dog is Biscuit.\n")
@@ -195,7 +195,7 @@ func TestABotIsToldToRereadItsFilesUntilATurnSucceedsAfterTheyChange(t *testing.
 			t.Fatal(err)
 		}
 		note, _ := TurnNote(store, service.instructions)(thread)
-		return note
+		return note.Text()
 	}
 	turn := func(id, status string) {
 		t.Helper()
@@ -209,7 +209,7 @@ func TestABotIsToldToRereadItsFilesUntilATurnSucceedsAfterTheyChange(t *testing.
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
-	memoryNote := "Your MEMORY.md changed since your last turn; read it again before you answer.\n\n"
+	memoryNote := "Your MEMORY.md changed since your last turn; read it again before you answer."
 
 	agents := filepath.Join(home, instructionsFile)
 	write(t, agents, "# Research\n")
@@ -248,10 +248,10 @@ func TestABotIsToldToRereadItsFilesUntilATurnSucceedsAfterTheyChange(t *testing.
 	if _, err := service.SaveFile(bot.ID, instructionsFile, "# Research\n\nAlways cite sources.\n", files[0].Version); err != nil {
 		t.Fatal(err)
 	}
-	if got := note(bot.ID); got != "Your BOTS.md changed since your last turn; read it again before you answer.\n\n" {
+	if got := note(bot.ID); got != "Your BOTS.md changed since your last turn; read it again before you answer." {
 		t.Fatalf("after the user edited BOTS.md the bot got %q", got)
 	}
-	if got := note(seat.ID); got != "Your BOTS.md and MEMORY.md changed since your last turn; read them again before you answer.\n\n" {
+	if got := note(seat.ID); got != "Your BOTS.md and MEMORY.md changed since your last turn; read them again before you answer." {
 		t.Fatalf("a group thread with no successful turn yet got %q", got)
 	}
 }

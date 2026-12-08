@@ -9,12 +9,13 @@ import (
 )
 
 type Message struct {
-	ThreadID    string         `json:"thread_id"`
-	Seq         int64          `json:"seq"`
-	Role        string         `json:"role"`
-	Content     string         `json:"content"`
-	Reasoning   sql.NullString `json:"reasoning"`
-	Blocks      string         `json:"blocks"`
-	CreatedAtMs int64          `json:"created_at_ms"`
-	FromUser    int64          `json:"from_user"`
+	ThreadID      string         `json:"thread_id"`
+	Seq           int64          `json:"seq"`
+	Role          string         `json:"role"`
+	Content       string         `json:"content"`
+	Reasoning     sql.NullString `json:"reasoning"`
+	Blocks        string         `json:"blocks"`
+	CreatedAtMs   int64          `json:"created_at_ms"`
+	FromUser      int64          `json:"from_user"`
+	ProviderInput []byte         `json:"provider_input"`
 }

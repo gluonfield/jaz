@@ -37,7 +37,7 @@ func (m *Manager) spawnConfig(req SpawnRequest) (SpawnRequest, AgentConfig, stri
 	}
 	req.ArtifactSurface = strings.TrimSpace(req.ArtifactSurface)
 	req.MCPServerPolicy = strings.TrimSpace(req.MCPServerPolicy)
-	req.SystemPromptExtensions = promptmodule.New(req.SystemPromptExtensions...)
+	req.TurnContextExtensions = promptmodule.New(req.TurnContextExtensions...)
 	if req.MCPServerPolicy == "" {
 		req.MCPServerPolicy = mcpServerPolicyForSourceType(req.SourceType)
 	}

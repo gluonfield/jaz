@@ -140,7 +140,7 @@ func (m *Manager) resumeLocked(ctx context.Context, ref string, auth *cloudLaunc
 			return nil, err
 		}
 	}
-	systemPromptExtensions, err := m.resumeSystemPromptExtensions(session)
+	turnContextExtensions, err := m.resumeTurnContextExtensions(session)
 	if err != nil {
 		return nil, err
 	}
@@ -150,7 +150,7 @@ func (m *Manager) resumeLocked(ctx context.Context, ref string, auth *cloudLaunc
 			return nil, err
 		}
 	}
-	ac, err := m.connect(ctx, agentName, cfg, cwd, session.RuntimeRef.ArtifactSurface, mcpServerPolicy, systemPromptExtensions, auth)
+	ac, err := m.connect(ctx, agentName, cfg, cwd, session.RuntimeRef.ArtifactSurface, mcpServerPolicy, auth)
 	if err != nil {
 		return nil, err
 	}
@@ -158,7 +158,7 @@ func (m *Manager) resumeLocked(ctx context.Context, ref string, auth *cloudLaunc
 		ac.close()
 		return nil, err
 	}
-	acpSessionID, modes, loaded, err := m.restoreACPSession(ctx, ac, agentName, session, cfg, cwd, mcpServerPolicy, systemPromptExtensions)
+	acpSessionID, modes, loaded, err := m.restoreACPSession(ctx, ac, agentName, session, cfg, cwd, mcpServerPolicy)
 	if err != nil {
 		ac.close()
 		return nil, err
@@ -184,6 +184,7 @@ func (m *Manager) resumeLocked(ctx context.Context, ref string, auth *cloudLaunc
 		}
 	}
 	job := newIdleJob(session, agentName, acpSessionID, cwd, modes)
+	job.turnContextExtensions = turnContextExtensions.Strings()
 	job.backgroundTasks = make(map[string]sessionevents.AgentTask)
 	for _, event := range overview {
 		if event.AgentTask != nil {
@@ -205,7 +206,7 @@ func (m *Manager) resumeLocked(ctx context.Context, ref string, auth *cloudLaunc
 	return job, nil
 }
 
-func (m *Manager) resumeSystemPromptExtensions(session storage.Session) (promptmodule.Modules, error) {
+func (m *Manager) resumeTurnContextExtensions(session storage.Session) (promptmodule.Modules, error) {
 	if m.cfg.ResumePrompt == nil {
 		return nil, nil
 	}
@@ -218,7 +219,7 @@ func (m *Manager) resumeSystemPromptExtensions(session storage.Session) (promptm
 
 // session/resume restores provider state without replaying history. The job is
 // registered after the legacy session/load fallback so its replay is dropped.
-func (m *Manager) restoreACPSession(ctx context.Context, ac *agentConn, agentName string, session storage.Session, cfg AgentConfig, cwd, mcpServerPolicy string, systemPromptExtensions promptmodule.Modules) (string, ModeState, bool, error) {
+func (m *Manager) restoreACPSession(ctx context.Context, ac *agentConn, agentName string, session storage.Session, cfg AgentConfig, cwd, mcpServerPolicy string) (string, ModeState, bool, error) {
 	agentName = CanonicalAgentName(agentName)
 	storedID := session.RuntimeRef.SessionID
 	restoreMethod := sessionRestoreMethod(ac.initRaw)
@@ -226,7 +227,7 @@ func (m *Manager) restoreACPSession(ctx context.Context, ac *agentConn, agentNam
 		if restoreMethod == "" {
 			return "", ModeState{}, false, fmt.Errorf("agent %q cannot restore stored session %s", agentName, storedID)
 		}
-		meta, err := m.sessionRestoreMeta(ctx, agentName, cfg, cwd, session.RuntimeRef.ArtifactSurface, mcpServerPolicy, session.SourceType, systemPromptExtensions)
+		meta, err := m.sessionRestoreMeta(ctx, agentName, cfg, session.RuntimeRef.ArtifactSurface, mcpServerPolicy, session.SourceType)
 		if err != nil {
 			return "", ModeState{}, false, err
 		}
@@ -267,7 +268,7 @@ func (m *Manager) restoreACPSession(ctx context.Context, ac *agentConn, agentNam
 		}
 		m.log.Warn("replacing missing agent session without transcript", "agent", agentName, "session", session.ID, "acp_session", storedID)
 	}
-	acpSession, err := m.newACPSession(ctx, ac, agentName, cfg, cwd, session, systemPromptExtensions)
+	acpSession, err := m.newACPSession(ctx, ac, agentName, cfg, cwd, session)
 	if err != nil {
 		return "", ModeState{}, false, err
 	}

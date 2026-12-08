@@ -59,7 +59,6 @@ func (r *LoopRunner) startACPLoopRun(execution loops.Execution) {
 		req.StoredModel = true
 		req.SourceID = run.ID
 		req.ArtifactSurface = execution.ArtifactSurface
-		req.SystemPromptExtensions = execution.SystemPromptExtensions
 		spawned, err := r.server.ACP.Spawn(startCtx, req)
 		if err != nil {
 			r.finishLoopRun(execution, loops.RunStatusError, err.Error())

@@ -27,7 +27,7 @@ func (s *Store) mirrorMessageRecords(id string, records []storage.Message) {
 	if s.exportMirror == nil {
 		return
 	}
-	if messages, err := providerMessagesFromRecords(records); err == nil {
+	if messages, err := providerMessagesFromRecords(records, false); err == nil {
 		_ = s.exportMirror.AppendMessages(id, messages...)
 	}
 }

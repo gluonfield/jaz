@@ -13,26 +13,13 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/managedtool"
 	modelprovider "github.com/gluonfield/jaz/backend/internal/provider"
 	"github.com/gluonfield/jaz/backend/internal/runtimeenv"
-	"github.com/gluonfield/jaz/backend/internal/sessioncontext"
 	"github.com/gluonfield/jaz/backend/internal/testexec"
 )
 
 type testPrompt string
 
-func (p testPrompt) ACPPromptForContext(_ context.Context, _, _ string) (string, error) {
+func (p testPrompt) ACPPromptForContext(_ context.Context, _ string) (string, error) {
 	return string(p), nil
-}
-
-type cwdPrompt struct{}
-
-func (cwdPrompt) ACPPromptForContext(_ context.Context, cwd, _ string) (string, error) {
-	return "cwd=" + cwd, nil
-}
-
-type platformPrompt struct{}
-
-func (platformPrompt) ACPPromptForContext(ctx context.Context, _, _ string) (string, error) {
-	return "platform=" + sessioncontext.ClientPlatform(ctx), nil
 }
 
 func TestProcessEnvIsMinimalAndCanonical(t *testing.T) {
@@ -145,48 +132,26 @@ func TestSystemPromptMetaPerAgent(t *testing.T) {
 		{"unknown-agent", map[string]any{"systemPrompt": "jaz prompt"}},
 	}
 	for _, tc := range cases {
-		if got := systemPromptMeta(tc.agent, "jaz prompt", false); !reflect.DeepEqual(got, tc.want) {
+		if got := systemPromptMeta(tc.agent, "jaz prompt"); !reflect.DeepEqual(got, tc.want) {
 			t.Errorf("systemPromptMeta(%q) = %#v, want %#v", tc.agent, got, tc.want)
 		}
 	}
 }
 
-func TestSessionPromptMetaAppendsPerSessionExtension(t *testing.T) {
-	manager := &Manager{cfg: Config{SystemPrompt: testPrompt("base prompt")}}
-	got, err := manager.sessionPromptMeta(context.Background(), AgentKimi, "", "", "", []string{"run context"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got["systemPrompt"] != "base prompt\n\nrun context" {
-		t.Fatalf("system prompt = %#v", got)
-	}
-}
-
-func TestSessionPromptMetaUsesClientPlatformContext(t *testing.T) {
-	manager := &Manager{cfg: Config{SystemPrompt: platformPrompt{}}}
-	got, err := manager.sessionPromptMeta(sessioncontext.WithClientPlatform(context.Background(), "mobile"), AgentKimi, "", "", "", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got["systemPrompt"] != "platform=mobile" {
-		t.Fatalf("system prompt = %#v", got)
-	}
-}
-
-func TestSessionPromptMetaAllowsExtensionWithoutBasePrompt(t *testing.T) {
+func TestSessionPromptMetaOmitsUnconfiguredPrefix(t *testing.T) {
 	manager := &Manager{}
-	got, err := manager.sessionPromptMeta(context.Background(), AgentKimi, "", "", "", []string{"run context"})
+	got, err := manager.sessionPromptMeta(context.Background(), AgentKimi, "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got["systemPrompt"] != "run context" {
+	if got != nil {
 		t.Fatalf("system prompt = %#v", got)
 	}
 }
 
 func TestCodexSystemPromptIsNotDuplicatedInSessionMeta(t *testing.T) {
 	manager := &Manager{cfg: Config{SystemPrompt: testPrompt("launch prompt")}}
-	got, err := manager.sessionPromptMeta(context.Background(), AgentCodex, "", "", "", []string{"run context"})
+	got, err := manager.sessionPromptMeta(context.Background(), AgentCodex, "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -197,7 +162,7 @@ func TestCodexSystemPromptIsNotDuplicatedInSessionMeta(t *testing.T) {
 
 func TestSessionMetaSendsGrokModelWithRules(t *testing.T) {
 	manager := &Manager{cfg: Config{SystemPrompt: testPrompt("jaz platform prompt")}}
-	got, err := manager.sessionMeta(context.Background(), AgentGrok, AgentConfig{Model: "grok-4.6"}, "", "", "", "", nil)
+	got, err := manager.sessionMeta(context.Background(), AgentGrok, AgentConfig{Model: "grok-4.6"}, "", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -206,34 +171,14 @@ func TestSessionMetaSendsGrokModelWithRules(t *testing.T) {
 	}
 }
 
-func TestSessionPromptMetaSendsGrokExtensionsAsRules(t *testing.T) {
-	manager := &Manager{cfg: Config{SystemPrompt: testPrompt("jaz platform prompt")}}
-	got, err := manager.sessionPromptMeta(context.Background(), AgentGrok, "", "widget", "", []string{"Scheduled Jaz loop run.\n\n## Board App Runtime\n\nPublish with publish_app."})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, ok := got["systemPrompt"]; ok {
-		t.Fatalf("grok must not receive systemPrompt meta: %#v", got)
-	}
-	rules, ok := got["rules"].(string)
-	if !ok {
-		t.Fatalf("grok rules missing: %#v", got)
-	}
-	for _, want := range []string{"jaz platform prompt", "Scheduled Jaz loop run.", "## Board App Runtime", "publish_app"} {
-		if !strings.Contains(rules, want) {
-			t.Fatalf("grok rules missing %q:\n%s", want, rules)
-		}
-	}
-}
-
 func TestSessionPromptMetaSkipsBasePromptForRestrictedWorker(t *testing.T) {
 	manager := &Manager{cfg: Config{SystemPrompt: testPrompt("jaz platform prompt")}}
 	for _, policy := range []string{MCPServerPolicyMemorySearchWorker, MCPServerPolicyMemorySourceWorker} {
-		got, err := manager.systemPrompt(context.Background(), "", "", policy, []string{"memory worker prompt"})
+		got, err := manager.systemPrompt(context.Background(), "", policy)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got != "memory worker prompt" {
+		if got != "" {
 			t.Fatalf("%s system prompt = %#v", policy, got)
 		}
 	}

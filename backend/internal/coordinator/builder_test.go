@@ -124,7 +124,7 @@ func TestBuilderACPPrompt(t *testing.T) {
 		filepath.Join(root, "workspaces", "default", ".worktrees"),
 		"## AGENTS.md",
 		"save durable facts with jazmem",
-		"separate Jaz agent session using one of: `codex`",
+		"Available Jaz agents, choose one of: `codex`",
 		"## memory/LONG_TERM.md",
 		"- Goal: $5m.",
 		"<name>deploy</name>",
@@ -142,7 +142,7 @@ func TestBuilderACPPrompt(t *testing.T) {
 	if strings.Contains(prompt, "You are Jaz") {
 		t.Fatalf("acp prompt must not contain the coordinator identity:\n%s", prompt)
 	}
-	mobilePrompt, err := NewBuilder(root, "", memoryRoot, func() bool { return true }).WithAgents(staticAgentNames{names: []string{"codex"}}).ACPPromptForContext(sessioncontext.WithClientPlatform(context.Background(), "mobile"), cwd, string(visualize.SurfaceChat))
+	mobilePrompt, err := NewBuilder(root, "", memoryRoot, func() bool { return true }).WithAgents(staticAgentNames{names: []string{"codex"}}).previewACP(sessioncontext.WithClientPlatform(context.Background(), "mobile"), cwd, string(visualize.SurfaceChat))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -293,7 +293,7 @@ func (failingAgentNames) EnabledAgentNames() ([]string, error) {
 func TestBuilderCanvasPromptNamesTheThreadsBoard(t *testing.T) {
 	root := t.TempDir()
 	builder := NewBuilder(root, "", t.TempDir(), func() bool { return false })
-	prompt, err := builder.ACPPromptForContext(mcpsession.With(context.Background(), "thread-1"), root, string(visualize.SurfaceCanvas))
+	prompt, err := builder.previewACP(mcpsession.With(context.Background(), "thread-1"), root, string(visualize.SurfaceCanvas))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -304,7 +304,7 @@ func TestBuilderCanvasPromptNamesTheThreadsBoard(t *testing.T) {
 	if strings.Contains(prompt, "show_artifact") {
 		t.Fatal("a canvas thread has no transcript for inline artifacts")
 	}
-	if _, err := builder.ACPPromptForContext(context.Background(), root, string(visualize.SurfaceCanvas)); err == nil {
+	if _, err := builder.previewACP(context.Background(), root, string(visualize.SurfaceCanvas)); err == nil {
 		t.Fatal("a canvas prompt without a session id must fail rather than name a shared board")
 	}
 }
@@ -344,7 +344,7 @@ func TestBuilderWithInstructionsAndCloudPromptMode(t *testing.T) {
 		WithInstructions(store).
 		WithCloud(CloudScope{OrgID: "org-1", UserID: "user-42"})
 
-	prompt, err := builder.ACPPromptForContext(sessioncontext.WithSpaceID(context.Background(), "space-9"), "/workspace", string(visualize.SurfaceChat))
+	prompt, err := builder.previewACP(sessioncontext.WithSpaceID(context.Background(), "space-9"), "/workspace", string(visualize.SurfaceChat))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -368,7 +368,7 @@ func TestBuilderWithInstructionsAndCloudPromptMode(t *testing.T) {
 	}
 
 	botCtx := sessioncontext.WithSourceType(WithCloudScope(context.Background(), CloudScope{BotID: "bot-7"}), storage.SourceBot)
-	botPrompt, err := builder.ACPPromptForContext(botCtx, "/workspace", string(visualize.SurfaceChat))
+	botPrompt, err := builder.previewACP(botCtx, "/workspace", string(visualize.SurfaceChat))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -410,7 +410,7 @@ func TestBuilderLoadsLocalProjectSection(t *testing.T) {
 	}
 	builder := NewBuilder(root, "", "", nil).WithInstructions(store)
 
-	prompt, err := builder.ACPPromptForContext(sessioncontext.WithSpaceID(ctx, project.ID), "/work", string(visualize.SurfaceChat))
+	prompt, err := builder.previewACP(sessioncontext.WithSpaceID(ctx, project.ID), "/work", string(visualize.SurfaceChat))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -423,7 +423,7 @@ func TestBuilderLoadsLocalProjectSection(t *testing.T) {
 		"Project memory lives at "+filepath.Join(root, "projects", project.ID, "SHORT_TERM.md"),
 	)
 
-	gone, err := builder.ACPPromptForContext(sessioncontext.WithSpaceID(ctx, "prj_0123456789abcdef"), "/work", string(visualize.SurfaceChat))
+	gone, err := builder.previewACP(sessioncontext.WithSpaceID(ctx, "prj_0123456789abcdef"), "/work", string(visualize.SurfaceChat))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -5,25 +5,24 @@ import (
 	"testing"
 
 	"github.com/gluonfield/jaz/backend/internal/connections"
+	shared "github.com/gluonfield/jaz/protocol/prompt"
 )
 
-// A turn's date, time and directory close the prompt, so everything before
-// them stays byte-identical across turns and the provider's prompt cache holds.
-func TestTurnContextClosesThePrompt(t *testing.T) {
-	data := Data{Agents: "agents", Date: "June 16, 2026", Time: "12:34:56 BST", Timezone: "BST (UTC+01:00)", Weekday: "Tuesday", Human: "Tuesday, June 16, 2026 at 12:34:56 BST", Cwd: "/tmp/a", Skills: "skills-block"}
-	first, err := RenderThread(data)
-	if err != nil {
-		t.Fatal(err)
-	}
-	data.Date, data.Time, data.Weekday, data.Human, data.Cwd = "June 17, 2026", "08:00:00 BST", "Wednesday", "Wednesday, June 17, 2026 at 08:00:00 BST", "/tmp/b"
-	second, err := RenderThread(data)
-	if err != nil {
-		t.Fatal(err)
-	}
-	cut := strings.Index(first, "Date: June 16, 2026")
-	if cut < 0 || !strings.HasPrefix(second, first[:cut]) || !strings.Contains(second[cut:], "/tmp/b") {
-		t.Fatalf("the turn context changed the prompt before its end:\n%s\n---\n%s", first, second)
-	}
+func render(data Data, role shared.Role, surface shared.Surface) (string, error) {
+	sections, err := RenderContext(data)
+	return shared.Prefix(role, surface, shared.ACP) + "\n\n" + sections.Text(), err
+}
+
+func RenderThread(data Data) (string, error) {
+	return render(data, shared.Thread, shared.Chat)
+}
+
+func RenderConnections(accounts []connections.AgentConnection) (string, error) {
+	return renderPromptModule("connections", accounts)
+}
+
+func RenderMemory(data *MemoryData) (string, error) {
+	return renderPromptModule("memory", data)
 }
 
 func TestRenderNamesEverySurfaceExplicitly(t *testing.T) {
@@ -84,7 +83,6 @@ func TestRenderNamesEverySurfaceExplicitly(t *testing.T) {
 		"Telegram: personal (42)",
 		"`sources/chat/telegram/42/contacts.md` (memory_page)",
 		"`sources/chat/telegram/42/conversations/` (memory_prefix)",
-		"## Jaz threads",
 		"one of: `codex`, `claude`",
 		"## Browser tools",
 		"Jaz has an integrated browser exposed through the Jaztools `browser_*` tools.",
@@ -92,12 +90,6 @@ func TestRenderNamesEverySurfaceExplicitly(t *testing.T) {
 		"Do not locate or launch Chrome/Chromium binaries",
 		"unless the user explicitly requests it or an existing repository test requires it",
 		"check `browser_status` and report the blocker",
-		"## Artifacts, apps and documents",
-		"Show it with `show_artifact`",
-		"Publish it with `publish_app`",
-		"Always call `artifact_guide` before the first artifact",
-		"call `publish_app` with the same HTML or Markdown. It is saved at once",
-		"its card holds it until the user approves them",
 		"skills-block",
 		"## memory",
 		"broad context from the user's past behavior",
@@ -226,8 +218,7 @@ func TestRenderStandaloneModules(t *testing.T) {
 
 func TestRenderWidgetSurfaceNamesOnlyBoardWidgetTools(t *testing.T) {
 	data := testData("agents")
-	data.ArtifactSurface = "widget"
-	prompt, err := RenderThread(data)
+	prompt, err := render(data, shared.Thread, shared.Widget)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -291,7 +282,8 @@ func TestRenderCloudPromptModeUsesMCPInstructions(t *testing.T) {
 		t.Fatalf("cloud prompt must omit local Runtime paths and SOUL.md:\n%s", prompt)
 	}
 
-	botPrompt, err := RenderBot(BotData{Data: data, Instructions: "Bot cloud rules"})
+	data.BotInstructions = "Bot cloud rules"
+	botPrompt, err := render(data, shared.Bot, shared.Chat)
 	if err != nil {
 		t.Fatal(err)
 	}

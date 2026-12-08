@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -133,7 +134,7 @@ func (p *toolSearchProvider) Complete(ctx context.Context, req provider.Request)
 		})}, nil
 	case 2:
 		return provider.Response{Message: provider.AssistantMessage("", []provider.ToolCall{
-			provider.FunctionToolCall("mcp_1", "mcp_calendar_create_event", `{"title":"Lunch"}`),
+			provider.FunctionToolCall("mcp_1", toolCallToolName, `{"name":"mcp_calendar_create_event","arguments":{"title":"Lunch"}}`),
 		})}, nil
 	default:
 		return provider.Response{Message: provider.AssistantMessage("done", nil)}, nil
@@ -201,10 +202,10 @@ func TestAgentDefersMCPToolsBehindToolSearch(t *testing.T) {
 	}
 
 	secondTools := requestToolNames(fp.requests[1])
-	if !contains(secondTools, "mcp_calendar_create_event") {
-		t.Fatalf("second request tools = %v, want searched MCP tool", secondTools)
+	if !slices.Equal(firstTools, secondTools) {
+		t.Fatalf("second request tools = %v, want unchanged broker manifest", secondTools)
 	}
-	if len(result.ToolExecutions) != 2 || provider.ToolCallName(result.ToolExecutions[1].Call) != "mcp_calendar_create_event" {
+	if len(result.ToolExecutions) != 2 || provider.ToolCallName(result.ToolExecutions[1].Call) != toolCallToolName || strings.Contains(result.ToolExecutions[1].Result, `"error"`) {
 		t.Fatalf("unexpected tool executions: %#v", result.ToolExecutions)
 	}
 }
@@ -218,7 +219,7 @@ func (p *sameBatchSearchProvider) Complete(ctx context.Context, req provider.Req
 	if len(p.requests) == 1 {
 		return provider.Response{Message: provider.AssistantMessage("", []provider.ToolCall{
 			provider.FunctionToolCall("search_1", toolSearchToolName, `{"query":"calendar event","limit":1}`),
-			provider.FunctionToolCall("mcp_1", "mcp_calendar_create_event", `{"title":"Lunch"}`),
+			provider.FunctionToolCall("mcp_1", toolCallToolName, `{"name":"mcp_calendar_create_event","arguments":{"title":"Lunch"}}`),
 		})}, nil
 	}
 	return provider.Response{Message: provider.AssistantMessage("done", nil)}, nil
@@ -249,12 +250,12 @@ func TestToolSearchExposesMatchesOnNextModelCallOnly(t *testing.T) {
 	if len(result.ToolExecutions) != 2 {
 		t.Fatalf("tool executions = %d, want search and rejected mcp call", len(result.ToolExecutions))
 	}
-	if !strings.Contains(result.ToolExecutions[1].Result, "use tool_search first") {
+	if !strings.Contains(result.ToolExecutions[1].Result, "with tool_search before calling it") {
 		t.Fatalf("same-batch deferred tool was not rejected: %s", result.ToolExecutions[1].Result)
 	}
 	secondTools := requestToolNames(fp.requests[1])
-	if !contains(secondTools, "mcp_calendar_create_event") {
-		t.Fatalf("next request tools = %v, want searched MCP tool", secondTools)
+	if !slices.Equal(requestToolNames(fp.requests[0]), secondTools) {
+		t.Fatalf("next request tools = %v, want unchanged broker manifest", secondTools)
 	}
 }
 
@@ -350,49 +351,71 @@ func TestToolSearchStemsEnglishTerms(t *testing.T) {
 	}
 }
 
-func TestToolSearchRestoresExposedToolsFromHistory(t *testing.T) {
-	fp := &resumedToolSearchProvider{}
-	a := &Agent{
-		Provider: fp,
-		Tools: tools.NewRegistry(namedTool{
-			name:        "mcp_calendar_create_event",
-			description: "Create calendar events.",
-			parameters:  tools.ObjectSchema(map[string]any{"title": tools.StringSchema("Event title.")}, []string{"title"}),
-		}),
-		DeferTools: func(name string) bool { return strings.HasPrefix(name, "mcp_") },
-	}
-
-	_, err := a.Complete(context.Background(), provider.Request{
-		Messages: []provider.Message{
-			provider.UserMessage("find the calendar tool"),
-			provider.AssistantMessage("", []provider.ToolCall{
-				provider.FunctionToolCall("search_1", toolSearchToolName, `{"query":"calendar event","limit":1}`),
-			}),
-			provider.ToolMessage(`{"status":"completed","execution":"client","tools":[{"type":"function","name":"mcp_calendar_create_event","strict":false,"defer_loading":true}]}`, "search_1"),
-			provider.UserMessage("use the calendar tool"),
-		},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	firstTools := requestToolNames(fp.requests[0])
-	if !contains(firstTools, "mcp_calendar_create_event") {
-		t.Fatalf("restored request tools = %v, want prior searched MCP tool", firstTools)
-	}
-	if contains(firstTools, "mcp_unrelated_tool") {
-		t.Fatalf("restored unrelated tool: %v", firstTools)
+func TestToolSearchRestoresOnlyCurrentAuthorizedSpecs(t *testing.T) {
+	for _, name := range []string{"unchanged", "changed schema", "excluded", "rebound during turn"} {
+		t.Run(name, func(t *testing.T) {
+			fp := &resumedToolSearchProvider{}
+			calendar := namedTool{
+				name:        "mcp_calendar_create_event",
+				description: "Create calendar events.",
+				parameters:  tools.ObjectSchema(map[string]any{"title": tools.StringSchema("Event title.")}, []string{"title"}),
+			}
+			changed := calendar
+			changed.parameters = tools.ObjectSchema(map[string]any{"date": tools.StringSchema("Event date.")}, []string{"date"})
+			registry := tools.NewRegistry(calendar)
+			if name == "changed schema" {
+				registry.Add(changed)
+			}
+			if name == "rebound during turn" {
+				fp.beforeCall = func() { registry.Add(changed) }
+			}
+			a := &Agent{
+				Provider:   fp,
+				Tools:      registry,
+				DeferTools: func(name string) bool { return strings.HasPrefix(name, "mcp_") },
+			}
+			req := provider.Request{Messages: []provider.Message{
+				provider.UserMessage("find the calendar tool"),
+				provider.AssistantMessage("", []provider.ToolCall{
+					provider.FunctionToolCall("search_1", toolSearchToolName, `{"query":"calendar event","limit":1}`),
+				}),
+				provider.ToolMessage(`{"status":"completed","execution":"client","tools":[{"type":"function","name":"mcp_calendar_create_event","description":"Create calendar events.","strict":false,"defer_loading":true,"parameters":{"type":"object","properties":{"title":{"type":"string","description":"Event title."}},"required":["title"],"additionalProperties":false}}]}`, "search_1"),
+				provider.UserMessage("use the calendar tool"),
+			}}
+			if name == "excluded" {
+				req.Tools = []tools.Definition{}
+			}
+			result, err := a.Complete(t.Context(), req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			firstTools := requestToolNames(fp.requests[0])
+			if !contains(firstTools, toolCallToolName) || contains(firstTools, "mcp_calendar_create_event") {
+				t.Fatalf("restored request tools = %v", firstTools)
+			}
+			if len(result.ToolExecutions) != 1 {
+				t.Fatalf("tool executions = %#v", result.ToolExecutions)
+			}
+			if failed := strings.Contains(result.ToolExecutions[0].Result, `"error"`); failed != (name != "unchanged") {
+				t.Fatalf("execution = %s", result.ToolExecutions[0].Result)
+			}
+		})
 	}
 }
 
 type resumedToolSearchProvider struct {
-	requests []provider.Request
+	requests   []provider.Request
+	beforeCall func()
 }
 
 func (p *resumedToolSearchProvider) Complete(ctx context.Context, req provider.Request) (provider.Response, error) {
 	p.requests = append(p.requests, req)
 	if len(p.requests) == 1 {
+		if p.beforeCall != nil {
+			p.beforeCall()
+		}
 		return provider.Response{Message: provider.AssistantMessage("", []provider.ToolCall{
-			provider.FunctionToolCall("mcp_1", "mcp_calendar_create_event", `{"title":"Lunch"}`),
+			provider.FunctionToolCall("mcp_1", toolCallToolName, `{"name":"mcp_calendar_create_event","arguments":{"title":"Lunch"}}`),
 		})}, nil
 	}
 	return provider.Response{Message: provider.AssistantMessage("done", nil)}, nil

@@ -3,9 +3,7 @@ package acp
 import (
 	"context"
 	"fmt"
-	"strings"
 
-	"github.com/gluonfield/jaz/backend/internal/promptmodule"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
@@ -36,15 +34,6 @@ func watchedSourceType(sourceType string) bool {
 	return sourceType == "" || sourceType == storage.SourceBot
 }
 
-// rendersPromptOnLaunch reports whether the agent renders the prompt it is
-// given on every launch rather than the one recorded at the conversation's
-// start: a Claude bot's, since a bot keeps one conversation for good. Its
-// relaunch therefore rewrites its prompt cache; other threads keep native
-// caching.
-func rendersPromptOnLaunch(agent, mcpServerPolicy string) bool {
-	return CanonicalAgentName(agent) == AgentClaude && mcpServerPolicy == MCPServerPolicyBot
-}
-
 // fullMCPPolicy reports whether a policy gives a session every MCP server.
 func fullMCPPolicy(policy string) bool {
 	return policy == MCPServerPolicyAll || policy == MCPServerPolicyWidget || policy == MCPServerPolicyBot
@@ -69,14 +58,16 @@ func effectiveMCPServerPolicy(session storage.Session) string {
 	return mcpServerPolicyForSourceType(session.SourceType)
 }
 
-func (m *Manager) systemPrompt(ctx context.Context, cwd, artifactSurface, mcpServerPolicy string, modules promptmodule.Modules) (string, error) {
-	var prompt string
-	if !restrictedWorkerPolicy(mcpServerPolicy) && m.cfg.SystemPrompt != nil {
-		base, err := m.cfg.SystemPrompt.ACPPromptForContext(ctx, cwd, artifactSurface)
-		if err != nil {
-			return "", fmt.Errorf("build acp system prompt: %w", err)
-		}
-		prompt = base
+func (m *Manager) systemPrompt(ctx context.Context, artifactSurface, mcpServerPolicy string) (string, error) {
+	if restrictedWorkerPolicy(mcpServerPolicy) {
+		return "", nil
 	}
-	return strings.TrimSpace(promptWithModules(prompt, modules)), nil
+	if m.cfg.SystemPrompt == nil {
+		return "", nil
+	}
+	prefix, err := m.cfg.SystemPrompt.ACPPromptForContext(ctx, artifactSurface)
+	if err != nil {
+		return "", fmt.Errorf("build acp system prompt: %w", err)
+	}
+	return prefix, nil
 }

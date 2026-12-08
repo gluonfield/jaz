@@ -81,7 +81,7 @@ func (a *Agent) Complete(ctx context.Context, req provider.Request) (Result, err
 	var toolExecutions []ToolExecution
 	var usage provider.Usage
 
-	for turn := 0; turn < a.MaxTurns; turn++ {
+	for range a.turnLimit() {
 		requestMessages, err := requestMessagesWithMediaRefs(messages, mediaRefs)
 		if err != nil {
 			return Result{Messages: messages, ToolExecutions: toolExecutions, Usage: usage, MediaRefs: mediaRefs}, err
@@ -91,7 +91,7 @@ func (a *Agent) Complete(ctx context.Context, req provider.Request) (Result, err
 			Model:           req.Model,
 			ReasoningEffort: req.ReasoningEffort,
 			Messages:        requestMessages,
-			Tools:           toolExposure.definitions(),
+			Tools:           toolExposure.direct,
 		})
 		if err != nil {
 			return Result{Messages: messages, ToolExecutions: toolExecutions, MediaRefs: mediaRefs}, err
@@ -121,7 +121,7 @@ func (a *Agent) Complete(ctx context.Context, req provider.Request) (Result, err
 		}
 		toolExposure.commitSearchResults()
 	}
-	return Result{Messages: messages, ToolExecutions: toolExecutions, MediaRefs: mediaRefs}, fmt.Errorf("stopped after %d tool turns", a.MaxTurns)
+	return Result{Messages: messages, ToolExecutions: toolExecutions, MediaRefs: mediaRefs}, fmt.Errorf("stopped after %d tool turns", a.turnLimit())
 }
 
 func (a *Agent) Run(ctx context.Context, req provider.Request) <-chan StreamEvent {
@@ -149,7 +149,7 @@ func (a *Agent) run(ctx context.Context, req provider.Request, out chan<- Stream
 	var usage provider.Usage
 	reasoningByMessage := map[int]string{}
 
-	for turn := 0; turn < a.MaxTurns; turn++ {
+	for range a.turnLimit() {
 		requestMessages, err := requestMessagesWithMediaRefs(messages, mediaRefs)
 		if err != nil {
 			a.emit(out, StreamEvent{Type: StreamError, Error: err.Error(), Messages: messages, MediaRefs: mediaRefs})
@@ -160,7 +160,7 @@ func (a *Agent) run(ctx context.Context, req provider.Request, out chan<- Stream
 			Model:           req.Model,
 			ReasoningEffort: req.ReasoningEffort,
 			Messages:        requestMessages,
-			Tools:           toolExposure.definitions(),
+			Tools:           toolExposure.direct,
 		})
 		if err != nil {
 			a.emit(out, StreamEvent{Type: StreamError, Error: err.Error(), Messages: messages, MediaRefs: mediaRefs})
@@ -228,7 +228,7 @@ func (a *Agent) run(ctx context.Context, req provider.Request, out chan<- Stream
 		a.emit(out, snapshotEvent(messages, reasoningByMessage, mediaRefs))
 	}
 
-	errMsg := fmt.Sprintf("stopped after %d tool turns", a.MaxTurns)
+	errMsg := fmt.Sprintf("stopped after %d tool turns", a.turnLimit())
 	a.emit(out, StreamEvent{Type: StreamError, Error: errMsg, Messages: messages, MediaRefs: mediaRefs})
 }
 
@@ -261,15 +261,16 @@ func snapshotEvent(messages []provider.Message, reasoningByMessage map[int]strin
 	}
 }
 
+func (a *Agent) turnLimit() int {
+	if a.MaxTurns > 0 {
+		return a.MaxTurns
+	}
+	return DefaultMaxTurns
+}
+
 func (a *Agent) normalize(req provider.Request) (provider.Request, error) {
 	if a.Provider == nil {
 		return req, fmt.Errorf("provider is nil")
-	}
-	if a.Tools == nil {
-		a.Tools = tools.NewRegistry()
-	}
-	if a.MaxTurns <= 0 {
-		a.MaxTurns = DefaultMaxTurns
 	}
 	if req.Provider == "" {
 		req.Provider = a.ModelProvider
@@ -282,7 +283,7 @@ func (a *Agent) normalize(req provider.Request) (provider.Request, error) {
 	}
 	req.Messages = append([]provider.Message(nil), req.Messages...)
 	req.MediaRefs = media.CloneRefMap(req.MediaRefs)
-	if req.Tools == nil {
+	if req.Tools == nil && a.Tools != nil {
 		req.Tools = a.Tools.Definitions()
 	}
 	return req, nil
@@ -335,19 +336,38 @@ func mediaMessageForRefs(refs []media.Ref) (provider.Message, error) {
 
 func (a *Agent) executeTool(ctx context.Context, call provider.ToolCall, toolExposure *toolExposure) tools.Result {
 	name := provider.ToolCallName(call)
-	if toolExposure != nil && name == toolSearchToolName {
+	if toolExposure.broker && name == toolSearchToolName {
 		return toolExposure.executeSearch(call)
 	}
-	if toolExposure != nil && toolExposure.isDeferred(name) && !toolExposure.isExposed(name) {
-		return tools.Result{Content: marshalToolError(fmt.Sprintf("tool %q is deferred; use %s first", name, toolSearchToolName))}
+	inputs, err := toolCallInputs(call)
+	if err != nil {
+		return tools.Result{Content: marshalToolError(err.Error())}
+	}
+	if name == toolCallToolName {
+		name = tools.StringInput(inputs, "name")
+		if !toolExposure.isExposed(name) {
+			return tools.Result{Content: marshalToolError(fmt.Sprintf("discover %q with %s before calling it", name, toolSearchToolName))}
+		}
+		arguments, ok := inputs["arguments"].(map[string]any)
+		if !ok {
+			return tools.Result{Content: marshalToolError("arguments must be an object")}
+		}
+		inputs = arguments
+	} else if toolExposure.isDeferred(name) {
+		return tools.Result{Content: marshalToolError(fmt.Sprintf("call deferred tool %q through %s", name, toolCallToolName))}
+	}
+	if a.Tools == nil || !toolExposure.allows(name) {
+		return tools.Result{Content: marshalToolError(fmt.Sprintf("tool %q is unavailable for this turn", name))}
 	}
 	tool, ok := a.Tools.Get(name)
 	if !ok {
 		return tools.Result{Content: marshalToolError(fmt.Sprintf("unknown tool %q", name))}
 	}
-	inputs, err := toolCallInputs(call)
-	if err != nil {
-		return tools.Result{Content: marshalToolError(err.Error())}
+	if discovered, ok := toolExposure.deferredBy[name]; ok {
+		current, err := searchableToolSpec(tool.Definition())
+		if err != nil || !discovered.matches(current) {
+			return tools.Result{Content: marshalToolError(fmt.Sprintf("tool %q changed after discovery", name))}
+		}
 	}
 	result, err := tool.Execute(ctx, inputs)
 	if err != nil {

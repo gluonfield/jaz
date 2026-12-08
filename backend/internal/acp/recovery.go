@@ -3,6 +3,7 @@ package acp
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/gluonfield/jaz/backend/internal/storage"
@@ -29,7 +30,7 @@ func (m *Manager) ResumeInterruptedTurn(ctx context.Context, sessionID string) e
 		return fmt.Errorf("cannot resume interrupted turn: provider session id is missing")
 	}
 	req := SendRequest{Session: sessionID, Message: interruptedTurnContinuation, Completion: CompletionAsync}
-	opts := sendOptions{transcript: sendTranscriptHidden}
+	opts := sendOptions{transcript: sendTranscriptHidden, continuing: !unsent}
 	if session.Turn != nil {
 		compacting := session.Turn.ActiveOperation == ActiveOperationCompact
 		// A compaction is redone unless messages steered into it wait. Those
@@ -55,22 +56,43 @@ func (m *Manager) ResumeInterruptedTurn(ctx context.Context, sessionID string) e
 				opts.continuationOf = session.Turn.StartedAt
 			}
 		}
-		// What the agent never took in goes on: the turn's prompt, unless it
-		// was sent, and the messages steered into the turn.
-		var parts []string
-		switch {
-		case compacting:
-		case unsent:
-			parts = []string{session.Turn.Prompt.Message}
-			req.Attachments = session.Turn.Prompt.Attachments
-		default:
-			parts = []string{interruptedTurnContinuation}
+		queued := session.Turn.Steers
+		journaled := func(input storage.TurnPrompt) bool {
+			return input.Input != nil || input.ProviderBlocks != nil
 		}
-		for _, steer := range session.Turn.Steers {
-			parts = append(parts, steer.Message)
-			req.Attachments = append(req.Attachments, steer.Attachments...)
+		journaledSteers := slices.ContainsFunc(queued, journaled)
+		if unsent && (journaled(*session.Turn.Prompt) || journaledSteers) {
+			opts.frozenPrompt = session.Turn.Prompt
 		}
-		req.Message = strings.Join(parts, "\n\n")
+		if opts.frozenPrompt != nil || journaledSteers {
+			if compacting {
+				opts.frozenPrompt = &queued[0]
+				queued = queued[1:]
+			}
+			opts.frozenSteers = queued
+			opts.continuing = true
+		}
+		if opts.frozenPrompt != nil {
+			req.Message = opts.frozenPrompt.Message
+			req.Attachments = opts.frozenPrompt.Attachments
+		} else if len(opts.frozenSteers) == 0 {
+			// Turns stored before the input journal used one continuation for
+			// the original displayed text and any untaken steers.
+			var parts []string
+			switch {
+			case compacting:
+			case unsent:
+				parts = []string{session.Turn.Prompt.Message}
+				req.Attachments = session.Turn.Prompt.Attachments
+			default:
+				parts = []string{interruptedTurnContinuation}
+			}
+			for _, steer := range queued {
+				parts = append(parts, steer.Message)
+				req.Attachments = append(req.Attachments, steer.Attachments...)
+			}
+			req.Message = strings.Join(parts, "\n\n")
+		}
 	}
 	_, err = m.send(ctx, req, opts)
 	return err

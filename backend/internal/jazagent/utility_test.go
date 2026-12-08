@@ -8,9 +8,10 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/agent"
 	"github.com/gluonfield/jaz/backend/internal/provider"
 	"github.com/gluonfield/jaz/backend/internal/storage"
-	jsonstore "github.com/gluonfield/jaz/backend/internal/storage/json"
+	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
 	"github.com/gluonfield/jaz/backend/internal/tools"
 	"github.com/gluonfield/jaz/backend/internal/visualize"
+	"github.com/gluonfield/jaz/protocol/prompt"
 )
 
 type utilityProvider struct {
@@ -44,12 +45,16 @@ func (utilityTool) Execute(context.Context, map[string]any) (tools.Result, error
 
 type staticPrompt string
 
-func (p staticPrompt) SystemPromptForContext(context.Context, string, visualize.Surface) (string, error) {
+func (p staticPrompt) SystemPromptForContext(context.Context, visualize.Surface) (string, error) {
 	return string(p), nil
 }
 
-func TestBuildRequestAddsSystemPromptExtensionWithoutChangingUserMessage(t *testing.T) {
-	store, err := jsonstore.New(t.TempDir())
+func (p staticPrompt) TurnContext(context.Context, string, string) (prompt.Sections, error) {
+	return nil, nil
+}
+
+func TestBuildRequestJournalsRuntimeContextWithoutChangingDisplayMessage(t *testing.T) {
+	store, err := sqlitestore.New(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,18 +66,17 @@ func TestBuildRequestAddsSystemPromptExtensionWithoutChangingUserMessage(t *test
 	}
 
 	turn, err := BuildRequest(context.Background(), store, staticPrompt("base prompt"), Request{
-		Session:                session,
-		Message:                "news In AI",
-		AppendUser:             true,
-		SystemPromptExtensions: []string{"run context"},
+		Session: session,
+		Message: "news In AI",
+		Context: prompt.Sections{{Kind: prompt.Routine, Text: "run context"}},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := provider.MessageContent(turn.Messages[0]); got != "base prompt\n\nrun context" {
+	if got := provider.MessageContent(turn.Messages[0]); got != "base prompt" {
 		t.Fatalf("system prompt = %q", got)
 	}
-	if got := provider.MessageContent(turn.Messages[len(turn.Messages)-1]); got != "news In AI" {
+	if got := provider.MessageContent(turn.Messages[len(turn.Messages)-1]); got != "run context\n\nnews In AI" {
 		t.Fatalf("user prompt = %q", got)
 	}
 	stored, err := store.LoadMessages(session.ID)
@@ -128,7 +132,7 @@ func TestRunUtilityDoesNotUseTranscriptStoreOrTools(t *testing.T) {
 	if len(req.Tools) != 0 {
 		t.Fatalf("tools = %#v, want no utility tools", req.Tools)
 	}
-	if len(req.Messages) != 1 || provider.MessageContent(req.Messages[0]) != "name this thread" {
+	if len(req.Messages) != 2 || provider.MessageContent(req.Messages[1]) != "name this thread" {
 		t.Fatalf("messages = %#v", req.Messages)
 	}
 }

@@ -354,6 +354,7 @@ func TestManagerInputPreservesRunningPlanModeTurnAndInterruptReplacesIt(t *testi
 	if _, err := jaz.manager.Steer(jaz.ctx, directSteerReq); err != nil {
 		t.Fatalf("first direct steer failed: %v", err)
 	}
+	jaz.idle(thread.ID)
 	if _, err := jaz.manager.Steer(jaz.ctx, directSteerReq); err != nil {
 		t.Fatalf("retried direct steer failed: %v", err)
 	}

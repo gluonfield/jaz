@@ -12,6 +12,7 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/mcpsession"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	"github.com/gluonfield/jaz/backend/internal/storage/sqlite"
+	"github.com/gluonfield/jaz/protocol/prompt"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -106,17 +107,18 @@ func TestARoutineWorkerDoesNotInheritItsBotsCoordinationPolicy(t *testing.T) {
 	if err := store.SaveBot(storage.BotRecord{ThreadID: bot.ID, Kind: KindBot, Prompt: "Sign every report as Gimli."}); err != nil {
 		t.Fatal(err)
 	}
-	routines := loops.NewService(store, nil, log.New(nil), loops.WithPromptExtras(RoutineInstructions(store)))
+	routines := loops.NewService(store, nil, log.New(nil))
+	builder := loops.RuntimePromptBuilder{Repo: store, Extras: []func(loops.Loop, loops.Run) prompt.Section{RoutineInstructions(store)}}
 	for _, owner := range []string{bot.ID, ""} {
 		loop, err := routines.Create(loops.CreateLoop{Prompt: "write the report", BotID: owner, Schedule: loops.Schedule{Kind: loops.ScheduleCron, Expr: "0 9 * * *", Timezone: "UTC"}})
 		if err != nil {
 			t.Fatal(err)
 		}
-		modules, err := routines.RuntimePromptBuilder().For(loop, loops.Run{ID: "run"}, time.Now())
+		modules, err := builder.For(loop, loops.Run{ID: "run"}, time.Now())
 		if err != nil {
 			t.Fatal(err)
 		}
-		prompt := strings.Join(modules, "\n")
+		prompt := modules.Text()
 		if strings.Contains(prompt, "Sign every report as Gimli.") {
 			t.Fatalf("routine worker inherited its bot's role: %q", prompt)
 		}

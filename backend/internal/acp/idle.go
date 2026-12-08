@@ -10,10 +10,7 @@ import (
 // stopped. The sweep runs every Thread/10, so Thread must not exceed Bot.
 type IdleTimeouts struct {
 	Thread time.Duration
-	// Bot applies to Claude bots, whose relaunch renders their changing prompt
-	// and so rewrites their whole prompt cache. It outlasts Claude Code's
-	// one-hour subscription cache, which a bot idle this long has lost anyway.
-	Bot time.Duration
+	Bot    time.Duration
 }
 
 // DefaultIdleTimeouts: resuming takes a few seconds and keeps a thread's
@@ -21,7 +18,7 @@ type IdleTimeouts struct {
 var DefaultIdleTimeouts = IdleTimeouts{Thread: 10 * time.Minute, Bot: time.Hour}
 
 func (t IdleTimeouts) of(job *jobState, process *agentProcess) time.Duration {
-	if rendersPromptOnLaunch(job.ACPAgent, process.mcpPolicy) {
+	if CanonicalAgentName(job.ACPAgent) == AgentClaude && process.mcpPolicy == MCPServerPolicyBot {
 		return t.Bot
 	}
 	return t.Thread

@@ -10,6 +10,7 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/provider"
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/protocol/prompt"
 )
 
 func TestLoadTranscriptPageAdvancesMessageAndEventWindowsTogether(t *testing.T) {
@@ -489,6 +490,32 @@ func TestLoadTranscriptPageUsesByteBudget(t *testing.T) {
 	}
 	if total > storage.MaxTranscriptEventBytes || len(page.Events) != storage.MaxTranscriptEventBytes/eventBytes {
 		t.Fatalf("page = %d events, %d bytes", len(page.Events), total)
+	}
+}
+
+func TestProviderJournalDoesNotConsumeTranscriptMessageBudget(t *testing.T) {
+	store, err := New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	session, err := store.CreateSession(storage.CreateSession{Slug: "journal-budget"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	input := prompt.Freeze(nil, strings.Repeat("x", storage.MaxTranscriptMessageBytes+1))
+	_, _, _, err = store.AdmitProviderInput(session.ID, storage.Message{
+		Role: "user", FromUser: true, Content: "visible message", ProviderInput: &input,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	page, err := store.LoadTranscriptPage(t.Context(), session.ID, storage.TranscriptPageRequest{Turns: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Messages) != 1 || page.Messages[0].Content != "visible message" {
+		t.Fatalf("visible transcript has %d messages", len(page.Messages))
 	}
 }
 

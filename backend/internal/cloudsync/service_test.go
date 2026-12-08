@@ -183,9 +183,10 @@ func TestCloudSyncConnectMirrorAndInstructions(t *testing.T) {
 	builder := coordinator.NewBuilder(root, root, root, func() bool { return true }).
 		WithInstructions(instStore).
 		WithCloudScopeProvider(svc.CloudScope)
-	prompt, err := builder.ACPPrompt(root)
+	sections, err := builder.TurnContext(ctx, root, "chat")
+	prompt := sections.Text()
 	if err != nil {
-		t.Fatalf("ACPPrompt: %v", err)
+		t.Fatalf("TurnContext: %v", err)
 	}
 	for _, want := range []string{
 		"Org standing rule: prefer Go.",
@@ -201,16 +202,16 @@ func TestCloudSyncConnectMirrorAndInstructions(t *testing.T) {
 	if strings.Contains(prompt, "SOUL") {
 		t.Fatalf("prompt must not mention deleted SOUL:\n%s", prompt)
 	}
-	projectPrompt, err := builder.ACPPromptForContext(sessioncontext.WithSpaceID(sessioncontext.WithWorkspaceID(ctx, st.ActiveWorkspaceID), "sp_1"), root, "chat")
+	projectSections, err := builder.TurnContext(sessioncontext.WithSpaceID(sessioncontext.WithWorkspaceID(ctx, st.ActiveWorkspaceID), "sp_1"), root, "chat")
 	if err != nil {
-		t.Fatalf("project ACPPrompt: %v", err)
+		t.Fatalf("project TurnContext: %v", err)
 	}
 	for _, want := range []string{
 		"### Project instructions\n\nSpace rule: review PRs.",
 		"### Project memory\n\nProject memory: bid due Friday.",
 	} {
-		if !strings.Contains(projectPrompt, want) {
-			t.Fatalf("expected project prompt to contain %q; prompt:\n%s", want, projectPrompt)
+		if !strings.Contains(projectSections.Text(), want) {
+			t.Fatalf("expected project prompt to contain %q; prompt:\n%s", want, projectSections.Text())
 		}
 	}
 

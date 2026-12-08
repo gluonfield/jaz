@@ -4,7 +4,10 @@ package jazplatform
 import (
 	"bytes"
 	"embed"
+	"path/filepath"
 	"strings"
+
+	"github.com/gluonfield/jaz/protocol/prompt"
 	"text/template"
 
 	"github.com/gluonfield/jaz/backend/internal/connections"
@@ -66,66 +69,58 @@ type Data struct {
 	Device          string
 	RuntimePaths    RuntimePaths
 	BrowserEnabled  bool
-	ArtifactSurface string
+	BotInstructions string
 	CanvasDir       string
+	CanvasFile      string
 	Memory          *MemoryData
 	Connections     []connections.AgentConnection
 	Skills          string
 }
 
-type BotData struct {
-	Data
-	Instructions string
-}
-
-func RenderThread(data Data) (string, error) {
-	return renderTemplate("thread.tmpl", data.normalized())
-}
-
-func RenderBot(data BotData) (string, error) {
-	data.Data = data.Data.normalized()
-	return renderTemplate("bot.tmpl", data)
-}
-
-func RenderBotPolicy() (string, error) {
-	return renderPromptModule("bot_policy", nil)
-}
-
-func (data Data) normalized() Data {
-	data.Device = deviceLabel(data.Device)
-	data.ArtifactSurface = strings.TrimSpace(data.ArtifactSurface)
-	if data.ArtifactSurface != "widget" && data.ArtifactSurface != "canvas" {
-		data.ArtifactSurface = "chat"
+func RenderContext(data Data) (prompt.Sections, error) {
+	if data.Device == "mobile" {
+		data.Device = "Mobile"
+	} else {
+		data.Device = "Desktop"
 	}
-	return data
+	if data.CanvasDir != "" {
+		data.CanvasFile = filepath.Join(data.CanvasDir, "canvas.json")
+	}
+	var sections prompt.Sections
+	for _, section := range []struct {
+		kind prompt.Kind
+		name string
+		data any
+	}{
+		{prompt.Instructions, "instructions", data},
+		{prompt.Project, "project", data},
+		{prompt.Identity, "bot", data},
+		{prompt.Connections, "connections", data.Connections},
+		{prompt.Capabilities, "agents", data},
+		{prompt.Capabilities, "browser", data},
+		{prompt.Skills, "", data.Skills},
+		{prompt.Memory, "memory", data.Memory},
+		{prompt.Environment, "environment", data},
+	} {
+		if section.name == "" {
+			sections.Add(section.kind, data.Skills)
+			continue
+		}
+		text, err := renderPromptModule(section.name, section.data)
+		if err != nil {
+			return nil, err
+		}
+		sections.Add(section.kind, text)
+	}
+	return sections, nil
 }
 
 func RenderCanvas(dir string) (string, error) {
-	return renderPromptModule("canvas_format", Data{CanvasDir: dir})
-}
-
-func RenderConnections(connections []connections.AgentConnection) (string, error) {
-	return renderPromptModule("connections", connections)
-}
-
-func RenderMemory(memory *MemoryData) (string, error) {
-	return renderPromptModule("memory", memory)
+	return "Canvas directory: " + dir + "\nCanvas file: " + filepath.Join(dir, "canvas.json") + "\n\n" + prompt.CanvasGuide(), nil
 }
 
 func renderPromptModule(name string, data any) (string, error) {
-	out, err := renderTemplate(name, data)
-	return strings.TrimSpace(out), err
-}
-
-func renderTemplate(name string, data any) (string, error) {
 	var out bytes.Buffer
 	err := tmpl.ExecuteTemplate(&out, name, data)
-	return out.String(), err
-}
-
-func deviceLabel(device string) string {
-	if device == "mobile" {
-		return "Mobile"
-	}
-	return "Desktop"
+	return strings.TrimSpace(out.String()), err
 }

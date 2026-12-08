@@ -156,7 +156,7 @@ func TestReserveSteerDoesNotJoinTheTurnWhenItCannotPersist(t *testing.T) {
 	manager.promptSent(job)
 
 	before := *job.turn
-	_, err = manager.reserveSteer(job, SteerRequest{Session: session.ID, Message: "keep me", GoalRequested: true}, nil, "keep me")
+	_, err = manager.reserveSteer(job, SteerRequest{Session: session.ID, Message: "keep me", GoalRequested: true}, nil, &storage.TurnPrompt{Message: "keep me"})
 	if err == nil || !strings.Contains(err.Error(), "reserve steering: message persistence failed") {
 		t.Fatalf("reserve steer error = %v", err)
 	}
@@ -190,11 +190,11 @@ func TestReserveSteerRefusesUntilTheRetryContinuationIsSent(t *testing.T) {
 	job.turn.endRetryWait()
 	job.mu.Unlock()
 
-	if _, err := manager.reserveSteer(job, SteerRequest{Session: session.ID, Message: "and the hotel"}, nil, "and the hotel"); !errors.Is(err, errPromptPending) {
+	if _, err := manager.reserveSteer(job, SteerRequest{Session: session.ID, Message: "and the hotel"}, nil, &storage.TurnPrompt{Message: "and the hotel"}); !errors.Is(err, errPromptPending) {
 		t.Fatalf("steer before the continuation was sent = %v, want it refused", err)
 	}
 	manager.promptSent(job)
-	if _, err := manager.reserveSteer(job, SteerRequest{Session: session.ID, Message: "and the hotel"}, nil, "and the hotel"); err != nil {
+	if _, err := manager.reserveSteer(job, SteerRequest{Session: session.ID, Message: "and the hotel"}, nil, &storage.TurnPrompt{Message: "and the hotel"}); err != nil {
 		t.Fatalf("steer after the continuation was sent = %v", err)
 	}
 }

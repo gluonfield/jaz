@@ -72,7 +72,9 @@ func TestNativePluginOwnershipAcrossNewAndRestore(t *testing.T) {
 				return newFakeNamedAgentManagerWithOptions(t, store, root, target.agent, map[string]string{"JAZ_FAKE_ACP_RESUME": "1", "JAZ_FAKE_ACP_REQUEST_LOG": requests}, "", "", func(cfg *acp.Config) {
 					cfg.ClaudePlugins = installed.ClaudePlugins
 					cfg.Workspace = workspace
-					cfg.SystemPrompt = coordinator.NewBuilder(root, workspace, "", nil)
+					builder := coordinator.NewBuilder(root, workspace, "", nil)
+					cfg.SystemPrompt = builder
+					cfg.TurnContext = builder.TurnContext
 					if target.managed {
 						agent := cfg.Agents[target.agent]
 						agent.ManagedAdapter = acp.AgentClaude
@@ -98,6 +100,19 @@ func TestNativePluginOwnershipAcrossNewAndRestore(t *testing.T) {
 			sendAndWait(t, ctx, second, job.SessionID, "restored")
 			seen := map[string]int{}
 			for _, request := range readFakeACPRequests(t, requests) {
+				if request.Method == "session/prompt" {
+					input := acpRequestText(t, request)
+					if strings.Contains(input, "<name>alpha:native</name>") == target.managed || !strings.Contains(input, "<name>alpha:query</name>") || !strings.Contains(input, filepath.Join(workspace, ".agents", "skills", "query", "SKILL.md")) || !strings.Contains(input, "<name>beta:only</name>") || !strings.Contains(input, "<name>plain</name>") {
+						t.Fatalf("incorrect skill ownership in %s: %s", request.Method, input)
+					}
+					for _, name := range []string{"broken-json", "broken-name", "broken-file"} {
+						if !strings.Contains(input, "<name>"+name+":query</name>") || !strings.Contains(input, filepath.Join(root, "plugins", name, "skills", "query", "SKILL.md")) {
+							t.Fatalf("%s lost the skipped plugin's original skill: %s", request.Method, name)
+						}
+					}
+					seen[request.Method]++
+					continue
+				}
 				if request.Method != "session/new" && request.Method != "session/resume" {
 					continue
 				}
@@ -118,13 +133,8 @@ func TestNativePluginOwnershipAcrossNewAndRestore(t *testing.T) {
 				if target.agent == acp.AgentClaude {
 					prompt, _ = params.Meta.SystemPrompt.(map[string]any)["append"].(string)
 				}
-				if strings.Contains(prompt, "<name>alpha:native</name>") == target.managed || !strings.Contains(prompt, "<name>alpha:query</name>") || !strings.Contains(prompt, filepath.Join(workspace, ".agents", "skills", "query", "SKILL.md")) || !strings.Contains(prompt, "<name>beta:only</name>") || !strings.Contains(prompt, "<name>plain</name>") {
-					t.Fatalf("incorrect skill ownership in %s: %s", request.Method, prompt)
-				}
-				for _, name := range []string{"broken-json", "broken-name", "broken-file"} {
-					if !strings.Contains(prompt, "<name>"+name+":query</name>") || !strings.Contains(prompt, filepath.Join(root, "plugins", name, "skills", "query", "SKILL.md")) {
-						t.Fatalf("%s lost the skipped plugin's original skill: %s", request.Method, name)
-					}
+				if strings.Contains(prompt, "<available_skills>") {
+					t.Fatalf("skill catalogue entered the prefix for %s", request.Method)
 				}
 
 				native := params.Meta.ClaudeCode.Options.Plugins
@@ -143,7 +153,7 @@ func TestNativePluginOwnershipAcrossNewAndRestore(t *testing.T) {
 				}
 				seen[request.Method]++
 			}
-			if seen["session/new"] != 1 || seen["session/resume"] != 1 {
+			if seen["session/new"] != 1 || seen["session/resume"] != 1 || seen["session/prompt"] != 2 {
 				t.Fatalf("new/restore requests = %+v", seen)
 			}
 			catalog, err := skills.LoadForWorkspace(root, workspace)
@@ -212,9 +222,11 @@ func TestDisabledPluginExcludedFromNativeAndCatalogueFallback(t *testing.T) {
 	manager := newFakeNamedAgentManagerWithOptions(t, store, root, acp.AgentClaude, map[string]string{"JAZ_FAKE_ACP_REQUEST_LOG": requests}, "", "", func(cfg *acp.Config) {
 		cfg.ClaudePlugins = installed.ClaudePlugins
 		cfg.Workspace = workspace
-		cfg.SystemPrompt = coordinator.NewBuilder(root, workspace, "", nil).WithPluginFilter(func(id string) bool {
+		builder := coordinator.NewBuilder(root, workspace, "", nil).WithPluginFilter(func(id string) bool {
 			return installed.IsEnabled(context.Background(), id)
 		})
+		cfg.SystemPrompt = builder
+		cfg.TurnContext = builder.TurnContext
 		agent := cfg.Agents[acp.AgentClaude]
 		agent.ManagedAdapter = acp.AgentClaude
 		agent.Command = ""
@@ -234,6 +246,17 @@ func TestDisabledPluginExcludedFromNativeAndCatalogueFallback(t *testing.T) {
 
 	seenNew := 0
 	for _, request := range readFakeACPRequests(t, requests) {
+		if request.Method == "session/prompt" {
+			input := acpRequestText(t, request)
+			if !strings.Contains(input, "<name>enabled-broken:query</name>") || !strings.Contains(input, filepath.Join(root, "plugins", "enabled-broken", "skills", "query", "SKILL.md")) {
+				t.Fatalf("enabled fallback plugin missing original skill path in catalogue: %s", input)
+			}
+			if strings.Contains(input, "disabled-broken:query") || strings.Contains(input, "disabled-native:native") {
+				t.Fatalf("explicitly disabled plugin leaked into catalogue: %s", input)
+			}
+
+			continue
+		}
 		if request.Method != "session/new" {
 			continue
 		}
@@ -252,11 +275,8 @@ func TestDisabledPluginExcludedFromNativeAndCatalogueFallback(t *testing.T) {
 			t.Fatal(err)
 		}
 		prompt, _ := params.Meta.SystemPrompt["append"].(string)
-		if !strings.Contains(prompt, "<name>enabled-broken:query</name>") || !strings.Contains(prompt, filepath.Join(root, "plugins", "enabled-broken", "skills", "query", "SKILL.md")) {
-			t.Fatalf("enabled fallback plugin missing original skill path in catalogue: %s", prompt)
-		}
-		if strings.Contains(prompt, "disabled-broken:query") || strings.Contains(prompt, "disabled-native:native") {
-			t.Fatalf("explicitly disabled plugin leaked into catalogue: %s", prompt)
+		if strings.Contains(prompt, "<available_skills>") {
+			t.Fatal("skill catalogue entered the static prefix")
 		}
 		if len(params.Meta.ClaudeCode.Options.Plugins) != 0 {
 			t.Fatalf("disabled or broken plugins passed to native Claude options: %+v", params.Meta.ClaudeCode.Options.Plugins)

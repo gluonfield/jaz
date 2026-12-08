@@ -350,7 +350,6 @@ func startServer(
 	loopService := loops.NewService(store, loopRunner, logger,
 		loops.WithMemoryPaths(loopMemoryPaths),
 		// Board assignment is what gives a loop its board app: no boards, no section.
-		loops.WithPromptExtras(bots.RoutineInstructions(store), boardService.LoopPromptExtra),
 		loops.WithArtifactSurface(boardService.LoopArtifactSurface),
 		loops.WithRunCheck(boardService.RequireRunPublished),
 		loops.WithModelCheck(loopRunner.CheckModel),

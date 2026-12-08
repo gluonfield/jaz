@@ -3,30 +3,32 @@ package jazagent
 import (
 	"context"
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/charmbracelet/log"
 	"github.com/gluonfield/jaz/backend/internal/agent"
 	"github.com/gluonfield/jaz/backend/internal/boards"
 	"github.com/gluonfield/jaz/backend/internal/filepathx"
+	"github.com/gluonfield/jaz/backend/internal/mcpsession"
 	"github.com/gluonfield/jaz/backend/internal/media"
-	"github.com/gluonfield/jaz/backend/internal/promptmodule"
 	"github.com/gluonfield/jaz/backend/internal/provider"
 	"github.com/gluonfield/jaz/backend/internal/sessioncontext"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	"github.com/gluonfield/jaz/backend/internal/tools"
 	"github.com/gluonfield/jaz/backend/internal/visualize"
+	"github.com/gluonfield/jaz/protocol/prompt"
 )
 
 const VoiceModeNote = "Voice mode: the user spoke this message aloud and your final reply will be read out by text-to-speech. Keep the final response to a few short conversational sentences of plain prose — no markdown, lists, headings, or code blocks. Using tools is fine."
 
 type Store interface {
-	storage.MessageStore
+	AdmitProviderInput(string, storage.Message) (int64, []provider.Message, map[string][]media.Ref, error)
+	SaveProviderTail(string, int64, int64, []provider.Message, map[int]string, map[string][]media.Ref) (int64, error)
 }
 
 type PromptSource interface {
-	SystemPromptForContext(context.Context, string, visualize.Surface) (string, error)
+	SystemPromptForContext(context.Context, visualize.Surface) (string, error)
+	TurnContext(context.Context, string, string) (prompt.Sections, error)
 }
 
 type Runner struct {
@@ -37,14 +39,21 @@ type Runner struct {
 }
 
 type Request struct {
-	Session                storage.Session
-	Message                string
-	Attachments            []storage.Attachment
-	VoiceMode              bool
-	AppendUser             bool
-	FromUser               bool
-	ArtifactSurface        string
-	SystemPromptExtensions promptmodule.Modules
+	Session         storage.Session
+	Message         string
+	Attachments     []storage.Attachment
+	VoiceMode       bool
+	FromUser        bool
+	ArtifactSurface string
+	Context         prompt.Sections
+	Completion      bool
+}
+
+func (req Request) surface() string {
+	if req.ArtifactSurface == "" && req.Session.RuntimeRef != nil {
+		return req.Session.RuntimeRef.ArtifactSurface
+	}
+	return req.ArtifactSurface
 }
 
 type UtilityRequest struct {
@@ -53,20 +62,21 @@ type UtilityRequest struct {
 }
 
 type TurnRequest struct {
-	Messages         []provider.Message
-	MediaRefs        map[string][]media.Ref
-	Transient        []string
-	userMessageIndex int
-	displayUser      provider.Message
+	Messages  []provider.Message
+	MediaRefs map[string][]media.Ref
+	inputSeq  int64
+	lastSeq   int64
 }
 
-func (r TurnRequest) StorageSnapshot(messages []provider.Message) []provider.Message {
-	if r.userMessageIndex < 0 || r.userMessageIndex >= len(messages) {
-		return messages
+func (turn TurnRequest) ProviderRequest(session storage.Session, definitions []tools.Definition) provider.Request {
+	return provider.Request{
+		Provider:        session.ModelProvider,
+		Model:           session.Model,
+		ReasoningEffort: session.ReasoningEffort,
+		Messages:        turn.Messages,
+		MediaRefs:       turn.MediaRefs,
+		Tools:           definitions,
 	}
-	out := append([]provider.Message(nil), messages...)
-	out[r.userMessageIndex] = r.displayUser
-	return out
 }
 
 func (r *Runner) Run(ctx context.Context, req Request) <-chan agent.StreamEvent {
@@ -103,16 +113,9 @@ func (r *Runner) run(ctx context.Context, req Request, out chan<- agent.StreamEv
 	if req.Session.RuntimeRef != nil && strings.TrimSpace(req.Session.RuntimeRef.Cwd) != "" {
 		runCtx = sessioncontext.WithCWD(runCtx, req.Session.RuntimeRef.Cwd)
 	}
-	for event := range r.Agent.Run(runCtx, provider.Request{
-		Provider:        req.Session.ModelProvider,
-		Model:           req.Session.Model,
-		ReasoningEffort: req.Session.ReasoningEffort,
-		Messages:        turn.Messages,
-		MediaRefs:       turn.MediaRefs,
-		Tools:           r.toolDefinitions(req.ArtifactSurface),
-	}) {
+	for event := range r.Agent.Run(runCtx, turn.ProviderRequest(req.Session, r.toolDefinitions(req.surface()))) {
 		if len(event.Messages) > 0 {
-			if err := SaveSnapshot(r.Store, req.Session.ID, turn, event); err != nil {
+			if err := SaveSnapshot(r.Store, req.Session.ID, &turn, event); err != nil {
 				if r.Log != nil {
 					r.Log.Error("saving jaz agent turn messages failed", "session", req.Session.ID, "error", err)
 				}
@@ -135,11 +138,13 @@ func (r *Runner) runUtility(ctx context.Context, req UtilityRequest, out chan<- 
 	if req.Session.RuntimeRef != nil && strings.TrimSpace(req.Session.RuntimeRef.Cwd) != "" {
 		runCtx = sessioncontext.WithCWD(runCtx, req.Session.RuntimeRef.Cwd)
 	}
-	for event := range r.Agent.Run(runCtx, provider.Request{
+	utility := *r.Agent
+	utility.DeferTools = nil
+	for event := range utility.Run(runCtx, provider.Request{
 		Provider:        req.Session.ModelProvider,
 		Model:           req.Session.Model,
 		ReasoningEffort: req.Session.ReasoningEffort,
-		Messages:        []provider.Message{provider.UserMessage(req.Message)},
+		Messages:        []provider.Message{provider.SystemMessage(prompt.Prefix(prompt.Thread, prompt.Chat, prompt.Utility)), provider.UserMessage(req.Message)},
 		Tools:           []tools.Definition{},
 	}) {
 		emit(out, event)
@@ -183,119 +188,85 @@ func BuildRequest(ctx context.Context, store Store, prompts PromptSource, req Re
 	if store == nil {
 		return TurnRequest{}, fmt.Errorf("message store is not configured")
 	}
-	messages, err := store.LoadMessages(req.Session.ID)
-	if err != nil {
-		return TurnRequest{}, err
+	session := req.Session
+	ctx = mcpsession.With(ctx, session.ID)
+	ctx = sessioncontext.WithSourceType(ctx, session.SourceType)
+	ctx = sessioncontext.WithWorkspaceID(ctx, session.WorkspaceID)
+	ctx = sessioncontext.WithSpaceID(ctx, session.SpaceID)
+	workspace := ""
+	surface := req.surface()
+	if session.RuntimeRef != nil {
+		workspace = session.RuntimeRef.Cwd
 	}
-	mediaRefs, err := MediaRefs(store, req.Session.ID)
-	if err != nil {
-		return TurnRequest{}, err
-	}
-	for len(messages) > 0 && messages[0].OfSystem != nil {
-		messages = messages[1:]
-	}
-	displayUser := provider.UserMessage(req.Message)
-	if !req.AppendUser {
-		var ok bool
-		messages, displayUser, ok = pullLastStoredUser(messages, req.Message)
-		if !ok {
-			displayUser = provider.UserMessage(req.Message)
-		}
-	}
-	transient := make([]string, 0, 2)
-	var prompt string
+	prefix := prompt.Prefix(prompt.Thread, prompt.Surface(surface), prompt.Direct)
+	var sections prompt.Sections
 	if prompts != nil {
-		workspace := ""
-		if req.Session.RuntimeRef != nil && strings.TrimSpace(req.Session.RuntimeRef.Cwd) != "" {
-			workspace = req.Session.RuntimeRef.Cwd
-		}
-		ctx = sessioncontext.WithSourceType(ctx, req.Session.SourceType)
-		base, err := prompts.SystemPromptForContext(ctx, workspace, visualize.NormalizeSurface(req.ArtifactSurface))
+		var err error
+		prefix, err = prompts.SystemPromptForContext(ctx, visualize.NormalizeSurface(surface))
 		if err != nil {
-			return TurnRequest{}, fmt.Errorf("build system prompt: %w", err)
+			return TurnRequest{}, err
 		}
-		prompt = base
-	}
-	prompt = promptmodule.New(prompt).Append(req.SystemPromptExtensions...).Text()
-	if prompt := strings.TrimSpace(prompt); prompt != "" {
-		messages = append([]provider.Message{provider.SystemMessage(prompt)}, messages...)
-		transient = append(transient, prompt)
-	}
-	if req.VoiceMode {
-		messages = append(messages, provider.SystemMessage(VoiceModeNote))
-		transient = append(transient, VoiceModeNote)
-	}
-	userMessageIndex := len(messages)
-	userPrompt := MessageWithAttachmentLinks(req.Message, req.Attachments)
-	messages = append(messages, provider.UserMessage(userPrompt))
-	if req.AppendUser {
-		if err := storage.AppendUserMessage(store, req.Session.ID, req.Message, nil, req.Attachments, req.FromUser); err != nil {
+		sections, err = prompts.TurnContext(ctx, workspace, surface)
+		if err != nil {
 			return TurnRequest{}, err
 		}
 	}
-	return TurnRequest{
-		Messages:         messages,
-		MediaRefs:        mediaRefs,
-		Transient:        transient,
-		userMessageIndex: userMessageIndex,
-		displayUser:      displayUser,
-	}, nil
-}
-
-func SaveSnapshot(store Store, sessionID string, turn TurnRequest, event agent.StreamEvent) error {
-	toSave, reasoning := StripTransientSystem(turn.StorageSnapshot(event.Messages), event.ReasoningByMessage, turn.Transient)
-	if store, ok := store.(mediaReasoningMessageStore); ok && (len(reasoning) > 0 || len(event.MediaRefs) > 0) {
-		return store.SaveMessagesWithReasoningAndMedia(sessionID, toSave, reasoning, event.MediaRefs)
+	sections = append(sections, req.Context...)
+	if req.VoiceMode {
+		sections.Add(prompt.Voice, VoiceModeNote)
 	}
-	if store, ok := store.(reasoningMessageStore); ok && len(reasoning) > 0 {
-		return store.SaveMessagesWithReasoning(sessionID, toSave, reasoning)
-	}
-	return store.SaveMessages(sessionID, toSave)
-}
-
-func StripTransientSystem(messages []provider.Message, reasoning map[int]string, injected []string) ([]provider.Message, map[int]string) {
-	if len(injected) == 0 {
-		return messages, reasoning
-	}
-	drop := make(map[int]bool)
-	for i, msg := range messages {
-		if msg.OfSystem == nil && msg.OfDeveloper == nil {
-			continue
-		}
-		if slices.Contains(injected, provider.MessageContent(msg)) {
-			drop[i] = true
+	var policy, context prompt.Sections
+	for _, section := range sections {
+		if section.Kind == prompt.Instructions {
+			policy = append(policy, section)
+		} else {
+			context = append(context, section)
 		}
 	}
-	if len(drop) == 0 {
-		return messages, reasoning
+	if len(req.Attachments) > 0 {
+		context.Add(prompt.Attachments, MessageWithAttachmentLinks("", req.Attachments))
 	}
-	out := make([]provider.Message, 0, len(messages)-len(drop))
-	remapped := make(map[int]string, len(reasoning))
-	for i, msg := range messages {
-		if drop[i] {
-			continue
-		}
-		if text, ok := reasoning[i]; ok {
-			remapped[len(out)] = text
-		}
-		out = append(out, msg)
+	message := req.Message
+	record := storage.UserMessageRecord(message, nil, req.Attachments)
+	if req.Completion {
+		record.Role = "developer"
+		context.Add(prompt.Completion, message)
+		message = ""
 	}
-	if len(reasoning) == 0 {
-		return out, reasoning
-	}
-	return out, remapped
-}
-
-func MediaRefs(store Store, sessionID string) (map[string][]media.Ref, error) {
-	recordStore, ok := store.(messageRecordStore)
-	if !ok {
-		return nil, nil
-	}
-	records, err := recordStore.LoadMessageRecords(sessionID)
+	input := prompt.Freeze(context, message)
+	input.Context = append(policy, context...)
+	input.Policy = policy.Text()
+	input.Manifest = prompt.BrokerRevision
+	record.ProviderInput = &input
+	record.FromUser = req.FromUser
+	seq, history, mediaRefs, err := store.AdmitProviderInput(session.ID, record)
 	if err != nil {
-		return nil, err
+		return TurnRequest{}, err
 	}
-	return storage.MediaRefsByToolCall(records), nil
+	for len(history) > 0 && history[0].OfSystem != nil {
+		history = history[1:]
+	}
+	messages := append([]provider.Message{provider.SystemMessage(prefix)}, history...)
+	messages = append(messages, storage.ProviderInputMessages(input)...)
+	return TurnRequest{Messages: messages, MediaRefs: mediaRefs, inputSeq: seq, lastSeq: seq}, nil
+}
+
+func SaveSnapshot(store Store, sessionID string, turn *TurnRequest, event agent.StreamEvent) error {
+	offset := len(turn.Messages)
+	if len(event.Messages) <= offset {
+		return nil
+	}
+	reasoning := make(map[int]string, len(event.ReasoningByMessage))
+	for index, text := range event.ReasoningByMessage {
+		if index >= offset {
+			reasoning[index-offset] = text
+		}
+	}
+	last, err := store.SaveProviderTail(sessionID, turn.inputSeq, turn.lastSeq, event.Messages[offset:], reasoning, event.MediaRefs)
+	if err == nil {
+		turn.lastSeq = last
+	}
+	return err
 }
 
 func MessageWithAttachmentLinks(message string, attachments []storage.Attachment) string {
@@ -316,32 +287,6 @@ func attachmentLink(attachment storage.Attachment) string {
 		return filepathx.FileURI(attachment.ServerPath)
 	}
 	return attachment.URI
-}
-
-type messageRecordStore interface {
-	LoadMessageRecords(string) ([]storage.Message, error)
-}
-
-type reasoningMessageStore interface {
-	SaveMessagesWithReasoning(string, []provider.Message, map[int]string) error
-}
-
-type mediaReasoningMessageStore interface {
-	SaveMessagesWithReasoningAndMedia(string, []provider.Message, map[int]string, map[string][]media.Ref) error
-}
-
-func pullLastStoredUser(messages []provider.Message, message string) ([]provider.Message, provider.Message, bool) {
-	if len(messages) == 0 {
-		return messages, provider.Message{}, false
-	}
-	last := messages[len(messages)-1]
-	if provider.MessageRole(last) != "user" {
-		return messages, provider.Message{}, false
-	}
-	if strings.TrimSpace(provider.MessageContent(last)) != strings.TrimSpace(message) {
-		return messages, provider.Message{}, false
-	}
-	return messages[:len(messages)-1], last, true
 }
 
 func emit(out chan<- agent.StreamEvent, event agent.StreamEvent) {

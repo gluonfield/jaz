@@ -204,7 +204,7 @@ func TestStartDueAllDrainsCurrentlyDueLoops(t *testing.T) {
 	}
 }
 
-func TestLoopExecutionCarriesPromptExtraAndArtifactSurface(t *testing.T) {
+func TestLoopExecutionCarriesArtifactSurface(t *testing.T) {
 	store, err := New(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -214,9 +214,6 @@ func TestLoopExecutionCarriesPromptExtraAndArtifactSurface(t *testing.T) {
 	executor := &capturingLoopExecutor{started: make(chan loops.Execution, 1)}
 	service := loops.NewService(store, executor, nil,
 		loops.WithMemoryPaths(loops.NewMemoryPaths(filepath.Join(store.RootDir(), "automations"))),
-		loops.WithPromptExtras(func(loop loops.Loop, run loops.Run) string {
-			return "## Widget instructions\n\n- loop " + loop.ID + " run " + run.ID
-		}),
 		loops.WithArtifactSurface(func(loops.Loop, loops.Run) string {
 			return "widget"
 		}),
@@ -242,10 +239,7 @@ func TestLoopExecutionCarriesPromptExtraAndArtifactSurface(t *testing.T) {
 	if _, prompt, err := service.Begin(run.ID, ""); err != nil || prompt != "refresh tile" {
 		t.Fatalf("prompt = %q, %v; want the loop task alone", prompt, err)
 	}
-	systemPrompt := strings.Join(started.SystemPromptExtensions, "\n")
-	if !strings.Contains(systemPrompt, "## Widget instructions") || !strings.Contains(systemPrompt, "run "+run.ID) {
-		t.Fatalf("system prompt extensions missing widget section:\n%v", started.SystemPromptExtensions)
-	}
+
 }
 
 func TestResumeSettlesTheRunsAPreviousProcessLeftOpen(t *testing.T) {
@@ -429,18 +423,15 @@ func TestARunsPromptNamesTheRunBeforeItAndWhetherItDelivered(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	execution := <-executor.started
+	<-executor.started
 	want := "Previous: id=" + first.ID + " status=ok delivered=true"
-	if prompt := strings.Join(execution.SystemPromptExtensions, "\n"); !strings.Contains(prompt, want) {
-		t.Fatalf("new run's prompt lacks %q:\n%s", want, prompt)
-	}
-	// Started again after a restart, the run still names the one before it.
-	modules, err := service.RuntimePromptBuilder().ForRun(second.ID, now)
+	builder := loops.RuntimePromptBuilder{Repo: store}
+	sections, err := builder.ForRun(second.ID, now)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if prompt := strings.Join(modules, "\n"); !strings.Contains(prompt, want) {
-		t.Fatalf("resumed run's prompt lacks %q:\n%s", want, prompt)
+	if prompt := sections.Text(); !strings.Contains(prompt, want) {
+		t.Fatalf("run context lacks %q:\n%s", want, prompt)
 	}
 }
 

@@ -66,7 +66,7 @@ func TestManagerStartsGrokModelWithRulesAndSetsAdvertisedEffort(t *testing.T) {
 	manager, store := newGrokOptionsManager(t, "grok-4.6", map[string]string{"JAZ_FAKE_ACP_REQUEST_LOG": requestLog})
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	spawned, err := manager.Spawn(ctx, acp.SpawnRequest{ACPAgent: "grok", Slug: "grok-model", SystemPromptExtensions: promptmodule.New("grok rules marker")})
+	spawned, err := manager.Spawn(ctx, acp.SpawnRequest{ACPAgent: "grok", Slug: "grok-model", TurnContextExtensions: promptmodule.New("grok rules marker")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,8 +94,9 @@ func TestManagerStartsGrokModelWithRulesAndSetsAdvertisedEffort(t *testing.T) {
 		case "session/new":
 			sessions++
 			if rules, _ := request.Params.Meta["rules"].(string); strings.Contains(rules, "grok rules marker") {
-				modelID, _ = request.Params.Meta["modelId"].(string)
+				t.Fatal("runtime context entered Grok rules")
 			}
+			modelID, _ = request.Params.Meta["modelId"].(string)
 		case "session/set_config_option":
 			configIDs = append(configIDs, request.Params.ConfigID)
 		case "session/set_model":
@@ -201,22 +202,25 @@ func newGrokOptionsManager(t *testing.T, model string, extraEnv map[string]strin
 	}, log.New(io.Discard)), store
 }
 
-func TestManagerRebuildsPromptExtensionsWhenResumingGrokLoopRun(t *testing.T) {
+func TestGrokRestoresRoutineContextInInput(t *testing.T) {
 	store, err := jsonstore.New(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
 	root := t.TempDir()
 	marker := "RESUMED_LOOP_WIDGET_PROMPT"
+	requestLog := filepath.Join(root, "requests.jsonl")
 	env := map[string]string{
 		"JAZ_FAKE_ACP_AGENT":          "1",
 		"JAZ_FAKE_ACP_LOAD":           "1",
-		"JAZ_FAKE_ACP_RULES_CONTAINS": marker,
+		"JAZ_FAKE_ACP_REQUEST_LOG":    requestLog,
+		"JAZ_FAKE_ACP_RULES_CONTAINS": "static Grok policy",
 	}
 	manager := func() *acp.Manager {
 		return acp.NewManager(store, acp.Config{
-			Root:      root,
-			Workspace: t.TempDir(),
+			Root:         root,
+			Workspace:    t.TempDir(),
+			SystemPrompt: staticPrompt("static Grok policy"),
 			ResumePrompt: func(session storage.Session) (promptmodule.Modules, error) {
 				if session.SourceType != storage.SourceLoopRun || session.SourceID != "run-1" {
 					return nil, nil
@@ -237,12 +241,12 @@ func TestManagerRebuildsPromptExtensionsWhenResumingGrokLoopRun(t *testing.T) {
 	defer cancel()
 	first := manager()
 	spawned, err := first.Spawn(ctx, acp.SpawnRequest{
-		ACPAgent:               acp.AgentGrok,
-		Slug:                   "grok-loop-run",
-		SourceType:             storage.SourceLoopRun,
-		SourceID:               "run-1",
-		ArtifactSurface:        "widget",
-		SystemPromptExtensions: promptmodule.New(marker),
+		ACPAgent:              acp.AgentGrok,
+		Slug:                  "grok-loop-run",
+		SourceType:            storage.SourceLoopRun,
+		SourceID:              "run-1",
+		ArtifactSurface:       "widget",
+		TurnContextExtensions: promptmodule.New(marker),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -257,4 +261,10 @@ func TestManagerRebuildsPromptExtensionsWhenResumingGrokLoopRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer second.Close()
+	for _, request := range readFakeACPRequests(t, requestLog) {
+		if request.Method == "session/prompt" && strings.Contains(acpRequestText(t, request), marker) {
+			return
+		}
+	}
+	t.Fatal("restored Grok input omitted its routine context")
 }

@@ -23,11 +23,15 @@ func messageWithNormalizedContext(message string, contexts []storage.MessageCont
 	if len(contexts) == 0 {
 		return message
 	}
-	out := taggedBlock("message_context", replyContext(contexts)+selectionContext(contexts)+canvasContext(contexts)+appContext(contexts)+browserAnnotationContext(contexts)+voiceContext(contexts))
+	out := messageContextSection(contexts)
 	if strings.TrimSpace(message) != "" {
 		out += "\n\n" + taggedBlock("user_request", message)
 	}
 	return out
+}
+
+func messageContextSection(contexts []storage.MessageContext) string {
+	return taggedBlock("message_context", replyContext(contexts)+selectionContext(contexts)+canvasContext(contexts)+appContext(contexts)+browserAnnotationContext(contexts)+voiceContext(contexts))
 }
 
 // replyContext quotes the earlier message the user is answering.

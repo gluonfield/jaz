@@ -10,13 +10,18 @@ import (
 	"database/sql"
 )
 
-const deleteMessagesByThread = `-- name: DeleteMessagesByThread :exec
+const deleteMessagesAfter = `-- name: DeleteMessagesAfter :exec
 DELETE FROM messages
-WHERE thread_id = ?1
+WHERE thread_id = ?1 AND seq > ?2
 `
 
-func (q *Queries) DeleteMessagesByThread(ctx context.Context, threadID string) error {
-	_, err := q.db.ExecContext(ctx, deleteMessagesByThread, threadID)
+type DeleteMessagesAfterParams struct {
+	ThreadID string `json:"thread_id"`
+	AfterSeq int64  `json:"after_seq"`
+}
+
+func (q *Queries) DeleteMessagesAfter(ctx context.Context, arg DeleteMessagesAfterParams) error {
+	_, err := q.db.ExecContext(ctx, deleteMessagesAfter, arg.ThreadID, arg.AfterSeq)
 	return err
 }
 
@@ -48,7 +53,8 @@ INSERT INTO messages (
   reasoning,
   blocks,
   created_at_ms,
-  from_user
+  from_user,
+  provider_input
 ) VALUES (
   ?1,
   ?2,
@@ -57,19 +63,21 @@ INSERT INTO messages (
   ?5,
   ?6,
   ?7,
-  ?8
+  ?8,
+  ?9
 )
 `
 
 type InsertMessageParams struct {
-	ThreadID    string         `json:"thread_id"`
-	Seq         int64          `json:"seq"`
-	Role        string         `json:"role"`
-	Content     string         `json:"content"`
-	Reasoning   sql.NullString `json:"reasoning"`
-	Blocks      string         `json:"blocks"`
-	CreatedAtMs int64          `json:"created_at_ms"`
-	FromUser    int64          `json:"from_user"`
+	ThreadID      string         `json:"thread_id"`
+	Seq           int64          `json:"seq"`
+	Role          string         `json:"role"`
+	Content       string         `json:"content"`
+	Reasoning     sql.NullString `json:"reasoning"`
+	Blocks        string         `json:"blocks"`
+	CreatedAtMs   int64          `json:"created_at_ms"`
+	FromUser      int64          `json:"from_user"`
+	ProviderInput []byte         `json:"provider_input"`
 }
 
 func (q *Queries) InsertMessage(ctx context.Context, arg InsertMessageParams) error {
@@ -82,6 +90,7 @@ func (q *Queries) InsertMessage(ctx context.Context, arg InsertMessageParams) er
 		arg.Blocks,
 		arg.CreatedAtMs,
 		arg.FromUser,
+		arg.ProviderInput,
 	)
 	return err
 }
@@ -193,7 +202,8 @@ SELECT
   reasoning,
   blocks,
   created_at_ms,
-  from_user
+  from_user,
+  provider_input
 FROM messages
 WHERE thread_id = ?1
 ORDER BY seq
@@ -217,6 +227,7 @@ func (q *Queries) ListMessagesByThread(ctx context.Context, threadID string) ([]
 			&i.Blocks,
 			&i.CreatedAtMs,
 			&i.FromUser,
+			&i.ProviderInput,
 		); err != nil {
 			return nil, err
 		}
@@ -240,7 +251,8 @@ SELECT
   reasoning,
   blocks,
   created_at_ms,
-  from_user
+  from_user,
+  provider_input
 FROM messages
 WHERE thread_id = ?1
   AND seq >= ?2
@@ -279,6 +291,7 @@ func (q *Queries) ListMessagesByThreadRange(ctx context.Context, arg ListMessage
 			&i.Blocks,
 			&i.CreatedAtMs,
 			&i.FromUser,
+			&i.ProviderInput,
 		); err != nil {
 			return nil, err
 		}
@@ -294,7 +307,7 @@ func (q *Queries) ListMessagesByThreadRange(ctx context.Context, arg ListMessage
 }
 
 const listRecentHumanMessages = `-- name: ListRecentHumanMessages :many
-SELECT thread_id, seq, role, content, reasoning, blocks, created_at_ms, from_user
+SELECT thread_id, seq, role, content, reasoning, blocks, created_at_ms, from_user, provider_input
 FROM messages
 WHERE thread_id = ?1 AND role = 'user' AND from_user = 1
 ORDER BY seq DESC
@@ -324,6 +337,7 @@ func (q *Queries) ListRecentHumanMessages(ctx context.Context, arg ListRecentHum
 			&i.Blocks,
 			&i.CreatedAtMs,
 			&i.FromUser,
+			&i.ProviderInput,
 		); err != nil {
 			return nil, err
 		}

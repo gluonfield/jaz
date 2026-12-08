@@ -1,8 +1,10 @@
 package agent
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
+	"sort"
 	"strings"
 
 	"github.com/gluonfield/jaz/backend/internal/provider"
@@ -13,21 +15,17 @@ import (
 const (
 	toolSearchToolName     = "tool_search"
 	toolSearchDefaultLimit = 8
+	toolCallToolName       = "tool_call"
 )
 
 type toolExposure struct {
+	broker      bool
 	direct      []tools.Definition
-	deferred    []searchableTool
-	deferredBy  map[string]searchableTool
+	deferred    []loadableToolSpec
+	deferredBy  map[string]loadableToolSpec
 	exposed     map[string]bool
 	pending     map[string]bool
 	searchIndex toolsearch.Index
-}
-
-type searchableTool struct {
-	name       string
-	definition tools.Definition
-	output     loadableToolSpec
 }
 
 type loadableToolSpec struct {
@@ -47,7 +45,8 @@ type toolSearchOutput struct {
 
 func newToolExposure(definitions []tools.Definition, messages []provider.Message, deferTool func(string) bool) (*toolExposure, error) {
 	exposure := &toolExposure{
-		deferredBy: map[string]searchableTool{},
+		broker:     deferTool != nil,
+		deferredBy: map[string]loadableToolSpec{},
 		exposed:    map[string]bool{},
 		pending:    map[string]bool{},
 	}
@@ -58,37 +57,30 @@ func newToolExposure(definitions []tools.Definition, messages []provider.Message
 			exposure.direct = append(exposure.direct, def)
 			continue
 		}
-		if name == toolSearchToolName {
+		if name == toolSearchToolName || name == toolCallToolName {
 			continue
 		}
 		if deferTool != nil && deferTool(name) {
-			entry, err := newSearchableTool(def)
+			entry, err := searchableToolSpec(def)
 			if err != nil {
 				return nil, err
 			}
 			exposure.deferred = append(exposure.deferred, entry)
 			exposure.deferredBy[name] = entry
-			documents = append(documents, toolsearch.Document{Name: name, Description: entry.output.Description, Parameters: entry.output.Parameters})
+			documents = append(documents, toolsearch.Document{Name: name, Description: entry.Description, Parameters: entry.Parameters})
 			continue
 		}
 		exposure.direct = append(exposure.direct, def)
 	}
-	if len(exposure.deferred) > 0 {
+	if exposure.broker {
 		exposure.searchIndex = toolsearch.New(documents)
-		exposure.direct = append(exposure.direct, toolSearchDefinition())
+		exposure.direct = append(exposure.direct, toolSearchDefinition(), toolCallDefinition())
 	}
+	sort.SliceStable(exposure.direct, func(i, j int) bool {
+		return tools.DefinitionName(exposure.direct[i]) < tools.DefinitionName(exposure.direct[j])
+	})
 	exposure.restoreSearchResults(messages)
 	return exposure, nil
-}
-
-func (e *toolExposure) definitions() []tools.Definition {
-	out := append([]tools.Definition(nil), e.direct...)
-	for _, entry := range e.deferred {
-		if e.exposed[entry.name] {
-			out = append(out, entry.definition)
-		}
-	}
-	return out
 }
 
 func (e *toolExposure) isDeferred(name string) bool {
@@ -118,8 +110,8 @@ func (e *toolExposure) executeSearch(call provider.ToolCall) tools.Result {
 	outputs := make([]loadableToolSpec, 0, len(results))
 	for _, position := range results {
 		result := e.deferred[position]
-		e.pending[result.name] = true
-		outputs = append(outputs, result.output)
+		e.pending[result.Name] = true
+		outputs = append(outputs, result)
 	}
 	content, err := json.Marshal(toolSearchOutput{Status: "completed", Execution: "client", Tools: outputs})
 	if err != nil {
@@ -150,7 +142,7 @@ func (e *toolExposure) exposeSearchOutput(content string) {
 		return
 	}
 	for _, tool := range output.Tools {
-		if e.isDeferred(tool.Name) {
+		if current, ok := e.deferredBy[tool.Name]; ok && current.matches(tool) {
 			e.exposed[tool.Name] = true
 		}
 	}
@@ -163,26 +155,31 @@ func (e *toolExposure) commitSearchResults() {
 	}
 }
 
-func newSearchableTool(def tools.Definition) (searchableTool, error) {
+func searchableToolSpec(def tools.Definition) (loadableToolSpec, error) {
 	fn := def.GetFunction()
-	if fn == nil || strings.TrimSpace(fn.Name) == "" {
-		return searchableTool{}, fmt.Errorf("deferred tool %q is not a named function tool", tools.DefinitionName(def))
+	if fn == nil || fn.Name == "" {
+		return loadableToolSpec{}, fmt.Errorf("deferred tool %q is not a named function tool", tools.DefinitionName(def))
 	}
-	output := loadableToolSpec{
+	return loadableToolSpec{
 		Type:         "function",
 		Name:         fn.Name,
 		Description:  fn.Description.Or(""),
 		Strict:       fn.Strict.Or(false),
 		DeferLoading: true,
 		Parameters:   map[string]any(fn.Parameters),
-	}
-	return searchableTool{name: output.Name, definition: def, output: output}, nil
+	}, nil
+}
+
+func (spec loadableToolSpec) matches(other loadableToolSpec) bool {
+	left, leftErr := json.Marshal(spec)
+	right, rightErr := json.Marshal(other)
+	return leftErr == nil && rightErr == nil && bytes.Equal(left, right)
 }
 
 func toolSearchDefinition() tools.Definition {
 	description := fmt.Sprintf(`# Tool discovery
 
-Searches over deferred tool metadata with BM25 and exposes matching tools for the next model call.
+Searches deferred tool names, descriptions and argument schemas. Call a discovered tool through tool_call with its exact name and arguments.
 
 You have access to tools from the following sources:
 - MCP: user-connected MCP servers.
@@ -191,4 +188,23 @@ Some of the tools may not have been provided to you upfront, and you should use 
 		"query": tools.StringSchema("Search query for deferred tools."),
 		"limit": tools.NumberSchema(fmt.Sprintf("Maximum number of tools to return. Defaults to %d.", toolSearchDefaultLimit)),
 	}, []string{"query"}))
+}
+
+func toolCallDefinition() tools.Definition {
+	return tools.Function(toolCallToolName, "Execute a tool discovered with tool_search.", false, tools.ObjectSchema(map[string]any{
+		"name":      tools.StringSchema("Exact name returned by tool_search."),
+		"arguments": map[string]any{"type": "object", "additionalProperties": true},
+	}, []string{"name", "arguments"}))
+}
+
+func (e *toolExposure) allows(name string) bool {
+	if e.isDeferred(name) {
+		return e.isExposed(name)
+	}
+	for _, definition := range e.direct {
+		if tools.DefinitionName(definition) == name && name != toolCallToolName && name != toolSearchToolName {
+			return true
+		}
+	}
+	return false
 }

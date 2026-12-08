@@ -18,7 +18,7 @@ func TestPromptCombinesCoordinatorFiles(t *testing.T) {
 
 	now := time.Date(2026, 6, 2, 9, 8, 7, 0, time.FixedZone("BST", 3600))
 	workspace := filepath.Join(root, "workspaces", "default")
-	prompt, err := prompt(context.Background(), root, workspace, "", "skills", nil, nil, false, visualize.SurfaceChat, now, nil, nil)
+	prompt, err := previewPrompt(context.Background(), root, workspace, "", "skills", nil, nil, false, visualize.SurfaceChat, now, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -29,7 +29,7 @@ func TestPromptCombinesCoordinatorFiles(t *testing.T) {
 }
 
 func TestPromptOmitsMissingFiles(t *testing.T) {
-	prompt, err := Prompt(t.TempDir(), "", "", "")
+	prompt, err := previewPrompt(context.Background(), t.TempDir(), "", "", "", nil, nil, false, visualize.SurfaceChat, time.Now(), nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,7 +42,7 @@ func TestPromptIgnoresHeartbeatFile(t *testing.T) {
 	root := t.TempDir()
 	write(t, root, "HEARTBEAT.md", "heartbeat")
 
-	prompt, err := Prompt(root, "", "", "")
+	prompt, err := previewPrompt(context.Background(), root, "", "", "", nil, nil, false, visualize.SurfaceChat, time.Now(), nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,7 +83,7 @@ func TestPromptInjectsMemoryHorizons(t *testing.T) {
 	today := now.Local().Format("2006-01-02")
 	write(t, memoryRoot, "daily/"+today+".md", "# Daily\n\n- shipped provenance fields")
 
-	got, err := prompt(context.Background(), root, "", memoryRoot, "", nil, nil, false, visualize.SurfaceChat, now, nil, nil)
+	got, err := previewPrompt(context.Background(), root, "", memoryRoot, "", nil, nil, false, visualize.SurfaceChat, now, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,7 +96,7 @@ func TestPromptInjectsMemoryHorizons(t *testing.T) {
 		"## memory/daily/"+today+".md", "shipped provenance fields",
 	)
 
-	missing, err := prompt(context.Background(), root, "", t.TempDir(), "", nil, nil, false, visualize.SurfaceChat, now, nil, nil)
+	missing, err := previewPrompt(context.Background(), root, "", t.TempDir(), "", nil, nil, false, visualize.SurfaceChat, now, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,7 +110,7 @@ func TestPromptInjectsMemoryHorizons(t *testing.T) {
 		t.Fatalf("memory protocol should inject whenever memory is enabled:\n%s", missing)
 	}
 
-	disabled, err := prompt(context.Background(), root, "", "", "", nil, nil, false, visualize.SurfaceChat, now, nil, nil)
+	disabled, err := previewPrompt(context.Background(), root, "", "", "", nil, nil, false, visualize.SurfaceChat, now, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,7 +137,7 @@ func TestPromptCapsDailyMemoryAndKeepsStandingHorizons(t *testing.T) {
 	daily := header + "\n\n## Notes\n\n- " + strings.Repeat("earlier ", 26_000) + "\n\n  Earlier continuation.\n" + recent
 	write(t, memoryRoot, "daily/"+today+".md", strings.ReplaceAll(daily, "\n", "\r\n"))
 
-	got, err := prompt(context.Background(), root, "", memoryRoot, "", nil, nil, false, visualize.SurfaceChat, now, nil, nil)
+	got, err := previewPrompt(context.Background(), root, "", memoryRoot, "", nil, nil, false, visualize.SurfaceChat, now, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

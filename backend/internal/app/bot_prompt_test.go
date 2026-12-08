@@ -82,16 +82,22 @@ func TestBotDelegationPromptsAndIdentityRefresh(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				modules, err := cfg.ResumePrompt(thread)
+				modules, err := cfg.RuntimeContext(thread, "")
 				if err != nil {
 					t.Fatal(err)
 				}
-				note, version := cfg.TurnNote(thread)
-				platform, err := cfg.SystemPrompt.ACPPromptForContext(sessioncontext.WithSourceType(t.Context(), thread.SourceType), "", "chat")
+				notes, version := cfg.TurnNote(thread)
+				note := notes.Text()
+				scope := sessioncontext.WithSourceType(t.Context(), thread.SourceType)
+				platform, err := cfg.SystemPrompt.ACPPromptForContext(scope, "chat")
 				if err != nil {
 					t.Fatal(err)
 				}
-				prompt := platform + "\n" + modules.Text()
+				context, err := cfg.TurnContext(scope, "", "chat")
+				if err != nil {
+					t.Fatal(err)
+				}
+				prompt := platform + "\n" + context.Text() + "\n" + modules.Text()
 				isBot := thread.SourceType == storage.SourceBot || thread.SourceType == storage.SourceBotMember
 				for _, policy := range []string{"Global bot-only policy.", "This bot coordinates; delegate every engineering task.", "All engineering,"} {
 					if strings.Contains(prompt, policy) != isBot {
@@ -130,11 +136,8 @@ func TestBotDelegationPromptsAndIdentityRefresh(t *testing.T) {
 				if strings.Contains(prompt, "more than a few quick lookups") || strings.Contains(prompt, "### Tasks") != (thread.SourceType == storage.SourceBot) || strings.Contains(prompt, "A thread inherits your agent") != (thread.SourceType == storage.SourceBot) {
 					t.Fatalf("assembled prompt retained the effort exception or changed task/inheritance scope: %q", prompt)
 				}
-				if !strings.Contains(note, modules.Text()+"\n</bot_instructions>\n\n") {
+				if !strings.Contains(note, modules.Text()+"\n</bot_instructions>") {
 					t.Fatalf("identity refresh did not deliver the current assembled prompt once: %q", note)
-				}
-				if strings.Count(note, "All engineering,") != 1 || strings.Index(note, "All engineering,") > strings.Index(note, "This bot coordinates;") {
-					t.Fatal("an existing Codex bot did not receive its current coordinator policy once")
 				}
 				for _, rule := range []string{
 					"Never take an irreversible action, including sending email or messages, without the user's explicit consent for that specific action.",
@@ -142,8 +145,8 @@ func TestBotDelegationPromptsAndIdentityRefresh(t *testing.T) {
 					"Prior explicit authorization remains valid only within its approved scope; do not ask again while it still applies.",
 					"Changes to the action, message content, recipients or attachments require fresh approval.",
 				} {
-					if strings.Count(prompt, rule) != 1 || strings.Count(note, rule) != 1 {
-						t.Fatalf("assembled bot prompt and retained-session refresh must carry consent rule once: %q", rule)
+					if strings.Count(prompt, rule) != 1 || strings.Contains(note, rule) {
+						t.Fatalf("consent must live in the static platform policy: %q", rule)
 					}
 				}
 				if strings.Contains(prompt, "Ask first only before") || strings.Contains(note, "sending as the user") {
@@ -165,7 +168,7 @@ func TestBotDelegationPromptsAndIdentityRefresh(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if again, held := cfg.TurnNote(thread); again != "" || held != version {
+				if again, held := cfg.TurnNote(thread); len(again) != 0 || held != version {
 					t.Fatalf("successful delivery repeated the identity or changed its digest: %q, %q", again, held)
 				}
 			})

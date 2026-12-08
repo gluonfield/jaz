@@ -143,6 +143,9 @@ func (s *Store) UpdateTurn(id string, update storage.TurnUpdate, messages ...sto
 	if update.Steer != nil {
 		session.Turn.Steers = append(session.Turn.Steers, *update.Steer)
 	}
+	if update.NativeSteer != nil {
+		session.Turn.NativeSteers = append(session.Turn.NativeSteers, *update.NativeSteer)
+	}
 	return s.saveSession(session)
 }
 

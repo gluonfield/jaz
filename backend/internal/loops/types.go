@@ -3,8 +3,6 @@ package loops
 import (
 	"context"
 	"time"
-
-	"github.com/gluonfield/jaz/backend/internal/promptmodule"
 )
 
 const (
@@ -246,10 +244,9 @@ type Execution struct {
 	// Thread is ThreadMain for a turn in the loop's bot's thread, ThreadChild
 	// for a child thread that reports to that bot, and empty for a thread of
 	// the run's own.
-	Thread                 string
-	SystemPromptExtensions promptmodule.Modules
-	ArtifactSurface        string
-	Controller             RunController
+	Thread          string
+	ArtifactSurface string
+	Controller      RunController
 }
 
 type Executor interface {

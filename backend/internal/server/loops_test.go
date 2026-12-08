@@ -180,9 +180,6 @@ func TestLoopAPICarriesReasoningEffortAndDirectory(t *testing.T) {
 	if spawned.SourceID != run.ID {
 		t.Fatalf("spawn source id = %q, run id = %q", spawned.SourceID, run.ID)
 	}
-	if !strings.Contains(strings.Join(spawned.SystemPromptExtensions, "\n"), "Scheduled Jaz loop run.") {
-		t.Fatalf("spawn system prompt extensions missing loop context:\n%v", spawned.SystemPromptExtensions)
-	}
 }
 
 func TestACPLoopRunCreatesHiddenThreadAndFinishesFromCallback(t *testing.T) {
@@ -219,9 +216,6 @@ func TestACPLoopRunCreatesHiddenThreadAndFinishesFromCallback(t *testing.T) {
 	manager.mu.Unlock()
 	if spawned.SourceType != storage.SourceLoopRun || spawned.SourceID != run.ID {
 		t.Fatalf("spawn source = %#v", spawned)
-	}
-	if !strings.Contains(strings.Join(spawned.SystemPromptExtensions, "\n"), "Memory: "+loop.MemoryPath) {
-		t.Fatalf("system prompt extensions missing memory path %q:\n%v", loop.MemoryPath, spawned.SystemPromptExtensions)
 	}
 	session := sessionForRun(t, store, run.ID)
 	if session.ID != sent.Session {

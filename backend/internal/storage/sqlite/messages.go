@@ -3,6 +3,8 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
+	"fmt"
 	"time"
 
 	"github.com/gluonfield/jaz/backend/internal/media"
@@ -11,6 +13,7 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/botdb"
 	"github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/messagedb"
 	"github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/threaddb"
+	"github.com/gluonfield/jaz/protocol/prompt"
 )
 
 func (s *Store) LoadMessages(id string) ([]provider.Message, error) {
@@ -18,7 +21,7 @@ func (s *Store) LoadMessages(id string) ([]provider.Message, error) {
 	if err != nil {
 		return nil, err
 	}
-	return providerMessagesFromRecords(records)
+	return providerMessagesFromRecords(records, false)
 }
 
 func (s *Store) LoadMessageRecords(id string) ([]storage.Message, error) {
@@ -31,7 +34,7 @@ func (s *Store) SaveMessages(id string, messages []provider.Message) error {
 		return err
 	}
 	s.writeMu.Lock()
-	err = s.replaceMessagesLocked(id, records)
+	err = s.replaceMessagesLocked(id, 0, records)
 	s.writeMu.Unlock()
 	if err != nil {
 		return err
@@ -50,7 +53,7 @@ func (s *Store) SaveMessagesWithReasoningAndMedia(id string, messages []provider
 		return err
 	}
 	s.writeMu.Lock()
-	err = s.replaceMessagesLocked(id, records)
+	err = s.replaceMessagesLocked(id, 0, records)
 	s.writeMu.Unlock()
 	if err != nil {
 		return err
@@ -144,6 +147,10 @@ func (s *Store) loadMessageRecords(id string) ([]storage.Message, error) {
 	if err != nil {
 		return nil, err
 	}
+	return messageRecordsFromDB(rows)
+}
+
+func messageRecordsFromDB(rows []messagedb.Message) ([]storage.Message, error) {
 	records := make([]storage.Message, 0, len(rows))
 	for _, row := range rows {
 		record, err := messageFromDB(row)
@@ -155,8 +162,14 @@ func (s *Store) loadMessageRecords(id string) ([]storage.Message, error) {
 	return records, nil
 }
 
-func (s *Store) replaceMessagesLocked(id string, records []storage.Message) error {
-	existing, err := s.loadMessageRecords(id)
+func (s *Store) replaceMessagesLocked(id string, after int64, records []storage.Message) error {
+	rows, err := messagedb.New(s.db).ListMessagesByThreadRange(context.Background(), messagedb.ListMessagesByThreadRangeParams{
+		ThreadID: id, StartSeq: after + 1, BeforeSeq: 0, ChatOnly: false,
+	})
+	if err != nil {
+		return err
+	}
+	existing, err := messageRecordsFromDB(rows)
 	if err != nil {
 		return err
 	}
@@ -167,19 +180,22 @@ func (s *Store) replaceMessagesLocked(id string, records []storage.Message) erro
 	defer tx.Rollback()
 	messageq := messagedb.New(tx)
 	threadq := threaddb.New(tx)
-	if err := messageq.DeleteMessagesByThread(context.Background(), id); err != nil {
+	if err := messageq.DeleteMessagesAfter(context.Background(), messagedb.DeleteMessagesAfterParams{ThreadID: id, AfterSeq: after}); err != nil {
 		return err
 	}
 	now := time.Now().UTC()
 	for i, record := range records {
 		record.ThreadID = id
-		record.Seq = int64(i + 1)
+		record.Seq = after + int64(i+1)
 		// Already-stored rows keep their timestamps and writers; only new rows
 		// are stamped.
-		if i < len(existing) && existing[i].Role == record.Role {
+		if i < len(existing) && existing[i].Seq == record.Seq && existing[i].Role == record.Role {
 			record.CreatedAt = existing[i].CreatedAt
 			record.FromUser = existing[i].FromUser && record.Content == existing[i].Content
 			record = storage.MergeDurableBlocks(record, existing[i])
+			if record.Content == existing[i].Content {
+				record.ProviderInput = existing[i].ProviderInput
+			}
 		} else if record.CreatedAt.IsZero() {
 			record.CreatedAt = now.Add(time.Duration(i+1) * time.Millisecond)
 		}
@@ -197,19 +213,28 @@ func (s *Store) replaceMessagesLocked(id string, records []storage.Message) erro
 }
 
 func insertMessage(q *messagedb.Queries, record storage.Message) error {
+	var input []byte
+	if record.ProviderInput != nil {
+		payload, err := json.Marshal(record.ProviderInput)
+		if err != nil {
+			return err
+		}
+		input = payload
+	}
 	blocks, err := marshalBlocks(record.Blocks)
 	if err != nil {
 		return err
 	}
 	return q.InsertMessage(context.Background(), messagedb.InsertMessageParams{
-		ThreadID:    record.ThreadID,
-		Seq:         record.Seq,
-		Role:        record.Role,
-		Content:     record.Content,
-		Reasoning:   nullDBString(record.Reasoning),
-		Blocks:      blocks,
-		CreatedAtMs: timeToMs(record.CreatedAt),
-		FromUser:    boolInt(record.FromUser),
+		ThreadID:      record.ThreadID,
+		Seq:           record.Seq,
+		Role:          record.Role,
+		Content:       record.Content,
+		Reasoning:     nullDBString(record.Reasoning),
+		Blocks:        blocks,
+		CreatedAtMs:   timeToMs(record.CreatedAt),
+		FromUser:      boolInt(record.FromUser),
+		ProviderInput: input,
 	})
 }
 
@@ -218,14 +243,66 @@ func messageFromDB(row messagedb.Message) (storage.Message, error) {
 	if err != nil {
 		return storage.Message{}, err
 	}
+	var input *prompt.Input
+	if len(row.ProviderInput) > 0 {
+		input = new(prompt.Input)
+		if err := json.Unmarshal(row.ProviderInput, input); err != nil {
+			return storage.Message{}, err
+		}
+	}
 	return storage.Message{
-		ThreadID:  row.ThreadID,
-		Seq:       row.Seq,
-		Role:      row.Role,
-		Content:   row.Content,
-		Reasoning: row.Reasoning.String,
-		Blocks:    blocks,
-		CreatedAt: msToTime(row.CreatedAtMs),
-		FromUser:  row.FromUser != 0,
+		ProviderInput: input,
+		ThreadID:      row.ThreadID,
+		Seq:           row.Seq,
+		Role:          row.Role,
+		Content:       row.Content,
+		Reasoning:     row.Reasoning.String,
+		Blocks:        blocks,
+		CreatedAt:     msToTime(row.CreatedAtMs),
+		FromUser:      row.FromUser != 0,
 	}, nil
+}
+
+func (s *Store) AdmitProviderInput(id string, input storage.Message) (int64, []provider.Message, map[string][]media.Ref, error) {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	history, err := s.loadMessageRecords(id)
+	if err != nil {
+		return 0, nil, nil, err
+	}
+	messages, err := providerMessagesFromRecords(history, true)
+	if err != nil {
+		return 0, nil, nil, err
+	}
+	records := []storage.Message{input}
+	if err := s.appendMessageRecordsLocked(id, records, time.Now().UTC()); err != nil {
+		return 0, nil, nil, err
+	}
+	s.mirrorMessageRecords(id, records)
+	return records[0].Seq, messages, storage.MediaRefsByToolCall(history), nil
+}
+
+func (s *Store) SaveProviderTail(id string, after, expectedLast int64, messages []provider.Message, reasoning map[int]string, refs map[string][]media.Ref) (int64, error) {
+	records, err := recordsFromProviderMessagesWithReasoningAndMedia(messages, reasoning, refs, time.Now().UTC())
+	if err != nil {
+		return 0, err
+	}
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	next, err := messagedb.New(s.db).NextMessageSeq(context.Background(), id)
+	if err != nil {
+		return 0, err
+	}
+	if next != expectedLast+1 {
+		return 0, fmt.Errorf("thread %s changed since its provider input was admitted", id)
+	}
+	if err := s.replaceMessagesLocked(id, after, records); err != nil {
+		return 0, err
+	}
+	if s.exportMirror != nil {
+		if visible, err := s.LoadMessages(id); err == nil {
+			s.mirrorMessages(id, visible)
+		}
+	}
+	return after + int64(len(records)), nil
 }

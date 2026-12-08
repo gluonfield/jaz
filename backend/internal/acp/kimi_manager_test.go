@@ -113,3 +113,18 @@ func readFakeACPRequests(t *testing.T, path string) []fakeACPRequest {
 	}
 	return requests
 }
+
+func acpRequestText(t *testing.T, request fakeACPRequest) string {
+	t.Helper()
+	var params struct {
+		Prompt []struct{ Text string }
+	}
+	if err := json.Unmarshal(request.Params, &params); err != nil {
+		t.Fatal(err)
+	}
+	var text strings.Builder
+	for _, block := range params.Prompt {
+		text.WriteString(block.Text)
+	}
+	return text.String()
+}

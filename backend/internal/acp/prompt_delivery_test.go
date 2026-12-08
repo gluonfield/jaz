@@ -36,7 +36,7 @@ func TestTurnKeepsEachSteerUntilTheAgentTakesItIn(t *testing.T) {
 	}
 	steer := func(text string) {
 		t.Helper()
-		if _, err := manager.reserveSteer(job, SteerRequest{Session: session.ID, Message: text}, nil, text); err != nil {
+		if _, err := manager.reserveSteer(job, SteerRequest{Session: session.ID, Message: text}, nil, &storage.TurnPrompt{Message: text}); err != nil {
 			t.Fatal(err)
 		}
 	}

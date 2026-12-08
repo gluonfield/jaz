@@ -14,6 +14,7 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/acp"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	jsonstore "github.com/gluonfield/jaz/backend/internal/storage/json"
+	"github.com/gluonfield/jaz/protocol/prompt"
 )
 
 // A turn note reaches the agent while the transcript keeps what the user
@@ -34,7 +35,9 @@ func TestATurnNoteReachesTheAgentAloneAndNeverACompact(t *testing.T) {
 				Env:     map[string]string{"JAZ_FAKE_ACP_AGENT": "1", "JAZ_FAKE_ACP_LOAD": "1", "JAZ_FAKE_ACP_REQUEST_LOG": requestLog},
 			},
 		},
-		TurnNote: func(session storage.Session) (string, string) { return "Note for " + session.ID + ".\n\n", "" },
+		TurnNote: func(session storage.Session) (prompt.Sections, string) {
+			return prompt.Sections{{Kind: prompt.Tasks, Text: "Note for " + session.ID + "."}}, ""
+		},
 	}, log.New(io.Discard))
 	t.Cleanup(manager.Close)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)

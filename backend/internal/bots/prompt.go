@@ -11,6 +11,7 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/promptmodule"
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/protocol/prompt"
 )
 
 // Prompt assembles a bot's identity, saved prompt and scoped home instructions.
@@ -44,6 +45,20 @@ func Prompt(store PromptStore, inst instructions.Store, session storage.Session)
 		return nil, err
 	}
 	return promptmodule.New(identity, record.Prompt, botRules), nil
+}
+
+func RuntimeContext(store PromptStore, inst instructions.Store, session storage.Session) (prompt.Sections, error) {
+	var modules promptmodule.Modules
+	var err error
+	switch session.SourceType {
+	case storage.SourceBot, storage.SourceBotMember:
+		modules, err = Prompt(store, inst, session)
+	case storage.SourceBotWorker:
+		modules, err = WorkerPrompt(store, session)
+	}
+	var sections prompt.Sections
+	sections.Add(prompt.Identity, modules.Text())
+	return sections, err
 }
 
 // WorkerPrompt gives a bot-created thread access to its owner's durable knowledge.
@@ -179,16 +194,16 @@ Act by default within the user's authorization: choose the sensible option, go a
 
 // RoutineInstructions gives a worker its owner's knowledge and task-tool usage,
 // without inheriting its identity or coordinator duties.
-func RoutineInstructions(store PromptStore) func(loops.Loop, loops.Run) string {
-	return func(loop loops.Loop, _ loops.Run) string {
+func RoutineInstructions(store PromptStore) func(loops.Loop, loops.Run) prompt.Section {
+	return func(loop loops.Loop, _ loops.Run) prompt.Section {
 		bot, err := store.LoadSession(loop.BotID)
 		if err != nil || bot.SourceType != storage.SourceBot {
-			return ""
+			return prompt.Section{}
 		}
 		if bot.RuntimeRef == nil || bot.RuntimeRef.Cwd == "" {
-			return taskLifecycleSection
+			return prompt.Section{Kind: prompt.Identity, Text: taskLifecycleSection}
 		}
-		return fmt.Sprintf("Before you start, read %s in your bot's home, %s.", memoryFile, bot.RuntimeRef.Cwd) + taskLifecycleSection
+		return prompt.Section{Kind: prompt.Identity, Text: fmt.Sprintf("Before you start, read %s in your bot's home, %s.", memoryFile, bot.RuntimeRef.Cwd) + taskLifecycleSection}
 	}
 }
 

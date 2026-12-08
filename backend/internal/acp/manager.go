@@ -19,7 +19,6 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/sessioncontext"
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/sessionlock"
-	"github.com/gluonfield/jaz/backend/internal/skills"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	"github.com/gluonfield/jaz/backend/internal/worktrees"
 )
@@ -174,9 +173,8 @@ type SpawnRequest struct {
 	CloudCredentialProfileID string
 	ArtifactSurface          string
 	MCPServerPolicy          string
-	// SystemPromptExtensions are runtime-only prompt modules appended at
-	// session creation. They are not persisted in thread storage.
-	SystemPromptExtensions promptmodule.Modules
+	// TurnContextExtensions is appended to newly admitted turns.
+	TurnContextExtensions promptmodule.Modules
 	// Commitment is the bot's commitment a thread it starts serves.
 	Commitment int64
 }
@@ -326,12 +324,12 @@ func (m *Manager) trackPromptSends(c *agentConn, job *jobState) {
 	}
 }
 
-func (m *Manager) connect(ctx context.Context, name string, cfg AgentConfig, cwd, artifactSurface, mcpServerPolicy string, systemPromptExtensions promptmodule.Modules, auth *cloudLaunchAuth) (*agentConn, error) {
+func (m *Manager) connect(ctx context.Context, name string, cfg AgentConfig, cwd, artifactSurface, mcpServerPolicy string, auth *cloudLaunchAuth) (*agentConn, error) {
 	tools := &mcpProcess{mcpPolicy: mcpServerPolicy, mcpRevision: m.mcpRevision()}
-	return m.connectWithHandler(ctx, name, cfg, cwd, artifactSurface, tools, systemPromptExtensions, auth, jsonrpc.HandlerFunc(m.handleJSONRPC))
+	return m.connectWithHandler(ctx, name, cfg, cwd, artifactSurface, tools, auth, jsonrpc.HandlerFunc(m.handleJSONRPC))
 }
 
-func (m *Manager) connectWithHandler(ctx context.Context, name string, cfg AgentConfig, cwd, artifactSurface string, tools *mcpProcess, systemPromptExtensions promptmodule.Modules, launchAuth *cloudLaunchAuth, handler jsonrpc.Handler) (_ *agentConn, err error) {
+func (m *Manager) connectWithHandler(ctx context.Context, name string, cfg AgentConfig, cwd, artifactSurface string, tools *mcpProcess, launchAuth *cloudLaunchAuth, handler jsonrpc.Handler) (_ *agentConn, err error) {
 	modelMetadata, err := m.resolveCodexCustomProviderModelMetadata(name, cfg)
 	if err != nil {
 		return nil, err
@@ -354,7 +352,7 @@ func (m *Manager) connectWithHandler(ctx context.Context, name string, cfg Agent
 		policy = tools.mcpPolicy
 	}
 	if agentPolicyForAgent(name).systemPromptAtLaunch || CanonicalAgentName(name) == AgentOpenCode {
-		launchPrompt, err = m.systemPrompt(ctx, cwd, artifactSurface, policy, systemPromptExtensions)
+		launchPrompt, err = m.systemPrompt(ctx, artifactSurface, policy)
 		if err != nil {
 			return nil, err
 		}
@@ -459,21 +457,18 @@ func (m *Manager) connectWithHandler(ctx context.Context, name string, cfg Agent
 
 // sessionMeta builds the session _meta payload for prompt and agent-specific
 // options.
-func (m *Manager) sessionMeta(ctx context.Context, agent string, cfg AgentConfig, cwd, artifactSurface, mcpServerPolicy, sourceType string, systemPromptExtensions promptmodule.Modules) (map[string]any, error) {
+func (m *Manager) sessionMeta(ctx context.Context, agent string, cfg AgentConfig, artifactSurface, mcpServerPolicy, sourceType string) (map[string]any, error) {
 	var native []map[string]any
 	if CanonicalAgentName(agent) == AgentClaude && cfg.ManagedAdapter == AgentClaude && m.cfg.ClaudePlugins != nil {
 		selected, err := m.cfg.ClaudePlugins()
 		if err != nil {
 			return nil, err
 		}
-		var held []skills.Skill
 		for _, plugin := range selected {
 			native = append(native, map[string]any{"type": "local", "path": plugin.Path, "skipMcpDiscovery": true})
-			held = append(held, plugin.Skills...)
 		}
-		ctx = skills.WithNativeSkills(ctx, held)
 	}
-	meta, err := m.sessionPromptMeta(ctx, agent, cwd, artifactSurface, mcpServerPolicy, systemPromptExtensions)
+	meta, err := m.sessionPromptMeta(ctx, agent, artifactSurface, mcpServerPolicy)
 	if err != nil {
 		return nil, err
 	}
@@ -489,26 +484,26 @@ func (m *Manager) sessionMeta(ctx context.Context, agent string, cfg AgentConfig
 
 // An adapter that persists the system prompt in provider history must not
 // receive it again when restoring a session. Restore still carries non-prompt options.
-func (m *Manager) sessionRestoreMeta(ctx context.Context, agent string, cfg AgentConfig, cwd, artifactSurface, mcpServerPolicy, sourceType string, systemPromptExtensions promptmodule.Modules) (map[string]any, error) {
+func (m *Manager) sessionRestoreMeta(ctx context.Context, agent string, cfg AgentConfig, artifactSurface, mcpServerPolicy, sourceType string) (map[string]any, error) {
 	policy := agentPolicyForAgent(agent)
 	if policy.promptPersistsOnRestore {
 		return policy.mergeSessionMeta(nil, cfg, sourceType), nil
 	}
-	return m.sessionMeta(ctx, agent, cfg, cwd, artifactSurface, mcpServerPolicy, sourceType, systemPromptExtensions)
+	return m.sessionMeta(ctx, agent, cfg, artifactSurface, mcpServerPolicy, sourceType)
 }
 
-func (m *Manager) sessionPromptMeta(ctx context.Context, agent, cwd, artifactSurface, mcpServerPolicy string, systemPromptExtensions promptmodule.Modules) (map[string]any, error) {
+func (m *Manager) sessionPromptMeta(ctx context.Context, agent, artifactSurface, mcpServerPolicy string) (map[string]any, error) {
 	if agentPolicyForAgent(agent).systemPromptAtLaunch {
 		return nil, nil
 	}
-	prompt, err := m.systemPrompt(ctx, cwd, artifactSurface, mcpServerPolicy, systemPromptExtensions)
+	prompt, err := m.systemPrompt(ctx, artifactSurface, mcpServerPolicy)
 	if err != nil {
 		return nil, err
 	}
 	if prompt == "" {
 		return nil, nil
 	}
-	return systemPromptMeta(agent, prompt, rendersPromptOnLaunch(agent, mcpServerPolicy)), nil
+	return systemPromptMeta(agent, prompt), nil
 }
 
 // Folder is a further working directory of a session; Worktree runs the
@@ -552,8 +547,8 @@ func withSignInHint(err error) error {
 	return err
 }
 
-func (m *Manager) newACPSession(ctx context.Context, ac *agentConn, agent string, cfg AgentConfig, cwd string, session storage.Session, systemPromptExtensions promptmodule.Modules) (acpSessionInfo, error) {
-	meta, err := m.sessionMeta(ctx, agent, cfg, cwd, session.RuntimeRef.ArtifactSurface, session.RuntimeRef.MCPServerPolicy, session.SourceType, systemPromptExtensions)
+func (m *Manager) newACPSession(ctx context.Context, ac *agentConn, agent string, cfg AgentConfig, cwd string, session storage.Session) (acpSessionInfo, error) {
+	meta, err := m.sessionMeta(ctx, agent, cfg, session.RuntimeRef.ArtifactSurface, session.RuntimeRef.MCPServerPolicy, session.SourceType)
 	if err != nil {
 		return acpSessionInfo{}, err
 	}
@@ -601,7 +596,7 @@ func (m *Manager) createSession(ctx context.Context, req SpawnRequest, queue []s
 		if err != nil {
 			return createdSession{}, m.abandonSession(session, err)
 		}
-		req.SystemPromptExtensions = req.SystemPromptExtensions.Append(modules...)
+		req.TurnContextExtensions = req.TurnContextExtensions.Append(modules...)
 	}
 	recordDirectory := func(cwd, project string) error {
 		defer worktrees.LockCheckout(m.cfg.Workspace, cwd)()
@@ -691,13 +686,13 @@ func (m *Manager) startSession(ctx context.Context, created createdSession, stat
 	ctx = sessioncontext.WithWorkspaceID(ctx, session.WorkspaceID)
 	ctx = sessioncontext.WithSpaceID(ctx, m.projectOf(session))
 	if cfg.Local {
-		return m.spawnLocalSession(session, req.ACPAgent, absCwd, req.SystemPromptExtensions, state)
+		return m.spawnLocalSession(session, req.ACPAgent, absCwd, req.TurnContextExtensions, state)
 	}
 	auth, err := m.cloudLaunchAuth(ctx, cfg.cloudCredentialProfileID, 0)
 	if err != nil {
 		return nil, err
 	}
-	ac, err := m.connect(ctx, req.ACPAgent, cfg, absCwd, session.RuntimeRef.ArtifactSurface, session.RuntimeRef.MCPServerPolicy, req.SystemPromptExtensions, auth)
+	ac, err := m.connect(ctx, req.ACPAgent, cfg, absCwd, session.RuntimeRef.ArtifactSurface, session.RuntimeRef.MCPServerPolicy, auth)
 	if err != nil {
 		return nil, err
 	}
@@ -705,7 +700,7 @@ func (m *Manager) startSession(ctx context.Context, created createdSession, stat
 		ac.close()
 		return nil, err
 	}
-	acpSession, err := m.newACPSession(ctx, ac, req.ACPAgent, cfg, absCwd, session, req.SystemPromptExtensions)
+	acpSession, err := m.newACPSession(ctx, ac, req.ACPAgent, cfg, absCwd, session)
 	if err != nil {
 		ac.close()
 		return nil, err
@@ -726,6 +721,7 @@ func (m *Manager) startSession(ctx context.Context, created createdSession, stat
 	}
 	process := newAgentProcess(ac)
 	job := newIdleJob(session, req.ACPAgent, acpSessionID, absCwd, modes)
+	job.turnContextExtensions = req.TurnContextExtensions.Strings()
 	job.State = state
 	job.steerMethod = supportedSteerMethod(ac.initRaw)
 	if err := m.register(job, process); err != nil {

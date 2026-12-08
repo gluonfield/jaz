@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -28,7 +29,7 @@ func TestOpenCodeSessionsKeepTheirOwnInstructionsAcrossRelaunch(t *testing.T) {
 		manager := acp.NewManager(store, acp.Config{
 			Root:         root,
 			Workspace:    root,
-			SystemPrompt: cwdPrompt{},
+			SystemPrompt: staticPrompt("stable OpenCode policy"),
 			ResumePrompt: func(session storage.Session) (promptmodule.Modules, error) {
 				return promptmodule.New("resumed " + session.ID), nil
 			},
@@ -41,6 +42,7 @@ func TestOpenCodeSessionsKeepTheirOwnInstructionsAcrossRelaunch(t *testing.T) {
 						"JAZ_FAKE_ACP_AGENT":                   "1",
 						"JAZ_FAKE_ACP_UNIQUE_SESSION":          "cwd",
 						"JAZ_FAKE_ACP_RESUME":                  "1",
+						"JAZ_FAKE_ACP_REQUEST_LOG":             "requests.jsonl",
 						"JAZ_FAKE_ACP_OPENCODE_CONFIG_CAPTURE": "config-capture.json",
 					},
 				},
@@ -58,9 +60,9 @@ func TestOpenCodeSessionsKeepTheirOwnInstructionsAcrossRelaunch(t *testing.T) {
 	for i := range managers {
 		starts.Go(func() {
 			sessions[i], errors[i] = managers[i].Spawn(ctx, acp.SpawnRequest{
-				ACPAgent:               acp.AgentOpenCode,
-				Slug:                   "separate-instructions",
-				SystemPromptExtensions: promptmodule.New("initial session context"),
+				ACPAgent:              acp.AgentOpenCode,
+				Slug:                  "separate-instructions",
+				TurnContextExtensions: promptmodule.New("initial session context"),
 			})
 		})
 	}
@@ -70,7 +72,7 @@ func TestOpenCodeSessionsKeepTheirOwnInstructionsAcrossRelaunch(t *testing.T) {
 		if errors[i] != nil {
 			t.Fatal(errors[i])
 		}
-		paths[i] = readOpenCodeInstructions(t, session.Cwd, "cwd: "+session.Cwd+"\n\ninitial session context\n")
+		paths[i] = readOpenCodeInstructions(t, session.Cwd, "stable OpenCode policy\n")
 	}
 	for i, session := range sessions {
 		managers[i].Close()
@@ -78,7 +80,7 @@ func TestOpenCodeSessionsKeepTheirOwnInstructionsAcrossRelaunch(t *testing.T) {
 			t.Fatalf("closed process kept its instructions: %v", err)
 		}
 		if i == 0 {
-			readOpenCodeInstructions(t, sessions[1].Cwd, "cwd: "+sessions[1].Cwd+"\n\ninitial session context\n")
+			readOpenCodeInstructions(t, sessions[1].Cwd, "stable OpenCode policy\n")
 		}
 		managers[i] = factory()
 		if _, err := managers[i].Send(ctx, acp.SendRequest{Session: session.SessionID, Message: "hello", Completion: acp.CompletionInline}); err != nil {
@@ -88,23 +90,41 @@ func TestOpenCodeSessionsKeepTheirOwnInstructionsAcrossRelaunch(t *testing.T) {
 		if err != nil || job.State != acp.StateIdle || job.Assistant != "hello from fake agent" {
 			t.Fatalf("resumed OpenCode turn = %+v, %v", job, err)
 		}
-		current := readOpenCodeInstructions(t, session.Cwd, "cwd: "+session.Cwd+"\n\nresumed "+session.SessionID+"\n")
+		current := readOpenCodeInstructions(t, session.Cwd, "stable OpenCode policy\n")
 		if current == paths[i] {
 			t.Fatal("relaunched process reused the retired instruction file")
 		}
 	}
 	restricted, err := managers[0].Spawn(ctx, acp.SpawnRequest{
-		ACPAgent:               acp.AgentOpenCode,
-		Slug:                   "restricted-worker",
-		MCPServerPolicy:        acp.MCPServerPolicyMemorySearchWorker,
-		SystemPromptExtensions: promptmodule.New("memory worker only"),
+		ACPAgent:              acp.AgentOpenCode,
+		Slug:                  "restricted-worker",
+		MCPServerPolicy:       acp.MCPServerPolicyMemorySearchWorker,
+		TurnContextExtensions: promptmodule.New("memory worker only"),
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	readOpenCodeInstructions(t, restricted.Cwd, "memory worker only\n")
+	readOpenCodeInstructions(t, restricted.Cwd, "")
+	if _, err := managers[0].Send(ctx, acp.SendRequest{
+		Session: restricted.SessionID, Message: "process this", Completion: acp.CompletionInline,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if job, err := managers[0].Wait(ctx, acp.WaitRequest{Session: restricted.SessionID, Timeout: 5 * time.Second}); err != nil || job.State != acp.StateIdle {
+		t.Fatalf("restricted worker turn = %+v, %v", job, err)
+	}
+	requests := readFakeACPRequests(t, filepath.Join(restricted.Cwd, "requests.jsonl"))
+	var workerPrompt string
+	for _, request := range requests {
+		if request.Method == "session/prompt" {
+			workerPrompt = acpRequestText(t, request)
+		}
+	}
+	if !strings.Contains(workerPrompt, "memory worker only") || !strings.Contains(workerPrompt, "process this") {
+		t.Fatalf("restricted worker input = %q", workerPrompt)
+	}
 	for i, session := range sessions {
-		readOpenCodeInstructions(t, session.Cwd, "cwd: "+session.Cwd+"\n\nresumed "+session.SessionID+"\n")
+		readOpenCodeInstructions(t, session.Cwd, "stable OpenCode policy\n")
 		managers[i].Close()
 	}
 	files, err := filepath.Glob(filepath.Join(root, "acp", "opencode", "jaz-instructions*"))
@@ -122,8 +142,14 @@ func readOpenCodeInstructions(t *testing.T, cwd, want string) string {
 	var config struct {
 		Instructions []string `json:"instructions"`
 	}
-	if err := json.Unmarshal(data, &config); err != nil || len(config.Instructions) != 1 {
-		t.Fatalf("launched configuration = %s, %v", data, err)
+	if err := json.Unmarshal(data, &config); err != nil {
+		t.Fatal(err)
+	}
+	if want == "" && len(config.Instructions) == 0 {
+		return ""
+	}
+	if len(config.Instructions) != 1 {
+		t.Fatalf("launched configuration = %s", data)
 	}
 	path := config.Instructions[0]
 	instructions, err := os.ReadFile(path)

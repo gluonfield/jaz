@@ -36,7 +36,7 @@ func TestABotIsShownTheTasksThatChangedSinceItsAgentLastSawThem(t *testing.T) {
 		t.Helper()
 		note, recorded := TurnNote(store, service.instructions)(thread)
 		thread.PromptDigest = recorded
-		return note
+		return note.Text()
 	}
 	quotesLine := fmt.Sprintf("#%d [pending] for the user: Compare the quotes · next: send the comparison · nothing moves on it", quotes.ID)
 	everything := func(note string) bool {
@@ -64,7 +64,7 @@ func TestABotIsShownTheTasksThatChangedSinceItsAgentLastSawThem(t *testing.T) {
 	}
 	note, started := TurnNote(store, service.instructions)(thread)
 	thread.Turn = &storage.Turn{PromptDigest: started}
-	if steer := SteerNote(store)(thread); !strings.Contains(note, "send the cheaper one") || steer != "" {
+	if steer := SteerNote(store)(thread); !strings.Contains(note.Text(), "send the cheaper one") || steer != "" {
 		t.Fatalf("the turn opened with %q and its steer with %q, want the moved task once", note, steer)
 	}
 	thread.Turn, thread.PromptDigest = nil, started

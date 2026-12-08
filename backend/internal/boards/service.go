@@ -13,6 +13,7 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/loops"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	"github.com/gluonfield/jaz/backend/internal/visualize"
+	"github.com/gluonfield/jaz/protocol/prompt"
 )
 
 const (
@@ -212,17 +213,17 @@ func (s *Service) StateForLoop(ctx context.Context, loopID string) (storage.Loop
 	return loopApp, boardIDs, err
 }
 
-func (s *Service) LoopPromptExtra(loop loops.Loop, _ loops.Run) string {
+func (s *Service) LoopContext(loop loops.Loop, _ loops.Run) prompt.Section {
 	ctx := context.Background()
 	loopApp, boardIDs, err := s.StateForLoop(ctx, loop.ID)
 	if err != nil || len(boardIDs) == 0 {
-		return ""
+		return prompt.Section{}
 	}
 	app, err := s.store.GetApp(ctx, loopApp.AppID)
 	if err != nil {
-		return ""
+		return prompt.Section{}
 	}
-	return PromptSection(loop, loopApp, app)
+	return prompt.Section{Kind: prompt.Board, Text: PromptSection(loop, loopApp, app)}
 }
 
 func (s *Service) LoopArtifactSurface(loop loops.Loop, _ loops.Run) string {

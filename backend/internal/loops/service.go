@@ -11,9 +11,9 @@ import (
 	"time"
 
 	"github.com/charmbracelet/log"
-	"github.com/gluonfield/jaz/backend/internal/promptmodule"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	"github.com/gluonfield/jaz/backend/internal/templates/looprun"
+	"github.com/gluonfield/jaz/protocol/prompt"
 )
 
 var (
@@ -22,15 +22,12 @@ var (
 )
 
 type Service struct {
-	Repo        Repository
-	Executor    Executor
-	Log         *log.Logger
-	Now         func() time.Time
-	MemoryPaths *MemoryPaths
-	workspace   func() string
-	// PromptExtras append sections, such as board app instructions or the
-	// owning bot's saved prompt, to the metadata prompt of each run.
-	PromptExtras    []func(Loop, Run) string
+	Repo            Repository
+	Executor        Executor
+	Log             *log.Logger
+	Now             func() time.Time
+	MemoryPaths     *MemoryPaths
+	workspace       func() string
 	ArtifactSurface func(Loop, Run) string
 	// RunCheck can fail a run whose turn ended well but left its work undone,
 	// as a board run that published nothing.
@@ -57,25 +54,25 @@ type Service struct {
 }
 
 type RuntimePromptBuilder struct {
-	Repo         Repository
-	PromptExtras []func(Loop, Run) string
+	Repo   Repository
+	Extras []func(Loop, Run) prompt.Section
 }
 
-func (b RuntimePromptBuilder) For(loop Loop, run Run, now time.Time) (promptmodule.Modules, error) {
-	var extras []string
-	for _, section := range b.PromptExtras {
-		if extra := strings.TrimSpace(section(loop, run)); extra != "" {
-			extras = append(extras, extra)
-		}
-	}
+func (b RuntimePromptBuilder) For(loop Loop, run Run, now time.Time) (prompt.Sections, error) {
 	previous, err := b.Repo.RunBefore(run.ID)
 	if err != nil {
 		return nil, err
 	}
-	return SystemPromptExtensions(loop, run, previous, now, extras...), nil
+	var sections prompt.Sections
+	sections.Add(prompt.Routine, RunSystemPrompt(loop, run, previous, now))
+	for _, extra := range b.Extras {
+		section := extra(loop, run)
+		sections.Add(section.Kind, section.Text)
+	}
+	return sections, nil
 }
 
-func (b RuntimePromptBuilder) ForRun(runID string, now time.Time) (promptmodule.Modules, error) {
+func (b RuntimePromptBuilder) ForRun(runID string, now time.Time) (prompt.Sections, error) {
 	run, err := b.Repo.LoadRun(runID)
 	if err != nil {
 		return nil, err
@@ -92,12 +89,6 @@ type Option func(*Service)
 func WithMemoryPaths(paths *MemoryPaths) Option {
 	return func(s *Service) {
 		s.MemoryPaths = paths
-	}
-}
-
-func WithPromptExtras(extras ...func(Loop, Run) string) Option {
-	return func(s *Service) {
-		s.PromptExtras = append(s.PromptExtras, extras...)
 	}
 }
 
@@ -156,10 +147,6 @@ func NewService(repo Repository, executor Executor, logger *log.Logger, opts ...
 		opt(service)
 	}
 	return service
-}
-
-func (s *Service) RuntimePromptBuilder() RuntimePromptBuilder {
-	return RuntimePromptBuilder{Repo: s.Repo, PromptExtras: s.PromptExtras}
 }
 
 func (s *Service) Create(input CreateLoop) (Loop, error) {
@@ -695,18 +682,12 @@ func (s *Service) start(ctx context.Context, loop Loop, run Run) {
 		_ = s.Finish(run.ID, RunStatusError, "loop executor is not configured", false)
 		return
 	}
-	extensions, err := s.RuntimePromptBuilder().For(loop, run, s.now())
-	if err != nil {
-		_ = s.Finish(run.ID, RunStatusError, err.Error(), false)
-		return
-	}
 	go s.Executor.StartLoopRun(context.WithoutCancel(ctx), Execution{
-		Loop:                   loop,
-		Run:                    run,
-		Thread:                 s.thread(loop),
-		SystemPromptExtensions: extensions,
-		ArtifactSurface:        s.artifactSurface(loop, run),
-		Controller:             s,
+		Loop:            loop,
+		Run:             run,
+		Thread:          s.thread(loop),
+		ArtifactSurface: s.artifactSurface(loop, run),
+		Controller:      s,
 	})
 }
 
@@ -725,10 +706,6 @@ func (s *Service) artifactSurface(loop Loop, run Run) string {
 		return ""
 	}
 	return strings.TrimSpace(s.ArtifactSurface(loop, run))
-}
-
-func SystemPromptExtensions(loop Loop, run, previous Run, now time.Time, extras ...string) promptmodule.Modules {
-	return promptmodule.New(RunSystemPrompt(loop, run, previous, now, extras...))
 }
 
 func (s *Service) now() time.Time {

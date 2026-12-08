@@ -83,9 +83,13 @@ func recordsFromProviderMessagesWithReasoningAndMedia(messages []provider.Messag
 	return records, nil
 }
 
-func providerMessagesFromRecords(records []storage.Message) ([]provider.Message, error) {
+func providerMessagesFromRecords(records []storage.Message, replay bool) ([]provider.Message, error) {
 	messages := make([]provider.Message, 0, len(records))
 	for _, record := range records {
+		if replay && record.ProviderInput != nil {
+			messages = append(messages, storage.ProviderInputMessages(*record.ProviderInput)...)
+			continue
+		}
 		blocks := record.Blocks
 		if len(blocks) == 0 && strings.TrimSpace(record.Content) != "" {
 			blocks = textBlocks(record.Content, record.Reasoning)

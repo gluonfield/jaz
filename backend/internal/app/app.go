@@ -34,7 +34,6 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/oauthbroker"
 	"github.com/gluonfield/jaz/backend/internal/plugins"
 	"github.com/gluonfield/jaz/backend/internal/projects"
-	"github.com/gluonfield/jaz/backend/internal/promptmodule"
 	"github.com/gluonfield/jaz/backend/internal/provider"
 	mockprovider "github.com/gluonfield/jaz/backend/internal/provider/mock"
 	openaiprovider "github.com/gluonfield/jaz/backend/internal/provider/openai"
@@ -58,6 +57,7 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/visualize"
 	"github.com/gluonfield/jaz/backend/internal/voice"
 	mistralvoice "github.com/gluonfield/jaz/backend/internal/voice/mistral"
+	"github.com/gluonfield/jaz/protocol/prompt"
 	"github.com/gluonfield/jazmem/pkg/jazmem"
 	"go.uber.org/fx"
 )
@@ -446,30 +446,27 @@ func NewACPConfig(cfg Config, store *sqlitestore.Store, inst instructions.Store,
 	cfg.ACP.ProviderSource = providerSource
 	cfg.ACP.ModelCatalog = modelCatalog
 	cfg.ACP.SystemPrompt = prompts
+	cfg.ACP.TurnContext = prompts.TurnContext
 	cfg.ACP.ClaudePlugins = installed.ClaudePlugins
 	cfg.ACP.MCPServers = mcpServers
 	cfg.ACP.MicrosoftCopilot = msCopilot
 	cfg.ACP.ResolveCloudProfile = resolveCloudProfile
-	promptBuilder := loops.RuntimePromptBuilder{Repo: store, PromptExtras: []func(loops.Loop, loops.Run) string{bots.RoutineInstructions(store)}}
+	promptBuilder := loops.RuntimePromptBuilder{Repo: store, Extras: []func(loops.Loop, loops.Run) prompt.Section{bots.RoutineInstructions(store)}}
 	if boardService != nil {
-		promptBuilder.PromptExtras = append(promptBuilder.PromptExtras, boardService.LoopPromptExtra)
+		promptBuilder.Extras = append(promptBuilder.Extras, boardService.LoopContext)
 	}
 	cfg.ACP.TurnNote = bots.TurnNote(store, inst)
 	cfg.ACP.SteerNote = bots.SteerNote(store)
-	cfg.ACP.ResumePrompt = func(session storage.Session) (promptmodule.Modules, error) {
-		switch session.SourceType {
-		case storage.SourceLoopRun:
-			if session.SourceID == "" {
-				return nil, nil
-			}
-			return promptBuilder.ForRun(session.SourceID, time.Now().UTC())
-		case storage.SourceBot, storage.SourceBotMember:
-			return bots.Prompt(store, inst, session)
-		case storage.SourceBotWorker:
-			return bots.WorkerPrompt(store, session)
-		default:
-			return nil, nil
+	cfg.ACP.RuntimeContext = func(session storage.Session, runID string) (prompt.Sections, error) {
+		if runID == "" && session.SourceType == storage.SourceLoopRun {
+			runID = session.SourceID
 		}
+		sections, err := bots.RuntimeContext(store, inst, session)
+		if err != nil || runID == "" {
+			return sections, err
+		}
+		run, err := promptBuilder.ForRun(runID, time.Now().UTC())
+		return append(sections, run...), err
 	}
 	return cfg.ACP, nil
 }
@@ -744,12 +741,18 @@ func newTTS(cfg VoiceConfig) (voice.TTS, error) {
 }
 
 func NewAgent(cfg Config, modelProvider provider.Provider, registry *tools.Registry) *agent.Agent {
+	eager := make(map[string]bool)
+	for _, definition := range registry.Definitions() {
+		name := tools.DefinitionName(definition)
+		if registry.HasOutside(name, mcpruntime.RegistryGroup, mcpruntime.BuiltinRegistryGroup) {
+			eager[name] = true
+		}
+	}
 	return &agent.Agent{
 		Provider: modelProvider,
 		Tools:    registry,
 		DeferTools: func(name string) bool {
-			return registry.InGroup(mcpruntime.RegistryGroup, name) ||
-				registry.InGroup(mcpruntime.BuiltinRegistryGroup, name)
+			return !eager[name]
 		},
 		MaxTurns: agent.DefaultMaxTurns,
 	}
@@ -781,42 +784,23 @@ func completeACP(ctx context.Context, a *agent.Agent, store *sqlitestore.Store, 
 		return
 	}
 	defer unlock()
-	messages, err := store.LoadMessages(job.ParentID)
-	if err != nil {
-		logger.Error("loading parent messages failed", "parent", job.ParentID, "error", err)
-		setStoredSessionError(store, job.ParentID, err.Error())
-		return
-	}
-	// Append-only: a full-list save would clobber rows persisted after our load.
-	completion := provider.DeveloperMessage(acp.CompletionPrompt(job, "the user"))
-	if err := store.AppendMessages(job.ParentID, completion); err != nil {
-		logger.Error("appending completion note failed", "parent", job.ParentID, "error", err)
-		setStoredSessionError(store, job.ParentID, err.Error())
-		return
-	}
-	messages = append(messages, completion)
-	// Same per-turn prompt rules as Jaz turns: derive fresh, never persist
-	// (older sessions stored it as their first message; skip that copy).
-	for len(messages) > 0 && messages[0].OfSystem != nil {
-		messages = messages[1:]
-	}
-	prompt, err := prompts.SystemPrompt()
-	if err != nil {
-		logger.Error("building system prompt failed", "parent", job.ParentID, "error", err)
-		setStoredSessionError(store, job.ParentID, err.Error())
-		return
-	}
-	if prompt := strings.TrimSpace(prompt); prompt != "" {
-		messages = append([]provider.Message{provider.SystemMessage(prompt)}, messages...)
-	}
 	ctx = sessioncontext.WithSessionID(ctx, job.ParentID)
-	result, err := a.Complete(ctx, provider.Request{
-		Provider:        parent.ModelProvider,
-		Model:           parent.Model,
-		ReasoningEffort: parent.ReasoningEffort,
-		Messages:        messages,
-		Tools:           jazagent.ToolDefinitionsForSurface(a.Tools, ""),
+	turn, err := jazagent.BuildRequest(ctx, store, prompts, jazagent.Request{
+		Session:    parent,
+		Message:    acp.CompletionPrompt(job, "the user"),
+		Completion: true,
 	})
+	if err != nil {
+		logger.Error("building parent completion failed", "parent", job.ParentID, "error", err)
+		setStoredSessionError(store, job.ParentID, err.Error())
+		return
+	}
+	surface := ""
+	if parent.RuntimeRef != nil {
+		surface = parent.RuntimeRef.ArtifactSurface
+		ctx = sessioncontext.WithCWD(ctx, parent.RuntimeRef.Cwd)
+	}
+	result, err := a.Complete(ctx, turn.ProviderRequest(parent, jazagent.ToolDefinitionsForSurface(a.Tools, surface)))
 	if err != nil {
 		logger.Error("coordinator follow-up failed", "parent", job.ParentID, "error", err)
 		content := fmt.Sprintf("ACP session %s finished, but coordinator follow-up failed: %v", job.Slug, err)
@@ -825,8 +809,10 @@ func completeACP(ctx context.Context, a *agent.Agent, store *sqlitestore.Store, 
 		events.Publish(sessionevents.Event{SessionID: job.ParentID, Type: "assistant", Content: content, ACP: acp.EventFromJob(job)})
 		return
 	}
-	if len(result.Messages) > len(messages) {
-		_ = store.AppendMessages(job.ParentID, result.Messages[len(messages):]...)
+	if err := jazagent.SaveSnapshot(store, job.ParentID, &turn, agent.StreamEvent{Messages: result.Messages, MediaRefs: result.MediaRefs}); err != nil {
+		setStoredSessionError(store, job.ParentID, err.Error())
+		logger.Error("saving parent completion failed", "parent", job.ParentID, "error", err)
+		return
 	}
 	_ = store.AddUsage(job.ParentID, storage.Usage{
 		InputTokens:           result.Usage.InputTokens,

@@ -21,7 +21,7 @@ import (
 	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
 )
 
-func TestCodexBotPoliciesReachLaunchAndRetainedRefresh(t *testing.T) {
+func TestCodexBotPoliciesReachLaunchAndStayOutOfInput(t *testing.T) {
 	for _, source := range []string{"", storage.SourceBot} {
 		t.Run(source, func(t *testing.T) {
 			root := t.TempDir()
@@ -102,12 +102,9 @@ func TestCodexBotPoliciesReachLaunchAndRetainedRefresh(t *testing.T) {
 			if !resumed || len(prompts) != 2 {
 				t.Fatalf("expected fresh and resumed turns, got resumed=%v prompts=%d", resumed, len(prompts))
 			}
-			if source == storage.SourceBot {
-				assertActionConsent(t, prompts[1])
-			} else if prompts[1] != "Continue the approved work." {
-				t.Fatal("ordinary Codex resume injected an unsupported prompt refresh")
+			if strings.Contains(prompts[1], "## Irreversible actions") || strings.Contains(prompts[1], "All engineering,") {
+				t.Fatal("static policy entered the Codex user input")
 			}
-			assertBotPlanningPolicy(t, prompts[1], source == storage.SourceBot)
 			records, err := store.LoadMessageRecords(session.ID)
 			if err != nil {
 				t.Fatal(err)

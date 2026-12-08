@@ -27,10 +27,12 @@ func TestCanvasThreadKeepsItsBoardAcrossManagerRestart(t *testing.T) {
 	requestLog := filepath.Join(t.TempDir(), "requests.jsonl")
 	root := t.TempDir()
 	newManager := func() *acp.Manager {
+		builder := coordinator.NewBuilder(root, "", "", nil)
 		return acp.NewManager(store, acp.Config{
 			Root:         root,
 			Workspace:    t.TempDir(),
-			SystemPrompt: coordinator.NewBuilder(root, "", t.TempDir(), func() bool { return false }),
+			SystemPrompt: builder,
+			TurnContext:  builder.TurnContext,
 			Agents: map[string]acp.AgentConfig{
 				acp.AgentKimi: {
 					Command: os.Args[0],
@@ -60,24 +62,33 @@ func TestCanvasThreadKeepsItsBoardAcrossManagerRestart(t *testing.T) {
 	sendAndWait(t, ctx, manager, spawned.SessionID, "after manager restart")
 
 	board := filepath.Join(root, "canvases", spawned.SessionID, "canvas.json")
-	restored := false
+	var prefix string
+	var prompts int
 	for _, request := range readFakeACPRequests(t, requestLog) {
-		if request.Method != "session/load" {
-			continue
+		switch request.Method {
+		case "session/new", "session/load":
+			var params struct {
+				Meta map[string]string `json:"_meta"`
+			}
+			if err := json.Unmarshal(request.Params, &params); err != nil {
+				t.Fatal(err)
+			}
+			current := params.Meta["systemPrompt"]
+			if !strings.Contains(current, "## Canvas") || strings.Contains(current, board) {
+				t.Fatalf("incorrect static canvas policy in %s", request.Method)
+			}
+			if prefix != "" && prefix != current {
+				t.Fatal("restored canvas prefix changed")
+			}
+			prefix = current
+		case "session/prompt":
+			prompts++
+			if !strings.Contains(acpRequestText(t, request), board) {
+				t.Fatalf("canvas turn did not receive board %s", board)
+			}
 		}
-		var params struct {
-			Meta map[string]any `json:"_meta"`
-		}
-		if err := json.Unmarshal(request.Params, &params); err != nil {
-			t.Fatal(err)
-		}
-		prompt, _ := params.Meta["systemPrompt"].(string)
-		if !strings.Contains(prompt, board) {
-			t.Fatalf("restored canvas session does not name its board %s", board)
-		}
-		restored = true
 	}
-	if !restored {
-		t.Fatal("the restarted manager never restored the canvas session")
+	if prompts != 2 {
+		t.Fatalf("sent %d canvas prompts, want 2", prompts)
 	}
 }

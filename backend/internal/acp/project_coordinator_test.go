@@ -30,6 +30,7 @@ func TestACoordinatorBotStartsInItsProject(t *testing.T) {
 		}
 		t.Cleanup(func() { _ = store.Close() })
 		capture := filepath.Join(root, "launch-prompt")
+		requestLog := filepath.Join(root, "requests.jsonl")
 		layout := runtimefiles.New(root)
 		projectService := projects.New(layout, store, sessionevents.New())
 		inst := app.NewInstructionsStore(layout, store, cloudsync.New(store, nil), projectService)
@@ -37,8 +38,9 @@ func TestACoordinatorBotStartsInItsProject(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		manager := newFakeNamedAgentManagerWithOptions(t, store, root, acp.AgentCodex, map[string]string{"JAZ_FAKE_ACP_CODEX_PROMPT_CAPTURE": capture}, "", "", func(cfg *acp.Config) {
+		manager := newFakeNamedAgentManagerWithOptions(t, store, root, acp.AgentCodex, map[string]string{"JAZ_FAKE_ACP_CODEX_PROMPT_CAPTURE": capture, "JAZ_FAKE_ACP_REQUEST_LOG": requestLog}, "", "", func(cfg *acp.Config) {
 			cfg.SystemPrompt = wiring.SystemPrompt
+			cfg.TurnContext = wiring.TurnContext
 		})
 		t.Cleanup(manager.Close)
 		manager.ProjectOf = projectService.ProjectOf
@@ -61,8 +63,12 @@ func TestACoordinatorBotStartsInItsProject(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := strings.Contains(string(launch), "update_project_status_canvas"); got != coordinates {
-			t.Fatalf("coordinating=%v bot prompt carries the project section: %v", coordinates, got)
+		if strings.Contains(string(launch), "update_project_status_canvas") {
+			t.Fatal("project context entered launch instructions")
+		}
+		prompts := agentPrompts(t, requestLog)
+		if len(prompts) != 1 || strings.Contains(prompts[0], "update_project_status_canvas") != coordinates {
+			t.Fatalf("coordinating=%v bot turn context: %v", coordinates, prompts)
 		}
 	}
 }

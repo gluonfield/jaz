@@ -17,9 +17,9 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/runtimefiles"
 	"github.com/gluonfield/jaz/backend/internal/sessioncontext"
 	"github.com/gluonfield/jaz/backend/internal/storage"
-	"github.com/gluonfield/jaz/backend/internal/templates/jazagent"
 	"github.com/gluonfield/jaz/backend/internal/templates/jazplatform"
 	"github.com/gluonfield/jaz/backend/internal/visualize"
+	"github.com/gluonfield/jaz/protocol/prompt"
 )
 
 // PromptFiles are editable personal files. BOTS.md is loaded only by bot chats.
@@ -63,26 +63,6 @@ func mergeCloudScope(base *CloudScope, ctx context.Context) *CloudScope {
 		}
 	}
 	return &merged
-}
-
-func Prompt(root, workspace, memoryRoot, skillsPrompt string) (string, error) {
-	return prompt(context.Background(), root, workspace, memoryRoot, skillsPrompt, nil, nil, false, visualize.SurfaceChat, time.Now(), nil, nil)
-}
-
-// prompt adds Jaz's native identity; ACP agents keep their provider's identity.
-func prompt(ctx context.Context, root, workspace, memoryRoot, skillsPrompt string, connections []connections.AgentConnection, agentNames []string, browserEnabled bool, surface visualize.Surface, now time.Time, inst instructions.Store, cloud *CloudScope) (string, error) {
-	if cloud == nil && strings.TrimSpace(workspace) == "" {
-		workspace = defaultWorkspace(root)
-	}
-	agentPrompt, err := jazagent.Render()
-	if err != nil {
-		return "", err
-	}
-	platform, err := platformPrompt(ctx, root, workspace, workspace, memoryRoot, skillsPrompt, connections, agentNames, browserEnabled, surface, now, inst, cloud)
-	if err != nil {
-		return "", err
-	}
-	return strings.TrimRight(agentPrompt, "\n") + "\n\n" + platform, nil
 }
 
 func defaultWorkspace(root string) string {
@@ -186,23 +166,21 @@ func projectData(ctx context.Context, root string, inst instructions.Store, clou
 	return &jazplatform.ProjectData{Instructions: orEmpty(agents), Memory: orEmpty(memory), MemoryPath: memoryPath}, nil
 }
 
-// platformPrompt selects a role template and loads its scoped inputs.
-func platformPrompt(ctx context.Context, root, cwd, workspace, memoryRoot, skillsPrompt string, connections []connections.AgentConnection, agentNames []string, browserEnabled bool, surface visualize.Surface, now time.Time, inst instructions.Store, cloud *CloudScope) (string, error) {
-	sourceType := sessioncontext.SourceType(ctx)
-	isBot := sourceType == storage.SourceBot || sourceType == storage.SourceBotMember
+func platformContext(ctx context.Context, root, cwd, workspace, memoryRoot, skillsPrompt string, connections []connections.AgentConnection, agentNames []string, browserEnabled bool, surface visualize.Surface, now time.Time, inst instructions.Store, cloud *CloudScope) (prompt.Sections, error) {
+	isBot := promptRole(ctx) == prompt.Bot
 	if inst == nil {
 		if cloud != nil {
-			return "", fmt.Errorf("cloud prompt mode requires an instructions store")
+			return nil, fmt.Errorf("cloud prompt mode requires an instructions store")
 		}
 		inst = instructions.NewLocalFSStore(root)
 	}
 	loaded, err := loadPromptInstructions(ctx, inst, cloud, isBot)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	project, err := projectData(ctx, root, inst, cloud)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	var memory *jazplatform.MemoryData
 	if cloud != nil {
@@ -211,43 +189,51 @@ func platformPrompt(ctx context.Context, root, cwd, workspace, memoryRoot, skill
 		memory, err = memoryData(memoryRoot, now)
 	}
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	surface = visualize.NormalizeSurface(string(surface))
 	canvasDir := ""
 	if surface == visualize.SurfaceCanvas {
 		sessionID := mcpsession.ID(ctx)
 		if sessionID == "" {
-			return "", fmt.Errorf("canvas prompt needs the session id")
+			return nil, fmt.Errorf("canvas prompt needs the session id")
 		}
 		canvasDir = canvas.Dir(runtimefiles.New(root).Canvases, sessionID)
 	}
 	data := jazplatform.Data{
-		Agents:          orEmpty(loaded.agents),
-		AgentNames:      acp.SelectableAgentNames(agentNames),
-		Cloud:           loaded.cloud,
-		Project:         project,
-		Date:            now.Format("January 2, 2006"),
-		Time:            now.Format("15:04:05 MST"),
-		Timezone:        now.Format("MST (UTCZ07:00)"),
-		Weekday:         now.Format("Monday"),
-		Human:           now.Format("Monday, January 2, 2006 at 15:04:05 MST"),
-		Cwd:             strings.TrimSpace(cwd),
-		Device:          sessioncontext.ClientPlatform(ctx),
-		BrowserEnabled:  browserEnabled,
-		ArtifactSurface: string(surface),
-		CanvasDir:       canvasDir,
-		Memory:          memory,
-		Connections:     connections,
-		Skills:          strings.TrimSpace(skillsPrompt),
+		Agents:         orEmpty(loaded.agents),
+		AgentNames:     acp.SelectableAgentNames(agentNames),
+		Cloud:          loaded.cloud,
+		Project:        project,
+		Date:           now.Format("January 2, 2006"),
+		Time:           now.Format("15:04:05 MST"),
+		Timezone:       now.Format("MST (UTCZ07:00)"),
+		Weekday:        now.Format("Monday"),
+		Human:          now.Format("Monday, January 2, 2006 at 15:04:05 MST"),
+		Cwd:            strings.TrimSpace(cwd),
+		Device:         sessioncontext.ClientPlatform(ctx),
+		BrowserEnabled: browserEnabled,
+		CanvasDir:      canvasDir,
+		Memory:         memory,
+		Connections:    connections,
+		Skills:         strings.TrimSpace(skillsPrompt),
 	}
 	if cloud == nil {
 		data.RuntimePaths = runtimePaths(root, workspace)
 	}
 	if isBot {
-		return jazplatform.RenderBot(jazplatform.BotData{Data: data, Instructions: orEmpty(loaded.bots)})
+		data.BotInstructions = orEmpty(loaded.bots)
 	}
-	return jazplatform.RenderThread(data)
+	return jazplatform.RenderContext(data)
+}
+
+func promptRole(ctx context.Context) prompt.Role {
+	switch sessioncontext.SourceType(ctx) {
+	case storage.SourceBot, storage.SourceBotMember:
+		return prompt.Bot
+	default:
+		return prompt.Thread
+	}
 }
 
 func readInstruction(ctx context.Context, store instructions.Store, key instructions.Key) (string, error) {

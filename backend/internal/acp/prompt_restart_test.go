@@ -1,7 +1,9 @@
 package acp_test
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"os/exec"
@@ -20,6 +22,7 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/sessionrecovery"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
+	"github.com/gluonfield/jaz/protocol/prompt"
 )
 
 // A separate process stops at a durable boundary without letting the sender
@@ -109,7 +112,18 @@ func TestPromptRestartProcess(t *testing.T) {
 		env["JAZ_FAKE_ACP_UNREAD_PROMPT"] = "Unread question"
 	}
 	env["JAZ_FAKE_ACP_UNIQUE_SESSION"] = "cwd"
-	manager := newFakeNamedAgentManagerWithOptions(t, boundary, root, agent, env, "", "")
+	manager := newFakeNamedAgentManagerWithOptions(t, boundary, root, agent, env, "", "", func(cfg *acp.Config) {
+		if stage == "turn" || stage == "steered" {
+			cfg.TurnContext = func(context.Context, string, string) (prompt.Sections, error) {
+				return prompt.Sections{
+					{Kind: prompt.Memory, Text: "original journal memory"},
+					{Kind: prompt.Routine, Text: "original routine schedule"},
+					{Kind: prompt.Board, Text: "original board feedback"},
+				}, nil
+			}
+			cfg.SteerNote = func(storage.Session) string { return "original task delta" }
+		}
+	})
 	kind := os.Getenv("JAZ_PROMPT_RESTART_KIND")
 	id := os.Getenv("JAZ_PROMPT_RESTART_SESSION")
 	if id != "" {
@@ -239,8 +253,27 @@ func TestRestartSendsOnTheSteersTheAgentHadNotTakenIn(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = store.Close() })
+	thread, err := store.LoadSession(string(id))
+	if err != nil || thread.Turn == nil || len(thread.Turn.Steers) != 1 {
+		t.Fatalf("missing unread steer journal: %+v, %v", thread.Turn, err)
+	}
+	steer := thread.Turn.Steers[0]
+	if steer.Input == nil || !strings.Contains(steer.Input.Text, "original task delta") {
+		t.Fatalf("steer omitted its task context: %+v", steer)
+	}
+	thread.Turn.Steers = []storage.TurnPrompt{
+		{Message: "Legacy steer before"},
+		steer,
+		{Message: "Legacy steer after"},
+	}
+	if err := store.StartSessionTurn(thread.ID, *thread.Turn); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.UpdateSessionStatus(thread.ID, storage.StatusInterrupted, "", time.Time{}); err != nil {
+		t.Fatal(err)
+	}
 	manager := newFakeNamedAgentManagerWithOptions(t, store, root, acp.AgentClaude, map[string]string{
-		"JAZ_FAKE_ACP_RESUME": "1", "JAZ_FAKE_ACP_UNIQUE_SESSION": "cwd", "JAZ_FAKE_ACP_REQUEST_LOG": filepath.Join(root, "resumed.jsonl"),
+		"JAZ_FAKE_ACP_RESUME": "1", "JAZ_FAKE_ACP_PROMPT_QUEUEING": "1", "JAZ_FAKE_ACP_UNIQUE_SESSION": "cwd", "JAZ_FAKE_ACP_REQUEST_LOG": filepath.Join(root, "resumed.jsonl"),
 	}, "", "")
 	t.Cleanup(manager.Close)
 	locks, events := sessionlock.New(), sessionevents.New()
@@ -253,12 +286,13 @@ func TestRestartSendsOnTheSteersTheAgentHadNotTakenIn(t *testing.T) {
 	if job, err := manager.Wait(ctx, acp.WaitRequest{Session: string(id)}); err != nil || job.State != acp.StateIdle {
 		t.Fatalf("recovered job = %+v, %v", job, err)
 	}
-	requests, err := os.ReadFile(filepath.Join(root, "resumed.jsonl"))
-	if err != nil {
-		t.Fatal(err)
+	requests := capturedPromptBlocks(t, filepath.Join(root, "resumed.jsonl"))
+	if len(requests) != 4 || !bytes.Contains(requests[0][0], []byte("Continue from where you left off.")) ||
+		!bytes.Contains(requests[1][0], []byte("Legacy steer before")) || !bytes.Contains(requests[3][0], []byte("Legacy steer after")) {
+		t.Fatalf("recovery did not send each unread steer in order: %s", requests)
 	}
-	if strings.Count(string(requests), `"method":"session/prompt"`) != 1 || !strings.Contains(string(requests), `Continue from where you left off.\n\nUnread question`) || strings.Contains(string(requests), "Read question") {
-		t.Fatalf("restart did not send on exactly the unread steer: %s", requests)
+	if !slices.EqualFunc(requests[2], steer.ProviderBlocks, equalRawJSON) {
+		t.Fatalf("recovery changed a journaled steer block: %s vs %s", requests[2], steer.ProviderBlocks)
 	}
 	messages, err := store.LoadMessageRecords(string(id))
 	if err != nil {
@@ -286,6 +320,10 @@ func TestRestartDeliversAnUnsentPromptAndContinuesADeliveredOne(t *testing.T) {
 						t.Fatal(err)
 					}
 					t.Cleanup(func() { _ = store.Close() })
+					beforeRecovery, err := store.LoadSession(string(id))
+					if err != nil {
+						t.Fatal(err)
+					}
 					manager := newFakeNamedAgentManagerWithOptions(t, store, root, agent, map[string]string{
 						"JAZ_FAKE_ACP_RESUME": "1", "JAZ_FAKE_ACP_UNIQUE_SESSION": "cwd", "JAZ_FAKE_ACP_REQUEST_LOG": filepath.Join(root, "resumed.jsonl"),
 					}, "", "")
@@ -376,6 +414,16 @@ func TestRestartDeliversAnUnsentPromptAndContinuesADeliveredOne(t *testing.T) {
 					if strings.Count(string(requests), `"method":"session/prompt"`) != 1 || strings.Count(string(requests), want) != 1 {
 						t.Fatalf("restart lost or duplicated %q: %s", want, requests)
 					}
+					if stage == "turn" {
+						frozen := beforeRecovery.Turn.Prompt
+						if frozen == nil || frozen.Input == nil || !strings.Contains(frozen.Input.Text, "original board feedback") {
+							t.Fatalf("missing frozen input: %+v", frozen)
+						}
+						wire := capturedPromptBlocks(t, filepath.Join(root, "resumed.jsonl"))
+						if len(wire) != 1 || !slices.EqualFunc(wire[0], frozen.ProviderBlocks, equalRawJSON) {
+							t.Fatalf("restart changed frozen blocks: %s vs %s", wire, frozen.ProviderBlocks)
+						}
+					}
 					before, _ := os.ReadFile(filepath.Join(root, "requests.jsonl"))
 					all := string(before) + string(requests)
 					if strings.Count(all, "Original task to deliver")+strings.Count(all, "Original result to deliver") != 1 {
@@ -447,4 +495,24 @@ func (s restartBoundaryStore) SetTurnPromptState(id, agentSessionID string, star
 		return stop()
 	}
 	return err
+}
+
+func equalRawJSON(a, b json.RawMessage) bool {
+	return bytes.Equal(a, b)
+}
+
+func capturedPromptBlocks(t *testing.T, log string) [][]json.RawMessage {
+	t.Helper()
+	var results [][]json.RawMessage
+	for _, request := range readFakeACPRequests(t, log) {
+		if request.Method != "session/prompt" {
+			continue
+		}
+		var params struct{ Prompt []json.RawMessage }
+		if err := json.Unmarshal(request.Params, &params); err != nil {
+			t.Fatal(err)
+		}
+		results = append(results, params.Prompt)
+	}
+	return results
 }

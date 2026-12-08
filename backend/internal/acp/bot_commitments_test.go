@@ -109,7 +109,7 @@ func TestABotsCommitmentLinksItsThreadAndClosesOnlyWhenTheResultReachesTheUserAc
 		t.Fatal(err)
 	}
 	inst := instructions.NewLocalFSStore(root, instructions.WithBotHomeResolver(bots.HomeResolver(store)))
-	if note, _ := bots.TurnNote(store, inst)(session); strings.Contains(note, fmt.Sprintf("#%d ", id)) {
+	if note, _ := bots.TurnNote(store, inst)(session); strings.Contains(note.Text(), fmt.Sprintf("#%d ", id)) {
 		t.Fatalf("a closed commitment stayed in the bot's note: %q", note)
 	}
 }

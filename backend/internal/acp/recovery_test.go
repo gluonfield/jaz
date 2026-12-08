@@ -117,6 +117,7 @@ func TestResumeInterruptedTurnPreservesProviderSessionAndIntent(t *testing.T) {
 				if stored.Turn == nil || stored.Turn.PlanRequested != (kind == "plan") || stored.Turn.GoalRequested != goalRequested {
 					t.Fatalf("interrupted turn settings = %+v", stored.Turn)
 				}
+				storedSteers := stored.Turn.Steers
 				origin := stored.Turn.StartedAt
 				if kind == "compact" || kind == "steered_compact" {
 					stored.Turn.ContinuationOf = origin.Add(-time.Second)
@@ -178,8 +179,12 @@ func TestResumeInterruptedTurnPreservesProviderSessionAndIntent(t *testing.T) {
 				if strings.Count(string(requests), `"method":"session/resume"`) != 1 || strings.Contains(string(requests), `"method":"session/new"`) {
 					t.Fatalf("provider session was not restored exactly once: %s", requests)
 				}
-				if strings.Count(string(requests), `"method":"session/prompt"`) != 1 {
-					t.Fatalf("expected one continuation prompt: %s", requests)
+				wantPrompts := 1
+				if kind != "steered_compact" {
+					wantPrompts += len(storedSteers)
+				}
+				if got := strings.Count(string(requests), `"method":"session/prompt"`); got != wantPrompts {
+					t.Fatalf("sent %d prompts, want %d: %s", got, wantPrompts, requests)
 				}
 				if kind == "compact" && !strings.Contains(string(requests), `"text":"/compact"`) {
 					t.Fatalf("compaction was not resumed: %s", requests)

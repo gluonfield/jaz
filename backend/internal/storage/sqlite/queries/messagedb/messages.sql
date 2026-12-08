@@ -7,7 +7,8 @@ SELECT
   reasoning,
   blocks,
   created_at_ms,
-  from_user
+  from_user,
+  provider_input
 FROM messages
 WHERE thread_id = sqlc.arg(thread_id)
 ORDER BY seq;
@@ -23,7 +24,7 @@ ORDER BY seq DESC
 LIMIT sqlc.arg(limit_count);
 
 -- name: ListRecentHumanMessages :many
-SELECT thread_id, seq, role, content, reasoning, blocks, created_at_ms, from_user
+SELECT thread_id, seq, role, content, reasoning, blocks, created_at_ms, from_user, provider_input
 FROM messages
 WHERE thread_id = sqlc.arg(thread_id) AND role = 'user' AND from_user = 1
 ORDER BY seq DESC
@@ -66,7 +67,8 @@ SELECT
   reasoning,
   blocks,
   created_at_ms,
-  from_user
+  from_user,
+  provider_input
 FROM messages
 WHERE thread_id = sqlc.arg(thread_id)
   AND seq >= sqlc.arg(start_seq)
@@ -89,9 +91,9 @@ WHERE thread_id = sqlc.arg(thread_id)
   AND (NOT sqlc.arg(chat_only) OR (role = 'user' AND from_user = 1))
 ORDER BY seq DESC;
 
--- name: DeleteMessagesByThread :exec
+-- name: DeleteMessagesAfter :exec
 DELETE FROM messages
-WHERE thread_id = sqlc.arg(thread_id);
+WHERE thread_id = sqlc.arg(thread_id) AND seq > sqlc.arg(after_seq);
 
 -- name: InsertMessage :exec
 INSERT INTO messages (
@@ -102,7 +104,8 @@ INSERT INTO messages (
   reasoning,
   blocks,
   created_at_ms,
-  from_user
+  from_user,
+  provider_input
 ) VALUES (
   sqlc.arg(thread_id),
   sqlc.arg(seq),
@@ -111,5 +114,6 @@ INSERT INTO messages (
   sqlc.narg(reasoning),
   sqlc.arg(blocks),
   sqlc.arg(created_at_ms),
-  sqlc.arg(from_user)
+  sqlc.arg(from_user),
+  sqlc.narg(provider_input)
 );

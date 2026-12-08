@@ -78,6 +78,10 @@ func TestNewAgentDefersMCPToolsByRegistryGroup(t *testing.T) {
 	if !a.DeferTools("remote") {
 		t.Fatal("tool in MCP registry group should be deferred")
 	}
+	registry.RemoveGroup(mcpruntime.RegistryGroup)
+	if !a.DeferTools("remote") {
+		t.Fatal("a disconnected tool cannot become eager while a request holds its definition")
+	}
 }
 
 func TestACPAgentConfigSourceUsesBundledNativeLogin(t *testing.T) {

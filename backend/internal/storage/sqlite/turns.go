@@ -189,12 +189,18 @@ func (s *Store) UpdateTurn(id string, update storage.TurnUpdate, messages ...sto
 				return err
 			}
 		}
-		if update.Steer != nil {
-			raw, err := json.Marshal(update.Steer)
+		steer := update.Steer
+		path := "$.steers"
+		if update.NativeSteer != nil {
+			steer = update.NativeSteer
+			path = "$.native_steers"
+		}
+		if steer != nil {
+			raw, err := json.Marshal(steer)
 			if err != nil {
 				return err
 			}
-			if err := q.AppendTurnSteer(ctx, threaddb.AppendTurnSteerParams{ID: id, Steer: string(raw)}); err != nil {
+			if err := q.AppendTurnSteer(ctx, threaddb.AppendTurnSteerParams{ID: id, Path: path, Steer: string(raw)}); err != nil {
 				return err
 			}
 		}

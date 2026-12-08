@@ -64,10 +64,11 @@ func TestNativeRequestCarriesItsSessionRole(t *testing.T) {
 						t.Fatalf("source %q: %s native request has incorrectly scoped planning policy %q", source, phase, rule)
 					}
 				}
-				if strings.Contains(prompt, "Only bots delegate engineering.") != isBot || strings.Contains(prompt, "All engineering,") != isBot || strings.Contains(prompt, "Launching background work is not delivery") == isBot {
+				context := provider.MessageContent(turn.Messages[len(turn.Messages)-1])
+				if strings.Contains(context, "Only bots delegate engineering.") != isBot || strings.Contains(prompt, "All engineering,") != isBot || strings.Contains(prompt, "Launching background work is not delivery") == isBot {
 					t.Fatalf("source %q received contradictory role instructions: %s", source, prompt)
 				}
-				if phase == "resumed" && (len(turn.Messages) != 3 || provider.MessageContent(turn.Messages[1]) != approval) {
+				if phase == "resumed" && (len(turn.Messages) < 3 || provider.MessageContent(turn.Messages[1]) != approval) {
 					t.Fatal("resumed request altered prior authorization or retained the obsolete prompt")
 				}
 				t.Logf("%s %q: role and consent once; %d system-prompt bytes; prior authorization preserved", phase, source, len(prompt))

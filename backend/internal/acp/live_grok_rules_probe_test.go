@@ -129,10 +129,10 @@ func TestLiveGrokManagerPromptExtensionProbe(t *testing.T) {
 	defer manager.Close()
 
 	spawned, err := manager.Spawn(ctx, SpawnRequest{
-		ACPAgent:               AgentGrok,
-		Slug:                   "grok-manager-prompt-probe",
-		ArtifactSurface:        "widget",
-		SystemPromptExtensions: promptmodule.New("manager extension marker: " + marker),
+		ACPAgent:              AgentGrok,
+		Slug:                  "grok-manager-prompt-probe",
+		ArtifactSurface:       "widget",
+		TurnContextExtensions: promptmodule.New("manager extension marker: " + marker),
 	})
 	if err != nil {
 		t.Fatal(err)

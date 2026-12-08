@@ -42,7 +42,7 @@ WHERE id = sqlc.arg(id) AND status = 'running' AND turn <> '';
 
 -- name: AppendTurnSteer :exec
 UPDATE threads
-SET turn = json_set(turn, '$.steers', json_insert(COALESCE(json_extract(turn, '$.steers'), '[]'), '$[#]', json(sqlc.arg(steer))))
+SET turn = json_set(turn, sqlc.arg(path), json_insert(COALESCE(json_extract(turn, sqlc.arg(path)), '[]'), '$[#]', json(sqlc.arg(steer))))
 WHERE id = sqlc.arg(id) AND status = 'running' AND turn <> '';
 
 -- name: KeepTurnSteers :exec

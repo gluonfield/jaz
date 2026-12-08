@@ -447,7 +447,7 @@ func TestAThreadThatCannotResumeAfterARestartTellsItsBot(t *testing.T) {
 		t.Fatal(err)
 	}
 	inst := instructions.NewLocalFSStore(root, instructions.WithBotHomeResolver(bots.HomeResolver(store)))
-	if note, _ := bots.TurnNote(store, inst)(session); !strings.Contains(note, "thread audit failed") {
+	if note, _ := bots.TurnNote(store, inst)(session); !strings.Contains(note.Text(), "thread audit failed") {
 		t.Fatalf("the bot's next turn opens with %q, want its thread shown failed", note)
 	}
 }

@@ -12,6 +12,7 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/promptmodule"
 	"github.com/gluonfield/jaz/backend/internal/provider"
 	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/protocol/prompt"
 )
 
 const (
@@ -51,11 +52,9 @@ func AgentSupportsCompact(name string) bool {
 	}
 }
 
-// SystemPromptSource supplies the full ACP session extension injected at
-// session creation: platform context, prompt files, connections, memory, and
-// skills.
+// SystemPromptSource supplies the static ACP session extension.
 type SystemPromptSource interface {
-	ACPPromptForContext(ctx context.Context, cwd, surface string) (string, error)
+	ACPPromptForContext(ctx context.Context, surface string) (string, error)
 }
 
 type SessionPromptExtensionResolver func(storage.Session) (promptmodule.Modules, error)
@@ -69,10 +68,6 @@ type ModelCatalog interface {
 	AgentModels(agent string) []modelcatalog.Model
 }
 
-func promptWithModules(base string, modules promptmodule.Modules) string {
-	return promptmodule.New(base).Append(modules...).Text()
-}
-
 // systemPromptMeta wraps prompt in the session _meta payload understood by
 // the named agent. ACP has no standard system-prompt field, so each adapter
 // defines its own extension key; every form below appends to the agent's own
@@ -80,8 +75,7 @@ func promptWithModules(base string, modules promptmodule.Modules) string {
 //   - claude-agent-acp reads _meta.systemPrompt; {"append": ...} extends the
 //     Claude Code preset, while a bare string would replace it. Claude Code
 //     records the prompt at a conversation's first request and keeps sending
-//     that record when the session is resumed; fresh sets the Agent SDK's
-//     "snapshot": false so each launch renders the prompt it is given instead.
+//     that record when the session is resumed.
 //   - grok reads _meta.rules and ignores _meta.systemPrompt.
 //   - codex receives developer instructions in its launch config and does not
 //     use this session metadata path.
@@ -89,14 +83,10 @@ func promptWithModules(base string, modules promptmodule.Modules) string {
 //     prompt without persisting it in conversation history.
 //
 // Unknown agents get the codex-style bare string.
-func systemPromptMeta(agent, prompt string, fresh bool) map[string]any {
+func systemPromptMeta(agent, prompt string) map[string]any {
 	switch CanonicalAgentName(agent) {
 	case AgentClaude:
-		claude := map[string]any{"append": prompt}
-		if fresh {
-			claude["snapshot"] = false
-		}
-		return map[string]any{"systemPrompt": claude}
+		return map[string]any{"systemPrompt": map[string]any{"append": prompt}}
 	case AgentGrok:
 		return map[string]any{"rules": prompt}
 	case AgentAntigravity:
@@ -126,12 +116,14 @@ type Config struct {
 	MCPServers       SessionMCPServers
 	MicrosoftCopilot *m365copilot.AuthService
 	ResumePrompt     SessionPromptExtensionResolver
-	// TurnNote is text a thread's next turn opens with for its agent alone,
+	TurnContext      func(context.Context, string, string) (prompt.Sections, error)
+	RuntimeContext   func(storage.Session, string) (prompt.Sections, error)
+	// TurnNote is context a thread's next turn opens with for its agent alone,
 	// such as a note that a file the agent loaded has changed, and a digest of
 	// what the agent holds of the thread's own prompt and notes once the turn
 	// starts, which a turn that succeeds once its agent took the prompt
 	// records as the thread's PromptDigest.
-	TurnNote func(storage.Session) (note, promptDigest string)
+	TurnNote func(storage.Session) (notes prompt.Sections, promptDigest string)
 	// SteerNote refreshes context when a user writes during a running turn.
 	SteerNote func(storage.Session) string
 }

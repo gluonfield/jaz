@@ -19,7 +19,7 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
-func (m *Manager) runPrompt(ctx context.Context, job *jobState, prompt acpschema.PromptRequest) {
+func (m *Manager) runPrompt(ctx context.Context, job *jobState, prompt acpschema.PromptRequest, queued ...acpschema.PromptRequest) {
 	job.turnMu.Lock()
 	defer job.turnMu.Unlock()
 
@@ -35,6 +35,14 @@ func (m *Manager) runPrompt(ctx context.Context, job *jobState, prompt acpschema
 		return
 	}
 	m.runPromptCall(ctx, job, done, prompt)
+	for _, pending := range queued {
+		select {
+		case <-done:
+			return
+		default:
+			m.runPromptCall(ctx, job, done, pending)
+		}
+	}
 }
 
 func (m *Manager) runPromptCall(ctx context.Context, job *jobState, done chan struct{}, req acpschema.PromptRequest) {
