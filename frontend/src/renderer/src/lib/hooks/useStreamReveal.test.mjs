@@ -1,5 +1,5 @@
 import { beforeEach, expect, test } from 'bun:test'
-import { fadeInFrom } from './useStreamReveal'
+import { fadeInFrom, revealedLength } from './useStreamReveal'
 
 let reducedMotion
 let effectsOff
@@ -22,35 +22,59 @@ function reply(offsets) {
   return { pieces, querySelectorAll: () => pieces }
 }
 
-test('new pieces fade in a beat apart and settled ones are left alone', () => {
+function steps(source, shown = 0) {
+  const lengths = []
+  while (shown < source.length) {
+    shown = revealedLength(source, shown)
+    lengths.push(shown)
+  }
+  return lengths
+}
+
+const WORDS = Array.from({ length: 120 }, (_, index) => `word${index}`).join(' ')
+
+test('new pieces fade in as one sweep and settled ones are left alone', () => {
   const root = reply([0, 6, 12, 18])
-  const lastStart = fadeInFrom(root, 12, 1000, 0)
-  expect(root.pieces.map((piece) => piece.delays)).toEqual([[], [], [0], [24]])
-  expect(lastStart).toBe(1024)
+  fadeInFrom(root, 12)
+  expect(root.pieces.map((piece) => piece.delays)).toEqual([[], [], [0], [20]])
 })
 
 test('a redraw never fades a piece that was already shown', () => {
   const root = reply([0, 6, 12, 18])
-  fadeInFrom(root, 0, 1000, 0)
-  fadeInFrom(root, 24, 1010, 1072)
+  fadeInFrom(root, 0)
+  fadeInFrom(root, 24)
   expect(root.pieces.map((piece) => piece.delays.length)).toEqual([1, 1, 1, 1])
-})
-
-test('a burst keeps the rhythm of the words before it and never waits long', () => {
-  const next = reply([30])
-  expect(fadeInFrom(next, 30, 1010, 1072)).toBe(1096)
-  expect(next.pieces[0].delays).toEqual([86])
-  const burst = reply(Array.from({ length: 100 }, (_, index) => 100 + index))
-  fadeInFrom(burst, 100, 2000, 0)
-  expect(Math.max(...burst.pieces.flatMap((piece) => piece.delays))).toBe(800)
 })
 
 test('nothing fades when motion is reduced or effects are off', () => {
   reducedMotion = true
   const root = reply([0, 6])
-  expect(fadeInFrom(root, 0, 1000, 0)).toBe(0)
+  fadeInFrom(root, 0)
   reducedMotion = false
   effectsOff = true
-  fadeInFrom(root, 0, 1000, 0)
+  fadeInFrom(root, 0)
   expect(root.pieces.flatMap((piece) => piece.delays)).toEqual([])
+})
+
+test('a burst is shown over many steps, fastest first, a whole word at a time', () => {
+  const lengths = steps(WORDS)
+  const sizes = lengths.map((length, index) => length - (lengths[index - 1] ?? 0))
+  expect(lengths.length).toBeGreaterThan(15)
+  expect(lengths.length).toBeLessThan(40)
+  expect(sizes[0]).toBe(Math.max(...sizes))
+  expect(sizes.at(-1)).toBeLessThan(sizes[0] / 4)
+  expect(lengths.every((length) => length === WORDS.length || WORDS[length] === ' ')).toBe(true)
+})
+
+test('a trickle is shown as it arrives', () => {
+  expect(revealedLength('The fair runs', 9)).toBe(13)
+  expect(revealedLength('The fair ru', 9)).toBe(11)
+})
+
+test('text with no spaces still moves forward', () => {
+  const unbroken = 'x'.repeat(400)
+  const lengths = steps(unbroken)
+  expect(lengths[0]).toBeGreaterThan(0)
+  expect(lengths[0]).toBeLessThan(100)
+  expect(lengths.at(-1)).toBe(400)
 })

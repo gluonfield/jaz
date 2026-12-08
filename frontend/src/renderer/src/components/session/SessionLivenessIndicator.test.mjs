@@ -14,24 +14,21 @@ function renderIndicator(overrides = {}) {
   )
 }
 
-test('live sessions read "Working - live 1s ago"', () => {
-  const html = renderIndicator()
-  expect(html).toContain('Working')
-  expect(html).toContain('- live 1s ago')
-  expect(html).not.toContain('Codex is working')
+test('a working session reads "Working" with no elapsed time after it', () => {
+  for (const updatedAt of [new Date().toISOString(), new Date(Date.now() - 60_000).toISOString()]) {
+    const html = renderIndicator({ updatedAt })
+    expect(html).toContain('>Working</span>')
+    expect(html).not.toContain('ago')
+    expect(html).not.toContain('quiet')
+    expect(html).not.toContain('tabular-nums')
+    expect(html).not.toContain('Codex is working')
+  }
 })
 
 test('live sessions shimmer instead of spinning', () => {
   const html = renderIndicator()
   expect(html).toContain('live-shimmer')
   expect(html).not.toContain('animate-spin')
-})
-
-test('quiet sessions keep the Working label with a quiet detail', () => {
-  const quiet = new Date(Date.now() - 60_000).toISOString()
-  const html = renderIndicator({ updatedAt: quiet })
-  expect(html).toContain('Working')
-  expect(html).toContain('- quiet for 1m')
 })
 
 test('stale sessions keep the agent name and alert treatment', () => {

@@ -434,7 +434,8 @@ export const UserMessageMarkdown = memo(function UserMessageMarkdown({
 // Shared renderer for assistant prose: GitHub-flavored Markdown + LaTeX via KaTeX.
 // Memoized: the remark/rehype pipeline is the priciest per-item work in a
 // transcript, so it must only run when the text actually changes. Text that
-// grows while it is shown is a reply streaming in, and fades in as it arrives.
+// grows while it is shown is a reply streaming in: it is shown at an even pace
+// and each word fades in.
 export const MessageMarkdown = memo(function MessageMarkdown({ text }: { text: string }) {
   const skills = useQuery(skillsQuery())
   const prepared = useMemo(() => linkifyKnownSkills(text, skills.data ?? []), [text, skills.data])

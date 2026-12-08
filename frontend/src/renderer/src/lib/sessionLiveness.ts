@@ -1,10 +1,7 @@
-const LIVE_MS = 30_000
 const STALE_MS = 120_000
 
-export type RunSignal = 'idle' | 'live' | 'quiet' | 'stale'
-
 export interface SessionRunSignal {
-  signal: RunSignal
+  signal: 'idle' | 'running' | 'stale'
   ageMs?: number
 }
 
@@ -34,8 +31,5 @@ export function deriveSessionRunSignal({
 
   const at = eventTime(latestEventTimeISO(updatedAt, lastActivityAt))
   const ageMs = at ? Math.max(0, now - at) : undefined
-  if (ageMs === undefined) return { signal: 'quiet' }
-  if (ageMs <= LIVE_MS) return { signal: 'live', ageMs }
-  if (ageMs <= STALE_MS) return { signal: 'quiet', ageMs }
-  return { signal: 'stale', ageMs }
+  return { signal: ageMs !== undefined && ageMs > STALE_MS ? 'stale' : 'running', ageMs }
 }

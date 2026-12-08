@@ -3,18 +3,14 @@ import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useState } from 'react'
 import { agentLabel } from '@/lib/agentLabel'
 import { formatDuration } from '@/lib/format/time'
-import {
-  deriveSessionRunSignal,
-  type RunSignal,
-} from '@/lib/sessionLiveness'
+import { deriveSessionRunSignal } from '@/lib/sessionLiveness'
 
-function detailFor(signal: RunSignal, ageMs: number | undefined, retrying: boolean): string {
+// Elapsed time shows only beside an alert; a turn that is working says so and
+// nothing else.
+function detailFor(stale: boolean, ageMs: number | undefined, retrying: boolean): string {
   const age = formatDuration(ageMs)
   if (retrying) return age ? `- ${age} ago` : ''
-  if (signal === 'live') return age ? `- live ${age} ago` : '- live'
-  if (signal === 'quiet') return age ? `- quiet for ${age}` : '- quiet'
-  if (signal === 'stale') return age ? `no updates for ${age}` : 'no recent updates'
-  return ''
+  return stale ? `no updates for ${age}` : ''
 }
 
 export type TurnActivity = 'starting' | 'thinking' | 'working'
@@ -52,7 +48,7 @@ export function SessionLivenessIndicator({
 
   const stale = signal === 'stale'
   const alert = stale || Boolean(retrying)
-  const detail = detailFor(signal, ageMs, Boolean(retrying))
+  const detail = detailFor(stale, ageMs, Boolean(retrying))
   const label = retrying || livenessLabel(agent, activeOperation, stale, activity)
 
   return (

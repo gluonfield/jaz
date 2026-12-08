@@ -12,6 +12,7 @@ import {
   type TimelineItem,
 } from './timeline'
 import { useHistoryWindow } from '@/components/session/useHistoryWindow'
+import { useEasedHeight } from '@/lib/hooks/useEasedHeight'
 import type { HistoryPaging } from '@/lib/hooks/useSessionHistory'
 import { SpokenReply } from '@/components/session/SpokenReply'
 import { ActivityBlock } from './ActivityBlock'
@@ -69,6 +70,18 @@ function WorkSection({
       <Collapse open={effectiveOpen} className="w-full">
         <div className="flex flex-col gap-3 pt-3">{items.map((item) => render(item))}</div>
       </Collapse>
+    </div>
+  )
+}
+
+// The latest turn grows on a spring, so the status line under it glides down as
+// lines and tool rows arrive. Its box reaches 4px below the turn, which keeps a
+// focus ring on the last row inside the clip.
+function Turn({ latest, children }: { latest: boolean; children: ReactNode }) {
+  const box = useEasedHeight(latest)
+  return (
+    <div ref={box} className="-mb-1">
+      <div className="flex flex-col gap-4 pb-1">{children}</div>
     </div>
   )
 }
@@ -306,9 +319,9 @@ export const Transcript = memo(function Transcript({
         }
         resultCards.forEach((item) => sections.push(renderItem(item)))
         return (
-          <div key={itemKey(turn.opener ?? turn.items[0])} className="flex flex-col gap-4">
+          <Turn key={itemKey(turn.opener ?? turn.items[0])} latest={turnIndex === turns.length - 1}>
             {sections}
-          </div>
+          </Turn>
         )
       })}
       {tail}

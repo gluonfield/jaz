@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { motionReduced } from '@/lib/motionReduced'
 
 const easing = 'cubic-bezier(.43, .15, .27, 1)'
 const end = { '--tool-row-edge': 'calc(100% + 8px)' }
@@ -47,8 +48,7 @@ function labelSweep(label: HTMLSpanElement, from: number): Sweep | undefined {
 }
 
 function playSweep(row: HTMLElement, measure: () => Sweep | undefined) {
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches ||
-      document.documentElement.classList.contains('jaz-no-effects')) return
+  if (motionReduced()) return
   const sweep = measure()
   if (!sweep) return
 
