@@ -83,10 +83,6 @@ func (r SwarmRuntime) Activity(id string) swarm.Activity {
 	return activity
 }
 
-func (r SwarmRuntime) Park(id string) {
-	r.manager.ParkThread(id)
-}
-
 func (r SwarmRuntime) Kill(ctx context.Context, id string, managed bool) error {
 	if err := r.manager.UnloadThread(ctx, id); err != nil {
 		return err

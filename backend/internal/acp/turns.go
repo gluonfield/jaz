@@ -112,8 +112,8 @@ func (m *Manager) completePromptCall(done chan struct{}, job *jobState, stopReas
 	state := StateIdle
 	errMessage := ""
 	if cancelRequested {
-		state = StateCancelled
 		stopReason = turn.cancelReason
+		state = stoppedTurnState(stopReason)
 	} else if turn.interactiveErr != nil {
 		state = StateFailed
 		errMessage = turn.interactiveErr.Error()
@@ -136,7 +136,7 @@ func (m *Manager) completePromptCall(done chan struct{}, job *jobState, stopReas
 	turn.promptCalls = 0
 	failure = turn.promptFailure
 	switch {
-	case state != StateIdle:
+	case cancelRequested || state != StateIdle:
 	case failure != nil:
 		// The retry is recorded before it waits, so a restart resumes the turn
 		// with the retries it used; one that cannot be recorded is not made.
@@ -163,7 +163,7 @@ func (m *Manager) completePromptCall(done chan struct{}, job *jobState, stopReas
 	job.UpdatedAt = time.Now().UTC()
 	job.mu.Unlock()
 	m.log.Info("acp turn finished", "session", job.ID, "state", state, "stop_reason", stopReason)
-	if state == StateIdle && m.TurnEnding != nil {
+	if state == StateIdle && stopReason != StopReasonParked && m.TurnEnding != nil {
 		m.TurnEnding(job.Snapshot())
 	}
 	m.publishACPStatus(job.eventView())
@@ -279,7 +279,7 @@ func (m *Manager) finishTurn(done chan struct{}, job *jobState) {
 		close(done)
 	}
 	job.mu.Unlock()
-	if completion.propagates() && parentVisible && !planRequested && snapshot.StopReason != StopReasonServerShutdown && m.Done != nil {
+	if completion.propagates() && parentVisible && !planRequested && snapshot.StopReason != StopReasonServerShutdown && snapshot.StopReason != StopReasonParked && m.Done != nil {
 		go m.Done(context.Background(), snapshot)
 	}
 	m.discardTurnResultWhenReleased(job)
@@ -390,11 +390,9 @@ func marshalContentBlock(block any) (acpschema.ContentBlock, error) {
 	return acpschema.ContentBlock(data), nil
 }
 
-// A turn that died after a stop request ends as cancelled, not failed; both
-// outcomes are published so the UI and stored status reflect them.
 func (m *Manager) failTurn(job *jobState, err error) {
 	if reason, ok := job.cancelReason(); ok {
-		job.setState(StateCancelled, reason, "")
+		job.setState(stoppedTurnState(reason), reason, "")
 		m.log.Info("acp turn stopped", "session", job.ID, "stop_reason", reason)
 	} else {
 		if serveErr := m.serveErr(job.ID); serveErr != nil && errors.Is(err, jsonrpc.ErrClosed) {
@@ -480,7 +478,7 @@ func jsonErrorMessage(raw json.RawMessage) string {
 func (m *Manager) resolveDanglingToolCalls(job *jobState) {
 	job.mu.Lock()
 	state := job.State
-	if state != StateCancelled && state != StateFailed {
+	if state != StateCancelled && state != StateFailed && job.StopReason != StopReasonParked {
 		job.mu.Unlock()
 		return
 	}

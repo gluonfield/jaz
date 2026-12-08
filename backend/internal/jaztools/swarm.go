@@ -13,8 +13,10 @@ import (
 )
 
 type swarmTools struct {
-	service *swarm.Service
-	models  func(acp.AgentOptionsRequest) (acp.AgentOptionsOutput, error)
+	service   *swarm.Service
+	models    func(acp.AgentOptionsRequest) (acp.AgentOptionsOutput, error)
+	park      func(string) func()
+	responses *toolResponses
 }
 
 type swarmInput struct {
@@ -38,7 +40,7 @@ type swarmOutput struct {
 func (s *Service) SetSwarm(service *swarm.Service, manager *acp.Manager) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.swarm = &swarmTools{service: service, models: manager.AgentOptions}
+	s.swarm = &swarmTools{service: service, models: manager.AgentOptions, park: manager.PrepareThreadPark, responses: &s.responses}
 	s.syncSwarmTools(&s.thread, threadSurface)
 	s.syncSwarmTools(&s.bot, botSurface)
 }
@@ -49,7 +51,7 @@ func (s *Service) syncSwarmTools(slot *serverSlot, surface toolSurface) {
 	}
 	mcp.AddTool(slot.server, &mcp.Tool{
 		Name:        "swarm",
-		Description: "Coordinate an explicitly requested Jaz swarm in this thread. Use title or plan to start a board, add with a name and brief to create a worker, and status to inspect it. Add accepts fork (member name or coordinator), tasks (one slice per worker), n (number of copies), and workspace (inherit, share, branch). Use models to discover eligible agents and model to change a waiting worker. Use post for peer handoffs, read to advance your board cursor, wait to end the turn until addressed, and kill to stop a worker and clean up its isolated checkout. Set plan.done when the goal is reached.",
+		Description: "Coordinate an explicitly requested Jaz swarm in this thread. Use title or plan to start a board, add with a name and brief to create a worker, and status to inspect it. Add accepts fork (member name or coordinator), tasks (one slice per worker), n (number of copies), and workspace (inherit, share, branch). Use models to discover eligible agents and model to change another worker only while it is waiting. Use post for peer handoffs, read to advance your board cursor, wait to end the turn until addressed, and kill to stop a worker and clean up its isolated checkout. Set plan.done when the goal is reached.",
 	}, s.swarm.call)
 	slot.swarmTools = true
 }
@@ -85,8 +87,12 @@ func (t *swarmTools) call(ctx context.Context, req *mcp.CallToolRequest, input s
 		output.Page = new(swarm.BoardPage)
 		*output.Page, err = service.Read(ctx, thread, input.After)
 	case "wait":
+		park := t.park(thread)
 		output.Waiting = new(bool)
 		*output.Waiting, err = service.Wait(ctx, thread)
+		if err == nil && *output.Waiting && park != nil && !t.responses.after(req, park) {
+			err = errors.New("swarm wait requires a deliverable tool response")
+		}
 	case "plan":
 		if input.Plan == nil {
 			return nil, swarmOutput{}, errors.New("plan is required")

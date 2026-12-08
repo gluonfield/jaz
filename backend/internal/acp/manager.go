@@ -38,6 +38,7 @@ const (
 const (
 	StopReasonEndTurn        = "end_turn"
 	StopReasonCancelled      = "cancelled"
+	StopReasonParked         = "parked"
 	StopReasonServerShutdown = "server_shutdown"
 )
 

@@ -106,6 +106,7 @@ type Service struct {
 	canvas      serverSlot
 	handlerOnce sync.Once
 	handler     http.Handler
+	responses   toolResponses
 }
 
 type toolSurface int
@@ -395,12 +396,12 @@ func (s *Service) Sync() {
 
 func (s *Service) Handler() http.Handler {
 	s.handlerOnce.Do(func() {
-		s.handler = mcpdeferred.Wrap(mcp.NewStreamableHTTPHandler(func(r *http.Request) *mcp.Server {
+		s.handler = s.responses.wrap(mcpdeferred.Wrap(mcp.NewStreamableHTTPHandler(func(r *http.Request) *mcp.Server {
 			return s.server(s.surface(r))
 		}, &mcp.StreamableHTTPOptions{
 			JSONResponse:   true,
 			SessionTimeout: 30 * time.Minute,
-		}))
+		})))
 	})
 	return s.handler
 }

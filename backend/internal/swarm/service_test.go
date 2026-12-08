@@ -22,7 +22,7 @@ import (
 type testRuntime struct {
 	*sqlite.Store
 	working map[string]bool
-	parked  string
+	stopped string
 	killed  []string
 }
 
@@ -32,16 +32,15 @@ func (r *testRuntime) CreateWorker(_ context.Context, parent storage.Session, wo
 }
 
 func (r *testRuntime) Activity(id string) Activity {
+	if id == r.stopped {
+		return Activity{State: wire.Stopped, Wakeable: true}
+	}
 	session, _ := r.LoadSession(id)
 	queued := len(session.QueuedMessages) > 0
 	if queued || r.working[id] {
 		return Activity{State: wire.Working, Queued: queued, Wakeable: true}
 	}
 	return Activity{State: wire.Waiting, Wakeable: !session.Archived}
-}
-
-func (r *testRuntime) Park(id string) {
-	r.parked = id
 }
 
 func (r *testRuntime) Kill(_ context.Context, id string, _ bool) error {
@@ -123,7 +122,7 @@ func TestSwarmPeerWakeOnParkAndRestart(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("peer did not receive board SSE notification")
 	}
-	if waiting, err := svc.Wait(ctx, b.ThreadID); err != nil || waiting || runtime.parked != "" {
+	if waiting, err := svc.Wait(ctx, b.ThreadID); err != nil || waiting {
 		t.Fatalf("unread addressed post did not hold park: %v, %v", waiting, err)
 	}
 	if err := svc.reconcile(ctx, root.ID, time.Now(), func(string) {}); err != nil {
@@ -161,9 +160,17 @@ func TestSwarmPeerWakeOnParkAndRestart(t *testing.T) {
 	if err != nil || len(page.Messages) != 1 || page.Messages[0].Seq != 3 {
 		t.Fatalf("read after restart = %+v, %v", page, err)
 	}
-	if waiting, err := svc.Wait(ctx, b.ThreadID); err != nil || !waiting || runtime.parked != b.ThreadID {
-		t.Fatalf("park after reading = %v, %v, %q", waiting, err, runtime.parked)
+	if waiting, err := svc.Wait(ctx, b.ThreadID); err != nil || !waiting {
+		t.Fatalf("park after reading = %v, %v", waiting, err)
 	}
+	if err := svc.Model(ctx, b.ThreadID, b.Name, ModelChoice{Model: "test-model"}); err == nil || !strings.Contains(err.Error(), "not permitted") {
+		t.Fatalf("worker self-switch = %v", err)
+	}
+	runtime.stopped = b.ThreadID
+	if err := svc.Model(ctx, root.ID, b.Name, ModelChoice{Model: "test-model"}); err == nil || !strings.Contains(err.Error(), "must be waiting") {
+		t.Fatalf("stopped worker model switch = %v", err)
+	}
+	runtime.stopped = ""
 	if err := svc.Model(ctx, root.ID, b.Name, ModelChoice{Model: "test-model"}); err != nil {
 		t.Fatal(err)
 	}

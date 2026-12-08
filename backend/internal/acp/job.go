@@ -532,7 +532,7 @@ func (j *jobState) requestTurnCancel(reason string, expected <-chan struct{}) (b
 	if j.turn == nil {
 		return running, j.finishing
 	}
-	if reason == StopReasonServerShutdown && j.turn.cancelRequested {
+	if (reason == StopReasonServerShutdown || reason == StopReasonParked) && j.turn.cancelRequested {
 		return false, j.turn.done
 	}
 	if running {

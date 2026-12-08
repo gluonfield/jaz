@@ -16,25 +16,27 @@ func (m *Manager) LiveThreadState(id string) string {
 	return StateNotRunning
 }
 
-func (m *Manager) ParkThread(id string) {
+func (m *Manager) PrepareThreadPark(id string) func() {
 	job := m.jobByID(id)
 	if job == nil {
-		return
+		return nil
 	}
 	turn := job.turnDone()
 	if turn == nil {
-		return
+		return nil
 	}
-	go func() {
-		ctx, finish, err := m.beginLaunch(context.Background())
-		if err != nil {
-			return
-		}
-		defer finish()
-		ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-		defer cancel()
-		_, _ = m.cancel(ctx, id, "park", turn)
-	}()
+	return func() {
+		go func() {
+			ctx, finish, err := m.beginLaunch(context.Background())
+			if err != nil {
+				return
+			}
+			defer finish()
+			ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+			defer cancel()
+			_, _ = m.cancel(ctx, id, "park", turn)
+		}()
+	}
 }
 
 func (m *Manager) UnloadThread(ctx context.Context, id string) error {

@@ -271,12 +271,12 @@ func (m *Manager) runLocalPrompt(ctx context.Context, job *jobState, runner Loca
 		finalError = ""
 	}
 	if reason, ok := job.cancelReason(); ok {
-		finalState = StateCancelled
+		finalState = stoppedTurnState(reason)
 		finalError = ""
 		finalStopReason = reason
 	}
 	if finalState == StateIdle {
-		job.setState(StateIdle, "", "")
+		job.setState(StateIdle, finalStopReason, "")
 	} else if finalState == StateCancelled {
 		if finalStopReason == "" {
 			finalStopReason = StopReasonCancelled

@@ -178,3 +178,42 @@ func TestAuthMiddlewareAcceptsResourceTicketOnProjectOverviewStream(t *testing.T
 		}
 	}
 }
+
+func TestSwarmResourceTicketsAuthorizeOnlyScreenshotGETs(t *testing.T) {
+	ok := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) })
+	handler := (&Server{AuthKey: "secret", Routes: Routes{
+		{Pattern: "GET /v1/threads/{id}/swarm", Handler: ok},
+		{Pattern: "GET /v1/threads/{id}/swarm/screenshots/{seq}/{index}", Handler: ok},
+	}}).Handler()
+	ticket := issueResourceTicket("secret", time.Now()).Token
+	overview := "/v1/threads/thread_1/swarm"
+	screenshot := overview + "/screenshots/12/0"
+	cases := []struct {
+		name, method, path, ticket, bearer string
+		status                             int
+	}{
+		{"valid screenshot ticket", "GET", screenshot, ticket, "", http.StatusOK},
+		{"tampered screenshot ticket", "GET", screenshot, ticket + "x", "", http.StatusUnauthorized},
+		{"valid overview ticket", "GET", overview, ticket, "", http.StatusUnauthorized},
+		{"tampered overview ticket", "GET", overview, ticket + "x", "", http.StatusUnauthorized},
+		{"overview bearer", "GET", overview, "", "secret", http.StatusOK},
+		{"missing thread", "GET", "/v1/threads//swarm/screenshots/12/0", ticket, "", http.StatusUnauthorized},
+		{"negative sequence", "GET", overview + "/screenshots/-1/0", ticket, "", http.StatusUnauthorized},
+		{"nonnumeric index", "GET", overview + "/screenshots/12/a", ticket, "", http.StatusUnauthorized},
+		{"extra path", "GET", screenshot + "/extra", ticket, "", http.StatusUnauthorized},
+		{"other method", "HEAD", screenshot, ticket, "", http.StatusUnauthorized},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(tc.method, tc.path+"?ticket="+tc.ticket, nil)
+			if tc.bearer != "" {
+				req.Header.Set("Authorization", "Bearer "+tc.bearer)
+			}
+			res := httptest.NewRecorder()
+			handler.ServeHTTP(res, req)
+			if res.Code != tc.status {
+				t.Fatalf("status = %d, want %d", res.Code, tc.status)
+			}
+		})
+	}
+}

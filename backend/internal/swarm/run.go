@@ -14,6 +14,8 @@ import (
 const stallDelay = 3 * time.Minute
 const watchdogName = "watchdog"
 
+var errBoardBusy = errors.New("swarm board is busy")
+
 func (s *Service) Run(ctx context.Context, drain func(string)) {
 	subscribe := func() <-chan sessionevents.Event {
 		return s.events.Subscribe(ctx, "", wire.EventUpdated, sessionevents.TypeSession, sessionevents.TypeTurnFinished, sessionevents.TypeQueueUpdated)
@@ -21,8 +23,22 @@ func (s *Service) Run(ctx context.Context, drain func(string)) {
 	updates := subscribe()
 	tick := time.NewTicker(5 * time.Second)
 	defer tick.Stop()
+	retry := time.NewTimer(time.Hour)
+	retry.Stop()
+	defer retry.Stop()
+	var retryAt <-chan time.Time
+	dirty := map[string]struct{}{}
 	reconcile := func(root string) {
 		err := s.reconcile(ctx, root, time.Now().UTC(), drain)
+		if errors.Is(err, errBoardBusy) {
+			dirty[root] = struct{}{}
+			if retryAt == nil {
+				retry.Reset(25 * time.Millisecond)
+				retryAt = retry.C
+			}
+			return
+		}
+		delete(dirty, root)
 		if err != nil && !errors.Is(err, storage.ErrSwarmNotFound) && ctx.Err() == nil {
 			s.log.Warn("reconcile board", "thread", root, "error", err)
 		}
@@ -43,6 +59,11 @@ func (s *Service) Run(ctx context.Context, drain func(string)) {
 			return
 		case <-tick.C:
 			sweep()
+		case <-retryAt:
+			retryAt = nil
+			for root := range dirty {
+				reconcile(root)
+			}
 		case event, ok := <-updates:
 			if !ok {
 				if ctx.Err() != nil {
@@ -63,12 +84,24 @@ func (s *Service) Run(ctx context.Context, drain func(string)) {
 func (s *Service) reconcile(ctx context.Context, root string, now time.Time, drain func(string)) error {
 	unlock, ok := s.locks.TryLock(root)
 	if !ok {
-		return nil
+		return errBoardBusy
 	}
-	defer unlock()
-	current, err := s.store.SwarmBoard(ctx, root)
+	members, ready, err := s.reconcileBoard(ctx, root, now)
+	unlock()
 	if err != nil {
 		return err
+	}
+	s.notify(members)
+	for _, thread := range ready {
+		drain(thread)
+	}
+	return nil
+}
+
+func (s *Service) reconcileBoard(ctx context.Context, root string, now time.Time) ([]wire.SwarmMember, []string, error) {
+	current, err := s.store.SwarmBoard(ctx, root)
+	if err != nil {
+		return nil, nil, err
 	}
 	states := make(map[string]Activity, len(current.Members))
 	var ready []string
@@ -111,14 +144,7 @@ func (s *Service) reconcile(ctx context.Context, root string, now time.Time, dra
 		}
 		return update, nil
 	})
-	if err != nil {
-		return err
-	}
-	s.notify(members)
-	for _, thread := range ready {
-		drain(thread)
-	}
-	return nil
+	return members, ready, err
 }
 
 func wakePrompt(member wire.SwarmMember, seq int64) string {

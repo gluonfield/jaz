@@ -29,7 +29,6 @@ type Sessions interface {
 type Runtime interface {
 	CreateWorker(context.Context, storage.Session, Worker) (storage.Session, error)
 	Activity(string) Activity
-	Park(string)
 	Kill(context.Context, string, bool) error
 	DiscardWorker(context.Context, string, bool) error
 	SetModel(context.Context, string, ModelChoice) error
@@ -162,6 +161,8 @@ func (s *Service) Read(ctx context.Context, thread string, after *int64) (BoardP
 	if err != nil {
 		return BoardPage{}, err
 	}
+	var updated []wire.SwarmMember
+	defer func() { s.notify(updated) }()
 	defer s.locks.Lock(root)()
 	board, err := s.store.SwarmBoard(ctx, thread)
 	if err != nil {
@@ -187,7 +188,7 @@ func (s *Service) Read(ctx context.Context, thread string, after *int64) (BoardP
 	if last <= actor.LastReadSeq {
 		return page, nil
 	}
-	err = s.update(ctx, root, thread, false, func(_ *storage.SwarmBoard, actor *wire.SwarmMember, _ time.Time) (storage.SwarmUpdate, error) {
+	updated, err = s.update(ctx, root, thread, false, func(_ *storage.SwarmBoard, actor *wire.SwarmMember, _ time.Time) (storage.SwarmUpdate, error) {
 		actor.LastReadSeq = last
 		return storage.SwarmUpdate{}, nil
 	})
@@ -209,11 +210,7 @@ func (s *Service) Wait(ctx context.Context, thread string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	if actor.PendingSeq > actor.LastReadSeq {
-		return false, nil
-	}
-	s.runtime.Park(thread)
-	return true, nil
+	return actor.PendingSeq <= actor.LastReadSeq, nil
 }
 
 type mutation func(*storage.SwarmBoard, *wire.SwarmMember, time.Time) (storage.SwarmUpdate, error)
@@ -223,8 +220,11 @@ func (s *Service) change(ctx context.Context, thread string, create bool, mutate
 	if err != nil {
 		return err
 	}
-	defer s.locks.Lock(root)()
-	return s.update(ctx, root, thread, create, mutate)
+	unlock := s.locks.Lock(root)
+	members, err := s.update(ctx, root, thread, create, mutate)
+	unlock()
+	s.notify(members)
+	return err
 }
 
 func (s *Service) root(ctx context.Context, thread string, create bool) (string, error) {
@@ -243,14 +243,14 @@ func (s *Service) root(ctx context.Context, thread string, create bool) (string,
 	return session.ID, nil
 }
 
-func (s *Service) update(ctx context.Context, root, thread string, create bool, mutate mutation) error {
+func (s *Service) update(ctx context.Context, root, thread string, create bool, mutate mutation) ([]wire.SwarmMember, error) {
 	now := time.Now().UTC()
 	var initial wire.SwarmMember
 	var title string
 	if create {
 		session, err := s.sessions.LoadSession(root)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		title = session.Title
 		if title == "" {
@@ -259,7 +259,7 @@ func (s *Service) update(ctx context.Context, root, thread string, create bool, 
 		initial = wire.SwarmMember{ThreadID: root, Name: Coordinator}
 		initial.SetState(s.runtime.Activity(root).State, now)
 	}
-	members, err := s.store.UpdateSwarm(ctx, root, create, func(board *storage.SwarmBoard) (storage.SwarmUpdate, error) {
+	return s.store.UpdateSwarm(ctx, root, create, func(board *storage.SwarmBoard) (storage.SwarmUpdate, error) {
 		if len(board.Members) == 0 && create {
 			board.Title = title
 			board.Members = append(board.Members, initial)
@@ -271,8 +271,6 @@ func (s *Service) update(ctx context.Context, root, thread string, create bool, 
 		}
 		return mutate(board, actor, now)
 	})
-	s.notify(members)
-	return err
 }
 
 func (s *Service) notify(members []wire.SwarmMember) {

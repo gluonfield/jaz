@@ -86,7 +86,7 @@ func (s *Service) Add(ctx context.Context, thread string, input AddInput) ([]wir
 		})
 	}
 	unlock := s.locks.Lock(root)
-	err = s.update(ctx, root, thread, true, func(board *storage.SwarmBoard, actor *wire.SwarmMember, now time.Time) (storage.SwarmUpdate, error) {
+	updated, err := s.update(ctx, root, thread, true, func(board *storage.SwarmBoard, actor *wire.SwarmMember, now time.Time) (storage.SwarmUpdate, error) {
 		author := actor.Name
 		var changes storage.SwarmUpdate
 		head := board.HeadSeq
@@ -109,6 +109,7 @@ func (s *Service) Add(ctx context.Context, thread string, input AddInput) ([]wir
 	if err != nil {
 		return rollback(err)
 	}
+	s.notify(updated)
 	return members, nil
 }
 
@@ -184,8 +185,8 @@ func (s *Service) forkContext(ctx context.Context, board storage.SwarmBoard, roo
 }
 
 func (s *Service) Kill(ctx context.Context, thread, name string) error {
-	return s.withWorkers(ctx, thread, name, true, func(board storage.SwarmBoard, members []wire.SwarmMember) error {
-		err := s.update(ctx, board.ThreadID, thread, false, func(board *storage.SwarmBoard, _ *wire.SwarmMember, now time.Time) (storage.SwarmUpdate, error) {
+	return s.withWorkers(ctx, thread, name, true, func(board storage.SwarmBoard, members []wire.SwarmMember) ([]wire.SwarmMember, error) {
+		updated, err := s.update(ctx, board.ThreadID, thread, false, func(board *storage.SwarmBoard, _ *wire.SwarmMember, now time.Time) (storage.SwarmUpdate, error) {
 			for i := range board.Members {
 				target := &board.Members[i]
 				if slices.ContainsFunc(members, func(member wire.SwarmMember) bool { return member.ThreadID == target.ThreadID }) {
@@ -196,12 +197,12 @@ func (s *Service) Kill(ctx context.Context, thread, name string) error {
 			return storage.SwarmUpdate{}, nil
 		})
 		if err != nil {
-			return err
+			return nil, err
 		}
 		for _, member := range members {
 			err = errors.Join(err, s.runtime.Kill(ctx, member.ThreadID, board.ManagedCheckouts[member.ThreadID]))
 		}
-		return err
+		return updated, err
 	})
 }
 
@@ -209,21 +210,20 @@ func (s *Service) Model(ctx context.Context, thread, name string, choice ModelCh
 	if strings.TrimSpace(choice.Model) == "" {
 		return errors.New("model is required")
 	}
-	return s.withWorkers(ctx, thread, name, false, func(board storage.SwarmBoard, members []wire.SwarmMember) error {
+	return s.withWorkers(ctx, thread, name, false, func(board storage.SwarmBoard, members []wire.SwarmMember) ([]wire.SwarmMember, error) {
 		if len(members) != 1 {
-			return errors.New("model requires one exact worker name")
+			return nil, errors.New("model requires one exact worker name")
 		}
 		member := members[0]
-		if s.runtime.Activity(member.ThreadID).State == wire.Working {
-			return fmt.Errorf("worker %q has an active or queued turn", member.Name)
+		if s.runtime.Activity(member.ThreadID).State != wire.Waiting {
+			return nil, fmt.Errorf("worker %q must be waiting to change models", member.Name)
 		}
 		err := s.runtime.SetModel(ctx, member.ThreadID, choice)
-		s.notify(board.Members)
-		return err
+		return board.Members, err
 	})
 }
 
-func (s *Service) withWorkers(ctx context.Context, thread, name string, killing bool, fn func(storage.SwarmBoard, []wire.SwarmMember) error) error {
+func (s *Service) withWorkers(ctx context.Context, thread, name string, killing bool, fn func(storage.SwarmBoard, []wire.SwarmMember) ([]wire.SwarmMember, error)) error {
 	name = strings.ToLower(strings.TrimSpace(name))
 	if !wire.ValidName(name) {
 		return errors.New("worker name is required")
@@ -232,6 +232,8 @@ func (s *Service) withWorkers(ctx context.Context, thread, name string, killing 
 	if err != nil {
 		return err
 	}
+	var updated []wire.SwarmMember
+	defer func() { s.notify(updated) }()
 	defer s.locks.Lock(root)()
 	board, err := s.store.SwarmBoard(ctx, root)
 	if err != nil {
@@ -245,7 +247,7 @@ func (s *Service) withWorkers(ctx context.Context, thread, name string, killing 
 		if member.Name != name && !(killing && wire.GroupMember(member.Name, name)) {
 			continue
 		}
-		if member.ThreadID == root || (thread != root && member.ParentID != thread && (killing || member.ThreadID != thread)) {
+		if member.ThreadID == root || (thread != root && member.ParentID != thread) {
 			return fmt.Errorf("not permitted to manage worker %q", member.Name)
 		}
 		if member.State != wire.Killed || killing {
@@ -255,5 +257,6 @@ func (s *Service) withWorkers(ctx context.Context, thread, name string, killing 
 	if len(targets) == 0 {
 		return fmt.Errorf("unknown worker %q", name)
 	}
-	return fn(board, targets)
+	updated, err = fn(board, targets)
+	return err
 }

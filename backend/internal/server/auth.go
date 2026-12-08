@@ -176,7 +176,16 @@ func queryAuthAllowed(r *http.Request) bool {
 	}
 	if threadPath, ok := strings.CutPrefix(r.URL.Path, "/v1/threads/"); ok {
 		threadID, action, _ := strings.Cut(threadPath, "/")
-		return threadID != "" && action == "events"
+		if threadID == "" {
+			return false
+		}
+		if action == "events" {
+			return true
+		}
+		screenshot, isScreenshot := strings.CutPrefix(action, "swarm/screenshots/")
+		seq, index, hasIndex := strings.Cut(screenshot, "/")
+		return isScreenshot && hasIndex && seq != "" && index != "" &&
+			strings.Trim(seq, "0123456789") == "" && strings.Trim(index, "0123456789") == ""
 	}
 	sessionPath := strings.TrimPrefix(r.URL.Path, "/v1/sessions/")
 	if sessionPath == r.URL.Path {
