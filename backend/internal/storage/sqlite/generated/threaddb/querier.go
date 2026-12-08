@@ -55,7 +55,7 @@ type Querier interface {
 	ReadHistoryHead(ctx context.Context, id string) (int64, error)
 	ReplaceRuntimeSessionID(ctx context.Context, arg ReplaceRuntimeSessionIDParams) (int64, error)
 	ResetRunningThreads(ctx context.Context, arg ResetRunningThreadsParams) error
-	SetArchived(ctx context.Context, arg SetArchivedParams) error
+	SetArchived(ctx context.Context, arg SetArchivedParams) ([]string, error)
 	SetBackgroundWork(ctx context.Context, arg SetBackgroundWorkParams) error
 	SetPinned(ctx context.Context, arg SetPinnedParams) error
 	SetQueuedMessages(ctx context.Context, arg SetQueuedMessagesParams) error

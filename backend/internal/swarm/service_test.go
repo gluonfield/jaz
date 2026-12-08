@@ -24,6 +24,7 @@ type testRuntime struct {
 	working map[string]bool
 	stopped string
 	killed  []string
+	onKill  func()
 }
 
 func (r *testRuntime) CreateWorker(_ context.Context, parent storage.Session, worker Worker) (storage.Session, error) {
@@ -45,6 +46,9 @@ func (r *testRuntime) Activity(id string) Activity {
 
 func (r *testRuntime) Kill(_ context.Context, id string, _ bool) error {
 	r.killed = append(r.killed, id)
+	if r.onKill != nil {
+		r.onKill()
+	}
 	return nil
 }
 
@@ -77,12 +81,19 @@ func TestSwarmPeerWakeOnParkAndRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	a, b := workers[0], workers[1]
+	staleWorker, err := store.LoadSession(a.ThreadID)
+	if err != nil {
+		t.Fatal(err)
+	}
 	staged, err := store.CreateSession(storage.CreateSession{Title: "Interrupted setup", SourceType: storage.SourceSwarmWorker})
 	if err != nil || !staged.Archived {
 		t.Fatalf("worker staging = %+v, %v", staged, err)
 	}
 	if err := store.StartSessionTurn(staged.ID, storage.Turn{}); !errors.Is(err, storage.ErrArchivedWorker) {
 		t.Fatalf("staged worker turn = %v", err)
+	}
+	if err := store.SetArchived(staged.ID, false); !errors.Is(err, storage.ErrArchivedWorker) {
+		t.Fatalf("staged worker restore = %v", err)
 	}
 	checkQueue := func(id string, count int) []storage.QueuedMessage {
 		t.Helper()
@@ -195,9 +206,7 @@ func TestSwarmPeerWakeOnParkAndRestart(t *testing.T) {
 	if err := svc.Kill(ctx, a.ThreadID, b.Name); err == nil {
 		t.Fatal("peer killed a sibling")
 	}
-	if err := svc.Kill(ctx, root.ID, "build"); err != nil {
-		t.Fatal(err)
-	}
+	testBoardDuringCleanup(t, svc, runtime, root.ID)
 	snapshot, err := svc.Overview(ctx, root.ID, 4)
 	if err != nil || len(snapshot.Messages) != 3 || snapshot.HeadSeq != 4 ||
 		snapshot.Members[2].State != wire.Killed || snapshot.Members[2].Model != "test-model" || len(runtime.killed) != 2 {
@@ -208,6 +217,23 @@ func TestSwarmPeerWakeOnParkAndRestart(t *testing.T) {
 	}
 	if err := store.StartSessionTurn(b.ThreadID, storage.Turn{}); !errors.Is(err, storage.ErrArchivedWorker) {
 		t.Fatalf("killed worker turn = %v", err)
+	}
+	if err := store.SaveSession(staleWorker); err != nil {
+		t.Fatal(err)
+	}
+	killed, err := store.LoadSession(a.ThreadID)
+	if err != nil || !killed.Archived || len(killed.QueuedMessages) != 0 || killed.SourceID != root.ID {
+		t.Fatalf("stale save reopened a killed worker: %+v, %v", killed, err)
+	}
+	restore := false
+	if _, err := store.PatchThreadUserState(a.ThreadID, storage.ThreadUserStatePatch{Archived: &restore}); !errors.Is(err, storage.ErrArchivedWorker) {
+		t.Fatalf("killed worker direct restore = %v", err)
+	}
+	if err := store.SetArchived(root.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.StartSessionTurn(a.ThreadID, storage.Turn{}); !errors.Is(err, storage.ErrArchivedWorker) {
+		t.Fatalf("parent restore reopened a killed worker: %v", err)
 	}
 	if err := store.AppendSessionEvents(root.ID, sessionevents.Event{
 		Type: sessionevents.TypeACPMessage, Content: "Coordinator reply from the native event journal", At: now,
@@ -222,6 +248,49 @@ func TestSwarmPeerWakeOnParkAndRestart(t *testing.T) {
 	prompts := checkQueue(forked[0].ThreadID, 1)
 	if !strings.Contains(prompts[0].Text, "assistant: Coordinator reply from the native event journal") {
 		t.Fatalf("fork omitted the native transcript: %q", prompts[0].Text)
+	}
+}
+
+func testBoardDuringCleanup(t *testing.T, svc *Service, runtime *testRuntime, root string) {
+	t.Helper()
+	cleaning := make(chan struct{})
+	release := make(chan struct{})
+	done := make(chan error, 1)
+	runtime.onKill = func() {
+		runtime.onKill = nil
+		close(cleaning)
+		<-release
+	}
+	var writeDone chan struct{}
+	go func() { done <- svc.Kill(t.Context(), root, "build") }()
+	defer func() {
+		close(release)
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+		if writeDone != nil {
+			<-writeDone
+		}
+	}()
+	select {
+	case <-cleaning:
+	case <-time.After(2 * time.Second):
+		t.Fatal("worker cleanup did not start")
+	}
+	written := make(chan error, 1)
+	writeDone = make(chan struct{})
+	go func() {
+		defer close(writeDone)
+		_, err := svc.Title(t.Context(), root, "Swarm root")
+		written <- err
+	}()
+	select {
+	case err := <-written:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("worker cleanup blocked a board mutation")
 	}
 }
 

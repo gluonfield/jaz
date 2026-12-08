@@ -940,12 +940,17 @@ func (q *Queries) ResetRunningThreads(ctx context.Context, arg ResetRunningThrea
 	return err
 }
 
-const setArchived = `-- name: SetArchived :exec
+const setArchived = `-- name: SetArchived :many
 UPDATE threads
 SET
   archived = ?1,
   unread = CASE WHEN ?1 != 0 THEN 0 ELSE unread END
 WHERE id IN (/*SLICE:ids*/?)
+  AND (?1 != 0 OR source_type IS NOT 'swarm_worker'
+    OR (coalesce(source_id, '') <> '' AND NOT EXISTS (
+      SELECT 1 FROM swarm_members WHERE thread_id = threads.id AND state = 'killed'
+    )))
+RETURNING id
 `
 
 type SetArchivedParams struct {
@@ -953,7 +958,7 @@ type SetArchivedParams struct {
 	Ids      []string `json:"ids"`
 }
 
-func (q *Queries) SetArchived(ctx context.Context, arg SetArchivedParams) error {
+func (q *Queries) SetArchived(ctx context.Context, arg SetArchivedParams) ([]string, error) {
 	query := setArchived
 	var queryParams []interface{}
 	queryParams = append(queryParams, arg.Archived)
@@ -965,8 +970,26 @@ func (q *Queries) SetArchived(ctx context.Context, arg SetArchivedParams) error 
 	} else {
 		query = strings.Replace(query, "/*SLICE:ids*/?", "NULL", 1)
 	}
-	_, err := q.db.ExecContext(ctx, query, queryParams...)
-	return err
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const setBackgroundWork = `-- name: SetBackgroundWork :exec
@@ -1393,10 +1416,10 @@ ON CONFLICT(id) DO UPDATE SET
   total_tokens = excluded.total_tokens,
   context_tokens = excluded.context_tokens,
   context_window_tokens = excluded.context_window_tokens,
-  queued_messages = excluded.queued_messages,
+  queued_messages = CASE WHEN threads.source_type IS 'swarm_worker' AND threads.archived = 1 THEN threads.queued_messages ELSE excluded.queued_messages END,
   source_type = excluded.source_type,
-  source_id = excluded.source_id,
-  archived = excluded.archived,
+  source_id = CASE WHEN threads.source_type IS 'swarm_worker' THEN threads.source_id ELSE excluded.source_id END,
+  archived = CASE WHEN threads.source_type IS 'swarm_worker' THEN threads.archived ELSE excluded.archived END,
   created_at_ms = excluded.created_at_ms,
   updated_at_ms = excluded.updated_at_ms,
   last_attention_at_ms = excluded.last_attention_at_ms,

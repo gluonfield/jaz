@@ -66,7 +66,7 @@ func writeThreadMutationError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, storage.ErrSessionNotFound):
 		status = http.StatusNotFound
-	case errors.Is(err, storage.ErrMainBot):
+	case errors.Is(err, storage.ErrMainBot), errors.Is(err, storage.ErrArchivedWorker):
 		status = http.StatusConflict
 	}
 	writeError(w, status, err)

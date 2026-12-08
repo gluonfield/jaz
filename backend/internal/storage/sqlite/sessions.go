@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"math"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -168,7 +169,11 @@ func setArchived(ctx context.Context, q *threaddb.Queries, id string, archived b
 	if err != nil {
 		return err
 	}
-	return q.SetArchived(ctx, threaddb.SetArchivedParams{Archived: boolInt(archived), Ids: ids})
+	updated, err := q.SetArchived(ctx, threaddb.SetArchivedParams{Archived: boolInt(archived), Ids: ids})
+	if err == nil && !archived && len(ids) > 0 && !slices.Contains(updated, id) {
+		return storage.ErrArchivedWorker
+	}
+	return err
 }
 
 func (s *Store) SetPinned(id string, pinned bool) error {

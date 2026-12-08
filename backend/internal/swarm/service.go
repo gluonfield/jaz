@@ -196,12 +196,6 @@ func (s *Service) Read(ctx context.Context, thread string, after *int64) (BoardP
 }
 
 func (s *Service) Wait(ctx context.Context, thread string) (bool, error) {
-	root, err := s.root(ctx, thread, false)
-	if err != nil {
-		return false, err
-	}
-	defer s.locks.Lock(root)()
-
 	board, err := s.store.SwarmBoard(ctx, thread)
 	if err != nil {
 		return false, err

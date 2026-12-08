@@ -233,7 +233,7 @@ func (s *Store) LinkCommitmentThread(bot, thread string, commitment int64) error
 	if err := linkCommitmentThread(ctx, q, bot, session.ID, commitment); err != nil {
 		return err
 	}
-	if err := threaddb.New(tx).SetArchived(ctx, threaddb.SetArchivedParams{Archived: 0, Ids: []string{session.ID}}); err != nil {
+	if _, err := threaddb.New(tx).SetArchived(ctx, threaddb.SetArchivedParams{Archived: 0, Ids: []string{session.ID}}); err != nil {
 		return err
 	}
 	return tx.Commit()

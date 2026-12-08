@@ -53,12 +53,6 @@ func (p Pruner) prune(ctx context.Context, owner string) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if _, err := os.Stat(item.worktree.Cwd); err != nil {
-			if !os.IsNotExist(err) {
-				p.Log.Warn("stat worktree failed", "path", item.worktree.Cwd, "error", err)
-			}
-			continue
-		}
 		if !slices.ContainsFunc(item.sessions, retained) {
 			if err := p.remove(ctx, item); err != nil {
 				if owner != "" {
@@ -128,6 +122,11 @@ func (p Pruner) remove(ctx context.Context, item *directory) error {
 		owner, worktree := currentItem.owner, currentItem.worktree
 		if owner == nil {
 			return nil
+		}
+		if _, err := os.Stat(worktree.Cwd); os.IsNotExist(err) {
+			return nil
+		} else if err != nil {
+			return err
 		}
 		if err := gitinfo.CheckWorktree(ctx, worktree.Cwd, worktree.ProjectPath); err != nil {
 			return err

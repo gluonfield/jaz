@@ -185,25 +185,28 @@ func (s *Service) forkContext(ctx context.Context, board storage.SwarmBoard, roo
 }
 
 func (s *Service) Kill(ctx context.Context, thread, name string) error {
-	return s.withWorkers(ctx, thread, name, true, func(board storage.SwarmBoard, members []wire.SwarmMember) ([]wire.SwarmMember, error) {
-		updated, err := s.update(ctx, board.ThreadID, thread, false, func(board *storage.SwarmBoard, _ *wire.SwarmMember, now time.Time) (storage.SwarmUpdate, error) {
+	var targets []wire.SwarmMember
+	var managed map[string]bool
+	err := s.withWorkers(ctx, thread, name, true, func(board storage.SwarmBoard, members []wire.SwarmMember) ([]wire.SwarmMember, error) {
+		targets, managed = members, board.ManagedCheckouts
+		return s.update(ctx, board.ThreadID, thread, false, func(board *storage.SwarmBoard, _ *wire.SwarmMember, now time.Time) (storage.SwarmUpdate, error) {
 			for i := range board.Members {
 				target := &board.Members[i]
-				if slices.ContainsFunc(members, func(member wire.SwarmMember) bool { return member.ThreadID == target.ThreadID }) {
+				if target.State != wire.Killed && slices.ContainsFunc(members, func(member wire.SwarmMember) bool { return member.ThreadID == target.ThreadID }) {
 					target.SetState(wire.Killed, now)
+					board.Progress(now)
 				}
 			}
-			board.Progress(now)
 			return storage.SwarmUpdate{}, nil
 		})
-		if err != nil {
-			return nil, err
-		}
-		for _, member := range members {
-			err = errors.Join(err, s.runtime.Kill(ctx, member.ThreadID, board.ManagedCheckouts[member.ThreadID]))
-		}
-		return updated, err
 	})
+	if err != nil {
+		return err
+	}
+	for _, member := range targets {
+		err = errors.Join(err, s.runtime.Kill(ctx, member.ThreadID, managed[member.ThreadID]))
+	}
+	return err
 }
 
 func (s *Service) Model(ctx context.Context, thread, name string, choice ModelChoice) error {

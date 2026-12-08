@@ -250,10 +250,10 @@ ON CONFLICT(id) DO UPDATE SET
   total_tokens = excluded.total_tokens,
   context_tokens = excluded.context_tokens,
   context_window_tokens = excluded.context_window_tokens,
-  queued_messages = excluded.queued_messages,
+  queued_messages = CASE WHEN threads.source_type IS 'swarm_worker' AND threads.archived = 1 THEN threads.queued_messages ELSE excluded.queued_messages END,
   source_type = excluded.source_type,
-  source_id = excluded.source_id,
-  archived = excluded.archived,
+  source_id = CASE WHEN threads.source_type IS 'swarm_worker' THEN threads.source_id ELSE excluded.source_id END,
+  archived = CASE WHEN threads.source_type IS 'swarm_worker' THEN threads.archived ELSE excluded.archived END,
   created_at_ms = excluded.created_at_ms,
   updated_at_ms = excluded.updated_at_ms,
   last_attention_at_ms = excluded.last_attention_at_ms,
@@ -276,12 +276,17 @@ SELECT subtree.id FROM subtree;
 -- name: IsMainBot :one
 SELECT EXISTS (SELECT 1 FROM bots WHERE thread_id = sqlc.arg(thread_id) AND main = 1);
 
--- name: SetArchived :exec
+-- name: SetArchived :many
 UPDATE threads
 SET
   archived = sqlc.arg(archived),
   unread = CASE WHEN sqlc.arg(archived) != 0 THEN 0 ELSE unread END
-WHERE id IN (sqlc.slice('ids'));
+WHERE id IN (sqlc.slice('ids'))
+  AND (sqlc.arg(archived) != 0 OR source_type IS NOT 'swarm_worker'
+    OR (coalesce(source_id, '') <> '' AND NOT EXISTS (
+      SELECT 1 FROM swarm_members WHERE thread_id = threads.id AND state = 'killed'
+    )))
+RETURNING id;
 
 -- name: SetPinned :exec
 UPDATE threads
