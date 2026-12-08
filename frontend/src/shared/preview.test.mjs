@@ -50,6 +50,24 @@ test('document links resolve relative files and preserve line references', () =>
   }
 })
 
+test('local file URLs keep filename punctuation and reject ambiguous or remote addresses', () => {
+  expect(resolveFileLink('file://localhost/work/Brief%20%231%3F.pdf?q=:9#page=4')).toEqual({
+    path: '/work/Brief #1?.pdf', location: { page: 4 },
+  })
+  expect(resolveFileLink('file:///work/demo.html#section')).toEqual({ path: '/work/demo.html' })
+  expect(normalizePreviewURL('file:///work/demo.html#section')).toBe('file:///work/demo.html#section')
+  for (const url of [
+    'file://host.example/share/report.pdf',
+    'file:////host.example/share/report.pdf',
+    'file:///work/not%2Fa/report.pdf',
+    'file:///work/not%5Ca/report.pdf',
+    'file:///work/report%00.pdf',
+    'file:///work/report%ZZ.pdf',
+  ]) {
+    expect(resolveFileLink(url, '/work/notes.md')).toBeNull()
+  }
+})
+
 test('file links preserve typed PDF, workbook, text and line locations', () => {
   for (const [link, expected] of [
     ['file.pdf#page=34', { path: '/work/file.pdf', location: { page: 34 } }],

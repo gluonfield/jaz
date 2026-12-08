@@ -5,7 +5,7 @@ import { Placeholder } from '@tiptap/extensions'
 import { Plugin } from '@tiptap/pm/state'
 import { Markdown } from '@tiptap/markdown'
 import StarterKit from '@tiptap/starter-kit'
-import { resolveFileLink } from '@shared/fileReader'
+import { isFileURL, resolveFileLink } from '@shared/fileReader'
 import { documentImages, type SaveImage } from './documentImages'
 
 const INLINE_MATH = String.raw`\\\([\s\S]+?\\\)|\$\$[^\n$]+\$\$`
@@ -128,7 +128,7 @@ const DocumentStarterKit = StarterKit.extend({
         },
         renderHTML({ mark, HTMLAttributes }) {
           const href: string = HTMLAttributes.href ?? ''
-          if (resolveFileLink(href)) {
+          if (isFileURL(href) || resolveFileLink(href)) {
             return this.parent!({ mark, HTMLAttributes: { ...HTMLAttributes, href: '#', 'data-file-href': href } })
           }
           return this.parent!({ mark, HTMLAttributes })
@@ -150,7 +150,7 @@ const DocumentStarterKit = StarterKit.extend({
   codeBlock: false,
   link: {
     openOnClick: false,
-    protocols: ['file'],
+    isAllowedUri: (href, { defaultValidate }) => defaultValidate(href) || (isFileURL(href) && Boolean(resolveFileLink(href))),
     HTMLAttributes: { class: 'chat-prose-link', target: null, rel: null },
   },
 })

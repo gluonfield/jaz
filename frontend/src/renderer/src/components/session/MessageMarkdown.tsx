@@ -28,7 +28,7 @@ import { useStreamReveal } from '@/lib/hooks/useStreamReveal'
 import { useSessionFileRawUrl } from '@/lib/hooks/useSessionFileRawUrl'
 import { MarkdownDocumentCard } from '@/components/session/MarkdownDocumentCard'
 import { MarkdownArtifactContext } from '@/components/session/MarkdownArtifact'
-import { findFileReferences, parseFileReference, resolveFileLink } from '@shared/fileReader'
+import { findFileReferences, isFileURL, parseFileReference, resolveFileLink } from '@shared/fileReader'
 import { FileReaderLinkProvider, useFileLinks } from '@/lib/fileLinks'
 export { FileReaderLinkProvider } from '@/lib/fileLinks'
 import { CodeBlock } from './CodeBlock'
@@ -305,7 +305,7 @@ function BaseMarkdown({
         remarkPlugins={plugins}
         rehypePlugins={streaming ? STREAMING_REHYPE_PLUGINS : REHYPE_PLUGINS}
         components={components}
-        urlTransform={(url, key, node) => key === 'src' && node.tagName === 'img'
+        urlTransform={(url, key, node) => (key === 'src' && node.tagName === 'img') || isFileURL(url)
           ? url
           : (files ? resolveFileLink(url, files.documentPath) : parseFileReference(url)) || botIdFromTarget(url) ? url : defaultUrlTransform(url)}
       >
@@ -329,7 +329,7 @@ function MarkdownDocument({ path, label }: { path: string; label: string }) {
 const MessageMarkdownLink: AnchorComponent = ({ children, href, ...props }) => {
   const label = textFromChildren(children)
   const sigil = mentionSigil(label)
-  if (sigil && typeof href === 'string' && href !== '') {
+  if (sigil && typeof href === 'string' && href !== '' && !isFileURL(href)) {
     return <MentionPill mention={{ sigil, name: label.slice(1), target: decoded(href, decodeURI) }} />
   }
   return <PlainMarkdownLink {...props} href={href}>{children}</PlainMarkdownLink>

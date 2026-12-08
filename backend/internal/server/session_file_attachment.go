@@ -2,45 +2,42 @@ package server
 
 import (
 	"io/fs"
-	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
-func (s *Server) resolveSessionAttachment(sessionID, path string) (sessionFileTarget, error) {
+func (s *Server) sessionAttachmentPath(session storage.Session, path string) (string, bool) {
+	if !filepath.IsAbs(path) {
+		cwd := optionalCwd(session)
+		if !filepath.IsAbs(cwd) || !filepath.IsLocal(path) {
+			return "", false
+		}
+		path = filepath.Join(cwd, path)
+	}
 	base, err := s.attachmentRoot()
 	if err != nil {
-		return sessionFileTarget{}, errOutsideSessionRoots
+		return "", false
 	}
-	rel, ok := relativeFilePath(base, path)
-	if !ok {
-		return sessionFileTarget{}, errOutsideSessionRoots
-	}
+	rel, ok := relativeFilePath(filepath.Dir(base), path)
+	dir, name, _ := strings.Cut(rel, string(filepath.Separator))
+	return name, ok && strings.EqualFold(dir, attachmentDirectory)
+}
+
+func (s *Server) openSessionAttachment(sessionID, rel string) (openedSessionFile, error) {
 	dir, name, _ := strings.Cut(rel, string(filepath.Separator))
 	id, _, _ := strings.Cut(name, "-")
-	if dir != sessionID || !validAttachmentID(id) || filepath.Base(name) != name {
-		return sessionFileTarget{}, fs.ErrNotExist
+	if dir != sessionID || filepath.Base(name) != name {
+		return openedSessionFile{}, fs.ErrNotExist
 	}
-	parent, err := os.OpenRoot(base)
+	attachment, err := s.openStoredAttachment(sessionID, id)
 	if err != nil {
-		return sessionFileTarget{}, err
+		return openedSessionFile{}, fs.ErrNotExist
 	}
-	defer parent.Close()
-	entry, err := parent.Lstat(dir)
-	if err != nil || !entry.IsDir() {
-		return sessionFileTarget{}, fs.ErrNotExist
+	if name != filepath.Base(attachment.ServerPath) {
+		attachment.file.Close()
+		return openedSessionFile{}, fs.ErrNotExist
 	}
-	root, err := parent.OpenRoot(dir)
-	if err != nil {
-		return sessionFileTarget{}, err
-	}
-	opened, err := root.Stat(".")
-	if err == nil && os.SameFile(entry, opened) {
-		attachment, err := readAttachmentMetadata(root.FS(), id)
-		if err == nil && name == id+"-"+safeAttachmentName(attachment.Name) {
-			return sessionFileTarget{root: root, rel: name, readOnly: true}, nil
-		}
-	}
-	root.Close()
-	return sessionFileTarget{}, fs.ErrNotExist
+	return openedSessionFile{file: attachment.file, info: attachment.info, readOnly: true}, nil
 }

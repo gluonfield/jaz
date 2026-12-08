@@ -221,13 +221,14 @@ export function ThreadView({
   const [planDecisionError, setPlanDecisionError] = useState('')
   const seenRequestedRef = useRef(false)
   const detailSession = detail.data?.session
+  const cloudRunId = isCloudThreadView ? detailSession?.run_id || sessionId : sessionCloudRunId(detailSession)
   const swarm = useQuery({ ...swarmQuery(sessionId), enabled: !!detailSession && !accessDenied && (!isCloudThreadView || cloud.capabilities.swarm === true) })
   const sideChatAvailable = isCodexACPSession(detailSession)
   const canvas = detailSession?.runtime_ref?.artifact_surface === 'canvas'
   // A canvas shows the agent's work on the board, so its browser stays out of
   // sight until the user opens it. Other threads follow it once they are known.
   const environmentId = detailSession?.source_type === ENVIRONMENT_SETUP_SOURCE ? detailSession.source_id : undefined
-  const sidePanel = useSidePanelState(sessionId, { sideChatAvailable, canvasAvailable: !canvas, startOpen: openDetails, pluginViews, followBrowser: Boolean(detailSession) && !canvas, environmentId })
+  const sidePanel = useSidePanelState(sessionId, { sideChatAvailable, canvasAvailable: !canvas, startOpen: openDetails, pluginViews, followBrowser: Boolean(detailSession) && !canvas, environmentId, cloudRunId })
   const { open: panelOpen, mode: panelMode, toggleMode: togglePanel, openView } = sidePanel
   const handleSessionEvent = useCallback((event: SessionEvent) => {
     const at = event.at || new Date().toISOString()
@@ -534,7 +535,6 @@ export function ThreadView({
   ) : null
 
   const overviewLabel = details ? 'Details' : undefined
-  const cloudRunId = sessionCloudRunId(session)
   // Docked, never overlapping: the chat pane flexes and stays centered
   // between the sidebar and this panel.
   const canvasBoard = (target?: CanvasTarget) => <ThreadCanvas page={target?.page ?? page} item={target ? target.item : item} navigationKey={target?.navigationKey ?? navigationKey} onPage={canvasContexts.onPage} sessionId={session.id} cloudRunId={cloudRunId} inset={canvas && canvasChat.shown ? canvasChat.width + 8 : 0} working={sessionRunning} bindSelection={canvasContexts.bindSelection} onSelect={canvasContexts.onSelect} onPrompt={handleSend} />
@@ -547,6 +547,7 @@ export function ThreadView({
           onAdd={sidePanel.addTab} onOpenFile={sidePanel.openFile}
         />}
         session={session}
+        cloudRunId={cloudRunId}
         progress={panelProgress}
         subagents={providerSubagents}
         spawnedThreads={spawnedThreads}

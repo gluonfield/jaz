@@ -35,10 +35,11 @@ type sessionFileResponse struct {
 	ReadOnly     bool   `json:"read_only,omitempty"`
 }
 
-type sessionFileTarget struct {
-	root     *os.Root
-	rel      string
-	readOnly bool
+type openedSessionFile struct {
+	file         *os.File
+	info         fs.FileInfo
+	relativePath string
+	readOnly     bool
 }
 
 func (s *Server) handleSessionFile(w http.ResponseWriter, r *http.Request, session storage.Session) {
@@ -46,20 +47,15 @@ func (s *Server) handleSessionFile(w http.ResponseWriter, r *http.Request, sessi
 		writeAuthError(w, http.StatusUnauthorized, "unauthorized", fmt.Errorf("invalid session file grant"))
 		return
 	}
-	target, err := s.resolveSessionFileRead(session, r.URL.Query().Get("path"))
+	opened, err := s.openSessionFileRead(session, r.URL.Query().Get("path"))
 	if err != nil {
 		writeSessionFileError(w, err)
 		return
 	}
-	defer target.root.Close()
-	file, info, err := target.openRead()
-	if err != nil {
-		writeSessionFileError(w, err)
-		return
-	}
+	file, info := opened.file, opened.info
 	defer file.Close()
 	if rawSessionFileRequested(r) {
-		serveSessionFileContent(w, r, filepath.Base(target.rel), file, info)
+		serveSessionFileContent(w, r, filepath.Base(file.Name()), file, info)
 		return
 	}
 	data, err := io.ReadAll(io.LimitReader(file, sessionFileReadLimit+1))
@@ -73,15 +69,13 @@ func (s *Server) handleSessionFile(w http.ResponseWriter, r *http.Request, sessi
 	}
 	binary := bytes.Contains(data, []byte{0}) || !utf8.Valid(data)
 	resp := sessionFileResponse{
-		Path:      filepath.Join(target.root.Name(), target.rel),
-		Size:      info.Size(),
-		Binary:    binary,
-		Truncated: truncated,
-		Version:   fileETag(info),
-		ReadOnly:  target.readOnly,
-	}
-	if !target.readOnly && target.root.Name() == filepath.Clean(optionalCwd(session)) {
-		resp.RelativePath = filepath.ToSlash(target.rel)
+		Path:         file.Name(),
+		RelativePath: opened.relativePath,
+		Size:         info.Size(),
+		Binary:       binary,
+		Truncated:    truncated,
+		Version:      fileETag(info),
+		ReadOnly:     opened.readOnly,
 	}
 	if !binary {
 		resp.Content = string(data)
@@ -102,6 +96,10 @@ func (s *Server) handleWriteSessionFile(w http.ResponseWriter, r *http.Request) 
 	path, err := filepathx.FromUserInput(r.URL.Query().Get("path"))
 	if err != nil {
 		writeSessionFileError(w, err)
+		return
+	}
+	if _, ok := s.sessionAttachmentPath(session, path); ok {
+		writeError(w, http.StatusForbidden, errors.New("thread attachments are read-only"))
 		return
 	}
 	root, rel, err := resolveSessionWorkingFile(session, path)
@@ -181,16 +179,25 @@ func rawSessionFileRequested(r *http.Request) bool {
 	return raw == "1" || strings.EqualFold(raw, "true")
 }
 
-func (s *Server) resolveSessionFileRead(session storage.Session, raw string) (sessionFileTarget, error) {
+func (s *Server) openSessionFileRead(session storage.Session, raw string) (openedSessionFile, error) {
 	path, err := filepathx.FromUserInput(raw)
 	if err != nil {
-		return sessionFileTarget{}, err
+		return openedSessionFile{}, err
+	}
+	if rel, ok := s.sessionAttachmentPath(session, path); ok {
+		return s.openSessionAttachment(session.ID, rel)
 	}
 	root, rel, err := resolveSessionWorkingFile(session, path)
-	if errors.Is(err, errOutsideSessionRoots) {
-		return s.resolveSessionAttachment(session.ID, path)
+	if err != nil {
+		return openedSessionFile{}, err
 	}
-	return sessionFileTarget{root: root, rel: rel}, err
+	defer root.Close()
+	file, info, err := openSessionFile(root, rel, os.O_RDONLY)
+	opened := openedSessionFile{file: file, info: info}
+	if root.Name() == filepath.Clean(optionalCwd(session)) {
+		opened.relativePath = filepath.ToSlash(rel)
+	}
+	return opened, err
 }
 
 func resolveSessionWorkingFile(session storage.Session, path string) (*os.Root, string, error) {
@@ -234,22 +241,6 @@ func relativeFilePath(dir, path string) (string, bool) {
 		return rel, err == nil && filepath.IsLocal(rel) && rel != "."
 	}
 	return "", false
-}
-
-func (target sessionFileTarget) openRead() (*os.File, os.FileInfo, error) {
-	if !target.readOnly {
-		return openSessionFile(target.root, target.rel, os.O_RDONLY)
-	}
-	entry, err := target.root.Lstat(target.rel)
-	if err != nil || !entry.Mode().IsRegular() {
-		return nil, nil, fs.ErrNotExist
-	}
-	file, info, err := openSessionFile(target.root, target.rel, os.O_RDONLY)
-	if err == nil && !os.SameFile(entry, info) {
-		file.Close()
-		return nil, nil, fs.ErrNotExist
-	}
-	return file, info, err
 }
 
 func openSessionFile(root *os.Root, rel string, flags int) (*os.File, os.FileInfo, error) {

@@ -1,5 +1,6 @@
 import { ApiError, readAPIResponse } from '@/lib/api/response'
 import type { ResolvedAsset } from '@/lib/artifacts'
+import { isFileURL, localFileURLPath } from '@shared/fileReader'
 import {
   apiEmbeddedGetUrl as cloudEmbeddedGetUrl,
   apiFetch as cloudFetch,
@@ -154,16 +155,10 @@ export async function uploadCloudFile(
 }
 
 export function normalizeCloudRunRelpath(rawPath: string): string {
-  let value = rawPath.trim()
-  if (/^file:\/\//i.test(value)) {
-    value = value.replace(/^file:\/\//i, '')
-    try {
-      value = decodeURIComponent(value)
-    } catch {
-      // Keep raw path when percent-encoding is malformed.
-    }
-  }
-  value = value.replace(/[?#].*$/, '').replace(/\\/g, '/')
+  const input = rawPath.trim()
+  const path = isFileURL(input) ? localFileURLPath(input) : input
+  if (path === null) throw new ApiError(400, 'invalid file URL')
+  let value = path.replace(/\\/g, '/')
   if (value === '/workspace') {
     value = ''
   } else if (value.startsWith('/workspace/')) {

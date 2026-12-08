@@ -1,4 +1,4 @@
-import { isAbsoluteFilePath } from '@shared/fileReader'
+import { isAbsoluteFilePath, isFileURL, localFileURLPath } from '@shared/fileReader'
 
 export function withImageParam(url: string, imageId: string): string {
   const sep = url.includes('?') ? '&' : '?'
@@ -18,8 +18,9 @@ export function markdownImageSource(
   if (!src || src.startsWith('#')) {
     return null
   }
-  if (/^file:/i.test(src)) {
-    return { path: src }
+  if (isFileURL(src)) {
+    const path = localFileURLPath(src)
+    return path ? { path } : null
   }
   let path: string
   try {

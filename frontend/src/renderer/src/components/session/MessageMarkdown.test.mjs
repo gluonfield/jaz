@@ -200,7 +200,7 @@ test.each([
   ['<C:/My Charts/chart.png>', 'C:/My Charts/chart.png'],
   ['C:%5CCharts%5Cchart.png', 'C:\\Charts\\chart.png'],
   ['</tmp/a #1 & 100%.png>', '/tmp/a #1 & 100%.png'],
-  ['file:///tmp/a%20b.png', 'file:///tmp/a%20b.png'],
+  ['file:///tmp/a%20b.png', '/tmp/a b.png'],
   ['plots/chart.svg', 'plots/chart.svg'],
   ['../chart.webp', '../chart.webp'],
 ])('Markdown image %s addresses the session file without an ambient ticket', async (source, path) => {
@@ -264,15 +264,16 @@ test('protocol-relative images remain web URLs in the packaged desktop app', asy
 
 test('the Markdown pipeline rejects unsupported image schemes and unsafe links', async () => {
   const { FileReaderLinkProvider, RenderedMarkdown } = await import('./MessageMarkdown')
-  for (const source of ['javascript:alert%281%29', 'data:text/html;base64,aGVsbG8=', 'ftp://example.com/chart.png']) {
+  for (const source of ['javascript:alert%281%29', 'data:text/html;base64,aGVsbG8=', 'ftp://example.com/chart.png', 'file://host.example/share/chart.png']) {
     const html = renderToStaticMarkup(
       createElement(FileReaderLinkProvider, { sessionId: 'session-1', onOpen: () => {} },
-        createElement(RenderedMarkdown, { text: '![Blocked](' + source + ') [unsafe](javascript:alert%281%29)' }),
+        createElement(RenderedMarkdown, { text: '![Blocked](' + source + ') [unsafe](javascript:alert%281%29) [/work/report.pdf](file://host.example/share/report.pdf)' }),
       ),
     )
     expect(html).toContain('Blocked — image unavailable')
     expect(html).not.toContain('<img')
     expect(html).not.toContain('href=')
+    expect(html).not.toContain('role="link"')
   }
 })
 

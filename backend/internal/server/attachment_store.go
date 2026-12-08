@@ -18,14 +18,18 @@ import (
 )
 
 const defaultAttachmentMaxBytes int64 = 128 << 20
+const attachmentDirectory = ".jaz-attachments"
+const attachmentMetadataLimit = 64 << 10
+
+type openedAttachment struct {
+	storage.Attachment
+	file *os.File
+	info fs.FileInfo
+}
 
 func (s *Server) ResolveAttachments(sessionID string, ids []string) ([]storage.Attachment, error) {
 	if len(ids) == 0 {
 		return nil, nil
-	}
-	root, err := s.attachmentRoot()
-	if err != nil {
-		return nil, err
 	}
 	out := make([]storage.Attachment, 0, len(ids))
 	for _, id := range ids {
@@ -33,32 +37,88 @@ func (s *Server) ResolveAttachments(sessionID string, ids []string) ([]storage.A
 		if id == "" {
 			continue
 		}
-		if !validAttachmentID(id) {
-			return nil, fmt.Errorf("attachment %s not found for this session", id)
-		}
-		sessionDir := filepath.Join(root, sessionID)
-		attachment, err := readAttachmentMetadata(os.DirFS(sessionDir), id)
+		attachment, err := s.openStoredAttachment(sessionID, id)
 		if err != nil {
 			return nil, fmt.Errorf("attachment %s not found for this session", id)
 		}
-		path, err := trustedAttachmentPath(sessionDir, &attachment)
-		if err != nil {
-			return nil, fmt.Errorf("attachment %s not found for this session", id)
-		}
-		info, err := os.Lstat(path)
-		if err != nil {
-			return nil, fmt.Errorf("attachment %s is not readable", id)
-		}
-		if info.Mode()&os.ModeSymlink != 0 {
-			return nil, fmt.Errorf("attachment %s is not readable", id)
-		}
-		if info.IsDir() {
-			return nil, fmt.Errorf("attachment %s is a directory", id)
-		}
-		attachment.Size = info.Size()
-		out = append(out, attachment)
+		attachment.file.Close()
+		out = append(out, attachment.Attachment)
 	}
 	return out, nil
+}
+
+func (s *Server) openStoredAttachment(sessionID, id string) (openedAttachment, error) {
+	if !validAttachmentID(id) || !filepath.IsLocal(sessionID) || sessionID == "." || filepath.Base(sessionID) != sessionID {
+		return openedAttachment{}, fs.ErrNotExist
+	}
+	base, err := s.attachmentRoot()
+	if err != nil {
+		return openedAttachment{}, err
+	}
+	workspace, err := os.OpenRoot(filepath.Dir(base))
+	if err != nil {
+		return openedAttachment{}, err
+	}
+	defer workspace.Close()
+	parent, err := openAttachmentDirectory(workspace, attachmentDirectory)
+	if err != nil {
+		return openedAttachment{}, err
+	}
+	defer parent.Close()
+	root, err := openAttachmentDirectory(parent, sessionID)
+	if err != nil {
+		return openedAttachment{}, err
+	}
+	defer root.Close()
+	metadata, _, err := openAttachmentFile(root, id+".json")
+	if err != nil {
+		return openedAttachment{}, err
+	}
+	defer metadata.Close()
+	attachment, err := readAttachmentMetadata(metadata, id)
+	if err != nil {
+		return openedAttachment{}, err
+	}
+	attachment.Name = safeAttachmentName(attachment.Name)
+	name := id + "-" + attachment.Name
+	file, info, err := openAttachmentFile(root, name)
+	if err != nil {
+		return openedAttachment{}, err
+	}
+	attachment.ServerPath = filepath.Join(root.Name(), name)
+	attachment.URI = ""
+	attachment.Size = info.Size()
+	return openedAttachment{Attachment: attachment, file: file, info: info}, nil
+}
+
+func openAttachmentDirectory(parent *os.Root, name string) (*os.Root, error) {
+	entry, err := parent.Lstat(name)
+	if err != nil || !entry.IsDir() {
+		return nil, fs.ErrNotExist
+	}
+	root, err := parent.OpenRoot(name)
+	if err != nil {
+		return nil, err
+	}
+	opened, err := root.Stat(".")
+	if err == nil && os.SameFile(entry, opened) {
+		return root, nil
+	}
+	root.Close()
+	return nil, fs.ErrNotExist
+}
+
+func openAttachmentFile(root *os.Root, name string) (*os.File, fs.FileInfo, error) {
+	entry, err := root.Lstat(name)
+	if err != nil || !entry.Mode().IsRegular() {
+		return nil, nil, fs.ErrNotExist
+	}
+	file, info, err := openSessionFile(root, name, os.O_RDONLY)
+	if err == nil && !os.SameFile(entry, info) {
+		file.Close()
+		return nil, nil, fs.ErrNotExist
+	}
+	return file, info, err
 }
 
 func (s *Server) attachmentRoot() (string, error) {
@@ -69,11 +129,7 @@ func (s *Server) attachmentRoot() (string, error) {
 	if base == "" {
 		return "", fmt.Errorf("workspace is not configured")
 	}
-	root, err := filepath.Abs(filepath.Join(base, ".jaz-attachments"))
-	if err != nil {
-		return "", err
-	}
-	return root, nil
+	return filepath.Abs(filepath.Join(base, attachmentDirectory))
 }
 
 func attachmentMaxBytes() int64 {
@@ -175,13 +231,13 @@ func writeAttachmentMetadata(dir string, attachment storage.Attachment) error {
 	return os.WriteFile(filepath.Join(dir, attachment.ID+".json"), data, 0o600)
 }
 
-func readAttachmentMetadata(dir fs.FS, id string) (storage.Attachment, error) {
-	if !validAttachmentID(id) {
-		return storage.Attachment{}, fmt.Errorf("invalid attachment id")
-	}
-	data, err := fs.ReadFile(dir, id+".json")
+func readAttachmentMetadata(file io.Reader, id string) (storage.Attachment, error) {
+	data, err := io.ReadAll(io.LimitReader(file, attachmentMetadataLimit+1))
 	if err != nil {
 		return storage.Attachment{}, err
+	}
+	if len(data) > attachmentMetadataLimit {
+		return storage.Attachment{}, fmt.Errorf("attachment metadata exceeds size limit")
 	}
 	var attachment storage.Attachment
 	if err := json.Unmarshal(data, &attachment); err != nil {
@@ -191,36 +247,6 @@ func readAttachmentMetadata(dir fs.FS, id string) (storage.Attachment, error) {
 		return storage.Attachment{}, fmt.Errorf("invalid metadata")
 	}
 	return attachment, nil
-}
-
-func trustedAttachmentPath(sessionDir string, attachment *storage.Attachment) (string, error) {
-	if attachment == nil || !validAttachmentID(attachment.ID) {
-		return "", fmt.Errorf("invalid attachment metadata")
-	}
-	absDir, err := filepath.Abs(sessionDir)
-	if err != nil {
-		return "", err
-	}
-	name := safeAttachmentName(attachment.Name)
-	path, err := filepath.Abs(filepath.Join(absDir, attachment.ID+"-"+name))
-	if err != nil {
-		return "", err
-	}
-	if !pathWithin(absDir, path) {
-		return "", fmt.Errorf("attachment path escapes session")
-	}
-	attachment.Name = name
-	attachment.ServerPath = path
-	attachment.URI = ""
-	return path, nil
-}
-
-func pathWithin(root, path string) bool {
-	rel, err := filepath.Rel(root, path)
-	if err != nil {
-		return false
-	}
-	return rel != "." && rel != ".." && !filepath.IsAbs(rel) && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
 var errAttachmentTooLarge = errors.New("attachment exceeds size limit")

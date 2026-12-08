@@ -60,7 +60,7 @@ export const FileReaderPanel = memo(function FileReaderPanel({
   const spreadsheet = isSpreadsheetPath(filePath)
   const scrollsInternally = Boolean(pdf || word || spreadsheet)
   const markdown = isMarkdownPath(filePath)
-  const image = /\.(png|jpe?g|gif|webp|avif|bmp|svg|ico)(?:[?#].*)?$/i.test(filePath)
+  const image = /\.(png|jpe?g|gif|webp|avif|bmp|svg|ico)$/i.test(filePath)
   // A document or a spreadsheet follows the agent while it writes, and once more when it stops.
   const follows = (markdown || spreadsheet) && working
   const file = useQuery({ ...sessionFileQuery(sessionId, filePath, runId), enabled: visible && Boolean(filePath) && !pdf && !word && !image, refetchInterval: follows ? 2000 : false })
@@ -273,5 +273,5 @@ function SessionImageFileView({ sessionId, path, cloudRunId }: { sessionId: stri
 }
 
 function isPDFPath(path: string): boolean {
-  return path.toLowerCase().replace(/[?#].*$/, '').endsWith('.pdf')
+  return /\.pdf$/i.test(path)
 }

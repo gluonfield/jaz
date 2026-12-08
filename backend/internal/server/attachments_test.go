@@ -367,7 +367,12 @@ func uploadTestAttachment(t *testing.T, handler http.Handler, sessionID, filenam
 
 func readTestAttachmentMetadata(t *testing.T, workspace, sessionID, id string) storage.Attachment {
 	t.Helper()
-	attachment, err := readAttachmentMetadata(os.DirFS(filepath.Join(workspace, ".jaz-attachments", sessionID)), id)
+	metadata, err := os.Open(filepath.Join(workspace, ".jaz-attachments", sessionID, id+".json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer metadata.Close()
+	attachment, err := readAttachmentMetadata(metadata, id)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -472,7 +472,10 @@ func TestSessionFileReadsThreadAttachmentsOutsideWorkingDirectories(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	other, err := store.CreateSession(storage.CreateSession{Slug: "other"})
+	other, err := store.CreateSession(storage.CreateSession{
+		Slug:       "other",
+		RuntimeRef: &storage.RuntimeRef{Type: storage.RuntimeACP, Cwd: workspace},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -517,7 +520,7 @@ func TestSessionFileReadsThreadAttachmentsOutsideWorkingDirectories(t *testing.T
 		method, id, action, path, grant string
 		status                          int
 	}{
-		{http.MethodPut, thread.ID, "/file", path, "", http.StatusBadRequest},
+		{http.MethodPut, thread.ID, "/file", path, "", http.StatusForbidden},
 		{http.MethodGet, other.ID, "/file", path, "", http.StatusNotFound},
 		{http.MethodPost, other.ID, "/file/grant", path, "", http.StatusNotFound},
 		{http.MethodGet, other.ID, "/file", path, grant.Token, http.StatusUnauthorized},
@@ -534,6 +537,53 @@ func TestSessionFileReadsThreadAttachmentsOutsideWorkingDirectories(t *testing.T
 	if res := req(http.MethodPost, thread.ID, "/file/grant", outside, ""); res.Code != http.StatusBadRequest || !strings.Contains(res.Body.String(), "outside_session_roots") {
 		t.Fatalf("external grant = %d %s", res.Code, res.Body.String())
 	}
+	t.Run("attachment namespace inside working directory", func(t *testing.T) {
+		own, err := server.storeAttachment(other.ID, "own.txt", "text/plain", strings.NewReader(body), 1024)
+		if err != nil {
+			t.Fatal(err)
+		}
+		relative, err := filepath.Rel(workspace, own.ServerPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res := req(http.MethodGet, other.ID, "/file", relative, "")
+		var file sessionFileResponse
+		if err := json.Unmarshal(res.Body.Bytes(), &file); err != nil || res.Code != http.StatusOK || !file.ReadOnly {
+			t.Fatalf("relative attachment = %d %s", res.Code, res.Body.String())
+		}
+		if res := req(http.MethodPut, other.ID, "/file", relative, ""); res.Code != http.StatusForbidden {
+			t.Fatalf("relative attachment write = %d %s", res.Code, res.Body.String())
+		}
+	})
+	t.Run("symlinked attachment directory", func(t *testing.T) {
+		dir := filepath.Dir(attachment.ServerPath)
+		renamed := dir + "-moved"
+		if err := os.Rename(dir, renamed); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			if err := os.Rename(renamed, dir); err != nil {
+				t.Error(err)
+			}
+		})
+		if err := os.Symlink(renamed, dir); err != nil {
+			if os.IsPermission(err) || runtime.GOOS == "windows" {
+				t.Skipf("cannot create symlinks: %v", err)
+			}
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			if err := os.Remove(dir); err != nil {
+				t.Error(err)
+			}
+		})
+		if res := req(http.MethodGet, thread.ID, "/file", path, grant.Token); res.Code != http.StatusNotFound {
+			t.Fatalf("file grant followed directory symlink = %d %s", res.Code, res.Body.String())
+		}
+		if res := req(http.MethodGet, thread.ID, "/attachments/"+attachment.ID, path, ""); res.Code != http.StatusNotFound {
+			t.Fatalf("attachment route followed directory symlink = %d %s", res.Code, res.Body.String())
+		}
+	})
 	t.Run("symlink substituted after minting", func(t *testing.T) {
 		if err := os.Remove(attachment.ServerPath); err != nil {
 			t.Fatal(err)

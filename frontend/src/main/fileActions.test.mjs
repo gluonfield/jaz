@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, expect, mock, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
@@ -100,6 +100,18 @@ if (process.env.JAZ_FILE_ACTIONS_TEST_CHILD === '1') {
     fileStatus = 404
     await expect(invoke('reveal', target)).rejects.toThrow('no longer available')
     expect(revealed).toEqual([target])
+  })
+
+  test('a local fallback rejects a file addressed through a symlinked directory', async () => {
+    fileStatus = 400
+    const alias = join(directory, 'alias')
+    symlinkSync(directory, alias, process.platform === 'win32' ? 'junction' : 'dir')
+    try {
+      await expect(invoke('reveal', join(alias, 'report.md'))).rejects.toThrow('could not be located on this machine')
+      expect(revealed).toEqual([])
+    } finally {
+      rmSync(alias)
+    }
   })
 
   test('fails closed after connection replacement or a third-party redirect', async () => {

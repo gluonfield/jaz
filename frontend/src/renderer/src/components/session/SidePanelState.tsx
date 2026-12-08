@@ -5,9 +5,8 @@ import { clientRuntime } from '@/lib/clientRuntime'
 import { useBackendChange } from '@/lib/connection'
 import { modalDialogOpen } from '@/lib/dom/modal'
 import { useWindowEvent } from '@/lib/hooks/useWindowEvent'
-import { isHTMLPath, resolveFileLink, type FileReference } from '@shared/fileReader'
+import { resolveFileLink, type FileReference } from '@shared/fileReader'
 import { entrypointKey, fileEntrypoint, mcpEntrypointsQuery } from '@/lib/api/mcp'
-import { previewDisplayUrl } from '@/lib/api/preview'
 import { openedFile } from '@/lib/mcpAppFiles'
 import { useBrowserSessions, useSessionPreview } from '@/lib/browserSessions'
 import { SidebarVisibility } from '@/lib/sidebar'
@@ -31,12 +30,13 @@ export function SidePanelStateProvider({ children }: { children: ReactNode }) {
 // A thread's panel starts closed unless its owner opens it with `startOpen`,
 // then keeps its own state while the app runs. The agent's browser activity
 // opens it only while `followBrowser` is set.
-export function useSidePanelState(sessionId: string, { sideChatAvailable = false, canvasAvailable = true, startOpen = false, followBrowser = true, pluginViews, environmentId }: {
+export function useSidePanelState(sessionId: string, { sideChatAvailable = false, canvasAvailable = true, startOpen = false, followBrowser = true, pluginViews, environmentId, cloudRunId }: {
   sideChatAvailable?: boolean
   canvasAvailable?: boolean
   startOpen?: boolean
   followBrowser?: boolean
   pluginViews?: PluginView[]
+  cloudRunId?: string
   // Set for a Cloud environment's setup thread, which opens beside its editor.
   environmentId?: string
 } = {}) {
@@ -166,16 +166,13 @@ export function useSidePanelState(sessionId: string, { sideChatAvailable = false
     dispatch({ type: 'close', id })
   }, [browsers])
   const showFile = useCallback((ref: FileReference) => {
-    // A connected server's file viewer opens its files in place of the default one.
-    const viewer = fileEntrypoint(entrypoints ?? [], ref.path)
+    const viewer = !cloudRunId && !ref.location ? fileEntrypoint(entrypoints ?? [], ref.path) : undefined
     if (viewer) {
       openTab({ id: `app:${entrypointKey(viewer)}:${ref.path}`, kind: 'app', app: viewer, file: openedFile(sessionId, ref.path) })
-    } else if (isHTMLPath(ref.path)) {
-      openTab({ id: browsers.openTab(sessionId, ref.path), kind: 'preview' })
     } else {
       openTab({ id: `file:${ref.path}`, kind: 'file', file: { ...ref, location: ref.location && { ...ref.location } } })
     }
-  }, [browsers, entrypoints, openTab, sessionId])
+  }, [cloudRunId, entrypoints, openTab, sessionId])
   const openFile = useCallback((file: string | FileReference) => {
     const ref = typeof file === 'string' ? resolveFileLink(file) : file
     if (!ref) return false
@@ -202,12 +199,8 @@ export function useSidePanelState(sessionId: string, { sideChatAvailable = false
   const openArtifact = useCallback((artifact: ArtifactInput) => openTab(artifactTab(artifact)), [openTab])
   const openPublishedApp = useCallback((app: PublishedAppRef) => openTab(publishedAppTab(app)), [openTab])
   const openPreview = useCallback((url: string) => {
-    const display = previewDisplayUrl(url) ?? url
-    if (openFile(display)) {
-      return
-    }
     openTab({ id: browsers.openTab(sessionId, url), kind: 'preview' })
-  }, [browsers, openFile, openTab, sessionId])
+  }, [browsers, openTab, sessionId])
   useEffect(() => clientRuntime.onOpenPreviewURL?.(openPreview), [openPreview])
 
   const closeBrowserTab = useCallback(() => {

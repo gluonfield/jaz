@@ -1,4 +1,4 @@
-import { parseFileReference } from './fileReader'
+import { isFileURL, parseFileReference } from './fileReader'
 
 export const PREVIEW_PARTITION = 'persist:jaz-preview'
 export const BROWSER_PASSKEY_FALLBACK_ARGUMENT = '--jaz-browser-passkey-fallback'
@@ -101,7 +101,7 @@ export function normalizePreviewURL(value: string): string {
   if (!trimmed) return ''
   const file = parseFileReference(trimmed)
   if (file) {
-    return file.path
+    return isFileURL(trimmed) ? trimmed : file.path
   }
   const withScheme = SCHEME_PATTERN.test(trimmed)
     ? trimmed

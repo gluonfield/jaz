@@ -116,6 +116,16 @@ describe('document editor', () => {
     editor.destroy()
   })
 
+  test('a remote file URL stays inert even with a local filename as its label', () => {
+    const label = '/work/sample.pdf'
+    const editor = open(`[${label}](file://host.example/share/report.pdf)`)
+    const mark = editor.state.doc.firstChild.firstChild.marks[0]
+    const [, attrs] = mark.type.spec.toDOM(mark, true)
+    expect(attrs.href).toBe('#')
+    expect(markdownLinkTarget(attrs['data-file-href'], label, { sessionId: 'thread' })).toBeNull()
+    editor.destroy()
+  })
+
   test('edits a table in its cells and writes it as a Markdown table', () => {
     const editor = open(report)
     let press = -1

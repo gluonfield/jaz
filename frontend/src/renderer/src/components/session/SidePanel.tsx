@@ -1,6 +1,4 @@
 import { useState, type ReactNode } from 'react'
-import { isCloudApiSession } from '@/lib/api/client'
-import { sessionCloudRunId } from '@/lib/api/sessions'
 import type { Attachment, QueuedAction, Session, SessionEvent } from '@/lib/api/types'
 import type { BrowserAnnotation } from '@/lib/messageContext'
 import type { ProviderSubagentView } from '@/lib/providerSubagents'
@@ -35,11 +33,12 @@ function TabBody({ id, active, visible, children }: { id: string; active: boolea
 }
 
 export function SidePanel({
-  session, panel, progress, subagents, spawnedThreads, working, asking,
+  session, cloudRunId, panel, progress, subagents, spawnedThreads, working, asking,
   sideChatAvailable, sideChatEvents, onAddBrowserAnnotation, onUploadAttachment,
   onSend, onQueuePrompt, onQueueAction, onSendSideChat, overview, overviewLabel, canvas, launcher,
 }: {
   session: Session
+  cloudRunId?: string
   canvas: (target?: CanvasTarget) => ReactNode
   launcher: ReactNode
   panel: ReturnType<typeof useSidePanelState>
@@ -60,8 +59,7 @@ export function SidePanel({
   overviewLabel?: string
 }) {
   const isMobile = useIsMobile()
-  const isCloudSession = session.backend === 'cloud' || isCloudApiSession()
-  const cloudRunId = sessionCloudRunId(session)
+  const isCloudSession = Boolean(cloudRunId)
   return (
     <div className="flex h-full min-h-0 flex-col" data-thread-find-shortcuts="off">
       {/* Desktop: the open panel's own header carries its tabs and the controls

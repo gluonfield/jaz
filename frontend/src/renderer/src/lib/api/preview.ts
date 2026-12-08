@@ -1,6 +1,6 @@
 import { apiBaseUrl, isLocalBackendUrl, post } from '@/lib/api/client'
 import { shouldProxyPreview } from '@shared/preview'
-import { parseFileReference } from '@shared/fileReader'
+import { isFileURL, parseFileReference } from '@shared/fileReader'
 import { preparePreviewProxySource, type PreviewProxyResponse } from '@/lib/api/previewSource'
 
 const previewHosts = new Map<string, string>()
@@ -11,7 +11,7 @@ export async function resolvePreviewSource(value: string): Promise<string> {
     return value
   }
   const response = file
-    ? await post<PreviewProxyResponse>('/v1/preview/files', { path: file.path })
+    ? await post<PreviewProxyResponse>('/v1/preview/files', { path: isFileURL(value.trim()) ? value : file.path })
     : await post<PreviewProxyResponse>('/v1/preview/proxies', { url: value })
   const source = await preparePreviewProxySource(response)
   previewHosts.set(new URL(source).host, response.base_url)

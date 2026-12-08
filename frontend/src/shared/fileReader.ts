@@ -18,32 +18,40 @@ export interface FileReferenceMatch {
 }
 
 export function isHTMLPath(path: string): boolean {
-  return /\.html?(?:[?#].*)?$/i.test(path)
+  return /\.html?$/i.test(path)
 }
 
 export function isSpreadsheetPath(path: string): boolean {
-  return /\.(csv|tsv|xlsx|xls|xlsm|xlsb|ods)(?:[?#].*)?$/i.test(path)
+  return /\.(csv|tsv|xlsx|xls|xlsm|xlsb|ods)$/i.test(path)
 }
 
 export function isMarkdownPath(path: string): boolean {
-  return /\.(md|markdown)(?:[?#].*)?$/i.test(path)
+  return /\.(md|markdown)$/i.test(path)
 }
 
 export function isWordPath(path: string): boolean {
-  return /\.docx(?:[?#].*)?$/i.test(path)
+  return /\.docx$/i.test(path)
+}
+
+export function isFileURL(value: string): boolean {
+  return /^file:/i.test(value)
 }
 
 export function resolveFileLink(value: string, documentPath?: string): FileReference | null {
   const hash = value.indexOf('#')
   const fragment = hash < 0 ? '' : value.slice(hash + 1)
   const target = (hash < 0 ? value : value.slice(0, hash)).trim()
-  const line = FILE_LINE_SUFFIX.exec(target)
+  const fileURL = isFileURL(target)
+  const line = fileURL && target.includes('?') ? null : FILE_LINE_SUFFIX.exec(target)
   const address = line ? line[1] : target
-  const fileURL = /^file:\/\//i.test(address)
-  let path = fileURL ? fileURLPath(address) : decoded(address)
-  if (!path || !isAbsoluteFilePath(path) && (/^[a-z][a-z\d+.-]*:|^#/i.test(path) || !line && !/\.[a-z\d]+$/i.test(path))) return null
-  const directory = documentPath?.slice(0, Math.max(documentPath.lastIndexOf('/'), documentPath.lastIndexOf('\\')) + 1) ?? ''
-  path = normalizeFilePath(isAbsoluteFilePath(path) ? path : directory + path)
+  let path = fileURL ? localFileURLPath(address) : decoded(address)
+  if (!path || /[\0\r\n]/.test(path)) return null
+  if (!fileURL) {
+    const absolute = isAbsoluteFilePath(path)
+    if (!absolute && (/^[a-z][a-z\d+.-]*:|^#/i.test(path) || !line && !/\.[a-z\d]+$/i.test(path))) return null
+    const directory = documentPath?.slice(0, Math.max(documentPath.lastIndexOf('/'), documentPath.lastIndexOf('\\')) + 1) ?? ''
+    path = normalizeFilePath(absolute ? path : directory + path)
+  }
   const location: FileLocation = line ? { line: Number(line[2]) } : {}
   const params = new URLSearchParams(fragment)
   const page = Number(params.get('page'))
@@ -60,21 +68,20 @@ export function resolveFileLink(value: string, documentPath?: string): FileRefer
     const sheet = split >= 0 ? selection.slice(0, split) : location.range ? '' : selection
     if (sheet) location.sheet = sheet.replace(/^'(.*)'$/, '$1').replace(/''/g, "'")
   }
-  if (Object.keys(location).length) return { path, location }
-  // The browser preview forwards queries and fragments carried in file URLs.
-  if (isHTMLPath(path)) return { path: (fileURL ? address : path) + (fragment ? '#' + fragment : '') }
-  return { path }
+  return Object.keys(location).length ? { path, location } : { path }
 }
 
-function fileURLPath(address: string): string {
+export function localFileURLPath(address: string): string | null {
+  if (!/^file:\/\//i.test(address) || /[\\\u0000-\u001f]/.test(address)) return null
+  if (/%(?:2f|5c)/i.test(address.split(/[?#]/, 1)[0])) return null
   try {
     const url = new URL(address)
+    if (url.hostname) return null
     const path = decodeURIComponent(url.pathname)
-    if (!path.startsWith('/') || path.includes('\0')) return ''
-    if (url.hostname) return path === '/' ? '' : `//${url.hostname}${path}`
+    if (!path.startsWith('/') || path.startsWith('//') || /[\u0000-\u001f]/.test(path)) return null
     return path.replace(/^\/(?=[a-z]:\/)/i, '')
   } catch {
-    return ''
+    return null
   }
 }
 
