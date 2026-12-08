@@ -1,13 +1,16 @@
 import { describe, expect, test } from 'bun:test'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import {
   canUseDesktopPermission,
   filterPermissionsForPolicy,
+  listScopedDirectory,
+  readScopedFile,
   resolveScopedFolderTarget,
   syncDesktopAppBundle,
+  writeScopedFile,
 } from './desktopAppsLogic.ts'
 import { appLaunchArg, createLauncher, removeLauncher, shimAppId, windowsArgs } from './desktopAppLaunchers.ts'
 
@@ -62,16 +65,24 @@ describe('Electron Desktop Apps version-locked permissions & launchers', () => {
     expect(filterPermissionsForPolicy(requested, declared, false, true)).toEqual(['notifications', 'fs', 'full_access'])
   })
 
-  test('confines scoped folder reads and rejects traversal and symlinks', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'jaz-app-fs-'))
-    const outside = mkdtempSync(join(tmpdir(), 'jaz-app-out-'))
+  test('confines scoped reads, writes and listings and rejects symlink escapes', () => {
+    const runs = resolve(import.meta.dir, '../../../runs')
+    mkdirSync(runs, { recursive: true })
+    const fixture = mkdtempSync(join(runs, 'desktop-app-fs-'))
+    const dir = join(fixture, 'approved')
+    const outside = join(fixture, 'outside')
     try {
+      mkdirSync(dir)
+      mkdirSync(outside)
       const allowedFile = join(dir, 'notes.txt')
       const secretFile = join(outside, 'secret.txt')
+      const absent = join(outside, 'missing.txt')
       writeFileSync(allowedFile, 'hello')
       writeFileSync(secretFile, 'secret')
-      symlinkSync(secretFile, join(dir, 'escape.txt'))
-      symlinkSync(outside, join(dir, 'escape-dir'))
+      symlinkSync(secretFile, join(dir, 'escape.txt'), 'file')
+      symlinkSync(absent, join(dir, 'dangling.txt'), 'file')
+      symlinkSync(outside, join(dir, 'escape-dir'), 'dir')
+      symlinkSync(allowedFile, join(dir, 'in-scope.txt'), 'file')
 
       const record = {
         appId: APP_ID,
@@ -88,15 +99,35 @@ describe('Electron Desktop Apps version-locked permissions & launchers', () => {
         installedAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       }
-      expect(resolveScopedFolderTarget(record, dir, 'notes.txt')).toContain('notes.txt')
-      expect(resolveScopedFolderTarget(record, dir, 'sub/new-note.txt')).toContain('new-note.txt')
-      expect(() => resolveScopedFolderTarget(record, dir, '../secret.txt')).toThrow()
-      expect(() => resolveScopedFolderTarget(record, dir, 'escape.txt')).toThrow()
-      expect(() => resolveScopedFolderTarget(record, dir, 'escape-dir/new-pwn.txt')).toThrow()
+      const target = (path) => resolveScopedFolderTarget(record, dir, path)
+      expect(readScopedFile(target('in-scope.txt'))).toBe('hello')
+      expect(writeScopedFile(target('notes.txt'), 'hi')).toBe(true)
+      expect(readScopedFile(target('notes.txt'))).toBe('hi')
+      expect(writeScopedFile(target('new.txt'), 'new')).toBe(true)
+      expect(listScopedDirectory(target(''))).toContainEqual({ name: 'escape.txt', isDir: false, size: 0 })
+      expect(() => readScopedFile(target(''))).toThrow('regular file')
+      expect(() => listScopedDirectory(target('notes.txt'))).toThrow()
+      for (const path of ['../secret.txt', 'escape.txt', 'escape-dir/new.txt', 'dangling.txt']) {
+        expect(() => writeScopedFile(target(path), 'blocked')).toThrow()
+      }
       expect(() => resolveScopedFolderTarget(record, outside, 'secret.txt')).toThrow()
+      expect(existsSync(absent)).toBe(false)
+
+      const checkedFile = target('notes.txt')
+      rmSync(allowedFile)
+      symlinkSync(secretFile, allowedFile, 'file')
+      expect(() => readScopedFile(checkedFile)).toThrow()
+      expect(() => writeScopedFile(checkedFile, 'blocked')).toThrow()
+      expect(readFileSync(secretFile, 'utf8')).toBe('secret')
+
+      const subtree = join(dir, 'subtree')
+      mkdirSync(subtree)
+      const checkedDir = target('subtree')
+      renameSync(subtree, join(dir, 'moved'))
+      symlinkSync(outside, subtree, 'dir')
+      expect(() => listScopedDirectory(checkedDir)).toThrow()
     } finally {
-      rmSync(dir, { recursive: true, force: true })
-      rmSync(outside, { recursive: true, force: true })
+      rmSync(fixture, { recursive: true, force: true })
     }
   })
 

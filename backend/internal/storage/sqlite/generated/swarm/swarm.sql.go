@@ -109,7 +109,8 @@ func (q *Queries) GetScreenshot(ctx context.Context, arg GetScreenshotParams) (G
 
 const listMembers = `-- name: ListMembers :many
 SELECT m.thread_id, m.name, m.parent_id, m.state, m.managed_checkout,
-  coalesce(t.acp_agent, '') AS agent, coalesce(t.model, '') AS model,
+  CAST(coalesce(json_extract(NULLIF(t.turn, ''), '$.next_agent.Agent'), t.acp_agent, '') AS TEXT) AS agent,
+  CAST(coalesce(json_extract(NULLIF(t.turn, ''), '$.next_agent.Model'), t.model, '') AS TEXT) AS model,
   c.last_read_seq, c.last_nudged_seq, c.pending_seq, c.wait_since
 FROM swarm_members m
 JOIN swarm_cursors c ON c.thread_id = m.thread_id
@@ -412,4 +413,37 @@ func (q *Queries) SaveScreenshot(ctx context.Context, arg SaveScreenshotParams) 
 		arg.Data,
 	)
 	return err
+}
+
+const stageModel = `-- name: StageModel :execrows
+UPDATE threads SET turn = json_set(turn, '$.next_agent', json(?1))
+WHERE id = ?2 AND status = 'running' AND turn <> ''
+  AND EXISTS (SELECT 1 FROM swarm_members WHERE thread_id = threads.id AND state <> 'killed')
+`
+
+type StageModelParams struct {
+	Selection interface{}
+	ThreadID  string
+}
+
+func (q *Queries) StageModel(ctx context.Context, arg StageModelParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, stageModel, arg.Selection, arg.ThreadID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const stagedModel = `-- name: StagedModel :one
+SELECT CAST(json_extract(NULLIF(t.turn, ''), '$.next_agent') AS TEXT) AS selection
+FROM threads t JOIN swarm_members m ON t.id = m.thread_id
+WHERE t.id = ?1 AND m.state <> 'killed'
+  AND json_type(NULLIF(t.turn, ''), '$.next_agent') = 'object'
+`
+
+func (q *Queries) StagedModel(ctx context.Context, threadID string) (string, error) {
+	row := q.db.QueryRowContext(ctx, stagedModel, threadID)
+	var selection string
+	err := row.Scan(&selection)
+	return selection, err
 }

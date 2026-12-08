@@ -323,11 +323,20 @@ func (s *Store) finishSessionTurn(id, status, errorMessage string, at time.Time,
 	}
 	defer tx.Rollback()
 	q := threaddb.New(tx)
+	nextAgent, err := stagedSwarmModel(ctx, tx, id)
+	if err != nil {
+		return err
+	}
 	updated, err := q.FinishSessionTurn(ctx, threaddb.FinishSessionTurnParams{
 		ID: id, Status: status, Error: nullDBString(errorMessage), FinishedAtMs: timeToMs(at),
 	})
 	if err != nil || updated == 0 {
 		return err
+	}
+	if nextAgent != nil {
+		if _, err := switchSessionAgent(ctx, tx, id, *nextAgent, at); err != nil {
+			return err
+		}
 	}
 	for _, delivery := range deliveries {
 		if delivery.Message.Kind == storage.QueuedMessageKindTaskWake ||

@@ -16,6 +16,20 @@ func (s *Store) SwarmRoot(ctx context.Context, thread string) (string, error) {
 	return swarmRoot(ctx, queries.New(s.db), thread)
 }
 
+func (s *Store) StageSwarmModel(ctx context.Context, thread string, selection storage.AgentSelection) error {
+	body, err := json.Marshal(selection)
+	if err != nil {
+		return err
+	}
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	n, err := queries.New(s.db).StageModel(ctx, queries.StageModelParams{ThreadID: thread, Selection: string(body)})
+	if err == nil && n == 0 {
+		return errors.New("self model change requires an active swarm turn")
+	}
+	return err
+}
+
 func swarmRoot(ctx context.Context, q *queries.Queries, thread string) (string, error) {
 	root, err := q.RootForMember(ctx, thread)
 	if errors.Is(err, sql.ErrNoRows) {

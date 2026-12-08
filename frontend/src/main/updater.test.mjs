@@ -1,7 +1,7 @@
 import { expect, mock, spyOn, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
 import { EventEmitter } from 'node:events'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 if (process.env.JAZ_UPDATER_TEST_CHILD === '1') {
   const app = { isPackaged: true }
@@ -22,6 +22,9 @@ if (process.env.JAZ_UPDATER_TEST_CHILD === '1') {
   mock.module('electron-updater', () => ({ autoUpdater }))
   mock.module('./backend', () => ({ terminateLocalBackend: (...args) => terminate(...args) }))
   const { createUpdateController } = await import('./updater')
+  const { getTrustedRendererPath } = await import('./permissions')
+  const mainFrame = { url: pathToFileURL(getTrustedRendererPath()).href }
+  const trusted = { sender: { id: 1, getType: () => 'window', mainFrame }, senderFrame: mainFrame }
 
   function schedule(callback, delay, repeat) {
     timers.push({ callback, at: now + delay, repeat })
@@ -106,8 +109,8 @@ if (process.env.JAZ_UPDATER_TEST_CHILD === '1') {
     const controller = createUpdateController(() => ({ webContents: { send: (...args) => sent.push(args) } }))
     controller.start()
     controller.registerIpc()
-    const install = handlers.get('jaz:install-update')
-    const getStatus = handlers.get('jaz:get-update-status')
+    const install = (event = trusted) => handlers.get('jaz:install-update')(event)
+    const getStatus = (event = trusted) => handlers.get('jaz:get-update-status')(event)
     expect(install()).toEqual({ ok: false, error: 'update is not ready' })
     let rejectCheck
     autoUpdater.checkForUpdates = () => new Promise((_resolve, reject) => { rejectCheck = reject })
@@ -121,6 +124,10 @@ if (process.env.JAZ_UPDATER_TEST_CHILD === '1') {
     }
     let installs = 0
     autoUpdater.quitAndInstall = () => { installs += 1 }
+    const subframe = { ...trusted, senderFrame: { ...mainFrame } }
+    expect(() => install(subframe)).toThrow('trusted Jaz window')
+    expect(() => getStatus(subframe)).toThrow('trusted Jaz window')
+    expect(pending).toHaveLength(0)
     expect(install()).toEqual({ ok: true })
     expect(getStatus()).toEqual({ state: 'installing', version: '0.0.159' })
     expect(install()).toEqual({ ok: true })

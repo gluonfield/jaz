@@ -19,7 +19,6 @@ import (
 const (
 	Coordinator    = "coordinator"
 	recentMessages = 100
-	maxPost        = 32 << 10
 )
 
 type Sessions interface {
@@ -32,6 +31,7 @@ type Runtime interface {
 	Kill(context.Context, string, bool) error
 	DiscardWorker(context.Context, string, bool) error
 	SetModel(context.Context, string, ModelChoice) error
+	SetNextModel(context.Context, string, ModelChoice) error
 }
 
 type Activity struct {
@@ -100,8 +100,8 @@ func (s *Service) Title(ctx context.Context, thread, title string) (wire.SwarmOv
 
 func (s *Service) Post(ctx context.Context, thread, text string) (wire.SwarmMessage, error) {
 	text = strings.TrimSpace(text)
-	if text == "" || len(text) > maxPost {
-		return wire.SwarmMessage{}, errors.New("post must be 1–32768 bytes")
+	if text == "" || len(text) > wire.MaxPostBytes {
+		return wire.SwarmMessage{}, fmt.Errorf("post must be 1–%d bytes", wire.MaxPostBytes)
 	}
 	screenshots := s.captureScreenshots(thread, wire.ParseScreenshots(text))
 	var message wire.SwarmMessage

@@ -5,6 +5,8 @@ import (
 	"errors"
 	"strings"
 	"time"
+
+	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
 func (m *Manager) LiveThreadState(id string) string {
@@ -78,4 +80,22 @@ func (m *Manager) SetIdleThreadModel(ctx context.Context, id string, choice Spaw
 		return m.switchAgent(ctx, id, choice)
 	}
 	return m.SetModel(ctx, id, choice.Model, choice.ReasoningEffort)
+}
+
+func (m *Manager) ResolveNextThreadModel(ctx context.Context, session storage.Session, choice SpawnRequest) (storage.AgentSelection, error) {
+	current := CanonicalAgentName(session.RuntimeRef.Agent)
+	choice.ACPAgent = CanonicalAgentName(choice.ACPAgent)
+	if choice.ACPAgent == "" {
+		choice.ACPAgent = current
+	}
+	if choice.ACPAgent == current && strings.TrimSpace(choice.ModelProvider) == "" {
+		choice.ModelProvider = requestedModelProvider(current, session.ModelProvider)
+	}
+	return m.agentSelection(ctx, session, choice)
+}
+
+// RetireFinishedAgent clears the previous native session after turn completion
+// commits a queued agent selection and before any successor is admitted.
+func (m *Manager) RetireFinishedAgent(id string) {
+	m.teardown(id)
 }

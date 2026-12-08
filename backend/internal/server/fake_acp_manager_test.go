@@ -58,6 +58,8 @@ func (f *fakeACPManager) ResumeInterruptedTurn(ctx context.Context, id string) e
 	return err
 }
 
+func (f *fakeACPManager) RetireFinishedAgent(string) {}
+
 func (f *fakeACPManager) CreateSession(_ context.Context, req acp.SpawnRequest) (storage.Session, error) {
 	f.mu.Lock()
 	f.created = req

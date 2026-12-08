@@ -2,6 +2,7 @@ import { app, autoUpdater as nativeAutoUpdater, type BrowserWindow, ipcMain, pow
 import { autoUpdater } from 'electron-updater'
 import type { UpdateStatus } from '../shared/update'
 import { terminateLocalBackend } from './backend'
+import { trustedWindow } from './permissions'
 
 const UPDATE_CHECK_INTERVAL_MS = 5 * 60 * 1000
 
@@ -93,8 +94,14 @@ export function createUpdateController(getMainWindow: () => BrowserWindow | null
     },
 
     registerIpc(): void {
-      ipcMain.handle('jaz:get-update-status', () => status)
-      ipcMain.handle('jaz:install-update', () => install())
+      ipcMain.handle('jaz:get-update-status', (event) => {
+        trustedWindow(event)
+        return status
+      })
+      ipcMain.handle('jaz:install-update', (event) => {
+        trustedWindow(event)
+        return install()
+      })
     },
 
     start(): void {

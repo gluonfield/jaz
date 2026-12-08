@@ -7,7 +7,11 @@ import (
 	"time"
 )
 
-const EventUpdated = "swarm_updated"
+const (
+	EventUpdated = "swarm_updated"
+	MaxMembers   = 65
+	MaxPostBytes = 32 << 10
+)
 
 type Swarm struct {
 	ThreadID string `json:"thread_id"`

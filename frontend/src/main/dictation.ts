@@ -5,7 +5,7 @@ import { promisify } from 'node:util'
 import { app, ipcMain, type IpcMainInvokeEvent, type WebContents } from 'electron'
 import type { DictationAvailability } from '../shared/dictation'
 import { startDictationProcess } from './dictationProcess'
-import { canGrantAppPermission } from './permissions'
+import { canGrantAppPermission, trustedWindow } from './permissions'
 
 const execute = promisify(execFile)
 
@@ -48,7 +48,10 @@ export function registerDictation(): void {
     }
     return id
   }
-  ipcMain.handle('jaz:dictation:availability', availability)
+  ipcMain.handle('jaz:dictation:availability', (event) => {
+    trustedWindow(event)
+    return availability()
+  })
   ipcMain.handle('jaz:dictation:start', (event, value) => {
     const id = validate(event, value)
     if (active) {

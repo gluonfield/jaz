@@ -22,7 +22,7 @@ import { attachWindowOpenHandler } from '@main/browserPopups'
 import { attachWindowLifecycle, installMainDiagnostics } from './diagnostics'
 import { installCredentialEncryption } from './credentialEncryption'
 import { registerDictation } from './dictation'
-import { configureAppPermissions, trustedWindow } from './permissions'
+import { configureAppPermissions, trustedWindow, trustedWindowListener } from './permissions'
 import { createOidcCallbackGate, extractOidcCallbackArg } from './oidcProtocol'
 import { createNotifications } from './notifications'
 import { notchAccess, shareFocus } from './notchHelper'
@@ -376,20 +376,20 @@ if (singleInstanceLock) {
 
   // Renderer mirrors its theme choice here so the native chrome (macOS traffic
   // lights, native scrollbars) and any new window's paint color match.
-  ipcMain.on('jaz:set-native-theme', (_event, source) => {
+  ipcMain.on('jaz:set-native-theme', trustedWindowListener((_event, source) => {
     if (source === 'light' || source === 'dark' || source === 'system') {
       nativeTheme.themeSource = source
     }
-  })
+  }))
 
   // The traffic lights live above the thread list; the renderer hides them
   // while the list is collapsed rather than moving them around.
-  ipcMain.on('jaz:set-window-buttons-visible', (event, visible) => {
+  ipcMain.on('jaz:set-window-buttons-visible', trustedWindowListener((event, visible) => {
     const window = BrowserWindow.fromWebContents(event.sender)
     if (process.platform === 'darwin' && window && typeof visible === 'boolean') {
       window.setWindowButtonVisibility(visible)
     }
-  })
+  }))
 
   installCredentialEncryption()
   ipcMain.handle('jaz:start-local-backend', (event) => {
@@ -430,22 +430,22 @@ if (singleInstanceLock) {
   })
   updates.registerIpc()
 
-  ipcMain.on('jaz:open-board-window', (_event, boardId) => {
+  ipcMain.on('jaz:open-board-window', trustedWindowListener((_event, boardId) => {
     if (typeof boardId === 'string' && boardId !== '') openBoardWindow(boardId)
-  })
+  }))
 
-  ipcMain.on('jaz:open-external-url', (_event, url) => {
+  ipcMain.on('jaz:open-external-url', trustedWindowListener((_event, url) => {
     if (typeof url === 'string') openExternalURL(url)
-  })
+  }))
 
-  ipcMain.on('jaz:open-in-main', (_event, path, state) => {
+  ipcMain.on('jaz:open-in-main', trustedWindowListener((_event, path, state?: OpenRouteState) => {
     if (typeof path === 'string' && path.startsWith('/')) openInMain(path, state?.startVoice === true ? { startVoice: true } : undefined)
-  })
+  }))
 
-  ipcMain.on('jaz:set-preview-url-target-active', (event, active) => {
+  ipcMain.on('jaz:set-preview-url-target-active', trustedWindowListener((event, active) => {
     if (active === true) previewURLTargets.add(event.sender.id)
     else previewURLTargets.delete(event.sender.id)
-  })
+  }))
 
   configureAppPermissions(session.defaultSession)
   configureLocalBackendTransport(session.defaultSession, LOCAL_BACKEND_URL)

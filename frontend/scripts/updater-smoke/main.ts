@@ -5,10 +5,13 @@ import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createUpdateController } from '@main/updater'
 import { startLocalBackend } from '@main/backend'
+import { setTrustedRendererPath } from '@main/permissions'
 import { pending, preparations, useActualBackend } from './backend'
 import * as fixtureProcess from './process'
 
 const output = process.env.JAZ_UPDATER_SMOKE_DIR!
+const rendererPath = join(output, 'index.html')
+setTrustedRendererPath(rendererPath)
 Object.defineProperty(app, 'isPackaged', { value: true })
 type ClickDispatch = { point: { x: number; y: number }; target: string; hit: string | null }
 let lastClick: ClickDispatch | undefined
@@ -46,7 +49,7 @@ async function run() {
     height: 260,
     show: false,
     focusable: false,
-    webPreferences: { offscreen: true, backgroundThrottling: false, contextIsolation: true, sandbox: true, preload: join(output, 'index.js') },
+    webPreferences: { backgroundThrottling: false, contextIsolation: true, sandbox: true, preload: join(output, 'index.js') },
   })
   const errors: string[] = []
   window.webContents.on('console-message', ({ level, message }) => {
@@ -55,7 +58,6 @@ async function run() {
       console.error('Renderer error:', message)
     }
   })
-  window.webContents.on('paint', () => { paints += 1 })
   const controller = createUpdateController(() => window)
   controller.registerIpc()
   controller.start()
@@ -63,6 +65,12 @@ async function run() {
   const evaluate = <T>(code: string): Promise<T> => window.webContents.executeJavaScript(code)
   const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
   const composite = () => evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))')
+  async function capture(name: string): Promise<void> {
+    const image = await window.webContents.capturePage(undefined, { stayHidden: true })
+    assert.equal(image.isEmpty(), false)
+    paints += 1
+    await writeFile(join(output, name), image.toPNG())
+  }
   async function waitFor(code: string): Promise<void> {
     const deadline = performance.now() + 10_000
     while (!await evaluate<boolean>(code)) {
@@ -98,7 +106,7 @@ async function run() {
   const installingDOM = `document.querySelector('[aria-busy="true"]') && [...document.querySelectorAll('button')].some(button => button.disabled && button.textContent === 'Restarting…')`
   const retryDOM = `document.body.textContent.includes('Restart failed') && [...document.querySelectorAll('button')].some(button => !button.disabled && button.textContent === 'Try again')`
   autoUpdater.emit('update-downloaded', { version: '0.0.999' })
-  await window.loadFile(join(output, 'index.html'))
+  await window.loadFile(rendererPath)
   await waitFor(`document.body.textContent.includes('Restart Jaz')`)
   await waitFor(`getComputedStyle(document.querySelector('[role="status"]')).opacity === '1'`)
   await composite()
@@ -108,7 +116,7 @@ async function run() {
   const progressMs = performance.now() - firstClick
   assert.equal(await evaluate(`getComputedStyle(document.querySelector('[role="status"]')).opacity`), '1')
   await composite()
-  await writeFile(join(output, 'first-progress.png'), (await window.webContents.capturePage()).toPNG())
+  await capture('first-progress.png')
   const progressPaintMs = performance.now() - firstClick
   await evaluate(`Promise.all(Array.from({length: 8}, () => window.jaz.installUpdate()))`)
   assert.equal(preparations, 1)
@@ -123,7 +131,7 @@ async function run() {
   await waitFor(installingDOM)
   await waitFor(`getComputedStyle(document.querySelector('[role="status"]')).opacity === '1'`)
   await composite()
-  await writeFile(join(output, 'preparing.png'), (await window.webContents.capturePage()).toPNG())
+  await capture('preparing.png')
   pending[0].reject(new Error('Preparation refused'))
   await waitFor(retryDOM)
   assert.ok(await evaluate(`document.body.textContent.includes('Preparation refused')`))
@@ -137,7 +145,7 @@ async function run() {
   assert.equal(nativeAutoUpdater.listenerCount('before-quit-for-update'), 0)
   assert.ok(await evaluate(`document.body.textContent.includes('Installer failed after handoff')`))
   await composite()
-  await writeFile(join(output, 'retry.png'), (await window.webContents.capturePage()).toPNG())
+  await capture('retry.png')
 
   ipcMain.removeHandler('jaz:install-update')
   await click('Try again')
@@ -176,7 +184,7 @@ async function run() {
   await waitFor(`document.querySelector('input').value === 'Draft still works'`)
   await delay(100)
   assert.equal(installs, 2)
-  await writeFile(join(output, 'responsive.png'), (await window.webContents.capturePage()).toPNG())
+  await capture('responsive.png')
   while (installs === 2) {
     assert.ok(performance.now() - shutdownStart < 8_000)
     await delay(10)

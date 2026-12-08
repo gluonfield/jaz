@@ -63,3 +63,14 @@ export function trustedWindow(event: IpcMainEvent | IpcMainInvokeEvent): number 
   }
   return sender.id
 }
+
+export function trustedWindowListener<Args extends unknown[]>(listener: (event: IpcMainEvent, ...args: Args) => void) {
+  return (event: IpcMainEvent, ...args: Args): void => {
+    try {
+      trustedWindow(event)
+    } catch {
+      return
+    }
+    listener(event, ...args)
+  }
+}

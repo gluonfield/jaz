@@ -99,6 +99,9 @@ func (s *Server) finishTurn(job acp.Job) error {
 		}
 		if err == nil {
 			err = s.Store.FinishSessionTurn(job.ID, status, job.Error, time.Now().UTC(), deliveries)
+			if err == nil && session.Turn.NextAgent != nil && s.ACP != nil {
+				s.ACP.RetireFinishedAgent(job.ID)
+			}
 		}
 	} else if err == nil && job.State == acp.StateIdle {
 		err = s.Store.CompleteSession(job.ID, time.Now().UTC())

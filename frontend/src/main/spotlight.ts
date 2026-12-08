@@ -8,6 +8,7 @@ import {
   shell,
   systemPreferences,
 } from 'electron'
+import { trustedWindow, trustedWindowListener } from './permissions'
 
 const LAUNCHER_HASH = '/launcher'
 const LAUNCHER_SHORTCUT = 'Alt+Space'
@@ -173,10 +174,14 @@ function isRect(value: unknown): value is Rect {
 export function setupLauncher(attach: (window: BrowserWindow) => void): void {
   attachSession = attach
   if (process.platform !== 'darwin') return
-  ipcMain.handle('jaz:capture-screen-rect', (_event, rect) =>
-    isRect(rect) ? captureScreenRect(rect) : { ok: false },
-  )
-  ipcMain.on('jaz:hide-launcher', hideLauncher)
+  ipcMain.handle('jaz:capture-screen-rect', (event, rect) => {
+    trustedWindow(event)
+    if (event.sender !== launcher?.webContents) throw new Error('Requires the Jaz launcher')
+    return isRect(rect) ? captureScreenRect(rect) : { ok: false }
+  })
+  ipcMain.on('jaz:hide-launcher', trustedWindowListener((event) => {
+    if (event.sender === launcher?.webContents) hideLauncher()
+  }))
   globalShortcut.register(LAUNCHER_SHORTCUT, toggleLauncher)
 }
 

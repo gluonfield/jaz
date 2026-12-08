@@ -221,16 +221,17 @@ func (s Session) PresentsToUser() bool {
 }
 
 type Turn struct {
-	StartedAt       time.Time      `json:"started_at,omitzero"`
-	ContinuationOf  time.Time      `json:"continuation_of,omitzero"`
-	PlanRequested   bool           `json:"plan_requested,omitempty"`
-	GoalRequested   bool           `json:"goal_requested,omitempty"`
-	ActiveOperation string         `json:"active_operation,omitempty"`
-	ParentVisible   bool           `json:"parent_visible,omitempty"`
-	NotifyParent    bool           `json:"notify_parent,omitempty"`
-	AllowSilence    bool           `json:"allow_silence,omitempty"`
-	Output          *TurnOutput    `json:"output,omitempty"`
-	PendingMessage  *QueuedMessage `json:"pending_message,omitempty"`
+	StartedAt       time.Time       `json:"started_at,omitzero"`
+	ContinuationOf  time.Time       `json:"continuation_of,omitzero"`
+	PlanRequested   bool            `json:"plan_requested,omitempty"`
+	GoalRequested   bool            `json:"goal_requested,omitempty"`
+	ActiveOperation string          `json:"active_operation,omitempty"`
+	ParentVisible   bool            `json:"parent_visible,omitempty"`
+	NotifyParent    bool            `json:"notify_parent,omitempty"`
+	AllowSilence    bool            `json:"allow_silence,omitempty"`
+	Output          *TurnOutput     `json:"output,omitempty"`
+	PendingMessage  *QueuedMessage  `json:"pending_message,omitempty"`
+	NextAgent       *AgentSelection `json:"next_agent,omitempty"`
 	// Prompt records prepared input and its delivery state, separate from
 	// the user-facing transcript and the queue claim that preceded it.
 	Prompt *TurnPrompt `json:"prompt,omitempty"`

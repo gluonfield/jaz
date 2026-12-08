@@ -51,7 +51,7 @@ func (s *Service) syncSwarmTools(slot *serverSlot, surface toolSurface) {
 	}
 	mcp.AddTool(slot.server, &mcp.Tool{
 		Name:        "swarm",
-		Description: "Coordinate an explicitly requested Jaz swarm in this thread. Use title or plan to start a board, add with a name and brief to create a worker, and status to inspect it. Add accepts fork (member name or coordinator), tasks (one slice per worker), n (number of copies), and workspace (inherit, share, branch). Use models to discover eligible agents and model to change another worker only while it is waiting. Use post for peer handoffs, read to advance your board cursor, wait to end the turn until addressed, and kill to stop a worker and clean up its isolated checkout. Set plan.done when the goal is reached.",
+		Description: "Coordinate an explicitly requested Jaz swarm in this thread. Use title or plan to start a board, add with a name and brief to create a worker, and status to inspect it. Add accepts fork (member name or coordinator), tasks (one slice per worker), n (number of copies), and workspace (inherit or branch). Use models to discover eligible agents and model to change a waiting worker or choose your own model for the next turn with your name or no name. Use post for peer handoffs, read to advance your board cursor, wait to end the turn until addressed, and kill to stop a worker and clean up its isolated checkout. Set plan.done when the goal is reached.",
 	}, s.swarm.call)
 	slot.swarmTools = true
 }

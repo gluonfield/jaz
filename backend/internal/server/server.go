@@ -53,6 +53,7 @@ type ACPManager interface {
 	Input(context.Context, acp.SteerRequest) (acp.Job, error)
 	Interrupt(context.Context, acp.SendRequest) (acp.Job, error)
 	ResumeInterruptedTurn(context.Context, string) error
+	RetireFinishedAgent(string)
 	StartInternalTurn(context.Context, acp.InternalTurnRequest) (acp.Job, error)
 	ContinueGoal(context.Context, string) (acp.Job, error)
 	Compact(context.Context, acp.CompactRequest) (acp.Job, error)

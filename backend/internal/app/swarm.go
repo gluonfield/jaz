@@ -22,11 +22,12 @@ import (
 type SwarmRuntime struct {
 	manager *acp.Manager
 	store   *sqlite.Store
+	locks   *sessionlock.Locks
 	pruner  worktrees.Pruner
 }
 
 func NewSwarmRuntime(manager *acp.Manager, store *sqlite.Store, workspace Workspace, locks *sessionlock.Locks, terminal *terminal.Manager, logger *log.Logger) swarm.Runtime {
-	return SwarmRuntime{manager: manager, store: store, pruner: worktrees.Pruner{
+	return SwarmRuntime{manager: manager, store: store, locks: locks, pruner: worktrees.Pruner{
 		Store: store, Workspace: string(workspace), Runtime: manager, Lock: locks.Lock,
 		Terminal: terminal.Active, Log: logger.WithPrefix("swarm worktrees"),
 	}}
@@ -48,7 +49,7 @@ func (r SwarmRuntime) CreateWorker(ctx context.Context, parent storage.Session, 
 			effort = parent.ReasoningEffort
 		}
 	}
-	worktree := worker.Workspace == "share" || worker.Workspace == "branch"
+	worktree := worker.Workspace == "branch"
 	folders := make([]acp.Folder, 0, len(parent.RuntimeRef.AdditionalDirectories))
 	for _, folder := range parent.RuntimeRef.AdditionalDirectories {
 		folders = append(folders, acp.Folder{Path: folder.Cwd, Worktree: worktree})
@@ -109,9 +110,26 @@ func (r SwarmRuntime) DiscardWorker(ctx context.Context, id string, managed bool
 }
 
 func (r SwarmRuntime) SetModel(ctx context.Context, id string, choice swarm.ModelChoice) error {
-	return r.manager.SetIdleThreadModel(ctx, id, acp.SpawnRequest{
+	return r.manager.SetIdleThreadModel(ctx, id, swarmModelRequest(choice))
+}
+
+func (r SwarmRuntime) SetNextModel(ctx context.Context, id string, choice swarm.ModelChoice) error {
+	defer r.locks.Lock(id)()
+	session, err := r.store.LoadSession(id)
+	if err != nil {
+		return err
+	}
+	selection, err := r.manager.ResolveNextThreadModel(ctx, session, swarmModelRequest(choice))
+	if err != nil {
+		return err
+	}
+	return r.store.StageSwarmModel(ctx, id, selection)
+}
+
+func swarmModelRequest(choice swarm.ModelChoice) acp.SpawnRequest {
+	return acp.SpawnRequest{
 		ACPAgent: choice.Agent, Model: choice.Model, ModelProvider: choice.ModelProvider, ReasoningEffort: choice.Thinking,
-	})
+	}
 }
 
 func SwarmRoutes(h *swarmapi.Handler) server.ThreadRoutes {

@@ -21,13 +21,18 @@ import (
 
 type testRuntime struct {
 	*sqlite.Store
-	working map[string]bool
-	stopped string
-	killed  []string
-	onKill  func()
+	working    map[string]bool
+	stopped    string
+	killed     []string
+	onKill     func()
+	onCreate   func()
+	modelError error
 }
 
 func (r *testRuntime) CreateWorker(_ context.Context, parent storage.Session, worker Worker) (storage.Session, error) {
+	if r.onCreate != nil {
+		r.onCreate()
+	}
 	return r.CreateSession(storage.CreateSession{Title: worker.Name, Runtime: storage.RuntimeACP,
 		RuntimeRef: parent.RuntimeRef, Model: worker.Model, ParentID: parent.ID, SourceType: storage.SourceSwarmWorker})
 }
@@ -57,7 +62,14 @@ func (r *testRuntime) DiscardWorker(_ context.Context, id string, _ bool) error 
 }
 
 func (r *testRuntime) SetModel(_ context.Context, id string, choice ModelChoice) error {
+	if r.modelError != nil {
+		return r.modelError
+	}
 	return r.UpdateSessionModel(id, choice.Model, choice.Thinking)
+}
+
+func (r *testRuntime) SetNextModel(ctx context.Context, id string, choice ModelChoice) error {
+	return r.StageSwarmModel(ctx, id, storage.AgentSelection{Agent: choice.Agent, Model: choice.Model})
 }
 
 func TestSwarmPeerWakeOnParkAndRestart(t *testing.T) {
@@ -174,8 +186,8 @@ func TestSwarmPeerWakeOnParkAndRestart(t *testing.T) {
 	if waiting, err := svc.Wait(ctx, b.ThreadID); err != nil || !waiting {
 		t.Fatalf("park after reading = %v, %v", waiting, err)
 	}
-	if err := svc.Model(ctx, b.ThreadID, b.Name, ModelChoice{Model: "test-model"}); err == nil || !strings.Contains(err.Error(), "not permitted") {
-		t.Fatalf("worker self-switch = %v", err)
+	if err := svc.Model(ctx, b.ThreadID, a.Name, ModelChoice{Model: "test-model"}); err == nil || !strings.Contains(err.Error(), "not permitted") {
+		t.Fatalf("worker sibling switch = %v", err)
 	}
 	runtime.stopped = b.ThreadID
 	if err := svc.Model(ctx, root.ID, b.Name, ModelChoice{Model: "test-model"}); err == nil || !strings.Contains(err.Error(), "must be waiting") {

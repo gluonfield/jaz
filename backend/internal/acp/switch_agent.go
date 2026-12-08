@@ -34,21 +34,8 @@ func (m *Manager) switchAgent(ctx context.Context, sessionID string, choice Spaw
 	if agent == CanonicalAgentName(session.RuntimeRef.Agent) && choice.Model == "" {
 		return nil
 	}
-	var profileID string
-	if session.RuntimeRef.CloudCredentialProfileID != "" {
-		profileID = "acp:" + agent
-	}
-	choice.CloudCredentialProfileID = profileID
-	choice.ACPAgent = agent
-	choice.SourceType = session.SourceType
-	choice.ArtifactSurface = session.RuntimeRef.ArtifactSurface
-	choice.MCPServerPolicy = session.RuntimeRef.MCPServerPolicy
-	req, cfg, effort, err := m.spawnConfig(choice)
+	selection, err := m.agentSelection(ctx, session, choice)
 	if err != nil {
-		return err
-	}
-	ctx = sessioncontext.WithWorkspaceID(ctx, session.WorkspaceID)
-	if _, err := m.cloudLaunchAuth(ctx, profileID, 0); err != nil {
 		return err
 	}
 	choiceStore, ok := m.store.(storage.AgentSwitchStore)
@@ -59,10 +46,7 @@ func (m *Manager) switchAgent(ctx context.Context, sessionID string, choice Spaw
 	if job != nil && !job.retire() {
 		return errors.New("wait for the agent to become idle before switching")
 	}
-	event, err := choiceStore.SwitchSessionAgent(ctx, sessionID, storage.AgentSelection{
-		Agent: req.ACPAgent, CredentialProfileID: profileID,
-		ModelProvider: sessionModelProvider(req.ACPAgent, cfg), Model: strings.TrimSpace(cfg.Model), ReasoningEffort: effort,
-	})
+	event, err := choiceStore.SwitchSessionAgent(ctx, sessionID, selection)
 	if err != nil {
 		if job != nil {
 			job.mu.Lock()
@@ -76,8 +60,31 @@ func (m *Manager) switchAgent(ctx context.Context, sessionID string, choice Spaw
 		m.Events.Publish(event)
 	}
 	m.publishSessionChanged(sessionID)
-	m.log.Info("switched agent", "session", sessionID, "agent", req.ACPAgent)
+	m.log.Info("switched agent", "session", sessionID, "agent", selection.Agent)
 	return nil
+}
+
+func (m *Manager) agentSelection(ctx context.Context, session storage.Session, choice SpawnRequest) (storage.AgentSelection, error) {
+	choice.ACPAgent = CanonicalAgentName(choice.ACPAgent)
+	choice.CloudCredentialProfileID = ""
+	if session.RuntimeRef.CloudCredentialProfileID != "" {
+		choice.CloudCredentialProfileID = "acp:" + choice.ACPAgent
+	}
+	choice.SourceType = session.SourceType
+	choice.ArtifactSurface = session.RuntimeRef.ArtifactSurface
+	choice.MCPServerPolicy = session.RuntimeRef.MCPServerPolicy
+	req, cfg, effort, err := m.spawnConfig(choice)
+	if err != nil {
+		return storage.AgentSelection{}, err
+	}
+	ctx = sessioncontext.WithWorkspaceID(ctx, session.WorkspaceID)
+	if _, err := m.cloudLaunchAuth(ctx, choice.CloudCredentialProfileID, 0); err != nil {
+		return storage.AgentSelection{}, err
+	}
+	return storage.AgentSelection{
+		Agent: req.ACPAgent, CredentialProfileID: choice.CloudCredentialProfileID,
+		ModelProvider: sessionModelProvider(req.ACPAgent, cfg), Model: strings.TrimSpace(cfg.Model), ReasoningEffort: effort,
+	}, nil
 }
 
 // SetModel picks the model and reasoning effort an ACP thread runs with and

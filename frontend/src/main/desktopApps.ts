@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   BrowserWindow,
@@ -31,8 +31,11 @@ import {
   VALID_APP_ID_RE,
   canUseDesktopPermission,
   filterPermissionsForPolicy,
+  listScopedDirectory,
+  readScopedFile,
   resolveScopedFolderTarget,
   syncDesktopAppBundle,
+  writeScopedFile,
 } from './desktopAppsLogic'
 import {
   appIconPath,
@@ -46,7 +49,6 @@ import {
 } from './desktopAppLaunchers'
 
 const DARK_BG = '#141517'
-const MAX_FS_READ_BYTES = 5 * 1024 * 1024
 
 export interface DesktopAppsController {
   launch: (appId: string) => void
@@ -490,41 +492,17 @@ export function installDesktopApps(deps: {
 
   ipcMain.handle(`${DESKTOP_APPS_CHANNEL}fsList`, (event, appId: string, folderPath: string, relPath = ''): DesktopAppFSEntry[] => {
     trustedWindow(event)
-    const record = loadRegistry()[appId]
-    const targetDir = resolveScopedFolderTarget(record, folderPath, relPath)
-    return readdirSync(targetDir, { withFileTypes: true }).map((entry) => {
-      let size = 0
-      if (entry.isFile()) {
-        try {
-          size = statSync(join(targetDir, entry.name)).size
-        } catch {
-          size = 0
-        }
-      }
-      return { name: entry.name, isDir: entry.isDirectory(), size }
-    })
+    return listScopedDirectory(resolveScopedFolderTarget(loadRegistry()[appId], folderPath, relPath))
   })
 
   ipcMain.handle(`${DESKTOP_APPS_CHANNEL}fsRead`, (event, appId: string, folderPath: string, relPath: string): string => {
     trustedWindow(event)
-    const record = loadRegistry()[appId]
-    const targetFile = resolveScopedFolderTarget(record, folderPath, relPath)
-    const st = statSync(targetFile)
-    if (st.size > MAX_FS_READ_BYTES) {
-      throw new Error('File exceeds 5 MiB desktop app read limit')
-    }
-    return readFileSync(targetFile, 'utf8')
+    return readScopedFile(resolveScopedFolderTarget(loadRegistry()[appId], folderPath, relPath))
   })
 
   ipcMain.handle(`${DESKTOP_APPS_CHANNEL}fsWrite`, (event, appId: string, folderPath: string, relPath: string, content: string): boolean => {
     trustedWindow(event)
-    if (Buffer.byteLength(content, 'utf8') > MAX_FS_READ_BYTES) {
-      throw new Error('File exceeds 5 MiB desktop app write limit')
-    }
-    const record = loadRegistry()[appId]
-    const targetFile = resolveScopedFolderTarget(record, folderPath, relPath)
-    writeFileSync(targetFile, content, 'utf8')
-    return true
+    return writeScopedFile(resolveScopedFolderTarget(loadRegistry()[appId], folderPath, relPath), content)
   })
 
   return {
