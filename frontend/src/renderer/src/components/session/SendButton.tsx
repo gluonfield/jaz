@@ -29,11 +29,12 @@ export function SendButton({
   onQueue?: () => void
 }) {
   const [hovered, setHovered] = useState(false)
-  const queueing = useMetaHeld(Boolean(onQueue))
-  const press = queueing && onQueue ? onQueue : onSend
+  const queue = disabled ? undefined : onQueue
+  const queueing = useMetaHeld(Boolean(queue))
+  const press = queueing && queue ? queue : onSend
   const closeTimer = useRef<number | undefined>(undefined)
   const hold = useContextMenuTrigger(() => setHovered(true))
-  const triggers = onQueue ? hold : undefined
+  const triggers = queue ? hold : undefined
   useEffect(() => () => window.clearTimeout(closeTimer.current), [])
 
   const choose = (action: () => void) => {
@@ -56,7 +57,7 @@ export function SendButton({
       }}
     >
       <Popover
-        open={hovered && Boolean(onQueue)}
+        open={hovered && Boolean(queue)}
         onClose={() => setHovered(false)}
         align="end"
         trigger={
@@ -66,7 +67,7 @@ export function SendButton({
             className="relative after:absolute after:-inset-1"
             aria-label={label}
             aria-keyshortcuts={shortcuts ? 'Enter' : undefined}
-            title={onQueue ? undefined : label}
+            title={queue ? undefined : label}
             disabled={disabled}
             {...triggers}
             onClick={(event) => {
@@ -83,8 +84,8 @@ export function SendButton({
         <MenuRow trailing={shortcuts ? <KeyboardShortcut modifier="" value="↵" /> : undefined} onClick={() => choose(onSend)}>
           Send now
         </MenuRow>
-        {onQueue ? (
-          <MenuRow active={queueing} trailing={shortcuts ? <KeyboardShortcut value="↵" /> : undefined} onClick={() => choose(onQueue)}>
+        {queue ? (
+          <MenuRow active={queueing} trailing={shortcuts ? <KeyboardShortcut value="↵" /> : undefined} onClick={() => choose(queue)}>
             Queue
           </MenuRow>
         ) : null}

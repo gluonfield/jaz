@@ -43,7 +43,7 @@ export function DictationControls({
         shortcuts={false}
         disabled={!recording || !canSend}
         onSend={() => void dictation.stop('send')}
-        onQueue={recording && queue ? () => void dictation.stop('queue') : undefined}
+        onQueue={queue ? () => void dictation.stop('queue') : undefined}
       />
     </div>
   )

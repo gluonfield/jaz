@@ -15,6 +15,7 @@ export async function exerciseComposerSendMenu(): Promise<void> {
   const root = createRoot(element)
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
   const calls: string[] = []
+  window.smoke.dictationAvailable(true)
   const render = (streaming: boolean) => flushSync(() => root.render(
     <QueryClientProvider client={client}>
       <ComposerCard
@@ -150,6 +151,7 @@ export async function exerciseComposerSendMenu(): Promise<void> {
     row('Queue')!.click()
     await transcribe('Spoken from the menu', 'queue')
 
+    // Once pressed, the button has nothing left to queue, whatever is held.
     // A queued transcript that arrives after the turn has ended is sent.
     for (const [metaKey, running, expected] of [[true, true, 'queue'], [false, true, 'send'], [true, false, 'send']] as const) {
       await dictate()
@@ -158,6 +160,7 @@ export async function exerciseComposerSendMenu(): Promise<void> {
         await until(() => Boolean(finishAndSend()!.querySelector('.lucide-list-end')))
       }
       finishAndSend()!.click()
+      await until(() => !finishAndSend()!.querySelector('.lucide-list-end'))
       window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Meta' }))
       render(running)
       await transcribe(`Spoken with${metaKey ? '' : 'out'} Command, turn ${running ? 'running' : 'over'}`, expected)
@@ -174,5 +177,6 @@ export async function exerciseComposerSendMenu(): Promise<void> {
   } finally {
     root.unmount()
     element.remove()
+    window.smoke.dictationAvailable(false)
   }
 }

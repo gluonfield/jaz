@@ -10,9 +10,10 @@ import { BROWSER_PROFILE_CHANNELS, type BrowserProfileAPI } from '@shared/browse
 import { LOCAL_BACKEND_TRANSPORT_URL } from '@shared/localBackend'
 import type { DictationAPI, DictationEvent } from '@shared/dictation'
 
-// Stands in for the native speech process: the renderer starts and stops a
-// session as in the app, and a suite plays the events that process would send.
-const dictation = { id: '', handlers: new Set<Parameters<DictationAPI['onEvent']>[0]>() }
+// Stands in for the native speech process, unavailable until a suite turns it
+// on: the renderer then starts and stops a session as in the app, and the
+// suite plays the events that process would send.
+const dictation = { available: false, id: '', handlers: new Set<Parameters<DictationAPI['onEvent']>[0]>() }
 
 if (process.env.JAZ_BROWSER_SMOKE_SUITE === 'google-passkeys') {
   process.getBuiltinModule('module').createRequire(`${process.env.JAZ_BROWSER_SMOKE_DIR}/preload.js`)('./index.js')
@@ -27,7 +28,7 @@ if (process.env.JAZ_BROWSER_SMOKE_SUITE === 'google-passkeys') {
   } satisfies BrowserProfileAPI,
   windowKind: 'main',
   dictation: {
-    availability: async () => ({ available: true }),
+    availability: async () => dictation.available ? { available: true } : { available: false, reason: 'No suite is dictating.' },
     start: async (id) => {
       dictation.id = id
     },
@@ -87,6 +88,9 @@ contextBridge.exposeInMainWorld('smoke', {
   reducedMotion: (reduce: boolean) => ipcRenderer.invoke('smoke:reduced-motion', reduce),
   resize: (width: number, height: number) => ipcRenderer.invoke('smoke:resize', width, height),
   dropFolder: (x: number, y: number) => ipcRenderer.invoke('smoke:drop-folder', x, y),
+  dictationAvailable: (available: boolean) => {
+    dictation.available = available
+  },
   dictation: (event: DictationEvent) => dictation.handlers.forEach((handler) => handler(dictation.id, event)),
   result: (result: unknown) => ipcRenderer.send('smoke:result', result),
 })

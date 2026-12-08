@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { DictationAvailability, DictationPhase } from '@shared/dictation'
 
-export type DictationSubmit = 'send' | 'queue'
+type DictationSubmit = 'send' | 'queue'
 
 export function useDictation({
   identity,

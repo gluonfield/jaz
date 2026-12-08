@@ -179,6 +179,7 @@ export function ComposerCard({
       const end = mention.textareaRef.current?.selectionEnd ?? start
       const value = mention.insertText(dictationText(draft.text, start, end, transcript))
       if (submitAs) {
+        // The turn may have ended while the transcript was on its way.
         void submit(value, (submitAs === 'queue' && queueHandler) || onSend)
       }
     },
@@ -330,7 +331,7 @@ export function ComposerCard({
       rollback?.dispose()
     }
   }
-  const queue = queueHandler && hasDraftContent ? () => void submit(mention.value(), queueHandler) : undefined
+  const queue = queueHandler ? () => void submit(mention.value(), queueHandler) : undefined
 
   const textarea = (
     <MentionTextarea

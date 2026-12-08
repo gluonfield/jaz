@@ -83,6 +83,7 @@ declare global {
       reducedMotion(reduce: boolean): Promise<void>
       resize(width: number, height: number): Promise<void>
       dropFolder(x: number, y: number): Promise<string>
+      dictationAvailable(available: boolean): void
       dictation(event: DictationEvent): void
       result(result: unknown): void
     }
