@@ -94,11 +94,11 @@ export function useSessionEvents(
       }
     }
     const stop = openSessionEvents(sessionId, readCursor(), (event: SessionEvent) => {
-      if (event.seq && event.seq <= (historyReplayCursor(cachedHistory()) ?? 0)) return
       if (event.type === SWARM_UPDATED) {
         void queryClient.invalidateQueries({ queryKey: swarmQuery(sessionId).queryKey })
         return
       }
+      if (event.seq && event.seq <= (historyReplayCursor(cachedHistory()) ?? 0)) return
       notify(event)
       if (event.artifact?.kind === 'plugin-view') {
         void queryClient.invalidateQueries({ queryKey: keys.threadPluginViews(sessionId) })
@@ -156,7 +156,7 @@ export function useSessionEvents(
       disconnected = false
       if (!cloud || reconnected) void queryClient.invalidateQueries({ queryKey: keys.sessionQueue(sessionId) })
       if (localBot || reconnected) refreshHistory()
-      if (!cloud) void queryClient.invalidateQueries({ queryKey: swarmQuery(sessionId).queryKey })
+      if (!cloud || reconnected) void queryClient.invalidateQueries({ queryKey: swarmQuery(sessionId).queryKey })
     }, () => historyReplayCursor(cachedHistory()) ?? 0)
     return () => {
       stopped = true

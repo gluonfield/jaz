@@ -11,6 +11,7 @@ export interface ServerCapabilities extends Capabilities {
   spaces?: boolean
   cloud_environments?: boolean
   thread_plugin_views?: boolean
+  swarm?: boolean
   // Turns take a reply context, keep it on the message and show it to the agent.
   message_replies?: boolean
   // Messages take emoji reactions and carry them in history.

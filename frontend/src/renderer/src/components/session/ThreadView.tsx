@@ -221,7 +221,7 @@ export function ThreadView({
   const [planDecisionError, setPlanDecisionError] = useState('')
   const seenRequestedRef = useRef(false)
   const detailSession = detail.data?.session
-  const swarm = useQuery({ ...swarmQuery(sessionId), enabled: !!detailSession && !isCloudThreadView && !accessDenied })
+  const swarm = useQuery({ ...swarmQuery(sessionId), enabled: !!detailSession && !accessDenied && (!isCloudThreadView || cloud.capabilities.swarm === true) })
   const sideChatAvailable = isCodexACPSession(detailSession)
   const canvas = detailSession?.runtime_ref?.artifact_surface === 'canvas'
   // A canvas shows the agent's work on the board, so its browser stays out of
