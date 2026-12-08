@@ -95,7 +95,7 @@ export async function exerciseCloudThreadHistory() {
       <aside className="w-72">
         <HoverCardGroup>
           {rows.map((session, index) => (
-            <SessionRow key={session.id} session={session} shortcutMode shortcutIndex={index === 0 ? 1 : undefined} reserveIconSpace={false} showRuntimeBadge={false} />
+            <SessionRow key={session.id} session={session} shortcut={index === 0 ? 1 : undefined} reserveIconSpace={false} showRuntimeBadge={false} />
           ))}
         </HoverCardGroup>
       </aside>
@@ -135,7 +135,7 @@ export async function exerciseCloudThreadHistory() {
     const middle = (rect: DOMRect) => (rect.left + rect.right) / 2
     const failed = box('failed', '[title="Failed"]')
     const gap = box('failed', '[title="Failed"] > span').left - box('failed', `${cloud} svg`).right
-    if (row('second').querySelector('svg') || row('first').querySelector(cloud)) {
+    if (row('second').querySelector('[role="img"] svg') || row('first').querySelector(cloud)) {
       throw new Error('Sidebar showed an icon for a thread on this machine, or beside a held shortcut')
     }
     if (gap < 10 || gap > 16 || [box('second', '[title="Running"]'), box('plain', cloud)].some((last) => Math.abs(middle(last) - middle(failed)) > 1) ||

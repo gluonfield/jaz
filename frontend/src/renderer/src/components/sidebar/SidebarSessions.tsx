@@ -83,13 +83,11 @@ function SessionRows({
   items,
   groupKey,
   shortcutByID,
-  shortcutMode,
   reserveIconSpace = true,
 }: {
   items: SessionListItem[]
   groupKey?: string
   shortcutByID: Map<string, number>
-  shortcutMode: boolean
   reserveIconSpace?: boolean
 }) {
   const showRuntimeBadge = useShowModelIcons()
@@ -106,8 +104,7 @@ function SessionRows({
               session={item.session}
               child={item.child}
               groupKey={groupKey}
-              shortcutIndex={shortcutByID.get(item.session.id)}
-              shortcutMode={shortcutMode}
+              shortcut={shortcutByID.get(item.session.id)}
               showRuntimeBadge={showRuntimeBadge}
               reserveIconSpace={reserveIconSpace}
             />
@@ -121,11 +118,9 @@ function SessionRows({
 function PinnedSessions({
   items,
   shortcutByID,
-  shortcutMode,
 }: {
   items: SessionListItem[]
   shortcutByID: Map<string, number>
-  shortcutMode: boolean
 }) {
   if (!items.length) return null
   return (
@@ -135,7 +130,7 @@ function PinnedSessions({
       >
         Pinned
       </p>
-      <SessionRows items={items} shortcutByID={shortcutByID} shortcutMode={shortcutMode} />
+      <SessionRows items={items} shortcutByID={shortcutByID} />
     </div>
   )
 }
@@ -155,14 +150,12 @@ function ProjectGroup({
   onShowMore,
   onReorderEnd,
   shortcutByID,
-  shortcutMode,
 }: {
   block: Extract<SessionDisplayBlock, { kind: 'project' }>
   onToggle: () => void
   onShowMore: () => void
   onReorderEnd: () => void
   shortcutByID: Map<string, number>
-  shortcutMode: boolean
 }) {
   const navigate = useNavigate()
   const dragControls = useDragControls()
@@ -249,7 +242,6 @@ function ProjectGroup({
             items={items}
             groupKey={group.key}
             shortcutByID={shortcutByID}
-            shortcutMode={shortcutMode}
             reserveIconSpace={Boolean(project)}
           />
           {items.length < group.items.length ? (
@@ -312,12 +304,10 @@ function UngroupedSessions({
   block,
   onShowMore,
   shortcutByID,
-  shortcutMode,
 }: {
   block: Extract<SessionDisplayBlock, { kind: 'ungrouped' }>
   onShowMore: () => void
   shortcutByID: Map<string, number>
-  shortcutMode: boolean
 }) {
   return (
     <div className="not-first:mt-3">
@@ -331,7 +321,6 @@ function UngroupedSessions({
         total={block.total}
         onShowMore={onShowMore}
         shortcutByID={shortcutByID}
-        shortcutMode={shortcutMode}
       />
     </div>
   )
@@ -346,7 +335,6 @@ function ProjectSessionList({
   onExpand,
   onExpandUngrouped,
   shortcutByID,
-  shortcutMode,
 }: {
   blocks: SessionDisplayBlock[]
   archived: Project[]
@@ -356,7 +344,6 @@ function ProjectSessionList({
   onExpand: (key: string) => void
   onExpandUngrouped: () => void
   shortcutByID: Map<string, number>
-  shortcutMode: boolean
 }) {
   const groups = blocks.filter((block) => block.kind === 'project')
   const ungrouped = blocks.find((block) => block.kind === 'ungrouped')
@@ -378,7 +365,6 @@ function ProjectSessionList({
               onShowMore={() => onExpand(block.group.key)}
               onReorderEnd={onReorderEnd}
               shortcutByID={shortcutByID}
-              shortcutMode={shortcutMode}
             />
           ))}
         </Reorder.Group>
@@ -389,7 +375,6 @@ function ProjectSessionList({
           block={ungrouped}
           onShowMore={onExpandUngrouped}
           shortcutByID={shortcutByID}
-          shortcutMode={shortcutMode}
         />
       ) : null}
     </div>
@@ -401,13 +386,11 @@ function RecentSessionList({
   total,
   onShowMore,
   shortcutByID,
-  shortcutMode,
 }: {
   items: SessionListItem[]
   total: number
   onShowMore: () => void
   shortcutByID: Map<string, number>
-  shortcutMode: boolean
 }) {
   if (!items.length) return null
   return (
@@ -415,7 +398,6 @@ function RecentSessionList({
       <SessionRows
         items={items}
         shortcutByID={shortcutByID}
-        shortcutMode={shortcutMode}
         reserveIconSpace={false}
       />
       {items.length < total ? (
@@ -491,11 +473,11 @@ export function SidebarSessions({ open }: { open: boolean }) {
     ].slice(0, 9),
     [blocks, recentPage.items, sections.pinnedItems, view.groupBy],
   )
+  const metaHeld = useThreadShortcuts(shortcutItems, open && hasVisibleSessions)
   const shortcutByID = useMemo(
-    () => new Map(shortcutItems.map((item, index) => [item.session.id, index + 1])),
-    [shortcutItems],
+    () => new Map(metaHeld ? shortcutItems.map((item, index) => [item.session.id, index + 1]) : []),
+    [metaHeld, shortcutItems],
   )
-  const shortcutMode = useThreadShortcuts(shortcutItems, open && hasVisibleSessions)
 
   const changeView = (next: SidebarViewState) => {
     setView(next)
@@ -533,7 +515,6 @@ export function SidebarSessions({ open }: { open: boolean }) {
         <PinnedSessions
           items={sections.pinnedItems}
           shortcutByID={shortcutByID}
-          shortcutMode={shortcutMode}
         />
         <div>
           <SidebarOrganizationMenu
@@ -551,14 +532,12 @@ export function SidebarSessions({ open }: { open: boolean }) {
               onExpand={expandProject}
               onExpandUngrouped={() => setShowAllUngrouped(true)}
               shortcutByID={shortcutByID}
-              shortcutMode={shortcutMode}
             />
           ) : (
             <RecentSessionList
               {...recentPage}
               onShowMore={() => setVisibleRecentCount((count) => count + SESSION_PAGE_SIZE)}
               shortcutByID={shortcutByID}
-              shortcutMode={shortcutMode}
             />
           )}
           {!hasAnySessions && blocks.length === 0 ? (

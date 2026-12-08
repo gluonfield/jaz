@@ -39,6 +39,10 @@ export function sessionLabel(session: Session): string {
   return `Chat · ${when}`
 }
 
+// Indicators and the hover actions that replace them share one slot size, so
+// the swap never moves anything sideways.
+const SLOT_CLASS = 'grid size-5 place-items-center'
+
 function isCoarsePointer() {
   return window.matchMedia?.('(pointer: coarse)').matches === true
 }
@@ -59,16 +63,14 @@ export function SessionRow({
   session,
   child = false,
   groupKey,
-  shortcutIndex,
-  shortcutMode = false,
+  shortcut,
   showRuntimeBadge = true,
   reserveIconSpace,
 }: {
   session: Session
   child?: boolean
   groupKey?: string
-  shortcutIndex?: number
-  shortcutMode?: boolean
+  shortcut?: number
   showRuntimeBadge?: boolean
   reserveIconSpace: boolean
 }) {
@@ -77,13 +79,12 @@ export function SessionRow({
   const title = sessionLabel(session)
   const state = stateDot(session)
   const runsInCloud = session.backend === 'cloud' && session.runtime_ref?.execution_mode !== 'local_acp'
-  const shortcut = shortcutMode ? shortcutIndex : undefined
   const [rename, setRename] = useState<null | 'inline' | 'modal'>(null)
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
   const menuTriggers = useContextMenuTrigger(setMenu)
   const startRename = () => setRename(isCoarsePointer() ? 'modal' : 'inline')
   const inlineEditing = rename === 'inline'
-  const showActions = !shortcutMode && !inlineEditing && !readOnlyCloud
+  const showActions = !shortcut && !readOnlyCloud
   const movable = !child && !readOnlyCloud && !inlineEditing
   const icon = child ? (
     <CornerDownRight size={12} className="text-ink-3" />
@@ -118,31 +119,33 @@ export function SessionRow({
               {inlineEditing ? (
                 <RenameField session={session} onDone={() => setRename(null)} />
               ) : (
-                <span className="min-w-0 flex-1 truncate-fade">
-                  {title}
-                </span>
-              )}
-              {inlineEditing ? null : shortcut ? (
-                <KeyboardShortcut value={shortcut} className="shrink-0" />
-              ) : runsInCloud || state ? (
-                <span className={`flex shrink-0 items-center gap-1 ${showActions ? 'group-hover:hidden' : ''}`}>
-                  {runsInCloud && (
-                    <span role="img" title="Jaz Cloud" aria-label="Cloud thread" className="grid size-5 place-items-center text-ink-3">
-                      <Cloud size={14} />
+                <>
+                  <span className="min-w-0 flex-1 truncate-fade">
+                    {title}
+                  </span>
+                  {shortcut ? (
+                    <KeyboardShortcut value={shortcut} />
+                  ) : runsInCloud || state ? (
+                    <span className={`flex shrink-0 items-center gap-1 ${showActions ? 'group-hover:hidden' : ''}`}>
+                      {runsInCloud && (
+                        <span role="img" title="Jaz Cloud" aria-label="Cloud thread" className={`${SLOT_CLASS} text-ink-3`}>
+                          <Cloud size={14} />
+                        </span>
+                      )}
+                      {state && (
+                        <span role="img" title={state.title} aria-label={state.title} className={SLOT_CLASS}>
+                          <span className={`size-1.5 rounded-full ${state.className}`} />
+                        </span>
+                      )}
+                    </span>
+                  ) : null}
+                  {showActions && (
+                    <span className="hidden shrink-0 items-center gap-1 group-hover:flex max-sm:flex max-sm:gap-2.5">
+                      <PinButton session={session} />
+                      <ArchiveButton session={session} />
                     </span>
                   )}
-                  {state && (
-                    <span role="img" title={state.title} aria-label={state.title} className="grid size-5 place-items-center">
-                      <span className={`size-1.5 rounded-full ${state.className}`} />
-                    </span>
-                  )}
-                </span>
-              ) : null}
-              {showActions && (
-                <span className="hidden shrink-0 items-center gap-1 group-hover:flex max-sm:flex max-sm:gap-2.5">
-                  <PinButton session={session} />
-                  <ArchiveButton session={session} />
-                </span>
+                </>
               )}
             </>
           )}
@@ -294,7 +297,7 @@ function PinButton({ session }: { session: Session }) {
         e.stopPropagation()
         toggle()
       }}
-      className={`${pinned ? 'text-primary' : 'text-ink-3'} grid size-5 cursor-pointer place-items-center rounded transition-colors duration-150 hover:bg-surface-2 hover:text-ink max-sm:size-8`}
+      className={`${SLOT_CLASS} ${pinned ? 'text-primary' : 'text-ink-3'} cursor-pointer rounded transition-colors duration-150 hover:bg-surface-2 hover:text-ink max-sm:size-8`}
     >
       <Pin size={13} className={pinned ? 'fill-current' : ''} />
     </button>
@@ -313,7 +316,7 @@ function ArchiveButton({ session }: { session: Session }) {
         e.stopPropagation()
         archive()
       }}
-      className="grid size-5 cursor-pointer place-items-center rounded text-ink-3 transition-colors duration-150 hover:bg-surface-2 hover:text-ink max-sm:size-8"
+      className={`${SLOT_CLASS} cursor-pointer rounded text-ink-3 transition-colors duration-150 hover:bg-surface-2 hover:text-ink max-sm:size-8`}
     >
       <Archive size={13} />
     </button>
