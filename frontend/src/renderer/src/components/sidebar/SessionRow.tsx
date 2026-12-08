@@ -74,7 +74,6 @@ export function SessionRow({
 }) {
   const isViewer = useIsCloudViewer()
   const readOnlyCloud = session.backend === 'cloud' && isViewer
-  const shortcut = shortcutMode && shortcutIndex ? shortcutIndex : undefined
   const title = sessionLabel(session)
   const state = stateDot(session)
   const runsOnDevice = session.runtime_ref?.execution_mode === 'local_acp'
@@ -85,6 +84,7 @@ export function SessionRow({
   const menuTriggers = useContextMenuTrigger(setMenu)
   const startRename = () => setRename(isCoarsePointer() ? 'modal' : 'inline')
   const inlineEditing = rename === 'inline'
+  const showActions = !shortcutMode && !inlineEditing && !readOnlyCloud
   const movable = !child && !readOnlyCloud && !inlineEditing
   const icon = child ? (
     <CornerDownRight size={12} className="text-ink-3" />
@@ -124,23 +124,17 @@ export function SessionRow({
                 </span>
               )}
               {!inlineEditing && (ExecutionIcon || state || shortcutMode) ? (
-                <span className={`flex shrink-0 items-center gap-1.5 ${shortcutMode || readOnlyCloud ? '' : 'group-hover:hidden'}`}>
-                  <span className="grid grid-cols-[12px_6px] items-center gap-1">
-                    {ExecutionIcon ? (
-                      <span role="img" title={executionLabel} aria-label={runsOnDevice ? 'This machine thread' : 'Cloud thread'} className="text-ink-3">
-                        <ExecutionIcon size={12} />
-                      </span>
-                    ) : null}
-                    {state && <span title={state.title} className={`col-start-2 size-1.5 rounded-full ${state.className}`} />}
-                  </span>
-                  {shortcutMode && (
-                    <span className="min-w-8">
-                      {shortcut && <KeyboardShortcut value={shortcut} />}
+                <span className={`grid shrink-0 items-center gap-1 ${shortcutMode ? 'grid-cols-[12px_6px_32px]' : 'grid-cols-[12px_6px]'} ${showActions ? 'group-hover:hidden' : ''}`}>
+                  {ExecutionIcon && (
+                    <span role="img" title={executionLabel} aria-label={runsOnDevice ? 'This machine thread' : 'Cloud thread'} className="col-start-1 text-ink-3">
+                      <ExecutionIcon size={12} />
                     </span>
                   )}
+                  {state && <span title={state.title} className={`col-start-2 size-1.5 rounded-full ${state.className}`} />}
+                  {shortcutMode && shortcutIndex ? <KeyboardShortcut value={shortcutIndex} className="col-start-3" /> : null}
                 </span>
               ) : null}
-              {shortcutMode || inlineEditing || readOnlyCloud ? null : (
+              {showActions && (
                 <>
                   <PinButton session={session} />
                   <ArchiveButton session={session} />

@@ -115,19 +115,14 @@ func NormalizeWorkspaceID(id string) string {
 }
 
 func (t CloudThread) ToSession() Session {
-	var ref map[string]any
+	var ref RuntimeRef
 	if len(t.RuntimeRefJSON) > 0 {
 		_ = json.Unmarshal(t.RuntimeRefJSON, &ref)
 	}
-	var agentName string
-	if v, ok := ref["agent"].(string); ok && strings.TrimSpace(v) != "" {
-		agentName = strings.TrimSpace(v)
-	}
+	agentName := strings.TrimSpace(ref.Agent)
 	if agentName == "" {
 		agentName = inferCloudThreadAgent(t.ModelProfileID, t.Model)
 	}
-	cwd, _ := ref["cwd"].(string)
-	executionMode, _ := ref["execution_mode"].(string)
 	updated := t.UpdatedAt
 	if updated.IsZero() {
 		updated = t.CreatedAt
@@ -154,7 +149,7 @@ func (t CloudThread) ToSession() Session {
 		Status:                 mapCloudStatus(t.Status),
 		Error:                  t.Error,
 		Runtime:                RuntimeACP,
-		RuntimeRef:             &RuntimeRef{Type: RuntimeACP, Agent: agentName, Cwd: cwd, ExecutionMode: executionMode},
+		RuntimeRef:             &RuntimeRef{Type: RuntimeACP, Agent: agentName, Cwd: ref.Cwd, ExecutionMode: ref.ExecutionMode},
 		ModelProvider:          t.ModelProfileID,
 		Model:                  t.Model,
 		ReasoningEffort:        t.ReasoningEffort,

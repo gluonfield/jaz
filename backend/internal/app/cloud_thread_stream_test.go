@@ -70,15 +70,28 @@ func TestCloudThreadEventsProxyStreamsWithALocalResourceTicket(t *testing.T) {
 	if err := json.NewDecoder(response.Body).Decode(&access); err != nil || access.Ticket.Token == "" {
 		t.Fatalf("issue local resource ticket: %d %v", response.Code, err)
 	}
-	invalid := httptest.NewRecorder()
-	handler.ServeHTTP(invalid, httptest.NewRequest(http.MethodGet, path+"?ticket=invalid", nil))
-	if invalid.Code != http.StatusUnauthorized {
-		t.Fatalf("invalid ticket status = %d", invalid.Code)
+	ticket := "?ticket=" + url.QueryEscape(access.Ticket.Token)
+	for _, probe := range []struct {
+		method, path, workspace string
+		status                  int
+	}{
+		{http.MethodGet, path + "?ticket=invalid", "", http.StatusUnauthorized},
+		{http.MethodGet, "/v1/threads/cloud-thread/messages" + ticket, "", http.StatusUnauthorized},
+		{http.MethodPost, path + ticket, "", http.StatusUnauthorized},
+		{http.MethodGet, path + ticket, "other-workspace", http.StatusConflict},
+	} {
+		req := httptest.NewRequest(probe.method, probe.path, nil)
+		req.Header.Set(cloudsync.WorkspaceHeader, probe.workspace)
+		res := httptest.NewRecorder()
+		handler.ServeHTTP(res, req)
+		if res.Code != probe.status {
+			t.Fatalf("%s %s workspace %q returned %d, want %d", probe.method, req.URL.Path, probe.workspace, res.Code, probe.status)
+		}
 	}
 
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
-	streamURL := desktop.URL + path + "?format=session&after_seq=21&ticket=" + url.QueryEscape(access.Ticket.Token)
+	streamURL := desktop.URL + path + ticket + "&format=session&after_seq=21"
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, streamURL, nil)
 	if err != nil {
 		t.Fatal(err)

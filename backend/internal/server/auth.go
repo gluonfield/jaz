@@ -175,8 +175,8 @@ func queryAuthAllowed(r *http.Request) bool {
 		return false
 	}
 	if threadPath, ok := strings.CutPrefix(r.URL.Path, "/v1/threads/"); ok {
-		threadID, events := strings.CutSuffix(threadPath, "/events")
-		return events && threadID != "" && !strings.Contains(threadID, "/")
+		threadID, action, _ := strings.Cut(threadPath, "/")
+		return threadID != "" && action == "events"
 	}
 	sessionPath := strings.TrimPrefix(r.URL.Path, "/v1/sessions/")
 	if sessionPath == r.URL.Path {
