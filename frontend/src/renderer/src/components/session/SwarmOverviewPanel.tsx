@@ -4,6 +4,7 @@ import { Link } from '@tanstack/react-router'
 import { CircleCheck, Circle, ImageOff } from 'lucide-react'
 import type { MemberState, SwarmMessage, SwarmMember } from '@/lib/api/canonicalThreadTypes'
 import { fetchSwarm, swarmQuery, swarmScreenshotUrl } from '@/lib/api/swarm'
+import { swarmFeed } from '@/lib/swarmFeed'
 
 const badge: Record<MemberState, string> = {
   working: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300',
@@ -55,16 +56,16 @@ export function SwarmOverviewPanel({ threadId, visible }: { threadId: string; vi
   const [loadingOlder, setLoadingOlder] = useState(false)
   const [olderFailed, setOlderFailed] = useState(false)
   const data = query.data
-  const olderHead = older[0]?.seq ?? data?.messages[0]?.seq ?? 0
-  const messages = [...older.filter((message) => message.seq < (data?.messages[0]?.seq ?? Infinity)), ...(data?.messages ?? [])].reverse()
+  const { messages, before } = swarmFeed(data?.messages ?? [], older)
   const screenshots = messages.filter((message) => message.screenshots?.length)
 
   async function loadOlder() {
+    if (before === undefined) return
     setLoadingOlder(true)
     setOlderFailed(false)
     try {
-      const previous = await fetchSwarm(threadId, undefined, olderHead)
-      if (previous) setOlder([...previous.messages, ...messages.slice().reverse()])
+      const previous = await fetchSwarm(threadId, undefined, before)
+      if (previous) setOlder(swarmFeed(previous.messages, messages).messages)
     } catch {
       setOlderFailed(true)
     } finally {
@@ -122,7 +123,7 @@ export function SwarmOverviewPanel({ threadId, visible }: { threadId: string; vi
         </li>)}
       </ol>
       {!messages.length && <p className="text-sm text-ink-3">No posts yet.</p>}
-      {olderHead > 1 && <button type="button" className={`mt-2 ${control}`} disabled={loadingOlder} onClick={() => void loadOlder()}>
+      {before !== undefined && <button type="button" className={`mt-2 ${control}`} disabled={loadingOlder} onClick={() => void loadOlder()}>
         {loadingOlder ? 'Loading…' : olderFailed ? 'Retry earlier posts' : 'Load earlier posts'}
       </button>}
     </section>

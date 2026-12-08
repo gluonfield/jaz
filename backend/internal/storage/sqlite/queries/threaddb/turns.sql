@@ -1,11 +1,11 @@
--- name: StartSessionTurn :exec
+-- name: StartSessionTurn :execrows
 UPDATE threads
 SET status = 'running',
     error = NULL,
     turn = sqlc.arg(turn),
     updated_at_ms = sqlc.arg(started_at_ms),
     last_attention_at_ms = sqlc.arg(started_at_ms)
-WHERE id = sqlc.arg(id);
+WHERE id = sqlc.arg(id) AND NOT (archived = 1 AND source_type IS 'swarm_worker');
 
 -- name: ClaimTurn :execrows
 UPDATE threads
@@ -14,7 +14,7 @@ SET status = 'running',
     turn = sqlc.arg(turn),
     updated_at_ms = sqlc.arg(started_at_ms),
     last_attention_at_ms = sqlc.arg(started_at_ms)
-WHERE id = sqlc.arg(id) AND status <> 'running';
+WHERE id = sqlc.arg(id) AND status <> 'running' AND NOT (archived = 1 AND source_type IS 'swarm_worker');
 
 -- name: GetRunningTurn :one
 SELECT turn FROM threads WHERE id = sqlc.arg(id) AND status = 'running' AND turn <> '';

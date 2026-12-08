@@ -67,7 +67,8 @@ type Querier interface {
 	SetTurnIntent(ctx context.Context, arg SetTurnIntentParams) (int64, error)
 	SetTurnPromptState(ctx context.Context, arg SetTurnPromptStateParams) (int64, error)
 	SetTurnRetries(ctx context.Context, arg SetTurnRetriesParams) (int64, error)
-	StartSessionTurn(ctx context.Context, arg StartSessionTurnParams) error
+	StartSessionTurn(ctx context.Context, arg StartSessionTurnParams) (int64, error)
+	SwitchSessionAgent(ctx context.Context, arg SwitchSessionAgentParams) (int64, error)
 	TouchSessionAttention(ctx context.Context, arg TouchSessionAttentionParams) error
 	TouchThread(ctx context.Context, arg TouchThreadParams) error
 	UpdateGeneratedSessionTitle(ctx context.Context, arg UpdateGeneratedSessionTitleParams) (int64, error)

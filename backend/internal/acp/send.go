@@ -296,6 +296,9 @@ func (m *Manager) sendOnce(ctx context.Context, req SendRequest, opts sendOption
 func (m *Manager) claimTurn(job *jobState, turn storage.Turn, completion CompletionMode, claimed bool, messages []storage.Message) (chan struct{}, error) {
 	job.mu.Lock()
 	defer job.mu.Unlock()
+	if job.retired {
+		return nil, retryTurnSession(job.ID)
+	}
 	if conflict := job.sendConflictLocked(claimed); conflict != nil {
 		return nil, conflict
 	}

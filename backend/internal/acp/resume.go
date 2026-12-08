@@ -75,6 +75,9 @@ func (m *Manager) resumeLocked(ctx context.Context, ref string, auth *cloudLaunc
 	if session.Runtime != storage.RuntimeACP || session.RuntimeRef == nil || session.RuntimeRef.Agent == "" {
 		return nil, fmt.Errorf("session %s is not acp-backed", ref)
 	}
+	if session.IsArchivedWorker() {
+		return nil, storage.ErrArchivedWorker
+	}
 	if err := worktrees.Ensure(ctx, m.store, m.cfg.Workspace, session); err != nil {
 		return nil, err
 	}

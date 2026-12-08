@@ -61,12 +61,11 @@ type Service struct {
 	runtime  Runtime
 	events   *sessionevents.Bus
 	locks    *sessionlock.Locks
-	dirty    chan struct{}
 	log      *log.Logger
 }
 
 func New(store storage.SwarmStore, sessions Sessions, history *threads.Service, runtime Runtime, events *sessionevents.Bus, logger *log.Logger) *Service {
-	return &Service{store: store, sessions: sessions, history: history, runtime: runtime, events: events, locks: sessionlock.New(), dirty: make(chan struct{}, 1), log: logger.WithPrefix("swarm")}
+	return &Service{store: store, sessions: sessions, history: history, runtime: runtime, events: events, locks: sessionlock.New(), log: logger.WithPrefix("swarm")}
 }
 
 func (s *Service) Overview(ctx context.Context, thread string, before int64) (wire.SwarmOverview, error) {
@@ -111,7 +110,9 @@ func (s *Service) Post(ctx context.Context, thread, text string) (wire.SwarmMess
 		board.Progress(now)
 		message = board.Post(actor.Name, text, now)
 		if actor.Name == Coordinator && strings.HasPrefix(strings.ToLower(text), "[done]") && board.Plan != nil {
-			board.Plan.Done = true
+			plan := *board.Plan
+			plan.Done = true
+			board.Plan = &plan
 		}
 		for i := range screenshots {
 			screenshots[i].Seq = message.Seq
@@ -157,22 +158,38 @@ type BoardPage struct {
 }
 
 func (s *Service) Read(ctx context.Context, thread string, after *int64) (BoardPage, error) {
-	var page BoardPage
-	err := s.change(ctx, thread, false, func(board *storage.SwarmBoard, actor *wire.SwarmMember, _ time.Time) (storage.SwarmUpdate, error) {
-		cursor := actor.LastReadSeq
-		if after != nil {
-			cursor = *after
-		}
-		if cursor < 0 || cursor > board.HeadSeq {
-			return storage.SwarmUpdate{}, errors.New("after_seq is outside the board")
-		}
-		var err error
-		page.HeadSeq = board.HeadSeq
-		page.Messages, err = s.store.SwarmPage(ctx, board.ThreadID, cursor, recentMessages, false)
-		if err == nil && len(page.Messages) > 0 && cursor <= actor.LastReadSeq {
-			actor.LastReadSeq = max(actor.LastReadSeq, page.Messages[len(page.Messages)-1].Seq)
-		}
-		return storage.SwarmUpdate{}, err
+	root, err := s.store.SwarmRoot(ctx, thread)
+	if err != nil {
+		return BoardPage{}, err
+	}
+	defer s.locks.Lock(root)()
+	board, err := s.store.SwarmBoard(ctx, thread)
+	if err != nil {
+		return BoardPage{}, err
+	}
+	actor, err := findMember(board, thread)
+	if err != nil {
+		return BoardPage{}, err
+	}
+	cursor := actor.LastReadSeq
+	if after != nil {
+		cursor = *after
+	}
+	if cursor < 0 || cursor > board.HeadSeq {
+		return BoardPage{}, errors.New("after_seq is outside the board")
+	}
+	messages, err := s.store.SwarmPage(ctx, root, cursor, recentMessages, false)
+	page := BoardPage{HeadSeq: board.HeadSeq, Messages: messages}
+	if err != nil || len(messages) == 0 || cursor > actor.LastReadSeq {
+		return page, err
+	}
+	last := messages[len(messages)-1].Seq
+	if last <= actor.LastReadSeq {
+		return page, nil
+	}
+	err = s.update(ctx, root, thread, false, func(_ *storage.SwarmBoard, actor *wire.SwarmMember, _ time.Time) (storage.SwarmUpdate, error) {
+		actor.LastReadSeq = last
+		return storage.SwarmUpdate{}, nil
 	})
 	return page, err
 }
@@ -228,18 +245,24 @@ func (s *Service) root(ctx context.Context, thread string, create bool) (string,
 
 func (s *Service) update(ctx context.Context, root, thread string, create bool, mutate mutation) error {
 	now := time.Now().UTC()
-	err := s.store.UpdateSwarm(ctx, root, create, func(board *storage.SwarmBoard) (storage.SwarmUpdate, error) {
+	var initial wire.SwarmMember
+	var title string
+	if create {
+		session, err := s.sessions.LoadSession(root)
+		if err != nil {
+			return err
+		}
+		title = session.Title
+		if title == "" {
+			title = "Swarm"
+		}
+		initial = wire.SwarmMember{ThreadID: root, Name: Coordinator}
+		initial.SetState(s.runtime.Activity(root).State, now)
+	}
+	members, err := s.store.UpdateSwarm(ctx, root, create, func(board *storage.SwarmBoard) (storage.SwarmUpdate, error) {
 		if len(board.Members) == 0 && create {
-			session, err := s.sessions.LoadSession(root)
-			if err != nil {
-				return storage.SwarmUpdate{}, err
-			}
-			board.Title = session.Title
-			if board.Title == "" {
-				board.Title = "Swarm"
-			}
-			board.Members = append(board.Members, wire.SwarmMember{ThreadID: root, Name: Coordinator, State: wire.Waiting})
-			board.SetMemberState(root, s.runtime.Activity(root).State, now)
+			board.Title = title
+			board.Members = append(board.Members, initial)
 			board.Progress(now)
 		}
 		actor, err := findMember(*board, thread)
@@ -248,22 +271,12 @@ func (s *Service) update(ctx context.Context, root, thread string, create bool, 
 		}
 		return mutate(board, actor, now)
 	})
-	if err == nil {
-		s.changed(ctx, root)
-		select {
-		case s.dirty <- struct{}{}:
-		default:
-		}
-	}
+	s.notify(members)
 	return err
 }
 
-func (s *Service) changed(ctx context.Context, root string) {
-	board, err := s.store.SwarmBoard(ctx, root)
-	if err != nil {
-		return
-	}
-	for _, member := range board.Members {
+func (s *Service) notify(members []wire.SwarmMember) {
+	for _, member := range members {
 		s.events.Publish(sessionevents.Event{Type: wire.EventUpdated, SessionID: member.ThreadID})
 	}
 }

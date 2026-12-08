@@ -202,6 +202,14 @@ func (s *Store) appendSessionEvents(ctx context.Context, id string, now time.Tim
 		return false, err
 	}
 	defer tx.Rollback()
+	pending, err := appendSessionEventsIn(ctx, tx, id, now, goalSeen, goalRaw, events, closes, change)
+	if err != nil {
+		return false, err
+	}
+	return pending, tx.Commit()
+}
+
+func appendSessionEventsIn(ctx context.Context, tx *sql.Tx, id string, now time.Time, goalSeen bool, goalRaw string, events []sessionevents.Event, closes []int64, change *storage.Commitment) (bool, error) {
 	eventq := eventdb.New(tx)
 	threadq := threaddb.New(tx)
 	var compactionPending int64
@@ -294,9 +302,6 @@ func (s *Store) appendSessionEvents(ctx context.Context, id string, now time.Tim
 		if err := threadq.AdvanceTranscriptRevision(ctx, id); err != nil {
 			return false, err
 		}
-	}
-	if err := tx.Commit(); err != nil {
-		return false, err
 	}
 	return compactionPending != 0, nil
 }

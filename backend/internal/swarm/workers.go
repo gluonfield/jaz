@@ -37,7 +37,6 @@ func (s *Service) Add(ctx context.Context, thread string, input AddInput) ([]wir
 	if err != nil {
 		return nil, err
 	}
-	defer s.locks.Lock(root)()
 	board, err := s.store.SwarmBoard(ctx, root)
 	if err != nil && !errors.Is(err, storage.ErrSwarmNotFound) {
 		return nil, err
@@ -86,6 +85,7 @@ func (s *Service) Add(ctx context.Context, thread string, input AddInput) ([]wir
 			ThreadID: session.ID, Name: name, ParentID: thread, Agent: session.RuntimeRef.Agent, Model: session.Model, State: wire.Working,
 		})
 	}
+	unlock := s.locks.Lock(root)
 	err = s.update(ctx, root, thread, true, func(board *storage.SwarmBoard, actor *wire.SwarmMember, now time.Time) (storage.SwarmUpdate, error) {
 		author := actor.Name
 		var changes storage.SwarmUpdate
@@ -105,6 +105,7 @@ func (s *Service) Add(ctx context.Context, thread string, input AddInput) ([]wir
 		board.Progress(now)
 		return changes, nil
 	})
+	unlock()
 	if err != nil {
 		return rollback(err)
 	}
@@ -185,8 +186,11 @@ func (s *Service) forkContext(ctx context.Context, board storage.SwarmBoard, roo
 func (s *Service) Kill(ctx context.Context, thread, name string) error {
 	return s.withWorkers(ctx, thread, name, true, func(board storage.SwarmBoard, members []wire.SwarmMember) error {
 		err := s.update(ctx, board.ThreadID, thread, false, func(board *storage.SwarmBoard, _ *wire.SwarmMember, now time.Time) (storage.SwarmUpdate, error) {
-			for _, member := range members {
-				board.SetMemberState(member.ThreadID, wire.Killed, now)
+			for i := range board.Members {
+				target := &board.Members[i]
+				if slices.ContainsFunc(members, func(member wire.SwarmMember) bool { return member.ThreadID == target.ThreadID }) {
+					target.SetState(wire.Killed, now)
+				}
 			}
 			board.Progress(now)
 			return storage.SwarmUpdate{}, nil
@@ -214,7 +218,7 @@ func (s *Service) Model(ctx context.Context, thread, name string, choice ModelCh
 			return fmt.Errorf("worker %q has an active or queued turn", member.Name)
 		}
 		err := s.runtime.SetModel(ctx, member.ThreadID, choice)
-		s.changed(ctx, board.ThreadID)
+		s.notify(board.Members)
 		return err
 	})
 }

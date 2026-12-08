@@ -87,20 +87,16 @@ type Board struct {
 	Alerted    bool
 }
 
-func (b *Board) SetMemberState(threadID string, state MemberState, now time.Time) {
-	for i := range b.Members {
-		member := &b.Members[i]
-		if member.ThreadID != threadID || member.State == Killed || member.State == state {
-			continue
-		}
-		if state == Working || state == Killed {
-			member.WaitSince = time.Time{}
-		} else if member.WaitSince.IsZero() {
-			member.WaitSince = now
-		}
-		member.State = state
+func (m *SwarmMember) SetState(state MemberState, now time.Time) {
+	if m.State == Killed || m.State == state {
 		return
 	}
+	if state == Working || state == Killed {
+		m.WaitSince = time.Time{}
+	} else if m.WaitSince.IsZero() {
+		m.WaitSince = now
+	}
+	m.State = state
 }
 
 func (b *Board) Post(author, body string, now time.Time) SwarmMessage {

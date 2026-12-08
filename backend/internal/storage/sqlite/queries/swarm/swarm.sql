@@ -2,7 +2,17 @@
 SELECT swarm_id FROM swarm_members WHERE thread_id = ?;
 
 -- name: ListRoots :many
-SELECT thread_id FROM swarms ORDER BY thread_id;
+SELECT DISTINCT m.swarm_id FROM swarm_members m
+JOIN threads t ON t.id = m.thread_id AND t.archived = 0
+JOIN swarm_cursors c ON c.thread_id = m.thread_id
+JOIN swarms s ON s.thread_id = m.swarm_id
+LEFT JOIN swarm_plans p ON p.swarm_id = m.swarm_id
+WHERE m.state <> 'killed' AND (
+  m.state IN ('working', 'waiting')
+  OR c.pending_seq > max(c.last_read_seq, c.last_nudged_seq)
+  OR (m.thread_id <> m.swarm_id AND s.alerted = 0 AND p.body IS NOT NULL AND json_extract(CAST(p.body AS TEXT), '$.done') IS NOT 1)
+)
+ORDER BY m.swarm_id;
 
 -- name: GetBoard :one
 SELECT * FROM swarms WHERE thread_id = ?;
@@ -59,7 +69,15 @@ SELECT body FROM swarm_plans WHERE swarm_id = ?;
 INSERT INTO swarm_plans (swarm_id, body) VALUES (?, ?)
 ON CONFLICT(swarm_id) DO UPDATE SET body = excluded.body;
 
--- name: DropWakes :exec
+-- name: ActivateWorker :execrows
+UPDATE threads SET archived = 0, source_id = sqlc.arg(swarm_id)
+WHERE id = sqlc.arg(thread_id) AND source_type = 'swarm_worker' AND archived = 1 AND coalesce(source_id, '') = '';
+
+-- name: RecoverStagedWorkers :exec
+UPDATE threads SET status = 'error', error = 'Swarm worker setup was interrupted.'
+WHERE source_type = 'swarm_worker' AND archived = 1 AND status = 'idle' AND coalesce(source_id, '') = '';
+
+-- name: ArchiveWorker :exec
 UPDATE threads
 SET archived = 1, queued_messages = (
   SELECT json_group_array(json(value)) FROM json_each(coalesce(nullif(queued_messages, ''), '[]'))

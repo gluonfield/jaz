@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"context"
 	"time"
 
 	"github.com/gluonfield/jaz/backend/internal/provider"
@@ -41,6 +42,14 @@ type SessionStore interface {
 	UpdateSessionStatus(id, status, errorMessage string, attentionAt time.Time) error
 	ListSessions(filter SessionFilter) ([]Session, error)
 	LastRootSession() (Session, error)
+}
+
+type AgentSelection struct {
+	Agent, CredentialProfileID, ModelProvider, Model, ReasoningEffort string
+}
+
+type AgentSwitchStore interface {
+	SwitchSessionAgent(context.Context, string, AgentSelection) (sessionevents.Event, error)
 }
 
 type SessionTranscriptReader interface {

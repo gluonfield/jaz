@@ -448,3 +448,13 @@ UPDATE threads
 SET context_window_tokens = CASE WHEN model IS sqlc.narg(model) THEN context_window_tokens ELSE 0 END,
     model = sqlc.narg(model), reasoning_effort = sqlc.narg(reasoning_effort), updated_at_ms = sqlc.arg(updated_at_ms)
 WHERE id = sqlc.arg(id);
+
+
+-- name: SwitchSessionAgent :execrows
+UPDATE threads
+SET acp_agent = sqlc.arg(agent), acp_session_id = NULL,
+    cloud_credential_profile_id = sqlc.narg(credential_profile_id),
+    model_provider = sqlc.narg(model_provider), model = sqlc.narg(model),
+    reasoning_effort = sqlc.narg(reasoning_effort), context_window_tokens = 0
+WHERE id = sqlc.arg(id) AND runtime = 'acp' AND status NOT IN ('running', 'interrupted')
+  AND NOT (archived = 1 AND source_type IS 'swarm_worker');

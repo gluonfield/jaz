@@ -28,7 +28,7 @@ type testRuntime struct {
 
 func (r *testRuntime) CreateWorker(_ context.Context, parent storage.Session, worker Worker) (storage.Session, error) {
 	return r.CreateSession(storage.CreateSession{Title: worker.Name, Runtime: storage.RuntimeACP,
-		RuntimeRef: parent.RuntimeRef, Model: worker.Model, ParentID: parent.ID})
+		RuntimeRef: parent.RuntimeRef, Model: worker.Model, ParentID: parent.ID, SourceType: storage.SourceSwarmWorker})
 }
 
 func (r *testRuntime) Activity(id string) Activity {
@@ -78,6 +78,13 @@ func TestSwarmPeerWakeOnParkAndRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	a, b := workers[0], workers[1]
+	staged, err := store.CreateSession(storage.CreateSession{Title: "Interrupted setup", SourceType: storage.SourceSwarmWorker})
+	if err != nil || !staged.Archived {
+		t.Fatalf("worker staging = %+v, %v", staged, err)
+	}
+	if err := store.StartSessionTurn(staged.ID, storage.Turn{}); !errors.Is(err, storage.ErrArchivedWorker) {
+		t.Fatalf("staged worker turn = %v", err)
+	}
 	checkQueue := func(id string, count int) []storage.QueuedMessage {
 		t.Helper()
 		session, err := store.LoadSession(id)
@@ -131,6 +138,10 @@ func TestSwarmPeerWakeOnParkAndRestart(t *testing.T) {
 	store, err = sqlite.New(dir)
 	if err != nil {
 		t.Fatal(err)
+	}
+	recovered, err := store.LoadSession(staged.ID)
+	if err != nil || !recovered.Archived || recovered.Status != storage.StatusError {
+		t.Fatalf("interrupted worker staging = %+v, %v", recovered, err)
 	}
 	runtime.Store = store
 	svc = New(store, store, threads.NewService(nil, store), runtime, events, log.New(os.Stderr))
@@ -187,6 +198,9 @@ func TestSwarmPeerWakeOnParkAndRestart(t *testing.T) {
 	}
 	if _, err := svc.Post(ctx, b.ThreadID, "still posting"); err == nil {
 		t.Fatal("killed member could post")
+	}
+	if err := store.StartSessionTurn(b.ThreadID, storage.Turn{}); !errors.Is(err, storage.ErrArchivedWorker) {
+		t.Fatalf("killed worker turn = %v", err)
 	}
 	if err := store.AppendSessionEvents(root.ID, sessionevents.Event{
 		Type: sessionevents.TypeACPMessage, Content: "Coordinator reply from the native event journal", At: now,

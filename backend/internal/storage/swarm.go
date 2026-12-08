@@ -8,6 +8,11 @@ import (
 )
 
 var ErrSwarmNotFound = errors.New("swarm not found")
+var ErrArchivedWorker = errors.New("swarm worker is archived")
+
+func (s Session) IsArchivedWorker() bool {
+	return s.Archived && s.SourceType == SourceSwarmWorker
+}
 
 type SwarmBoard struct {
 	swarm.Board
@@ -38,5 +43,5 @@ type SwarmStore interface {
 	SwarmBoard(context.Context, string) (SwarmBoard, error)
 	SwarmPage(context.Context, string, int64, int64, bool) ([]swarm.SwarmMessage, error)
 	SwarmScreenshot(context.Context, string, int64, int64) (SwarmScreenshot, error)
-	UpdateSwarm(context.Context, string, bool, func(*SwarmBoard) (SwarmUpdate, error)) error
+	UpdateSwarm(context.Context, string, bool, func(*SwarmBoard) (SwarmUpdate, error)) ([]swarm.SwarmMember, error)
 }

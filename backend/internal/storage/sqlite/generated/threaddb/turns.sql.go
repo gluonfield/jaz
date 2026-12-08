@@ -107,7 +107,7 @@ SET status = 'running',
     turn = ?1,
     updated_at_ms = ?2,
     last_attention_at_ms = ?2
-WHERE id = ?3 AND status <> 'running'
+WHERE id = ?3 AND status <> 'running' AND NOT (archived = 1 AND source_type IS 'swarm_worker')
 `
 
 type ClaimTurnParams struct {
@@ -322,14 +322,14 @@ func (q *Queries) SetTurnRetries(ctx context.Context, arg SetTurnRetriesParams) 
 	return result.RowsAffected()
 }
 
-const startSessionTurn = `-- name: StartSessionTurn :exec
+const startSessionTurn = `-- name: StartSessionTurn :execrows
 UPDATE threads
 SET status = 'running',
     error = NULL,
     turn = ?1,
     updated_at_ms = ?2,
     last_attention_at_ms = ?2
-WHERE id = ?3
+WHERE id = ?3 AND NOT (archived = 1 AND source_type IS 'swarm_worker')
 `
 
 type StartSessionTurnParams struct {
@@ -338,7 +338,10 @@ type StartSessionTurnParams struct {
 	ID          string `json:"id"`
 }
 
-func (q *Queries) StartSessionTurn(ctx context.Context, arg StartSessionTurnParams) error {
-	_, err := q.db.ExecContext(ctx, startSessionTurn, arg.Turn, arg.StartedAtMs, arg.ID)
-	return err
+func (q *Queries) StartSessionTurn(ctx context.Context, arg StartSessionTurnParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, startSessionTurn, arg.Turn, arg.StartedAtMs, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }

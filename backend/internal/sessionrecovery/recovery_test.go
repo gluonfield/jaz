@@ -60,6 +60,9 @@ func TestResumeInterruptedBotsAndWorkersAlongsideChats(t *testing.T) {
 		case 9:
 			session.Status = storage.StatusError
 			session.Error = "provider failure"
+		case 11:
+			session.SourceType = storage.SourceSwarmWorker
+			session.SourceID = sessions[0].ID
 		case 12:
 			session.SourceType = storage.SourceLoopRun
 		case 13:

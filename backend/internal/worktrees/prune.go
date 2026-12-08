@@ -96,6 +96,9 @@ func managedDirectories(store sessionReader, workspace string) (map[string]*dire
 }
 
 func retained(session storage.Session) bool {
+	if session.SourceType == storage.SourceSwarmWorker && session.SourceID == "" && session.Status != storage.StatusError {
+		return true
+	}
 	return !session.Archived || session.Pinned || session.Status == storage.StatusRunning ||
 		session.Turn != nil || len(session.QueuedMessages) != 0 ||
 		session.PendingSteer != nil || (session.SourceType != "" && session.SourceType != storage.SourceBotWorker && session.SourceType != storage.SourceSwarmWorker)

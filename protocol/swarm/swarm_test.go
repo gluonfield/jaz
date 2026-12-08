@@ -27,7 +27,7 @@ func TestPeerWakeCursorAndGroupRouting(t *testing.T) {
 	if _, wake := board.Members[1].PendingWake(); wake {
 		t.Fatal("a working peer was woken")
 	}
-	board.SetMemberState("worker-b", Waiting, at)
+	board.Members[1].SetState(Waiting, at)
 	if seq, wake := board.Members[1].PendingWake(); !wake || seq != first.Seq {
 		t.Fatalf("pending while parking = %d, %v", seq, wake)
 	}
@@ -43,7 +43,7 @@ func TestPeerWakeCursorAndGroupRouting(t *testing.T) {
 	if want := []string{"build-1", "coordinator"}; !reflect.DeepEqual(broadcast.Mentions, want) {
 		t.Fatalf("broadcast = %+v", broadcast)
 	}
-	board.SetMemberState("worker-c", Waiting, at)
+	board.Members[3].SetState(Waiting, at)
 	if board.Members[3].State != Killed || board.HeadSeq != 2 {
 		t.Fatalf("terminal state or sequence lost: %+v", board)
 	}
@@ -65,7 +65,7 @@ func TestStallRequiresQuietUnfinishedPlan(t *testing.T) {
 		t.Fatal("working board was flagged")
 	}
 	parked := at.Add(time.Minute)
-	board.SetMemberState("worker", Stopped, parked)
+	board.Members[1].SetState(Stopped, parked)
 	expiry := parked.Add(delay)
 	if board.Stall(expiry.Add(-time.Nanosecond), delay) || !board.Stall(expiry, delay) {
 		t.Fatal("wait timestamp did not govern stall")

@@ -422,7 +422,7 @@ func (s *Server) claimNextTurn(sessionID string) (storage.Session, *storage.Queu
 		if session.Runtime == "" {
 			session.Runtime = storage.RuntimeACP
 		}
-		if session.SourceType == storage.SourceCloudLocalExec {
+		if session.SourceType == storage.SourceCloudLocalExec || session.IsArchivedWorker() {
 			return session, nil, false, nil
 		}
 		if err := s.Store.CheckTaskAdmission(session.ID); err != nil {
@@ -468,7 +468,7 @@ func (s *Server) claimNextTurn(sessionID string) (storage.Session, *storage.Queu
 		// the prompt then waits in the queue until that run's turn ends.
 		if err := s.Store.ClaimQueuedTurn(session, prompt); errors.Is(err, storage.ErrQueueChanged) {
 			continue
-		} else if errors.Is(err, storage.ErrThreadRunning) || errors.Is(err, storage.ErrTaskStopped) {
+		} else if errors.Is(err, storage.ErrThreadRunning) || errors.Is(err, storage.ErrTaskStopped) || errors.Is(err, storage.ErrArchivedWorker) {
 			return session, nil, false, nil
 		} else if err != nil {
 			return storage.Session{}, nil, false, err

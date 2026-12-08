@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/gluonfield/jaz/backend/internal/sessioncontext"
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
@@ -24,9 +23,6 @@ func (m *Manager) SwitchAgent(ctx context.Context, sessionID, agent string) erro
 
 func (m *Manager) switchAgent(ctx context.Context, sessionID string, choice SpawnRequest) error {
 	defer m.resumeLocks.Lock(sessionID)()
-	if job, err := m.job(sessionID); err == nil && job.turnDone() != nil {
-		return errors.New("wait for the active turn before switching agent")
-	}
 	session, err := m.store.LoadSession(sessionID)
 	if err != nil {
 		return err
@@ -55,22 +51,29 @@ func (m *Manager) switchAgent(ctx context.Context, sessionID string, choice Spaw
 	if _, err := m.cloudLaunchAuth(ctx, profileID, 0); err != nil {
 		return err
 	}
+	choiceStore, ok := m.store.(storage.AgentSwitchStore)
+	if !ok {
+		return errors.New("agent switching requires transactional thread storage")
+	}
+	job := m.jobByID(sessionID)
+	if job != nil && !job.retire() {
+		return errors.New("wait for the agent to become idle before switching")
+	}
+	event, err := choiceStore.SwitchSessionAgent(ctx, sessionID, storage.AgentSelection{
+		Agent: req.ACPAgent, CredentialProfileID: profileID,
+		ModelProvider: sessionModelProvider(req.ACPAgent, cfg), Model: strings.TrimSpace(cfg.Model), ReasoningEffort: effort,
+	})
+	if err != nil {
+		if job != nil {
+			job.mu.Lock()
+			job.retired = false
+			job.mu.Unlock()
+		}
+		return err
+	}
 	m.teardown(sessionID)
-	session.RuntimeRef.Agent = req.ACPAgent
-	session.RuntimeRef.CloudCredentialProfileID = profileID
-	session.RuntimeRef.SessionID = ""
-	session.ModelProvider = sessionModelProvider(req.ACPAgent, cfg)
-	session.Model = strings.TrimSpace(cfg.Model)
-	session.ReasoningEffort = effort
-	if err := m.store.SaveSession(session); err != nil {
-		return err
-	}
-	events := []sessionevents.Event{{SessionID: sessionID, Type: sessionevents.TypeAgentSwitch, Content: req.ACPAgent, At: time.Now().UTC()}}
-	if err := m.store.AppendSessionEvents(sessionID, events...); err != nil {
-		return err
-	}
 	if m.Events != nil {
-		m.Events.Publish(events[0])
+		m.Events.Publish(event)
 	}
 	m.publishSessionChanged(sessionID)
 	m.log.Info("switched agent", "session", sessionID, "agent", req.ACPAgent)

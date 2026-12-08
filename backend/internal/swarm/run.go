@@ -2,6 +2,7 @@ package swarm
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -14,25 +15,47 @@ const stallDelay = 3 * time.Minute
 const watchdogName = "watchdog"
 
 func (s *Service) Run(ctx context.Context, drain func(string)) {
-	updates := s.events.Watch(ctx, "", sessionevents.TypeSession, sessionevents.TypeTurnFinished, sessionevents.TypeQueueUpdated)
+	subscribe := func() <-chan sessionevents.Event {
+		return s.events.Subscribe(ctx, "", wire.EventUpdated, sessionevents.TypeSession, sessionevents.TypeTurnFinished, sessionevents.TypeQueueUpdated)
+	}
+	updates := subscribe()
 	tick := time.NewTicker(5 * time.Second)
 	defer tick.Stop()
-	for ctx.Err() == nil {
+	reconcile := func(root string) {
+		err := s.reconcile(ctx, root, time.Now().UTC(), drain)
+		if err != nil && !errors.Is(err, storage.ErrSwarmNotFound) && ctx.Err() == nil {
+			s.log.Warn("reconcile board", "thread", root, "error", err)
+		}
+	}
+	sweep := func() {
 		roots, err := s.store.SwarmRoots(ctx)
 		if err != nil && ctx.Err() == nil {
 			s.log.Warn("list boards", "error", err)
 		}
 		for _, root := range roots {
-			if err := s.reconcile(ctx, root, time.Now().UTC(), drain); err != nil && ctx.Err() == nil {
-				s.log.Warn("reconcile board", "thread", root, "error", err)
-			}
+			reconcile(root)
 		}
+	}
+	sweep()
+	for ctx.Err() == nil {
 		select {
 		case <-ctx.Done():
 			return
-		case <-s.dirty:
-		case <-updates:
 		case <-tick.C:
+			sweep()
+		case event, ok := <-updates:
+			if !ok {
+				if ctx.Err() != nil {
+					return
+				}
+				updates = subscribe()
+				sweep()
+				continue
+			}
+			root, err := s.store.SwarmRoot(ctx, event.SessionID)
+			if err == nil && (event.Type != wire.EventUpdated || event.SessionID == root) {
+				reconcile(root)
+			}
 		}
 	}
 }
@@ -50,20 +73,29 @@ func (s *Service) reconcile(ctx context.Context, root string, now time.Time, dra
 	states := make(map[string]Activity, len(current.Members))
 	var ready []string
 	for _, member := range current.Members {
-		if member.State != wire.Killed {
-			states[member.ThreadID] = s.runtime.Activity(member.ThreadID)
-			if states[member.ThreadID].Queued {
-				ready = append(ready, member.ThreadID)
-			}
+		if member.State == wire.Killed {
+			continue
+		}
+		activity := s.runtime.Activity(member.ThreadID)
+		states[member.ThreadID] = activity
+		if activity.Queued {
+			ready = append(ready, member.ThreadID)
 		}
 	}
-	var changed bool
-	err = s.store.UpdateSwarm(ctx, root, false, func(board *storage.SwarmBoard) (storage.SwarmUpdate, error) {
+	members, err := s.store.UpdateSwarm(ctx, root, false, func(board *storage.SwarmBoard) (storage.SwarmUpdate, error) {
 		var update storage.SwarmUpdate
-		for id, activity := range states {
-			board.SetMemberState(id, activity.State, now)
+		active := *board
+		active.Members = nil
+		for i := range board.Members {
+			member := &board.Members[i]
+			if activity, ok := states[member.ThreadID]; ok {
+				member.SetState(activity.State, now)
+				if activity.Wakeable {
+					active.Members = append(active.Members, *member)
+				}
+			}
 		}
-		if states[root].Wakeable && board.Stall(now, stallDelay) {
+		if states[root].Wakeable && active.Stall(now, stallDelay) {
 			board.Alerted = true
 			message := board.Address(watchdogName, Coordinator, fmt.Sprintf("All members have been idle with an unfinished plan through board #%d. Review the plan and recent replies, then unblock work, finish the plan, or ask for what is missing.", board.HeadSeq), now)
 			update.Messages = append(update.Messages, message)
@@ -72,21 +104,17 @@ func (s *Service) reconcile(ctx context.Context, root string, now time.Time, dra
 			member := &board.Members[i]
 			if seq, pending := member.PendingWake(); pending && states[member.ThreadID].Wakeable {
 				member.LastNudgedSeq = seq
-				board.SetMemberState(member.ThreadID, wire.Working, now)
+				member.SetState(wire.Working, now)
 				update.Wakes = append(update.Wakes, storage.SwarmWake{ThreadID: member.ThreadID, Prompt: wakePrompt(*member, seq)})
 				ready = append(ready, member.ThreadID)
 			}
-			changed = changed || member.State != current.Members[i].State
 		}
-		changed = changed || len(update.Wakes)+len(update.Messages) > 0
 		return update, nil
 	})
 	if err != nil {
 		return err
 	}
-	if changed {
-		s.changed(ctx, root)
-	}
+	s.notify(members)
 	for _, thread := range ready {
 		drain(thread)
 	}

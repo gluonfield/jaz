@@ -103,7 +103,7 @@ func (m *Manager) prepareFolders(ctx context.Context, folders []Folder, slug str
 		}
 		worktree, repo, err := gitinfo.AddWorktree(ctx, workspace, folder.Path, fmt.Sprintf("%s.%d", slug, i+1), "")
 		if err != nil {
-			return nil, err
+			return dirs, err
 		}
 		m.log.Info("created worktree", "dir", folder.Path, "worktree", worktree)
 		dirs = append(dirs, storage.RuntimeDirectory{Cwd: worktree, ProjectPath: repo})

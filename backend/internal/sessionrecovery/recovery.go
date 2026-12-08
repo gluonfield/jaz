@@ -106,7 +106,7 @@ func resume(ctx context.Context, store storage.SessionStore, runtime Runtime, id
 // the user's own chats, the threads bots work in and routine runs.
 func resumable(sourceType string) bool {
 	switch sourceType {
-	case "", storage.SourceBot, storage.SourceBotWorker, storage.SourceBotMember, storage.SourceLoopRun:
+	case "", storage.SourceBot, storage.SourceBotWorker, storage.SourceBotMember, storage.SourceLoopRun, storage.SourceSwarmWorker:
 		return true
 	}
 	return false

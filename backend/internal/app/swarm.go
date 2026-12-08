@@ -2,6 +2,8 @@ package app
 
 import (
 	"context"
+	"slices"
+	"time"
 
 	"github.com/charmbracelet/log"
 	"github.com/gluonfield/jaz/backend/internal/acp"
@@ -67,20 +69,16 @@ func (r SwarmRuntime) Activity(id string) swarm.Activity {
 	activity := swarm.Activity{State: wire.Stopped, Wakeable: true}
 	if len(session.QueuedMessages) > 0 || session.Turn != nil || session.Status == storage.StatusRunning || session.Status == storage.StatusInterrupted {
 		activity.State = wire.Working
-		activity.Queued = len(session.QueuedMessages) > 0
+		queue := session.QueuedMessages
+		activity.Queued = len(queue) > 0 && queue[0].Kind == storage.QueuedMessageKindSwarmWake &&
+			!slices.ContainsFunc(queue, func(message storage.QueuedMessage) bool { return !message.IsInternal() })
 		return activity
 	}
-	if !r.manager.ThreadLoaded(id) {
-		return activity
-	}
-	job, err := r.manager.Status(id)
-	if err == nil {
-		switch job.State {
-		case acp.StateStarting, acp.StateRunning:
-			activity.State = wire.Working
-		case acp.StateIdle, acp.StateCancelled, acp.StateFailed:
-			activity.State = wire.Waiting
-		}
+	switch r.manager.LiveThreadState(id) {
+	case acp.StateStarting, acp.StateRunning:
+		activity.State = wire.Working
+	case acp.StateIdle, acp.StateCancelled, acp.StateFailed:
+		activity.State = wire.Waiting
 	}
 	return activity
 }
@@ -103,8 +101,13 @@ func (r SwarmRuntime) DiscardWorker(ctx context.Context, id string, managed bool
 	if err := r.store.SetArchived(id, true); err != nil {
 		return err
 	}
-	if err := r.Kill(ctx, id, managed); err != nil {
+	if err := r.store.UpdateSessionStatus(id, storage.StatusError, "Swarm worker setup did not complete.", time.Time{}); err != nil {
 		return err
+	}
+	if managed {
+		if err := r.pruner.PruneThread(ctx, id); err != nil {
+			return err
+		}
 	}
 	return r.store.DeleteThread(id)
 }

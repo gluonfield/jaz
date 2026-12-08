@@ -24,10 +24,17 @@ func (s *Store) StartSessionTurn(id string, turn storage.Turn, messages ...stora
 			return err
 		}
 		defer tx.Rollback()
-		if err := threaddb.New(tx).StartSessionTurn(context.Background(), threaddb.StartSessionTurnParams{
+		rows, err := threaddb.New(tx).StartSessionTurn(context.Background(), threaddb.StartSessionTurnParams{
 			ID: id, Turn: sessionTurnJSON(&turn), StartedAtMs: timeToMs(turn.StartedAt),
-		}); err != nil {
+		})
+		if err != nil {
 			return err
+		}
+		if rows == 0 {
+			if _, err := threaddb.New(tx).GetSession(context.Background(), id); err != nil {
+				return err
+			}
+			return storage.ErrArchivedWorker
 		}
 		if err := appendMessageRecords(tx, id, messages, turn.StartedAt); err != nil {
 			return err
@@ -238,6 +245,9 @@ func (s *Store) ClaimQueuedTurn(session storage.Session, prompt storage.QueuedMe
 	current, err := sessionFromDB(row)
 	if err != nil {
 		return err
+	}
+	if current.IsArchivedWorker() {
+		return storage.ErrArchivedWorker
 	}
 	if current.Status == storage.StatusRunning {
 		return storage.ErrThreadRunning

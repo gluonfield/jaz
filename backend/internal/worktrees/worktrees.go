@@ -80,7 +80,11 @@ func All(workspace string, session storage.Session) []Worktree {
 	}
 	for _, dir := range session.RuntimeRef.AdditionalDirectories {
 		if cwd := checkoutPath(workspace, dir.Cwd); cwd != "" {
-			all = append(all, Worktree{Cwd: cwd, ProjectPath: dir.ProjectPath, Branch: "jaz/" + filepath.Base(cwd)})
+			var branch string
+			if dir.ProjectPath != "" {
+				branch = "jaz/" + filepath.Base(cwd)
+			}
+			all = append(all, Worktree{Cwd: cwd, ProjectPath: dir.ProjectPath, Branch: branch})
 		}
 	}
 	return all
@@ -99,9 +103,10 @@ func Owner(store sessionReader, workspace string, worktree Worktree) (Worktree, 
 			return Worktree{}, err
 		}
 		for _, session := range sessions {
-			owner, ok := Managed(workspace, session)
-			if ok && session.Slug == slug && owner.Cwd == worktree.Cwd {
-				return owner, nil
+			for _, owner := range All(workspace, session) {
+				if owner.Cwd == worktree.Cwd && owner.Branch == "jaz/"+slug {
+					return owner, nil
+				}
 			}
 		}
 	}

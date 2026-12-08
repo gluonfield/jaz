@@ -7,8 +7,13 @@ import (
 	"time"
 )
 
-func (m *Manager) ThreadLoaded(id string) bool {
-	return m.jobByID(id) != nil
+func (m *Manager) LiveThreadState(id string) string {
+	if job := m.jobByID(id); job != nil {
+		job.mu.RLock()
+		defer job.mu.RUnlock()
+		return job.State
+	}
+	return StateNotRunning
 }
 
 func (m *Manager) ParkThread(id string) {
@@ -33,13 +38,13 @@ func (m *Manager) ParkThread(id string) {
 }
 
 func (m *Manager) UnloadThread(ctx context.Context, id string) error {
+	defer m.resumeLocks.Lock(id)()
 	if _, err := m.Cancel(ctx, id); err != nil {
 		return err
 	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	defer m.resumeLocks.Lock(id)()
 	m.teardown(id)
 	m.publishSessionChanged(id)
 	return nil

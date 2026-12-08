@@ -1047,6 +1047,40 @@ func (q *Queries) SetThreadUnread(ctx context.Context, arg SetThreadUnreadParams
 	return err
 }
 
+const switchSessionAgent = `-- name: SwitchSessionAgent :execrows
+UPDATE threads
+SET acp_agent = ?1, acp_session_id = NULL,
+    cloud_credential_profile_id = ?2,
+    model_provider = ?3, model = ?4,
+    reasoning_effort = ?5, context_window_tokens = 0
+WHERE id = ?6 AND runtime = 'acp' AND status NOT IN ('running', 'interrupted')
+  AND NOT (archived = 1 AND source_type IS 'swarm_worker')
+`
+
+type SwitchSessionAgentParams struct {
+	Agent               sql.NullString `json:"agent"`
+	CredentialProfileID sql.NullString `json:"credential_profile_id"`
+	ModelProvider       sql.NullString `json:"model_provider"`
+	Model               sql.NullString `json:"model"`
+	ReasoningEffort     sql.NullString `json:"reasoning_effort"`
+	ID                  string         `json:"id"`
+}
+
+func (q *Queries) SwitchSessionAgent(ctx context.Context, arg SwitchSessionAgentParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, switchSessionAgent,
+		arg.Agent,
+		arg.CredentialProfileID,
+		arg.ModelProvider,
+		arg.Model,
+		arg.ReasoningEffort,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const touchSessionAttention = `-- name: TouchSessionAttention :exec
 UPDATE threads
 SET

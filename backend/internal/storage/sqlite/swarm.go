@@ -1,7 +1,6 @@
 package sqlite
 
 import (
-	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -117,12 +116,12 @@ func (s *Store) SwarmScreenshot(ctx context.Context, thread string, seq, index i
 	return storage.SwarmScreenshot{Seq: seq, Index: index, ContentType: row.ContentType, Data: row.Data}, err
 }
 
-func (s *Store) UpdateSwarm(ctx context.Context, root string, create bool, update func(*storage.SwarmBoard) (storage.SwarmUpdate, error)) error {
+func (s *Store) UpdateSwarm(ctx context.Context, root string, create bool, update func(*storage.SwarmBoard) (storage.SwarmUpdate, error)) ([]swarm.SwarmMember, error) {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer tx.Rollback()
 	q := queries.New(tx)
@@ -131,93 +130,110 @@ func (s *Store) UpdateSwarm(ctx context.Context, root string, create bool, updat
 		board.ThreadID = root
 		board.ManagedCheckouts = make(map[string]bool)
 	} else if errors.Is(err, sql.ErrNoRows) {
-		return storage.ErrSwarmNotFound
+		return nil, storage.ErrSwarmNotFound
 	} else if err != nil {
-		return err
+		return nil, err
 	}
 	before := make(map[string]swarm.SwarmMember, len(board.Members))
 	for _, member := range board.Members {
 		before[member.ThreadID] = member
 	}
 	oldMeta := swarmMeta(board)
-	oldPlan, err := json.Marshal(board.Plan)
-	if err != nil {
-		return err
-	}
+	oldPlan := board.Plan
 	changes, err := update(&board)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	if meta := swarmMeta(board); oldMeta != meta || len(before) == 0 {
+	meta := swarmMeta(board)
+	changed := oldMeta != meta || len(before) == 0
+	if changed {
 		if err := q.SaveBoard(ctx, meta); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	for _, member := range board.Members {
-		old := before[member.ThreadID]
-		if old.ThreadID == "" || old.State != member.State {
+		old, exists := before[member.ThreadID]
+		if !exists && member.ThreadID != root {
+			rows, err := q.ActivateWorker(ctx, queries.ActivateWorkerParams{SwarmID: nullDBString(root), ThreadID: member.ThreadID})
+			if err != nil {
+				return nil, err
+			}
+			if rows == 0 {
+				return nil, errors.New("swarm worker was not staged")
+			}
+		}
+		if old.State != member.State {
+			changed = true
 			rows, err := q.SaveMember(ctx, queries.SaveMemberParams{
 				ThreadID: member.ThreadID, SwarmID: root, Name: member.Name, ParentID: member.ParentID,
 				State: string(member.State), ManagedCheckout: board.ManagedCheckouts[member.ThreadID],
 			})
 			if err != nil {
-				return err
+				return nil, err
 			}
 			if rows == 0 {
-				return errors.New("thread already belongs to another swarm")
+				return nil, errors.New("thread already belongs to another swarm")
 			}
 			if member.State == swarm.Killed {
-				if err := q.DropWakes(ctx, member.ThreadID); err != nil {
-					return err
+				if err := q.ArchiveWorker(ctx, member.ThreadID); err != nil {
+					return nil, err
 				}
 			}
 		}
 		if old.ThreadID == "" || old.Cursor != member.Cursor {
+			changed = true
 			err := q.SaveCursor(ctx, queries.SaveCursorParams{
 				ThreadID: member.ThreadID, LastReadSeq: member.LastReadSeq, LastNudgedSeq: member.LastNudgedSeq,
 				PendingSeq: member.PendingSeq, WaitSince: max(0, member.WaitSince.UnixMilli()),
 			})
 			if err != nil {
-				return err
+				return nil, err
 			}
 		}
 	}
-	plan, err := json.Marshal(board.Plan)
-	if err != nil {
-		return err
-	}
-	if !bytes.Equal(oldPlan, plan) {
+	if oldPlan != board.Plan {
+		changed = true
+		plan, err := json.Marshal(board.Plan)
+		if err != nil {
+			return nil, err
+		}
 		if err := q.SavePlan(ctx, queries.SavePlanParams{SwarmID: root, Body: plan}); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	for _, message := range changes.Messages {
 		body, err := json.Marshal(message)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if err := q.AppendMessage(ctx, queries.AppendMessageParams{SwarmID: root, Seq: message.Seq, Body: body}); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	for _, screenshot := range changes.Screenshots {
 		if err := q.SaveScreenshot(ctx, queries.SaveScreenshotParams{
 			SwarmID: root, Seq: screenshot.Seq, ItemIndex: screenshot.Index, ContentType: screenshot.ContentType, Data: screenshot.Data,
 		}); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	for _, wake := range changes.Wakes {
 		message := storage.QueuedMessage{Kind: storage.QueuedMessageKindSwarmWake, Text: wake.Prompt}
 		queued, err := s.queueMessage(ctx, tx, wake.ThreadID, message)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if !queued {
-			return storage.ErrSessionNotFound
+			return nil, storage.ErrSessionNotFound
 		}
 	}
-	return tx.Commit()
+	if !changed && len(changes.Wakes)+len(changes.Messages)+len(changes.Screenshots) == 0 {
+		return nil, nil
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return board.Members, nil
 }
 
 func swarmMeta(board storage.SwarmBoard) queries.SaveBoardParams {
