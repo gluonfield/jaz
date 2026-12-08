@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { DictationAvailability, DictationPhase } from '@shared/dictation'
 
+export type DictationSubmit = 'send' | 'queue'
+
 export function useDictation({
   identity,
   disabled,
@@ -8,14 +10,14 @@ export function useDictation({
 }: {
   identity: string
   disabled: boolean
-  onComplete: (text: string, send: boolean) => void
+  onComplete: (text: string, submit?: DictationSubmit) => void
 }) {
   const api = typeof window === 'undefined' ? undefined : window.jaz?.dictation
   const [availability, setAvailability] = useState<DictationAvailability>({ available: false, reason: '' })
   const [phase, setPhase] = useState<DictationPhase | null>(null)
   const [level, setLevel] = useState(0)
   const [error, setError] = useState('')
-  const session = useRef<{ id: string; identity: string; send: boolean } | null>(null)
+  const session = useRef<{ id: string; identity: string; submit?: DictationSubmit } | null>(null)
   const current = useRef({ identity, disabled, onComplete })
   current.current = { identity, disabled, onComplete }
 
@@ -58,7 +60,7 @@ export function useDictation({
           session.current = null
           setPhase(null)
           if (event.text.trim()) {
-            current.current.onComplete(event.text, active.send)
+            current.current.onComplete(event.text, active.submit)
           } else {
             setError('No speech was detected. Try again.')
           }
@@ -90,7 +92,7 @@ export function useDictation({
     if (!api || !availability.available || disabled || session.current) {
       return
     }
-    const active = { id: crypto.randomUUID(), identity, send: false }
+    const active = { id: crypto.randomUUID(), identity }
     session.current = active
     setPhase('starting')
     setLevel(0)
@@ -107,12 +109,12 @@ export function useDictation({
     }
   }
 
-  const stop = async (send = false) => {
+  const stop = async (submit?: DictationSubmit) => {
     const active = session.current
     if (!active || !api || phase !== 'recording') {
       return
     }
-    active.send = send
+    active.submit = submit
     setPhase('transcribing')
     try {
       await api.stop(active.id)

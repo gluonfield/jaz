@@ -1,7 +1,8 @@
-import { ArrowUp, LoaderCircle, Square, X } from 'lucide-react'
+import { LoaderCircle, Square, X } from 'lucide-react'
 import { IconButton } from '@/components/ui/IconButton'
 import type { useDictation } from '@/lib/hooks/useDictation'
 import { DictationWaveform } from '@/components/session/DictationWaveform'
+import { SendButton } from '@/components/session/SendButton'
 
 const labels = {
   starting: 'Starting dictation…',
@@ -36,9 +37,14 @@ export function DictationControls({
       <IconButton size="lg" className="bg-surface-2" disabled={!recording} aria-label="Finish dictation" title="Finish dictation" onClick={() => void dictation.stop()}>
         {recording ? <Square size={12} fill="currentColor" strokeWidth={0} /> : <LoaderCircle size={16} className="animate-spin motion-reduce:animate-none" />}
       </IconButton>
-      <IconButton size="lg" variant="primary" disabled={!recording || !canSend} aria-label={queue ? 'Finish dictation and queue message' : 'Finish dictation and send message'} title={queue ? 'Finish and queue' : 'Finish and send'} onClick={() => void dictation.stop(true)}>
-        <ArrowUp size={16} />
-      </IconButton>
+      <SendButton
+        size="lg"
+        label="Finish and send"
+        shortcuts={false}
+        disabled={!recording || !canSend}
+        onSend={() => void dictation.stop('send')}
+        onQueue={recording && queue ? () => void dictation.stop('queue') : undefined}
+      />
     </div>
   )
 }

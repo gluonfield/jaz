@@ -58,6 +58,7 @@ import { exerciseBrowserVisibility } from './browser-visibility'
 import { exerciseRepoStatus } from './repo-status'
 import { exerciseBrowserStartup } from './browser-startup'
 import { apiBaseUrl, apiWebSocketProtocols, setApiAuthToken } from '@/lib/api/client'
+import type { DictationEvent } from '@shared/dictation'
 
 declare global {
   interface Window {
@@ -82,6 +83,7 @@ declare global {
       reducedMotion(reduce: boolean): Promise<void>
       resize(width: number, height: number): Promise<void>
       dropFolder(x: number, y: number): Promise<string>
+      dictation(event: DictationEvent): void
       result(result: unknown): void
     }
   }
@@ -365,7 +367,7 @@ function Fixture() {
       progress('connect card sign-in from chat')
       await exerciseConnectCard()
       if (new URLSearchParams(location.search).get('suite') === 'composer') {
-        window.smoke.result({ ok: true, checks: ['accepted sends stay cleared across navigation; rejected messages can be retried and drafts stay intact; a wrapping bot chat draft spans the composer above its buttons; an empty idle thread or bot chat composer offers the predicted prompt, Tab writes it and a draft or running turn hides it; while a turn runs, hovering send offers Send now and Queue, the menu stays open on the way to it, press-and-hold opens it on touch and each row reaches its handler; Enter sends and Command-Enter queues, and holding Command turns the send button into Queue; titled controls show the app tooltip with their shortcut, at once after the first, and get their title back; Stop cancels immediately; dropped folders mention their local path and are refused on remote backends; nine attachments show four previews and a +N control without growing the composer, its menu flags failed and uploading files and removes any of them, and every remaining file sends; bot chats render a recent window and page earlier history on scroll; a bot chat opens with a hello that a new bot types first, starters send and leave once the person speaks; a bot panel lists what runs now and what the bot did by day, runs, pauses and deletes routines from their modal, and saves AGENTS.md and MEMORY.md only when edited and never over a newer write by the bot; live bot faces move, act out each change of mood once and hold still with effects off or off screen; connect cards start OAuth from chat and show the new account'] })
+        window.smoke.result({ ok: true, checks: ['accepted sends stay cleared across navigation; rejected messages can be retried and drafts stay intact; a wrapping bot chat draft spans the composer above its buttons; an empty idle thread or bot chat composer offers the predicted prompt, Tab writes it and a draft or running turn hides it; while a turn runs, hovering send offers Send now and Queue, the menu stays open on the way to it, press-and-hold opens it on touch and each row reaches its handler; Enter sends and Command-Enter queues, and holding Command turns the send button into Queue; finishing dictation with send queues from the same menu and Command-hold, and sends a queued transcript that arrives after the turn has ended; titled controls show the app tooltip with their shortcut, at once after the first, and get their title back; Stop cancels immediately; dropped folders mention their local path and are refused on remote backends; nine attachments show four previews and a +N control without growing the composer, its menu flags failed and uploading files and removes any of them, and every remaining file sends; bot chats render a recent window and page earlier history on scroll; a bot chat opens with a hello that a new bot types first, starters send and leave once the person speaks; a bot panel lists what runs now and what the bot did by day, runs, pauses and deletes routines from their modal, and saves AGENTS.md and MEMORY.md only when edited and never over a newer write by the bot; live bot faces move, act out each change of mood once and hold still with effects off or off screen; connect cards start OAuth from chat and show the new account'] })
         return
       }
       progress('Tab-only focus rings')

@@ -162,6 +162,7 @@ export function ComposerCard({
     },
   })
   const sendBlocked = disabled || attachmentDraft.busy || resolving || (streaming && !sendWhileStreaming)
+  const queueHandler = streaming && !sendBlocked ? onQueuePrompt : undefined
   const hasNonTextDraftContent =
     attachmentDraft.files.length > 0 || attachmentDraft.uploaded.length > 0 || hasMessageContextContent(contextInputs(contexts))
   const hasSendableDraft = (messageEmpty: boolean) => !messageEmpty || hasNonTextDraftContent
@@ -172,13 +173,13 @@ export function ComposerCard({
   const dictation = useDictation({
     identity: `${draftStorage}:${draftStorageKey ?? ''}`,
     disabled: disabled || voiceActive,
-    onComplete: (transcript, send) => {
+    onComplete: (transcript, submitAs) => {
       const draft = mention.currentDraft()
       const start = mention.textareaRef.current?.selectionStart ?? draft.text.length
       const end = mention.textareaRef.current?.selectionEnd ?? start
       const value = mention.insertText(dictationText(draft.text, start, end, transcript))
-      if (send) {
-        void submit(value)
+      if (submitAs) {
+        void submit(value, (submitAs === 'queue' && queueHandler) || onSend)
       }
     },
   })
@@ -329,7 +330,7 @@ export function ComposerCard({
       rollback?.dispose()
     }
   }
-  const queue = streaming && onQueuePrompt && !submitDisabled ? () => void submit(mention.value(), onQueuePrompt) : undefined
+  const queue = queueHandler && hasDraftContent ? () => void submit(mention.value(), queueHandler) : undefined
 
   const textarea = (
     <MentionTextarea
@@ -596,7 +597,7 @@ export function ComposerCard({
               textarea keeps focus for Enter and Escape. */}
           {dictation.phase ? (
             <div className="absolute inset-0 flex flex-col justify-end bg-surface">
-              <DictationControls dictation={dictation} canSend={!sendBlocked} queue={false} />
+              <DictationControls dictation={dictation} canSend={!sendBlocked} queue={Boolean(queueHandler)} />
             </div>
           ) : null}
         </div>

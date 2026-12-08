@@ -1,11 +1,13 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { ComposerCard } from '@/components/session/Composer'
 
 // While a turn runs, hovering send offers Send now and Queue; the menu
 // survives the gap between button and menu, and each row reaches its own
 // handler. From the keyboard, Enter sends and Command-Enter queues; holding
-// Command turns the button itself into Queue.
+// Command turns the button itself into Queue. Dictation's finish-and-send is
+// that button, and the transcript goes where the press said once it arrives.
 export async function exerciseComposerSendMenu(): Promise<void> {
   const element = document.createElement('div')
   element.style.width = '560px'
@@ -13,7 +15,7 @@ export async function exerciseComposerSendMenu(): Promise<void> {
   const root = createRoot(element)
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
   const calls: string[] = []
-  const render = (streaming: boolean) => root.render(
+  const render = (streaming: boolean) => flushSync(() => root.render(
     <QueryClientProvider client={client}>
       <ComposerCard
         streaming={streaming}
@@ -27,7 +29,7 @@ export async function exerciseComposerSendMenu(): Promise<void> {
         }}
       />
     </QueryClientProvider>,
-  )
+  ))
   const until = async (check: () => boolean) => {
     const deadline = Date.now() + 3000
     while (!check()) {
@@ -117,6 +119,57 @@ export async function exerciseComposerSendMenu(): Promise<void> {
         throw new Error(`${metaKey ? 'Command-Enter' : 'Enter'} called ${calls.join()}, not ${expected}`)
       }
       calls.length = 0
+    }
+
+    const finishAndSend = () => element.querySelector<HTMLButtonElement>('button[aria-label="Finish and send"]')
+    const dictate = async () => {
+      const start = () => element.querySelector<HTMLButtonElement>('button[aria-label="Dictate"]')!
+      await until(() => !start().disabled)
+      start().click()
+      window.smoke.dictation({ type: 'status', phase: 'recording' })
+      await until(() => finishAndSend()?.disabled === false)
+    }
+    const transcribe = async (text: string, expected: string) => {
+      await until(() => finishAndSend()?.disabled === true)
+      window.smoke.dictation({ type: 'complete', text })
+      await until(() => calls.length > 0 && textarea().value === '')
+      if (calls.join() !== `${expected}:${text}`) {
+        throw new Error(`Dictated "${text}" called ${calls.join()}, not ${expected}`)
+      }
+      calls.length = 0
+      await until(() => !finishAndSend())
+    }
+
+    await until(() => !row('Queue'))
+    await dictate()
+    pointer('pointerover', finishAndSend()!, document.body)
+    await until(() => Boolean(row('Queue')))
+    if (row('Queue')!.querySelector('kbd')) {
+      throw new Error('The dictation send menu showed keys that only finish dictating')
+    }
+    row('Queue')!.click()
+    await transcribe('Spoken from the menu', 'queue')
+
+    // A queued transcript that arrives after the turn has ended is sent.
+    for (const [metaKey, running, expected] of [[true, true, 'queue'], [false, true, 'send'], [true, false, 'send']] as const) {
+      await dictate()
+      if (metaKey) {
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Meta', metaKey: true }))
+        await until(() => Boolean(finishAndSend()!.querySelector('.lucide-list-end')))
+      }
+      finishAndSend()!.click()
+      window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Meta' }))
+      render(running)
+      await transcribe(`Spoken with${metaKey ? '' : 'out'} Command, turn ${running ? 'running' : 'over'}`, expected)
+      render(true)
+    }
+
+    render(false)
+    await dictate()
+    pointer('pointerover', finishAndSend()!, document.body)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    if (row('Queue')) {
+      throw new Error('An idle composer offered Queue while dictating')
     }
   } finally {
     root.unmount()
