@@ -2,12 +2,13 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { StrictMode, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { FileReaderLinkProvider, MessageMarkdown } from '@/components/session/MessageMarkdown'
-import { apiBaseUrl, setApiBaseUrl } from '@/lib/api/client'
+import { apiBaseUrl, cachedApiAuthToken, get, setApiAuthToken, setApiBaseUrl } from '@/lib/api/client'
+import { sessionFileGrantQuery } from '@/lib/api/sessions'
 import { FileReaderPanel } from '@/components/session/FileReaderPanel'
 import type { FileReference } from '@shared/fileReader'
 import { LOCAL_BACKEND_URL } from '@shared/localBackend'
 
-export async function exerciseImages() {
+export async function exerciseImages(authenticated: boolean) {
   const remoteURL = new URL('/remote-chart.svg', location.origin)
   remoteURL.hostname = 'localhost'
   const host = document.createElement('div')
@@ -16,16 +17,19 @@ export async function exerciseImages() {
   const root = createRoot(host)
   const client = new QueryClient()
   const previousBackend = apiBaseUrl()
+  const previousLocalToken = cachedApiAuthToken(LOCAL_BACKEND_URL)
   setApiBaseUrl(LOCAL_BACKEND_URL)
+  if (authenticated) setApiAuthToken(LOCAL_BACKEND_URL, 'image-smoke-key')
+  const sessionId = authenticated ? (await get<{ id: string }>('/v1/sessions/tabs')).id : 'tabs'
   function View({ count, suffix }: { count: number; suffix: string }) {
     const [file, setFile] = useState<FileReference | null>(null)
-    return <FileReaderLinkProvider sessionId="tabs" onOpen={setFile}>
+    return <FileReaderLinkProvider sessionId={sessionId} onOpen={setFile}>
       <MessageMarkdown text={`![Remote chart](${remoteURL.href})\n\n[Remote page](${remoteURL.origin}/)\n\n[PNG file](icon-1024.png)\n\n[SVG file](cache-chart.svg)\n\n[Generated image](generated.png)`} />
       {Array.from({ length: count }, (_, index) => (
         <MessageMarkdown key={index} text={`![Chart](cache-chart.svg)${suffix}`} />
       ))}
       {file ? <div className="absolute inset-y-0 right-0 w-[55%] bg-bg" data-image-reader>
-        <FileReaderPanel sessionId="tabs" fileRef={file} visible onOpenFile={setFile} onClose={() => setFile(null)} />
+        <FileReaderPanel sessionId={sessionId} fileRef={file} visible onOpenFile={setFile} onClose={() => setFile(null)} />
       </div> : null}
     </FileReaderLinkProvider>
   }
@@ -106,10 +110,23 @@ export async function exerciseImages() {
     await until(() => host.querySelector<HTMLImageElement>('[data-image-reader] img')?.naturalWidth === 1024)
     host.querySelectorAll<HTMLButtonElement>('button[aria-label="Expand image: Chart"]')[1].click()
     await until(() => document.querySelector<HTMLImageElement>('[role="dialog"] img')?.naturalWidth === 24)
+    if (authenticated) {
+      const query = sessionFileGrantQuery(sessionId, 'cache-chart.svg')
+      const original = client.getQueryData(query.queryKey)
+      if (!original || !new URL(original).searchParams.get('grant')) throw new Error('Inline image is missing its file grant')
+      const rejected = new URL(original)
+      rejected.searchParams.set('grant', 'expired-test-grant')
+      client.setQueryData(query.queryKey, rejected.href, { updatedAt: Date.now() - 300_000 })
+      await until(() => {
+        const refreshed = client.getQueryData(query.queryKey)
+        return Boolean(refreshed && refreshed !== rejected.href && images()[1]?.naturalWidth === 24)
+      })
+    }
   } finally {
     root.unmount()
     client.clear()
     host.remove()
+    if (authenticated) setApiAuthToken(LOCAL_BACKEND_URL, previousLocalToken)
     setApiBaseUrl(previousBackend)
   }
 }

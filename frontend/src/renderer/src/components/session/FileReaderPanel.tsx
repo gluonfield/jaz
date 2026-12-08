@@ -250,7 +250,7 @@ function FileTextView({
 }
 
 function SessionImageFileView({ sessionId, path, cloudRunId }: { sessionId: string; path: string; cloudRunId?: string }) {
-  const { url, error, refetch } = useSessionFileRawUrl(sessionId, path, cloudRunId)
+  const { url, error, refetch, renewExpired } = useSessionFileRawUrl(sessionId, path, cloudRunId)
   const name = path.split(/[\\/]/).at(-1) ?? 'Image'
   const [failedSource, setFailedSource] = useState('')
   return error || failedSource === url ? <div className="flex items-center gap-2 px-3 py-4 text-[12px]">
@@ -261,7 +261,9 @@ function SessionImageFileView({ sessionId, path, cloudRunId }: { sessionId: stri
     }}>Retry</Button>
   </div> : (
     <div className="flex h-full items-center justify-center p-4">
-      <img src={url} alt={name} referrerPolicy="no-referrer" onError={() => setFailedSource(url ?? '')}
+      <img src={url} alt={name} referrerPolicy="no-referrer" onError={() => {
+        if (!renewExpired()) setFailedSource(url ?? '')
+      }}
         className="max-h-full max-w-full object-contain outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10" />
     </div>
   )

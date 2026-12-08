@@ -310,6 +310,14 @@ func (s *Server) handleListSkills(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"skills": catalog.Skills})
 }
 
+func (s *Server) loadLocalSession(ref string) (storage.Session, error) {
+	session, err := s.Store.LoadSession(ref)
+	if err == nil && (s.activeWorkspaceID() != storage.LocalWorkspaceID || storage.NormalizeWorkspaceID(session.WorkspaceID) != storage.LocalWorkspaceID) {
+		err = storage.ErrSessionNotFound
+	}
+	return session, err
+}
+
 func (s *Server) handleGetSession(w http.ResponseWriter, r *http.Request) {
 	rest := strings.TrimPrefix(r.URL.Path, "/v1/sessions/")
 	sessionRef, action, hasAction := strings.Cut(rest, "/")
@@ -317,10 +325,7 @@ func (s *Server) handleGetSession(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, fmt.Errorf("not found"))
 		return
 	}
-	session, err := s.Store.LoadSession(sessionRef)
-	if err == nil && (s.activeWorkspaceID() != storage.LocalWorkspaceID || storage.NormalizeWorkspaceID(session.WorkspaceID) != storage.LocalWorkspaceID) {
-		err = storage.ErrSessionNotFound
-	}
+	session, err := s.loadLocalSession(sessionRef)
 	if err != nil {
 		if s.Cloud != nil {
 			cloudSession, found, cloudErr := s.Cloud.GetSession(r.Context(), sessionRef)

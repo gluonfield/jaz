@@ -265,8 +265,9 @@ function MarkdownSessionImage({ sessionId, path, cloudRunId, alt, title }: {
   title?: string
 }) {
   const imageId = useId()
-  const { url } = useSessionFileRawUrl(sessionId, path, cloudRunId)
-  return <MarkdownImage alt={alt} title={title} src={url && withImageParam(url, imageId)} />
+  const { url, pending, renewExpired } = useSessionFileRawUrl(sessionId, path, cloudRunId)
+  if (pending) return alt || null
+  return <MarkdownImage alt={alt} title={title} src={url && withImageParam(url, imageId)} renewExpired={renewExpired} />
 }
 
 function BaseMarkdown({

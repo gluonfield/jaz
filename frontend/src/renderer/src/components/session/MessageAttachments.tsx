@@ -1,7 +1,8 @@
-import { useLayoutEffect, useState } from 'react'
+import { useState } from 'react'
 import { File as FileIcon, Image as ImageIcon, LoaderCircle, X } from 'lucide-react'
 import { Modal } from '@/components/ui/Modal'
 import { sessionAttachmentUrl } from '@/lib/api/sessions'
+import { useObjectUrl } from '@/lib/hooks/useObjectUrl'
 
 const IMAGE_MIME_TYPES = new Set([
   'image/avif',
@@ -122,20 +123,6 @@ export function AttachmentStatusBadge({ attachment }: { attachment: MessageAttac
       {status}
     </span>
   )
-}
-
-function useObjectUrl(file?: File): string {
-  const [url, setUrl] = useState('')
-  useLayoutEffect(() => {
-    if (!file) {
-      setUrl('')
-      return
-    }
-    const next = URL.createObjectURL(file)
-    setUrl(next)
-    return () => URL.revokeObjectURL(next)
-  }, [file])
-  return url
 }
 
 function ImageAttachmentModal({

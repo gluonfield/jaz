@@ -6,12 +6,11 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"mime"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
+	"syscall"
 	"unicode/utf8"
 
 	"github.com/gluonfield/jaz/backend/internal/filepathx"
@@ -34,6 +33,10 @@ type sessionFileResponse struct {
 }
 
 func (s *Server) handleSessionFile(w http.ResponseWriter, r *http.Request, session storage.Session) {
+	if id, ok := r.Context().Value(sessionFileGrantKey{}).(string); ok && id != session.ID {
+		writeAuthError(w, http.StatusUnauthorized, "unauthorized", fmt.Errorf("invalid session file grant"))
+		return
+	}
 	root, rel, err := resolveSessionFile(session, r.URL.Query().Get("path"))
 	if err != nil {
 		writeSessionFileError(w, err)
@@ -47,7 +50,7 @@ func (s *Server) handleSessionFile(w http.ResponseWriter, r *http.Request, sessi
 	}
 	defer file.Close()
 	if rawSessionFileRequested(r) {
-		serveSessionFileContent(w, r, file, info)
+		serveSessionFileContent(w, r, filepath.Base(rel), file, info)
 		return
 	}
 	data, err := io.ReadAll(io.LimitReader(file, sessionFileReadLimit+1))
@@ -81,10 +84,7 @@ func (s *Server) handleSessionFile(w http.ResponseWriter, r *http.Request, sessi
 // an edit made elsewhere in the meantime is refused instead of overwritten.
 // With If-None-Match: *, it creates the file instead, and its folder with it.
 func (s *Server) handleWriteSessionFile(w http.ResponseWriter, r *http.Request) {
-	session, err := s.Store.LoadSession(r.PathValue("session"))
-	if err == nil && (s.activeWorkspaceID() != storage.LocalWorkspaceID || storage.NormalizeWorkspaceID(session.WorkspaceID) != storage.LocalWorkspaceID) {
-		err = storage.ErrSessionNotFound
-	}
+	session, err := s.loadLocalSession(r.PathValue("session"))
 	if err != nil {
 		writeError(w, http.StatusNotFound, err)
 		return
@@ -166,60 +166,6 @@ func rawSessionFileRequested(r *http.Request) bool {
 	return raw == "1" || strings.EqualFold(raw, "true")
 }
 
-func rawSessionFileContentRequest(r *http.Request) bool {
-	rest, ok := strings.CutPrefix(r.URL.Path, "/v1/sessions/")
-	session, action, _ := strings.Cut(rest, "/")
-	return ok && session != "" && action == "file" && rawSessionFileRequested(r)
-}
-
-func sessionFileGrantScope(r *http.Request) string {
-	// Asset grants only accept relative paths. The leading slash keeps
-	// file grants and asset grants in separate scopes.
-	return "/file:" + r.URL.Query().Get("path")
-}
-
-func (s *Server) handleGrantSessionFile(w http.ResponseWriter, r *http.Request) {
-	sessionID := r.PathValue("session")
-	session, err := s.Store.LoadSession(sessionID)
-	if err != nil || session.ID != sessionID || s.activeWorkspaceID() != storage.LocalWorkspaceID || storage.NormalizeWorkspaceID(session.WorkspaceID) != storage.LocalWorkspaceID {
-		writeError(w, http.StatusNotFound, storage.ErrSessionNotFound)
-		return
-	}
-	token, expires, err := issueAssetGrant(s.assetGrantKey(), sessionID, sessionFileGrantScope(r), time.Now())
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, err)
-		return
-	}
-	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, http.StatusOK, ResourceTicket{Token: token, ExpiresAt: expires})
-}
-
-func serveSessionFileContent(w http.ResponseWriter, r *http.Request, file *os.File, info os.FileInfo) {
-	name := filepath.Base(file.Name())
-	contentType := assetContentType(name)
-	dispositionType := assetDispositionType(contentType)
-	mediaType, _, _ := mime.ParseMediaType(contentType)
-	switch mediaType {
-	case "image/bmp", "image/vnd.microsoft.icon", "image/x-icon":
-		dispositionType = "inline"
-	default:
-		if dispositionType == "attachment" && mediaType != "image/svg+xml" {
-			contentType = "application/octet-stream"
-		}
-	}
-	if r.URL.Query().Get("download") == "1" {
-		dispositionType = "attachment"
-	}
-	w.Header().Set("Content-Type", contentType)
-	w.Header().Set("Content-Disposition", mime.FormatMediaType(dispositionType, map[string]string{"filename": name}))
-	w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Referrer-Policy", "no-referrer")
-	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("ETag", fileETag(info))
-	http.ServeContent(w, r, name, info.ModTime(), file)
-}
-
 func resolveSessionFile(session storage.Session, raw string) (*os.Root, string, error) {
 	path, err := filepathx.FromUserInput(raw)
 	if err != nil {
@@ -266,7 +212,8 @@ func openSessionFile(root *os.Root, rel string, flags int) (*os.File, os.FileInf
 	if !info.Mode().IsRegular() {
 		return nil, nil, fmt.Errorf("path is not a regular file")
 	}
-	file, err := root.OpenFile(rel, flags, 0)
+	// A concurrent replacement with a FIFO must not block the open.
+	file, err := root.OpenFile(rel, flags|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return nil, nil, err
 	}

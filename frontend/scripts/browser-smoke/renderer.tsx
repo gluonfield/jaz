@@ -175,7 +175,7 @@ function Fixture() {
         progress('browser identity, annotations and canvas referrers')
         await exerciseAnnotations()
         await exerciseCanvas()
-        await exerciseImages()
+        await exerciseImages(false)
         await browser.call({ method: 'Jaz.open', params: { url: `${location.origin}/target` } })
         await exerciseBrowserIdentity(evaluate)
         window.smoke.result({ ok: true, checks: ['native Chromium identity for app resources, side-browser navigation, fetch, page, worker and client hints; no app referrer or page globals; annotation submission/cancellation without Jaz branding; external canvas links omit referrers'] })
@@ -268,7 +268,7 @@ function Fixture() {
       }
       if (!suite || suite === 'images') {
         progress('inline images after a file overwrite')
-        await exerciseImages()
+        await exerciseImages(suite === 'images')
         if (suite === 'images') {
           window.smoke.result({ ok: true, checks: ['PNG and SVG links open fitted side-tab previews; Download file keeps the PNG filename and bytes; native folder access is unavailable without a local desktop connection; inline and expanded images retain current contents and stable streaming URLs'] })
           return

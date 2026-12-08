@@ -44,9 +44,9 @@ var assetExtensionTypes = map[string]string{
 	".pdf":     "application/pdf",
 }
 
-type assetGrantClaims struct {
+type fileGrantClaims struct {
 	SessionID string `json:"sid"`
-	RelPath   string `json:"rel"`
+	Path      string `json:"rel"`
 	ExpiresAt int64  `json:"exp"`
 	Version   int    `json:"ver"`
 }
@@ -73,14 +73,14 @@ func (s *Server) assetGrantKey() []byte {
 	return s.assetKey
 }
 
-func issueAssetGrant(key []byte, sessionID, relPath string, now time.Time) (string, time.Time, error) {
+func issueFileGrant(key []byte, purpose, sessionID, path string, now time.Time) (string, time.Time, error) {
 	if len(key) == 0 {
 		return "", time.Time{}, fmt.Errorf("asset grant signing key is unavailable")
 	}
 	expires := now.UTC().Add(assetGrantTTL).Truncate(time.Second)
-	raw, err := json.Marshal(assetGrantClaims{
+	raw, err := json.Marshal(fileGrantClaims{
 		SessionID: sessionID,
-		RelPath:   relPath,
+		Path:      path,
 		ExpiresAt: expires.Unix(),
 		Version:   assetGrantVersion,
 	})
@@ -88,46 +88,46 @@ func issueAssetGrant(key []byte, sessionID, relPath string, now time.Time) (stri
 		return "", time.Time{}, err
 	}
 	payload := base64.RawURLEncoding.EncodeToString(raw)
-	sig := signAssetGrant(key, payload)
+	sig := signFileGrant(key, purpose, payload)
 	return assetGrantPrefix + payload + "." + sig, expires, nil
 }
 
-func parseAssetGrant(key []byte, token string, now time.Time) (assetGrantClaims, bool) {
+func parseFileGrant(key []byte, purpose, token string, now time.Time) (fileGrantClaims, bool) {
 	if len(key) == 0 {
-		return assetGrantClaims{}, false
+		return fileGrantClaims{}, false
 	}
 	rest, ok := strings.CutPrefix(strings.TrimSpace(token), assetGrantPrefix)
 	if !ok {
-		return assetGrantClaims{}, false
+		return fileGrantClaims{}, false
 	}
 	payload, sig, ok := strings.Cut(rest, ".")
 	if !ok || payload == "" || sig == "" {
-		return assetGrantClaims{}, false
+		return fileGrantClaims{}, false
 	}
-	expected := signAssetGrant(key, payload)
+	expected := signFileGrant(key, purpose, payload)
 	if subtle.ConstantTimeCompare([]byte(sig), []byte(expected)) != 1 {
-		return assetGrantClaims{}, false
+		return fileGrantClaims{}, false
 	}
 	raw, err := base64.RawURLEncoding.DecodeString(payload)
 	if err != nil {
-		return assetGrantClaims{}, false
+		return fileGrantClaims{}, false
 	}
-	var claims assetGrantClaims
+	var claims fileGrantClaims
 	if err := json.Unmarshal(raw, &claims); err != nil {
-		return assetGrantClaims{}, false
+		return fileGrantClaims{}, false
 	}
-	if claims.Version != assetGrantVersion || claims.SessionID == "" || claims.RelPath == "" {
-		return assetGrantClaims{}, false
+	if claims.Version != assetGrantVersion || claims.SessionID == "" || claims.Path == "" {
+		return fileGrantClaims{}, false
 	}
 	if !now.UTC().Before(time.Unix(claims.ExpiresAt, 0).UTC()) {
-		return assetGrantClaims{}, false
+		return fileGrantClaims{}, false
 	}
 	return claims, true
 }
 
-func signAssetGrant(key []byte, payload string) string {
+func signFileGrant(key []byte, purpose, payload string) string {
 	mac := hmac.New(sha256.New, key)
-	_, _ = mac.Write([]byte(assetGrantPurpose))
+	_, _ = mac.Write([]byte(purpose))
 	_, _ = mac.Write([]byte(payload))
 	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
 }
@@ -245,11 +245,7 @@ func assetContentType(rel string) string {
 	return "application/octet-stream"
 }
 
-func assetDispositionType(contentType string) string {
-	mediaType, _, err := mime.ParseMediaType(contentType)
-	if err != nil {
-		return "attachment"
-	}
+func inlineAssetMediaType(mediaType string) bool {
 	switch {
 	case mediaType == "application/pdf",
 		mediaType == "image/png",
@@ -260,9 +256,9 @@ func assetDispositionType(contentType string) string {
 		strings.HasPrefix(mediaType, "model/"),
 		strings.HasPrefix(mediaType, "audio/"),
 		strings.HasPrefix(mediaType, "video/"):
-		return "inline"
+		return true
 	default:
-		return "attachment"
+		return false
 	}
 }
 
@@ -294,7 +290,7 @@ func (s *Server) handleGrantSessionAsset(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	file.Close()
-	token, expiresAt, err := issueAssetGrant(s.assetGrantKey(), session.ID, rel, time.Now().UTC())
+	token, expiresAt, err := issueFileGrant(s.assetGrantKey(), assetGrantPurpose, session.ID, rel, time.Now())
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return
@@ -330,8 +326,8 @@ func (s *Server) handleGrantedSessionAsset(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	grant := strings.TrimSpace(r.URL.Query().Get("grant"))
-	claims, ok := parseAssetGrant(s.assetGrantKey(), grant, time.Now().UTC())
-	if !ok || claims.RelPath != rel {
+	claims, ok := parseFileGrant(s.assetGrantKey(), assetGrantPurpose, grant, time.Now())
+	if !ok || claims.Path != rel {
 		writeAuthError(w, http.StatusUnauthorized, "unauthorized", fmt.Errorf("invalid or expired asset grant"))
 		return
 	}
@@ -350,14 +346,12 @@ func (s *Server) handleGrantedSessionAsset(w http.ResponseWriter, r *http.Reques
 	}
 	defer file.Close()
 	contentType := assetContentType(rel)
-	w.Header().Set("Content-Type", contentType)
-	if disposition := mime.FormatMediaType(assetDispositionType(contentType), map[string]string{"filename": filepath.Base(rel)}); disposition != "" {
-		w.Header().Set("Content-Disposition", disposition)
+	mediaType, _, _ := mime.ParseMediaType(contentType)
+	disposition := "attachment"
+	if inlineAssetMediaType(mediaType) {
+		disposition = "inline"
 	}
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
-	w.Header().Set("ETag", fileETag(info))
-	http.ServeContent(w, r, filepath.Base(rel), info.ModTime(), file)
+	serveSandboxedFile(w, r, filepath.Base(rel), file, info, contentType, disposition)
 }
 
 func (s *Server) handleSessionAssetUnauthorized(w http.ResponseWriter, _ *http.Request) {

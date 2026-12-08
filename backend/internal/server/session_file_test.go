@@ -21,6 +21,7 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/filepathx"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	jsonstore "github.com/gluonfield/jaz/backend/internal/storage/json"
+	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
 )
 
 func TestSessionFileRead(t *testing.T) {
@@ -356,19 +357,19 @@ func TestSessionFileConfinement(t *testing.T) {
 
 func TestRawSessionFileGrant(t *testing.T) {
 	dir := t.TempDir()
-	store, err := jsonstore.New(t.TempDir())
+	store, err := sqlitestore.New(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	var ids []string
-	for _, slug := range []string{"first", "second"} {
-		session, err := store.CreateSession(storage.CreateSession{
-			Slug: slug, RuntimeRef: &storage.RuntimeRef{Type: storage.RuntimeACP, Cwd: dir},
-		})
-		if err != nil {
+	defer store.Close()
+	ids := []string{"first-file-session", "second-file-session"}
+	for _, id := range ids {
+		if err := store.SaveSession(storage.Session{
+			ID: id, Slug: id + "-slug", WorkspaceID: storage.LocalWorkspaceID,
+			RuntimeRef: &storage.RuntimeRef{Type: storage.RuntimeACP, Cwd: dir},
+		}); err != nil {
 			t.Fatal(err)
 		}
-		ids = append(ids, session.ID)
 	}
 	for _, path := range []string{"note.txt", "other.txt"} {
 		if err := os.WriteFile(filepath.Join(dir, path), []byte("hello"), 0o600); err != nil {
@@ -404,6 +405,19 @@ func TestRawSessionFileGrant(t *testing.T) {
 	if err := json.Unmarshal(granted.Body.Bytes(), &grant); err != nil || granted.Code != http.StatusOK || grant.Token == "" {
 		t.Fatalf("mint = %d %s, %v", granted.Code, granted.Body.String(), err)
 	}
+	asset := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, first+"/assets/grant", strings.NewReader(`{"path":"note.txt"}`))
+	req.Header.Set("Authorization", "Bearer file-key")
+	handler.ServeHTTP(asset, req)
+	var grantedAsset assetGrantResponse
+	if err := json.Unmarshal(asset.Body.Bytes(), &grantedAsset); err != nil || asset.Code != http.StatusOK {
+		t.Fatalf("asset mint = %d %s, %v", asset.Code, asset.Body.String(), err)
+	}
+	assetURL, err := url.Parse(grantedAsset.URL)
+	if err != nil || assetURL.Query().Get("grant") == "" {
+		t.Fatalf("asset grant URL is invalid: %v", err)
+	}
+	assetGrant := "&grant=" + url.QueryEscape(assetURL.Query().Get("grant"))
 	query := "&grant=" + url.QueryEscape(grant.Token)
 	for _, tc := range []struct {
 		method string
@@ -413,6 +427,7 @@ func TestRawSessionFileGrant(t *testing.T) {
 		{http.MethodGet, first + "/file?path=note.txt&raw=1" + query, http.StatusOK},
 		{http.MethodHead, first + "/file?path=note.txt&raw=1" + query, http.StatusOK},
 		{http.MethodGet, first + "/file?path=note.txt&raw=1" + ambient, http.StatusUnauthorized},
+		{http.MethodGet, first + "/file?path=note.txt&raw=1" + assetGrant, http.StatusUnauthorized},
 		{http.MethodGet, first + "/file?path=other.txt&raw=1" + query, http.StatusUnauthorized},
 		{http.MethodGet, second + "/file?path=note.txt&raw=1" + query, http.StatusUnauthorized},
 		{http.MethodGet, first + "/assets/note.txt?" + strings.TrimPrefix(query, "&"), http.StatusUnauthorized},
@@ -422,6 +437,24 @@ func TestRawSessionFileGrant(t *testing.T) {
 		if res := do(tc.method, tc.url, ""); res.Code != tc.status {
 			t.Errorf("%s %s = %d, want %d; %s", tc.method, tc.url, res.Code, tc.status, res.Body.String())
 		}
+	}
+	if err := store.DeleteThread(ids[0]); err != nil {
+		t.Fatal(err)
+	}
+	session, err := store.LoadSession(ids[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	session.Slug = ids[0]
+	if err := store.SaveSession(session); err != nil {
+		t.Fatal(err)
+	}
+	raw := first + "/file?path=note.txt&raw=1"
+	if res := do(http.MethodGet, raw, "file-key"); res.Code != http.StatusOK {
+		t.Fatalf("bearer request via reassigned slug = %d %s", res.Code, res.Body.String())
+	}
+	if res := do(http.MethodGet, raw+query, ""); res.Code != http.StatusUnauthorized {
+		t.Fatalf("deleted session's grant accepted for replacement session: %d", res.Code)
 	}
 }
 
@@ -458,4 +491,20 @@ func TestFileRevealProof(t *testing.T) {
 			t.Errorf("proof %s = %d %q, want %d", tc.id, res.Code, res.Body.String(), tc.status)
 		}
 	}
+	t.Run("symlinked probe directory", func(t *testing.T) {
+		const alias = "abcdef0123456789abcdef0123456789"
+		if err := os.Symlink(filepath.Base(dir), filepath.Join(temp, "jaz-file-access-"+alias)); err != nil {
+			if os.IsPermission(err) || runtime.GOOS == "windows" {
+				t.Skipf("cannot create symlinks: %v", err)
+			}
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest(http.MethodGet, route+alias, nil)
+		req.Header.Set("Authorization", "Bearer file-key")
+		res := httptest.NewRecorder()
+		handler.ServeHTTP(res, req)
+		if res.Code != http.StatusNotFound {
+			t.Fatalf("symlinked probe = %d %q", res.Code, res.Body.String())
+		}
+	})
 }

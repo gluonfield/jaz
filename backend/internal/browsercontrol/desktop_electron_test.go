@@ -66,7 +66,13 @@ func TestDesktopElectron(t *testing.T) {
 	if _, err := store.CreateSession(storage.CreateSession{Slug: "tabs", RuntimeRef: &storage.RuntimeRef{Type: storage.RuntimeACP, Cwd: os.Getenv("JAZ_BROWSER_SMOKE_DIR")}}); err != nil {
 		t.Fatal(err)
 	}
-	mux.Handle("GET /v1/sessions/{session}/file", (&serverapi.Server{Store: store}).Handler())
+	var fileKey string
+	if os.Getenv("JAZ_BROWSER_SMOKE_SUITE") == "images" {
+		fileKey = "image-smoke-key"
+	}
+	files := (&serverapi.Server{Store: store, AuthKey: fileKey}).Handler()
+	mux.Handle("GET /v1/sessions/{session}/file", files)
+	mux.Handle("POST /v1/sessions/{session}/file/grant", files)
 	mux.HandleFunc("GET /v1/sessions/{session}", func(w http.ResponseWriter, r *http.Request) {
 		session, err := store.LoadSession(r.PathValue("session"))
 		if err != nil {

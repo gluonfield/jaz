@@ -23,20 +23,34 @@ func handleFileRevealProof(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer temp.Close()
-	root, err := temp.OpenRoot("jaz-file-access-" + probe)
+	name := "jaz-file-access-" + probe
+	dir, err := temp.Lstat(name)
+	if err != nil || !dir.IsDir() {
+		http.NotFound(w, r)
+		return
+	}
+	root, err := temp.OpenRoot(name)
 	if err != nil {
 		http.NotFound(w, r)
 		return
 	}
 	defer root.Close()
+	if opened, err := root.Stat("."); err != nil || !os.SameFile(dir, opened) {
+		http.NotFound(w, r)
+		return
+	}
+	var secret [32]byte
 	file, info, err := openSessionFile(root, "probe", os.O_RDONLY)
 	if err != nil {
 		http.NotFound(w, r)
 		return
 	}
 	defer file.Close()
-	var secret [32]byte
-	if _, err := io.ReadFull(file, secret[:]); info.Size() != int64(len(secret)) || err != nil {
+	if info.Size() != int64(len(secret)) {
+		http.NotFound(w, r)
+		return
+	}
+	if _, err := io.ReadFull(file, secret[:]); err != nil {
 		http.NotFound(w, r)
 		return
 	}

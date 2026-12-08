@@ -16,6 +16,8 @@ import {
   apiBaseUrl,
   apiEmbeddedGetUrl,
   apiFetch,
+  apiRequestRevision,
+  apiWorkspaceSignal,
   apiUrl,
   cachedApiAuthToken,
   del,
@@ -245,9 +247,18 @@ export async function sessionFileBytes(
   if (runId) {
     return cloudRunFileBytes(runId, path, signal)
   }
+  return (await localSessionFileResponse(sessionId, path, signal)).arrayBuffer()
+}
+
+async function localSessionFileResponse(sessionId: string, path: string, signal?: AbortSignal): Promise<Response> {
   const response = await apiFetch(sessionFilePath(sessionId, path), { signal })
   if (!response.ok) await readAPIResponse(response)
-  return response.arrayBuffer()
+  return response
+}
+
+export async function localSessionPDFBlob(sessionId: string, path: string, signal?: AbortSignal): Promise<Blob> {
+  const blob = await (await localSessionFileResponse(sessionId, path, signal)).blob()
+  return blob.slice(0, blob.size, 'application/pdf')
 }
 
 export function sessionFileRawUrl(sessionId: string, path: string, cloudRunId?: string): string {
@@ -255,20 +266,24 @@ export function sessionFileRawUrl(sessionId: string, path: string, cloudRunId?: 
   if (runId) {
     return cloudRunFileUrl(runId, path)
   }
+  if (!secureBackendConnection(apiBaseUrl())) throw new Error('Remote connections require HTTPS')
   return backendTransportUrl(apiUrl(sessionFilePath(sessionId, path)))
 }
 
-async function grantSessionFileUrl(sessionId: string, path: string, signal?: AbortSignal): Promise<string> {
+async function grantSessionFileUrl(sessionId: string, path: string, signal?: AbortSignal) {
   const url = sessionFileRawUrl(sessionId, path)
   const params = new URLSearchParams({ path })
   const endpoint = `/v1/sessions/${encodeURIComponent(sessionId)}/file/grant?${params}`
-  const { token } = await post<{ token: string }>(endpoint, undefined, signal)
+  const lifetime = apiWorkspaceSignal(signal)
+  const { token } = await post<{ token: string }>(endpoint, undefined, lifetime)
+  lifetime.throwIfAborted()
+  if (!token) throw new Error('Backend returned an invalid file grant')
   return url + '&grant=' + encodeURIComponent(token)
 }
 
 export function sessionFileGrantQuery(sessionId: string, path: string, cloudRunId?: string) {
   return queryOptions({
-    queryKey: ['session-file-grant', apiBaseUrl(), sessionId, path],
+    queryKey: ['session-file-grant', apiRequestRevision(), sessionId, path],
     queryFn: ({ signal }) => grantSessionFileUrl(sessionId, path, signal),
     enabled: Boolean(path && !effectiveCloudRunId(sessionId, cloudRunId) && cachedApiAuthToken()),
     staleTime: 4 * 60_000,

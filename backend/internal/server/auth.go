@@ -80,14 +80,6 @@ func (s *Server) withAuth(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
-		if (r.Method == http.MethodGet || r.Method == http.MethodHead) && rawSessionFileContentRequest(r) {
-			sessionRef := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/v1/sessions/"), "/file")
-			claims, ok := parseAssetGrant(s.assetGrantKey(), r.URL.Query().Get("grant"), time.Now())
-			if ok && claims.SessionID == sessionRef && claims.RelPath == sessionFileGrantScope(r) {
-				next.ServeHTTP(w, r)
-				return
-			}
-		}
 		if queryAuthAllowed(r) {
 			if ticket := r.URL.Query().Get("ticket"); ticket != "" {
 				if validResourceTicket(key, ticket, time.Now().UTC()) {
@@ -101,6 +93,10 @@ func (s *Server) withAuth(next http.Handler) http.Handler {
 		token := requestAuthKey(r)
 		if subtle.ConstantTimeCompare([]byte(token), []byte(key)) == 1 {
 			next.ServeHTTP(w, r)
+			return
+		}
+		if granted := s.authenticateSessionFileGrant(r); granted != nil {
+			next.ServeHTTP(w, granted)
 			return
 		}
 		writeAuthError(w, http.StatusUnauthorized, "unauthorized", fmt.Errorf("missing or invalid backend API key"))

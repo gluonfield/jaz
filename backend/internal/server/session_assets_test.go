@@ -267,7 +267,7 @@ func TestSessionAssetGrantAndRangeStreaming(t *testing.T) {
 		t.Fatalf("asset grant used as ?ticket= status = %d, want 401", grantAsResourceTicket.Code)
 	}
 
-	expiredToken, _, err := issueAssetGrant(srv.assetGrantKey(), sessionA.ID, "outputs/other.glb", time.Now().UTC().Add(-10*time.Minute))
+	expiredToken, _, err := issueFileGrant(srv.assetGrantKey(), assetGrantPurpose, sessionA.ID, "outputs/other.glb", time.Now().Add(-10*time.Minute))
 	if err != nil {
 		t.Fatal(err)
 	}

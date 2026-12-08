@@ -4,10 +4,13 @@ import { Modal } from '@/components/ui/Modal'
 
 export const MarkdownImageLinkContext = createContext(false)
 
-export function MarkdownImage({ src, alt = '', title }: ComponentProps<'img'>) {
+export function MarkdownImage({ src, alt = '', title, renewExpired }: ComponentProps<'img'> & { renewExpired?: () => boolean }) {
   const linked = useContext(MarkdownImageLinkContext)
   const [failedSource, setFailedSource] = useState('')
   const [open, setOpen] = useState(false)
+  const failed = () => {
+    if (!renewExpired?.()) setFailedSource(src ?? '')
+  }
   if (!src || src === failedSource) {
     return (
       <span className="inline-flex max-w-full items-center gap-2 rounded-[8px] bg-surface-2 px-3 py-2 text-[12px] text-ink-3" title={title}>
@@ -24,7 +27,7 @@ export function MarkdownImage({ src, alt = '', title }: ComponentProps<'img'>) {
       loading="lazy"
       decoding="async"
       referrerPolicy="no-referrer"
-      onError={() => setFailedSource(src)}
+      onError={failed}
       className="block h-auto max-h-[32rem] max-w-full rounded-[8px] object-contain outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10"
     />
   )
@@ -48,6 +51,7 @@ export function MarkdownImage({ src, alt = '', title }: ComponentProps<'img'>) {
               src={src}
               alt={alt}
               referrerPolicy="no-referrer"
+              onError={failed}
               className="max-h-[calc(100dvh-7rem)] max-w-full rounded-[8px] object-contain"
             />
           </div>

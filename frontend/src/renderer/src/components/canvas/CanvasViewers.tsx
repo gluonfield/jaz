@@ -2,7 +2,9 @@ import { useQuery } from '@tanstack/react-query'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { buildArtifactDocument, buildComponentDocument } from '@/lib/artifacts'
 import type { CanvasFile } from '@/lib/api/canvas'
-import { effectiveCloudRunId, readSessionFile, sessionFileBytes } from '@/lib/api/sessions'
+import { apiRequestRevision } from '@/lib/api/client'
+import { effectiveCloudRunId, localSessionPDFBlob, readSessionFile } from '@/lib/api/sessions'
+import { useObjectUrl } from '@/lib/hooks/useObjectUrl'
 import { useSessionFileRawUrl } from '@/lib/hooks/useSessionFileRawUrl'
 import { keys } from '@/lib/query/keys'
 import { MessageMarkdown } from '@/components/session/MessageMarkdown'
@@ -15,47 +17,19 @@ const CadViewer = lazy(() => import('./CadViewer'))
 const DxfViewer = lazy(() => import('./DxfViewer'))
 
 export function FileViewer({ id, file, data }: { id: string; file: CanvasFile; data: unknown }) {
-  const { sessionId, cloudRunId, view, focused: focusedId } = useCanvas()
-  const focused = focusedId === id
+  const { view } = useCanvas()
   const kind = viewerFor(file.path)
-  const localPDF = kind === 'pdf' && !effectiveCloudRunId(sessionId, cloudRunId)
-  const inline = kind === 'image' || kind === 'cad' || kind === 'dxf' || (kind === 'pdf' && !localPDF)
-  const { url: base, error } = useSessionFileRawUrl(sessionId, file.version && inline ? file.path : '', cloudRunId)
-  const src = base && `${base}${base.includes('?') ? '&' : '?'}v=${encodeURIComponent(file.version ?? '')}`
   if (!file.version) {
     return <ViewerFrame id={id}><div className="canvas-viewer-empty">File missing</div></ViewerFrame>
-  }
-  if (inline && !src) {
-    return <ViewerFrame id={id}><div className="canvas-viewer-empty">{error?.message ?? 'Opening…'}</div></ViewerFrame>
   }
   switch (kind) {
     case 'component':
       return <ComponentFrame id={id} code={view.components[id]?.code} error={view.components[id]?.error} data={data} />
     case 'image':
-      return (
-        <ViewerFrame id={id}>
-          <img className="canvas-image" src={src} alt={fileName(file.path)} draggable={false} />
-        </ViewerFrame>
-      )
     case 'pdf':
-      if (localPDF) return <LocalPDFViewer id={id} sessionId={sessionId} file={file} focused={focused} />
-      return (
-        <ViewerFrame id={id} focusable paper>
-          <iframe className="canvas-frame" title={fileName(file.path)} src={`${src}#${focused ? 'view=FitH' : 'toolbar=0&view=FitH'}`} />
-        </ViewerFrame>
-      )
     case 'cad':
-      return (
-        <Suspense fallback={<ViewerFrame id={id} focusable><div className="canvas-viewer-empty">Opening…</div></ViewerFrame>}>
-          <CadViewer id={id} src={src!} kind={extension(file.path)} focused={focused} />
-        </Suspense>
-      )
     case 'dxf':
-      return (
-        <Suspense fallback={<ViewerFrame id={id} focusable paper><div className="canvas-viewer-empty">Opening…</div></ViewerFrame>}>
-          <DxfViewer id={id} src={src!} />
-        </Suspense>
-      )
+      return <BinaryFileViewer id={id} file={file} kind={kind} />
     case 'markdown':
     case 'csv':
     case 'html':
@@ -65,29 +39,53 @@ export function FileViewer({ id, file, data }: { id: string; file: CanvasFile; d
   }
 }
 
-function LocalPDFViewer({ id, sessionId, file, focused }: {
-  id: string
-  sessionId: string
-  file: CanvasFile
-  focused: boolean
-}) {
-  const [src, setSrc] = useState('')
+function BinaryFileViewer({ id, file, kind }: { id: string; file: CanvasFile; kind: 'image' | 'pdf' | 'cad' | 'dxf' }) {
+  const { sessionId, cloudRunId, focused: focusedId } = useCanvas()
+  const focused = focusedId === id
+  const localPDF = kind === 'pdf' && !effectiveCloudRunId(sessionId, cloudRunId)
+  const raw = useSessionFileRawUrl(sessionId, localPDF ? '' : file.path, cloudRunId)
+  // The native PDF viewer needs a PDF URL outside the raw response's sandbox.
   const pdf = useQuery({
-    queryKey: ['canvas-pdf', sessionId, file.path, file.version],
-    queryFn: ({ signal }) => sessionFileBytes(sessionId, file.path, signal),
+    queryKey: ['canvas-pdf', apiRequestRevision(), sessionId, file.path, file.version],
+    queryFn: ({ signal }) => localSessionPDFBlob(sessionId, file.path, signal),
+    enabled: localPDF,
   })
-  useEffect(() => {
-    if (!pdf.data) return
-    const url = URL.createObjectURL(new Blob([pdf.data], { type: 'application/pdf' }))
-    setSrc(url)
-    return () => URL.revokeObjectURL(url)
-  }, [pdf.data])
-  return (
-    <ViewerFrame id={id} focusable paper>
-      {src ? <iframe className="canvas-frame" title={fileName(file.path)} src={`${src}#${focused ? 'view=FitH' : 'toolbar=0&view=FitH'}`} />
-        : <div className="canvas-viewer-empty">{pdf.isError ? pdf.error.message : 'Opening…'}</div>}
-    </ViewerFrame>
-  )
+  const pdfUrl = useObjectUrl(localPDF ? pdf.data : undefined)
+  const src = localPDF ? pdfUrl : raw.url && `${raw.url}${raw.url.includes('?') ? '&' : '?'}v=${encodeURIComponent(file.version ?? '')}`
+  if (!src) {
+    const error = localPDF ? pdf.error : raw.error
+    return (
+      <ViewerFrame id={id} focusable={kind === 'pdf'} paper={kind === 'pdf'}>
+        <div className="canvas-viewer-empty">{error?.message ?? 'Opening…'}</div>
+      </ViewerFrame>
+    )
+  }
+  switch (kind) {
+    case 'image':
+      return (
+        <ViewerFrame id={id}>
+          <img className="canvas-image" src={src} alt={fileName(file.path)} draggable={false} onError={raw.renewExpired} />
+        </ViewerFrame>
+      )
+    case 'pdf':
+      return (
+        <ViewerFrame id={id} focusable paper>
+          <iframe className="canvas-frame" title={fileName(file.path)} src={`${src}#${focused ? 'view=FitH' : 'toolbar=0&view=FitH'}`} />
+        </ViewerFrame>
+      )
+    case 'cad':
+      return (
+        <Suspense fallback={<ViewerFrame id={id} focusable><div className="canvas-viewer-empty">Opening…</div></ViewerFrame>}>
+          <CadViewer id={id} src={src} kind={extension(file.path)} focused={focused} />
+        </Suspense>
+      )
+    case 'dxf':
+      return (
+        <Suspense fallback={<ViewerFrame id={id} focusable paper><div className="canvas-viewer-empty">Opening…</div></ViewerFrame>}>
+          <DxfViewer id={id} src={src} />
+        </Suspense>
+      )
+  }
 }
 
 function TextFileViewer({ id, file, data }: { id: string; file: CanvasFile; data: unknown }) {
