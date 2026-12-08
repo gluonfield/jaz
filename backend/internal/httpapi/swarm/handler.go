@@ -40,6 +40,7 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request, thread storage.Ses
 		httpapi.WriteError(w, http.StatusInternalServerError, errors.New("could not load swarm"))
 		return
 	}
+	w.Header().Set("Cache-Control", "private, no-store")
 	httpapi.WriteJSON(w, http.StatusOK, overview)
 }
 
@@ -57,6 +58,7 @@ func (h *Handler) Screenshot(w http.ResponseWriter, r *http.Request, thread stor
 	}
 	w.Header().Set("Content-Type", image.ContentType)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Cache-Control", "private, no-cache")
+	w.Header().Set("Content-Security-Policy", "sandbox; default-src 'none'")
+	w.Header().Set("Cache-Control", "private, no-store")
 	http.ServeContent(w, r, fmt.Sprintf("screenshot-%d-%d", seq, index), time.Time{}, bytes.NewReader(image.Data))
 }

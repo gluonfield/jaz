@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useEffectEvent } from 'react'
 import { isCloudApiSession } from '@/lib/api/client'
-import { SWARM_UPDATED, swarmQuery } from '@/lib/api/swarm'
+import { SWARM_UPDATED } from '@/lib/api/swarm'
 import { openSessionEvents } from '@/lib/api/sse'
 import type { SessionEvent, SessionMessages } from '@/lib/api/types'
 import { invalidateSessionTurnQueries } from '@/lib/query/invalidate'
@@ -95,7 +95,7 @@ export function useSessionEvents(
     }
     const stop = openSessionEvents(sessionId, readCursor(), (event: SessionEvent) => {
       if (event.type === SWARM_UPDATED) {
-        void queryClient.invalidateQueries({ queryKey: swarmQuery(sessionId).queryKey })
+        void queryClient.invalidateQueries({ queryKey: keys.sessionSwarm(sessionId) })
         return
       }
       if (event.seq && event.seq <= (historyReplayCursor(cachedHistory()) ?? 0)) return
@@ -156,7 +156,7 @@ export function useSessionEvents(
       disconnected = false
       if (!cloud || reconnected) void queryClient.invalidateQueries({ queryKey: keys.sessionQueue(sessionId) })
       if (localBot || reconnected) refreshHistory()
-      if (!cloud || reconnected) void queryClient.invalidateQueries({ queryKey: swarmQuery(sessionId).queryKey })
+      if (!cloud || reconnected) void queryClient.invalidateQueries({ queryKey: keys.sessionSwarm(sessionId) })
     }, () => historyReplayCursor(cachedHistory()) ?? 0)
     return () => {
       stopped = true

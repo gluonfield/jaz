@@ -1,9 +1,9 @@
-import { useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useEffect, useRef, useState } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { CircleCheck, Circle, ImageOff } from 'lucide-react'
-import type { MemberState, SwarmMessage, SwarmMember } from '@/lib/api/canonicalThreadTypes'
-import { fetchSwarm, swarmQuery, swarmScreenshotUrl } from '@/lib/api/swarm'
+import type { MemberState, SwarmMessage, SwarmMember, SwarmOverview } from '@/lib/api/canonicalThreadTypes'
+import { fetchSwarm, fetchSwarmScreenshot, swarmQuery } from '@/lib/api/swarm'
 import { swarmFeed } from '@/lib/swarmFeed'
 
 const badge: Record<MemberState, string> = {
@@ -41,42 +41,88 @@ function BoardStamp({ message }: { message: SwarmMessage }) {
 }
 
 function Screenshot({ threadId, seq, index, path }: { threadId: string; seq: number; index: number; path: string }) {
+  const target = useRef<HTMLDivElement>(null)
+  const [url, setUrl] = useState('')
   const [failed, setFailed] = useState(false)
   const name = path.split(/[\\/]/).at(-1) || path
-  const url = swarmScreenshotUrl(threadId, seq, index)
-  if (failed) return <div className="flex items-center gap-2 break-all py-1 text-xs text-ink-3"><ImageOff size={14} className="shrink-0" />{name} unavailable</div>
-  return <a href={url} target="_blank" rel="noreferrer" className="block rounded-md focus-visible:outline-2">
-    <img src={url} alt={name} loading="lazy" onError={() => setFailed(true)} className="max-h-40 w-full rounded-md bg-surface-2 object-contain" />
-  </a>
+
+  useEffect(() => {
+    if (!target.current) return
+    const controller = new AbortController()
+    let objectUrl = ''
+    function load() {
+      void fetchSwarmScreenshot(threadId, seq, index, controller.signal).then((data) => {
+        if (controller.signal.aborted) return
+        objectUrl = URL.createObjectURL(data)
+        setUrl(objectUrl)
+      }).catch(() => {
+        if (!controller.signal.aborted) setFailed(true)
+      })
+    }
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry?.isIntersecting) return
+      observer.disconnect()
+      load()
+    }, { rootMargin: '120px' })
+    observer.observe(target.current)
+    return () => {
+      observer.disconnect()
+      controller.abort()
+      if (objectUrl) URL.revokeObjectURL(objectUrl)
+    }
+  }, [threadId, seq, index])
+
+  return <div ref={target} className="min-h-8">
+    {failed
+      ? <div className="flex items-center gap-2 break-all py-1 text-xs text-ink-3"><ImageOff size={14} className="shrink-0" />{name} unavailable</div>
+      : url
+        ? <a href={url} target="_blank" rel="noreferrer" className="block rounded-md focus-visible:outline-2">
+            <img src={url} alt={name} onError={() => setFailed(true)} className="max-h-40 w-full rounded-md bg-surface-2 object-contain" />
+          </a>
+        : <span role="status" className="text-xs text-ink-3">Loading {name}…</span>}
+  </div>
 }
 
 export function SwarmOverviewPanel({ threadId, visible }: { threadId: string; visible: boolean }) {
-  const query = useQuery({ ...swarmQuery(threadId), enabled: visible })
-  const [older, setOlder] = useState<SwarmMessage[]>([])
-  const [loadingOlder, setLoadingOlder] = useState(false)
-  const [olderFailed, setOlderFailed] = useState(false)
-  const data = query.data
-  const { messages, before } = swarmFeed(data?.messages ?? [], older)
-  const screenshots = messages.filter((message) => message.screenshots?.length)
-
-  async function loadOlder() {
-    if (before === undefined) return
-    setLoadingOlder(true)
-    setOlderFailed(false)
-    try {
-      const previous = await fetchSwarm(threadId, undefined, before)
-      if (previous) setOlder(swarmFeed(previous.messages, messages).messages)
-    } catch {
-      setOlderFailed(true)
-    } finally {
-      setLoadingOlder(false)
-    }
-  }
-
-  if (!data) return <div className="px-4 py-3 text-sm text-ink-2" role="status">
+  const client = useQueryClient()
+  const options = swarmQuery(threadId)
+  const query = useQuery({ ...options, enabled: visible })
+  if (!query.data) return <div className="px-4 py-3 text-sm text-ink-2" role="status">
     {query.isError ? <button type="button" className={control} onClick={() => void query.refetch()}>Retry loading swarm</button>
       : query.isPending ? 'Loading swarm…' : 'This thread has no swarm.'}
   </div>
+
+  return <SwarmBoard threadId={threadId} data={query.data} onUnavailable={() => client.setQueryData(options.queryKey, null)} />
+}
+
+function SwarmBoard({ threadId, data, onUnavailable }: { threadId: string; data: SwarmOverview; onUnavailable: () => void }) {
+  const [older, setOlder] = useState<SwarmMessage[]>([])
+  const [loadingOlder, setLoadingOlder] = useState(false)
+  const [olderFailed, setOlderFailed] = useState(false)
+  const request = useRef<AbortController | null>(null)
+  const { messages, before } = swarmFeed(data.messages, older)
+  const screenshots = messages.filter((message) => message.screenshots?.length)
+
+  useEffect(() => () => request.current?.abort(), [])
+
+  async function loadOlder() {
+    if (before === undefined || request.current) return
+    const controller = new AbortController()
+    request.current = controller
+    setLoadingOlder(true)
+    setOlderFailed(false)
+    try {
+      const previous = await fetchSwarm(threadId, controller.signal, before)
+      if (controller.signal.aborted) return
+      if (previous) setOlder((prior) => swarmFeed(previous.messages, [...prior, ...data.messages]).messages)
+      else onUnavailable()
+    } catch {
+      if (!controller.signal.aborted) setOlderFailed(true)
+    } finally {
+      request.current = null
+      if (!controller.signal.aborted) setLoadingOlder(false)
+    }
+  }
 
   return <div className="scrollbar-quiet h-full overflow-auto px-4 pb-5 pt-2 text-ink">
     <header className="mb-4">
@@ -110,7 +156,7 @@ export function SwarmOverviewPanel({ threadId, visible }: { threadId: string; vi
       <ol className="space-y-3">
         {screenshots.map((message) => <li key={message.seq} className="space-y-1.5">
           <BoardStamp message={message} />
-          {message.screenshots?.map((path, index) => <Screenshot key={path} threadId={threadId} seq={message.seq} index={index} path={path} />)}
+          {message.screenshots?.map((path, index) => <Screenshot key={index} threadId={threadId} seq={message.seq} index={index} path={path} />)}
         </li>)}
       </ol>
     </section>}
