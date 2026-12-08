@@ -151,6 +151,12 @@ test('Cloud run file helpers normalize workspace paths, use ticket auth with cre
   expect(api.sessionFileRawUrl('thr_99', '/workspace/assets/chart.png', 'run_99')).toBe(
     'https://cloud.jaz.example/v1/runs/run_99/files/assets/chart.png?ticket=rt_signed_abc',
   )
+  const { resolveFileLink } = await import('@shared/fileReader')
+  const ref = resolveFileLink('file:///workspace/docs/Cost%20plan.xlsx#Sheet%202!B7:D9')
+  expect(ref.location).toEqual({ sheet: 'Sheet 2', range: 'B7:D9' })
+  expect(api.sessionFileRawUrl('thr_99', ref.path, 'run_99')).toBe(
+    'https://cloud.jaz.example/v1/runs/run_99/files/docs/Cost%20plan.xlsx?ticket=rt_signed_abc',
+  )
   expect(await api.sessionFileDownloadUrl('thr_99', '/workspace/docs/report.md', 'run_99')).toBe(
     'https://cloud.jaz.example/v1/runs/run_99/files/docs/report.md?download=1&ticket=rt_signed_abc',
   )

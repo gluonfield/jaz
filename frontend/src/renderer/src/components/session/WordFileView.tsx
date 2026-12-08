@@ -1,5 +1,5 @@
 import { defaultOptions, renderAsync, type Options } from 'docx-preview'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { fileTextRange } from '@/lib/fileTextLocation'
 import type { FileLocation } from '@shared/fileReader'
 
@@ -26,14 +26,15 @@ function wordNode(document: Document, value: Parameters<Options['h']>[0]): Node 
   return node
 }
 
-export default function WordFileView({ load, location, visible }: {
+export default function WordFileView({ load, location, visible, errorAction }: {
   load: (signal: AbortSignal) => Promise<ArrayBuffer>
   location?: FileLocation
   visible: boolean
+  errorAction: (error: Error) => ReactNode
 }) {
   const [document, setDocument] = useState<Document | null>(null)
   const [content, setContent] = useState<HTMLElement | null>(null)
-  const [failed, setFailed] = useState(false)
+  const [error, setError] = useState<Error | null>(null)
   const applied = useRef<{ content: HTMLElement; location?: FileLocation } | null>(null)
 
   useEffect(() => {
@@ -66,7 +67,7 @@ export default function WordFileView({ load, location, visible }: {
       observer = new ResizeObserver(fit)
       observer.observe(document.documentElement)
       setContent(wrapper)
-    })().catch(() => { if (!abort.signal.aborted) setFailed(true) })
+    })().catch((error: Error) => { if (!abort.signal.aborted) setError(error) })
     return () => {
       abort.abort()
       observer?.disconnect()
@@ -96,7 +97,10 @@ export default function WordFileView({ load, location, visible }: {
       srcDoc={frameSource}
       onLoad={(event) => setDocument(event.currentTarget.contentDocument)}
     />
-    {failed ? <p role="alert" className="px-3 py-4 text-[12px] text-danger">Couldn’t open this Word document.</p>
+    {error ? <div className="flex items-center gap-2 px-3 py-4 text-[12px]">
+      <p role="alert" className="text-danger">Couldn’t open this Word document.</p>
+      {errorAction(error)}
+    </div>
       : !content ? <p role="status" className="px-3 py-4 text-[12px] text-ink-3">Loading Word document…</p> : null}
   </div>
 }

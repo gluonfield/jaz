@@ -2,7 +2,6 @@ package server
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -50,10 +49,18 @@ func (s *Server) handleGrantSessionFile(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	path := r.URL.Query().Get("path")
-	if path == "" {
-		writeError(w, http.StatusBadRequest, fmt.Errorf("path is required"))
+	target, err := s.resolveSessionFileRead(session, path)
+	if err != nil {
+		writeSessionFileError(w, err)
 		return
 	}
+	defer target.root.Close()
+	file, _, err := target.openRead()
+	if err != nil {
+		writeSessionFileError(w, err)
+		return
+	}
+	file.Close()
 	token, expires, err := issueFileGrant(s.assetGrantKey(), sessionFileGrantPurpose, session.ID, path, time.Now())
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err)

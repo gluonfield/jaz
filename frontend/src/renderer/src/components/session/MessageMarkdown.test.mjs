@@ -302,15 +302,17 @@ test('chat and document Markdown retain file locations and reject unsafe schemes
     const html = renderToStaticMarkup(createElement(QueryClientProvider, { client },
       createElement(FileReaderLinkProvider, { sessionId: 'locations', documentPath: '/work/notes.md', onOpen: () => {} },
         createElement(component, {
-          text: '[BOQ, row 21](<tender/Commercial/BOQ.xlsx#Line level cost -DG!A21>) and [Code](<sample.ts:62>) and [Quote](<notes.md#text=some%20words>) and [Unsafe](javascript:alert%281%29).',
+          text: '[BOQ, row 21](<tender/Commercial/BOQ.xlsx#Line level cost -DG!A21>) and [Code](<sample.ts:62>) and [Quote](<notes.md#text=some%20words>) and [PDF](file:///work/Brief%20two.pdf#page=4) and [Unsafe](javascript:alert%281%29).',
         }),
       ),
     ))
-    expect(html.match(/role="link"/g)).toHaveLength(3)
+    expect(html.match(/role="link"/g)).toHaveLength(4)
     expect(html).toContain('BOQ, row 21</span>')
     expect(html).toContain('Code</span>')
     expect(html).toContain('Quote</span>')
+    expect(html).toContain('PDF</span>')
     expect(html).not.toContain('href="javascript:')
+    expect(html).not.toContain('href="file:')
   }
 })
 
@@ -324,7 +326,7 @@ test('standalone Markdown paths and links render document cards with formatted c
     content: '# Manufacturing report\n\nA **short** answer.\n\n## Routes\n\n- Press\n- Laser\n\n| Route | Cost |\n| --- | --- |\n| Press | £1 |\n\n![Drawing](drawing.svg)',
   })
   for (const component of [MessageMarkdown, UserMessageMarkdown]) {
-    for (const text of [path, '[Report](</work/docs/My report.md>)', '[Report](<docs/My report.md>)', 'docs/My report.md', 'docs/My%20report.md']) {
+    for (const text of [path, '[Report](</work/docs/My report.md>)', '[Report](<docs/My report.md>)', '[Report](file:///work/docs/My%20report.md)', 'docs/My report.md', 'docs/My%20report.md']) {
       const html = renderToStaticMarkup(createElement(QueryClientProvider, { client },
         createElement(FileReaderLinkProvider, { sessionId: 'documents', documentPath: '/work/', onOpen: () => {} },
           createElement(component, { text }),

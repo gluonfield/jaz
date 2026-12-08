@@ -93,7 +93,7 @@ export function DocumentEditor({
     if (await canClose()) onClose()
   }
   const openLink = (view: EditorView, link: HTMLAnchorElement) => {
-    const target = markdownLinkTarget(link.getAttribute('href') ?? '', link.textContent, { sessionId, documentPath: file.path })
+    const target = markdownLinkTarget(link.dataset.fileHref ?? link.getAttribute('href') ?? '', link.textContent, { sessionId, documentPath: file.path })
     switch (target?.kind) {
       case 'canvas':
         return void navigate({ to: '/sessions/$sessionId', params: { sessionId: target.sessionId }, search: { page: target.page, item: target.item }, state: () => ({ canvasNavigation: crypto.randomUUID() }) })

@@ -458,6 +458,98 @@ func TestRawSessionFileGrant(t *testing.T) {
 	}
 }
 
+func TestSessionFileReadsThreadAttachmentsOutsideWorkingDirectories(t *testing.T) {
+	workspace := t.TempDir()
+	cwd := t.TempDir()
+	store, err := jsonstore.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	thread, err := store.CreateSession(storage.CreateSession{
+		Slug:       "project",
+		RuntimeRef: &storage.RuntimeRef{Type: storage.RuntimeACP, Cwd: cwd},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := store.CreateSession(storage.CreateSession{Slug: "other"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := &Server{Store: store, Workspace: workspace, AuthKey: "file-key"}
+	handler := server.Handler()
+	const body = "Attachment contents"
+	attachment, err := server.storeAttachment(thread.ID, "project brief.txt", "text/plain", strings.NewReader(body), 1024)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := func(method, id, action, path, grant string) *httptest.ResponseRecorder {
+		t.Helper()
+		params := url.Values{"path": {path}}
+		if grant != "" {
+			params.Set("raw", "1")
+			params.Set("grant", grant)
+		}
+		request := httptest.NewRequest(method, "/v1/sessions/"+id+action+"?"+params.Encode(), strings.NewReader("overwrite"))
+		if grant == "" {
+			request.Header.Set("Authorization", "Bearer file-key")
+		}
+		res := httptest.NewRecorder()
+		handler.ServeHTTP(res, request)
+		return res
+	}
+	path := filepathx.FileURI(attachment.ServerPath)
+	metadata := req(http.MethodGet, thread.ID, "/file", path, "")
+	var file sessionFileResponse
+	if err := json.Unmarshal(metadata.Body.Bytes(), &file); err != nil || metadata.Code != http.StatusOK ||
+		file.Path != attachment.ServerPath || file.Content != body || !file.ReadOnly || file.RelativePath != "" {
+		t.Fatalf("attachment preview = %d %+v, %v", metadata.Code, file, err)
+	}
+	minted := req(http.MethodPost, thread.ID, "/file/grant", path, "")
+	var grant ResourceTicket
+	if err := json.Unmarshal(minted.Body.Bytes(), &grant); err != nil || minted.Code != http.StatusOK || grant.Token == "" {
+		t.Fatalf("attachment grant = %d %s, %v", minted.Code, minted.Body.String(), err)
+	}
+	if raw := req(http.MethodGet, thread.ID, "/file", path, grant.Token); raw.Code != http.StatusOK || raw.Body.String() != body {
+		t.Fatalf("raw attachment = %d %s", raw.Code, raw.Body.String())
+	}
+	for _, tc := range []struct {
+		method, id, action, path, grant string
+		status                          int
+	}{
+		{http.MethodPut, thread.ID, "/file", path, "", http.StatusBadRequest},
+		{http.MethodGet, other.ID, "/file", path, "", http.StatusNotFound},
+		{http.MethodPost, other.ID, "/file/grant", path, "", http.StatusNotFound},
+		{http.MethodGet, other.ID, "/file", path, grant.Token, http.StatusUnauthorized},
+		{http.MethodGet, thread.ID, "/file", filepath.Join(filepath.Dir(attachment.ServerPath), attachment.ID+".json"), "", http.StatusNotFound},
+	} {
+		if res := req(tc.method, tc.id, tc.action, tc.path, tc.grant); res.Code != tc.status {
+			t.Errorf("%s %s = %d, want %d: %s", tc.method, tc.action, res.Code, tc.status, res.Body.String())
+		}
+	}
+	outside := filepath.Join(workspace, "private.txt")
+	if err := os.WriteFile(outside, []byte("outside"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if res := req(http.MethodPost, thread.ID, "/file/grant", outside, ""); res.Code != http.StatusBadRequest || !strings.Contains(res.Body.String(), "outside_session_roots") {
+		t.Fatalf("external grant = %d %s", res.Code, res.Body.String())
+	}
+	t.Run("symlink substituted after minting", func(t *testing.T) {
+		if err := os.Remove(attachment.ServerPath); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(outside, attachment.ServerPath); err != nil {
+			if os.IsPermission(err) || runtime.GOOS == "windows" {
+				t.Skipf("cannot create symlink: %v", err)
+			}
+			t.Fatal(err)
+		}
+		if res := req(http.MethodGet, thread.ID, "/file", path, grant.Token); res.Code != http.StatusNotFound {
+			t.Fatalf("attachment grant followed symlink = %d %s", res.Code, res.Body.String())
+		}
+	})
+}
+
 func TestFileRevealProof(t *testing.T) {
 	temp := t.TempDir()
 	for _, name := range []string{"TMPDIR", "TEMP", "TMP"} {

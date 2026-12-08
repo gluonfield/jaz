@@ -13,12 +13,7 @@ export function markdownDocumentTitle(content: string, path: string, label = '')
 }
 
 export function standaloneFileReference(text: string, documentPath?: string, linked = false) {
-  let value: string
-  try {
-    value = decodeURI(linked ? text : text.trim())
-  } catch {
-    return null
-  }
+  const value = linked ? text : text.trim()
   if (/[\r\n]/.test(value) || (!linked && !isAbsoluteFilePath(value) && /\s/.test(value.split(/[\\/]/)[0]))) return null
   return resolveFileLink(value, documentPath)
 }

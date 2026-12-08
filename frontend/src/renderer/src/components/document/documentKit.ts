@@ -1,10 +1,11 @@
-import { Extension, InputRule, Node, type Editor, type JSONContent, type MarkdownToken, type MarkdownTokenizer, type NodeViewRenderer } from '@tiptap/core'
+import { Extension, InputRule, Mark, Node, type Attributes, type Editor, type JSONContent, type MarkdownToken, type MarkdownTokenizer, type NodeViewRenderer } from '@tiptap/core'
 import { TaskItem, TaskList } from '@tiptap/extension-list'
 import { Table, TableKit, renderTableToMarkdown } from '@tiptap/extension-table'
 import { Placeholder } from '@tiptap/extensions'
 import { Plugin } from '@tiptap/pm/state'
 import { Markdown } from '@tiptap/markdown'
 import StarterKit from '@tiptap/starter-kit'
+import { resolveFileLink } from '@shared/fileReader'
 import { documentImages, type SaveImage } from './documentImages'
 
 const INLINE_MATH = String.raw`\\\([\s\S]+?\\\)|\$\$[^\n$]+\$\$`
@@ -110,8 +111,28 @@ const MarkdownTable = Table.extend({ renderMarkdown: (node, helpers) => renderTa
 const DocumentStarterKit = StarterKit.extend({
   addExtensions() {
     return this.parent!().map((extension) => {
-      if (extension.name !== 'link') return extension
+      if (!(extension instanceof Mark) || extension.name !== 'link') return extension
       return extension.extend({
+        addAttributes() {
+          const attributes: Attributes = this.parent!()
+          return {
+            ...attributes,
+            href: {
+              ...attributes.href,
+              parseHTML: (element) => {
+                const file = element.getAttribute('data-file-href')
+                return file && resolveFileLink(file) ? file : element.getAttribute('href')
+              },
+            },
+          }
+        },
+        renderHTML({ mark, HTMLAttributes }) {
+          const href: string = HTMLAttributes.href ?? ''
+          if (resolveFileLink(href)) {
+            return this.parent!({ mark, HTMLAttributes: { ...HTMLAttributes, href: '#', 'data-file-href': href } })
+          }
+          return this.parent!({ mark, HTMLAttributes })
+        },
         renderMarkdown(node, helpers, context) {
           const href: string = node.attrs?.href ?? ''
           if (/[\s()<>\\]/.test(href)) {
@@ -123,7 +144,16 @@ const DocumentStarterKit = StarterKit.extend({
       })
     })
   },
-}).configure({ underline: false, trailingNode: false, codeBlock: false, link: { openOnClick: false, HTMLAttributes: { class: 'chat-prose-link', target: null, rel: null } } })
+}).configure({
+  underline: false,
+  trailingNode: false,
+  codeBlock: false,
+  link: {
+    openOnClick: false,
+    protocols: ['file'],
+    HTMLAttributes: { class: 'chat-prose-link', target: null, rel: null },
+  },
+})
 
 // Text copied as Markdown arrives as what it says, not as its punctuation.
 const BLOCK_MARKDOWN = /^(?:#{1,6} |[-*+] |\d+\. |> |```|\|.+\|\s*$)/m

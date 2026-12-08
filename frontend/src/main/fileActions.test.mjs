@@ -19,6 +19,7 @@ if (process.env.JAZ_FILE_ACTIONS_TEST_CHILD === '1') {
   const revealed = []
   const requests = []
   let probe = 'local'
+  let fileStatus = 200
   let replaceConnection = false
   let redirects = 0
   const other = Bun.serve({ port: 0, fetch: () => {
@@ -38,6 +39,9 @@ if (process.env.JAZ_FILE_ACTIONS_TEST_CHILD === '1') {
       return new Response(createHash('sha256').update(secret).digest('hex'))
     }
     if (url.pathname !== '/v1/sessions/thread/file') return new Response(null, { status: 404 })
+    if (fileStatus !== 200) return Response.json({
+      code: fileStatus === 400 ? 'outside_session_roots' : 'not_found',
+    }, { status: fileStatus })
     return Response.json({ path: target })
   } })
   let active
@@ -57,6 +61,7 @@ if (process.env.JAZ_FILE_ACTIONS_TEST_CHILD === '1') {
   beforeEach(() => {
     active = { phase: 'connected', revision: 1, url: backend.url.origin, session: { token: 'device-token' } }
     probe = 'local'
+    fileStatus = 200
     replaceConnection = false
     revealed.length = 0
     requests.length = 0
@@ -78,10 +83,23 @@ if (process.env.JAZ_FILE_ACTIONS_TEST_CHILD === '1') {
 
   test('a loopback tunnel cannot reveal a coincidentally matching local path', async () => {
     probe = 'remote'
+    fileStatus = 400
     expect(await invoke('canReveal')).toBe(false)
     await expect(invoke('reveal')).rejects.toThrow('local server')
     expect(revealed).toEqual([])
     expect(readdirSync(directory)).toEqual(['report.md'])
+  })
+
+  test('reveals an external file only after the local backend confirms a root denial', async () => {
+    fileStatus = 400
+    await invoke('reveal', target)
+    expect(revealed).toEqual([target])
+    for (const path of ['report.md', directory, join(directory, 'missing.pdf'), '//remote/share/report.md']) {
+      await expect(invoke('reveal', path)).rejects.toThrow('could not be located on this machine')
+    }
+    fileStatus = 404
+    await expect(invoke('reveal', target)).rejects.toThrow('no longer available')
+    expect(revealed).toEqual([target])
   })
 
   test('fails closed after connection replacement or a third-party redirect', async () => {

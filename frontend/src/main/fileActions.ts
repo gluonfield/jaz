@@ -1,11 +1,11 @@
 import { createHash, randomBytes } from 'node:crypto'
-import { mkdir, rm, stat, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 import { ipcMain, shell } from 'electron'
 import type { createConnectionSession } from '@main/connectionSession'
 import { trustedWindow } from '@main/permissions'
-import { FILE_ACTIONS_CHANNEL, INSPECT_DROPPED_FILE_CHANNEL, type DroppedPath } from '@shared/fileActions'
+import { FILE_ACTIONS_CHANNEL, INSPECT_DROPPED_FILE_CHANNEL, isOutsideSessionRoots, type DroppedPath } from '@shared/fileActions'
 import { isPreviewProxyTargetHostname } from '@shared/preview'
 import type { SessionSnapshot } from '@shared/connectionSession'
 
@@ -53,11 +53,21 @@ export function installFileActions(connection: Pick<ReturnType<typeof createConn
     if (action !== 'reveal' || !available || !path) throw new Error('Open folder requires Jaz desktop connected to its local server')
     const params = new URLSearchParams({ path })
     const response = await read(active, `/v1/sessions/${encodeURIComponent(sessionId)}/file?${params}`)
-    if (!response.ok) throw new Error('The file is no longer available')
-    const file = await response.json() as { path: string }
-    if (!isAbsolute(file.path) || !(await stat(file.path)).isFile()) throw new Error('The file is not on this machine')
+    let filePath: string
+    if (response.ok) {
+      const file = await response.json() as { path: string }
+      filePath = file.path
+      if (!isAbsolute(filePath) || !(await stat(filePath)).isFile()) throw new Error('The file is not on this machine')
+    } else if (response.status === 400 && isOutsideSessionRoots(await response.json().catch(() => null))) {
+      if (!isAbsolute(path) || /^[/\\]{2}/.test(path) || !(await lstat(path).catch(() => null))?.isFile()) {
+        throw new Error('The file could not be located on this machine')
+      }
+      filePath = path
+    } else {
+      throw new Error('The file is no longer available')
+    }
     connection.authorize(event, document)
     if (connection.current().revision !== active.revision) throw new Error('Backend connection changed')
-    shell.showItemInFolder(file.path)
+    shell.showItemInFolder(filePath)
   })
 }

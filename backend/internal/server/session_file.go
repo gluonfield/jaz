@@ -19,6 +19,8 @@ import (
 
 const sessionFileReadLimit = 1024 * 1024
 
+var errOutsideSessionRoots = errors.New("path must stay inside the session working directories")
+
 // sessionFileWriteLimit caps a save from a file viewer app.
 const sessionFileWriteLimit = 10 * 1024 * 1024
 
@@ -30,6 +32,13 @@ type sessionFileResponse struct {
 	Binary       bool   `json:"binary,omitempty"`
 	Truncated    bool   `json:"truncated,omitempty"`
 	Version      string `json:"version"`
+	ReadOnly     bool   `json:"read_only,omitempty"`
+}
+
+type sessionFileTarget struct {
+	root     *os.Root
+	rel      string
+	readOnly bool
 }
 
 func (s *Server) handleSessionFile(w http.ResponseWriter, r *http.Request, session storage.Session) {
@@ -37,20 +46,20 @@ func (s *Server) handleSessionFile(w http.ResponseWriter, r *http.Request, sessi
 		writeAuthError(w, http.StatusUnauthorized, "unauthorized", fmt.Errorf("invalid session file grant"))
 		return
 	}
-	root, rel, err := resolveSessionFile(session, r.URL.Query().Get("path"))
+	target, err := s.resolveSessionFileRead(session, r.URL.Query().Get("path"))
 	if err != nil {
 		writeSessionFileError(w, err)
 		return
 	}
-	defer root.Close()
-	file, info, err := openSessionFile(root, rel, os.O_RDONLY)
+	defer target.root.Close()
+	file, info, err := target.openRead()
 	if err != nil {
 		writeSessionFileError(w, err)
 		return
 	}
 	defer file.Close()
 	if rawSessionFileRequested(r) {
-		serveSessionFileContent(w, r, filepath.Base(rel), file, info)
+		serveSessionFileContent(w, r, filepath.Base(target.rel), file, info)
 		return
 	}
 	data, err := io.ReadAll(io.LimitReader(file, sessionFileReadLimit+1))
@@ -64,14 +73,15 @@ func (s *Server) handleSessionFile(w http.ResponseWriter, r *http.Request, sessi
 	}
 	binary := bytes.Contains(data, []byte{0}) || !utf8.Valid(data)
 	resp := sessionFileResponse{
-		Path:      filepath.Join(root.Name(), rel),
+		Path:      filepath.Join(target.root.Name(), target.rel),
 		Size:      info.Size(),
 		Binary:    binary,
 		Truncated: truncated,
 		Version:   fileETag(info),
+		ReadOnly:  target.readOnly,
 	}
-	if root.Name() == filepath.Clean(optionalCwd(session)) {
-		resp.RelativePath = filepath.ToSlash(rel)
+	if !target.readOnly && target.root.Name() == filepath.Clean(optionalCwd(session)) {
+		resp.RelativePath = filepath.ToSlash(target.rel)
 	}
 	if !binary {
 		resp.Content = string(data)
@@ -89,7 +99,12 @@ func (s *Server) handleWriteSessionFile(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusNotFound, err)
 		return
 	}
-	root, rel, err := resolveSessionFile(session, r.URL.Query().Get("path"))
+	path, err := filepathx.FromUserInput(r.URL.Query().Get("path"))
+	if err != nil {
+		writeSessionFileError(w, err)
+		return
+	}
+	root, rel, err := resolveSessionWorkingFile(session, path)
 	if err != nil {
 		writeSessionFileError(w, err)
 		return
@@ -166,16 +181,28 @@ func rawSessionFileRequested(r *http.Request) bool {
 	return raw == "1" || strings.EqualFold(raw, "true")
 }
 
-func resolveSessionFile(session storage.Session, raw string) (*os.Root, string, error) {
+func (s *Server) resolveSessionFileRead(session storage.Session, raw string) (sessionFileTarget, error) {
 	path, err := filepathx.FromUserInput(raw)
 	if err != nil {
-		return nil, "", err
+		return sessionFileTarget{}, err
 	}
+	root, rel, err := resolveSessionWorkingFile(session, path)
+	if errors.Is(err, errOutsideSessionRoots) {
+		return s.resolveSessionAttachment(session.ID, path)
+	}
+	return sessionFileTarget{root: root, rel: rel}, err
+}
+
+func resolveSessionWorkingFile(session storage.Session, path string) (*os.Root, string, error) {
 	cwd := optionalCwd(session)
+	absolute := filepath.IsAbs(path)
 	if !filepath.IsAbs(cwd) {
+		if absolute {
+			return nil, "", errOutsideSessionRoots
+		}
 		return nil, "", fmt.Errorf("session has no absolute working directory")
 	}
-	if !filepath.IsAbs(path) {
+	if !absolute {
 		if !filepath.IsLocal(path) || filepath.Clean(path) == "." {
 			return nil, "", fmt.Errorf("path must stay inside the session working directory")
 		}
@@ -184,24 +211,45 @@ func resolveSessionFile(session storage.Session, raw string) (*os.Root, string, 
 	}
 	dirs := []string{cwd}
 	for _, dir := range session.RuntimeRef.AdditionalDirectories {
-		if path := strings.TrimSpace(dir.Cwd); filepath.IsAbs(path) {
-			dirs = append(dirs, path)
-		}
+		dirs = append(dirs, strings.TrimSpace(dir.Cwd))
 	}
 	for _, dir := range dirs {
-		dir = filepath.Clean(dir)
-		rel, err := filepath.Rel(dir, path)
-		if err != nil || !filepath.IsLocal(rel) {
-			if canonical, canonicalErr := filepath.EvalSymlinks(dir); canonicalErr == nil {
-				rel, err = filepath.Rel(canonical, path)
-			}
-		}
-		if err == nil && filepath.IsLocal(rel) && rel != "." {
-			root, err := os.OpenRoot(dir)
+		if rel, ok := relativeFilePath(dir, path); ok {
+			root, err := os.OpenRoot(filepath.Clean(dir))
 			return root, rel, err
 		}
 	}
-	return nil, "", fmt.Errorf("path must stay inside the session working directories")
+	return nil, "", errOutsideSessionRoots
+}
+
+func relativeFilePath(dir, path string) (string, bool) {
+	if !filepath.IsAbs(dir) {
+		return "", false
+	}
+	if rel, err := filepath.Rel(dir, path); err == nil && filepath.IsLocal(rel) && rel != "." {
+		return rel, true
+	}
+	if canonical, err := filepath.EvalSymlinks(dir); err == nil && canonical != filepath.Clean(dir) {
+		rel, err := filepath.Rel(canonical, path)
+		return rel, err == nil && filepath.IsLocal(rel) && rel != "."
+	}
+	return "", false
+}
+
+func (target sessionFileTarget) openRead() (*os.File, os.FileInfo, error) {
+	if !target.readOnly {
+		return openSessionFile(target.root, target.rel, os.O_RDONLY)
+	}
+	entry, err := target.root.Lstat(target.rel)
+	if err != nil || !entry.Mode().IsRegular() {
+		return nil, nil, fs.ErrNotExist
+	}
+	file, info, err := openSessionFile(target.root, target.rel, os.O_RDONLY)
+	if err == nil && !os.SameFile(entry, info) {
+		file.Close()
+		return nil, nil, fs.ErrNotExist
+	}
+	return file, info, err
 }
 
 func openSessionFile(root *os.Root, rel string, flags int) (*os.File, os.FileInfo, error) {
@@ -229,6 +277,10 @@ func openSessionFile(root *os.Root, rel string, flags int) (*os.File, os.FileInf
 }
 
 func writeSessionFileError(w http.ResponseWriter, err error) {
+	if errors.Is(err, errOutsideSessionRoots) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error(), "code": "outside_session_roots"})
+		return
+	}
 	if errors.Is(err, fs.ErrNotExist) {
 		writeError(w, http.StatusNotFound, err)
 		return

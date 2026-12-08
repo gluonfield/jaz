@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { Editor } from '@tiptap/core'
+import { markdownLinkTarget } from '@/lib/markdownLinks'
 import { savedMarkdown } from '@/lib/savedMarkdown'
 import { documentKit, replaceSource } from './documentKit'
 
@@ -94,6 +95,24 @@ describe('document editor', () => {
     const reopened = open(editor.getMarkdown())
     expect(reopened.getJSON()).toEqual(editor.getJSON())
     reopened.destroy()
+    editor.destroy()
+  })
+
+  test.each([
+    ['file:///work/100%2520%20brief.pdf#page=4&text=one%2Btwo', '/work/100%20 brief.pdf', { page: 4, text: 'one+two' }],
+    ['file://localhost/work/Cost%20plan.xlsx#Line%20items!B7:D9', '/work/Cost plan.xlsx', { sheet: 'Line items', range: 'B7:D9' }],
+    ['file:///C:/work/sample%20code.ts:62:3', 'C:/work/sample code.ts', { line: 62 }],
+  ])('dispatches a local Markdown link to the file reader without browser navigation (%s)', (href, path, location) => {
+    const markdown = `[Open file](${href})`
+    const editor = open(markdown)
+    const mark = editor.state.doc.firstChild.firstChild.marks[0]
+    const [tag, attrs] = mark.type.spec.toDOM(mark, true)
+    expect(tag).toBe('a')
+    expect(attrs.href).toBe('#')
+    expect(markdownLinkTarget(attrs['data-file-href'], 'Open file', { sessionId: 'thread', documentPath: '/work/doc.md' })).toEqual({
+      kind: 'file', file: { path, location },
+    })
+    expect(editor.getMarkdown()).toBe(markdown)
     editor.destroy()
   })
 

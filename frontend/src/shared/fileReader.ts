@@ -38,8 +38,9 @@ export function resolveFileLink(value: string, documentPath?: string): FileRefer
   const fragment = hash < 0 ? '' : value.slice(hash + 1)
   const target = (hash < 0 ? value : value.slice(0, hash)).trim()
   const line = FILE_LINE_SUFFIX.exec(target)
-  let path = line ? line[1] : target
-  path = decoded(path)
+  const address = line ? line[1] : target
+  const fileURL = /^file:\/\//i.test(address)
+  let path = fileURL ? fileURLPath(address) : decoded(address)
   if (!path || !isAbsoluteFilePath(path) && (/^[a-z][a-z\d+.-]*:|^#/i.test(path) || !line && !/\.[a-z\d]+$/i.test(path))) return null
   const directory = documentPath?.slice(0, Math.max(documentPath.lastIndexOf('/'), documentPath.lastIndexOf('\\')) + 1) ?? ''
   path = normalizeFilePath(isAbsoluteFilePath(path) ? path : directory + path)
@@ -60,7 +61,21 @@ export function resolveFileLink(value: string, documentPath?: string): FileRefer
     if (sheet) location.sheet = sheet.replace(/^'(.*)'$/, '$1').replace(/''/g, "'")
   }
   if (Object.keys(location).length) return { path, location }
-  return { path: isHTMLPath(path) && fragment ? path + '#' + fragment : path }
+  // The browser preview forwards queries and fragments carried in file URLs.
+  if (isHTMLPath(path)) return { path: (fileURL ? address : path) + (fragment ? '#' + fragment : '') }
+  return { path }
+}
+
+function fileURLPath(address: string): string {
+  try {
+    const url = new URL(address)
+    const path = decodeURIComponent(url.pathname)
+    if (!path.startsWith('/') || path.includes('\0')) return ''
+    if (url.hostname) return path === '/' ? '' : `//${url.hostname}${path}`
+    return path.replace(/^\/(?=[a-z]:\/)/i, '')
+  } catch {
+    return ''
+  }
 }
 
 function decoded(value: string): string {
@@ -72,9 +87,6 @@ function decoded(value: string): string {
 }
 
 function normalizeFilePath(path: string): string {
-  if (/^file:\/\//i.test(path)) {
-    try { return new URL(path).href } catch { return path }
-  }
   const prefix = /^(?:[a-z]:[\\/]|[\\/]{1,2})/i.exec(path)?.[0] ?? ''
   const separator = path.includes('\\') ? '\\' : '/'
   const parts: string[] = []

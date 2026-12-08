@@ -2,10 +2,40 @@ import { useQuery } from '@tanstack/react-query'
 import { Copy, Download, FolderOpen } from 'lucide-react'
 import { SaveAsAppMenu, type AppSource } from '@/components/apps/SaveAsApp'
 import { ActionRow, MenuButton } from '@/components/ui/ActionMenu'
+import { Button } from '@/components/ui/Button'
 import { useToast } from '@/components/ui/toast'
-import { apiBaseUrl } from '@/lib/api/client'
+import { ApiError, apiBaseUrl } from '@/lib/api/client'
 import { effectiveCloudRunId, sessionFileDownloadUrl } from '@/lib/api/sessions'
 import { writeClipboard } from '@/lib/clipboard'
+import { isOutsideSessionRoots } from '@shared/fileActions'
+
+function useOpenFileFolder(sessionId: string, path: string, cloudRunId?: string, enabled = true) {
+  const toast = useToast()
+  const backendUrl = apiBaseUrl()
+  const actions = globalThis.window?.jaz?.fileActions
+  const canReveal = enabled && actions && !effectiveCloudRunId(sessionId, cloudRunId)
+  const { data: available } = useQuery({
+    queryKey: ['fileFolder', backendUrl, sessionId],
+    queryFn: () => actions?.canReveal(backendUrl, sessionId) ?? Promise.resolve(false),
+    enabled: Boolean(canReveal),
+    staleTime: 60_000,
+    retry: false,
+  })
+  return canReveal && available
+    ? () => actions.reveal(backendUrl, sessionId, path).catch((error: Error) => toast(error.message, 'danger'))
+    : undefined
+}
+
+export function FileFolderFallback({ sessionId, path, cloudRunId, error }: {
+  sessionId: string
+  path: string
+  cloudRunId?: string
+  error: unknown
+}) {
+  const outsideRoots = error instanceof ApiError && error.status === 400 && isOutsideSessionRoots(error.body)
+  const reveal = useOpenFileFolder(sessionId, path, cloudRunId, outsideRoots)
+  return reveal ? <Button size="sm" onClick={() => void reveal()}>Open folder</Button> : null
+}
 
 export function CopyPathMenuRow({ path, onClose }: { path: string; onClose: () => void }) {
   const toast = useToast()
@@ -24,15 +54,8 @@ export function FileActions({ sessionId, cloudRunId, path, beforeDownload, app }
   app?: AppSource
 }) {
   const toast = useToast()
-  const backendUrl = apiBaseUrl()
   const runId = effectiveCloudRunId(sessionId, cloudRunId)
-  const { data: canReveal } = useQuery({
-    queryKey: ['fileFolder', backendUrl, sessionId],
-    queryFn: () => window.jaz?.fileActions?.canReveal(backendUrl, sessionId) ?? Promise.resolve(false),
-    enabled: !runId,
-    staleTime: 60_000,
-    retry: false,
-  })
+  const reveal = useOpenFileFolder(sessionId, path, runId)
   const download = async () => {
     if (beforeDownload && !await beforeDownload()) return
     try {
@@ -48,9 +71,7 @@ export function FileActions({ sessionId, cloudRunId, path, beforeDownload, app }
   const rows = (close: () => void) => (
     <>
       <CopyPathMenuRow path={path} onClose={close} />
-      {canReveal ? <ActionRow onClose={close} action={{ label: 'Open folder', icon: FolderOpen, onSelect: () => {
-        void window.jaz?.fileActions.reveal(backendUrl, sessionId, path).catch((error: Error) => toast(error.message, 'danger'))
-      } }} /> : null}
+      {reveal ? <ActionRow onClose={close} action={{ label: 'Open folder', icon: FolderOpen, onSelect: () => void reveal() }} /> : null}
       <ActionRow onClose={close} action={{ label: 'Download file', icon: Download, onSelect: () => void download() }} />
     </>
   )

@@ -15,7 +15,7 @@ export function markdownLinkTarget(href: string | undefined, label: string, file
   const canvas = canvasLink(href, files?.sessionId)
   if (canvas) return { kind: 'canvas', ...canvas }
   if (href?.startsWith('#')) return { kind: 'anchor', id: decoded(href.slice(1), decodeURIComponent) }
-  const file = files && ((href ? resolveFileLink(decoded(href, decodeURI), files.documentPath) : null) ?? parseFileReference(label.trim()))
+  const file = files && ((href ? resolveFileLink(href, files.documentPath) : null) ?? parseFileReference(label))
   if (file) return { kind: 'file', file }
   return href && /^https?:\/\//i.test(href) ? { kind: 'url', url: href } : null
 }

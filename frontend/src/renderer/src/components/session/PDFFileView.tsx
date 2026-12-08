@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { AnnotationMode, getDocument, PDFWorker, type PDFDocumentLoadingTask, type PDFDocumentProxy } from 'pdfjs-dist'
 import { EventBus, PDFFindController, PDFLinkService, PDFViewer } from 'pdfjs-dist/web/pdf_viewer.mjs'
 import PdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?worker'
@@ -16,15 +16,16 @@ const sources = { cMapUrl: `${folder}cmaps/`, iccUrl: `${folder}iccs/`, standard
 
 type DocumentView = { viewer: PDFViewer; document: PDFDocumentProxy; events: EventBus }
 
-export default function PDFFileView({ load, resolveUrl, location, visible = true }: {
+export default function PDFFileView({ load, resolveUrl, location, visible = true, errorAction }: {
   load: (signal: AbortSignal) => Promise<ArrayBuffer>
   resolveUrl?: (signal: AbortSignal) => Promise<string | null>
   location?: FileLocation
   visible?: boolean
+  errorAction: (error: Error) => ReactNode
 }) {
   const [container, setContainer] = useState<HTMLDivElement | null>(null)
   const [view, setView] = useState<DocumentView | null>(null)
-  const [error, setError] = useState('')
+  const [error, setError] = useState<Error | null>(null)
   const [attempt, setAttempt] = useState(0)
   const [target, setTarget] = useState<{ page?: number; quote?: string; location?: FileLocation } | null>(null)
   const applied = useRef<typeof target>(null)
@@ -34,7 +35,7 @@ export default function PDFFileView({ load, resolveUrl, location, visible = true
     if (!container) return
     const abort = new AbortController()
     const port = new PdfWorker()
-    port.addEventListener('error', () => { if (!abort.signal.aborted) setError('Couldn’t load the PDF renderer.') })
+    port.addEventListener('error', () => { if (!abort.signal.aborted) setError(new Error('Couldn’t load the PDF renderer.')) })
     const worker = PDFWorker.create({ port })
     const events = new EventBus()
     const linkService = new PDFLinkService({ eventBus: events })
@@ -81,7 +82,7 @@ export default function PDFFileView({ load, resolveUrl, location, visible = true
       event.preventDefault()
       zoom()
     }, { signal: abort.signal })
-    setError('')
+    setError(null)
     setView(null)
     setTarget(null)
     applied.current = null
@@ -118,7 +119,7 @@ export default function PDFFileView({ load, resolveUrl, location, visible = true
       events.on('pagesinit', () => setView({ viewer, document, events }))
       viewer.setDocument(document)
       linkService.setDocument(document)
-    })().catch((error: Error) => { if (!abort.signal.aborted) setError(error.message) })
+    })().catch((error: Error) => { if (!abort.signal.aborted) setError(error) })
     return () => {
       abort.abort()
       observer.disconnect()
@@ -138,7 +139,7 @@ export default function PDFFileView({ load, resolveUrl, location, visible = true
     const abort = new AbortController()
     void pdfLocation(view.document, location, abort.signal).then((destination) => {
       if (!abort.signal.aborted) setTarget({ ...destination, location })
-    }).catch((error: Error) => { if (!abort.signal.aborted) setError(error.message) })
+    }).catch((error: Error) => { if (!abort.signal.aborted) setError(error) })
     return () => abort.abort()
   }, [view, location])
 
@@ -193,7 +194,8 @@ export default function PDFFileView({ load, resolveUrl, location, visible = true
     </div>
     <FindBar find={find} />
     {error ? <div className="relative flex items-center gap-2 bg-bg px-3 py-4 text-[12px]">
-      <p role="alert" className="text-danger">{error}</p>
+      <p role="alert" className="text-danger">{error.message}</p>
+      {errorAction(error)}
       <Button size="sm" onClick={() => setAttempt((value) => value + 1)}>Retry</Button>
     </div> : !view ? <p role="status" className="relative px-3 py-4 text-[12px] text-ink-3">Loading PDF…</p> : null}
   </div>

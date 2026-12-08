@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"mime"
 	"os"
 	"path/filepath"
@@ -36,7 +37,7 @@ func (s *Server) ResolveAttachments(sessionID string, ids []string) ([]storage.A
 			return nil, fmt.Errorf("attachment %s not found for this session", id)
 		}
 		sessionDir := filepath.Join(root, sessionID)
-		attachment, err := readAttachmentMetadata(sessionDir, id)
+		attachment, err := readAttachmentMetadata(os.DirFS(sessionDir), id)
 		if err != nil {
 			return nil, fmt.Errorf("attachment %s not found for this session", id)
 		}
@@ -174,11 +175,11 @@ func writeAttachmentMetadata(dir string, attachment storage.Attachment) error {
 	return os.WriteFile(filepath.Join(dir, attachment.ID+".json"), data, 0o600)
 }
 
-func readAttachmentMetadata(dir, id string) (storage.Attachment, error) {
+func readAttachmentMetadata(dir fs.FS, id string) (storage.Attachment, error) {
 	if !validAttachmentID(id) {
 		return storage.Attachment{}, fmt.Errorf("invalid attachment id")
 	}
-	data, err := os.ReadFile(filepath.Join(dir, id+".json"))
+	data, err := fs.ReadFile(dir, id+".json")
 	if err != nil {
 		return storage.Attachment{}, err
 	}
