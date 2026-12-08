@@ -203,7 +203,7 @@ test.each([
   ['file:///tmp/a%20b.png', 'file:///tmp/a%20b.png'],
   ['plots/chart.svg', 'plots/chart.svg'],
   ['../chart.webp', '../chart.webp'],
-])('Markdown image %s loads from the authenticated backend', async (source, path) => {
+])('Markdown image %s addresses the session file without an ambient ticket', async (source, path) => {
   const { setResourceTicket } = await import('@/lib/api/client')
   setResourceTicket('https://jaz.example', { token: 'test-image-ticket', expires_at: '2030-01-01T00:00:00Z' })
   const { FileReaderLinkProvider, RenderedMarkdown, UserMessageMarkdown, MessageMarkdown } = await import('./MessageMarkdown')
@@ -221,7 +221,7 @@ test.each([
     expect(url.searchParams.get('path')).toBe(path)
     expect(url.searchParams.get('raw')).toBe('1')
     expect(url.searchParams.get('key')).toBeNull()
-    expect(url.searchParams.get('ticket')).toBe('test-image-ticket')
+    expect(url.searchParams.get('ticket')).toBeNull()
     expect(html).toContain('Expand image: Chart')
     expect(html).toContain('referrerPolicy="no-referrer"')
   }
@@ -231,8 +231,10 @@ test('Markdown file images resolve from the document directory', async () => {
   const { FileReaderLinkProvider, RenderedMarkdown } = await import('./MessageMarkdown')
   for (const documentPath of ['/work/docs/readme.md', 'C:\\work\\docs\\readme.md']) {
     const html = renderToStaticMarkup(
-      createElement(FileReaderLinkProvider, { sessionId: 'session-2', documentPath, onOpen: () => {} },
-        createElement(RenderedMarkdown, { text: '![Chart][plot]\n\n[plot]: ../assets/chart.svg' }),
+      createElement(QueryClientProvider, { client: new QueryClient() },
+        createElement(FileReaderLinkProvider, { sessionId: 'session-2', documentPath, onOpen: () => {} },
+          createElement(RenderedMarkdown, { text: '![Chart][plot]\n\n[plot]: ../assets/chart.svg' }),
+        ),
       ),
     )
     const url = new URL(html.match(/<img[^>]+src="([^"]+)"/)[1].replaceAll('&amp;', '&'))
@@ -243,12 +245,11 @@ test('Markdown file images resolve from the document directory', async () => {
 test('remote and embedded images stay independent of backend credentials', async () => {
   const { markdownImageSource } = await import('@/lib/markdownImages')
   for (const source of ['https://images.example/chart.png?version=2', 'data:image/png;base64,aGVsbG8=']) {
-    expect(markdownImageSource(source, 'image-1', 'session-1')).toBe(source)
+    expect(markdownImageSource(source)).toEqual({ url: source })
   }
   for (const source of ['', '#', 'javascript:alert(1)', 'data:text/html;base64,aGVsbG8=', 'ftp://example.com/chart.png', '%6Aavascript:alert(1)']) {
-    expect(markdownImageSource(source, 'image-1', 'session-1')).toBe('')
+    expect(markdownImageSource(source)).toBeNull()
   }
-  expect(markdownImageSource('/tmp/chart.png', 'image-1')).toBe('')
 })
 
 test('protocol-relative images remain web URLs in the packaged desktop app', async () => {

@@ -64,7 +64,8 @@ export const LiveEvent = memo(function LiveEvent({
       ) : null}
       {event.acp?.images?.map((image, index) => {
         const source = image.base64 ? `data:${image.media_type || 'image/png'};base64,${image.base64}` : image.url ?? ''
-        return <MarkdownImage key={index} alt="Assistant image" src={markdownImageSource(source, String(index))} />
+        const resolved = markdownImageSource(source)
+        return <MarkdownImage key={index} alt="Assistant image" src={resolved && 'url' in resolved ? resolved.url : undefined} />
       })}
       {event.acp?.error ? <SessionErrorNotice message={event.acp.error} action={errorAction} /> : null}
       {toolCalls?.length ? <ToolDisclosure calls={toolCalls} active={working} /> : null}

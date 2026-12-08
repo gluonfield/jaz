@@ -16,6 +16,8 @@ import {
   apiBaseUrl,
   apiEmbeddedGetUrl,
   apiFetch,
+  apiUrl,
+  cachedApiAuthToken,
   del,
   get,
   isCloudApiSession,
@@ -233,9 +235,6 @@ export function effectiveCloudRunId(sessionId: string, cloudRunId?: string): str
   return isCloudApiSession() ? sessionId : undefined
 }
 
-// sessionFileBytes reads a file with the connection's own credentials. A
-// reader that fetches uses it; sessionFileRawUrl is for an element that loads
-// its own address and so needs the short-lived ticket in it.
 export async function sessionFileBytes(
   sessionId: string,
   path: string,
@@ -256,15 +255,34 @@ export function sessionFileRawUrl(sessionId: string, path: string, cloudRunId?: 
   if (runId) {
     return cloudRunFileUrl(runId, path)
   }
-  return apiEmbeddedGetUrl(sessionFilePath(sessionId, path))
+  return backendTransportUrl(apiUrl(sessionFilePath(sessionId, path)))
 }
 
-export function sessionFileDownloadUrl(sessionId: string, path: string, cloudRunId?: string): string {
+async function grantSessionFileUrl(sessionId: string, path: string, signal?: AbortSignal): Promise<string> {
+  const url = sessionFileRawUrl(sessionId, path)
+  const params = new URLSearchParams({ path })
+  const endpoint = `/v1/sessions/${encodeURIComponent(sessionId)}/file/grant?${params}`
+  const { token } = await post<{ token: string }>(endpoint, undefined, signal)
+  return url + '&grant=' + encodeURIComponent(token)
+}
+
+export function sessionFileGrantQuery(sessionId: string, path: string, cloudRunId?: string) {
+  return queryOptions({
+    queryKey: ['session-file-grant', apiBaseUrl(), sessionId, path],
+    queryFn: ({ signal }) => grantSessionFileUrl(sessionId, path, signal),
+    enabled: Boolean(path && !effectiveCloudRunId(sessionId, cloudRunId) && cachedApiAuthToken()),
+    staleTime: 4 * 60_000,
+    retry: false,
+  })
+}
+
+export async function sessionFileDownloadUrl(sessionId: string, path: string, cloudRunId?: string): Promise<string> {
   const runId = effectiveCloudRunId(sessionId, cloudRunId)
   if (runId) {
     return cloudRunFileDownloadUrl(runId, path)
   }
-  return apiEmbeddedGetUrl(sessionFilePath(sessionId, path) + '&download=1')
+  const url = cachedApiAuthToken() ? await grantSessionFileUrl(sessionId, path) : sessionFileRawUrl(sessionId, path)
+  return url + '&download=1'
 }
 
 export function activePluginAssetOrigin(cloudRunId?: string): string {

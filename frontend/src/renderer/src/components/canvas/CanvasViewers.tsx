@@ -2,13 +2,14 @@ import { useQuery } from '@tanstack/react-query'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { buildArtifactDocument, buildComponentDocument } from '@/lib/artifacts'
 import type { CanvasFile } from '@/lib/api/canvas'
-import { readSessionFile } from '@/lib/api/sessions'
+import { effectiveCloudRunId, readSessionFile, sessionFileBytes } from '@/lib/api/sessions'
+import { useSessionFileRawUrl } from '@/lib/hooks/useSessionFileRawUrl'
 import { keys } from '@/lib/query/keys'
 import { MessageMarkdown } from '@/components/session/MessageMarkdown'
 import { extension, fileName, viewerFor } from './board'
 import { useCanvas } from './canvasContext'
 import { FitContent } from '@/components/canvas/FitContent'
-import { rawUrl, ViewerFrame } from './ViewerFrame'
+import { ViewerFrame } from './ViewerFrame'
 
 const CadViewer = lazy(() => import('./CadViewer'))
 const DxfViewer = lazy(() => import('./DxfViewer'))
@@ -16,34 +17,43 @@ const DxfViewer = lazy(() => import('./DxfViewer'))
 export function FileViewer({ id, file, data }: { id: string; file: CanvasFile; data: unknown }) {
   const { sessionId, cloudRunId, view, focused: focusedId } = useCanvas()
   const focused = focusedId === id
+  const kind = viewerFor(file.path)
+  const localPDF = kind === 'pdf' && !effectiveCloudRunId(sessionId, cloudRunId)
+  const inline = kind === 'image' || kind === 'cad' || kind === 'dxf' || (kind === 'pdf' && !localPDF)
+  const { url: base, error } = useSessionFileRawUrl(sessionId, file.version && inline ? file.path : '', cloudRunId)
+  const src = base && `${base}${base.includes('?') ? '&' : '?'}v=${encodeURIComponent(file.version ?? '')}`
   if (!file.version) {
     return <ViewerFrame id={id}><div className="canvas-viewer-empty">File missing</div></ViewerFrame>
   }
-  switch (viewerFor(file.path)) {
+  if (inline && !src) {
+    return <ViewerFrame id={id}><div className="canvas-viewer-empty">{error?.message ?? 'Opening…'}</div></ViewerFrame>
+  }
+  switch (kind) {
     case 'component':
       return <ComponentFrame id={id} code={view.components[id]?.code} error={view.components[id]?.error} data={data} />
     case 'image':
       return (
         <ViewerFrame id={id}>
-          <img className="canvas-image" src={rawUrl(sessionId, file, cloudRunId)} alt={fileName(file.path)} draggable={false} />
+          <img className="canvas-image" src={src} alt={fileName(file.path)} draggable={false} />
         </ViewerFrame>
       )
     case 'pdf':
+      if (localPDF) return <LocalPDFViewer id={id} sessionId={sessionId} file={file} focused={focused} />
       return (
         <ViewerFrame id={id} focusable paper>
-          <iframe className="canvas-frame" title={fileName(file.path)} src={`${rawUrl(sessionId, file, cloudRunId)}#${focused ? 'view=FitH' : 'toolbar=0&view=FitH'}`} />
+          <iframe className="canvas-frame" title={fileName(file.path)} src={`${src}#${focused ? 'view=FitH' : 'toolbar=0&view=FitH'}`} />
         </ViewerFrame>
       )
     case 'cad':
       return (
         <Suspense fallback={<ViewerFrame id={id} focusable><div className="canvas-viewer-empty">Opening…</div></ViewerFrame>}>
-          <CadViewer id={id} src={rawUrl(sessionId, file, cloudRunId)} kind={extension(file.path)} focused={focused} />
+          <CadViewer id={id} src={src!} kind={extension(file.path)} focused={focused} />
         </Suspense>
       )
     case 'dxf':
       return (
         <Suspense fallback={<ViewerFrame id={id} focusable paper><div className="canvas-viewer-empty">Opening…</div></ViewerFrame>}>
-          <DxfViewer id={id} src={rawUrl(sessionId, file, cloudRunId)} />
+          <DxfViewer id={id} src={src!} />
         </Suspense>
       )
     case 'markdown':
@@ -53,6 +63,31 @@ export function FileViewer({ id, file, data }: { id: string; file: CanvasFile; d
     case 'file':
       return <ViewerFrame id={id}><div className="canvas-viewer-empty">{extension(file.path).toUpperCase() || 'File'}</div></ViewerFrame>
   }
+}
+
+function LocalPDFViewer({ id, sessionId, file, focused }: {
+  id: string
+  sessionId: string
+  file: CanvasFile
+  focused: boolean
+}) {
+  const [src, setSrc] = useState('')
+  const pdf = useQuery({
+    queryKey: ['canvas-pdf', sessionId, file.path, file.version],
+    queryFn: ({ signal }) => sessionFileBytes(sessionId, file.path, signal),
+  })
+  useEffect(() => {
+    if (!pdf.data) return
+    const url = URL.createObjectURL(new Blob([pdf.data], { type: 'application/pdf' }))
+    setSrc(url)
+    return () => URL.revokeObjectURL(url)
+  }, [pdf.data])
+  return (
+    <ViewerFrame id={id} focusable paper>
+      {src ? <iframe className="canvas-frame" title={fileName(file.path)} src={`${src}#${focused ? 'view=FitH' : 'toolbar=0&view=FitH'}`} />
+        : <div className="canvas-viewer-empty">{pdf.isError ? pdf.error.message : 'Opening…'}</div>}
+    </ViewerFrame>
+  )
 }
 
 function TextFileViewer({ id, file, data }: { id: string; file: CanvasFile; data: unknown }) {

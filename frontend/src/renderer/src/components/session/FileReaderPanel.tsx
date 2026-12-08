@@ -6,7 +6,8 @@ import { HighlightedCodeLine, useSyntaxHighlightedLines } from '@/components/ses
 import { DocumentEditor, DocumentHeader, isEditableDocument } from '@/components/document/DocumentEditor'
 import { FileReaderLinkProvider, RenderedMarkdown } from '@/components/session/MessageMarkdown'
 import { ApiError } from '@/lib/api/client'
-import { effectiveCloudRunId, grantSessionAsset, healthQuery, sessionFileBytes, sessionFileQuery, sessionFileRawUrl } from '@/lib/api/sessions'
+import { effectiveCloudRunId, grantSessionAsset, healthQuery, sessionFileBytes, sessionFileQuery } from '@/lib/api/sessions'
+import { useSessionFileRawUrl } from '@/lib/hooks/useSessionFileRawUrl'
 import { useFileLocation } from '@/lib/hooks/useFileLocation'
 import { useRefetchAfterWork } from '@/lib/hooks/useRefetchAfterWork'
 import type { HealthResponse } from '@/lib/api/types'
@@ -131,7 +132,7 @@ export const FileReaderPanel = memo(function FileReaderPanel({
             No file selected.
           </div>
         ) : image ? (
-          <ImageFileView key={`${sessionId}:${runId ?? ''}:${filePath}`} url={sessionFileRawUrl(sessionId, filePath, runId)} name={filePath.split(/[\\/]/).at(-1) ?? 'Image'} />
+          <SessionImageFileView key={`${sessionId}:${runId ?? ''}:${filePath}`} sessionId={sessionId} path={filePath} cloudRunId={runId} />
         ) : pdf ? (
           <Suspense fallback={<p className="p-3 text-[12px] text-ink-3">Loading PDF…</p>}>
             <PDFFileView key={`${sessionId}:${runId ?? ''}:${filePath}`} load={loadBytes} resolveUrl={resolvePdfUrl} location={fileRef?.location} visible={visible} />
@@ -248,14 +249,19 @@ function FileTextView({
   )
 }
 
-function ImageFileView({ url, name }: { url: string; name: string }) {
+function SessionImageFileView({ sessionId, path, cloudRunId }: { sessionId: string; path: string; cloudRunId?: string }) {
+  const { url, error, refetch } = useSessionFileRawUrl(sessionId, path, cloudRunId)
+  const name = path.split(/[\\/]/).at(-1) ?? 'Image'
   const [failedSource, setFailedSource] = useState('')
-  return failedSource === url ? <div className="flex items-center gap-2 px-3 py-4 text-[12px]">
+  return error || failedSource === url ? <div className="flex items-center gap-2 px-3 py-4 text-[12px]">
     <p className="text-danger">Couldn’t open this image.</p>
-    <Button size="sm" onClick={() => setFailedSource('')}>Retry</Button>
+    <Button size="sm" onClick={() => {
+      setFailedSource('')
+      void refetch?.()
+    }}>Retry</Button>
   </div> : (
     <div className="flex h-full items-center justify-center p-4">
-      <img src={url} alt={name} referrerPolicy="no-referrer" onError={() => setFailedSource(url)}
+      <img src={url} alt={name} referrerPolicy="no-referrer" onError={() => setFailedSource(url ?? '')}
         className="max-h-full max-w-full object-contain outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10" />
     </div>
   )

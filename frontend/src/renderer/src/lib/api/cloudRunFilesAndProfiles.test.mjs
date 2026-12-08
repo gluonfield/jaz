@@ -151,13 +151,9 @@ test('Cloud run file helpers normalize workspace paths, use ticket auth with cre
   expect(api.sessionFileRawUrl('thr_99', '/workspace/assets/chart.png', 'run_99')).toBe(
     'https://cloud.jaz.example/v1/runs/run_99/files/assets/chart.png?ticket=rt_signed_abc',
   )
-  expect(api.sessionFileDownloadUrl('thr_99', '/workspace/docs/report.md', 'run_99')).toBe(
+  expect(await api.sessionFileDownloadUrl('thr_99', '/workspace/docs/report.md', 'run_99')).toBe(
     'https://cloud.jaz.example/v1/runs/run_99/files/docs/report.md?download=1&ticket=rt_signed_abc',
   )
-  expect(api.markdownImageSource('chart.png', 'img1', 'thr_99', 'docs/report.md', 'run_99')).toBe(
-    'https://cloud.jaz.example/v1/runs/run_99/files/docs/chart.png?ticket=rt_signed_abc&image=img1',
-  )
-
   // Attached Desktop mode (local server mode) still routes Cloud sessions to /v1/runs/{runId}/files/...
   api.setApiServerMode('local')
   expect(api.sessionCloudRunId({ id: 'thr_1', backend: 'cloud', run_id: 'run_1' })).toBe('run_1')
@@ -166,6 +162,29 @@ test('Cloud run file helpers normalize workspace paths, use ticket auth with cre
     'https://cloud.jaz.example/v1/runs/run_1/files/out.png?ticket=rt_signed_abc',
   )
   expect(api.sessionFileRawUrl('loc_1', '/tmp/local.png')).toContain('/v1/sessions/loc_1/file?')
+})
+
+test('local file downloads mint a grant for the selected path using bearer auth', async () => {
+  const api = fixture()
+  api.setApiServerMode('local')
+  const requests = []
+  replace('fetch', async (input, init) => {
+    requests.push([new URL(input), init])
+    return Response.json({ token: 'ag_file_grant' })
+  })
+  const path = 'docs/report #1.html'
+  const download = new URL(await api.sessionFileDownloadUrl('thread_1', path))
+  expect(requests).toHaveLength(1)
+  const [[request, init]] = requests
+  expect(request.origin).toBe(download.origin)
+  expect(request.pathname).toBe('/v1/sessions/thread_1/file/grant')
+  expect(request.searchParams.get('path')).toBe(path)
+  expect(init.method).toBe('POST')
+  expect(new Headers(init.headers).get('Authorization')).toBe('Bearer cloud-jwt')
+  expect(download.pathname).toBe('/v1/sessions/thread_1/file')
+  expect(Object.fromEntries(download.searchParams)).toEqual({
+    path, raw: '1', download: '1', grant: 'ag_file_grant',
+  })
 })
 
 test('Cloud run file fetch falls back to authenticated apiFetch when resource ticket is expired or rejected', async () => {

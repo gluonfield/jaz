@@ -80,6 +80,14 @@ func (s *Server) withAuth(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
+		if (r.Method == http.MethodGet || r.Method == http.MethodHead) && rawSessionFileContentRequest(r) {
+			sessionRef := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/v1/sessions/"), "/file")
+			claims, ok := parseAssetGrant(s.assetGrantKey(), r.URL.Query().Get("grant"), time.Now())
+			if ok && claims.SessionID == sessionRef && claims.RelPath == sessionFileGrantScope(r) {
+				next.ServeHTTP(w, r)
+				return
+			}
+		}
 		if queryAuthAllowed(r) {
 			if ticket := r.URL.Query().Get("ticket"); ticket != "" {
 				if validResourceTicket(key, ticket, time.Now().UTC()) {
@@ -179,8 +187,7 @@ func queryAuthAllowed(r *http.Request) bool {
 		return false
 	}
 	return action == "events" ||
-		strings.HasPrefix(action, "attachments/") ||
-		(action == "file" && rawSessionFileRequested(r))
+		strings.HasPrefix(action, "attachments/")
 }
 
 func bearerToken(header string) string {

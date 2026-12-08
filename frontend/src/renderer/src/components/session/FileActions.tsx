@@ -26,7 +26,6 @@ export function FileActions({ sessionId, cloudRunId, path, beforeDownload, app }
   const toast = useToast()
   const backendUrl = apiBaseUrl()
   const runId = effectiveCloudRunId(sessionId, cloudRunId)
-  const href = sessionFileDownloadUrl(sessionId, path, runId)
   const { data: canReveal } = useQuery({
     queryKey: ['fileFolder', backendUrl, sessionId],
     queryFn: () => window.jaz?.fileActions?.canReveal(backendUrl, sessionId) ?? Promise.resolve(false),
@@ -36,10 +35,15 @@ export function FileActions({ sessionId, cloudRunId, path, beforeDownload, app }
   })
   const download = async () => {
     if (beforeDownload && !await beforeDownload()) return
-    const link = document.createElement('a')
-    link.href = href
-    link.download = ''
-    link.click()
+    try {
+      const href = await sessionFileDownloadUrl(sessionId, path, runId)
+      const link = document.createElement('a')
+      link.href = href
+      link.download = ''
+      link.click()
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Could not download file', 'danger')
+    }
   }
   const rows = (close: () => void) => (
     <>

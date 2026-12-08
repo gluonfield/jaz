@@ -2,10 +2,13 @@ package server
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/json"
+	"fmt"
 	"image"
 	"image/png"
 	"math/rand"
+	"mime"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -93,11 +96,17 @@ func TestSessionFileRead(t *testing.T) {
 	for _, asset := range []struct {
 		name        string
 		contentType string
+		disposition string
 		content     []byte
 	}{
-		{"paper.pdf", "application/pdf", []byte("%PDF-1.7\nbody")},
-		{"chart #1.png", "image/png", encoded.Bytes()},
-		{"chart #1.svg", "image/svg+xml", []byte(`<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><circle cx="5" cy="5" r="4"/></svg>`)},
+		{"paper.pdf", "application/pdf", "inline", []byte("%PDF-1.7\nbody")},
+		{"chart #1.png", "image/png", "inline", encoded.Bytes()},
+		{"chart #1.svg", "image/svg+xml", "attachment", []byte(`<svg xmlns="http://www.w3.org/2000/svg"/>`)},
+		{"report.HTML", "application/octet-stream", "attachment", []byte("<!doctype html><title>Report</title>")},
+		{"report.xhtml", "application/octet-stream", "attachment", []byte("<html xmlns='http://www.w3.org/1999/xhtml'/>")},
+		{"report.xml", "application/octet-stream", "attachment", []byte("<?xml version='1.0'?><report/>")},
+		{"report.js", "application/octet-stream", "attachment", []byte("const report = {}")},
+		{"unknown", "application/octet-stream", "attachment", []byte("<!doctype html><title>Report</title>")},
 	} {
 		t.Run(asset.name, func(t *testing.T) {
 			file := filepath.Join(dir, asset.name)
@@ -123,8 +132,12 @@ func TestSessionFileRead(t *testing.T) {
 					if got := res.Header().Get("Content-Type"); got != asset.contentType {
 						t.Fatalf("Content-Type = %q, want %q", got, asset.contentType)
 					}
-					if got := res.Header().Get("Content-Disposition"); !strings.HasPrefix(got, "inline;") || !strings.Contains(got, asset.name) {
-						t.Fatalf("Content-Disposition = %q", got)
+					disposition, attributes, err := mime.ParseMediaType(res.Header().Get("Content-Disposition"))
+					if err != nil || disposition != asset.disposition || attributes["filename"] != asset.name {
+						t.Fatalf("Content-Disposition = %q, %v, %v", disposition, attributes, err)
+					}
+					if got := res.Header().Get("Content-Security-Policy"); got != "default-src 'none'; sandbox" {
+						t.Fatalf("Content-Security-Policy = %q", got)
 					}
 					if got := res.Header().Get("X-Content-Type-Options"); got != "nosniff" {
 						t.Fatalf("X-Content-Type-Options = %q", got)
@@ -148,46 +161,7 @@ func TestSessionFileRead(t *testing.T) {
 		})
 	}
 
-	tempFile := filepath.Join(t.TempDir(), "agent-output.txt")
-	if err := os.WriteFile(tempFile, []byte("from temp\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	tempRead := get("/v1/sessions/"+session.ID+"/file?path="+url.QueryEscape(tempFile), http.StatusOK)
-	if tempRead.Path != tempFile || tempRead.RelativePath != "" || tempRead.Content != "from temp\n" {
-		t.Fatalf("temp read = %#v", tempRead)
-	}
-
-	if runtime.GOOS != "windows" && filepath.Clean(os.TempDir()) != "/tmp" {
-		tmpDir, err := os.MkdirTemp("/tmp", "jaz-session-file-")
-		if err == nil {
-			defer os.RemoveAll(tmpDir)
-			tmpFile := filepath.Join(tmpDir, "agent-output.txt")
-			if err := os.WriteFile(tmpFile, []byte("from /tmp\n"), 0o644); err != nil {
-				t.Fatal(err)
-			}
-			tmpRead := get("/v1/sessions/"+session.ID+"/file?path="+url.QueryEscape(tmpFile), http.StatusOK)
-			if tmpRead.Path != tmpFile || tmpRead.Content != "from /tmp\n" {
-				t.Fatalf("/tmp read = %#v", tmpRead)
-			}
-		}
-	}
-
-	outsideDir, err := os.MkdirTemp("", "jaz-outside-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer os.RemoveAll(outsideDir)
-	outsideFile := filepath.Join(outsideDir, "elsewhere.txt")
-	if err := os.WriteFile(outsideFile, []byte("from outside\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	outsideRead := get("/v1/sessions/"+session.ID+"/file?path="+url.QueryEscape(outsideFile), http.StatusOK)
-	if outsideRead.Path != outsideFile || outsideRead.RelativePath != "" || outsideRead.Content != "from outside\n" {
-		t.Fatalf("outside read = %#v", outsideRead)
-	}
-
-	missing := filepath.Join(string(filepath.Separator), "definitely-not-a-jaz-session-file")
-	get("/v1/sessions/"+session.ID+"/file?path="+url.QueryEscape(missing), http.StatusNotFound)
+	get("/v1/sessions/"+session.ID+"/file?path=missing.txt", http.StatusNotFound)
 	get("/v1/sessions/"+noCwd.ID+"/file?path=src/previewWebview.ts", http.StatusBadRequest)
 }
 
@@ -277,5 +251,211 @@ func TestSessionFileWrite(t *testing.T) {
 	}
 	if data, _ := os.ReadFile(file); string(data) != "solid dddd\n" {
 		t.Fatalf("creating a file that exists replaced it: %q", data)
+	}
+}
+
+func TestSessionFileConfinement(t *testing.T) {
+	base := t.TempDir()
+	cwd := filepath.Join(base, "work")
+	attached := filepath.Join(base, "attached")
+	outside := filepath.Join(base, "work-private")
+	for _, dir := range []string{cwd, attached, outside} {
+		if err := os.Mkdir(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "note.txt"), []byte("original"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	store, err := jsonstore.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, err := store.CreateSession(storage.CreateSession{
+		Slug: "confined",
+		RuntimeRef: &storage.RuntimeRef{
+			Type:                  storage.RuntimeACP,
+			Cwd:                   cwd,
+			AdditionalDirectories: []storage.RuntimeDirectory{{Cwd: attached}},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := (&Server{Store: store, AuthKey: "file-key"}).Handler()
+	fileReq := func(method, path string, raw bool, create bool) *httptest.ResponseRecorder {
+		params := url.Values{"path": {path}}
+		if raw {
+			params.Set("raw", "1")
+		}
+		req := httptest.NewRequest(method, "/v1/sessions/"+session.ID+"/file?"+params.Encode(), strings.NewReader("modified"))
+		req.Header.Set("Authorization", "Bearer file-key")
+		if create {
+			req.Header.Set("If-None-Match", "*")
+		}
+		res := httptest.NewRecorder()
+		handler.ServeHTTP(res, req)
+		return res
+	}
+	assertBlocked := func(t *testing.T, existing, absent string) {
+		t.Helper()
+		for _, res := range []*httptest.ResponseRecorder{
+			fileReq(http.MethodGet, existing, false, false),
+			fileReq(http.MethodGet, existing, true, false),
+			fileReq(http.MethodPut, existing, false, false),
+			fileReq(http.MethodPut, absent, false, true),
+		} {
+			if res.Code < 400 || res.Code >= 500 || strings.Contains(res.Body.String(), "original") {
+				t.Fatalf("unconfined file response = %d %s", res.Code, res.Body.String())
+			}
+		}
+		if data, err := os.ReadFile(filepath.Join(outside, "note.txt")); err != nil || string(data) != "original" {
+			t.Fatalf("outside file = %q, %v", data, err)
+		}
+		if _, err := os.Stat(filepath.Join(outside, "new")); !os.IsNotExist(err) {
+			t.Fatalf("outside directory was created or could not be inspected: %v", err)
+		}
+	}
+	t.Run("traversal", func(t *testing.T) {
+		assertBlocked(t, "../work-private/note.txt", "../work-private/new/note.txt")
+		assertBlocked(t, filepath.Join(outside, "note.txt"), filepath.Join(outside, "new", "note.txt"))
+		assertBlocked(t, filepathx.FileURI(filepath.Join(outside, "note.txt")), filepathx.FileURI(filepath.Join(outside, "new", "note.txt")))
+	})
+	t.Run("symlinks", func(t *testing.T) {
+		if err := os.Symlink(filepath.Join("..", "work-private"), filepath.Join(cwd, "outside")); err != nil {
+			if os.IsPermission(err) || runtime.GOOS == "windows" {
+				t.Skipf("cannot create symlinks: %v", err)
+			}
+			t.Fatal(err)
+		}
+		if err := os.Symlink(filepath.Join(outside, "note.txt"), filepath.Join(cwd, "external.txt")); err != nil {
+			t.Fatal(err)
+		}
+		assertBlocked(t, "outside/note.txt", "outside/new/note.txt")
+		assertBlocked(t, "external.txt", "outside/new/note.txt")
+		if err := os.Symlink("note.txt", filepath.Join(cwd, "internal.txt")); err != nil {
+			t.Fatal(err)
+		}
+		if res := fileReq(http.MethodGet, "internal.txt", true, false); res.Code != http.StatusOK || res.Body.String() != "original" {
+			t.Fatalf("internal symlink = %d %s", res.Code, res.Body.String())
+		}
+	})
+	t.Run("attached folder", func(t *testing.T) {
+		path := filepath.Join(attached, "note.txt")
+		if res := fileReq(http.MethodGet, path, true, false); res.Code != http.StatusOK || res.Body.String() != "original" {
+			t.Fatalf("attached file = %d %s", res.Code, res.Body.String())
+		}
+		if res := fileReq(http.MethodPut, path, false, false); res.Code != http.StatusNoContent {
+			t.Fatalf("attached file write = %d %s", res.Code, res.Body.String())
+		}
+		if data, err := os.ReadFile(path); err != nil || string(data) != "modified" {
+			t.Fatalf("attached file = %q, %v", data, err)
+		}
+	})
+}
+
+func TestRawSessionFileGrant(t *testing.T) {
+	dir := t.TempDir()
+	store, err := jsonstore.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for _, slug := range []string{"first", "second"} {
+		session, err := store.CreateSession(storage.CreateSession{
+			Slug: slug, RuntimeRef: &storage.RuntimeRef{Type: storage.RuntimeACP, Cwd: dir},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, session.ID)
+	}
+	for _, path := range []string{"note.txt", "other.txt"} {
+		if err := os.WriteFile(filepath.Join(dir, path), []byte("hello"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	handler := (&Server{Store: store, AuthKey: "file-key"}).Handler()
+	do := func(method, path, bearer string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, path, nil)
+		if bearer != "" {
+			req.Header.Set("Authorization", "Bearer "+bearer)
+		}
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		return rec
+	}
+	first := "/v1/sessions/" + ids[0]
+	second := "/v1/sessions/" + ids[1]
+	mint := first + "/file/grant?path=note.txt"
+	check := do(http.MethodGet, "/v1/auth/check", "file-key")
+	var auth struct {
+		Ticket ResourceTicket `json:"resource_ticket"`
+	}
+	if err := json.Unmarshal(check.Body.Bytes(), &auth); err != nil || auth.Ticket.Token == "" {
+		t.Fatalf("auth check = %d %s, %v", check.Code, check.Body.String(), err)
+	}
+	ambient := "&ticket=" + url.QueryEscape(auth.Ticket.Token)
+	if res := do(http.MethodPost, mint+ambient, ""); res.Code != http.StatusUnauthorized {
+		t.Fatalf("ambient ticket could mint a grant: %d", res.Code)
+	}
+	granted := do(http.MethodPost, mint, "file-key")
+	var grant ResourceTicket
+	if err := json.Unmarshal(granted.Body.Bytes(), &grant); err != nil || granted.Code != http.StatusOK || grant.Token == "" {
+		t.Fatalf("mint = %d %s, %v", granted.Code, granted.Body.String(), err)
+	}
+	query := "&grant=" + url.QueryEscape(grant.Token)
+	for _, tc := range []struct {
+		method string
+		url    string
+		status int
+	}{
+		{http.MethodGet, first + "/file?path=note.txt&raw=1" + query, http.StatusOK},
+		{http.MethodHead, first + "/file?path=note.txt&raw=1" + query, http.StatusOK},
+		{http.MethodGet, first + "/file?path=note.txt&raw=1" + ambient, http.StatusUnauthorized},
+		{http.MethodGet, first + "/file?path=other.txt&raw=1" + query, http.StatusUnauthorized},
+		{http.MethodGet, second + "/file?path=note.txt&raw=1" + query, http.StatusUnauthorized},
+		{http.MethodGet, first + "/assets/note.txt?" + strings.TrimPrefix(query, "&"), http.StatusUnauthorized},
+		{http.MethodGet, first + "/file?path=note.txt" + query, http.StatusUnauthorized},
+		{http.MethodPut, first + "/file?path=note.txt&raw=1" + query, http.StatusUnauthorized},
+	} {
+		if res := do(tc.method, tc.url, ""); res.Code != tc.status {
+			t.Errorf("%s %s = %d, want %d; %s", tc.method, tc.url, res.Code, tc.status, res.Body.String())
+		}
+	}
+}
+
+func TestFileRevealProof(t *testing.T) {
+	temp := t.TempDir()
+	for _, name := range []string{"TMPDIR", "TEMP", "TMP"} {
+		t.Setenv(name, temp)
+	}
+	const probe = "0123456789abcdef0123456789abcdef"
+	dir := filepath.Join(temp, "jaz-file-access-"+probe)
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	secret := bytes.Repeat([]byte("x"), 32)
+	if err := os.WriteFile(filepath.Join(dir, "probe"), secret, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	handler := (&Server{AuthKey: "file-key"}).Handler()
+	const route = "/v1/local/file-reveal-proof/"
+	for _, tc := range []struct {
+		id, auth, body string
+		status         int
+	}{
+		{probe, "Bearer file-key", fmt.Sprintf("%x", sha256.Sum256(secret)), http.StatusOK},
+		{probe, "", "", http.StatusUnauthorized},
+		{"..%2Fsecret", "Bearer file-key", "", http.StatusNotFound},
+		{"fedcba9876543210fedcba9876543210", "Bearer file-key", "", http.StatusNotFound},
+	} {
+		req := httptest.NewRequest(http.MethodGet, route+tc.id, nil)
+		req.Header.Set("Authorization", tc.auth)
+		res := httptest.NewRecorder()
+		handler.ServeHTTP(res, req)
+		if res.Code != tc.status || (tc.body != "" && res.Body.String() != tc.body) {
+			t.Errorf("proof %s = %d %q, want %d", tc.id, res.Code, res.Body.String(), tc.status)
+		}
 	}
 }

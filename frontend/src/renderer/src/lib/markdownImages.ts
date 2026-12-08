@@ -1,42 +1,38 @@
-import { sessionFileRawUrl } from '@/lib/api/sessions'
 import { isAbsoluteFilePath } from '@shared/fileReader'
 
-function withImageParam(url: string, imageId: string): string {
+export function withImageParam(url: string, imageId: string): string {
   const sep = url.includes('?') ? '&' : '?'
   return `${url}${sep}image=${encodeURIComponent(imageId)}`
 }
 
 export function markdownImageSource(
   src: string,
-  imageId: string,
-  sessionId?: string,
   documentPath?: string,
-  cloudRunId?: string,
-): string {
+): { url: string } | { path: string } | null {
   if (src.startsWith('//')) {
-    return 'https:' + src
+    return { url: 'https:' + src }
   }
   if (/^https?:\/\//i.test(src) || /^data:image\/(?:png|jpe?g|gif|webp|avif|bmp|svg\+xml)[;,]/i.test(src)) {
-    return src
+    return { url: src }
   }
-  if (!sessionId || !src || src.startsWith('#')) {
-    return ''
+  if (!src || src.startsWith('#')) {
+    return null
   }
   if (/^file:/i.test(src)) {
-    return withImageParam(sessionFileRawUrl(sessionId, src, cloudRunId), imageId)
+    return { path: src }
   }
   let path: string
   try {
     path = decodeURIComponent(src)
   } catch {
-    return ''
+    return null
   }
   if (/^[a-z][a-z\d+.-]*:/i.test(path) && !/^[a-z]:[\\/]/i.test(path)) {
-    return ''
+    return null
   }
   if (documentPath && !isAbsoluteFilePath(path)) {
     const directory = documentPath.slice(0, Math.max(documentPath.lastIndexOf('/'), documentPath.lastIndexOf('\\')) + 1)
     path = directory + path
   }
-  return withImageParam(sessionFileRawUrl(sessionId, path, cloudRunId), imageId)
+  return { path }
 }

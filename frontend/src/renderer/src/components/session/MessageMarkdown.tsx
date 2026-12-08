@@ -19,12 +19,13 @@ import remarkMath from 'remark-math'
 import { Favicon } from '@/components/ui/Favicon'
 import { MarkdownImage, MarkdownImageLinkContext } from '@/components/session/MarkdownImage'
 import { skillsQuery, type SkillInfo } from '@/lib/api/skills'
-import { markdownImageSource } from '@/lib/markdownImages'
+import { markdownImageSource, withImageParam } from '@/lib/markdownImages'
 import { decoded, isPlainClick, markdownLinkTarget } from '@/lib/markdownLinks'
 import { remarkMathDelimiters } from '@/lib/markdownMath'
 import { remarkHeadingAnchors, remarkMarkdownDocuments } from '@/lib/markdownDocuments'
 import { rehypeStreamReveal, tableColumnWeights } from '@/lib/streamingMarkdown'
 import { useStreamReveal } from '@/lib/hooks/useStreamReveal'
+import { useSessionFileRawUrl } from '@/lib/hooks/useSessionFileRawUrl'
 import { MarkdownDocumentCard } from '@/components/session/MarkdownDocumentCard'
 import { MarkdownArtifactContext } from '@/components/session/MarkdownArtifact'
 import { findFileReferences, parseFileReference, resolveFileLink } from '@shared/fileReader'
@@ -249,8 +250,23 @@ const STREAMING_REHYPE_PLUGINS = [rehypeStreamReveal, ...REHYPE_PLUGINS]
 
 const MarkdownFileImage: NonNullable<Components['img']> = ({ src, ...props }) => {
   const files = useFileLinks()
+  const source = markdownImageSource(src ?? '', files?.documentPath)
+  if (source && 'path' in source && files?.sessionId) {
+    return <MarkdownSessionImage sessionId={files.sessionId} path={source.path} cloudRunId={files.cloudRunId} alt={props.alt} title={props.title} />
+  }
+  return <MarkdownImage {...props} src={source && 'url' in source ? source.url : undefined} />
+}
+
+function MarkdownSessionImage({ sessionId, path, cloudRunId, alt, title }: {
+  sessionId: string
+  path: string
+  cloudRunId?: string
+  alt?: string
+  title?: string
+}) {
   const imageId = useId()
-  return <MarkdownImage {...props} src={markdownImageSource(src ?? '', imageId, files?.sessionId, files?.documentPath, files?.cloudRunId)} />
+  const { url } = useSessionFileRawUrl(sessionId, path, cloudRunId)
+  return <MarkdownImage alt={alt} title={title} src={url && withImageParam(url, imageId)} />
 }
 
 function BaseMarkdown({

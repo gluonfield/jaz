@@ -2,6 +2,7 @@ import { afterAll, beforeEach, expect, mock, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { spawnSync } from 'node:child_process'
 
@@ -9,6 +10,9 @@ if (process.env.JAZ_FILE_ACTIONS_TEST_CHILD === '1') {
   const runs = fileURLToPath(new URL('../../../runs/', import.meta.url))
   mkdirSync(runs, { recursive: true })
   const directory = mkdtempSync(join(runs, 'file-actions-test-'))
+  process.env.TMPDIR = directory
+  process.env.TEMP = directory
+  process.env.TMP = directory
   const target = join(directory, 'report.md')
   writeFileSync(target, '# Report')
   const handlers = new Map()
@@ -25,18 +29,19 @@ if (process.env.JAZ_FILE_ACTIONS_TEST_CHILD === '1') {
     requests.push(request)
     if (request.headers.get('Authorization') !== 'Bearer device-token') return new Response(null, { status: 401 })
     const url = new URL(request.url)
-    if (url.pathname !== '/v1/sessions/thread/file') return new Response(null, { status: 404 })
-    if (replaceConnection === true || (replaceConnection === 'file' && !url.searchParams.has('raw'))) active = { ...active, revision: active.revision + 1 }
-    const path = url.searchParams.get('path')
-    if (url.searchParams.has('raw')) {
+    if (replaceConnection === true || (replaceConnection === 'file' && url.pathname.endsWith('/file'))) active = { ...active, revision: active.revision + 1 }
+    const probeID = /^\/v1\/local\/file-reveal-proof\/([0-9a-f]{32})$/.exec(url.pathname)?.[1]
+    if (probeID) {
       if (probe === 'redirect') return Response.redirect(other.url)
-      return new Response(probe === 'local' ? await readFile(path) : 'another machine')
+      if (probe !== 'local') return new Response('another machine')
+      const secret = await readFile(join(directory, 'jaz-file-access-' + probeID, 'probe'))
+      return new Response(createHash('sha256').update(secret).digest('hex'))
     }
+    if (url.pathname !== '/v1/sessions/thread/file') return new Response(null, { status: 404 })
     return Response.json({ path: target })
   } })
   let active
   mock.module('electron', () => ({
-    app: { getPath: () => directory },
     ipcMain: { handle: (channel, handler) => handlers.set(channel, handler) },
     shell: { showItemInFolder: (path) => revealed.push(path) },
   }))
