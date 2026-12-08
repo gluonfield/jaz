@@ -134,7 +134,7 @@ function Fixture() {
       const suite = new URLSearchParams(location.search).get('suite')
       if (suite === 'cloud-thread-history') {
         const timing = await exerciseCloudThreadHistory()
-        window.smoke.result({ ok: true, checks: ['Cached switch, resumed SSE, persisted delta and quiet revalidation', 'Cloud and device icons, status dots and shortcuts share compact sidebar columns'], ...timing })
+        window.smoke.result({ ok: true, checks: ['Cached switch, resumed SSE, persisted delta and quiet revalidation', 'Cloud icons, status dots and shortcut badges keep their trailing sidebar slots'], ...timing })
         return
       }
       if (suite === 'environment-publish') {

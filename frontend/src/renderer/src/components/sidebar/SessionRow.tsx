@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useLocation, useNavigate } from '@tanstack/react-router'
-import { Archive, Cloud, CornerDownRight, Folder, FolderMinus, Laptop, Pencil, Pin, Trash2 } from 'lucide-react'
+import { Archive, Cloud, CornerDownRight, Folder, FolderMinus, Pencil, Pin, Trash2 } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { SessionHoverDetails } from '@/components/sidebar/SessionHoverDetails'
 import { ActiveRowHighlight } from '@/components/sidebar/SidebarScroll'
@@ -76,9 +76,8 @@ export function SessionRow({
   const readOnlyCloud = session.backend === 'cloud' && isViewer
   const title = sessionLabel(session)
   const state = stateDot(session)
-  const runsOnDevice = session.runtime_ref?.execution_mode === 'local_acp'
-  const ExecutionIcon = session.backend === 'cloud' ? (runsOnDevice ? Laptop : Cloud) : null
-  const executionLabel = runsOnDevice ? 'This machine' : 'Jaz Cloud'
+  const runsInCloud = session.backend === 'cloud' && session.runtime_ref?.execution_mode !== 'local_acp'
+  const shortcut = shortcutMode ? shortcutIndex : undefined
   const [rename, setRename] = useState<null | 'inline' | 'modal'>(null)
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
   const menuTriggers = useContextMenuTrigger(setMenu)
@@ -123,22 +122,27 @@ export function SessionRow({
                   {title}
                 </span>
               )}
-              {!inlineEditing && (ExecutionIcon || state || shortcutMode) ? (
-                <span className={`grid shrink-0 items-center gap-1 ${shortcutMode ? 'grid-cols-[12px_6px_32px]' : 'grid-cols-[12px_6px]'} ${showActions ? 'group-hover:hidden' : ''}`}>
-                  {ExecutionIcon && (
-                    <span role="img" title={executionLabel} aria-label={runsOnDevice ? 'This machine thread' : 'Cloud thread'} className="col-start-1 text-ink-3">
-                      <ExecutionIcon size={12} />
+              {inlineEditing ? null : shortcut ? (
+                <KeyboardShortcut value={shortcut} className="shrink-0" />
+              ) : runsInCloud || state ? (
+                <span className={`flex shrink-0 items-center gap-1 ${showActions ? 'group-hover:hidden' : ''}`}>
+                  {runsInCloud && (
+                    <span role="img" title="Jaz Cloud" aria-label="Cloud thread" className="grid size-5 place-items-center text-ink-3">
+                      <Cloud size={14} />
                     </span>
                   )}
-                  {state && <span title={state.title} className={`col-start-2 size-1.5 rounded-full ${state.className}`} />}
-                  {shortcutMode && shortcutIndex ? <KeyboardShortcut value={shortcutIndex} className="col-start-3" /> : null}
+                  {state && (
+                    <span role="img" title={state.title} aria-label={state.title} className="grid size-5 place-items-center">
+                      <span className={`size-1.5 rounded-full ${state.className}`} />
+                    </span>
+                  )}
                 </span>
               ) : null}
               {showActions && (
-                <>
+                <span className="hidden shrink-0 items-center gap-1 group-hover:flex max-sm:flex max-sm:gap-2.5">
                   <PinButton session={session} />
                   <ArchiveButton session={session} />
-                </>
+                </span>
               )}
             </>
           )}
@@ -290,7 +294,7 @@ function PinButton({ session }: { session: Session }) {
         e.stopPropagation()
         toggle()
       }}
-      className={`${pinned ? 'text-primary' : 'text-ink-3'} hidden size-5 shrink-0 cursor-pointer place-items-center rounded transition-colors duration-150 hover:bg-surface-2 hover:text-ink group-hover:grid max-sm:grid max-sm:size-8`}
+      className={`${pinned ? 'text-primary' : 'text-ink-3'} grid size-5 cursor-pointer place-items-center rounded transition-colors duration-150 hover:bg-surface-2 hover:text-ink max-sm:size-8`}
     >
       <Pin size={13} className={pinned ? 'fill-current' : ''} />
     </button>
@@ -309,7 +313,7 @@ function ArchiveButton({ session }: { session: Session }) {
         e.stopPropagation()
         archive()
       }}
-      className="hidden size-5 shrink-0 cursor-pointer place-items-center rounded text-ink-3 transition-colors duration-150 group-hover:grid hover:bg-surface-2 hover:text-ink max-sm:grid max-sm:size-8"
+      className="grid size-5 cursor-pointer place-items-center rounded text-ink-3 transition-colors duration-150 hover:bg-surface-2 hover:text-ink max-sm:size-8"
     >
       <Archive size={13} />
     </button>

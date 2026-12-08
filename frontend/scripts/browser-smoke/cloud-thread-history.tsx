@@ -95,7 +95,7 @@ export async function exerciseCloudThreadHistory() {
       <aside className="w-72">
         <HoverCardGroup>
           {rows.map((session, index) => (
-            <SessionRow key={session.id} session={session} shortcutMode shortcutIndex={index < 2 ? index + 1 : undefined} reserveIconSpace={false} showRuntimeBadge={false} />
+            <SessionRow key={session.id} session={session} shortcutMode shortcutIndex={index === 0 ? 1 : undefined} reserveIconSpace={false} showRuntimeBadge={false} />
           ))}
         </HoverCardGroup>
       </aside>
@@ -132,15 +132,15 @@ export async function exerciseCloudThreadHistory() {
     root.render(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>)
     await until(() => Boolean(host.querySelector('a[href="/sessions/second"]')), 'thread links')
     const cloud = '[aria-label="Cloud thread"]'
-    const icons = [box('first', cloud), box('second', '[aria-label="This machine thread"]'), box('failed', cloud), box('plain', cloud)]
-    if (icons.some((icon) => Math.abs(icon.left - icons[0].left) > 1)) throw new Error('Sidebar execution icons shifted columns')
-    const running = box('second', '[title="Running"]')
+    const middle = (rect: DOMRect) => (rect.left + rect.right) / 2
     const failed = box('failed', '[title="Failed"]')
-    const firstShortcut = box('first', 'kbd')
-    const runningShortcut = box('second', 'kbd')
-    if (Math.abs(running.left - failed.left) > 1 || running.left - icons[1].right > 5 ||
-      runningShortcut.left - running.right > 7 || Math.abs(firstShortcut.left - runningShortcut.left) > 1) {
-      throw new Error('Sidebar dots and shortcuts did not align in compact columns')
+    const gap = box('failed', '[title="Failed"] > span').left - box('failed', `${cloud} svg`).right
+    if (row('second').querySelector('svg') || row('first').querySelector(cloud)) {
+      throw new Error('Sidebar showed an icon for a thread on this machine, or beside a held shortcut')
+    }
+    if (gap < 10 || gap > 16 || [box('second', '[title="Running"]'), box('plain', cloud)].some((last) => Math.abs(middle(last) - middle(failed)) > 1) ||
+      Math.abs(box('first', 'kbd').right - failed.right) > 1) {
+      throw new Error(`Sidebar indicators lost their trailing slots: ${gap}`)
     }
     const firstClick = performance.now()
     click('second')
