@@ -162,7 +162,7 @@ globalThis.fetch = async () => {
 await client.fetchQuery({ ...query.options, staleTime: 0 }).catch(() => {})
 const failed = render()
 
-globalThis.postMessage({
+const recovery = {
   before,
   after,
   failed,
@@ -171,5 +171,74 @@ globalThis.postMessage({
   requests: recoveryRequests,
   requestsAfterUnmount,
   failureRequests,
+}
+client.clear()
+
+const { setApiServerMode } = await import('@/lib/api/client')
+const { botChat } = await import('@/lib/bots')
+const { deriveSessionView } = await import('@/components/session/sessionView')
+const { useSessionHistory } = await import('@/lib/hooks/useSessionHistory')
+setApiServerMode('local', { pagination: true })
+const bot = { id: 'bot', name: 'Bot' }
+const botKey = keys.sessionMessages(bot.id)
+const liveKey = keys.sessionEvents(bot.id)
+const reply = {
+  seq: 11, session_id: bot.id, type: 'room_message', at: '2026-09-14T18:00:01Z',
+  room_message: { speaker: 'bot', text: 'Delivered bot reply' },
+}
+const saved = { ...reply, seq: 8, room_message: { ...reply.room_message, text: 'Previous reply' } }
+const botPage = {
+  ...page, session: { ...page.session, id: bot.id, slug: bot.id, backend: 'local', source_type: 'bot' },
+  messages: [{ ...page.messages[0], from_user: true }],
+  events: [saved], metadata_etag: '"bot"', oldest_seq: 1, replay_cursor: 10, latest_event_seq: 10,
+}
+client.setQueryData(botKey, botPage)
+function BotHistory() {
+  useSessionHistory(bot.id, () => {})
+  return null
+}
+renderToString(createElement(QueryClientProvider, { client }, createElement(BotHistory)))
+const botQuery = client.getQueryCache().find({ queryKey: botKey })
+client.setQueryData(liveKey, [])
+const liveQuery = client.getQueryCache().find({ queryKey: liveKey })
+const bubbleCounts = []
+const observe = () => {
+  const history = client.getQueryData(botKey)
+  const view = deriveSessionView(history, client.getQueryData(liveKey) ?? [])
+  const count = botChat(history.messages, view.displayEvents, bot, []).entries
+    .filter((entry) => entry.text === reply.room_message.text).length
+  if (bubbleCounts.at(-1) !== count) bubbleCounts.push(count)
+}
+const stopObserving = client.getQueryCache().subscribe(({ query, type }) => {
+  if (type === 'updated' && (query === botQuery || query === liveQuery)) observe()
+})
+const earlierRevisions = []
+const acceptedRevisions = []
+client.setQueryData(liveKey, [reply])
+for (const [revision, replayCursor] of [[2, 10], [1, 9], [3, 11]]) {
+  globalThis.fetch = async (input) => {
+    const url = new globalThis.URL(String(input))
+    const older = url.searchParams.has('before_seq')
+    if (older) earlierRevisions.push(url.searchParams.get('history_revision'))
+    return Response.json({
+      ...botPage, history_revision: revision, oldest_seq: older ? 1 : 8,
+      replay_cursor: older ? 1 : replayCursor, latest_event_seq: older ? 1 : replayCursor,
+      has_earlier: !older, messages: older ? botPage.messages : [],
+      events: older ? [] : revision === 3 ? [saved, reply] : [saved],
+    })
+  }
+  await client.fetchQuery({ ...botQuery.options, staleTime: 0 })
+  acceptedRevisions.push(client.getQueryData(botKey).history_revision)
+  if (revision === 2) client.setQueryData(liveKey, [reply])
+}
+stopObserving()
+globalThis.fetch = async () => Response.json({
+  ...botPage, history_revision: 3, oldest_seq: 0, replay_cursor: 0,
+  latest_event_seq: 0, events: [], messages: [],
+})
+await client.fetchQuery({ ...botQuery.options, staleTime: 0 })
+globalThis.postMessage({
+  ...recovery, bubbleCounts, earlierRevisions, acceptedRevisions,
+  rewound: { cursor: client.getQueryData(botKey).replay_cursor, live: client.getQueryData(liveKey) },
 })
 client.clear()

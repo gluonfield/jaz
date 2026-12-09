@@ -70,6 +70,7 @@ func TestLocalTranscriptCheckpointAndDeltas(t *testing.T) {
 		Session      sessionview.Response  `json:"session"`
 		Messages     []storage.Message     `json:"messages"`
 		Events       []sessionevents.Event `json:"events"`
+		Oldest       int64                 `json:"oldest_seq"`
 		Latest       int64                 `json:"latest_event_seq"`
 		Cursor       int64                 `json:"replay_cursor"`
 		Head         int64                 `json:"server_head_seq"`
@@ -185,7 +186,8 @@ func TestLocalTranscriptCheckpointAndDeltas(t *testing.T) {
 		t.Fatalf("event replacement checkpoint = %+v, before %+v", rewritten.TranscriptCheckpoint, latest.TranscriptCheckpoint)
 	}
 
-	botPath := "/v1/threads/" + bot.ID + "/messages"
+	botThread := "/v1/threads/" + bot.ID
+	botPath := botThread + "/messages"
 	var botDetail sessionview.Response
 	get("/v1/sessions/"+bot.ID, http.StatusOK, &botDetail)
 	appendMessage(bot.ID, "user", "visible")
@@ -213,4 +215,37 @@ func TestLocalTranscriptCheckpointAndDeltas(t *testing.T) {
 		t.Fatal(err)
 	}
 	get(botPath+query(reacted.Cursor, reacted.Revision)+"&history_view="+reacted.View, http.StatusNotModified, nil)
+
+	reply, err := store.DeliverMessage(sessionevents.Event{
+		SessionID: bot.ID, Type: sessionevents.TypeRoomMessage,
+		RoomMessage: &sessionevents.RoomMessageEvent{Speaker: "bot", Text: "Delivered bot reply"},
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	replay := fmt.Sprintf("%s/events?once=1&format=session&after_seq=%d", botThread, reacted.Cursor)
+	stream := canonicalRequest(handler, http.MethodGet, replay, "")
+	var live sessionevents.Event
+	_, data, ok := strings.Cut(stream.Body.String(), "data: ")
+	if err := json.Unmarshal([]byte(data), &live); stream.Code != http.StatusOK || !ok || err != nil {
+		t.Fatalf("reply replay: %d %s (%v)", stream.Code, stream.Body, err)
+	}
+	if live.Seq <= reacted.Cursor || live.SourceSeq != reply.Seq ||
+		live.RoomMessage == nil || live.RoomMessage.Text != reply.RoomMessage.Text {
+		t.Fatalf("unexpected live reply: %+v", live)
+	}
+	if _, err := store.ChangeMessageReaction(t.Context(), bot.ID, "1", "👍", storage.ReactionRemove); err != nil {
+		t.Fatal(err)
+	}
+	var settled, earlier page
+	get(botPath+"?limit=1", http.StatusOK, &settled)
+	if settled.Revision <= reacted.Revision || !settled.HasEarlier || len(settled.Events) != 1 ||
+		settled.Events[0].Seq != live.Seq || settled.Events[0].SourceSeq != live.SourceSeq ||
+		settled.Events[0].RoomMessage == nil || settled.Events[0].RoomMessage.Text != live.RoomMessage.Text {
+		t.Fatalf("snapshot changed the replayed reply: %+v", settled)
+	}
+	get(fmt.Sprintf("%s?limit=1&before_seq=%d&history_revision=%d", botPath, settled.Oldest, settled.Revision), http.StatusOK, &earlier)
+	if len(earlier.Messages) != 1 || !earlier.Messages[0].FromUser || earlier.Messages[0].Content != "visible" {
+		t.Fatalf("earlier bot message: %+v", earlier)
+	}
 }

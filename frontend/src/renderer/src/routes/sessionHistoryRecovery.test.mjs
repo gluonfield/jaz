@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-test('history recovery survives live metadata updates and cancels when the session unmounts', async () => {
+test('thread history retries conflicts and keeps live bot replies visible across revisions', async () => {
   const worker = new globalThis.Worker(new globalThis.URL('./sessionHistoryRecovery.worker.mjs', import.meta.url).href)
   try {
     const result = await new Promise((resolve, reject) => {
@@ -25,6 +25,10 @@ test('history recovery survives live metadata updates and cancels when the sessi
     expect(result.failureRequests).toBe(2)
     expect(result.failed).toContain('Retry')
     expect(result.failed).not.toContain('Internal database details')
+    expect(result.acceptedRevisions).toEqual([2, 2, 3])
+    expect(result.earlierRevisions).toEqual(['2', '3'])
+    expect(result.bubbleCounts).toEqual([1])
+    expect(result.rewound).toEqual({ cursor: 0, live: [] })
   } finally {
     worker.terminate()
   }

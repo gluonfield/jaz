@@ -26,7 +26,8 @@ export async function refreshCloudHistory(
 
   const checkpoint = mirroredHistory.get(current)
   mirroredHistory.delete(current)
-  let cursor = historyReplayCursor(current)
+  const cachedCursor = historyReplayCursor(current)
+  let cursor = cachedCursor
   if (!checkpoint && current.session.backend === 'cloud' && current.history_revision && cursor !== undefined) {
     const deltas: SessionMessages[] = []
     try {
@@ -48,7 +49,10 @@ export async function refreshCloudHistory(
 
   const history = await getLatestThreadHistory(id, false, signal)
   if ('pages' in history) throw new Error('Expected a Cloud history snapshot')
-  if (history.history_revision !== current.history_revision || (historyReplayCursor(history) ?? 0) < (historyReplayCursor(current) ?? 0)) {
+  const latestCursor = historyReplayCursor(history)
+  const rewound = cachedCursor !== undefined && latestCursor !== undefined && latestCursor < cachedCursor
+  if (rewound && history.history_revision >= current.history_revision) {
+    signal.throwIfAborted()
     client.setQueryData(keys.sessionEvents(id), [])
     if (history.history_revision === current.history_revision) return { history, snapshot: false }
   }
