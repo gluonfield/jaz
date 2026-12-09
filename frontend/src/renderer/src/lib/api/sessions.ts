@@ -636,14 +636,20 @@ export function answerSessionInteractiveResponse(
   return post<{ ok: boolean }>(`/v1/sessions/${id}/interactive-response`, input)
 }
 
+export async function listCanonicalSessions(signal?: AbortSignal): Promise<Session[]> {
+  const data = await get<{ threads?: (Session | CloudThread)[] | null } | (Session | CloudThread)[]>(threadPath(), { signal })
+  const threads = Array.isArray(data) ? data : data.threads ?? []
+  // Desktop sync uses the full inventory, including bot chats, to retain cached history.
+  return threads
+    .filter((thread) => thread.source_type !== 'bot' && thread.source_type !== 'native_mcp_context')
+    .map(threadSession)
+}
+
 export const sidebarSessionsQuery = queryOptions({
   queryKey: keys.sidebarSessions,
   queryFn: async ({ signal }) => {
     if (isCloudApiSession() || threadCapabilities().pagination) {
-      const data = await get<{ threads?: (Session | CloudThread)[] | null } | CloudThread[]>(threadPath(), { signal })
-      return (Array.isArray(data) ? data : data.threads ?? [])
-        .map(threadSession)
-        .filter((session) => !session.archived && session.source_type !== 'native_mcp_context')
+      return (await listCanonicalSessions(signal)).filter((session) => !session.archived)
     }
     const { sessions } = await get<{ sessions: Session[] | null }>('/v1/sessions?include_children=true', { signal })
     return sessions ?? []

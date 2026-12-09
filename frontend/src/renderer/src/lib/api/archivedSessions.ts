@@ -1,6 +1,6 @@
 import { infiniteQueryOptions } from '@tanstack/react-query'
 import { get, isCloudApiSession } from '@/lib/api/client'
-import { cloudThreadToSession, listCloudThreads } from '@/lib/api/cloudThreads'
+import { listCanonicalSessions } from '@/lib/api/sessions'
 import type { Session } from '@/lib/api/types'
 import { keys } from '@/lib/query/keys'
 
@@ -10,8 +10,7 @@ export const archivedSessionsQuery = (query: string) => infiniteQueryOptions({
   queryFn: async ({ pageParam, signal }) => {
     if (isCloudApiSession()) {
       const needle = query.trim().toLowerCase()
-      const sessions = (await listCloudThreads(undefined, signal))
-        .map(cloudThreadToSession)
+      const sessions = (await listCanonicalSessions(signal))
         .filter((s) => s.archived && (!needle || (s.title ?? s.slug ?? s.id).toLowerCase().includes(needle)))
       return { sessions }
     }
