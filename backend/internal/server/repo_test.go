@@ -224,6 +224,15 @@ func TestPruneSkipsManagedWorktreeOfThreadInUse(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := os.WriteFile(filepath.Join(repo, ".git", "info", "exclude"), []byte("runs/\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(folder, "runs"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(folder, "runs", "build.cache"), []byte("generated\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	session.RuntimeRef.AdditionalDirectories = []storage.RuntimeDirectory{{Cwd: folder, ProjectPath: folderRepo}}
 	if err := store.SaveSession(session); err != nil {
 		t.Fatal(err)

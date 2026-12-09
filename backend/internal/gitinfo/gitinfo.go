@@ -182,13 +182,17 @@ func CommitAll(ctx context.Context, dir, message string) error {
 	return err
 }
 
-func snapshotAll(ctx context.Context, dir, message string) error {
+func snapshotWorktree(ctx context.Context, dir, message string) error {
 	out, err := git(ctx, dir, "status", "--porcelain")
+	if err != nil || out == "" {
+		return err
+	}
+	ignored, err := git(ctx, dir, "ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z")
 	if err != nil {
 		return err
 	}
-	if out == "" {
-		return nil
+	if ignored != "" {
+		return fmt.Errorf("worktree contains local changes alongside ignored files")
 	}
 	if _, err := git(ctx, dir, "add", "-A"); err != nil {
 		return err
@@ -312,12 +316,11 @@ func RemoveManagedWorktree(ctx context.Context, dir, branch, message string) err
 	if current != branch {
 		return fmt.Errorf("worktree branch %q does not match %q", current, branch)
 	}
-	ignored, err := git(ctx, dir, "ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z")
-	if err != nil {
+	if err := checkWorktreeOperation(ctx, dir); err != nil {
 		return err
 	}
-	if ignored != "" {
-		return fmt.Errorf("worktree contains ignored files; move or remove them before pruning")
+	if err := checkWorktreeIndex(ctx, dir); err != nil {
+		return err
 	}
 	if err := checkNestedGit(dir); err != nil {
 		return err
@@ -325,10 +328,10 @@ func RemoveManagedWorktree(ctx context.Context, dir, branch, message string) err
 	if err := preserveWorktreeReflog(ctx, dir); err != nil {
 		return err
 	}
-	if err := snapshotAll(ctx, dir, message); err != nil {
+	if err := snapshotWorktree(ctx, dir, message); err != nil {
 		return err
 	}
-	if _, err := git(ctx, root, "worktree", "remove", dir); err != nil {
+	if _, err := git(ctx, root, "-c", "status.showUntrackedFiles=normal", "worktree", "remove", dir); err != nil {
 		return fmt.Errorf("remove worktree: %w", err)
 	}
 	return nil

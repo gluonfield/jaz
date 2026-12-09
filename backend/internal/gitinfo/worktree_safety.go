@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 func CheckWorktree(ctx context.Context, dir, project string) error {
@@ -67,6 +68,46 @@ func CheckWorktreeAdoption(ctx context.Context, dir, ticket string) error {
 
 func adoptionStampPath(ctx context.Context, dir, ticket string) (string, error) {
 	return git(ctx, dir, "rev-parse", "--path-format=absolute", "--git-path", "jaz-adopt-"+ticket)
+}
+
+func checkWorktreeOperation(ctx context.Context, dir string) error {
+	gitDir, err := git(ctx, dir, "rev-parse", "--absolute-git-dir")
+	if err != nil {
+		return err
+	}
+	for _, state := range []string{"MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply", "sequencer", "BISECT_START"} {
+		if _, err := os.Lstat(filepath.Join(gitDir, state)); err == nil {
+			return fmt.Errorf("worktree has a Git operation in progress (%s)", state)
+		} else if !os.IsNotExist(err) {
+			return err
+		}
+	}
+	return nil
+}
+
+func checkWorktreeIndex(ctx context.Context, dir string) error {
+	entries, err := git(ctx, dir, "ls-files", "-v", "-z")
+	if err != nil {
+		return err
+	}
+	for entry := range strings.SplitSeq(entries, "\x00") {
+		tag, path, _ := strings.Cut(entry, " ")
+		switch tag {
+		case "", "H":
+		case "M":
+			return fmt.Errorf("worktree contains unresolved conflicts")
+		case "S":
+			if _, err := os.Lstat(filepath.Join(dir, path)); os.IsNotExist(err) {
+				continue
+			} else if err != nil {
+				return err
+			}
+			fallthrough
+		default:
+			return fmt.Errorf("worktree has a tracked path hidden from Git status: %q", path)
+		}
+	}
+	return nil
 }
 
 func checkNestedGit(dir string) error {
