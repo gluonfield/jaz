@@ -639,10 +639,7 @@ export function answerSessionInteractiveResponse(
 export async function listRegularSessions(signal?: AbortSignal): Promise<Session[]> {
   const data = await get<{ threads?: (Session | CloudThread)[] | null } | (Session | CloudThread)[]>(threadPath(), { signal })
   const threads = Array.isArray(data) ? data : data.threads ?? []
-  // Desktop sync uses the full inventory, including bot chats, to retain cached history.
-  return threads
-    .filter((thread) => thread.source_type !== 'bot' && thread.source_type !== 'native_mcp_context')
-    .map(threadSession)
+  return threads.filter((thread) => !thread.source_type?.trim()).map(threadSession)
 }
 
 export const sidebarSessionsQuery = queryOptions({
