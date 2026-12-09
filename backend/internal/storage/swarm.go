@@ -3,6 +3,7 @@ package storage
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/gluonfield/jaz/protocol/swarm"
 )
@@ -11,8 +12,8 @@ var ErrSwarmNotFound = errors.New("swarm not found")
 var ErrSwarmOptIn = errors.New("starting a swarm requires the user to send /swarm or explicitly authorize it")
 var ErrArchivedWorker = errors.New("swarm worker is archived")
 
-func (s Session) CanStartSwarm() bool {
-	return s.Turn != nil && !s.Turn.PlanRequested && s.Turn.SwarmAuthorized
+func (t *Turn) CanStartSwarm() bool {
+	return t != nil && !t.PlanRequested && t.SwarmAuthorized
 }
 
 func (s Session) IsArchivedWorker() bool {
@@ -48,5 +49,5 @@ type SwarmStore interface {
 	SwarmBoard(context.Context, string) (SwarmBoard, error)
 	SwarmPage(context.Context, string, int64, int64, bool) ([]swarm.SwarmMessage, error)
 	SwarmScreenshot(context.Context, string, int64, int64) (SwarmScreenshot, error)
-	UpdateSwarm(context.Context, string, bool, func(*SwarmBoard) (SwarmUpdate, error)) ([]swarm.SwarmMember, error)
+	UpdateSwarm(context.Context, string, time.Time, func(*SwarmBoard) (SwarmUpdate, error)) ([]swarm.SwarmMember, error)
 }

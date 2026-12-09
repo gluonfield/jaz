@@ -115,7 +115,7 @@ func (s *Service) reconcileBoard(ctx context.Context, root string, now time.Time
 			ready = append(ready, member.ThreadID)
 		}
 	}
-	members, err := s.store.UpdateSwarm(ctx, root, false, func(board *storage.SwarmBoard) (storage.SwarmUpdate, error) {
+	members, err := s.store.UpdateSwarm(ctx, root, time.Time{}, func(board *storage.SwarmBoard) (storage.SwarmUpdate, error) {
 		var update storage.SwarmUpdate
 		active := *board
 		active.Members = nil

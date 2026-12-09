@@ -17,7 +17,13 @@ import (
 
 func hasSwarmOptIn(messages []storage.Message) bool {
 	return slices.ContainsFunc(messages, func(message storage.Message) bool {
-		return message.Role == "user" && message.FromUser && swarm.ExplicitStart(message.Content)
+		if message.Role != "user" || !message.FromUser || !swarm.ExplicitStart(message.Content) {
+			return false
+		}
+		// Live voice forwards an agent-written prompt alongside the user's transcript.
+		return !slices.ContainsFunc(message.Blocks, func(block storage.Block) bool {
+			return block.Type == storage.BlockTypeVoiceContext
+		})
 	})
 }
 

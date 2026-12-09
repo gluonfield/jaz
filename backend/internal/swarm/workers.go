@@ -41,14 +41,14 @@ func (s *Service) Add(ctx context.Context, thread string, input AddInput) ([]wir
 	if err != nil {
 		return nil, err
 	}
-	root, err := s.root(ctx, thread, true)
+	target, err := s.target(ctx, thread, true)
 	if err != nil {
 		return nil, err
 	}
 	var updated []wire.SwarmMember
 	defer func() { s.notify(updated) }()
-	defer s.locks.Lock(root)()
-	board, err := s.store.SwarmBoard(ctx, root)
+	defer s.locks.Lock(target.id)()
+	board, err := s.store.SwarmBoard(ctx, target.id)
 	if err != nil && !errors.Is(err, storage.ErrSwarmNotFound) {
 		return nil, err
 	}
@@ -64,7 +64,7 @@ func (s *Service) Add(ctx context.Context, thread string, input AddInput) ([]wir
 	if err != nil {
 		return nil, err
 	}
-	seed, err := s.forkContext(ctx, board, root, input.Fork)
+	seed, err := s.forkContext(ctx, board, target.id, input.Fork)
 	if err != nil {
 		return nil, err
 	}
@@ -88,7 +88,7 @@ func (s *Service) Add(ctx context.Context, thread string, input AddInput) ([]wir
 			ThreadID: session.ID, Name: assignment.name, ParentID: thread, Agent: session.RuntimeRef.Agent, Model: session.Model, State: wire.Working,
 		})
 	}
-	updated, err = s.update(ctx, root, thread, true, func(board *storage.SwarmBoard, actor *wire.SwarmMember, now time.Time) (storage.SwarmUpdate, error) {
+	updated, err = s.update(ctx, target, thread, func(board *storage.SwarmBoard, actor *wire.SwarmMember, now time.Time) (storage.SwarmUpdate, error) {
 		if err := checkWorkerSlots(board.Members, assignments); err != nil {
 			return storage.SwarmUpdate{}, err
 		}
@@ -212,7 +212,7 @@ func (s *Service) Kill(ctx context.Context, thread, name string) error {
 	var managed map[string]bool
 	err := s.withWorkers(ctx, thread, name, true, func(board storage.SwarmBoard, members []wire.SwarmMember) ([]wire.SwarmMember, error) {
 		targets, managed = members, board.ManagedCheckouts
-		return s.update(ctx, board.ThreadID, thread, false, func(board *storage.SwarmBoard, _ *wire.SwarmMember, now time.Time) (storage.SwarmUpdate, error) {
+		return s.update(ctx, boardTarget{id: board.ThreadID}, thread, func(board *storage.SwarmBoard, _ *wire.SwarmMember, now time.Time) (storage.SwarmUpdate, error) {
 			for i := range board.Members {
 				target := &board.Members[i]
 				if target.State != wire.Killed && slices.ContainsFunc(members, func(member wire.SwarmMember) bool { return member.ThreadID == target.ThreadID }) {
@@ -258,7 +258,7 @@ func (s *Service) withWorkers(ctx context.Context, thread, name string, killing 
 	if (killing || name != "") && !wire.ValidName(name) {
 		return errors.New("worker name is required")
 	}
-	root, err := s.root(ctx, thread, false)
+	root, err := s.store.SwarmRoot(ctx, thread)
 	if err != nil {
 		return err
 	}

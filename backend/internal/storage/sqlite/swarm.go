@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"time"
 
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	queries "github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/swarm"
@@ -131,7 +132,7 @@ func (s *Store) SwarmScreenshot(ctx context.Context, thread string, seq, index i
 	return storage.SwarmScreenshot{Seq: seq, Index: index, ContentType: row.ContentType, Data: row.Data}, err
 }
 
-func (s *Store) UpdateSwarm(ctx context.Context, root string, create bool, update func(*storage.SwarmBoard) (storage.SwarmUpdate, error)) ([]swarm.SwarmMember, error) {
+func (s *Store) UpdateSwarm(ctx context.Context, root string, authorizedTurn time.Time, update func(*storage.SwarmBoard) (storage.SwarmUpdate, error)) ([]swarm.SwarmMember, error) {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -140,23 +141,29 @@ func (s *Store) UpdateSwarm(ctx context.Context, root string, create bool, updat
 	}
 	defer tx.Rollback()
 	q := queries.New(tx)
-	board, err := loadSwarm(ctx, q, root)
-	if errors.Is(err, sql.ErrNoRows) && create {
-		row, err := threaddb.New(tx).GetSession(ctx, root)
-		if err != nil {
-			return nil, err
-		}
-		session, err := sessionFromDB(row)
-		if err != nil {
-			return nil, err
-		}
-		if !session.CanStartSwarm() {
+	if !authorizedTurn.IsZero() {
+		raw, err := threaddb.New(tx).GetRunningTurn(ctx, root)
+		if errors.Is(err, sql.ErrNoRows) {
 			return nil, storage.ErrSwarmOptIn
+		}
+		if err != nil {
+			return nil, err
+		}
+		turn, err := parseSessionTurn(raw)
+		if err != nil {
+			return nil, err
+		}
+		if !turn.CanStartSwarm() || !turn.StartedAt.Equal(authorizedTurn) {
+			return nil, storage.ErrSwarmOptIn
+		}
+	}
+	board, err := loadSwarm(ctx, q, root)
+	if errors.Is(err, sql.ErrNoRows) {
+		if authorizedTurn.IsZero() {
+			return nil, storage.ErrSwarmNotFound
 		}
 		board.ThreadID = root
 		board.ManagedCheckouts = make(map[string]bool)
-	} else if errors.Is(err, sql.ErrNoRows) {
-		return nil, storage.ErrSwarmNotFound
 	} else if err != nil {
 		return nil, err
 	}

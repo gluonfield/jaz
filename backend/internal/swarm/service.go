@@ -1,6 +1,7 @@
 package swarm
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -188,7 +189,7 @@ func (s *Service) Read(ctx context.Context, thread string, after *int64) (BoardP
 	if last <= actor.LastReadSeq {
 		return page, nil
 	}
-	updated, err = s.update(ctx, root, thread, false, func(_ *storage.SwarmBoard, actor *wire.SwarmMember, _ time.Time) (storage.SwarmUpdate, error) {
+	updated, err = s.update(ctx, boardTarget{id: root}, thread, func(_ *storage.SwarmBoard, actor *wire.SwarmMember, _ time.Time) (storage.SwarmUpdate, error) {
 		actor.LastReadSeq = last
 		return storage.SwarmUpdate{}, nil
 	})
@@ -209,57 +210,55 @@ func (s *Service) Wait(ctx context.Context, thread string) (bool, error) {
 
 type mutation func(*storage.SwarmBoard, *wire.SwarmMember, time.Time) (storage.SwarmUpdate, error)
 
+type boardTarget struct {
+	id             string
+	title          string
+	authorizedTurn time.Time
+}
+
 func (s *Service) change(ctx context.Context, thread string, create bool, mutate mutation) error {
-	root, err := s.root(ctx, thread, create)
+	target, err := s.target(ctx, thread, create)
 	if err != nil {
 		return err
 	}
-	unlock := s.locks.Lock(root)
-	members, err := s.update(ctx, root, thread, create, mutate)
+	unlock := s.locks.Lock(target.id)
+	members, err := s.update(ctx, target, thread, mutate)
 	unlock()
 	s.notify(members)
 	return err
 }
 
-func (s *Service) root(ctx context.Context, thread string, create bool) (string, error) {
+func (s *Service) target(ctx context.Context, thread string, create bool) (boardTarget, error) {
 	root, err := s.store.SwarmRoot(ctx, thread)
 	if !create || !errors.Is(err, storage.ErrSwarmNotFound) {
-		return root, err
+		return boardTarget{id: root}, err
 	}
 	session, err := s.sessions.LoadSession(thread)
 	if err != nil {
-		return "", err
+		return boardTarget{}, err
 	}
 	if session.Runtime != storage.RuntimeACP || session.RuntimeRef == nil || session.Archived ||
-		storage.NormalizeWorkspaceID(session.WorkspaceID) != storage.LocalWorkspaceID || (session.SourceType == storage.SourceCloudLocalExec || session.SourceType == storage.SourceSwarmWorker) {
-		return "", errors.New("swarm requires a local agent thread")
+		storage.NormalizeWorkspaceID(session.WorkspaceID) != storage.LocalWorkspaceID ||
+		session.SourceType == storage.SourceCloudLocalExec || session.SourceType == storage.SourceSwarmWorker {
+		return boardTarget{}, errors.New("swarm requires a local agent thread")
 	}
-	if !session.CanStartSwarm() {
-		return "", storage.ErrSwarmOptIn
+	if !session.Turn.CanStartSwarm() {
+		return boardTarget{}, storage.ErrSwarmOptIn
 	}
-	return session.ID, nil
+	return boardTarget{id: session.ID, title: cmp.Or(session.Title, "Swarm"), authorizedTurn: session.Turn.StartedAt}, nil
 }
 
-func (s *Service) update(ctx context.Context, root, thread string, create bool, mutate mutation) ([]wire.SwarmMember, error) {
+func (s *Service) update(ctx context.Context, target boardTarget, thread string, mutate mutation) ([]wire.SwarmMember, error) {
 	now := time.Now().UTC()
-	var initial wire.SwarmMember
-	var title string
-	if create {
-		session, err := s.sessions.LoadSession(root)
-		if err != nil {
-			return nil, err
-		}
-		title = session.Title
-		if title == "" {
-			title = "Swarm"
-		}
-		initial = wire.SwarmMember{ThreadID: root, Name: Coordinator}
-		initial.SetState(s.runtime.Activity(root).State, now)
+	var coordinator wire.SwarmMember
+	if !target.authorizedTurn.IsZero() {
+		coordinator = wire.SwarmMember{ThreadID: target.id, Name: Coordinator}
+		coordinator.SetState(s.runtime.Activity(target.id).State, now)
 	}
-	return s.store.UpdateSwarm(ctx, root, create, func(board *storage.SwarmBoard) (storage.SwarmUpdate, error) {
-		if len(board.Members) == 0 && create {
-			board.Title = title
-			board.Members = append(board.Members, initial)
+	return s.store.UpdateSwarm(ctx, target.id, target.authorizedTurn, func(board *storage.SwarmBoard) (storage.SwarmUpdate, error) {
+		if len(board.Members) == 0 && !target.authorizedTurn.IsZero() {
+			board.Title = target.title
+			board.Members = append(board.Members, coordinator)
 			board.Progress(now)
 		}
 		actor, err := findMember(*board, thread)
