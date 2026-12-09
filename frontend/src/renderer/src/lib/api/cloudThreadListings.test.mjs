@@ -15,24 +15,40 @@ const chat = {
 }
 const primeChat = { ...chat, id: prime.id, title: prime.name, source_id: prime.id }
 const projectChat = { id: 'regular', title: bot.name, space_id: 'project_operations', updated_at: chat.updated_at }
-const sideChat = { ...projectChat, id: 'side-chat', source_type: 'bot_worker', source_id: bot.id, parent_thread_id: bot.id }
+const sideChat = {
+  ...projectChat,
+  id: 'side-chat',
+  source_type: 'bot_worker',
+  source_id: bot.id,
+  parent_thread_id: bot.id,
+}
 const swarmWorker = { ...sideChat, id: 'swarm-worker', source_type: 'swarm_worker' }
-const sourced = [
-  { ...chat, space_id: projectChat.space_id },
-  sideChat,
-  swarmWorker,
-  { ...projectChat, id: 'setup', source_type: 'cloud_environment_setup' },
-  { ...projectChat, id: 'native-context', source_type: 'native_mcp_context' },
-  { ...projectChat, id: 'future-internal', source_type: 'future_internal_source' },
-]
+const archived = { ...projectChat, id: 'archived', archived: true }
 
-test.each(['Desktop', 'Web'])('%s Cloud Recents and Project Chats exclude sourced threads', async (client) => {
-  const { api } = fixture({ web: client === 'Web' })
+test('Direct Cloud hides sourced threads in regular lists and opens them from Bots and Swarm', async () => {
+  const { api } = fixture({ web: true })
   const ordinary = [
     projectChat,
     { ...projectChat, id: 'empty-source', source_type: '' },
     { ...projectChat, id: 'blank-source', source_type: ' ' },
   ]
+  const sourced = [
+    primeChat,
+    { ...chat, space_id: projectChat.space_id },
+    sideChat,
+    swarmWorker,
+    { ...projectChat, id: 'setup', source_type: 'cloud_environment_setup' },
+    { ...projectChat, id: 'native-context', source_type: 'native_mcp_context' },
+    { ...projectChat, id: 'future-internal', source_type: 'future_internal_source' },
+  ]
+  const inventory = [
+    ...sourced,
+    ...ordinary,
+    archived,
+    { ...sideChat, id: 'archived-side-chat', archived: true },
+    { ...swarmWorker, id: 'archived-swarm-worker', archived: true },
+  ]
+  const task = { id: 1, request: 'Review', status: 'in_progress', threads: [{ id: sideChat.id, state: 'working' }] }
   const swarm = {
     thread_id: bot.id,
     title: bot.name,
@@ -40,10 +56,10 @@ test.each(['Desktop', 'Web'])('%s Cloud Recents and Project Chats exclude source
     messages: [],
     members: [{ thread_id: swarmWorker.id, name: 'review', agent: 'codex', state: 'working', last_nudged_seq: 0, last_read_seq: 0 }],
   }
-  const inventory = [primeChat, ...sourced, ...ordinary, { ...projectChat, id: 'archived', archived: true }]
   replace('fetch', async (url) => {
     const path = new URL(String(url)).pathname
     if (path === '/v1/bots') return Response.json({ bots: [prime, bot] })
+    if (path === `/v1/bots/${bot.id}/activity`) return Response.json({ items: [], owed: [task] })
     if (path === '/v1/threads') return Response.json({ threads: inventory })
     if (path === `/v1/threads/${bot.id}/swarm`) return Response.json(swarm)
     const thread = inventory.find(({ id }) => path === `/v1/threads/${id}`)
@@ -54,23 +70,40 @@ test.each(['Desktop', 'Web'])('%s Cloud Recents and Project Chats exclude source
   const signal = new AbortController().signal
   const listed = await api.sidebarSessionsQuery.queryFn({ signal })
   expect(listed.map((thread) => thread.id)).toEqual(ordinary.map((thread) => thread.id))
+  const archive = await api.archivedSessionsQuery(bot.name).queryFn({ signal, pageParam: '' })
+  expect(archive.sessions.map((thread) => thread.id)).toEqual([archived.id])
+
   expect(await api.botsQuery.queryFn({ signal })).toEqual([prime, bot])
-  for (const { id, source_type } of [chat, sideChat, swarmWorker]) {
-    expect(await api.getSession(id, signal)).toMatchObject({ id, source_type })
-  }
-  expect((await api.swarmQuery(bot.id).queryFn({ signal })).members).toEqual(swarm.members)
+  expect(await api.getSession(bot.id, signal)).toMatchObject({ id: bot.id, source_type: 'bot' })
+
+  const activity = await api.botActivityQuery(bot.id).queryFn({ signal })
+  const sideChatSession = await api.getSession(activity.owed[0].threads[0].id, signal)
+  expect(sideChatSession).toMatchObject({ id: sideChat.id, source_type: 'bot_worker' })
+
+  const board = await api.swarmQuery(bot.id).queryFn({ signal })
+  const swarmSession = await api.getSession(board.members[0].thread_id, signal)
+  expect(swarmSession).toMatchObject({ id: swarmWorker.id, source_type: 'swarm_worker' })
 })
 
-test.each(['Desktop', 'Web'])('%s direct Cloud archive excludes sourced threads', async (client) => {
-  const { api } = fixture({ web: client === 'Web' })
-  const archived = { ...projectChat, id: 'archived', archived: true }
-  const archivedSourced = sourced.map((thread) => ({ ...thread, archived: true }))
-  replace('fetch', async (url) => {
-    expect(new URL(String(url)).pathname).toBe('/v1/threads')
-    return Response.json({ threads: [...archivedSourced, projectChat, archived] })
+test('Paired Desktop reads active and archived Cloud chats through its local API', async () => {
+  const { api } = fixture()
+  const localOrigin = 'http://127.0.0.1:5299'
+  api.setApiBaseUrl(localOrigin)
+  api.setApiServerMode('local', { pagination: true })
+  api.setApiWorkspaceID('cloud-workspace')
+  const mirrored = { ...projectChat, slug: 'regular', backend: 'cloud' }
+  const archivedMirror = { ...archived, slug: 'archived', backend: 'cloud' }
+  replace('fetch', async (request) => {
+    const url = new URL(String(request))
+    expect(url.origin).toBe(localOrigin)
+    if (url.pathname === '/v1/threads') return Response.json({ threads: [mirrored] })
+    expect(url.pathname).toBe('/v1/sessions')
+    expect(url.searchParams.get('archived')).toBe('true')
+    return Response.json({ sessions: [archivedMirror] })
   })
 
   const signal = new AbortController().signal
+  expect(await api.sidebarSessionsQuery.queryFn({ signal })).toEqual([mirrored])
   const page = await api.archivedSessionsQuery(bot.name).queryFn({ signal, pageParam: '' })
-  expect(page.sessions.map((thread) => thread.id)).toEqual([archived.id])
+  expect(page.sessions).toEqual([archivedMirror])
 })
