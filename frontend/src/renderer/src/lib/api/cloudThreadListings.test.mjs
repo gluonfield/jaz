@@ -3,6 +3,7 @@ import { fixture, replace, restoreCloudApiGlobals } from '@/lib/api/cloudTestFix
 
 afterEach(restoreCloudApiGlobals)
 
+const prime = { id: 'bot_prime', name: 'Prime', kind: 'bot', main: true }
 const bot = { id: 'bot_operations', name: 'Operations', kind: 'bot' }
 const chat = {
   id: bot.id,
@@ -12,6 +13,7 @@ const chat = {
   status: 'running',
   updated_at: '2026-12-01T12:00:00Z',
 }
+const primeChat = { ...chat, id: prime.id, title: prime.name, source_id: prime.id }
 
 test.each(['Desktop', 'Web'])('%s Cloud Recents leaves the backing thread in Bots', async (client) => {
   const { api } = fixture({ web: client === 'Web' })
@@ -21,7 +23,8 @@ test.each(['Desktop', 'Web'])('%s Cloud Recents leaves the backing thread in Bot
     api.setApiWorkspaceID('cloud-workspace')
   }
 
-  const ordinary = { id: 'regular', title: bot.name, updated_at: chat.updated_at }
+  const spaceID = 'project_operations'
+  const ordinary = { id: 'regular', title: bot.name, space_id: spaceID, updated_at: chat.updated_at }
   const worker = {
     id: 'worker',
     title: 'Review',
@@ -33,9 +36,9 @@ test.each(['Desktop', 'Web'])('%s Cloud Recents leaves the backing thread in Bot
   replace('fetch', async (url) => {
     switch (new URL(String(url)).pathname) {
       case '/v1/bots':
-        return Response.json({ bots: [bot] })
+        return Response.json({ bots: [prime, bot] })
       case '/v1/threads':
-        return Response.json({ threads: [chat, worker, ordinary] })
+        return Response.json({ threads: [primeChat, { ...chat, space_id: spaceID }, worker, ordinary] })
       case `/v1/threads/${chat.id}`:
         return Response.json(chat)
       default:
@@ -46,7 +49,7 @@ test.each(['Desktop', 'Web'])('%s Cloud Recents leaves the backing thread in Bot
   const signal = new AbortController().signal
   const listed = await api.sidebarSessionsQuery.queryFn({ signal })
   expect(listed.map((thread) => thread.id)).toEqual([worker.id, ordinary.id])
-  expect(await api.botsQuery.queryFn({ signal })).toEqual([bot])
+  expect(await api.botsQuery.queryFn({ signal })).toEqual([prime, bot])
   expect(await api.getSession(bot.id)).toMatchObject({ id: bot.id, source_type: 'bot' })
 })
 

@@ -636,7 +636,7 @@ export function answerSessionInteractiveResponse(
   return post<{ ok: boolean }>(`/v1/sessions/${id}/interactive-response`, input)
 }
 
-export async function listCanonicalSessions(signal?: AbortSignal): Promise<Session[]> {
+export async function listRegularSessions(signal?: AbortSignal): Promise<Session[]> {
   const data = await get<{ threads?: (Session | CloudThread)[] | null } | (Session | CloudThread)[]>(threadPath(), { signal })
   const threads = Array.isArray(data) ? data : data.threads ?? []
   // Desktop sync uses the full inventory, including bot chats, to retain cached history.
@@ -649,7 +649,7 @@ export const sidebarSessionsQuery = queryOptions({
   queryKey: keys.sidebarSessions,
   queryFn: async ({ signal }) => {
     if (isCloudApiSession() || threadCapabilities().pagination) {
-      return (await listCanonicalSessions(signal)).filter((session) => !session.archived)
+      return (await listRegularSessions(signal)).filter((session) => !session.archived)
     }
     const { sessions } = await get<{ sessions: Session[] | null }>('/v1/sessions?include_children=true', { signal })
     return sessions ?? []
