@@ -30,6 +30,7 @@ func workerTestService(t *testing.T) (*Service, *testRuntime, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	startSwarmTestTurn(t, store, root.ID)
 	runtime := &testRuntime{Store: store, working: make(map[string]bool)}
 	return New(store, store, threads.NewService(nil, store), runtime, sessionevents.New(), log.New(os.Stderr)), runtime, root.ID
 }

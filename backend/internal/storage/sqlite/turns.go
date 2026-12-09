@@ -6,14 +6,23 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	"github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/botdb"
 	"github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/threaddb"
+	"github.com/gluonfield/jaz/protocol/swarm"
 )
 
+func hasSwarmOptIn(messages []storage.Message) bool {
+	return slices.ContainsFunc(messages, func(message storage.Message) bool {
+		return message.Role == "user" && message.FromUser && swarm.ExplicitStart(message.Content)
+	})
+}
+
 func (s *Store) StartSessionTurn(id string, turn storage.Turn, messages ...storage.Message) error {
+	turn.SwarmAuthorized = hasSwarmOptIn(messages)
 	if turn.StartedAt.IsZero() {
 		turn.StartedAt = time.Now().UTC()
 	}
@@ -156,6 +165,7 @@ func (s *Store) UpdateTurn(id string, update storage.TurnUpdate, messages ...sto
 		q := threaddb.New(tx)
 		updated, err := q.SetTurnIntent(ctx, threaddb.SetTurnIntentParams{
 			ID: id, GoalRequested: boolInt(update.GoalRequested), ParentVisible: boolInt(update.ParentVisible), NotifyParent: boolInt(update.NotifyParent),
+			SwarmAuthorized: boolInt(hasSwarmOptIn(messages)),
 		})
 		if err != nil {
 			return err

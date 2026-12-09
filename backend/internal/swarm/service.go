@@ -231,8 +231,11 @@ func (s *Service) root(ctx context.Context, thread string, create bool) (string,
 		return "", err
 	}
 	if session.Runtime != storage.RuntimeACP || session.RuntimeRef == nil || session.Archived ||
-		storage.NormalizeWorkspaceID(session.WorkspaceID) != storage.LocalWorkspaceID || session.SourceType == storage.SourceCloudLocalExec {
+		storage.NormalizeWorkspaceID(session.WorkspaceID) != storage.LocalWorkspaceID || (session.SourceType == storage.SourceCloudLocalExec || session.SourceType == storage.SourceSwarmWorker) {
 		return "", errors.New("swarm requires a local agent thread")
+	}
+	if !session.CanStartSwarm() {
+		return "", storage.ErrSwarmOptIn
 	}
 	return session.ID, nil
 }

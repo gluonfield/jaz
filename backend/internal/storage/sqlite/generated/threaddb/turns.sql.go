@@ -249,15 +249,17 @@ UPDATE threads
 SET turn = json_set(turn,
     '$.goal_requested', json(CASE WHEN CAST(?1 AS INTEGER) THEN 'true' ELSE 'false' END),
     '$.parent_visible', json(CASE WHEN CAST(?2 AS INTEGER) THEN 'true' ELSE 'false' END),
-    '$.notify_parent', json(CASE WHEN CAST(?3 AS INTEGER) THEN 'true' ELSE 'false' END))
-WHERE id = ?4 AND status = 'running' AND turn <> ''
+    '$.notify_parent', json(CASE WHEN CAST(?3 AS INTEGER) THEN 'true' ELSE 'false' END),
+    '$.swarm_authorized', json(CASE WHEN CAST(?4 AS INTEGER) OR json_extract(turn, '$.swarm_authorized') THEN 'true' ELSE 'false' END))
+WHERE id = ?5 AND status = 'running' AND turn <> ''
 `
 
 type SetTurnIntentParams struct {
-	GoalRequested int64  `json:"goal_requested"`
-	ParentVisible int64  `json:"parent_visible"`
-	NotifyParent  int64  `json:"notify_parent"`
-	ID            string `json:"id"`
+	GoalRequested   int64  `json:"goal_requested"`
+	ParentVisible   int64  `json:"parent_visible"`
+	NotifyParent    int64  `json:"notify_parent"`
+	SwarmAuthorized int64  `json:"swarm_authorized"`
+	ID              string `json:"id"`
 }
 
 func (q *Queries) SetTurnIntent(ctx context.Context, arg SetTurnIntentParams) (int64, error) {
@@ -265,6 +267,7 @@ func (q *Queries) SetTurnIntent(ctx context.Context, arg SetTurnIntentParams) (i
 		arg.GoalRequested,
 		arg.ParentVisible,
 		arg.NotifyParent,
+		arg.SwarmAuthorized,
 		arg.ID,
 	)
 	if err != nil {

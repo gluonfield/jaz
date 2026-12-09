@@ -50,6 +50,7 @@ func TestSwarmRunRetriesPeerWakeWhileBoardIsLocked(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	startSwarmTestTurn(t, store, root.ID)
 	events := sessionevents.New()
 	boardStore := runTestStore{store, make(chan struct{}, 1), make(chan struct{}, 1)}
 	runtime := &testRuntime{Store: store}

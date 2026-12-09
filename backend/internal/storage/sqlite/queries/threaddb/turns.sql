@@ -37,7 +37,8 @@ UPDATE threads
 SET turn = json_set(turn,
     '$.goal_requested', json(CASE WHEN CAST(sqlc.arg(goal_requested) AS INTEGER) THEN 'true' ELSE 'false' END),
     '$.parent_visible', json(CASE WHEN CAST(sqlc.arg(parent_visible) AS INTEGER) THEN 'true' ELSE 'false' END),
-    '$.notify_parent', json(CASE WHEN CAST(sqlc.arg(notify_parent) AS INTEGER) THEN 'true' ELSE 'false' END))
+    '$.notify_parent', json(CASE WHEN CAST(sqlc.arg(notify_parent) AS INTEGER) THEN 'true' ELSE 'false' END),
+    '$.swarm_authorized', json(CASE WHEN CAST(sqlc.arg(swarm_authorized) AS INTEGER) OR json_extract(turn, '$.swarm_authorized') THEN 'true' ELSE 'false' END))
 WHERE id = sqlc.arg(id) AND status = 'running' AND turn <> '';
 
 -- name: AppendTurnSteer :exec

@@ -85,6 +85,7 @@ func TestSwarmPeerWakeOnParkAndRestart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	startSwarmTestTurn(t, store, root.ID)
 	events := sessionevents.New()
 	runtime := &testRuntime{Store: store, working: make(map[string]bool)}
 	svc := New(store, store, threads.NewService(nil, store), runtime, events, log.New(os.Stderr))
@@ -333,6 +334,7 @@ func TestSwarmScreenshotPathStaysInAuthorWorkspace(t *testing.T) {
 		t.Fatal(err)
 	}
 	svc := New(store, store, threads.NewService(nil, store), &testRuntime{Store: store}, sessionevents.New(), log.New(os.Stderr))
+	startSwarmTestTurn(t, store, root.ID)
 	if _, err := svc.Title(ctx, root.ID, "Capture"); err != nil {
 		t.Fatal(err)
 	}

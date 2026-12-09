@@ -29,13 +29,13 @@ func TestSwarmSelfSwitchKeepsTheCurrentNativeTurnAndChangesItsSuccessor(t *testi
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := board.Title(ctx, session.ID, "Model test"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := jaz.manager.Send(ctx, acp.SendRequest{Session: session.ID, Message: "work until released", Completion: acp.CompletionAsync}); err != nil {
+	if _, err := jaz.manager.Send(ctx, acp.SendRequest{Session: session.ID, Message: "/swarm work until released", FromUser: true, Completion: acp.CompletionAsync}); err != nil {
 		t.Fatal(err)
 	}
 	waitForBlockingTool(t, ctx, jaz.manager, session.ID)
+	if _, err := board.Title(ctx, session.ID, "Model test"); err != nil {
+		t.Fatal(err)
+	}
 	if err := board.Model(ctx, session.ID, "", swarm.ModelChoice{Model: "fake-large"}); err != nil {
 		t.Fatal(err)
 	}

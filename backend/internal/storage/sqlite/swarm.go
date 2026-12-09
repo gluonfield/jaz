@@ -9,6 +9,7 @@ import (
 
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	queries "github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/swarm"
+	"github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/threaddb"
 	"github.com/gluonfield/jaz/protocol/swarm"
 )
 
@@ -141,6 +142,17 @@ func (s *Store) UpdateSwarm(ctx context.Context, root string, create bool, updat
 	q := queries.New(tx)
 	board, err := loadSwarm(ctx, q, root)
 	if errors.Is(err, sql.ErrNoRows) && create {
+		row, err := threaddb.New(tx).GetSession(ctx, root)
+		if err != nil {
+			return nil, err
+		}
+		session, err := sessionFromDB(row)
+		if err != nil {
+			return nil, err
+		}
+		if !session.CanStartSwarm() {
+			return nil, storage.ErrSwarmOptIn
+		}
 		board.ThreadID = root
 		board.ManagedCheckouts = make(map[string]bool)
 	} else if errors.Is(err, sql.ErrNoRows) {

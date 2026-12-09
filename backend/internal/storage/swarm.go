@@ -8,7 +8,12 @@ import (
 )
 
 var ErrSwarmNotFound = errors.New("swarm not found")
+var ErrSwarmOptIn = errors.New("starting a swarm requires the user to send /swarm or explicitly authorize it")
 var ErrArchivedWorker = errors.New("swarm worker is archived")
+
+func (s Session) CanStartSwarm() bool {
+	return s.Turn != nil && !s.Turn.PlanRequested && s.Turn.SwarmAuthorized
+}
 
 func (s Session) IsArchivedWorker() bool {
 	return s.Archived && s.SourceType == SourceSwarmWorker
