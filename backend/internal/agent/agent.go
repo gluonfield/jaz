@@ -368,6 +368,9 @@ func (a *Agent) executeTool(ctx context.Context, call provider.ToolCall, toolExp
 		if err != nil || !discovered.matches(current) {
 			return tools.Result{Content: marshalToolError(fmt.Sprintf("tool %q changed after discovery", name))}
 		}
+		if err := discovered.validateArguments(inputs); err != nil {
+			return tools.Result{Content: marshalToolError(fmt.Sprintf("invalid arguments for %q: %v", name, err))}
+		}
 	}
 	result, err := tool.Execute(ctx, inputs)
 	if err != nil {

@@ -64,6 +64,7 @@ type namedTool struct {
 	name        string
 	description string
 	parameters  map[string]any
+	onExecute   func()
 }
 
 func (t namedTool) Definition() tools.Definition {
@@ -71,6 +72,9 @@ func (t namedTool) Definition() tools.Definition {
 }
 
 func (t namedTool) Execute(ctx context.Context, inputs map[string]any) (tools.Result, error) {
+	if t.onExecute != nil {
+		t.onExecute()
+	}
 	return tools.Result{Content: `{"status":"completed","tool":"` + t.name + `"}`}, nil
 }
 
@@ -122,7 +126,8 @@ func TestAgentCompleteReturnsFinalResult(t *testing.T) {
 }
 
 type toolSearchProvider struct {
-	requests []provider.Request
+	requests  []provider.Request
+	arguments string
 }
 
 func (p *toolSearchProvider) Complete(ctx context.Context, req provider.Request) (provider.Response, error) {
@@ -134,7 +139,7 @@ func (p *toolSearchProvider) Complete(ctx context.Context, req provider.Request)
 		})}, nil
 	case 2:
 		return provider.Response{Message: provider.AssistantMessage("", []provider.ToolCall{
-			provider.FunctionToolCall("mcp_1", toolCallToolName, `{"name":"mcp_calendar_create_event","arguments":{"title":"Lunch"}}`),
+			provider.FunctionToolCall("mcp_1", toolCallToolName, `{"name":"mcp_calendar_create_event","arguments":`+p.arguments+`}`),
 		})}, nil
 	default:
 		return provider.Response{Message: provider.AssistantMessage("done", nil)}, nil
@@ -146,7 +151,7 @@ func (p *toolSearchProvider) StreamComplete(ctx context.Context, req provider.Re
 }
 
 func TestAgentDefersMCPToolsBehindToolSearch(t *testing.T) {
-	fp := &toolSearchProvider{}
+	fp := &toolSearchProvider{arguments: `{"title":"Lunch"}`}
 	a := &Agent{
 		Provider: fp,
 		Tools: tools.NewRegistry(
@@ -207,6 +212,62 @@ func TestAgentDefersMCPToolsBehindToolSearch(t *testing.T) {
 	}
 	if len(result.ToolExecutions) != 2 || provider.ToolCallName(result.ToolExecutions[1].Call) != toolCallToolName || strings.Contains(result.ToolExecutions[1].Result, `"error"`) {
 		t.Fatalf("unexpected tool executions: %#v", result.ToolExecutions)
+	}
+}
+
+func TestBrokerValidatesDeferredToolArgumentsBeforeExecution(t *testing.T) {
+	parameters := tools.ObjectSchema(map[string]any{
+		"title": tools.StringSchema("Event title."),
+		"attendees": map[string]any{
+			"type": "array",
+			"items": tools.ObjectSchema(map[string]any{
+				"kind": map[string]any{"type": "string", "enum": []string{"required", "optional"}},
+			}, []string{"kind"}),
+		},
+	}, []string{"title"})
+	for _, tc := range []struct {
+		name      string
+		arguments string
+		wantError string
+	}{
+		{"valid", `{"title":"Lunch","attendees":[{"kind":"optional"}]}`, ""},
+		{"required key", `{}`, "title"},
+		{"property type", `{"title":42}`, "title"},
+		{"non-object", `[]`, "arguments must be an object"},
+		{"extra key", `{"title":"Lunch","extra":true}`, "extra"},
+		{"nested enum", `{"title":"Lunch","attendees":[{"kind":"guest"}]}`, "kind"},
+		{"nested object", `{"title":"Lunch","attendees":[false]}`, "attendees"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			executions := 0
+			a := &Agent{
+				Provider: &toolSearchProvider{arguments: tc.arguments},
+				Tools: tools.NewRegistry(namedTool{
+					name:       "mcp_calendar_create_event",
+					parameters: parameters,
+					onExecute:  func() { executions++ },
+				}),
+				DeferTools: func(name string) bool { return strings.HasPrefix(name, "mcp_") },
+			}
+			result, err := a.Complete(t.Context(), provider.Request{Messages: []provider.Message{provider.UserMessage("create calendar event")}})
+			if err != nil || len(result.ToolExecutions) != 2 {
+				t.Fatalf("tool loop returned %d executions, %v", len(result.ToolExecutions), err)
+			}
+			var output struct {
+				Status string `json:"status"`
+				Error  string `json:"error"`
+			}
+			if err := json.Unmarshal([]byte(result.ToolExecutions[1].Result), &output); err != nil {
+				t.Fatal(err)
+			}
+			if tc.wantError == "" {
+				if output.Status != "completed" || executions != 1 {
+					t.Fatalf("valid call returned %+v and ran %d times", output, executions)
+				}
+			} else if output.Status != "error" || !strings.Contains(output.Error, tc.wantError) || executions != 0 {
+				t.Fatalf("invalid call returned %+v and ran %d times", output, executions)
+			}
+		})
 	}
 }
 

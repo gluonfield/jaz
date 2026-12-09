@@ -309,6 +309,50 @@ func TestRestartSendsOnTheSteersTheAgentHadNotTakenIn(t *testing.T) {
 	}
 }
 
+func TestRestartReplaysContextOnlyJournal(t *testing.T) {
+	const contextText = "Persisted restart context"
+	input := prompt.Freeze(prompt.Sections{{Kind: prompt.Memory, Text: contextText}}, "")
+	block := json.RawMessage(`{"type":"text","text":"Persisted restart context"}`)
+	for _, tc := range []struct {
+		name    string
+		pending storage.TurnPrompt
+	}{
+		{"typed input", storage.TurnPrompt{Input: &input}},
+		{"provider blocks", storage.TurnPrompt{ProviderBlocks: []json.RawMessage{block}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store, root := newTestStore(t)
+			requestLog := filepath.Join(root, "requests.jsonl")
+			manager := newFakeCodexManager(t, store, root, map[string]string{"JAZ_FAKE_ACP_REQUEST_LOG": requestLog})
+			t.Cleanup(manager.Close)
+			ctx := testContext(t)
+			session, err := manager.CreateSession(ctx, acp.SpawnRequest{ACPAgent: acp.AgentCodex, Slug: "context-only", Directory: root})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := store.StartSessionTurn(session.ID, storage.Turn{Prompt: &tc.pending}); err != nil {
+				t.Fatal(err)
+			}
+			if err := store.UpdateSessionStatus(session.ID, storage.StatusInterrupted, "", time.Time{}); err != nil {
+				t.Fatal(err)
+			}
+			if err := manager.ResumeInterruptedTurn(ctx, session.ID); err != nil {
+				t.Fatal(err)
+			}
+			if job, err := manager.Wait(ctx, acp.WaitRequest{Session: session.ID}); err != nil || job.State != acp.StateIdle {
+				t.Fatalf("recovered job = %+v, %v", job, err)
+			}
+			requests := capturedPromptBlocks(t, requestLog)
+			if len(requests) != 1 || len(requests[0]) != 1 || !bytes.Contains(requests[0][0], []byte(contextText)) {
+				t.Fatalf("replayed prompts = %s", requests)
+			}
+			if tc.pending.Input == nil && !bytes.Equal(requests[0][0], block) {
+				t.Fatalf("replayed block = %s, want %s", requests[0][0], block)
+			}
+		})
+	}
+}
+
 func TestRestartDeliversAnUnsentPromptAndContinuesADeliveredOne(t *testing.T) {
 	for _, agent := range []string{acp.AgentCodex, acp.AgentClaude} {
 		for _, kind := range []string{"worker", "user", "result"} {

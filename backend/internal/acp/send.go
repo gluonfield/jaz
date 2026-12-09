@@ -161,7 +161,8 @@ func (m *Manager) sendOnce(ctx context.Context, req SendRequest, opts sendOption
 	if err := m.store.CheckTaskAdmission(req.Session); err != nil {
 		return Job{}, err
 	}
-	if !storage.HasMessageContent(req.Message, req.Contexts, req.Attachments) {
+	hasFrozenInput := opts.frozenPrompt != nil && (opts.frozenPrompt.Input != nil || len(opts.frozenPrompt.ProviderBlocks) > 0)
+	if !hasFrozenInput && !storage.HasMessageContent(req.Message, req.Contexts, req.Attachments) {
 		return Job{}, fmt.Errorf("message is required")
 	}
 	job, err := m.job(req.Session)
@@ -268,15 +269,14 @@ func (m *Manager) sendOnce(ctx context.Context, req SendRequest, opts sendOption
 	}
 	var prompt acpschema.PromptRequest
 	var steers []acpschema.PromptRequest
-	if local == nil {
+	if local != nil {
+		if pending.Input == nil || len(opts.frozenSteers) > 0 {
+			return Job{}, fmt.Errorf("cannot replay native prompt data in a local agent")
+		}
+	} else {
 		prompt, err = m.journalPrompt(job, pending)
 		if err != nil {
 			return Job{}, err
-		}
-	}
-	if len(opts.frozenSteers) > 0 {
-		if local != nil {
-			return Job{}, fmt.Errorf("cannot replay native queued prompts in a local agent")
 		}
 		for i := range opts.frozenSteers {
 			request, err := m.journalPrompt(job, &opts.frozenSteers[i])

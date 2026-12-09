@@ -10,6 +10,7 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/provider"
 	"github.com/gluonfield/jaz/backend/internal/tools"
 	"github.com/gluonfield/jaz/backend/internal/toolsearch"
+	"github.com/google/jsonschema-go/jsonschema"
 )
 
 const (
@@ -174,6 +175,25 @@ func (spec loadableToolSpec) matches(other loadableToolSpec) bool {
 	left, leftErr := json.Marshal(spec)
 	right, rightErr := json.Marshal(other)
 	return leftErr == nil && rightErr == nil && bytes.Equal(left, right)
+}
+
+func (spec loadableToolSpec) validateArguments(inputs map[string]any) error {
+	if len(spec.Parameters) == 0 {
+		return nil
+	}
+	data, err := json.Marshal(spec.Parameters)
+	if err != nil {
+		return err
+	}
+	var schema jsonschema.Schema
+	if err := json.Unmarshal(data, &schema); err != nil {
+		return fmt.Errorf("decode tool schema: %w", err)
+	}
+	resolved, err := schema.Resolve(nil)
+	if err != nil {
+		return fmt.Errorf("resolve tool schema: %w", err)
+	}
+	return resolved.Validate(inputs)
 }
 
 func toolSearchDefinition() tools.Definition {
