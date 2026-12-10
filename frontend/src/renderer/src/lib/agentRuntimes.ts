@@ -1,6 +1,6 @@
 import { agentDefault } from './jazDefaults'
 import { agentInstallation } from '@/lib/agentInstallation'
-import type { AgentSettings, ModelProviderOption } from './api/types'
+import type { ACPAgentAuthStatus, AgentSettings, ModelProviderOption } from './api/types'
 
 export const ACP_PROVIDER_MODE_AGENT = 'agent_defaults'
 const HIDDEN_AGENTS = new Set(['jaz'])
@@ -13,8 +13,8 @@ export function acpAgentChecking(settings: AgentSettings | undefined, agent: str
   return settings?.acp_auth?.[agent]?.checking === true
 }
 
-export function hasCheckingACPAgent(settings?: AgentSettings): boolean {
-  return Object.values(settings?.acp_auth ?? {}).some((auth) => auth.checking === true)
+export function acpStatusPending(auth: ACPAgentAuthStatus): boolean {
+  return auth.checking === true || agentInstallation(auth)?.state === 'downloading'
 }
 
 export function enabledACPAgentsChecking(settings?: AgentSettings): boolean {

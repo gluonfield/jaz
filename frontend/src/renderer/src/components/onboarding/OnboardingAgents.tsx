@@ -61,32 +61,8 @@ export function AgentList({
   )
 }
 
-type AgentState = 'ready' | 'action' | 'missing' | 'downloading' | 'failed'
-
 export function agentReady(probe: OnboardingACPProbe, keyDraft: string): boolean {
-  return probeReady(probe) || (installReady(probe) && Boolean(keyDraft.trim()))
-}
-
-function probeReady(probe: OnboardingACPProbe): boolean {
-  return installReady(probe) && Boolean(probe.available || probe.api_key_configured)
-}
-
-function agentState(probe: OnboardingACPProbe, installPending: boolean): AgentState {
-  if (installPending) return 'downloading'
-  const setup = installState(probe)
-  if (setup !== 'ready') return setup
-  if (probeReady(probe)) return 'ready'
-  if (!probe.installed) return 'missing'
-  return 'action'
-}
-
-function installReady(probe: OnboardingACPProbe): boolean {
-  return installState(probe) === 'ready'
-}
-
-function installState(probe: OnboardingACPProbe): AgentState {
-  const state = agentInstallation(probe)?.state
-  return state === 'unsupported' ? 'failed' : state ?? 'ready'
+  return !agentInstallation(probe) && Boolean(probe.available || probe.api_key_configured || keyDraft.trim())
 }
 
 // What hangs below a row, indented to its name.
@@ -115,7 +91,10 @@ function AgentRow({
 }) {
   const label = onboardingAgentLabel(probe.agent)
   const apiKeyReady = Boolean(probe.api_key_configured || apiKeyValue.trim())
-  const state = agentState(probe, preparePending)
+  const installation = agentInstallation(probe)
+  const downloading = preparePending || installation?.state === 'downloading'
+  const ready = agentReady(probe, '')
+  const actionable = !installation && !downloading && !ready && probe.installed
   const running = loginPending || loginJob?.status === 'running'
   const canKey = Boolean(probe.api_key?.source_env)
   const canLogin = Boolean(probe.auth_command_available)
@@ -123,15 +102,12 @@ function AgentRow({
   const [expanded, setExpanded] = useState(false)
   const [chosen, setChosen] = useState<'login' | 'key'>(apiKeyReady ? 'key' : 'login')
   const method = canKey && canLogin ? chosen : canKey ? 'key' : 'login'
-  const actionable = state === 'action'
-  const downloading = state === 'downloading'
-  const canPrepare = Boolean(probe.managed_adapter || probe.managed_tool) && !installReady(probe)
   const companionAppBlocked = Boolean(probe.app_installed && !probe.available && !probe.auth_command_available)
   let detail = ''
   if (companionAppBlocked) {
     detail = `${probe.app_name || authProviderLabel(probe.agent)} is installed on ${agentHost}, but ${label} is not available to Jaz.`
-  } else if (state === 'missing' || state === 'failed') {
-    detail = agentInstallation(probe)?.message || probe.reason || ''
+  } else if (!downloading && !ready && !actionable) {
+    detail = installation?.message || probe.reason || ''
   }
   return (
     <div>
@@ -140,25 +116,25 @@ function AgentRow({
           <AgentLogo agent={probe.agent} />
         </span>
         <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-ink">{label}</span>
-        {actionable ? (
+        {downloading ? null : actionable ? (
           <Button variant="soft" size="sm" active={expanded} aria-expanded={expanded} onClick={() => setExpanded((open) => !open)}>
             {canLogin ? 'Sign in' : canKey ? 'Add API key' : 'Setup required'}
           </Button>
-        ) : state === 'ready' ? (
+        ) : ready ? (
           <CircleCheck size={16} aria-label="Connected" className="shrink-0 text-ok" />
-        ) : downloading ? null : canPrepare ? (
+        ) : installation && installation.state !== 'unsupported' ? (
           <Button variant="soft" size="sm" onClick={onPrepare}>
-            {state === 'failed' ? 'Retry' : 'Download'}
+            {installation.state === 'failed' ? 'Retry' : 'Download'}
           </Button>
         ) : (
           <span className="shrink-0 text-[12px] text-ink-3">
-            {companionAppBlocked ? `Needs ${label}` : state === 'failed' ? 'Download failed' : 'Not installed'}
+            {companionAppBlocked ? `Needs ${label}` : installation?.state === 'unsupported' ? 'Unavailable' : 'Not installed'}
           </span>
         )}
       </div>
       {downloading ? (
         <div className={BELOW}>
-          <ACPInstallProgress agent={label} adapter={probe.managed_adapter} toolDownloading={probe.managed_tool?.state === 'downloading'} />
+          <ACPInstallProgress agent={label} installation={installation} />
         </div>
       ) : null}
       {detail ? <p className={`${BELOW} text-pretty text-[12px] text-ink-3`}>{detail}</p> : null}

@@ -13,7 +13,7 @@ import { completeOnboarding, onboardingQuery, onboardingStateQuery } from '@/lib
 import { cloneAgentSettings, compactKeys } from '@/lib/agentSettings'
 import { botsQuery, updateBot } from '@/lib/api/bots'
 import { startACPAuthLogin } from '@/lib/api/settings'
-import type { ACPAgentAuth, AgentSettings, OnboardingStatus } from '@/lib/api/types'
+import type { ACPAgentAuth, OnboardingStatus } from '@/lib/api/types'
 import { MAX_COLORS, isStockTheme, setColorTheme } from '@/lib/appearanceScheme'
 import { disconnectBackend, isLocalBackendUrl, useConnection, useIsCloud } from '@/lib/connection'
 import { clientRuntime } from '@/lib/clientRuntime'
@@ -54,11 +54,7 @@ export function OnboardingGate({ children }: { children: ReactNode }) {
   const onboarding = useQuery({
     ...onboardingQuery,
     enabled: loadFull,
-    refetchInterval: ({ state: { data } }) => (
-      pending.length > 0 || data?.acp.some((probe) => probe.checking || agentInstallation(probe)?.state === 'downloading')
-        ? 500
-        : false
-    ),
+    refetchInterval: pending.length > 0 ? 500 : onboardingQuery.refetchInterval,
   })
   // The preview pin is one-shot: finishing the flow releases it so "Launch"
   // hands over to the app exactly like a real first run.
@@ -108,15 +104,11 @@ function OnboardingScreen({
   const connection = useConnection()
   const remote = !isLocalBackendUrl(connection.url)
   const [step, setStep] = useState(savedStep)
-  const [draft, setDraft] = useState(() => draftFromStatus(status))
+  const [loginAuthByAgent, setLoginAuthByAgent] = useState<Record<string, ACPAgentAuth>>({})
   const [acpKeysByAgent, setACPKeysByAgent] = useState<Record<string, string>>({})
   const [botName, setBotName] = useState<string>()
   const main = useQuery(botsQuery).data?.find((bot) => bot.main)
   const onboardingProbes = useMemo(() => status.acp.filter((probe) => selectableACPAgent(probe.agent)), [status.acp])
-  useEffect(() => {
-    setDraft(draftFromStatus(status))
-  }, [status])
-
   useEffect(() => {
     if (step) window.localStorage.setItem(STEP_KEY, step)
   }, [step])
@@ -152,12 +144,13 @@ function OnboardingScreen({
     mutationFn: async () => {
       const name = botName?.trim()
       if (main && name && name !== main.name) await updateBot(main.id, { name })
-      const next = cloneAgentSettings(draft)
+      const next = cloneAgentSettings(status.settings)
       for (const probe of onboardingProbes) {
         const current = next.acp[probe.agent]
         next.acp[probe.agent] = {
           ...current,
-          enabled: readyAgents.includes(probe.agent),
+          auth: loginAuthByAgent[probe.agent] ?? onboardingAuth(current?.auth, probe.recommended_auth),
+          enabled: readyAgents.includes(probe.agent) || Boolean(current?.enabled && agentInstallation(probe)),
         }
       }
       return completeOnboarding({
@@ -227,8 +220,10 @@ function OnboardingScreen({
           pendingInstalls={pendingInstalls}
           onPrepare={onInstall}
           onStartLogin={(agent) => {
-            const auth = onboardingLoginAuth(agent, draft.acp[agent]?.auth)
-            setDraft((current) => withAgentAuth(current, agent, auth))
+            const probe = onboardingProbes.find((item) => item.agent === agent)
+            const current = onboardingAuth(status.settings.acp[agent]?.auth, probe?.recommended_auth)
+            const auth = onboardingLoginAuth(agent, current)
+            setLoginAuthByAgent((previous) => ({ ...previous, [agent]: auth }))
             login.mutate({ agent, auth })
           }}
           onAPIKeyChange={(agent, value) => setACPKeysByAgent((keys) => ({ ...keys, [agent]: value }))}
@@ -289,19 +284,6 @@ function memoryAgent(saved: string | undefined, ready: string[]): string | undef
   return MEMORY_AGENT_PRIORITY.find((agent) => ready.includes(agent)) ?? [...ready].sort()[0]
 }
 
-function draftFromStatus(status: OnboardingStatus): AgentSettings {
-  const settings = cloneAgentSettings(status.settings)
-  for (const probe of status.acp.filter((item) => selectableACPAgent(item.agent))) {
-    const current = settings.acp[probe.agent]
-    settings.acp[probe.agent] = {
-      ...current,
-      auth: onboardingAuth(current?.auth, probe.recommended_auth),
-      enabled: probe.available && Boolean(settings.acp[probe.agent]?.enabled ?? true),
-    }
-  }
-  return settings
-}
-
 function onboardingAuth(current?: ACPAgentAuth, recommended?: ACPAgentAuth): ACPAgentAuth {
   if (current?.mode && current.mode !== 'auto') return current
   return {
@@ -314,10 +296,4 @@ function onboardingLoginAuth(agent: string, current?: ACPAgentAuth): ACPAgentAut
   if (agent === 'antigravity' || agent === 'muse') return { mode: 'existing_cli' }
   if (current?.mode === 'jaz_profile') return current
   return { mode: 'jaz_profile' }
-}
-
-function withAgentAuth(settings: AgentSettings, agent: string, auth: ACPAgentAuth): AgentSettings {
-  const next = cloneAgentSettings(settings)
-  next.acp[agent] = { ...next.acp[agent], auth }
-  return next
 }

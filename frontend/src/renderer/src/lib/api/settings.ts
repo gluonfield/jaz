@@ -1,6 +1,5 @@
 import { queryOptions } from '@tanstack/react-query'
-import { agentInstallation } from '@/lib/agentInstallation'
-import { hasCheckingACPAgent } from '@/lib/agentRuntimes'
+import { acpStatusPending } from '@/lib/agentRuntimes'
 import { inputFromSettings, normalizeAgentSettings } from '@/lib/agentSettings'
 import { keys } from '../query/keys'
 import { get, post, put } from './client'
@@ -16,15 +15,7 @@ import type {
 export const agentSettingsQuery = queryOptions({
   queryKey: keys.agentSettings,
   queryFn: async ({ signal }) => normalizeAgentSettings(await get<AgentSettings>('/v1/settings/agents', { signal })),
-  refetchInterval: ({ state: { data } }) => {
-    if (hasCheckingACPAgent(data) || Object.values(data?.acp_auth ?? {}).some(
-      (auth) => agentInstallation(auth)?.state === 'downloading',
-    )) return 500
-    if (Object.entries(data?.acp_auth ?? {}).some(
-      ([agent, auth]) => data?.acp[agent]?.enabled && auth.managed_adapter?.state === 'missing',
-    )) return 1500
-    return false
-  },
+  refetchInterval: ({ state: { data } }) => Object.values(data?.acp_auth ?? {}).some(acpStatusPending) ? 500 : false,
 })
 
 export const computerSettingsQuery = queryOptions({

@@ -22,6 +22,7 @@ const (
 type InstallStage string
 
 const (
+	StageQueued      InstallStage = "queued"
 	StageDownloading InstallStage = "downloading"
 	StageVerifying   InstallStage = "verifying"
 	StageInstalling  InstallStage = "installing"
@@ -86,7 +87,7 @@ func (m *Manager) ResolveAdapter(ctx context.Context, name string) (acp.AdapterL
 	if err := ctx.Err(); err != nil {
 		return acp.AdapterLaunch{}, err
 	}
-	m.setStatus(name, downloadingStatus(spec))
+	m.setStatus(name, activeStatus(spec, StageDownloading))
 	if err := m.installArchive(ctx, spec); err != nil {
 		m.setStatus(name, failedStatus(spec, err))
 		return acp.AdapterLaunch{}, err
@@ -146,14 +147,14 @@ func (m *Manager) setStatus(adapter string, status Status) {
 	m.status[adapter] = status
 }
 
-func (m *Manager) advanceDownload(spec adapterSpec, received, total int64) {
+func (m *Manager) advanceDownload(adapter string, received, total int64) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	status := m.status[spec.Adapter]
+	status := m.status[adapter]
 	status.BytesDownloaded += received
 	status.BytesTotal = total
 	status.ProgressPercent = progressPercent(status.BytesDownloaded, total)
-	m.status[spec.Adapter] = status
+	m.status[adapter] = status
 }
 
 func (m *Manager) setInstallStage(adapter string, stage InstallStage) {
@@ -178,14 +179,14 @@ func (m *Manager) setResolveErrorStatus(adapter string, err error) {
 	})
 }
 
-func downloadingStatus(spec adapterSpec) Status {
+func activeStatus(spec adapterSpec, stage InstallStage) Status {
 	return Status{
 		Adapter:  spec.Adapter,
 		Version:  spec.Version,
 		Platform: spec.Platform,
 		Path:     spec.Command,
 		State:    StateDownloading,
-		Stage:    StageDownloading,
+		Stage:    stage,
 	}
 }
 

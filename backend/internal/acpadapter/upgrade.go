@@ -1,24 +1,23 @@
 package acpadapter
 
 import (
-	"context"
 	"errors"
 	"os"
 	"path/filepath"
 )
 
-func (m *Manager) UpgradeInstalled(ctx context.Context, name string) error {
+func (m *Manager) QueueUpgrade(name string) (bool, error) {
 	spec, err := m.resolveSpec(name)
 	if err != nil || m.installed(spec) {
-		return nil
+		return false, nil
 	}
-	root := filepath.Dir(filepath.Dir(spec.Root))
+	root := m.adapterRoot(name)
 	versions, err := os.ReadDir(root)
 	if errors.Is(err, os.ErrNotExist) {
-		return nil
+		return false, nil
 	}
 	if err != nil {
-		return err
+		return false, err
 	}
 	for _, version := range versions {
 		if !version.IsDir() || version.Name() == spec.Version {
@@ -26,8 +25,14 @@ func (m *Manager) UpgradeInstalled(ctx context.Context, name string) error {
 		}
 		// The installer only publishes this platform directory after extraction and verification.
 		if info, err := os.Stat(filepath.Join(root, version.Name(), spec.Platform)); err == nil && info.IsDir() {
-			return m.Prepare(ctx, name)
+			m.mu.Lock()
+			defer m.mu.Unlock()
+			if _, ok := m.status[name]; ok {
+				return false, nil
+			}
+			m.status[name] = activeStatus(spec, StageQueued)
+			return true, nil
 		}
 	}
-	return nil
+	return false, nil
 }

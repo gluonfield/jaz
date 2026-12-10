@@ -31,8 +31,8 @@ func TestUpgradeInstalledReplacesThePinAndKeepsTheOldBundle(t *testing.T) {
 		pin := next.manifest.Adapters["codex"]
 		pin.Version = "2.0.0"
 		next.manifest.Adapters["codex"] = pin
-		if err := next.UpgradeInstalled(t.Context(), "codex"); err != nil {
-			t.Fatal(err)
+		if queued, err := next.QueueUpgrade("codex"); err != nil || queued != installed {
+			t.Fatalf("queue upgrade = %t, %v, previous install = %t", queued, err, installed)
 		}
 		status := next.Status("codex")
 		if !installed {
@@ -41,6 +41,16 @@ func TestUpgradeInstalledReplacesThePinAndKeepsTheOldBundle(t *testing.T) {
 			}
 			continue
 		}
+		if status.State != StateDownloading || status.Stage != StageQueued || status.Version != pin.Version {
+			t.Fatalf("queued adapter status = %#v", status)
+		}
+		if queued, err := next.QueueUpgrade("codex"); err != nil || queued {
+			t.Fatalf("duplicate upgrade = %t, %v", queued, err)
+		}
+		if err := next.Prepare(t.Context(), "codex"); err != nil {
+			t.Fatal(err)
+		}
+		status = next.Status("codex")
 		if status.State != StateReady || status.Version != pin.Version {
 			t.Fatalf("upgraded adapter status = %#v", status)
 		}
@@ -58,7 +68,10 @@ func TestUpgradeInstalledReplacesThePinAndKeepsTheOldBundle(t *testing.T) {
 	pin := broken.manifest.Adapters["codex"]
 	pin.Version = "3.0.0"
 	broken.manifest.Adapters["codex"] = pin
-	if err := broken.UpgradeInstalled(t.Context(), "codex"); err == nil {
+	if queued, err := broken.QueueUpgrade("codex"); err != nil || !queued {
+		t.Fatalf("queue broken upgrade = %t, %v", queued, err)
+	}
+	if err := broken.Prepare(t.Context(), "codex"); err == nil {
 		t.Fatal("expected checksum error")
 	}
 	if status := broken.Status("codex"); status.State != StateFailed {

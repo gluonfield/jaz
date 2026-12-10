@@ -38,6 +38,10 @@ func parsePinnedManifest() manifest {
 	return out
 }
 
+func (m *Manager) adapterRoot(name string) string {
+	return filepath.Join(m.root, "acp", "managed", "adapters", name)
+}
+
 func (m *Manager) resolveSpec(name string) (adapterSpec, error) {
 	platform, err := platformKey(runtime.GOOS, runtime.GOARCH)
 	if err != nil {
@@ -48,7 +52,7 @@ func (m *Manager) resolveSpec(name string) (adapterSpec, error) {
 	if !ok {
 		return adapterSpec{}, fmt.Errorf("managed acp adapter %q does not support %s", name, platform)
 	}
-	root := filepath.Join(m.root, "acp", "managed", "adapters", name, adapter.Version, platform)
+	root := filepath.Join(m.adapterRoot(name), adapter.Version, platform)
 	spec := adapterSpec{
 		Adapter:  name,
 		Version:  adapter.Version,

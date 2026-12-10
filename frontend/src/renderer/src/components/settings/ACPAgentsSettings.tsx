@@ -319,11 +319,7 @@ function ACPAgentRow({
 
       {installationRunning ? (
         <div className="border-t border-border/70 px-3 py-2.5">
-          <ACPInstallProgress
-            agent={agentLabel(agent)}
-            adapter={authStatus?.managed_adapter}
-            toolDownloading={authStatus?.managed_tool?.state === 'downloading'}
-          />
+          <ACPInstallProgress agent={agentLabel(agent)} installation={installation} />
         </div>
       ) : null}
       <Collapse open={expanded}>

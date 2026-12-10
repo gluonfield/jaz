@@ -3,9 +3,9 @@ import {
   acpAgentChecking,
   acpAgentEnableable,
   acpAgentModelsReady,
+  acpStatusPending,
   enabledACPAgents,
   enabledACPAgentsChecking,
-  hasCheckingACPAgent,
   normalizeACPAgentsEnabled,
   selectableACPModelProviders,
 } from './agentRuntimes'
@@ -68,6 +68,7 @@ test('saving settings preserves enabled preference throughout an ACP upgrade', (
   }
   for (const state of ['missing', 'downloading', 'failed']) {
     settings.acp_auth.codex.managed_adapter.state = state
+    expect(acpStatusPending(settings.acp_auth.codex)).toBe(state === 'downloading')
     expect(enabledACPAgents(settings)).toEqual([])
     expect(normalizeACPAgentsEnabled(settings).acp.codex.enabled).toBe(true)
   }
@@ -136,10 +137,10 @@ test('a slow checking agent does not block fast ready agents from appearing', ()
   expect(acpAgentChecking(settings, 'antigravity')).toBe(true)
   expect(acpAgentChecking(settings, 'codex')).toBe(false)
   expect(enabledACPAgentsChecking(settings)).toBe(true)
-  expect(hasCheckingACPAgent(settings)).toBe(true)
+  expect(acpStatusPending(settings.acp_auth.antigravity)).toBe(true)
 
   settings.acp_auth.antigravity = { authenticated: true, ready: true }
   expect(enabledACPAgents(settings)).toEqual(['codex', 'claude', 'antigravity'])
   expect(enabledACPAgentsChecking(settings)).toBe(false)
-  expect(hasCheckingACPAgent(settings)).toBe(false)
+  expect(acpStatusPending(settings.acp_auth.antigravity)).toBe(false)
 })

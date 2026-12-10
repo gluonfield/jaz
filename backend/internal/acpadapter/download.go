@@ -45,7 +45,7 @@ func (m *Manager) download(ctx context.Context, spec adapterSpec) ([]byte, error
 		if !errors.Is(rangeErr, errArchiveRangesUnavailable) {
 			return body, rangeErr
 		}
-		m.setStatus(spec.Adapter, downloadingStatus(spec))
+		m.setStatus(spec.Adapter, activeStatus(spec, StageDownloading))
 		response, err = requestArchive(ctx, client, spec.URL, "")
 		if err != nil {
 			return nil, err
@@ -85,7 +85,7 @@ func (m *Manager) readArchive(spec adapterSpec, response *http.Response) ([]byte
 	if total > archiveMaxBytes {
 		return nil, fmt.Errorf("adapter archive exceeds %d bytes", archiveMaxBytes)
 	}
-	m.advanceDownload(spec, 0, total)
+	m.advanceDownload(spec.Adapter, 0, total)
 	var body bytes.Buffer
 	reader := io.LimitReader(response.Body, archiveMaxBytes+1)
 	buffer := make([]byte, 32*1024)
@@ -96,7 +96,7 @@ func (m *Manager) readArchive(spec adapterSpec, response *http.Response) ([]byte
 		}
 		if count > 0 {
 			body.Write(buffer[:count])
-			m.advanceDownload(spec, int64(count), total)
+			m.advanceDownload(spec.Adapter, int64(count), total)
 		}
 		if err == io.EOF {
 			return body.Bytes(), nil
@@ -111,8 +111,8 @@ func (m *Manager) downloadRanges(ctx context.Context, spec adapterSpec, address 
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 	body := make([]byte, total)
-	m.advanceDownload(spec, 0, total)
-	progress := func(count int64) { m.advanceDownload(spec, count, total) }
+	m.advanceDownload(spec.Adapter, 0, total)
+	progress := func(count int64) { m.advanceDownload(spec.Adapter, count, total) }
 	var next atomic.Int64
 	var workers sync.WaitGroup
 	for range min(archiveRangeWorkers, (total+archiveRangeBytes-1)/archiveRangeBytes) {
@@ -207,15 +207,14 @@ func readRange(ctx context.Context, client *http.Client, address string, start, 
 	}
 	var extra [1]byte
 	count, err := io.ReadFull(response.Body, extra[:])
+	if err == io.EOF {
+		return received, nil
+	}
+	progress(-int64(received))
 	if count > 0 {
-		progress(-int64(received))
 		return 0, fmt.Errorf("%w: archive range body is too long", errArchiveRangesUnavailable)
 	}
-	if err != io.EOF {
-		progress(-int64(received))
-		return 0, fmt.Errorf("read end of archive range: %w", err)
-	}
-	return received, nil
+	return 0, fmt.Errorf("read end of archive range: %w", err)
 }
 
 type progressReader struct {
