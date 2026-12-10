@@ -2,6 +2,7 @@ package acp
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
@@ -57,10 +58,18 @@ func TestOpenCodeExplicitConfigKeepsItsInstructions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cleanup()
-	if env["OPENCODE_CONFIG_CONTENT"] != custom {
-		t.Fatalf("explicit configuration changed: %s", env["OPENCODE_CONFIG_CONTENT"])
+	defer cleanup()
+	var configured openCodeConfigContent
+	if err := json.Unmarshal([]byte(env["OPENCODE_CONFIG_CONTENT"]), &configured); err != nil {
+		t.Fatal(err)
 	}
+	if configured.Model != "native/model" || len(configured.Instructions) != 2 || configured.Instructions[0] != "user.md" {
+		t.Fatalf("explicit configuration lost original settings: %#v", configured)
+	}
+	if data, err := os.ReadFile(configured.Instructions[1]); err != nil || string(data) != "Jaz instructions\n" {
+		t.Fatalf("startup instructions = %q, %v", data, err)
+	}
+	cleanup()
 	files, err := os.ReadDir(env["OPENCODE_CONFIG_DIR"])
 	if err != nil || len(files) != 0 {
 		t.Fatalf("explicit configuration created unused files: %v, %v", files, err)

@@ -200,9 +200,11 @@ func (m *Manager) openConn(ctx context.Context, name string, cfg AgentConfig, en
 }
 
 func validateAgentLaunch(name string, cfg AgentConfig) error {
-	name = CanonicalAgentName(name)
-	if strings.TrimSpace(cfg.URL) != "" && agentPolicyForAgent(name).systemPromptAtLaunch {
-		return fmt.Errorf("configured acp agent %q cannot use a URL: its model and Jaz system prompt require the local agent launch", name)
+	if cfg.URL != "" {
+		switch CanonicalAgentName(name) {
+		case AgentCodex, AgentMuse, AgentCopilot:
+			return fmt.Errorf("configured acp agent %q cannot use a URL: its model and Jaz system prompt require the local agent launch", name)
+		}
 	}
 	return nil
 }

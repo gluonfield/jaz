@@ -13,6 +13,7 @@ import (
 
 	acpschema "github.com/gluonfield/acp-transport/acp"
 	"github.com/gluonfield/jaz/backend/internal/modelcatalog"
+	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
 func newKimiCatalogManager(t *testing.T) (*Manager, string) {
@@ -126,7 +127,7 @@ func TestKimiConfiguredEffortUsesNativeThinkingContract(t *testing.T) {
 	if err != nil || effort != "max" {
 		t.Fatalf("native effort was rejected before session negotiation: %q, %v", effort, err)
 	}
-	ac, err := manager.connect(t.Context(), AgentKimi, configured, root, "", "", nil)
+	ac, err := manager.connect(t.Context(), AgentKimi, configured, root, storage.Session{RuntimeRef: &storage.RuntimeRef{}}, "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

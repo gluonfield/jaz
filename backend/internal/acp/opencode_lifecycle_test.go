@@ -72,7 +72,7 @@ func TestOpenCodeSessionsKeepTheirOwnInstructionsAcrossRelaunch(t *testing.T) {
 		if errors[i] != nil {
 			t.Fatal(errors[i])
 		}
-		paths[i] = readOpenCodeInstructions(t, session.Cwd, "stable OpenCode policy\n")
+		paths[i] = readOpenCodeInstructions(t, session.Cwd, "stable OpenCode policy\n\ninitial session context\n")
 	}
 	for i, session := range sessions {
 		managers[i].Close()
@@ -80,7 +80,7 @@ func TestOpenCodeSessionsKeepTheirOwnInstructionsAcrossRelaunch(t *testing.T) {
 			t.Fatalf("closed process kept its instructions: %v", err)
 		}
 		if i == 0 {
-			readOpenCodeInstructions(t, sessions[1].Cwd, "stable OpenCode policy\n")
+			readOpenCodeInstructions(t, sessions[1].Cwd, "stable OpenCode policy\n\ninitial session context\n")
 		}
 		managers[i] = factory()
 		if _, err := managers[i].Send(ctx, acp.SendRequest{Session: session.SessionID, Message: "hello", Completion: acp.CompletionInline}); err != nil {
@@ -90,7 +90,7 @@ func TestOpenCodeSessionsKeepTheirOwnInstructionsAcrossRelaunch(t *testing.T) {
 		if err != nil || job.State != acp.StateIdle || job.Assistant != "hello from fake agent" {
 			t.Fatalf("resumed OpenCode turn = %+v, %v", job, err)
 		}
-		current := readOpenCodeInstructions(t, session.Cwd, "stable OpenCode policy\n")
+		current := readOpenCodeInstructions(t, session.Cwd, "stable OpenCode policy\n\nresumed "+session.SessionID+"\n")
 		if current == paths[i] {
 			t.Fatal("relaunched process reused the retired instruction file")
 		}
@@ -104,7 +104,7 @@ func TestOpenCodeSessionsKeepTheirOwnInstructionsAcrossRelaunch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	readOpenCodeInstructions(t, restricted.Cwd, "")
+	readOpenCodeInstructions(t, restricted.Cwd, "memory worker only\n")
 	if _, err := managers[0].Send(ctx, acp.SendRequest{
 		Session: restricted.SessionID, Message: "process this", Completion: acp.CompletionInline,
 	}); err != nil {
@@ -125,7 +125,7 @@ func TestOpenCodeSessionsKeepTheirOwnInstructionsAcrossRelaunch(t *testing.T) {
 		t.Fatalf("restricted worker input = %q, context = %q", workerPrompt, workerContext)
 	}
 	for i, session := range sessions {
-		readOpenCodeInstructions(t, session.Cwd, "stable OpenCode policy\n")
+		readOpenCodeInstructions(t, session.Cwd, "stable OpenCode policy\n\nresumed "+session.SessionID+"\n")
 		managers[i].Close()
 	}
 	files, err := filepath.Glob(filepath.Join(root, "acp", "opencode", "jaz-instructions*"))

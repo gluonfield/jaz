@@ -7,7 +7,7 @@ import (
 
 func TestSessionRestoreMetaDoesNotReappendCodexSystemPrompt(t *testing.T) {
 	manager := &Manager{cfg: Config{SystemPrompt: testPrompt("base prompt")}}
-	got, err := manager.sessionRestoreMeta(context.Background(), AgentCodex, AgentConfig{}, "", "", "")
+	got, err := manager.sessionRestoreMeta(context.Background(), AgentCodex, AgentConfig{}, "", "", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -18,7 +18,7 @@ func TestSessionRestoreMetaDoesNotReappendCodexSystemPrompt(t *testing.T) {
 
 func TestSessionRestoreMetaReattachesOtherAgentSystemPrompt(t *testing.T) {
 	manager := &Manager{cfg: Config{SystemPrompt: testPrompt("base prompt")}}
-	got, err := manager.sessionRestoreMeta(context.Background(), AgentKimi, AgentConfig{}, "", "", "")
+	got, err := manager.sessionRestoreMeta(context.Background(), AgentKimi, AgentConfig{}, "", "", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -9,6 +9,7 @@ import (
 
 	"github.com/gluonfield/jaz/backend/internal/goal"
 	"github.com/gluonfield/jaz/backend/internal/media"
+	"github.com/gluonfield/jaz/protocol"
 	"github.com/gluonfield/jaz/protocol/prompt"
 )
 
@@ -316,12 +317,12 @@ const (
 )
 
 type TurnPrompt struct {
-	Input           *prompt.Input     `json:"input,omitempty"`
-	ProviderBlocks  []json.RawMessage `json:"provider_blocks,omitempty"`
-	ProviderContext json.RawMessage   `json:"provider_context,omitempty"`
-	State           PromptState       `json:"state,omitempty"`
-	Message         string            `json:"message"`
-	Attachments     []Attachment      `json:"attachments,omitempty"`
+	Input           *prompt.Input            `json:"input,omitempty"`
+	ProviderBlocks  []json.RawMessage        `json:"provider_blocks,omitempty"`
+	ProviderContext *protocol.ACPTurnContext `json:"provider_context,omitempty"`
+	State           PromptState              `json:"state,omitempty"`
+	Message         string                   `json:"message"`
+	Attachments     []Attachment             `json:"attachments,omitempty"`
 }
 
 // TurnUpdate is what input reaching a running turn changes in it.

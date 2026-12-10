@@ -1,0 +1,130 @@
+package acp_test
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/gluonfield/jaz/backend/internal/acp"
+	"github.com/gluonfield/jaz/backend/internal/storage"
+	jsonstore "github.com/gluonfield/jaz/backend/internal/storage/json"
+	"github.com/gluonfield/jaz/protocol/prompt"
+)
+
+type fakeStartupConfig struct {
+	Args               []string
+	CopilotDirectories string
+}
+
+func TestTurnOneUsesNativeStartupContextAcrossACPAgents(t *testing.T) {
+	for _, agent := range []string{acp.AgentClaude, acp.AgentAntigravity, acp.AgentGrok, acp.AgentKimi, acp.AgentCopilot, acp.AgentOpenCode} {
+		t.Run(agent, func(t *testing.T) {
+			root := t.TempDir()
+			store, err := jsonstore.New(root)
+			if err != nil {
+				t.Fatal(err)
+			}
+			requests := filepath.Join(root, "requests.jsonl")
+			capture := filepath.Join(root, "startup.json")
+			config := filepath.Join(root, "opencode.json")
+			manager := newFakeNamedAgentManagerWithOptions(t, store, root, agent, map[string]string{
+				"HOME": root, "JAZ_FAKE_ACP_TURN_CONTEXT": "0", "JAZ_FAKE_ACP_REQUEST_LOG": requests,
+				"JAZ_FAKE_ACP_STARTUP_CAPTURE": capture, "JAZ_FAKE_ACP_OPENCODE_CONFIG_CAPTURE": config,
+			}, "", "", func(cfg *acp.Config) {
+				if agent == acp.AgentAntigravity {
+					command := cfg.Agents[agent]
+					command.Args = append(command.Args, "--")
+					cfg.Agents[agent] = command
+				}
+				cfg.SystemPrompt = staticPrompt("Base startup policy")
+				cfg.TurnContext = func(context.Context, string, string) (prompt.Sections, error) {
+					return prompt.Sections{
+						{Kind: prompt.Instructions, Text: "Standing rules fixture"},
+						{Kind: prompt.Memory, Text: "Memory fixture"},
+						{Kind: prompt.Project, Text: "Project fixture"},
+					}, nil
+				}
+				cfg.RuntimeContext = func(storage.Session, string) (prompt.Sections, error) {
+					return prompt.Sections{{Kind: prompt.Identity, Text: "Bot identity fixture"}}, nil
+				}
+			})
+			t.Cleanup(manager.Close)
+			session, err := manager.CreateSession(t.Context(), acp.SpawnRequest{ACPAgent: agent, Slug: "startup-context"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			sendAndWait(t, t.Context(), manager, session.ID, "hi")
+			var startup string
+			var userTurns int
+			for _, request := range readFakeACPRequests(t, requests) {
+				switch request.Method {
+				case "session/new":
+					startup = string(request.Params)
+				case "session/prompt":
+					userTurns++
+					if acpRequestText(t, request) != "hi" || acpRequestContext(t, request) != "" {
+						t.Fatalf("first user prompt was modified: %s", request.Params)
+					}
+				}
+			}
+			if userTurns != 1 {
+				t.Fatalf("got %d provider prompts", userTurns)
+			}
+			switch agent {
+			case acp.AgentAntigravity, acp.AgentCopilot, acp.AgentOpenCode:
+				startup = readStartupInstructions(t, agent, capture, config)
+			}
+			for _, marker := range []string{"Base startup policy", "Standing rules fixture", "Memory fixture", "Project fixture", "Bot identity fixture"} {
+				if !strings.Contains(startup, marker) {
+					t.Fatalf("startup instructions omit %q", marker)
+				}
+			}
+		})
+	}
+}
+
+func readStartupInstructions(t *testing.T, agent, capture, config string) string {
+	t.Helper()
+	var startup fakeStartupConfig
+	data, err := os.ReadFile(capture)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(data, &startup); err != nil {
+		t.Fatal(err)
+	}
+	var path string
+	switch agent {
+	case acp.AgentAntigravity:
+		flag := slices.Index(startup.Args, "--gemini-dir")
+		if flag < 0 || flag+1 == len(startup.Args) {
+			t.Fatal("Antigravity was launched without its isolated rule profile")
+		}
+		files, err := filepath.Glob(filepath.Join(startup.Args[flag+1], "config", "rules", "jaz-session-*.md"))
+		if err != nil || len(files) != 1 {
+			t.Fatalf("Antigravity startup rule = %v, %v", files, err)
+		}
+		path = files[0]
+	case acp.AgentCopilot:
+		path = filepath.Join(startup.CopilotDirectories, "jaz.instructions.md")
+	case acp.AgentOpenCode:
+		data, err := os.ReadFile(config)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var config struct{ Instructions []string }
+		if err := json.Unmarshal(data, &config); err != nil || len(config.Instructions) != 1 {
+			t.Fatalf("OpenCode startup instructions not configured: %s, %v", data, err)
+		}
+		path = config.Instructions[0]
+	}
+	data, err = os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}

@@ -12,7 +12,6 @@ import (
 	"github.com/charmbracelet/log"
 	acpschema "github.com/gluonfield/acp-transport/acp"
 	"github.com/gluonfield/acp-transport/jsonrpc"
-	"github.com/gluonfield/jaz/backend/internal/mcpsession"
 	"github.com/gluonfield/jaz/backend/internal/projects"
 	"github.com/gluonfield/jaz/backend/internal/promptmodule"
 	"github.com/gluonfield/jaz/backend/internal/provider"
@@ -283,16 +282,17 @@ func (m *Manager) providers() map[string]provider.ModelProviderConfig {
 
 type agentConn struct {
 	mcpProcess
-	cloudOAuth    cloudOAuthLease
-	state         *connectionState
-	conn          jsonrpc.MessageConn
-	peer          *jsonrpc.Peer
-	cancel        context.CancelFunc
-	closed        <-chan struct{}
-	initRaw       json.RawMessage
-	mcpServers    []json.RawMessage
-	stderr        *processStderrTail
-	promptTracker *promptTrackingConn
+	cloudOAuth     cloudOAuthLease
+	state          *connectionState
+	conn           jsonrpc.MessageConn
+	peer           *jsonrpc.Peer
+	cancel         context.CancelFunc
+	closed         <-chan struct{}
+	initRaw        json.RawMessage
+	startupContext string
+	mcpServers     []json.RawMessage
+	stderr         *processStderrTail
+	promptTracker  *promptTrackingConn
 }
 
 func (c *agentConn) close() {
@@ -320,12 +320,16 @@ func (m *Manager) trackPromptSends(c *agentConn, job *jobState) {
 	}
 }
 
-func (m *Manager) connect(ctx context.Context, name string, cfg AgentConfig, cwd, artifactSurface, mcpServerPolicy string, auth *cloudLaunchAuth) (*agentConn, error) {
-	tools := &mcpProcess{mcpPolicy: mcpServerPolicy, mcpRevision: m.mcpRevision()}
-	return m.connectWithHandler(ctx, name, cfg, cwd, artifactSurface, tools, auth, jsonrpc.HandlerFunc(m.handleJSONRPC))
+func (m *Manager) connect(ctx context.Context, name string, cfg AgentConfig, cwd string, session storage.Session, extensions string, auth *cloudLaunchAuth) (*agentConn, error) {
+	startup, err := m.startupContext(ctx, name, cwd, session, extensions)
+	if err != nil {
+		return nil, err
+	}
+	tools := &mcpProcess{mcpPolicy: effectiveMCPServerPolicy(session), mcpRevision: m.mcpRevision()}
+	return m.connectWithHandler(ctx, name, cfg, cwd, session.RuntimeRef.ArtifactSurface, startup, tools, auth, jsonrpc.HandlerFunc(m.handleJSONRPC))
 }
 
-func (m *Manager) connectWithHandler(ctx context.Context, name string, cfg AgentConfig, cwd, artifactSurface string, tools *mcpProcess, launchAuth *cloudLaunchAuth, handler jsonrpc.Handler) (_ *agentConn, err error) {
+func (m *Manager) connectWithHandler(ctx context.Context, name string, cfg AgentConfig, cwd, artifactSurface, startupContext string, tools *mcpProcess, launchAuth *cloudLaunchAuth, handler jsonrpc.Handler) (_ *agentConn, err error) {
 	modelMetadata, err := m.resolveCodexCustomProviderModelMetadata(name, cfg)
 	if err != nil {
 		return nil, err
@@ -347,15 +351,17 @@ func (m *Manager) connectWithHandler(ctx context.Context, name string, cfg Agent
 	if tools != nil {
 		policy = tools.mcpPolicy
 	}
-	if agentPolicyForAgent(name).systemPromptAtLaunch || CanonicalAgentName(name) == AgentOpenCode {
+	if cfg.URL == "" && agentPolicyForAgent(name).systemPromptAtLaunch {
 		launchPrompt, err = m.systemPrompt(ctx, artifactSurface, policy)
 		if err != nil {
 			return nil, err
 		}
+		launchPrompt = promptmodule.New(launchPrompt, startupContext).Text()
+		startupContext = ""
 	}
 	var profile string
-	if tools != nil {
-		profile, launchAuth, err = m.antigravityMCPLaunch(ctx, cwd, policy, env, &cfg, launchAuth)
+	if tools != nil && CanonicalAgentName(name) == AgentAntigravity {
+		profile, launchAuth, err = m.antigravityLaunchProfile(ctx, cwd, policy, launchPrompt, env, &cfg, launchAuth)
 		if err != nil {
 			return nil, err
 		}
@@ -428,6 +434,12 @@ func (m *Manager) connectWithHandler(ctx context.Context, name string, cfg Agent
 		return nil, fmt.Errorf("unsupported acp protocol version %d", initialized.ProtocolVersion)
 	}
 	state.initialized(initRaw)
+	if !hasTurnContextCapability(initRaw) {
+		if startupContext != "" && agentPolicyForAgent(name).systemPromptAtLaunch {
+			return nil, fmt.Errorf("remote ACP agent %q lacks a context field for Jaz startup instructions", name)
+		}
+		ac.startupContext = startupContext
+	}
 	methodID, missingAuth := autoAuthMethod(name, initRaw, env, launchAuth != nil)
 	if methodID != "" {
 		if _, err := peer.Call(ctx, acpschema.AgentMethodAuthenticate, acpschema.AuthenticateRequest{MethodID: methodID}); err != nil {
@@ -454,7 +466,7 @@ func (m *Manager) connectWithHandler(ctx context.Context, name string, cfg Agent
 
 // sessionMeta builds the session _meta payload for prompt and agent-specific
 // options.
-func (m *Manager) sessionMeta(ctx context.Context, agent string, cfg AgentConfig, artifactSurface, mcpServerPolicy, sourceType string) (map[string]any, error) {
+func (m *Manager) sessionMeta(ctx context.Context, agent string, cfg AgentConfig, artifactSurface, mcpServerPolicy, sourceType, startupContext string) (map[string]any, error) {
 	var native []map[string]any
 	if CanonicalAgentName(agent) == AgentClaude && cfg.ManagedAdapter == AgentClaude && m.cfg.ClaudePlugins != nil {
 		selected, err := m.cfg.ClaudePlugins()
@@ -465,7 +477,7 @@ func (m *Manager) sessionMeta(ctx context.Context, agent string, cfg AgentConfig
 			native = append(native, map[string]any{"type": "local", "path": plugin.Path, "skipMcpDiscovery": true})
 		}
 	}
-	meta, err := m.sessionPromptMeta(ctx, agent, artifactSurface, mcpServerPolicy)
+	meta, err := m.sessionPromptMeta(ctx, agent, artifactSurface, mcpServerPolicy, startupContext)
 	if err != nil {
 		return nil, err
 	}
@@ -481,15 +493,15 @@ func (m *Manager) sessionMeta(ctx context.Context, agent string, cfg AgentConfig
 
 // An adapter that persists the system prompt in provider history must not
 // receive it again when restoring a session. Restore still carries non-prompt options.
-func (m *Manager) sessionRestoreMeta(ctx context.Context, agent string, cfg AgentConfig, artifactSurface, mcpServerPolicy, sourceType string) (map[string]any, error) {
+func (m *Manager) sessionRestoreMeta(ctx context.Context, agent string, cfg AgentConfig, artifactSurface, mcpServerPolicy, sourceType, startupContext string) (map[string]any, error) {
 	policy := agentPolicyForAgent(agent)
 	if policy.promptPersistsOnRestore {
 		return policy.mergeSessionMeta(nil, cfg, sourceType), nil
 	}
-	return m.sessionMeta(ctx, agent, cfg, artifactSurface, mcpServerPolicy, sourceType)
+	return m.sessionMeta(ctx, agent, cfg, artifactSurface, mcpServerPolicy, sourceType, startupContext)
 }
 
-func (m *Manager) sessionPromptMeta(ctx context.Context, agent, artifactSurface, mcpServerPolicy string) (map[string]any, error) {
+func (m *Manager) sessionPromptMeta(ctx context.Context, agent, artifactSurface, mcpServerPolicy, startupContext string) (map[string]any, error) {
 	if agentPolicyForAgent(agent).systemPromptAtLaunch {
 		return nil, nil
 	}
@@ -497,6 +509,7 @@ func (m *Manager) sessionPromptMeta(ctx context.Context, agent, artifactSurface,
 	if err != nil {
 		return nil, err
 	}
+	prompt = promptmodule.New(prompt, startupContext).Text()
 	if prompt == "" {
 		return nil, nil
 	}
@@ -545,7 +558,7 @@ func withSignInHint(err error) error {
 }
 
 func (m *Manager) newACPSession(ctx context.Context, ac *agentConn, agent string, cfg AgentConfig, cwd string, session storage.Session) (acpSessionInfo, error) {
-	meta, err := m.sessionMeta(ctx, agent, cfg, session.RuntimeRef.ArtifactSurface, session.RuntimeRef.MCPServerPolicy, session.SourceType)
+	meta, err := m.sessionMeta(ctx, agent, cfg, session.RuntimeRef.ArtifactSurface, effectiveMCPServerPolicy(session), session.SourceType, ac.startupContext)
 	if err != nil {
 		return acpSessionInfo{}, err
 	}
@@ -676,15 +689,12 @@ func (m *Manager) startSession(ctx context.Context, created createdSession, stat
 	cfg := created.Config
 	session := created.Session
 	absCwd := session.RuntimeRef.Cwd
-	ctx = mcpsession.With(ctx, session.ID)
-	ctx = sessioncontext.WithSourceType(ctx, session.SourceType)
-	ctx = sessioncontext.WithWorkspaceID(ctx, session.WorkspaceID)
-	ctx = sessioncontext.WithSpaceID(ctx, m.projectOf(session))
+	ctx = m.scopedSessionContext(ctx, session)
 	auth, err := m.cloudLaunchAuth(ctx, cfg.cloudCredentialProfileID, 0)
 	if err != nil {
 		return nil, err
 	}
-	ac, err := m.connect(ctx, req.ACPAgent, cfg, absCwd, session.RuntimeRef.ArtifactSurface, session.RuntimeRef.MCPServerPolicy, auth)
+	ac, err := m.connect(ctx, req.ACPAgent, cfg, absCwd, session, req.TurnContextExtensions.Text(), auth)
 	if err != nil {
 		return nil, err
 	}

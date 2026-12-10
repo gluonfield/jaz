@@ -9,7 +9,6 @@ import (
 
 	acpschema "github.com/gluonfield/acp-transport/acp"
 	"github.com/gluonfield/acp-transport/jsonrpc"
-	"github.com/gluonfield/jaz/backend/internal/mcpsession"
 	"github.com/gluonfield/jaz/backend/internal/promptmodule"
 	"github.com/gluonfield/jaz/backend/internal/sessioncontext"
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
@@ -81,10 +80,7 @@ func (m *Manager) resumeLocked(ctx context.Context, ref string, auth *cloudLaunc
 	if err := worktrees.Ensure(ctx, m.store, m.cfg.Workspace, session); err != nil {
 		return nil, err
 	}
-	ctx = mcpsession.With(ctx, session.ID)
-	ctx = sessioncontext.WithSourceType(ctx, session.SourceType)
-	ctx = sessioncontext.WithWorkspaceID(ctx, session.WorkspaceID)
-	ctx = sessioncontext.WithSpaceID(ctx, m.projectOf(session))
+	ctx = m.scopedSessionContext(ctx, session)
 	mcpServerPolicy := effectiveMCPServerPolicy(session)
 	agentName := CanonicalAgentName(session.RuntimeRef.Agent)
 	sessionChanged := false
@@ -142,7 +138,7 @@ func (m *Manager) resumeLocked(ctx context.Context, ref string, auth *cloudLaunc
 			return nil, err
 		}
 	}
-	ac, err := m.connect(ctx, agentName, cfg, cwd, session.RuntimeRef.ArtifactSurface, mcpServerPolicy, auth)
+	ac, err := m.connect(ctx, agentName, cfg, cwd, session, turnContextExtensions.Text(), auth)
 	if err != nil {
 		return nil, err
 	}
@@ -220,7 +216,7 @@ func (m *Manager) restoreACPSession(ctx context.Context, ac *agentConn, agentNam
 		if restoreMethod == "" {
 			return "", ModeState{}, false, fmt.Errorf("agent %q cannot restore stored session %s", agentName, storedID)
 		}
-		meta, err := m.sessionRestoreMeta(ctx, agentName, cfg, session.RuntimeRef.ArtifactSurface, mcpServerPolicy, session.SourceType)
+		meta, err := m.sessionRestoreMeta(ctx, agentName, cfg, session.RuntimeRef.ArtifactSurface, mcpServerPolicy, session.SourceType, ac.startupContext)
 		if err != nil {
 			return "", ModeState{}, false, err
 		}

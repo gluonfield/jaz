@@ -61,7 +61,7 @@ func (m *Manager) RunUtilityPrompt(ctx context.Context, req UtilityPromptRequest
 		}
 	}
 	collector := &utilityPromptCollector{record: record}
-	ac, err := m.connectWithHandler(callCtx, spawnReq.ACPAgent, cfg, cwd, "", nil, nil, jsonrpc.HandlerFunc(collector.handleJSONRPC))
+	ac, err := m.connectWithHandler(callCtx, spawnReq.ACPAgent, cfg, cwd, "", "", nil, nil, jsonrpc.HandlerFunc(collector.handleJSONRPC))
 	if err != nil {
 		return "", err
 	}

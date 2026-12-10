@@ -140,7 +140,7 @@ func TestSystemPromptMetaPerAgent(t *testing.T) {
 
 func TestSessionPromptMetaOmitsUnconfiguredPrefix(t *testing.T) {
 	manager := &Manager{}
-	got, err := manager.sessionPromptMeta(context.Background(), AgentKimi, "", "")
+	got, err := manager.sessionPromptMeta(context.Background(), AgentKimi, "", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -151,7 +151,7 @@ func TestSessionPromptMetaOmitsUnconfiguredPrefix(t *testing.T) {
 
 func TestCodexSystemPromptIsNotDuplicatedInSessionMeta(t *testing.T) {
 	manager := &Manager{cfg: Config{SystemPrompt: testPrompt("launch prompt")}}
-	got, err := manager.sessionPromptMeta(context.Background(), AgentCodex, "", "")
+	got, err := manager.sessionPromptMeta(context.Background(), AgentCodex, "", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -162,7 +162,7 @@ func TestCodexSystemPromptIsNotDuplicatedInSessionMeta(t *testing.T) {
 
 func TestSessionMetaSendsGrokModelWithRules(t *testing.T) {
 	manager := &Manager{cfg: Config{SystemPrompt: testPrompt("jaz platform prompt")}}
-	got, err := manager.sessionMeta(context.Background(), AgentGrok, AgentConfig{Model: "grok-4.6"}, "", "", "")
+	got, err := manager.sessionMeta(context.Background(), AgentGrok, AgentConfig{Model: "grok-4.6"}, "", "", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}

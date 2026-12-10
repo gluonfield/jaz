@@ -22,6 +22,7 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/sessionrecovery"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
+	"github.com/gluonfield/jaz/protocol"
 	"github.com/gluonfield/jaz/protocol/prompt"
 )
 
@@ -315,7 +316,7 @@ func TestRestartReplaysContextOnlyJournal(t *testing.T) {
 	legacy := input
 	legacy.Text = contextText
 	block := json.RawMessage(`{"type":"text","text":"Persisted restart context quotes $fixture-review"}`)
-	context := json.RawMessage(`{"application":"Frozen native context"}`)
+	context := &protocol.ACPTurnContext{Application: "Frozen native context"}
 	for _, tc := range []struct {
 		name          string
 		pending       storage.TurnPrompt

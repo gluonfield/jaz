@@ -92,8 +92,6 @@ func systemPromptMeta(agent, prompt string) map[string]any {
 		return map[string]any{"systemPrompt": map[string]any{"append": prompt}}
 	case AgentGrok:
 		return map[string]any{"rules": prompt}
-	case AgentAntigravity:
-		return map[string]any{"antigravity": map[string]any{"systemPrompt": map[string]any{"append": prompt}}}
 	default:
 		return map[string]any{"systemPrompt": prompt}
 	}

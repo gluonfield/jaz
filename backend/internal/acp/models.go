@@ -159,12 +159,14 @@ func agentPolicyForAgent(agentName string) agentPolicy {
 			modelConfigID:           sessionConfigModel,
 			effortConfigID:          claudeSessionConfigEffort,
 			modelConfiguredAtLaunch: true,
+			systemPromptAtLaunch:    true,
 			effortOptions:           openCodeReasoningEffortOptions,
 		}
 	case AgentAntigravity:
 		return agentPolicy{
 			modelConfigID:        sessionConfigModel,
 			modelIDCarriesEffort: true,
+			systemPromptAtLaunch: true,
 		}
 	case AgentMuse:
 		return agentPolicy{

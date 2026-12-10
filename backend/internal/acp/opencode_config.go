@@ -53,7 +53,8 @@ type openCodeReasoningConfig struct {
 
 func (m *Manager) configureOpenCode(env map[string]string, agent AgentConfig, prompt string) (cleanup func(), err error) {
 	cleanup = func() {}
-	if strings.TrimSpace(env["OPENCODE_CONFIG_CONTENT"]) != "" {
+	configured := strings.TrimSpace(env["OPENCODE_CONFIG_CONTENT"])
+	if configured != "" && prompt == "" {
 		return cleanup, nil
 	}
 	defer func() {
@@ -75,6 +76,10 @@ func (m *Manager) configureOpenCode(env map[string]string, agent AgentConfig, pr
 			return cleanup, fmt.Errorf("write opencode instructions: %w", err)
 		}
 		content.Instructions = []string{file.Name()}
+	}
+	if configured != "" {
+		env["OPENCODE_CONFIG_CONTENT"], err = appendOpenCodeInstructions(configured, content.Instructions[0])
+		return cleanup, err
 	}
 	root := firstNonEmpty(m.cfg.Root, filepath.Join(os.TempDir(), "jaz"))
 	auth := resolveAgentAuthWithProviders(AgentOpenCode, agent, root, env, m.providers())
@@ -111,6 +116,26 @@ func (m *Manager) configureOpenCode(env map[string]string, agent AgentConfig, pr
 	}
 	env["OPENCODE_CONFIG_CONTENT"] = string(data)
 	return cleanup, nil
+}
+
+func appendOpenCodeInstructions(config, path string) (string, error) {
+	var content map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(config), &content); err != nil || content == nil {
+		return "", fmt.Errorf("OPENCODE_CONFIG_CONTENT must be a JSON object to add Jaz instructions")
+	}
+	var instructions []string
+	if raw := content["instructions"]; raw != nil {
+		if err := json.Unmarshal(raw, &instructions); err != nil {
+			return "", fmt.Errorf("read OpenCode instructions: %w", err)
+		}
+	}
+	encoded, err := json.Marshal(append(instructions, path))
+	if err != nil {
+		return "", err
+	}
+	content["instructions"] = encoded
+	data, err := json.Marshal(content)
+	return string(data), err
 }
 
 func (m *Manager) openCodeProviderConfig(model string) (openCodeProviderConfig, bool) {

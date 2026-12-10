@@ -52,6 +52,15 @@ func TestFakeACPAgentProcess(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	if path := os.Getenv("JAZ_FAKE_ACP_STARTUP_CAPTURE"); path != "" {
+		startup, err := json.Marshal(fakeStartupConfig{Args: os.Args, CopilotDirectories: os.Getenv("COPILOT_CUSTOM_INSTRUCTIONS_DIRS")})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, startup, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if path := os.Getenv("JAZ_FAKE_ACP_MUSE_CONFIG_CAPTURE"); path != "" {
 		if err := os.WriteFile(path, []byte(os.Getenv("XDG_CONFIG_HOME")), 0o600); err != nil {
 			t.Fatal(err)
