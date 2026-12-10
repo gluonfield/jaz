@@ -11,7 +11,6 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/cloudsync"
 	cloudapi "github.com/gluonfield/jaz/backend/internal/httpapi/cloud"
 	sessionsapi "github.com/gluonfield/jaz/backend/internal/httpapi/sessions"
-	"github.com/gluonfield/jaz/backend/internal/projects"
 	"github.com/gluonfield/jaz/backend/internal/sessionview"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	"github.com/gluonfield/jaz/backend/internal/visualize"
@@ -114,47 +113,5 @@ func (s *Server) acpSpawnRequest(ctx context.Context, req createSessionRequest, 
 		Model:                    strings.TrimSpace(req.Model),
 		ReasoningEffort:          strings.TrimSpace(req.ReasoningEffort),
 	}
-	return spawn, s.placeInProject(ctx, workspaceID, &spawn)
-}
-
-// placeInProject runs a project's new chat in the project's folders on this
-// device, its default first, unless the request chose a folder, and files a
-// Local chat started in a project's folder into that project. A Local project
-// without folders runs chats in its files. A Local project must exist.
-func (s *Server) placeInProject(ctx context.Context, workspace string, spawn *acp.SpawnRequest) error {
-	if spawn.SpaceID == "" {
-		if workspace != storage.LocalWorkspaceID || spawn.Directory == "" {
-			return nil
-		}
-		id, err := s.Projects.ProjectAt(spawn.Directory)
-		spawn.SpaceID = id
-		return err
-	}
-	if spawn.Directory != "" {
-		if workspace != storage.LocalWorkspaceID {
-			return nil
-		}
-		_, err := s.Projects.Get(spawn.SpaceID)
-		return err
-	}
-	folders, err := s.projectFolders(ctx, workspace, spawn.SpaceID)
-	switch {
-	case err != nil:
-	case len(folders) > 0:
-		spawn.Directory, spawn.Worktree, spawn.Folders = folders[0].Path, folders[0].Worktree, folders[1:]
-	case workspace == storage.LocalWorkspaceID:
-		spawn.Directory, err = s.Projects.FilesDir(spawn.SpaceID)
-	}
-	return err
-}
-
-// projectFolders returns where a project's new chat on this device works: its
-// default folder here first, each on a worktree of its own when it asks for one.
-func (s *Server) projectFolders(ctx context.Context, workspace, spaceID string) ([]acp.Folder, error) {
-	folders, err := s.Projects.Folders(ctx, workspace, spaceID)
-	out := make([]acp.Folder, len(folders))
-	for i, folder := range folders {
-		out[i] = acp.Folder{Path: folder.Path, Worktree: projects.InWorktree(ctx, folder)}
-	}
-	return out, err
+	return spawn, acp.PlaceInProject(ctx, s.Projects, workspaceID, &spawn)
 }

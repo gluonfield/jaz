@@ -128,20 +128,13 @@ func (s *Service) members(p projects.Project) ([]storage.Session, error) {
 		}
 		all = append(all, sessions...)
 	}
-	spaces := make(map[string]string, len(all))
-	for _, session := range all {
-		spaces[session.ID] = session.SpaceID
+	out, err := s.Projects.SessionsInProject(p.ID, all)
+	if err != nil {
+		return nil, err
 	}
-	coordinator := p.CoordinatorBotID
-	var out []storage.Session
-	for _, session := range all {
-		in := session.SpaceID == p.ID ||
-			session.SpaceID == "" && session.ParentID != "" && spaces[session.ParentID] == p.ID ||
-			session.SpaceID == "" && coordinator != "" && session.Owner() == coordinator
-		if in && session.ID != coordinator {
-			out = append(out, session)
-		}
-	}
+	out = slices.DeleteFunc(out, func(session storage.Session) bool {
+		return session.ID == p.CoordinatorBotID
+	})
 	slices.SortStableFunc(out, func(a, b storage.Session) int {
 		return cmp.Or(attention(b).Compare(attention(a)), strings.Compare(a.ID, b.ID))
 	})

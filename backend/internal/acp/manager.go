@@ -13,6 +13,7 @@ import (
 	acpschema "github.com/gluonfield/acp-transport/acp"
 	"github.com/gluonfield/acp-transport/jsonrpc"
 	"github.com/gluonfield/jaz/backend/internal/mcpsession"
+	"github.com/gluonfield/jaz/backend/internal/projects"
 	"github.com/gluonfield/jaz/backend/internal/promptmodule"
 	"github.com/gluonfield/jaz/backend/internal/provider"
 	"github.com/gluonfield/jaz/backend/internal/runtimefiles"
@@ -88,9 +89,7 @@ type Manager struct {
 	TurnFinished func(context.Context, Job)
 	// TurnEnding delivers final output before publishing a successful turn's end.
 	TurnEnding func(Job)
-	// ProjectOf returns the project a thread works in, which may be one its
-	// bot coordinates rather than its own.
-	ProjectOf func(storage.Session) (string, error)
+	Projects   *projects.Service
 	// ThreadStarted hears of each thread an agent starts, with its first
 	// prompt.
 	ThreadStarted func(storage.Session, string)
@@ -577,7 +576,7 @@ func (m *Manager) CreateSession(ctx context.Context, req SpawnRequest) (storage.
 // createSession stores a new thread and, in the write that records its
 // directory, the messages it starts with queued.
 func (m *Manager) createSession(ctx context.Context, req SpawnRequest, queue []storage.QueuedMessage) (createdSession, error) {
-	req, cfg, effort, err := m.prepareSessionConfig(req)
+	req, cfg, effort, err := m.prepareSessionConfig(ctx, req)
 	if err != nil {
 		return createdSession{}, err
 	}
@@ -619,7 +618,7 @@ func (m *Manager) createSession(ctx context.Context, req SpawnRequest, queue []s
 	return createdSession{Request: req, Config: cfg, Session: session}, nil
 }
 
-func (m *Manager) prepareSessionConfig(req SpawnRequest) (SpawnRequest, AgentConfig, string, error) {
+func (m *Manager) prepareSessionConfig(ctx context.Context, req SpawnRequest) (SpawnRequest, AgentConfig, string, error) {
 	req, err := m.botThread(req)
 	if err != nil {
 		return req, AgentConfig{}, "", err
@@ -631,6 +630,10 @@ func (m *Manager) prepareSessionConfig(req SpawnRequest) (SpawnRequest, AgentCon
 		return configured, AgentConfig{}, "", err
 	} else {
 		req = configured
+	}
+	req.WorkspaceID = m.spawnWorkspace(req)
+	if err := m.placeDelegatedThread(ctx, req.WorkspaceID, &req); err != nil {
+		return req, AgentConfig{}, "", err
 	}
 	if req.Directory == "" && req.Home == "" && !req.Worktree {
 		req.Home = runtimefiles.New(m.cfg.Root).Chats
@@ -772,10 +775,10 @@ func (m *Manager) Agents() []string {
 }
 
 func (m *Manager) projectOf(session storage.Session) string {
-	if m.ProjectOf == nil {
+	if m.Projects == nil {
 		return session.SpaceID
 	}
-	id, err := m.ProjectOf(session)
+	id, err := m.Projects.ProjectOf(session)
 	if err != nil {
 		m.log.Warn("project unavailable", "session", session.ID, "error", err)
 		return session.SpaceID

@@ -14,7 +14,7 @@ import (
 	"time"
 )
 
-const filesDir = "files"
+const FilesSubdir = "files"
 
 var (
 	ErrInvalidPath = errors.New("invalid project file path")

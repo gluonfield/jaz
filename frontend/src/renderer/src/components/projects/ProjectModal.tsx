@@ -47,13 +47,14 @@ type ProjectModalProps = {
   onDeleted?: () => void
 }
 
-// An existing project opens from its full record: lists omit members, and
-// saving without them would drop "Specific people".
+// Load the full project for the edit form, including its current membership.
 export function ProjectModal(props: ProjectModalProps) {
   const detail = useQuery({ ...projectQuery(props.project?.id ?? ''), enabled: Boolean(props.project) })
   const canEdit = !props.project || props.project.role === 'admin'
   const title = !props.project ? 'New project' : canEdit ? 'Edit project' : props.project.name
-  if (!props.project || detail.data) return <ProjectForm {...props} project={detail.data} canEdit={canEdit} title={title} />
+  if (!props.project || detail.data) {
+    return <ProjectForm key={detail.data?.id ?? 'new'} {...props} project={detail.data} canEdit={canEdit} title={title} />
+  }
   return (
     <Modal open onClose={props.onClose} size="md" title={title}>
       {detail.error ? (
@@ -80,13 +81,16 @@ function ProjectForm({
   const queryClient = useQueryClient()
   const toast = useToast()
   const cloudProject = cloud.active || cloudOnly
+  const [original] = useState(project)
   const [name, setName] = useState(project?.name ?? '')
   const [description, setDescription] = useState(project?.description ?? '')
   const [hasDefaultModel, setHasDefaultModel] = useState(Boolean(project?.default_model))
-  const models = useNewThreadControls(undefined, { preset: project?.default_model, detached: true })
-  const [visibility, setVisibility] = useState<ProjectVisibility>(project ? (project.visibility ?? 'selected') : 'private')
+  const [modelEdited, setModelEdited] = useState(false)
+  const models = useNewThreadControls(undefined, { preset: original?.default_model, detached: true })
+  const originalVisibility = original ? (original.visibility ?? 'selected') : 'private'
+  const [visibility, setVisibility] = useState<ProjectVisibility>(originalVisibility)
   const [selectedMembers, setSelectedMembers] = useState<PickedMember[]>(() => initialSelectedMembers(project))
-  const environment = useProjectEnvironment(visibility, project?.default_environment_id, project?.id)
+  const environment = useProjectEnvironment(visibility, original?.default_environment_id, original?.id)
   const [repos, setRepos] = useState<CloudGitRepoSpec[]>()
   const [folders, setFolders] = useState<ProjectFolderInput[]>()
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -95,21 +99,28 @@ function ProjectForm({
 
   const save = useMutation({
     mutationFn: async () => {
-      const input: ProjectInput = {
-        name: name.trim(),
-        description: description.trim(),
-        default_model: hasDefaultModel ? `${models.runtime}/${models.model}` : '',
-        ...(repos ? { repos } : {}),
-        ...(folders ? { local_folders: folders } : {}),
-        ...(cloudProject
-          ? {
-              visibility,
-              member_user_ids: visibility === 'selected' ? selectedMembers.map((m) => m.user_id) : [],
-              ...environment.input,
-            }
-          : {}),
+      const input: ProjectInput = {}
+      const cleanName = name.trim()
+      const cleanDescription = description.trim()
+      const defaultModel = hasDefaultModel ? `${models.runtime}/${models.model}` : ''
+      if (cleanName !== original?.name.trim()) input.name = cleanName
+      if (cleanDescription !== (original?.description.trim() ?? '')) input.description = cleanDescription
+      if (modelEdited && (!hasDefaultModel || models.runtime) && defaultModel !== (original?.default_model ?? '')) {
+        input.default_model = defaultModel
       }
-      return project ? updateProject(project.id, input) : createProject(input)
+      if (repos && JSON.stringify(repos) !== JSON.stringify(original?.repos ?? [])) input.repos = repos
+      if (folders && JSON.stringify(folders) !== JSON.stringify(original?.local_folders ?? [])) input.local_folders = folders
+      if (cloudProject) {
+        if (!original || visibility !== originalVisibility) input.visibility = visibility
+        if (visibility === 'selected') {
+          const ids = selectedMembers.map((member) => member.user_id)
+          const before = new Set(initialSelectedMembers(original).map((member) => member.user_id))
+          if (ids.length !== before.size || ids.some((id) => !before.has(id))) input.member_user_ids = ids
+        }
+        Object.assign(input, environment.input)
+      }
+      if (!project) return createProject(input)
+      return Object.keys(input).length ? updateProject(project.id, input) : project
     },
     onSuccess: (saved) => {
       queryClient.setQueryData<Project[]>(keys.projectList, (list) =>
@@ -202,15 +213,37 @@ function ProjectForm({
           <span className={FIELD_LABEL}>Default model</span>
           {hasDefaultModel ? (
             <div className="flex items-center gap-1">
-              <AgentModelControls controls={{ ...models, effortOptions: [], fastMode: undefined }} placement="below" disabled={!canEdit} />
+              <AgentModelControls
+                controls={{
+                  ...models,
+                  effortOptions: [],
+                  fastMode: undefined,
+                  selectRuntime: (runtime) => {
+                    setModelEdited(true)
+                    models.selectRuntime(runtime)
+                  },
+                  setSelection: (selection) => {
+                    setModelEdited(true)
+                    models.setSelection(selection)
+                  },
+                }}
+                placement="below"
+                disabled={!canEdit}
+              />
               {canEdit ? (
-                <Button variant="ghost" size="sm" aria-label="No default model" onClick={() => setHasDefaultModel(false)}>
+                <Button variant="ghost" size="sm" aria-label="No default model" onClick={() => {
+                  setModelEdited(true)
+                  setHasDefaultModel(false)
+                }}>
                   <X size={13} />
                 </Button>
               ) : null}
             </div>
           ) : canEdit ? (
-            <Button variant="secondary" size="sm" onClick={() => setHasDefaultModel(true)}>
+            <Button variant="secondary" size="sm" onClick={() => {
+              setModelEdited(true)
+              setHasDefaultModel(true)
+            }}>
               Choose a model
             </Button>
           ) : (

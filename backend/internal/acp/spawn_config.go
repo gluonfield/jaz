@@ -144,9 +144,6 @@ func (m *Manager) botThread(req SpawnRequest) (SpawnRequest, error) {
 		}
 		req.SourceType, req.SourceID = storage.SourceBotWorker, bot.ID
 	}
-	if req.Directory == "" && req.Home == "" && !req.Worktree {
-		req.Directory = bot.RuntimeRef.Cwd
-	}
 	if nested {
 		return req, nil
 	}
@@ -195,7 +192,7 @@ func agentProviderDefaultModel(agent, id string, providers map[string]provider.M
 	return strings.TrimSpace(provider.ResolveModelProvider(id, providers).Meta.DefaultModel)
 }
 
-func (m *Manager) storedSessionInput(req SpawnRequest, cfg AgentConfig, effort string) storage.CreateSession {
+func (m *Manager) spawnWorkspace(req SpawnRequest) string {
 	workspaceID := strings.TrimSpace(req.WorkspaceID)
 	if workspaceID == "" && req.ParentID != "" {
 		if parent, err := m.store.LoadSession(req.ParentID); err == nil {
@@ -207,6 +204,10 @@ func (m *Manager) storedSessionInput(req SpawnRequest, cfg AgentConfig, effort s
 			workspaceID = source.WorkspaceID
 		}
 	}
+	return storage.NormalizeWorkspaceID(workspaceID)
+}
+
+func (m *Manager) storedSessionInput(req SpawnRequest, cfg AgentConfig, effort string) storage.CreateSession {
 	return storage.CreateSession{
 		Slug:            req.Slug,
 		Title:           req.Title,
@@ -217,7 +218,7 @@ func (m *Manager) storedSessionInput(req SpawnRequest, cfg AgentConfig, effort s
 		ReasoningEffort: effort,
 		SourceType:      req.SourceType,
 		SourceID:        req.SourceID,
-		WorkspaceID:     workspaceID,
+		WorkspaceID:     req.WorkspaceID,
 		Commitment:      req.Commitment,
 		RuntimeRef: &storage.RuntimeRef{
 			Type:                     storage.RuntimeACP,

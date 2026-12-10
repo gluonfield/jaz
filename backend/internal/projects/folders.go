@@ -264,7 +264,7 @@ func (s *Service) FilesDir(id string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	files := filepath.Join(dir, filesDir)
+	files := filepath.Join(dir, FilesSubdir)
 	return files, os.MkdirAll(files, 0o755)
 }
 

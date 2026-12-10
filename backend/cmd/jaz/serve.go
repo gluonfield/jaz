@@ -357,7 +357,7 @@ func startServer(
 		loops.WithProjects(localProjects),
 	)
 	loopService.Changed = localProjects.Changed
-	manager.ProjectOf = localProjects.ProjectOf
+	manager.Projects = localProjects
 	if bridge != nil {
 		localProjects.CloudFolders = bridge.ProjectFolders
 	}

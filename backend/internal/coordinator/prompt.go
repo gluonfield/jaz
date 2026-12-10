@@ -14,6 +14,7 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/connections"
 	"github.com/gluonfield/jaz/backend/internal/instructions"
 	"github.com/gluonfield/jaz/backend/internal/mcpsession"
+	"github.com/gluonfield/jaz/backend/internal/projects"
 	"github.com/gluonfield/jaz/backend/internal/runtimefiles"
 	"github.com/gluonfield/jaz/backend/internal/sessioncontext"
 	"github.com/gluonfield/jaz/backend/internal/storage"
@@ -145,11 +146,13 @@ func projectData(ctx context.Context, root string, inst instructions.Store, clou
 		return nil, nil
 	}
 	key := instructions.Key{Scope: instructions.ScopeSpace, ScopeID: id, Kind: instructions.KindAgents}
-	memoryPath := ""
+	data := &jazplatform.ProjectData{}
 	if cloud != nil {
 		key.OrgID = cloud.OrgID
 	} else {
-		memoryPath = filepath.Join(runtimefiles.New(root).Projects, id, "SHORT_TERM.md")
+		dir := filepath.Join(runtimefiles.New(root).Projects, id)
+		data.MemoryPath = filepath.Join(dir, "SHORT_TERM.md")
+		data.FilesPath = filepath.Join(dir, projects.FilesSubdir)
 	}
 	agents, err := readInstruction(ctx, inst, key)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -163,7 +166,8 @@ func projectData(ctx context.Context, root string, inst instructions.Store, clou
 	if err != nil {
 		return nil, err
 	}
-	return &jazplatform.ProjectData{Instructions: orEmpty(agents), Memory: orEmpty(memory), MemoryPath: memoryPath}, nil
+	data.Instructions, data.Memory = orEmpty(agents), orEmpty(memory)
+	return data, nil
 }
 
 func platformContext(ctx context.Context, root, cwd, workspace, memoryRoot, skillsPrompt string, connections []connections.AgentConnection, agentNames []string, browserEnabled bool, surface visualize.Surface, now time.Time, inst instructions.Store, cloud *CloudScope) (prompt.Sections, error) {

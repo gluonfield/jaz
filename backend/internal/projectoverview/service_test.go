@@ -198,6 +198,24 @@ func TestOverviewShowsTheProjectsWorkInJazCloudsShape(t *testing.T) {
 	}
 }
 
+func TestOverviewInheritsProjectThroughNestedDelegation(t *testing.T) {
+	f := newFixture(t)
+	nested, err := f.store.CreateSession(storage.CreateSession{
+		Title: "Check tolerances", ParentID: f.threads["subagent"], Runtime: storage.RuntimeACP,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	overview, err := f.overview.Get(t.Context(), f.project.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	parent := find(overview.Threads, f.threads["subagent"])
+	if parent == nil || len(parent.Children) != 1 || parent.Children[0].ID != nested.ID {
+		t.Fatalf("nested project thread missing under its parent: %+v", parent)
+	}
+}
+
 type sent struct {
 	kind  string
 	value any

@@ -43,7 +43,7 @@ func TestACoordinatorBotStartsInItsProject(t *testing.T) {
 			cfg.TurnContext = wiring.TurnContext
 		})
 		t.Cleanup(manager.Close)
-		manager.ProjectOf = projectService.ProjectOf
+		manager.Projects = projectService
 		session, err := manager.CreateSession(t.Context(), acp.SpawnRequest{ACPAgent: acp.AgentCodex, Slug: "foreman", SourceType: storage.SourceBot})
 		if err != nil {
 			t.Fatal(err)
@@ -70,5 +70,72 @@ func TestACoordinatorBotStartsInItsProject(t *testing.T) {
 		if len(prompts) != 1 || strings.Contains(prompts[0], "update_project_status_canvas") != coordinates {
 			t.Fatalf("coordinating=%v bot turn context: %v", coordinates, prompts)
 		}
+	}
+}
+
+func TestDelegatedProjectThreadUsesProjectFoldersAndRendersManagedFiles(t *testing.T) {
+	root := t.TempDir()
+	work := t.TempDir()
+	defaultFolder := t.TempDir()
+	secondFolder := t.TempDir()
+	store, err := sqlitestore.New(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	requestLog := filepath.Join(root, "requests.jsonl")
+	layout := runtimefiles.New(root)
+	projectsService := projects.New(layout, store, sessionevents.New())
+	inst := app.NewInstructionsStore(layout, store, cloudsync.New(store, nil), projectsService)
+	wiring, err := app.NewACPConfig(app.Config{}, store, inst, "", coordinator.NewBuilder(root, "", "", nil).WithInstructions(inst), nil, nil, nil, nil, nil, nil, nil, plugins.New(layout), nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	manager := newFakeNamedAgentManagerWithOptions(t, store, root, acp.AgentCodex,
+		map[string]string{"JAZ_FAKE_ACP_REQUEST_LOG": requestLog}, "", "", func(cfg *acp.Config) {
+			cfg.SystemPrompt = wiring.SystemPrompt
+			cfg.TurnContext = wiring.TurnContext
+		})
+	t.Cleanup(manager.Close)
+	manager.Projects = projectsService
+
+	project, err := projectsService.Create(t.Context(), projects.Project{
+		Name: "Bids",
+		LocalFolders: []storage.ProjectLocalFolder{
+			{Path: secondFolder, WorktreeMode: projects.WorktreeOff},
+			{Path: defaultFolder, IsDefault: true, WorktreeMode: projects.WorktreeOff},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	create := func(parent, projectID, directory string) storage.Session {
+		t.Helper()
+		session, err := manager.CreateSession(t.Context(), acp.SpawnRequest{
+			ACPAgent: acp.AgentCodex, ParentID: parent, SpaceID: projectID, Directory: directory,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return session
+	}
+	parent := create("", project.ID, work)
+	child := create(parent.ID, "", "")
+	if ref := child.RuntimeRef; ref.Cwd != defaultFolder || len(ref.AdditionalDirectories) != 1 || ref.AdditionalDirectories[0].Cwd != secondFolder {
+		t.Fatalf("delegated thread placement = %+v", ref)
+	}
+	grandchild := create(child.ID, "", work)
+	if grandchild.RuntimeRef.Cwd != work {
+		t.Fatalf("explicit directory = %q", grandchild.RuntimeRef.Cwd)
+	}
+	sendAndWait(t, t.Context(), manager, grandchild.ID, "Check bids.")
+	files, err := projectsService.FilesDir(project.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prompts := agentPrompts(t, requestLog)
+	if len(prompts) != 1 || !strings.Contains(prompts[0], "Managed project files: `"+files+"`") ||
+		!strings.Contains(prompts[0], "Current working directory: "+work) {
+		t.Fatalf("delegated thread prompt = %v", prompts)
 	}
 }

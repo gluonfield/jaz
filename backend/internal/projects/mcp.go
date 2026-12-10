@@ -187,11 +187,6 @@ func (t *MCPTools) project(session storage.Session, selector string) (string, er
 	if selector != "" {
 		return t.Projects.resolveSelector(selector)
 	}
-	if session.SpaceID == "" && session.ParentID != "" {
-		if parent, err := t.Sessions.LoadSession(session.ParentID); err == nil && parent.SpaceID != "" && !cloudSession(parent) {
-			return parent.SpaceID, nil
-		}
-	}
 	id, err := t.Projects.ProjectOf(session)
 	if err == nil && id == "" {
 		err = errors.New("this chat is not in a project")

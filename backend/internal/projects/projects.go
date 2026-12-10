@@ -80,6 +80,7 @@ func ViewOf(p Project) View {
 type Store interface {
 	storage.SettingsStorage
 	ListSessions(storage.SessionFilter) ([]storage.Session, error)
+	LoadSession(string) (storage.Session, error)
 	SetThreadSpace(id, spaceID string) error
 	LoadBot(threadID string) (storage.BotRecord, error)
 	DeleteSpaceLoops(spaceID string, at time.Time) error
@@ -286,7 +287,7 @@ func (s *Service) Delete(id string) error {
 }
 
 func (s *Service) create(p Project) (Project, error) {
-	if err := os.MkdirAll(filepath.Join(s.root, p.ID, filesDir), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(s.root, p.ID, FilesSubdir), 0o755); err != nil {
 		return Project{}, err
 	}
 	return p, s.write(p)

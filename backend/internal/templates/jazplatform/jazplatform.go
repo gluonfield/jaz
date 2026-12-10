@@ -53,6 +53,7 @@ type ProjectData struct {
 	Instructions string
 	Memory       string
 	MemoryPath   string
+	FilesPath    string
 }
 
 type Data struct {

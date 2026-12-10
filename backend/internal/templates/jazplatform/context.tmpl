@@ -42,6 +42,11 @@ Standing instructions (`AGENTS.md`) are stored in Jaz's database and shared acro
 
 ## Project
 
+{{- if .FilesPath }}
+
+Managed project files: `{{ .FilesPath }}`
+{{- end }}
+
 Use `list_project_files`, `search_project_files` and `read_project_file` to work with this project's files. Update the project's live status canvas in its overview panel with `update_project_status_canvas`.
 
 ### Project instructions

@@ -11,6 +11,7 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/gitinfo"
 	"github.com/gluonfield/jaz/backend/internal/httpapi/sessions"
 	"github.com/gluonfield/jaz/backend/internal/pathsafe"
+	"github.com/gluonfield/jaz/backend/internal/projects"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
@@ -22,12 +23,12 @@ type cloudDeviceExecution struct {
 
 func (s *Server) createCloudDeviceThread(ctx context.Context, bridge cloudThreadCreator, workspace string, req sessions.ThreadCreateRequest, raw json.RawMessage) (json.RawMessage, int, error) {
 	if req.Directory == "" && req.SpaceID != "" {
-		folders, err := s.projectFolders(ctx, workspace, req.SpaceID)
+		folders, err := s.Projects.Folders(ctx, workspace, req.SpaceID)
 		if err != nil {
 			return nil, 0, err
 		}
 		if len(folders) > 0 {
-			req.Directory, req.Worktree = folders[0].Path, folders[0].Worktree
+			req.Directory, req.Worktree = folders[0].Path, projects.InWorktree(ctx, folders[0])
 		}
 	}
 	if req.Directory != "" || req.Worktree {

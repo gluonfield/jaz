@@ -22,7 +22,7 @@ func (m *Manager) CreateThread(ctx context.Context, req SpawnRequest, creation s
 		}
 	}()
 	result, err := store.CreateThread(ctx, input, creation, func(session *storage.Session) error {
-		req, cfg, effort, err := m.prepareSessionConfig(req)
+		req, cfg, effort, err := m.prepareSessionConfig(ctx, req)
 		if err != nil {
 			return err
 		}
