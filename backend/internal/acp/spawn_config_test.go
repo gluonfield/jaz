@@ -2,6 +2,7 @@ package acp
 
 import (
 	"context"
+	"errors"
 	"io"
 	"strings"
 	"testing"
@@ -60,6 +61,19 @@ func TestSpawnConfigRejectsJazAgent(t *testing.T) {
 	_, _, _, err := manager.spawnConfig(SpawnRequest{ACPAgent: AgentJaz})
 	if err == nil || !strings.Contains(err.Error(), `acp agent "jaz" is not selectable`) {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestCheckSpawnRejectsRetiredLocalRuntime(t *testing.T) {
+	const name = "legacy"
+	cfg := AgentConfig{Local: true, Command: "must-not-launch"}
+	manager := NewManager(nil, Config{Agents: AgentCatalog{name: cfg}}, nil)
+	defer manager.Close()
+	if err := manager.CheckSpawn(SpawnRequest{ACPAgent: name}); !errors.Is(err, errRetiredLocalRuntime) {
+		t.Fatalf("spawn check = %v, want retired runtime", err)
+	}
+	if readiness := ProbeReadiness(name, cfg, "", nil); readiness.Available || readiness.Reason != errRetiredLocalRuntime.Error() {
+		t.Fatalf("retired runtime readiness = %+v", readiness)
 	}
 }
 

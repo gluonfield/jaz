@@ -54,7 +54,7 @@ func (s *Server) providerView(record providerstore.CustomProvider) providerView 
 	meta := provider.ApplyModelProviderConfig(provider.ModelProvider{ID: record.ID}, cfg)
 	return providerView{
 		CustomProvider: record,
-		Configured:     s.modelProviderConfigReady(record.ID, cfg, meta),
+		Configured:     s.modelProviderConfigReady(cfg, meta),
 	}
 }
 

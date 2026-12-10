@@ -586,8 +586,7 @@ func (s *Server) handleSessionAction(w http.ResponseWriter, r *http.Request) {
 	case storage.RuntimeACP:
 		s.streamACPSession(w, flusher, r.Context(), session, input)
 	default:
-		writeChatStreamEvent(w, flusher, chatStreamEvent{Type: "error", Error: fmt.Sprintf("unknown session runtime %q", session.Runtime)})
-		writeChatStreamEvent(w, flusher, chatStreamEvent{Type: "done"})
+		writeChatStreamFailure(w, flusher, fmt.Sprintf("unknown session runtime %q", session.Runtime))
 	}
 }
 

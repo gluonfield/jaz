@@ -104,10 +104,7 @@ func (s *Server) saveRuntimeKeyUpdates(updates map[string]string) error {
 	if len(updates) == 0 {
 		return nil
 	}
-	if err := runtimeenv.Save(s.runtimeKeyEnvPath(), updates); err != nil {
-		return err
-	}
-	return s.reloadProviders()
+	return runtimeenv.Save(s.runtimeKeyEnvPath(), updates)
 }
 
 func (s *Server) providerKeySetupAllowed(r *http.Request) bool {

@@ -27,13 +27,16 @@ func (m *Manager) sessionAgentConfig(agent, profileID string) (AgentConfig, erro
 	if !ok {
 		return AgentConfig{}, fmt.Errorf("acp agent %q is not configured", agent)
 	}
+	if cfg.Local {
+		return AgentConfig{}, fmt.Errorf("acp agent %q: %w", agent, errRetiredLocalRuntime)
+	}
 	if profileID == "" {
 		return cfg, nil
 	}
 	if profileID != "acp:"+agent || (agent != AgentCodex && cloudKeyEnv(agent) == "") {
 		return AgentConfig{}, errors.New("Cloud credential profile does not match the native agent")
 	}
-	if cfg.URL != "" || cfg.Local || cfg.BuiltinBridge {
+	if cfg.URL != "" || cfg.BuiltinBridge {
 		return AgentConfig{}, errors.New("Cloud credential profiles require a native agent subprocess")
 	}
 	if agent == AgentCodex {

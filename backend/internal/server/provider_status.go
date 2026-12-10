@@ -74,7 +74,7 @@ func (s *Server) modelProviderConnectionStatuses(ctx context.Context) []modelPro
 }
 
 func (s *Server) modelProviderConnectionStatus(ctx context.Context, input resolvedModelProvider) string {
-	if !s.modelProviderConfigReady(input.ID, input.Config, input.Meta) {
+	if !s.modelProviderConfigReady(input.Config, input.Meta) {
 		return modelProviderStatusNotConnected
 	}
 	if input.Meta.RequiresAPIKey {

@@ -5,13 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"os"
 	"strings"
 
 	"github.com/gluonfield/jaz/backend/internal/acp"
 	"github.com/gluonfield/jaz/backend/internal/modelcatalog"
 	"github.com/gluonfield/jaz/backend/internal/provider"
-	"github.com/gluonfield/jaz/backend/internal/runtimeenv"
 	agentsettings "github.com/gluonfield/jaz/backend/internal/settings"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 )
@@ -133,34 +131,11 @@ func (s *Server) settingsModelProviders() []settingsModelProvider {
 	for _, modelProvider := range resolved {
 		out = append(out, settingsModelProvider{
 			ModelProvider: modelProvider.Meta,
-			Configured:    s.modelProviderConfigReady(modelProvider.ID, modelProvider.Config, modelProvider.Meta),
+			Configured:    s.modelProviderConfigReady(modelProvider.Config, modelProvider.Meta),
 			Custom:        modelProvider.Custom,
 		})
 	}
 	return out
-}
-
-func (s *Server) modelProviderKeyConfigured(id string, cfg provider.ModelProviderConfig, meta provider.ModelProvider) bool {
-	if strings.TrimSpace(cfg.APIKey) != "" {
-		return true
-	}
-	keyEnv := firstNonEmpty(cfg.APIKeyEnv, meta.APIKeyEnv)
-	if keyEnv == "" {
-		return false
-	}
-	if strings.TrimSpace(os.Getenv(keyEnv)) != "" {
-		return true
-	}
-	envPath := s.runtimeKeyEnvPath()
-	if _, ok := runtimeenv.Lookup(envPath, keyEnv); ok {
-		return true
-	}
-	builtin, _ := provider.RunnableModelProviderByID(id)
-	if builtin.APIKeyEnv != "" && builtin.APIKeyEnv != keyEnv {
-		_, ok := runtimeenv.Lookup(envPath, builtin.APIKeyEnv)
-		return ok
-	}
-	return false
 }
 
 func (s *Server) modelProviderConfigured(id string) bool {

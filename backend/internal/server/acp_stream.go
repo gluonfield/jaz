@@ -34,12 +34,16 @@ func writeChatStreamEvent(w http.ResponseWriter, flusher http.Flusher, event cha
 	flusher.Flush()
 }
 
+func writeChatStreamFailure(w http.ResponseWriter, flusher http.Flusher, message string) {
+	writeChatStreamEvent(w, flusher, chatStreamEvent{Type: "error", Error: message})
+	writeChatStreamEvent(w, flusher, chatStreamEvent{Type: "done"})
+}
+
 var errACPTurnRunning = errors.New("session is already running")
 
 func (s *Server) streamACPSession(w http.ResponseWriter, flusher http.Flusher, clientCtx context.Context, session storage.Session, input acp.SendRequest) {
 	if s.ACP == nil {
-		writeChatStreamEvent(w, flusher, chatStreamEvent{Type: "error", Error: "acp manager is not configured"})
-		writeChatStreamEvent(w, flusher, chatStreamEvent{Type: "done"})
+		writeChatStreamFailure(w, flusher, "acp manager is not configured")
 		return
 	}
 
@@ -52,8 +56,7 @@ func (s *Server) streamACPSession(w http.ResponseWriter, flusher http.Flusher, c
 		err = s.ensureManagedWorktree(clientCtx, session)
 	}
 	if err != nil {
-		writeChatStreamEvent(w, flusher, chatStreamEvent{Type: "error", Error: err.Error()})
-		writeChatStreamEvent(w, flusher, chatStreamEvent{Type: "done"})
+		writeChatStreamFailure(w, flusher, err.Error())
 		return
 	}
 	ctx, stop := context.WithCancel(clientCtx)
@@ -78,8 +81,7 @@ func (s *Server) streamACPSession(w http.ResponseWriter, flusher http.Flusher, c
 		if compact {
 			s.setSessionError(session, sendErr.Error())
 		}
-		writeChatStreamEvent(w, flusher, chatStreamEvent{Type: "error", Error: sendErr.Error()})
-		writeChatStreamEvent(w, flusher, chatStreamEvent{Type: "done"})
+		writeChatStreamFailure(w, flusher, sendErr.Error())
 		return
 	}
 	s.publishMessagesChanged(session.ID)
@@ -97,8 +99,7 @@ func (s *Server) streamACPSession(w http.ResponseWriter, flusher http.Flusher, c
 	for {
 		emitACPStream(w, flusher, stream, &emittedAssistant, &emittedThought, seenTools)
 		if stream.State == acp.StateFailed {
-			writeChatStreamEvent(w, flusher, chatStreamEvent{Type: "error", Error: stream.Error})
-			writeChatStreamEvent(w, flusher, chatStreamEvent{Type: "done"})
+			writeChatStreamFailure(w, flusher, stream.Error)
 			return
 		}
 		if isACPTerminal(stream.State) {
@@ -113,8 +114,7 @@ func (s *Server) streamACPSession(w http.ResponseWriter, flusher http.Flusher, c
 		stream, err = s.ACP.StreamStatus(session.ID)
 		if err != nil {
 			s.setSessionError(session, err.Error())
-			writeChatStreamEvent(w, flusher, chatStreamEvent{Type: "error", Error: err.Error()})
-			writeChatStreamEvent(w, flusher, chatStreamEvent{Type: "done"})
+			writeChatStreamFailure(w, flusher, err.Error())
 			return
 		}
 	}

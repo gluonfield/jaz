@@ -31,6 +31,9 @@ func (m *Manager) DiscoverModels(ctx context.Context, agent string) (AgentModelC
 	if !ok {
 		return AgentModelCatalog{}, fmt.Errorf("unknown acp agent %q", agent)
 	}
+	if cfg.Local {
+		return AgentModelCatalog{}, fmt.Errorf("acp agent %q: %w", agent, errRetiredLocalRuntime)
+	}
 	if agent == AgentAntigravity {
 		return antigravityModels(ctx, m.probeEnv(agent, cfg))
 	}

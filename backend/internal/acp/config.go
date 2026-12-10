@@ -2,6 +2,7 @@ package acp
 
 import (
 	"context"
+	"errors"
 	"sort"
 	"strings"
 
@@ -34,6 +35,8 @@ const (
 	AuthModeExistingCLI = "existing_cli"
 	AuthModeJazProfile  = "jaz_profile"
 )
+
+var errRetiredLocalRuntime = errors.New("the in-process ACP runtime has been retired")
 
 func CanonicalAgentName(name string) string {
 	name = strings.ToLower(strings.TrimSpace(name))

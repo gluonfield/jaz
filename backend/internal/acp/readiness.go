@@ -39,6 +39,9 @@ func AuthAndReadinessAfterDisconnect(name string, cfg AgentConfig, root string, 
 
 func probeReadiness(name string, cfg AgentConfig, root string, env map[string]string, providers map[string]provider.ModelProviderConfig, probeAuth func() AgentAuthStatus) Readiness {
 	name = CanonicalAgentName(name)
+	if cfg.Local {
+		return Readiness{Reason: errRetiredLocalRuntime.Error()}
+	}
 	if err := validateAgentLaunch(name, cfg); err != nil {
 		return Readiness{Reason: err.Error()}
 	}
