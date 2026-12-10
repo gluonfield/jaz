@@ -5,10 +5,10 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
 	"syscall"
 
+	"github.com/cambridgeadvancedsystems/jaz-harness/executor/execserver"
 	"golang.org/x/sys/unix"
 )
 
@@ -19,7 +19,7 @@ func pairedExecAvailable() bool {
 	return err == nil && info.Mode().IsRegular() && info.Mode().Perm()&0o111 != 0
 }
 
-func (p *pairedExecPolicy) commandPreparer() (func(*exec.Cmd, map[string]string) error, error) {
+func (p *pairedExecPolicy) commandPolicy() (*execserver.CommandPolicy, error) {
 	if !pairedExecAvailable() {
 		return nil, fmt.Errorf("%w: macOS sandbox unavailable", ErrUnsupportedCapability)
 	}
@@ -40,24 +40,21 @@ func (p *pairedExecPolicy) commandPreparer() (func(*exec.Cmd, map[string]string)
 	if !p.grant.grant.Mode.Allows(OpDelete) {
 		profile.WriteString("(deny file-write-unlink)\n")
 	}
-	parents := make(map[string]bool)
 	for i, dir := range p.readOnly {
 		key := fmt.Sprintf("READ_ONLY_%d", i)
-		args = append(args, "-D", key+"="+dir)
+		args = append(args, "-D", key+"="+dir.path)
 		fmt.Fprintf(&profile, "(deny file-write* (subpath (param %q)))\n", key)
-		for parent := filepath.Dir(dir); parent != root; parent = filepath.Dir(parent) {
-			if dir == root || parents[parent] {
-				break
-			}
-			key = fmt.Sprintf("PARENT_%d", len(parents))
-			parents[parent] = true
-			args = append(args, "-D", key+"="+parent)
-			fmt.Fprintf(&profile, "(deny file-write-unlink (literal (param %q)))\n", key)
-		}
 	}
-	args = append(args, "-p", profile.String())
+	index := 0
+	for parent := range p.ancestors {
+		key := fmt.Sprintf("PARENT_%d", index)
+		index++
+		args = append(args, "-D", key+"="+parent)
+		fmt.Fprintf(&profile, "(deny file-write-unlink (literal (param %q)))\n", key)
+	}
+	args = append(args, "-p", profile.String(), "--")
 	env := allowedPairedEnv(os.Environ(), root)
-	return func(cmd *exec.Cmd, overrides map[string]string) error {
+	prepare := func(cmd *exec.Cmd, overrides map[string]string) error {
 		if cmd.Err != nil {
 			return cmd.Err
 		}
@@ -85,7 +82,8 @@ func (p *pairedExecPolicy) commandPreparer() (func(*exec.Cmd, map[string]string)
 			}
 		}
 		return nil
-	}, nil
+	}
+	return &execserver.CommandPolicy{Prepare: prepare, Wait: waitPairedCommand}, nil
 }
 
 func allowedPairedEnv(env []string, root string) []string {

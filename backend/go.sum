@@ -14,8 +14,8 @@ github.com/aymanbagabas/go-osc52/v2 v2.0.1 h1:HwpRHbFMcZLEVr42D4p7XBqjyuxQH5SMiE
 github.com/aymanbagabas/go-osc52/v2 v2.0.1/go.mod h1:uYgXzlJ7ZpABp8OJ+exZzJJhRNQ2ASbcXHWsFqH8hp8=
 github.com/beeper/argo-go v1.1.2 h1:UQI2G8F+NLfGTOmTUI0254pGKx/HUU/etbUGTJv91Fs=
 github.com/beeper/argo-go v1.1.2/go.mod h1:M+LJAnyowKVQ6Rdj6XYGEn+qcVFkb3R/MUpqkGR0hM4=
-github.com/cambridgeadvancedsystems/jaz-harness v0.0.0-20261210183157-61ab8f785e3b h1:se4pJGJ9fsIA6+pM7BVTUWLsyBy4TgLPMUrmamjJXSM=
-github.com/cambridgeadvancedsystems/jaz-harness v0.0.0-20261210183157-61ab8f785e3b/go.mod h1:R9tvu2oowipGFmCsX36XY0xEpwhBis1JEFF1SD2oZdo=
+github.com/cambridgeadvancedsystems/jaz-harness v0.0.0-20261210183812-bb6f3830dd5e h1:H1evDE3ZSjENc33kR4GiREzqQfH3pLzqCuICruTwOgA=
+github.com/cambridgeadvancedsystems/jaz-harness v0.0.0-20261210183812-bb6f3830dd5e/go.mod h1:R9tvu2oowipGFmCsX36XY0xEpwhBis1JEFF1SD2oZdo=
 github.com/cenkalti/backoff/v4 v4.3.0 h1:MyRJ/UdXutAwSAT+s3wNd7MfTIcy71VQueUuFK343L8=
 github.com/cenkalti/backoff/v4 v4.3.0/go.mod h1:Y3VNntkOUPxTVeUxJ/G5vcM//AlwfmyYozVcomhLiZE=
 github.com/cespare/xxhash/v2 v2.3.0 h1:UL815xU9SqsFlibzuggzjXhog7bL6oX9BbNZnL2UFvs=

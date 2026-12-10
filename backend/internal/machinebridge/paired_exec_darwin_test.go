@@ -69,6 +69,19 @@ func TestPairedExecOverDesktopTunnel(t *testing.T) {
 	if err := json.Unmarshal(start.Result, &session); err != nil {
 		t.Fatal(err)
 	}
+	probe, err := http.NewRequestWithContext(ctx, http.MethodGet, "http"+strings.TrimSuffix(strings.TrimPrefix(session.Endpoint, "ws"), "/ws")+"/healthz", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	probe.Header.Set("User-Agent", "Mozilla/5.0")
+	response, err := http.DefaultClient.Do(probe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	response.Body.Close()
+	if response.StatusCode != http.StatusNotFound {
+		t.Fatalf("loopback health endpoint status = %d, want 404", response.StatusCode)
+	}
 	const tunnelID = "round-trip"
 	open, err := peer.Call(ctx, MethodExecTunnelOpen, ExecTunnelOpenRequest{SessionID: session.SessionID, TunnelID: tunnelID})
 	if err != nil || open.Error != nil {

@@ -7,8 +7,6 @@ import (
 	"fmt"
 	"net"
 	"net/http"
-	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -54,7 +52,7 @@ func (l *pairedExecLauncher) Start(ctx context.Context, req ExecStartRequest) (E
 	if err != nil {
 		return ExecStartResponse{}, err
 	}
-	prepare, err := policy.commandPreparer()
+	commands, err := policy.commandPolicy()
 	if err != nil {
 		return ExecStartResponse{}, err
 	}
@@ -63,8 +61,7 @@ func (l *pairedExecLauncher) Start(ctx context.Context, req ExecStartRequest) (E
 	server, err := execserver.New(execserver.Config{
 		Token:             token,
 		WorkspaceAccess:   policy.workspaceAccess(),
-		PrepareCommand:    prepare,
-		WaitCommand:       waitPairedCommand,
+		CommandPolicy:     commands,
 		MaxWSMessageBytes: MaxExecTunnelFrameBytes,
 		MaxOutputBytes:    MaxExecTunnelFrameBytes / 16,
 		MaxReadFileBytes:  MaxExecTunnelFrameBytes / 2,
@@ -81,7 +78,9 @@ func (l *pairedExecLauncher) Start(ctx context.Context, req ExecStartRequest) (E
 		_ = server.Close()
 		return ExecStartResponse{}, err
 	}
-	httpSrv := &http.Server{Handler: server.Handler(), ReadHeaderTimeout: 5 * time.Second}
+	mux := http.NewServeMux()
+	mux.Handle("GET /ws", server.Handler())
+	httpSrv := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	id := uuid.NewString()
 	l.sessions[id] = pairedExecSession{http: httpSrv, exec: server}
 	go func() {
@@ -126,25 +125,4 @@ func (l *pairedExecLauncher) Close() error {
 	l.closed = true
 	l.stopSessions()
 	return nil
-}
-
-func (g *PolicyGuard) execDir(grantID, raw string) (ResolvedPath, error) {
-	resolved, err := g.Resolve(grantID, strings.TrimSpace(raw), OpRead)
-	if err != nil {
-		return ResolvedPath{}, err
-	}
-	info, err := resolved.Root.Stat(resolved.RelPath)
-	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return ResolvedPath{}, fmt.Errorf("%w: %v", ErrNotFound, err)
-		}
-		return ResolvedPath{}, err
-	}
-	if !info.IsDir() {
-		return ResolvedPath{}, fmt.Errorf("%w: %q is not a directory", ErrInvalidRequest, raw)
-	}
-	if _, ok := relWithin(resolved.Root.Name(), filepath.Clean(resolved.RealPath)); !ok {
-		return ResolvedPath{}, ErrPathOutsideGrant
-	}
-	return resolved, nil
 }
