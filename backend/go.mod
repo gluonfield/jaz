@@ -3,7 +3,7 @@ module github.com/gluonfield/jaz/backend
 go 1.26.0
 
 require (
-	github.com/cambridgeadvancedsystems/jaz-harness v0.0.0-20261210183812-bb6f3830dd5e
+	github.com/cambridgeadvancedsystems/jaz-harness v0.0.0-20261210201826-d8c9bb7f56ea
 	github.com/charmbracelet/log v0.4.2
 	github.com/creack/pty v1.1.24
 	github.com/evanw/esbuild v0.28.2
