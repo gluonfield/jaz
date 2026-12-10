@@ -54,15 +54,16 @@ func (s *Server) serveModeBQueue(w http.ResponseWriter, r *http.Request, workspa
 		writeError(w, http.StatusInternalServerError, err)
 		return true
 	}
-	if !slices.ContainsFunc(runner.QueuedMessages, isCloudLocalMessage) {
-		if r.Method == http.MethodGet && r.URL.Query().Get("local_only") == "1" {
+	localOnly := r.URL.Query().Get("local_only") == "1"
+	if !slices.ContainsFunc(runner.QueuedMessages, isCloudLocalMessage) && !(localOnly && r.Method == http.MethodPost && runner.ID != "") {
+		if localOnly {
 			w.WriteHeader(http.StatusNoContent)
 			return true
 		}
 		return false
 	}
 	if r.Method == http.MethodGet {
-		writeCanonicalQueue(w, runner)
+		s.writeCanonicalQueue(w, runner)
 	} else {
 		s.mutateCanonicalQueue(w, r, runner)
 	}

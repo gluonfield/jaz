@@ -17,15 +17,13 @@ import { MentionText } from './mentions'
 
 export function QueuedPromptList({
   prompts,
-  steerDisabled,
   onSteer,
   onDelete,
   onEdit,
   onReorder,
 }: {
   prompts: QueuedMessage[]
-  steerDisabled?: boolean
-  onSteer: (id: string) => void
+  onSteer?: (id: string) => void
   onDelete: (id: string) => void
   onEdit: (id: string, text: string) => void
   onReorder: (ids: string[]) => void
@@ -92,7 +90,6 @@ export function QueuedPromptList({
               dragDisabled={dragDisabled}
               dragging={draggingId === item.id}
               draft={draft}
-              steerDisabled={steerDisabled}
               onDragStart={() => {
                 setDraggingId(item.id)
               }}
@@ -101,7 +98,7 @@ export function QueuedPromptList({
                 const ids = itemsRef.current.map((prompt) => prompt.id)
                 if (queueOrderSignature(prompts) !== ids.join('|')) onReorder(ids)
               }}
-              onSteer={() => onSteer(item.id)}
+              onSteer={onSteer ? () => onSteer(item.id) : undefined}
               onDelete={() => onDelete(item.id)}
               onStartEdit={() => startEdit(item)}
               onDraftChange={setDraft}
@@ -121,7 +118,6 @@ function QueuedRow({
   dragDisabled,
   dragging,
   draft,
-  steerDisabled,
   onDragStart,
   onDragEnd,
   onSteer,
@@ -136,10 +132,9 @@ function QueuedRow({
   dragDisabled: boolean
   dragging: boolean
   draft: string
-  steerDisabled?: boolean
   onDragStart: () => void
   onDragEnd: () => void
-  onSteer: () => void
+  onSteer?: () => void
   onDelete: () => void
   onStartEdit: () => void
   onDraftChange: (text: string) => void
@@ -264,16 +259,15 @@ function QueuedRow({
           <>
             {!queuedAction ? (
               <>
-                <motion.button
+                {onSteer ? <motion.button
                   type="button"
-                  disabled={steerDisabled}
                   onClick={onSteer}
                   whileTap={{ scale: 0.97 }}
-                  className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-control px-1.5 text-[11px] font-medium text-ink-2 transition-colors duration-150 hover:bg-primary-soft hover:text-primary disabled:cursor-default disabled:opacity-45"
+                  className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-control px-1.5 text-[11px] font-medium text-ink-2 transition-colors duration-150 hover:bg-primary-soft hover:text-primary"
                 >
                   <CornerDownRight size={13} />
                   Steer
-                </motion.button>
+                </motion.button> : null}
                 <motion.button
                   type="button"
                   aria-label="Edit queued prompt"

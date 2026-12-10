@@ -516,6 +516,7 @@ export type PushInstallation = {
 }
 
 export type Queue = {
+  can_steer?: boolean
   queue: Array<QueuedTurn>
 }
 

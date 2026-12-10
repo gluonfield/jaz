@@ -752,7 +752,6 @@ export function ThreadView({
                     goalAvailable={goalAvailable}
                     goalEngaged={goalRequested || goalActive}
                     queuedPrompts={queue.queuedPrompts}
-                    steerDisabled={queue.steerDisabled}
                     draftStorageKey={`${SESSION_DRAFT_KEY_PREFIX}${session.id}`}
                     fileRoot={session.runtime_ref?.cwd}
                     attachmentSessionId={session.id}

@@ -269,7 +269,8 @@ func TestCanonicalQueueMutatesPersistedWaitingTurns(t *testing.T) {
 	post("/turns", `{"text":"different","client_request_id":"m1"}`, 409)
 	post("/turns", `{"text":"second"}`, 202)
 	type queueResponse struct {
-		Queue []canonicalQueuedTurn `json:"queue"`
+		Queue    []canonicalQueuedTurn `json:"queue"`
+		CanSteer *bool                 `json:"can_steer"`
 	}
 	read := func(res *httptest.ResponseRecorder) queueResponse {
 		t.Helper()
@@ -285,7 +286,10 @@ func TestCanonicalQueueMutatesPersistedWaitingTurns(t *testing.T) {
 		t.Fatalf("queue = %+v", q)
 	}
 	post("/queue", fmt.Sprintf(`{"op":"reorder","ids":[%q,%q]}`, one, one), 409)
-	post("/queue", fmt.Sprintf(`{"op":"steer","id":%q}`, one), 409)
+	q = read(post("/queue", fmt.Sprintf(`{"op":"steer","id":%q}`, one), 200))
+	if q.CanSteer == nil || *q.CanSteer || len(q.Queue) != 2 || q.Queue[0].ID != one {
+		t.Fatalf("unavailable steer must leave the queue intact: %+v", q)
+	}
 	post("/queue", fmt.Sprintf(`{"op":"reorder","ids":[%q,%q]}`, two, one), 200)
 	q = read(post("/queue", fmt.Sprintf(`{"op":"edit","id":%q,"message":{"text":"edited"}}`, two), 200))
 	if q.Queue[0].ID != two || q.Queue[0].Message.Text != "edited" || q.Queue[1].ID != one {
@@ -300,6 +304,48 @@ func TestCanonicalQueueMutatesPersistedWaitingTurns(t *testing.T) {
 	q = read(canonicalRequest(handler, "GET", path+"/queue", ""))
 	if len(q.Queue) != 1 || q.Queue[0].ID != two || q.Queue[0].Message.Text != "edited" {
 		t.Fatalf("persisted queue = %+v", q)
+	}
+}
+
+func TestCanonicalQueueKeepsPromptWhenLiveSteerBecomesUnavailable(t *testing.T) {
+	store, err := sqlitestore.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	session, err := store.CreateSession(storage.CreateSession{Runtime: storage.RuntimeACP})
+	if err != nil {
+		t.Fatal(err)
+	}
+	agent := &fakeACPManager{
+		job: acp.Job{ID: session.ID, State: acp.StateRunning}, steerSupported: true,
+	}
+	agent.onSteer = func() {
+		agent.mu.Lock()
+		defer agent.mu.Unlock()
+		agent.steerSupported = false
+	}
+	handler := (&Server{Store: store, ACP: agent, Events: sessionevents.New(), Locks: sessionlock.New()}).Handler()
+	path := "/v1/threads/" + session.ID
+	if res := canonicalRequest(handler, http.MethodPost, path+"/turns", `{"text":"wait for the agent"}`); res.Code != http.StatusAccepted {
+		t.Fatalf("append = %d %s", res.Code, res.Body)
+	}
+	res := canonicalRequest(handler, http.MethodGet, path+"/queue", "")
+	var active struct {
+		CanSteer bool                  `json:"can_steer"`
+		Queue    []canonicalQueuedTurn `json:"queue"`
+	}
+	if err := json.Unmarshal(res.Body.Bytes(), &active); err != nil || !active.CanSteer || len(active.Queue) != 1 {
+		t.Fatalf("active queue = %d %s (%v)", res.Code, res.Body, err)
+	}
+	steer := fmt.Sprintf(`{"op":"steer","id":%q}`, active.Queue[0].ID)
+	res = canonicalRequest(handler, http.MethodPost, path+"/queue", steer)
+	if err := json.Unmarshal(res.Body.Bytes(), &active); err != nil || res.Code != http.StatusOK || active.CanSteer || len(active.Queue) != 1 {
+		t.Fatalf("missed live steer = %d %s", res.Code, res.Body)
+	}
+	saved, err := store.LoadSession(session.ID)
+	if err != nil || len(saved.QueuedMessages) != 1 || saved.QueuedMessages[0].ID != active.Queue[0].ID {
+		t.Fatalf("persisted queue = %+v (%v)", saved.QueuedMessages, err)
 	}
 }
 

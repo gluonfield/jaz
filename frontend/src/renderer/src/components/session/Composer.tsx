@@ -618,7 +618,6 @@ export function Composer({
   goalAvailable,
   goalEngaged,
   queuedPrompts = [],
-  steerDisabled,
   draftStorageKey,
   fileRoot,
   attachmentSessionId,
@@ -652,7 +651,6 @@ export function Composer({
   goalAvailable?: boolean
   goalEngaged?: boolean
   queuedPrompts?: QueuedMessage[]
-  steerDisabled?: boolean
   draftStorageKey?: string
   /** directory the @-mention file picker indexes; undefined disables files */
   fileRoot?: string
@@ -681,13 +679,11 @@ export function Composer({
     <>
       <AnimatePresence initial={false}>
         {queuedPrompts.length > 0 &&
-        onSteerQueuedPrompt &&
         onDeleteQueuedPrompt &&
         onEditQueuedPrompt &&
         onReorderQueuedPrompts ? (
           <QueuedPromptList
             prompts={queuedPrompts}
-            steerDisabled={steerDisabled}
             onSteer={onSteerQueuedPrompt}
             onDelete={onDeleteQueuedPrompt}
             onEdit={onEditQueuedPrompt}

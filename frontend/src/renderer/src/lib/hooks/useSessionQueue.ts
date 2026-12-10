@@ -3,7 +3,7 @@ import { isCloudApiSession } from '@/lib/api/client'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useRef } from 'react'
 import { useToast } from '@/components/ui/toast'
-import { mutateSessionQueue, sessionQueueQuery, type QueueMutation } from '@/lib/api/sessions'
+import { mutateSessionQueue, queuedMessages, sessionQueueQuery, type QueueMutation } from '@/lib/api/sessions'
 import type { QueuedMessage, Session, SessionMessages } from '@/lib/api/types'
 import { useQueueAppender } from '@/lib/hooks/useQueueAppender'
 import { keys } from '@/lib/query/keys'
@@ -37,9 +37,12 @@ export function useSessionQueue({
     enabled: Boolean(session) && canonical && !(embeddedQueue && directCloud),
   })
   const queuedPrompts = normalizeQueuedMessagesForDisplay(
-    (embeddedQueue && directCloud ? cloudQueue : queue.data) ?? cloudQueue ?? session?.queued_messages ?? [],
+    (!(embeddedQueue && directCloud) && queue.data ? queuedMessages(queue.data) : cloudQueue) ?? session?.queued_messages ?? [],
   )
   const running = isSessionRunning({ session, acpState, streaming })
+  const machineTurn = session?.runtime_ref?.execution_mode === 'local_acp'
+  const localQueue = isCloud && !directCloud && machineTurn && queue.data?.can_steer !== undefined
+  const canSteer = running && (queue.data?.can_steer ?? (isCloud && !machineTurn && canonical))
 
   useEffect(() => {
     mutationChain.current = Promise.resolve()
@@ -48,14 +51,16 @@ export function useSessionQueue({
   const mutateQueue = useCallback((mutation: QueueMutation) => {
     const run = async () => {
       try {
-        const updated = await mutateSessionQueue(sessionId, mutation, isCloud)
+        const updated = await mutateSessionQueue(sessionId, mutation, isCloud, localQueue)
         if (updated.kind === 'canonical') {
-          if (updated.queue && embeddedQueue && directCloud) {
-            queryClient.setQueryData<SessionMessages>(keys.sessionMessages(sessionId), (prev) =>
-              prev ? { ...prev, cloud_queue: updated.queue } : prev,
-            )
-          } else if (updated.queue) {
+          if (updated.queue) {
             queryClient.setQueryData(keys.sessionQueue(sessionId), updated.queue)
+          }
+          if (updated.queue && embeddedQueue && directCloud) {
+            const prompts = queuedMessages(updated.queue)
+            queryClient.setQueryData<SessionMessages>(keys.sessionMessages(sessionId), (prev) =>
+              prev ? { ...prev, cloud_queue: prompts } : prev,
+            )
           }
         } else {
           queryClient.setQueryData<SessionMessages>(keys.sessionMessages(sessionId), (prev) =>
@@ -63,7 +68,7 @@ export function useSessionQueue({
           )
         }
         void queryClient.invalidateQueries({ queryKey: keys.sessionQueue(sessionId) })
-        if (isCloud) void queryClient.invalidateQueries({ queryKey: keys.sessionMessages(sessionId) })
+        if (isCloud || mutation.op === 'steer') void queryClient.invalidateQueries({ queryKey: keys.sessionMessages(sessionId) })
         queryClient.invalidateQueries({ queryKey: keys.sidebarSessions })
       } catch (error) {
         void queryClient.invalidateQueries({ queryKey: keys.sessionQueue(sessionId) })
@@ -74,7 +79,7 @@ export function useSessionQueue({
     const next = mutationChain.current.then(run, run)
     mutationChain.current = next.catch(() => undefined)
     return next
-  }, [directCloud, embeddedQueue, isCloud, queryClient, sessionId])
+  }, [directCloud, embeddedQueue, isCloud, localQueue, queryClient, sessionId])
 
   const showQueueError = useCallback((error: unknown) => {
     toast(`Queue update failed: ${(error as Error).message}`, 'danger')
@@ -95,27 +100,18 @@ export function useSessionQueue({
   }, [mutateQueue, showQueueError])
 
   const steerPrompt = useCallback((id: string) => {
-    if (!session) return
-    void (async () => {
-      try {
-        await mutateQueue({ op: 'steer', id })
-        queryClient.invalidateQueries({ queryKey: keys.sessionMessages(sessionId) })
-        queryClient.invalidateQueries({ queryKey: keys.sidebarSessions })
-      } catch (error) {
-        queryClient.invalidateQueries({ queryKey: keys.sessionMessages(sessionId) })
-        toast(`Couldn't steer prompt: ${(error as Error).message}`, 'danger')
-      }
-    })()
-  }, [mutateQueue, queryClient, session, sessionId, toast])
+    void mutateQueue({ op: 'steer', id }).catch((error: Error) => {
+      toast(`Couldn't steer prompt: ${error.message}`, 'danger')
+    })
+  }, [mutateQueue, toast])
 
   return {
     queuedPrompts,
     sessionRunning: running,
-    steerDisabled: canonical && !running,
     onSend,
     onQueuePrompt: queuePrompt,
     onQueueAction: queueAction,
-    onSteerQueuedPrompt: steerPrompt,
+    onSteerQueuedPrompt: canSteer ? steerPrompt : undefined,
     onDeleteQueuedPrompt: deletePrompt,
     onEditQueuedPrompt: editPrompt,
     onReorderQueuedPrompts: reorderPrompts,

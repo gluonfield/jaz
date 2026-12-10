@@ -34,6 +34,16 @@ func (m *Manager) StreamStatus(ref string) (StreamView, error) {
 	return StreamViewFromJob(job), err
 }
 
+func (m *Manager) CanSteer(ref string) bool {
+	job, err := m.job(ref)
+	if err != nil {
+		return false
+	}
+	job.mu.RLock()
+	defer job.mu.RUnlock()
+	return job.steerMethod != steerUnsupported && job.turn != nil && (job.State == StateRunning || job.State == StateStarting)
+}
+
 // WithStoppedSessions holds off resumes while worktrees of stopped sessions
 // are removed. A live process retains its directory even between turns.
 func (m *Manager) WithStoppedSessions(ids []string, remove func() error) error {

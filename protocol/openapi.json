@@ -1835,6 +1835,10 @@
           "queue"
         ],
         "properties": {
+          "can_steer": {
+            "type": "boolean",
+            "description": "Whether the active runtime accepts live follow-ups through this queue endpoint."
+          },
           "queue": {
             "type": "array",
             "items": {
@@ -3412,7 +3416,7 @@
       },
       "post": {
         "operationId": "mutateThreadQueue",
-        "description": "Applies to waiting turns. Owners and admins can manage the entire queue.\nOther writers can change their own turns. Reorder must include each\nwaiting ID exactly once. Steer signals the active turn with a text-only\nqueue item. The workflow removes it when it accepts the message. A\nstale ordering or unavailable steer returns 409.\nTo append a turn use POST /v1/threads/{id}/turns.\n",
+        "description": "Applies to waiting turns. Owners and admins can manage the entire queue.\nOther writers can change their own turns. Reorder must include each\nwaiting ID exactly once. Steer signals the active turn with a text-only\nqueue item. The runtime removes it when it accepts the message. Local\nreturns the current queue if a live steer is no longer available.\nTo append a turn use POST /v1/threads/{id}/turns.\n",
         "requestBody": {
           "required": true,
           "content": {

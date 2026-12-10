@@ -301,6 +301,10 @@ func TestCloudDesktopExecutionUsesCanonicalThreadAndTurn(t *testing.T) {
 	if out := request(http.MethodGet, nativePath+"/queue", "", http.StatusOK); !strings.Contains(out, accepted.Turn.ID) {
 		t.Fatalf("queued follow-up missing: %s", out)
 	}
+	steer, _ := json.Marshal(queueRequest{Op: "steer", ID: accepted.Turn.ID})
+	if out := request(http.MethodPost, nativePath+"/queue?local_only=1", string(steer), http.StatusOK); !strings.Contains(out, `"can_steer":false`) || !strings.Contains(out, accepted.Turn.ID) {
+		t.Fatalf("unavailable native steer changed the queue: %s", out)
+	}
 	edit, _ := json.Marshal(queueRequest{Op: "edit", ID: accepted.Turn.ID, Message: storage.QueuedMessage{Text: "edited"}})
 	request(http.MethodPost, nativePath+"/queue", string(edit), http.StatusOK)
 	request(http.MethodPost, nativePath+"/cancel", "", http.StatusOK)
@@ -323,6 +327,9 @@ func TestCloudDesktopExecutionUsesCanonicalThreadAndTurn(t *testing.T) {
 	}
 	if response := request(http.MethodPost, nativePath+"/turns", followup, http.StatusOK); !strings.Contains(response, `"queued":false`) {
 		t.Fatalf("completed follow-up replay = %s", response)
+	}
+	if out := request(http.MethodPost, nativePath+"/queue?local_only=1", string(steer), http.StatusOK); !strings.Contains(out, `"queue":[]`) {
+		t.Fatalf("late local steer must return the now-empty queue: %s", out)
 	}
 	deviceCreate, _ := json.Marshal(map[string]any{
 		"backend": "cloud", "space_id": "project-1", "model_profile_id": "fixture", "executor_target": "device:machine-1",

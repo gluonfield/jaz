@@ -34,7 +34,8 @@ func queueTurn(session storage.Session, message storage.QueuedMessage, status st
 	}
 }
 
-func writeCanonicalQueue(w http.ResponseWriter, session storage.Session) {
+func (s *Server) writeCanonicalQueue(w http.ResponseWriter, session storage.Session) {
+	canSteer := s.ACP != nil && s.ACP.CanSteer(session.ID)
 	if session.SourceType == storage.SourceCloudLocalExec {
 		session.ID = session.SourceID
 	}
@@ -42,7 +43,7 @@ func writeCanonicalQueue(w http.ResponseWriter, session storage.Session) {
 	for _, message := range storage.PublicQueuedMessages(session.QueuedMessages) {
 		queue = append(queue, canonicalQueuedTurn{queueTurn(session, message, "queued"), message})
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"queue": queue})
+	writeJSON(w, http.StatusOK, map[string]any{"queue": queue, "can_steer": canSteer})
 }
 
 func (s *Server) mutateCanonicalQueue(w http.ResponseWriter, r *http.Request, session storage.Session) {
@@ -78,7 +79,7 @@ func (s *Server) mutateCanonicalQueue(w http.ResponseWriter, r *http.Request, se
 	case err != nil:
 		writeQueueError(w, err)
 	default:
-		writeCanonicalQueue(w, updated)
+		s.writeCanonicalQueue(w, updated)
 	}
 }
 
@@ -88,7 +89,12 @@ func (s *Server) steerCanonicalQueue(w http.ResponseWriter, r *http.Request, ses
 		return
 	}
 	unlock := s.lockSession(promptAdmissionKey(session.ID))
-	defer unlock()
+	defer func() {
+		unlock()
+		if s.ACP != nil && session.SourceType != storage.SourceCloudLocalExec {
+			s.drainQueueSoon(session.ID)
+		}
+	}()
 	current, err := s.Store.LoadSession(session.ID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err)
@@ -96,26 +102,29 @@ func (s *Server) steerCanonicalQueue(w http.ResponseWriter, r *http.Request, ses
 	}
 	_, queue := splitQueuedMessages(current.QueuedMessages)
 	index, err := queuedPromptIndex(queue, id)
-	if err != nil {
-		writeError(w, http.StatusNotFound, err)
+	if err != nil || s.ACP == nil || !s.ACP.CanSteer(current.ID) {
+		s.writeCanonicalQueue(w, current)
 		return
 	}
 	prompt := queue[index]
-	if s.ACP == nil || !s.sessionRuntimeRunning(current) || prompt.Text == "" || prompt.IsAction() ||
+	if prompt.Text == "" || prompt.IsAction() ||
 		len(prompt.AttachmentIDs) > 0 || (prompt.CloudLocal == nil && len(prompt.Contexts) > 0) ||
 		prompt.CloudLocal.HasMedia() || prompt.PlanRequested || prompt.GoalRequested {
-		writeError(w, http.StatusConflict, fmt.Errorf("steering requires a running agent and a text-only queued turn"))
+		writeError(w, http.StatusConflict, fmt.Errorf("steering requires a text-only queued turn"))
 		return
 	}
 	_, err = s.ACP.Steer(r.Context(), acp.SteerRequest{
 		Session: current.ID, Message: prompt.Text, Contexts: prompt.Contexts, FromUser: true, QueuedSteer: &prompt,
 	})
-	if err != nil {
+	switch {
+	case errors.Is(err, acp.ErrSteeringUnsupported):
+		s.writeCanonicalQueue(w, current)
+	case err != nil:
 		writeError(w, http.StatusConflict, err)
-		return
+	default:
+		s.publishQueueUpdated(current.ID)
+		w.WriteHeader(http.StatusAccepted)
 	}
-	s.publishQueueUpdated(current.ID)
-	w.WriteHeader(http.StatusAccepted)
 }
 
 type canonicalTurnRequest struct {
