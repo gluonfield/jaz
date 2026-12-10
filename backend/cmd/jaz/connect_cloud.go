@@ -52,12 +52,6 @@ func runConnectCloud(args []string, out io.Writer) error {
 		connectCloudUsage(out)
 		return nil
 	}
-	var execFactory func(*machinebridge.PolicyGuard) (machinebridge.ExecLauncher, error)
-	if cfg.AllowExec {
-		execFactory = func(guard *machinebridge.PolicyGuard) (machinebridge.ExecLauncher, error) {
-			return machinebridge.NewCodexExecLauncher(machinebridge.CodexExecConfig{Guard: guard})
-		}
-	}
 	client, err := machinebridge.NewClient(machinebridge.ClientConfig{
 		CloudURL:    cfg.URL,
 		Token:       cfg.Token,
@@ -70,7 +64,6 @@ func runConnectCloud(args []string, out io.Writer) error {
 		},
 		FolderGrants:           cfg.Grants,
 		AllowLoopbackTransfers: cloudsync.IsLoopbackURL(cfg.URL),
-		ExecLauncherFactory:    execFactory,
 		OnConnect: func(caps machinebridge.Capabilities) {
 			log.Info("connected to jaz cloud", "device_id", cfg.DeviceID, "file_staging", caps.FileStaging, "local_exec", caps.LocalExec, "max_stage_bytes", caps.MaxStageBytes)
 		},
@@ -102,7 +95,7 @@ func parseConnectCloudArgs(args []string, getenv func(string) string) (connectCl
 	fs.StringVar(&cfg.DeviceID, "device-id", "", "Paired device ID")
 	fs.StringVar(&cfg.Name, "name", "", "Display name for this machine")
 	fs.Var(&grants, "grant", "Folder grant in id=mode:path form (repeatable)")
-	fs.BoolVar(&cfg.AllowExec, "allow-exec", false, "Advertise local execution capability")
+	fs.BoolVar(&cfg.AllowExec, "allow-exec", false, "Enable paired shell execution when desktop isolation is available")
 
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {

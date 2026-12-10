@@ -3,6 +3,7 @@ module github.com/gluonfield/jaz/backend
 go 1.26.0
 
 require (
+	github.com/cambridgeadvancedsystems/jaz-harness v0.0.0-20261210183157-61ab8f785e3b
 	github.com/charmbracelet/log v0.4.2
 	github.com/creack/pty v1.1.24
 	github.com/evanw/esbuild v0.28.2
@@ -11,7 +12,7 @@ require (
 	github.com/gluonfield/jazmem v0.0.0-20261024150224-bae5cf39ccd8
 	github.com/google/jsonschema-go v0.4.3
 	github.com/google/uuid v1.6.0
-	github.com/gorilla/websocket v1.5.3
+	github.com/gorilla/websocket v1.5.4-0.20250319132907-e064f32e3674
 	github.com/gotd/td v0.159.0
 	github.com/joho/godotenv v1.5.1
 	github.com/kljensen/snowball v0.10.0

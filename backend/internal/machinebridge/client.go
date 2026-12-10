@@ -40,7 +40,6 @@ type ClientConfig struct {
 	HTTPClient             *http.Client
 	Dialer                 *websocket.Dialer
 	ExecLauncher           ExecLauncher
-	ExecLauncherFactory    func(*PolicyGuard) (ExecLauncher, error)
 	CallMCP                MCPCaller
 	AllowedTransferHosts   []string
 	AllowLoopbackTransfers bool
@@ -110,11 +109,10 @@ func NewClient(cfg ClientConfig) (*Client, error) {
 		return nil, err
 	}
 	execLauncher := cfg.ExecLauncher
-	if execLauncher == nil && cfg.ExecLauncherFactory != nil {
-		execLauncher, err = cfg.ExecLauncherFactory(guard)
-		if err != nil {
-			_ = guard.Close()
-			return nil, err
+	if cfg.Capabilities.LocalExec && execLauncher == nil {
+		cfg.Capabilities.LocalExec = pairedExecAvailable()
+		if cfg.Capabilities.LocalExec {
+			execLauncher = newPairedExecLauncher(guard)
 		}
 	}
 	if cfg.MaxConcurrency <= 0 {

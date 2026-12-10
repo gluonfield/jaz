@@ -273,12 +273,6 @@ func stopBridgeLoop(cancel context.CancelFunc, done chan struct{}) {
 }
 
 func (s *MachineBridgeSupervisor) newClient(baseURL, token, deviceID string, cfg machinebridge.ShareConfig, gen uint64) (*machinebridge.Client, error) {
-	var execFactory func(*machinebridge.PolicyGuard) (machinebridge.ExecLauncher, error)
-	if cfg.AllowExec {
-		execFactory = func(guard *machinebridge.PolicyGuard) (machinebridge.ExecLauncher, error) {
-			return machinebridge.NewCodexExecLauncher(machinebridge.CodexExecConfig{Guard: guard})
-		}
-	}
 	client, err := machinebridge.NewClient(machinebridge.ClientConfig{
 		CloudURL:    baseURL,
 		Token:       token,
@@ -293,7 +287,6 @@ func (s *MachineBridgeSupervisor) newClient(baseURL, token, deviceID string, cfg
 		CallMCP:                s.callMCP,
 		FolderGrants:           cfg.Grants,
 		AllowLoopbackTransfers: cloudsync.IsLoopbackURL(baseURL),
-		ExecLauncherFactory:    execFactory,
 		MinBackoff:             s.minBackoff,
 		MaxBackoff:             s.maxBackoff,
 		OnConnect: func(caps machinebridge.Capabilities) {

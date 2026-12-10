@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -532,7 +533,7 @@ func TestMachineBridgeSupervisorLiveConfigUpdatesAndPersistence(t *testing.T) {
 	}
 	h2 := connectedHello[1]
 	mu.Unlock()
-	if h2.DisplayName != "Studio Mac" || !h2.Capabilities.LocalExec || !h2.Capabilities.FileStaging || len(h2.FolderGrants) != 2 {
+	if h2.DisplayName != "Studio Mac" || h2.Capabilities.LocalExec != (runtime.GOOS == "darwin") || !h2.Capabilities.FileStaging || len(h2.FolderGrants) != 2 {
 		t.Fatalf("unexpected hello after config update: %+v", h2)
 	}
 
