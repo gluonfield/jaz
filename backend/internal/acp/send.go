@@ -370,7 +370,7 @@ func (m *Manager) Steer(ctx context.Context, req SteerRequest) (Job, error) {
 	}
 	job.mu.RLock()
 	method := job.steerMethod
-	running := job.turn != nil && (job.State == StateRunning || job.State == StateStarting)
+	running := job.hasActivePromptLocked()
 	planRequested := job.turn != nil && job.turn.planRequested
 	retrying := running && job.turn.retrying
 	asking := len(job.Permissions) > 0
@@ -467,7 +467,7 @@ func (m *Manager) reserveSteer(job *jobState, req SteerRequest, contexts []stora
 			return steerSlot{}, errSteerReplayed
 		}
 	}
-	if job.turn == nil || job.turn.promptCalls == 0 || (job.State != StateRunning && job.State != StateStarting) {
+	if !job.hasActivePromptLocked() {
 		return steerSlot{}, errTurnEnded
 	}
 	// The gate is closed once the turn's latest prompt reached the agent; a

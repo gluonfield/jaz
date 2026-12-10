@@ -589,7 +589,7 @@ export function queuedMessages(result: Queue): QueuedMessage[] {
 
 export const sessionQueueQuery = (id: string, localOnly = false) =>
   queryOptions({
-    queryKey: keys.sessionQueue(id),
+    queryKey: keys.sessionQueue(id, localOnly),
     queryFn: async ({ signal }) =>
       (await get<Queue | undefined>(threadPath(id, '/queue') + (localOnly ? '?local_only=1' : ''), { signal })) ?? null,
   })
@@ -598,11 +598,16 @@ type QueueMutationResult =
   | { kind: 'canonical'; queue?: Queue }
   | { kind: 'legacy'; session: Session }
 
-export async function mutateSessionQueue(id: string, mutation: QueueMutation, isCloud = isCloudApiSession(), localOnly = false): Promise<QueueMutationResult> {
+export async function mutateSessionQueue(
+  id: string,
+  mutation: QueueMutation,
+  { isCloud, scope }: { isCloud?: boolean; scope?: 'local' | 'cloud' } = {},
+): Promise<QueueMutationResult> {
   const cloud = isCloud || isCloudApiSession()
   if (threadCapabilities(cloud).queue_mutations) {
     if (mutation.op !== 'append') {
-      const queue = await post<Queue | undefined>(threadPath(id, '/queue') + (localOnly ? '?local_only=1' : ''), mutation)
+      const suffix = scope ? `?local_only=${scope === 'local' ? '1' : '0'}` : ''
+      const queue = await post<Queue | undefined>(threadPath(id, '/queue') + suffix, mutation)
       return { kind: 'canonical', queue }
     }
     if (!mutation.message.action) {

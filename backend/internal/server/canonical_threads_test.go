@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -346,6 +347,20 @@ func TestCanonicalQueueKeepsPromptWhenLiveSteerBecomesUnavailable(t *testing.T) 
 	saved, err := store.LoadSession(session.ID)
 	if err != nil || len(saved.QueuedMessages) != 1 || saved.QueuedMessages[0].ID != active.Queue[0].ID {
 		t.Fatalf("persisted queue = %+v (%v)", saved.QueuedMessages, err)
+	}
+	before := saved.QueuedMessages
+	after := slices.Clone(before)
+	after[0].Text = "edited while steering"
+	agent.steerSupported = true
+	agent.steerErr = storage.ErrQueueChanged
+	agent.onSteer = func() {
+		if err := store.SaveSessionQueue(session.ID, storage.QueueUpdate{Before: before, After: after}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	res = canonicalRequest(handler, http.MethodPost, path+"/queue", steer)
+	if err := json.Unmarshal(res.Body.Bytes(), &active); err != nil || res.Code != http.StatusOK || len(active.Queue) != 1 || active.Queue[0].Message.Text != after[0].Text {
+		t.Fatalf("concurrently edited queue = %d %s (%v)", res.Code, res.Body, err)
 	}
 }
 

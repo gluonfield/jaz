@@ -41,7 +41,7 @@ func (m *Manager) CanSteer(ref string) bool {
 	}
 	job.mu.RLock()
 	defer job.mu.RUnlock()
-	return job.steerMethod != steerUnsupported && job.turn != nil && (job.State == StateRunning || job.State == StateStarting)
+	return job.steerMethod != steerUnsupported && job.hasActivePromptLocked()
 }
 
 // WithStoppedSessions holds off resumes while worktrees of stopped sessions

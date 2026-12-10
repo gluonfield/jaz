@@ -117,13 +117,18 @@ func (s *Server) steerCanonicalQueue(w http.ResponseWriter, r *http.Request, ses
 		Session: current.ID, Message: prompt.Text, Contexts: prompt.Contexts, FromUser: true, QueuedSteer: &prompt,
 	})
 	switch {
-	case errors.Is(err, acp.ErrSteeringUnsupported):
-		s.writeCanonicalQueue(w, current)
-	case err != nil:
-		writeError(w, http.StatusConflict, err)
-	default:
+	case err == nil:
 		s.publishQueueUpdated(current.ID)
 		w.WriteHeader(http.StatusAccepted)
+	case errors.Is(err, acp.ErrSteeringUnsupported), errors.Is(err, storage.ErrQueueChanged):
+		fresh, loadErr := s.Store.LoadSession(current.ID)
+		if loadErr != nil {
+			writeError(w, http.StatusInternalServerError, loadErr)
+			return
+		}
+		s.writeCanonicalQueue(w, fresh)
+	default:
+		writeError(w, http.StatusConflict, err)
 	}
 }
 

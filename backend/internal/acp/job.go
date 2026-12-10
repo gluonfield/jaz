@@ -502,6 +502,10 @@ func (j *jobState) turnDone() chan struct{} {
 	return j.turn.done
 }
 
+func (j *jobState) hasActivePromptLocked() bool {
+	return j.turn != nil && j.turn.promptCalls > 0 && (j.State == StateRunning || j.State == StateStarting)
+}
+
 // finishingTurn returns the done channel of a turn that has ended but is still
 // being recorded, which wait_threads already reports as idle.
 func (j *jobState) finishingTurn() chan struct{} {

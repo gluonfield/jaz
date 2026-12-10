@@ -120,6 +120,12 @@ func TestCloudDesktopExecutionUsesCanonicalThreadAndTurn(t *testing.T) {
 			writeJSON(w, http.StatusConflict, map[string]any{"error": "local turn is no longer active", "code": "turn_fenced"})
 		case nativePath + "/cancel":
 			writeJSON(w, http.StatusOK, map[string]any{"canceled": true, "turn": map[string]any{"id": "previous-turn"}})
+		case nativePath + "/queue":
+			var request queueRequest
+			if err := json.NewDecoder(r.Body).Decode(&request); err != nil || request.Op != "steer" || request.ID != "cloud-prompt" {
+				t.Errorf("unexpected Cloud queue mutation: %+v (%v)", request, err)
+			}
+			w.WriteHeader(http.StatusAccepted)
 		case "/v1/threads/cloud-device/turns":
 			var in map[string]any
 			_ = json.NewDecoder(r.Body).Decode(&in)
@@ -305,6 +311,7 @@ func TestCloudDesktopExecutionUsesCanonicalThreadAndTurn(t *testing.T) {
 	if out := request(http.MethodPost, nativePath+"/queue?local_only=1", string(steer), http.StatusOK); !strings.Contains(out, `"can_steer":false`) || !strings.Contains(out, accepted.Turn.ID) {
 		t.Fatalf("unavailable native steer changed the queue: %s", out)
 	}
+	request(http.MethodPost, nativePath+"/queue?local_only=0", `{"op":"steer","id":"cloud-prompt"}`, http.StatusAccepted)
 	edit, _ := json.Marshal(queueRequest{Op: "edit", ID: accepted.Turn.ID, Message: storage.QueuedMessage{Text: "edited"}})
 	request(http.MethodPost, nativePath+"/queue", string(edit), http.StatusOK)
 	request(http.MethodPost, nativePath+"/cancel", "", http.StatusOK)

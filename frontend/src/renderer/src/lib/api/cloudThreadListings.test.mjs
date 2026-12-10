@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from 'bun:test'
+import { QueryClient } from '@tanstack/react-query'
 import { fixture, replace, restoreCloudApiGlobals } from '@/lib/api/cloudTestFixture'
 
 afterEach(restoreCloudApiGlobals)
@@ -106,4 +107,38 @@ test('Paired Desktop reads active and archived Cloud chats through its local API
   expect(await api.sidebarSessionsQuery.queryFn({ signal })).toEqual([mirrored])
   const page = await api.archivedSessionsQuery(bot.name).queryFn({ signal, pageParam: '' })
   expect(page.sessions).toEqual([archivedMirror])
+})
+
+test('an attached machine queue cannot reuse the cached Cloud queue or send a late steer there', async () => {
+  const { api } = fixture()
+  api.setApiBaseUrl('http://127.0.0.1:5299')
+  api.setApiServerMode('local', { queue_mutations: true })
+  const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } })
+  const thread = 'test-thread'
+  const cloud = { queue: [{ id: 'cloud-prompt', message: { text: 'Cloud work' } }] }
+  const machine = { queue: [{ id: 'local-prompt', message: { text: 'Machine work' } }], can_steer: true }
+  replace('fetch', async (request, init) => {
+    const url = new URL(String(request))
+    expect(url.pathname).toBe(`/v1/threads/${thread}/queue`)
+    if (init?.method === 'POST') {
+      const local = url.searchParams.get('local_only') === '1'
+      expect(url.searchParams.get('local_only')).toBe(local ? '1' : '0')
+      expect(JSON.parse(init.body)).toEqual({ op: 'steer', id: local ? 'local-prompt' : 'cloud-prompt' })
+      return local ? Response.json({ queue: [], can_steer: false }) : new Response(null, { status: 202 })
+    }
+    return Response.json(url.searchParams.has('local_only') ? machine : cloud)
+  })
+
+  try {
+    expect(await client.fetchQuery(api.sessionQueueQuery(thread))).toEqual(cloud)
+    expect(await client.fetchQuery(api.sessionQueueQuery(thread, true))).toEqual(machine)
+    expect(await api.mutateSessionQueue(thread, { op: 'steer', id: 'local-prompt' }, { scope: 'local' })).toEqual({
+      kind: 'canonical', queue: { queue: [], can_steer: false },
+    })
+    expect(await api.mutateSessionQueue(thread, { op: 'steer', id: 'cloud-prompt' }, { scope: 'cloud' })).toEqual({
+      kind: 'canonical', queue: undefined,
+    })
+  } finally {
+    client.clear()
+  }
 })

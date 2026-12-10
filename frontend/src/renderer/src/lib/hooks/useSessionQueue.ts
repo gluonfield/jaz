@@ -31,18 +31,20 @@ export function useSessionQueue({
   const isCloud = session?.backend === 'cloud'
   const canonical = Boolean(threadCapabilities(isCloud).queue_mutations)
   const directCloud = isCloudApiSession()
-  const embeddedQueue = isCloud && cloudQueue !== undefined
+  const machineTurn = session?.runtime_ref?.execution_mode === 'local_acp'
+  const embeddedQueue = isCloud && directCloud && cloudQueue !== undefined
+  const localOnly = isCloud && !directCloud && (cloudQueue !== undefined || machineTurn)
   const queue = useQuery({
-    ...sessionQueueQuery(sessionId, embeddedQueue),
-    enabled: Boolean(session) && canonical && !(embeddedQueue && directCloud),
+    ...sessionQueueQuery(sessionId, localOnly),
+    enabled: Boolean(session) && canonical && !embeddedQueue,
   })
+  const snapshot = embeddedQueue ? undefined : queue.data
   const queuedPrompts = normalizeQueuedMessagesForDisplay(
-    (!(embeddedQueue && directCloud) && queue.data ? queuedMessages(queue.data) : cloudQueue) ?? session?.queued_messages ?? [],
+    (snapshot ? queuedMessages(snapshot) : cloudQueue) ?? session?.queued_messages ?? [],
   )
   const running = isSessionRunning({ session, acpState, streaming })
-  const machineTurn = session?.runtime_ref?.execution_mode === 'local_acp'
-  const localQueue = isCloud && !directCloud && machineTurn && queue.data?.can_steer !== undefined
-  const canSteer = running && (queue.data?.can_steer ?? (isCloud && !machineTurn && canonical))
+  const scope = localOnly ? (snapshot ? 'local' : 'cloud') : undefined
+  const canSteer = canonical && running && (snapshot?.can_steer ?? (isCloud && !machineTurn))
 
   useEffect(() => {
     mutationChain.current = Promise.resolve()
@@ -51,16 +53,18 @@ export function useSessionQueue({
   const mutateQueue = useCallback((mutation: QueueMutation) => {
     const run = async () => {
       try {
-        const updated = await mutateSessionQueue(sessionId, mutation, isCloud, localQueue)
+        const updated = await mutateSessionQueue(sessionId, mutation, { isCloud, scope })
         if (updated.kind === 'canonical') {
           if (updated.queue) {
-            queryClient.setQueryData(keys.sessionQueue(sessionId), updated.queue)
-          }
-          if (updated.queue && embeddedQueue && directCloud) {
-            const prompts = queuedMessages(updated.queue)
-            queryClient.setQueryData<SessionMessages>(keys.sessionMessages(sessionId), (prev) =>
-              prev ? { ...prev, cloud_queue: prompts } : prev,
-            )
+            if (embeddedQueue || scope === 'cloud') {
+              const prompts = queuedMessages(updated.queue)
+              queryClient.setQueryData<SessionMessages>(keys.sessionMessages(sessionId), (prev) =>
+                prev ? { ...prev, cloud_queue: prompts } : prev,
+              )
+            } else {
+              const local = scope === 'local'
+              queryClient.setQueryData(keys.sessionQueue(sessionId, local), local && updated.queue.queue.length === 0 ? null : updated.queue)
+            }
           }
         } else {
           queryClient.setQueryData<SessionMessages>(keys.sessionMessages(sessionId), (prev) =>
@@ -79,7 +83,7 @@ export function useSessionQueue({
     const next = mutationChain.current.then(run, run)
     mutationChain.current = next.catch(() => undefined)
     return next
-  }, [directCloud, embeddedQueue, isCloud, localQueue, queryClient, sessionId])
+  }, [embeddedQueue, isCloud, scope, queryClient, sessionId])
 
   const showQueueError = useCallback((error: unknown) => {
     toast(`Queue update failed: ${(error as Error).message}`, 'danger')
