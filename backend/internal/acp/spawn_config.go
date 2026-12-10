@@ -102,10 +102,9 @@ func (m *Manager) validateAgentModelProvider(agent string, cfg AgentConfig) erro
 
 // botThread makes a thread work like the bot it serves: a thread the bot
 // starts becomes its subtask, the thread it takes a group's turns in names it
-// as source, and a routine run's thread has it as parent. Each starts in the
-// bot's home and, as Codex and Grok sub-agents do, runs on the bot's agent and
-// model unless asked otherwise. A thread that one of those threads starts is
-// the bot's work too, though it runs and reports as any child thread does.
+// as source, and a routine run's thread has it as parent. They inherit the
+// bot's agent and model unless asked otherwise. A nested worker still serves
+// the same bot but runs and reports as any child thread does.
 func (m *Manager) botThread(req SpawnRequest) (SpawnRequest, error) {
 	botID := req.SourceID
 	switch {
@@ -219,6 +218,7 @@ func (m *Manager) storedSessionInput(req SpawnRequest, cfg AgentConfig, effort s
 		SourceType:      req.SourceType,
 		SourceID:        req.SourceID,
 		WorkspaceID:     req.WorkspaceID,
+		SpaceID:         req.SpaceID,
 		Commitment:      req.Commitment,
 		RuntimeRef: &storage.RuntimeRef{
 			Type:                     storage.RuntimeACP,

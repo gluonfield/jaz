@@ -1,0 +1,34 @@
+import { expect, test } from 'bun:test'
+import { projectSettingsInput } from './projectSettings.ts'
+
+test('renaming a populated project sends only its name', () => {
+  const project = {
+    name: 'Pumps',
+    description: 'Bids',
+    visibility: 'selected',
+    created_by: 'owner',
+    members: [{ user_id: 'owner' }, { user_id: 'one' }, { user_id: 'two' }],
+    default_model: 'claude/opus',
+    default_environment_id: 'builds',
+    repos: [{ repo: 'sample/pumps', mount_dir: 'pumps' }],
+    local_folders: [{ id: 'folder', path: '/projects/pumps', is_default: true }],
+  }
+  expect(projectSettingsInput({
+    name: ' Pumps and valves ',
+    description: 'Bids',
+    visibility: 'selected',
+    member_user_ids: ['two', 'one'],
+    default_model: 'claude/opus',
+    default_environment_id: 'builds',
+    repos: [{ mount_dir: 'pumps', repo: 'sample/pumps' }],
+    local_folders: [{ path: '/projects/pumps', is_default: true, id: 'folder' }],
+  }, project)).toEqual({ name: 'Pumps and valves' })
+})
+
+test('saving Specific people keeps an explicit empty membership edit', () => {
+  const access = { visibility: 'selected', member_user_ids: [] }
+  expect(projectSettingsInput(access, { name: 'Pumps', visibility: 'team' })).toEqual(access)
+  expect(projectSettingsInput(access, {
+    name: 'Pumps', visibility: 'selected', members: [{ user_id: 'one' }],
+  })).toEqual({ member_user_ids: [] })
+})

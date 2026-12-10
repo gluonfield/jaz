@@ -181,11 +181,17 @@ func TestCanonicalOpeningTurnIsAtomicAndReplayable(t *testing.T) {
 		Agents: map[string]acp.AgentConfig{acp.AgentClaude: {Command: "/bin/sh", Args: []string{"-c", "cat >/dev/null"}, Model: "opus"}},
 	}, nil)
 	defer manager.Close()
-	handler := (&Server{Store: store, ACP: manager, Projects: projects.New(runtimefiles.New(t.TempDir()), store, sessionevents.New()), Locks: sessionlock.New()}).Handler()
-	const body = `{"agent":"claude","title":"Start here","idempotency_key":"creation","client_message_id":"msg01","initial_message":{"text":"Open this conversation"}}`
+	projectService := projects.New(runtimefiles.New(t.TempDir()), store, sessionevents.New())
+	project, err := projectService.Create(t.Context(), projects.Project{Name: "Openings"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := (&Server{Store: store, ACP: manager, Projects: projectService, Locks: sessionlock.New()}).Handler()
+	body := fmt.Sprintf(`{"agent":"claude","title":"Start here","space_id":%q,"idempotency_key":"creation","client_message_id":"msg01","initial_message":{"text":"Open this conversation"}}`, project.ID)
 	type receipt struct {
 		ID      string `json:"id"`
 		Opening string `json:"opening_turn_id"`
+		SpaceID string `json:"space_id"`
 	}
 	responses := make([]*httptest.ResponseRecorder, 4)
 	var requests sync.WaitGroup
@@ -204,7 +210,7 @@ func TestCanonicalOpeningTurnIsAtomicAndReplayable(t *testing.T) {
 			t.Fatalf("create = %d %s", response.Code, response.Body)
 		}
 		var actual receipt
-		if err := json.Unmarshal(response.Body.Bytes(), &actual); err != nil || actual.ID == "" || actual.Opening == "" {
+		if err := json.Unmarshal(response.Body.Bytes(), &actual); err != nil || actual.ID == "" || actual.Opening == "" || actual.SpaceID != project.ID {
 			t.Fatalf("create response = %s (%v)", response.Body, err)
 		}
 		if expected == (receipt{}) {
@@ -217,14 +223,14 @@ func TestCanonicalOpeningTurnIsAtomicAndReplayable(t *testing.T) {
 		t.Fatalf("created %d threads, want one", created)
 	}
 	sessions, err := store.ListSessions(storage.SessionFilter{})
-	if err != nil || len(sessions) != 1 || sessions[0].RuntimeRef.Cwd == "" {
+	if err != nil || len(sessions) != 1 || sessions[0].RuntimeRef.Cwd == "" || sessions[0].SpaceID != project.ID {
 		t.Fatalf("sessions = %+v (%v)", sessions, err)
 	}
 	saved, err := store.LoadSession(expected.ID)
 	if err != nil || saved.Turn == nil || saved.Turn.PendingMessage == nil || saved.Turn.PendingMessage.ID != expected.Opening {
 		t.Fatalf("opening turn not claimed once: %+v (%v)", saved.Turn, err)
 	}
-	reordered := `{"initial_message":{"text":"Open this conversation"},"client_message_id":"msg01","idempotency_key":"creation","title":"Start here","agent":"claude"}`
+	reordered := fmt.Sprintf(`{"initial_message":{"text":"Open this conversation"},"client_message_id":"msg01","idempotency_key":"creation","title":"Start here","space_id":%q,"agent":"claude"}`, project.ID)
 	if response := canonicalRequest(handler, "POST", "/v1/threads", reordered); response.Code != 200 {
 		t.Fatalf("identical request = %d %s", response.Code, response.Body)
 	}

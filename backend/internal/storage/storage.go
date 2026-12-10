@@ -473,6 +473,7 @@ type CreateSession struct {
 	SourceType      string
 	SourceID        string
 	WorkspaceID     string
+	SpaceID         string
 	// Commitment is the open commitment of the bot SourceID that the thread
 	// serves.
 	Commitment int64

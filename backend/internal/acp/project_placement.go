@@ -13,77 +13,74 @@ import (
 // Local chat started in a project's folder into that project. A Local project
 // without folders runs chats in its files. A Local project must exist.
 func PlaceInProject(ctx context.Context, service *projects.Service, workspace string, spawn *SpawnRequest) error {
-	if spawn.SpaceID == "" {
-		if workspace != storage.LocalWorkspaceID || spawn.Directory == "" {
+	if spawn.Directory != "" {
+		if workspace != storage.LocalWorkspaceID {
 			return nil
+		}
+		if spawn.SpaceID != "" {
+			_, err := service.Get(spawn.SpaceID)
+			return err
 		}
 		id, err := service.ProjectAt(spawn.Directory)
 		spawn.SpaceID = id
 		return err
 	}
-	if spawn.Directory != "" {
-		if workspace != storage.LocalWorkspaceID {
-			return nil
-		}
-		_, err := service.Get(spawn.SpaceID)
+	if spawn.SpaceID == "" {
+		return nil
+	}
+	return applyProjectFolders(ctx, service, workspace, spawn.SpaceID, spawn)
+}
+
+func applyProjectFolders(ctx context.Context, service *projects.Service, workspace, id string, spawn *SpawnRequest) error {
+	folders, err := service.Folders(ctx, workspace, id)
+	if err != nil {
 		return err
 	}
-	folders, err := projectFolders(ctx, service, workspace, spawn.SpaceID)
-	switch {
-	case err != nil:
-	case len(folders) > 0:
-		spawn.Directory, spawn.Worktree, spawn.Folders = folders[0].Path, folders[0].Worktree, folders[1:]
-	case workspace == storage.LocalWorkspaceID:
-		spawn.Directory, err = service.FilesDir(spawn.SpaceID)
+	if len(folders) == 0 {
+		if workspace == storage.LocalWorkspaceID {
+			spawn.Directory, err = service.FilesDir(id)
+		}
+		return err
 	}
-	return err
+	spawn.Directory = folders[0].Path
+	spawn.Worktree = spawn.Worktree || projects.InWorktree(ctx, folders[0])
+	spawn.Folders = make([]Folder, 0, len(folders)-1)
+	for _, folder := range folders[1:] {
+		spawn.Folders = append(spawn.Folders, Folder{Path: folder.Path, Worktree: projects.InWorktree(ctx, folder)})
+	}
+	return nil
 }
 
-// projectFolders returns where a project's new chat on this device works: its
-// default folder here first, each on a worktree of its own when it asks for one.
-func projectFolders(ctx context.Context, service *projects.Service, workspace, spaceID string) ([]Folder, error) {
-	folders, err := service.Folders(ctx, workspace, spaceID)
-	out := make([]Folder, len(folders))
-	for i, folder := range folders {
-		out[i] = Folder{Path: folder.Path, Worktree: projects.InWorktree(ctx, folder)}
-	}
-	return out, err
-}
-
-func (m *Manager) placeDelegatedThread(ctx context.Context, workspace string, req *SpawnRequest) error {
+func (m *Manager) placeDelegatedThread(ctx context.Context, req *SpawnRequest) error {
 	if req.Directory != "" || req.Home != "" {
 		return nil
 	}
 	session := storage.Session{
-		SpaceID: req.SpaceID, ParentID: req.ParentID, WorkspaceID: workspace,
+		SpaceID: req.SpaceID, ParentID: req.ParentID, WorkspaceID: req.WorkspaceID,
 		SourceType: req.SourceType, SourceID: req.SourceID,
 	}
-	if workspace == storage.LocalWorkspaceID && m.Projects != nil && (req.ParentID != "" || req.SourceType == storage.SourceBotMember) {
+	owner := session.Owner()
+	if req.WorkspaceID == storage.LocalWorkspaceID && m.Projects != nil && (req.SpaceID != "" || req.ParentID != "" || owner != "") {
 		id, err := m.Projects.ProjectOf(session)
 		if err != nil {
 			return err
 		}
 		if id != "" {
-			placement := *req
-			placement.SpaceID = id
-			if err := PlaceInProject(ctx, m.Projects, workspace, &placement); err != nil {
-				return err
-			}
-			req.Directory, req.Worktree, req.Folders = placement.Directory, req.Worktree || placement.Worktree, placement.Folders
-			return nil
+			return applyProjectFolders(ctx, m.Projects, req.WorkspaceID, id, req)
 		}
 	}
-	if owner := session.Owner(); owner != "" && !req.Worktree {
-		bot, err := m.store.LoadSession(owner)
-		if err != nil {
-			if errors.Is(err, storage.ErrSessionNotFound) {
-				return nil
-			}
-			return err
-		}
-		if bot.SourceType == storage.SourceBot && bot.RuntimeRef != nil {
-			req.Directory = bot.RuntimeRef.Cwd
-		}
+	if owner == "" || req.Worktree {
+		return nil
+	}
+	bot, err := m.store.LoadSession(owner)
+	if errors.Is(err, storage.ErrSessionNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if bot.SourceType == storage.SourceBot && bot.RuntimeRef != nil && storage.NormalizeWorkspaceID(bot.WorkspaceID) == req.WorkspaceID {
+		req.Directory = bot.RuntimeRef.Cwd
 	}
 	return nil
 }

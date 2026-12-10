@@ -39,6 +39,7 @@ func (s *Store) newSessionLocked(input storage.CreateSession) (storage.Session, 
 		Slug:            input.Slug,
 		Title:           input.Title,
 		ParentID:        input.ParentID,
+		SpaceID:         input.SpaceID,
 		Status:          storage.StatusIdle,
 		Runtime:         firstNonEmpty(input.Runtime, storage.RuntimeACP),
 		RuntimeRef:      input.RuntimeRef,
@@ -72,6 +73,13 @@ func (s *Store) insertNewSessionLocked(session storage.Session, commitment int64
 	defer tx.Rollback()
 	if err := insertSession(tx, session); err != nil {
 		return err
+	}
+	if session.SpaceID != "" {
+		if err := threaddb.New(tx).SetThreadSpace(ctx, threaddb.SetThreadSpaceParams{
+			ID: session.ID, SpaceID: nullDBString(session.SpaceID),
+		}); err != nil {
+			return err
+		}
 	}
 	if session.SourceType == storage.SourceBotWorker {
 		if err := taskAdmission(ctx, botdb.New(tx), session.ID); err != nil {

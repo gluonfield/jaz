@@ -27,6 +27,7 @@ import {
 } from '@/lib/api/projects'
 import { useCloudSession, useIsCloudOnly } from '@/lib/cloudSession'
 import { activeCloudWorkspace } from '@/lib/cloudWorkspaceDisplay'
+import { projectSettingsInput, selectedProjectMembers } from '@/lib/projectSettings'
 import { keys } from '@/lib/query/keys'
 import { DeleteProjectDialog } from './DeleteProjectDialog'
 import { ProjectFoldersSection } from './ProjectFolders'
@@ -35,9 +36,9 @@ const ACCESS_ORDER: ProjectVisibility[] = ['private', 'selected', 'team']
 const FIELD_LABEL = 'mb-2 block text-[13px] font-medium text-ink'
 
 function initialSelectedMembers(project?: Project): PickedMember[] {
-  return (project?.members ?? [])
-    .filter((m): m is typeof m & { user_id: string } => Boolean(m.user_id && m.user_id !== project?.created_by))
-    .map((m) => ({ user_id: m.user_id, email: m.email ?? '', display_name: m.display_name ?? m.email ?? m.user_id }))
+  return selectedProjectMembers(project).map((m) => ({
+    user_id: m.user_id, email: m.email ?? '', display_name: m.display_name ?? m.email ?? m.user_id,
+  }))
 }
 
 type ProjectModalProps = {
@@ -99,26 +100,18 @@ function ProjectForm({
 
   const save = useMutation({
     mutationFn: async () => {
-      const input: ProjectInput = {}
-      const cleanName = name.trim()
-      const cleanDescription = description.trim()
-      const defaultModel = hasDefaultModel ? `${models.runtime}/${models.model}` : ''
-      if (cleanName !== original?.name.trim()) input.name = cleanName
-      if (cleanDescription !== (original?.description.trim() ?? '')) input.description = cleanDescription
-      if (modelEdited && (!hasDefaultModel || models.runtime) && defaultModel !== (original?.default_model ?? '')) {
-        input.default_model = defaultModel
+      const draft: ProjectInput = { name, description }
+      if (modelEdited && (!hasDefaultModel || models.runtime)) {
+        draft.default_model = hasDefaultModel ? `${models.runtime}/${models.model}` : ''
       }
-      if (repos && JSON.stringify(repos) !== JSON.stringify(original?.repos ?? [])) input.repos = repos
-      if (folders && JSON.stringify(folders) !== JSON.stringify(original?.local_folders ?? [])) input.local_folders = folders
+      if (repos) draft.repos = repos
+      if (folders) draft.local_folders = folders
       if (cloudProject) {
-        if (!original || visibility !== originalVisibility) input.visibility = visibility
-        if (visibility === 'selected') {
-          const ids = selectedMembers.map((member) => member.user_id)
-          const before = new Set(initialSelectedMembers(original).map((member) => member.user_id))
-          if (ids.length !== before.size || ids.some((id) => !before.has(id))) input.member_user_ids = ids
-        }
-        Object.assign(input, environment.input)
+        draft.visibility = visibility
+        if (visibility === 'selected') draft.member_user_ids = selectedMembers.map((member) => member.user_id)
+        Object.assign(draft, environment.input)
       }
+      const input = projectSettingsInput(draft, original)
       if (!project) return createProject(input)
       return Object.keys(input).length ? updateProject(project.id, input) : project
     },

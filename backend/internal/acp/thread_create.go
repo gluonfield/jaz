@@ -14,7 +14,11 @@ func (m *Manager) CreateThread(ctx context.Context, req SpawnRequest, creation s
 		return storage.ThreadCreationResult{}, errors.New("thread creation storage is unavailable")
 	}
 	// Resolve provider configuration only for a new thread. Replays use saved metadata.
-	input := storage.CreateSession{Title: req.Title, Slug: req.Slug, WorkspaceID: req.WorkspaceID}
+	req.WorkspaceID = m.spawnWorkspace(req)
+	input := storage.CreateSession{
+		Title: req.Title, Slug: req.Slug, WorkspaceID: req.WorkspaceID,
+		SpaceID: req.SpaceID, ParentID: req.ParentID, Commitment: req.Commitment,
+	}
 	var unlock func()
 	defer func() {
 		if unlock != nil {
@@ -50,10 +54,6 @@ func (m *Manager) CreateThread(ctx context.Context, req SpawnRequest, creation s
 		session.RuntimeRef.AdditionalDirectories, err = m.prepareFolders(ctx, req.Folders, session.Slug)
 		return err
 	})
-	if err == nil && !result.Replayed && req.SpaceID != "" {
-		err = m.store.SetThreadSpace(result.Session.ID, req.SpaceID)
-		result.Session.SpaceID = req.SpaceID
-	}
 	if err == nil && !result.Replayed {
 		m.publishSessionChanged(result.Session.ID)
 	}

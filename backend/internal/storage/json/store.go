@@ -90,6 +90,7 @@ func (s *Store) CreateSession(input storage.CreateSession) (storage.Session, err
 		Slug:            input.Slug,
 		Title:           input.Title,
 		ParentID:        input.ParentID,
+		SpaceID:         input.SpaceID,
 		Status:          storage.StatusIdle,
 		Runtime:         runtime,
 		RuntimeRef:      input.RuntimeRef,

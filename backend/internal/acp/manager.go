@@ -59,7 +59,6 @@ type Store interface {
 	LinkCommitmentThread(bot, thread string, commitment int64) error
 	ListSessions(storage.SessionFilter) ([]storage.Session, error)
 	SaveSession(storage.Session) error
-	SetThreadSpace(id, spaceID string) error
 	StartSessionTurn(string, storage.Turn, ...storage.Message) error
 	ClaimTurn(string, storage.Turn) (bool, error)
 	OweTurn(string, storage.Turn) error
@@ -584,12 +583,6 @@ func (m *Manager) createSession(ctx context.Context, req SpawnRequest, queue []s
 	if err != nil {
 		return createdSession{}, err
 	}
-	if req.SpaceID != "" {
-		if err := m.store.SetThreadSpace(session.ID, req.SpaceID); err != nil {
-			return createdSession{}, m.abandonSession(session, err)
-		}
-		session.SpaceID = req.SpaceID
-	}
 	if req.SourceType == storage.SourceBotWorker && m.cfg.ResumePrompt != nil {
 		modules, err := m.cfg.ResumePrompt(session)
 		if err != nil {
@@ -632,7 +625,7 @@ func (m *Manager) prepareSessionConfig(ctx context.Context, req SpawnRequest) (S
 		req = configured
 	}
 	req.WorkspaceID = m.spawnWorkspace(req)
-	if err := m.placeDelegatedThread(ctx, req.WorkspaceID, &req); err != nil {
+	if err := m.placeDelegatedThread(ctx, &req); err != nil {
 		return req, AgentConfig{}, "", err
 	}
 	if req.Directory == "" && req.Home == "" && !req.Worktree {
