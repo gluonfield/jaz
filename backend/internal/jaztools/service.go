@@ -335,8 +335,17 @@ func (s *Service) newServer(surface toolSurface) *mcp.Server {
 		Name:    ServerName,
 		Title:   "Jaz Tools",
 		Version: Version,
-	}, nil)
+	}, &mcp.ServerOptions{
+		Instructions: "If Jaz turn context was not supplied with the turn, use get_turn_context before acting on project, bot, or attached message context. Simple standalone messages can be answered directly.",
+	})
 	server.AddReceivingMiddleware(mcpschema.GeminiParameters(nil))
+	if surface == retiredWorkerSurface {
+		return server
+	}
+	mcp.AddTool(server, &mcp.Tool{
+		Name:        "get_turn_context",
+		Description: "Read the current thread's Jaz instructions and turn context, including project or bot context and attached replies, selections, or voice transcripts.",
+	}, s.turnContext)
 	if surface.workerOnly() {
 		return server
 	}

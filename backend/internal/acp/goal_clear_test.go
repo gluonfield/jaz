@@ -107,14 +107,14 @@ func TestClearGoalLetsRunningResponseFinish(t *testing.T) {
 }
 
 func TestGoalPromptUsesJazTools(t *testing.T) {
-	prompt := freezeTurnPrompt(SendRequest{Message: "do the work", GoalRequested: true}, nil, nil).Input.Text
-	for _, required := range []string{"create_goal", "do the work", "user explicitly provided", "Never estimate or invent one", "does not interrupt a turn already in progress"} {
-		if !strings.Contains(prompt, required) {
-			t.Fatalf("goal prompt message missing %q: %q", required, prompt)
+	input := freezeTurnPrompt(SendRequest{Message: "do the work", GoalRequested: true}, nil, nil).Input
+	for _, required := range []string{"create_goal", "user explicitly provided", "Never estimate or invent one", "does not interrupt a turn already in progress"} {
+		if !strings.Contains(input.Context.Text(), required) {
+			t.Fatalf("goal context missing %q: %q", required, input.Context.Text())
 		}
 	}
-	if got := freezeTurnPrompt(SendRequest{Message: "do the work"}, nil, nil).Input.Text; got != "do the work" {
-		t.Fatalf("unrequested goal prompt message = %q", got)
+	if input.Text != "do the work" || len(freezeTurnPrompt(SendRequest{Message: "do the work"}, nil, nil).Input.Context) != 0 {
+		t.Fatalf("goal mode changed the user input: %+v", input)
 	}
 }
 

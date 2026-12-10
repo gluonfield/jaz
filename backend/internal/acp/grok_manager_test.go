@@ -215,6 +215,7 @@ func TestGrokRestoresRoutineContextInInput(t *testing.T) {
 		"JAZ_FAKE_ACP_LOAD":           "1",
 		"JAZ_FAKE_ACP_REQUEST_LOG":    requestLog,
 		"JAZ_FAKE_ACP_RULES_CONTAINS": "static Grok policy",
+		"JAZ_FAKE_ACP_TURN_CONTEXT":   "1",
 	}
 	manager := func() *acp.Manager {
 		return acp.NewManager(store, acp.Config{
@@ -262,7 +263,7 @@ func TestGrokRestoresRoutineContextInInput(t *testing.T) {
 	}
 	defer second.Close()
 	for _, request := range readFakeACPRequests(t, requestLog) {
-		if request.Method == "session/prompt" && strings.Contains(acpRequestText(t, request), marker) {
+		if request.Method == "session/prompt" && strings.Contains(acpRequestContext(t, request), marker) {
 			return
 		}
 	}

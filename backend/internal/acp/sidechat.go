@@ -59,26 +59,24 @@ func (m *Manager) SendSideChat(ctx context.Context, req SideChatRequest) error {
 	if peer == nil {
 		return fmt.Errorf("acp peer is not active")
 	}
-	resolver := localAttachmentResources
-	if len(req.Attachments) > 0 {
-		resolver, err = m.attachmentResourceResolver(job)
-		if err != nil {
-			return err
-		}
+	contexts := storage.NormalizeMessageContexts(req.Contexts)
+	if len(contexts) > 0 && !job.separateTurnContext {
+		return fmt.Errorf("the Codex adapter does not support side-chat context")
 	}
-	promptMessage, contexts := promptMessageAndContexts(req.Message, req.Contexts)
-	prompt, err := promptContentBlocks(promptMessage, req.Attachments, resolver)
+	pending := freezeTurnPrompt(SendRequest{Message: req.Message, Attachments: req.Attachments}, contexts, nil)
+	prompt, err := m.journalPrompt(job, pending)
 	if err != nil {
 		return err
 	}
 	scope := sideChatScope{ID: sideChatID, Command: sideChatCommand, ParentSessionID: job.ID}
 	m.publishSideChatUserMessage(job.eventView(), scope, message, contexts, req.Attachments)
 
-	raw, err := peer.Call(ctx, acpschema.AgentMethodSessionPrompt, acpschema.PromptRequest{
-		SessionID: acpschema.SessionID(job.ACPSession),
-		Prompt:    prompt,
-		Meta:      sideChatMeta(scope),
-	})
+	meta := sideChatMeta(scope)
+	for k, v := range prompt.Meta {
+		meta[k] = v
+	}
+	prompt.Meta = meta
+	raw, err := peer.Call(ctx, acpschema.AgentMethodSessionPrompt, prompt)
 	if err != nil {
 		m.publishSideChatMessage(job.eventView(), scope, "error", err.Error(), "error")
 		return err

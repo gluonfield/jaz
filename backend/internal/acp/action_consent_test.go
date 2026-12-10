@@ -102,7 +102,7 @@ func TestCodexBotPoliciesReachLaunchAndStayOutOfInput(t *testing.T) {
 			if !resumed || len(prompts) != 2 {
 				t.Fatalf("expected fresh and resumed turns, got resumed=%v prompts=%d", resumed, len(prompts))
 			}
-			if strings.Contains(prompts[1], "## Irreversible actions") || strings.Contains(prompts[1], "All engineering,") {
+			if strings.Contains(prompts[1].text, "## Irreversible actions") || strings.Contains(prompts[1].text, "All engineering,") {
 				t.Fatal("static policy entered the Codex user input")
 			}
 			records, err := store.LoadMessageRecords(session.ID)

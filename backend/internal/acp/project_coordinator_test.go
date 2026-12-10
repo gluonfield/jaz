@@ -67,7 +67,7 @@ func TestACoordinatorBotStartsInItsProject(t *testing.T) {
 			t.Fatal("project context entered launch instructions")
 		}
 		prompts := agentPrompts(t, requestLog)
-		if len(prompts) != 1 || strings.Contains(prompts[0], "update_project_status_canvas") != coordinates {
+		if len(prompts) != 1 || strings.Contains(prompts[0].context, "update_project_status_canvas") != coordinates {
 			t.Fatalf("coordinating=%v bot turn context: %v", coordinates, prompts)
 		}
 	}
@@ -134,8 +134,8 @@ func TestDelegatedProjectThreadUsesProjectFoldersAndRendersManagedFiles(t *testi
 		t.Fatal(err)
 	}
 	prompts := agentPrompts(t, requestLog)
-	if len(prompts) != 1 || !strings.Contains(prompts[0], "Managed project files: `"+files+"`") ||
-		!strings.Contains(prompts[0], "Current working directory: "+work) {
+	if len(prompts) != 1 || !strings.Contains(prompts[0].context, "Managed project files: `"+files+"`") ||
+		!strings.Contains(prompts[0].context, "Current working directory: "+work) {
 		t.Fatalf("delegated thread prompt = %v", prompts)
 	}
 }

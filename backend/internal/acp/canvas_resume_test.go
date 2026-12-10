@@ -38,9 +38,10 @@ func TestCanvasThreadKeepsItsBoardAcrossManagerRestart(t *testing.T) {
 					Command: os.Args[0],
 					Args:    []string{"-test.run=TestFakeACPAgentProcess"},
 					Env: map[string]string{
-						"JAZ_FAKE_ACP_AGENT":       "1",
-						"JAZ_FAKE_ACP_LOAD":        "1",
-						"JAZ_FAKE_ACP_REQUEST_LOG": requestLog,
+						"JAZ_FAKE_ACP_AGENT":        "1",
+						"JAZ_FAKE_ACP_LOAD":         "1",
+						"JAZ_FAKE_ACP_TURN_CONTEXT": "1",
+						"JAZ_FAKE_ACP_REQUEST_LOG":  requestLog,
 					},
 				},
 			},
@@ -83,7 +84,7 @@ func TestCanvasThreadKeepsItsBoardAcrossManagerRestart(t *testing.T) {
 			prefix = current
 		case "session/prompt":
 			prompts++
-			if !strings.Contains(acpRequestText(t, request), board) {
+			if !strings.Contains(acpRequestContext(t, request), board) {
 				t.Fatalf("canvas turn did not receive board %s", board)
 			}
 		}

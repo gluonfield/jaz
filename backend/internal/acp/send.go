@@ -227,9 +227,6 @@ func (m *Manager) sendOnce(ctx context.Context, req SendRequest, opts sendOption
 	}
 	defer release()
 	contexts := storage.NormalizeMessageContexts(req.Contexts)
-	job.mu.Lock()
-	job.promptWrapped = len(contexts) > 0
-	job.mu.Unlock()
 	session, err := m.store.LoadSession(job.ID)
 	if err != nil {
 		return Job{}, err
@@ -473,7 +470,7 @@ func (m *Manager) reserveSteer(job *jobState, req SteerRequest, contexts []stora
 	if queued && !job.turn.agentRun {
 		update.Steer = pending
 	} else {
-		update.NativeSteer = pending
+		update.AdmittedSteer = pending
 	}
 	var messages []storage.Message
 	if req.transcript == sendTranscriptUserMessage {

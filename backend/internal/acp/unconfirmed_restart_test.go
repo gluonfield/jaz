@@ -262,7 +262,7 @@ func TestPromptConfirmationIsRecordedOncePerTurn(t *testing.T) {
 				if err != nil || after.Turn == nil || !after.Turn.ContinuationOf.Equal(before.Turn.StartedAt) {
 					t.Fatalf("confirmation recovery lost lineage: %+v %v", after.Turn, err)
 				}
-				if prompts := agentPrompts(t, requestLog); len(prompts) != 1 || prompts[0] != "Continue from where you left off." {
+				if prompts := agentPrompts(t, requestLog); len(prompts) != 1 || prompts[0].text != "Continue from where you left off." {
 					t.Fatalf("recovery resent the task: %q", prompts)
 				}
 			})

@@ -10,11 +10,13 @@ import (
 func TestVoiceContextSeparatesPromptFromUserMessage(t *testing.T) {
 	request := "What files are here?"
 	context := "User: Hello\nVoice: Hello. What can I help with?"
-	prompt, contexts := promptMessageAndContexts(request, []storage.MessageContext{
+	contexts := storage.NormalizeMessageContexts([]storage.MessageContext{
 		{Type: storage.ContextTypeVoice, ID: "call", RequestID: "handoff", Text: context},
 	})
-	if !strings.Contains(prompt, "<voice_conversation>\n") || !strings.Contains(prompt, context) || !strings.Contains(prompt, request) {
-		t.Fatalf("agent prompt = %q", prompt)
+	input := freezeTurnPrompt(SendRequest{Message: request}, contexts, nil).Input
+	turnContext := input.Context.Text()
+	if input.Text != request || !strings.Contains(turnContext, "<voice_conversation>\n") || !strings.Contains(turnContext, context) {
+		t.Fatalf("agent input = %+v", input)
 	}
 	record := storage.UserMessageRecord(request, contexts, nil)
 	if record.Content != request {

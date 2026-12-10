@@ -79,7 +79,7 @@ func restoredClaudeSystemPrompt(t *testing.T, source string) map[string]any {
 	var updated bool
 	for _, request := range readFakeACPRequests(t, requestLog) {
 		if request.Method == "session/prompt" {
-			input := acpRequestText(t, request)
+			input := acpRequestContext(t, request)
 			if strings.Contains(input, "Updated personal instruction.") {
 				updated = true
 				for _, want := range []string{"updated routine metadata", "updated board feedback", "updated task state"} {

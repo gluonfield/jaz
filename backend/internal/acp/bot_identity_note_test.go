@@ -2,7 +2,6 @@ package acp_test
 
 import (
 	"context"
-	"encoding/json"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -94,33 +93,24 @@ func TestABotWhoseAgentKeepsItsStartPromptIsShownAChangedIdentityUntilATurnSucce
 			if len(prompts) != len(messages) {
 				t.Fatalf("the agent got %d prompts, want %d: %q", len(prompts), len(messages), prompts)
 			}
-			for i, prompt := range prompts {
-				identity := prompt != messages[i]
-				if identity != tc.shown[i] || identity && !strings.Contains(prompt, "Codeword BRAVO.") || !strings.HasSuffix(prompt, messages[i]) {
-					t.Fatalf("turn %q reached the agent as %q…; want the identity shown %v", messages[i], prompt[:min(len(prompt), 80)], tc.shown[i])
+			for i, input := range prompts {
+				identity := strings.Contains(input.context, "Codeword BRAVO.")
+				if identity != tc.shown[i] || input.text != messages[i] {
+					t.Fatalf("turn %q reached the agent as %q, identity shown %v, want %v", messages[i], input.text, identity, tc.shown[i])
 				}
 			}
 		})
 	}
 }
 
-// agentPrompts is the text of every turn the fake agent was sent.
-func agentPrompts(t *testing.T, requestLog string) []string {
+func agentPrompts(t *testing.T, requestLog string) []struct{ text, context string } {
 	t.Helper()
-	var prompts []string
+	var prompts []struct{ text, context string }
 	for _, request := range readFakeACPRequests(t, requestLog) {
 		if request.Method != "session/prompt" {
 			continue
 		}
-		var params struct {
-			Prompt []struct {
-				Text string `json:"text"`
-			} `json:"prompt"`
-		}
-		if err := json.Unmarshal(request.Params, &params); err != nil {
-			t.Fatal(err)
-		}
-		prompts = append(prompts, params.Prompt[0].Text)
+		prompts = append(prompts, struct{ text, context string }{acpRequestText(t, request), acpRequestContext(t, request)})
 	}
 	return prompts
 }

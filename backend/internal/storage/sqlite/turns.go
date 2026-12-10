@@ -207,8 +207,8 @@ func (s *Store) UpdateTurn(id string, update storage.TurnUpdate, messages ...sto
 		}
 		steer := update.Steer
 		path := "$.steers"
-		if update.NativeSteer != nil {
-			steer = update.NativeSteer
+		if update.AdmittedSteer != nil {
+			steer = update.AdmittedSteer
 			path = "$.native_steers"
 		}
 		if steer != nil {
@@ -232,8 +232,7 @@ func (s *Store) UpdateTurn(id string, update storage.TurnUpdate, messages ...sto
 	return err
 }
 
-// KeepTurnSteers keeps the running turn's newest n steers, dropping the older
-// ones its agent took in.
+// KeepTurnSteers moves the taken steers out of the replay queue.
 func (s *Store) KeepTurnSteers(id string, n int) error {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()

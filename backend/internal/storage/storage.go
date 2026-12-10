@@ -240,8 +240,8 @@ type Turn struct {
 	Prompt *TurnPrompt `json:"prompt,omitempty"`
 	// Steers are the prepared messages sent into the running turn that its
 	// agent has not taken in yet, oldest first. A restart sends them on.
-	Steers       []TurnPrompt `json:"steers,omitempty"`
-	NativeSteers []TurnPrompt `json:"native_steers,omitempty"`
+	Steers         []TurnPrompt `json:"steers,omitempty"`
+	AdmittedSteers []TurnPrompt `json:"native_steers,omitempty"`
 	// ParentOutput is the output of the parent turn this one's result opens:
 	// the exchange with another bot the parent was answering when it started
 	// this turn.
@@ -316,11 +316,12 @@ const (
 )
 
 type TurnPrompt struct {
-	Input          *prompt.Input     `json:"input,omitempty"`
-	ProviderBlocks []json.RawMessage `json:"provider_blocks,omitempty"`
-	State          PromptState       `json:"state,omitempty"`
-	Message        string            `json:"message"`
-	Attachments    []Attachment      `json:"attachments,omitempty"`
+	Input           *prompt.Input     `json:"input,omitempty"`
+	ProviderBlocks  []json.RawMessage `json:"provider_blocks,omitempty"`
+	ProviderContext json.RawMessage   `json:"provider_context,omitempty"`
+	State           PromptState       `json:"state,omitempty"`
+	Message         string            `json:"message"`
+	Attachments     []Attachment      `json:"attachments,omitempty"`
 }
 
 // TurnUpdate is what input reaching a running turn changes in it.
@@ -332,8 +333,8 @@ type TurnUpdate struct {
 	// of.
 	User bool
 	// Steer joins the turn's Steers.
-	Steer       *TurnPrompt
-	NativeSteer *TurnPrompt
+	Steer         *TurnPrompt
+	AdmittedSteer *TurnPrompt
 }
 
 type TurnOutput struct {

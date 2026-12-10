@@ -22,6 +22,7 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/sessionlock"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	"github.com/gluonfield/jaz/backend/internal/worktrees"
+	"github.com/gluonfield/jaz/protocol"
 )
 
 const (
@@ -403,10 +404,11 @@ func (m *Manager) connectWithHandler(ctx context.Context, name string, cfg Agent
 		},
 		ClientCapabilities: &acpschema.ClientCapabilities{
 			Meta: map[string]any{
-				"terminal-auth":         true,
-				"terminal_output_delta": true,
-				"jetbrains":             map[string]any{"air": map[string]any{"version": 1, "capabilities": []string{"asyncTasks", "recommendedValue", "sessionFailure"}}},
-				"jaz.dev/widget":        map[string]any{"version": 1},
+				protocol.ACPTurnContextMeta: true,
+				"terminal-auth":             true,
+				"terminal_output_delta":     true,
+				"jetbrains":                 map[string]any{"air": map[string]any{"version": 1, "capabilities": []string{"asyncTasks", "recommendedValue", "sessionFailure"}}},
+				"jaz.dev/widget":            map[string]any{"version": 1},
 			},
 			FS: &acpschema.FileSystemCapabilities{
 				ReadTextFile:  true,
@@ -714,6 +716,7 @@ func (m *Manager) startSession(ctx context.Context, created createdSession, stat
 	job.turnContextExtensions = req.TurnContextExtensions.Strings()
 	job.State = state
 	job.steerMethod = supportedSteerMethod(ac.initRaw)
+	job.separateTurnContext = hasTurnContextCapability(ac.initRaw)
 	if err := m.register(job, process); err != nil {
 		ac.close()
 		return nil, err

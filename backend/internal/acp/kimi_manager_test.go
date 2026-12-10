@@ -128,3 +128,20 @@ func acpRequestText(t *testing.T, request fakeACPRequest) string {
 	}
 	return text.String()
 }
+
+func acpRequestContext(t *testing.T, request fakeACPRequest) string {
+	t.Helper()
+	var params struct {
+		Meta map[string]json.RawMessage `json:"_meta"`
+	}
+	if err := json.Unmarshal(request.Params, &params); err != nil {
+		t.Fatal(err)
+	}
+	var context struct{ Application, Untrusted string }
+	if raw := params.Meta["jaz.dev/turnContext"]; raw != nil {
+		if err := json.Unmarshal(raw, &context); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return context.Application + context.Untrusted
+}

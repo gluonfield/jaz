@@ -3,13 +3,13 @@ package acp
 import (
 	"context"
 	"encoding/json"
-	"strings"
 
 	acpschema "github.com/gluonfield/acp-transport/acp"
 	"github.com/gluonfield/jaz/backend/internal/mcpsession"
 	"github.com/gluonfield/jaz/backend/internal/sessioncontext"
 	"github.com/gluonfield/jaz/backend/internal/skills"
 	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/protocol"
 	"github.com/gluonfield/jaz/protocol/prompt"
 )
 
@@ -69,17 +69,13 @@ func (m *Manager) newTurnContext(ctx context.Context, job *jobState, session sto
 }
 
 func freezeTurnPrompt(req SendRequest, contexts []storage.MessageContext, sections prompt.Sections) *storage.TurnPrompt {
-	message := req.Message
 	if req.GoalRequested {
 		sections.Add(prompt.Mode, jazGoalPrompt)
 	}
 	if len(contexts) > 0 {
 		sections.Add(prompt.MessageContext, messageContextSection(contexts))
-		if strings.TrimSpace(message) != "" {
-			message = taggedBlock("user_request", message)
-		}
 	}
-	input := prompt.Freeze(sections, message)
+	input := prompt.Freeze(sections, req.Message)
 	return &storage.TurnPrompt{
 		Message:     req.Message,
 		Attachments: req.Attachments,
@@ -88,26 +84,50 @@ func freezeTurnPrompt(req SendRequest, contexts []storage.MessageContext, sectio
 }
 
 func (m *Manager) journalPrompt(job *jobState, pending *storage.TurnPrompt) (acpschema.PromptRequest, error) {
-	if pending.ProviderBlocks != nil {
-		blocks := make([]acpschema.ContentBlock, len(pending.ProviderBlocks))
-		for i, block := range pending.ProviderBlocks {
-			blocks[i] = acpschema.ContentBlock(block)
+	context := pending.ProviderContext
+	if context == nil && pending.Input != nil && len(pending.Input.Context) > 0 {
+		var err error
+		context, err = marshalTurnContext(pending.Input.Context)
+		if err != nil {
+			return acpschema.PromptRequest{}, err
 		}
-		return acpschema.PromptRequest{SessionID: acpschema.SessionID(job.ACPSession), Prompt: blocks}, nil
 	}
-	if pending.Input == nil {
-		input := prompt.Freeze(nil, pending.Message)
-		pending.Input = &input
+	if pending.ProviderBlocks == nil || (context != nil && pending.ProviderContext == nil) {
+		if pending.Input == nil {
+			input := prompt.Freeze(nil, pending.Message)
+			pending.Input = &input
+		}
+		request, err := m.promptRequest(job, pending.Message, pending.Attachments)
+		if err != nil {
+			return request, err
+		}
+		pending.ProviderBlocks = make([]json.RawMessage, len(request.Prompt))
+		for i, block := range request.Prompt {
+			pending.ProviderBlocks[i] = json.RawMessage(block)
+		}
+		pending.ProviderContext = context
 	}
-	request, err := m.promptRequest(job, pending.Input.Text, pending.Attachments)
-	if err != nil {
-		return request, err
+	blocks := make([]acpschema.ContentBlock, len(pending.ProviderBlocks))
+	for i, block := range pending.ProviderBlocks {
+		blocks[i] = acpschema.ContentBlock(block)
 	}
-	pending.ProviderBlocks = make([]json.RawMessage, len(request.Prompt))
-	for i, block := range request.Prompt {
-		pending.ProviderBlocks[i] = json.RawMessage(block)
+	request := acpschema.PromptRequest{SessionID: acpschema.SessionID(job.ACPSession), Prompt: blocks}
+	if job.separateTurnContext && context != nil {
+		request.Meta = map[string]any{protocol.ACPTurnContextMeta: context}
 	}
 	return request, nil
+}
+
+func marshalTurnContext(sections prompt.Sections) (json.RawMessage, error) {
+	var application, message prompt.Sections
+	for _, section := range sections {
+		if section.Kind == prompt.MessageContext {
+			message = append(message, section)
+		} else {
+			application = append(application, section)
+		}
+	}
+	return json.Marshal(protocol.ACPTurnContext{Application: application.Text(), Untrusted: message.Text()})
 }
 
 func (m *Manager) startJournaledSteers(job *jobState, done chan struct{}, steers []acpschema.PromptRequest) {

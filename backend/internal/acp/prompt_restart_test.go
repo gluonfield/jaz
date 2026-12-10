@@ -258,7 +258,7 @@ func TestRestartSendsOnTheSteersTheAgentHadNotTakenIn(t *testing.T) {
 		t.Fatalf("missing unread steer journal: %+v, %v", thread.Turn, err)
 	}
 	steer := thread.Turn.Steers[0]
-	if steer.Input == nil || !strings.Contains(steer.Input.Text, "original task delta") {
+	if steer.Input == nil || !strings.Contains(steer.Input.Context.Text(), "original task delta") {
 		t.Fatalf("steer omitted its task context: %+v", steer)
 	}
 	thread.Turn.Steers = []storage.TurnPrompt{
@@ -310,20 +310,30 @@ func TestRestartSendsOnTheSteersTheAgentHadNotTakenIn(t *testing.T) {
 }
 
 func TestRestartReplaysContextOnlyJournal(t *testing.T) {
-	const contextText = "Persisted restart context"
+	const contextText = "Persisted restart context quotes $fixture-review"
 	input := prompt.Freeze(prompt.Sections{{Kind: prompt.Memory, Text: contextText}}, "")
-	block := json.RawMessage(`{"type":"text","text":"Persisted restart context"}`)
+	legacy := input
+	legacy.Text = contextText
+	block := json.RawMessage(`{"type":"text","text":"Persisted restart context quotes $fixture-review"}`)
+	context := json.RawMessage(`{"application":"Frozen native context"}`)
 	for _, tc := range []struct {
-		name    string
-		pending storage.TurnPrompt
+		name          string
+		pending       storage.TurnPrompt
+		wantsSeparate string
 	}{
-		{"typed input", storage.TurnPrompt{Input: &input}},
-		{"provider blocks", storage.TurnPrompt{ProviderBlocks: []json.RawMessage{block}}},
+		{"typed input without native context", storage.TurnPrompt{Input: &input}, ""},
+		{"provider blocks", storage.TurnPrompt{ProviderBlocks: []json.RawMessage{block}}, ""},
+		{"upgrade old combined input", storage.TurnPrompt{Input: &legacy, ProviderBlocks: []json.RawMessage{block}}, contextText},
+		{"separate input", storage.TurnPrompt{Input: &input, ProviderContext: context}, "Frozen native context"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			store, root := newTestStore(t)
 			requestLog := filepath.Join(root, "requests.jsonl")
-			manager := newFakeCodexManager(t, store, root, map[string]string{"JAZ_FAKE_ACP_REQUEST_LOG": requestLog})
+			env := map[string]string{"JAZ_FAKE_ACP_REQUEST_LOG": requestLog, "JAZ_FAKE_ACP_TURN_CONTEXT": "0"}
+			if tc.wantsSeparate != "" {
+				env["JAZ_FAKE_ACP_TURN_CONTEXT"] = "1"
+			}
+			manager := newFakeCodexManager(t, store, root, env)
 			t.Cleanup(manager.Close)
 			ctx := testContext(t)
 			session, err := manager.CreateSession(ctx, acp.SpawnRequest{ACPAgent: acp.AgentCodex, Slug: "context-only", Directory: root})
@@ -342,13 +352,27 @@ func TestRestartReplaysContextOnlyJournal(t *testing.T) {
 			if job, err := manager.Wait(ctx, acp.WaitRequest{Session: session.ID}); err != nil || job.State != acp.StateIdle {
 				t.Fatalf("recovered job = %+v, %v", job, err)
 			}
-			requests := capturedPromptBlocks(t, requestLog)
-			if len(requests) != 1 || len(requests[0]) != 1 || !bytes.Contains(requests[0][0], []byte(contextText)) {
-				t.Fatalf("replayed prompts = %s", requests)
+			for _, req := range readFakeACPRequests(t, requestLog) {
+				if req.Method != "session/prompt" {
+					continue
+				}
+				var params struct {
+					Prompt []json.RawMessage
+					Meta   map[string]map[string]string `json:"_meta"`
+				}
+				if err := json.Unmarshal(req.Params, &params); err != nil {
+					t.Fatal(err)
+				}
+				if tc.pending.Input != nil {
+					if len(params.Prompt) != 0 || params.Meta["jaz.dev/turnContext"]["application"] != tc.wantsSeparate {
+						t.Fatalf("replayed context as user input: %s", req.Params)
+					}
+				} else if len(params.Prompt) != 1 || !bytes.Equal(params.Prompt[0], block) || len(params.Meta) != 0 {
+					t.Fatalf("replayed unexpected provider input: %s", req.Params)
+				}
+				return
 			}
-			if tc.pending.Input == nil && !bytes.Equal(requests[0][0], block) {
-				t.Fatalf("replayed block = %s, want %s", requests[0][0], block)
-			}
+			t.Fatal("the interrupted prompt was not replayed")
 		})
 	}
 }
@@ -460,7 +484,7 @@ func TestRestartDeliversAnUnsentPromptAndContinuesADeliveredOne(t *testing.T) {
 					}
 					if stage == "turn" {
 						frozen := beforeRecovery.Turn.Prompt
-						if frozen == nil || frozen.Input == nil || !strings.Contains(frozen.Input.Text, "original board feedback") {
+						if frozen == nil || frozen.Input == nil || !strings.Contains(frozen.Input.Context.Text(), "original board feedback") {
 							t.Fatalf("missing frozen input: %+v", frozen)
 						}
 						wire := capturedPromptBlocks(t, filepath.Join(root, "resumed.jsonl"))

@@ -11,6 +11,7 @@ import (
 
 	acpschema "github.com/gluonfield/acp-transport/acp"
 	"github.com/gluonfield/acp-transport/jsonrpc"
+	"github.com/gluonfield/jaz/protocol"
 )
 
 type acpBridge struct {
@@ -69,6 +70,7 @@ func (b *acpBridge) handleInitialize(raw json.RawMessage) (json.RawMessage, *jso
 	}
 	return jsonrpc.EncodeResult(acpschema.InitializeResponse{
 		ProtocolVersion: acpschema.ProtocolVersion(acpschema.ProtocolVersionNumber),
+		Meta:            map[string]any{protocol.ACPTurnContextMeta: true},
 		AgentInfo: &acpschema.Implementation{
 			Name:    AgentName,
 			Title:   DisplayName,
@@ -128,7 +130,10 @@ func (b *acpBridge) handleSessionResume(ctx context.Context, raw json.RawMessage
 }
 
 func (b *acpBridge) handleSessionPrompt(ctx context.Context, raw json.RawMessage) (json.RawMessage, *jsonrpc.Error) {
-	req, rpcErr := jsonrpc.DecodeParams[acpschema.PromptRequest](raw)
+	req, rpcErr := jsonrpc.DecodeParams[struct {
+		acpschema.PromptRequest
+		Meta map[string]json.RawMessage `json:"_meta"`
+	}](raw)
 	if rpcErr != nil {
 		return nil, rpcErr
 	}
@@ -139,6 +144,17 @@ func (b *acpBridge) handleSessionPrompt(ctx context.Context, raw json.RawMessage
 	chatReq, err := buildChatRequest(req.Prompt)
 	if err != nil {
 		return nil, jsonrpc.InvalidParams(err.Error(), nil)
+	}
+	if payload := req.Meta[protocol.ACPTurnContextMeta]; payload != nil {
+		var extra protocol.ACPTurnContext
+		if err := json.Unmarshal(payload, &extra); err != nil {
+			return nil, jsonrpc.InvalidParams("invalid Jaz turn context", nil)
+		}
+		for _, text := range []string{extra.Application, extra.Untrusted} {
+			if text != "" {
+				chatReq.AdditionalContext = append(chatReq.AdditionalContext, ContextMessage{Text: text})
+			}
+		}
 	}
 
 	turnCtx, cancel := context.WithCancel(ctx)
@@ -314,7 +330,7 @@ func buildChatRequest(blocks []acpschema.ContentBlock) (ChatRequest, error) {
 			return ChatRequest{}, errors.New("Microsoft Copilot Work/School Chat API supports text prompts only, not image or audio attachments")
 		}
 	}
-	promptText := strings.TrimSpace(strings.Join(textParts, "\n\n"))
+	promptText := strings.Join(textParts, "\n\n")
 	if promptText == "" {
 		return ChatRequest{}, errors.New("text prompt is required")
 	}

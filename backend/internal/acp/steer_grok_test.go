@@ -41,6 +41,7 @@ func TestVoiceInputUsesGrokInterjectionsUntilNativeCompletion(t *testing.T) {
 				"JAZ_FAKE_ACP_GROK_STOP":      test.stop,
 				"JAZ_FAKE_ACP_GROK_RELEASE":   release,
 				"JAZ_FAKE_ACP_REQUEST_LOG":    requestLog,
+				"JAZ_FAKE_ACP_TURN_CONTEXT":   "0",
 			})
 			t.Cleanup(manager.Close)
 			finished := make(chan acp.Job, 4)
@@ -77,6 +78,11 @@ func TestVoiceInputUsesGrokInterjectionsUntilNativeCompletion(t *testing.T) {
 			if err != nil || job.State != acp.StateRunning {
 				t.Fatalf("acknowledgement completed work prematurely: %+v, %v", job, err)
 			}
+			active, err := store.LoadSession(spawned.SessionID)
+			if err != nil || active.Turn == nil || len(active.Turn.AdmittedSteers) != 2 ||
+				!strings.Contains(active.Turn.AdmittedSteers[1].Input.Context.Text(), "User: Use only the last six months.") {
+				t.Fatalf("voice context missing from active turn: %+v, %v", active.Turn, err)
+			}
 			if test.stop == "shutdown" {
 				manager.Close()
 				job, err = manager.Status(spawned.SessionID)
@@ -106,8 +112,8 @@ func TestVoiceInputUsesGrokInterjectionsUntilNativeCompletion(t *testing.T) {
 			if strings.Count(wire, `"method":"session/prompt"`) != 1 || strings.Count(wire, `"method":"_x.ai/interject"`) != 2 || strings.Contains(wire, `"method":"session/cancel"`) {
 				t.Fatalf("unexpected native requests: %s", wire)
 			}
-			if !strings.Contains(wire, "User: Use only the last six months.") {
-				t.Fatal("voice context was lost")
+			if strings.Contains(wire, "User: Use only the last six months.") {
+				t.Fatal("voice context entered the Grok user input")
 			}
 			session, err := store.LoadSession(spawned.SessionID)
 			if err != nil || len(session.QueuedMessages) != 0 {

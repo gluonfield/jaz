@@ -6,6 +6,7 @@ import (
 
 	acpschema "github.com/gluonfield/acp-transport/acp"
 	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/protocol"
 )
 
 // systemPromptAppendMeta is advertised in initialize _meta by Jaz-patched
@@ -88,6 +89,10 @@ func validateProcessLifecycle(agent string, cfg AgentConfig, raw json.RawMessage
 func initializeMetaFlag(raw json.RawMessage, key string) bool {
 	var resp acpschema.InitializeResponse
 	return json.Unmarshal(raw, &resp) == nil && boolMeta(resp.Meta, key)
+}
+
+func hasTurnContextCapability(raw json.RawMessage) bool {
+	return initializeMetaFlag(raw, protocol.ACPTurnContextMeta)
 }
 
 func sessionMaterializesOnPrompt(agent string, cfg AgentConfig) bool {

@@ -91,7 +91,7 @@ func TestVoiceAdmissionThroughSessionAndHTTP(t *testing.T) {
 					}
 					if request.Method == "session/prompt" || request.Method == "_session/steering" {
 						for _, part := range request.Params.Prompt {
-							if strings.Contains(part.Text, "<user_request>\n"+reply+"\n</user_request>") {
+							if part.Text == reply {
 								dispatched++
 							}
 						}

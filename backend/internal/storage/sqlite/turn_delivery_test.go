@@ -233,6 +233,9 @@ func TestTurnUpdatesApplyWholeAndKeepTheNewestSteers(t *testing.T) {
 	if !stored.Turn.GoalRequested || !stored.Turn.Output.User || stored.Turn.Output.Hops != 0 || len(stored.Turn.Steers) != 1 || stored.Turn.Steers[0].Message != "third" {
 		t.Fatalf("turn = %+v, want the goal, the user answered, no hops and only the third steer kept", stored.Turn)
 	}
+	if admitted := stored.Turn.AdmittedSteers; len(admitted) != 2 || admitted[0].Message != "first" || admitted[1].Message != "second" {
+		t.Fatalf("admitted steers must remain available outside the replay queue: %+v", admitted)
+	}
 	messages, err := store.LoadMessageRecords(thread.ID)
 	if err != nil || len(messages) != 3 || messages[0].Content != "first" || messages[2].Content != "third" {
 		t.Fatalf("messages = %+v, %v", messages, err)

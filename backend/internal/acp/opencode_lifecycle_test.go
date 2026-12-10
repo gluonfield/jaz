@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -42,6 +41,7 @@ func TestOpenCodeSessionsKeepTheirOwnInstructionsAcrossRelaunch(t *testing.T) {
 						"JAZ_FAKE_ACP_AGENT":                   "1",
 						"JAZ_FAKE_ACP_UNIQUE_SESSION":          "cwd",
 						"JAZ_FAKE_ACP_RESUME":                  "1",
+						"JAZ_FAKE_ACP_TURN_CONTEXT":            "1",
 						"JAZ_FAKE_ACP_REQUEST_LOG":             "requests.jsonl",
 						"JAZ_FAKE_ACP_OPENCODE_CONFIG_CAPTURE": "config-capture.json",
 					},
@@ -114,14 +114,15 @@ func TestOpenCodeSessionsKeepTheirOwnInstructionsAcrossRelaunch(t *testing.T) {
 		t.Fatalf("restricted worker turn = %+v, %v", job, err)
 	}
 	requests := readFakeACPRequests(t, filepath.Join(restricted.Cwd, "requests.jsonl"))
-	var workerPrompt string
+	var workerPrompt, workerContext string
 	for _, request := range requests {
 		if request.Method == "session/prompt" {
 			workerPrompt = acpRequestText(t, request)
+			workerContext = acpRequestContext(t, request)
 		}
 	}
-	if !strings.Contains(workerPrompt, "memory worker only") || !strings.Contains(workerPrompt, "process this") {
-		t.Fatalf("restricted worker input = %q", workerPrompt)
+	if workerPrompt != "process this" || workerContext != "memory worker only" {
+		t.Fatalf("restricted worker input = %q, context = %q", workerPrompt, workerContext)
 	}
 	for i, session := range sessions {
 		readOpenCodeInstructions(t, session.Cwd, "stable OpenCode policy\n")

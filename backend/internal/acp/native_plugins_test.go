@@ -101,7 +101,7 @@ func TestNativePluginOwnershipAcrossNewAndRestore(t *testing.T) {
 			seen := map[string]int{}
 			for _, request := range readFakeACPRequests(t, requests) {
 				if request.Method == "session/prompt" {
-					input := acpRequestText(t, request)
+					input := acpRequestContext(t, request)
 					if strings.Contains(input, "<name>alpha:native</name>") == target.managed || !strings.Contains(input, "<name>alpha:query</name>") || !strings.Contains(input, filepath.Join(workspace, ".agents", "skills", "query", "SKILL.md")) || !strings.Contains(input, "<name>beta:only</name>") || !strings.Contains(input, "<name>plain</name>") {
 						t.Fatalf("incorrect skill ownership in %s: %s", request.Method, input)
 					}
@@ -247,7 +247,7 @@ func TestDisabledPluginExcludedFromNativeAndCatalogueFallback(t *testing.T) {
 	seenNew := 0
 	for _, request := range readFakeACPRequests(t, requests) {
 		if request.Method == "session/prompt" {
-			input := acpRequestText(t, request)
+			input := acpRequestContext(t, request)
 			if !strings.Contains(input, "<name>enabled-broken:query</name>") || !strings.Contains(input, filepath.Join(root, "plugins", "enabled-broken", "skills", "query", "SKILL.md")) {
 				t.Fatalf("enabled fallback plugin missing original skill path in catalogue: %s", input)
 			}

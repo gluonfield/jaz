@@ -1,6 +1,7 @@
 package acp
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -13,9 +14,11 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/oauthbroker"
 	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
 	integrationoauth "github.com/gluonfield/jaz/backend/pkg/integrations/oauth"
+	"github.com/gluonfield/jaz/protocol/prompt"
 )
 
 func TestMicrosoftCopilotManagerSpawnStreamResumeAndModels(t *testing.T) {
+	const instructions = "Review requires an explicit $fixture-review command."
 	var createCount atomic.Int32
 	var turnCount atomic.Int32
 	graph := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -31,6 +34,13 @@ func TestMicrosoftCopilotManagerSpawnStreamResumeAndModels(t *testing.T) {
 			_, _ = w.Write([]byte(`{"id":"m365-conv-1","status":"active","turnCount":0}`))
 		case "/beta/copilot/conversations/m365-conv-1/chatOverStream":
 			n := turnCount.Add(1)
+			var input m365copilot.ChatRequest
+			if err := json.NewDecoder(r.Body).Decode(&input); err != nil {
+				t.Error(err)
+			}
+			if n == 1 && (input.Message.Text != "Hello Copilot" || len(input.AdditionalContext) != 1 || input.AdditionalContext[0].Text != instructions) {
+				t.Errorf("Graph request mixed user input and context: %+v", input)
+			}
 			w.Header().Set("Content-Type", "text/event-stream")
 			if n == 3 {
 				// Prematurely closed SSE stream before any conversation event must fail the turn, never end_turn.
@@ -103,6 +113,9 @@ func TestMicrosoftCopilotManagerSpawnStreamResumeAndModels(t *testing.T) {
 		Workspace:        t.TempDir(),
 		Agents:           map[string]AgentConfig{AgentMicrosoftCopilot: cfg},
 		MicrosoftCopilot: auth,
+		TurnContext: func(context.Context, string, string) (prompt.Sections, error) {
+			return prompt.Sections{{Kind: prompt.Instructions, Text: instructions}}, nil
+		},
 	}, nil)
 	defer manager.Close()
 

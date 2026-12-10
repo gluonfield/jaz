@@ -251,6 +251,14 @@ func TestFakeACPAgentProcess(t *testing.T) {
 					"steering": map[string]any{"supported": true, "waitForCompletion": true},
 				}
 			}
+			if os.Getenv("JAZ_FAKE_ACP_TURN_CONTEXT") == "1" {
+				meta, _ := response["_meta"].(map[string]any)
+				if meta == nil {
+					meta = map[string]any{}
+				}
+				meta["jaz.dev/turnContext"] = true
+				response["_meta"] = meta
+			}
 			if os.Getenv("JAZ_FAKE_ACP_GROK_INTERJECT") == "1" {
 				response["_meta"] = map[string]any{"grokShell": true, "agentVersion": "1.0.25"}
 			}
@@ -602,7 +610,8 @@ func TestFakeACPAgentProcess(t *testing.T) {
 				waitForFakeFile(path)
 			}
 			var promptReq struct {
-				Meta map[string]any `json:"_meta"`
+				Meta   map[string]any `json:"_meta"`
+				Prompt []struct{ Text string }
 			}
 			_ = json.Unmarshal(msg.Params, &promptReq)
 			if authRequired {
@@ -668,10 +677,10 @@ func TestFakeACPAgentProcess(t *testing.T) {
 				})
 			}
 			reportFakeTasks(conn, msg.Params)
-			if os.Getenv("JAZ_FAKE_ACP_ECHO_PROMPT_TITLE") != "" {
+			if os.Getenv("JAZ_FAKE_ACP_ECHO_PROMPT_TITLE") != "" && len(promptReq.Prompt) > 0 {
 				notify(conn, "session/update", map[string]any{
 					"sessionId": fakeSessionID,
-					"update":    map[string]any{"sessionUpdate": "session_info_update", "title": "<message_context> echoed prompt"},
+					"update":    map[string]any{"sessionUpdate": "session_info_update", "title": promptReq.Prompt[0].Text},
 				})
 			}
 			if _, ok := fakeSideChatMeta(promptReq.Meta); ok {

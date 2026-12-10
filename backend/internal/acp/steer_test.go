@@ -2,6 +2,7 @@ package acp_test
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -17,6 +18,7 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	jsonstore "github.com/gluonfield/jaz/backend/internal/storage/json"
 	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
+	"github.com/gluonfield/jaz/protocol/prompt"
 )
 
 func TestManagerInputStartsAndNativelySteersWithoutQueueing(t *testing.T) {
@@ -26,9 +28,16 @@ func TestManagerInputStartsAndNativelySteersWithoutQueueing(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = store.Close() })
 	requestLog := filepath.Join(t.TempDir(), "requests.jsonl")
-	manager := newFakeAgentManager(t, store, t.TempDir(), map[string]string{
+	const instructions = "For code changes, explicitly request `$fixture-review` in a later turn."
+	const voiceContext = "User: Check disk space"
+	manager := newFakeNamedAgentManagerWithOptions(t, store, t.TempDir(), "fake", map[string]string{
 		"JAZ_FAKE_ACP_NATIVE_STEERING": "1",
 		"JAZ_FAKE_ACP_REQUEST_LOG":     requestLog,
+		"JAZ_FAKE_ACP_TURN_CONTEXT":    "1",
+	}, "", "", func(cfg *acp.Config) {
+		cfg.TurnContext = func(context.Context, string, string) (prompt.Sections, error) {
+			return prompt.Sections{{Kind: prompt.Instructions, Text: instructions}}, nil
+		}
 	})
 	t.Cleanup(manager.Close)
 
@@ -45,7 +54,7 @@ func TestManagerInputStartsAndNativelySteersWithoutQueueing(t *testing.T) {
 	}
 	if _, err := manager.Input(ctx, acp.SteerRequest{
 		Session: spawned.SessionID, Message: "native follow-up",
-		Contexts: []storage.MessageContext{{Type: storage.ContextTypeVoice, ID: "call", RequestID: "follow-up", Text: "User: Check disk space"}},
+		Contexts: []storage.MessageContext{{Type: storage.ContextTypeVoice, ID: "call", RequestID: "follow-up", Text: voiceContext}},
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -63,10 +72,31 @@ func TestManagerInputStartsAndNativelySteersWithoutQueueing(t *testing.T) {
 	requestText := string(requests)
 	if strings.Count(requestText, `"method":"session/prompt"`) != 1 ||
 		strings.Count(requestText, `"method":"_session/steering"`) != 1 ||
-		!strings.Contains(requestText, "User: Check disk space") ||
 		!strings.Contains(requestText, `"waitForCompletion":true`) ||
 		strings.Contains(requestText, `"method":"session/cancel"`) {
 		t.Fatalf("native steer requests = %s", requestText)
+	}
+	for _, req := range readFakeACPRequests(t, requestLog) {
+		wantText, contextKind, wantContext := "", "", ""
+		switch req.Method {
+		case "session/prompt":
+			wantText, contextKind, wantContext = "block until cancelled", "application", instructions
+		case "_session/steering":
+			wantText, contextKind, wantContext = "native follow-up", "untrusted", voiceContext
+		default:
+			continue
+		}
+		var params struct {
+			Prompt []struct{ Text string }
+			Meta   map[string]map[string]string `json:"_meta"`
+		}
+		if err := json.Unmarshal(req.Params, &params); err != nil {
+			t.Fatal(err)
+		}
+		extra := params.Meta["jaz.dev/turnContext"]
+		if len(params.Prompt) != 1 || params.Prompt[0].Text != wantText || len(extra) != 1 || !strings.Contains(extra[contextKind], wantContext) {
+			t.Fatalf("%s mixed user input and turn context: %s", req.Method, req.Params)
+		}
 	}
 	messages, err := store.LoadMessages(spawned.SessionID)
 	if err != nil {

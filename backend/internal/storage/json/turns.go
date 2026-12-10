@@ -143,8 +143,8 @@ func (s *Store) UpdateTurn(id string, update storage.TurnUpdate, messages ...sto
 	if update.Steer != nil {
 		session.Turn.Steers = append(session.Turn.Steers, *update.Steer)
 	}
-	if update.NativeSteer != nil {
-		session.Turn.NativeSteers = append(session.Turn.NativeSteers, *update.NativeSteer)
+	if update.AdmittedSteer != nil {
+		session.Turn.AdmittedSteers = append(session.Turn.AdmittedSteers, *update.AdmittedSteer)
 	}
 	return s.saveSession(session)
 }
@@ -156,7 +156,9 @@ func (s *Store) KeepTurnSteers(id string, n int) error {
 	if err != nil || session.Status != storage.StatusRunning || session.Turn == nil || len(session.Turn.Steers) <= n {
 		return err
 	}
-	session.Turn.Steers = session.Turn.Steers[len(session.Turn.Steers)-n:]
+	cut := len(session.Turn.Steers) - n
+	session.Turn.AdmittedSteers = append(session.Turn.AdmittedSteers, session.Turn.Steers[:cut]...)
+	session.Turn.Steers = session.Turn.Steers[cut:]
 	return s.saveSession(session)
 }
 

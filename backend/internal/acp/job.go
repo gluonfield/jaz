@@ -117,10 +117,10 @@ type jobState struct {
 	agentSession          sessionevents.AgentSession
 	publishedSession      sessionevents.AgentSession
 	suggestedPrompt       string
-	promptWrapped         bool
 	backgroundTasks       map[string]sessionevents.AgentTask
 	backgroundWork        bool
 	steerMethod           steerMethod
+	separateTurnContext   bool
 	turn                  *activeTurn
 	finishing             chan struct{}
 	toolByID              map[string]sessionevents.ACPToolCall

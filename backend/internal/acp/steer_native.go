@@ -22,10 +22,9 @@ func (m *Manager) runNativeSteerCall(ctx context.Context, job *jobState, done ch
 	}
 	m.withACPTranscriptBarrier(job.eventView(), nil)
 	raw, err := peer.Call(ctx, string(steerNative), struct {
-		SessionID         acpschema.SessionID      `json:"sessionId"`
-		Prompt            []acpschema.ContentBlock `json:"prompt"`
-		WaitForCompletion bool                     `json:"waitForCompletion"`
-	}{prompt.SessionID, prompt.Prompt, true})
+		acpschema.PromptRequest
+		WaitForCompletion bool `json:"waitForCompletion"`
+	}{prompt, true})
 	if err != nil {
 		m.failSteerCall(done, job, err)
 		return

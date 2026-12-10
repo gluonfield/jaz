@@ -56,12 +56,5 @@ type Input struct {
 }
 
 func Freeze(sections Sections, message string) Input {
-	text := message
-	if len(sections) > 0 {
-		text = sections.Text()
-		if message != "" {
-			text += "\n\n" + message
-		}
-	}
-	return Input{Revision: Revision, Context: slices.Clone(sections), Text: text}
+	return Input{Revision: Revision, Context: slices.Clone(sections), Text: message}
 }

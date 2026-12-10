@@ -48,8 +48,14 @@ WHERE id = sqlc.arg(id) AND status = 'running' AND turn <> '';
 
 -- name: KeepTurnSteers :exec
 UPDATE threads
-SET turn = json_set(turn, '$.steers', json((SELECT json_group_array(json(value)) FROM json_each(turn, '$.steers')
-    WHERE key >= json_array_length(turn, '$.steers') - CAST(sqlc.arg(keep) AS INTEGER))))
+SET turn = json_set(turn,
+    '$.steers', json((SELECT json_group_array(json(value)) FROM json_each(turn, '$.steers')
+        WHERE key >= json_array_length(turn, '$.steers') - CAST(sqlc.arg(keep) AS INTEGER))),
+    '$.native_steers', json((SELECT json_group_array(json(value)) FROM (
+        SELECT value FROM json_each(turn, '$.native_steers')
+        UNION ALL
+        SELECT value FROM json_each(turn, '$.steers')
+            WHERE key < json_array_length(turn, '$.steers') - CAST(sqlc.arg(keep) AS INTEGER)))))
 WHERE id = sqlc.arg(id) AND status = 'running'
   AND json_array_length(NULLIF(turn, ''), '$.steers') > CAST(sqlc.arg(keep) AS INTEGER);
 

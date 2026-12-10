@@ -32,7 +32,7 @@ func TestATurnNoteReachesTheAgentAloneAndNeverACompact(t *testing.T) {
 			acp.AgentCodex: {
 				Command: os.Args[0],
 				Args:    []string{"-test.run=TestFakeACPAgentProcess"},
-				Env:     map[string]string{"JAZ_FAKE_ACP_AGENT": "1", "JAZ_FAKE_ACP_LOAD": "1", "JAZ_FAKE_ACP_REQUEST_LOG": requestLog},
+				Env:     map[string]string{"JAZ_FAKE_ACP_AGENT": "1", "JAZ_FAKE_ACP_LOAD": "1", "JAZ_FAKE_ACP_TURN_CONTEXT": "1", "JAZ_FAKE_ACP_REQUEST_LOG": requestLog},
 			},
 		},
 		TurnNote: func(session storage.Session) (prompt.Sections, string) {
@@ -55,9 +55,9 @@ func TestATurnNoteReachesTheAgentAloneAndNeverACompact(t *testing.T) {
 	}
 
 	prompts := agentPrompts(t, requestLog)
-	want := []string{"Note for " + spawned.SessionID + ".\n\nhello", acp.CompactCommand}
-	if len(prompts) != len(want) || prompts[0] != want[0] || prompts[1] != want[1] {
-		t.Fatalf("prompts the agent got = %q, want %q", prompts, want)
+	if len(prompts) != 2 || prompts[0].text != "hello" || prompts[0].context != "Note for "+spawned.SessionID+"." ||
+		prompts[1].text != acp.CompactCommand || prompts[1].context != "" {
+		t.Fatalf("the agent did not receive the turn note separately from user input: %+v", prompts)
 	}
 	messages, err := store.LoadMessages(spawned.SessionID)
 	if err != nil {
