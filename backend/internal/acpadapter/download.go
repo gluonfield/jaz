@@ -112,6 +112,7 @@ func (m *Manager) downloadRanges(ctx context.Context, spec adapterSpec, address 
 	defer cancel(nil)
 	body := make([]byte, total)
 	m.advanceDownload(spec, 0, total)
+	progress := func(count int64) { m.advanceDownload(spec, count, total) }
 	var next atomic.Int64
 	var workers sync.WaitGroup
 	for range min(archiveRangeWorkers, (total+archiveRangeBytes-1)/archiveRangeBytes) {
@@ -125,11 +126,10 @@ func (m *Manager) downloadRanges(ctx context.Context, spec adapterSpec, address 
 					return
 				}
 				end := min(start+archiveRangeBytes, total)
-				if err := downloadRange(ctx, client, address, start, total, body[start:end]); err != nil {
+				if err := downloadRange(ctx, client, address, start, total, body[start:end], progress); err != nil {
 					cancel(fmt.Errorf("download adapter bytes %d-%d: %w", start, end-1, err))
 					return
 				}
-				m.advanceDownload(spec, end-start, total)
 			}
 		})
 	}
@@ -140,7 +140,7 @@ func (m *Manager) downloadRanges(ctx context.Context, spec adapterSpec, address 
 	return body, nil
 }
 
-func downloadRange(ctx context.Context, client *http.Client, address string, start, total int64, part []byte) error {
+func downloadRange(ctx context.Context, client *http.Client, address string, start, total int64, part []byte, progress func(int64)) error {
 	window := len(part)
 	failures := 0
 	for len(part) > 0 {
@@ -152,7 +152,7 @@ func downloadRange(ctx context.Context, client *http.Client, address string, sta
 			}
 		}
 		attempt, cancel := context.WithTimeout(ctx, archiveRangeTimeout)
-		received, err := readRange(attempt, client, address, start, total, part[:min(window, len(part))])
+		received, err := readRange(attempt, client, address, start, total, part[:min(window, len(part))], progress)
 		cancel()
 		start += int64(received)
 		part = part[received:]
@@ -181,7 +181,7 @@ func downloadRange(ctx context.Context, client *http.Client, address string, sta
 	return nil
 }
 
-func readRange(ctx context.Context, client *http.Client, address string, start, total int64, part []byte) (int, error) {
+func readRange(ctx context.Context, client *http.Client, address string, start, total int64, part []byte, progress func(int64)) (int, error) {
 	end := start + int64(len(part)) - 1
 	byteRange := fmt.Sprintf("bytes=%d-%d", start, end)
 	contentRange := fmt.Sprintf("bytes %d-%d/%d", start, end, total)
@@ -201,17 +201,32 @@ func readRange(ctx context.Context, client *http.Client, address string, start, 
 	if length := response.ContentLength; length >= 0 && length != int64(len(part)) {
 		return 0, fmt.Errorf("%w: invalid archive range length %d", errArchiveRangesUnavailable, length)
 	}
-	received, err := io.ReadFull(response.Body, part)
+	received, err := io.ReadFull(progressReader{response.Body, progress}, part)
 	if err != nil || response.ContentLength >= 0 {
 		return received, err
 	}
 	var extra [1]byte
 	count, err := io.ReadFull(response.Body, extra[:])
 	if count > 0 {
+		progress(-int64(received))
 		return 0, fmt.Errorf("%w: archive range body is too long", errArchiveRangesUnavailable)
 	}
 	if err != io.EOF {
+		progress(-int64(received))
 		return 0, fmt.Errorf("read end of archive range: %w", err)
 	}
 	return received, nil
+}
+
+type progressReader struct {
+	io.Reader
+	progress func(int64)
+}
+
+func (r progressReader) Read(p []byte) (int, error) {
+	n, err := r.Reader.Read(p)
+	if n > 0 {
+		r.progress(int64(n))
+	}
+	return n, err
 }

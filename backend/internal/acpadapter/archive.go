@@ -21,9 +21,11 @@ func (m *Manager) installArchive(ctx context.Context, spec adapterSpec) error {
 	if err != nil {
 		return err
 	}
+	m.setInstallStage(spec.Adapter, StageVerifying)
 	if err := verifySHA256(body, spec.SHA256); err != nil {
 		return fmt.Errorf("verify %s adapter archive: %w", spec.Adapter, err)
 	}
+	m.setInstallStage(spec.Adapter, StageInstalling)
 	parent := filepath.Dir(spec.Root)
 	if err := os.MkdirAll(parent, 0o755); err != nil {
 		return err
@@ -39,7 +41,12 @@ func (m *Manager) installArchive(ctx context.Context, spec adapterSpec) error {
 	if err := chmodLaunchFiles(tmp, spec); err != nil {
 		return err
 	}
-	_ = os.RemoveAll(spec.Root)
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := os.RemoveAll(spec.Root); err != nil {
+		return err
+	}
 	return os.Rename(tmp, spec.Root)
 }
 

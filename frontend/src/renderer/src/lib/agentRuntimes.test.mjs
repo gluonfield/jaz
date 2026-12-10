@@ -60,6 +60,20 @@ test.each(['missing', 'downloading', 'failed', 'unsupported'])('provider credent
   expect(acpAgentEnableable(settings, 'codex')).toBe(true)
 })
 
+test('saving settings preserves enabled preference throughout an ACP upgrade', () => {
+  const settings = {
+    agents: ['codex'],
+    acp: { codex: { enabled: true } },
+    acp_auth: { codex: { ready: true, managed_adapter: { state: 'missing' } } },
+  }
+  for (const state of ['missing', 'downloading', 'failed']) {
+    settings.acp_auth.codex.managed_adapter.state = state
+    expect(enabledACPAgents(settings)).toEqual([])
+    expect(normalizeACPAgentsEnabled(settings).acp.codex.enabled).toBe(true)
+  }
+  settings.acp_auth.codex.managed_adapter.state = 'ready'
+  expect(enabledACPAgents(settings)).toEqual(['codex'])
+})
 
 test.each(['copilot', 'claude', 'custom'])('%s discovery trusts server readiness, never draft credentials', (agent) => {
   const settings = {

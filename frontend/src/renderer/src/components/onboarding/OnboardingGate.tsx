@@ -2,15 +2,17 @@ import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/
 import { AlertCircle } from 'lucide-react'
 import { type ReactNode, useEffect, useMemo, useState } from 'react'
 import { SYSTEM_PERMISSIONS } from '@shared/systemPermissions'
+import { useACPInstall } from '@/components/acp/useACPInstall'
 import { HorizonBelow, HorizonStatus, useHorizonUp } from '@/components/launch/Horizon'
 import { ColorThemeControls } from '@/components/settings/ColorThemeSettings'
 import { SystemPermissionRows } from '@/components/settings/SystemPermissionRows'
 import { useToast } from '@/components/ui/toast'
 import { authProviderLabel } from '@/lib/agentLabel'
+import { agentInstallation } from '@/lib/agentInstallation'
 import { completeOnboarding, onboardingQuery, onboardingStateQuery } from '@/lib/api/onboarding'
 import { cloneAgentSettings, compactKeys } from '@/lib/agentSettings'
 import { botsQuery, updateBot } from '@/lib/api/bots'
-import { prepareACPAgent, startACPAuthLogin } from '@/lib/api/settings'
+import { startACPAuthLogin } from '@/lib/api/settings'
 import type { ACPAgentAuth, AgentSettings, OnboardingStatus } from '@/lib/api/types'
 import { MAX_COLORS, isStockTheme, setColorTheme } from '@/lib/appearanceScheme'
 import { disconnectBackend, isLocalBackendUrl, useConnection, useIsCloud } from '@/lib/connection'
@@ -48,7 +50,16 @@ export function OnboardingGate({ children }: { children: ReactNode }) {
   const skipOnboarding = clientRuntime.windowKind === 'board' || isCloud || !clientRuntime.capabilities.localBackend
   const state = useQuery({ ...onboardingStateQuery, enabled: !preview && !skipOnboarding })
   const loadFull = !skipOnboarding && (preview || state.data?.completed === false || state.isError)
-  const onboarding = useQuery({ ...onboardingQuery, enabled: loadFull })
+  const { install, pending } = useACPInstall()
+  const onboarding = useQuery({
+    ...onboardingQuery,
+    enabled: loadFull,
+    refetchInterval: ({ state: { data } }) => (
+      pending.length > 0 || data?.acp.some((probe) => probe.checking || agentInstallation(probe)?.state === 'downloading')
+        ? 500
+        : false
+    ),
+  })
   // The preview pin is one-shot: finishing the flow releases it so "Launch"
   // hands over to the app exactly like a real first run.
   const completed = !preview && (state.data?.completed === true || onboarding.data?.completed === true)
@@ -72,7 +83,8 @@ export function OnboardingGate({ children }: { children: ReactNode }) {
       ) : onboarding.data ? (
         <OnboardingScreen
           status={onboarding.data}
-          onRefresh={() => void onboarding.refetch()}
+          pendingInstalls={pending}
+          onInstall={install}
           onFinished={() => setPreview(false)}
         />
       ) : null}
@@ -82,11 +94,13 @@ export function OnboardingGate({ children }: { children: ReactNode }) {
 
 function OnboardingScreen({
   status,
-  onRefresh,
+  pendingInstalls,
+  onInstall,
   onFinished,
 }: {
   status: OnboardingStatus
-  onRefresh: () => void
+  pendingInstalls: string[]
+  onInstall: (agent: string) => void
   onFinished: () => void
 }) {
   const queryClient = useQueryClient()
@@ -99,13 +113,6 @@ function OnboardingScreen({
   const [botName, setBotName] = useState<string>()
   const main = useQuery(botsQuery).data?.find((bot) => bot.main)
   const onboardingProbes = useMemo(() => status.acp.filter((probe) => selectableACPAgent(probe.agent)), [status.acp])
-  const adapterPreparing = onboardingProbes.some(
-    (probe) =>
-      probe.checking === true ||
-      probe.managed_adapter?.state === 'downloading' ||
-      probe.managed_tool?.state === 'downloading',
-  )
-
   useEffect(() => {
     setDraft(draftFromStatus(status))
   }, [status])
@@ -130,12 +137,6 @@ function OnboardingScreen({
     if (!canContinue && position > STEPS.indexOf('agents')) setStep('agents')
   }, [canContinue, position])
 
-  useEffect(() => {
-    if (!adapterPreparing) return
-    const timer = window.setInterval(onRefresh, 1500)
-    return () => window.clearInterval(timer)
-  }, [adapterPreparing, onRefresh])
-
   const login = useMutation({
     mutationFn: ({ agent, auth }: { agent: string; auth?: ACPAgentAuth }) => startACPAuthLogin(agent, auth),
     onSuccess: (job) => {
@@ -143,15 +144,6 @@ function OnboardingScreen({
       toast(`Started ${authProviderLabel(job.agent)} sign-in`)
     },
     onError: (error: Error) => toast(`Couldn't start sign-in: ${error.message}`, 'danger'),
-  })
-
-  const prepare = useMutation({
-    mutationFn: (agent: string) => prepareACPAgent(agent),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: keys.onboarding })
-      queryClient.invalidateQueries({ queryKey: keys.acpAgents })
-    },
-    onError: (error: Error) => toast(`Couldn't download agent: ${error.message}`, 'danger'),
   })
 
   const save = useMutation({
@@ -232,8 +224,8 @@ function OnboardingScreen({
           acpKeysByAgent={acpKeysByAgent}
           loginJobs={loginJobs}
           loginPending={login.isPending ? login.variables?.agent : undefined}
-          preparePending={prepare.isPending ? prepare.variables : undefined}
-          onPrepare={(agent) => prepare.mutate(agent)}
+          pendingInstalls={pendingInstalls}
+          onPrepare={onInstall}
           onStartLogin={(agent) => {
             const auth = onboardingLoginAuth(agent, draft.acp[agent]?.auth)
             setDraft((current) => withAgentAuth(current, agent, auth))

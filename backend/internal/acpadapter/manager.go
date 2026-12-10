@@ -19,6 +19,14 @@ const (
 	StateUnsupported = "unsupported"
 )
 
+type InstallStage string
+
+const (
+	StageDownloading InstallStage = "downloading"
+	StageVerifying   InstallStage = "verifying"
+	StageInstalling  InstallStage = "installing"
+)
+
 type Status struct {
 	Adapter         string
 	Version         string
@@ -26,6 +34,7 @@ type Status struct {
 	Path            string
 	BinDirs         string
 	State           string
+	Stage           InstallStage
 	Message         string
 	BytesDownloaded int64
 	BytesTotal      int64
@@ -140,14 +149,19 @@ func (m *Manager) setStatus(adapter string, status Status) {
 func (m *Manager) advanceDownload(spec adapterSpec, received, total int64) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	status, ok := m.status[spec.Adapter]
-	if !ok || status.State != StateDownloading || status.Version != spec.Version || status.Platform != spec.Platform {
-		return
-	}
+	status := m.status[spec.Adapter]
 	status.BytesDownloaded += received
 	status.BytesTotal = total
 	status.ProgressPercent = progressPercent(status.BytesDownloaded, total)
 	m.status[spec.Adapter] = status
+}
+
+func (m *Manager) setInstallStage(adapter string, stage InstallStage) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	status := m.status[adapter]
+	status.Stage = stage
+	m.status[adapter] = status
 }
 
 func (m *Manager) setResolveErrorStatus(adapter string, err error) {
@@ -171,6 +185,7 @@ func downloadingStatus(spec adapterSpec) Status {
 		Platform: spec.Platform,
 		Path:     spec.Command,
 		State:    StateDownloading,
+		Stage:    StageDownloading,
 	}
 }
 

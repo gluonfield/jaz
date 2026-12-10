@@ -10,10 +10,13 @@ import type { ACPDisconnectResult, AgentSettings as AgentSettingsData } from '@/
 import { keys } from '@/lib/query/keys'
 import { agentSettingsDraft, agentSettingsDraftDirty } from '@/lib/agentSettingsDraft'
 
-export function useAgentSettingsDraft(label: string) {
+export function useAgentSettingsDraft(label: string, installing = false) {
   const queryClient = useQueryClient()
   const toast = useToast()
-  const settings = useQuery(agentSettingsQuery)
+  const settings = useQuery({
+    ...agentSettingsQuery,
+    refetchInterval: installing ? 500 : agentSettingsQuery.refetchInterval,
+  })
   const [state, dispatch] = useReducer(agentSettingsDraft, null)
   const draft = state ? { ...state.server, ...state.input } : null
   const setDraft = (settings: AgentSettingsData) => dispatch({ type: 'edit', settings })

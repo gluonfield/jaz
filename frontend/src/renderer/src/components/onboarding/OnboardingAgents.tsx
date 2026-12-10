@@ -1,5 +1,6 @@
-import { CircleCheck, KeyRound, LoaderCircle, Lock, LogIn } from 'lucide-react'
+import { CircleCheck, KeyRound, Lock, LogIn } from 'lucide-react'
 import { useState } from 'react'
+import { ACPInstallProgress } from '@/components/acp/ACPInstallProgress'
 import { AgentLogo } from '@/components/acp/AgentLogo'
 import { AuthLoginStatus } from '@/components/acp/AuthLoginStatus'
 import { Button } from '@/components/ui/Button'
@@ -8,7 +9,7 @@ import { Input } from '@/components/ui/Input'
 import { Segmented } from '@/components/ui/Segmented'
 import { agentAPIKeyCopy, authProviderLabel, onboardingAgentLabel } from '@/lib/agentLabel'
 import { agentInstallation } from '@/lib/agentInstallation'
-import type { ACPAuthLogin, ACPAdapterStatus, OnboardingACPProbe } from '@/lib/api/types'
+import type { ACPAuthLogin, OnboardingACPProbe } from '@/lib/api/types'
 import { localDeviceLabel } from '@/lib/deviceLabel'
 import { TWO_COLUMNS } from './OnboardingStage'
 
@@ -18,7 +19,7 @@ export function AgentList({
   acpKeysByAgent,
   loginJobs,
   loginPending,
-  preparePending,
+  pendingInstalls,
   onPrepare,
   onStartLogin,
   onAPIKeyChange,
@@ -28,7 +29,7 @@ export function AgentList({
   acpKeysByAgent: Record<string, string>
   loginJobs: Record<string, ACPAuthLogin>
   loginPending?: string
-  preparePending?: string
+  pendingInstalls: string[]
   onPrepare: (agent: string) => void
   onStartLogin: (agent: string) => void
   onAPIKeyChange: (agent: string, value: string) => void
@@ -45,7 +46,7 @@ export function AgentList({
             apiKeyValue={acpKeysByAgent[probe.agent] ?? ''}
             loginJob={loginJobs[probe.agent]}
             loginPending={loginPending === probe.agent}
-            preparePending={preparePending === probe.agent}
+            preparePending={pendingInstalls.includes(probe.agent)}
             onPrepare={() => onPrepare(probe.agent)}
             onStartLogin={() => onStartLogin(probe.agent)}
             onAPIKeyChange={(value) => onAPIKeyChange(probe.agent, value)}
@@ -125,7 +126,6 @@ function AgentRow({
   const actionable = state === 'action'
   const downloading = state === 'downloading'
   const canPrepare = Boolean(probe.managed_adapter || probe.managed_tool) && !installReady(probe)
-  const progress = downloading ? adapterDownloadPercent(probe.managed_adapter) : undefined
   const companionAppBlocked = Boolean(probe.app_installed && !probe.available && !probe.auth_command_available)
   let detail = ''
   if (companionAppBlocked) {
@@ -146,10 +146,9 @@ function AgentRow({
           </Button>
         ) : state === 'ready' ? (
           <CircleCheck size={16} aria-label="Connected" className="shrink-0 text-ok" />
-        ) : canPrepare ? (
-          <Button variant="soft" size="sm" disabled={downloading} onClick={onPrepare}>
-            {downloading ? <LoaderCircle size={13} className="animate-spin" /> : null}
-            {downloading ? `Downloading${progress === undefined ? '…' : ` ${progress}%`}` : 'Download'}
+        ) : downloading ? null : canPrepare ? (
+          <Button variant="soft" size="sm" onClick={onPrepare}>
+            {state === 'failed' ? 'Retry' : 'Download'}
           </Button>
         ) : (
           <span className="shrink-0 text-[12px] text-ink-3">
@@ -157,6 +156,11 @@ function AgentRow({
           </span>
         )}
       </div>
+      {downloading ? (
+        <div className={BELOW}>
+          <ACPInstallProgress agent={label} adapter={probe.managed_adapter} toolDownloading={probe.managed_tool?.state === 'downloading'} />
+        </div>
+      ) : null}
       {detail ? <p className={`${BELOW} text-pretty text-[12px] text-ink-3`}>{detail}</p> : null}
       <Collapse open={expanded && actionable}>
         <div className={`${BELOW} flex flex-col gap-2.5`}>
@@ -208,17 +212,4 @@ function AgentRow({
       </Collapse>
     </div>
   )
-}
-
-function adapterDownloadPercent(adapter?: ACPAdapterStatus): number | undefined {
-  if (!adapter || adapter.state !== 'downloading') return undefined
-  return finitePercent(adapter.progress_percent)
-    ?? (adapter.bytes_total && adapter.bytes_downloaded !== undefined
-      ? finitePercent((adapter.bytes_downloaded / adapter.bytes_total) * 100)
-      : undefined)
-}
-
-function finitePercent(value?: number): number | undefined {
-  if (typeof value !== 'number' || !Number.isFinite(value)) return undefined
-  return Math.max(0, Math.min(100, Math.round(value)))
 }

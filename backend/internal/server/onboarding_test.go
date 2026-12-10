@@ -397,9 +397,12 @@ func TestOnboardingWaitsForManagedCodexDownload(t *testing.T) {
 	}
 	defer store.Close()
 	handler := (&Server{ModelCatalog: modelcatalog.NewService(nil),
-		Store:       store,
-		Root:        root,
-		ACPAdapters: fakeACPAdapterStatusReader{status: acpadapter.Status{Adapter: "codex", Version: "test-version", State: acpadapter.StateDownloading}},
+		Store: store,
+		Root:  root,
+		ACPAdapters: fakeACPAdapterStatusReader{status: acpadapter.Status{
+			Adapter: "codex", Version: "test-version", State: acpadapter.StateDownloading,
+			Stage: acpadapter.StageInstalling, BytesDownloaded: 2048, BytesTotal: 2048, ProgressPercent: 100,
+		}},
 		AgentCatalog: acp.AgentCatalog{
 			"codex": {ManagedAdapter: "codex", Model: "gpt-5.5"},
 		},
@@ -412,12 +415,10 @@ func TestOnboardingWaitsForManagedCodexDownload(t *testing.T) {
 	}
 	var got struct {
 		ACP []struct {
-			Agent          string `json:"agent"`
-			Authenticated  bool   `json:"authenticated"`
-			Available      bool   `json:"available"`
-			ManagedAdapter struct {
-				State string `json:"state"`
-			} `json:"managed_adapter"`
+			Agent          string                   `json:"agent"`
+			Authenticated  bool                     `json:"authenticated"`
+			Available      bool                     `json:"available"`
+			ManagedAdapter acpAdapterStatusResponse `json:"managed_adapter"`
 		} `json:"acp"`
 	}
 	if err := json.Unmarshal(res.Body.Bytes(), &got); err != nil {
@@ -426,7 +427,11 @@ func TestOnboardingWaitsForManagedCodexDownload(t *testing.T) {
 	if len(got.ACP) != 1 || got.ACP[0].Agent != "codex" ||
 		!got.ACP[0].Authenticated ||
 		got.ACP[0].Available ||
-		got.ACP[0].ManagedAdapter.State != acpadapter.StateDownloading {
+		got.ACP[0].ManagedAdapter.State != acpadapter.StateDownloading ||
+		got.ACP[0].ManagedAdapter.Stage != acpadapter.StageInstalling ||
+		got.ACP[0].ManagedAdapter.BytesDownloaded != 2048 ||
+		got.ACP[0].ManagedAdapter.BytesTotal != 2048 ||
+		got.ACP[0].ManagedAdapter.ProgressPercent != 100 {
 		t.Fatalf("unexpected codex probe: %#v", got.ACP)
 	}
 }

@@ -140,7 +140,8 @@ export function acpAgentEnabled(settings: AgentSettings | undefined, agent: stri
 
 export function normalizeACPAgentEnabled(settings: AgentSettings, agent: string): AgentSettings {
   const current = settings.acp[agent]
-  if (!current?.enabled || acpAgentEnableable(settings, agent)) return settings
+  const auth = settings.acp_auth?.[agent]
+  if (!current?.enabled || agentInstallation(auth) || auth?.checking || acpAgentEnableable(settings, agent)) return settings
   return {
     ...settings,
     acp: {

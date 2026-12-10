@@ -994,6 +994,7 @@ export interface ACPAdapterStatus {
   version?: string
   platform?: string
   state: 'missing' | 'downloading' | 'ready' | 'failed' | 'unsupported'
+  stage?: 'downloading' | 'verifying' | 'installing'
   message?: string
   bytes_downloaded?: number
   bytes_total?: number

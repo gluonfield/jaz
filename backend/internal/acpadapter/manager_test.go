@@ -100,7 +100,6 @@ func TestResolveAdapterReportsDownloadProgress(t *testing.T) {
 			close(continueDownload)
 		})
 	}
-	defer releaseDownload()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/claude.tgz":
@@ -117,6 +116,7 @@ func TestResolveAdapterReportsDownloadProgress(t *testing.T) {
 		}
 	}))
 	defer server.Close()
+	defer releaseDownload()
 
 	manager := testManager(t, t.TempDir(), server, "claude", manifestAsset{URL: server.URL + "/claude.tgz", SHA256: sha256Hex(body), Binary: "bin/tool"})
 	done := make(chan error, 1)
@@ -134,6 +134,9 @@ func TestResolveAdapterReportsDownloadProgress(t *testing.T) {
 	for {
 		status := manager.Status("claude")
 		if status.State == StateDownloading && status.BytesDownloaded > 0 {
+			if status.Stage != StageDownloading {
+				t.Fatalf("active transfer stage = %q", status.Stage)
+			}
 			if status.BytesDownloaded >= int64(len(body)) || status.BytesTotal != int64(len(body)) {
 				t.Fatalf("progress bytes = downloaded %d total %d, want partial total %d", status.BytesDownloaded, status.BytesTotal, len(body))
 			}

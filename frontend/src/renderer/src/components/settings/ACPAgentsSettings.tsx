@@ -2,8 +2,10 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { CheckCircle2, ChevronDown, CircleAlert, Download, KeyRound, LoaderCircle, LogIn } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
+import { ACPInstallProgress } from '@/components/acp/ACPInstallProgress'
 import { AgentAvatar } from '@/components/acp/AgentAvatar'
 import { AuthLoginStatus } from '@/components/acp/AuthLoginStatus'
+import { useACPInstall } from '@/components/acp/useACPInstall'
 import { AntigravitySignIn } from '@/components/settings/AntigravitySignIn'
 import { SettingsCard } from '@/components/settings/SettingsCard'
 import { SettingsSection, useAgentSettingsDraft } from '@/components/settings/agentSettingsShell'
@@ -31,7 +33,7 @@ import {
   selectedACPModelProvider,
 } from '@/lib/agentRuntimes'
 import { cloneAgentSettings } from '@/lib/agentSettings'
-import { disconnectACPAuth, prepareACPAgent, startACPAuthLogin } from '@/lib/api/settings'
+import { disconnectACPAuth, startACPAuthLogin } from '@/lib/api/settings'
 import type {
   ACPAgentAuthStatus,
   ACPAuthLogin,
@@ -87,7 +89,8 @@ function hasInvalidACPProvider(settings: AgentSettingsData): boolean {
 }
 
 export function ACPAgentsSettings({ onOpenProviders }: { onOpenProviders: () => void }) {
-  const { settings, draft, setDraft, applyDisconnect, save, dirty } = useAgentSettingsDraft('agent settings')
+  const { install, pending } = useACPInstall()
+  const { settings, draft, setDraft, applyDisconnect, save, dirty } = useAgentSettingsDraft('agent settings', pending.length > 0)
   // This screen owns extra mutations (sign-in, disconnect) beyond the shared save.
   const queryClient = useQueryClient()
   const toast = useToast()
@@ -141,27 +144,6 @@ export function ACPAgentsSettings({ onOpenProviders }: { onOpenProviders: () => 
     onError: (error: Error) => toast(`Couldn't disconnect: ${error.message}`, 'danger'),
   })
 
-  const prepare = useMutation({
-    mutationFn: prepareACPAgent,
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: keys.agentSettings })
-      queryClient.invalidateQueries({ queryKey: keys.acpAgents })
-      queryClient.invalidateQueries({ queryKey: keys.onboarding })
-    },
-    onError: (error: Error) => toast(`Couldn't install agent: ${error.message}`, 'danger'),
-  })
-
-  const installationRunning = prepare.isPending || Object.values(draft?.acp_auth ?? {}).some(
-    (status) => agentInstallation(status)?.state === 'downloading',
-  )
-  useEffect(() => {
-    if (!installationRunning) return
-    const timer = window.setInterval(() => {
-      queryClient.invalidateQueries({ queryKey: keys.agentSettings }, { cancelRefetch: false })
-    }, 1500)
-    return () => window.clearInterval(timer)
-  }, [installationRunning, queryClient])
-
   const invalid = draft ? hasInvalidACPProvider(draft) : true
   const canSave = draft != null && !invalid && dirty && !save.isPending
 
@@ -189,8 +171,8 @@ export function ACPAgentsSettings({ onOpenProviders }: { onOpenProviders: () => 
               loginJob={loginJobs[agent]}
               loginPending={login.isPending && login.variables?.agent === agent}
               disconnecting={disconnect.isPending && disconnect.variables === agent}
-              installing={prepare.isPending && prepare.variables === agent}
-              onInstall={() => prepare.mutate(agent)}
+              installing={pending.includes(agent)}
+              onInstall={() => install(agent)}
               onStartLogin={(auth, googleCloud) =>
                 login.mutate({ agent, auth: loginAuth(agent, auth), googleCloud })
               }
@@ -237,6 +219,7 @@ function ACPAgentRow({
   const current = settings.acp[agent] ?? emptyACPAgent
   const authStatus = settings.acp_auth?.[agent]
   const installation = agentInstallation(authStatus)
+  const installationRunning = installing || installation?.state === 'downloading'
   const options = settings.acp_options?.[agent]
   const supportsAuth = options?.supports_auth ?? true
   const usesModelProvider = acpUsesModelProvider(settings, agent)
@@ -245,13 +228,11 @@ function ACPAgentRow({
   const selectedProviderNativeAuth = acpProviderUsesNativeAuth(settings, agent, current.model_provider)
   const showAuthPanel = supportsAuth && (!usesModelProvider || selectedProviderNativeAuth)
   const providerReady = acpAgentEnableable(settings, agent)
-  const checked = acpAgentEnabled(settings, agent)
-  const enableDescription = providerReady
-    ? 'Show this ACP client in agent pickers.'
-    : authStatus?.checking
+  const checkingConnection = !installation && authStatus?.checking
+  const enableDescription = installation
+    ? installation.message || 'Installation required.'
+    : checkingConnection
       ? 'Checking connection…'
-      : installation
-      ? installation.message || 'Installation required.'
       : authStatus?.authenticated && authStatus.ready === false
       ? (authStatus.reason ?? `Sign in with ${authProviderLabel(agent)} again.`)
       : selectedProviderNativeAuth || (supportsAuth && !usesModelProvider)
@@ -318,9 +299,9 @@ function ACPAgentRow({
             </span>
             {/* An enabled agent is self-evidently connected, so only surface the
                 actionable hint when it can't be enabled yet. */}
-            {providerReady ? null : (
+            {providerReady || installationRunning ? null : (
               <span className="mt-0.5 flex min-w-0 items-center gap-1 text-[12px] text-ink-3">
-                {authStatus?.checking
+                {checkingConnection
                   ? <LoaderCircle size={12} className="shrink-0 animate-spin" />
                   : <CircleAlert size={12} className="shrink-0 text-accent" />}
                 <span className="truncate">{enableDescription}</span>
@@ -329,26 +310,33 @@ function ACPAgentRow({
           </span>
         </button>
         <Switch
-          checked={checked}
-          disabled={disabled || !providerReady}
+          checked={current.enabled}
+          disabled={disabled || (!current.enabled && !providerReady)}
           onChange={(enabled) => update({ enabled })}
           aria-label={`Enable ${agentLabel(agent)}`}
         />
       </div>
 
+      {installationRunning ? (
+        <div className="border-t border-border/70 px-3 py-2.5">
+          <ACPInstallProgress
+            agent={agentLabel(agent)}
+            adapter={authStatus?.managed_adapter}
+            toolDownloading={authStatus?.managed_tool?.state === 'downloading'}
+          />
+        </div>
+      ) : null}
       <Collapse open={expanded}>
-        {installation ? (
+        {installationRunning ? null : installation ? (
           <div className="flex flex-col items-start gap-2 border-t border-border/70 px-3 py-2.5">
             <Button
               variant="primary"
               size="md"
-              disabled={disabled || installing || installation.state === 'downloading' || installation.state === 'unsupported'}
+              disabled={disabled || installation.state === 'unsupported'}
               onClick={onInstall}
             >
-              {installing || installation.state === 'downloading'
-                ? <LoaderCircle size={14} className="animate-spin" />
-                : <Download size={14} />}
-              {installing || installation.state === 'downloading' ? 'Installing…' : 'Download and Install'}
+              <Download size={14} />
+              {installation.state === 'failed' ? 'Retry installation' : 'Download and Install'}
             </Button>
             {installation.message ? <p className="text-[12px] text-ink-3">{installation.message}</p> : null}
           </div>

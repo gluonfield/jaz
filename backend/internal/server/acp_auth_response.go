@@ -1,6 +1,9 @@
 package server
 
-import "github.com/gluonfield/jaz/backend/internal/acp"
+import (
+	"github.com/gluonfield/jaz/backend/internal/acp"
+	"github.com/gluonfield/jaz/backend/internal/acpadapter"
+)
 
 type acpAuthStatusResponse struct {
 	Authenticated         bool                      `json:"authenticated"`
@@ -26,14 +29,15 @@ type acpAuthStatusResponse struct {
 }
 
 type acpAdapterStatusResponse struct {
-	Adapter         string `json:"adapter"`
-	Version         string `json:"version,omitempty"`
-	Platform        string `json:"platform,omitempty"`
-	State           string `json:"state"`
-	Message         string `json:"message,omitempty"`
-	BytesDownloaded int64  `json:"bytes_downloaded,omitempty"`
-	BytesTotal      int64  `json:"bytes_total,omitempty"`
-	ProgressPercent int    `json:"progress_percent,omitempty"`
+	Adapter         string                  `json:"adapter"`
+	Version         string                  `json:"version,omitempty"`
+	Platform        string                  `json:"platform,omitempty"`
+	State           string                  `json:"state"`
+	Stage           acpadapter.InstallStage `json:"stage,omitempty"`
+	Message         string                  `json:"message,omitempty"`
+	BytesDownloaded int64                   `json:"bytes_downloaded,omitempty"`
+	BytesTotal      int64                   `json:"bytes_total,omitempty"`
+	ProgressPercent int                     `json:"progress_percent,omitempty"`
 }
 
 type acpToolStatusResponse struct {

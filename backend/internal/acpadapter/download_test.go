@@ -115,6 +115,63 @@ func TestResolveAdapterFallsBackWhenRangesAreRejected(t *testing.T) {
 	}
 }
 
+func TestResolveAdapterReportsPartialRangeProgress(t *testing.T) {
+	payload := make([]byte, archiveRangeBytes+123)
+	rand.Read(payload)
+	body := testTarball(t, map[string]string{"tool": string(payload)})
+	chunk := archiveRangeBytes / 4
+	firstRange := fmt.Sprintf("bytes=0-%d", archiveRangeBytes-1)
+	release := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Header.Get("Range") {
+		case "":
+			http.ServeContent(w, r, "adapter.tgz", time.Time{}, bytes.NewReader(body))
+		case firstRange:
+			w.Header().Set("Content-Range", fmt.Sprintf("bytes 0-%d/%d", archiveRangeBytes-1, len(body)))
+			w.Header().Set("Content-Length", fmt.Sprint(archiveRangeBytes))
+			w.WriteHeader(http.StatusPartialContent)
+			_, _ = w.Write(body[:chunk])
+			w.(http.Flusher).Flush()
+			select {
+			case <-release:
+				_, _ = w.Write(body[chunk:archiveRangeBytes])
+			case <-r.Context().Done():
+			}
+		default:
+			select {
+			case <-release:
+				http.ServeContent(w, r, "adapter.tgz", time.Time{}, bytes.NewReader(body))
+			case <-r.Context().Done():
+			}
+		}
+	}))
+	defer server.Close()
+	manager := testManager(t, t.TempDir(), server, "codex", manifestAsset{
+		URL: server.URL, SHA256: sha256Hex(body), Binary: "tool",
+	})
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- manager.Prepare(ctx, "codex") }()
+	ticker := time.NewTicker(5 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		status := manager.Status("codex")
+		if status.BytesDownloaded == int64(chunk) && status.BytesTotal == int64(len(body)) {
+			break
+		}
+		select {
+		case <-ticker.C:
+		case <-ctx.Done():
+			t.Fatalf("partial range progress = %#v", status)
+		}
+	}
+	close(release)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestResolveAdapterResumesAndShrinksInterruptedRange(t *testing.T) {
 	payload := make([]byte, archiveRangeBytes+123)
 	rand.Read(payload)

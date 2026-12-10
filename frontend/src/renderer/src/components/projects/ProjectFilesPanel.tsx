@@ -6,7 +6,7 @@ import { FileDropOverlay, FileDropScope, useFileDropTarget } from '@/components/
 import { Input } from '@/components/ui/Input'
 import { SkeletonRows } from '@/components/ui/Skeleton'
 import { useToast } from '@/components/ui/toast'
-import { formatAppBytes } from '@/lib/api/apps'
+import { formatBytes } from '@/lib/format/bytes'
 import {
   deleteProjectFile,
   makeProjectDir,
@@ -195,7 +195,7 @@ function FilesBrowser({ projectId, canEdit }: { projectId: string; canEdit: bool
                 <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-ink">{file.name}</span>
               )}
               <span className="shrink-0 text-[12px] text-ink-3 tabular-nums">
-                {file.kind === 'file' ? `${formatAppBytes(file.size_bytes)} · ` : ''}
+                {file.kind === 'file' ? `${formatBytes(file.size_bytes)} · ` : ''}
                 {relativeTime(file.updated_at)}
               </span>
               {file.kind === 'file' ? (

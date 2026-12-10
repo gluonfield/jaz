@@ -328,6 +328,7 @@ func (s *Server) managedAdapterStatus(cfg acp.AgentConfig) *acpAdapterStatusResp
 		Version:         status.Version,
 		Platform:        status.Platform,
 		State:           status.State,
+		Stage:           status.Stage,
 		Message:         status.Message,
 		BytesDownloaded: status.BytesDownloaded,
 		BytesTotal:      status.BytesTotal,
