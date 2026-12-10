@@ -11,6 +11,7 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/memorydream"
 	"github.com/gluonfield/jaz/backend/internal/memorysearch"
 	"github.com/gluonfield/jaz/backend/internal/memoryservice"
+	"github.com/gluonfield/jaz/backend/internal/modelcatalog"
 	"github.com/gluonfield/jaz/backend/internal/provider"
 	"github.com/gluonfield/jaz/backend/internal/settings"
 	"github.com/gluonfield/jaz/backend/internal/sourcequeue"
@@ -67,6 +68,16 @@ func TestCodexMemoryUsesSelectedModelOrFails(t *testing.T) {
 	}
 }
 
+type workerModelCatalog map[string][]modelcatalog.Model
+
+func (workerModelCatalog) AgentModels(string) []modelcatalog.Model {
+	return nil
+}
+
+func (c workerModelCatalog) ProviderModels(id string) ([]modelcatalog.Model, error) {
+	return c[id], nil
+}
+
 func TestMemoryWorkerPreservesProviderSelection(t *testing.T) {
 	for _, tc := range []struct {
 		provider, wantModel, wantEffort string
@@ -84,17 +95,29 @@ func TestMemoryWorkerPreservesProviderSelection(t *testing.T) {
 			}}); err != nil {
 				t.Fatal(err)
 			}
-			manager := acp.NewManager(store, acp.Config{Root: root, Workspace: root, Agents: acp.AgentCatalog{
-				acp.AgentCodex: {Local: true, ModelProvider: tc.provider, Model: "internal-model", ReasoningEffort: "high"},
-			}}, nil)
+			manager := newFakeNamedAgentManagerWithOptions(t, store, root, acp.AgentCodex, map[string]string{
+				"JAZ_FAKE_ACP_MODELS":     "internal-model,gpt-6-luna",
+				"JAZ_FAKE_ACP_SET_CONFIG": "1",
+			}, "internal-model", "high", func(cfg *acp.Config) {
+				agent := cfg.Agents[acp.AgentCodex]
+				agent.ProviderMode = acp.AgentProviderModeAgentDefaults
+				agent.ModelProvider = tc.provider
+				cfg.Agents[acp.AgentCodex] = agent
+				cfg.ModelCatalog = workerModelCatalog{tc.provider: {{
+					Value: tc.wantModel, ContextLength: 128000, InputModalities: []string{"text"},
+					Reasoning: modelcatalog.Reasoning{Status: modelcatalog.ReasoningReady, Efforts: []string{"low", "high"}},
+				}}}
+			})
 			t.Cleanup(manager.Close)
-			seen := make(chan acp.LocalAgentRequest, 1)
-			manager.RegisterLocalAgent(acp.AgentCodex, localRunner{seen: seen})
 			_, err := memorysearch.New(store, manager).SearchMemory(testContext(t), memoryservice.SearchRequest{Query: "Jaz"})
 			if err != nil {
 				t.Fatal(err)
 			}
-			thread := (<-seen).Session
+			workers, err := store.ListSessions(storage.SessionFilter{SourceType: storage.SourceMemorySearch, IncludeSourced: true})
+			if err != nil || len(workers) != 1 {
+				t.Fatalf("memory workers = %v, %v", workers, err)
+			}
+			thread := workers[0]
 			if thread.ModelProvider != tc.provider || thread.Model != tc.wantModel || thread.ReasoningEffort != tc.wantEffort {
 				t.Fatalf("worker provider selection = %s/%s/%s", thread.ModelProvider, thread.Model, thread.ReasoningEffort)
 			}
@@ -110,7 +133,7 @@ func TestMemoryWorkerUsageIsSeparateFromParent(t *testing.T) {
 				t.Fatal(err)
 			}
 			t.Cleanup(func() { _ = store.Close() })
-			const agent = "local_helper"
+			const agent = "fake"
 			if _, err := settings.SaveMemorySettings(store, settings.MemorySettings{Enabled: true, Agent: agent}); err != nil {
 				t.Fatal(err)
 			}
@@ -121,25 +144,23 @@ func TestMemoryWorkerUsageIsSeparateFromParent(t *testing.T) {
 			if err := store.AddUsage(parent.ID, storage.Usage{InputTokens: 1100, CachedInputTokens: 1000, OutputTokens: 40}); err != nil {
 				t.Fatal(err)
 			}
-			manager := acp.NewManager(store, acp.Config{
-				Root:      t.TempDir(),
-				Workspace: t.TempDir(),
-				Agents:    map[string]acp.AgentConfig{agent: {Local: true}},
-			}, nil)
+			manager := newFakeNamedAgentManagerWithOptions(t, store, t.TempDir(), agent, map[string]string{
+				"JAZ_FAKE_ACP_USAGE": `{"inputTokens":3,"outputTokens":5,"totalTokens":8}`,
+			}, "", "")
 			t.Cleanup(manager.Close)
-			seen := make(chan acp.LocalAgentRequest, 1)
-			manager.RegisterLocalAgent(agent, localRunner{seen: seen})
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
 			answer, err := memorysearch.New(store, manager).SearchMemory(ctx, memoryservice.SearchRequest{
 				Query: "Jaz", Limit: 5, ParentID: parent.ID,
 			})
-			if err != nil || answer != "local reply" {
+			if err != nil || answer != "hello from fake agent" {
 				t.Fatalf("answer = %q, error = %v", answer, err)
 			}
-			req := <-seen
-			if req.Session.ParentID != parent.ID || req.Session.SourceType != storage.SourceMemorySearch || req.Session.RuntimeRef.MCPServerPolicy != acp.MCPServerPolicyMemorySearchWorker {
-				t.Fatalf("worker session = %#v", req.Session)
+			workers, err := store.ListSessions(storage.SessionFilter{
+				ParentID: parent.ID, ParentOnly: true, SourceType: storage.SourceMemorySearch, IncludeChildren: true, IncludeSourced: true,
+			})
+			if err != nil || len(workers) != 1 || workers[0].RuntimeRef.MCPServerPolicy != acp.MCPServerPolicyMemorySearchWorker {
+				t.Fatalf("worker sessions = %#v, %v", workers, err)
 			}
 			if len(manager.List()) != 0 {
 				t.Fatal("finished worker is still registered")

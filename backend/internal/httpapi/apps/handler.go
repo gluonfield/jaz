@@ -10,10 +10,10 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/gluonfield/jaz/backend/internal/appbundle"
 	appscore "github.com/gluonfield/jaz/backend/internal/apps"
 	"github.com/gluonfield/jaz/backend/internal/httpapi"
 	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/protocol/appbundle"
 )
 
 const maxDraftBodyBytes int64 = 32 << 20

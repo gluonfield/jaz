@@ -514,15 +514,6 @@ func (j *jobState) finishingTurn() chan struct{} {
 	return j.finishing
 }
 
-func (j *jobState) turnDoneAndPlan() (chan struct{}, bool) {
-	j.mu.RLock()
-	defer j.mu.RUnlock()
-	if j.turn == nil {
-		return nil, false
-	}
-	return j.turn.done, j.turn.planRequested
-}
-
 func (j *jobState) requestShutdown() (bool, chan struct{}) {
 	return j.requestTurnCancel(StopReasonServerShutdown, nil)
 }
@@ -557,29 +548,6 @@ func (j *jobState) cancelReason() (string, bool) {
 		return j.turn.cancelReason, true
 	}
 	return StopReasonCancelled, true
-}
-
-func (j *jobState) setTurnCancel(done chan struct{}, cancel context.CancelFunc) bool {
-	j.mu.Lock()
-	if j.turn == nil || j.turn.done != done {
-		j.mu.Unlock()
-		return false
-	}
-	j.turn.cancel = cancel
-	requested := j.turn.cancelRequested
-	j.mu.Unlock()
-	if requested {
-		cancel()
-	}
-	return true
-}
-
-func (j *jobState) clearTurnCancel(done chan struct{}) {
-	j.mu.Lock()
-	if j.turn != nil && j.turn.done == done {
-		j.turn.cancel = nil
-	}
-	j.mu.Unlock()
 }
 
 func (j *jobState) turnCancel() context.CancelFunc {

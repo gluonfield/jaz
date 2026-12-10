@@ -14,7 +14,6 @@ import (
 	"github.com/charmbracelet/log"
 	"github.com/gluonfield/jaz/backend/internal/acp"
 	"github.com/gluonfield/jaz/backend/internal/acpadapter"
-	"github.com/gluonfield/jaz/backend/internal/agent"
 	"github.com/gluonfield/jaz/backend/internal/boards"
 	"github.com/gluonfield/jaz/backend/internal/cloudsync"
 	"github.com/gluonfield/jaz/backend/internal/coordinator"
@@ -104,28 +103,26 @@ type CloudBridge interface {
 }
 
 type Server struct {
-	Agent                *agent.Agent
-	Store                storage.Store
-	Cloud                CloudBridge
-	Routes               Routes
-	ThreadRoutes         ThreadRoutes
-	PublicRoutes         PublicRoutes
-	ACP                  ACPManager
-	ACPAdapters          ACPAdapterStatusReader
-	ManagedTools         ManagedToolStatusReader
-	MicrosoftCopilot     *m365copilot.AuthService
-	MCP                  MCPRuntime
-	Locks                *sessionlock.Locks
-	Events               *sessionevents.Bus
-	Loops                *loops.Service
-	RoutineOwner         loops.OwnerFunc
-	Threads              *threads.Service
-	Projects             *projects.Service
-	Boards               *boards.Service
-	STT                  voice.STT
-	TTS                  voice.TTS
-	ModelProviderRuntime provider.ReloadableProvider
-	ModelCatalog         ModelCatalog
+	Store            storage.Store
+	Cloud            CloudBridge
+	Routes           Routes
+	ThreadRoutes     ThreadRoutes
+	PublicRoutes     PublicRoutes
+	ACP              ACPManager
+	ACPAdapters      ACPAdapterStatusReader
+	ManagedTools     ManagedToolStatusReader
+	MicrosoftCopilot *m365copilot.AuthService
+	MCP              MCPRuntime
+	Locks            *sessionlock.Locks
+	Events           *sessionevents.Bus
+	Loops            *loops.Service
+	RoutineOwner     loops.OwnerFunc
+	Threads          *threads.Service
+	Projects         *projects.Service
+	Boards           *boards.Service
+	STT              voice.STT
+	TTS              voice.TTS
+	ModelCatalog     ModelCatalog
 	// Providers is the live registry of effective model providers (catalog +
 	// application.yaml + DB customs). Read it through modelProviders().
 	Providers    provider.Source
@@ -589,8 +586,8 @@ func (s *Server) handleSessionAction(w http.ResponseWriter, r *http.Request) {
 	case storage.RuntimeACP:
 		s.streamACPSession(w, flusher, r.Context(), session, input)
 	default:
-		writeSSE(w, flusher, agent.StreamEvent{Type: agent.StreamError, Error: fmt.Sprintf("unknown session runtime %q", session.Runtime)})
-		writeSSE(w, flusher, agent.StreamEvent{Type: agent.StreamDone})
+		writeChatStreamEvent(w, flusher, chatStreamEvent{Type: "error", Error: fmt.Sprintf("unknown session runtime %q", session.Runtime)})
+		writeChatStreamEvent(w, flusher, chatStreamEvent{Type: "done"})
 	}
 }
 
@@ -686,20 +683,6 @@ func (s *Server) lockSession(ids ...string) func() {
 		return func() {}
 	}
 	return s.Locks.Lock(ids...)
-}
-
-func writeSSE(w http.ResponseWriter, flusher http.Flusher, event agent.StreamEvent) {
-	writeStreamFrame(w, flusher, event.Type, event)
-}
-
-func writeStreamFrame(w http.ResponseWriter, flusher http.Flusher, kind string, event any) {
-	data, err := json.Marshal(event)
-	if err != nil {
-		return
-	}
-	_, _ = fmt.Fprintf(w, "event: %s\n", kind)
-	_, _ = fmt.Fprintf(w, "data: %s\n\n", data)
-	flusher.Flush()
 }
 
 type messageRequest struct {

@@ -53,8 +53,7 @@ func (m *Manager) cancel(ctx context.Context, ref, origin string, replacing <-ch
 		SessionID: job.ID, Type: "acp", ACP: event,
 	})
 	m.log.Info("acp cancel requested", "session", job.ID, "agent", job.ACPAgent, "running", running)
-	// A local agent's turn, or a turn waiting to retry a failed prompt, stops
-	// through its own cancel; no prompt of it is with the agent.
+	// A turn waiting to retry stops locally. The agent has no active prompt.
 	if cancel := job.turnCancel(); cancel != nil {
 		cancel()
 	} else if peer := m.peer(job.ID); peer != nil {

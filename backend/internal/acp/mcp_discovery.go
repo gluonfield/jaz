@@ -30,9 +30,6 @@ func (m *Manager) SetDeferredMCPTools(ctx context.Context, ref string, deferred 
 		return fmt.Errorf("session %s is not acp-backed", session.ID)
 	}
 	agent := session.RuntimeRef.Agent
-	if m.configuredLocal(agent) {
-		return fmt.Errorf("agent %q does not use an external MCP client", agent)
-	}
 	if deferred {
 		return fmt.Errorf("agent %q requires native MCP tool names for permission checks", agent)
 	}

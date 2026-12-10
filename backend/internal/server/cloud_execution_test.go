@@ -5,13 +5,15 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/gluonfield/acp-transport/jsonrpc"
+	"github.com/gluonfield/acp-transport/stdio"
 	"github.com/gluonfield/jaz/backend/internal/acp"
-	"github.com/gluonfield/jaz/backend/internal/agent"
 	"github.com/gluonfield/jaz/backend/internal/cloudsync"
 	"github.com/gluonfield/jaz/backend/internal/httpapi/modelcapabilities"
 	"github.com/gluonfield/jaz/backend/internal/modelcatalog"
@@ -24,25 +26,63 @@ import (
 	"github.com/gluonfield/jaz/protocol"
 )
 
-type cloudFixtureAgent struct {
-	canceled chan struct{}
-}
-
-func (f cloudFixtureAgent) Run(ctx context.Context, req acp.LocalAgentRequest) <-chan agent.StreamEvent {
-	events := make(chan agent.StreamEvent, 3)
-	events <- agent.StreamEvent{Type: agent.StreamReasoning, Reasoning: "Fixture reasoning"}
-	events <- agent.StreamEvent{Type: agent.StreamDelta, Delta: "Answer to " + req.Message}
-	if req.Message == "fence" {
-		go func() {
-			<-ctx.Done()
-			close(f.canceled)
-			close(events)
-		}()
-	} else {
-		events <- agent.StreamEvent{Type: agent.StreamDone}
-		close(events)
+func TestCloudExecutionACPProcess(t *testing.T) {
+	canceledPath := os.Getenv("JAZ_TEST_CLOUD_EXECUTION_CANCEL")
+	if canceledPath == "" {
+		return
 	}
-	return events
+	canceled := make(chan struct{}, 1)
+	var peer *jsonrpc.Peer
+	peer = jsonrpc.NewPeer(stdio.New(os.Stdin, os.Stdout), jsonrpc.HandlerFunc(func(ctx context.Context, req jsonrpc.Request) (json.RawMessage, *jsonrpc.Error) {
+		switch req.Method {
+		case "initialize":
+			return json.RawMessage(`{"protocolVersion":1,"agentCapabilities":{"loadSession":true}}`), nil
+		case "session/new":
+			return json.RawMessage(`{"sessionId":"fixture-session"}`), nil
+		case "session/load":
+			return json.RawMessage(`{}`), nil
+		case "session/cancel":
+			canceled <- struct{}{}
+			return nil, nil
+		case "session/prompt":
+			var input struct {
+				SessionID string `json:"sessionId"`
+				Prompt    []struct {
+					Text string `json:"text"`
+				} `json:"prompt"`
+			}
+			if err := json.Unmarshal(req.Params, &input); err != nil || len(input.Prompt) == 0 {
+				return nil, jsonrpc.InvalidParams("prompt text is required", nil)
+			}
+			message := input.Prompt[len(input.Prompt)-1].Text
+			for _, chunk := range []struct{ kind, text string }{
+				{"agent_thought_chunk", "Fixture reasoning"},
+				{"agent_message_chunk", "Answer to " + message},
+			} {
+				if err := peer.Notify(ctx, "session/update", map[string]any{
+					"sessionId": input.SessionID,
+					"update":    map[string]any{"sessionUpdate": chunk.kind, "content": map[string]string{"type": "text", "text": chunk.text}},
+				}); err != nil {
+					return nil, jsonrpc.InternalError(err.Error(), nil)
+				}
+			}
+			if message == "fence" {
+				select {
+				case <-canceled:
+				case <-ctx.Done():
+					return nil, jsonrpc.InternalError(ctx.Err().Error(), nil)
+				}
+				if err := os.WriteFile(canceledPath, nil, 0o600); err != nil {
+					return nil, jsonrpc.InternalError(err.Error(), nil)
+				}
+				return json.RawMessage(`{"stopReason":"cancelled"}`), nil
+			}
+			return json.RawMessage(`{"stopReason":"end_turn"}`), nil
+		default:
+			return nil, jsonrpc.MethodNotFound(req.Method)
+		}
+	}))
+	_ = peer.Serve(t.Context())
 }
 
 func TestCloudDesktopExecutionUsesCanonicalThreadAndTurn(t *testing.T) {
@@ -158,13 +198,17 @@ func TestCloudDesktopExecutionUsesCanonicalThreadAndTurn(t *testing.T) {
 	}
 	root := t.TempDir()
 	catalog := modelcatalog.NewService(nil)
+	canceledPath := filepath.Join(root, "agent-canceled")
 	manager := acp.NewManager(store, acp.Config{
 		Root: root, Workspace: filepath.Join(root, "workspace"),
-		Agents: map[string]acp.AgentConfig{"fixture": {Local: true}}, ModelCatalog: catalog,
+		Agents: map[string]acp.AgentConfig{"fixture": {
+			Command: os.Args[0],
+			Args:    []string{"-test.run=^TestCloudExecutionACPProcess$"},
+			Env:     map[string]string{"JAZ_TEST_CLOUD_EXECUTION_CANCEL": canceledPath},
+		}},
+		ModelCatalog: catalog,
 	}, nil)
 	defer manager.Close()
-	fixture := cloudFixtureAgent{canceled: make(chan struct{})}
-	manager.RegisterLocalAgent("fixture", fixture)
 	bus := sessionevents.New()
 	manager.Events = bus
 	cloud := cloudsync.New(store, nil)
@@ -320,17 +364,15 @@ func TestCloudDesktopExecutionUsesCanonicalThreadAndTurn(t *testing.T) {
 	}
 	close(releaseFence)
 	select {
-	case <-fixture.canceled:
-	case <-time.After(5 * time.Second):
-		t.Fatal("turn_fenced did not cancel the native run")
-	}
-	select {
 	case complete := <-reply:
 		if complete.Status != "completed" || complete.AssistantText != "Answer to edited" {
 			t.Fatalf("queued completion = %+v", complete)
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("queued native turn did not complete in Cloud")
+	}
+	if _, err := os.Stat(canceledPath); err != nil {
+		t.Fatalf("turn_fenced did not cancel the native run: %v", err)
 	}
 	if response := request(http.MethodPost, nativePath+"/turns", followup, http.StatusOK); !strings.Contains(response, `"queued":false`) {
 		t.Fatalf("completed follow-up replay = %s", response)

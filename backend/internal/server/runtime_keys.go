@@ -3,7 +3,6 @@ package server
 import (
 	"fmt"
 	"net/http"
-	"os"
 	"strings"
 
 	"github.com/gluonfield/jaz/backend/internal/acp"
@@ -21,17 +20,9 @@ func (s *Server) modelProviders() map[string]provider.ModelProviderConfig {
 	return s.Providers.Providers()
 }
 
-// reloadProviders rebuilds the live provider registry (so ACP spawns and settings
-// reads see DB changes) and the model-provider runtime clients (so key changes
-// apply). Call after any provider create/update/delete or key change.
 func (s *Server) reloadProviders() error {
 	if s.Providers != nil {
-		if err := s.Providers.Reload(); err != nil {
-			return err
-		}
-	}
-	if s.ModelProviderRuntime != nil {
-		return s.ModelProviderRuntime.Reload()
+		return s.Providers.Reload()
 	}
 	return nil
 }
@@ -116,8 +107,6 @@ func (s *Server) saveRuntimeKeyUpdates(updates map[string]string) error {
 	if err := runtimeenv.Save(s.runtimeKeyEnvPath(), updates); err != nil {
 		return err
 	}
-	// Reload both the model-provider runtime and the registry so a key set here
-	// reaches model-provider turns and the next opencode spawn without a restart.
 	return s.reloadProviders()
 }
 
@@ -125,41 +114,7 @@ func (s *Server) providerKeySetupAllowed(r *http.Request) bool {
 	return strings.TrimSpace(s.AuthKey) != "" || httpapi.LoopbackRequest(r)
 }
 
-func (s *Server) providerKeyConfigured(id string) bool {
-	if s.ModelProviderRuntime != nil {
-		return s.ModelProviderRuntime.APIKeyConfigured(id)
-	}
-	meta, ok := provider.RunnableModelProviderByID(id)
-	if !ok || strings.TrimSpace(meta.APIKeyEnv) == "" {
-		return false
-	}
-	if strings.TrimSpace(os.Getenv(meta.APIKeyEnv)) != "" {
-		return true
-	}
-	_, ok = runtimeenv.Lookup(s.runtimeKeyEnvPath(), meta.APIKeyEnv)
-	return ok
-}
-
-func (s *Server) validateModelProviderRunnable(id string) error {
-	if s.ModelProviderRuntime == nil {
-		return nil
-	}
-	meta, ok := provider.RunnableModelProviderByID(id)
-	if !ok {
-		return fmt.Errorf("unknown model provider %q", id)
-	}
-	if strings.TrimSpace(meta.APIKeyEnv) == "" || s.providerKeyConfigured(id) {
-		return nil
-	}
-	return fmt.Errorf("model provider %q cannot run without %s; add the key in Settings > Agents", id, meta.APIKeyEnv)
-}
-
 func (s *Server) runtimeKeyEnvPath() string {
-	if s.ModelProviderRuntime != nil {
-		if path := strings.TrimSpace(s.ModelProviderRuntime.APIKeyEnvPath()); path != "" {
-			return path
-		}
-	}
 	return runtimeenv.Path(s.runtimeRoot())
 }
 

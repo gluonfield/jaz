@@ -183,15 +183,6 @@ func TestAMessageAfterTheWorkFinishedOwesTheParentTheAgentsReport(t *testing.T) 
 func TestWorkThatFinishesDuringAnotherTurnIsOwedByThatTurn(t *testing.T) {
 	store, root := newTestStore(t)
 	jaz := startJaz(t, testContext(t), store, root, workState())
-	// A parent that Jaz's own agent runs hears through Done after each turn
-	// that owes it: the one that started the work and the one that reports it.
-	var mu sync.Mutex
-	var done []acp.Job
-	jaz.manager.Done = func(_ context.Context, job acp.Job) {
-		mu.Lock()
-		defer mu.Unlock()
-		done = append(done, job)
-	}
 	parent, thread := startBackgroundWork(t, jaz, "start background work suite")
 	// The user's turn runs when the work finishes; Claude Code reports the
 	// work in that turn.
@@ -201,16 +192,6 @@ func TestWorkThatFinishesDuringAnotherTurnIsOwedByThatTurn(t *testing.T) {
 	jaz.release()
 	if result := jaz.twoResults(parent, thread)[1]; !strings.Contains(result, "suite finished: all green.") {
 		t.Fatalf("result = %q; want the turn that reported the work", result)
-	}
-	owed := func() []acp.Job {
-		mu.Lock()
-		defer mu.Unlock()
-		return slices.DeleteFunc(slices.Clone(done), func(job acp.Job) bool { return job.ID != thread })
-	}
-	jaz.eventually("Done for both turns", func() bool { return len(owed()) >= 2 })
-	jaz.idle(thread)
-	if turns := owed(); len(turns) != 2 || !strings.Contains(turns[1].Result, "suite finished: all green.") {
-		t.Fatalf("Done = %+v; want the starting turn and then the turn that reported the work", turns)
 	}
 }
 

@@ -172,10 +172,6 @@ func (m *Manager) sendOnce(ctx context.Context, req SendRequest, opts sendOption
 	if err != nil {
 		return Job{}, err
 	}
-	local := m.localAgent(job.ACPAgent)
-	if m.configuredLocal(job.ACPAgent) && local == nil {
-		return Job{}, fmt.Errorf("local acp agent %q is not registered", job.ACPAgent)
-	}
 	job.sendMu.Lock()
 	if err := job.sendConflict(opts.claimed); err != nil {
 		job.sendMu.Unlock()
@@ -187,16 +183,14 @@ func (m *Manager) sendOnce(ctx context.Context, req SendRequest, opts sendOption
 			return Job{}, err
 		}
 	}
-	if local == nil {
-		job, err = m.acquireSessionProcess(ctx, job)
-		if err != nil {
-			return Job{}, err
-		}
-		defer job.release()
+	job, err = m.acquireSessionProcess(ctx, job)
+	if err != nil {
+		return Job{}, err
 	}
+	defer job.release()
 	job.sendMu.Lock()
 	defer job.sendMu.Unlock()
-	if local == nil && m.sessionPeer(job) == nil {
+	if m.sessionPeer(job) == nil {
 		return Job{}, retryTurnSession(job.ID)
 	}
 	if opts.requireCompactSupport && !m.supportsSessionCommand(job, "compact") {
@@ -267,24 +261,17 @@ func (m *Manager) sendOnce(ctx context.Context, req SendRequest, opts sendOption
 			return Job{}, err
 		}
 	}
-	var prompt acpschema.PromptRequest
+	prompt, err := m.journalPrompt(job, pending)
+	if err != nil {
+		return Job{}, err
+	}
 	var steers []acpschema.PromptRequest
-	if local != nil {
-		if pending.Input == nil || len(opts.frozenSteers) > 0 {
-			return Job{}, fmt.Errorf("cannot replay native prompt data in a local agent")
-		}
-	} else {
-		prompt, err = m.journalPrompt(job, pending)
+	for i := range opts.frozenSteers {
+		request, err := m.journalPrompt(job, &opts.frozenSteers[i])
 		if err != nil {
 			return Job{}, err
 		}
-		for i := range opts.frozenSteers {
-			request, err := m.journalPrompt(job, &opts.frozenSteers[i])
-			if err != nil {
-				return Job{}, err
-			}
-			steers = append(steers, request)
-		}
+		steers = append(steers, request)
 	}
 	output := opts.output
 	if opts.transcript == sendTranscriptUserMessage && req.FromUser {
@@ -311,8 +298,6 @@ func (m *Manager) sendOnce(ctx context.Context, req SendRequest, opts sendOption
 	m.publishSessionChanged(job.ID)
 	if err := m.publishACP(job.eventView()); err != nil {
 		go m.failPromptCall(done, job, fmt.Errorf("persist initial session events: %w", err))
-	} else if local != nil {
-		go m.runLocalPrompt(context.WithoutCancel(ctx), job, local, pending.Input.Text, req.Attachments)
 	} else {
 		if job.steerMethod == steerPromptQueueing {
 			m.startJournaledSteers(job, done, steers)
@@ -389,13 +374,6 @@ func (m *Manager) Steer(ctx context.Context, req SteerRequest) (Job, error) {
 	}
 	if asking && req.transcript == sendTranscriptHidden {
 		return Job{}, errQuestionPending
-	}
-	local := m.localAgent(job.ACPAgent)
-	if m.configuredLocal(job.ACPAgent) && local == nil {
-		return Job{}, fmt.Errorf("local acp agent %q is not registered", job.ACPAgent)
-	}
-	if local != nil {
-		return Job{}, ErrSteeringUnsupported
 	}
 	if err := job.waitFirstPromptSent(ctx); err != nil {
 		return Job{}, err

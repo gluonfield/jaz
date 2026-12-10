@@ -89,9 +89,9 @@ func DeclareMCPServers(cfg Config, store *sqlitestore.Store) error {
 	return mcpconfig.Declare(store, cfg.MCPServers)
 }
 
-func NewMCPManager(installed *plugins.Store, store *sqlitestore.Store, catalog *connections.Catalog, registry *tools.Registry, jaz *jaztools.Service, events *sessionevents.Bus, broker oauthbroker.Broker, cloud *cloudsync.Service, logger *log.Logger) *mcpruntime.Manager {
+func NewMCPManager(installed *plugins.Store, store *sqlitestore.Store, catalog *connections.Catalog, jaz *jaztools.Service, events *sessionevents.Bus, broker oauthbroker.Broker, cloud *cloudsync.Service, logger *log.Logger) *mcpruntime.Manager {
 	reader := connectionMCPServerReader{store: store, catalog: catalog, plugins: installed, enabled: installed.IsEnabled, workspace: cloud.ActiveWorkspaceID}
-	return mcpruntime.NewManager(reader, store, registry, logger,
+	return mcpruntime.NewManager(reader, store, tools.NewRegistry(), logger,
 		mcpruntime.WithBuiltinServerProvider(jaztools.ServerConfig(jaz.URL()), jaz.Server),
 		mcpruntime.WithSessionEvents(store, events),
 		mcpruntime.WithOAuthBroker(broker))

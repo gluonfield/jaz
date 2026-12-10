@@ -84,7 +84,6 @@ type Manager struct {
 	agents       AgentConfigSource
 	store        Store
 	log          *log.Logger
-	Done         func(context.Context, Job)
 	TurnFinished func(context.Context, Job)
 	// TurnEnding delivers final output before publishing a successful turn's end.
 	TurnEnding func(Job)
@@ -105,7 +104,6 @@ type Manager struct {
 	jobsBySlug        map[string]*jobState
 	jobsByACP         map[string]*jobState
 	processes         map[string]*agentProcess
-	localAgents       map[string]LocalAgentRunner
 	turnReaders       map[string]int
 	pendingDiscard    map[string]*jobState
 
@@ -156,7 +154,7 @@ type SpawnRequest struct {
 	// StoredModel marks Model as saved earlier, as a bot's, a routine's or a
 	// Settings worker's is, rather than named by this request.
 	StoredModel bool
-	// ModelProvider selects the provider for in-process agents such as Jaz.
+	// ModelProvider selects the model provider for agents that support a choice.
 	ModelProvider string
 	// ReasoningEffort overrides the agent's configured reasoning effort for this
 	// session (empty keeps the agent default).
@@ -261,7 +259,6 @@ func NewManager(store Store, cfg Config, logger *log.Logger) *Manager {
 		jobsBySlug:        make(map[string]*jobState),
 		jobsByACP:         make(map[string]*jobState),
 		processes:         make(map[string]*agentProcess),
-		localAgents:       make(map[string]LocalAgentRunner),
 		turnReaders:       make(map[string]int),
 		pendingDiscard:    make(map[string]*jobState),
 		pendingPermission: make(map[string]*pendingPermission),
@@ -681,9 +678,6 @@ func (m *Manager) startSession(ctx context.Context, created createdSession, stat
 	ctx = sessioncontext.WithSourceType(ctx, session.SourceType)
 	ctx = sessioncontext.WithWorkspaceID(ctx, session.WorkspaceID)
 	ctx = sessioncontext.WithSpaceID(ctx, m.projectOf(session))
-	if cfg.Local {
-		return m.spawnLocalSession(session, req.ACPAgent, absCwd, req.TurnContextExtensions, state)
-	}
 	auth, err := m.cloudLaunchAuth(ctx, cfg.cloudCredentialProfileID, 0)
 	if err != nil {
 		return nil, err

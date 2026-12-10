@@ -121,16 +121,6 @@ func TestCodexPlanRequestedTextPrecedesClarifyingQuestion(t *testing.T) {
 	assertNoEvent(t, f.events)
 }
 
-func TestLocalPlanRequestedTextStreamsLive(t *testing.T) {
-	f := newPlanTurnFixture(t, AgentJaz)
-
-	f.manager.applyLocalMessage(f.job, "Here is what I found before proposing the plan.")
-	event := receiveEvent(t, f.events)
-	if event.Type != "acp_message" || event.Content != "Here is what I found before proposing the plan." {
-		t.Fatalf("message event = %#v", event)
-	}
-}
-
 func TestPlanRequestedUntypedDocumentDoesNotBecomeProposedPlan(t *testing.T) {
 	f := newPlanTurnFixture(t, AgentCodex)
 

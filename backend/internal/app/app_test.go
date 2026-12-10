@@ -10,79 +10,14 @@ import (
 
 	"github.com/gluonfield/jaz/backend/internal/acp"
 	"github.com/gluonfield/jaz/backend/internal/acpadapter"
-	"github.com/gluonfield/jaz/backend/internal/canvas"
 	telegramconnector "github.com/gluonfield/jaz/backend/internal/connectors/telegram"
 	"github.com/gluonfield/jaz/backend/internal/managedtool"
-	mcpruntime "github.com/gluonfield/jaz/backend/internal/mcp"
-	"github.com/gluonfield/jaz/backend/internal/provider"
-	openaiprovider "github.com/gluonfield/jaz/backend/internal/provider/openai"
 	"github.com/gluonfield/jaz/backend/internal/runtimeenv"
 	"github.com/gluonfield/jaz/backend/internal/runtimefiles"
-	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	agentsettings "github.com/gluonfield/jaz/backend/internal/settings"
 	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
-	"github.com/gluonfield/jaz/backend/internal/tools"
-	applypatch "github.com/gluonfield/jaz/backend/internal/tools/applypatch"
-	exectool "github.com/gluonfield/jaz/backend/internal/tools/exec"
-	"github.com/gluonfield/jaz/backend/internal/visualize"
 	"github.com/gluonfield/jazmem/pkg/jazmem"
 )
-
-type appTestTool string
-
-func (t appTestTool) Definition() tools.Definition {
-	return tools.Function(string(t), "test tool", false, tools.ObjectSchema(nil, nil))
-}
-
-func (t appTestTool) Execute(ctx context.Context, inputs map[string]any) (tools.Result, error) {
-	return tools.Result{Content: "{}"}, nil
-}
-
-func TestNewToolRegistryAllowsApplyPatchAbsolutePaths(t *testing.T) {
-	store, err := sqlitestore.New(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
-
-	registry := NewToolRegistry(
-		exectool.NewCommandManager(),
-		Workspace(t.TempDir()),
-		acp.NewManager(store, acp.Config{}, nil),
-		store,
-		sessionevents.New(),
-		nil,
-		visualize.NewService(store, store, sessionevents.New(), canvas.NewService(runtimefiles.New(store.RootDir()))),
-	)
-	tool, ok := registry.Get("apply_patch")
-	if !ok {
-		t.Fatal("apply_patch tool not registered")
-	}
-	patchTool, ok := tool.(*applypatch.Tool)
-	if !ok {
-		t.Fatalf("apply_patch tool = %T, want *applypatch.Tool", tool)
-	}
-	if patchTool.PathScope != applypatch.AbsolutePaths {
-		t.Fatal("apply_patch should allow absolute paths")
-	}
-}
-
-func TestNewAgentDefersMCPToolsByRegistryGroup(t *testing.T) {
-	registry := tools.NewRegistry(appTestTool("mcp_named_direct"))
-	registry.SetGroup(mcpruntime.RegistryGroup, []tools.Tool{appTestTool("remote")})
-
-	a := NewAgent(Config{}, nil, registry)
-	if a.DeferTools("mcp_named_direct") {
-		t.Fatal("direct tool with mcp_ prefix should not be deferred")
-	}
-	if !a.DeferTools("remote") {
-		t.Fatal("tool in MCP registry group should be deferred")
-	}
-	registry.RemoveGroup(mcpruntime.RegistryGroup)
-	if !a.DeferTools("remote") {
-		t.Fatal("a disconnected tool cannot become eager while a request holds its definition")
-	}
-}
 
 func TestACPAgentConfigSourceUsesBundledNativeLogin(t *testing.T) {
 	root := t.TempDir()
@@ -221,37 +156,6 @@ func TestNewMemoryRespectsExplicitMemoryConfig(t *testing.T) {
 	}
 	if memory.DBPath() != dbPath {
 		t.Fatalf("memory db = %q, want %q", memory.DBPath(), dbPath)
-	}
-}
-
-func TestReloadableProviderReadsRuntimeEnv(t *testing.T) {
-	t.Setenv("OPENROUTER_API_KEY", "")
-	t.Setenv("OPENAI_API_KEY", "")
-	root := t.TempDir()
-
-	loaded, err := NewProvider(Config{Root: root})
-	if err != nil {
-		t.Fatal(err)
-	}
-	reloadable := loaded.(*ReloadableProvider)
-	router := reloadable.currentProvider().(*provider.Router)
-	if _, ok := router.Provider[provider.ProviderOpenRouter].(provider.UnavailableProvider); !ok {
-		t.Fatalf("openrouter should start unavailable: %#v", router.Provider[provider.ProviderOpenRouter])
-	}
-
-	if err := runtimeenv.Save(runtimeenv.Path(root), map[string]string{"OPENROUTER_API_KEY": "runtime-key"}); err != nil {
-		t.Fatal(err)
-	}
-	if err := reloadable.Reload(); err != nil {
-		t.Fatal(err)
-	}
-	router = reloadable.currentProvider().(*provider.Router)
-	openRouter, ok := router.Provider[provider.ProviderOpenRouter].(*openaiprovider.Provider)
-	if !ok {
-		t.Fatalf("openrouter provider = %T", router.Provider[provider.ProviderOpenRouter])
-	}
-	if openRouter.APIKey != "runtime-key" {
-		t.Fatalf("openrouter key = %q", openRouter.APIKey)
 	}
 }
 

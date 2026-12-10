@@ -141,9 +141,6 @@ func (s *Server) settingsModelProviders() []settingsModelProvider {
 }
 
 func (s *Server) modelProviderKeyConfigured(id string, cfg provider.ModelProviderConfig, meta provider.ModelProvider) bool {
-	if s.providerKeyConfigured(id) {
-		return true
-	}
 	if strings.TrimSpace(cfg.APIKey) != "" {
 		return true
 	}
@@ -154,8 +151,16 @@ func (s *Server) modelProviderKeyConfigured(id string, cfg provider.ModelProvide
 	if strings.TrimSpace(os.Getenv(keyEnv)) != "" {
 		return true
 	}
-	_, ok := runtimeenv.Lookup(s.runtimeKeyEnvPath(), keyEnv)
-	return ok
+	envPath := s.runtimeKeyEnvPath()
+	if _, ok := runtimeenv.Lookup(envPath, keyEnv); ok {
+		return true
+	}
+	builtin, _ := provider.RunnableModelProviderByID(id)
+	if builtin.APIKeyEnv != "" && builtin.APIKeyEnv != keyEnv {
+		_, ok := runtimeenv.Lookup(envPath, builtin.APIKeyEnv)
+		return ok
+	}
+	return false
 }
 
 func (s *Server) modelProviderConfigured(id string) bool {

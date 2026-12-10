@@ -15,7 +15,6 @@ import (
 	"github.com/charmbracelet/log"
 	"github.com/gluonfield/jaz/backend/internal/acp"
 	"github.com/gluonfield/jaz/backend/internal/acpadapter"
-	"github.com/gluonfield/jaz/backend/internal/agent"
 	"github.com/gluonfield/jaz/backend/internal/app"
 	appscore "github.com/gluonfield/jaz/backend/internal/apps"
 	"github.com/gluonfield/jaz/backend/internal/boards"
@@ -55,7 +54,6 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/swarm"
 	"github.com/gluonfield/jaz/backend/internal/terminal"
 	"github.com/gluonfield/jaz/backend/internal/threads"
-	exectool "github.com/gluonfield/jaz/backend/internal/tools/exec"
 	"github.com/gluonfield/jaz/backend/internal/visualize"
 	"github.com/gluonfield/jaz/backend/internal/voice"
 	"github.com/gluonfield/jazmem/pkg/jazmem"
@@ -123,7 +121,6 @@ func serveOptions(args []string) []fx.Option {
 			jaztools.New,
 			terminal.New,
 			app.NewACPMCPServers,
-			exectool.NewCommandManager,
 			app.NewInstructionsStore,
 			app.NewPromptBuilder,
 			app.NewACPAgentConfigSource,
@@ -140,7 +137,6 @@ func serveOptions(args []string) []fx.Option {
 			swarmapi.NewHandler,
 			app.NewBoardService,
 			app.NewBoardSessionPublisher,
-			app.NewToolRegistry,
 			computercontrol.NewDesktopBackend,
 			app.NewComputerSettingsHandler,
 			fx.Annotate(browsercontrol.NewConfiguredBackend, fx.From(new(*sqlitestore.Store))),
@@ -148,9 +144,7 @@ func serveOptions(args []string) []fx.Option {
 			app.NewMCPManager,
 			app.NewProviderSource,
 			app.NewModelCatalog,
-			app.NewProvider,
 			app.NewVoice,
-			app.NewAgent,
 		),
 		app.HTTPModule(),
 		fx.Invoke(
@@ -257,7 +251,6 @@ func conciseError(err error) error {
 
 func startServer(
 	lc fx.Lifecycle,
-	a *agent.Agent,
 	layout runtimefiles.Layout,
 	store *sqlitestore.Store,
 	cloud *cloudsync.Service,
@@ -276,7 +269,6 @@ func startServer(
 	workspace app.Workspace,
 	stt voice.STT,
 	tts voice.TTS,
-	modelProviderRuntime provider.Provider,
 	providerSource provider.Source,
 	modelCatalog *modelcatalog.Service,
 	logger *log.Logger,
@@ -303,7 +295,6 @@ func startServer(
 ) error {
 	authKey := string(runtimeAuthKey)
 	handler := &server.Server{
-		Agent:                 a,
 		Store:                 store,
 		Cloud:                 cloud,
 		Projects:              localProjects,
@@ -320,7 +311,6 @@ func startServer(
 		Threads:               threadService,
 		STT:                   stt,
 		TTS:                   tts,
-		ModelProviderRuntime:  reloadableProvider(modelProviderRuntime),
 		ModelCatalog:          modelCatalog,
 		Providers:             providerSource,
 		AgentCatalog:          catalog,
@@ -338,7 +328,7 @@ func startServer(
 		MemorySourceQueue:     memorySourceQueue.Queue,
 		Terminal:              terminals,
 	}
-	app.ConnectACPCompletion(manager, a, store, locks, events, prompts, logger)
+	manager.Events = events
 	lc.Append(fx.Hook{
 		OnStop: func(context.Context) error {
 			terminals.Close()
@@ -527,11 +517,6 @@ func startServer(
 	})
 	app.StartSwarm(lc, swarmService, handler.NotifyQueuedThread)
 	return nil
-}
-
-func reloadableProvider(p provider.Provider) provider.ReloadableProvider {
-	control, _ := p.(provider.ReloadableProvider)
-	return control
 }
 
 func stopHTTPServer(ctx context.Context, srv *http.Server) error {

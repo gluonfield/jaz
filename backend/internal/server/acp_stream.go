@@ -2,23 +2,44 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/gluonfield/jaz/backend/internal/acp"
-	"github.com/gluonfield/jaz/backend/internal/agent"
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 )
+
+type chatStreamEvent struct {
+	Type              string    `json:"type"`
+	Delta             string    `json:"delta,omitempty"`
+	Reasoning         string    `json:"reasoning,omitempty"`
+	ToolName          string    `json:"tool_name,omitempty"`
+	Error             string    `json:"error,omitempty"`
+	At                time.Time `json:"at"`
+	TranscriptOmitted bool      `json:"transcript_omitted,omitempty"`
+}
+
+func writeChatStreamEvent(w http.ResponseWriter, flusher http.Flusher, event chatStreamEvent) {
+	data, err := json.Marshal(event)
+	if err != nil {
+		return
+	}
+	_, _ = fmt.Fprintf(w, "event: %s\n", event.Type)
+	_, _ = fmt.Fprintf(w, "data: %s\n\n", data)
+	flusher.Flush()
+}
 
 var errACPTurnRunning = errors.New("session is already running")
 
 func (s *Server) streamACPSession(w http.ResponseWriter, flusher http.Flusher, clientCtx context.Context, session storage.Session, input acp.SendRequest) {
 	if s.ACP == nil {
-		writeSSE(w, flusher, agent.StreamEvent{Type: agent.StreamError, Error: "acp manager is not configured"})
-		writeSSE(w, flusher, agent.StreamEvent{Type: agent.StreamDone})
+		writeChatStreamEvent(w, flusher, chatStreamEvent{Type: "error", Error: "acp manager is not configured"})
+		writeChatStreamEvent(w, flusher, chatStreamEvent{Type: "done"})
 		return
 	}
 
@@ -31,8 +52,8 @@ func (s *Server) streamACPSession(w http.ResponseWriter, flusher http.Flusher, c
 		err = s.ensureManagedWorktree(clientCtx, session)
 	}
 	if err != nil {
-		writeSSE(w, flusher, agent.StreamEvent{Type: agent.StreamError, Error: err.Error()})
-		writeSSE(w, flusher, agent.StreamEvent{Type: agent.StreamDone})
+		writeChatStreamEvent(w, flusher, chatStreamEvent{Type: "error", Error: err.Error()})
+		writeChatStreamEvent(w, flusher, chatStreamEvent{Type: "done"})
 		return
 	}
 	ctx, stop := context.WithCancel(clientCtx)
@@ -57,17 +78,14 @@ func (s *Server) streamACPSession(w http.ResponseWriter, flusher http.Flusher, c
 		if compact {
 			s.setSessionError(session, sendErr.Error())
 		}
-		writeSSE(w, flusher, agent.StreamEvent{Type: agent.StreamError, Error: sendErr.Error()})
-		writeSSE(w, flusher, agent.StreamEvent{Type: agent.StreamDone})
+		writeChatStreamEvent(w, flusher, chatStreamEvent{Type: "error", Error: sendErr.Error()})
+		writeChatStreamEvent(w, flusher, chatStreamEvent{Type: "done"})
 		return
 	}
 	s.publishMessagesChanged(session.ID)
-	writeStreamFrame(w, flusher, agent.StreamAccepted, struct {
-		agent.StreamEvent
-		TranscriptOmitted bool `json:"transcript_omitted,omitempty"`
-	}{agent.StreamEvent{Type: agent.StreamAccepted}, compact})
+	writeChatStreamEvent(w, flusher, chatStreamEvent{Type: "accepted", TranscriptOmitted: compact})
 	if followUp {
-		writeSSE(w, flusher, agent.StreamEvent{Type: agent.StreamDone})
+		writeChatStreamEvent(w, flusher, chatStreamEvent{Type: "done"})
 		return
 	}
 
@@ -79,12 +97,12 @@ func (s *Server) streamACPSession(w http.ResponseWriter, flusher http.Flusher, c
 	for {
 		emitACPStream(w, flusher, stream, &emittedAssistant, &emittedThought, seenTools)
 		if stream.State == acp.StateFailed {
-			writeSSE(w, flusher, agent.StreamEvent{Type: agent.StreamError, Error: stream.Error})
-			writeSSE(w, flusher, agent.StreamEvent{Type: agent.StreamDone})
+			writeChatStreamEvent(w, flusher, chatStreamEvent{Type: "error", Error: stream.Error})
+			writeChatStreamEvent(w, flusher, chatStreamEvent{Type: "done"})
 			return
 		}
 		if isACPTerminal(stream.State) {
-			writeSSE(w, flusher, agent.StreamEvent{Type: agent.StreamDone})
+			writeChatStreamEvent(w, flusher, chatStreamEvent{Type: "done"})
 			return
 		}
 		select {
@@ -95,8 +113,8 @@ func (s *Server) streamACPSession(w http.ResponseWriter, flusher http.Flusher, c
 		stream, err = s.ACP.StreamStatus(session.ID)
 		if err != nil {
 			s.setSessionError(session, err.Error())
-			writeSSE(w, flusher, agent.StreamEvent{Type: agent.StreamError, Error: err.Error()})
-			writeSSE(w, flusher, agent.StreamEvent{Type: agent.StreamDone})
+			writeChatStreamEvent(w, flusher, chatStreamEvent{Type: "error", Error: err.Error()})
+			writeChatStreamEvent(w, flusher, chatStreamEvent{Type: "done"})
 			return
 		}
 	}
@@ -157,20 +175,20 @@ func emitACPStream(w http.ResponseWriter, flusher http.Flusher, stream acp.Strea
 			continue
 		}
 		seenTools[key] = struct{}{}
-		writeSSE(w, flusher, agent.StreamEvent{
-			Type:     agent.StreamToolCall,
+		writeChatStreamEvent(w, flusher, chatStreamEvent{
+			Type:     "tool_call",
 			ToolName: firstNonEmpty(call.Title, call.ID),
 		})
 	}
 	if *emittedAssistant < len(stream.Assistant) {
 		delta := stream.Assistant[*emittedAssistant:]
 		*emittedAssistant = len(stream.Assistant)
-		writeSSE(w, flusher, agent.StreamEvent{Type: agent.StreamDelta, Delta: delta})
+		writeChatStreamEvent(w, flusher, chatStreamEvent{Type: "delta", Delta: delta})
 	}
 	if *emittedThought < len(stream.Thought) {
 		delta := stream.Thought[*emittedThought:]
 		*emittedThought = len(stream.Thought)
-		writeSSE(w, flusher, agent.StreamEvent{Type: agent.StreamReasoning, Reasoning: delta})
+		writeChatStreamEvent(w, flusher, chatStreamEvent{Type: "reasoning", Reasoning: delta})
 	}
 }
 

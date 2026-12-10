@@ -9,10 +9,10 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/gluonfield/jaz/backend/internal/appbundle"
 	"github.com/gluonfield/jaz/backend/internal/mcpsession"
 	"github.com/gluonfield/jaz/backend/internal/pathsafe"
 	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/protocol/appbundle"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 

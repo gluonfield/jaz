@@ -261,9 +261,6 @@ func (m *Manager) finishTurn(done chan struct{}, job *jobState) {
 	turn.closeFirstPromptSent()
 	job.finishing = done
 	job.turn = nil
-	completion := turn.completion
-	planRequested := turn.planRequested
-	parentVisible := job.ParentVisible
 	job.mu.Unlock()
 	origin := "unknown"
 	if current := job.Snapshot(); current.State == StateIdle && current.StopReason == StopReasonEndTurn {
@@ -287,9 +284,6 @@ func (m *Manager) finishTurn(done chan struct{}, job *jobState) {
 		close(done)
 	}
 	job.mu.Unlock()
-	if completion.propagates() && parentVisible && !planRequested && snapshot.StopReason != StopReasonServerShutdown && snapshot.StopReason != StopReasonParked && m.Done != nil {
-		go m.Done(context.Background(), snapshot)
-	}
 	if m.jobByID(job.ID) == job {
 		m.discardTurnResultWhenReleased(job)
 		m.replayDeferred(job)

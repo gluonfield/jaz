@@ -75,7 +75,4 @@ func (m *Manager) startClaimed(created createdSession, first storage.QueuedMessa
 	if m.TurnFinished != nil {
 		m.TurnFinished(context.Background(), failed)
 	}
-	if first.SentByAgent() && !first.PlanRequested && m.Done != nil {
-		go m.Done(context.Background(), failed)
-	}
 }

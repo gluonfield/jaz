@@ -117,14 +117,6 @@ func (m *Manager) resumeLocked(ctx context.Context, ref string, auth *cloudLaunc
 			return nil, err
 		}
 	}
-	if cfg.Local {
-		if sessionChanged {
-			if err := m.store.SaveSession(session); err != nil {
-				return nil, err
-			}
-		}
-		return m.resumeLocalSession(session, agentName, cfg)
-	}
 	if session.RuntimeRef.SessionID == "" {
 		hasTranscript, err := m.store.HasAgentTranscript(session.ID)
 		if err != nil {

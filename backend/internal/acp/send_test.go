@@ -2,12 +2,15 @@ package acp
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"net"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/gluonfield/jaz/backend/internal/agent"
+	"github.com/gluonfield/acp-transport/jsonrpc"
+	"github.com/gluonfield/acp-transport/stdio"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	jsonstore "github.com/gluonfield/jaz/backend/internal/storage/json"
 )
@@ -36,16 +39,26 @@ func (s rejectingStatusStore) StartSessionTurn(string, storage.Turn, ...storage.
 	return errors.New("status persistence failed")
 }
 
-type recordingLocalRunner struct{ called chan struct{} }
-
-func (r recordingLocalRunner) Run(context.Context, LocalAgentRequest) <-chan agent.StreamEvent {
-	close(r.called)
-	events := make(chan agent.StreamEvent)
-	close(events)
-	return events
+func registerPromptTestAgent(t *testing.T, manager *Manager, session storage.Session, handler jsonrpc.HandlerFunc) (*jobState, *jsonrpc.Peer) {
+	t.Helper()
+	client, remote := net.Pipe()
+	conn := newPromptTrackingConn(stdio.New(client, client))
+	peer := jsonrpc.NewPeer(conn, jsonrpc.HandlerFunc(manager.handleJSONRPC))
+	agent := jsonrpc.NewPeer(stdio.New(remote, remote), handler)
+	t.Cleanup(func() {
+		_ = agent.Close()
+		manager.Close()
+	})
+	go agent.Serve(t.Context())
+	go peer.Serve(t.Context())
+	job := newIdleJob(session, "fake", "runtime-session", "", ModeState{})
+	ac := &agentConn{peer: peer, promptTracker: conn}
+	manager.trackPromptSends(ac, job)
+	manager.addJob(job, newAgentProcess(ac))
+	return job, agent
 }
 
-func newLocalSendFixture(t *testing.T, wrap func(Store) Store) (*Manager, *jsonstore.Store, storage.Session, recordingLocalRunner) {
+func newSendFixture(t *testing.T, wrap func(Store) Store) (*Manager, *jsonstore.Store, storage.Session, <-chan struct{}) {
 	t.Helper()
 	store, err := jsonstore.New(t.TempDir())
 	if err != nil {
@@ -55,18 +68,20 @@ func newLocalSendFixture(t *testing.T, wrap func(Store) Store) (*Manager, *jsons
 	if err != nil {
 		t.Fatal(err)
 	}
-	const localAgent = "local"
-	manager := NewManager(wrap(store), Config{
-		Agents: map[string]AgentConfig{localAgent: {Local: true}},
-	}, nil)
-	runner := recordingLocalRunner{called: make(chan struct{})}
-	manager.RegisterLocalAgent(localAgent, runner)
-	manager.addJob(newIdleJob(session, localAgent, "runtime-session", "", ModeState{}), nil)
-	return manager, store, session, runner
+	manager := NewManager(wrap(store), Config{}, nil)
+	called := make(chan struct{}, 1)
+	registerPromptTestAgent(t, manager, session, func(_ context.Context, req jsonrpc.Request) (json.RawMessage, *jsonrpc.Error) {
+		if req.Method != "session/prompt" {
+			return nil, jsonrpc.MethodNotFound(req.Method)
+		}
+		called <- struct{}{}
+		return json.RawMessage(`{"stopReason":"end_turn"}`), nil
+	})
+	return manager, store, session, called
 }
 
 func TestSendDoesNotStartAgentWhenUserMessageCannotPersist(t *testing.T) {
-	manager, store, session, runner := newLocalSendFixture(t, func(store Store) Store {
+	manager, store, session, called := newSendFixture(t, func(store Store) Store {
 		return rejectingMessageStore{Store: store}
 	})
 
@@ -75,7 +90,7 @@ func TestSendDoesNotStartAgentWhenUserMessageCannotPersist(t *testing.T) {
 		t.Fatalf("send error = %v", err)
 	}
 	select {
-	case <-runner.called:
+	case <-called:
 		t.Fatal("agent started without a durable user message")
 	default:
 	}
@@ -89,7 +104,7 @@ func TestSendDoesNotStartAgentWhenUserMessageCannotPersist(t *testing.T) {
 }
 
 func TestSendDoesNotStartAgentWhenInitialEventsCannotPersist(t *testing.T) {
-	manager, _, session, runner := newLocalSendFixture(t, func(store Store) Store {
+	manager, _, session, called := newSendFixture(t, func(store Store) Store {
 		return &failOnceEventStore{Store: store, fail: true}
 	})
 	finished := make(chan Job, 1)
@@ -107,14 +122,14 @@ func TestSendDoesNotStartAgentWhenInitialEventsCannotPersist(t *testing.T) {
 		t.Fatal("failed turn was not completed")
 	}
 	select {
-	case <-runner.called:
+	case <-called:
 		t.Fatal("agent started without durable initial events")
 	default:
 	}
 }
 
 func TestSendDoesNotPersistMessageWhenTurnCannotBeReserved(t *testing.T) {
-	manager, store, session, runner := newLocalSendFixture(t, func(store Store) Store {
+	manager, store, session, called := newSendFixture(t, func(store Store) Store {
 		return rejectingStatusStore{Store: store}
 	})
 
@@ -123,7 +138,7 @@ func TestSendDoesNotPersistMessageWhenTurnCannotBeReserved(t *testing.T) {
 		t.Fatalf("send error = %v", err)
 	}
 	select {
-	case <-runner.called:
+	case <-called:
 		t.Fatal("agent started without a reserved turn")
 	default:
 	}

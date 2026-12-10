@@ -19,10 +19,8 @@ import (
 	"github.com/charmbracelet/log"
 
 	"github.com/gluonfield/jaz/backend/internal/acp"
-	"github.com/gluonfield/jaz/backend/internal/agent"
 	"github.com/gluonfield/jaz/backend/internal/modelcatalog"
 	"github.com/gluonfield/jaz/backend/internal/provider"
-	"github.com/gluonfield/jaz/backend/internal/sessioncontext"
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	agentsettings "github.com/gluonfield/jaz/backend/internal/settings"
 	"github.com/gluonfield/jaz/backend/internal/storage"
@@ -64,34 +62,6 @@ func warmedManagerModelCatalog(t *testing.T) *modelcatalog.Service {
 		t.Fatal(err)
 	}
 	return service
-}
-
-type localRunner struct {
-	seen     chan acp.LocalAgentRequest
-	platform chan string
-}
-
-func (r localRunner) Run(ctx context.Context, req acp.LocalAgentRequest) <-chan agent.StreamEvent {
-	out := make(chan agent.StreamEvent, 4)
-	go func() {
-		defer close(out)
-		if r.platform != nil {
-			r.platform <- sessioncontext.ClientPlatform(ctx)
-		}
-		r.seen <- req
-		select {
-		case <-ctx.Done():
-			out <- agent.StreamEvent{Type: agent.StreamError, Error: ctx.Err().Error()}
-			return
-		default:
-		}
-		out <- agent.StreamEvent{Type: agent.StreamDelta, Delta: "local reply"}
-		call := provider.FunctionToolCall("tool-1", "inspect", "{}")
-		out <- agent.StreamEvent{Type: agent.StreamToolCall, ToolCall: &call}
-		out <- agent.StreamEvent{Type: agent.StreamToolResult, ToolName: "inspect"}
-		out <- agent.StreamEvent{Type: agent.StreamDone, Usage: &provider.Usage{InputTokens: 3, OutputTokens: 5, TotalTokens: 8}}
-	}()
-	return out
 }
 
 func TestManagerSpawnsFakeACPAgentAndStoresSession(t *testing.T) {
@@ -161,9 +131,6 @@ func TestManagerSpawnsFakeACPAgentAndStoresSession(t *testing.T) {
 		t.Fatalf("spawn should not store task messages: %#v", messages)
 	}
 
-	done := make(chan acp.Job, 2)
-	manager.Done = func(_ context.Context, job acp.Job) { done <- job }
-
 	if _, err := manager.Send(ctx, acp.SendRequest{Session: spawned.Slug, Message: "say hello", Completion: acp.CompletionInline}); err != nil {
 		t.Fatal(err)
 	}
@@ -201,11 +168,6 @@ func TestManagerSpawnsFakeACPAgentAndStoresSession(t *testing.T) {
 	}
 	if !hasACPMessage(events, "hello from fake agent") || !hasACPTool(events, "whoami") {
 		t.Fatalf("missing ACP transcript events %#v", events)
-	}
-	select {
-	case job := <-done:
-		t.Fatalf("sync task propagated async completion: %#v", job)
-	case <-time.After(100 * time.Millisecond):
 	}
 	if _, err := manager.Send(ctx, acp.SendRequest{
 		Session:       session.RuntimeRef.SessionID,
@@ -246,15 +208,6 @@ func TestManagerSpawnsFakeACPAgentAndStoresSession(t *testing.T) {
 	if !hasACPStatus(parentEvents, spawned.SessionID) {
 		t.Fatalf("parent missing child status surface %#v", parentEvents)
 	}
-	select {
-	case job := <-done:
-		if job.ID != spawned.SessionID {
-			t.Fatalf("unexpected propagated job %#v", job)
-		}
-	case <-time.After(time.Second):
-		t.Fatal("async task did not propagate completion")
-	}
-
 	if _, err := manager.Send(ctx, acp.SendRequest{Session: spawned.Slug, Message: "make a plan", Completion: acp.CompletionInline, PlanRequested: true}); err != nil {
 		t.Fatal(err)
 	}
@@ -389,93 +342,6 @@ func TestManagerSpawnsManagedCodexAdapterWithNativeGoalsUnchanged(t *testing.T) 
 				t.Fatalf("spawn state = %s, want %s", spawned.State, acp.StateIdle)
 			}
 		})
-	}
-}
-
-func TestManagerRunsLocalAgentThroughACPJob(t *testing.T) {
-	const localAgent = "local_helper"
-	store, err := jsonstore.New(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	runner := localRunner{
-		seen:     make(chan acp.LocalAgentRequest, 1),
-		platform: make(chan string, 1),
-	}
-	manager := acp.NewManager(store, acp.Config{
-		Root:      t.TempDir(),
-		Workspace: t.TempDir(),
-		Agents: map[string]acp.AgentConfig{
-			localAgent: {
-				Local:           true,
-				ModelProvider:   "openrouter",
-				Model:           "openai/gpt-test",
-				ReasoningEffort: "medium",
-			},
-		},
-	}, log.New(io.Discard))
-	manager.RegisterLocalAgent(localAgent, runner)
-
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	spawned, err := manager.Spawn(ctx, acp.SpawnRequest{ACPAgent: localAgent, Slug: "local-helper"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if spawned.ACPAgent != localAgent || spawned.State != acp.StateIdle {
-		t.Fatalf("spawned = %#v", spawned)
-	}
-	session, err := store.LoadSession(spawned.SessionID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if session.Runtime != storage.RuntimeACP ||
-		session.RuntimeRef.Agent != localAgent ||
-		session.RuntimeRef.SessionID != session.ID ||
-		session.ModelProvider != "openrouter" ||
-		session.Model != "openai/gpt-test" {
-		t.Fatalf("local session metadata = %#v", session)
-	}
-
-	mobileCtx := sessioncontext.WithClientPlatform(ctx, "mobile")
-	if _, err := manager.Send(mobileCtx, acp.SendRequest{
-		Session:       spawned.SessionID,
-		Message:       "make a plan",
-		PlanRequested: true,
-		Completion:    acp.CompletionInline,
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if platform := <-runner.platform; platform != "mobile" {
-		t.Fatalf("local runner platform = %q, want mobile", platform)
-	}
-	req := <-runner.seen
-	if req.Session.ID != spawned.SessionID || req.Message != "make a plan" || !req.PlanRequested {
-		t.Fatalf("local runner request = %#v", req)
-	}
-	job, err := manager.Wait(ctx, acp.WaitRequest{Session: spawned.SessionID, Timeout: time.Second})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if job.State != acp.StateIdle || job.Assistant != "local reply" {
-		t.Fatalf("job = %#v", job)
-	}
-	if len(job.ToolCalls) != 1 || job.ToolCalls[0].ID != "tool-1" || job.ToolCalls[0].Status != "completed" {
-		t.Fatalf("tool calls = %#v", job.ToolCalls)
-	}
-	messages, err := store.LoadMessages(spawned.SessionID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(messages) != 1 || provider.MessageContent(messages[0]) != "make a plan" {
-		t.Fatalf("stored messages = %#v", messages)
-	}
-	session, err = store.LoadSession(spawned.SessionID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if session.Usage.InputTokens != 3 || session.Usage.OutputTokens != 5 || session.Usage.TotalTokens != 8 {
-		t.Fatalf("usage = %#v", session.Usage)
 	}
 }
 
@@ -1832,39 +1698,6 @@ func TestManagerResumeFailsWhenNewACPSessionCannotBePersisted(t *testing.T) {
 	}
 	if stored.RuntimeRef.SessionID != "" {
 		t.Fatalf("failed resume persisted ACP session %q", stored.RuntimeRef.SessionID)
-	}
-}
-
-func TestManagerResumeFailsWhenLocalSessionMetadataCannotBePersisted(t *testing.T) {
-	const localAgent = "local_helper"
-	store, err := jsonstore.New(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	session, err := store.CreateSession(storage.CreateSession{
-		Slug:    "local-resume-save-failure",
-		Runtime: storage.RuntimeACP,
-		RuntimeRef: &storage.RuntimeRef{
-			Type:  storage.RuntimeACP,
-			Agent: localAgent,
-		},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	failing := &failSaveStore{Store: store, fail: true}
-	manager := acp.NewManager(failing, acp.Config{
-		Root: t.TempDir(), Workspace: t.TempDir(),
-		Agents: map[string]acp.AgentConfig{localAgent: {Local: true, Model: "local-model"}},
-	}, log.New(io.Discard))
-	manager.RegisterLocalAgent(localAgent, localRunner{seen: make(chan acp.LocalAgentRequest, 1)})
-
-	_, err = manager.Send(t.Context(), acp.SendRequest{Session: session.ID, Message: "start"})
-	if err == nil || !strings.Contains(err.Error(), "persist resumed local session") || !strings.Contains(err.Error(), "injected session save failure") {
-		t.Fatalf("resume error = %v", err)
-	}
-	if jobs := manager.List(); len(jobs) != 0 {
-		t.Fatalf("failed local resume installed jobs: %#v", jobs)
 	}
 }
 

@@ -1,7 +1,6 @@
 package acp
 
 import (
-	"context"
 	"testing"
 
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
@@ -130,29 +129,6 @@ func TestHydrationJobsReadsOnlyRequestedLightweightState(t *testing.T) {
 	}
 	if len(view.Plan) != 1 || len(view.Permissions) != 1 {
 		t.Fatalf("hydration lost live metadata: %#v", view)
-	}
-}
-
-func TestLateLocalCancelObservesShutdownRequest(t *testing.T) {
-	done := make(chan struct{})
-	job := &jobState{
-		Job:  Job{State: StateRunning},
-		turn: &activeTurn{done: done},
-	}
-	if running, _ := job.requestShutdown(); !running {
-		t.Fatal("running turn was not marked as shutdown")
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	if !job.setTurnCancel(done, cancel) {
-		t.Fatal("active turn rejected its cancel function")
-	}
-	select {
-	case <-ctx.Done():
-	default:
-		t.Fatal("late cancel function did not observe the shutdown request")
-	}
-	if job.setTurnCancel(make(chan struct{}), func() {}) {
-		t.Fatal("stale turn installed a cancel function")
 	}
 }
 

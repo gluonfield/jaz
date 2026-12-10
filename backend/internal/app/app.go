@@ -7,21 +7,18 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/charmbracelet/log"
 	"github.com/gluonfield/jaz/backend/internal/acp"
 	"github.com/gluonfield/jaz/backend/internal/acpadapter"
 	"github.com/gluonfield/jaz/backend/internal/acpcredentials"
-	"github.com/gluonfield/jaz/backend/internal/agent"
 	"github.com/gluonfield/jaz/backend/internal/boards"
 	"github.com/gluonfield/jaz/backend/internal/bots"
 	"github.com/gluonfield/jaz/backend/internal/cloudsync"
 	"github.com/gluonfield/jaz/backend/internal/connections"
 	"github.com/gluonfield/jaz/backend/internal/coordinator"
 	"github.com/gluonfield/jaz/backend/internal/instructions"
-	"github.com/gluonfield/jaz/backend/internal/jazagent"
 	"github.com/gluonfield/jaz/backend/internal/loops"
 	"github.com/gluonfield/jaz/backend/internal/m365copilot"
 	"github.com/gluonfield/jaz/backend/internal/machinebridge"
@@ -35,26 +32,14 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/plugins"
 	"github.com/gluonfield/jaz/backend/internal/projects"
 	"github.com/gluonfield/jaz/backend/internal/provider"
-	mockprovider "github.com/gluonfield/jaz/backend/internal/provider/mock"
-	openaiprovider "github.com/gluonfield/jaz/backend/internal/provider/openai"
 	"github.com/gluonfield/jaz/backend/internal/providerstore"
 	"github.com/gluonfield/jaz/backend/internal/runtimeenv"
 	"github.com/gluonfield/jaz/backend/internal/runtimefiles"
-	"github.com/gluonfield/jaz/backend/internal/sessioncontext"
-	"github.com/gluonfield/jaz/backend/internal/sessionevents"
-	"github.com/gluonfield/jaz/backend/internal/sessionlock"
 	agentsettings "github.com/gluonfield/jaz/backend/internal/settings"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
 	"github.com/gluonfield/jaz/backend/internal/threads"
 	"github.com/gluonfield/jaz/backend/internal/tools"
-	agentspawn "github.com/gluonfield/jaz/backend/internal/tools/agent/spawn"
-	applypatch "github.com/gluonfield/jaz/backend/internal/tools/applypatch"
-	"github.com/gluonfield/jaz/backend/internal/tools/boardapp"
-	exectool "github.com/gluonfield/jaz/backend/internal/tools/exec"
-	viewimagetool "github.com/gluonfield/jaz/backend/internal/tools/viewimage"
-	visualizetool "github.com/gluonfield/jaz/backend/internal/tools/visualize"
-	"github.com/gluonfield/jaz/backend/internal/visualize"
 	"github.com/gluonfield/jaz/backend/internal/voice"
 	mistralvoice "github.com/gluonfield/jaz/backend/internal/voice/mistral"
 	"github.com/gluonfield/jaz/protocol/prompt"
@@ -487,24 +472,6 @@ func NewThreadService(store *sqlitestore.Store, cloud *cloudsync.Service) *threa
 	return threads.NewService(sqlitestore.NewSearchQueries(store), store).WithWorkspace(cloud.ActiveWorkspaceID)
 }
 
-func NewToolRegistry(commandManager *exectool.CommandManager, workspace Workspace, manager *acp.Manager, store *sqlitestore.Store, events *sessionevents.Bus, boardPublisher *boards.SessionPublisher, visualizations *visualize.Service) *tools.Registry {
-	return tools.NewRegistry(
-		&exectool.ExecCommandTool{Manager: commandManager, Workspace: string(workspace)},
-		&exectool.WriteStdinTool{Manager: commandManager},
-		&applypatch.Tool{
-			Workspace:  string(workspace),
-			ExtraRoots: []string{loops.AutomationsDir(store.RootDir())},
-			PathScope:  applypatch.AbsolutePaths,
-		},
-		&visualizetool.GuideTool{Visualize: visualizations},
-		&visualizetool.ShowCanvasTool{Visualize: visualizations},
-		&visualizetool.ShowArtifactTool{},
-		&boardapp.PublishTool{Publisher: boardPublisher},
-		&viewimagetool.Tool{Workspace: string(workspace)},
-		&agentspawn.Tool{Service: manager},
-	)
-}
-
 func StartPluginRefresh(lc fx.Lifecycle, cfg Config, service *plugins.Service, logger *log.Logger) {
 	if cfg.Skills.DisableSync {
 		return
@@ -566,126 +533,6 @@ func StartMemoryScheduler(lc fx.Lifecycle, memory *memoryservice.Service) {
 	})
 }
 
-func NewProvider(cfg Config) (provider.Provider, error) {
-	reloadable := &ReloadableProvider{
-		cfg:     cfg,
-		envPath: runtimeenv.Path(runtimeRoot(cfg.Root)),
-	}
-	return reloadable, reloadable.Reload()
-}
-
-type ReloadableProvider struct {
-	mu      sync.RWMutex
-	cfg     Config
-	envPath string
-	current provider.Provider
-}
-
-func (p *ReloadableProvider) Reload() error {
-	next := buildProvider(p.cfg, p.envPath)
-	p.mu.Lock()
-	p.current = next
-	p.mu.Unlock()
-	return nil
-}
-
-func (p *ReloadableProvider) APIKeyConfigured(id string) bool {
-	cfg := providerConfigWithRuntimeEnv(p.cfg.ModelProviders[id], id, p.envPath)
-	return strings.TrimSpace(cfg.APIKey) != ""
-}
-
-func (p *ReloadableProvider) APIKeyEnvPath() string {
-	return p.envPath
-}
-
-func (p *ReloadableProvider) Complete(ctx context.Context, req provider.Request) (provider.Response, error) {
-	current := p.currentProvider()
-	return current.Complete(ctx, req)
-}
-
-func (p *ReloadableProvider) StreamComplete(ctx context.Context, req provider.Request) (<-chan provider.Event, error) {
-	current := p.currentProvider()
-	return current.StreamComplete(ctx, req)
-}
-
-func (p *ReloadableProvider) currentProvider() provider.Provider {
-	p.mu.RLock()
-	current := p.current
-	p.mu.RUnlock()
-	if current == nil {
-		return provider.UnavailableProvider{ID: "model", Reason: "provider has not loaded"}
-	}
-	return current
-}
-
-func buildProvider(cfg Config, envPath string) provider.Provider {
-	clients := map[string]provider.Provider{}
-	for _, meta := range provider.RunnableModelProviders() {
-		id := meta.ID
-		config := providerConfigWithRuntimeEnv(cfg.ModelProviders[id], id, envPath)
-		config.Type = id
-		if strings.TrimSpace(config.BaseURL) == "" {
-			config.BaseURL = meta.BaseURL
-		}
-		client, err := modelProviderClient(id, config)
-		if err != nil {
-			clients[id] = provider.UnavailableProvider{ID: id, Reason: err.Error()}
-			continue
-		}
-		clients[id] = client
-	}
-	if _, ok := cfg.ModelProviders[provider.ProviderMock]; ok {
-		clients[provider.ProviderMock] = mockprovider.New()
-	}
-	return provider.NewRouter("", clients)
-}
-
-func providerConfigWithRuntimeEnv(cfg provider.ModelProviderConfig, id, envPath string) provider.ModelProviderConfig {
-	if strings.TrimSpace(cfg.APIKey) != "" {
-		return cfg
-	}
-	meta, ok := provider.RunnableModelProviderByID(id)
-	if !ok || strings.TrimSpace(meta.APIKeyEnv) == "" {
-		return cfg
-	}
-	if value, ok := runtimeenv.Lookup(envPath, meta.APIKeyEnv); ok {
-		cfg.APIKey = value
-	}
-	return cfg
-}
-
-func runtimeRoot(root string) string {
-	root = strings.TrimSpace(root)
-	if root != "" {
-		return root
-	}
-	return sqlitestore.DefaultRoot()
-}
-
-func modelProviderClient(id string, cfg provider.ModelProviderConfig) (provider.Provider, error) {
-	switch id {
-	case provider.ProviderOpenAI, provider.ProviderOpenRouter:
-		if cfg.APIKey == "" {
-			meta, _ := provider.RunnableModelProviderByID(id)
-			keyEnv := meta.APIKeyEnv
-			if keyEnv == "" {
-				keyEnv = strings.ToUpper(id) + "_API_KEY"
-			}
-			return nil, fmt.Errorf("set %s or %s.apikey", keyEnv, id)
-		}
-		baseURL := strings.TrimSpace(cfg.BaseURL)
-		if baseURL == "" {
-			meta, _ := provider.RunnableModelProviderByID(id)
-			baseURL = meta.BaseURL
-		}
-		return openaiprovider.New(baseURL, cfg.APIKey, ""), nil
-	case provider.ProviderMock:
-		return mockprovider.New(), nil
-	default:
-		return nil, fmt.Errorf("unknown provider %q; valid providers are openai, openrouter, mock", id)
-	}
-}
-
 type VoiceProviders struct {
 	fx.Out
 
@@ -738,134 +585,4 @@ func newTTS(cfg VoiceConfig) (voice.TTS, error) {
 	default:
 		return nil, fmt.Errorf("unknown tts provider %q; valid providers are mistral", cfg.TTS.Provider)
 	}
-}
-
-func NewAgent(cfg Config, modelProvider provider.Provider, registry *tools.Registry) *agent.Agent {
-	eager := make(map[string]bool)
-	for _, definition := range registry.Definitions() {
-		name := tools.DefinitionName(definition)
-		if registry.HasOutside(name, mcpruntime.RegistryGroup, mcpruntime.BuiltinRegistryGroup) {
-			eager[name] = true
-		}
-	}
-	return &agent.Agent{
-		Provider: modelProvider,
-		Tools:    registry,
-		DeferTools: func(name string) bool {
-			return !eager[name]
-		},
-		MaxTurns: agent.DefaultMaxTurns,
-	}
-}
-
-func ConnectACPCompletion(manager *acp.Manager, a *agent.Agent, store *sqlitestore.Store, locks *sessionlock.Locks, events *sessionevents.Bus, prompts *coordinator.Builder, logger *log.Logger) {
-	manager.Events = events
-	manager.Done = func(ctx context.Context, job acp.Job) {
-		completeACP(ctx, a, store, locks, events, prompts, logger.WithPrefix("coordinator"), job)
-	}
-}
-
-func completeACP(ctx context.Context, a *agent.Agent, store *sqlitestore.Store, locks *sessionlock.Locks, events *sessionevents.Bus, prompts *coordinator.Builder, logger *log.Logger, job acp.Job) {
-	if job.ParentID == "" {
-		return
-	}
-	logger.Info("acp child finished, handling parent completion", "child", job.ID, "parent", job.ParentID, "state", job.State)
-	unlock := locks.Lock(job.ParentID)
-
-	parent, err := store.LoadSession(job.ParentID)
-	if err != nil {
-		unlock()
-		logger.Error("loading parent session failed", "parent", job.ParentID, "error", err)
-		setStoredSessionError(store, job.ParentID, err.Error())
-		return
-	}
-	if usesExternalACPAgent(parent) {
-		unlock()
-		return
-	}
-	defer unlock()
-	ctx = sessioncontext.WithSessionID(ctx, job.ParentID)
-	turn, err := jazagent.BuildRequest(ctx, store, prompts, jazagent.Request{
-		Session:    parent,
-		Message:    acp.CompletionPrompt(job, "the user"),
-		Completion: true,
-	})
-	if err != nil {
-		logger.Error("building parent completion failed", "parent", job.ParentID, "error", err)
-		setStoredSessionError(store, job.ParentID, err.Error())
-		return
-	}
-	surface := ""
-	if parent.RuntimeRef != nil {
-		surface = parent.RuntimeRef.ArtifactSurface
-		ctx = sessioncontext.WithCWD(ctx, parent.RuntimeRef.Cwd)
-	}
-	result, err := a.Complete(ctx, turn.ProviderRequest(parent, jazagent.ToolDefinitionsForSurface(a.Tools, surface)))
-	if err != nil {
-		logger.Error("coordinator follow-up failed", "parent", job.ParentID, "error", err)
-		content := fmt.Sprintf("ACP session %s finished, but coordinator follow-up failed: %v", job.Slug, err)
-		_ = store.AppendMessages(job.ParentID, provider.AssistantMessage(content, nil))
-		setStoredSessionError(store, job.ParentID, err.Error())
-		events.Publish(sessionevents.Event{SessionID: job.ParentID, Type: "assistant", Content: content, ACP: acp.EventFromJob(job)})
-		return
-	}
-	if err := jazagent.SaveSnapshot(store, job.ParentID, &turn, agent.StreamEvent{Messages: result.Messages, MediaRefs: result.MediaRefs}); err != nil {
-		setStoredSessionError(store, job.ParentID, err.Error())
-		logger.Error("saving parent completion failed", "parent", job.ParentID, "error", err)
-		return
-	}
-	_ = store.AddUsage(job.ParentID, storage.Usage{
-		InputTokens:           result.Usage.InputTokens,
-		CachedInputTokens:     result.Usage.CachedInputTokens,
-		CachedWriteTokens:     result.Usage.CachedWriteTokens,
-		OutputTokens:          result.Usage.OutputTokens,
-		ReasoningOutputTokens: result.Usage.ReasoningOutputTokens,
-		TotalTokens:           result.Usage.TotalTokens,
-	})
-	if content := provider.MessageContent(result.Message); content != "" {
-		events.Publish(sessionevents.Event{SessionID: job.ParentID, Type: "assistant", Content: content, ACP: acp.EventFromJob(job)})
-	}
-	setStoredSessionStatus(store, job.ParentID, storage.StatusIdle)
-}
-
-func setStoredSessionStatus(store *sqlitestore.Store, sessionID, status string) {
-	if status == "" {
-		return
-	}
-	session, err := store.LoadSession(sessionID)
-	if err != nil {
-		return
-	}
-	session.Status = status
-	if status != storage.StatusError {
-		session.Error = ""
-	}
-	_ = store.SaveSession(session)
-}
-
-func setStoredSessionError(store *sqlitestore.Store, sessionID, message string) {
-	session, err := store.LoadSession(sessionID)
-	if err != nil {
-		return
-	}
-	session.Status = storage.StatusError
-	session.Error = firstNonEmpty(message, session.Error, "Unknown error.")
-	_ = store.SaveSession(session)
-}
-
-func usesExternalACPAgent(session storage.Session) bool {
-	if session.RuntimeRef == nil {
-		return false
-	}
-	agentName := acp.CanonicalAgentName(session.RuntimeRef.Agent)
-	return agentName != "" && agentName != acp.AgentJaz
-}
-
-func firstNonEmpty(values ...string) string {
-	for _, value := range values {
-		if value != "" {
-			return value
-		}
-	}
-	return ""
 }

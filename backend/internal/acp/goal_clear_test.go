@@ -2,6 +2,7 @@ package acp
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -9,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gluonfield/jaz/backend/internal/agent"
+	"github.com/gluonfield/acp-transport/jsonrpc"
 	"github.com/gluonfield/jaz/backend/internal/goal"
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/sessiongoal"
@@ -18,16 +19,6 @@ import (
 	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
 )
 
-type goalRunner struct {
-	started chan context.Context
-	events  chan agent.StreamEvent
-}
-
-func (r goalRunner) Run(ctx context.Context, _ LocalAgentRequest) <-chan agent.StreamEvent {
-	r.started <- ctx
-	return r.events
-}
-
 func TestClearGoalLetsRunningResponseFinish(t *testing.T) {
 	for _, createGoal := range []bool{false, true} {
 		t.Run(fmt.Sprint(createGoal), func(t *testing.T) {
@@ -35,27 +26,42 @@ func TestClearGoalLetsRunningResponseFinish(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer store.Close()
+			t.Cleanup(func() { _ = store.Close() })
 			session, err := store.CreateSession(storage.CreateSession{Slug: "goal-clear", Runtime: storage.RuntimeACP})
 			if err != nil {
 				t.Fatal(err)
 			}
-			manager := NewManager(store, Config{Agents: map[string]AgentConfig{"local": {Local: true}}}, nil)
-			defer manager.Close()
+			manager := NewManager(store, Config{}, nil)
 			manager.Events = sessionevents.New()
 			manager.TurnFinished = func(_ context.Context, job Job) {
 				if err := store.CompleteSession(job.ID, time.Now().UTC()); err != nil {
 					t.Error(err)
 				}
 			}
-			runner := goalRunner{started: make(chan context.Context, 1), events: make(chan agent.StreamEvent, 2)}
-			finish := sync.OnceFunc(func() {
-				close(runner.events)
-			})
+			started := make(chan context.Context, 1)
+			release := make(chan struct{})
+			finish := sync.OnceFunc(func() { close(release) })
 			defer finish()
-			manager.RegisterLocalAgent("local", runner)
-			job := newIdleJob(session, "local", "runtime-session", "", ModeState{})
-			manager.addJob(job, nil)
+			const answer = "Response completed after goal was cleared."
+			var remote *jsonrpc.Peer
+			job, remote := registerPromptTestAgent(t, manager, session, func(ctx context.Context, req jsonrpc.Request) (json.RawMessage, *jsonrpc.Error) {
+				if req.Method != "session/prompt" {
+					return nil, jsonrpc.MethodNotFound(req.Method)
+				}
+				started <- ctx
+				select {
+				case <-release:
+				case <-ctx.Done():
+					return nil, jsonrpc.InternalError(ctx.Err().Error(), nil)
+				}
+				if err := remote.Notify(ctx, "session/update", map[string]any{
+					"sessionId": "runtime-session",
+					"update":    map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]string{"type": "text", "text": answer}},
+				}); err != nil {
+					return nil, jsonrpc.InternalError(err.Error(), nil)
+				}
+				return json.RawMessage(`{"stopReason":"end_turn"}`), nil
+			})
 			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 			defer cancel()
 			if _, err := manager.Send(ctx, SendRequest{Session: session.ID, Message: "Finish this response", GoalRequested: true}); err != nil {
@@ -63,7 +69,7 @@ func TestClearGoalLetsRunningResponseFinish(t *testing.T) {
 			}
 			var runCtx context.Context
 			select {
-			case runCtx = <-runner.started:
+			case runCtx = <-started:
 			case <-ctx.Done():
 				t.Fatal(ctx.Err())
 			}
@@ -88,11 +94,9 @@ func TestClearGoalLetsRunningResponseFinish(t *testing.T) {
 			if _, err := goals.Create(ctx, session.ID, sessiongoal.CreateInput{Objective: "Late goal"}); !errors.Is(err, storage.ErrGoalNotRequested) {
 				t.Fatalf("late create = %v", err)
 			}
-			runner.events <- agent.StreamEvent{Type: agent.StreamDelta, Delta: "Response completed after goal was cleared."}
-			runner.events <- agent.StreamEvent{Type: agent.StreamDone}
 			finish()
 			finished, err := manager.Wait(ctx, WaitRequest{Session: session.ID, Timeout: time.Second})
-			if err != nil || finished.State != StateIdle || finished.Assistant != "Response completed after goal was cleared." {
+			if err != nil || finished.State != StateIdle || finished.Assistant != answer {
 				t.Fatalf("response = %+v, %v", finished, err)
 			}
 			if _, err := manager.ContinueGoal(ctx, session.ID); !errors.Is(err, sessiongoal.ErrNoActiveGoal) {

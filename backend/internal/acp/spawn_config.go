@@ -231,7 +231,7 @@ func (m *Manager) storedSessionInput(req SpawnRequest, cfg AgentConfig, effort s
 }
 
 func sessionModelProvider(agent string, cfg AgentConfig) string {
-	if cfg.Local || cfg.UsesProvider() {
+	if cfg.UsesProvider() {
 		return strings.TrimSpace(cfg.ModelProvider)
 	}
 	return agent

@@ -117,12 +117,6 @@ func (m *Manager) applyTurnMode(ctx context.Context, job *jobState, target strin
 
 	peer := m.sessionPeer(job)
 	if peer == nil {
-		if m.configuredLocal(job.ACPAgent) {
-			job.mu.Lock()
-			job.Modes.CurrentModeID = target
-			job.mu.Unlock()
-			return nil
-		}
 		return fmt.Errorf("acp peer is not active")
 	}
 	if err := m.setSessionMode(ctx, peer, acpschema.SessionID(acpSessionID), target); err != nil {

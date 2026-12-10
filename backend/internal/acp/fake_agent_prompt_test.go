@@ -2,6 +2,7 @@ package acp_test
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"testing"
 
@@ -39,6 +40,12 @@ func fakePromptBoundary(t *testing.T, conn jsonrpc.MessageConn, prompt *jsonrpc.
 	}
 	if update != nil {
 		notify(conn, "session/update", map[string]any{"sessionId": fakeSessionID, "update": update})
+	}
+	if usage := os.Getenv("JAZ_FAKE_ACP_USAGE"); usage != "" {
+		notify(conn, "session/update", map[string]any{
+			"sessionId": fakeSessionID,
+			"update":    map[string]any{"sessionUpdate": "usage_update", "used": 120, "size": 1000, "_meta": map[string]any{"usage": json.RawMessage(usage)}},
+		})
 	}
 	if response := os.Getenv("JAZ_FAKE_ACP_PROMPT_RESPONSE"); response != "" {
 		switch response {

@@ -26,7 +26,7 @@ func (m *Manager) ResumeInterruptedTurn(ctx context.Context, sessionID string) e
 		session.Turn.Prompt != nil && session.Turn.Prompt.State == storage.PromptSending {
 		return storage.ErrPromptUnconfirmed
 	}
-	if session.RuntimeRef == nil || (session.RuntimeRef.SessionID == "" && !unsent && !m.configuredLocal(session.RuntimeRef.Agent)) {
+	if session.RuntimeRef == nil || (session.RuntimeRef.SessionID == "" && !unsent) {
 		return fmt.Errorf("cannot resume interrupted turn: provider session id is missing")
 	}
 	req := SendRequest{Session: sessionID, Message: interruptedTurnContinuation, Completion: CompletionAsync}
