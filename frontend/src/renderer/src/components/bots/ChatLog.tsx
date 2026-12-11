@@ -179,7 +179,7 @@ const ChatBubble = memo(function ChatBubble({ text, at, mentions, status, anchor
     <div {...menu.target} className="group/message flex flex-col gap-1">
       <div className={`flex items-center gap-3 ${mine ? 'flex-row-reverse' : ''}`}>
         <div
-          className={`min-w-0 max-w-[84%] rounded-[20px] px-4 py-2.5 text-sm [overflow-wrap:break-word] select-text ${
+          className={`min-w-0 max-w-[84%] rounded-bubble px-4 py-2.5 text-sm [overflow-wrap:break-word] select-text ${
             mine ? 'bg-bubble-sent' : 'bg-surface'
           }`}
         >

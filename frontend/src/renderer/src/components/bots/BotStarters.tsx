@@ -15,7 +15,7 @@ const STARTERS = [
 export function BotStarters({ arriving, onPick }: { arriving: boolean; onPick: (text: string) => void }) {
   const reduced = useReducedEffectsMotion()
   return (
-    <div className={`mt-2 w-fit max-w-[84%] rounded-[20px] bg-surface px-3 pt-3.5 pb-2 ${arriving && !reduced ? `${ARRIVE} [animation-delay:150ms]` : ''}`}>
+    <div className={`mt-2 w-fit max-w-[84%] rounded-bubble bg-surface px-3 pt-3.5 pb-2 ${arriving && !reduced ? `${ARRIVE} [animation-delay:150ms]` : ''}`}>
       <p className="px-1 text-sm font-medium text-ink">What should I take on first?</p>
       <div className="mt-2 flex flex-col">
         {STARTERS.map((text, index) => (

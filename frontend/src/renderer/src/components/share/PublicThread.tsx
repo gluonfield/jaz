@@ -32,7 +32,7 @@ function PublicMessage({ token, message }: { token: string; message: PublicShare
       <div className="flex flex-col items-end gap-2">
         {media}
         {message.content ? (
-          <div className="min-w-0 max-w-[84%] rounded-card bg-surface px-3.5 py-2.5 text-sm [overflow-wrap:break-word] [&_p]:whitespace-pre-line">
+          <div className="min-w-0 max-w-[84%] rounded-bubble bg-surface px-3.5 py-2.5 text-sm [overflow-wrap:break-word] [&_p]:whitespace-pre-line">
             <PublicMarkdown text={message.content} />
           </div>
         ) : null}

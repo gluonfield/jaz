@@ -68,6 +68,7 @@
 
   --radius-control: 10px;
   --radius-card: 12px;
+  --radius-bubble: 20px;
 
   /* rainbow ramp shared by the Jaz wordmark and the composer focus ring */
   --color-rainbow-1: oklch(0.62 0.19 25);

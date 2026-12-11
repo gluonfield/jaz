@@ -76,7 +76,7 @@ export function UserBubble({
       ) : null}
       <MessageAttachments attachments={attachments} attachmentSessionId={attachmentSessionId} />
       {text || contexts.length ? (
-        <div className="min-w-0 max-w-[84%] rounded-card bg-surface px-3.5 py-2.5 text-sm [overflow-wrap:break-word] select-text">
+        <div className="min-w-0 max-w-[84%] rounded-bubble bg-surface px-3.5 py-2.5 text-sm [overflow-wrap:break-word] select-text">
           <MessageContexts contexts={contexts} />
           <UserMessageMarkdown text={text} />
         </div>
