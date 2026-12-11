@@ -3,21 +3,23 @@ import { pickerEffortOptions, parseModelSelections } from './modelPicker'
 
 const options = (values) => values.map((value) => ({ value, label: value }))
 
-test('picker exposes only five efforts in order without changing provider IDs', () => {
+test('picker exposes both xhigh and max without changing provider IDs', () => {
   const available = options(['', 'none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultracode'])
-  expect(pickerEffortOptions(available).map(({ value }) => value)).toEqual(['low', 'medium', 'high', 'xhigh', 'ultracode'])
+  expect(pickerEffortOptions(available).map(({ value }) => value)).toEqual(['low', 'medium', 'high', 'xhigh', 'max', 'ultracode'])
   expect(available).toHaveLength(9)
-  expect(pickerEffortOptions(options(['ultra', 'max', 'xhigh', 'high', 'medium', 'low']))).toEqual([
+  expect(pickerEffortOptions(options(['persistent', 'ultra', 'max', 'xhigh', 'high', 'medium', 'low']))).toEqual([
     { value: 'low', label: 'low' },
     { value: 'medium', label: 'medium' },
     { value: 'high', label: 'high' },
     { value: 'xhigh', label: 'Xhigh' },
-    { value: 'ultra', label: 'Ultracode' },
+    { value: 'max', label: 'max' },
+    { value: 'ultra', label: 'Ultra' },
+    { value: 'persistent', label: 'persistent' },
   ])
   expect(pickerEffortOptions(options(['ultra', 'ultracode']))).toEqual([{ value: 'ultracode', label: 'Ultracode' }])
 })
 
-test('picker only offers efforts the selected model supports, with Max on top where there is no xhigh', () => {
+test('picker only offers efforts the selected model supports', () => {
   expect(pickerEffortOptions(options(['max', 'high', 'low'])).map(({ value }) => value)).toEqual(['low', 'high', 'max'])
   expect(pickerEffortOptions([])).toEqual([])
 })

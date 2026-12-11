@@ -358,10 +358,11 @@ export function resolveCloudProfileModel(
     value,
     label: reasoningEffortLabel(value, []),
   }))
-  const requestedEffort = input.effort?.trim() || profile?.default_effort || ''
+  const defaultEffort = selectedSuggestion?.reasoning?.default_effort ?? ''
+  const requestedEffort = input.effort?.trim() || defaultEffort
   const effort = effortOptions.some((option) => option.value === requestedEffort)
     ? requestedEffort
-    : selectedSuggestion?.reasoning?.default_effort ?? effortOptions[0]?.value ?? ''
+    : defaultEffort
   return {
     model,
     modelSuggestions,

@@ -178,7 +178,9 @@ func (s *Server) acpOptions(catalog acp.AgentCatalog, agentNames []string, provi
 		cfg, _ := catalog.Agent(name)
 		cfg.Auth = defaults.ACP[name].Auth
 		option := acp.AgentOptionsForConfig(name, cfg, s.runtimeRoot())
-		option.Models = (acp.ModelCapabilities{Catalog: s.ModelCatalog}).AgentModels(name)
+		if option.Models == nil {
+			option.Models = (acp.ModelCapabilities{Catalog: s.ModelCatalog}).AgentModels(name)
+		}
 		if cfg.UsesModelProvider() {
 			modelProviders := compatibleModelProviders(name, cfg.ModelProviderCapability, providers)
 			option.ModelProviderIDs = modelProviderIDs(modelProviders)

@@ -114,12 +114,18 @@ func TestModelCapabilitiesUsesCodexHarnessForOpenAIModelsWithoutProviderMetadata
 func TestModelCapabilitiesPopulatesNativeAgentReasoningCapabilities(t *testing.T) {
 	capabilities := ModelCapabilities{Catalog: modelcatalog.NewService(nil)}
 	models := capabilities.AgentModels(AgentCodex)
-	if len(models) == 0 || models[0].Reasoning.Status != modelcatalog.ReasoningReady {
+	astra, ok := findCapabilityModel(models, provider.OpenAIModelGPT6Astra)
+	if !ok || astra.Reasoning.Status != modelcatalog.ReasoningReady {
 		t.Fatalf("models = %#v", models)
 	}
-	if !containsString(models[0].Reasoning.Efforts, "ultra") {
-		t.Fatalf("%s efforts = %#v, want ultra", models[0].Value, models[0].Reasoning.Efforts)
+	if !containsString(astra.Reasoning.Efforts, "ultra") {
+		t.Fatalf("%s efforts = %#v, want ultra", astra.Value, astra.Reasoning.Efforts)
 	}
+	newAstra, ok := findCapabilityModel(models, provider.OpenAIModelGPT63Astra)
+	if !ok || newAstra.ContextLength != 0 || newAstra.Reasoning.Status != modelcatalog.ReasoningPending {
+		t.Fatalf("GPT-6.3 Astra without native metadata = %#v", newAstra)
+	}
+
 	if err := capabilities.ValidateReasoningEffort(AgentCodex, "", provider.OpenAIModelGPT6Sol, "ultra"); err != nil {
 		t.Fatal(err)
 	}

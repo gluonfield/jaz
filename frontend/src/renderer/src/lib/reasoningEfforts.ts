@@ -12,6 +12,7 @@ const REASONING_LABELS: Record<string, string> = {
   max: 'Max',
   ultra: 'Ultra',
   ultracode: 'Ultracode',
+  persistent: 'Persistent',
 }
 
 export const REASONING_EFFORT_OPTIONS: ReasoningEffortOption[] = [

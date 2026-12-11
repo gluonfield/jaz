@@ -276,14 +276,14 @@ func TestServiceReturnsOpenAIBackendCatalog(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(models) == 0 || models[0].Value != provider.OpenAIModelGPT6Astra {
+	if len(models) == 0 || models[0].Value != provider.OpenAIModelGPT63Astra || models[0].Label != "GPT-6.3 Astra" {
 		t.Fatalf("unexpected models %#v", models)
 	}
 	values := map[string]Model{}
 	for _, model := range models {
 		values[model.Value] = model
 	}
-	for _, value := range []string{provider.OpenAIModelGPT6Astra, provider.OpenAIModelGPT62Sol, provider.OpenAIModelGPT62Astra, provider.OpenAIModelGPT61Sol, provider.OpenAIModelGPT61Terra, provider.OpenAIModelGPT6Sol, provider.DefaultOpenAIModel} {
+	for _, value := range []string{provider.OpenAIModelGPT63Astra, provider.OpenAIModelGPT6Astra, provider.OpenAIModelGPT62Sol, provider.OpenAIModelGPT62Astra, provider.OpenAIModelGPT61Sol, provider.OpenAIModelGPT61Terra, provider.OpenAIModelGPT6Sol, provider.DefaultOpenAIModel} {
 		if _, ok := values[value]; !ok {
 			t.Fatalf("OpenAI catalog missing %s: %#v", value, models)
 		}
@@ -301,15 +301,15 @@ func TestServiceReturnsOpenAIBackendCatalog(t *testing.T) {
 	}
 
 	warmed := warmOpenRouterTestService(t, `{"data":[{
-		"id":"openai/gpt-6-astra",
-		"name":"OpenAI: GPT-6 Astra",
-		"reasoning":{"supported_efforts":["xhigh","high","medium","low","none"],"default_effort":"medium"}
+		"id":"openai/gpt-6.3-astra",
+		"name":"OpenAI: GPT-6.3 Astra",
+		"reasoning":{"supported_efforts":["max","xhigh","high","medium","low"],"default_effort":"medium"}
 	}]}`)
 	models, err = warmed.ProviderModels(codexOpenAIAPIKeyProvider)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Join(models[0].Reasoning.Efforts, ",") != "none,low,medium,high,xhigh" {
+	if strings.Join(models[0].Reasoning.Efforts, ",") != "low,medium,high,xhigh,max" {
 		t.Fatalf("reasoning efforts = %#v", models[0].Reasoning.Efforts)
 	}
 }

@@ -234,13 +234,14 @@ test('resolveCloudModelSelection, loopDraftToInput, and isCloudViewerRole handle
   const profiles = [
     {
       profile_id: 'openai-org',
-      provider: 'openai',
+      provider: 'codex_oauth',
       display_name: 'Codex Org',
       agent: 'codex',
       default_model: 'gpt-6.1-sol',
       default_effort: 'high',
       models: [
         { value: 'gpt-6.1-sol', label: 'gpt-6.1-sol', reasoning: { efforts: ['low', 'medium', 'high'], default_effort: 'high', status: 'ready' } },
+        { value: 'gpt-6.3-astra', label: 'GPT-6.3 Astra', reasoning: { efforts: ['low', 'medium', 'high', 'xhigh', 'max'], default_effort: 'medium', status: 'ready' } },
       ],
     },
     {
@@ -261,6 +262,10 @@ test('resolveCloudModelSelection, loopDraftToInput, and isCloudViewerRole handle
   expect(resolved.model).toBe('google/gemini-4-hydrogen')
   expect(resolved.effort).toBe('medium')
   expect(resolved.agents).toEqual(['openai-org', 'vertex-org'])
+
+  const astra = { profileId: 'openai-org', model: 'gpt-6.3-astra' }
+  expect(api.resolveCloudModelSelection(profiles, astra).effort).toBe('medium')
+  expect(api.resolveCloudModelSelection(profiles, { ...astra, effort: 'max' }).effort).toBe('max')
 
   const byAgent = api.resolveCloudModelSelection(profiles, { agent: 'gemini' })
   expect(byAgent.profileId).toBe('vertex-org')

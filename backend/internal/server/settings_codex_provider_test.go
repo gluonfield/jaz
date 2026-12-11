@@ -27,8 +27,8 @@ func TestAgentSettingsFastModeFollowsNativeModelCatalogAndAuthProfile(t *testing
 	first := t.TempDir()
 	second := t.TempDir()
 	for directory, models := range map[string]string{
-		first:  `{"models":[{"slug":"native-fast","additional_speed_tiers":["fast"]},{"slug":"native-standard","additional_speed_tiers":[]},{"slug":"native-unknown"}]}`,
-		second: `{"models":[{"slug":"other-account-model","additional_speed_tiers":["fast"]}]}`,
+		first:  `{"models":[{"slug":"gpt-6.3-astra","display_name":"GPT-6.3 Astra","visibility":"list","context_window":272000,"default_reasoning_level":"medium","supported_reasoning_levels":[{"effort":"medium"},{"effort":"persistent"}],"additional_speed_tiers":["fast"]},{"slug":"native-standard","visibility":"list","additional_speed_tiers":[]},{"slug":"hidden","visibility":"hide","additional_speed_tiers":["fast"]}]}`,
+		second: `{"models":[{"slug":"other-account-model","visibility":"list","additional_speed_tiers":["fast"]}]}`,
 	} {
 		if err := os.WriteFile(filepath.Join(directory, "models_cache.json"), []byte(models), 0600); err != nil {
 			t.Fatal(err)
@@ -41,7 +41,7 @@ func TestAgentSettingsFastModeFollowsNativeModelCatalogAndAuthProfile(t *testing
 		provider string
 		model    string
 	}{
-		{first, provider.ProviderOpenAI, "native-fast"},
+		{first, provider.ProviderOpenAI, "gpt-6.3-astra"},
 		{second, provider.ProviderOpenAI, "other-account-model"},
 		{t.TempDir(), provider.ProviderOpenAI, ""},
 		{first, provider.ProviderOpenRouter, ""},
@@ -74,6 +74,12 @@ func TestAgentSettingsFastModeFollowsNativeModelCatalogAndAuthProfile(t *testing
 			}
 		} else if option.FastModeConfigID != "fast-mode" || len(option.FastModeModels) != 1 || option.FastModeModels[0] != tc.model {
 			t.Fatalf("profile %s: Fast Mode = %#v", tc.profile, option)
+		}
+		if tc.model == "gpt-6.3-astra" {
+			if len(option.Models) != 2 || option.Models[0].Value != tc.model || option.Models[0].ContextLength != 272_000 ||
+				strings.Join(option.Models[0].Reasoning.Efforts, ",") != "medium,persistent" || option.Models[0].Reasoning.DefaultEffort != "medium" {
+				t.Fatalf("native catalog = %#v", option.Models)
+			}
 		}
 	}
 }

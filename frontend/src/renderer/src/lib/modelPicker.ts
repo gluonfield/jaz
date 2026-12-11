@@ -17,13 +17,14 @@ export interface ModelSelection {
   fastMode?: boolean
 }
 
+const pickerEffortLabels: Record<string, string> = { xhigh: 'Xhigh', ultra: 'Ultra', ultracode: 'Ultracode' }
+
 export function pickerEffortOptions(options: ReasoningEffortOption[]): ReasoningEffortOption[] {
-  // Max stands in as the top stop for a model that offers it without xhigh.
-  const top = options.some((option) => option.value === 'xhigh') ? 'xhigh' : 'max'
-  return ['low', 'medium', 'high', top, 'ultracode'].flatMap((value) => {
+  return ['low', 'medium', 'high', 'xhigh', 'max', 'ultracode', 'persistent'].flatMap((value) => {
     const option = options.find((option) => option.value === value)
       ?? (value === 'ultracode' ? options.find((option) => option.value === 'ultra') : undefined)
-    return option ? [{ ...option, label: value === 'xhigh' ? 'Xhigh' : value === 'ultracode' ? 'Ultracode' : option.label }] : []
+    if (!option) return []
+    return [{ ...option, label: pickerEffortLabels[option.value] ?? option.label }]
   })
 }
 

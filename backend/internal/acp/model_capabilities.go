@@ -148,7 +148,8 @@ func (c ModelCapabilities) ValidateReasoningEffort(agent, providerID, model, eff
 		return err
 	}
 	found, ok := findCapabilityModel(models, model)
-	if !ok && agentOwnsModelMetadata(agent, providerID) {
+	if agentOwnsModelMetadata(agent, providerID) && (!ok ||
+		CanonicalAgentName(agent) == AgentCodex && found.Reasoning.Status == modelcatalog.ReasoningPending) {
 		// Native session config options validate the effort before a turn starts.
 		return nil
 	}
@@ -163,9 +164,20 @@ func (c ModelCapabilities) ValidateReasoningEffort(agent, providerID, model, eff
 
 func resolveModelCapabilities(agent string, models []modelcatalog.Model, allowAgentCapabilities bool) []AgentModel {
 	agent = CanonicalAgentName(agent)
-	supported := reasoningEffortValues(agentPolicyForAgent(agent).reasoningEffortOptions())
+	effortOptions := agentPolicyForAgent(agent).effortOptions
+	if agent == AgentCodex {
+		effortOptions = extendedReasoningEffortOptions
+	}
+	supported := reasoningEffortValues(effortOptions)
 	out := make([]AgentModel, 0, len(models))
 	for _, model := range models {
+		if agent == AgentCodex && allowAgentCapabilities && model.Value == provider.OpenAIModelGPT63Astra {
+			out = append(out, AgentModel{
+				Value: model.Value, Label: model.Label, Description: model.Description,
+				Reasoning: ReasoningCapabilities{Status: modelcatalog.ReasoningPending},
+			})
+			continue
+		}
 		resolved := AgentModel{
 			Value:           model.Value,
 			Label:           model.Label,

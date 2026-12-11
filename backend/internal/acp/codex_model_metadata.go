@@ -13,28 +13,55 @@ import (
 
 const codexModelMetadataEnv = "JAZ_CODEX_MODEL_METADATA"
 
-func codexFastModeModels(cfg AgentConfig, root string) []string {
+func codexCachedModels(cfg AgentConfig, root string) ([]AgentModel, []string) {
 	auth := resolveCodexAuth(cfg.Auth, cfg, root, nil, nil)
 	raw, err := os.ReadFile(filepath.Join(auth.Config.Path, "models_cache.json"))
 	if err != nil {
-		return nil
+		return nil, nil
 	}
 	var cache struct {
 		Models []struct {
-			Slug                 string   `json:"slug"`
+			Slug             string   `json:"slug"`
+			DisplayName      string   `json:"display_name"`
+			Description      string   `json:"description"`
+			Visibility       string   `json:"visibility"`
+			ContextWindow    int      `json:"context_window"`
+			InputModalities  []string `json:"input_modalities"`
+			DefaultEffort    string   `json:"default_reasoning_level"`
+			SupportedEfforts []struct {
+				Effort string `json:"effort"`
+			} `json:"supported_reasoning_levels"`
 			AdditionalSpeedTiers []string `json:"additional_speed_tiers"`
 		} `json:"models"`
 	}
 	if json.Unmarshal(raw, &cache) != nil {
-		return nil
+		return nil, nil
 	}
-	var models []string
+	var models []AgentModel
+	var fast []string
 	for _, model := range cache.Models {
-		if model.Slug != "" && slices.Contains(model.AdditionalSpeedTiers, "fast") {
-			models = append(models, model.Slug)
+		if model.Slug == "" || model.Visibility != "list" {
+			continue
+		}
+		var efforts []string
+		for _, option := range model.SupportedEfforts {
+			efforts = append(efforts, option.Effort)
+		}
+		reasoning := ReasoningCapabilities{Status: modelcatalog.ReasoningUnavailable, Scope: ReasoningScopeAgent}
+		if len(efforts) > 0 {
+			reasoning.Status = modelcatalog.ReasoningReady
+			reasoning.Efforts = efforts
+			reasoning.DefaultEffort = model.DefaultEffort
+		}
+		models = append(models, AgentModel{
+			Value: model.Slug, Label: model.DisplayName, Description: model.Description,
+			ContextLength: model.ContextWindow, InputModalities: model.InputModalities, Reasoning: reasoning,
+		})
+		if slices.Contains(model.AdditionalSpeedTiers, "fast") {
+			fast = append(fast, model.Slug)
 		}
 	}
-	return models
+	return models, fast
 }
 
 type codexModelMetadata struct {

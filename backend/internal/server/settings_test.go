@@ -260,7 +260,7 @@ func TestAgentSettingsAPIControlsEnabledACPAgents(t *testing.T) {
 		!hasModelReasoningEfforts(got.ACPOptions["codex"].Models, provider.OpenAIModelGPT61Terra, "none,low,medium,high,xhigh,max,ultra") ||
 		!hasModelReasoningEfforts(got.ACPOptions["codex"].Models, provider.OpenAIModelGPT6Sol, "none,low,medium,high,xhigh,max,ultra") ||
 		!hasModelReasoningEfforts(got.ACPOptions["codex"].Models, "gpt-6-luna", "none,low,medium,high,xhigh,max") ||
-		len(got.ACPOptions["codex"].Models) != 7 {
+		len(got.ACPOptions["codex"].Models) != 8 {
 		t.Fatalf("codex model options missing current OpenAI models %#v", got.ACPOptions["codex"].Models)
 	}
 	if got.ACPOptions["codex"].AuthProviderID != provider.ProviderOpenAI ||

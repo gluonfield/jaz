@@ -134,6 +134,8 @@ Jaz runs eight coding agents over [ACP](https://agentclientprotocol.com), and yo
 | **OpenCode** | Open source | OpenRouter or OpenAI API key |
 | **GitHub Copilot** | GitHub | GitHub account with Copilot access |
 
+Codex advertises GPT-6.3 Astra and its account-specific reasoning modes through its model catalog. The live Codex 0.177.1 catalog reports medium by default and a 272,000-token default window. The public API model ID is `gpt-6.3-astra`. [OpenAI model reference](https://developers.openai.com/api/docs/models/gpt-6.3-astra)
+
 In Settings → Agents, install GitHub Copilot and connect your GitHub account. Jaz installs the [official CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/install-copilot-cli) on the server and uses its [OAuth device-code sign-in](https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/authenticate-copilot-cli) and existing credentials. Copilot stays disabled until connected; its native CLI owns authentication, model availability and compaction.
 
 ## Architecture

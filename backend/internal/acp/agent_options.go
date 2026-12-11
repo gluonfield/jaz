@@ -93,9 +93,13 @@ func (m *Manager) agentOptions(agents []string, query string) ([]AgentSpawnOptio
 }
 
 func (m *Manager) agentModelOptions(agent string, cfg AgentConfig, query string) ([]AgentModelOption, error) {
-	catalogModels, err := (ModelCapabilities{Catalog: m.cfg.ModelCatalog}).AgentModelsForProvider(agent, cfg.ModelProvider)
-	if err != nil {
-		return nil, err
+	catalogModels := AgentOptionsForConfig(agent, cfg, m.cfg.Root).Models
+	if catalogModels == nil {
+		var err error
+		catalogModels, err = (ModelCapabilities{Catalog: m.cfg.ModelCatalog}).AgentModelsForProvider(agent, cfg.ModelProvider)
+		if err != nil {
+			return nil, err
+		}
 	}
 	models := modelOptionsForCatalogModels(cfg, filterModels(m.startableModels(agent, cfg, catalogModels), query), "")
 	if !m.agentSupportsModelProvider(agent, cfg, provider.ProviderOpenRouter) || strings.TrimSpace(query) == "" {

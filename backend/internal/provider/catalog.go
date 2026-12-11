@@ -6,6 +6,8 @@ import (
 	"net/url"
 	"sort"
 	"strings"
+
+	"github.com/cambridgeadvancedsystems/jaz-harness/schema"
 )
 
 const (
@@ -18,6 +20,7 @@ const (
 	DefaultOpenAIModel     = "gpt-6-luna"
 
 	OpenAIModelGPT6Astra  = "gpt-6-astra"
+	OpenAIModelGPT63Astra = schema.OpenAIAstra63Model
 	OpenAIModelGPT62Sol   = "gpt-6.2-sol"
 	OpenAIModelGPT62Astra = "gpt-6.2-astra"
 	OpenAIModelGPT61Sol   = "gpt-6.1-sol"

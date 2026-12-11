@@ -62,9 +62,10 @@ var (
 		},
 	}
 	openAIModels = []Model{
+		openRouterBackedModel(provider.OpenAIModelGPT63Astra, "GPT-6.3 Astra", "Flagship model for complex coding and professional work", "openai/gpt-6.3-astra"),
 		openRouterBackedModel(provider.OpenAIModelGPT6Astra, "GPT-6 Astra", "Previous generation model for complex coding and professional work", "openai/gpt-6-astra"),
 		openRouterBackedModel(provider.OpenAIModelGPT62Sol, "GPT-6.2 Sol", "Fast, go-to model for coding and everyday work", "openai/gpt-6.2-sol"),
-		openRouterBackedModel(provider.OpenAIModelGPT62Astra, "GPT-6.2 Astra", "Most capable model for complex coding and professional work", "openai/gpt-6.2-astra"),
+		openRouterBackedModel(provider.OpenAIModelGPT62Astra, "GPT-6.2 Astra", "Previous generation model for complex coding and professional work", "openai/gpt-6.2-astra"),
 		openRouterBackedModel(provider.OpenAIModelGPT61Sol, "GPT-6.1 Sol", "Previous generation model for coding and everyday work", "openai/gpt-6.1-sol"),
 		openRouterBackedModel(provider.OpenAIModelGPT61Terra, "GPT-6.1 Terra", "Fast and efficient for writing, visual reasoning and computer use", "openai/gpt-6.1-terra"),
 		openRouterBackedModel(provider.OpenAIModelGPT6Sol, "GPT-6 Sol", "Previous generation workhorse", "openai/gpt-6-sol"),
@@ -87,6 +88,7 @@ var (
 		},
 		"opencode": {
 			openRouterNativeModel(provider.DefaultOpenRouterModel, "GLM 5.2", "Default OpenRouter coding model"),
+			openRouterNativeModel("openai/"+provider.OpenAIModelGPT63Astra, "GPT-6.3 Astra", "Flagship model for complex coding and professional work"),
 			openRouterNativeModel("openai/"+provider.OpenAIModelGPT62Sol, "GPT-6.2 Sol", "Fast, go-to model for coding and everyday work"),
 			openRouterNativeModel("openai/"+provider.OpenAIModelGPT62Astra, "GPT-6.2 Astra", "Most capable model for complex coding and professional work"),
 			openRouterNativeModel("openai/"+provider.OpenAIModelGPT6Astra, "GPT-6 Astra", "Previous generation model for complex coding and professional work"),

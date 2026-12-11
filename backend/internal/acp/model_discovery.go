@@ -47,7 +47,11 @@ func (m *Manager) DiscoverModels(ctx context.Context, agent string) (AgentModelC
 		return AgentModelCatalog{Models: []AgentModel{}}, nil
 	}
 	if agent != AgentMuse {
-		return AgentModelCatalog{Models: (ModelCapabilities{Catalog: m.cfg.ModelCatalog}).AgentModels(agent), DefaultModel: cfg.Model}, nil
+		options := AgentOptionsForConfig(agent, cfg, m.cfg.Root)
+		if options.Models == nil {
+			options.Models = (ModelCapabilities{Catalog: m.cfg.ModelCatalog}).AgentModels(agent)
+		}
+		return AgentModelCatalog{Models: options.Models, DefaultModel: options.DefaultModel}, nil
 	}
 	env := m.probeEnv(agent, cfg)
 	command, err := musecli.Resolve(env, "")

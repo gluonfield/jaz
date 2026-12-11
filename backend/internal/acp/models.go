@@ -102,16 +102,20 @@ var claudeReasoningEffortOptions = append(append([]ReasoningEffortOption(nil), b
 	ReasoningEffortOption{Value: claudeReasoningEffortUltracode, Label: "Ultracode"},
 )
 
-var codexReasoningEffortOptions = append(append([]ReasoningEffortOption(nil), baseReasoningEffortOptions...),
+var extendedReasoningEffortOptions = append(append([]ReasoningEffortOption(nil), baseReasoningEffortOptions...),
 	ReasoningEffortOption{Value: "max", Label: "Max"},
 	ReasoningEffortOption{Value: "ultra", Label: "Ultra"},
+)
+
+var codexReasoningEffortOptions = append(append([]ReasoningEffortOption(nil), extendedReasoningEffortOptions...),
+	ReasoningEffortOption{Value: "persistent", Label: "Persistent"},
 )
 
 var openCodeReasoningEffortOptions = append(append([]ReasoningEffortOption(nil), baseReasoningEffortOptions...),
 	ReasoningEffortOption{Value: "max", Label: "Max"},
 )
 
-var museReasoningEffortOptions = append(append([]ReasoningEffortOption(nil), codexReasoningEffortOptions...),
+var museReasoningEffortOptions = append(append([]ReasoningEffortOption(nil), extendedReasoningEffortOptions...),
 	ReasoningEffortOption{Value: "none", Label: "None"},
 )
 
@@ -798,8 +802,8 @@ func AgentOptionsForConfig(name string, cfg AgentConfig, root string) AgentOptio
 	options.ProviderMode = strings.TrimSpace(cfg.ProviderMode)
 	options.AuthProviderID = strings.TrimSpace(cfg.AuthProviderID)
 	options.SupportsAuth = cfg.SupportsAuth()
-	if CanonicalAgentName(name) == AgentCodex && codexNativeOpenAIProvider(cfg.ModelProvider) {
-		options.FastModeModels = codexFastModeModels(cfg, root)
+	if CanonicalAgentName(name) == AgentCodex && cfg.cloudCredentialProfileID == "" && codexNativeOpenAIProvider(cfg.ModelProvider) {
+		options.Models, options.FastModeModels = codexCachedModels(cfg, root)
 		if len(options.FastModeModels) > 0 {
 			options.FastModeConfigID = "fast-mode"
 		}
