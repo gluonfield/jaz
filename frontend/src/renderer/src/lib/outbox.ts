@@ -51,7 +51,8 @@ export function outboxTranscript(
       message.seq > entry.baselineMessageSeq &&
       message.role === 'user' &&
       message.from_user === true &&
-      message.content.trim() === text,
+      message.content.trim() === text &&
+      matchingQuotes(entry.message.blocks, message.blocks),
     )
     if (index !== -1) {
       claimed.add(index)
@@ -67,6 +68,14 @@ export function outboxTranscript(
       : message)
   }
   return { messages: out, settled }
+}
+
+function matchingQuotes(draft: ChatMessage['blocks'], saved: ChatMessage['blocks']): boolean {
+  const quotes = draft?.filter((block) => block.type === 'quote') ?? []
+  const other = saved?.filter((block) => block.type === 'quote') ?? []
+  return quotes.length === other.length && quotes.every((quote, i) =>
+    quote.text === other[i].text && (quote.comment ?? '') === (other[i].comment ?? ''),
+  )
 }
 
 // Outboxes outlive the thread view: a message sent just before the person

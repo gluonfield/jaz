@@ -328,6 +328,7 @@ type TurnPrompt struct {
 // TurnUpdate is what input reaching a running turn changes in it.
 type TurnUpdate struct {
 	QueuedSteer                                *QueuedMessage
+	InputEvent                                 *protocol.Event
 	GoalRequested, ParentVisible, NotifyParent bool
 	// User makes the turn answer the user, whose words it took in, as a turn
 	// their message started does, ending the bot-to-bot exchange it was part

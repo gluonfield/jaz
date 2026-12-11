@@ -3,16 +3,19 @@ import { motion, useReducedMotion } from 'motion/react'
 import { useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ComposerCard } from '@/components/session/Composer'
+import { SelectionContextToolbar } from '@/components/session/SelectionContextToolbar'
 import { SidePanelControl } from '@/components/session/SidePanelControl'
 import { panelSpring, SidePanelCard } from '@/components/session/SidePanelDrawer'
 import { THREAD_COLUMN_CLASS } from '@/components/session/threadLayout'
 import { useThreadAutoScroll } from '@/components/session/useThreadAutoScroll'
+import { useComposerContexts } from '@/components/session/useComposerContexts'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { FileDropScope } from '@/components/ui/FileDrop'
 import { useToast } from '@/components/ui/toast'
 import { sendGroupMessage } from '@/lib/api/bots'
+import { isCloudApiSession } from '@/lib/api/client'
 import { markThreadSeen } from '@/lib/api/feed'
-import { sessionEventsQuery, uploadSessionAttachment } from '@/lib/api/sessions'
+import { sessionEventsQuery, uploadSessionFile } from '@/lib/api/sessions'
 import type { Bot } from '@/lib/api/types'
 import { botAvatars, botChat } from '@/lib/bots'
 import { useIsCloudViewer } from '@/lib/cloudSession'
@@ -44,10 +47,16 @@ export function GroupChat({ group, bots }: { group: Bot; bots: Bot[] }) {
     [toast],
   )
   const history = useSessionHistory(group.id, reportHistoryError)
+  const draftKey = `jaz.groupDraft.${group.id}`
+  const contexts = useComposerContexts({ storageKey: draftKey, storage: 'local', allowReply: false })
+  const session = history.data?.session
+  const cloudRunId = session?.backend === 'cloud' || isCloudApiSession() ? session?.run_id || `run_${group.id}` : undefined
+  const uploadAttachment = (file: File) => uploadSessionFile(group.id, file, { cloudRunId })
   const live = useQuery(sessionEventsQuery(group.id))
   useSessionEvents(group.id, history.data)
   const { scrollRef, attachScroll, onScroll, pinToBottom } = useThreadAutoScroll({ resetKey: group.id })
   const [detailsOpen, setDetailsOpen] = useState(false)
+  const [sending, setSending] = useState(false)
   const entries = useMemo(
     () => botChat([], coalesceSessionEvents([...(history.data?.events ?? []), ...live.data]), group, []).entries,
     [history.data?.events, live.data, group],
@@ -85,12 +94,15 @@ export function GroupChat({ group, bots }: { group: Bot; bots: Bot[] }) {
   })
   const send = async (text: string, options: SendMessageOptions = {}) => {
     if (isViewer) return
+    setSending(true)
     try {
-      const uploaded = await Promise.all((options.files ?? []).map((file) => uploadSessionAttachment(group.id, file)))
-      await sendGroupMessage(group.id, text, preparedSendMessage(options, uploaded).attachmentIds)
+      const uploaded = await Promise.all((options.files ?? []).map(uploadAttachment))
+      await sendGroupMessage(group.id, text, preparedSendMessage(options, uploaded))
     } catch (error) {
       toast(`Couldn't send: ${(error as Error).message}`, 'danger')
       throw error
+    } finally {
+      setSending(false)
     }
     pinToBottom()
   }
@@ -133,6 +145,7 @@ export function GroupChat({ group, bots }: { group: Bot; bots: Bot[] }) {
             )}
           </div>
         </div>
+        {isViewer || sending ? null : <SelectionContextToolbar scrollRef={scrollRef} onAdd={contexts.addSelection} />}
         <div className={`${THREAD_COLUMN_CLASS} w-full pb-4`}>
           {isViewer ? (
             <div className="rounded-card border border-border bg-surface px-4 py-3 text-center text-[13px] text-ink-3">
@@ -143,12 +156,15 @@ export function GroupChat({ group, bots }: { group: Bot; bots: Bot[] }) {
               streaming={false}
               placeholder={`Message ${group.name}`}
               chat
-              clearTiming="immediate"
-              draftStorageKey={`jaz.groupDraft.${group.id}`}
+              disabled={sending}
+              draftStorageKey={draftKey}
               draftStorage="local"
               attachmentSessionId={group.id}
               onSend={send}
-              onUploadAttachment={(file) => uploadSessionAttachment(group.id, file)}
+              contexts={contexts.contexts}
+              onRemoveContext={contexts.removeContext}
+              onReplaceContexts={contexts.replaceContexts}
+              onUploadAttachment={uploadAttachment}
             />
           )}
         </div>

@@ -93,8 +93,8 @@ func TestManagerStartsGrokModelWithRulesAndSetsAdvertisedEffort(t *testing.T) {
 		switch request.Method {
 		case "session/new":
 			sessions++
-			if rules, _ := request.Params.Meta["rules"].(string); strings.Contains(rules, "grok rules marker") {
-				t.Fatal("runtime context entered Grok rules")
+			if rules, _ := request.Params.Meta["rules"].(string); !strings.Contains(rules, "grok rules marker") {
+				t.Fatal("Grok startup rules lost the thread's instructions")
 			}
 			modelID, _ = request.Params.Meta["modelId"].(string)
 		case "session/set_config_option":

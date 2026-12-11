@@ -346,11 +346,11 @@ func (r attachmentResourceResolver) URI(attachment storage.Attachment) (string, 
 func promptContentBlocks(message string, attachments []storage.Attachment, resolver attachmentResourceResolver) ([]acpschema.ContentBlock, error) {
 	out := make([]acpschema.ContentBlock, 0, 1+len(attachments))
 	if strings.TrimSpace(message) != "" {
-		var err error
-		out, err = appendTextBlock(out, message)
+		block, err := promptTextBlock(message)
 		if err != nil {
 			return nil, err
 		}
+		out = append(out, block)
 	}
 	for _, attachment := range attachments {
 		uri, err := resolver.URI(attachment)
@@ -375,15 +375,11 @@ func promptContentBlocks(message string, attachments []storage.Attachment, resol
 	return out, nil
 }
 
-func appendTextBlock(out []acpschema.ContentBlock, text string) ([]acpschema.ContentBlock, error) {
-	block, err := marshalContentBlock(acpschema.TextContentBlock{
+func promptTextBlock(text string) (acpschema.ContentBlock, error) {
+	return marshalContentBlock(acpschema.TextContentBlock{
 		Kind:        acpschema.ContentBlockText,
 		TextContent: acpschema.TextContent{Text: text},
 	})
-	if err != nil {
-		return nil, err
-	}
-	return append(out, block), nil
 }
 
 func marshalContentBlock(block any) (acpschema.ContentBlock, error) {

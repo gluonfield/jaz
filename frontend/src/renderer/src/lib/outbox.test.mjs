@@ -87,6 +87,15 @@ describe('outbox transcript', () => {
     expect(outboxTranscript([message(2, 'user', 'hi'), message(3, 'user', 'hi')], entries).settled).toEqual(['a', 'b'])
   })
 
+  test('a comment-only send matches the row with its own comment', () => {
+    const pending = entry('comment-send', '', 1, 'delivered')
+    pending.message.blocks.unshift({ type: 'quote', text: 'Selected text', comment: 'My comment' })
+    const other = { ...message(2, 'user', ''), blocks: [{ type: 'quote', text: 'Selected text', comment: 'Different comment' }] }
+    expect(outboxTranscript([other], [pending]).settled).toEqual([])
+    const saved = { ...message(3, 'user', ''), blocks: [{ type: 'quote', text: 'Selected text', comment: 'My comment' }] }
+    expect(outboxTranscript([other, saved], [pending]).settled).toEqual(['comment-send'])
+  })
+
   test('a refused message stays, marked, and takes no row', () => {
     const failed = { ...entry('a', 'hi', 1, 'failed'), error: 'agent did not start' }
     const result = outboxTranscript([message(2, 'user', 'hi')], [failed])

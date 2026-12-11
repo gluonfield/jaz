@@ -126,11 +126,15 @@ func TestCloudDesktopExecutionUsesCanonicalThreadAndTurn(t *testing.T) {
 		case nativePath + "/local-turns":
 			var input cloudsync.StartLocalTurnRequest
 			_ = json.NewDecoder(r.Body).Decode(&input)
-			if input.Agent != "fixture" || input.Text == "" {
+			if input.Agent != "fixture" || (input.Text == "" && len(input.Contexts) != 2) {
 				t.Errorf("local turn input = %+v", input)
 			}
+			id := input.Text
+			if id == "" {
+				id = "comments"
+			}
 			writeJSON(w, http.StatusCreated, map[string]any{
-				"turn":       map[string]any{"id": input.Text, "thread_id": remoteThread, "turn_epoch": 9},
+				"turn":       map[string]any{"id": id, "thread_id": remoteThread, "turn_epoch": 9},
 				"turn_epoch": 9, "run_id": "run-1",
 			})
 		case nativePath + "/local-turns/opening/events":
@@ -143,9 +147,9 @@ func TestCloudDesktopExecutionUsesCanonicalThreadAndTurn(t *testing.T) {
 			_ = json.NewDecoder(r.Body).Decode(&result)
 			reply <- result
 			writeJSON(w, http.StatusOK, map[string]any{"thread": map[string]any{"id": remoteThread, "run_id": "run-1", "status": "idle"}})
-		case nativePath + "/local-turns/edited/events":
+		case nativePath + "/local-turns/edited/events", nativePath + "/local-turns/comments/events":
 			writeJSON(w, http.StatusCreated, map[string]any{"last_seq": 5})
-		case nativePath + "/local-turns/edited/complete":
+		case nativePath + "/local-turns/edited/complete", nativePath + "/local-turns/comments/complete":
 			var result cloudsync.CompleteLocalTurnRequest
 			_ = json.NewDecoder(r.Body).Decode(&result)
 			reply <- result
@@ -281,16 +285,32 @@ func TestCloudDesktopExecutionUsesCanonicalThreadAndTurn(t *testing.T) {
 		t.Fatalf("runner project = %q, want the Cloud thread's project so its agent gets the project's instructions", runner.SpaceID)
 	}
 	request(http.MethodGet, "/v1/sessions/"+runner.ID, "", http.StatusNotFound)
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		if _, active := server.activeLocalTurns.Load(cloudLocalKey(workspace, remoteThread)); !active {
-			break
+	waitForRelayIdle := func() {
+		t.Helper()
+		deadline := time.Now().Add(5 * time.Second)
+		for {
+			if _, active := server.activeLocalTurns.Load(cloudLocalKey(workspace, remoteThread)); !active {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatal("native turn relay did not release the runner after Cloud completion")
+			}
+			time.Sleep(10 * time.Millisecond)
 		}
-		if time.Now().After(deadline) {
-			t.Fatal("native turn relay did not release the runner after Cloud completion")
-		}
-		time.Sleep(10 * time.Millisecond)
 	}
+	waitForRelayIdle()
+	if out := request(http.MethodPost, nativePath+"/turns", `{"contexts":[{"type":"selection","text":"first passage","comment":"check the timing"},{"type":"selection","text":"second passage","comment":"keep the example"}]}`, http.StatusCreated); !strings.Contains(out, `"comments"`) {
+		t.Fatalf("comment-only turn did not start: %s", out)
+	}
+	select {
+	case complete := <-reply:
+		if complete.Status != "completed" || !strings.Contains(complete.AssistantText, "check the timing") || !strings.Contains(complete.AssistantText, "keep the example") {
+			t.Fatalf("Desktop ACP did not receive both Cloud comments: %+v", complete)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("comment-only turn did not complete in Cloud")
+	}
+	waitForRelayIdle()
 	request(http.MethodPost, nativePath+"/turns", `{"text":"fence"}`, http.StatusCreated)
 	select {
 	case <-fenceArrived:

@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/gluonfield/jaz/backend/internal/acp"
+	"github.com/gluonfield/jaz/backend/internal/cloudlocal"
+	"github.com/gluonfield/jaz/backend/internal/cloudsync"
 	"github.com/gluonfield/jaz/backend/internal/provider"
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/storage"
@@ -52,9 +54,10 @@ func TestManagerInputStartsAndNativelySteersWithoutQueueing(t *testing.T) {
 	if _, err := manager.Input(ctx, acp.SteerRequest{Session: spawned.SessionID, Message: "block until cancelled"}); err != nil {
 		t.Fatal(err)
 	}
+	contexts := []storage.MessageContext{{Type: storage.ContextTypeVoice, ID: "call", RequestID: "follow-up", Text: voiceContext}}
 	if _, err := manager.Input(ctx, acp.SteerRequest{
 		Session: spawned.SessionID, Message: "native follow-up",
-		Contexts: []storage.MessageContext{{Type: storage.ContextTypeVoice, ID: "call", RequestID: "follow-up", Text: voiceContext}},
+		Contexts: contexts, InputEvent: cloudlocal.InputEvent(cloudsync.StartLocalTurnRequest{Text: "native follow-up", Contexts: contexts}),
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -77,12 +80,8 @@ func TestManagerInputStartsAndNativelySteersWithoutQueueing(t *testing.T) {
 		t.Fatalf("native steer requests = %s", requestText)
 	}
 	for _, req := range readFakeACPRequests(t, requestLog) {
-		wantText, contextKind, wantContext := "", "", ""
 		switch req.Method {
-		case "session/prompt":
-			wantText, contextKind, wantContext = "block until cancelled", "application", instructions
-		case "_session/steering":
-			wantText, contextKind, wantContext = "native follow-up", "untrusted", voiceContext
+		case "session/prompt", "_session/steering":
 		default:
 			continue
 		}
@@ -94,8 +93,11 @@ func TestManagerInputStartsAndNativelySteersWithoutQueueing(t *testing.T) {
 			t.Fatal(err)
 		}
 		extra := params.Meta["jaz.dev/turnContext"]
-		if len(params.Prompt) != 1 || params.Prompt[0].Text != wantText || len(extra) != 1 || !strings.Contains(extra[contextKind], wantContext) {
+		if req.Method == "session/prompt" && (len(params.Prompt) != 1 || params.Prompt[0].Text != "block until cancelled" || extra["application"] != instructions) {
 			t.Fatalf("%s mixed user input and turn context: %s", req.Method, req.Params)
+		}
+		if req.Method == "_session/steering" && (len(params.Prompt) != 2 || params.Prompt[0].Text != "native follow-up" || !strings.Contains(params.Prompt[1].Text, voiceContext) || len(extra) != 0) {
+			t.Fatalf("steering did not deliver the voice excerpt as user input: %s", req.Params)
 		}
 	}
 	messages, err := store.LoadMessages(spawned.SessionID)
@@ -106,6 +108,12 @@ func TestManagerInputStartsAndNativelySteersWithoutQueueing(t *testing.T) {
 		provider.MessageContent(messages[0]) != "block until cancelled" ||
 		provider.MessageContent(messages[1]) != "native follow-up" {
 		t.Fatalf("messages = %#v", messages)
+	}
+	events, err := store.LoadSessionEvents(spawned.SessionID)
+	if err != nil || !slices.ContainsFunc(events, func(event sessionevents.Event) bool {
+		return event.Type == cloudlocal.InputEventType && strings.Contains(event.Content, voiceContext)
+	}) {
+		t.Fatalf("the native follow-up was not journaled for the Cloud transcript: %v", err)
 	}
 }
 

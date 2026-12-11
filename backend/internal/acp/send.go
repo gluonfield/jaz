@@ -458,6 +458,7 @@ func (m *Manager) reserveSteer(job *jobState, req SteerRequest, contexts []stora
 	}
 	update := storage.TurnUpdate{
 		QueuedSteer:   req.QueuedSteer,
+		InputEvent:    req.InputEvent,
 		GoalRequested: session.Turn.GoalRequested || req.GoalRequested,
 		ParentVisible: session.Turn.ParentVisible || req.ParentVisible,
 		User:          req.FromUser,

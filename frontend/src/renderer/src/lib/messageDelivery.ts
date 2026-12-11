@@ -13,7 +13,7 @@ import {
   type OutboxSend,
 } from '@/lib/outbox'
 import { keys } from '@/lib/query/keys'
-import { contextInputs, preparedSendMessage, type ComposerContext, type SendMessageOptions } from '@/lib/sendMessage'
+import { preparedSendMessage, type SendMessageOptions } from '@/lib/sendMessage'
 
 export function newOutboxSend(text: string, options: SendMessageOptions, baselineMessageSeq: number): OutboxSend {
   return {
@@ -28,25 +28,13 @@ export function newOutboxSend(text: string, options: SendMessageOptions, baselin
 }
 
 function sentMessage(text: string, options: SendMessageOptions, uploaded: Attachment[], at: string): OutboxChatMessage {
-  const contexts = options.contexts ?? []
+  const { contexts, attachments } = preparedSendMessage(options, uploaded)
   return {
     role: 'user',
     content: text,
     created_at: at,
-    blocks: userInputMessageBlocks(text, contextInputs(contexts), [
-      ...(options.attachments ?? []),
-      ...contextAttachments(contexts),
-      ...uploaded,
-    ]),
+    blocks: userInputMessageBlocks(text, contexts, attachments),
   }
-}
-
-function contextAttachments(contexts: ComposerContext[]): Attachment[] {
-  return contexts.flatMap((context) =>
-    context.type === 'browser_annotation' && context.screenshotAttachment?.id
-      ? [{ ...context.screenshotAttachment, name: context.screenshotAttachment.name ?? 'annotation screenshot' }]
-      : [],
-  )
 }
 
 // Sends an outbox message and keeps its entry true to what the server said:
@@ -88,6 +76,7 @@ export function deliverMessage({
         message: sentMessage(text, sent, uploaded, entry.message.created_at),
       })
     }
+    const prepared = preparedSendMessage(options, uploaded)
     if (cloudRunId) {
       // The outbox id makes a retry of a turn the server did take a replay.
       await createCloudTurn(sessionId, {
@@ -95,8 +84,8 @@ export function deliverMessage({
         client_request_id: id,
         plan_requested: options.planRequested,
         goal_requested: options.goalRequested,
-        uploads: [...(options.attachments ?? []), ...uploaded],
-        contexts: contextInputs(options.contexts),
+        uploads: prepared.attachments,
+        contexts: prepared.contexts,
         signal,
       })
       // Keep the sent message in the outbox until its saved row is loaded:
@@ -104,12 +93,11 @@ export function deliverMessage({
       const done = Promise.resolve()
       return { received: done, accepted: done, finished: done }
     }
-    const prepared = preparedSendMessage(options, uploaded)
     return streamSessionMessage({
       sessionId,
       message: text,
       contexts: prepared.contexts,
-      attachmentIds: prepared.attachmentIds,
+      attachmentIds: prepared.attachments.map((attachment) => attachment.id),
       planRequested: options.planRequested,
       goalRequested: options.goalRequested,
       signal,

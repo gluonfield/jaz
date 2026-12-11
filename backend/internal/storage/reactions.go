@@ -3,12 +3,12 @@ package storage
 import (
 	"errors"
 
-	"github.com/gluonfield/jaz/backend/internal/messagepayload"
+	"github.com/gluonfield/jaz/protocol"
 )
 
 var ErrMessageNotFound = errors.New("message not found")
 
-type Reaction = messagepayload.Reaction
+type Reaction = protocol.Reaction
 
 type ReactionAction string
 

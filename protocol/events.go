@@ -192,11 +192,12 @@ type BotActivityEvent struct {
 // RoomMessageEvent is one message in a group chat, spoken by the user or a
 // member bot.
 type RoomMessageEvent struct {
-	Speaker     string       `json:"speaker"`
-	BotID       string       `json:"bot_id,omitempty"`
-	Name        string       `json:"name"`
-	Text        string       `json:"text"`
-	Attachments []Attachment `json:"attachments,omitempty"`
+	Speaker     string           `json:"speaker"`
+	BotID       string           `json:"bot_id,omitempty"`
+	Name        string           `json:"name"`
+	Text        string           `json:"text"`
+	Attachments []Attachment     `json:"attachments,omitempty"`
+	Contexts    []MessageContext `json:"contexts,omitempty"`
 	// Task is the change to the bot's tasks written with the message.
 	Task *TaskChange `json:"task,omitempty"`
 	// Answers is when the person-started turn the bot sent it in began.

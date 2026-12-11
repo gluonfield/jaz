@@ -29,6 +29,13 @@ type LeaseAPI interface {
 	CompleteLocalTurn(context.Context, cloudsync.LocalTurnRef, cloudsync.CompleteLocalTurnRequest) error
 }
 
+const InputEventType = "cloud_local_input"
+
+func InputEvent(req cloudsync.StartLocalTurnRequest) *protocol.Event {
+	payload, _ := json.Marshal(req)
+	return &protocol.Event{Type: InputEventType, Content: string(payload)}
+}
+
 type Relay struct {
 	Ref       cloudsync.LocalTurnRef
 	ExpiresAt time.Time
@@ -177,6 +184,10 @@ func (r Relay) Complete(req cloudsync.CompleteLocalTurnRequest) {
 
 func (r Relay) event(event protocol.Event) (cloudsync.LocalTurnEvent, bool) {
 	switch event.Type {
+	case InputEventType:
+		return cloudsync.LocalTurnEvent{
+			Type: "user_message", Payload: json.RawMessage(event.Content), IdempotencyKey: strconv.FormatInt(event.Seq, 10),
+		}, true
 	case protocol.TypeACPMessage, protocol.TypeACPThought, protocol.TypeArtifact, protocol.TypeGoalUpdate,
 		protocol.TypeGoalClear, protocol.TypeAgentTask, protocol.TypeAgentSession, protocol.TypeProviderSubagent,
 		protocol.TypeMCPApp, protocol.TypeLoopCreated, protocol.TypeSideChatMessage,

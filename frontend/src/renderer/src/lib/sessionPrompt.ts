@@ -48,12 +48,12 @@ export async function appendSessionPrompt(
   const prompt = normalizeQueuedMessageInput({
     text,
     contexts: prepared.contexts,
-    attachment_ids: prepared.attachmentIds,
+    attachment_ids: prepared.attachments.map((attachment) => attachment.id),
     plan_requested: options.planRequested,
     goal_requested: options.goalRequested,
   })
   if (!prompt) return null
-  const attachments = [...(options.attachments ?? []), ...uploaded]
+  const attachments = prepared.attachments
   if (isCloud) {
     await createCloudTurn(sessionId, {
       text: prompt.text,

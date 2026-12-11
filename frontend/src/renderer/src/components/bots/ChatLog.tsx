@@ -4,6 +4,7 @@ import { DeliveryStatus, SendingStatus } from '@/components/session/DeliveryStat
 import { PresentedContent } from '@/components/session/PresentedContent'
 import { MessageActions } from '@/components/session/MessageActions'
 import { MessageAttachments } from '@/components/session/MessageAttachments'
+import { MessageContexts } from '@/components/session/MessageContexts'
 import { useMessageMenu } from '@/components/bots/MessageMenu'
 import { ReplyQuote } from '@/components/session/Reply'
 import { PermissionCard } from '@/components/session/TranscriptPermissions'
@@ -11,6 +12,7 @@ import { UserMessageMarkdown } from '@/components/session/MessageMarkdown'
 import { SystemEventRow } from '@/components/session/SystemEventRow'
 import { useHistoryWindow } from '@/components/session/useHistoryWindow'
 import type { Reaction } from '@/lib/reactions'
+import type { ComposerContext } from '@/lib/messageContext'
 import type { HistoryPaging } from '@/lib/hooks/useSessionHistory'
 import type { Bot, BotAvatar as Avatar } from '@/lib/api/types'
 import { botInk, botTarget, type BotWork, type ChatEntry } from '@/lib/bots'
@@ -146,14 +148,15 @@ function UserEntry({ entry, mentions }: {
   mentions: ReadonlyMap<string, string>
 }) {
   const sending = entry.delivery?.state === 'sending' ? <SendingStatus labelClassName="@max-xl:sr-only" /> : null
+  const hasBubble = Boolean(entry.text || entry.contexts?.length)
   return (
     <>
       {entry.reply ? <div className="mb-1 flex justify-end"><ReplyQuote reply={entry.reply} /></div> : null}
       <div className="flex items-center justify-end gap-3">
-        {entry.text ? null : sending}
+        {hasBubble ? null : sending}
         <MessageAttachments attachments={entry.attachments ?? []} attachmentSessionId={entry.attachmentSessionId} />
       </div>
-      {entry.text ? <ChatBubble text={entry.text} at={entry.at} mentions={mentions} status={sending} anchor={entry.anchor} reactions={entry.reactions} mine /> : null}
+      {hasBubble ? <ChatBubble text={entry.text} contexts={entry.contexts} at={entry.at} mentions={mentions} status={sending} anchor={entry.anchor} reactions={entry.reactions} mine /> : null}
       {entry.delivery?.state === 'failed' ? <div className="flex justify-end"><DeliveryStatus delivery={entry.delivery} /></div> : null}
     </>
   )
@@ -163,8 +166,9 @@ function UserEntry({ entry, mentions }: {
 // brand tint, a bot's on the left, with its menu button beside it, its time
 // there on hover and its reactions under it. A narrow log drops the time so it
 // never squeezes the message.
-const ChatBubble = memo(function ChatBubble({ text, at, mentions, status, anchor, reactions, mine = false }: {
+const ChatBubble = memo(function ChatBubble({ text, contexts, at, mentions, status, anchor, reactions, mine = false }: {
   text: string
+  contexts?: ComposerContext[]
   at: string
   mentions: ReadonlyMap<string, string>
   // Stands in the place of the menu button and time.
@@ -183,7 +187,8 @@ const ChatBubble = memo(function ChatBubble({ text, at, mentions, status, anchor
             mine ? 'bg-bubble-sent' : 'bg-surface'
           }`}
         >
-          <UserMessageMarkdown text={text} mentions={mentions} />
+          {contexts?.length ? <MessageContexts contexts={contexts} /> : null}
+          {text ? <UserMessageMarkdown text={text} mentions={mentions} /> : null}
         </div>
         {status ?? (
           <div className="shrink-0 whitespace-nowrap @max-xl:[&_time]:hidden">

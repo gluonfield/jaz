@@ -1,6 +1,6 @@
 import { memo } from 'react'
 import type { ChatMessage, MessageBlock, MessageDelivery } from '@/lib/api/types'
-import { browserAnnotationFromJSON } from '@/lib/messageContext'
+import { messageContexts } from '@/lib/messageBlocks'
 import type { ComposerContext } from '@/lib/messageContext'
 import { messageText } from '@/lib/messageText'
 import { CopyMessageButton, MessageActions } from '@/components/session/MessageActions'
@@ -14,30 +14,6 @@ import { ToolCalls } from './ToolCalls'
 import { isHiddenToolName } from './toolVisibility'
 
 type ToolBlock = Extract<MessageBlock, { type: 'tool' }>
-
-function messageContexts(message: ChatMessage): ComposerContext[] {
-  return (
-    message.blocks?.flatMap<ComposerContext>((block, index) => {
-      if (block.type === 'quote') {
-        const text = (block.text ?? '').trim()
-        if (!text) return []
-        const id = `${message.seq}-selection-${index}`
-        return [{ id, type: 'selection' as const, text, comment: (block.comment ?? '').trim() || undefined }]
-      }
-      if (block.type === 'browser_annotation') {
-        const annotation = browserAnnotationFromJSON(block.input_json)
-        return annotation
-          ? [{
-              id: `${message.seq}-annotation-${index}`,
-              type: 'browser_annotation' as const,
-              browser_annotation: annotation,
-            }]
-          : []
-      }
-      return []
-    }) ?? []
-  )
-}
 
 function messageReasoning(message: ChatMessage): string {
   const text = message.blocks

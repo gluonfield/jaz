@@ -4,7 +4,6 @@ import (
 	"strings"
 
 	"github.com/gluonfield/jaz/backend/internal/goal"
-	"github.com/gluonfield/jaz/backend/internal/messagepayload"
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	"github.com/gluonfield/jaz/protocol"
@@ -50,8 +49,8 @@ func Messages(records []storage.Message) []storage.Message {
 	return out
 }
 
-func attachments(in []messagepayload.Attachment) []messagepayload.Attachment {
-	out := append([]messagepayload.Attachment(nil), in...)
+func attachments(in []protocol.Attachment) []protocol.Attachment {
+	out := append([]protocol.Attachment(nil), in...)
 	for i := range out {
 		out[i].ServerPath = ""
 		out[i].URI = displayURI(out[i].URI)

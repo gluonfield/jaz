@@ -35,11 +35,12 @@ type LocalTurn struct {
 }
 
 type StartLocalTurnResponse struct {
-	Turn       LocalTurn `json:"turn"`
-	Replayed   bool      `json:"replayed"`
-	TurnEpoch  int64     `json:"turn_epoch"`
-	RunID      string    `json:"run_id"`
-	LeaseUntil time.Time `json:"lease_until"`
+	Turn        LocalTurn                 `json:"turn"`
+	Replayed    bool                      `json:"replayed"`
+	TurnEpoch   int64                     `json:"turn_epoch"`
+	RunID       string                    `json:"run_id"`
+	LeaseUntil  time.Time                 `json:"lease_until"`
+	Attachments []storage.CloudTurnUpload `json:"attachments,omitempty"`
 }
 
 type LocalTurnEvent struct {

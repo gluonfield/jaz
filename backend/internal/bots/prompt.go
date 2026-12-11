@@ -247,6 +247,9 @@ const answerRule = "\nAnswer each post that mentions you before your turn ends; 
 func writeMessages(b *strings.Builder, messages []sessionevents.RoomMessageEvent) {
 	for _, message := range messages {
 		fmt.Fprintf(b, "%s: %s\n", message.Name, message.Text)
+		if context := prompt.MessageContextText(message.Contexts); context != "" {
+			fmt.Fprintln(b, context)
+		}
 		for _, attachment := range message.Attachments {
 			fmt.Fprintf(b, "  attached file %s: %s\n", attachment.Name, attachment.ServerPath)
 		}

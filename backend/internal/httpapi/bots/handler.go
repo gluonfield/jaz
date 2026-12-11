@@ -34,8 +34,9 @@ type pinsRequest struct {
 }
 
 type messageRequest struct {
-	Text          string   `json:"text"`
-	AttachmentIDs []string `json:"attachment_ids"`
+	Text          string                   `json:"text"`
+	AttachmentIDs []string                 `json:"attachment_ids"`
+	Contexts      []storage.MessageContext `json:"contexts"`
 }
 
 func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
@@ -124,7 +125,7 @@ func (h *Handler) Post(w http.ResponseWriter, r *http.Request) {
 		httpapi.WriteError(w, errorStatus(err), err)
 		return
 	}
-	if err := h.bots.Post(id, input.Text, input.AttachmentIDs); err != nil {
+	if err := h.bots.Post(id, input.Text, input.AttachmentIDs, input.Contexts...); err != nil {
 		httpapi.WriteError(w, errorStatus(err), err)
 		return
 	}

@@ -37,16 +37,18 @@ func (m *Manager) runGrokInterject(ctx context.Context, job *jobState, done chan
 		m.failPromptCall(done, job, fmt.Errorf("acp peer is not active"))
 		return
 	}
-	var text strings.Builder
+	var texts []string
 	for _, block := range prompt.Prompt {
-		text.WriteString(contentText(block))
+		if text := contentText(block); text != "" {
+			texts = append(texts, text)
+		}
 	}
 	raw, err := process.peer.Call(ctx, string(steerGrokInterject), struct {
 		SessionID      acpschema.SessionID      `json:"sessionId"`
 		InterjectionID string                   `json:"interjectionId"`
 		Text           string                   `json:"text"`
 		Content        []acpschema.ContentBlock `json:"content"`
-	}{prompt.SessionID, id, text.String(), prompt.Prompt})
+	}{prompt.SessionID, id, strings.Join(texts, "\n\n"), prompt.Prompt})
 	var response struct {
 		Result struct {
 			Status string `json:"status"`

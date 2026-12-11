@@ -1358,6 +1358,12 @@
           "type"
         ],
         "properties": {
+          "comment": {
+            "type": "string"
+          },
+          "input_json": {
+            "type": "string"
+          },
           "type": {
             "type": "string"
           },
@@ -2174,6 +2180,12 @@
           },
           "bot_id": {
             "type": "string"
+          },
+          "contexts": {
+            "items": {
+              "$ref": "#/components/schemas/MessageContext"
+            },
+            "type": "array"
           },
           "name": {
             "type": "string"

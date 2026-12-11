@@ -3,10 +3,10 @@ package server
 import (
 	"testing"
 
-	"github.com/gluonfield/jaz/backend/internal/messagepayload"
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/sessionview"
 	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/protocol"
 )
 
 func TestMessageRecordsResponseStripsServerLocalAttachmentPaths(t *testing.T) {
@@ -37,7 +37,7 @@ func TestSessionEventResponseStripsSideChatServerLocalAttachmentPaths(t *testing
 			ID:      "side_1",
 			Role:    "user",
 			Content: "look",
-			Attachments: []messagepayload.Attachment{{
+			Attachments: []protocol.Attachment{{
 				ID:         "att_1",
 				Name:       "image.png",
 				URI:        "file:///server/image.png",

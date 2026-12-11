@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/gluonfield/jaz/backend/internal/acp"
+	"github.com/gluonfield/jaz/backend/internal/cloudlocal"
 	sessionsapi "github.com/gluonfield/jaz/backend/internal/httpapi/sessions"
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/storage"
@@ -107,15 +108,22 @@ func (s *Server) steerCanonicalQueue(w http.ResponseWriter, r *http.Request, ses
 		return
 	}
 	prompt := queue[index]
-	if prompt.Text == "" || prompt.IsAction() ||
-		len(prompt.AttachmentIDs) > 0 || (prompt.CloudLocal == nil && len(prompt.Contexts) > 0) ||
-		prompt.CloudLocal.HasMedia() || prompt.PlanRequested || prompt.GoalRequested {
-		writeError(w, http.StatusConflict, fmt.Errorf("steering requires a text-only queued turn"))
+	if prompt.IsAction() || prompt.CloudLocal.HasMedia() || prompt.PlanRequested || prompt.GoalRequested {
+		writeError(w, http.StatusConflict, fmt.Errorf("this queued turn cannot steer the active turn"))
 		return
 	}
-	_, err = s.ACP.Steer(r.Context(), acp.SteerRequest{
-		Session: current.ID, Message: prompt.Text, Contexts: prompt.Contexts, FromUser: true, QueuedSteer: &prompt,
-	})
+	attachments, err := s.ResolveAttachments(current.ID, prompt.AttachmentIDs)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	input := acp.SteerRequest{
+		Session: current.ID, Message: prompt.Text, Contexts: prompt.Contexts, Attachments: attachments, FromUser: true, QueuedSteer: &prompt,
+	}
+	if prompt.CloudLocal != nil {
+		input.InputEvent = cloudlocal.InputEvent(cloudLocalRequest(prompt))
+	}
+	_, err = s.ACP.Steer(r.Context(), input)
 	switch {
 	case err == nil:
 		s.publishQueueUpdated(current.ID)

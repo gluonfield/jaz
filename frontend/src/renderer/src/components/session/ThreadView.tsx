@@ -76,7 +76,7 @@ import { VoiceMode } from '@/components/session/VoiceMode'
 import { invalidateSessionLists, invalidateSessionTurnQueries } from '@/lib/query/invalidate'
 import { keys } from '@/lib/query/keys'
 import { type PlanApprovalAction } from '@/lib/taskSurface'
-import { preparedSendMessage, type ReplyTarget, type SendMessageOptions } from '@/lib/sendMessage'
+import { preparedSendMessage, type ReplyTarget, type SendMessageHandler, type SendMessageOptions } from '@/lib/sendMessage'
 import { latestEventTimeISO } from '@/lib/sessionLiveness'
 import type { ProviderSubagentView } from '@/lib/providerSubagents'
 import type { SpawnedThreadView } from '@/lib/spawnedThreads'
@@ -291,10 +291,10 @@ export function ThreadView({
   // The composer sends its own contexts and clears them; any other send takes
   // what app views reported, and on a canvas the selection too.
   const { take: takeAppContexts } = appContexts
-  const handleSend = useCallback((text: string, options: SendMessageOptions = {}) => {
+  const handleSend = useCallback<SendMessageHandler>((text, options = {}, restoreDraft) => {
     if (isReadOnly) return Promise.resolve()
     pinToBottom()
-    return sendMessage(text, { ...options, contexts: options.contexts ?? [...(canvasContexts.present ? canvasContexts.contexts : []), ...takeAppContexts()] })
+    return sendMessage(text, { ...options, contexts: options.contexts ?? [...(canvasContexts.present ? canvasContexts.contexts : []), ...takeAppContexts()] }, restoreDraft)
   }, [isReadOnly, pinToBottom, sendMessage, canvasContexts.present, canvasContexts.contexts, takeAppContexts])
   const appThread = useMemo<MCPAppThread>(() => ({
     id: sessionId,
@@ -412,7 +412,7 @@ export function ThreadView({
       id: sideChatID,
       message,
       contexts: prepared.contexts,
-      attachment_ids: prepared.attachmentIds,
+      attachment_ids: prepared.attachments.map((attachment) => attachment.id),
     })
     await queryClient.refetchQueries({ queryKey: keys.sessionMessages(sessionId) })
   }, [isReadOnly, queryClient, sessionId, uploadAttachment])

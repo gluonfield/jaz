@@ -4,34 +4,34 @@ import (
 	"encoding/json"
 	"strings"
 
-	"github.com/gluonfield/jaz/backend/internal/messagepayload"
+	"github.com/gluonfield/jaz/protocol"
 )
 
 const (
-	ContextTypeVoice             = messagepayload.ContextTypeVoice
-	ContextTypeSelection         = messagepayload.ContextTypeSelection
-	ContextTypeBrowserAnnotation = messagepayload.ContextTypeBrowserAnnotation
-	ContextTypeCanvas            = messagepayload.ContextTypeCanvas
-	ContextTypeApp               = messagepayload.ContextTypeApp
-	ContextTypeReply             = messagepayload.ContextTypeReply
+	ContextTypeVoice             = protocol.ContextTypeVoice
+	ContextTypeSelection         = protocol.ContextTypeSelection
+	ContextTypeBrowserAnnotation = protocol.ContextTypeBrowserAnnotation
+	ContextTypeCanvas            = protocol.ContextTypeCanvas
+	ContextTypeApp               = protocol.ContextTypeApp
+	ContextTypeReply             = protocol.ContextTypeReply
 )
 
-type MessageContext = messagepayload.MessageContext
-type BrowserAnnotation = messagepayload.BrowserAnnotation
-type BrowserAnnotationPosition = messagepayload.BrowserAnnotationPosition
-type BrowserAnnotationViewport = messagepayload.BrowserAnnotationViewport
-type Attachment = messagepayload.Attachment
+type MessageContext = protocol.MessageContext
+type BrowserAnnotation = protocol.BrowserAnnotation
+type BrowserAnnotationPosition = protocol.BrowserAnnotationPosition
+type BrowserAnnotationViewport = protocol.BrowserAnnotationViewport
+type Attachment = protocol.Attachment
 
 func SelectionContexts(selections []string) []MessageContext {
-	return messagepayload.SelectionContexts(selections)
+	return protocol.SelectionContexts(selections)
 }
 
 func NormalizeMessageContexts(contexts []MessageContext) []MessageContext {
-	return messagepayload.NormalizeMessageContexts(contexts)
+	return protocol.NormalizeMessageContexts(contexts)
 }
 
 func VoiceDelegationKey(contexts []MessageContext) string {
-	return messagepayload.VoiceDelegationKey(contexts)
+	return protocol.VoiceDelegationKey(contexts)
 }
 
 func HasInputMessageReceipt(store Store, sessionID, clientRequestID string, contexts []MessageContext) (bool, error) {
@@ -70,7 +70,7 @@ func HasInputMessageReceipt(store Store, sessionID, clientRequestID string, cont
 }
 
 func HasMessageContent(message string, contexts []MessageContext, attachments []Attachment) bool {
-	return messagepayload.HasMessageContent(message, contexts, attachments)
+	return protocol.HasMessageContent(message, contexts, attachments)
 }
 
 func BrowserAnnotationFromBlock(block Block) *BrowserAnnotation {
@@ -81,5 +81,5 @@ func BrowserAnnotationFromBlock(block Block) *BrowserAnnotation {
 	if err := json.Unmarshal([]byte(block.InputJSON), &annotation); err != nil {
 		return nil
 	}
-	return messagepayload.NormalizeBrowserAnnotation(&annotation)
+	return protocol.NormalizeBrowserAnnotation(&annotation)
 }

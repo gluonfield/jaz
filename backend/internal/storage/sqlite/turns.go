@@ -12,6 +12,7 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	"github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/botdb"
 	"github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/threaddb"
+	"github.com/gluonfield/jaz/protocol"
 	"github.com/gluonfield/jaz/protocol/swarm"
 )
 
@@ -220,8 +221,14 @@ func (s *Store) UpdateTurn(id string, update storage.TurnUpdate, messages ...sto
 				return err
 			}
 		}
-		if err := appendMessageRecords(tx, id, messages, time.Now().UTC()); err != nil {
+		now := time.Now().UTC()
+		if err := appendMessageRecords(tx, id, messages, now); err != nil {
 			return err
+		}
+		if update.InputEvent != nil {
+			if _, err := appendSessionEventsIn(ctx, tx, id, now, false, "", []protocol.Event{*update.InputEvent}, nil, nil); err != nil {
+				return err
+			}
 		}
 		return tx.Commit()
 	}()

@@ -68,7 +68,19 @@ export type MessageContextInput =
   | { type: 'app'; id: string; text: string }
 
 export function hasMessageContextContent(contexts: MessageContextInput[]): boolean {
-  return contexts.some((context) => context.type !== 'app' && context.type !== 'reply' && (context.type !== 'canvas' || Boolean(context.id)))
+  return contexts.some((context) => {
+    switch (context.type) {
+      case 'selection':
+      case 'browser_annotation':
+        return true
+      case 'voice':
+        return Boolean(context.text)
+      case 'canvas':
+        return Boolean(context.id)
+      default:
+        return false
+    }
+  })
 }
 
 export function contextInputs(contexts: ComposerContext[] = []): MessageContextInput[] {
@@ -96,13 +108,13 @@ export function contextInputs(contexts: ComposerContext[] = []): MessageContextI
   })
 }
 
-export function contextAttachmentIDs(contexts: ComposerContext[] = []): string[] {
+export function contextAttachments(contexts: ComposerContext[] = []): (ContextAttachment & { name: string })[] {
   return contexts.flatMap((context) => {
     if (context.type !== 'browser_annotation') return []
     const annotation = normalizeBrowserAnnotation(context.browser_annotation)
     if (!annotation) return []
     const id = context.screenshotAttachment?.id ?? annotation.screenshot_attachment_id
-    return id ? [id] : []
+    return id ? [{ ...context.screenshotAttachment, id, name: context.screenshotAttachment?.name ?? 'annotation screenshot' }] : []
   })
 }
 

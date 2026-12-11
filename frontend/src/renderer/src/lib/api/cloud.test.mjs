@@ -941,10 +941,7 @@ test('listCloudModelProfiles preserves reasoning efforts and Cloud thread/projec
     if (parsed.pathname === '/v1/threads/thr_1' && init.method === 'DELETE') {
       return Response.json({ deleted: true, id: 'thr_1' })
     }
-    if (parsed.pathname === '/v1/threads/thr_1' && (init.method ?? 'GET') === 'GET') {
-      return Response.json({ id: 'thr_1', run_id: 'thr_1', visibility: 'private', title: 'Hi', status: 'running', updated_at: '2026-11-24T15:00:00Z' })
-    }
-    if (parsed.pathname === '/v1/threads/thr_1/cancel' || parsed.pathname === '/v1/threads/thr_1/steer') {
+    if (parsed.pathname === '/v1/threads/thr_1/cancel' || parsed.pathname === '/v1/threads/thr_1/turns') {
       return Response.json({ ok: true })
     }
     if (parsed.pathname === '/v1/spaces' && init.method === 'POST') {
@@ -966,7 +963,13 @@ test('listCloudModelProfiles preserves reasoning efforts and Cloud thread/projec
   await api.cancelSession('thr_1', true)
   await api.setSessionTitle('thr_1', 'Renamed', true)
   await api.moveSessionToSpace('thr_1', 'sp_priv')
-  await api.mutateSessionQueue('thr_1', { op: 'append', message: { id: 'q1', text: 'Next step' } }, true)
+  const comment = { type: 'selection', text: 'Current step', comment: 'Explain the next step' }
+  await api.mutateSessionQueue('thr_1', {
+    op: 'append', message: { text: '', contexts: [comment], attachment_ids: ['file-1'] },
+  }, { isCloud: true })
+  expect(calls.find((call) => call.path.endsWith('/turns')).body).toMatchObject({
+    text: '', contexts: [comment], uploads: [{ id: 'file-1' }],
+  })
   await api.deleteSession('thr_1')
 
   const proj = await api.createProject({ name: 'Private Folder', visibility: 'private' })
@@ -978,8 +981,7 @@ test('listCloudModelProfiles preserves reasoning efforts and Cloud thread/projec
     'POST /v1/threads/thr_1/cancel',
     'PATCH /v1/threads/thr_1',
     'PATCH /v1/threads/thr_1',
-    'POST /v1/threads/thr_1/steer',
-    'GET /v1/threads/thr_1',
+    'POST /v1/threads/thr_1/turns',
     'DELETE /v1/threads/thr_1',
     'POST /v1/spaces',
     'DELETE /v1/spaces/sp_priv',
@@ -1083,7 +1085,9 @@ test.each(['local', 'cloud'])('canonical %s history, queue and opening turn use 
   expect(requests.slice(2).map((request) => request.search)).toEqual(['?limit=200', '?limit=200&before_seq=30&history_revision=3'])
   expect(older).toMatchObject({ server_head_seq: 48, replay_cursor: 29 })
   const mutation = await api.mutateSessionQueue('th', { op: 'edit', id: 'waiting', message: { text: 'Revised' } })
-  expect(mutation).toEqual({ kind: 'canonical', queue: [{ id: 'waiting', text: 'Revised' }] })
+  expect(mutation).toEqual({
+    kind: 'canonical', queue: { queue: [{ id: 'waiting', message: { text: 'Revised' } }] },
+  })
 })
 
 test('cloudThreadToSession preserves failed error text and resolves Codex/Claude/Gemini/Grok profiles uniformly', () => {

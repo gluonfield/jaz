@@ -89,7 +89,7 @@ export interface CreateCloudTurnInput {
   require_sandbox?: boolean
   plan_requested?: boolean
   goal_requested?: boolean
-  uploads?: Attachment[]
+  uploads?: Pick<Attachment, 'id'>[]
   contexts?: MessageContextInput[]
   signal?: AbortSignal
 }
@@ -504,15 +504,6 @@ export async function deleteCloudThread(threadId: string): Promise<{ deleted: bo
 
 export async function cancelCloudThread(threadId: string): Promise<{ ok: boolean }> {
   await cloudPost<unknown>(`/v1/threads/${encodeURIComponent(threadId)}/cancel`, {})
-  return { ok: true }
-}
-
-export async function steerCloudThread(
-  threadId: string,
-  text: string,
-  mode: 'queue' | 'steer' = 'queue',
-): Promise<{ ok: boolean }> {
-  await cloudPost<unknown>(`/v1/threads/${encodeURIComponent(threadId)}/steer`, { text, mode })
   return { ok: true }
 }
 

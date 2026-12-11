@@ -112,8 +112,8 @@ func TestVoiceInputUsesGrokInterjectionsUntilNativeCompletion(t *testing.T) {
 			if strings.Count(wire, `"method":"session/prompt"`) != 1 || strings.Count(wire, `"method":"_x.ai/interject"`) != 2 || strings.Contains(wire, `"method":"session/cancel"`) {
 				t.Fatalf("unexpected native requests: %s", wire)
 			}
-			if strings.Contains(wire, "User: Use only the last six months.") {
-				t.Fatal("voice context entered the Grok user input")
+			if !strings.Contains(wire, "User: Use only the last six months.") {
+				t.Fatal("Grok interjection lost the voice context")
 			}
 			session, err := store.LoadSession(spawned.SessionID)
 			if err != nil || len(session.QueuedMessages) != 0 {

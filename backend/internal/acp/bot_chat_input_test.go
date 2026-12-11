@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"image"
 	"image/png"
 	"mime/multipart"
@@ -11,6 +12,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -20,6 +22,85 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/sessiongoal"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 )
+
+func TestChatCommentsReachACPUserInputAndTranscript(t *testing.T) {
+	for _, mode := range []struct {
+		name, body, contextCapability string
+		bot                           bool
+	}{
+		{"bot comment only", "", "1", true},
+		{"bot with a body", "Check both", "1", true},
+		{"thread comment only", "", "0", false},
+		{"thread with a body", "Check both", "0", false},
+	} {
+		t.Run(mode.name, func(t *testing.T) {
+			store, root := newTestStore(t)
+			jaz := startJaz(t, testContext(t), store, root, map[string]string{"JAZ_FAKE_ACP_TURN_CONTEXT": mode.contextCapability})
+			var id string
+			if mode.bot {
+				id = jaz.newBot("Review comments").ID
+			} else {
+				thread, err := jaz.manager.CreateSession(jaz.ctx, acp.SpawnRequest{Slug: "comment-thread", Directory: root})
+				if err != nil {
+					t.Fatal(err)
+				}
+				id = thread.ID
+			}
+			request := httptest.NewRequestWithContext(jaz.ctx, http.MethodPost, "/v1/sessions/"+id+"/messages:stream",
+				strings.NewReader(fmt.Sprintf(`{"message":%q,"contexts":[
+					{"type":"selection","text":"First excerpt","comment":"Explain priority"},
+					{"type":"selection","text":"Second excerpt","comment":"Correct this step"},
+					{"type":"reply","id":"m2","role":"assistant","text":"Earlier response"},
+					{"type":"browser_annotation","browser_annotation":{"target":"Banner","comment":"Change the heading"}},
+					{"type":"voice","id":"call","text":"Voice excerpt"}]}`, mode.body)))
+			response := httptest.NewRecorder()
+			jaz.server.Handler().ServeHTTP(response, request)
+			if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"type":"accepted"`) || strings.Contains(response.Body.String(), `"type":"error"`) {
+				t.Fatalf("send = %d %s", response.Code, response.Body.String())
+			}
+			for _, req := range readFakeACPRequests(t, filepath.Join(root, "requests.jsonl")) {
+				if req.Method != "session/prompt" {
+					continue
+				}
+				var wire struct {
+					Prompt []struct{ Text string }
+					Meta   json.RawMessage `json:"_meta"`
+				}
+				if err := json.Unmarshal(req.Params, &wire); err != nil {
+					t.Fatal(err)
+				}
+				var texts []string
+				for _, block := range wire.Prompt {
+					texts = append(texts, block.Text)
+				}
+				for _, want := range []string{"First excerpt", "Explain priority", "Second excerpt", "Correct this step", "Earlier response", "Change the heading", "Voice excerpt"} {
+					if !strings.Contains(strings.Join(texts, "\n"), want) || strings.Contains(string(wire.Meta), want) {
+						t.Fatalf("%q missing from user input or present in metadata: %s", want, req.Params)
+					}
+				}
+				if mode.body != "" && !slices.Contains(texts, mode.body) {
+					t.Fatalf("missing user body: %s", req.Params)
+				}
+			}
+			if jaz.promptsContaining("Correct this step") != 1 {
+				t.Fatalf("expected one prompt with both comments: %q", jaz.prompts())
+			}
+			messages, err := store.LoadMessageRecords(id)
+			if err != nil || len(messages) == 0 || messages[0].Content != mode.body {
+				t.Fatalf("stored transcript = %+v, %v", messages, err)
+			}
+			var comments []string
+			for _, block := range messages[0].Blocks {
+				if block.Type == storage.BlockTypeQuote {
+					comments = append(comments, block.Comment)
+				}
+			}
+			if !slices.Equal(comments, []string{"Explain priority", "Correct this step"}) {
+				t.Fatalf("saved comments = %q", comments)
+			}
+		})
+	}
+}
 
 func TestChatSendInterruptsWhenAgentCannotSteer(t *testing.T) {
 	t.Run("agent without steering", func(t *testing.T) {

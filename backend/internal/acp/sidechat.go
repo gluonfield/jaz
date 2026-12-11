@@ -60,9 +60,6 @@ func (m *Manager) SendSideChat(ctx context.Context, req SideChatRequest) error {
 		return fmt.Errorf("acp peer is not active")
 	}
 	contexts := storage.NormalizeMessageContexts(req.Contexts)
-	if len(contexts) > 0 && !job.separateTurnContext {
-		return fmt.Errorf("the Codex adapter does not support side-chat context")
-	}
 	pending := freezeTurnPrompt(SendRequest{Message: req.Message, Attachments: req.Attachments}, contexts, nil)
 	prompt, err := m.journalPrompt(job, pending)
 	if err != nil {

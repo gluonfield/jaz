@@ -1,5 +1,6 @@
 import type { ACPPermission, Attachment, Bot, BotActivityEvent, BotAvatar, BotColor, BotFileName, BotOwed, BotOwedThread, BotShape, BotThreadActivity, ChatMessage, MCPAppEvent, MCPEntrypoint, MessageDelivery, SessionEvent } from '@/lib/api/types'
-import type { ReplyTarget } from '@/lib/messageContext'
+import { contextChips, messageContexts } from '@/lib/messageBlocks'
+import type { ComposerContext, ReplyTarget } from '@/lib/messageContext'
 import { messageText } from '@/lib/messageText'
 import { isPresentedApp } from '@/lib/mcpApps'
 import type { Reaction } from '@/lib/reactions'
@@ -247,7 +248,7 @@ export function botAvatars(bot: Bot, bots: Bot[]): BotAvatar[] {
 // `anchor` is the key a reply names a message by; `reply` the earlier message a
 // sent one answers; `reactions` the emoji it was given.
 export type ChatEntry = { seq?: number; anchor?: string; reactions?: Reaction[] } & (
-  | { kind: 'user'; key: string; at: string; text: string; attachments?: Attachment[]; attachmentSessionId?: string; delivery?: MessageDelivery; reply?: ReplyTarget }
+  | { kind: 'user'; key: string; at: string; text: string; contexts?: ComposerContext[]; attachments?: Attachment[]; attachmentSessionId?: string; delivery?: MessageDelivery; reply?: ReplyTarget }
   | { kind: 'bot'; key: string; at: string; botId?: string; name: string; text: string }
   | { kind: 'activity'; key: string; at: string; event: SessionEvent }
   | { kind: 'app'; key: string; at: string; app: MCPAppEvent }
@@ -307,6 +308,7 @@ export function botChat(
       sent.set(text, repeat + 1)
       entries.push({
         kind: 'user', key: `message:${repeat}:${text}`, at, text,
+        contexts: messageContexts(message),
         attachments: message.blocks?.filter((block) => block.type === 'attachment'),
         attachmentSessionId: self.id,
         delivery: message.delivery,
@@ -324,7 +326,10 @@ export function botChat(
     }
     if (room) {
       const said = { key, at, seq: event.source_seq ?? event.seq, anchor: eventAnchor(event), reactions: event.reactions, text: room.text }
-      if (room.speaker === 'user') entries.push({ ...said, kind: 'user', attachments: room.attachments, attachmentSessionId: self.id })
+      if (room.speaker === 'user') {
+        const contexts = contextChips(room.contexts, key)
+        entries.push({ ...said, kind: 'user', contexts, attachments: room.attachments, attachmentSessionId: self.id })
+      }
       else entries.push({ ...said, kind: 'bot', botId: room.bot_id, name: room.name })
     } else if (event.voice) {
       const voice = event.voice

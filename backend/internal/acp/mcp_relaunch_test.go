@@ -33,10 +33,15 @@ func TestChangedCatalogResumesAnIdleHTTPMCPAgent(t *testing.T) {
 		env := map[string]string{"JAZ_FAKE_ACP_RESUME": "1", "JAZ_FAKE_ACP_START_LOG": startLog, "JAZ_FAKE_ACP_REQUEST_LOG": requestLog}
 		if httpMCP {
 			env["JAZ_FAKE_ACP_MCP_HTTP"] = "1"
-			env["JAZ_FAKE_ACP_EXPECT_MCP"] = "1"
+			if agent != acp.AgentAntigravity {
+				env["JAZ_FAKE_ACP_EXPECT_MCP"] = "1"
+			}
 		}
 		store := newProviderSubagentStore(t)
 		manager := newFakeNamedAgentManagerWithOptions(t, store, t.TempDir(), agent, env, "", "", func(config *acp.Config) {
+			fixture := config.Agents[agent]
+			fixture.Args = append(fixture.Args, "--")
+			config.Agents[agent] = fixture
 			config.MCPServers = staticMCPServers{servers: []mcpconfig.Server{
 				mcpruntime.ProxyServerConfig("http://127.0.0.1:5299/mcp/proxy"),
 				jaztools.ServerConfig("http://127.0.0.1:5299/mcp/jaztools"),

@@ -32,6 +32,7 @@ type cloudLocalTurnBridge interface {
 
 type activeCloudLocalTurn struct {
 	runnerID  string
+	runID     string
 	turnID    string
 	requestID string
 	admission context.CancelFunc
@@ -247,7 +248,7 @@ func (s *Server) trySubmitModeBTurn(w http.ResponseWriter, r *http.Request, work
 	voiceKey := storage.VoiceDelegationKey(req.Contexts)
 	req.ClientRequestID = cmp.Or(explicitReqID, voiceKey)
 	req.Text = cmp.Or(strings.TrimSpace(req.Text), strings.TrimSpace(req.Message))
-	if req.Text == "" && !req.CloudLocalPrompt.HasMedia() {
+	if !req.CloudLocalPrompt.HasMedia() && !storage.HasMessageContent(req.Text, req.Contexts, nil) {
 		writeError(w, http.StatusBadRequest, fmt.Errorf("text, images, or uploads are required"))
 		return true
 	}
@@ -318,14 +319,23 @@ func (s *Server) trySubmitModeBTurn(w http.ResponseWriter, r *http.Request, work
 		return true
 	}
 	if isSteerOrVoice && !replayingActive && !hadReceipt && running && (req.Mode == "" || req.Mode == "steer") {
+		attachments, err := s.stageCloudLocalInputs(r.Context(), bridge, workspace, runner.ID, active.(*activeCloudLocalTurn).runID, req.Images, req.Uploads)
+		if err != nil {
+			removeStagedAttachments(attachments)
+			writeError(w, http.StatusBadRequest, err)
+			return true
+		}
 		if _, err := s.ACP.Steer(r.Context(), acp.SteerRequest{
 			Session:         runner.ID,
 			Message:         req.Text,
 			Contexts:        req.Contexts,
+			Attachments:     attachments,
+			InputEvent:      cloudlocal.InputEvent(req.StartLocalTurnRequest),
 			ClientRequestID: explicitReqID,
 			PlanRequested:   req.PlanRequested,
 			FromUser:        true,
 		}); err != nil {
+			removeStagedAttachments(attachments)
 			if isVoiceInput {
 				agentsessions.WriteInputError(w, err)
 			} else {
@@ -429,7 +439,7 @@ func (s *Server) startCloudLocalTurn(
 	admitCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Minute)
 	defer cancel()
 	active := &activeCloudLocalTurn{
-		runnerID: runner.ID, turnID: started.Turn.ID, requestID: req.ClientRequestID,
+		runnerID: runner.ID, runID: started.RunID, turnID: started.Turn.ID, requestID: req.ClientRequestID,
 		admission: cancel, finished: make(chan *sessionevents.ACPEvent, 1),
 	}
 	s.activeLocalTurns.Store(key, active)
@@ -445,7 +455,11 @@ func (s *Server) startCloudLocalTurn(
 			}
 		},
 	}
-	staged, err := s.stageCloudLocalInputs(admitCtx, bridge, workspace, runner.ID, started.RunID, req.Images, req.Uploads)
+	uploads := started.Attachments
+	if len(uploads) == 0 {
+		uploads = req.Uploads
+	}
+	staged, err := s.stageCloudLocalInputs(admitCtx, bridge, workspace, runner.ID, started.RunID, req.Images, uploads)
 	if err == nil && len(req.Uploads) > 0 {
 		relay.ExpiresAt, err = bridge.AppendLocalTurnEvents(admitCtx, relay.Ref, nil)
 	}

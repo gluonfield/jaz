@@ -1,7 +1,6 @@
-package messagepayload
+package protocol
 
 import (
-	"github.com/gluonfield/jaz/protocol"
 	"slices"
 	"strings"
 )
@@ -21,18 +20,22 @@ const (
 	ContextTypeReply = "reply"
 )
 
-type (
-	MessageContext            = protocol.MessageContext
-	BrowserAnnotation         = protocol.BrowserAnnotation
-	BrowserAnnotationPosition = protocol.BrowserAnnotationPosition
-	BrowserAnnotationViewport = protocol.BrowserAnnotationViewport
-	Reaction                  = protocol.Reaction
-	Attachment                = protocol.Attachment
-)
-
 func HasMessageContent(message string, contexts []MessageContext, attachments []Attachment) bool {
-	return strings.TrimSpace(message) != "" || len(attachments) > 0 || slices.ContainsFunc(NormalizeMessageContexts(contexts), func(context MessageContext) bool {
-		return context.Type != ContextTypeApp && context.Type != ContextTypeReply && (context.Type != ContextTypeCanvas || context.ID != "")
+	return strings.TrimSpace(message) != "" || len(attachments) > 0 || HasMessageContextContent(NormalizeMessageContexts(contexts))
+}
+
+func HasMessageContextContent(contexts []MessageContext) bool {
+	return slices.ContainsFunc(contexts, func(context MessageContext) bool {
+		switch context.Type {
+		case ContextTypeSelection, ContextTypeBrowserAnnotation:
+			return true
+		case ContextTypeVoice:
+			return context.Text != ""
+		case ContextTypeCanvas:
+			return context.ID != ""
+		default:
+			return false
+		}
 	})
 }
 

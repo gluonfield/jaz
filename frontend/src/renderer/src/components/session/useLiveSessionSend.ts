@@ -14,7 +14,7 @@ import {
 } from '@/lib/outbox'
 import { invalidateSessionTurnQueries } from '@/lib/query/invalidate'
 import { keys } from '@/lib/query/keys'
-import type { SendMessageOptions } from '@/lib/sendMessage'
+import type { SendMessageHandler } from '@/lib/sendMessage'
 import { hasCompletedLiveReply, type LiveExchange } from './liveTranscript'
 import { isHiddenToolName } from './toolVisibility'
 
@@ -107,11 +107,17 @@ export function useLiveSessionSend({
           setLive((prev) => (prev?.error ? prev : null))
         }
       })
+    return delivery.accepted
   }, [history?.session.backend, history?.session.run_id, onCriticalError, queryClient, sessionId])
 
-  const send = useCallback((text: string, options: SendMessageOptions = {}) => {
+  const send = useCallback<SendMessageHandler>((text, options = {}, restoreDraft) => {
     const loaded = queryClient.getQueryData<SessionMessages>(keys.sessionMessages(sessionId))
-    deliver(newOutboxSend(text, options, loaded?.messages.at(-1)?.seq ?? 0))
+    const entry = newOutboxSend(text, options, loaded?.messages.at(-1)?.seq ?? 0)
+    const accepted = deliver(entry)
+    if (!restoreDraft) return
+    return accepted.then((sent) => {
+      if (!sent && restoreDraft()) removeOutboxMessages(sessionId, [entry.id])
+    })
   }, [deliver, queryClient, sessionId])
 
   const retry = useCallback((id: string) => {

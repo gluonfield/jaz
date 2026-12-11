@@ -1,4 +1,4 @@
-package messagepayload
+package protocol
 
 import "testing"
 

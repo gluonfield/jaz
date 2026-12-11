@@ -2,6 +2,7 @@ import { waitForWorkspaceSelection } from '@/lib/cloudAccount'
 import { hasLiveInvalidations } from '@/lib/query/liveInvalidations'
 import { queryOptions } from '@tanstack/react-query'
 import { keys } from '@/lib/query/keys'
+import type { PreparedSendMessage } from '@/lib/sendMessage'
 import { ApiError, apiWorkspaceSignal, del, get, patch, post, put } from './client'
 import type { Bot, BotActivity, BotAvatar, BotFile, BotFileName, BotOwed, BotThreadActivity } from './types'
 
@@ -72,8 +73,8 @@ export function deleteBot(id: string): Promise<void> {
   return del<void>(`/v1/bots/${id}`)
 }
 
-export function sendGroupMessage(id: string, text: string, attachmentIds: string[]): Promise<void> {
-  return post<void>(`/v1/bots/${id}/messages`, { text, attachment_ids: attachmentIds })
+export function sendGroupMessage(id: string, text: string, { attachments, contexts }: PreparedSendMessage): Promise<void> {
+  return post<void>(`/v1/bots/${id}/messages`, { text, attachment_ids: attachments.map((attachment) => attachment.id), contexts })
 }
 
 const isThreadActivity = (item: { kind: string; thread_id?: string }): item is BotThreadActivity =>

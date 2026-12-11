@@ -3,15 +3,15 @@ package sessionview
 import (
 	"testing"
 
-	"github.com/gluonfield/jaz/backend/internal/messagepayload"
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
+	"github.com/gluonfield/jaz/protocol"
 )
 
 func TestEventKeepsGroupFilesServerPathsFromClients(t *testing.T) {
 	event := sessionevents.Event{Type: sessionevents.TypeRoomMessage, RoomMessage: &sessionevents.RoomMessageEvent{
 		Speaker:     "user",
 		Name:        "You",
-		Attachments: []messagepayload.Attachment{{ID: "f1", Name: "report.pdf", ServerPath: "/srv/attachments/f1-report.pdf"}},
+		Attachments: []protocol.Attachment{{ID: "f1", Name: "report.pdf", ServerPath: "/srv/attachments/f1-report.pdf"}},
 	}}
 
 	view := Event(event)

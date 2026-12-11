@@ -60,7 +60,7 @@ func DecodeInput(w http.ResponseWriter, r *http.Request) (InputRequest, error) {
 		return InputRequest{}, err
 	}
 	text := cmp.Or(strings.TrimSpace(body.Message), strings.TrimSpace(body.Text))
-	if text == "" {
+	if !storage.HasMessageContent(text, body.Contexts, nil) {
 		return InputRequest{}, fmt.Errorf("message is required")
 	}
 	mode, err := ParseTurnMode(body.Mode)

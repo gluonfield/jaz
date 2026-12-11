@@ -27,7 +27,7 @@ const (
 
 // Post adds the user's message to a group, with the files uploaded to the
 // group's thread that attachmentIDs name.
-func (s *Service) Post(groupID, text string, attachmentIDs []string) error {
+func (s *Service) Post(groupID, text string, attachmentIDs []string, contexts ...storage.MessageContext) error {
 	record, _, err := s.load(groupID)
 	if err != nil {
 		return err
@@ -40,10 +40,11 @@ func (s *Service) Post(groupID, text string, attachmentIDs []string) error {
 		return err
 	}
 	text = strings.TrimSpace(text)
-	if text == "" && len(attachments) == 0 {
+	contexts = storage.NormalizeMessageContexts(contexts)
+	if !storage.HasMessageContent(text, contexts, attachments) {
 		return errors.New("message is required")
 	}
-	return s.post(record, sessionevents.RoomMessageEvent{Speaker: "user", Name: "You", Text: text, Attachments: attachments}, false)
+	return s.post(record, sessionevents.RoomMessageEvent{Speaker: "user", Name: "You", Text: text, Contexts: contexts, Attachments: attachments}, false)
 }
 
 // post records a message in a group and hands it to the other members it

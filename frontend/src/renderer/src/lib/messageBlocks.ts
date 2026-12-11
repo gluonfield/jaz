@@ -1,4 +1,5 @@
-import type { Attachment, MessageBlock } from './api/types'
+import type { Attachment, ChatMessage, MessageBlock } from './api/types'
+import { browserAnnotationFromJSON, normalizeBrowserAnnotation, type ComposerContext } from './messageContext'
 import type { MessageContext } from './api/canonicalThreadTypes'
 
 type MessageAttachmentInput = Pick<Attachment, 'name'> & Partial<Attachment>
@@ -39,4 +40,33 @@ export function userInputMessageBlocks(
         : [],
     ),
   ]
+}
+
+export function contextChips(contexts: MessageContext[] = [], key: string): ComposerContext[] {
+  return contexts.flatMap<ComposerContext>((context, index) => {
+    const id = `${key}-${index}`
+    if (context.type === 'selection') {
+      const text = context.text?.trim()
+      return text ? [{ id, type: 'selection', text, comment: context.comment?.trim() || undefined }] : []
+    }
+    if (context.type === 'browser_annotation') {
+      const annotation = normalizeBrowserAnnotation(context.browser_annotation)
+      return annotation ? [{ id, type: 'browser_annotation', browser_annotation: annotation }] : []
+    }
+    return []
+  })
+}
+
+export function messageContexts(message: ChatMessage): ComposerContext[] {
+  const contexts = message.blocks?.flatMap<MessageContext>((block) => {
+    if (block.type === 'quote') {
+      return [{ type: 'selection', text: block.text, comment: block.comment }]
+    }
+    if (block.type === 'browser_annotation') {
+      const annotation = browserAnnotationFromJSON(block.input_json)
+      return annotation ? [{ type: 'browser_annotation', browser_annotation: annotation }] : []
+    }
+    return []
+  })
+  return contextChips(contexts, String(message.seq))
 }

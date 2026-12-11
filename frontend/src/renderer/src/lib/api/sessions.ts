@@ -46,7 +46,6 @@ import {
   cloudThreadToSession,
   deleteCloudThread,
   patchCloudThread,
-  steerCloudThread,
   type CloudThread,
 } from './cloudThreads'
 import {
@@ -604,6 +603,11 @@ export async function mutateSessionQueue(
   { isCloud, scope }: { isCloud?: boolean; scope?: 'local' | 'cloud' } = {},
 ): Promise<QueueMutationResult> {
   const cloud = isCloud || isCloudApiSession()
+  if (cloud && mutation.op === 'append' && !mutation.message.action) {
+    const { attachment_ids, ...message } = mutation.message
+    await submitThreadTurn(id, { ...message, uploads: attachment_ids?.map((id) => ({ id })) })
+    return { kind: 'canonical' }
+  }
   if (threadCapabilities(cloud).queue_mutations) {
     if (mutation.op !== 'append') {
       const suffix = scope ? `?local_only=${scope === 'local' ? '1' : '0'}` : ''
@@ -616,10 +620,6 @@ export async function mutateSessionQueue(
     }
   }
   if (cloud) {
-    if (mutation.op === 'append') {
-      await steerCloudThread(id, mutation.message.text, 'queue')
-      return { kind: 'legacy', session: await getSession(id) }
-    }
     throw new Error('This server does not support editing the queue')
   }
   return { kind: 'legacy', session: await post<Session>(legacySessionPath(id, '/queue'), mutation) }

@@ -996,21 +996,27 @@ func TestGroupTurnsRunInTheBotsGroupThreadAndPostAsTheBot(t *testing.T) {
 	}
 }
 
-func TestFilesPostedToAGroupReachEveryMember(t *testing.T) {
+func TestCommentsAndFilesPostedToAGroupReachEveryMember(t *testing.T) {
 	world := newFakeWorld()
 	world.addBot("a", "Research")
 	world.addBot("b", "Marketing")
 	service := newTestService(world)
 	group, research, marketing := newGroup(t, service)
 
-	if err := service.Post(group.ID, "", []string{"report"}); err != nil {
+	contexts := []storage.MessageContext{
+		{Type: storage.ContextTypeSelection, Text: "Quarterly report", Comment: "Compare all regions"},
+		{Type: storage.ContextTypeSelection, Text: "Appendix", Comment: "Include the outliers"},
+	}
+	if err := service.Post(group.ID, "", []string{"report"}, contexts...); err != nil {
 		t.Fatal(err)
 	}
 	world.settle(t)
 	world.mu.Lock()
 	defer world.mu.Unlock()
 	for _, thread := range []string{research, marketing} {
-		if prompts := world.prompts[thread]; len(prompts) != 1 || !strings.Contains(prompts[0], "report.pdf: /attachments/"+group.ID+"/report.pdf") {
+		if prompts := world.prompts[thread]; len(prompts) != 1 ||
+			!strings.Contains(prompts[0], "report.pdf: /attachments/"+group.ID+"/report.pdf") ||
+			!strings.Contains(prompts[0], "Compare all regions") || !strings.Contains(prompts[0], "Include the outliers") {
 			t.Fatalf("%s was shown %q", thread, prompts)
 		}
 	}

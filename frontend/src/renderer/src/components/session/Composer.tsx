@@ -291,13 +291,14 @@ export function ComposerCard({
         contextsRef.current.length > 0 ||
         goalRequestedRef.current
       ) {
-        return
+        return false
       }
       mention.restore(sent.editor)
       attachmentDraft.replaceAttachments(sent.attachments)
       contextsRef.current = sent.contexts
       onReplaceContexts?.(sent.contexts)
       setGoalRequested(sent.goalRequested)
+      return true
     }
     return { restore, dispose }
   }
@@ -307,28 +308,33 @@ export function ComposerCard({
     // references pass through for the agent's skill catalog to resolve.
     const trimmed = value.trim()
     if (sendBlocked || !hasSendableDraft(trimmed === '')) return
-    const send = () =>
-      handler(trimmed, {
+    let rollback: ReturnType<typeof clearDraft> | undefined
+    const hasComments = contexts.some((context) => context.type === 'selection' && context.comment)
+    const restoreDraft = hasComments && clearTiming === 'immediate' ? () => rollback?.restore() ?? false : undefined
+    let draftChanged = false
+    const unsubscribe = clearTiming === 'resolved'
+      ? subscribeComposerDraft(draftStorage, draftStorageKey, () => { draftChanged = true })
+      : undefined
+    try {
+      const pending = handler(trimmed, {
         planRequested: planModeOn,
         goalRequested: goalModeOn,
         files: attachmentDraft.files,
         attachments: attachmentDraft.uploaded,
         ...(contexts.length > 0 ? { contexts } : {}),
-      })
-    let rollback: ReturnType<typeof clearDraft> | undefined
-    try {
-      const pending = send()
+      }, restoreDraft)
       if (clearTiming === 'immediate') {
         rollback = clearDraft()
       }
       await pending
-      if (clearTiming === 'resolved') {
+      if (clearTiming === 'resolved' && !draftChanged) {
         clearDraft().dispose()
       }
     } catch {
       rollback?.restore()
     } finally {
       rollback?.dispose()
+      unsubscribe?.()
     }
   }
   const queue = queueHandler ? () => void submit(mention.value(), queueHandler) : undefined

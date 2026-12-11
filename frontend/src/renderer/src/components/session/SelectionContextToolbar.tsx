@@ -58,7 +58,7 @@ export function SelectionContextToolbar({
       range.commonAncestorContainer.nodeType === Node.ELEMENT_NODE
         ? (range.commonAncestorContainer as Element)
         : range.commonAncestorContainer.parentElement
-    if (!container?.closest('.chat-prose')) {
+    if (!container?.closest('.chat-prose') || !scrollRef.current?.contains(container)) {
       reset()
       return
     }
@@ -67,7 +67,7 @@ export function SelectionContextToolbar({
     setComposing(false)
     setComment('')
     setPending({ text, top: rect.top, left: rect.left + rect.width / 2 })
-  }, [reset])
+  }, [reset, scrollRef])
 
   useEffect(() => {
     const onPointerUp = (event: PointerEvent) => {

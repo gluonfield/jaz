@@ -383,9 +383,11 @@ export type Message = {
 
 export type MessageBlock = {
   citations?: Array<Citation>
+  comment?: string
   content_type?: string
   id?: string
   image?: Image
+  input_json?: string
   name?: string
   path?: string
   role?: "user" | "assistant"
@@ -605,6 +607,7 @@ export type RoomMessageEvent = {
   answers?: string
   attachments?: Array<Attachment>
   bot_id?: string
+  contexts?: Array<MessageContext>
   name: string
   speaker: "user" | "bot"
   task?: TaskChange

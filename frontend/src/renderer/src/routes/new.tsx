@@ -344,7 +344,7 @@ function NewSessionPage() {
         // the project after tagging keeps old tags valid rather than rebasing
         // them.
         fileRoot={cloud.active && !executionDirectory ? undefined : executionDirectory}
-        onSend={handleStart}
+        onSend={(text, options) => handleStart(text, options)}
         onVoice={!readOnly && voiceAvailable ? () => void handleStart() : undefined}
       />
     </>
