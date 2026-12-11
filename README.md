@@ -150,6 +150,17 @@ remote server you connect to over HTTP.
 
 Running the backend on a server: see [`docs/remote-backend.md`](docs/remote-backend.md).
 
+### Paired shell on Linux and Windows
+
+Paired shell requires the local command-execution setting. On Linux, use a local
+rootless Docker engine with seccomp. On Windows, use Docker Desktop in Linux
+container mode with the grant on a local drive. Set `JAZ_PAIRED_SHELL_IMAGE` in
+the backend environment to a trusted, locally installed Linux image with
+`/bin/sh` and no declared volumes. Jaz checks the engine and image before
+advertising shell access. The shell works inside `/workspace`, which maps to
+the folder grant. Commands have no network access. When a session contains a
+read-only subtree, shell deletion and renaming are disabled across the grant.
+
 ### API and wire compatibility
 
 Jaz must stay API- and wire-compatible with the iOS app and the Cloud backend across independent releases. Preserve existing routes, request and response payloads, and streamed events. Prefer additive changes and coordinate migrations across all affected repositories before releasing a breaking change. See [jaz-ios](https://github.com/gluonfield/jaz-ios) and [jaz-cloud](https://github.com/cambridgeadvancedsystems/jaz-cloud).

@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net"
 	"net/http"
 	"strings"
@@ -16,13 +17,18 @@ import (
 )
 
 type pairedExecSession struct {
-	http *http.Server
-	exec *execserver.Server
+	http    *http.Server
+	exec    *execserver.Server
+	cleanup func() error
 }
 
-func (s pairedExecSession) close() {
+func (s pairedExecSession) close() error {
 	_ = s.http.Close()
 	_ = s.exec.Close()
+	if s.cleanup != nil {
+		return s.cleanup()
+	}
+	return nil
 }
 
 type pairedExecLauncher struct {
@@ -52,10 +58,17 @@ func (l *pairedExecLauncher) Start(ctx context.Context, req ExecStartRequest) (E
 	if err != nil {
 		return ExecStartResponse{}, err
 	}
-	commands, err := policy.commandPolicy()
+	commands, cleanup, err := policy.commandPolicy(ctx)
 	if err != nil {
 		return ExecStartResponse{}, err
 	}
+
+	started := false
+	defer func() {
+		if !started && cleanup != nil {
+			_ = cleanup()
+		}
+	}()
 
 	token := rand.Text()
 	server, err := execserver.New(execserver.Config{
@@ -82,7 +95,8 @@ func (l *pairedExecLauncher) Start(ctx context.Context, req ExecStartRequest) (E
 	mux.Handle("GET /ws", server.Handler())
 	httpSrv := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	id := uuid.NewString()
-	l.sessions[id] = pairedExecSession{http: httpSrv, exec: server}
+	l.sessions[id] = pairedExecSession{http: httpSrv, exec: server, cleanup: cleanup}
+	started = true
 	go func() {
 		if err := httpSrv.Serve(listen); !errors.Is(err, http.ErrServerClosed) {
 			_ = l.Stop(context.Background(), ExecStopRequest{SessionID: id})
@@ -99,30 +113,44 @@ func (l *pairedExecLauncher) Stop(_ context.Context, req ExecStopRequest) error 
 	if !ok {
 		return fmt.Errorf("%w: unknown exec session %q", ErrNotFound, id)
 	}
+	if err := s.close(); err != nil {
+		return err
+	}
 	delete(l.sessions, id)
-	s.close()
 	return nil
 }
 
-func (l *pairedExecLauncher) stopSessions() {
-	var active sync.WaitGroup
-	for id, s := range l.sessions {
-		delete(l.sessions, id)
-		active.Go(s.close)
+func (l *pairedExecLauncher) stopSessions() error {
+	type result struct {
+		id  string
+		err error
 	}
-	active.Wait()
+	results := make(chan result, len(l.sessions))
+	for id, session := range l.sessions {
+		go func() { results <- result{id, session.close()} }()
+	}
+	var err error
+	for range len(l.sessions) {
+		result := <-results
+		if result.err == nil {
+			delete(l.sessions, result.id)
+		}
+		err = errors.Join(err, result.err)
+	}
+	return err
 }
 
 func (l *pairedExecLauncher) StopAll() {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	l.stopSessions()
+	if err := l.stopSessions(); err != nil {
+		slog.Warn("stop paired exec sessions", "err", err)
+	}
 }
 
 func (l *pairedExecLauncher) Close() error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.closed = true
-	l.stopSessions()
-	return nil
+	return l.stopSessions()
 }

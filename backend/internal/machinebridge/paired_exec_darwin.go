@@ -1,6 +1,7 @@
 package machinebridge
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -19,9 +20,9 @@ func pairedExecAvailable() bool {
 	return err == nil && info.Mode().IsRegular() && info.Mode().Perm()&0o111 != 0
 }
 
-func (p *pairedExecPolicy) commandPolicy() (*execserver.CommandPolicy, error) {
+func (p *pairedExecPolicy) commandPolicy(context.Context) (*execserver.CommandPolicy, func() error, error) {
 	if !pairedExecAvailable() {
-		return nil, fmt.Errorf("%w: macOS sandbox unavailable", ErrUnsupportedCapability)
+		return nil, nil, fmt.Errorf("%w: macOS sandbox unavailable", ErrUnsupportedCapability)
 	}
 	root := p.grant.realRoot
 	var profile strings.Builder
@@ -83,7 +84,7 @@ func (p *pairedExecPolicy) commandPolicy() (*execserver.CommandPolicy, error) {
 		}
 		return nil
 	}
-	return &execserver.CommandPolicy{Prepare: prepare, Wait: waitPairedCommand}, nil
+	return &execserver.CommandPolicy{Prepare: prepare, Wait: waitPairedCommand}, nil, nil
 }
 
 func allowedPairedEnv(env []string, root string) []string {
@@ -103,20 +104,6 @@ func pairedEnvKey(key string) bool {
 		return true
 	}
 	return strings.HasPrefix(key, "LC_") && !strings.ContainsAny(key, "=\x00")
-}
-
-func pairedRename(oldDir *os.Root, oldName string, newDir *os.Root, newName string) error {
-	oldFile, err := oldDir.Open(".")
-	if err != nil {
-		return err
-	}
-	defer oldFile.Close()
-	newFile, err := newDir.Open(".")
-	if err != nil {
-		return err
-	}
-	defer newFile.Close()
-	return unix.Renameat(int(oldFile.Fd()), oldName, int(newFile.Fd()), newName)
 }
 
 func waitPairedCommand(cmd *exec.Cmd) error {

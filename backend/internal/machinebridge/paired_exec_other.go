@@ -1,21 +1,18 @@
-//go:build !darwin
+//go:build !darwin && !linux && !windows
 
 package machinebridge
 
 import (
+	"context"
 	"fmt"
+
 	"github.com/cambridgeadvancedsystems/jaz-harness/executor/execserver"
-	"os"
 )
 
 func pairedExecAvailable() bool {
 	return false
 }
 
-func (*pairedExecPolicy) commandPolicy() (*execserver.CommandPolicy, error) {
-	return nil, fmt.Errorf("%w: paired shell isolation unavailable", ErrUnsupportedCapability)
-}
-
-func pairedRename(*os.Root, string, *os.Root, string) error {
-	return ErrUnsupportedCapability
+func (*pairedExecPolicy) commandPolicy(context.Context) (*execserver.CommandPolicy, func() error, error) {
+	return nil, nil, fmt.Errorf("%w: paired shell isolation unavailable", ErrUnsupportedCapability)
 }
