@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
+	"github.com/gluonfield/jaz/protocol"
 )
 
 const acpTranscriptFlushInterval = 100 * time.Millisecond
@@ -16,6 +17,7 @@ type acpTranscriptRun struct {
 	chunks            []string
 	upstreamMessageID string
 	textRunID         string
+	phase             protocol.AssistantPhase
 }
 
 type acpTranscriptBuffers struct {
@@ -40,8 +42,12 @@ func (m *Manager) queueACPMessage(job *jobState, content string) {
 	m.queueACPMessageWithID(job, content, "")
 }
 
-func (m *Manager) queueACPMessageWithID(job *jobState, content string, upstreamMessageID string) {
-	m.queueACPTranscript(job, acpTranscriptRun{eventType: "acp_message", chunks: []string{content}, upstreamMessageID: upstreamMessageID})
+func (m *Manager) queueACPMessageWithID(job *jobState, content, upstreamMessageID string) {
+	m.queueACPAssistantText(job, content, upstreamMessageID, "")
+}
+
+func (m *Manager) queueACPAssistantText(job *jobState, content, upstreamMessageID string, phase protocol.AssistantPhase) {
+	m.queueACPTranscript(job, acpTranscriptRun{eventType: protocol.TypeACPMessage, chunks: []string{content}, upstreamMessageID: upstreamMessageID, phase: phase})
 }
 
 func (m *Manager) queueACPThought(job *jobState, content string) {
@@ -129,7 +135,7 @@ func (b *acpTranscriptBuffer) queue(m *Manager, run acpTranscriptRun, turnKey st
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	run.textRunID = b.textRunIDLocked(run.eventType, run.upstreamMessageID, turnKey)
-	if n := len(b.runs); n > 0 && b.runs[n-1].eventType == run.eventType && b.runs[n-1].textRunID == run.textRunID {
+	if n := len(b.runs); n > 0 && b.runs[n-1].eventType == run.eventType && b.runs[n-1].textRunID == run.textRunID && b.runs[n-1].phase == run.phase {
 		b.runs[n-1].chunks = append(b.runs[n-1].chunks, run.chunks...)
 	} else {
 		b.runs = append(b.runs, run)
@@ -249,6 +255,7 @@ func (m *Manager) publishACPTranscriptRuns(job eventView, runs []acpTranscriptRu
 				event.Content = content
 			}
 			event.ACP.TextRunID = run.textRunID
+			event.ACP.AssistantPhase = run.phase
 			events = append(events, event)
 		}
 		m.recordAndPublishEventsDirect(sessionID, events)

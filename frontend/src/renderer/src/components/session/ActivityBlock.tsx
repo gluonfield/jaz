@@ -17,6 +17,7 @@ import { useInlineDiffs, useInlineShellCommands } from '@/lib/appearance'
 import { ACPEventHeader } from './ACPEventHeader'
 import { EditDiffBlock, hasInlineDiff } from './EditDiffBlock'
 import { ThinkingBlock } from '@/components/session/ThinkingBlock'
+import { MessageMarkdown } from '@/components/session/MessageMarkdown'
 import { ShellCommandBlock, hasInlineShellCommand } from './ShellCommandBlock'
 import { ToolCallDetail } from './ToolCallContent'
 import { ToolActivityReveal } from '@/components/session/ToolActivityReveal'
@@ -147,6 +148,8 @@ export const ActivityBlock = memo(function ActivityBlock({
     let row: ReactElement
     if (entry.kind === 'thought') {
       row = <ThinkingBlock key={entry.key} text={entry.text} pending={rowActive} findActive={findActive} />
+    } else if (entry.kind === 'commentary') {
+      row = <div key={entry.key} className="text-sm text-muted-foreground"><MessageMarkdown text={entry.text} /></div>
     } else if (inlineDiffs && hasInlineDiff(entry.call)) {
       row = <EditDiffBlock key={entry.key} call={entry.call} />
     } else if (inlineShell && hasInlineShellCommand(entry.call)) {

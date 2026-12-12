@@ -24,6 +24,7 @@ func wireSchemas() map[string]shape {
 	event["seq"] = shape{"$ref": schemaRef + "Sequence", "description": "Durable sequence, or zero for an ephemeral notification."}
 	event["content"] = shape{"type": "string", "description": "Assistant text is top-level, with append or replace semantics when a projection key is present. Thinking is represented in acp.thought."}
 	schemas["ProjectionOp"] = stringEnum(protocol.ProjectionAppend, protocol.ProjectionReplace)
+	schemas["AssistantPhase"] = stringEnum(protocol.PhaseCommentary, protocol.PhasePartialAnswer, protocol.PhaseFinalAnswer)
 	schemas["GoalStatus"] = stringEnum(
 		protocol.StatusRequested, protocol.StatusActive, protocol.StatusPaused, protocol.StatusBlocked,
 		protocol.StatusUsageLimited, protocol.StatusBudgetLimited, protocol.StatusComplete,
@@ -83,7 +84,7 @@ func describe(t reflect.Type, schemas map[string]shape) shape {
 		return shape{"type": "string", "format": "date-time"}
 	case reflect.TypeFor[json.RawMessage]():
 		return shape{}
-	case reflect.TypeFor[swarm.MemberState](), reflect.TypeFor[protocol.GoalStatus](), reflect.TypeFor[protocol.ProjectionOp](),
+	case reflect.TypeFor[swarm.MemberState](), reflect.TypeFor[protocol.GoalStatus](), reflect.TypeFor[protocol.ProjectionOp](), reflect.TypeFor[protocol.AssistantPhase](),
 		reflect.TypeFor[protocol.PresentationKind](), reflect.TypeFor[protocol.ProviderSubagentStatus]():
 		return shape{"$ref": schemaRef + t.Name()}
 	}

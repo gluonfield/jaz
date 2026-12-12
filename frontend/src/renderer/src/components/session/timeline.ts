@@ -26,6 +26,7 @@ export type TimelineItem =
 
 export type ActivityEntry =
   | { kind: 'thought'; text: string; key: string }
+  | { kind: 'commentary'; text: string; key: string }
   | { kind: 'tool'; call: DisplayToolCall; key: string }
 
 export interface ActivityHeader {
@@ -122,17 +123,20 @@ function isActivityEvent(item: TimelineItem): item is ActivityEventItem {
   const event = item.event
   return Boolean(
     event.acp &&
-      !event.content &&
+      (!event.content || event.acp?.assistant_phase === 'commentary') &&
       !event.permission &&
       !event.acp.error &&
       !taskSurfaceFromEvent(event) &&
-      (event.acp.thought || event.acp.tool_calls?.length),
+      (event.acp.thought || event.acp.tool_calls?.length || event.acp?.assistant_phase === 'commentary'),
   )
 }
 
 function eventActivityEntries(item: ActivityEventItem): ActivityEntry[] {
   const eventKey = stableEventKey(item.event, item.eventIndex)
   const entries: ActivityEntry[] = []
+  if (item.event.acp?.assistant_phase === 'commentary' && item.event.content) {
+    entries.push({ kind: 'commentary', text: item.event.content, key: `commentary-${eventKey}` })
+  }
   if (item.event.acp.thought) {
     entries.push({ kind: 'thought', text: item.event.acp.thought, key: `thought-${eventKey}` })
   }
@@ -144,7 +148,7 @@ function eventActivityEntries(item: ActivityEventItem): ActivityEntry[] {
 
 function appendActivityEntries(activity: ActivityEntry[], entries: ActivityEntry[]): void {
   for (const entry of entries) {
-    if (entry.kind === 'thought') {
+    if (entry.kind !== 'tool') {
       activity.push(entry)
       continue
     }
@@ -277,6 +281,7 @@ export function isCollapsibleWork(
   if (item.kind !== 'event') return false
   const event = item.event
   if (event.type === 'artifact') return false
+  if (event.acp?.assistant_phase) return event.acp?.assistant_phase === 'commentary'
   if (event.type === 'acp_thought') return true
   if (event.type === 'permission_request') {
     return !event.permission?.questions?.length && !pendingPermissionIds.has(event.permission?.id ?? '')
@@ -294,7 +299,7 @@ export function isCollapsibleWork(
 // An assistant text block: a streamed acp_message or an acp snapshot carrying
 // answer text. Artifacts render their own surface and count as anchors, not text.
 function textContent(item: TimelineItem): string | undefined {
-  if (item.kind !== 'event' || item.event.type === 'artifact') return undefined
+  if (item.kind !== 'event' || item.event.type === 'artifact' || item.event.acp?.assistant_phase) return undefined
   return item.event.content?.trim() || undefined
 }
 

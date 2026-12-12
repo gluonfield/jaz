@@ -43,6 +43,8 @@ type Job struct {
 	// Result is what the turn wrote less the messages its provider marks as
 	// interim.
 	Result string `json:"-"`
+
+	assistantPhases bool
 }
 
 type HydrationView struct {
@@ -219,6 +221,7 @@ func jobFromSession(session storage.Session, agentName, acpSessionID, cwd, state
 	if session.Turn != nil {
 		job.ParentVisible = session.Turn.ParentVisible
 	}
+	job.assistantPhases = session.SourceType == "" || session.SourceType == storage.SourceCloudLocalExec
 	return job
 }
 
@@ -241,6 +244,7 @@ func (j *jobState) Snapshot() Job {
 	j.mu.RLock()
 	defer j.mu.RUnlock()
 	snapshot := j.hydrationViewLocked().Job()
+	snapshot.assistantPhases = j.assistantPhases
 	snapshot.Assistant = j.Assistant
 	snapshot.Reply = j.Reply
 	snapshot.Result = j.Result
@@ -331,6 +335,9 @@ func StreamViewFromJob(job Job) StreamView {
 		Assistant: job.Assistant,
 		Thought:   job.Thought,
 		Tools:     make([]StreamTool, 0, len(job.ToolCalls)),
+	}
+	if job.assistantPhases {
+		view.Assistant = job.Result
 	}
 	for _, call := range job.ToolCalls {
 		view.Tools = append(view.Tools, StreamTool{ID: call.ID, Title: call.Title})

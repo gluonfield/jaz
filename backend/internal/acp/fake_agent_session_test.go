@@ -128,6 +128,9 @@ func fakeFinalReply(conn jsonrpc.MessageConn, prompt *jsonrpc.Message, nextMessa
 		"sessionId": fakeSessionID,
 		"update":    map[string]any{"sessionUpdate": "tool_call", "toolCallId": nextMessageID("tool"), "title": "git log", "status": "completed"},
 	})
+	if strings.Contains(string(prompt.Params), "emit a partial answer") {
+		write(nextMessageID("partial"), "The checks passed.", "partial_answer")
+	}
 	write(nextMessageID("note"), "Found it.", commentary)
 	if strings.Contains(string(prompt.Params), "commentary only") {
 		sendResult(conn, prompt, map[string]any{"stopReason": "end_turn"})

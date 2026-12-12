@@ -3,6 +3,7 @@
 export type ACPEvent = {
   agent: string
   assistant?: string
+  assistant_phase?: AssistantPhase
   citations?: Array<Citation>
   error?: string
   goal_requested?: boolean
@@ -203,6 +204,8 @@ export type ArtifactEvent = {
   title: string
   widget_code: string
 }
+
+export type AssistantPhase = "commentary" | "partial_answer" | "final_answer"
 
 export type Attachment = {
   id: string

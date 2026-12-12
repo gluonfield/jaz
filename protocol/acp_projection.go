@@ -25,6 +25,7 @@ func mergeAppendedACP(previous, next *ACPEvent) *ACPEvent {
 	merged.Assistant = cmp.Or(next.Assistant, previous.Assistant)
 	merged.Thought = cmp.Or(next.Thought, previous.Thought)
 	merged.TextRunID = cmp.Or(next.TextRunID, previous.TextRunID)
+	merged.AssistantPhase = cmp.Or(next.AssistantPhase, previous.AssistantPhase)
 	merged.Error = cmp.Or(next.Error, previous.Error)
 	merged.Modes.CurrentModeID = cmp.Or(next.Modes.CurrentModeID, previous.Modes.CurrentModeID)
 	merged.Modes.PlanModeID = cmp.Or(next.Modes.PlanModeID, previous.Modes.PlanModeID)

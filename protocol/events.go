@@ -69,6 +69,23 @@ type Event struct {
 	*MessageReactions
 }
 
+type AssistantPhase string
+
+const (
+	PhaseCommentary    AssistantPhase = "commentary"
+	PhasePartialAnswer AssistantPhase = "partial_answer"
+	PhaseFinalAnswer   AssistantPhase = "final_answer"
+)
+
+func ParseAssistantPhase(value string) AssistantPhase {
+	switch phase := AssistantPhase(value); phase {
+	case PhaseCommentary, PhasePartialAnswer, PhaseFinalAnswer:
+		return phase
+	default:
+		return ""
+	}
+}
+
 // MessageReactions is what a message's reactions now are, under the ID clients
 // react to it by. It is the body of a reactions update and rides on a history
 // event that is shown as a message.
@@ -239,6 +256,7 @@ type ACPEvent struct {
 	Assistant       string          `json:"assistant,omitempty"`
 	Thought         string          `json:"thought,omitempty"`
 	TextRunID       string          `json:"text_run_id,omitempty"`
+	AssistantPhase  AssistantPhase  `json:"assistant_phase,omitempty"`
 	Error           string          `json:"error,omitempty"`
 	Modes           ACPModeState    `json:"modes,omitzero"`
 	Plan            []PlanEntry     `json:"plan,omitempty"`

@@ -3,6 +3,8 @@ import { createElement } from 'react'
 import { renderToStaticMarkup as renderMarkup } from 'react-dom/server'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import codexAgentCalls from '@/components/session/fixtures/codexAgentCalls.json'
+import assistantPhases from '../../../../../../protocol/testdata/assistant-phases.json'
+import { coalesceSessionEvents } from '@/lib/sessionEvents'
 
 let inlineDiffs = false
 let inlineShellCommands = false
@@ -480,4 +482,30 @@ test('cancelled and older answered events remain distinguishable from skipped an
   expect(old).toContain('Answered')
   expect(old).not.toContain('Skipped')
   expect(old).not.toContain('<input')
+})
+
+test('assistant phase keeps commentary in activity and answers inline after reconnect and completion', () => {
+  const props = { messages: [], sessionId: assistantPhases.name, scrollRef: { current: null }, groupTurns: true }
+  const [initial, reconnect] = [assistantPhases.live.slice(0, 1), assistantPhases.pages[1].want.events]
+  const live = renderToStaticMarkup(createElement(Transcript, {
+    ...props, events: coalesceSessionEvents([...initial, ...reconnect.slice(0, 4)]), working: true,
+  }))
+  expect(live).toContain('I will check the source.')
+  expect(live).toContain('One result.')
+  expect(live).not.toContain('I will check.')
+  expect(live).not.toContain('Worked for')
+
+  for (const events of [
+    assistantPhases.pages.at(-1).want.events,
+    [...initial, ...reconnect],
+    [...initial, ...reconnect.filter((event) => event.acp?.assistant_phase !== 'final_answer')],
+  ]) {
+    const completed = renderToStaticMarkup(createElement(Transcript, { ...props, events: coalesceSessionEvents(events) }))
+    expect(completed).toContain('Worked for')
+    expect(completed).not.toContain('I will check the source.')
+    expect(completed.split('One result.')).toHaveLength(2)
+    if (events.some((event) => event.acp?.assistant_phase === 'final_answer')) {
+      expect(completed.split('Finished.')).toHaveLength(2)
+    }
+  }
 })

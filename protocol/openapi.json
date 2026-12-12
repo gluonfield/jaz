@@ -60,6 +60,9 @@
           "assistant": {
             "type": "string"
           },
+          "assistant_phase": {
+            "$ref": "#/components/schemas/AssistantPhase"
+          },
           "citations": {
             "items": {
               "$ref": "#/components/schemas/Citation"
@@ -735,6 +738,15 @@
           "widget_code"
         ],
         "type": "object",
+        "x-jaz-generated": true
+      },
+      "AssistantPhase": {
+        "enum": [
+          "commentary",
+          "partial_answer",
+          "final_answer"
+        ],
+        "type": "string",
         "x-jaz-generated": true
       },
       "Attachment": {

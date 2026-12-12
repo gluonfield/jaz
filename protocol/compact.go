@@ -35,6 +35,9 @@ func SplitTextEvent(event Event, maxBytes int) []Event {
 			_, end = utf8.DecodeRuneInString(text)
 		}
 		part := event
+		if len(parts) > 0 && part.ProjectionOp == ProjectionReplace {
+			part.ProjectionOp = ProjectionAppend
+		}
 		part.Seq = 0
 		setACPText(&part, text[:end])
 		parts = append(parts, part)
@@ -180,6 +183,9 @@ func canMergeACPTextEvent(previous, next Event) bool {
 		return false
 	}
 	if previous.ACP.TextRunID != next.ACP.TextRunID {
+		return false
+	}
+	if previous.ACP.AssistantPhase != next.ACP.AssistantPhase {
 		return false
 	}
 	return next.Seq == 0 || previous.Seq == 0 || next.Seq > previous.Seq

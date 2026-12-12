@@ -80,6 +80,7 @@ func (m *Manager) applyJobUpdate(job *jobState, raw json.RawMessage) {
 	var publishACP bool
 	var messageChunk string
 	var messageID string
+	var assistantPhase protocol.AssistantPhase
 	var messageImage *protocol.Image
 	var thoughtChunk string
 	var thoughtMessageID string
@@ -168,6 +169,10 @@ func (m *Manager) applyJobUpdate(job *jobState, raw json.RawMessage) {
 		}
 		phase := messagePhase(event.Meta)
 		interim := phase != "" && phase != "final_answer"
+		if job.assistantPhases {
+			assistantPhase = protocol.ParseAssistantPhase(phase)
+			interim = interim && assistantPhase != protocol.PhasePartialAnswer
+		}
 		if !interim {
 			job.resultText.WriteString(messageChunk)
 			job.Result = job.resultText.String()
@@ -262,7 +267,7 @@ func (m *Manager) applyJobUpdate(job *jobState, raw json.RawMessage) {
 		}
 	}
 	if messageChunk != "" {
-		m.queueACPMessageWithID(job, messageChunk, messageID)
+		m.queueACPAssistantText(job, messageChunk, messageID, assistantPhase)
 	}
 	if messageImage != nil {
 		view := job.eventView()
