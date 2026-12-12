@@ -210,16 +210,11 @@ func (s *Service) syncInstructions(ctx context.Context, gen uint64, acc storage.
 			case <-ctx.Done():
 				return
 			}
-			doc, err := s.clientFor(acc.ID).getInstruction(ctx, acc.BaseURL, s.latestToken(acc), t.scope, t.scopeID, t.kind)
+			doc, err := s.fetchInstruction(ctx, acc, t.scope, t.scopeID, t.kind)
 			if err != nil {
 				return
 			}
-			if doc.OrgID == "" {
-				doc.OrgID = acc.OrgID
-			}
-			_ = s.persistSync(gen, func() error {
-				return s.store.UpsertCloudInstruction(ctx, acc.ID, doc)
-			})
+			s.mirrorInstruction(ctx, gen, acc.ID, doc)
 		}(t)
 	}
 	wg.Wait()

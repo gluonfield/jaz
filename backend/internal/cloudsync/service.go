@@ -123,7 +123,7 @@ func (s *Service) CloudAuth(ctx context.Context) (string, string, bool) {
 }
 
 func (s *Service) CloudScope(ctx context.Context) *coordinator.CloudScope {
-	acc, ok := s.accountForContext(ctx)
+	acc, _, ok := s.accountForContext(ctx)
 	if !ok || acc.OrgID == "" || acc.UserID == "" {
 		return nil
 	}
@@ -141,22 +141,15 @@ func (s *Service) activeAccountWithGen() (storage.CloudAccount, uint64, bool) {
 	return acc, gen, ok
 }
 
-func (s *Service) accountForContext(ctx context.Context) (storage.CloudAccount, bool) {
+func (s *Service) accountForContext(ctx context.Context) (storage.CloudAccount, uint64, bool) {
 	ws := sessioncontext.WorkspaceID(ctx)
+	if ws == "" {
+		return s.activeAccountWithGen()
+	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if ws != "" {
-		if ws == LocalWorkspaceID {
-			return storage.CloudAccount{}, false
-		}
-		acc, ok := s.accounts[ws]
-		return acc, ok
-	}
-	if s.activeWorkspaceID == "" || s.activeWorkspaceID == LocalWorkspaceID {
-		return storage.CloudAccount{}, false
-	}
-	acc, ok := s.accounts[s.activeWorkspaceID]
-	return acc, ok
+	acc, ok := s.accounts[ws]
+	return acc, s.accountGen, ok && ws != LocalWorkspaceID
 }
 
 func (s *Service) currentGeneration() uint64 {

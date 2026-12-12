@@ -89,6 +89,11 @@ func TestCloudSyncConnectMirrorAndInstructions(t *testing.T) {
 				"model_profile_id": "vertex", "model": "google/gemini-4-neon",
 				"updated_at": time.Now().UTC().Format(time.RFC3339),
 			})
+		case r.Method == http.MethodPut && r.URL.Path == "/v1/instructions/user/usr_1/short_term":
+			w.WriteHeader(http.StatusConflict)
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"error": "stale version", "current": storage.CloudInstruction{BodyMD: "Concurrent edit", Version: "v2"},
+			})
 		case strings.HasPrefix(r.URL.Path, "/v1/instructions/"):
 			key := strings.TrimPrefix(r.URL.Path, "/v1/instructions/")
 			parts := strings.Split(key, "/")
@@ -96,8 +101,12 @@ func TestCloudSyncConnectMirrorAndInstructions(t *testing.T) {
 			if len(parts) == 3 && parts[2] == "soul" {
 				soulRead = true
 			}
-			body := instBody[key]
+			body, found := instBody[key]
 			mu.Unlock()
+			if !found {
+				http.Error(w, "unavailable", http.StatusServiceUnavailable)
+				return
+			}
 			kind := parts[2]
 			if parts[0] == "space" {
 				kind = "prompt"
@@ -202,6 +211,10 @@ func TestCloudSyncConnectMirrorAndInstructions(t *testing.T) {
 	if strings.Contains(prompt, "SOUL") {
 		t.Fatalf("prompt must not mention deleted SOUL:\n%s", prompt)
 	}
+	current, err := instStore.Save(ctx, instructions.Key{Scope: instructions.ScopeUser, Kind: instructions.KindShortTerm}, "overwrite", "v1")
+	if !errors.Is(err, instructions.ErrConflict) || current.Version != "v2" || current.Content != "Concurrent edit" {
+		t.Fatalf("expected the version reported by the conflicting write, got %+v, %v", current, err)
+	}
 	mu.Lock()
 	instBody["user/usr_1/short_term"] = ""
 	instBody["user/usr_1/long_term"] = "Revised long term context."
@@ -221,6 +234,17 @@ func TestCloudSyncConnectMirrorAndInstructions(t *testing.T) {
 		if !strings.Contains(projectSections.Text(), want) {
 			t.Fatalf("expected project prompt to contain %q; prompt:\n%s", want, projectSections.Text())
 		}
+	}
+
+	stale := storage.CloudInstruction{OrgID: "org_1", Scope: "user", ScopeID: "usr_1", Kind: "short_term", BodyMD: "stale mirror", Version: "v1"}
+	if err := store.UpsertCloudInstruction(ctx, st.ActiveWorkspaceID, stale); err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	delete(instBody, "user/usr_1/short_term")
+	mu.Unlock()
+	if doc, err := svc.GetInstruction(ctx, stale.Scope, stale.ScopeID, stale.Kind); err == nil || doc.BodyMD != "" {
+		t.Fatalf("failed Cloud memory read returned %+v, %v", doc, err)
 	}
 
 	// Verify Disconnect clears mirror and falls back to local prompt mode.

@@ -25,8 +25,8 @@ const (
 )
 
 type LeaseAPI interface {
-	AppendLocalTurnEvents(context.Context, cloudsync.LocalTurnRef, []cloudsync.LocalTurnEvent) (time.Time, error)
-	CompleteLocalTurn(context.Context, cloudsync.LocalTurnRef, cloudsync.CompleteLocalTurnRequest) error
+	AppendLocalTurnEvents(context.Context, cloudsync.LocalTurnRef, []protocol.LocalTurnEvent) (time.Time, error)
+	CompleteLocalTurn(context.Context, cloudsync.LocalTurnRef, protocol.CompleteLocalTurnRequest) error
 }
 
 const InputEventType = "cloud_local_input"
@@ -62,7 +62,7 @@ func (r Relay) Run() {
 	}
 	var assistant strings.Builder
 	var finished *sessionevents.ACPEvent
-	appendEvents := func(batch []cloudsync.LocalTurnEvent) error {
+	appendEvents := func(batch []protocol.LocalTurnEvent) error {
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
 		until, err := r.Cloud.AppendLocalTurnEvents(ctx, r.Ref, batch)
@@ -87,7 +87,7 @@ func (r Relay) Run() {
 		}
 		events, err := r.Events.LoadSessionEventsAfter(r.RunnerID, r.Cursor)
 		for err == nil && len(events) > 0 {
-			var batch []cloudsync.LocalTurnEvent
+			var batch []protocol.LocalTurnEvent
 			var consumed, size int
 			for _, event := range events[:min(len(events), localTurnBatchSize)] {
 				if item, ok := r.event(event); ok {
@@ -155,14 +155,14 @@ func (r Relay) Run() {
 		if text == "" {
 			text = assistant.String()
 		}
-		r.Complete(cloudsync.CompleteLocalTurnRequest{
+		r.Complete(protocol.CompleteLocalTurnRequest{
 			Status: status, AssistantText: text, ErrorMessage: finished.Error, NativeThreadID: finished.SessionID,
 		})
 		return
 	}
 }
 
-func (r Relay) Complete(req cloudsync.CompleteLocalTurnRequest) {
+func (r Relay) Complete(req protocol.CompleteLocalTurnRequest) {
 	var err error
 	for attempt := range 3 {
 		if attempt > 0 {
@@ -182,18 +182,14 @@ func (r Relay) Complete(req cloudsync.CompleteLocalTurnRequest) {
 	r.Log.Warn("complete local Cloud turn", "thread", r.Ref.ThreadID, "error", err)
 }
 
-func (r Relay) event(event protocol.Event) (cloudsync.LocalTurnEvent, bool) {
-	switch event.Type {
-	case InputEventType:
-		return cloudsync.LocalTurnEvent{
+func (r Relay) event(event protocol.Event) (protocol.LocalTurnEvent, bool) {
+	if event.Type == InputEventType {
+		return protocol.LocalTurnEvent{
 			Type: "user_message", Payload: json.RawMessage(event.Content), IdempotencyKey: strconv.FormatInt(event.Seq, 10),
 		}, true
-	case protocol.TypeACPMessage, protocol.TypeACPThought, protocol.TypeArtifact, protocol.TypeGoalUpdate,
-		protocol.TypeGoalClear, protocol.TypeAgentTask, protocol.TypeAgentSession, protocol.TypeProviderSubagent,
-		protocol.TypeMCPApp, protocol.TypeLoopCreated, protocol.TypeSideChatMessage,
-		"acp", "acp_tool", "acp_image", "acp_citations", "permission_request", "permission_response", "plan_update", "proposed_plan":
-	default:
-		return cloudsync.LocalTurnEvent{}, false
+	}
+	if !protocol.IsLocalTurnFrame(event.Type) {
+		return protocol.LocalTurnEvent{}, false
 	}
 	event.SessionID = r.Ref.ThreadID
 	if event.ACP != nil {
@@ -212,7 +208,7 @@ func (r Relay) event(event protocol.Event) (cloudsync.LocalTurnEvent, bool) {
 			permission.SessionID = r.Ref.ThreadID
 		}
 		if permission.VaultApproval != nil || permission.VaultRequest != nil {
-			return cloudsync.LocalTurnEvent{}, false
+			return protocol.LocalTurnEvent{}, false
 		}
 		event.Permission = &permission
 	}
@@ -235,9 +231,9 @@ func (r Relay) event(event protocol.Event) (cloudsync.LocalTurnEvent, bool) {
 	payload, err := json.Marshal(event)
 	if err != nil {
 		r.Log.Warn("encode local turn event", "thread", r.Ref.ThreadID, "seq", event.Seq, "error", err)
-		return cloudsync.LocalTurnEvent{}, false
+		return protocol.LocalTurnEvent{}, false
 	}
-	return cloudsync.LocalTurnEvent{
+	return protocol.LocalTurnEvent{
 		Type: event.Type, Payload: payload,
 		IdempotencyKey: strconv.FormatInt(event.Seq, 10),
 	}, true

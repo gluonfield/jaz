@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/protocol"
 )
 
 var ErrTurnFenced = errors.New("local turn is no longer active")
@@ -43,33 +44,11 @@ type StartLocalTurnResponse struct {
 	Attachments []storage.CloudTurnUpload `json:"attachments,omitempty"`
 }
 
-type LocalTurnEvent struct {
-	Type           string          `json:"type"`
-	Payload        json.RawMessage `json:"payload"`
-	IdempotencyKey string          `json:"idempotency_key,omitempty"`
-}
-
-type AppendLocalTurnEventsRequest struct {
-	TurnEpoch int64            `json:"turn_epoch"`
-	Events    []LocalTurnEvent `json:"events"`
-}
-
 type LocalTurnRef struct {
 	WorkspaceID string
 	ThreadID    string
 	TurnID      string
 	Epoch       int64
-}
-
-type CompleteLocalTurnRequest struct {
-	TurnEpoch      int64  `json:"turn_epoch"`
-	Status         string `json:"status"`
-	AssistantText  string `json:"assistant_text,omitempty"`
-	ErrorMessage   string `json:"error_message,omitempty"`
-	NativeThreadID string `json:"native_thread_id,omitempty"`
-	InputTokens    int64  `json:"input_tokens,omitempty"`
-	CachedTokens   int64  `json:"cached_tokens,omitempty"`
-	OutputTokens   int64  `json:"output_tokens,omitempty"`
 }
 
 func isTurnFencedError(err error) bool {
@@ -132,8 +111,8 @@ func (s *Service) StartLocalTurn(ctx context.Context, workspace, threadID string
 	return resp, code, nil
 }
 
-func (s *Service) AppendLocalTurnEvents(ctx context.Context, ref LocalTurnRef, events []LocalTurnEvent) (time.Time, error) {
-	var request = AppendLocalTurnEventsRequest{TurnEpoch: ref.Epoch, Events: events}
+func (s *Service) AppendLocalTurnEvents(ctx context.Context, ref LocalTurnRef, events []protocol.LocalTurnEvent) (time.Time, error) {
+	request := protocol.AppendLocalTurnEventsRequest{TurnEpoch: ref.Epoch, Events: events}
 	type receipt struct {
 		LeaseUntil time.Time `json:"lease_until"`
 	}
@@ -141,7 +120,7 @@ func (s *Service) AppendLocalTurnEvents(ctx context.Context, ref LocalTurnRef, e
 	return resp.LeaseUntil, err
 }
 
-func (s *Service) CompleteLocalTurn(ctx context.Context, ref LocalTurnRef, req CompleteLocalTurnRequest) error {
+func (s *Service) CompleteLocalTurn(ctx context.Context, ref LocalTurnRef, req protocol.CompleteLocalTurnRequest) error {
 	req.TurnEpoch = ref.Epoch
 	type receipt struct {
 		Thread wireThread `json:"thread"`

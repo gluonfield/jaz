@@ -204,60 +204,6 @@ func (s *Service) DeleteSpace(ctx context.Context, spaceID string) (json.RawMess
 	return raw, status, nil
 }
 
-func (s *Service) GetInstruction(ctx context.Context, scope, scopeID, kind string) (storage.CloudInstruction, error) {
-	acc, gen, ok := s.activeAccountWithGen()
-	if !ok || acc.Token == "" {
-		return storage.CloudInstruction{}, ErrNotConnected
-	}
-	return s.getInstructionForAccount(ctx, acc, gen, scope, scopeID, kind)
-}
-
-func personalMemory(scope, kind string) bool {
-	return scope == "user" && (kind == "long_term" || kind == "short_term")
-}
-
-func (s *Service) getInstructionForAccount(ctx context.Context, acc storage.CloudAccount, gen uint64, scope, scopeID, kind string) (storage.CloudInstruction, error) {
-	doc, err := s.clientFor(acc.ID).getInstruction(ctx, acc.BaseURL, s.latestToken(acc), scope, scopeID, kind)
-	if personalMemory(scope, kind) {
-		return doc, err
-	}
-	if err != nil {
-		if cached, found, cacheErr := s.store.GetCloudInstruction(ctx, acc.ID, acc.OrgID, scope, scopeID, kind); cacheErr == nil && found {
-			return cached, nil
-		}
-		return storage.CloudInstruction{}, err
-	}
-	if doc.OrgID == "" {
-		doc.OrgID = acc.OrgID
-	}
-	if gen == 0 || s.isGeneration(gen) {
-		_ = s.store.UpsertCloudInstruction(ctx, acc.ID, doc)
-	}
-	return doc, nil
-}
-
-func (s *Service) SaveInstruction(ctx context.Context, scope, scopeID, kind, bodyMD, expectedVersion string) (storage.CloudInstruction, error) {
-	acc, gen, ok := s.activeAccountWithGen()
-	if !ok || acc.Token == "" {
-		return storage.CloudInstruction{}, ErrNotConnected
-	}
-	return s.saveInstructionForAccount(ctx, acc, gen, scope, scopeID, kind, bodyMD, expectedVersion)
-}
-
-func (s *Service) saveInstructionForAccount(ctx context.Context, acc storage.CloudAccount, gen uint64, scope, scopeID, kind, bodyMD, expectedVersion string) (storage.CloudInstruction, error) {
-	saved, err := s.clientFor(acc.ID).saveInstruction(ctx, acc.BaseURL, s.latestToken(acc), scope, scopeID, kind, bodyMD, expectedVersion)
-	if err != nil || personalMemory(scope, kind) {
-		return saved, err
-	}
-	if saved.OrgID == "" {
-		saved.OrgID = acc.OrgID
-	}
-	if gen == 0 || s.isGeneration(gen) {
-		_ = s.store.UpsertCloudInstruction(ctx, acc.ID, saved)
-	}
-	return saved, nil
-}
-
 func (s *Service) PresignUpload(ctx context.Context, runID string, body json.RawMessage) (json.RawMessage, int, error) {
 	return s.authedSegmentJSON(ctx, http.MethodPost, "/v1/runs/", runID, "/uploads/presign", body)
 }

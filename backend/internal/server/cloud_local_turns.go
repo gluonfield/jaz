@@ -21,6 +21,7 @@ import (
 	sessionsapi "github.com/gluonfield/jaz/backend/internal/httpapi/sessions"
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/protocol"
 )
 
 type cloudLocalTurnBridge interface {
@@ -472,7 +473,7 @@ func (s *Server) startCloudLocalTurn(
 	}
 	if err != nil {
 		removeStagedAttachments(staged)
-		relay.Complete(cloudsync.CompleteLocalTurnRequest{Status: "failed", ErrorMessage: err.Error()})
+		relay.Complete(protocol.CompleteLocalTurnRequest{Status: "failed", ErrorMessage: err.Error()})
 		s.activeLocalTurns.CompareAndDelete(key, active)
 		return started, status, err
 	}

@@ -94,8 +94,8 @@ func TestCloudDesktopExecutionUsesCanonicalThreadAndTurn(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer store.Close()
-	reply := make(chan cloudsync.CompleteLocalTurnRequest, 1)
-	events := make(chan cloudsync.AppendLocalTurnEventsRequest, 5)
+	reply := make(chan protocol.CompleteLocalTurnRequest, 1)
+	events := make(chan protocol.AppendLocalTurnEventsRequest, 5)
 	fenceArrived := make(chan struct{}, 1)
 	releaseFence := make(chan struct{})
 	folder := t.TempDir()
@@ -138,19 +138,19 @@ func TestCloudDesktopExecutionUsesCanonicalThreadAndTurn(t *testing.T) {
 				"turn_epoch": 9, "run_id": "run-1",
 			})
 		case nativePath + "/local-turns/opening/events":
-			var batch cloudsync.AppendLocalTurnEventsRequest
+			var batch protocol.AppendLocalTurnEventsRequest
 			_ = json.NewDecoder(r.Body).Decode(&batch)
 			events <- batch
 			writeJSON(w, http.StatusCreated, map[string]any{"last_seq": 4})
 		case nativePath + "/local-turns/opening/complete":
-			var result cloudsync.CompleteLocalTurnRequest
+			var result protocol.CompleteLocalTurnRequest
 			_ = json.NewDecoder(r.Body).Decode(&result)
 			reply <- result
 			writeJSON(w, http.StatusOK, map[string]any{"thread": map[string]any{"id": remoteThread, "run_id": "run-1", "status": "idle"}})
 		case nativePath + "/local-turns/edited/events", nativePath + "/local-turns/comments/events":
 			writeJSON(w, http.StatusCreated, map[string]any{"last_seq": 5})
 		case nativePath + "/local-turns/edited/complete", nativePath + "/local-turns/comments/complete":
-			var result cloudsync.CompleteLocalTurnRequest
+			var result protocol.CompleteLocalTurnRequest
 			_ = json.NewDecoder(r.Body).Decode(&result)
 			reply <- result
 			writeJSON(w, http.StatusOK, map[string]any{"thread": map[string]any{"id": remoteThread, "run_id": "run-1", "status": "idle"}})

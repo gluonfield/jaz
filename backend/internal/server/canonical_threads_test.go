@@ -713,11 +713,11 @@ func (stubModeBBridge) StartLocalTurn(_ context.Context, _, _ string, req clouds
 	}, http.StatusCreated, nil
 }
 
-func (stubModeBBridge) AppendLocalTurnEvents(_ context.Context, _ cloudsync.LocalTurnRef, _ []cloudsync.LocalTurnEvent) (time.Time, error) {
+func (stubModeBBridge) AppendLocalTurnEvents(_ context.Context, _ cloudsync.LocalTurnRef, _ []protocol.LocalTurnEvent) (time.Time, error) {
 	return time.Now().Add(time.Minute), nil
 }
 
-func (stubModeBBridge) CompleteLocalTurn(_ context.Context, _ cloudsync.LocalTurnRef, _ cloudsync.CompleteLocalTurnRequest) error {
+func (stubModeBBridge) CompleteLocalTurn(_ context.Context, _ cloudsync.LocalTurnRef, _ protocol.CompleteLocalTurnRequest) error {
 	return nil
 }
 
