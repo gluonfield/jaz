@@ -91,7 +91,7 @@ export function readSessionMessageStream(
       }
     }
     if (buffer.trim()) handleFrame(buffer)
-    if (!acknowledged) throw new Error('Message was not accepted by the server.')
+    if (!acknowledged) throw new Error('Message acknowledgement was not received.')
   })().catch((cause: unknown) => {
     const error = cause instanceof Error ? cause : new Error('Something went wrong.')
     reception.reject(error)

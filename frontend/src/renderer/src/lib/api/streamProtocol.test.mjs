@@ -79,7 +79,7 @@ describe('readSessionMessageStream', () => {
       rejection(stream.accepted),
       rejection(stream.finished),
     ])
-    expect(acceptanceError.message).toBe('Message was not accepted by the server.')
-    expect(finishedError.message).toBe('Message was not accepted by the server.')
+    expect(acceptanceError.message).toBe('Message acknowledgement was not received.')
+    expect(finishedError.message).toBe('Message acknowledgement was not received.')
   })
 })

@@ -743,16 +743,17 @@ func (s *Server) startQueuedPrompt(ctx context.Context, session storage.Session,
 			return nil
 		}
 		if _, err := s.ACP.Send(ctx, acp.SendRequest{
-			Session:       session.ID,
-			Message:       prompt.Text,
-			Contexts:      prompt.Contexts,
-			Attachments:   attachments,
-			Completion:    acp.CompletionAsync,
-			PlanRequested: prompt.PlanRequested,
-			GoalRequested: prompt.GoalRequested,
-			ParentVisible: prompt.SentByAgent(),
-			FromUser:      !prompt.SentAt.IsZero(),
-			ParentOutput:  prompt.ParentOutput,
+			Session:         session.ID,
+			Message:         prompt.Text,
+			ClientRequestID: prompt.ClientRequestID,
+			Contexts:        prompt.Contexts,
+			Attachments:     attachments,
+			Completion:      acp.CompletionAsync,
+			PlanRequested:   prompt.PlanRequested,
+			GoalRequested:   prompt.GoalRequested,
+			ParentVisible:   prompt.SentByAgent(),
+			FromUser:        !prompt.SentAt.IsZero(),
+			ParentOutput:    prompt.ParentOutput,
 		}); err != nil {
 			return acpSendError(session, err)
 		}

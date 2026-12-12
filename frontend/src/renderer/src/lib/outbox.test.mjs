@@ -105,6 +105,18 @@ describe('outbox transcript', () => {
       { id: 'a', state: 'failed', error: 'agent did not start' },
     ])
   })
+
+  test('a late receipt settles a failed send by ID even when another send has the same text', () => {
+    const lost = entry('lost', 'hi', 1, 'failed')
+    const other = { ...message(2, 'user', 'hi'), client_message_id: 'other' }
+    const saved = { ...message(3, 'user', 'hi'), client_message_id: 'lost' }
+    const reply = message(4, 'assistant', 'hello')
+    expect(outboxTranscript([other], [lost]).settled).toEqual([])
+    expect(outboxTranscript([other, saved, reply], [lost])).toEqual({
+      messages: [other, saved, reply],
+      settled: ['lost'],
+    })
+  })
 })
 
 test('an outbox is kept per thread, apart from any view of it', () => {

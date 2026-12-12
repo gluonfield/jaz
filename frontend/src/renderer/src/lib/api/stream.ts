@@ -14,6 +14,7 @@ export type { AgentStreamEvent } from './streamProtocol'
 export function streamSessionMessage({
   sessionId,
   message,
+  clientRequestId,
   contexts = [],
   attachmentIds = [],
   planRequested = false,
@@ -24,6 +25,7 @@ export function streamSessionMessage({
 }: {
   sessionId: string
   message: string
+  clientRequestId: string
   contexts?: MessageContextInput[]
   attachmentIds?: string[]
   planRequested?: boolean
@@ -37,6 +39,7 @@ export function streamSessionMessage({
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       message,
+      client_request_id: clientRequestId,
       contexts,
       attachment_ids: attachmentIds,
       plan_requested: planRequested,

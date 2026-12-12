@@ -542,11 +542,12 @@ func (s *Server) handleSessionAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	input := acp.SendRequest{
-		Session:       session.ID,
-		Message:       req.Message,
-		FromUser:      true,
-		PlanRequested: req.PlanRequested,
-		GoalRequested: req.GoalRequested,
+		Session:         session.ID,
+		Message:         req.Message,
+		ClientRequestID: strings.TrimSpace(req.ClientRequestID),
+		FromUser:        true,
+		PlanRequested:   req.PlanRequested,
+		GoalRequested:   req.GoalRequested,
 	}
 	if isACPCompactCommand(input.Message) {
 		if !sessionview.SupportsCompact(session) {
@@ -693,9 +694,10 @@ type messageRequest struct {
 
 type streamRequest struct {
 	messageRequest
-	PlanRequested bool `json:"plan_requested,omitempty"`
-	GoalRequested bool `json:"goal_requested,omitempty"`
-	Voice         bool `json:"voice,omitempty"`
+	ClientRequestID string `json:"client_request_id,omitempty"`
+	PlanRequested   bool   `json:"plan_requested,omitempty"`
+	GoalRequested   bool   `json:"goal_requested,omitempty"`
+	Voice           bool   `json:"voice,omitempty"`
 }
 
 type renameSessionRequest struct {

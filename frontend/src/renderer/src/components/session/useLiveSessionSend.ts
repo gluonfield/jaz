@@ -43,7 +43,7 @@ export function useLiveSessionSend({
   const transcript = useMemo(
     () => outboxTranscript(
       history?.messages ?? NO_MESSAGES,
-      initialPrompt ? [{ ...initialPrompt, id: 'initial', state: 'delivered' }, ...sends] : sends,
+      initialPrompt ? [{ ...initialPrompt, id: initialPrompt.message.client_message_id ?? 'initial', state: 'delivered' }, ...sends] : sends,
     ),
     [history?.messages, initialPrompt, sends],
   )
@@ -149,8 +149,6 @@ function mergeLiveStreamEvent(prev: LiveExchange, event: AgentStreamEvent): Live
       return addLiveToolCall(prev, event)
     case 'tool_result':
       return addLiveToolResult(prev, event)
-    case 'error':
-      return { ...prev, error: event.error || 'Something went wrong.' }
     default:
       return prev
   }

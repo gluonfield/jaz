@@ -9,10 +9,6 @@ export interface PendingUserMessage {
   message: OutboxChatMessage
 }
 
-// A message the person sent, kept until the server's copy of it is on screen.
-// sending: the server has not answered. sent: it has the message, its turn
-// still starting or streaming here. delivered: accepted, with nothing more to
-// wait for. failed: the server never took it.
 export interface OutboxMessage extends PendingUserMessage {
   id: string
   state: 'sending' | 'sent' | 'delivered' | 'failed'
@@ -30,12 +26,10 @@ export function pendingChatMessage(message: OutboxChatMessage, seq = 0): ChatMes
   return { ...message, seq, from_user: true }
 }
 
-// The transcript with every outbox message in it exactly once. An accepted
-// message stands where the server's row for it is, found by its text among the
-// person's messages saved after it was sent; until that row loads it stays at
-// the end. A failed one never reached the server, so it has no row. `settled`
-// lists the delivered messages whose rows are loaded: the outbox can let go of
-// them without the transcript changing.
+export function isRecordedSend(message: ChatMessage, id: string): boolean {
+  return message.role === 'user' && message.from_user === true && message.client_message_id === id
+}
+
 export function outboxTranscript(
   messages: ChatMessage[],
   outbox: OutboxMessage[],
@@ -45,20 +39,25 @@ export function outboxTranscript(
   const settled: string[] = []
   let seq = (messages.at(-1)?.seq ?? 0) + 1_000_000
   for (const entry of outbox) {
-    const text = entry.message.content.trim()
-    const index = entry.state === 'failed' ? -1 : messages.findIndex((message, at) =>
-      !claimed.has(at) &&
-      message.seq > entry.baselineMessageSeq &&
-      message.role === 'user' &&
-      message.from_user === true &&
-      message.content.trim() === text &&
-      matchingQuotes(entry.message.blocks, message.blocks),
-    )
+    let index = messages.findIndex((message, at) => !claimed.has(at) && isRecordedSend(message, entry.id))
+    // Older servers may omit the ID. Settling a failed send requires its receipt.
+    if (index === -1 && entry.state !== 'failed') {
+      const text = entry.message.content.trim()
+      index = messages.findIndex((message, at) =>
+        !claimed.has(at) &&
+        !message.client_message_id &&
+        message.seq > entry.baselineMessageSeq &&
+        message.role === 'user' &&
+        message.from_user === true &&
+        message.content.trim() === text &&
+        matchingQuotes(entry.message.blocks, message.blocks),
+      )
+    }
     if (index !== -1) {
       claimed.add(index)
       // The send time stays the turn's start while its turn streams: the saved
       // row is stamped later than the turn's first events.
-      if (entry.state === 'delivered') settled.push(entry.id)
+      if (entry.state === 'delivered' || entry.state === 'failed') settled.push(entry.id)
       else out[index] = { ...messages[index], created_at: entry.message.created_at }
       continue
     }

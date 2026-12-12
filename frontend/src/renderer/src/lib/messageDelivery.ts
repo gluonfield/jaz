@@ -1,11 +1,13 @@
 import type { QueryClient } from '@tanstack/react-query'
+import { newThreadRequestID } from '@/lib/api/canonicalThreads'
 import { createCloudTurn } from '@/lib/api/cloudThreads'
 import { uploadCloudFile } from '@/lib/api/cloudUploads'
 import { uploadSessionAttachment } from '@/lib/api/sessions'
 import { streamSessionMessage, type AgentStreamEvent } from '@/lib/api/stream'
-import type { Attachment } from '@/lib/api/types'
+import type { Attachment, SessionMessages } from '@/lib/api/types'
 import { userInputMessageBlocks } from '@/lib/messageBlocks'
 import {
+  isRecordedSend,
   patchOutboxMessage,
   putOutboxMessage,
   removeOutboxMessages,
@@ -17,7 +19,7 @@ import { preparedSendMessage, type SendMessageOptions } from '@/lib/sendMessage'
 
 export function newOutboxSend(text: string, options: SendMessageOptions, baselineMessageSeq: number): OutboxSend {
   return {
-    id: globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+    id: newThreadRequestID(),
     state: 'sending',
     baselineMessageSeq,
     text,
@@ -37,12 +39,7 @@ function sentMessage(text: string, options: SendMessageOptions, uploaded: Attach
   }
 }
 
-// Sends an outbox message and keeps its entry true to what the server said:
-// sent once it answers, failed if it never accepts. `accepted` tells which;
-// `finished` settles as the request does; `settled` follows the history reload,
-// after which an accepted message is delivered: it leaves the outbox when its
-// row is loaded.
-// A Cloud thread names the run its uploads belong to.
+// Acceptance can come from the send response or from a durable transcript row.
 export function deliverMessage({
   queryClient,
   sessionId,
@@ -78,7 +75,6 @@ export function deliverMessage({
     }
     const prepared = preparedSendMessage(options, uploaded)
     if (cloudRunId) {
-      // The outbox id makes a retry of a turn the server did take a replay.
       await createCloudTurn(sessionId, {
         text,
         client_request_id: id,
@@ -96,6 +92,7 @@ export function deliverMessage({
     return streamSessionMessage({
       sessionId,
       message: text,
+      clientRequestId: id,
       contexts: prepared.contexts,
       attachmentIds: prepared.attachments.map((attachment) => attachment.id),
       planRequested: options.planRequested,
@@ -107,27 +104,34 @@ export function deliverMessage({
       },
     })
   })()
-  const finished = started.then((stream) => stream.finished)
-  const accepted = started.then(async (stream) => {
+  const response = started.then((stream) => stream.finished)
+  const queryKey = keys.sessionMessages(sessionId)
+  const refreshed = response.catch(() => undefined).then(() => queryClient.refetchQueries({ queryKey }))
+  const acceptance = started.then(async (stream) => {
     await stream.received
     patchOutboxMessage(sessionId, id, { state: 'sent' })
     await stream.accepted
   }).then(
-    () => true,
-    (error: Error) => {
+    () => 'acknowledged' as const,
+    async (error: Error): Promise<'recorded' | 'failed'> => {
+      await refreshed
+      const history = queryClient.getQueryData<SessionMessages>(queryKey)
+      if (history?.messages.some((message) => isRecordedSend(message, id))) return 'recorded'
       patchOutboxMessage(sessionId, id, { state: 'failed', error: signal.aborted ? undefined : error.message })
-      return false
+      return 'failed'
     },
   )
+  const finished = response.catch(async (error: unknown) => {
+    if (await acceptance !== 'recorded') throw error
+  })
   const settled = finished.catch(() => undefined).then(async () => {
-    const queryKey = keys.sessionMessages(sessionId)
-    await queryClient.refetchQueries({ queryKey })
-    if (!(await accepted)) return
+    await refreshed
+    if (await acceptance === 'failed') return
     if (transcriptOmitted) {
       removeOutboxMessages(sessionId, [id])
     } else {
       patchOutboxMessage(sessionId, id, { state: 'delivered' })
     }
   })
-  return { accepted, finished, settled }
+  return { accepted: acceptance.then((state) => state !== 'failed'), finished, settled }
 }

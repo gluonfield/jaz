@@ -34,17 +34,27 @@ func Event(event sessionevents.Event) EventResponse {
 	return event.Wire(publicGoal)
 }
 
-func Messages(records []storage.Message) []storage.Message {
-	out := append([]storage.Message(nil), records...)
-	for i := range out {
-		out[i].Blocks = append([]storage.Block(nil), out[i].Blocks...)
-		for j := range out[i].Blocks {
-			block := &out[i].Blocks[j]
-			if block.Type == storage.BlockTypeAttachment {
+type Message struct {
+	storage.Message
+	ClientMessageID string `json:"client_message_id,omitempty"`
+}
+
+func Messages(records []storage.Message) []Message {
+	var out []Message
+	for _, record := range records {
+		message := Message{Message: record}
+		message.Blocks = append([]storage.Block(nil), record.Blocks...)
+		for i := range message.Blocks {
+			block := &message.Blocks[i]
+			switch block.Type {
+			case storage.BlockTypeAttachment:
 				block.ServerPath = ""
 				block.URI = displayURI(block.URI)
+			case storage.BlockTypeClientRequest:
+				message.ClientMessageID = block.RequestID
 			}
 		}
+		out = append(out, message)
 	}
 	return out
 }

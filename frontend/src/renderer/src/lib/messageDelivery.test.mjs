@@ -35,6 +35,12 @@ test('a sent message stays on screen from send until the saved copy of it is loa
       commandLeft: true,
       clippedLocalVisible: 'saved outside the loaded page',
       clippedLocalSettled: true,
+      localAcceptedFromHistory: true,
+      localStreamRecovered: true,
+      localAfterLostAcknowledgement: ['local acknowledgement lost'],
+      cloudInitiallyUnconfirmed: true,
+      cloudAfterLostAcknowledgement: ['cloud acknowledgement lost'],
+      cloudLostAcknowledgementSettled: true,
     })
   } finally {
     worker.terminate()

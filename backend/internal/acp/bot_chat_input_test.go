@@ -19,9 +19,90 @@ import (
 	"time"
 
 	"github.com/gluonfield/jaz/backend/internal/acp"
+	sessionsapi "github.com/gluonfield/jaz/backend/internal/httpapi/sessions"
+	"github.com/gluonfield/jaz/backend/internal/server"
 	"github.com/gluonfield/jaz/backend/internal/sessiongoal"
 	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/transcript"
 )
+
+func TestChatSendReplayAfterLostAcknowledgement(t *testing.T) {
+	for _, test := range []struct{ name, source string }{{"bot", storage.SourceBot}, {"thread", ""}} {
+		t.Run(test.name, func(t *testing.T) {
+			store, root := newTestStore(t)
+			jaz := startJaz(t, testContext(t), store, root, map[string]string{"JAZ_FAKE_ACP_UNIQUE_SESSION": "1"})
+			thread, err := jaz.manager.CreateSession(jaz.ctx, acp.SpawnRequest{Slug: "receipt", SourceType: test.source, Directory: root})
+			if err != nil {
+				t.Fatal(err)
+			}
+			history := sessionsapi.NewMessagesHandler(transcript.NewService(store, jaz.manager))
+			jaz.server.Routes = server.Routes{
+				{Pattern: "GET /v1/sessions/{session}/messages", Handler: history},
+				{Pattern: "GET /v1/threads/{id}/messages", Handler: http.HandlerFunc(history.CanonicalHistory)},
+			}
+			handler := jaz.server.Handler()
+			const body = `{"message":"check the label","client_request_id":"label-send"}`
+			send := func(ctx context.Context, w http.ResponseWriter) {
+				req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/v1/sessions/"+thread.ID+"/messages:stream", strings.NewReader(body))
+				handler.ServeHTTP(w, req)
+			}
+			client, disconnect := context.WithCancel(jaz.ctx)
+			defer disconnect()
+			lost := httptest.NewRecorder()
+			send(client, disconnectedChatStream{ResponseRecorder: lost, disconnect: disconnect})
+			if lost.Code != http.StatusOK || lost.Body.Len() != 0 || client.Err() == nil {
+				t.Fatalf("disconnected stream = %d %q, context = %v", lost.Code, lost.Body, client.Err())
+			}
+			jaz.idle(thread.ID)
+			retry := httptest.NewRecorder()
+			send(jaz.ctx, retry)
+			if retry.Code != http.StatusOK || !strings.Contains(retry.Body.String(), `"type":"accepted"`) {
+				t.Fatalf("retry = %d %s", retry.Code, retry.Body)
+			}
+			if got := jaz.promptsContaining("check the label"); got != 1 {
+				t.Fatalf("dispatched %d prompts for the same send", got)
+			}
+			for _, path := range []string{"/v1/sessions/", "/v1/threads/"} {
+				response := httptest.NewRecorder()
+				req := httptest.NewRequestWithContext(jaz.ctx, http.MethodGet, path+thread.ID+"/messages", nil)
+				handler.ServeHTTP(response, req)
+				var page struct {
+					Messages []struct {
+						Role            string `json:"role"`
+						Content         string `json:"content"`
+						FromUser        bool   `json:"from_user"`
+						ClientMessageID string `json:"client_message_id"`
+					} `json:"messages"`
+				}
+				if err := json.Unmarshal(response.Body.Bytes(), &page); response.Code != http.StatusOK || err != nil {
+					t.Fatalf("history = %d %s (%v)", response.Code, response.Body, err)
+				}
+				count := 0
+				for _, message := range page.Messages {
+					if message.Role == "user" && message.FromUser {
+						count++
+						if message.Content != "check the label" || message.ClientMessageID != "label-send" {
+							t.Fatalf("unexpected user message: %+v", message)
+						}
+					}
+				}
+				if count != 1 {
+					t.Fatalf("history contains %d user messages", count)
+				}
+			}
+		})
+	}
+}
+
+type disconnectedChatStream struct {
+	*httptest.ResponseRecorder
+	disconnect context.CancelFunc
+}
+
+func (w disconnectedChatStream) Write([]byte) (int, error) {
+	w.disconnect()
+	return 0, context.Canceled
+}
 
 func TestChatCommentsReachACPUserInputAndTranscript(t *testing.T) {
 	for _, mode := range []struct {

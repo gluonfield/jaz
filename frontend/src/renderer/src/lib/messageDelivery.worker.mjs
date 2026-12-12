@@ -21,6 +21,7 @@ let historyClip = 0
 let refuse = ''
 let queueTurns = false
 let delayCloudPersist = false
+let loseAcknowledgement = false
 const sentContexts = []
 let accepting = Promise.resolve()
 let agentStart = Promise.resolve('')
@@ -32,7 +33,9 @@ const page = () => ({
   history_revision: 1,
   latest_event_seq: 0,
 })
-const accept = (content) => saved.push({ seq: saved.length + 1, role: 'user', from_user: true, content, blocks: [], created_at: new Date().toISOString() })
+const accept = (content, client_message_id) => saved.push({
+  seq: saved.length + 1, role: 'user', from_user: true, content, client_message_id, blocks: [], created_at: new Date().toISOString(),
+})
 globalThis.fetch = async (input, init) => {
   const { pathname } = new globalThis.URL(String(input))
   if (pathname === '/v1/sessions/thread/messages') {
@@ -48,7 +51,11 @@ globalThis.fetch = async (input, init) => {
     return new globalThis.Response(new globalThis.ReadableStream({
       async start(controller) {
         const error = await start
-        if (!error && body.message !== '/compact') accept(body.message)
+        if (!error && body.message !== '/compact') accept(body.message, body.client_request_id)
+        if (loseAcknowledgement) {
+          controller.close()
+          return
+        }
         const event = error ? { type: 'error', error } : { type: 'accepted', transcript_omitted: body.message === '/compact' }
         controller.enqueue(new globalThis.TextEncoder().encode(`data: ${JSON.stringify(event)}\n\ndata: {"type":"done"}\n\n`))
         controller.close()
@@ -60,8 +67,9 @@ globalThis.fetch = async (input, init) => {
     if (!replayed) {
       turns.push(body.client_request_id)
       // A turn sent while another runs waits its turn, with no row until then.
-      if (!queueTurns && !delayCloudPersist) accept(body.text)
+      if (!queueTurns && !delayCloudPersist) accept(body.text, body.client_request_id)
     }
+    if (loseAcknowledgement) return globalThis.Response.json({ error: 'gateway timeout' }, { status: 504 })
     return globalThis.Response.json({ turn: { id: 'turn', thread_id: 'thread', status: 'queued' }, replayed, queued: queueTurns })
   }
   throw new Error(`unexpected request ${pathname}`)
@@ -155,7 +163,7 @@ queueTurns = true
 const seventh = send('while you work', 'run')
 await seventh.settled
 steps.queuedBehindRunningTurn = view().at(-1)
-accept('while you work')
+accept('while you work', seventh.id)
 await queryClient.refetchQueries(history)
 steps.queuedTurnStarted = view().filter((content) => content === 'while you work').length
 steps.queuedTurnSettled = outboxTranscript(loaded(), outbox('thread')).settled.includes(seventh.id)
@@ -167,7 +175,7 @@ delayCloudPersist = true
 const delayed = send('cloud async persist', 'run')
 await delayed.settled
 steps.cloudPendingBeforePersist = view().at(-1)
-accept('cloud async persist')
+accept('cloud async persist', delayed.id)
 await queryClient.refetchQueries(history)
 steps.cloudPersistedSettled = outboxTranscript(loaded(), outbox('thread')).settled.includes(delayed.id)
 delayCloudPersist = false
@@ -191,6 +199,25 @@ steps.clippedLocalVisible = view().at(-1)
 historyClip = 0
 await queryClient.refetchQueries(history)
 steps.clippedLocalSettled = outboxTranscript(loaded(), outbox('thread')).settled.includes(clipped.id)
+
+// Local: the message is committed but the POST stream closes before accepted.
+loseAcknowledgement = true
+const lostLocal = send('local acknowledgement lost')
+await lostLocal.settled
+steps.localAcceptedFromHistory = await lostLocal.accepted
+steps.localStreamRecovered = await lostLocal.finished.then(() => true, () => false)
+steps.localAfterLostAcknowledgement = view().filter((content) => content.startsWith('local acknowledgement lost'))
+
+// Cloud: the gateway times out and the committed row has yet to reach history.
+historyClip = 1
+const lostCloud = send('cloud acknowledgement lost', 'run')
+await lostCloud.settled
+steps.cloudInitiallyUnconfirmed = await lostCloud.accepted === false && view().at(-1) === 'cloud acknowledgement lost (failed)'
+loseAcknowledgement = false
+historyClip = 0
+await queryClient.refetchQueries(history)
+steps.cloudAfterLostAcknowledgement = view().filter((content) => content.startsWith('cloud acknowledgement lost'))
+steps.cloudLostAcknowledgementSettled = outboxTranscript(loaded(), outbox('thread')).settled.includes(lostCloud.id)
 
 queryClient.clear()
 globalThis.postMessage(steps)

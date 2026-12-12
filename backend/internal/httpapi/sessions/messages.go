@@ -36,7 +36,7 @@ type MessagesHandler struct {
 type messagesResponse struct {
 	*acpStateResponse
 	Session          sessionview.Response           `json:"session"`
-	Messages         []storage.Message              `json:"messages"`
+	Messages         []sessionview.Message          `json:"messages"`
 	Events           []sessionview.EventResponse    `json:"events"`
 	LatestEventSeq   int64                          `json:"latest_event_seq"`
 	ACPMeta          map[string]transcript.Metadata `json:"acp_meta,omitempty"`
@@ -153,7 +153,7 @@ func writeHistory(w http.ResponseWriter, r *http.Request, response messagesRespo
 	}
 	validators := page.HistoryCursor.Validators(body)
 	if response.Messages == nil {
-		response.Messages = []storage.Message{}
+		response.Messages = []sessionview.Message{}
 	}
 	if response.acpStateResponse == nil {
 		response.acpStateResponse = &acpStateResponse{}

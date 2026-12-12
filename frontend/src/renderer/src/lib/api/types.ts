@@ -421,6 +421,7 @@ export interface MessageDelivery {
 
 export interface ChatMessage {
   delivery?: MessageDelivery
+  client_message_id?: string
   from_user?: boolean
   actor_user_id?: string
   actor_display_name?: string
