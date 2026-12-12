@@ -10,7 +10,6 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/mcpsession"
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/storage"
-	"github.com/gluonfield/jaz/backend/internal/templates/visualizeguide"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -174,14 +173,6 @@ func textResult(texts ...string) (*mcp.CallToolResult, any, error) {
 		content[i] = &mcp.TextContent{Text: text}
 	}
 	return &mcp.CallToolResult{Content: content}, nil, nil
-}
-
-// BuildGuide returns the design guidance scoped to the requested modules.
-// The full guide overflows the agent's tool-result cap, so callers pass only the
-// modules in play (e.g. "chart") and get the design-system core plus those
-// sections. Structure lives in the visualizeguide template package.
-func BuildGuide(modules []string, platform string) string {
-	return visualizeguide.Render(visualizeguide.For(modules, platform))
 }
 
 func BuildArtifact(input ShowArtifactInput) (ShowArtifactOutput, *sessionevents.ArtifactEvent, error) {

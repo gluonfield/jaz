@@ -5,7 +5,6 @@
 package visualizeguide
 
 import (
-	"bytes"
 	_ "embed"
 	"strings"
 	"text/template"
@@ -16,10 +15,7 @@ var guideTemplate string
 
 var tmpl = template.Must(template.New("visualizeguide").Parse(guideTemplate))
 
-// Data toggles the optional sections of the guide. The module index, core design
-// system, and "when nothing fits" always render; every field here is an optional
-// section gated in the template, in the canonical order the renderer expects.
-type Data struct {
+type guideSections struct {
 	UIComponents bool
 	ColorPalette bool
 	SVGSetup     bool
@@ -31,12 +27,9 @@ type Data struct {
 	Mobile       bool
 }
 
-// For maps requested modules to the sections they need — the single place that
-// derives guide structure from requirements. The color palette is contributed by the visual modules (diagram,
-// mockup, interactive, chart) but not by art or elicitation. Unknown modules
-// contribute nothing, so an empty or unrecognized list yields just the core.
-func For(modules []string, platform string) Data {
-	var d Data
+// Render returns the design-system core and the sections selected by the requested modules.
+func Render(modules []string, platform string) string {
+	d := guideSections{Mobile: strings.EqualFold(strings.TrimSpace(platform), "mobile")}
 	for _, module := range modules {
 		switch strings.ToLower(strings.TrimSpace(module)) {
 		case "diagram":
@@ -51,18 +44,8 @@ func For(modules []string, platform string) Data {
 			d.Elicitation = true
 		}
 	}
-	if platform == "mobile" {
-		d.Mobile = true
-	}
-	return d
-}
-
-// Render assembles the guide for the requested sections, normalized to a single
-// trailing newline. The template is embedded and parse-checked at init by
-// template.Must, so a panic here means a programmer edit broke the template.
-func Render(data Data) string {
-	var out bytes.Buffer
-	if err := tmpl.Execute(&out, data); err != nil {
+	var out strings.Builder
+	if err := tmpl.Execute(&out, d); err != nil {
 		panic(err)
 	}
 	return strings.TrimRight(out.String(), "\n") + "\n"

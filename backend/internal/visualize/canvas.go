@@ -8,6 +8,7 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/mcpsession"
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/templates/jazplatform"
+	"github.com/gluonfield/jaz/protocol/visualizeguide"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -15,7 +16,7 @@ const ShowCanvasDescription = "Presents this thread's existing canvas as a side-
 
 func (t *Service) Guide(sessionID string, input GuideInput) (string, error) {
 	if !slices.Contains(input.Modules, "canvas") {
-		return BuildGuide(input.Modules, input.Platform), nil
+		return visualizeguide.Render(input.Modules, input.Platform), nil
 	}
 	if sessionID == "" {
 		return "", errors.New("canvas guidance requires a session")
@@ -30,7 +31,7 @@ func (t *Service) Guide(sessionID string, input GuideInput) (string, error) {
 	guide = "An editable canvas is optional in any thread. Create or edit the file below when it suits the task, then call show_canvas to present it. In an ordinary thread it opens as a side-panel tab; a canvas thread uses its existing board. Its presentation row lets the user reopen it.\n\n" + guide
 	other := slices.DeleteFunc(slices.Clone(input.Modules), func(module string) bool { return module == "canvas" })
 	if len(other) > 0 {
-		guide += "\n\n" + BuildGuide(other, input.Platform)
+		guide += "\n\n" + visualizeguide.Render(other, input.Platform)
 	}
 	return guide, nil
 }

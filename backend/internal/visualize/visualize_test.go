@@ -221,52 +221,6 @@ func TestGuideFiltersToRequestedModules(t *testing.T) {
 	}
 }
 
-func TestBuildGuideByModule(t *testing.T) {
-	diagram := visualize.BuildGuide([]string{"diagram"}, "")
-	if !strings.Contains(diagram, "## SVG setup") || !strings.Contains(diagram, "## Diagram types") {
-		t.Fatal("diagram guide must include SVG setup and Diagram types")
-	}
-	if strings.Contains(diagram, "## Charts (Chart.js)") {
-		t.Fatal("diagram guide must exclude chart sections")
-	}
-
-	core := visualize.BuildGuide(nil, "")
-	if !strings.Contains(core, "## Modules") || !strings.Contains(core, "## Core Design System") {
-		t.Fatal("empty-modules guide must keep the index and design-system core")
-	}
-	for _, skip := range []string{"## Charts (Chart.js)", "## Diagram types", "## Elicitation", "## UI components"} {
-		if strings.Contains(core, skip) {
-			t.Fatalf("empty-modules guide should exclude module section %q", skip)
-		}
-	}
-
-	multi := visualize.BuildGuide([]string{"chart", "diagram"}, "")
-	if !strings.Contains(multi, "## Charts (Chart.js)") || !strings.Contains(multi, "## Diagram types") {
-		t.Fatal("multi-module guide must union the requested modules' sections")
-	}
-}
-
-func TestGuideUsesMobileLayoutGuidance(t *testing.T) {
-	desktop := visualize.BuildGuide([]string{"chart"}, "desktop")
-	mobile := visualize.BuildGuide([]string{"chart"}, "mobile")
-	if !strings.Contains(desktop, "The artifact container is 680px wide.") {
-		t.Fatalf("desktop guide missing 680px width:\n%s", desktop)
-	}
-	if strings.Contains(desktop, "Mobile column cap") {
-		t.Fatalf("desktop guide must not include mobile column cap:\n%s", desktop)
-	}
-	for _, want := range []string{
-		"The artifact container is 380px wide.",
-		"Mobile column cap",
-		"never lay out more than TWO columns",
-		"do not write `repeat(3, …)` or `repeat(4, …)`",
-	} {
-		if !strings.Contains(mobile, want) {
-			t.Fatalf("mobile guide missing %q:\n%s", want, mobile)
-		}
-	}
-}
-
 func TestGuidePlatformSchemaIsPlainString(t *testing.T) {
 	properties := visualize.GuideInputSchema()["properties"].(map[string]any)
 	platform := properties["platform"].(map[string]any)
