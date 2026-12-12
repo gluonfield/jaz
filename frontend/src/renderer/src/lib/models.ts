@@ -1,10 +1,9 @@
 import { queryOptions, useQuery } from '@tanstack/react-query'
-import { get } from './api/client'
-import { isCloudApiSession } from './api/client'
+import { acpProviderUsesNativeAuth, acpUsesModelProvider } from './agentRuntimes'
+import { get, isCloudApiSession } from './api/client'
 import { agentSettingsQuery } from './api/settings'
 import { keys } from '@/lib/query/keys'
 import type { AgentSettings, ModelCatalogEntry, Session } from './api/types'
-import { modelProviderModelsRequest } from './modelProviderRequest'
 import { modelSuggestionFor, type ModelSuggestion } from './modelSuggestion'
 
 export {
@@ -49,24 +48,28 @@ export function usageModelLabel(
   return usageCatalogEntry(model, settings)?.label || model.model?.trim() || 'Unknown model'
 }
 
-export function modelCatalogQuery(agent: string, provider?: string) {
-  const request = provider === undefined
-    ? { queryKey: keys.acpAgentModels(agent), path: `/v1/acp/agents/${encodeURIComponent(agent)}/models` }
-    : modelProviderModelsRequest(provider, agent)
+export function modelCatalogQuery(agent: string, provider: string | undefined, settings: AgentSettings | undefined) {
+  const providerCatalog = provider && (!agent || acpUsesModelProvider(settings, agent))
+    && !acpProviderUsesNativeAuth(settings, agent, provider)
+  const encodedAgent = encodeURIComponent(agent)
+  const query = encodedAgent ? `?agent=${encodedAgent}` : ''
+  const path = providerCatalog
+    ? `/v1/model-providers/${encodeURIComponent(provider)}/models${query}`
+    : `/v1/acp/agents/${encodedAgent}/models`
   return queryOptions({
-    queryKey: request.queryKey,
+    queryKey: providerCatalog ? keys.modelProviderModels(provider, agent) : keys.acpAgentModels(agent),
     queryFn: async () => {
-      const body = await get<{ models?: ModelCatalogEntry[]; default_model?: string }>(request.path)
+      const body = await get<{ models?: ModelCatalogEntry[]; default_model?: string }>(path)
       return { models: modelSuggestionsFromCatalog(body.models ?? []), defaultModel: body.default_model }
     },
-    staleTime: provider === undefined ? 60_000 : 60 * 60 * 1000,
+    staleTime: providerCatalog ? 60 * 60 * 1000 : 60_000,
     gcTime: Infinity,
-    retry: provider === undefined ? false : 5,
+    retry: providerCatalog ? 5 : false,
     retryDelay: (attempt) => Math.min(1000 * 2 ** attempt, 30_000),
   })
 }
 
-export const openRouterModelsQuery = modelCatalogQuery('', 'openrouter')
+export const openRouterModelsQuery = modelCatalogQuery('', 'openrouter', undefined)
 
 function modelSuggestionsFromCatalog(models: ModelCatalogEntry[]): ModelSuggestion[] {
   return models.map((model) => ({

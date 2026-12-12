@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -30,32 +32,36 @@ func TestProviderModelsReturnsUnavailableWhenCatalogIsNotWarm(t *testing.T) {
 	}
 }
 
-// Codex owns its reasoning capabilities on its own backend, so a cold provider
-// catalog must not hide them. Agent and provider arrive untrimmed from the query.
-func TestProviderModelsServesAgentCapabilitiesBeforeReasoningCatalogIsWarm(t *testing.T) {
-	handler := NewHandler(modelcatalog.NewService(nil))
-	req := httptest.NewRequest(http.MethodGet, "/v1/model-providers/openai/models?agent=%20Codex%20", nil)
-	req.SetPathValue("provider", " OpenAI ")
-	res := httptest.NewRecorder()
+func TestProviderModelsServesReadyModelsAlongsidePendingMetadata(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /v1/model-providers/{provider}/models", NewHandler(modelcatalog.NewService(nil)).ProviderModels)
 
-	handler.ProviderModels(res, req)
+	for _, providerID := range []string{" OpenAI ", acp.CodexProviderOpenAIAPIKey} {
+		t.Run(providerID, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, "/v1/model-providers/"+url.PathEscape(providerID)+"/models?agent=%20Codex%20", nil)
+			res := httptest.NewRecorder()
+			mux.ServeHTTP(res, req)
 
-	if res.Code != http.StatusOK {
-		t.Fatalf("status = %d, body = %s", res.Code, res.Body.String())
-	}
-	var body providerModelsResponse
-	if err := json.Unmarshal(res.Body.Bytes(), &body); err != nil {
-		t.Fatal(err)
-	}
-	if len(body.Models) == 0 {
-		t.Fatal("no models returned")
-	}
-	for _, model := range body.Models {
-		if model.Reasoning.Status != modelcatalog.ReasoningReady ||
-			model.Reasoning.Scope != acp.ReasoningScopeAgent ||
-			len(model.Reasoning.Efforts) == 0 {
-			t.Fatalf("%s reasoning = %#v", model.Value, model.Reasoning)
-		}
+			if res.Code != http.StatusOK {
+				t.Fatalf("status = %d, body = %s", res.Code, res.Body.String())
+			}
+			var body providerModelsResponse
+			if err := json.Unmarshal(res.Body.Bytes(), &body); err != nil {
+				t.Fatal(err)
+			}
+			reasoning := make(map[string]acp.ReasoningCapabilities, len(body.Models))
+			for _, model := range body.Models {
+				reasoning[model.Value] = model.Reasoning
+			}
+			astra := reasoning[provider.OpenAIModelGPT63Astra]
+			if astra.Status != modelcatalog.ReasoningPending || len(astra.Efforts) != 0 {
+				t.Fatalf("Astra reasoning = %#v, want pending", astra)
+			}
+			sol := reasoning[provider.OpenAIModelGPT62Sol]
+			if sol.Status != modelcatalog.ReasoningReady || !slices.Contains(sol.Efforts, "xhigh") {
+				t.Fatalf("Sol reasoning = %#v, want ready with xhigh", sol)
+			}
+		})
 	}
 }
 

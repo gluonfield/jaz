@@ -42,7 +42,7 @@ export function useModelReasoningState({
 }): ModelReasoningState {
   const usesProvider = acpUsesModelProvider(settings, agent)
   const enabled = acpAgentModelsReady(settings, agent, provider)
-  const catalogQuery = modelCatalogQuery(agent, usesProvider ? provider : undefined)
+  const catalogQuery = modelCatalogQuery(agent, provider, settings)
   const query = useQuery({
     ...catalogQuery,
     enabled,

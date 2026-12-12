@@ -31,11 +31,5 @@ func (h Handler) ProviderModels(w http.ResponseWriter, r *http.Request) {
 		httpapi.WriteError(w, status, err)
 		return
 	}
-	for _, model := range models {
-		if model.Reasoning.Status == modelcatalog.ReasoningPending {
-			httpapi.WriteError(w, http.StatusServiceUnavailable, modelcatalog.ErrCatalogUnavailable)
-			return
-		}
-	}
 	httpapi.WriteJSON(w, http.StatusOK, providerModelsResponse{Models: models})
 }
