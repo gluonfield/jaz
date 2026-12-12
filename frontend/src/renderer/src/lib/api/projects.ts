@@ -33,6 +33,9 @@ export interface ProjectLocalFolder {
 // A folder added from this computer gets its identity and worktree mode when the project saves.
 export type ProjectFolderInput = Partial<ProjectLocalFolder> & Pick<ProjectLocalFolder, 'path' | 'is_default'>
 
+// A project while one of its settings saves: a folder just added has no identity yet.
+export type EditedProject = Omit<Project, 'local_folders'> & { local_folders?: ProjectFolderInput[] }
+
 // Local and Cloud serve the same Project; visibility and members are Cloud's.
 export interface Project {
   id: string

@@ -32,3 +32,13 @@ test('saving Specific people keeps an explicit empty membership edit', () => {
     name: 'Pumps', visibility: 'selected', members: [{ user_id: 'one' }],
   })).toEqual({ member_user_ids: [] })
 })
+
+test('opening a project to everyone sends its access alone, and its environment only when that is dropped', () => {
+  const project = {
+    name: 'Pumps', visibility: 'selected', default_environment_id: 'builds', members: [{ user_id: 'one' }],
+  }
+  expect(projectSettingsInput({ visibility: 'team', default_environment_id: 'builds' }, project)).toEqual({ visibility: 'team' })
+  expect(projectSettingsInput({ visibility: 'team', default_environment_id: '' }, project)).toEqual({
+    visibility: 'team', default_environment_id: '',
+  })
+})

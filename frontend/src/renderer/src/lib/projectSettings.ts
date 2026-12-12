@@ -1,7 +1,7 @@
 import type { CloudGitRepoSpec } from '@/lib/api/cloudThreadRepos'
-import type { Project, ProjectFolderInput, ProjectInput, ProjectMember } from '@/lib/api/projects'
+import type { EditedProject, ProjectFolderInput, ProjectInput, ProjectMember } from '@/lib/api/projects'
 
-export function selectedProjectMembers(project?: Project): (ProjectMember & { user_id: string })[] {
+export function selectedProjectMembers(project?: Pick<EditedProject, 'members' | 'created_by'>): (ProjectMember & { user_id: string })[] {
   return (project?.members ?? []).filter(
     (member): member is ProjectMember & { user_id: string } => Boolean(member.user_id && member.user_id !== project?.created_by),
   )
@@ -20,7 +20,9 @@ function sameFolder(a: ProjectFolderInput, b: ProjectFolderInput): boolean {
     a.is_default === b.is_default && a.worktree_mode === b.worktree_mode && a.repo_slug === b.repo_slug
 }
 
-export function projectSettingsInput(draft: ProjectInput, project?: Project): ProjectInput {
+// What a save sends: only the settings that differ from the project, so
+// renaming it never resends its members.
+export function projectSettingsInput(draft: ProjectInput, project?: EditedProject): ProjectInput {
   const input = { ...draft }
   if (input.name !== undefined) input.name = input.name.trim()
   if (input.description !== undefined) input.description = input.description.trim()

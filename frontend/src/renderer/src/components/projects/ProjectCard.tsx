@@ -24,7 +24,7 @@ export function ProjectCard({ project }: { project: Project }) {
         to="/spaces/$spaceId"
         params={{ spaceId: project.id }}
         {...menuTriggers}
-        // The project page and the Edit form both open from the full record.
+        // The project page opens from the full record.
         onPointerEnter={() => void queryClient.prefetchQuery(projectQuery(project.id))}
         className={`flex h-full min-h-[128px] flex-col rounded-[14px] border p-4 transition-[border-color,background-color,scale] duration-150 [-webkit-touch-callout:none] active:scale-[0.99] motion-reduce:transition-none ${
           menu ? 'border-ink/20 bg-surface' : 'border-border bg-surface/60 hover:border-ink/20 hover:bg-surface'

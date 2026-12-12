@@ -1,12 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
-import { FolderMinus, PanelRight, Pencil, Trash2 } from 'lucide-react'
+import { FolderMinus, PanelRight, Trash2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { ProjectDocumentPanel } from '@/components/projects/ProjectDocumentPanel'
 import { ProjectFilesPanel } from '@/components/projects/ProjectFilesPanel'
 import { ProjectSourcesLine } from '@/components/projects/ProjectFolders'
-import { ProjectModal } from '@/components/projects/ProjectModal'
 import { ProjectPanelAside, useProjectPanelLayout } from '@/components/projects/ProjectPanel'
+import { ProjectSettingsPanel } from '@/components/projects/ProjectSettingsPanel'
+import { ProjectText } from '@/components/projects/ProjectText'
+import { useProjectSettings } from '@/components/projects/projectMutations'
 import { CloudSpendBanner } from '@/components/session/CloudSpendBanner'
 import { ComposerCard } from '@/components/session/Composer'
 import { FastModeOption } from '@/components/session/NativeModelOptions'
@@ -30,10 +32,16 @@ import type { SendMessageOptions } from '@/lib/sendMessage'
 import { submitNewSession } from './-newSessionSubmission'
 
 export const Route = createFileRoute('/spaces/$spaceId')({
-  component: ProjectPage,
+  component: ProjectRoute,
 })
 
-type ProjectTab = 'chats' | 'files' | 'instructions' | 'memory' | 'apps'
+// Each project gets its own page state: its open tab, draft and unsaved edits.
+function ProjectRoute() {
+  const { spaceId } = Route.useParams()
+  return <ProjectPage key={spaceId} spaceId={spaceId} />
+}
+
+type ProjectTab = 'chats' | 'files' | 'instructions' | 'memory' | 'apps' | 'settings'
 
 function formatRelativeDate(iso: string): string {
   const date = new Date(iso)
@@ -45,8 +53,7 @@ function formatRelativeDate(iso: string): string {
   return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
 }
 
-function ProjectPage() {
-  const { spaceId } = Route.useParams()
+function ProjectPage({ spaceId }: { spaceId: string }) {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const toast = useToast()
@@ -57,12 +64,13 @@ function ProjectPage() {
   const [tab, setTab] = useState<ProjectTab>('chats')
   const [creating, setCreating] = useState(false)
   const [spendCapError, setSpendCapError] = useState<string | null>(null)
-  const [editing, setEditing] = useState(false)
   const panel = useProjectPanelLayout()
 
   const detail = useQuery(projectQuery(spaceId))
   const listed = useQuery(projectsQuery)
   const project = detail.data ?? listed.data?.find((item) => item.id === spaceId)
+  const settings = useProjectSettings(spaceId, project)
+  const shown = settings.project
   const viewer = project?.role === 'viewer'
   const sessions = useQuery(sidebarSessionsQuery)
   const apps = useQuery({ ...appsQuery({ scope: 'space', spaceId }), enabled: isCloud })
@@ -151,7 +159,7 @@ function ProjectPage() {
     )
   }
 
-  if (!project) return null
+  if (!project || !shown) return null
 
   const canEdit = project.role === 'admin'
   const controlPlacement = isMobile ? 'below' : 'above'
@@ -161,6 +169,7 @@ function ProjectPage() {
     { id: 'instructions', label: 'Instructions' },
     { id: 'memory', label: 'Memory' },
     ...(isCloud ? [{ id: 'apps' as const, label: 'Apps' }] : []),
+    { id: 'settings', label: canEdit ? 'Settings' : 'Details' },
   ]
 
   return (
@@ -168,28 +177,49 @@ function ProjectPage() {
       <FileDropScope className="flex h-full min-w-0 flex-1 flex-col overflow-y-auto">
         <div className="mx-auto flex w-full max-w-[780px] flex-1 flex-col gap-6 px-6 py-8 max-sm:px-4">
           <header className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <h1 className="truncate text-[20px] font-semibold tracking-tight text-ink">{project.name}</h1>
-              {project.description ? <p className="mt-1 text-[13px] text-ink-2">{project.description}</p> : null}
-              <ProjectSourcesLine project={project} onEdit={() => setEditing(true)} />
-            </div>
-            <div className="flex shrink-0 items-center gap-1">
-              <Button variant="secondary" size="sm" onClick={() => setEditing(true)}>
-                <Pencil size={13} />
-                {canEdit ? 'Edit' : 'Details'}
-              </Button>
-              {!isMobile ? (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  aria-label={panel.open ? 'Hide overview' : 'Show overview'}
-                  title={panel.open ? 'Hide overview' : 'Show overview'}
-                  onClick={panel.toggle}
-                >
-                  <PanelRight size={14} />
-                </Button>
+            <div className="min-w-0 flex-1">
+              <h1 className="text-[20px] font-semibold tracking-tight text-ink">
+                {canEdit ? (
+                  <ProjectText
+                    value={shown.name}
+                    label="project name"
+                    selectAll
+                    className="truncate"
+                    onSave={(name) => {
+                      if (name.trim()) settings.save({ name })
+                    }}
+                  />
+                ) : (
+                  <span className="block truncate">{shown.name}</span>
+                )}
+              </h1>
+              {canEdit ? (
+                <div className="mt-1 text-[13px] text-ink-2">
+                  <ProjectText
+                    value={shown.description}
+                    label="description"
+                    placeholder="Add a description"
+                    className="whitespace-pre-wrap"
+                    onSave={(description) => settings.save({ description })}
+                  />
+                </div>
+              ) : shown.description ? (
+                <p className="mt-1 whitespace-pre-wrap text-[13px] text-ink-2">{shown.description}</p>
               ) : null}
+              <ProjectSourcesLine project={shown} onEdit={() => setTab('settings')} />
             </div>
+            {!isMobile ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="shrink-0"
+                aria-label={panel.open ? 'Hide overview' : 'Show overview'}
+                title={panel.open ? 'Hide overview' : 'Show overview'}
+                onClick={panel.toggle}
+              >
+                <PanelRight size={14} />
+              </Button>
+            ) : null}
           </header>
 
           <div>
@@ -201,7 +231,7 @@ function ProjectPage() {
             ) : (
               <ComposerCard
                 streaming={creating}
-                placeholder={`New chat in ${project.name}…`}
+                placeholder={`New chat in ${shown.name}…`}
                 planAvailable
                 goalControlVisible={false}
                 goalAvailable={false}
@@ -216,21 +246,23 @@ function ProjectPage() {
           </div>
 
           <div className="flex flex-col gap-4">
-            <div role="tablist" aria-label="Project sections" className="flex items-center gap-1 border-b border-border/70">
-              {tabs.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={tab === item.id}
-                  onClick={() => setTab(item.id)}
-                  className={`relative -mb-px cursor-pointer border-b-2 px-3 py-2 text-[13px] font-medium transition-colors ${
-                    tab === item.id ? 'border-primary text-ink' : 'border-transparent text-ink-3 hover:text-ink'
-                  }`}
-                >
-                  {item.label}
-                </button>
-              ))}
+            <div className="border-b border-border/70">
+              <div role="tablist" aria-label="Project sections" className="-mb-px flex items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                {tabs.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={tab === item.id}
+                    onClick={() => setTab(item.id)}
+                    className={`shrink-0 cursor-pointer border-b-2 px-3 py-2 text-[13px] font-medium transition-colors ${
+                      tab === item.id ? 'border-primary text-ink' : 'border-transparent text-ink-3 hover:text-ink'
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
             </div>
 
             {tab === 'chats' ? (
@@ -307,6 +339,14 @@ function ProjectPage() {
                 placeholder="Facts, decisions and context chats in this project should remember…"
                 savedToast="Saved project memory"
               />
+            ) : tab === 'settings' ? (
+              detail.data ? (
+                <ProjectSettingsPanel project={shown} save={settings.save} onDeleted={() => void navigate({ to: '/new' })} />
+              ) : detail.error ? (
+                <p role="alert" className="text-[13px] text-danger">{detail.error.message}</p>
+              ) : (
+                <SkeletonRows count={3} />
+              )
             ) : (apps.data ?? []).length === 0 ? (
               <p className="py-6 text-center text-[13px] text-ink-3">
                 No apps shared in this project yet. Save an artifact or document as an app and share it with this project.
@@ -328,10 +368,6 @@ function ProjectPage() {
             )}
           </div>
         </div>
-
-        {editing ? (
-          <ProjectModal project={project} onClose={() => setEditing(false)} onDeleted={() => void navigate({ to: '/new' })} />
-        ) : null}
       </FileDropScope>
       {panel.open && !isMobile ? <ProjectPanelAside project={project} layout={panel} /> : null}
     </div>

@@ -25,12 +25,12 @@ function coordinatorLine(coordinator: Coordinator, paused: boolean): string {
 // The bot that runs the project, and the switch that pauses its routines.
 export function ProjectCoordinator({ project, coordinator, canEdit }: { project: Project; coordinator?: Coordinator | null; canEdit: boolean }) {
   const queryClient = useQueryClient()
-  const update = useUpdateProject()
+  const update = useUpdateProject(project.id)
   const bots = useQuery({ ...botsQuery, enabled: canEdit })
   const [picking, setPicking] = useState(false)
   const paused = project.paused ?? false
   const save = (input: ProjectInput) =>
-    update.mutate({ id: project.id, input }, { onSuccess: () => void queryClient.invalidateQueries({ queryKey: keys.projectOverview(project.id) }) })
+    update.mutate(input, { onSuccess: () => void queryClient.invalidateQueries({ queryKey: keys.projectOverview(project.id) }) })
   const choices = (bots.data ?? []).filter((bot) => bot.kind === 'bot')
   const working = coordinator?.status === 'running' && !paused
 

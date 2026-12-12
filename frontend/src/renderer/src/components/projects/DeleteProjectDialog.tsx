@@ -1,14 +1,13 @@
 import { Button } from '@/components/ui/Button'
 import { Modal } from '@/components/ui/Modal'
-import type { Project } from '@/lib/api/projects'
-import { useDeleteProject } from './projectMutations'
+import { useDeleteProject, type DeletedProject } from './projectMutations'
 
 export function DeleteProjectDialog({
   project,
   onClose,
   onDeleted,
 }: {
-  project: Project
+  project: DeletedProject
   onClose: () => void
   onDeleted: () => void
 }) {
