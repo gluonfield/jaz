@@ -238,7 +238,7 @@ func (r Relay) event(event protocol.Event) (cloudsync.LocalTurnEvent, bool) {
 		return cloudsync.LocalTurnEvent{}, false
 	}
 	return cloudsync.LocalTurnEvent{
-		Type: event.Type, Payload: payload, ProjectionKey: event.ProjectionKey,
+		Type: event.Type, Payload: payload,
 		IdempotencyKey: strconv.FormatInt(event.Seq, 10),
 	}, true
 }

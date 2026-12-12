@@ -202,6 +202,14 @@ func TestCloudSyncConnectMirrorAndInstructions(t *testing.T) {
 	if strings.Contains(prompt, "SOUL") {
 		t.Fatalf("prompt must not mention deleted SOUL:\n%s", prompt)
 	}
+	mu.Lock()
+	instBody["user/usr_1/short_term"] = ""
+	instBody["user/usr_1/long_term"] = "Revised long term context."
+	mu.Unlock()
+	refreshed, err := builder.TurnContext(ctx, root, "chat")
+	if err != nil || !strings.Contains(refreshed.Text(), "Revised long term context.") || strings.Contains(refreshed.Text(), "Short term sprint from DB.") {
+		t.Fatalf("Cloud memory changed between turns, got %q, err %v", refreshed.Text(), err)
+	}
 	projectSections, err := builder.TurnContext(sessioncontext.WithSpaceID(sessioncontext.WithWorkspaceID(ctx, st.ActiveWorkspaceID), "sp_1"), root, "chat")
 	if err != nil {
 		t.Fatalf("project TurnContext: %v", err)

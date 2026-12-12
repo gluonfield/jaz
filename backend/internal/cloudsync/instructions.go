@@ -48,19 +48,17 @@ func (s *InstructionsStore) Get(ctx context.Context, key instructions.Key) (inst
 		return s.fallback.Get(ctx, key)
 	}
 	resolved := resolveCloudInstructionKey(acc, key)
-	rec, found, err := s.cloud.store.GetCloudInstruction(ctx, acc.ID, resolved.OrgID, string(resolved.Scope), resolved.ScopeID, string(resolved.Kind))
-	if err != nil {
-		return instructions.Document{}, err
+	scope, kind := string(resolved.Scope), string(resolved.Kind)
+	if personalMemory(scope, kind) {
+		doc, err := s.cloud.getInstructionForAccount(ctx, acc, 0, scope, resolved.ScopeID, kind)
+		return instructionDocument(resolved, doc), err
 	}
-	if !found {
-		return instructions.Document{Key: resolved}, nil
-	}
-	return instructions.Document{
-		Key:       instructions.Key{OrgID: rec.OrgID, Scope: resolved.Scope, ScopeID: rec.ScopeID, Kind: resolved.Kind},
-		Content:   rec.BodyMD,
-		Version:   rec.Version,
-		UpdatedAt: rec.UpdatedAt,
-	}, nil
+	rec, _, err := s.cloud.store.GetCloudInstruction(ctx, acc.ID, resolved.OrgID, scope, resolved.ScopeID, kind)
+	return instructionDocument(resolved, rec), err
+}
+
+func instructionDocument(key instructions.Key, doc storage.CloudInstruction) instructions.Document {
+	return instructions.Document{Key: key, Content: doc.BodyMD, Version: doc.Version, UpdatedAt: doc.UpdatedAt}
 }
 
 func (s *InstructionsStore) Save(ctx context.Context, key instructions.Key, content, expectedVersion string) (instructions.Document, error) {
@@ -73,26 +71,13 @@ func (s *InstructionsStore) Save(ctx context.Context, key instructions.Key, cont
 	}
 	resolved := resolveCloudInstructionKey(acc, key)
 	saved, err := s.cloud.saveInstructionForAccount(ctx, acc, 0, string(resolved.Scope), resolved.ScopeID, string(resolved.Kind), content, expectedVersion)
-	if err != nil {
-		var uerr *UpstreamError
-		if errors.As(err, &uerr) && uerr.StatusCode == http.StatusConflict {
-			cur, getErr := s.cloud.getInstructionForAccount(ctx, acc, 0, string(resolved.Scope), resolved.ScopeID, string(resolved.Kind))
-			if getErr != nil {
-				cur, _, _ = s.cloud.store.GetCloudInstruction(ctx, acc.ID, resolved.OrgID, string(resolved.Scope), resolved.ScopeID, string(resolved.Kind))
-			}
-			return instructions.Document{
-				Key:       resolved,
-				Content:   cur.BodyMD,
-				Version:   cur.Version,
-				UpdatedAt: cur.UpdatedAt,
-			}, instructions.ErrConflict
+	var upstream *UpstreamError
+	if errors.As(err, &upstream) && upstream.StatusCode == http.StatusConflict {
+		current, err := s.cloud.getInstructionForAccount(ctx, acc, 0, string(resolved.Scope), resolved.ScopeID, string(resolved.Kind))
+		if err != nil {
+			return instructions.Document{}, err
 		}
-		return instructions.Document{}, err
+		return instructionDocument(resolved, current), instructions.ErrConflict
 	}
-	return instructions.Document{
-		Key:       instructions.Key{OrgID: saved.OrgID, Scope: resolved.Scope, ScopeID: saved.ScopeID, Kind: resolved.Kind},
-		Content:   saved.BodyMD,
-		Version:   saved.Version,
-		UpdatedAt: saved.UpdatedAt,
-	}, nil
+	return instructionDocument(resolved, saved), err
 }

@@ -191,8 +191,6 @@ func (s *Service) syncInstructions(ctx context.Context, gen uint64, acc storage.
 	targets := []target{
 		{"org", acc.OrgID, "agents"},
 		{"user", acc.UserID, "agents"},
-		{"user", acc.UserID, "long_term"},
-		{"user", acc.UserID, "short_term"},
 	}
 	for _, sp := range spaces {
 		targets = append(targets, target{"space", sp.ID, "agents"}, target{"space", sp.ID, "short_term"})

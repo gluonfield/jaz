@@ -46,7 +46,6 @@ type StartLocalTurnResponse struct {
 type LocalTurnEvent struct {
 	Type           string          `json:"type"`
 	Payload        json.RawMessage `json:"payload"`
-	ProjectionKey  string          `json:"projection_key,omitempty"`
 	IdempotencyKey string          `json:"idempotency_key,omitempty"`
 }
 

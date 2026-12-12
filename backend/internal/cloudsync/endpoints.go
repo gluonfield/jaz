@@ -212,8 +212,15 @@ func (s *Service) GetInstruction(ctx context.Context, scope, scopeID, kind strin
 	return s.getInstructionForAccount(ctx, acc, gen, scope, scopeID, kind)
 }
 
+func personalMemory(scope, kind string) bool {
+	return scope == "user" && (kind == "long_term" || kind == "short_term")
+}
+
 func (s *Service) getInstructionForAccount(ctx context.Context, acc storage.CloudAccount, gen uint64, scope, scopeID, kind string) (storage.CloudInstruction, error) {
 	doc, err := s.clientFor(acc.ID).getInstruction(ctx, acc.BaseURL, s.latestToken(acc), scope, scopeID, kind)
+	if personalMemory(scope, kind) {
+		return doc, err
+	}
 	if err != nil {
 		if cached, found, cacheErr := s.store.GetCloudInstruction(ctx, acc.ID, acc.OrgID, scope, scopeID, kind); cacheErr == nil && found {
 			return cached, nil
@@ -239,8 +246,8 @@ func (s *Service) SaveInstruction(ctx context.Context, scope, scopeID, kind, bod
 
 func (s *Service) saveInstructionForAccount(ctx context.Context, acc storage.CloudAccount, gen uint64, scope, scopeID, kind, bodyMD, expectedVersion string) (storage.CloudInstruction, error) {
 	saved, err := s.clientFor(acc.ID).saveInstruction(ctx, acc.BaseURL, s.latestToken(acc), scope, scopeID, kind, bodyMD, expectedVersion)
-	if err != nil {
-		return storage.CloudInstruction{}, err
+	if err != nil || personalMemory(scope, kind) {
+		return saved, err
 	}
 	if saved.OrgID == "" {
 		saved.OrgID = acc.OrgID
