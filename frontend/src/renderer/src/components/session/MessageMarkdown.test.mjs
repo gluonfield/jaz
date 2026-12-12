@@ -81,7 +81,7 @@ test('user bubbles keep typed line breaks without preserving block whitespace', 
   expect(html).not.toContain('pre-wrap')
 })
 
-test('inline links use website favicons and keep local file icons', async () => {
+test('inline links use website favicons and leave file links bare', async () => {
   const { FileReaderLinkProvider, RenderedMarkdown, UserMessageMarkdown } = await import('./MessageMarkdown')
   for (const component of [RenderedMarkdown, UserMessageMarkdown]) {
     const html = renderToStaticMarkup(createElement(FileReaderLinkProvider, { sessionId: 'session-1', onOpen: () => {} },
@@ -93,7 +93,7 @@ test('inline links use website favicons and keep local file icons', async () => 
     expect(html).toContain('href="https://jaz.chat/docs?section=links"')
     expect(html).toContain('src="https://jaz.chat/favicon.ico"')
     expect(html).toContain('alt=""')
-    expect(html).toContain('lucide-file-text')
+    expect(html).not.toContain('<svg')
     expect(html.match(/<img\b/g)).toHaveLength(1)
   }
 })

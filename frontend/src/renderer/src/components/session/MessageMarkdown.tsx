@@ -1,6 +1,5 @@
 import { Link } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
-import { FileText } from 'lucide-react'
 import {
   createContext,
   memo,
@@ -357,12 +356,6 @@ const PlainMarkdownLink: AnchorComponent = ({ node: _node, children, href, ...pr
             if (event.key === 'Enter') openFile?.(target.file)
           }}
         >
-          <FileText
-            aria-hidden="true"
-            className="chat-prose-link-icon"
-            size={13}
-            strokeWidth={1.7}
-          />
           {linkedChildren}
         </span>
       )
