@@ -37,13 +37,13 @@ export function useLiveSessionSend({
   const queryClient = useQueryClient()
   const [live, setLive] = useState<LiveExchange | null>(null)
   const [streaming, setStreaming] = useState(false)
-  const sendRef = useRef<{ controller: AbortController; accepted: Promise<boolean> } | null>(null)
+  const sendRef = useRef<{ controller: AbortController; acceptance: ReturnType<typeof deliverMessage>['acceptance'] } | null>(null)
   const recovered = Boolean(live?.error && history && hasCompletedLiveReply(live, history))
   const sends = useOutbox(sessionId)
   const transcript = useMemo(
     () => outboxTranscript(
       history?.messages ?? NO_MESSAGES,
-      initialPrompt ? [{ ...initialPrompt, id: initialPrompt.message.client_message_id ?? 'initial', state: 'delivered' }, ...sends] : sends,
+      initialPrompt ? [{ ...initialPrompt, id: initialPrompt.id ?? 'initial', state: 'delivered' }, ...sends] : sends,
     ),
     [history?.messages, initialPrompt, sends],
   )
@@ -57,7 +57,7 @@ export function useLiveSessionSend({
   useEffect(() => () => {
     const pending = sendRef.current
     if (pending) {
-      void pending.accepted.then(() => pending.controller.abort())
+      void pending.acceptance.then(() => pending.controller.abort())
     }
   }, [sessionId])
 
@@ -85,38 +85,30 @@ export function useLiveSessionSend({
         if (current()) setLive((prev) => (prev ? mergeLiveStreamEvent(prev, event) : prev))
       },
     })
-    sendRef.current = { controller, accepted: delivery.accepted }
+    sendRef.current = { controller, acceptance: delivery.acceptance }
 
-    void delivery.finished
-      .catch(async (err: Error) => {
-        if (controller.signal.aborted) return
-        // A refused message says so on its own bubble; an accepted one whose
-        // turn then failed is the thread's error.
-        const accepted = await delivery.accepted
-        if (accepted && !current()) return
-        onCriticalError(err.message || 'Something went wrong.')
-        if (current()) setLive((prev) => (prev && accepted ? { ...prev, error: err.message } : null))
-      })
-      .finally(async () => {
-        await delivery.settled
-        queryClient.invalidateQueries({ queryKey: keys.sidebarSessions })
-        invalidateSessionTurnQueries(queryClient, sessionId, isCloud)
-        if (current()) {
-          setStreaming(false)
-          sendRef.current = null
-          setLive((prev) => (prev?.error ? prev : null))
-        }
-      })
-    return delivery.accepted
+    void delivery.settled.then(async (failure) => {
+      const accepted = await delivery.acceptance === 'accepted'
+      const error = controller.signal.aborted ? undefined : failure
+      if (error && (!accepted || current())) onCriticalError(error)
+      queryClient.invalidateQueries({ queryKey: keys.sidebarSessions })
+      invalidateSessionTurnQueries(queryClient, sessionId, isCloud)
+      if (current()) {
+        setStreaming(false)
+        sendRef.current = null
+        setLive((prev) => (prev && accepted && error ? { ...prev, error } : null))
+      }
+    })
+    return delivery.acceptance
   }, [history?.session.backend, history?.session.run_id, onCriticalError, queryClient, sessionId])
 
   const send = useCallback<SendMessageHandler>((text, options = {}, restoreDraft) => {
     const loaded = queryClient.getQueryData<SessionMessages>(keys.sessionMessages(sessionId))
     const entry = newOutboxSend(text, options, loaded?.messages.at(-1)?.seq ?? 0)
-    const accepted = deliver(entry)
+    const acceptance = deliver(entry)
     if (!restoreDraft) return
-    return accepted.then((sent) => {
-      if (!sent && restoreDraft()) removeOutboxMessages(sessionId, [entry.id])
+    return acceptance.then((outcome) => {
+      if (outcome === 'refused' && restoreDraft()) removeOutboxMessages(sessionId, [entry.id])
     })
   }, [deliver, queryClient, sessionId])
 

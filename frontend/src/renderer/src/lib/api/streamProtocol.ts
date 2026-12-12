@@ -1,4 +1,4 @@
-import { ApiError } from './response'
+import { readAPIResponse } from './response'
 import type { ToolCallJSON } from './types'
 
 export interface AgentStreamEvent {
@@ -13,72 +13,37 @@ export interface AgentStreamEvent {
   at?: string
 }
 
-// received: the server answered the request. accepted: it saved the message,
-// which on a thread whose agent is still starting comes seconds later.
-export interface SessionMessageStream {
-  received: Promise<void>
-  accepted: Promise<void>
-  finished: Promise<void>
-}
-
-function deferred<T>() {
-  let resolve!: (value: T | PromiseLike<T>) => void
-  let reject!: (reason?: unknown) => void
-  const promise = new Promise<T>((resolvePromise, rejectPromise) => {
-    resolve = resolvePromise
-    reject = rejectPromise
-  })
-  // A stage nobody waits on may still fail.
-  void promise.catch(() => undefined)
-  return { promise, resolve, reject }
-}
-
-export function readSessionMessageStream(
+export async function readSessionMessageStream(
   response: Promise<Response>,
   onEvent: (event: AgentStreamEvent) => void,
-): SessionMessageStream {
-  const reception = deferred<void>()
-  const acceptance = deferred<void>()
+): Promise<void> {
   let acknowledged = false
+  const res = await response
+  if (!res.ok) await readAPIResponse(res)
+  if (!res.body) throw new Error('Message acknowledgement was not received.')
 
-  const finished = (async () => {
-    const res = await response
-    if (!res.ok || !res.body) {
-      let detail = `${res.status} ${res.statusText}`
+  const reader = res.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+
+  const handleFrame = (frame: string) => {
+    for (const line of frame.split('\n')) {
+      if (!line.startsWith('data: ')) continue
+      let event: AgentStreamEvent
       try {
-        const body = (await res.json()) as { error?: string }
-        if (body.error) detail = body.error
+        event = JSON.parse(line.slice(6)) as AgentStreamEvent
       } catch {
-        // keep status text
+        continue
       }
-      throw new ApiError(res.status, detail)
-    }
-    reception.resolve()
-
-    const reader = res.body.getReader()
-    const decoder = new TextDecoder()
-    let buffer = ''
-
-    const handleFrame = (frame: string) => {
-      for (const line of frame.split('\n')) {
-        if (!line.startsWith('data: ')) continue
-        let event: AgentStreamEvent
-        try {
-          event = JSON.parse(line.slice(6)) as AgentStreamEvent
-        } catch {
-          continue
-        }
-        if (event.type === 'accepted' && !acknowledged) {
-          acknowledged = true
-          acceptance.resolve()
-        }
-        onEvent(event)
-        if (event.type === 'error') {
-          throw new Error(event.error || 'Something went wrong.')
-        }
+      if (event.type === 'accepted') acknowledged = true
+      onEvent(event)
+      if (event.type === 'error') {
+        throw new Error(event.error || 'Something went wrong.')
       }
     }
+  }
 
+  try {
     for (;;) {
       const { done, value } = await reader.read()
       if (done) break
@@ -92,12 +57,7 @@ export function readSessionMessageStream(
     }
     if (buffer.trim()) handleFrame(buffer)
     if (!acknowledged) throw new Error('Message acknowledgement was not received.')
-  })().catch((cause: unknown) => {
-    const error = cause instanceof Error ? cause : new Error('Something went wrong.')
-    reception.reject(error)
-    acceptance.reject(error)
-    throw error
-  })
-
-  return { received: reception.promise, accepted: acceptance.promise, finished }
+  } finally {
+    reader.releaseLock()
+  }
 }

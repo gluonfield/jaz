@@ -22,6 +22,7 @@ let refuse = ''
 let queueTurns = false
 let delayCloudPersist = false
 let loseAcknowledgement = false
+let turnError = ''
 const sentContexts = []
 let accepting = Promise.resolve()
 let agentStart = Promise.resolve('')
@@ -44,7 +45,7 @@ globalThis.fetch = async (input, init) => {
   const body = JSON.parse(String(init.body))
   const hold = accepting
   await Promise.race([hold, new Promise((_, reject) => init.signal.addEventListener('abort', () => reject(init.signal.reason)))])
-  if (refuse) return globalThis.Response.json({ error: refuse }, { status: 500 })
+  if (refuse) return globalThis.Response.json({ error: refuse }, { status: 400 })
   if (body.contexts?.length) sentContexts.push(body.contexts)
   if (pathname === '/v1/sessions/thread/messages:stream') {
     const start = agentStart
@@ -57,7 +58,8 @@ globalThis.fetch = async (input, init) => {
           return
         }
         const event = error ? { type: 'error', error } : { type: 'accepted', transcript_omitted: body.message === '/compact' }
-        controller.enqueue(new globalThis.TextEncoder().encode(`data: ${JSON.stringify(event)}\n\ndata: {"type":"done"}\n\n`))
+        const terminal = turnError ? { type: 'error', error: turnError } : { type: 'done' }
+        controller.enqueue(new globalThis.TextEncoder().encode(`data: ${JSON.stringify(event)}\n\ndata: ${JSON.stringify(terminal)}\n\n`))
         controller.close()
       },
     }))
@@ -118,6 +120,7 @@ steps.settledAfterHistoryReturns = outboxTranscript(loaded(), outbox('thread')).
 refuse = 'agent did not start'
 const fourth = send('try this')
 await fourth.settled
+steps.refusedOutcome = await fourth.acceptance
 steps.refused = view()
 steps.refusedError = outbox('thread').find((entry) => entry.id === fourth.id).error
 steps.savedAfterRefusal = saved.filter((message) => message.content === 'try this').length
@@ -203,21 +206,26 @@ steps.clippedLocalSettled = outboxTranscript(loaded(), outbox('thread')).settled
 // Local: the message is committed but the POST stream closes before accepted.
 loseAcknowledgement = true
 const lostLocal = send('local acknowledgement lost')
-await lostLocal.settled
-steps.localAcceptedFromHistory = await lostLocal.accepted
-steps.localStreamRecovered = await lostLocal.finished.then(() => true, () => false)
+steps.localStreamRecovered = (await lostLocal.settled) === undefined
+steps.localAcceptedFromHistory = await lostLocal.acceptance
 steps.localAfterLostAcknowledgement = view().filter((content) => content.startsWith('local acknowledgement lost'))
 
 // Cloud: the gateway times out and the committed row has yet to reach history.
 historyClip = 1
 const lostCloud = send('cloud acknowledgement lost', 'run')
 await lostCloud.settled
-steps.cloudInitiallyUnconfirmed = await lostCloud.accepted === false && view().at(-1) === 'cloud acknowledgement lost (failed)'
+steps.cloudInitiallyUnconfirmed = await lostCloud.acceptance === 'unconfirmed' && view().at(-1) === 'cloud acknowledgement lost (failed)'
 loseAcknowledgement = false
 historyClip = 0
 await queryClient.refetchQueries(history)
 steps.cloudAfterLostAcknowledgement = view().filter((content) => content.startsWith('cloud acknowledgement lost'))
 steps.cloudLostAcknowledgementSettled = outboxTranscript(loaded(), outbox('thread')).settled.includes(lostCloud.id)
+
+turnError = 'agent failed after accepting'
+const failedTurn = send('run with a provider failure')
+steps.acknowledgedTurnError = await failedTurn.settled
+steps.acknowledgedTurnOutcome = await failedTurn.acceptance
+steps.acknowledgedTurnMessage = view().filter((content) => content.startsWith('run with a provider failure'))
 
 queryClient.clear()
 globalThis.postMessage(steps)

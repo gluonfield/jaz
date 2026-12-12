@@ -42,17 +42,19 @@ type Message struct {
 func Messages(records []storage.Message) []Message {
 	var out []Message
 	for _, record := range records {
+		blocks := append([]storage.Block(nil), record.Blocks...)
+		record.Blocks = blocks[:0]
 		message := Message{Message: record}
-		message.Blocks = append([]storage.Block(nil), record.Blocks...)
-		for i := range message.Blocks {
-			block := &message.Blocks[i]
+		for _, block := range blocks {
 			switch block.Type {
 			case storage.BlockTypeAttachment:
 				block.ServerPath = ""
 				block.URI = displayURI(block.URI)
 			case storage.BlockTypeClientRequest:
 				message.ClientMessageID = block.RequestID
+				continue
 			}
+			message.Blocks = append(message.Blocks, block)
 		}
 		out = append(out, message)
 	}

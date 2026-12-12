@@ -1,9 +1,5 @@
 import { apiFetch } from './client'
-import {
-  readSessionMessageStream,
-  type AgentStreamEvent,
-  type SessionMessageStream,
-} from './streamProtocol'
+import { readSessionMessageStream, type AgentStreamEvent } from './streamProtocol'
 import type { MessageContextInput } from '@/lib/messageContext'
 import { telemetry } from '@/lib/telemetry'
 
@@ -21,6 +17,7 @@ export function streamSessionMessage({
   goalRequested = false,
   voice = false,
   signal,
+  onResponse,
   onEvent,
 }: {
   sessionId: string
@@ -32,8 +29,9 @@ export function streamSessionMessage({
   goalRequested?: boolean
   voice?: boolean
   signal: AbortSignal
+  onResponse: () => void
   onEvent: (event: AgentStreamEvent) => void
-}): SessionMessageStream {
+}): Promise<void> {
   const response = apiFetch(`/v1/sessions/${sessionId}/messages:stream`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -49,6 +47,7 @@ export function streamSessionMessage({
     signal,
   }).then((res) => {
     if (res.ok && res.body) {
+      onResponse()
       telemetry.messageSent({
         queued: false,
         voice,

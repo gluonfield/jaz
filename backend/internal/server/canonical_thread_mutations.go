@@ -246,7 +246,8 @@ func (s *Server) replayLocalVoiceReceipt(
 	explicitReqID, reqID, voiceKey string,
 	contexts []storage.MessageContext,
 ) (bool, error) {
-	if hasMsg, err := storage.HasInputMessageReceipt(s.Store, session.ID, explicitReqID, contexts); err != nil || hasMsg {
+	receipts := storage.InputMessageReceipts(explicitReqID, contexts)
+	if hasMsg, err := storage.HasInputMessageReceipt(s.Store, session.ID, receipts); err != nil || hasMsg {
 		if err != nil {
 			return false, err
 		}

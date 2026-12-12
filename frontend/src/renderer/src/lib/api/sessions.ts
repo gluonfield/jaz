@@ -600,12 +600,12 @@ type QueueMutationResult =
 export async function mutateSessionQueue(
   id: string,
   mutation: QueueMutation,
-  { isCloud, scope }: { isCloud?: boolean; scope?: 'local' | 'cloud' } = {},
+  { isCloud, scope, clientRequestId }: { isCloud?: boolean; scope?: 'local' | 'cloud'; clientRequestId?: string } = {},
 ): Promise<QueueMutationResult> {
   const cloud = isCloud || isCloudApiSession()
   if (cloud && mutation.op === 'append' && !mutation.message.action) {
     const { attachment_ids, ...message } = mutation.message
-    await submitThreadTurn(id, { ...message, uploads: attachment_ids?.map((id) => ({ id })) })
+    await submitThreadTurn(id, { ...message, client_request_id: clientRequestId, uploads: attachment_ids?.map((id) => ({ id })) })
     return { kind: 'canonical' }
   }
   if (threadCapabilities(cloud).queue_mutations) {
@@ -615,7 +615,7 @@ export async function mutateSessionQueue(
       return { kind: 'canonical', queue }
     }
     if (!mutation.message.action) {
-      await submitThreadTurn(id, mutation.message)
+      await submitThreadTurn(id, { ...mutation.message, client_request_id: clientRequestId })
       return { kind: 'canonical' }
     }
   }

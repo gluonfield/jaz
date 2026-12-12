@@ -13,6 +13,17 @@ FROM messages
 WHERE thread_id = sqlc.arg(thread_id)
 ORDER BY seq;
 
+-- name: FindInputMessageReceipt :one
+SELECT 1
+FROM messages
+JOIN json_each(NULLIF(trim(messages.blocks), '')) AS block
+JOIN json_each(CAST(sqlc.arg(receipts) AS TEXT)) AS receipt
+  ON block.value ->> '$.type' = receipt.value ->> '$.type'
+  AND block.value ->> '$.request_id' = receipt.value ->> '$.request_id'
+  AND block.value ->> '$.id' IS receipt.value ->> '$.id'
+WHERE messages.thread_id = sqlc.arg(thread_id) AND messages.role = 'user'
+LIMIT 1;
+
 -- name: ListUserMessageBoundaries :many
 SELECT seq, created_at_ms
 FROM messages

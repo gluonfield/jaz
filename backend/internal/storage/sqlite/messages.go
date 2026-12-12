@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
@@ -26,6 +27,20 @@ func (s *Store) LoadMessages(id string) ([]provider.Message, error) {
 
 func (s *Store) LoadMessageRecords(id string) ([]storage.Message, error) {
 	return s.loadMessageRecords(id)
+}
+
+func (s *Store) HasInputMessageReceipt(id string, receipts []storage.Block) (bool, error) {
+	encoded, err := json.Marshal(receipts)
+	if err != nil {
+		return false, err
+	}
+	_, err = messagedb.New(s.db).FindInputMessageReceipt(context.Background(), messagedb.FindInputMessageReceiptParams{
+		ThreadID: id, Receipts: string(encoded),
+	})
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	return err == nil, err
 }
 
 func (s *Store) SaveMessages(id string, messages []provider.Message) error {

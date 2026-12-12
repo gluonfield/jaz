@@ -25,6 +25,30 @@ func (q *Queries) DeleteMessagesAfter(ctx context.Context, arg DeleteMessagesAft
 	return err
 }
 
+const findInputMessageReceipt = `-- name: FindInputMessageReceipt :one
+SELECT 1
+FROM messages
+JOIN json_each(NULLIF(trim(messages.blocks), '')) AS block
+JOIN json_each(CAST(?1 AS TEXT)) AS receipt
+  ON block.value ->> '$.type' = receipt.value ->> '$.type'
+  AND block.value ->> '$.request_id' = receipt.value ->> '$.request_id'
+  AND block.value ->> '$.id' IS receipt.value ->> '$.id'
+WHERE messages.thread_id = ?2 AND messages.role = 'user'
+LIMIT 1
+`
+
+type FindInputMessageReceiptParams struct {
+	Receipts string `json:"receipts"`
+	ThreadID string `json:"thread_id"`
+}
+
+func (q *Queries) FindInputMessageReceipt(ctx context.Context, arg FindInputMessageReceiptParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, findInputMessageReceipt, arg.Receipts, arg.ThreadID)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const getMessageTime = `-- name: GetMessageTime :one
 SELECT created_at_ms
 FROM messages

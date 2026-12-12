@@ -57,8 +57,9 @@ export async function submitNewSession(
     if (attempt) attempt.current = undefined
     open({
       sessionId: session.id,
+      id: requestId ?? 'initial',
       baselineMessageSeq: 0,
-      message: { role: 'user', client_message_id: requestId, content: text, blocks: userInputMessageBlocks(text, [], []), created_at: at },
+      message: { role: 'user', content: text, blocks: userInputMessageBlocks(text, [], []), created_at: at },
     })
     return
   }
@@ -72,10 +73,10 @@ export async function submitNewSession(
   if (!appended) throw new Error('Cannot start a session without a message')
   open({
     sessionId: session.id,
+    id: appended.clientRequestId ?? 'initial',
     baselineMessageSeq: 0,
     message: {
       role: 'user',
-      ...(requestId ? { client_message_id: requestId } : {}),
       content: appended.message.text,
       blocks: userInputMessageBlocks(appended.message.text, appended.message.contexts, appended.attachments),
       created_at: at,

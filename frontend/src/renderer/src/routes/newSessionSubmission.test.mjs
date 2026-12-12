@@ -72,6 +72,16 @@ test('applies the new composer choice before submitting its first prompt', async
   }
 })
 
+test('a canonical queued first prompt reconciles with its saved client message ID', async () => {
+  const result = await submission('?canonical=1')
+  expect(result.requests.at(-1)).toMatchObject({
+    path: '/v1/threads/session-1/turns',
+    body: { text: 'inspect this', client_request_id: expect.any(String) },
+  })
+  expect(result.projectedBeforeHistory).toEqual([[1_000_000, 'inspect this']])
+  expect(result.projectedAfterHistory).toEqual([[1, 'inspect this']])
+})
+
 test('a rejected initial setting prevents the first prompt and navigation', async () => {
   const result = await submission('?fast=on&reject=1')
   expect(result.route).toBe('/new')

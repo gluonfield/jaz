@@ -29,7 +29,7 @@ globalThis.onmessage = async (event) => {
         ? globalThis.Response.json({ error: 'Fast Mode is unavailable' }, { status: 409 })
         : new globalThis.Response(null, { status: 204 })
     }
-    if (url.pathname === '/v1/sessions/session-1/queue') {
+    if (url.pathname === '/v1/sessions/session-1/queue' || url.pathname === '/v1/threads/session-1/turns') {
       started.resolve()
       await durable.promise
       return globalThis.Response.json({ id: 'session-1' })
@@ -38,6 +38,10 @@ globalThis.onmessage = async (event) => {
   }
 
   const { submitNewSession } = await import('./-newSessionSubmission')
+  if (parameters.has('canonical')) {
+    const { setApiServerMode } = await import('../lib/api/client')
+    setApiServerMode('local', { queue_mutations: true })
+  }
   let route = '/new'
   let settled = false
   let initialPrompt
@@ -78,10 +82,11 @@ globalThis.onmessage = async (event) => {
     await pending
     const { created_at, ...displayMessage } = initialPrompt.message
     const { outboxTranscript } = await import('../lib/outbox')
-    const projected = (history) => outboxTranscript(history, [{ ...initialPrompt, id: 'initial', state: 'delivered' }])
+    const projected = (history) => outboxTranscript(history, [{ ...initialPrompt, state: 'delivered' }])
       .messages.map((message) => [message.seq, message.content])
     const projectedBeforeHistory = projected([])
-    const projectedAfterHistory = projected([{ ...initialPrompt.message, seq: 1, from_user: true }])
+    const clientMessageId = requests.find(({ path }) => path.endsWith('/turns'))?.body.client_request_id
+    const projectedAfterHistory = projected([{ ...initialPrompt.message, client_message_id: clientMessageId, seq: 1, from_user: true }])
     globalThis.postMessage({
       beforeAcknowledgement,
       route,

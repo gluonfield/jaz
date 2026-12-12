@@ -119,6 +119,7 @@ func (s *Server) steerCanonicalQueue(w http.ResponseWriter, r *http.Request, ses
 	}
 	input := acp.SteerRequest{
 		Session: current.ID, Message: prompt.Text, Contexts: prompt.Contexts, Attachments: attachments, FromUser: true, QueuedSteer: &prompt,
+		ClientRequestID: prompt.ClientRequestID,
 	}
 	if prompt.CloudLocal != nil {
 		input.InputEvent = cloudlocal.InputEvent(cloudLocalRequest(prompt))

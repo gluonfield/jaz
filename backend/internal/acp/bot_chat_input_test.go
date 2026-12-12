@@ -77,6 +77,9 @@ func TestChatSendReplayAfterLostAcknowledgement(t *testing.T) {
 				if err := json.Unmarshal(response.Body.Bytes(), &page); response.Code != http.StatusOK || err != nil {
 					t.Fatalf("history = %d %s (%v)", response.Code, response.Body, err)
 				}
+				if strings.Contains(response.Body.String(), `"type":"client_request"`) {
+					t.Fatalf("history exposed the internal receipt block: %s", response.Body)
+				}
 				count := 0
 				for _, message := range page.Messages {
 					if message.Role == "user" && message.FromUser {
@@ -102,6 +105,31 @@ type disconnectedChatStream struct {
 func (w disconnectedChatStream) Write([]byte) (int, error) {
 	w.disconnect()
 	return 0, context.Canceled
+}
+
+func TestCanonicalQueuedSteerPersistsClientMessageID(t *testing.T) {
+	jaz, id := nativeSteeringFixture(t, "")
+	handler := jaz.server.Handler()
+	post := func(path, body string) *httptest.ResponseRecorder {
+		response := httptest.NewRecorder()
+		request := httptest.NewRequestWithContext(jaz.ctx, http.MethodPost, "/v1/threads/"+id+path, strings.NewReader(body))
+		handler.ServeHTTP(response, request)
+		return response
+	}
+	queued := post("/turns", `{"text":"apply correction","client_request_id":"queue-send"}`)
+	var submission struct{ Turn storage.ThreadTurn }
+	if err := json.Unmarshal(queued.Body.Bytes(), &submission); queued.Code != http.StatusAccepted || err != nil || submission.Turn.ID == "" {
+		t.Fatalf("queue turn = %d %s (%v)", queued.Code, queued.Body, err)
+	}
+	steered := post("/queue", fmt.Sprintf(`{"op":"steer","id":%q}`, submission.Turn.ID))
+	if steered.Code != http.StatusAccepted {
+		t.Fatalf("steer = %d %s", steered.Code, steered.Body)
+	}
+	receipt := storage.InputMessageReceipts("queue-send", nil)
+	settled, err := jaz.store.HasInputMessageReceipt(id, receipt)
+	if err != nil || !settled || len(jaz.queued(id)) != 0 {
+		t.Fatalf("steered input receipt = %v (%v), queue = %+v", settled, err, jaz.queued(id))
+	}
 }
 
 func TestChatCommentsReachACPUserInputAndTranscript(t *testing.T) {

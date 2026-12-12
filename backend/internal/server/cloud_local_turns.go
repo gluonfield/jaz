@@ -309,7 +309,8 @@ func (s *Server) trySubmitModeBTurn(w http.ResponseWriter, r *http.Request, work
 			}
 		}
 	}
-	hasVoiceMsg, err := storage.HasInputMessageReceipt(s.Store, runner.ID, explicitReqID, req.Contexts)
+	receipts := storage.InputMessageReceipts(explicitReqID, req.Contexts)
+	hasVoiceMsg, err := storage.HasInputMessageReceipt(s.Store, runner.ID, receipts)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return true

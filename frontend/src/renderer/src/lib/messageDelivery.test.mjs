@@ -17,6 +17,7 @@ test('a sent message stays on screen from send until the saved copy of it is loa
       settledAfterHistoryReturns: 3,
       refused: ['ready', 'do the report', 'and email it', 'one more thing', 'try this (failed)'],
       refusedError: 'agent did not start',
+      refusedOutcome: 'refused',
       savedAfterRefusal: 0,
       retried: ['ready', 'do the report', 'and email it', 'one more thing', 'try this'],
       savedAfterRetry: 1,
@@ -35,12 +36,15 @@ test('a sent message stays on screen from send until the saved copy of it is loa
       commandLeft: true,
       clippedLocalVisible: 'saved outside the loaded page',
       clippedLocalSettled: true,
-      localAcceptedFromHistory: true,
+      localAcceptedFromHistory: 'accepted',
       localStreamRecovered: true,
       localAfterLostAcknowledgement: ['local acknowledgement lost'],
       cloudInitiallyUnconfirmed: true,
       cloudAfterLostAcknowledgement: ['cloud acknowledgement lost'],
       cloudLostAcknowledgementSettled: true,
+      acknowledgedTurnError: 'agent failed after accepting',
+      acknowledgedTurnOutcome: 'accepted',
+      acknowledgedTurnMessage: ['run with a provider failure'],
     })
   } finally {
     worker.terminate()

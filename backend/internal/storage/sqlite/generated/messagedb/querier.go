@@ -11,6 +11,7 @@ import (
 type Querier interface {
 	CanonicalHistoryMessages(ctx context.Context, arg CanonicalHistoryMessagesParams) ([]Message, error)
 	DeleteMessagesAfter(ctx context.Context, arg DeleteMessagesAfterParams) error
+	FindInputMessageReceipt(ctx context.Context, arg FindInputMessageReceiptParams) (int64, error)
 	GetMessageTime(ctx context.Context, arg GetMessageTimeParams) (int64, error)
 	InsertMessage(ctx context.Context, arg InsertMessageParams) error
 	LatestUserMessageBeforeEvent(ctx context.Context, arg LatestUserMessageBeforeEventParams) (LatestUserMessageBeforeEventRow, error)

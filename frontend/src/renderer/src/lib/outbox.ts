@@ -5,12 +5,12 @@ import type { SendMessageOptions } from '@/lib/sendMessage'
 export type OutboxChatMessage = Omit<ChatMessage, 'seq' | 'role' | 'delivery'> & { role: 'user' }
 
 export interface PendingUserMessage {
+  id: string
   baselineMessageSeq: number
   message: OutboxChatMessage
 }
 
 export interface OutboxMessage extends PendingUserMessage {
-  id: string
   state: 'sending' | 'sent' | 'delivered' | 'failed'
   error?: string
 }

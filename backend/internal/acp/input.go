@@ -144,42 +144,17 @@ func (m *Manager) hasInputReceipt(session storage.Session, req SendRequest) (boo
 			}
 		}
 	}
-	reader, ok := m.store.(storage.MessageRecordReader)
+	reader, ok := m.store.(storage.InputMessageReceiptReader)
 	if !ok {
 		return false, fmt.Errorf("identified input requires durable message records")
 	}
-	records, err := reader.LoadMessageRecords(session.ID)
-	if err != nil {
-		return false, err
-	}
-	for _, record := range records {
-		if record.Role != "user" {
-			continue
-		}
-		for _, block := range record.Blocks {
-			for _, receipt := range receipts {
-				if block.Type == receipt.Type && block.ID == receipt.ID && block.RequestID == receipt.RequestID {
-					return true, nil
-				}
-			}
-		}
-	}
-	return false, nil
+	return reader.HasInputMessageReceipt(session.ID, receipts)
 }
 
 func inputReceipts(req SendRequest) []storage.Block {
-	var receipts []storage.Block
+	receipts := storage.InputMessageReceipts(req.ClientRequestID, req.Contexts)
 	if req.questionAnswer != "" {
 		receipts = append(receipts, storage.Block{Type: storage.BlockTypeQuestionAnswer, RequestID: req.questionAnswer})
-	}
-	if req.ClientRequestID != "" {
-		receipts = append(receipts, storage.Block{Type: storage.BlockTypeClientRequest, RequestID: req.ClientRequestID})
-	}
-	for _, context := range storage.NormalizeMessageContexts(req.Contexts) {
-		if context.Type == storage.ContextTypeVoice && context.ID != "" && context.RequestID != "" {
-			receipts = append(receipts, storage.Block{Type: storage.BlockTypeVoiceContext, ID: context.ID, RequestID: context.RequestID})
-			break
-		}
 	}
 	return receipts
 }
