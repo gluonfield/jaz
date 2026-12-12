@@ -1,8 +1,8 @@
-import { Cloud, Laptop, LoaderCircle, X } from 'lucide-react'
+import { Cloud, Laptop, LoaderCircle, Plus, Server, X } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useState } from 'react'
 import { RemoteServerForm } from '@/components/connection/RemoteServerForm'
-import { HorizonBelow, HorizonStatus, useHorizonUp } from '@/components/launch/Horizon'
+import { HorizonBelow, HorizonStatus, bootEntrance, useHorizonUp } from '@/components/launch/Horizon'
 import { useKnownBackends } from '@/lib/backends'
 import { clientRuntime } from '@/lib/clientRuntime'
 import {
@@ -15,7 +15,7 @@ import {
   startLocal,
   useConnection,
 } from '@/lib/connection'
-import { describeBackend, sameBackend } from '@/lib/connectionDisplay'
+import { describeBackend, localBackendLabel, sameBackend } from '@/lib/connectionDisplay'
 import { devPreview } from '@/lib/devPreview'
 import { localDeviceLabel } from '@/lib/deviceLabel'
 
@@ -188,7 +188,8 @@ export function LaunchScreen({ manual = false, onClose }: LaunchScreenProps = {}
 
   const signInBusyLabel = clientRuntime.kind === 'web' ? 'Signing in…' : 'Opening browser…'
 
-  if (status === 'checking' && !manual && !staged) return <HorizonStatus>{checkingCopy}</HorizonStatus>
+  const picker = canStartLocal && mode === 'options' && (manual || visibleBackends.length > 0)
+  if (status === 'checking' && !manual && !staged && !bootEntrance) return <HorizonStatus>{checkingCopy}</HorizonStatus>
 
   return (
     <div className="relative h-full">
@@ -205,7 +206,7 @@ export function LaunchScreen({ manual = false, onClose }: LaunchScreenProps = {}
           </button>
         ) : null}
       </div>
-      <HorizonBelow>
+      <HorizonBelow wide={picker}>
         <h1 className="sr-only">{heading}</h1>
         <AnimatePresence mode="wait" initial={false}>
           {status === 'checking' ? (
@@ -214,14 +215,17 @@ export function LaunchScreen({ manual = false, onClose }: LaunchScreenProps = {}
               initial={{ opacity: 0 }}
               animate={{ opacity: 1, transition: { duration: 0.4, delay: 1 } }}
               exit={{ opacity: 0, transition: { duration: 0.15 } }}
-              className="text-[13px] text-ink-3"
+              role="status"
+              className="mt-[9vh] text-[14px] text-ink-2"
             >
               {checkingCopy}
             </motion.p>
           ) : (
-            <motion.div key="options" variants={stagger} initial="hidden" animate="show" className="flex w-full flex-col items-center">
+            <motion.div key="options" variants={stagger} initial="hidden" animate="show" className="mt-[clamp(12px,7vh,88px)] flex w-full flex-col items-center">
               <motion.p variants={rise} className="text-pretty text-center text-[13px] text-ink-2">
-                {manual ? (
+                {picker && !visibleError ? (
+                  manual ? 'Switch workspace' : 'Choose a workspace'
+                ) : manual ? (
                   <>
                     Currently on <span className="text-ink">{current.title}</span>.{' '}
                     {canStartLocal ? 'Run jaz locally or switch to a cloud workspace.' : 'Switch to another cloud server.'}
@@ -283,7 +287,11 @@ export function LaunchScreen({ manual = false, onClose }: LaunchScreenProps = {}
                       </div>
                     </motion.div>
                   ) : mode === 'options' ? (
-                    <motion.div key="opts" {...swap} className="flex flex-col gap-2">
+                    <motion.div
+                      key="opts"
+                      {...swap}
+                      className={picker ? 'flex flex-wrap items-center justify-center gap-3' : 'flex flex-col gap-2'}
+                    >
                       {cloudOnly && activeSso && !isCurrent(activeSso.url) ? (
                         <ChoiceButton
                           primary
@@ -294,13 +302,21 @@ export function LaunchScreen({ manual = false, onClose }: LaunchScreenProps = {}
                           onClick={() => launchSso(activeSso)}
                         />
                       ) : null}
-                      {canStartLocal ? (
+                      {picker ? (
+                        <BackendChoice
+                          label={localBackendLabel()}
+                          kind="local"
+                          busy={busy === 'local'}
+                          connected={manual && current.local}
+                          disabled={busy !== null}
+                          onConnect={onStartLocal}
+                        />
+                      ) : canStartLocal ? (
                         <ChoiceButton
-                          primary={!(manual && current.local)}
+                          primary
                           label={`Run on ${deviceLabel}`}
                           busyLabel="Starting backend…"
                           busy={busy === 'local'}
-                          connected={manual && current.local}
                           kind="local"
                           disabled={busy !== null}
                           onClick={onStartLocal}
@@ -308,24 +324,30 @@ export function LaunchScreen({ manual = false, onClose }: LaunchScreenProps = {}
                       ) : null}
                       {visibleBackends
                         .filter((backend) => !(cloudOnly && activeSso && !isCurrent(activeSso.url) && sameBackend(backend.url, activeSso.url)))
-                        .map((backend) => {
-                        const isCloud = backend.mode === 'cloud' || backend.auth === 'oidc'
-                        const connected = isCurrent(backend.url)
-                        return (
+                        .map((backend) => (
                           <BackendChoice
                             key={backend.url}
                             label={backend.label}
                             busy={busy === backend.url || busy === `sso:${backend.url}`}
-                            connected={connected}
-                            managed={backend.managed}
-                            isCloud={isCloud}
+                            connected={isCurrent(backend.url)}
+                            kind={backend.mode === 'cloud' || backend.auth === 'oidc' ? 'cloud' : 'server'}
                             disabled={busy !== null}
                             onConnect={() => connectTo(backend.url)}
-                            onForget={() => forgetBackend(backend.url)}
+                            onForget={backend.managed ? undefined : () => forgetBackend(backend.url)}
                           />
-                        )
-                      })}
-                      {cloudOnly && (activeSso || visibleBackends.length > 0) ? (
+                        ))}
+                      {picker ? (
+                        <button
+                          type="button"
+                          aria-label="Connect to Jaz Cloud"
+                          title="Connect to Jaz Cloud"
+                          disabled={busy !== null}
+                          onClick={() => setMode('remote')}
+                          className="grid size-10 place-items-center rounded-full border border-white/20 text-ink-2 transition-colors enabled:cursor-pointer enabled:hover:bg-white/10 enabled:hover:text-ink disabled:opacity-50"
+                        >
+                          <Plus size={18} />
+                        </button>
+                      ) : cloudOnly && (activeSso || visibleBackends.length > 0) ? (
                         <button
                           type="button"
                           disabled={busy !== null}
@@ -390,7 +412,6 @@ function ChoiceButton({
   busyLabel,
   busy = false,
   primary = false,
-  connected = false,
   kind,
   disabled,
   onClick,
@@ -399,7 +420,6 @@ function ChoiceButton({
   busyLabel?: string
   busy?: boolean
   primary?: boolean
-  connected?: boolean
   kind?: 'local' | 'cloud'
   disabled?: boolean
   onClick: () => void
@@ -418,15 +438,12 @@ function ChoiceButton({
     >
       {busy ? (
         <LoaderCircle size={15} className="animate-spin" />
-      ) : connected ? (
-        <span className="size-1.5 shrink-0 rounded-full bg-ok" />
       ) : kind === 'local' ? (
         <Laptop size={14} className="shrink-0 opacity-80" />
       ) : kind === 'cloud' ? (
         <Cloud size={14} className="shrink-0 opacity-80" />
       ) : null}
       {busy && busyLabel ? busyLabel : label}
-      {connected ? <span className="text-[12px] text-ink-3">Connected</span> : null}
     </motion.button>
   )
 }
@@ -435,8 +452,7 @@ function BackendChoice({
   label,
   busy,
   connected,
-  managed = false,
-  isCloud = false,
+  kind,
   disabled,
   onConnect,
   onForget,
@@ -444,44 +460,41 @@ function BackendChoice({
   label: string
   busy: boolean
   connected: boolean
-  managed?: boolean
-  isCloud?: boolean
+  kind: 'local' | 'cloud' | 'server'
   disabled: boolean
   onConnect: () => void
-  onForget: () => void
+  onForget?: () => void
 }) {
+  const Icon = { local: Laptop, cloud: Cloud, server: Server }[kind]
+  const detail = { local: 'Run locally', cloud: 'Jaz Cloud', server: 'Server' }[kind]
   return (
-    <div className="group/backend relative">
+    <div className="group/backend relative min-w-0">
       <motion.button
         type="button"
         disabled={disabled}
+        aria-current={connected || undefined}
         onClick={onConnect}
         whileTap={disabled ? undefined : { scale: 0.97 }}
-        className="flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-surface/90 px-4 text-[14px] font-medium text-ink shadow-[0_6px_20px_rgba(0,0,0,0.08)] backdrop-blur-[2px] transition-colors duration-150 enabled:hover:bg-surface disabled:cursor-default disabled:opacity-60"
+        className="flex max-w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-2 text-left transition-colors enabled:hover:bg-white/10 disabled:cursor-default disabled:opacity-60"
       >
-        {busy ? (
-          <LoaderCircle size={15} className="shrink-0 animate-spin" />
-        ) : connected ? (
-          <span className="size-1.5 shrink-0 rounded-full bg-ok" />
-        ) : isCloud ? (
-          <Cloud size={14} className="shrink-0 text-primary" />
-        ) : null}
-        <span className="min-w-0 truncate">{label}</span>
-        {isCloud && !connected ? (
-          <span className="shrink-0 rounded-full bg-primary-soft px-1.5 py-0.5 text-[10px] font-medium text-primary">Cloud</span>
-        ) : null}
-        {connected ? <span className="shrink-0 text-[12px] text-ink-3">Connected</span> : null}
+        <span className={`grid size-9 shrink-0 place-items-center rounded-[10px] ${kind === 'local' ? 'bg-[#7686ae]' : 'bg-[#615bd5]'}`}>
+          {busy ? <LoaderCircle size={18} className="animate-spin" /> : <Icon size={20} />}
+        </span>
+        <span className="flex min-w-0 flex-col gap-0.5">
+          <span className="max-w-[min(48vw,220px)] truncate text-[15px] font-medium text-ink">{label}</span>
+          <span className="text-[12px] text-ink-2">{busy ? 'Connecting…' : connected ? 'Current' : detail}</span>
+        </span>
       </motion.button>
-      {!connected && !managed ? (
+      {onForget && !connected ? (
         <button
           type="button"
           aria-label={`Forget ${label}`}
           title="Forget this server"
           disabled={disabled}
           onClick={onForget}
-          className="absolute right-2 top-1/2 grid size-7 -translate-y-1/2 cursor-pointer place-items-center rounded-full text-ink-3 opacity-0 transition-colors duration-150 hover:bg-surface-2 hover:text-ink focus-visible:opacity-100 group-hover/backend:opacity-100 disabled:cursor-default"
+          className="absolute -right-2 -top-2 grid size-6 cursor-pointer place-items-center rounded-full bg-surface-2 text-ink-2 opacity-0 transition-opacity group-hover/backend:opacity-100 hover:text-ink focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
         >
-          <X size={14} />
+          <X size={13} />
         </button>
       ) : null}
     </div>

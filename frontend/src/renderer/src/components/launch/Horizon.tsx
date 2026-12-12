@@ -1,15 +1,12 @@
 import { type ReactNode, createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { useColorTheme } from '@/lib/appearanceScheme'
+import { OPEN_MS, between } from '@/components/launch/afterglow/motion'
+import { createAfterglow } from '@/components/launch/afterglow/renderer'
+import { HORIZON } from '@/components/launch/afterglow/sky'
 import { clientRuntime } from '@/lib/clientRuntime'
 import { devPreview } from '@/lib/devPreview'
 import { useReducedEffectsMotion } from '@/lib/effectsMotion'
-import { GROUND, HORIZON, OPEN_MS, RIM_RADIUS, between, bursting, createFrameLight, easeOut, lerp, mix, rgb, rim } from '@/lib/frameLight'
 
-// The launch stage: night, with one line of light across the window and the
-// wordmark risen behind it. The line is a frame with no height; once nothing
-// holds the stage, it bursts open to the window's rim onto the app.
-
-const NIGHT = '#0b0a10'
+const NIGHT = '#040611'
 // The line is not left before it has been drawn and the name read.
 const NAMED_MS = 1300
 
@@ -29,14 +26,14 @@ function useHorizon() {
 
 // What goes under the line, once it has been drawn: a status, or the choices a
 // launch needs.
-export function HorizonBelow({ children }: { children: ReactNode }) {
+export function HorizonBelow({ children, wide = false }: { children: ReactNode; wide?: boolean }) {
   useHorizon()
   return (
     <div
-      className="night fixed inset-x-0 bottom-0 overflow-y-auto px-6 pb-8 text-ink transition-opacity delay-500 duration-500 starting:opacity-0"
+      className="night fixed inset-x-0 bottom-0 overflow-y-auto px-6 pb-8 text-ink"
       style={{ top: `calc(${HORIZON * 100}% + 24px)` }}
     >
-      <div className="mx-auto flex w-full max-w-[340px] flex-col items-center">{children}</div>
+      <div className={`mx-auto flex w-full flex-col items-center ${wide ? 'max-w-[760px]' : 'max-w-[340px]'}`}>{children}</div>
     </div>
   )
 }
@@ -60,26 +57,19 @@ export function HorizonAbove({ children }: { children: ReactNode }) {
 export function HorizonStatus({ children }: { children: ReactNode }) {
   return useHorizonUp() ? (
     <HorizonBelow>
-      <p className="text-[13px] text-ink-3">{children}</p>
+      <p role="status" className="mt-[9vh] text-[14px] text-ink-2">{children}</p>
     </HorizonBelow>
   ) : (
     <p className="grid h-full place-items-center text-[13px] text-ink-3 transition-opacity delay-1000 duration-300 starting:opacity-0">{children}</p>
   )
 }
 
-// The theme as light: the nebula's cool tone.
-function readCool() {
-  const style = getComputedStyle(document.documentElement)
-  return rgb(`oklch(0.62 ${0.2 * Number(style.getPropertyValue('--tint'))} ${style.getPropertyValue('--hue')})`)
-}
-
 export function Horizon({ entrance = false, children }: { entrance?: boolean; children: ReactNode }) {
   const reduce = useReducedEffectsMotion()
-  const color = useColorTheme()
+  const [unavailable, setUnavailable] = useState(false)
+  const still = reduce || unavailable
   const holds = useRef(0)
   const canvas = useRef<HTMLCanvasElement>(null)
-  const word = useRef<HTMLSpanElement>(null)
-  const cool = useRef<number[]>(undefined)
   // up: the stage is on screen. held: something under it still needs it, so
   // it lies beneath that; let go, it covers the app until it has opened.
   const [up, setUp] = useState(entrance)
@@ -99,94 +89,77 @@ export function Horizon({ entrance = false, children }: { entrance?: boolean; ch
   const stage = useMemo(() => ({ up, hold }), [up, hold])
 
   useEffect(() => {
-    cool.current = readCool()
-  }, [color])
+    if (!up || !still || holds.current > 0) return
+    booting.current = false
+    setOpening(false)
+    setUp(false)
+  }, [up, still, held])
 
   useEffect(() => {
-    if (!up) return
-    const light = createFrameLight(canvas.current!)
-    const span = (ms: number) => (reduce ? 1 : ms)
+    if (!up || still) return
+    const surface = canvas.current!
+    const light = createAfterglow(surface, { kind: 'launch' })
+    if (!light) {
+      setUnavailable(true)
+      return
+    }
+    const lost = () => setUnavailable(true)
+    surface.addEventListener('webglcontextlost', lost)
     let since = performance.now()
-    let openAt: number | null = null
-    let spoken = ''
-    let begun = false
+    let openAt = Infinity
+    let revealing = false
     let frame = 0
 
     const tick = (now: number) => {
-      frame = requestAnimationFrame(tick)
       const held = holds.current > 0
-      if (!held) openAt ??= Math.max(now, since + (booting.current ? span(NAMED_MS) : 0))
-      else if (openAt !== null && now < openAt) openAt = null
-      if (openAt !== null && now >= openAt + span(OPEN_MS)) {
+      if (held && !revealing) openAt = Infinity
+      if (!held && openAt === Infinity) openAt = Math.max(now, since + (booting.current ? NAMED_MS : 0))
+      if (now >= openAt + OPEN_MS) {
         booting.current = false
+        revealing = false
         setOpening(false)
         if (!held) {
-          cancelAnimationFrame(frame)
           setUp(false)
           return
         }
         since = now
-        openAt = null
-        begun = false
+        openAt = Infinity
       }
-      const out = openAt === null ? 0 : between(now, openAt, span(OPEN_MS))
-      if (out > 0 && !begun) setOpening(true)
-      begun = out > 0
-      const t = now - since
-
-      const lineY = window.innerHeight * (HORIZON - 0.5)
-      const drawn = (window.innerWidth / 2 - 1.5) * easeOut(between(t, 60, span(800)))
-      const opens = bursting(out)
-      const rect = mix(rim(), [0, lineY, drawn, 0], opens.closed)
-
-      const leaving = openAt === null ? 0 : between(now, openAt, span(100))
-      const rise = reduce ? 0 : 114 * (1 - easeOut(between(t, 320, 900)))
-      const say = `opacity:${1 - leaving};transform:translateY(${rise}px)`
-      if (say !== spoken) word.current!.style.cssText = say
-      spoken = say
-
-      light?.draw(reduce ? 0 : t / 1000, {
-        rect,
-        radius: lerp(RIM_RADIUS, 0, opens.closed),
-        veil: opens.glow,
-        ground: GROUND,
-        open: opens.open,
-        glow: between(t, 0, span(140)) * opens.glow,
-        bloom: opens.bloom,
-        spread: opens.spread,
-        dust: Math.max(opens.bloom, 0.12 * opens.closed),
-        field: easeOut(between(t, 150, span(1500))),
-        horizon: [lerp(rect[1] - rect[3], lineY, opens.closed), 1],
-        sweepRate: 2.2,
-        cool: cool.current,
-      })
+      const out = between(now, openAt, OPEN_MS)
+      if (out > 0 && !revealing) {
+        revealing = true
+        setOpening(true)
+      }
+      light.draw(now - since, out)
+      frame = requestAnimationFrame(tick)
     }
-    frame = requestAnimationFrame(tick)
-    const resize = () => light?.resize()
-    window.addEventListener('resize', resize)
+    tick(since)
     return () => {
       cancelAnimationFrame(frame)
-      window.removeEventListener('resize', resize)
+      surface.removeEventListener('webglcontextlost', lost)
+      light.dispose()
     }
-  }, [up, reduce])
+  }, [up, still])
 
   return (
     <Stage.Provider value={stage}>
-      {up ? (
+      {up && (!still || held) ? (
         <div
           aria-hidden
           style={{
-            backgroundColor: opening ? undefined : NIGHT,
+            backgroundColor: opening && !still ? undefined : NIGHT,
             zIndex: held ? 0 : 120,
           }}
           className={`fixed inset-0 select-none ${opening ? 'pointer-events-none' : ''} ${booting.current ? '' : 'transition-opacity duration-200 starting:opacity-0'}`}
         >
-          <canvas ref={canvas} className="size-full" />
-          <div className="absolute inset-x-0 h-[112px] overflow-hidden" style={{ top: `calc(${HORIZON * 100}% - 116px)` }}>
-            <span ref={word} className="block text-center text-[84px] font-semibold leading-[112px] tracking-[-0.04em] text-[#fff7ea] opacity-0">
+          {still ? (
+            <div
+              className="absolute inset-x-0 border-b border-[#ffc48d] text-center text-[clamp(64px,12vh,128px)] font-semibold leading-tight tracking-[-0.04em] text-[#fff7ea]"
+              style={{ bottom: `${(1 - HORIZON) * 100}%`, background: 'linear-gradient(transparent, #6654de22 65%, #ff903733)' }}
+            >
               jaz
-            </span>
-          </div>
+            </div>
+          ) : <canvas ref={canvas} className="size-full" />}
         </div>
       ) : null}
       {children}
