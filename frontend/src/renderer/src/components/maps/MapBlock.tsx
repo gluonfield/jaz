@@ -1,8 +1,9 @@
-import { ChevronDown, Globe, Star } from 'lucide-react'
-import { lazy, memo, Suspense, useCallback, useRef, useState, type MouseEvent } from 'react'
+import { ChevronDown, Star } from 'lucide-react'
+import { lazy, memo, Suspense, useCallback, useRef, useState } from 'react'
+import { centerMarker } from '@/components/maps/marker'
 import { MenuRow, Popover } from '@/components/ui/Popover'
 import { openExternal } from '@/lib/clientRuntime'
-import { appleMapsURL, googleMapsURL, type MapPlace, type PlaceMap } from '@/lib/maps'
+import { appleMapsURL, googleMapsURL, markerLabel, type MapPlace, type PlaceMap } from '@/lib/maps'
 
 const MapCanvas = lazy(() => import('./MapCanvas'))
 
@@ -11,12 +12,6 @@ const MAP_APPS = [
   { label: 'Google Maps', url: googleMapsURL },
   { label: 'Apple Maps', url: appleMapsURL },
 ]
-
-function open(event: MouseEvent<HTMLAnchorElement>) {
-  event.preventDefault()
-  event.stopPropagation()
-  openExternal(event.currentTarget.href)
-}
 
 export const MapBlock = memo(function MapBlock({ map }: { map: PlaceMap }) {
   const [selected, setSelected] = useState<number>()
@@ -70,7 +65,7 @@ function PlaceCard({ place, index, single, active, onSelect, onHover }: {
   onSelect: (index: number) => void
   onHover: (index: number | undefined) => void
 }) {
-  const facts = [place.category, place.price].filter(Boolean).join(' · ')
+  const label = markerLabel(place, index)
   return (
     <article
       onClick={() => onSelect(index)}
@@ -78,37 +73,30 @@ function PlaceCard({ place, index, single, active, onSelect, onHover }: {
       onMouseLeave={() => onHover(undefined)}
       className={`flex shrink-0 snap-start cursor-pointer flex-col rounded-card border bg-bg p-3 transition-colors duration-150 ${single ? 'w-full' : 'w-[272px]'} ${active ? 'border-primary/55' : 'border-border hover:border-ink/20'}`}
     >
-      <div className="flex items-start gap-2.5">
-        <span className={`mt-px grid size-5 shrink-0 place-items-center rounded-full text-[10.5px] font-semibold tabular-nums transition-colors duration-150 ${active ? 'bg-primary text-on-primary' : 'bg-ink text-bg'}`} aria-hidden>
-          {index + 1}
-        </span>
-        <div className="min-w-0 flex-1">
-          <button type="button" className="block max-w-full cursor-pointer truncate text-left text-[13.5px] font-semibold leading-5 text-ink outline-none focus-visible:underline" onClick={(event) => { event.stopPropagation(); onSelect(index) }}>
-            {place.name}
-          </button>
-          {facts || place.rating ? (
-            <div className="flex items-center gap-1 truncate text-[12px] leading-5 text-ink-2">
-              {place.rating ? (
-                <span className="inline-flex shrink-0 items-center gap-0.5 tabular-nums text-ink">
-                  <Star size={11} className="fill-accent text-accent" aria-hidden />
-                  {place.rating.toFixed(1)}
-                  {place.reviews ? <span className="text-ink-3">({compact.format(place.reviews)})</span> : null}
-                </span>
-              ) : null}
-              {place.rating && facts ? <span className="text-ink-3" aria-hidden>·</span> : null}
-              {facts ? <span className="truncate">{facts}</span> : null}
-            </div>
-          ) : null}
-        </div>
-        {place.url ? (
-          <a href={place.url} onClick={open} aria-label={`${place.name} website`} title="Website" className="-mr-1 -mt-1 grid size-7 shrink-0 cursor-pointer place-items-center rounded-full text-ink-3 transition-colors duration-150 hover:bg-surface-2 hover:text-ink">
-            <Globe size={14} aria-hidden />
-          </a>
-        ) : null}
+      <div className="flex items-center gap-2">
+        <svg viewBox="-10 -10 20 20" className={`size-5 shrink-0 rounded-full text-[10.5px] font-semibold transition-colors duration-150 ${active ? 'bg-primary fill-on-primary' : 'bg-ink fill-bg'}`} aria-hidden>
+          <text key={label} ref={centerMarker} textAnchor="middle">{label}</text>
+        </svg>
+        <button type="button" className="min-w-0 cursor-pointer truncate text-left text-[13.5px] font-semibold leading-5 text-ink outline-none focus-visible:underline" onClick={(event) => { event.stopPropagation(); onSelect(index) }}>
+          {place.name}
+        </button>
       </div>
-      {place.address ? <div className="mt-1.5 line-clamp-2 pl-[30px] text-[12px] leading-[17px] text-ink-3">{place.address}</div> : null}
-      {place.note ? <div className="mt-1 line-clamp-2 pl-[30px] text-[12.5px] leading-[18px] text-ink-2">{place.note}</div> : null}
-      <div className="mt-auto flex pt-2.5 pl-[26px]">
+      {place.rating || place.price ? (
+        <div className="mt-1 flex items-center gap-1 text-[12px] leading-5 text-ink-2">
+          {place.rating ? (
+            <span className="inline-flex shrink-0 items-center gap-0.5 tabular-nums text-ink">
+              <Star size={11} className="fill-accent text-accent" aria-hidden />
+              {place.rating.toFixed(1)}
+              {place.reviews ? <span className="text-ink-3">({compact.format(place.reviews)})</span> : null}
+            </span>
+          ) : null}
+          {place.rating && place.price ? <span className="text-ink-3" aria-hidden>·</span> : null}
+          {place.price ? <span className="truncate">{place.price}</span> : null}
+        </div>
+      ) : null}
+      {place.address ? <div className="mt-1.5 line-clamp-2 text-[12px] leading-[17px] text-ink-3">{place.address}</div> : null}
+      {place.note ? <div className="mt-1 line-clamp-2 text-[12.5px] leading-[18px] text-ink-2">{place.note}</div> : null}
+      <div className="mt-auto flex pt-2.5">
         <OpenInMaps place={place} />
       </div>
     </article>

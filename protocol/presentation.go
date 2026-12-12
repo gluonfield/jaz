@@ -35,12 +35,11 @@ type Place struct {
 	Latitude  float64 `json:"latitude"`
 	Longitude float64 `json:"longitude"`
 	Address   string  `json:"address,omitempty"`
-	Category  string  `json:"category,omitempty"`
+	Marker    string  `json:"marker,omitempty"`
 	Note      string  `json:"note,omitempty"`
 	Rating    float64 `json:"rating,omitempty"`
 	Reviews   int     `json:"reviews,omitempty"`
 	Price     string  `json:"price,omitempty"`
-	URL       string  `json:"url,omitempty"`
 }
 
 type PluginView struct {

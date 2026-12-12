@@ -1,25 +1,31 @@
 import { expect, test } from 'bun:test'
-import { appleMapsURL, googleMapsURL, parseMapFence, parsePlaceMap } from './maps'
+import { appleMapsURL, googleMapsURL, markerLabel, parseMapFence, parsePlaceMap } from './maps'
 
-test('a map keeps only places it can pin and links it can safely open', () => {
+test('a map keeps only places it can pin', () => {
   const map = parsePlaceMap({
     title: '  ',
     places: [
-      { name: 'Caravan', latitude: 51.5357, longitude: -0.1253, rating: 4.4, reviews: 3100.4, url: 'javascript:alert(1)', address: ' 1 Granary Square ' },
+      { name: 'Caravan', latitude: 51.5357, longitude: -0.1253, rating: 4.4, reviews: 3100.4, address: ' 1 Granary Square ' },
       { name: 'No coordinates', address: 'London' },
       { name: 'Off the earth', latitude: 95, longitude: 0 },
       { name: ' ', latitude: 1, longitude: 1 },
-      { name: 'Origin', latitude: 51.5313, longitude: -0.1233, rating: 9, url: 'https://origincoffee.co.uk' },
+      { name: 'Origin', latitude: 51.5313, longitude: -0.1233, rating: 9 },
     ],
   })
   expect(map).toEqual({
     title: 'Map',
     places: [
-      { name: 'Caravan', latitude: 51.5357, longitude: -0.1253, address: '1 Granary Square', category: undefined, note: undefined, rating: 4.4, reviews: 3100, price: undefined, url: undefined },
-      { name: 'Origin', latitude: 51.5313, longitude: -0.1233, address: undefined, category: undefined, note: undefined, rating: undefined, reviews: undefined, price: undefined, url: 'https://origincoffee.co.uk' },
+      { name: 'Caravan', latitude: 51.5357, longitude: -0.1253, address: '1 Granary Square', marker: undefined, note: undefined, rating: 4.4, reviews: 3100, price: undefined },
+      { name: 'Origin', latitude: 51.5313, longitude: -0.1233, address: undefined, marker: undefined, note: undefined, rating: undefined, reviews: undefined, price: undefined },
     ],
   })
   expect(parsePlaceMap({ title: 'Empty', places: [{ name: 'Nowhere' }] })).toBeUndefined()
+})
+
+test('a pin shows its one-character marker, or its number in the list', () => {
+  const markers = [' A ', 'é', '7', '☕️', '🇬🇧', '👨‍👩‍👧', '1️⃣', 'AB', '10', '☕☕', '-', '\u200d', '', 5]
+  const map = parsePlaceMap({ title: 'Stops', places: markers.map((marker) => ({ name: 'Stop', latitude: 1, longitude: 1, marker })) })
+  expect(map.places.map(markerLabel)).toEqual(['A', 'é', '7', '☕️', '🇬🇧', '👨‍👩‍👧', '1️⃣', '8', '9', '10', '11', '12', '13', '14'])
 })
 
 test('a jaz-map fence renders only when its JSON is complete', () => {

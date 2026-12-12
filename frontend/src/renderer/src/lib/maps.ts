@@ -5,12 +5,11 @@ export interface MapPlace {
   latitude: number
   longitude: number
   address?: string
-  category?: string
+  marker?: string
   note?: string
   rating?: number
   reviews?: number
   price?: string
-  url?: string
 }
 
 export interface PlaceMap {
@@ -21,11 +20,17 @@ export interface PlaceMap {
 const text = (value: unknown): string | undefined => (typeof value === 'string' && value.trim()) || undefined
 const finite = (value: unknown): number | undefined => (typeof value === 'number' && Number.isFinite(value) ? value : undefined)
 
-function webURL(value: unknown): string | undefined {
-  const url = text(value)
-  if (!url || !URL.canParse(url)) return undefined
-  const { protocol } = new URL(url)
-  return protocol === 'https:' || protocol === 'http:' ? url : undefined
+const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+
+// A marker is the one character a pin shows: a digit, a letter or an emoji.
+function marker(value: unknown): string | undefined {
+  const label = text(value)
+  return label && /^[\p{L}\p{N}\p{S}]/u.test(label) && [...graphemes.segment(label)].length === 1 ? label : undefined
+}
+
+// What a place's pin and card badge show: its marker, or its number in the list.
+export function markerLabel(place: MapPlace, index: number): string {
+  return place.marker ?? String(index + 1)
 }
 
 function place(value: unknown): MapPlace[] {
@@ -42,17 +47,16 @@ function place(value: unknown): MapPlace[] {
     latitude,
     longitude,
     address: text(raw.address),
-    category: text(raw.category),
+    marker: marker(raw.marker),
     note: text(raw.note),
     rating: rating !== undefined && rating > 0 && rating <= 5 ? rating : undefined,
     reviews: reviews !== undefined && reviews > 0 ? Math.round(reviews) : undefined,
     price: text(raw.price),
-    url: webURL(raw.url),
   }]
 }
 
 // Reads a map from a stored presentation or a fence's JSON, keeping only the
-// places it can pin and the links it can safely open.
+// places it can pin.
 export function parsePlaceMap(value: unknown): PlaceMap | undefined {
   if (typeof value !== 'object' || value === null) return undefined
   const raw = value as Record<string, unknown>

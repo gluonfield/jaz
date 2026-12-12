@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/url"
 	"strings"
 
 	"github.com/gluonfield/jaz/backend/internal/mcpsession"
@@ -36,12 +35,11 @@ type PlaceInput struct {
 	Address   string   `json:"address,omitempty" jsonschema:"Full street address with city and country. Jaz locates places from it."`
 	Latitude  *float64 `json:"latitude,omitempty" jsonschema:"Latitude in decimal degrees, only when taken from a source. Pair with longitude."`
 	Longitude *float64 `json:"longitude,omitempty" jsonschema:"Longitude in decimal degrees, only when taken from a source. Pair with latitude."`
-	Category  string   `json:"category,omitempty" jsonschema:"What kind of place it is, for example Café or Museum."`
+	Marker    string   `json:"marker,omitempty" jsonschema:"One character shown on the pin and card: a digit, letter or emoji. Left out, places are numbered in order."`
 	Note      string   `json:"note,omitempty" jsonschema:"One short line on why it is on the map."`
 	Rating    float64  `json:"rating,omitempty" jsonschema:"Rating out of 5, from a source."`
 	Reviews   int      `json:"reviews,omitempty" jsonschema:"Number of reviews behind the rating."`
 	Price     string   `json:"price,omitempty" jsonschema:"Price level as shown locally, for example ££ or $$."`
-	URL       string   `json:"url,omitempty" jsonschema:"The place's own website."`
 }
 
 func (t *MCPTools) AddTo(server *mcp.Server) {
@@ -115,14 +113,13 @@ func (t *MCPTools) locate(ctx context.Context, place sessionevents.Place) (Match
 
 func clean(in PlaceInput) (sessionevents.Place, error) {
 	place := sessionevents.Place{
-		Name:     strings.TrimSpace(in.Name),
-		Address:  strings.TrimSpace(in.Address),
-		Category: strings.TrimSpace(in.Category),
-		Note:     strings.TrimSpace(in.Note),
-		Rating:   in.Rating,
-		Reviews:  in.Reviews,
-		Price:    strings.TrimSpace(in.Price),
-		URL:      strings.TrimSpace(in.URL),
+		Name:    strings.TrimSpace(in.Name),
+		Address: strings.TrimSpace(in.Address),
+		Marker:  strings.TrimSpace(in.Marker),
+		Note:    strings.TrimSpace(in.Note),
+		Rating:  in.Rating,
+		Reviews: in.Reviews,
+		Price:   strings.TrimSpace(in.Price),
 	}
 	if place.Name == "" {
 		return place, errors.New("name is required")
@@ -138,11 +135,6 @@ func clean(in PlaceInput) (sessionevents.Place, error) {
 	}
 	if place.Rating < 0 || place.Rating > 5 || place.Reviews < 0 {
 		return place, errors.New("rating must be 0 to 5 and reviews not negative")
-	}
-	if place.URL != "" {
-		if u, err := url.Parse(place.URL); err != nil || u.Scheme != "https" && u.Scheme != "http" || u.Host == "" {
-			return place, errors.New("url must be an http or https address")
-		}
 	}
 	return place, nil
 }

@@ -18,7 +18,7 @@ func TestV1CommonFormattingPolicy(t *testing.T) {
 		t.Fatal("v1 chat policy omitted the chat surface")
 	}
 	hash := sha256.Sum256([]byte(body))
-	if got := hex.EncodeToString(hash[:]); got != "33f10b2d91f6d0761fe90a32c2e500c0b1bbd030f4a338ef770e956c345263b7" {
+	if got := hex.EncodeToString(hash[:]); got != "a2c70265cc9ec90ae6668a7e289d0267fdcf2d3d36de919e91b5a083c6a1fd1f" {
 		t.Fatalf("formatting revision changed: %s", got)
 	}
 	for _, role := range []Role{Thread, Bot} {

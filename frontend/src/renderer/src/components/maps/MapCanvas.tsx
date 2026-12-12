@@ -3,7 +3,8 @@ import './map.css'
 import { LngLatBounds, Map as MapLibre, Marker, NavigationControl, setWorkerUrl, type MapOptions } from 'maplibre-gl'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import { useEffect, useRef, useState } from 'react'
-import type { MapPlace } from '@/lib/maps'
+import { centerMarker } from '@/components/maps/marker'
+import { markerLabel, type MapPlace } from '@/lib/maps'
 import { useTheme } from '@/lib/theme'
 
 // The worker's default location is resolved from import.meta.url, which is
@@ -12,7 +13,7 @@ setWorkerUrl(workerUrl)
 
 const PIN = 'group/pin cursor-pointer p-1 outline-none'
 const PIN_FACE =
-  'grid size-6 place-items-center rounded-full bg-ink text-[11px] font-semibold tabular-nums text-bg shadow-raised ring-2 ring-bg transition-[scale,background-color,color] duration-150 ease-out group-hover/pin:scale-110 group-focus-visible/pin:ring-primary group-data-[active=true]/pin:scale-[1.2] group-data-[active=true]/pin:bg-primary group-data-[active=true]/pin:text-on-primary'
+  'block size-6 rounded-full bg-ink fill-bg text-[11px] font-semibold shadow-raised ring-2 ring-bg transition-[scale,background-color,fill] duration-150 ease-out group-hover/pin:scale-110 group-focus-visible/pin:ring-primary group-data-[active=true]/pin:scale-[1.2] group-data-[active=true]/pin:bg-primary group-data-[active=true]/pin:fill-on-primary'
 
 function styleURL(theme: 'light' | 'dark'): string {
   return `https://tiles.openfreemap.org/styles/${theme === 'dark' ? 'dark' : 'positron'}`
@@ -66,16 +67,17 @@ export default function MapCanvas({ places, selected, highlighted, onSelect }: {
       const pin = document.createElement('button')
       pin.type = 'button'
       pin.className = PIN
-      pin.setAttribute('aria-label', `${index + 1}. ${place.name}`)
-      const face = document.createElement('span')
-      face.className = PIN_FACE
-      face.textContent = String(index + 1)
-      pin.append(face)
+      const marker = markerLabel(place, index)
+      pin.setAttribute('aria-label', `${marker}. ${place.name}`)
+      pin.innerHTML = `<svg viewBox="-12 -12 24 24" class="${PIN_FACE}"><text text-anchor="middle"></text></svg>`
+      const label = pin.querySelector('text')!
+      label.textContent = marker
       pin.addEventListener('click', (event) => {
         event.stopPropagation()
         select.current(index)
       })
       new Marker({ element: pin }).setLngLat([place.longitude, place.latitude]).addTo(instance)
+      centerMarker(label)
       return pin
     })
     map.current = instance

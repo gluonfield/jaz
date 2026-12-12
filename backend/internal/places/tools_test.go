@@ -51,7 +51,7 @@ func TestShowMapLocatesAddressesKeepsSourcedCoordinatesAndReportsMisses(t *testi
 	result, _, err := tools.Show(context.Background(), &mcp.CallToolRequest{}, ShowInput{
 		Title: " Coffee near King's Cross ",
 		Places: []PlaceInput{
-			{Name: "Caravan", Address: "1 Granary Square, London N1C 4AA", Category: "Café", Rating: 4.4, Reviews: 3100, URL: "https://caravanandco.com"},
+			{Name: "Caravan", Address: "1 Granary Square, London N1C 4AA", Marker: " ☕️ ", Rating: 4.4, Reviews: 3100},
 			{Name: "Origin", Latitude: &lat, Longitude: &lng},
 			{Name: "Nowhere Café", Address: "1 Imaginary Lane"},
 		},
@@ -67,7 +67,7 @@ func TestShowMapLocatesAddressesKeepsSourcedCoordinatesAndReportsMisses(t *testi
 		t.Fatalf("presented %+v", shown.events)
 	}
 	wire, _ := json.Marshal(shown.events[0].Map)
-	if string(wire) != `{"title":"Coffee near King's Cross","places":[{"name":"Caravan","latitude":51.5357,"longitude":-0.125,"address":"1 Granary Square, London N1C 4AA","category":"Café","rating":4.4,"reviews":3100,"url":"https://caravanandco.com"},{"name":"Origin","latitude":51.5313,"longitude":-0.1233}]}` {
+	if string(wire) != `{"title":"Coffee near King's Cross","places":[{"name":"Caravan","latitude":51.5357,"longitude":-0.125,"address":"1 Granary Square, London N1C 4AA","marker":"☕️","rating":4.4,"reviews":3100},{"name":"Origin","latitude":51.5313,"longitude":-0.1233}]}` {
 		t.Fatalf("map = %s", wire)
 	}
 	var text []string
@@ -89,7 +89,6 @@ func TestShowMapRejectsInputItCannotDraw(t *testing.T) {
 		"no places":          {Title: "Map"},
 		"half a coordinate":  {Title: "Map", Places: []PlaceInput{{Name: "A", Latitude: &lat}}},
 		"latitude off earth": {Title: "Map", Places: []PlaceInput{{Name: "A", Latitude: &far, Longitude: &lat}}},
-		"script url":         {Title: "Map", Places: []PlaceInput{{Name: "A", Latitude: &lat, Longitude: &lat, URL: "javascript:alert(1)"}}},
 		"nothing found":      {Title: "Map", Places: []PlaceInput{{Name: "Nowhere", Address: "1 Imaginary Lane"}}},
 	} {
 		if _, _, err := tools.Show(context.Background(), &mcp.CallToolRequest{}, input); err == nil {

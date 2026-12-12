@@ -1516,14 +1516,14 @@
           "address": {
             "type": "string"
           },
-          "category": {
-            "type": "string"
-          },
           "latitude": {
             "type": "number"
           },
           "longitude": {
             "type": "number"
+          },
+          "marker": {
+            "type": "string"
           },
           "name": {
             "type": "string"
@@ -1539,9 +1539,6 @@
           },
           "reviews": {
             "type": "integer"
-          },
-          "url": {
-            "type": "string"
           }
         },
         "required": [
