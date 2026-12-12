@@ -9,6 +9,7 @@ import { NewSessionHome } from '@/components/home/NewSessionHome'
 import { NewThreadOptions } from '@/components/home/NewThreadOptions'
 import { ThreadModeSwitch } from '@/components/home/ThreadModeSwitch'
 import { ProjectPicker } from '@/components/home/ProjectPicker'
+import { useProjectWorktree } from '@/components/home/useProjectWorktree'
 import { CloudSpendBanner } from '@/components/session/CloudSpendBanner'
 import { deleteAttachmentDraft, saveAttachmentDraft } from '@/components/session/composerAttachmentDraftStore'
 import { fileAttachment } from '@/components/session/composerAttachmentTypes'
@@ -109,9 +110,11 @@ function NewSessionPage() {
   const [canvas, setCanvas] = useState(false)
   // The backend places a project's chats in its folders; the default folder here
   // roots file mentions and, for a Cloud model on this machine, needs a grant.
-  const executionDirectory = !targetIsCloud && selectedProject
-    ? defaultFolder(selectedProject.local_folders ?? [], cloud.active ? localDeviceID : LOCAL_DEVICE_ID)?.path ?? ''
-    : ''
+  const folder = !targetIsCloud && selectedProject
+    ? defaultFolder(selectedProject.local_folders ?? [], cloud.active ? localDeviceID : LOCAL_DEVICE_ID)
+    : undefined
+  const executionDirectory = folder?.path ?? ''
+  const { worktree, control: worktreeControl } = useProjectWorktree(cloud.active ? undefined : folder, creating)
   const needsBridge = cloud.active && !targetIsCloud && controls.usesCloudModel
   const grant = needsBridge ? writableMachineGrant(localDevice.data?.config.grants ?? [], executionDirectory) : undefined
   const bridgeReady = !needsBridge || Boolean(localDeviceID && localDevice.data?.connected && localDevice.data.config.allow_exec && grant)
@@ -168,6 +171,7 @@ function NewSessionPage() {
     try {
       const input = {
         ...controls.sessionConfig(),
+        worktree,
         ...(!cloud.active && canvas ? { artifact_surface: 'canvas' as const } : {}),
         ...(spaceId ? { space_id: spaceId } : {}),
         ...(cloud.active ? {
@@ -304,6 +308,7 @@ function NewSessionPage() {
         </>
       ) : (
         <>
+          {worktreeControl}
           <span className="flex-1" />
           {sharedDevice ? (
             <label className="flex items-center gap-1.5 px-2 text-[12px] text-ink-2">

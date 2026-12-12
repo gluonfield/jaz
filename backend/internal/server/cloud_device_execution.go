@@ -22,16 +22,20 @@ type cloudDeviceExecution struct {
 }
 
 func (s *Server) createCloudDeviceThread(ctx context.Context, bridge cloudThreadCreator, workspace string, req sessions.ThreadCreateRequest, raw json.RawMessage) (json.RawMessage, int, error) {
+	var worktree bool
 	if req.Directory == "" && req.SpaceID != "" {
 		folders, err := s.Projects.Folders(ctx, workspace, req.SpaceID)
 		if err != nil {
 			return nil, 0, err
 		}
 		if len(folders) > 0 {
-			req.Directory, req.Worktree = folders[0].Path, projects.InWorktree(ctx, folders[0])
+			req.Directory, worktree = folders[0].Path, projects.InWorktree(ctx, folders[0])
 		}
 	}
-	if req.Directory != "" || req.Worktree {
+	if req.Worktree != nil {
+		worktree = *req.Worktree
+	}
+	if req.Directory != "" || worktree {
 		dir, err := pathsafe.ExistingDir(req.Directory)
 		if err != nil {
 			return nil, 0, err
@@ -55,7 +59,7 @@ func (s *Server) createCloudDeviceThread(ctx context.Context, bridge cloudThread
 		return result, status, err
 	}
 	exec = cloudDeviceExecution{Target: target, GrantID: req.DeviceGrantID, Cwd: req.Directory}
-	if req.Worktree {
+	if worktree {
 		slug := "cloud-" + id
 		exec.Cwd = filepath.Join(req.Directory, ".worktrees", slug)
 		if info, statErr := os.Stat(exec.Cwd); statErr != nil || !info.IsDir() {

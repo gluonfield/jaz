@@ -40,10 +40,10 @@ func (s *Server) handleListFilesystemDirs(w http.ResponseWriter, r *http.Request
 		parent = ""
 	}
 	var revision *gitinfo.Revision
-	isGit := pathsafe.IsGitRepo(abs)
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+	isGit := gitinfo.IsWorkingTree(ctx, abs)
 	if isGit {
-		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
-		defer cancel()
 		current := gitinfo.CurrentRevision(ctx, abs)
 		revision = &current
 	}

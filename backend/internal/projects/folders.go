@@ -163,8 +163,7 @@ func completeFolder(ctx context.Context, f *storage.ProjectLocalFolder) error {
 // InWorktree reports whether a chat runs on a worktree of folder: a Git folder
 // whose mode is not off.
 func InWorktree(ctx context.Context, folder storage.ProjectLocalFolder) bool {
-	isGit, _ := gitinfo.Origin(ctx, folder.Path)
-	return isGit && folder.WorktreeMode != WorktreeOff
+	return folder.WorktreeMode != WorktreeOff && gitinfo.IsWorkingTree(ctx, folder.Path)
 }
 
 // Folders returns the project's folders on this device that exist, its default

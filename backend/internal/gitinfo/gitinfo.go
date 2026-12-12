@@ -152,10 +152,15 @@ func mainCheckout(ctx context.Context, dir string) (root, branch string, ok bool
 	return root, branch, gitDir != common
 }
 
+func IsWorkingTree(ctx context.Context, dir string) bool {
+	inside, err := git(ctx, dir, "rev-parse", "--is-inside-work-tree")
+	return err == nil && inside == "true"
+}
+
 // Origin reports whether dir is in a Git work tree, and the URL of its origin
 // remote or else of its first remote.
 func Origin(ctx context.Context, dir string) (bool, string) {
-	if _, err := git(ctx, dir, "rev-parse", "--is-inside-work-tree"); err != nil {
+	if !IsWorkingTree(ctx, dir) {
 		return false, ""
 	}
 	remote, err := git(ctx, dir, "remote", "get-url", "origin")

@@ -13,8 +13,8 @@ import { FolderBrowserDialog } from './FolderBrowserDialog'
 // Agents cannot move into a worktree mid-chat, so lazy and always both give
 // each chat its own worktree from the start.
 const WORKTREE_MODES: { value: WorktreeMode; label: string; description: string }[] = [
-  { value: 'lazy', label: 'Worktree per chat', description: 'Each chat works on its own branch of this folder' },
-  { value: 'off', label: 'Edit in place', description: 'Chats change this folder directly' },
+  { value: 'lazy', label: 'Worktree by default', description: 'Start chats on a separate branch of this folder' },
+  { value: 'off', label: 'Edit in place by default', description: 'Start chats in this checkout' },
 ]
 
 function FolderLabel({ folder }: { folder: ProjectFolderInput }) {

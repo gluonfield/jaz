@@ -428,17 +428,16 @@ export function createFilesystemDir(parent: string, name: string): Promise<{ pat
   return post<{ path: string }>('/v1/filesystem/dirs', { parent, name })
 }
 
-export function listFilesystemDirs(path: string): Promise<{ path: string; parent: string; dirs: FilesystemDir[] }> {
-  return get<{
-    path: string
-    parent?: string
-    dirs: FilesystemDir[] | null
-  }>(`/v1/filesystem/dirs?path=${encodeURIComponent(path)}`).then((data) => ({
-    path: data.path,
-    parent: data.parent ?? '',
-    dirs: data.dirs ?? [],
-  }))
-}
+export const filesystemDirsQuery = (path: string) => queryOptions({
+  queryKey: keys.filesystemDirs(path),
+  retry: false,
+  queryFn: async ({ signal }) => {
+    const data = await get<{ path: string; parent?: string; git?: boolean; dirs: FilesystemDir[] | null }>(
+      `/v1/filesystem/dirs?path=${encodeURIComponent(path)}`, { signal },
+    )
+    return { path: data.path, parent: data.parent ?? '', git: data.git ?? false, dirs: data.dirs ?? [] }
+  },
+})
 
 export interface WorkspaceFileEntry {
   path: string

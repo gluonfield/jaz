@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -243,36 +244,101 @@ func TestCloudNativeThreadRequiresCanonicalCloudAndMatchingWorkspace(t *testing.
 }
 
 func TestCreateLocalChatRunsInItsProject(t *testing.T) {
-	store, err := jsonstore.New(t.TempDir())
+	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	repo, plain := t.TempDir(), t.TempDir()
-	if out, err := exec.Command("git", "init", "-q", repo).CombinedOutput(); err != nil {
-		t.Fatalf("git init: %v %s", err, out)
-	}
-	service := projects.New(runtimefiles.New(t.TempDir()), store, sessionevents.New())
-	project, err := service.Create(t.Context(), projects.Project{Name: "Pumps", LocalFolders: []storage.ProjectLocalFolder{{Path: plain}, {Path: repo, IsDefault: true}}})
+	store, err := sqlitestore.New(root)
 	if err != nil {
 		t.Fatal(err)
 	}
-	manager := &fakeACPManager{spawnStore: store}
-	handler := (&Server{Store: store, ACP: manager, Projects: service}).Handler()
-	create := func(body string) int {
-		res := httptest.NewRecorder()
-		handler.ServeHTTP(res, httptest.NewRequest(http.MethodPost, "/v1/sessions", strings.NewReader(body)))
-		return res.Code
+	t.Cleanup(func() { _ = store.Close() })
+	workspace := filepath.Join(root, "workspace")
+	repo, plain := filepath.Join(workspace, "repo"), filepath.Join(workspace, "plain")
+	if err := os.MkdirAll(repo, 0o755); err != nil {
+		t.Fatal(err)
 	}
-
-	code := create(`{"agent":"claude","space_id":"` + project.ID + `"}`)
-	if spawn := manager.created; code != http.StatusOK || spawn.Directory != repo || !spawn.Worktree || spawn.SpaceID != project.ID ||
-		len(spawn.Folders) != 1 || spawn.Folders[0] != (acp.Folder{Path: plain}) {
-		t.Fatalf("project chat = %d placed %+v", code, spawn)
+	if err := os.Mkdir(plain, 0o755); err != nil {
+		t.Fatal(err)
 	}
-	if code := create(`{"agent":"claude","directory":"` + plain + `"}`); code != http.StatusOK || manager.created.SpaceID != project.ID || len(manager.created.Folders) != 0 {
-		t.Fatalf("chat in a project folder = %d placed %+v", code, manager.created)
+	git := func(dir string, args ...string) string {
+		t.Helper()
+		cmd := exec.CommandContext(t.Context(), "git", append([]string{"-C", dir}, args...)...)
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
 	}
-	if code := create(`{"agent":"claude","space_id":"prj_0000000000000000"}`); code != http.StatusBadRequest {
-		t.Fatalf("chat in a missing project = %d, want 400", code)
+	git(repo, "init", "-q", "-b", "main")
+	git(repo, "-c", "user.email=fixture@example.test", "-c", "user.name=Fixture", "-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", "initial")
+	service := projects.New(runtimefiles.New(root), store, sessionevents.New())
+	folders := []storage.ProjectLocalFolder{{Path: plain}, {Path: repo, IsDefault: true}}
+	project, err := service.Create(t.Context(), projects.Project{Name: "Pumps", LocalFolders: folders})
+	if err != nil {
+		t.Fatal(err)
+	}
+	folders[1].WorktreeMode = projects.WorktreeOff
+	inPlace, err := service.Create(t.Context(), projects.Project{Name: "In place", LocalFolders: folders[1:]})
+	if err != nil {
+		t.Fatal(err)
+	}
+	manager := acp.NewManager(store, acp.Config{Root: root, Workspace: workspace, Agents: map[string]acp.AgentConfig{"fake": {}}}, nil)
+	t.Cleanup(manager.Close)
+	handler := (&Server{Store: store, ACP: manager, Projects: service, Workspace: workspace}).Handler()
+	for _, route := range []struct {
+		path   string
+		status int
+	}{{"/v1/sessions", http.StatusOK}, {"/v1/threads", http.StatusCreated}} {
+		for _, tc := range []struct {
+			name, project, choice string
+			wantWorktree          bool
+		}{
+			{"saved default", project.ID, "", true},
+			{"explicit off", project.ID, `,"worktree":false`, false},
+			{"explicit on", inPlace.ID, `,"worktree":true`, true},
+			{"saved in place", inPlace.ID, "", false},
+		} {
+			t.Run(route.path+"/"+tc.name, func(t *testing.T) {
+				body := fmt.Sprintf(`{"agent":"fake","space_id":%q%s}`, tc.project, tc.choice)
+				response := canonicalRequest(handler, http.MethodPost, route.path, body)
+				if response.Code != route.status {
+					t.Fatalf("create = %d: %s", response.Code, response.Body)
+				}
+				var created storage.Session
+				if err := json.Unmarshal(response.Body.Bytes(), &created); err != nil {
+					t.Fatal(err)
+				}
+				saved, err := store.LoadSession(created.ID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				wantCwd, wantBranch := repo, "main"
+				if tc.wantWorktree {
+					wantCwd, wantBranch = filepath.Join(workspace, ".worktrees", saved.Slug), "jaz/"+saved.Slug
+				}
+				if saved.SpaceID != tc.project || saved.RuntimeRef == nil || saved.RuntimeRef.Cwd != wantCwd || saved.RuntimeRef.ProjectPath != repo {
+					t.Fatalf("project or runtime placement = %q, %+v, want %q in %q", saved.SpaceID, saved.RuntimeRef, tc.project, wantCwd)
+				}
+				if got := git(saved.RuntimeRef.Cwd, "branch", "--show-current"); got != wantBranch {
+					t.Fatalf("branch = %q, want %q", got, wantBranch)
+				}
+				if tc.project == project.ID {
+					other := saved.RuntimeRef.AdditionalDirectories
+					if len(other) != 1 || other[0].Cwd != plain {
+						t.Fatalf("additional directories = %+v, want %q", other, plain)
+					}
+				}
+			})
+		}
+	}
+	response := canonicalRequest(handler, http.MethodPost, "/v1/sessions", fmt.Sprintf(`{"agent":"fake","directory":%q}`, plain))
+	var created storage.Session
+	if err := json.Unmarshal(response.Body.Bytes(), &created); err != nil || response.Code != http.StatusOK || created.SpaceID != project.ID {
+		t.Fatalf("chat in a project folder = %d %s (%v)", response.Code, response.Body, err)
+	}
+	response = canonicalRequest(handler, http.MethodPost, "/v1/sessions", `{"agent":"fake","space_id":"prj_0000000000000000"}`)
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("chat in a missing project = %d, want 400", response.Code)
 	}
 }
