@@ -175,8 +175,8 @@ export function useNewThreadControls(
     effortOptions,
     // The launched config IS the resolved config shown in the UI — same model,
     // provider, and clamped effort — so display and launch cannot diverge.
-    sessionConfig: (title?: string): CreateSessionInput => ({
-      ...(title ? { title } : {}),
+    sessionConfig: (openingText?: string): CreateSessionInput => ({
+      ...(!cloudTarget && !activeCloudProfile && openingText ? { title: openingText } : {}),
       runtime: 'acp',
       agent: activeCloudProfile?.agent || runtime,
       ...(activeCloudProfile ? {
