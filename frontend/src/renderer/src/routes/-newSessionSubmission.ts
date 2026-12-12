@@ -44,15 +44,17 @@ export async function submitNewSession(
   attempt?: { current: OpeningAttempt | undefined },
 ): Promise<void> {
   const at = new Date().toISOString()
+  const cloud = usesCloudThread(input)
+  const creation = cloud ? input : { ...input, title: input.title ?? (text.trim() || undefined) }
   const initial = createsWithOpeningTurn(input) ? await inlineOpening(text, options) : undefined
   let requestId: string | undefined
-  if (initial || usesCloudThread(input)) {
+  if (initial || cloud) {
     const files = options.files?.map(({ name, size, lastModified }) => [name, size, lastModified])
-    const fingerprint = JSON.stringify([input, initial ?? { ...options, text, files }])
+    const fingerprint = JSON.stringify([creation, initial ?? { ...options, text, files }])
     requestId = attempt?.current?.fingerprint === fingerprint ? attempt.current.requestId : newThreadRequestID()
     if (attempt) attempt.current = { fingerprint, requestId }
   }
-  const session = await createSession(input, requestId ? { message: initial, requestId } : undefined)
+  const session = await createSession(creation, requestId ? { message: initial, requestId } : undefined)
   if (initial) {
     if (attempt) attempt.current = undefined
     open({

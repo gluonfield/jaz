@@ -167,7 +167,7 @@ function NewSessionPage() {
     setSpendCapError(null)
     try {
       const input = {
-        ...controls.sessionConfig(text?.trim() || undefined),
+        ...controls.sessionConfig(),
         ...(!cloud.active && canvas ? { artifact_surface: 'canvas' as const } : {}),
         ...(spaceId ? { space_id: spaceId } : {}),
         ...(cloud.active ? {

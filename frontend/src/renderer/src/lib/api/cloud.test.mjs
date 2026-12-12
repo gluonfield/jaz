@@ -1029,6 +1029,25 @@ test('project files and memory use the shared Project routes', async () => {
   ])
 })
 
+test.each([
+  ['local', {}, 'Opening message'],
+  ['cloud', {}, undefined],
+  ['local', { backend: 'cloud', model_profile_id: 'openai' }, undefined],
+  ['local', { execution_mode: 'local_acp' }, undefined],
+  ['cloud', { title: 'Named thread' }, 'Named thread'],
+])('opening a %s thread derives provisional titles at submission (%j)', async (mode, input, title) => {
+  const { api } = fixture()
+  api.setApiServerMode(mode, { create_with_initial_message: true })
+  const requests = []
+  replace('fetch', async (_url, init) => {
+    requests.push(JSON.parse(init.body))
+    return Response.json({ error: 'Stop after creation' }, { status: 503 })
+  })
+  await expect(api.submitNewSession(input, ' Opening message ', {}, () => {})).rejects.toThrow('Stop after creation')
+  expect(requests).toHaveLength(1)
+  expect(requests[0].title).toBe(title)
+})
+
 test.each(['local', 'cloud'])('canonical %s history, queue and opening turn use the same endpoints', async (mode) => {
   const { api } = fixture()
   api.setApiServerMode(mode, {

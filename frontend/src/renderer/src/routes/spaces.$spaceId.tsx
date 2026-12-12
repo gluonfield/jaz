@@ -109,7 +109,7 @@ function ProjectPage() {
     try {
       await submitNewSession(
         {
-          ...controls.sessionConfig(text.trim() || undefined),
+          ...controls.sessionConfig(),
           space_id: spaceId,
         },
         text,

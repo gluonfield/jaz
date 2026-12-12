@@ -168,7 +168,7 @@ function LauncherPage() {
     if (!text) return
     void launch(async () => {
       const files = await Promise.all(shots.map((shot) => dataURLToFile(shot.dataUrl, 'screenshot.png')))
-      await submitNewSession(controls.sessionConfig(text), text, { files }, ({ sessionId }) => {
+      await submitNewSession(controls.sessionConfig(), text, { files }, ({ sessionId }) => {
         clientRuntime.openInMain?.(`/sessions/${sessionId}`)
       }, openingAttempt)
     })
