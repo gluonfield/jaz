@@ -69,6 +69,15 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 	httpapi.WriteJSON(w, http.StatusOK, projects.ViewOf(p))
 }
 
+func (h *Handler) StartFolder(w http.ResponseWriter, r *http.Request) {
+	folder, err := h.projects.StartFolder(r.Context(), r.PathValue("id"))
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	httpapi.WriteJSON(w, http.StatusOK, folder)
+}
+
 func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 	var patch projects.Patch
 	if !decode(w, r, &patch) {

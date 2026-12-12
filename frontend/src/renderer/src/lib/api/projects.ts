@@ -154,6 +154,14 @@ export const projectQuery = (id: string) =>
     staleTime: 15_000,
   })
 
+export const projectStartFolderQuery = (id: string) =>
+  queryOptions({
+    queryKey: [...keys.project(id), 'start-folder'],
+    queryFn: ({ signal }) => get<{ path: string; default_worktree?: boolean } | null>(projectPath(id, '/start-folder'), { signal }),
+    staleTime: 15_000,
+    retry: false,
+  })
+
 export const projectOverviewPath = (id: string) => projectPath(id, '/overview')
 
 export const projectOverviewQuery = (id: string) =>

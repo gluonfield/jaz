@@ -3,41 +3,43 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { useProjectWorktree } from '@/components/home/useProjectWorktree'
-import { filesystemDirsQuery } from '@/lib/api/sessions'
+import { projectStartFolderQuery } from '@/lib/api/projects'
 
-const folder = { id: 'folder', path: '/work/project', worktree_mode: 'off' }
+const project = 'project'
+const folder = { path: '/work/project' }
 
-function ComposerWorktree({ folder }) {
-  return useProjectWorktree(folder, false).control
+function ComposerWorktree({ projectId }) {
+  const { control, worktree } = useProjectWorktree(projectId, false)
+  expect(worktree).toBeUndefined()
+  return control
 }
 
-async function render(folder, git) {
+async function render(projectId, startFolder) {
   const client = new QueryClient()
-  if (folder) {
+  if (projectId) {
     const fetch = spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
-      const endpoint = new URL(url)
-      expect(endpoint.pathname).toBe('/v1/filesystem/dirs')
-      expect(endpoint.searchParams.get('path')).toBe(folder.path)
-      return Response.json({ path: folder.path, git, dirs: [] })
+      expect(new URL(url).pathname).toBe(`/v1/spaces/${project}/start-folder`)
+      return Response.json(startFolder)
     })
     try {
-      await client.fetchQuery(filesystemDirsQuery(folder.path))
+      await client.fetchQuery(projectStartFolderQuery(projectId))
     } finally {
       fetch.mockRestore()
     }
   }
-  return renderToStaticMarkup(createElement(QueryClientProvider, { client }, createElement(ComposerWorktree, { folder })))
+  return renderToStaticMarkup(createElement(QueryClientProvider, { client }, createElement(ComposerWorktree, { projectId })))
 }
 
 test('a git folder exposes the composer override even when the project defaults to editing in place', async () => {
-  const inPlace = await render(folder, true)
+  const inPlace = await render(project, { ...folder, default_worktree: false })
   expect(inPlace).toContain('type="checkbox"')
   expect(inPlace).toContain('Worktree')
   expect(inPlace).not.toContain('checked=""')
-  expect(await render({ ...folder, worktree_mode: 'lazy' }, true)).toContain('checked=""')
+  expect(await render(project, { ...folder, default_worktree: true })).toContain('checked=""')
 })
 
 test('a non-git folder and a thread without a folder have no worktree override', async () => {
-  expect(await render({ ...folder, worktree_mode: 'lazy' }, false)).toBe('')
-  expect(await render(undefined)).toBe('')
+  expect(await render(project, folder)).toBe('')
+  expect(await render(project, null)).toBe('')
+  expect(await render('')).toBe('')
 })

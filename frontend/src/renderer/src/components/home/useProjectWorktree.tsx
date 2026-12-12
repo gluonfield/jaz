@@ -1,28 +1,24 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
-import type { ProjectLocalFolder } from '@/lib/api/projects'
-import { filesystemDirsQuery } from '@/lib/api/sessions'
+import { projectStartFolderQuery } from '@/lib/api/projects'
 
-export function useProjectWorktree(folder: ProjectLocalFolder | undefined, disabled: boolean) {
-  const [choice, setChoice] = useState<{ folderId: string; checked: boolean }>()
+export function useProjectWorktree(projectId: string, disabled: boolean) {
+  const [choice, setChoice] = useState<{ projectId: string; path: string; checked: boolean }>()
+  const { data: folder } = useQuery({ ...projectStartFolderQuery(projectId), enabled: projectId !== '' })
   const path = folder?.path ?? ''
-  const source = useQuery({
-    ...filesystemDirsQuery(path),
-    enabled: path !== '',
-    staleTime: 30_000,
-  })
-  if (!folder || !source.data?.git) return { worktree: undefined, control: null }
+  if (folder?.default_worktree === undefined) return { path, worktree: undefined, control: null }
 
-  const worktree = choice?.folderId === folder.id ? choice.checked : folder.worktree_mode !== 'off'
+  const worktree = choice?.projectId === projectId && choice.path === path ? choice.checked : undefined
   return {
+    path,
     worktree,
     control: (
       <label className="flex h-8 shrink-0 items-center gap-1.5 px-2 text-[12px] text-ink-2" title="Run this thread in a separate Git worktree for its starting folder">
         <input
           type="checkbox"
-          checked={worktree}
+          checked={worktree ?? folder.default_worktree}
           disabled={disabled}
-          onChange={(event) => setChoice({ folderId: folder.id, checked: event.target.checked })}
+          onChange={(event) => setChoice({ projectId, path, checked: event.target.checked })}
         />
         Worktree
       </label>

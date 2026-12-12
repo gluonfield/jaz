@@ -4,7 +4,7 @@ import { useRef, useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
 import { Modal } from '@/components/ui/Modal'
-import { createFilesystemDir, filesystemDirsQuery } from '@/lib/api/sessions'
+import { createFilesystemDir, listFilesystemDirs } from '@/lib/api/sessions'
 import { keys } from '@/lib/query/keys'
 
 // Browses folders on the machine running the Jaz backend and picks one.
@@ -23,7 +23,11 @@ export function FolderBrowserDialog({
   const [browse, setBrowse] = useState(initialPath)
   const [pathInput, setPathInput] = useState<string | null>(null)
   const [folderName, setFolderName] = useState<string | null>(null)
-  const dirs = useQuery(filesystemDirsQuery(browse))
+  const dirs = useQuery({
+    queryKey: keys.filesystemDirs(browse),
+    queryFn: () => listFilesystemDirs(browse),
+    retry: false,
+  })
   const createFolder = useMutation({
     mutationFn: ({ parent, name }: { parent: string; name: string }) => createFilesystemDir(parent, name),
     onSuccess: ({ path }) => {

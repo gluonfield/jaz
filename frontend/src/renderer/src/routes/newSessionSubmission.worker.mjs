@@ -12,6 +12,7 @@ globalThis.onmessage = async (event) => {
   const durable = Promise.withResolvers()
   const parameters = new globalThis.URLSearchParams(event.data)
   const fastMode = parameters.get('fast')
+  const worktree = parameters.get('worktree')
   const configStarted = Promise.withResolvers()
   const configured = Promise.withResolvers()
 
@@ -47,7 +48,11 @@ globalThis.onmessage = async (event) => {
   let initialPrompt
   let error
   const pending = submitNewSession(
-    { title: 'Inspect this', ...(fastMode ? { config_options: { 'fast-mode': fastMode } } : {}) },
+    {
+      title: 'Inspect this',
+      ...(fastMode ? { config_options: { 'fast-mode': fastMode } } : {}),
+      ...(worktree === null ? {} : { space_id: 'project', worktree: worktree === 'on' }),
+    },
     ' inspect this ',
     {
       planRequested: true,

@@ -12,9 +12,9 @@ import (
 // device, its default first, unless the request chose a folder, and files a
 // Local chat started in a project's folder into that project. A Local project
 // without folders runs chats in its files. A Local project must exist.
-func PlaceInProject(ctx context.Context, service *projects.Service, workspace string, spawn *SpawnRequest) error {
+func PlaceInProject(ctx context.Context, service *projects.Service, spawn *SpawnRequest, inheritWorktree bool) error {
 	if spawn.Directory != "" {
-		if workspace != storage.LocalWorkspaceID {
+		if spawn.WorkspaceID != storage.LocalWorkspaceID {
 			return nil
 		}
 		if spawn.SpaceID != "" {
@@ -28,22 +28,27 @@ func PlaceInProject(ctx context.Context, service *projects.Service, workspace st
 	if spawn.SpaceID == "" {
 		return nil
 	}
-	return applyProjectFolders(ctx, service, workspace, spawn.SpaceID, spawn)
+	return applyProjectFolders(ctx, service, spawn.SpaceID, spawn, inheritWorktree)
 }
 
-func applyProjectFolders(ctx context.Context, service *projects.Service, workspace, id string, spawn *SpawnRequest) error {
-	folders, err := service.Folders(ctx, workspace, id)
+func applyProjectFolders(ctx context.Context, service *projects.Service, id string, spawn *SpawnRequest, inheritWorktree bool) error {
+	folders, err := service.Folders(ctx, spawn.WorkspaceID, id)
 	if err != nil {
 		return err
 	}
 	if len(folders) == 0 {
-		if workspace == storage.LocalWorkspaceID {
+		if !inheritWorktree && spawn.Worktree {
+			return errors.New("worktree requires an attached project folder")
+		}
+		if spawn.WorkspaceID == storage.LocalWorkspaceID {
 			spawn.Directory, err = service.FilesDir(id)
 		}
 		return err
 	}
 	spawn.Directory = folders[0].Path
-	spawn.Worktree = spawn.Worktree || projects.InWorktree(ctx, folders[0])
+	if inheritWorktree && !spawn.Worktree {
+		spawn.Worktree = projects.InWorktree(ctx, folders[0])
+	}
 	spawn.Folders = make([]Folder, 0, len(folders)-1)
 	for _, folder := range folders[1:] {
 		spawn.Folders = append(spawn.Folders, Folder{Path: folder.Path, Worktree: projects.InWorktree(ctx, folder)})
@@ -66,7 +71,7 @@ func (m *Manager) placeDelegatedThread(ctx context.Context, req *SpawnRequest) e
 			return err
 		}
 		if id != "" {
-			return applyProjectFolders(ctx, m.Projects, req.WorkspaceID, id, req)
+			return applyProjectFolders(ctx, m.Projects, id, req, true)
 		}
 	}
 	if owner == "" || req.Worktree {

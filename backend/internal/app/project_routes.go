@@ -30,6 +30,7 @@ func projectRoutes(service *projects.Service, inst instructions.Store, cloud *cl
 		route("GET /v1/spaces", local.List, remote.ListSpaces),
 		route("POST /v1/spaces", local.Create, remoteProjects.CreateSpace),
 		route("GET /v1/spaces/{id}", local.Get, remoteProjects.GetSpace),
+		route("GET /v1/spaces/{id}/start-folder", local.StartFolder, http.NotFound),
 		route("PATCH /v1/spaces/{id}", local.Update, remoteProjects.PatchSpace),
 		route("DELETE /v1/spaces/{id}", local.Delete, remoteProjects.DeleteSpace),
 		{Pattern: "GET /v1/spaces/{id}/files", Handler: http.HandlerFunc(local.ListFiles)},

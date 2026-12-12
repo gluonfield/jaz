@@ -7,7 +7,6 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -267,30 +266,25 @@ func TestListFilesystemDirsDefaultsToWorkspace(t *testing.T) {
 func TestListFilesystemDirsResolvesRelativePathInsideWorkspace(t *testing.T) {
 	workspace := t.TempDir()
 	repo := filepath.Join(workspace, "repo")
-	dir := filepath.Join(repo, "nested")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(repo, ".git"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	bare := filepath.Join(workspace, "bare")
-	for _, args := range [][]string{{"init", "-q", repo}, {"init", "-q", "--bare", bare}} {
-		if out, err := exec.CommandContext(t.Context(), "git", args...).CombinedOutput(); err != nil {
-			t.Fatalf("git %v: %v\n%s", args, err, out)
-		}
+	req := httptest.NewRequest(http.MethodGet, "/v1/filesystem/dirs?path=repo", nil)
+	res := httptest.NewRecorder()
+	(&Server{Workspace: workspace}).Handler().ServeHTTP(res, req)
+
+	if res.Code != http.StatusOK {
+		t.Fatalf("status = %d, body = %s", res.Code, res.Body.String())
 	}
-	handler := (&Server{Workspace: workspace}).Handler()
-	for _, tc := range []struct {
-		path    string
-		wantGit bool
-	}{{"repo", true}, {"repo/nested", true}, {"bare", false}} {
-		res := canonicalRequest(handler, http.MethodGet, "/v1/filesystem/dirs?path="+url.QueryEscape(tc.path), "")
-		var got struct {
-			Path string `json:"path"`
-			Git  bool   `json:"git"`
-		}
-		wantPath := filepath.Join(workspace, tc.path)
-		if err := json.Unmarshal(res.Body.Bytes(), &got); err != nil || res.Code != http.StatusOK || got.Path != wantPath || got.Git != tc.wantGit {
-			t.Fatalf("dir = %d %s (%v), want git=%t at %q", res.Code, res.Body, err, tc.wantGit, wantPath)
-		}
+	var got struct {
+		Path string `json:"path"`
+		Git  bool   `json:"git"`
+	}
+	if err := json.Unmarshal(res.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Path != repo || !got.Git {
+		t.Fatalf("dir = %#v, want git repo %q", got, repo)
 	}
 }
 

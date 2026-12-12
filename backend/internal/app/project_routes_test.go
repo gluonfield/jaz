@@ -5,6 +5,9 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -183,5 +186,49 @@ func TestProjectRoutesServeTheCloudContractForLocalProjects(t *testing.T) {
 	call("DELETE", "/v1/spaces/"+id, "", nil, 200)
 	if gone := call("GET", "/v1/spaces/"+id, "", nil, 404); gone["code"] != "not_found" {
 		t.Fatalf("deleted = %v", gone)
+	}
+}
+
+func TestLocalProjectStartFolderFollowsAvailableFolders(t *testing.T) {
+	root := t.TempDir()
+	store, err := sqlitestore.New(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	service := projects.New(runtimefiles.New(root), store, sessionevents.New())
+	plain, repo := t.TempDir(), t.TempDir()
+	if out, err := exec.CommandContext(t.Context(), "git", "init", "-q", repo).CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v\n%s", err, out)
+	}
+	nested := filepath.Join(repo, "nested")
+	if err := os.Mkdir(nested, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	project, err := service.Create(t.Context(), projects.Project{Name: "Pumps", LocalFolders: []storage.ProjectLocalFolder{
+		{Path: nested, WorktreeMode: projects.WorktreeOff}, {Path: plain, IsDefault: true},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := (&server.Server{Store: store, Routes: projectRoutes(service, nil, nil, nil)}).Handler()
+	startFolder := func() projects.StartFolder {
+		t.Helper()
+		res := httptest.NewRecorder()
+		handler.ServeHTTP(res, httptest.NewRequest(http.MethodGet, "/v1/spaces/"+project.ID+"/start-folder", nil))
+		var folder projects.StartFolder
+		if err := json.Unmarshal(res.Body.Bytes(), &folder); err != nil || res.Code != http.StatusOK {
+			t.Fatalf("starting folder = %d %s (%v)", res.Code, res.Body, err)
+		}
+		return folder
+	}
+	if folder := startFolder(); folder.Path != plain || folder.DefaultWorktree != nil {
+		t.Fatalf("starting folder = %+v, want plain default", folder)
+	}
+	if err := os.Remove(plain); err != nil {
+		t.Fatal(err)
+	}
+	if folder := startFolder(); folder.Path != nested || folder.DefaultWorktree == nil || *folder.DefaultWorktree {
+		t.Fatalf("starting folder = %+v, want Git fallback with worktree off", folder)
 	}
 }

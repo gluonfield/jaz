@@ -22,7 +22,7 @@ type cloudDeviceExecution struct {
 }
 
 func (s *Server) createCloudDeviceThread(ctx context.Context, bridge cloudThreadCreator, workspace string, req sessions.ThreadCreateRequest, raw json.RawMessage) (json.RawMessage, int, error) {
-	var worktree bool
+	worktree := req.Worktree != nil && *req.Worktree
 	if req.Directory == "" && req.SpaceID != "" {
 		folders, err := s.Projects.Folders(ctx, workspace, req.SpaceID)
 		if err != nil {
@@ -31,9 +31,6 @@ func (s *Server) createCloudDeviceThread(ctx context.Context, bridge cloudThread
 		if len(folders) > 0 {
 			req.Directory, worktree = folders[0].Path, projects.InWorktree(ctx, folders[0])
 		}
-	}
-	if req.Worktree != nil {
-		worktree = *req.Worktree
 	}
 	if req.Directory != "" || worktree {
 		dir, err := pathsafe.ExistingDir(req.Directory)

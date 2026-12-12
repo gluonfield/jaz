@@ -29,7 +29,7 @@ import { isLocalBackendUrl, useConnection } from '@/lib/connection'
 import { useIsMobile } from '@/lib/hooks/useIsMobile'
 import { modelSuggestionLabel } from '@/lib/models'
 import { NEW_SESSION_DRAFT_KEY, type NewThreadPrompt } from '@/lib/newSessionConfig'
-import { defaultFolder, LOCAL_DEVICE_ID } from '@/lib/projectFolders'
+import { defaultFolder } from '@/lib/projectFolders'
 import { invalidateSessionLists } from '@/lib/query/invalidate'
 import type { SendMessageOptions } from '@/lib/sendMessage'
 import { useGlobalVoice } from '@/lib/voice/VoiceProvider'
@@ -110,11 +110,10 @@ function NewSessionPage() {
   const [canvas, setCanvas] = useState(false)
   // The backend places a project's chats in its folders; the default folder here
   // roots file mentions and, for a Cloud model on this machine, needs a grant.
-  const folder = !targetIsCloud && selectedProject
-    ? defaultFolder(selectedProject.local_folders ?? [], cloud.active ? localDeviceID : LOCAL_DEVICE_ID)
-    : undefined
-  const executionDirectory = folder?.path ?? ''
-  const { worktree, control: worktreeControl } = useProjectWorktree(cloud.active ? undefined : folder, creating)
+  const { path, worktree, control: worktreeControl } = useProjectWorktree(!cloud.active && !targetIsCloud ? spaceId : '', creating)
+  const executionDirectory = cloud.active && !targetIsCloud
+    ? defaultFolder(selectedProject?.local_folders ?? [], localDeviceID)?.path ?? ''
+    : path
   const needsBridge = cloud.active && !targetIsCloud && controls.usesCloudModel
   const grant = needsBridge ? writableMachineGrant(localDevice.data?.config.grants ?? [], executionDirectory) : undefined
   const bridgeReady = !needsBridge || Boolean(localDeviceID && localDevice.data?.connected && localDevice.data.config.allow_exec && grant)

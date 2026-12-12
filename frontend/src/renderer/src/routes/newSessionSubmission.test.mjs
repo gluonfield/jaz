@@ -82,6 +82,16 @@ test('a canonical queued first prompt reconciles with its saved client message I
   expect(result.projectedAfterHistory).toEqual([[1, 'inspect this']])
 })
 
+test('an explicit worktree choice takes precedence over the Local project default', async () => {
+  for (const worktree of ['on', 'off']) {
+    const result = await submission(`?worktree=${worktree}`)
+    expect(result.requests[0]).toEqual({
+      path: '/v1/sessions',
+      body: { title: 'Inspect this', space_id: 'project', worktree: worktree === 'on' },
+    })
+  }
+})
+
 test('a rejected initial setting prevents the first prompt and navigation', async () => {
   const result = await submission('?fast=on&reject=1')
   expect(result.route).toBe('/new')

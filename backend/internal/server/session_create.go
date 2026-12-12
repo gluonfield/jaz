@@ -92,6 +92,12 @@ func (s *Server) acpSpawnRequest(ctx context.Context, req createSessionRequest, 
 		return acp.SpawnRequest{}, fmt.Errorf("select the Cloud workspace that owns the agent profile")
 	}
 	directory := strings.TrimSpace(req.Directory)
+	spaceID := strings.TrimSpace(req.SpaceID)
+	worktree := req.Worktree != nil && *req.Worktree
+	local := workspaceID == storage.LocalWorkspaceID
+	if worktree && directory == "" && (!local || spaceID == "") {
+		return acp.SpawnRequest{}, fmt.Errorf("worktree requires a directory pointing at a git repository")
+	}
 	surface := strings.TrimSpace(req.ArtifactSurface)
 	if surface != "" && surface != string(visualize.SurfaceChat) && surface != string(visualize.SurfaceCanvas) {
 		return acp.SpawnRequest{}, fmt.Errorf("unsupported artifact surface %q; use chat or canvas", surface)
@@ -101,22 +107,17 @@ func (s *Server) acpSpawnRequest(ctx context.Context, req createSessionRequest, 
 		Slug:                     req.Slug,
 		Title:                    req.Title,
 		Directory:                directory,
+		Worktree:                 worktree,
 		WorkspaceID:              workspaceID,
-		SpaceID:                  strings.TrimSpace(req.SpaceID),
+		SpaceID:                  spaceID,
 		CloudCredentialProfileID: req.CloudCredentialProfileID,
 		ArtifactSurface:          surface,
 		ModelProvider:            strings.TrimSpace(req.ModelProvider),
 		Model:                    strings.TrimSpace(req.Model),
 		ReasoningEffort:          strings.TrimSpace(req.ReasoningEffort),
 	}
-	if err := acp.PlaceInProject(ctx, s.Projects, workspaceID, &spawn); err != nil {
+	if err := acp.PlaceInProject(ctx, s.Projects, &spawn, req.Worktree == nil || !local); err != nil {
 		return acp.SpawnRequest{}, err
-	}
-	if req.Worktree != nil {
-		spawn.Worktree = *req.Worktree
-	}
-	if spawn.Worktree && spawn.Directory == "" {
-		return acp.SpawnRequest{}, fmt.Errorf("worktree requires a directory pointing at a git repository")
 	}
 	return spawn, nil
 }

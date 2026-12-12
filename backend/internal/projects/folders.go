@@ -166,6 +166,24 @@ func InWorktree(ctx context.Context, folder storage.ProjectLocalFolder) bool {
 	return folder.WorktreeMode != WorktreeOff && gitinfo.IsWorkingTree(ctx, folder.Path)
 }
 
+type StartFolder struct {
+	Path            string `json:"path"`
+	DefaultWorktree *bool  `json:"default_worktree,omitempty"`
+}
+
+func (s *Service) StartFolder(ctx context.Context, id string) (*StartFolder, error) {
+	folders, err := s.Folders(ctx, storage.LocalWorkspaceID, id)
+	if len(folders) == 0 || err != nil {
+		return nil, err
+	}
+	folder := folders[0]
+	start := &StartFolder{Path: folder.Path}
+	if gitinfo.IsWorkingTree(ctx, folder.Path) {
+		start.DefaultWorktree = new(folder.WorktreeMode != WorktreeOff)
+	}
+	return start, nil
+}
+
 // Folders returns the project's folders on this device that exist, its default
 // first. A Cloud project without any falls back to the folder it was bound to
 // before projects held folders.
