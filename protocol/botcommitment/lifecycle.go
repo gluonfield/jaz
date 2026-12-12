@@ -49,7 +49,7 @@ func editable(status string) bool {
 }
 
 func scheduledWhileWaiting(status string, checkAt *time.Time) bool {
-	return status == WaitingForUser && checkAt != nil
+	return status == WaitingForUser && checkAt != nil && !checkAt.IsZero()
 }
 
 func IsOpen(status string) bool {

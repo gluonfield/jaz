@@ -21,6 +21,7 @@ func TestPlanTaskChange(t *testing.T) {
 		{name: "missing request"},
 		{name: "schedule active task", state: task.State{Status: task.Pending}, change: task.Change{ID: 1, CheckAt: &check}, want: task.Edit},
 		{name: "deliver question", state: task.State{Status: task.InProgress}, change: task.Change{ID: 1, Status: task.WaitingForUser, Message: "Which supplier?"}, want: task.Ask},
+		{name: "clear reminder when asking", state: task.State{Status: task.InProgress}, change: task.Change{ID: 1, Status: task.WaitingForUser, Message: "Which supplier?", CheckAt: &time.Time{}}, want: task.Ask},
 		{name: "revise question", state: task.State{Status: task.WaitingForUser}, change: task.Change{ID: 1, Message: "Which supplier?"}, want: task.Ask},
 		{name: "question wait ignores watchdog schedule", state: task.State{Status: task.WaitingForUser}, change: task.Change{ID: 1, CheckAt: &check}},
 		{name: "reply for current question", state: task.State{Status: task.WaitingForUser, QuestionSeq: 7, ReplySeq: 1}, change: task.Change{ID: 1, Status: task.InProgress, AnsweredQuestion: 7}, want: task.Edit},
@@ -67,6 +68,9 @@ func TestQuestionWaitRequiresCurrentDeliveryAndFreshReply(t *testing.T) {
 	cleanWait.CheckAtMS = 0
 	if next, err := wait.Edit("", 0, nil); err != nil || next != cleanWait {
 		t.Fatalf("editing must preserve the reply and clear the old check: %+v, %v", next, err)
+	}
+	if next, err := wait.Edit("", 0, &time.Time{}); err != nil || next != cleanWait {
+		t.Fatalf("explicit clear must preserve the reply: %+v, %v", next, err)
 	}
 	resumed, err := wait.Edit(task.Pending, wait.QuestionSeq, nil)
 	if want := (task.State{Status: task.Pending, Retry: task.Retry{Progress: retry.Progress}}); err != nil || resumed != want {
