@@ -82,9 +82,10 @@ void letters() {
   vec2 from = prior*logoScale;
   from.y += .117*bend*sin(TAU*a.x+t);
   p = mix(p,from,linger);
-  p.x += direction*rush*((.055+.14*a.y)*spread*(1.-linger)-.115*bend*(.46+a.z));
+  float drift = logoScale>0. ? 1.-smoothstep(.25,.68,spread) : 1.;
+  p.x += direction*rush*((.055+.14*a.y)*spread*drift-.115*bend*(.46+a.z));
   color = mix(vec3(1.,.89,.75),mix(gold,pearl,a.z),sat(loose*1.5+ghost*.6));
-  opacity = (.48+.29*wink+.24*star)*(.92-.69*loose*(1.-linger));
+  opacity = (.48+.29*wink+.24*star)*(logoScale>0. ? .93-.61*loose*(1.-linger) : .92-.69*loose);
   opacity *= (.85+.15*wink)*(1.-.88*smoothstep(.79,.99,fly));
   diameter = .74+.52*a.z+.46*star;
 }
@@ -164,8 +165,7 @@ void main() {
   p += force*(d*.68+vec2(-d.y,d.x)*.45)*(groupId==2 ? .48 : 1.);
   opacity *= (1.+.58*force)*(1.-.55*smoothstep(.18,.4,-p.y));
   float flare = step(.971,b.z)*step(.78,a.z);
-  float scale = groupId==2 ? max(density,wordScale*level/78.) : max(density,level/920.);
-  gl_PointSize = min(max(1.,diameter*scale)*(1.+3.8*flare),52.);
+  gl_PointSize = min(max(1.,diameter*density)*(1.+3.8*flare),52.);
   gl_Position = vec4(2.*((p-vec2(0.,line))*level/size+center)-1.,0.,1.);
   energy = tint(color)*opacity*(1.+.47*impact);
   halo = groupId>=3 ? -1. : flare;

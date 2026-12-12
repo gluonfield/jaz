@@ -1,5 +1,5 @@
 import { type ReactNode, createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { OPEN_MS, between } from '@/components/launch/afterglow/motion'
+import { between, timing } from '@/components/launch/afterglow/motion'
 import { createAfterglow } from '@/components/launch/afterglow/renderer'
 import { HORIZON } from '@/components/launch/afterglow/sky'
 import { clientRuntime } from '@/lib/clientRuntime'
@@ -7,8 +7,6 @@ import { devPreview } from '@/lib/devPreview'
 import { useReducedEffectsMotion } from '@/lib/effectsMotion'
 
 const NIGHT = '#040611'
-// The line is not left before it has been drawn and the name read.
-const NAMED_MS = 1300
 
 // `?entrance` plays the boot entrance in a browser dev build; it otherwise
 // belongs to the desktop app's main window, where there is a boot to cover.
@@ -113,8 +111,8 @@ export function Horizon({ entrance = false, children }: { entrance?: boolean; ch
     const tick = (now: number) => {
       const held = holds.current > 0
       if (held && !revealing) openAt = Infinity
-      if (!held && openAt === Infinity) openAt = Math.max(now, since + (booting.current ? NAMED_MS : 0))
-      if (now >= openAt + OPEN_MS) {
+      if (!held && openAt === Infinity) openAt = Math.max(now, since + (booting.current ? timing.launch.named : 0))
+      if (now >= openAt + timing.launch.open) {
         booting.current = false
         revealing = false
         setOpening(false)
@@ -125,7 +123,7 @@ export function Horizon({ entrance = false, children }: { entrance?: boolean; ch
         since = now
         openAt = Infinity
       }
-      const out = between(now, openAt, OPEN_MS)
+      const out = between(now, openAt, timing.launch.open)
       if (out > 0 && !revealing) {
         revealing = true
         setOpening(true)

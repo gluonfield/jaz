@@ -3,7 +3,7 @@ export const HORIZON = 0.55
 export const common = `
 precision highp float;
 uniform vec2 size, pointer;
-uniform float level, density, clock, door, release, track, rush, head, direction;
+uniform float level, density, clock, door, release, track, rush, head, direction, land;
 uniform vec3 accent;
 const float PI = 3.14159265;
 const float TAU = 2. * PI;
@@ -16,7 +16,10 @@ const vec3 ice = vec3(.28,.62,1.);
 float sat(float x) { return clamp(x,0.,1.); }
 float sq(float x) { return x*x; }
 float bell(float x) { return exp(-x*x); }
-vec3 tint(vec3 c) { return c * (.86 + .14 * accent) + accent * dot(c,vec3(.045)); }
+vec3 tint(vec3 c) {
+  if (accent != vec3(0.)) return c * (.86 + .14 * accent) + accent * dot(c,vec3(.045));
+  return mix(c, mix(c.gbr, c.brg, smoothstep(1.,2.,land)), .34*min(land,1.));
+}
 
 float tide(float x, float z, float t) {
   float coast = .42 + .58*smoothstep(.03,.56,abs(x));

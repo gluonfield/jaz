@@ -33,7 +33,7 @@ function prepare(gl: WebGLRenderingContext, canvas: HTMLCanvasElement, scene: Sc
   const name = scene.kind === 'launch' ? 'jaz' : scene.kind === 'bot' ? null : scene.name
   const title = name ? lettering(name) : null
   const logo = scene.kind === 'connect' ? lettering('jaz') : null
-  const accent = rgb('tone' in scene ? scene.tone : '#c8bcff')
+  const accent = scene.kind === 'bot' ? rgb(scene.tone) : null
 
   function program(vertex: string, fragment: string, attributes: string[]) {
     const id = gl.createProgram()!
@@ -53,7 +53,7 @@ function prepare(gl: WebGLRenderingContext, canvas: HTMLCanvasElement, scene: Sc
     const at = (key: string) => gl.getUniformLocation(id, key)
     gl.uniform1i(at('frame'), 0)
     gl.uniform1i(at('grain'), 1)
-    gl.uniform3fv(at('accent'), accent)
+    if (accent) gl.uniform3fv(at('accent'), accent)
     const locations = new Map<string, WebGLUniformLocation>()
     const count = gl.getProgramParameter(id, gl.ACTIVE_UNIFORMS)
     for (let i = 0; i < count; i++) {
@@ -123,12 +123,13 @@ function prepare(gl: WebGLRenderingContext, canvas: HTMLCanvasElement, scene: Sc
     const w = canvas.clientWidth
     const h = canvas.clientHeight
     if (!w || !h) return
-    density = Math.min(window.devicePixelRatio, 1.85, 1800 / Math.max(w, h))
-    width = Math.round(w * density)
-    height = Math.round(h * density)
+    const ratio = Math.min(window.devicePixelRatio, 1.85, 1800 / Math.max(w, h))
+    width = Math.round(w * ratio)
+    height = Math.round(h * ratio)
     canvas.width = width
     canvas.height = height
     level = Math.min(width / 1.18, height)
+    density = Math.max(ratio, level / 480)
     gl.viewport(0, 0, width, height)
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null)
   }
@@ -162,6 +163,7 @@ function prepare(gl: WebGLRenderingContext, canvas: HTMLCanvasElement, scene: Sc
     gl.uniform1i(field.group, group)
     gl.drawArrays(primitive, 0, count)
   }
+  const start = performance.now() / 1000
   let last = 0
   return (ms: number, opening: number) => {
     const { sweep, ...state } = motion(scene, ms, opening)
@@ -169,14 +171,20 @@ function prepare(gl: WebGLRenderingContext, canvas: HTMLCanvasElement, scene: Sc
     last = ms
     x += (targetX - x) * relax
     y += (targetY - y) * relax
-    const brand = Math.min(0.17, 132 * density / level)
+    const brand = 0.21
     const wordScale = title ? Math.min(
       scene.kind === 'launch' ? brand : 0.14,
       0.82 * width / (level * title.width),
       0.22 / title.height,
     ) : 0
     const pull = Math.exp(-Math.max(0, performance.now() - lastMove - 100) / 280)
-    const values = { ...state, head: sweep * width / level, level, density, wordScale, logoScale: logo ? brand : 0, pull }
+    const values = {
+      ...state,
+      clock: start + ms / 1000,
+      head: sweep * width / level,
+      level, density, wordScale, pull,
+      logoScale: logo ? brand : 0,
+    }
     function use(pass: typeof field) {
       pass.use(values)
       gl.uniform2f(pass.size, width, height)
@@ -213,5 +221,6 @@ function prepare(gl: WebGLRenderingContext, canvas: HTMLCanvasElement, scene: Sc
     use(mask)
     bind(corners, 0, 2)
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+    return state.door
   }
 }

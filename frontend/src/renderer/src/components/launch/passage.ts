@@ -1,10 +1,10 @@
-import { OPEN_MS, SHUT_MS, between, type Scene } from '@/components/launch/afterglow/motion'
+import { between, timing, type Scene } from '@/components/launch/afterglow/motion'
 import { createAfterglow } from '@/components/launch/afterglow/renderer'
 import { HORIZON } from '@/components/launch/afterglow/sky'
 import { getAppearance } from '@/lib/appearance'
 
-const NAMED_MS = 1380
 const SETTLE_MS = 120
+const CANCEL_MS = 240
 
 export interface Passage {
   // Only change the app behind the canvas after it covers the old workspace.
@@ -38,13 +38,18 @@ export function crossLine(scene: Destination): Passage | undefined {
     return
   }
   const bot = scene.kind === 'bot' ? mountBot(stage, scene.mount) : null
+  const { shut, named, open } = timing[scene.kind]
+  // Scrub the workspace zoom with the aperture. On cancellation it plays back to full size.
+  const depth = bot ? null : document.getElementById('root')?.animate({ scale: [0.94, 1] }, CANCEL_MS)
+  depth?.pause()
   const since = performance.now()
   let opens = Infinity
   let frame = 0
   const tick = () => {
     const now = performance.now()
     const t = now - since
-    light.draw(t, between(now, opens, OPEN_MS))
+    const door = light.draw(t, between(now, opens, open))
+    if (depth?.playState === 'paused') depth.currentTime = door * CANCEL_MS
     bot?.draw(t, between(now, opens, 100))
     frame = requestAnimationFrame(tick)
   }
@@ -53,6 +58,7 @@ export function crossLine(scene: Destination): Passage | undefined {
     cancelAnimationFrame(frame)
     frame = 0
     canvas.removeEventListener('webglcontextlost', end)
+    depth?.cancel()
     stage.remove()
     light.dispose()
     bot?.unmount()
@@ -60,15 +66,20 @@ export function crossLine(scene: Destination): Passage | undefined {
   canvas.addEventListener('webglcontextlost', end, { once: true })
   tick()
   return {
-    shut: wait(scene.kind === 'connect' ? 0 : SHUT_MS),
+    shut: wait(shut),
     // Timers finish the passage even in a hidden window where frames are paused.
     arrive: async () => {
-      const minimum = scene.kind === 'connect' ? 1000 : NAMED_MS
-      opens = Math.max(since + minimum, performance.now() + SETTLE_MS)
-      await wait(opens + OPEN_MS - performance.now())
+      if (!frame) return
+      opens = Math.max(since + named, performance.now() + SETTLE_MS)
+      await wait(opens + open - performance.now())
       end()
     },
-    cancel: () => void stage.animate({ opacity: 0 }, 240).finished.then(end, end),
+    cancel: () => {
+      if (!frame) return
+      depth?.play()
+      stage.animate({ opacity: 0 }, { duration: CANCEL_MS, fill: 'forwards' })
+      void wait(CANCEL_MS).then(end)
+    },
   }
 }
 
