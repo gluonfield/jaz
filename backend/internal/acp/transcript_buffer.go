@@ -38,14 +38,6 @@ type acpTranscriptBuffer struct {
 	currentRunID   string
 }
 
-func (m *Manager) queueACPMessage(job *jobState, content string) {
-	m.queueACPMessageWithID(job, content, "")
-}
-
-func (m *Manager) queueACPMessageWithID(job *jobState, content, upstreamMessageID string) {
-	m.queueACPAssistantText(job, content, upstreamMessageID, "")
-}
-
 func (m *Manager) queueACPAssistantText(job *jobState, content, upstreamMessageID string, phase protocol.AssistantPhase) {
 	m.queueACPTranscript(job, acpTranscriptRun{eventType: protocol.TypeACPMessage, chunks: []string{content}, upstreamMessageID: upstreamMessageID, phase: phase})
 }

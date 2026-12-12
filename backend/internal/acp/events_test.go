@@ -238,9 +238,9 @@ func TestTranscriptChunksFlushBeforeStatus(t *testing.T) {
 			Assistant:  "Hel",
 		},
 	}
-	manager.queueACPMessageWithID(job, "Hel", "message-1")
+	manager.queueACPAssistantText(job, "Hel", "message-1", "")
 	job.Assistant = "Hello"
-	manager.queueACPMessageWithID(job, "lo", "message-1")
+	manager.queueACPAssistantText(job, "lo", "message-1", "")
 	job.State = StateIdle
 	manager.publishACPStatus(job.eventView())
 
@@ -292,8 +292,8 @@ func TestTranscriptChunksFlushOnTimerWhileRunning(t *testing.T) {
 		},
 	}
 	manager.jobsByID[session.ID] = job
-	manager.queueACPMessageWithID(job, "live ", "message-1")
-	manager.queueACPMessageWithID(job, "text", "message-1")
+	manager.queueACPAssistantText(job, "live ", "message-1", "")
+	manager.queueACPAssistantText(job, "text", "message-1", "")
 
 	event := receiveLiveEvent(t, live)
 	if event.Type != "acp_message" || event.Content != "live text" || event.ACP.State != StateRunning {
@@ -334,9 +334,9 @@ func TestACPTranscriptTextRunSurvivesToolBarrier(t *testing.T) {
 	manager := &Manager{store: store, Events: sessionevents.New()}
 	job := &jobState{Job: Job{ID: session.ID, Slug: session.Slug, ACPAgent: AgentCodex, ACPSession: "acp-session", State: StateRunning}}
 
-	manager.queueACPMessageWithID(job, "message chunks, t", "message-1")
+	manager.queueACPAssistantText(job, "message chunks, t", "message-1", "")
 	manager.publishACPTool(job.eventView(), sessionevents.ACPToolCall{ID: "tool-1", Title: "Read file", Status: "completed"})
-	manager.queueACPMessageWithID(job, "ool calls", "message-1")
+	manager.queueACPAssistantText(job, "ool calls", "message-1", "")
 	manager.withACPTranscriptBarrier(job.eventView(), nil)
 
 	events, err := store.LoadSessionEvents(session.ID)
@@ -377,8 +377,8 @@ func TestACPTranscriptChunksWithoutMessageIDShareTurnRun(t *testing.T) {
 	job.startTurn(CompletionInline, false, false)
 	manager.jobsByID[session.ID] = job
 
-	manager.queueACPMessage(job, "message chunks, ")
-	manager.queueACPMessage(job, "stay together")
+	manager.queueACPAssistantText(job, "message chunks, ", "", "")
+	manager.queueACPAssistantText(job, "stay together", "", "")
 	manager.withACPTranscriptBarrier(job.eventView(), nil)
 
 	events, err := store.LoadSessionEvents(session.ID)
@@ -479,9 +479,9 @@ func TestACPTranscriptChunksWithoutMessageIDDoNotCrossToolBarrier(t *testing.T) 
 	job.startTurn(CompletionInline, false, false)
 	manager.jobsByID[session.ID] = job
 
-	manager.queueACPMessage(job, "message chunks, t")
+	manager.queueACPAssistantText(job, "message chunks, t", "", "")
 	manager.publishACPTool(job.eventView(), sessionevents.ACPToolCall{ID: "tool-1", Title: "Read file", Status: "completed"})
-	manager.queueACPMessage(job, "ool calls")
+	manager.queueACPAssistantText(job, "ool calls", "", "")
 	manager.withACPTranscriptBarrier(job.eventView(), nil)
 
 	events, err := store.LoadSessionEvents(session.ID)
@@ -518,11 +518,11 @@ func TestACPTranscriptChunksWithoutMessageIDCrossSessionState(t *testing.T) {
 	job.agentSession.Notices = []string{"signed in"}
 	manager.jobsByID[session.ID] = job
 
-	manager.queueACPMessage(job, "Hi")
+	manager.queueACPAssistantText(job, "Hi", "", "")
 	manager.publishAgentSession(job)
-	manager.queueACPMessage(job, " there")
+	manager.queueACPAssistantText(job, " there", "", "")
 	manager.publishBackgroundTask(job, sessionevents.AgentTask{ID: "task"})
-	manager.queueACPMessage(job, ". What do you need?")
+	manager.queueACPAssistantText(job, ". What do you need?", "", "")
 	manager.withACPTranscriptBarrier(job.eventView(), nil)
 
 	events, err := store.LoadSessionEvents(session.ID)
@@ -549,7 +549,7 @@ func TestACPTranscriptPostTurnChunksWithoutMessageIDShareRun(t *testing.T) {
 	manager.jobsByID[session.ID] = job
 
 	job.startTurn(CompletionInline, false, false)
-	manager.queueACPMessage(job, "Working on it.")
+	manager.queueACPAssistantText(job, "Working on it.", "", "")
 	job.State = StateIdle
 	manager.publishACPStatus(job.eventView())
 	job.turn = nil
@@ -557,16 +557,16 @@ func TestACPTranscriptPostTurnChunksWithoutMessageIDShareRun(t *testing.T) {
 	manager.queueACPThought(job, "Check ")
 	manager.flushACPTranscriptBuffer(manager.transcriptBuffers.get(session.ID, false))
 	manager.queueACPThought(job, "result")
-	manager.queueACPMessage(job, "| Type | Name |\n")
+	manager.queueACPAssistantText(job, "| Type | Name |\n", "", "")
 	manager.flushACPTranscriptBuffer(manager.transcriptBuffers.get(session.ID, false))
 	manager.publishAgentSession(job)
-	manager.queueACPMessage(job, "|---|---|\n")
+	manager.queueACPAssistantText(job, "|---|---|\n", "", "")
 	manager.flushACPTranscriptBuffer(manager.transcriptBuffers.get(session.ID, false))
-	manager.queueACPMessage(job, "| NS | staging |")
+	manager.queueACPAssistantText(job, "| NS | staging |", "", "")
 	manager.publishACPTool(job.eventView(), sessionevents.ACPToolCall{ID: "tool-1", Title: "Deploy", Status: "completed"})
-	manager.queueACPMessage(job, "Done ")
+	manager.queueACPAssistantText(job, "Done ", "", "")
 	manager.flushACPTranscriptBuffer(manager.transcriptBuffers.get(session.ID, false))
-	manager.queueACPMessage(job, "deploying.")
+	manager.queueACPAssistantText(job, "deploying.", "", "")
 	manager.withACPTranscriptBarrier(job.eventView(), nil)
 
 	stored, err := store.LoadSessionEvents(session.ID)
