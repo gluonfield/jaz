@@ -532,6 +532,7 @@ test('Cloud mode routes session listing, creation, messages, and turns to /v1/th
       })
     }
     if (parsed.pathname === '/v1/threads/thr_2/turns' && init?.method === 'POST') {
+      expect(JSON.parse(init.body)).toMatchObject({ text: 'Follow up', client_request_id: 'retry', mode: 'steer' })
       return Response.json({
         turn: { id: 'trn_1', thread_id: 'thr_2', status: 'queued' },
         replayed: false,
@@ -734,8 +735,8 @@ test('Desktop unified single-origin mode: all session, turn, pin, and sidebar ca
   expect(cloudCreated.id).toBe('thr_cloud_1')
   expect(cloudCreated.backend).toBe('cloud')
 
-  await api.appendSessionPrompt('loc_1', 'hello local', {}, 'initial')
-  await api.appendSessionPrompt('thr_cloud_1', 'hello cloud', {}, 'initial', undefined, {
+  await api.appendSessionPrompt('loc_1', 'hello local', {})
+  await api.appendSessionPrompt('thr_cloud_1', 'hello cloud', {}, {
     isCloud: true,
     runId: 'run_cloud_1',
     modelProfileId: 'vertex-prod',
@@ -968,7 +969,7 @@ test('listCloudModelProfiles preserves reasoning efforts and Cloud thread/projec
     op: 'append', message: { text: '', contexts: [comment], attachment_ids: ['file-1'] },
   }, { isCloud: true })
   expect(calls.find((call) => call.path.endsWith('/turns')).body).toMatchObject({
-    text: '', contexts: [comment], attachment_ids: ['file-1'],
+    mode: 'queue', text: '', contexts: [comment], attachment_ids: ['file-1'],
   })
   await api.deleteSession('thr_1')
 

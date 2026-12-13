@@ -44,7 +44,7 @@ export function useQueueMutations(session?: Session) {
   const append: QueueAppender = {
     async prompt(text, options = {}) {
       try {
-        await appendSessionPrompt(id, text, options, 'queued', mutateAsync, cloud)
+        await appendSessionPrompt(id, text, options, { ...cloud, enqueue: mutateAsync })
       } catch (error) {
         report(error)
         throw error

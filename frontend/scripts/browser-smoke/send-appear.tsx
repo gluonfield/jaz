@@ -72,24 +72,33 @@ export async function exerciseSendAppear() {
       const history = () => client.getQueryData<SessionMessages>(keys.sessionMessages(id))
       const saved = (text: string) => history()?.messages.filter(m => m.content === text && m.from_user && m.client_message_id).length === 1
       const first = 'First message, block until cancelled'
+      const later = 'Only after this turn'
       const next = 'Follow up while busy'
       mount(id)
       await type(first)
       send().click()
       await until('Missing opening message', () => visible(first) && saved(first) && history()?.session.status === 'running')
-      await type(next)
+      await type(id === thread ? later : next)
       const box = send().getBoundingClientRect()
       await window.smoke.pointer('mouseMove', box.x + box.width / 2, box.y + box.height / 2)
       if (id === thread) {
         await until('Regular thread lost Queue', menu)
         await window.smoke.pointer('mouseMove', 2, 2)
         submitShortcut()
-        await until('Regular thread failed to queue', () => Boolean(element.querySelector('[aria-label="Delete queued prompt"]')) && visible(next))
+        await until('Regular thread failed to queue', () => Boolean(element.querySelector('[aria-label="Delete queued prompt"]')) && visible(later))
+        if (saved(later)) throw new Error('Queue submitted a prompt during the active turn')
+        await type(next)
+        send().click()
       } else {
         await new Promise(requestAnimationFrame)
         if (menu()) throw new Error('Busy bot offered Queue')
         submitShortcut()
-        await until('Missing busy bot send', () => visible(next) && saved(next) && !outbox(id).length)
+      }
+      await until('Send failed to steer the active turn', () => visible(next) && saved(next) && visible('hello from native steer'))
+      if (id === thread) {
+        await until('Queued message failed to drain', () => saved(later) && !element.querySelector('[aria-label="Delete queued prompt"]'))
+        const order = history()!.messages.map(message => message.content)
+        if (order.indexOf(next) >= order.indexOf(later)) throw new Error('Send ran behind a queued prompt')
       }
       await until('Send has not settled', () => !client.isFetching() && !outbox(id).length)
       flushSync(() => root.render(null))

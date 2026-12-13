@@ -580,7 +580,7 @@ export function compactSession(id: string): Promise<{ ok: boolean; acp_state?: s
 }
 
 export type QueueMutation =
-  | { op: 'append'; message: QueuedMessageInput; clientRequestId?: string; modelProfileId?: string }
+  | { op: 'append'; message: QueuedMessageInput; clientRequestId?: string }
   | ThreadQueueMutation
 
 export function queuedMessages(queue: Queue['queue']): QueuedMessage[] {
@@ -605,8 +605,8 @@ export async function mutateSessionQueue(id: string, mutation: QueueMutation) {
   } else {
     await submitThreadTurn(id, {
       ...mutation.message,
+      mode: 'queue',
       client_request_id: mutation.clientRequestId ?? newThreadRequestID(),
-      model_profile_id: mutation.modelProfileId,
     })
   }
 }
