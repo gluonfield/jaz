@@ -127,8 +127,7 @@ await deliver({ ...newOutboxSend('cloud turn', {}, loaded().at(-1).seq), id: six
 steps.cloudTurns = turns.filter((id) => id === sixth.id).length
 steps.cloudSaved = saved.filter((message) => message.content === 'cloud turn').length
 
-// Cloud, sent while the bot works: accepted and queued, so freshly loaded
-// history has no row for it until the running turn ends.
+// A regular Cloud thread keeps a queued send visible until its turn starts.
 queueTurns = true
 const seventh = send('while you work', 'run')
 await seventh.settled

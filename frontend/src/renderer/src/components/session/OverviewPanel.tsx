@@ -40,6 +40,8 @@ import { CloudGitSection } from './CloudGitSection'
 import { useRepoActions } from './useRepoActions'
 import { RepoStatus } from './RepoStatus'
 
+type QueueAction = (action: QueuedAction, label: string) => () => void
+
 export function OverviewPanel({
   session,
   progress,
@@ -57,12 +59,15 @@ export function OverviewPanel({
   spawnedThreads: SpawnedThreadView[]
   working: boolean
   onSend: SendMessageHandler
-  onQueuePrompt: SendMessageHandler
-  onQueueAction: (action: QueuedAction, label: string) => Promise<void>
+  onQueuePrompt?: SendMessageHandler
+  onQueueAction?: (action: QueuedAction, label: string) => Promise<void>
   onOpenDiff?: (repo: string) => void
 }) {
   const isCloudSession = session.backend === 'cloud' || isCloudApiSession()
   const repo = useRepoActions(session)
+  const queueAction: QueueAction | undefined = onQueueAction && ((action, label) => () => {
+    void onQueueAction(action, label).catch(() => undefined)
+  })
   const showGit = !isCloudSession && Boolean(repo.cwd && (repo.info?.git || repo.info?.worktree_missing || repo.error))
   return (
     <SidePanelShell scroll className="gap-6 px-4 py-4">
@@ -71,7 +76,7 @@ export function OverviewPanel({
       {isCloudSession ? (
         <CloudGitSection session={session} onOpenDiff={onOpenDiff} />
       ) : showGit ? (
-        <GitSection repo={repo} onQueueAction={onQueueAction} />
+        <GitSection repo={repo} queueAction={queueAction} />
       ) : null}
       <ManageSection
         session={session}
@@ -79,7 +84,7 @@ export function OverviewPanel({
         working={working}
         onSend={onSend}
         onQueuePrompt={onQueuePrompt}
-        onQueueAction={onQueueAction}
+        queueAction={queueAction}
       />
     </SidePanelShell>
   )
@@ -228,14 +233,14 @@ function ManageSection({
   working,
   onSend,
   onQueuePrompt,
-  onQueueAction,
+  queueAction,
 }: {
   session: Session
   repo: ReturnType<typeof useRepoActions>
   working: boolean
   onSend: SendMessageHandler
-  onQueuePrompt: SendMessageHandler
-  onQueueAction: (action: QueuedAction, label: string) => Promise<void>
+  onQueuePrompt?: SendMessageHandler
+  queueAction?: QueueAction
 }) {
   const queryClient = useQueryClient()
   const toast = useToast()
@@ -266,10 +271,7 @@ function ManageSection({
       queryClient.invalidateQueries({ queryKey: keys.archivedSessions })
     },
   })
-  const queueAction = (action: QueuedAction, label: string) => {
-    void onQueueAction(action, label).catch(() => undefined)
-  }
-  const sendCodeReview = async (queued = false) => {
+  const sendCodeReview = async (send: SendMessageHandler) => {
     let catalog = skills.data ?? []
     let skill = catalog.find((candidate) => candidate.name === CODE_REVIEW_SKILL)
     if (!skill) {
@@ -281,11 +283,7 @@ function ManageSection({
       return
     }
     try {
-      if (queued) {
-        await onQueuePrompt(codeReviewPrompt(skill))
-      } else {
-        await onSend(codeReviewPrompt(skill))
-      }
+      await send(codeReviewPrompt(skill))
     } catch {
       return
     }
@@ -302,8 +300,8 @@ function ManageSection({
           spin={skills.isFetching}
           disabled={repo.busy !== null || skills.isFetching}
           hint="Review this session's code changes"
-          onClick={() => void sendCodeReview()}
-          onQueue={() => void sendCodeReview(true)}
+          onClick={() => void sendCodeReview(onSend)}
+          onQueue={onQueuePrompt && (() => void sendCodeReview(onQueuePrompt))}
           queueDisabled={skills.isFetching}
           queueHint="Queue Code Review"
         >
@@ -317,7 +315,7 @@ function ManageSection({
           disabled={working || compact.isPending}
           hint="Compact this thread's context"
           onClick={() => compact.mutate()}
-          onQueue={() => queueAction('compact', 'Compact')}
+          onQueue={queueAction?.('compact', 'Compact')}
           queueDisabled={compact.isPending}
           queueHint="Queue Compact"
         >
@@ -330,12 +328,10 @@ function ManageSection({
         disabled={archive.isPending}
         hint={session.archived ? 'Restores this thread and its children' : 'Archives this thread and its children'}
         onClick={() => archive.mutate(!session.archived)}
-        onQueue={() =>
-          queueAction(
-            session.archived ? 'unarchive' : 'archive',
-            session.archived ? 'Unarchive thread' : 'Archive thread',
-          )
-        }
+        onQueue={queueAction?.(
+          session.archived ? 'unarchive' : 'archive',
+          session.archived ? 'Unarchive thread' : 'Archive thread',
+        )}
         queueDisabled={archive.isPending}
         queueHint={session.archived ? 'Queue Unarchive thread' : 'Queue Archive thread'}
       >
@@ -370,19 +366,16 @@ function codeReviewPrompt(skill: SkillInfo): string {
 
 function GitSection({
   repo,
-  onQueueAction,
+  queueAction,
 }: {
   repo: ReturnType<typeof useRepoActions>
-  onQueueAction: (action: QueuedAction, label: string) => Promise<void>
+  queueAction?: QueueAction
 }) {
   const { info, busy, web, branch, branchPath } = repo
   const branchLabel = branch || 'detached'
   const [copied, setCopied] = useState(false)
   const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const reduceMotion = useReducedMotion()
-  const queueAction = (action: QueuedAction, label: string) => {
-    void onQueueAction(action, label).catch(() => undefined)
-  }
 
   useEffect(() => {
     setCopied(false)
@@ -419,7 +412,7 @@ function GitSection({
           disabled={busy !== null || !info.worktree_restorable}
           hint={info.worktree_restorable ? 'Restores the saved session branch' : 'Saved branch is unavailable'}
           onClick={() => void repo.restore()}
-          onQueue={() => queueAction('repo/restore-worktree', 'Restore worktree')}
+          onQueue={queueAction?.('repo/restore-worktree', 'Restore worktree')}
           queueDisabled={busy !== null || !info.worktree_restorable}
           queueHint="Queue Restore worktree"
         >
@@ -482,7 +475,7 @@ function GitSection({
             disabled={busy !== null}
             hint="Commits everything, message from the session title"
             onClick={() => void repo.commit()}
-            onQueue={() => queueAction('repo/commit', 'Commit changes')}
+            onQueue={queueAction?.('repo/commit', 'Commit changes')}
             queueDisabled={busy !== null}
             queueHint="Queue Commit changes"
           >
@@ -496,7 +489,7 @@ function GitSection({
             spin={busy === 'push'}
             disabled={busy !== null}
             onClick={() => void repo.push()}
-            onQueue={() => queueAction('repo/push', 'Push branch')}
+            onQueue={queueAction?.('repo/push', 'Push branch')}
             queueDisabled={busy !== null}
             queueHint="Queue Push branch"
           >
@@ -510,7 +503,7 @@ function GitSection({
             disabled={busy !== null}
             hint={`Commits this session's work, then merges the latest ${info.main_branch} into this worktree`}
             onClick={() => void repo.update()}
-            onQueue={() => queueAction('repo/merge-from-main', `Update from ${info.main_branch}`)}
+            onQueue={queueAction?.('repo/merge-from-main', `Update from ${info.main_branch}`)}
             queueDisabled={busy !== null}
             queueHint={`Queue Update from ${info.main_branch}`}
           >
@@ -524,7 +517,7 @@ function GitSection({
             disabled={busy !== null}
             hint={`Commits this branch's changes and merges into local ${info.main_branch}. Does not push or release.`}
             onClick={() => void repo.merge()}
-            onQueue={() => queueAction('repo/merge', `Merge into ${info.main_branch}`)}
+            onQueue={queueAction?.('repo/merge', `Merge into ${info.main_branch}`)}
             queueDisabled={busy !== null}
             queueHint={`Queue Merge into ${info.main_branch}`}
           >

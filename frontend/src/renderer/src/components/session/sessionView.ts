@@ -342,6 +342,7 @@ export function deriveSessionView(
   const agentSession = serverEvents.findLast((event) => event.session_id === session.id && (event.agent_session || event.type === 'agent_switch'))?.agent_session
   return {
     agentSession,
+    running: session.status === 'running' || (session.runtime === 'acp' && isACPStateRunning(acpState)),
     // The latest own envelope states the predicted next prompt; a turn start clears it.
     suggestedPrompt: serverEvents.findLast((event) => event.acp?.id === session.id)?.acp?.suggested_prompt,
     transcriptEvents: settledTranscriptEvents,

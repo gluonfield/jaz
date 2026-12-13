@@ -36,6 +36,7 @@ import { exerciseBotWelcome } from './bot-welcome'
 import { exerciseBotChat } from './bot-chat'
 import { exerciseBotPanel } from './bot-panel'
 import { exerciseLoops } from './loops'
+import { exerciseSendAppear } from './send-appear'
 import { exerciseBotsLive } from './bots-live'
 import { exerciseBotFaces } from './bot-faces'
 import { exerciseConnectCard } from './connect-card'
@@ -167,6 +168,11 @@ function Fixture() {
         progress('Google passkey handoff')
         await exerciseGooglePasskeys(browser)
         window.smoke.result({ ok: true, checks: ['Google passkey handoff follows the desktop platform and restarts only after a click'] })
+        return
+      }
+      if (suite === 'send-appear') {
+        await exerciseSendAppear()
+        window.smoke.result({ ok: true, checks: ['regular thread and busy bot delivery, queue controls and persisted messages'] })
         return
       }
       if (suite === 'bot-chat') {

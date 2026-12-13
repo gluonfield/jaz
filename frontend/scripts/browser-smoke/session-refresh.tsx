@@ -6,9 +6,14 @@ import type { Session, SessionMessages } from '@/lib/api/types'
 import { useSessionEvents } from '@/lib/hooks/useSessionEvents'
 import { useSessionHistory } from '@/lib/hooks/useSessionHistory'
 import { useSessionQueue } from '@/lib/hooks/useSessionQueue'
+import { apiServerCapabilities, apiServerMode, setApiServerMode } from '@/lib/api/client'
+import type { Queue } from '@/lib/api/canonicalThreadTypes'
 import { keys } from '@/lib/query/keys'
 
 export async function exerciseSessionRefresh(): Promise<void> {
+  const mode = apiServerMode()
+  const capabilities = apiServerCapabilities()
+  setApiServerMode('local', { queue_mutations: true })
   const originalFetch = window.fetch
   const originalEventSource = window.EventSource
   const id = 'session-refresh'
@@ -16,6 +21,7 @@ export async function exerciseSessionRefresh(): Promise<void> {
     id, slug: id, title: 'Working', runtime: 'acp', status: 'running',
     created_at: '2026-10-29T12:00:00Z', updated_at: '2026-10-29T12:00:00Z', last_attention_at: '2026-10-29T12:00:00Z',
   }
+  const pending: Queue = { queue: [], pending_steers: [], allowed_actions: ['delete', 'edit', 'reorder'], revision: 'start' }
   let messages: SessionMessages['messages'] = []
   const page = (): SessionMessages => ({ session: structuredClone(session), messages, events: [], history_revision: 1, latest_event_seq: 1, has_earlier: false })
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
@@ -36,17 +42,18 @@ export async function exerciseSessionRefresh(): Promise<void> {
   window.fetch = async (input, init) => {
     const url = new URL(String(input), location.href)
     if (url.pathname === '/v1/auth/check') return Response.json({})
-    if (!url.pathname.startsWith(`/v1/sessions/${id}`)) return originalFetch(input, init)
-    if (url.pathname.endsWith('/queue')) {
-      const mutation = JSON.parse(String(init?.body))
-      session = {
-        ...session,
-        updated_at: new Date().toISOString(),
-        queued_messages: mutation.op === 'delete' ? [] : [{ ...mutation.message, id: 'acknowledged' }],
-      }
-      queueMicrotask(() => emit('assistant'))
-      return Response.json(structuredClone(session))
+    if (url.pathname === `/v1/threads/${id}/turns`) {
+      const message = JSON.parse(String(init?.body))
+      const turn = { id: 'acknowledged', thread_id: id, actor_user_id: 'user', client_request_id: message.client_request_id, status: 'queued', created_at: new Date().toISOString(), turn_epoch: 0 }
+      pending.queue = [{ ...turn, message }]
+      queueMicrotask(() => emit('queue_updated'))
+      return Response.json({ turn, queued: true, replayed: false }, { status: 202 })
     }
+    if (url.pathname === `/v1/threads/${id}/queue`) {
+      if (init?.method === 'POST' && JSON.parse(String(init.body)).op === 'delete') pending.queue = []
+      return Response.json(pending)
+    }
+    if (!url.pathname.startsWith(`/v1/sessions/${id}`)) return originalFetch(input, init)
     const value = url.pathname.endsWith('/messages') ? page() : structuredClone(session)
     if (!hold) return Response.json(value)
     hold = false
@@ -60,11 +67,11 @@ export async function exerciseSessionRefresh(): Promise<void> {
       throw new Error(message)
     })
     useSessionEvents(id, history.data)
-    queue = useSessionQueue({ sessionId: id, session: history.data?.session, streaming: false, onSend: async () => {} })
+    queue = useSessionQueue(id, history.data)
     return <>
       <p data-session>{history.data?.session.title} {history.data?.session.status}</p>
       <p data-messages>{history.data?.messages.map((message) => message.content).join('\n')}</p>
-      <QueuedPromptList prompts={queue.queuedPrompts} onSteer={queue.onSteerQueuedPrompt} onDelete={queue.onDeleteQueuedPrompt} onEdit={queue.onEditQueuedPrompt} onReorder={queue.onReorderQueuedPrompts} />
+      {queue?.onDeleteQueuedPrompt && queue.onEditQueuedPrompt && queue.onReorderQueuedPrompts && <QueuedPromptList prompts={queue.queuedPrompts} onSteer={queue.onSteerQueuedPrompt} onDelete={queue.onDeleteQueuedPrompt} onEdit={queue.onEditQueuedPrompt} onReorder={queue.onReorderQueuedPrompts} />}
     </>
   }
   const element = document.createElement('div')
@@ -88,14 +95,15 @@ export async function exerciseSessionRefresh(): Promise<void> {
     await until(() => visible('Keep this acknowledged instruction') && !client.isFetching())
     release!()
     await new Promise((resolve) => setTimeout(resolve, 50))
-    if (!visible('Keep this acknowledged instruction') || client.getQueryData<SessionMessages>(keys.sessionMessages(id))?.session.queued_messages?.length !== 1) {
+    if (!visible('Keep this acknowledged instruction') || client.getQueryData<Queue>(keys.sessionQueue(id))?.queue.length !== 1) {
       throw new Error('A stale session read erased the acknowledged queued message')
     }
-    queue!.onDeleteQueuedPrompt('acknowledged')
+    queue!.onDeleteQueuedPrompt!('acknowledged')
     await until(() => !visible('Keep this acknowledged instruction'))
     await queue!.onQueuePrompt('Run after this turn')
     await until(() => visible('Run after this turn'))
-    session = { ...session, title: 'Finished', status: 'idle', queued_messages: [] }
+    session = { ...session, title: 'Finished', status: 'idle' }
+    pending.queue = []
     messages = [{ seq: 1, role: 'user', from_user: true, content: 'Run after this turn', blocks: [], created_at: new Date().toISOString() }]
     emit('session')
     await until(() => visible('Finished idle') && !element.querySelector('button[aria-label="Delete queued prompt"]'))
@@ -107,6 +115,7 @@ export async function exerciseSessionRefresh(): Promise<void> {
     root.unmount()
     client.clear()
     element.remove()
+    setApiServerMode(mode, capabilities)
     window.fetch = originalFetch
     window.EventSource = originalEventSource
   }

@@ -271,14 +271,9 @@ export function ThreadView({
     pinToBottom,
     pauseFollowing,
   } = useThreadAutoScroll({ resetKey: sessionId })
-  const currentSession = detail.data?.session
-  const queue = useSessionQueue({
-    sessionId,
-    session: currentSession,
-    history: detail.data,
-    acpState: detail.data?.acp_state,
-    streaming: Boolean(pending),
-  })
+  const botChat = chat !== undefined || detailSession?.source_type === 'bot'
+  const { pendingSteers, onQueueAction, onQueuePrompt, ...queuedPromptList } =
+    useSessionQueue(sessionId, botChat ? undefined : detail.data) ?? {}
   const composerContexts = useComposerContexts({
     storageKey: `${SESSION_DRAFT_KEY_PREFIX}${sessionId}`,
     storage: 'local',
@@ -507,7 +502,7 @@ export function ThreadView({
   const sessionErrorContext = [session.model_provider, session.model].filter(Boolean).join(' · ')
   const isACP = session.runtime === 'acp'
   // Covers turns started elsewhere (parent-triggered, or refresh mid-turn).
-  const sessionRunning = queue.sessionRunning
+  const sessionRunning = Boolean(pending) || derived.running
   const empty = transcriptMessages.length === 0 && transcriptEvents.length === 0 && !sessionError && !sessionRunning
   const sendError = transcriptMessages.findLast((message) => message.delivery?.error)?.delivery?.error
   const goalStatusVisible = goalActive
@@ -556,8 +551,8 @@ export function ThreadView({
         onAddBrowserAnnotation={isReadOnly ? undefined : composerContexts.addBrowserAnnotation}
         onUploadAttachment={isReadOnly ? undefined : uploadAttachment}
         onSend={handleSend}
-        onQueuePrompt={isReadOnly ? () => Promise.resolve() : queue.onQueuePrompt}
-        onQueueAction={isReadOnly ? () => Promise.resolve() : queue.onQueueAction}
+        onQueuePrompt={isReadOnly ? undefined : onQueuePrompt}
+        onQueueAction={isReadOnly ? undefined : onQueueAction}
         onSendSideChat={handleSideChatSend}
       />
     </SidePanelDrawer>
@@ -660,7 +655,7 @@ export function ThreadView({
                       tail={
                         isACP ? (
                           <>
-                            {queue.pendingSteers.map((prompt) => <PendingSteerBubble key={prompt.id} prompt={prompt} />)}
+                            {pendingSteers?.map((prompt) => <PendingSteerBubble key={prompt.id} prompt={prompt} />)}
                             <SessionLivenessIndicator
                               agent={session.runtime_ref?.agent}
                               running={sessionRunning}
@@ -746,7 +741,8 @@ export function ThreadView({
                     goalControlVisible
                     goalAvailable={goalAvailable}
                     goalEngaged={goalRequested || goalActive}
-                    queuedPrompts={queue.queuedPrompts}
+                    {...queuedPromptList}
+                    onQueuePrompt={onQueuePrompt}
                     draftStorageKey={`${SESSION_DRAFT_KEY_PREFIX}${session.id}`}
                     fileRoot={session.runtime_ref?.cwd}
                     attachmentSessionId={session.id}
@@ -754,7 +750,6 @@ export function ThreadView({
                     onRemoveContext={appContexts.removeContext}
                     onReplaceContexts={appContexts.replaceContexts}
                     onSend={handleSend}
-                    onQueuePrompt={queue.onQueuePrompt}
                     onStop={chat ? undefined : stopSession}
                     onClearGoal={clearGoal}
                     onVoice={voiceEnabled && voiceAvailable && voice.phase === 'off' ? voice.start : undefined}
@@ -762,10 +757,6 @@ export function ThreadView({
                     onUploadAttachment={uploadAttachment}
                     attachable={!canvas}
                     leftSlot={canvas ? <CanvasChatToggle chat={canvasChat} /> : undefined}
-                    onSteerQueuedPrompt={queue.onSteerQueuedPrompt}
-                    onDeleteQueuedPrompt={queue.onDeleteQueuedPrompt}
-                    onEditQueuedPrompt={queue.onEditQueuedPrompt}
-                    onReorderQueuedPrompts={queue.onReorderQueuedPrompts}
                   />
                 </>
               )}

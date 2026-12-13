@@ -3,24 +3,13 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useRef } from 'react'
 import { useToast } from '@/components/ui/toast'
 import { mutateSessionQueue, queuedMessages, sessionQueueQuery, type QueueMutation } from '@/lib/api/sessions'
-import type { SessionMessages, Session } from '@/lib/api/types'
+import type { SessionMessages } from '@/lib/api/types'
 import { useQueueAppender } from '@/lib/hooks/useQueueAppender'
 import { keys } from '@/lib/query/keys'
 import { normalizeQueuedMessagesForDisplay } from '@/lib/sessionQueue'
 
-export function useSessionQueue({
-  sessionId,
-  session,
-  history,
-  acpState,
-  streaming,
-}: {
-  sessionId: string
-  session?: Session
-  history?: SessionMessages
-  acpState?: string
-  streaming: boolean
-}) {
+export function useSessionQueue(sessionId: string, history?: SessionMessages) {
+  const session = history?.session
   const queryClient = useQueryClient()
   const toast = useToast()
   const mutationChain = useRef<Promise<void>>(Promise.resolve())
@@ -30,16 +19,6 @@ export function useSessionQueue({
     ...sessionQueueQuery(sessionId),
     enabled: Boolean(session) && canonical,
   })
-  const snapshot = liveQueue ?? history
-  const queuedPrompts = normalizeQueuedMessagesForDisplay(
-    snapshot?.queue ? queuedMessages(snapshot.queue) : session?.queued_messages ?? [],
-  )
-  const pendingSteers = snapshot?.pending_steers
-    ? queuedMessages(snapshot.pending_steers)
-    : session?.pending_steer_message ? [session.pending_steer_message] : []
-  const running = isSessionRunning({ session, acpState, streaming })
-  const actions = snapshot?.allowed_actions
-
   useEffect(() => {
     mutationChain.current = Promise.resolve()
   }, [sessionId])
@@ -87,10 +66,18 @@ export function useSessionQueue({
     })
   }, [mutateQueue, toast])
 
+  if (!history || !session) return
+  const snapshot = liveQueue ?? history
+  const actions = snapshot.allowed_actions
+  const queuedPrompts = normalizeQueuedMessagesForDisplay(
+    snapshot.queue ? queuedMessages(snapshot.queue) : session.queued_messages ?? [],
+  )
+  const pendingSteers = snapshot.pending_steers
+    ? queuedMessages(snapshot.pending_steers)
+    : session.pending_steer_message ? [session.pending_steer_message] : []
   return {
     queuedPrompts,
     pendingSteers,
-    sessionRunning: running,
     onQueuePrompt: queuePrompt,
     onQueueAction: queueAction,
     onSteerQueuedPrompt: actions?.includes('steer') ? steerPrompt : undefined,
@@ -98,20 +85,4 @@ export function useSessionQueue({
     onEditQueuedPrompt: actions?.includes('edit') ? editPrompt : undefined,
     onReorderQueuedPrompts: actions?.includes('reorder') ? reorderPrompts : undefined,
   }
-}
-
-function isSessionRunning({
-  session,
-  acpState,
-  streaming,
-}: {
-  session?: Session
-  acpState?: string
-  streaming: boolean
-}) {
-  return Boolean(
-    streaming ||
-      session?.status === 'running' ||
-      (session?.runtime === 'acp' && ['running', 'starting'].includes(acpState ?? '')),
-  )
 }

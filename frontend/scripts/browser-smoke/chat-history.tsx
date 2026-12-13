@@ -7,6 +7,7 @@ import { useLiveSessionSend } from '@/components/session/useLiveSessionSend'
 import type { SessionMessages } from '@/lib/api/types'
 import { botChat, type ChatEntry } from '@/lib/bots'
 import { useSessionHistory } from '@/lib/hooks/useSessionHistory'
+import { outbox } from '@/lib/outbox'
 import { keys } from '@/lib/query/keys'
 import { exerciseSessionRefresh } from './session-refresh'
 import { exerciseBotArtifactDelivery } from './bot-artifact-delivery'
@@ -98,15 +99,13 @@ async function exercisePagedHistory() {
   let release: (() => void) | undefined
   let arrived = false
   let saved = false
-  let sendBody: ReadableStreamDefaultController<Uint8Array> | undefined
+  const admission = Promise.withResolvers<Response>()
+  let requestId: string | undefined
   window.fetch = async (input, init) => {
     const url = new URL(String(input), location.href)
-    if (url.pathname === `/v1/sessions/${bot.id}/messages:stream`) {
-      return new Response(new ReadableStream<Uint8Array>({ start: (controller) => {
-        sendBody = controller
-      } }), {
-        headers: { 'Content-Type': 'text/event-stream' },
-      })
+    if (url.pathname === `/v1/threads/${bot.id}/turns`) {
+      requestId = JSON.parse(String(init?.body)).client_request_id
+      return admission.promise
     }
     if (url.pathname !== `/v1/sessions/${bot.id}/messages`) {
       return originalFetch(input, init)
@@ -119,7 +118,7 @@ async function exercisePagedHistory() {
       return Response.json({ ...page, events: Array.from({ length: 24 }, (_, index) => event(index + 1)), has_earlier: false, before_event_seq: 0 })
     }
     if (saved) await savedHistory.promise
-    return Response.json({ ...page, messages: saved ? [{ seq: 1, role: 'user', from_user: true, content: sendText, blocks: [], created_at: new Date().toISOString() }] : [], events: arrived ? [...page.events, event(39, new Date().toISOString())] : page.events, latest_event_seq: arrived ? 39 : 38 })
+    return Response.json({ ...page, messages: saved ? [{ seq: 1, role: 'user', from_user: true, client_message_id: requestId, content: sendText, blocks: [], created_at: new Date().toISOString() }] : [], events: arrived ? [...page.events, event(39, new Date().toISOString())] : page.events, latest_event_seq: arrived ? 39 : 38 })
   }
   function Chat() {
     const scrollRef = useRef<HTMLDivElement>(null)
@@ -140,7 +139,7 @@ async function exercisePagedHistory() {
     }, [entries.length])
     return <div ref={scrollRef} style={{ height: 300, overflowY: 'auto' }}>
       <ChatLog entries={entries} bots={[]} named={false} working={[]} scrollRef={scrollRef} paging={history.paging} />
-      <Composer streaming={live.streaming} onSend={live.send} onStop={live.abort} />
+      <Composer chat streaming={Boolean(live.pending)} onSend={live.send} />
     </div>
   }
   const element = document.createElement('div')
@@ -195,7 +194,7 @@ async function exercisePagedHistory() {
     textarea.dispatchEvent(new Event('input', { bubbles: true }))
     await until(() => Boolean(element.querySelector('button[aria-label="Send message"]:not(:disabled)')))
     element.querySelector<HTMLButtonElement>('button[aria-label="Send message"]')!.click()
-    await until(() => sentOnce() && Boolean(sendBody))
+    await until(() => sentOnce() && Boolean(requestId))
     let interrupted = false
     const observer = new MutationObserver(() => {
       if (!sentOnce()) interrupted = true
@@ -203,12 +202,11 @@ async function exercisePagedHistory() {
     observer.observe(element, { childList: true, subtree: true, characterData: true })
     try {
       saved = true
-      sendBody!.enqueue(new TextEncoder().encode('data: {"type":"accepted"}\n\ndata: {"type":"done"}\n\n'))
-      sendBody!.close()
+      admission.resolve(Response.json({ turn: { client_request_id: requestId }, queued: false, replayed: false }, { status: 201 }))
       await until(() => client.getQueryState(queryKey)?.fetchStatus === 'fetching')
       if (!sentOnce()) throw new Error('The sent message disappeared while history was loading')
       savedHistory.resolve()
-      await until(() => client.getQueryData<SessionMessages>(queryKey)?.messages[0]?.content === sendText && !element.querySelector('button[aria-label="Stop response"]'))
+      await until(() => client.getQueryData<SessionMessages>(queryKey)?.messages[0]?.client_message_id === requestId && !outbox(bot.id).length)
       if (interrupted || !sentOnce() || textarea.value) {
         throw new Error('Saving a sent message interrupted the transcript or restored its composer text')
       }

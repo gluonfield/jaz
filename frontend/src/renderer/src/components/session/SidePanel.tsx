@@ -52,8 +52,8 @@ export function SidePanel({
   onAddBrowserAnnotation?: (annotation: BrowserAnnotation, screenshot?: Attachment) => void
   onUploadAttachment?: (file: File) => Promise<Attachment>
   onSend: SendMessageHandler
-  onQueuePrompt: SendMessageHandler
-  onQueueAction: (action: QueuedAction, label: string) => Promise<void>
+  onQueuePrompt?: SendMessageHandler
+  onQueueAction?: (action: QueuedAction, label: string) => Promise<void>
   onSendSideChat: (sideChatID: string, message: string, options?: SendMessageOptions) => Promise<void>
   overview?: ReactNode
   overviewLabel?: string

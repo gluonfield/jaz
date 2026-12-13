@@ -19,12 +19,14 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/acp"
 	"github.com/gluonfield/jaz/backend/internal/bots"
 	botapi "github.com/gluonfield/jaz/backend/internal/httpapi/bots"
+	sessionsapi "github.com/gluonfield/jaz/backend/internal/httpapi/sessions"
 	"github.com/gluonfield/jaz/backend/internal/instructions"
 	"github.com/gluonfield/jaz/backend/internal/loops"
 	"github.com/gluonfield/jaz/backend/internal/server"
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
+	"github.com/gluonfield/jaz/backend/internal/transcript"
 )
 
 func TestBotListElectron(t *testing.T) {
@@ -40,7 +42,7 @@ func TestBotListElectron(t *testing.T) {
 	think := filepath.Join(root, "thinking")
 	release := filepath.Join(root, "release")
 	manager := newFakeAgentManager(t, store, root, map[string]string{
-		"JAZ_FAKE_ACP_UNIQUE_SESSION": "cwd",
+		"JAZ_FAKE_ACP_UNIQUE_SESSION": "1",
 		"JAZ_FAKE_ACP_THINK_HOLD":     think,
 		"JAZ_FAKE_ACP_RELEASE_FILE":   release,
 	})
@@ -105,6 +107,38 @@ func TestBotListElectron(t *testing.T) {
 		}
 		_ = json.NewEncoder(w).Encode(map[string]string{"id": bot.ID})
 	})
+	runBotElectron(t, mux, "bots-live")
+}
+
+func TestBotSendElectron(t *testing.T) {
+	if suite := os.Getenv("JAZ_BROWSER_SMOKE_SUITE"); suite != "" && suite != "send-appear" {
+		return
+	}
+	store, root := newTestStore(t)
+	jaz := startJaz(t, testContext(t), store, root, map[string]string{
+		"JAZ_FAKE_ACP_NATIVE_STEERING": "1",
+		"JAZ_FAKE_ACP_UNIQUE_SESSION":  "1",
+	})
+	bot, err := jaz.bots.Primary(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	thread, err := jaz.manager.CreateSession(t.Context(), acp.SpawnRequest{Slug: "conversation", Directory: root})
+	if err != nil {
+		t.Fatal(err)
+	}
+	history := sessionsapi.NewMessagesHandler(transcript.NewService(store, jaz.manager))
+	jaz.server.Routes = server.Routes{{Pattern: "GET /v1/threads/{id}/messages", Handler: http.HandlerFunc(history.CanonicalHistory)}}
+	mux := http.NewServeMux()
+	mux.Handle("/", jaz.server.Handler())
+	mux.HandleFunc("GET /exercise-chats", func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{"thread": thread.ID, "bot": bot})
+	})
+	runBotElectron(t, mux, "send-appear")
+}
+
+func runBotElectron(t *testing.T, mux http.Handler, suite string) {
+	t.Helper()
 	httpServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
 		w.Header().Set("Access-Control-Allow-Headers", "*")
@@ -117,7 +151,7 @@ func TestBotListElectron(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 	defer cancel()
 	command := exec.CommandContext(ctx, os.Getenv("JAZ_ELECTRON_BINARY"), filepath.Join(os.Getenv("JAZ_BROWSER_SMOKE_DIR"), "main.js"))
-	command.Env = append(os.Environ(), "JAZ_BROWSER_SMOKE_BACKEND="+httpServer.URL, "JAZ_BROWSER_SMOKE_SUITE=bots-live", "JAZ_BROWSER_SMOKE_TIMEOUT_MS=110000")
+	command.Env = append(os.Environ(), "JAZ_BROWSER_SMOKE_BACKEND="+httpServer.URL, "JAZ_BROWSER_SMOKE_SUITE="+suite, "JAZ_BROWSER_SMOKE_TIMEOUT_MS=110000")
 	output, err := command.CombinedOutput()
 	t.Log(string(output))
 	if err != nil {
