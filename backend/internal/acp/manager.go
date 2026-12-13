@@ -176,6 +176,7 @@ type SpawnRequest struct {
 }
 
 type SendRequest struct {
+	Receipt         *storage.TurnReceipt
 	QueuedSteer     *storage.QueuedMessage
 	InputEvent      *sessionevents.Event
 	questionAnswer  string

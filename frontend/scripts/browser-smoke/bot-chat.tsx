@@ -9,7 +9,7 @@ import { BrowserWorkspace } from '@/components/browser/BrowserWorkspace'
 import { SidePanelStateProvider } from '@/components/session/SidePanelState'
 import { ThreadView } from '@/components/session/ThreadView'
 import { ToastProvider } from '@/components/ui/toast'
-import { apiBaseUrl, apiServerMode, setApiBaseUrl, setApiServerMode } from '@/lib/api/client'
+import { apiBaseUrl, apiServerMode, cachedApiAuthToken, setApiAuthToken, setApiBaseUrl, setApiServerMode } from '@/lib/api/client'
 import { mcpEntrypointsQuery } from '@/lib/api/mcp'
 import { botActivityQuery, botsQuery } from '@/lib/api/bots'
 import type { Bot, SessionEvent, SessionMessages } from '@/lib/api/types'
@@ -24,7 +24,9 @@ export async function exerciseBotChat() {
   const backend = await window.smoke.backend()
   const { id } = await fetch(backend + '/exercise-bot-chat').then((response) => response.json()) as { id: string }
   const previousBase = apiBaseUrl()
+  const previousToken = cachedApiAuthToken(backend)
   setApiBaseUrl(backend)
+  setApiAuthToken(backend, 'browser-smoke-credential')
   const bot: Bot = { id, kind: 'bot', name: 'Paint Bot', avatar: { shape: 'circle', color: 'blue' }, unread: false, status: 'idle', created_at: '2026-10-01T10:00:00Z', updated_at: '2026-10-01T10:00:00Z' }
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
   client.setQueryData(mcpEntrypointsQuery.queryKey, [])
@@ -304,6 +306,7 @@ export async function exerciseBotChat() {
     root.unmount()
     client.clear()
     element.remove()
+    setApiAuthToken(backend, previousToken)
     setApiBaseUrl(previousBase)
   }
   await exerciseHistoryHydration()

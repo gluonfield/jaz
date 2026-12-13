@@ -446,6 +446,7 @@ type Block struct {
 }
 
 type Message struct {
+	Receipt       *TurnReceipt  `json:"-"`
 	ProviderInput *prompt.Input `json:"-"`
 	ThreadID      string        `json:"thread_id,omitempty"`
 	Seq           int64         `json:"seq"`

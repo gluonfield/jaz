@@ -121,11 +121,7 @@ func (s *Server) streamACPSession(w http.ResponseWriter, flusher http.Flusher, c
 }
 
 func (s *Server) sendChatPrompt(ctx context.Context, input acp.SendRequest) (acp.Job, error) {
-	unlock := s.lockSession(promptAdmissionKey(input.Session))
-	defer func() {
-		unlock()
-		s.drainQueueSoon(input.Session)
-	}()
+	defer s.lockPromptAdmission(input.Session)()
 	return s.ACP.SendNow(ctx, input)
 }
 

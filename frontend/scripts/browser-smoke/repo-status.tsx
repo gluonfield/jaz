@@ -8,6 +8,7 @@ import { SidePanel } from '@/components/session/SidePanel'
 import { SidePanelStateProvider, useSidePanelState } from '@/components/session/SidePanelState'
 import { ToastProvider } from '@/components/ui/toast'
 import type { RepoChanges, RepoInfo, Session } from '@/lib/api/types'
+import { useQueueMutations } from '@/lib/hooks/useSessionQueue'
 import { keys } from '@/lib/query/keys'
 
 export async function exerciseRepoStatus(): Promise<void> {
@@ -55,7 +56,8 @@ export async function exerciseRepoStatus(): Promise<void> {
   const noop = async () => {}
   function ThreadPanel() {
     const panel = useSidePanelState(session.id, { startOpen: true })
-    return <SidePanel session={session} panel={panel} subagents={[]} spawnedThreads={[]} working={false} sideChatAvailable={false} sideChatEvents={[]} onSend={noop} onQueuePrompt={noop} onQueueAction={noop} onSendSideChat={noop} />
+    const queue = useQueueMutations(session)?.append
+    return <SidePanel session={session} panel={panel} subagents={[]} spawnedThreads={[]} working={false} sideChatAvailable={false} sideChatEvents={[]} onSend={noop} queue={queue} onSendSideChat={noop} />
   }
   const button = (label: string) => [...element.querySelectorAll('button')].find((item) => item.textContent?.trim() === label)
   const until = async (check: () => boolean) => {

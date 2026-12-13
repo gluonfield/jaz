@@ -131,21 +131,23 @@ func TestVoiceNonUserCancellationOrigins(t *testing.T) {
 					t.Fatal("expected automated cleanup after timeout/cancellation")
 				}
 			} else {
-				bot := jaz.newBot("Fallback")
-				jaz.busy(bot.ID)
+				var id string
 				if caller == "interactive fallback" {
-					if err := jaz.manager.AnswerInteractive(jaz.ctx, acp.InteractiveAnswer{Session: bot.ID, Text: "new input"}); err != nil {
+					id = jaz.newBot("Fallback").ID
+					jaz.busy(id)
+					if err := jaz.manager.AnswerInteractive(jaz.ctx, acp.InteractiveAnswer{Session: id, Text: "new input"}); err != nil {
 						t.Fatal(err)
 					}
 				} else {
-					session, _ := store.LoadSession(bot.ID)
-					queued := storage.NewQueuedMessage("new input", nil)
-					queued.ID = "queued-follow-up"
-					session.QueuedMessages = []storage.QueuedMessage{queued}
-					if err := store.SaveSession(session); err != nil {
+					thread, err := jaz.manager.CreateSession(jaz.ctx, acp.SpawnRequest{Slug: "fallback", Directory: root})
+					if err != nil {
 						t.Fatal(err)
 					}
-					request := httptest.NewRequest(http.MethodPost, "/v1/sessions/"+bot.ID+"/queue", strings.NewReader(`{"op":"steer","id":"`+queued.ID+`"}`))
+					id = thread.ID
+					jaz.busy(id)
+					jaz.queueUser(id, `{"text":"new input"}`)
+					queued := jaz.queued(id)[0]
+					request := httptest.NewRequest(http.MethodPost, "/v1/sessions/"+id+"/queue", strings.NewReader(`{"op":"steer","id":"`+queued.ID+`"}`))
 					response := httptest.NewRecorder()
 					jaz.server.Handler().ServeHTTP(response, request)
 					if response.Code != http.StatusOK {
@@ -153,10 +155,10 @@ func TestVoiceNonUserCancellationOrigins(t *testing.T) {
 					}
 				}
 				jaz.eventually("fallback input", func() bool {
-					records, _ := store.LoadMessageRecords(bot.ID)
+					records, _ := store.LoadMessageRecords(id)
 					return len(records) == 2
 				})
-				jaz.idle(bot.ID)
+				jaz.idle(id)
 			}
 			sessions, err := store.ListSessions(storage.SessionFilter{IncludeSourced: true})
 			if err != nil {

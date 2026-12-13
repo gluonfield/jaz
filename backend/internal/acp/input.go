@@ -57,6 +57,11 @@ func (m *Manager) inputOutcome(ctx context.Context, req SendRequest, behavior in
 		if found, err := m.hasInputReceipt(session, req); err != nil {
 			return Job{}, "", err
 		} else if found {
+			// Canonical retries replay their saved turn before dispatch.
+			// A fresh turn cannot claim another input route's receipt.
+			if req.Receipt != nil {
+				return Job{}, "", storage.ErrTurnRequestConflict
+			}
 			// Persistence acknowledges admission, even when a crash left
 			// provider dispatch uncertain. A retry must not dispatch again.
 			status, statusErr := m.Status(session.ID)
@@ -126,22 +131,11 @@ func (m *Manager) hasInputReceipt(session storage.Session, req SendRequest) (boo
 	}
 	if queueStore, ok := m.store.(storage.ThreadTurnQueue); ok {
 		voiceKey := storage.VoiceDelegationKey(req.Contexts)
-		for i, key := range []string{req.ClientRequestID, voiceKey} {
-			if key == "" || (i == 1 && key == req.ClientRequestID) {
-				continue
-			}
-			if _, found, err := queueStore.LoadTurnReceipt(session.ID, key); err != nil {
-				return false, err
-			} else if found {
-				return true, nil
-			}
+		if _, found, err := storage.FindTurnReceipt(queueStore, session.ID, req.ClientRequestID, voiceKey); err != nil || found {
+			return found, err
 		}
-		if voiceKey != "" {
-			for _, item := range session.QueuedMessages {
-				if storage.VoiceDelegationKey(item.Contexts) == voiceKey {
-					return true, nil
-				}
-			}
+		if _, found := storage.QueuedVoiceInput(session.QueuedMessages, voiceKey); found {
+			return true, nil
 		}
 	}
 	reader, ok := m.store.(storage.InputMessageReceiptReader)

@@ -313,33 +313,18 @@ func (s *Server) trySteerCloudLocalTurn(w http.ResponseWriter, r *http.Request, 
 }
 
 func (s *Server) submitCloudLocalTurn(w http.ResponseWriter, r *http.Request, bridge cloudLocalTurnBridge, workspace, cloudThreadID string, runner storage.Session, local protocol.LocalTurnRequest) (protocol.LocalTurnLease, int, bool) {
-	store, ok := s.Store.(storage.ThreadTurnQueue)
-	if !ok {
-		writeError(w, http.StatusServiceUnavailable, errors.New("canonical turn storage is unavailable"))
-		return protocol.LocalTurnLease{}, 0, false
-	}
 	req := local.SubmitTurn
 	// Persist until Cloud returns a receipt. Reconnects retry the same request ID.
 	message := storage.QueuedMessage{
 		Text: req.Text, Contexts: req.Contexts, ClientRequestID: req.ClientRequestID, PlanRequested: req.PlanRequested, GoalRequested: req.GoalRequested,
 		CloudLocal: &storage.CloudLocalPrompt{Images: req.Images, AttachmentIDs: req.AttachmentIDs, ExecutorTarget: req.ExecutorTarget, Interrupt: local.Interrupt},
 	}
-	payload := message
-	payload.ClientRequestID = ""
-	accepted, err := s.admitCanonicalTurn(store, runner.ID, message, payload, nil)
-	if err != nil {
-		switch {
-		case errors.Is(err, errCloudLocalQueueFull):
-			writeError(w, http.StatusTooManyRequests, err)
-		case errors.Is(err, storage.ErrTurnRequestConflict), errors.Is(err, storage.ErrQueueChanged):
-			writeError(w, http.StatusConflict, err)
-		default:
-			writeQueueError(w, err)
-		}
+	accepted, ok := s.admitCanonicalTurn(w, r, runner, message, req.ThreadPrompt)
+	if !ok {
 		return protocol.LocalTurnLease{}, 0, false
 	}
-	local.ClientRequestID = accepted.message.ClientRequestID
-	started, status, err := s.sendCloudLocalOutbox(r.Context(), bridge, workspace, cloudThreadID, runner, local, accepted.message.ID)
+	local.ClientRequestID = accepted.Message.ClientRequestID
+	started, status, err := s.sendCloudLocalOutbox(r.Context(), bridge, workspace, cloudThreadID, runner, local, accepted.Message.ID)
 	if err != nil {
 		s.kickCloudLocalQueue(bridge, workspace, cloudThreadID, runner.ID)
 		cloudapi.WriteError(w, err)

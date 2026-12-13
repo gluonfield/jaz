@@ -148,6 +148,11 @@ func appendMessageRecords(tx *sql.Tx, id string, records []storage.Message, now 
 		if err := insertMessage(messageq, record); err != nil {
 			return err
 		}
+		if record.Receipt != nil {
+			if err := insertTurnReceipt(context.Background(), threaddb.New(tx), id, record.Receipt); err != nil {
+				return err
+			}
+		}
 		if record.FromUser {
 			if err := botdb.New(tx).RecordTaskReply(context.Background(), botdb.RecordTaskReplyParams{BotID: id, ReplySeq: record.Seq, Status: storage.CommitmentWaitingForUser}); err != nil {
 				return err

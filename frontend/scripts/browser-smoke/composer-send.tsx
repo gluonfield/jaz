@@ -1,3 +1,5 @@
+import { acceptedTurn } from './turn-response'
+import type { SubmitTurn } from '@/lib/api/canonicalThreadTypes'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { StrictMode, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -14,62 +16,26 @@ import { botChat } from '@/lib/bots'
 
 export async function exerciseComposerSend(): Promise<void> {
   const key = (id: string) => `composer-send-smoke:${id}`
-  const requests: {
-    message: string
-    attachmentIds: string[]
-    contexts: unknown[]
+  const requests: (SubmitTurn & {
     signal: AbortSignal
-    headers: () => void
     accept: () => void
     reject: () => void
-  }[] = []
+  })[] = []
   const originalFetch = window.fetch
   window.fetch = async (input, init) => {
     const url = new URL(String(input), window.location.href)
-    const cloud = url.pathname === '/v1/threads/c/turns'
-    if (!cloud && url.pathname !== '/v1/sessions/a/messages:stream' && url.pathname !== '/v1/sessions/b/messages:stream') {
-      return originalFetch(input, init)
-    }
+    const match = /^\/v1\/threads\/([abc])\/turns$/.exec(url.pathname)
+    if (!match || init?.method !== 'POST') return originalFetch(input, init)
     const response = Promise.withResolvers<Response>()
-    let body!: ReadableStreamDefaultController<Uint8Array>
-    const stream = new ReadableStream<Uint8Array>({
-      start: (controller) => {
-        body = controller
-      },
-    })
-    const signal = init!.signal!
-    const frame = (type: string, error?: string) => {
-      body.enqueue(new TextEncoder().encode(`data: ${JSON.stringify({ type, error })}\n\n`))
-    }
-    const payload = JSON.parse(String(init!.body))
-    const request = {
-      message: (cloud ? payload.text : payload.message) as string,
-      attachmentIds: payload.attachment_ids as string[],
-      contexts: payload.contexts as unknown[],
+    const payload: SubmitTurn = JSON.parse(String(init.body))
+    const signal = init.signal!
+    signal.addEventListener('abort', () => response.reject(signal.reason), { once: true })
+    requests.push({
+      ...payload,
       signal,
-      headers: () => response.resolve(new Response(stream, { headers: { 'Content-Type': 'text/event-stream' } })),
-      accept: () => {
-        if (cloud) {
-          response.resolve(Response.json({ turn: {} }, { status: 201 }))
-          return
-        }
-        frame('accepted')
-      },
-      reject: () => {
-        if (cloud) {
-          response.resolve(Response.json({ error: 'Message rejected' }, { status: 400 }))
-          return
-        }
-        frame('error', 'Message rejected')
-        body.close()
-      },
-    }
-    signal.addEventListener('abort', () => {
-      const error = new DOMException('Observation cancelled', 'AbortError')
-      response.reject(error)
-      body.error(error)
-    }, { once: true })
-    requests.push(request)
+      accept: () => response.resolve(acceptedTurn(match[1], payload.client_request_id)),
+      reject: () => response.resolve(Response.json({ error: 'Message rejected' }, { status: 400 })),
+    })
     return response.promise
   }
   const element = document.createElement('div')
@@ -102,7 +68,7 @@ export async function exerciseComposerSend(): Promise<void> {
           <div key={delivery.id} data-failed-send={content}><DeliveryStatus delivery={delivery} /></div>
         ) : <p key={seq}>{content}</p>)}
       </MessageDeliveryActions.Provider>
-      <Composer chat={cloud} streaming={live.streaming} onSend={live.send} onStop={live.abort} draftStorageKey={key(id)} draftStorage="local"
+      <Composer chat={cloud} streaming={Boolean(live.pending)} onSend={live.send} onStop={live.abort} draftStorageKey={key(id)} draftStorage="local"
         onUploadAttachment={async (file) => ({ id: 'uploaded-' + file.name, name: file.name, size: file.size })}
         contexts={contexts.contexts} onRemoveContext={contexts.removeContext} onReplaceContexts={contexts.replaceContexts} />
     </div>
@@ -152,49 +118,20 @@ export async function exerciseComposerSend(): Promise<void> {
       throw new Error('Navigation lost an unsent draft')
     }
 
-    for (const headersFirst of [false, true]) {
-      await type(`Sent before navigating: headers=${headersFirst}`)
+    for (const navigateFirst of [false, true]) {
+      await type(navigateFirst ? 'Navigate before acceptance' : 'Stay through acceptance')
       const request = await send()
-      if (headersFirst) {
-        request.headers()
-      }
+      if (navigateFirst) await render('b')
+      if (request.signal.aborted) throw new Error('Navigation cancelled submission before acceptance')
       request.accept()
-      await render('b')
-      if (!headersFirst) {
-        request.headers()
-      }
-      await until(() => request.signal.aborted)
+      await until(() => outbox('a').some(entry => entry.id === request.client_request_id && entry.state === 'delivered'))
+      if (!navigateFirst) await render('b')
       await render('a')
+      await until(() => element.textContent!.includes(request.text))
       if (textarea().value || localStorage.getItem(key('a'))) {
         throw new Error('An accepted message reappeared in the composer after navigation: ' + textarea().value)
       }
     }
-
-    await type('Navigate before server acceptance')
-    const pending = await send()
-    pending.headers()
-    await render('b')
-    if (pending.signal.aborted) {
-      throw new Error('Navigation cancelled submission before acceptance')
-    }
-    pending.accept()
-    await until(() => pending.signal.aborted)
-    await render('a')
-    if (textarea().value) {
-      throw new Error('Detached accepted message restored its draft')
-    }
-
-    await type('Stay through acceptance')
-    const accepted = await send()
-    accepted.headers()
-    accepted.accept()
-    await new Promise((resolve) => setTimeout(resolve, 30))
-    if (accepted.signal.aborted) {
-      throw new Error('Active chat detached its live observation')
-    }
-    await render('b')
-    await until(() => accepted.signal.aborted)
-    await render('a')
 
     await type('Rejected with a file and quote')
     const transfer = new DataTransfer()
@@ -206,17 +143,16 @@ export async function exerciseComposerSend(): Promise<void> {
     element.querySelector<HTMLButtonElement>('[data-add-context]')!.click()
     await until(() => element.textContent!.includes('New quote'))
     const rejected = await send()
-    rejected.headers()
     await render('b')
     await type('Other chat draft', 'b')
     rejected.reject()
-    await until(() => rejected.signal.aborted)
+    await until(() => outbox('a').some(entry => entry.id === rejected.client_request_id && entry.state === 'failed'))
     if (textarea().value !== 'Other chat draft' || element.querySelector('[data-failed-send]')) {
       throw new Error('A rejected send affected a different thread')
     }
 
     await render('a')
-    const failedSend = () => element.querySelector(`[data-failed-send="${rejected.message}"]`)
+    const failedSend = () => element.querySelector(`[data-failed-send="${rejected.text}"]`)
     await until(() => Boolean(failedSend()))
     if (textarea().value) throw new Error('The failed message appeared in both the outbox and draft')
     await type('Next draft')
@@ -225,14 +161,13 @@ export async function exerciseComposerSend(): Promise<void> {
     retryButton.click()
     await until(() => requests.length === beforeRetry + 1)
     const retry = requests.at(-1)!
-    if (retry.message !== rejected.message || retry.attachmentIds[0] !== 'uploaded-rejected.txt' || retry.contexts.length !== 1) {
+    if (retry.client_request_id !== rejected.client_request_id || retry.text !== rejected.text || retry.attachment_ids?.[0] !== 'uploaded-rejected.txt' || retry.contexts?.length !== 1) {
       throw new Error('Retry lost the failed message, attachment or quote')
     }
-    retry.headers()
     retry.accept()
     await until(() => !failedSend())
     await render('b')
-    await until(() => retry.signal.aborted)
+    await until(() => outbox('a').some(entry => entry.id === rejected.client_request_id && entry.state === 'delivered'))
     await render('a')
     if (textarea().value !== 'Next draft') throw new Error('Retry overwrote the draft')
 
@@ -245,10 +180,9 @@ export async function exerciseComposerSend(): Promise<void> {
 
     await addComments()
     const commentOnly = await send()
-    if (commentOnly.message !== '' || JSON.stringify(commentOnly.contexts) !== JSON.stringify(comments)) {
+    if (commentOnly.text !== '' || JSON.stringify(commentOnly.contexts) !== JSON.stringify(comments)) {
       throw new Error('Local comment-only send dropped part of the draft')
     }
-    commentOnly.headers()
     commentOnly.reject()
     await until(() => Boolean(element.querySelector('button[aria-label="Remove comment 2"]')))
     await render('c')
@@ -256,7 +190,7 @@ export async function exerciseComposerSend(): Promise<void> {
     await addComments()
     await type('Check', 'c')
     const mixed = await send()
-    if (mixed.message !== 'Check' || JSON.stringify(mixed.contexts) !== JSON.stringify(comments)) {
+    if (mixed.text !== 'Check' || JSON.stringify(mixed.contexts) !== JSON.stringify(comments)) {
       throw new Error('Cloud send dropped comments beside the body')
     }
     mixed.reject()

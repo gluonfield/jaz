@@ -36,6 +36,7 @@ import { exerciseBotWelcome } from './bot-welcome'
 import { exerciseBotChat } from './bot-chat'
 import { exerciseBotPanel } from './bot-panel'
 import { exerciseLoops } from './loops'
+import { exerciseSendAppear } from './send-appear'
 import { exerciseBotsLive } from './bots-live'
 import { exerciseBotFaces } from './bot-faces'
 import { exerciseConnectCard } from './connect-card'
@@ -167,6 +168,11 @@ function Fixture() {
         progress('Google passkey handoff')
         await exerciseGooglePasskeys(browser)
         window.smoke.result({ ok: true, checks: ['Google passkey handoff follows the desktop platform and restarts only after a click'] })
+        return
+      }
+      if (suite === 'send-appear') {
+        await exerciseSendAppear()
+        window.smoke.result({ ok: true, checks: ['regular thread and busy bot delivery, queue controls and persisted messages'] })
         return
       }
       if (suite === 'bot-chat') {
@@ -333,11 +339,13 @@ function Fixture() {
         window.smoke.result({ ok: true, checks: ['canvas pages clear the titlebar; right-click, keyboard and touch page actions, rename/delete persistence, last-page protection and page-target isolation; page creation, user/agent renaming, legacy persistence, isolated selection/viewports and page/item links; pinch and pan over content; notes, documents and sandboxed cards fit without scrollbars; text and documents take the height of their content within the room reserved; corners and edges resize at multiple zoom levels; filenames, Focus and Escape remain accessible; text sizes, colours, shapes, tables and connectors render and their toolbars, formatted typing, checklists, cell editing and dock tools save; alignment, grouping, locking, stacking, style copying, pen, highlighter, eraser, stickers, timer and comments work; cards keep saved data; pasted and dropped pictures upload onto the board; placed items and the measured layout report reach the agent'] })
         return
       }
-      progress('app page navigation across Jaz history')
-      await exerciseAppNavigation()
-      if (new URLSearchParams(location.search).get('suite') === 'app-navigation') {
-        window.smoke.result({ ok: true, checks: ['sandboxed app page history, cross-app Back/Forward, remembered pages, tool-target entry, repeated opens, query restoration, focused keyboard shortcuts, threads started only by the app in use, titlebar New chat except Bots; trusted Chat/Bots rail clicks expand collapsed sidebars, keep open sidebars open and return to the last chat, including an already selected Bots tab; app navigation keeps the sidebar hidden'] })
-        return
+      if (!suite || suite === 'app-navigation') {
+        progress('app page navigation across Jaz history')
+        await exerciseAppNavigation()
+        if (suite === 'app-navigation') {
+          window.smoke.result({ ok: true, checks: ['sandboxed app page history, cross-app Back/Forward, remembered pages, tool-target entry, repeated opens, query restoration, focused keyboard shortcuts, threads started only by the app in use, titlebar New chat except Bots; trusted Chat/Bots rail clicks expand collapsed sidebars, keep open sidebars open and return to the last chat, including an already selected Bots tab; app navigation keeps the sidebar hidden'] })
+          return
+        }
       }
       progress('qualified plugin skill completion and rendering')
       await exerciseComposerSkills()

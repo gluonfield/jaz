@@ -38,7 +38,12 @@ func Public(session storage.Session) Response {
 
 func Canonical(session storage.Session) storage.Session {
 	session.Turn = nil
-	session.QueuedMessages = storage.PublicQueuedMessages(session.QueuedMessages)
+	if session.SourceType == storage.SourceBot {
+		session.QueuedMessages = nil
+		session.PendingSteer = nil
+	} else {
+		session.QueuedMessages = storage.PublicQueuedMessages(session.QueuedMessages)
+	}
 	session.ManualTitle = false
 	session.TitleLocked = false
 	if session.PendingSteer != nil && session.PendingSteer.IsInternal() {

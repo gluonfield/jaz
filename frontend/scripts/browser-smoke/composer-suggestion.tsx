@@ -1,3 +1,5 @@
+import { acceptedTurn } from './turn-response'
+import { outbox, removeOutboxMessages } from '@/lib/outbox'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createRoot } from 'react-dom/client'
 import { Composer } from '@/components/session/Composer'
@@ -8,18 +10,13 @@ export async function exerciseComposerSuggestion(): Promise<void> {
   const finishes: (() => void)[] = []
   const originalFetch = window.fetch
   window.fetch = async (input, init) => {
-    if (new URL(String(input), window.location.href).pathname !== '/v1/sessions/suggestion/messages:stream') {
+    if (new URL(String(input), location.href).pathname !== '/v1/threads/suggestion/turns' || init?.method !== 'POST') {
       return originalFetch(input, init)
     }
-    let body!: ReadableStreamDefaultController<Uint8Array>
-    const stream = new ReadableStream<Uint8Array>({
-      start: (controller) => {
-        body = controller
-        controller.enqueue(new TextEncoder().encode('data: {"type":"accepted"}\n\n'))
-      },
-    })
-    finishes.push(() => body.close())
-    return new Response(stream, { headers: { 'Content-Type': 'text/event-stream' } })
+    const prompt = JSON.parse(String(init.body))
+    const response = Promise.withResolvers<Response>()
+    finishes.push(() => response.resolve(acceptedTurn('suggestion', prompt.client_request_id)))
+    return response.promise
   }
   const element = document.createElement('div')
   element.style.cssText = 'position:fixed;inset:0;z-index:1000;padding:48px;background:var(--color-bg)'
@@ -30,7 +27,7 @@ export async function exerciseComposerSuggestion(): Promise<void> {
     const live = useLiveSessionSend({ sessionId: 'suggestion', onCriticalError: () => {} })
     return (
       <div style={{ width: chat ? 320 : 640 }}>
-        <Composer chat={chat} streaming={live.streaming} suggestedPrompt={suggestedPrompt} onSend={live.send} onStop={live.abort}
+        <Composer chat={chat} streaming={Boolean(live.pending)} suggestedPrompt={suggestedPrompt} onSend={live.send} onStop={live.abort}
           placeholder="Message" draftStorageKey={`composer-suggestion-smoke:${chat}`} />
       </div>
     )
@@ -105,6 +102,7 @@ export async function exerciseComposerSuggestion(): Promise<void> {
   } finally {
     root.unmount()
     client.clear()
+    removeOutboxMessages('suggestion', outbox('suggestion').map(entry => entry.id))
     element.remove()
     window.fetch = originalFetch
     for (const chat of [false, true]) {

@@ -1,6 +1,6 @@
 import { ArrowUp, AudioLines, ListChecks, LoaderCircle, Mic, Plus, Square, Target, X } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
-import { type ClipboardEvent, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { type ClipboardEvent, type ComponentProps, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { FileDropOverlay, useFileDropTarget } from '@/components/ui/FileDrop'
 import { IconButton } from '@/components/ui/IconButton'
 import { SwitchRow } from '@/components/ui/Switch'
@@ -8,7 +8,7 @@ import { useToast } from '@/components/ui/toast'
 import { composerPasteFiles } from '@/components/session/composerPasteFiles'
 import { subscribeComposerDraft } from '@/components/session/composerDraftChanges'
 import { apiBaseUrl, isLocalBackendUrl } from '@/lib/api/client'
-import type { AgentSessionCommand, Attachment, QueuedMessage } from '@/lib/api/types'
+import type { AgentSessionCommand, Attachment } from '@/lib/api/types'
 import { contextInputs, hasMessageContextContent } from '@/lib/messageContext'
 import type { ComposerContext, SendMessageHandler } from '@/lib/sendMessage'
 import { Popover } from '@/components/ui/Popover'
@@ -623,7 +623,7 @@ export function Composer({
   goalControlVisible,
   goalAvailable,
   goalEngaged,
-  queuedPrompts = [],
+  queuedPrompts,
   draftStorageKey,
   fileRoot,
   attachmentSessionId,
@@ -642,10 +642,6 @@ export function Composer({
   onUploadAttachment,
   onRemoveContext,
   onReplaceContexts,
-  onSteerQueuedPrompt,
-  onDeleteQueuedPrompt,
-  onEditQueuedPrompt,
-  onReorderQueuedPrompts,
 }: {
   streaming: boolean
   suggestedPrompt?: string
@@ -656,7 +652,7 @@ export function Composer({
   goalControlVisible?: boolean
   goalAvailable?: boolean
   goalEngaged?: boolean
-  queuedPrompts?: QueuedMessage[]
+  queuedPrompts?: ComponentProps<typeof QueuedPromptList>
   draftStorageKey?: string
   /** directory the @-mention file picker indexes; undefined disables files */
   fileRoot?: string
@@ -676,26 +672,11 @@ export function Composer({
   onUploadAttachment?: (file: File) => Promise<Attachment>
   onRemoveContext?: (id: string) => void
   onReplaceContexts?: (contexts: ComposerContext[]) => void
-  onSteerQueuedPrompt?: (id: string) => void
-  onDeleteQueuedPrompt?: (id: string) => void
-  onEditQueuedPrompt?: (id: string, text: string) => void
-  onReorderQueuedPrompts?: (ids: string[]) => void
 }) {
   return (
     <>
       <AnimatePresence initial={false}>
-        {queuedPrompts.length > 0 &&
-        onDeleteQueuedPrompt &&
-        onEditQueuedPrompt &&
-        onReorderQueuedPrompts ? (
-          <QueuedPromptList
-            prompts={queuedPrompts}
-            onSteer={onSteerQueuedPrompt}
-            onDelete={onDeleteQueuedPrompt}
-            onEdit={onEditQueuedPrompt}
-            onReorder={onReorderQueuedPrompts}
-          />
-        ) : null}
+        {queuedPrompts && <QueuedPromptList {...queuedPrompts} />}
       </AnimatePresence>
       <ComposerCard
         streaming={streaming}

@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useRouter } from '@tanstack/react-router'
 import { useContext, useEffect, useRef } from 'react'
 import { getPrimaryBot } from '@/lib/api/bots'
-import { apiRequestRevision, isCloudApiSession, post } from '@/lib/api/client'
+import { apiRequestRevision, isCloudApiSession } from '@/lib/api/client'
 import { submitThreadTurn, newThreadRequestID } from '@/lib/api/canonicalThreads'
 import { voiceSettingsQuery } from '@/lib/api/liveVoice'
 import { waitForWorkspaceSelection } from '@/lib/cloudAccount'
@@ -41,11 +41,7 @@ export function AssistantBridge() {
         return settings.providers.some((provider) => provider.id === settings.provider && provider.available)
       },
       sendBotMessage: async (botId, text) => {
-        if (isCloudApiSession()) {
-          await submitThreadTurn(botId, { text, client_request_id: newThreadRequestID() })
-        } else {
-          await post(`/v1/sessions/${botId}/agent/input`, { message: text })
-        }
+        await submitThreadTurn(botId, { text, client_request_id: newThreadRequestID() })
         void queryClient.invalidateQueries({ queryKey: keys.sessionMessages(botId) })
         void queryClient.invalidateQueries({ queryKey: keys.bots })
         void queryClient.invalidateQueries({ queryKey: keys.sidebarSessions })

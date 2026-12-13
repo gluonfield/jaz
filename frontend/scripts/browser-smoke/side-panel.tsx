@@ -122,7 +122,7 @@ export async function exerciseSidePanelTabs(closeShortcutOnly = false): Promise<
           </FileReaderLinkProvider>
         </div>
         <SidePanelDrawer panel={state} isMobile={isMobile}>
-          <SidePanel canvas={<ThreadCanvas sessionId={sessionId} inset={0} working={currentSession.status === 'running'} {...contexts} onPrompt={noop} />} session={currentSession} panel={state} subagents={[]} spawnedThreads={[]} working={currentSession.status === 'running'} sideChatAvailable sideChatEvents={[]} onSend={noop} onQueuePrompt={noop} onQueueAction={noop} onSendSideChat={noop} />
+          <SidePanel canvas={<ThreadCanvas sessionId={sessionId} inset={0} working={currentSession.status === 'running'} {...contexts} onPrompt={noop} />} session={currentSession} panel={state} subagents={[]} spawnedThreads={[]} working={currentSession.status === 'running'} sideChatAvailable sideChatEvents={[]} onSend={noop} onSendSideChat={noop} />
         </SidePanelDrawer>
       </div>
     </div>

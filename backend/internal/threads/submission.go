@@ -1,0 +1,87 @@
+package threads
+
+import (
+	"cmp"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"time"
+
+	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/protocol"
+)
+
+type SubmissionStore interface {
+	storage.ThreadTurnQueue
+	NewSessionID() string
+	LoadSession(string) (storage.Session, error)
+}
+
+type Submission struct {
+	Session  storage.Session
+	Message  storage.QueuedMessage
+	Replayed bool
+	Receipt  *storage.TurnReceipt
+}
+
+func PrepareSubmission(store SubmissionStore, id string, message storage.QueuedMessage, prompt protocol.ThreadPrompt) (Submission, error) {
+	session, err := store.LoadSession(id)
+	if err != nil {
+		return Submission{}, err
+	}
+	turn := Submission{Session: session, Message: message}
+	voiceKey := storage.VoiceDelegationKey(message.Contexts)
+	requestID := cmp.Or(message.ClientRequestID, voiceKey)
+	if requestID != "" {
+		fingerprint, err := submissionFingerprint(message, prompt)
+		if err != nil {
+			return Submission{}, err
+		}
+		queued, waiting := storage.QueuedVoiceInput(session.QueuedMessages, voiceKey)
+		if waiting {
+			requestID = cmp.Or(queued.ClientRequestID, voiceKey)
+		}
+		prior, found, err := storage.FindTurnReceipt(store, session.ID, requestID, voiceKey)
+		if err != nil {
+			return Submission{}, err
+		}
+		if found && prior.Fingerprint != fingerprint {
+			return Submission{}, storage.ErrTurnRequestConflict
+		}
+		if waiting {
+			if !found && (queued.Text != message.Text || queued.PlanRequested != message.PlanRequested) {
+				return Submission{}, storage.ErrTurnRequestConflict
+			}
+			return Submission{Session: session, Message: queued, Replayed: true}, nil
+		}
+		if found {
+			turn.Message.ID = prior.TurnID
+			turn.Message.ClientRequestID = prior.RequestID
+			turn.Message.SentAt = prior.CreatedAt
+			turn.Replayed = true
+			return turn, nil
+		}
+		turn.Receipt = &storage.TurnReceipt{RequestID: requestID, VoiceKey: voiceKey, Fingerprint: fingerprint}
+	}
+	turn.Message.SentAt = time.Now().UTC().Truncate(time.Millisecond)
+	turn.Message.ID = "turn-" + store.NewSessionID()
+	if turn.Receipt != nil {
+		turn.Receipt.TurnID = turn.Message.ID
+		turn.Receipt.CreatedAt = turn.Message.SentAt
+	}
+	return turn, nil
+}
+
+func submissionFingerprint(message storage.QueuedMessage, prompt protocol.ThreadPrompt) (string, error) {
+	var payload any = prompt
+	if message.CloudLocal != nil {
+		message.ClientRequestID = ""
+		payload = message
+	}
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		return "", err
+	}
+	hash := sha256.Sum256(raw)
+	return hex.EncodeToString(hash[:]), nil
+}

@@ -4,7 +4,6 @@ import (
 	"context"
 	"io"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -291,26 +290,23 @@ func TestRoutineDueWhileItsBotIsBusyWaitsPendingAndRunsNext(t *testing.T) {
 	jaz.waitRun(next.ID, loops.RunStatusOK)
 }
 
-func TestUserMessageQueuedBehindABusyBotRunsBeforeAnEarlierRoutine(t *testing.T) {
+func TestUserMessageSteersABusyBotBeforeAnEarlierRoutine(t *testing.T) {
 	store, root := newTestStore(t)
-	jaz := startJaz(t, testContext(t), store, root, map[string]string{})
+	jaz := startJaz(t, testContext(t), store, root, map[string]string{"JAZ_FAKE_ACP_PROMPT_QUEUEING": "1"})
 	bot := jaz.bot("Gimli")
 	routine := jaz.routine(loops.CreateLoop{Name: "Inbox", Prompt: "check the inbox", BotID: bot.ID, Thread: loops.ThreadMain})
-	jaz.busy(bot.ID)
+	if _, err := jaz.manager.Send(jaz.ctx, acp.SendRequest{Session: bot.ID, Message: "block until cancelled", FromUser: true}); err != nil {
+		t.Fatal(err)
+	}
+	waitForBlockingTool(t, jaz.ctx, jaz.manager, bot.ID)
 
 	run, err := jaz.loops.RunNow(jaz.ctx, routine.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	jaz.eventually("the run queued", func() bool { return len(jaz.queued(bot.ID)) == 1 })
-	req := httptest.NewRequest(http.MethodPost, "/v1/sessions/"+bot.ID+"/queue", strings.NewReader(`{"op":"append","message":{"text":"and the user's follow-up"}}`))
-	res := httptest.NewRecorder()
-	jaz.server.Handler().ServeHTTP(res, req)
-	if res.Code != http.StatusOK {
-		t.Fatalf("queue status = %d, body = %s", res.Code, res.Body.String())
-	}
-
-	jaz.release()
+	request := jaz.chatHTTP()
+	request(http.MethodPost, "/v1/threads/"+bot.ID+"/turns", `{"text":"and the user's follow-up","client_request_id":"follow-up"}`, http.StatusCreated)
 	jaz.waitRun(run.ID, loops.RunStatusOK)
 	prompts := jaz.prompts()
 	if len(prompts) != 3 || !strings.Contains(prompts[1], "the user's follow-up") || !strings.Contains(prompts[2], "[routine] Inbox") {

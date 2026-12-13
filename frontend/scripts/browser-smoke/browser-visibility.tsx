@@ -38,7 +38,7 @@ export async function exerciseBrowserVisibility(): Promise<void> {
       <div className="relative flex min-h-0 flex-1">
         <div className="min-w-0 flex-1">Conversation</div>
         <SidePanelDrawer panel={state} isMobile={false}>
-          <SidePanel session={session} panel={state} subagents={[]} spawnedThreads={[]} working={false} sideChatAvailable={false} sideChatEvents={[]} onSend={noop} onQueuePrompt={noop} onQueueAction={noop} onSendSideChat={noop} overview={<div>Overview</div>} />
+          <SidePanel session={session} panel={state} subagents={[]} spawnedThreads={[]} working={false} sideChatAvailable={false} sideChatEvents={[]} onSend={noop} onSendSideChat={noop} overview={<div>Overview</div>} />
         </SidePanelDrawer>
       </div>
     </div>
