@@ -70,10 +70,16 @@ function drawing(g: CanvasRenderingContext2D, night: boolean, scale: number, see
     g.stroke()
   }
   function tint(x: number, y: number, w: number, h: number, c: string, a: number) {
-    const steps = 32
-    repeat(steps, (i) => {
-      const s = (i + 1) / steps
-      oval(x, y, w * s, h * s, c, (3.15 * a * (1 - s) ** 2) / steps)
+    transform(x, y, 0, (ctx) => {
+      ctx.scale(w, h)
+      const light = ctx.createRadialGradient(0, 0, 0, 0, 0, 1)
+      light.addColorStop(0, c)
+      light.addColorStop(0.22, c + 'a0')
+      light.addColorStop(0.58, c + '30')
+      light.addColorStop(1, c + '00')
+      ctx.fillStyle = light
+      ctx.globalAlpha = clamp01(a)
+      ctx.fillRect(-1, -1, 2, 2)
     })
   }
   function fleck(x: number, y: number, s: number, c: string, a = 1) {

@@ -24,17 +24,55 @@ export const drift: Landscape = (brush) => {
   } = brush
   const ink = tone('#16142e', '#37304b')
   const gold = tone('#ffd88f', '#f49456')
-  const haze = tone('#fb9276', '#ffb589')
-  const lilac = tone('#675698', '#b9b6e6')
-  fadeBand(252, 234, lilac, 0.92)
-  fadeBand(252, 147, haze, 0.96)
+  const haze = tone('#ff744e', '#ffac78')
+  fadeBand(252, 250, tone('#a645b4', '#9a99e8'), 0.92)
+  fadeBand(252, 179, haze, 1)
   stars(650)
-  tint(366, 232, 510, 129, gold, 1)
-  oval(366, 218, 32, 32, tone('#fff2c9', '#ff9646'))
-  repeat(28, () => {
+  tint(366, 224, 571, 206, gold, 1)
+  const rim = tone('#ffab6d', '#ffe4ae')
+  const cloud = tone('#573a83', '#b698d6')
+  const rose = tone('#dc5981', '#ff9792')
+  function bank(x: number, y: number, width: number, height: number) {
+    const puffs = Array.from({ length: 55 }, () => {
+      const offset = range(-1, 1)
+      const r = range(0.07, 0.28) * height * (1 - offset ** 2)
+      return { u: x + width * offset, v: y - r * range(0.7, 2.9), r }
+    }).sort((a, b) => a.v - b.v)
+    const shade = x > 366 ? 1 : -1
+    for (const { u, v, r } of puffs) {
+      tint(u, v, r * 2.3, r * 1.86, rose, 0.58)
+      const edge = Array.from({ length: 35 }, () => {
+        const angle = range(-3.3, 0.3)
+        const size = range(0.09, 0.46) * r
+        const d = r - size * 0.63
+        return { a: u + d * cos(angle) * 1.27, b: v + d * sin(angle), size }
+      })
+      for (const { a, b, size } of edge) oval(a, b, size, size, rim, 0.85)
+      for (const { a, b, size } of edge) {
+        oval(a + 0.76 * shade, b + 0.76, size, size, rose, 0.86)
+        oval(a + shade * 2, b + 2, size, size, cloud, 0.73)
+      }
+      oval(u, v + 0.21 * r, r * 1.14, r * 0.96, cloud, 0.93)
+      tint(u, v + r, 2.9 * r, 1.7 * r, cloud, 0.92)
+      tint(u - r * shade * 0.3, v, 2 * r, r * 1.43, rose, 0.61)
+    }
+    repeat(76, () => {
+      const offset = range(-1, 1)
+      const u = x + width * offset
+      const v = y + range(-0.36, 0.12) * height * (1 - offset ** 2)
+      oval(u, v, range(14, 93), range(0.5, 6), random() < 0.32 ? rose : cloud, range(0.11, 0.51))
+    })
+    tint(x, y + 4, width * 1.66, height * 0.61, haze, 0.98)
+  }
+  bank(630, 194, 173, 57)
+  bank(1090, 199, 311, 144)
+  bank(10, 191, 302, 146)
+  tint(366, 225, 271, 148, gold, 0.92)
+  oval(366, 216, 32, 32, tone('#fffbd8', '#fff8ce'))
+  repeat(42, () => {
     const x = range(0, W)
     const y = range(178, 245)
-    oval(x, y, range(26, 163), range(0.8, 3.6), random() < 0.5 ? haze : lilac, range(0.12, 0.38))
+    oval(x, y, range(26, 163), range(0.8, 2.6), random() < 0.5 ? gold : rose, range(0.12, 0.38))
   })
   const hills = [tone('#945b84', '#d9999d'), tone('#5a4378', '#a482ac'), tone('#372c5a', '#746595')]
   hills.forEach((color, i) => {
@@ -43,6 +81,8 @@ export const drift: Landscape = (brush) => {
     fadeBand(277 + 24 * i, 58, haze, 0.52)
   })
 
+  tint(364, 227, 359, 151, '#ff9354', 0.62)
+  tint(362, 216, 186, 22, '#fff4a8', 0.57)
   function cypress(x: number, y: number, h: number) {
     line(x, y, x, y - h, ink, 1, h / 28)
     repeat(47, () => {
@@ -83,6 +123,8 @@ export const drift: Landscape = (brush) => {
     oval(x, y, range(1, 5), range(1, 3), ink, range(0.15, 0.57))
     if (random() < 0.1) fleck(x, y, range(0.7, 1.9), gold, 0.72)
   })
+  tint(362, 296, 396, 61, rose, 0.41)
+  tint(757, 279, 175, 51, gold, 0.23)
   const field = (x: number) => 337 + 10 * sin(x / 125) + 6 * sin(x / 59)
   fillBelow(wave(field), ink)
   const purple = tone('#6754a5', '#8871b9')
@@ -109,6 +151,9 @@ export const drift: Landscape = (brush) => {
       fleck(x, y, range(0.7, 2.1 + depth * 2.6), random() < 0.05 ? gold : petals, range(0.25, 0.84))
     })
   }
+
+  tint(297, 341, 423, 86, '#ff8460', 0.4)
+  fadeBand(H, 82, ink, 0.51)
 
   function panel(left: number, right: number) {
     const p = new Path2D()
@@ -150,12 +195,15 @@ export const drift: Landscape = (brush) => {
         path(`M${x} ${10 - x * x / 311}l4 4 -4 4 -4 -4Z`, stripe)
       })
       const shade = ctx.createLinearGradient(-66, -25, 66, 9)
-      shade.addColorStop(0, '#ffdc928f')
+      shade.addColorStop(0, '#fff3ad')
+      shade.addColorStop(0.13, '#ffac5a77')
       shade.addColorStop(0.34, '#ffbd6100')
-      shade.addColorStop(1, '#25123bcf')
+      shade.addColorStop(0.93, '#25123bee')
+      shade.addColorStop(1, '#7a2f54d9')
       ctx.globalAlpha = 1
       ctx.fillStyle = shade
       ctx.fillRect(-67, -64, 134, 140)
+      tint(-14, 52, 55, 73, '#ff7524', 0.69)
       box(-15, 67, 30, 8, color)
     })
   }
@@ -164,10 +212,10 @@ export const drift: Landscape = (brush) => {
   const light = sprite(112, 112, () => tint(56, 56, 55, 55, '#ffac39', 1))
   const fleet = [
     [81, 184, 0.23, coral],
-    [284, 133, 0.31, coral],
+    [268, 191, 0.31, coral],
     [825, 189, 0.27, teal],
-    [172, 154, 0.67, teal],
-    [989, 143, 1.04, coral],
+    [145, 154, 0.67, teal],
+    [1063, 143, 1.04, coral],
   ] as const
   return (t) => {
     twinkles(t, 138)

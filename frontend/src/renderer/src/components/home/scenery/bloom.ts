@@ -5,15 +5,39 @@ const { cos, sin, max, sqrt } = Math
 export const bloom: Landscape = (brush) => {
   const { transform, random, range, gaussian, tone, oval, path, line, tint, fleck, star, stars, fadeBand, sprite, stamp } =
     brush
-  const leaf = tone('#337b73', '#91bb91')
-  const mint = tone('#78c9b0', '#3b8f78')
-  const lime = tone('#e0e995', '#b9812f')
-  const light = tone('#fff7cc', '#325b59')
-  const green = tone('#193a40', '#577e6f')
+  const leaf = tone('#176b81', '#529c97')
+  const mint = tone('#56eccf', '#218877')
+  const lime = tone('#fbda6c', '#bc7630')
+  const light = tone('#fffad0', '#31605f')
+  const green = tone('#091734', '#345078')
+  const violet = tone('#bc8dff', '#7950bb')
+  const blue = tone('#344ed7', '#9e8aec')
+  const cyan = tone('#62faff', '#00a9c5')
+  fadeBand(H, H, blue, 0.81)
+  tint(778, 181, 514, 252, blue, 0.74)
+  tint(519, 237, 609, 246, mint, 0.58)
+  const trunk = new Path2D('M-16 372Q-3 190 -7 94Q-9 32 -49 9Q-27 14 -9 39L-5 -68Q-4 14 5 47Q17 25 41 21Q4 43 4 93Q7 264 17 372')
+  for (let x = -50; x < W + 50; x += range(27, 79)) {
+    const y = range(51, 136)
+    const shade = range(0.06, 0.26)
+    transform(x, y, range(-0.15, 0.15), (ctx) => {
+      ctx.scale(range(0.48, 1.78), 1)
+      path(trunk, green, shade)
+      repeat(48, () => {
+        const r = range(5, 22)
+        oval(gaussian() * 42, gaussian() * 24, r, r * 0.8, green, shade * 0.46)
+      })
+    })
+  }
+  fadeBand(0, -227, tone('#080b18', '#fbfcff'), 0.99)
+  repeat(14, () => {
+    const x = range(0, W)
+    transform(x, 227, 0.52, () => tint(0, 0, range(11, 73), 217, cyan, range(0.05, 0.21)))
+  })
   stars(410)
-  fadeBand(H, 416, leaf, 0.54)
-  tint(824, 365, 490, 328, mint, 0.37)
-  tint(241, 280, 470, 268, leaf, 0.41)
+  tint(871, 222, 285, 236, violet, 0.54)
+  tint(163, 207, 264, 244, '#fe853f', 0.36)
+  fadeBand(H, 167, green, 0.92)
   function seedling(x: number, y: number, angle: number, l: number, color: string, a = 1) {
     transform(x, y, angle, () => {
       line(0, 0, 0, l, color, a, 1)
@@ -31,7 +55,7 @@ export const bloom: Landscape = (brush) => {
     const stalk = `M${x + d * 69} 424Q${x - d * 24} ${y + 146} ${x} ${y}`
     path(stalk, depth ? green : leaf, 1, depth ? 6 : 4)
     path(stalk, depth ? mint : lime, 0.79, 1.58)
-    tint(x, y, r * 1.55, r * 1.55, mint, 0.32)
+    tint(x, y, r * 1.56, r * 1.56, depth ? lime : mint, depth ? 0.51 : 0.29)
     repeat(550, (i) => {
       const t = range(0, tau)
       if (cut && cos(t + 0.56) > 1 - cut * (0.6 + random() * 0.8) && random() > 0.21) return
@@ -43,6 +67,7 @@ export const bloom: Landscape = (brush) => {
         seedling(u, v, t + Math.PI / 2, range(0.086, 0.218) * r, random() > 0.29 ? light : lime, 0.63)
       fleck(u, v, range(0.88, 3), c, range(0.41, 0.95))
     })
+    tint(x, y, r * 0.94, r * 0.94, depth ? '#ff8a37' : leaf, 0.69)
     oval(x, y, 0.1 * r, 0.1 * r, green)
     repeat(160, () => {
       const u = x + gaussian() * 0.12 * r
@@ -52,9 +77,9 @@ export const bloom: Landscape = (brush) => {
   }
   repeat(98, () => {
     const u = random() * W
-    const v = 316 + gaussian() * 56
+    const v = 278 + gaussian() * 58
     const r = range(3, 19)
-    oval(u, v, r, r, random() < 0.74 ? mint : lime, range(0.025, 0.09))
+    oval(u, v, r, r, random() < 0.74 ? mint : lime, range(0.037, 0.18))
   })
   repeat(360, () => {
     const x = random() * W
@@ -80,8 +105,8 @@ export const bloom: Landscape = (brush) => {
     [383, 281, 42, 0],
     [1137, 253, 56, 0],
     [806, 294, 41, 0],
-    [205, 181, 104, 1, 0.27],
-    [962, 236, 73, 1],
+    [163, 207, 99, 1, 0.27],
+    [977, 256, 73, 1],
     [486, 312, 54, 1],
   ].map(([x, y, r, d, cut]) => {
     const w = max(112, r * 1.48)
@@ -97,13 +122,13 @@ export const bloom: Landscape = (brush) => {
     fleck(x, y, range(0.51, 2.67), random() > 0.64 ? mint : green, range(0.17, 0.97))
   })
 
-  const violet = tone('#b3abff', '#6d57a0')
-  repeat(63, () => {
+  repeat(104, () => {
     const x = random() * W
     const y = 367 + 33 * sin(x / 59) + gaussian() * 16
-    const r = range(1.9, 5.2)
+    const r = range(1.9, 7.3)
     line(x - 4, H, x, y, mint, 0.77)
-    const c = random() < 0.6 ? violet : lime
+    const c = random() < 0.83 ? violet : lime
+    tint(x, y, r * 5, r * 5, c, 0.62)
     repeat(5, (i) => {
       const angle = i * tau / 5
       oval(x + r * cos(angle), y + r * sin(angle), r * 0.63, r * 0.7, c, 0.84)
@@ -111,16 +136,23 @@ export const bloom: Landscape = (brush) => {
     oval(x, y, r * 0.48, r * 0.48, light)
   })
 
-  const butterflies = [[846, 170, 0.87], [331, 241, 0.51]]
-  const antennae = new Path2D('M-4 -15Q0 -14 0 -6Q0 -14 4 -15')
-  const wing = sprite(30, 40, () => {
-    path('M0 18Q5 4 24 2Q28 11 13 19Q23 25 13 34Q3 32 0 18Z', green)
-    path('M2 18Q10 5 22 4Q21 17 2 18M2 20Q19 17 12 32Q4 29 2 20', mint)
-    path('M2 18L20 7M2 18L16 15M1 19L11 30', light, 0.8, 0.85)
-    oval(15, 11, 3, 2.6, green)
-    oval(15, 11, 1.7, 1.6, lime)
-    fleck(9, 24, 2.9, lime)
+  const butterflies = [[1082, 113, 1.26], [342, 226, 0.71], [874, 229, 0.52], [699, 279, 0.37]]
+  const antennae = new Path2D('M-7 -23Q0 -20 0 -6Q0 -20 7 -23')
+  const halo = sprite(176, 176, () => tint(88, 88, 86, 86, cyan, 0.54))
+  const wing = sprite(56, 82, (ctx) => {
+    ctx.translate(1, 39)
+    const contour = 'M0 0Q8 -24 47 -36Q46 -12 22 1Q41 6 18 18L24 35L12 22Q0 19 0 0Z'
+    path(contour, green)
+    path(contour, cyan, 0.93, 1.4)
+    path('M2 -1Q14 -22 43 -33Q28 -8 2 -1M3 2Q38 -4 16 16Q10 24 3 2', cyan)
+    path('M2 0Q19 -5 43 -32Q36 -9 20 -2L3 2Q23 7 16 16Z', blue, 0.91)
+    path('M2 0L33 -23M2 0L40 -27M2 0L33 -12M2 2L24 6M2 2L14 18', green, 0.73, 0.9)
+    repeat(6, (i) => oval(23 + i * 4, -5 - i * 2 - i * i * 0.6, 1, 1.36, light))
+    oval(18, 8, 3, 3, green)
+    oval(18, 8, 1.72, 1.72, lime)
+    tint(13, -6, 24, 29, cyan, 0.48)
   })
+  const glow = sprite(48, 48, () => tint(24, 24, 24, 24, lime, 0.77))
   const seeds = Array.from(
     { length: 31 },
     () => [random(), random(), range(7, 23), random() > 0.25 ? light : lime, range(0, tau)] as const,
@@ -139,18 +171,19 @@ export const bloom: Landscape = (brush) => {
       const v = y + 19 * sin(phase) + 5 * sin(phase * 3.4)
       transform(u, v, 0.55 * cos(phase), (ctx) => {
         ctx.scale(size, size)
+        stamp(halo, -88, -88)
         oval(0, 0, 1.5, 9, green)
         path(antennae, mint, 1, 1)
         const spread = 0.74 + 0.26 * sin(phase * 9)
         ctx.scale(spread, 1)
-        stamp(wing, 0, -18)
+        stamp(wing, 0, -39)
         ctx.scale(-1, 1)
-        stamp(wing, 0, -18)
+        stamp(wing, 0, -39)
       })
     }
     for (const [f, u, l, c, phase] of seeds) {
       const p = (f + t * (0.009 + 0.00065 * l)) % 1
-      const x = 248 + 1000 * p
+      const x = 209 + 1000 * p
       const y = 145 + sin(p * 6 + phase) * (20 + 56 * u) + sin(t * 0.68 + phase) * 12
       const a = 0.85 * smoothstep(p * 10) * smoothstep((1 - p) * 8)
       seedling(x, y, 1.11 + 0.48 * sin(phase + t * 0.72), l, c, a)
@@ -159,6 +192,7 @@ export const bloom: Landscape = (brush) => {
       const a = (0.5 + 0.5 * sin(phase + t * 1.2)) ** 4
       const u = x + 12 * sin(t * 0.46 + phase)
       const v = y + 8 * cos(t * 0.71 + phase)
+      stamp(glow, u - 24, v - 24, a)
       if (a > 0.7) star(u, v, 2 + 1.3 * a, lime, a * 0.81)
       else fleck(u, v, 2, lime, a)
     }
