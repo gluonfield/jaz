@@ -142,6 +142,9 @@ export async function exerciseBrowserLayout(): Promise<void> {
     await window.smoke.pointer('mouseMove', x, y)
     await until(() => getComputedStyle(divider.lastElementChild!).backgroundColor !== 'rgba(0, 0, 0, 0)')
     await window.smoke.pointer('mouseDown', x, y)
+    // Start the drag on the grip before crossing into the embedded browser.
+    await window.smoke.pointer('mouseMove', x + 2, y)
+    await until(() => browserWidth() === 862)
     await window.smoke.pointer('mouseMove', x + 64, y)
     await until(() => browserWidth() === 800)
     await window.smoke.pointer('mouseMove', x - 100, y)

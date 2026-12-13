@@ -1,4 +1,4 @@
-import { ChevronsUpDown, LoaderCircle, Plus } from 'lucide-react'
+import { ChevronsUpDown, Laptop, LoaderCircle, Plus } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { AddCloudWorkspaceModal } from '@/components/connection/AddCloudWorkspaceModal'
 import { WorkspaceMark } from '@/components/sidebar/WorkspaceMark'
@@ -9,24 +9,15 @@ import { type CloudWorkspaceSummary, LOCAL_WORKSPACE_ID, switchWorkspace } from 
 import { useCloudSession } from '@/lib/cloudSession'
 import { selectedCloudWorkspace, workspaceDisplayName } from '@/lib/cloudWorkspaceDisplay'
 
-// The switcher is a row heading a sidebar, or in the nav rail its mark alone,
-// filling a section tab's whole slot.
 const ROW = {
-  wrapper: 'shrink-0 pl-1.5 pr-3 pt-1.5 pb-1 max-sm:px-4 max-sm:pt-2',
   identity:
     'flex h-9 w-full items-center gap-2 rounded-lg px-2 text-left text-[13px] font-semibold text-ink max-sm:h-11 max-sm:px-3 max-sm:text-[15px]',
   trigger: 'hover:bg-list-hover aria-expanded:bg-list-hover',
 }
 const RAIL = {
-  wrapper: 'flex flex-col items-center gap-[18px] after:h-px after:w-4 after:bg-border',
-  identity: 'grid size-9 place-items-center rounded-[10px]',
-  trigger: 'active:scale-[0.96]',
+  identity: 'grid size-[34px] place-items-center rounded-[10px] shadow-sm',
+  trigger: 'hover:opacity-90',
 }
-// Under the rail's mark, the edges of two more: other workspaces sit beneath this one.
-const STACK = [
-  'inset-x-[3px] -bottom-[5px] bg-ink/55 ring-[1.5px] ring-bg group-hover/workspace:translate-y-[2px] group-aria-expanded/workspace:translate-y-[2px]',
-  'inset-x-[7px] -bottom-[10px] -z-20 bg-ink/25 group-hover/workspace:translate-y-[4px] group-aria-expanded/workspace:translate-y-[4px]',
-]
 
 function WorkspaceLabel({ workspace }: { workspace: CloudWorkspaceSummary | null }) {
   return (
@@ -37,12 +28,8 @@ function WorkspaceLabel({ workspace }: { workspace: CloudWorkspaceSummary | null
   )
 }
 
-// A workspace scopes every section, so on desktop the switcher leads the nav
-// rail as the workspace's mark; phones have no rail and keep it as a row. It
-// appears once a Cloud workspace is connected; Settings shows it before that
-// too, so the first Cloud workspace can be added there.
 export function SidebarWorkspaceSwitcher({
-  className,
+  className = 'shrink-0 px-4 pt-2 pb-1',
   showWithoutCloud = false,
   rail = false,
 }: {
@@ -62,17 +49,21 @@ export function SidebarWorkspaceSwitcher({
   const activeCloud = selectedCloudWorkspace(cloud)
   const activeName = activeCloud ? workspaceDisplayName(activeCloud) : 'Local'
   const look = rail ? RAIL : ROW
-  const wrapperClass = className ?? look.wrapper
-  const identity = rail
-    ? <WorkspaceMark workspace={activeCloud} className="size-9 rounded-[10px] text-[16px] ring-[1.5px] ring-bg" />
-    : <WorkspaceLabel workspace={activeCloud} />
+  const identity = rail ? (
+    <WorkspaceMark workspace={activeCloud} className="size-[34px] rounded-[10px] text-[16px]" />
+  ) : (
+    <>
+      {activeCloud ? <WorkspaceMark workspace={activeCloud} className="size-5 rounded-md text-xs" /> : <Laptop size={17} className="shrink-0" />}
+      <span className="min-w-0 flex-1 truncate">{activeName}</span>
+    </>
+  )
   // The rail's mark carries no name, so a tooltip gives it.
   const tooltip = rail ? { title: activeName, 'data-tooltip-side': 'right' } : {}
 
   // Without Local there is nothing to switch to or add around a single Cloud workspace.
   if (!localAllowed && workspaces.length <= 1) {
     return activeCloud ? (
-      <div className={wrapperClass}>
+      <div className={className}>
         <p aria-label={`Workspace: ${activeName}`} {...tooltip} className={look.identity}>
           {identity}
         </p>
@@ -112,7 +103,7 @@ export function SidebarWorkspaceSwitcher({
   }
 
   return (
-    <div className={wrapperClass}>
+    <div className={className}>
       <Popover
         open={open}
         onClose={closeMenu}
@@ -130,11 +121,8 @@ export function SidebarWorkspaceSwitcher({
               if (switchingTo === null) setOpen((value) => !value)
             }}
             {...(open ? {} : tooltip)}
-            className={`group/workspace relative isolate ${look.identity} ${look.trigger} cursor-pointer transition-[background-color,box-shadow,transform] duration-150 aria-disabled:cursor-default aria-disabled:opacity-60`}
+            className={`group/workspace ${look.identity} ${look.trigger} cursor-pointer transition-[background-color,opacity] duration-150 aria-disabled:cursor-default aria-disabled:opacity-60`}
           >
-            {rail ? STACK.map((layer) => (
-              <span key={layer} aria-hidden className={`absolute top-0 -z-10 rounded-[10px] transition-transform duration-200 ease-out ${layer}`} />
-            )) : null}
             {identity}
             {rail ? null : switchingTo !== null ? (
               <LoaderCircle size={13} className="shrink-0 animate-spin text-ink-3" />

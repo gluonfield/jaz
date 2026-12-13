@@ -47,11 +47,12 @@ export function BotAgentSettings({ bot, agentSession, working }: { bot: Bot; age
   }
 
   return (
-    <div className="-mx-2.5 flex flex-col">
+    <div className="divide-y divide-ink/7 rounded-xl bg-ink/5 px-3.5">
       <Row label="Agent">
         <Select
           aria-label="Agent"
           variant="plain"
+          className="h-10"
           value={selectValue}
           options={selectOptions}
           disabled={disabled || selectOptions.length === 0}
@@ -64,7 +65,7 @@ export function BotAgentSettings({ bot, agentSession, working }: { bot: Bot; age
         />
       </Row>
       <Row label="Model">
-        <div className="-mr-2.5 flex min-w-0 flex-1 justify-end">
+        <div className="-mr-2.5 flex min-w-0 flex-1 justify-end [&>div]:min-w-0 [&_button]:max-w-full [&_button>span:first-child]:shrink">
           <ModelSelect
             key={selectValue}
             value={catalog.model}
@@ -91,7 +92,7 @@ export function BotAgentSettings({ bot, agentSession, working }: { bot: Bot; age
                 type="button"
                 disabled={disabled}
                 onClick={() => setPluginsOpen((value) => !value)}
-                className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md px-2 text-[13px] text-ink-2 transition-colors hover:bg-surface-2 hover:text-ink disabled:cursor-default disabled:opacity-50"
+                className="inline-flex h-10 cursor-pointer items-center gap-2 text-[13px] text-ink-2 transition-colors hover:text-ink disabled:cursor-default disabled:opacity-50"
               >
                 <span>{pluginsLabel}</span>
                 <ChevronDown size={13} aria-hidden />
@@ -141,8 +142,8 @@ export function BotAgentSettings({ bot, agentSession, working }: { bot: Bot; age
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="flex h-9 items-center gap-3 rounded-lg px-2.5 transition-colors duration-150 hover:bg-list-hover">
-      <span className="shrink-0 text-[13px] text-ink">{label}</span>
+    <div className="flex h-[46px] items-center gap-2 tracking-[-0.01em]">
+      <span className="shrink-0 text-[14px] text-ink">{label}</span>
       {children}
     </div>
   )

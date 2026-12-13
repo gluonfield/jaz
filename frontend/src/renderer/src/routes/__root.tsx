@@ -104,7 +104,7 @@ function BoardRoot() {
   )
 }
 
-const SIDEBAR_DEFAULT_WIDTH = 264
+const SIDEBAR_DEFAULT_WIDTH = 257
 const SIDEBAR_MIN_WIDTH = 200
 const SIDEBAR_MAX_WIDTH = 480
 const SIDEBAR_PREF_KEY = 'jaz.sidebar'
@@ -193,6 +193,7 @@ function RootLayout() {
   // Desktop Settings keeps its menu in the column whatever the list toggle says.
   const settingsMenu = settingsOpen && !isMobile
   const columnOpen = settingsMenu || sidebarOpen
+  const listVisible = panelOpen || settingsMenu
   useEffect(() => {
     if (isMobile) setSidebarOpen(false)
   }, [isMobile, pathname])
@@ -291,10 +292,9 @@ function RootLayout() {
   const slide = resizing ? { duration: 0 } : { duration: 0.2, ease: [0.4, 0, 0.2, 1] as const }
   // On desktop there's no titlebar strip: the window buttons sit above the
   // thread list and hide while the list is collapsed, so they never jump.
-  const windowButtonsVisible = isMobile || panelOpen || settingsMenu
   useEffect(() => {
-    clientRuntime.setWindowButtonsVisible?.(windowButtonsVisible)
-  }, [windowButtonsVisible])
+    clientRuntime.setWindowButtonsVisible?.(listVisible)
+  }, [listVisible])
 
   const navigation = (
     <TitlebarNavigation
@@ -336,11 +336,20 @@ function RootLayout() {
             {/* The rail and the thread list sit on the window itself; the
                 content floats beside them as cards. */}
             <div className="flex shrink-0 flex-col">
-              {isMacDesktop && !isMobile && <div className="titlebar-drag h-10 shrink-0" />}
+              {!isMobile && (
+                <div className="titlebar-drag flex h-[60px] shrink-0 items-center overflow-hidden [contain:inline-size]">
+                  <SidebarWorkspaceSwitcher
+                    rail={!listVisible}
+                    showWithoutCloud
+                    className={`min-w-0 ${!listVisible ? 'mx-auto' : isMacDesktop ? 'ml-[84px] mr-3' : 'mx-3'}`}
+                  />
+                </div>
+              )}
               <div className="flex min-h-0 flex-1">
                 <NavRail tab={tab} onOpenSidebar={() => setSidebarOpen(true)} onOpenSettings={openSettings} />
                 <motion.div
                   className={`shrink-0 overflow-hidden max-sm:absolute max-sm:inset-y-0 max-sm:left-0 max-sm:z-drawer max-sm:w-full! ${hasPanel || settingsMenu ? '' : 'hidden'}`}
+                  inert={!columnOpen}
                   initial={false}
                   animate={drawerSlide({ isMobile, open: columnOpen, side: 'left', width: sidebarWidth })}
                   transition={slide}
@@ -385,11 +394,11 @@ function RootLayout() {
             <div ref={setPanelRow} className="flex min-w-0 flex-1 sm:pt-2">
               {/* --titlebar-height is the floating title row's height; content
                   starts below it and may scroll beneath it. */}
-              <div className="relative flex min-w-0 flex-1 overflow-hidden bg-bg sm:mr-2 sm:mb-2 sm:rounded-[14px] sm:shadow-[var(--shadow-raised)] sm:[--titlebar-height:2.5rem]">
+              <div className="relative flex min-w-0 flex-1 overflow-hidden bg-bg sm:mr-2 sm:mb-2 sm:rounded-[13px] sm:shadow-xs sm:[--titlebar-height:46px]">
                 {!isMobile && (
                   <div
                     // Settings sits below the row, so nothing should show through it there.
-                    className={`titlebar-drag absolute inset-x-0 top-0 z-shell flex h-10 items-center pr-3 pl-2 ${settingsOpen ? 'bg-bg' : 'bg-gradient-to-b from-bg from-60% to-transparent'}`}
+                    className={`titlebar-drag absolute inset-x-0 top-0 z-shell flex h-[var(--titlebar-height)] items-center pr-3 pl-3.5 ${settingsOpen ? 'bg-bg' : 'bg-gradient-to-b from-bg from-60% to-transparent'}`}
                   >
                     {navigation}
                     {titleRow}

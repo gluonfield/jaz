@@ -4,7 +4,6 @@ import { AppWindow, MessageSquare, Settings } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { AppIcon } from '@/components/apps/AppIcon'
 import { PluginIcon } from '@/components/plugins/PluginIcon'
-import { SidebarWorkspaceSwitcher } from '@/components/sidebar/SidebarWorkspaceSwitcher'
 import { BotsGlyph } from '@/components/bots/BotAvatar'
 import type { SettingsSection } from '@/components/settings/sections'
 import { botsQuery } from '@/lib/api/bots'
@@ -13,8 +12,6 @@ import { pluginsQuery } from '@/lib/api/plugins'
 import { useCloudSession } from '@/lib/cloudSession'
 import { modalDialogOpen } from '@/lib/dom/modal'
 import { useWindowEvent } from '@/lib/hooks/useWindowEvent'
-
-export const RAIL_WIDTH = 48
 
 // The sections beside Chat. Bots keeps the thread panel for its own list;
 // the rest take the whole content card.
@@ -60,10 +57,10 @@ export function useRailSections() {
 }
 
 const TAB_CLASS =
-  'relative grid size-9 place-items-center rounded-[10px] transition-[background-color,color,transform] duration-150 active:scale-[0.96] [&_svg]:size-[18px] [&_svg]:stroke-[1.75]'
+  'relative grid size-9 shrink-0 place-items-center rounded-[9px] transition-colors duration-150 [&_svg]:size-[19px] [&_svg]:stroke-[1.75]'
 
 const tabClass = (active: boolean) =>
-  `${TAB_CLASS} ${active ? 'bg-list-active text-ink' : 'text-ink-2 hover:bg-list-hover hover:text-ink'}`
+  `${TAB_CLASS} ${active ? 'bg-list-active text-ink shadow-xs' : 'text-ink-2 hover:bg-list-hover hover:text-ink'}`
 
 // The rail is icon-only, so each tab names itself in a tooltip beside the icon.
 const tabTip = (label: string, shortcut?: number) => ({
@@ -131,26 +128,22 @@ export function NavRail({
   )
 
   return (
-    <nav ref={rail} aria-label="Sections" style={{ width: RAIL_WIDTH }} className="flex shrink-0 flex-col items-center gap-2 pb-2 pt-[5px] max-sm:hidden">
-      <SidebarWorkspaceSwitcher rail />
-      <Link
-        to={current ? '/sessions/$sessionId' : '/new'}
-        params={current ? { sessionId: current } : {}}
-        data-rail-tab=""
-        aria-label="Chat"
-        onClick={onOpenSidebar}
-        className={tabClass(tab === 'chat')}
-        {...tabTip('Chat', tab !== 'chat' ? 1 : undefined)}
-      >
-        <MessageSquare aria-hidden />
-      </Link>
-      {sections.slice(0, SECTIONS.length).map(sectionTab)}
-      {sections.length > SECTIONS.length ? (
-        <>
-          <span aria-hidden className="h-px w-4 bg-border" />
-          {sections.slice(SECTIONS.length).map((section, index) => sectionTab(section, SECTIONS.length + index))}
-        </>
-      ) : null}
+    <nav ref={rail} aria-label="Sections" className="scrollbar-quiet flex w-[60px] shrink-0 flex-col items-center gap-2 overflow-y-auto pb-2 max-sm:hidden">
+      <div className="flex flex-col gap-[5px] rounded-[13px] bg-bg/50 p-1 dark:bg-bg/30">
+        <Link
+          to={current ? '/sessions/$sessionId' : '/new'}
+          params={current ? { sessionId: current } : {}}
+          data-rail-tab=""
+          aria-label="Chats"
+          onClick={onOpenSidebar}
+          className={tabClass(tab === 'chat')}
+          {...tabTip('Chats', tab !== 'chat' ? 1 : undefined)}
+        >
+          <MessageSquare aria-hidden />
+        </Link>
+        {sections.slice(0, SECTIONS.length).map(sectionTab)}
+      </div>
+      {sections.slice(SECTIONS.length).map((section, index) => sectionTab(section, SECTIONS.length + index))}
       <button
         type="button"
         data-rail-tab=""

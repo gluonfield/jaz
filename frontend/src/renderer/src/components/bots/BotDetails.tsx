@@ -1,21 +1,18 @@
 import { Fingerprint, List, Pencil, Repeat } from 'lucide-react'
-import { motion } from 'motion/react'
 import { useId, useState } from 'react'
+import { BotActivity } from '@/components/bots/BotActivity'
+import { BotAgentSettings } from '@/components/bots/BotAgentSettings'
+import { BotAvatar } from '@/components/bots/BotAvatar'
+import { BotFiles } from '@/components/bots/BotFiles'
+import { BotNameInput } from '@/components/bots/BotNameInput'
+import { BotRoutines } from '@/components/bots/BotRoutines'
+import { useUpdateBot } from '@/components/bots/useUpdateBot'
 import { SidePanelShell } from '@/components/session/SidePanelShell'
 import type { ThreadDetailsView } from '@/components/session/ThreadView'
 import { Popover } from '@/components/ui/Popover'
-import type { Bot, BotColor, BotFileName } from '@/lib/api/types'
+import type { Bot, BotColor } from '@/lib/api/types'
 import { BOT_COLORS, BOT_SHAPES, botMood } from '@/lib/bots'
 import { useIsCloudViewer } from '@/lib/cloudSession'
-import { BotActivity } from '@/components/bots/BotActivity'
-import { BotAgentSettings } from './BotAgentSettings'
-import { BotAvatar } from './BotAvatar'
-import { BotFileEditor } from './BotFileEditor'
-import { BotFiles } from './BotFiles'
-import { BotNameInput } from './BotNameInput'
-import { BotRoutineModal } from './BotRoutineModal'
-import { BotRoutines } from './BotRoutines'
-import { useUpdateBot } from './useUpdateBot'
 
 const TABS = { Activity: List, Routines: Repeat, Identity: Fingerprint }
 const NAMES = Object.keys(TABS) as (keyof typeof TABS)[]
@@ -23,23 +20,21 @@ const NAMES = Object.keys(TABS) as (keyof typeof TABS)[]
 export function BotDetails({ bot, focusName, agentSession, working }: { bot: Bot; focusName: boolean } & ThreadDetailsView) {
   const [tab, setTab] = useState<keyof typeof TABS>('Activity')
   const id = useId()
-  const [routine, setRoutine] = useState<string | null>(null)
-  const [file, setFile] = useState<BotFileName | null>(null)
   return (
-    <SidePanelShell scroll className="gap-5 px-4 pt-6 pb-4">
-      <header className="flex flex-col items-center gap-1 text-center">
+    <SidePanelShell className="@container">
+      <header className="flex shrink-0 flex-col items-center gap-1.5 px-[22px] pt-[21px] pb-[19px] text-center">
         <AvatarEditor bot={bot} />
         <BotNameInput
           key={bot.id}
           bot={bot}
           autoFocus={focusName}
-          className="mt-2 w-full rounded-md px-1 text-center text-[16px] font-semibold hover:bg-list-hover focus:bg-list-hover"
+          className="w-full truncate rounded-md px-1 text-center text-[17px] leading-6 font-semibold tracking-[-0.028em] hover:bg-list-hover focus:bg-list-hover"
         />
       </header>
       <div
         role="tablist"
         aria-label="Bot details"
-        className="flex self-center rounded-full bg-bg p-0.5"
+        className="flex w-[188px] max-w-full shrink-0 self-center rounded-full bg-black/5 p-[3px] inset-shadow-xs dark:bg-black/40"
         onKeyDown={(event) => {
           const index = NAMES.indexOf(tab)
           const next = { ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: -1 }[event.key]
@@ -53,45 +48,48 @@ export function BotDetails({ bot, focusName, agentSession, working }: { bot: Bot
         {NAMES.map((name) => {
           const Icon = TABS[name]
           return (
-            <motion.button
+            <button
               key={name}
               id={id + name}
               type="button"
               role="tab"
               aria-label={name}
+              title={name}
               aria-selected={name === tab}
               aria-controls={id}
               tabIndex={name === tab ? 0 : -1}
               onClick={() => setTab(name)}
-              whileTap={{ scale: 0.96 }}
-              className="relative flex h-8 w-10 cursor-pointer items-center justify-center rounded-full text-ink-2 transition-colors duration-150 before:absolute before:inset-x-0 before:-inset-y-1 hover:text-ink aria-selected:text-ink"
+              className="group relative flex h-8 w-10 cursor-pointer items-center justify-center rounded-full text-ink-2 before:absolute before:inset-x-0 before:-inset-y-1 hover:text-ink aria-selected:w-[102px] aria-selected:bg-white aria-selected:text-ink aria-selected:shadow-sm motion-safe:transition-[width,color,background-color] motion-safe:duration-175 motion-safe:ease-out dark:aria-selected:bg-surface-2"
             >
-              {name === tab ? (
-                <motion.span
-                  layoutId={id}
-                  transition={{ type: 'spring', duration: 0.32, bounce: 0 }}
-                  className="absolute inset-0 rounded-full bg-surface-2 shadow-sm ring-1 ring-border/50"
-                />
-              ) : null}
-              <Icon size={16} className="relative" />
-            </motion.button>
+              <Icon size={17} aria-hidden className="shrink-0" />
+              <span
+                aria-hidden
+                className="max-w-0 overflow-hidden text-[13px] font-medium tracking-[-0.01em] opacity-0 group-aria-selected:ml-1.5 group-aria-selected:max-w-[68px] group-aria-selected:opacity-100 motion-safe:transition-[max-width,margin-left,opacity] motion-safe:duration-175 motion-safe:ease-out"
+              >
+                {name}
+              </span>
+            </button>
           )
         })}
       </div>
-      <div role="tabpanel" id={id} aria-labelledby={id + tab}>
+      <div
+        key={bot.id + tab}
+        role="tabpanel"
+        id={id}
+        aria-labelledby={id + tab}
+        className={`scrollbar-quiet min-h-0 flex-1 overflow-y-auto pt-[26px] pb-7 ${tab === 'Identity' ? 'px-[clamp(16px,5.5cqw,20px)]' : 'px-[22px]'}`}
+      >
         {tab === 'Activity' ? (
           <BotActivity bot={bot} />
         ) : tab === 'Routines' ? (
-          <BotRoutines bot={bot} onOpen={setRoutine} />
+          <BotRoutines bot={bot} />
         ) : (
-          <div className="flex flex-col gap-4">
-            <BotFiles bot={bot} onOpen={setFile} />
+          <div className="flex flex-col gap-[18px]">
+            <BotFiles bot={bot} />
             <BotAgentSettings bot={bot} agentSession={agentSession} working={working} />
           </div>
         )}
       </div>
-      {routine ? <BotRoutineModal bot={bot} loopId={routine} onClose={() => setRoutine(null)} /> : null}
-      {file ? <BotFileEditor bot={bot} name={file} onClose={() => setFile(null)} /> : null}
     </SidePanelShell>
   )
 }
@@ -121,10 +119,10 @@ function AvatarEditor({ bot }: { bot: Bot }) {
           aria-label="Change face"
           title="Change face"
           onClick={() => setOpen((value) => !value)}
-          className="group relative grid size-[72px] cursor-pointer place-items-center rounded-full transition-transform duration-150 hover:scale-[1.03] active:scale-[0.97]"
+          className="group relative grid size-[72px] cursor-pointer place-items-center rounded-full motion-safe:transition-transform motion-safe:duration-150 motion-safe:hover:scale-[1.03] motion-safe:active:scale-[0.97]"
         >
           <BotAvatar avatar={avatar} size={64} mood={botMood(bot)} live />
-          <span className="absolute right-0 bottom-0 grid size-6 place-items-center rounded-full border border-border bg-surface text-ink-2 shadow-sm transition-colors duration-150 group-hover:text-ink">
+          <span className="absolute right-0 bottom-0 grid size-6 place-items-center rounded-full border border-border bg-surface text-ink-2 shadow-sm transition-opacity duration-150 pointer-fine:opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100">
             <Pencil size={12} aria-hidden />
           </span>
         </button>

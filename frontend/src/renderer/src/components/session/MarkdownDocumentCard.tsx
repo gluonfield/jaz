@@ -12,21 +12,18 @@ export function MarkdownDocumentCard({ sessionId, cloudRunId, file, label, onOpe
   onOpen: (file: FileReference) => void
   renderContent: (content: string, path: string) => ReactNode
 }) {
-  const query = useQuery(sessionFileQuery(sessionId, file.path, cloudRunId))
-  const content = query.data?.binary ? '' : query.data?.content ?? ''
+  const { data, status } = useQuery(sessionFileQuery(sessionId, file.path, cloudRunId))
+  const content = data?.binary ? '' : data?.content ?? ''
   const title = markdownDocumentTitle(content, file.path, label)
+  let preview: ReactNode
+  if (status === 'pending') preview = 'Loading document…'
+  else if (status === 'error' || data.binary) preview = 'Preview unavailable. Open the document to try again.'
+  else if (content) preview = renderContent(content.slice(0, 3000), data.path)
+  else preview = 'Empty document.'
   return (
     <div className="markdown-document-card">
-      <div className="markdown-document-preview" aria-hidden inert>
-        {query.isPending ? (
-          <p className="px-5 py-6 text-sm text-ink-3">Loading document…</p>
-        ) : query.isError || query.data?.binary ? (
-          <p className="px-5 py-6 text-sm text-ink-3">Preview unavailable. Open the document to try again.</p>
-        ) : content ? renderContent(content.slice(0, 3000), query.data?.path ?? file.path) : (
-          <p className="px-5 py-6 text-sm text-ink-3">Empty document.</p>
-        )}
-      </div>
-      <button type="button" aria-label={`Open ${title}`} className="absolute inset-0 rounded-[inherit] outline-none focus-visible:ring-2 focus-visible:ring-primary" onClick={() => onOpen(file)} />
+      <div className="markdown-document-preview" aria-hidden inert>{preview}</div>
+      <button type="button" aria-label={`Open ${title}`} className="absolute inset-0 cursor-pointer rounded-[inherit]" onClick={() => onOpen(file)} />
     </div>
   )
 }

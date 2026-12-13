@@ -42,23 +42,18 @@ export function botMood(bot: Pick<Bot, 'status' | 'waiting' | 'thinking' | 'work
   return bot.away ? 'away' : 'idle'
 }
 
-// The groups a bot's tasks are listed under, in the order they show.
-export const TASK_GROUPS = ['Waiting for you', 'In progress', 'Queued', 'Done', 'Stopped'] as const
+export type TaskGroup = 'Active' | 'Blocked' | 'Done' | 'Stopped'
 
-// A task's state in a few words and the group it is listed under; `detail`
-// marks a state that says more than its group's name does.
-export type TaskState = [label: string, group: (typeof TASK_GROUPS)[number], detail?: true]
-
-export function taskState(task: Pick<BotOwed, 'status' | 'moving' | 'blocked' | 'stalled' | 'threads'>): TaskState {
+export function taskState(task: Pick<BotOwed, 'status' | 'moving' | 'blocked' | 'stalled' | 'threads'>): [label: string, group: TaskGroup] {
   if (task.status === 'completed') return ['Done', 'Done']
-  if (task.status === 'cancelled') return ['Dropped', 'Stopped', true]
+  if (task.status === 'cancelled') return ['Dropped', 'Stopped']
   if (task.status === 'stopped') return ['Stopped', 'Stopped']
-  if (task.status === 'waiting_for_user') return ['Waiting for you', 'Waiting for you']
-  if (task.blocked) return ['Waiting on another task', 'Queued', true]
-  if (task.moving) return ['Working', 'In progress']
-  if (task.threads?.some((thread) => thread.state === 'finished' || thread.state === 'failed')) return ['Not delivered yet', 'In progress', true]
-  if (task.stalled) return ['Needs follow-up', 'In progress', true]
-  return task.status === 'pending' ? ['Not started', 'Queued'] : ['In progress', 'In progress']
+  if (task.status === 'waiting_for_user') return ['Waiting for you', 'Blocked']
+  if (task.blocked) return ['Waiting on another task', 'Blocked']
+  if (task.moving) return ['Working', 'Active']
+  if (task.threads?.some((thread) => thread.state === 'finished' || thread.state === 'failed')) return ['Not delivered yet', 'Active']
+  if (task.stalled) return ['Needs follow-up', 'Active']
+  return [task.status === 'pending' ? 'Not started' : 'In progress', 'Active']
 }
 
 export function taskName(task: Pick<BotOwed, 'name' | 'request'>): string {

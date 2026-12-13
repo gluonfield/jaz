@@ -1,62 +1,45 @@
 import { useQuery } from '@tanstack/react-query'
-import { Briefcase, CalendarDays, Clock3, type LucideIcon, Repeat, Sun, Zap } from 'lucide-react'
-import { CADENCES, type Cadence, loopCadence, loopWhen } from '@/components/loops/schedule'
+import { useState } from 'react'
+import { BotRoutineModal } from '@/components/bots/BotRoutineModal'
+import { loopTiming } from '@/components/loops/schedule'
 import { botRoutinesQuery, loopTone } from '@/lib/api/loops'
 import type { Bot, Loop } from '@/lib/api/types'
 import { hasTime, messageTime } from '@/lib/format/time'
 
-const CADENCE_ICON: Record<Cadence, LucideIcon> = {
-  'Through the day': Repeat,
-  Daily: Sun,
-  Weekdays: Briefcase,
-  Weekly: CalendarDays,
-  'When something arrives': Zap,
-  Other: Clock3,
-}
-
-export function BotRoutines({ bot, onOpen }: { bot: Bot; onOpen: (id: string) => void }) {
+export function BotRoutines({ bot }: { bot: Bot }) {
+  const [selected, setSelected] = useState<string>()
   const routines = useQuery(botRoutinesQuery(bot.id))
-  if (routines.isPending) return null
-  if (!routines.data?.length) return <p className="text-[13px] text-ink-3">Ask {bot.name} to schedule something.</p>
+  if (routines.isPending) return <p className="text-[13px] text-ink-3">Loading routines…</p>
+  if (!routines.data) return <p role="alert" className="text-[13px] text-danger">Couldn’t load routines.</p>
+  if (!routines.data.length) return <p className="text-[13px] text-ink-3">Ask {bot.name} to schedule something.</p>
+  const active = routines.data.find((loop) => loop.id === selected)
   return (
-    <div className="flex flex-col gap-4">
-      {CADENCES.map((cadence) => {
-        const loops = routines.data.filter((loop) => loopCadence(loop) === cadence)
-        return loops.length ? (
-          <section key={cadence} className="flex flex-col gap-1">
-            <h3 className="text-[13px] font-semibold text-ink">{cadence}</h3>
-            {loops.map((loop) => (
-              <RoutineRow key={loop.id} loop={loop} Icon={CADENCE_ICON[cadence]} onOpen={() => onOpen(loop.id)} />
-            ))}
-          </section>
-        ) : null
-      })}
+    <div className="flex flex-col">
+      {routines.data.map((loop) => (
+        <RoutineRow key={loop.id} loop={loop} onOpen={() => setSelected(loop.id)} />
+      ))}
+      {active ? <BotRoutineModal bot={bot} loop={active} onClose={() => setSelected(undefined)} /> : null}
     </div>
   )
 }
 
-function RoutineRow({ loop, Icon, onOpen }: { loop: Loop; Icon: LucideIcon; onOpen: () => void }) {
+function RoutineRow({ loop, onOpen }: { loop: Loop; onOpen: () => void }) {
   const paused = loop.status === 'paused'
   const tone = loopTone(loop.last_run_status, loop.status)
-  const when = loopWhen(loop) || (hasTime(loop.next_run_at) ? `Next ${messageTime(loop.next_run_at)}` : '')
+  const when = loopTiming(loop) || (hasTime(loop.next_run_at) ? `Next ${messageTime(loop.next_run_at)}` : loop.schedule.expr)
   return (
     <button
       type="button"
       onClick={onOpen}
-      className="-mx-2 flex cursor-pointer items-center gap-3 rounded-lg px-2 py-1.5 text-left transition-colors duration-150 hover:bg-list-hover"
+      className="group -mx-[11px] flex cursor-pointer items-center justify-between gap-2.5 rounded-lg px-[11px] py-3 text-left text-[14px] leading-5 tracking-[-0.01em] wrap-anywhere transition-colors hover:bg-list-hover active:bg-list-active"
     >
-      <span className="grid size-9 shrink-0 place-items-center rounded-full bg-surface-2 text-ink-2">
-        <Icon size={16} aria-hidden />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className={`block truncate text-[13px] font-medium ${paused ? 'text-ink-3' : 'text-ink'}`}>{loop.name}</span>
-        <span className="block truncate text-[12px] text-ink-3" title={loop.blocked}>
-          {loop.blocked ? <span className="text-danger">Not starting · </span> : null}
-          {paused ? 'Paused · ' : null}
-          {tone === 'running' ? <span className="text-running">{loop.last_run_status === 'starting' ? 'Queued' : 'Running now'} · </span> : null}
-          {tone === 'failed' ? <span className="text-danger">Last run failed · </span> : null}
-          {when}
-        </span>
+      <span className={paused ? 'text-ink-3' : 'text-ink'}>{loop.name}</span>
+      <span className="max-w-[55%] shrink-0 text-right text-[12.75px] text-ink-2 tabular-nums group-hover:text-ink">
+        {when}
+        {loop.blocked ? <span className="block text-danger" title={loop.blocked}>Not starting</span> : null}
+        {paused ? <span className="block text-accent-strong">Paused</span> : null}
+        {tone === 'running' ? <span className="block text-running">{loop.last_run_status === 'starting' ? 'Queued' : 'Running now'}</span> : null}
+        {tone === 'failed' ? <span className="block text-danger">Last run failed</span> : null}
       </span>
     </button>
   )

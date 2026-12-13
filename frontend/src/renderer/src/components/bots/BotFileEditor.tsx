@@ -16,8 +16,14 @@ import { markdownKit } from './markdownKit'
 // person's edits are saved, each over the version read, so the bot's own
 // writes meanwhile are never overwritten unseen.
 export function BotFileEditor({ bot, name, onClose }: { bot: Bot; name: BotFileName; onClose: () => void }) {
-  const file = useQuery(botFilesQuery(bot.id)).data?.find((item) => item.name === name)
-  return file ? <FileDocument key={`${bot.id}:${name}`} bot={bot} file={file} onClose={onClose} /> : null
+  const files = useQuery(botFilesQuery(bot.id))
+  const file = files.data?.find((item) => item.name === name)
+  if (file) return <FileDocument key={`${bot.id}:${name}`} bot={bot} file={file} onClose={onClose} />
+  return (
+    <Modal open onClose={onClose} title={BOT_FILE_LABELS[name]} size="sm">
+      {files.isPending ? <p role="status">Loading…</p> : <p role="alert">Couldn’t open {BOT_FILE_LABELS[name]}.</p>}
+    </Modal>
+  )
 }
 
 function FileDocument({ bot, file, onClose }: { bot: Bot; file: BotFile; onClose: () => void }) {

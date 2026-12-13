@@ -308,19 +308,31 @@ export async function exerciseAppNavigation() {
         if (sidebarWidth() < 200) throw new Error('Bots sidebar did not expand')
         if (newChat()) throw new Error('Bots navigation offered a titlebar new chat')
         console.warn(JSON.stringify({ check: 'Bots sidebar click', selected, open, path: router.state.location.pathname, width: sidebarWidth() }))
-        await click(element.querySelector('a[aria-label="Chat"]')!)
+        await click(element.querySelector('a[aria-label="Chats"]')!)
         await until(() => router.state.location.pathname === '/sessions/sidebar-return' && toggle()?.getAttribute('aria-expanded') === 'true' && settled())
       }
     }
     await click(toggle()!)
     await until(() => sidebarWidth() === 0 && settled())
+    const workspace = () => element.querySelector<HTMLButtonElement>('button[aria-label="Workspace: Local"]')!
+    const rail = element.querySelector('nav[aria-label="Sections"]')!
+    if (workspace().textContent || workspace().getBoundingClientRect().width === 0 || rail.getBoundingClientRect().width > 60) {
+      throw new Error('The collapsed rail did not retain just the workspace mark')
+    }
+    await click(workspace())
+    await until(() => Boolean(document.querySelector('[role="menu"][aria-label="Switch workspace"]')))
+    await window.smoke.key('Escape')
+    await until(() => workspace().getAttribute('aria-expanded') === 'false')
     const crmPath = locations.get(frame('crm').contentWindow!)!.path
     await click(element.querySelector('a[aria-label="crm"]')!)
     await until(() => at('crm', crmPath))
     if (toggle() || sidebarWidth() !== 0) throw new Error('An app navigation opened the sidebar')
-    await click(element.querySelector('a[aria-label="Chat"]')!)
+    await click(element.querySelector('a[aria-label="Chats"]')!)
     await until(() => router.state.location.pathname === '/sessions/sidebar-return' && toggle()?.getAttribute('aria-expanded') === 'true' && settled())
     if (sidebarWidth() < 200) throw new Error('Chat sidebar did not reopen')
+    if (workspace().textContent !== 'Local' || workspace().getBoundingClientRect().bottom > rail.getBoundingClientRect().top) {
+      throw new Error('The workspace name did not return above the rail and list')
+    }
     await window.smoke.capture('rail-sidebar-open')
     await router.navigate({ to: '/new', search: { space: 'repo' } })
     const projectChip = () => element.querySelector<HTMLButtonElement>('button[aria-label="Project: repo"]')

@@ -44,7 +44,7 @@ export function SidePanelDrawer({ panel, isMobile, children }: {
 export function SidePanelCard({ open, children }: { open: boolean; children: ReactNode }) {
   return (
     <div className="h-full sm:pr-2 sm:pb-2">
-      <div className={`h-full overflow-hidden bg-surface transition-opacity duration-200 sm:rounded-[14px] sm:shadow-[var(--shadow-raised)] ${open ? '' : 'sm:opacity-0'}`}>
+      <div className={`h-full overflow-hidden bg-surface transition-opacity duration-200 sm:rounded-[13px] sm:shadow-xs ${open ? '' : 'sm:opacity-0'}`}>
         {children}
       </div>
     </div>

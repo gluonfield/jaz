@@ -4,61 +4,75 @@ import { ChevronRight, CornerDownRight } from 'lucide-react'
 import { useEffect, useState, type MouseEvent, type ReactNode } from 'react'
 import { Modal } from '@/components/ui/Modal'
 import { botActivityQuery } from '@/lib/api/bots'
-import type { Bot, BotActivity, BotOwed, BotOwedThread, BotThreadActivity } from '@/lib/api/types'
-import { type ConnectedTaskThread, TASK_GROUPS, connectedTaskThreads, taskBrief, taskName, taskState } from '@/lib/bots'
-import { clockTime, dayLabel, formatDuration, fullTime } from '@/lib/format/time'
+import type { Bot, BotOwed, BotOwedThread, BotThreadActivity } from '@/lib/api/types'
+import { type ConnectedTaskThread, type TaskGroup, connectedTaskThreads, taskBrief, taskName, taskState } from '@/lib/bots'
+import { clockTime, dayLabel, formatDuration, fullTime, relativeTime } from '@/lib/format/time'
 
-const EMPTY_OWED: BotOwed[] = []
-const EMPTY_ITEMS: BotActivity[] = []
-const EMPTY_STARTED: Record<string, BotThreadActivity[]> = {}
+const RECENT_TASKS = 3
 
-// What a bot is working on and what it did: its tasks grouped by state, open
-// and closed alike, the done ones by day, then by day the threads it started.
-// A task opens a modal with what it is, its next step, and all connected
-// threads; a thread line opens its thread.
+type TaskRow = { task: BotOwed; at?: string }
+
 export function BotActivity({ bot }: { bot: Bot }) {
   const activity = useQuery(botActivityQuery(bot.id))
   const [shown, setShown] = useState<number>()
   const now = useNow()
-  const owed = activity.data?.owed ?? EMPTY_OWED
-  const items = activity.data?.items ?? EMPTY_ITEMS
-  const started = activity.data?.started ?? EMPTY_STARTED
   if (activity.isPending) {
     return <p className="text-[13px] text-ink-3">Loading activity…</p>
   }
-  if (activity.isError && !activity.data) {
+  if (!activity.data) {
     return <p role="alert" className="text-[13px] text-danger">Couldn’t load activity.</p>
+  }
+  const { owed, items, started } = activity.data
+  if (!owed.length && !items.length) {
+    return <p className="text-[13px] text-ink-3">No tasks yet.</p>
   }
   const tasks: TaskRow[] = [...owed.map((task) => ({ task })), ...items.filter((item) => item.kind === 'task')]
   const threads = items.filter((item) => item.kind !== 'task')
   const task = tasks.find((row) => row.task.id === shown)?.task
-  if (!tasks.length && !threads.length) {
-    return <p className="text-[13px] text-ink-3">No tasks yet.</p>
+  const groups: Record<TaskGroup, TaskRow[]> = { Active: [], Blocked: [], Done: [], Stopped: [] }
+  for (const row of tasks) {
+    const [, group] = taskState(row.task)
+    groups[group].push(row)
   }
-  const taskItem = (row: TaskRow) => (
-    <li key={row.task.id} className="flex flex-col">
-      <TaskButton task={row.task} at={row.at} onOpen={setShown} />
-    </li>
-  )
+  const earlier = groups.Done.slice(RECENT_TASKS)
+  const onlyHistory = !groups.Active.length && !groups.Blocked.length && !groups.Done.length
+  const section = (name: string, rows: TaskRow[], tone = 'text-ink-3') => rows.length ? (
+    <section aria-label={name}>
+      <h3 className={`mb-[5px] text-[12.75px] leading-[22px] font-medium ${tone}`}>{name}</h3>
+      <ul>
+        {rows.map(({ task, at }) => {
+          const title = taskName(task)
+          return (
+            <li key={task.id} className="flex flex-col">
+              <button
+                type="button"
+                title={at ? fullTime(at) : title}
+                onClick={() => setShown(task.id)}
+                className="-mx-[11px] flex min-h-[37px] cursor-pointer items-center justify-between gap-[9px] rounded-lg px-[11px] py-2 text-left text-[14px] leading-5 tracking-[-0.012em] text-ink transition-colors hover:bg-list-hover active:bg-list-active"
+              >
+                <span className={`line-clamp-2 wrap-anywhere ${at ? 'text-ink-2' : ''}`}>{title}</span>
+                {at ? <time dateTime={at} className="shrink-0 text-[12.5px] text-ink-3 tabular-nums">{relativeTime(at, now)}</time> : null}
+              </button>
+            </li>
+          )
+        })}
+      </ul>
+    </section>
+  ) : null
   return (
-    <div className="flex flex-col gap-5">
-      {TASK_GROUPS.map((group) => {
-        const list = tasks.filter((row) => taskState(row.task)[1] === group)
-        const closed = list.filter(isClosed)
-        return list.length ? (
-          <section key={group} aria-label={group} className="flex flex-col">
-            <Heading count={closed.length ? undefined : list.length} accent={group === 'Waiting for you'}>{group}</Heading>
-            {group === 'Done' ? <Days rows={closed} now={now}>{taskItem}</Days> : <ul className="flex flex-col">{list.map(taskItem)}</ul>}
-          </section>
-        ) : null
-      })}
-      {threads.length ? (
-        <section aria-label="Threads" className="flex flex-col">
-          <Heading>Threads</Heading>
-          <Days rows={threads} now={now}>
-            {(item) => <li key={item.thread_id}><ThreadLink line={activityLine(item, now)} /></li>}
-          </Days>
-        </section>
+    <div className="flex flex-col gap-6">
+      {section('Active', groups.Active, 'text-[#31559a] dark:text-[#b6c7e6]')}
+      {section('Blocked', groups.Blocked, 'text-accent-strong')}
+      {section('Recently done', groups.Done.slice(0, RECENT_TASKS))}
+      {earlier.length || groups.Stopped.length || threads.length ? (
+        <details open={onlyHistory}>
+          <summary className="cursor-pointer text-[13px] leading-8 font-medium text-ink-3 hover:text-ink">History</summary>
+          <div className="mt-3 flex flex-col gap-5">
+            {section('Earlier completions', earlier)}
+            {section('Stopped', groups.Stopped)}
+            <ThreadHistory threads={threads} now={now} />
+          </div>
+        </details>
       ) : null}
       {task ? (
         <TaskModal
@@ -73,52 +87,36 @@ export function BotActivity({ bot }: { bot: Bot }) {
   )
 }
 
-function Heading({ count, accent, children }: { count?: number; accent?: boolean; children: string }) {
+function Heading({ count, children }: { count?: number; children: string }) {
   return (
-    <h3 className={`mb-1 text-[12px] font-medium ${accent ? 'text-accent-strong' : 'text-ink-3'}`}>
+    <h3 className="mb-1 text-[12px] font-medium text-ink-3">
       {children}
       {count ? <span className="ml-0.5 font-normal tabular-nums opacity-70"> {count}</span> : null}
     </h3>
   )
 }
 
-const ROW = '-mx-2 flex min-w-0 rounded-lg px-2 text-left text-[13px] transition-colors duration-150 hover:bg-list-hover'
-
-// A task and, once it has closed, when.
-type TaskRow = { task: BotOwed; at?: string }
-
-// Only the newest closed tasks are listed, so a group holding one has no
-// count to give.
-const isClosed = (row: TaskRow): row is Required<TaskRow> => row.at !== undefined
-
-// Rows under the day each happened, in the order they come.
-function Days<T extends { at: string }>({ rows, now, children }: { rows: T[]; now: number; children: (row: T) => ReactNode }) {
-  const days = new Map<string, T[]>()
-  for (const row of rows) {
-    const day = dayLabel(row.at, now)
-    days.set(day, [...(days.get(day) ?? []), row])
+function ThreadHistory({ threads, now }: { threads: BotThreadActivity[]; now: number }) {
+  if (!threads.length) return null
+  const days = new Map<string, BotThreadActivity[]>()
+  for (const thread of threads) {
+    const day = dayLabel(thread.at, now)
+    const list = days.get(day)
+    if (list) list.push(thread)
+    else days.set(day, [thread])
   }
   return (
-    <div className="mt-1 flex flex-col gap-3">
+    <section aria-label="Threads" className="flex flex-col gap-3">
+      <Heading>Threads</Heading>
       {[...days].map(([day, list]) => (
-        <section key={day} aria-label={day} className="flex flex-col">
+        <section key={day} aria-label={day}>
           <h4 className="text-[12px] text-ink-3">{day}</h4>
-          <ul className="flex flex-col">{list.map(children)}</ul>
+          <ul>
+            {list.map((item) => <li key={item.thread_id}><ThreadLink line={activityLine(item, now)} /></li>)}
+          </ul>
         </section>
       ))}
-    </div>
-  )
-}
-
-// A task's whole name across the row, wrapping as it needs; under it only a
-// state that says more than its group does, and when it closed on hover.
-function TaskButton({ task, at, onOpen }: TaskRow & { onOpen: (id: number) => void }) {
-  const [label, group, detail] = taskState(task)
-  return (
-    <button type="button" title={at ? fullTime(at) : undefined} onClick={() => onOpen(task.id)} className={`${ROW} cursor-pointer flex-col py-[7px] leading-[18px] active:bg-list-active`}>
-      <span className={`text-pretty wrap-break-word ${group === 'Done' || group === 'Stopped' ? 'text-ink-2' : 'text-ink'}`}>{taskName(task)}</span>
-      {detail ? <span className="text-[12px] text-ink-3">{label}</span> : null}
-    </button>
+    </section>
   )
 }
 
@@ -144,7 +142,7 @@ function TaskModal({
   const request = task.request.trim()
   const note = task.next?.trim() ?? ''
   const brief = taskBrief(note || request)
-  const noteLabel = task.status === 'stopped' || task.status === 'cancelled' ? 'Reason' : 'Next step'
+  const noteLabel = group === 'Stopped' ? 'Reason' : 'Next step'
   const details = [['Request', request], [noteLabel, note]].filter(([, text]) => text && text !== brief && text !== name)
   // The chat jumps to a message once per link, so a repeated click scrolls itself.
   const toMessage = (event: MouseEvent<HTMLAnchorElement>) => {
@@ -156,7 +154,7 @@ function TaskModal({
       <div className="flex flex-col gap-4 p-5 text-[13px] leading-[19px]">
         <header className="flex flex-col gap-1 pr-7">
           <h2 className="text-[16px] font-semibold leading-[22px] text-balance wrap-break-word text-ink">{name}</h2>
-          <p className={`text-[12px] ${group === 'Waiting for you' ? 'font-medium text-accent-strong' : 'text-ink-3'}`}>{label}</p>
+          <p className={`text-[12px] ${group === 'Blocked' ? 'font-medium text-accent-strong' : 'text-ink-3'}`}>{label}</p>
         </header>
         {brief && brief !== name ? <p className="text-pretty wrap-break-word text-ink-2">{brief}</p> : null}
         {task.status === 'waiting_for_user' && task.question_seq ? (
@@ -236,7 +234,7 @@ function ThreadLink({ line, depth = 0, onClick, children }: { line: ThreadLine; 
       title={line.hint || line.title}
       onClick={onClick}
       style={indent ? { paddingLeft: `${8 + indent}px` } : undefined}
-      className={`${ROW} h-8 items-center gap-1.5`}
+      className="-mx-2 flex h-8 min-w-0 items-center gap-1.5 rounded-lg px-2 text-left text-[13px] transition-colors hover:bg-list-hover"
     >
       {depth > 0 ? <CornerDownRight size={12} aria-hidden className="shrink-0 text-ink-3" /> : null}
       <span className="min-w-0 flex-1 truncate text-ink">{line.title}</span>

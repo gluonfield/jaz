@@ -8,8 +8,7 @@ import { PermissionCard } from '@/components/session/TranscriptPermissions'
 import { getAppearance, setAppearance } from '@/lib/appearance'
 import { botActivityQuery, botsQuery } from '@/lib/api/bots'
 import { installKeyboardFocus } from '@/lib/dom/keyboardFocus'
-import { TASK_GROUPS } from '@/lib/bots'
-import { dayLabel, fullTime } from '@/lib/format/time'
+import { fullTime } from '@/lib/format/time'
 import { Route as botsIndexRoute } from '@/routes/bots.index'
 import type { Bot, BotActivity, BotFile, BotOwed, Loop, LoopRun } from '@/lib/api/types'
 
@@ -18,7 +17,7 @@ import type { Bot, BotActivity, BotFile, BotOwed, Loop, LoopRun } from '@/lib/ap
 // as documents, saved only when edited and never over the bot's newer write.
 export async function exerciseBotPanel(): Promise<void> {
   const minutes = (n: number) => new Date(Date.now() - n * 60_000).toISOString()
-  const bot: Bot = { id: 'panel', kind: 'bot', name: 'Jaz Self Improvement Bot', avatar: { shape: 'hex', color: 'amber' }, unread: false, status: 'idle', updated_at: minutes(0) }
+  const bot: Bot = { id: 'panel', kind: 'bot', name: 'Jaz Self Improvement Bot', agent: 'codex', model: 'an-unusually-long-model-name-to-test-truncation', avatar: { shape: 'hex', color: 'amber' }, unread: false, status: 'idle', updated_at: minutes(0) }
   const owed: BotOwed[] = [
     { id: 4, name: 'Keep delegated work visible', request: 'Keep bot tasks and their results visible across delegated work, restarts and follow-up conversations', next: 'The diff review is checking that results survive a restart. The design review already passed. After both land, the bot rechecks the sidebar counts and the follow-up conversation links, then reports back here with screenshots of both themes.', status: 'in_progress', moving: true, opening_seq: 3, threads: [{ id: 'side-a', title: 'Commitments and lost results', state: 'working' }] },
     { id: 3, request: 'Which fixes matter this week', status: 'in_progress', threads: [{ id: 'side-e', title: 'Fixes triage', state: 'finished' }] },
@@ -41,6 +40,9 @@ export async function exerciseBotPanel(): Promise<void> {
     { kind: 'commitment', at: minutes(21), title: 'Legacy closed commitment', status: 'completed', thread_id: 'side-k' },
     { kind: 'commitment', at: minutes(60 * 24 + 41), title: 'Legacy dropped commitment', status: 'cancelled', text: 'He chose option A instead' },
     { kind: 'task', at: facesClosed, task: { id: 11, name: 'Calmer bot faces', request: 'Make the bot faces calmer so a busy sidebar does not flicker', status: 'completed', threads: [{ id: 'side-d', title: 'Faces redesign', state: 'finished' }] } },
+    { kind: 'task', at: minutes(30), task: { id: 13, request: 'Checked keyboard shortcuts', status: 'completed' } },
+    { kind: 'task', at: minutes(40), task: { id: 14, request: 'Restored agent settings', status: 'completed' } },
+    { kind: 'task', at: minutes(50), task: { id: 15, request: 'Verified partial replies', status: 'completed' } },
     { kind: 'task', at: droppedAt, task: { id: 12, request: 'Muse-style identity cards', status: 'cancelled' } },
     { kind: 'side_chat', at: minutes(14), running: true, title: 'Notes cleanup', status: 'running', thread_id: 'side-c2' },
     { kind: 'side_chat', at: minutes(30), title: 'Merged both reviews into one plan', status: 'idle', thread_id: 'side-b' },
@@ -79,6 +81,7 @@ export async function exerciseBotPanel(): Promise<void> {
   let memory: BotFile = { name: 'MEMORY.md', content: original, version: 'm1', updated_at: minutes(62) }
   const requests: { method: string; path: string; body?: { content?: string; version?: string; status?: string } }[] = []
   let activityFails = false
+  let filesFail = false
   let questionAnswered = false
   const originalFetch = window.fetch
   window.fetch = async (input, init) => {
@@ -109,7 +112,7 @@ export async function exerciseBotPanel(): Promise<void> {
         }
         return json({ items: activity, owed, started })
       case 'GET /v1/bots/panel/files':
-        return json({ files: [agents, memory] })
+        return filesFail ? json({ error: 'Unavailable' }, 503) : json({ files: [agents, memory] })
       case 'PUT /v1/bots/panel/files/MEMORY.md':
         if (body.version !== memory.version) {
           return json(memory, 409)
@@ -156,7 +159,7 @@ export async function exerciseBotPanel(): Promise<void> {
             id: 'question-sync', status: 'pending', questions: [{ id: 'direction', question: 'Which direction should the bot chat sync?', options: [{ label: 'Jaz to agents' }, { label: 'Agents to Jaz' }] }],
           } }} />
         </div>
-        <div className="w-[300px] shrink-0">
+        <div className="w-[var(--side-panel-width,300px)] shrink-0 bg-surface">
           <BotDetails
             bot={bot}
             focusName={false}
@@ -228,33 +231,39 @@ export async function exerciseBotPanel(): Promise<void> {
   const editor = () => document.querySelector<HTMLElement>('[role="dialog"] .ProseMirror')
   const group = (name: string) => document.querySelector<HTMLElement>(`section[aria-label="${name}"]`)
   const groupOf = (title: string) => find(title)?.closest('section')?.getAttribute('aria-label')
-  const tasksShown = () => Boolean(group('Waiting for you'))
+  const tasksShown = () => Boolean(group('Blocked'))
   const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]')
+  const openFile = async (name: string) => {
+    await click(name)
+    await until(`${name} did not open with editor focus`, () =>
+      document.activeElement === editor() && dialog()?.getAttribute('aria-label') === name && getComputedStyle(dialog()!).transform === 'none',
+    )
+  }
   const body = () => [...dialog()?.querySelectorAll('header ~ *') ?? []].map((part) => part.textContent).join('')
   const threadLines = () => [...dialog()?.querySelectorAll('[aria-label="Threads"] a') ?? []].map((line) => line.textContent).join('|')
   const selected = () => document.querySelector('[role="tablist"][aria-label="Bot details"] [aria-selected="true"]')
   const tabpanel = () => document.getElementById(selected()!.getAttribute('aria-controls')!)!
-  // Named, equal icon targets with no text, selected or not, each the only
-  // target across its own 40×40, in a capsule that hugs them inside the card.
-  // Returns the layout to compare across changes.
-  const iconTabs = (where: string) => {
+  const checkTabs = (where: string) => {
     const tablist = selected()!.parentElement!
     const list = tablist.getBoundingClientRect()
     const card = tablist.parentElement!.getBoundingClientRect()
     const tabs = [...tablist.children]
-    const boxes = tabs.map((tab) => tab.getBoundingClientRect())
-    const { width, height } = boxes[0]
-    const hit = (tab: Element, box: DOMRect) => [[-19.5, 0], [19.5, 0], [0, -19.5], [0, 19.5]].every(([x, y]) => document.elementFromPoint(box.left + width / 2 + x, box.top + height / 2 + y)?.closest('[role="tab"]') === tab)
-    if (
-      tabs.map((tab) => tab.getAttribute('aria-label')).join() !== 'Activity,Routines,Identity' ||
-      tabs.some((tab) => tab.textContent || !tab.querySelector('svg')) ||
-      boxes.some((box) => box.width !== width || box.height !== height) ||
-      tabs.some((tab, i) => !hit(tab, boxes[i])) ||
-      list.width > boxes.length * width + 8 || list.left < card.left || list.right > card.right
-    ) {
-      throw new Error(`Bot panel: the tabs are not equal named icon targets ${where}`)
+    if (tabs.map((tab) => tab.getAttribute('aria-label')).join() !== 'Activity,Routines,Identity' || list.left < card.left || list.right > card.right) {
+      throw new Error(`Bot panel: the named tabs did not fit ${where}`)
     }
-    return JSON.stringify([list.width, list.height, ...boxes.map((box) => box.left - list.left)])
+    for (const tab of tabs) {
+      const { left, top, width, height } = tab.getBoundingClientRect()
+      const name = tab.getAttribute('aria-label')!
+      const label = tab.querySelector('span')!
+      const visible = label.getBoundingClientRect().width > 0 && getComputedStyle(label).opacity === '1'
+      const hit = [[-19.5, 0], [19.5, 0], [0, -19.5], [0, 19.5]].every(([x, y]) =>
+        document.elementFromPoint(left + width / 2 + x, top + height / 2 + y)?.closest('[role="tab"]') === tab,
+      )
+      if (!hit || !tab.querySelector('svg') || tab.getAttribute('title') !== name || visible !== (tab === selected()) || (visible && (label.textContent !== name || label.scrollWidth > label.clientWidth))) {
+        throw new Error(`Bot panel: ${name} does not have the right target, icon, tooltip or visible label ${where}`)
+      }
+    }
+    return list.width
   }
 
   try {
@@ -286,33 +295,33 @@ export async function exerciseBotPanel(): Promise<void> {
     if (find('Tasks')) {
       throw new Error('Bot panel: tasks have a separate tab instead of appearing in Activity')
     }
-    const tabLayout = iconTabs('on the desktop panel')
-    const grouped = TASK_GROUPS.map((name) => `${group(name)?.querySelector('h3')?.textContent}: ${[...group(name)?.querySelectorAll('li > button') ?? []].map((row) => row.textContent).join('|')}`)
+    const tabLayout = checkTabs('on the desktop panel')
+    const grouped = ['Active', 'Blocked', 'Recently done'].map((name) =>
+      [...group(name)?.querySelectorAll('li > button') ?? []].map((row) => row.firstElementChild?.textContent).join('|'),
+    )
     const expected = [
-      'Waiting for you 4: Pause prompt suggestions on hidden turns|Choose public artifact sharing defaults|Choose the bot chat sync direction between Jaz and its connected agents|Resolve deferred bot identity changes',
-      'In progress 4: Keep delegated work visible|Which fixes matter this weekNot delivered yet|Capacity test with 20 threadsNot delivered yet|Run the login suites',
-      'Queued 1: Overnight stress runWaiting on another task',
-      'Done: Calmer bot faces',
-      'Stopped: Compare the supplier quotes|Muse-style identity cardsDropped',
+      'Keep delegated work visible|Which fixes matter this week|Capacity test with 20 threads|Run the login suites',
+      'Overnight stress run|Pause prompt suggestions on hidden turns|Choose public artifact sharing defaults|Choose the bot chat sync direction between Jaz and its connected agents|Resolve deferred bot identity changes',
+      'Calmer bot faces|Checked keyboard shortcuts|Restored agent settings',
     ]
     if (grouped.join('\n') !== expected.join('\n')) {
       throw new Error(`Bot panel: tasks are not grouped by state with whole names, got ${grouped.join('\n')}`)
     }
-    if (groupOf('Calmer bot faces') !== dayLabel(facesClosed) || find('Calmer bot faces')!.title !== fullTime(facesClosed) || find('Muse-style identity cards')!.title !== fullTime(droppedAt)) {
-      throw new Error('Bot panel: a closed task lost its day or the time it closed')
+    if (find('Calmer bot faces')?.title !== fullTime(facesClosed) || !find('Calmer bot faces')?.querySelector('time')?.textContent) {
+      throw new Error('Bot panel: the recent list lost completion times')
     }
     const headingColor = (name: string) => getComputedStyle(group(name)!.querySelector('h3')!).color
-    if (headingColor('Waiting for you') === headingColor('In progress') || new Set(TASK_GROUPS.slice(1).map(headingColor)).size !== 1) {
-      throw new Error('Bot panel: the tasks waiting for you do not stand apart from the other groups')
+    if (new Set(['Active', 'Blocked', 'Recently done'].map(headingColor)).size !== 3) {
+      throw new Error('Bot panel: status headings do not stand apart')
     }
     const long = find('Choose the bot chat sync direction')!.firstElementChild!
     if (long.getBoundingClientRect().height < 36 || long.scrollWidth > long.clientWidth) {
       throw new Error('Bot panel: a long task name is cut off instead of wrapping')
     }
-    if (tabpanel().querySelector('details, [role="dialog"], [aria-expanded="true"]') || tabpanel().textContent?.includes(owed[0].request) || text().includes('Updated memory') || text().includes('Side chat')) {
+    if (tabpanel().querySelector('details[open], [role="dialog"], [aria-expanded="true"]') || tabpanel().textContent?.includes(owed[0].request) || text().includes('Updated memory') || text().includes('Side chat')) {
       throw new Error('Bot panel: a closed task or history row shows more than its name')
     }
-    const rows = [...tabpanel().querySelectorAll('li > :first-child')].map((row) => row.getBoundingClientRect())
+    const rows = [...tabpanel().querySelectorAll('li > :first-child')].filter((row) => !row.closest('details')).map((row) => row.getBoundingClientRect())
     if (rows.some((row) => row.height < 32 || row.left !== rows[0].left || row.right !== rows[0].right)) {
       throw new Error('Bot panel: rows are shorter than one line or not aligned')
     }
@@ -325,7 +334,7 @@ export async function exerciseBotPanel(): Promise<void> {
     if ([...tabpanel().querySelectorAll('section, li > *')].some((node) => node.getBoundingClientRect().right > innerWidth || node.getBoundingClientRect().left < 0)) {
       throw new Error('Bot panel: tasks overflow on a phone')
     }
-    if (iconTabs('on a phone') !== tabLayout) {
+    if (checkTabs('on a phone') !== tabLayout) {
       throw new Error('Bot panel: the tabs change size on a phone')
     }
     await window.smoke.resize(1200, 900)
@@ -403,6 +412,8 @@ export async function exerciseBotPanel(): Promise<void> {
     await until('a closed task did not open its modal with what was asked and its threads', () => dialog()?.querySelector('h2')?.textContent === 'Calmer bot faces' && dialog()!.textContent!.includes('Done') && body() === 'Make the bot faces calmer so a busy sidebar does not flickerThreads 1Faces redesignFinished')
     await capture('bot-panel-task-done')
     await click('Close')
+    await click('History')
+    await until('history did not reveal older and stopped tasks', () => Boolean(find('Verified partial replies')?.closest('details[open]')) && find('Muse-style identity cards')?.title === fullTime(droppedAt) && Boolean(find('Compare the supplier quotes')?.closest('details[open]')))
     await click('Muse-style identity cards')
     await until('a dropped task did not open its modal', () => dialog()?.querySelector('h2')?.textContent === 'Muse-style identity cards' && dialog()!.textContent!.includes('Dropped') && body() === '')
     await click('Close')
@@ -435,7 +446,7 @@ export async function exerciseBotPanel(): Promise<void> {
     dark(false)
     const current = client.getQueryData(activityKey)!
     client.setQueryData(activityKey, { ...current, owed: [] })
-    await until('a bot without open tasks hid its closed tasks or threads', () => !group('In progress') && Boolean(group('Done')) && text().includes('Notes cleanup'))
+    await until('a bot without open tasks hid its closed tasks or threads', () => !group('Active') && Boolean(group('Recently done')) && text().includes('Notes cleanup'))
     await capture('bot-panel-no-tasks')
     client.setQueryData(activityKey, { owed: [], items: [], started: {} })
     await until('a bot with no tasks or work did not say it has no tasks', () => tabpanel().textContent === 'No tasks yet.')
@@ -447,7 +458,7 @@ export async function exerciseBotPanel(): Promise<void> {
     await until('the tasks did not return', () => tasksShown())
 
     await click('Routines')
-    await until('routines are not grouped by cadence', () => text().includes('Through the day') && text().includes('Every 30 minutes') && text().includes('Daily'))
+    await until('routines did not list each schedule on its own row', () => find('Heartbeat')?.textContent === 'HeartbeatEvery 30 minutes' && find('Grok Bot and Dots watch')?.textContent === 'Grok Bot and Dots watchDaily · 10:00 AM' && !tabpanel().querySelector('h3, svg'))
     await capture('bot-panel-routines')
     await click('Heartbeat')
     await until('the routine modal is missing its facts', () => text().includes('Catches up with one run') && text().includes('A side chat of its own') && text().includes('Gmail sign-in expired'))
@@ -464,8 +475,8 @@ export async function exerciseBotPanel(): Promise<void> {
     await window.smoke.key('End')
     await until('End did not open Identity with the agent settings', () => selected() === find('Identity') && document.activeElement === selected() && tabpanel().textContent!.includes('Who it is') && Boolean(tabpanel().querySelector('[aria-label="Agent"]')) && tabpanel().textContent!.includes('Model'))
     await settle()
-    if (iconTabs('with Identity selected') !== tabLayout) {
-      throw new Error('Bot panel: the tabs move or resize when the selection changes')
+    if (checkTabs('with Identity selected') !== tabLayout) {
+      throw new Error('Bot panel: the tab strip changes width when the selection changes')
     }
     await window.smoke.key('Right')
     await until('ArrowRight did not wrap to Activity', () => selected() === find('Activity') && document.activeElement === selected() && tasksShown())
@@ -485,34 +496,42 @@ export async function exerciseBotPanel(): Promise<void> {
     await click('Identity')
     const cards = () => [...document.querySelectorAll<HTMLElement>('button')].filter((card) => /Who it is|What it knows/.test(card.textContent ?? ''))
     await until('the identity cards are missing', () => cards().length === 2 && text().includes('Who it is') && text().includes('What it knows'))
-    if (cards().some((card) => card.textContent?.includes('.md'))) {
-      throw new Error('Bot panel: an identity card shows a file name: ' + cards().map((card) => card.textContent).join(' | '))
+    if (cards().map((card) => card.textContent).join('|') !== 'InstructionsWho it is|MemoryWhat it knows' || cards().some((card) => !card.querySelector('svg'))) {
+      throw new Error('Bot panel: each card should show its title, short hint and bot shape')
+    }
+    const model = tabpanel().querySelector<HTMLElement>('[aria-label^="Model:"]')!
+    if (model.getBoundingClientRect().left < tabpanel().getBoundingClientRect().left || tabpanel().scrollWidth > tabpanel().clientWidth) {
+      throw new Error('Bot panel: the model picker escapes the identity panel')
     }
     await capture('bot-panel-identity')
     dark(true)
     await capture('bot-panel-identity-dark')
     dark(false)
 
+    filesFail = true
     await click('Instructions')
-    await until('AGENTS.md did not open', () => Boolean(editor()))
+    await until('a failed file request left a silent card', () => Boolean(dialog()?.querySelector('[role="alert"]')))
+    await window.smoke.key('Escape')
+    await until('the file error did not close', () => !dialog())
+    filesFail = false
+    await openFile('Instructions')
     if (document.querySelector('[role="dialog"]')!.getBoundingClientRect().width >= window.innerWidth * 0.9) {
-      throw new Error('Bot panel: AGENTS.md opened over the whole window instead of in a modal')
+      throw new Error('Bot panel: Instructions opened over the whole window instead of in a modal')
     }
     await click('Close')
-    await until('AGENTS.md did not close', () => !editor())
+    await until('Instructions did not close', () => !editor())
     if (requests.some((request) => request.method === 'PUT')) {
       throw new Error('Bot panel: opening and closing a file without editing saved it')
     }
 
-    await click('Memory')
+    await openFile('Memory')
     await until('MEMORY.md did not open as a document', () => editor()?.querySelector('h1')?.textContent === 'Memory' && editor()!.querySelectorAll('li').length === 2)
     await window.smoke.key('Escape')
     await until('MEMORY.md did not close', () => !editor())
     if (requests.some((request) => request.method === 'PUT')) {
       throw new Error('Bot panel: opening and closing a file that ends in a list saved it')
     }
-    await click('Memory')
-    await until('MEMORY.md did not reopen for editing with focus', () => Boolean(editor()) && document.activeElement === editor())
+    await openFile('Memory')
     await type('Owls')
     await click('Bold')
     await capture('bot-file-editor')
@@ -526,8 +545,7 @@ export async function exerciseBotPanel(): Promise<void> {
       throw new Error('Bot panel: the edit saved as ' + JSON.stringify(save.body))
     }
 
-    await click('Memory')
-    await until('MEMORY.md did not reopen', () => Boolean(editor()))
+    await openFile('Memory')
     memory = { ...memory, content: memory.content + '\n- The bot wrote this meanwhile', version: 'bot-write' }
     await type('Bees')
     await until('a save over the bot\'s newer write was not refused', () => text().includes('changed Memory while you were editing'))
@@ -540,16 +558,14 @@ export async function exerciseBotPanel(): Promise<void> {
     await window.smoke.key('Escape')
     await until('Escape did not close the editor', () => !editor())
 
-    await click('Memory')
-    await until('MEMORY.md did not open a third time', () => Boolean(editor()))
+    await openFile('Memory')
     await type('Cats')
     await router.navigate({ to: '/sessions/$sessionId', params: { sessionId: 'side-a' } })
     await until('leaving the bot with an unsaved edit lost it', () => !editor() && memory.content.includes('BeesCats'))
     await router.navigate({ to: '/bots/$botId', params: { botId: 'panel' } })
 
     await click('Identity')
-    await click('Memory')
-    await until('MEMORY.md did not open a fourth time', () => Boolean(editor()))
+    await openFile('Memory')
     memory = { ...memory, content: memory.content + '\n- The bot wrote this too', version: 'bot-write-2' }
     await type('Dogs')
     void router.navigate({ to: '/sessions/$sessionId', params: { sessionId: 'side-a' } })
@@ -562,7 +578,7 @@ export async function exerciseBotPanel(): Promise<void> {
     await click('Activity')
     const completed = owed.splice(0)
     await client.invalidateQueries({ queryKey: ['bots', bot.id, 'activity'] })
-    await until('completed tasks did not leave the open list', () => !group('In progress') && !text().includes(completed[0].name!) && text().includes('Notes cleanup') && text().includes('Calmer bot faces'))
+    await until('completed tasks did not leave the open list', () => !group('Active') && !text().includes(completed[0].name!) && text().includes('Notes cleanup') && text().includes('Calmer bot faces'))
     owed.push(...completed)
     await client.invalidateQueries({ queryKey: ['bots', bot.id, 'activity'] })
     await until('new tasks did not appear', () => text().includes(completed[0].name!))
@@ -573,9 +589,9 @@ export async function exerciseBotPanel(): Promise<void> {
     for (const motion of [{ threads: [{ id: 'background-worker', title: 'Report worker', state: 'background' as const }] }, { moving: true }]) {
       owed.splice(0, owed.length, { id: 8, request: 'Deliver the report', status: 'in_progress', ...motion })
       await client.invalidateQueries({ queryKey: ['bots', bot.id, 'activity'] })
-      await until('the moving task did not appear', () => groupOf('Deliver the report') === 'In progress')
+      await until('the moving task did not appear', () => groupOf('Deliver the report') === 'Active')
       owed[0].status = 'waiting_for_user'
-      await until('a moving task waited longer than the active polling interval to refresh', () => groupOf('Deliver the report') === 'Waiting for you')
+      await until('a moving task waited longer than the active polling interval to refresh', () => groupOf('Deliver the report') === 'Blocked')
     }
   } finally {
     if (originalLastBot === null) localStorage.removeItem('jaz.lastBot')
