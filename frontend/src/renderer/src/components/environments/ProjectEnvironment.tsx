@@ -18,7 +18,7 @@ export function useProjectEnvironment(visibility: ProjectVisibility, chosen = ''
   ]
   return {
     // The environment to keep under an access level; unknown until the list loads.
-    under: (access: ProjectVisibility) =>
+    forAccess: (access: ProjectVisibility) =>
       !environments.isSuccess || fitting(access).some((environment) => environment.id === chosen) ? chosen : '',
     field: available ? { value: options.some((option) => option.value === chosen) ? chosen : '', options } : undefined,
   }

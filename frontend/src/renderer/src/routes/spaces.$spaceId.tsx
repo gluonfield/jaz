@@ -4,10 +4,9 @@ import { FolderMinus, PanelRight, Trash2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { ProjectDocumentPanel } from '@/components/projects/ProjectDocumentPanel'
 import { ProjectFilesPanel } from '@/components/projects/ProjectFilesPanel'
-import { ProjectSourcesLine } from '@/components/projects/ProjectFolders'
+import { ProjectHeading } from '@/components/projects/ProjectHeading'
 import { ProjectPanelAside, useProjectPanelLayout } from '@/components/projects/ProjectPanel'
 import { ProjectSettingsPanel } from '@/components/projects/ProjectSettingsPanel'
-import { ProjectText } from '@/components/projects/ProjectText'
 import { useProjectSettings } from '@/components/projects/projectMutations'
 import { CloudSpendBanner } from '@/components/session/CloudSpendBanner'
 import { ComposerCard } from '@/components/session/Composer'
@@ -177,37 +176,7 @@ function ProjectPage({ spaceId }: { spaceId: string }) {
       <FileDropScope className="flex h-full min-w-0 flex-1 flex-col overflow-y-auto">
         <div className="mx-auto flex w-full max-w-[780px] flex-1 flex-col gap-6 px-6 py-8 max-sm:px-4">
           <header className="flex items-start justify-between gap-3">
-            <div className="min-w-0 flex-1">
-              <h1 className="text-[20px] font-semibold tracking-tight text-ink">
-                {canEdit ? (
-                  <ProjectText
-                    value={shown.name}
-                    label="project name"
-                    selectAll
-                    className="truncate"
-                    onSave={(name) => {
-                      if (name.trim()) settings.save({ name })
-                    }}
-                  />
-                ) : (
-                  <span className="block truncate">{shown.name}</span>
-                )}
-              </h1>
-              {canEdit ? (
-                <div className="mt-1 text-[13px] text-ink-2">
-                  <ProjectText
-                    value={shown.description}
-                    label="description"
-                    placeholder="Add a description"
-                    className="whitespace-pre-wrap"
-                    onSave={(description) => settings.save({ description })}
-                  />
-                </div>
-              ) : shown.description ? (
-                <p className="mt-1 whitespace-pre-wrap text-[13px] text-ink-2">{shown.description}</p>
-              ) : null}
-              <ProjectSourcesLine project={shown} onEdit={() => setTab('settings')} />
-            </div>
+            <ProjectHeading project={shown} save={settings.save} onSources={() => setTab('settings')} />
             {!isMobile ? (
               <Button
                 variant="ghost"

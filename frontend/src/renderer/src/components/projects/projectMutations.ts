@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { useToast } from '@/components/ui/toast'
 import { machineBridgeQueryKey } from '@/lib/api/machineBridge'
-import { deleteProject, updateProject, type EditedProject, type Project, type ProjectInput } from '@/lib/api/projects'
+import { deleteProject, updateProject, type EditedProject, type Project, type ProjectEdit, type ProjectInput } from '@/lib/api/projects'
 import { projectSettingsInput } from '@/lib/projectSettings'
 import { invalidateSessionLists } from '@/lib/query/invalidate'
 import { keys } from '@/lib/query/keys'
@@ -35,13 +35,11 @@ export function useProjectSettings(id: string, project: Project | undefined) {
   const shown: EditedProject | undefined = project && { ...project, ...unsaved }
   return {
     project: shown,
-    // `show` is how the change reads on the page when the input alone does not say.
-    save: (draft: ProjectInput, show: Partial<EditedProject> = {}) => {
-      const input = projectSettingsInput(draft, shown)
+    save: (edit: ProjectEdit) => {
+      const input = projectSettingsInput(edit, shown)
       if (!Object.keys(input).length) return
-      const { member_user_ids: _ids, ...fields } = input
       saving.current += 1
-      setUnsaved((current) => ({ ...current, ...fields, ...show }))
+      setUnsaved((current) => ({ ...current, ...edit }))
       void update.mutateAsync(input).catch(() => undefined).finally(() => {
         saving.current -= 1
         if (!saving.current) setUnsaved({})

@@ -2,7 +2,7 @@ import { Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { useProjectEnvironment } from '@/components/environments/ProjectEnvironment'
 import { Button } from '@/components/ui/Button'
-import type { EditedProject, ProjectInput } from '@/lib/api/projects'
+import type { EditedProject, ProjectEdit } from '@/lib/api/projects'
 import { useCloudSession, useIsCloudOnly } from '@/lib/cloudSession'
 import { selectedProjectMembers } from '@/lib/projectSettings'
 import { DeleteProjectDialog } from './DeleteProjectDialog'
@@ -13,7 +13,7 @@ import { ProjectFoldersSection } from './ProjectFolders'
 // is the full record, so who has access is known before it can be edited.
 export function ProjectSettingsPanel({ project, save, onDeleted }: {
   project: EditedProject
-  save: (draft: ProjectInput, show?: Partial<EditedProject>) => void
+  save: (edit: ProjectEdit) => void
   onDeleted: () => void
 }) {
   const cloud = useCloudSession()
@@ -47,8 +47,8 @@ export function ProjectSettingsPanel({ project, save, onDeleted }: {
           members={members}
           creatorId={project.created_by}
           canEdit={canEdit}
-          onVisibility={(next) => save({ visibility: next, default_environment_id: environment.under(next) })}
-          onMembers={(next) => save({ member_user_ids: next.map((member) => member.user_id) }, { members: next })}
+          onVisibility={(next) => save({ visibility: next, default_environment_id: environment.forAccess(next) })}
+          onMembers={(next) => save({ members: next })}
         />
       ) : null}
       {cloudProject && environment.field ? (

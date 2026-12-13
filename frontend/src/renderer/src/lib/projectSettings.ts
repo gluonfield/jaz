@@ -1,5 +1,5 @@
 import type { CloudGitRepoSpec } from '@/lib/api/cloudThreadRepos'
-import type { EditedProject, ProjectFolderInput, ProjectInput, ProjectMember } from '@/lib/api/projects'
+import type { EditedProject, ProjectEdit, ProjectFolderInput, ProjectInput, ProjectMember } from '@/lib/api/projects'
 
 export function selectedProjectMembers(project?: Pick<EditedProject, 'members' | 'created_by'>): (ProjectMember & { user_id: string })[] {
   return (project?.members ?? []).filter(
@@ -22,8 +22,9 @@ function sameFolder(a: ProjectFolderInput, b: ProjectFolderInput): boolean {
 
 // What a save sends: only the settings that differ from the project, so
 // renaming it never resends its members.
-export function projectSettingsInput(draft: ProjectInput, project?: EditedProject): ProjectInput {
-  const input = { ...draft }
+export function projectSettingsInput({ members, ...settings }: ProjectEdit, project?: EditedProject): ProjectInput {
+  const input: ProjectInput = settings
+  if (members) input.member_user_ids = members.map((member) => member.user_id)
   if (input.name !== undefined) input.name = input.name.trim()
   if (input.description !== undefined) input.description = input.description.trim()
   if (!project) return input
@@ -38,8 +39,8 @@ export function projectSettingsInput(draft: ProjectInput, project?: EditedProjec
   const visibility = project.visibility ?? 'selected'
   if (input.visibility === visibility) delete input.visibility
   if (input.member_user_ids && visibility === 'selected') {
-    const members = new Set(selectedProjectMembers(project).map((member) => member.user_id))
-    if (input.member_user_ids.length === members.size && input.member_user_ids.every((id) => members.has(id))) {
+    const current = new Set(selectedProjectMembers(project).map((member) => member.user_id))
+    if (input.member_user_ids.length === current.size && input.member_user_ids.every((id) => current.has(id))) {
       delete input.member_user_ids
     }
   }

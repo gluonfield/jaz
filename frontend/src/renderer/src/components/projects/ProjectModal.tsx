@@ -8,7 +8,7 @@ import { Modal } from '@/components/ui/Modal'
 import { useToast } from '@/components/ui/toast'
 import type { CloudGitRepoSpec } from '@/lib/api/cloudThreadRepos'
 import { machineBridgeQueryKey } from '@/lib/api/machineBridge'
-import { createProject, type Project, type ProjectFolderInput, type ProjectInput, type ProjectVisibility } from '@/lib/api/projects'
+import { createProject, type Project, type ProjectEdit, type ProjectFolderInput, type ProjectVisibility } from '@/lib/api/projects'
 import { useCloudSession, useIsCloudOnly } from '@/lib/cloudSession'
 import { projectSettingsInput } from '@/lib/projectSettings'
 import { keys } from '@/lib/query/keys'
@@ -34,14 +34,14 @@ export function ProjectModal({ onClose, onCreated }: { onClose: () => void; onCr
 
   const create = useMutation({
     mutationFn: () => {
-      const draft: ProjectInput = { name, description }
+      const draft: ProjectEdit = { name, description }
       if (defaultModel) draft.default_model = defaultModel
       if (repos.length) draft.repos = repos
       if (folders.length) draft.local_folders = folders
       if (cloudProject) {
         draft.visibility = visibility
-        if (visibility === 'selected') draft.member_user_ids = members.map((member) => member.user_id)
-        const chosen = environment.under(visibility)
+        if (visibility === 'selected') draft.members = members
+        const chosen = environment.forAccess(visibility)
         if (chosen) draft.default_environment_id = chosen
       }
       return createProject(projectSettingsInput(draft))

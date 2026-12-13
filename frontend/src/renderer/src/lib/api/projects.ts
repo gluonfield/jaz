@@ -67,6 +67,9 @@ export type ProjectInput = Partial<
   >
 > & { member_user_ids?: string[]; repos?: CloudGitRepoSpec[]; local_folders?: ProjectFolderInput[] }
 
+// Settings as the page and the New project form hold them: the people picked, sent as their IDs.
+export type ProjectEdit = Omit<ProjectInput, 'member_user_ids'> & { members?: (ProjectMember & { user_id: string })[] }
+
 export type ProjectOverviewState = 'working' | 'needs_attention' | 'ready_for_review' | 'idle' | 'resolved'
 
 export interface ProjectWorkerProgress {
