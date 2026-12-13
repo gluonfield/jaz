@@ -31,15 +31,15 @@ function RoutineRow({ loop, onOpen }: { loop: Loop; onOpen: () => void }) {
     <button
       type="button"
       onClick={onOpen}
-      className="group -mx-[11px] flex cursor-pointer items-center justify-between gap-2.5 rounded-lg px-[11px] py-3 text-left text-[14px] leading-5 tracking-[-0.01em] wrap-anywhere transition-colors hover:bg-list-hover active:bg-list-active"
+      className="-mx-[11px] flex cursor-pointer flex-col gap-0.5 rounded-lg px-[11px] py-2.5 text-left tracking-[-0.01em] wrap-anywhere transition-colors hover:bg-list-hover active:bg-list-active"
     >
-      <span className={paused ? 'text-ink-3' : 'text-ink'}>{loop.name}</span>
-      <span className="max-w-[55%] shrink-0 text-right text-[12.75px] text-ink-2 tabular-nums group-hover:text-ink">
-        {when}
-        {loop.blocked ? <span className="block text-danger" title={loop.blocked}>Not starting</span> : null}
-        {paused ? <span className="block text-accent-strong">Paused</span> : null}
-        {tone === 'running' ? <span className="block text-running">{loop.last_run_status === 'starting' ? 'Queued' : 'Running now'}</span> : null}
-        {tone === 'failed' ? <span className="block text-danger">Last run failed</span> : null}
+      <span className={`text-[14px] leading-5 font-medium text-pretty ${paused ? 'text-ink-2' : 'text-ink'}`}>{loop.name}</span>
+      <span className="flex flex-wrap items-baseline gap-x-2 text-[12.5px] leading-[18px] text-pretty text-ink-2 tabular-nums">
+        <span>{when}</span>
+        {loop.blocked ? <span className="text-danger" title={loop.blocked}>Not starting</span> : null}
+        {paused ? <span className="text-accent-strong">Paused</span> : null}
+        {tone === 'running' ? <span className="text-running">{loop.last_run_status === 'starting' ? 'Queued' : 'Running now'}</span> : null}
+        {tone === 'failed' ? <span className="text-danger">Last run failed</span> : null}
       </span>
     </button>
   )

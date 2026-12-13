@@ -69,7 +69,13 @@ export async function exerciseBotPanel(): Promise<void> {
     id, bot_id: bot.id, name, prompt: `${name}: check what changed and tell me only what matters.`, schedule: schedule(expr),
     when_missed: 'skip', thread: 'child', status: 'active', runtime: 'acp', created_at: minutes(9000), updated_at: minutes(10), ...extra,
   })
-  let loops = [routine('l-heartbeat', 'Heartbeat', '*/30 * * * *', { when_missed: 'catch_up' }), routine('l-watch', 'Grok Bot and Dots watch', '0 10 * * *', { thread: 'main' })]
+  const audit = routine('l-audit', 'Daily Jaz Cross-Repo Audit', '0 11 * * *')
+  let loops = [
+    routine('l-heartbeat', 'Heartbeat', '*/30 * * * *', { when_missed: 'catch_up' }),
+    audit,
+    routine('l-review', 'Review open pull requests across desktop and mobile', '0 9 * * 1-5'),
+    routine('l-watch', 'Release checks', '0 9,12,15,18 * * 1-5', { thread: 'main' }),
+  ]
   const runs: LoopRun[] = [
     { id: 'r2', loop_id: 'l-heartbeat', thread_id: 'run-child', scheduled_for: minutes(30), started_at: minutes(30), finished_at: minutes(29), status: 'ok', created_at: minutes(30) },
     { id: 'r1', loop_id: 'l-heartbeat', scheduled_for: minutes(60), started_at: minutes(60), finished_at: minutes(60), status: 'error', error: 'Gmail sign-in expired', created_at: minutes(60) },
@@ -457,9 +463,43 @@ export async function exerciseBotPanel(): Promise<void> {
     client.setQueryData(activityKey, current)
     await until('the tasks did not return', () => tasksShown())
 
+    installKeyboardFocus()
     await click('Routines')
-    await until('routines did not list each schedule on its own row', () => find('Heartbeat')?.textContent === 'HeartbeatEvery 30 minutes' && find('Grok Bot and Dots watch')?.textContent === 'Grok Bot and Dots watchDaily · 10:00 AM' && !tabpanel().querySelector('h3, svg'))
-    await capture('bot-panel-routines')
+    await until('routines did not list their schedules', () =>
+      find('Heartbeat')?.textContent === 'HeartbeatEvery 30 minutes' &&
+      find(audit.name)?.textContent === audit.name + 'Daily · 11:00 AM' &&
+      !tabpanel().querySelector('h3, svg'),
+    )
+    for (const width of [324, 244]) {
+      element.style.setProperty('--side-panel-width', width + 'px')
+      for (const loop of loops) {
+        const row = find(loop.name)!
+        const [title, schedule] = row.children
+        const name = title.getBoundingClientRect()
+        const timing = schedule.getBoundingClientRect()
+        const clipped = [row, ...row.querySelectorAll('span')].some((part) =>
+          part.scrollWidth > part.clientWidth || part.scrollHeight > part.clientHeight,
+        )
+        if (name.left !== timing.left || timing.top < name.bottom || clipped) {
+          throw new Error(`Bot panel: ${loop.name} and its schedule do not stack cleanly at ${width}px`)
+        }
+        if (width === 324 && loop === audit && name.height > parseFloat(getComputedStyle(title).lineHeight) + 1) {
+          throw new Error('Bot panel: a routine name that fits the panel still wraps')
+        }
+      }
+      const shot = width === 324 ? 'bot-panel-routines' : 'bot-panel-routines-narrow'
+      await capture(shot)
+      dark(true)
+      await capture(shot + '-dark')
+      dark(false)
+    }
+    element.style.removeProperty('--side-panel-width')
+    await window.smoke.key('Tab')
+    await until('Tab did not focus the first routine', () => document.activeElement === find('Heartbeat') && getComputedStyle(document.activeElement!).outlineStyle !== 'none')
+    await window.smoke.key('Enter')
+    await until('Enter did not open the focused routine', () => dialog()?.getAttribute('aria-label') === 'Heartbeat')
+    await window.smoke.key('Escape')
+    await until('Escape did not close routine details', () => !dialog())
     await click('Heartbeat')
     await until('the routine modal is missing its facts', () => text().includes('Catches up with one run') && text().includes('A side chat of its own') && text().includes('Gmail sign-in expired'))
     await capture('bot-panel-routine')
@@ -470,7 +510,6 @@ export async function exerciseBotPanel(): Promise<void> {
     await click('Delete')
     await until('Delete did not delete and close the routine', () => requests.some((request) => request.method === 'DELETE') && !document.querySelector('[role="dialog"]'))
 
-    installKeyboardFocus()
     await click('Routines')
     await window.smoke.key('End')
     await until('End did not open Identity with the agent settings', () => selected() === find('Identity') && document.activeElement === selected() && tabpanel().textContent!.includes('Who it is') && Boolean(tabpanel().querySelector('[aria-label="Agent"]')) && tabpanel().textContent!.includes('Model'))
