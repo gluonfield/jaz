@@ -31,6 +31,7 @@ test('a sent message stays on screen from send until the saved copy of it is loa
       afterQueueReceipt: ['pending confirmation'],
       afterQueuePromotion: ['pending confirmation'],
       queueReceiptSettled: true,
+      foreignReceipt: 'unconfirmed',
       cloudPendingBeforePersist: 'cloud async persist',
       cloudPersistedSettled: true,
       replyContexts: Array(2).fill([{ type: 'reply', id: 'm2', role: 'assistant', text: 'the report' }]),

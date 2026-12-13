@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { isCloudApiSession } from '@/lib/api/client'
 import type { ChatMessage, SessionMessages } from '@/lib/api/types'
+import { currentCloudAccount } from '@/lib/cloudAccount'
 import { deliverMessage, newOutboxSend } from '@/lib/messageDelivery'
 import {
   outbox,
@@ -32,26 +33,29 @@ export function useLiveSessionSend({
 }) {
   const queryClient = useQueryClient()
   const sendRef = useRef<AbortController | null>(null)
+  const isCloud = history?.session.backend === 'cloud' || isCloudApiSession()
+  const actor = isCloud ? currentCloudAccount().user?.id : undefined
   const sends = useOutbox(sessionId)
   const pending = sends.findLast((item) => item.state === 'sending' || item.state === 'sent')
   const transcript = useMemo(
     () => outboxTranscript(
       history?.messages ?? NO_MESSAGES,
       initialPrompt ? [{ ...initialPrompt, state: 'delivered' }, ...sends] : sends,
+      actor,
     ),
-    [history?.messages, initialPrompt, sends],
+    [actor, history?.messages, initialPrompt, sends],
   )
 
   useEffect(() => removeOutboxMessages(sessionId, transcript.settled), [sessionId, transcript])
 
   const deliver = useCallback(async (entry: OutboxSend) => {
     const controller = new AbortController()
-    const isCloud = history?.session.backend === 'cloud' || isCloudApiSession()
     sendRef.current = controller
     const { acceptance, error } = await deliverMessage({
       queryClient,
       sessionId,
       entry,
+      actor,
       cloudRunId: isCloud ? history?.session.run_id || sessionId : undefined,
       signal: controller.signal,
     })
@@ -60,7 +64,7 @@ export function useLiveSessionSend({
     invalidateSessionTurnQueries(queryClient, sessionId, isCloud)
     if (sendRef.current === controller) sendRef.current = null
     return acceptance
-  }, [history?.session.backend, history?.session.run_id, onCriticalError, queryClient, sessionId])
+  }, [actor, isCloud, history?.session.run_id, onCriticalError, queryClient, sessionId])
 
   const send = useCallback<SendMessageHandler>((text, options = {}, restoreDraft) => {
     const loaded = queryClient.getQueryData<SessionMessages>(keys.sessionMessages(sessionId))

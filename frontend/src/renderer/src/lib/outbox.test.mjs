@@ -25,6 +25,18 @@ const entry = (id, content, baselineMessageSeq, state = 'sent') => ({
 const shown = (messages, entries) => outboxTranscript(messages, entries).messages.map((item) => item.content)
 
 describe('outbox transcript', () => {
+  test('a different sender cannot settle a local copy with the same request ID or text', () => {
+    const mine = entry('same', 'hello', 0, 'delivered')
+    const other = { ...message(1, 'user', 'hello'), actor_user_id: 'other' }
+    for (const row of [other, { ...other, client_message_id: mine.id }]) {
+      const pending = outboxTranscript([row], [mine], 'self')
+      expect(pending.settled).toEqual([])
+      expect(pending.messages.map((message) => message.actor_user_id)).toEqual(['other', 'self'])
+      const saved = { ...row, seq: 2, actor_user_id: 'self' }
+      expect(outboxTranscript([row, saved], [mine], 'self').settled).toEqual(['same'])
+    }
+  })
+
   test('a message stays at the end until its saved row loads, then stands in that row', () => {
     const ready = message(1, 'assistant', 'ready')
     const sending = outboxTranscript([ready], [entry('a', 'hi', 1, 'sending')]).messages

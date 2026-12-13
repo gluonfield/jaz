@@ -1,4 +1,3 @@
-import { normalizeContexts } from '@/lib/sessionQueue'
 import { hasLiveInvalidations } from '@/lib/query/liveInvalidations'
 import { legacySessionPath, threadCapabilities, threadPath, threadReadPath } from '@/lib/api/canonicalThreads'
 import type { CreateThread, InitialMessage, Queue, QueueMutation as ThreadQueueMutation } from '@/lib/api/canonicalThreadTypes'
@@ -54,7 +53,6 @@ import {
   type ChatMessage,
   type DailyUsage,
   type HealthResponse,
-  type QueuedMessage,
   type QueuedAction,
   type RepoInfo,
   type SessionFileRead,
@@ -582,16 +580,6 @@ export function compactSession(id: string): Promise<{ ok: boolean; acp_state?: s
 export type QueueMutation =
   | { op: 'append'; message: { action: QueuedAction; text: string } }
   | ThreadQueueMutation
-
-export function queuedMessages(queue: Queue['queue']): QueuedMessage[] {
-  return queue.map(({ id, client_request_id, message }) => ({
-    ...message,
-    contexts: normalizeContexts(message.contexts),
-    id,
-    client_request_id,
-    text: message.text || (message.images?.length ? 'Image' : ''),
-  }))
-}
 
 export const sessionQueueQuery = (id: string) =>
   queryOptions({

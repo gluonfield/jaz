@@ -26,20 +26,26 @@ export function pendingChatMessage({ id, message }: PendingUserMessage, seq = 0)
   return { ...message, seq, from_user: true, client_message_id: id }
 }
 
-export function isRecordedSend(message: ChatMessage, id: string): boolean {
-  return message.role === 'user' && message.from_user === true && message.client_message_id === id
+export function sameSender(a?: string, b?: string): boolean {
+  return !a || !b || a === b
+}
+
+export function isRecordedSend(message: ChatMessage, id: string, actor?: string): boolean {
+  return message.role === 'user' && message.from_user === true &&
+    message.client_message_id === id && sameSender(message.actor_user_id, actor)
 }
 
 export function outboxTranscript(
   messages: ChatMessage[],
   outbox: OutboxMessage[],
+  actor?: string,
 ): { messages: ChatMessage[]; settled: string[] } {
   const out = messages.slice()
   const claimed = new Set<number>()
   const settled: string[] = []
   let seq = (messages.at(-1)?.seq ?? 0) + 1_000_000
   for (const entry of outbox) {
-    let index = messages.findIndex((message, at) => !claimed.has(at) && isRecordedSend(message, entry.id))
+    let index = messages.findIndex((message, at) => !claimed.has(at) && isRecordedSend(message, entry.id, actor))
     // Older servers may omit the ID. Settling a failed send requires its receipt.
     if (index === -1 && entry.state !== 'failed') {
       const text = entry.message.content.trim()
@@ -49,6 +55,7 @@ export function outboxTranscript(
         message.seq > entry.baselineMessageSeq &&
         message.role === 'user' &&
         message.from_user === true &&
+        sameSender(message.actor_user_id, actor) &&
         message.content.trim() === text &&
         matchingQuotes(entry.message.blocks, message.blocks),
       )
@@ -62,6 +69,7 @@ export function outboxTranscript(
       continue
     }
     const message = pendingChatMessage(entry, seq++)
+    if (actor) message.actor_user_id = actor
     out.push(entry.state === 'sending' || entry.state === 'failed'
       ? { ...message, delivery: { id: entry.id, state: entry.state, error: entry.error } }
       : message)

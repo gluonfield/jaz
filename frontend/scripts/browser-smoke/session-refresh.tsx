@@ -35,9 +35,10 @@ export async function exerciseSessionRefresh(): Promise<void> {
   let send: ReturnType<typeof useLiveSessionSend>['send']
   const ack = Promise.withResolvers<void>()
   const direct = 'Correct the title'
+  let directTurnID: string
   let sawInline = false
   let disappeared = false
-  const flashes = new Set<string>()
+  let flashed = false
   window.EventSource = class extends EventTarget {
     constructor() {
       super()
@@ -53,7 +54,8 @@ export async function exerciseSessionRefresh(): Promise<void> {
     if (url.pathname === '/v1/auth/check') return Response.json({})
     if (url.pathname === `/v1/threads/${id}/turns`) {
       const message = JSON.parse(String(init?.body))
-      const turn = { id: message.client_request_id, thread_id: id, actor_user_id: 'user', client_request_id: message.client_request_id, status: 'queued', created_at: new Date().toISOString(), turn_epoch: 0 }
+      const turn = { id: 'turn-' + message.client_request_id, thread_id: id, actor_user_id: 'user', client_request_id: message.client_request_id, status: 'queued', created_at: new Date().toISOString(), turn_epoch: 0 }
+      if (message.mode === 'steer') directTurnID = turn.id
       pending.queue = [{ ...turn, message }]
       queueMicrotask(() => emit('queue_updated'))
       if (message.mode === 'steer') await ack.promise
@@ -89,7 +91,7 @@ export async function exerciseSessionRefresh(): Promise<void> {
       if (sawInline && !inline) disappeared = true
       if (inline) sawInline = true
       for (const item of [...(current?.list?.prompts ?? []), ...(current?.pendingSteers ?? [])]) {
-        if (item.text === direct) flashes.add(item.id)
+        if (item.id === directTurnID) flashed = true
       }
     })
     return <>
@@ -121,15 +123,18 @@ export async function exerciseSessionRefresh(): Promise<void> {
     const [waiting] = pending.queue
     ack.resolve()
     await sending
-    pending.queue = []
-    pending.pending_steers = [{ ...waiting, status: 'steered' }]
+    const other = { ...waiting, id: 'other-turn', client_request_id: 'other-request' }
+    pending.queue = [waiting, other]
+    pending.pending_steers = pending.queue.map((turn) => ({ ...turn, status: 'steered' }))
     emit('queue_updated')
-    await until(() => snapshot()?.pending_steers.length === 1)
+    await until(() => queue?.pendingSteers.some((item) => item.id === other.id) === true)
+    if (queue!.list || queue!.pendingSteers.length !== 1) throw new Error('Steer appeared twice during promotion')
     messages = [{ seq: 1, role: 'user', from_user: true, content: direct, client_message_id: waiting.client_request_id, blocks: [], created_at: waiting.created_at }]
     emit('session')
     await until(() => !outbox(id).length && inline() && !client.isFetching())
-    if (flashes.size) throw new Error('Normal Send appeared in queue or pending steers: ' + [...flashes].join(', '))
+    if (flashed) throw new Error('Normal Send appeared in queue or pending steers')
     if (disappeared) throw new Error('Normal Send lost its transcript position during refresh')
+    pending.queue = []
     pending.pending_steers = []
     hold = true
     emit('session')

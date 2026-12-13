@@ -185,9 +185,7 @@ export interface ConnectionSearchResult {
   app?: { tool: string; arguments?: Record<string, unknown> }
 }
 
-export interface QueuedMessage {
-  id: string
-  client_request_id?: string
+export interface QueuedMessageInput {
   text: string
   action?: QueuedAction
   contexts?: MessageContextInput[]
@@ -197,7 +195,10 @@ export interface QueuedMessage {
   goal_requested?: boolean
 }
 
-export type QueuedMessageInput = Omit<QueuedMessage, 'id'> & { id?: string }
+export interface QueuedMessage extends QueuedMessageInput {
+  id: string
+  client_request_id?: string
+}
 
 export type QueuedAction =
   | 'archive'

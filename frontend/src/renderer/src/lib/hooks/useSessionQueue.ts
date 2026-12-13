@@ -1,12 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useToast } from '@/components/ui/toast'
 import { threadCapabilities } from '@/lib/api/canonicalThreads'
-import { mutateSessionQueue, queuedMessages, sessionQueueQuery, type QueueMutation } from '@/lib/api/sessions'
-import type { ChatMessage, QueuedAction, QueuedMessage, Session, SessionMessages } from '@/lib/api/types'
-import { isRecordedSend } from '@/lib/outbox'
+import { mutateSessionQueue, sessionQueueQuery, type QueueMutation } from '@/lib/api/sessions'
+import type { ChatMessage, QueuedAction, Session, SessionMessages } from '@/lib/api/types'
 import { invalidateSessionLists } from '@/lib/query/invalidate'
 import { keys } from '@/lib/query/keys'
-import { normalizeQueuedMessagesForDisplay, queuedActionMessage } from '@/lib/sessionQueue'
+import { queuedActionMessage, visibleSessionQueue } from '@/lib/sessionQueue'
 import { appendSessionPrompt } from '@/lib/sessionPrompt'
 import type { SendMessageHandler, SendMessageOptions } from '@/lib/sendMessage'
 
@@ -64,16 +63,9 @@ export function useSessionQueue(sessionId: string, history: SessionMessages | un
   if (!history || !queue) return
   const { append, mutate } = queue
 
-  const { session } = history
   const snapshot = liveQueue ?? history
   const actions = snapshot.allowed_actions
-  const outsideTranscript = ({ client_request_id: id }: QueuedMessage) =>
-    !id || !transcript.some((message) => isRecordedSend(message, id))
-  const waiting = snapshot.queue ? queuedMessages(snapshot.queue) : session.queued_messages ?? []
-  const prompts = normalizeQueuedMessagesForDisplay(waiting.filter(outsideTranscript))
-  const steering = snapshot.pending_steers
-    ? queuedMessages(snapshot.pending_steers)
-    : session.pending_steer_message ? [session.pending_steer_message] : []
+  const { prompts, pendingSteers } = visibleSessionQueue(history.session, snapshot, transcript)
   const list = prompts.length > 0 && actions?.includes('delete') && actions.includes('edit') && actions.includes('reorder')
     ? {
         prompts,
@@ -83,5 +75,5 @@ export function useSessionQueue(sessionId: string, history: SessionMessages | un
         onReorder: (ids: string[]) => mutate({ op: 'reorder', ids }),
       }
     : undefined
-  return { append, pendingSteers: steering.filter(outsideTranscript), list }
+  return { append, pendingSteers, list }
 }

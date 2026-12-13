@@ -69,7 +69,7 @@ const send = (text, cloudRunId) => {
   return { controller, id: entry.id, settled: deliver(entry, controller, cloudRunId) }
 }
 const deliver = (entry, controller = new globalThis.AbortController(), cloudRunId) =>
-  deliverMessage({ queryClient, sessionId: 'thread', entry, cloudRunId, signal: controller.signal })
+  deliverMessage({ queryClient, sessionId: 'thread', entry, actor: cloudRunId ? 'self' : undefined, cloudRunId, signal: controller.signal })
 const view = () => outboxTranscript(loaded(), outbox('thread')).messages.map((message) =>
   message.delivery ? `${message.content} (${message.delivery.state})` : message.content)
 const tick = () => new Promise((resolve) => globalThis.setTimeout(resolve, 0))
@@ -200,5 +200,11 @@ accept('pending confirmation', queued.id)
 await queryClient.refetchQueries(history)
 steps.afterQueuePromotion = view().filter((text) => text.startsWith('pending confirmation'))
 steps.queueReceiptSettled = outboxTranscript(loaded(), outbox('thread')).settled.includes(queued.id)
+
+const foreign = send('another sender', 'run')
+queryClient.setQueryData(keys.sessionQueue('thread'), {
+  queue: [{ id: 'other-turn', actor_user_id: 'other', client_request_id: foreign.id, message: { text: 'another sender' } }],
+})
+steps.foreignReceipt = (await foreign.settled).acceptance
 queryClient.clear()
 globalThis.postMessage(steps)

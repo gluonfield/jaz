@@ -1,5 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query'
-import type { Queue } from '@/lib/api/canonicalThreadTypes'
+import type { Queue, QueuedTurn } from '@/lib/api/canonicalThreadTypes'
 import { newThreadRequestID, submitThreadTurn } from '@/lib/api/canonicalThreads'
 import { ApiError } from '@/lib/api/response'
 import { compactSession, uploadSessionFiles } from '@/lib/api/sessions'
@@ -11,6 +11,7 @@ import {
   patchOutboxMessage,
   putOutboxMessage,
   removeOutboxMessages,
+  sameSender,
   type OutboxChatMessage,
   type OutboxSend,
 } from '@/lib/outbox'
@@ -45,12 +46,14 @@ export async function deliverMessage({
   queryClient,
   sessionId,
   entry,
+  actor,
   cloudRunId,
   signal,
 }: {
   queryClient: QueryClient
   sessionId: string
   entry: OutboxSend
+  actor?: string
   cloudRunId?: string
   signal: AbortSignal
 }): Promise<{ acceptance: Acceptance; error?: string }> {
@@ -108,14 +111,17 @@ export async function deliverMessage({
     queryClient.refetchQueries({ queryKey, exact: true }),
     (refreshQueue || outcome === 'unconfirmed') && queryClient.invalidateQueries({ queryKey: queueKey }),
   ])
-  const history = queryClient.getQueryData<SessionMessages>(queryKey)
-  const snapshot = queryClient.getQueryData<Queue>(queueKey) ?? history
-  const queued = snapshot?.queue?.some((item) => item.client_request_id === id)
-    || snapshot?.pending_steers?.some((item) => item.client_request_id === id)
-  if (outcome !== 'accepted' && !queued && !history?.messages.some((message) => isRecordedSend(message, id))) {
-    patchOutboxMessage(sessionId, id, { state: 'failed', error: signal.aborted ? undefined : error })
-    return { acceptance: outcome, error }
-  } else if (compact) {
+  if (outcome !== 'accepted') {
+    const history = queryClient.getQueryData<SessionMessages>(queryKey)
+    const snapshot = queryClient.getQueryData<Queue>(queueKey) ?? history
+    const matches = (turn: QueuedTurn) => turn.client_request_id === id && sameSender(turn.actor_user_id, actor)
+    const recorded = history?.messages.some((message) => isRecordedSend(message, id, actor))
+    if (!recorded && !snapshot?.queue?.some(matches) && !snapshot?.pending_steers?.some(matches)) {
+      patchOutboxMessage(sessionId, id, { state: 'failed', error: signal.aborted ? undefined : error })
+      return { acceptance: outcome, error }
+    }
+  }
+  if (compact) {
     removeOutboxMessages(sessionId, [id])
   } else {
     patchOutboxMessage(sessionId, id, { state: 'delivered' })
