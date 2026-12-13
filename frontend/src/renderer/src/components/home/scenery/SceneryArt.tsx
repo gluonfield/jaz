@@ -1,3 +1,4 @@
+import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { afterglow } from '@/components/home/scenery/afterglow'
 import { beacon } from '@/components/home/scenery/beacon'
@@ -12,7 +13,9 @@ import { useShown } from '@/lib/hooks/useShown'
 import type { Scenery } from '@/lib/scenery'
 import { useTheme } from '@/lib/theme'
 
-const landscapes: Record<Scenery, [Landscape, number]> = {
+type Scene = Exclude<Scenery, 'blank'>
+
+const landscapes: Record<Scene, [Landscape, number]> = {
   afterglow: [afterglow, 471],
   crossing: [crossing, 612],
   rings: [rings, 753],
@@ -21,9 +24,36 @@ const landscapes: Record<Scenery, [Landscape, number]> = {
   bloom: [bloom, 1176],
 }
 
-export function SceneryArt({ preview }: { preview?: Scenery }) {
+export function SceneryArt({ reserveSpace }: { reserveSpace: boolean }) {
   const { settings } = useAppearance()
-  const scenery = preview ?? settings.scenery
+  const { scenery } = settings
+  const reduced = useReducedEffectsMotion()
+  const height = reserveSpace || scenery !== 'blank' ? 'max-h-[47%]' : 'max-h-0'
+  return (
+    <div
+      aria-hidden
+      className={`pointer-events-none relative isolate aspect-[20/7] min-h-0 w-full mask-[linear-gradient(transparent,black_13%)] ${height} ${reduced ? '' : 'transition-[max-height] duration-300 ease-out'}`}
+    >
+      <AnimatePresence initial={false}>
+        {scenery !== 'blank' && (
+          <motion.div
+            key={scenery}
+            className="absolute inset-0 not-only:mix-blend-plus-lighter"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: reduced ? 0 : 0.32, ease: [0.22, 0.68, 0.32, 1] }}
+          >
+            <SceneCanvas scenery={scenery} />
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  )
+}
+
+export function SceneCanvas({ scenery, preview = false }: { scenery: Scene; preview?: boolean }) {
+  const { settings } = useAppearance()
   const reduced = useReducedEffectsMotion()
   const canvas = useRef<HTMLCanvasElement>(null)
   const frame = useRef<Frame | null>(null)
@@ -61,11 +91,7 @@ export function SceneryArt({ preview }: { preview?: Scenery }) {
       aria-hidden
       width={preview ? 460 : 1560}
       height={preview ? 161 : 546}
-      className={
-        preview
-          ? 'block w-full'
-          : 'pointer-events-none block max-h-[47%] min-h-0 w-full shrink object-cover object-[50%_35%] mask-[linear-gradient(transparent,black_13%)]'
-      }
+      className="block size-full object-cover object-[50%_35%]"
     />
   )
 }
