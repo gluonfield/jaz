@@ -5,6 +5,7 @@ const { cos, sin, abs, min, max } = Math
 export const crossing: Landscape = (brush) => {
   const {
     transform,
+    night,
     random,
     range,
     gaussian,
@@ -41,6 +42,20 @@ export const crossing: Landscape = (brush) => {
     const r = 43 + abs(gaussian() * 6)
     fleck(841 + cos(a) * r, 119 + sin(a) * r, range(0.6, 2), sun, random() * 0.57)
   })
+  if (night) {
+    repeat(22, () => {
+      const a = random() * tau
+      const r = range(9, 36)
+      const size = range(1.2, 6)
+      oval(841 + r * cos(a), 119 + r * sin(a), size, size * 0.86, '#d59462', range(0.05, 0.18))
+    })
+  }
+  repeat(7, () => {
+    const v = range(134, 162)
+    const u = 839 + gaussian() * 69
+    const w = range(38, 118)
+    path(`M${u - w} ${v}q${w * 0.55} -6 ${2 * w} 0q${-w} 2 ${-2 * w} 0`, blue, 0.18)
+  })
   const back = ridge(
     [
       [0, 169],
@@ -71,11 +86,13 @@ export const crossing: Landscape = (brush) => {
     const h = back(x)
     const d = random() ** 2 * max(0, 206 - h) * 0.8
     const bright = back(min(W, x + 6)) > h
+    const lean = 0.36 + 0.42 * sin(x * 0.037 + d * 0.005) + 0.09 * gaussian()
+    const length = d * range(0.68, 1.35)
     line(
       x,
       h,
-      x - d * (0.23 + 0.48 * sin(x * 0.037 + d * 0.005) + 0.05 * gaussian()),
-      h + d,
+      x - lean * length,
+      h + length,
       bright ? tone('#8aaeea', '#fafbff') : tone('#45629a', '#cedae6'),
       range(0.14, 0.55),
       range(0.5, 2),
@@ -120,24 +137,41 @@ export const crossing: Landscape = (brush) => {
   )
   trees(bank, tone('#172949', '#4c6c8c'), 21)
   fadeBand(426, 179, tone('#506695', '#c1d4e2'), 0.48)
-  repeat(570, () => {
-    const x = random() * W
-    if (sin(x * 0.04) < -0.25) return
-    const y = 331 + cos(x * 0.014) * 30 + gaussian() * 9
-    fleck(x, y, range(1.1, 2.8), sun, range(0.32, 0.98))
-  })
+  const base = tone('#222c46', '#536582')
+  const valley = (x: number) => 339 + cos(x * 0.018) * 18 + sin(x * 0.041) * 7
+  fillBelow(wave(valley), tone('#1b2845', '#607ba0'))
+  for (let x = 160; x < 1100; x += range(5, 16)) {
+    const y = valley(x)
+    const h = range(7, 21)
+    box(x, y - h, 11, h + 10, base)
+    path(`M${x - 2} ${y - h}l7 -6 8 6Z`, ink)
+    for (const dx of [2, 7]) box(x + dx, y - h + 3, 1.9, 3, sun, range(0.35, 1))
+  }
+  trees((x) => valley(x) + 12 + 4 * sin(x / 10), tone('#152139', '#496880'), 12)
+  fadeBand(420, 117, blue, 0.43)
   const rail = (x: number) => 245 + sin((x - 140) / 350) * 17
-  const base = tone('#12192c', '#495873')
   repeat(12, (i) => {
     const x = i * 109 - 44
     const a = rail(x)
     const b = rail(x + 109)
-    path(`M${x} ${a}l109 ${b - a}v215h-12V${b + 78}Q${x + 54} ${b - 20} ${x + 12} ${a + 78}V425h-12Z`, ink)
-    path(
-      `M${x} ${a + 200}V${a + 66}Q${x + 53} ${a - 18} ${x + 105} ${b + 66}V${b + 200}h-4V${b + 70}Q${x + 53} ${a - 19} ${x + 6} ${a + 70}v130Z`,
-      base,
-    )
-    box(x - 5, a + 69, 17, 4, base)
+    transform(x, a, 0, (ctx) => {
+      const pier = new Path2D(`M0 0L109 ${b - a}V205H96V78Q54 -20 13 78V205H0Z`)
+      path(pier, ink)
+      ctx.clip(pier)
+      repeat(32, (row) => {
+        for (let u = -9 * (row % 2); u < 109; u += 18) {
+          box(u, row * 6.4, 17, 5.8, ice, range(0.03, 0.135))
+        }
+      })
+      path('M9 79Q54 -33 100 79', base, 1, 8)
+      path('M6 79Q54 -41 103 79', ice, 0.28, 1)
+      path('M49 20H60L58 30H51Z', ice, 0.34)
+      for (const u of [0, 96]) {
+        box(u, 77, 13, 126, ink, 0.4)
+        box(u, 77, 13, 3, base)
+        line(u + 1, 78, u + 1, 192, ice, 0.24)
+      }
+    })
   })
   path(wave(rail), ink, 1, 24)
   path(wave(rail), base, 1, 4)
@@ -147,11 +181,23 @@ export const crossing: Landscape = (brush) => {
     0.96,
     1.9,
   )
+  for (let x = 0; x < W; x += 6) {
+    const y = rail(x)
+    line(x, y - 10, x, y - 3, ice, 0.39)
+  }
+  path(wave((x) => rail(x) - 10), ice, 0.45, 1)
+  path(wave((x) => rail(x) + 9), ice, 0.31, 1.4)
   repeat(11, (i) => {
     const x = i * 124 + 21
     const y = rail(x) - 14
     line(x, y, x, y - 51, ink, 1, 2.5)
     line(x, y - 48, x + 12, y - 48, ink)
+    line(x, y - 35, x + 10, y - 48, ink, 1, 1.5)
+    if (i % 3 === 1) {
+      box(x - 3, y - 31, 7, 12, ink)
+      oval(x + 0.5, y - 27, 1.9, 1.9, '#ff7544')
+      tint(x, y - 27, 15, 15, '#ff6432', 0.52)
+    }
     path(`M${x} ${y - 49}q62 22 124 ${rail(x + 124) - rail(x)}`, ink, 0.81, 1)
   })
   const foreground = sprite(W, H, () => {
@@ -178,6 +224,9 @@ export const crossing: Landscape = (brush) => {
     sprite(190, 69, (ctx) => {
       ctx.translate(10, 44)
       box(0, -22, 74, 22, ink)
+      box(9, -24, 11, 2, base)
+      box(46, -24, 17, 2, base)
+      for (const u of [9, 15, 58, 64]) oval(u, 0, 2.5, 2.5, ink)
       box(1, -21, 73, 2, tone('#9d7b6a', '#d25e32'))
       box(0, -5, 74, 2, '#d4512c')
       box(71, -4, 8, 3, ink)
@@ -190,6 +239,8 @@ export const crossing: Landscape = (brush) => {
       })
       tint(36, -11, 53, 26, '#ff8e2f', 0.51)
       if (i === 6) {
+        path('M75 -18Q82 -16 86 -10H75Z', '#ffc678')
+        line(74, -5, 90, -5, '#eb7348', 1, 2)
         path('M92 -6L175 -19V3Z', '#ffdf97', 0.12)
         star(92, -6, 4, '#fff5d7')
         tint(94, -6, 72, 24, '#ffae4b', 0.84)

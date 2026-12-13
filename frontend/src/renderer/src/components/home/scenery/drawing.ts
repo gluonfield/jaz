@@ -130,6 +130,19 @@ function drawing(g: CanvasRenderingContext2D, night: boolean, scale: number, see
     g.globalAlpha = clamp01(opacity)
     g.drawImage(c, x, y, c.width / scale, c.height / scale)
   }
+  function reflect(y: number, depth: number, alpha: number) {
+    const h = 2 * Math.round(depth * scale / 2)
+    const w = g.canvas.width
+    const top = Math.round(y * scale)
+    const shore = surface(w, h)
+    shore.getContext('2d')!.drawImage(g.canvas, 0, h - top)
+    for (let i = 0; i < h; i += 2) {
+      const f = i / h
+      const drift = (sin(i * 0.41) + sin(i * 0.073)) * (1 + f * 12)
+      g.globalAlpha = alpha * (1 - f) ** 1.5 * (0.7 + 0.3 * cos(i * 1.79))
+      g.drawImage(shore, 0, h - i - 2, w, 2, drift, (top + i) / scale, W, 2 / scale)
+    }
+  }
   function ripples(t: number, x: number, y: number, width: number, depth: number, color: string, n = 165) {
     repeat(n, (i) => {
       const u = sin(i * 31.1) * 0.47
@@ -211,6 +224,7 @@ function drawing(g: CanvasRenderingContext2D, night: boolean, scale: number, see
     fillBelow,
     sprite,
     stamp,
+    reflect,
     ripples,
     twinkles,
     shootingStar,
@@ -223,12 +237,24 @@ function drawing(g: CanvasRenderingContext2D, night: boolean, scale: number, see
 export type Frame = (seconds: number) => void
 export type Landscape = (brush: ReturnType<typeof drawing>) => Frame
 
-export function renderLandscape(canvas: HTMLCanvasElement, landscape: Landscape, night: boolean, seed: number) {
+function baseLayer(canvas: HTMLCanvasElement, night: boolean, seed: number) {
   const scale = canvas.width / W
   const ctx = canvas.getContext('2d')!
   ctx.setTransform(scale, 0, 0, scale, 0, 0)
   const brush = drawing(ctx, night, scale, seed)
   brush.box(0, 0, W, brush.height, night ? '#080b18' : '#fbfcff')
+  return brush
+}
+
+export function renderSky(canvas: HTMLCanvasElement, night: boolean) {
+  const brush = baseLayer(canvas, night, 141)
+  brush.tint(0, 495, 860, 380, brush.tone('#415f93', '#77b2df'), 0.11)
+  brush.tint(W, 463, 680, 430, brush.tone('#61578f', '#9ba0dc'), 0.09)
+  brush.stars(740)
+}
+
+export function renderLandscape(canvas: HTMLCanvasElement, landscape: Landscape, night: boolean, seed: number) {
+  const brush = baseLayer(canvas, night, seed)
   const foreground = landscape(brush)
   const backdrop = surface(canvas.width, canvas.height)
   backdrop.getContext('2d')!.drawImage(canvas, 0, 0)

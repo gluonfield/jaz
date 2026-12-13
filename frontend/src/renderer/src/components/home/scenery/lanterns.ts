@@ -19,6 +19,7 @@ export const lanterns: Landscape = (brush) => {
     fillBelow,
     sprite,
     stamp,
+    reflect,
     ripples,
     twinkles,
     ridge,
@@ -55,12 +56,20 @@ export const lanterns: Landscape = (brush) => {
       repeat(levels, (i) => {
         const w = 56 - i * 5
         const h = -28 - i * 32
-        box(-w * 0.56, h - 38, w * 1.12, 39, roof)
+        const wall = i + 1 === levels ? 10 : 37
+        box(-w * 0.56, h - wall, w * 1.12, wall + 1, roof)
         repeat(6, (j) => box(-w * 0.49 + w * 0.172 * j, h - 8, 3.8, 10, random() > 0.19 ? flame : red, 0.88))
+        box(-w * 0.56, h - 4, 1.12 * w, 1, roof, 0.85)
+        line(-w * 0.67, h + 4, w * 0.67, h + 4, red, 0.65)
         transform(0, h - 10, 0, (ctx) => {
           ctx.scale(w / 56, 1)
           const eave = 'M-58 -5Q-35 3 0 -26Q35 3 58 -5L48 3Q0 9 -48 3Z'
           path(eave, roof)
+          repeat(17, (j) => {
+            const u = (j - 8) * 6
+            line(u * 0.66, -24 + abs(u) * 0.45, u, 3, red, 0.22, 0.8)
+          })
+          path('M-52 -1Q0 9 52 -1', flame, 0.69, 0.9)
           path('M-58 -5Q-35 3 0 -26Q35 3 58 -5', red, 0.74, 1)
           for (const z of [-46, 46]) {
             line(z, 3, z, 10, roof)
@@ -76,7 +85,10 @@ export const lanterns: Landscape = (brush) => {
   repeat(97, () => {
     const u = random() * W
     const h = range(5, 22) + 52 * abs(u / 600 - 1) ** 2
-    box(u, 322 - h, 34, h, roof)
+    const v = 322 - h
+    box(u, v, 34, h, roof)
+    path(`M${u - 4} ${v}q9 0 15 -8h13q7 8 15 8Z`, roof)
+    path(`M${u - 4} ${v}q9 0 15 -8h13q7 8 15 8`, red, 0.65, 0.7)
     for (let j = 0; j < 3; j++) box(u + 5 + j * 9, 322 - h * 0.7, 3, 4, flame, random() * 0.94)
   })
   temple(1020, 313, 0.93, 5)
@@ -84,9 +96,23 @@ export const lanterns: Landscape = (brush) => {
   temple(1154, 304, 0.91, 1)
   temple(263, 315, 0.56, 2)
   temple(140, 314, 0.84, 1)
+  for (let u = 0; u < W; u += 94) {
+    box(u, 291, 2, 31, roof)
+    path(`M${u} 292q47 22 94 0`, roof, 1, 1.4)
+    repeat(7, (i) => {
+      const f = (i + 0.5) / 7
+      const x = u + 94 * f
+      const y = 296 + 44 * f * (1 - f)
+      oval(x, y, 2.4, 3.6, red)
+      oval(x, y + 0.5, 1.45, 2.7, flame)
+      box(x - 0.5, y + 3, 1, 2, red)
+      tint(x, y, 10, 11, flame, 0.48)
+    })
+  }
   box(0, 319, W, 107, tone('#241327', '#c2776b'))
   fadeBand(320, -102, roof, 0.81)
-  repeat(4100, () => {
+  reflect(319, 100, 0.66)
+  repeat(2800, () => {
     const u = random() * W
     const v = random() ** 1.7
     const band = abs(sin(u * 0.027 + v * 0.4))
@@ -100,6 +126,20 @@ export const lanterns: Landscape = (brush) => {
       range(0.05, 0.76) * (1 - v * 0.67),
     )
   })
+  const skiff = sprite(116, 62, (ctx) => {
+    ctx.translate(58, 48)
+    path('M-52 -9Q0 2 52 -9L38 1H-41Z', roof)
+    path('M-52 -9Q0 2 52 -9', red, 0.87, 1.35)
+    box(-25, -23, 46, 19, roof)
+    repeat(5, (i) => box(-22 + i * 8.5, -20, 6.4, 12, flame, 0.9))
+    line(-25, -17, 22, -17, roof)
+    tint(-3, -13, 37, 16, flame, 0.38)
+    path('M-32 -21Q-21 -40 19 -30L28 -21Z', roof)
+    path('M-32 -21Q-21 -40 19 -30L28 -21', red, 0.9, 1.2)
+    line(35, -5, 35, -31, roof, 1, 1.7)
+    oval(35, -26, 3, 5, pale)
+    tint(35, -26, 22, 22, flame, 0.86)
+  })
   const lantern = sprite(144, 160, (ctx) => {
     ctx.translate(72, 80)
     tint(0, 0, 70, 79, red, 0.66)
@@ -109,6 +149,11 @@ export const lanterns: Landscape = (brush) => {
     path('M-8 -15Q0 -14 8 -15L6 17H-7Z', tone('#ffb13d', '#ff9330'))
     line(-12, -20, -7, 16, '#ffdf83', 0.89, 0.85)
     line(11, -22, 6, 16, '#ffdf83', 0.89, 0.85)
+    repeat(5, (i) => {
+      const y = -12 + i * 6
+      path(`M-14 ${y}q14 4 28 0`, pale, 0.35, 0.62)
+    })
+    path('M-15 -18Q0 -12 15 -18', flame, 0.96, 1)
     tint(0, 11, 20, 23, '#fff271', 1)
     oval(0, 12, 5, 6, pale)
     oval(0, 19, 9.7, 2.1, tone('#b44324', '#9f3020'))
@@ -161,5 +206,9 @@ export const lanterns: Landscape = (brush) => {
       })
     })
     ripples(t, 590, 322, 1156, 92, flame, 273)
+    const x = 370 + 58 * sin(t * 0.083)
+    const y = 375 + 1.4 * sin(t * 1.24)
+    stamp(skiff, x - 58, y - 48)
+    ripples(t, x, y + 2, 39, 39, flame, 49)
   }
 }
