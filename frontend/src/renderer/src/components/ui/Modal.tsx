@@ -1,7 +1,7 @@
 import { X } from 'lucide-react'
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import { useEffect, useRef } from 'react'
-import type { ReactNode } from 'react'
+import { AnimatePresence, motion } from 'motion/react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
+import type { ReactNode, RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { IconButton } from '@/components/ui/IconButton'
 import {
@@ -10,6 +10,7 @@ import {
   isTopEscapeLayer,
   pushEscapeLayer,
 } from '@/lib/dom/escapeLayers'
+import { useReducedEffectsMotion } from '@/lib/effectsMotion'
 
 const SIZES = {
   sm: 'w-full max-w-md',
@@ -19,6 +20,39 @@ const SIZES = {
   xl: 'w-full max-w-5xl',
   fit: 'w-fit max-w-5xl',
 } as const
+
+// Animate the box itself. Scaling a centred dialog moves it to the new top
+// before it resizes, stretching the text and displacing the controls.
+function usePanelHeight(ref: RefObject<HTMLDivElement | null>, open: boolean, reduce: boolean) {
+  const height = useRef(0)
+  const resize = useRef<Animation | null>(null)
+  useLayoutEffect(() => {
+    height.current = 0
+    const panel = ref.current
+    if (!open || reduce || !panel) return
+    // Nested disclosures and viewport resizes can change the height without
+    // re-rendering Modal. Start the next transition from the last painted size.
+    const observer = new ResizeObserver(([entry]) => {
+      height.current = entry.borderBoxSize[0].blockSize
+    })
+    observer.observe(panel, { box: 'border-box' })
+    return () => observer.disconnect()
+  }, [open, reduce, ref])
+
+  useLayoutEffect(() => {
+    const panel = ref.current
+    const previous = resize.current
+    resize.current = null
+    // Let an in-flight resize finish during the exit fade.
+    if (!open || !panel) return
+    const from = previous?.playState === 'running' ? panel.offsetHeight : height.current
+    previous?.cancel()
+    if (reduce || !from) return
+    const to = panel.offsetHeight
+    if (Math.abs(to - from) < 1) return
+    resize.current = panel.animate({ height: [`${from}px`, `${to}px`] }, { duration: 180, easing: 'ease-out' })
+  })
+}
 
 export function Modal({
   open,
@@ -49,8 +83,9 @@ export function Modal({
   chromeless?: boolean
   className?: string
 }) {
-  const reduce = useReducedMotion()
+  const reduce = useReducedEffectsMotion()
   const panelRef = useRef<HTMLDivElement>(null)
+  usePanelHeight(panelRef, open, reduce)
   const escapeLayerID = useRef<string | null>(null)
   if (!escapeLayerID.current) escapeLayerID.current = createEscapeLayerID('modal')
 
@@ -125,10 +160,6 @@ export function Modal({
               aria-label={title}
               tabIndex={-1}
               onClick={(event) => event.stopPropagation()}
-              // `layout` tweens the panel's height/position when its content
-              // changes (e.g. stepping through a multi-step body) instead of
-              // snapping. Disabled under reduced-motion.
-              layout={reduce ? false : 'size'}
               initial={reduce ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.98 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={reduce ? { opacity: 0 } : { opacity: 0, y: 6, scale: 0.98 }}

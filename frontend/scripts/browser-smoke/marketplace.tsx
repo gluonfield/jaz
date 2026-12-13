@@ -18,8 +18,9 @@ export async function exerciseMarketplace(): Promise<void> {
   const host = document.createElement('div')
   document.body.append(host)
   const root = createRoot(host)
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
   try {
-    await Promise.resolve()
+    await window.smoke.reducedMotion(false)
     flushSync(() => root.render(<QueryClientProvider client={client}><PluginsSettings /></QueryClientProvider>))
     for (const [name, expected] of [
       ['Publisher', 'https://github.com/publisher/plugin'],
@@ -57,9 +58,37 @@ export async function exerciseMarketplace(): Promise<void> {
       if (!close) throw new Error('Marketplace details could not close')
       flushSync(() => close.click())
     }
+
+    const add = [...host.querySelectorAll('button')].find((button) => button.textContent === 'Add')
+    if (!add) throw new Error('Missing Add plugin button')
+    flushSync(() => add.click())
+    const panel = document.querySelector<HTMLElement>('[role="dialog"][aria-label="Add plugin from Git"]')
+    if (!panel) throw new Error('Could not open Add plugin')
+    const settled = () => getComputedStyle(panel).transform === 'none' && !panel.getAnimations().length
+    const deadline = performance.now() + 3000
+    while (!settled()) {
+      if (performance.now() > deadline) throw new Error('Add plugin did not finish opening')
+      await new Promise(requestAnimationFrame)
+    }
+    for (const label of ['Add marketplace', 'Install plugin']) {
+      const tab = [...panel.querySelectorAll('button')].find((button) => button.textContent === label)
+      if (!tab) throw new Error(`Missing ${label} tab`)
+      await new Promise(requestAnimationFrame)
+      const start = panel.getBoundingClientRect().height
+      flushSync(() => tab.click())
+      if (Math.abs(panel.getBoundingClientRect().height - start) > 1) throw new Error(`${label} jumped to its final height`)
+      do {
+        await new Promise(requestAnimationFrame)
+        const rect = panel.getBoundingClientRect()
+        if (Math.abs(rect.top + rect.bottom - innerHeight) > 2) throw new Error(`${label} jumped off centre during resize`)
+        if (performance.now() > deadline) throw new Error(`${label} did not settle`)
+      } while (!settled())
+      if (tab.getAttribute('aria-pressed') !== 'true') throw new Error(`Could not switch to ${label}`)
+    }
   } finally {
     flushSync(() => root.unmount())
     host.remove()
     client.clear()
+    await window.smoke.reducedMotion(reduced)
   }
 }
