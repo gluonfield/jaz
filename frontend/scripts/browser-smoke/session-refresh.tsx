@@ -1,7 +1,8 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { StrictMode } from 'react'
+import { StrictMode, useLayoutEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 import { QueuedPromptList } from '@/components/session/QueuedPromptList'
+import { useLiveSessionSend } from '@/components/session/useLiveSessionSend'
 import type { Session, SessionMessages } from '@/lib/api/types'
 import { useSessionEvents } from '@/lib/hooks/useSessionEvents'
 import { useSessionHistory } from '@/lib/hooks/useSessionHistory'
@@ -9,6 +10,7 @@ import { useSessionQueue } from '@/lib/hooks/useSessionQueue'
 import { apiServerCapabilities, apiServerMode, setApiServerMode } from '@/lib/api/client'
 import type { Queue } from '@/lib/api/canonicalThreadTypes'
 import { keys } from '@/lib/query/keys'
+import { outbox } from '@/lib/outbox'
 
 export async function exerciseSessionRefresh(): Promise<void> {
   const mode = apiServerMode()
@@ -30,6 +32,12 @@ export async function exerciseSessionRefresh(): Promise<void> {
   let release: (() => void) | undefined
   let finishDelete: (() => void) | undefined
   let queue: ReturnType<typeof useSessionQueue>
+  let send: ReturnType<typeof useLiveSessionSend>['send']
+  const ack = Promise.withResolvers<void>()
+  const direct = 'Correct the title'
+  let sawInline = false
+  let disappeared = false
+  const flashes = new Set<string>()
   window.EventSource = class extends EventTarget {
     constructor() {
       super()
@@ -48,6 +56,7 @@ export async function exerciseSessionRefresh(): Promise<void> {
       const turn = { id: message.client_request_id, thread_id: id, actor_user_id: 'user', client_request_id: message.client_request_id, status: 'queued', created_at: new Date().toISOString(), turn_epoch: 0 }
       pending.queue = [{ ...turn, message }]
       queueMicrotask(() => emit('queue_updated'))
+      if (message.mode === 'steer') await ack.promise
       return Response.json({ turn, queued: true, replayed: false }, { status: 202 })
     }
     if (url.pathname === `/v1/threads/${id}/queue`) {
@@ -71,10 +80,21 @@ export async function exerciseSessionRefresh(): Promise<void> {
       throw new Error(message)
     })
     useSessionEvents(id, history.data)
-    queue = useSessionQueue(id, history.data)
+    const live = useLiveSessionSend({ sessionId: id, history: history.data, onCriticalError: (error) => { throw new Error(error) } })
+    send = live.send
+    const current = useSessionQueue(id, history.data, live.messages)
+    queue = current
+    useLayoutEffect(() => {
+      const inline = live.messages.filter((message) => message.content === direct).length === 1
+      if (sawInline && !inline) disappeared = true
+      if (inline) sawInline = true
+      for (const item of [...(current?.list?.prompts ?? []), ...(current?.pendingSteers ?? [])]) {
+        if (item.text === direct) flashes.add(item.id)
+      }
+    })
     return <>
       <p data-session>{history.data?.session.title} {history.data?.session.status}</p>
-      <p data-messages>{history.data?.messages.map((message) => message.content).join('\n')}</p>
+      <p data-messages>{live.messages.map((message) => message.content).join('\n')}</p>
       {queue?.list && <QueuedPromptList {...queue.list} />}
     </>
   }
@@ -92,6 +112,25 @@ export async function exerciseSessionRefresh(): Promise<void> {
   try {
     root.render(<StrictMode><QueryClientProvider client={client}><Thread /></QueryClientProvider></StrictMode>)
     await until(() => sources.length > 0 && visible('Working running'))
+    // Deliver an older server's queue snapshot before the POST returns, then
+    // move the same ID through a pending steer and a late history refresh.
+    const sending = send!(direct, {}, () => false)
+    const snapshot = () => client.getQueryData<Queue>(keys.sessionQueue(id))
+    const inline = () => element.querySelector('[data-messages]')?.textContent === direct
+    await until(() => inline() && snapshot()?.queue[0]?.message.text === direct)
+    const [waiting] = pending.queue
+    ack.resolve()
+    await sending
+    pending.queue = []
+    pending.pending_steers = [{ ...waiting, status: 'steered' }]
+    emit('queue_updated')
+    await until(() => snapshot()?.pending_steers.length === 1)
+    messages = [{ seq: 1, role: 'user', from_user: true, content: direct, client_message_id: waiting.client_request_id, blocks: [], created_at: waiting.created_at }]
+    emit('session')
+    await until(() => !outbox(id).length && inline() && !client.isFetching())
+    if (flashes.size) throw new Error('Normal Send appeared in queue or pending steers: ' + [...flashes].join(', '))
+    if (disappeared) throw new Error('Normal Send lost its transcript position during refresh')
+    pending.pending_steers = []
     hold = true
     emit('session')
     await until(() => Boolean(release))
@@ -111,13 +150,14 @@ export async function exerciseSessionRefresh(): Promise<void> {
     await until(() => visible('Run after this turn') && !visible('Keep this acknowledged instruction') && !client.isFetching())
     session = { ...session, title: 'Finished', status: 'idle' }
     pending.queue = []
-    messages = [{ seq: 1, role: 'user', from_user: true, content: 'Run after this turn', blocks: [], created_at: new Date().toISOString() }]
+    messages = [...messages, { seq: 2, role: 'user', from_user: true, content: 'Run after this turn', blocks: [], created_at: new Date().toISOString() }]
     emit('session')
     await until(() => visible('Finished idle') && !element.querySelector('button[aria-label="Delete queued prompt"]'))
-    if (element.querySelector('[data-messages]')?.textContent !== 'Run after this turn') {
+    if (element.querySelector('[data-messages]')?.textContent !== direct + '\nRun after this turn') {
       throw new Error('A session refresh did not retain the consumed prompt in history')
     }
   } finally {
+    ack.resolve()
     release?.()
     root.unmount()
     client.clear()

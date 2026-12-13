@@ -65,7 +65,7 @@ describe('outbox transcript', () => {
     const stale = [message(1, 'assistant', 'ready')]
     const delivered = entry('a', 'hi', 1, 'delivered')
     expect(outboxTranscript(stale, [delivered])).toEqual({
-      messages: [stale[0], { ...delivered.message, seq: 1_000_001, from_user: true }],
+      messages: [stale[0], { ...delivered.message, seq: 1_000_001, from_user: true, client_message_id: 'a' }],
       settled: [],
     })
     const loaded = [...stale, message(2, 'user', 'hi')]

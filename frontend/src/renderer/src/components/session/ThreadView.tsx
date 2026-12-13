@@ -271,7 +271,7 @@ export function ThreadView({
     pinToBottom,
     pauseFollowing,
   } = useThreadAutoScroll({ resetKey: sessionId })
-  const queue = useSessionQueue(sessionId, chat ? undefined : detail.data)
+  const queue = useSessionQueue(sessionId, chat ? undefined : detail.data, transcriptMessages)
   const composerContexts = useComposerContexts({
     storageKey: `${SESSION_DRAFT_KEY_PREFIX}${sessionId}`,
     storage: 'local',

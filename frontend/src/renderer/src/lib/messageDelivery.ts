@@ -112,9 +112,7 @@ export async function deliverMessage({
   const snapshot = queryClient.getQueryData<Queue>(queueKey) ?? history
   const queued = snapshot?.queue?.some((item) => item.client_request_id === id)
     || snapshot?.pending_steers?.some((item) => item.client_request_id === id)
-  if (queued) {
-    removeOutboxMessages(sessionId, [id])
-  } else if (outcome !== 'accepted' && !history?.messages.some((message) => isRecordedSend(message, id))) {
+  if (outcome !== 'accepted' && !queued && !history?.messages.some((message) => isRecordedSend(message, id))) {
     patchOutboxMessage(sessionId, id, { state: 'failed', error: signal.aborted ? undefined : error })
     return { acceptance: outcome, error }
   } else if (compact) {

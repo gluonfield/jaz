@@ -190,11 +190,15 @@ steps.cloudLostAcknowledgementSettled = outboxTranscript(loaded(), outbox('threa
 const { keys } = await import('./query/keys')
 queueTurns = true
 loseAcknowledgement = true
-const queued = send('accepted, then edited', 'run')
+const queued = send('pending confirmation', 'run')
 queryClient.setQueryData(keys.sessionQueue('thread'), {
-  queue: [{ id: 'server-turn', client_request_id: queued.id, message: { text: 'edited' } }],
+  queue: [{ id: 'server-turn', client_request_id: queued.id, message: { text: 'pending confirmation' } }],
 })
 steps.queuedReceipt = (await queued.settled).acceptance
-steps.outboxAfterQueueReceipt = outbox('thread').some(({ id }) => id === queued.id)
+steps.afterQueueReceipt = view().filter((text) => text.startsWith('pending confirmation'))
+accept('pending confirmation', queued.id)
+await queryClient.refetchQueries(history)
+steps.afterQueuePromotion = view().filter((text) => text.startsWith('pending confirmation'))
+steps.queueReceiptSettled = outboxTranscript(loaded(), outbox('thread')).settled.includes(queued.id)
 queryClient.clear()
 globalThis.postMessage(steps)

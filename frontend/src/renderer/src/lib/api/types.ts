@@ -187,6 +187,7 @@ export interface ConnectionSearchResult {
 
 export interface QueuedMessage {
   id: string
+  client_request_id?: string
   text: string
   action?: QueuedAction
   contexts?: MessageContextInput[]

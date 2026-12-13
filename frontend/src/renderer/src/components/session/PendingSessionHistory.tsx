@@ -14,7 +14,7 @@ export function PendingSessionHistory({
     <div className={`${THREAD_COLUMN_CLASS} pt-2`}>
       {initialPrompt ? (
         <Bubble
-          message={pendingChatMessage(initialPrompt.message)}
+          message={pendingChatMessage(initialPrompt)}
           attachmentSessionId={sessionId}
         />
       ) : (

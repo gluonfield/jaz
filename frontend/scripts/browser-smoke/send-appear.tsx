@@ -29,6 +29,14 @@ export async function exerciseSendAppear() {
   const panel = document.createElement('div')
   element.append(content, panel)
   const root = createRoot(content)
+  const queuedRows = new Set<string>()
+  const queueObserver = new MutationObserver(() => {
+    for (const button of element.querySelectorAll('[aria-label="Drag to reorder"]')) {
+      const text = button.parentElement?.querySelector('p')?.textContent
+      if (text) queuedRows.add(text)
+    }
+  })
+  queueObserver.observe(content, { childList: true, subtree: true, characterData: true })
   const originalFetch = window.fetch
   const queueCalls: string[] = []
   window.fetch = (input, init) => {
@@ -67,12 +75,12 @@ export async function exerciseSendAppear() {
   const visible = (text: string) => element.innerText.split('\n').filter(line => line.trim() === text).length === 1
   const menu = () => document.body.innerText.split('\n').includes('Queue')
   const submitShortcut = () => input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, bubbles: true }))
+  const later = 'Only after this turn'
   try {
     for (const id of [thread, bot.id]) {
       const history = () => client.getQueryData<SessionMessages>(keys.sessionMessages(id))
       const saved = (text: string) => history()?.messages.filter(m => m.content === text && m.from_user && m.client_message_id).length === 1
       const first = 'First message, block until cancelled'
-      const later = 'Only after this turn'
       const next = 'Follow up while busy'
       mount(id)
       await type(first)
@@ -114,7 +122,11 @@ export async function exerciseSendAppear() {
     if (!queueCalls.length || queueCalls.some(path => !path.endsWith('/' + thread + '/queue'))) {
       throw new Error('Only the regular thread should access its queue: ' + queueCalls.join(', '))
     }
+    if (queuedRows.size !== 1 || !queuedRows.has(later)) {
+      throw new Error('Only explicit Queue should ever render a row: ' + [...queuedRows].join(', '))
+    }
   } finally {
+    queueObserver.disconnect()
     root.unmount()
     element.remove()
     client.clear()

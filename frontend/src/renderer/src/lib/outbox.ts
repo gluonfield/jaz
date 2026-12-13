@@ -22,8 +22,8 @@ export interface OutboxSend extends OutboxMessage {
   uploaded: Attachment[]
 }
 
-export function pendingChatMessage(message: OutboxChatMessage, seq = 0): ChatMessage {
-  return { ...message, seq, from_user: true }
+export function pendingChatMessage({ id, message }: PendingUserMessage, seq = 0): ChatMessage {
+  return { ...message, seq, from_user: true, client_message_id: id }
 }
 
 export function isRecordedSend(message: ChatMessage, id: string): boolean {
@@ -61,7 +61,7 @@ export function outboxTranscript(
       else out[index] = { ...messages[index], created_at: entry.message.created_at }
       continue
     }
-    const message = pendingChatMessage(entry.message, seq++)
+    const message = pendingChatMessage(entry, seq++)
     out.push(entry.state === 'sending' || entry.state === 'failed'
       ? { ...message, delivery: { id: entry.id, state: entry.state, error: entry.error } }
       : message)

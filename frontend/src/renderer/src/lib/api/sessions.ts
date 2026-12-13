@@ -584,10 +584,11 @@ export type QueueMutation =
   | ThreadQueueMutation
 
 export function queuedMessages(queue: Queue['queue']): QueuedMessage[] {
-  return queue.map(({ id, message }) => ({
+  return queue.map(({ id, client_request_id, message }) => ({
     ...message,
     contexts: normalizeContexts(message.contexts),
     id,
+    client_request_id,
     text: message.text || (message.images?.length ? 'Image' : ''),
   }))
 }
