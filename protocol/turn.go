@@ -35,6 +35,21 @@ type SubmitTurn struct {
 	DeviceCwd       string `json:"device_cwd,omitempty"`
 }
 
+func (in *SubmitTurn) NormalizeMode(bot bool) error {
+	in.Mode = strings.ToLower(strings.TrimSpace(in.Mode))
+	switch in.Mode {
+	case "":
+		in.Mode = "queue"
+		if bot {
+			in.Mode = "steer"
+		}
+	case "steer", "queue":
+	default:
+		return errors.New("mode must be steer or queue")
+	}
+	return nil
+}
+
 type SteerTurn struct {
 	SubmitTurn
 }

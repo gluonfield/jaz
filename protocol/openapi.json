@@ -2636,6 +2636,7 @@
             "type": "string"
           },
           "mode": {
+            "description": "Send with steer to join a supported active turn. Use queue to wait. Omitted mode preserves queue on regular threads and steer on bots. Bots reject explicit queue.",
             "enum": [
               "steer",
               "queue"
