@@ -1,4 +1,4 @@
-import { Folder, Plus } from 'lucide-react'
+import { Folder, Plus, X } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { ProjectModal } from '@/components/projects/ProjectModal'
 import { MenuRow, Popover } from '@/components/ui/Popover'
@@ -23,6 +23,7 @@ export function ProjectPicker({
   const [creating, setCreating] = useState(false)
   const selected = value ? projects.find((project) => project.id === value) : undefined
   const label = value ? (selected?.name ?? 'Project') : 'No project'
+  const clearable = value !== '' && !disabled
   const select = (next: string) => {
     setOpen(false)
     onChange(next)
@@ -36,19 +37,41 @@ export function ProjectPicker({
         placement={placement}
         align="start"
         trigger={
-          <button
-            ref={triggerRef}
-            type="button"
-            disabled={disabled}
-            aria-haspopup="menu"
-            aria-expanded={open && !disabled}
-            aria-label={`Project: ${label}`}
-            onClick={() => setOpen((value) => !value)}
-            className="inline-flex h-7 max-w-[13rem] cursor-pointer items-center gap-1.5 rounded-full px-2.5 text-[12px] font-medium text-ink-2 transition-[background-color,color,scale] duration-150 hover:bg-surface-2 hover:text-ink active:scale-[0.96] disabled:cursor-default disabled:opacity-50"
+          <div
+            className={`group/project inline-flex h-7 max-w-[13rem] items-center rounded-full text-[12px] font-medium text-ink-2 transition-[background-color,color,scale] duration-150 ${
+              disabled ? 'opacity-50' : 'hover:bg-surface-2 hover:text-ink active:scale-[0.96]'
+            }`}
           >
-            <Folder size={13} className="shrink-0" />
-            <span className="truncate">{label}</span>
-          </button>
+            {clearable ? (
+              <button
+                type="button"
+                aria-label="No project"
+                title="No project"
+                onClick={() => {
+                  // This button leaves with the project; keep focus on the picker.
+                  triggerRef.current?.focus()
+                  select('')
+                }}
+                className="group/clear grid h-full shrink-0 cursor-pointer place-items-center rounded-full pr-0.5 pl-2.5"
+              >
+                <Folder size={13} className="[grid-area:1/1] group-hover/project:invisible group-focus-visible/clear:invisible [@media(hover:none)]:invisible" />
+                <X size={13} className="invisible [grid-area:1/1] group-hover/project:visible group-focus-visible/clear:visible [@media(hover:none)]:visible" />
+              </button>
+            ) : null}
+            <button
+              ref={triggerRef}
+              type="button"
+              disabled={disabled}
+              aria-haspopup="menu"
+              aria-expanded={open && !disabled}
+              aria-label={`Project: ${label}`}
+              onClick={() => setOpen((value) => !value)}
+              className={`flex h-full min-w-0 cursor-pointer items-center gap-1.5 rounded-full pr-2.5 disabled:cursor-default ${clearable ? 'pl-1' : 'pl-2.5'}`}
+            >
+              {clearable ? null : <Folder size={13} className="shrink-0" />}
+              <span className="truncate">{label}</span>
+            </button>
+          </div>
         }
       >
         <div role="menu" aria-label="Project" className="max-w-[280px]">
