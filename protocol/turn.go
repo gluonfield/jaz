@@ -26,6 +26,7 @@ type ThreadPrompt struct {
 type SubmitTurn struct {
 	ThreadPrompt
 	ClientRequestID string `json:"client_request_id"`
+	Mode            string `json:"mode,omitempty"`
 	ExecutionMode   string `json:"execution_mode,omitempty"`
 	ModelProfileID  string `json:"model_profile_id,omitempty"`
 	ExecutorTarget  string `json:"executor_target,omitempty"`
@@ -36,7 +37,6 @@ type SubmitTurn struct {
 
 type SteerTurn struct {
 	SubmitTurn
-	Mode string `json:"mode,omitempty"`
 }
 
 type AgentInput struct {

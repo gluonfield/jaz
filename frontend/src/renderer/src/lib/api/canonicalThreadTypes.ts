@@ -724,6 +724,7 @@ export type SubmitTurn = {
   goal_requested?: boolean
   images?: Array<TurnImage>
   machine_id?: string
+  mode?: "steer" | "queue"
   model_profile_id?: string
   plan_requested?: boolean
   require_sandbox?: boolean

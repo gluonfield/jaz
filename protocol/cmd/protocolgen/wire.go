@@ -19,6 +19,7 @@ func wireSchemas() map[string]shape {
 	for _, value := range []any{protocol.SubmitTurn{}, protocol.SteerTurn{}, protocol.TurnSubmission{}, protocol.Queue{}, protocol.SessionEvent{}, protocol.HistoryCursor{}, protocol.HistoryValidators{}, swarm.Swarm{}, swarm.SwarmOverview{}} {
 		describe(reflect.TypeOf(value), schemas)
 	}
+	schemas["SubmitTurn"]["properties"].(shape)["mode"] = stringEnum("steer", "queue")
 	steer := schemas["SteerTurn"]["properties"].(shape)
 	steer["mode"] = stringEnum("steer", "queue", "interrupt")
 	for _, field := range []string{"images", "attachment_ids", "goal_requested"} {
