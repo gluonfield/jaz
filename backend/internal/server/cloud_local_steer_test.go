@@ -61,11 +61,15 @@ func TestDesktopSteersActiveCloudRunner(t *testing.T) {
 		return result
 	}
 	post(`{"mode":"invalid","text":"bad"}`, http.StatusBadRequest)
+	post(`{"mode":"steer","text":"bad","require_sandbox":true}`, http.StatusBadRequest)
+	post(`{"mode":"steer","text":"bad","device_grant_id":"device"}`, http.StatusBadRequest)
+	post(`{"mode":"steer","text":"bad","execution_mode":"local_acp","device_cwd":"/work"}`, http.StatusBadRequest)
 	queue := post(`{"mode":"queue","text":"later","client_request_id":"later"}`, http.StatusAccepted)
 	if !queue.Queued || manager.steered.Message != "" || len(bridge.requests) != 1 || bridge.requests[0].Mode != "" {
 		t.Fatalf("explicit queue = %+v, requests = %+v", queue, bridge.requests)
 	}
-	const body = `{"mode":"steer","text":"edit now","client_request_id":"edit"}`
+	const voice = `"contexts":[{"type":"voice","id":"call","request_id":"answer"}]`
+	const body = `{"mode":"steer","text":"edit now","client_request_id":"edit",` + voice + `}`
 	sent := post(body, http.StatusCreated)
 	input := manager.steered
 	if sent.Queued || sent.Replayed || sent.Turn.ID != "turn-one" || sent.Turn.ThreadID != id || sent.Turn.ClientRequestID != "edit" ||
@@ -80,8 +84,8 @@ func TestDesktopSteersActiveCloudRunner(t *testing.T) {
 	}
 	manager.steered = acp.SteerRequest{}
 	srv.activeLocalTurns.Store(key, &activeCloudLocalTurn{runnerID: runner.ID, turnID: "turn-two", requestID: "next"})
-	retry := post(body, http.StatusOK)
-	if !retry.Replayed || retry.Queued || retry.Turn.ID != sent.Turn.ID || manager.steered.Message != "" || len(bridge.requests) != 1 {
+	retry := post(`{"mode":"steer","text":"edit now",`+voice+`}`, http.StatusOK)
+	if !retry.Replayed || retry.Queued || retry.Turn.ID != sent.Turn.ID || retry.Turn.ClientRequestID != sent.Turn.ClientRequestID || manager.steered.Message != "" || len(bridge.requests) != 1 {
 		t.Fatalf("replay = %+v, requests = %+v", retry, bridge.requests)
 	}
 	post(`{"mode":"steer","text":"different","client_request_id":"edit"}`, http.StatusConflict)

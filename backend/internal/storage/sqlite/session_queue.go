@@ -1,6 +1,7 @@
 package sqlite
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 
@@ -71,11 +72,14 @@ func (s *Store) SaveSessionQueue(id string, update storage.QueueUpdate) error {
 
 func insertTurnReceipt(ctx context.Context, q *threaddb.Queries, id string, receipt *storage.TurnReceipt) error {
 	for _, key := range storage.TurnRequestKeys(receipt.RequestID, receipt.VoiceKey) {
-		err := q.InsertThreadTurnReceipt(ctx, threaddb.InsertThreadTurnReceiptParams{
+		params := threaddb.InsertThreadTurnReceiptParams{
 			ThreadID: id, RequestKey: key, Fingerprint: receipt.Fingerprint,
 			TurnID: receipt.TurnID, CreatedAtMs: timeToMs(receipt.CreatedAt), CloudSteer: receipt.CloudSteer,
-		})
-		if err != nil {
+		}
+		if key != receipt.RequestID {
+			params.AliasOf = receipt.RequestID
+		}
+		if err := q.InsertThreadTurnReceipt(ctx, params); err != nil {
 			return err
 		}
 	}
@@ -90,7 +94,7 @@ func (s *Store) LoadTurnReceipt(threadID, requestID string) (storage.TurnReceipt
 		return storage.TurnReceipt{}, false, nil
 	}
 	return storage.TurnReceipt{
-		TurnID: row.TurnID, Fingerprint: row.Fingerprint, RequestID: requestID,
+		TurnID: row.TurnID, Fingerprint: row.Fingerprint, RequestID: cmp.Or(row.AliasOf, requestID),
 		CreatedAt: msToTime(row.CreatedAtMs), CloudSteer: row.CloudSteer,
 	}, err == nil, err
 }

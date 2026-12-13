@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"slices"
 	"time"
 
 	"github.com/gluonfield/jaz/backend/internal/storage"
@@ -22,6 +23,12 @@ type Submission struct {
 	Message  storage.QueuedMessage
 	Replayed bool
 	Receipt  *storage.TurnReceipt
+}
+
+func (turn Submission) Queued() bool {
+	return slices.ContainsFunc(turn.Session.QueuedMessages, func(message storage.QueuedMessage) bool {
+		return message.ID == turn.Message.ID
+	})
 }
 
 func PrepareSubmission(store SubmissionStore, id string, message storage.QueuedMessage, prompt protocol.ThreadPrompt) (Submission, error) {

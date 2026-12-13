@@ -56,7 +56,7 @@ func (q *Queries) GetThreadCreationKey(ctx context.Context, arg GetThreadCreatio
 }
 
 const getThreadTurnReceipt = `-- name: GetThreadTurnReceipt :one
-SELECT fingerprint, turn_id, created_at_ms, cloud_steer FROM thread_turn_receipts
+SELECT fingerprint, turn_id, created_at_ms, cloud_steer, alias_of FROM thread_turn_receipts
 WHERE thread_id = ? AND request_key = ?
 `
 
@@ -70,6 +70,7 @@ type GetThreadTurnReceiptRow struct {
 	TurnID      string `json:"turn_id"`
 	CreatedAtMs int64  `json:"created_at_ms"`
 	CloudSteer  bool   `json:"cloud_steer"`
+	AliasOf     string `json:"alias_of"`
 }
 
 func (q *Queries) GetThreadTurnReceipt(ctx context.Context, arg GetThreadTurnReceiptParams) (GetThreadTurnReceiptRow, error) {
@@ -80,6 +81,7 @@ func (q *Queries) GetThreadTurnReceipt(ctx context.Context, arg GetThreadTurnRec
 		&i.TurnID,
 		&i.CreatedAtMs,
 		&i.CloudSteer,
+		&i.AliasOf,
 	)
 	return i, err
 }
@@ -111,8 +113,8 @@ func (q *Queries) InsertThreadCreationKey(ctx context.Context, arg InsertThreadC
 }
 
 const insertThreadTurnReceipt = `-- name: InsertThreadTurnReceipt :exec
-INSERT INTO thread_turn_receipts(thread_id, request_key, fingerprint, turn_id, created_at_ms, cloud_steer)
-VALUES (?, ?, ?, ?, ?, ?)
+INSERT INTO thread_turn_receipts(thread_id, request_key, fingerprint, turn_id, created_at_ms, cloud_steer, alias_of)
+VALUES (?, ?, ?, ?, ?, ?, ?)
 `
 
 type InsertThreadTurnReceiptParams struct {
@@ -122,6 +124,7 @@ type InsertThreadTurnReceiptParams struct {
 	TurnID      string `json:"turn_id"`
 	CreatedAtMs int64  `json:"created_at_ms"`
 	CloudSteer  bool   `json:"cloud_steer"`
+	AliasOf     string `json:"alias_of"`
 }
 
 func (q *Queries) InsertThreadTurnReceipt(ctx context.Context, arg InsertThreadTurnReceiptParams) error {
@@ -132,6 +135,7 @@ func (q *Queries) InsertThreadTurnReceipt(ctx context.Context, arg InsertThreadT
 		arg.TurnID,
 		arg.CreatedAtMs,
 		arg.CloudSteer,
+		arg.AliasOf,
 	)
 	return err
 }

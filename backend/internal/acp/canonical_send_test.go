@@ -196,7 +196,7 @@ func TestBotTurnReplaysAfterRestartWithVoiceKey(t *testing.T) {
 	request := jaz.chatHTTP()
 	response := request("POST", path, `{"text":"check the label",`+voice+`}`, http.StatusOK)
 	var replay protocol.TurnSubmission
-	if err := json.Unmarshal(response, &replay); err != nil || !replay.Replayed || replay.Turn.ID != first.Turn.ID || replay.Queued {
+	if err := json.Unmarshal(response, &replay); err != nil || !replay.Replayed || replay.Turn.ID != first.Turn.ID || replay.Turn.ClientRequestID != first.Turn.ClientRequestID || replay.Queued {
 		t.Fatalf("voice retry = %s (%v), original %s", response, err, original.Body)
 	}
 	request("POST", path, `{"text":"changed",`+voice+`}`, http.StatusConflict)
