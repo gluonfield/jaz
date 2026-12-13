@@ -5,6 +5,7 @@ import { beacon } from '@/components/home/scenery/beacon'
 import { bloom } from '@/components/home/scenery/bloom'
 import { crossing } from '@/components/home/scenery/crossing'
 import { H, W, type Frame, type Landscape, renderLandscape, renderSky } from '@/components/home/scenery/drawing'
+import { drift } from '@/components/home/scenery/drift'
 import { lanterns } from '@/components/home/scenery/lanterns'
 import { rings } from '@/components/home/scenery/rings'
 import { useAppearance } from '@/lib/appearance'
@@ -22,6 +23,7 @@ const landscapes: Record<Scene, [Landscape, number, string]> = {
   beacon: [beacon, 894, 'object-[21%_50%]'],
   lanterns: [lanterns, 1035, 'object-[96%_50%]'],
   bloom: [bloom, 1176, 'object-[12%_50%]'],
+  drift: [drift, 1317, 'origin-right scale-125 object-right'],
 }
 
 function Sky() {

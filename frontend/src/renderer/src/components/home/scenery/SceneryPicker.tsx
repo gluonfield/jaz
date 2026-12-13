@@ -7,9 +7,9 @@ export function SceneryPicker() {
   const { settings, setAppearance } = useAppearance()
   return (
     <div className="@container">
-      <div role="radiogroup" aria-label="Scenery" className="flex flex-wrap justify-center gap-2.5">
+      <div role="radiogroup" aria-label="Scenery" className="grid grid-cols-4 gap-2.5 @xl:grid-cols-8">
         {SCENERIES.map((scenery) => (
-          <label key={scenery} className="group relative min-w-0 basis-[calc((100%-30px)/4)] cursor-pointer @lg:flex-1">
+          <label key={scenery} className="group relative cursor-pointer">
             <input
               className="peer sr-only"
               type="radio"
