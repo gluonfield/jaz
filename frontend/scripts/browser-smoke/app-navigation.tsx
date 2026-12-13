@@ -372,11 +372,11 @@ export async function exerciseAppNavigation() {
     if (pane.scrollWidth > pane.clientWidth) throw new Error('Appearance overflowed the Settings pane at narrow desktop width')
 
     await window.smoke.resize(390, 844)
-    await until(() => Boolean(element.querySelector('aside button[aria-current="page"]:focus')))
+    await until(() => Boolean(element.querySelector('[role="dialog"][aria-label="Settings"] aside button[aria-current="page"]:focus')))
     await window.smoke.key('Enter')
     await until(() => Boolean(element.querySelector('[aria-label="Settings menu"]:focus')))
     await window.smoke.key('Enter')
-    await until(() => Boolean(element.querySelector('aside button[aria-current="page"]:focus')))
+    await until(() => Boolean(element.querySelector('[role="dialog"][aria-label="Settings"] aside button[aria-current="page"]:focus')))
 
     await router.navigate({ to: '/new', search: { space: 'repo' } })
     const phoneOptions = () => [...element.querySelectorAll<HTMLButtonElement>('button[aria-haspopup="dialog"]')].find((button) => button.textContent?.startsWith('GPT'))
