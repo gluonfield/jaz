@@ -187,7 +187,7 @@ function FilesBrowser({ projectId, canEdit }: { projectId: string; canEdit: bool
                 <button
                   type="button"
                   onClick={() => setDir(file.path)}
-                  className="min-w-0 flex-1 cursor-pointer truncate text-left text-[13px] font-medium text-ink hover:underline"
+                  className="link-line min-w-0 flex-1 cursor-pointer truncate text-left text-[13px] font-medium text-ink"
                 >
                   {file.name}
                 </button>

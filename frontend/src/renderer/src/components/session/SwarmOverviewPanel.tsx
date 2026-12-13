@@ -21,7 +21,7 @@ function MemberRow({ member, threadId }: { member: SwarmMember; threadId: string
     <div className="min-w-0">
       {member.thread_id === threadId
         ? <span className="block break-words text-sm font-medium" aria-current="page">@{member.name}</span>
-        : <Link to="/sessions/$sessionId" params={{ sessionId: member.thread_id }} className="block break-words text-sm font-medium underline-offset-2 hover:underline">@{member.name}</Link>}
+        : <Link to="/sessions/$sessionId" params={{ sessionId: member.thread_id }} className="link-line block break-words text-sm font-medium">@{member.name}</Link>}
       <span className="inline-block max-w-full truncate rounded bg-surface-2 px-1.5 py-0.5 text-[11px] text-ink-2" title={[member.agent, member.model].filter(Boolean).join(' · ')}>
         {[member.agent, member.model].filter(Boolean).join(' · ')}
       </span>

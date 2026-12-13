@@ -152,7 +152,7 @@ function GitRepository({ repo, actions, canManage, isViewer, onOpenDiff }: {
     <div className="space-y-1.5 border-b border-border px-2 pb-2.5">
       <div className="flex items-center justify-between gap-1.5">
         {webUrl ? (
-          <button type="button" title={repo.repo} onClick={() => actions.openUrl(webUrl)} className="flex min-w-0 cursor-pointer items-center gap-1.5 text-left text-[12px] font-medium text-ink hover:underline">
+          <button type="button" title={repo.repo} onClick={() => actions.openUrl(webUrl)} className="link-line flex min-w-0 cursor-pointer items-center gap-1.5 text-left text-[12px] font-medium text-ink">
             <span className="truncate">{repo.repo}</span><ExternalLink size={11} className="shrink-0 text-ink-3" />
           </button>
         ) : <span className="truncate text-[12px] font-medium text-ink" title={repo.repo}>{repo.repo}</span>}

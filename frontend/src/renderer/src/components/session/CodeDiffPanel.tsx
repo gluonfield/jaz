@@ -134,7 +134,7 @@ export const CodeDiffPanel = memo(function CodeDiffPanel({
         {source.error ? (
           <div className="space-y-2 px-3 py-4 text-[12px] text-danger">
             <p>{source.error.message}</p>
-            <button type="button" onClick={source.error.onRetry} className="inline-flex cursor-pointer items-center gap-1.5 hover:underline">
+            <button type="button" onClick={source.error.onRetry} className="link-line inline-flex cursor-pointer items-center gap-1.5">
               <RefreshCw size={12} aria-hidden />
               {source.error.retryLabel}
             </button>

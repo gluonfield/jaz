@@ -86,7 +86,7 @@ export function BotRoutineModal({ bot, loop, onClose }: { bot: Bot; loop: Loop; 
           <Fact label="Works in">{loop.thread === 'main' ? `${bot.name}'s chat` : 'A side chat of its own'}</Fact>
           {loop.trigger?.kind === 'webhook' ? (
             <Fact label="Webhook">
-              <button type="button" className="cursor-pointer text-primary hover:underline" onClick={() => void writeClipboard(apiUrl(`/v1/hooks/${loop.id}`))}>
+              <button type="button" className="link-line cursor-pointer text-primary" onClick={() => void writeClipboard(apiUrl(`/v1/hooks/${loop.id}`))}>
                 Copy URL
               </button>
             </Fact>
