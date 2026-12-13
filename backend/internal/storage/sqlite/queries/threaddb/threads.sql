@@ -339,7 +339,11 @@ WITH switched AS (
   WHERE thread_id = sqlc.arg(id) AND type = 'agent_switch'
 )
 SELECT CAST(
-  ((SELECT seq FROM switched) IS NULL AND EXISTS(SELECT 1 FROM messages WHERE messages.thread_id = sqlc.arg(id)))
+  ((SELECT seq FROM switched) IS NULL AND EXISTS(
+    SELECT 1 FROM messages AS m
+    WHERE m.thread_id = sqlc.arg(id)
+      AND NOT EXISTS (SELECT 1 FROM pending_sends AS p WHERE p.thread_id = m.thread_id AND p.seq = m.seq)
+  ))
   OR EXISTS(SELECT 1 FROM session_events WHERE session_events.thread_id = sqlc.arg(id) AND session_events.type NOT IN (sqlc.slice('outside_types')) AND session_events.seq > COALESCE((SELECT seq FROM switched), 0))
 AS INTEGER)
 FROM threads

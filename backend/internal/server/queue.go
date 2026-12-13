@@ -37,6 +37,7 @@ func (s *Server) handleQueueAction(w http.ResponseWriter, r *http.Request, sessi
 		return
 	}
 	req.Message.ID = ""
+	req.Message.Submitted = false
 	req.Message.ClientRequestID = ""
 	req.Message.SentAt = time.Time{}
 	req.Message.CloudLocal = nil
@@ -100,9 +101,13 @@ func (s *Server) saveQueueMutation(session storage.Session, req queueRequest, re
 			queue[index].SentAt = time.Now().UTC()
 		}
 		storage.MarkSessionAttention(&session, queue[index].SentAt)
-	}
-	if err := s.validateQueueAttachmentMutation(session.ID, req); err != nil {
-		return storage.Session{}, err
+		attachments, err := s.ResolveAttachments(session.ID, queue[index].AttachmentIDs)
+		if err != nil {
+			return storage.Session{}, queueInputError{err.Error()}
+		}
+		if queue[index].Submitted && queue[index].CloudLocal == nil {
+			queue[index].Submit(attachments)
+		}
 	}
 	next := s.assignQueuedMessageIDs(append(internalQueue, queue...))
 	var attention time.Time
@@ -126,7 +131,7 @@ func splitQueuedMessages(queue []storage.QueuedMessage) ([]storage.QueuedMessage
 	internalQueue := make([]storage.QueuedMessage, 0, len(queue))
 	publicQueue := make([]storage.QueuedMessage, 0, len(queue))
 	for _, message := range queue {
-		if message.IsInternal() {
+		if message.IsInternal() || message.Submitted && message.CloudLocal == nil {
 			internalQueue = append(internalQueue, message)
 		} else {
 			publicQueue = append(publicQueue, message)
@@ -213,19 +218,6 @@ func reorderQueuedPrompts(queue []storage.QueuedMessage, ids []string) ([]storag
 		next = append(next, prompt)
 	}
 	return next, nil
-}
-
-func (s *Server) validateQueueAttachmentMutation(sessionID string, req queueRequest) error {
-	switch req.op() {
-	case "append":
-		if len(req.Message.AttachmentIDs) == 0 {
-			return nil
-		}
-		if _, err := s.ResolveAttachments(sessionID, req.Message.AttachmentIDs); err != nil {
-			return queueInputError{err.Error()}
-		}
-	}
-	return nil
 }
 
 type queueInputError struct {
@@ -502,6 +494,11 @@ func takesQueuedTurns(status string) bool {
 
 func nextQueuedPromptIndex(prompts []storage.QueuedMessage) int {
 	for i, prompt := range prompts {
+		if prompt.Submitted {
+			return i
+		}
+	}
+	for i, prompt := range prompts {
 		if !prompt.IsInternal() {
 			return i
 		}
@@ -747,7 +744,7 @@ func (s *Server) startQueuedPrompt(ctx context.Context, session storage.Session,
 			}
 			return nil
 		}
-		if _, err := s.ACP.Send(ctx, acp.SendRequest{
+		input := acp.SendRequest{
 			Session:         session.ID,
 			Message:         prompt.Text,
 			ClientRequestID: prompt.ClientRequestID,
@@ -759,7 +756,11 @@ func (s *Server) startQueuedPrompt(ctx context.Context, session storage.Session,
 			ParentVisible:   prompt.SentByAgent(),
 			FromUser:        !prompt.SentAt.IsZero(),
 			ParentOutput:    prompt.ParentOutput,
-		}); err != nil {
+		}
+		if prompt.Submitted {
+			input.DispatchID = prompt.ID
+		}
+		if _, err := s.ACP.Send(ctx, input); err != nil {
 			return acpSendError(session, err)
 		}
 		return nil
@@ -778,7 +779,9 @@ func (s *Server) restoreQueuedPrompt(sessionID string, prompt storage.QueuedMess
 	}
 	queue := s.assignQueuedMessageIDs(storage.CanonicalQueuedMessages(session.QueuedMessages))
 	internalQueue, publicQueue := splitQueuedMessages(queue)
-	if prompt.IsInternal() {
+	if prompt.Submitted {
+		internalQueue = append([]storage.QueuedMessage{prompt}, internalQueue...)
+	} else if prompt.IsInternal() {
 		if index < 0 || index > len(internalQueue) {
 			index = len(internalQueue)
 		}

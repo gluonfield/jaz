@@ -224,6 +224,7 @@ func (s Session) PresentsToUser() bool {
 }
 
 type Turn struct {
+	DispatchID      string          `json:"-"`
 	SwarmAuthorized bool            `json:"swarm_authorized,omitempty"`
 	StartedAt       time.Time       `json:"started_at,omitzero"`
 	ContinuationOf  time.Time       `json:"continuation_of,omitzero"`

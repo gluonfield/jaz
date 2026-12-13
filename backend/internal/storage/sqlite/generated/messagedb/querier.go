@@ -16,7 +16,7 @@ type Querier interface {
 	InsertMessage(ctx context.Context, arg InsertMessageParams) error
 	LatestUserMessageBeforeEvent(ctx context.Context, arg LatestUserMessageBeforeEventParams) (LatestUserMessageBeforeEventRow, error)
 	ListMessageRangeSizes(ctx context.Context, arg ListMessageRangeSizesParams) ([]ListMessageRangeSizesRow, error)
-	ListMessagesByThread(ctx context.Context, threadID string) ([]Message, error)
+	ListMessagesByThread(ctx context.Context, arg ListMessagesByThreadParams) ([]Message, error)
 	ListMessagesByThreadRange(ctx context.Context, arg ListMessagesByThreadRangeParams) ([]Message, error)
 	ListRecentHumanMessages(ctx context.Context, arg ListRecentHumanMessagesParams) ([]Message, error)
 	ListUserMessageBoundaries(ctx context.Context, arg ListUserMessageBoundariesParams) ([]ListUserMessageBoundariesRow, error)

@@ -21,6 +21,7 @@ type Querier interface {
 	CompleteSession(ctx context.Context, arg CompleteSessionParams) error
 	DeleteThread(ctx context.Context, id string) (int64, error)
 	DetachThreadChildren(ctx context.Context, parentID sql.NullString) error
+	DispatchPendingSend(ctx context.Context, arg DispatchPendingSendParams) (int64, error)
 	// A compact brings the user nothing new to read. What a turn's agent was shown
 	// is kept only once the agent took the turn's prompt.
 	FinishSessionTurn(ctx context.Context, arg FinishSessionTurnParams) (int64, error)
@@ -53,6 +54,7 @@ type Querier interface {
 	PatchLocalThreadUserState(ctx context.Context, arg PatchLocalThreadUserStateParams) (PatchLocalThreadUserStateRow, error)
 	PatchThread(ctx context.Context, arg PatchThreadParams) (int64, error)
 	ReadHistoryHead(ctx context.Context, id string) (int64, error)
+	RecordPendingSend(ctx context.Context, arg RecordPendingSendParams) error
 	ReplaceRuntimeSessionID(ctx context.Context, arg ReplaceRuntimeSessionIDParams) (int64, error)
 	ResetRunningThreads(ctx context.Context, arg ResetRunningThreadsParams) error
 	SetArchived(ctx context.Context, arg SetArchivedParams) ([]string, error)

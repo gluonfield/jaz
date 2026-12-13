@@ -52,7 +52,15 @@ func (s *Store) StartSessionTurn(id string, turn storage.Turn, messages ...stora
 			}
 			return storage.ErrArchivedWorker
 		}
-		if err := appendMessageRecords(tx, id, messages, turn.StartedAt); err != nil {
+		if turn.DispatchID != "" {
+			rows, err := threaddb.New(tx).DispatchPendingSend(context.Background(), threaddb.DispatchPendingSendParams{ThreadID: id, TurnID: turn.DispatchID})
+			if err != nil {
+				return err
+			}
+			if rows == 0 {
+				return storage.ErrQueueChanged
+			}
+		} else if err := appendMessageRecords(tx, id, messages, turn.StartedAt); err != nil {
 			return err
 		}
 		return tx.Commit()

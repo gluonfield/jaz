@@ -154,6 +154,9 @@ func TestCloudDesktopExecutionUsesCanonicalThreadAndTurn(t *testing.T) {
 				return
 			}
 			if input.Text == "overlap" || strings.HasSuffix(input.Text, "followup") {
+				if input.Text == "overlap" && input.Mode != "queue" {
+					t.Errorf("explicit Queue reached Cloud with mode %q", input.Mode)
+				}
 				id := input.ClientRequestID
 				replay := seen[id]
 				seen[id] = true
@@ -369,7 +372,7 @@ func TestCloudDesktopExecutionUsesCanonicalThreadAndTurn(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("the native turn did not relay events")
 	}
-	const followup = `{"text":"overlap","client_request_id":"followup"}`
+	const followup = `{"mode":"queue","text":"overlap","client_request_id":"followup"}`
 	var accepted struct {
 		Turn   cloudsync.LocalTurn `json:"turn"`
 		Queued bool                `json:"queued"`

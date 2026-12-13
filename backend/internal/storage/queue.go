@@ -10,6 +10,9 @@ import (
 )
 
 type QueuedMessage struct {
+	// A submitted send waits for dispatch, outside the editable user queue.
+	Submitted       bool              `json:"submitted,omitempty"`
+	Record          *Message          `json:"-"`
 	ClientRequestID string            `json:"client_request_id,omitempty"`
 	ID              string            `json:"id,omitempty"`
 	Text            string            `json:"text"`
@@ -30,6 +33,17 @@ type QueuedMessage struct {
 	ParentOutput *TurnOutput `json:"parent_output,omitempty"`
 	// SentAt is when the user queued the message; Jaz's own have none.
 	SentAt time.Time `json:"sent_at,omitzero"`
+}
+
+func (message *QueuedMessage) Submit(attachments []Attachment) {
+	message.Submitted = true
+	record := UserMessageRecord(message.Text, message.Contexts, attachments)
+	record.FromUser = true
+	record.CreatedAt = message.SentAt
+	if message.ClientRequestID != "" {
+		record.Blocks = append(record.Blocks, Block{Type: BlockTypeClientRequest, RequestID: message.ClientRequestID})
+	}
+	message.Record = &record
 }
 
 type CloudLocalPrompt struct {
@@ -178,7 +192,7 @@ func PublicQueuedMessages(messages []QueuedMessage) []QueuedMessage {
 	}
 	out := make([]QueuedMessage, 0, len(messages))
 	for _, message := range messages {
-		if !message.IsInternal() {
+		if !message.IsInternal() && !message.Submitted {
 			if message.Text == "" && message.CloudLocal.HasMedia() {
 				message.Text = "Attachment"
 			}

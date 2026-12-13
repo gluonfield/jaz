@@ -233,7 +233,7 @@ func (s *Server) trySubmitModeBTurn(w http.ResponseWriter, r *http.Request, work
 	}
 	req.ExecutorTarget = firstNonEmpty(req.ExecutorTarget, req.MachineID)
 	if r.Pattern == threadTurnRoute {
-		if err := req.NormalizeMode(false); err != nil {
+		if err := req.NormalizeMode(); err != nil {
 			writeError(w, http.StatusBadRequest, err)
 			return true
 		}
@@ -261,7 +261,6 @@ func (s *Server) trySubmitModeBTurn(w http.ResponseWriter, r *http.Request, work
 	}
 	local := protocol.LocalTurnRequest{SubmitTurn: req.SubmitTurn}
 	if r.Pattern != threadTurnRoute {
-		local.Mode = ""
 		local.Interrupt = req.Mode == "interrupt"
 		if s.trySteerCloudLocalTurn(w, r, runner, local, explicitID, req.Mode) {
 			return true
@@ -269,7 +268,11 @@ func (s *Server) trySubmitModeBTurn(w http.ResponseWriter, r *http.Request, work
 	}
 	started, status, sent := s.submitCloudLocalTurn(w, r, bridge, workspace, cloudThreadID, runner, local)
 	if sent {
-		writeJSON(w, status, started.TurnSubmission)
+		response := started.TurnSubmission
+		if response.Turn.Status == "submitted" {
+			response.Queued = false
+		}
+		writeJSON(w, status, response)
 	}
 	return true
 }
@@ -329,7 +332,8 @@ func (s *Server) submitCloudLocalTurn(w http.ResponseWriter, r *http.Request, br
 	req := local.SubmitTurn
 	// Persist until Cloud returns a receipt. Reconnects retry the same request ID.
 	message := storage.QueuedMessage{
-		Text: req.Text, Contexts: req.Contexts, ClientRequestID: req.ClientRequestID, PlanRequested: req.PlanRequested, GoalRequested: req.GoalRequested,
+		Submitted: req.Mode != "queue",
+		Text:      req.Text, Contexts: req.Contexts, ClientRequestID: req.ClientRequestID, PlanRequested: req.PlanRequested, GoalRequested: req.GoalRequested,
 		CloudLocal: &storage.CloudLocalPrompt{Images: req.Images, AttachmentIDs: req.AttachmentIDs, ExecutorTarget: req.ExecutorTarget, Interrupt: local.Interrupt},
 	}
 	accepted, ok := prepareSubmission(w, s.Store, runner.ID, message, req.ThreadPrompt)

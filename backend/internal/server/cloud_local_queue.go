@@ -38,8 +38,13 @@ func cloudLocalQueueFull(queue []storage.QueuedMessage, prompt *storage.CloudLoc
 }
 
 func cloudLocalRequest(message storage.QueuedMessage) cloudsync.StartLocalTurnRequest {
+	mode := "queue"
+	if message.Submitted {
+		mode = "steer"
+	}
 	return protocol.LocalTurnRequest{
 		SubmitTurn: protocol.SubmitTurn{
+			Mode:            mode,
 			ClientRequestID: firstNonEmpty(message.ClientRequestID, message.ID),
 			ExecutorTarget:  message.CloudLocal.ExecutorTarget,
 			ThreadPrompt: protocol.ThreadPrompt{

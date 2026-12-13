@@ -10,8 +10,11 @@ SELECT
   from_user,
   provider_input
 FROM messages
-WHERE thread_id = sqlc.arg(thread_id)
-ORDER BY seq;
+WHERE messages.thread_id = sqlc.arg(thread_id)
+  AND (sqlc.arg(include_pending) OR NOT EXISTS (
+    SELECT 1 FROM pending_sends AS p WHERE p.thread_id = messages.thread_id AND p.seq = messages.seq
+  ))
+ORDER BY messages.seq;
 
 -- name: FindInputMessageReceipt :one
 SELECT 1

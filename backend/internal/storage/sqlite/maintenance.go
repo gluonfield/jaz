@@ -29,7 +29,7 @@ func (s *Store) backfillMissingThreadErrors() error {
 	}
 
 	for _, id := range ids {
-		records, err := s.loadMessageRecords(id)
+		records, err := s.LoadMessageRecords(id)
 		if err != nil {
 			return err
 		}

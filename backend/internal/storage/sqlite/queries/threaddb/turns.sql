@@ -1,3 +1,9 @@
+-- name: RecordPendingSend :exec
+INSERT INTO pending_sends(thread_id, turn_id, seq) VALUES (?, ?, ?);
+
+-- name: DispatchPendingSend :execrows
+DELETE FROM pending_sends WHERE thread_id = ? AND turn_id = ?;
+
 -- name: StartSessionTurn :execrows
 UPDATE threads
 SET status = 'running',

@@ -22,8 +22,12 @@ type waitingLocalBridge struct {
 
 func (b *waitingLocalBridge) StartLocalTurn(_ context.Context, _, _ string, req protocol.LocalTurnRequest) (protocol.LocalTurnLease, int, error) {
 	b.requests = append(b.requests, req)
+	state := "queued"
+	if req.Mode == "steer" {
+		state = "submitted"
+	}
 	return protocol.LocalTurnLease{TurnSubmission: protocol.TurnSubmission{
-		Turn: protocol.Turn{ID: "queued", ClientRequestID: req.ClientRequestID}, Queued: true,
+		Turn: protocol.Turn{ID: "queued", ClientRequestID: req.ClientRequestID, Status: state}, Queued: true,
 	}}, http.StatusAccepted, nil
 }
 
@@ -65,7 +69,7 @@ func TestDesktopSteersActiveCloudRunner(t *testing.T) {
 	post(`{"mode":"steer","text":"bad","device_grant_id":"device"}`, http.StatusBadRequest)
 	post(`{"mode":"steer","text":"bad","execution_mode":"local_acp","device_cwd":"/work"}`, http.StatusBadRequest)
 	queue := post(`{"mode":"queue","text":"later","client_request_id":"later"}`, http.StatusAccepted)
-	if !queue.Queued || manager.steered.Message != "" || len(bridge.requests) != 1 || bridge.requests[0].Mode != "" {
+	if !queue.Queued || manager.steered.Message != "" || len(bridge.requests) != 1 || bridge.requests[0].Mode != "queue" {
 		t.Fatalf("explicit queue = %+v, requests = %+v", queue, bridge.requests)
 	}
 	const voice = `"contexts":[{"type":"voice","id":"call","request_id":"answer"}]`
@@ -90,12 +94,12 @@ func TestDesktopSteersActiveCloudRunner(t *testing.T) {
 	}
 	post(`{"mode":"steer","text":"different","client_request_id":"edit"}`, http.StatusConflict)
 	media := post(`{"mode":"steer","attachment_ids":["upload"],"client_request_id":"file"}`, http.StatusAccepted)
-	if !media.Queued || len(bridge.requests) != 2 || len(bridge.requests[1].AttachmentIDs) != 1 || bridge.requests[1].AttachmentIDs[0] != "upload" || manager.steered.Message != "" {
+	if media.Queued || len(bridge.requests) != 2 || bridge.requests[1].Mode != "steer" || len(bridge.requests[1].AttachmentIDs) != 1 || bridge.requests[1].AttachmentIDs[0] != "upload" || manager.steered.Message != "" {
 		t.Fatal("Cloud media must stay with its lease")
 	}
 	manager.steerErr = acp.ErrSteeringUnsupported
 	fallback := post(`{"mode":"steer","text":"still send","client_request_id":"late"}`, http.StatusAccepted)
-	if !fallback.Queued || len(bridge.requests) != 3 || bridge.requests[2].Mode != "" || bridge.requests[2].ClientRequestID != "late" {
+	if fallback.Queued || len(bridge.requests) != 3 || bridge.requests[2].Mode != "steer" || bridge.requests[2].ClientRequestID != "late" {
 		t.Fatalf("late fallback = %+v, requests = %+v", fallback, bridge.requests)
 	}
 }

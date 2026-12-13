@@ -229,12 +229,20 @@ SELECT
   from_user,
   provider_input
 FROM messages
-WHERE thread_id = ?1
-ORDER BY seq
+WHERE messages.thread_id = ?1
+  AND (?2 OR NOT EXISTS (
+    SELECT 1 FROM pending_sends AS p WHERE p.thread_id = messages.thread_id AND p.seq = messages.seq
+  ))
+ORDER BY messages.seq
 `
 
-func (q *Queries) ListMessagesByThread(ctx context.Context, threadID string) ([]Message, error) {
-	rows, err := q.db.QueryContext(ctx, listMessagesByThread, threadID)
+type ListMessagesByThreadParams struct {
+	ThreadID       string      `json:"thread_id"`
+	IncludePending interface{} `json:"include_pending"`
+}
+
+func (q *Queries) ListMessagesByThread(ctx context.Context, arg ListMessagesByThreadParams) ([]Message, error) {
+	rows, err := q.db.QueryContext(ctx, listMessagesByThread, arg.ThreadID, arg.IncludePending)
 	if err != nil {
 		return nil, err
 	}

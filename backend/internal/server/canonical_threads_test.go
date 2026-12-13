@@ -230,6 +230,21 @@ func TestCanonicalOpeningTurnIsAtomicAndReplayable(t *testing.T) {
 	if err != nil || saved.Turn == nil || saved.Turn.PendingMessage == nil || saved.Turn.PendingMessage.ID != expected.Opening {
 		t.Fatalf("opening turn not claimed once: %+v (%v)", saved.Turn, err)
 	}
+	records, err := store.LoadMessageRecords(expected.ID)
+	if err != nil || len(records) != 1 || records[0].Content != "Open this conversation" || !records[0].FromUser {
+		t.Fatalf("opening transcript = %+v (%v)", records, err)
+	}
+	if seen, err := store.HasAgentTranscript(expected.ID); err != nil || seen {
+		t.Fatalf("unstarted opening counted as provider history: %t (%v)", seen, err)
+	}
+	if provider, err := store.LoadMessages(expected.ID); err != nil || len(provider) != 0 {
+		t.Fatalf("opening leaked into unstarted provider history: %+v (%v)", provider, err)
+	}
+	for _, response := range responses {
+		if strings.Contains(response.Body.String(), "queued_messages") {
+			t.Fatalf("opening leaked to public queue: %s", response.Body)
+		}
+	}
 	reordered := fmt.Sprintf(`{"initial_message":{"text":"Open this conversation"},"client_message_id":"msg01","idempotency_key":"creation","title":"Start here","space_id":%q,"agent":"claude"}`, project.ID)
 	if response := canonicalRequest(handler, "POST", "/v1/threads", reordered); response.Code != 200 {
 		t.Fatalf("identical request = %d %s", response.Code, response.Body)
@@ -246,11 +261,12 @@ func TestCanonicalQueueMutatesPersistedWaitingTurns(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer store.Close()
-	session, err := store.CreateSession(storage.CreateSession{})
+	session, err := store.CreateSession(storage.CreateSession{Title: "Running"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	handler := (&Server{Store: store, Events: sessionevents.New(), Locks: sessionlock.New()}).Handler()
+	srv := &Server{Store: store, Events: sessionevents.New(), Locks: sessionlock.New()}
+	handler := srv.Handler()
 	path := "/v1/threads/" + session.ID
 	post := func(suffix, body string, status int) *httptest.ResponseRecorder {
 		t.Helper()
@@ -262,7 +278,7 @@ func TestCanonicalQueueMutatesPersistedWaitingTurns(t *testing.T) {
 	}
 	post("/turns", `{"client_request_id":"file","text":"bad","attachment_ids":["other-session-file"]}`, 400)
 	post("/steer", `{"text":"bad","attachment_ids":["other-session-file"]}`, 400)
-	const firstTurn = `{"text":"first","client_request_id":"m1"}`
+	const firstTurn = `{"mode":"queue","text":"first","client_request_id":"m1"}`
 	first := post("/turns", firstTurn, 202)
 	var submitted struct {
 		Turn   storage.ThreadTurn `json:"turn"`
@@ -276,7 +292,9 @@ func TestCanonicalQueueMutatesPersistedWaitingTurns(t *testing.T) {
 		t.Fatalf("replayed submission = %s", replayed.Body)
 	}
 	post("/turns", `{"text":"different","client_request_id":"m1"}`, 409)
-	post("/turns", `{"text":"second"}`, 202)
+	post("/turns", `{"mode":"queue","text":"second"}`, 202)
+	post("/turns", `{"text":"send first","client_request_id":"send"}`, 202)
+	post("/turns", `{"mode":"steer","text":"send next","client_request_id":"next"}`, 202)
 	type queueResponse = protocol.Queue
 	read := func(res *httptest.ResponseRecorder) queueResponse {
 		t.Helper()
@@ -287,6 +305,9 @@ func TestCanonicalQueueMutatesPersistedWaitingTurns(t *testing.T) {
 		return q
 	}
 	q := read(canonicalRequest(handler, "GET", path+"/queue", ""))
+	if len(q.Queue) != 2 {
+		t.Fatalf("non-queue messages leaked into queue: %+v", q.Queue)
+	}
 	one, two := q.Queue[0].ID, q.Queue[1].ID
 	if one != submitted.Turn.ID || q.Queue[0].ClientRequestID != "m1" {
 		t.Fatalf("queue = %+v", q)
@@ -311,6 +332,10 @@ func TestCanonicalQueueMutatesPersistedWaitingTurns(t *testing.T) {
 	if len(q.Queue) != 1 || q.Queue[0].ID != two || q.Queue[0].Message.Text != "edited" {
 		t.Fatalf("persisted queue = %+v", q)
 	}
+	_, next, claimed, err := srv.claimNextTurn(session.ID)
+	if err != nil || !claimed || next == nil || next.ClientRequestID != "send" {
+		t.Fatalf("expected FIFO Send before edited Queue, got %+v (%v)", next, err)
+	}
 }
 
 func TestCanonicalQueueKeepsPromptWhenLiveSteerBecomesUnavailable(t *testing.T) {
@@ -333,7 +358,7 @@ func TestCanonicalQueueKeepsPromptWhenLiveSteerBecomesUnavailable(t *testing.T) 
 	}
 	handler := (&Server{Store: store, ACP: agent, Events: sessionevents.New(), Locks: sessionlock.New()}).Handler()
 	path := "/v1/threads/" + session.ID
-	if res := canonicalRequest(handler, http.MethodPost, path+"/turns", `{"text":"wait for the agent"}`); res.Code != http.StatusAccepted {
+	if res := canonicalRequest(handler, http.MethodPost, path+"/turns", `{"mode":"queue","text":"wait for the agent"}`); res.Code != http.StatusAccepted {
 		t.Fatalf("append = %d %s", res.Code, res.Body)
 	}
 	res := canonicalRequest(handler, http.MethodGet, path+"/queue", "")
@@ -396,12 +421,12 @@ func TestCanonicalSendLosesSteeringDuringAdmission(t *testing.T) {
 				waitForACPSend(t, agent, "still send")
 			}
 			var accepted protocol.TurnSubmission
-			if err := json.Unmarshal(res.Body.Bytes(), &accepted); err != nil || res.Code != status || accepted.Queued != queued {
+			if err := json.Unmarshal(res.Body.Bytes(), &accepted); err != nil || res.Code != status || accepted.Queued {
 				t.Fatalf("steering became unavailable = %d %s", res.Code, res.Body)
 			}
 			res = canonicalRequest(handler, http.MethodPost, path, followup)
 			var retry protocol.TurnSubmission
-			if err := json.Unmarshal(res.Body.Bytes(), &retry); err != nil || res.Code != http.StatusOK || !retry.Replayed || retry.Queued != queued || retry.Turn.ID != accepted.Turn.ID {
+			if err := json.Unmarshal(res.Body.Bytes(), &retry); err != nil || res.Code != http.StatusOK || !retry.Replayed || retry.Queued || retry.Turn.ID != accepted.Turn.ID {
 				t.Fatalf("retry after fallback = %d %s", res.Code, res.Body)
 			}
 		})

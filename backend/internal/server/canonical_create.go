@@ -150,6 +150,9 @@ func (s *Server) createCanonicalThread(w http.ResponseWriter, r *http.Request) {
 	result, err := creator.CreateThread(ctx, spawn, creation, func(id string, opening *storage.QueuedMessage) error {
 		var err error
 		staged, err = s.stageCanonicalImages(id, opening, req.InitialMessage.Images)
+		if err == nil {
+			opening.Submit(staged)
+		}
 		return err
 	})
 	if err != nil {

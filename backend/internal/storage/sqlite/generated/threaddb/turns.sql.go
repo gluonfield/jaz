@@ -125,6 +125,23 @@ func (q *Queries) ClaimTurn(ctx context.Context, arg ClaimTurnParams) (int64, er
 	return result.RowsAffected()
 }
 
+const dispatchPendingSend = `-- name: DispatchPendingSend :execrows
+DELETE FROM pending_sends WHERE thread_id = ? AND turn_id = ?
+`
+
+type DispatchPendingSendParams struct {
+	ThreadID string `json:"thread_id"`
+	TurnID   string `json:"turn_id"`
+}
+
+func (q *Queries) DispatchPendingSend(ctx context.Context, arg DispatchPendingSendParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, dispatchPendingSend, arg.ThreadID, arg.TurnID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const finishSessionTurn = `-- name: FinishSessionTurn :execrows
 UPDATE threads
 SET status = ?1, turn = '', error = ?2, turns_ended = turns_ended + 1,
@@ -208,6 +225,21 @@ WHERE id = ?1 AND status = 'running'
 
 func (q *Queries) MarkTurnShown(ctx context.Context, id string) error {
 	_, err := q.db.ExecContext(ctx, markTurnShown, id)
+	return err
+}
+
+const recordPendingSend = `-- name: RecordPendingSend :exec
+INSERT INTO pending_sends(thread_id, turn_id, seq) VALUES (?, ?, ?)
+`
+
+type RecordPendingSendParams struct {
+	ThreadID string `json:"thread_id"`
+	TurnID   string `json:"turn_id"`
+	Seq      int64  `json:"seq"`
+}
+
+func (q *Queries) RecordPendingSend(ctx context.Context, arg RecordPendingSendParams) error {
+	_, err := q.db.ExecContext(ctx, recordPendingSend, arg.ThreadID, arg.TurnID, arg.Seq)
 	return err
 }
 

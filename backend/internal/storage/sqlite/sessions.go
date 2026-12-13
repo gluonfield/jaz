@@ -74,6 +74,9 @@ func (s *Store) insertNewSessionLocked(session storage.Session, commitment int64
 	if err := insertSession(tx, session); err != nil {
 		return err
 	}
+	if err := recordPendingSend(ctx, tx, session.ID, session.QueuedMessages); err != nil {
+		return err
+	}
 	if session.SpaceID != "" {
 		if err := threaddb.New(tx).SetThreadSpace(ctx, threaddb.SetThreadSpaceParams{
 			ID: session.ID, SpaceID: nullDBString(session.SpaceID),

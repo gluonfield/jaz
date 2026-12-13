@@ -66,6 +66,12 @@ func PrepareSubmission(store SubmissionStore, id string, message storage.QueuedM
 			turn.Message.ID = prior.TurnID
 			turn.Message.ClientRequestID = prior.RequestID
 			turn.Message.SentAt = prior.CreatedAt
+			for _, waiting := range session.QueuedMessages {
+				if waiting.ID == prior.TurnID {
+					turn.Message = waiting
+					break
+				}
+			}
 			turn.Replayed = true
 			return turn, nil
 		}
@@ -84,6 +90,7 @@ func submissionFingerprint(message storage.QueuedMessage, prompt protocol.Thread
 	var payload any = prompt
 	if message.CloudLocal != nil {
 		message.ClientRequestID = ""
+		message.Submitted = false
 		payload = message
 	}
 	raw, err := json.Marshal(payload)

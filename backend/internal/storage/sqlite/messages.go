@@ -18,7 +18,7 @@ import (
 )
 
 func (s *Store) LoadMessages(id string) ([]provider.Message, error) {
-	records, err := s.LoadMessageRecords(id)
+	records, err := s.loadMessageRecords(id, false)
 	if err != nil {
 		return nil, err
 	}
@@ -26,7 +26,7 @@ func (s *Store) LoadMessages(id string) ([]provider.Message, error) {
 }
 
 func (s *Store) LoadMessageRecords(id string) ([]storage.Message, error) {
-	return s.loadMessageRecords(id)
+	return s.loadMessageRecords(id, true)
 }
 
 func (s *Store) HasInputMessageReceipt(id string, receipts []storage.Block) (bool, error) {
@@ -162,8 +162,10 @@ func appendMessageRecords(tx *sql.Tx, id string, records []storage.Message, now 
 	return nil
 }
 
-func (s *Store) loadMessageRecords(id string) ([]storage.Message, error) {
-	rows, err := messagedb.New(s.db).ListMessagesByThread(context.Background(), id)
+func (s *Store) loadMessageRecords(id string, includePending bool) ([]storage.Message, error) {
+	rows, err := messagedb.New(s.db).ListMessagesByThread(context.Background(), messagedb.ListMessagesByThreadParams{
+		ThreadID: id, IncludePending: includePending,
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -286,7 +288,7 @@ func messageFromDB(row messagedb.Message) (storage.Message, error) {
 func (s *Store) AdmitProviderInput(id string, input storage.Message) (int64, []provider.Message, map[string][]media.Ref, error) {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
-	history, err := s.loadMessageRecords(id)
+	history, err := s.loadMessageRecords(id, false)
 	if err != nil {
 		return 0, nil, nil, err
 	}

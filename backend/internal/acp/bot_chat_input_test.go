@@ -117,7 +117,7 @@ func TestCanonicalQueuedSteerPersistsClientMessageID(t *testing.T) {
 		handler.ServeHTTP(response, request)
 		return response
 	}
-	queued := post("/turns", `{"text":"apply correction","client_request_id":"queue-send"}`)
+	queued := post("/turns", `{"mode":"queue","text":"apply correction","client_request_id":"queue-send"}`)
 	var submission struct{ Turn storage.ThreadTurn }
 	if err := json.Unmarshal(queued.Body.Bytes(), &submission); queued.Code != http.StatusAccepted || err != nil || submission.Turn.ID == "" {
 		t.Fatalf("queue turn = %d %s (%v)", queued.Code, queued.Body, err)

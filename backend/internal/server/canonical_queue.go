@@ -146,7 +146,7 @@ func (s *Server) submitCanonicalTurn(w http.ResponseWriter, r *http.Request, ses
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	if err := req.NormalizeMode(session.SourceType == storage.SourceBot); err != nil {
+	if err := req.NormalizeMode(); err != nil {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
@@ -167,16 +167,22 @@ func (s *Server) admitCanonicalPrompt(w http.ResponseWriter, r *http.Request, se
 		return
 	}
 	message.ClientRequestID = strings.TrimSpace(req.ClientRequestID)
+	message.Submitted = req.Mode != "queue"
 	turn, ok := s.admitCanonicalTurn(w, r, session, message, req)
 	if !ok {
 		return
 	}
 
 	queued := turn.Queued()
-	if queued && !turn.Replayed {
+	if queued && !turn.Replayed && !turn.Message.Submitted {
 		queued = s.announceQueueMutation(turn.Session) != turn.Message.ID
-	} else if queued && s.canStartQueuedTurn(turn.Session) {
-		queued = s.drainQueueSoon(session.ID) != turn.Message.ID
+	} else if queued {
+		if !turn.Replayed {
+			s.publishMessagesChanged(session.ID)
+		}
+		if s.canStartQueuedTurn(turn.Session) {
+			queued = s.drainQueueSoon(session.ID) != turn.Message.ID
+		}
 	}
 	response, status := submissionResponse(turn, queued)
 	writeJSON(w, status, response)
@@ -186,6 +192,9 @@ func submissionResponse(turn threads.Submission, queued bool) (protocol.TurnSubm
 	state, status := "running", http.StatusCreated
 	if queued {
 		state, status = "queued", http.StatusAccepted
+		if turn.Message.Submitted {
+			state, queued = "submitted", false
+		}
 	} else if turn.Replayed {
 		state = "submitted"
 	}

@@ -275,6 +275,7 @@ func (m *Manager) sendOnce(ctx context.Context, req SendRequest, opts sendOption
 		output = &storage.TurnOutput{User: true}
 	}
 	turn := storage.Turn{
+		DispatchID:     req.DispatchID,
 		StartedAt:      time.Now().UTC(),
 		ContinuationOf: opts.continuationOf,
 		PlanRequested:  req.PlanRequested, GoalRequested: req.GoalRequested, ActiveOperation: opts.activeOperation,

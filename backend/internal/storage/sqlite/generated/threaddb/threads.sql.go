@@ -294,7 +294,11 @@ WITH switched AS (
   WHERE thread_id = ?1 AND type = 'agent_switch'
 )
 SELECT CAST(
-  ((SELECT seq FROM switched) IS NULL AND EXISTS(SELECT 1 FROM messages WHERE messages.thread_id = ?1))
+  ((SELECT seq FROM switched) IS NULL AND EXISTS(
+    SELECT 1 FROM messages AS m
+    WHERE m.thread_id = ?1
+      AND NOT EXISTS (SELECT 1 FROM pending_sends AS p WHERE p.thread_id = m.thread_id AND p.seq = m.seq)
+  ))
   OR EXISTS(SELECT 1 FROM session_events WHERE session_events.thread_id = ?1 AND session_events.type NOT IN (/*SLICE:outside_types*/?) AND session_events.seq > COALESCE((SELECT seq FROM switched), 0))
 AS INTEGER)
 FROM threads
