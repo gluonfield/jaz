@@ -16,6 +16,7 @@ type LocalTurnRequest struct {
 }
 
 type LocalTurnLease struct {
+	// Queued here means the runner must wait for a lease, including for a submitted Send.
 	TurnSubmission
 	TurnEpoch   int64              `json:"turn_epoch,omitempty"`
 	RunID       string             `json:"run_id,omitempty"`

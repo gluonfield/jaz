@@ -35,14 +35,11 @@ type SubmitTurn struct {
 	DeviceCwd       string `json:"device_cwd,omitempty"`
 }
 
-func (in *SubmitTurn) NormalizeMode(bot bool) error {
+func (in *SubmitTurn) NormalizeMode() error {
 	in.Mode = strings.ToLower(strings.TrimSpace(in.Mode))
 	switch in.Mode {
 	case "":
-		in.Mode = "queue"
-		if bot {
-			in.Mode = "steer"
-		}
+		in.Mode = "steer"
 	case "steer", "queue":
 	default:
 		return errors.New("mode must be steer or queue")
@@ -86,7 +83,7 @@ type Turn struct {
 	ClientRequestID string    `json:"client_request_id"`
 	TurnEpoch       int64     `json:"turn_epoch"`
 	WorkerRelease   string    `json:"worker_release,omitempty"`
-	Status          string    `json:"status"` // queued | running | completed | interrupted | failed
+	Status          string    `json:"status"`
 	CreatedAt       time.Time `json:"created_at"`
 }
 

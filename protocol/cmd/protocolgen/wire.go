@@ -20,8 +20,10 @@ func wireSchemas() map[string]shape {
 		describe(reflect.TypeOf(value), schemas)
 	}
 	mode := stringEnum("steer", "queue")
-	mode["description"] = "Send with steer to join a supported active turn. Use queue to wait. Omitted mode preserves queue on regular threads and steer on bots. Bots reject explicit queue."
+	mode["default"] = "steer"
+	mode["description"] = "Send appears in the transcript immediately and steers a supported active turn. Only explicit queue adds a waiting prompt to the editable queue. Bots reject queue."
 	schemas["SubmitTurn"]["properties"].(shape)["mode"] = mode
+	schemas["TurnSubmission"]["properties"].(shape)["queued"] = shape{"type": "boolean", "description": "True while an explicitly queued prompt is waiting in the public queue."}
 	steer := schemas["SteerTurn"]["properties"].(shape)
 	steer["mode"] = stringEnum("steer", "queue", "interrupt")
 	for _, field := range []string{"images", "attachment_ids", "goal_requested"} {

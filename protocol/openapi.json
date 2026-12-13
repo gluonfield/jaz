@@ -2636,7 +2636,8 @@
             "type": "string"
           },
           "mode": {
-            "description": "Send with steer to join a supported active turn. Use queue to wait. Omitted mode preserves queue on regular threads and steer on bots. Bots reject explicit queue.",
+            "default": "steer",
+            "description": "Send appears in the transcript immediately and steers a supported active turn. Only explicit queue adds a waiting prompt to the editable queue. Bots reject queue.",
             "enum": [
               "steer",
               "queue"
@@ -3034,6 +3035,7 @@
       "TurnSubmission": {
         "properties": {
           "queued": {
+            "description": "True while an explicitly queued prompt is waiting in the public queue.",
             "type": "boolean"
           },
           "replayed": {
