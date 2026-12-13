@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { ChevronRight, CornerDownRight } from 'lucide-react'
 import { useEffect, useState, type MouseEvent, type ReactNode } from 'react'
+import { Collapse } from '@/components/ui/Collapse'
 import { Modal } from '@/components/ui/Modal'
 import { botActivityQuery } from '@/lib/api/bots'
 import type { Bot, BotOwed, BotOwedThread, BotThreadActivity } from '@/lib/api/types'
@@ -136,7 +137,6 @@ function TaskModal({
   now: number
   onClose: () => void
 }) {
-  const [full, setFull] = useState(false)
   const name = taskName(task)
   const [label, group] = taskState(task)
   const request = task.request.trim()
@@ -175,21 +175,30 @@ function TaskModal({
           </section>
         ) : null}
         {details.length ? (
-          <section className="flex flex-col gap-3">
-            <button type="button" aria-expanded={full} onClick={() => setFull(!full)} className="flex cursor-pointer items-center gap-1 self-start text-[12px] text-ink-3 transition-colors duration-150 hover:text-ink-2">
-              <ChevronRight size={12} aria-hidden className={`transition-transform duration-150 ${full ? 'rotate-90' : ''}`} />
-              Full details
-            </button>
-            {full ? details.map(([heading, text]) => (
-              <section key={heading} aria-label={heading} className="flex flex-col">
+          <TaskDetails>
+            {details.map(([heading, text]) => (
+              <section key={heading} aria-label={heading} className="flex flex-col pt-3">
                 <Heading>{heading}</Heading>
                 <p className="whitespace-pre-wrap wrap-break-word text-ink-2">{text}</p>
               </section>
-            )) : null}
-          </section>
+            ))}
+          </TaskDetails>
         ) : null}
       </div>
     </Modal>
+  )
+}
+
+function TaskDetails({ children }: { children: ReactNode }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <section className="flex flex-col">
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex cursor-pointer items-center gap-1 self-start text-[12px] text-ink-3 transition-colors duration-150 hover:text-ink-2">
+        <ChevronRight size={12} aria-hidden className={`transition-transform duration-150 motion-reduce:transition-none ${open ? 'rotate-90' : ''}`} />
+        Full details
+      </button>
+      <Collapse open={open}>{children}</Collapse>
+    </section>
   )
 }
 

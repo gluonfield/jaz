@@ -365,14 +365,33 @@ export async function exerciseBotPanel(): Promise<void> {
     dark(true)
     await capture('bot-panel-task-modal-dark')
     dark(false)
-    await click('Full details')
-    await until('Full details did not show the whole request and next step', () => dialog()!.querySelector('[aria-label="Request"] p')?.textContent === owed[0].request && dialog()!.querySelector('[aria-label="Next step"] p')?.textContent === owed[0].next)
-    await capture('bot-panel-task-modal-details')
+    const taskDialog = dialog()!
+    const collapsedHeight = taskDialog.getBoundingClientRect().height
+    let height = collapsedHeight
+    let jumped = false
+    let frame = 0
+    const checkFrame = () => {
+      const rect = taskDialog.getBoundingClientRect()
+      jumped ||= Math.abs(rect.top + rect.bottom - innerHeight) > 2 || rect.height < height - 1
+      height = rect.height
+      frame = requestAnimationFrame(checkFrame)
+    }
+    checkFrame()
+    try {
+      await click('Full details')
+      await until('Full details did not show the whole request and next step', () => taskDialog.querySelector('[aria-label="Request"] p')?.textContent === owed[0].request && taskDialog.querySelector('[aria-label="Next step"] p')?.textContent === owed[0].next)
+      await until('Full details did not finish expanding', () => height > collapsedHeight &&
+        !taskDialog.getAnimations({ subtree: true }).some((animation) => animation.playState === 'running'))
+    } finally {
+      cancelAnimationFrame(frame)
+    }
+    if (jumped) throw new Error('Bot panel: Full details shrank or jumped off centre while opening')
+    await window.smoke.capture('bot-panel-task-modal-details')
     dark(true)
     await capture('bot-panel-task-modal-details-dark')
     dark(false)
     await click('Full details')
-    await until('Full details did not close', () => !dialog()!.querySelector('[aria-label="Request"]'))
+    await until('Full details did not close', () => find('Full details')?.getAttribute('aria-expanded') === 'false' && Math.abs(taskDialog.getBoundingClientRect().height - collapsedHeight) < 1)
     await window.smoke.resize(390, 844)
     if (dialog()!.getBoundingClientRect().right > innerWidth) throw new Error('Bot panel: a task modal overflows on a phone')
     await capture('bot-panel-task-modal-phone')
