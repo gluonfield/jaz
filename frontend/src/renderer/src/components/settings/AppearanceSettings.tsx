@@ -162,7 +162,7 @@ export function AppearanceSettings() {
         </Row>
         <div className="border-t border-border p-3">
           <p className="mb-0.5 text-[13px] font-medium text-ink">Scenery</p>
-          <p className="mb-3 text-[12px] text-ink-2">Shown below the composer in new threads.</p>
+          <p className="mb-3 text-[12px] text-ink-2">Background for new threads.</p>
           <SceneryPicker />
         </div>
         <Row

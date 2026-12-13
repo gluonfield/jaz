@@ -27,7 +27,7 @@ export function OnboardingStage({
 }) {
   const cleared = launching && !covered
   return (
-    <div className={`relative h-full ${step === 'scenery' ? 'bg-bg pt-[52px]' : 'app-chrome'}`}>
+    <div className={`relative h-full ${step === 'scenery' ? 'bg-bg' : 'app-chrome'}`}>
       {cleared ? (
         <div
           role="status"

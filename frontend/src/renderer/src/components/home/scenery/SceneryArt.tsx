@@ -4,7 +4,7 @@ import { afterglow } from '@/components/home/scenery/afterglow'
 import { beacon } from '@/components/home/scenery/beacon'
 import { bloom } from '@/components/home/scenery/bloom'
 import { crossing } from '@/components/home/scenery/crossing'
-import { type Frame, type Landscape, renderLandscape } from '@/components/home/scenery/drawing'
+import { H, W, type Frame, type Landscape, renderLandscape } from '@/components/home/scenery/drawing'
 import { lanterns } from '@/components/home/scenery/lanterns'
 import { rings } from '@/components/home/scenery/rings'
 import { useAppearance } from '@/lib/appearance'
@@ -29,16 +29,19 @@ export function SceneryArt({ reserveSpace }: { reserveSpace: boolean }) {
   const { scenery } = settings
   const reduced = useReducedEffectsMotion()
   const height = reserveSpace || scenery !== 'blank' ? 'max-h-[47%]' : 'max-h-0'
+  const layer = scenery === 'rings'
+    ? 'h-[100cqh] mask-[linear-gradient(#0002,#0004_42%,black_79%)]'
+    : 'h-full mask-[linear-gradient(transparent,black_13%)]'
   return (
     <div
       aria-hidden
-      className={`pointer-events-none relative isolate aspect-[20/7] min-h-0 w-full mask-[linear-gradient(transparent,black_13%)] ${height} ${reduced ? '' : 'transition-[max-height] duration-300 ease-out'}`}
+      className={`pointer-events-none relative -z-10 aspect-[20/7] min-h-0 w-full ${height} ${reduced ? '' : 'transition-[max-height] duration-300 ease-out'}`}
     >
       <AnimatePresence initial={false}>
         {scenery !== 'blank' && (
           <motion.div
             key={scenery}
-            className="absolute inset-0 not-only:mix-blend-plus-lighter"
+            className={`absolute inset-x-0 bottom-0 not-only:mix-blend-plus-lighter ${layer}`}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -61,6 +64,9 @@ export function SceneCanvas({ scenery, preview = false }: { scenery: Scene; prev
   const { resolved } = useTheme()
   const shown = useShown(canvas)
   const playing = shown && !reduced && scenery === settings.scenery
+  const space = scenery === 'rings'
+  const width = preview ? 460 : space ? 1320 : 1560
+  const planet = preview ? 'origin-bottom-right scale-200 object-bottom' : 'object-[74%_82%]'
 
   useLayoutEffect(() => {
     const [draw, seed] = landscapes[scenery]
@@ -89,9 +95,9 @@ export function SceneCanvas({ scenery, preview = false }: { scenery: Scene; prev
     <canvas
       ref={canvas}
       aria-hidden
-      width={preview ? 460 : 1560}
-      height={preview ? 161 : 546}
-      className="block size-full object-cover object-[50%_35%]"
+      width={width}
+      height={space ? width : width * H / W}
+      className={`absolute inset-0 size-full object-cover ${space ? planet : 'object-[50%_35%]'}`}
     />
   )
 }

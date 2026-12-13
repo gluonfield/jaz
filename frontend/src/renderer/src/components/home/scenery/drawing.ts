@@ -27,6 +27,7 @@ export function wave(f: (x: number) => number, x0 = 0, x1 = W, step = 2) {
 }
 
 function drawing(g: CanvasRenderingContext2D, night: boolean, scale: number, seed: number) {
+  const height = g.canvas.height / scale
   function random() {
     seed = (Math.imul(1664525, seed) + 1013904223) >>> 0
     return seed / 4294967296
@@ -86,7 +87,7 @@ function drawing(g: CanvasRenderingContext2D, night: boolean, scale: number, see
   function stars(n = 920) {
     repeat(n, () => {
       const x = random() * W
-      const y = random() * H
+      const y = random() * height
       const r = random() ** 9
       const c = random() < 0.5 ? tone('#abc9ff', '#7889b5') : tone('#ffe8d2', '#d49a78')
       const a = range(0.18, 0.83) * smoothstep(y / 90) * (night ? 1 : 0.52)
@@ -191,6 +192,7 @@ function drawing(g: CanvasRenderingContext2D, night: boolean, scale: number, see
   }
 
   return {
+    height,
     transform,
     night,
     random,
@@ -226,7 +228,7 @@ export function renderLandscape(canvas: HTMLCanvasElement, landscape: Landscape,
   const ctx = canvas.getContext('2d')!
   ctx.setTransform(scale, 0, 0, scale, 0, 0)
   const brush = drawing(ctx, night, scale, seed)
-  brush.box(0, 0, W, H, night ? '#080b18' : '#fbfcff')
+  brush.box(0, 0, W, brush.height, night ? '#080b18' : '#fbfcff')
   const foreground = landscape(brush)
   const backdrop = surface(canvas.width, canvas.height)
   backdrop.getContext('2d')!.drawImage(canvas, 0, 0)

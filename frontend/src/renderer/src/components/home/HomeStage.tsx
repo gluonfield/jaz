@@ -35,8 +35,8 @@ export function HomeStage({ children, preview = false }: { children: ReactNode; 
   const wordmark = effectiveHomeWordmark(settings.homeWordmark)
 
   return (
-    <div className="flex h-full flex-col overflow-hidden [container-type:size]">
-      <div className="flex flex-1 items-center justify-center px-10 py-[min(3cqh,32px)] max-sm:px-4">
+    <div className="relative isolate flex h-full flex-col overflow-hidden [container-type:size]">
+      <div className={`flex flex-1 items-center justify-center px-10 py-[min(3cqh,32px)] max-sm:px-4 ${preview ? 'mt-[52px]' : ''}`}>
         <div className="flex w-full flex-col gap-[min(3.5cqh,32px)]" style={{ maxWidth: HOME_WIDTH }}>
           <HomeLogo
             key={wordmark}
