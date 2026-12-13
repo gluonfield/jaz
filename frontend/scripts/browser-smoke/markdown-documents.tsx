@@ -280,7 +280,7 @@ export async function exerciseMarkdownDocuments() {
         event.preventDefault()
       }
       window.addEventListener('click', lastWord)
-      const fileLink = [...reader.querySelectorAll('a[href]')].find((node) => node.getAttribute('href') === 'other-route.md') ?? null
+      const fileLink = [...reader.querySelectorAll('a')].find((node) => node.textContent === 'the other route') ?? null
       fileLink?.scrollIntoView({ block: 'center' })
       await new Promise(requestAnimationFrame)
       await click(fileLink)

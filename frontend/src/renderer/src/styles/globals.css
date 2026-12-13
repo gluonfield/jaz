@@ -311,28 +311,6 @@
 .file-prose {
   padding: clamp(1rem, 3vw, 2rem);
 }
-.markdown-document-card {
-  position: relative;
-  width: 100%;
-  margin-block: 0.75rem;
-  overflow: hidden;
-  border: 1px solid var(--color-border);
-  border-radius: 16px;
-  background: var(--color-surface);
-}
-.markdown-document-card:hover {
-  border-color: var(--color-ink-3);
-}
-.markdown-document-preview {
-  height: 15rem;
-  overflow: hidden;
-  mask-image: linear-gradient(#000 75%, transparent);
-}
-.markdown-document-preview .file-prose {
-  padding: 1rem 1.25rem;
-  font-size: 12px;
-  line-height: 1.6;
-}
 
 :root.jaz-wide-layout {
   --thread-max: 1040px;
