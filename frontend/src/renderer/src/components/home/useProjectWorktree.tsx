@@ -1,5 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
+import { GitBranch } from 'lucide-react'
 import { useState } from 'react'
+import { SwitchRow } from '@/components/ui/Switch'
 import { projectStartFolderQuery } from '@/lib/api/projects'
 
 export function useProjectWorktree(projectId: string, disabled: boolean) {
@@ -13,15 +15,15 @@ export function useProjectWorktree(projectId: string, disabled: boolean) {
     path,
     worktree,
     control: (
-      <label className="flex h-8 shrink-0 items-center gap-1.5 px-2 text-[12px] text-ink-2" title="Run this thread in a separate Git worktree for its starting folder">
-        <input
-          type="checkbox"
-          checked={worktree ?? folder.default_worktree}
-          disabled={disabled}
-          onChange={(event) => setChoice({ projectId, path, checked: event.target.checked })}
-        />
-        Worktree
-      </label>
+      <SwitchRow
+        inline
+        icon={<GitBranch size={13} className="shrink-0" />}
+        label="Worktree"
+        title="Run this thread in a separate Git worktree for its starting folder"
+        checked={worktree ?? folder.default_worktree}
+        disabled={disabled}
+        onChange={(checked) => setChoice({ projectId, path, checked })}
+      />
     ),
   }
 }

@@ -49,18 +49,22 @@ export function Switch({
   )
 }
 
-// A menu row that is itself the switch.
+// A button that is itself the switch: a full-width menu row, or inline, a toolbar pill as wide as its label.
 export function SwitchRow({
   icon,
   label,
+  title,
   checked,
   disabled,
+  inline = false,
   onChange,
 }: {
   icon?: ReactNode
   label: string
+  title?: string
   checked: boolean
   disabled?: boolean
+  inline?: boolean
   onChange: (checked: boolean) => void
 }) {
   return (
@@ -69,11 +73,14 @@ export function SwitchRow({
       role="switch"
       aria-label={label}
       aria-checked={checked}
+      title={title}
       disabled={disabled}
       onClick={() => onChange(!checked)}
-      className={`flex h-7 w-full items-center gap-2 rounded-full px-2.5 text-left text-[13px] transition-colors duration-150 enabled:hover:bg-surface-2 disabled:cursor-default disabled:opacity-50 ${
-        checked ? 'text-ink' : 'text-ink-2'
-      }`}
+      className={`flex h-7 items-center rounded-full duration-150 enabled:hover:bg-surface-2 disabled:cursor-default disabled:opacity-50 ${
+        inline
+          ? 'shrink-0 cursor-pointer gap-1.5 pr-1.5 pl-2.5 text-[12px] font-medium transition-[background-color,color,scale] enabled:hover:text-ink enabled:active:scale-[0.96]'
+          : 'w-full gap-2 px-2.5 text-left text-[13px] transition-colors'
+      } ${checked ? 'text-ink' : 'text-ink-2'}`}
     >
       {icon}
       <span className="min-w-0 flex-1 truncate">{label}</span>
