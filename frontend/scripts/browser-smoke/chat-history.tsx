@@ -1,3 +1,4 @@
+import { acceptedTurn } from './turn-response'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { StrictMode, useLayoutEffect, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -202,7 +203,7 @@ async function exercisePagedHistory() {
     observer.observe(element, { childList: true, subtree: true, characterData: true })
     try {
       saved = true
-      admission.resolve(Response.json({ turn: { client_request_id: requestId }, queued: false, replayed: false }, { status: 201 }))
+      admission.resolve(acceptedTurn(bot.id, requestId))
       await until(() => client.getQueryState(queryKey)?.fetchStatus === 'fetching')
       if (!sentOnce()) throw new Error('The sent message disappeared while history was loading')
       savedHistory.resolve()
