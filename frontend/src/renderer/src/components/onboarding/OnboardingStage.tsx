@@ -1,6 +1,7 @@
 import { LoaderCircle } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import type { ReactNode } from 'react'
+import { SceneryArt } from '@/components/home/scenery/SceneryArt'
 import { Button } from '@/components/ui/Button'
 import { useReducedEffectsMotion } from '@/lib/effectsMotion'
 import { STEPS, STEP_TITLES, type SetupStep } from './OnboardingSteps'
@@ -8,12 +9,8 @@ import { STEPS, STEP_TITLES, type SetupStep } from './OnboardingSteps'
 // How far along the column a step's tick sits, from the window's left edge.
 const along = (index: number) => `calc(50% - var(--column) / 2 + var(--column) * ${index / (STEPS.length - 1)})`
 
-// Setup fills the window, in the look being picked, and sits at its middle:
-// the step's room is the same height whatever it holds, so nothing moves from
-// step to step. One line crosses it: each step's title rises from behind the
-// line, which is lit from the window's edge to the step's tick. A launch
-// that is not `covered` by its passage clears setup for a loader at the
-// window's middle; one that fails brings the step back as it was left.
+// Keep setup mounted under the launch animation so a failed launch
+// returns to the same step. Without a passage, show a loader instead.
 export function OnboardingStage({
   step,
   launching,
@@ -28,6 +25,7 @@ export function OnboardingStage({
   footer: ReactNode
 }) {
   const reduced = useReducedEffectsMotion()
+  const scenery = step === 'scenery'
   const position = STEPS.indexOf(step)
   const cleared = launching && !covered
   return (
@@ -41,8 +39,11 @@ export function OnboardingStage({
           <LoaderCircle size={24} className="animate-spin" />
         </div>
       ) : null}
-      <div inert={launching} className={`flex h-full flex-col justify-center transition-opacity duration-200 ${cleared ? 'opacity-0' : ''}`}>
-        <div className="relative h-14 shrink-0">
+      <div
+        inert={launching}
+        className={`flex h-full flex-col transition-opacity duration-200 ${scenery ? 'pt-[52px]' : ''} ${cleared ? 'opacity-0' : ''}`}
+      >
+        <div className="relative mt-auto h-14 shrink-0">
           <div className="relative mx-auto h-full w-(--column) overflow-hidden">
             <motion.h1
               key={step}
@@ -77,7 +78,10 @@ export function OnboardingStage({
             ))}
           </div>
         </div>
-        <div className="h-[324px] shrink overflow-y-auto pt-12">
+        <div
+          key={scenery ? 'scenery' : 'setup'}
+          className={`overflow-y-auto ${scenery ? 'h-[232px] max-h-1/2 shrink-0 pt-6' : 'h-[324px] pt-12'}`}
+        >
           <AnimatePresence mode="wait">
             <motion.div
               key={step}
@@ -91,7 +95,8 @@ export function OnboardingStage({
             </motion.div>
           </AnimatePresence>
         </div>
-        <div className="mx-auto w-(--column)">{footer}</div>
+        <div className="mx-auto mb-auto w-(--column)">{footer}</div>
+        {scenery && <SceneryArt />}
       </div>
     </div>
   )

@@ -3,6 +3,7 @@ import { AlertCircle } from 'lucide-react'
 import { type ReactNode, useEffect, useMemo, useState } from 'react'
 import { SYSTEM_PERMISSIONS } from '@shared/systemPermissions'
 import { useACPInstall } from '@/components/acp/useACPInstall'
+import { SceneryPicker } from '@/components/home/scenery/SceneryPicker'
 import { HorizonBelow, HorizonStatus, useHorizonUp } from '@/components/launch/Horizon'
 import { ColorThemeControls } from '@/components/settings/ColorThemeSettings'
 import { SystemPermissionRows } from '@/components/settings/SystemPermissionRows'
@@ -234,6 +235,8 @@ function OnboardingScreen({
         <div className="divide-y divide-ink/10">
           <SystemPermissionRows permissions={SYSTEM_PERMISSIONS} quiet />
         </div>
+      ) : step === 'scenery' ? (
+        <SceneryPicker />
       ) : main ? (
         <BotName bot={main} name={botName} onNameChange={setBotName} />
       ) : null}

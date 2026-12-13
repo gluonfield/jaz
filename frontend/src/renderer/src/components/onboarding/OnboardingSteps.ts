@@ -1,6 +1,6 @@
 import { hasSystemPermissions } from '@/lib/systemPermissions'
 
-const ALL_STEPS = ['appearance', 'agents', 'connections', 'permissions', 'bots'] as const
+const ALL_STEPS = ['appearance', 'agents', 'connections', 'permissions', 'bots', 'scenery'] as const
 
 export type SetupStep = (typeof ALL_STEPS)[number]
 
@@ -13,4 +13,5 @@ export const STEP_TITLES: Record<SetupStep, string> = {
   connections: 'Connect your world',
   permissions: 'Allow access',
   bots: 'Name your bot',
+  scenery: 'Choose your scenery',
 }

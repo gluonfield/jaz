@@ -6,12 +6,13 @@ import { crossing } from '@/components/home/scenery/crossing'
 import { type Frame, type Landscape, renderLandscape } from '@/components/home/scenery/drawing'
 import { lanterns } from '@/components/home/scenery/lanterns'
 import { rings } from '@/components/home/scenery/rings'
-import { DitherTerrain } from '@/components/launch/DitherArt'
+import { useAppearance } from '@/lib/appearance'
+import { useReducedEffectsMotion } from '@/lib/effectsMotion'
 import { useShown } from '@/lib/hooks/useShown'
-import { isLiveScenery, type LiveScenery, type Scenery } from '@/lib/scenery'
+import type { Scenery } from '@/lib/scenery'
 import { useTheme } from '@/lib/theme'
 
-const landscapes: Record<LiveScenery, [Landscape, number]> = {
+const landscapes: Record<Scenery, [Landscape, number]> = {
   afterglow: [afterglow, 471],
   crossing: [crossing, 612],
   rings: [rings, 753],
@@ -20,33 +21,22 @@ const landscapes: Record<LiveScenery, [Landscape, number]> = {
   bloom: [bloom, 1176],
 }
 
-type Props<Name extends Scenery = Scenery> = { scenery: Name; animate: boolean; preview?: boolean }
-
-export function SceneryArt({ scenery, animate, preview = false }: Props) {
-  if (!isLiveScenery(scenery)) {
-    return (
-      <DitherTerrain
-        scenery={scenery}
-        dot={preview ? 1 : 3}
-        className={preview ? 'h-[139px] [zoom:0.5]' : 'flex min-h-0 shrink flex-col justify-end'}
-      />
-    )
-  }
-  return <LiveLandscape key={scenery} scenery={scenery} animate={animate} preview={preview} />
-}
-
-function LiveLandscape({ scenery, animate, preview }: Props<LiveScenery>) {
+export function SceneryArt({ preview }: { preview?: Scenery }) {
+  const { settings } = useAppearance()
+  const scenery = preview ?? settings.scenery
+  const reduced = useReducedEffectsMotion()
   const canvas = useRef<HTMLCanvasElement>(null)
   const frame = useRef<Frame | null>(null)
   const seconds = useRef(0)
   const { resolved } = useTheme()
   const shown = useShown(canvas)
-  const playing = shown && animate
+  const playing = shown && !reduced && scenery === settings.scenery
 
   useLayoutEffect(() => {
     const [draw, seed] = landscapes[scenery]
     frame.current = renderLandscape(canvas.current!, draw, resolved === 'dark', seed)
-    frame.current(seconds.current)
+    seconds.current = 0
+    frame.current(0)
   }, [scenery, resolved, preview])
 
   useEffect(() => {

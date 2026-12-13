@@ -5,7 +5,6 @@ import { DitherWordmark } from '@/components/launch/DitherArt'
 import { ComposerCard } from '@/components/session/Composer'
 import { FileDropScope } from '@/components/ui/FileDrop'
 import { useAppearance } from '@/lib/appearance'
-import { useReducedEffectsMotion } from '@/lib/effectsMotion'
 import { DEFAULT_HOME_WORDMARK, effectiveHomeWordmark, isHomeLogoUrl } from '@/lib/homeWordmark'
 import type { SendMessageHandler } from '@/lib/sendMessage'
 
@@ -68,7 +67,6 @@ export function NewSessionHome({
   onVoice?: () => void
 }) {
   const { settings } = useAppearance()
-  const reduced = useReducedEffectsMotion()
   const wordmark = effectiveHomeWordmark(settings.homeWordmark)
 
   return (
@@ -108,7 +106,7 @@ export function NewSessionHome({
           </div>
         </div>
       </div>
-      <SceneryArt scenery={settings.scenery} animate={settings.animateScenery && !reduced} />
+      <SceneryArt />
     </FileDropScope>
   )
 }

@@ -16,8 +16,7 @@ window.__JAZ_DEFAULTS__ = {
   // homeWordmark: 'jaz',          // name or image URL above the new-thread composer
   // invertHomeLogoInLightMode: false, // darkens white image logos in light mode
   // invertHomeLogoInDarkMode: false, // lightens black image logos in dark mode
-  // scenery: 'crossing',          // afterglow, crossing, rings, beacon, lanterns, bloom, blank, desert, city, orbit
-  // animateScenery: true,
+  // scenery: 'crossing',          // afterglow, crossing, rings, beacon, lanterns, bloom
   // inlineDiffs: false,           // expand agent file diffs in the transcript
   // inlineShellCommands: false,   // expand agent shell commands in the transcript
 

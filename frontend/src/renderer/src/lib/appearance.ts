@@ -34,7 +34,6 @@ export interface AppearanceSettings {
   invertHomeLogoInLightMode: boolean
   invertHomeLogoInDarkMode: boolean
   scenery: Scenery
-  animateScenery: boolean
 }
 
 export const DEFAULTS: AppearanceSettings = {
@@ -51,7 +50,6 @@ export const DEFAULTS: AppearanceSettings = {
   invertHomeLogoInLightMode: false,
   invertHomeLogoInDarkMode: false,
   scenery: 'crossing',
-  animateScenery: true,
 }
 
 // Whole-UI zoom steps. The chrome is built largely with px sizes, so scaling the
@@ -164,7 +162,6 @@ const FIELDS: { [K in keyof AppearanceSettings]: Field<AppearanceSettings[K]> } 
     'jaz.appearance.invertHomeLogoInDarkMode',
     (c) => c.invertHomeLogoInDarkMode,
   ),
-  animateScenery: boolField('jaz.appearance.animateScenery', (c) => c.animateScenery),
   scenery: stringField(
     'jaz.appearance.scenery',
     (c) => c.scenery,

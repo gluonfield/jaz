@@ -1,6 +1,6 @@
 import { motion, useReducedMotion } from 'motion/react'
 import { useEffect, useState } from 'react'
-import { ScenerySettings } from '@/components/settings/ScenerySettings'
+import { SceneryPicker } from '@/components/home/scenery/SceneryPicker'
 import { Switch } from '@/components/ui/Switch'
 import { FONT_SCALES, MAX_RING_COLORS, useAppearance } from '@/lib/appearance'
 import { isHomeLogoUrl } from '@/lib/homeWordmark'
@@ -160,7 +160,10 @@ export function AppearanceSettings() {
             aria-label="Model icons"
           />
         </Row>
-        <ScenerySettings />
+        <div className="border-t border-border p-3">
+          <p className="mb-0.5 text-[13px] font-medium text-ink">Scenery</p>
+          <SceneryPicker />
+        </div>
         <Row
           title="Logo"
           description="A name for dithered text, or a direct image URL. Leave blank for “jaz”."

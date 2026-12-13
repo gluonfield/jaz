@@ -46,7 +46,6 @@ export interface JazDefaults {
   invertHomeLogoInLightMode?: boolean
   invertHomeLogoInDarkMode?: boolean
   scenery?: Scenery
-  animateScenery?: boolean
   inlineDiffs?: boolean
   inlineShellCommands?: boolean
   composer?: ComposerConfig
