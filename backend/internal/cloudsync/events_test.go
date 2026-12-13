@@ -75,11 +75,11 @@ func TestCancelAndSteerThreadRequests(t *testing.T) {
 	if _, _, err := svc.CancelThread(ctx, svc.ActiveWorkspaceID(), "../evil"); !errors.Is(err, cloudsync.ErrInvalidPath) {
 		t.Fatalf("CancelThread invalid path err = %v, want ErrInvalidPath", err)
 	}
-	if _, _, err := svc.SteerThread(ctx, svc.ActiveWorkspaceID(), "../evil", json.RawMessage(`{"text":"hi","mode":"steer"}`)); !errors.Is(err, cloudsync.ErrInvalidPath) {
-		t.Fatalf("SteerThread invalid path err = %v, want ErrInvalidPath", err)
+	if _, _, err := svc.SendThreadInput(ctx, svc.ActiveWorkspaceID(), "../evil", cloudsync.SteerTurn, json.RawMessage(`{"text":"hi","mode":"steer"}`)); !errors.Is(err, cloudsync.ErrInvalidPath) {
+		t.Fatalf("SendThreadInput invalid path err = %v, want ErrInvalidPath", err)
 	}
-	if _, _, err := svc.SteerThread(ctx, "stale-workspace", "th_1", json.RawMessage(`{"text":"hi"}`)); !errors.Is(err, cloudsync.ErrWorkspaceChanged) {
-		t.Fatalf("SteerThread after workspace switch err = %v, want ErrWorkspaceChanged", err)
+	if _, _, err := svc.SendThreadInput(ctx, "stale-workspace", "th_1", cloudsync.SteerTurn, json.RawMessage(`{"text":"hi"}`)); !errors.Is(err, cloudsync.ErrWorkspaceChanged) {
+		t.Fatalf("SendThreadInput after workspace switch err = %v, want ErrWorkspaceChanged", err)
 	}
 
 	raw, code, err := svc.CancelThread(ctx, svc.ActiveWorkspaceID(), "th_1")
@@ -91,9 +91,9 @@ func TestCancelAndSteerThreadRequests(t *testing.T) {
 		t.Fatalf("expected mirrored thread status idle after cancel, got found=%v status=%q err=%v", found, sess.Status, err)
 	}
 
-	rawSteer, codeSteer, err := svc.SteerThread(ctx, svc.ActiveWorkspaceID(), "th_1", json.RawMessage(`{"text":"switch to plan B","mode":"queue"}`))
+	rawSteer, codeSteer, err := svc.SendThreadInput(ctx, svc.ActiveWorkspaceID(), "th_1", cloudsync.SteerTurn, json.RawMessage(`{"text":"switch to plan B","mode":"queue"}`))
 	if err != nil || codeSteer != http.StatusAccepted || len(rawSteer) == 0 {
-		t.Fatalf("SteerThread failed: code=%d raw=%s err=%v", codeSteer, string(rawSteer), err)
+		t.Fatalf("SendThreadInput failed: code=%d raw=%s err=%v", codeSteer, string(rawSteer), err)
 	}
 	sess, found, err = svc.GetSession(ctx, "th_1")
 	if err != nil || !found || sess.Status != storage.StatusRunning {

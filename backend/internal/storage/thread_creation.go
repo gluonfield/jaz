@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"time"
+
+	"github.com/gluonfield/jaz/protocol"
 )
 
 var ErrThreadCreationConflict = errors.New("thread creation key was already used with a different request")
@@ -25,15 +27,7 @@ type ThreadCreationResult struct {
 	Replayed      bool
 }
 
-type ThreadTurn struct {
-	ID              string    `json:"id"`
-	ThreadID        string    `json:"thread_id"`
-	ActorUserID     string    `json:"actor_user_id"`
-	ClientRequestID string    `json:"client_request_id"`
-	Status          string    `json:"status"`
-	TurnEpoch       int64     `json:"turn_epoch"`
-	CreatedAt       time.Time `json:"created_at"`
-}
+type ThreadTurn = protocol.Turn
 
 var ErrTurnRequestConflict = errors.New("turn request ID was already used with a different request")
 

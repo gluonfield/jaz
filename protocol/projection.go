@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"maps"
+	"net/url"
 	"sort"
 	"strconv"
 	"strings"
@@ -75,10 +76,20 @@ func (p *Projector) Apply(event Event) (Event, bool) {
 	if text {
 		item.chunks = append(item.chunks, acpTextChunk(event))
 	}
-	previous := item.event.ACP
+	previous := item.event
 	item.event = event
 	if exists && text && event.ProjectionOp == ProjectionAppend {
-		item.event.ACP = mergeAppendedACP(previous, event.ACP)
+		item.event.ACP = mergeAppendedACP(previous.ACP, event.ACP)
+	}
+	if exists && event.Type == TypeACPMessage {
+		// A correction edits the displayed item in place. Seq still advances the replay cursor.
+		item.event.FirstSeq = cmp.Or(previous.FirstSeq, event.FirstSeq)
+		if event.ProjectionOp == ProjectionReplace {
+			item.event.FirstSeq = cmp.Or(item.event.FirstSeq, previous.Seq)
+		}
+		if item.event.FirstSeq != 0 {
+			item.event.At = previous.At
+		}
 	}
 	return event, true
 }
@@ -171,6 +182,14 @@ func (p *Projector) Events() []Event {
 		out = append(out, item.event)
 	}
 	return out
+}
+
+// A provider can correct an item after a tool call or another agent's output.
+func (event Event) TextRunKey(turnID string) string {
+	return strings.Join([]string{
+		event.Type, url.QueryEscape(event.SessionID), url.QueryEscape(turnID),
+		url.QueryEscape(event.ACP.ID), url.QueryEscape(event.ACP.Agent), url.QueryEscape(event.ACP.TextRunID),
+	}, ":")
 }
 
 func textProjectionKey(event Event, sourceIndex int) string {

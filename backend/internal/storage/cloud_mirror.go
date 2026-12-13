@@ -64,8 +64,6 @@ type CloudSpace struct {
 	Visibility           string               `json:"visibility,omitempty"`
 	CreatedBy            string               `json:"created_by,omitempty"`
 	DefaultGitRepos      []CloudGitRepoSpec   `json:"default_git_repos,omitempty"`
-	DefaultGitRepo       string               `json:"default_git_repo,omitempty"`
-	DefaultGitBranch     string               `json:"default_git_branch,omitempty"`
 	DefaultEnvironmentID string               `json:"default_environment_id,omitempty"`
 	CanEdit              bool                 `json:"can_edit,omitempty"`
 	MemberCount          int                  `json:"member_count,omitempty"`

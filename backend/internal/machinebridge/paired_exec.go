@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/cambridgeadvancedsystems/jaz-harness/executor/execserver"
+	tunnelwire "github.com/gluonfield/jaz/protocol/tunnel"
 	"github.com/google/uuid"
 )
 
@@ -75,10 +76,10 @@ func (l *pairedExecLauncher) Start(ctx context.Context, req ExecStartRequest) (E
 		Token:             token,
 		WorkspaceAccess:   policy.workspaceAccess(),
 		CommandPolicy:     commands,
-		MaxWSMessageBytes: MaxExecTunnelFrameBytes,
-		MaxOutputBytes:    MaxExecTunnelFrameBytes / 16,
-		MaxReadFileBytes:  MaxExecTunnelFrameBytes / 2,
-		MaxWriteFileBytes: MaxExecTunnelFrameBytes / 2,
+		MaxWSMessageBytes: tunnelwire.MaxFrameBytes,
+		MaxOutputBytes:    tunnelwire.MaxFrameBytes / 16,
+		MaxReadFileBytes:  tunnelwire.MaxFrameBytes / 2,
+		MaxWriteFileBytes: tunnelwire.MaxFrameBytes / 2,
 		CheckOrigin: func(r *http.Request) bool {
 			return r.Header.Get("Origin") == ""
 		},

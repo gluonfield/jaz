@@ -105,7 +105,7 @@ export function useSessionEvents(
       }
       overviewChanged ||= ['agent_session', 'agent_task', 'provider_subagent'].includes(event.type) || event.artifact?.kind === 'plugin-view'
       // 'assistant' and user/session lifecycle events are refresh signals, not transcript rows.
-      if (event.type === 'queue_updated' || event.type === 'turn_queued' || event.type === 'turn.queued') {
+      if (event.type === 'queue_updated') {
         void queryClient.invalidateQueries({ queryKey: keys.sessionQueue(sessionId) })
         if (cloud) refreshHistory(event.seq)
       } else if (event.type === 'message_reactions_updated') {

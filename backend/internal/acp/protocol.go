@@ -78,9 +78,7 @@ func (m *Manager) applyJobUpdate(job *jobState, raw json.RawMessage) {
 	var title string
 	var currentTitle string
 	var publishACP bool
-	var messageChunk string
-	var messageID string
-	var assistantPhase protocol.AssistantPhase
+	var message assistantChunk
 	var messageImage *protocol.Image
 	var thoughtChunk string
 	var thoughtMessageID string
@@ -158,31 +156,12 @@ func (m *Manager) applyJobUpdate(job *jobState, raw json.RawMessage) {
 		block, _ := acpschema.DecodeContentBlock(event.Content)
 		switch content := block.(type) {
 		case acpschema.TextContentBlock:
-			messageChunk = content.Text
+			message = readAssistantChunk(event, content.Text)
+			if message.text != "" || message.replace {
+				job.applyAssistantLocked(message, warning == nil)
+			}
 		case acpschema.ImageContentBlock:
 			messageImage = &protocol.Image{Base64: content.Data, MediaType: content.MimeType, URL: content.URI}
-		}
-		messageID = derefString(event.MessageID)
-		job.appendAssistantLocked(messageChunk)
-		if messageChunk != "" {
-			job.savedAssistantLen = len(job.Assistant)
-		}
-		phase := messagePhase(event.Meta)
-		interim := phase != "" && phase != "final_answer"
-		if job.assistantPhases {
-			assistantPhase = protocol.ParseAssistantPhase(phase)
-			interim = interim && assistantPhase != protocol.PhasePartialAnswer
-		}
-		if !interim {
-			job.resultText.WriteString(messageChunk)
-			job.Result = job.resultText.String()
-		}
-		if warning == nil {
-			if interim {
-				job.endReplyLocked()
-			} else {
-				job.replyLocked(messageID, messageChunk)
-			}
 		}
 	case acpschema.AgentThoughtChunkUpdate:
 		thoughtChunk = contentText(event.Content)
@@ -230,7 +209,7 @@ func (m *Manager) applyJobUpdate(job *jobState, raw json.RawMessage) {
 		}
 	}
 	if job.turn != nil {
-		progress := warning == nil && (messageChunk != "" || messageImage != nil || thoughtChunk != "" || toolEvent != nil || planned)
+		progress := warning == nil && (message.text != "" || messageImage != nil || thoughtChunk != "" || toolEvent != nil || planned)
 		job.turn.trackProviderRetries(warning, progress)
 		retrying := warning != nil && !warning.notice()
 		if progress {
@@ -266,8 +245,8 @@ func (m *Manager) applyJobUpdate(job *jobState, raw json.RawMessage) {
 			}
 		}
 	}
-	if messageChunk != "" {
-		m.queueACPAssistantText(job, messageChunk, messageID, assistantPhase)
+	if message.text != "" || message.replace {
+		m.queueACPAssistantText(job, message)
 	}
 	if messageImage != nil {
 		view := job.eventView()
@@ -288,13 +267,6 @@ func (m *Manager) applyJobUpdate(job *jobState, raw json.RawMessage) {
 	if publishACP {
 		m.publishACP(job.eventView())
 	}
-}
-
-func messagePhase(meta map[string]any) string {
-	jetbrains, _ := meta["jetbrains"].(map[string]any)
-	air, _ := jetbrains["air"].(map[string]any)
-	phase, _ := air["phase"].(string)
-	return phase
 }
 
 func contentText(raw acpschema.ContentBlock) string {

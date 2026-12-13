@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/gluonfield/jaz/backend/internal/storage"
+	rules "github.com/gluonfield/jaz/protocol/vault"
 )
 
 type Service struct {
@@ -52,7 +53,7 @@ func (s *Service) List(ctx context.Context, kind, domain string) ([]storage.Vaul
 	}
 	filtered := make([]storage.VaultItem, 0, len(items))
 	for _, item := range items {
-		if item.Kind == storage.VaultKindLogin && !DomainMatchesFilter(item.Origins, domain) {
+		if item.Kind == storage.VaultKindLogin && !rules.DomainMatchesFilter(item.Origins, domain) {
 			continue
 		}
 		filtered = append(filtered, item)
@@ -137,7 +138,7 @@ func (s *Service) Update(ctx context.Context, id string, input UpdateInput) (sto
 		}
 		if input.BillingAddress != nil {
 			record.Secret.BillingAddress = strings.TrimSpace(*input.BillingAddress)
-			record.Item.BillingSummary = SummarizeBillingAddress(record.Secret.BillingAddress, valueOrEmpty(input.BillingSummary))
+			record.Item.BillingSummary = rules.SummarizeBillingAddress(record.Secret.BillingAddress, valueOrEmpty(input.BillingSummary))
 		} else if input.BillingSummary != nil {
 			record.Item.BillingSummary = strings.TrimSpace(*input.BillingSummary)
 		}
@@ -286,7 +287,7 @@ func (s *Service) applyCreateFields(record *storage.VaultItemRecord, input Creat
 		}
 		record.Item.CardholderName = strings.TrimSpace(input.CardholderName)
 		record.Secret.BillingAddress = strings.TrimSpace(input.BillingAddress)
-		record.Item.BillingSummary = SummarizeBillingAddress(record.Secret.BillingAddress, input.BillingSummary)
+		record.Item.BillingSummary = rules.SummarizeBillingAddress(record.Secret.BillingAddress, input.BillingSummary)
 	case storage.VaultKindIdentity:
 		email := strings.TrimSpace(input.Email)
 		fullName := strings.TrimSpace(input.FullName)
@@ -311,7 +312,7 @@ func (s *Service) applyCreateFields(record *storage.VaultItemRecord, input Creat
 }
 
 func setLoginOrigins(record *storage.VaultItemRecord, rawOrigins []string) error {
-	origins, err := NormalizeOrigins(rawOrigins)
+	origins, err := rules.NormalizeOrigins(rawOrigins)
 	if err != nil {
 		return err
 	}
@@ -335,18 +336,18 @@ func (s *Service) setLoginTOTP(record *storage.VaultItemRecord, rawSecret string
 }
 
 func setCardPAN(record *storage.VaultItemRecord, raw string) error {
-	pan := NormalizeDigits(raw)
+	pan := rules.NormalizeDigits(raw)
 	if len(pan) < 12 || len(pan) > 19 {
 		return fmt.Errorf("%w: card number must be 12 to 19 digits", ErrInvalidInput)
 	}
 	record.Secret.PAN = pan
-	record.Item.CardBrand = DetectCardBrand(pan)
+	record.Item.CardBrand = rules.DetectCardBrand(pan)
 	record.Item.CardLast4 = pan[len(pan)-4:]
 	return nil
 }
 
 func setCardCVV(record *storage.VaultItemRecord, raw string) error {
-	cvv := NormalizeDigits(raw)
+	cvv := rules.NormalizeDigits(raw)
 	if len(cvv) < 3 || len(cvv) > 4 {
 		return fmt.Errorf("%w: card CVV must be 3 or 4 digits", ErrInvalidInput)
 	}

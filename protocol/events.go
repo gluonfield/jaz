@@ -46,6 +46,7 @@ type VoiceMessage struct {
 type Event struct {
 	Voice            *VoiceMessage          `json:"voice,omitempty"`
 	SourceSeq        int64                  `json:"source_seq,omitempty"`
+	FirstSeq         int64                  `json:"first_seq,omitempty"`
 	Seq              int64                  `json:"seq"`
 	SessionID        string                 `json:"session_id"`
 	Type             string                 `json:"type"`

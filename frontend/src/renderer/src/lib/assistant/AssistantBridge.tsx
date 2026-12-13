@@ -3,7 +3,7 @@ import { useRouter } from '@tanstack/react-router'
 import { useContext, useEffect, useRef } from 'react'
 import { getPrimaryBot } from '@/lib/api/bots'
 import { apiRequestRevision, isCloudApiSession, post } from '@/lib/api/client'
-import { createCloudTurn } from '@/lib/api/cloudThreads'
+import { submitThreadTurn, newThreadRequestID } from '@/lib/api/canonicalThreads'
 import { voiceSettingsQuery } from '@/lib/api/liveVoice'
 import { waitForWorkspaceSelection } from '@/lib/cloudAccount'
 import { clientRuntime } from '@/lib/clientRuntime'
@@ -42,7 +42,7 @@ export function AssistantBridge() {
       },
       sendBotMessage: async (botId, text) => {
         if (isCloudApiSession()) {
-          await createCloudTurn(botId, { text })
+          await submitThreadTurn(botId, { text, client_request_id: newThreadRequestID() })
         } else {
           await post(`/v1/sessions/${botId}/agent/input`, { message: text })
         }

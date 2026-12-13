@@ -9,6 +9,7 @@ import (
 
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/protocol"
 )
 
 func (m *Manager) Wait(ctx context.Context, req WaitRequest) (Job, error) {
@@ -99,7 +100,7 @@ func (m *Manager) restoreTurnResult(ctx context.Context, job Job) (Job, error) {
 	}
 	tools := make(map[string]sessionevents.ACPToolCall)
 	permissions := make(map[string]sessionevents.ACPPermission)
-	var assistant, thought strings.Builder
+	var assistant, result, thought strings.Builder
 	for _, event := range events {
 		event, visible := storage.DisplayEvent(event)
 		if !visible {
@@ -119,6 +120,9 @@ func (m *Manager) restoreTurnResult(ctx context.Context, job Job) (Job, error) {
 		case sessionevents.TypeACPMessage:
 			if event.ACP != nil && event.ACP.ID == job.ID {
 				assistant.WriteString(event.Content)
+				if event.ACP.AssistantPhase != protocol.PhaseCommentary {
+					result.WriteString(event.Content)
+				}
 			}
 		case sessionevents.TypeACPThought:
 			if event.ACP != nil && event.ACP.ID == job.ID {
@@ -146,6 +150,7 @@ func (m *Manager) restoreTurnResult(ctx context.Context, job Job) (Job, error) {
 		}
 	}
 	job.Assistant = assistant.String()
+	job.Result = result.String()
 	job.Thought = thought.String()
 	job.ToolCalls = sortedToolCalls(tools)
 	job.Permissions = sortedPermissions(permissions)

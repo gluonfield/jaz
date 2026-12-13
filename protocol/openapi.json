@@ -31,7 +31,7 @@
         }
       },
       "Queue": {
-        "description": "Current waiting turns in promotion order",
+        "description": "Ordered waiting turns, pending steers and allowed actions at a single queue revision.",
         "content": {
           "application/json": {
             "schema": {
@@ -1095,6 +1095,27 @@
               },
               "acp_error": {
                 "type": "string"
+              },
+              "pending_steers": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/QueuedTurn"
+                }
+              },
+              "revision": {
+                "type": "string"
+              },
+              "allowed_actions": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "edit",
+                    "delete",
+                    "reorder",
+                    "steer"
+                  ]
+                }
               }
             }
           }
@@ -1178,45 +1199,37 @@
         "x-jaz-generated": true
       },
       "InitialMessage": {
-        "type": "object",
-        "description": "Requires text or at least one inline image.",
         "properties": {
-          "text": {
-            "type": "string"
+          "contexts": {
+            "items": {
+              "$ref": "#/components/schemas/MessageContext"
+            },
+            "type": "array"
+          },
+          "goal_requested": {
+            "type": "boolean"
           },
           "images": {
-            "type": "array",
-            "maxItems": 5,
             "items": {
-              "$ref": "#/components/schemas/Image"
-            }
+              "$ref": "#/components/schemas/TurnImage"
+            },
+            "type": "array"
+          },
+          "plan_requested": {
+            "type": "boolean"
           },
           "require_sandbox": {
             "type": "boolean"
+          },
+          "text": {
+            "type": "string"
           }
         },
-        "anyOf": [
-          {
-            "required": [
-              "text"
-            ],
-            "properties": {
-              "text": {
-                "minLength": 1
-              }
-            }
-          },
-          {
-            "required": [
-              "images"
-            ],
-            "properties": {
-              "images": {
-                "minItems": 1
-              }
-            }
-          }
-        ]
+        "required": [
+          "text"
+        ],
+        "type": "object",
+        "x-jaz-generated": true
       },
       "InstallationID": {
         "type": "string",
@@ -1480,7 +1493,7 @@
             "type": "string",
             "minLength": 1,
             "description": "An emoji sequence of at most 64 UTF-8 bytes.",
-            "example": "\u2764\ufe0f"
+            "example": "❤️"
           },
           "action": {
             "type": "string",
@@ -1845,22 +1858,43 @@
         }
       },
       "Queue": {
-        "type": "object",
-        "required": [
-          "queue"
-        ],
         "properties": {
-          "can_steer": {
-            "type": "boolean",
-            "description": "Whether the active runtime accepts live follow-ups through this queue endpoint."
+          "allowed_actions": {
+            "items": {
+              "enum": [
+                "edit",
+                "delete",
+                "reorder",
+                "steer"
+              ],
+              "type": "string"
+            },
+            "type": "array"
           },
-          "queue": {
-            "type": "array",
+          "pending_steers": {
             "items": {
               "$ref": "#/components/schemas/QueuedTurn"
-            }
+            },
+            "type": "array"
+          },
+          "queue": {
+            "items": {
+              "$ref": "#/components/schemas/QueuedTurn"
+            },
+            "type": "array"
+          },
+          "revision": {
+            "type": "string"
           }
-        }
+        },
+        "required": [
+          "queue",
+          "pending_steers",
+          "allowed_actions",
+          "revision"
+        ],
+        "type": "object",
+        "x-jaz-generated": true
       },
       "QueueMutation": {
         "oneOf": [
@@ -1947,38 +1981,72 @@
             "$ref": "#/components/schemas/Turn"
           },
           {
-            "type": "object",
-            "required": [
-              "message"
-            ],
             "properties": {
               "message": {
-                "type": "object",
                 "properties": {
-                  "text": {
+                  "action": {
+                    "enum": [
+                      "archive",
+                      "unarchive",
+                      "compact",
+                      "repo/commit",
+                      "repo/push",
+                      "repo/merge",
+                      "repo/merge-from-main",
+                      "repo/restore-worktree"
+                    ],
                     "type": "string"
                   },
-                  "attachments": {
-                    "type": "array",
+                  "attachment_ids": {
                     "items": {
-                      "type": "object",
-                      "additionalProperties": true
-                    }
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "contexts": {
+                    "items": {
+                      "$ref": "#/components/schemas/MessageContext"
+                    },
+                    "type": "array"
+                  },
+                  "goal_requested": {
+                    "type": "boolean"
                   },
                   "images": {
-                    "type": "array",
                     "items": {
-                      "$ref": "#/components/schemas/Image"
-                    }
+                      "$ref": "#/components/schemas/TurnImage"
+                    },
+                    "type": "array"
+                  },
+                  "plan_requested": {
+                    "type": "boolean"
+                  },
+                  "quotes": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
                   },
                   "require_sandbox": {
                     "type": "boolean"
+                  },
+                  "text": {
+                    "type": "string"
                   }
-                }
+                },
+                "required": [
+                  "text"
+                ],
+                "type": "object"
               }
-            }
+            },
+            "required": [
+              "message"
+            ],
+            "type": "object"
           }
-        ]
+        ],
+        "x-jaz-generated": true
       },
       "Reaction": {
         "properties": {
@@ -2360,6 +2428,9 @@
             "description": "Assistant text is top-level, with append or replace semantics when a projection key is present. Thinking is represented in acp.thought.",
             "type": "string"
           },
+          "first_seq": {
+            "type": "integer"
+          },
           "goal": {
             "$ref": "#/components/schemas/PublicGoal"
           },
@@ -2469,17 +2540,25 @@
         "type": "object",
         "x-jaz-generated": true
       },
-      "SubmitTurn": {
-        "type": "object",
+      "SteerTurn": {
         "properties": {
-          "text": {
-            "type": "string"
-          },
           "client_request_id": {
             "type": "string"
           },
-          "require_sandbox": {
-            "type": "boolean"
+          "contexts": {
+            "items": {
+              "$ref": "#/components/schemas/MessageContext"
+            },
+            "type": "array"
+          },
+          "device_cwd": {
+            "type": "string"
+          },
+          "device_grant_id": {
+            "type": "string"
+          },
+          "execution_mode": {
+            "type": "string"
           },
           "executor_target": {
             "type": "string"
@@ -2487,37 +2566,94 @@
           "machine_id": {
             "type": "string"
           },
-          "contexts": {
-            "type": "array",
+          "mode": {
+            "enum": [
+              "steer",
+              "queue",
+              "interrupt"
+            ],
+            "type": "string"
+          },
+          "model_profile_id": {
+            "type": "string"
+          },
+          "plan_requested": {
+            "type": "boolean"
+          },
+          "require_sandbox": {
+            "type": "boolean"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "client_request_id",
+          "text"
+        ],
+        "type": "object",
+        "x-jaz-generated": true
+      },
+      "SubmitTurn": {
+        "properties": {
+          "attachment_ids": {
             "items": {
-              "$ref": "#/components/schemas/ReplyContext"
-            }
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "client_request_id": {
+            "type": "string"
+          },
+          "contexts": {
+            "items": {
+              "$ref": "#/components/schemas/MessageContext"
+            },
+            "type": "array"
+          },
+          "device_cwd": {
+            "type": "string"
+          },
+          "device_grant_id": {
+            "type": "string"
+          },
+          "execution_mode": {
+            "type": "string"
+          },
+          "executor_target": {
+            "type": "string"
+          },
+          "goal_requested": {
+            "type": "boolean"
           },
           "images": {
-            "type": "array",
-            "maxItems": 5,
             "items": {
-              "$ref": "#/components/schemas/Image"
-            }
+              "$ref": "#/components/schemas/TurnImage"
+            },
+            "type": "array"
           },
-          "uploads": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "required": [
-                "path"
-              ],
-              "properties": {
-                "path": {
-                  "type": "string"
-                },
-                "name": {
-                  "type": "string"
-                }
-              }
-            }
+          "machine_id": {
+            "type": "string"
+          },
+          "model_profile_id": {
+            "type": "string"
+          },
+          "plan_requested": {
+            "type": "boolean"
+          },
+          "require_sandbox": {
+            "type": "boolean"
+          },
+          "text": {
+            "type": "string"
           }
-        }
+        },
+        "required": [
+          "client_request_id",
+          "text"
+        ],
+        "type": "object",
+        "x-jaz-generated": true
       },
       "Swarm": {
         "properties": {
@@ -2827,59 +2963,85 @@
         }
       },
       "Turn": {
-        "type": "object",
-        "required": [
-          "id",
-          "thread_id",
-          "actor_user_id",
-          "client_request_id",
-          "status",
-          "turn_epoch",
-          "created_at"
-        ],
         "properties": {
-          "id": {
-            "type": "string"
-          },
-          "thread_id": {
-            "type": "string"
-          },
           "actor_user_id": {
             "type": "string"
           },
           "client_request_id": {
             "type": "string"
           },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "org_id": {
+            "type": "string"
+          },
           "status": {
             "type": "string"
           },
-          "turn_epoch": {
-            "$ref": "#/components/schemas/Sequence"
+          "thread_id": {
+            "type": "string"
           },
-          "created_at": {
-            "type": "string",
-            "format": "date-time"
+          "turn_epoch": {
+            "type": "integer"
+          },
+          "worker_release": {
+            "type": "string"
           }
-        }
+        },
+        "required": [
+          "id",
+          "thread_id",
+          "actor_user_id",
+          "client_request_id",
+          "turn_epoch",
+          "status",
+          "created_at"
+        ],
+        "type": "object",
+        "x-jaz-generated": true
+      },
+      "TurnImage": {
+        "properties": {
+          "base64": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "media_type": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "type": "object",
+        "x-jaz-generated": true
       },
       "TurnSubmission": {
-        "type": "object",
+        "properties": {
+          "queued": {
+            "type": "boolean"
+          },
+          "replayed": {
+            "type": "boolean"
+          },
+          "turn": {
+            "$ref": "#/components/schemas/Turn"
+          }
+        },
         "required": [
           "turn",
           "replayed",
           "queued"
         ],
-        "properties": {
-          "turn": {
-            "$ref": "#/components/schemas/Turn"
-          },
-          "replayed": {
-            "type": "boolean"
-          },
-          "queued": {
-            "type": "boolean"
-          }
-        }
+        "type": "object",
+        "x-jaz-generated": true
       },
       "VaultApprovalSpec": {
         "properties": {
@@ -3453,7 +3615,7 @@
             "$ref": "#/components/responses/Queue"
           },
           "202": {
-            "description": "Steer signal submitted. Reconcile the queue after queue_updated."
+            "$ref": "#/components/responses/Queue"
           },
           "404": {
             "$ref": "#/components/responses/Error"
@@ -3690,6 +3852,41 @@
         "responses": {
           "204": {
             "description": "Installation no longer registered"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/threads/{id}/steer": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ThreadID"
+        }
+      ],
+      "post": {
+        "operationId": "steerThread",
+        "description": "Steer or interrupt the active turn, or queue the input as a follow-up. Use /turns for attachments.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SteerTurn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Input applied or replayed."
+          },
+          "201": {
+            "description": "Started a new turn."
+          },
+          "202": {
+            "description": "Input accepted for delivery."
           },
           "default": {
             "$ref": "#/components/responses/Error"

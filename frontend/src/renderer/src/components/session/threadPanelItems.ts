@@ -3,7 +3,6 @@ import { MarkdownManager } from '@tiptap/markdown'
 import { findFileReferences, isHTMLPath, isMarkdownPath, isSpreadsheetPath, isWordPath, type FileReference } from '@shared/fileReader'
 import { itemLabel } from '@/components/canvas/board'
 import { isAppToolCall, parseAppToolOutput } from '@/components/session/appTool'
-import type { LiveExchange } from '@/components/session/liveTranscript'
 import { isArtifactToolName } from '@/components/session/toolVisibility'
 import type { CanvasDocument } from '@/lib/api/canvas'
 import type { ChatMessage, Session, SessionEvent } from '@/lib/api/types'
@@ -17,11 +16,10 @@ type ThreadPanelItem = { id: string; label: string; tab: ThreadContentTab | { ki
 
 const markdown = new MarkdownManager({ extensions: [] }).instance
 
-export function threadPanelItems({ session, messages, events, live, apps, canvas }: {
+export function threadPanelItems({ session, messages, events, apps, canvas }: {
   session: Pick<Session, 'id' | 'runtime_ref'>
   messages: ChatMessage[]
   events: SessionEvent[]
-  live?: LiveExchange | null
   apps?: PublishedAppRef[]
   canvas?: CanvasDocument
 }): ThreadPanelItem[] {
@@ -106,13 +104,6 @@ export function threadPanelItems({ session, messages, events, live, apps, canvas
     }
     addMarkdown(event.type === 'acp_message' ? event.content : event.acp?.assistant)
     for (const call of event.acp?.tool_calls ?? []) addTool(call)
-  }
-  if (live) {
-    addMarkdown(live.user)
-    addMarkdown(live.assistant)
-    for (const tool of live.tools) {
-      addTool({ tool_name: tool.name, raw_input: tool.args, raw_output: tool.result, status: tool.result === undefined ? 'running' : 'completed' })
-    }
   }
   for (const app of apps ?? []) add(publishedAppTab(app), app.title)
   return [...items.values()]

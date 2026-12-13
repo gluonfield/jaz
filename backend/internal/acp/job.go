@@ -133,11 +133,8 @@ type jobState struct {
 	usage                 usageAccumulator
 	turnResultDiscarded   bool
 	turnContextExtensions promptmodule.Modules
-	assistantText         strings.Builder
+	assistant             assistantTurn
 	thoughtText           strings.Builder
-	replyText             strings.Builder
-	replyID               string
-	resultText            strings.Builder
 	// leases counts callers holding the process outside a turn; retired marks
 	// a job whose process is being stopped as idle, which takes no more.
 	leases  int
@@ -389,11 +386,10 @@ func (j *jobState) beginTurnLocked(completion CompletionMode, stored storage.Tur
 	j.State = StateRunning
 	j.Assistant = ""
 	j.Thought = ""
-	j.assistantText.Reset()
-	j.thoughtText.Reset()
-	j.resultText.Reset()
+	j.assistant = assistantTurn{}
 	j.Result = ""
-	j.endReplyLocked()
+	j.Reply = ""
+	j.thoughtText.Reset()
 	if len(j.Plan) > 0 {
 		j.Plan = sessionevents.PlanCleared
 	} else {
@@ -451,11 +447,10 @@ func (j *jobState) discardTurnResult() {
 	j.ToolCalls = nil
 	j.Permissions = nil
 	j.ActiveOperation = ""
-	j.assistantText.Reset()
-	j.thoughtText.Reset()
-	j.resultText.Reset()
+	j.assistant = assistantTurn{}
 	j.Result = ""
-	j.endReplyLocked()
+	j.Reply = ""
+	j.thoughtText.Reset()
 	j.toolByID = nil
 	j.pendingToolUpdateByID = nil
 	j.turnResultDiscarded = true
@@ -465,31 +460,6 @@ func (j *jobState) resultDiscarded() bool {
 	j.mu.RLock()
 	defer j.mu.RUnlock()
 	return j.turnResultDiscarded
-}
-
-func (j *jobState) appendAssistantLocked(chunk string) {
-	if j.assistantText.Len() == 0 && j.Assistant != "" {
-		j.assistantText.WriteString(j.Assistant)
-	}
-	j.assistantText.WriteString(chunk)
-	j.Assistant = j.assistantText.String()
-}
-
-// replyLocked adds a chunk of message id to the turn's final reply, which
-// another message replaces.
-func (j *jobState) replyLocked(id, chunk string) {
-	if id != j.replyID {
-		j.endReplyLocked()
-		j.replyID = id
-	}
-	j.replyText.WriteString(chunk)
-	j.Reply = j.replyText.String()
-}
-
-// endReplyLocked clears the final reply as the agent acts after writing it.
-func (j *jobState) endReplyLocked() {
-	j.replyText.Reset()
-	j.Reply = ""
 }
 
 func (j *jobState) appendThoughtLocked(chunk string) {

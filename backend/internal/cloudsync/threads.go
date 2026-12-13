@@ -87,7 +87,17 @@ func (s *Service) createThread(ctx context.Context, workspaceID, executorTarget 
 	return created.ToSession(), raw, status, nil
 }
 
-func (s *Service) CreateTurn(ctx context.Context, workspace, threadID string, body json.RawMessage) (json.RawMessage, int, error) {
+type ThreadInput string
+
+const (
+	SubmitTurn ThreadInput = "turns"
+	SteerTurn  ThreadInput = "steer"
+)
+
+func (s *Service) SendThreadInput(ctx context.Context, workspace, threadID string, action ThreadInput, body json.RawMessage) (json.RawMessage, int, error) {
+	if action != SubmitTurn && action != SteerTurn {
+		return nil, 0, ErrInvalidPath
+	}
 	if err := validatePathSegment(threadID); err != nil {
 		return nil, 0, err
 	}
@@ -98,7 +108,7 @@ func (s *Service) CreateTurn(ctx context.Context, workspace, threadID string, bo
 	if acc.ID != workspace {
 		return nil, 0, ErrWorkspaceChanged
 	}
-	raw, code, err := s.clientFor(acc.ID).doJSON(ctx, http.MethodPost, acc.BaseURL, "/v1/threads/"+url.PathEscape(threadID)+"/turns", acc.Token, body)
+	raw, code, err := s.clientFor(acc.ID).doJSON(ctx, http.MethodPost, acc.BaseURL, "/v1/threads/"+url.PathEscape(threadID)+"/"+string(action), acc.Token, body)
 	if err != nil {
 		return nil, code, err
 	}
@@ -126,27 +136,6 @@ func (s *Service) CancelThread(ctx context.Context, workspace, threadID string) 
 	if s.isGeneration(gen) {
 		_ = s.store.UpdateCloudThreadStatus(ctx, acc.ID, threadID, storage.StatusIdle, time.Now().UTC())
 		s.TriggerSync()
-	}
-	return raw, code, nil
-}
-
-func (s *Service) SteerThread(ctx context.Context, workspace, threadID string, payload json.RawMessage) (json.RawMessage, int, error) {
-	if err := validatePathSegment(threadID); err != nil {
-		return nil, 0, err
-	}
-	acc, gen, ok := s.activeAccountWithGen()
-	if !ok || acc.Token == "" {
-		return nil, 0, ErrNotConnected
-	}
-	if acc.ID != workspace {
-		return nil, 0, ErrWorkspaceChanged
-	}
-	raw, code, err := s.clientFor(acc.ID).doJSON(ctx, http.MethodPost, acc.BaseURL, "/v1/threads/"+url.PathEscape(threadID)+"/steer", acc.Token, payload)
-	if err != nil {
-		return nil, code, err
-	}
-	if s.isGeneration(gen) {
-		_ = s.store.UpdateCloudThreadStatus(ctx, acc.ID, threadID, storage.StatusRunning, time.Now().UTC())
 	}
 	return raw, code, nil
 }

@@ -9,6 +9,7 @@ import (
 
 	"github.com/gluonfield/jaz/backend/internal/cloudsync"
 	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/protocol"
 )
 
 var errCloudLocalQueueFull = errors.New("this thread's queue is full")
@@ -37,44 +38,17 @@ func cloudLocalQueueFull(queue []storage.QueuedMessage, prompt *storage.CloudLoc
 }
 
 func cloudLocalRequest(message storage.QueuedMessage) cloudsync.StartLocalTurnRequest {
-	return cloudsync.StartLocalTurnRequest{
-		ClientRequestID: firstNonEmpty(message.ClientRequestID, message.ID),
-		Text:            message.Text, Contexts: message.Contexts, CloudLocalPrompt: *message.CloudLocal,
-		PlanRequested: message.PlanRequested,
+	return protocol.LocalTurnRequest{
+		SubmitTurn: protocol.SubmitTurn{
+			ClientRequestID: firstNonEmpty(message.ClientRequestID, message.ID),
+			ExecutorTarget:  message.CloudLocal.ExecutorTarget,
+			ThreadPrompt: protocol.ThreadPrompt{
+				Text: message.Text, Contexts: message.Contexts, Images: message.CloudLocal.Images, AttachmentIDs: message.CloudLocal.AttachmentIDs,
+				PlanRequested: message.PlanRequested, GoalRequested: message.GoalRequested,
+			},
+		},
+		Interrupt: message.CloudLocal.Interrupt,
 	}
-}
-
-func (s *Server) serveModeBQueue(w http.ResponseWriter, r *http.Request, workspace string) bool {
-	scope := r.URL.Query().Get("local_only")
-	if scope == "0" {
-		return false
-	}
-	threadID := r.PathValue("id")
-	if r.Method == http.MethodPost {
-		defer s.lockSession("cloud-local:" + threadID)()
-	}
-	runner, err := s.findCloudLocalRunner(workspace, threadID)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, err)
-		return true
-	}
-	localOnly := scope == "1"
-	if !slices.ContainsFunc(runner.QueuedMessages, isCloudLocalMessage) && (!localOnly || r.Method == http.MethodGet || runner.ID == "") {
-		if localOnly {
-			w.WriteHeader(http.StatusNoContent)
-			return true
-		}
-		return false
-	}
-	if r.Method == http.MethodGet {
-		s.writeCanonicalQueue(w, runner)
-	} else {
-		s.mutateCanonicalQueue(w, r, runner)
-	}
-	if bridge, ok := s.Cloud.(cloudLocalTurnBridge); ok && s.ACP != nil {
-		s.kickCloudLocalQueue(bridge, workspace, threadID, runner.ID)
-	}
-	return true
 }
 
 // The caller holds the Cloud thread's admission lock. The relay owns the next
@@ -103,7 +77,7 @@ func (s *Server) drainCloudLocalQueue(bridge cloudLocalTurnBridge, workspace, th
 			again, err = s.advanceCloudLocalQueue(ctx, bridge, workspace, threadID, runnerID)
 		}
 		var upstream *cloudsync.UpstreamError
-		retry := errors.As(err, &upstream) && (upstream.StatusCode == http.StatusConflict || upstream.StatusCode >= 500)
+		retry := ctx.Err() == nil && err != nil && (!errors.As(err, &upstream) || upstream.StatusCode == http.StatusConflict || !rejectedLocalTurn(upstream.StatusCode))
 		if !again && !retry {
 			s.cloudLocalQueueDrains.Delete(key)
 		}
@@ -131,16 +105,27 @@ func (s *Server) advanceCloudLocalQueue(ctx context.Context, bridge cloudLocalTu
 	}
 	index := slices.IndexFunc(runner.QueuedMessages, isCloudLocalMessage)
 	if index < 0 {
-		return false, nil
+		claimed, _, err := s.startCloudLocalTurn(ctx, bridge, workspace, threadID, runner, protocol.LocalTurnRequest{ClaimNext: true})
+		return claimed.Replayed && err == nil, err
 	}
 	message := runner.QueuedMessages[index]
-	started, _, err := s.startCloudLocalTurn(ctx, bridge, workspace, threadID, runner, cloudLocalRequest(message), message.GoalRequested)
+	started, _, err := s.sendCloudLocalOutbox(ctx, bridge, workspace, threadID, runner, cloudLocalRequest(message), message.ID)
 	if started.Turn.ID == "" {
 		return false, err
 	}
-	// The remote receipt makes replay safe if updating the local queue fails.
-	if _, removeErr := s.mutateSessionQueue(runnerID, queueRequest{Op: "delete", ID: message.ID}); removeErr != nil {
-		return false, removeErr
+	return started.Replayed || started.Queued || err != nil, nil
+}
+
+func rejectedLocalTurn(status int) bool {
+	return status >= 400 && status < 500 && status != http.StatusTooManyRequests && status != http.StatusRequestTimeout
+}
+
+func (s *Server) sendCloudLocalOutbox(ctx context.Context, bridge cloudLocalTurnBridge, workspace, threadID string, runner storage.Session, req protocol.LocalTurnRequest, id string) (protocol.LocalTurnLease, int, error) {
+	result, status, err := s.startCloudLocalTurn(ctx, bridge, workspace, threadID, runner, req)
+	if result.Turn.ID != "" || rejectedLocalTurn(status) {
+		if _, removeErr := s.mutateSessionQueue(runner.ID, queueRequest{Op: "delete", ID: id}); removeErr != nil && !errors.Is(removeErr, errQueueItemMissing) {
+			return result, status, removeErr
+		}
 	}
-	return started.Replayed || err != nil, nil
+	return result, status, err
 }

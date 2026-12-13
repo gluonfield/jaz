@@ -1,6 +1,7 @@
 package protocol
 
 import (
+	"cmp"
 	"sort"
 	"strings"
 	"time"
@@ -251,8 +252,8 @@ func dedupeBySeq(events []Event) []Event {
 }
 
 func transcriptItemLess(a, b transcriptItem) bool {
-	seqA := a.event.Seq
-	seqB := b.event.Seq
+	seqA := cmp.Or(a.event.FirstSeq, a.event.Seq)
+	seqB := cmp.Or(b.event.FirstSeq, b.event.Seq)
 	if seqA != 0 && seqB != 0 && a.event.SessionID == b.event.SessionID {
 		return seqA < seqB
 	}

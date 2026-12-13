@@ -86,9 +86,6 @@ type CreateThreadRequest struct {
 	DeviceCwd              string              `json:"device_cwd,omitempty"`
 	PersonalSourcesEnabled bool                `json:"personal_sources_enabled,omitempty"`
 	EnvironmentID          string              `json:"environment_id,omitempty"`
-	GitRepo                string              `json:"git_repo,omitempty"`
-	GitBaseBranch          string              `json:"git_base_branch,omitempty"`
-	GitBranch              string              `json:"git_branch,omitempty"`
 	GitRepos               []ThreadGitRepoSpec `json:"git_repos,omitzero"`
 }
 

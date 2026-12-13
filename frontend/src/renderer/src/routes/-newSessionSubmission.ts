@@ -1,6 +1,7 @@
 import { newThreadRequestID } from '@/lib/api/canonicalThreads'
 import type { InitialMessage } from '@/lib/api/canonicalThreadTypes'
-import { createSession, createsWithOpeningTurn, usesCloudThread, type CreateSessionInput } from '@/lib/api/sessions'
+import { createSession, createsWithOpeningTurn, uploadSessionFiles, usesCloudThread, type CreateSessionInput } from '@/lib/api/sessions'
+import type { Attachment } from '@/lib/api/types'
 import { userInputMessageBlocks } from '@/lib/messageBlocks'
 import type { PendingUserMessage } from '@/lib/outbox'
 import type { SendMessageOptions } from '@/lib/sendMessage'
@@ -13,6 +14,7 @@ export interface InitialSessionPrompt extends PendingUserMessage {
 export interface OpeningAttempt {
   fingerprint: string
   requestId: string
+  uploads?: { sessionId: string; attachments: Attachment[] }
 }
 
 declare module '@tanstack/history' {
@@ -47,23 +49,31 @@ export async function submitNewSession(
   const cloud = usesCloudThread(input)
   const creation = cloud ? input : { ...input, title: input.title ?? (text.trim() || undefined) }
   const initial = createsWithOpeningTurn(input) ? await inlineOpening(text, options) : undefined
-  let requestId: string | undefined
-  if (initial || cloud) {
-    const files = options.files?.map(({ name, size, lastModified }) => [name, size, lastModified])
-    const fingerprint = JSON.stringify([creation, initial ?? { ...options, text, files }])
-    requestId = attempt?.current?.fingerprint === fingerprint ? attempt.current.requestId : newThreadRequestID()
-    if (attempt) attempt.current = { fingerprint, requestId }
-  }
-  const session = await createSession(creation, requestId ? { message: initial, requestId } : undefined)
+  const files = options.files?.map(({ name, size, lastModified }) => [name, size, lastModified])
+  const fingerprint = JSON.stringify([creation, initial ?? { ...options, text, files }])
+  const opening: OpeningAttempt = attempt?.current?.fingerprint === fingerprint
+    ? attempt.current
+    : { fingerprint, requestId: newThreadRequestID() }
+  if (attempt) attempt.current = opening
+  const { requestId } = opening
+  const session = await createSession(creation, { message: initial, requestId })
   if (initial) {
     if (attempt) attempt.current = undefined
     open({
       sessionId: session.id,
-      id: requestId ?? 'initial',
+      id: requestId,
       baselineMessageSeq: 0,
       message: { role: 'user', content: text, blocks: userInputMessageBlocks(text, [], []), created_at: at },
     })
     return
+  }
+  if (options.files?.length) {
+    if (opening.uploads?.sessionId !== session.id) {
+      const cloudRunId = session.backend === 'cloud' ? session.run_id || session.id : undefined
+      const attachments = await uploadSessionFiles(session.id, options.files, cloudRunId)
+      opening.uploads = { sessionId: session.id, attachments }
+    }
+    options = { ...options, files: [], attachments: [...(options.attachments ?? []), ...opening.uploads.attachments] }
   }
   const appended = await appendSessionPrompt(session.id, text, options, 'initial', undefined, {
     isCloud: session.backend === 'cloud',
@@ -75,7 +85,7 @@ export async function submitNewSession(
   if (!appended) throw new Error('Cannot start a session without a message')
   open({
     sessionId: session.id,
-    id: appended.clientRequestId ?? 'initial',
+    id: appended.clientRequestId,
     baselineMessageSeq: 0,
     message: {
       role: 'user',

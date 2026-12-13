@@ -36,18 +36,16 @@ test('opens with the first prompt visible only after persisting it once', async 
     projectedBeforeHistory: [[1_000_000, 'inspect this']],
     projectedAfterHistory: [[1, 'inspect this']],
     requests: [
-      { path: '/v1/sessions', body: { title: 'Inspect this' } },
+      { path: '/v1/threads', body: { idempotency_key: expect.any(String), client_message_id: expect.any(String), title: 'Inspect this' } },
       {
-        path: '/v1/sessions/session-1/queue',
+        path: '/v1/threads/session-1/turns',
         body: {
-          op: 'append',
-          message: {
-            text: 'inspect this',
-            contexts: [{ type: 'selection', text: 'evidence', comment: 'note' }],
-            attachment_ids: ['attachment-1'],
-            plan_requested: true,
-            goal_requested: true,
-          },
+          client_request_id: expect.any(String),
+          text: 'inspect this',
+          contexts: [{ type: 'selection', text: 'evidence', comment: 'note' }],
+          attachment_ids: ['attachment-1'],
+          plan_requested: true,
+          goal_requested: true,
         },
       },
     ],
@@ -61,12 +59,12 @@ test('applies the new composer choice before submitting its first prompt', async
       route: '/new',
       settled: false,
       requests: [
-        { path: '/v1/sessions', body: { title: 'Inspect this' } },
+        { path: '/v1/threads', body: { idempotency_key: expect.any(String), client_message_id: expect.any(String), title: 'Inspect this' } },
         { path: '/v1/sessions/session-1/agent/config', body: { id: 'fast-mode', value: fastMode } },
       ],
     })
     expect(result.requests.map((request) => request.path)).toEqual([
-      '/v1/sessions', '/v1/sessions/session-1/agent/config', '/v1/sessions/session-1/queue',
+      '/v1/threads', '/v1/sessions/session-1/agent/config', '/v1/threads/session-1/turns',
     ])
     expect(result.route).toBe('/sessions/session-1')
   }
@@ -86,8 +84,8 @@ test('an explicit worktree choice takes precedence over the Local project defaul
   for (const worktree of ['on', 'off']) {
     const result = await submission(`?worktree=${worktree}`)
     expect(result.requests[0]).toEqual({
-      path: '/v1/sessions',
-      body: { title: 'Inspect this', space_id: 'project', worktree: worktree === 'on' },
+      path: '/v1/threads',
+      body: { idempotency_key: expect.any(String), client_message_id: expect.any(String), title: 'Inspect this', space_id: 'project', worktree: worktree === 'on' },
     })
   }
 })
@@ -98,6 +96,19 @@ test('a rejected initial setting prevents the first prompt and navigation', asyn
   expect(result.settled).toBe(false)
   expect(result.error).toBe('Fast Mode is unavailable')
   expect(result.requests.map((request) => request.path)).toEqual([
-    '/v1/sessions', '/v1/sessions/session-1/agent/config',
+    '/v1/threads', '/v1/sessions/session-1/agent/config',
   ])
+})
+
+test('an opening retry reuses the thread, request and scoped upload after a lost receipt', async () => {
+  const { error, requests } = await submission('?retry=1')
+  expect(error).toBe('lost response')
+  expect(requests.map(({ path }) => path)).toEqual([
+    '/v1/threads', '/v1/sessions/session-1/attachments', '/v1/threads/session-1/turns',
+    '/v1/threads', '/v1/threads/session-1/turns',
+  ])
+  expect(requests[3].body).toEqual(requests[0].body)
+  expect(requests[2].body.client_request_id).toBe(requests[0].body.idempotency_key)
+  expect(requests[4].body).toEqual(requests[2].body)
+  expect(requests[4].body.attachment_ids).toEqual(['upload-2'])
 })

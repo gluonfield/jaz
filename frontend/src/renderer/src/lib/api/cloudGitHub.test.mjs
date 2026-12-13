@@ -206,7 +206,7 @@ test('GitHub repo and branch listing expose reconnect on 428 and push preserves 
   })
 })
 
-test('thread repo endpoints, compare-URL PR fallback, and thread git_repo forward exact payloads', async () => {
+test('thread repo endpoints, compare-URL PR fallback, and thread git_repos forward exact payloads', async () => {
   const api = setupCloudApi()
   const calls = []
   replace('fetch', async (url, init) => {
@@ -228,8 +228,7 @@ test('thread repo endpoints, compare-URL PR fallback, and thread git_repo forwar
         visibility: 'private',
         title: 'Bugfix',
         status: 'idle',
-        git_repo: body.git_repo,
-        git_base_branch: body.git_base_branch,
+        git_repos: body.git_repos,
         updated_at: '2026-11-25T12:00:00Z',
       })
     }
@@ -255,13 +254,11 @@ test('thread repo endpoints, compare-URL PR fallback, and thread git_repo forwar
   expect(diff.previews).toHaveLength(1)
   expect(calls.at(-1)?.url).toBe('https://cloud.jaz.example/v1/threads/th_1/repo/diff?repo=acme%2Fapp&path=src%2Fa.ts')
 
-  const session = await api.createSession({
+  await api.createSession({
     title: 'Bugfix',
-    git_repo: 'acme/app',
-    git_base_branch: 'develop',
+    git_repos: [{ repo: 'acme/app', base_branch: 'develop' }],
   })
-  expect(session.git_repo).toBe('acme/app')
-  expect(session.git_base_branch).toBe('develop')
+  expect(calls.at(-1).body.git_repos).toEqual([{ repo: 'acme/app', base_branch: 'develop' }])
 })
 
 test('GitHub URL and segment guards reject unsafe schemes and invalid org/repo names', async () => {
@@ -295,11 +292,8 @@ test('Cloud repo selections preserve inheritance, explicit empty lists, and per-
     if (pathname === '/v1/threads') {
       return Response.json({ id: 'thread', run_id: 'run', owner_user_id: 'owner', visibility: 'space', status: 'idle' })
     }
-    if (pathname === '/v1/threads/legacy/repo') {
-      return Response.json({ attached: true, ...repos[0] })
-    }
     if (pathname.endsWith('/repo')) {
-      return Response.json({ attached: true, ...repos[0], repos })
+      return Response.json({ repos })
     }
     if (pathname.endsWith('/diff')) {
       return Response.json({ repo: searchParams.get('repo'), diffs: [{ path: 'README.md', content: searchParams.get('repo') }] })
@@ -316,7 +310,6 @@ test('Cloud repo selections preserve inheritance, explicit empty lists, and per-
   expect(session.owner_user_id).toBe('owner')
 
   expect(await api.getCloudThreadRepos('thread')).toEqual(repos)
-  expect(await api.getCloudThreadRepos('legacy')).toEqual([repos[0]])
   await api.saveCloudThreadRepo('thread', repos[1])
   expect(calls.at(-1)).toMatchObject({ method: 'POST', pathname: '/v1/threads/thread/repos', body: repos[1] })
   await api.detachCloudThreadRepo('thread', 'guide')

@@ -17,7 +17,6 @@ import { useBrowserSessions } from '@/lib/browserSessions'
 import { useContextMenuTrigger } from '@/lib/hooks/useContextMenuTrigger'
 import { useRefetchAfterWork } from '@/lib/hooks/useRefetchAfterWork'
 import type { NewSidePanelTab, SidePanelTab } from '@/lib/sidePanelTabs'
-import type { LiveExchange } from '@/components/session/liveTranscript'
 import { threadPanelItems } from '@/components/session/threadPanelItems'
 
 const MENU_TYPES = {
@@ -56,11 +55,10 @@ function BuiltInRows({ sideChatAvailable, onAdd }: {
     })
 }
 
-export function SidePanelLauncher({ session, messages, events, live, readCanvas, working, sideChatAvailable, onAdd, onOpenFile }: {
+export function SidePanelLauncher({ session, messages, events, readCanvas, working, sideChatAvailable, onAdd, onOpenFile }: {
   session: Session
   messages: ChatMessage[]
   events: SessionEvent[]
-  live: LiveExchange | null
   readCanvas: boolean
   working: boolean
   sideChatAvailable: boolean
@@ -70,7 +68,7 @@ export function SidePanelLauncher({ session, messages, events, live, readCanvas,
   const { data: apps } = useQuery(appsQuery({ scope: 'mine', sourceThreadId: session.id }))
   const { data: canvas, refetch } = useQuery({ ...sessionCanvasQuery(session.id), enabled: readCanvas })
   useRefetchAfterWork(working && readCanvas, refetch)
-  const items = useMemo(() => threadPanelItems({ session, messages, events, live, apps, canvas }), [session, messages, events, live, apps, canvas])
+  const items = useMemo(() => threadPanelItems({ session, messages, events, apps, canvas }), [session, messages, events, apps, canvas])
   return <div className="m-auto max-h-full w-52 overflow-y-auto p-2">
     <BuiltInRows sideChatAvailable={sideChatAvailable} onAdd={onAdd} />
     {items.map(({ id, label, tab }) => <PanelRow key={id} label={label}

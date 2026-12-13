@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"net/url"
 	"path"
-	"slices"
 	"strings"
 	"time"
 
@@ -77,7 +76,6 @@ func (s *Server) createModeBCloudThread(w http.ResponseWriter, r *http.Request, 
 	}
 	input := req.CloudThread(workspace)
 	input.ModelProfileID = ""
-	input.GitRepo, input.GitBaseBranch, input.GitBranch = "", "", ""
 	input.DeviceCwd, input.DeviceGrantID = "", ""
 	input.GitRepos = []cloudsync.ThreadGitRepoSpec{}
 	input.SourceType = strings.TrimSpace(req.SourceType)
@@ -128,15 +126,13 @@ func (s *Server) createModeBCloudThread(w http.ResponseWriter, r *http.Request, 
 		}
 	}
 	if req.InitialMessage != nil {
-		turnResp, _, err := s.startCloudLocalTurn(r.Context(), bridge, workspace, id, runner, cloudsync.StartLocalTurnRequest{
-			ClientRequestID:  firstNonEmpty(optionalRequestID(req.ClientMessageID), optionalRequestID(req.IdempotencyKey)),
-			Text:             req.InitialMessage.Text,
-			Contexts:         req.InitialMessage.Contexts,
-			CloudLocalPrompt: storage.CloudLocalPrompt{Images: req.InitialMessage.Images, ExecutorTarget: input.ExecutorTarget},
-			PlanRequested:    req.InitialMessage.PlanRequested,
-		}, req.InitialMessage.GoalRequested)
-		if err != nil {
-			cloudapi.WriteError(w, err)
+		turnResp, _, ok := s.submitCloudLocalTurn(w, r, bridge, workspace, id, runner, protocol.LocalTurnRequest{
+			SubmitTurn: protocol.SubmitTurn{
+				ClientRequestID: firstNonEmpty(optionalRequestID(req.ClientMessageID), optionalRequestID(req.IdempotencyKey), id+":opening"),
+				ThreadPrompt:    *req.InitialMessage, ExecutorTarget: input.ExecutorTarget,
+			},
+		})
+		if !ok {
 			return
 		}
 		var response map[string]json.RawMessage
@@ -205,21 +201,12 @@ func canonicalCloudID(data json.RawMessage) (string, error) {
 }
 
 func (s *Server) trySubmitModeBTurn(w http.ResponseWriter, r *http.Request, workspace, cloudThreadID string, raw json.RawMessage) bool {
-	var req struct {
-		cloudsync.StartLocalTurnRequest
-		Message        string `json:"message"`
-		ExecutionMode  string `json:"execution_mode"`
-		ModelProfileID string `json:"model_profile_id"`
-		MachineID      string `json:"machine_id"`
-		GoalRequested  bool   `json:"goal_requested"`
-		RequireSandbox bool   `json:"require_sandbox"`
-		Mode           string `json:"mode"`
-	}
+	var req protocol.AgentInput
 	if json.Unmarshal(raw, &req) != nil {
 		return false
 	}
 	explicitLocal := req.ExecutionMode == "local_acp"
-	if !explicitLocal && (req.ExecutionMode != "" || req.ModelProfileID != "" || req.ExecutorTarget != "" || req.MachineID != "" || req.DeviceID != "") {
+	if !explicitLocal && (req.ExecutionMode != "" || req.ModelProfileID != "" || req.ExecutorTarget != "" || req.MachineID != "") {
 		return false
 	}
 	unlock := s.lockSession("cloud-local:" + cloudThreadID)
@@ -240,167 +227,132 @@ func (s *Server) trySubmitModeBTurn(w http.ResponseWriter, r *http.Request, work
 		writeError(w, http.StatusServiceUnavailable, cloudsync.ErrNotConnected)
 		return true
 	}
-	if req.RequireSandbox {
-		writeError(w, http.StatusBadRequest, fmt.Errorf("local ACP cannot run in a Cloud sandbox"))
-		return true
-	}
 	req.ExecutorTarget = firstNonEmpty(req.ExecutorTarget, req.MachineID)
-	explicitReqID := strings.TrimSpace(req.ClientRequestID)
-	voiceKey := storage.VoiceDelegationKey(req.Contexts)
-	req.ClientRequestID = cmp.Or(explicitReqID, voiceKey)
-	req.Text = cmp.Or(strings.TrimSpace(req.Text), strings.TrimSpace(req.Message))
-	if !req.CloudLocalPrompt.HasMedia() && !storage.HasMessageContent(req.Text, req.Contexts, nil) {
-		writeError(w, http.StatusBadRequest, fmt.Errorf("text, images, or uploads are required"))
-		return true
-	}
-	for _, image := range req.Images {
-		if inlineImageContentType(image) == "" {
-			writeError(w, http.StatusBadRequest, fmt.Errorf("inline images require base64-encoded image data"))
-			return true
-		}
-	}
-	active, running := s.activeLocalTurns.Load(cloudLocalKey(workspace, cloudThreadID))
-	isVoiceInput := r.Pattern == "POST /v1/threads/{id}/agent/input"
-	isSteerOrVoice := r.Pattern == "POST /v1/threads/{id}/steer" || isVoiceInput
-	if isSteerOrVoice {
-		mode, err := agentsessions.ParseTurnMode(req.Mode)
-		if err != nil {
+	if r.Pattern == threadTurnRoute {
+		if _, err := queuedCanonicalPrompt(req.ThreadPrompt); err != nil {
 			writeError(w, http.StatusBadRequest, err)
 			return true
 		}
-		req.Mode = mode
+	} else {
+		if r.Pattern == threadInputRoute {
+			req.Text = cmp.Or(strings.TrimSpace(req.Text), req.Message)
+		}
+		if err := req.Normalize(); err != nil {
+			writeError(w, http.StatusBadRequest, err)
+			return true
+		}
+		if req.RequireSandbox {
+			writeError(w, http.StatusBadRequest, fmt.Errorf("sandbox execution requires a Cloud thread"))
+			return true
+		}
+	}
+	explicitID := strings.TrimSpace(req.ClientRequestID)
+	req.ClientRequestID = cmp.Or(storage.VoiceDelegationKey(req.Contexts), explicitID)
+	if req.ClientRequestID == "" {
+		req.ClientRequestID = s.Store.NewSessionID()
+	}
+	local := protocol.LocalTurnRequest{SubmitTurn: req.SubmitTurn}
+	if r.Pattern != threadTurnRoute {
+		local.Interrupt = req.Mode == "interrupt"
+		if s.trySteerCloudLocalTurn(w, r, runner, local, explicitID, req.Mode) {
+			return true
+		}
+	}
+	started, status, sent := s.submitCloudLocalTurn(w, r, bridge, workspace, cloudThreadID, runner, local)
+	if sent {
+		writeJSON(w, status, started.TurnSubmission)
+	}
+	return true
+}
+
+func (s *Server) trySteerCloudLocalTurn(w http.ResponseWriter, r *http.Request, runner storage.Session, req protocol.LocalTurnRequest, explicitID, mode string) bool {
+	active, running := s.activeLocalTurns.Load(cloudLocalKey(runner.WorkspaceID, runner.SourceID))
+	if running && active.(*activeCloudLocalTurn).requestID == req.ClientRequestID {
+		return false
+	}
+	receipts := storage.InputMessageReceipts(explicitID, req.Contexts)
+	received, err := storage.HasInputMessageReceipt(s.Store, runner.ID, receipts)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return true
+	}
+	if received {
+		writeJSON(w, http.StatusOK, map[string]any{"mode": "steer", "action": "steered", "replayed": true, "queued": false})
+		return true
+	}
+	if !running || mode == "queue" || mode == "interrupt" {
+		return false
 	}
 	store, ok := s.Store.(storage.ThreadTurnQueue)
 	if !ok {
 		writeError(w, http.StatusServiceUnavailable, errors.New("canonical turn storage is unavailable"))
 		return true
 	}
-	_, hadReceipt, err := store.LoadTurnReceipt(runner.ID, req.ClientRequestID)
+	_, submitted, err := store.LoadTurnReceipt(runner.ID, req.ClientRequestID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return true
 	}
-	if !hadReceipt && voiceKey != "" && voiceKey != req.ClientRequestID {
-		_, hadReceipt, err = store.LoadTurnReceipt(runner.ID, voiceKey)
-		if err != nil {
-			writeError(w, http.StatusInternalServerError, err)
-			return true
-		}
-		if hadReceipt {
-			req.ClientRequestID = voiceKey
-		}
+	if submitted {
+		return false
 	}
-	if !hadReceipt {
-		if queuedItem, ok := findQueuedByVoiceKey(runner.QueuedMessages, voiceKey); ok {
-			if queuedItem.ClientRequestID != "" {
-				req.ClientRequestID = queuedItem.ClientRequestID
-			}
-			hadReceipt = true
-		}
+	_, err = s.ACP.Steer(r.Context(), acp.SteerRequest{
+		Session: runner.ID, Message: req.Text, Contexts: req.Contexts,
+		InputEvent: cloudlocal.InputEvent(req), ClientRequestID: explicitID,
+		PlanRequested: req.PlanRequested, FromUser: true,
+	})
+	switch {
+	case err == nil:
+		writeJSON(w, http.StatusAccepted, map[string]any{"mode": "steer", "action": "steered", "queued": false})
+	case r.Pattern == threadInputRoute:
+		agentsessions.WriteInputError(w, err)
+	default:
+		writeError(w, http.StatusConflict, err)
 	}
-	replayingActive := false
-	if running {
-		activeReqID := active.(*activeCloudLocalTurn).requestID
-		if activeReqID != "" {
-			if activeReqID == req.ClientRequestID {
-				replayingActive = true
-			} else if voiceKey != "" && activeReqID == voiceKey {
-				replayingActive = true
-				req.ClientRequestID = voiceKey
-			}
-		}
+	return true
+}
+
+func (s *Server) submitCloudLocalTurn(w http.ResponseWriter, r *http.Request, bridge cloudLocalTurnBridge, workspace, cloudThreadID string, runner storage.Session, local protocol.LocalTurnRequest) (protocol.LocalTurnLease, int, bool) {
+	store, ok := s.Store.(storage.ThreadTurnQueue)
+	if !ok {
+		writeError(w, http.StatusServiceUnavailable, errors.New("canonical turn storage is unavailable"))
+		return protocol.LocalTurnLease{}, 0, false
 	}
-	receipts := storage.InputMessageReceipts(explicitReqID, req.Contexts)
-	hasVoiceMsg, err := storage.HasInputMessageReceipt(s.Store, runner.ID, receipts)
+	req := local.SubmitTurn
+	// Persist until Cloud returns a receipt. Reconnects retry the same request ID.
+	message := storage.QueuedMessage{
+		Text: req.Text, Contexts: req.Contexts, ClientRequestID: req.ClientRequestID, PlanRequested: req.PlanRequested, GoalRequested: req.GoalRequested,
+		CloudLocal: &storage.CloudLocalPrompt{Images: req.Images, AttachmentIDs: req.AttachmentIDs, ExecutorTarget: req.ExecutorTarget, Interrupt: local.Interrupt},
+	}
+	payload := message
+	payload.ClientRequestID = ""
+	accepted, err := s.admitCanonicalTurn(store, runner.ID, message, payload, nil)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err)
-		return true
-	}
-	if !replayingActive && !hadReceipt && hasVoiceMsg {
-		writeJSON(w, http.StatusOK, map[string]any{"mode": "steer", "action": "steered", "replayed": true, "queued": false})
-		return true
-	}
-	if isSteerOrVoice && !replayingActive && !hadReceipt && running && (req.Mode == "" || req.Mode == "steer") {
-		attachments, err := s.stageCloudLocalInputs(r.Context(), bridge, workspace, runner.ID, active.(*activeCloudLocalTurn).runID, req.Images, req.Uploads)
-		if err != nil {
-			removeStagedAttachments(attachments)
-			writeError(w, http.StatusBadRequest, err)
-			return true
-		}
-		if _, err := s.ACP.Steer(r.Context(), acp.SteerRequest{
-			Session:         runner.ID,
-			Message:         req.Text,
-			Contexts:        req.Contexts,
-			Attachments:     attachments,
-			InputEvent:      cloudlocal.InputEvent(req.StartLocalTurnRequest),
-			ClientRequestID: explicitReqID,
-			PlanRequested:   req.PlanRequested,
-			FromUser:        true,
-		}); err != nil {
-			removeStagedAttachments(attachments)
-			if isVoiceInput {
-				agentsessions.WriteInputError(w, err)
-			} else {
-				writeError(w, http.StatusConflict, err)
-			}
-		} else {
-			writeJSON(w, http.StatusAccepted, map[string]any{"mode": "steer", "action": "steered", "queued": false})
-		}
-		return true
-	}
-	if hadReceipt || (!replayingActive && (running || slices.ContainsFunc(runner.QueuedMessages, isCloudLocalMessage))) {
-		message := storage.QueuedMessage{
-			Text: req.Text, Contexts: req.Contexts, ClientRequestID: req.ClientRequestID,
-			CloudLocal: &req.CloudLocalPrompt, PlanRequested: req.PlanRequested, GoalRequested: req.GoalRequested,
-		}
-		interrupt := !hadReceipt && running && req.Mode == "interrupt"
-		fingerprintPayload := message
-		fingerprintPayload.ClientRequestID = ""
-		// Accept pre-upgrade receipts fingerprinted with ClientRequestID included.
-		accepted, err := s.admitCanonicalTurn(store, runner.ID, message, fingerprintPayload, nil, interrupt, message)
 		switch {
 		case errors.Is(err, errCloudLocalQueueFull):
 			writeError(w, http.StatusTooManyRequests, err)
-			return true
 		case errors.Is(err, storage.ErrTurnRequestConflict), errors.Is(err, storage.ErrQueueChanged):
 			writeError(w, http.StatusConflict, err)
-			return true
-		case err != nil:
+		default:
 			writeQueueError(w, err)
-			return true
 		}
-		if interrupt && !accepted.replayed {
+		return protocol.LocalTurnLease{}, 0, false
+	}
+	local.ClientRequestID = accepted.message.ClientRequestID
+	started, status, err := s.sendCloudLocalOutbox(r.Context(), bridge, workspace, cloudThreadID, runner, local, accepted.message.ID)
+	if err != nil {
+		s.kickCloudLocalQueue(bridge, workspace, cloudThreadID, runner.ID)
+		cloudapi.WriteError(w, err)
+		return protocol.LocalTurnLease{}, 0, false
+	}
+	if started.Queued {
+		if active, running := s.activeLocalTurns.Load(cloudLocalKey(workspace, cloudThreadID)); local.Interrupt && running && !started.Replayed {
 			active.(*activeCloudLocalTurn).admission()
 			_, _ = s.ACP.Cancel(r.Context(), runner.ID)
 		}
 		s.kickCloudLocalQueue(bridge, workspace, cloudThreadID, runner.ID)
-		status, state := http.StatusAccepted, "queued"
-		waiting := slices.ContainsFunc(accepted.session.QueuedMessages, func(message storage.QueuedMessage) bool {
-			return message.ID == accepted.message.ID
-		})
-		if accepted.replayed {
-			status = http.StatusOK
-			if !waiting {
-				state = "submitted"
-			}
-		}
-		writeJSON(w, status, map[string]any{
-			"turn":     queueTurn(storage.Session{ID: cloudThreadID}, accepted.message, state),
-			"replayed": accepted.replayed, "queued": waiting,
-		})
-		return true
 	}
-	turnResp, status, err := s.startCloudLocalTurn(r.Context(), bridge, workspace, cloudThreadID, runner, req.StartLocalTurnRequest, req.GoalRequested)
-	if err != nil {
-		cloudapi.WriteError(w, err)
-		return true
-	}
-	writeJSON(w, status, map[string]any{
-		"turn":     turnResp.Turn,
-		"replayed": turnResp.Replayed,
-		"queued":   false,
-	})
-	return true
+	return started, status, true
 }
 
 func (s *Server) startCloudLocalTurn(
@@ -409,17 +361,9 @@ func (s *Server) startCloudLocalTurn(
 	workspace, threadID string,
 	runner storage.Session,
 	req cloudsync.StartLocalTurnRequest,
-	goal bool,
 ) (cloudsync.StartLocalTurnResponse, int, error) {
 	key := cloudLocalKey(workspace, threadID)
-	if running, ok := s.activeLocalTurns.Load(key); ok {
-		active := running.(*activeCloudLocalTurn)
-		if req.ClientRequestID == "" || req.ClientRequestID != active.requestID {
-			return cloudsync.StartLocalTurnResponse{}, http.StatusConflict, &cloudsync.UpstreamError{
-				StatusCode: http.StatusConflict, Message: "the local agent is still finishing the previous turn",
-			}
-		}
-	}
+	req.RunnerID = runner.ID
 	req.Agent = runner.RuntimeRef.Agent
 	req.Model = runner.Model
 	req.ReasoningEffort = runner.ReasoningEffort
@@ -435,8 +379,29 @@ func (s *Server) startCloudLocalTurn(
 	if err != nil {
 		return cloudsync.StartLocalTurnResponse{}, status, err
 	}
-	if started.Replayed {
+	if started.Queued || started.Turn.ID == "" || started.Replayed && started.LeaseUntil.IsZero() {
 		return started, status, nil
+	}
+	if started.Input != nil {
+		req.ThreadPrompt = *started.Input
+		req.ClientRequestID = started.Turn.ClientRequestID
+	}
+	if running, ok := s.activeLocalTurns.Load(key); ok {
+		if running.(*activeCloudLocalTurn).turnID == started.Turn.ID {
+			return started, status, nil
+		}
+		return started, status, errors.New("local runner is still finishing the preceding turn")
+	}
+	if started.Replayed {
+		received, err := storage.HasInputMessageReceipt(s.Store, runner.ID, storage.InputMessageReceipts(req.ClientRequestID, req.Contexts))
+		if err != nil {
+			return started, status, err
+		}
+		if received {
+			ref := cloudsync.LocalTurnRef{WorkspaceID: workspace, ThreadID: threadID, TurnID: started.Turn.ID, Epoch: started.TurnEpoch}
+			err = bridge.CompleteLocalTurn(ctx, ref, protocol.CompleteLocalTurnRequest{Status: "interrupted"})
+			return started, status, err
+		}
 	}
 	admitCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Minute)
 	defer cancel()
@@ -458,17 +423,14 @@ func (s *Server) startCloudLocalTurn(
 		},
 	}
 	uploads := started.Attachments
-	if len(uploads) == 0 {
-		uploads = req.Uploads
-	}
 	staged, err := s.stageCloudLocalInputs(admitCtx, bridge, workspace, runner.ID, started.RunID, req.Images, uploads)
-	if err == nil && len(req.Uploads) > 0 {
+	if err == nil && len(uploads) > 0 {
 		relay.ExpiresAt, err = bridge.AppendLocalTurnEvents(admitCtx, relay.Ref, nil)
 	}
 	if err == nil {
 		_, err = s.ACP.Send(admitCtx, acp.SendRequest{
 			Session: runner.ID, Message: req.Text, Contexts: req.Contexts, Attachments: staged,
-			ClientRequestID: req.ClientRequestID, PlanRequested: req.PlanRequested, GoalRequested: goal, FromUser: true, Completion: acp.CompletionAsync,
+			ClientRequestID: req.ClientRequestID, PlanRequested: req.PlanRequested, GoalRequested: req.GoalRequested, FromUser: true, Completion: acp.CompletionAsync,
 		})
 	}
 	if err != nil {
@@ -486,7 +448,7 @@ func (s *Server) startCloudLocalTurn(
 	return started, status, nil
 }
 
-func (s *Server) stageCloudLocalInputs(ctx context.Context, bridge cloudLocalTurnBridge, workspace, runnerID, runID string, images []sessionsapi.InlineImage, uploads []storage.CloudTurnUpload) ([]storage.Attachment, error) {
+func (s *Server) stageCloudLocalInputs(ctx context.Context, bridge cloudLocalTurnBridge, workspace, runnerID, runID string, images []sessionsapi.InlineImage, uploads []protocol.LeasedAttachment) ([]storage.Attachment, error) {
 	for _, image := range images {
 		if inlineImageContentType(image) == "" {
 			return nil, fmt.Errorf("inline images require base64-encoded image data")

@@ -1,9 +1,7 @@
-import { submitThreadTurn } from '@/lib/api/canonicalThreads'
 import type { Thread, Turn } from '@/lib/api/canonicalThreadTypes'
 import { queryOptions } from '@tanstack/react-query'
 import { ApiError } from '@/lib/api/response'
 import { cloudWorkspaceHeaders } from '@/lib/api/cloudScope'
-import type { MessageContextInput } from '@/lib/messageContext'
 import type { ModelPickerOption, PickerAgentOption } from '@/lib/modelPicker'
 import { formatModelLabel, modelSuggestionFor } from '@/lib/modelSuggestion'
 import { reasoningEffortLabel } from '@/lib/reasoningEfforts'
@@ -15,7 +13,7 @@ import {
   post as cloudPost,
 } from './client'
 import type { ConnectedMachine } from './serverTypes'
-import type { Attachment, ReasoningEffortOption, RuntimeRef, Session } from './types'
+import type { ReasoningEffortOption, RuntimeRef, Session } from './types'
 
 export type RawCloudModelOption = string | ModelPickerOption
 
@@ -55,11 +53,6 @@ export interface CloudThread extends Omit<Thread, 'created_at'> {
   reasoning_effort?: string
   runtime_ref?: Partial<RuntimeRef>
   runtime_ref_json?: Record<string, unknown> | null
-  git_repo?: string
-  git_base_branch?: string
-  git_branch?: string
-  git_pr_number?: number
-  git_pr_url?: string
   personal_sources_enabled?: boolean
   pinned?: boolean
   archived?: boolean
@@ -79,19 +72,6 @@ export interface CloudSessionEvent {
   type: string
   payload?: Record<string, unknown> | null
   created_at: string
-}
-
-export interface CreateCloudTurnInput {
-  text: string
-  client_request_id?: string
-  model_profile_id?: string
-  executor_target?: string
-  require_sandbox?: boolean
-  plan_requested?: boolean
-  goal_requested?: boolean
-  uploads?: Pick<Attachment, 'id'>[]
-  contexts?: MessageContextInput[]
-  signal?: AbortSignal
 }
 
 const CLOUD_PROVIDER_META: Record<string, { label: string; logoAgent: string }> = {
@@ -466,11 +446,6 @@ export function cloudThreadToSession(thread: CloudThread): Session {
     visibility: thread.visibility === 'space' ? 'space' : 'private',
     run_id: thread.run_id || thread.id,
     owner_user_id: thread.owner_user_id,
-    git_repo: thread.git_repo || undefined,
-    git_base_branch: thread.git_base_branch || undefined,
-    git_branch: thread.git_branch || undefined,
-    git_pr_number: thread.git_pr_number || undefined,
-    git_pr_url: thread.git_pr_url || undefined,
     personal_sources_enabled: thread.personal_sources_enabled,
     pinned: Boolean(thread.pinned),
     archived: Boolean(thread.archived),
@@ -491,9 +466,6 @@ export async function patchCloudThread(
   patch: {
     title?: string
     space_id?: string
-    git_repo?: string
-    git_base_branch?: string
-    git_branch?: string
   },
 ): Promise<CloudThread> {
   return cloudPatch<CloudThread>(`/v1/threads/${encodeURIComponent(threadId)}`, patch)
@@ -506,14 +478,6 @@ export async function deleteCloudThread(threadId: string): Promise<{ deleted: bo
 export async function cancelCloudThread(threadId: string): Promise<{ ok: boolean }> {
   await cloudPost<unknown>(`/v1/threads/${encodeURIComponent(threadId)}/cancel`, {})
   return { ok: true }
-}
-
-export function createCloudTurn(
-  threadId: string,
-  input: CreateCloudTurnInput,
-): Promise<{ turn: CloudTurn; replayed: boolean; queued?: boolean }> {
-  const { signal, ...payload } = input
-  return submitThreadTurn(threadId, { ...payload, prompt: input.text }, signal)
 }
 
 export { openCanonicalThreadEvents as openCloudThreadEvents } from '@/lib/api/sse'

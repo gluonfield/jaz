@@ -24,6 +24,7 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/sessiongoal"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	"github.com/gluonfield/jaz/backend/internal/transcript"
+	"github.com/gluonfield/jaz/protocol"
 )
 
 func TestChatSendReplayAfterLostAcknowledgement(t *testing.T) {
@@ -122,8 +123,10 @@ func TestCanonicalQueuedSteerPersistsClientMessageID(t *testing.T) {
 		t.Fatalf("queue turn = %d %s (%v)", queued.Code, queued.Body, err)
 	}
 	steered := post("/queue", fmt.Sprintf(`{"op":"steer","id":%q}`, submission.Turn.ID))
-	if steered.Code != http.StatusAccepted {
-		t.Fatalf("steer = %d %s", steered.Code, steered.Body)
+	var snapshot protocol.Queue
+	if err := json.Unmarshal(steered.Body.Bytes(), &snapshot); steered.Code != http.StatusAccepted || err != nil ||
+		snapshot.Queue == nil || len(snapshot.Queue) != 0 || snapshot.PendingSteers == nil || snapshot.Revision == "" {
+		t.Fatalf("steer = %d %s (%v)", steered.Code, steered.Body, err)
 	}
 	receipt := storage.InputMessageReceipts("queue-send", nil)
 	settled, err := jaz.store.HasInputMessageReceipt(id, receipt)

@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"slices"
 	"testing"
+	"time"
 )
 
 type replayTrace struct {
@@ -184,5 +185,34 @@ func TestProjectorDeduplicatesDurableSequencesPerSession(t *testing.T) {
 	}
 	if got := len(projector.Events()); got != 4 {
 		t.Fatalf("projected %d events, want 4", got)
+	}
+}
+
+func TestItemCorrectionIsScopedToItsAgentAndTurn(t *testing.T) {
+	item := func(turn, agent, text string, op ProjectionOp) Event {
+		event := Event{
+			Type: TypeACPMessage, SessionID: "thread", Content: text, ProjectionOp: op,
+			ACP: &ACPEvent{ID: "thread", Agent: agent, TextRunID: "same:id"},
+		}
+		event.ProjectionKey = event.TextRunKey(turn)
+		return event
+	}
+	events := []Event{
+		item("first", "one", "first answer", ProjectionAppend),
+		item("second", "one", "draft", ProjectionAppend),
+		item("second", "two", "other agent", ProjectionAppend),
+		item("second", "one", "corrected", ProjectionReplace),
+		item("second", "one", " answer", ProjectionAppend),
+	}
+	for i := range events {
+		events[i].Seq = int64(i + 1)
+		events[i].At = time.Unix(events[i].Seq, 0)
+	}
+	got := CompactTranscript(events)
+	if len(got) != 3 || got[0].Content != "first answer" || got[1].Content != "corrected answer" || got[2].Content != "other agent" {
+		t.Fatalf("crossed a turn or agent boundary: %+v", got)
+	}
+	if got[1].FirstSeq != 2 || got[1].Seq != 5 || got[1].At != events[1].At || !reflect.DeepEqual(CompactTranscript(got), got) {
+		t.Fatalf("lost the display position or replay cursor: %+v", got)
 	}
 }

@@ -3,11 +3,13 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -99,6 +101,10 @@ func TestCloudDesktopExecutionUsesCanonicalThreadAndTurn(t *testing.T) {
 	fenceArrived := make(chan struct{}, 1)
 	releaseFence := make(chan struct{})
 	folder := t.TempDir()
+	var mu sync.Mutex
+	seen := map[string]bool{}
+	var waiting string
+	var throttled bool
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer fixture" {
 			t.Error("Cloud request did not use workspace credentials")
@@ -126,6 +132,41 @@ func TestCloudDesktopExecutionUsesCanonicalThreadAndTurn(t *testing.T) {
 		case nativePath + "/local-turns":
 			var input cloudsync.StartLocalTurnRequest
 			_ = json.NewDecoder(r.Body).Decode(&input)
+			mu.Lock()
+			defer mu.Unlock()
+			if input.RunnerID == "" || (!input.ClaimNext && input.ClientRequestID == "") {
+				t.Error("unbound lease")
+			}
+			if input.ClaimNext {
+				if waiting == "" {
+					writeJSON(w, 200, protocol.LocalTurnLease{})
+					return
+				}
+				if !throttled {
+					throttled = true
+					writeError(w, http.StatusTooManyRequests, errors.New("retry claim"))
+					return
+				}
+				lease := protocol.LocalTurnLease{TurnEpoch: 10, RunID: "run-1", Input: &protocol.ThreadPrompt{Text: waiting}}
+				lease.Turn = protocol.Turn{ID: "edited", ThreadID: remoteThread, TurnEpoch: 10, ClientRequestID: "followup"}
+				waiting = ""
+				writeJSON(w, 201, lease)
+				return
+			}
+			if input.Text == "overlap" || strings.HasSuffix(input.Text, "followup") {
+				id := input.ClientRequestID
+				replay := seen[id]
+				seen[id] = true
+				if !replay && id == "followup" {
+					waiting = input.Text
+				}
+				status := http.StatusAccepted
+				if replay {
+					status = http.StatusOK
+				}
+				writeJSON(w, status, protocol.TurnSubmission{Turn: protocol.Turn{ID: id, ThreadID: remoteThread, ClientRequestID: id}, Replayed: replay, Queued: id != "followup" || waiting != ""})
+				return
+			}
 			if input.Agent != "fixture" || (input.Text == "" && len(input.Contexts) != 2) {
 				t.Errorf("local turn input = %+v", input)
 			}
@@ -165,11 +206,22 @@ func TestCloudDesktopExecutionUsesCanonicalThreadAndTurn(t *testing.T) {
 		case nativePath + "/cancel":
 			writeJSON(w, http.StatusOK, map[string]any{"canceled": true, "turn": map[string]any{"id": "previous-turn"}})
 		case nativePath + "/queue":
-			var request queueRequest
-			if err := json.NewDecoder(r.Body).Decode(&request); err != nil || request.Op != "steer" || request.ID != "cloud-prompt" {
-				t.Errorf("unexpected Cloud queue mutation: %+v (%v)", request, err)
+			mu.Lock()
+			defer mu.Unlock()
+			if r.Method == http.MethodPost {
+				var req queueRequest
+				if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+					t.Error(err)
+				}
+				if req.Op == "edit" && req.ID == "followup" {
+					waiting = req.Message.Text
+				}
 			}
-			w.WriteHeader(http.StatusAccepted)
+			var queue []protocol.QueuedTurn
+			if waiting != "" {
+				queue = append(queue, protocol.QueuedTurn{Turn: protocol.Turn{ID: "followup", ThreadID: remoteThread}, Message: protocol.QueuedPrompt{ThreadPrompt: protocol.ThreadPrompt{Text: waiting}}})
+			}
+			writeJSON(w, http.StatusOK, protocol.QueueState(queue, nil, true, false))
 		case "/v1/threads/cloud-device/turns":
 			var in map[string]any
 			_ = json.NewDecoder(r.Body).Decode(&in)
@@ -371,11 +423,9 @@ func TestCloudDesktopExecutionUsesCanonicalThreadAndTurn(t *testing.T) {
 	if out := request(http.MethodGet, nativePath+"/queue", "", http.StatusOK); !strings.Contains(out, accepted.Turn.ID) {
 		t.Fatalf("queued follow-up missing: %s", out)
 	}
-	steer, _ := json.Marshal(queueRequest{Op: "steer", ID: accepted.Turn.ID})
-	if out := request(http.MethodPost, nativePath+"/queue?local_only=1", string(steer), http.StatusOK); !strings.Contains(out, `"can_steer":false`) || !strings.Contains(out, accepted.Turn.ID) {
-		t.Fatalf("unavailable native steer changed the queue: %s", out)
+	if stored, err := store.LoadSession(runner.ID); err != nil || len(stored.QueuedMessages) != 0 {
+		t.Fatalf("accepted Cloud turns left in Desktop outbox: %+v, %v", stored.QueuedMessages, err)
 	}
-	request(http.MethodPost, nativePath+"/queue?local_only=0", `{"op":"steer","id":"cloud-prompt"}`, http.StatusAccepted)
 	edit, _ := json.Marshal(queueRequest{Op: "edit", ID: accepted.Turn.ID, Message: storage.QueuedMessage{Text: "edited"}})
 	request(http.MethodPost, nativePath+"/queue", string(edit), http.StatusOK)
 	request(http.MethodPost, nativePath+"/cancel", "", http.StatusOK)
@@ -397,8 +447,8 @@ func TestCloudDesktopExecutionUsesCanonicalThreadAndTurn(t *testing.T) {
 	if response := request(http.MethodPost, nativePath+"/turns", followup, http.StatusOK); !strings.Contains(response, `"queued":false`) {
 		t.Fatalf("completed follow-up replay = %s", response)
 	}
-	if out := request(http.MethodPost, nativePath+"/queue?local_only=1", string(steer), http.StatusOK); !strings.Contains(out, `"queue":[]`) {
-		t.Fatalf("late local steer must return the now-empty queue: %s", out)
+	if out := request(http.MethodGet, nativePath+"/queue", "", http.StatusOK); !strings.Contains(out, `"queue":[]`) {
+		t.Fatalf("Cloud must return the now-empty queue: %s", out)
 	}
 	deviceCreate, _ := json.Marshal(map[string]any{
 		"backend": "cloud", "space_id": "project-1", "model_profile_id": "fixture", "executor_target": "device:machine-1",
