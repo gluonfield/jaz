@@ -37,14 +37,20 @@ export function MessageAttachments({
   if (!attachments.length) {
     return null
   }
+  const images = attachments.filter(isImageAttachment)
+  const files = attachments.filter((attachment) => !isImageAttachment(attachment))
   return (
     <div className="mb-1 flex max-w-[84%] flex-col items-end gap-2">
-      {attachments.map((attachment, index) => (
-        <AttachmentTile
-          key={attachmentKey(attachment, index)}
-          attachment={attachment}
-          attachmentSessionId={attachmentSessionId}
-        />
+      {[images, files].map((row, rowIndex) => (
+        <div key={rowIndex} className="flex flex-wrap items-end justify-end gap-2 empty:hidden">
+          {row.map((attachment, index) => (
+            <AttachmentTile
+              key={attachmentKey(attachment, index)}
+              attachment={attachment}
+              attachmentSessionId={attachmentSessionId}
+            />
+          ))}
+        </div>
       ))}
     </div>
   )
