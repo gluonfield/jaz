@@ -92,3 +92,7 @@ type TurnSubmission struct {
 	Replayed bool `json:"replayed"`
 	Queued   bool `json:"queued"`
 }
+
+func (t Turn) Submission(replayed bool) TurnSubmission {
+	return TurnSubmission{Turn: t, Replayed: replayed, Queued: t.TurnEpoch == 0 && t.Status == "queued"}
+}
