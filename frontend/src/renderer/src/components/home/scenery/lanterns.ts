@@ -1,11 +1,12 @@
 import { type Landscape, W, tau, smoothstep, wave, repeat } from '@/components/home/scenery/drawing'
 
-const { sin, abs } = Math
+const { sin, cos, abs } = Math
 
 export const lanterns: Landscape = (brush) => {
   const {
     transform,
     random,
+    gaussian,
     range,
     tone,
     box,
@@ -27,11 +28,41 @@ export const lanterns: Landscape = (brush) => {
   const roof = tone('#151123', '#493549')
   const red = tone('#ff8051', '#ce4233')
   const flame = tone('#ffd57f', '#ef7a2e')
-  const pale = tone('#fff4b2', '#fff2b2')
-  fadeBand(316, 315, tone('#702b59', '#f7c7bb'), 0.83)
+  const pale = '#fff4b2'
+  fadeBand(316, 315, tone('#873875', '#d996b1'), 0.94)
   fadeBand(323, 177, tone('#f35943', '#ffc47e'), 0.8)
   tint(673, 290, 627, 242, red, 0.58)
   stars(610)
+  const rose = tone('#ff618f', '#cf204f')
+  const gold = tone('#ffbd62', '#ec672a')
+  const fireworks = [[77, 136, 57], [317, 110, 74], [832, 133, 102], [1128, 117, 57]].map(([x, y, r], i) => {
+    const color = i % 2 ? rose : gold
+    const image = sprite(260, 282, (ctx) => {
+      ctx.translate(130, 119)
+      tint(0, 0, r * 1.14, r, color, 0.48)
+      tint(0, 0, 24, 27, pale, 0.66)
+      repeat(112, (k) => {
+        const angle = k * tau / 112 + range(-0.015, 0.015)
+        const radius = r * (k % 4 ? range(0.76, 1) : range(0.29, 0.63))
+        const u = cos(angle) * radius
+        const v = sin(angle) * radius
+        const gravity = range(0.12, 0.39) * radius
+        const spark = k % 3 ? color : pale
+        const arc = new Path2D()
+        arc.moveTo(0, 0)
+        arc.quadraticCurveTo(u / 2, v / 2, u, v + gravity)
+        path(arc, spark, range(0.16, 0.53), 0.84)
+        repeat(12, () => {
+          const f = random() ** 0.52
+          fleck(f * u + gaussian(), f * (v + gravity * f) + gaussian(), range(0.5, 1.8), spark, f)
+        })
+        tint(u, v + gravity, 5, 5, color, 0.67)
+        oval(u, v + gravity, 1.3, 1.3, pale)
+      })
+    })
+    return { x, y, image }
+  })
+  tint(1005, 212, 182, 130, rose, 0.46)
   const hills = ridge(
     [
       [0, 206],
@@ -91,6 +122,7 @@ export const lanterns: Landscape = (brush) => {
     path(`M${u - 4} ${v}q9 0 15 -8h13q7 8 15 8`, red, 0.65, 0.7)
     for (let j = 0; j < 3; j++) box(u + 5 + j * 9, 322 - h * 0.7, 3, 4, flame, random() * 0.94)
   })
+  tint(606, 301, 597, 96, red, 0.56)
   temple(1020, 313, 0.93, 5)
   temple(910, 317, 0.56, 3)
   temple(1154, 304, 0.91, 1)
@@ -111,7 +143,11 @@ export const lanterns: Landscape = (brush) => {
   }
   box(0, 319, W, 107, tone('#241327', '#c2776b'))
   fadeBand(320, -102, roof, 0.81)
-  reflect(319, 100, 0.66)
+  for (const x of [98, 322, 622, 826, 1018]) {
+    tint(x, 331, 99, 122, rose, 0.43)
+    tint(x, 320, 37, 137, gold, 0.47)
+  }
+  reflect(319, 100, 0.86)
   repeat(2800, () => {
     const u = random() * W
     const v = random() ** 1.7
@@ -142,7 +178,8 @@ export const lanterns: Landscape = (brush) => {
   })
   const lantern = sprite(144, 160, (ctx) => {
     ctx.translate(72, 80)
-    tint(0, 0, 70, 79, red, 0.66)
+    tint(0, 0, 70, 79, red, 0.77)
+    tint(0, 6, 43, 43, gold, 0.83)
     const body = 'M-17 -17Q-14 -28 0 -27T17 -17L14 11Q13 17 9 20H-9Q-14 16 -14 10Z'
     path(body, tone('#ed5734', '#c23529'))
     path('M-16 -17Q-6 -13 0 -15T16 -17L11 12L6 19H-7L-12 11Z', tone('#ff8a39', '#f76823'))
@@ -163,18 +200,27 @@ export const lanterns: Landscape = (brush) => {
     [26, 187, 0.84, -0.14],
     [91, 268, 0.44, 0.15],
     [191, 119, 1.7, -0.19],
-    [312, 185, 0.68, 0.16],
+    [409, 192, 0.55, 0.16],
     [445, 221, 0.31, 0.12],
     [534, 128, 0.39, -0.18],
     [691, 189, 1.12, 0.19],
-    [765, 68, 0.63, -0.16],
+    [903, 75, 0.51, -0.16],
     [872, 219, 0.42, 0.13],
     [1097, 97, 0.43, 0.28],
     [1180, 159, 0.61, -0.32],
     [379, 63, 0.39, 0.05],
     [560, 269, 0.36, -0.13],
   ]
-  repeat(650, () => {
+  repeat(106, () => {
+    const x = range(0, W)
+    const y = 300 - random() ** 2 * 102
+    const size = range(0.04, 0.2)
+    transform(x, y, range(-0.4, 0.4), (ctx) => {
+      ctx.scale(size, size)
+      stamp(lantern, -72, -80, 0.82)
+    })
+  })
+  repeat(450, () => {
     const u = random() * W
     const v = 315 - random() ** 2 * 154
     fleck(u, v, range(0.48, 2.35), random() > 0.6 ? flame : red, range(0.26, 0.89))
@@ -182,6 +228,14 @@ export const lanterns: Landscape = (brush) => {
   const sparks = Array.from({ length: 615 }, () => [random() * W, random(), range(0.3, 2.86), range(0, tau)])
   return (t) => {
     twinkles(t, 66)
+    fireworks.forEach(({ x, y, image }, i) => {
+      const p = (0.3 + i * 0.47 + t * 0.079) % 1
+      const size = 1 - (1 - p) ** 5
+      transform(x, y + 18 * p ** 2, 0, (ctx) => {
+        ctx.scale(size, size)
+        stamp(image, -130, -119, smoothstep(p * 4) * smoothstep((1 - p) * 2))
+      })
+    })
     for (const [x, f, d, phase] of sparks) {
       const u = (f + t * (0.0093 + 0.007 * d)) % 1
       const h = u * u * (182 + 68 * sin(phase))

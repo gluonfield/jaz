@@ -1,6 +1,6 @@
 import { type Landscape, W, tau, repeat } from '@/components/home/scenery/drawing'
 
-const { abs, cos, sin } = Math
+const { cos, sin } = Math
 
 export const rings: Landscape = (brush) => {
   const {
@@ -27,56 +27,75 @@ export const rings: Landscape = (brush) => {
   const violet = tone('#a172ec', '#a783cd')
   const peach = tone('#ffac79', '#f6b67d')
 
-  tint(94, height * 0.8, 590, 510, tone('#304caa', '#83b3ec'), 0.13)
-  tint(1040, height * 0.62, 530, 430, violet, 0.084)
-  tint(713, height, 770, 380, lavender, 0.1)
-  const galaxy = (x: number) => height * (0.87 - 0.37 * x / W) + 29 * sin(x * 0.009) + 9 * cos(x * 0.042)
-  transform(0, 0, 0, (ctx) => {
-    for (let i = 0; i < 145; i++) {
-      const x = range(-40, W + 40)
-      const y = galaxy(x) + gaussian() * 37
-      const r = range(40, 174)
-      const nebula = ctx.createRadialGradient(x, y, 0, x, y, r)
-      const color = random() > 0.68 ? violet : blue
-      nebula.addColorStop(0, color)
-      nebula.addColorStop(1, color + '00')
-      ctx.globalAlpha = range(0.01, 0.063)
-      ctx.fillStyle = nebula
-      ctx.fillRect(x - r, y - r, 2 * r, 2 * r)
+  tint(191, 998, 666, 439, tone('#304caa', '#83b3ec'), 0.41)
+  tint(969, 824, 517, 379, violet, 0.25)
+  tint(713, height, 768, 379, lavender, 0.15)
+  const coral = tone('#ff639e', '#cc527a')
+  const core = tone('#fff9de', '#fff1d2')
+  const sky = tone('#060920', '#ffffff')
+  const cloud = (color: string) => sprite(96, 96, () => tint(48, 48, 48, 48, color, 1))
+  const clouds = [coral, violet, blue, lavender].map(cloud)
+  const shadow = cloud(sky)
+  const center = 321
+  const level = 981
+  transform(center, level, -0.42, (ctx) => {
+    ctx.scale(1, 0.33)
+    tint(0, 0, 528, 512, violet, 0.55)
+    tint(0, 0, 297, 316, coral, 0.69)
+    function spiral(r: number, i: number) {
+      const arm = i % 2
+      return arm * Math.PI + 4.2 * Math.log1p(r / 133) + 0.042 * sin(r / 18 + arm)
     }
-  })
-  const dustLane = (x: number) => galaxy(x) + 17 * sin(x / 31) + 5 * cos(x / 6)
-  repeat(490, () => {
-    const x = random() * W
-    const y = dustLane(x) + gaussian() * 29
-    const size = range(8, 70)
-    const c = cos(x / 73) + random() > 0.7 ? violet : blue
-    transform(x, y, -0.41 + 0.25 * sin(x / 27), () => {
-      oval(0, 0, size, size * 0.29, c, range(0.016, 0.057))
+    repeat(1950, (i) => {
+      const r = range(22, 458)
+      const theta = spiral(r, i)
+      const d = r + gaussian() * (10 + 0.12 * r)
+      const size = range(0.14, 1.45)
+      const color = r + gaussian() * 67 < 194 ? i % 2 : 1 + i % 3
+      transform(cos(theta) * d, sin(theta) * d, theta, (ctx) => {
+        ctx.scale(size * 0.82, size * 1.94)
+        stamp(clouds[color], -48, -48, range(0.08, 0.26) * (1 - r / 520))
+      })
     })
+    repeat(540, (i) => {
+      const r = range(60, 455)
+      const theta = spiral(r, i) + 0.91 + gaussian() * 0.19
+      const d = r + gaussian() * 6 + 6 * sin(r * 0.18)
+      transform(cos(theta) * d, sin(theta) * d, theta, (ctx) => {
+        ctx.scale(range(0.16, 0.68), range(0.22, 1.28))
+        stamp(shadow, -48, -48, 0.35 * (1 - r / 540))
+      })
+    })
+    repeat(226, (i) => {
+      const r = range(75, 427)
+      const theta = spiral(r, i) + gaussian() * 0.36
+      const x = cos(theta) * r
+      const y = sin(theta) * r
+      const c = i % 3 ? blue : coral
+      tint(x, y, 31, 46, c, 0.51)
+      repeat(42, () => fleck(x + gaussian() * 9, y + gaussian() * 19, range(0.4, 2.4), i % 4 ? c : gold, random()))
+    })
+    repeat(14100, (i) => {
+      const r = range(32, 471)
+      const theta = spiral(r, i) + gaussian() * range(0.01, 0.75)
+      const d = r + gaussian() * 13
+      const x = cos(theta) * d
+      const y = sin(theta) * d + gaussian() * 18
+      const color = i % 7 ? (r < 169 ? gold : lavender) : core
+      const size = range(0.38, 1.73)
+      fleck(x, y, size * 1.28, color, random() * (1 - r / 596))
+    })
+    tint(0, 0, 164, 156, peach, 0.98)
+    tint(0, 0, 101, 117, gold, 0.98)
   })
+  tint(center, level, 91, 79, peach, 0.86)
+  tint(center, level, 55, 36, core, 1)
+  tint(center, level, 184, 3, core, 0.79)
   stars(3450)
-  repeat(21200, () => {
-    const x = random() * W
-    const spread = gaussian() * range(7, 92)
-    const c = abs(spread) < 13 && random() < 0.32 ? gold : lavender
-    fleck(x, dustLane(x) + spread, range(0.26, 1.64), c, range(0.07, 0.56))
-  })
-
-  const shadow = sprite(120, 60, () => tint(60, 30, 60, 30, tone('#070a19', '#fcfaff'), 0.32))
-  repeat(170, () => {
-    const x = random() * W
-    const y = dustLane(x) + 14 * sin(x / 65) + gaussian() * 7
-    transform(x, y, 0, (ctx) => {
-      ctx.scale(range(0.26, 1), range(0.3, 1))
-      stamp(shadow, -60, -30)
-    })
-  })
-  for (const x of [148, 297, 405, 1110]) {
-    const y = galaxy(x) + 55 * cos(x)
-    tint(x, y, 43, 41, blue, 0.48)
-    repeat(91, () => fleck(x + gaussian() * 12, y + gaussian() * 9, range(0.45, 1.5), lavender, random()))
-    star(x, y, 4, tone('#ffefdc', '#ac795b'))
+  for (const [x, y, r] of [[103, 911, 5], [149, 1097, 9], [568, 959, 6], [632, 819, 4], [1090, 836, 7]]) {
+    tint(x, y, r * 7, r * 7, blue, 0.42)
+    tint(x, y, r * 3, r * 3, tone('#ccd7ff', '#ffffff'), 0.92)
+    star(x, y, r * 0.69, tone('#fff9e1', '#5367b4'))
   }
 
   // Match the canvas object-position so cropping keeps the planet at the same point in the window.
@@ -95,6 +114,8 @@ export const rings: Landscape = (brush) => {
     [153, 154, lavender],
   ] as const
 
+  tint(cx - 70, cy - 8, 243, 154, violet, 0.36)
+  tint(cx - 44, cy - 31, 87, 87, peach, 0.66)
   transform(cx, cy, tilt, (ctx) => {
     function arcs(near: boolean) {
       for (const [inner, outer, color] of bands) {
@@ -143,6 +164,9 @@ export const rings: Landscape = (brush) => {
     ctx.lineWidth = 1.3
     ctx.stroke()
     arcs(true)
+    tint(-27, -43, 46, 33, peach, 0.78)
+    tint(-27, -43, 19, 15, core, 0.95)
+    star(-27, -43, 5, core)
   })
 
   transform(cx + 168, cy - 27, tilt, (ctx) => {

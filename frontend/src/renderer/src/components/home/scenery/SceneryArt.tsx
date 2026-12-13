@@ -20,7 +20,7 @@ const landscapes: Record<Scene, [Landscape, number, string]> = {
   afterglow: [afterglow, 471, 'object-center'],
   crossing: [crossing, 612, 'object-[62%_50%]'],
   rings: [rings, 753, 'origin-bottom-right scale-200 object-bottom'],
-  beacon: [beacon, 894, 'object-[21%_50%]'],
+  beacon: [beacon, 894, 'object-left'],
   lanterns: [lanterns, 1035, 'object-[96%_50%]'],
   bloom: [bloom, 1176, 'object-[12%_50%]'],
   drift: [drift, 1317, 'origin-right scale-125 object-right'],
