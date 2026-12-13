@@ -1,13 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { useEffect, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { loopTiming } from '@/components/loops/schedule'
 import { Button } from '@/components/ui/Button'
 import { Modal } from '@/components/ui/Modal'
 import { useToast } from '@/components/ui/toast'
 import { apiUrl } from '@/lib/api/client'
-import { botRoutinesQuery, deleteLoop, loopDetailQuery, runLoopNow, updateLoop } from '@/lib/api/loops'
-import type { Bot, LoopRun } from '@/lib/api/types'
+import { deleteLoop, loopDetailQuery, runLoopNow, updateLoop } from '@/lib/api/loops'
+import type { Bot, Loop, LoopRun } from '@/lib/api/types'
 import { writeClipboard } from '@/lib/clipboard'
 import { useIsCloudViewer } from '@/lib/cloudSession'
 import { hasTime, messageTime } from '@/lib/format/time'
@@ -24,32 +24,25 @@ const RUN_STATUS: Record<LoopRun['status'], [string, string]> = {
 
 // One of a bot's routines: what it does, when and where it runs, how its
 // recent runs went, and the actions on it.
-export function BotRoutineModal({ bot, loopId, onClose }: { bot: Bot; loopId: string; onClose: () => void }) {
+export function BotRoutineModal({ bot, loop, onClose }: { bot: Bot; loop: Loop; onClose: () => void }) {
   const isViewer = useIsCloudViewer()
   const queryClient = useQueryClient()
   const toast = useToast()
-  const routines = useQuery(botRoutinesQuery(bot.id))
-  const loop = routines.data?.find((item) => item.id === loopId)
-  const runs = useQuery(loopDetailQuery(loopId)).data?.runs ?? []
+  const paused = loop.status === 'paused'
+  const runs = useQuery(loopDetailQuery(loop.id)).data?.runs ?? []
   const act = useMutation({
     mutationFn: (action: 'toggle' | 'run' | 'delete'): Promise<unknown> =>
       action === 'toggle'
-        ? updateLoop(loopId, { status: loop?.status === 'paused' ? 'active' : 'paused' })
+        ? updateLoop(loop.id, { status: paused ? 'active' : 'paused' })
         : action === 'run'
-          ? runLoopNow(loopId)
-          : deleteLoop(loopId),
+          ? runLoopNow(loop.id)
+          : deleteLoop(loop.id),
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: keys.loops })
       void queryClient.invalidateQueries({ queryKey: keys.bots })
     },
-    onError: (error) => toast(`Couldn't update ${loop?.name ?? 'the routine'}: ${error.message}`, 'danger'),
+    onError: (error) => toast(`Couldn't update ${loop.name}: ${error.message}`, 'danger'),
   })
-  const gone = routines.isSuccess && !loop
-  useEffect(() => {
-    if (gone) onClose()
-  }, [gone, onClose])
-  if (!loop) return null
-  const paused = loop.status === 'paused'
 
   return (
     <Modal

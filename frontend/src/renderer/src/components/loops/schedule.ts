@@ -245,17 +245,3 @@ export function loopTiming({ trigger, schedule }: Pick<Loop, 'trigger' | 'schedu
   const where = trigger.kind === 'slack' && trigger.subject ? ` in ${trigger.subject}` : ''
   return `New ${SOURCES[trigger.kind]}${trigger.from ? ` from ${trigger.from}` : ''}${where}`
 }
-
-export const CADENCES = ['Through the day', 'Daily', 'Weekdays', 'Weekly', 'When something arrives', 'Other'] as const
-export type Cadence = (typeof CADENCES)[number]
-
-// How often a loop runs, as its list groups it.
-export function loopCadence({ trigger, schedule }: Pick<Loop, 'trigger' | 'schedule'>): Cadence {
-  if (trigger) return 'When something arrives'
-  const [, hour, dom, mon, dow, extra] = schedule.expr.trim().split(/\s+/)
-  if (dow === undefined || extra !== undefined || dom !== '*' || mon !== '*') return 'Other'
-  if (!/^\d+(,\d+)*$/.test(hour)) return 'Through the day'
-  if (dow === '*') return 'Daily'
-  if (dow === '1-5') return 'Weekdays'
-  return /^[0-6]$/.test(dow) ? 'Weekly' : 'Other'
-}
