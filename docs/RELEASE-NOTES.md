@@ -1,11 +1,10 @@
-# v0.0.310
+# v0.0.311
 
-Changes since v0.0.308:
+Changes since v0.0.310
 
-- Unifies Local and Cloud Projects, files and execution, with consistent sharing and environment controls, sidebar project actions and thread drag-and-drop.
-- Keeps Cloud artifacts, app cards and transcript history intact across live delivery, refreshes and rewrites.
-- Adds message replies, emoji reactions and a shared message menu; improves delivery status, bot history and media scroll stability.
-- Lets you save documents and artifacts as apps, with removal available in the reader.
-- Reworks first-run setup, improves workspace switching and shows the active workspace's agents in Settings.
-- Improves MCP catalog discovery and refresh, plugin marketplace browsing, live voice context and Desktop idle energy use.
-- Preserves native agent tool names and permission rules. Cloud My Machine runs that need interactive approvals or questions now stop with guidance to use a Local thread; Antigravity's native catalog limits remain.
+- Send a follow-up to steer an active thread, or choose Queue to save it for the next turn. Jaz also checks for a delivery receipt before retrying a message after a lost connection.
+- Pick a live landscape for the new-thread screen during setup or in Settings.
+- Edit a Project directly on its page and attach multiple repositories or local folders.
+- Share read-only links to Cloud threads and apps. Saved apps update in place.
+- Open Cloud threads from Desktop’s local history while new messages load. Progress updates and final answers appear separately in the timeline.
+- Keep reading an open file with the thread list beside it, and preview Markdown documents directly in chats.
