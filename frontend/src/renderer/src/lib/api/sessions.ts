@@ -1,6 +1,6 @@
 import { normalizeContexts } from '@/lib/sessionQueue'
 import { hasLiveInvalidations } from '@/lib/query/liveInvalidations'
-import { legacySessionPath, newThreadRequestID, submitThreadTurn, threadCapabilities, threadPath, threadReadPath } from '@/lib/api/canonicalThreads'
+import { legacySessionPath, threadCapabilities, threadPath, threadReadPath } from '@/lib/api/canonicalThreads'
 import type { CreateThread, InitialMessage, Queue, QueueMutation as ThreadQueueMutation } from '@/lib/api/canonicalThreadTypes'
 import type { CloudThreadGitRepoSpec } from '@/lib/api/cloudThreadRepos'
 import type { UsageWindow } from '@/lib/usageWindow'
@@ -55,7 +55,7 @@ import {
   type DailyUsage,
   type HealthResponse,
   type QueuedMessage,
-  type QueuedMessageInput,
+  type QueuedAction,
   type RepoInfo,
   type SessionFileRead,
   type Session,
@@ -580,7 +580,7 @@ export function compactSession(id: string): Promise<{ ok: boolean; acp_state?: s
 }
 
 export type QueueMutation =
-  | { op: 'append'; message: QueuedMessageInput; clientRequestId?: string }
+  | { op: 'append'; message: { action: QueuedAction; text: string } }
   | ThreadQueueMutation
 
 export function queuedMessages(queue: Queue['queue']): QueuedMessage[] {
@@ -600,15 +600,7 @@ export const sessionQueueQuery = (id: string) =>
 
 export async function mutateSessionQueue(id: string, mutation: QueueMutation) {
   if (mutation.op !== 'append') return post<Queue>(threadPath(id, '/queue'), mutation)
-  if (mutation.message.action) {
-    await post<Session>(legacySessionPath(id, '/queue'), mutation)
-  } else {
-    await submitThreadTurn(id, {
-      ...mutation.message,
-      mode: 'queue',
-      client_request_id: mutation.clientRequestId ?? newThreadRequestID(),
-    })
-  }
+  await post<Session>(legacySessionPath(id, '/queue'), mutation)
 }
 
 export function answerSessionInteractiveResponse(

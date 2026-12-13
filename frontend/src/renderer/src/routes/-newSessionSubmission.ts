@@ -76,8 +76,6 @@ export async function submitNewSession(
     options = { ...options, files: [], attachments: [...(options.attachments ?? []), ...opening.uploads.attachments] }
   }
   const appended = await appendSessionPrompt(session.id, text, options, {
-    isCloud: session.backend === 'cloud',
-    runId: session.run_id || session.id,
     modelProfileId: input.model_profile_id,
     clientRequestId: requestId,
   })
