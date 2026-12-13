@@ -1,12 +1,11 @@
 import { type Landscape, W, tau, smoothstep, wave, repeat } from '@/components/home/scenery/drawing'
 
-const { sin, cos, abs } = Math
+const { sin, abs } = Math
 
 export const lanterns: Landscape = (brush) => {
   const {
     transform,
     random,
-    gaussian,
     range,
     tone,
     box,
@@ -35,33 +34,6 @@ export const lanterns: Landscape = (brush) => {
   stars(610)
   const rose = tone('#ff618f', '#cf204f')
   const gold = tone('#ffbd62', '#ec672a')
-  const fireworks = [[77, 136, 57], [317, 110, 74], [832, 133, 102], [1128, 117, 57]].map(([x, y, r], i) => {
-    const color = i % 2 ? rose : gold
-    const image = sprite(260, 282, (ctx) => {
-      ctx.translate(130, 119)
-      tint(0, 0, r * 1.14, r, color, 0.48)
-      tint(0, 0, 24, 27, pale, 0.66)
-      repeat(112, (k) => {
-        const angle = k * tau / 112 + range(-0.015, 0.015)
-        const radius = r * (k % 4 ? range(0.76, 1) : range(0.29, 0.63))
-        const u = cos(angle) * radius
-        const v = sin(angle) * radius
-        const gravity = range(0.12, 0.39) * radius
-        const spark = k % 3 ? color : pale
-        const arc = new Path2D()
-        arc.moveTo(0, 0)
-        arc.quadraticCurveTo(u / 2, v / 2, u, v + gravity)
-        path(arc, spark, range(0.16, 0.53), 0.84)
-        repeat(12, () => {
-          const f = random() ** 0.52
-          fleck(f * u + gaussian(), f * (v + gravity * f) + gaussian(), range(0.5, 1.8), spark, f)
-        })
-        tint(u, v + gravity, 5, 5, color, 0.67)
-        oval(u, v + gravity, 1.3, 1.3, pale)
-      })
-    })
-    return { x, y, image }
-  })
   tint(1005, 212, 182, 130, rose, 0.46)
   const hills = ridge(
     [
@@ -228,14 +200,6 @@ export const lanterns: Landscape = (brush) => {
   const sparks = Array.from({ length: 615 }, () => [random() * W, random(), range(0.3, 2.86), range(0, tau)])
   return (t) => {
     twinkles(t, 66)
-    fireworks.forEach(({ x, y, image }, i) => {
-      const p = (0.3 + i * 0.47 + t * 0.079) % 1
-      const size = 1 - (1 - p) ** 5
-      transform(x, y + 18 * p ** 2, 0, (ctx) => {
-        ctx.scale(size, size)
-        stamp(image, -130, -119, smoothstep(p * 4) * smoothstep((1 - p) * 2))
-      })
-    })
     for (const [x, f, d, phase] of sparks) {
       const u = (f + t * (0.0093 + 0.007 * d)) % 1
       const h = u * u * (182 + 68 * sin(phase))
