@@ -382,12 +382,12 @@ if (singleInstanceLock) {
     }
   }))
 
-  // The traffic lights live above the thread list; the renderer hides them
-  // while the list is collapsed rather than moving them around.
   ipcMain.on('jaz:set-window-buttons-visible', trustedWindowListener((event, visible) => {
     const window = BrowserWindow.fromWebContents(event.sender)
     if (process.platform === 'darwin' && window && typeof visible === 'boolean') {
       window.setWindowButtonVisibility(visible)
+      // Hiding resets the native button frames. Electron still remembers the configured inset.
+      if (visible) window.setWindowButtonPosition(window.getWindowButtonPosition())
     }
   }))
 
