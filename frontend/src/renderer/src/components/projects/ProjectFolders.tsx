@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { Section } from '@/components/environments/EnvironmentParts'
 import { Button } from '@/components/ui/Button'
 import { Select } from '@/components/ui/Select'
-import type { Project, ProjectFolderInput, WorktreeMode } from '@/lib/api/projects'
+import type { EditedProject, ProjectFolderInput, WorktreeMode } from '@/lib/api/projects'
 import { useCloudMachinesQuery } from '@/lib/hooks/useCloudCatalogQueries'
 import { useThisDeviceId } from '@/lib/hooks/useThisDevice'
 import { addFolder, defaultFolder, folderName, isOnDevice, makeDefault, removeFolder } from '@/lib/projectFolders'
@@ -37,6 +37,7 @@ export function ProjectFoldersSection({ folders, onChange }: {
   const elsewhere = folders.some((folder) => !isOnDevice(folder, device))
   const machines = useQuery({ ...useCloudMachinesQuery(), enabled: elsewhere })
   const machineName = (id = '') => machines.data?.find((machine) => machine.device_id === id)?.display_name || 'another computer'
+  if (!device && !folders.length) return null
 
   return (
     <Section
@@ -107,7 +108,7 @@ export function ProjectFoldersSection({ folders, onChange }: {
 }
 
 // One quiet line under the project's name: where its chats work.
-export function ProjectSourcesLine({ project, onEdit }: { project: Project; onEdit: () => void }) {
+export function ProjectSourcesLine({ project, onEdit }: { project: EditedProject; onEdit: () => void }) {
   const device = useThisDeviceId()
   const all = project.local_folders ?? []
   const repos = project.repos ?? []

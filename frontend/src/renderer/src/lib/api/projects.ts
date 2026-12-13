@@ -33,6 +33,9 @@ export interface ProjectLocalFolder {
 // A folder added from this computer gets its identity and worktree mode when the project saves.
 export type ProjectFolderInput = Partial<ProjectLocalFolder> & Pick<ProjectLocalFolder, 'path' | 'is_default'>
 
+// A project while one of its settings saves: a folder just added has no identity yet.
+export type EditedProject = Omit<Project, 'local_folders'> & { local_folders?: ProjectFolderInput[] }
+
 // Local and Cloud serve the same Project; visibility and members are Cloud's.
 export interface Project {
   id: string
@@ -63,6 +66,9 @@ export type ProjectInput = Partial<
     'name' | 'description' | 'archived' | 'default_model' | 'visibility' | 'default_environment_id' | 'paused' | 'coordinator_bot_id'
   >
 > & { member_user_ids?: string[]; repos?: CloudGitRepoSpec[]; local_folders?: ProjectFolderInput[] }
+
+// Settings as the page and the New project form hold them: the people picked, sent as their IDs.
+export type ProjectEdit = Omit<ProjectInput, 'member_user_ids'> & { members?: (ProjectMember & { user_id: string })[] }
 
 export type ProjectOverviewState = 'working' | 'needs_attention' | 'ready_for_review' | 'idle' | 'resolved'
 

@@ -17,7 +17,7 @@ test('renaming a populated project sends only its name', () => {
     name: ' Pumps and valves ',
     description: 'Bids',
     visibility: 'selected',
-    member_user_ids: ['two', 'one'],
+    members: [{ user_id: 'two' }, { user_id: 'one' }],
     default_model: 'claude/opus',
     default_environment_id: 'builds',
     repos: [{ mount_dir: 'pumps', repo: 'sample/pumps' }],
@@ -26,9 +26,19 @@ test('renaming a populated project sends only its name', () => {
 })
 
 test('saving Specific people keeps an explicit empty membership edit', () => {
-  const access = { visibility: 'selected', member_user_ids: [] }
-  expect(projectSettingsInput(access, { name: 'Pumps', visibility: 'team' })).toEqual(access)
+  const access = { visibility: 'selected', members: [] }
+  expect(projectSettingsInput(access, { name: 'Pumps', visibility: 'team' })).toEqual({ visibility: 'selected', member_user_ids: [] })
   expect(projectSettingsInput(access, {
     name: 'Pumps', visibility: 'selected', members: [{ user_id: 'one' }],
   })).toEqual({ member_user_ids: [] })
+})
+
+test('opening a project to everyone sends its access alone, and its environment only when that is dropped', () => {
+  const project = {
+    name: 'Pumps', visibility: 'selected', default_environment_id: 'builds', members: [{ user_id: 'one' }],
+  }
+  expect(projectSettingsInput({ visibility: 'team', default_environment_id: 'builds' }, project)).toEqual({ visibility: 'team' })
+  expect(projectSettingsInput({ visibility: 'team', default_environment_id: '' }, project)).toEqual({
+    visibility: 'team', default_environment_id: '',
+  })
 })
