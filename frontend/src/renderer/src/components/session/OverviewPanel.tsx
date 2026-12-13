@@ -23,7 +23,8 @@ import { useToast } from '@/components/ui/toast'
 import { isCloudApiSession } from '@/lib/api/client'
 import { compactSession, setSessionArchived } from '@/lib/api/sessions'
 import { skillsQuery, type SkillInfo } from '@/lib/api/skills'
-import type { QueuedAction, RepoInfo, Session } from '@/lib/api/types'
+import type { RepoInfo, Session } from '@/lib/api/types'
+import type { QueueAppender } from '@/lib/hooks/useSessionQueue'
 import { writeClipboard } from '@/lib/clipboard'
 import type { ProviderSubagentView } from '@/lib/providerSubagents'
 import type { SendMessageHandler } from '@/lib/sendMessage'
@@ -40,8 +41,6 @@ import { CloudGitSection } from './CloudGitSection'
 import { useRepoActions } from './useRepoActions'
 import { RepoStatus } from './RepoStatus'
 
-type QueueAction = (action: QueuedAction, label: string) => () => void
-
 export function OverviewPanel({
   session,
   progress,
@@ -49,8 +48,7 @@ export function OverviewPanel({
   spawnedThreads,
   working,
   onSend,
-  onQueuePrompt,
-  onQueueAction,
+  queue,
   onOpenDiff,
 }: {
   session: Session
@@ -59,15 +57,11 @@ export function OverviewPanel({
   spawnedThreads: SpawnedThreadView[]
   working: boolean
   onSend: SendMessageHandler
-  onQueuePrompt?: SendMessageHandler
-  onQueueAction?: (action: QueuedAction, label: string) => Promise<void>
+  queue?: QueueAppender
   onOpenDiff?: (repo: string) => void
 }) {
   const isCloudSession = session.backend === 'cloud' || isCloudApiSession()
   const repo = useRepoActions(session)
-  const queueAction: QueueAction | undefined = onQueueAction && ((action, label) => () => {
-    void onQueueAction(action, label).catch(() => undefined)
-  })
   const showGit = !isCloudSession && Boolean(repo.cwd && (repo.info?.git || repo.info?.worktree_missing || repo.error))
   return (
     <SidePanelShell scroll className="gap-6 px-4 py-4">
@@ -76,15 +70,14 @@ export function OverviewPanel({
       {isCloudSession ? (
         <CloudGitSection session={session} onOpenDiff={onOpenDiff} />
       ) : showGit ? (
-        <GitSection repo={repo} queueAction={queueAction} />
+        <GitSection repo={repo} queueAction={queue?.actionHandler} />
       ) : null}
       <ManageSection
         session={session}
         repo={repo}
         working={working}
         onSend={onSend}
-        onQueuePrompt={onQueuePrompt}
-        queueAction={queueAction}
+        queue={queue}
       />
     </SidePanelShell>
   )
@@ -232,15 +225,13 @@ function ManageSection({
   repo,
   working,
   onSend,
-  onQueuePrompt,
-  queueAction,
+  queue,
 }: {
   session: Session
   repo: ReturnType<typeof useRepoActions>
   working: boolean
   onSend: SendMessageHandler
-  onQueuePrompt?: SendMessageHandler
-  queueAction?: QueueAction
+  queue?: QueueAppender
 }) {
   const queryClient = useQueryClient()
   const toast = useToast()
@@ -301,7 +292,7 @@ function ManageSection({
           disabled={repo.busy !== null || skills.isFetching}
           hint="Review this session's code changes"
           onClick={() => void sendCodeReview(onSend)}
-          onQueue={onQueuePrompt && (() => void sendCodeReview(onQueuePrompt))}
+          onQueue={queue && (() => void sendCodeReview(queue.prompt))}
           queueDisabled={skills.isFetching}
           queueHint="Queue Code Review"
         >
@@ -315,7 +306,7 @@ function ManageSection({
           disabled={working || compact.isPending}
           hint="Compact this thread's context"
           onClick={() => compact.mutate()}
-          onQueue={queueAction?.('compact', 'Compact')}
+          onQueue={queue?.actionHandler('compact', 'Compact')}
           queueDisabled={compact.isPending}
           queueHint="Queue Compact"
         >
@@ -328,7 +319,7 @@ function ManageSection({
         disabled={archive.isPending}
         hint={session.archived ? 'Restores this thread and its children' : 'Archives this thread and its children'}
         onClick={() => archive.mutate(!session.archived)}
-        onQueue={queueAction?.(
+        onQueue={queue?.actionHandler(
           session.archived ? 'unarchive' : 'archive',
           session.archived ? 'Unarchive thread' : 'Archive thread',
         )}
@@ -369,7 +360,7 @@ function GitSection({
   queueAction,
 }: {
   repo: ReturnType<typeof useRepoActions>
-  queueAction?: QueueAction
+  queueAction?: QueueAppender['actionHandler']
 }) {
   const { info, busy, web, branch, branchPath } = repo
   const branchLabel = branch || 'detached'

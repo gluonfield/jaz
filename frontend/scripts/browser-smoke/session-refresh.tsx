@@ -28,6 +28,7 @@ export async function exerciseSessionRefresh(): Promise<void> {
   const sources: EventTarget[] = []
   let hold = false
   let release: (() => void) | undefined
+  let finishDelete: (() => void) | undefined
   let queue: ReturnType<typeof useSessionQueue>
   window.EventSource = class extends EventTarget {
     constructor() {
@@ -44,13 +45,16 @@ export async function exerciseSessionRefresh(): Promise<void> {
     if (url.pathname === '/v1/auth/check') return Response.json({})
     if (url.pathname === `/v1/threads/${id}/turns`) {
       const message = JSON.parse(String(init?.body))
-      const turn = { id: 'acknowledged', thread_id: id, actor_user_id: 'user', client_request_id: message.client_request_id, status: 'queued', created_at: new Date().toISOString(), turn_epoch: 0 }
+      const turn = { id: message.client_request_id, thread_id: id, actor_user_id: 'user', client_request_id: message.client_request_id, status: 'queued', created_at: new Date().toISOString(), turn_epoch: 0 }
       pending.queue = [{ ...turn, message }]
       queueMicrotask(() => emit('queue_updated'))
       return Response.json({ turn, queued: true, replayed: false }, { status: 202 })
     }
     if (url.pathname === `/v1/threads/${id}/queue`) {
-      if (init?.method === 'POST' && JSON.parse(String(init.body)).op === 'delete') pending.queue = []
+      if (init?.method === 'POST' && JSON.parse(String(init.body)).op === 'delete') {
+        await new Promise<void>((resolve) => { finishDelete = resolve })
+        pending.queue = []
+      }
       return Response.json(pending)
     }
     if (!url.pathname.startsWith(`/v1/sessions/${id}`)) return originalFetch(input, init)
@@ -71,7 +75,7 @@ export async function exerciseSessionRefresh(): Promise<void> {
     return <>
       <p data-session>{history.data?.session.title} {history.data?.session.status}</p>
       <p data-messages>{history.data?.messages.map((message) => message.content).join('\n')}</p>
-      {queue?.onDeleteQueuedPrompt && queue.onEditQueuedPrompt && queue.onReorderQueuedPrompts && <QueuedPromptList prompts={queue.queuedPrompts} onSteer={queue.onSteerQueuedPrompt} onDelete={queue.onDeleteQueuedPrompt} onEdit={queue.onEditQueuedPrompt} onReorder={queue.onReorderQueuedPrompts} />}
+      {queue?.list && <QueuedPromptList {...queue.list} />}
     </>
   }
   const element = document.createElement('div')
@@ -91,17 +95,20 @@ export async function exerciseSessionRefresh(): Promise<void> {
     hold = true
     emit('session')
     await until(() => Boolean(release))
-    await queue!.onQueuePrompt('Keep this acknowledged instruction')
+    await queue!.append.prompt('Keep this acknowledged instruction')
     await until(() => visible('Keep this acknowledged instruction') && !client.isFetching())
     release!()
     await new Promise((resolve) => setTimeout(resolve, 50))
     if (!visible('Keep this acknowledged instruction') || client.getQueryData<Queue>(keys.sessionQueue(id))?.queue.length !== 1) {
       throw new Error('A stale session read erased the acknowledged queued message')
     }
-    queue!.onDeleteQueuedPrompt!('acknowledged')
-    await until(() => !visible('Keep this acknowledged instruction'))
-    await queue!.onQueuePrompt('Run after this turn')
-    await until(() => visible('Run after this turn'))
+    element.querySelector<HTMLButtonElement>('button[aria-label="Delete queued prompt"]')!.click()
+    await until(() => Boolean(finishDelete))
+    const next = queue!.append.prompt('Run after this turn')
+    await new Promise(requestAnimationFrame)
+    finishDelete!()
+    await next
+    await until(() => visible('Run after this turn') && !visible('Keep this acknowledged instruction') && !client.isFetching())
     session = { ...session, title: 'Finished', status: 'idle' }
     pending.queue = []
     messages = [{ seq: 1, role: 'user', from_user: true, content: 'Run after this turn', blocks: [], created_at: new Date().toISOString() }]

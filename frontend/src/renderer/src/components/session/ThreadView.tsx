@@ -271,9 +271,7 @@ export function ThreadView({
     pinToBottom,
     pauseFollowing,
   } = useThreadAutoScroll({ resetKey: sessionId })
-  const botChat = chat !== undefined || detailSession?.source_type === 'bot'
-  const { pendingSteers, onQueueAction, onQueuePrompt, ...queuedPromptList } =
-    useSessionQueue(sessionId, botChat ? undefined : detail.data) ?? {}
+  const queue = useSessionQueue(sessionId, chat ? undefined : detail.data)
   const composerContexts = useComposerContexts({
     storageKey: `${SESSION_DRAFT_KEY_PREFIX}${sessionId}`,
     storage: 'local',
@@ -551,8 +549,7 @@ export function ThreadView({
         onAddBrowserAnnotation={isReadOnly ? undefined : composerContexts.addBrowserAnnotation}
         onUploadAttachment={isReadOnly ? undefined : uploadAttachment}
         onSend={handleSend}
-        onQueuePrompt={isReadOnly ? undefined : onQueuePrompt}
-        onQueueAction={isReadOnly ? undefined : onQueueAction}
+        queue={isReadOnly ? undefined : queue?.append}
         onSendSideChat={handleSideChatSend}
       />
     </SidePanelDrawer>
@@ -655,7 +652,7 @@ export function ThreadView({
                       tail={
                         isACP ? (
                           <>
-                            {pendingSteers?.map((prompt) => <PendingSteerBubble key={prompt.id} prompt={prompt} />)}
+                            {queue?.pendingSteers.map((prompt) => <PendingSteerBubble key={prompt.id} prompt={prompt} />)}
                             <SessionLivenessIndicator
                               agent={session.runtime_ref?.agent}
                               running={sessionRunning}
@@ -741,8 +738,8 @@ export function ThreadView({
                     goalControlVisible
                     goalAvailable={goalAvailable}
                     goalEngaged={goalRequested || goalActive}
-                    {...queuedPromptList}
-                    onQueuePrompt={onQueuePrompt}
+                    queuedPrompts={queue?.list}
+                    onQueuePrompt={queue?.append.prompt}
                     draftStorageKey={`${SESSION_DRAFT_KEY_PREFIX}${session.id}`}
                     fileRoot={session.runtime_ref?.cwd}
                     attachmentSessionId={session.id}

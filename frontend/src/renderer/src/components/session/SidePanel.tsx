@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react'
-import type { Attachment, QueuedAction, Session, SessionEvent } from '@/lib/api/types'
+import type { Attachment, Session, SessionEvent } from '@/lib/api/types'
+import type { QueueAppender } from '@/lib/hooks/useSessionQueue'
 import type { BrowserAnnotation } from '@/lib/messageContext'
 import type { ProviderSubagentView } from '@/lib/providerSubagents'
 import { MCPAppFrame } from '@/components/apps/MCPAppFrame'
@@ -35,7 +36,7 @@ function TabBody({ id, active, visible, children }: { id: string; active: boolea
 export function SidePanel({
   session, cloudRunId, panel, progress, subagents, spawnedThreads, working, asking,
   sideChatAvailable, sideChatEvents, onAddBrowserAnnotation, onUploadAttachment,
-  onSend, onQueuePrompt, onQueueAction, onSendSideChat, overview, overviewLabel, canvas, launcher,
+  onSend, queue, onSendSideChat, overview, overviewLabel, canvas, launcher,
 }: {
   session: Session
   cloudRunId?: string
@@ -52,8 +53,7 @@ export function SidePanel({
   onAddBrowserAnnotation?: (annotation: BrowserAnnotation, screenshot?: Attachment) => void
   onUploadAttachment?: (file: File) => Promise<Attachment>
   onSend: SendMessageHandler
-  onQueuePrompt?: SendMessageHandler
-  onQueueAction?: (action: QueuedAction, label: string) => Promise<void>
+  queue?: QueueAppender
   onSendSideChat: (sideChatID: string, message: string, options?: SendMessageOptions) => Promise<void>
   overview?: ReactNode
   overviewLabel?: string
@@ -89,8 +89,7 @@ export function SidePanel({
               spawnedThreads={spawnedThreads}
               working={working}
               onSend={onSend}
-              onQueuePrompt={onQueuePrompt}
-              onQueueAction={onQueueAction}
+              queue={queue}
               onOpenDiff={panel.openDiff}
             />
           )}
