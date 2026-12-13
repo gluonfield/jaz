@@ -24,24 +24,20 @@ const landscapes: Record<Scene, [Landscape, number]> = {
   bloom: [bloom, 1176],
 }
 
-export function SceneryArt({ reserveSpace }: { reserveSpace: boolean }) {
+export function SceneryArt() {
   const { settings } = useAppearance()
   const { scenery } = settings
   const reduced = useReducedEffectsMotion()
-  const height = reserveSpace || scenery !== 'blank' ? 'max-h-[47%]' : 'max-h-0'
   const layer = scenery === 'rings'
-    ? 'h-[100cqh] mask-[linear-gradient(#0002,#0004_42%,black_79%)]'
-    : 'h-full mask-[linear-gradient(transparent,black_13%)]'
+    ? 'h-full mask-[linear-gradient(#0002,#0004_42%,black_79%)]'
+    : 'aspect-[20/7] max-h-[47%] mask-[linear-gradient(transparent,black_13%)]'
   return (
-    <div
-      aria-hidden
-      className={`pointer-events-none relative -z-10 aspect-[20/7] min-h-0 w-full ${height} ${reduced ? '' : 'transition-[max-height] duration-300 ease-out'}`}
-    >
+    <div aria-hidden className="pointer-events-none absolute inset-0 -z-10">
       <AnimatePresence initial={false}>
         {scenery !== 'blank' && (
           <motion.div
             key={scenery}
-            className={`absolute inset-x-0 bottom-0 not-only:mix-blend-plus-lighter ${layer}`}
+            className={`absolute inset-x-0 bottom-0 w-full not-only:mix-blend-plus-lighter ${layer}`}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}

@@ -5,6 +5,7 @@ import { SYSTEM_PERMISSIONS } from '@shared/systemPermissions'
 import { useACPInstall } from '@/components/acp/useACPInstall'
 import { SceneryPicker } from '@/components/home/scenery/SceneryPicker'
 import { HorizonBelow, HorizonStatus, useHorizonUp } from '@/components/launch/Horizon'
+import { ComposerFrame } from '@/components/session/ComposerFrame'
 import { ColorThemeControls } from '@/components/settings/ColorThemeSettings'
 import { SystemPermissionRows } from '@/components/settings/SystemPermissionRows'
 import { useToast } from '@/components/ui/toast'
@@ -236,7 +237,9 @@ function OnboardingScreen({
           <SystemPermissionRows permissions={SYSTEM_PERMISSIONS} quiet />
         </div>
       ) : step === 'scenery' ? (
-        <SceneryPicker />
+        <ComposerFrame>
+          <SceneryPicker />
+        </ComposerFrame>
       ) : main ? (
         <BotName bot={main} name={botName} onNameChange={setBotName} />
       ) : null}

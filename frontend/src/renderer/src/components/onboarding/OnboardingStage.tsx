@@ -1,8 +1,7 @@
 import { LoaderCircle } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import type { ReactNode } from 'react'
-import { HomeStage } from '@/components/home/HomeStage'
-import { ComposerFrame } from '@/components/session/ComposerFrame'
+import { SceneryArt } from '@/components/home/scenery/SceneryArt'
 import { Button } from '@/components/ui/Button'
 import { useReducedEffectsMotion } from '@/lib/effectsMotion'
 import { STEPS, STEP_TITLES, type SetupStep } from './OnboardingSteps'
@@ -27,7 +26,7 @@ export function OnboardingStage({
 }) {
   const cleared = launching && !covered
   return (
-    <div className={`relative h-full ${step === 'scenery' ? 'bg-bg' : 'app-chrome'}`}>
+    <div className="app-chrome @container h-full">
       {cleared ? (
         <div
           role="status"
@@ -49,48 +48,46 @@ export function OnboardingStage({
 function SetupContent({ step, children, footer }: { step: SetupStep; children: ReactNode; footer: ReactNode }) {
   const reduced = useReducedEffectsMotion()
   const position = STEPS.indexOf(step)
-  const progress = {
-    'aria-label': 'Setup',
-    'aria-valuemin': 1,
-    'aria-valuemax': STEPS.length,
-    'aria-valuenow': position + 1,
-  }
-  if (step === 'scenery') {
-    return (
-      <HomeStage preview>
-        <ComposerFrame>
-          <div className="px-1.5 pt-1">
-            <div className="mb-3.5 flex items-center justify-between">
-              <h1 className="text-[15px] font-medium text-ink">{STEP_TITLES[step]}</h1>
-              <span role="progressbar" {...progress} className="text-[12px] text-ink-3">
-                {position + 1} of {STEPS.length}
-              </span>
-            </div>
-            {children}
-            {footer}
-          </div>
-        </ComposerFrame>
-      </HomeStage>
-    )
-  }
-
   return (
     <div className="flex h-full flex-col justify-center [--column:min(520px,100%_-_40px)]">
+      <AnimatePresence initial={false}>
+        {step === 'scenery' && (
+          <motion.div
+            className="absolute inset-0 -z-10 overflow-hidden bg-bg"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: reduced ? 0 : 0.32, ease: 'easeOut' }}
+          >
+            <SceneryArt />
+          </motion.div>
+        )}
+      </AnimatePresence>
       <div className="relative h-14 shrink-0">
-        <div className="relative mx-auto h-full w-(--column) overflow-hidden">
+        <div className="mx-auto flex h-full w-(--column) items-end justify-between gap-3 overflow-hidden pb-[13px]">
           <motion.h1
             key={step}
             initial={reduced ? false : { y: '150%', opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
             transition={{ duration: 0.5, ease: [0.3, 0.7, 0.2, 1] }}
-            className="absolute bottom-[13px] left-0 text-[28px] font-semibold leading-none tracking-[-0.03em] text-ink"
+            className="text-[clamp(18px,5cqw,28px)] font-semibold leading-none tracking-[-0.03em] text-ink"
           >
             {STEP_TITLES[step]}
           </motion.h1>
+          <span className="shrink-0 text-[13px] tabular-nums text-ink-2">
+            Step {position + 1} of {STEPS.length}
+          </span>
         </div>
-        <div role="progressbar" {...progress} className="absolute inset-x-0 bottom-0 h-px bg-ink/[0.13]">
+        <div
+          role="progressbar"
+          aria-label="Setup"
+          aria-valuemin={1}
+          aria-valuemax={STEPS.length}
+          aria-valuenow={position + 1}
+          className="absolute inset-x-0 bottom-0 h-px bg-ink/[0.13]"
+        >
           <span
-            className="absolute bottom-0 left-0 h-0.5 bg-primary transition-[width] duration-[550ms] ease-[cubic-bezier(0.3,0.7,0.2,1)] dark:shadow-[0_0_12px_var(--color-primary)]"
+            className={`absolute bottom-0 left-0 h-0.5 bg-primary ${reduced ? '' : 'transition-[width] duration-[550ms]'} ease-[cubic-bezier(0.3,0.7,0.2,1)] dark:shadow-[0_0_12px_var(--color-primary)]`}
             style={{ width: along(position) }}
           />
           {STEPS.map((name, index) => (
@@ -111,7 +108,7 @@ function SetupContent({ step, children, footer }: { step: SetupStep; children: R
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.15, ease: 'easeOut' }}
+            transition={{ duration: reduced ? 0 : 0.15, ease: 'easeOut' }}
             className="mx-auto w-(--column)"
           >
             {children}
@@ -146,7 +143,7 @@ export function OnboardingFooter({
     <footer className="pt-4">
       {error ? <p role="alert" className="mb-2 text-pretty text-[12px] text-danger">{error}</p> : null}
       <div className="flex items-center justify-between">
-        <Button variant="ghost" onClick={onBack} className={`-ml-3 ${onBack ? '' : 'invisible'}`}>
+        <Button variant="ghost" onClick={onBack} className={`bg-surface ring-1 ring-border ${onBack ? '' : 'invisible'}`}>
           Back
         </Button>
         <Button variant="primary" disabled={nextDisabled} onClick={onNext}>

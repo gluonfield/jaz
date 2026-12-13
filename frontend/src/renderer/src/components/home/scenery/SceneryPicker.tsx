@@ -18,7 +18,7 @@ export function SceneryPicker() {
               checked={settings.scenery === scenery}
               onChange={() => setAppearance({ scenery })}
             />
-            <div className="relative grid aspect-[2/1] place-items-center overflow-hidden rounded-control bg-bg text-ink-3 outline-1 -outline-offset-1 outline-border transition-[scale,outline-color] duration-150 group-hover:outline-ink-3 motion-safe:group-active:scale-[0.97] peer-checked:outline-2 peer-checked:outline-offset-2 peer-checked:outline-primary peer-focus-visible:ring-4 peer-focus-visible:ring-primary/40 @lg:aspect-[8/5]">
+            <div className="relative grid aspect-[8/5] place-items-center overflow-hidden rounded-control bg-bg text-ink-3 outline-1 -outline-offset-1 outline-border transition-[scale,outline-color] duration-150 group-hover:outline-ink-3 motion-safe:group-active:scale-[0.97] peer-checked:outline-2 peer-checked:outline-offset-2 peer-checked:outline-primary peer-focus-visible:ring-4 peer-focus-visible:ring-primary/40">
               {scenery === 'blank' ? <CircleSlash size={16} aria-hidden /> : <SceneCanvas scenery={scenery} preview />}
               {settings.scenery === scenery && (
                 <span className="absolute right-1 top-1 grid size-3.5 place-items-center rounded-full bg-primary text-on-primary">

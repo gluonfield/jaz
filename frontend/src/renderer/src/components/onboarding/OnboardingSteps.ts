@@ -13,5 +13,5 @@ export const STEP_TITLES: Record<SetupStep, string> = {
   connections: 'Connect your world',
   permissions: 'Allow access',
   bots: 'Name your bot',
-  scenery: 'Choose your scenery',
+  scenery: 'Scenery',
 }

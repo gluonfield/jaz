@@ -4,50 +4,37 @@ import { SceneryArt } from '@/components/home/scenery/SceneryArt'
 import { useAppearance } from '@/lib/appearance'
 import { DEFAULT_HOME_WORDMARK, effectiveHomeWordmark, isHomeLogoUrl } from '@/lib/homeWordmark'
 
-const HOME_WIDTH = 640
-
-function HomeLogo({ value, invertInLightMode, invertInDarkMode }: {
-  value: string
-  invertInLightMode: boolean
-  invertInDarkMode: boolean
-}) {
-  const url = isHomeLogoUrl(value) ? value : null
+function LogoImage({ url }: { url: string }) {
+  const { settings } = useAppearance()
   const [failed, setFailed] = useState(false)
+  if (failed) return <PixelWordmark text={DEFAULT_HOME_WORDMARK} />
   return (
-    <div className="flex h-[clamp(64px,28cqh-48px,192px)] items-center justify-center">
-      {url && !failed ? (
-        <img
-          src={url}
-          alt="Home logo"
-          referrerPolicy="no-referrer"
-          onError={() => setFailed(true)}
-          className={`block max-h-full max-w-full object-contain ${invertInLightMode ? 'invert' : ''} ${invertInDarkMode ? 'dark:invert' : 'dark:invert-0'}`}
-        />
-      ) : (
-        <PixelWordmark text={url ? DEFAULT_HOME_WORDMARK : value} />
-      )}
-    </div>
+    <img
+      src={url}
+      alt="Home logo"
+      referrerPolicy="no-referrer"
+      onError={() => setFailed(true)}
+      className={`block max-h-full max-w-full object-contain ${settings.invertHomeLogoInLightMode ? 'invert' : ''} ${settings.invertHomeLogoInDarkMode ? 'dark:invert' : 'dark:invert-0'}`}
+    />
   )
 }
 
-export function HomeStage({ children, preview = false }: { children: ReactNode; preview?: boolean }) {
+function HomeLogo() {
   const { settings } = useAppearance()
   const wordmark = effectiveHomeWordmark(settings.homeWordmark)
+  return isHomeLogoUrl(wordmark) ? <LogoImage key={wordmark} url={wordmark} /> : <PixelWordmark text={wordmark} />
+}
 
+export function HomeStage({ children }: { children: ReactNode }) {
   return (
-    <div className="relative isolate flex h-full flex-col overflow-hidden [container-type:size]">
-      <div className={`flex flex-1 items-center justify-center px-10 py-[min(3cqh,32px)] max-sm:px-4 ${preview ? 'mt-[52px]' : ''}`}>
-        <div className="flex w-full flex-col gap-[min(3.5cqh,32px)]" style={{ maxWidth: HOME_WIDTH }}>
-          <HomeLogo
-            key={wordmark}
-            value={wordmark}
-            invertInLightMode={settings.invertHomeLogoInLightMode}
-            invertInDarkMode={settings.invertHomeLogoInDarkMode}
-          />
-          {children}
+    <div className="relative isolate flex h-full items-center justify-center overflow-hidden px-10 max-sm:px-4 [container-type:size]">
+      <SceneryArt />
+      <div className="flex w-full max-w-[640px] flex-col gap-[min(3.5cqh,32px)]">
+        <div className="flex h-[clamp(64px,28cqh-48px,192px)] items-center justify-center">
+          <HomeLogo />
         </div>
+        {children}
       </div>
-      <SceneryArt reserveSpace={preview} />
     </div>
   )
 }
