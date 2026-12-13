@@ -237,12 +237,24 @@ function drawing(g: CanvasRenderingContext2D, night: boolean, scale: number, see
 export type Frame = (seconds: number) => void
 export type Landscape = (brush: ReturnType<typeof drawing>) => Frame
 
-export function renderLandscape(canvas: HTMLCanvasElement, landscape: Landscape, night: boolean, seed: number) {
+function baseLayer(canvas: HTMLCanvasElement, night: boolean, seed: number) {
   const scale = canvas.width / W
   const ctx = canvas.getContext('2d')!
   ctx.setTransform(scale, 0, 0, scale, 0, 0)
   const brush = drawing(ctx, night, scale, seed)
   brush.box(0, 0, W, brush.height, night ? '#080b18' : '#fbfcff')
+  return brush
+}
+
+export function renderSky(canvas: HTMLCanvasElement, night: boolean) {
+  const brush = baseLayer(canvas, night, 141)
+  brush.tint(0, 495, 860, 380, brush.tone('#415f93', '#77b2df'), 0.11)
+  brush.tint(W, 463, 680, 430, brush.tone('#61578f', '#9ba0dc'), 0.09)
+  brush.stars(740)
+}
+
+export function renderLandscape(canvas: HTMLCanvasElement, landscape: Landscape, night: boolean, seed: number) {
+  const brush = baseLayer(canvas, night, seed)
   const foreground = landscape(brush)
   const backdrop = surface(canvas.width, canvas.height)
   backdrop.getContext('2d')!.drawImage(canvas, 0, 0)
