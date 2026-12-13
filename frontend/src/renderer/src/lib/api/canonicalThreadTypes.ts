@@ -442,8 +442,8 @@ export type MessageReactionsUpdate = {
 
 export type Place = {
   address?: string
-  latitude: number
-  longitude: number
+  latitude?: number | null
+  longitude?: number | null
   marker?: string
   name: string
   note?: string

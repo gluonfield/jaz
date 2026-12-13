@@ -78,9 +78,14 @@ func wireSchemas() map[string]shape {
 	schemas["RoomMessageEvent"]["properties"].(shape)["speaker"] = stringEnum("user", "bot")
 	schemas["BotActivityEvent"]["properties"].(shape)["kind"] = stringEnum("routine", "message_sent", "message_received", "group", "unreachable", "file_changed", "file_edited")
 	schemas["MCPAppEvent"]["properties"].(shape)["arguments"] = shape{"type": "object", "additionalProperties": true}
-	agentSession := schemas["AgentSession"]["properties"].(shape)
-	for _, field := range []string{"commands", "config_options"} {
-		agentSession[field] = shape{"anyOf": []shape{agentSession[field].(shape), {"type": "null"}}}
+	for name, fields := range map[string][]string{
+		"Place":        {"latitude", "longitude"},
+		"AgentSession": {"commands", "config_options"},
+	} {
+		props := schemas[name]["properties"].(shape)
+		for _, field := range fields {
+			props[field] = shape{"anyOf": []shape{props[field].(shape), {"type": "null"}}}
+		}
 	}
 	cursors := schemas["HistoryCursor"]["properties"].(shape)
 	for name, description := range map[string]string{

@@ -1,16 +1,6 @@
-// A map of places, as the show_map tool presents it and a `jaz-map` Markdown
-// fence embeds it. The backend owns geocoding, so every place has coordinates.
-export interface MapPlace {
-  name: string
-  latitude: number
-  longitude: number
-  address?: string
-  marker?: string
-  note?: string
-  rating?: number
-  reviews?: number
-  price?: string
-}
+import type { Place } from '@/lib/api/canonicalThreadTypes'
+
+export type MapPlace = Place & { latitude: number; longitude: number }
 
 export interface PlaceMap {
   title: string
@@ -40,13 +30,15 @@ function place(value: unknown): MapPlace[] {
   const latitude = finite(raw.latitude)
   const longitude = finite(raw.longitude)
   if (!name || latitude === undefined || longitude === undefined || Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return []
+  const address = text(raw.address)
+  if (address && latitude === 0 && longitude === 0) return []
   const rating = finite(raw.rating)
   const reviews = finite(raw.reviews)
   return [{
     name,
     latitude,
     longitude,
-    address: text(raw.address),
+    address,
     marker: marker(raw.marker),
     note: text(raw.note),
     rating: rating !== undefined && rating > 0 && rating <= 5 ? rating : undefined,
@@ -72,22 +64,14 @@ export function parseMapFence(code: string): PlaceMap | undefined {
   }
 }
 
-// A maps app resolves "name, address" to the business listing; without an
-// address the coordinates are the only unambiguous destination.
-function listing(place: MapPlace): string | undefined {
-  return place.address ? `${place.name}, ${place.address}` : undefined
-}
-
 function point(place: MapPlace): string {
   return `${place.latitude},${place.longitude}`
 }
 
 export function googleMapsURL(place: MapPlace): string {
-  return `https://www.google.com/maps/search/?${new URLSearchParams({ api: '1', query: listing(place) ?? point(place) })}`
+  return `https://www.google.com/maps/search/?${new URLSearchParams({ api: '1', query: point(place) })}`
 }
 
-// Apple searches for the listing near the pin, or drops a pin named for the place.
 export function appleMapsURL(place: MapPlace): string {
-  const query = listing(place)
-  return `https://maps.apple.com/?${new URLSearchParams(query ? { q: query, sll: point(place) } : { q: place.name, ll: point(place) })}`
+  return `https://maps.apple.com/?${new URLSearchParams({ q: place.name, ll: point(place) })}`
 }

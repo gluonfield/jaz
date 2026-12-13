@@ -175,7 +175,7 @@ func New(
 		pluginStore:    installed,
 		visualizeTools: visualizeTools,
 		pluginTools:    &plugins.MCPTools{Plugins: installed, Presenter: visualizeTools},
-		mapTools:       &places.MCPTools{Presenter: visualizeTools, Geocoder: places.NewPhoton()},
+		mapTools:       &places.MCPTools{Presenter: visualizeTools, Client: &http.Client{Timeout: 10 * time.Second}},
 		goalTools:      newGoalTools(events, sessions, usage),
 		titleTools:     &threads.TitleTools{Store: sessions, Events: events},
 		boardPublisher: boardPublisher,

@@ -136,7 +136,7 @@ func TestMapShownAgainUnderItsTitleReplacesTheEarlierOneInThatTurn(t *testing.T)
 		t.Helper()
 		_, err := tools.Present(session.ID, &sessionevents.PresentationEvent{Kind: sessionevents.PresentationMap, Map: &sessionevents.PlaceMap{
 			Title:  title,
-			Places: []sessionevents.Place{{Name: "Hotel", Latitude: latitude, Longitude: 113.8}},
+			Places: []sessionevents.Place{{Name: "Hotel", Latitude: &latitude, Longitude: new(113.8)}},
 		}})
 		if err != nil {
 			t.Fatal(err)
@@ -151,7 +151,7 @@ func TestMapShownAgainUnderItsTitleReplacesTheEarlierOneInThatTurn(t *testing.T)
 		}
 		var latitudes []float64
 		for _, event := range page.Events {
-			latitudes = append(latitudes, event.Artifact.Map.Places[0].Latitude)
+			latitudes = append(latitudes, *event.Artifact.Map.Places[0].Latitude)
 		}
 		return latitudes
 	}

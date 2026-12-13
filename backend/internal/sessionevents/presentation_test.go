@@ -45,7 +45,7 @@ func TestStoredPresentationsNormalizeAndRoundTrip(t *testing.T) {
 					t.Fatalf("plugin view lost source: %+v", round.Artifact)
 				}
 			case PresentationMap:
-				if place := round.Artifact.Map.Places[0]; round.Artifact.Map.Title != "Coffee" || place.Name != "Caravan" || place.Latitude != 51.5357 || place.Reviews != 3100 {
+				if place := round.Artifact.Map.Places[0]; round.Artifact.Map.Title != "Coffee" || place.Name != "Caravan" || *place.Latitude != 51.5357 || place.Reviews != 3100 {
 					t.Fatalf("map lost places: %+v", round.Artifact.Map)
 				}
 			case PresentationCanvas:

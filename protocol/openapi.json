@@ -1567,10 +1567,24 @@
             "type": "string"
           },
           "latitude": {
-            "type": "number"
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "longitude": {
-            "type": "number"
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "marker": {
             "type": "string"
@@ -1592,9 +1606,7 @@
           }
         },
         "required": [
-          "name",
-          "latitude",
-          "longitude"
+          "name"
         ],
         "type": "object",
         "x-jaz-generated": true

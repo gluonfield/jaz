@@ -23,23 +23,22 @@ type PresentationEvent struct {
 	Map       *PlaceMap      `json:"map,omitempty"`
 }
 
-// PlaceMap is a set of places drawn on an inline map. Every place has
-// coordinates; the tool that presents it resolves the ones given only by address.
+// PlaceMap accepts a nullable pair for lookups. Presented pins have both coordinates.
 type PlaceMap struct {
-	Title  string  `json:"title"`
-	Places []Place `json:"places"`
+	Title  string  `json:"title" jsonschema:"Short map title, for example Coffee near King's Cross."`
+	Places []Place `json:"places" jsonschema:"The places to pin in order, at most 25."`
 }
 
 type Place struct {
-	Name      string  `json:"name"`
-	Latitude  float64 `json:"latitude"`
-	Longitude float64 `json:"longitude"`
-	Address   string  `json:"address,omitempty"`
-	Marker    string  `json:"marker,omitempty"`
-	Note      string  `json:"note,omitempty"`
-	Rating    float64 `json:"rating,omitempty"`
-	Reviews   int     `json:"reviews,omitempty"`
-	Price     string  `json:"price,omitempty"`
+	Name      string   `json:"name" jsonschema:"The place's own name."`
+	Latitude  *float64 `json:"latitude,omitempty" jsonschema:"Sourced latitude in decimal degrees, paired with longitude."`
+	Longitude *float64 `json:"longitude,omitempty" jsonschema:"Sourced longitude in decimal degrees, paired with latitude."`
+	Address   string   `json:"address,omitempty" jsonschema:"Full street address with city and country."`
+	Marker    string   `json:"marker,omitempty" jsonschema:"One character shown on the pin and card: a digit, letter or emoji. Left out, places are numbered in order."`
+	Note      string   `json:"note,omitempty" jsonschema:"One short line on why it is on the map."`
+	Rating    float64  `json:"rating,omitempty" jsonschema:"Rating out of 5, from a source."`
+	Reviews   int      `json:"reviews,omitempty" jsonschema:"Number of reviews behind the rating."`
+	Price     string   `json:"price,omitempty" jsonschema:"Price level as shown locally, for example ££ or $$."`
 }
 
 type PluginView struct {

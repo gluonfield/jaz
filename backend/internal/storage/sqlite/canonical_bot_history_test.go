@@ -155,7 +155,7 @@ func TestRepairThreadHistoryRestoresCorruptedMapsAndLatestMessages(t *testing.T)
 				Presented: true,
 				Map: &sessionevents.PlaceMap{
 					Title:  fmt.Sprintf("Map %d", i+1),
-					Places: []sessionevents.Place{{Name: fmt.Sprintf("Place %d", i+1), Latitude: 22.5 + float64(i)*0.01, Longitude: 114.0}},
+					Places: []sessionevents.Place{{Name: fmt.Sprintf("Place %d", i+1), Latitude: new(22.5 + float64(i)*0.01), Longitude: new(114.0)}},
 				},
 			},
 			At: msToTime(base + int64(i*60_000) + 1_000),
