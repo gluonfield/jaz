@@ -1,7 +1,6 @@
 package protocol
 
 import (
-	"encoding/json"
 	"errors"
 	"strings"
 	"time"
@@ -80,42 +79,4 @@ type TurnSubmission struct {
 	Turn     Turn `json:"turn"`
 	Replayed bool `json:"replayed"`
 	Queued   bool `json:"queued"`
-}
-
-type QueuedPrompt struct {
-	ThreadPrompt
-	Action string   `json:"action,omitempty"`
-	Quotes []string `json:"quotes,omitempty"`
-}
-
-type QueuedTurn struct {
-	Turn
-	Message QueuedPrompt `json:"message"`
-}
-
-type Queue struct {
-	Queue          []QueuedTurn `json:"queue"`
-	PendingSteers  []QueuedTurn `json:"pending_steers"`
-	AllowedActions []string     `json:"allowed_actions"`
-	Revision       string       `json:"revision"`
-}
-
-func QueueState(waiting, pending []QueuedTurn, writable, steer bool) Queue {
-	if waiting == nil {
-		waiting = []QueuedTurn{}
-	}
-	if pending == nil {
-		pending = []QueuedTurn{}
-	}
-	actions := []string{}
-	if writable {
-		actions = append(actions, "edit", "delete", "reorder")
-		if steer {
-			actions = append(actions, "steer")
-		}
-	}
-	state := Queue{Queue: waiting, PendingSteers: pending, AllowedActions: actions}
-	data, _ := json.Marshal(state)
-	state.Revision = ETag(data)
-	return state
 }

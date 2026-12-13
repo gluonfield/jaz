@@ -666,6 +666,7 @@ export type SessionEvent = {
   at: string
   bot_activity?: BotActivityEvent
   content?: string
+  first_seq?: number
   goal?: PublicGoal
   loop_created?: LoopCreatedEvent
   mcp_app?: MCPAppEvent

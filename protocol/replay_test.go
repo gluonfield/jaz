@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"slices"
 	"testing"
+	"time"
 )
 
 type replayTrace struct {
@@ -201,9 +202,17 @@ func TestItemCorrectionIsScopedToItsAgentAndTurn(t *testing.T) {
 		item("second", "one", "draft", ProjectionAppend),
 		item("second", "two", "other agent", ProjectionAppend),
 		item("second", "one", "corrected", ProjectionReplace),
+		item("second", "one", " answer", ProjectionAppend),
+	}
+	for i := range events {
+		events[i].Seq = int64(i + 1)
+		events[i].At = time.Unix(events[i].Seq, 0)
 	}
 	got := CompactTranscript(events)
-	if len(got) != 3 || got[0].Content != "first answer" || got[1].Content != "corrected" || got[2].Content != "other agent" {
+	if len(got) != 3 || got[0].Content != "first answer" || got[1].Content != "corrected answer" || got[2].Content != "other agent" {
 		t.Fatalf("crossed a turn or agent boundary: %+v", got)
+	}
+	if got[1].FirstSeq != 2 || got[1].Seq != 5 || got[1].At != events[1].At || !reflect.DeepEqual(CompactTranscript(got), got) {
+		t.Fatalf("lost the display position or replay cursor: %+v", got)
 	}
 }

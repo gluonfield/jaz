@@ -21,7 +21,7 @@ func NormalizeOrigin(raw string) (string, error) {
 		raw = "https://" + raw
 	}
 	u, err := url.Parse(raw)
-	if err != nil || u.Host == "" {
+	if err != nil || u.Hostname() == "" {
 		return "", fmt.Errorf("%w: invalid origin", ErrInvalidInput)
 	}
 	scheme := strings.ToLower(u.Scheme)
@@ -135,7 +135,7 @@ func SummarizeBillingAddress(address, explicit string) string {
 		line := strings.TrimSpace(lines[i])
 		if line != "" {
 			if len(line) > 80 {
-				return line[:80]
+				return strings.ToValidUTF8(line[:80], "")
 			}
 			return line
 		}

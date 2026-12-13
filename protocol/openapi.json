@@ -2428,6 +2428,9 @@
             "description": "Assistant text is top-level, with append or replace semantics when a projection key is present. Thinking is represented in acp.thought.",
             "type": "string"
           },
+          "first_seq": {
+            "type": "integer"
+          },
           "goal": {
             "$ref": "#/components/schemas/PublicGoal"
           },

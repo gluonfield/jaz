@@ -12,8 +12,11 @@ func ExpectedRevision(match, noneMatch string, bodyExpected *int64) (*int64, err
 		if raw == "*" {
 			return nil, nil
 		}
-		cleaned := strings.TrimPrefix(strings.Trim(strings.TrimPrefix(raw, "W/"), `"`), "rev-")
-		rev, err := strconv.ParseInt(cleaned, 10, 64)
+		tag := strings.TrimPrefix(raw, "W/")
+		if len(tag) >= 2 && tag[0] == '"' && tag[len(tag)-1] == '"' {
+			tag = tag[1 : len(tag)-1]
+		}
+		rev, err := strconv.ParseInt(strings.TrimPrefix(tag, "rev-"), 10, 64)
 		if err != nil || rev < 0 {
 			return nil, errors.New("invalid If-Match revision header")
 		}
@@ -23,14 +26,10 @@ func ExpectedRevision(match, noneMatch string, bodyExpected *int64) (*int64, err
 		var zero int64
 		return &zero, nil
 	}
-	if bodyExpected != nil {
-		if *bodyExpected < 0 {
-			return nil, errors.New("expected_revision must be non-negative")
-		}
-		v := *bodyExpected
-		return &v, nil
+	if bodyExpected != nil && *bodyExpected < 0 {
+		return nil, errors.New("expected_revision must be non-negative")
 	}
-	return nil, nil
+	return bodyExpected, nil
 }
 
 func RevisionETag(rev int64) string {
