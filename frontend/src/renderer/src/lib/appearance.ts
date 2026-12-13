@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { SCENERIES, type Scenery } from '@/lib/scenery'
 import { type JazDefaults, jazDefaults } from './jazDefaults'
 import { normalizeHomeWordmark } from './homeWordmark'
 
@@ -32,12 +33,9 @@ export interface AppearanceSettings {
   homeWordmark: string
   invertHomeLogoInLightMode: boolean
   invertHomeLogoInDarkMode: boolean
-  /** the scene behind the launch, onboarding and new-thread screens */
   scenery: Scenery
+  animateScenery: boolean
 }
-
-export const SCENERIES = ['blank', 'desert', 'city', 'orbit'] as const
-export type Scenery = (typeof SCENERIES)[number]
 
 export const DEFAULTS: AppearanceSettings = {
   effects: true,
@@ -52,7 +50,8 @@ export const DEFAULTS: AppearanceSettings = {
   homeWordmark: '',
   invertHomeLogoInLightMode: false,
   invertHomeLogoInDarkMode: false,
-  scenery: 'desert',
+  scenery: 'crossing',
+  animateScenery: true,
 }
 
 // Whole-UI zoom steps. The chrome is built largely with px sizes, so scaling the
@@ -165,6 +164,7 @@ const FIELDS: { [K in keyof AppearanceSettings]: Field<AppearanceSettings[K]> } 
     'jaz.appearance.invertHomeLogoInDarkMode',
     (c) => c.invertHomeLogoInDarkMode,
   ),
+  animateScenery: boolField('jaz.appearance.animateScenery', (c) => c.animateScenery),
   scenery: stringField(
     'jaz.appearance.scenery',
     (c) => c.scenery,
@@ -275,10 +275,6 @@ export function useAppearance() {
 // this with the OS prefers-reduced-motion signal at their call site.
 export function useEffectsEnabled(): boolean {
   return useSyncExternalStore(subscribe, () => current.effects)
-}
-
-export function useScenery(): Scenery {
-  return useSyncExternalStore(subscribe, () => current.scenery)
 }
 
 export function useInlineDiffs(): boolean {

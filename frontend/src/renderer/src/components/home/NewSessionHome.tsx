@@ -1,10 +1,11 @@
 import { type ReactNode, useState } from 'react'
-import { motion } from 'motion/react'
 import { CanvasDots } from '@/components/home/CanvasDots'
-import { DitherTerrain, DitherWordmark } from '@/components/launch/DitherArt'
+import { SceneryArt } from '@/components/home/scenery/SceneryArt'
+import { DitherWordmark } from '@/components/launch/DitherArt'
 import { ComposerCard } from '@/components/session/Composer'
 import { FileDropScope } from '@/components/ui/FileDrop'
 import { useAppearance } from '@/lib/appearance'
+import { useReducedEffectsMotion } from '@/lib/effectsMotion'
 import { DEFAULT_HOME_WORDMARK, effectiveHomeWordmark, isHomeLogoUrl } from '@/lib/homeWordmark'
 import type { SendMessageHandler } from '@/lib/sendMessage'
 
@@ -18,7 +19,7 @@ function HomeLogo({ value, invertInLightMode, invertInDarkMode }: {
   const url = isHomeLogoUrl(value) ? value : null
   const [failed, setFailed] = useState(false)
   return (
-    <div className="flex h-48 items-center justify-center">
+    <div className="flex h-[clamp(64px,28cqh-48px,192px)] items-center justify-center [&>canvas]:max-h-full [&>canvas]:object-contain">
       {url && !failed ? (
         <img
           src={url}
@@ -67,18 +68,14 @@ export function NewSessionHome({
   onVoice?: () => void
 }) {
   const { settings } = useAppearance()
+  const reduced = useReducedEffectsMotion()
   const wordmark = effectiveHomeWordmark(settings.homeWordmark)
 
   return (
-    <FileDropScope className="relative isolate flex h-full flex-col overflow-hidden">
+    <FileDropScope className="relative isolate flex h-full flex-col overflow-hidden [container-type:size]">
       <CanvasDots on={canvas} />
-      <motion.div
-        className="flex flex-1 items-center justify-center px-10 py-8 max-sm:px-4"
-        initial={{ opacity: 0, y: 14, scale: 0.985 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        transition={{ type: 'spring', stiffness: 320, damping: 28 }}
-      >
-        <div className="flex w-full flex-col gap-8" style={{ maxWidth: HOME_WIDTH }}>
+      <div className="flex flex-1 items-center justify-center px-10 py-[min(3cqh,32px)] max-sm:px-4">
+        <div className="flex w-full flex-col gap-[min(3.5cqh,32px)]" style={{ maxWidth: HOME_WIDTH }}>
           <HomeLogo
             key={wordmark}
             value={wordmark}
@@ -110,10 +107,8 @@ export function NewSessionHome({
             />
           </div>
         </div>
-      </motion.div>
-      {/* in flow, so the hero centers in whatever the brandscape leaves; a short
-          window shrinks the sky, never the composer */}
-      <DitherTerrain sky className="flex min-h-0 shrink flex-col justify-end" />
+      </div>
+      <SceneryArt scenery={settings.scenery} animate={settings.animateScenery && !reduced} />
     </FileDropScope>
   )
 }

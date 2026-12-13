@@ -1,3 +1,4 @@
+import type { Scenery } from '@/lib/scenery'
 import { resolvePreviewPatterns } from '../../../shared/preview'
 
 // Build-time deploy defaults. These ship as a separate, swappable file —
@@ -44,7 +45,8 @@ export interface JazDefaults {
   homeWordmark?: string
   invertHomeLogoInLightMode?: boolean
   invertHomeLogoInDarkMode?: boolean
-  scenery?: 'blank' | 'desert' | 'city' | 'orbit'
+  scenery?: Scenery
+  animateScenery?: boolean
   inlineDiffs?: boolean
   inlineShellCommands?: boolean
   composer?: ComposerConfig

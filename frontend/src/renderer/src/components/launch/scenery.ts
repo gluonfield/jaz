@@ -1,3 +1,5 @@
+import type { ClassicScenery } from '@/lib/scenery'
+
 // The brand scenery, as the dithered terrain draws it:
 // ranges with sharp crests, lit and shaded faces near each crest thinning into
 // haze below, under a sun (a moon by night) with a faint halo. Each range's
@@ -84,7 +86,7 @@ const ground =
 // the sky is night whatever the theme.
 export type Scene = { ground: Ground; sky: { x: number; size: number; night?: true } }
 
-export const SCENES: Record<'blank' | 'desert' | 'city' | 'orbit', Scene | null> = {
+export const SCENES: Record<ClassicScenery, Scene | null> = {
   blank: null,
   desert: {
     ground: ground([swell(0.21, 0.21, 1.3, 2.2, 0.5), swell(0.5, 0.25, 2, 0.4, 0.62), swell(0.83, 0.31, 3, 1.5, 0.85)]),

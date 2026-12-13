@@ -1,7 +1,8 @@
 import { useReducedMotion } from 'motion/react'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { type Scene, SCENES, sun } from '@/components/launch/scenery'
-import { type Scenery, useEffectsEnabled, useScenery } from '@/lib/appearance'
+import { useEffectsEnabled } from '@/lib/appearance'
+import type { ClassicScenery } from '@/lib/scenery'
 import { useColorTheme } from '@/lib/appearanceScheme'
 import { useTheme } from '@/lib/theme'
 
@@ -260,20 +261,19 @@ const cell = (g: OffscreenCanvasRenderingContext2D, x: number, y: number, covera
   g.fillRect(x, y, 1, 1)
 }
 
-// The scenery, in cell units, alone or under a theme-keyed sky: a banded sun by
+// The scenery, in cell units, under a theme-keyed sky: a banded sun by
 // day, a moon and stars by night, right of centre and behind the far crests.
 const drawScene =
-  (scene: Scene, sky?: 'sun' | 'moon'): Silhouette =>
+  (scene: Scene, night: boolean): Silhouette =>
   (g, w, h) => {
     const ground = h - TERRAIN_ROWS
     const horizon = scene.ground(w, TERRAIN_ROWS, (x, y, coverage) => cell(g, x, ground + y, coverage))
     g.globalAlpha = 1
-    if (!sky) return
-    if (scene.sky.night) sky = 'moon'
+    const moon = night || !!scene.sky.night
     const open = (x: number, y: number) => x >= 0 && x < w && y >= 0 && y < ground + horizon[x]
     const cx = Math.round(w * scene.sky.x)
-    sun(cx, 18, 10 * scene.sky.size, sky === 'moon', (x, y, coverage) => open(x, y) && cell(g, x, y, coverage))
-    if (sky === 'moon') {
+    sun(cx, 18, 10 * scene.sky.size, moon, (x, y, coverage) => open(x, y) && cell(g, x, y, coverage))
+    if (moon) {
       for (let i = 0; i < 24; i++) {
         const x = hash(i * 131 + 3) % w
         const y = hash(i * 197 + 5) % SKY_ROWS
@@ -284,31 +284,21 @@ const drawScene =
     g.globalAlpha = 1
   }
 
-// Full-bleed dithered brandscape for the bottom of launch/onboarding screens
-// and, under a `sky` that follows the theme, the new-thread home. Sized to its
-// container; a resize re-dissolves the terrain at the new width. `scenery`
-// shows a scene other than the chosen one, for picking between them.
 export function DitherTerrain({
-  className = '',
-  sky = false,
-  delay = 0,
+  className,
   dot = 3,
-  scenery: shown,
+  scenery,
 }: {
-  className?: string
-  sky?: boolean
-  delay?: number
+  className: string
   dot?: number
-  scenery?: Scenery
+  scenery: ClassicScenery
 }) {
   const wrapRef = useRef<HTMLDivElement>(null)
   const { resolved } = useTheme()
-  const chosen = useScenery()
-  const scenery = shown ?? chosen
   const draw = useMemo(() => {
     const scene = SCENES[scenery]
-    return scene && drawScene(scene, sky ? (resolved === 'dark' ? 'moon' : 'sun') : undefined)
-  }, [scenery, sky, resolved])
+    return scene && drawScene(scene, resolved === 'dark')
+  }, [scenery, resolved])
   const [cols, setCols] = useState(0)
   useLayoutEffect(() => {
     const el = wrapRef.current!
@@ -328,10 +318,9 @@ export function DitherTerrain({
         <DitherArt
           draw={draw}
           cols={cols}
-          rows={sky ? TERRAIN_ROWS + SKY_ROWS : TERRAIN_ROWS}
+          rows={TERRAIN_ROWS + SKY_ROWS}
           dot={dot}
-          delay={delay}
-          buildKey={sky ? `jaz-terrain-${scenery}-${resolved}` : `jaz-terrain-${scenery}`}
+          buildKey={`jaz-terrain-${scenery}-${resolved}`}
         />
       ) : null}
     </div>
