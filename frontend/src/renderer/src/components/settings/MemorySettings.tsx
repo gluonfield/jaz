@@ -4,7 +4,7 @@ import { type ReactNode, useState } from 'react'
 import { MarkdownEditor } from '@/components/agent/MarkdownEditor'
 import { VersionedMarkdownEditor } from '@/components/agent/VersionedMarkdownEditor'
 import { FileTabs } from './FileTabs'
-import { SettingsCard } from './SettingsCard'
+import { SettingsCard, SettingsHeader } from '@/components/settings/SettingsCard'
 import { Button } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { Select } from '@/components/ui/Select'
@@ -96,14 +96,19 @@ function formatRelativeTime(value?: string): string {
 
 export function MemorySettings() {
   const cloud = useCloudSession()
-  return cloud.active
-    ? <CloudMemorySettings
-        key={cloud.activeWorkspaceId}
-        workspace={cloud.activeWorkspaceId}
-        attachedWorkspace={cloud.source === 'attached' ? cloud.activeWorkspaceId : undefined}
-        readOnly={isCloudViewerRole(cloud.user?.role)}
-      />
-    : <LocalMemorySettings />
+  return (
+    <section className="flex flex-col gap-4">
+      <SettingsHeader title="Memory" description="Saved context for future agent sessions." />
+      {cloud.active ? (
+        <CloudMemorySettings
+          key={cloud.activeWorkspaceId}
+          workspace={cloud.activeWorkspaceId}
+          attachedWorkspace={cloud.source === 'attached' ? cloud.activeWorkspaceId : undefined}
+          readOnly={isCloudViewerRole(cloud.user?.role)}
+        />
+      ) : <LocalMemorySettings />}
+    </section>
+  )
 }
 
 function CloudMemorySettings({ workspace, attachedWorkspace, readOnly }: {
@@ -124,8 +129,8 @@ function CloudMemorySettings({ workspace, attachedWorkspace, readOnly }: {
   })
   const names = ['SHORT_TERM', 'LONG_TERM']
   return (
-    <div className="mx-auto grid max-w-[860px] gap-4 px-4 md:px-10">
-      <div className="flex items-center justify-between gap-2">
+    <>
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <FileTabs tabs={names.map((name) => ({ name }))} active={active} onSelect={setActive} underlineId="cloud-memory" />
         {!readOnly && <Button size="sm" variant="secondary" disabled={dream.isPending} onClick={() => dream.mutate()}>
           <Sparkles size={14} /> Dream
@@ -151,7 +156,7 @@ function CloudMemorySettings({ workspace, attachedWorkspace, readOnly }: {
           />
         </div>
       ))}
-    </div>
+    </>
   )
 }
 
@@ -242,11 +247,10 @@ function LocalMemorySettings() {
 
   if (status.isPending) {
     return (
-      <div className="mx-auto max-w-[860px] px-10">
-        <Skeleton className="mb-4 h-7 w-40" />
-        <Skeleton className="mb-4 h-32" />
+      <>
+        <Skeleton className="h-32" />
         <Skeleton className="h-72" />
-      </div>
+      </>
     )
   }
 
@@ -297,12 +301,7 @@ function LocalMemorySettings() {
   const memoryEffort = memory.reasoning_effort ?? ''
 
   return (
-    <div className="flex flex-col gap-4 py-4">
-      <header>
-        <h1 className="text-lg font-semibold text-ink">Memory</h1>
-        <p className="mt-0.5 text-[13px] text-ink-2">Saved context for future agent sessions.</p>
-      </header>
-
+    <>
       <SettingsCard>
         <MemorySettingsRow
           title="Use memory"
@@ -503,7 +502,7 @@ function LocalMemorySettings() {
           <p className="mt-0.5 text-[12px] text-ink-2">Agents will not receive saved memory.</p>
         </SettingsCard>
       )}
-    </div>
+    </>
   )
 }
 

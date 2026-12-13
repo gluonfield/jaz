@@ -75,7 +75,7 @@ export function ColorThemeControls({ grain = false }: { grain?: boolean }) {
           </div>
           <ThemePresets />
         </div>
-        <div className={`flex items-start gap-4 ${grain ? 'justify-between' : 'justify-center'}`}>
+        <div className={`flex flex-wrap items-start gap-4 ${grain ? 'justify-between' : 'justify-center'}`}>
           <div>
             <StrengthWave value={theme.strength} onChange={(strength) => setColorTheme({ strength })} />
             <p className="mt-1 text-center text-[12px] text-ink-3">Strength</p>
@@ -111,7 +111,7 @@ export function ColorThemeSettings() {
         </button>
       </div>
 
-      <SettingsCard className="mt-4 grid gap-5 p-3 md:grid-cols-[300px_minmax(0,1fr)]">
+      <SettingsCard className="mt-4 grid gap-5 p-3 @2xl:grid-cols-[300px_minmax(0,1fr)]">
         <ColorThemeControls grain />
       </SettingsCard>
     </>

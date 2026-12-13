@@ -6,7 +6,7 @@ import {
   FoldersEditor,
   RunCommandsRow,
 } from '@/components/settings/ConnectedMachinesEditors'
-import { SettingsCard, SettingsRow } from '@/components/settings/SettingsCard'
+import { SettingsCard, SettingsHeader, SettingsRow } from '@/components/settings/SettingsCard'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
 import { SkeletonRows } from '@/components/ui/Skeleton'
@@ -71,11 +71,8 @@ export function ConnectedMachinesSettings() {
       : (machines.data ?? []).filter((machine) => machine.device_id !== bridge.data?.device_id)
 
   return (
-    <section className="flex flex-col gap-5 py-4">
-      <div>
-        <h1 className="text-lg font-semibold text-ink">Connected Machines</h1>
-        <p className="mt-0.5 text-[13px] text-ink-2">Let Cloud threads work in folders on your computers.</p>
-      </div>
+    <section className="flex flex-col gap-4">
+      <SettingsHeader title="Connected Machines" description="Let Cloud threads work in folders on your computers." />
 
       {hasThisMachine ? (
         <ThisMachineCard
@@ -243,7 +240,7 @@ function ThisMachineCard({
               }
             }}
             aria-label="Machine name"
-            className="h-8 min-w-72 text-[13px]"
+            className="h-8 w-72 min-w-0 text-[13px]"
           />
           {nameDirty ? (
             <Button

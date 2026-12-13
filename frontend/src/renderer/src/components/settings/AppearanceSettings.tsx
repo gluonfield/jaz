@@ -6,7 +6,7 @@ import { FONT_SCALES, MAX_RING_COLORS, SCENERIES, useAppearance } from '@/lib/ap
 import { isHomeLogoUrl } from '@/lib/homeWordmark'
 import { ColorThemeSettings } from './ColorThemeSettings'
 import { FontPicker } from './FontPicker'
-import { SettingsCard, SettingsRow as Row } from './SettingsCard'
+import { SettingsCard, SettingsHeader, SettingsRow as Row } from '@/components/settings/SettingsCard'
 
 const SIZE_LABELS: Record<number, string> = {
   0.9: 'Small',
@@ -33,7 +33,7 @@ function FontSizeSwitcher({ value, onChange }: { value: number; onChange: (value
             role="radio"
             aria-checked={active}
             onClick={() => onChange(scale)}
-            className={`relative flex h-8 cursor-pointer items-center rounded-full px-3 text-[13px] transition-colors duration-150 ${
+            className={`relative flex h-8 cursor-pointer items-center rounded-full px-2 text-[13px] transition-colors duration-150 @xs:px-3 ${
               active ? 'text-primary' : 'text-ink-3 hover:text-ink'
             }`}
           >
@@ -114,8 +114,8 @@ export function AppearanceSettings() {
   useEffect(() => setHomeWordmark(settings.homeWordmark), [settings.homeWordmark])
 
   return (
-    <section className="py-4">
-      <p className="text-sm font-medium text-ink">Appearance</p>
+    <section>
+      <SettingsHeader title="Appearance" />
 
       <SettingsCard className="mt-4 overflow-hidden">
         <Row
@@ -163,7 +163,7 @@ export function AppearanceSettings() {
         <div className="border-t border-border px-3 py-2.5">
           <p className="text-[13px] font-medium text-ink">Scenery</p>
           <p className="mt-0.5 text-[12px] text-ink-3">The dithered scene on the launch and new-thread screens.</p>
-          <div role="radiogroup" aria-label="Scenery" className="mt-2 grid grid-cols-2 gap-2 md:grid-cols-4">
+          <div role="radiogroup" aria-label="Scenery" className="mt-2 grid grid-cols-2 gap-2 @xl:grid-cols-4">
             {SCENERIES.map((scenery) => {
               const active = scenery === settings.scenery
               return (
@@ -197,7 +197,7 @@ export function AppearanceSettings() {
               setHomeWordmark(event.currentTarget.value)
               setAppearance({ homeWordmark: event.currentTarget.value })
             }}
-            className="h-8 w-72 rounded-control bg-surface-2 px-2.5 text-[13px] text-ink outline-none ring-1 ring-border/60 placeholder:text-ink-3 focus:ring-primary"
+            className="h-8 w-72 max-w-full rounded-control bg-surface-2 px-2.5 text-[13px] text-ink outline-none ring-1 ring-border/60 placeholder:text-ink-3 focus:ring-primary"
           />
         </Row>
         {isHomeLogoUrl(settings.homeWordmark) ? (

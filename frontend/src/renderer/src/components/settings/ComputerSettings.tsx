@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Switch } from '@/components/ui/Switch'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { useToast } from '@/components/ui/toast'
-import { SettingsCard } from '@/components/settings/SettingsCard'
+import { SettingsCard, SettingsHeader } from '@/components/settings/SettingsCard'
 import { SystemPermissionRows } from '@/components/settings/SystemPermissionRows'
 import { computerSettingsQuery, updateComputerSettings } from '@/lib/api/settings'
 import { keys } from '@/lib/query/keys'
@@ -27,22 +27,16 @@ export function ComputerSettings() {
     return <EmptyState title="Couldn't load computer settings">{settings.error.message}</EmptyState>
   }
   return (
-    <section className="py-4">
-      <header className="flex items-start justify-between gap-4">
-        <div>
-          <h1 className="text-lg font-semibold text-ink">Computer Use</h1>
-          <p className="mt-0.5 max-w-[58ch] text-[13px] text-ink-2">Let agents see and control installed apps on this computer.</p>
-        </div>
-        <div className="flex min-h-10 items-center">
-          <Switch
-            className="before:absolute before:-inset-x-1 before:-inset-y-3"
-            checked={settings.data?.enabled ?? false}
-            disabled={settings.isPending || toggle.isPending || !host}
-            onChange={(enabled) => toggle.mutate(enabled)}
-            aria-label="Enable computer tools"
-          />
-        </div>
-      </header>
+    <section>
+      <SettingsHeader title="Computer Use" description="Let agents see and control installed apps on this computer.">
+        <Switch
+          className="before:absolute before:-inset-x-1 before:-inset-y-3"
+          checked={settings.data?.enabled ?? false}
+          disabled={settings.isPending || toggle.isPending || !host}
+          onChange={(enabled) => toggle.mutate(enabled)}
+          aria-label="Enable computer tools"
+        />
+      </SettingsHeader>
       {!host ? <p className="mt-4 text-sm text-ink-2">Open Jaz desktop to use computer control.</p> : (
         <SettingsCard className="mt-4 divide-y divide-border">
           {status.data?.permissions ? (

@@ -1,4 +1,4 @@
-import { SettingsCard } from './SettingsCard'
+import { SettingsCard, SettingsHeader } from '@/components/settings/SettingsCard'
 
 interface Shortcut {
   command: string
@@ -62,11 +62,8 @@ const SHORTCUTS: Shortcut[] = [
 
 export function KeyboardShortcutsSettings() {
   return (
-    <section className="py-4">
-      <div>
-        <p className="text-sm font-medium text-ink">Keyboard shortcuts</p>
-        <p className="mt-0.5 text-[13px] text-ink-2">Built-in shortcuts for common actions.</p>
-      </div>
+    <section>
+      <SettingsHeader title="Keyboard shortcuts" description="Built-in shortcuts for common actions." />
 
       <SettingsCard className="mt-4 overflow-hidden">
         <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 border-b border-border px-3 py-2.5 text-[12px] font-medium text-ink-3">

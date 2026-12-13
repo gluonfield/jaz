@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
+import { SettingsHeader } from '@/components/settings/SettingsCard'
 import { MarkdownEditor } from '@/components/agent/MarkdownEditor'
 import { VersionedMarkdownEditor } from '@/components/agent/VersionedMarkdownEditor'
 import { Button } from '@/components/ui/Button'
@@ -107,12 +108,8 @@ function PersonalizationFrame({
   children: React.ReactNode
 }) {
   return (
-    <div className="mx-auto flex h-full max-w-[860px] flex-col px-10 pb-8 pt-2 max-sm:px-4">
-      <header className="flex items-start justify-between gap-4 pb-4">
-        <div>
-          <h1 className="text-lg font-semibold text-ink">Personalization</h1>
-          <p className="mt-0.5 max-w-[58ch] text-[13px] text-ink-2">{DESCRIPTION}</p>
-        </div>
+    <div className="flex h-full flex-col">
+      <SettingsHeader title="Personalization" description={DESCRIPTION}>
         <div className="flex h-8 shrink-0 items-center">
           {readOnly ? (
             <span className="text-[12px] text-ink-3">Read-only</span>
@@ -125,9 +122,9 @@ function PersonalizationFrame({
             <span className="text-[12px] text-ink-3">All changes saved</span>
           )}
         </div>
-      </header>
+      </SettingsHeader>
       {banner}
-      <div className="min-h-0 flex-1 overflow-hidden rounded-card border border-border bg-surface">
+      <div className="mt-4 min-h-0 flex-1 overflow-hidden rounded-card border border-border bg-surface">
         {children}
       </div>
     </div>
@@ -136,9 +133,9 @@ function PersonalizationFrame({
 
 function EditorSkeleton() {
   return (
-    <div className="mx-auto max-w-[860px] px-10">
-      <Skeleton className="mb-4 h-7 w-40" />
-      <Skeleton className="h-72" />
+    <div className="flex h-full flex-col gap-4">
+      <SettingsHeader title="Personalization" description={DESCRIPTION} />
+      <Skeleton className="flex-1" />
     </div>
   )
 }

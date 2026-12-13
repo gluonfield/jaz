@@ -1,5 +1,25 @@
 import type { ReactNode } from 'react'
 
+export function SettingsHeader({
+  title,
+  description,
+  children,
+}: {
+  title: string
+  description?: string
+  children?: ReactNode
+}) {
+  return (
+    <header>
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        <h1 className="text-lg leading-8 font-semibold text-ink">{title}</h1>
+        {children}
+      </div>
+      {description ? <p className="text-pretty text-[13px] text-ink-2">{description}</p> : null}
+    </header>
+  )
+}
+
 // The borderless settings card. Jaz's design language delineates regions by
 // filled surface tone, not outlines — so the card is just `bg-surface` on the
 // page `bg`, never a ring or border. Owning that here keeps every settings
@@ -26,12 +46,12 @@ export function SettingsRow({
   children: ReactNode
 }) {
   return (
-    <div className="grid grid-cols-1 gap-2 border-t border-border px-3 py-2.5 first:border-t-0 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
-      <div className="min-w-0">
+    <div className="flex flex-wrap items-center gap-2 border-t border-border px-3 py-2.5 first:border-t-0">
+      <div className="min-w-0 grow basis-48">
         <p className="text-[13px] font-medium text-ink">{title}</p>
         {description ? <p className="mt-0.5 text-[12px] text-ink-3">{description}</p> : null}
       </div>
-      <div className="md:justify-self-end">{children}</div>
+      <div className="flex max-w-full items-center">{children}</div>
     </div>
   )
 }

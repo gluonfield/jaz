@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Save } from 'lucide-react'
 import { useEffect, useReducer } from 'react'
 import type { ReactNode } from 'react'
+import { SettingsHeader } from '@/components/settings/SettingsCard'
 import { Button } from '@/components/ui/Button'
 import { useToast } from '@/components/ui/toast'
 import { applyACPDisconnect } from '@/lib/agentSettings'
@@ -68,20 +69,16 @@ export function SettingsSection({
   children: ReactNode
 }) {
   return (
-    <section className="py-4">
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <p className="text-sm font-medium text-ink">{title}</p>
-          <p className="mt-0.5 text-pretty text-[13px] text-ink-2">{description}</p>
-        </div>
+    <section>
+      <SettingsHeader title={title} description={description}>
         {onSave ? (
           <Button variant="primary" size="md" disabled={!canSave} onClick={onSave}>
             <Save size={14} />
-            {saving ? 'Saving...' : 'Save changes'}
+            {saving ? 'Saving…' : 'Save changes'}
           </Button>
         ) : null}
-      </div>
-      <div className="mt-3">{children}</div>
+      </SettingsHeader>
+      <div className="mt-4">{children}</div>
     </section>
   )
 }

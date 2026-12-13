@@ -65,6 +65,8 @@ export function SettingsOverlay({
   // Phone: the nav is a full-screen drawer over the content rather than a fixed
   // column. It opens first (so a section is picked), then dismisses to reveal it.
   const [navOpen, setNavOpen] = useState(true)
+  const drawer = useRef<HTMLElement>(null)
+  const menuButton = useRef<HTMLButtonElement>(null)
 
   // Esc closes; restore focus to whatever was focused before opening. An open
   // transient surface inside (the backend switcher popover) owns Escape first,
@@ -91,6 +93,12 @@ export function SettingsOverlay({
     }
   }, [open, onClose])
 
+  useEffect(() => {
+    if (!open || !isMobile) return
+    if (navOpen) drawer.current?.querySelector<HTMLButtonElement>('button[aria-current="page"]')?.focus()
+    else menuButton.current?.focus()
+  }, [open, isMobile, navOpen])
+
   const visibleSections = visibleSettingsSections(experimentalEnabled, hasCloud, !cloudOnly, cloudAdmin)
   const current = visibleSections.find((item) => item.id === section) ?? visibleSections[0]
 
@@ -116,8 +124,10 @@ export function SettingsOverlay({
         >
           {isMobile ? (
             <aside
+              ref={drawer}
+              inert={!navOpen}
               onClick={dismissOnEmptyTap(() => setNavOpen(false))}
-              className={`absolute inset-y-0 left-0 z-drawer flex w-full flex-col bg-panel transition-transform duration-300 ${
+              className={`absolute inset-y-0 left-0 z-drawer flex w-full flex-col bg-panel motion-safe:transition-transform motion-safe:duration-300 ${
                 navOpen ? '' : '-translate-x-full'
               }`}
             >
@@ -133,10 +143,11 @@ export function SettingsOverlay({
             </aside>
           ) : null}
 
-          <div className="flex min-w-0 flex-1 flex-col bg-bg">
+          <div inert={isMobile && navOpen} className="flex min-w-0 flex-1 flex-col bg-bg">
             <div className="flex h-[52px] shrink-0 items-center px-3 sm:h-6">
               {isMobile ? (
                 <button
+                  ref={menuButton}
                   type="button"
                   aria-label="Settings menu"
                   title="Settings menu"
@@ -147,38 +158,22 @@ export function SettingsOverlay({
                 </button>
               ) : null}
             </div>
-            <div className="min-h-0 flex-1 overflow-hidden">
-              <AnimatePresence initial={false} mode="wait">
-                <motion.div
-                  key={current.id}
-                  className="h-full"
-                  initial={{ opacity: 0, y: 4 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -4 }}
-                  transition={{ duration: 0.14, ease: 'easeOut' }}
-                >
-                  {current.fullHeight ? (
-                    <SectionContent
-                      section={current.id}
-                      selectedPlugin={selectedPlugin}
-                      onSelectPlugin={onSelectPlugin}
-                      onNavigate={onSectionChange}
-                    />
-                  ) : (
-                    <div className="h-full overflow-y-auto">
-                      <div className={`mx-auto px-10 pb-8 max-sm:px-4 ${current.wide ? 'max-w-[920px]' : 'max-w-[760px]'}`}>
-                        <SectionContent
-                          section={current.id}
-                          selectedPlugin={selectedPlugin}
-                          onSelectPlugin={onSelectPlugin}
-                          onNavigate={onSectionChange}
-                        />
-                      </div>
-                    </div>
-                  )}
-                </motion.div>
-              </AnimatePresence>
-            </div>
+            <section
+              key={current.id}
+              aria-label={current.label}
+              className={`@container mt-4 min-h-0 flex-1 ${current.fullHeight ? 'overflow-hidden' : 'overflow-y-auto'}`}
+            >
+              <div className={`@container mx-auto px-4 pb-8 @md:px-10 ${
+                current.fullHeight ? 'h-full max-w-[860px]' : current.wide ? 'max-w-[920px]' : 'max-w-[760px]'
+              }`}>
+                <SectionContent
+                  section={current.id}
+                  selectedPlugin={selectedPlugin}
+                  onSelectPlugin={onSelectPlugin}
+                  onNavigate={onSectionChange}
+                />
+              </div>
+            </section>
           </div>
         </motion.div>
       ) : null}
