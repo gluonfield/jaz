@@ -355,6 +355,16 @@ func TestSessionFileConfinement(t *testing.T) {
 	})
 }
 
+func fileRequest(handler http.Handler, method, path, bearer string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(method, path, nil)
+	if bearer != "" {
+		req.Header.Set("Authorization", "Bearer "+bearer)
+	}
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	return rec
+}
+
 func TestRawSessionFileGrant(t *testing.T) {
 	dir := t.TempDir()
 	store, err := sqlitestore.New(t.TempDir())
@@ -377,19 +387,10 @@ func TestRawSessionFileGrant(t *testing.T) {
 		}
 	}
 	handler := (&Server{Store: store, AuthKey: "file-key"}).Handler()
-	do := func(method, path, bearer string) *httptest.ResponseRecorder {
-		req := httptest.NewRequest(method, path, nil)
-		if bearer != "" {
-			req.Header.Set("Authorization", "Bearer "+bearer)
-		}
-		rec := httptest.NewRecorder()
-		handler.ServeHTTP(rec, req)
-		return rec
-	}
 	first := "/v1/sessions/" + ids[0]
 	second := "/v1/sessions/" + ids[1]
 	mint := first + "/file/grant?path=note.txt"
-	check := do(http.MethodGet, "/v1/auth/check", "file-key")
+	check := fileRequest(handler, http.MethodGet, "/v1/auth/check", "file-key")
 	var auth struct {
 		Ticket ResourceTicket `json:"resource_ticket"`
 	}
@@ -397,10 +398,10 @@ func TestRawSessionFileGrant(t *testing.T) {
 		t.Fatalf("auth check = %d %s, %v", check.Code, check.Body.String(), err)
 	}
 	ambient := "&ticket=" + url.QueryEscape(auth.Ticket.Token)
-	if res := do(http.MethodPost, mint+ambient, ""); res.Code != http.StatusUnauthorized {
+	if res := fileRequest(handler, http.MethodPost, mint+ambient, ""); res.Code != http.StatusUnauthorized {
 		t.Fatalf("ambient ticket could mint a grant: %d", res.Code)
 	}
-	granted := do(http.MethodPost, mint, "file-key")
+	granted := fileRequest(handler, http.MethodPost, mint, "file-key")
 	var grant ResourceTicket
 	if err := json.Unmarshal(granted.Body.Bytes(), &grant); err != nil || granted.Code != http.StatusOK || grant.Token == "" {
 		t.Fatalf("mint = %d %s, %v", granted.Code, granted.Body.String(), err)
@@ -434,7 +435,7 @@ func TestRawSessionFileGrant(t *testing.T) {
 		{http.MethodGet, first + "/file?path=note.txt" + query, http.StatusUnauthorized},
 		{http.MethodPut, first + "/file?path=note.txt&raw=1" + query, http.StatusUnauthorized},
 	} {
-		if res := do(tc.method, tc.url, ""); res.Code != tc.status {
+		if res := fileRequest(handler, tc.method, tc.url, ""); res.Code != tc.status {
 			t.Errorf("%s %s = %d, want %d; %s", tc.method, tc.url, res.Code, tc.status, res.Body.String())
 		}
 	}
@@ -450,10 +451,10 @@ func TestRawSessionFileGrant(t *testing.T) {
 		t.Fatal(err)
 	}
 	raw := first + "/file?path=note.txt&raw=1"
-	if res := do(http.MethodGet, raw, "file-key"); res.Code != http.StatusOK {
+	if res := fileRequest(handler, http.MethodGet, raw, "file-key"); res.Code != http.StatusOK {
 		t.Fatalf("bearer request via reassigned slug = %d %s", res.Code, res.Body.String())
 	}
-	if res := do(http.MethodGet, raw+query, ""); res.Code != http.StatusUnauthorized {
+	if res := fileRequest(handler, http.MethodGet, raw+query, ""); res.Code != http.StatusUnauthorized {
 		t.Fatalf("deleted session's grant accepted for replacement session: %d", res.Code)
 	}
 }

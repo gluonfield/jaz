@@ -7,6 +7,25 @@ const rendered = new Promise((resolve, reject) => {
 })
 afterAll(() => worker.terminate())
 
+test('bot Markdown waits for a path grant and keeps ambient credentials out of the image URL', async () => {
+  const { pending, granted, requests } = await rendered
+  const path = '/workspace/.worktrees/design/light.png'
+  const endpoint = 'http://127.0.0.1:5299/v1/sessions/bot-1/file'
+  expect(pending).toContain('Preview')
+  expect(pending).not.toContain('alt="Preview"')
+  expect(pending).not.toContain('image unavailable')
+  expect(requests).toEqual([{
+    method: 'POST',
+    url: `${endpoint}/grant?${new URLSearchParams({ path })}`,
+    auth: 'Bearer local-key',
+  }])
+  const url = new URL(granted.match(/<img[^>]+src="([^"]+)"/)[1].replaceAll('&amp;', '&'))
+  expect(url.origin + url.pathname).toBe(endpoint)
+  expect(Object.fromEntries(url.searchParams)).toEqual({
+    path, raw: '1', grant: 'file-grant', image: expect.any(String),
+  })
+})
+
 test('bot chat renders saved attachments, images ahead of files, and resolves bot mentions without linking code or ambiguous names', async () => {
   const result = await rendered
   for (const html of result.attachments) {

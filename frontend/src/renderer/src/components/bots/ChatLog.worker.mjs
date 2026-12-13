@@ -11,10 +11,14 @@ mock.module('@/lib/appearance', () => ({
   useInlineDiffs: () => false,
   useInlineShellCommands: () => false,
 }))
+const requests = []
 mock.module('@/lib/clientRuntime', () => ({
   DEFAULT_API_BASE_URL: 'http://127.0.0.1:5299',
   clientRuntime: { platform: 'browser', defaultApiBaseUrl: () => 'http://127.0.0.1:5299' },
-  backendFetch: (url, init) => globalThis.fetch(url, init),
+  backendFetch: async (url, init) => {
+    requests.push({ url, method: init.method, auth: init.headers.get('Authorization') })
+    return Response.json({ token: 'file-grant' })
+  },
   backendTransportUrl: (url) => url,
   openExternal: () => {},
 }))
@@ -178,5 +182,20 @@ new globalThis.HTMLRewriter()
   .on('button', { element: (element) => void regularActions.push([element.getAttribute('aria-label'), element.getAttribute('aria-haspopup'), element.getAttribute('aria-pressed')]) })
   .transform(regular)
 
+const { apiBaseUrl, setApiAuthToken } = await import('@/lib/api/client')
+const { sessionFileGrantQuery } = await import('@/lib/api/sessions')
+const { FileReaderLinkProvider } = await import('@/lib/fileLinks')
+setApiAuthToken(apiBaseUrl(), 'local-key', { token: 'ambient', expires_at: '2030-01-01T00:00:00Z' })
+const path = '/workspace/.worktrees/design/light.png'
+const preview = { ...roomMessage, room_message: { ...roomMessage.room_message, text: `![Preview](${path})` } }
+const chat = botChat([], [preview], self, [])
+const renderPreview = () => renderToStaticMarkup(createElement(QueryClientProvider, { client },
+  createElement(FileReaderLinkProvider, { sessionId: self.id, onOpen: () => {} },
+    createElement(ChatLog, { entries: chat.entries, bots: [], named: false, working: [], ...history }),
+  ),
+))
+const pending = renderPreview()
+await client.fetchQuery(sessionFileGrantQuery(self.id, path))
+const granted = renderPreview()
 client.clear()
-globalThis.postMessage({ attachments: html, mentions, delivery, replies, reactions, regular, regularActions })
+globalThis.postMessage({ attachments: html, mentions, delivery, replies, reactions, regular, regularActions, pending, granted, requests })

@@ -10,12 +10,9 @@ mock.module('@/lib/clientRuntime', () => ({
   backendTransportUrl: (url) => url,
   openExternal: () => {},
 }))
-const storage = new Map([['jaz.backendAuth.https://jaz.example', 'test-image-key']])
-globalThis.localStorage = {
-  getItem: (key) => storage.get(key) ?? null,
-  setItem: (key, value) => storage.set(key, value),
-  removeItem: (key) => storage.delete(key),
-}
+mock.module('@/lib/theme', () => ({ useTheme: () => ({ resolved: 'light' }) }))
+mock.module('@/lib/appearance', () => ({ useEffectsEnabled: () => false, useInlineDiffs: () => false, useInlineShellCommands: () => false }))
+globalThis.localStorage = { getItem: () => null }
 
 mock.module('@/lib/api/skills', () => ({
   skillsQuery: () => ({ queryKey: ['skills'], queryFn: async () => [] }),
@@ -205,11 +202,10 @@ test.each([
   ['plots/chart.svg', 'plots/chart.svg'],
   ['../chart.webp', '../chart.webp'],
 ])('Markdown image %s addresses the session file without an ambient ticket', async (source, path) => {
-  const { apiBaseUrl, setApiBaseUrl } = await import('@/lib/api/client')
+  const { apiBaseUrl, setApiBaseUrl, setResourceTicket } = await import('@/lib/api/client')
   const previous = apiBaseUrl()
   setApiBaseUrl('https://jaz.example')
   try {
-    const { setResourceTicket } = await import('@/lib/api/client')
     setResourceTicket('https://jaz.example', { token: 'test-image-ticket', expires_at: '2030-01-01T00:00:00Z' })
     const { FileReaderLinkProvider, RenderedMarkdown, UserMessageMarkdown, MessageMarkdown } = await import('./MessageMarkdown')
     for (const component of [RenderedMarkdown, UserMessageMarkdown, MessageMarkdown]) {
@@ -231,6 +227,7 @@ test.each([
       expect(html).toContain('referrerPolicy="no-referrer"')
     }
   } finally {
+    setResourceTicket('https://jaz.example')
     setApiBaseUrl(previous)
   }
 })

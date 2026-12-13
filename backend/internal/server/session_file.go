@@ -15,6 +15,7 @@ import (
 
 	"github.com/gluonfield/jaz/backend/internal/filepathx"
 	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/worktrees"
 )
 
 const sessionFileReadLimit = 1024 * 1024
@@ -188,6 +189,14 @@ func (s *Server) openSessionFileRead(session storage.Session, raw string) (opene
 		return s.openSessionAttachment(session.ID, rel)
 	}
 	root, rel, err := resolveSessionWorkingFile(session, path)
+	if err == errOutsideSessionRoots && session.SourceType == storage.SourceBot {
+		root, rel, err = worktrees.OpenWorkerFileRoot(s.Workspace, session.ID, path, s.loadLocalSession)
+		if err != nil {
+			return openedSessionFile{}, errOutsideSessionRoots
+		}
+		defer root.Close()
+		return openWorkerImage(root, rel)
+	}
 	if err != nil {
 		return openedSessionFile{}, err
 	}
@@ -198,6 +207,24 @@ func (s *Server) openSessionFileRead(session storage.Session, raw string) (opene
 		opened.relativePath = filepath.ToSlash(rel)
 	}
 	return opened, err
+}
+
+func openWorkerImage(root *os.Root, rel string) (openedSessionFile, error) {
+	mediaType := assetContentType(rel)
+	if !inlineAttachmentContentType(mediaType) {
+		return openedSessionFile{}, errOutsideSessionRoots
+	}
+	file, info, err := openSessionFile(root, rel, os.O_RDONLY)
+	if err != nil {
+		return openedSessionFile{}, err
+	}
+	var header [512]byte
+	n, err := file.ReadAt(header[:], 0)
+	if (err != nil && err != io.EOF) || http.DetectContentType(header[:n]) != mediaType {
+		file.Close()
+		return openedSessionFile{}, errOutsideSessionRoots
+	}
+	return openedSessionFile{file: file, info: info, readOnly: true}, nil
 }
 
 func resolveSessionWorkingFile(session storage.Session, path string) (*os.Root, string, error) {

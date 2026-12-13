@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/gluonfield/jaz/backend/internal/pathsafe"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
@@ -48,24 +49,14 @@ func (s *Server) ResolveAttachments(sessionID string, ids []string) ([]storage.A
 }
 
 func (s *Server) openStoredAttachment(sessionID, id string) (openedAttachment, error) {
-	if !validAttachmentID(id) || !filepath.IsLocal(sessionID) || sessionID == "." || filepath.Base(sessionID) != sessionID {
+	if !validAttachmentID(id) {
 		return openedAttachment{}, fs.ErrNotExist
 	}
 	base, err := s.attachmentRoot()
 	if err != nil {
 		return openedAttachment{}, err
 	}
-	workspace, err := os.OpenRoot(filepath.Dir(base))
-	if err != nil {
-		return openedAttachment{}, err
-	}
-	defer workspace.Close()
-	parent, err := openAttachmentDirectory(workspace, attachmentDirectory)
-	if err != nil {
-		return openedAttachment{}, err
-	}
-	defer parent.Close()
-	root, err := openAttachmentDirectory(parent, sessionID)
+	root, err := pathsafe.OpenDir(filepath.Dir(base), attachmentDirectory, sessionID)
 	if err != nil {
 		return openedAttachment{}, err
 	}
@@ -89,23 +80,6 @@ func (s *Server) openStoredAttachment(sessionID, id string) (openedAttachment, e
 	attachment.URI = ""
 	attachment.Size = info.Size()
 	return openedAttachment{Attachment: attachment, file: file, info: info}, nil
-}
-
-func openAttachmentDirectory(parent *os.Root, name string) (*os.Root, error) {
-	entry, err := parent.Lstat(name)
-	if err != nil || !entry.IsDir() {
-		return nil, fs.ErrNotExist
-	}
-	root, err := parent.OpenRoot(name)
-	if err != nil {
-		return nil, err
-	}
-	opened, err := root.Stat(".")
-	if err == nil && os.SameFile(entry, opened) {
-		return root, nil
-	}
-	root.Close()
-	return nil, fs.ErrNotExist
 }
 
 func openAttachmentFile(root *os.Root, name string) (*os.File, fs.FileInfo, error) {
