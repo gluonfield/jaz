@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ProjectCoordinator } from '@/components/projects/ProjectCoordinator'
 import { ProjectOverviewTabs } from '@/components/projects/ProjectOverviewTabs'
 import { StatusCanvasFrame } from '@/components/projects/StatusCanvasFrame'
 import { HorizontalResizeHandle } from '@/components/ui/HorizontalResizeHandle'
 import { SkeletonRows } from '@/components/ui/Skeleton'
 import type { Project } from '@/lib/api/projects'
+import { useShown } from '@/lib/hooks/useShown'
 import { useProjectOverview } from '@/lib/hooks/useProjectOverview'
 import { threadProgress } from '@/lib/projectOverview'
 
@@ -44,25 +45,6 @@ export function ProjectPanelAside({ project, layout }: { project: Project; layou
       <ProjectPanel project={project} />
     </aside>
   )
-}
-
-// useShown reports whether an element is on screen in a visible window.
-function useShown(ref: RefObject<HTMLElement | null>): boolean {
-  const [inView, setInView] = useState(true)
-  const [visible, setVisible] = useState(() => document.visibilityState === 'visible')
-  useEffect(() => {
-    const node = ref.current
-    if (!node) return
-    const observer = new IntersectionObserver(([entry]) => setInView(entry.isIntersecting))
-    observer.observe(node)
-    const onVisibility = () => setVisible(document.visibilityState === 'visible')
-    document.addEventListener('visibilitychange', onVisibility)
-    return () => {
-      observer.disconnect()
-      document.removeEventListener('visibilitychange', onVisibility)
-    }
-  }, [ref])
-  return inView && visible
 }
 
 // The live right-hand panel of a project: who runs it, the status canvas its

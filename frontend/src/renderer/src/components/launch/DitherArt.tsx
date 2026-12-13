@@ -1,7 +1,6 @@
 import { useReducedMotion } from 'motion/react'
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { type Scene, SCENES, sun } from '@/components/launch/scenery'
-import { type Scenery, useEffectsEnabled, useScenery } from '@/lib/appearance'
+import { useLayoutEffect, useMemo, useRef } from 'react'
+import { useEffectsEnabled } from '@/lib/appearance'
 import { useColorTheme } from '@/lib/appearanceScheme'
 import { useTheme } from '@/lib/theme'
 
@@ -237,8 +236,7 @@ function wordmarkCols(text: string): number {
   return Math.max(112, Math.ceil((0.88 * WORDMARK_ROWS * aspect) / 0.9))
 }
 
-// A wordmark dissolving in as dithered brand grain: "jaz" on the boot and
-// onboarding screens, the user's own text above the new-thread composer. Under
+// A wordmark dissolving in as dithered grain above the new-thread composer. Under
 // a `maxWidth`, longer text steps to a finer grain rather than growing past it;
 // past that, the canvas scales down as one image (its max-width).
 export function DitherWordmark({ text = 'jaz', delay = 0, maxWidth = Infinity }: { text?: string; delay?: number; maxWidth?: number }) {
@@ -249,91 +247,5 @@ export function DitherWordmark({ text = 'jaz', delay = 0, maxWidth = Infinity }:
   }, [text, maxWidth])
   return (
     <DitherArt draw={draw} cols={cols} rows={WORDMARK_ROWS} dot={dot} delay={delay} waitForFonts buildKey={`wordmark:${text}`} label={text} />
-  )
-}
-
-const TERRAIN_ROWS = 44
-const SKY_ROWS = 26
-
-const cell = (g: OffscreenCanvasRenderingContext2D, x: number, y: number, coverage: number) => {
-  g.globalAlpha = Math.min(1, Math.max(0, coverage))
-  g.fillRect(x, y, 1, 1)
-}
-
-// The scenery, in cell units, alone or under a theme-keyed sky: a banded sun by
-// day, a moon and stars by night, right of centre and behind the far crests.
-const drawScene =
-  (scene: Scene, sky?: 'sun' | 'moon'): Silhouette =>
-  (g, w, h) => {
-    const ground = h - TERRAIN_ROWS
-    const horizon = scene.ground(w, TERRAIN_ROWS, (x, y, coverage) => cell(g, x, ground + y, coverage))
-    g.globalAlpha = 1
-    if (!sky) return
-    if (scene.sky.night) sky = 'moon'
-    const open = (x: number, y: number) => x >= 0 && x < w && y >= 0 && y < ground + horizon[x]
-    const cx = Math.round(w * scene.sky.x)
-    sun(cx, 18, 10 * scene.sky.size, sky === 'moon', (x, y, coverage) => open(x, y) && cell(g, x, y, coverage))
-    if (sky === 'moon') {
-      for (let i = 0; i < 24; i++) {
-        const x = hash(i * 131 + 3) % w
-        const y = hash(i * 197 + 5) % SKY_ROWS
-        if (Math.hypot(x - cx, y - 18) < 16 || !open(x, y)) continue
-        cell(g, x, y, 1)
-      }
-    }
-    g.globalAlpha = 1
-  }
-
-// Full-bleed dithered brandscape for the bottom of launch/onboarding screens
-// and, under a `sky` that follows the theme, the new-thread home. Sized to its
-// container; a resize re-dissolves the terrain at the new width. `scenery`
-// shows a scene other than the chosen one, for picking between them.
-export function DitherTerrain({
-  className = '',
-  sky = false,
-  delay = 0,
-  dot = 3,
-  scenery: shown,
-}: {
-  className?: string
-  sky?: boolean
-  delay?: number
-  dot?: number
-  scenery?: Scenery
-}) {
-  const wrapRef = useRef<HTMLDivElement>(null)
-  const { resolved } = useTheme()
-  const chosen = useScenery()
-  const scenery = shown ?? chosen
-  const draw = useMemo(() => {
-    const scene = SCENES[scenery]
-    return scene && drawScene(scene, sky ? (resolved === 'dark' ? 'moon' : 'sun') : undefined)
-  }, [scenery, sky, resolved])
-  const [cols, setCols] = useState(0)
-  useLayoutEffect(() => {
-    const el = wrapRef.current!
-    // Size from the content box (padding excluded) so a padded wrapper can
-    // never feed its own overflow back into a grow loop. The observer fires
-    // once on observe, so no manual initial measure.
-    const observer = new ResizeObserver((entries) => {
-      const width = entries[entries.length - 1].contentRect.width
-      setCols(Math.max(1, Math.floor(width / (dot + 1))))
-    })
-    observer.observe(el)
-    return () => observer.disconnect()
-  }, [dot])
-  return (
-    <div ref={wrapRef} aria-hidden className={`pointer-events-none overflow-hidden ${className}`}>
-      {cols > 1 && draw ? (
-        <DitherArt
-          draw={draw}
-          cols={cols}
-          rows={sky ? TERRAIN_ROWS + SKY_ROWS : TERRAIN_ROWS}
-          dot={dot}
-          delay={delay}
-          buildKey={sky ? `jaz-terrain-${scenery}-${resolved}` : `jaz-terrain-${scenery}`}
-        />
-      ) : null}
-    </div>
   )
 }
