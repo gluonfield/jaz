@@ -9,17 +9,23 @@ import (
 func TestWatchBacksOffUntilProgress(t *testing.T) {
 	now := int64(1_000_000)
 	watch := task.Watch{Status: task.Pending, Progress: "0:0"}
-	for i, delay := range []int64{30_000, 60_000, 120_000, 240_000, 300_000, 300_000} {
+	for i, delay := range []int64{30_000, 60_000, 120_000, 240_000} {
 		if _, ok := watch.NextWake(now-1, true); i > 0 && ok {
 			t.Fatalf("retry %d woke before its deadline", i)
 		}
 		got, ok := watch.NextWake(now, true)
-		want := task.Retry{Progress: watch.Progress, Attempts: int64(min(i+1, 4)), AtMS: now + delay}
+		want := task.Retry{Progress: watch.Progress, Attempts: int64(i + 1), AtMS: now + delay}
 		if !ok || got != want {
 			t.Fatalf("retry %d = %+v, %v; want %+v", i, got, ok, want)
 		}
 		watch.Retry = got
 		now = got.AtMS
+	}
+	if _, ok := watch.NextWake(now+86_400_000, true); ok {
+		t.Fatal("unchanged work kept waking after the fourth attempt")
+	}
+	if !watch.Stalled() || !watch.Owed(now) {
+		t.Fatal("the last reserved wake must still be dispatchable and the task visible")
 	}
 	watch.Progress = "1:3"
 	now -= 1

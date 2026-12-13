@@ -63,7 +63,7 @@ type Change struct {
 	Next             string
 	Status           string
 	Message          string
-	DependsOn        *[]int64
+	DependsOn        []int64
 	AnsweredQuestion int64
 	CheckAt          *time.Time
 }
@@ -91,7 +91,8 @@ func (s State) Plan(change Change) (Action, error) {
 	}
 	status := cmp.Or(change.Status, s.Status)
 	messageOnly := change.Message != "" && change.Name == "" && change.Request == "" && change.Next == "" &&
-		change.DependsOn == nil && change.CheckAt == nil && change.AnsweredQuestion == 0
+		change.AnsweredQuestion == 0 && len(change.DependsOn) == 0 &&
+		(change.CheckAt == nil || change.CheckAt.IsZero())
 	switch {
 	case status == Stopped || s.Status == Stopped && status != Cancelled:
 		if !messageOnly || s.Status == Stopped && status != Pending {

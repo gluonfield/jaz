@@ -34,14 +34,14 @@ func (w Watch) NextWake(nowMS int64, botReady bool) (Retry, bool) {
 	const maxAttempts = 4
 	var attempts int64
 	if w.Progress == w.Retry.Progress {
-		if nowMS < w.Retry.AtMS {
+		if w.Retry.Attempts >= maxAttempts || nowMS < w.Retry.AtMS {
 			return Retry{}, false
 		}
-		attempts = min(max(w.Retry.Attempts, 0), maxAttempts)
+		attempts = max(w.Retry.Attempts, 0)
 	}
 	return Retry{
 		Progress: w.Progress,
-		Attempts: min(maxAttempts, attempts+1),
-		AtMS:     nowMS + min(300_000, int64(30_000)<<attempts),
+		Attempts: attempts + 1,
+		AtMS:     nowMS + (30_000 << attempts),
 	}, true
 }

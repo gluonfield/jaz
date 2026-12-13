@@ -11,6 +11,7 @@ import (
 func TestPlanTaskChange(t *testing.T) {
 	check := time.UnixMilli(1_000_000)
 	removeDependencies := []int64{}
+	dependencies := []int64{2}
 	for _, tt := range []struct {
 		name   string
 		state  task.State
@@ -33,7 +34,9 @@ func TestPlanTaskChange(t *testing.T) {
 		{name: "skip pending on dormant work", state: task.State{Status: task.Stopped}, change: task.Change{ID: 1, Status: task.InProgress, Message: "Continue"}},
 		{name: "complete with delivery", state: task.State{Status: task.InProgress}, change: task.Change{ID: 1, Status: task.Completed, Message: "Both quotes are attached"}, want: task.Complete},
 		{name: "complete without delivery", state: task.State{Status: task.InProgress}, change: task.Change{ID: 1, Status: task.Completed}},
-		{name: "mix delivery and edit", state: task.State{Status: task.InProgress}, change: task.Change{ID: 1, Status: task.Completed, Message: "Both quotes are attached", DependsOn: &removeDependencies}},
+		{name: "empty optional inputs on delivery", state: task.State{Status: task.InProgress}, change: task.Change{ID: 1, Status: task.Completed, Message: "Both quotes are attached", DependsOn: removeDependencies, CheckAt: &time.Time{}}, want: task.Complete},
+		{name: "mix delivery and dependencies", state: task.State{Status: task.InProgress}, change: task.Change{ID: 1, Status: task.Completed, Message: "Both quotes are attached", DependsOn: dependencies}},
+		{name: "mix cancellation and check", state: task.State{Status: task.InProgress}, change: task.Change{ID: 1, Status: task.Cancelled, Message: "Withdrawn", CheckAt: &check}},
 		{name: "complete dormant work", state: task.State{Status: task.Stopped}, change: task.Change{ID: 1, Status: task.Completed, Message: "Old quotes arrived"}},
 		{name: "cancel dormant work", state: task.State{Status: task.Stopped}, change: task.Change{ID: 1, Status: task.Cancelled, Message: "Request withdrawn"}, want: task.Cancel},
 		{name: "cancel a question wait", state: task.State{Status: task.WaitingForUser}, change: task.Change{ID: 1, Status: task.Cancelled, Message: "Request withdrawn"}, want: task.Cancel},
