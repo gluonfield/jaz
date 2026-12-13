@@ -1,9 +1,26 @@
 import { type Landscape, W, tau, repeat } from '@/components/home/scenery/drawing'
 
-const { cos, sin } = Math
+const { abs, cos, sin } = Math
 
 export const rings: Landscape = (brush) => {
-  const { height, transform, random, range, gaussian, tone, tint, fleck, star, stars, twinkles, shootingStar } = brush
+  const {
+    height,
+    transform,
+    random,
+    range,
+    gaussian,
+    tone,
+    oval,
+    path,
+    tint,
+    fleck,
+    star,
+    stars,
+    sprite,
+    stamp,
+    twinkles,
+    shootingStar,
+  } = brush
   const gold = tone('#ffe7bf', '#b6794a')
   const lavender = tone('#a6afff', '#878bc8')
   const blue = tone('#629cfa', '#639cc6')
@@ -28,12 +45,39 @@ export const rings: Landscape = (brush) => {
       ctx.fillRect(x - r, y - r, 2 * r, 2 * r)
     }
   })
+  const dustLane = (x: number) => galaxy(x) + 17 * sin(x / 31) + 5 * cos(x / 6)
+  repeat(490, () => {
+    const x = random() * W
+    const y = dustLane(x) + gaussian() * 29
+    const size = range(8, 70)
+    const c = cos(x / 73) + random() > 0.7 ? violet : blue
+    transform(x, y, -0.41 + 0.25 * sin(x / 27), () => {
+      oval(0, 0, size, size * 0.29, c, range(0.016, 0.057))
+    })
+  })
   stars(3450)
   repeat(21200, () => {
     const x = random() * W
-    const spread = gaussian() * range(18, 94)
-    fleck(x, galaxy(x) + spread, range(0.21, 1.58), random() > 0.4 ? lavender : blue, range(0.05, 0.47))
+    const spread = gaussian() * range(7, 92)
+    const c = abs(spread) < 13 && random() < 0.32 ? gold : lavender
+    fleck(x, dustLane(x) + spread, range(0.26, 1.64), c, range(0.07, 0.56))
   })
+
+  const shadow = sprite(120, 60, () => tint(60, 30, 60, 30, tone('#070a19', '#fcfaff'), 0.32))
+  repeat(170, () => {
+    const x = random() * W
+    const y = dustLane(x) + 14 * sin(x / 65) + gaussian() * 7
+    transform(x, y, 0, (ctx) => {
+      ctx.scale(range(0.26, 1), range(0.3, 1))
+      stamp(shadow, -60, -30)
+    })
+  })
+  for (const x of [148, 297, 405, 1110]) {
+    const y = galaxy(x) + 55 * cos(x)
+    tint(x, y, 43, 41, blue, 0.48)
+    repeat(91, () => fleck(x + gaussian() * 12, y + gaussian() * 9, range(0.45, 1.5), lavender, random()))
+    star(x, y, 4, tone('#ffefdc', '#ac795b'))
+  }
 
   // Match the canvas object-position so cropping keeps the planet at the same point in the window.
   const cx = W * 0.74
@@ -88,6 +132,9 @@ export const rings: Landscape = (brush) => {
       ctx.lineWidth = range(0.25, 1.45)
       ctx.stroke()
     }
+    oval(-22, 17, 8, 2.2, peach, 0.39)
+    oval(-23, 17, 4.8, 1, violet, 0.37)
+    path('M-48 -7Q-36 -12 9 -6T49 -7 M-49 -15Q-8 -10 9 -14T49 -15', gold, 0.47, 1.1)
     repeat(1500, () => fleck(gaussian() * 34, gaussian() * 34, range(0.36, 1.25), gold, range(0.02, 0.24)))
     ctx.restore()
     ctx.beginPath()
@@ -96,6 +143,18 @@ export const rings: Landscape = (brush) => {
     ctx.lineWidth = 1.3
     ctx.stroke()
     arcs(true)
+  })
+
+  transform(cx + 168, cy - 27, tilt, (ctx) => {
+    const light = ctx.createRadialGradient(-5, -4, 0.6, 0, 0, 8)
+    light.addColorStop(0, '#ffecbb')
+    light.addColorStop(0.52, tone('#9a8ec8', '#837eb3'))
+    light.addColorStop(1, tone('#121934', '#534f83'))
+    ctx.fillStyle = light
+    ctx.globalAlpha = 1
+    ctx.beginPath()
+    ctx.arc(0, 0, 8, 0, tau)
+    ctx.fill()
   })
 
   const dust = Array.from({ length: 340 }, () => {

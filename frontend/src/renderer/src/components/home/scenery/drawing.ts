@@ -130,6 +130,19 @@ function drawing(g: CanvasRenderingContext2D, night: boolean, scale: number, see
     g.globalAlpha = clamp01(opacity)
     g.drawImage(c, x, y, c.width / scale, c.height / scale)
   }
+  function reflect(y: number, depth: number, alpha: number) {
+    const h = 2 * Math.round(depth * scale / 2)
+    const w = g.canvas.width
+    const top = Math.round(y * scale)
+    const shore = surface(w, h)
+    shore.getContext('2d')!.drawImage(g.canvas, 0, h - top)
+    for (let i = 0; i < h; i += 2) {
+      const f = i / h
+      const drift = (sin(i * 0.41) + sin(i * 0.073)) * (1 + f * 12)
+      g.globalAlpha = alpha * (1 - f) ** 1.5 * (0.7 + 0.3 * cos(i * 1.79))
+      g.drawImage(shore, 0, h - i - 2, w, 2, drift, (top + i) / scale, W, 2 / scale)
+    }
+  }
   function ripples(t: number, x: number, y: number, width: number, depth: number, color: string, n = 165) {
     repeat(n, (i) => {
       const u = sin(i * 31.1) * 0.47
@@ -211,6 +224,7 @@ function drawing(g: CanvasRenderingContext2D, night: boolean, scale: number, see
     fillBelow,
     sprite,
     stamp,
+    reflect,
     ripples,
     twinkles,
     shootingStar,

@@ -15,13 +15,13 @@ import { useTheme } from '@/lib/theme'
 
 type Scene = Exclude<Scenery, 'blank'>
 
-const landscapes: Record<Scene, [Landscape, number]> = {
-  afterglow: [afterglow, 471],
-  crossing: [crossing, 612],
-  rings: [rings, 753],
-  beacon: [beacon, 894],
-  lanterns: [lanterns, 1035],
-  bloom: [bloom, 1176],
+const landscapes: Record<Scene, [Landscape, number, string]> = {
+  afterglow: [afterglow, 471, 'object-center'],
+  crossing: [crossing, 612, 'object-[62%_50%]'],
+  rings: [rings, 753, 'origin-bottom-right scale-200 object-bottom'],
+  beacon: [beacon, 894, 'object-[21%_50%]'],
+  lanterns: [lanterns, 1035, 'object-[96%_50%]'],
+  bloom: [bloom, 1176, 'object-[12%_50%]'],
 }
 
 export function SceneryArt() {
@@ -61,15 +61,15 @@ export function SceneCanvas({ scenery, preview = false }: { scenery: Scene; prev
   const shown = useShown(canvas)
   const playing = shown && !reduced && scenery === settings.scenery
   const space = scenery === 'rings'
-  const width = preview ? 460 : space ? 1320 : 1560
-  const planet = preview ? 'origin-bottom-right scale-200 object-bottom' : 'object-[74%_82%]'
+  const width = preview ? 460 : space ? 1680 : 2400
+  const [draw, seed, thumbnail] = landscapes[scenery]
+  const position = preview ? thumbnail : space ? 'object-[74%_82%]' : 'object-[50%_35%]'
 
   useLayoutEffect(() => {
-    const [draw, seed] = landscapes[scenery]
     frame.current = renderLandscape(canvas.current!, draw, resolved === 'dark', seed)
     seconds.current = 0
     frame.current(0)
-  }, [scenery, resolved, preview])
+  }, [draw, seed, resolved, width])
 
   useEffect(() => {
     if (!playing) return
@@ -93,7 +93,7 @@ export function SceneCanvas({ scenery, preview = false }: { scenery: Scene; prev
       aria-hidden
       width={width}
       height={space ? width : width * H / W}
-      className={`absolute inset-0 size-full object-cover ${space ? planet : 'object-[50%_35%]'}`}
+      className={`absolute inset-0 size-full object-cover ${position}`}
     />
   )
 }
