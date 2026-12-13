@@ -54,6 +54,7 @@ func TestCloudArtifactTranscriptHistoryAndSSE(t *testing.T) {
 			}})
 		case cloudPath + "/events":
 			w.Header().Set("Content-Type", "text/event-stream")
+			w.Header().Set("X-Jaz-Swarm", "true")
 			if r.URL.Query().Get("format") == "session" {
 				for _, ev := range []sessionevents.Event{artifact(2, key, &final), savedApp} {
 					data, _ := json.Marshal(ev)
@@ -86,6 +87,9 @@ func TestCloudArtifactTranscriptHistoryAndSSE(t *testing.T) {
 		handler.ServeHTTP(res, httptest.NewRequest(http.MethodGet, path, nil))
 		if res.Code != http.StatusOK {
 			t.Fatalf("GET %s = %d", path, res.Code)
+		}
+		if res.Header().Get("Content-Type") == "text/event-stream" && res.Header().Get("X-Jaz-Swarm") != "true" {
+			t.Fatal("proxy dropped swarm availability from the thread stream")
 		}
 		return res.Body.String()
 	}

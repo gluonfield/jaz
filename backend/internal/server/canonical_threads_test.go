@@ -151,9 +151,16 @@ func TestCanonicalHistoryPagesAndResumesAcrossHiddenEvents(t *testing.T) {
 		t.Fatalf("older page = %+v", older)
 	}
 	req := httptest.NewRequest("GET", path+"/events?format=session&once=1&after_seq=0", nil)
+	req.Header.Set("Origin", "http://localhost:5173")
 	req.Header.Set("Last-Event-ID", fmt.Sprint(latest.Cursor))
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, req)
+	if got := response.Header().Get("X-Jaz-Swarm"); got != "false" {
+		t.Fatalf("stream advertised swarm availability %q for an ordinary thread", got)
+	}
+	if !strings.Contains(response.Header().Get("Access-Control-Expose-Headers"), "X-Jaz-Swarm") {
+		t.Fatal("browser cannot read swarm availability")
+	}
 	if response.Code != 200 || strings.Count(response.Body.String(), "event: session") != 1 ||
 		!strings.Contains(response.Body.String(), fmt.Sprintf("id: %d\n", older.Head)) {
 		t.Fatalf("replay = %d %s", response.Code, response.Body)

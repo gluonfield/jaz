@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useEffect, useEffectEvent } from 'react'
+import { useEffect, useEffectEvent, useState } from 'react'
 import { isCloudApiSession } from '@/lib/api/client'
 import { SWARM_UPDATED } from '@/lib/api/swarm'
 import { openSessionEvents } from '@/lib/api/sse'
@@ -17,8 +17,9 @@ export function useSessionEvents(
   sessionId: string,
   history: SessionMessages | undefined,
   onEvent?: (event: SessionEvent) => void,
-): void {
+) {
   const queryClient = useQueryClient()
+  const [swarmAvailable, setSwarmAvailable] = useState<boolean | undefined>(false)
   const afterSeq = historyReplayCursor(history)
   const localBot = isLocalBotHistory(history)
   const cloud = history?.session.backend === 'cloud' || isCloudApiSession()
@@ -41,6 +42,18 @@ export function useSessionEvents(
     let stopped = false
     const historyKey = keys.sessionMessages(sessionId)
     const cachedHistory = () => queryClient.getQueryData<SessionMessages>(historyKey)
+    const swarm = { queryKey: keys.sessionSwarm(sessionId) }
+    let swarmTimer: ReturnType<typeof setTimeout> | undefined
+    const refreshSwarm = async () => {
+      if (queryClient.isFetching(swarm)) {
+        // Join the pending read before requesting changes it may have missed.
+        await queryClient.refetchQueries({ ...swarm, type: 'active' }, { cancelRefetch: false })
+      }
+      swarmTimer = undefined
+      if (stopped) return
+      setSwarmAvailable(true)
+      void queryClient.invalidateQueries(swarm)
+    }
     let refreshTimer: ReturnType<typeof setTimeout> | undefined
     let refreshThrough = 0
     const refreshHistory = (seq = 0) => {
@@ -95,7 +108,7 @@ export function useSessionEvents(
     }
     const stop = openSessionEvents(sessionId, readCursor(), (event: SessionEvent) => {
       if (event.type === SWARM_UPDATED) {
-        void queryClient.invalidateQueries({ queryKey: keys.sessionSwarm(sessionId) })
+        swarmTimer ??= setTimeout(refreshSwarm, 50)
         return
       }
       if (event.seq && event.seq <= (historyReplayCursor(cachedHistory()) ?? 0)) return
@@ -146,21 +159,26 @@ export function useSessionEvents(
         }
       }
       listsTimer ??= setTimeout(invalidateLists, 500)
-    }, (connected) => {
+    }, (connected, available) => {
       if (!connected) {
         if (connectedOnce) disconnected = true
         return
       }
       const reconnected = disconnected
+      setSwarmAvailable(available)
       connectedOnce = true
       disconnected = false
       if (!cloud || reconnected) void queryClient.invalidateQueries({ queryKey: keys.sessionQueue(sessionId) })
       if (localBot || reconnected) refreshHistory()
-      if (!cloud || reconnected) void queryClient.invalidateQueries({ queryKey: keys.sessionSwarm(sessionId) })
+      if (reconnected) void queryClient.invalidateQueries(swarm)
     }, () => historyReplayCursor(cachedHistory()) ?? 0)
     return () => {
       stopped = true
       stop()
+      if (swarmTimer !== undefined) {
+        clearTimeout(swarmTimer)
+        void queryClient.invalidateQueries({ ...swarm, refetchType: 'none' })
+      }
       clearTimeout(refreshTimer)
       if (flushTimer !== null) clearTimeout(flushTimer)
       // Don't drop a partial batch on unmount: the cache outlives this page.
@@ -168,4 +186,5 @@ export function useSessionEvents(
       if (listsTimer !== null) clearTimeout(listsTimer)
     }
   }, [sessionId, ready, queryClient, localBot, cloud, historyRevision])
+  return swarmAvailable
 }

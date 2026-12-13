@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strconv"
 
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/storage"
@@ -45,6 +46,11 @@ func (s *Server) streamCanonicalEvents(w http.ResponseWriter, r *http.Request, s
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return
+	}
+	if swarms, ok := s.Store.(storage.SwarmStore); ok {
+		if _, err := swarms.SwarmRoot(ctx, session.ID); err == nil || errors.Is(err, storage.ErrSwarmNotFound) {
+			w.Header().Set("X-Jaz-Swarm", strconv.FormatBool(err == nil))
+		}
 	}
 	startThreadEventStream(w, flusher)
 	var projector protocol.Annotator

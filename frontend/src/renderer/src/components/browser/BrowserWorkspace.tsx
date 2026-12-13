@@ -9,26 +9,26 @@ import { useBrowserHost } from '@/lib/hooks/useBrowserHost'
 
 export function BrowserWorkspace({ children, idleMs = BROWSER_IDLE_MS }: { children: ReactNode; idleMs?: number }) {
   const [sessions] = useState(() => new BrowserSessions())
-  useBrowserHost(sessions)
+  const enabled = useBrowserHost(sessions)
   const entries = useSyncExternalStore(sessions.subscribe, sessions.getSnapshot)
   useBackendChange(() => sessions.clear())
   return (
     <BrowserSessionsContext.Provider value={sessions}>
       {children}
       {clientRuntime.capabilities.previewWebview && entries.map((entry) => (
-        <BrowserSessionPanel key={`${entry.id}:${entry.generation ?? 0}`} entry={entry} idleMs={idleMs} />
+        <BrowserSessionPanel key={`${entry.id}:${entry.generation ?? 0}`} entry={entry} idleMs={idleMs} controlled={enabled && !!entry.controlled} />
       ))}
     </BrowserSessionsContext.Provider>
   )
 }
 
-function BrowserSessionPanel({ entry, idleMs }: { entry: BrowserSession; idleMs: number }) {
+function BrowserSessionPanel({ entry, idleMs, controlled }: { entry: BrowserSession; idleMs: number; controlled: boolean }) {
   const sessions = useBrowserSessions()
   const open = useCallback((url: string) => sessions.open(entry.id, url), [sessions, entry.id])
   const show = useCallback(() => sessions.show(entry.id), [sessions, entry.id])
   const update = useCallback((target: PreviewTarget) => sessions.update(entry.id, { target }), [sessions, entry.id])
   const visible = Boolean(entry.presentation)
-  const { browser, resident } = useSideBrowser({ sessionId: entry.id, open, show, visible, url: entry.target.sourceUrl, idleMs, controlled: !entry.ownerId || entry.ownerId === entry.id })
+  const { browser, resident } = useSideBrowser({ sessionId: entry.id, open, show, visible, url: entry.target.sourceUrl, idleMs, controlled })
   const host = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState({ width: PREVIEW_PANEL_WIDTH, height: Math.max(400, window.innerHeight - 52) })
   useLayoutEffect(() => {

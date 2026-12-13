@@ -30,7 +30,7 @@ test('background browsing reveals its retained page on return without opening an
   sessions.open('first', 'https://example.com/background')
   expect(shown).toEqual(['first'])
   expect(sessions.getSnapshot().find((entry) => entry.id === 'first').target.sourceUrl).toBe('https://example.com/background')
-  expect(sessions.getSnapshot().find((entry) => entry.id === 'second').target.sourceUrl).toBe('')
+  expect(sessions.getSnapshot().map((entry) => entry.id)).toEqual(['first'])
   const leaveAgain = sessions.bind('first', () => shown.push('returned'))
   expect(shown).toEqual(['first'])
   await Promise.resolve()

@@ -34,7 +34,7 @@ export async function getVoiceSettings(signal?: AbortSignal, workspaceID?: strin
 
 export const voiceSettingsQuery = queryOptions({
   queryKey: keys.voiceSettings,
-  queryFn: ({ signal }) => getVoiceSettings(signal),
+  queryFn: () => getVoiceSettings(),
 })
 
 export const voiceAvailableQuery = queryOptions({

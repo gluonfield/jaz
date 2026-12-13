@@ -1,35 +1,30 @@
-import { useEffect, useEffectEvent, useState } from 'react'
+import { useEffect, useEffectEvent, useMemo, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { useQuery } from '@tanstack/react-query'
 import { ApiError, post } from '@/lib/api/client'
 import { getSession } from '@/lib/api/sessions'
-import { browserSettingsQuery } from '@/lib/api/settings'
 import type { BrowserCommand } from '@shared/browserControl'
 import { SideBrowser } from '@/lib/sideBrowser'
 import { BrowserRetention } from '@/lib/browserRetention'
 import { connectBrowser } from '@/lib/browserConnection'
 
-export function useSideBrowser({ sessionId, open, show, visible, url, idleMs, controlled = true }: {
+export function useSideBrowser({ sessionId, open, show, visible, url, idleMs, controlled }: {
   sessionId: string
   open: (url: string) => void
   show: () => void | Promise<void>
   visible: boolean
   url: string
   idleMs: number
-  controlled?: boolean
+  controlled: boolean
 }) {
-  const settings = useQuery(browserSettingsQuery)
   const [resident, setResident] = useState(false)
-  const [browser] = useState(() => controlled && window.jaz?.browserCommand
+  const browser = useMemo(() => controlled && window.jaz?.browserCommand
     ? new SideBrowser((url) => {
       setResident(true)
       open(url)
     }, window.jaz.browserCommand, (action, signal) => post(`/v1/sessions/${encodeURIComponent(sessionId)}/browser`, action, signal), show)
-    : undefined)
-  const [retention] = useState(() => new BrowserRetention(async (signal) => {
-    if (!controlled) {
-      return true
-    }
+    : undefined, [controlled, open, sessionId, show])
+  const retention = useMemo(() => new BrowserRetention(async (signal) => {
+    if (!browser) return true
     try {
       const session = await getSession(sessionId, AbortSignal.any([signal, AbortSignal.timeout(10_000)]))
       return ['idle', 'error', 'interrupted'].includes(session.status) && !session.queued_messages?.length && !session.pending_steer_message
@@ -40,8 +35,7 @@ export function useSideBrowser({ sessionId, open, show, visible, url, idleMs, co
   }, () => {
     browser?.dispose()
     flushSync(() => setResident(false))
-  }, idleMs))
-  const enabled = settings.data?.enabled
+  }, idleMs), [browser, idleMs, sessionId])
   useEffect(() => {
     if (visible) setResident(true)
     retention.configure(!visible && resident)
@@ -57,15 +51,13 @@ export function useSideBrowser({ sessionId, open, show, visible, url, idleMs, co
   }))
 
   useEffect(() => {
-    if (!browser || !enabled) {
-      return
-    }
+    if (!browser) return
     const disconnect = connectBrowser(`/v1/sessions/${encodeURIComponent(sessionId)}/browser`, (request) => execute(browser, request), () => browser.cancel())
     return () => {
       disconnect()
       browser.dispose()
     }
-  }, [browser, enabled, sessionId])
+  }, [browser, sessionId])
 
-  return { browser: enabled ? browser : undefined, resident }
+  return { browser, resident }
 }

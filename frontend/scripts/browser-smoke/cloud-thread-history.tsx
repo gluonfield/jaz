@@ -11,7 +11,8 @@ import { BrowserSessions, BrowserSessionsContext } from '@/lib/browserSessions'
 import { refreshCloudAccountStatus, resetCloudAccountState } from '@/lib/cloudAccount'
 import { connectRemote, disconnectBackend } from '@/lib/connection'
 import { keys } from '@/lib/query/keys'
-import { TitlebarProvider } from '@/lib/titlebar'
+import { SidePanelSlot } from '@/lib/sidePanelSlot'
+import { TitlebarActionsOutlet, TitlebarProvider } from '@/lib/titlebar'
 import { VoiceProvider } from '@/lib/voice/VoiceProvider'
 import { Route as sessionRoute } from '@/routes/sessions.$sessionId'
 
@@ -22,7 +23,7 @@ export async function exerciseCloudThreadHistory() {
   const sessions = new BrowserSessions()
   const at = '2026-12-01T10:00:00Z'
   const base: SessionMessages = {
-    session: { id: 'second', slug: 'second', backend: 'cloud', runtime: 'acp', status: 'idle', created_at: at, updated_at: at, last_attention_at: at },
+    session: { id: 'second', slug: 'second', backend: 'cloud', owner_user_id: 'owner', runtime: 'acp', status: 'idle', created_at: at, updated_at: at, last_attention_at: at },
     messages: [{ seq: 4, role: 'user', content: 'The previous message', blocks: [], created_at: at }],
     events: [], oldest_seq: 4, server_head: 4, replay_cursor: 4, latest_event_seq: 4, has_earlier: false,
     history_revision: 1, history_view: 'baseline',
@@ -35,9 +36,14 @@ export async function exerciseCloudThreadHistory() {
   const rtt = 750
   const reads: string[] = []
   const streams: string[] = []
+  const boards: string[] = []
+  const refreshing = Promise.withResolvers<void>()
+  const metadata = Promise.withResolvers<void>()
+  const lookups: string[] = []
   const origin = 'http://127.0.0.1:5299'
   const oldFetch = window.fetch
   let mirrorReady = false
+  let legacyStream = false
   let capturedDelta = false
   let send: ((event: SessionEvent) => void) | undefined
   const firstDelta = Promise.withResolvers<Response>()
@@ -52,8 +58,15 @@ export async function exerciseCloudThreadHistory() {
       return Response.json({
         connected: true, active_workspace_id: 'workspace', url: 'https://cloud.example',
         workspaces: [{ id: 'workspace', url: 'https://cloud.example' }],
-        capabilities: { queue_mutations: true },
+        user: { id: 'owner', role: 'owner' },
+        capabilities: { queue_mutations: true, swarm: true, voice: true, thread_plugin_views: true, public_shares: true },
       })
+    }
+    if (/\/(voice|plugin-views|public-share)$/.test(url.pathname)) {
+      lookups.push(url.pathname)
+      await metadata.promise
+      init?.signal?.throwIfAborted()
+      return Response.json({ providers: [], plugin_views: [], active: false })
     }
     if (url.pathname === '/v1/threads/first/messages') {
       return Response.json({ ...base, session: { ...base.session, id: 'first', slug: 'first' }, messages: [], queue: [] })
@@ -73,13 +86,22 @@ export async function exerciseCloudThreadHistory() {
     }
     if (url.pathname.startsWith('/v1/threads/') && url.pathname.endsWith('/events') && url.searchParams.get('format') === 'session') {
       if (url.pathname.includes('/second/')) streams.push(url.searchParams.get('after_seq') ?? '')
+      const headers = new Headers({ 'Content-Type': 'text/event-stream' })
+      if (!legacyStream) headers.set('X-Jaz-Swarm', String(url.pathname.includes('/first/')))
       return new Response(new ReadableStream({
         start(controller) {
           init?.signal?.addEventListener('abort', () => controller.close(), { once: true })
           if (!url.pathname.includes('/second/')) return
           send = (event) => controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(event)}\n\n`))
         },
-      }), { headers: { 'Content-Type': 'text/event-stream' } })
+      }), { headers })
+    }
+    if (url.pathname.endsWith('/swarm')) {
+      boards.push(url.pathname)
+      const revision = boards.length
+      if (revision === 2) await refreshing.promise
+      init?.signal?.throwIfAborted()
+      return Response.json({ title: `Review board ${revision}`, members: [], messages: [] })
     }
     if (url.pathname.endsWith('/queue') && url.searchParams.has('local_only')) return new Response(null, { status: 204 })
     return Response.json({}, { status: 404 })
@@ -92,6 +114,7 @@ export async function exerciseCloudThreadHistory() {
   ].map((row) => cloudThreadToSession({ run_id: row.id, visibility: 'private', updated_at: at, ...row }))
   const layout = createRootRoute({
     component: () => <VoiceProvider><TitlebarProvider><ToastProvider><BrowserSessionsContext.Provider value={sessions}><SidePanelStateProvider>
+      <TitlebarActionsOutlet />
       <aside className="w-72">
         <HoverCardGroup>
           {rows.map((session, index) => (
@@ -99,7 +122,7 @@ export async function exerciseCloudThreadHistory() {
           ))}
         </HoverCardGroup>
       </aside>
-      <Outlet />
+      <SidePanelSlot value={{ row: host, slot: host }}><Outlet /></SidePanelSlot>
     </SidePanelStateProvider></BrowserSessionsContext.Provider></ToastProvider></TitlebarProvider></VoiceProvider>,
   })
   const router = createRouter({
@@ -117,6 +140,7 @@ export async function exerciseCloudThreadHistory() {
     }
   }
   const visible = (text: string) => host.textContent?.includes(text) === true
+  const swarm = () => host.querySelector<HTMLButtonElement>('[aria-label="Swarm overview"]')
   const row = (id: string) => host.querySelector<HTMLAnchorElement>(`a[href="/sessions/${id}"]`)!
   const click = (id: string) => row(id).click()
   const box = (id: string, selector: string) => {
@@ -131,6 +155,7 @@ export async function exerciseCloudThreadHistory() {
     await refreshCloudAccountStatus()
     root.render(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>)
     await until(() => Boolean(host.querySelector('a[href="/sessions/second"]')), 'thread links')
+    await until(() => Boolean(swarm()), 'existing swarm on first thread')
     const cloud = '[aria-label="Cloud thread"]'
     const middle = (rect: DOMRect) => (rect.left + rect.right) / 2
     const failed = box('failed', '[title="Failed"]')
@@ -171,6 +196,25 @@ export async function exerciseCloudThreadHistory() {
     if (warmMs >= rtt || mirrorMs >= rtt || reads.join(',') !== 'mirror,4,4,mirror,6') {
       throw new Error(`Unexpected history requests or wait: ${JSON.stringify({ reads, warmMs, mirrorMs })}`)
     }
+    metadata.resolve()
+    if (lookups.length !== 5 || new Set(lookups).size !== 5) throw new Error(`Repeated pending thread reads: ${lookups}`)
+    if (swarm() || boards.length) throw new Error(`Thread visits fetched swarm boards: ${boards}`)
+    send?.({ type: 'swarm_updated', seq: 7, session_id: 'second', at })
+    await until(() => Boolean(swarm()), 'live swarm creation')
+    if (boards.length) throw new Error('A closed swarm fetched the board')
+    swarm()!.click()
+    await until(() => visible('Review board 1'), 'opening the board')
+    if (boards.join() !== '/v1/threads/second/swarm') throw new Error(`Unexpected board requests: ${boards}`)
+    for (const seq of [8, 9, 10]) send?.({ type: 'swarm_updated', seq, session_id: 'second', at })
+    await until(() => boards.length >= 2, 'batched updates on the visible board')
+    send?.({ type: 'swarm_updated', seq: 11, session_id: 'second', at })
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    if (boards.length !== 2) throw new Error('Swarm update interrupted a pending board refresh')
+    refreshing.resolve()
+    await until(() => visible('Review board 3'), 'catch-up after a pending refresh')
+    legacyStream = true
+    click('first')
+    await until(() => boards.at(-1) === '/v1/threads/first/swarm' && Boolean(swarm()), 'discovery on older servers')
     return { simulatedCloudRTT: rtt, coldMs, warmMs, mirrorMs }
   } finally {
     root.unmount()

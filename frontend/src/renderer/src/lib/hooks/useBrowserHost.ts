@@ -6,18 +6,21 @@ import { clientRuntime } from '@/lib/clientRuntime'
 import { useConnection } from '@/lib/connection'
 import type { BrowserSessions } from '@/lib/browserSessions'
 
-export function useBrowserHost(sessions: BrowserSessions): void {
+export function useBrowserHost(sessions: BrowserSessions): boolean {
   const { status, url, mode } = useConnection()
   const connected = (status === 'connected' || status === 'reconnecting') && mode !== 'cloud'
+    && clientRuntime.windowKind === 'main' && Boolean(window.jaz?.browserCommand)
   const { data: settings } = useQuery({ ...browserSettingsQuery, enabled: connected })
+  const enabled = connected && settings?.enabled === true
   useEffect(() => {
-    if (!connected || !window.jaz?.browserCommand || clientRuntime.windowKind !== 'main' || !settings?.enabled) return
+    if (!enabled) return
     return connectBrowser('/v1/browser/desktop', (request) => {
       if (request.method !== 'Jaz.connect' || typeof request.params?.session !== 'string' || !request.params.session) {
         throw new Error('Invalid browser connection request')
       }
-      sessions.ensure(request.params.session)
+      sessions.update(request.params.session, { controlled: true })
       return {}
     })
-  }, [sessions, settings?.enabled, connected, url])
+  }, [sessions, enabled, url])
+  return enabled
 }

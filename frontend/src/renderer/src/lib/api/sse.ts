@@ -3,11 +3,13 @@ import { legacySessionPath, threadCapabilities, threadPath } from '@/lib/api/can
 import { openEventStream } from '@/lib/api/eventStream'
 import type { SessionEvent } from './types'
 
+type StreamConnection = (connected: boolean, swarmAvailable?: boolean) => void
+
 export function openSessionEvents(
   sessionId: string,
   afterSeq: number,
   onEvent: (event: SessionEvent) => void,
-  onConnection?: (connected: boolean) => void,
+  onConnection?: StreamConnection,
   syncedCursor?: () => number,
 ): () => void {
   if (isCloudApiWorkspace() || threadCapabilities().sse_resume) {
@@ -47,7 +49,7 @@ export function openCanonicalThreadEvents(
   threadId: string,
   afterSeq: number,
   onEvent: (event: SessionEvent) => void,
-  onConnection?: (connected: boolean) => void,
+  onConnection?: StreamConnection,
   syncedCursor?: () => number,
 ): () => void {
   let lastSeq = afterSeq
@@ -76,7 +78,8 @@ export function openCanonicalThreadEvents(
         throw new Error(`Thread event stream failed (${response.status})`)
       }
       if (signal.aborted) return
-      onConnection?.(true)
+      const swarm = response.headers.get('X-Jaz-Swarm')
+      onConnection?.(true, swarm === null ? undefined : swarm === 'true')
       const reader = response.body.getReader()
       const decoder = new TextDecoder()
       let buffer = ''

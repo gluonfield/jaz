@@ -17,6 +17,14 @@ export async function exerciseBrowserVisibility(): Promise<void> {
   const primary = (await (await fetch(`${backend}/v1/sessions/tabs`)).json()).id as string
   const background = (await (await fetch(`${backend}/v1/sessions/browser-background`)).json()).id as string
   const originalURL = apiBaseUrl()
+  const Socket = window.WebSocket
+  const unexpected: string[] = []
+  window.WebSocket = class extends Socket {
+    constructor(url: string | URL, protocols?: string | string[]) {
+      if (String(url).endsWith('/cloud-only/browser')) unexpected.push(String(url))
+      super(url, protocols)
+    }
+  }
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   client.setQueryData(keys.browserSettings, { enabled: true })
   client.setQueryData(keys.mcpApps, [])
@@ -74,6 +82,12 @@ export async function exerciseBrowserVisibility(): Promise<void> {
     if (panel!.open || view(primary)) {
       throw new Error('Browser fixture did not start closed')
     }
+    await router.navigate({ to: '/$id', params: { id: 'cloud-only' } })
+    await until(() => element.querySelector('[data-visibility-chat]')?.getAttribute('data-visibility-chat') === 'cloud-only')
+    panel!.openPreview(`${location.origin}/target?manual`)
+    await until(() => Boolean(shown('cloud-only') && view('cloud-only')?.getURL().includes('manual')))
+    await panel!.closeTab('cloud-only')
+    await router.navigate({ to: '/$id', params: { id: primary } })
     await until(async () => {
       try {
         await action(background, { action: 'navigate', url: `${location.origin}/target?unvisited` })
@@ -150,7 +164,9 @@ export async function exerciseBrowserVisibility(): Promise<void> {
     if (panel!.open) {
       throw new Error('Agent browsing opened the panel of a canvas conversation')
     }
+    if (unexpected.length) throw new Error(`Visiting a Cloud chat opened local browser sockets: ${unexpected}`)
   } finally {
+    window.WebSocket = Socket
     root.unmount()
     client.clear()
     element.remove()

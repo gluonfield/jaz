@@ -219,8 +219,7 @@ const pluginViewsPath = (session: string) => `/v1/threads/${encodeURIComponent(s
 
 export const threadPluginViewsQuery = (session: string) => queryOptions({
   queryKey: keys.threadPluginViews(session),
-  queryFn: async ({ signal }) =>
-    (await get<{ plugin_views: PluginView[] }>(pluginViewsPath(session), { signal })).plugin_views,
+  queryFn: async () => (await get<{ plugin_views: PluginView[] }>(pluginViewsPath(session))).plugin_views,
   retry: false,
 })
 

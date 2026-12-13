@@ -222,7 +222,6 @@ export function ThreadView({
   const seenRequestedRef = useRef(false)
   const detailSession = detail.data?.session
   const cloudRunId = isCloudThreadView ? detailSession?.run_id || sessionId : sessionCloudRunId(detailSession)
-  const swarm = useQuery({ ...swarmQuery(sessionId), enabled: !!detailSession && !accessDenied && (!isCloudThreadView || cloud.capabilities.swarm === true) })
   const sideChatAvailable = isCodexACPSession(detailSession)
   const canvas = detailSession?.runtime_ref?.artifact_surface === 'canvas'
   // A canvas shows the agent's work on the board, so its browser stays out of
@@ -237,7 +236,13 @@ export function ThreadView({
     if (isPanelPresentation(event.artifact)) openView(event.artifact)
   }, [notifySessionEventError, openView])
   useEffect(() => setLastSessionEventAt(undefined), [sessionId])
-  useSessionEvents(sessionId, accessDenied ? undefined : detail.data, handleSessionEvent)
+  const swarmAvailable = useSessionEvents(sessionId, accessDenied ? undefined : detail.data, handleSessionEvent)
+  const supportsSwarm = !isCloudThreadView || cloud.capabilities.swarm === true
+  const legacySwarm = useQuery({
+    ...swarmQuery(sessionId),
+    enabled: supportsSwarm && !accessDenied && swarmAvailable === undefined,
+    refetchOnWindowFocus: false,
+  })
   const showDetails = useCallback(() => {
     if (!panelOpen || panelMode !== 'overview') togglePanel('overview')
   }, [panelOpen, panelMode, togglePanel])
@@ -573,7 +578,7 @@ export function ThreadView({
             panel={sidePanel}
             sideChatAvailable={sideChatAvailable}
             pluginViews={pluginViews}
-            swarmAvailable={Boolean(swarm.data)}
+            swarmAvailable={supportsSwarm && (swarmAvailable ?? Boolean(legacySwarm.data))}
             header={header}
             overviewLabel={overviewLabel}
           />

@@ -19,7 +19,7 @@ function publicSharePath({ kind, id }: PublicShareTarget): string {
 export function publicShareQuery(target: PublicShareTarget) {
   return queryOptions({
     queryKey: keys.publicShare(target.kind, target.id),
-    queryFn: ({ signal }) => request<PublicShareStatus>(publicSharePath(target), { signal }),
+    queryFn: () => request<PublicShareStatus>(publicSharePath(target)),
   })
 }
 

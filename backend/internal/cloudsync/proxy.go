@@ -207,7 +207,7 @@ func (s *Service) forwardProxy(w http.ResponseWriter, r *http.Request, prepared 
 		return true
 	}
 
-	for _, hdr := range []string{"Content-Type", "Content-Disposition", "ETag", "Cache-Control", "X-Content-Type-Options", "Content-Security-Policy", "Accept-Ranges", "Content-Range", "Last-Modified", "Retry-After", "Server-Timing", "X-Jaz-Voice-Provider", "X-Jaz-Voice-Name"} {
+	for _, hdr := range []string{"Content-Type", "Content-Disposition", "ETag", "Cache-Control", "X-Content-Type-Options", "Content-Security-Policy", "Accept-Ranges", "Content-Range", "Last-Modified", "Retry-After", "Server-Timing", "X-Jaz-Voice-Provider", "X-Jaz-Voice-Name", "X-Jaz-Swarm"} {
 		if v := resp.Header.Get(hdr); v != "" {
 			w.Header().Set(hdr, v)
 		}
