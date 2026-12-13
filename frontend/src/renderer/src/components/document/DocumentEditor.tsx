@@ -36,7 +36,7 @@ const versionOf = (file: EditableDocument): DocumentVersion => ({ content: file.
 
 export function DocumentHeader({ title, onClose, children }: { title: string; onClose: () => void; children?: ReactNode }) {
   return (
-    <header className="flex h-11 shrink-0 items-center gap-2 border-b border-border px-3">
+    <header className="flex h-11 shrink-0 items-center gap-2 bg-bg px-3 text-ink-2">
       <FileText size={15} className="shrink-0 text-ink-3" aria-hidden />
       <p className="min-w-0 flex-1 truncate text-[13px] font-medium">{title}</p>
       {children}
@@ -185,7 +185,7 @@ export function DocumentEditor({
       ) : null}
       <FileReaderLinkProvider sessionId={sessionId} cloudRunId={runId} documentPath={file.path} onOpen={onOpenFile}>
         <ArtifactPreviewContext value={!active}>
-          <EditorContent editor={editor} className="document-editor scrollbar-quiet min-h-0 flex-1 overflow-auto bg-bg" />
+          <EditorContent editor={editor} className="document-reader document-editor scrollbar-quiet min-h-0 flex-1 overflow-auto bg-bg" />
         </ArtifactPreviewContext>
       </FileReaderLinkProvider>
       {editor && !readOnly ? (

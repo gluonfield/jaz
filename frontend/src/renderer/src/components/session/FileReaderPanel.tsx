@@ -207,7 +207,7 @@ function FilePreview({
   if (isMarkdownPath(path)) {
     return (
       <FileReaderLinkProvider sessionId={sessionId} cloudRunId={cloudRunId} documentPath={path} onOpen={onOpenFile}>
-        <div ref={setRoot}><RenderedMarkdown text={content} className="file-prose" artifactPreview={!active} /></div>
+        <div ref={setRoot} className="document-reader"><RenderedMarkdown text={content} className="file-prose" artifactPreview={!active} /></div>
       </FileReaderLinkProvider>
     )
   }

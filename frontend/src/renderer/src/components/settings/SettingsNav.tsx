@@ -37,7 +37,7 @@ export function SettingsNav({
         <span className="flex-1">Back to jaz</span>
       </button>
 
-      <SidebarWorkspaceSwitcher className="shrink-0 pb-0.5" showWithoutCloud />
+      <SidebarWorkspaceSwitcher className="shrink-0 pb-0.5 sm:hidden" showWithoutCloud />
 
       <nav aria-label="Settings sections" className="flex min-h-0 flex-1 flex-col gap-px overflow-y-auto pb-2.5">
         {items.map((item, index) => {

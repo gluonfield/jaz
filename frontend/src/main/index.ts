@@ -254,7 +254,7 @@ function createWindow(showOnReady = true): void {
     backgroundColor: mac ? '#00000000' : nativeTheme.shouldUseDarkColors ? DARK_BG : '#ffffff',
     ...(mac ? { vibrancy: 'sidebar' as const, visualEffectState: 'followWindow' as const } : {}),
     titleBarStyle: mac ? 'hiddenInset' : 'default',
-    trafficLightPosition: { x: 16, y: 13 },
+    trafficLightPosition: { x: 16, y: 24 },
     webPreferences: previewHostPreferences(join(__dirname, '../preload/index.js')),
   })
 

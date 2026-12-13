@@ -15,7 +15,12 @@ import type { MCPAppThread } from '@/lib/mcpAppThread'
 import type { ArtifactInput } from '@/lib/artifacts'
 import { OVERVIEW_PANEL_WIDTH, artifactTab, environmentTab, publishedAppTab, sidePanelTabs, pluginViewTab, refreshPluginTabs, type NewSidePanelTab, type PanelPresentation, type PublishedAppRef, type SidePanelMode, type SidePanelTab, type SidePanelTabs } from '@/lib/sidePanelTabs'
 
-const PANEL_MIN_THREAD_WIDTH = 360
+const FILE_MIN_THREAD_WIDTH = 398
+const FILE_MIN_WIDTH = 414
+
+function isFileReader(tab?: SidePanelTab) {
+  return tab?.kind === 'file' && tab.file !== null
+}
 
 type SavedPanel = { state: SidePanelTabs; open: boolean; mode: SidePanelMode; widthOverride?: number }
 const PanelStates = createContext<Map<string, SavedPanel> | null>(null)
@@ -80,23 +85,28 @@ export function useSidePanelState(sessionId: string, { sideChatAvailable = false
     return pluginViews?.length ? refreshPluginTabs(available, pluginViews) : available
   }, [state.tabs, sideChatAvailable, canvasAvailable, pluginViews])
   const activeTab = tabs.find((tab) => tab.id === state.activeId) ?? tabs[0]
-  const availableWidth = containerWidth - PANEL_MIN_THREAD_WIDTH
-  const minWidth = Math.min(400, Math.max(240, availableWidth))
-  const defaultWidth = Math.max(640, Math.round(containerWidth * 0.6))
-  const maxWidth = Math.max(minWidth, availableWidth)
-  const width = mode === 'overview' ? OVERVIEW_PANEL_WIDTH : clampWidth(widthOverride ?? defaultWidth, minWidth, maxWidth)
-  const availableCSS = `calc(100% - ${PANEL_MIN_THREAD_WIDTH}px)`
-  const preferredCSS = widthOverride === undefined ? 'max(640px, 60%)' : `${widthOverride}px`
+  const reading = isFileReader(activeTab)
+  const threadMinimum = reading ? FILE_MIN_THREAD_WIDTH : 360
+  const panelMinimum = reading ? FILE_MIN_WIDTH : 400
+  const maxWidth = Math.max(240, containerWidth - threadMinimum)
+  const minWidth = Math.min(panelMinimum, maxWidth)
+  const preferred = widthOverride ?? (reading ? Math.min(850, Math.round(window.innerWidth * 0.448)) : undefined)
+  const width = mode === 'overview' ? OVERVIEW_PANEL_WIDTH : clampWidth(preferred ?? Math.max(640, containerWidth * 0.6), minWidth, maxWidth)
+  // Let CSS follow the list's animation between ResizeObserver updates.
+  const availableCSS = `max(240px, 100% - ${threadMinimum}px)`
+  const preferredCSS = preferred === undefined ? 'max(640px, 60%)' : `${preferred}px`
   const widthStyle = mode === 'tabs'
-    ? `clamp(min(400px, max(240px, ${availableCSS})), ${preferredCSS}, max(240px, ${availableCSS}))`
+    ? `clamp(min(${panelMinimum}px, ${availableCSS}), ${preferredCSS}, ${availableCSS})`
     : `${width}px`
 
   useLayoutEffect(() => {
     panels.set(sessionId, { state, open, mode, widthOverride })
   }, [panels, sessionId, state, open, mode, widthOverride])
 
-  const showTabs = useCallback(() => {
-    setSidebarOpen?.(false)
+  const showTabs = useCallback((tab?: SidePanelTab) => {
+    if (!isFileReader(tab) || (container.current?.clientWidth ?? 0) < FILE_MIN_THREAD_WIDTH + FILE_MIN_WIDTH) {
+      setSidebarOpen?.(false)
+    }
     setMode('tabs')
     setOpen(true)
   }, [setSidebarOpen])
@@ -117,25 +127,25 @@ export function useSidePanelState(sessionId: string, { sideChatAvailable = false
     if (open && mode === next) {
       setOpen(false)
     } else if (next === 'tabs') {
-      showTabs()
+      showTabs(activeTab)
     } else {
       setMode(next)
       setOpen(true)
     }
-  }, [open, mode, showTabs])
+  }, [open, mode, showTabs, activeTab])
   const close = useCallback(() => setOpen(false), [])
   const resize = useCallback((next: number) => setWidthOverride(clampWidth(next, minWidth, maxWidth)), [minWidth, maxWidth])
   const selectTab = useCallback((id: string) => {
     dispatch({ type: 'select', id })
-    showTabs()
-  }, [showTabs])
+    showTabs(tabs.find((tab) => tab.id === id))
+  }, [showTabs, tabs])
   const reorderTabs = useCallback((ids: string[]) => dispatch({ type: 'reorder', ids }), [])
   const openTab = useCallback((tab: SidePanelTab, after?: string) => {
     if (tab.kind === 'canvas' && tab.target) {
       tab = { ...tab, target: { ...tab.target, navigationKey: crypto.randomUUID() } }
     }
     dispatch({ type: 'open', tab, after })
-    showTabs()
+    showTabs(tab)
   }, [showTabs])
   const showPreview = useCallback(async () => {
     flushSync(() => openTab({ id: sessionId, kind: 'preview' }))
@@ -223,7 +233,7 @@ export function useSidePanelState(sessionId: string, { sideChatAvailable = false
         if (open) {
           close()
         } else {
-          showTabs()
+          showTabs(activeTab)
         }
       }
       return

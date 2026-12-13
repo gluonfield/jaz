@@ -1,9 +1,9 @@
 import { Link } from '@tanstack/react-router'
-import { ArrowLeft, ArrowRight, createLucideIcon } from 'lucide-react'
+import { ChevronLeft, ChevronRight, createLucideIcon } from 'lucide-react'
 import { useSyncExternalStore } from 'react'
 import type { BrowserNavigationDirection } from '@shared/browserNavigation'
 
-const CONTROL_CLASS = 'grid size-10 shrink-0 cursor-pointer place-items-center rounded-[14px] bg-clip-content p-1.5 text-ink-2 transition-[color,background-color,transform] duration-150 [-webkit-app-region:no-drag] not-disabled:hover:bg-list-hover not-disabled:hover:text-ink not-disabled:active:scale-[0.96] disabled:cursor-default disabled:opacity-30'
+const CONTROL_CLASS = 'grid size-[30px] shrink-0 cursor-pointer place-items-center rounded-lg text-ink-2 transition-colors duration-150 not-disabled:hover:bg-list-hover not-disabled:hover:text-ink disabled:cursor-default disabled:opacity-30 max-sm:size-10'
 
 const SidebarIcon = createLucideIcon('sidebar-rounded', [
   ['rect', { x: '3', y: '3', width: '18', height: '18', rx: '4', key: 'frame' }],
@@ -38,7 +38,7 @@ export function TitlebarNavigation({
   useSyncExternalStore(subscribe, () => window.navigation.currentEntry)
 
   return (
-    <div role="group" aria-label="Window navigation" className="flex items-center [&_svg]:stroke-[1.75]">
+    <div role="group" aria-label="Window navigation" className="flex items-center gap-1 [&_svg]:stroke-[1.75]">
       {hasPanel && (
         <button
           type="button"
@@ -49,7 +49,7 @@ export function TitlebarNavigation({
           onClick={onToggleSidebar}
           className={CONTROL_CLASS}
         >
-          <SidebarIcon className="size-4 max-sm:size-[18px]" aria-hidden>
+          <SidebarIcon size={18} aria-hidden>
             <path
               d="M9 3H7a4 4 0 0 0-4 4v10a4 4 0 0 0 4 4h2Z"
               fill="currentColor"
@@ -60,7 +60,7 @@ export function TitlebarNavigation({
           </SidebarIcon>
         </button>
       )}
-      {!isMobile && (
+      {!isMobile && (window.navigation.canGoBack || window.navigation.canGoForward) && (
         <>
           <button
             type="button"
@@ -69,9 +69,9 @@ export function TitlebarNavigation({
             title="Go back"
             disabled={!window.navigation.canGoBack}
             onClick={() => onNavigate('back')}
-            className={CONTROL_CLASS}
+            className={`${CONTROL_CLASS} w-6`}
           >
-            <ArrowLeft size={18} aria-hidden />
+            <ChevronLeft size={17} aria-hidden />
           </button>
           <button
             type="button"
@@ -80,9 +80,9 @@ export function TitlebarNavigation({
             title="Go forward"
             disabled={!window.navigation.canGoForward}
             onClick={() => onNavigate('forward')}
-            className={CONTROL_CLASS}
+            className={`${CONTROL_CLASS} w-6`}
           >
-            <ArrowRight size={18} aria-hidden />
+            <ChevronRight size={17} aria-hidden />
           </button>
         </>
       )}

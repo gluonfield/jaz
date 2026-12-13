@@ -1,21 +1,33 @@
 /* A document open in the reader is edited where it is read. The text fills
    the panel so a click below it lands in the document, and ends above the
    toolbar at the panel's foot. */
+.document-reader {
+  container-type: inline-size;
+}
+.document-reader > .file-prose {
+  --prose-font-size: 0.9375rem;
+  --prose-color: color-mix(in srgb, var(--color-ink) 86%, var(--color-ink-2));
+  padding: clamp(20px, 4.3cqw, 32px) clamp(20px, 6.4cqw, 60px) 36px;
+  letter-spacing: -0.008em;
+}
 .document-editor > .file-prose {
-  --prose-font-size: 1rem;
   min-height: 100%;
   padding-bottom: 5rem;
 }
-.document-editor h1 {
-  font-size: 2em;
-  letter-spacing: -0.02em;
+.document-reader .file-prose h1 {
+  color: var(--color-ink);
+  font-size: clamp(1.4375rem, 4.2cqw, 1.6875rem);
+  font-weight: 585;
+  letter-spacing: -0.032em;
 }
-.document-editor h2 {
-  font-size: 1.375em;
-  letter-spacing: -0.01em;
+.document-reader .file-prose h2 {
+  font-size: 1.22em;
+  font-weight: 550;
+  letter-spacing: -0.023em;
 }
-.document-editor h3 {
-  font-size: 1.125em;
+.document-reader .file-prose h3 {
+  font-size: 1.065em;
+  font-weight: 535;
 }
 .document-editor :is(li, li > div, th, td) > p {
   margin: 0;

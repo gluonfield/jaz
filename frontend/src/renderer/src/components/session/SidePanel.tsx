@@ -65,7 +65,7 @@ export function SidePanel({
       {/* Desktop: the open panel's own header carries its tabs and the controls
           that close it; phones keep both in the titlebar. */}
       {!isMobile ? (
-        <div className="flex h-10 shrink-0 items-center justify-end gap-1 px-1.5">
+        <div className="flex h-[46px] shrink-0 items-center justify-end gap-1 px-2">
           {panel.mode === 'tabs' ? <SidePanelTabs
             tabs={panel.tabs}
             activeId={panel.activeTab?.id}
