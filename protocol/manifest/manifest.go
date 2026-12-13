@@ -174,10 +174,10 @@ func Read(files fs.FS, fallbackName string) (Manifest, error) {
 	var primary Manifest
 	for _, rel := range paths {
 		data, err := fs.ReadFile(files, rel)
-		if errors.Is(err, fs.ErrNotExist) {
-			continue
-		}
 		if err != nil {
+			if primary.Name != "" || errors.Is(err, fs.ErrNotExist) {
+				continue
+			}
 			return Manifest{}, err
 		}
 		extra, err := Decode(data, rel, fallbackName)
