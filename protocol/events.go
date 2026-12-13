@@ -171,11 +171,22 @@ type ArtifactEvent struct {
 	Data json.RawMessage `json:"data,omitempty"`
 }
 
+type MCPInvocation struct {
+	ServerID     string `json:"server_id"`
+	Tool         string `json:"tool"`
+	InvocationID string `json:"invocation_id,omitempty"`
+	PluginID     string `json:"plugin_id,omitempty"`
+	PluginName   string `json:"plugin_name,omitempty"`
+	Title        string `json:"title,omitempty"`
+	Icon         string `json:"icon,omitempty"`
+}
+
 // MCPAppEvent shows an MCP App in the thread: an agent called a tool its
 // server links to a UI, which renders with the call's arguments and result.
 // Like PresentationEvent it round-trips through the content column. Jaz marks
 // every view it displays Presented; stored events without it predate that.
 type MCPAppEvent struct {
+	MCP       *MCPInvocation  `json:"mcp,omitempty"`
 	ServerID  string          `json:"server_id"`
 	Tool      string          `json:"tool"`
 	Presented bool            `json:"presented,omitempty"`
@@ -336,6 +347,7 @@ type PlanEntry struct {
 type ACPPlanEntry = PlanEntry
 
 type ACPToolCall struct {
+	MCP       *MCPInvocation    `json:"mcp,omitempty"`
 	ID        string            `json:"id"`
 	Title     string            `json:"title,omitempty"`
 	Status    string            `json:"status,omitempty"`

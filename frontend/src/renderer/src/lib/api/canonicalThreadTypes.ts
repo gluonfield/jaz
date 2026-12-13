@@ -95,6 +95,7 @@ export type ACPToolCall = {
   id: string
   kind?: string
   locations?: Array<ACPToolLocation>
+  mcp?: MCPInvocation
   raw_input?: {
     [key: string]: unknown
   }
@@ -364,9 +365,20 @@ export type MCPAppEvent = {
   arguments?: {
     [key: string]: unknown
   }
+  mcp?: MCPInvocation
   presented?: boolean
   result: unknown
   server_id: string
+  tool: string
+}
+
+export type MCPInvocation = {
+  icon?: string
+  invocation_id?: string
+  plugin_id?: string
+  plugin_name?: string
+  server_id: string
+  title?: string
   tool: string
 }
 

@@ -10,6 +10,7 @@ import (
 // state. UpdatedAt is a transport liveness timestamp.
 func (a ACPToolCall) EqualTranscript(b ACPToolCall) bool {
 	return a.ID == b.ID &&
+		equalOptional(a.MCP, b.MCP) &&
 		a.Title == b.Title &&
 		a.Status == b.Status &&
 		a.Kind == b.Kind &&
