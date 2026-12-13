@@ -59,7 +59,7 @@ func (s *Store) SaveSessionQueue(id string, update storage.QueueUpdate) error {
 				return err
 			}
 		}
-		if err := recordPendingSend(ctx, tx, id, update.After); err != nil {
+		if err := recordPendingSends(ctx, tx, id, update.After); err != nil {
 			return err
 		}
 		return tx.Commit()
@@ -73,21 +73,23 @@ func (s *Store) SaveSessionQueue(id string, update storage.QueueUpdate) error {
 	return err
 }
 
-func recordPendingSend(ctx context.Context, tx *sql.Tx, id string, queue []storage.QueuedMessage) error {
-	if len(queue) == 0 {
-		return nil
+func recordPendingSends(ctx context.Context, tx *sql.Tx, id string, queue []storage.QueuedMessage) error {
+	q := threaddb.New(tx)
+	for _, send := range queue {
+		if send.Record == nil {
+			continue
+		}
+		records := []storage.Message{*send.Record}
+		if err := appendMessageRecords(tx, id, records, send.SentAt); err != nil {
+			return err
+		}
+		if err := q.RecordPendingSend(ctx, threaddb.RecordPendingSendParams{
+			ThreadID: id, TurnID: send.ID, Seq: records[0].Seq,
+		}); err != nil {
+			return err
+		}
 	}
-	send := queue[len(queue)-1]
-	if send.Record == nil {
-		return nil
-	}
-	records := []storage.Message{*send.Record}
-	if err := appendMessageRecords(tx, id, records, send.SentAt); err != nil {
-		return err
-	}
-	return threaddb.New(tx).RecordPendingSend(ctx, threaddb.RecordPendingSendParams{
-		ThreadID: id, TurnID: send.ID, Seq: records[0].Seq,
-	})
+	return nil
 }
 
 func insertTurnReceipt(ctx context.Context, q *threaddb.Queries, id string, receipt *storage.TurnReceipt) error {

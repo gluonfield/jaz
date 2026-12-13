@@ -39,7 +39,8 @@ func (s *Server) writeCanonicalQueue(w http.ResponseWriter, session storage.Sess
 		}}
 	}
 	var queue, pending []protocol.QueuedTurn
-	for _, message := range storage.PublicQueuedMessages(session.QueuedMessages) {
+	_, visible := storage.SplitQueuedMessages(session.QueuedMessages)
+	for _, message := range visible {
 		queue = append(queue, toItem(message, "queued"))
 	}
 	if session.PendingSteer != nil {
@@ -101,14 +102,14 @@ func (s *Server) steerCanonicalQueue(w http.ResponseWriter, r *http.Request, ses
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
-	_, queue := splitQueuedMessages(current.QueuedMessages)
+	_, queue := storage.SplitQueuedMessages(current.QueuedMessages)
 	index, err := queuedPromptIndex(queue, id)
 	if err != nil || s.ACP == nil || !s.ACP.CanSteer(current.ID) {
 		s.writeCanonicalQueue(w, current, http.StatusOK)
 		return
 	}
 	prompt := queue[index]
-	if prompt.IsAction() || prompt.CloudLocal.HasMedia() || prompt.PlanRequested || prompt.GoalRequested {
+	if prompt.IsAction() || prompt.PlanRequested || prompt.GoalRequested {
 		writeError(w, http.StatusConflict, fmt.Errorf("this queued turn cannot steer the active turn"))
 		return
 	}
@@ -173,35 +174,33 @@ func (s *Server) admitCanonicalPrompt(w http.ResponseWriter, r *http.Request, se
 		return
 	}
 
-	queued := turn.Queued()
-	if queued && !turn.Replayed && !turn.Message.Submitted {
-		queued = s.announceQueueMutation(turn.Session) != turn.Message.ID
-	} else if queued {
-		if !turn.Replayed {
+	waiting := turn.Waiting()
+	if waiting && !turn.Replayed {
+		if turn.Message.Submitted {
 			s.publishMessagesChanged(session.ID)
-		}
-		if s.canStartQueuedTurn(turn.Session) {
-			queued = s.drainQueueSoon(session.ID) != turn.Message.ID
+		} else {
+			s.publishQueueUpdated(session.ID)
 		}
 	}
-	response, status := submissionResponse(turn, queued)
+	if waiting {
+		waiting = s.dispatchSessionQueue(turn.Session) != turn.Message.ID
+	}
+	response, status := submissionResponse(turn, waiting)
 	writeJSON(w, status, response)
 }
 
-func submissionResponse(turn threads.Submission, queued bool) (protocol.TurnSubmission, int) {
+func submissionResponse(turn threads.Submission, waiting bool) (protocol.TurnSubmission, int) {
 	state, status := "running", http.StatusCreated
-	if queued {
-		state, status = "queued", http.StatusAccepted
-		if turn.Message.Submitted {
-			state, queued = "submitted", false
-		}
-	} else if turn.Replayed {
-		state = "submitted"
+	if waiting || turn.Replayed {
+		state, status = "submitted", http.StatusAccepted
+	}
+	if waiting && !turn.Message.Submitted {
+		state = "queued"
 	}
 	if turn.Replayed {
 		status = http.StatusOK
 	}
-	return protocol.TurnSubmission{Turn: queueTurn(turn.Session, turn.Message, state), Replayed: turn.Replayed, Queued: queued}, status
+	return queueTurn(turn.Session, turn.Message, state).Submission(turn.Replayed), status
 }
 
 func (s *Server) admitCanonicalTurn(w http.ResponseWriter, r *http.Request, session storage.Session, message storage.QueuedMessage, req protocol.SubmitTurn) (turn threads.Submission, admitted bool) {
@@ -215,8 +214,8 @@ func (s *Server) admitCanonicalTurn(w http.ResponseWriter, r *http.Request, sess
 		unlock := s.lockSession(promptAdmissionKey(session.ID))
 		defer func() {
 			unlock()
-			// A queued response claims its prompt when announcing the mutation.
-			if !turn.Queued() {
+			// Waiting submissions dispatch after admission releases this lock.
+			if !turn.Waiting() {
 				s.drainQueueSoon(session.ID)
 			}
 		}()

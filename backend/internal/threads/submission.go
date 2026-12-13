@@ -25,7 +25,7 @@ type Submission struct {
 	Receipt  *storage.TurnReceipt
 }
 
-func (turn Submission) Queued() bool {
+func (turn Submission) Waiting() bool {
 	return slices.ContainsFunc(turn.Session.QueuedMessages, func(message storage.QueuedMessage) bool {
 		return message.ID == turn.Message.ID
 	})
@@ -62,18 +62,7 @@ func PrepareSubmission(store SubmissionStore, id string, message storage.QueuedM
 			return Submission{Session: session, Message: queued, Replayed: true}, nil
 		}
 		if found {
-			turn.Receipt = &prior
-			turn.Message.ID = prior.TurnID
-			turn.Message.ClientRequestID = prior.RequestID
-			turn.Message.SentAt = prior.CreatedAt
-			for _, waiting := range session.QueuedMessages {
-				if waiting.ID == prior.TurnID {
-					turn.Message = waiting
-					break
-				}
-			}
-			turn.Replayed = true
-			return turn, nil
+			return turn.Replay(prior), nil
 		}
 		turn.Receipt = &storage.TurnReceipt{RequestID: requestID, VoiceKey: voiceKey, Fingerprint: fingerprint}
 	}
@@ -84,6 +73,21 @@ func PrepareSubmission(store SubmissionStore, id string, message storage.QueuedM
 		turn.Receipt.CreatedAt = turn.Message.SentAt
 	}
 	return turn, nil
+}
+
+func (turn Submission) Replay(prior storage.TurnReceipt) Submission {
+	turn.Replayed = true
+	turn.Receipt = &prior
+	turn.Message.ID = prior.TurnID
+	turn.Message.ClientRequestID = prior.RequestID
+	turn.Message.SentAt = prior.CreatedAt
+	for _, waiting := range turn.Session.QueuedMessages {
+		if waiting.ID == prior.TurnID {
+			turn.Message = waiting
+			break
+		}
+	}
+	return turn
 }
 
 func submissionFingerprint(message storage.QueuedMessage, prompt protocol.ThreadPrompt) (string, error) {

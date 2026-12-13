@@ -75,3 +75,38 @@ func TestQueuedClaimRejectsSnapshotRetiredByStopAndResume(t *testing.T) {
 		t.Fatalf("retired instruction evidence missing: %+v, %v", events, err)
 	}
 }
+
+func TestPendingSendRemainsBoundToItsTurnThroughMixedQueueAndClaim(t *testing.T) {
+	store, err := New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	thread, err := store.CreateSession(storage.CreateSession{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	send := storage.QueuedMessage{ID: "send", Text: "delivered first", ClientRequestID: "client"}
+	send.Submit(nil)
+	explicit := storage.QueuedMessage{ID: "queue", Text: "later"}
+	queue := []storage.QueuedMessage{send, explicit}
+	if err := store.SaveSessionQueue(thread.ID, storage.QueueUpdate{After: queue}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.ClaimQueuedTurn(thread, send); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.StartSessionTurn(thread.ID, storage.Turn{DispatchID: explicit.ID}); !errors.Is(err, storage.ErrQueueChanged) {
+		t.Fatalf("unrelated dispatch consumed the send: %v", err)
+	}
+	claim, err := store.LoadSession(thread.ID)
+	if err != nil || claim.Turn == nil || claim.Turn.PendingMessage == nil || claim.Turn.PendingMessage.ID != send.ID {
+		t.Fatalf("rejected dispatch replaced the pending claim: %+v (%v)", claim.Turn, err)
+	}
+	if err := store.StartSessionTurn(thread.ID, storage.Turn{DispatchID: send.ID}, *send.Record); err != nil {
+		t.Fatal(err)
+	}
+	if records, err := store.LoadMessageRecords(thread.ID); err != nil || len(records) != 1 || records[0].Content != send.Text {
+		t.Fatalf("dispatched transcript = %+v (%v)", records, err)
+	}
+}

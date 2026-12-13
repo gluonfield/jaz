@@ -6,13 +6,13 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"slices"
 	"strings"
 
 	"github.com/gluonfield/jaz/backend/internal/acp"
 	"github.com/gluonfield/jaz/backend/internal/httpapi/agentsessions"
 	"github.com/gluonfield/jaz/backend/internal/sessionview"
 	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/threads"
 	"github.com/gluonfield/jaz/protocol"
 )
 
@@ -217,32 +217,24 @@ func replayInputMessage(w http.ResponseWriter, store storage.Store, id string, r
 }
 
 func (s *Server) replayLocalVoiceReceipt(w http.ResponseWriter, session storage.Session, req protocol.SteerTurn) bool {
-	if replayInputMessage(w, s.Store, session.ID, req) {
-		return true
-	}
 	voiceKey := storage.VoiceDelegationKey(req.Contexts)
+	turn := threads.Submission{Session: session}
 	if item, ok := storage.QueuedVoiceInput(session.QueuedMessages, voiceKey); ok {
-		writeJSON(w, http.StatusOK, protocol.TurnSubmission{Turn: queueTurn(session, item, "queued"), Replayed: true, Queued: true})
-		return true
+		turn.Message, turn.Replayed = item, true
+	} else if store, ok := s.Store.(storage.ThreadTurnQueue); ok {
+		prior, found, err := storage.FindTurnReceipt(store, session.ID, req.ClientRequestID, voiceKey)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, err)
+			return true
+		}
+		if found {
+			turn = turn.Replay(prior)
+		}
 	}
-	store, ok := s.Store.(storage.ThreadTurnQueue)
-	if !ok {
-		return false
+	if !turn.Replayed {
+		return replayInputMessage(w, s.Store, session.ID, req)
 	}
-	prior, found, err := storage.FindTurnReceipt(store, session.ID, req.ClientRequestID, voiceKey)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, err)
-		return true
-	}
-	if !found {
-		return false
-	}
-	waiting := slices.ContainsFunc(session.QueuedMessages, func(item storage.QueuedMessage) bool { return item.ID == prior.TurnID })
-	status := "submitted"
-	if waiting {
-		status = "queued"
-	}
-	message := storage.QueuedMessage{ID: prior.TurnID, ClientRequestID: prior.RequestID, SentAt: prior.CreatedAt}
-	writeJSON(w, http.StatusOK, protocol.TurnSubmission{Turn: queueTurn(session, message, status), Replayed: true, Queued: waiting})
+	response, status := submissionResponse(turn, turn.Waiting())
+	writeJSON(w, status, response)
 	return true
 }

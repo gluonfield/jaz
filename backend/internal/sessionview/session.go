@@ -42,7 +42,7 @@ func Canonical(session storage.Session) storage.Session {
 		session.QueuedMessages = nil
 		session.PendingSteer = nil
 	} else {
-		session.QueuedMessages = storage.PublicQueuedMessages(session.QueuedMessages)
+		_, session.QueuedMessages = storage.SplitQueuedMessages(session.QueuedMessages)
 	}
 	session.ManualTitle = false
 	session.TitleLocked = false

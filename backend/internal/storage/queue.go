@@ -40,9 +40,7 @@ func (message *QueuedMessage) Submit(attachments []Attachment) {
 	record := UserMessageRecord(message.Text, message.Contexts, attachments)
 	record.FromUser = true
 	record.CreatedAt = message.SentAt
-	if message.ClientRequestID != "" {
-		record.Blocks = append(record.Blocks, Block{Type: BlockTypeClientRequest, RequestID: message.ClientRequestID})
-	}
+	record.Blocks = AppendClientRequest(record.Blocks, message.ClientRequestID)
 	message.Record = &record
 }
 
@@ -185,22 +183,17 @@ func NewTaskWake(text string) QueuedMessage {
 	return QueuedMessage{Kind: QueuedMessageKindTaskWake, Text: text}
 }
 
-func PublicQueuedMessages(messages []QueuedMessage) []QueuedMessage {
-	messages = CanonicalQueuedMessages(messages)
-	if len(messages) == 0 {
-		return nil
-	}
-	out := make([]QueuedMessage, 0, len(messages))
-	for _, message := range messages {
-		if !message.IsInternal() && !message.Submitted {
-			if message.Text == "" && message.CloudLocal.HasMedia() {
-				message.Text = "Attachment"
-			}
-			message.CloudLocal = nil
-			out = append(out, message)
+// SplitQueuedMessages keeps scheduler work and the paired runner's outbox
+// outside the queue that users can see and edit.
+func SplitQueuedMessages(messages []QueuedMessage) (hidden, public []QueuedMessage) {
+	for _, message := range CanonicalQueuedMessages(messages) {
+		if message.IsInternal() || message.Submitted || message.CloudLocal != nil {
+			hidden = append(hidden, message)
+		} else {
+			public = append(public, message)
 		}
 	}
-	return out
+	return hidden, public
 }
 
 func (message QueuedMessage) IsInternal() bool {

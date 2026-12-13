@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -18,17 +19,21 @@ import (
 type waitingLocalBridge struct {
 	stubModeBBridge
 	requests []protocol.LocalTurnRequest
+	offline  bool
 }
 
 func (b *waitingLocalBridge) StartLocalTurn(_ context.Context, _, _ string, req protocol.LocalTurnRequest) (protocol.LocalTurnLease, int, error) {
 	b.requests = append(b.requests, req)
+	if b.offline {
+		return protocol.LocalTurnLease{}, 0, errors.New("disconnected")
+	}
 	state := "queued"
 	if req.Mode == "steer" {
 		state = "submitted"
 	}
-	return protocol.LocalTurnLease{TurnSubmission: protocol.TurnSubmission{
-		Turn: protocol.Turn{ID: "queued", ClientRequestID: req.ClientRequestID, Status: state}, Queued: true,
-	}}, http.StatusAccepted, nil
+	return protocol.LocalTurnLease{
+		Turn: protocol.Turn{ID: "queued", ClientRequestID: req.ClientRequestID, Status: state}, Waiting: true,
+	}, http.StatusAccepted, nil
 }
 
 func TestDesktopSteersActiveCloudRunner(t *testing.T) {
@@ -101,5 +106,25 @@ func TestDesktopSteersActiveCloudRunner(t *testing.T) {
 	fallback := post(`{"mode":"steer","text":"still send","client_request_id":"late"}`, http.StatusAccepted)
 	if fallback.Queued || len(bridge.requests) != 3 || bridge.requests[2].Mode != "steer" || bridge.requests[2].ClientRequestID != "late" {
 		t.Fatalf("late fallback = %+v, requests = %+v", fallback, bridge.requests)
+	}
+
+	bridge.offline = true
+	post(`{"text":"retry me","client_request_id":"offline"}`, http.StatusBadGateway)
+	saved, err := store.LoadSession(runner.ID)
+	if err != nil || len(saved.QueuedMessages) != 1 {
+		t.Fatalf("disconnected runner outbox = %+v (%v)", saved.QueuedMessages, err)
+	}
+	remove := queueRequest{Op: "delete", ID: saved.QueuedMessages[0].ID}
+	if _, err := srv.updateSessionQueue(runner.ID, remove); !errors.Is(err, errQueueItemMissing) {
+		t.Fatalf("user queue allowed outbox mutation: %v", err)
+	}
+	bridge.offline = false
+	resent := post(`{"mode":"queue","text":"retry me","client_request_id":"offline"}`, http.StatusAccepted)
+	if resent.Queued || bridge.requests[len(bridge.requests)-1].Mode != "steer" {
+		t.Fatalf("the retry changed the original send mode: %+v", resent)
+	}
+	saved, err = store.LoadSession(runner.ID)
+	if err != nil || len(saved.QueuedMessages) != 0 {
+		t.Fatalf("runner outbox after acknowledgment = %+v (%v)", saved.QueuedMessages, err)
 	}
 }

@@ -63,12 +63,12 @@ func (s *Server) updateSessionQueue(sessionID string, req queueRequest) (storage
 	if err != nil {
 		return storage.Session{}, err
 	}
-	s.announceQueueMutation(updated)
+	s.publishQueueUpdated(sessionID)
+	s.dispatchSessionQueue(updated)
 	return updated, nil
 }
 
-func (s *Server) announceQueueMutation(session storage.Session) string {
-	s.publishQueueUpdated(session.ID)
+func (s *Server) dispatchSessionQueue(session storage.Session) string {
 	if len(session.QueuedMessages) > 0 && s.canStartQueuedTurn(session) {
 		return s.drainQueueSoon(session.ID)
 	}
@@ -87,7 +87,7 @@ func (s *Server) mutateSessionQueue(sessionID string, req queueRequest, receipt 
 }
 
 func (s *Server) saveQueueMutation(session storage.Session, req queueRequest, receipt *storage.TurnReceipt) (storage.Session, error) {
-	internalQueue, publicQueue := splitQueuedMessages(session.QueuedMessages)
+	internalQueue, publicQueue := storage.SplitQueuedMessages(session.QueuedMessages)
 	queue, err := applyQueueMutation(publicQueue, req)
 	if err != nil {
 		return storage.Session{}, err
@@ -114,30 +114,16 @@ func (s *Server) saveQueueMutation(session storage.Session, req queueRequest, re
 	if req.op() == "append" {
 		attention = session.LastAttentionAt
 	}
-	previous := session.QueuedMessages
-	session.QueuedMessages = next
-	if store, ok := s.Store.(storage.ThreadTurnQueue); ok {
-		err = store.SaveSessionQueue(session.ID, storage.QueueUpdate{
-			Before: previous, After: next, Attention: attention, Receipt: receipt,
-		})
-	} else {
-		err = s.Store.SaveSession(session)
-	}
-	return session, err
+	return s.persistQueue(session, storage.QueueUpdate{After: next, Attention: attention, Receipt: receipt})
 }
 
-func splitQueuedMessages(queue []storage.QueuedMessage) ([]storage.QueuedMessage, []storage.QueuedMessage) {
-	queue = storage.CanonicalQueuedMessages(queue)
-	internalQueue := make([]storage.QueuedMessage, 0, len(queue))
-	publicQueue := make([]storage.QueuedMessage, 0, len(queue))
-	for _, message := range queue {
-		if message.IsInternal() || message.Submitted && message.CloudLocal == nil {
-			internalQueue = append(internalQueue, message)
-		} else {
-			publicQueue = append(publicQueue, message)
-		}
+func (s *Server) persistQueue(session storage.Session, update storage.QueueUpdate) (storage.Session, error) {
+	update.Before = session.QueuedMessages
+	session.QueuedMessages = update.After
+	if store, ok := s.Store.(storage.ThreadTurnQueue); ok {
+		return session, store.SaveSessionQueue(session.ID, update)
 	}
-	return internalQueue, publicQueue
+	return session, s.Store.SaveSession(session)
 }
 
 func applyQueueMutation(queue []storage.QueuedMessage, req queueRequest) ([]storage.QueuedMessage, error) {
@@ -552,8 +538,7 @@ func (s *Server) claimSteeredQueuedPrompt(sessionID string, req queueRequest) (s
 	if session.Runtime == "" {
 		session.Runtime = storage.RuntimeACP
 	}
-	queue := s.assignQueuedMessageIDs(storage.CanonicalQueuedMessages(session.QueuedMessages))
-	internalQueue, publicQueue := splitQueuedMessages(queue)
+	internalQueue, publicQueue := storage.SplitQueuedMessages(session.QueuedMessages)
 	index, err := queuedPromptIndex(publicQueue, req.ID)
 	if err != nil {
 		return steeredQueuedPrompt{}, err
@@ -777,8 +762,7 @@ func (s *Server) restoreQueuedPrompt(sessionID string, prompt storage.QueuedMess
 	if err != nil {
 		return
 	}
-	queue := s.assignQueuedMessageIDs(storage.CanonicalQueuedMessages(session.QueuedMessages))
-	internalQueue, publicQueue := splitQueuedMessages(queue)
+	internalQueue, publicQueue := storage.SplitQueuedMessages(session.QueuedMessages)
 	if prompt.Submitted {
 		internalQueue = append([]storage.QueuedMessage{prompt}, internalQueue...)
 	} else if prompt.IsInternal() {
@@ -792,8 +776,7 @@ func (s *Server) restoreQueuedPrompt(sessionID string, prompt storage.QueuedMess
 		}
 		publicQueue = append(publicQueue[:index], append([]storage.QueuedMessage{prompt.AsPublic()}, publicQueue[index:]...)...)
 	}
-	queue = append(internalQueue, publicQueue...)
-	session.QueuedMessages = s.assignQueuedMessageIDs(queue)
+	session.QueuedMessages = s.assignQueuedMessageIDs(append(internalQueue, publicQueue...))
 	session.PendingSteer = nil
 	session.Status = storage.StatusError
 	session.Error = firstNonEmpty(message, session.Error, "Queued prompt failed.")

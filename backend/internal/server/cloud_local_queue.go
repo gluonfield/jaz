@@ -118,7 +118,7 @@ func (s *Server) advanceCloudLocalQueue(ctx context.Context, bridge cloudLocalTu
 	if started.Turn.ID == "" {
 		return false, err
 	}
-	return started.Replayed || started.Queued || err != nil, nil
+	return started.Replayed || started.Waiting || err != nil, nil
 }
 
 func rejectedLocalTurn(status int) bool {
@@ -127,10 +127,16 @@ func rejectedLocalTurn(status int) bool {
 
 func (s *Server) sendCloudLocalOutbox(ctx context.Context, bridge cloudLocalTurnBridge, workspace, threadID string, runner storage.Session, req protocol.LocalTurnRequest, id string) (protocol.LocalTurnLease, int, error) {
 	result, status, err := s.startCloudLocalTurn(ctx, bridge, workspace, threadID, runner, req)
-	if result.Turn.ID != "" || rejectedLocalTurn(status) {
-		if _, removeErr := s.mutateSessionQueue(runner.ID, queueRequest{Op: "delete", ID: id}, nil); removeErr != nil && !errors.Is(removeErr, errQueueItemMissing) {
-			return result, status, removeErr
+	if result.Turn.ID == "" && !rejectedLocalTurn(status) {
+		return result, status, err
+	}
+	queue := runner.QueuedMessages
+	for i, item := range queue {
+		if item.ID != id || item.CloudLocal == nil {
+			continue
 		}
+		_, removeErr := s.persistQueue(runner, storage.QueueUpdate{After: removeQueuedPrompt(queue, i)})
+		return result, status, errors.Join(err, removeErr)
 	}
 	return result, status, err
 }

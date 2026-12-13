@@ -1,10 +1,14 @@
 package storage
 
-func InputMessageReceipts(clientRequestID string, contexts []MessageContext) []Block {
-	var receipts []Block
-	if clientRequestID != "" {
-		receipts = append(receipts, Block{Type: BlockTypeClientRequest, RequestID: clientRequestID})
+func AppendClientRequest(blocks []Block, id string) []Block {
+	if id == "" {
+		return blocks
 	}
+	return append(blocks, Block{Type: BlockTypeClientRequest, RequestID: id})
+}
+
+func InputMessageReceipts(clientRequestID string, contexts []MessageContext) []Block {
+	receipts := AppendClientRequest(nil, clientRequestID)
 	for _, item := range NormalizeMessageContexts(contexts) {
 		if item.Type == ContextTypeVoice && item.ID != "" && item.RequestID != "" {
 			receipts = append(receipts, Block{Type: BlockTypeVoiceContext, ID: item.ID, RequestID: item.RequestID})

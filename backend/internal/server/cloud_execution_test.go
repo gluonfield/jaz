@@ -148,7 +148,7 @@ func TestCloudDesktopExecutionUsesCanonicalThreadAndTurn(t *testing.T) {
 					return
 				}
 				lease := protocol.LocalTurnLease{TurnEpoch: 10, RunID: "run-1", Input: &protocol.ThreadPrompt{Text: waiting}}
-				lease.Turn = protocol.Turn{ID: "edited", ThreadID: remoteThread, TurnEpoch: 10, ClientRequestID: "followup"}
+				lease.Turn = protocol.Turn{ID: "edited", ThreadID: remoteThread, TurnEpoch: 10, ClientRequestID: "followup", Status: "running"}
 				waiting = ""
 				writeJSON(w, 201, lease)
 				return
@@ -167,7 +167,14 @@ func TestCloudDesktopExecutionUsesCanonicalThreadAndTurn(t *testing.T) {
 				if replay {
 					status = http.StatusOK
 				}
-				writeJSON(w, status, protocol.TurnSubmission{Turn: protocol.Turn{ID: id, ThreadID: remoteThread, ClientRequestID: id}, Replayed: replay, Queued: id != "followup" || waiting != ""})
+				lease := protocol.LocalTurnLease{
+					Turn:     protocol.Turn{ID: id, ThreadID: remoteThread, ClientRequestID: id, Status: "queued"},
+					Replayed: replay, Waiting: id != "followup" || waiting != "",
+				}
+				if !lease.Waiting {
+					lease.Turn.Status = "completed"
+				}
+				writeJSON(w, status, lease)
 				return
 			}
 			if input.Agent != "fixture" || (input.Text == "" && len(input.Contexts) != 2) {
@@ -178,7 +185,7 @@ func TestCloudDesktopExecutionUsesCanonicalThreadAndTurn(t *testing.T) {
 				id = "comments"
 			}
 			writeJSON(w, http.StatusCreated, map[string]any{
-				"turn":       map[string]any{"id": id, "thread_id": remoteThread, "turn_epoch": 9},
+				"turn":       map[string]any{"id": id, "thread_id": remoteThread, "turn_epoch": 9, "status": "running"},
 				"turn_epoch": 9, "run_id": "run-1",
 			})
 		case nativePath + "/local-turns/opening/events":

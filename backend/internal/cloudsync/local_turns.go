@@ -71,10 +71,10 @@ func (s *Service) StartLocalTurn(ctx context.Context, workspace, threadID string
 	if req.ClaimNext && resp.Turn.ID == "" {
 		return resp, code, nil
 	}
-	if resp.Turn.ThreadID != threadID || (!resp.Queued && !resp.Replayed && resp.TurnEpoch <= 0) || validatePathSegment(resp.Turn.ID) != nil || (req.ClaimNext && resp.Input == nil) {
+	if resp.Turn.ThreadID != threadID || (!resp.Waiting && !resp.Replayed && resp.TurnEpoch <= 0) || validatePathSegment(resp.Turn.ID) != nil || (req.ClaimNext && resp.Input == nil) {
 		return resp, code, errors.New("invalid Cloud local turn receipt")
 	}
-	if !resp.Replayed && !resp.Queued && s.ActiveWorkspaceID() == workspace {
+	if !resp.Replayed && !resp.Waiting && s.ActiveWorkspaceID() == workspace {
 		_ = s.store.UpdateCloudThreadStatus(ctx, workspace, threadID, storage.StatusRunning, time.Now().UTC())
 	}
 	return resp, code, nil

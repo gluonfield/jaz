@@ -268,11 +268,7 @@ func (s *Server) trySubmitModeBTurn(w http.ResponseWriter, r *http.Request, work
 	}
 	started, status, sent := s.submitCloudLocalTurn(w, r, bridge, workspace, cloudThreadID, runner, local)
 	if sent {
-		response := started.TurnSubmission
-		if response.Turn.Status == "submitted" {
-			response.Queued = false
-		}
-		writeJSON(w, status, response)
+		writeJSON(w, status, started)
 	}
 	return true
 }
@@ -328,7 +324,7 @@ func cloudLocalSteer(runnerID string, req protocol.LocalTurnRequest) acp.SteerRe
 	}
 }
 
-func (s *Server) submitCloudLocalTurn(w http.ResponseWriter, r *http.Request, bridge cloudLocalTurnBridge, workspace, cloudThreadID string, runner storage.Session, local protocol.LocalTurnRequest) (protocol.LocalTurnLease, int, bool) {
+func (s *Server) submitCloudLocalTurn(w http.ResponseWriter, r *http.Request, bridge cloudLocalTurnBridge, workspace, cloudThreadID string, runner storage.Session, local protocol.LocalTurnRequest) (protocol.TurnSubmission, int, bool) {
 	req := local.SubmitTurn
 	// Persist until Cloud returns a receipt. Reconnects retry the same request ID.
 	message := storage.QueuedMessage{
@@ -338,7 +334,7 @@ func (s *Server) submitCloudLocalTurn(w http.ResponseWriter, r *http.Request, br
 	}
 	accepted, ok := prepareSubmission(w, s.Store, runner.ID, message, req.ThreadPrompt)
 	if !ok {
-		return protocol.LocalTurnLease{}, 0, false
+		return protocol.TurnSubmission{}, 0, false
 	}
 	local = cloudLocalRequest(accepted.Message)
 	active, running := s.activeLocalTurns.Load(cloudLocalKey(workspace, cloudThreadID))
@@ -353,40 +349,41 @@ func (s *Server) submitCloudLocalTurn(w http.ResponseWriter, r *http.Request, br
 			accepted.Receipt = &receipt
 		} else if !errors.Is(err, acp.ErrSteeringUnsupported) {
 			agentsessions.WriteInputError(w, err)
-			return protocol.LocalTurnLease{}, 0, false
+			return protocol.TurnSubmission{}, 0, false
 		}
 	}
 	if accepted.Receipt != nil && accepted.Receipt.CloudSteer {
 		response, status := submissionResponse(accepted, false)
 		response.Turn.ID = accepted.Receipt.TurnID
 		response.Turn.ThreadID = cloudThreadID
-		return protocol.LocalTurnLease{TurnSubmission: response}, status, true
+		return response, status, true
 	}
 	if !accepted.Replayed {
 		if cloudLocalQueueFull(accepted.Session.QueuedMessages, message.CloudLocal) {
 			writeError(w, http.StatusTooManyRequests, errCloudLocalQueueFull)
-			return protocol.LocalTurnLease{}, 0, false
+			return protocol.TurnSubmission{}, 0, false
 		}
-		_, err := s.mutateSessionQueue(runner.ID, queueRequest{Op: "append", Message: accepted.Message}, accepted.Receipt)
+		var err error
+		runner, err = s.mutateSessionQueue(runner.ID, queueRequest{Op: "append", Message: accepted.Message}, accepted.Receipt)
 		if err != nil {
 			writeSubmissionError(w, err)
-			return protocol.LocalTurnLease{}, 0, false
+			return protocol.TurnSubmission{}, 0, false
 		}
 	}
 	started, status, err := s.sendCloudLocalOutbox(r.Context(), bridge, workspace, cloudThreadID, runner, local, accepted.Message.ID)
 	if err != nil {
 		s.kickCloudLocalQueue(bridge, workspace, cloudThreadID, runner.ID)
 		cloudapi.WriteError(w, err)
-		return protocol.LocalTurnLease{}, 0, false
+		return protocol.TurnSubmission{}, 0, false
 	}
-	if started.Queued {
+	if started.Waiting {
 		if local.Interrupt && running && !started.Replayed {
 			active.(*activeCloudLocalTurn).admission()
 			_, _ = s.ACP.Cancel(r.Context(), runner.ID)
 		}
 		s.kickCloudLocalQueue(bridge, workspace, cloudThreadID, runner.ID)
 	}
-	return started, status, true
+	return started.Turn.Submission(started.Replayed), status, true
 }
 
 func (s *Server) startCloudLocalTurn(
@@ -413,7 +410,7 @@ func (s *Server) startCloudLocalTurn(
 	if err != nil {
 		return cloudsync.StartLocalTurnResponse{}, status, err
 	}
-	if started.Queued || started.Turn.ID == "" || started.Replayed && started.LeaseUntil.IsZero() {
+	if started.Waiting || started.Turn.ID == "" || started.Replayed && started.LeaseUntil.IsZero() {
 		return started, status, nil
 	}
 	if started.Input != nil {

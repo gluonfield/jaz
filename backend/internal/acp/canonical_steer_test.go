@@ -118,7 +118,8 @@ func TestCanonicalSendWaitsWhenSteeringUnsupported(t *testing.T) {
 		t.Fatalf("unsupported follow-up = %s (%v)", raw, err)
 	}
 	var retry protocol.TurnSubmission
-	if err := json.Unmarshal(request("POST", path+"/turns", followup, http.StatusOK), &retry); err != nil || !retry.Replayed || retry.Queued || retry.Turn.ID != sent.Turn.ID {
+	asQueue := strings.Replace(followup, `"steer"`, `"queue"`, 1)
+	if err := json.Unmarshal(request("POST", path+"/turns", asQueue, http.StatusOK), &retry); err != nil || !retry.Replayed || retry.Queued || retry.Turn.ID != sent.Turn.ID {
 		t.Fatalf("retry = %+v (%v)", retry, err)
 	}
 	check("start", "followup")
@@ -154,6 +155,11 @@ func TestCanonicalSendWaitsWhenSteeringUnsupported(t *testing.T) {
 }
 
 func TestCanonicalSendResumesAfterAdmissionBeforeAgentStartup(t *testing.T) {
+	t.Run("waiting", func(t *testing.T) { resumePendingSend(t, false) })
+	t.Run("claimed", func(t *testing.T) { resumePendingSend(t, true) })
+}
+
+func resumePendingSend(t *testing.T, claim bool) {
 	store, root := newTestStore(t)
 	jaz := startJaz(t, testContext(t), store, root, map[string]string{})
 	thread, err := jaz.manager.CreateSession(jaz.ctx, acp.SpawnRequest{Slug: "restart", Title: "Saved thread", Directory: root})
@@ -174,6 +180,14 @@ func TestCanonicalSendResumesAfterAdmissionBeforeAgentStartup(t *testing.T) {
 	}
 	if err := json.Unmarshal(request("GET", path+"/messages?limit=1", "", http.StatusOK), &before); err != nil || len(before.Messages) != 1 || before.Messages[0].ClientMessageID != "resume" {
 		t.Fatalf("pending history = %+v (%v)", before, err)
+	}
+	if claim {
+		if err := store.ClaimQueuedTurn(thread, jaz.queued(thread.ID)[0]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if seen, err := store.HasAgentTranscript(thread.ID); err != nil || seen {
+		t.Fatalf("pending send became agent history before dispatch = %t (%v)", seen, err)
 	}
 	jaz = jaz.reopen()
 	jaz.eventually("admitted send dispatched once", func() bool { return jaz.promptsContaining("resume this pending send") == 1 })

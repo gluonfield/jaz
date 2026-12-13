@@ -287,13 +287,22 @@ func TestCanonicalQueueMutatesPersistedWaitingTurns(t *testing.T) {
 	if err := json.Unmarshal(first.Body.Bytes(), &submitted); err != nil || !submitted.Queued || submitted.Turn.ID == "" {
 		t.Fatalf("submission = %s (%v)", first.Body, err)
 	}
-	replayed := post("/turns", firstTurn, 200)
-	if !strings.Contains(replayed.Body.String(), submitted.Turn.ID) || !strings.Contains(replayed.Body.String(), `"replayed":true`) {
+	replayed := post("/turns", `{"text":"first","client_request_id":"m1"}`, 200)
+	if !strings.Contains(replayed.Body.String(), submitted.Turn.ID) || !strings.Contains(replayed.Body.String(), `"replayed":true`) || !strings.Contains(replayed.Body.String(), `"queued":true`) {
 		t.Fatalf("replayed submission = %s", replayed.Body)
 	}
 	post("/turns", `{"text":"different","client_request_id":"m1"}`, 409)
 	post("/turns", `{"mode":"queue","text":"second"}`, 202)
-	post("/turns", `{"text":"send first","client_request_id":"send"}`, 202)
+	sent := post("/turns", `{"text":"send first","client_request_id":"send"}`, 202)
+	var accepted protocol.TurnSubmission
+	if err := json.Unmarshal(sent.Body.Bytes(), &accepted); err != nil {
+		t.Fatal(err)
+	}
+	retry := post("/agent/input", `{"message":"send first","client_request_id":"send"}`, 200)
+	var replay protocol.TurnSubmission
+	if err := json.Unmarshal(retry.Body.Bytes(), &replay); err != nil || !replay.Replayed || replay.Queued || replay.Turn.Status != "submitted" || replay.Turn.ID != accepted.Turn.ID {
+		t.Fatalf("agent input replay of a waiting send = %s (%v)", retry.Body, err)
+	}
 	post("/turns", `{"mode":"steer","text":"send next","client_request_id":"next"}`, 202)
 	type queueResponse = protocol.Queue
 	read := func(res *httptest.ResponseRecorder) queueResponse {
@@ -773,9 +782,9 @@ func (stubModeBBridge) StartLocalTurn(_ context.Context, _, _ string, req clouds
 		return protocol.LocalTurnLease{}, http.StatusOK, nil
 	}
 	return cloudsync.StartLocalTurnResponse{
-		TurnSubmission: protocol.TurnSubmission{Turn: cloudsync.LocalTurn{ID: "turn-" + req.ClientRequestID, Status: "running"}},
-		TurnEpoch:      1,
-		LeaseUntil:     time.Now().Add(time.Minute),
+		Turn:       cloudsync.LocalTurn{ID: "turn-" + req.ClientRequestID, Status: "running"},
+		TurnEpoch:  1,
+		LeaseUntil: time.Now().Add(time.Minute),
 	}, http.StatusCreated, nil
 }
 

@@ -544,9 +544,7 @@ func userMessageRecord(req SendRequest, contexts []storage.MessageContext) stora
 	if req.questionAnswer != "" {
 		message.Blocks = append(message.Blocks, storage.Block{Type: storage.BlockTypeQuestionAnswer, RequestID: req.questionAnswer})
 	}
-	if req.ClientRequestID != "" {
-		message.Blocks = append(message.Blocks, storage.Block{Type: storage.BlockTypeClientRequest, RequestID: req.ClientRequestID})
-	}
+	message.Blocks = storage.AppendClientRequest(message.Blocks, req.ClientRequestID)
 	message.Receipt = req.Receipt
 	message.FromUser = req.FromUser
 	return message
