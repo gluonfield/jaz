@@ -1,7 +1,7 @@
 {
   "name": "jaz-desktop",
   "productName": "Jaz",
-  "version": "0.0.311",
+  "version": "0.0.312",
   "private": true,
   "description": "Jaz desktop control plane",
   "author": "Augustinas Malinauskas",
