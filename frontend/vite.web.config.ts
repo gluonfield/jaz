@@ -5,11 +5,12 @@ import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 import { defineCloudEnv } from './vite.cloud'
 import { pdfjsData } from './vite.pdfjs'
+import { defineReleaseEnv } from './vite.release'
 import { defineTelemetryEnv } from './vite.telemetry'
 
 export default defineConfig(({ mode }) => ({
   root: resolve('src/renderer'),
-  define: { ...defineTelemetryEnv(mode), ...defineCloudEnv(mode) },
+  define: { ...defineTelemetryEnv(mode), ...defineCloudEnv(mode), ...defineReleaseEnv() },
   resolve: {
     alias: {
       '@shared': resolve('src/shared'),

@@ -84,6 +84,15 @@ export const SETTINGS_SECTIONS: SettingsNavItem[] = [
 export const isSettingsSection = (value: unknown): value is SettingsSection =>
   SETTINGS_SECTIONS.some((item) => item.id === value)
 
+// The Settings page a line of text names, as in "Settings > Appearance".
+export function settingsReference(text: string) {
+  for (const { id, label } of SETTINGS_SECTIONS) {
+    const name = `Settings > ${label}`
+    const at = text.indexOf(name)
+    if (at >= 0) return { section: id, name, before: text.slice(0, at), after: text.slice(at + name.length) }
+  }
+}
+
 const EXPERIMENTAL_FEATURES_ENABLED_KEY = 'jaz.experimentalFeatures.enabled'
 const EXPERIMENTAL_FEATURES_EVENT = 'jaz:experimental-features'
 const DEFAULT_EXPERIMENTAL_FEATURES_ENABLED = true

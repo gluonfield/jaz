@@ -4,6 +4,8 @@ import { AppWindow, MessageSquare, Settings } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { AppIcon } from '@/components/apps/AppIcon'
 import { PluginIcon } from '@/components/plugins/PluginIcon'
+import { tabClass, tabTip } from '@/components/sidebar/tabStyle'
+import { WhatsNew } from '@/components/update/WhatsNew'
 import { BotsGlyph } from '@/components/bots/BotAvatar'
 import type { SettingsSection } from '@/components/settings/sections'
 import { botsQuery } from '@/lib/api/bots'
@@ -55,19 +57,6 @@ export function useRailSections() {
     }] : []),
   ]
 }
-
-const TAB_CLASS =
-  'relative grid size-9 shrink-0 place-items-center rounded-[9px] transition-colors duration-150 [&_svg]:size-[19px] [&_svg]:stroke-[1.75]'
-
-const tabClass = (active: boolean) =>
-  `${TAB_CLASS} ${active ? 'bg-list-active text-ink shadow-xs' : 'text-ink-2 hover:bg-list-hover hover:text-ink'}`
-
-// The rail is icon-only, so each tab names itself in a tooltip beside the icon.
-const tabTip = (label: string, shortcut?: number) => ({
-  title: label,
-  'data-tooltip-side': 'right',
-  'aria-keyshortcuts': shortcut && shortcut <= 9 ? `Meta+${shortcut}` : undefined,
-})
 
 export function NavRail({
   tab,
@@ -144,16 +133,19 @@ export function NavRail({
         {sections.slice(0, SECTIONS.length).map(sectionTab)}
       </div>
       {sections.slice(SECTIONS.length).map((section, index) => sectionTab(section, SECTIONS.length + index))}
-      <button
-        type="button"
-        data-rail-tab=""
-        onClick={() => onOpenSettings()}
-        aria-label="Settings"
-        className={`${tabClass(tab === 'settings')} mt-auto`}
-        {...tabTip('Settings', tab !== 'chat' ? sections.length + 2 : undefined)}
-      >
-        <Settings aria-hidden />
-      </button>
+      <div className="mt-auto flex flex-col gap-2">
+        <WhatsNew onOpenSettings={onOpenSettings} />
+        <button
+          type="button"
+          data-rail-tab=""
+          onClick={() => onOpenSettings()}
+          aria-label="Settings"
+          className={tabClass(tab === 'settings')}
+          {...tabTip('Settings', tab !== 'chat' ? sections.length + 2 : undefined)}
+        >
+          <Settings aria-hidden />
+        </button>
+      </div>
     </nav>
   )
 }

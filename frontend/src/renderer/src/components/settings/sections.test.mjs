@@ -3,7 +3,7 @@ import { build } from 'bun'
 import { createRequire } from 'node:module'
 import * as React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { SETTINGS_SECTIONS, visibleSettingsSections } from './sections'
+import { SETTINGS_SECTIONS, settingsReference, visibleSettingsSections } from './sections'
 
 const navBundle = await build({
   entrypoints: [new URL('./SettingsNav.tsx', import.meta.url).pathname],
@@ -225,4 +225,15 @@ test('Admin is offered only to org admins of an active Cloud workspace', () => {
   const memberNav = renderSettingsNav({ cloudState: { ...cloud, user: { role: 'member' } } })
   expect(adminNav).toContain('>Admin</span>')
   expect(memberNav).not.toContain('>Admin</span>')
+})
+
+test('a line naming a Settings page links to that page', () => {
+  expect(settingsReference('Choose yours in Settings > Appearance.')).toEqual({
+    section: 'appearance',
+    name: 'Settings > Appearance',
+    before: 'Choose yours in ',
+    after: '.',
+  })
+  expect(settingsReference('Connect one under Settings > Agents (ACP) first.')?.section).toBe('agents')
+  expect(settingsReference('Open Settings to change it.')).toBeUndefined()
 })

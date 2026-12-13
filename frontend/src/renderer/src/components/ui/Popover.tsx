@@ -10,7 +10,7 @@ const GAP = 6
 
 // no-drag keeps the panel clickable when it overlaps the titlebar drag region.
 // The corners are the rows' pill radius plus the panel's padding.
-const menuPanelClass =
+export const menuPanelClass =
   'min-w-[176px] rounded-[20px] bg-surface p-1.5 shadow-(--shadow-floating) [-webkit-app-region:no-drag]'
 
 function sameRect(a: DOMRect | null, b: DOMRect): boolean {

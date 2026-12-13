@@ -5,6 +5,7 @@ import react from '@vitejs/plugin-react'
 import { defineConfig } from 'electron-vite'
 import { defineCloudEnv } from './vite.cloud'
 import { pdfjsData } from './vite.pdfjs'
+import { defineReleaseEnv } from './vite.release'
 import { defineTelemetryEnv } from './vite.telemetry'
 
 export default defineConfig(({ mode }) => ({
@@ -18,7 +19,7 @@ export default defineConfig(({ mode }) => ({
     build: { lib: { entry: { index: resolve('src/preload/index.ts'), chrome: resolve('src/preload/chrome.ts'), passkeyFallback: resolve('src/preload/passkeyFallback.ts'), browserPasswordsFrame: resolve('src/preload/browserPasswordsFrame.ts') } } },
   },
   renderer: {
-    define: { ...defineTelemetryEnv(mode), ...defineCloudEnv(mode) },
+    define: { ...defineTelemetryEnv(mode), ...defineCloudEnv(mode), ...defineReleaseEnv() },
     resolve: {
       alias: {
         '@shared': resolve('src/shared'),

@@ -1,6 +1,6 @@
 # Releasing Jaz
 
-Bump the version, update [`RELEASE-NOTES.md`](RELEASE-NOTES.md), commit both and push the matching `v` tag. That triggers
+Bump the version, update [`RELEASE-NOTES.md`](../frontend/RELEASE-NOTES.md), commit both and push the matching `v` tag. That triggers
 [`Release`](../.github/workflows/release-desktop.yml), which creates a draft,
 builds and uploads all artifacts, then publishes it as the latest release
 only after every build succeeds. The previous complete release stays available
@@ -9,10 +9,16 @@ to updaters while the new build runs.
 The tag must equal `frontend/package.json` version with a `v` prefix
 (`0.0.11` → `v0.0.11`), or the build fails.
 
+The `- ` bullets in `RELEASE-NOTES.md` are also built into the app, which lists
+them under What’s new after the update. List only product updates that matter to
+the people using Jaz, each as one line of plain text; leave out small fixes and
+polish. A page of Settings written as `Settings > Appearance`
+opens that page when clicked.
+
 ```sh
-# Bump frontend/package.json and update docs/RELEASE-NOTES.md first.
-git add frontend/package.json docs/RELEASE-NOTES.md
-git commit -m "Release v0.0.11" -- frontend/package.json docs/RELEASE-NOTES.md
+# Bump frontend/package.json and update frontend/RELEASE-NOTES.md first.
+git add frontend/package.json frontend/RELEASE-NOTES.md
+git commit -m "Release v0.0.11" -- frontend/package.json frontend/RELEASE-NOTES.md
 git push origin main
 
 # Start the release build from that exact commit.
