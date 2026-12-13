@@ -1,7 +1,9 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import type { ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { MCPSettings } from '@/components/settings/MCPSettings'
 import { BrowserSettings } from '@/components/settings/BrowserSettings'
+import { VaultSettings } from '@/components/settings/VaultSettings'
 import { cachedApiAuthToken, apiBaseUrl, apiWebSocket, setApiAuthToken, setApiBaseUrl } from '@/lib/api/client'
 import { clientRuntime } from '@/lib/clientRuntime'
 
@@ -28,6 +30,7 @@ export async function exerciseConnectionSecurity(serveBrowser: (socket: WebSocke
     if (authorization === 'Bearer fixture-host-credential' && !url.startsWith(local + '/')) {
       throw new Error('Host credential escaped the local backend')
     }
+    if (url.includes('/v1/vault/items')) return Response.json({ items: [] })
     if (url.includes('/v1/mcp/servers')) {
       const server = { id: 'private-tools', name: 'Private tools', url: 'https://tools.example/mcp', enabled: false, status: 'disabled', tool_count: 0, transport: 'streamable_http', bearer_token_set: tokenSet, headers: [{ name: 'X-Key', value_set: true }], created_at: '', updated_at: '' }
       if (init?.method === 'PUT') {
@@ -43,10 +46,10 @@ export async function exerciseConnectionSecurity(serveBrowser: (socket: WebSocke
     }
     return originalFetch(input, init)
   }
-  const render = (view: 'mcp' | 'browser', key: string) => {
+  const render = (view: ReactNode, key: string) => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     clients.push(client)
-    root.render(<QueryClientProvider client={client} key={key}>{view === 'browser' ? <BrowserSettings /> : <MCPSettings />}</QueryClientProvider>)
+    root.render(<QueryClientProvider client={client} key={key}>{view}</QueryClientProvider>)
   }
   const button = (text: string) => [...document.querySelectorAll('button')].find((item) => item.textContent?.trim() === text)
   try {
@@ -91,7 +94,7 @@ export async function exerciseConnectionSecurity(serveBrowser: (socket: WebSocke
       await window.smoke.resize(width, 900)
       setApiBaseUrl('https://remote.example')
       tokenSet = true
-      render('mcp', `mcp-${name}`)
+      render(<MCPSettings />, `mcp-${name}`)
       await until(() => Boolean(document.querySelector('[aria-label="Edit MCP server"]')))
       const failingName = element.querySelector('[title="Vehicle history"]')!
       if (failingName.scrollWidth > failingName.clientWidth || element.scrollWidth > element.clientWidth) {
@@ -123,7 +126,20 @@ export async function exerciseConnectionSecurity(serveBrowser: (socket: WebSocke
       }
       await until(() => !button('Save changes'))
       setApiBaseUrl(backend)
-      render('browser', `browser-${name}`)
+      render(<VaultSettings />, `vault-${name}`)
+      await until(() => Boolean(button('Add')))
+      await click(button('Add')!)
+      await until(() => button('Login')?.getAttribute('aria-pressed') === 'true')
+      const tabRows = new Set<number>()
+      for (const kind of ['Card', 'Identity', 'Login']) {
+        const tab = button(kind)!
+        const { y } = await click(tab)
+        tabRows.add(y)
+        await until(() => tab.getAttribute('aria-pressed') === 'true')
+      }
+      if (tabRows.size !== 1) throw new Error('Vault: switching item types moved the tabs')
+      await click(button('Cancel')!)
+      render(<BrowserSettings />, `browser-${name}`)
       await until(() => Boolean(element.querySelector('[aria-label="Enable browser tools"]')))
       if (element.textContent?.includes('Extension') || element.textContent?.includes('Background Chromium') || element.textContent?.includes('Browser backend')) {
         throw new Error('Removed browser backend selection remains visible')
@@ -150,7 +166,7 @@ export async function exerciseConnectionSecurity(serveBrowser: (socket: WebSocke
   }
 }
 
-async function click(element: Element): Promise<void> {
+async function click(element: Element) {
   element.scrollIntoView({ block: 'nearest' })
   await new Promise(requestAnimationFrame)
   await Promise.allSettled(document.getAnimations().filter((animation) => animation.effect?.getComputedTiming().iterations !== Infinity).map((animation) => animation.finished))
@@ -160,6 +176,7 @@ async function click(element: Element): Promise<void> {
   await window.smoke.pointer('mouseMove', x, y)
   await window.smoke.pointer('mouseDown', x, y)
   await window.smoke.pointer('mouseUp', x, y)
+  return { x, y }
 }
 
 async function until(check: () => boolean): Promise<void> {

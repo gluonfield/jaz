@@ -289,7 +289,7 @@ export function VaultItemFormFields({
 
       {kind === 'identity' ? (
         <>
-          <div className="grid grid-cols-2 gap-2">
+          <div className={compact || isEdit ? 'grid grid-cols-2 gap-2' : 'space-y-3'}>
             {field(
               'Full name',
               <input
