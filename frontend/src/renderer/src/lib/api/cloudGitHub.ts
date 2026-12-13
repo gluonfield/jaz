@@ -1,6 +1,6 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { Plugin } from '@/lib/api/plugins'
+import { pluginSettingsSearch, type Plugin } from '@/lib/api/plugins'
 import { ApiError } from '@/lib/api/response'
 import { openExternal } from '@/lib/clientRuntime'
 import { keys } from '@/lib/query/keys'
@@ -10,11 +10,7 @@ export const DEFAULT_GITHUB_APP_NAME = 'Jaz'
 export const CLOUD_GITHUB_PLUGIN_ID = 'github'
 export const GITHUB_CONNECT_LINK = 'jaz://plugin/github/connect'
 
-export function withGitHubPluginSearch<T extends Record<string, unknown>>(
-  prev: T,
-): T & { settings: 'plugins'; plugin: string } {
-  return { ...prev, settings: 'plugins', plugin: CLOUD_GITHUB_PLUGIN_ID }
-}
+export const withGitHubPluginSearch = pluginSettingsSearch(CLOUD_GITHUB_PLUGIN_ID)
 
 export interface CloudGitHubInstallation {
   org_id: string

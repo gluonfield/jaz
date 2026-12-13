@@ -35,6 +35,7 @@ import { CodeBlock } from './CodeBlock'
 import { ConnectCard } from './ConnectCard'
 import { encodeMention } from './mentionCodec'
 import { MentionPill } from '@/components/session/mentions'
+import { pluginIdFromTarget } from './pluginMentions'
 import { botIdFromTarget } from '@/lib/bots'
 
 const PreviewLinkContext = createContext<((url: string) => void) | null>(null)
@@ -297,7 +298,7 @@ function BaseMarkdown({
         components={components}
         urlTransform={(url, key, node) => (key === 'src' && node.tagName === 'img') || isFileURL(url)
           ? url
-          : (files ? resolveFileLink(url, files.documentPath) : parseFileReference(url)) || botIdFromTarget(url) ? url : defaultUrlTransform(url)}
+          : (files ? resolveFileLink(url, files.documentPath) : parseFileReference(url)) || botIdFromTarget(url) || pluginIdFromTarget(url) ? url : defaultUrlTransform(url)}
       >
         {text}
       </Markdown>
