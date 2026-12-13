@@ -23,6 +23,7 @@ import (
 	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
 	"github.com/gluonfield/jaz/backend/internal/testgit"
 	"github.com/gluonfield/jaz/backend/internal/tools"
+	"github.com/gluonfield/jaz/protocol/mcpapp"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -58,8 +59,8 @@ func TestPluginMCPProcess(t *testing.T) {
 		data, _ := json.Marshal(map[string]string{"pid": strconv.Itoa(os.Getpid()), "cwd": cwd, "root": os.Getenv("PLUGIN_ROOT"), "data": os.Getenv("PLUGIN_DATA"), "value": os.Getenv("VALUE")})
 		return &mcpsdk.CallToolResult{Content: []mcpsdk.Content{&mcpsdk.TextContent{Text: string(data)}}}, nil
 	})
-	server.AddResource(&mcpsdk.Resource{URI: "ui://fixture/app", Name: "Plugin App", MIMEType: mcpruntime.AppMIMEType}, func(context.Context, *mcpsdk.ReadResourceRequest) (*mcpsdk.ReadResourceResult, error) {
-		return &mcpsdk.ReadResourceResult{Contents: []*mcpsdk.ResourceContents{{URI: "ui://fixture/app", MIMEType: mcpruntime.AppMIMEType, Text: "<!doctype html><h1>Plugin MCP App</h1>"}}}, nil
+	server.AddResource(&mcpsdk.Resource{URI: "ui://fixture/app", Name: "Plugin App", MIMEType: mcpapp.MIMEType}, func(context.Context, *mcpsdk.ReadResourceRequest) (*mcpsdk.ReadResourceResult, error) {
+		return &mcpsdk.ReadResourceResult{Contents: []*mcpsdk.ResourceContents{{URI: "ui://fixture/app", MIMEType: mcpapp.MIMEType, Text: "<!doctype html><h1>Plugin MCP App</h1>"}}}, nil
 	})
 	_ = server.Run(context.Background(), &mcpsdk.StdioTransport{})
 	_ = os.WriteFile(filepath.Join(os.Getenv("PLUGIN_DATA"), "stopped"), nil, 0600)
@@ -177,7 +178,8 @@ func TestPluginInstallRefreshesProxyToolsAndMCPApps(t *testing.T) {
 			env = `{"JAZ_PLUGIN_MCP_PROCESS":"1","GATE_FILE":"${PLUGIN_DATA}/allow","VALUE":"` + value + `"}`
 		}
 		for name, body := range map[string]string{
-			"plugin.json": `{"name":"fixture"}`,
+			"plugin.json": `{"name":"fixture","displayName":"Inspector","logo":"./icon.svg"}`,
+			"icon.svg":    `<svg xmlns="http://www.w3.org/2000/svg"><path fill="#d42"/></svg>`,
 			"mcp.json":    `{"mcpServers":{"local":{"type":"stdio","command":"plugin-fixture","cwd":"${PLUGIN_DATA}","args":["-test.run=^TestPluginMCPProcess$"],"env":` + env + `}}}`,
 		} {
 			if err := os.WriteFile(filepath.Join(repo, name), []byte(body), 0600); err != nil {
@@ -222,6 +224,10 @@ func TestPluginInstallRefreshesProxyToolsAndMCPApps(t *testing.T) {
 			if strings.HasSuffix(tool.Name, "inspect") {
 				name = tool.Name
 			}
+		}
+		identity, ok := manager.LookupMCPTool(name)
+		if !ok || identity.PluginID != "fixture" || identity.PluginName != "Inspector" || identity.Tool != "inspect" || !strings.HasPrefix(identity.Icon, "data:image/svg+xml;base64,") {
+			t.Fatalf("installed tool identity = %+v", identity)
 		}
 		result, err := session.CallTool(t.Context(), &mcpsdk.CallToolParams{Name: name})
 		if err != nil || result.IsError {

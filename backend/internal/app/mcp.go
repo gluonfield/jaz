@@ -65,7 +65,7 @@ func NewACPMCPServers(jaz *jaztools.Service, urls serverconfig.URLs, key Runtime
 }
 
 func StartMCPManager(lc fx.Lifecycle, manager *mcpruntime.Manager, agents *acp.Manager) {
-	agents.SetMCPRevisionSource(manager)
+	agents.MCPCatalog = manager
 	lc.Append(fx.Hook{
 		// Connecting to MCP servers must never block or fail startup: a slow or
 		// unreachable server would otherwise blow the lifecycle start deadline and
@@ -184,6 +184,9 @@ func (r connectionMCPServerReader) connectionBackedServers(ctx context.Context, 
 		}
 		server := mcpconfig.Server{
 			ID:                account.ID,
+			PluginID:          plugin.ID,
+			PluginName:        plugin.Name,
+			PluginIcon:        plugin.Icon.Value,
 			Name:              remoteServerName(account),
 			Transport:         mcpconfig.TransportStreamableHTTP,
 			URL:               url,

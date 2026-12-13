@@ -97,12 +97,13 @@ func (m *Manager) applyJobUpdate(job *jobState, raw json.RawMessage) {
 	if codexHiddenWarning(job.ACPAgent, update) || job.holdAgentFailure(update) {
 		return
 	}
-	recordTool := func(src sessionevents.ACPToolCall, create bool) {
+	recordTool := func(update acpschema.ToolCallUpdate, create bool) {
+		call, exists := job.toolByID[string(update.ToolCallID)]
+		src := m.toolSnapshot(update, call.MCP)
 		src.UpdatedAt = now
 		if job.toolByID == nil {
 			job.toolByID = make(map[string]sessionevents.ACPToolCall)
 		}
-		call, exists := job.toolByID[src.ID]
 		if !exists && !create && !toolUpdateCanMaterialize(src) {
 			if job.pendingToolUpdateByID == nil {
 				job.pendingToolUpdateByID = make(map[string]sessionevents.ACPToolCall)
@@ -169,9 +170,9 @@ func (m *Manager) applyJobUpdate(job *jobState, raw json.RawMessage) {
 		job.appendThoughtLocked(thoughtChunk)
 	case acpschema.ToolCallSessionUpdate:
 		job.endReplyLocked()
-		recordTool(toolUpdateSnapshot(acpschema.ToolCallUpdate(event.ToolCall)), true)
+		recordTool(acpschema.ToolCallUpdate(event.ToolCall), true)
 	case acpschema.ToolCallUpdateSessionUpdate:
-		recordTool(toolUpdateSnapshot(event.ToolCallUpdate), false)
+		recordTool(event.ToolCallUpdate, false)
 	case acpschema.PlanSessionUpdate:
 		plan := make([]sessionevents.PlanEntry, 0, len(event.Entries))
 		for _, entry := range event.Entries {
@@ -292,5 +293,5 @@ func sortedToolCalls(in map[string]sessionevents.ACPToolCall) []sessionevents.AC
 }
 
 func toolUpdateCanMaterialize(call sessionevents.ACPToolCall) bool {
-	return len(call.Content) > 0 || len(call.RawInput) > 0 || len(call.RawOutput) > 0 || len(call.Locations) > 0
+	return call.MCP != nil || len(call.Content) > 0 || len(call.RawInput) > 0 || len(call.RawOutput) > 0 || len(call.Locations) > 0
 }

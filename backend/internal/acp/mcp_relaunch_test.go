@@ -14,11 +14,16 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/server"
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/sessionlock"
+	"github.com/gluonfield/jaz/protocol"
 )
 
 type catalogRevision struct{ atomic.Uint64 }
 
 func (r *catalogRevision) Revision() uint64 { return r.Load() }
+
+func (*catalogRevision) LookupMCPTool(string) (protocol.MCPInvocation, bool) {
+	return protocol.MCPInvocation{}, false
+}
 
 func TestChangedCatalogResumesAnIdleHTTPMCPAgent(t *testing.T) {
 	type thread struct {
@@ -50,7 +55,7 @@ func TestChangedCatalogResumesAnIdleHTTPMCPAgent(t *testing.T) {
 		manager.Events = sessionevents.New()
 		manager.TurnFinished = (&server.Server{Store: store, ACP: manager, Locks: sessionlock.New(), Events: manager.Events}).HandleACPTurnFinished
 		revision := &catalogRevision{}
-		manager.SetMCPRevisionSource(revision)
+		manager.MCPCatalog = revision
 		ctx, id := startIdleThread(t, manager, agent)
 		return thread{
 			revision: revision,

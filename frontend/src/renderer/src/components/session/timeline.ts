@@ -2,13 +2,13 @@
 // events) into the ordered, filtered, grouped items the Transcript component
 // renders. Pure data — no JSX — so the component can memoize one buildTimeline
 // call per data change.
-import type { ACPEvent, ACPPermission, ChatMessage, MCPEntrypoint, SessionEvent } from '@/lib/api/types'
+import type { ACPEvent, ACPPermission, ChatMessage, MCPEntrypoint, MCPInvocation, SessionEvent } from '@/lib/api/types'
 import { isPresentedApp } from '@/lib/mcpApps'
 import { taskSurfaceFromEvent } from '@/lib/taskSurface'
 import { messageText } from '@/lib/messageText'
 import { isParentChildACPEvent, sessionEventCoalesceKey } from '@/lib/sessionEvents'
 import { isAppToolCall, parseAppToolOutput } from './appTool'
-import { isRunningToolStatus, type DisplayToolCall } from './toolPresentation'
+import { isRunningToolStatus, mcpInvocation, type DisplayToolCall } from './toolPresentation'
 import { hasPermissionSurface, normalized } from './TranscriptUtils'
 
 export type TimelineItem =
@@ -124,6 +124,7 @@ function isActivityEvent(item: TimelineItem): item is ActivityEventItem {
   return Boolean(
     event.acp &&
       (!event.content || event.acp.assistant_phase === 'commentary') &&
+      !event.acp.images?.length &&
       !event.permission &&
       !event.acp.error &&
       !taskSurfaceFromEvent(event) &&
@@ -146,58 +147,101 @@ function eventActivityEntries(item: ActivityEventItem): ActivityEntry[] {
   return entries
 }
 
-function appendActivityEntries(activity: ActivityEntry[], entries: ActivityEntry[]): void {
-  for (const entry of entries) {
-    if (entry.kind !== 'tool') {
-      activity.push(entry)
-      continue
+function pluginServer(entry: ActivityEntry) {
+  return entry.kind === 'tool' ? mcpInvocation(entry.call)?.server_id : undefined
+}
+
+// SQLite can replace the start row with a completion. Recover its position
+// inside this turn without reordering the surrounding messages or replay cursor.
+function restoreInvocationOrder(items: TimelineItem[]) {
+  for (const [index, item] of items.entries()) {
+    if (item.kind !== 'event' || item.event.type !== 'acp_tool' || item.event.first_seq) continue
+    const calls = item.event.acp?.tool_calls
+    if (calls?.length !== 1 || !calls[0].mcp || !calls[0].started_at) continue
+    const started = itemTime(calls[0].started_at)
+    if (!started || started > item.at) continue
+    item.at = started
+    let position = index
+    while (position > 0 && items[position - 1].at > started) position--
+    if (position !== index) {
+      items.splice(index, 1)
+      items.splice(position, 0, item)
     }
-    const existing = activity.findIndex(
-      (candidate) => candidate.kind === 'tool' && candidate.call.id === entry.call.id,
-    )
-    if (existing >= 0) activity[existing] = entry
-    else activity.push(entry)
   }
 }
 
-// Activity is part of the canonical timeline: every transcript surface gets the
-// same reasoning/tool grouping, and source changes remain explicit boundaries.
+function invocationKey(session: string, mcp?: MCPInvocation) {
+  return mcp?.invocation_id && JSON.stringify([session, mcp.server_id, mcp.tool, mcp.invocation_id])
+}
+
+// A mixed ACP snapshot keeps its answer, images and errors in the event.
+// Route its tools through the same grouping and widget matching as standalone calls.
+function splitActivity(item: TimelineItem): { row?: TimelineItem; activity?: ActivityEventItem } {
+  if (isActivityEvent(item)) return { activity: item }
+  if (item.kind !== 'event' || !item.event.acp?.tool_calls?.some((call) => call.mcp) || isParentChildACPEvent(item.event)) {
+    return { row: item }
+  }
+  const { acp } = item.event
+  return {
+    row: { ...item, event: { ...item.event, acp: { ...acp, tool_calls: undefined } } },
+    activity: { ...item, showHeader: false, event: { ...item.event, content: undefined, acp: { ...acp, thought: undefined } } },
+  }
+}
+
+// Results can precede completion or arrive out of order. Match within one turn.
 function groupActivities(items: TimelineItem[]): TimelineItem[] {
+  const widgets = new Map<string, EventTimelineItem>()
+  const moved = new Set<TimelineItem>()
+  for (const item of items) {
+    if (item.kind !== 'event') continue
+    const { mcp_app: app, session_id } = item.event
+    if (!app?.mcp || app.server_id !== app.mcp.server_id || app.tool !== app.mcp.tool) continue
+    const key = invocationKey(session_id, app.mcp)
+    if (!key) continue
+    const previous = widgets.get(key)
+    if (previous) moved.add(previous)
+    widgets.set(key, item)
+  }
+
   const out: TimelineItem[] = []
   let activity: Extract<TimelineItem, { kind: 'activity' }> | undefined
   let sourceID = ''
-  const flush = () => {
-    if (activity) out.push(activity)
-    activity = undefined
-    sourceID = ''
-  }
-  for (const item of items) {
-    if (!isActivityEvent(item)) {
-      flush()
-      out.push(item)
-      continue
+  for (const current of items) {
+    const { row, activity: item } = splitActivity(current)
+    if (row) {
+      out.push(row)
+      activity = undefined
     }
-    const nextSourceID = item.event.acp.id
-    if (!activity || sourceID !== nextSourceID) {
-      flush()
-      const entries = eventActivityEntries(item)
-      activity = {
-        kind: 'activity',
-        entries,
-        at: item.at,
-        key: `activity-${stableEventKey(item.event, item.eventIndex)}`,
-        header: item.showHeader
-          ? { agent: item.event.acp.agent, title: item.event.acp.title, at: item.event.at }
-          : undefined,
+    if (!item) continue
+    const { id, agent, title } = item.event.acp
+    for (const [index, entry] of eventActivityEntries(item).entries()) {
+      const key = entry.kind === 'tool' && invocationKey(item.event.session_id, entry.call.mcp)
+      const widget = key && widgets.get(key)
+      if (widget) {
+        if (!moved.has(widget)) out.push({ ...widget, at: item.at })
+        moved.add(widget)
+        activity = undefined
+        continue
       }
-      sourceID = nextSourceID
-      continue
+      if (!activity || sourceID !== id || pluginServer(activity.entries[0]) !== pluginServer(entry)) {
+        activity = {
+          kind: 'activity',
+          entries: [],
+          at: item.at,
+          key: `activity-${stableEventKey(item.event, item.eventIndex)}-${index}`,
+          header: item.showHeader && !index ? { agent, title, at: item.event.at } : undefined,
+        }
+        out.push(activity)
+        sourceID = id
+      }
+      const entries = activity.entries
+      const existing = entry.kind === 'tool' ? entries.findIndex((candidate) => candidate.key === entry.key) : -1
+      if (existing >= 0) entries[existing] = entry
+      else entries.push(entry)
+      activity.at = item.at
     }
-    appendActivityEntries(activity.entries, eventActivityEntries(item))
-    activity.at = item.at
   }
-  flush()
-  return out
+  return moved.size ? out.filter((item) => !moved.has(item)) : out
 }
 
 // A saved app leaves the activity that produced it and follows it as its own
@@ -274,7 +318,7 @@ export function isCollapsibleWork(
   pendingPermissionIds: Set<string>,
   latestTaskSurfaceIndex: Map<string, number>,
 ): boolean {
-  if (item.kind === 'activity') return true
+  if (item.kind === 'activity') return !pluginServer(item.entries[0])
   if (item.kind !== 'event') return false
   const event = item.event
   if (event.type === 'artifact') return false
@@ -422,9 +466,13 @@ export function buildTimeline(
   // A live "working" indicator next to a question awaiting the user is noise.
   const anchored = [...(pendingPermissionIds.size ? [] : workingStatusItems), ...pendingCards]
   markEventHeaders([...chronologicalItems, ...anchored], sessionId)
-  const chronological = liftSavedApps(groupActivities(chronologicalItems))
-  const turns = splitTurns(chronological)
+  const turns = splitTurns(chronologicalItems)
+  const chronological: TimelineItem[] = []
   for (const turn of turns) {
+    restoreInvocationOrder(turn.items)
+    turn.items = liftSavedApps(groupActivities(turn.items))
+    if (turn.opener) chronological.push(turn.opener)
+    chronological.push(...turn.items)
     const hasWrittenReply = turn.items.some((item) => {
       if (item.kind === 'message') {
         return item.message.role === 'assistant' && Boolean(messageText(item.message).trim())

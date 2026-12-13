@@ -101,7 +101,7 @@ function itemKey(item: TimelineItem): string {
 // Result cards and system rows never fold into a turn's work: they anchor to
 // the end of the turn, which also lands a row that precedes the next turn
 // directly above it.
-const RESULT_EVENTS = new Set(['loop_created', 'mcp_app', 'bot_activity'])
+const RESULT_EVENTS = new Set(['loop_created', 'bot_activity'])
 
 function isResultCard(item: TimelineItem): boolean {
   return item.kind === 'event' && RESULT_EVENTS.has(item.event.type)

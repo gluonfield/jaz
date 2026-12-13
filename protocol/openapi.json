@@ -379,6 +379,9 @@
             },
             "type": "array"
           },
+          "mcp": {
+            "$ref": "#/components/schemas/MCPInvocation"
+          },
           "raw_input": {
             "additionalProperties": {},
             "type": "object"
@@ -1296,6 +1299,9 @@
             "additionalProperties": true,
             "type": "object"
           },
+          "mcp": {
+            "$ref": "#/components/schemas/MCPInvocation"
+          },
           "presented": {
             "type": "boolean"
           },
@@ -1311,6 +1317,37 @@
           "server_id",
           "tool",
           "result"
+        ],
+        "type": "object",
+        "x-jaz-generated": true
+      },
+      "MCPInvocation": {
+        "properties": {
+          "icon": {
+            "type": "string"
+          },
+          "invocation_id": {
+            "type": "string"
+          },
+          "plugin_id": {
+            "type": "string"
+          },
+          "plugin_name": {
+            "type": "string"
+          },
+          "server_id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "tool": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "server_id",
+          "tool"
         ],
         "type": "object",
         "x-jaz-generated": true

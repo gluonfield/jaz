@@ -15,9 +15,13 @@ export async function checkLocalBackend() {
   const output = await mkdtemp(join(runs, 'check-'))
   const options = {
     outdir: output,
+    loader: { '.html': 'text' },
     plugins: [{
       name: 'source-paths',
       setup(builder) {
+        builder.onResolve({ filter: /\.html\?raw$/ }, ({ path, resolveDir }) => ({
+          path: resolve(resolveDir, path.slice(0, -4)),
+        }))
         builder.onResolve({ filter: /^@(?:main|preload|shared)?\// }, ({ path }) => ({
           path: resolveSync(join(frontend, path.replace(/^@(main|preload|shared)\//, 'src/$1/').replace('@/', 'src/renderer/src/')), frontend),
         }))

@@ -1,10 +1,14 @@
 import { protocol, type Session } from 'electron'
-import { LOCAL_BACKEND_SCHEME, LOCAL_BACKEND_TRANSPORT_URL } from '@shared/localBackend'
+import { LOCAL_BACKEND_SCHEME, LOCAL_BACKEND_TRANSPORT_URL, MCP_WIDGET_SCHEME } from '@shared/localBackend'
+import sandbox from '../../../protocol/mcpapp/sandbox.html?raw'
 
 export function registerLocalBackendTransport(): void {
   protocol.registerSchemesAsPrivileged([{
     scheme: LOCAL_BACKEND_SCHEME,
     privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true },
+  }, {
+    scheme: MCP_WIDGET_SCHEME,
+    privileges: { standard: true, secure: true },
   }])
 }
 
@@ -56,6 +60,13 @@ function forwardSandboxedAssetRequest(backendURL: string, url: URL, request: Req
 }
 
 export function configureLocalBackendTransport(target: Session, backendURL: string): void {
+  target.protocol.handle(MCP_WIDGET_SCHEME, (request) => {
+    const url = new URL(request.url)
+    if (request.method !== 'GET' || !/^[a-f0-9]{32}$/.test(url.host) || url.pathname !== '/mcp-sandbox') return Response.error()
+    return new Response(sandbox, {
+      headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' },
+    })
+  })
   const rendererURL = process.env.ELECTRON_RENDERER_URL
   const origin = rendererURL ? new URL(rendererURL).origin : 'file://'
   target.protocol.handle(LOCAL_BACKEND_SCHEME, async (request) => {

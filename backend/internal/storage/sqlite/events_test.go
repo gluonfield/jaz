@@ -10,6 +10,7 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	jsonstore "github.com/gluonfield/jaz/backend/internal/storage/json"
+	"github.com/gluonfield/jaz/protocol"
 )
 
 func TestSessionEventsPersist(t *testing.T) {
@@ -200,6 +201,7 @@ func TestMCPAppEventRoundTripsThroughContentColumn(t *testing.T) {
 		t.Fatal(err)
 	}
 	app := sessionevents.MCPAppEvent{
+		MCP:       &protocol.MCPInvocation{ServerID: "srv1", Tool: "create_issue", InvocationID: "call-1", PluginID: "issues", PluginName: "Issues", Title: "Create issue"},
 		ServerID:  "srv1",
 		Tool:      "create_issue",
 		Presented: true,

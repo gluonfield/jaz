@@ -320,3 +320,54 @@ test('user and turn lifecycle events carrying text never render as assistant res
     expect(timeline.chronological.map((item) => item.event.content)).toEqual(['Real assistant reply'])
   }
 })
+
+test('reversed concurrent app results replace only their own invocation before the answer, live and after reload', () => {
+  const mcp = (invocation_id) => ({ server_id: 'math', tool: 'solve', invocation_id })
+  const call = (id) => ({ id, kind: 'execute', mcp: mcp(id) })
+  const app = (id, seq) => ({
+    type: 'mcp_app', session_id: 'thread', seq, at: new Date(seq * 1000).toISOString(),
+    mcp_app: { server_id: 'math', tool: 'solve', mcp: mcp(id), presented: true, result: { content: [] } },
+  })
+  const tools = { ...acpEvent('thread', 'acp_tool', 1, { tool_calls: [call('a'), { id: 'shell', kind: 'execute' }, call('b')] }), seq: 1 }
+  const answer = { ...acpEvent('thread', 'acp_message', 2), content: 'answer', seq: 2 }
+  const raw = [tools, answer, app('b', 3), app('a', 4), app('unmatched', 5)]
+  for (const events of [raw.reduce(mergeSessionEvent, []), coalesceSessionEvents(raw)]) {
+    const { chronological, turns } = buildTimeline([], events, 'thread', true)
+    expect(chronological.map((item) => item.entries?.map((e) => e.call.id) ?? item.event.mcp_app?.mcp.invocation_id ?? item.event.content))
+      .toEqual(['a', ['shell'], 'b', 'answer', 'unmatched'])
+    const { resultItems, workItems } = classifyTurnItems(turns[0].items, new Set(), new Map())
+    expect(workItems).toEqual([chronological[1]])
+    expect(resultItems.map((item) => item.event.seq)).toEqual([4, 3, 2, 5])
+  }
+})
+
+test('SQLite completions retain invocation order across a message without pairing by tool or arguments', () => {
+  const at = (n) => new Date(1000 * n).toISOString()
+  const pair = (invocation_id, start, seq) => {
+    const mcp = { server_id: 'calculator', tool: 'solve', invocation_id }
+    return [
+      { seq, type: 'mcp_app', session_id: 'thread', at: at(seq), mcp_app: { ...mcp, mcp, presented: true, result: { content: [] } } },
+      { ...acpEvent('thread', 'acp_tool', seq + 1, { tool_calls: [{ id: invocation_id, mcp, started_at: at(start) }] }), seq: seq + 1 },
+    ]
+  }
+  const message = { ...acpEvent('thread', 'acp_message', 2), seq: 2, content: 'Progress' }
+  const events = [message, ...pair('b', 3, 4), ...pair('a', 1, 6)]
+  const { chronological, latestSequence } = buildTimeline([], events, 'thread', true)
+  expect(chronological.map(({ event }) => event.mcp_app?.mcp.invocation_id ?? event.content)).toEqual(['a', 'Progress', 'b'])
+  expect(latestSequence).toBe(7)
+})
+
+test('a mixed answer snapshot pairs repeated invocation IDs by server and renders each result once', () => {
+  const call = (id) => ({ id, mcp: { server_id: id, tool: 'show', invocation_id: '1' } })
+  const result = (server, seq) => ({
+    session_id: 'thread', type: 'mcp_app', seq, at: new Date(seq * 1000).toISOString(),
+    mcp_app: { server_id: server, tool: 'show', mcp: call(server).mcp, presented: true, result: { content: [] } },
+  })
+  const snapshot = { ...acpEvent('thread', 'acp', 1, { tool_calls: [call('a'), call('b')] }), seq: 1, content: 'Answer' }
+  const events = [snapshot, result('b', 2), result('a', 3), result('b', 4)]
+  const { chronological } = buildTimeline([], events, 'thread', true)
+  expect(chronological.map((item) => item.event?.seq)).toEqual([1, 3, 4])
+  expect(chronological[0].event.content).toBe('Answer')
+  expect(chronological[0].event.acp.tool_calls).toBeUndefined()
+  expect(snapshot.acp.tool_calls).toHaveLength(2)
+})

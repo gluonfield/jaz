@@ -45,6 +45,9 @@ type OAuthConfig struct {
 }
 
 type Server struct {
+	PluginID          string            `json:"-"`
+	PluginName        string            `json:"-"`
+	PluginIcon        string            `json:"-"`
 	WorkspaceID       string            `json:"workspace_id,omitempty"`
 	Source            string            `json:"source,omitempty"`
 	Cwd               string            `json:"cwd,omitempty"`

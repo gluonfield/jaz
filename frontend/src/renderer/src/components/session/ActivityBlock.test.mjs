@@ -91,7 +91,7 @@ test('the transcript shows one written answer while spoken wording remains avail
   }
 })
 
-test('agent-only activity stays under one parent disclosure with a truthful outcome', () => {
+test('agent actions keep their outcome and group only for multiple calls', () => {
   const [call] = codexAgentCalls
   for (const [status, label] of [
     ['completed', 'Created an agent'],
@@ -102,11 +102,12 @@ test('agent-only activity stays under one parent disclosure with a truthful outc
       const entries = Array.from({ length: count }, (_, index) => tool({ ...call, id: `agent-${index}`, status }))
       const props = { entries, active: true }
       const html = renderToStaticMarkup(createElement(ActivityBlock, props))
-      expect(html).toContain(count === 1 ? 'Worked with an agent' : 'Worked with agents')
+      expect(html).toContain(count === 1 ? label : 'Worked with agents')
       expect(html).toContain('aria-expanded="false"')
       expect(html.match(/<button\b/g)).toHaveLength(1)
-      expect(html).not.toContain(`>${label}<`)
       expect(html.match(/animate-spin/g) ?? []).toHaveLength(status === 'in_progress' ? 1 : 0)
+      if (count === 1) continue
+      expect(html).not.toContain(`>${label}<`)
       if (status === 'failed') expect(html).toContain(`${count} failed`)
       const expanded = renderToStaticMarkup(createElement(ActivityBlock, { ...props, findActive: true }))
       expect(expanded).toContain('aria-expanded="true"')
@@ -213,7 +214,7 @@ test('the live production transcript separates collapsed thoughts from visible c
 
   const ordered = [
     '>Thought<',
-    'Read a file',
+    'Read contract',
     'visible-commentary',
     'review-agent',
     'Independent review',
@@ -221,7 +222,7 @@ test('the live production transcript separates collapsed thoughts from visible c
   ].map((value) => html.indexOf(value))
   expect(ordered.every((index) => index >= 0)).toBe(true)
   expect(ordered).toEqual([...ordered].sort((a, b) => a - b))
-  expect(html).not.toContain('Read contract')
+  expect(html).not.toContain('Read a file')
   expect(html).not.toContain('reasoning-one')
   expect(html).not.toContain('reasoning-two')
   expect(html.match(/live-shimmer/g)).toHaveLength(1)
@@ -497,5 +498,51 @@ test('assistant phase keeps commentary in activity and answers inline after reco
     if (events.some((event) => event.acp?.assistant_phase === 'final_answer')) {
       expect(completed.split('Finished.')).toHaveLength(2)
     }
+  }
+})
+
+test('plugin calls own their label and color icon while adjacent shell calls keep terminal presentation', () => {
+  const mcp = { server_id: 'wolfram', tool: 'get_context', plugin_name: 'Wolfram', title: 'Wolfram Context', icon: 'https://images.example/wolfram.png' }
+  const call = { id: 'one', kind: 'execute', mcp, title: 'jaz_mcp: mcp_wolfram_main_get_context', raw_input: { arguments: {} } }
+  const command = { id: 'shell', kind: 'execute', raw_input: { command: 'git status' } }
+  const render = (calls) => renderToStaticMarkup(createElement(ActivityBlock, { entries: calls.map((call) => tool(call)) }))
+  for (const inline of [true, false]) {
+    inlineShellCommands = inline
+    const html = render([call, command])
+    expect(html).toContain('Wolfram Context')
+    expect(html).toContain('src="https://images.example/wolfram.png"')
+    expect(html).not.toContain('jaz_mcp')
+    expect(html).not.toContain('Ran a command')
+    expect(html).toContain('git status')
+    expect(html.match(/<button\b/g)).toHaveLength(inline ? 1 : 2)
+  }
+  expect(render([call, { ...call, id: 'two' }])).toContain('Wolfram · 2 calls')
+  expect(render([call, { ...call, id: 'other', mcp: { server_id: 'notes', tool: 'get_notes' } }])).toContain('Get notes')
+})
+
+test('completed MCP tools stay visible and one inline widget replaces the correlated row before the answer', () => {
+  const mcp = { server_id: 'plugin:wolfram:main', tool: 'solve', title: 'Solve', invocation_id: 'math', plugin_name: 'Wolfram', icon: 'https://images.example/wolfram.png' }
+  const activity = {
+    type: 'acp_tool', session_id: 'thread', seq: 1, at: new Date(1000).toISOString(),
+    acp: { id: 'thread', agent: 'codex', session_id: 'thread', state: 'completed', tool_calls: [
+      { id: 'context', kind: 'execute', mcp: { ...mcp, invocation_id: 'ctx', title: 'Context', tool: 'context' } },
+      { id: 'math', kind: 'execute', mcp, title: 'raw proxy tool' },
+    ] },
+  }
+  const answer = { type: 'acp_message', session_id: 'thread', seq: 2, at: new Date(2000).toISOString(), content: 'Final answer' }
+  const widget = {
+    type: 'mcp_app', session_id: 'thread', seq: 3, at: new Date(3000).toISOString(),
+    mcp_app: { mcp, server_id: mcp.server_id, tool: mcp.tool, result: { content: [] }, presented: true },
+  }
+  for (const working of [false, true]) {
+    const html = renderToStaticMarkup(createElement(Transcript, {
+      messages: [], events: [activity, answer, widget], sessionId: 'thread', groupTurns: true, working,
+    }))
+    expect(html).not.toContain('raw proxy tool')
+    expect(html).not.toContain('Worked for')
+    expect(html).toContain('Wolfram Context')
+    expect(html.match(/aria-expanded="true"/g)).toHaveLength(1)
+    expect(html.match(/>Wolfram Solve</g)).toHaveLength(1)
+    expect(html.indexOf('Wolfram Solve')).toBeLessThan(html.indexOf('Final answer'))
   }
 })

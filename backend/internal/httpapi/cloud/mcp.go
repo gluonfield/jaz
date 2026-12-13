@@ -9,11 +9,13 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/httpapi"
 	"github.com/gluonfield/jaz/backend/internal/mcpsession"
 	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/protocol"
 )
 
 type MCPHandler struct {
-	service  *cloudsync.Service
-	sessions sessionLoader
+	service    *cloudsync.Service
+	sessions   sessionLoader
+	PresentApp func(string, *protocol.MCPAppEvent)
 }
 
 type sessionLoader interface {
@@ -59,6 +61,17 @@ func (h *MCPHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		WriteError(w, err)
 		return
+	}
+	if bindThread && status == http.StatusOK {
+		var app *protocol.MCPAppEvent
+		raw, app, err = mcpsession.TakeResultMeta[protocol.MCPAppEvent](raw, protocol.MCPAppMetaKey)
+		if err != nil {
+			httpapi.WriteError(w, http.StatusBadGateway, errors.New("invalid Cloud MCP result"))
+			return
+		}
+		if app != nil && h.PresentApp != nil {
+			h.PresentApp(session.ID, app)
+		}
 	}
 	WriteRawJSON(w, status, raw)
 }

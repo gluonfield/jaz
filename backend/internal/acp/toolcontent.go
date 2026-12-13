@@ -34,6 +34,9 @@ func mergeToolCall(dst *sessionevents.ACPToolCall, src sessionevents.ACPToolCall
 	if src.ID != "" {
 		dst.ID = src.ID
 	}
+	if src.MCP != nil && (dst.MCP == nil || src.MCP.InvocationID != "") {
+		dst.MCP = src.MCP
+	}
 	if src.Title != "" {
 		dst.Title = src.Title
 	}

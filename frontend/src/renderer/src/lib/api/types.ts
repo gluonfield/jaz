@@ -20,7 +20,7 @@ export type {
   ACPQuestion, ACPQuestionOption, ACPToolCall, ACPToolContent, ACPToolLocation, ACPToolRuntime,
   AgentCommand as AgentSessionCommand, AgentConfigOption as AgentSessionConfigOption,
   AgentSession as AgentSessionState, AgentTask, ArtifactEvent, Attachment, BotActivityEvent,
-  GoalStatus, LoopCreatedEvent, MCPAppEvent, PlanEntry, PlanEntry as ACPPlanEntry, PlanEvent,
+  GoalStatus, LoopCreatedEvent, MCPAppEvent, MCPInvocation, PlanEntry, PlanEntry as ACPPlanEntry, PlanEvent,
   PluginView, PresentationEvent, ProviderSubagentEvent, ProviderSubagentStatus,
   PublicGoal as GoalEvent, PublicGoal as GoalState, RoomMessageEvent, SideChatEvent,
   VaultApprovalSpec, VaultRequestSpec, VoiceMessage,

@@ -11,13 +11,19 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/mcpconfig"
 	"github.com/gluonfield/jaz/backend/internal/mcpdeferred"
 	"github.com/gluonfield/jaz/backend/internal/tools"
+	"github.com/gluonfield/jaz/protocol"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-func (m *Manager) isLocalProxyTool(name string) bool {
+func (m *Manager) proxyTool(name string) (remoteTool, bool) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	tool, ok := m.proxyCatalog[name]
+	return tool, ok
+}
+
+func (m *Manager) isLocalProxyTool(name string) bool {
+	tool, ok := m.proxyTool(name)
 	return ok && tool.connection.localSession != nil
 }
 
@@ -101,6 +107,11 @@ func (m *Manager) proxyRefreshNeeded() bool {
 	return false
 }
 
+func (m *Manager) LookupMCPTool(name string) (protocol.MCPInvocation, bool) {
+	tool, ok := m.proxyTool(name)
+	return tool.invocation, ok
+}
+
 func (m *Manager) Revision() uint64 {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
@@ -124,7 +135,7 @@ func (m *Manager) updateProxyLocked() {
 			changed = true
 			spec := tool.spec
 			spec.Name = name
-			m.proxy.AddTool(&spec, m.proxyCall(tool))
+			m.proxy.AddTool(&spec, m.proxyCall)
 		}
 	}
 	for name := range m.proxyCatalog {

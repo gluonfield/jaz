@@ -8,6 +8,7 @@ import (
 
 	"github.com/gluonfield/jaz/backend/internal/mcpconfig"
 	"github.com/gluonfield/jaz/backend/internal/mcpsession"
+	"github.com/gluonfield/jaz/protocol"
 
 	acpschema "github.com/gluonfield/acp-transport/acp"
 )
@@ -16,24 +17,16 @@ const mcpRefreshMethod = "_session/mcp/refresh"
 
 const grokMCPUpdateMethod = "_x.ai/session/update_mcp_servers"
 
-type MCPRevisionSource interface {
+type MCPCatalog interface {
 	Revision() uint64
-}
-
-func (m *Manager) SetMCPRevisionSource(source MCPRevisionSource) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.mcpRevisionSource = source
+	LookupMCPTool(name string) (protocol.MCPInvocation, bool)
 }
 
 func (m *Manager) mcpRevision() uint64 {
-	m.mu.RLock()
-	source := m.mcpRevisionSource
-	m.mu.RUnlock()
-	if source == nil {
+	if m.MCPCatalog == nil {
 		return 0
 	}
-	return source.Revision()
+	return m.MCPCatalog.Revision()
 }
 
 func supportedMCPRefresh(raw json.RawMessage, policy string) string {

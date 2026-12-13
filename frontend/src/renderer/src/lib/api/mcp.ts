@@ -85,13 +85,19 @@ export const mcpEntrypointsQuery = queryOptions({
   refetchInterval: () => hasLiveInvalidations('local') ? false : 5000,
 })
 
+export type MCPAppResource = { html: string; sandbox_domain?: string }
+
 // Opening an entrypoint picks up app changes; unchanged HTML keeps the
 // running app as it is. An app is megabytes read from its server, so views
 // opened within a minute share one read.
 export function mcpAppQuery(serverId: string, tool: string) {
   return queryOptions({
     queryKey: keys.mcpApp(serverId, tool),
-    queryFn: async () => (await get<{ html: string }>(`/v1/mcp/apps/${serverId}/resource?tool=${encodeURIComponent(tool)}`)).html,
+    queryFn: ({ signal }) => get<MCPAppResource>(
+      `/v1/mcp/apps/${encodeURIComponent(serverId)}/resource?tool=${encodeURIComponent(tool)}`,
+      { signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]) },
+    ),
+    retry: false,
     staleTime: 60_000,
     refetchOnWindowFocus: false,
   })

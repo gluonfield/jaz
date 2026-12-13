@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="referrer" content="no-referrer">
+<script>
+function mount(event) {
+  if (event.source !== parent || parent === window || typeof event.data?.documentHTML !== 'string') return
+  removeEventListener('message', mount)
+  document.open()
+  document.write(event.data.documentHTML)
+  document.close()
+}
+addEventListener('message', mount)
+parent.postMessage({type: 'jaz:sandbox-ready'}, '*')
+</script>

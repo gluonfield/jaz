@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
@@ -10,6 +11,8 @@ import (
 
 	"github.com/gluonfield/jaz/backend/internal/mcpconfig"
 	integrationoauth "github.com/gluonfield/jaz/backend/pkg/integrations/oauth"
+	"github.com/gluonfield/jaz/protocol"
+	"github.com/gluonfield/jaz/protocol/mcpapp"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -172,7 +175,7 @@ func (c *serverConnection) loadCatalog(ctx context.Context, server mcpconfig.Ser
 	defer release()
 	var items []remoteTool
 	session := c.current()
-	apps := newServerApps(server.ID, session.InitializeResult())
+	apps := newServerApps(server, session.InitializeResult())
 	searches := false
 	for tool, err := range session.Tools(ctx, nil) {
 		if err != nil {
@@ -182,17 +185,24 @@ func (c *serverConnection) loadCatalog(ctx context.Context, server mcpconfig.Ser
 			continue
 		}
 		searches = searches || isSearchTool(tool)
-		meta := readMeta[toolMeta](tool.Meta)
-		apps.add(tool, meta)
-		if !meta.visibleTo("model") {
+		descriptor := mcpapp.Describe(tool.Meta)
+		apps.add(tool, descriptor)
+		if !descriptor.VisibleTo("model") {
 			continue
 		}
 		spec := *tool
 		spec.Description = toolDescription(server, tool)
 		items = append(items, remoteTool{
-			serverID:   server.ID,
+			invocation: protocol.MCPInvocation{
+				ServerID:   server.ID,
+				Tool:       tool.Name,
+				PluginID:   server.PluginID,
+				PluginName: cmp.Or(server.PluginName, server.Name),
+				Title:      toolTitle(tool),
+				Icon:       cmp.Or(apps.icon, mcpIcon(tool.Icons)),
+			},
+			hasView:    descriptor.ResourceURI != "",
 			serverName: server.Name,
-			remoteName: tool.Name,
 			connection: c,
 			spec:       spec,
 		})

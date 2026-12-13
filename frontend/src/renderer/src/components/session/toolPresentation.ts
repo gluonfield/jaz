@@ -1,4 +1,5 @@
-import type { ACPToolCall, ACPToolContent } from '@/lib/api/types'
+import { mcpLabel } from '@/lib/mcpApps'
+import type { ACPToolCall, ACPToolContent, MCPInvocation } from '@/lib/api/types'
 import { normalized } from './TranscriptUtils'
 
 export type DisplayToolCall = Omit<ACPToolCall, 'raw_input'> & { raw_input?: unknown }
@@ -11,6 +12,7 @@ export type ToolCategory =
   | 'read'
   | 'search'
   | 'image'
+  | 'mcp'
   | 'command'
   | 'tool'
 
@@ -25,6 +27,7 @@ export type ToolPreview =
 
 export interface ToolPresentation {
   category: ToolCategory
+  mcp?: MCPInvocation
   label: string
   meta: string
   output?: unknown
@@ -80,6 +83,7 @@ const categoryPhrases: Record<ToolCategory, (count: number) => string> = {
   read: (count) => `read ${count === 1 ? 'a file' : 'files'}`,
   search: (count) => `searched ${count === 1 ? 'once' : 'files'}`,
   image: (count) => `viewed ${count === 1 ? 'an image' : 'images'}`,
+  mcp: (count) => `used ${count} plugin tools`,
   command: (count) => `ran ${count === 1 ? 'a command' : 'commands'}`,
   tool: (count) => `used ${count === 1 ? 'a tool' : 'tools'}`,
 }
@@ -92,7 +96,21 @@ export function toolNameLabel(name?: string): string {
   return toolNames[toolNameKey(name)]?.label ?? name ?? ''
 }
 
+export function mcpInvocation(call: DisplayToolCall): MCPInvocation | undefined {
+  if (call.mcp) return call.mcp
+  const input = objectValue(call.raw_input)
+  if (typeof input?.server !== 'string' || typeof input.tool !== 'string' || !('arguments' in input)) return
+  if (input.server !== 'jaz_mcp' && call.title !== `${input.server}: ${input.tool}`) return
+  const legacy = input.server === 'jaz_mcp' && /^mcp_(.+?)_main_(.+)$/.exec(input.tool)
+  if (legacy) return { server_id: legacy[1], tool: legacy[2], plugin_id: legacy[1] }
+  return { server_id: input.server, tool: input.tool }
+}
+
 export function toolCallCategory(call: DisplayToolCall): ToolCategory {
+  return mcpInvocation(call) ? 'mcp' : nativeCategory(call)
+}
+
+function nativeCategory(call: DisplayToolCall): ToolCategory {
   if (agentToolLabel(call)) return 'agent'
   const category =
     toolNames[toolNameKey(call.tool_name)]?.category || kindCategories[(call.kind ?? '').toLowerCase()]
@@ -276,14 +294,16 @@ function callMeta(call: DisplayToolCall, category: ToolCategory, totalResults: n
 }
 
 export function toolCallPresentation(call: DisplayToolCall): ToolPresentation {
-  const category = toolCallCategory(call)
-  const command = commandText(call)
+  const mcp = mcpInvocation(call)
+  const category = mcp ? 'mcp' : nativeCategory(call)
+  const command = category === 'command' ? commandText(call) : ''
   const description = readField(call.raw_input, 'description')
   const results = category === 'web_search' ? webResults(call.content) : []
   const fetch = category === 'web_fetch' ? fetchURL(call) : ''
   return {
     category,
-    label: callLabel(call, category, command, description),
+    mcp,
+    label: mcp ? mcpLabel(mcp) : callLabel(call, category, command, description),
     meta: callMeta(call, category, results.length),
     output: rawOutput(call),
     command: command || undefined,
@@ -301,7 +321,8 @@ export function toolCallPresentation(call: DisplayToolCall): ToolPresentation {
 // every content block.
 export function hasToolCallDetail(call: DisplayToolCall): boolean {
   return Boolean(
-    call.title ||
+    call.mcp ||
+      call.title ||
       call.tool_name ||
       call.status ||
       call.raw_input !== undefined ||
@@ -317,6 +338,8 @@ export function toolRunLabel(calls: DisplayToolCall[]): string {
     counts.set(category, (counts.get(category) ?? 0) + 1)
     if (normalized(call.status) === 'failed') failed += 1
   }
+  const plugin = calls[0]?.mcp?.plugin_name
+  if (plugin && counts.size === 1) return `${plugin} · ${calls.length} calls${failed ? `, ${failed} failed` : ''}`
   const label = [...counts]
     .map(([category, count]) => categoryPhrases[category](count))
     .join(', ')

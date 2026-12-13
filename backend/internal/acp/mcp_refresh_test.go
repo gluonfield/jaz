@@ -15,9 +15,18 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/mcpsession"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	jsonstore "github.com/gluonfield/jaz/backend/internal/storage/json"
+	"github.com/gluonfield/jaz/protocol"
 )
 
-type testMCPRevision struct{ value atomic.Uint64 }
+type testMCPRevision struct {
+	value atomic.Uint64
+	tools map[string]protocol.MCPInvocation
+}
+
+func (r *testMCPRevision) LookupMCPTool(name string) (protocol.MCPInvocation, bool) {
+	call, ok := r.tools[name]
+	return call, ok
+}
 
 func (r *testMCPRevision) Revision() uint64 {
 	return r.value.Load()
@@ -55,7 +64,7 @@ func TestMCPRefreshBeforeTurnCoalescesAndRetries(t *testing.T) {
 	}
 	manager := NewManager(store, Config{Agents: map[string]AgentConfig{"fake": {}}}, nil)
 	revision := &testMCPRevision{}
-	manager.SetMCPRevisionSource(revision)
+	manager.MCPCatalog = revision
 	left, right := net.Pipe()
 	clientConn, remoteConn := stdio.New(left, left), stdio.New(right, right)
 	defer clientConn.Close()
@@ -176,7 +185,7 @@ func TestGrokRefreshRequiresNativeAcknowledgement(t *testing.T) {
 	}}}, nil)
 	revision := &testMCPRevision{}
 	revision.value.Store(1)
-	manager.SetMCPRevisionSource(revision)
+	manager.MCPCatalog = revision
 	left, right := net.Pipe()
 	clientConn, remoteConn := stdio.New(left, left), stdio.New(right, right)
 	defer clientConn.Close()

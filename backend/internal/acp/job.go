@@ -616,6 +616,10 @@ func CloneToolCalls(in []sessionevents.ACPToolCall) []sessionevents.ACPToolCall 
 	}
 	out := make([]sessionevents.ACPToolCall, 0, len(in))
 	for _, call := range in {
+		if call.MCP != nil {
+			identity := *call.MCP
+			call.MCP = &identity
+		}
 		call.Content = append([]sessionevents.ACPToolContent(nil), call.Content...)
 		call.Locations = append([]sessionevents.ACPToolLocation(nil), call.Locations...)
 		call.RawInput = cloneMap(call.RawInput)

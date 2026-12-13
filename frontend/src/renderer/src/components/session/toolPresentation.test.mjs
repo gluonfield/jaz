@@ -152,3 +152,12 @@ test('command output prefers the complete raw output, then terminal output, then
   expect(toolCallPresentation({ ...streamed, raw_output: 'line-1\ntick-4\n' }).output).toBe('line-1\ntick-4\n')
   expect(toolCallPresentation({ ...command, content: [{ type: 'text', text: 'a.ts' }] }).output).toBe('a.ts')
 })
+
+test('legacy plugin records use the structured MCP envelope, never a shell title match', () => {
+  const title = 'jaz_mcp: mcp_wolfram_main_WolframAlpha'
+  const raw_input = { server: 'jaz_mcp', tool: 'mcp_wolfram_main_WolframAlpha', arguments: {} }
+  const previous = toolCallPresentation({ id: 'legacy', kind: 'execute', title, raw_input })
+  expect(previous.category).toBe('mcp')
+  expect(previous.label).toBe('Wolfram Alpha')
+  expect(toolCallCategory({ id: 'real', kind: 'execute', title, raw_input: { command: 'printf hello' } })).toBe('command')
+})

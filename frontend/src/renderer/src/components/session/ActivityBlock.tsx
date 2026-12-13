@@ -11,6 +11,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { memo, useLayoutEffect, useRef, useState, type ReactElement } from 'react'
+import { MCPPluginIcon } from '@/components/apps/MCPPluginIcon'
 import { Collapse } from '@/components/ui/Collapse'
 import { DisclosureTrigger } from '@/components/ui/DisclosureTrigger'
 import { useInlineDiffs, useInlineShellCommands } from '@/lib/appearance'
@@ -25,6 +26,7 @@ import {
   hasToolCallDetail,
   isRunningToolStatus,
   toolCallCategory,
+  mcpInvocation,
   toolRunLabel,
   type ToolCategory,
 } from './toolPresentation'
@@ -73,13 +75,14 @@ const ActivityToolDisclosure = memo(function ActivityToolDisclosure({
   const details = entries.filter((entry) => hasToolCallDetail(entry.call))
   const expandable = details.length > 0
   const effectiveOpen = expandable && (open || findActive)
+  const mcp = mcpInvocation(calls[0])
   const Icon = toolRunIcon(calls.map(toolCallCategory))
   return (
     <div className="flex w-full flex-col items-start">
       <DisclosureTrigger
         label={(
           <span className="flex min-w-0 items-center gap-2">
-            <Icon className="size-3.5 shrink-0" aria-hidden />
+            {mcp ? <MCPPluginIcon mcp={mcp} /> : <Icon className="size-3.5 shrink-0" aria-hidden />}
             <span ref={labelRef} className="relative min-w-0">
               <span className="block truncate">{label}</span>
             </span>
@@ -131,8 +134,10 @@ export const ActivityBlock = memo(function ActivityBlock({
   let tools: ToolEntry[] = []
   const flushTools = (rowActive = false) => {
     if (!tools.length) return
-    rows.push(
-      <ActivityToolDisclosure
+    const first = tools[0]
+    rows.push(tools.length === 1
+      ? <ToolCallDetail key={first.key} call={first.call} active={rowActive} reveal={revealTools?.has(first.key)} />
+      : <ActivityToolDisclosure
         key={`tools-${tools[0].key}`}
         entries={tools}
         active={rowActive}
@@ -155,6 +160,7 @@ export const ActivityBlock = memo(function ActivityBlock({
     } else if (inlineShell && hasInlineShellCommand(entry.call)) {
       row = <ShellCommandBlock key={entry.key} call={entry.call} active={rowActive} reveal={revealTools?.has(entry.key)} />
     } else {
+      if (tools.length && mcpInvocation(tools[0].call)?.server_id !== mcpInvocation(entry.call)?.server_id) flushTools()
       tools.push(entry)
       continue
     }
