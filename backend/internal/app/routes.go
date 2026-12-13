@@ -156,6 +156,9 @@ func NewRoutes(deps routeDeps) server.Routes {
 	routes = append(routes, projectRoutes(deps.Projects, deps.Instructions, deps.Cloud, deps.MachineBridge)...)
 	if deps.Cloud != nil {
 		handler := cloudapi.NewMCPHandler(deps.Cloud, deps.Store)
+		if deps.MCP != nil {
+			handler.PresentApp = deps.MCP.PresentApp
+		}
 		routes = append(routes, server.Route{Pattern: "POST " + serverconfig.CloudMCPPath, Handler: handler})
 	}
 	return append(routes, server.Route{Pattern: "/v1/preview/", Handler: deps.Preview})

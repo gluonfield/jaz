@@ -11,6 +11,7 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/mcpconfig"
 	"github.com/gluonfield/jaz/backend/internal/mcpdeferred"
 	"github.com/gluonfield/jaz/backend/internal/tools"
+	"github.com/gluonfield/jaz/protocol"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -101,6 +102,13 @@ func (m *Manager) proxyRefreshNeeded() bool {
 	return false
 }
 
+func (m *Manager) LookupMCPTool(name string) (protocol.MCPInvocation, bool) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	tool, ok := m.proxyCatalog[name]
+	return tool.invocation, ok
+}
+
 func (m *Manager) Revision() uint64 {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
@@ -118,13 +126,14 @@ func (m *Manager) updateProxyLocked() {
 			name := tools.DefinitionName(tool.definition)
 			next[name] = tool
 			previous, exists := m.proxyCatalog[name]
-			if exists && previous.connection == tool.connection && reflect.DeepEqual(previous.spec, tool.spec) {
+			if exists && previous.connection == tool.connection && previous.invocation == tool.invocation && reflect.DeepEqual(previous.spec, tool.spec) {
 				continue
 			}
 			changed = true
 			spec := tool.spec
 			spec.Name = name
-			m.proxy.AddTool(&spec, m.proxyCall(tool))
+			_, hasView := session.apps.resources[tool.spec.Name]
+			m.proxy.AddTool(&spec, m.proxyCall(tool, hasView))
 		}
 	}
 	for name := range m.proxyCatalog {

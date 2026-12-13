@@ -97,15 +97,15 @@ type Manager struct {
 	// session id is the jaz session linked to the calling agent's ACP session.
 	PublishWidget func(WidgetPublishRequest) (WidgetPublishResult, error)
 
-	mcpRevisionSource MCPRevisionSource
-	mu                sync.RWMutex
-	budgetMu          sync.Mutex
-	jobsByID          map[string]*jobState
-	jobsBySlug        map[string]*jobState
-	jobsByACP         map[string]*jobState
-	processes         map[string]*agentProcess
-	turnReaders       map[string]int
-	pendingDiscard    map[string]*jobState
+	mcpCatalog     MCPCatalog
+	mu             sync.RWMutex
+	budgetMu       sync.Mutex
+	jobsByID       map[string]*jobState
+	jobsBySlug     map[string]*jobState
+	jobsByACP      map[string]*jobState
+	processes      map[string]*agentProcess
+	turnReaders    map[string]int
+	pendingDiscard map[string]*jobState
 
 	pendingPermission map[string]*pendingPermission
 	permissionMu      sync.Mutex

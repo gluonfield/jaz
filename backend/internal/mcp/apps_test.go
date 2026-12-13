@@ -19,6 +19,8 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/mcpsession"
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/tools"
+	"github.com/gluonfield/jaz/protocol"
+	"github.com/gluonfield/jaz/protocol/mcpapp"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -41,9 +43,18 @@ func TestManagerServesMCPAppEntrypoints(t *testing.T) {
 			return &mcpsdk.ReadResourceResult{Contents: []*mcpsdk.ResourceContents{{URI: req.Params.URI, MIMEType: AppMIMEType, Text: "<!DOCTYPE html><div id=" + req.Params.URI + "></div>", Meta: meta}}}, nil
 		})
 	}
+	remote.AddResource(&mcpsdk.Resource{URI: "ui://tasks/classic", Name: "Classic"}, func(_ context.Context, req *mcpsdk.ReadResourceRequest) (*mcpsdk.ReadResourceResult, error) {
+		return &mcpsdk.ReadResourceResult{Contents: []*mcpsdk.ResourceContents{{
+			URI: req.Params.URI, MIMEType: "text/html; charset=utf-8", Text: "<div>Classic</div>",
+			Meta: mcpsdk.Meta{"openai/widgetCSP": map[string]any{"resource_domains": []string{"https://cdn.tasks.example"}}},
+		}}}, nil
+	})
 	answer := func(ctx context.Context, req *mcpsdk.CallToolRequest, input appQueryInput) (*mcpsdk.CallToolResult, any, error) {
 		if _, ok := req.Session.InitializeParams().Capabilities.Extensions["io.modelcontextprotocol/ui"]; !ok {
 			return nil, nil, errors.New("Jaz did not declare MCP Apps support")
+		}
+		if req.Params.Name == "preview" && req.Params.Meta["view"] != "detail" {
+			return nil, nil, errors.New("app call lost metadata")
 		}
 		return &mcpsdk.CallToolResult{Content: []mcpsdk.Content{&mcpsdk.TextContent{Text: req.Params.Name + ":" + input.Query}}}, nil, nil
 	}
@@ -62,6 +73,8 @@ func TestManagerServesMCPAppEntrypoints(t *testing.T) {
 	mcpsdk.AddTool(remote, &mcpsdk.Tool{Name: "search", Meta: mcpsdk.Meta{"ui": map[string]any{"resourceUri": "ui://tasks/app"}}}, answer)
 	mcpsdk.AddTool(remote, &mcpsdk.Tool{Name: "graphql", Meta: mcpsdk.Meta{"ui": map[string]any{"visibility": []string{"app"}}}}, answer)
 	mcpsdk.AddTool(remote, &mcpsdk.Tool{Name: "admin", Meta: mcpsdk.Meta{"ui": map[string]any{"visibility": []string{"model"}}}}, answer)
+	mcpsdk.AddTool(remote, &mcpsdk.Tool{Name: "classic", Meta: mcpsdk.Meta{"openai/outputTemplate": "ui://tasks/classic", "openai/widgetAccessible": false}}, answer)
+	mcpsdk.AddTool(remote, &mcpsdk.Tool{Name: "preview", Meta: mcpsdk.Meta{"openai/visibility": "private"}}, answer)
 	httpServer := httptest.NewServer(mcpsdk.NewStreamableHTTPHandler(func(*http.Request) *mcpsdk.Server {
 		return remote
 	}, &mcpsdk.StreamableHTTPOptions{JSONResponse: true}))
@@ -88,7 +101,7 @@ func TestManagerServesMCPAppEntrypoints(t *testing.T) {
 	for _, def := range registry.Definitions() {
 		agentTools = append(agentTools, tools.DefinitionName(def))
 	}
-	if got := strings.Join(agentTools, ","); strings.Contains(got, "graphql") || !strings.Contains(got, "search") || !strings.Contains(got, "admin") {
+	if got := strings.Join(agentTools, ","); strings.Contains(got, "graphql") || strings.Contains(got, "preview") || !strings.Contains(got, "search") || !strings.Contains(got, "admin") {
 		t.Fatalf("agent tools = %s, want search and admin without the app-only graphql", got)
 	}
 
@@ -102,20 +115,27 @@ func TestManagerServesMCPAppEntrypoints(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(points, want) {
 		t.Fatalf("entrypoints = %#v, %v\nwant %#v", points, err, want)
 	}
-	policy := func(resources, connect string) string {
-		return `<!DOCTYPE html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'` + resources + `; style-src 'unsafe-inline'` + resources +
-			`; img-src data: blob:` + resources + `; media-src data: blob:` + resources + `; font-src data:` + resources +
-			`; connect-src ` + connect + `; frame-src 'none'; base-uri 'none'; form-action 'none'">`
-	}
-	reaches := policy(" https://*.cdn.example:*", "https://api.tasks.example")
-	for tool, doc := range map[string]string{
-		"library": reaches + "<div id=ui://tasks/app></div>",
-		"tray":    policy("", "'none'") + "<div id=ui://tasks/tray></div>",
-		"search":  reaches + "<div id=ui://tasks/app></div>",
+	for tool, want := range map[string][]string{
+		"library": {"<div id=ui://tasks/app></div>", "connect-src https://api.tasks.example", "https://*.cdn.example:*"},
+		"tray":    {"<div id=ui://tasks/tray></div>", "connect-src 'none'"},
+		"search":  {"<div id=ui://tasks/app></div>", "connect-src https://api.tasks.example"},
+		"classic": {"<div>Classic</div>", "<script data-skybridge>", "https://cdn.tasks.example", "connect-src 'none'"},
 	} {
-		if html, err := manager.ReadApp(context.Background(), "srv1", tool); err != nil || html != doc {
-			t.Fatalf("ReadApp(%s) = %q, %v\nwant %q", tool, html, err, doc)
+		html, err := manager.ReadApp(t.Context(), "srv1", tool)
+		if err != nil || strings.Contains(html, "evil.example") || !strings.Contains(html, "Content-Security-Policy") {
+			t.Fatalf("invalid document for %s: %v", tool, err)
 		}
+		for _, required := range want {
+			if !strings.Contains(html, required) {
+				t.Errorf("ReadApp(%s) missing %q", tool, required)
+			}
+		}
+	}
+	if _, err := manager.CallAppTool(t.Context(), "srv1", "classic", nil, nil); !errors.Is(err, ErrAppToolDenied) {
+		t.Fatalf("app calling disabled Skybridge tool: %v", err)
+	}
+	if result, err := manager.CallAppTool(t.Context(), "srv1", "preview", json.RawMessage(`{"query":"q"}`), mcpsdk.Meta{"view": "detail"}); err != nil || result.IsError {
+		t.Fatalf("app calling private tool: %+v %v", result, err)
 	}
 	if _, err := manager.ReadApp(context.Background(), "srv1", "admin"); err != ErrAppNotFound {
 		t.Fatalf("ReadApp(admin) err = %v", err)
@@ -171,7 +191,11 @@ func (r *recordedEvents) Publish(event sessionevents.Event) {
 func TestProxyShowsMCPAppsInCallersThread(t *testing.T) {
 	remote := mcpsdk.NewServer(&mcpsdk.Implementation{Name: "tasks", Version: "1.0.0"}, nil)
 	create := func(_ context.Context, req *mcpsdk.CallToolRequest, input appQueryInput) (*mcpsdk.CallToolResult, map[string]string, error) {
-		return &mcpsdk.CallToolResult{Meta: mcpsdk.Meta{"color": "#f2c94c"}, IsError: input.Query == "fail"}, map[string]string{"identifier": "AUG-" + input.Query}, nil
+		return &mcpsdk.CallToolResult{
+			Meta:    mcpsdk.Meta{"color": "#f2c94c"},
+			Content: []mcpsdk.Content{&mcpsdk.TextContent{Text: "issue", Meta: mcpsdk.Meta{"private": "preview"}}},
+			IsError: input.Query == "fail",
+		}, map[string]string{"identifier": "AUG-" + input.Query}, nil
 	}
 	mcpsdk.AddTool(remote, &mcpsdk.Tool{Name: "show_issue", Title: "Issue", Meta: mcpsdk.Meta{"ui": map[string]any{"resourceUri": "ui://tasks/issue"}}, Annotations: &mcpsdk.ToolAnnotations{ReadOnlyHint: true}}, create)
 	mcpsdk.AddTool(remote, &mcpsdk.Tool{Name: "list_issues"}, create)
@@ -180,11 +204,20 @@ func TestProxyShowsMCPAppsInCallersThread(t *testing.T) {
 	}, &mcpsdk.StreamableHTTPOptions{JSONResponse: true}))
 	defer httpServer.Close()
 	events := &recordedEvents{}
+	registry := tools.NewRegistry()
 	manager := NewManager(&testStore{servers: []mcpconfig.Server{{
 		ID: "srv1", Name: "Tasks", Transport: mcpconfig.TransportStreamableHTTP, URL: httpServer.URL, Enabled: true,
-	}}}, nil, tools.NewRegistry(), log.New(io.Discard), WithSessionEvents(events, events))
+	}}}, nil, registry, log.New(io.Discard), WithSessionEvents(events, events))
 	defer manager.Close()
 	manager.Refresh(context.Background())
+	tool, ok := registry.Get("mcp_Tasks_show_issue")
+	if !ok {
+		t.Fatal("missing native tool")
+	}
+	native, err := tool.Execute(t.Context(), map[string]any{"query": "11"})
+	if err != nil || !strings.Contains(native.Content, "AUG-11") || strings.Contains(native.Content, "private") {
+		t.Fatalf("native tool exposed private data or lost its output: %v %v", native, err)
+	}
 	proxy := httptest.NewServer(manager.Handler())
 	defer proxy.Close()
 
@@ -199,21 +232,26 @@ func TestProxyShowsMCPAppsInCallersThread(t *testing.T) {
 		t.Cleanup(func() { _ = session.Close() })
 		return session
 	}
-	// call returns what Jaz told the agent about showing the result, after
-	// the server's own content.
 	call := func(session *mcpsdk.ClientSession, tool, query string) string {
 		t.Helper()
-		result, err := session.CallTool(context.Background(), &mcpsdk.CallToolParams{Name: "mcp_Tasks_" + tool, Arguments: map[string]any{"query": query}})
+		result, err := session.CallTool(t.Context(), &mcpsdk.CallToolParams{Name: "mcp_Tasks_" + tool, Arguments: map[string]any{"query": query}})
 		if err != nil {
-			t.Fatal(err)
-		}
-		if result.IsError != (query == "fail") || result.Meta["color"] != "#f2c94c" || fmt.Sprint(result.StructuredContent) != "map[identifier:AUG-"+query+"]" {
-			t.Fatalf("proxy changed %s result: %+v", tool, result)
-		}
-		if len(result.Content) == 1 {
+			t.Error(err)
 			return ""
 		}
-		return result.Content[1].(*mcpsdk.TextContent).Text
+		if result.IsError != (query == "fail") || len(result.Content) != 1 || fmt.Sprint(result.StructuredContent) != "map[identifier:AUG-"+query+"]" {
+			t.Errorf("proxy changed %s result: %+v", tool, result)
+			return ""
+		}
+		if result.Meta["color"] != nil || len(result.Content[0].(*mcpsdk.TextContent).Meta) != 0 {
+			t.Errorf("private widget metadata crossed the provider boundary: %v", result.Meta)
+		}
+		meta, _ := result.Meta[protocol.MCPInvocationMetaKey].(map[string]any)
+		id, _ := meta["invocation_id"].(string)
+		if id == "" || meta["tool"] != tool || meta["server_id"] != "srv1" {
+			t.Errorf("missing tool identity: %v", meta)
+		}
+		return id
 	}
 	agent := connect(mcpconfig.Header{Name: mcpsession.HeaderName, Value: "thread-1"})
 	catalog, err := agent.ListTools(context.Background(), nil)
@@ -221,44 +259,54 @@ func TestProxyShowsMCPAppsInCallersThread(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, spec := range catalog.Tools {
-		if spec.Name == "mcp_Tasks_show_issue" && (readMeta[toolMeta](spec.Meta).UI.ResourceURI != "ui://tasks/issue" || spec.Title != "Issue" || spec.Annotations == nil || !spec.Annotations.ReadOnlyHint || spec.OutputSchema == nil) {
+		if spec.Name == "mcp_Tasks_show_issue" && (mcpapp.ResourceURI(spec.Meta) != "ui://tasks/issue" || spec.Title != "Issue" || spec.Annotations == nil || !spec.Annotations.ReadOnlyHint || spec.OutputSchema == nil) {
 			t.Fatalf("proxy lost presentation metadata: %+v", spec)
 		}
 	}
-	if told := call(agent, "show_issue", "12"); !strings.Contains(told, "Jaz has presented") {
-		t.Fatalf("agent did not receive presentation feedback: %q", told)
+	var ids [2]string
+	var calls sync.WaitGroup
+	for i := range ids {
+		calls.Go(func() {
+			ids[i] = call(agent, "show_issue", "12")
+		})
 	}
-	if told := call(agent, "list_issues", "13") + call(agent, "show_issue", "fail"); told != "" {
-		t.Fatalf("a tool without a view, or a failed call, claimed a display: %q", told)
+	calls.Wait()
+	if ids[0] == ids[1] {
+		t.Fatal("concurrent identical calls shared an invocation ID")
 	}
-	if told := call(connect(), "show_issue", "14"); !strings.Contains(told, "has not displayed") {
-		t.Fatalf("a call outside a thread claimed a display: %q", told)
-	}
+	call(agent, "list_issues", "13")
+	call(agent, "show_issue", "fail")
+	call(connect(), "show_issue", "14")
 	manager.AppVisible = func(string) bool { return false }
-	if told := call(agent, "show_issue", "16"); !strings.Contains(told, "has not displayed") {
-		t.Fatalf("private turn claimed public delivery: %q", told)
-	}
+	call(agent, "show_issue", "16")
 	manager.AppVisible = nil
 	events.err = errors.New("disk full")
-	if told := call(agent, "show_issue", "17"); !strings.Contains(told, "could not save") {
-		t.Fatalf("display failure lost the successful tool result: %q", told)
-	}
+	call(agent, "show_issue", "17")
 
 	events.mu.Lock()
 	defer events.mu.Unlock()
-	if len(events.appended) != 1 {
-		t.Fatalf("only displayed calls append app events: appended %d", len(events.appended))
+	if len(events.appended) != len(ids) || len(events.published) != len(ids)+1 || events.published[0].Type != sessionevents.TypeMCPCatalog {
+		t.Fatalf("app events = %+v, published = %+v", events.appended, events.published)
 	}
-	event := events.appended[0]
-	if len(events.published) != 2 || events.published[0].Type != sessionevents.TypeMCPCatalog || events.published[0].SessionID != "" || !reflect.DeepEqual(events.published[1], event) {
-		t.Fatalf("catalog invalidation must precede the stored app event: published %#v", events.published)
-	}
-	var result mcpsdk.CallToolResult
-	if err := json.Unmarshal(event.MCPApp.Result, &result); err != nil {
-		t.Fatal(err)
-	}
-	if event.SessionID != "thread-1" || event.Type != sessionevents.TypeMCPApp || event.MCPApp.ServerID != "srv1" || event.MCPApp.Tool != "show_issue" || !event.MCPApp.Presented ||
-		string(event.MCPApp.Arguments) != `{"query":"12"}` || result.Meta["color"] != "#f2c94c" || fmt.Sprint(result.StructuredContent) != "map[identifier:AUG-12]" || len(result.Content) != 1 {
-		t.Fatalf("event = %+v, result = %+v", event, result)
+	expected := map[string]bool{ids[0]: true, ids[1]: true}
+	for _, event := range events.published[1:] {
+		if event.Seq < 1 || event.Seq > int64(len(events.appended)) || !reflect.DeepEqual(events.appended[event.Seq-1], event) {
+			t.Fatalf("published event differs from its stored snapshot: %+v", event)
+		}
+		app := event.MCPApp
+		if event.SessionID != "thread-1" || event.Type != sessionevents.TypeMCPApp || app.ServerID != "srv1" || app.Tool != "show_issue" || !app.Presented || string(app.Arguments) != `{"query":"12"}` {
+			t.Fatalf("event = %+v", event)
+		}
+		if app.MCP == nil || !expected[app.MCP.InvocationID] || app.MCP.Title != "Issue" || app.MCP.PluginName != "Tasks" {
+			t.Fatalf("app and result identities diverged: %+v", app.MCP)
+		}
+		delete(expected, app.MCP.InvocationID)
+		var result mcpsdk.CallToolResult
+		if err := json.Unmarshal(app.Result, &result); err != nil {
+			t.Fatal(err)
+		}
+		if len(result.Content) != 1 || result.Content[0].(*mcpsdk.TextContent).Meta["private"] != "preview" || len(result.Meta) != 1 || result.Meta["color"] != "#f2c94c" || fmt.Sprint(result.StructuredContent) != "map[identifier:AUG-12]" {
+			t.Fatalf("widget lost its unmodified result: %+v", result)
+		}
 	}
 }

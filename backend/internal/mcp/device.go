@@ -15,7 +15,7 @@ func (m *Manager) CallDeviceTool(ctx context.Context, serverID, name string, arg
 		return nil, err
 	}
 	session := m.session(serverID)
-	if session == nil || !slices.ContainsFunc(session.tools, func(tool remoteTool) bool { return tool.remoteName == name }) {
+	if session == nil || !slices.ContainsFunc(session.tools, func(tool remoteTool) bool { return tool.spec.Name == name }) {
 		return nil, fmt.Errorf("MCP tool %q is unavailable on server %q", name, serverID)
 	}
 	return session.callTool(ctx, &mcpsdk.CallToolParams{Name: name, Arguments: args})

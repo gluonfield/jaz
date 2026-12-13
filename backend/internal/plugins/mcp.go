@@ -213,8 +213,7 @@ func (s *Store) ListMCPServers() ([]mcpconfig.Server, error) {
 	}
 	if s.oauthClients != nil {
 		for i := range servers {
-			pluginID, _, _ := strings.Cut(servers[i].Name, ":")
-			if client := s.oauthClients(pluginID); client.ClientID != "" || client.ClientSecretEnvVar != "" {
+			if client := s.oauthClients(servers[i].PluginID); client.ClientID != "" || client.ClientSecretEnvVar != "" {
 				servers[i].OAuth = client
 			}
 		}
@@ -257,7 +256,14 @@ func (s *Store) ListMCPServersWithConfig(enabled func(string) bool, configFor fu
 		}) {
 			continue
 		}
+		if len(loaded) == 0 {
+			continue
+		}
+		icon, _ := readIcon(root, definition.IconPath)
 		for i := range loaded {
+			loaded[i].PluginID = definition.Name
+			loaded[i].PluginName = definition.DisplayName
+			loaded[i].PluginIcon = icon
 			loaded[i].WorkspaceID = ws
 		}
 		servers = append(servers, loaded...)

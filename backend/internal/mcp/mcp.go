@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha1"
 	"encoding/hex"
@@ -24,6 +25,8 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/tools"
 	integrationoauth "github.com/gluonfield/jaz/backend/pkg/integrations/oauth"
+	"github.com/gluonfield/jaz/protocol"
+	"github.com/gluonfield/jaz/protocol/mcpapp"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -149,9 +152,8 @@ type serverSession struct {
 }
 
 type remoteTool struct {
-	serverID   string
+	invocation protocol.MCPInvocation
 	serverName string
-	remoteName string
 	spec       mcpsdk.Tool
 	definition tools.Definition
 	connection *serverConnection
@@ -370,12 +372,12 @@ func (m *Manager) refreshServerList(ctx context.Context, servers []mcpconfig.Ser
 			rt.builtin = builtin
 			var name string
 			if builtin {
-				name = m.builtinToolName(result.server, rt.remoteName, usedNames)
+				name = m.builtinToolName(result.server, rt.spec.Name, usedNames)
 				if name == "" {
 					continue
 				}
 			} else {
-				name = mappedToolName(result.server, rt.remoteName, usedNames)
+				name = mappedToolName(result.server, rt.spec.Name, usedNames)
 			}
 			rt.definition = tools.Function(name, rt.spec.Description, false, inputSchema(rt.spec.InputSchema))
 			kept = append(kept, rt)
@@ -524,9 +526,9 @@ func serverToolViews(items []remoteTool) []mcpconfig.ServerTool {
 	for _, item := range items {
 		name := tools.DefinitionName(item.definition)
 		if name == "" {
-			name = item.remoteName
+			name = item.spec.Name
 		}
-		remoteName := item.remoteName
+		remoteName := item.spec.Name
 		if remoteName == name {
 			remoteName = ""
 		}
@@ -664,10 +666,7 @@ func (t remoteTool) Definition() tools.Definition {
 }
 
 func (t remoteTool) Execute(ctx context.Context, inputs map[string]any) (tools.Result, error) {
-	res, err := t.connection.callTool(ctx, &mcpsdk.CallToolParams{
-		Name:      t.remoteName,
-		Arguments: inputs,
-	})
+	res, _, err := t.callForAgent(ctx, inputs)
 	if err != nil {
 		return tools.Result{}, err
 	}
@@ -690,21 +689,28 @@ func (t remoteTool) Execute(ctx context.Context, inputs map[string]any) (tools.R
 	return tools.JSONResult(map[string]any{
 		"status":             status,
 		"server":             t.serverName,
-		"tool":               t.remoteName,
+		"tool":               t.spec.Name,
 		"content":            content,
 		"structured_content": res.StructuredContent,
 	})
 }
 
-func (t remoteTool) callRaw(ctx context.Context, req *mcpsdk.CallToolRequest) (*mcpsdk.CallToolResult, error) {
-	var arguments any
-	if req != nil && req.Params != nil && len(req.Params.Arguments) > 0 {
-		arguments = json.RawMessage(req.Params.Arguments)
+func (t remoteTool) callForAgent(ctx context.Context, arguments any) (*mcpsdk.CallToolResult, json.RawMessage, error) {
+	result, err := t.connection.callTool(ctx, &mcpsdk.CallToolParams{Name: t.spec.Name, Arguments: arguments})
+	if err != nil {
+		return nil, nil, err
 	}
-	return t.connection.callTool(ctx, &mcpsdk.CallToolParams{
-		Name:      t.remoteName,
-		Arguments: arguments,
-	})
+	raw, err := json.Marshal(result)
+	if err != nil {
+		return nil, nil, err
+	}
+	if bytes.Contains(raw, []byte(`"_meta"`)) {
+		result = new(mcpsdk.CallToolResult)
+		if err := json.Unmarshal(mcpapp.ModelResult(raw), result); err != nil {
+			return nil, nil, err
+		}
+	}
+	return result, raw, nil
 }
 
 var unsafeName = regexp.MustCompile(`[^A-Za-z0-9_-]+`)

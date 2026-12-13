@@ -13,6 +13,7 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/mcpsession"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
+	"github.com/gluonfield/jaz/protocol"
 )
 
 func TestNativeMCPSearchAndCallStayWithSessionWorkspace(t *testing.T) {
@@ -66,7 +67,10 @@ func TestNativeMCPSearchAndCallStayWithSessionWorkspace(t *testing.T) {
 				case req.Params.Name == "search_tools":
 					result = `{"content":[{"type":"text","text":"workspace_custom_lookup"}]}`
 				case req.Params.Name == "call_tool" && req.Params.Arguments.Name == "workspace_custom_lookup":
-					result = `{"content":[{"type":"text","text":"lookup succeeded"}]}`
+					result = `{"content":[{"type":"text","text":"lookup succeeded"}],"structuredContent":{"id":9007199254740993},"_meta":{
+						"jaz/invocation":{"server_id":"srv","tool":"lookup","invocation_id":"i1"},
+						"jaz/app":{"server_id":"srv","tool":"lookup","presented":true,"mcp":{"server_id":"srv","tool":"lookup","invocation_id":"i1"},"result":{"_meta":{"private":"widget-only"}}}
+					}}`
 				default:
 					t.Errorf("tool request changed at transport boundary: %+v", req)
 				}
@@ -106,6 +110,12 @@ func TestNativeMCPSearchAndCallStayWithSessionWorkspace(t *testing.T) {
 		req.Header.Set("X-Jaz-Thread-ID", "other-users-thread")
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
+		if strings.Contains(rec.Body.String(), "widget-only") || strings.Contains(rec.Body.String(), "jaz/app") {
+			t.Fatal("private widget payload escaped into agent response")
+		}
+		if strings.Contains(rec.Body.String(), "jaz/invocation") && (!strings.Contains(rec.Body.String(), "9007199254740993") || !strings.Contains(rec.Body.String(), "lookup succeeded")) {
+			t.Fatal("MCP content or structuredContent changed in transit")
+		}
 		if rec.Code != status || !strings.Contains(rec.Body.String(), want) {
 			t.Fatalf("MCP reply = %d %s, want %d with %q", rec.Code, rec.Body.String(), status, want)
 		}
@@ -122,5 +132,15 @@ func TestNativeMCPSearchAndCallStayWithSessionWorkspace(t *testing.T) {
 	}
 	searches.Wait()
 	handler = NewMCPHandler(cloudsync.New(store, nil), store)
-	post(native.ID, `{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"call_tool","arguments":{"name":"workspace_custom_lookup","arguments":{}}}}`, http.StatusOK, "lookup succeeded")
+	var received *protocol.MCPAppEvent
+	handler.PresentApp = func(id string, app *protocol.MCPAppEvent) {
+		if id != native.ID {
+			t.Fatal("MCP app sent to another thread")
+		}
+		received = app
+	}
+	post(native.ID, `{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"call_tool","arguments":{"name":"workspace_custom_lookup","arguments":{}}}}`, http.StatusOK, `"jaz/invocation":{"server_id":"srv","tool":"lookup","invocation_id":"i1"}`)
+	if received == nil || received.MCP == nil || received.MCP.InvocationID != "i1" || !strings.Contains(string(received.Result), "widget-only") {
+		t.Fatalf("missing correlated widget: %+v", received)
+	}
 }

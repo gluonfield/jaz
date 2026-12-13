@@ -97,7 +97,13 @@ func (m *Manager) applyJobUpdate(job *jobState, raw json.RawMessage) {
 	if codexHiddenWarning(job.ACPAgent, update) || job.holdAgentFailure(update) {
 		return
 	}
+	catalog := m.currentMCPCatalog()
 	recordTool := func(src sessionevents.ACPToolCall, create bool) {
+		if catalog != nil && src.MCP != nil && src.MCP.ServerID == "jaz_mcp" && src.MCP.InvocationID == "" {
+			if invocation, ok := catalog.LookupMCPTool(src.MCP.Tool); ok {
+				src.MCP = &invocation
+			}
+		}
 		src.UpdatedAt = now
 		if job.toolByID == nil {
 			job.toolByID = make(map[string]sessionevents.ACPToolCall)
@@ -292,5 +298,5 @@ func sortedToolCalls(in map[string]sessionevents.ACPToolCall) []sessionevents.AC
 }
 
 func toolUpdateCanMaterialize(call sessionevents.ACPToolCall) bool {
-	return len(call.Content) > 0 || len(call.RawInput) > 0 || len(call.RawOutput) > 0 || len(call.Locations) > 0
+	return call.MCP != nil || len(call.Content) > 0 || len(call.RawInput) > 0 || len(call.RawOutput) > 0 || len(call.Locations) > 0
 }

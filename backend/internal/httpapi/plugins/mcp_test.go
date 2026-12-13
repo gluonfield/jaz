@@ -177,7 +177,8 @@ func TestPluginInstallRefreshesProxyToolsAndMCPApps(t *testing.T) {
 			env = `{"JAZ_PLUGIN_MCP_PROCESS":"1","GATE_FILE":"${PLUGIN_DATA}/allow","VALUE":"` + value + `"}`
 		}
 		for name, body := range map[string]string{
-			"plugin.json": `{"name":"fixture"}`,
+			"plugin.json": `{"name":"fixture","displayName":"Inspector","logo":"./icon.svg"}`,
+			"icon.svg":    `<svg xmlns="http://www.w3.org/2000/svg"><path fill="#d42"/></svg>`,
 			"mcp.json":    `{"mcpServers":{"local":{"type":"stdio","command":"plugin-fixture","cwd":"${PLUGIN_DATA}","args":["-test.run=^TestPluginMCPProcess$"],"env":` + env + `}}}`,
 		} {
 			if err := os.WriteFile(filepath.Join(repo, name), []byte(body), 0600); err != nil {
@@ -222,6 +223,10 @@ func TestPluginInstallRefreshesProxyToolsAndMCPApps(t *testing.T) {
 			if strings.HasSuffix(tool.Name, "inspect") {
 				name = tool.Name
 			}
+		}
+		identity, ok := manager.LookupMCPTool(name)
+		if !ok || identity.PluginID != "fixture" || identity.PluginName != "Inspector" || identity.Tool != "inspect" || !strings.HasPrefix(identity.Icon, "data:image/svg+xml;base64,") {
+			t.Fatalf("installed tool identity = %+v", identity)
 		}
 		result, err := session.CallTool(t.Context(), &mcpsdk.CallToolParams{Name: name})
 		if err != nil || result.IsError {

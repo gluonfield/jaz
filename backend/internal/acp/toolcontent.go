@@ -34,6 +34,9 @@ func mergeToolCall(dst *sessionevents.ACPToolCall, src sessionevents.ACPToolCall
 	if src.ID != "" {
 		dst.ID = src.ID
 	}
+	if src.MCP != nil && (dst.MCP == nil || src.MCP.InvocationID != "") {
+		dst.MCP = src.MCP
+	}
 	if src.Title != "" {
 		dst.Title = src.Title
 	}
@@ -71,11 +74,13 @@ func mergeToolCall(dst *sessionevents.ACPToolCall, src sessionevents.ACPToolCall
 // toolUpdateSnapshot decodes one ACP tool-call update into a partial snapshot.
 // A ToolCall converts to a ToolCallUpdate, so every path shares one merge.
 func toolUpdateSnapshot(update acpschema.ToolCallUpdate) sessionevents.ACPToolCall {
+	name := toolUpdateName(update)
 	src := sessionevents.ACPToolCall{
+		MCP:       mcpInvocation(update, name),
 		ID:        string(update.ToolCallID),
 		Title:     update.Title,
 		Kind:      derefString(update.Kind),
-		ToolName:  toolUpdateName(update),
+		ToolName:  name,
 		Content:   normalizeToolContent(update.Content),
 		Locations: normalizeToolLocations(update.Locations),
 		RawInput:  boundedRawInput(update.RawInput),
@@ -124,6 +129,12 @@ func boundedRawOutput(raw json.RawMessage) json.RawMessage {
 	var value any
 	if err := json.Unmarshal(raw, &value); err != nil {
 		return nil
+	}
+	if object, ok := value.(map[string]any); ok {
+		removeMCPInvocation(object)
+		if result, ok := object["result"].(map[string]any); ok {
+			removeMCPInvocation(result)
+		}
 	}
 	data, err := json.Marshal(redactToolValue(value))
 	if err != nil || len(data) == 0 || len(data) > maxToolRawOutputBytes {
