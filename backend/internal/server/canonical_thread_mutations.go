@@ -130,21 +130,10 @@ func (s *Server) steerCanonicalThread(w http.ResponseWriter, r *http.Request, se
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	if req.Mode == "queue" && rejectBotQueue(w, session) {
-		return
-	}
-	explicitReqID := req.ClientRequestID
-	voiceKey := storage.VoiceDelegationKey(req.Contexts)
-	reqID := cmp.Or(explicitReqID, voiceKey)
 	if req.Mode == "queue" || !s.sessionRuntimeRunning(session) {
-		if replayed, err := s.replayLocalVoiceReceipt(w, session, true, explicitReqID, reqID, voiceKey, req.Contexts); err != nil {
-			writeError(w, http.StatusInternalServerError, err)
-			return
-		} else if replayed {
-			return
+		if turn, ok := voiceSubmission(w, s.Store, session, req); ok {
+			s.admitCanonicalPrompt(w, r, session, turn)
 		}
-		req.ClientRequestID = reqID
-		s.admitCanonicalPrompt(w, r, session, req.SubmitTurn)
 		return
 	}
 	if s.ACP == nil {
@@ -157,17 +146,14 @@ func (s *Server) steerCanonicalThread(w http.ResponseWriter, r *http.Request, se
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
-	if replayed, err := s.replayLocalVoiceReceipt(w, current, false, explicitReqID, reqID, voiceKey, req.Contexts); err != nil {
-		writeError(w, http.StatusInternalServerError, err)
-		return
-	} else if replayed {
+	if s.replayLocalVoiceReceipt(w, current, req) {
 		return
 	}
 	input := acp.SteerRequest{
 		Session:         current.ID,
 		Message:         req.Text,
 		Contexts:        req.Contexts,
-		ClientRequestID: explicitReqID,
+		ClientRequestID: req.ClientRequestID,
 		PlanRequested:   req.PlanRequested,
 		FromUser:        true,
 	}
@@ -190,20 +176,13 @@ func (s *Server) voiceAgentInput(w http.ResponseWriter, r *http.Request, session
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	if req.Mode == "queue" && rejectBotQueue(w, session) {
-		return
-	}
-	voiceKey := storage.VoiceDelegationKey(req.Contexts)
-	reqID := cmp.Or(req.ClientRequestID, voiceKey)
-	if replayed, err := s.replayLocalVoiceReceipt(w, session, req.Mode == "queue", req.ClientRequestID, reqID, voiceKey, req.Contexts); err != nil {
-		writeError(w, http.StatusInternalServerError, err)
-		return
-	} else if replayed {
-		return
-	}
 	if req.Mode == "queue" {
-		req.ClientRequestID = reqID
-		s.admitCanonicalPrompt(w, r, session, req.SubmitTurn)
+		if turn, ok := voiceSubmission(w, s.Store, session, req); ok {
+			s.admitCanonicalPrompt(w, r, session, turn)
+		}
+		return
+	}
+	if s.replayLocalVoiceReceipt(w, session, req) {
 		return
 	}
 	if err := agentsessions.DispatchInput(r.Context(), s.ACP, session.ID, req); err != nil {
@@ -213,71 +192,57 @@ func (s *Server) voiceAgentInput(w http.ResponseWriter, r *http.Request, session
 	writeJSON(w, http.StatusOK, struct{}{})
 }
 
-func findQueuedByVoiceKey(messages []storage.QueuedMessage, voiceKey string) (storage.QueuedMessage, bool) {
-	if voiceKey == "" {
-		return storage.QueuedMessage{}, false
+func voiceSubmission(w http.ResponseWriter, store storage.Store, session storage.Session, req protocol.SteerTurn) (protocol.SubmitTurn, bool) {
+	if req.Mode == "queue" && rejectBotQueue(w, session) {
+		return protocol.SubmitTurn{}, false
 	}
-	for _, item := range messages {
-		if storage.VoiceDelegationKey(item.Contexts) == voiceKey {
-			return item, true
-		}
+	if replayInputMessage(w, store, session.ID, req) {
+		return protocol.SubmitTurn{}, false
 	}
-	return storage.QueuedMessage{}, false
+	req.ClientRequestID = cmp.Or(req.ClientRequestID, storage.VoiceDelegationKey(req.Contexts))
+	return req.SubmitTurn, true
 }
 
-func (s *Server) replayLocalVoiceReceipt(
-	w http.ResponseWriter,
-	session storage.Session,
-	skipQueueReceipts bool,
-	explicitReqID, reqID, voiceKey string,
-	contexts []storage.MessageContext,
-) (bool, error) {
-	receipts := storage.InputMessageReceipts(explicitReqID, contexts)
-	if hasMsg, err := storage.HasInputMessageReceipt(s.Store, session.ID, receipts); err != nil || hasMsg {
-		if err != nil {
-			return false, err
-		}
-		writeJSON(w, http.StatusOK, map[string]any{"replayed": true})
-		return true, nil
+func replayInputMessage(w http.ResponseWriter, store storage.Store, id string, req protocol.SteerTurn) bool {
+	receipts := storage.InputMessageReceipts(req.ClientRequestID, req.Contexts)
+	found, err := storage.HasInputMessageReceipt(store, id, receipts)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return true
 	}
-	if !skipQueueReceipts {
-		if item, ok := findQueuedByVoiceKey(session.QueuedMessages, voiceKey); ok {
-			writeJSON(w, http.StatusOK, map[string]any{
-				"turn":     queueTurn(session, item, "queued"),
-				"replayed": true,
-				"queued":   true,
-			})
-			return true, nil
-		}
+	if found {
+		writeJSON(w, http.StatusOK, map[string]bool{"replayed": true})
 	}
-	if !skipQueueReceipts && reqID != "" {
-		if queueStore, ok := s.Store.(storage.ThreadTurnQueue); ok {
-			prior, found, err := queueStore.LoadTurnReceipt(session.ID, reqID)
-			if err != nil {
-				return false, err
-			}
-			if !found && voiceKey != "" && voiceKey != reqID {
-				prior, found, err = queueStore.LoadTurnReceipt(session.ID, voiceKey)
-				if err != nil {
-					return false, err
-				}
-			}
-			if found {
-				waiting := slices.ContainsFunc(session.QueuedMessages, func(item storage.QueuedMessage) bool {
-					return item.ID == prior.TurnID
-				})
-				state := "submitted"
-				if waiting {
-					state = "queued"
-				}
-				writeJSON(w, http.StatusOK, map[string]any{
-					"turn":     queueTurn(session, storage.QueuedMessage{ID: prior.TurnID, SentAt: prior.CreatedAt}, state),
-					"replayed": true,
-					"queued":   waiting,
-				})
-				return true, nil
-			}
-		}
+	return found
+}
+
+func (s *Server) replayLocalVoiceReceipt(w http.ResponseWriter, session storage.Session, req protocol.SteerTurn) bool {
+	if replayInputMessage(w, s.Store, session.ID, req) {
+		return true
 	}
-	return false, nil
+	voiceKey := storage.VoiceDelegationKey(req.Contexts)
+	if item, ok := storage.QueuedVoiceInput(session.QueuedMessages, voiceKey); ok {
+		writeJSON(w, http.StatusOK, protocol.TurnSubmission{Turn: queueTurn(session, item, "queued"), Replayed: true, Queued: true})
+		return true
+	}
+	store, ok := s.Store.(storage.ThreadTurnQueue)
+	if !ok {
+		return false
+	}
+	prior, found, err := storage.FindTurnReceipt(store, session.ID, req.ClientRequestID, voiceKey)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return true
+	}
+	if !found {
+		return false
+	}
+	waiting := slices.ContainsFunc(session.QueuedMessages, func(item storage.QueuedMessage) bool { return item.ID == prior.TurnID })
+	status := "submitted"
+	if waiting {
+		status = "queued"
+	}
+	message := storage.QueuedMessage{ID: prior.TurnID, ClientRequestID: prior.RequestID, SentAt: prior.CreatedAt}
+	writeJSON(w, http.StatusOK, protocol.TurnSubmission{Turn: queueTurn(session, message, status), Replayed: true, Queued: waiting})
+	return true
 }

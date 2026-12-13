@@ -35,6 +35,7 @@ type TurnReceipt struct {
 	Fingerprint string
 	TurnID      string
 	RequestID   string
+	VoiceKey    string
 	CreatedAt   time.Time
 }
 

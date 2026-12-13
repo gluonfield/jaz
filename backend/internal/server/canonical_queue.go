@@ -1,21 +1,18 @@
 package server
 
 import (
-	"cmp"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/gluonfield/jaz/backend/internal/acp"
-	sessionsapi "github.com/gluonfield/jaz/backend/internal/httpapi/sessions"
+	"github.com/gluonfield/jaz/backend/internal/httpapi/agentsessions"
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/threads"
 	"github.com/gluonfield/jaz/protocol"
 )
 
@@ -50,6 +47,14 @@ func (s *Server) writeCanonicalQueue(w http.ResponseWriter, session storage.Sess
 		pending = append(pending, toItem(*session.PendingSteer, "steered"))
 	}
 	writeJSON(w, status, protocol.QueueState(queue, pending, true, canSteer))
+}
+
+func rejectBotQueue(w http.ResponseWriter, session storage.Session) bool {
+	if session.SourceType != storage.SourceBot {
+		return false
+	}
+	writeError(w, http.StatusConflict, errors.New("bot chats do not support a message queue"))
+	return true
 }
 
 func (s *Server) mutateCanonicalQueue(w http.ResponseWriter, r *http.Request, session storage.Session) {
@@ -155,37 +160,23 @@ func (s *Server) admitCanonicalPrompt(w http.ResponseWriter, r *http.Request, se
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	store, ok := s.Store.(storage.ThreadTurnQueue)
-	if !ok {
-		writeError(w, http.StatusServiceUnavailable, errors.New("canonical turn storage is unavailable"))
-		return
-	}
 	message.ClientRequestID = strings.TrimSpace(req.ClientRequestID)
-	if session.SourceType == storage.SourceBot {
-		s.submitBotTurn(w, r, session, store, message, req.ThreadPrompt)
-		return
-	}
-	accepted, err := s.admitCanonicalTurn(store, session.ID, message, req.ThreadPrompt, req.Images)
-	if errors.Is(err, storage.ErrTurnRequestConflict) || errors.Is(err, storage.ErrQueueChanged) {
-		writeError(w, http.StatusConflict, err)
-		return
-	}
-	if err != nil {
-		writeQueueError(w, err)
+	turn, ok := s.admitCanonicalTurn(w, r, session, message, req.ThreadPrompt)
+	if !ok {
 		return
 	}
 
 	status := http.StatusAccepted
 	state := "queued"
-	queued := slices.ContainsFunc(accepted.session.QueuedMessages, func(message storage.QueuedMessage) bool {
-		return message.ID == accepted.message.ID
+	queued := slices.ContainsFunc(turn.Session.QueuedMessages, func(message storage.QueuedMessage) bool {
+		return message.ID == turn.Message.ID
 	})
-	if accepted.replayed {
+	if turn.Replayed {
 		status = http.StatusOK
-		if queued && s.canStartQueuedTurn(accepted.session) {
-			queued = s.drainQueueSoon(session.ID) != accepted.message.ID
+		if queued && s.canStartQueuedTurn(turn.Session) {
+			queued = s.drainQueueSoon(session.ID) != turn.Message.ID
 		}
-	} else if s.announceQueueMutation(accepted.session) == accepted.message.ID {
+	} else if session.SourceType == storage.SourceBot || s.announceQueueMutation(turn.Session) == turn.Message.ID {
 		status = http.StatusCreated
 		queued = false
 	}
@@ -195,111 +186,87 @@ func (s *Server) admitCanonicalPrompt(w http.ResponseWriter, r *http.Request, se
 			state = "running"
 		}
 	}
-	writeJSON(w, status, protocol.TurnSubmission{Turn: queueTurn(accepted.session, accepted.message, state), Replayed: accepted.replayed, Queued: queued})
+	writeJSON(w, status, protocol.TurnSubmission{Turn: queueTurn(turn.Session, turn.Message, state), Replayed: turn.Replayed, Queued: queued})
 }
 
-type acceptedTurn struct {
-	session  storage.Session
-	message  storage.QueuedMessage
-	replayed bool
-	receipt  *storage.TurnReceipt
-}
-
-func fingerprintJSON(payload any) (string, error) {
-	raw, err := json.Marshal(payload)
+func (s *Server) admitCanonicalTurn(w http.ResponseWriter, r *http.Request, session storage.Session, message storage.QueuedMessage, prompt protocol.ThreadPrompt) (turn threads.Submission, admitted bool) {
+	store, ok := s.Store.(threads.SubmissionStore)
+	if !ok {
+		writeError(w, http.StatusServiceUnavailable, errors.New("canonical turn storage is unavailable"))
+		return threads.Submission{}, false
+	}
+	direct := session.SourceType == storage.SourceBot
+	if direct {
+		if s.ACP == nil {
+			writeError(w, http.StatusServiceUnavailable, errors.New("acp manager is not configured"))
+			return threads.Submission{}, false
+		}
+		defer s.lockPromptAdmission(session.ID)()
+	} else {
+		defer s.lockSession(session.ID)()
+	}
+	turn, err := threads.PrepareSubmission(store, session.ID, message, prompt)
 	if err != nil {
-		return "", err
+		writeSubmissionError(w, err)
+		return threads.Submission{}, false
 	}
-	hash := sha256.Sum256(raw)
-	return hex.EncodeToString(hash[:]), nil
-}
-
-func (s *Server) admitCanonicalTurn(store storage.ThreadTurnQueue, id string, message storage.QueuedMessage, payload any, images []sessionsapi.InlineImage) (acceptedTurn, error) {
-	unlock := s.lockSession(id)
-	defer unlock()
-
-	session, err := s.Store.LoadSession(id)
+	if turn.Replayed {
+		return turn, true
+	}
+	if message.CloudLocal != nil {
+		if cloudLocalQueueFull(turn.Session.QueuedMessages, message.CloudLocal) {
+			writeError(w, http.StatusTooManyRequests, errCloudLocalQueueFull)
+			return threads.Submission{}, false
+		}
+		prompt.Images = nil
+	}
+	staged, err := s.stageCanonicalImages(session.ID, &turn.Message, prompt.Images)
+	defer func() {
+		if !admitted {
+			removeStagedAttachments(staged)
+		}
+	}()
 	if err != nil {
-		return acceptedTurn{}, err
+		writeSubmissionError(w, err)
+		return threads.Submission{}, false
 	}
-	prepared, err := s.prepareCanonicalTurn(store, session, message, payload)
-	if err != nil || prepared.replayed {
-		return prepared, err
-	}
-	message = prepared.message
-	if message.CloudLocal != nil && cloudLocalQueueFull(session.QueuedMessages, message.CloudLocal) {
-		return acceptedTurn{}, errCloudLocalQueueFull
-	}
-	staged, err := s.stageCanonicalImages(id, &message, images)
-	if err == nil {
-		var updated storage.Session
-		updated, err = s.saveQueueMutation(session, queueRequest{Op: "append", Message: message}, prepared.receipt)
-		if err == nil {
-			return acceptedTurn{session: updated, message: message}, nil
+	if !direct {
+		turn.Session, err = s.saveQueueMutation(turn.Session, queueRequest{Op: "append", Message: turn.Message}, turn.Receipt)
+		if err != nil {
+			writeSubmissionError(w, err)
+			return threads.Submission{}, false
 		}
+		return turn, true
 	}
-	removeStagedAttachments(staged)
-	return acceptedTurn{}, err
+	message = turn.Message
+	attachments, err := s.ResolveAttachments(session.ID, message.AttachmentIDs)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return threads.Submission{}, false
+	}
+	ctx, cancel := serverACPBootstrapContextFrom(r.Context())
+	defer cancel()
+	if err = s.ensureManagedWorktree(ctx, turn.Session); err == nil {
+		_, err = s.ACP.SendNow(ctx, acp.SendRequest{
+			Session: session.ID, Message: message.Text, Contexts: message.Contexts, Attachments: attachments,
+			PlanRequested: message.PlanRequested, GoalRequested: message.GoalRequested, FromUser: true,
+			ClientRequestID: message.ClientRequestID, Receipt: turn.Receipt,
+		})
+	}
+	if err != nil {
+		agentsessions.WriteInputError(w, acpSendError(turn.Session, err))
+		return threads.Submission{}, false
+	}
+	s.publishMessagesChanged(session.ID)
+	return turn, true
 }
 
-func (s *Server) prepareCanonicalTurn(store storage.ThreadTurnQueue, session storage.Session, message storage.QueuedMessage, payload any) (acceptedTurn, error) {
-	id := session.ID
-	var err error
-	message.SentAt = time.Now().UTC().Truncate(time.Millisecond)
-	message.ID = "turn-" + s.Store.NewSessionID()
-	voiceKey := storage.VoiceDelegationKey(message.Contexts)
-	var fingerprint string
-	if message.ClientRequestID != "" || voiceKey != "" {
-		fingerprint, err = fingerprintJSON(payload)
-		if err != nil {
-			return acceptedTurn{}, err
-		}
+func writeSubmissionError(w http.ResponseWriter, err error) {
+	if errors.Is(err, storage.ErrTurnRequestConflict) || errors.Is(err, storage.ErrQueueChanged) {
+		writeError(w, http.StatusConflict, err)
+		return
 	}
-	if priorQueued, ok := findQueuedByVoiceKey(session.QueuedMessages, voiceKey); ok {
-		priorReceiptKey := cmp.Or(priorQueued.ClientRequestID, voiceKey)
-		if priorReceiptKey != "" {
-			priorReceipt, found, err := store.LoadTurnReceipt(id, priorReceiptKey)
-			if err != nil {
-				return acceptedTurn{}, err
-			}
-			if found {
-				if priorReceipt.Fingerprint != fingerprint {
-					return acceptedTurn{}, storage.ErrTurnRequestConflict
-				}
-				return acceptedTurn{session: session, message: priorQueued, replayed: true}, nil
-			}
-		}
-		if priorQueued.Text != message.Text || priorQueued.PlanRequested != message.PlanRequested {
-			return acceptedTurn{}, storage.ErrTurnRequestConflict
-		}
-		return acceptedTurn{session: session, message: priorQueued, replayed: true}, nil
-	}
-	var receipt *storage.TurnReceipt
-	if receiptKey := cmp.Or(message.ClientRequestID, voiceKey); receiptKey != "" {
-		prior, found, err := store.LoadTurnReceipt(id, receiptKey)
-		if err != nil {
-			return acceptedTurn{}, err
-		}
-		if !found && voiceKey != "" && voiceKey != receiptKey {
-			prior, found, err = store.LoadTurnReceipt(id, voiceKey)
-			if err != nil {
-				return acceptedTurn{}, err
-			}
-		}
-		if found {
-			if prior.Fingerprint != fingerprint {
-				return acceptedTurn{}, storage.ErrTurnRequestConflict
-			}
-			message.ID = prior.TurnID
-			message.ClientRequestID = prior.RequestID
-			message.SentAt = prior.CreatedAt
-			return acceptedTurn{session: session, message: message, replayed: true}, nil
-		}
-		receipt = &storage.TurnReceipt{
-			TurnID: message.ID, RequestID: receiptKey, Fingerprint: fingerprint, CreatedAt: message.SentAt,
-		}
-	}
-	return acceptedTurn{session: session, message: message, receipt: receipt}, nil
+	writeQueueError(w, err)
 }
 
 func (s *Server) publishQueueUpdated(id string) {

@@ -70,10 +70,16 @@ func (s *Store) SaveSessionQueue(id string, update storage.QueueUpdate) error {
 }
 
 func insertTurnReceipt(ctx context.Context, q *threaddb.Queries, id string, receipt *storage.TurnReceipt) error {
-	return q.InsertThreadTurnReceipt(ctx, threaddb.InsertThreadTurnReceiptParams{
-		ThreadID: id, RequestKey: receipt.RequestID, Fingerprint: receipt.Fingerprint,
-		TurnID: receipt.TurnID, CreatedAtMs: timeToMs(receipt.CreatedAt),
-	})
+	for _, key := range storage.TurnRequestKeys(receipt.RequestID, receipt.VoiceKey) {
+		err := q.InsertThreadTurnReceipt(ctx, threaddb.InsertThreadTurnReceiptParams{
+			ThreadID: id, RequestKey: key, Fingerprint: receipt.Fingerprint,
+			TurnID: receipt.TurnID, CreatedAtMs: timeToMs(receipt.CreatedAt),
+		})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *Store) LoadTurnReceipt(threadID, requestID string) (storage.TurnReceipt, bool, error) {

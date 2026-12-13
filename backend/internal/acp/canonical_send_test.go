@@ -140,3 +140,58 @@ func TestBotChatHasNoPublicQueue(t *testing.T) {
 		request("POST", path+suffix, `{"mode":"queue","text":"later"}`, http.StatusConflict)
 	}
 }
+
+func TestBotInputReceiptAcrossRoutes(t *testing.T) {
+	store, root := newTestStore(t)
+	jaz := startJaz(t, testContext(t), store, root, map[string]string{})
+	bot := jaz.newBot("Dispatcher")
+	request := jaz.chatHTTP()
+	path := "/v1/threads/" + bot.ID
+	request("POST", path+"/agent/input", `{"text":"read the list","client_request_id":"spoken"}`, http.StatusOK)
+	jaz.idle(bot.ID)
+	request("POST", path+"/turns", `{"text":"different","client_request_id":"spoken"}`, http.StatusConflict)
+	if len(jaz.prompts()) != 1 {
+		t.Fatal("a conflicting input reached the agent")
+	}
+}
+
+func TestBotTurnReplaysAfterRestartWithVoiceKey(t *testing.T) {
+	store, root := newTestStore(t)
+	jaz := startJaz(t, testContext(t), store, root, map[string]string{})
+	bot := jaz.newBot("Dispatcher")
+	path := "/v1/threads/" + bot.ID + "/turns"
+	const voice = `"contexts":[{"type":"voice","id":"call","request_id":"answer"}]`
+	const body = `{"text":"check the label","client_request_id":"initial",` + voice + `}`
+	handler := jaz.server.Handler()
+	replies := make(chan *httptest.ResponseRecorder, 2)
+	for range 2 {
+		go func() {
+			reply := httptest.NewRecorder()
+			handler.ServeHTTP(reply, httptest.NewRequest("POST", path, strings.NewReader(body)))
+			replies <- reply
+		}()
+	}
+	original, duplicate := <-replies, <-replies
+	if original.Code == http.StatusOK {
+		original, duplicate = duplicate, original
+	}
+	var first, retry protocol.TurnSubmission
+	if err := json.Unmarshal(original.Body.Bytes(), &first); err != nil || original.Code != http.StatusCreated || first.Turn.ID == "" {
+		t.Fatalf("first response = %d %s (%v)", original.Code, original.Body, err)
+	}
+	if err := json.Unmarshal(duplicate.Body.Bytes(), &retry); err != nil || duplicate.Code != http.StatusOK || !retry.Replayed || retry.Turn.ID != first.Turn.ID {
+		t.Fatalf("concurrent retry = %d %s (%v), original %s", duplicate.Code, duplicate.Body, err, original.Body)
+	}
+	jaz.idle(bot.ID)
+	jaz = jaz.reopen()
+	request := jaz.chatHTTP()
+	response := request("POST", path, `{"text":"check the label",`+voice+`}`, http.StatusOK)
+	var replay protocol.TurnSubmission
+	if err := json.Unmarshal(response, &replay); err != nil || !replay.Replayed || replay.Turn.ID != first.Turn.ID || replay.Queued {
+		t.Fatalf("voice retry = %s (%v), original %s", response, err, original.Body)
+	}
+	request("POST", path, `{"text":"changed",`+voice+`}`, http.StatusConflict)
+	if jaz.promptsContaining("check the label") != 1 {
+		t.Fatal("retry repeated the agent call")
+	}
+}
