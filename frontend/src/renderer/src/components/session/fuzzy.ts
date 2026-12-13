@@ -17,6 +17,21 @@ const CONSECUTIVE_BONUS = 6
 const GAP_PENALTY = 0.5 // per skipped char, capped per gap
 const GAP_PENALTY_CAP = 4
 
+// The items whose text matches query, best match first; `tiebreak` orders equal scores.
+export function fuzzyRank<T>(
+  items: readonly T[],
+  query: string,
+  text: (item: T) => string,
+  tiebreak?: (a: T, b: T) => number,
+): { item: T; match: FuzzyMatch }[] {
+  return items
+    .flatMap((item) => {
+      const match = fuzzyMatch(query, text(item))
+      return match ? [{ item, match }] : []
+    })
+    .sort((a, b) => b.match.score - a.match.score || (tiebreak?.(a.item, b.item) ?? 0))
+}
+
 // fuzzyMatch scores query against candidate, or returns null when query is
 // not a subsequence. An empty query matches everything with score 0 so
 // callers can fall back to their natural ordering.

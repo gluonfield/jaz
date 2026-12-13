@@ -15,7 +15,9 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 import { layoutRect, layoutViewport } from '@/lib/dom/zoom'
+import { PluginImage } from '@/components/settings/PluginVisuals'
 import { botsQuery } from '@/lib/api/bots'
+import { pluginQuery, pluginsQuery } from '@/lib/api/plugins'
 import { searchThreads } from '@/lib/api/search'
 import { workspaceFilesQuery } from '@/lib/api/sessions'
 import { useBoundProjectFolders } from '@/lib/hooks/useBoundProjectFolders'
@@ -34,8 +36,9 @@ import {
   tokenEndingAt,
   type InlineToken,
 } from './composerTokens'
-import { fuzzyMatch } from './fuzzy'
+import { fuzzyMatch, fuzzyRank } from './fuzzy'
 import { decodeMentions, encodeMention, mentionLabelText } from './mentionCodec'
+import { pluginSuggestions, taggedPluginId } from './pluginMentions'
 import { useBackspaceFallback } from './useBackspaceFallback'
 import { useComposerDraft, type ComposerDraft, type ComposerDraftStorage } from './useComposerDraft'
 
@@ -159,6 +162,7 @@ export function useMentionInput({
   const cloud = useHasCloud()
   const projectFolders = useBoundProjectFolders(focused && !cloud).data
   const bots = useQuery({ ...botsQuery, enabled: focused })
+  const plugins = useQuery({ ...pluginsQuery, enabled: focused })
   const threadQuery = menuTrigger?.trigger === '@' ? menuTrigger.query : ''
   const threadSearchEnabled = focused && threadQuery.length >= 2
   const threadSearch = useQuery({
@@ -184,12 +188,9 @@ export function useMentionInput({
     if (!menuTrigger) return []
     const query = menuTrigger.query
     if (menuTrigger.trigger === '/') {
-      const items = commands.flatMap((command) => {
-        const match = fuzzyMatch(query, command.name)
-        return match ? [{ command, match }] : []
-      }).sort((a, b) => b.match.score - a.match.score)
+      const items = fuzzyRank(commands, query, (command) => command.name)
         .slice(0, MAX_SUGGESTIONS)
-        .map(({ command, match }) => ({
+        .map(({ item: command, match }) => ({
           kind: 'command' as const,
           label: `/${command.name}`,
           detail: command.input_hint || command.description,
@@ -200,16 +201,9 @@ export function useMentionInput({
       return items.length ? [{ title: 'Commands', items }] : []
     }
     if (menuTrigger.trigger === '$') {
-      const items = (skills.data ?? [])
-        .flatMap((skill) => {
-          const match = fuzzyMatch(query, skill.name)
-          return match ? [{ skill, match }] : []
-        })
-        .sort(
-          (a, b) => b.match.score - a.match.score || a.skill.name.localeCompare(b.skill.name),
-        )
+      const items = fuzzyRank(skills.data ?? [], query, (skill) => skill.name, (a, b) => a.name.localeCompare(b.name))
         .slice(0, MAX_SUGGESTIONS)
-        .map(({ skill, match }) => ({
+        .map(({ item: skill, match }) => ({
           kind: 'skill' as const,
           label: skill.name,
           detail: skill.description,
@@ -247,14 +241,9 @@ export function useMentionInput({
               insert: `@${project.path}`,
               expansion: encodeMention('@', project.path, project.path),
             }))
-    const botItems = (bots.data ?? [])
-      .flatMap((bot) => {
-        const match = fuzzyMatch(query, bot.name)
-        return match ? [{ bot, match }] : []
-      })
-      .sort((a, b) => b.match.score - a.match.score)
+    const botItems = fuzzyRank(bots.data ?? [], query, (bot) => bot.name)
       .slice(0, MAX_BOT_SUGGESTIONS)
-      .map(({ bot, match }) => {
+      .map(({ item: bot, match }) => {
         const label = mentionLabelText(bot.name)
         return {
           kind: 'bot' as const,
@@ -265,6 +254,7 @@ export function useMentionInput({
           expansion: encodeMention('@', label, botTarget(bot.id)),
         }
       })
+    const pluginItems = pluginSuggestions(plugins.data ?? [], query)
     const threadItems =
       threadSearchEnabled && threadSearch.data
         ? threadSearch.data.map((result) => {
@@ -282,20 +272,14 @@ export function useMentionInput({
     const index = fileIndex.data
     const fileItems =
       index && index.root !== ''
-        ? index.entries
-            .flatMap((entry) => {
-              const match = fuzzyMatch(query, entry.path)
-              return match ? [{ entry, match }] : []
-            })
-            .sort(
-              (a, b) =>
-                b.match.score - a.match.score ||
-                Number(b.entry.dir) - Number(a.entry.dir) ||
-                a.entry.path.length - b.entry.path.length ||
-                a.entry.path.localeCompare(b.entry.path),
-            )
-            .slice(0, Math.max(0, MAX_SUGGESTIONS - botItems.length - projectItems.length - threadItems.length))
-            .map(({ entry, match }) => ({
+        ? fuzzyRank(
+            index.entries,
+            query,
+            (entry) => entry.path,
+            (a, b) => Number(b.dir) - Number(a.dir) || a.path.length - b.path.length || a.path.localeCompare(b.path),
+          )
+            .slice(0, Math.max(0, MAX_SUGGESTIONS - botItems.length - pluginItems.length - projectItems.length - threadItems.length))
+            .map(({ item: entry, match }) => ({
               kind: entry.dir ? ('dir' as const) : ('file' as const),
               label: entry.path,
               indices: match.indices,
@@ -305,11 +289,12 @@ export function useMentionInput({
         : []
     const sections: SuggestionSection[] = []
     if (botItems.length > 0) sections.push({ title: 'Bots', items: botItems })
+    if (pluginItems.length > 0) sections.push({ title: 'Plugins', items: pluginItems })
     if (projectItems.length > 0) sections.push({ title: 'Projects', items: projectItems })
     if (threadItems.length > 0) sections.push({ title: 'Threads', items: threadItems })
     if (fileItems.length > 0) sections.push({ title: 'Files', items: fileItems })
     return sections
-  }, [commands, menuTrigger, skills.data, projectFolders, bots.data, threadSearch.data, threadSearchEnabled, fileIndex.data])
+  }, [commands, menuTrigger, skills.data, projectFolders, bots.data, plugins.data, threadSearch.data, threadSearchEnabled, fileIndex.data])
 
   const flatItems = useMemo(() => sections.flatMap((section) => section.items), [sections])
   const menuOpen = menuTrigger !== null && flatItems.length > 0 && focused
@@ -642,6 +627,27 @@ export function MentionSuggestions({
 
 const MENU_GAP = 8
 
+function TokenText({ token }: { token: InlineToken }) {
+  const pluginId = taggedPluginId(token.expansion)
+  return pluginId ? <PluginTokenText id={pluginId} display={token.display} /> : token.display
+}
+
+// A tagged plugin's icon covers the @, which stays in the line, hidden, so the
+// mirror keeps the textarea's glyph positions; it shows again if the icon fails.
+function PluginTokenText({ id, display }: { id: string; display: string }) {
+  const plugin = useQuery(pluginQuery(id)).data
+  if (!plugin) return display
+  return (
+    <>
+      <span className="relative">
+        <PluginImage plugin={plugin} className="peer absolute top-1/2 left-1/2 size-[0.85em] -translate-1/2 rounded-[3px]" />
+        <span className="peer-first:invisible">@</span>
+      </span>
+      {display.slice(1)}
+    </>
+  )
+}
+
 // Honor the requested side unless it's too cramped and the other side is roomier.
 function prefersAbove(placement: 'above' | 'below', rect: DOMRect): boolean {
   const spaceAbove = rect.top
@@ -692,7 +698,7 @@ export function MentionTextarea({
         ) : mention.segments.map((segment, index) =>
           segment.token ? (
             <span key={index} className="rounded-[4px] bg-primary-soft text-primary-strong">
-              {segment.text}
+              <TokenText token={segment.token} />
             </span>
           ) : (
             <span key={index}>{segment.text}</span>

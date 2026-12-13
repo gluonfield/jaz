@@ -6,12 +6,15 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefO
 import { createPortal } from 'react-dom'
 import { AgentAvatar } from '@/components/acp/AgentAvatar'
 import { BotIcon } from '@/components/bots/BotAvatar'
+import { PluginImage } from '@/components/settings/PluginVisuals'
 import { botsQuery } from '@/lib/api/bots'
+import { pluginQuery, pluginSettingsSearch } from '@/lib/api/plugins'
 import { botAvatars, botIdFromTarget } from '@/lib/bots'
 import { layoutRect, layoutViewport } from '@/lib/dom/zoom'
 import { sessionQuery } from '@/lib/api/sessions'
 import { skillsQuery } from '@/lib/api/skills'
 import { decodeMentions, type Mention } from './mentionCodec'
+import { pluginIdFromTarget } from './pluginMentions'
 
 const PILL_CLASS = 'rounded-[4px] bg-primary-soft px-1 py-px text-primary-strong'
 const THREAD_PILL_CLASS =
@@ -22,6 +25,8 @@ export function MentionPill({ mention }: { mention: Mention }) {
   if (mention.sigil === '$') return <SkillMentionPill mention={mention} />
   const botId = botIdFromTarget(mention.target)
   if (botId) return <BotMentionPill botId={botId} name={mention.name} />
+  const pluginId = pluginIdFromTarget(mention.target)
+  if (pluginId) return <PluginMentionPill pluginId={pluginId} name={mention.name} />
   if (mention.sigil === '@' && SESSION_ID_RE.test(mention.target)) {
     return <ThreadMentionPill mention={mention} />
   }
@@ -73,6 +78,16 @@ function BotMentionPill({ botId, name }: { botId: string; name: string }) {
     <Link to="/bots/$botId" params={{ botId }} title={bot?.name ?? name} className={THREAD_PILL_CLASS}>
       {bot ? <BotIcon avatars={botAvatars(bot, bots)} size={14} /> : null}
       <span className="min-w-0 truncate">{bot?.name ?? name}</span>
+    </Link>
+  )
+}
+
+function PluginMentionPill({ pluginId, name }: { pluginId: string; name: string }) {
+  const plugin = useQuery(pluginQuery(pluginId)).data
+  return (
+    <Link to="." search={pluginSettingsSearch(pluginId)} title={plugin?.description} className={THREAD_PILL_CLASS}>
+      {plugin ? <PluginImage plugin={plugin} className="size-3.5 shrink-0 rounded-[3px]" /> : null}
+      <span className="min-w-0 truncate">{plugin?.display_name ?? name}</span>
     </Link>
   )
 }

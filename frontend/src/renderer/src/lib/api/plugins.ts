@@ -144,6 +144,15 @@ export const pluginsQuery = queryOptions({
   select: (data) => data.plugins,
 })
 
+export const pluginQuery = (id: string) => queryOptions({
+  ...pluginCatalogQuery,
+  select: (data) => data.plugins.find((plugin) => plugin.id === id),
+})
+
+// Router search that opens the plugin's page in Settings; it rides in the URL, so it survives a reload.
+export const pluginSettingsSearch = (plugin: string) =>
+  <T extends Record<string, unknown>>(prev: T): T & { settings: 'plugins'; plugin: string } => ({ ...prev, settings: 'plugins', plugin })
+
 export const pluginPageQuery = (plugin: string) => queryOptions({
   queryKey: keys.pluginPage(plugin),
   queryFn: () => get<PluginPage>(`/v1/plugins/${encodeURIComponent(plugin)}/page`),

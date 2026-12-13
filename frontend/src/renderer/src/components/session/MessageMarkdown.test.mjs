@@ -98,14 +98,15 @@ test('inline links use website favicons and leave file links bare', async () => 
   }
 })
 
-test('bot mentions keep their bot: target through link sanitizing', async () => {
+test('bot and plugin mentions keep their targets through link sanitizing', async () => {
   const { MessageMarkdown, UserMessageMarkdown } = await import('./MessageMarkdown')
   for (const component of [MessageMarkdown, UserMessageMarkdown]) {
     const html = renderToStaticMarkup(createElement(QueryClientProvider, { client: new QueryClient() },
-      createElement(component, { text: 'Ask [@Inbox bot](bot:20260930T101500-abcdef12) first.' }),
+      createElement(component, { text: 'Ask [@Inbox bot](bot:20260930T101500-abcdef12) to use [@Wolfram](plugin:wolfram).' }),
     ))
 
     expect(html).toContain('<span>@Inbox bot</span>')
+    expect(html).toContain('<span>@Wolfram</span>')
   }
 })
 
