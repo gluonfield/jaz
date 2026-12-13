@@ -8,9 +8,9 @@ Choose **Add plugin**, enter GitHub `owner/repo` or a Git URL, and optionally ch
 
 Jaz Local reads the first `marketplace.json` it finds in `.agents/plugins/`, `.claude-plugin/` or `.cursor-plugin/`, then includes `.jaz-plugin/marketplace.json` if present. Plugin names must be unique across both files. Without a marketplace, Jaz discovers plugin folders throughout the repository.
 
-Local and Cloud both load the [official marketplace](https://github.com/cambridgeadvancedsystems/jaz-plugins-official). Add providers to its `.jaz-plugin/marketplace.json`. Use a repository-relative source such as `"./plugins/example"` or `{ "source": "local", "path": "./plugins/example" }`. The source points to the installable package, even when its MCP server runs remotely. Keep the publisher's homepage or repository in the package manifest. Run `python3 scripts/test-catalog.py` in the marketplace checkout to validate packages and discovery evidence.
+Local and Cloud both load the [official marketplace](https://github.com/cambridgeadvancedsystems/jaz-plugins-official). Add a provider to its `.jaz-plugin/marketplace.json` with `{"name":"example","source":"./plugins/example"}`. The path points to the package even when its MCP server runs remotely. Put the publisher’s homepage and any upstream repository in the package manifest. Run `python3 scripts/test-catalog.py` in the marketplace checkout to validate packages and discovery evidence.
 
-Custom Local marketplaces can also reference external packages using `github`, `git` or `git-subdir` sources. Jaz skips unsupported source types and reports their names.
+Custom Local marketplaces can also use `{ "source": "local", "path": "./plugins/example" }` or reference external packages using `github`, `git` or `git-subdir` sources. Jaz skips unsupported source types and reports their names.
 
 Repository, ref and resolved commit appear beside each plugin’s version. **Update** fetches that source and replaces only that plugin. Source records live in the runtime’s `plugin-sources.json`, outside plugin folders. ZIP replacement clears that plugin’s source and Update action.
 
