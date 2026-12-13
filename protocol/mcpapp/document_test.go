@@ -1,7 +1,7 @@
 package mcpapp
 
 import (
-	"slices"
+	"encoding/json"
 	"strings"
 	"testing"
 )
@@ -12,18 +12,26 @@ func TestLegacyAndStandardDescriptors(t *testing.T) {
 		"openai/visibility":       "private",
 		"openai/widgetAccessible": false,
 	}
-	if !Legacy(meta) || ResourceURI(meta) != "ui://reports/legacy" || ResourceMIME("text/html; charset=utf-8", Legacy(meta)) != SkybridgeMIMEType {
+	d := Describe(meta)
+	if !d.Skybridge || d.ResourceURI != "ui://reports/legacy" || ResourceMIME("text/html; charset=utf-8", d.Skybridge) != SkybridgeMIMEType {
 		t.Fatal("the legacy template was not selected")
 	}
-	if visibility := Visibility(meta); visibility == nil || len(visibility) != 0 {
-		t.Fatalf("private, inaccessible tool visible to %v", visibility)
+	raw, err := json.Marshal(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var restored Descriptor
+	if err := json.Unmarshal(raw, &restored); err != nil || restored.VisibleTo("app") || restored.VisibleTo("model") {
+		t.Fatalf("private, inaccessible tool lost restrictions on reload: %s, %v", raw, err)
 	}
 	delete(meta, "openai/widgetAccessible")
-	if !slices.Equal(Visibility(meta), []string{"app"}) {
+	d = Describe(meta)
+	if d.VisibleTo("model") || !d.VisibleTo("app") {
 		t.Fatal("private tool exposed to model")
 	}
 	meta["ui"] = map[string]any{"resourceUri": "ui://reports/new", "visibility": []string{"model"}}
-	if Legacy(meta) || ResourceURI(meta) != "ui://reports/new" || !slices.Equal(Visibility(meta), []string{"model"}) {
+	d = Describe(meta)
+	if d.Skybridge || d.ResourceURI != "ui://reports/new" || !d.VisibleTo("model") || d.VisibleTo("app") {
 		t.Fatal("the standard descriptor must take precedence")
 	}
 	if !IsHTML(`text/html; charset=utf-8; profile="mcp-app"`) || IsHTML("text/html;profile=unrelated") || ResourceMIME(MIMEType, true) != MIMEType {

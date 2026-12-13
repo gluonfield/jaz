@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"mime"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -26,7 +27,26 @@ type domains struct {
 	Base     []string `json:"baseUriDomains"`
 }
 
+type Entrypoint struct {
+	Type       string   `json:"type"`
+	Extensions []string `json:"extensions,omitempty"`
+}
+
+type Descriptor struct {
+	ResourceURI string       `json:"resource_uri,omitempty"`
+	Skybridge   bool         `json:"skybridge,omitempty"`
+	Visibility  []string     `json:"visibility,omitzero"`
+	Entrypoints []Entrypoint `json:"entrypoints,omitempty"`
+}
+
+func (d Descriptor) VisibleTo(audience string) bool {
+	return d.Visibility == nil || slices.Contains(d.Visibility, audience)
+}
+
 type metadata struct {
+	OpenAIUI struct {
+		Entrypoints []Entrypoint `json:"entrypoints"`
+	} `json:"openai/ui"`
 	UI struct {
 		ResourceURI string   `json:"resourceUri"`
 		Visibility  []string `json:"visibility"`
@@ -54,23 +74,25 @@ func decode(meta map[string]any) metadata {
 	return result
 }
 
-func ResourceURI(meta map[string]any) string {
-	m := decode(meta)
-	for _, uri := range []string{m.UI.ResourceURI, m.ResourceURI, m.Template} {
-		if strings.HasPrefix(uri, "ui://") {
-			return uri
-		}
+func Describe(meta map[string]any) Descriptor {
+	if len(meta) == 0 {
+		return Descriptor{}
 	}
-	return ""
+	m := decode(meta)
+	d := Descriptor{Visibility: m.visibility(), Entrypoints: m.OpenAIUI.Entrypoints}
+	switch {
+	case strings.HasPrefix(m.UI.ResourceURI, "ui://"):
+		d.ResourceURI = m.UI.ResourceURI
+	case strings.HasPrefix(m.ResourceURI, "ui://"):
+		d.ResourceURI = m.ResourceURI
+	case strings.HasPrefix(m.Template, "ui://"):
+		d.ResourceURI = m.Template
+		d.Skybridge = true
+	}
+	return d
 }
 
-func Legacy(meta map[string]any) bool {
-	m := decode(meta)
-	return strings.HasPrefix(m.Template, "ui://") && !strings.HasPrefix(m.UI.ResourceURI, "ui://") && !strings.HasPrefix(m.ResourceURI, "ui://")
-}
-
-func Visibility(meta map[string]any) []string {
-	m := decode(meta)
+func (m metadata) visibility() []string {
 	if m.UI.Visibility != nil {
 		return m.UI.Visibility
 	}
