@@ -97,18 +97,13 @@ func (m *Manager) applyJobUpdate(job *jobState, raw json.RawMessage) {
 	if codexHiddenWarning(job.ACPAgent, update) || job.holdAgentFailure(update) {
 		return
 	}
-	catalog := m.currentMCPCatalog()
-	recordTool := func(src sessionevents.ACPToolCall, create bool) {
-		if catalog != nil && src.MCP != nil && src.MCP.ServerID == "jaz_mcp" && src.MCP.InvocationID == "" {
-			if invocation, ok := catalog.LookupMCPTool(src.MCP.Tool); ok {
-				src.MCP = &invocation
-			}
-		}
+	recordTool := func(update acpschema.ToolCallUpdate, create bool) {
+		call, exists := job.toolByID[string(update.ToolCallID)]
+		src := m.toolSnapshot(update, call.MCP)
 		src.UpdatedAt = now
 		if job.toolByID == nil {
 			job.toolByID = make(map[string]sessionevents.ACPToolCall)
 		}
-		call, exists := job.toolByID[src.ID]
 		if !exists && !create && !toolUpdateCanMaterialize(src) {
 			if job.pendingToolUpdateByID == nil {
 				job.pendingToolUpdateByID = make(map[string]sessionevents.ACPToolCall)
@@ -175,9 +170,9 @@ func (m *Manager) applyJobUpdate(job *jobState, raw json.RawMessage) {
 		job.appendThoughtLocked(thoughtChunk)
 	case acpschema.ToolCallSessionUpdate:
 		job.endReplyLocked()
-		recordTool(toolUpdateSnapshot(acpschema.ToolCallUpdate(event.ToolCall)), true)
+		recordTool(acpschema.ToolCallUpdate(event.ToolCall), true)
 	case acpschema.ToolCallUpdateSessionUpdate:
-		recordTool(toolUpdateSnapshot(event.ToolCallUpdate), false)
+		recordTool(event.ToolCallUpdate, false)
 	case acpschema.PlanSessionUpdate:
 		plan := make([]sessionevents.PlanEntry, 0, len(event.Entries))
 		for _, entry := range event.Entries {

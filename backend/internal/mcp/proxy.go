@@ -15,10 +15,15 @@ import (
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-func (m *Manager) isLocalProxyTool(name string) bool {
+func (m *Manager) proxyTool(name string) (remoteTool, bool) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	tool, ok := m.proxyCatalog[name]
+	return tool, ok
+}
+
+func (m *Manager) isLocalProxyTool(name string) bool {
+	tool, ok := m.proxyTool(name)
 	return ok && tool.connection.localSession != nil
 }
 
@@ -103,9 +108,7 @@ func (m *Manager) proxyRefreshNeeded() bool {
 }
 
 func (m *Manager) LookupMCPTool(name string) (protocol.MCPInvocation, bool) {
-	m.mu.RLock()
-	defer m.mu.RUnlock()
-	tool, ok := m.proxyCatalog[name]
+	tool, ok := m.proxyTool(name)
 	return tool.invocation, ok
 }
 
@@ -126,14 +129,13 @@ func (m *Manager) updateProxyLocked() {
 			name := tools.DefinitionName(tool.definition)
 			next[name] = tool
 			previous, exists := m.proxyCatalog[name]
-			if exists && previous.connection == tool.connection && previous.invocation == tool.invocation && reflect.DeepEqual(previous.spec, tool.spec) {
+			if exists && previous.connection == tool.connection && reflect.DeepEqual(previous.spec, tool.spec) {
 				continue
 			}
 			changed = true
 			spec := tool.spec
 			spec.Name = name
-			_, hasView := session.apps.resources[tool.spec.Name]
-			m.proxy.AddTool(&spec, m.proxyCall(tool, hasView))
+			m.proxy.AddTool(&spec, m.proxyCall)
 		}
 	}
 	for name := range m.proxyCatalog {

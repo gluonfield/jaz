@@ -92,12 +92,12 @@ type Manager struct {
 	// prompt.
 	ThreadStarted func(storage.Session, string)
 
-	Events *sessionevents.Bus
+	Events     *sessionevents.Bus
+	MCPCatalog MCPCatalog
 	// PublishWidget backs the _jaz.dev/widget/publish extension method; the
 	// session id is the jaz session linked to the calling agent's ACP session.
 	PublishWidget func(WidgetPublishRequest) (WidgetPublishResult, error)
 
-	mcpCatalog     MCPCatalog
 	mu             sync.RWMutex
 	budgetMu       sync.Mutex
 	jobsByID       map[string]*jobState

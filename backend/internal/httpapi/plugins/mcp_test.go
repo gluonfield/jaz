@@ -23,6 +23,7 @@ import (
 	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
 	"github.com/gluonfield/jaz/backend/internal/testgit"
 	"github.com/gluonfield/jaz/backend/internal/tools"
+	"github.com/gluonfield/jaz/protocol/mcpapp"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -58,8 +59,8 @@ func TestPluginMCPProcess(t *testing.T) {
 		data, _ := json.Marshal(map[string]string{"pid": strconv.Itoa(os.Getpid()), "cwd": cwd, "root": os.Getenv("PLUGIN_ROOT"), "data": os.Getenv("PLUGIN_DATA"), "value": os.Getenv("VALUE")})
 		return &mcpsdk.CallToolResult{Content: []mcpsdk.Content{&mcpsdk.TextContent{Text: string(data)}}}, nil
 	})
-	server.AddResource(&mcpsdk.Resource{URI: "ui://fixture/app", Name: "Plugin App", MIMEType: mcpruntime.AppMIMEType}, func(context.Context, *mcpsdk.ReadResourceRequest) (*mcpsdk.ReadResourceResult, error) {
-		return &mcpsdk.ReadResourceResult{Contents: []*mcpsdk.ResourceContents{{URI: "ui://fixture/app", MIMEType: mcpruntime.AppMIMEType, Text: "<!doctype html><h1>Plugin MCP App</h1>"}}}, nil
+	server.AddResource(&mcpsdk.Resource{URI: "ui://fixture/app", Name: "Plugin App", MIMEType: mcpapp.MIMEType}, func(context.Context, *mcpsdk.ReadResourceRequest) (*mcpsdk.ReadResourceResult, error) {
+		return &mcpsdk.ReadResourceResult{Contents: []*mcpsdk.ResourceContents{{URI: "ui://fixture/app", MIMEType: mcpapp.MIMEType, Text: "<!doctype html><h1>Plugin MCP App</h1>"}}}, nil
 	})
 	_ = server.Run(context.Background(), &mcpsdk.StdioTransport{})
 	_ = os.WriteFile(filepath.Join(os.Getenv("PLUGIN_DATA"), "stopped"), nil, 0600)

@@ -64,7 +64,7 @@ func TestMCPRefreshBeforeTurnCoalescesAndRetries(t *testing.T) {
 	}
 	manager := NewManager(store, Config{Agents: map[string]AgentConfig{"fake": {}}}, nil)
 	revision := &testMCPRevision{}
-	manager.SetMCPCatalog(revision)
+	manager.MCPCatalog = revision
 	left, right := net.Pipe()
 	clientConn, remoteConn := stdio.New(left, left), stdio.New(right, right)
 	defer clientConn.Close()
@@ -185,7 +185,7 @@ func TestGrokRefreshRequiresNativeAcknowledgement(t *testing.T) {
 	}}}, nil)
 	revision := &testMCPRevision{}
 	revision.value.Store(1)
-	manager.SetMCPCatalog(revision)
+	manager.MCPCatalog = revision
 	left, right := net.Pipe()
 	clientConn, remoteConn := stdio.New(left, left), stdio.New(right, right)
 	defer clientConn.Close()

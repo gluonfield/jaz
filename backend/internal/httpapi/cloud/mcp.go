@@ -64,7 +64,7 @@ func (h *MCPHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if bindThread && status == http.StatusOK {
 		var app *protocol.MCPAppEvent
-		raw, app, err = splitAppResult(raw)
+		raw, app, err = mcpsession.TakeResultMeta[protocol.MCPAppEvent](raw, protocol.MCPAppMetaKey)
 		if err != nil {
 			httpapi.WriteError(w, http.StatusBadGateway, errors.New("invalid Cloud MCP result"))
 			return
@@ -74,25 +74,4 @@ func (h *MCPHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	WriteRawJSON(w, status, raw)
-}
-
-// A local Cloud turn relays the app as a transcript event. Only the invocation
-// receipt follows the model result back to the native agent.
-func splitAppResult(raw json.RawMessage) (json.RawMessage, *protocol.MCPAppEvent, error) {
-	var envelope, result, meta map[string]json.RawMessage
-	if err := json.Unmarshal(raw, &envelope); err != nil {
-		return nil, nil, err
-	}
-	if json.Unmarshal(envelope["result"], &result) != nil || json.Unmarshal(result["_meta"], &meta) != nil || meta[protocol.MCPAppMetaKey] == nil {
-		return raw, nil, nil
-	}
-	var app protocol.MCPAppEvent
-	if err := json.Unmarshal(meta[protocol.MCPAppMetaKey], &app); err != nil {
-		return nil, nil, err
-	}
-	delete(meta, protocol.MCPAppMetaKey)
-	result["_meta"], _ = json.Marshal(meta)
-	envelope["result"], _ = json.Marshal(result)
-	data, err := json.Marshal(envelope)
-	return data, &app, err
 }

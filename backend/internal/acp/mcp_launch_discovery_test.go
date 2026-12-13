@@ -108,7 +108,7 @@ func testAntigravityDiscovery(t *testing.T, source, profileID string) {
 			return acpcredentials.Profile{ID: id, Agent: acp.AgentAntigravity, Kind: acpcredentials.APIKey, Version: 1, APIKey: "fixture-key"}, nil
 		}
 	})
-	manager.SetMCPCatalog(revision)
+	manager.MCPCatalog = revision
 	manager.Events = sessionevents.New()
 	manager.TurnFinished = (&server.Server{Store: store, ACP: manager, Locks: sessionlock.New(), Events: manager.Events}).HandleACPTurnFinished
 	t.Cleanup(manager.Close)

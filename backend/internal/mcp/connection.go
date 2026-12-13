@@ -6,7 +6,6 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
-	"slices"
 	"sync"
 	"time"
 
@@ -186,9 +185,9 @@ func (c *serverConnection) loadCatalog(ctx context.Context, server mcpconfig.Ser
 			continue
 		}
 		searches = searches || isSearchTool(tool)
-		visibility := mcpapp.Visibility(tool.Meta)
-		apps.add(tool, visibility == nil || slices.Contains(visibility, "app"))
-		if visibility != nil && !slices.Contains(visibility, "model") {
+		descriptor := mcpapp.Describe(tool.Meta)
+		apps.add(tool, descriptor)
+		if !descriptor.VisibleTo("model") {
 			continue
 		}
 		spec := *tool
@@ -202,6 +201,7 @@ func (c *serverConnection) loadCatalog(ctx context.Context, server mcpconfig.Ser
 				Title:      toolTitle(tool),
 				Icon:       cmp.Or(apps.icon, mcpIcon(tool.Icons)),
 			},
+			hasView:    descriptor.ResourceURI != "",
 			serverName: server.Name,
 			connection: c,
 			spec:       spec,

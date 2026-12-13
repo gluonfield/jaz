@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
-	"slices"
 	"strings"
 	"time"
 
@@ -19,10 +18,6 @@ import (
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-// AppMIMEType marks an MCP Apps UI resource (the io.modelcontextprotocol/ui
-// extension): a self-contained HTML document the host renders in a sandbox.
-const AppMIMEType = mcpapp.MIMEType
-
 var (
 	ErrAppNotFound   = errors.New("mcp app not found")
 	ErrAppToolDenied = errors.New("tool is not available to apps")
@@ -32,7 +27,7 @@ var (
 // which a server following the extension registers text-only tools.
 func newClient() *mcpsdk.Client {
 	capabilities := &mcpsdk.ClientCapabilities{RootsV2: &mcpsdk.RootCapabilities{ListChanged: true}}
-	capabilities.AddExtension("io.modelcontextprotocol/ui", map[string]any{"mimeTypes": []string{AppMIMEType, mcpapp.SkybridgeMIMEType}})
+	capabilities.AddExtension("io.modelcontextprotocol/ui", map[string]any{"mimeTypes": []string{mcpapp.MIMEType, mcpapp.SkybridgeMIMEType}})
 	return mcpsdk.NewClient(&mcpsdk.Implementation{Name: "jaz", Version: "0.1.0"}, &mcpsdk.ClientOptions{Capabilities: capabilities})
 }
 
@@ -53,23 +48,18 @@ func sameAppCatalog(a, b *serverSession) bool {
 	return reflect.DeepEqual(a.apps.entrypoints, b.apps.entrypoints)
 }
 
-type appResource struct {
-	uri    string
-	legacy bool
-}
-
 // serverApps is what a server's tools declare for MCP Apps: the UI resource
 // each linked tool opens, its entrypoints, and the tools apps may call.
 type serverApps struct {
 	serverID    string
 	icon        string
-	resources   map[string]appResource
+	resources   map[string]mcpapp.Descriptor
 	entrypoints []Entrypoint
 	callable    map[string]bool
 }
 
 func newServerApps(server mcpconfig.Server, init *mcpsdk.InitializeResult) *serverApps {
-	apps := &serverApps{serverID: server.ID, resources: map[string]appResource{}, callable: map[string]bool{}}
+	apps := &serverApps{serverID: server.ID, resources: map[string]mcpapp.Descriptor{}, callable: map[string]bool{}}
 	if usableIcon(server.PluginIcon) {
 		apps.icon = server.PluginIcon
 	} else if init != nil && init.ServerInfo != nil {
@@ -94,29 +84,13 @@ func usableIcon(src string) bool {
 
 // add records what one tool declares. An entrypoint's tool is callable by the
 // host whatever its visibility, as opening the entrypoint calls it.
-func (a *serverApps) add(tool *mcpsdk.Tool, callable bool) {
-	if callable {
-		a.callable[tool.Name] = true
-	}
-	uri := mcpapp.ResourceURI(tool.Meta)
-	if uri == "" {
+func (a *serverApps) add(tool *mcpsdk.Tool, descriptor mcpapp.Descriptor) {
+	a.callable[tool.Name] = descriptor.VisibleTo("app")
+	if descriptor.ResourceURI == "" {
 		return
 	}
-	a.resources[tool.Name] = appResource{uri: uri, legacy: mcpapp.Legacy(tool.Meta)}
-	if tool.Meta["openai/ui"] == nil {
-		return
-	}
-	var ui struct {
-		Entrypoints []struct {
-			Type       string   `json:"type"`
-			Extensions []string `json:"extensions"`
-		} `json:"entrypoints"`
-	}
-	data, err := json.Marshal(tool.Meta["openai/ui"])
-	if err != nil || json.Unmarshal(data, &ui) != nil {
-		return
-	}
-	for _, declared := range ui.Entrypoints {
+	a.resources[tool.Name] = descriptor
+	for _, declared := range descriptor.Entrypoints {
 		point := Entrypoint{ServerID: a.serverID, Tool: tool.Name, Type: declared.Type, Title: toolTitle(tool), Icon: a.icon}
 		switch declared.Type {
 		case "global", "thread":
@@ -175,11 +149,11 @@ func (m *Manager) Entrypoints(ctx context.Context) ([]Entrypoint, error) {
 // held to the policy its resource declares.
 func (m *Manager) ReadApp(ctx context.Context, serverID, tool string) (string, error) {
 	session := m.session(serverID)
-	if session == nil || session.apps.resources[tool].uri == "" {
+	if session == nil || session.apps.resources[tool].ResourceURI == "" {
 		return "", ErrAppNotFound
 	}
 	resource := session.apps.resources[tool]
-	result, err := session.readResource(ctx, resource.uri)
+	result, err := session.readResource(ctx, resource.ResourceURI)
 	if err != nil {
 		return "", err
 	}
@@ -194,9 +168,9 @@ func (m *Manager) ReadApp(ctx context.Context, serverID, tool string) (string, e
 		if html == "" {
 			continue
 		}
-		return mcpapp.Document(html, mcpapp.ResourceMIME(content.MIMEType, resource.legacy), content.Meta), nil
+		return mcpapp.Document(html, mcpapp.ResourceMIME(content.MIMEType, resource.Skybridge), content.Meta), nil
 	}
-	return "", fmt.Errorf("mcp app %s has no %s content", resource.uri, AppMIMEType)
+	return "", fmt.Errorf("mcp app %s has no %s content", resource.ResourceURI, mcpapp.MIMEType)
 }
 
 // CallAppTool relays a tool call from an app, or from the host opening an
@@ -209,7 +183,7 @@ func (m *Manager) CallAppTool(ctx context.Context, serverID, name string, argume
 	}
 	// A tool the catalog has never seen may have come with a new deploy of
 	// the server's app, so the catalogs reload once before it is refused.
-	if !session.apps.callable[name] && !slices.ContainsFunc(session.tools, func(tool remoteTool) bool { return tool.spec.Name == name }) {
+	if _, known := session.apps.callable[name]; !known {
 		m.Refresh(context.WithoutCancel(ctx))
 		session = m.session(serverID)
 	}
@@ -253,22 +227,25 @@ func WithSessionEvents(store sessionEventAppender, bus sessionEventPublisher) Op
 	}
 }
 
-func (m *Manager) proxyCall(tool remoteTool, hasView bool) mcpsdk.ToolHandler {
-	return func(ctx context.Context, req *mcpsdk.CallToolRequest) (*mcpsdk.CallToolResult, error) {
-		result, data, err := tool.callForAgent(ctx, req.Params.Arguments)
-		if err != nil {
-			return nil, err
-		}
-		call := tool.invocation
-		call.InvocationID = rand.Text()
-		if hasView && !result.IsError {
-			m.PresentApp(mcpsession.SessionID(req), &sessionevents.MCPAppEvent{
-				MCP: &call, ServerID: call.ServerID, Tool: call.Tool, Presented: true, Arguments: req.Params.Arguments, Result: data,
-			})
-		}
-		result.Meta = mcpsdk.Meta{protocol.MCPInvocationMetaKey: call}
-		return result, nil
+// Resolve at dispatch so branding updates do not invalidate the agent's tool catalog.
+func (m *Manager) proxyCall(ctx context.Context, req *mcpsdk.CallToolRequest) (*mcpsdk.CallToolResult, error) {
+	tool, ok := m.proxyTool(req.Params.Name)
+	if !ok {
+		return nil, fmt.Errorf("MCP tool %q is no longer available", req.Params.Name)
 	}
+	result, data, err := tool.callForAgent(ctx, req.Params.Arguments)
+	if err != nil {
+		return nil, err
+	}
+	call := tool.invocation
+	call.InvocationID = rand.Text()
+	if tool.hasView && !result.IsError {
+		m.PresentApp(mcpsession.SessionID(req), &sessionevents.MCPAppEvent{
+			MCP: &call, ServerID: call.ServerID, Tool: call.Tool, Presented: true, Arguments: req.Params.Arguments, Result: data,
+		})
+	}
+	result.Meta = mcpsdk.Meta{protocol.MCPInvocationMetaKey: call}
+	return result, nil
 }
 
 func (m *Manager) PresentApp(sessionID string, app *sessionevents.MCPAppEvent) {

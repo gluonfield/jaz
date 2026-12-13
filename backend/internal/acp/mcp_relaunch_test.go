@@ -55,7 +55,7 @@ func TestChangedCatalogResumesAnIdleHTTPMCPAgent(t *testing.T) {
 		manager.Events = sessionevents.New()
 		manager.TurnFinished = (&server.Server{Store: store, ACP: manager, Locks: sessionlock.New(), Events: manager.Events}).HandleACPTurnFinished
 		revision := &catalogRevision{}
-		manager.SetMCPCatalog(revision)
+		manager.MCPCatalog = revision
 		ctx, id := startIdleThread(t, manager, agent)
 		return thread{
 			revision: revision,

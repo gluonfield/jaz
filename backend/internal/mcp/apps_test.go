@@ -39,8 +39,8 @@ func TestManagerServesMCPAppEntrypoints(t *testing.T) {
 		"resourceDomains": []string{"https://*.cdn.example:*"},
 	}}}
 	for uri, meta := range map[string]mcpsdk.Meta{"ui://tasks/app": declared, "ui://tasks/tray": nil, "ui://tasks/viewer": nil} {
-		remote.AddResource(&mcpsdk.Resource{URI: uri, Name: uri, MIMEType: AppMIMEType}, func(_ context.Context, req *mcpsdk.ReadResourceRequest) (*mcpsdk.ReadResourceResult, error) {
-			return &mcpsdk.ReadResourceResult{Contents: []*mcpsdk.ResourceContents{{URI: req.Params.URI, MIMEType: AppMIMEType, Text: "<!DOCTYPE html><div id=" + req.Params.URI + "></div>", Meta: meta}}}, nil
+		remote.AddResource(&mcpsdk.Resource{URI: uri, Name: uri, MIMEType: mcpapp.MIMEType}, func(_ context.Context, req *mcpsdk.ReadResourceRequest) (*mcpsdk.ReadResourceResult, error) {
+			return &mcpsdk.ReadResourceResult{Contents: []*mcpsdk.ResourceContents{{URI: req.Params.URI, MIMEType: mcpapp.MIMEType, Text: "<!DOCTYPE html><div id=" + req.Params.URI + "></div>", Meta: meta}}}, nil
 		})
 	}
 	remote.AddResource(&mcpsdk.Resource{URI: "ui://tasks/classic", Name: "Classic"}, func(_ context.Context, req *mcpsdk.ReadResourceRequest) (*mcpsdk.ReadResourceResult, error) {
@@ -205,9 +205,10 @@ func TestProxyShowsMCPAppsInCallersThread(t *testing.T) {
 	defer httpServer.Close()
 	events := &recordedEvents{}
 	registry := tools.NewRegistry()
-	manager := NewManager(&testStore{servers: []mcpconfig.Server{{
+	store := &testStore{servers: []mcpconfig.Server{{
 		ID: "srv1", Name: "Tasks", Transport: mcpconfig.TransportStreamableHTTP, URL: httpServer.URL, Enabled: true,
-	}}}, nil, registry, log.New(io.Discard), WithSessionEvents(events, events))
+	}}}
+	manager := NewManager(store, nil, registry, log.New(io.Discard), WithSessionEvents(events, events))
 	defer manager.Close()
 	manager.Refresh(context.Background())
 	tool, ok := registry.Get("mcp_Tasks_show_issue")
@@ -259,9 +260,15 @@ func TestProxyShowsMCPAppsInCallersThread(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, spec := range catalog.Tools {
-		if spec.Name == "mcp_Tasks_show_issue" && (mcpapp.ResourceURI(spec.Meta) != "ui://tasks/issue" || spec.Title != "Issue" || spec.Annotations == nil || !spec.Annotations.ReadOnlyHint || spec.OutputSchema == nil) {
+		if spec.Name == "mcp_Tasks_show_issue" && (mcpapp.Describe(spec.Meta).ResourceURI != "ui://tasks/issue" || spec.Title != "Issue" || spec.Annotations == nil || !spec.Annotations.ReadOnlyHint || spec.OutputSchema == nil) {
 			t.Fatalf("proxy lost presentation metadata: %+v", spec)
 		}
+	}
+	revision := manager.Revision()
+	store.servers[0].PluginName = "Tasks Pro"
+	manager.Refresh(t.Context())
+	if manager.Revision() != revision {
+		t.Fatal("display-only metadata invalidated the provider catalog")
 	}
 	var ids [2]string
 	var calls sync.WaitGroup
@@ -297,7 +304,7 @@ func TestProxyShowsMCPAppsInCallersThread(t *testing.T) {
 		if event.SessionID != "thread-1" || event.Type != sessionevents.TypeMCPApp || app.ServerID != "srv1" || app.Tool != "show_issue" || !app.Presented || string(app.Arguments) != `{"query":"12"}` {
 			t.Fatalf("event = %+v", event)
 		}
-		if app.MCP == nil || !expected[app.MCP.InvocationID] || app.MCP.Title != "Issue" || app.MCP.PluginName != "Tasks" {
+		if app.MCP == nil || !expected[app.MCP.InvocationID] || app.MCP.Title != "Issue" || app.MCP.PluginName != "Tasks Pro" {
 			t.Fatalf("app and result identities diverged: %+v", app.MCP)
 		}
 		delete(expected, app.MCP.InvocationID)

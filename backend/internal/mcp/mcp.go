@@ -158,6 +158,7 @@ type remoteTool struct {
 	definition tools.Definition
 	connection *serverConnection
 	builtin    bool
+	hasView    bool
 }
 
 type refreshResult struct {

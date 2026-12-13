@@ -22,24 +22,11 @@ type MCPCatalog interface {
 	LookupMCPTool(name string) (protocol.MCPInvocation, bool)
 }
 
-func (m *Manager) SetMCPCatalog(source MCPCatalog) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.mcpCatalog = source
-}
-
-func (m *Manager) currentMCPCatalog() MCPCatalog {
-	m.mu.RLock()
-	defer m.mu.RUnlock()
-	return m.mcpCatalog
-}
-
 func (m *Manager) mcpRevision() uint64 {
-	source := m.currentMCPCatalog()
-	if source == nil {
+	if m.MCPCatalog == nil {
 		return 0
 	}
-	return source.Revision()
+	return m.MCPCatalog.Revision()
 }
 
 func supportedMCPRefresh(raw json.RawMessage, policy string) string {
