@@ -7,12 +7,13 @@ const rendered = new Promise((resolve, reject) => {
 })
 afterAll(() => worker.terminate())
 
-test('bot chat renders saved attachments and resolves bot mentions without linking code or ambiguous names', async () => {
+test('bot chat renders saved attachments, images ahead of files, and resolves bot mentions without linking code or ambiguous names', async () => {
   const result = await rendered
   for (const html of result.attachments) {
     expect(html).toContain('pasted-text-1.txt')
     expect(html).toContain('alt="screenshot.png"')
     expect(html).toContain('/v1/sessions/bot-1/attachments/image-1')
+    expect(html.indexOf('alt="screenshot.png"')).toBeLessThan(html.indexOf('pasted-text-1.txt'))
   }
   expect(result.attachments[1]).toContain('Read these')
   expect(result.mentions).toContain('href="/bots/b"')
