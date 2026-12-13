@@ -306,6 +306,7 @@ func TestManagerSteerReusesPendingQuestionHandoff(t *testing.T) {
 		"JAZ_FAKE_ACP_ELICIT_STOP_DELAY": "1",
 		"JAZ_FAKE_ACP_REQUEST_LOG":       requestLog,
 	})
+	t.Cleanup(manager.Close)
 	manager.Events = sessionevents.New()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
@@ -314,7 +315,6 @@ func TestManagerSteerReusesPendingQuestionHandoff(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _, _ = manager.Cancel(context.Background(), spawned.SessionID) }()
 
 	sub := manager.Events.Subscribe(ctx, spawned.SessionID)
 	if _, err := manager.Send(ctx, acp.SendRequest{Session: spawned.SessionID, Message: "ask then block", Completion: acp.CompletionInline}); err != nil {
