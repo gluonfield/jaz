@@ -171,6 +171,11 @@ type ArtifactEvent struct {
 	Data json.RawMessage `json:"data,omitempty"`
 }
 
+const (
+	MCPInvocationMetaKey = "jaz/invocation"
+	MCPAppMetaKey        = "jaz/app"
+)
+
 type MCPInvocation struct {
 	ServerID     string `json:"server_id"`
 	Tool         string `json:"tool"`
