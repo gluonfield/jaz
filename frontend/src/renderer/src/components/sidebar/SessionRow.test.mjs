@@ -17,6 +17,7 @@ const stubs = {
   },
   '@/components/sidebar/SidebarScroll': {},
   '@/components/ui/HoverCard': { HoverCard: ({ children }) => children },
+  '@/components/ui/Modal': {},
   '@/lib/cloudSession': { useIsCloudViewer: () => viewer },
 }
 const bundle = await build({
