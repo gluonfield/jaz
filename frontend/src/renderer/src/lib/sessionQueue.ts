@@ -35,7 +35,7 @@ export function normalizeQueuedMessageInput(prompt: QueuedMessageInput): QueuedM
   }
 }
 
-export function queuedActionMessage(action: QueuedAction, label = ''): QueuedMessageInput {
+export function queuedActionMessage(action: QueuedAction, label = '') {
   return { action, text: label.trim() || queuedActionLabel(action) }
 }
 

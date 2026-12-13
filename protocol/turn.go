@@ -26,6 +26,7 @@ type ThreadPrompt struct {
 type SubmitTurn struct {
 	ThreadPrompt
 	ClientRequestID string `json:"client_request_id"`
+	Mode            string `json:"mode,omitempty"`
 	ExecutionMode   string `json:"execution_mode,omitempty"`
 	ModelProfileID  string `json:"model_profile_id,omitempty"`
 	ExecutorTarget  string `json:"executor_target,omitempty"`
@@ -34,9 +35,23 @@ type SubmitTurn struct {
 	DeviceCwd       string `json:"device_cwd,omitempty"`
 }
 
+func (in *SubmitTurn) NormalizeMode(bot bool) error {
+	in.Mode = strings.ToLower(strings.TrimSpace(in.Mode))
+	switch in.Mode {
+	case "":
+		in.Mode = "queue"
+		if bot {
+			in.Mode = "steer"
+		}
+	case "steer", "queue":
+	default:
+		return errors.New("mode must be steer or queue")
+	}
+	return nil
+}
+
 type SteerTurn struct {
 	SubmitTurn
-	Mode string `json:"mode,omitempty"`
 }
 
 type AgentInput struct {

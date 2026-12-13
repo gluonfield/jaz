@@ -7,7 +7,9 @@ import { invalidateSessionLists } from '@/lib/query/invalidate'
 import { keys } from '@/lib/query/keys'
 import { normalizeQueuedMessagesForDisplay, queuedActionMessage } from '@/lib/sessionQueue'
 import { appendSessionPrompt } from '@/lib/sessionPrompt'
-import type { SendMessageHandler } from '@/lib/sendMessage'
+import type { SendMessageHandler, SendMessageOptions } from '@/lib/sendMessage'
+
+type QueueChange = QueueMutation | { op: 'prompt'; text: string; options: SendMessageOptions }
 
 export interface QueueAppender {
   prompt: SendMessageHandler
@@ -17,41 +19,36 @@ export interface QueueAppender {
 export function useQueueMutations(session?: Session) {
   const queryClient = useQueryClient()
   const toast = useToast()
-  const report = (error: unknown) => toast(`Queue update failed: ${error instanceof Error ? error.message : String(error)}`, 'danger')
   const { mutate, mutateAsync } = useMutation({
     mutationKey: session ? keys.sessionQueue(session.id) : [],
     scope: session && { id: `queue:${session.id}` },
-    mutationFn: session && (async (mutation: QueueMutation) => {
-      const updated = await mutateSessionQueue(session.id, mutation)
-      if (updated) queryClient.setQueryData(keys.sessionQueue(session.id), updated)
-      invalidateSessionLists(queryClient, { session: session.id })
+    mutationFn: session && (async (mutation: QueueChange) => {
+      if (mutation.op !== 'prompt') return mutateSessionQueue(session.id, mutation)
+      await appendSessionPrompt(session.id, mutation.text, mutation.options, {
+        cloudRunId: session.backend === 'cloud' ? session.run_id || session.id : undefined,
+        mode: 'queue',
+      })
     }),
     onError(error, mutation) {
-      if (mutation.op === 'append') return
-      if (mutation.op === 'steer') toast(`Couldn't steer prompt: ${error.message}`, 'danger')
-      else report(error)
+      const reason = mutation.op === 'steer' ? "Couldn't steer prompt" : 'Queue update failed'
+      toast(`${reason}: ${error.message}`, 'danger')
     },
-    onSettled(_, error, mutation) {
+    onSettled(updated, error) {
       if (!session) return
-      if (error || mutation.op === 'append') void queryClient.invalidateQueries({ queryKey: keys.sessionQueue(session.id) })
+      if (updated) queryClient.setQueryData(keys.sessionQueue(session.id), updated)
+      else void queryClient.invalidateQueries({ queryKey: keys.sessionQueue(session.id) })
+      if (!error) invalidateSessionLists(queryClient, { session: session.id })
       void queryClient.invalidateQueries({ queryKey: keys.sessionMessages(session.id) })
     },
   })
   if (!session || session.source_type === 'bot') return
 
-  const { id } = session
-  const cloud = session.backend === 'cloud' ? { isCloud: true, runId: session.run_id || id } : undefined
   const append: QueueAppender = {
     async prompt(text, options = {}) {
-      try {
-        await appendSessionPrompt(id, text, options, 'queued', mutateAsync, cloud)
-      } catch (error) {
-        report(error)
-        throw error
-      }
+      await mutateAsync({ op: 'prompt', text, options })
     },
     actionHandler: (action, label) => () => {
-      void mutateAsync({ op: 'append', message: queuedActionMessage(action, label) }).catch(report)
+      mutate({ op: 'append', message: queuedActionMessage(action, label) })
     },
   }
   return { append, mutate }

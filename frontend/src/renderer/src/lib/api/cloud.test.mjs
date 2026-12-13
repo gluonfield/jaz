@@ -532,6 +532,7 @@ test('Cloud mode routes session listing, creation, messages, and turns to /v1/th
       })
     }
     if (parsed.pathname === '/v1/threads/thr_2/turns' && init?.method === 'POST') {
+      expect(JSON.parse(init.body)).toMatchObject({ text: 'Follow up', client_request_id: 'retry', mode: 'steer' })
       return Response.json({
         turn: { id: 'trn_1', thread_id: 'thr_2', status: 'queued' },
         replayed: false,
@@ -712,10 +713,12 @@ test('Desktop unified single-origin mode: all session, turn, pin, and sidebar ca
       })
     }
     if (parsed.pathname === '/v1/threads/loc_1/turns' && method === 'POST') {
-      return Response.json({ id: 'loc_1' })
+      expect(JSON.parse(init.body)).toMatchObject({ text: 'hello local', mode: 'steer' })
+      return Response.json({ turn: { id: 'trn_l1', thread_id: 'loc_1', status: 'running' }, replayed: false, queued: false })
     }
     if (parsed.pathname === '/v1/threads/thr_cloud_1/turns' && method === 'POST') {
-      return Response.json({ turn: { id: 'trn_c1', thread_id: 'thr_cloud_1', status: 'queued' }, replayed: false })
+      expect(JSON.parse(init.body)).toMatchObject({ text: 'hello cloud', mode: 'steer', model_profile_id: 'vertex-prod' })
+      return Response.json({ turn: { id: 'trn_c1', thread_id: 'thr_cloud_1', status: 'queued' }, replayed: false, queued: true })
     }
     if (parsed.pathname === '/v1/sessions/thr_cloud_1/pin' && method === 'POST') {
       return Response.json({ id: 'thr_cloud_1', slug: 'thr_cloud_1', backend: 'cloud', pinned: true, status: 'idle', runtime: 'acp', created_at: '2026-11-22T12:10:00Z', updated_at: '2026-11-22T12:10:00Z', last_attention_at: '2026-11-22T12:10:00Z' })
@@ -734,10 +737,9 @@ test('Desktop unified single-origin mode: all session, turn, pin, and sidebar ca
   expect(cloudCreated.id).toBe('thr_cloud_1')
   expect(cloudCreated.backend).toBe('cloud')
 
-  await api.appendSessionPrompt('loc_1', 'hello local', {}, 'initial')
-  await api.appendSessionPrompt('thr_cloud_1', 'hello cloud', {}, 'initial', undefined, {
-    isCloud: true,
-    runId: 'run_cloud_1',
+  await api.appendSessionPrompt('loc_1', 'hello local', {})
+  await api.appendSessionPrompt('thr_cloud_1', 'hello cloud', {}, {
+    cloudRunId: 'run_cloud_1',
     modelProfileId: 'vertex-prod',
   })
   const pinned = await api.setSessionPinned('thr_cloud_1', true)
@@ -941,7 +943,10 @@ test('listCloudModelProfiles preserves reasoning efforts and Cloud thread/projec
     if (parsed.pathname === '/v1/threads/thr_1' && init.method === 'DELETE') {
       return Response.json({ deleted: true, id: 'thr_1' })
     }
-    if (parsed.pathname === '/v1/threads/thr_1/cancel' || parsed.pathname === '/v1/threads/thr_1/turns') {
+    if (parsed.pathname === '/v1/threads/thr_1/turns') {
+      return Response.json({ turn: { id: 'waiting', thread_id: 'thr_1', status: 'queued' }, replayed: false, queued: true })
+    }
+    if (parsed.pathname === '/v1/threads/thr_1/cancel') {
       return Response.json({ ok: true })
     }
     if (parsed.pathname === '/v1/spaces' && init.method === 'POST') {
@@ -964,11 +969,11 @@ test('listCloudModelProfiles preserves reasoning efforts and Cloud thread/projec
   await api.setSessionTitle('thr_1', 'Renamed', true)
   await api.moveSessionToSpace('thr_1', 'sp_priv')
   const comment = { type: 'selection', text: 'Current step', comment: 'Explain the next step' }
-  await api.mutateSessionQueue('thr_1', {
-    op: 'append', message: { text: '', contexts: [comment], attachment_ids: ['file-1'] },
-  }, { isCloud: true })
+  await api.appendSessionPrompt('thr_1', '', {
+    contexts: [{ id: 'quote', ...comment }], attachments: [{ id: 'file-1', name: 'design.png' }],
+  }, { mode: 'queue', clientRequestId: 'later' })
   expect(calls.find((call) => call.path.endsWith('/turns')).body).toMatchObject({
-    text: '', contexts: [comment], attachment_ids: ['file-1'],
+    mode: 'queue', client_request_id: 'later', text: '', contexts: [comment], attachment_ids: ['file-1'],
   })
   await api.deleteSession('thr_1')
 

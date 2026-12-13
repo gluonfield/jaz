@@ -2,7 +2,6 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useToast } from '@/components/ui/toast'
 import { markThreadSeen } from '@/lib/api/feed'
-import { mutateSessionQueue } from '@/lib/api/sessions'
 import { keys } from '@/lib/query/keys'
 import { appendSessionPrompt } from '@/lib/sessionPrompt'
 import type { SendMessageOptions } from '@/lib/sendMessage'
@@ -44,9 +43,8 @@ export function useDeferredReply(threadId: string, onCommit: () => void) {
 
   const send = useCallback(
     async (text: string, options: SendMessageOptions) => {
-      await appendSessionPrompt(threadId, text, options, 'queued', async (mutation) => {
-        await markThreadSeen(threadId)
-        await mutateSessionQueue(threadId, mutation)
+      await appendSessionPrompt(threadId, text, options, {
+        beforeSend: async () => { await markThreadSeen(threadId) },
       })
     },
     [threadId],

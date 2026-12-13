@@ -50,7 +50,7 @@ globalThis.fetch = async (input, init) => {
     const replayed = turns.includes(body.client_request_id)
     if (!replayed) {
       turns.push(body.client_request_id)
-      // A turn sent while another runs waits its turn, with no row until then.
+      // A server that cannot steer can accept the input into the queue.
       if (!queueTurns && !delayCloudPersist) accept(body.text, body.client_request_id)
     }
     if (loseAcknowledgement) return globalThis.Response.json({ error: 'gateway timeout' }, { status: 504 })

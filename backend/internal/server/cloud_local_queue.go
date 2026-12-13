@@ -123,7 +123,7 @@ func rejectedLocalTurn(status int) bool {
 func (s *Server) sendCloudLocalOutbox(ctx context.Context, bridge cloudLocalTurnBridge, workspace, threadID string, runner storage.Session, req protocol.LocalTurnRequest, id string) (protocol.LocalTurnLease, int, error) {
 	result, status, err := s.startCloudLocalTurn(ctx, bridge, workspace, threadID, runner, req)
 	if result.Turn.ID != "" || rejectedLocalTurn(status) {
-		if _, removeErr := s.mutateSessionQueue(runner.ID, queueRequest{Op: "delete", ID: id}); removeErr != nil && !errors.Is(removeErr, errQueueItemMissing) {
+		if _, removeErr := s.mutateSessionQueue(runner.ID, queueRequest{Op: "delete", ID: id}, nil); removeErr != nil && !errors.Is(removeErr, errQueueItemMissing) {
 			return result, status, removeErr
 		}
 	}

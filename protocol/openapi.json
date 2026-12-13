@@ -2635,6 +2635,14 @@
           "machine_id": {
             "type": "string"
           },
+          "mode": {
+            "description": "Send with steer to join a supported active turn. Use queue to wait. Omitted mode preserves queue on regular threads and steer on bots. Bots reject explicit queue.",
+            "enum": [
+              "steer",
+              "queue"
+            ],
+            "type": "string"
+          },
           "model_profile_id": {
             "type": "string"
           },
@@ -3637,6 +3645,7 @@
       ],
       "post": {
         "operationId": "submitThreadTurn",
+        "description": "Send uses mode=steer to join an active turn when supported. Explicit Queue uses mode=queue on regular threads only. Omitting mode retains queue admission on regular threads and direct delivery on bots.",
         "requestBody": {
           "required": true,
           "content": {

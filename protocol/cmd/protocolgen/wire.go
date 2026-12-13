@@ -19,6 +19,9 @@ func wireSchemas() map[string]shape {
 	for _, value := range []any{protocol.SubmitTurn{}, protocol.SteerTurn{}, protocol.TurnSubmission{}, protocol.Queue{}, protocol.SessionEvent{}, protocol.HistoryCursor{}, protocol.HistoryValidators{}, swarm.Swarm{}, swarm.SwarmOverview{}} {
 		describe(reflect.TypeOf(value), schemas)
 	}
+	mode := stringEnum("steer", "queue")
+	mode["description"] = "Send with steer to join a supported active turn. Use queue to wait. Omitted mode preserves queue on regular threads and steer on bots. Bots reject explicit queue."
+	schemas["SubmitTurn"]["properties"].(shape)["mode"] = mode
 	steer := schemas["SteerTurn"]["properties"].(shape)
 	steer["mode"] = stringEnum("steer", "queue", "interrupt")
 	for _, field := range []string{"images", "attachment_ids", "goal_requested"} {

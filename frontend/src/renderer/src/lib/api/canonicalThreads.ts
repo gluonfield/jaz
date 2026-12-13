@@ -33,7 +33,7 @@ export function newThreadRequestID(): string {
 }
 
 export function submitThreadTurn(id: string, input: SubmitTurn, signal?: AbortSignal) {
-  return post<TurnSubmission>(threadPath(id, '/turns'), input, signal)
+  return post<TurnSubmission>(threadPath(id, '/turns'), { ...input, mode: input.mode ?? 'steer' }, signal)
 }
 
 export function setMessageReaction(threadId: string, messageId: string, emoji: string, action: 'add' | 'remove') {

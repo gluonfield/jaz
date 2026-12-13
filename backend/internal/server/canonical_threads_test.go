@@ -366,6 +366,48 @@ func TestCanonicalQueueKeepsPromptWhenLiveSteerBecomesUnavailable(t *testing.T) 
 	}
 }
 
+func TestCanonicalSendLosesSteeringDuringAdmission(t *testing.T) {
+	for _, ending := range []string{acp.StateRunning, acp.StateIdle} {
+		t.Run(ending, func(t *testing.T) {
+			store, err := sqlitestore.New(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer store.Close()
+			session, err := store.CreateSession(storage.CreateSession{Runtime: storage.RuntimeACP, Title: "In progress"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			agent := &fakeACPManager{job: acp.Job{ID: session.ID, State: acp.StateRunning}, steerSupported: true}
+			agent.onSteer = func() {
+				agent.mu.Lock()
+				defer agent.mu.Unlock()
+				agent.steerSupported = false
+				agent.job.State = ending
+			}
+			handler := (&Server{Store: store, ACP: agent, Events: sessionevents.New(), Locks: sessionlock.New()}).Handler()
+			path := "/v1/threads/" + session.ID + "/turns"
+			const followup = `{"mode":"steer","text":"still send","client_request_id":"late"}`
+			res := canonicalRequest(handler, http.MethodPost, path, followup)
+			queued := ending == acp.StateRunning
+			status := http.StatusAccepted
+			if !queued {
+				status = http.StatusCreated
+				waitForACPSend(t, agent, "still send")
+			}
+			var accepted protocol.TurnSubmission
+			if err := json.Unmarshal(res.Body.Bytes(), &accepted); err != nil || res.Code != status || accepted.Queued != queued {
+				t.Fatalf("steering became unavailable = %d %s", res.Code, res.Body)
+			}
+			res = canonicalRequest(handler, http.MethodPost, path, followup)
+			var retry protocol.TurnSubmission
+			if err := json.Unmarshal(res.Body.Bytes(), &retry); err != nil || res.Code != http.StatusOK || !retry.Replayed || retry.Queued != queued || retry.Turn.ID != accepted.Turn.ID {
+				t.Fatalf("retry after fallback = %d %s", res.Code, res.Body)
+			}
+		})
+	}
+}
+
 func TestCanonicalFiniteReplayDrainsMultipleBoundedBatches(t *testing.T) {
 	store, err := sqlitestore.New(t.TempDir())
 	if err != nil {

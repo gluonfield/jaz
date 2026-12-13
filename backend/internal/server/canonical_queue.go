@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"slices"
 	"strings"
 
 	"github.com/gluonfield/jaz/backend/internal/acp"
@@ -147,6 +146,13 @@ func (s *Server) submitCanonicalTurn(w http.ResponseWriter, r *http.Request, ses
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
+	if err := req.NormalizeMode(session.SourceType == storage.SourceBot); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	if req.Mode == "queue" && rejectBotQueue(w, session) {
+		return
+	}
 	s.admitCanonicalPrompt(w, r, session, req)
 }
 
@@ -161,66 +167,58 @@ func (s *Server) admitCanonicalPrompt(w http.ResponseWriter, r *http.Request, se
 		return
 	}
 	message.ClientRequestID = strings.TrimSpace(req.ClientRequestID)
-	turn, ok := s.admitCanonicalTurn(w, r, session, message, req.ThreadPrompt)
+	turn, ok := s.admitCanonicalTurn(w, r, session, message, req)
 	if !ok {
 		return
 	}
 
-	status := http.StatusAccepted
-	state := "queued"
-	queued := slices.ContainsFunc(turn.Session.QueuedMessages, func(message storage.QueuedMessage) bool {
-		return message.ID == turn.Message.ID
-	})
-	if turn.Replayed {
-		status = http.StatusOK
-		if queued && s.canStartQueuedTurn(turn.Session) {
-			queued = s.drainQueueSoon(session.ID) != turn.Message.ID
-		}
-	} else if session.SourceType == storage.SourceBot || s.announceQueueMutation(turn.Session) == turn.Message.ID {
-		status = http.StatusCreated
-		queued = false
+	queued := turn.Queued()
+	if queued && !turn.Replayed {
+		queued = s.announceQueueMutation(turn.Session) != turn.Message.ID
+	} else if queued && s.canStartQueuedTurn(turn.Session) {
+		queued = s.drainQueueSoon(session.ID) != turn.Message.ID
 	}
-	if !queued {
-		state = "submitted"
-		if status == http.StatusCreated {
-			state = "running"
-		}
-	}
-	writeJSON(w, status, protocol.TurnSubmission{Turn: queueTurn(turn.Session, turn.Message, state), Replayed: turn.Replayed, Queued: queued})
+	response, status := submissionResponse(turn, queued)
+	writeJSON(w, status, response)
 }
 
-func (s *Server) admitCanonicalTurn(w http.ResponseWriter, r *http.Request, session storage.Session, message storage.QueuedMessage, prompt protocol.ThreadPrompt) (turn threads.Submission, admitted bool) {
-	store, ok := s.Store.(threads.SubmissionStore)
-	if !ok {
-		writeError(w, http.StatusServiceUnavailable, errors.New("canonical turn storage is unavailable"))
-		return threads.Submission{}, false
+func submissionResponse(turn threads.Submission, queued bool) (protocol.TurnSubmission, int) {
+	state, status := "running", http.StatusCreated
+	if queued {
+		state, status = "queued", http.StatusAccepted
+	} else if turn.Replayed {
+		state = "submitted"
 	}
-	direct := session.SourceType == storage.SourceBot
+	if turn.Replayed {
+		status = http.StatusOK
+	}
+	return protocol.TurnSubmission{Turn: queueTurn(turn.Session, turn.Message, state), Replayed: turn.Replayed, Queued: queued}, status
+}
+
+func (s *Server) admitCanonicalTurn(w http.ResponseWriter, r *http.Request, session storage.Session, message storage.QueuedMessage, req protocol.SubmitTurn) (turn threads.Submission, admitted bool) {
+	bot := session.SourceType == storage.SourceBot
+	direct := bot || canSteerPrompt(s.ACP, session, req)
 	if direct {
 		if s.ACP == nil {
 			writeError(w, http.StatusServiceUnavailable, errors.New("acp manager is not configured"))
 			return threads.Submission{}, false
 		}
-		defer s.lockPromptAdmission(session.ID)()
+		unlock := s.lockSession(promptAdmissionKey(session.ID))
+		defer func() {
+			unlock()
+			// A queued response claims its prompt when announcing the mutation.
+			if !turn.Queued() {
+				s.drainQueueSoon(session.ID)
+			}
+		}()
 	} else {
 		defer s.lockSession(session.ID)()
 	}
-	turn, err := threads.PrepareSubmission(store, session.ID, message, prompt)
-	if err != nil {
-		writeSubmissionError(w, err)
-		return threads.Submission{}, false
+	turn, ok := prepareSubmission(w, s.Store, session.ID, message, req.ThreadPrompt)
+	if !ok || turn.Replayed {
+		return turn, ok
 	}
-	if turn.Replayed {
-		return turn, true
-	}
-	if message.CloudLocal != nil {
-		if cloudLocalQueueFull(turn.Session.QueuedMessages, message.CloudLocal) {
-			writeError(w, http.StatusTooManyRequests, errCloudLocalQueueFull)
-			return threads.Submission{}, false
-		}
-		prompt.Images = nil
-	}
-	staged, err := s.stageCanonicalImages(session.ID, &turn.Message, prompt.Images)
+	staged, err := s.stageCanonicalImages(session.ID, &turn.Message, req.Images)
 	defer func() {
 		if !admitted {
 			removeStagedAttachments(staged)
@@ -247,11 +245,23 @@ func (s *Server) admitCanonicalTurn(w http.ResponseWriter, r *http.Request, sess
 	ctx, cancel := serverACPBootstrapContextFrom(r.Context())
 	defer cancel()
 	if err = s.ensureManagedWorktree(ctx, turn.Session); err == nil {
-		_, err = s.ACP.SendNow(ctx, acp.SendRequest{
+		send := s.ACP.Input
+		if bot {
+			send = s.ACP.SendNow
+		}
+		_, err = send(ctx, acp.SendRequest{
 			Session: session.ID, Message: message.Text, Contexts: message.Contexts, Attachments: attachments,
 			PlanRequested: message.PlanRequested, GoalRequested: message.GoalRequested, FromUser: true,
 			ClientRequestID: message.ClientRequestID, Receipt: turn.Receipt,
 		})
+	}
+	if !bot && errors.Is(err, acp.ErrSteeringUnsupported) {
+		turn.Session, err = s.mutateSessionQueue(session.ID, queueRequest{Op: "append", Message: turn.Message}, turn.Receipt)
+		if err != nil {
+			writeSubmissionError(w, err)
+			return threads.Submission{}, false
+		}
+		return turn, true
 	}
 	if err != nil {
 		agentsessions.WriteInputError(w, acpSendError(turn.Session, err))
@@ -259,6 +269,27 @@ func (s *Server) admitCanonicalTurn(w http.ResponseWriter, r *http.Request, sess
 	}
 	s.publishMessagesChanged(session.ID)
 	return turn, true
+}
+
+func prepareSubmission(w http.ResponseWriter, store storage.Store, id string, message storage.QueuedMessage, prompt protocol.ThreadPrompt) (threads.Submission, bool) {
+	queue, ok := store.(threads.SubmissionStore)
+	if !ok {
+		writeError(w, http.StatusServiceUnavailable, errors.New("canonical turn storage is unavailable"))
+		return threads.Submission{}, false
+	}
+	turn, err := threads.PrepareSubmission(queue, id, message, prompt)
+	if err != nil {
+		writeSubmissionError(w, err)
+		return threads.Submission{}, false
+	}
+	return turn, true
+}
+
+func canSteerPrompt(manager ACPManager, session storage.Session, req protocol.SubmitTurn) bool {
+	if req.PlanRequested && (session.Turn == nil || !session.Turn.PlanRequested) {
+		return false
+	}
+	return req.Mode == "steer" && manager != nil && manager.CanSteer(session.ID)
 }
 
 func writeSubmissionError(w http.ResponseWriter, err error) {

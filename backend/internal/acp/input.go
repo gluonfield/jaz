@@ -57,11 +57,6 @@ func (m *Manager) inputOutcome(ctx context.Context, req SendRequest, behavior in
 		if found, err := m.hasInputReceipt(session, req); err != nil {
 			return Job{}, "", err
 		} else if found {
-			// Canonical retries replay their saved turn before dispatch.
-			// A fresh turn cannot claim another input route's receipt.
-			if req.Receipt != nil {
-				return Job{}, "", storage.ErrTurnRequestConflict
-			}
 			// Persistence acknowledges admission, even when a crash left
 			// provider dispatch uncertain. A retry must not dispatch again.
 			status, statusErr := m.Status(session.ID)
@@ -125,6 +120,16 @@ func (m *Manager) inputOutcome(ctx context.Context, req SendRequest, behavior in
 }
 
 func (m *Manager) hasInputReceipt(session storage.Session, req SendRequest) (bool, error) {
+	found, err := m.findInputReceipt(session, req)
+	// Canonical retries replay before dispatch. A fresh receipt cannot
+	// claim another input route's request ID.
+	if err == nil && found && req.Receipt != nil {
+		return false, storage.ErrTurnRequestConflict
+	}
+	return found, err
+}
+
+func (m *Manager) findInputReceipt(session storage.Session, req SendRequest) (bool, error) {
 	receipts := inputReceipts(req)
 	if len(receipts) == 0 {
 		return false, nil

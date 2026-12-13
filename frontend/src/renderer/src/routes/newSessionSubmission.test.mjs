@@ -40,6 +40,7 @@ test('opens with the first prompt visible only after persisting it once', async 
       {
         path: '/v1/threads/session-1/turns',
         body: {
+          mode: 'steer',
           client_request_id: expect.any(String),
           text: 'inspect this',
           contexts: [{ type: 'selection', text: 'evidence', comment: 'note' }],

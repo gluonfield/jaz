@@ -58,7 +58,7 @@ func (s *Server) handleQueueAction(w http.ResponseWriter, r *http.Request, sessi
 }
 
 func (s *Server) updateSessionQueue(sessionID string, req queueRequest) (storage.Session, error) {
-	updated, err := s.mutateSessionQueue(sessionID, req)
+	updated, err := s.mutateSessionQueue(sessionID, req, nil)
 	if err != nil {
 		return storage.Session{}, err
 	}
@@ -74,7 +74,7 @@ func (s *Server) announceQueueMutation(session storage.Session) string {
 	return ""
 }
 
-func (s *Server) mutateSessionQueue(sessionID string, req queueRequest) (storage.Session, error) {
+func (s *Server) mutateSessionQueue(sessionID string, req queueRequest, receipt *storage.TurnReceipt) (storage.Session, error) {
 	unlock := s.lockSession(sessionID)
 	defer unlock()
 
@@ -82,7 +82,7 @@ func (s *Server) mutateSessionQueue(sessionID string, req queueRequest) (storage
 	if err != nil {
 		return storage.Session{}, err
 	}
-	return s.saveQueueMutation(session, req, nil)
+	return s.saveQueueMutation(session, req, receipt)
 }
 
 func (s *Server) saveQueueMutation(session storage.Session, req queueRequest, receipt *storage.TurnReceipt) (storage.Session, error) {

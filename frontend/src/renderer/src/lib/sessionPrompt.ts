@@ -1,44 +1,35 @@
-import { newThreadRequestID } from '@/lib/api/canonicalThreads'
+import type { SubmitTurn } from '@/lib/api/canonicalThreadTypes'
+import { newThreadRequestID, submitThreadTurn } from '@/lib/api/canonicalThreads'
 import { isCloudApiSession } from '@/lib/api/client'
-import {
-  mutateSessionQueue,
-  type QueueMutation,
-  uploadSessionFiles,
-} from '@/lib/api/sessions'
+import { uploadSessionFiles } from '@/lib/api/sessions'
 import type { Attachment, QueuedMessageInput } from '@/lib/api/types'
 import { normalizeQueuedMessageInput } from '@/lib/sessionQueue'
 import { preparedSendMessage, type SendMessageOptions } from '@/lib/sendMessage'
 import { telemetry } from '@/lib/telemetry'
 
-type AppendMutation = Extract<QueueMutation, { op: 'append' }>
-type Append = (mutation: AppendMutation) => Promise<void>
-type PromptKind = 'initial' | 'queued'
-
-export interface AppendedSessionPrompt {
+interface AppendedSessionPrompt {
   message: QueuedMessageInput
   attachments: Attachment[]
   clientRequestId: string
 }
 
-export interface AppendPromptCloudContext {
-  isCloud?: boolean
-  runId?: string
+interface PromptDelivery {
+  cloudRunId?: string
   modelProfileId?: string
   clientRequestId?: string
+  mode?: SubmitTurn['mode']
+  beforeSend?: () => Promise<void>
 }
 
 export async function appendSessionPrompt(
   sessionId: string,
   text: string,
   options: SendMessageOptions,
-  kind: PromptKind,
-  append?: Append,
-  cloud?: AppendPromptCloudContext,
+  delivery: PromptDelivery = {},
 ): Promise<AppendedSessionPrompt | null> {
-  const isCloud = isCloudApiSession() || Boolean(cloud?.isCloud) || Boolean(cloud?.modelProfileId)
-  const clientRequestId = cloud?.clientRequestId ?? newThreadRequestID()
-  const runId = cloud?.runId || sessionId
-  const uploaded = await uploadSessionFiles(sessionId, options.files ?? [], isCloud ? runId : undefined)
+  const clientRequestId = delivery.clientRequestId ?? newThreadRequestID()
+  const runId = delivery.cloudRunId ?? (isCloudApiSession() ? sessionId : undefined)
+  const uploaded = await uploadSessionFiles(sessionId, options.files ?? [], runId)
   const prepared = preparedSendMessage(options, uploaded)
   const prompt = normalizeQueuedMessageInput({
     text,
@@ -48,15 +39,18 @@ export async function appendSessionPrompt(
     goal_requested: options.goalRequested,
   })
   if (!prompt) return null
-  const attachments = prepared.attachments
-  const mutation: AppendMutation = { op: 'append', message: prompt, clientRequestId, modelProfileId: cloud?.modelProfileId }
-  if (append) await append(mutation)
-  else await mutateSessionQueue(sessionId, mutation)
+  await delivery.beforeSend?.()
+  const receipt = await submitThreadTurn(sessionId, {
+    ...prompt,
+    mode: delivery.mode,
+    client_request_id: clientRequestId,
+    model_profile_id: delivery.modelProfileId,
+  })
   telemetry.messageSent({
-    queued: kind === 'queued',
+    queued: receipt.queued,
     planRequested: Boolean(prompt.plan_requested),
     goalRequested: Boolean(prompt.goal_requested),
     attachmentCount: prompt.attachment_ids?.length ?? 0,
   })
-  return { message: prompt, attachments, clientRequestId }
+  return { message: prompt, attachments: prepared.attachments, clientRequestId }
 }
