@@ -3,10 +3,9 @@ import type { QueuedAction, QueuedMessage, QueuedMessageInput } from '@/lib/api/
 import { hasMessageContextContent, normalizeBrowserAnnotation } from '@/lib/messageContext'
 
 export function normalizeQueuedMessagesForDisplay(prompts: QueuedMessage[]): QueuedMessage[] {
-  return prompts.flatMap((prompt, index) => {
+  return prompts.flatMap((prompt) => {
     const normalized = normalizeQueuedMessageInput(prompt)
-    if (!normalized) return []
-    return [{ ...normalized, id: normalized.id?.trim() || `legacy-${index}` }]
+    return normalized?.id ? [{ ...normalized, id: normalized.id }] : []
   })
 }
 

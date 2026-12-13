@@ -27,6 +27,8 @@ test('a sent message stays on screen from send until the saved copy of it is loa
       queuedBehindRunningTurn: 'while you work',
       queuedTurnStarted: 1,
       queuedTurnSettled: true,
+      queuedReceipt: 'accepted',
+      outboxAfterQueueReceipt: false,
       cloudPendingBeforePersist: 'cloud async persist',
       cloudPersistedSettled: true,
       replyContexts: Array(2).fill([{ type: 'reply', id: 'm2', role: 'assistant', text: 'the report' }]),

@@ -18,10 +18,14 @@ globalThis.onmessage = async (event) => {
 
   globalThis.fetch = async (input, init) => {
     const url = new globalThis.URL(String(input))
+    if (url.pathname === '/v1/sessions/session-1/attachments') {
+      requests.push({ path: url.pathname })
+      return globalThis.Response.json({ id: 'upload-' + requests.length, name: 'file.txt' })
+    }
     const body = JSON.parse(String(init?.body ?? '{}'))
     requests.push({ path: url.pathname, body })
-    if (url.pathname === '/v1/sessions') {
-      return globalThis.Response.json({ id: 'session-1' })
+    if (url.pathname === '/v1/threads') {
+      return globalThis.Response.json({ id: 'session-1', slug: 'thread' })
     }
     if (url.pathname === '/v1/sessions/session-1/agent/config') {
       configStarted.resolve()
@@ -31,6 +35,9 @@ globalThis.onmessage = async (event) => {
         : new globalThis.Response(null, { status: 204 })
     }
     if (url.pathname === '/v1/threads/session-1/turns') {
+      if (parameters.has('retry') && requests.filter((r) => r.path.endsWith('/turns')).length === 1) {
+        return globalThis.Response.json({ error: 'lost response' }, { status: 504 })
+      }
       started.resolve()
       await durable.promise
       return globalThis.Response.json({ id: 'session-1' })
@@ -42,6 +49,16 @@ globalThis.onmessage = async (event) => {
   if (parameters.has('canonical')) {
     const { setApiServerMode } = await import('../lib/api/client')
     setApiServerMode('local', { queue_mutations: true })
+  }
+  if (parameters.has('retry')) {
+    const attempt = { current: undefined }
+    const file = new globalThis.File(['hello'], 'file.txt', { type: 'text/plain' })
+    const submit = () => submitNewSession({}, 'opening', { files: [file] }, () => {}, attempt)
+    durable.resolve()
+    const error = await submit().catch((cause) => cause.message)
+    await submit()
+    globalThis.postMessage({ error, requests })
+    return
   }
   let route = '/new'
   let settled = false

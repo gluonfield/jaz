@@ -13,6 +13,12 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
+const (
+	threadTurnRoute  = "POST /v1/threads/{id}/turns"
+	threadSteerRoute = "POST /v1/threads/{id}/steer"
+	threadInputRoute = "POST /v1/threads/{id}/agent/input"
+)
+
 func (s *Server) mountCanonicalThreads(mux workspaceMux) {
 	mux.handleAdapter("POST /v1/threads", s.createCanonicalThread)
 	mux.HandleFunc("GET /v1/threads/{id}", s.canonicalThread(func(w http.ResponseWriter, _ *http.Request, session storage.Session) {
@@ -21,14 +27,14 @@ func (s *Server) mountCanonicalThreads(mux workspaceMux) {
 	mux.handleAdapter("PATCH /v1/threads/{id}", s.canonicalThread(s.patchCanonicalThread))
 	mux.handleAdapter("DELETE /v1/threads/{id}", s.canonicalThread(s.deleteCanonicalThread))
 	mux.handleAdapter("PUT /v1/threads/{id}/user-state", s.canonicalThread(s.patchCanonicalUserState))
-	mux.handleAdapter("POST /v1/threads/{id}/steer", s.canonicalThread(s.steerCanonicalThread))
-	mux.handleAdapter("POST /v1/threads/{id}/agent/input", s.canonicalThread(s.voiceAgentInput))
+	mux.handleAdapter(threadSteerRoute, s.canonicalThread(s.steerCanonicalThread))
+	mux.handleAdapter(threadInputRoute, s.canonicalThread(s.voiceAgentInput))
 	mux.HandleFunc("GET /v1/threads/{id}/events", s.canonicalThread(s.streamCanonicalEvents))
 	mux.handleAdapter("GET /v1/threads/{id}/queue", s.canonicalThread(func(w http.ResponseWriter, _ *http.Request, session storage.Session) {
 		s.writeCanonicalQueue(w, session, http.StatusOK)
 	}))
 	mux.handleAdapter("POST /v1/threads/{id}/queue", s.canonicalThread(s.mutateCanonicalQueue))
-	mux.handleAdapter("POST /v1/threads/{id}/turns", s.canonicalThread(s.submitCanonicalTurn))
+	mux.handleAdapter(threadTurnRoute, s.canonicalThread(s.submitCanonicalTurn))
 	mux.handleAdapter("POST /v1/threads/{id}/cancel", s.handleCancelCanonicalThread)
 	mux.HandleFunc("GET /v1/threads/{id}/repo", s.canonicalThread(s.handleSessionRepo))
 	mux.HandleFunc("GET /v1/threads/{id}/repo/changes", s.canonicalThread(s.handleSessionRepoChanges))
@@ -108,69 +114,8 @@ func (s *Server) forwardCanonicalThread(w http.ResponseWriter, r *http.Request, 
 				defer s.kickCloudLocalQueue(bridge, workspace, id, runner.ID)
 			}
 		}
-	case "POST /v1/threads/{id}/agent/input":
-		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 256<<10))
-		if err != nil {
-			writeError(w, http.StatusBadRequest, err)
-			return true
-		}
-		if s.trySubmitModeBTurn(w, r, workspace, r.PathValue("id"), body) {
-			return true
-		}
-		r.Body = io.NopCloser(bytes.NewReader(body))
-	case "POST /v1/threads/{id}/steer":
-		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))
-		if err != nil {
-			writeError(w, http.StatusBadRequest, err)
-			return true
-		}
-		if s.trySubmitModeBTurn(w, r, workspace, r.PathValue("id"), body) {
-			return true
-		}
-		if bridge, ok := s.Cloud.(interface {
-			SteerThread(context.Context, string, string, json.RawMessage) (json.RawMessage, int, error)
-		}); ok {
-			raw, status, err := bridge.SteerThread(r.Context(), workspace, r.PathValue("id"), body)
-			if err != nil {
-				cloud.WriteError(w, err)
-			} else {
-				cloud.WriteRawJSON(w, status, raw)
-			}
-			return true
-		}
-		r.Body = io.NopCloser(bytes.NewReader(body))
-	case "POST /v1/threads/{id}/turns":
-		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 12<<20))
-		if err != nil {
-			writeError(w, http.StatusBadRequest, err)
-			return true
-		}
-		id := r.PathValue("id")
-		if s.trySubmitModeBTurn(w, r, workspace, id, body) {
-			return true
-		}
-		execution, err := s.loadCloudDeviceExecution(workspace, id)
-		if err != nil {
-			writeError(w, http.StatusInternalServerError, err)
-			return true
-		}
-		body, err = execution.apply(body)
-		if err != nil {
-			writeError(w, http.StatusBadRequest, err)
-			return true
-		}
-		if bridge, ok := s.Cloud.(interface {
-			CreateTurn(context.Context, string, string, json.RawMessage) (json.RawMessage, int, error)
-		}); ok {
-			raw, status, err := bridge.CreateTurn(r.Context(), workspace, id, body)
-			if err != nil {
-				cloud.WriteError(w, err)
-				return true
-			}
-			cloud.WriteRawJSON(w, status, raw)
-			return true
-		}
-		r.Body = io.NopCloser(bytes.NewReader(body))
+	case threadTurnRoute, threadSteerRoute, threadInputRoute:
+		return s.forwardThreadInput(w, r, workspace)
 	case "PATCH /v1/threads/{id}":
 		if bridge, ok := s.Cloud.(interface {
 			UpdateThread(context.Context, string, string, json.RawMessage) (json.RawMessage, int, error)
@@ -201,4 +146,51 @@ func (s *Server) forwardCanonicalThread(w http.ResponseWriter, r *http.Request, 
 		return true
 	}
 	return s.proxyCloud(w, r)
+}
+
+func (s *Server) forwardThreadInput(w http.ResponseWriter, r *http.Request, workspace string) bool {
+	var limit int64 = 256 << 10
+	var action cloudsync.ThreadInput
+	switch r.Pattern {
+	case threadTurnRoute:
+		limit, action = 12<<20, cloudsync.SubmitTurn
+	case threadSteerRoute:
+		limit, action = 1<<20, cloudsync.SteerTurn
+	}
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return true
+	}
+	id := r.PathValue("id")
+	if s.trySubmitModeBTurn(w, r, workspace, id, body) {
+		return true
+	}
+	if action == cloudsync.SubmitTurn {
+		execution, err := s.loadCloudDeviceExecution(workspace, id)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, err)
+			return true
+		}
+		body, err = execution.apply(body)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, err)
+			return true
+		}
+	}
+	bridge, ok := s.Cloud.(interface {
+		SendThreadInput(context.Context, string, string, cloudsync.ThreadInput, json.RawMessage) (json.RawMessage, int, error)
+	})
+	if !ok || r.Pattern == threadInputRoute {
+		r.Body = io.NopCloser(bytes.NewReader(body))
+		r.ContentLength = int64(len(body))
+		return s.proxyCloud(w, r)
+	}
+	raw, status, err := bridge.SendThreadInput(r.Context(), workspace, id, action, body)
+	if err != nil {
+		cloud.WriteError(w, err)
+	} else {
+		cloud.WriteRawJSON(w, status, raw)
+	}
+	return true
 }

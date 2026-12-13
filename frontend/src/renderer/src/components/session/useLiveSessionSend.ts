@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { isCloudApiSession } from '@/lib/api/client'
 import type { ChatMessage, SessionMessages } from '@/lib/api/types'
 import { deliverMessage, newOutboxSend } from '@/lib/messageDelivery'
@@ -14,8 +14,6 @@ import {
 import { invalidateSessionTurnQueries } from '@/lib/query/invalidate'
 import { keys } from '@/lib/query/keys'
 import type { SendMessageHandler } from '@/lib/sendMessage'
-import { hasCompletedLiveReply, type LiveExchange } from './liveTranscript'
-
 const NO_MESSAGES: ChatMessage[] = []
 
 // Sends a thread's messages and reads them back: `messages` is the loaded
@@ -33,68 +31,35 @@ export function useLiveSessionSend({
   initialPrompt?: PendingUserMessage
 }) {
   const queryClient = useQueryClient()
-  const [live, setLive] = useState<LiveExchange | null>(null)
-  const [streaming, setStreaming] = useState(false)
-  const sendRef = useRef<{ controller: AbortController; acceptance: ReturnType<typeof deliverMessage>['acceptance'] } | null>(null)
-  const recovered = Boolean(live?.error && history && hasCompletedLiveReply(live, history))
+  const sendRef = useRef<AbortController | null>(null)
   const sends = useOutbox(sessionId)
+  const pending = sends.findLast((item) => item.state === 'sending' || item.state === 'sent')
   const transcript = useMemo(
     () => outboxTranscript(
       history?.messages ?? NO_MESSAGES,
-      initialPrompt ? [{ ...initialPrompt, id: initialPrompt.id ?? 'initial', state: 'delivered' }, ...sends] : sends,
+      initialPrompt ? [{ ...initialPrompt, state: 'delivered' }, ...sends] : sends,
     ),
     [history?.messages, initialPrompt, sends],
   )
 
   useEffect(() => removeOutboxMessages(sessionId, transcript.settled), [sessionId, transcript])
 
-  useEffect(() => {
-    if (recovered) setLive((current) => (current === live ? null : current))
-  }, [history, live, recovered])
-
-  useEffect(() => () => {
-    const pending = sendRef.current
-    if (pending) {
-      void pending.acceptance.then(() => pending.controller.abort())
-    }
-  }, [sessionId])
-
-  const deliver = useCallback((entry: OutboxSend) => {
+  const deliver = useCallback(async (entry: OutboxSend) => {
     const controller = new AbortController()
-    const current = () => sendRef.current?.controller === controller
     const isCloud = history?.session.backend === 'cloud' || isCloudApiSession()
-    setLive({
-      user: entry.text,
-      at: entry.message.created_at,
-      baselineMessageSeq: entry.baselineMessageSeq,
-      baselineEventSeq: queryClient.getQueryData<SessionMessages>(keys.sessionMessages(sessionId))?.latest_event_seq ?? 0,
-      planRequested: Boolean(entry.options.planRequested),
-      assistant: '',
-      tools: [],
-    })
-    setStreaming(true)
-    const delivery = deliverMessage({
+    sendRef.current = controller
+    const { acceptance, error } = await deliverMessage({
       queryClient,
       sessionId,
       entry,
       cloudRunId: isCloud ? history?.session.run_id || sessionId : undefined,
       signal: controller.signal,
     })
-    sendRef.current = { controller, acceptance: delivery.acceptance }
-
-    void delivery.settled.then(async (failure) => {
-      const accepted = await delivery.acceptance === 'accepted'
-      const error = controller.signal.aborted ? undefined : failure
-      if (error && (!accepted || current())) onCriticalError(error)
-      queryClient.invalidateQueries({ queryKey: keys.sidebarSessions })
-      invalidateSessionTurnQueries(queryClient, sessionId, isCloud)
-      if (current()) {
-        setStreaming(false)
-        sendRef.current = null
-        setLive((prev) => (prev && accepted && error ? { ...prev, error } : null))
-      }
-    })
-    return delivery.acceptance
+    if (error && !controller.signal.aborted) onCriticalError(error)
+    void queryClient.invalidateQueries({ queryKey: keys.sidebarSessions })
+    invalidateSessionTurnQueries(queryClient, sessionId, isCloud)
+    if (sendRef.current === controller) sendRef.current = null
+    return acceptance
   }, [history?.session.backend, history?.session.run_id, onCriticalError, queryClient, sessionId])
 
   const send = useCallback<SendMessageHandler>((text, options = {}, restoreDraft) => {
@@ -109,21 +74,14 @@ export function useLiveSessionSend({
 
   const retry = useCallback((id: string) => {
     const failed = outbox(sessionId).find((item) => item.id === id && item.state === 'failed')
-    if (failed) deliver(failed)
+    if (failed) void deliver(failed)
   }, [deliver, sessionId])
 
   const discard = useCallback((id: string) => removeOutboxMessages(sessionId, [id]), [sessionId])
 
   const abort = useCallback(() => {
-    const pending = sendRef.current
-    if (!pending) {
-      return
-    }
-    pending.controller.abort()
-    sendRef.current = null
-    setStreaming(false)
-    setLive(null)
+    sendRef.current?.abort()
   }, [])
 
-  return { live: recovered ? null : live, streaming, messages: transcript.messages, send, retry, discard, abort }
+  return { pending, messages: transcript.messages, send, retry, discard, abort }
 }

@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { coalesceSessionEvents, mergeSessionEvent } from '@/lib/sessionEvents'
 import { buildTimeline, classifyTurnItems, stableEventKey } from './timeline'
 
 test('batch lookup apps stay off the timeline while explicit opens and tool history remain', () => {
@@ -32,6 +33,22 @@ test('batch lookup apps stay off the timeline while explicit opens and tool hist
     }
   }
   expect(events.filter((event) => event.type === 'mcp_app')).toHaveLength(506)
+})
+
+test('late corrections retain the answer position across tools, live and on replay', () => {
+  const answer = (seq, content, op) => ({
+    ...acpEvent('thread', 'acp_message', seq), seq, content, projection_key: 'answer', projection_op: op,
+  })
+  const tool = { ...acpEvent('thread', 'acp_tool', 2, { tool_calls: [{ id: 'check', status: 'completed' }] }), seq: 2 }
+  const raw = [answer(1, 'Two', 'append'), tool, answer(3, 'Three', 'replace'), answer(4, ' overdue.', 'append')]
+  const next = { seq: 5, role: 'user', content: 'Which?', created_at: new Date(2500).toISOString() }
+  const live = raw.reduce(mergeSessionEvent, [])
+  for (const events of [live, coalesceSessionEvents(raw), coalesceSessionEvents(live)]) {
+    const { chronological, latestSequence } = buildTimeline([next], events, 'thread', true)
+    expect(chronological.map(item => item.kind)).toEqual(['event', 'activity', 'message'])
+    expect(chronological[0].event).toMatchObject({ content: 'Three overdue.', seq: 4, first_seq: 1, at: raw[0].at })
+    expect(latestSequence).toBe(4)
+  }
 })
 
 test('unlabelled answers stay inline before tools in any language', () => {

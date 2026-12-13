@@ -40,8 +40,11 @@ type acpTranscriptBuffer struct {
 	currentRunID   string
 }
 
-func (m *Manager) queueACPAssistantText(job *jobState, content, upstreamMessageID string, phase protocol.AssistantPhase, replace bool) {
-	m.queueACPTranscript(job, acpTranscriptRun{eventType: protocol.TypeACPMessage, chunks: []string{content}, upstreamMessageID: upstreamMessageID, phase: phase, replace: replace})
+func (m *Manager) queueACPAssistantText(job *jobState, message assistantChunk) {
+	m.queueACPTranscript(job, acpTranscriptRun{
+		eventType: protocol.TypeACPMessage, chunks: []string{message.text},
+		upstreamMessageID: message.id, phase: message.phase, replace: message.replace,
+	})
 }
 
 func (m *Manager) queueACPThought(job *jobState, content string) {
@@ -130,7 +133,7 @@ func (b *acpTranscriptBuffer) queue(m *Manager, run acpTranscriptRun, turnKey st
 	defer b.mu.Unlock()
 	run.turnKey = turnKey
 	run.textRunID = b.textRunIDLocked(run.eventType, run.upstreamMessageID, turnKey)
-	if n := len(b.runs); n > 0 && !run.replace && b.runs[n-1].turnKey == turnKey && b.runs[n-1].eventType == run.eventType && b.runs[n-1].textRunID == run.textRunID && b.runs[n-1].phase == run.phase {
+	if n := len(b.runs); n > 0 && run.continues(b.runs[n-1]) {
 		b.runs[n-1].chunks = append(b.runs[n-1].chunks, run.chunks...)
 	} else {
 		b.runs = append(b.runs, run)
@@ -140,6 +143,11 @@ func (b *acpTranscriptBuffer) queue(m *Manager, run acpTranscriptRun, turnKey st
 			m.flushACPTranscriptBuffer(b)
 		})
 	}
+}
+
+func (run acpTranscriptRun) continues(previous acpTranscriptRun) bool {
+	return !run.replace && run.turnKey == previous.turnKey && run.eventType == previous.eventType &&
+		run.textRunID == previous.textRunID && run.phase == previous.phase
 }
 
 func textRunID(upstreamMessageID string) string {

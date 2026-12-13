@@ -31,6 +31,9 @@ async function run() {
   const stalledReads: ServerResponse[] = []
   const uploaded: string[] = []
   let initialPrompt = ''
+  let openingRequestId = ''
+  let submittedRequestId = ''
+  let submittedFiles: string[] = []
   let visibleWindows = 0
   let focusedWindows = 0
   const server = createServer(async (request, response) => {
@@ -201,9 +204,11 @@ async function run() {
       response.end(Buffer.concat(chunks).toString())
       return
     }
-    if (path === '/v1/sessions' && request.method === 'POST') {
-      request.resume()
-      response.end(JSON.stringify({ id: 'folder-drop' }))
+    if (path === '/v1/threads' && request.method === 'POST') {
+      const chunks = []
+      for await (const chunk of request) chunks.push(chunk)
+      openingRequestId = JSON.parse(Buffer.concat(chunks).toString()).idempotency_key
+      response.end(JSON.stringify({ id: 'folder-drop', slug: 'folder-drop' }))
       return
     }
     if (path === '/v1/sessions/folder-drop/attachments' || path === '/v1/threads/folder-drop/turns') {
@@ -214,8 +219,14 @@ async function run() {
         uploaded.push(body)
         response.end(JSON.stringify({ id: 'file', filename: 'sample.txt', content_type: 'text/plain' }))
       } else {
-        initialPrompt = JSON.parse(body).text
-        response.end('{}')
+        const input = JSON.parse(body)
+        initialPrompt = input.text
+        submittedRequestId = input.client_request_id
+        submittedFiles = input.attachment_ids
+        response.end(JSON.stringify({
+          turn: { id: 'opening', thread_id: 'folder-drop', client_request_id: submittedRequestId },
+          replayed: false, queued: false,
+        }))
       }
       return
     }
@@ -315,6 +326,9 @@ async function run() {
   await evaluate(`${sendButton}.click()`)
   assert.equal(await evaluate('fixture.submission'), 'folder-drop')
   assert.equal(initialPrompt, `Look at [@Folder fixture](<${directory}>)`)
+  assert.ok(openingRequestId)
+  assert.equal(submittedRequestId, openingRequestId)
+  assert.deepEqual(submittedFiles, ['file'])
   assert.equal(uploaded.length, 1)
   assert.match(uploaded[0], /filename="sample.txt"[\s\S]*Sample attachment/)
   stage = 'offline streaming and embedded resources'

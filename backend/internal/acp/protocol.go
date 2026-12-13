@@ -78,10 +78,7 @@ func (m *Manager) applyJobUpdate(job *jobState, raw json.RawMessage) {
 	var title string
 	var currentTitle string
 	var publishACP bool
-	var messageChunk string
-	var messageID string
-	var assistantPhase protocol.AssistantPhase
-	var replace bool
+	var message assistantChunk
 	var messageImage *protocol.Image
 	var thoughtChunk string
 	var thoughtMessageID string
@@ -159,17 +156,12 @@ func (m *Manager) applyJobUpdate(job *jobState, raw json.RawMessage) {
 		block, _ := acpschema.DecodeContentBlock(event.Content)
 		switch content := block.(type) {
 		case acpschema.TextContentBlock:
-			messageChunk = content.Text
+			message = readAssistantChunk(event, content.Text)
+			if message.text != "" || message.replace {
+				job.applyAssistantLocked(message, warning == nil)
+			}
 		case acpschema.ImageContentBlock:
 			messageImage = &protocol.Image{Base64: content.Data, MediaType: content.MimeType, URL: content.URI}
-		}
-		messageID = derefString(event.MessageID)
-		meta, _ := event.Meta[protocol.ACPAssistantMeta].(map[string]any)
-		phase, _ := meta["phase"].(string)
-		assistantPhase = protocol.ParseAssistantPhase(phase)
-		replace = messageID != "" && meta["replace"] == true && messageImage == nil
-		if messageChunk != "" || replace {
-			job.applyAssistantLocked(messageID, messageChunk, assistantPhase, replace, warning == nil)
 		}
 	case acpschema.AgentThoughtChunkUpdate:
 		thoughtChunk = contentText(event.Content)
@@ -217,7 +209,7 @@ func (m *Manager) applyJobUpdate(job *jobState, raw json.RawMessage) {
 		}
 	}
 	if job.turn != nil {
-		progress := warning == nil && (messageChunk != "" || messageImage != nil || thoughtChunk != "" || toolEvent != nil || planned)
+		progress := warning == nil && (message.text != "" || messageImage != nil || thoughtChunk != "" || toolEvent != nil || planned)
 		job.turn.trackProviderRetries(warning, progress)
 		retrying := warning != nil && !warning.notice()
 		if progress {
@@ -253,8 +245,8 @@ func (m *Manager) applyJobUpdate(job *jobState, raw json.RawMessage) {
 			}
 		}
 	}
-	if messageChunk != "" || replace {
-		m.queueACPAssistantText(job, messageChunk, messageID, assistantPhase, replace)
+	if message.text != "" || message.replace {
+		m.queueACPAssistantText(job, message)
 	}
 	if messageImage != nil {
 		view := job.eventView()

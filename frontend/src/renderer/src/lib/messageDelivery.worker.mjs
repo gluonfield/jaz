@@ -66,10 +66,10 @@ const loaded = () => queryClient.getQueryData(history.queryKey).messages
 const send = (text, cloudRunId) => {
   const controller = new globalThis.AbortController()
   const entry = newOutboxSend(text, {}, loaded().at(-1).seq)
-  return { controller, id: entry.id, ...deliver(entry, controller, cloudRunId) }
+  return { controller, id: entry.id, settled: deliver(entry, controller, cloudRunId) }
 }
 const deliver = (entry, controller = new globalThis.AbortController(), cloudRunId) =>
-  deliverMessage({ queryClient, sessionId: 'thread', entry, cloudRunId, signal: controller.signal, onEvent: () => {} })
+  deliverMessage({ queryClient, sessionId: 'thread', entry, cloudRunId, signal: controller.signal })
 const view = () => outboxTranscript(loaded(), outbox('thread')).messages.map((message) =>
   message.delivery ? `${message.content} (${message.delivery.state})` : message.content)
 const tick = () => new Promise((resolve) => globalThis.setTimeout(resolve, 0))
@@ -101,13 +101,12 @@ steps.settledAfterHistoryReturns = outboxTranscript(loaded(), outbox('thread')).
 // Refused before it is accepted, then sent again.
 refuse = 'agent did not start'
 const fourth = send('try this')
-await fourth.settled
-steps.refusedOutcome = await fourth.acceptance
+steps.refusedOutcome = (await fourth.settled).acceptance
 steps.refused = view()
 steps.refusedError = outbox('thread').find((entry) => entry.id === fourth.id).error
 steps.savedAfterRefusal = saved.filter((message) => message.content === 'try this').length
 refuse = ''
-await deliver(outbox('thread').find((entry) => entry.id === fourth.id)).settled
+await deliver(outbox('thread').find((entry) => entry.id === fourth.id))
 steps.retried = view()
 steps.savedAfterRetry = saved.filter((message) => message.content === 'try this').length
 
@@ -124,7 +123,7 @@ accepting = Promise.resolve()
 // Cloud: the retry of a turn whose answer was lost is a replay, not a second turn.
 const sixth = send('cloud turn', 'run')
 await sixth.settled
-await deliver({ ...newOutboxSend('cloud turn', {}, loaded().at(-1).seq), id: sixth.id }, undefined, 'run').settled
+await deliver({ ...newOutboxSend('cloud turn', {}, loaded().at(-1).seq), id: sixth.id }, undefined, 'run')
 steps.cloudTurns = turns.filter((id) => id === sixth.id).length
 steps.cloudSaved = saved.filter((message) => message.content === 'cloud turn').length
 
@@ -154,7 +153,7 @@ delayCloudPersist = false
 // A reply names the message it answers to a Local agent and a Cloud turn alike.
 const answered = { type: 'reply', id: 'm2', role: 'assistant', text: 'the report' }
 for (const run of [undefined, 'run']) {
-  await deliver(newOutboxSend(`reply ${run ?? 'local'}`, { contexts: [answered] }, loaded().at(-1).seq), undefined, run).settled
+  await deliver(newOutboxSend(`reply ${run ?? 'local'}`, { contexts: [answered] }, loaded().at(-1).seq), undefined, run)
 }
 steps.replyContexts = sentContexts
 
@@ -174,20 +173,29 @@ steps.clippedLocalSettled = outboxTranscript(loaded(), outbox('thread')).settled
 // The server commits the message but the receipt is lost.
 loseAcknowledgement = true
 const lostLocal = send('local acknowledgement lost')
-steps.localReceiptRecovered = (await lostLocal.settled) === undefined
-steps.localAcceptedFromHistory = await lostLocal.acceptance
+const recovered = await lostLocal.settled
+steps.localReceiptRecovered = recovered.error === undefined
+steps.localAcceptedFromHistory = recovered.acceptance
 steps.localAfterLostAcknowledgement = view().filter((content) => content.startsWith('local acknowledgement lost'))
 
 // Cloud: the gateway times out and the committed row has yet to reach history.
 historyClip = 1
 const lostCloud = send('cloud acknowledgement lost', 'run')
-await lostCloud.settled
-steps.cloudInitiallyUnconfirmed = await lostCloud.acceptance === 'unconfirmed' && view().at(-1) === 'cloud acknowledgement lost (failed)'
+steps.cloudInitiallyUnconfirmed = (await lostCloud.settled).acceptance === 'unconfirmed' && view().at(-1) === 'cloud acknowledgement lost (failed)'
 loseAcknowledgement = false
 historyClip = 0
 await queryClient.refetchQueries(history)
 steps.cloudAfterLostAcknowledgement = view().filter((content) => content.startsWith('cloud acknowledgement lost'))
 steps.cloudLostAcknowledgementSettled = outboxTranscript(loaded(), outbox('thread')).settled.includes(lostCloud.id)
 
+const { keys } = await import('./query/keys')
+queueTurns = true
+loseAcknowledgement = true
+const queued = send('accepted, then edited', 'run')
+queryClient.setQueryData(keys.sessionQueue('thread'), {
+  queue: [{ id: 'server-turn', client_request_id: queued.id, message: { text: 'edited' } }],
+})
+steps.queuedReceipt = (await queued.settled).acceptance
+steps.outboxAfterQueueReceipt = outbox('thread').some(({ id }) => id === queued.id)
 queryClient.clear()
 globalThis.postMessage(steps)

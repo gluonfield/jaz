@@ -185,6 +185,14 @@ func TestHTTPAppsDraftPublishTicketContentAndKV(t *testing.T) {
 		t.Fatalf("kv put status=%d etag=%q body=%s", putRec.Code, putRec.Header().Get("ETag"), putRec.Body.String())
 	}
 
+	malformed := httptest.NewRequest(http.MethodPut, "/v1/apps/"+appID+"/kv/count", strings.NewReader(`{"value":"43"}`))
+	malformed.Header.Set("If-Match", `"rev-1`)
+	bad := httptest.NewRecorder()
+	mux.ServeHTTP(bad, malformed)
+	if bad.Code != http.StatusBadRequest {
+		t.Fatalf("unclosed revision tag accepted with status %d", bad.Code)
+	}
+
 	staleReq := httptest.NewRequest(http.MethodPut, "/v1/apps/"+appID+"/kv/count", strings.NewReader(`{"value":"43"}`))
 	staleReq.Header.Set("If-Match", `"rev-99"`)
 	staleRec := httptest.NewRecorder()

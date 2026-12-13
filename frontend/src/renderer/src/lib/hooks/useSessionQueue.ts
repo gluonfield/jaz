@@ -7,7 +7,6 @@ import type { SessionMessages, Session } from '@/lib/api/types'
 import { useQueueAppender } from '@/lib/hooks/useQueueAppender'
 import { keys } from '@/lib/query/keys'
 import { normalizeQueuedMessagesForDisplay } from '@/lib/sessionQueue'
-import type { SendMessageHandler } from '@/lib/sendMessage'
 
 export function useSessionQueue({
   sessionId,
@@ -15,14 +14,12 @@ export function useSessionQueue({
   history,
   acpState,
   streaming,
-  onSend,
 }: {
   sessionId: string
   session?: Session
   history?: SessionMessages
   acpState?: string
   streaming: boolean
-  onSend: SendMessageHandler
 }) {
   const queryClient = useQueryClient()
   const toast = useToast()
@@ -94,7 +91,6 @@ export function useSessionQueue({
     queuedPrompts,
     pendingSteers,
     sessionRunning: running,
-    onSend,
     onQueuePrompt: queuePrompt,
     onQueueAction: queueAction,
     onSteerQueuedPrompt: actions?.includes('steer') ? steerPrompt : undefined,

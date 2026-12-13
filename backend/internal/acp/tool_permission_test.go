@@ -114,3 +114,140 @@ func TestToolPermissionContinuesWithoutUserConfirmation(t *testing.T) {
 		})
 	}
 }
+
+func TestRequestPermissionUnknownSessionErrors(t *testing.T) {
+	manager := NewManager(nil, Config{}, nil)
+
+	_, rpcErr := manager.handleJSONRPC(context.Background(), jsonrpc.Request{
+		Method: acpschema.ClientMethodSessionRequestPermission,
+		Params: mustJSON(t, acpschema.RequestPermissionRequest{
+			SessionID: "unknown-acp-session",
+			ToolCall:  acpschema.ToolCallUpdate{ToolCallID: "tool", Title: "Tool"},
+		}),
+	})
+	if rpcErr == nil {
+		t.Fatal("expected unknown session error")
+	}
+}
+
+func TestClaudeStylePlanExitPermissionPublishesRequest(t *testing.T) {
+	root := t.TempDir()
+	store, err := jsonstore.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, err := store.CreateSession(storage.CreateSession{Slug: "claude-plan-exit", Runtime: storage.RuntimeACP})
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldAttention := time.Now().UTC().Add(-time.Hour).Truncate(time.Millisecond)
+	storage.MarkSessionAttention(&session, oldAttention)
+	if err := store.SaveSession(session); err != nil {
+		t.Fatal(err)
+	}
+	events := sessionevents.New()
+	manager := NewManager(store, Config{}, nil)
+	manager.Events = events
+	manager.jobsByID[session.ID] = &jobState{
+		Job: Job{
+			ID:         session.ID,
+			ACPAgent:   AgentClaude,
+			ACPSession: "acp-session",
+			Cwd:        root,
+			Modes: ModeState{
+				CurrentModeID: "plan",
+				PlanModeID:    "plan",
+				AvailableModes: []ModeSnapshot{
+					{ID: "bypassPermissions", Name: "Bypass Permissions"},
+					{ID: "auto", Name: "Auto"},
+					{ID: "plan", Name: "Plan"},
+				},
+			},
+		},
+	}
+	manager.jobsByACP["acp-session"] = manager.jobsByID[session.ID]
+	// Claude 0.84 names the kind only in the tool_call; its permission request
+	// leaves unchanged fields out.
+	if _, rpcErr := manager.handleJSONRPC(context.Background(), jsonrpc.Request{
+		Method: acpschema.ClientMethodSessionUpdate,
+		Params: json.RawMessage(`{"sessionId":"acp-session","update":{"sessionUpdate":"tool_call","toolCallId":"toolu-plan-exit","title":"Approve Plan","kind":"switch_mode","status":"pending","content":[]}}`),
+	}); rpcErr != nil {
+		t.Fatal(rpcErr)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	sub := events.Subscribe(ctx, session.ID)
+	result := make(chan json.RawMessage, 1)
+	errs := make(chan *jsonrpc.Error, 1)
+
+	go func() {
+		raw, rpcErr := manager.handleJSONRPC(ctx, jsonrpc.Request{
+			Method: acpschema.ClientMethodSessionRequestPermission,
+			Params: mustJSON(t, acpschema.RequestPermissionRequest{
+				SessionID: "acp-session",
+				Options: []acpschema.PermissionOption{
+					{OptionID: "default", Name: "Yes, and manually approve edits", Kind: acpschema.PermissionOptionKindAllowOnce},
+					{OptionID: "auto", Name: `Yes, and use "auto" mode`, Kind: acpschema.PermissionOptionKindAllowAlways},
+					{OptionID: "bypassPermissions", Name: "Yes, and bypass permissions", Kind: acpschema.PermissionOptionKindAllowAlways},
+					{OptionID: "plan", Name: "No, keep planning", Kind: acpschema.PermissionOptionKindRejectOnce},
+				},
+				ToolCall: acpschema.ToolCallUpdate{
+					ToolCallID: "toolu-plan-exit",
+					Title:      "Approve Plan",
+					RawInput:   mustJSON(t, map[string]string{"plan": "1. Inspect the provider path.\n2. Add the flag."}),
+				},
+			}),
+		})
+		if rpcErr != nil {
+			errs <- rpcErr
+			return
+		}
+		result <- raw
+	}()
+
+	var requestID string
+	select {
+	case event := <-sub:
+		if event.Type != "permission_request" || event.Permission == nil {
+			t.Fatalf("unexpected event %#v", event)
+		}
+		requestID = event.Permission.ID
+		loaded, err := store.LoadSession(session.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !loaded.LastAttentionAt.After(oldAttention) {
+			t.Fatalf("plan permission did not advance attention: %s -> %s", oldAttention, loaded.LastAttentionAt)
+		}
+		if event.Permission.ToolCallID != "toolu-plan-exit" || len(event.Permission.Options) != 4 {
+			t.Fatalf("permission = %#v", event.Permission)
+		}
+		if event.Permission.Content != "1. Inspect the provider path.\n2. Add the flag." {
+			t.Fatalf("permission plan content = %q", event.Permission.Content)
+		}
+	case err := <-errs:
+		t.Fatal(err)
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+
+	if err := manager.AnswerInteractive(ctx, InteractiveAnswer{Session: session.ID, RequestID: requestID, OptionID: "plan"}); err != nil {
+		t.Fatal(err)
+	}
+
+	select {
+	case raw := <-result:
+		var got map[string]map[string]string
+		if err := json.Unmarshal(raw, &got); err != nil {
+			t.Fatal(err)
+		}
+		if got["outcome"]["outcome"] != "selected" || got["outcome"]["optionId"] != "plan" {
+			t.Fatalf("unexpected permission response: %s", raw)
+		}
+	case err := <-errs:
+		t.Fatal(err)
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+}

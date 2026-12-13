@@ -1,8 +1,8 @@
 import type { QueryClient } from '@tanstack/react-query'
+import type { Queue } from '@/lib/api/canonicalThreadTypes'
 import { newThreadRequestID, submitThreadTurn } from '@/lib/api/canonicalThreads'
-import { uploadCloudFile } from '@/lib/api/cloudUploads'
 import { ApiError } from '@/lib/api/response'
-import { compactSession, uploadSessionAttachment } from '@/lib/api/sessions'
+import { compactSession, uploadSessionFiles } from '@/lib/api/sessions'
 import { telemetry } from '@/lib/telemetry'
 import type { Attachment, SessionMessages } from '@/lib/api/types'
 import { userInputMessageBlocks } from '@/lib/messageBlocks'
@@ -41,7 +41,7 @@ function sentMessage(text: string, options: SendMessageOptions, uploaded: Attach
 
 type Acceptance = 'accepted' | 'refused' | 'unconfirmed'
 
-export function deliverMessage({
+export async function deliverMessage({
   queryClient,
   sessionId,
   entry,
@@ -53,75 +53,74 @@ export function deliverMessage({
   entry: OutboxSend
   cloudRunId?: string
   signal: AbortSignal
-}): { acceptance: Promise<Acceptance>; settled: Promise<string | undefined> } {
+}): Promise<{ acceptance: Acceptance; error?: string }> {
   const { id, text, options } = entry
-  const { promise: acceptance, resolve: accept } = Promise.withResolvers<Acceptance>()
   putOutboxMessage(sessionId, { ...entry, state: 'sending', error: undefined })
-  const received = () => patchOutboxMessage(sessionId, id, { state: 'sent' })
-  const settled = (async () => {
-    let outcome: Acceptance = 'refused'
-    let transcriptOmitted = false
-    let error: string | undefined
-    try {
-      let uploaded = entry.uploaded
-      const files = options.files ?? []
-      if (files.length) {
-        uploaded = [...uploaded, ...await Promise.all(files.map((file) =>
-          cloudRunId ? uploadCloudFile(cloudRunId, file, { signal }) : uploadSessionAttachment(sessionId, file, signal),
-        ))]
-        // A retry sends what is already uploaded.
-        const sent = { ...options, files: [] }
-        patchOutboxMessage(sessionId, id, {
-          options: sent,
-          uploaded,
-          message: sentMessage(text, sent, uploaded, entry.message.created_at),
-        })
-      }
-      const prepared = preparedSendMessage(options, uploaded)
-      outcome = 'unconfirmed'
-      transcriptOmitted = !cloudRunId && text === '/compact'
-      if (transcriptOmitted) {
-        await compactSession(sessionId)
-      } else {
-        const receipt = await submitThreadTurn(sessionId, {
-          text,
-          client_request_id: id,
-          plan_requested: options.planRequested,
-          goal_requested: options.goalRequested,
-          attachment_ids: prepared.attachments.map(({ id }) => id),
-          contexts: prepared.contexts,
-        }, signal)
-        telemetry.messageSent({
-          queued: receipt.queued,
-          planRequested: Boolean(options.planRequested),
-          goalRequested: Boolean(options.goalRequested),
-          attachmentCount: prepared.attachments.length,
-        })
-      }
-      received()
-      outcome = 'accepted'
-      accept(outcome)
-    } catch (cause) {
-      error = (cause instanceof Error && cause.message) || 'Something went wrong.'
-      if (outcome === 'unconfirmed' && cause instanceof ApiError && cause.status >= 400 && cause.status < 500 && cause.status !== 408) {
-        outcome = 'refused'
-      }
+  let outcome: Acceptance = 'refused'
+  const compact = !cloudRunId && text === '/compact'
+  let refreshQueue = false
+  let error: string | undefined
+  try {
+    let uploaded = entry.uploaded
+    const files = options.files ?? []
+    if (files.length) {
+      uploaded = await uploadSessionFiles(sessionId, files, cloudRunId, signal)
+      // A retry sends what is already uploaded.
+      const sent = { ...options, files: [] }
+      patchOutboxMessage(sessionId, id, {
+        options: sent,
+        uploaded,
+        message: sentMessage(text, sent, uploaded, entry.message.created_at),
+      })
     }
-    const queryKey = keys.sessionMessages(sessionId)
-    await queryClient.refetchQueries({ queryKey, exact: true })
-    const history = queryClient.getQueryData<SessionMessages>(queryKey)
-    if (outcome !== 'accepted' && !history?.messages.some((message) => isRecordedSend(message, id))) {
-      patchOutboxMessage(sessionId, id, { state: 'failed', error: signal.aborted ? undefined : error })
-      accept(outcome)
-      return error
-    }
-    accept('accepted')
-    if (transcriptOmitted) {
-      removeOutboxMessages(sessionId, [id])
+    const prepared = preparedSendMessage(options, uploaded)
+    outcome = 'unconfirmed'
+    if (compact) {
+      await compactSession(sessionId)
     } else {
-      patchOutboxMessage(sessionId, id, { state: 'delivered' })
+      const receipt = await submitThreadTurn(sessionId, {
+        text,
+        client_request_id: id,
+        plan_requested: options.planRequested,
+        goal_requested: options.goalRequested,
+        attachment_ids: prepared.attachments.map(({ id }) => id),
+        contexts: prepared.contexts,
+      }, signal)
+      refreshQueue = receipt.queued
+      telemetry.messageSent({
+        queued: receipt.queued,
+        planRequested: Boolean(options.planRequested),
+        goalRequested: Boolean(options.goalRequested),
+        attachmentCount: prepared.attachments.length,
+      })
     }
-    return outcome === 'accepted' ? error : undefined
-  })()
-  return { acceptance, settled }
+    patchOutboxMessage(sessionId, id, { state: 'sent' })
+    outcome = 'accepted'
+  } catch (cause) {
+    error = (cause instanceof Error && cause.message) || 'Something went wrong.'
+    if (outcome === 'unconfirmed' && cause instanceof ApiError && cause.status >= 400 && cause.status < 500 && cause.status !== 408) {
+      outcome = 'refused'
+    }
+  }
+  const queryKey = keys.sessionMessages(sessionId)
+  const queueKey = keys.sessionQueue(sessionId)
+  await Promise.all([
+    queryClient.refetchQueries({ queryKey, exact: true }),
+    (refreshQueue || outcome === 'unconfirmed') && queryClient.invalidateQueries({ queryKey: queueKey }),
+  ])
+  const history = queryClient.getQueryData<SessionMessages>(queryKey)
+  const snapshot = queryClient.getQueryData<Queue>(queueKey) ?? history
+  const queued = snapshot?.queue?.some((item) => item.client_request_id === id)
+    || snapshot?.pending_steers?.some((item) => item.client_request_id === id)
+  if (queued) {
+    removeOutboxMessages(sessionId, [id])
+  } else if (outcome !== 'accepted' && !history?.messages.some((message) => isRecordedSend(message, id))) {
+    patchOutboxMessage(sessionId, id, { state: 'failed', error: signal.aborted ? undefined : error })
+    return { acceptance: outcome, error }
+  } else if (compact) {
+    removeOutboxMessages(sessionId, [id])
+  } else {
+    patchOutboxMessage(sessionId, id, { state: 'delivered' })
+  }
+  return { acceptance: 'accepted' }
 }

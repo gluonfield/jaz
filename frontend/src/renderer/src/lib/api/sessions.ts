@@ -355,6 +355,10 @@ export function uploadSessionFile(
     : uploadSessionAttachment(sessionId, file, opts.signal)
 }
 
+export function uploadSessionFiles(sessionId: string, files: File[], cloudRunId?: string, signal?: AbortSignal) {
+  return Promise.all(files.map((file) => uploadSessionFile(sessionId, file, { cloudRunId, signal })))
+}
+
 export async function markSessionSeen(
   sessionId: string,
   opts: { isCloud: boolean; unread?: boolean; lastReadSeq?: number; readOnly?: boolean },

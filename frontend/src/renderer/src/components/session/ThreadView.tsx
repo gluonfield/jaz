@@ -252,7 +252,7 @@ export function ThreadView({
   const { containerRef: panelContainerRef } = sidePanel
   useEffect(() => (floatPanel && panelSlot.row ? panelContainerRef(panelSlot.row) : undefined), [floatPanel, panelSlot.row, panelContainerRef])
 
-  const { live, streaming, messages: transcriptMessages, send: sendLiveMessage, retry, discard, abort: abortLiveMessage } = useLiveSessionSend({
+  const { pending, messages: transcriptMessages, send: sendMessage, retry, discard, abort: abortLiveMessage } = useLiveSessionSend({
     sessionId,
     onCriticalError: notifyCriticalError,
     history: detail.data,
@@ -277,10 +277,8 @@ export function ThreadView({
     session: currentSession,
     history: detail.data,
     acpState: detail.data?.acp_state,
-    streaming,
-    onSend: sendLiveMessage,
+    streaming: Boolean(pending),
   })
-  const sendMessage = queue.onSend
   const composerContexts = useComposerContexts({
     storageKey: `${SESSION_DRAFT_KEY_PREFIX}${sessionId}`,
     storage: 'local',
@@ -500,23 +498,21 @@ export function ThreadView({
     latestPlanDecisionSurface?.awaitingApproval &&
       planDecisionApproval &&
       planDecisionIsCurrent &&
-      !streaming &&
-      !live &&
+      !pending &&
       !hasBlockingPendingPermission,
   )
   const sessionError = session.status === 'error'
     ? session.error?.trim() || detail.data.acp_error?.trim() || 'Unknown error.'
     : ''
-  const visibleSessionError = sessionError || live?.error?.trim() || ''
   const sessionErrorContext = [session.model_provider, session.model].filter(Boolean).join(' · ')
   const isACP = session.runtime === 'acp'
   // Covers turns started elsewhere (parent-triggered, or refresh mid-turn).
   const sessionRunning = queue.sessionRunning
-  const empty = transcriptMessages.length === 0 && transcriptEvents.length === 0 && !visibleSessionError && !sessionRunning
+  const empty = transcriptMessages.length === 0 && transcriptEvents.length === 0 && !sessionError && !sessionRunning
   const sendError = transcriptMessages.findLast((message) => message.delivery?.error)?.delivery?.error
   const goalStatusVisible = goalActive
   const canContinueFromInlineError =
-    !isReadOnly && isACP && !sessionRunning && !streaming && (!live || Boolean(live.error)) && !hasBlockingPendingPermission
+    !isReadOnly && isACP && !sessionRunning && !hasBlockingPendingPermission
   const continueErrorAction: SessionErrorAction | undefined =
     canContinueFromInlineError ? {
       label: 'Continue',
@@ -524,9 +520,9 @@ export function ThreadView({
       onClick: () => handleSend('Continue'),
       title: 'Continue this thread',
     } : undefined
-  const errorNotice = visibleSessionError ? (
+  const errorNotice = sessionError ? (
     <SessionErrorNotice
-      message={visibleSessionError}
+      message={sessionError}
       context={sessionError ? sessionErrorContext : undefined}
       className="mt-5"
       action={continueErrorAction}
@@ -541,7 +537,7 @@ export function ThreadView({
     <SidePanelDrawer panel={sidePanel} isMobile={isMobile}>
       <SidePanel
         canvas={canvasBoard}
-        launcher={<SidePanelLauncher session={session} messages={messages} events={displayEvents} live={live}
+        launcher={<SidePanelLauncher session={session} messages={messages} events={displayEvents}
           readCanvas={!canvas && !isCloudThreadView} working={sessionRunning} sideChatAvailable={sideChatAvailable}
           onAdd={sidePanel.addTab} onOpenFile={sidePanel.openFile}
         />}
@@ -658,7 +654,7 @@ export function ThreadView({
                       working={sessionRunning}
                       findActive={threadFind.open && Boolean(threadFind.query.trim())}
                       revealAll={jumping}
-                      errorAction={visibleSessionError ? undefined : continueErrorAction}
+                      errorAction={sessionError ? undefined : continueErrorAction}
                       onArtifactPrompt={handleSend}
                       paging={paging}
                       tail={
@@ -672,7 +668,7 @@ export function ThreadView({
                               retrying={retrying}
                               activeOperation={detail.data?.acp_active_operation}
                               updatedAt={session.updated_at}
-                              lastActivityAt={latestEventTimeISO(lastSessionEventAt, live?.at)}
+                              lastActivityAt={latestEventTimeISO(lastSessionEventAt, pending?.message.created_at)}
                             />
                           </>
                         ) : null
@@ -735,7 +731,7 @@ export function ThreadView({
                   {goalStatusVisible ? <GoalStatusBar goal={goal} /> : null}
                   {isCloudThreadView ? (
                     <CloudSpendBanner
-                      capError={[live?.error, sendError].find((error) => error && isSpendCapError(new Error(error))) ?? null}
+                      capError={sendError && isSpendCapError(new Error(sendError)) ? sendError : null}
                     />
                   ) : null}
                   <Composer
@@ -746,7 +742,7 @@ export function ThreadView({
                     optionsSlot={<NativeModelOptions options={derived.agentSession?.config_options} running={sessionRunning} pending={config.isPending} onChange={(id, value) => config.mutate({ id, value })} />}
                     chat={chat !== undefined}
                     planAvailable={planAvailable}
-                    planModeActive={Boolean(live?.planRequested) || planActive}
+                    planModeActive={Boolean(pending?.options.planRequested) || planActive}
                     goalControlVisible
                     goalAvailable={goalAvailable}
                     goalEngaged={goalRequested || goalActive}

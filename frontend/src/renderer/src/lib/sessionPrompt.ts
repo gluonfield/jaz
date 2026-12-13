@@ -1,10 +1,9 @@
 import { newThreadRequestID } from '@/lib/api/canonicalThreads'
 import { isCloudApiSession } from '@/lib/api/client'
-import { uploadCloudFile } from '@/lib/api/cloudUploads'
 import {
   mutateSessionQueue,
   type QueueMutation,
-  uploadSessionAttachment,
+  uploadSessionFiles,
 } from '@/lib/api/sessions'
 import type { Attachment, QueuedMessageInput } from '@/lib/api/types'
 import { normalizeQueuedMessageInput } from '@/lib/sessionQueue'
@@ -18,7 +17,7 @@ type PromptKind = 'initial' | 'queued'
 export interface AppendedSessionPrompt {
   message: QueuedMessageInput
   attachments: Attachment[]
-  clientRequestId?: string
+  clientRequestId: string
 }
 
 export interface AppendPromptCloudContext {
@@ -39,13 +38,7 @@ export async function appendSessionPrompt(
   const isCloud = isCloudApiSession() || Boolean(cloud?.isCloud) || Boolean(cloud?.modelProfileId)
   const clientRequestId = cloud?.clientRequestId ?? newThreadRequestID()
   const runId = cloud?.runId || sessionId
-  const uploaded = options.files?.length
-    ? await Promise.all(
-        options.files.map((file) =>
-          isCloud ? uploadCloudFile(runId, file) : uploadSessionAttachment(sessionId, file),
-        ),
-      )
-    : []
+  const uploaded = await uploadSessionFiles(sessionId, options.files ?? [], isCloud ? runId : undefined)
   const prepared = preparedSendMessage(options, uploaded)
   const prompt = normalizeQueuedMessageInput({
     text,

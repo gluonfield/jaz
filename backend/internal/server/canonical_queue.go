@@ -49,30 +49,22 @@ func (s *Server) writeCanonicalQueue(w http.ResponseWriter, session storage.Sess
 }
 
 func (s *Server) mutateCanonicalQueue(w http.ResponseWriter, r *http.Request, session storage.Session) {
-	var req queueRequest
+	var req protocol.QueueMutation
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	switch req.Op {
-	case "steer":
-		s.steerCanonicalQueue(w, r, session, strings.TrimSpace(req.ID))
-		return
-	case "edit", "delete":
-		if strings.TrimSpace(req.ID) == "" || (req.Op == "edit" && strings.TrimSpace(req.Message.Text) == "") {
-			writeError(w, http.StatusBadRequest, fmt.Errorf("queue ID and edit text are required"))
-			return
-		}
-	case "reorder":
-		if req.IDs == nil {
-			writeError(w, http.StatusBadRequest, fmt.Errorf("queue IDs are required"))
-			return
-		}
-	default:
-		writeError(w, http.StatusBadRequest, fmt.Errorf("unknown queue operation %q", req.Op))
+	if err := req.Normalize(); err != nil {
+		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	updated, err := s.updateSessionQueue(session.ID, req)
+	if req.Op == "steer" {
+		s.steerCanonicalQueue(w, r, session, req.ID)
+		return
+	}
+	updated, err := s.updateSessionQueue(session.ID, queueRequest{
+		Op: req.Op, ID: req.ID, IDs: req.IDs, Message: storage.QueuedMessage{Text: req.Message.Text},
+	})
 	switch {
 	case errors.Is(err, errQueueItemMissing):
 		writeError(w, http.StatusNotFound, err)
@@ -86,10 +78,6 @@ func (s *Server) mutateCanonicalQueue(w http.ResponseWriter, r *http.Request, se
 }
 
 func (s *Server) steerCanonicalQueue(w http.ResponseWriter, r *http.Request, session storage.Session, id string) {
-	if id == "" {
-		writeError(w, http.StatusBadRequest, fmt.Errorf("queue ID is required"))
-		return
-	}
 	unlock := s.lockSession(promptAdmissionKey(session.ID))
 	defer func() {
 		unlock()

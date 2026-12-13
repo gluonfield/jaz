@@ -30,7 +30,7 @@ test('the launcher requests and caches apps by thread and renders only the match
   })
   const client = new QueryClient()
   const render = (session) => renderToStaticMarkup(createElement(QueryClientProvider, { client },
-    createElement(SidePanelLauncher, { session, events, messages: [], live: null, readCanvas: false }),
+    createElement(SidePanelLauncher, { session, events, messages: [], readCanvas: false }),
   ))
   try {
     await client.fetchQuery(appsQuery({ scope: 'mine', sourceThreadId: 'other-thread' }))

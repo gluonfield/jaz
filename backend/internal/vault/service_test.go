@@ -135,6 +135,9 @@ func TestNormalizeOriginAndRFC6238TOTP(t *testing.T) {
 	if _, err := rules.NormalizeOrigin("http://example.com/login"); !errors.Is(err, ErrInvalidInput) {
 		t.Fatalf("expected plain HTTP non-loopback rejected, got %v", err)
 	}
+	if OriginMatchesLogin([]string{"https://:443"}, "https://:443") {
+		t.Fatal("an origin without a hostname cannot authorise autofill")
+	}
 	if OriginMatchesLogin([]string{"https://github.com"}, "https://gist.github.com") {
 		t.Fatal("subdomain must not match exact login origin")
 	}
@@ -178,9 +181,13 @@ func TestMCPToolsBlindAutofillPoliciesAndZeroSecretLeakage(t *testing.T) {
 		CardExpMonth:   12,
 		CardExpYear:    2030,
 		CVV:            "987",
+		BillingAddress: strings.Repeat("x", 79) + "é",
 	})
 	if err != nil {
 		t.Fatalf("create card: %v", err)
+	}
+	if card.BillingSummary != strings.Repeat("x", 79) {
+		t.Fatalf("billing summary cut a character in half: %q", card.BillingSummary)
 	}
 
 	mcpServer := mcp.NewServer(&mcp.Implementation{Name: "test", Version: "1.0.0"}, nil)

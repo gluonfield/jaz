@@ -63,18 +63,16 @@ export function mergeSessionEvent(prev: SessionEvent[], event: SessionEvent): Se
   if (keyIndex === -1) return [...prev, event]
   if (event.seq && (prev[keyIndex].seq ?? 0) >= event.seq) return prev
   const next = [...prev]
-  next[keyIndex] = event.projection_op === 'append' ? appendProjection(next[keyIndex], event) : event
+  next[keyIndex] = mergeProjection(next[keyIndex], event)
   return next
 }
 
 export function coalesceSessionEvents(events: SessionEvent[]): SessionEvent[] {
-  const ordered = events
-    .map((event, index) => ({ event, index }))
-    .sort((a, b) => compareEvents(a.event, b.event) || a.index - b.index)
+  const ordered = [...events].sort(compareEvents)
   const projected: SessionEvent[] = []
   const seenSeq = new Set<string>()
   const byKey = new Map<string, number>()
-  for (const { event } of ordered) {
+  for (const event of ordered) {
     const seqKey = event.seq ? `${event.session_id}:${event.seq}` : ''
     if (seqKey && seenSeq.has(seqKey)) continue
     if (seqKey) seenSeq.add(seqKey)
@@ -84,13 +82,20 @@ export function coalesceSessionEvents(events: SessionEvent[]): SessionEvent[] {
       if (key) byKey.set(key, projected.length)
       projected.push(event)
     } else {
-      projected[index] = event.projection_op === 'append' ? appendProjection(projected[index], event) : event
+      projected[index] = mergeProjection(projected[index], event)
     }
   }
-  return projected.sort(compareEvents)
+  return projected.sort((a, b) => a.session_id === b.session_id && a.seq && b.seq
+    ? (a.first_seq ?? a.seq) - (b.first_seq ?? b.seq)
+    : compareEvents(a, b))
 }
 
-function appendProjection(prev: SessionEvent, event: SessionEvent): SessionEvent {
+function mergeProjection(prev: SessionEvent, event: SessionEvent): SessionEvent {
+  if (event.type === 'acp_message') {
+    const first = prev.first_seq ?? event.first_seq ?? (event.projection_op === 'replace' ? prev.seq : undefined)
+    if (first) event = { ...event, first_seq: first, at: prev.at }
+  }
+  if (event.projection_op !== 'append') return event
   return {
     ...prev,
     ...event,

@@ -248,7 +248,7 @@ func FinishedEvent(job Job, turn *storage.Turn) *sessionevents.ACPEvent {
 	if turn != nil {
 		event.TurnStartedAt = turn.StartedAt
 	}
-	if job.ActiveOperation != ActiveOperationCompact {
+	if job.State == StateIdle && job.StopReason != StopReasonParked && job.ActiveOperation != ActiveOperationCompact {
 		event.Assistant = job.Reply
 	}
 	return event
