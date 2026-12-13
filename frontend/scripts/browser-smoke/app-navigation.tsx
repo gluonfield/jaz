@@ -12,7 +12,7 @@ import { Route as newRoute } from '@/routes/new'
 import { Route as launcherRoute } from '@/routes/launcher'
 import { clientRuntime } from '@/lib/clientRuntime'
 import { apiServerCapabilities, apiServerMode, setApiServerMode } from '@/lib/api/client'
-import type { InitialMessage } from '@/lib/api/canonicalThreadTypes'
+import type { InitialMessage, SubmitTurn, TurnSubmission } from '@/lib/api/canonicalThreadTypes'
 import type { CreateSessionInput } from '@/lib/api/sessions'
 import type { AgentSettings } from '@/lib/api/types'
 import { NEW_SESSION_AGENT_KEY, NEW_SESSION_DRAFT_KEY } from '@/lib/newSessionConfig'
@@ -76,7 +76,7 @@ export async function exerciseAppNavigation() {
   const originalLauncher = { openInMain: clientRuntime.openInMain, hideLauncher: clientRuntime.hideLauncher }
   const originalMode = apiServerMode()
   const originalCapabilities = apiServerCapabilities()
-  const prompts: { message: { text: string } }[] = []
+  const prompts: SubmitTurn[] = []
   const originalAgent = localStorage.getItem(NEW_SESSION_AGENT_KEY)
   const originalSidebar = localStorage.getItem('jaz.sidebar')
   localStorage.setItem(NEW_SESSION_AGENT_KEY, 'codex')
@@ -98,9 +98,17 @@ export async function exerciseAppNavigation() {
       sessions.push(JSON.parse(String(init.body)))
       return Response.json({ id: 'thread-smoke', slug: 'thread-smoke' })
     }
-    if (url.endsWith('/v1/sessions/thread-smoke/queue')) {
-      prompts.push(JSON.parse(String(init?.body)))
-      return Response.json({ id: 'thread-smoke' })
+    if (url.endsWith('/v1/threads/thread-smoke/turns') && init?.method === 'POST') {
+      const prompt: SubmitTurn = JSON.parse(String(init.body))
+      prompts.push(prompt)
+      return Response.json({
+        queued: false,
+        replayed: false,
+        turn: {
+          id: 'turn-smoke', thread_id: 'thread-smoke', client_request_id: prompt.client_request_id, status: 'running',
+          actor_user_id: 'local', created_at: new Date().toISOString(), turn_epoch: 1,
+        },
+      } satisfies TurnSubmission)
     }
     if (url.includes('/v1/')) return new Response('Unavailable in this fixture', { status: 503 })
     return originalFetch(input, init)
@@ -236,7 +244,7 @@ export async function exerciseAppNavigation() {
     const [appSession] = sessions
     if (sessions.length !== 1 || appSession.title !== 'Email Jim' || appSession.runtime !== 'acp' || appSession.agent !== 'codex'
       || (appSession.directory ?? '') !== '' || (appSession.worktree ?? false) !== false || appSession.model !== 'gpt'
-      || appSession.reasoning_effort !== 'medium' || prompts[0]?.message.text !== 'Email Jim') {
+      || appSession.reasoning_effort !== 'medium' || prompts[0]?.text !== 'Email Jim') {
       throw new Error(`The app's thread started wrong: ${JSON.stringify({ sessions, prompts })}`)
     }
     if (sessionStorage.getItem(NEW_SESSION_DRAFT_KEY) !== draft) {
@@ -353,8 +361,24 @@ export async function exerciseAppNavigation() {
     if (sessions[1]?.space_id !== 'repo' || 'directory' in sessions[1] || 'worktree' in sessions[1]) {
       throw new Error(`A Local project task chose its own folder instead of the project's: ${JSON.stringify(sessions[1])}`)
     }
-    await router.navigate({ to: '/new', search: { space: 'repo' } })
+    await window.smoke.resize(790, 810)
+    await router.navigate({ to: '/sessions/$sessionId', params: { sessionId: 'thread-smoke' }, search: { settings: 'general' } })
+    await until(() => opaque(element.querySelector('[role="dialog"][aria-label="Settings"]')) && settled())
+    const appearance = [...element.querySelectorAll('nav[aria-label="Settings sections"] button')].find((button) => button.textContent === 'Appearance')!
+    await click(appearance)
+    await until(() => appearance.getAttribute('aria-current') === 'page')
+    const pane = element.querySelector('section[aria-label="Appearance"]')
+    if (pane?.querySelector('h1')?.textContent !== 'Appearance') throw new Error('Settings still showed the previous page after selecting Appearance')
+    if (pane.scrollWidth > pane.clientWidth) throw new Error('Appearance overflowed the Settings pane at narrow desktop width')
+
     await window.smoke.resize(390, 844)
+    await until(() => Boolean(element.querySelector('aside button[aria-current="page"]:focus')))
+    await window.smoke.key('Enter')
+    await until(() => Boolean(element.querySelector('[aria-label="Settings menu"]:focus')))
+    await window.smoke.key('Enter')
+    await until(() => Boolean(element.querySelector('aside button[aria-current="page"]:focus')))
+
+    await router.navigate({ to: '/new', search: { space: 'repo' } })
     const phoneOptions = () => [...element.querySelectorAll<HTMLButtonElement>('button[aria-haspopup="dialog"]')].find((button) => button.textContent?.startsWith('GPT'))
     await until(() => Boolean(phoneOptions()))
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))

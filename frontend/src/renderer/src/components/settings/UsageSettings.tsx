@@ -5,7 +5,7 @@ import { UsageWindowFilter } from '@/components/settings/UsageWindowFilter'
 import type { UsageWindow } from '@/lib/usageWindow'
 import { CategoryBreakdown } from '@/components/settings/UsageCategoryBreakdown'
 import { ModelBreakdown, UsageShareCharts } from '@/components/settings/UsageModelBreakdown'
-import { SettingsCard } from '@/components/settings/SettingsCard'
+import { SettingsCard, SettingsHeader } from '@/components/settings/SettingsCard'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { agentSettingsQuery } from '@/lib/api/settings'
 import { evaluateSpendStatus, formatUsageMonth, usageSummaryQuery } from '@/lib/api/cloudUsage'
@@ -53,17 +53,13 @@ export function UsageSettings() {
   const monthLabel = cloudSummary.data ? formatUsageMonth(cloudSummary.data.month_start) : ''
 
   return (
-    <section className="py-4">
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <p className="text-sm font-medium text-ink">Usage</p>
-          <p className="mt-0.5 text-[13px] text-ink-2">
-            {isPrimaryCloud
-              ? 'Monthly cloud spend and active organization caps.'
-              : 'Daily input and output tokens across all agent sessions, excluding cache reads.'}
-          </p>
-        </div>
-      </div>
+    <section>
+      <SettingsHeader
+        title="Usage"
+        description={isPrimaryCloud
+          ? 'Monthly cloud spend and active organization caps.'
+          : 'Daily input and output tokens across all agent sessions, excluding cache reads.'}
+      />
 
       {hasCloud ? (
         cloudSummary.isPending ? (

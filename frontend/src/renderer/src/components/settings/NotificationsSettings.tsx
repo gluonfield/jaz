@@ -3,7 +3,7 @@ import { MessageSquareCheck } from 'lucide-react'
 import type { NotchAccess, NotificationMode } from '@shared/notifications'
 import { Button } from '@/components/ui/Button'
 import { Select } from '@/components/ui/Select'
-import { SettingsCard } from '@/components/settings/SettingsCard'
+import { SettingsCard, SettingsHeader } from '@/components/settings/SettingsCard'
 import { SystemPermissionRows } from '@/components/settings/SystemPermissionRows'
 import { clientRuntime } from '@/lib/clientRuntime'
 import { useNotificationMode } from '@/lib/notificationSettings'
@@ -40,16 +40,15 @@ export function NotificationsSettings() {
     if (next === 'notch' || next === 'notch_ears') share.mutate()
   }
   return (
-    <section className="py-4">
-      <h1 className="text-lg font-semibold text-ink">Notifications</h1>
-      <p className="mt-0.5 text-[13px] text-ink-2">Choose when Jaz can get your attention.</p>
+    <section>
+      <SettingsHeader title="Notifications" description="Choose when Jaz can get your attention." />
       {!window.jaz ? <p className="mt-4 text-sm text-ink-2">Open Jaz desktop to get notifications.</p> : (
         <SettingsCard className="mt-4 divide-y divide-border">
           {hasSystemPermissions && <SystemPermissionRows permissions={['notifications']} />}
-          <div className="flex min-h-[60px] items-center gap-3 px-3.5 py-2.5">
-            <MessageSquareCheck size={18} className="shrink-0 text-ink-2" />
+          <div className="flex min-h-[60px] items-center gap-2.5 px-3 py-2.5">
+            <MessageSquareCheck size={16} className="mx-1 shrink-0 text-ink-2" />
             <div className="min-w-0 flex-1">
-              <p className="text-[13.5px] font-medium text-ink">Done, replies and questions</p>
+              <p className="text-[13px] font-medium text-ink">Done, replies and questions</p>
               <p className="text-[12px] text-ink-3">{notch ? NOTCH[access.data ?? 'ready'] : "When Jaz isn't focused."}</p>
             </div>
             {notch && access.data === 'ask' && (

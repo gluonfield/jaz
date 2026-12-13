@@ -1,6 +1,7 @@
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { ArchiveRestore, CornerDownRight } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { SettingsHeader } from '@/components/settings/SettingsCard'
 import { RuntimeBadge } from '@/components/sidebar/RuntimeBadge'
 import { sessionLabel } from '@/components/sidebar/SessionRow'
 import { Button } from '@/components/ui/Button'
@@ -21,9 +22,8 @@ export function ArchivedThreadsSettings() {
 
   return (
     <section className="pb-4">
-      <div className="sticky top-0 z-10 bg-bg py-4">
-        <p className="text-sm font-medium text-ink">Archived threads</p>
-        <p className="mt-0.5 text-[13px] text-ink-2">Threads archived from the sidebar. Search by title.</p>
+      <div className="sticky top-0 z-10 bg-bg pb-4">
+        <SettingsHeader title="Archived threads" description="Threads archived from the sidebar. Search by title." />
         <div className="mt-4">
           <SearchField
             value={query}

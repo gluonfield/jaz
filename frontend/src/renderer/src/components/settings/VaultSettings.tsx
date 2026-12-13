@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CreditCard, KeyRound, LockKeyhole, Plus, Trash2, UserRound } from 'lucide-react'
 import { useMemo, useState } from 'react'
+import { SettingsHeader } from '@/components/settings/SettingsCard'
 import { Button } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { IconButton } from '@/components/ui/IconButton'
@@ -108,26 +109,20 @@ export function VaultSettings() {
     })
   }, [itemsQuery.data, filter, search])
 
-  if (itemsQuery.isPending) {
-    return <Skeleton className="my-4 h-36" />
-  }
-  if (itemsQuery.isError) {
-    return <EmptyState title="Couldn't load personal Vault">{itemsQuery.error.message}</EmptyState>
-  }
-
-  const empty = itemsQuery.data.length === 0
-
   return (
-    <section className="py-4">
-      <header className="flex items-center justify-between gap-3">
-        <h1 className="text-lg font-semibold text-ink">Vault</h1>
-        <Button variant="primary" onClick={() => edit('new')}>
+    <section>
+      <SettingsHeader title="Vault">
+        <Button variant="primary" disabled={!itemsQuery.isSuccess} onClick={() => edit('new')}>
           <Plus size={14} aria-hidden />
           Add
         </Button>
-      </header>
+      </SettingsHeader>
 
-      {empty ? (
+      {itemsQuery.isPending ? (
+        <Skeleton className="mt-4 h-36" />
+      ) : itemsQuery.isError ? (
+        <EmptyState title="Couldn't load personal Vault">{itemsQuery.error.message}</EmptyState>
+      ) : itemsQuery.data.length === 0 ? (
         <EmptyState title="Nothing saved yet">Agents fill in what you save here without seeing it.</EmptyState>
       ) : (
         <>
@@ -193,7 +188,7 @@ export function VaultSettings() {
         </>
       )}
 
-      {editing ? (
+      {editing && itemsQuery.isSuccess ? (
         <VaultItemModal
           item={editing === 'new' ? null : editing}
           initialKind={filter === 'all' || filter === 'secret' ? 'login' : filter}

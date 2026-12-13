@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
+import { SettingsHeader } from '@/components/settings/SettingsCard'
 import { AnimatedList, AnimatedListItem } from '@/components/ui/AnimatedList'
 import { Button } from '@/components/ui/Button'
 import { Collapse } from '@/components/ui/Collapse'
@@ -211,19 +212,16 @@ export function MCPSettings() {
     (draft.transport === 'stdio' ? Boolean(draft.command?.trim()) : draft.url.trim() !== '')
 
   return (
-    <section className="py-4">
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <p className="text-sm font-medium text-ink">MCP servers</p>
-          <p className="mt-0.5 text-[13px] text-ink-2">
-            Servers you add here are available to Jaz and capable agents. Manage connected apps in Connections.
-          </p>
-        </div>
-        <Button variant="secondary" size="md" onClick={openAdd}>
+    <section>
+      <SettingsHeader
+        title="MCP servers"
+        description="Servers you add here are available to Jaz and capable agents. Manage connected apps in Connections."
+      >
+        <Button variant="primary" size="md" onClick={openAdd}>
           <Plus size={14} />
           Add server
         </Button>
-      </div>
+      </SettingsHeader>
 
       <div className="mt-4">
         {servers.isPending ? (

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { HeyJazSettings } from '@/components/settings/HeyJazSettings'
-import { SettingsCard } from '@/components/settings/SettingsCard'
+import { SettingsCard, SettingsHeader, SettingsRow } from '@/components/settings/SettingsCard'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { Button } from '@/components/ui/Button'
 import { Select } from '@/components/ui/Select'
@@ -19,11 +19,8 @@ export function VoiceSettings() {
   })
 
   return (
-    <section className="py-4">
-      <h1 className="text-lg font-semibold text-ink">Voice</h1>
-      <p className="mt-0.5 text-[13px] text-ink-2">
-        Talk with Jaz while your thread’s selected agent works in the background.
-      </p>
+    <section>
+      <SettingsHeader title="Voice" description="Talk with Jaz while your thread’s selected agent works in the background." />
 
       {query.isPending ? (
         <Skeleton className="mt-4 h-48" />
@@ -32,12 +29,8 @@ export function VoiceSettings() {
           <EmptyState title="Couldn't load voice settings">{query.error.message}</EmptyState>
         </div>
       ) : (
-        <SettingsCard className="mt-4 divide-y divide-border px-4">
-          <div className="flex min-h-16 items-center justify-between gap-4 py-3">
-            <div>
-              <p className="text-[13px] font-medium text-ink">Provider</p>
-              <p className="mt-0.5 text-[12px] text-ink-2">Handles listening and speaking.</p>
-            </div>
+        <SettingsCard className="mt-4">
+          <SettingsRow title="Provider" description="Handles listening and speaking.">
             <Select
               aria-label="Voice provider"
               value={query.data.provider}
@@ -54,9 +47,9 @@ export function VoiceSettings() {
                 }
               }}
             />
-          </div>
+          </SettingsRow>
           {query.data.provider === 'claude' && !query.data.providers.find((provider) => provider.id === 'claude')?.available ? (
-            <div className="flex items-center justify-between gap-4 py-3 text-[12px] text-ink-2">
+            <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border px-3 py-2.5 text-[12px] text-ink-2">
               <p>{query.data.providers.find((provider) => provider.id === 'claude')?.reason}</p>
               {window.jaz?.claudeVoice ? (
                 <div className="flex shrink-0 items-center gap-2">
@@ -66,11 +59,7 @@ export function VoiceSettings() {
               ) : null}
             </div>
           ) : null}
-          <div className="flex min-h-16 items-center justify-between gap-4 py-3">
-            <div>
-              <p className="text-[13px] font-medium text-ink">Voice</p>
-              <p className="mt-0.5 text-[12px] text-ink-2">Applies to your next voice conversation.</p>
-            </div>
+          <SettingsRow title="Voice" description="Applies to your next voice conversation.">
             <Select
               aria-label="Speaking voice"
               value={query.data.voice}
@@ -78,8 +67,8 @@ export function VoiceSettings() {
               disabled={save.isPending}
               onChange={(voice) => save.mutate({ provider: query.data.provider, voice })}
             />
-          </div>
-          {save.isError ? <p role="alert" className="py-3 text-[12px] text-danger">{save.error.message}</p> : null}
+          </SettingsRow>
+          {save.isError ? <p role="alert" className="border-t border-border px-3 py-2.5 text-[12px] text-danger">{save.error.message}</p> : null}
         </SettingsCard>
       )}
 

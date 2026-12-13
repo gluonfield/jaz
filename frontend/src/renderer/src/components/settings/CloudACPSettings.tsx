@@ -3,7 +3,7 @@ import { CheckCircle2, ChevronDown, KeyRound, LoaderCircle, LogIn } from 'lucide
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { AgentAvatar } from '@/components/acp/AgentAvatar'
 import { AuthLoginStatus } from '@/components/acp/AuthLoginStatus'
-import { SettingsCard } from '@/components/settings/SettingsCard'
+import { SettingsCard, SettingsHeader } from '@/components/settings/SettingsCard'
 import { Button } from '@/components/ui/Button'
 import { Collapse } from '@/components/ui/Collapse'
 import { Input } from '@/components/ui/Input'
@@ -45,13 +45,8 @@ export function CloudACPSettings() {
   const specs = data?.supported_agents.filter((spec) => spec.executable !== false) ?? []
 
   return (
-    <section className="flex flex-col gap-5 py-4">
-      <div>
-        <h1 className="text-lg font-semibold text-ink">Agents (ACP)</h1>
-        <p className="mt-0.5 text-[13px] text-ink-2">
-          Connect your agent accounts for this Cloud workspace.
-        </p>
-      </div>
+    <section className="flex flex-col gap-4">
+      <SettingsHeader title="Agents (ACP)" description="Connect your agent accounts for this Cloud workspace." />
       {isLoading && <SkeletonRows count={4} />}
       {error && <p role="alert" className="text-[13px] text-danger">{error.message}</p>}
       {data && specs.length === 0 && <p className="text-[13px] text-ink-3">No personal agents are available.</p>}

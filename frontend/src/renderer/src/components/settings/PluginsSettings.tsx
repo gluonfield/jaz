@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { ChevronDown, Loader2, MoreHorizontal, Plus, RefreshCw, Settings2 } from 'lucide-react'
 import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { SettingsHeader } from '@/components/settings/SettingsCard'
 import { CloudSessionExpiredCard } from '@/components/settings/CloudSessionExpiredCard'
 import { Button } from '@/components/ui/Button'
 import { IconButton } from '@/components/ui/IconButton'
@@ -288,20 +289,14 @@ export function PluginsSettings({
 
   return (
     <section className="pb-10">
-      <div ref={header} className="flex flex-wrap items-center justify-between gap-4 pb-6 pt-3">
-        <div className="min-w-0">
-          <h2 className="text-[20px] font-semibold tracking-tight text-ink">Plugins</h2>
-          <p className="mt-0.5 text-[13px] text-ink-2">
-            Connect plugins to let Jaz work across your tools
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2">
+      <div ref={header} className="flex flex-wrap items-center justify-between gap-4 pb-4">
+        <SettingsHeader title="Plugins" description="Connect plugins to let Jaz work across your tools." />
+        <div className="flex min-w-0 items-center gap-2">
           <SearchField
             value={query}
             onChange={setQuery}
             placeholder="Search plugins"
-            className="h-8 w-48 max-sm:w-full"
+            className="h-8 @lg:w-48"
           />
           {canManageOrgPlugins ? (
             <>
@@ -324,7 +319,7 @@ export function PluginsSettings({
               >
                 <Settings2 size={14} />
               </IconButton>
-              <Button variant="primary" size="sm" onClick={() => setAddMode('install')}>
+              <Button variant="primary" size="md" onClick={() => setAddMode('install')}>
                 <Plus size={14} />
                 Add
               </Button>

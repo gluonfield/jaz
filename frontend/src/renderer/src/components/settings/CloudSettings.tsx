@@ -57,7 +57,7 @@ export function CloudSettings() {
   }
 
   return (
-    <section className="flex flex-col gap-7 py-4">
+    <section className="flex flex-col gap-7">
       <header className="flex items-center gap-3">
         <WorkspaceMark workspace={workspace} className="size-10 rounded-[11px] text-[17px]" />
         <div className="min-w-0 flex-1">
