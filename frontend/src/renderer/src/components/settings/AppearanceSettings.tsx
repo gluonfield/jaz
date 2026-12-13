@@ -167,7 +167,7 @@ export function AppearanceSettings() {
         </div>
         <Row
           title="Logo"
-          description="A name for dithered text, or a direct image URL. Leave blank for “jaz”."
+          description="Enter text or a direct image URL. Leave blank for “jaz”."
         >
           <input
             type="text"

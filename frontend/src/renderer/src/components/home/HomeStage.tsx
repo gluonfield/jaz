@@ -1,6 +1,6 @@
 import { type ReactNode, useState } from 'react'
+import { PixelWordmark } from '@/components/home/PixelWordmark'
 import { SceneryArt } from '@/components/home/scenery/SceneryArt'
-import { DitherWordmark } from '@/components/launch/DitherArt'
 import { useAppearance } from '@/lib/appearance'
 import { DEFAULT_HOME_WORDMARK, effectiveHomeWordmark, isHomeLogoUrl } from '@/lib/homeWordmark'
 
@@ -14,7 +14,7 @@ function HomeLogo({ value, invertInLightMode, invertInDarkMode }: {
   const url = isHomeLogoUrl(value) ? value : null
   const [failed, setFailed] = useState(false)
   return (
-    <div className="flex h-[clamp(64px,28cqh-48px,192px)] items-center justify-center [&>canvas]:max-h-full [&>canvas]:object-contain">
+    <div className="flex h-[clamp(64px,28cqh-48px,192px)] items-center justify-center">
       {url && !failed ? (
         <img
           src={url}
@@ -24,7 +24,7 @@ function HomeLogo({ value, invertInLightMode, invertInDarkMode }: {
           className={`block max-h-full max-w-full object-contain ${invertInLightMode ? 'invert' : ''} ${invertInDarkMode ? 'dark:invert' : 'dark:invert-0'}`}
         />
       ) : (
-        <DitherWordmark text={url ? DEFAULT_HOME_WORDMARK : value} maxWidth={HOME_WIDTH} />
+        <PixelWordmark text={url ? DEFAULT_HOME_WORDMARK : value} />
       )}
     </div>
   )
