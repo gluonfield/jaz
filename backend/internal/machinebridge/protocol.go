@@ -31,11 +31,7 @@ const (
 	MethodExecTunnelClose   = "exec_tunnel_close"
 )
 
-const (
-	ExecTunnelMessageText   = "text"
-	ExecTunnelMessageBinary = "binary"
-	MaxExecTunnelFrameBytes = 2 << 20
-)
+const ()
 
 type ErrorCode string
 
@@ -298,12 +294,6 @@ type ExecTunnelOpenRequest struct {
 
 type ExecTunnelOpenResponse struct {
 	OK bool `json:"ok"`
-}
-
-type ExecTunnelFrameParams struct {
-	TunnelID    string `json:"tunnel_id"`
-	MessageType string `json:"message_type"`
-	Data        string `json:"data"`
 }
 
 type ExecTunnelCloseParams struct {

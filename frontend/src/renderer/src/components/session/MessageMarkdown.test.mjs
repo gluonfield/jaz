@@ -204,26 +204,33 @@ test.each([
   ['plots/chart.svg', 'plots/chart.svg'],
   ['../chart.webp', '../chart.webp'],
 ])('Markdown image %s addresses the session file without an ambient ticket', async (source, path) => {
-  const { setResourceTicket } = await import('@/lib/api/client')
-  setResourceTicket('https://jaz.example', { token: 'test-image-ticket', expires_at: '2030-01-01T00:00:00Z' })
-  const { FileReaderLinkProvider, RenderedMarkdown, UserMessageMarkdown, MessageMarkdown } = await import('./MessageMarkdown')
-  for (const component of [RenderedMarkdown, UserMessageMarkdown, MessageMarkdown]) {
-    const html = renderToStaticMarkup(
-      createElement(QueryClientProvider, { client: new QueryClient() },
-        createElement(FileReaderLinkProvider, { sessionId: 'session-1', onOpen: () => {} },
-          createElement(component, { text: '![Chart](' + source + ')' }),
+  const { apiBaseUrl, setApiBaseUrl } = await import('@/lib/api/client')
+  const previous = apiBaseUrl()
+  setApiBaseUrl('https://jaz.example')
+  try {
+    const { setResourceTicket } = await import('@/lib/api/client')
+    setResourceTicket('https://jaz.example', { token: 'test-image-ticket', expires_at: '2030-01-01T00:00:00Z' })
+    const { FileReaderLinkProvider, RenderedMarkdown, UserMessageMarkdown, MessageMarkdown } = await import('./MessageMarkdown')
+    for (const component of [RenderedMarkdown, UserMessageMarkdown, MessageMarkdown]) {
+      const html = renderToStaticMarkup(
+        createElement(QueryClientProvider, { client: new QueryClient() },
+          createElement(FileReaderLinkProvider, { sessionId: 'session-1', onOpen: () => {} },
+            createElement(component, { text: '![Chart](' + source + ')' }),
+          ),
         ),
-      ),
-    )
-    const url = new URL(html.match(/<img[^>]+src="([^"]+)"/)[1].replaceAll('&amp;', '&'))
-    expect(url.origin).toBe('https://jaz.example')
-    expect(url.pathname).toBe('/v1/sessions/session-1/file')
-    expect(url.searchParams.get('path')).toBe(path)
-    expect(url.searchParams.get('raw')).toBe('1')
-    expect(url.searchParams.get('key')).toBeNull()
-    expect(url.searchParams.get('ticket')).toBeNull()
-    expect(html).toContain('Expand image: Chart')
-    expect(html).toContain('referrerPolicy="no-referrer"')
+      )
+      const url = new URL(html.match(/<img[^>]+src="([^"]+)"/)[1].replaceAll('&amp;', '&'))
+      expect(url.origin).toBe('https://jaz.example')
+      expect(url.pathname).toBe('/v1/sessions/session-1/file')
+      expect(url.searchParams.get('path')).toBe(path)
+      expect(url.searchParams.get('raw')).toBe('1')
+      expect(url.searchParams.get('key')).toBeNull()
+      expect(url.searchParams.get('ticket')).toBeNull()
+      expect(html).toContain('Expand image: Chart')
+      expect(html).toContain('referrerPolicy="no-referrer"')
+    }
+  } finally {
+    setApiBaseUrl(previous)
   }
 })
 

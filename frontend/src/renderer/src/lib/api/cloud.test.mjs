@@ -554,7 +554,7 @@ test('Cloud mode routes session listing, creation, messages, and turns to /v1/th
   ])
   expect(page.latest_event_seq).toBe(4)
 
-  const turn = await api.createCloudTurn('thr_2', { text: 'Follow up' })
+  const turn = await api.submitThreadTurn('thr_2', { text: 'Follow up', client_request_id: 'retry' })
   expect(turn.turn.id).toBe('trn_1')
   expect(paths.every((p) => !p.includes('/v1/sessions'))).toBe(true)
 })
@@ -711,7 +711,7 @@ test('Desktop unified single-origin mode: all session, turn, pin, and sidebar ca
         ],
       })
     }
-    if (parsed.pathname === '/v1/sessions/loc_1/queue' && method === 'POST') {
+    if (parsed.pathname === '/v1/threads/loc_1/turns' && method === 'POST') {
       return Response.json({ id: 'loc_1' })
     }
     if (parsed.pathname === '/v1/threads/thr_cloud_1/turns' && method === 'POST') {
@@ -968,7 +968,7 @@ test('listCloudModelProfiles preserves reasoning efforts and Cloud thread/projec
     op: 'append', message: { text: '', contexts: [comment], attachment_ids: ['file-1'] },
   }, { isCloud: true })
   expect(calls.find((call) => call.path.endsWith('/turns')).body).toMatchObject({
-    text: '', contexts: [comment], uploads: [{ id: 'file-1' }],
+    text: '', contexts: [comment], attachment_ids: ['file-1'],
   })
   await api.deleteSession('thr_1')
 
@@ -1105,7 +1105,7 @@ test.each(['local', 'cloud'])('canonical %s history, queue and opening turn use 
   expect(older).toMatchObject({ server_head_seq: 48, replay_cursor: 29 })
   const mutation = await api.mutateSessionQueue('th', { op: 'edit', id: 'waiting', message: { text: 'Revised' } })
   expect(mutation).toEqual({
-    kind: 'canonical', queue: { queue: [{ id: 'waiting', message: { text: 'Revised' } }] },
+    queue: [{ id: 'waiting', message: { text: 'Revised' } }],
   })
 })
 

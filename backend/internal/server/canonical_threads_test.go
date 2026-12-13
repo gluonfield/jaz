@@ -260,6 +260,8 @@ func TestCanonicalQueueMutatesPersistedWaitingTurns(t *testing.T) {
 		}
 		return res
 	}
+	post("/turns", `{"client_request_id":"file","text":"bad","attachment_ids":["other-session-file"]}`, 400)
+	post("/steer", `{"text":"bad","attachment_ids":["other-session-file"]}`, 400)
 	const firstTurn = `{"text":"first","client_request_id":"m1"}`
 	first := post("/turns", firstTurn, 202)
 	var submitted struct {
@@ -275,10 +277,7 @@ func TestCanonicalQueueMutatesPersistedWaitingTurns(t *testing.T) {
 	}
 	post("/turns", `{"text":"different","client_request_id":"m1"}`, 409)
 	post("/turns", `{"text":"second"}`, 202)
-	type queueResponse struct {
-		Queue    []canonicalQueuedTurn `json:"queue"`
-		CanSteer *bool                 `json:"can_steer"`
-	}
+	type queueResponse = protocol.Queue
 	read := func(res *httptest.ResponseRecorder) queueResponse {
 		t.Helper()
 		var q queueResponse
@@ -294,7 +293,7 @@ func TestCanonicalQueueMutatesPersistedWaitingTurns(t *testing.T) {
 	}
 	post("/queue", fmt.Sprintf(`{"op":"reorder","ids":[%q,%q]}`, one, one), 409)
 	q = read(post("/queue", fmt.Sprintf(`{"op":"steer","id":%q}`, one), 200))
-	if q.CanSteer == nil || *q.CanSteer || len(q.Queue) != 2 || q.Queue[0].ID != one {
+	if q.Revision == "" || slices.Contains(q.AllowedActions, "steer") || len(q.Queue) != 2 || q.Queue[0].ID != one {
 		t.Fatalf("unavailable steer must leave the queue intact: %+v", q)
 	}
 	post("/queue", fmt.Sprintf(`{"op":"reorder","ids":[%q,%q]}`, two, one), 200)
@@ -338,16 +337,13 @@ func TestCanonicalQueueKeepsPromptWhenLiveSteerBecomesUnavailable(t *testing.T) 
 		t.Fatalf("append = %d %s", res.Code, res.Body)
 	}
 	res := canonicalRequest(handler, http.MethodGet, path+"/queue", "")
-	var active struct {
-		CanSteer bool                  `json:"can_steer"`
-		Queue    []canonicalQueuedTurn `json:"queue"`
-	}
-	if err := json.Unmarshal(res.Body.Bytes(), &active); err != nil || !active.CanSteer || len(active.Queue) != 1 {
+	var active protocol.Queue
+	if err := json.Unmarshal(res.Body.Bytes(), &active); err != nil || !slices.Contains(active.AllowedActions, "steer") || len(active.Queue) != 1 {
 		t.Fatalf("active queue = %d %s (%v)", res.Code, res.Body, err)
 	}
 	steer := fmt.Sprintf(`{"op":"steer","id":%q}`, active.Queue[0].ID)
 	res = canonicalRequest(handler, http.MethodPost, path+"/queue", steer)
-	if err := json.Unmarshal(res.Body.Bytes(), &active); err != nil || res.Code != http.StatusOK || active.CanSteer || len(active.Queue) != 1 {
+	if err := json.Unmarshal(res.Body.Bytes(), &active); err != nil || res.Code != http.StatusOK || slices.Contains(active.AllowedActions, "steer") || len(active.Queue) != 1 {
 		t.Fatalf("missed live steer = %d %s", res.Code, res.Body)
 	}
 	saved, err := store.LoadSession(session.ID)
@@ -706,10 +702,13 @@ type stubModeBBridge struct {
 }
 
 func (stubModeBBridge) StartLocalTurn(_ context.Context, _, _ string, req cloudsync.StartLocalTurnRequest) (cloudsync.StartLocalTurnResponse, int, error) {
+	if req.ClaimNext {
+		return protocol.LocalTurnLease{}, http.StatusOK, nil
+	}
 	return cloudsync.StartLocalTurnResponse{
-		Turn:       cloudsync.LocalTurn{ID: "turn-" + req.ClientRequestID, Status: "running"},
-		TurnEpoch:  1,
-		LeaseUntil: time.Now().Add(time.Minute),
+		TurnSubmission: protocol.TurnSubmission{Turn: cloudsync.LocalTurn{ID: "turn-" + req.ClientRequestID, Status: "running"}},
+		TurnEpoch:      1,
+		LeaseUntil:     time.Now().Add(time.Minute),
 	}, http.StatusCreated, nil
 }
 
@@ -831,42 +830,5 @@ func TestModeBVoiceSteerForwardsClientRequestIDAndReplays(t *testing.T) {
 	}
 	if retryRec.Code != http.StatusOK || !strings.Contains(retryRec.Body.String(), `"replayed":true`) || fake.steered.Message != "" {
 		t.Fatalf("id-only Mode B steer retry must replay without steering twice: %d %s (steered=%+v)", retryRec.Code, retryRec.Body.String(), fake.steered)
-	}
-
-	// Pre-upgrade Mode B TurnReceipt compatibility: receipts written before ClientRequestID normalization
-	// included ClientRequestID in their JSON fingerprint. Retrying the exact request must replay (200),
-	// while a modified payload must still conflict (409).
-	legacyMsg := storage.QueuedMessage{
-		Text:            "Pre-upgrade queued Mode B turn",
-		ClientRequestID: "legacy-modeb-q1",
-		CloudLocal:      &storage.CloudLocalPrompt{},
-	}
-	legacyFP, err := fingerprintJSON(legacyMsg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := store.SaveSessionQueue(runner.ID, storage.QueueUpdate{
-		Receipt: &storage.TurnReceipt{
-			TurnID:      "turn-legacy-modeb-q1",
-			RequestID:   "legacy-modeb-q1",
-			Fingerprint: legacyFP,
-			CreatedAt:   time.Now().UTC().Truncate(time.Millisecond),
-		},
-	}); err != nil {
-		t.Fatal(err)
-	}
-	legacyRetry := httptest.NewRecorder()
-	if !srv.trySubmitModeBTurn(legacyRetry, req, workspace, cloudThreadID, json.RawMessage(`{"message":"Pre-upgrade queued Mode B turn","mode":"queue","client_request_id":"legacy-modeb-q1"}`)) {
-		t.Fatal("expected Mode B handler to claim legacy receipt retry")
-	}
-	if legacyRetry.Code != http.StatusOK || !strings.Contains(legacyRetry.Body.String(), `"replayed":true`) {
-		t.Fatalf("pre-upgrade Mode B receipt retry must replay cleanly, got %d %s", legacyRetry.Code, legacyRetry.Body.String())
-	}
-	legacyConflict := httptest.NewRecorder()
-	if !srv.trySubmitModeBTurn(legacyConflict, req, workspace, cloudThreadID, json.RawMessage(`{"message":"Tampered payload","mode":"queue","client_request_id":"legacy-modeb-q1"}`)) {
-		t.Fatal("expected Mode B handler to claim conflicting legacy retry")
-	}
-	if legacyConflict.Code != http.StatusConflict {
-		t.Fatalf("conflicting payload against pre-upgrade Mode B receipt must return 409, got %d %s", legacyConflict.Code, legacyConflict.Body.String())
 	}
 }

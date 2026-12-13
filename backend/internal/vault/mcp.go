@@ -10,6 +10,7 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/mcpsession"
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/storage"
+	rules "github.com/gluonfield/jaz/protocol/vault"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -145,7 +146,7 @@ func (t mcpTools) Fill(ctx context.Context, req *mcp.CallToolRequest, input Fill
 	if len(input.Fields) == 0 {
 		return nil, FillOutput{}, fmt.Errorf("%w: fields map must include at least one slot", ErrInvalidInput)
 	}
-	expectedOrigin, err := NormalizeOrigin(input.ExpectedOrigin)
+	expectedOrigin, err := rules.NormalizeOrigin(input.ExpectedOrigin)
 	if err != nil {
 		return nil, FillOutput{}, err
 	}
@@ -154,7 +155,7 @@ func (t mcpTools) Fill(ctx context.Context, req *mcp.CallToolRequest, input Fill
 	if err != nil {
 		return nil, FillOutput{}, err
 	}
-	normLive, err := NormalizeOrigin(liveOrigin)
+	normLive, err := rules.NormalizeOrigin(liveOrigin)
 	if err != nil || normLive != expectedOrigin {
 		return nil, FillOutput{}, fmt.Errorf("%w: active tab origin %q does not match expected_origin %q", ErrOriginMismatch, liveOrigin, expectedOrigin)
 	}
@@ -245,7 +246,7 @@ func (t mcpTools) RequestItem(ctx context.Context, req *mcp.CallToolRequest, inp
 	}
 	domain := strings.TrimSpace(input.Domain)
 	if domain != "" && kind == storage.VaultKindLogin {
-		if norm, err := NormalizeOrigin(domain); err == nil {
+		if norm, err := rules.NormalizeOrigin(domain); err == nil {
 			domain = norm
 		}
 	}

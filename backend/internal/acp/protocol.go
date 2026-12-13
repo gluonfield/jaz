@@ -81,6 +81,7 @@ func (m *Manager) applyJobUpdate(job *jobState, raw json.RawMessage) {
 	var messageChunk string
 	var messageID string
 	var assistantPhase protocol.AssistantPhase
+	var replace bool
 	var messageImage *protocol.Image
 	var thoughtChunk string
 	var thoughtMessageID string
@@ -163,26 +164,12 @@ func (m *Manager) applyJobUpdate(job *jobState, raw json.RawMessage) {
 			messageImage = &protocol.Image{Base64: content.Data, MediaType: content.MimeType, URL: content.URI}
 		}
 		messageID = derefString(event.MessageID)
-		job.appendAssistantLocked(messageChunk)
-		if messageChunk != "" {
-			job.savedAssistantLen = len(job.Assistant)
-		}
-		phase := messagePhase(event.Meta)
-		interim := phase != "" && phase != "final_answer"
-		if job.assistantPhases {
-			assistantPhase = protocol.ParseAssistantPhase(phase)
-			interim = interim && assistantPhase != protocol.PhasePartialAnswer
-		}
-		if !interim {
-			job.resultText.WriteString(messageChunk)
-			job.Result = job.resultText.String()
-		}
-		if warning == nil {
-			if interim {
-				job.endReplyLocked()
-			} else {
-				job.replyLocked(messageID, messageChunk)
-			}
+		meta, _ := event.Meta[protocol.ACPAssistantMeta].(map[string]any)
+		phase, _ := meta["phase"].(string)
+		assistantPhase = protocol.ParseAssistantPhase(phase)
+		replace = messageID != "" && meta["replace"] == true && messageImage == nil
+		if messageChunk != "" || replace {
+			job.applyAssistantLocked(messageID, messageChunk, assistantPhase, replace, warning == nil)
 		}
 	case acpschema.AgentThoughtChunkUpdate:
 		thoughtChunk = contentText(event.Content)
@@ -266,8 +253,8 @@ func (m *Manager) applyJobUpdate(job *jobState, raw json.RawMessage) {
 			}
 		}
 	}
-	if messageChunk != "" {
-		m.queueACPAssistantText(job, messageChunk, messageID, assistantPhase)
+	if messageChunk != "" || replace {
+		m.queueACPAssistantText(job, messageChunk, messageID, assistantPhase, replace)
 	}
 	if messageImage != nil {
 		view := job.eventView()
@@ -288,13 +275,6 @@ func (m *Manager) applyJobUpdate(job *jobState, raw json.RawMessage) {
 	if publishACP {
 		m.publishACP(job.eventView())
 	}
-}
-
-func messagePhase(meta map[string]any) string {
-	jetbrains, _ := meta["jetbrains"].(map[string]any)
-	air, _ := jetbrains["air"].(map[string]any)
-	phase, _ := air["phase"].(string)
-	return phase
 }
 
 func contentText(raw acpschema.ContentBlock) string {

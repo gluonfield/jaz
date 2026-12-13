@@ -3,15 +3,14 @@ package apps
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
-	"strconv"
 	"strings"
 	"unicode/utf8"
 
 	appscore "github.com/gluonfield/jaz/backend/internal/apps"
 	"github.com/gluonfield/jaz/backend/internal/httpapi"
 	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/protocol/appbundle"
 )
 
 func (h *Handler) IssueTicket(w http.ResponseWriter, r *http.Request) {
@@ -30,32 +29,6 @@ func (h *Handler) IssueTicket(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpapi.WriteJSON(w, http.StatusOK, resp)
-}
-
-func parseIfMatchRevision(r *http.Request, bodyExpected *int64) (*int64, error) {
-	if raw := strings.TrimSpace(r.Header.Get("If-Match")); raw != "" {
-		if raw == "*" {
-			return nil, nil
-		}
-		cleaned := strings.TrimPrefix(strings.Trim(strings.TrimPrefix(raw, "W/"), `"`), "rev-")
-		rev, err := strconv.ParseInt(cleaned, 10, 64)
-		if err != nil || rev < 0 {
-			return nil, errors.New("invalid If-Match revision header")
-		}
-		return &rev, nil
-	}
-	if strings.TrimSpace(r.Header.Get("If-None-Match")) == "*" {
-		var zero int64
-		return &zero, nil
-	}
-	if bodyExpected != nil {
-		if *bodyExpected < 0 {
-			return nil, errors.New("expected_revision must be non-negative")
-		}
-		v := *bodyExpected
-		return &v, nil
-	}
-	return nil, nil
 }
 
 func isValidKVKey(key string) bool {
@@ -103,7 +76,7 @@ func (h *Handler) GetKV(w http.ResponseWriter, r *http.Request) {
 		writeAppError(w, err)
 		return
 	}
-	w.Header().Set("ETag", fmt.Sprintf(`"rev-%d"`, entry.Revision))
+	w.Header().Set("ETag", appbundle.RevisionETag(entry.Revision))
 	httpapi.WriteJSON(w, http.StatusOK, entry)
 }
 
@@ -130,7 +103,7 @@ func (h *Handler) PutKV(w http.ResponseWriter, r *http.Request) {
 		httpapi.WriteError(w, http.StatusRequestEntityTooLarge, errors.New("kv value exceeds 2 MiB per-key limit"))
 		return
 	}
-	expectedRev, err := parseIfMatchRevision(r, body.ExpectedRevision)
+	expectedRev, err := appbundle.ExpectedRevision(r.Header.Get("If-Match"), r.Header.Get("If-None-Match"), body.ExpectedRevision)
 	if err != nil {
 		httpapi.WriteError(w, http.StatusBadRequest, err)
 		return
@@ -154,7 +127,7 @@ func (h *Handler) PutKV(w http.ResponseWriter, r *http.Request) {
 		writeAppError(w, err)
 		return
 	}
-	w.Header().Set("ETag", fmt.Sprintf(`"rev-%d"`, entry.Revision))
+	w.Header().Set("ETag", appbundle.RevisionETag(entry.Revision))
 	httpapi.WriteJSON(w, http.StatusOK, entry)
 }
 
@@ -164,7 +137,7 @@ func (h *Handler) DeleteKV(w http.ResponseWriter, r *http.Request) {
 		httpapi.WriteError(w, http.StatusBadRequest, errors.New("invalid kv key"))
 		return
 	}
-	expectedRev, err := parseIfMatchRevision(r, nil)
+	expectedRev, err := appbundle.ExpectedRevision(r.Header.Get("If-Match"), r.Header.Get("If-None-Match"), nil)
 	if err != nil {
 		httpapi.WriteError(w, http.StatusBadRequest, err)
 		return

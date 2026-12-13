@@ -119,11 +119,6 @@ export interface Session {
   visibility?: 'private' | 'space'
   run_id?: string
   owner_user_id?: string
-  git_repo?: string
-  git_base_branch?: string
-  git_branch?: string
-  git_pr_number?: number
-  git_pr_url?: string
   personal_sources_enabled?: boolean
   backend?: 'local' | 'cloud'
   created_at: string
@@ -448,7 +443,7 @@ export type ACPMeta = Record<
   }
 >
 
-export interface SessionMessages extends Partial<Pick<History, 'oldest_seq' | 'server_head_seq' | 'replay_cursor' | 'history_view' | 'metadata_etag'>> {
+export interface SessionMessages extends Partial<Pick<History, 'oldest_seq' | 'server_head_seq' | 'replay_cursor' | 'history_view' | 'metadata_etag' | 'queue' | 'pending_steers' | 'allowed_actions' | 'revision'>> {
   session: Session
   messages: ChatMessage[]
   events: SessionEvent[]
@@ -457,7 +452,6 @@ export interface SessionMessages extends Partial<Pick<History, 'oldest_seq' | 's
   before_event_seq?: number
   history_revision: number
   history_etag?: string
-  cloud_queue?: QueuedMessage[]
   latest_event_seq: number
   history_target_event_seq?: number
   acp_meta?: ACPMeta

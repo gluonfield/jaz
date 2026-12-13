@@ -38,16 +38,14 @@ test('opens with the first prompt visible only after persisting it once', async 
     requests: [
       { path: '/v1/sessions', body: { title: 'Inspect this' } },
       {
-        path: '/v1/sessions/session-1/queue',
+        path: '/v1/threads/session-1/turns',
         body: {
-          op: 'append',
-          message: {
-            text: 'inspect this',
-            contexts: [{ type: 'selection', text: 'evidence', comment: 'note' }],
-            attachment_ids: ['attachment-1'],
-            plan_requested: true,
-            goal_requested: true,
-          },
+          client_request_id: expect.any(String),
+          text: 'inspect this',
+          contexts: [{ type: 'selection', text: 'evidence', comment: 'note' }],
+          attachment_ids: ['attachment-1'],
+          plan_requested: true,
+          goal_requested: true,
         },
       },
     ],
@@ -66,7 +64,7 @@ test('applies the new composer choice before submitting its first prompt', async
       ],
     })
     expect(result.requests.map((request) => request.path)).toEqual([
-      '/v1/sessions', '/v1/sessions/session-1/agent/config', '/v1/sessions/session-1/queue',
+      '/v1/sessions', '/v1/sessions/session-1/agent/config', '/v1/threads/session-1/turns',
     ])
     expect(result.route).toBe('/sessions/session-1')
   }

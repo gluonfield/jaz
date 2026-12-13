@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/gluonfield/jaz/protocol"
 )
 
 type QueuedMessage struct {
@@ -30,25 +32,15 @@ type QueuedMessage struct {
 	SentAt time.Time `json:"sent_at,omitzero"`
 }
 
-type InlineImage struct {
-	MediaType string `json:"media_type,omitempty"`
-	Base64    []byte `json:"base64,omitempty"`
-}
-
-type CloudTurnUpload struct {
-	ID  string `json:"id"`
-	URI string `json:"uri,omitempty"`
-}
-
 type CloudLocalPrompt struct {
-	Images         []InlineImage     `json:"images,omitempty"`
-	Uploads        []CloudTurnUpload `json:"uploads,omitempty"`
-	ExecutorTarget string            `json:"executor_target,omitempty"`
-	DeviceID       string            `json:"device_id,omitempty"`
+	Images         []protocol.TurnImage `json:"images,omitempty"`
+	AttachmentIDs  []string             `json:"attachment_ids,omitempty"`
+	ExecutorTarget string               `json:"executor_target,omitempty"`
+	Interrupt      bool                 `json:"interrupt,omitempty"`
 }
 
 func (p *CloudLocalPrompt) HasMedia() bool {
-	return p != nil && (len(p.Images) > 0 || len(p.Uploads) > 0)
+	return p != nil && (len(p.Images) > 0 || len(p.AttachmentIDs) > 0)
 }
 
 // SentByAgent reports a prompt an agent sent, which reports its result back

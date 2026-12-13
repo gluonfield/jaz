@@ -25,7 +25,6 @@ type queueRequest struct {
 	ID      string                `json:"id,omitempty"`
 	IDs     []string              `json:"ids,omitempty"`
 	Message storage.QueuedMessage `json:"message,omitempty"`
-	first   bool
 }
 
 func (s *Server) handleQueueAction(w http.ResponseWriter, r *http.Request, session storage.Session) {
@@ -91,9 +90,6 @@ func (s *Server) saveQueueMutation(session storage.Session, req queueRequest, re
 	}
 	if req.op() == "append" && len(queue) > 0 {
 		index := len(queue) - 1
-		if req.first {
-			index = 0
-		}
 		if err := s.validateQueuedMessage(session, queue[index]); err != nil {
 			return storage.Session{}, err
 		}
@@ -149,9 +145,6 @@ func applyQueueMutation(queue []storage.QueuedMessage, req queueRequest) ([]stor
 		msgs := storage.NormalizeQueuedMessages([]storage.QueuedMessage{message})
 		if len(msgs) == 0 {
 			return queue, queueInputError{"queued prompt content is required"}
-		}
-		if req.first {
-			return append(msgs, queue...), nil
 		}
 		return append(queue, msgs[0]), nil
 	case "delete":
@@ -225,8 +218,9 @@ func (s *Server) validateQueueAttachmentMutation(sessionID string, req queueRequ
 		if len(req.Message.AttachmentIDs) == 0 {
 			return nil
 		}
-		_, err := s.ResolveAttachments(sessionID, req.Message.AttachmentIDs)
-		return err
+		if _, err := s.ResolveAttachments(sessionID, req.Message.AttachmentIDs); err != nil {
+			return queueInputError{err.Error()}
+		}
 	}
 	return nil
 }

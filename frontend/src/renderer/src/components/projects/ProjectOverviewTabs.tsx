@@ -31,8 +31,10 @@ function threadLine(thread: ProjectOverviewThread): string {
       return workerNarration(thread.worker)
     case 'needs_attention':
       return 'Needs you'
-    case 'ready_for_review':
-      return thread.git_pr_number ? `Ready for review, PR #${thread.git_pr_number}` : 'Ready for review'
+    case 'ready_for_review': {
+      const prs = thread.git_repos?.flatMap(({ pr_number }) => pr_number ? [`PR #${pr_number}`] : [])
+      return ['Ready for review', ...prs ?? []].join(', ')
+    }
     case 'resolved':
       return 'Done'
   }

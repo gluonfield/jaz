@@ -25,7 +25,7 @@ func (s *Server) mountCanonicalThreads(mux workspaceMux) {
 	mux.handleAdapter("POST /v1/threads/{id}/agent/input", s.canonicalThread(s.voiceAgentInput))
 	mux.HandleFunc("GET /v1/threads/{id}/events", s.canonicalThread(s.streamCanonicalEvents))
 	mux.handleAdapter("GET /v1/threads/{id}/queue", s.canonicalThread(func(w http.ResponseWriter, _ *http.Request, session storage.Session) {
-		s.writeCanonicalQueue(w, session)
+		s.writeCanonicalQueue(w, session, http.StatusOK)
 	}))
 	mux.handleAdapter("POST /v1/threads/{id}/queue", s.canonicalThread(s.mutateCanonicalQueue))
 	mux.handleAdapter("POST /v1/threads/{id}/turns", s.canonicalThread(s.submitCanonicalTurn))
@@ -102,8 +102,11 @@ func (s *Server) cancelCloudThread(w http.ResponseWriter, r *http.Request, works
 func (s *Server) forwardCanonicalThread(w http.ResponseWriter, r *http.Request, workspace string) bool {
 	switch r.Pattern {
 	case "GET /v1/threads/{id}/queue", "POST /v1/threads/{id}/queue":
-		if s.serveModeBQueue(w, r, workspace) {
-			return true
+		if bridge, ok := s.Cloud.(cloudLocalTurnBridge); ok && s.ACP != nil {
+			id := r.PathValue("id")
+			if runner, err := s.findCloudLocalRunner(workspace, id); err == nil && runner.ID != "" {
+				defer s.kickCloudLocalQueue(bridge, workspace, id, runner.ID)
+			}
 		}
 	case "POST /v1/threads/{id}/agent/input":
 		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 256<<10))

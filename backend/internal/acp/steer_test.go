@@ -20,6 +20,7 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	jsonstore "github.com/gluonfield/jaz/backend/internal/storage/json"
 	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
+	"github.com/gluonfield/jaz/protocol"
 	"github.com/gluonfield/jaz/protocol/prompt"
 )
 
@@ -57,7 +58,9 @@ func TestManagerInputStartsAndNativelySteersWithoutQueueing(t *testing.T) {
 	contexts := []storage.MessageContext{{Type: storage.ContextTypeVoice, ID: "call", RequestID: "follow-up", Text: voiceContext}}
 	if _, err := manager.Input(ctx, acp.SteerRequest{
 		Session: spawned.SessionID, Message: "native follow-up",
-		Contexts: contexts, InputEvent: cloudlocal.InputEvent(cloudsync.StartLocalTurnRequest{Text: "native follow-up", Contexts: contexts}),
+		Contexts: contexts, InputEvent: cloudlocal.InputEvent(cloudsync.StartLocalTurnRequest{
+			SubmitTurn: protocol.SubmitTurn{ThreadPrompt: protocol.ThreadPrompt{Text: "native follow-up", Contexts: contexts}},
+		}),
 	}); err != nil {
 		t.Fatal(err)
 	}

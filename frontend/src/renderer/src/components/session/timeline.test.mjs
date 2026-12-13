@@ -34,6 +34,18 @@ test('batch lookup apps stay off the timeline while explicit opens and tool hist
   expect(events.filter((event) => event.type === 'mcp_app')).toHaveLength(506)
 })
 
+test('unlabelled answers stay inline before tools in any language', () => {
+  for (const content of ['Three invoices are overdue', '三笔已逾期。', 'Checking…']) {
+    const answer = { ...acpEvent('thread', 'acp_message', 1), content }
+    const tool = acpEvent('thread', 'acp', 2, { tool_calls: [{ id: 'check', status: 'completed' }] })
+    const commentary = { ...acpEvent('thread', 'acp_message', 3, { assistant_phase: 'commentary' }), content }
+    const flow = buildTimeline([], [answer, tool, commentary], 'thread', true).chronological
+    const items = classifyTurnItems(flow, new Set(), new Map())
+    expect(items.resultItems.map((item) => item.event)).toEqual([answer])
+    expect(items.workItems).toHaveLength(1)
+  }
+})
+
 test('questions stay inline and visible before and after resolution while approvals remain anchored', () => {
   const at = (second) => new Date(second * 1000).toISOString()
   const request = {

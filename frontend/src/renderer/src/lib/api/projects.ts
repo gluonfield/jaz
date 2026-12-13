@@ -3,7 +3,7 @@ import { ApiError } from '@/lib/api/response'
 import type { VersionedMarkdownSource } from '@/lib/versionedMarkdown'
 import { keys } from '@/lib/query/keys'
 import { apiEmbeddedGetUrl, del, get, patch, post, put, request } from './client'
-import type { CloudGitRepoSpec } from './cloudThreadRepos'
+import type { CloudGitRepoSpec, CloudThreadRepoStatus } from './cloudThreadRepos'
 import type { BotAvatar, Loop } from './types'
 
 export type ProjectVisibility = 'private' | 'team' | 'selected'
@@ -83,7 +83,7 @@ export interface ProjectOverviewThread {
   title: string
   overview_state: ProjectOverviewState
   parent_thread_id?: string
-  git_pr_number?: number
+  git_repos?: CloudThreadRepoStatus[]
   updated_at: string
   last_attention_at?: string
   worker?: ProjectWorkerProgress

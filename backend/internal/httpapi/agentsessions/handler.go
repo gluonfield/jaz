@@ -11,7 +11,7 @@ import (
 
 	"github.com/gluonfield/jaz/backend/internal/acp"
 	"github.com/gluonfield/jaz/backend/internal/httpapi"
-	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/protocol"
 )
 
 type Runtime interface {
@@ -27,56 +27,19 @@ type InputRuntime interface {
 	Interrupt(context.Context, acp.SendRequest) (acp.Job, error)
 }
 
-type InputRequest struct {
-	Text            string
-	Mode            string
-	PlanRequested   bool
-	ClientRequestID string
-	Contexts        []storage.MessageContext
-}
-
 var errLiveFollowUpUnsupported = errors.New("This agent cannot accept live follow-ups while it is working.")
 
-func ParseTurnMode(raw string) (string, error) {
-	mode := strings.ToLower(strings.TrimSpace(raw))
-	switch mode {
-	case "", "steer", "queue", "interrupt":
-		return mode, nil
-	default:
-		return "", fmt.Errorf("mode must be steer, queue, or interrupt")
-	}
-}
-
-func DecodeInput(w http.ResponseWriter, r *http.Request) (InputRequest, error) {
-	var body struct {
-		Message         string                   `json:"message"`
-		Text            string                   `json:"text"`
-		Mode            string                   `json:"mode"`
-		PlanRequested   bool                     `json:"plan_requested"`
-		ClientRequestID string                   `json:"client_request_id"`
-		Contexts        []storage.MessageContext `json:"contexts,omitempty"`
-	}
+func DecodeInput(w http.ResponseWriter, r *http.Request) (protocol.SteerTurn, error) {
+	var body protocol.AgentInput
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 256<<10)).Decode(&body); err != nil {
-		return InputRequest{}, err
+		return protocol.SteerTurn{}, err
 	}
-	text := cmp.Or(strings.TrimSpace(body.Message), strings.TrimSpace(body.Text))
-	if !storage.HasMessageContent(text, body.Contexts, nil) {
-		return InputRequest{}, fmt.Errorf("message is required")
-	}
-	mode, err := ParseTurnMode(body.Mode)
-	if err != nil {
-		return InputRequest{}, err
-	}
-	return InputRequest{
-		Text:            text,
-		Mode:            mode,
-		PlanRequested:   body.PlanRequested,
-		ClientRequestID: strings.TrimSpace(body.ClientRequestID),
-		Contexts:        body.Contexts,
-	}, nil
+	body.Text = cmp.Or(strings.TrimSpace(body.Message), body.Text)
+	err := body.Normalize()
+	return body.SteerTurn, err
 }
 
-func DispatchInput(ctx context.Context, runtime InputRuntime, sessionID string, req InputRequest) error {
+func DispatchInput(ctx context.Context, runtime InputRuntime, sessionID string, req protocol.SteerTurn) error {
 	if runtime == nil {
 		return acp.ErrSteeringUnsupported
 	}

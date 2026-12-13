@@ -5,7 +5,7 @@ import (
 	"strings"
 
 	"github.com/gluonfield/jaz/backend/internal/cloudsync"
-	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/protocol"
 )
 
 type CreateRequest struct {
@@ -32,9 +32,6 @@ type CreateRequest struct {
 	PersonalSourcesEnabled   bool                          `json:"personal_sources_enabled,omitempty"`
 	ExecutionMode            string                        `json:"execution_mode,omitempty"`
 	EnvironmentID            string                        `json:"environment_id,omitempty"`
-	GitRepo                  string                        `json:"git_repo,omitempty"`
-	GitBaseBranch            string                        `json:"git_base_branch,omitempty"`
-	GitBranch                string                        `json:"git_branch,omitempty"`
 	GitRepos                 []cloudsync.ThreadGitRepoSpec `json:"git_repos,omitzero"`
 }
 
@@ -49,22 +46,12 @@ func (r CreateRequest) CloudThread(workspace string) cloudsync.CreateThreadReque
 		Model: strings.TrimSpace(r.Model), ReasoningEffort: strings.TrimSpace(r.ReasoningEffort),
 		ExecutorTarget: target, DeviceGrantID: strings.TrimSpace(r.DeviceGrantID), DeviceCwd: strings.TrimSpace(r.DeviceCwd),
 		PersonalSourcesEnabled: r.PersonalSourcesEnabled, EnvironmentID: strings.TrimSpace(r.EnvironmentID),
-		GitRepo: strings.TrimSpace(r.GitRepo), GitBaseBranch: strings.TrimSpace(r.GitBaseBranch),
-		GitBranch: strings.TrimSpace(r.GitBranch), GitRepos: r.GitRepos,
+		GitRepos: r.GitRepos,
 	}
 }
 
-type InlineImage = storage.InlineImage
-
-type ThreadPrompt struct {
-	Text           string                   `json:"text"`
-	Images         []InlineImage            `json:"images,omitempty"`
-	Contexts       []storage.MessageContext `json:"contexts,omitempty"`
-	AttachmentIDs  []string                 `json:"attachment_ids,omitempty"`
-	PlanRequested  bool                     `json:"plan_requested,omitempty"`
-	GoalRequested  bool                     `json:"goal_requested,omitempty"`
-	RequireSandbox bool                     `json:"require_sandbox,omitempty"`
-}
+type InlineImage = protocol.TurnImage
+type ThreadPrompt = protocol.ThreadPrompt
 
 type ThreadCreateRequest struct {
 	CreateRequest
@@ -84,7 +71,7 @@ func CloudThreadCreateBody(raw json.RawMessage) json.RawMessage {
 	for _, key := range []string{
 		"title", "space_id", "agent", "model_profile_id", "model", "reasoning_effort", "source_type", "source_id",
 		"executor_target", "machine_id", "device_grant_id", "device_cwd", "personal_sources_enabled",
-		"environment_id", "git_repos", "git_repo", "git_base_branch", "git_branch",
+		"environment_id", "git_repos",
 		"initial_message", "idempotency_key", "client_message_id",
 	} {
 		if value, ok := fields[key]; ok {

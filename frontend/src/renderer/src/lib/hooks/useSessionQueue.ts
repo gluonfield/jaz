@@ -1,10 +1,9 @@
 import { threadCapabilities } from '@/lib/api/canonicalThreads'
-import { isCloudApiSession } from '@/lib/api/client'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useRef } from 'react'
 import { useToast } from '@/components/ui/toast'
 import { mutateSessionQueue, queuedMessages, sessionQueueQuery, type QueueMutation } from '@/lib/api/sessions'
-import type { QueuedMessage, Session, SessionMessages } from '@/lib/api/types'
+import type { SessionMessages, Session } from '@/lib/api/types'
 import { useQueueAppender } from '@/lib/hooks/useQueueAppender'
 import { keys } from '@/lib/query/keys'
 import { normalizeQueuedMessagesForDisplay } from '@/lib/sessionQueue'
@@ -13,14 +12,14 @@ import type { SendMessageHandler } from '@/lib/sendMessage'
 export function useSessionQueue({
   sessionId,
   session,
-  cloudQueue,
+  history,
   acpState,
   streaming,
   onSend,
 }: {
   sessionId: string
   session?: Session
-  cloudQueue?: QueuedMessage[]
+  history?: SessionMessages
   acpState?: string
   streaming: boolean
   onSend: SendMessageHandler
@@ -30,21 +29,19 @@ export function useSessionQueue({
   const mutationChain = useRef<Promise<void>>(Promise.resolve())
   const isCloud = session?.backend === 'cloud'
   const canonical = Boolean(threadCapabilities(isCloud).queue_mutations)
-  const directCloud = isCloudApiSession()
-  const machineTurn = session?.runtime_ref?.execution_mode === 'local_acp'
-  const embeddedQueue = isCloud && directCloud && cloudQueue !== undefined
-  const localOnly = isCloud && !directCloud && (cloudQueue !== undefined || machineTurn)
-  const queue = useQuery({
-    ...sessionQueueQuery(sessionId, localOnly),
-    enabled: Boolean(session) && canonical && !embeddedQueue,
+  const { data: liveQueue } = useQuery({
+    ...sessionQueueQuery(sessionId),
+    enabled: Boolean(session) && canonical,
   })
-  const snapshot = embeddedQueue ? undefined : queue.data
+  const snapshot = liveQueue ?? history
   const queuedPrompts = normalizeQueuedMessagesForDisplay(
-    (snapshot ? queuedMessages(snapshot) : cloudQueue) ?? session?.queued_messages ?? [],
+    snapshot?.queue ? queuedMessages(snapshot.queue) : session?.queued_messages ?? [],
   )
+  const pendingSteers = snapshot?.pending_steers
+    ? queuedMessages(snapshot.pending_steers)
+    : session?.pending_steer_message ? [session.pending_steer_message] : []
   const running = isSessionRunning({ session, acpState, streaming })
-  const scope = localOnly ? (snapshot ? 'local' : 'cloud') : undefined
-  const canSteer = canonical && running && (snapshot?.can_steer ?? (isCloud && !machineTurn))
+  const actions = snapshot?.allowed_actions
 
   useEffect(() => {
     mutationChain.current = Promise.resolve()
@@ -53,27 +50,11 @@ export function useSessionQueue({
   const mutateQueue = useCallback((mutation: QueueMutation) => {
     const run = async () => {
       try {
-        const updated = await mutateSessionQueue(sessionId, mutation, { isCloud, scope })
-        if (updated.kind === 'canonical') {
-          if (updated.queue) {
-            if (embeddedQueue || scope === 'cloud') {
-              const prompts = queuedMessages(updated.queue)
-              queryClient.setQueryData<SessionMessages>(keys.sessionMessages(sessionId), (prev) =>
-                prev ? { ...prev, cloud_queue: prompts } : prev,
-              )
-            } else {
-              const local = scope === 'local'
-              queryClient.setQueryData(keys.sessionQueue(sessionId, local), local && updated.queue.queue.length === 0 ? null : updated.queue)
-            }
-          }
-        } else {
-          queryClient.setQueryData<SessionMessages>(keys.sessionMessages(sessionId), (prev) =>
-            prev ? { ...prev, session: { ...prev.session, ...updated.session } } : prev,
-          )
-        }
-        void queryClient.invalidateQueries({ queryKey: keys.sessionQueue(sessionId) })
-        if (isCloud || mutation.op === 'steer') void queryClient.invalidateQueries({ queryKey: keys.sessionMessages(sessionId) })
-        queryClient.invalidateQueries({ queryKey: keys.sidebarSessions })
+        const updated = await mutateSessionQueue(sessionId, mutation)
+        if (updated) queryClient.setQueryData(keys.sessionQueue(sessionId), updated)
+        else void queryClient.invalidateQueries({ queryKey: keys.sessionQueue(sessionId) })
+        void queryClient.invalidateQueries({ queryKey: keys.sessionMessages(sessionId) })
+        void queryClient.invalidateQueries({ queryKey: keys.sidebarSessions })
       } catch (error) {
         void queryClient.invalidateQueries({ queryKey: keys.sessionQueue(sessionId) })
         queryClient.invalidateQueries({ queryKey: keys.sessionMessages(sessionId) })
@@ -83,7 +64,7 @@ export function useSessionQueue({
     const next = mutationChain.current.then(run, run)
     mutationChain.current = next.catch(() => undefined)
     return next
-  }, [embeddedQueue, isCloud, scope, queryClient, sessionId])
+  }, [queryClient, sessionId])
 
   const showQueueError = useCallback((error: unknown) => {
     toast(`Queue update failed: ${(error as Error).message}`, 'danger')
@@ -111,14 +92,15 @@ export function useSessionQueue({
 
   return {
     queuedPrompts,
+    pendingSteers,
     sessionRunning: running,
     onSend,
     onQueuePrompt: queuePrompt,
     onQueueAction: queueAction,
-    onSteerQueuedPrompt: canSteer ? steerPrompt : undefined,
-    onDeleteQueuedPrompt: deletePrompt,
-    onEditQueuedPrompt: editPrompt,
-    onReorderQueuedPrompts: reorderPrompts,
+    onSteerQueuedPrompt: actions?.includes('steer') ? steerPrompt : undefined,
+    onDeleteQueuedPrompt: actions?.includes('delete') ? deletePrompt : undefined,
+    onEditQueuedPrompt: actions?.includes('edit') ? editPrompt : undefined,
+    onReorderQueuedPrompts: actions?.includes('reorder') ? reorderPrompts : undefined,
   }
 }
 

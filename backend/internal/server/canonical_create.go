@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -96,7 +97,7 @@ func (s *Server) createCanonicalThread(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	if req.EnvironmentID != "" || req.ExecutorTarget != "" || req.MachineID != "" || len(req.GitRepos) > 0 || req.GitRepo != "" {
+	if req.EnvironmentID != "" || req.ExecutorTarget != "" || req.MachineID != "" || len(req.GitRepos) > 0 {
 		writeError(w, http.StatusBadRequest, fmt.Errorf("Cloud thread configuration requires a Cloud thread"))
 		return
 	}
@@ -209,7 +210,11 @@ func queuedCanonicalPrompt(p sessionsapi.ThreadPrompt) (storage.QueuedMessage, e
 }
 
 func inlineImageContentType(i sessionsapi.InlineImage) string {
-	detected := http.DetectContentType(i.Base64)
+	data, err := base64.StdEncoding.DecodeString(i.Base64)
+	if err != nil || i.URL != "" {
+		return ""
+	}
+	detected := http.DetectContentType(data)
 	if !strings.HasPrefix(detected, "image/") || (i.MediaType != "" && detected != i.MediaType) {
 		return ""
 	}
@@ -225,7 +230,7 @@ func (s *Server) stageCanonicalImages(sessionID string, message *storage.QueuedM
 		if len(extensions) > 0 {
 			name += extensions[0]
 		}
-		attachment, err := s.storeAttachment(sessionID, name, contentType, bytes.NewReader(image.Base64), attachmentMaxBytes())
+		attachment, err := s.storeAttachment(sessionID, name, contentType, base64.NewDecoder(base64.StdEncoding, strings.NewReader(image.Base64)), attachmentMaxBytes())
 		if err != nil {
 			return staged, err
 		}

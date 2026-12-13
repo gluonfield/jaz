@@ -22,9 +22,6 @@ test('a sent message stays on screen from send until the saved copy of it is loa
       retried: ['ready', 'do the report', 'and email it', 'one more thing', 'try this'],
       savedAfterRetry: 1,
       stopped: 'stop me (failed)',
-      agentStarting: 'wake the agent',
-      agentStartFailed: 'wake the agent (failed)',
-      agentStarted: ['wake the agent'],
       cloudTurns: 1,
       cloudSaved: 1,
       queuedBehindRunningTurn: 'while you work',
@@ -37,14 +34,11 @@ test('a sent message stays on screen from send until the saved copy of it is loa
       clippedLocalVisible: 'saved outside the loaded page',
       clippedLocalSettled: true,
       localAcceptedFromHistory: 'accepted',
-      localStreamRecovered: true,
+      localReceiptRecovered: true,
       localAfterLostAcknowledgement: ['local acknowledgement lost'],
       cloudInitiallyUnconfirmed: true,
       cloudAfterLostAcknowledgement: ['cloud acknowledgement lost'],
       cloudLostAcknowledgementSettled: true,
-      acknowledgedTurnError: 'agent failed after accepting',
-      acknowledgedTurnOutcome: 'accepted',
-      acknowledgedTurnMessage: ['run with a provider failure'],
     })
   } finally {
     worker.terminate()

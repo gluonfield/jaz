@@ -30,7 +30,7 @@ globalThis.onmessage = async (event) => {
         ? globalThis.Response.json({ error: 'Fast Mode is unavailable' }, { status: 409 })
         : new globalThis.Response(null, { status: 204 })
     }
-    if (url.pathname === '/v1/sessions/session-1/queue' || url.pathname === '/v1/threads/session-1/turns') {
+    if (url.pathname === '/v1/threads/session-1/turns') {
       started.resolve()
       await durable.promise
       return globalThis.Response.json({ id: 'session-1' })

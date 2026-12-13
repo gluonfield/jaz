@@ -9,6 +9,7 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/promptmodule"
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/protocol"
 )
 
 type Job struct {
@@ -134,6 +135,7 @@ type jobState struct {
 	turnResultDiscarded   bool
 	turnContextExtensions promptmodule.Modules
 	assistantText         strings.Builder
+	assistantItems        *protocol.Projector
 	thoughtText           strings.Builder
 	replyText             strings.Builder
 	replyID               string
@@ -390,6 +392,7 @@ func (j *jobState) beginTurnLocked(completion CompletionMode, stored storage.Tur
 	j.Assistant = ""
 	j.Thought = ""
 	j.assistantText.Reset()
+	j.assistantItems = nil
 	j.thoughtText.Reset()
 	j.resultText.Reset()
 	j.Result = ""
@@ -452,6 +455,7 @@ func (j *jobState) discardTurnResult() {
 	j.Permissions = nil
 	j.ActiveOperation = ""
 	j.assistantText.Reset()
+	j.assistantItems = nil
 	j.thoughtText.Reset()
 	j.resultText.Reset()
 	j.Result = ""
@@ -465,6 +469,54 @@ func (j *jobState) resultDiscarded() bool {
 	j.mu.RLock()
 	defer j.mu.RUnlock()
 	return j.turnResultDiscarded
+}
+
+func (j *jobState) applyAssistantLocked(id, chunk string, phase protocol.AssistantPhase, replace, reply bool) {
+	if j.assistantItems == nil {
+		j.assistantItems = protocol.NewProjector()
+	}
+	item := protocol.Event{
+		Type: protocol.TypeACPMessage, Content: chunk, ProjectionKey: id,
+		ACP: &protocol.ACPEvent{AssistantPhase: phase},
+	}
+	if id == "" {
+		item.ACP.TextRunID = "unlabelled"
+	}
+	if replace {
+		item.ProjectionOp = protocol.ProjectionReplace
+	}
+	j.assistantItems.Apply(item)
+	if replace {
+		j.Assistant = ""
+		j.assistantText.Reset()
+		j.resultText.Reset()
+		for _, event := range j.assistantItems.Events() {
+			j.appendAssistantLocked(event.Content)
+			if event.ACP.AssistantPhase != protocol.PhaseCommentary {
+				j.resultText.WriteString(event.Content)
+			}
+		}
+		if id == j.replyID {
+			j.endReplyLocked()
+		} else {
+			reply = false
+		}
+	} else {
+		j.appendAssistantLocked(chunk)
+		if phase != protocol.PhaseCommentary {
+			j.resultText.WriteString(chunk)
+		}
+	}
+	j.savedAssistantLen = len(j.Assistant)
+	j.Result = j.resultText.String()
+	if reply {
+		if phase == protocol.PhaseCommentary {
+			j.endReplyLocked()
+			j.replyID = id
+		} else {
+			j.replyLocked(id, chunk)
+		}
+	}
 }
 
 func (j *jobState) appendAssistantLocked(chunk string) {
@@ -488,6 +540,7 @@ func (j *jobState) replyLocked(id, chunk string) {
 
 // endReplyLocked clears the final reply as the agent acts after writing it.
 func (j *jobState) endReplyLocked() {
+	j.replyID = ""
 	j.replyText.Reset()
 	j.Reply = ""
 }

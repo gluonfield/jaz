@@ -26,11 +26,6 @@ export interface CloudThreadRepoStatus {
   checks_status?: string
 }
 
-type CloudThreadRepoResponse = Partial<CloudThreadRepoStatus> & {
-  attached: boolean
-  repos?: CloudThreadRepoStatus[]
-}
-
 interface CloudThreadRepoPushInput {
   repo: string
   branch?: string
@@ -61,9 +56,8 @@ const reposPath = (threadId: string) => `/v1/threads/${encodeURIComponent(thread
 const repoPath = (threadId: string) => `/v1/threads/${encodeURIComponent(threadId)}/repo`
 
 export async function getCloudThreadRepos(threadId: string, signal?: AbortSignal): Promise<CloudThreadRepoStatus[]> {
-  const { attached, repos, repo, ...status } = await get<CloudThreadRepoResponse>(repoPath(threadId), { signal })
-  if (!attached) return []
-  return repos ?? (repo ? [{ ...status, repo }] : [])
+  const { repos } = await get<{ repos: CloudThreadRepoStatus[] }>(repoPath(threadId), { signal })
+  return repos
 }
 
 export function pushCloudThreadRepo(threadId: string, input: CloudThreadRepoPushInput) {

@@ -11,9 +11,9 @@ import (
 
 	"github.com/gluonfield/jaz/backend/internal/acp"
 	"github.com/gluonfield/jaz/backend/internal/httpapi/agentsessions"
-	sessionsapi "github.com/gluonfield/jaz/backend/internal/httpapi/sessions"
 	"github.com/gluonfield/jaz/backend/internal/sessionview"
 	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/protocol"
 )
 
 func (s *Server) patchCanonicalThread(w http.ResponseWriter, r *http.Request, session storage.Session) {
@@ -121,26 +121,16 @@ func (s *Server) patchCanonicalUserState(w http.ResponseWriter, r *http.Request,
 }
 
 func (s *Server) steerCanonicalThread(w http.ResponseWriter, r *http.Request, session storage.Session) {
-	var req struct {
-		canonicalTurnRequest
-		Mode string `json:"mode"`
-	}
+	var req protocol.SteerTurn
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	mode, err := agentsessions.ParseTurnMode(req.Mode)
-	if err != nil {
+	if err := req.Normalize(); err != nil {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	req.Mode = mode
-	req.Text = strings.TrimSpace(req.Text)
-	if req.Text == "" {
-		writeError(w, http.StatusBadRequest, fmt.Errorf("text is required"))
-		return
-	}
-	explicitReqID := strings.TrimSpace(req.ClientRequestID)
+	explicitReqID := req.ClientRequestID
 	voiceKey := storage.VoiceDelegationKey(req.Contexts)
 	reqID := cmp.Or(explicitReqID, voiceKey)
 	if req.Mode == "queue" || !s.sessionRuntimeRunning(session) {
@@ -151,7 +141,7 @@ func (s *Server) steerCanonicalThread(w http.ResponseWriter, r *http.Request, se
 			return
 		}
 		req.ClientRequestID = reqID
-		s.admitCanonicalPrompt(w, session, req.canonicalTurnRequest)
+		s.admitCanonicalPrompt(w, session, req.SubmitTurn)
 		return
 	}
 	if s.ACP == nil {
@@ -210,14 +200,8 @@ func (s *Server) voiceAgentInput(w http.ResponseWriter, r *http.Request, session
 		return
 	}
 	if req.Mode == "queue" {
-		s.admitCanonicalPrompt(w, session, canonicalTurnRequest{
-			ThreadPrompt: sessionsapi.ThreadPrompt{
-				Text:          req.Text,
-				Contexts:      req.Contexts,
-				PlanRequested: req.PlanRequested,
-			},
-			ClientRequestID: reqID,
-		})
+		req.ClientRequestID = reqID
+		s.admitCanonicalPrompt(w, session, req.SubmitTurn)
 		return
 	}
 	if err := agentsessions.DispatchInput(r.Context(), s.ACP, session.ID, req); err != nil {

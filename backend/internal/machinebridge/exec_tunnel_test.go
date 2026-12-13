@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	tunnelwire "github.com/gluonfield/jaz/protocol/tunnel"
 	"github.com/gorilla/websocket"
 )
 
@@ -25,7 +26,7 @@ type tunnelTestHubConn struct {
 	pending map[string]chan Frame
 	nextID  atomic.Int64
 
-	frames chan ExecTunnelFrameParams
+	frames chan tunnelwire.Frame
 	closes chan ExecTunnelCloseParams
 	done   chan struct{}
 }
@@ -63,7 +64,7 @@ func startTunnelTestHub(t *testing.T, serverCaps Capabilities) (*httptest.Server
 		c := &tunnelTestHubConn{
 			ws:      ws,
 			pending: make(map[string]chan Frame),
-			frames:  make(chan ExecTunnelFrameParams, 256),
+			frames:  make(chan tunnelwire.Frame, 256),
 			closes:  make(chan ExecTunnelCloseParams, 64),
 			done:    make(chan struct{}),
 		}
@@ -83,7 +84,7 @@ func (c *tunnelTestHubConn) readLoop() {
 		}
 		switch frame.Method {
 		case MethodExecTunnelFrame:
-			var p ExecTunnelFrameParams
+			var p tunnelwire.Frame
 			if json.Unmarshal(frame.Params, &p) == nil {
 				c.frames <- p
 			}
@@ -306,38 +307,38 @@ func TestExecTunnelBidirectionalRelayMultiplexAndFailClosed(t *testing.T) {
 	const burstCount = 20
 	for i := range burstCount {
 		msg := fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"method":"ping"}`, i)
-		if err := conn.Notify(MethodExecTunnelFrame, ExecTunnelFrameParams{
+		if err := conn.Notify(MethodExecTunnelFrame, tunnelwire.Frame{
 			TunnelID:    "tun-a",
-			MessageType: ExecTunnelMessageText,
+			MessageType: tunnelwire.Text,
 			Data:        msg,
 		}); err != nil {
 			t.Fatal(err)
 		}
 	}
 	binPayload := []byte{0x00, 0x01, 0xfe, 0xff, 0x7f, 0x80}
-	if err := conn.Notify(MethodExecTunnelFrame, ExecTunnelFrameParams{
+	if err := conn.Notify(MethodExecTunnelFrame, tunnelwire.Frame{
 		TunnelID:    "tun-b",
-		MessageType: ExecTunnelMessageBinary,
+		MessageType: tunnelwire.Binary,
 		Data:        base64.StdEncoding.EncodeToString(binPayload),
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := conn.Notify(MethodExecTunnelFrame, ExecTunnelFrameParams{
+	if err := conn.Notify(MethodExecTunnelFrame, tunnelwire.Frame{
 		TunnelID:    "tun-b",
-		MessageType: ExecTunnelMessageText,
+		MessageType: tunnelwire.Text,
 		Data:        "",
 	}); err != nil {
 		t.Fatal(err)
 	}
 
 	var gotA []string
-	var gotB []ExecTunnelFrameParams
+	var gotB []tunnelwire.Frame
 	for len(gotA) < burstCount || len(gotB) < 2 {
 		select {
 		case f := <-conn.frames:
 			switch f.TunnelID {
 			case "tun-a":
-				if f.MessageType != ExecTunnelMessageText {
+				if f.MessageType != tunnelwire.Text {
 					t.Fatalf("tun-a expected text frame, got %+v", f)
 				}
 				gotA = append(gotA, f.Data)
@@ -356,21 +357,21 @@ func TestExecTunnelBidirectionalRelayMultiplexAndFailClosed(t *testing.T) {
 			t.Fatalf("tun-a frame[%d] = %q, want %q (ordering broken)", i, gotA[i], want)
 		}
 	}
-	if gotB[0].MessageType != ExecTunnelMessageBinary {
+	if gotB[0].MessageType != tunnelwire.Binary {
 		t.Fatalf("tun-b frame[0] type = %q, want binary", gotB[0].MessageType)
 	}
 	decodedBin, err := base64.StdEncoding.DecodeString(gotB[0].Data)
 	if err != nil || !bytes.Equal(decodedBin, binPayload) {
 		t.Fatalf("tun-b binary mismatch: decoded=%x err=%v", decodedBin, err)
 	}
-	if gotB[1].MessageType != ExecTunnelMessageText || gotB[1].Data != "" {
+	if gotB[1].MessageType != tunnelwire.Text || gotB[1].Data != "" {
 		t.Fatalf("tun-b empty frame mismatch: %+v", gotB[1])
 	}
 
 	// Local exec-server closing tun-b must emit final frame followed by exec_tunnel_close.
-	if err := conn.Notify(MethodExecTunnelFrame, ExecTunnelFrameParams{
+	if err := conn.Notify(MethodExecTunnelFrame, tunnelwire.Frame{
 		TunnelID:    "tun-b",
-		MessageType: ExecTunnelMessageText,
+		MessageType: tunnelwire.Text,
 		Data:        "trigger-local-close",
 	}); err != nil {
 		t.Fatal(err)
@@ -393,11 +394,11 @@ func TestExecTunnelBidirectionalRelayMultiplexAndFailClosed(t *testing.T) {
 	}
 	<-localClosed
 
-	// Oversized frame on tun-a (> MaxExecTunnelFrameBytes) closes tun-a without killing the hub WS.
-	oversized := strings.Repeat("x", MaxExecTunnelFrameBytes+1)
-	if err := conn.Notify(MethodExecTunnelFrame, ExecTunnelFrameParams{
+	// Oversized frame on tun-a (> tunnelwire.MaxFrameBytes) closes tun-a without killing the hub WS.
+	oversized := strings.Repeat("x", tunnelwire.MaxFrameBytes+1)
+	if err := conn.Notify(MethodExecTunnelFrame, tunnelwire.Frame{
 		TunnelID:    "tun-a",
-		MessageType: ExecTunnelMessageText,
+		MessageType: tunnelwire.Text,
 		Data:        oversized,
 	}); err != nil {
 		t.Fatal(err)

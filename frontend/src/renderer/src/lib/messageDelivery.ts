@@ -1,10 +1,9 @@
 import type { QueryClient } from '@tanstack/react-query'
-import { newThreadRequestID } from '@/lib/api/canonicalThreads'
-import { createCloudTurn } from '@/lib/api/cloudThreads'
+import { newThreadRequestID, submitThreadTurn } from '@/lib/api/canonicalThreads'
 import { uploadCloudFile } from '@/lib/api/cloudUploads'
 import { ApiError } from '@/lib/api/response'
-import { uploadSessionAttachment } from '@/lib/api/sessions'
-import { streamSessionMessage, type AgentStreamEvent } from '@/lib/api/stream'
+import { compactSession, uploadSessionAttachment } from '@/lib/api/sessions'
+import { telemetry } from '@/lib/telemetry'
 import type { Attachment, SessionMessages } from '@/lib/api/types'
 import { userInputMessageBlocks } from '@/lib/messageBlocks'
 import {
@@ -48,14 +47,12 @@ export function deliverMessage({
   entry,
   cloudRunId,
   signal,
-  onEvent,
 }: {
   queryClient: QueryClient
   sessionId: string
   entry: OutboxSend
   cloudRunId?: string
   signal: AbortSignal
-  onEvent: (event: AgentStreamEvent) => void
 }): { acceptance: Promise<Acceptance>; settled: Promise<string | undefined> } {
   const { id, text, options } = entry
   const { promise: acceptance, resolve: accept } = Promise.withResolvers<Acceptance>()
@@ -82,40 +79,28 @@ export function deliverMessage({
       }
       const prepared = preparedSendMessage(options, uploaded)
       outcome = 'unconfirmed'
-      if (cloudRunId) {
-        await createCloudTurn(sessionId, {
+      transcriptOmitted = !cloudRunId && text === '/compact'
+      if (transcriptOmitted) {
+        await compactSession(sessionId)
+      } else {
+        const receipt = await submitThreadTurn(sessionId, {
           text,
           client_request_id: id,
           plan_requested: options.planRequested,
           goal_requested: options.goalRequested,
-          uploads: prepared.attachments,
+          attachment_ids: prepared.attachments.map(({ id }) => id),
           contexts: prepared.contexts,
-          signal,
-        })
-        received()
-        outcome = 'accepted'
-        accept(outcome)
-      } else {
-        await streamSessionMessage({
-          sessionId,
-          message: text,
-          clientRequestId: id,
-          contexts: prepared.contexts,
-          attachmentIds: prepared.attachments.map((attachment) => attachment.id),
-          planRequested: options.planRequested,
-          goalRequested: options.goalRequested,
-          signal,
-          onResponse: received,
-          onEvent: (event) => {
-            if (event.type === 'accepted') {
-              transcriptOmitted = event.transcript_omitted === true
-              outcome = 'accepted'
-              accept(outcome)
-            }
-            onEvent(event)
-          },
+        }, signal)
+        telemetry.messageSent({
+          queued: receipt.queued,
+          planRequested: Boolean(options.planRequested),
+          goalRequested: Boolean(options.goalRequested),
+          attachmentCount: prepared.attachments.length,
         })
       }
+      received()
+      outcome = 'accepted'
+      accept(outcome)
     } catch (cause) {
       error = (cause instanceof Error && cause.message) || 'Something went wrong.'
       if (outcome === 'unconfirmed' && cause instanceof ApiError && cause.status >= 400 && cause.status < 500 && cause.status !== 408) {

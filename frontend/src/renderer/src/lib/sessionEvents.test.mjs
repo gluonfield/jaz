@@ -79,11 +79,11 @@ describe('session event text projection', () => {
   })
 
   test('classifies user and turn lifecycle events as internal refresh signals rather than transcript rows', () => {
-    for (const type of ['session', 'user_message', 'turn_user', 'turn.user', 'turn_started', 'turn.started']) {
+    for (const type of ['session', 'user_message', 'turn_started']) {
       expect(isSessionRefreshEventType(type)).toBe(true)
       expect(sessionEventPlacement({ session_id: 'thread', type, content: 'hello', at: '2026-11-28T00:00:00Z' })).toBe('internal')
     }
-    for (const type of ['turn_queued', 'turn.queued']) {
+    for (const type of ['turn_queued', 'queue_updated']) {
       expect(isSessionRefreshEventType(type)).toBe(false)
       expect(sessionEventPlacement({ session_id: 'thread', type, content: 'queued', at: '2026-11-28T00:00:00Z' })).toBe('internal')
     }

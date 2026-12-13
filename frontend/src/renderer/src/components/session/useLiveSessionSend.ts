@@ -1,7 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { isCloudApiSession } from '@/lib/api/client'
-import type { AgentStreamEvent } from '@/lib/api/stream'
 import type { ChatMessage, SessionMessages } from '@/lib/api/types'
 import { deliverMessage, newOutboxSend } from '@/lib/messageDelivery'
 import {
@@ -16,7 +15,6 @@ import { invalidateSessionTurnQueries } from '@/lib/query/invalidate'
 import { keys } from '@/lib/query/keys'
 import type { SendMessageHandler } from '@/lib/sendMessage'
 import { hasCompletedLiveReply, type LiveExchange } from './liveTranscript'
-import { isHiddenToolName } from './toolVisibility'
 
 const NO_MESSAGES: ChatMessage[] = []
 
@@ -81,9 +79,6 @@ export function useLiveSessionSend({
       entry,
       cloudRunId: isCloud ? history?.session.run_id || sessionId : undefined,
       signal: controller.signal,
-      onEvent: (event) => {
-        if (current()) setLive((prev) => (prev ? mergeLiveStreamEvent(prev, event) : prev))
-      },
     })
     sendRef.current = { controller, acceptance: delivery.acceptance }
 
@@ -131,50 +126,4 @@ export function useLiveSessionSend({
   }, [])
 
   return { live: recovered ? null : live, streaming, messages: transcript.messages, send, retry, discard, abort }
-}
-
-function mergeLiveStreamEvent(prev: LiveExchange, event: AgentStreamEvent): LiveExchange {
-  switch (event.type) {
-    case 'delta':
-      return { ...prev, assistant: prev.assistant + (event.delta ?? '') }
-    case 'tool_call':
-      return addLiveToolCall(prev, event)
-    case 'tool_result':
-      return addLiveToolResult(prev, event)
-    default:
-      return prev
-  }
-}
-
-function addLiveToolCall(prev: LiveExchange, event: AgentStreamEvent): LiveExchange {
-  const name = event.tool_call?.function?.name ?? event.tool_name ?? 'tool'
-  if (isHiddenToolName(name)) return prev
-  return {
-    ...prev,
-    tools: [
-      ...prev.tools,
-      {
-        key: event.tool_call?.id ?? `${name}-${prev.tools.length}`,
-        name,
-        args: event.tool_call?.function?.arguments,
-      },
-    ],
-  }
-}
-
-function addLiveToolResult(prev: LiveExchange, event: AgentStreamEvent): LiveExchange {
-  if (isHiddenToolName(event.tool_name)) return prev
-  const idx = prev.tools.findLastIndex((tool) => tool.result === undefined)
-  const tools =
-    idx === -1
-      ? [
-          ...prev.tools,
-          {
-            key: `result-${prev.tools.length}`,
-            name: event.tool_name ?? 'tool',
-            result: event.result,
-          },
-        ]
-      : prev.tools.map((tool, index) => (index === idx ? { ...tool, result: event.result } : tool))
-  return { ...prev, tools }
 }

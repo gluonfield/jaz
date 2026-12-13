@@ -14,35 +14,9 @@ import (
 
 var ErrTurnFenced = errors.New("local turn is no longer active")
 
-type StartLocalTurnRequest struct {
-	ClientRequestID string                   `json:"client_request_id,omitempty"`
-	Text            string                   `json:"text"`
-	Contexts        []storage.MessageContext `json:"contexts,omitempty"`
-	storage.CloudLocalPrompt
-	Agent           string `json:"agent,omitempty"`
-	Model           string `json:"model,omitempty"`
-	ReasoningEffort string `json:"reasoning_effort,omitempty"`
-	PlanRequested   bool   `json:"plan_requested,omitempty"`
-}
-
-type LocalTurn struct {
-	ID              string    `json:"id"`
-	ThreadID        string    `json:"thread_id"`
-	TurnEpoch       int64     `json:"turn_epoch"`
-	ActorUserID     string    `json:"actor_user_id,omitempty"`
-	ClientRequestID string    `json:"client_request_id,omitempty"`
-	Status          string    `json:"status"`
-	CreatedAt       time.Time `json:"created_at,omitzero"`
-}
-
-type StartLocalTurnResponse struct {
-	Turn        LocalTurn                 `json:"turn"`
-	Replayed    bool                      `json:"replayed"`
-	TurnEpoch   int64                     `json:"turn_epoch"`
-	RunID       string                    `json:"run_id"`
-	LeaseUntil  time.Time                 `json:"lease_until"`
-	Attachments []storage.CloudTurnUpload `json:"attachments,omitempty"`
-}
+type StartLocalTurnRequest = protocol.LocalTurnRequest
+type LocalTurn = protocol.Turn
+type StartLocalTurnResponse = protocol.LocalTurnLease
 
 type LocalTurnRef struct {
 	WorkspaceID string
@@ -89,23 +63,18 @@ func postLocalTurn[T any](ctx context.Context, s *Service, ref LocalTurnRef, ope
 }
 
 func (s *Service) StartLocalTurn(ctx context.Context, workspace, threadID string, req StartLocalTurnRequest) (StartLocalTurnResponse, int, error) {
-	// The Cloud authorizes uploads by ID. Only the Desktop consumes their URIs.
-	if len(req.Uploads) > 0 {
-		uploads := make([]storage.CloudTurnUpload, len(req.Uploads))
-		for i, upload := range req.Uploads {
-			uploads[i].ID = upload.ID
-		}
-		req.Uploads = uploads
-	}
 	ref := LocalTurnRef{WorkspaceID: workspace, ThreadID: threadID}
 	resp, code, err := postLocalTurn[StartLocalTurnResponse](ctx, s, ref, "", req)
 	if err != nil {
 		return resp, code, err
 	}
-	if resp.Turn.ThreadID != threadID || resp.TurnEpoch <= 0 || validatePathSegment(resp.Turn.ID) != nil {
+	if req.ClaimNext && resp.Turn.ID == "" {
+		return resp, code, nil
+	}
+	if resp.Turn.ThreadID != threadID || (!resp.Queued && !resp.Replayed && resp.TurnEpoch <= 0) || validatePathSegment(resp.Turn.ID) != nil || (req.ClaimNext && resp.Input == nil) {
 		return resp, code, errors.New("invalid Cloud local turn receipt")
 	}
-	if !resp.Replayed && s.ActiveWorkspaceID() == workspace {
+	if !resp.Replayed && !resp.Queued && s.ActiveWorkspaceID() == workspace {
 		_ = s.store.UpdateCloudThreadStatus(ctx, workspace, threadID, storage.StatusRunning, time.Now().UTC())
 	}
 	return resp, code, nil

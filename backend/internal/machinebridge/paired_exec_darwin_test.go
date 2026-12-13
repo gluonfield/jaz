@@ -16,6 +16,7 @@ import (
 
 	"github.com/cambridgeadvancedsystems/jaz-harness/executor"
 	"github.com/cambridgeadvancedsystems/jaz-harness/executor/execserver"
+	tunnelwire "github.com/gluonfield/jaz/protocol/tunnel"
 	"github.com/gorilla/websocket"
 )
 
@@ -114,7 +115,7 @@ func TestPairedExecOverDesktopTunnel(t *testing.T) {
 					sendDone <- err
 					return
 				}
-				frame, err := encodeExecTunnelFrame(tunnelID, kind, data)
+				frame, err := tunnelwire.Encode(tunnelID, kind, data)
 				if err != nil {
 					sendDone <- err
 					return
@@ -128,9 +129,9 @@ func TestPairedExecOverDesktopTunnel(t *testing.T) {
 		for {
 			select {
 			case p := <-peer.frames:
-				msg, err := decodeExecTunnelFrame(p)
+				msg, err := tunnelwire.Decode(p)
 				if err == nil {
-					err = worker.WriteMessage(msg.wsType, msg.data)
+					err = worker.WriteMessage(msg.Opcode, msg.Data)
 				}
 				if err != nil {
 					relayDone <- err

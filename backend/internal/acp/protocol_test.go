@@ -12,6 +12,7 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	jsonstore "github.com/gluonfield/jaz/backend/internal/storage/json"
+	"github.com/gluonfield/jaz/protocol"
 )
 
 func TestACPTransportDecodesChunkMessageID(t *testing.T) {
@@ -72,6 +73,53 @@ func TestAgentMessageChunkMessageIDPersistsTextRunID(t *testing.T) {
 	}
 	if stored[0].Content != "hello" || stored[0].ACP.TextRunID != "message:provider-message-1" {
 		t.Fatalf("stored message event = %#v", stored[0])
+	}
+}
+
+func TestAssistantItemCorrectionsSurviveFlushAndTurnBoundary(t *testing.T) {
+	store, err := jsonstore.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, err := store.CreateSession(storage.CreateSession{Slug: "updates", Runtime: storage.RuntimeACP})
+	if err != nil {
+		t.Fatal(err)
+	}
+	manager := NewManager(store, Config{}, nil)
+	manager.Events = sessionevents.New()
+	job := &jobState{Job: Job{ID: session.ID, ACPAgent: AgentCodex, ACPSession: "session"}}
+	manager.jobsByID[session.ID] = job
+	update := func(id, text, phase string, replace bool) {
+		manager.applyJobUpdate(job, mustJSON(t, map[string]any{
+			"sessionUpdate": "agent_message_chunk", "messageId": id,
+			"_meta":   map[string]any{"jaz.dev/assistant": map[string]any{"phase": phase, "replace": replace}},
+			"content": map[string]any{"type": "text", "text": text},
+		}))
+		manager.withACPTranscriptBarrier(job.eventView(), nil)
+	}
+	job.startTurn(CompletionInline, false, false)
+	update("note", "Draft", "", false)
+	update("note", "Looking.", "commentary", true)
+	update("result", "Two.", "unknown", false)
+	update("result", "Three.", "partial_answer", true)
+	if job.Assistant != "Looking.Three." || job.Result != "Three." || job.Reply != "Three." {
+		t.Fatalf("live result = %q / %q / %q", job.Assistant, job.Result, job.Reply)
+	}
+	restored, err := manager.restoreTurnResult(t.Context(), Job{ID: session.ID})
+	if err != nil || restored.Result != "Three." {
+		t.Fatalf("restored answer = %q (%v)", restored.Result, err)
+	}
+	job.startTurn(CompletionInline, false, false)
+	update("result", "Next.", "unknown", false)
+	stored, err := store.LoadSessionEvents(session.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	items := protocol.CompactTranscript(stored)
+	if len(items) != 3 || items[0].Content != "Looking." || items[0].ACP.AssistantPhase != protocol.PhaseCommentary ||
+		items[1].Content != "Three." || items[1].ACP.AssistantPhase != protocol.PhasePartialAnswer ||
+		items[2].Content != "Next." || items[2].ACP.AssistantPhase != "" {
+		t.Fatalf("reloaded messages = %+v", items)
 	}
 }
 

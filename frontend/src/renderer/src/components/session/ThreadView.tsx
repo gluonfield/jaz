@@ -275,7 +275,7 @@ export function ThreadView({
   const queue = useSessionQueue({
     sessionId,
     session: currentSession,
-    cloudQueue: detail.data?.cloud_queue,
+    history: detail.data,
     acpState: detail.data?.acp_state,
     streaming,
     onSend: sendLiveMessage,
@@ -512,7 +512,6 @@ export function ThreadView({
   const isACP = session.runtime === 'acp'
   // Covers turns started elsewhere (parent-triggered, or refresh mid-turn).
   const sessionRunning = queue.sessionRunning
-  const pendingSteer = session.pending_steer_message
   const empty = transcriptMessages.length === 0 && transcriptEvents.length === 0 && !visibleSessionError && !sessionRunning
   const sendError = transcriptMessages.findLast((message) => message.delivery?.error)?.delivery?.error
   const goalStatusVisible = goalActive
@@ -665,7 +664,7 @@ export function ThreadView({
                       tail={
                         isACP ? (
                           <>
-                            {pendingSteer ? <PendingSteerBubble prompt={pendingSteer} /> : null}
+                            {queue.pendingSteers.map((prompt) => <PendingSteerBubble key={prompt.id} prompt={prompt} />)}
                             <SessionLivenessIndicator
                               agent={session.runtime_ref?.agent}
                               running={sessionRunning}

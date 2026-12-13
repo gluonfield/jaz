@@ -206,7 +206,7 @@ async function run() {
       response.end(JSON.stringify({ id: 'folder-drop' }))
       return
     }
-    if (path === '/v1/sessions/folder-drop/attachments' || path === '/v1/sessions/folder-drop/queue') {
+    if (path === '/v1/sessions/folder-drop/attachments' || path === '/v1/threads/folder-drop/turns') {
       const chunks = []
       for await (const chunk of request) chunks.push(chunk)
       const body = Buffer.concat(chunks).toString()
@@ -214,7 +214,7 @@ async function run() {
         uploaded.push(body)
         response.end(JSON.stringify({ id: 'file', filename: 'sample.txt', content_type: 'text/plain' }))
       } else {
-        initialPrompt = JSON.parse(body).message.text
+        initialPrompt = JSON.parse(body).text
         response.end('{}')
       }
       return

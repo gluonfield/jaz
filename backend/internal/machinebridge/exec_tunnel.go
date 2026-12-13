@@ -2,7 +2,6 @@ package machinebridge
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	tunnelwire "github.com/gluonfield/jaz/protocol/tunnel"
 	"github.com/gorilla/websocket"
 )
 
@@ -25,11 +25,6 @@ const (
 type execSessionTarget struct {
 	endpoint  string
 	authToken string
-}
-
-type execTunnelMsg struct {
-	wsType int
-	data   []byte
 }
 
 type execTunnelManager struct {
@@ -142,7 +137,7 @@ func (m *execTunnelManager) Open(ctx context.Context, caps Capabilities, req Exe
 	if err != nil {
 		return nil, fmt.Errorf("dial local exec session %q: %w", sessionID, err)
 	}
-	conn.SetReadLimit(MaxExecTunnelFrameBytes)
+	conn.SetReadLimit(tunnelwire.MaxFrameBytes)
 
 	tun := newDeviceExecTunnel(m, tunnelID, sessionID, conn)
 
@@ -191,7 +186,7 @@ func (m *execTunnelManager) HandleOpen(ctx context.Context, caps Capabilities, r
 }
 
 func (m *execTunnelManager) HandleFrame(raw json.RawMessage) {
-	var params ExecTunnelFrameParams
+	var params tunnelwire.Frame
 	if json.Unmarshal(raw, &params) != nil {
 		return
 	}
@@ -205,7 +200,7 @@ func (m *execTunnelManager) HandleFrame(raw json.RawMessage) {
 	if tun == nil {
 		return
 	}
-	msg, err := decodeExecTunnelFrame(params)
+	msg, err := tunnelwire.Decode(params)
 	if err != nil {
 		m.removeTunnel(tunnelID, tun)
 		tun.abort(err.Error(), true)
@@ -307,7 +302,7 @@ type deviceExecTunnel struct {
 	eof       bool
 	aborted   bool
 	closeSent bool
-	queue     []execTunnelMsg
+	queue     []tunnelwire.Message
 	notify    chan struct{}
 }
 
@@ -335,7 +330,7 @@ func (t *deviceExecTunnel) start() {
 	go t.writePump()
 }
 
-func (t *deviceExecTunnel) enqueue(msg execTunnelMsg) bool {
+func (t *deviceExecTunnel) enqueue(msg tunnelwire.Message) bool {
 	t.mu.Lock()
 	if t.eof || t.aborted || len(t.queue) >= execTunnelQueueLimit {
 		t.mu.Unlock()
@@ -386,16 +381,16 @@ func (t *deviceExecTunnel) signalLocked() {
 	}
 }
 
-func (t *deviceExecTunnel) pop() (execTunnelMsg, bool) {
+func (t *deviceExecTunnel) pop() (tunnelwire.Message, bool) {
 	for {
 		t.mu.Lock()
 		if t.aborted {
 			t.mu.Unlock()
-			return execTunnelMsg{}, false
+			return tunnelwire.Message{}, false
 		}
 		if len(t.queue) > 0 {
 			msg := t.queue[0]
-			t.queue[0] = execTunnelMsg{}
+			t.queue[0] = tunnelwire.Message{}
 			t.queue = t.queue[1:]
 			if len(t.queue) == 0 {
 				t.queue = t.queue[:0]
@@ -405,14 +400,14 @@ func (t *deviceExecTunnel) pop() (execTunnelMsg, bool) {
 		}
 		if t.eof {
 			t.mu.Unlock()
-			return execTunnelMsg{}, false
+			return tunnelwire.Message{}, false
 		}
 		t.mu.Unlock()
 
 		select {
 		case <-t.notify:
 		case <-t.mgr.sessionCtx.Done():
-			return execTunnelMsg{}, false
+			return tunnelwire.Message{}, false
 		}
 	}
 }
@@ -436,7 +431,7 @@ func (t *deviceExecTunnel) writePump() {
 			return
 		}
 		_ = t.conn.SetWriteDeadline(time.Now().Add(execTunnelWriteTimeout))
-		if err := t.conn.WriteMessage(msg.wsType, msg.data); err != nil {
+		if err := t.conn.WriteMessage(msg.Opcode, msg.Data); err != nil {
 			t.mgr.removeTunnel(t.id, t)
 			t.abort("local exec write failed", true)
 			return
@@ -457,7 +452,7 @@ func (t *deviceExecTunnel) readPump() {
 			t.abort(reason, true)
 			return
 		}
-		params, err := encodeExecTunnelFrame(t.id, msgType, payload)
+		params, err := tunnelwire.Encode(t.id, msgType, payload)
 		if err != nil {
 			t.mgr.removeTunnel(t.id, t)
 			t.abort(err.Error(), true)
@@ -490,56 +485,4 @@ func validateLocalExecEndpoint(raw string) error {
 		return fmt.Errorf("%w: local exec endpoint host %q is not loopback", ErrInvalidRequest, parsed.Hostname())
 	}
 	return nil
-}
-
-func encodeExecTunnelFrame(tunnelID string, wsType int, payload []byte) (ExecTunnelFrameParams, error) {
-	if len(payload) > MaxExecTunnelFrameBytes {
-		return ExecTunnelFrameParams{}, fmt.Errorf("%w: frame size limit exceeded", ErrInvalidRequest)
-	}
-	switch wsType {
-	case websocket.TextMessage:
-		return ExecTunnelFrameParams{
-			TunnelID:    tunnelID,
-			MessageType: ExecTunnelMessageText,
-			Data:        string(payload),
-		}, nil
-	case websocket.BinaryMessage:
-		return ExecTunnelFrameParams{
-			TunnelID:    tunnelID,
-			MessageType: ExecTunnelMessageBinary,
-			Data:        base64.StdEncoding.EncodeToString(payload),
-		}, nil
-	default:
-		return ExecTunnelFrameParams{}, fmt.Errorf("%w: unsupported websocket message type %d", ErrInvalidRequest, wsType)
-	}
-}
-
-func decodeExecTunnelFrame(params ExecTunnelFrameParams) (execTunnelMsg, error) {
-	switch params.MessageType {
-	case ExecTunnelMessageText:
-		if len(params.Data) > MaxExecTunnelFrameBytes {
-			return execTunnelMsg{}, fmt.Errorf("%w: frame size limit exceeded", ErrInvalidRequest)
-		}
-		return execTunnelMsg{
-			wsType: websocket.TextMessage,
-			data:   []byte(params.Data),
-		}, nil
-	case ExecTunnelMessageBinary:
-		if len(params.Data) > base64.StdEncoding.EncodedLen(MaxExecTunnelFrameBytes) {
-			return execTunnelMsg{}, fmt.Errorf("%w: frame size limit exceeded", ErrInvalidRequest)
-		}
-		decoded, err := base64.StdEncoding.DecodeString(params.Data)
-		if err != nil {
-			return execTunnelMsg{}, fmt.Errorf("%w: invalid base64 frame payload", ErrInvalidRequest)
-		}
-		if len(decoded) > MaxExecTunnelFrameBytes {
-			return execTunnelMsg{}, fmt.Errorf("%w: frame size limit exceeded", ErrInvalidRequest)
-		}
-		return execTunnelMsg{
-			wsType: websocket.BinaryMessage,
-			data:   decoded,
-		}, nil
-	default:
-		return execTunnelMsg{}, fmt.Errorf("%w: unsupported message_type %q", ErrInvalidRequest, params.MessageType)
-	}
 }

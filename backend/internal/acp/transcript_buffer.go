@@ -18,6 +18,8 @@ type acpTranscriptRun struct {
 	upstreamMessageID string
 	textRunID         string
 	phase             protocol.AssistantPhase
+	replace           bool
+	turnKey           string
 }
 
 type acpTranscriptBuffers struct {
@@ -38,8 +40,8 @@ type acpTranscriptBuffer struct {
 	currentRunID   string
 }
 
-func (m *Manager) queueACPAssistantText(job *jobState, content, upstreamMessageID string, phase protocol.AssistantPhase) {
-	m.queueACPTranscript(job, acpTranscriptRun{eventType: protocol.TypeACPMessage, chunks: []string{content}, upstreamMessageID: upstreamMessageID, phase: phase})
+func (m *Manager) queueACPAssistantText(job *jobState, content, upstreamMessageID string, phase protocol.AssistantPhase, replace bool) {
+	m.queueACPTranscript(job, acpTranscriptRun{eventType: protocol.TypeACPMessage, chunks: []string{content}, upstreamMessageID: upstreamMessageID, phase: phase, replace: replace})
 }
 
 func (m *Manager) queueACPThought(job *jobState, content string) {
@@ -51,7 +53,7 @@ func (m *Manager) queueACPThoughtWithID(job *jobState, content string, upstreamM
 }
 
 func (m *Manager) queueACPTranscript(job *jobState, run acpTranscriptRun) {
-	if len(run.chunks) == 0 || run.chunks[0] == "" {
+	if len(run.chunks) == 0 || run.chunks[0] == "" && !run.replace {
 		return
 	}
 	if job == nil {
@@ -126,8 +128,9 @@ func (b *acpTranscriptBuffers) delete(sessionID string) {
 func (b *acpTranscriptBuffer) queue(m *Manager, run acpTranscriptRun, turnKey string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	run.turnKey = turnKey
 	run.textRunID = b.textRunIDLocked(run.eventType, run.upstreamMessageID, turnKey)
-	if n := len(b.runs); n > 0 && b.runs[n-1].eventType == run.eventType && b.runs[n-1].textRunID == run.textRunID && b.runs[n-1].phase == run.phase {
+	if n := len(b.runs); n > 0 && !run.replace && b.runs[n-1].turnKey == turnKey && b.runs[n-1].eventType == run.eventType && b.runs[n-1].textRunID == run.textRunID && b.runs[n-1].phase == run.phase {
 		b.runs[n-1].chunks = append(b.runs[n-1].chunks, run.chunks...)
 	} else {
 		b.runs = append(b.runs, run)
@@ -248,6 +251,12 @@ func (m *Manager) publishACPTranscriptRuns(job eventView, runs []acpTranscriptRu
 			}
 			event.ACP.TextRunID = run.textRunID
 			event.ACP.AssistantPhase = run.phase
+			if run.turnKey != "" && run.upstreamMessageID != "" {
+				event.ProjectionKey = event.TextRunKey(run.turnKey)
+			}
+			if run.replace {
+				event.ProjectionOp = protocol.ProjectionReplace
+			}
 			events = append(events, event)
 		}
 		m.recordAndPublishEventsDirect(sessionID, events)

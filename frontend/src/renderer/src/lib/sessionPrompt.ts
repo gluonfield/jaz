@@ -1,6 +1,5 @@
 import { newThreadRequestID } from '@/lib/api/canonicalThreads'
 import { isCloudApiSession } from '@/lib/api/client'
-import { createCloudTurn } from '@/lib/api/cloudThreads'
 import { uploadCloudFile } from '@/lib/api/cloudUploads'
 import {
   mutateSessionQueue,
@@ -38,7 +37,7 @@ export async function appendSessionPrompt(
   cloud?: AppendPromptCloudContext,
 ): Promise<AppendedSessionPrompt | null> {
   const isCloud = isCloudApiSession() || Boolean(cloud?.isCloud) || Boolean(cloud?.modelProfileId)
-  const clientRequestId = cloud?.clientRequestId ?? (kind === 'initial' ? newThreadRequestID() : undefined)
+  const clientRequestId = cloud?.clientRequestId ?? newThreadRequestID()
   const runId = cloud?.runId || sessionId
   const uploaded = options.files?.length
     ? await Promise.all(
@@ -57,22 +56,9 @@ export async function appendSessionPrompt(
   })
   if (!prompt) return null
   const attachments = prepared.attachments
-  if (isCloud) {
-    await createCloudTurn(sessionId, {
-      text: prompt.text,
-      model_profile_id: cloud?.modelProfileId,
-      client_request_id: clientRequestId,
-      plan_requested: prompt.plan_requested,
-      goal_requested: prompt.goal_requested,
-      uploads: attachments,
-      contexts: prompt.contexts,
-    })
-  } else {
-    const submit: Append = append ?? (async (mutation) => {
-      await mutateSessionQueue(sessionId, mutation, { clientRequestId })
-    })
-    await submit({ op: 'append', message: prompt })
-  }
+  const mutation: AppendMutation = { op: 'append', message: prompt, clientRequestId, modelProfileId: cloud?.modelProfileId }
+  if (append) await append(mutation)
+  else await mutateSessionQueue(sessionId, mutation)
   telemetry.messageSent({
     queued: kind === 'queued',
     planRequested: Boolean(prompt.plan_requested),

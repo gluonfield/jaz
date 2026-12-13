@@ -14,6 +14,7 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/mcpsession"
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/storage"
+	rules "github.com/gluonfield/jaz/protocol/vault"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -123,15 +124,15 @@ func (b *fakeInteractionBroker) RequestVaultItem(_ context.Context, _ string, re
 }
 
 func TestNormalizeOriginAndRFC6238TOTP(t *testing.T) {
-	got, err := NormalizeOrigin("https://GitHub.com:443/login")
+	got, err := rules.NormalizeOrigin("https://GitHub.com:443/login")
 	if err != nil || got != "https://github.com" {
 		t.Fatalf("unexpected normalized origin: %q err=%v", got, err)
 	}
-	got, err = NormalizeOrigin("http://localhost:3000/signin")
+	got, err = rules.NormalizeOrigin("http://localhost:3000/signin")
 	if err != nil || got != "http://localhost:3000" {
 		t.Fatalf("expected localhost HTTP allowed, got %q err=%v", got, err)
 	}
-	if _, err := NormalizeOrigin("http://example.com/login"); !errors.Is(err, ErrInvalidInput) {
+	if _, err := rules.NormalizeOrigin("http://example.com/login"); !errors.Is(err, ErrInvalidInput) {
 		t.Fatalf("expected plain HTTP non-loopback rejected, got %v", err)
 	}
 	if OriginMatchesLogin([]string{"https://github.com"}, "https://gist.github.com") {

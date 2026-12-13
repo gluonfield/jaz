@@ -1,5 +1,6 @@
+import { normalizeContexts } from '@/lib/sessionQueue'
 import { hasLiveInvalidations } from '@/lib/query/liveInvalidations'
-import { legacySessionPath, submitThreadTurn, threadCapabilities, threadPath, threadReadPath } from '@/lib/api/canonicalThreads'
+import { legacySessionPath, newThreadRequestID, submitThreadTurn, threadCapabilities, threadPath, threadReadPath } from '@/lib/api/canonicalThreads'
 import type { CreateThread, InitialMessage, Queue, QueueMutation as ThreadQueueMutation } from '@/lib/api/canonicalThreadTypes'
 import type { CloudThreadGitRepoSpec } from '@/lib/api/cloudThreadRepos'
 import type { UsageWindow } from '@/lib/usageWindow'
@@ -83,9 +84,6 @@ export interface CreateSessionInput extends Omit<CreateThread,
   config_options?: Record<string, string>
   visibility?: 'private' | 'space'
   git_repos?: CloudThreadGitRepoSpec[]
-  git_repo?: string
-  git_base_branch?: string
-  git_branch?: string
 }
 
 type OpeningThreadInput = { message?: InitialMessage; requestId: string }
@@ -127,9 +125,6 @@ export async function createSession(input: CreateSessionInput = {}, opening?: Op
     personal_sources_enabled: input.personal_sources_enabled,
     environment_id: input.environment_id,
     git_repos: input.git_repos,
-    git_repo: input.git_repo,
-    git_base_branch: input.git_base_branch,
-    git_branch: input.git_branch,
   } : payload
   const init = {
     method: 'POST',
@@ -580,49 +575,36 @@ export function compactSession(id: string): Promise<{ ok: boolean; acp_state?: s
   return post<{ ok: boolean; acp_state?: string }>(`/v1/sessions/${id}/compact`)
 }
 
-export type QueueMutation = { op: 'append'; message: QueuedMessageInput } | ThreadQueueMutation
+export type QueueMutation =
+  | { op: 'append'; message: QueuedMessageInput; clientRequestId?: string; modelProfileId?: string }
+  | ThreadQueueMutation
 
-export function queuedMessages(result: Queue): QueuedMessage[] {
-  return result.queue.map((turn) => ({ ...turn.message, text: turn.message.text ?? '', id: turn.id }))
+export function queuedMessages(queue: Queue['queue']): QueuedMessage[] {
+  return queue.map(({ id, message }) => ({
+    ...message,
+    contexts: normalizeContexts(message.contexts),
+    id,
+    text: message.text || (message.images?.length ? 'Image' : ''),
+  }))
 }
 
-export const sessionQueueQuery = (id: string, localOnly = false) =>
+export const sessionQueueQuery = (id: string) =>
   queryOptions({
-    queryKey: keys.sessionQueue(id, localOnly),
-    queryFn: async ({ signal }) =>
-      (await get<Queue | undefined>(threadPath(id, '/queue') + (localOnly ? '?local_only=1' : ''), { signal })) ?? null,
+    queryKey: keys.sessionQueue(id),
+    queryFn: ({ signal }) => get<Queue>(threadPath(id, '/queue'), { signal }),
   })
 
-type QueueMutationResult =
-  | { kind: 'canonical'; queue?: Queue }
-  | { kind: 'legacy'; session: Session }
-
-export async function mutateSessionQueue(
-  id: string,
-  mutation: QueueMutation,
-  { isCloud, scope, clientRequestId }: { isCloud?: boolean; scope?: 'local' | 'cloud'; clientRequestId?: string } = {},
-): Promise<QueueMutationResult> {
-  const cloud = isCloud || isCloudApiSession()
-  if (cloud && mutation.op === 'append' && !mutation.message.action) {
-    const { attachment_ids, ...message } = mutation.message
-    await submitThreadTurn(id, { ...message, client_request_id: clientRequestId, uploads: attachment_ids?.map((id) => ({ id })) })
-    return { kind: 'canonical' }
+export async function mutateSessionQueue(id: string, mutation: QueueMutation) {
+  if (mutation.op !== 'append') return post<Queue>(threadPath(id, '/queue'), mutation)
+  if (mutation.message.action) {
+    await post<Session>(legacySessionPath(id, '/queue'), mutation)
+  } else {
+    await submitThreadTurn(id, {
+      ...mutation.message,
+      client_request_id: mutation.clientRequestId ?? newThreadRequestID(),
+      model_profile_id: mutation.modelProfileId,
+    })
   }
-  if (threadCapabilities(cloud).queue_mutations) {
-    if (mutation.op !== 'append') {
-      const suffix = scope ? `?local_only=${scope === 'local' ? '1' : '0'}` : ''
-      const queue = await post<Queue | undefined>(threadPath(id, '/queue') + suffix, mutation)
-      return { kind: 'canonical', queue }
-    }
-    if (!mutation.message.action) {
-      await submitThreadTurn(id, { ...mutation.message, client_request_id: clientRequestId })
-      return { kind: 'canonical' }
-    }
-  }
-  if (cloud) {
-    throw new Error('This server does not support editing the queue')
-  }
-  return { kind: 'legacy', session: await post<Session>(legacySessionPath(id, '/queue'), mutation) }
 }
 
 export function answerSessionInteractiveResponse(
@@ -667,7 +649,6 @@ export const sidebarSessionsQuery = queryOptions({
 type SessionMessagesResponse = Omit<SessionMessages, 'messages' | 'events'> & {
   messages: ChatMessage[] | null
   events: SessionEvent[] | null
-  queue?: Queue['queue'] | null
   server_head?: number
 }
 
@@ -690,13 +671,12 @@ function hydrateEventLabels(data: SessionMessagesResponse): SessionEvent[] {
 }
 
 function normalizedSessionMessages(data: SessionMessagesResponse): SessionMessages {
-  const { queue, server_head, ...history } = data
+  const { server_head, ...history } = data
   return {
     ...history,
     server_head_seq: history.server_head_seq ?? server_head,
     messages: history.messages ?? [],
     events: hydrateEventLabels(history),
-    cloud_queue: queue === undefined ? undefined : queuedMessages({ queue: queue ?? [] }),
   }
 }
 

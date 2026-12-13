@@ -1,3 +1,4 @@
+import type { MessageContext } from '@/lib/api/canonicalThreadTypes'
 import type { QueuedAction, QueuedMessage, QueuedMessageInput } from '@/lib/api/types'
 import { hasMessageContextContent, normalizeBrowserAnnotation } from '@/lib/messageContext'
 
@@ -39,7 +40,7 @@ export function queuedActionMessage(action: QueuedAction, label = ''): QueuedMes
   return { action, text: label.trim() || queuedActionLabel(action) }
 }
 
-function normalizeContexts(contexts: QueuedMessageInput['contexts'] = []): NonNullable<QueuedMessageInput['contexts']> {
+export function normalizeContexts(contexts: MessageContext[] = []): NonNullable<QueuedMessageInput['contexts']> {
   return contexts.flatMap<NonNullable<QueuedMessageInput['contexts']>[number]>((context) => {
     if (context.type === 'selection') {
       const text = context.text?.trim()
@@ -49,9 +50,14 @@ function normalizeContexts(contexts: QueuedMessageInput['contexts'] = []): NonNu
     if (context.type === 'canvas') {
       const id = context.id?.trim()
       const page = context.page?.trim() || (id ? 'page-1' : undefined)
-      return page ? [{ type: 'canvas' as const, page, id, text: context.text }] : []
+      return page ? [{ type: 'canvas' as const, page, id, text: context.text ?? '' }] : []
     }
-    if (context.type === 'app' || context.type === 'reply') return context.text?.trim() ? [context] : []
+    const { id, text, role, request_id } = context
+    if (id && text?.trim()) {
+      if (context.type === 'app') return [{ type: 'app', id, text }]
+      if (context.type === 'reply' && (role === 'user' || role === 'assistant')) return [{ type: 'reply', id, role, text }]
+      if (context.type === 'voice' && request_id) return [{ type: 'voice', id, request_id, text }]
+    }
     if (context.type !== 'browser_annotation' || !context.browser_annotation) return []
     const annotation = normalizeBrowserAnnotation(context.browser_annotation)
     return annotation ? [{ type: 'browser_annotation' as const, browser_annotation: annotation }] : []
