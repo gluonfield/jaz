@@ -105,7 +105,7 @@ export function ColorThemeSettings() {
         <button
           type="button"
           onClick={resetColorTheme}
-          className="shrink-0 cursor-pointer text-[13px] text-ink-3 underline-offset-2 hover:text-ink hover:underline"
+          className="link-line shrink-0 cursor-pointer text-[13px] text-ink-3 hover:text-ink"
         >
           Reset
         </button>

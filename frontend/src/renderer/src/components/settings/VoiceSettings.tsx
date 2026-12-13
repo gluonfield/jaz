@@ -60,7 +60,7 @@ export function VoiceSettings() {
               <p>{query.data.providers.find((provider) => provider.id === 'claude')?.reason}</p>
               {window.jaz?.claudeVoice ? (
                 <div className="flex shrink-0 items-center gap-2">
-                  <a href="https://claude.ai/login" target="_blank" rel="noreferrer" className="text-ink underline">Sign in</a>
+                  <a href="https://claude.ai/login" target="_blank" rel="noreferrer" className="link-line text-primary">Sign in</a>
                   <Button size="sm" disabled={query.isFetching} onClick={() => void query.refetch()}>Refresh</Button>
                 </div>
               ) : null}

@@ -31,7 +31,7 @@ export function DeliveryStatus({ delivery }: { delivery: MessageDelivery }) {
         <CircleAlert size={12} aria-hidden />
         Not sent
       </span>
-      <button type="button" className={`${ACTION} font-medium text-ink hover:underline`} onClick={() => actions?.retry(delivery.id)}>
+      <button type="button" className={`${ACTION} font-medium text-ink link-line`} onClick={() => actions?.retry(delivery.id)}>
         Retry
       </button>
       <button type="button" className={`${ACTION} text-ink-3 hover:text-ink`} onClick={() => actions?.discard(delivery.id)}>

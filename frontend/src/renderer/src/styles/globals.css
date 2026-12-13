@@ -480,22 +480,25 @@
     color: var(--color-ink-2);
   }
 }
-/* The colour marks a link and a dotted line answers the pointer. The line
- * rests visible only as the tint fades: with none, the primary colour is the
- * ink colour. */
-.chat-prose-link {
-  color: var(--color-primary);
-  cursor: pointer;
-  text-decoration: underline dotted 1px color-mix(in oklab, currentColor calc(40% * (1 - var(--tint))), transparent);
+/* No link shows a line at rest: a dotted one eases in under the pointer or
+ * keyboard focus. */
+.chat-prose-link,
+.link-line {
+  text-decoration: underline dotted transparent;
   text-underline-offset: 0.18em;
   transition-property: color, text-decoration-color;
   transition-duration: 160ms;
   transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
 }
-.chat-prose-link:hover,
-.chat-prose-link:focus-visible {
-  color: var(--color-primary-strong);
+:is(.chat-prose-link, .link-line):is(:hover, :focus-visible) {
   text-decoration-color: currentColor;
+}
+.chat-prose-link {
+  color: var(--color-primary);
+  cursor: pointer;
+}
+.chat-prose-link:is(:hover, :focus-visible) {
+  color: var(--color-primary-strong);
 }
 .chat-prose-link-icon {
   display: inline-block;

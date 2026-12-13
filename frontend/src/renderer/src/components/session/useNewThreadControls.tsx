@@ -222,7 +222,7 @@ export function AgentModelControls({
           <button
             type="button"
             onClick={controls.retryRuntime}
-            className="cursor-pointer underline decoration-current/50 underline-offset-2 hover:text-ink"
+            className="link-line cursor-pointer font-medium text-ink"
           >
             Retry
           </button>

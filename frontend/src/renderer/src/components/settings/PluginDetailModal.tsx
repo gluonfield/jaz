@@ -422,7 +422,7 @@ function InformationSection({ plugin }: { plugin: Plugin }) {
                     event.preventDefault()
                     openExternal(event.currentTarget.href)
                   }}
-                  className="inline-flex max-w-full items-baseline gap-1 text-ink hover:underline"
+                  className="link-line inline-flex max-w-full items-baseline gap-1 text-ink"
                 >
                   <span>{row.value}</span>
                   <ExternalLink aria-hidden size={11} className="shrink-0 text-ink-3" />

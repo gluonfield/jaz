@@ -268,7 +268,7 @@ export function AppRenderer({
           <button
             type="button"
             onClick={() => setRuntimeError('')}
-            className="shrink-0 text-[11px] underline"
+            className="link-line shrink-0 cursor-pointer text-[11px] font-medium"
           >
             Dismiss
           </button>
