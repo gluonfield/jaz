@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"maps"
+	"net/url"
 	"sort"
 	"strconv"
 	"strings"
@@ -171,6 +172,14 @@ func (p *Projector) Events() []Event {
 		out = append(out, item.event)
 	}
 	return out
+}
+
+// A provider can correct an item after a tool call or another agent's output.
+func (event Event) TextRunKey(turnID string) string {
+	return strings.Join([]string{
+		event.Type, url.QueryEscape(event.SessionID), url.QueryEscape(turnID),
+		url.QueryEscape(event.ACP.ID), url.QueryEscape(event.ACP.Agent), url.QueryEscape(event.ACP.TextRunID),
+	}, ":")
 }
 
 func textProjectionKey(event Event, sourceIndex int) string {

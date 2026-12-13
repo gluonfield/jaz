@@ -1,6 +1,9 @@
 package protocol
 
-const ACPTurnContextMeta = "jaz.dev/turnContext"
+const (
+	ACPTurnContextMeta = "jaz.dev/turnContext"
+	ACPAssistantMeta   = "jaz.dev/assistant"
+)
 
 type ACPTurnContext struct {
 	Application string `json:"application,omitempty"`

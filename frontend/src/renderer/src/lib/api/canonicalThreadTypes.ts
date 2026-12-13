@@ -300,10 +300,13 @@ export type History = HistoryCursor & HistoryValidators & {
   acp_assistant?: string
   acp_error?: string
   acp_state: string
+  allowed_actions?: Array<"edit" | "delete" | "reorder" | "steer">
   events: Array<SessionEvent>
   latest_event_seq: Sequence
   messages: Array<Message>
+  pending_steers?: Array<QueuedTurn>
   queue?: Array<QueuedTurn>
+  revision?: string
   session: Session
 }
 
@@ -331,13 +334,12 @@ export type Image = {
 }
 
 export type InitialMessage = {
-  images?: Array<Image>
+  contexts?: Array<MessageContext>
+  goal_requested?: boolean
+  images?: Array<TurnImage>
+  plan_requested?: boolean
   require_sandbox?: boolean
   text: string
-} | {
-  images: Array<Image>
-  require_sandbox?: boolean
-  text?: string
 }
 
 export type InstallationID = string
@@ -520,8 +522,10 @@ export type PushInstallation = {
 }
 
 export type Queue = {
-  can_steer?: boolean
+  allowed_actions: Array<"edit" | "delete" | "reorder" | "steer">
+  pending_steers: Array<QueuedTurn>
   queue: Array<QueuedTurn>
+  revision: string
 }
 
 export type QueueMutation = {
@@ -540,12 +544,15 @@ export type QueueMutation = {
 
 export type QueuedTurn = Turn & {
   message: {
-    attachments?: Array<{
-      [key: string]: unknown
-    }>
-    images?: Array<Image>
+    action?: "archive" | "unarchive" | "compact" | "repo/commit" | "repo/push" | "repo/merge" | "repo/merge-from-main" | "repo/restore-worktree"
+    attachment_ids?: Array<string>
+    contexts?: Array<MessageContext>
+    goal_requested?: boolean
+    images?: Array<TurnImage>
+    plan_requested?: boolean
+    quotes?: Array<string>
     require_sandbox?: boolean
-    text?: string
+    text: string
   }
 }
 
@@ -690,18 +697,36 @@ export type SideChatEvent = {
   thread_id?: string
 }
 
-export type SubmitTurn = {
-  client_request_id?: string
-  contexts?: Array<ReplyContext>
+export type SteerTurn = {
+  client_request_id: string
+  contexts?: Array<MessageContext>
+  device_cwd?: string
+  device_grant_id?: string
+  execution_mode?: string
   executor_target?: string
-  images?: Array<Image>
   machine_id?: string
+  mode?: "steer" | "queue" | "interrupt"
+  model_profile_id?: string
+  plan_requested?: boolean
   require_sandbox?: boolean
-  text?: string
-  uploads?: Array<{
-    name?: string
-    path: string
-  }>
+  text: string
+}
+
+export type SubmitTurn = {
+  attachment_ids?: Array<string>
+  client_request_id: string
+  contexts?: Array<MessageContext>
+  device_cwd?: string
+  device_grant_id?: string
+  execution_mode?: string
+  executor_target?: string
+  goal_requested?: boolean
+  images?: Array<TurnImage>
+  machine_id?: string
+  model_profile_id?: string
+  plan_requested?: boolean
+  require_sandbox?: boolean
+  text: string
 }
 
 export type Swarm = {
@@ -793,9 +818,18 @@ export type Turn = {
   client_request_id: string
   created_at: string
   id: string
+  org_id?: string
   status: string
   thread_id: string
-  turn_epoch: Sequence
+  turn_epoch: number
+  worker_release?: string
+}
+
+export type TurnImage = {
+  base64?: string
+  detail?: string
+  media_type?: string
+  url?: string
 }
 
 export type TurnSubmission = {

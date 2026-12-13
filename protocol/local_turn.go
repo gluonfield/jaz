@@ -1,6 +1,33 @@
 package protocol
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"time"
+)
+
+type LocalTurnRequest struct {
+	SubmitTurn
+	RunnerID        string `json:"runner_id"`
+	Agent           string `json:"agent,omitempty"`
+	Model           string `json:"model,omitempty"`
+	ReasoningEffort string `json:"reasoning_effort,omitempty"`
+	ClaimNext       bool   `json:"claim_next,omitempty"`
+	Interrupt       bool   `json:"interrupt,omitempty"`
+}
+
+type LocalTurnLease struct {
+	TurnSubmission
+	TurnEpoch   int64              `json:"turn_epoch,omitempty"`
+	RunID       string             `json:"run_id,omitempty"`
+	LeaseUntil  time.Time          `json:"lease_until,omitzero"`
+	Input       *ThreadPrompt      `json:"input,omitempty"`
+	Attachments []LeasedAttachment `json:"attachments,omitempty"`
+}
+
+type LeasedAttachment struct {
+	ID  string `json:"id"`
+	URI string `json:"uri"`
+}
 
 type LocalTurnEvent struct {
 	Type           string          `json:"type"`

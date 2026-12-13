@@ -16,9 +16,27 @@ const schemaRef = "#/components/schemas/"
 
 func wireSchemas() map[string]shape {
 	schemas := make(map[string]shape)
-	for _, value := range []any{protocol.SessionEvent{}, protocol.HistoryCursor{}, protocol.HistoryValidators{}, swarm.Swarm{}, swarm.SwarmOverview{}} {
+	for _, value := range []any{protocol.SubmitTurn{}, protocol.SteerTurn{}, protocol.TurnSubmission{}, protocol.Queue{}, protocol.SessionEvent{}, protocol.HistoryCursor{}, protocol.HistoryValidators{}, swarm.Swarm{}, swarm.SwarmOverview{}} {
 		describe(reflect.TypeOf(value), schemas)
 	}
+	steer := schemas["SteerTurn"]["properties"].(shape)
+	steer["mode"] = stringEnum("steer", "queue", "interrupt")
+	for _, field := range []string{"images", "attachment_ids", "goal_requested"} {
+		delete(steer, field)
+	}
+	describe(reflect.TypeFor[protocol.ThreadPrompt](), schemas)
+	schemas["InitialMessage"] = schemas["ThreadPrompt"]
+	delete(schemas["InitialMessage"]["properties"].(shape), "attachment_ids")
+	delete(schemas, "ThreadPrompt")
+	queue := schemas["Queue"]["properties"].(shape)
+	queue["allowed_actions"] = shape{"type": "array", "items": stringEnum("edit", "delete", "reorder", "steer")}
+	prompt := schemas["QueuedPrompt"]
+	prompt["properties"].(shape)["action"] = stringEnum("archive", "unarchive", "compact", "repo/commit", "repo/push", "repo/merge", "repo/merge-from-main", "repo/restore-worktree")
+	schemas["QueuedTurn"] = shape{"allOf": []shape{
+		{"$ref": schemaRef + "Turn"},
+		{"type": "object", "required": []string{"message"}, "properties": shape{"message": prompt}},
+	}}
+	delete(schemas, "QueuedPrompt")
 	schemas["MemberState"] = stringEnum(swarm.Waiting, swarm.Working, swarm.Stopped, swarm.Killed)
 	event := schemas["SessionEvent"]["properties"].(shape)
 	event["seq"] = shape{"$ref": schemaRef + "Sequence", "description": "Durable sequence, or zero for an ephemeral notification."}
