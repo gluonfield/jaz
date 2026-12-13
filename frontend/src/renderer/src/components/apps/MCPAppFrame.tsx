@@ -5,7 +5,7 @@ import { useNavigate, useRouterState } from '@tanstack/react-router'
 import { use, useEffect, useEffectEvent, useId, useRef, useState } from 'react'
 import { z } from 'zod'
 import { mcpAppSandbox } from '@/lib/mcpAppSandbox'
-import { callMCPAppTool, deepLinkTarget, entrypointKey, mcpAppQuery, mcpEntrypointsQuery } from '@/lib/api/mcp'
+import { callMCPAppTool, deepLinkTarget, entrypointKey, mcpAppQuery, mcpEntrypointsQuery, type MCPAppResource } from '@/lib/api/mcp'
 import { useCloudSession } from '@/lib/cloudSession'
 import type { MCPAppEvent, MCPEntrypoint } from '@/lib/api/types'
 import { readMCPAppResult } from '@/lib/mcpApps'
@@ -13,7 +13,6 @@ import { serveFile, type OpenedFile } from '@/lib/mcpAppFiles'
 import { mcpAppHostContext } from '@/lib/mcpAppHost'
 import { mcpAppKeyboard } from '@/lib/mcpAppKeyboard'
 import { MCPAppThreadContext } from '@/lib/mcpAppThread'
-import { useWindowEvent } from '@/lib/hooks/useWindowEvent'
 
 const navigationParams = z.object({ path: z.string().regex(/^\/(?!\/)/), replace: z.boolean(), delta: z.number().int().optional() })
 const TEXT_ONLY = { text: {} }
@@ -114,7 +113,7 @@ export function MCPAppFrame(props: FrameProps) {
 }
 
 function ConnectedFrame({ app, active, inline = false, file, call, deepLink, toolInput, onNavigate, onDelivered, resource, onFailure }: FrameProps & {
-  resource: { html: string; sandbox_url?: string }
+  resource: MCPAppResource
   onFailure: () => void
 }) {
   const { server_id: serverId, tool } = app
@@ -122,7 +121,7 @@ function ConnectedFrame({ app, active, inline = false, file, call, deepLink, too
   const frame = useRef<HTMLIFrameElement>(null)
   const bridge = useRef<AppBridge>(null)
   const appPath = useRef<string>(undefined)
-  const { html, sandbox_url: sandboxURL } = resource
+  const { html, sandbox_domain: sandboxDomain } = resource
   const thread = use(MCPAppThreadContext)
   const view = useId()
   const navigationEnabled = onNavigate !== undefined
@@ -164,15 +163,15 @@ function ConnectedFrame({ app, active, inline = false, file, call, deepLink, too
     ),
   )
 
-  useWindowEvent('message', (event) => {
-    if (event.source !== frame.current?.contentWindow || document.activeElement !== frame.current) return
-    if (event.data?.type !== 'jaz:navigation-shortcut' || typeof event.data.key !== 'string' || !/^(?:[1-9[\]]|BrowserBack|BrowserForward)$/.test(event.data.key)) return
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: event.data.key, metaKey: true, cancelable: true }))
-  }, active && !inline)
+  const shortcut = useEffectEvent(({ key }: { key: string }) => {
+    if (!active || inline || document.activeElement !== frame.current) return
+    window.dispatchEvent(new KeyboardEvent('keydown', { key, metaKey: true, cancelable: true }))
+  })
 
   // A deep link to a sidebar app of the app's own server opens that section
   // at the linked page; any other link opens in the browser.
   const followLink = useEffectEvent((url: string) => {
+    if (!active) return
     const target = deepLinkTarget(url)
     const entry = target && queryClient.getQueryData(mcpEntrypointsQuery.queryKey)?.find(
       (point) => point.type === 'global' && point.server_id === serverId && point.tool === target.tool,
@@ -181,7 +180,7 @@ function ConnectedFrame({ app, active, inline = false, file, call, deepLink, too
       void navigate({ to: '/apps/$serverId/$tool', params: { serverId, tool: entry.tool }, search: { path: target.path } })
       return
     }
-    if (active && /^https?:\/\//i.test(url)) window.open(url, '_blank', 'noopener,noreferrer')
+    if (/^https?:\/\//i.test(url)) window.open(url, '_blank', 'noopener,noreferrer')
   })
 
   // The opening input and result: the agent's call, or a call to the entrypoint.
@@ -224,6 +223,9 @@ function ConnectedFrame({ app, active, inline = false, file, call, deepLink, too
         if (mode === 'fullscreen' && expandable && document.activeElement === iframe) expand()
         return { mode: displayMode }
       }
+      if (!inline) created.setNotificationHandler('jaz/navigation-shortcut', {
+        params: z.object({ key: z.string().regex(/^(?:[1-9[\]]|BrowserBack|BrowserForward)$/) }),
+      }, shortcut)
       if (navigationEnabled) created.setNotificationHandler('jaz/notifications/navigation', { params: navigationParams }, navigated)
       // The host alone attests the opened file's path, which only the app's
       // server may see; an app's own openai/resource claim never passes.
@@ -248,28 +250,27 @@ function ConnectedFrame({ app, active, inline = false, file, call, deepLink, too
       })
       created.setNotificationHandler('jaz/widget-error', { params: z.object({ message: z.string() }) }, failed)
       if (file) serveFile(created, file)
+      const deliver = async () => {
+        const capabilities = created.getAppCapabilities()
+        const modes = capabilities?.availableDisplayModes
+        if (modes && !modes.includes(displayMode)) return failed()
+        const { input, result } = open()
+        if (!capabilities?.experimental?.['jaz/navigation'] || !hostContext(iframe)['jaz/navigation']) {
+          await created.sendToolInput({ arguments: input })
+        }
+        const value = await result
+        if (!value) return failed()
+        if (closed) return
+        await created.sendToolResult(value)
+        clearTimeout(timeout)
+        if (!closed) setReadyFor(html)
+      }
       created.oninitialized = () => {
-        const modes = created.getAppCapabilities()?.availableDisplayModes
-        if (modes && !modes.includes(displayMode)) {
-          failed()
-          return
-        }
-        const deliver = async () => {
-          const { input, result } = open()
-          if (!created.getAppCapabilities()?.experimental?.['jaz/navigation'] || !hostContext(iframe)['jaz/navigation']) {
-            await created.sendToolInput({ arguments: input })
-          }
-          const value = await result
-          if (!value) return failed()
-          if (closed) return
-          await created.sendToolResult(value)
-          clearTimeout(timeout)
-          if (!closed) setReadyFor(html)
-        }
-        void deliver().catch(failed)
+        created.oninitialized = undefined
+        if (!closed) void deliver().catch(failed)
       }
       // Listen before the document loads so the app's first ui/initialize lands.
-      await created.connect(mcpAppSandbox(iframe, inline ? html : html + mcpAppKeyboard, sandboxURL))
+      await created.connect(mcpAppSandbox(iframe, inline ? html : html + mcpAppKeyboard, sandboxDomain))
       if (closed) return created
       const refresh = () => created.setHostContext(hostContext(iframe))
       observer = new MutationObserver(refresh)
@@ -287,7 +288,7 @@ function ConnectedFrame({ app, active, inline = false, file, call, deepLink, too
       resized?.disconnect()
       void connected.then((created) => created && created.close())
     }
-  }, [html, sandboxURL, serverId, tool, file, inline, displayMode, expandable, reportsState, navigationEnabled])
+  }, [html, sandboxDomain, serverId, tool, file, inline, displayMode, expandable, reportsState, navigationEnabled])
 
   // A navigation-aware app restores the path kept in Jaz's history. Other
   // apps receive the existing one-shot deep link.

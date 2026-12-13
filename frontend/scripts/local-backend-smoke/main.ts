@@ -342,11 +342,14 @@ async function run() {
   const html = `<script>
     const send = (method, params, id) => parent.postMessage({ jsonrpc: '2.0', method, params, ...(id !== undefined && { id }) }, '*')
     addEventListener('message', ({ data }) => {
-      if (data.id === 1) send('ui/notifications/initialized', {})
+      if (data.id === 1) {
+        send('ui/notifications/initialized', {})
+        send('ui/notifications/initialized', {})
+      }
       if (data.method === 'ui/notifications/tool-input') window.input = data.params.arguments
       if (data.method !== 'ui/notifications/tool-result') return
       const { structuredContent, _meta } = data.params
-      document.body.textContent = [window.input.n, structuredContent.n, _meta.n, document.cookie, new Function('return 42')()].join('/')
+      document.body.textContent += [window.input.n, structuredContent.n, _meta.n, document.cookie, new Function('return 42')()].join('/')
       send('jaz/intrinsic-height', { height: 75 })
       send('ui/notifications/size-changed', { height: 214 })
       send('jaz/intrinsic-height', { height: 10 })

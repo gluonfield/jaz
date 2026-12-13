@@ -21,7 +21,6 @@ import { ToolActivityReveal } from '@/components/session/ToolActivityReveal'
 import {
   isRunningToolStatus,
   toolCallPresentation,
-  mcpInvocation,
   toolDomain,
   type ToolCategory,
   type ToolPreview,
@@ -135,7 +134,7 @@ export const ToolCallDetail = memo(function ToolCallDetail({
       >
         <ToolActivityReveal reveal={reveal} className="flex min-w-0 items-center gap-1.5">
           <span className="relative z-[1] flex size-5 shrink-0 items-center justify-center rounded-full bg-bg text-ink-3">
-            {Icon ? <Icon size={12} aria-hidden /> : <MCPPluginIcon mcp={mcpInvocation(call)} />}
+            {Icon ? <Icon size={12} aria-hidden /> : <MCPPluginIcon mcp={presentation.mcp} />}
           </span>
           <span className={`min-w-0 truncate text-[13px] ${failed && !presentation.meta ? 'text-danger' : 'text-ink-2'}`}>
             {presentation.label}

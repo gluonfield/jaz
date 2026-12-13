@@ -2,7 +2,7 @@
 // events) into the ordered, filtered, grouped items the Transcript component
 // renders. Pure data — no JSX — so the component can memoize one buildTimeline
 // call per data change.
-import type { ACPEvent, ACPPermission, ChatMessage, MCPEntrypoint, SessionEvent } from '@/lib/api/types'
+import type { ACPEvent, ACPPermission, ChatMessage, MCPEntrypoint, MCPInvocation, SessionEvent } from '@/lib/api/types'
 import { isPresentedApp } from '@/lib/mcpApps'
 import { taskSurfaceFromEvent } from '@/lib/taskSurface'
 import { messageText } from '@/lib/messageText'
@@ -124,6 +124,7 @@ function isActivityEvent(item: TimelineItem): item is ActivityEventItem {
   return Boolean(
     event.acp &&
       (!event.content || event.acp.assistant_phase === 'commentary') &&
+      !event.acp.images?.length &&
       !event.permission &&
       !event.acp.error &&
       !taskSurfaceFromEvent(event) &&
@@ -169,35 +170,54 @@ function restoreInvocationOrder(items: TimelineItem[]) {
   }
 }
 
-// Results may precede completion or arrive out of order. Only an explicit
-// invocation ID in this turn can replace an activity row with a widget.
+function invocationKey(session: string, mcp?: MCPInvocation) {
+  return mcp?.invocation_id && JSON.stringify([session, mcp.server_id, mcp.tool, mcp.invocation_id])
+}
+
+// A mixed ACP snapshot keeps its answer, images and errors in the event.
+// Route its tools through the same grouping and widget matching as standalone calls.
+function splitActivity(item: TimelineItem): { row?: TimelineItem; activity?: ActivityEventItem } {
+  if (isActivityEvent(item)) return { activity: item }
+  if (item.kind !== 'event' || !item.event.acp?.tool_calls?.some((call) => call.mcp) || isParentChildACPEvent(item.event)) {
+    return { row: item }
+  }
+  const { acp } = item.event
+  return {
+    row: { ...item, event: { ...item.event, acp: { ...acp, tool_calls: undefined } } },
+    activity: { ...item, showHeader: false, event: { ...item.event, content: undefined, acp: { ...acp, thought: undefined } } },
+  }
+}
+
+// Results can precede completion or arrive out of order. Match within one turn.
 function groupActivities(items: TimelineItem[]): TimelineItem[] {
   const widgets = new Map<string, EventTimelineItem>()
+  const moved = new Set<TimelineItem>()
   for (const item of items) {
     if (item.kind !== 'event') continue
-    const app = item.event.mcp_app
-    const mcp = app?.mcp
-    if (mcp?.invocation_id && app?.server_id === mcp.server_id && app.tool === mcp.tool) {
-      widgets.set(mcp.invocation_id, item)
-    }
+    const { mcp_app: app, session_id } = item.event
+    if (!app?.mcp || app.server_id !== app.mcp.server_id || app.tool !== app.mcp.tool) continue
+    const key = invocationKey(session_id, app.mcp)
+    if (!key) continue
+    const previous = widgets.get(key)
+    if (previous) moved.add(previous)
+    widgets.set(key, item)
   }
 
   const out: TimelineItem[] = []
-  const moved = new Set<TimelineItem>()
   let activity: Extract<TimelineItem, { kind: 'activity' }> | undefined
   let sourceID = ''
-  for (const item of items) {
-    if (!isActivityEvent(item)) {
+  for (const current of items) {
+    const { row, activity: item } = splitActivity(current)
+    if (row) {
+      out.push(row)
       activity = undefined
-      out.push(item)
-      continue
     }
+    if (!item) continue
     const { id, agent, title } = item.event.acp
     for (const [index, entry] of eventActivityEntries(item).entries()) {
-      const mcp = entry.kind === 'tool' ? entry.call.mcp : undefined
-      const widget = mcp?.invocation_id && widgets.get(mcp.invocation_id)
-      if (widget && widget.event.session_id === item.event.session_id &&
-          widget.event.mcp_app?.server_id === mcp.server_id && widget.event.mcp_app.tool === mcp.tool) {
+      const key = entry.kind === 'tool' && invocationKey(item.event.session_id, entry.call.mcp)
+      const widget = key && widgets.get(key)
+      if (widget) {
         if (!moved.has(widget)) out.push({ ...widget, at: item.at })
         moved.add(widget)
         activity = undefined

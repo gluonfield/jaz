@@ -7,6 +7,6 @@ window.addEventListener('keydown', (event) => {
   if (!browserKey && (!event.metaKey || !['[', ']'].includes(key) && !/^[1-9]$/.test(key))) return
   if (document.querySelector('[role="dialog"][aria-modal="true"], dialog[open]')) return
   event.preventDefault()
-  window.parent.postMessage({ type: 'jaz:navigation-shortcut', key }, '*')
+  window.parent.postMessage({ jsonrpc: '2.0', method: 'jaz/navigation-shortcut', params: { key } }, '*')
 })
 </script>`

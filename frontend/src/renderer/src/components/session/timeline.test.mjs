@@ -356,3 +356,18 @@ test('SQLite completions retain invocation order across a message without pairin
   expect(chronological.map(({ event }) => event.mcp_app?.mcp.invocation_id ?? event.content)).toEqual(['a', 'Progress', 'b'])
   expect(latestSequence).toBe(7)
 })
+
+test('a mixed answer snapshot pairs repeated invocation IDs by server and renders each result once', () => {
+  const call = (id) => ({ id, mcp: { server_id: id, tool: 'show', invocation_id: '1' } })
+  const result = (server, seq) => ({
+    session_id: 'thread', type: 'mcp_app', seq, at: new Date(seq * 1000).toISOString(),
+    mcp_app: { server_id: server, tool: 'show', mcp: call(server).mcp, presented: true, result: { content: [] } },
+  })
+  const snapshot = { ...acpEvent('thread', 'acp', 1, { tool_calls: [call('a'), call('b')] }), seq: 1, content: 'Answer' }
+  const events = [snapshot, result('b', 2), result('a', 3), result('b', 4)]
+  const { chronological } = buildTimeline([], events, 'thread', true)
+  expect(chronological.map((item) => item.event?.seq)).toEqual([1, 3, 4])
+  expect(chronological[0].event.content).toBe('Answer')
+  expect(chronological[0].event.acp.tool_calls).toBeUndefined()
+  expect(snapshot.acp.tool_calls).toHaveLength(2)
+})

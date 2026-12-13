@@ -3,21 +3,18 @@ import { JSONRPCMessageSchema } from '@modelcontextprotocol/core'
 import { MCP_WIDGET_SCHEME } from '@shared/localBackend'
 import { clientRuntime } from '@/lib/clientRuntime'
 
-function sandboxOrigin(url?: string): string {
+function sandboxOrigin(domain?: string): string {
   const nonce = crypto.randomUUID().replaceAll('-', '')
   if (clientRuntime.kind === 'electron') return `${MCP_WIDGET_SCHEME}://${nonce}`
-  if (!url) throw new Error('No widget domain configured')
-  const base = new URL(url)
-  if (base.protocol !== 'https:' || !/^mcp-[a-f0-9]{32}\./.test(base.hostname) || base.hostname === location.hostname) {
+  if (!domain || !/^([a-z0-9-]+\.)+[a-z0-9-]+$/.test(domain) || location.hostname === domain || location.hostname.endsWith(`.${domain}`)) {
     throw new Error('Invalid widget domain')
   }
-  base.hostname = base.hostname.replace(/^mcp-[^.]+/, `mcp-${nonce}`)
-  return base.origin
+  return `https://mcp-${nonce}.${domain}`
 }
 
 // Pin both directions of the bridge to this mount, including after iframe navigation.
-export function mcpAppSandbox(iframe: HTMLIFrameElement, html: string, url?: string): Transport {
-  const origin = sandboxOrigin(url)
+export function mcpAppSandbox(iframe: HTMLIFrameElement, html: string, domain?: string): Transport {
+  const origin = sandboxOrigin(domain)
   const target = iframe.contentWindow!
   let mounted = false
   const receive = (event: MessageEvent) => {

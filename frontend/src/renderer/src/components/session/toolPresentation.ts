@@ -27,6 +27,7 @@ export type ToolPreview =
 
 export interface ToolPresentation {
   category: ToolCategory
+  mcp?: MCPInvocation
   label: string
   meta: string
   output?: unknown
@@ -106,7 +107,10 @@ export function mcpInvocation(call: DisplayToolCall): MCPInvocation | undefined 
 }
 
 export function toolCallCategory(call: DisplayToolCall): ToolCategory {
-  if (mcpInvocation(call)) return 'mcp'
+  return mcpInvocation(call) ? 'mcp' : nativeCategory(call)
+}
+
+function nativeCategory(call: DisplayToolCall): ToolCategory {
   if (agentToolLabel(call)) return 'agent'
   const category =
     toolNames[toolNameKey(call.tool_name)]?.category || kindCategories[(call.kind ?? '').toLowerCase()]
@@ -263,7 +267,6 @@ function commandText(call: DisplayToolCall): string {
 }
 
 function callLabel(call: DisplayToolCall, category: ToolCategory, command: string, description: string): string {
-  if (category === 'mcp') return mcpLabel(mcpInvocation(call)!)
   const agentLabel = agentToolLabel(call)
   if (agentLabel) return agentLabel
   if (category === 'web_search') return searchQuery(call) || 'Web search'
@@ -291,14 +294,16 @@ function callMeta(call: DisplayToolCall, category: ToolCategory, totalResults: n
 }
 
 export function toolCallPresentation(call: DisplayToolCall): ToolPresentation {
-  const category = toolCallCategory(call)
+  const mcp = mcpInvocation(call)
+  const category = mcp ? 'mcp' : nativeCategory(call)
   const command = category === 'command' ? commandText(call) : ''
   const description = readField(call.raw_input, 'description')
   const results = category === 'web_search' ? webResults(call.content) : []
   const fetch = category === 'web_fetch' ? fetchURL(call) : ''
   return {
     category,
-    label: callLabel(call, category, command, description),
+    mcp,
+    label: mcp ? mcpLabel(mcp) : callLabel(call, category, command, description),
     meta: callMeta(call, category, results.length),
     output: rawOutput(call),
     command: command || undefined,
