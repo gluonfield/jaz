@@ -48,9 +48,13 @@ for (const entry of ['scripts/browser-smoke/main.ts', 'scripts/browser-smoke/pre
     target: 'node',
     format: 'cjs',
     external: ['electron'],
+    loader: { '.html': 'text' },
     plugins: [{
       name: 'source-paths',
       setup(build) {
+        build.onResolve({ filter: /\.html\?raw$/ }, ({ path, resolveDir }) => ({
+          path: resolve(resolveDir, path.slice(0, -4)),
+        }))
         build.onResolve({ filter: /^@(?:main|shared|preload)?\// }, (args) => {
           const file = args.path.replace('@main/', 'src/main/').replace('@shared/', 'src/shared/').replace('@preload/', 'src/preload/').replace('@/', 'src/renderer/src/')
           return { path: Bun.resolveSync(resolve(file), process.cwd()) }

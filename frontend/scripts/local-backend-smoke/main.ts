@@ -1,7 +1,7 @@
 import { app, BrowserWindow, session } from 'electron'
 import assert from 'node:assert/strict'
 import { createServer, type ServerResponse } from 'node:http'
-import { mkdir, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { gzipSync } from 'node:zlib'
 import { installDroppedFileInspection } from '@main/fileActions'
@@ -20,6 +20,8 @@ async function run() {
   let healthy = true
   let cancelled = false
   let hanging = false
+  let retryHTML = ''
+  const widgetRequests: string[] = []
   let forbiddenHits = 0
   let ungrantedAssetHits = 0
   let redirectedAuthorization = ''
@@ -67,6 +69,11 @@ async function run() {
         response.end()
         return
       }
+    }
+    if (path.startsWith('/v1/mcp/apps/test/')) {
+      widgetRequests.push(request.method + ' ' + path)
+      response.end(JSON.stringify({ html: retryHTML }))
+      return
     }
     if (path === '/health') {
       response.end(JSON.stringify({ ok: healthy, auth_required: true }))
@@ -331,6 +338,68 @@ async function run() {
   assert.deepEqual(submittedFiles, ['file'])
   assert.equal(uploaded.length, 1)
   assert.match(uploaded[0], /filename="sample.txt"[\s\S]*Sample attachment/)
+  stage = 'isolated offline MCP widgets'
+  const html = `<script>
+    const send = (method, params, id) => parent.postMessage({ jsonrpc: '2.0', method, params, ...(id !== undefined && { id }) }, '*')
+    addEventListener('message', ({ data }) => {
+      if (data.id === 1) send('ui/notifications/initialized', {})
+      if (data.method === 'ui/notifications/tool-input') window.input = data.params.arguments
+      if (data.method !== 'ui/notifications/tool-result') return
+      const { structuredContent, _meta } = data.params
+      document.body.textContent = [window.input.n, structuredContent.n, _meta.n, document.cookie, new Function('return 42')()].join('/')
+      send('jaz/intrinsic-height', { height: 75 })
+      send('ui/notifications/size-changed', { height: 214 })
+      send('jaz/intrinsic-height', { height: 10 })
+    })
+    send('ui/initialize', { protocolVersion: '2026-01-26', appInfo: { name: 'Offline', version: '1' }, appCapabilities: {} }, 1)
+  </script><body></body>`
+  const apps = [1, 2].map((n) => ({
+    server_id: 'test', tool: 'test', arguments: { n },
+    mcp: { server_id: 'test', tool: 'test', plugin_name: 'Calculator', title: 'Compute', invocation_id: String(n) },
+    result: { content: [], structuredContent: { n }, _meta: { n } },
+  }))
+  await evaluate(`void (window.removeWidgets = fixture.showWidgets(${JSON.stringify(html)}, ${JSON.stringify(apps)}))`)
+  await until(() => evaluate('document.querySelectorAll("iframe[style*=\\"214px\\"]").length === 2'))
+  const widgets = window.webContents.mainFrame.frames.filter((frame) => frame.url.startsWith('jaz-widget:'))
+  assert.equal(widgets.length, 2)
+  assert.notEqual(widgets[0].origin, widgets[1].origin)
+  for (const [index, widget] of widgets.entries()) {
+    const n = index + 1
+    assert.equal(await widget.executeJavaScript('document.body.textContent'), `${n}/${n}/${n}//42`)
+    assert.equal(await widget.executeJavaScript('typeof window.jaz'), 'undefined')
+    await assert.rejects(widget.executeJavaScript('parent.document.title'))
+  }
+  const toggle = 'document.querySelector("iframe[title=\\"Calculator Compute\\"]").parentElement.previousElementSibling'
+  assert.equal(await evaluate(`${toggle}.innerText`), 'Calculator Compute')
+  await evaluate(`${toggle}.click()`)
+  await until(() => evaluate(`${toggle}.getAttribute('aria-expanded') === 'false'`))
+  await evaluate(`${toggle}.click()`)
+  await until(() => evaluate(`${toggle}.getAttribute('aria-expanded') === 'true'`))
+  assert.equal(await widgets[0].executeJavaScript('document.body.textContent'), '1/1/1//42')
+  await evaluate('removeWidgets()')
+
+  stage = 'widget fallback and Skybridge retry'
+  const bridge = await readFile(join(output, '../../../protocol/mcpapp/bridge.js'), 'utf8')
+  retryHTML = `<script data-skybridge>${bridge}</script>
+    <body style="margin:0;height:181px"><script>
+      addEventListener('openai:set_globals', () => {
+        if (!openai.toolOutput) return
+        document.body.textContent = [openai.toolInput.n, openai.toolOutput.n, openai.toolResponseMetadata.n].join('/')
+      })
+    </script></body>`
+  const broken = '<script>throw new Error("App failed")</script>'
+  const payload = { ...apps[0], result: { content: [{ type: 'text', text: '![Saved answer](expression://a)' }], structuredContent: { n: 2 }, _meta: { n: 3 } } }
+  const failedApp = `<script>${bridge}</script>${broken}`
+  await evaluate(`void (window.removeWidgets = fixture.showWidgets(${JSON.stringify(failedApp)}, [${JSON.stringify(payload)}]))`)
+  await until(() => evaluate('document.body.innerText.includes("Saved answer")'))
+  assert.equal(await evaluate('document.body.innerText.includes("expression://")'), false)
+  await evaluate('Array.from(document.querySelectorAll("button")).find(button => button.innerText === "Retry").click()')
+  await until(() => evaluate('document.querySelector("iframe")?.clientHeight === 181'))
+  const retried = window.webContents.mainFrame.frames.find((frame) => frame.url.startsWith('jaz-widget:'))!
+  assert.equal(await retried.executeJavaScript('document.body.textContent'), '1/2/3')
+  assert.deepEqual(widgetRequests, ['GET /v1/mcp/apps/test/resource'])
+  await evaluate('removeWidgets()')
+
   stage = 'offline streaming and embedded resources'
   assert.equal(await evaluate('fixture.stream()'), 'local-event')
   assert.equal(await evaluate(`new Promise(resolve => {

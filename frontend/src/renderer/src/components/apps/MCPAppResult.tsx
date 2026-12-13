@@ -1,4 +1,8 @@
 import { ArrowUpRight } from 'lucide-react'
+import { useState } from 'react'
+import { DisclosureTrigger } from '@/components/ui/DisclosureTrigger'
+import { mcpLabel } from '@/lib/mcpApps'
+import { MCPPluginIcon } from './MCPPluginIcon'
 import zoom from '@/assets/integrations/zoom.png'
 import { MCPAppFrame } from '@/components/apps/MCPAppFrame'
 import type { MCPAppEvent } from '@/lib/api/types'
@@ -8,8 +12,27 @@ import { isPlainClick } from '@/lib/markdownLinks'
 import { zoomMeetingResults } from '@/lib/zoomMeetingResults'
 
 export function MCPAppResult({ app }: { app: MCPAppEvent }) {
+  const [open, setOpen] = useState(true)
+  const mcp = app.mcp ?? app
+  const title = mcpLabel(mcp)
+  return (
+    <div className="min-w-0">
+      <DisclosureTrigger
+        label={<span className="flex min-w-0 items-center gap-2"><MCPPluginIcon mcp={mcp} /><span className="truncate">{title}</span></span>}
+        open={open}
+        onClick={() => setOpen(!open)}
+      />
+      <div hidden={!open}>
+        <Result app={app} title={title} active={open} />
+      </div>
+    </div>
+  )
+}
+
+function Result({ app, title, active }: { app: MCPAppEvent; title: string; active: boolean }) {
+  const view = { server_id: app.server_id, tool: app.tool, title }
   const zoomResults = zoomMeetingResults(app)
-  if (!zoomResults) return <MCPAppFrame app={app} call={app} inline active />
+  if (!zoomResults) return <MCPAppFrame app={view} call={app} inline active={active} />
 
   return (
     <>
@@ -48,7 +71,7 @@ export function MCPAppResult({ app }: { app: MCPAppEvent }) {
           })}
         </ul>
       </section>
-      {zoomResults.providerResult && <MCPAppFrame app={app} call={{ ...app, result: zoomResults.providerResult }} inline active />}
+      {zoomResults.providerResult && <MCPAppFrame app={view} call={{ ...app, result: zoomResults.providerResult }} inline active={active} />}
     </>
   )
 }

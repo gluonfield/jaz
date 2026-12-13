@@ -91,7 +91,11 @@ export const mcpEntrypointsQuery = queryOptions({
 export function mcpAppQuery(serverId: string, tool: string) {
   return queryOptions({
     queryKey: keys.mcpApp(serverId, tool),
-    queryFn: async () => (await get<{ html: string }>(`/v1/mcp/apps/${serverId}/resource?tool=${encodeURIComponent(tool)}`)).html,
+    queryFn: ({ signal }) => get<{ html: string; sandbox_url?: string }>(
+      `/v1/mcp/apps/${encodeURIComponent(serverId)}/resource?tool=${encodeURIComponent(tool)}`,
+      { signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]) },
+    ),
+    retry: false,
     staleTime: 60_000,
     refetchOnWindowFocus: false,
   })

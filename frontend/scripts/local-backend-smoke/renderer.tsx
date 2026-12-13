@@ -2,12 +2,15 @@ import { createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { onlineManager, QueryClientProvider } from '@tanstack/react-query'
 import { ReconnectingBanner } from '@/components/launch/LaunchScreen'
+import { MCPAppResult } from '@/components/apps/MCPAppResult'
+import type { MCPAppEvent } from '@/lib/api/types'
 import { Composer } from '@/components/session/Composer'
 import { SidebarWorkspaceSwitcher } from '@/components/sidebar/SidebarWorkspaceSwitcher'
 import { installFileDropGuard } from '@/components/ui/FileDrop'
 import { ToastProvider } from '@/components/ui/toast'
 import { apiBaseUrl, apiEmbeddedGetUrl, apiEventSourceUrl, apiUrl, get, post, setApiBaseUrl } from '@/lib/api/client'
 import { openEventStream } from '@/lib/api/eventStream'
+import { mcpAppQuery } from '@/lib/api/mcp'
 import { projectsQuery } from '@/lib/api/projects'
 import { openCanonicalThreadEvents } from '@/lib/api/sse'
 import { currentCloudAccount, switchWorkspace } from '@/lib/cloudAccount'
@@ -32,6 +35,19 @@ let submission: Promise<string> | undefined
 let stalledReads: Promise<string[]> | undefined
 Object.assign(window, {
   fixture: {
+    showWidgets: (html: string, apps: MCPAppEvent[]) => {
+      const element = document.createElement('div')
+      document.body.append(element)
+      const root = createRoot(element)
+      for (const app of apps) queryClient.setQueryData(mcpAppQuery(app.server_id, app.tool).queryKey, { html })
+      root.render(createElement(QueryClientProvider, { client: queryClient },
+        ...apps.map((app, key) => createElement(MCPAppResult, { key, app })),
+      ))
+      return () => {
+        root.unmount()
+        element.remove()
+      }
+    },
     showComposer: () => {
       const element = document.createElement('div')
       document.body.append(element)

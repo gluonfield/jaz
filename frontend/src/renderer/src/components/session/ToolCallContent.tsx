@@ -14,12 +14,14 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { memo, useState } from 'react'
+import { MCPPluginIcon } from '@/components/apps/MCPPluginIcon'
 import { Collapse } from '@/components/ui/Collapse'
 import { Favicon } from '@/components/ui/Favicon'
 import { ToolActivityReveal } from '@/components/session/ToolActivityReveal'
 import {
   isRunningToolStatus,
   toolCallPresentation,
+  mcpInvocation,
   toolDomain,
   type ToolCategory,
   type ToolPreview,
@@ -95,7 +97,7 @@ function HumanToolPreview({
   return null
 }
 
-const categoryIcons: Record<ToolCategory, LucideIcon> = {
+const categoryIcons: Record<Exclude<ToolCategory, 'mcp'>, LucideIcon> = {
   agent: Bot,
   command: SquareTerminal,
   edit: FilePenLine,
@@ -119,7 +121,7 @@ export const ToolCallDetail = memo(function ToolCallDetail({
   const [open, setOpen] = useState(false)
   const presentation = toolCallPresentation(call)
   const expandable = hasToolRawDetails(call.raw_input, presentation.output)
-  const Icon = categoryIcons[presentation.category]
+  const Icon = presentation.category === 'mcp' ? null : categoryIcons[presentation.category]
   const failed = normalized(call.status) === 'failed'
   const running = active && isRunningToolStatus(call.status)
   return (
@@ -133,7 +135,7 @@ export const ToolCallDetail = memo(function ToolCallDetail({
       >
         <ToolActivityReveal reveal={reveal} className="flex min-w-0 items-center gap-1.5">
           <span className="relative z-[1] flex size-5 shrink-0 items-center justify-center rounded-full bg-bg text-ink-3">
-            <Icon size={12} aria-hidden />
+            {Icon ? <Icon size={12} aria-hidden /> : <MCPPluginIcon mcp={mcpInvocation(call)} />}
           </span>
           <span className={`min-w-0 truncate text-[13px] ${failed && !presentation.meta ? 'text-danger' : 'text-ink-2'}`}>
             {presentation.label}
