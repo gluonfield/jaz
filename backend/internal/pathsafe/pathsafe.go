@@ -6,6 +6,7 @@ package pathsafe
 
 import (
 	"fmt"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -56,6 +57,43 @@ func ExistingDir(path string) (string, error) {
 func Within(root, path string) bool {
 	rel, err := filepath.Rel(root, path)
 	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
+// OpenDir pins each child directory below base without following symlinks.
+func OpenDir(base string, children ...string) (*os.Root, error) {
+	root, err := os.OpenRoot(base)
+	if err != nil {
+		return nil, err
+	}
+	for _, name := range children {
+		child, err := openChild(root, name)
+		root.Close()
+		if err != nil {
+			return nil, err
+		}
+		root = child
+	}
+	return root, nil
+}
+
+func openChild(parent *os.Root, name string) (*os.Root, error) {
+	if filepath.Base(name) != name || !filepath.IsLocal(name) || name == "." {
+		return nil, fs.ErrNotExist
+	}
+	entry, err := parent.Lstat(name)
+	if err != nil || !entry.IsDir() {
+		return nil, fs.ErrNotExist
+	}
+	root, err := parent.OpenRoot(name)
+	if err != nil {
+		return nil, err
+	}
+	opened, err := root.Stat(".")
+	if err == nil && os.SameFile(entry, opened) {
+		return root, nil
+	}
+	root.Close()
+	return nil, fs.ErrNotExist
 }
 
 // Dir is an immediate subdirectory plus whether it is a git repository root.

@@ -36,18 +36,9 @@ globalThis.document = {
 }
 
 mock.module('@/lib/appearance', () => ({
+  useEffectsEnabled: () => false,
   useInlineDiffs: () => inlineDiffs,
   useInlineShellCommands: () => inlineShellCommands,
-}))
-
-mock.module('./MessageMarkdown', () => ({
-  MessageMarkdown: ({ text }) => createElement('span', null, text),
-  UserMessageMarkdown: ({ text }) => createElement('span', null, text),
-  usePreviewLink: () => () => {},
-}))
-
-mock.module('./Bubble', () => ({
-  Bubble: ({ message }) => createElement('span', null, message.content),
 }))
 
 mock.module('./EditDiffBlock', () => ({
@@ -346,8 +337,7 @@ test('the completed production transcript keeps one work fold with searchable ac
   }))
 
   expect(html.match(/Worked for/g)).toHaveLength(1)
-  expect(html.match(/<time /g)).toHaveLength(1)
-  expect(html).toContain(`dateTime="${at(4)}"`)
+  expect([...html.matchAll(/<time [^>]*dateTime="([^"]+)"/g)].map((match) => match[1])).toEqual([at(1), at(4)])
   const ordered = ['completed-reasoning', 'Read finished file', 'completed-answer']
     .map((value) => html.indexOf(value))
   expect(ordered.every((index) => index >= 0)).toBe(true)
