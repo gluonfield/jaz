@@ -10,7 +10,7 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/acp"
 )
 
-// queueUser queues message, as JSON, in thread the way the composer does.
+// queueUser appends a message through the session queue endpoint.
 func (p *jazProcess) queueUser(thread, message string) {
 	p.t.Helper()
 	req := httptest.NewRequest(http.MethodPost, "/v1/sessions/"+thread+"/queue", strings.NewReader(`{"op":"append","message":`+message+`}`))
@@ -37,12 +37,9 @@ func TestAFullBotCompactsOnlyWhenRequested(t *testing.T) {
 			t.Fatalf("compacts = %d after %q, want the provider to own automatic compaction", got, message)
 		}
 	}
-	res := httptest.NewRecorder()
-	jaz.server.Handler().ServeHTTP(res, httptest.NewRequest(http.MethodPost, "/v1/sessions/"+bot.ID+"/seen", nil))
-	if res.Code != http.StatusOK {
-		t.Fatalf("seen status = %d, body = %s", res.Code, res.Body.String())
-	}
-	jaz.queueUser(bot.ID, `{"action":"compact"}`)
+	request := jaz.chatHTTP()
+	request("POST", "/v1/sessions/"+bot.ID+"/seen", "", http.StatusOK)
+	request("POST", "/v1/sessions/"+bot.ID+"/compact", "", http.StatusOK)
 	jaz.idle(bot.ID)
 	if got := jaz.compacts(); got != 1 {
 		t.Fatalf("compacts = %d, want one requested compact", got)
@@ -61,15 +58,18 @@ func TestAFullBotCompactsOnlyWhenRequested(t *testing.T) {
 func TestARequestedCompactWaitsForQueuedWork(t *testing.T) {
 	store, root := newTestStore(t)
 	jaz := startJaz(t, testContext(t), store, root, map[string]string{})
-	bot := jaz.newBot("Legolas")
-	if _, err := jaz.manager.Send(jaz.ctx, acp.SendRequest{Session: bot.ID, Message: "offer compact, work context 900/1000 until released", Completion: acp.CompletionAsync}); err != nil {
+	thread, err := jaz.manager.CreateSession(jaz.ctx, acp.SpawnRequest{Slug: "compact", Directory: root})
+	if err != nil {
 		t.Fatal(err)
 	}
-	waitForBlockingTool(t, jaz.ctx, jaz.manager, bot.ID)
-	jaz.queueUser(bot.ID, `{"text":"and then this context 950/1000"}`)
-	jaz.queueUser(bot.ID, `{"action":"compact"}`)
+	if _, err := jaz.manager.Send(jaz.ctx, acp.SendRequest{Session: thread.ID, Message: "offer compact, work context 900/1000 until released", Completion: acp.CompletionAsync}); err != nil {
+		t.Fatal(err)
+	}
+	waitForBlockingTool(t, jaz.ctx, jaz.manager, thread.ID)
+	jaz.queueUser(thread.ID, `{"text":"and then this context 950/1000"}`)
+	jaz.queueUser(thread.ID, `{"action":"compact"}`)
 	jaz.release()
-	jaz.idle(bot.ID)
+	jaz.idle(thread.ID)
 	prompts := jaz.prompts()
 	followUp := slices.IndexFunc(prompts, func(prompt string) bool { return strings.Contains(prompt, "and then this") })
 	compact := slices.IndexFunc(prompts, func(prompt string) bool { return strings.Contains(prompt, acp.CompactCommand) })
@@ -81,16 +81,19 @@ func TestARequestedCompactWaitsForQueuedWork(t *testing.T) {
 func TestAQueuedCompactThatCannotStartDoesNotHoldUpTheUser(t *testing.T) {
 	store, root := newTestStore(t)
 	jaz := startJaz(t, testContext(t), store, root, map[string]string{})
-	bot := jaz.newBot("Gimli")
-	if _, err := jaz.manager.Send(jaz.ctx, acp.SendRequest{Session: bot.ID, Message: "withdraw compact until released", Completion: acp.CompletionAsync}); err != nil {
+	thread, err := jaz.manager.CreateSession(jaz.ctx, acp.SpawnRequest{Slug: "compact", Directory: root})
+	if err != nil {
 		t.Fatal(err)
 	}
-	waitForBlockingTool(t, jaz.ctx, jaz.manager, bot.ID)
-	jaz.queueUser(bot.ID, `{"action":"compact"}`)
-	jaz.queueUser(bot.ID, `{"text":"are you there"}`)
+	if _, err := jaz.manager.Send(jaz.ctx, acp.SendRequest{Session: thread.ID, Message: "withdraw compact until released", Completion: acp.CompletionAsync}); err != nil {
+		t.Fatal(err)
+	}
+	waitForBlockingTool(t, jaz.ctx, jaz.manager, thread.ID)
+	jaz.queueUser(thread.ID, `{"action":"compact"}`)
+	jaz.queueUser(thread.ID, `{"text":"are you there"}`)
 
 	jaz.release()
-	jaz.idle(bot.ID)
+	jaz.idle(thread.ID)
 	if jaz.promptsContaining("are you there") != 1 || jaz.compacts() != 0 {
 		t.Fatalf("prompts = %q, want the user's message run after the compact failed", jaz.prompts())
 	}

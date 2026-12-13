@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gluonfield/jaz/backend/internal/acp"
 	"github.com/gluonfield/jaz/backend/internal/bots"
@@ -38,7 +39,10 @@ func TestWorkQueuedBehindAStoppedTurnRunsOnceAcrossARestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	jaz.eventually("the thread's result queued for the bot", func() bool { return len(jaz.queued(bot.ID)) == 1 })
-	jaz.queueUser(bot.ID, `{"text":"and the flights until released"}`)
+	// A bot can still have a user message saved by an earlier version.
+	if err := store.QueueTurn(storage.TurnDelivery{SessionID: bot.ID, Message: storage.QueuedMessage{Text: "and the flights until released", SentAt: time.Now()}}); err != nil {
+		t.Fatal(err)
+	}
 
 	jaz.cancel(bot.ID)
 	jaz.eventually("the user's message working", func() bool { return jaz.promptsContaining("and the flights") == 1 })

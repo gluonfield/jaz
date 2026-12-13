@@ -271,20 +271,21 @@ func TestAMessageQueuedBehindABusyTurnIsTheUserComingBack(t *testing.T) {
 	store, root := newTestStore(t)
 	jaz := startJaz(t, testContext(t), store, root, map[string]string{})
 	bot := jaz.awayFrom("Gimli")
-	if err := jaz.server.QueueInternalTurn(jaz.ctx, storage.TurnDelivery{SessionID: bot.ID, Message: storage.NewInternalQueuedMessage("tidy the notes until released")}); err != nil {
+	chat, err := jaz.manager.CreateSession(jaz.ctx, acp.SpawnRequest{Slug: "notes", Directory: root})
+	if err != nil {
 		t.Fatal(err)
 	}
-	waitForBlockingTool(t, jaz.ctx, jaz.manager, bot.ID)
+	jaz.busy(chat.ID)
 
-	jaz.queueUser(bot.ID, `{"text":"one more thing"}`)
+	jaz.queueUser(chat.ID, `{"text":"one more thing"}`)
 	if !jaz.back(bot.ID) {
 		t.Fatal("the message the user queued did not let the routines run again")
 	}
-	if queued := jaz.queued(bot.ID); len(queued) != 1 || queued[0].Text != "one more thing" {
+	if queued := jaz.queued(chat.ID); len(queued) != 1 || queued[0].Text != "one more thing" {
 		t.Fatalf("queue = %+v, want the user's message still waiting", queued)
 	}
 	jaz.release()
-	jaz.idle(bot.ID)
+	jaz.idle(chat.ID)
 }
 
 // The bots list shows a bot away only while routines of its own wait for the
@@ -330,7 +331,8 @@ func TestHumanInputBoundariesResumeAwayRoutines(t *testing.T) {
 		body string
 		busy bool
 	}{
-		{"queued", "/queue", `{"op":"append","message":{"text":"back now"}}`, false},
+		{"send", "/turns", `{"text":"back now","client_request_id":"back"}`, false},
+		{"send while busy", "/turns", `{"text":"back now","client_request_id":"back"}`, true},
 		{"stream", "/messages:stream", `{"message":"back now"}`, false},
 		{"stream steer", "/messages:stream", `{"message":"back now"}`, true},
 		{"voice input", "/agent/input", `{"message":"back now"}`, false},
@@ -358,15 +360,19 @@ func TestHumanInputBoundariesResumeAwayRoutines(t *testing.T) {
 				}
 				waitForBlockingTool(t, jaz.ctx, jaz.manager, bot.ID)
 			}
-			request := httptest.NewRequest(http.MethodPost, "/v1/sessions/"+bot.ID+tc.path, strings.NewReader(tc.body))
+			prefix, status := "/v1/sessions/", http.StatusOK
+			if tc.path == "/turns" {
+				prefix, status = "/v1/threads/", http.StatusCreated
+			}
+			request := httptest.NewRequest(http.MethodPost, prefix+bot.ID+tc.path, strings.NewReader(tc.body))
 			response := httptest.NewRecorder()
 			mux.ServeHTTP(response, request)
-			if response.Code != http.StatusOK {
+			if response.Code != status {
 				t.Fatalf("input status = %d: %s", response.Code, response.Body.String())
 			}
 			jaz.idle(bot.ID)
 			if !jaz.back(bot.ID) {
-				t.Fatal("human input did not resume routines after its queue drained")
+				t.Fatal("human input did not resume routines")
 			}
 		})
 	}

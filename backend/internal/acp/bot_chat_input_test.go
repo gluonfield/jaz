@@ -351,7 +351,7 @@ func TestBotChatPendingSendIsNotAcknowledgedAcrossRestart(t *testing.T) {
 	jaz.manager.ThreadStarted = func(storage.Session, string) { close(admitted) }
 	response := httptest.NewRecorder()
 	client, disconnect := context.WithCancel(jaz.ctx)
-	request := httptest.NewRequest(http.MethodPost, "/v1/sessions/"+bot.ID+"/messages:stream", strings.NewReader(`{"message":"an unacknowledged follow-up"}`)).WithContext(client)
+	request := httptest.NewRequest(http.MethodPost, "/v1/threads/"+bot.ID+"/turns", strings.NewReader(`{"text":"an unacknowledged follow-up","client_request_id":"unconfirmed"}`)).WithContext(client)
 	finished := make(chan struct{})
 	go func() {
 		jaz.server.Handler().ServeHTTP(response, request)
@@ -371,10 +371,13 @@ func TestBotChatPendingSendIsNotAcknowledgedAcrossRestart(t *testing.T) {
 	case <-jaz.ctx.Done():
 		t.Fatal("Send did not fail when its backend stopped")
 	}
-	if strings.Contains(response.Body.String(), `"type":"accepted"`) {
-		t.Fatalf("unreceived input was acknowledged: %s", response.Body.String())
+	if response.Code < http.StatusBadRequest {
+		t.Fatalf("unreceived input was acknowledged: %d %s", response.Code, response.Body.String())
 	}
 	jaz = jaz.restart(nil)
+	if _, found, err := jaz.store.LoadTurnReceipt(bot.ID, "unconfirmed"); err != nil || found {
+		t.Fatalf("unreceived input has a durable receipt: %v (%v)", found, err)
+	}
 	jaz.idle(bot.ID)
 	messages, err := jaz.store.LoadMessageRecords(bot.ID)
 	if err != nil || len(messages) != 1 || len(jaz.session(bot.ID).QueuedMessages) != 0 || jaz.promptsContaining("an unacknowledged follow-up") != 0 {

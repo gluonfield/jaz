@@ -31,6 +31,10 @@ func queueTurn(session storage.Session, message storage.QueuedMessage, status st
 }
 
 func (s *Server) writeCanonicalQueue(w http.ResponseWriter, session storage.Session, status int) {
+	if session.SourceType == storage.SourceBot {
+		writeJSON(w, status, protocol.QueueState(nil, nil, false, false))
+		return
+	}
 	canSteer := s.ACP != nil && s.ACP.CanSteer(session.ID)
 	toItem := func(message storage.QueuedMessage, status string) protocol.QueuedTurn {
 		return protocol.QueuedTurn{Turn: queueTurn(session, message, status), Message: protocol.QueuedPrompt{
@@ -49,6 +53,9 @@ func (s *Server) writeCanonicalQueue(w http.ResponseWriter, session storage.Sess
 }
 
 func (s *Server) mutateCanonicalQueue(w http.ResponseWriter, r *http.Request, session storage.Session) {
+	if rejectBotQueue(w, session) {
+		return
+	}
 	var req protocol.QueueMutation
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, err)
@@ -135,10 +142,10 @@ func (s *Server) submitCanonicalTurn(w http.ResponseWriter, r *http.Request, ses
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	s.admitCanonicalPrompt(w, session, req)
+	s.admitCanonicalPrompt(w, r, session, req)
 }
 
-func (s *Server) admitCanonicalPrompt(w http.ResponseWriter, session storage.Session, req protocol.SubmitTurn) {
+func (s *Server) admitCanonicalPrompt(w http.ResponseWriter, r *http.Request, session storage.Session, req protocol.SubmitTurn) {
 	if req.ExecutorTarget != "" || req.MachineID != "" || req.ModelProfileID != "" || req.DeviceCwd != "" || req.DeviceGrantID != "" || req.ExecutionMode != "" {
 		writeError(w, http.StatusBadRequest, fmt.Errorf("Cloud turn options require a Cloud thread"))
 		return
@@ -154,6 +161,10 @@ func (s *Server) admitCanonicalPrompt(w http.ResponseWriter, session storage.Ses
 		return
 	}
 	message.ClientRequestID = strings.TrimSpace(req.ClientRequestID)
+	if session.SourceType == storage.SourceBot {
+		s.submitBotTurn(w, r, session, store, message, req.ThreadPrompt)
+		return
+	}
 	accepted, err := s.admitCanonicalTurn(store, session.ID, message, req.ThreadPrompt, req.Images)
 	if errors.Is(err, storage.ErrTurnRequestConflict) || errors.Is(err, storage.ErrQueueChanged) {
 		writeError(w, http.StatusConflict, err)
@@ -191,6 +202,7 @@ type acceptedTurn struct {
 	session  storage.Session
 	message  storage.QueuedMessage
 	replayed bool
+	receipt  *storage.TurnReceipt
 }
 
 func fingerprintJSON(payload any) (string, error) {
@@ -210,6 +222,29 @@ func (s *Server) admitCanonicalTurn(store storage.ThreadTurnQueue, id string, me
 	if err != nil {
 		return acceptedTurn{}, err
 	}
+	prepared, err := s.prepareCanonicalTurn(store, session, message, payload)
+	if err != nil || prepared.replayed {
+		return prepared, err
+	}
+	message = prepared.message
+	if message.CloudLocal != nil && cloudLocalQueueFull(session.QueuedMessages, message.CloudLocal) {
+		return acceptedTurn{}, errCloudLocalQueueFull
+	}
+	staged, err := s.stageCanonicalImages(id, &message, images)
+	if err == nil {
+		var updated storage.Session
+		updated, err = s.saveQueueMutation(session, queueRequest{Op: "append", Message: message}, prepared.receipt)
+		if err == nil {
+			return acceptedTurn{session: updated, message: message}, nil
+		}
+	}
+	removeStagedAttachments(staged)
+	return acceptedTurn{}, err
+}
+
+func (s *Server) prepareCanonicalTurn(store storage.ThreadTurnQueue, session storage.Session, message storage.QueuedMessage, payload any) (acceptedTurn, error) {
+	id := session.ID
+	var err error
 	message.SentAt = time.Now().UTC().Truncate(time.Millisecond)
 	message.ID = "turn-" + s.Store.NewSessionID()
 	voiceKey := storage.VoiceDelegationKey(message.Contexts)
@@ -264,19 +299,7 @@ func (s *Server) admitCanonicalTurn(store storage.ThreadTurnQueue, id string, me
 			TurnID: message.ID, RequestID: receiptKey, Fingerprint: fingerprint, CreatedAt: message.SentAt,
 		}
 	}
-	if message.CloudLocal != nil && cloudLocalQueueFull(session.QueuedMessages, message.CloudLocal) {
-		return acceptedTurn{}, errCloudLocalQueueFull
-	}
-	staged, err := s.stageCanonicalImages(id, &message, images)
-	if err == nil {
-		var updated storage.Session
-		updated, err = s.saveQueueMutation(session, queueRequest{Op: "append", Message: message}, receipt)
-		if err == nil {
-			return acceptedTurn{session: updated, message: message}, nil
-		}
-	}
-	removeStagedAttachments(staged)
-	return acceptedTurn{}, err
+	return acceptedTurn{session: session, message: message, receipt: receipt}, nil
 }
 
 func (s *Server) publishQueueUpdated(id string) {

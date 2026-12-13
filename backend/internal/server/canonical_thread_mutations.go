@@ -130,6 +130,9 @@ func (s *Server) steerCanonicalThread(w http.ResponseWriter, r *http.Request, se
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
+	if req.Mode == "queue" && rejectBotQueue(w, session) {
+		return
+	}
 	explicitReqID := req.ClientRequestID
 	voiceKey := storage.VoiceDelegationKey(req.Contexts)
 	reqID := cmp.Or(explicitReqID, voiceKey)
@@ -141,18 +144,14 @@ func (s *Server) steerCanonicalThread(w http.ResponseWriter, r *http.Request, se
 			return
 		}
 		req.ClientRequestID = reqID
-		s.admitCanonicalPrompt(w, session, req.SubmitTurn)
+		s.admitCanonicalPrompt(w, r, session, req.SubmitTurn)
 		return
 	}
 	if s.ACP == nil {
 		writeError(w, http.StatusConflict, acp.ErrSteeringUnsupported)
 		return
 	}
-	unlock := s.lockSession(promptAdmissionKey(session.ID))
-	defer func() {
-		unlock()
-		s.drainQueueSoon(session.ID)
-	}()
+	defer s.lockPromptAdmission(session.ID)()
 	current, err := s.Store.LoadSession(session.ID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err)
@@ -191,6 +190,9 @@ func (s *Server) voiceAgentInput(w http.ResponseWriter, r *http.Request, session
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
+	if req.Mode == "queue" && rejectBotQueue(w, session) {
+		return
+	}
 	voiceKey := storage.VoiceDelegationKey(req.Contexts)
 	reqID := cmp.Or(req.ClientRequestID, voiceKey)
 	if replayed, err := s.replayLocalVoiceReceipt(w, session, req.Mode == "queue", req.ClientRequestID, reqID, voiceKey, req.Contexts); err != nil {
@@ -201,7 +203,7 @@ func (s *Server) voiceAgentInput(w http.ResponseWriter, r *http.Request, session
 	}
 	if req.Mode == "queue" {
 		req.ClientRequestID = reqID
-		s.admitCanonicalPrompt(w, session, req.SubmitTurn)
+		s.admitCanonicalPrompt(w, r, session, req.SubmitTurn)
 		return
 	}
 	if err := agentsessions.DispatchInput(r.Context(), s.ACP, session.ID, req); err != nil {

@@ -28,6 +28,9 @@ type queueRequest struct {
 }
 
 func (s *Server) handleQueueAction(w http.ResponseWriter, r *http.Request, session storage.Session) {
+	if rejectBotQueue(w, session) {
+		return
+	}
 	var req queueRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, err)
@@ -475,6 +478,14 @@ func (s *Server) claimNextTurn(sessionID string) (storage.Session, *storage.Queu
 			s.TitleThread(session, prompt.Text)
 		}
 		return session, &prompt, true, nil
+	}
+}
+
+func (s *Server) lockPromptAdmission(id string) func() {
+	unlock := s.lockSession(promptAdmissionKey(id))
+	return func() {
+		unlock()
+		s.drainQueueSoon(id)
 	}
 }
 
