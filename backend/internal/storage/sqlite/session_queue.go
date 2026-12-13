@@ -73,7 +73,7 @@ func insertTurnReceipt(ctx context.Context, q *threaddb.Queries, id string, rece
 	for _, key := range storage.TurnRequestKeys(receipt.RequestID, receipt.VoiceKey) {
 		err := q.InsertThreadTurnReceipt(ctx, threaddb.InsertThreadTurnReceiptParams{
 			ThreadID: id, RequestKey: key, Fingerprint: receipt.Fingerprint,
-			TurnID: receipt.TurnID, CreatedAtMs: timeToMs(receipt.CreatedAt),
+			TurnID: receipt.TurnID, CreatedAtMs: timeToMs(receipt.CreatedAt), CloudSteer: receipt.CloudSteer,
 		})
 		if err != nil {
 			return err
@@ -90,6 +90,7 @@ func (s *Store) LoadTurnReceipt(threadID, requestID string) (storage.TurnReceipt
 		return storage.TurnReceipt{}, false, nil
 	}
 	return storage.TurnReceipt{
-		TurnID: row.TurnID, Fingerprint: row.Fingerprint, RequestID: requestID, CreatedAt: msToTime(row.CreatedAtMs),
+		TurnID: row.TurnID, Fingerprint: row.Fingerprint, RequestID: requestID,
+		CreatedAt: msToTime(row.CreatedAtMs), CloudSteer: row.CloudSteer,
 	}, err == nil, err
 }

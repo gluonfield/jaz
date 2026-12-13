@@ -55,6 +55,7 @@ func PrepareSubmission(store SubmissionStore, id string, message storage.QueuedM
 			return Submission{Session: session, Message: queued, Replayed: true}, nil
 		}
 		if found {
+			turn.Receipt = &prior
 			turn.Message.ID = prior.TurnID
 			turn.Message.ClientRequestID = prior.RequestID
 			turn.Message.SentAt = prior.CreatedAt

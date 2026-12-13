@@ -7,12 +7,12 @@ INSERT INTO thread_creation_keys(workspace_id, actor_id, request_key, fingerprin
 VALUES (?, ?, ?, ?, ?, ?);
 
 -- name: GetThreadTurnReceipt :one
-SELECT fingerprint, turn_id, created_at_ms FROM thread_turn_receipts
+SELECT fingerprint, turn_id, created_at_ms, cloud_steer FROM thread_turn_receipts
 WHERE thread_id = ? AND request_key = ?;
 
 -- name: InsertThreadTurnReceipt :exec
-INSERT INTO thread_turn_receipts(thread_id, request_key, fingerprint, turn_id, created_at_ms)
-VALUES (?, ?, ?, ?, ?);
+INSERT INTO thread_turn_receipts(thread_id, request_key, fingerprint, turn_id, created_at_ms, cloud_steer)
+VALUES (?, ?, ?, ?, ?, ?);
 
 -- name: PatchThread :execrows
 UPDATE threads SET

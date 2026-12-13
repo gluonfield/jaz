@@ -2,6 +2,7 @@ package acp_test
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -15,6 +16,7 @@ import (
 	sessionsapi "github.com/gluonfield/jaz/backend/internal/httpapi/sessions"
 	"github.com/gluonfield/jaz/backend/internal/server"
 	"github.com/gluonfield/jaz/backend/internal/sessionview"
+	"github.com/gluonfield/jaz/backend/internal/storage"
 	"github.com/gluonfield/jaz/backend/internal/transcript"
 	"github.com/gluonfield/jaz/protocol"
 )
@@ -136,7 +138,7 @@ func TestBotChatHasNoPublicQueue(t *testing.T) {
 	}
 	request("POST", path+"/queue", `{"op":"reorder","ids":[]}`, http.StatusConflict)
 	request("POST", "/v1/sessions/"+bot.ID+"/queue", `{"op":"append","message":{"text":"later"}}`, http.StatusConflict)
-	for _, suffix := range []string{"/steer", "/agent/input"} {
+	for _, suffix := range []string{"/turns", "/steer", "/agent/input"} {
 		request("POST", path+suffix, `{"mode":"queue","text":"later"}`, http.StatusConflict)
 	}
 }
@@ -150,6 +152,13 @@ func TestBotInputReceiptAcrossRoutes(t *testing.T) {
 	request("POST", path+"/agent/input", `{"text":"read the list","client_request_id":"spoken"}`, http.StatusOK)
 	jaz.idle(bot.ID)
 	request("POST", path+"/turns", `{"text":"different","client_request_id":"spoken"}`, http.StatusConflict)
+	_, err := jaz.manager.Steer(jaz.ctx, acp.SteerRequest{
+		Session: bot.ID, Message: "different", ClientRequestID: "spoken",
+		Receipt: &storage.TurnReceipt{RequestID: "spoken", TurnID: "new-turn"},
+	})
+	if !errors.Is(err, storage.ErrTurnRequestConflict) {
+		t.Fatalf("steer claimed another input's receipt: %v", err)
+	}
 	if len(jaz.prompts()) != 1 {
 		t.Fatal("a conflicting input reached the agent")
 	}
