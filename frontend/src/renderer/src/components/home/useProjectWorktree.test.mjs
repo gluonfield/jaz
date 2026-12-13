@@ -32,10 +32,10 @@ async function render(projectId, startFolder) {
 
 test('a git folder exposes the composer override even when the project defaults to editing in place', async () => {
   const inPlace = await render(project, { ...folder, default_worktree: false })
-  expect(inPlace).toContain('type="checkbox"')
+  expect(inPlace).toContain('role="switch"')
   expect(inPlace).toContain('Worktree')
-  expect(inPlace).not.toContain('checked=""')
-  expect(await render(project, { ...folder, default_worktree: true })).toContain('checked=""')
+  expect(inPlace).toContain('aria-checked="false"')
+  expect(await render(project, { ...folder, default_worktree: true })).toContain('aria-checked="true"')
 })
 
 test('a non-git folder and a thread without a folder have no worktree override', async () => {

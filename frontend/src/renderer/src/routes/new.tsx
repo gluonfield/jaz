@@ -16,6 +16,7 @@ import { fileAttachment } from '@/components/session/composerAttachmentTypes'
 import { useComposerDraft } from '@/components/session/useComposerDraft'
 import { AgentModelControls, useNewThreadControls, useNewThreadVoice } from '@/components/session/useNewThreadControls'
 import { FastModeOption } from '@/components/session/NativeModelOptions'
+import { SwitchRow } from '@/components/ui/Switch'
 import { useToast } from '@/components/ui/toast'
 import { missingEnvironmentSecrets, type EnvironmentUserSecret } from '@/lib/api/cloudEnvironments'
 import { useCloudMachinesQuery } from '@/lib/hooks/useCloudCatalogQueries'
@@ -310,10 +311,13 @@ function NewSessionPage() {
           {worktreeControl}
           <span className="flex-1" />
           {sharedDevice ? (
-            <label className="flex items-center gap-1.5 px-2 text-[12px] text-ink-2">
-              <input type="checkbox" checked={personalSources} disabled={creating} onChange={(event) => setSharingDevice(event.target.checked ? { account, space: spaceId } : undefined)} />
-              Enable personal sources
-            </label>
+            <SwitchRow
+              inline
+              label="Enable personal sources"
+              checked={personalSources}
+              disabled={creating}
+              onChange={(checked) => setSharingDevice(checked ? { account, space: spaceId } : undefined)}
+            />
           ) : null}
           {!cloud.active && <ThreadModeSwitch canvas={canvas} onChange={setCanvas} disabled={creating} />}
         </>
