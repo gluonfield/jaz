@@ -17,6 +17,21 @@ import (
 	_ "modernc.org/sqlite"
 )
 
+func downgradeSchema(t *testing.T, store *Store, version int64) {
+	t.Helper()
+	migrations, err := fs.Sub(sqliteMigrations, "migrations")
+	if err != nil {
+		t.Fatal(err)
+	}
+	provider, err := goose.NewProvider(goose.DialectSQLite3, store.db, migrations, goose.WithDisableGlobalRegistry(true))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := provider.DownTo(t.Context(), version); err != nil {
+		t.Fatalf("downgrade to schema %d: %v", version, err)
+	}
+}
+
 func TestWorkspaceMigrationPreservesExistingBotAndConversation(t *testing.T) {
 	root := t.TempDir()
 	store, err := New(root)
@@ -35,17 +50,7 @@ func TestWorkspaceMigrationPreservesExistingBotAndConversation(t *testing.T) {
 	if err := store.AppendMessageRecords(bot.ID, storage.Message{Role: "user", Content: "Keep this conversation", FromUser: true}); err != nil {
 		t.Fatal(err)
 	}
-	migrations, err := fs.Sub(sqliteMigrations, "migrations")
-	if err != nil {
-		t.Fatal(err)
-	}
-	provider, err := goose.NewProvider(goose.DialectSQLite3, store.db, migrations, goose.WithDisableGlobalRegistry(true))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := provider.DownTo(t.Context(), 85); err != nil {
-		t.Fatal(err)
-	}
+	downgradeSchema(t, store, 85)
 	if err := store.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -108,17 +113,7 @@ func TestBotTaskQuestionMigrationReleasesOnlyAnsweredQuestions(t *testing.T) {
 		}
 		tasks[slug] = task
 	}
-	migrations, err := fs.Sub(sqliteMigrations, "migrations")
-	if err != nil {
-		t.Fatal(err)
-	}
-	provider, err := goose.NewProvider(goose.DialectSQLite3, store.db, migrations, goose.WithDisableGlobalRegistry(true))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := provider.DownTo(t.Context(), 76); err != nil {
-		t.Fatal(err)
-	}
+	downgradeSchema(t, store, 76)
 	answered := tasks["answered"]
 	if _, err := store.db.Exec("DELETE FROM messages WHERE thread_id = ?", answered.BotID); err != nil {
 		t.Fatal(err)
@@ -161,17 +156,7 @@ func TestBotTaskMigrationPreservesWorkAndReconcilesUnverifiedLegacyWaits(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	migrations, err := fs.Sub(sqliteMigrations, "migrations")
-	if err != nil {
-		t.Fatal(err)
-	}
-	provider, err := goose.NewProvider(goose.DialectSQLite3, store.db, migrations, goose.WithDisableGlobalRegistry(true))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := provider.DownTo(t.Context(), 75); err != nil {
-		t.Fatal(err)
-	}
+	downgradeSchema(t, store, 75)
 	for _, row := range []struct {
 		id      int64
 		status  string
@@ -723,17 +708,7 @@ func TestWorkspaceEntitiesMigrationUpDown(t *testing.T) {
 		}
 	}
 
-	migrations, err := fs.Sub(sqliteMigrations, "migrations")
-	if err != nil {
-		t.Fatal(err)
-	}
-	provider, err := goose.NewProvider(goose.DialectSQLite3, store.db, migrations, goose.WithDisableGlobalRegistry(true))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := provider.DownTo(ctx, 95); err != nil {
-		t.Fatalf("downgrade 0096 failed: %v", err)
-	}
+	downgradeSchema(t, store, 95)
 
 	// Verify downgraded tables dropped workspace_id and kept local plugin rows.
 	for _, table := range []string{"bots", "boards", "widgets", "loops", "mcp_servers", "plugin_sources", "plugin_state"} {
@@ -828,17 +803,7 @@ func TestBoardsAsAppsMigrationKeepsBoardsTilesAndLoopApps(t *testing.T) {
 		}
 	}
 
-	migrations, err := fs.Sub(sqliteMigrations, "migrations")
-	if err != nil {
-		t.Fatal(err)
-	}
-	provider, err := goose.NewProvider(goose.DialectSQLite3, store.db, migrations, goose.WithDisableGlobalRegistry(true))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := provider.DownTo(ctx, 100); err != nil {
-		t.Fatalf("downgrade 0101 failed: %v", err)
-	}
+	downgradeSchema(t, store, 100)
 	const pinned = "pinnedpinnedpinnedpinned00"
 	const revenue = "revenuerevenuerevenue00000"
 	for _, stmt := range []string{

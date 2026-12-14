@@ -1,12 +1,10 @@
 package sqlite
 
 import (
-	"io/fs"
 	"testing"
 	"time"
 
 	"github.com/gluonfield/jaz/backend/internal/storage"
-	"github.com/pressly/goose/v3"
 )
 
 func TestCloudSteerMigrationPreservesWaitingReceipts(t *testing.T) {
@@ -23,17 +21,7 @@ func TestCloudSteerMigrationPreservesWaitingReceipts(t *testing.T) {
 	if err := store.SaveSessionQueue(session.ID, storage.QueueUpdate{Receipt: &receipt}); err != nil {
 		t.Fatal(err)
 	}
-	migrations, err := fs.Sub(sqliteMigrations, "migrations")
-	if err != nil {
-		t.Fatal(err)
-	}
-	migrator, err := goose.NewProvider(goose.DialectSQLite3, store.db, migrations, goose.WithDisableGlobalRegistry(true))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := migrator.DownTo(t.Context(), 120); err != nil {
-		t.Fatal(err)
-	}
+	downgradeSchema(t, store, 120)
 	if err := store.migrate(); err != nil {
 		t.Fatal(err)
 	}

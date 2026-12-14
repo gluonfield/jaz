@@ -1,11 +1,10 @@
 package sqlite
 
 import (
-	"io/fs"
+	"encoding/json"
 	"testing"
 
 	"github.com/gluonfield/jaz/backend/internal/storage"
-	"github.com/pressly/goose/v3"
 )
 
 func TestMarketplaceMovePreservesInstalledPlugins(t *testing.T) {
@@ -15,30 +14,21 @@ func TestMarketplaceMovePreservesInstalledPlugins(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer store.Close()
-	migrations, err := fs.Sub(sqliteMigrations, "migrations")
-	if err != nil {
-		t.Fatal(err)
-	}
-	provider, err := goose.NewProvider(goose.DialectSQLite3, store.db, migrations, goose.WithDisableGlobalRegistry(true))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := provider.DownTo(ctx, 123); err != nil {
-		t.Fatal(err)
-	}
+	downgradeSchema(t, store, 123)
 
 	const old = "cambridgeadvancedsystems/jaz-plugins-official"
 	const current = "gluonfield/jaz-plugins-official"
-	source := storage.PluginSourceRecord{
-		ID: old, Repository: old, URL: "https://github.com/" + old + ".git", AutoUpdate: true,
-		CatalogJSON: []byte(`[{"id":"tasks","source_repo":"` + old + `"}]`),
-	}
-	if err := store.SavePluginSource(ctx, source); err != nil {
-		t.Fatal(err)
-	}
-	source.WorkspaceID = "both"
-	if err := store.SavePluginSource(ctx, source); err != nil {
-		t.Fatal(err)
+	const catalog = `[
+		{"id":"tasks","source_repo":"` + old + `","repository":"` + old + `","description":"` + old + `"},
+		{"id":"external","source_repo":"` + old + `","repository":"publisher/other","upstream_repo":"https://github.com/` + old + `"}
+	]`
+	for _, workspace := range []string{storage.LocalWorkspaceID, "both"} {
+		if err := store.SavePluginSource(ctx, storage.PluginSourceRecord{
+			WorkspaceID: workspace, ID: old, Repository: old, URL: "https://github.com/" + old + ".git",
+			AutoUpdate: true, CatalogJSON: []byte(catalog), CatalogImportKey: "previous",
+		}); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if err := store.SavePluginSource(ctx, storage.PluginSourceRecord{WorkspaceID: "both", ID: current, CommitSHA: "newer"}); err != nil {
 		t.Fatal(err)
@@ -58,8 +48,14 @@ func TestMarketplaceMovePreservesInstalledPlugins(t *testing.T) {
 	}
 	got := sources[0]
 	if got.ID != current || got.Repository != current || got.URL != "https://github.com/"+current+".git" ||
-		!got.AutoUpdate || string(got.CatalogJSON) != `[{"id":"tasks","source_repo":"`+current+`"}]` {
+		!got.AutoUpdate || got.CatalogImportKey != "" {
 		t.Fatalf("upgraded marketplace = %+v", got)
+	}
+	var entries []map[string]string
+	if err := json.Unmarshal(got.CatalogJSON, &entries); err != nil || len(entries) != 2 ||
+		entries[0]["source_repo"] != current || entries[0]["repository"] != current || entries[0]["description"] != old ||
+		entries[1]["repository"] != "publisher/other" || entries[1]["upstream_repo"] != "https://github.com/"+current {
+		t.Fatalf("upgraded catalog = %s, err = %v", got.CatalogJSON, err)
 	}
 	both, err := store.ListPluginSources(ctx, "both")
 	if err != nil || len(both) != 1 || both[0].CommitSHA != "newer" {

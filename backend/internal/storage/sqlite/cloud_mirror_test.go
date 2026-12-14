@@ -3,14 +3,12 @@ package sqlite
 import (
 	"context"
 	"encoding/json"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/gluonfield/jaz/backend/internal/storage"
-	"github.com/pressly/goose/v3"
 )
 
 func TestCloudMirrorMultiWorkspaceIsolationAndUsage(t *testing.T) {
@@ -272,17 +270,7 @@ func TestWorkspacesMigrationUpgradesLegacySingleCloudAccount(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	migrations, err := fs.Sub(sqliteMigrations, "migrations")
-	if err != nil {
-		t.Fatal(err)
-	}
-	provider, err := goose.NewProvider(goose.DialectSQLite3, store.db, migrations, goose.WithDisableGlobalRegistry(true))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := provider.DownTo(ctx, 94); err != nil {
-		t.Fatal(err)
-	}
+	downgradeSchema(t, store, 94)
 
 	nowMs := time.Now().UTC().UnixMilli()
 	for _, stmt := range []struct {
