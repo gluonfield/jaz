@@ -2,6 +2,7 @@ package protocol
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"time"
 )
@@ -36,6 +37,14 @@ func (p *ThreadPrompt) NormalizeContent() {
 		image.MediaType = strings.TrimSpace(image.MediaType)
 		image.Detail = strings.TrimSpace(image.Detail)
 	}
+}
+
+// HasContent reports whether a normalized prompt can start a turn on its own.
+func (p ThreadPrompt) HasContent() bool {
+	return p.Text != "" || len(p.AttachmentIDs) > 0 || HasMessageContextContent(p.Contexts) ||
+		slices.ContainsFunc(p.Images, func(image TurnImage) bool {
+			return image.URL != "" || image.Base64 != ""
+		})
 }
 
 func NormalizeAttachmentIDs(ids []string) []string {
@@ -93,7 +102,7 @@ func (in *SteerTurn) Normalize() error {
 		return errors.New("submit images, attachments and goals through the turns endpoint")
 	}
 	in.NormalizeContent()
-	if in.Text == "" && !HasMessageContextContent(in.Contexts) {
+	if !in.HasContent() {
 		return errors.New("message is required")
 	}
 	return nil

@@ -18,16 +18,20 @@ func TestTaskDelivery(t *testing.T) {
 			t.Fatal(err)
 		}
 		change, err := botcommitment.ParseInput(call.Tool, raw)
-		if err == nil {
-			var action botcommitment.Action
+		var action botcommitment.Action
+		if err == nil && call.Tool == "bot_task_update" {
 			action, err = state.Plan(change)
-			if action == botcommitment.Complete && change.ID == 7 && change.Message == Delivery {
-				state.Status = change.Status
+		}
+		if call.Error != "" {
+			if err == nil || !strings.Contains(err.Error(), call.Error) {
+				t.Fatalf("%s %s returned %v, want %q", call.Tool, raw, err, call.Error)
 			}
+			continue
 		}
-		if (err == nil) != (call.Error == "") || err != nil && !strings.Contains(err.Error(), call.Error) {
-			t.Fatalf("%s %s returned %v, want %q", call.Tool, raw, err, call.Error)
+		if err != nil || action != botcommitment.Complete || change.ID != 7 || change.Message != Delivery {
+			t.Fatalf("expected completion with delivery, got %+v (action %v): %v", change, action, err)
 		}
+		state.Status = change.Status
 	}
 }
 
@@ -45,6 +49,9 @@ func TestSteeringRetry(t *testing.T) {
 		return input
 	}
 	steer := read(Steer)
+	if !steer.HasContent() || read(EmptyReply).HasContent() {
+		t.Fatal("a steer needs user input beyond the reply reference")
+	}
 	if !reflect.DeepEqual(steer, read(Retry)) || reflect.DeepEqual(steer.ThreadPrompt, read(Conflict).ThreadPrompt) {
 		t.Fatal("only equivalent selections may replay the steer")
 	}

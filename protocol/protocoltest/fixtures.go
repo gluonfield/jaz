@@ -26,6 +26,8 @@ func TaskDelivery(id int64) []TaskCall {
 		{"bot_task_create", map[string]any{"request": "Unwanted", "status": "pending"}, `does not accept "status"`},
 		{update, map[string]any{"status": "completed"}, "requires id"},
 		{update, map[string]any{"id": "1"}, "id must be an integer"},
+		{update, map[string]any{"id": nil}, "id must be an integer"},
+		{update, map[string]any{"id": id, "ID": id, "unknown": ""}, `does not accept "ID"`},
 		{update, map[string]any{"id": id, "status": "done"}, "status must be one of"},
 		{update, map[string]any{"id": id, "next": nil}, "next must be a string"},
 		{update, map[string]any{"id": id, "depends_on": []any{nil}}, "depends_on[0] must be an integer"},
@@ -36,11 +38,12 @@ func TaskDelivery(id int64) []TaskCall {
 }
 
 const (
-	Queue     = `{"mode":"queue","client_request_id":"later","text":"wait for completion"}`
-	SteerText = "Change direction"
-	Steer     = `{"mode":"steer","client_request_id":"change","text":"  ` + SteerText + `  ","contexts":[{"type":"selection","text":" label ","comment":" check "},{"type":"selection","text":" "}]}`
-	Retry     = `{"client_request_id":"change","text":"` + SteerText + `","contexts":[{"type":"selection","text":"label","comment":"check"}]}`
-	Conflict  = `{"client_request_id":"change","text":"` + SteerText + `","contexts":[{"type":"selection","text":"label","comment":"replace"}]}`
+	EmptyReply = `{"text":" ","contexts":[{"type":"reply","role":"assistant","text":"previous answer"}],"attachment_ids":[" "]}`
+	Queue      = `{"mode":"queue","client_request_id":"later","text":"wait for completion"}`
+	SteerText  = "Change direction"
+	Steer      = `{"mode":"steer","client_request_id":"change","text":"  ` + SteerText + `  ","contexts":[{"type":"selection","text":" label ","comment":" check "},{"type":"selection","text":" "}]}`
+	Retry      = `{"client_request_id":"change","text":"` + SteerText + `","contexts":[{"type":"selection","text":"label","comment":"check"}]}`
+	Conflict   = `{"client_request_id":"change","text":"` + SteerText + `","contexts":[{"type":"selection","text":"label","comment":"replace"}]}`
 )
 
 var SteerContext = prompt.MessageContextText([]protocol.MessageContext{

@@ -1,8 +1,10 @@
 package botcommitment
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -42,45 +44,47 @@ func validate(tool string, raw json.RawMessage) error {
 	if !ok {
 		return fmt.Errorf("unknown task tool %q", tool)
 	}
-	fields := make(map[string]json.RawMessage)
-	if len(raw) > 0 && (json.Unmarshal(raw, &fields) != nil || fields == nil) {
+	var fields map[string]any
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.UseNumber()
+	if decoder.Decode(&fields) != nil || fields == nil {
 		return fmt.Errorf("%s arguments must be an object", tool)
 	}
 	for _, name := range schema.Required {
-		if fields[name] == nil {
+		if _, ok := fields[name]; !ok {
 			return fmt.Errorf("%s requires %s", tool, name)
 		}
 	}
-	for name, value := range fields {
+	for _, name := range slices.Sorted(maps.Keys(fields)) {
 		rule, ok := schema.Properties[name]
 		if !ok {
 			return fmt.Errorf("%s does not accept %q. Omit this field", tool, name)
 		}
-		if err := rule.check(name, value); err != nil {
+		if err := rule.check(name, fields[name]); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (p property) check(name string, value json.RawMessage) error {
+func (p property) check(name string, value any) error {
 	switch p.Type {
 	case "string":
-		var s *string
-		if json.Unmarshal(value, &s) != nil || s == nil {
+		text, ok := value.(string)
+		if !ok {
 			return fmt.Errorf("%s must be a string", name)
 		}
-		if len(p.Enum) > 0 && !slices.Contains(p.Enum, *s) {
+		if len(p.Enum) > 0 && !slices.Contains(p.Enum, text) {
 			return fmt.Errorf("%s must be one of %s", name, strings.Join(p.Enum, ", "))
 		}
 	case "integer":
-		var n *int64
-		if json.Unmarshal(value, &n) != nil || n == nil {
+		number, _ := value.(json.Number)
+		if _, err := number.Int64(); err != nil {
 			return fmt.Errorf("%s must be an integer", name)
 		}
 	case "array":
-		var items []json.RawMessage
-		if json.Unmarshal(value, &items) != nil || items == nil {
+		items, ok := value.([]any)
+		if !ok {
 			return fmt.Errorf("%s must be an array", name)
 		}
 		for i, item := range items {

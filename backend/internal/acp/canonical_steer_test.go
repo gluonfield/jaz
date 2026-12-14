@@ -20,6 +20,7 @@ func TestCanonicalSendSteersAheadOfExplicitQueue(t *testing.T) {
 	jaz, id := nativeSteeringFixture(t, "")
 	request := jaz.chatHTTP()
 	path := "/v1/threads/" + id
+	request("POST", path+"/turns", protocoltest.EmptyReply, http.StatusBadRequest)
 	var waiting protocol.TurnSubmission
 	raw := request("POST", path+"/turns", protocoltest.Queue, http.StatusAccepted)
 	if err := json.Unmarshal(raw, &waiting); err != nil || !waiting.Queued || waiting.Turn.ClientRequestID != "later" {
@@ -40,8 +41,13 @@ func TestCanonicalSendSteersAheadOfExplicitQueue(t *testing.T) {
 	request("POST", path+"/turns", protocoltest.Conflict, http.StatusConflict)
 	var methods []string
 	for _, req := range readFakeACPRequests(t, filepath.Join(jaz.root, "requests.jsonl")) {
-		if req.Method == "_session/steering" && acpRequestText(t, req) != protocoltest.SteerText+protocoltest.SteerContext {
-			t.Fatalf("wrong native steer: %s", req.Params)
+		if req.Method == "_session/steering" {
+			type block struct{ Type, Text string }
+			var params struct{ Prompt []block }
+			want := []block{{"text", protocoltest.SteerText}, {"text", protocoltest.SteerContext}}
+			if err := json.Unmarshal(req.Params, &params); err != nil || !slices.Equal(params.Prompt, want) {
+				t.Fatalf("wrong native steer: %s (%v)", req.Params, err)
+			}
 		}
 		switch req.Method {
 		case "session/prompt", "_session/steering", "session/cancel":

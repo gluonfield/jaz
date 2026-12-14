@@ -203,7 +203,7 @@ func normalizeCanonicalPrompt(p *sessionsapi.ThreadPrompt) (storage.QueuedMessag
 			return storage.QueuedMessage{}, fmt.Errorf("inline images require base64-encoded image data")
 		}
 	}
-	if p.Text == "" && len(p.Contexts) == 0 && len(p.AttachmentIDs) == 0 && len(p.Images) == 0 {
+	if !p.HasContent() {
 		return storage.QueuedMessage{}, fmt.Errorf("message is required")
 	}
 	return storage.QueuedMessage{
