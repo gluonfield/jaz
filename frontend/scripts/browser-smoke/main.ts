@@ -502,7 +502,9 @@ body{font:16px system-ui;padding:60px;background:#faf9f6;color:#242424}form{disp
   })
   ipcMain.handle('smoke:drop-folder', async (_event, x: number, y: number) => {
     const folder = join(process.env.JAZ_BROWSER_SMOKE_DIR!, 'Folder fixture')
-    await mkdir(folder, { recursive: true })
+    await mkdir(join(folder, 'nested'), { recursive: true })
+    await writeFile(join(folder, 'nested', 'brief.txt'), 'summary')
+    await writeFile(join(folder, '.env'), 'private')
     const data = { items: [], files: [folder], dragOperationsMask: 1 }
     for (const type of ['dragEnter', 'dragOver', 'drop']) {
       await window.webContents.debugger.sendCommand('Input.dispatchDragEvent', { type, x, y, data })

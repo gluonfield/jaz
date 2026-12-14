@@ -1,13 +1,11 @@
 import { ArrowUp, AudioLines, ListChecks, LoaderCircle, Mic, Plus, Square, Target, X } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { type ClipboardEvent, type ComponentProps, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { FileDropOverlay, useFileDropTarget } from '@/components/ui/FileDrop'
+import { useFileDropTarget } from '@/components/ui/FileDrop'
 import { IconButton } from '@/components/ui/IconButton'
 import { SwitchRow } from '@/components/ui/Switch'
-import { useToast } from '@/components/ui/toast'
 import { composerPasteFiles } from '@/components/session/composerPasteFiles'
 import { subscribeComposerDraft } from '@/components/session/composerDraftChanges'
-import { apiBaseUrl, isLocalBackendUrl } from '@/lib/api/client'
 import type { AgentSessionCommand, Attachment } from '@/lib/api/types'
 import { contextInputs, hasMessageContextContent } from '@/lib/messageContext'
 import type { ComposerContext, SendMessageHandler } from '@/lib/sendMessage'
@@ -145,22 +143,12 @@ export function ComposerCard({
     disabled,
     onUploadAttachment,
   })
-  const toast = useToast()
-  const { dropTargetRef, dragging: draggingFiles, resolving } = useFileDropTarget<HTMLDivElement>({
+  const { dropTargetRef, dragging: draggingFiles, resolving, overlay } = useFileDropTarget<HTMLDivElement>({
     disabled,
     identity: draftStorageKey,
-    onDrop: (items) => {
-      attachmentDraft.addFiles(items.filter((item) => item.kind === 'file').map((item) => item.file))
-      const folders = items.filter((item) => item.kind === 'directory')
-      if (folders.length > 0 && (!isLocalBackendUrl(apiBaseUrl()) || !window.jaz)) {
-        toast('Folders attach only in the desktop app with a local backend', 'danger')
-        return
-      }
-      const paths = folders.map((folder) => folder.path).filter((path) => path !== undefined)
-      if (paths.length > 0) mention.insertPaths(paths)
-      if (paths.length < folders.length || items.some((item) => item.kind === 'unavailable')) {
-        toast('Couldn’t access a dropped item', 'danger')
-      }
+    onAttach: (files, paths) => {
+      attachmentDraft.addFiles(files)
+      if (paths.length) mention.insertPaths(paths)
     },
   })
   const sendBlocked = disabled || attachmentDraft.busy || resolving || (streaming && !sendWhileStreaming)
@@ -424,7 +412,7 @@ export function ComposerCard({
         }
       }}
     >
-      <FileDropOverlay visible={draggingFiles} />
+      {overlay}
       {!dictation.phase ? <MentionSuggestions mention={mention} placement="above" /> : null}
       {/* The whole card is a click target for the textarea. */}
       <ComposerFrame

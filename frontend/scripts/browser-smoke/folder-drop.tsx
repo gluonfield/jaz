@@ -1,12 +1,13 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createRoot } from 'react-dom/client'
+import { unzipSync } from 'three/addons/libs/fflate.module.js'
 import { Composer } from '@/components/session/Composer'
 import { ToastProvider } from '@/components/ui/toast'
 import { apiBaseUrl, setApiBaseUrl } from '@/lib/api/client'
 import { DEFAULT_API_BASE_URL } from '@/lib/clientRuntime'
 
 export async function exerciseFolderDrop(): Promise<void> {
-  const sent: string[] = []
+  const sent: { text: string; files: File[] }[] = []
   const originalFetch = window.fetch
   const originalBase = apiBaseUrl()
   window.fetch = async () => new Response(null, { status: 404 })
@@ -30,8 +31,8 @@ export async function exerciseFolderDrop(): Promise<void> {
     return window.smoke.dropFolder(Math.round(rect.x + rect.width / 2), Math.round(rect.y + rect.height / 2))
   }
   try {
-    root.render(<QueryClientProvider client={client}><ToastProvider><Composer streaming={false} onSend={(text) => {
-      sent.push(text)
+    root.render(<QueryClientProvider client={client}><ToastProvider><Composer streaming={false} onSend={(text, options) => {
+      sent.push({ text, files: options.files ?? [] })
     }} /></ToastProvider></QueryClientProvider>)
     await until(() => Boolean(element.querySelector('textarea')))
 
@@ -40,15 +41,24 @@ export async function exerciseFolderDrop(): Promise<void> {
     await until(() => textarea().value === '@Folder fixture ')
     element.querySelector<HTMLButtonElement>('button[aria-label="Send message"]')!.click()
     await until(() => sent.length === 1)
-    if (sent[0] !== `[@Folder fixture](<${folder}>)`) {
-      throw new Error('A dropped folder did not send its absolute path: ' + sent[0])
+    if (sent[0].files.length || sent[0].text !== `[@Folder fixture](<${folder}>)`) {
+      throw new Error('A dropped folder did not send its absolute path: ' + sent[0].text)
     }
 
     setApiBaseUrl('https://folder-drop.fixture')
     await drop()
-    await until(() => element.textContent!.includes('Folders attach only in the desktop app with a local backend'))
-    if (textarea().value || element.querySelector('button[aria-label^="Remove "]')) {
-      throw new Error('A remote backend accepted a client folder')
+    const dialog = () => document.querySelector('[role="dialog"]')
+    await until(() => Boolean(dialog()?.textContent?.includes('1 file · 7 B')))
+    const attach = [...dialog()!.querySelectorAll('button')].find((button) => button.textContent === 'Attach')
+    attach!.click()
+    await until(() => Boolean(element.querySelector('button[aria-label="Remove Folder fixture.zip"]')))
+    element.querySelector<HTMLButtonElement>('button[aria-label="Send message"]')!.click()
+    await until(() => sent.length === 2)
+    const snapshot = sent[1]
+    const files = unzipSync(new Uint8Array(await snapshot.files[0].arrayBuffer()))
+    if (snapshot.text || snapshot.files.length !== 1 || Object.keys(files).length !== 1 ||
+      new TextDecoder().decode(files['Folder fixture/nested/brief.txt']) !== 'summary') {
+      throw new Error('The remote chat did not receive a filtered folder snapshot')
     }
   } finally {
     setApiBaseUrl(originalBase)

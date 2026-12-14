@@ -1,8 +1,8 @@
-import { Paperclip } from 'lucide-react'
+import { Folder, Paperclip } from 'lucide-react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import {
   type HTMLAttributes,
-  type RefObject,
+  type ReactNode,
   createContext,
   forwardRef,
   useContext,
@@ -12,7 +12,13 @@ import {
   useRef,
   useState,
 } from 'react'
-import { dataTransferHasFiles } from './fileTransfer'
+import { apiBaseUrl, apiWorkspaceSignal, isCloudApiWorkspace, isLocalBackendUrl } from '@/lib/api/client'
+import { formatBytes } from '@/lib/format/bytes'
+import { Button } from '@/components/ui/Button'
+import { Modal } from '@/components/ui/Modal'
+import { useToast } from '@/components/ui/toast'
+import { folderSnapshot, readFileDrop, uploadEntries, type DroppedFiles, type UploadEntry } from '@/components/ui/droppedFiles'
+import { dataTransferHasFiles } from '@/components/ui/fileTransfer'
 
 // File dropping, in one place: the app-shell guard that keeps a stray drop from
 // navigating the window to its file:// URL, the scoped drop hook, and the
@@ -22,21 +28,6 @@ import { dataTransferHasFiles } from './fileTransfer'
 // so dragging a selection into an input stays native.
 
 const FileDropScopeContext = createContext<string | undefined>(undefined)
-
-type DroppedItem =
-  | { kind: 'file'; file: File }
-  | { kind: 'directory'; path?: string }
-  | { kind: 'unavailable' }
-
-async function inspectDropItem(item: DataTransferItem): Promise<DroppedItem | undefined> {
-  if (item.kind !== 'file') return
-  const directory = item.webkitGetAsEntry?.()?.isDirectory
-  const file = item.getAsFile()
-  const native = file && await window.jaz?.inspectDroppedFile(file)
-  if (native && native.kind !== 'file') return native
-  if (file && (native || !directory)) return { kind: 'file', file }
-  return directory ? { kind: 'directory' } : { kind: 'unavailable' }
-}
 
 export const FileDropScope = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivElement>>(function FileDropScope(
   { children, ...props },
@@ -72,25 +63,43 @@ export function installFileDropGuard() {
   )
 }
 
-export function useFileDropTarget<T extends HTMLElement>({
-  disabled = false,
-  identity,
-  onDrop,
-}: {
-  disabled?: boolean
-  identity?: string
-  onDrop: (items: DroppedItem[]) => void
-}): { dropTargetRef: RefObject<T | null>; dragging: boolean; resolving: boolean } {
+type DropTarget = { disabled?: boolean; identity?: string } & (
+  | { onAttach: (files: File[], paths: string[]) => void }
+  | { onUpload: (entries: UploadEntry[]) => void }
+)
+
+export function useFileDropTarget<T extends HTMLElement>(options: DropTarget) {
+  const { disabled, identity } = options
+  const chat = 'onAttach' in options
   const scope = useContext(FileDropScopeContext)
+  const toast = useToast()
   const dropTargetRef = useRef<T>(null)
-  const deliverDrop = useEffectEvent(onDrop)
+  const deliverDrop = useEffectEvent(({ files, paths, folders }: DroppedFiles) => {
+    if ('onAttach' in options) options.onAttach(files, paths)
+    else options.onUpload(uploadEntries(files, folders))
+  })
+  const [preview, setPreview] = useState<ReactNode>()
   const [dragging, setDragging] = useState(false)
   const [pendingDrops, setPendingDrops] = useState(0)
   useLayoutEffect(() => {
     const target = dropTargetRef.current
     if (!target) return
     if (disabled) return
-    let active = true
+    const controller = new AbortController()
+    let reviewing = false
+    const confirmFolders = (drop: DroppedFiles, signal: AbortSignal) => new Promise<boolean>((resolve) => {
+      if (reviewing) throw new Error('Finish reviewing the previous folder first.')
+      reviewing = true
+      const close = (ok: boolean) => {
+        signal.removeEventListener('abort', cancel)
+        setPreview(null)
+        reviewing = false
+        resolve(ok)
+      }
+      const cancel = () => close(false)
+      signal.addEventListener('abort', cancel)
+      setPreview(<FolderPreview drop={drop} chat={chat} onClose={close} />)
+    })
     // dragenter/dragleave fire per child; the counter nets out nested targets
     // so only leaving this scope (or dropping) clears its overlay.
     let depth = 0
@@ -146,13 +155,23 @@ export function useFileDropTarget<T extends HTMLElement>({
       }
       event.preventDefault()
       clear()
+      if (!event.dataTransfer) return
+      const signal = apiWorkspaceSignal(controller.signal)
+      const live = chat && !!window.jaz && isLocalBackendUrl(apiBaseUrl()) && !isCloudApiWorkspace()
       setPendingDrops((count) => count + 1)
       try {
-        const items = (await Promise.all(Array.from(event.dataTransfer?.items ?? [], inspectDropItem)))
-          .filter((item) => item !== undefined)
-        if (active && items.length > 0) deliverDrop(items)
+        const drop = await readFileDrop(event.dataTransfer, live, signal)
+        if (signal.aborted) return
+        if (drop.unavailable) toast('Couldn’t access a dropped item', 'danger')
+        if (drop.folders.length && !await confirmFolders(drop, signal)) return
+        if (chat) {
+          for (const folder of drop.folders) drop.files.push(await folderSnapshot(folder, signal))
+        }
+        if (!signal.aborted && (drop.files.length || drop.paths.length || drop.folders.length)) deliverDrop(drop)
+      } catch (error) {
+        if (!signal.aborted) toast(`Couldn’t prepare the drop: ${(error as Error).message}`, 'danger')
       } finally {
-        if (active) setPendingDrops((count) => count - 1)
+        if (!controller.signal.aborted) setPendingDrops((count) => count - 1)
       }
     }
     window.addEventListener('dragenter', onDragEnter)
@@ -160,7 +179,7 @@ export function useFileDropTarget<T extends HTMLElement>({
     window.addEventListener('dragleave', onDragLeave)
     window.addEventListener('drop', onTargetDrop)
     return () => {
-      active = false
+      controller.abort()
       clear()
       setPendingDrops(0)
       window.removeEventListener('dragenter', onDragEnter)
@@ -168,11 +187,42 @@ export function useFileDropTarget<T extends HTMLElement>({
       window.removeEventListener('dragleave', onDragLeave)
       window.removeEventListener('drop', onTargetDrop)
     }
-  }, [disabled, identity, scope])
-  return { dropTargetRef, dragging, resolving: pendingDrops > 0 }
+  }, [chat, disabled, identity, scope, toast])
+  const resolving = pendingDrops > 0
+  const overlay = (
+    <>
+      <FileDropOverlay visible={dragging || (resolving && !preview)} preparing={resolving} chat={chat} />
+      {preview}
+    </>
+  )
+  return { dropTargetRef, dragging, resolving, overlay }
 }
 
-export function FileDropOverlay({ visible }: { visible: boolean }) {
+function FolderPreview({ drop, chat, onClose }: { drop: DroppedFiles; chat: boolean; onClose: (ok: boolean) => void }) {
+  const names = [...drop.folders, ...drop.files].map(({ name }) => name)
+  const files = uploadEntries(drop.files, drop.folders).flatMap(({ file }) => file ? [file] : [])
+  const size = files.reduce((sum, file) => sum + file.size, 0)
+  return (
+    <Modal
+      open
+      size="sm"
+      title={chat ? 'Attach folder snapshot' : 'Upload to project files'}
+      icon={<Folder size={18} />}
+      onClose={() => onClose(false)}
+      description={chat ? 'Each folder will be attached as a ZIP file.' : 'Matching files in the project will be replaced.'}
+      footer={<>
+        <Button onClick={() => onClose(false)}>Cancel</Button>
+        <Button variant="primary" onClick={() => onClose(true)}>{chat ? 'Attach' : 'Upload'}</Button>
+      </>}
+    >
+      <p className="break-words text-sm font-medium">{names.join(', ')}</p>
+      <p className="mt-1 text-sm tabular-nums">{files.length} {files.length === 1 ? 'file' : 'files'} · {formatBytes(size)}</p>
+      <p className="mt-2 text-[13px] text-ink-2">Files and folders starting with a dot are skipped, along with Thumbs.db and desktop.ini.</p>
+    </Modal>
+  )
+}
+
+function FileDropOverlay({ visible, preparing, chat }: { visible: boolean; preparing: boolean; chat: boolean }) {
   const reducedMotion = useReducedMotion()
   return (
     <AnimatePresence initial={false}>
@@ -198,7 +248,9 @@ export function FileDropOverlay({ visible }: { visible: boolean }) {
           >
             <div className="flex items-center gap-2 rounded-full bg-surface px-4 py-2.5 shadow-[0_2px_8px_rgba(0,0,0,0.08),0_12px_30px_rgba(0,0,0,0.16)]">
               <Paperclip size={15} className="shrink-0 text-primary" />
-              <span className="text-sm font-medium text-ink">Drop files to attach</span>
+              <span className="text-sm font-medium text-ink">
+                {preparing ? 'Preparing files…' : `Drop files or folders to ${chat ? 'attach' : 'upload'}`}
+              </span>
             </div>
           </motion.div>
         </motion.div>

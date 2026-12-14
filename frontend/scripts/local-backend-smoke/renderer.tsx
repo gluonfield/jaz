@@ -5,6 +5,7 @@ import { ReconnectingBanner } from '@/components/launch/LaunchScreen'
 import { MCPAppResult } from '@/components/apps/MCPAppResult'
 import type { MCPAppEvent } from '@/lib/api/types'
 import { Composer } from '@/components/session/Composer'
+import { ProjectFilesPanel } from '@/components/projects/ProjectFilesPanel'
 import { SidebarWorkspaceSwitcher } from '@/components/sidebar/SidebarWorkspaceSwitcher'
 import { installFileDropGuard } from '@/components/ui/FileDrop'
 import { ToastProvider } from '@/components/ui/toast'
@@ -43,6 +44,17 @@ Object.assign(window, {
       root.render(createElement(QueryClientProvider, { client: queryClient },
         ...apps.map((app, key) => createElement(MCPAppResult, { key, app })),
       ))
+      return () => {
+        root.unmount()
+        element.remove()
+      }
+    },
+    showProject: () => {
+      const element = document.body.appendChild(document.createElement('div'))
+      const root = createRoot(element)
+      root.render(<QueryClientProvider client={queryClient}>
+        <ToastProvider><ProjectFilesPanel projectId="fixture" canEdit /></ToastProvider>
+      </QueryClientProvider>)
       return () => {
         root.unmount()
         element.remove()

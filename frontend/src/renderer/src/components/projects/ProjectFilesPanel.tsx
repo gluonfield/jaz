@@ -2,11 +2,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronRight, Download, FileText, Folder, FolderPlus, LoaderCircle, Pencil, Trash2, Upload } from 'lucide-react'
 import { type ReactNode, useRef, useState } from 'react'
 import { Button } from '@/components/ui/Button'
-import { FileDropOverlay, FileDropScope, useFileDropTarget } from '@/components/ui/FileDrop'
+import { uploadEntries, type UploadEntry } from '@/components/ui/droppedFiles'
+import { FileDropScope, useFileDropTarget } from '@/components/ui/FileDrop'
 import { Input } from '@/components/ui/Input'
 import { SkeletonRows } from '@/components/ui/Skeleton'
 import { useToast } from '@/components/ui/toast'
-import { formatBytes } from '@/lib/format/bytes'
+import { apiWorkspaceSignal } from '@/lib/api/client'
 import {
   deleteProjectFile,
   makeProjectDir,
@@ -15,6 +16,7 @@ import {
   renameProjectFile,
   uploadProjectFile,
 } from '@/lib/api/projects'
+import { formatBytes } from '@/lib/format/bytes'
 import { relativeTime } from '@/lib/format/time'
 import { keys } from '@/lib/query/keys'
 
@@ -86,23 +88,31 @@ function FilesBrowser({ projectId, canEdit }: { projectId: string; canEdit: bool
       setConfirming(null)
     },
   })
-  const upload = async (list: File[]) => {
-    setUploading((count) => count + list.length)
-    for (const file of list) {
+  const upload = async (list: UploadEntry[]) => {
+    const signal = apiWorkspaceSignal()
+    setUploading((count) => count + 1)
+    let failed = 0
+    let firstError = ''
+    for (const { path, file } of list) {
+      if (signal.aborted) break
+      const target = join(dir, path)
       try {
-        await uploadProjectFile(projectId, join(dir, file.name), file)
+        if (file) await uploadProjectFile(projectId, target, file)
+        else await makeProjectDir(projectId, target, true)
       } catch (error) {
-        toast(`Couldn't upload ${file.name}: ${(error as Error).message}`, 'danger')
-      } finally {
-        setUploading((count) => count - 1)
+        failed += 1
+        firstError ||= `Couldn't upload ${path}: ${(error as Error).message}`
       }
     }
+    setUploading((count) => count - 1)
+    if (signal.aborted) return
+    if (failed) toast(failed === 1 ? firstError : `${failed} uploads failed. ${firstError}`, 'danger')
     refresh()
   }
-  const { dropTargetRef, dragging } = useFileDropTarget<HTMLDivElement>({
+  const { dropTargetRef, overlay } = useFileDropTarget<HTMLDivElement>({
     disabled: !canEdit,
-    identity: dir,
-    onDrop: (items) => void upload(items.flatMap((item) => (item.kind === 'file' ? [item.file] : []))),
+    identity: `${projectId}/${dir}`,
+    onUpload: upload,
   })
   const crumbs = dir ? dir.split('/') : []
   const crumb = (label: ReactNode, path: string) => (
@@ -144,7 +154,7 @@ function FilesBrowser({ projectId, canEdit }: { projectId: string; canEdit: bool
               multiple
               hidden
               onChange={(event) => {
-                if (event.target.files?.length) void upload(Array.from(event.target.files))
+                if (event.target.files?.length) void upload(uploadEntries(event.target.files))
                 event.target.value = ''
               }}
             />
@@ -227,10 +237,10 @@ function FilesBrowser({ projectId, canEdit }: { projectId: string; canEdit: bool
       )}
       {files.data?.length === 0 && editing !== '' ? (
         <p className="py-6 text-center text-[13px] text-ink-3">
-          {canEdit ? 'No files yet. Drop files here or upload them.' : 'No files yet.'}
+          {canEdit ? 'No files yet. Drop files or folders here.' : 'No files yet.'}
         </p>
       ) : null}
-      <FileDropOverlay visible={dragging} />
+      {overlay}
     </div>
   )
 }

@@ -32,6 +32,7 @@ async function run() {
   const closedStreams = new Set<string>()
   const stalledReads: ServerResponse[] = []
   const uploaded: string[] = []
+  const projectFiles = new Map<string, string>()
   let initialPrompt = ''
   let openingRequestId = ''
   let submittedRequestId = ''
@@ -211,6 +212,25 @@ async function run() {
       response.end(Buffer.concat(chunks).toString())
       return
     }
+    if (path === '/v1/spaces/fixture/files') {
+      response.end('{"entries":[]}')
+      return
+    }
+    if (path === '/v1/spaces/fixture/files/content' || path === '/v1/spaces/fixture/files/mkdir') {
+      const chunks = []
+      for await (const chunk of request) chunks.push(chunk)
+      const body = Buffer.concat(chunks).toString()
+      if (path.endsWith('/mkdir')) {
+        const { path, parents } = JSON.parse(body)
+        assert.equal(parents, true)
+        projectFiles.set(path, 'directory')
+      } else {
+        assert.equal(request.method, 'PUT')
+        projectFiles.set(url.searchParams.get('path')!, body)
+      }
+      response.end('{}')
+      return
+    }
     if (path === '/v1/threads' && request.method === 'POST') {
       const chunks = []
       for await (const chunk of request) chunks.push(chunk)
@@ -307,6 +327,7 @@ async function run() {
   await writeFile(file, 'Sample attachment')
   await symlink(join(output, 'missing'), unavailable, 'dir')
   await evaluate(`fixture.showComposer()
+    window.originalEntry = DataTransferItem.prototype.webkitGetAsEntry
     void (DataTransferItem.prototype.webkitGetAsEntry = () => null)`)
   await until(() => evaluate('Boolean(document.querySelector("textarea"))'))
   await evaluate(`(() => {
@@ -316,14 +337,17 @@ async function run() {
   })()`)
   const sendButton = `document.querySelector('button[aria-label="Send message"]')`
   await until(() => evaluate(`${sendButton}?.disabled === false`))
-  const { x, y } = await evaluate(`(() => {
-    const rect = document.querySelector('textarea').getBoundingClientRect()
-    return { x: Math.round(rect.x + rect.width / 2), y: Math.round(rect.y + rect.height / 2) }
-  })()`)
-  const data = { items: [], files: [directory, file, unavailable], dragOperationsMask: 1 }
-  for (const type of ['dragEnter', 'dragOver', 'drop']) {
-    await window.webContents.debugger.sendCommand('Input.dispatchDragEvent', { type, x, y, data })
+  const drop = async (selector: string, files: string[]) => {
+    const { x, y } = await evaluate(`(() => {
+      const rect = document.querySelector('${selector}').getBoundingClientRect()
+      return { x: Math.round(rect.x + rect.width / 2), y: Math.round(rect.y + rect.height / 2) }
+    })()`)
+    const data = { items: [], files, dragOperationsMask: 1 }
+    for (const type of ['dragEnter', 'dragOver', 'drop']) {
+      await window.webContents.debugger.sendCommand('Input.dispatchDragEvent', { type, x, y, data })
+    }
   }
+  await drop('textarea', [directory, file, unavailable])
   await until(() => evaluate(`${sendButton}?.disabled === true`))
   await evaluate(`void document.querySelector('textarea').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))`)
   assert.equal(await evaluate('fixture.submission'), undefined)
@@ -338,6 +362,36 @@ async function run() {
   assert.deepEqual(submittedFiles, ['file'])
   assert.equal(uploaded.length, 1)
   assert.match(uploaded[0], /filename="sample.txt"[\s\S]*Sample attachment/)
+  stage = 'folder upload keeps nested project files and empty directories'
+  await evaluate('void (DataTransferItem.prototype.webkitGetAsEntry = originalEntry)')
+  await mkdir(join(directory, 'nested', 'empty'), { recursive: true })
+  await mkdir(join(directory, '.git'))
+  await writeFile(join(directory, '.git', 'HEAD'), 'private')
+  await writeFile(join(directory, 'nested', '.env'), 'private')
+  await writeFile(join(directory, 'nested', '0.txt'), 'inside')
+  await Promise.all(Array.from({ length: 101 }, (_, i) => writeFile(join(directory, i + '.txt'), 'x')))
+  await evaluate('void (window.closeProject = fixture.showProject())')
+  const project = '[data-file-drop-scope]'
+  await until(() => evaluate(`Boolean(document.querySelector('${project}'))`))
+  await drop(project, [directory])
+  const preview = `document.querySelector('[role="dialog"]')`
+  await until(() => evaluate(`${preview}?.textContent.includes('102 files · 107 B')`))
+  assert.equal(projectFiles.size, 0)
+  await evaluate(`[...${preview}.querySelectorAll('button')].find(button => button.textContent === 'Upload').click()`)
+  await until(() => projectFiles.size >= 103)
+  await until(() => evaluate(`!document.querySelector('[aria-label="Uploading"]')`))
+  assert.equal(projectFiles.size, 103)
+  assert.equal(projectFiles.get('Folder fixture/nested/empty'), 'directory')
+  assert.equal(projectFiles.get('Folder fixture/nested/0.txt'), 'inside')
+  for (const i of Array.from({ length: 101 }).keys()) assert.equal(projectFiles.get('Folder fixture/' + i + '.txt'), 'x')
+  await evaluate('closeProject()')
+  stage = 'attached Cloud offers a snapshot and cancels it on workspace change'
+  assert.equal(await evaluate('fixture.switchWorkspace("cloud")'), null)
+  await drop('textarea', [directory])
+  await until(() => evaluate(`${preview}?.textContent.includes('Attach folder snapshot')`))
+  assert.equal(await evaluate('document.querySelector("textarea").value'), '')
+  assert.equal(await evaluate('fixture.switchWorkspace("local")'), null)
+  await until(() => evaluate(`!${preview}`))
   stage = 'isolated offline MCP widgets'
   const html = `<script>
     const send = (method, params, id) => parent.postMessage({ jsonrpc: '2.0', method, params, ...(id !== undefined && { id }) }, '*')

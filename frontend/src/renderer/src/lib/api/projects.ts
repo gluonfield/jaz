@@ -208,8 +208,8 @@ export function projectFileUrl(id: string, path: string): string {
   return apiEmbeddedGetUrl(filePath(id, '/content', path))
 }
 
-export function makeProjectDir(id: string, path: string): Promise<ProjectFile> {
-  return post(projectPath(id, '/files/mkdir'), { path, parents: false })
+export function makeProjectDir(id: string, path: string, parents = false): Promise<ProjectFile> {
+  return post(projectPath(id, '/files/mkdir'), { path, parents })
 }
 
 export function renameProjectFile(id: string, oldPath: string, newPath: string): Promise<ProjectFile> {
