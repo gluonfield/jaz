@@ -56,7 +56,7 @@ const bridge = {
   config: {
     enabled: true,
     display_name: thisMachine.display_name,
-    grants: thisMachine.folder_grants,
+    grants: [...thisMachine.folder_grants, { id: 'healthy', root_path: '/Users/dev/healthy', mode: 'rw' }],
     allow_exec: false,
   },
 }
@@ -120,7 +120,9 @@ test('this machine appears once, as its own card, even though Cloud also lists i
   expect(html.split('Work MacBook')).toHaveLength(2)
   expect(html).toContain('Read-only')
   expect(html).toContain('Add folder')
-  expect(html).toContain('Folder missing')
+  const rows = html.match(/<li\b.*?<\/li>/gs) ?? []
+  expect(rows.find((row) => row.includes('/Users/dev/acme'))).toContain('Folder missing')
+  expect(rows.find((row) => row.includes('/Users/dev/healthy'))).not.toContain('Folder missing')
   expect(html).toContain('Remove /Users/dev/acme')
   expect(html).not.toContain('Other machines')
   expect(html).not.toContain(thisMachine.device_id)

@@ -118,10 +118,12 @@ func NormalizeShareConfig(cfg ShareConfig, fallbackName string, previous []Folde
 		}
 		cleaned := filepath.Clean(rootPath)
 		info, err := os.Stat(cleaned)
-		if err != nil && !(os.IsNotExist(err) && slices.Contains(previous, grant)) {
-			return ShareConfig{}, fmt.Errorf("%w: folder %q: %v", ErrInvalidRequest, cleaned, err)
-		}
-		if err == nil && !info.IsDir() {
+		if err != nil {
+			// An existing, unchanged share may be temporarily absent.
+			if !slices.Contains(previous, grant) || missingRoot(cleaned) == "" {
+				return ShareConfig{}, fmt.Errorf("%w: folder %q: %v", ErrInvalidRequest, cleaned, err)
+			}
+		} else if !info.IsDir() {
 			return ShareConfig{}, fmt.Errorf("%w: folder %q is not a directory", ErrInvalidRequest, cleaned)
 		}
 		mode := AccessMode(strings.TrimSpace(string(grant.Mode)))

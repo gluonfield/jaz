@@ -33,11 +33,13 @@ const SHELL_OPTIONS: { value: CommandShellKind; label: string }[] = [
 
 export function FoldersEditor({
   grants,
+  missingPaths = [],
   disabled = false,
   pickDirectory,
   onChange,
 }: {
   grants: MachineFolderGrant[]
+  missingPaths?: string[]
   disabled?: boolean
   pickDirectory?: () => Promise<string | null>
   onChange: (grants: MachineFolderGrant[], change: string) => void
@@ -88,16 +90,19 @@ export function FoldersEditor({
       {grants.length > 0 ? (
         <ul className="mt-1.5">
           {grants.map((grant) => (
-            <li key={grant.id} className="grid h-9 grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-2">
+            <li key={grant.id} className="grid min-h-9 grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-2">
               <Folder size={14} className="text-ink-3" />
-              <span className="truncate text-[13px] text-ink" title={grant.root_path}>
-                {grant.root_path}
-              </span>
+              <div className="min-w-0">
+                <p className="truncate text-[13px] text-ink" title={grant.root_path}>{grant.root_path}</p>
+                {missingPaths.includes(grant.root_path) && (
+                  <p role="status" className="text-[12px] text-danger">Folder missing. Remove it and add its new location.</p>
+                )}
+              </div>
               <Select
                 variant="plain"
                 value={grant.mode}
                 options={ACCESS_OPTIONS}
-                disabled={disabled}
+                disabled={disabled || missingPaths.includes(grant.root_path)}
                 onChange={(mode) =>
                   onChange(
                     grants.map((item) => (item.id === grant.id ? { ...item, mode: mode as FolderAccessMode } : item)),

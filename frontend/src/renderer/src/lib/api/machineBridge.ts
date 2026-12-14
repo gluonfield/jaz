@@ -17,7 +17,7 @@ export interface MachineBridgeStatus {
   cloud_url?: string
   last_connected_at?: string | null
   last_error?: string
-  missing_folders?: string[]
+  missing_folders: string[]
   config: MachineBridgeShareConfig
 }
 
@@ -35,7 +35,7 @@ function normalizeBridgeStatus(raw: Partial<MachineBridgeStatus> | null | undefi
     cloud_url: typeof raw?.cloud_url === 'string' ? raw.cloud_url : '',
     last_connected_at: typeof raw?.last_connected_at === 'string' ? raw.last_connected_at : null,
     last_error: typeof raw?.last_error === 'string' ? raw.last_error : '',
-    missing_folders: raw?.missing_folders ?? [],
+    missing_folders: Array.isArray(raw?.missing_folders) ? raw.missing_folders : [],
     config: {
       enabled: cfg?.enabled ?? true,
       display_name: typeof cfg?.display_name === 'string' ? cfg.display_name : '',

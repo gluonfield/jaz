@@ -109,10 +109,18 @@ func TestMissingGrantCannotLoosenOverlappingAccess(t *testing.T) {
 	if _, err := status.ExecutionFolder(child, "outer", ""); err != nil {
 		t.Fatalf("unrelated canonical sibling: %v", err)
 	}
+	changed := status.Config.Clone()
+	changed.Grants[1].Mode = AccessReadWrite
+	if _, err := NormalizeShareConfig(changed, "desktop", status.Config.Grants); !errors.Is(err, ErrInvalidRequest) {
+		t.Fatalf("changed permissions for a missing folder: %v", err)
+	}
 	if err := os.Symlink(filepath.Join(parent, "absent"), missing); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := status.ExecutionFolder(child, "outer", ""); err == nil {
 		t.Fatal("ignored a dangling grant alias")
+	}
+	if _, err := NormalizeShareConfig(status.Config, "desktop", status.Config.Grants); !errors.Is(err, ErrInvalidRequest) {
+		t.Fatalf("accepted a dangling link as an absent folder: %v", err)
 	}
 }

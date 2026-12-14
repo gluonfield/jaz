@@ -65,9 +65,7 @@ export function useMachineAccess(
   if (access.isPending) return notice('Checking folder access…')
   const folder = access.data
   if (access.isError || !folder) {
-    return notice(data.missing_folders?.length
-      ? `Check or remove missing folders in Connected machines: ${data.missing_folders.join(', ')}`
-      : 'Couldn’t verify the folder. Check its path in the project.')
+    return notice('Couldn’t verify this folder. Check the project path and shared folders in Connected machines.')
   }
   if (!folder.path) return notice('Choose a project with a folder on this machine.')
   if (!folder.grant_id) {

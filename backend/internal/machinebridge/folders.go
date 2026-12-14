@@ -18,25 +18,42 @@ type FolderAccess struct {
 	userGranted bool
 }
 
-// Resolve the existing prefix only. A dangling link or an inaccessible
-// directory has an unknown target and must still block permission checks.
-func missingRoot(path string) (string, bool) {
-	for name := path; name != filepath.Dir(name); name = filepath.Dir(name) {
-		if _, err := os.Lstat(name); !os.IsNotExist(err) {
-			return "", false
+// A missing suffix is safe to compare only if its nearest existing ancestor
+// resolves to a directory. Stop at dangling links and inaccessible ancestors.
+func missingRoot(path string) string {
+	prefix := path
+	for {
+		_, err := os.Lstat(prefix)
+		if err == nil {
+			break
 		}
-		parent := filepath.Dir(name)
-		if real, err := pathsafe.CanonicalDir(parent); err == nil {
-			suffix, err := filepath.Rel(parent, path)
-			return filepath.Join(real, suffix), err == nil
+		parent := filepath.Dir(prefix)
+		if !os.IsNotExist(err) || parent == prefix {
+			return ""
 		}
+		prefix = parent
 	}
-	return "", false
+	if prefix == path {
+		return ""
+	}
+	root, err := pathsafe.CanonicalDir(prefix)
+	if err != nil {
+		return ""
+	}
+	suffix, err := filepath.Rel(prefix, path)
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(root, suffix)
+}
+
+func pathsOverlap(a, b string) bool {
+	return pathsafe.Within(a, b) || pathsafe.Within(b, a)
 }
 
 func (cfg ShareConfig) AvailableGrants() (available []FolderGrant, missing []string) {
 	for _, grant := range cfg.Grants {
-		if _, gone := missingRoot(grant.RootPath); gone {
+		if missingRoot(grant.RootPath) != "" {
 			missing = append(missing, grant.RootPath)
 		} else {
 			available = append(available, grant)
@@ -69,9 +86,8 @@ func resolveFolder(grants []FolderGrant, path string) (FolderAccess, error) {
 	for _, grant := range grants {
 		root, err := pathsafe.CanonicalDir(grant.RootPath)
 		if err != nil {
-			root, missing := missingRoot(grant.RootPath)
-			if missing && !pathsafe.Within(dir, root) && !pathsafe.Within(root, dir) &&
-				!pathsafe.Within(grant.RootPath, path) && !pathsafe.Within(path, grant.RootPath) {
+			missing := missingRoot(grant.RootPath)
+			if missing != "" && !pathsOverlap(dir, missing) && !pathsOverlap(path, grant.RootPath) {
 				continue
 			}
 			return FolderAccess{}, fmt.Errorf("%w: check or remove shared folder %q in Connected machines", ErrInvalidRequest, grant.RootPath)

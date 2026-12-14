@@ -141,7 +141,7 @@ func (s *MachineBridgeSupervisor) Status() machinebridge.BridgeStatus {
 		CloudURL:        cloudURL,
 		LastConnectedAt: lastConnectedAt,
 		LastError:       lastError,
-		Config:          cfg.Clone(),
+		Config:          cfg,
 	}
 }
 
@@ -161,23 +161,22 @@ func (s *MachineBridgeSupervisor) EditConfig(ctx context.Context, edit func(*mac
 	if err := edit(&cfg); err != nil {
 		return machinebridge.BridgeStatus{}, err
 	}
-	if cfg.Hash() == before.Hash() {
-		return s.Status(), nil
-	}
-	normalized, err := machinebridge.NormalizeShareConfig(cfg, deviceID, before.Grants)
-	if err != nil {
-		return machinebridge.BridgeStatus{}, err
-	}
-	encoded, err := json.Marshal(normalized)
-	if err != nil {
-		return machinebridge.BridgeStatus{}, err
-	}
-
-	if s.store != nil {
-		if _, err := s.store.SaveSetting(machineBridgeSettingsNamespace, machineBridgeConfigKey, encoded); err != nil {
+	if cfg.Hash() != before.Hash() {
+		normalized, err := machinebridge.NormalizeShareConfig(cfg, deviceID, before.Grants)
+		if err != nil {
 			return machinebridge.BridgeStatus{}, err
 		}
+		encoded, err := json.Marshal(normalized)
+		if err != nil {
+			return machinebridge.BridgeStatus{}, err
+		}
+		if s.store != nil {
+			if _, err := s.store.SaveSetting(machineBridgeSettingsNamespace, machineBridgeConfigKey, encoded); err != nil {
+				return machinebridge.BridgeStatus{}, err
+			}
+		}
 	}
+	// A folder may have moved or returned without a change to its saved path.
 	s.reconcileLocked(ctx)
 
 	return s.Status(), nil

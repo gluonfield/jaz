@@ -255,13 +255,9 @@ function ThisMachineCard({
         </form>
       </SettingsRow>
 
-      {status.missing_folders?.map((path) => (
-        <p key={path} role="status" className="border-t border-border px-3 py-2 text-[12px] text-danger [overflow-wrap:anywhere]">
-          Folder missing: <bdi>{path}</bdi>. Remove it below and add its new location.
-        </p>
-      ))}
       <FoldersEditor
         grants={config.grants}
+        missingPaths={status.missing_folders}
         disabled={mutation.isPending}
         pickDirectory={clientRuntime.pickDirectory}
         onChange={(grants, change) => saveConfig({ ...baseConfig, grants }, change)}
