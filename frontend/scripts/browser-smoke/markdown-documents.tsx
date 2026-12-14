@@ -9,6 +9,17 @@ import { keys } from '@/lib/query/keys'
 import type { SessionFileRead } from '@/lib/api/types'
 import type { FileReference } from '@shared/fileReader'
 
+function checkIntegral(host: HTMLElement) {
+  const math = host.querySelector('.katex-display .katex-html')!
+  const box = math.querySelector('.fbox')!.getBoundingClientRect()
+  const pi = math.querySelector('.boxpad .mathnormal')!.getBoundingClientRect()
+  if (box.left >= pi.left || box.right <= pi.right) throw new Error('The result box does not enclose π')
+  const limits = [...math.querySelectorAll('.msupsub .mord')].filter((node) => !node.childElementCount && node.textContent === '∞')
+  if (limits.length !== 2 || limits.some((limit) => limit.getBoundingClientRect().height >= pi.height)) {
+    throw new Error('The integral needs two script-sized infinity limits')
+  }
+}
+
 export async function exerciseMarkdownDocuments() {
   const size = { width: innerWidth, height: innerHeight }
   const path = '/workspace/reports/route-comparison.md'
@@ -58,13 +69,11 @@ export async function exerciseMarkdownDocuments() {
     return <QueryClientProvider client={client}>
       <div className="flex h-full flex-col gap-4 p-4">
         <div className="min-h-0 flex-1 overflow-auto" data-document-chat>
+          <MessageMarkdown text={String.raw`\[\int_{-\infty}^{\infty}\frac{\sin x}{x}\,dx=\boxed{\pi}.\]`} />
           <FileReaderLinkProvider sessionId="documents" onOpen={(next) => {
             opens += 1
             setFile(next)
-          }}>
-            <MessageMarkdown text={String.raw`\[\int_{-\infty}^{\infty}\frac{\sin x}{x}\,dx=\boxed{\pi}.\]`} />
-            <MessageMarkdown text={path} />
-          </FileReaderLinkProvider>
+          }}><MessageMarkdown text={path} /></FileReaderLinkProvider>
         </div>
         {file ? <div className="h-[55%] min-h-0 border border-border" data-document-reader>
           <SidePanelCloseGuard value={(guard) => {
@@ -246,13 +255,7 @@ export async function exerciseMarkdownDocuments() {
       await window.smoke.resize(width, 844)
       await until(() => Boolean(host.querySelector('.markdown-document-card > button')))
       await document.fonts.ready
-      const math = host.querySelector('.katex-display .katex-html')!
-      const box = math.querySelector('.fbox')!.getBoundingClientRect()
-      const pi = math.querySelector('.boxpad .mathnormal')!.getBoundingClientRect()
-      const limit = math.querySelector('.msupsub .mord')!
-      if (box.left >= pi.left || box.right <= pi.right || parseFloat(getComputedStyle(limit).fontSize) >= parseFloat(getComputedStyle(math).fontSize)) {
-        throw new Error('Display math lost its result box or script sizing')
-      }
+      checkIntegral(host)
       await click(host.querySelector('.markdown-document-card > button'))
       await until(() => Boolean(host.querySelector('[data-document-reader] h1')))
       const reader = host.querySelector<HTMLElement>('[data-document-reader]')!

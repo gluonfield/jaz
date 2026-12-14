@@ -1,28 +1,10 @@
 import { resolve } from 'node:path'
-import tailwindcss from '@tailwindcss/vite'
-import { tanstackRouter } from '@tanstack/router-plugin/vite'
-import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
-import { defineCloudEnv } from './vite.cloud'
-import { pdfjsData } from './vite.pdfjs'
-import { defineReleaseEnv } from './vite.release'
-import { rendererResolve } from './vite.renderer'
-import { defineTelemetryEnv } from './vite.telemetry'
+import { rendererConfig } from './vite.renderer'
 
 export default defineConfig(({ mode }) => ({
   root: resolve('src/renderer'),
-  define: { ...defineTelemetryEnv(mode), ...defineCloudEnv(mode), ...defineReleaseEnv() },
-  resolve: rendererResolve,
-  plugins: [
-    tanstackRouter({
-      target: 'react',
-      routesDirectory: resolve('src/renderer/src/routes'),
-      generatedRouteTree: resolve('src/renderer/src/routeTree.gen.ts'),
-    }),
-    react(),
-    tailwindcss(),
-    pdfjsData(),
-  ],
+  ...rendererConfig(mode),
   build: {
     outDir: resolve('dist-web'),
     emptyOutDir: true,

@@ -1,13 +1,7 @@
 import { resolve } from 'node:path'
-import tailwindcss from '@tailwindcss/vite'
-import { tanstackRouter } from '@tanstack/router-plugin/vite'
-import react from '@vitejs/plugin-react'
 import { defineConfig } from 'electron-vite'
 import { defineCloudEnv } from './vite.cloud'
-import { pdfjsData } from './vite.pdfjs'
-import { defineReleaseEnv } from './vite.release'
-import { rendererResolve } from './vite.renderer'
-import { defineTelemetryEnv } from './vite.telemetry'
+import { rendererConfig } from './vite.renderer'
 
 export default defineConfig(({ mode }) => ({
   main: {
@@ -20,19 +14,7 @@ export default defineConfig(({ mode }) => ({
     build: { lib: { entry: { index: resolve('src/preload/index.ts'), chrome: resolve('src/preload/chrome.ts'), passkeyFallback: resolve('src/preload/passkeyFallback.ts'), browserPasswordsFrame: resolve('src/preload/browserPasswordsFrame.ts') } } },
   },
   renderer: {
-    define: { ...defineTelemetryEnv(mode), ...defineCloudEnv(mode), ...defineReleaseEnv() },
-    resolve: rendererResolve,
-    plugins: [
-      // Must run before react().
-      tanstackRouter({
-        target: 'react',
-        routesDirectory: resolve('src/renderer/src/routes'),
-        generatedRouteTree: resolve('src/renderer/src/routeTree.gen.ts'),
-      }),
-      react(),
-      tailwindcss(),
-      pdfjsData(),
-    ],
+    ...rendererConfig(mode),
     server: {
       port: Number(process.env.ELECTRON_RENDERER_PORT ?? 5180),
       strictPort: true,
