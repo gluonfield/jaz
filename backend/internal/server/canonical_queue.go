@@ -162,7 +162,7 @@ func (s *Server) admitCanonicalPrompt(w http.ResponseWriter, r *http.Request, se
 		writeError(w, http.StatusBadRequest, fmt.Errorf("Cloud turn options require a Cloud thread"))
 		return
 	}
-	message, err := queuedCanonicalPrompt(req.ThreadPrompt)
+	message, err := normalizeCanonicalPrompt(&req.ThreadPrompt)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err)
 		return

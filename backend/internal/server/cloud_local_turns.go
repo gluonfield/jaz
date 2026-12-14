@@ -57,7 +57,7 @@ func (s *Server) createModeBCloudThread(w http.ResponseWriter, r *http.Request, 
 		return
 	}
 	if req.InitialMessage != nil {
-		if message, err := queuedCanonicalPrompt(*req.InitialMessage); err != nil {
+		if message, err := normalizeCanonicalPrompt(req.InitialMessage); err != nil {
 			writeError(w, http.StatusBadRequest, err)
 			return
 		} else if len(message.AttachmentIDs) > 0 {
@@ -237,7 +237,7 @@ func (s *Server) trySubmitModeBTurn(w http.ResponseWriter, r *http.Request, work
 			writeError(w, http.StatusBadRequest, err)
 			return true
 		}
-		if _, err := queuedCanonicalPrompt(req.ThreadPrompt); err != nil {
+		if _, err := normalizeCanonicalPrompt(&req.ThreadPrompt); err != nil {
 			writeError(w, http.StatusBadRequest, err)
 			return true
 		}

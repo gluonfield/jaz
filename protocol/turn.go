@@ -23,6 +23,31 @@ type ThreadPrompt struct {
 	RequireSandbox bool             `json:"require_sandbox,omitempty"`
 }
 
+// NormalizeContent prepares the same prompt for admission and retry matching,
+// before a host resolves attachments or adds delivery metadata.
+func (p *ThreadPrompt) NormalizeContent() {
+	p.Text = strings.TrimSpace(p.Text)
+	p.Contexts = NormalizeMessageContexts(p.Contexts)
+	p.AttachmentIDs = NormalizeAttachmentIDs(p.AttachmentIDs)
+	for i := range p.Images {
+		image := &p.Images[i]
+		image.URL = strings.TrimSpace(image.URL)
+		image.Base64 = strings.TrimSpace(image.Base64)
+		image.MediaType = strings.TrimSpace(image.MediaType)
+		image.Detail = strings.TrimSpace(image.Detail)
+	}
+}
+
+func NormalizeAttachmentIDs(ids []string) []string {
+	var out []string
+	for _, id := range ids {
+		if id = strings.TrimSpace(id); id != "" {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
 type SubmitTurn struct {
 	ThreadPrompt
 	ClientRequestID string `json:"client_request_id"`
@@ -57,9 +82,7 @@ type AgentInput struct {
 }
 
 func (in *SteerTurn) Normalize() error {
-	in.Text = strings.TrimSpace(in.Text)
 	in.ClientRequestID = strings.TrimSpace(in.ClientRequestID)
-	in.Contexts = NormalizeMessageContexts(in.Contexts)
 	in.Mode = strings.ToLower(strings.TrimSpace(in.Mode))
 	switch in.Mode {
 	case "", "steer", "queue", "interrupt":
@@ -69,7 +92,8 @@ func (in *SteerTurn) Normalize() error {
 	if len(in.Images) != 0 || len(in.AttachmentIDs) != 0 || in.GoalRequested {
 		return errors.New("submit images, attachments and goals through the turns endpoint")
 	}
-	if !HasMessageContent(in.Text, in.Contexts, nil) {
+	in.NormalizeContent()
+	if in.Text == "" && !HasMessageContextContent(in.Contexts) {
 		return errors.New("message is required")
 	}
 	return nil

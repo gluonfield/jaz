@@ -13,6 +13,7 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/provider"
 	"github.com/gluonfield/jaz/backend/internal/sessionview"
 	"github.com/gluonfield/jaz/protocol"
+	"github.com/gluonfield/jaz/protocol/protocoltest"
 )
 
 func TestCanonicalSendSteersAheadOfExplicitQueue(t *testing.T) {
@@ -20,26 +21,28 @@ func TestCanonicalSendSteersAheadOfExplicitQueue(t *testing.T) {
 	request := jaz.chatHTTP()
 	path := "/v1/threads/" + id
 	var waiting protocol.TurnSubmission
-	raw := request("POST", path+"/turns", `{"mode":"queue","text":"wait for completion","client_request_id":"later"}`, http.StatusAccepted)
+	raw := request("POST", path+"/turns", protocoltest.Queue, http.StatusAccepted)
 	if err := json.Unmarshal(raw, &waiting); err != nil || !waiting.Queued || waiting.Turn.ClientRequestID != "later" {
 		t.Fatalf("explicit queue = %s (%v)", raw, err)
 	}
 
-	const prompt = `{"mode":"steer","text":"correct the label","client_request_id":"correction"}`
 	var sent protocol.TurnSubmission
-	raw = request("POST", path+"/turns", prompt, http.StatusCreated)
-	if err := json.Unmarshal(raw, &sent); err != nil || sent.Queued || sent.Replayed || sent.Turn.ClientRequestID != "correction" || sent.Turn.ID == "" {
+	raw = request("POST", path+"/turns", protocoltest.Steer, http.StatusCreated)
+	if err := json.Unmarshal(raw, &sent); err != nil || sent.Queued || sent.Replayed || sent.Turn.ClientRequestID != "change" || sent.Turn.ID == "" {
 		t.Fatalf("send = %s (%v)", raw, err)
 	}
 	jaz.idle(id)
 	var replay protocol.TurnSubmission
-	raw = request("POST", path+"/turns", prompt, http.StatusOK)
+	raw = request("POST", path+"/turns", protocoltest.Retry, http.StatusOK)
 	if err := json.Unmarshal(raw, &replay); err != nil || !replay.Replayed || replay.Queued || replay.Turn.ID != sent.Turn.ID {
 		t.Fatalf("replay = %s (%v)", raw, err)
 	}
-	request("POST", path+"/turns", `{"mode":"steer","text":"different","client_request_id":"correction"}`, http.StatusConflict)
+	request("POST", path+"/turns", protocoltest.Conflict, http.StatusConflict)
 	var methods []string
 	for _, req := range readFakeACPRequests(t, filepath.Join(jaz.root, "requests.jsonl")) {
+		if req.Method == "_session/steering" && acpRequestText(t, req) != protocoltest.SteerText+protocoltest.SteerContext {
+			t.Fatalf("wrong native steer: %s", req.Params)
+		}
 		switch req.Method {
 		case "session/prompt", "_session/steering", "session/cancel":
 			methods = append(methods, req.Method)
@@ -60,7 +63,7 @@ func TestCanonicalSendSteersAheadOfExplicitQueue(t *testing.T) {
 			keys = append(keys, message.ClientMessageID)
 		}
 	}
-	if !slices.Equal(keys, []string{"correction", "later"}) {
+	if !slices.Equal(keys, []string{"change", "later"}) {
 		t.Fatalf("saved user messages = %q", keys)
 	}
 	events := request("GET", path+"/events?format=session&once=1", "", http.StatusOK)

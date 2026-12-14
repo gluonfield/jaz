@@ -169,12 +169,12 @@ func NormalizeQueuedMessage(message QueuedMessage) (QueuedMessage, bool) {
 	}
 	message.Contexts = NormalizeMessageContexts(append(SelectionContexts(message.Quotes), message.Contexts...))
 	message.Quotes = nil
-	message.AttachmentIDs = normalizeNonEmpty(message.AttachmentIDs)
+	message.AttachmentIDs = protocol.NormalizeAttachmentIDs(message.AttachmentIDs)
 	return message, message.Text != "" || len(message.Contexts) > 0 || len(message.AttachmentIDs) > 0 || message.CloudLocal.HasMedia()
 }
 
 func NewQueuedMessage(text string, attachmentIDs []string) QueuedMessage {
-	return QueuedMessage{Text: strings.TrimSpace(text), AttachmentIDs: normalizeNonEmpty(attachmentIDs)}
+	return QueuedMessage{Text: strings.TrimSpace(text), AttachmentIDs: protocol.NormalizeAttachmentIDs(attachmentIDs)}
 }
 
 func NewInternalQueuedMessage(text string) QueuedMessage {
@@ -250,22 +250,6 @@ func normalizeQueuedAction(action QueuedAction) QueuedAction {
 
 func ValidQueuedAction(action QueuedAction) bool {
 	return normalizeQueuedAction(action) != ""
-}
-
-func normalizeNonEmpty(values []string) []string {
-	if len(values) == 0 {
-		return nil
-	}
-	out := make([]string, 0, len(values))
-	for _, value := range values {
-		if value = strings.TrimSpace(value); value != "" {
-			out = append(out, value)
-		}
-	}
-	if len(out) == 0 {
-		return nil
-	}
-	return out
 }
 
 func MarshalQueuedMessages(messages []QueuedMessage) (string, error) {

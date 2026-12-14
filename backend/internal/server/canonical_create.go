@@ -125,7 +125,7 @@ func (s *Server) createCanonicalThread(w http.ResponseWriter, r *http.Request) {
 		creation.Fingerprint = hex.EncodeToString(hash[:])
 	}
 	if req.InitialMessage != nil {
-		message, err := queuedCanonicalPrompt(*req.InitialMessage)
+		message, err := normalizeCanonicalPrompt(req.InitialMessage)
 		if err != nil {
 			writeError(w, http.StatusBadRequest, err)
 			return
@@ -190,7 +190,8 @@ func optionalRequestID(raw *string) string {
 	return strings.TrimSpace(*raw)
 }
 
-func queuedCanonicalPrompt(p sessionsapi.ThreadPrompt) (storage.QueuedMessage, error) {
+func normalizeCanonicalPrompt(p *sessionsapi.ThreadPrompt) (storage.QueuedMessage, error) {
+	p.NormalizeContent()
 	if p.RequireSandbox {
 		return storage.QueuedMessage{}, fmt.Errorf("sandbox execution requires a Cloud thread")
 	}
@@ -202,14 +203,13 @@ func queuedCanonicalPrompt(p sessionsapi.ThreadPrompt) (storage.QueuedMessage, e
 			return storage.QueuedMessage{}, fmt.Errorf("inline images require base64-encoded image data")
 		}
 	}
-	message, ok := storage.NormalizeQueuedMessage(storage.QueuedMessage{
-		Text: p.Text, Contexts: p.Contexts, AttachmentIDs: p.AttachmentIDs,
-		PlanRequested: p.PlanRequested, GoalRequested: p.GoalRequested,
-	})
-	if !ok && len(p.Images) == 0 {
+	if p.Text == "" && len(p.Contexts) == 0 && len(p.AttachmentIDs) == 0 && len(p.Images) == 0 {
 		return storage.QueuedMessage{}, fmt.Errorf("message is required")
 	}
-	return message, nil
+	return storage.QueuedMessage{
+		Text: p.Text, Contexts: p.Contexts, AttachmentIDs: p.AttachmentIDs,
+		PlanRequested: p.PlanRequested, GoalRequested: p.GoalRequested,
+	}, nil
 }
 
 func inlineImageContentType(i sessionsapi.InlineImage) string {

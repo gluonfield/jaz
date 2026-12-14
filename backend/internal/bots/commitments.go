@@ -68,11 +68,11 @@ func (s *Service) Commit(threadID string, change Commit) (int64, error) {
 		if err == nil {
 			s.events.Publish(event)
 		}
-		return task.ID, explain(err)
+		return task.ID, err
 	case botcommitment.Complete:
 		return task.ID, s.Say(threadID, change.Message, task.ID)
 	case botcommitment.Cancel:
-		return task.ID, explain(s.store.DropCommitment(task.ID, change.Message, time.Now()))
+		return task.ID, s.store.DropCommitment(task.ID, change.Message, time.Now())
 	}
 	task.Status = change.Status
 	task.QuestionSeq = state.QuestionSeq
@@ -143,14 +143,6 @@ func owedTo(store PromptStore, commitment storage.Commitment) (string, string, e
 	}
 	_, name := author(store, thread)
 	return thread, name, nil
-}
-
-// explain tells an agent what to do about a commitment that cannot close.
-func explain(err error) error {
-	if errors.Is(err, storage.ErrCommitmentWorking) {
-		return fmt.Errorf("%w; wait for its result or stop it with stop_thread", err)
-	}
-	return err
 }
 
 // standing says what a commitment waits on, or that nothing moves on it.

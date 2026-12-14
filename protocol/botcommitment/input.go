@@ -7,9 +7,11 @@ import (
 	"time"
 )
 
-// ParseChange decodes the tool input once. A missing check leaves the schedule
-// untouched. An explicit empty check clears it on edits.
-func ParseChange(tool string, raw json.RawMessage) (Change, error) {
+// A missing check leaves the schedule untouched. An explicit empty check clears it on edits.
+func ParseInput(tool string, raw json.RawMessage) (Change, error) {
+	if err := validate(tool, raw); err != nil || tool == "bot_task_list" {
+		return Change{}, err
+	}
 	var input struct {
 		Change
 		CheckAtText *string `json:"check_at"`
@@ -21,10 +23,7 @@ func ParseChange(tool string, raw json.RawMessage) (Change, error) {
 	c.Name = strings.TrimSpace(c.Name)
 	c.Request = strings.TrimSpace(c.Request)
 	c.Next = strings.TrimSpace(c.Next)
-	if tool == "bot_task_create" {
-		return Change{Name: c.Name, Request: c.Request, Next: c.Next}, nil
-	}
-	if tool != "bot_task_update" || c.ID <= 0 {
+	if tool == "bot_task_update" && c.ID <= 0 {
 		return Change{}, errors.New("task id must be positive")
 	}
 	c.Message = strings.TrimSpace(c.Message)

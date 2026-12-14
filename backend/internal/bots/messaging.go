@@ -81,7 +81,7 @@ func (s *Service) Message(fromThread, ref, text string, done ...int64) error {
 	if err := s.queue.QueueInternalTurn(context.Background(), storage.TurnDelivery{SessionID: thread, Closes: done, Message: storage.QueuedMessage{
 		Text: messagePrompt(sender, text), Output: &storage.TurnOutput{ReplyTo: fromThread, Hops: hops},
 	}}); err != nil {
-		return explain(err)
+		return err
 	}
 	s.exchanged(from, sender, to, session.Title, text)
 	return nil
@@ -121,7 +121,7 @@ func (s *Service) Say(threadID, text string, done ...int64) error {
 	}
 	if output != nil {
 		if err := s.store.AppendTurnReply(threadID, text, done); err != nil {
-			return explain(err)
+			return err
 		}
 		// A routine's thread reports to its bot; any other reply answers a bot.
 		if output.ReplyTo != session.Owner() {
@@ -148,7 +148,7 @@ func (s *Service) Say(threadID, text string, done ...int64) error {
 	if !inGroup {
 		stored, err := s.store.DeliverMessage(sessionevents.Event{SessionID: threadID, Type: sessionevents.TypeRoomMessage, RoomMessage: &message, At: time.Now().UTC()}, done)
 		if err != nil {
-			return explain(err)
+			return err
 		}
 		s.events.Publish(stored)
 		return nil

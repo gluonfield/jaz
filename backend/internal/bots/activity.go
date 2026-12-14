@@ -7,6 +7,7 @@ import (
 
 	"github.com/gluonfield/jaz/backend/internal/loops"
 	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/protocol/botcommitment"
 )
 
 const (
@@ -36,37 +37,8 @@ type Activity struct {
 	Task *Owed `json:"task,omitempty"`
 }
 
-// Owed is a commitment a bot took on: open, or closed when it is an
-// Activity's Task.
-type Owed struct {
-	ID      int64  `json:"id"`
-	Name    string `json:"name,omitempty"`
-	Request string `json:"request"`
-	// For names the bot it is owed to; empty for the user.
-	For         string       `json:"for,omitempty"`
-	Next        string       `json:"next,omitempty"`
-	Status      string       `json:"status"`
-	CheckAt     *time.Time   `json:"check_at,omitempty"`
-	ReplySeq    int64        `json:"reply_seq,omitempty"`
-	QuestionSeq int64        `json:"question_seq,omitempty"`
-	Question    string       `json:"question,omitempty"`
-	OpeningSeq  int64        `json:"opening_seq,omitempty"`
-	DependsOn   []int64      `json:"depends_on,omitempty"`
-	Blocked     bool         `json:"blocked,omitempty"`
-	Moving      bool         `json:"moving,omitempty"`
-	Stalled     bool         `json:"stalled,omitempty"`
-	OpenedAt    time.Time    `json:"opened_at"`
-	Threads     []OwedThread `json:"threads,omitempty"`
-}
-
-// OwedThread is a thread serving a commitment and how far it has got:
-// working, background, finished, failed, idle or gone.
-type OwedThread struct {
-	ID       string `json:"id"`
-	ParentID string `json:"parent_id,omitempty"`
-	Title    string `json:"title"`
-	State    string `json:"state"`
-}
+type Owed = botcommitment.Task
+type OwedThread = botcommitment.Worker
 
 // ActivityView is what a bot owes, oldest first, and what it is doing and
 // did. Started lists the side chats its side chats started, oldest first, by

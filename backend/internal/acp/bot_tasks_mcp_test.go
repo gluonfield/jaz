@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -12,6 +13,8 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/bots"
 	"github.com/gluonfield/jaz/backend/internal/mcpsession"
 	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/protocol/botcommitment"
+	"github.com/gluonfield/jaz/protocol/protocoltest"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -41,16 +44,18 @@ func TestBotTaskToolsManageExistingWorkAndDeliverThroughMCP(t *testing.T) {
 	call := func(name string, args map[string]any, fails bool) *mcp.CallToolResult {
 		t.Helper()
 		result, err := client.CallTool(jaz.ctx, &mcp.CallToolParams{Name: name, Arguments: args})
-		failed := err != nil || result.IsError
-		if failed != fails {
-			t.Fatalf("%s returned %+v, %v; want failure %v", name, result, err, fails)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if result.IsError != fails {
+			t.Fatalf("%s returned %+v, want failure %v", name, result, fails)
 		}
 		return result
 	}
 	create := func(request string) int64 {
 		t.Helper()
 		result := call("bot_task_create", map[string]any{"name": "Delivery", "request": request, "next": "check the result"}, false)
-		var task bots.MCPTaskOutput
+		var task botcommitment.Result
 		decodeMCPTaskResult(t, result, &task)
 		if stored := jaz.commitment(task.ID); stored.Name != "Delivery" || stored.Request != request {
 			t.Fatalf("name replaced the requested outcome: %+v", stored)
@@ -63,7 +68,7 @@ func TestBotTaskToolsManageExistingWorkAndDeliverThroughMCP(t *testing.T) {
 		t.Fatalf("existing task was not updated: %+v", task)
 	}
 	listed := call("bot_task_list", map[string]any{}, false)
-	var tasks bots.MCPTasksOutput
+	var tasks botcommitment.List
 	decodeMCPTaskResult(t, listed, &tasks)
 	if len(tasks.Tasks) != 1 || tasks.Tasks[0].ID != legacy || tasks.Tasks[0].Status != storage.CommitmentWaitingForUser {
 		t.Fatalf("unfinished tasks = %+v", tasks.Tasks)
@@ -130,7 +135,10 @@ func TestBotTaskToolsManageExistingWorkAndDeliverThroughMCP(t *testing.T) {
 	if task := jaz.commitment(id); len(task.Threads) != 1 || task.Threads[0].ID != worker.ThreadID {
 		t.Fatalf("worker is not linked to the task: %+v", task)
 	}
-	call("bot_task_update", map[string]any{"id": id, "status": "completed", "message": "The first quote is cheaper."}, true)
+	blocked := call("bot_task_update", map[string]any{"id": id, "status": "completed", "message": "The first quote is cheaper."}, true)
+	if !strings.Contains(blocked.Content[0].(*mcp.TextContent).Text, "stop_thread") {
+		t.Fatalf("missing worker guidance: %v", blocked.Content)
+	}
 	call("bot_task_update", map[string]any{"id": id, "status": "cancelled", "message": "The user cancelled it"}, true)
 	if task := jaz.commitment(id); !task.IsOpen() {
 		t.Fatalf("working task closed: %+v", task)
@@ -141,14 +149,25 @@ func TestBotTaskToolsManageExistingWorkAndDeliverThroughMCP(t *testing.T) {
 	jaz.cancel(worker.ThreadID)
 	jaz.idle(worker.ThreadID)
 	call("bot_task_update", map[string]any{"id": legacy, "status": "completed", "check_at": "", "depends_on": []int64{}, "message": "The supplier comparison is ready."}, false)
-	call("bot_task_update", map[string]any{"id": id, "status": "completed", "message": "The first quote is cheaper."}, false)
+	for _, step := range protocoltest.TaskDelivery(id) {
+		result := call(step.Tool, step.Args, step.Error != "")
+		if result.IsError && !strings.Contains(result.Content[0].(*mcp.TextContent).Text, step.Error) {
+			t.Fatalf("%s %v returned %v, want %q", step.Tool, step.Args, result.Content, step.Error)
+		}
+	}
 	for _, taskID := range []int64{legacy, id} {
 		if task := jaz.commitment(taskID); task.Status != storage.CommitmentDone {
 			t.Fatalf("delivered task stayed open: %+v", task)
 		}
 	}
-	if !slices.Contains(jaz.notices(bot.ID), "The first quote is cheaper.") {
-		t.Fatal("tasks closed without delivering the result")
+	deliveries := 0
+	for _, notice := range jaz.notices(bot.ID) {
+		if notice == protocoltest.Delivery {
+			deliveries++
+		}
+	}
+	if deliveries != 1 {
+		t.Fatalf("got %d deliveries, want one", deliveries)
 	}
 	revision := create("Revise the cheaper quote")
 	call("send_message_to_thread", map[string]any{"threadId": worker.ThreadID, "prompt": "Revise the cheaper quote", "task": id}, true)
@@ -176,9 +195,9 @@ func TestBotTaskToolsManageExistingWorkAndDeliverThroughMCP(t *testing.T) {
 	if open, err := store.ListOpenCommitments(bot.ID); err != nil || len(open) != 0 {
 		t.Fatalf("unexpected open tasks: %+v, %v", open, err)
 	}
-	decodeMCPTaskResult(t, call("bot_task_list", map[string]any{}, false), &tasks)
-	if len(tasks.Tasks) != 0 {
-		t.Fatalf("closed tasks leaked into working context: %+v", tasks.Tasks)
+	empty := call("bot_task_list", map[string]any{}, false)
+	if got := empty.Content[0].(*mcp.TextContent).Text; got != `{"tasks":[]}` {
+		t.Fatalf("empty task list = %s", got)
 	}
 	view, err := jaz.bots.Activity(bot.ID)
 	if err != nil || len(view.Owed) != 0 || slices.ContainsFunc(view.Items, func(item bots.Activity) bool { return item.Kind != "task" }) {

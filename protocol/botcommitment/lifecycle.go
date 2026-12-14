@@ -17,8 +17,8 @@ const (
 )
 
 var (
-	ErrNotOpen          = errors.New("no such open task")
-	ErrWorking          = errors.New("a thread serving it is still working")
+	ErrNotOpen          = errors.New("no such open task. Use bot_task_list to find an unfinished task ID")
+	ErrWorking          = errors.New("a thread serving this task is still working. Wait for its result or stop it with stop_thread")
 	ErrStaged           = errors.New("this turn's answer delivers it")
 	ErrStopped          = errors.New("task is stopped; explicitly resume it with a justified message first")
 	errQuestionRequired = errors.New("waiting_for_user requires a delivered question")
@@ -101,7 +101,7 @@ func (s State) Plan(change Change) (Action, error) {
 		return Transition, nil
 	case status == Completed || status == Cancelled:
 		if !messageOnly {
-			return 0, errors.New("completing or cancelling requires status and message only")
+			return 0, errors.New("to complete or cancel, send id, status and message only. Omit edits and include a nonempty result or reason")
 		}
 		if status == Completed {
 			return Complete, nil
