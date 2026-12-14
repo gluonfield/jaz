@@ -1,8 +1,8 @@
-# v0.0.317
+# v0.0.318
 
-Changes since v0.0.316
+Changes since v0.0.317
 
-- Choose live Koi scenery, sunrise over Earth in Space, or drifting seeds in Bloom. Scenery previews are taller during setup.
-- Manage This machine folder access inline, with inherited permissions checked again when a run starts.
-- Get clearer, shorter bot messages and conversation titles.
-- Browse updated plugin icons and official marketplace listings, with existing sources migrated automatically.
+- Preview folder drops, upload folder trees into Projects and attach portable chat snapshots.
+- Run paired file operations from the selected Project folder, with checks for moved or replaced folders.
+- Keep saved outbox messages and rejected inputs visible in Local thread history.
+- Cloud threads are private to their owner; shared-thread controls have been removed.
