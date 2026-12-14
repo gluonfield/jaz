@@ -70,9 +70,11 @@ const choices = (current, items = []) => ({ items, current, onCreate: () => {}, 
 test('Cloud opens its environments beside the menu, with their management', () => {
   const api = environment('api', 'API services', 'org')
   const mine = environment('mine', 'My sandbox', 'only_me')
+  const project = { ...environment('project', 'Launch sandbox', 'space'), space_id: 's1' }
+  const other = { ...environment('other', 'Other project sandbox', 'space'), space_id: 's2' }
   const html = renderPicker({
     environments: {
-      ...choices({ environment: api, picksRepos: false }, [api, mine]),
+      ...choices({ environment: api, picksRepos: false }, [api, mine, project, other]),
       space: { id: 's1', name: 'Launch', visibility: 'team' },
     },
   })
@@ -80,7 +82,11 @@ test('Cloud opens its environments beside the menu, with their management', () =
   expect(row(html, 'This machine')).toContain('aria-checked="false"')
   expect(row(html, 'Default environment')).toContain('aria-checked="false"')
   expect(row(html, 'API services')).toContain('aria-checked="true"')
-  expect(row(html, 'My sandbox')).toContain('disabled=""')
+  expect(row(html, 'My sandbox')).toContain('aria-checked="false"')
+  expect(row(html, 'My sandbox')).not.toContain('disabled')
+  expect(row(html, 'Launch sandbox')).toContain('aria-checked="false"')
+  expect(row(html, 'Launch sandbox')).not.toContain('disabled')
+  expect(row(html, 'Other project sandbox')).toContain('disabled=""')
   expect(row(html, 'Create environment')).toContain('role="menuitem"')
   expect(row(html, 'Manage environments')).toContain('role="menuitem"')
 })
