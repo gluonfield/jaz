@@ -240,7 +240,8 @@ export function ThreadView({
   const supportsSwarm = !isCloudThreadView || cloud.capabilities.swarm === true
   const legacySwarm = useQuery({
     ...swarmQuery(sessionId),
-    enabled: supportsSwarm && !accessDenied && swarmAvailable === undefined,
+    enabled: supportsSwarm && !accessDenied && swarmAvailable === 'legacy',
+    select: Boolean,
     refetchOnWindowFocus: false,
   })
   const showDetails = useCallback(() => {
@@ -578,7 +579,7 @@ export function ThreadView({
             panel={sidePanel}
             sideChatAvailable={sideChatAvailable}
             pluginViews={pluginViews}
-            swarmAvailable={supportsSwarm && (swarmAvailable ?? Boolean(legacySwarm.data))}
+            swarmAvailable={supportsSwarm && (swarmAvailable === 'legacy' ? legacySwarm.data : swarmAvailable)}
             header={header}
             overviewLabel={overviewLabel}
           />

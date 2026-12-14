@@ -6,7 +6,7 @@ import { BrowserWorkspace } from '@/components/browser/BrowserWorkspace'
 import { SidePanel } from '@/components/session/SidePanel'
 import { SidePanelDrawer } from '@/components/session/SidePanelDrawer'
 import { SidePanelStateProvider, useSidePanelState } from '@/components/session/SidePanelState'
-import type { PreviewWebviewElement } from '@/components/session/previewWebview'
+import { isPreviewWebviewPending, type PreviewWebviewElement } from '@/components/session/previewWebview'
 import { apiBaseUrl, setApiBaseUrl } from '@/lib/api/client'
 import { connectRemote, disconnectBackend } from '@/lib/connection'
 import type { Session } from '@/lib/api/types'
@@ -19,10 +19,13 @@ export async function exerciseBrowserVisibility(): Promise<void> {
   const originalURL = apiBaseUrl()
   const Socket = window.WebSocket
   const unexpected: string[] = []
+  const controls: WebSocket[] = []
   window.WebSocket = class extends Socket {
     constructor(url: string | URL, protocols?: string | string[]) {
-      if (String(url).endsWith('/cloud-only/browser')) unexpected.push(String(url))
       super(url, protocols)
+      const path = new URL(url).pathname
+      if (path.endsWith('/cloud-only/browser')) unexpected.push(path)
+      if (path.endsWith(`/${primary}/browser`)) controls.push(this)
     }
   }
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -85,7 +88,14 @@ export async function exerciseBrowserVisibility(): Promise<void> {
     await router.navigate({ to: '/$id', params: { id: 'cloud-only' } })
     await until(() => element.querySelector('[data-visibility-chat]')?.getAttribute('data-visibility-chat') === 'cloud-only')
     panel!.openPreview(`${location.origin}/target?manual`)
-    await until(() => Boolean(shown('cloud-only') && view('cloud-only')?.getURL().includes('manual')))
+    await until(() => {
+      try {
+        return Boolean(shown('cloud-only') && view('cloud-only')?.getURL().includes('manual'))
+      } catch (error) {
+        if (!isPreviewWebviewPending(error)) throw error
+        return false
+      }
+    })
     await panel!.closeTab('cloud-only')
     await router.navigate({ to: '/$id', params: { id: primary } })
     await until(async () => {
@@ -120,6 +130,12 @@ export async function exerciseBrowserVisibility(): Promise<void> {
     await action(primary, { action: 'navigate', url: `${location.origin}/target?visibility` })
     await until(() => Boolean(shown(primary) && view(primary)))
     const first = view(primary)!.getWebContentsId()
+    const active = controls.at(-1)!
+    const opened = controls.length
+    active.close()
+    await until(() => active.readyState === WebSocket.CLOSED)
+    await new Promise((resolve) => setTimeout(resolve, 2200))
+    if (controls.length !== opened) throw new Error('A dropped browser connection retried without a host request')
     for (const input of [{ action: 'state' }, { action: 'script', code: 'await tab.getAXState()' }]) {
       panel!.close()
       await until(() => !panel!.open)

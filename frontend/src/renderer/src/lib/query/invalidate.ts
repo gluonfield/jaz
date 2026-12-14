@@ -32,3 +32,21 @@ export function invalidateSessionTurnQueries(
   if (opts.includeOverview) queryClient.invalidateQueries({ queryKey: keys.sessionOverview(sessionId) })
   if (opts.includeLoops) queryClient.invalidateQueries({ queryKey: keys.loops })
 }
+
+export function swarmInvalidator(client: QueryClient, threadId: string) {
+  const filter = { queryKey: keys.sessionSwarm(threadId) }
+  let pending = false
+  return async () => {
+    const board = client.getQueryCache().find(filter)
+    if (!board || pending) return
+    if (board.isActive() || board.state.fetchStatus === 'fetching') {
+      pending = true
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      // A pending read can clear an invalidation even after the panel closes.
+      await board.promise?.catch(() => {})
+      pending = false
+    }
+    board.invalidate()
+    if (board.isActive()) await client.refetchQueries(filter, { cancelRefetch: false })
+  }
+}

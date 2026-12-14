@@ -5,24 +5,24 @@ import { getSession } from '@/lib/api/sessions'
 import type { BrowserCommand } from '@shared/browserControl'
 import { SideBrowser } from '@/lib/sideBrowser'
 import { BrowserRetention } from '@/lib/browserRetention'
-import { connectBrowser } from '@/lib/browserConnection'
+import { openBrowserSocket } from '@/lib/browserConnection'
+import { useBrowserSessions } from '@/lib/browserSessions'
 
-export function useSideBrowser({ sessionId, open, show, visible, url, idleMs, controlled }: {
+export function useSideBrowser({ sessionId, visible, url, idleMs, controlled }: {
   sessionId: string
-  open: (url: string) => void
-  show: () => void | Promise<void>
   visible: boolean
   url: string
   idleMs: number
   controlled: boolean
 }) {
+  const sessions = useBrowserSessions()
   const [resident, setResident] = useState(false)
   const browser = useMemo(() => controlled && window.jaz?.browserCommand
     ? new SideBrowser((url) => {
       setResident(true)
-      open(url)
-    }, window.jaz.browserCommand, (action, signal) => post(`/v1/sessions/${encodeURIComponent(sessionId)}/browser`, action, signal), show)
-    : undefined, [controlled, open, sessionId, show])
+      sessions.open(sessionId, url)
+    }, window.jaz.browserCommand, (action, signal) => post(`/v1/sessions/${encodeURIComponent(sessionId)}/browser`, action, signal), () => sessions.show(sessionId))
+    : undefined, [controlled, sessionId, sessions])
   const retention = useMemo(() => new BrowserRetention(async (signal) => {
     if (!browser) return true
     try {
@@ -52,12 +52,14 @@ export function useSideBrowser({ sessionId, open, show, visible, url, idleMs, co
 
   useEffect(() => {
     if (!browser) return
-    const disconnect = connectBrowser(`/v1/sessions/${encodeURIComponent(sessionId)}/browser`, (request) => execute(browser, request), () => browser.cancel())
+    const socket = openBrowserSocket(`/v1/sessions/${encodeURIComponent(sessionId)}/browser`, (request) => execute(browser, request))
+    socket.onclose = () => sessions.update(sessionId, { controlled: false })
     return () => {
-      disconnect()
+      socket.onclose = null
+      socket.close()
       browser.dispose()
     }
-  }, [browser, sessionId])
+  }, [browser, sessionId, sessions])
 
   return { browser, resident }
 }

@@ -18,6 +18,8 @@ import { Route as sessionRoute } from '@/routes/sessions.$sessionId'
 
 export async function exerciseCloudThreadHistory() {
   const client = new QueryClient()
+  const boardKey = keys.sessionSwarm('second')
+  client.setQueryDefaults(boardKey, { staleTime: Infinity })
   const host = document.body.appendChild(document.createElement('div'))
   const root = createRoot(host)
   const sessions = new BrowserSessions()
@@ -38,6 +40,7 @@ export async function exerciseCloudThreadHistory() {
   const streams: string[] = []
   const boards: string[] = []
   const refreshing = Promise.withResolvers<void>()
+  const closing = Promise.withResolvers<void>()
   const metadata = Promise.withResolvers<void>()
   const lookups: string[] = []
   const origin = 'http://127.0.0.1:5299'
@@ -100,6 +103,7 @@ export async function exerciseCloudThreadHistory() {
       boards.push(url.pathname)
       const revision = boards.length
       if (revision === 2) await refreshing.promise
+      if (revision === 4) await closing.promise
       init?.signal?.throwIfAborted()
       return Response.json({ title: `Review board ${revision}`, members: [], messages: [] })
     }
@@ -197,7 +201,10 @@ export async function exerciseCloudThreadHistory() {
       throw new Error(`Unexpected history requests or wait: ${JSON.stringify({ reads, warmMs, mirrorMs })}`)
     }
     metadata.resolve()
-    if (lookups.length !== 5 || new Set(lookups).size !== 5) throw new Error(`Repeated pending thread reads: ${lookups}`)
+    const expected = ['/v1/settings/voice', ...['first', 'second'].flatMap((id) => [
+      `/v1/threads/${id}/plugin-views`, `/v1/threads/${id}/public-share`,
+    ])]
+    if (lookups.sort().join() !== expected.sort().join()) throw new Error(`Unexpected pending thread reads: ${lookups}`)
     if (swarm() || boards.length) throw new Error(`Thread visits fetched swarm boards: ${boards}`)
     send?.({ type: 'swarm_updated', seq: 7, session_id: 'second', at })
     await until(() => Boolean(swarm()), 'live swarm creation')
@@ -212,6 +219,17 @@ export async function exerciseCloudThreadHistory() {
     if (boards.length !== 2) throw new Error('Swarm update interrupted a pending board refresh')
     refreshing.resolve()
     await until(() => visible('Review board 3'), 'catch-up after a pending refresh')
+    send?.({ type: 'swarm_updated', seq: 12, session_id: 'second', at })
+    await until(() => boards.length === 4, 'refresh before hiding the board')
+    host.querySelector<HTMLButtonElement>('[aria-label="Side Panel"][aria-pressed="true"]')!.click()
+    await until(() => swarm()?.getAttribute('aria-pressed') === 'false', 'hidden swarm panel')
+    send?.({ type: 'swarm_updated', seq: 13, session_id: 'second', at })
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    closing.resolve()
+    await until(() => !client.isFetching({ queryKey: boardKey }), 'hidden read settles')
+    if (boards.length !== 4) throw new Error('An update fetched a hidden board')
+    swarm()!.click()
+    await until(() => visible('Review board 5'), 'reopen picks up changes during the last read')
     legacyStream = true
     click('first')
     await until(() => boards.at(-1) === '/v1/threads/first/swarm' && Boolean(swarm()), 'discovery on older servers')
