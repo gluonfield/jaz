@@ -238,7 +238,7 @@ function OnboardingScreen({
         </div>
       ) : step === 'scenery' ? (
         <ComposerFrame>
-          <SceneryPicker />
+          <SceneryPicker thumbnailClassName="h-[clamp(40px,12cqh,70px)]" />
         </ComposerFrame>
       ) : main ? (
         <BotName bot={main} name={botName} onNameChange={setBotName} />

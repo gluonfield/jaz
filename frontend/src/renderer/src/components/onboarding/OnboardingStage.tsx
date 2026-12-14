@@ -26,7 +26,7 @@ export function OnboardingStage({
 }) {
   const cleared = launching && !covered
   return (
-    <div className="app-chrome @container h-full">
+    <div className="app-chrome h-full [container-type:size]">
       {cleared ? (
         <div
           role="status"
@@ -101,7 +101,7 @@ function SetupContent({ step, children, footer }: { step: SetupStep; children: R
           ))}
         </div>
       </div>
-      <div className="h-[324px] overflow-y-auto pt-12">
+      <div className="h-[324px] overflow-y-auto">
         <AnimatePresence mode="wait">
           <motion.div
             key={step}
@@ -109,7 +109,7 @@ function SetupContent({ step, children, footer }: { step: SetupStep; children: R
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: reduced ? 0 : 0.15, ease: 'easeOut' }}
-            className="mx-auto w-(--column)"
+            className={`mx-auto w-(--column) ${step === 'scenery' ? 'pt-3' : 'pt-12'}`}
           >
             {children}
           </motion.div>
