@@ -198,8 +198,12 @@ func (g *PolicyGuard) Resolve(grantID, target string, op Operation) (ResolvedPat
 	if !ok {
 		return ResolvedPath{}, fmt.Errorf("%w: unknown grant %q", ErrAccessDenied, grantID)
 	}
+	return entry.resolve(target, op)
+}
+
+func (entry grantEntry) resolve(target string, op Operation) (ResolvedPath, error) {
 	if !entry.grant.Mode.Allows(op) {
-		return ResolvedPath{}, fmt.Errorf("%w: grant %q (%s) does not permit %s", ErrAccessDenied, grantID, entry.grant.Mode, op)
+		return ResolvedPath{}, fmt.Errorf("%w: grant %q (%s) does not permit %s", ErrAccessDenied, entry.grant.ID, entry.grant.Mode, op)
 	}
 	rel, abs, err := lexicalConfine(entry, target)
 	if err != nil {

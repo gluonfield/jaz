@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -20,12 +21,18 @@ import (
 type pairedExecSession struct {
 	http    *http.Server
 	exec    *execserver.Server
+	root    *os.Root
 	cleanup func() error
 }
 
 func (s pairedExecSession) close() error {
-	_ = s.http.Close()
-	_ = s.exec.Close()
+	if s.http != nil {
+		_ = s.http.Close()
+	}
+	if s.exec != nil {
+		_ = s.exec.Close()
+	}
+	_ = s.root.Close()
 	if s.cleanup != nil {
 		return s.cleanup()
 	}
@@ -55,24 +62,25 @@ func (l *pairedExecLauncher) Start(ctx context.Context, req ExecStartRequest) (E
 	if err := ctx.Err(); err != nil {
 		return ExecStartResponse{}, err
 	}
-	policy, cwd, err := l.guard.pairedExecPolicy(req)
+	policy, err := l.guard.pairedExecPolicy(req)
 	if err != nil {
 		return ExecStartResponse{}, err
 	}
+	session := pairedExecSession{root: policy.workspace.root}
+	started := false
+	defer func() {
+		if !started {
+			_ = session.close()
+		}
+	}()
 	commands, cleanup, err := policy.commandPolicy(ctx)
 	if err != nil {
 		return ExecStartResponse{}, err
 	}
-
-	started := false
-	defer func() {
-		if !started && cleanup != nil {
-			_ = cleanup()
-		}
-	}()
+	session.cleanup = cleanup
 
 	token := rand.Text()
-	server, err := execserver.New(execserver.Config{
+	session.exec, err = execserver.New(execserver.Config{
 		Token:             token,
 		WorkspaceAccess:   policy.workspaceAccess(),
 		CommandPolicy:     commands,
@@ -89,21 +97,20 @@ func (l *pairedExecLauncher) Start(ctx context.Context, req ExecStartRequest) (E
 	}
 	listen, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
-		_ = server.Close()
 		return ExecStartResponse{}, err
 	}
 	mux := http.NewServeMux()
-	mux.Handle("GET /ws", server.Handler())
-	httpSrv := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
+	mux.Handle("GET /ws", session.exec.Handler())
+	session.http = &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	id := uuid.NewString()
-	l.sessions[id] = pairedExecSession{http: httpSrv, exec: server, cleanup: cleanup}
+	l.sessions[id] = session
 	started = true
 	go func() {
-		if err := httpSrv.Serve(listen); !errors.Is(err, http.ErrServerClosed) {
+		if err := session.http.Serve(listen); !errors.Is(err, http.ErrServerClosed) {
 			_ = l.Stop(context.Background(), ExecStopRequest{SessionID: id})
 		}
 	}()
-	return ExecStartResponse{SessionID: id, AuthToken: token, Endpoint: "ws://" + listen.Addr().String() + "/ws", Cwd: cwd}, nil
+	return ExecStartResponse{SessionID: id, AuthToken: token, Endpoint: "ws://" + listen.Addr().String() + "/ws", Cwd: policy.workspace.realRoot}, nil
 }
 
 func (l *pairedExecLauncher) Stop(_ context.Context, req ExecStopRequest) error {

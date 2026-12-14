@@ -25,9 +25,10 @@ func TestPairedExecOverDesktopTunnel(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 	defer cancel()
 	base := t.TempDir()
-	dir := filepath.Join(base, "work")
+	grant := filepath.Join(base, "work")
+	dir := filepath.Join(grant, "project")
 	protected := filepath.Join(dir, "protected")
-	for _, folder := range []string{dir, protected} {
+	for _, folder := range []string{grant, dir, protected} {
 		if err := os.Mkdir(folder, 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -42,7 +43,7 @@ func TestPairedExecOverDesktopTunnel(t *testing.T) {
 	hub, connections := startTunnelTestHub(t, caps)
 	device, err := NewClient(ClientConfig{
 		CloudURL: hub.URL, Token: "device-fixture", DeviceID: "fixture-device", Capabilities: caps,
-		FolderGrants: []FolderGrant{{ID: "work", Mode: AccessReadWriteDelete, RootPath: dir}},
+		FolderGrants: []FolderGrant{{ID: "work", Mode: AccessReadWriteDelete, RootPath: grant}},
 	})
 	if err != nil {
 		cancel()
@@ -62,7 +63,7 @@ func TestPairedExecOverDesktopTunnel(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal(ctx.Err())
 	}
-	start, err := peer.Call(ctx, MethodExecStart, ExecStartRequest{GrantID: "work", RunID: "test", ReadOnlyDirs: []string{"protected"}})
+	start, err := peer.Call(ctx, MethodExecStart, ExecStartRequest{GrantID: "work", RunID: "test", Cwd: dir, ReadOnlyDirs: []string{"project/protected"}})
 	if err != nil || start.Error != nil {
 		t.Fatalf("start = %+v, %v", start, err)
 	}
@@ -155,10 +156,18 @@ func TestPairedExecOverDesktopTunnel(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer conn.Close()
+	data, err := conn.ReadFile(ctx, "protected/fixture.txt")
+	if err != nil || string(data) != "fixture" {
+		t.Fatalf("project file = %q, %v", data, err)
+	}
+	entries, err := conn.ListDir(ctx, ".")
+	if err != nil || len(entries) != 1 || entries[0].Path != "protected" {
+		t.Fatalf("project listing = %+v, %v", entries, err)
+	}
 	if err := conn.WriteFile(ctx, "test.txt", []byte("paired-exec")); err != nil {
 		t.Fatal(err)
 	}
-	data, err := conn.ReadFile(ctx, "test.txt")
+	data, err = conn.ReadFile(ctx, "test.txt")
 	if err != nil || string(data) != "paired-exec" {
 		t.Fatalf("read = %q, %v", data, err)
 	}
@@ -190,15 +199,15 @@ func TestPairedExecOverDesktopTunnel(t *testing.T) {
 	if err != nil || result.Stdout != "paired-exec" || result.Running || result.ExitCode != 0 {
 		t.Fatalf("exec = %+v, %v", result, err)
 	}
-	result, err = conn.Exec(ctx, executor.ExecRequest{Command: "cat allowed.txt", Shell: true})
-	if err != nil || result.ExitCode != 0 || result.Stdout != "shell-write" {
+	result, err = conn.Exec(ctx, executor.ExecRequest{Command: "cat renamed/test.txt allowed.txt", Shell: true})
+	if err != nil || result.ExitCode != 0 || result.Stdout != "paired-execshell-write" {
 		t.Fatalf("read via installed system tool = %+v, %v", result, err)
 	}
 	result, err = conn.Exec(ctx, executor.ExecRequest{Command: "printf changed > protected/fixture.txt", Shell: true})
 	if err != nil || result.ExitCode == 0 {
 		t.Fatalf("shell write to protected file = %+v, %v", result, err)
 	}
-	result, err = conn.Exec(ctx, executor.ExecRequest{Command: "cat ../outside.txt", Shell: true})
+	result, err = conn.Exec(ctx, executor.ExecRequest{Command: "cat ../../outside.txt", Shell: true})
 	if err != nil || result.ExitCode == 0 || result.Stdout != "" {
 		t.Fatalf("shell read outside workspace = %+v, %v", result, err)
 	}
@@ -211,18 +220,25 @@ func TestPairedExecOverDesktopTunnel(t *testing.T) {
 	}
 	requirePairedProcessExit(t, completed.Stdout)
 	result, err = conn.ExecStart(ctx, executor.ExecRequest{
-		Command:   `sleep 20 & printf '%s' "$!"; wait`,
+		Command: `sleep 20 &
+printf '%s' "$!"
+wait`,
 		Shell:     true,
-		TimeoutMS: 100,
+		TimeoutMS: 1,
 	})
 	if err != nil || !result.Running {
 		t.Fatalf("start background process = %+v, %v", result, err)
+	}
+	// Wait for the child to start before stopping its session, even on a busy host.
+	output, err := conn.ExecRead(ctx, result.ProcessID, 0, 64, 5000)
+	if err != nil || len(output.Chunks) != 1 || output.Exited {
+		t.Fatalf("background child PID = %+v, %v", output, err)
 	}
 	stop, err := peer.Call(ctx, MethodExecStop, ExecStopRequest{SessionID: session.SessionID})
 	if err != nil || stop.Error != nil {
 		t.Fatalf("stop = %+v, %v", stop, err)
 	}
-	requirePairedProcessExit(t, result.Stdout)
+	requirePairedProcessExit(t, string(output.Chunks[0].Data))
 	select {
 	case <-relayDone:
 	case <-ctx.Done():
