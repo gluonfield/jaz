@@ -144,7 +144,7 @@ func TestLocalToolInputsFitAntigravitySchema(t *testing.T) {
 			t.Fatal(err)
 		}
 		places := schema.Properties["places"]
-		if schema.AdditionalProperties == nil || places == nil || len(places.Types) != 2 {
+		if schema.AdditionalProperties == nil || places == nil || places.Items == nil || len(places.Items.Properties["latitude"].AnyOf) != 2 {
 			t.Fatalf("standard MCP lost its original schema: %s", data)
 		}
 	})
@@ -195,6 +195,14 @@ func checkLocalToolSchemas(t *testing.T, client *mcp.ClientSession) []string {
 			t.Errorf("%s: parameters must have type object, got %q", tool.Name, schema.Type)
 		}
 		schema.check(t, tool.Name)
+		if tool.Name == "show_map" {
+			for _, axis := range []string{"latitude", "longitude"} {
+				coordinate := schema.Properties["places"].Items.Properties[axis]
+				if coordinate.Type != "number" || !coordinate.Nullable {
+					t.Errorf("show_map: %s must be a nullable number", axis)
+				}
+			}
+		}
 	}
 	slices.Sort(names)
 	t.Logf("validated %d tool declarations", len(names))

@@ -35,17 +35,24 @@ type address struct {
 }
 
 func locate(ctx context.Context, client *http.Client, place protocol.Place) (*match, error) {
-	if place.Address == "" {
-		return geocode(ctx, client, place, place.Name)
+	queries := []string{place.Name}
+	if place.Address != "" {
+		queries = []string{place.Name + ", " + place.Address, place.Address}
 	}
-	match, err := geocode(ctx, client, place, place.Name+", "+place.Address)
-	if err != nil || match != nil {
-		return match, err
+	for _, query := range queries {
+		features, err := geocode(ctx, client, query)
+		if err != nil {
+			return nil, err
+		}
+		// A tie is evidence of ambiguity. A less specific query cannot resolve it.
+		if best, score := bestMatch(place, features); score > 0 {
+			return best, nil
+		}
 	}
-	return geocode(ctx, client, place, place.Address)
+	return nil, nil
 }
 
-func geocode(ctx context.Context, client *http.Client, place protocol.Place, query string) (*match, error) {
+func geocode(ctx context.Context, client *http.Client, query string) ([]json.RawMessage, error) {
 	params := url.Values{"q": {query}, "limit": {"5"}}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, photonEndpoint+"?"+params.Encode(), nil)
 	if err != nil {
@@ -64,17 +71,21 @@ func geocode(ctx context.Context, client *http.Client, place protocol.Place, que
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("Photon returned HTTP %d", resp.StatusCode)
 	}
-	var body struct{ Features []feature }
+	var body struct{ Features []json.RawMessage }
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 128<<10)).Decode(&body); err != nil {
 		return nil, errors.New("invalid Photon response")
 	}
-	return bestMatch(place, body.Features), nil
+	return body.Features, nil
 }
 
-func bestMatch(place protocol.Place, features []feature) *match {
+func bestMatch(place protocol.Place, features []json.RawMessage) (*match, int) {
 	var best *match
 	var score int
-	for _, f := range features {
+	for _, raw := range features {
+		var f feature
+		if err := json.Unmarshal(raw, &f); err != nil {
+			continue
+		}
 		coords := f.Geometry.Coordinates
 		if f.Geometry.Type != "" && f.Geometry.Type != "Point" || len(coords) != 2 || coords[0] == nil || coords[1] == nil {
 			continue
@@ -91,7 +102,7 @@ func bestMatch(place protocol.Place, features []feature) *match {
 			best = nil
 		}
 	}
-	return best
+	return best, score
 }
 
 func words(s string) string {
@@ -108,26 +119,28 @@ func (a address) score(place protocol.Place) int {
 		}
 		return 0
 	}
-	line := " " + words(place.Address) + " "
+
+	line := words(place.Address)
 	has := func(part string) bool {
-		return part != "" && strings.Contains(line, " "+words(part)+" ")
+		return part != "" && strings.Contains(" "+line+" ", " "+part+" ")
 	}
-	city, postcode := has(a.City), has(a.Postcode)
-	if a.City != "" && strings.Contains(place.Address, ",") && !city && !postcode {
+	street := words(a.Street)
+	if street == "" && a.Name != a.City && a.Name != a.Country && a.Name != a.State {
+		street = words(a.Name)
+	}
+	if !has(street) {
 		return 0
 	}
-	if a.HouseNumber != "" && !has(a.HouseNumber) {
+	number := words(a.HouseNumber)
+	if number != "" && !has(number+" "+street) && !has(street+" "+number) {
 		return 0
 	}
-	street := has(a.Street)
-	if a.Street == "" {
-		street = has(a.Name) && a.Name != a.City && a.Name != a.Country
-	}
-	if !street && !(named && a.Street == "" && (city || postcode)) {
+	city, postcode := has(words(a.City)), has(words(a.Postcode))
+	if !city && !postcode && line != street && line != number+" "+street && line != street+" "+number {
 		return 0
 	}
-	score := 0
-	for _, matched := range []bool{named, street, a.HouseNumber != "", city, postcode, has(a.State), has(a.Country) || has(a.CountryCode)} {
+	score := 1
+	for _, matched := range []bool{named, number != "", city, postcode, has(words(a.State)), has(words(a.Country)) || has(words(a.CountryCode))} {
 		if matched {
 			score++
 		}

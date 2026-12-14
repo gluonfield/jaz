@@ -50,7 +50,7 @@ test('external maps open the displayed pin even when the place has an address', 
   const listed = { name: 'Caravan', latitude: 51.5357, longitude: -0.1253, address: '1 Granary Square, London N1C 4AA' }
   expect(googleMapsURL(listed)).toBe('https://www.google.com/maps/search/?api=1&query=51.5357%2C-0.1253')
   expect(appleMapsURL(listed)).toBe('https://maps.apple.com/?q=Caravan&ll=51.5357%2C-0.1253')
-  const point = { name: 'Trailhead', latitude: 46.5586, longitude: 7.8358 }
-  expect(googleMapsURL(point)).toBe('https://www.google.com/maps/search/?api=1&query=46.5586%2C7.8358')
-  expect(appleMapsURL(point)).toBe('https://maps.apple.com/?q=Trailhead&ll=46.5586%2C7.8358')
+  const point = { name: 'Crossing', latitude: -0, longitude: -0.0000001 }
+  expect(googleMapsURL(point)).toBe('https://www.google.com/maps/search/?api=1&query=0%2C-0.0000001')
+  expect(appleMapsURL(point)).toBe('https://maps.apple.com/?q=Crossing&ll=0%2C-0.0000001')
 })

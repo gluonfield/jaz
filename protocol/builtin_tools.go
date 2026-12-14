@@ -14,8 +14,6 @@ const (
 	ToolPluginsSearch = "plugins_search"
 )
 
-const ShowMapDescription = "Shows places on an interactive map in the user's chat, with an Open in Maps menu on each card for Google Maps or Apple Maps. Use it whenever an answer recommends, compares or locates real places. Give each place a full street address with city and country. Supply latitude and longitude together only from a source. Otherwise omit both or set both to null for geocoding. Never use zero as a placeholder. For the exact origin (0,0), omit the address. To correct a map, call again with the same title in the same turn to replace it. Do not draw maps with show_artifact."
-
 type BuiltinTool struct {
 	Name        string           `json:"name"`
 	Description string           `json:"description"`

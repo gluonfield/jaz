@@ -2,6 +2,7 @@ package protocol
 
 import (
 	"encoding/json"
+	"reflect"
 	"testing"
 )
 
@@ -15,11 +16,16 @@ func TestMapReplayDoesNotInventZeroCoordinates(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wire, err := json.Marshal(event.Map.Places)
+	wire, err := json.Marshal(event)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(wire) != `[{"name":"Missing"},{"name":"Unknown"},{"name":"Origin","latitude":0,"longitude":0}]` {
+	var replayed PresentationEvent
+	if err := json.Unmarshal(wire, &replayed); err != nil {
+		t.Fatal(err)
+	}
+	want := []Place{{Name: "Missing"}, {Name: "Unknown"}, {Name: "Origin", Latitude: new(0.0), Longitude: new(0.0)}}
+	if !reflect.DeepEqual(replayed.Map.Places, want) {
 		t.Fatalf("replayed pins = %s", wire)
 	}
 }

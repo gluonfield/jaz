@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"reflect"
 
 	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -64,19 +65,37 @@ func cloneParameters(input any) (*jsonschema.Schema, error) {
 	return &schema, json.Unmarshal(data, &schema)
 }
 
-func project(schema *jsonschema.Schema) {
-	schema.AdditionalProperties = nil
-	if types := schema.Types; len(types) == 2 {
+func nullableType(schema *jsonschema.Schema) string {
+	types := schema.Types
+	if len(schema.AnyOf) > 0 {
+		if len(schema.AnyOf) != 2 || schema.Type != "" || len(types) > 0 {
+			return ""
+		}
+		for _, branch := range schema.AnyOf {
+			if !reflect.DeepEqual(branch, &jsonschema.Schema{Type: branch.Type}) {
+				return ""
+			}
+			types = append(types, branch.Type)
+		}
+	}
+	if len(types) == 2 {
 		for i, typ := range types {
 			if typ == "null" {
-				schema.Type, schema.Types = types[1-i], nil
-				extra := make(map[string]any, len(schema.Extra)+1)
-				maps.Copy(extra, schema.Extra)
-				extra["nullable"] = true
-				schema.Extra = extra
-				break
+				return types[1-i]
 			}
 		}
+	}
+	return ""
+}
+
+func project(schema *jsonschema.Schema) {
+	schema.AdditionalProperties = nil
+	if typ := nullableType(schema); typ != "" {
+		schema.Type, schema.Types, schema.AnyOf = typ, nil, nil
+		extra := make(map[string]any, len(schema.Extra)+1)
+		maps.Copy(extra, schema.Extra)
+		extra["nullable"] = true
+		schema.Extra = extra
 	}
 	if schema.Items != nil {
 		project(schema.Items)

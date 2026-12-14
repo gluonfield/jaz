@@ -64,8 +64,14 @@ export function parseMapFence(code: string): PlaceMap | undefined {
   }
 }
 
+const coordinate = new Intl.NumberFormat('en-US', {
+  useGrouping: false,
+  signDisplay: 'negative',
+  maximumSignificantDigits: 17,
+})
+
 function point(place: MapPlace): string {
-  return `${place.latitude},${place.longitude}`
+  return `${coordinate.format(place.latitude)},${coordinate.format(place.longitude)}`
 }
 
 export function googleMapsURL(place: MapPlace): string {

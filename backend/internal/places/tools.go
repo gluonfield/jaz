@@ -21,10 +21,12 @@ type MCPTools struct {
 }
 
 func (t *MCPTools) AddTo(server *mcp.Server) {
+	tool := protocol.BuiltinTools()[protocol.ToolShowMap]
 	mcp.AddTool(server, &mcp.Tool{
-		Name:        protocol.ToolShowMap,
+		Name:        tool.Name,
+		InputSchema: tool.InputSchema,
 		Title:       "Show places on a map",
-		Description: protocol.ShowMapDescription,
+		Description: tool.Description,
 	}, t.Show)
 }
 

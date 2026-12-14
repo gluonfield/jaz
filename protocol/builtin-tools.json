@@ -140,5 +140,37 @@
         "max_text_chars":{"type":"integer","description":"Max 8000, default 2000."}
       }
     }
+  },
+  "show_map": {
+    "description": "Shows places on an interactive map in the user's chat, with an Open in Maps menu on each card for Google Maps or Apple Maps. Use it whenever an answer recommends, compares or locates real places. Give each place a full street address with city and country. Supply latitude and longitude together only from a source. Otherwise omit both or set both to null for geocoding. Never use zero as a placeholder. For the exact origin (0,0), omit the address. To correct a map, call again with the same title in the same turn to replace it. Do not draw maps with show_artifact.",
+    "inputSchema": {
+      "type": "object",
+      "required": ["title", "places"],
+      "additionalProperties": false,
+      "properties": {
+        "title": {"type": "string", "description": "Short map title, for example Coffee near King's Cross."},
+        "places": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 25,
+          "items": {
+            "type": "object",
+            "required": ["name"],
+            "additionalProperties": false,
+            "properties": {
+              "name": {"type": "string", "description": "The place's own name."},
+              "address": {"type": "string", "description": "Full street address with city and country."},
+              "latitude": {"anyOf": [{"type": "number"}, {"type": "null"}], "description": "Sourced latitude in decimal degrees, paired with longitude."},
+              "longitude": {"anyOf": [{"type": "number"}, {"type": "null"}], "description": "Sourced longitude in decimal degrees, paired with latitude."},
+              "marker": {"type": "string", "description": "One character shown on the pin and card: a digit, letter or emoji. Left out, places are numbered in order."},
+              "note": {"type": "string", "description": "One short line on why it is on the map."},
+              "rating": {"type": "number", "description": "Rating out of 5, from a source."},
+              "reviews": {"type": "integer", "description": "Number of reviews behind the rating."},
+              "price": {"type": "string", "description": "Price level as shown locally, for example ££ or $$."}
+            }
+          }
+        }
+      }
+    }
   }
 }
