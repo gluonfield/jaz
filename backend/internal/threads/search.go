@@ -6,11 +6,11 @@ import (
 	"sort"
 	"strings"
 	"time"
-	"unicode"
 
 	"github.com/gluonfield/jaz/backend/internal/codexcompat"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	"github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/search"
+	"github.com/gluonfield/jaz/protocol/threadcontext"
 )
 
 const (
@@ -197,7 +197,7 @@ func addSearchHit(byThread map[string]*searchAccumulator, result SearchResult, s
 }
 
 func ftsMatchQuery(query string) string {
-	tokens := searchTokens(query)
+	tokens := threadcontext.SearchTokens(query)
 	terms := make([]string, 0, len(tokens))
 	for _, token := range tokens {
 		if len([]rune(token)) < 2 {
@@ -206,27 +206,6 @@ func ftsMatchQuery(query string) string {
 		terms = append(terms, token+"*")
 	}
 	return strings.Join(terms, " AND ")
-}
-
-func searchTokens(query string) []string {
-	var tokens []string
-	var current strings.Builder
-	flush := func() {
-		if current.Len() == 0 {
-			return
-		}
-		tokens = append(tokens, strings.ToLower(current.String()))
-		current.Reset()
-	}
-	for _, r := range query {
-		if unicode.IsLetter(r) || unicode.IsDigit(r) {
-			current.WriteRune(r)
-			continue
-		}
-		flush()
-	}
-	flush()
-	return tokens
 }
 
 func clampSearchLimit(limit int) int {

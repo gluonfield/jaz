@@ -3,16 +3,19 @@ package threads
 import (
 	"context"
 
+	"github.com/gluonfield/jaz/protocol"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 const MCPToolReadThread = "read_thread"
 
 func (s *Service) AddMCPTools(server *mcp.Server) {
+	read := protocol.BuiltinTools()[MCPToolReadThread]
 	mcp.AddTool(server, &mcp.Tool{
-		Name:        MCPToolReadThread,
+		Name:        read.Name,
+		InputSchema: read.InputSchema,
 		Title:       "Read thread",
-		Description: "Read thread messages. Use query or one seq cursor; otherwise returns recent messages.",
+		Description: read.Description,
 	}, s.ContextMCP)
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "list_threads",

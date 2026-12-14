@@ -140,7 +140,7 @@ func TestBotTaskToolsManageExistingWorkAndDeliverThroughMCP(t *testing.T) {
 	}
 	jaz.cancel(worker.ThreadID)
 	jaz.idle(worker.ThreadID)
-	call("bot_task_update", map[string]any{"id": legacy, "status": "completed", "message": "The supplier comparison is ready."}, false)
+	call("bot_task_update", map[string]any{"id": legacy, "status": "completed", "check_at": "", "depends_on": []int64{}, "message": "The supplier comparison is ready."}, false)
 	call("bot_task_update", map[string]any{"id": id, "status": "completed", "message": "The first quote is cheaper."}, false)
 	for _, taskID := range []int64{legacy, id} {
 		if task := jaz.commitment(taskID); task.Status != storage.CommitmentDone {

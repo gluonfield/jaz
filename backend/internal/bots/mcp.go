@@ -2,13 +2,10 @@ package bots
 
 import (
 	"context"
-	"errors"
-	"strings"
-	"time"
 
 	"github.com/gluonfield/jaz/backend/internal/mcpsession"
-	"github.com/gluonfield/jaz/backend/internal/storage"
-	"github.com/google/jsonschema-go/jsonschema"
+	"github.com/gluonfield/jaz/protocol"
+	"github.com/gluonfield/jaz/protocol/botcommitment"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -36,32 +33,19 @@ func (t *MCPTools) AddTo(server *mcp.Server) {
 // AddBotTo adds the tools only a bot's own thread gets.
 // Task policy lives in the bot prompt so native tool declarations stay small.
 func (t *MCPTools) AddBotTo(server *mcp.Server) {
-	updateSchema, err := jsonschema.For[MCPTaskUpdateInput](nil)
-	if err != nil {
-		panic(err)
-	}
-	updateSchema.Properties["status"].Enum = []any{storage.CommitmentPending, storage.CommitmentInProgress, storage.CommitmentWaitingForUser, storage.CommitmentStopped, storage.CommitmentDone, storage.CommitmentDropped}
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "send_message",
 		Title:       "Send a chat message",
 		Description: "Send a text message as yourself. In a group chat turn it posts to the group, when answering a bot it goes to that bot, and otherwise it reaches the user in your chat. App presentation tools can also deliver a visible answer; do not repeat a result the host has already presented.",
 	}, t.Send)
-	mcp.AddTool(server, &mcp.Tool{
-		Name:        "bot_task_create",
-		Title:       "Create a task",
-		Description: "Track work before delegating or promising a later result. Returns id; pass it as task to create_thread or send_message_to_thread.",
-	}, t.CreateTask)
-	mcp.AddTool(server, &mcp.Tool{
-		Name:        "bot_task_update",
-		InputSchema: updateSchema,
-		Title:       "Update a task",
-		Description: "Update task; message gives a checked result, question or stop/cancel/resume reason.",
-	}, t.UpdateTask)
-	mcp.AddTool(server, &mcp.Tool{
-		Name:        "bot_task_list",
-		Title:       "List unfinished tasks",
-		Description: "Read all of your unfinished tasks, including pending, in_progress, waiting_for_user and stopped, with their ids, prerequisites, question references and current worker states. Includes every open task without a result limit.",
-	}, t.ListTasks)
+	builtins := protocol.BuiltinTools()
+	taskTool := func(name, title string) *mcp.Tool {
+		tool := builtins[name]
+		return &mcp.Tool{Name: name, Title: title, Description: tool.Description, InputSchema: tool.InputSchema}
+	}
+	mcp.AddTool(server, taskTool("bot_task_create", "Create a task"), t.CreateTask)
+	mcp.AddTool(server, taskTool("bot_task_update", "Update a task"), t.UpdateTask)
+	mcp.AddTool(server, taskTool("bot_task_list", "List unfinished tasks"), t.ListTasks)
 }
 
 type MCPListInput struct{}
@@ -128,50 +112,27 @@ func (t *MCPTools) Send(_ context.Context, req *mcp.CallToolRequest, input MCPSe
 	return nil, MCPSendOutput{Sent: true}, nil
 }
 
-type MCPTaskCreateInput struct {
-	Name    string `json:"name,omitempty"`
-	Request string `json:"request" jsonschema:"Outcome and completion check."`
-	Next    string `json:"next,omitempty"`
-}
-
-type MCPTaskUpdateInput struct {
-	ID               int64    `json:"id"`
-	Name             string   `json:"name,omitempty"`
-	Request          string   `json:"request,omitempty"`
-	Next             string   `json:"next,omitempty"`
-	Status           string   `json:"status,omitempty"`
-	Message          string   `json:"message,omitempty"`
-	AnsweredQuestion int64    `json:"answered_question,omitempty" jsonschema:"Waiting question_seq."`
-	CheckAt          *string  `json:"check_at,omitempty"`
-	DependsOn        *[]int64 `json:"depends_on,omitempty"`
-}
+type MCPTaskCreateInput = botcommitment.Input
+type MCPTaskUpdateInput = botcommitment.Input
 
 type MCPTaskOutput struct {
 	ID int64 `json:"id"`
 }
 
 func (t *MCPTools) CreateTask(_ context.Context, req *mcp.CallToolRequest, input MCPTaskCreateInput) (*mcp.CallToolResult, MCPTaskOutput, error) {
-	id, err := t.service.Commit(mcpsession.SessionID(req), Commit{Name: input.Name, Request: input.Request, Next: input.Next})
-	return nil, MCPTaskOutput{ID: id}, err
+	return t.changeTask(req, "bot_task_create", input)
 }
 
 func (t *MCPTools) UpdateTask(_ context.Context, req *mcp.CallToolRequest, input MCPTaskUpdateInput) (*mcp.CallToolResult, MCPTaskOutput, error) {
-	if input.ID <= 0 {
-		return nil, MCPTaskOutput{}, errors.New("task id must be positive")
+	return t.changeTask(req, "bot_task_update", input)
+}
+
+func (t *MCPTools) changeTask(req *mcp.CallToolRequest, tool string, input botcommitment.Input) (*mcp.CallToolResult, MCPTaskOutput, error) {
+	change, err := input.Change(tool)
+	if err != nil {
+		return nil, MCPTaskOutput{}, err
 	}
-	var checkAt *time.Time
-	if input.CheckAt != nil {
-		at := time.Time{}
-		if value := strings.TrimSpace(*input.CheckAt); value != "" {
-			parsed, err := time.Parse(time.RFC3339, value)
-			if err != nil {
-				return nil, MCPTaskOutput{}, errors.New("check_at must be an RFC3339 timestamp or empty to clear")
-			}
-			at = parsed
-		}
-		checkAt = &at
-	}
-	id, err := t.service.Commit(mcpsession.SessionID(req), Commit{ID: input.ID, Name: input.Name, Request: input.Request, Next: input.Next, Status: input.Status, Message: input.Message, DependsOn: input.DependsOn, AnsweredQuestion: input.AnsweredQuestion, CheckAt: checkAt})
+	id, err := t.service.Commit(mcpsession.SessionID(req), change)
 	return nil, MCPTaskOutput{ID: id}, err
 }
 

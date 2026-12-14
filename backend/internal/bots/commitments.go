@@ -3,7 +3,6 @@ package bots
 import (
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
@@ -34,11 +33,6 @@ func (s *Service) Commit(threadID string, change Commit) (int64, error) {
 	if err != nil || record.Kind != KindBot {
 		return 0, errors.New("tasks are kept in a bot's own chat")
 	}
-	change.Name = strings.TrimSpace(change.Name)
-	change.Request = strings.TrimSpace(change.Request)
-	change.Next = strings.TrimSpace(change.Next)
-	change.Message = strings.TrimSpace(change.Message)
-
 	var state botcommitment.State
 	if change.ID != 0 {
 		current, err := s.open(threadID, change.ID)
@@ -83,9 +77,7 @@ func (s *Service) Commit(threadID string, change Commit) (int64, error) {
 	task.Status = change.Status
 	task.QuestionSeq = state.QuestionSeq
 	task.CheckAt = change.CheckAt
-	if change.DependsOn != nil {
-		task.DependsOn = append([]int64{}, *change.DependsOn...)
-	}
+	task.DependsOn = change.DependsOn
 	if action == botcommitment.Ask {
 		event, err := s.store.AskCommitment(task, taskMessage(session, change.Message, &sessionevents.TaskChange{IDs: []int64{task.ID}, Status: storage.CommitmentWaitingForUser}))
 		if err == nil {
