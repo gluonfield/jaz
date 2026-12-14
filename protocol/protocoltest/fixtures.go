@@ -24,6 +24,7 @@ func TaskDelivery(id int64) []TaskCall {
 		{"bot_task_list", map[string]any{"limit": 1}, `does not accept "limit"`},
 		{"bot_task_create", map[string]any{}, "requires request"},
 		{"bot_task_create", map[string]any{"request": "Unwanted", "status": "pending"}, `does not accept "status"`},
+		{"bot_task_create", map[string]any{"request": "Unwanted", "name": "Tighten the bot prompt across Local and Cloud"}, "name must be at most 40 characters"},
 		{update, map[string]any{"status": "completed"}, "requires id"},
 		{update, map[string]any{"id": "1"}, "id must be an integer"},
 		{update, map[string]any{"id": nil}, "id must be an integer"},

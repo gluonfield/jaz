@@ -7,6 +7,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/gluonfield/jaz/protocol"
 )
@@ -19,9 +20,10 @@ type inputSchema struct {
 }
 
 type property struct {
-	Type  string
-	Enum  []string
-	Items *property
+	Type      string
+	Enum      []string
+	MaxLength int
+	Items     *property
 }
 
 var inputs = func() map[string]inputSchema {
@@ -76,6 +78,9 @@ func (p property) check(name string, value any) error {
 		}
 		if len(p.Enum) > 0 && !slices.Contains(p.Enum, text) {
 			return fmt.Errorf("%s must be one of %s", name, strings.Join(p.Enum, ", "))
+		}
+		if p.MaxLength > 0 && utf8.RuneCountInString(text) > p.MaxLength {
+			return fmt.Errorf("%s must be at most %d characters", name, p.MaxLength)
 		}
 	case "integer":
 		number, _ := value.(json.Number)

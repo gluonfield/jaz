@@ -469,6 +469,7 @@ type Message struct {
 type CreateSession struct {
 	Slug            string
 	Title           string
+	TitleLocked     bool
 	ParentID        string
 	Runtime         string
 	RuntimeRef      *RuntimeRef

@@ -136,6 +136,8 @@ type SpawnRequest struct {
 	ACPAgent string
 	Slug     string
 	Title    string
+	// TitleLocked keeps Title when the agent runtime later reports its own.
+	TitleLocked bool
 	// Directory selects a project on the server. Relative paths are resolved
 	// inside the Jaz workspace; omitted paths use a permanent per-chat home.
 	Directory string

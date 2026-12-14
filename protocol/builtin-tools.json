@@ -101,7 +101,7 @@
   },
   "bot_task_create": {
     "description": "Record work owed before delegating. Include the requested outcome and completion check. Pass the returned id as task to create_thread or send_message_to_thread.",
-    "inputSchema": {"type":"object","properties":{"name":{"type":"string"},"request":{"type":"string"},"next":{"type":"string"}},"required":["request"],"additionalProperties":false}
+    "inputSchema": {"type":"object","properties":{"name":{"type":"string","maxLength":40,"description":"Two to five plain words for task lists."},"request":{"type":"string"},"next":{"type":"string"}},"required":["request"],"additionalProperties":false}
   },
   "bot_task_list": {
     "description": "List all unfinished tasks, prerequisites, workers and questions awaiting an answer.",
@@ -113,11 +113,11 @@
       "type":"object", "required":["id"], "additionalProperties":false,
       "properties":{
         "id":{"type":"integer"},
-        "name":{"type":"string"},
+        "name":{"type":"string","maxLength":40,"description":"Two to five plain words for task lists."},
         "request":{"type":"string"},
         "next":{"type":"string"},
         "status":{"type":"string","enum":["pending","in_progress","waiting_for_user","stopped","completed","cancelled"]},
-        "message":{"type":"string","description":"Checked result, question or reason for stopping, cancelling or resuming."},
+        "message":{"type":"string","description":"What the requester is told: the outcome, a question, or why work stopped, was cancelled or resumed."},
         "check_at":{"type":"string","description":"RFC3339 check time on active work. Empty string clears it."},
         "answered_question":{"type":"integer","description":"Current question_seq when resuming after a user reply."},
         "depends_on":{"type":"array","items":{"type":"integer"},"description":"Prerequisite task IDs. Empty array clears them."}

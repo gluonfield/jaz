@@ -210,6 +210,7 @@ func (m *Manager) storedSessionInput(req SpawnRequest, cfg AgentConfig, effort s
 	return storage.CreateSession{
 		Slug:            req.Slug,
 		Title:           req.Title,
+		TitleLocked:     req.TitleLocked,
 		ParentID:        req.ParentID,
 		Runtime:         storage.RuntimeACP,
 		ModelProvider:   sessionModelProvider(req.ACPAgent, cfg),

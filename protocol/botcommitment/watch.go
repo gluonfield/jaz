@@ -1,6 +1,6 @@
 package botcommitment
 
-const WakePrompt = "[owed] Your turn ended with unfinished tasks and no active worker or unmet prerequisite. Reconcile active tasks now: compare each result with its requested outcome and completion check; a finished worker/thread is not task completion. Deliver only reached outcomes with bot_task_update status completed and a message explaining how the check was met. Keep partial work in_progress and update next with what remains, ask an actual missing question with status waiting_for_user and message, stop it with a specific reason when no useful path remains, or cancel it. Stopped tasks remain dormant until explicitly resumed to pending with a justified message. Use bot_task_list for the full current list."
+const WakePrompt = "[owed] Your turn ended with unfinished tasks and no active worker or unmet prerequisite. Reconcile active tasks now: compare each result with its requested outcome and completion check; a finished worker/thread is not task completion. Deliver only reached outcomes with bot_task_update status completed and a message stating the outcome. Keep partial work in_progress and update next with what remains, ask an actual missing question with status waiting_for_user and message, stop it with a specific reason when no useful path remains, or cancel it. Stopped tasks remain dormant until explicitly resumed to pending with a justified message. Use bot_task_list for the full current list."
 
 type Watch struct {
 	Status    string

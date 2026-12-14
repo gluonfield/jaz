@@ -16,7 +16,7 @@ func (m *Manager) CreateThread(ctx context.Context, req SpawnRequest, creation s
 	// Resolve provider configuration only for a new thread. Replays use saved metadata.
 	req.WorkspaceID = m.spawnWorkspace(req)
 	input := storage.CreateSession{
-		Title: req.Title, Slug: req.Slug, WorkspaceID: req.WorkspaceID,
+		Title: req.Title, TitleLocked: req.TitleLocked, Slug: req.Slug, WorkspaceID: req.WorkspaceID,
 		SpaceID: req.SpaceID, ParentID: req.ParentID, Commitment: req.Commitment,
 	}
 	var unlock func()

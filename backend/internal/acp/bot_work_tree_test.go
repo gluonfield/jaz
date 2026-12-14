@@ -8,11 +8,12 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
-// A thread a bot's subtask starts is the bot's work, titled like any thread,
-// and reports to the subtask that started it, never to the bot.
+// A thread a bot's subtask starts is the bot's work, keeps the title the bot
+// gave it over the agent's own, is otherwise titled like any thread, and
+// reports to the subtask that started it, never to the bot.
 func TestAThreadASubtaskStartsIsTheBotsWorkAndReportsToTheSubtask(t *testing.T) {
 	store, root := newTestStore(t)
-	jaz := startJaz(t, testContext(t), store, root, map[string]string{})
+	jaz := startJaz(t, testContext(t), store, root, map[string]string{"JAZ_FAKE_ACP_ECHO_PROMPT_TITLE": "1", "JAZ_FAKE_ACP_UNIQUE_SESSION": "1"})
 	// As serve.go wires it.
 	jaz.manager.ThreadStarted = jaz.server.TitleThread
 	bot := jaz.newBot("Gimli")
@@ -43,11 +44,12 @@ func TestAThreadASubtaskStartsIsTheBotsWorkAndReportsToTheSubtask(t *testing.T) 
 		stored, err := store.LoadSession(review.ThreadID)
 		return err == nil && stored.TitleLocked && stored.Title == "hello from fake agent"
 	})
-	if stored, err := store.LoadSession(worker.ThreadID); err != nil || stored.Title != "Brochure" {
-		t.Fatalf("the subtask's own title became %q, %v", stored.Title, err)
-	}
 	jaz.release()
 	jaz.eventually("the subtask reading the review's result", func() bool {
 		return jaz.promptsContaining("ACP session draft-review") == 1
 	})
+	jaz.idle(worker.ThreadID)
+	if stored, err := store.LoadSession(worker.ThreadID); err != nil || stored.Title != "Brochure" {
+		t.Fatalf("the subtask's own title became %q, %v", stored.Title, err)
+	}
 }

@@ -57,7 +57,7 @@ type MCPCreateInput struct {
 	Prompt        string `json:"prompt"`
 	Agent         string `json:"agent,omitempty"`
 	Slug          string `json:"slug,omitempty"`
-	Title         string `json:"title,omitempty"`
+	Title         string `json:"title,omitempty" jsonschema:"Two to five plain words."`
 	Directory     string `json:"directory,omitempty" jsonschema:"Server path; relative to workspace."`
 	Worktree      bool   `json:"worktree,omitempty"`
 	Branch        string `json:"branch,omitempty"`
@@ -95,6 +95,7 @@ func (t *MCPTools) Create(ctx context.Context, req *mcp.CallToolRequest, input M
 		ACPAgent:        input.Agent,
 		Slug:            input.Slug,
 		Title:           input.Title,
+		TitleLocked:     input.Title != "",
 		Directory:       input.Directory,
 		Worktree:        input.Worktree,
 		Branch:          input.Branch,
