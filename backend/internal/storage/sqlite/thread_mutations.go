@@ -87,16 +87,13 @@ func (s *Store) PatchThreadUserState(id string, patch storage.ThreadUserStatePat
 		return storage.ThreadUserState{}, err
 	}
 	params := threaddb.PatchLocalThreadUserStateParams{ID: id}
-	if patch.PersonalSourcesEnabled != nil {
-		params.PersonalSourcesEnabled = sql.NullInt64{Int64: boolInt(*patch.PersonalSourcesEnabled), Valid: true}
-	}
 	switch {
 	case patch.LastReadSeq != nil:
 		params.LastReadSeq = max(0, *patch.LastReadSeq)
 	case current.Archived || (patch.Unread != nil && !*patch.Unread):
 		params.LastReadSeq = head
 	}
-	state, err := q.PatchLocalThreadUserState(ctx, params)
+	lastReadSeq, err := q.PatchLocalThreadUserState(ctx, params)
 	if err != nil {
 		return storage.ThreadUserState{}, err
 	}
@@ -106,7 +103,7 @@ func (s *Store) PatchThreadUserState(id string, patch storage.ThreadUserStatePat
 		unread = false
 	case patch.Unread != nil && (*patch.Unread || patch.LastReadSeq == nil):
 		unread = *patch.Unread
-	case patch.LastReadSeq != nil && params.LastReadSeq > 0 && state.LastReadSeq >= head:
+	case patch.LastReadSeq != nil && params.LastReadSeq > 0 && lastReadSeq >= head:
 		unread = false
 	}
 	if unread != current.Unread {
@@ -121,6 +118,6 @@ func (s *Store) PatchThreadUserState(id string, patch storage.ThreadUserStatePat
 	s.mirrorSession(current)
 	return storage.ThreadUserState{
 		ThreadID: id, UserID: storage.LocalWorkspaceID, Pinned: current.Pinned, Archived: current.Archived,
-		Unread: unread, LastReadSeq: state.LastReadSeq, PersonalSourcesEnabled: state.PersonalSourcesEnabled.Int64 != 0,
+		Unread: unread, LastReadSeq: lastReadSeq,
 	}, nil
 }

@@ -158,9 +158,6 @@ func (s *Service) UpdateUserState(ctx context.Context, workspace, threadID strin
 	if patch.Archived != nil {
 		payload["archived"] = *patch.Archived
 	}
-	if patch.PersonalSourcesEnabled != nil {
-		payload["personal_sources_enabled"] = *patch.PersonalSourcesEnabled
-	}
 	if patch.LastReadSeq != nil {
 		payload["last_read_seq"] = *patch.LastReadSeq
 	} else if patch.Unread != nil && !*patch.Unread {

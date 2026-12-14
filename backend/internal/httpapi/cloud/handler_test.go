@@ -49,16 +49,16 @@ func TestCloudHTTPRoutesAndWorkspaceIsolation(t *testing.T) {
 				_ = json.NewEncoder(w).Encode(map[string]any{"spaces": []map[string]any{{"id": "s_" + orgID, "org_id": orgID, "name": orgName + " Ops"}}})
 			case r.URL.Path == "/v1/threads" && r.Method == http.MethodGet:
 				_ = json.NewEncoder(w).Encode(map[string]any{"threads": []map[string]any{
-					{"id": threadID, "org_id": orgID, "owner_user_id": "u1", "run_id": threadID, "visibility": "private", "title": threadTitle, "status": "idle", "model_profile_id": "vertex", "model": model, "updated_at": now},
+					{"id": threadID, "org_id": orgID, "owner_user_id": "u1", "run_id": threadID, "title": threadTitle, "status": "idle", "model_profile_id": "vertex", "model": model, "updated_at": now},
 				}})
 			case r.URL.Path == "/v1/threads" && r.Method == http.MethodPost:
 				_ = json.NewEncoder(w).Encode(map[string]any{
-					"id": threadID + "_new", "org_id": orgID, "owner_user_id": "u1", "run_id": threadID + "_new", "visibility": "private",
+					"id": threadID + "_new", "org_id": orgID, "owner_user_id": "u1", "run_id": threadID + "_new",
 					"title": "Fresh Cloud", "status": "idle", "model_profile_id": "vertex", "model": model, "updated_at": now,
 				})
 			case r.URL.Path == "/v1/threads/"+threadID && r.Method == http.MethodGet:
 				_ = json.NewEncoder(w).Encode(map[string]any{
-					"id": threadID, "org_id": orgID, "owner_user_id": "u1", "run_id": threadID, "visibility": "private",
+					"id": threadID, "org_id": orgID, "owner_user_id": "u1", "run_id": threadID,
 					"title": threadTitle, "status": "idle", "pinned": pinnedState, "updated_at": now,
 				})
 			case r.URL.Path == "/v1/threads/"+threadID+"/messages" && r.URL.RawQuery == "after_seq=7":

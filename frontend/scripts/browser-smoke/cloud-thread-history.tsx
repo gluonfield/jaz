@@ -115,7 +115,7 @@ export async function exerciseCloudThreadHistory() {
     { id: 'second', status: 'running', title: 'Desktop-run Cloud chat', runtime_ref: { execution_mode: 'local_acp' as const } },
     { id: 'failed', status: 'failed', title: 'Failed Cloud chat' },
     { id: 'plain', status: 'idle', title: 'Plain Cloud chat' },
-  ].map((row) => cloudThreadToSession({ run_id: row.id, visibility: 'private', updated_at: at, ...row }))
+  ].map((row) => cloudThreadToSession({ run_id: row.id, updated_at: at, ...row }))
   const layout = createRootRoute({
     component: () => <VoiceProvider><TitlebarProvider><ToastProvider><BrowserSessionsContext.Provider value={sessions}><SidePanelStateProvider>
       <TitlebarActionsOutlet />

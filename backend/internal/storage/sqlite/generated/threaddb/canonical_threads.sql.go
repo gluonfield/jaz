@@ -143,30 +143,23 @@ func (q *Queries) InsertThreadTurnReceipt(ctx context.Context, arg InsertThreadT
 }
 
 const patchLocalThreadUserState = `-- name: PatchLocalThreadUserState :one
-INSERT INTO local_thread_user_state(thread_id, last_read_seq, personal_sources_enabled)
-VALUES (?1, ?2, ?3)
+INSERT INTO local_thread_user_state(thread_id, last_read_seq)
+VALUES (?1, ?2)
 ON CONFLICT(thread_id) DO UPDATE SET
-  last_read_seq = MAX(local_thread_user_state.last_read_seq, excluded.last_read_seq),
-  personal_sources_enabled = COALESCE(excluded.personal_sources_enabled, local_thread_user_state.personal_sources_enabled)
-RETURNING last_read_seq, personal_sources_enabled
+  last_read_seq = MAX(local_thread_user_state.last_read_seq, excluded.last_read_seq)
+RETURNING last_read_seq
 `
 
 type PatchLocalThreadUserStateParams struct {
-	ID                     string        `json:"id"`
-	LastReadSeq            int64         `json:"last_read_seq"`
-	PersonalSourcesEnabled sql.NullInt64 `json:"personal_sources_enabled"`
+	ID          string `json:"id"`
+	LastReadSeq int64  `json:"last_read_seq"`
 }
 
-type PatchLocalThreadUserStateRow struct {
-	LastReadSeq            int64         `json:"last_read_seq"`
-	PersonalSourcesEnabled sql.NullInt64 `json:"personal_sources_enabled"`
-}
-
-func (q *Queries) PatchLocalThreadUserState(ctx context.Context, arg PatchLocalThreadUserStateParams) (PatchLocalThreadUserStateRow, error) {
-	row := q.db.QueryRowContext(ctx, patchLocalThreadUserState, arg.ID, arg.LastReadSeq, arg.PersonalSourcesEnabled)
-	var i PatchLocalThreadUserStateRow
-	err := row.Scan(&i.LastReadSeq, &i.PersonalSourcesEnabled)
-	return i, err
+func (q *Queries) PatchLocalThreadUserState(ctx context.Context, arg PatchLocalThreadUserStateParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, patchLocalThreadUserState, arg.ID, arg.LastReadSeq)
+	var last_read_seq int64
+	err := row.Scan(&last_read_seq)
+	return last_read_seq, err
 }
 
 const patchThread = `-- name: PatchThread :execrows

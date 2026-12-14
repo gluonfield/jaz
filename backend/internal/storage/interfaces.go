@@ -57,21 +57,19 @@ type SessionTranscriptReader interface {
 }
 
 type ThreadUserStatePatch struct {
-	Pinned                 *bool  `json:"pinned"`
-	Archived               *bool  `json:"archived"`
-	Unread                 *bool  `json:"unread"`
-	LastReadSeq            *int64 `json:"last_read_seq"`
-	PersonalSourcesEnabled *bool  `json:"personal_sources_enabled"`
+	Pinned      *bool  `json:"pinned"`
+	Archived    *bool  `json:"archived"`
+	Unread      *bool  `json:"unread"`
+	LastReadSeq *int64 `json:"last_read_seq"`
 }
 
 type ThreadUserState struct {
-	ThreadID               string `json:"thread_id"`
-	UserID                 string `json:"user_id"`
-	Pinned                 bool   `json:"pinned"`
-	Archived               bool   `json:"archived"`
-	Unread                 bool   `json:"unread"`
-	LastReadSeq            int64  `json:"last_read_seq"`
-	PersonalSourcesEnabled bool   `json:"personal_sources_enabled"`
+	ThreadID    string `json:"thread_id"`
+	UserID      string `json:"user_id"`
+	Pinned      bool   `json:"pinned"`
+	Archived    bool   `json:"archived"`
+	Unread      bool   `json:"unread"`
+	LastReadSeq int64  `json:"last_read_seq"`
 }
 
 type ThreadMutations interface {

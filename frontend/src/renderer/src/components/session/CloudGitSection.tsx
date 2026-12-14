@@ -1,4 +1,3 @@
-import { useQuery } from '@tanstack/react-query'
 import {
   ArrowUpFromLine,
   Copy,
@@ -20,7 +19,6 @@ import { Input } from '@/components/ui/Input'
 import { useToast } from '@/components/ui/toast'
 import { githubRepoWebUrl, useCloudGitHubBranches } from '@/lib/api/cloudGitHub'
 import { useCloudThreadRepos, type CloudThreadRepoStatus } from '@/lib/api/cloudThreadRepos'
-import { sessionQuery } from '@/lib/api/sessions'
 import type { Session } from '@/lib/api/types'
 import { writeClipboard } from '@/lib/clipboard'
 import { isCloudViewerRole, useCloudSession } from '@/lib/cloudSession'
@@ -30,14 +28,7 @@ export function CloudGitSection({ session, onOpenDiff }: {
   onOpenDiff?: (repo: string) => void
 }) {
   const cloud = useCloudSession()
-  const isViewer = isCloudViewerRole(cloud.user?.role)
-  const isAdmin = cloud.user?.role === 'admin'
-  const thread = useQuery({
-    ...sessionQuery(session.id),
-    enabled: Boolean(cloud.user) && !isAdmin && !isViewer && !session.owner_user_id,
-  })
-  const owner = session.owner_user_id ?? thread.data?.owner_user_id
-  const canManage = Boolean(cloud.user && !isViewer && (isAdmin || cloud.user.id === owner))
+  const canManage = Boolean(cloud.user && !isCloudViewerRole(cloud.user.role))
   const query = useCloudThreadRepos(session.id)
   const actions = useCloudThreadRepoActions(session.id)
   const repos = query.data ?? []
@@ -59,7 +50,6 @@ export function CloudGitSection({ session, onOpenDiff }: {
               key={repo.repo}
               repo={repo}
               canManage={canManage}
-              isViewer={isViewer}
               actions={actions}
               onOpenDiff={onOpenDiff}
             />
@@ -67,14 +57,14 @@ export function CloudGitSection({ session, onOpenDiff }: {
           {canManage ? (
             <AddGitHubRepository
               value={repos}
-              includePersonal={session.visibility !== 'space' || Boolean(session.personal_sources_enabled)}
+              includePersonal
               disabled={actions.busy}
               onSelect={(repo) => void actions.run({ kind: 'attach', repo })}
             />
           ) : repos.length === 0 ? (
             <p className="px-2 text-[12px] text-ink-3">No repositories attached.</p>
           ) : null}
-          {actions.connectRequired && !isViewer ? (
+          {actions.connectRequired && canManage ? (
             <Button className="self-start" variant="ghost" size="sm" onClick={actions.connect} disabled={actions.connecting}>
               <LogIn size={12} /> Connect GitHub
             </Button>
@@ -114,11 +104,10 @@ function BaseBranchField({ repo, value, disabled, onChange }: {
 
 type RepoEdit = { kind: 'base'; branch: string } | { kind: 'detach' }
 
-function GitRepository({ repo, actions, canManage, isViewer, onOpenDiff }: {
+function GitRepository({ repo, actions, canManage, onOpenDiff }: {
   repo: CloudThreadRepoStatus
   actions: ReturnType<typeof useCloudThreadRepoActions>
   canManage: boolean
-  isViewer: boolean
   onOpenDiff?: (repo: string) => void
 }) {
   const [edit, setEdit] = useState<RepoEdit>()
@@ -126,7 +115,7 @@ function GitRepository({ repo, actions, canManage, isViewer, onOpenDiff }: {
   const branch = repo.branch || repo.base_branch || ''
   const base = repo.base_branch || ''
   const webUrl = githubRepoWebUrl(repo.repo)
-  const canOpenPR = Boolean(repo.pr_url || (!isViewer && branch && branch !== base))
+  const canOpenPR = Boolean(repo.pr_url || (canManage && branch && branch !== base))
   const mountDir = repo.mount_dir
   const nextBase = edit?.kind === 'base' ? edit.branch.trim() : ''
   const canSaveBase = nextBase && nextBase !== base && !actions.busy
@@ -216,7 +205,7 @@ function GitRepository({ repo, actions, canManage, isViewer, onOpenDiff }: {
         {onOpenDiff ? (
           <Button variant="ghost" size="sm" onClick={() => onOpenDiff(repo.repo)}><FolderGit2 size={12} /> Changes</Button>
         ) : null}
-        {!isViewer ? (
+        {canManage ? (
           <Button variant="ghost" size="sm" disabled={actions.busy || !branch} onClick={() => void actions.run({ kind: 'push', repo: repo.repo })}><ArrowUpFromLine size={12} /> Push</Button>
         ) : null}
         {canOpenPR ? (

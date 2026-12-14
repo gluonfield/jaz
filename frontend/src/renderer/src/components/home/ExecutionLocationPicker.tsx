@@ -4,7 +4,7 @@ import { MenuRow, MenuSearch, Popover } from '@/components/ui/Popover'
 import type { CloudEnvironment } from '@/lib/api/cloudEnvironments'
 import type { Project } from '@/lib/api/projects'
 import type { ConnectedMachine } from '@/lib/api/serverTypes'
-import { DEFAULT_ENVIRONMENT_ID, DEFAULT_ENVIRONMENT_NAME, environmentFitsSpace, type ThreadEnvironment } from '@/lib/cloudEnvironments'
+import { DEFAULT_ENVIRONMENT_ID, DEFAULT_ENVIRONMENT_NAME, environmentFitsThread, type ThreadEnvironment } from '@/lib/cloudEnvironments'
 
 export type ExecutionLocation = 'local' | 'cloud'
 
@@ -48,14 +48,14 @@ function EnvironmentRows({ choices, active, onPick, onAction }: {
           </MenuRow>
         )}
         {matches.map((item) => {
-          const fits = environmentFitsSpace(item, space)
+          const fits = environmentFitsThread(item, space?.id)
           return (
             <MenuRow
               key={item.id}
               role="menuitemradio"
               selected={active && current.environment?.id === item.id}
               disabled={!fits}
-              trailing={fits ? null : <span className="shrink-0 text-[11.5px] text-ink-3">{item.visibility === 'space' ? 'Select its project' : 'Private threads only'}</span>}
+              trailing={fits ? null : <span className="shrink-0 text-[11.5px] text-ink-3">Select its project</span>}
               onClick={() => onPick(item.id)}
             >
               <Labelled icon={Box}>{item.name}</Labelled>

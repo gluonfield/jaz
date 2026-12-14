@@ -107,19 +107,19 @@ func TestCloudMirrorMultiWorkspaceIsolationAndUsage(t *testing.T) {
 	}
 
 	if err := store.SyncCloudThreads(ctx, accA.ID, []storage.CloudThread{
-		{ID: "ct_1", OrgID: "org_a", OwnerUserID: "usr_1", SpaceID: "sp_shared", RunID: "ct_1", Visibility: "space", Title: "Alpha 1", Status: "idle", ModelProfileID: "vertex", Model: "google/gemini-4-neon", CreatedAt: now, UpdatedAt: now},
-		{ID: "ct_2", OrgID: "org_a", OwnerUserID: "usr_1", RunID: "ct_2", Visibility: "private", Title: "Alpha 2", Status: "idle", CreatedAt: now, UpdatedAt: now.Add(-time.Minute)},
+		{ID: "ct_1", OrgID: "org_a", OwnerUserID: "usr_1", SpaceID: "sp_shared", RunID: "ct_1", Title: "Alpha 1", Status: "idle", ModelProfileID: "vertex", Model: "google/gemini-4-neon", CreatedAt: now, UpdatedAt: now},
+		{ID: "ct_2", OrgID: "org_a", OwnerUserID: "usr_1", RunID: "ct_2", Title: "Alpha 2", Status: "idle", CreatedAt: now, UpdatedAt: now.Add(-time.Minute)},
 	}); err != nil {
 		t.Fatalf("SyncCloudThreads A: %v", err)
 	}
 	if err := store.SyncCloudThreads(ctx, accB.ID, []storage.CloudThread{
-		{ID: "ct_1", OrgID: "org_b", OwnerUserID: "usr_2", SpaceID: "sp_shared", RunID: "ct_1", Visibility: "space", Title: "Beta 1", Status: "idle", ModelProfileID: "anthropic", Model: "claude-4", CreatedAt: now, UpdatedAt: now},
+		{ID: "ct_1", OrgID: "org_b", OwnerUserID: "usr_2", SpaceID: "sp_shared", RunID: "ct_1", Title: "Beta 1", Status: "idle", ModelProfileID: "anthropic", Model: "claude-4", CreatedAt: now, UpdatedAt: now},
 	}); err != nil {
 		t.Fatalf("SyncCloudThreads B: %v", err)
 	}
 	// Resyncing A without ct_2 removes ct_2 from A, and never touches B.
 	if err := store.SyncCloudThreads(ctx, accA.ID, []storage.CloudThread{
-		{ID: "ct_1", OrgID: "org_a", OwnerUserID: "usr_1", SpaceID: "sp_shared", RunID: "ct_1", Visibility: "space", Title: "Alpha 1 Updated", Status: "idle", ModelProfileID: "vertex", Model: "google/gemini-4-neon", CreatedAt: now, UpdatedAt: now.Add(time.Minute)},
+		{ID: "ct_1", OrgID: "org_a", OwnerUserID: "usr_1", SpaceID: "sp_shared", RunID: "ct_1", Title: "Alpha 1 Updated", Status: "idle", ModelProfileID: "vertex", Model: "google/gemini-4-neon", CreatedAt: now, UpdatedAt: now.Add(time.Minute)},
 	}); err != nil {
 		t.Fatalf("SyncCloudThreads A 2: %v", err)
 	}
@@ -349,5 +349,38 @@ func TestWorkspacesMigrationUpgradesLegacySingleCloudAccount(t *testing.T) {
 	localUsage, err := upgraded.UsageEventsForWorkspace(storage.LocalWorkspaceID, time.UnixMilli(nowMs-60_000), time.UnixMilli(nowMs+60_000))
 	if err != nil || len(localUsage) != 1 || localUsage[0].SessionID != localSess.ID {
 		t.Fatalf("existing local usage must stay in 'local', got %+v err=%v", localUsage, err)
+	}
+}
+
+func TestCloudMirrorMigrationKeepsOnlyOwnedProjectHistory(t *testing.T) {
+	store, err := New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	downgradeSchema(t, store, 124)
+	_, err = store.db.Exec(`
+		INSERT INTO cloud_accounts (id, base_url, org_id, user_id)
+		VALUES ('acct', 'https://cloud.example.test', 'org', 'me');
+		INSERT INTO cloud_threads (account_id, id, org_id, owner_user_id, space_id, run_id, visibility)
+		VALUES ('acct', 'own', 'org', 'me', 'project', 'one', 'space'),
+		       ('acct', 'other', 'org', 'peer', 'project', 'two', 'space');
+		INSERT INTO cloud_history_pages (account_id, thread_id, after_seq, replay_cursor, history_revision, body)
+		SELECT account_id, id, 0, 1, 1, X'01' FROM cloud_threads;
+	`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.migrate(); err != nil {
+		t.Fatal(err)
+	}
+	threads, err := store.ListCloudThreads(t.Context(), "acct", false)
+	if err != nil || len(threads) != 1 || threads[0].ID != "own" || threads[0].SpaceID != "project" {
+		t.Fatalf("threads after upgrade = %+v, %v", threads, err)
+	}
+	var cached string
+	err = store.db.QueryRow("SELECT group_concat(thread_id) FROM cloud_history_pages").Scan(&cached)
+	if err != nil || cached != "own" {
+		t.Fatalf("cached histories after upgrade = %q, %v", cached, err)
 	}
 }

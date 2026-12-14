@@ -76,12 +76,12 @@ func TestCanonicalThreadMutationsUpdateLocalStateAndRemoveHistory(t *testing.T) 
 		t.Fatal(err)
 	}
 	var state storage.ThreadUserState
-	got := request("PUT", "/user-state", `{"pinned":true,"unread":false,"last_read_seq":7,"personal_sources_enabled":true}`, 200)
-	if err := json.Unmarshal(got.Body.Bytes(), &state); err != nil || !state.Pinned || state.LastReadSeq != 7 || !state.PersonalSourcesEnabled || state.Unread {
+	got := request("PUT", "/user-state", `{"pinned":true,"unread":false,"last_read_seq":7}`, 200)
+	if err := json.Unmarshal(got.Body.Bytes(), &state); err != nil || !state.Pinned || state.LastReadSeq != 7 || state.Unread {
 		t.Fatalf("user state = %s (%v)", got.Body, err)
 	}
 	got = request("PUT", "/user-state", `{"pinned":false,"last_read_seq":1}`, 200)
-	if err := json.Unmarshal(got.Body.Bytes(), &state); err != nil || state.Pinned || state.LastReadSeq != 7 || !state.PersonalSourcesEnabled {
+	if err := json.Unmarshal(got.Body.Bytes(), &state); err != nil || state.Pinned || state.LastReadSeq != 7 {
 		t.Fatalf("read cursor regressed = %s (%v)", got.Body, err)
 	}
 	request("DELETE", "", "", 200)

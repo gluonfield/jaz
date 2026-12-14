@@ -17,7 +17,6 @@ import { fileAttachment } from '@/components/session/composerAttachmentTypes'
 import { useComposerDraft } from '@/components/session/useComposerDraft'
 import { AgentModelControls, useNewThreadControls, useNewThreadVoice } from '@/components/session/useNewThreadControls'
 import { FastModeOption } from '@/components/session/NativeModelOptions'
-import { SwitchRow } from '@/components/ui/Switch'
 import { useToast } from '@/components/ui/toast'
 import { missingEnvironmentSecrets, type EnvironmentUserSecret } from '@/lib/api/cloudEnvironments'
 import { useCloudMachinesQuery } from '@/lib/hooks/useCloudCatalogQueries'
@@ -128,10 +127,7 @@ function NewSessionPage() {
     setSpaceId(search.space ?? '')
   }, [cloud.activeWorkspaceId, search.space])
 
-  const [sharingDevice, setSharingDevice] = useState<{ account: string; space: string }>()
-  const sharedDevice = !targetIsCloud && selectedProject?.visibility !== undefined && selectedProject.visibility !== 'private'
-  const personalSources = Boolean(sharedDevice && sharingDevice?.account === account && sharingDevice.space === spaceId)
-  const canStart = (!access || Boolean(access.execution)) && (!sharedDevice || personalSources)
+  const canStart = !access || Boolean(access.execution)
   const { environment, choices: environmentChoices, modal: environmentsModal } = useThreadEnvironment(
     cloud.active && !isViewer && cloud.capabilities.cloud_environments === true,
     chosen?.environmentId ?? search.environment,
@@ -180,7 +176,6 @@ function NewSessionPage() {
           git_repos: targetIsCloud && environment.picksRepos && repos.length ? repos : undefined,
           executor_target: !targetIsCloud && localDevice.data?.connected && localDeviceID ? `device:${localDeviceID}` : undefined,
           ...access?.execution,
-          personal_sources_enabled: personalSources || undefined,
         } : {}),
       }
       if (text === undefined) {
@@ -301,7 +296,7 @@ function NewSessionPage() {
               value={repos}
               placement={controlPlacement}
               disabled={creating || readOnly}
-              includePersonal={!selectedProject || selectedProject.visibility === 'private'}
+              includePersonal
               onChange={setRepos}
             />
           ) : null}
@@ -311,15 +306,6 @@ function NewSessionPage() {
         <>
           {worktreeControl}
           <span className="flex-1" />
-          {sharedDevice ? (
-            <SwitchRow
-              inline
-              label="Enable personal sources"
-              checked={personalSources}
-              disabled={creating}
-              onChange={(checked) => setSharingDevice(checked ? { account, space: spaceId } : undefined)}
-            />
-          ) : null}
           {!cloud.active && <ThreadModeSwitch canvas={canvas} onChange={setCanvas} disabled={creating} />}
         </>
       )}

@@ -76,11 +76,9 @@ export interface CreateSessionInput extends Omit<CreateThread,
   execution_mode?: 'cloud' | 'local_acp'
   device_grant_id?: string
   device_cwd?: string
-  personal_sources_enabled?: boolean
   cloud_credential_profile_id?: string
   cloud_workspace_id?: string
   config_options?: Record<string, string>
-  visibility?: 'private' | 'space'
   git_repos?: CloudThreadGitRepoSpec[]
 }
 
@@ -120,7 +118,6 @@ export async function createSession(input: CreateSessionInput = {}, opening?: Op
     source_id: input.source_id,
     device_grant_id: input.device_grant_id,
     device_cwd: input.device_cwd,
-    personal_sources_enabled: input.personal_sources_enabled,
     environment_id: input.environment_id,
     git_repos: input.git_repos,
   } : payload

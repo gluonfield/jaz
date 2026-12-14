@@ -3,7 +3,7 @@
 Adopt **Approach B — a multi-tenant per-company Control Plane (Postgres + S3-compatible object storage) paired with an ephemeral per-user `jaz` runtime running inside Kubernetes `agent-sandbox`**. Keep standalone local desktop mode unchanged using the exact same `jaz` binary.
 
 This replaces the earlier "Approach A first" lean for three concrete reasons:
-1. **Team plugins need a shared index.** Plugin navigation pages (`backend/internal/plugins/page.go`) aggregate threads and `status.json` across the team (e.g. a shared Tenders board across sales and estimation reps). Per-user SQLite volumes cannot serve cross-user pages or team threads without waking every user's instance or building a brittle sync layer.
+1. **Team plugins need a shared index.** Plugin navigation pages (`backend/internal/plugins/page.go`) aggregate threads and `status.json` for their owner. Per-user SQLite volumes cannot serve shared project resources without waking every user's instance or building a brittle sync layer.
 2. **Storage boundaries already exist.** `backend/internal/storage/interfaces.go` already separates `SessionStore`, `MessageStore`, `SessionEventStore`, `SettingsStorage`, and `UsageEventStore`. The earlier concern about restoring a multi-GB SQLite database into every sandbox disappears once Postgres owns the thread event log and S3 owns blobs, workspaces, and memory.
 3. **Kubernetes `agent-sandbox` covers cloud and bare metal with one deployment.** The same Helm/Kustomize bundle runs on EKS/AKS/GKE or a single bare-metal Linux host running `k3s`, giving customers full VPC or on-premise ownership plus white-labeling.
 
@@ -185,7 +185,7 @@ Using [`kubernetes-sigs/agent-sandbox`](https://agent-sandbox.sigs.k8s.io/docs/)
 - **Primitives used:**
   - `SandboxTemplate`: generic base image containing managed agent CLIs, Python/Office tools for plugins, and a small bootstrapper that pulls/verifies the pinned `jaz` binary hash (so runtime upgrades rarely require rebuilding base images).
   - `SandboxWarmPool`: keeps N pre-booted, unclaimed pods warm (zero tenant data attached) for sub-second `SandboxClaim` allocation.
-  - `SandboxClaim`: **one ephemeral sandbox per active user** (not per thread). A user working across three tender threads reuses one warm pod and hot file cache instead of paying three cold starts. When a second teammate takes over a shared thread, their own sandbox hydrates that thread's S3 workspace — users never share a container or filesystem.
+  - `SandboxClaim`: **one ephemeral sandbox per active user** (not per thread). A user working across three tender threads reuses one warm pod and hot file cache instead of paying three cold starts.
   - `SandboxRouter`: Control Plane proxies sandbox RPC/streams through the router using `X-Sandbox-ID` / `X-Sandbox-Namespace`, avoiding raw Pod IP exposure.
 - **Runtime isolation:**
   - **Cloud VMs (EKS/AKS/GKE):** `gVisor` (`runsc`) via `RuntimeClass` (works without nested KVM).
@@ -226,7 +226,7 @@ Extend `backend/internal/memoryservice` so cloud/team mode routes `memory_search
 | Scope | Read access | Write policy | Connector ingestion | Example (manufacturing / tenders) |
 | --- | --- | --- | --- | --- |
 | **Personal (`user:<uid>`)** | User only (local + cloud) | User's threads + personal `dream` (plus opt-in one-way Mac upload) | User's Gmail/Outlook, Zoom, WhatsApp | Personal notes, drafting style, private follow-ups |
-| **Team Space (`space:<sid>`)** | Space members (e.g. `DC Tenders`, `Non-DC Tenders`, `West Sales`) | **Shared-space threads or explicit "Save to team memory" only** — private threads never auto-write here | Shared mailboxes, space-scoped Salesforce/SharePoint folders | Past buyer query rulings, consultant preferences, regional positions |
+| **Team Space (`space:<sid>`)** | Space members (e.g. `DC Tenders`, `Non-DC Tenders`, `West Sales`) | **Explicit project memory writes** — private threads never auto-write here | Shared mailboxes, space-scoped Salesforce/SharePoint folders | Past buyer query rulings, consultant preferences, regional positions |
 | **Org (`org:<tid>`)** | All org users (or role-filtered) | Curators/admins only (or PR-style approval from agents; mirrorable from Git/SharePoint) | Approved company repositories / ERP read-only feeds | Product matrix, 40 engine data sheets, standard deviations, common remarks |
 
 - **Propagation of fixes & deletions:** Every memory page stays Markdown in S3 with a revision row in Postgres. Correcting a data-sheet value or deleting a stale deviation immediately re-indexes that scope across the entire company with a full audit trail (`who`, `when`, `source thread`).
@@ -265,7 +265,7 @@ Source review of [`herdrdev/herdr`](https://github.com/herdrdev/herdr) highlight
    - Add `worker` runtime mode flags (`--control-plane-url`, short-lived JWT auth, workspace S3 sync on turn boundaries).
 2. **Phase 2 — Control plane + K8s `agent-sandbox` + team threads:**
    - Stand up Control Plane (OIDC/Entra ID, API gateway, Postgres thread/event service, Model Gateway, `K8sAgentSandboxDriver` + local `DockerPodmanDriver`, Helm chart for cloud & bare-metal `k3s` + MinIO).
-   - Ship team threads (Private / Shared / Space), team plugin pages (`tenders`), and org-pinned plugin catalogue + white-label config.
+   - Ship private threads in shared projects, team plugin pages (`tenders`), and org-pinned plugin catalogue + white-label config.
 3. **Phase 3 — Three-tier memory + centralized enterprise connectors:**
    - Deploy Scoped Memory Router (`Personal` / `Space` / `Org`) with explicit promotion and curator controls.
    - Move OAuth vault & MCP proxy to Control Plane `ConnectorGateway`; add Microsoft 365 (Entra/Outlook/SharePoint/OneDrive/Teams) and Salesforce/SAP connectors.

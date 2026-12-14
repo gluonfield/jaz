@@ -653,7 +653,6 @@ export type Session = {
   model?: string
   model_provider?: string
   owner_user_id?: string
-  personal_sources_enabled?: boolean
   pinned?: boolean
   reasoning_effort?: string
   run_id?: string
@@ -667,7 +666,6 @@ export type Session = {
   title?: string
   unread?: boolean
   updated_at: string
-  visibility?: string
 }
 
 export type SessionEvent = {
@@ -824,7 +822,6 @@ export type Thread = {
   status: string
   title?: string
   updated_at: string
-  visibility?: "private" | "space"
 }
 
 export type Turn = {

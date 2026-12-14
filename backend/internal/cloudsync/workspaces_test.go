@@ -76,7 +76,7 @@ func TestCloudWorkspacesReuseServerAndOrgOnSignIn(t *testing.T) {
 			t.Error("replacing a workspace must not sign out of Cloud")
 		case "/v1/threads":
 			if r.Header.Get("Authorization") == "Bearer bob-first" {
-				_, _ = w.Write([]byte(`{"threads":[{"id":"private-thread","title":"Private chat","owner_user_id":"bob","visibility":"private"}]}`))
+				_, _ = w.Write([]byte(`{"threads":[{"id":"private-thread","title":"Private chat","owner_user_id":"bob"}]}`))
 				return
 			}
 			_, _ = w.Write([]byte(`{"threads":[]}`))

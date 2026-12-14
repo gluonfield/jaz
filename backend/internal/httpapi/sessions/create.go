@@ -29,7 +29,6 @@ type CreateRequest struct {
 	ExecutorTarget           string                        `json:"executor_target,omitempty"`
 	DeviceGrantID            string                        `json:"device_grant_id,omitempty"`
 	DeviceCwd                string                        `json:"device_cwd,omitempty"`
-	PersonalSourcesEnabled   bool                          `json:"personal_sources_enabled,omitempty"`
 	ExecutionMode            string                        `json:"execution_mode,omitempty"`
 	EnvironmentID            string                        `json:"environment_id,omitempty"`
 	GitRepos                 []cloudsync.ThreadGitRepoSpec `json:"git_repos,omitzero"`
@@ -45,8 +44,8 @@ func (r CreateRequest) CloudThread(workspace string) cloudsync.CreateThreadReque
 		Agent: strings.TrimSpace(r.Agent), ModelProfileID: strings.TrimSpace(r.ModelProfileID),
 		Model: strings.TrimSpace(r.Model), ReasoningEffort: strings.TrimSpace(r.ReasoningEffort),
 		ExecutorTarget: target, DeviceGrantID: strings.TrimSpace(r.DeviceGrantID), DeviceCwd: strings.TrimSpace(r.DeviceCwd),
-		PersonalSourcesEnabled: r.PersonalSourcesEnabled, EnvironmentID: strings.TrimSpace(r.EnvironmentID),
-		GitRepos: r.GitRepos,
+		EnvironmentID: strings.TrimSpace(r.EnvironmentID),
+		GitRepos:      r.GitRepos,
 	}
 }
 
@@ -70,7 +69,7 @@ func CloudThreadCreateBody(raw json.RawMessage) json.RawMessage {
 	body := make(map[string]json.RawMessage)
 	for _, key := range []string{
 		"title", "space_id", "agent", "model_profile_id", "model", "reasoning_effort", "source_type", "source_id",
-		"executor_target", "machine_id", "device_grant_id", "device_cwd", "personal_sources_enabled",
+		"executor_target", "machine_id", "device_grant_id", "device_cwd",
 		"environment_id", "git_repos",
 		"initial_message", "idempotency_key", "client_message_id",
 	} {

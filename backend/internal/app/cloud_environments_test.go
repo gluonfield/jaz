@@ -37,7 +37,7 @@ func TestDesktopCloudEnvironmentRoutes(t *testing.T) {
 			if !strings.Contains(string(body), `"environment_id":"env"`) {
 				t.Errorf("thread create lost its environment: %s", body)
 			}
-			response = `{"id":"thread","owner_user_id":"owner","run_id":"thread","status":"idle","visibility":"private"}`
+			response = `{"id":"thread","owner_user_id":"owner","run_id":"thread","status":"idle"}`
 		default:
 			response = "{}"
 		}

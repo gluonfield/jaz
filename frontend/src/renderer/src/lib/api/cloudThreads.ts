@@ -40,7 +40,6 @@ export interface CloudThread extends Omit<Thread, 'created_at'> {
   owner_user_id?: string
   space_id?: string | null
   run_id: string
-  visibility: 'private' | 'space'
   source_type?: string
   source_id?: string
   title: string
@@ -53,7 +52,6 @@ export interface CloudThread extends Omit<Thread, 'created_at'> {
   reasoning_effort?: string
   runtime_ref?: Partial<RuntimeRef>
   runtime_ref_json?: Record<string, unknown> | null
-  personal_sources_enabled?: boolean
   pinned?: boolean
   archived?: boolean
   unread?: boolean
@@ -443,10 +441,8 @@ export function cloudThreadToSession(thread: CloudThread): Session {
     model: thread.model || undefined,
     reasoning_effort: thread.reasoning_effort || undefined,
     space_id: thread.space_id || undefined,
-    visibility: thread.visibility === 'space' ? 'space' : 'private',
     run_id: thread.run_id || thread.id,
     owner_user_id: thread.owner_user_id,
-    personal_sources_enabled: thread.personal_sources_enabled,
     pinned: Boolean(thread.pinned),
     archived: Boolean(thread.archived),
     unread: Boolean(thread.unread),

@@ -200,8 +200,8 @@ test('Spaces, Thread User State, Instructions body_md + 409 conflict, RBAC, and 
       return Response.json({ id: 'spc_2', name: body.name })
     }
     if (parsed.pathname === '/v1/threads/thr_1/user-state' && init?.method === 'PUT') {
-      expect(body).toEqual({ personal_sources_enabled: true })
-      return Response.json({ ok: true, thread_id: 'thr_1', personal_sources_enabled: true })
+      expect(body).toEqual({ pinned: true })
+      return Response.json({ ok: true, thread_id: 'thr_1', pinned: true })
     }
     if (parsed.pathname === '/v1/instructions/org/org_acme/agents' && (init?.method || 'GET') === 'GET') {
       return Response.json({
@@ -269,10 +269,7 @@ test('Spaces, Thread User State, Instructions body_md + 409 conflict, RBAC, and 
   expect(await api.projectsQuery.queryFn({})).toEqual([{ id: 'spc_1', name: 'Engineering', member_count: 4 }])
   expect(await api.archivedProjectsQuery.queryFn({})).toEqual([{ id: 'spc_0', name: 'Old', archived: true }])
   expect(await api.createProject({ name: 'Platform' })).toEqual({ id: 'spc_2', name: 'Platform' })
-  expect(await api.updateThreadUserState('thr_1', { personal_sources_enabled: true })).toMatchObject({
-    thread_id: 'thr_1',
-    personal_sources_enabled: true,
-  })
+  await api.updateThreadUserState('thr_1', { pinned: true })
 
   const doc = await api.getInstruction('org', 'org_acme', 'agents')
   expect(doc.body_md).toBe('# Org Rules')
@@ -475,7 +472,6 @@ test('Cloud mode routes session listing, creation, messages, and turns to /v1/th
         threads: [{
           id: 'thr_1',
           run_id: 'run_1',
-          visibility: 'space',
           space_id: 'spc_1',
           title: 'Q4 Audit',
           status: 'idle',
@@ -488,7 +484,6 @@ test('Cloud mode routes session listing, creation, messages, and turns to /v1/th
       return Response.json({
         id: 'thr_2',
         run_id: 'run_2',
-        visibility: body.space_id ? 'space' : 'private',
         space_id: body.space_id ?? null,
         title: body.title ?? '',
         status: 'idle',
@@ -499,7 +494,6 @@ test('Cloud mode routes session listing, creation, messages, and turns to /v1/th
       return Response.json({
         id: 'thr_2',
         run_id: 'run_2',
-        visibility: 'private',
         title: 'Cloud Check',
         status: 'idle',
         updated_at: '2026-11-22T12:05:00Z',
@@ -511,7 +505,6 @@ test('Cloud mode routes session listing, creation, messages, and turns to /v1/th
           id: 'thr_2',
           slug: 'thr_2',
           run_id: 'run_2',
-          visibility: 'private',
           title: 'Cloud Check',
           status: 'idle',
           runtime: 'acp',
@@ -700,7 +693,7 @@ test('Desktop unified single-origin mode: all session, turn, pin, and sidebar ca
     if (parsed.pathname === '/v1/sessions' && method === 'POST') {
       const body = JSON.parse(String(init.body))
       if (body.model_profile_id) {
-        return Response.json({ id: 'thr_cloud_1', slug: 'thr_cloud_1', run_id: 'run_cloud_1', backend: 'cloud', visibility: 'private', title: 'Cloud Hydrogen', status: 'idle', runtime: 'acp', created_at: '2026-11-22T12:10:00Z', updated_at: '2026-11-22T12:10:00Z', last_attention_at: '2026-11-22T12:10:00Z' })
+        return Response.json({ id: 'thr_cloud_1', slug: 'thr_cloud_1', run_id: 'run_cloud_1', backend: 'cloud', title: 'Cloud Hydrogen', status: 'idle', runtime: 'acp', created_at: '2026-11-22T12:10:00Z', updated_at: '2026-11-22T12:10:00Z', last_attention_at: '2026-11-22T12:10:00Z' })
       }
       return Response.json({ id: 'loc_1', slug: 'loc_1', title: 'Local work', status: 'idle', runtime: 'acp', created_at: '2026-11-22T10:00:00Z', updated_at: '2026-11-22T10:00:00Z', last_attention_at: '2026-11-22T10:00:00Z' })
     }
@@ -855,7 +848,6 @@ test('cloudThreadToSession infers agent and openCloudThreadEvents streams canoni
   const geminiSess = api.cloudThreadToSession({
     id: 'thr_1',
     run_id: 'thr_1',
-    visibility: 'private',
     title: 'Hi',
     status: 'idle',
     model_profile_id: 'vertex-default',
@@ -868,7 +860,6 @@ test('cloudThreadToSession infers agent and openCloudThreadEvents streams canoni
   const codexSess = api.cloudThreadToSession({
     id: 'thr_2',
     run_id: 'thr_2',
-    visibility: 'private',
     title: 'Codex',
     status: 'idle',
     model_profile_id: 'acp:codex',
@@ -938,7 +929,7 @@ test('listCloudModelProfiles preserves reasoning efforts and Cloud thread/projec
       })
     }
     if (parsed.pathname === '/v1/threads/thr_1' && init.method === 'PATCH') {
-      return Response.json({ id: 'thr_1', run_id: 'thr_1', visibility: 'private', title: body.title ?? 'Moved', space_id: body.space_id ?? null, status: 'idle', updated_at: '2026-11-24T15:00:00Z' })
+      return Response.json({ id: 'thr_1', run_id: 'thr_1', title: body.title ?? 'Moved', space_id: body.space_id ?? null, status: 'idle', updated_at: '2026-11-24T15:00:00Z' })
     }
     if (parsed.pathname === '/v1/threads/thr_1' && init.method === 'DELETE') {
       return Response.json({ deleted: true, id: 'thr_1' })
@@ -1119,7 +1110,6 @@ test('cloudThreadToSession preserves failed error text and resolves Codex/Claude
   const failed = api.cloudThreadToSession({
     id: 'thr_err',
     run_id: 'thr_err',
-    visibility: 'private',
     title: 'Failed Codex',
     status: 'failed',
     error: 'codex_oauth api error (status 400): model not supported',

@@ -178,7 +178,6 @@ SELECT
   owner_user_id,
   space_id,
   run_id,
-  visibility,
   source_type,
   source_id,
   title,
@@ -189,7 +188,6 @@ SELECT
   reasoning_effort,
   executor_target,
   runtime_ref_json,
-  personal_sources_enabled,
   pinned,
   archived,
   unread,
@@ -216,7 +214,6 @@ func (q *Queries) GetCloudThread(ctx context.Context, arg GetCloudThreadParams) 
 		&i.OwnerUserID,
 		&i.SpaceID,
 		&i.RunID,
-		&i.Visibility,
 		&i.SourceType,
 		&i.SourceID,
 		&i.Title,
@@ -227,7 +224,6 @@ func (q *Queries) GetCloudThread(ctx context.Context, arg GetCloudThreadParams) 
 		&i.ReasoningEffort,
 		&i.ExecutorTarget,
 		&i.RuntimeRefJson,
-		&i.PersonalSourcesEnabled,
 		&i.Pinned,
 		&i.Archived,
 		&i.Unread,
@@ -417,7 +413,6 @@ SELECT
   owner_user_id,
   space_id,
   run_id,
-  visibility,
   source_type,
   source_id,
   title,
@@ -428,7 +423,6 @@ SELECT
   reasoning_effort,
   executor_target,
   runtime_ref_json,
-  personal_sources_enabled,
   pinned,
   archived,
   unread,
@@ -462,7 +456,6 @@ func (q *Queries) ListCloudThreads(ctx context.Context, arg ListCloudThreadsPara
 			&i.OwnerUserID,
 			&i.SpaceID,
 			&i.RunID,
-			&i.Visibility,
 			&i.SourceType,
 			&i.SourceID,
 			&i.Title,
@@ -473,7 +466,6 @@ func (q *Queries) ListCloudThreads(ctx context.Context, arg ListCloudThreadsPara
 			&i.ReasoningEffort,
 			&i.ExecutorTarget,
 			&i.RuntimeRefJson,
-			&i.PersonalSourcesEnabled,
 			&i.Pinned,
 			&i.Archived,
 			&i.Unread,
@@ -647,26 +639,23 @@ UPDATE cloud_threads
 SET
   pinned = ?1,
   archived = ?2,
-  personal_sources_enabled = ?3,
-  unread = ?4
-WHERE account_id = ?5
-  AND id = ?6
+  unread = ?3
+WHERE account_id = ?4
+  AND id = ?5
 `
 
 type UpdateCloudThreadUserStateParams struct {
-	Pinned                 int64  `json:"pinned"`
-	Archived               int64  `json:"archived"`
-	PersonalSourcesEnabled int64  `json:"personal_sources_enabled"`
-	Unread                 int64  `json:"unread"`
-	AccountID              string `json:"account_id"`
-	ID                     string `json:"id"`
+	Pinned    int64  `json:"pinned"`
+	Archived  int64  `json:"archived"`
+	Unread    int64  `json:"unread"`
+	AccountID string `json:"account_id"`
+	ID        string `json:"id"`
 }
 
 func (q *Queries) UpdateCloudThreadUserState(ctx context.Context, arg UpdateCloudThreadUserStateParams) error {
 	_, err := q.db.ExecContext(ctx, updateCloudThreadUserState,
 		arg.Pinned,
 		arg.Archived,
-		arg.PersonalSourcesEnabled,
 		arg.Unread,
 		arg.AccountID,
 		arg.ID,
@@ -868,7 +857,6 @@ INSERT INTO cloud_threads (
   owner_user_id,
   space_id,
   run_id,
-  visibility,
   source_type,
   source_id,
   title,
@@ -879,7 +867,6 @@ INSERT INTO cloud_threads (
   reasoning_effort,
   executor_target,
   runtime_ref_json,
-  personal_sources_enabled,
   pinned,
   archived,
   unread,
@@ -908,16 +895,13 @@ INSERT INTO cloud_threads (
   ?19,
   ?20,
   ?21,
-  ?22,
-  ?23,
-  ?24
+  ?22
 )
 ON CONFLICT(account_id, id) DO UPDATE SET
   org_id = excluded.org_id,
   owner_user_id = excluded.owner_user_id,
   space_id = excluded.space_id,
   run_id = excluded.run_id,
-  visibility = excluded.visibility,
   source_type = excluded.source_type,
   source_id = excluded.source_id,
   title = excluded.title,
@@ -928,7 +912,6 @@ ON CONFLICT(account_id, id) DO UPDATE SET
   reasoning_effort = excluded.reasoning_effort,
   executor_target = CASE WHEN excluded.executor_target != '' THEN excluded.executor_target ELSE cloud_threads.executor_target END,
   runtime_ref_json = excluded.runtime_ref_json,
-  personal_sources_enabled = excluded.personal_sources_enabled,
   pinned = excluded.pinned,
   archived = excluded.archived,
   unread = excluded.unread,
@@ -937,30 +920,28 @@ ON CONFLICT(account_id, id) DO UPDATE SET
 `
 
 type UpsertCloudThreadParams struct {
-	AccountID              string `json:"account_id"`
-	ID                     string `json:"id"`
-	OrgID                  string `json:"org_id"`
-	OwnerUserID            string `json:"owner_user_id"`
-	SpaceID                string `json:"space_id"`
-	RunID                  string `json:"run_id"`
-	Visibility             string `json:"visibility"`
-	SourceType             string `json:"source_type"`
-	SourceID               string `json:"source_id"`
-	Title                  string `json:"title"`
-	Status                 string `json:"status"`
-	TurnEpoch              int64  `json:"turn_epoch"`
-	ModelProfileID         string `json:"model_profile_id"`
-	Model                  string `json:"model"`
-	ReasoningEffort        string `json:"reasoning_effort"`
-	ExecutorTarget         string `json:"executor_target"`
-	RuntimeRefJson         string `json:"runtime_ref_json"`
-	PersonalSourcesEnabled int64  `json:"personal_sources_enabled"`
-	Pinned                 int64  `json:"pinned"`
-	Archived               int64  `json:"archived"`
-	Unread                 int64  `json:"unread"`
-	LastSeq                int64  `json:"last_seq"`
-	CreatedAtMs            int64  `json:"created_at_ms"`
-	UpdatedAtMs            int64  `json:"updated_at_ms"`
+	AccountID       string `json:"account_id"`
+	ID              string `json:"id"`
+	OrgID           string `json:"org_id"`
+	OwnerUserID     string `json:"owner_user_id"`
+	SpaceID         string `json:"space_id"`
+	RunID           string `json:"run_id"`
+	SourceType      string `json:"source_type"`
+	SourceID        string `json:"source_id"`
+	Title           string `json:"title"`
+	Status          string `json:"status"`
+	TurnEpoch       int64  `json:"turn_epoch"`
+	ModelProfileID  string `json:"model_profile_id"`
+	Model           string `json:"model"`
+	ReasoningEffort string `json:"reasoning_effort"`
+	ExecutorTarget  string `json:"executor_target"`
+	RuntimeRefJson  string `json:"runtime_ref_json"`
+	Pinned          int64  `json:"pinned"`
+	Archived        int64  `json:"archived"`
+	Unread          int64  `json:"unread"`
+	LastSeq         int64  `json:"last_seq"`
+	CreatedAtMs     int64  `json:"created_at_ms"`
+	UpdatedAtMs     int64  `json:"updated_at_ms"`
 }
 
 func (q *Queries) UpsertCloudThread(ctx context.Context, arg UpsertCloudThreadParams) error {
@@ -971,7 +952,6 @@ func (q *Queries) UpsertCloudThread(ctx context.Context, arg UpsertCloudThreadPa
 		arg.OwnerUserID,
 		arg.SpaceID,
 		arg.RunID,
-		arg.Visibility,
 		arg.SourceType,
 		arg.SourceID,
 		arg.Title,
@@ -982,7 +962,6 @@ func (q *Queries) UpsertCloudThread(ctx context.Context, arg UpsertCloudThreadPa
 		arg.ReasoningEffort,
 		arg.ExecutorTarget,
 		arg.RuntimeRefJson,
-		arg.PersonalSourcesEnabled,
 		arg.Pinned,
 		arg.Archived,
 		arg.Unread,

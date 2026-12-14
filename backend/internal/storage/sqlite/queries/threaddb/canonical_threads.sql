@@ -28,12 +28,11 @@ UPDATE threads SET parent_id = NULL WHERE parent_id = ?;
 DELETE FROM threads WHERE id = ?;
 
 -- name: PatchLocalThreadUserState :one
-INSERT INTO local_thread_user_state(thread_id, last_read_seq, personal_sources_enabled)
-VALUES (sqlc.arg(id), sqlc.arg(last_read_seq), sqlc.narg(personal_sources_enabled))
+INSERT INTO local_thread_user_state(thread_id, last_read_seq)
+VALUES (sqlc.arg(id), sqlc.arg(last_read_seq))
 ON CONFLICT(thread_id) DO UPDATE SET
-  last_read_seq = MAX(local_thread_user_state.last_read_seq, excluded.last_read_seq),
-  personal_sources_enabled = COALESCE(excluded.personal_sources_enabled, local_thread_user_state.personal_sources_enabled)
-RETURNING last_read_seq, personal_sources_enabled;
+  last_read_seq = MAX(local_thread_user_state.last_read_seq, excluded.last_read_seq)
+RETURNING last_read_seq;
 
 -- name: ReadHistoryHead :one
 SELECT CAST(COALESCE((SELECT seq FROM thread_history_heads WHERE thread_id = sqlc.arg(id)), 0) AS INTEGER);

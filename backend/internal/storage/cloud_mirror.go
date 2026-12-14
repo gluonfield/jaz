@@ -77,31 +77,29 @@ type CloudSpace struct {
 }
 
 type CloudThread struct {
-	AccountID              string          `json:"-"`
-	ID                     string          `json:"id"`
-	OrgID                  string          `json:"org_id,omitempty"`
-	OwnerUserID            string          `json:"owner_user_id,omitempty"`
-	SpaceID                string          `json:"space_id,omitempty"`
-	RunID                  string          `json:"run_id"`
-	Visibility             string          `json:"visibility"`
-	SourceType             string          `json:"source_type,omitempty"`
-	SourceID               string          `json:"source_id,omitempty"`
-	Title                  string          `json:"title,omitempty"`
-	Status                 string          `json:"status"`
-	Error                  string          `json:"error,omitempty"`
-	TurnEpoch              int64           `json:"turn_epoch,omitempty"`
-	ModelProfileID         string          `json:"model_profile_id,omitempty"`
-	Model                  string          `json:"model,omitempty"`
-	ReasoningEffort        string          `json:"reasoning_effort,omitempty"`
-	ExecutorTarget         string          `json:"executor_target,omitempty"`
-	RuntimeRefJSON         json.RawMessage `json:"runtime_ref_json,omitempty"`
-	PersonalSourcesEnabled bool            `json:"personal_sources_enabled,omitempty"`
-	Pinned                 bool            `json:"pinned,omitempty"`
-	Archived               bool            `json:"archived,omitempty"`
-	Unread                 bool            `json:"unread,omitempty"`
-	LastSeq                int64           `json:"last_seq,omitempty"`
-	CreatedAt              time.Time       `json:"created_at,omitzero"`
-	UpdatedAt              time.Time       `json:"updated_at,omitzero"`
+	AccountID       string          `json:"-"`
+	ID              string          `json:"id"`
+	OrgID           string          `json:"org_id,omitempty"`
+	OwnerUserID     string          `json:"owner_user_id,omitempty"`
+	SpaceID         string          `json:"space_id,omitempty"`
+	RunID           string          `json:"run_id"`
+	SourceType      string          `json:"source_type,omitempty"`
+	SourceID        string          `json:"source_id,omitempty"`
+	Title           string          `json:"title,omitempty"`
+	Status          string          `json:"status"`
+	Error           string          `json:"error,omitempty"`
+	TurnEpoch       int64           `json:"turn_epoch,omitempty"`
+	ModelProfileID  string          `json:"model_profile_id,omitempty"`
+	Model           string          `json:"model,omitempty"`
+	ReasoningEffort string          `json:"reasoning_effort,omitempty"`
+	ExecutorTarget  string          `json:"executor_target,omitempty"`
+	RuntimeRefJSON  json.RawMessage `json:"runtime_ref_json,omitempty"`
+	Pinned          bool            `json:"pinned,omitempty"`
+	Archived        bool            `json:"archived,omitempty"`
+	Unread          bool            `json:"unread,omitempty"`
+	LastSeq         int64           `json:"last_seq,omitempty"`
+	CreatedAt       time.Time       `json:"created_at,omitzero"`
+	UpdatedAt       time.Time       `json:"updated_at,omitzero"`
 }
 
 func NormalizeWorkspaceID(id string) string {
@@ -129,40 +127,34 @@ func (t CloudThread) ToSession() Session {
 	if created.IsZero() {
 		created = updated
 	}
-	visibility := "private"
-	if t.Visibility == "space" {
-		visibility = "space"
-	}
 	runID := t.RunID
 	if runID == "" {
 		runID = t.ID
 	}
 	return Session{
-		ID:                     t.ID,
-		Slug:                   t.ID,
-		Title:                  t.Title,
-		SourceType:             t.SourceType,
-		SourceID:               t.SourceID,
-		WorkspaceID:            t.AccountID,
-		Status:                 mapCloudStatus(t.Status),
-		Error:                  t.Error,
-		Runtime:                RuntimeACP,
-		RuntimeRef:             &RuntimeRef{Type: RuntimeACP, Agent: agentName, Cwd: ref.Cwd, ExecutionMode: ref.ExecutionMode},
-		ModelProvider:          t.ModelProfileID,
-		Model:                  t.Model,
-		ReasoningEffort:        t.ReasoningEffort,
-		SpaceID:                t.SpaceID,
-		Visibility:             visibility,
-		RunID:                  runID,
-		OwnerUserID:            t.OwnerUserID,
-		PersonalSourcesEnabled: t.PersonalSourcesEnabled,
-		Backend:                "cloud",
-		Pinned:                 t.Pinned,
-		Archived:               t.Archived,
-		Unread:                 t.Unread,
-		CreatedAt:              created,
-		UpdatedAt:              updated,
-		LastAttentionAt:        updated,
+		ID:              t.ID,
+		Slug:            t.ID,
+		Title:           t.Title,
+		SourceType:      t.SourceType,
+		SourceID:        t.SourceID,
+		WorkspaceID:     t.AccountID,
+		Status:          mapCloudStatus(t.Status),
+		Error:           t.Error,
+		Runtime:         RuntimeACP,
+		RuntimeRef:      &RuntimeRef{Type: RuntimeACP, Agent: agentName, Cwd: ref.Cwd, ExecutionMode: ref.ExecutionMode},
+		ModelProvider:   t.ModelProfileID,
+		Model:           t.Model,
+		ReasoningEffort: t.ReasoningEffort,
+		SpaceID:         t.SpaceID,
+		RunID:           runID,
+		OwnerUserID:     t.OwnerUserID,
+		Backend:         "cloud",
+		Pinned:          t.Pinned,
+		Archived:        t.Archived,
+		Unread:          t.Unread,
+		CreatedAt:       created,
+		UpdatedAt:       updated,
+		LastAttentionAt: updated,
 	}
 }
 

@@ -7,11 +7,8 @@ import type { Project } from '@/lib/api/projects'
 export const DEFAULT_ENVIRONMENT_ID = 'default'
 export const DEFAULT_ENVIRONMENT_NAME = 'Default environment'
 
-// An Only me environment runs only in its owner's private threads, which
-// includes a private Project.
-export function environmentFitsSpace(environment: CloudEnvironment, space?: Pick<Project, 'visibility'> & Partial<Pick<Project, 'id'>>): boolean {
-  if (environment.visibility === 'space') return Boolean(space?.id && space.id === environment.space_id)
-  return environment.visibility === 'org' || !space || space.visibility === 'private'
+export function environmentFitsThread(environment: CloudEnvironment, projectId?: string): boolean {
+  return environment.visibility !== 'space' || Boolean(projectId && projectId === environment.space_id)
 }
 
 export function startableEnvironments(environments: CloudEnvironment[]): CloudEnvironment[] {
@@ -40,7 +37,7 @@ export function resolveThreadEnvironment(
   chosenId: string | undefined,
   space?: Project,
 ): ThreadEnvironment {
-  const usable = startableEnvironments(environments).filter((environment) => environmentFitsSpace(environment, space))
+  const usable = startableEnvironments(environments).filter((environment) => environmentFitsThread(environment, space?.id))
   const chosen = usable.find((environment) => environment.id === chosenId)
   if (chosen) return { environment: chosen, requestId: chosen.id, picksRepos: chosen.allows_repo_selection ?? false }
   if (chosenId === DEFAULT_ENVIRONMENT_ID) return { requestId: DEFAULT_ENVIRONMENT_ID, picksRepos: true }

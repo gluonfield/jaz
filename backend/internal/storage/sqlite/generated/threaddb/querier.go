@@ -53,7 +53,7 @@ type Querier interface {
 	// routine runs and memory searches are not.
 	LoadTranscriptSessions(ctx context.Context, arg LoadTranscriptSessionsParams) ([]LoadTranscriptSessionsRow, error)
 	MarkTurnShown(ctx context.Context, id string) error
-	PatchLocalThreadUserState(ctx context.Context, arg PatchLocalThreadUserStateParams) (PatchLocalThreadUserStateRow, error)
+	PatchLocalThreadUserState(ctx context.Context, arg PatchLocalThreadUserStateParams) (int64, error)
 	PatchThread(ctx context.Context, arg PatchThreadParams) (int64, error)
 	ReadHistoryHead(ctx context.Context, id string) (int64, error)
 	RecordPendingSend(ctx context.Context, arg RecordPendingSendParams) error

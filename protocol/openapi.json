@@ -2409,9 +2409,6 @@
           "space_id": {
             "type": "string"
           },
-          "visibility": {
-            "type": "string"
-          },
           "run_id": {
             "type": "string"
           },
@@ -2429,9 +2426,6 @@
             "type": "boolean"
           },
           "unread": {
-            "type": "boolean"
-          },
-          "personal_sources_enabled": {
             "type": "boolean"
           },
           "created_at": {
@@ -2958,13 +2952,6 @@
           },
           "status": {
             "type": "string"
-          },
-          "visibility": {
-            "type": "string",
-            "enum": [
-              "private",
-              "space"
-            ]
           },
           "runtime_ref": {
             "$ref": "#/components/schemas/RuntimeRef"

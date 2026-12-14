@@ -75,7 +75,7 @@ func TestCloudSyncConnectMirrorAndInstructions(t *testing.T) {
 				"threads": []map[string]any{
 					{
 						"id": "ct_1", "org_id": "org_1", "owner_user_id": "usr_1", "space_id": "sp_1",
-						"run_id": "ct_1", "visibility": "space", "title": "Cloud Review", "status": "idle",
+						"run_id": "ct_1", "title": "Cloud Review", "status": "idle",
 						"model_profile_id": "vertex", "model": "google/gemini-4-neon",
 						"runtime_ref_json": map[string]string{"execution_mode": "local_acp"},
 						"updated_at":       time.Now().UTC().Format(time.RFC3339),
@@ -85,7 +85,7 @@ func TestCloudSyncConnectMirrorAndInstructions(t *testing.T) {
 		case r.URL.Path == "/v1/threads/ct_1" && r.Method == http.MethodGet:
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"id": "ct_1", "org_id": "org_1", "owner_user_id": "usr_1", "space_id": "sp_1",
-				"run_id": "ct_1", "visibility": "space", "title": "Cloud Review", "status": "idle",
+				"run_id": "ct_1", "title": "Cloud Review", "status": "idle",
 				"model_profile_id": "vertex", "model": "google/gemini-4-neon",
 				"updated_at": time.Now().UTC().Format(time.RFC3339),
 			})
@@ -273,7 +273,7 @@ func TestCloudSyncMultiWorkspaceSwitchAndIsolation(t *testing.T) {
 			case r.URL.Path == "/v1/threads":
 				_ = json.NewEncoder(w).Encode(map[string]any{"threads": []map[string]any{{
 					"id": threadID, "org_id": orgID, "owner_user_id": userID, "run_id": threadID,
-					"visibility": "private", "title": threadTitle, "status": "idle",
+					"title": threadTitle, "status": "idle",
 					"model_profile_id": "vertex", "model": model,
 					"updated_at": time.Now().UTC().Format(time.RFC3339),
 				}}})
@@ -710,7 +710,6 @@ func TestCloudThreadPreservesRealErrorMessage(t *testing.T) {
 	failedThread := storage.CloudThread{
 		ID:             "thr-failed",
 		RunID:          "thr-failed",
-		Visibility:     "private",
 		Title:          "Codex turn",
 		Status:         "failed",
 		Error:          "codex_oauth api error (status 400): model unavailable",

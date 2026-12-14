@@ -402,9 +402,6 @@ func (s *Store) UpdateCloudThreadUserState(ctx context.Context, accountID, id st
 	if patch.Archived != nil {
 		th.Archived = *patch.Archived
 	}
-	if patch.PersonalSourcesEnabled != nil {
-		th.PersonalSourcesEnabled = *patch.PersonalSourcesEnabled
-	}
 	if patch.LastReadSeq != nil && (patch.Unread == nil || !*patch.Unread) {
 		if *patch.LastReadSeq > 0 && *patch.LastReadSeq >= th.LastSeq {
 			th.Unread = false
@@ -413,12 +410,11 @@ func (s *Store) UpdateCloudThreadUserState(ctx context.Context, accountID, id st
 		th.Unread = *patch.Unread
 	}
 	if err := q.UpdateCloudThreadUserState(ctx, cloudmirror.UpdateCloudThreadUserStateParams{
-		AccountID:              accountID,
-		ID:                     id,
-		Pinned:                 boolInt(th.Pinned),
-		Archived:               boolInt(th.Archived),
-		PersonalSourcesEnabled: boolInt(th.PersonalSourcesEnabled),
-		Unread:                 boolInt(th.Unread),
+		AccountID: accountID,
+		ID:        id,
+		Pinned:    boolInt(th.Pinned),
+		Archived:  boolInt(th.Archived),
+		Unread:    boolInt(th.Unread),
 	}); err != nil {
 		return storage.CloudThread{}, err
 	}
@@ -546,71 +542,59 @@ func cloudThreadUpsertParams(accountID string, th storage.CloudThread) cloudmirr
 	if runID == "" {
 		runID = th.ID
 	}
-	visibility := th.Visibility
-	if visibility == "" {
-		if th.SpaceID != "" {
-			visibility = "space"
-		} else {
-			visibility = "private"
-		}
-	}
 	status := th.Status
 	if status == "" {
 		status = "idle"
 	}
 	return cloudmirror.UpsertCloudThreadParams{
-		AccountID:              accountID,
-		ID:                     th.ID,
-		OrgID:                  th.OrgID,
-		OwnerUserID:            th.OwnerUserID,
-		SpaceID:                th.SpaceID,
-		RunID:                  runID,
-		Visibility:             visibility,
-		SourceType:             th.SourceType,
-		SourceID:               th.SourceID,
-		Title:                  th.Title,
-		Status:                 status,
-		TurnEpoch:              th.TurnEpoch,
-		ModelProfileID:         th.ModelProfileID,
-		Model:                  th.Model,
-		ReasoningEffort:        th.ReasoningEffort,
-		ExecutorTarget:         th.ExecutorTarget,
-		RuntimeRefJson:         ref,
-		PersonalSourcesEnabled: boolInt(th.PersonalSourcesEnabled),
-		Pinned:                 boolInt(th.Pinned),
-		Archived:               boolInt(th.Archived),
-		Unread:                 boolInt(th.Unread),
-		LastSeq:                th.LastSeq,
-		CreatedAtMs:            timeToMs(th.CreatedAt),
-		UpdatedAtMs:            timeToMs(th.UpdatedAt),
+		AccountID:       accountID,
+		ID:              th.ID,
+		OrgID:           th.OrgID,
+		OwnerUserID:     th.OwnerUserID,
+		SpaceID:         th.SpaceID,
+		RunID:           runID,
+		SourceType:      th.SourceType,
+		SourceID:        th.SourceID,
+		Title:           th.Title,
+		Status:          status,
+		TurnEpoch:       th.TurnEpoch,
+		ModelProfileID:  th.ModelProfileID,
+		Model:           th.Model,
+		ReasoningEffort: th.ReasoningEffort,
+		ExecutorTarget:  th.ExecutorTarget,
+		RuntimeRefJson:  ref,
+		Pinned:          boolInt(th.Pinned),
+		Archived:        boolInt(th.Archived),
+		Unread:          boolInt(th.Unread),
+		LastSeq:         th.LastSeq,
+		CreatedAtMs:     timeToMs(th.CreatedAt),
+		UpdatedAtMs:     timeToMs(th.UpdatedAt),
 	}
 }
 
 func cloudThreadFromRow(row cloudmirror.CloudThread) storage.CloudThread {
 	return storage.CloudThread{
-		AccountID:              row.AccountID,
-		ID:                     row.ID,
-		OrgID:                  row.OrgID,
-		OwnerUserID:            row.OwnerUserID,
-		SpaceID:                row.SpaceID,
-		RunID:                  row.RunID,
-		Visibility:             row.Visibility,
-		SourceType:             row.SourceType,
-		SourceID:               row.SourceID,
-		Title:                  row.Title,
-		Status:                 row.Status,
-		TurnEpoch:              row.TurnEpoch,
-		ModelProfileID:         row.ModelProfileID,
-		Model:                  row.Model,
-		ReasoningEffort:        row.ReasoningEffort,
-		ExecutorTarget:         row.ExecutorTarget,
-		RuntimeRefJSON:         json.RawMessage(row.RuntimeRefJson),
-		PersonalSourcesEnabled: row.PersonalSourcesEnabled != 0,
-		Pinned:                 row.Pinned != 0,
-		Archived:               row.Archived != 0,
-		Unread:                 row.Unread != 0,
-		LastSeq:                row.LastSeq,
-		CreatedAt:              msToTime(row.CreatedAtMs),
-		UpdatedAt:              msToTime(row.UpdatedAtMs),
+		AccountID:       row.AccountID,
+		ID:              row.ID,
+		OrgID:           row.OrgID,
+		OwnerUserID:     row.OwnerUserID,
+		SpaceID:         row.SpaceID,
+		RunID:           row.RunID,
+		SourceType:      row.SourceType,
+		SourceID:        row.SourceID,
+		Title:           row.Title,
+		Status:          row.Status,
+		TurnEpoch:       row.TurnEpoch,
+		ModelProfileID:  row.ModelProfileID,
+		Model:           row.Model,
+		ReasoningEffort: row.ReasoningEffort,
+		ExecutorTarget:  row.ExecutorTarget,
+		RuntimeRefJSON:  json.RawMessage(row.RuntimeRefJson),
+		Pinned:          row.Pinned != 0,
+		Archived:        row.Archived != 0,
+		Unread:          row.Unread != 0,
+		LastSeq:         row.LastSeq,
+		CreatedAt:       msToTime(row.CreatedAtMs),
+		UpdatedAt:       msToTime(row.UpdatedAtMs),
 	}
 }

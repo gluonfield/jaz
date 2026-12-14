@@ -27,7 +27,7 @@ import { projectsQuery } from '@/lib/api/projects'
 import { useCloudCatalogScope, useIsCloudAdmin } from '@/lib/cloudSession'
 
 const VISIBILITY = [
-  { value: 'only_me', label: ACCESS.private.label, description: 'Only you, in your private threads and projects' },
+  { value: 'only_me', label: ACCESS.private.label, description: 'Only you can use this environment' },
   { value: 'space', label: 'Project', description: 'Members of one project' },
   { value: 'org', label: ACCESS.team.label, description: 'All members of this workspace' },
 ]

@@ -72,21 +72,20 @@ type ThreadGitRepoSpec struct {
 }
 
 type CreateThreadRequest struct {
-	WorkspaceID            string              `json:"-"`
-	Title                  string              `json:"title,omitempty"`
-	SourceType             string              `json:"source_type,omitempty"`
-	SourceID               string              `json:"source_id,omitempty"`
-	SpaceID                string              `json:"space_id,omitempty"`
-	Agent                  string              `json:"agent,omitempty"`
-	ModelProfileID         string              `json:"model_profile_id,omitempty"`
-	Model                  string              `json:"model,omitempty"`
-	ReasoningEffort        string              `json:"reasoning_effort,omitempty"`
-	ExecutorTarget         string              `json:"executor_target,omitempty"`
-	DeviceGrantID          string              `json:"device_grant_id,omitempty"`
-	DeviceCwd              string              `json:"device_cwd,omitempty"`
-	PersonalSourcesEnabled bool                `json:"personal_sources_enabled,omitempty"`
-	EnvironmentID          string              `json:"environment_id,omitempty"`
-	GitRepos               []ThreadGitRepoSpec `json:"git_repos,omitzero"`
+	WorkspaceID     string              `json:"-"`
+	Title           string              `json:"title,omitempty"`
+	SourceType      string              `json:"source_type,omitempty"`
+	SourceID        string              `json:"source_id,omitempty"`
+	SpaceID         string              `json:"space_id,omitempty"`
+	Agent           string              `json:"agent,omitempty"`
+	ModelProfileID  string              `json:"model_profile_id,omitempty"`
+	Model           string              `json:"model,omitempty"`
+	ReasoningEffort string              `json:"reasoning_effort,omitempty"`
+	ExecutorTarget  string              `json:"executor_target,omitempty"`
+	DeviceGrantID   string              `json:"device_grant_id,omitempty"`
+	DeviceCwd       string              `json:"device_cwd,omitempty"`
+	EnvironmentID   string              `json:"environment_id,omitempty"`
+	GitRepos        []ThreadGitRepoSpec `json:"git_repos,omitzero"`
 }
 
 type UpstreamError struct {
@@ -103,28 +102,26 @@ func (e *UpstreamError) Error() string {
 }
 
 type wireThread struct {
-	ID                     string          `json:"id"`
-	OrgID                  string          `json:"org_id"`
-	OwnerUserID            string          `json:"owner_user_id"`
-	SpaceID                *string         `json:"space_id"`
-	RunID                  string          `json:"run_id"`
-	Visibility             string          `json:"visibility"`
-	SourceType             string          `json:"source_type"`
-	SourceID               string          `json:"source_id"`
-	Title                  string          `json:"title"`
-	Status                 string          `json:"status"`
-	Error                  string          `json:"error,omitempty"`
-	TurnEpoch              int64           `json:"turn_epoch"`
-	ModelProfileID         string          `json:"model_profile_id"`
-	Model                  string          `json:"model"`
-	ReasoningEffort        string          `json:"reasoning_effort"`
-	ExecutorTarget         string          `json:"executor_target"`
-	RuntimeRefJSON         json.RawMessage `json:"runtime_ref_json"`
-	PersonalSourcesEnabled bool            `json:"personal_sources_enabled"`
-	Pinned                 bool            `json:"pinned"`
-	Archived               bool            `json:"archived"`
-	CreatedAt              time.Time       `json:"created_at"`
-	UpdatedAt              time.Time       `json:"updated_at"`
+	ID              string          `json:"id"`
+	OrgID           string          `json:"org_id"`
+	OwnerUserID     string          `json:"owner_user_id"`
+	SpaceID         *string         `json:"space_id"`
+	RunID           string          `json:"run_id"`
+	SourceType      string          `json:"source_type"`
+	SourceID        string          `json:"source_id"`
+	Title           string          `json:"title"`
+	Status          string          `json:"status"`
+	Error           string          `json:"error,omitempty"`
+	TurnEpoch       int64           `json:"turn_epoch"`
+	ModelProfileID  string          `json:"model_profile_id"`
+	Model           string          `json:"model"`
+	ReasoningEffort string          `json:"reasoning_effort"`
+	ExecutorTarget  string          `json:"executor_target"`
+	RuntimeRefJSON  json.RawMessage `json:"runtime_ref_json"`
+	Pinned          bool            `json:"pinned"`
+	Archived        bool            `json:"archived"`
+	CreatedAt       time.Time       `json:"created_at"`
+	UpdatedAt       time.Time       `json:"updated_at"`
 }
 
 func (w wireThread) toStorage() storage.CloudThread {
@@ -133,27 +130,25 @@ func (w wireThread) toStorage() storage.CloudThread {
 		spaceID = *w.SpaceID
 	}
 	return storage.CloudThread{
-		ID:                     w.ID,
-		OrgID:                  w.OrgID,
-		OwnerUserID:            w.OwnerUserID,
-		SpaceID:                spaceID,
-		RunID:                  w.RunID,
-		Visibility:             w.Visibility,
-		SourceType:             w.SourceType,
-		SourceID:               w.SourceID,
-		Title:                  w.Title,
-		Status:                 w.Status,
-		Error:                  w.Error,
-		TurnEpoch:              w.TurnEpoch,
-		ModelProfileID:         w.ModelProfileID,
-		Model:                  w.Model,
-		ReasoningEffort:        w.ReasoningEffort,
-		ExecutorTarget:         w.ExecutorTarget,
-		RuntimeRefJSON:         w.RuntimeRefJSON,
-		PersonalSourcesEnabled: w.PersonalSourcesEnabled,
-		Pinned:                 w.Pinned,
-		Archived:               w.Archived,
-		CreatedAt:              w.CreatedAt,
-		UpdatedAt:              w.UpdatedAt,
+		ID:              w.ID,
+		OrgID:           w.OrgID,
+		OwnerUserID:     w.OwnerUserID,
+		SpaceID:         spaceID,
+		RunID:           w.RunID,
+		SourceType:      w.SourceType,
+		SourceID:        w.SourceID,
+		Title:           w.Title,
+		Status:          w.Status,
+		Error:           w.Error,
+		TurnEpoch:       w.TurnEpoch,
+		ModelProfileID:  w.ModelProfileID,
+		Model:           w.Model,
+		ReasoningEffort: w.ReasoningEffort,
+		ExecutorTarget:  w.ExecutorTarget,
+		RuntimeRefJSON:  w.RuntimeRefJSON,
+		Pinned:          w.Pinned,
+		Archived:        w.Archived,
+		CreatedAt:       w.CreatedAt,
+		UpdatedAt:       w.UpdatedAt,
 	}
 }

@@ -46,7 +46,7 @@ func TestDesktopCloudMultiRepoRoutes(t *testing.T) {
 			if got := string(body["git_repos"]); got != want {
 				t.Errorf("git_repos = %s, want %s", got, want)
 			}
-			response = `{"id":"thread","owner_user_id":"owner","run_id":"thread","status":"idle","visibility":"space"}`
+			response = `{"id":"thread","owner_user_id":"owner","run_id":"thread","status":"idle"}`
 		case "POST /v1/threads/thread/repos":
 			var input cloudsync.ThreadGitRepoSpec
 			if err := json.NewDecoder(r.Body).Decode(&input); err != nil || input.Repo != "demo/docs" || input.MountDir != "guide" || input.BaseBranch != "release" {

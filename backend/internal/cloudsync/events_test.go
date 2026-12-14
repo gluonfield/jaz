@@ -35,7 +35,7 @@ func TestCancelAndSteerThreadRequests(t *testing.T) {
 				"threads": []map[string]any{
 					{
 						"id": "th_1", "org_id": "org1", "owner_user_id": "u1", "run_id": "th_1",
-						"visibility": "private", "title": "Active", "status": "running",
+						"title": "Active", "status": "running",
 						"updated_at": time.Now().UTC().Format(time.RFC3339),
 					},
 				},
@@ -125,12 +125,12 @@ func TestUpdateDeleteThreadAndDeleteSpaceMirrorSync(t *testing.T) {
 		case r.URL.Path == "/v1/threads" && r.Method == http.MethodGet:
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"threads": []map[string]any{
-					{"id": "th_1", "org_id": "org1", "owner_user_id": "u1", "run_id": "th_1", "visibility": "private", "title": "Old", "status": "idle", "updated_at": time.Now().UTC().Format(time.RFC3339)},
+					{"id": "th_1", "org_id": "org1", "owner_user_id": "u1", "run_id": "th_1", "title": "Old", "status": "idle", "updated_at": time.Now().UTC().Format(time.RFC3339)},
 				},
 			})
 		case r.URL.Path == "/v1/threads/th_1" && r.Method == http.MethodPatch:
 			_ = json.NewEncoder(w).Encode(map[string]any{
-				"id": "th_1", "org_id": "org1", "owner_user_id": "u1", "run_id": "th_1", "space_id": "sp_1", "visibility": "private", "title": "Renamed", "status": "idle", "updated_at": time.Now().UTC().Format(time.RFC3339),
+				"id": "th_1", "org_id": "org1", "owner_user_id": "u1", "run_id": "th_1", "space_id": "sp_1", "title": "Renamed", "status": "idle", "updated_at": time.Now().UTC().Format(time.RFC3339),
 			})
 		case r.URL.Path == "/v1/threads/th_1" && r.Method == http.MethodDelete:
 			_ = json.NewEncoder(w).Encode(map[string]any{"deleted": true, "id": "th_1"})

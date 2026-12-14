@@ -20,7 +20,11 @@ test('a thread uses the chosen environment, then its project default, then Defau
 
 test('an environment that cannot start the thread is never sent', () => {
   const project = { id: 's1', name: 'Launch', visibility: 'team' }
-  for (const id of ['mine', 'draft', 'off', 'gone']) {
+  expect(resolveThreadEnvironment(all, 'mine', project).requestId).toBe('mine')
+  const scoped = environment('scoped', 'space', { space_id: project.id })
+  expect(resolveThreadEnvironment([scoped], 'scoped', project).requestId).toBe('scoped')
+  expect(resolveThreadEnvironment([scoped], 'scoped', { ...project, id: 's2' }).requestId).toBeUndefined()
+  for (const id of ['draft', 'off', 'gone']) {
     expect(resolveThreadEnvironment(all, id, project)).toEqual({ picksRepos: true })
   }
   expect(resolveThreadEnvironment(all, 'mine', { ...project, visibility: 'private' }).requestId).toBe('mine')
