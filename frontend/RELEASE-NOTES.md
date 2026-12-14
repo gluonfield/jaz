@@ -1,9 +1,6 @@
-# v0.0.315
+# v0.0.316
 
-Changes since v0.0.314
+Changes since v0.0.315
 
-- Keeps sent messages and bot-chat arrivals in place through acknowledgement, reconnects and resizing.
-- Confirms My Machine message discards durably and keeps rejected Plan requests out of automatic execution.
-- Shares task updates and thread reads consistently between Local, Cloud and iOS.
-- Resolves map locations consistently and opens links at the displayed pin.
-- Loads swarm boards and desktop browser controls on demand.
+- Copy appears when you hover over a thread message. Messages you send in a row sit closer together.
+- KaTeX equations now display integral limits and boxed results correctly.
