@@ -9,6 +9,7 @@ import { NewSessionHome } from '@/components/home/NewSessionHome'
 import { NewThreadOptions } from '@/components/home/NewThreadOptions'
 import { ThreadModeSwitch } from '@/components/home/ThreadModeSwitch'
 import { ProjectPicker } from '@/components/home/ProjectPicker'
+import { useMachineAccess } from '@/components/home/useMachineAccess'
 import { useProjectWorktree } from '@/components/home/useProjectWorktree'
 import { CloudSpendBanner } from '@/components/session/CloudSpendBanner'
 import { deleteAttachmentDraft, saveAttachmentDraft } from '@/components/session/composerAttachmentDraftStore'
@@ -21,7 +22,7 @@ import { useToast } from '@/components/ui/toast'
 import { missingEnvironmentSecrets, type EnvironmentUserSecret } from '@/lib/api/cloudEnvironments'
 import { useCloudMachinesQuery } from '@/lib/hooks/useCloudCatalogQueries'
 import { isSpendCapError } from '@/lib/api/cloudUsage'
-import { isMachineBridgeUnavailable, machineBridgeQuery, writableMachineGrant } from '@/lib/api/machineBridge'
+import { isMachineBridgeUnavailable, machineBridgeQuery } from '@/lib/api/machineBridge'
 import { projectsQuery } from '@/lib/api/projects'
 import { createSession } from '@/lib/api/sessions'
 import { acpAgentSupportsGoal } from '@/lib/agentRuntimes'
@@ -116,11 +117,7 @@ function NewSessionPage() {
     ? defaultFolder(selectedProject?.local_folders ?? [], localDeviceID)?.path ?? ''
     : path
   const needsBridge = cloud.active && !targetIsCloud && controls.usesCloudModel
-  const grant = needsBridge ? writableMachineGrant(localDevice.data?.config.grants ?? [], executionDirectory) : undefined
-  const bridgeReady = !needsBridge || Boolean(localDeviceID && localDevice.data?.connected && localDevice.data.config.allow_exec && grant)
-  const bridgeHelp = localDevice.data?.config.allow_exec
-    ? 'Set up a writable folder in Connected machines'
-    : 'Enable execution in Connected machines to use a Cloud model here'
+  const access = useMachineAccess(needsBridge ? localDevice : undefined, spaceId && !selectedProject ? undefined : executionDirectory)
 
   useEffect(() => {
     setRepos([])
@@ -130,7 +127,7 @@ function NewSessionPage() {
   const [sharingDevice, setSharingDevice] = useState<{ account: string; space: string }>()
   const sharedDevice = !targetIsCloud && selectedProject?.visibility !== undefined && selectedProject.visibility !== 'private'
   const personalSources = Boolean(sharedDevice && sharingDevice?.account === account && sharingDevice.space === spaceId)
-  const canStart = bridgeReady && (!sharedDevice || personalSources)
+  const canStart = (!needsBridge || Boolean(access.grantId)) && (!sharedDevice || personalSources)
   const { environment, choices: environmentChoices, modal: environmentsModal } = useThreadEnvironment(
     cloud.active && !isViewer && cloud.capabilities.cloud_environments === true,
     chosen?.environmentId ?? search.environment,
@@ -178,7 +175,7 @@ function NewSessionPage() {
           environment_id: targetIsCloud ? environment.requestId : undefined,
           git_repos: targetIsCloud && environment.picksRepos && repos.length ? repos : undefined,
           executor_target: !targetIsCloud && localDevice.data?.connected && localDeviceID ? `device:${localDeviceID}` : undefined,
-          device_grant_id: grant?.id,
+          device_grant_id: access.grantId,
           personal_sources_enabled: personalSources || undefined,
         } : {}),
       }
@@ -340,7 +337,8 @@ function NewSessionPage() {
       <NewSessionHome
         creating={creating}
         disabled={readOnly || !runtimeAvailable || !canStart}
-        placeholder={readOnly ? 'View-only access — viewers cannot start new chats' : !bridgeReady ? bridgeHelp : undefined}
+        placeholder={readOnly ? 'View-only access — viewers cannot start new chats' : undefined}
+        notice={access.notice}
         goalAvailable={!cloud.active && acpAgentSupportsGoal(runtime)}
         leftSlot={isMobile ? null : agentControls}
         shelf={isMobile ? null : setupControls}

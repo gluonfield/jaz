@@ -15,6 +15,8 @@ import (
 	"slices"
 	"strings"
 	"syscall"
+
+	"github.com/gluonfield/jaz/backend/internal/pathsafe"
 )
 
 const defaultTransferHost = "storage.googleapis.com"
@@ -97,19 +99,10 @@ func NewPolicyGuard(grants []FolderGrant, opts ...PolicyOption) (*PolicyGuard, e
 			return nil, fmt.Errorf("%w: grant root must be an absolute path", ErrInvalidRequest)
 		}
 		rawRoot := filepath.Clean(root)
-		realRoot, err := filepath.EvalSymlinks(rawRoot)
+		realRoot, err := pathsafe.CanonicalDir(rawRoot)
 		if err != nil {
 			cleanup()
 			return nil, fmt.Errorf("resolve grant %q root: %w", id, err)
-		}
-		info, err := os.Stat(realRoot)
-		if err != nil {
-			cleanup()
-			return nil, fmt.Errorf("stat grant %q root: %w", id, err)
-		}
-		if !info.IsDir() {
-			cleanup()
-			return nil, fmt.Errorf("%w: grant %q root is not a directory", ErrInvalidRequest, id)
 		}
 		rootHandle, err := os.OpenRoot(realRoot)
 		if err != nil {

@@ -9,6 +9,7 @@ export function NewSessionHome({
   creating,
   disabled = false,
   placeholder,
+  notice,
   goalAvailable = false,
   leftSlot,
   shelf,
@@ -23,6 +24,7 @@ export function NewSessionHome({
   creating: boolean
   disabled?: boolean
   placeholder?: string
+  notice?: ReactNode
   goalAvailable?: boolean
   leftSlot: ReactNode
   /** setup controls on a tab behind the composer's top edge */
@@ -51,6 +53,7 @@ export function NewSessionHome({
           <ComposerCard
             streaming={creating}
             autoFocus={!disabled}
+            notice={notice}
             placeholder={placeholder ?? 'Ask anything, or hand your assistant a task…'}
             planAvailable
             goalControlVisible

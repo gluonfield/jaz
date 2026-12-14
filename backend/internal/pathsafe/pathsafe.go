@@ -39,18 +39,28 @@ func ExistingDir(path string) (string, error) {
 	if path == "" {
 		return "", fmt.Errorf("path is required")
 	}
-	abs, err := filepath.Abs(path)
+	return checkDir(filepath.Abs(path))
+}
+
+func CanonicalDir(path string) (string, error) {
+	if !filepath.IsAbs(path) {
+		return "", fmt.Errorf("an absolute directory is required")
+	}
+	return checkDir(filepath.EvalSymlinks(path))
+}
+
+func checkDir(dir string, err error) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	info, err := os.Stat(abs)
+	info, err := os.Stat(dir)
 	if err != nil {
 		return "", err
 	}
 	if !info.IsDir() {
-		return "", fmt.Errorf("path is not a directory: %s", abs)
+		return "", fmt.Errorf("path is not a directory: %s", dir)
 	}
-	return abs, nil
+	return dir, nil
 }
 
 // Within reports whether path is root itself or a descendant of it.

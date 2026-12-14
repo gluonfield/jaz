@@ -9,6 +9,28 @@ import (
 	"strings"
 )
 
+func EnsureProjectWorktree(ctx context.Context, project, slug string) (string, error) {
+	if filepath.Base(slug) != slug || !filepath.IsLocal(slug) || slug == "." {
+		return "", fmt.Errorf("invalid worktree name %q", slug)
+	}
+	dir := project
+	for _, name := range []string{".worktrees", slug} {
+		dir = filepath.Join(dir, name)
+		info, err := os.Lstat(dir)
+		if os.IsNotExist(err) {
+			path, _, err := AddWorktree(ctx, project, project, slug, "")
+			return path, err
+		}
+		if err != nil {
+			return "", err
+		}
+		if !info.IsDir() {
+			return "", fmt.Errorf("worktree path %s is not a directory", dir)
+		}
+	}
+	return dir, nil
+}
+
 func CheckWorktree(ctx context.Context, dir, project string) error {
 	info, err := os.Lstat(dir)
 	if err != nil {

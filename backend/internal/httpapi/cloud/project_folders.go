@@ -65,11 +65,10 @@ func (h *ProjectsHandler) shareFolders(ctx context.Context, project string, fold
 			here[f.ID] = f.Path
 		}
 	}
-	cfg, changed := machinebridge.ShareProjectFolders(status.Config, project, here)
-	if !changed {
-		return nil
-	}
-	if _, err := h.bridge.UpdateConfig(ctx, cfg); err != nil {
+	_, err := h.bridge.EditConfig(ctx, func(cfg *machinebridge.ShareConfig) error {
+		return cfg.ShareProjectFolders(project, here)
+	})
+	if err != nil {
 		return fmt.Errorf("Jaz Cloud saved the change, but this computer's folder sharing did not update: %w", err)
 	}
 	return nil

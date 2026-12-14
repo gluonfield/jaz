@@ -212,7 +212,7 @@ async function exercisePublishResponse(status: 200 | 201 | 202, scenario?: 'lega
     catalog.resolve()
     if (status === 200) {
       await until('The New Chat composer did not finish opening', () =>
-        host.querySelector('button[aria-label="Work in: Cloud, API workspace"]')?.closest('[style*="opacity: 1"]'),
+        host.querySelector('button[aria-label="Work in: Cloud, API workspace"]') && host.querySelector('textarea:enabled'),
       )
       await capture('environment-new-chat-light')
     }

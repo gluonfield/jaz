@@ -100,7 +100,14 @@ func TestCloudDesktopExecutionUsesCanonicalThreadAndTurn(t *testing.T) {
 	events := make(chan protocol.AppendLocalTurnEventsRequest, 5)
 	fenceArrived := make(chan struct{}, 1)
 	releaseFence := make(chan struct{})
-	folder := t.TempDir()
+	folder, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	alias := filepath.Join(t.TempDir(), "project")
+	if err := os.Symlink(folder, alias); err != nil {
+		t.Fatal(err)
+	}
 	var mu sync.Mutex
 	seen := map[string]bool{}
 	var waiting string
@@ -114,7 +121,7 @@ func TestCloudDesktopExecutionUsesCanonicalThreadAndTurn(t *testing.T) {
 		switch r.URL.Path {
 		case "/v1/spaces/project-1":
 			writeJSON(w, http.StatusOK, map[string]any{"id": "project-1", "local_folders": []storage.ProjectLocalFolder{
-				{ID: "fld_pumps", DeviceID: "machine-1", Path: folder, IsDefault: true, WorktreeMode: "off"},
+				{ID: "fld_pumps", DeviceID: "machine-1", Path: alias, IsDefault: true, WorktreeMode: "off"},
 			}})
 		case "/v1/threads":
 			var create map[string]any

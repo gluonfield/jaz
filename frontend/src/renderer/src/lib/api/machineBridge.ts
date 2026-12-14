@@ -1,5 +1,5 @@
 import { queryOptions } from '@tanstack/react-query'
-import { get, put } from './client'
+import { get, patch, put } from './client'
 import { ApiError } from './response'
 import type { MachineFolderGrant } from './serverTypes'
 
@@ -52,24 +52,28 @@ export async function updateMachineBridge(config: MachineBridgeShareConfig): Pro
   return normalizeBridgeStatus(await put<MachineBridgeStatus>('/v1/cloud/machine-bridge', config))
 }
 
+export type MachinePermission = { directory: string } | { allow_exec: true }
+
+export async function allowMachineAccess(permission: MachinePermission): Promise<MachineBridgeStatus> {
+  return normalizeBridgeStatus(await patch<MachineBridgeStatus>('/v1/cloud/machine-bridge', permission))
+}
+
 export const machineBridgeQuery = queryOptions({
   queryKey: machineBridgeQueryKey,
   queryFn: ({ signal }) => getMachineBridge(signal),
-  refetchInterval: 10_000,
+  refetchInterval: (query) => {
+    const status = query.state.data
+    return status?.config.enabled && !status.connected && !status.last_error ? 1_200 : 10_000
+  },
   retry: false,
 })
 
-
-export function writableMachineGrant(grants: MachineFolderGrant[], directory: string): MachineFolderGrant | undefined {
-  if (!directory) return grants.length === 1 && grants[0].mode !== 'ro' ? grants[0] : undefined
-  const normalize = (path: string) => {
-    const slash = path.replaceAll('\\', '/').replace(/\/+$/, '') || '/'
-    return /^[a-z]:/i.test(slash) ? slash.toLowerCase() : slash
-  }
-  const path = normalize(directory)
-  return grants.filter((grant) => {
-    if (grant.mode === 'ro') return false
-    const root = normalize(grant.root_path)
-    return path === root || path.startsWith(root === '/' ? root : `${root}/`)
-  }).sort((left, right) => right.root_path.length - left.root_path.length)[0]
+export function machineFolderQuery(path: string, grants: MachineFolderGrant[]) {
+  return queryOptions({
+    queryKey: [...machineBridgeQueryKey, path, grants],
+    queryFn: ({ signal }) => get<{ path: string; grant_id?: string }>(
+      '/v1/cloud/machine-bridge/folder?' + new URLSearchParams({ path }), { signal },
+    ),
+    retry: false,
+  })
 }

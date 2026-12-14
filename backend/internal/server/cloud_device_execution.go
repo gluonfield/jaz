@@ -5,8 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 
 	"github.com/gluonfield/jaz/backend/internal/gitinfo"
 	"github.com/gluonfield/jaz/backend/internal/httpapi/sessions"
@@ -33,7 +31,7 @@ func (s *Server) createCloudDeviceThread(ctx context.Context, bridge cloudThread
 		}
 	}
 	if req.Directory != "" || worktree {
-		dir, err := pathsafe.ExistingDir(req.Directory)
+		dir, err := pathsafe.CanonicalDir(req.Directory)
 		if err != nil {
 			return nil, 0, err
 		}
@@ -57,13 +55,9 @@ func (s *Server) createCloudDeviceThread(ctx context.Context, bridge cloudThread
 	}
 	exec = cloudDeviceExecution{Target: target, GrantID: req.DeviceGrantID, Cwd: req.Directory}
 	if worktree {
-		slug := "cloud-" + id
-		exec.Cwd = filepath.Join(req.Directory, ".worktrees", slug)
-		if info, statErr := os.Stat(exec.Cwd); statErr != nil || !info.IsDir() {
-			exec.Cwd, _, err = gitinfo.AddWorktree(ctx, req.Directory, req.Directory, slug, "")
-			if err != nil {
-				return nil, 0, err
-			}
+		exec.Cwd, err = gitinfo.EnsureProjectWorktree(ctx, req.Directory, "cloud-"+id)
+		if err != nil {
+			return nil, 0, err
 		}
 	}
 	encoded, err := json.Marshal(exec)

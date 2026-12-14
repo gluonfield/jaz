@@ -3,7 +3,6 @@ package cloud
 import (
 	"encoding/json"
 	"errors"
-	"io"
 	"net/http"
 
 	"github.com/gluonfield/jaz/backend/internal/httpapi"
@@ -20,24 +19,56 @@ func (h *Handler) MachineBridgeStatus(w http.ResponseWriter, r *http.Request) {
 	httpapi.WriteJSON(w, http.StatusOK, h.machineBridge.Status())
 }
 
+func (h *Handler) MachineFolder(w http.ResponseWriter, r *http.Request) {
+	if h.machineBridge == nil {
+		httpapi.WriteError(w, http.StatusNotImplemented, errMachineBridgeUnavailable)
+		return
+	}
+	folder, err := machinebridge.ResolveFolder(h.machineBridge.Status().Config.Grants, r.URL.Query().Get("path"))
+	if err != nil {
+		httpapi.WriteError(w, http.StatusBadRequest, err)
+		return
+	}
+	httpapi.WriteJSON(w, http.StatusOK, folder)
+}
+
 func (h *Handler) UpdateMachineBridge(w http.ResponseWriter, r *http.Request) {
 	if h.machineBridge == nil {
 		httpapi.WriteError(w, http.StatusNotImplemented, errMachineBridgeUnavailable)
 		return
 	}
-	var cfg machinebridge.ShareConfig
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxCloudJSONBodyBytes))
-	if err := dec.Decode(&cfg); err != nil {
+	body, err := ReadLimitedBody(w, r)
+	if err != nil {
 		httpapi.WriteError(w, http.StatusBadRequest, err)
 		return
 	}
-	if err := dec.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
-		httpapi.WriteError(w, http.StatusBadRequest, errors.New("request body must contain a single JSON object"))
-		return
+	var status machinebridge.BridgeStatus
+	if r.Method == http.MethodPatch {
+		var patch struct {
+			Directory string `json:"directory"`
+			AllowExec bool   `json:"allow_exec"`
+		}
+		if err := json.Unmarshal(body, &patch); err != nil || (patch.Directory != "") == patch.AllowExec {
+			httpapi.WriteError(w, http.StatusBadRequest, errors.New("specify a directory or enable commands"))
+			return
+		}
+		status, err = h.machineBridge.EditConfig(r.Context(), func(cfg *machinebridge.ShareConfig) error {
+			if patch.AllowExec {
+				cfg.AllowExec = true
+				return nil
+			}
+			return cfg.AllowFolder(patch.Directory)
+		})
+	} else {
+		var cfg machinebridge.ShareConfig
+		if err := json.Unmarshal(body, &cfg); err != nil {
+			httpapi.WriteError(w, http.StatusBadRequest, err)
+			return
+		}
+		status, err = h.machineBridge.UpdateConfig(r.Context(), cfg)
 	}
-	status, err := h.machineBridge.UpdateConfig(r.Context(), cfg)
 	if err != nil {
-		if errors.Is(err, machinebridge.ErrInvalidRequest) {
+		if errors.Is(err, machinebridge.ErrInvalidRequest) || errors.Is(err, machinebridge.ErrSymlinkEscape) {
 			httpapi.WriteError(w, http.StatusBadRequest, err)
 			return
 		}

@@ -6,15 +6,12 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
-
-	"github.com/gluonfield/jaz/backend/internal/pathsafe"
 )
 
 const MaxFolderGrants = 32
@@ -39,6 +36,7 @@ type BridgeStatus struct {
 type Controller interface {
 	Status() BridgeStatus
 	UpdateConfig(ctx context.Context, cfg ShareConfig) (BridgeStatus, error)
+	EditConfig(ctx context.Context, edit func(*ShareConfig) error) (BridgeStatus, error)
 }
 
 func DefaultDisplayName(fallback string) string {
@@ -228,30 +226,4 @@ func slugGrantID(leaf string) string {
 		return "folder"
 	}
 	return slug
-}
-
-// ShareProjectFolders keeps a read-write grant for each folder, by ID, that a
-// Cloud project has on this device, unless a grant the user made covers it,
-// and revokes the project's grants for folders it no longer has. A project's
-// grant is named after the project and the folder, which the slugs the user's
-// grants get cannot be, so each folder owns its grant and revoking it never
-// takes access from the user or another project. Whether sharing is on stays
-// the user's choice.
-func ShareProjectFolders(cfg ShareConfig, project string, folders map[string]string) (ShareConfig, bool) {
-	prefix := project + "."
-	out := cfg.Clone()
-	out.Grants = slices.DeleteFunc(out.Grants, func(g FolderGrant) bool {
-		folder, ok := strings.CutPrefix(g.ID, prefix)
-		return ok && folders[folder] != g.RootPath
-	})
-	for _, folder := range slices.Sorted(maps.Keys(folders)) {
-		path := folders[folder]
-		covered := slices.ContainsFunc(out.Grants, func(g FolderGrant) bool {
-			return g.ID == prefix+folder || !strings.Contains(g.ID, ".") && pathsafe.Within(g.RootPath, path)
-		})
-		if !covered {
-			out.Grants = append(out.Grants, FolderGrant{ID: prefix + folder, RootPath: path, Mode: AccessReadWrite, Label: filepath.Base(path)})
-		}
-	}
-	return out, !slices.Equal(out.Grants, cfg.Grants)
 }

@@ -2,6 +2,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider } from '@tanstack/react-router'
 import { createRoot } from 'react-dom/client'
 import { ToastProvider } from '@/components/ui/toast'
+import { machineBridgeQueryKey } from '@/lib/api/machineBridge'
+import type { MachineFolderGrant } from '@/lib/api/serverTypes'
 import { refreshCloudAccountStatus, resetCloudAccountState } from '@/lib/cloudAccount'
 import { clientRuntime } from '@/lib/clientRuntime'
 import { connectRemote, disconnectBackend } from '@/lib/connection'
@@ -19,7 +21,11 @@ export async function exerciseCloudDesktopExecution() {
   const originalFetch = window.fetch
   const theme = getThemePref()
   const origin = 'http://127.0.0.1:5299'
-  const folder = '/projects/example'
+  const folder = '/projects/default/example & tests'
+  let grant: MachineFolderGrant | undefined = { id: 'workspace', root_path: '/projects/default', mode: 'rw' }
+  let allowExec = false
+  let connected = true
+  const updates: string[] = []
   const account = {
     active_workspace_id: 'workspace', connected: true, status: 'connected', url: 'https://workspace.example',
     capabilities: { cloud_environments: true, create_with_initial_message: true },
@@ -48,7 +54,17 @@ export async function exerciseCloudDesktopExecution() {
           local_folders: [{ id: 'fld_example', device_id: 'fixture-device', path: folder, label: 'example', is_default: true, worktree_mode: 'lazy' }],
         }] })
       case '/v1/cloud/machine-bridge':
-        return Response.json({ connected: true, device_id: 'fixture-device', config: { allow_exec: true, grants: [{ id: 'fixture-grant', root_path: folder, mode: 'rw' }] } })
+        if (init?.method === 'PATCH') {
+          const body = JSON.parse(String(init.body))
+          updates.push(JSON.stringify(body))
+          if (body.allow_exec) allowExec = true
+          if (body.directory === folder) grant = { id: 'example', root_path: folder, mode: 'rw' }
+          connected = false
+        }
+        return Response.json({ connected, device_id: 'fixture-device', config: { enabled: true, allow_exec: allowExec, grants: grant ? [grant] : [] } })
+      case '/v1/cloud/machine-bridge/folder':
+        if (url.searchParams.get('path') !== folder) throw new Error('Wrong project folder')
+        return Response.json({ path: folder, grant_id: grant?.id })
       case '/v1/machines':
         return Response.json({ machines: [] })
       case '/v1/settings/agents':
@@ -103,9 +119,52 @@ export async function exerciseCloudDesktopExecution() {
     await until(() => workIn('This machine'))
     await until(project)
     if (localProjectReads) throw new Error('Cloud composer loaded offline folder bookmarks')
+    const action = (name: string) => [...host.querySelectorAll('button')].find((button) => button.textContent === name)
+    const refresh = () => client.invalidateQueries({ queryKey: machineBridgeQueryKey })
+    const ready = () => host.querySelector<HTMLTextAreaElement>('textarea:enabled')
+    const reconnect = async () => {
+      await until(() => host.textContent?.includes('Connecting to this machine'))
+      if (ready()) throw new Error('Composer enabled before reconnect')
+      connected = true
+      await refresh()
+      return until(ready)
+    }
+    setThemePref('dark')
+    const commands = await until(() => action('Allow commands'))
+    if (action('Allow folder') || ready()) throw new Error('Inherited grant confused with command access')
+    await capture('cloud-allow-commands')
+    commands.click()
+    const draft = await reconnect()
+    if (updates[0] !== '{"allow_exec":true}') throw new Error('Enabling commands modified folder grants')
+    await capture('cloud-this-machine-dark')
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(draft, 'Review these changes')
+    draft.dispatchEvent(new Event('input', { bubbles: true }))
+    grant = { id: 'docs', root_path: folder, mode: 'ro' }
+    await refresh()
+    await until(() => host.textContent?.includes('read-only'))
+    if (action('Allow folder') || ready()) throw new Error('Read-only access allowed an implicit upgrade')
+    grant = undefined
+    await refresh()
+    await until(() => action('Allow folder'))
+    if (!host.textContent?.includes(folder) || ready()) throw new Error('Missing folder access must show the exact path and block sending')
+    await capture('cloud-allow-folder-dark')
+    setThemePref('light')
+    await capture('cloud-allow-folder-light')
+    await window.smoke.resize(390, 800)
+    await until(() => window.innerWidth === 390 && !workIn('This machine'))
+    await capture('cloud-allow-folder-narrow')
+    const narrow = await until(() => action('Allow folder'))
+    if (narrow.getBoundingClientRect().right > window.innerWidth) throw new Error('Allow folder overflowed a narrow composer')
+    await window.smoke.resize(1050, 850)
+    await until(() => workIn('This machine'))
+    const confirm = await until(() => action('Allow folder'))
+    confirm.click()
+    const restored = await reconnect()
+    if (updates.length !== 2 || updates[1] !== JSON.stringify({ directory: folder }) || restored.value !== 'Review these changes') {
+      throw new Error('Allow folder changed other settings or lost the draft')
+    }
     await capture('cloud-this-machine-light')
     setThemePref('dark')
-    await capture('cloud-this-machine-dark')
     workIn('This machine')!.click()
     const cloudRow = await until(() => [...document.querySelectorAll<HTMLButtonElement>('[role=menuitem]')].find((button) => button.textContent?.startsWith('Cloud')))
     cloudRow.click()
