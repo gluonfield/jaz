@@ -18,7 +18,7 @@ type OutboxEntry struct {
 }
 
 func deliveryID(item storage.QueuedMessage) string {
-	if !item.InOutbox() {
+	if !item.InOutbox() || item.IsInternal() {
 		return ""
 	}
 	return cmp.Or(item.ClientRequestID, item.ID)

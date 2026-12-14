@@ -51,8 +51,10 @@ func (s *Service) Context(ctx context.Context, req ContextRequest) (ContextRespo
 	}
 	bot := session.SourceType == storage.SourceBot
 	failures := make(map[string]string)
-	for _, entry := range Outbox(session.QueuedMessages) {
-		failures[entry.ClientRequestID] = entry.Error
+	for _, item := range session.QueuedMessages {
+		if id := deliveryID(item); id != "" && item.StartError != "" {
+			failures[id] = item.StartError
+		}
 	}
 	visible := make([]threadcontext.Record, 0, len(records))
 	for _, r := range records {
