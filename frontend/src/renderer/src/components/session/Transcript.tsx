@@ -28,6 +28,7 @@ const VISIBLE_ITEM_BATCH = 120
 const NO_ENTRYPOINTS: MCPEntrypoint[] = []
 
 type RenderOptions = {
+  stacked?: boolean
   showAssistantCopy?: boolean
   activityActive?: boolean
   revealTools?: ReadonlySet<string>
@@ -178,7 +179,7 @@ export const Transcript = memo(function Transcript({
     }
   }, [sessionId, latestSequence, toolSequences])
   const firstItemAt = (index: number) =>
-    groupTurns ? turns[index]?.opener ?? turns[index]?.items[0] : chronological[index]
+    groupTurns ? turns[index]?.openers[0] ?? turns[index]?.items[0] : chronological[index]
   const { start: historyStart, historyRef, sentinelRef } = useHistoryWindow({
     scrollRef,
     count: groupTurns ? turns.length : chronological.length,
@@ -210,6 +211,7 @@ export const Transcript = memo(function Transcript({
           >
             <Bubble
               message={item.message}
+              stacked={options.stacked}
               showAssistantCopy={showAssistantCopy}
               onArtifactPrompt={onArtifactPrompt}
               attachmentSessionId={attachmentSessionId}
@@ -280,14 +282,21 @@ export const Transcript = memo(function Transcript({
   return (
     // Turns are spaced wider than the sections inside one turn; at the same gap
     // there is nothing marking where a turn ends and the next begins.
-    <div ref={historyRef} className="relative flex flex-col gap-7" aria-busy={paging?.loading}>
+    <div ref={historyRef} className="@container relative flex flex-col gap-7" aria-busy={paging?.loading}>
       {visibleTurns.map((turn, visibleTurnIndex) => {
         const turnIndex = historyStart + visibleTurnIndex
         const active = working && turnIndex === turns.length - 1
         const resultCards = turn.items.filter(isResultCard)
         const flow = turn.items.filter((item) => !isResultCard(item))
         const sections: ReactNode[] = []
-        if (turn.opener) sections.push(renderItem(turn.opener))
+        if (turn.openers.length) {
+          const stacked = turn.openers.length > 1
+          sections.push(
+            <div key="openers" className="flex flex-col gap-2">
+              {turn.openers.map((item) => renderItem(item, { stacked }))}
+            </div>,
+          )
+        }
         if (active) {
           flow.forEach((item, index) => {
             const trailing = index === flow.length - 1
@@ -303,7 +312,7 @@ export const Transcript = memo(function Transcript({
           )
           if (workItems.length) {
             const durationMs =
-              workItems[workItems.length - 1].at - (turn.opener?.at ?? workItems[0].at)
+              workItems[workItems.length - 1].at - (turn.openers.at(-1)?.at ?? workItems[0].at)
             sections.push(
               <WorkSection
                 key="work"
@@ -319,7 +328,7 @@ export const Transcript = memo(function Transcript({
         }
         resultCards.forEach((item) => sections.push(renderItem(item)))
         return (
-          <Turn key={itemKey(turn.opener ?? turn.items[0])} latest={turnIndex === turns.length - 1}>
+          <Turn key={itemKey(turn.openers[0] ?? turn.items[0])} latest={turnIndex === turns.length - 1}>
             {sections}
           </Turn>
         )

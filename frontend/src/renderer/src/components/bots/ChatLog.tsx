@@ -217,11 +217,7 @@ const ChatBubble = memo(function ChatBubble({ text, contexts, at, mentions, stat
           {contexts?.length ? <MessageContexts contexts={contexts} /> : null}
           {text ? <UserMessageMarkdown text={text} mentions={mentions} /> : null}
         </div>
-        {status ?? (
-          <div className="shrink-0 whitespace-nowrap @max-xl:[&_time]:hidden">
-            <MessageActions button={menu.button} createdAt={at} mine={mine} />
-          </div>
-        )}
+        {status ?? <MessageActions button={menu.button} createdAt={at} mine={mine} beside />}
       </div>
       {menu.pills ? <div className={mine ? 'self-end' : 'self-start'}>{menu.pills}</div> : null}
       {menu.menu}

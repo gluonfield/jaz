@@ -101,6 +101,22 @@ const acpEvent = (id, type, at, fields = {}) => ({
   },
 })
 
+test('messages sent in a row open one turn together until something answers', () => {
+  const at = (second) => new Date(second * 1000).toISOString()
+  const user = (seq) => ({ seq, role: 'user', content: 'Message ' + seq, blocks: [], created_at: at(seq) })
+  const messages = [user(1), user(2), user(3), { seq: 4, role: 'assistant', content: 'Reply', blocks: [], created_at: at(4) }, user(5), user(7)]
+  const spoken = {
+    type: 'voice_message', session_id: 'thread', seq: 106, at: at(6),
+    projection_key: 'voice:thread:call:spoken', projection_op: 'replace',
+    voice: { id: 'spoken', call_id: 'call', role: 'user', text: 'Said aloud', at: at(6) },
+  }
+  const opened = (events) => buildTimeline(messages, events, 'thread', true).turns
+    .map((turn) => turn.openers.map((item) => item.message?.seq ?? item.event.voice.text))
+  expect(opened([])).toEqual([[1, 2, 3], [5, 7]])
+  expect(opened([spoken])).toEqual([[1, 2, 3], [5], ['Said aloud'], [7]])
+  expect(buildTimeline(messages, [], 'thread', true).chronological.map((item) => item.message.seq)).toEqual([1, 2, 3, 4, 5, 7])
+})
+
 test('speech forms normal turns while typed handoff context stays off the reading axis', () => {
   const at = (second) => new Date(second * 1000).toISOString()
   const speech = (id, role, text, second) => ({
@@ -118,14 +134,14 @@ test('speech forms normal turns while typed handoff context stays off the readin
   const events = [answer, spoken, user]
   const result = buildTimeline(messages, events, 'thread', true)
   expect(result.turns).toHaveLength(2)
-  expect(result.turns[0].opener.event.voice.text).toBe('What files are here?')
+  expect(result.turns[0].openers[0].event.voice.text).toBe('What files are here?')
   expect(result.turns[0].items.map((item) => item.event)).toEqual([spoken, answer])
-  expect(result.turns[1].opener.message.content).toBe('A typed follow-up')
+  expect(result.turns[1].openers[0].message.content).toBe('A typed follow-up')
   const classified = classifyTurnItems(result.turns[0].items, new Set(), new Map())
   expect(classified.resultItems.map((item) => item.event)).toEqual([spoken, answer])
   expect(result.turns[0].items[0].collapseVoice).toBe(true)
   expect(stableEventKey(user)).toBe(stableEventKey({ ...user, seq: 999 }))
-  expect(buildTimeline(messages, [answer], 'thread', true).turns[0].opener.message.content).toBe('List the files')
+  expect(buildTimeline(messages, [answer], 'thread', true).turns[0].openers[0].message.content).toBe('List the files')
 })
 
 test('spoken copies are expandable beside written replies without changing either transcript', () => {
@@ -157,7 +173,7 @@ test('voice-only turns stay visible after earlier written answers and child outp
     speech('assistant', 4),
   ]
   const result = buildTimeline([], events, 'thread', true)
-  expect(result.turns[1].opener.collapseVoice).toBeUndefined()
+  expect(result.turns[1].openers[0].collapseVoice).toBeUndefined()
   expect(result.turns[1].items.at(-1).collapseVoice).toBeUndefined()
   const messages = [{ seq: 1, role: 'assistant', content: 'Written response', created_at: at(3) }]
   expect(buildTimeline(messages, [events[1], events[3]], 'thread', true).turns[0].items.at(-1).collapseVoice).toBe(true)

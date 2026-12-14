@@ -42,8 +42,10 @@ function toolActivityKey(source: string, callId: string): string {
   return `tool-${source}:${callId}`
 }
 
+// Messages the person sends in a row, before anything answers, open one turn
+// together.
 export interface Turn {
-  opener?: TimelineItem
+  openers: TimelineItem[]
   items: TimelineItem[]
 }
 
@@ -293,8 +295,12 @@ function markEventHeaders(items: TimelineItem[], sessionId?: string): void {
 
 // A turn opens with what started it: the user speaking, or a bot being woken
 // by a routine, another bot or a group.
+function isUserMessage(item?: TimelineItem): boolean {
+  return item?.kind === 'message' && item.message.role === 'user'
+}
+
 function opensTurn(item: TimelineItem): boolean {
-  if (item.kind === 'message') return item.message.role === 'user'
+  if (isUserMessage(item)) return true
   if (item.kind !== 'event') return false
   const activity = item.event.bot_activity
   return item.event.voice?.role === 'user' || (activity !== undefined && activity.kind !== 'message_sent')
@@ -303,12 +309,15 @@ function opensTurn(item: TimelineItem): boolean {
 function splitTurns(items: TimelineItem[]): Turn[] {
   const turns: Turn[] = []
   for (const item of items) {
-    if (opensTurn(item)) {
-      turns.push({ opener: item, items: [] })
-      continue
+    const turn = turns.at(-1)
+    if (!opensTurn(item)) {
+      if (turn) turn.items.push(item)
+      else turns.push({ openers: [], items: [item] })
+    } else if (turn && !turn.items.length && isUserMessage(item) && isUserMessage(turn.openers.at(-1))) {
+      turn.openers.push(item)
+    } else {
+      turns.push({ openers: [item], items: [] })
     }
-    if (!turns.length) turns.push({ items: [] })
-    turns.at(-1)!.items.push(item)
   }
   return turns
 }
@@ -471,8 +480,7 @@ export function buildTimeline(
   for (const turn of turns) {
     restoreInvocationOrder(turn.items)
     turn.items = liftSavedApps(groupActivities(turn.items))
-    if (turn.opener) chronological.push(turn.opener)
-    chronological.push(...turn.items)
+    chronological.push(...turn.openers, ...turn.items)
     const hasWrittenReply = turn.items.some((item) => {
       if (item.kind === 'message') {
         return item.message.role === 'assistant' && Boolean(messageText(item.message).trim())
