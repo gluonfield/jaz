@@ -43,6 +43,8 @@ type AppendLocalTurnEventsRequest struct {
 }
 
 type CompleteLocalTurnRequest struct {
+	// The runner's paired machine can stage reply documents before the turn closes.
+	DeviceID       string `json:"device_id,omitempty"`
 	TurnEpoch      int64  `json:"turn_epoch"`
 	Status         string `json:"status"`
 	AssistantText  string `json:"assistant_text,omitempty"`

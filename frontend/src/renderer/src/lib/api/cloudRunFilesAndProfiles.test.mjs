@@ -118,6 +118,30 @@ test('an open document preview that raced Cloud storage recovers when the turn s
   }
 })
 
+test('an in-flight file read from before the Cloud commit cannot overwrite the new preview', async () => {
+  const api = fixture()
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const stale = Promise.withResolvers()
+  const started = Promise.withResolvers()
+  replace('fetch', () => {
+    started.resolve()
+    return stale.promise
+  })
+  const preview = new QueryObserver(client, api.sessionFileQuery('thread', '/workspace/brief.md', 'run'))
+  const stop = preview.subscribe(() => {})
+  try {
+    await started.promise
+    replace('fetch', async () => new Response('# Committed'))
+    invalidateSessionTurnQueries(client, 'thread', true)
+    stale.resolve(new Response('missing', { status: 404 }))
+    await preview.getCurrentQuery().promise
+    expect(preview.getCurrentResult().data?.content).toBe('# Committed')
+  } finally {
+    stop()
+    client.clear()
+  }
+})
+
 test('Cloud run file helpers normalize workspace paths, use ticket auth with credentials omit, and route session file APIs', async () => {
   const api = fixture()
   const requests = []

@@ -1,4 +1,4 @@
-import type { QueryClient } from '@tanstack/react-query'
+import type { QueryClient, QueryFilters } from '@tanstack/react-query'
 import { keys } from './keys'
 
 export function invalidateSessionLists(
@@ -26,12 +26,14 @@ export function invalidateSessionTurnQueries(
   if (isCloud) {
     queryClient.invalidateQueries({ queryKey: keys.cloudUsageSummary })
     queryClient.invalidateQueries({ queryKey: keys.cloudThreadRepo(sessionId) })
-    // A streamed link can mount its preview before the reply's files commit.
-    void queryClient.refetchQueries({
+    // The first read may still be in flight when the reply's files commit.
+    const previews: QueryFilters = {
       queryKey: keys.sessionFiles(sessionId),
       type: 'active',
-      predicate: (query) => query.state.status === 'error',
-    })
+      predicate: (query) => query.state.status !== 'success',
+    }
+    void queryClient.cancelQueries(previews)
+    void queryClient.refetchQueries(previews)
     return
   }
   queryClient.invalidateQueries({ queryKey: keys.sessionRepo(sessionId) })

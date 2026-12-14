@@ -40,6 +40,7 @@ type Relay struct {
 	Ref       cloudsync.LocalTurnRef
 	ExpiresAt time.Time
 	RunnerID  string
+	DeviceID  string
 	Cursor    int64
 	Finished  <-chan *sessionevents.ACPEvent
 	Cancel    func()
@@ -156,7 +157,7 @@ func (r Relay) Run() {
 			text = assistant.String()
 		}
 		r.Complete(protocol.CompleteLocalTurnRequest{
-			Status: status, AssistantText: text, ErrorMessage: finished.Error, NativeThreadID: finished.SessionID,
+			DeviceID: r.DeviceID, Status: status, AssistantText: text, ErrorMessage: finished.Error, NativeThreadID: finished.SessionID,
 		})
 		return
 	}
@@ -168,7 +169,8 @@ func (r Relay) Complete(req protocol.CompleteLocalTurnRequest) {
 		if attempt > 0 {
 			time.Sleep(time.Duration(1<<attempt) * 200 * time.Millisecond)
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		// Completion can include a direct upload from this machine to Cloud storage.
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		err = r.Cloud.CompleteLocalTurn(ctx, r.Ref, req)
 		cancel()
 		if err == nil || errors.Is(err, cloudsync.ErrTurnFenced) {

@@ -404,13 +404,6 @@ func (s *Server) startCloudLocalTurn(
 ) (cloudsync.StartLocalTurnResponse, int, error) {
 	key := cloudLocalKey(workspace, threadID)
 	req.RunnerID = runner.ID
-	// Follow-ups also need to identify the machine that owns the reply's files.
-	if !req.ClaimNext && req.ExecutorTarget == "" && req.MachineID == "" && s.MachineStatus != nil && s.Cloud.ActiveWorkspaceID() == workspace {
-		machine := s.MachineStatus()
-		if machine.Connected && machine.DeviceID != "" {
-			req.ExecutorTarget = "device:" + machine.DeviceID
-		}
-	}
 	req.Agent = runner.RuntimeRef.Agent
 	req.Model = runner.Model
 	req.ReasoningEffort = runner.ReasoningEffort
@@ -476,6 +469,11 @@ func (s *Server) startCloudLocalTurn(
 			case <-time.After(5 * time.Second):
 			}
 		},
+	}
+	// Bind file staging to the runner, including turns claimed from the queue.
+	// The submitted request must retain its original fingerprint across reconnects.
+	if s.MachineStatus != nil && s.activeWorkspaceID() == workspace {
+		relay.DeviceID = s.MachineStatus().DeviceID
 	}
 	uploads := started.Attachments
 	staged, err := s.stageCloudLocalInputs(admitCtx, bridge, workspace, runner.ID, started.RunID, req.Images, uploads)

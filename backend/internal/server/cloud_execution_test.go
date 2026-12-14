@@ -145,8 +145,8 @@ func TestCloudDesktopExecutionUsesCanonicalThreadAndTurn(t *testing.T) {
 			if input.RunnerID == "" || (!input.ClaimNext && input.ClientRequestID == "") {
 				t.Error("unbound lease")
 			}
-			if !input.ClaimNext && input.ExecutorTarget != "device:machine-1" {
-				t.Errorf("local document source missing from turn %q: %q", input.ClientRequestID, input.ExecutorTarget)
+			if input.ExecutorTarget != "" {
+				t.Errorf("machine status changed admission identity for %q: %q", input.ClientRequestID, input.ExecutorTarget)
 			}
 			if input.ClaimNext {
 				if waiting == "" {
@@ -331,7 +331,7 @@ func TestCloudDesktopExecutionUsesCanonicalThreadAndTurn(t *testing.T) {
 	}
 	select {
 	case complete := <-reply:
-		if complete.Status != "completed" || complete.TurnEpoch != 9 || !strings.Contains(complete.AssistantText, "Answer to opening") {
+		if complete.DeviceID != "machine-1" || complete.Status != "completed" || complete.TurnEpoch != 9 || !strings.Contains(complete.AssistantText, "Answer to opening") {
 			t.Fatalf("completion = %+v", complete)
 		}
 	case <-time.After(5 * time.Second):
@@ -461,7 +461,7 @@ func TestCloudDesktopExecutionUsesCanonicalThreadAndTurn(t *testing.T) {
 	close(releaseFence)
 	select {
 	case complete := <-reply:
-		if complete.Status != "completed" || complete.AssistantText != "Answer to edited" {
+		if complete.DeviceID != "machine-1" || complete.Status != "completed" || complete.AssistantText != "Answer to edited" {
 			t.Fatalf("queued completion = %+v", complete)
 		}
 	case <-time.After(5 * time.Second):
