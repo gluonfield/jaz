@@ -99,6 +99,7 @@ test('getMachineBridge fetches status and normalizes nullable fields', async () 
     cloud_url: 'https://cloud.jaz.example',
     last_connected_at: null,
     last_error: '',
+    missing_folders: [],
     config: {
       enabled: true,
       display_name: 'Studio Mac',

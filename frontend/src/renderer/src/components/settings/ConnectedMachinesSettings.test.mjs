@@ -52,6 +52,7 @@ const otherMachine = {
 const bridge = {
   device_id: thisMachine.device_id,
   connected: true,
+  missing_folders: [thisMachine.folder_grants[0].root_path],
   config: {
     enabled: true,
     display_name: thisMachine.display_name,
@@ -119,6 +120,8 @@ test('this machine appears once, as its own card, even though Cloud also lists i
   expect(html.split('Work MacBook')).toHaveLength(2)
   expect(html).toContain('Read-only')
   expect(html).toContain('Add folder')
+  expect(html).toContain('Folder missing')
+  expect(html).toContain('Remove /Users/dev/acme')
   expect(html).not.toContain('Other machines')
   expect(html).not.toContain(thisMachine.device_id)
   expect(html).not.toContain('jaz connect-cloud')

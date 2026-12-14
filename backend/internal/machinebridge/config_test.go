@@ -55,7 +55,7 @@ func TestNormalizeShareConfigValidationAndAutoIDs(t *testing.T) {
 			{RootPath: dirB, Mode: AccessReadWrite, Label: "  Secondary  "},
 			{ID: "my-repo-2", RootPath: dirC, Mode: AccessReadWriteDelete},
 		},
-	}, "fallback")
+	}, "fallback", nil)
 	if err != nil {
 		t.Fatalf("NormalizeShareConfig: %v", err)
 	}
@@ -76,7 +76,7 @@ func TestNormalizeShareConfigValidationAndAutoIDs(t *testing.T) {
 	}
 
 	// Explicit empty grants stays non-nil empty.
-	empty, err := NormalizeShareConfig(ShareConfig{Enabled: false}, "fallback")
+	empty, err := NormalizeShareConfig(ShareConfig{Enabled: false}, "fallback", nil)
 	if err != nil {
 		t.Fatalf("empty NormalizeShareConfig: %v", err)
 	}
@@ -130,7 +130,7 @@ func TestNormalizeShareConfigValidationAndAutoIDs(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if _, err := NormalizeShareConfig(tc.cfg, "fallback"); !errors.Is(err, ErrInvalidRequest) {
+			if _, err := NormalizeShareConfig(tc.cfg, "fallback", nil); !errors.Is(err, ErrInvalidRequest) {
 				t.Fatalf("expected ErrInvalidRequest, got %v", err)
 			}
 		})
@@ -141,7 +141,7 @@ func TestNormalizeShareConfigValidationAndAutoIDs(t *testing.T) {
 	for i := range tooMany {
 		tooMany[i] = FolderGrant{ID: "g" + strconv.Itoa(i), RootPath: dirA, Mode: AccessReadOnly}
 	}
-	if _, err := NormalizeShareConfig(ShareConfig{Grants: tooMany}, "fallback"); !errors.Is(err, ErrInvalidRequest) {
+	if _, err := NormalizeShareConfig(ShareConfig{Grants: tooMany}, "fallback", nil); !errors.Is(err, ErrInvalidRequest) {
 		t.Fatalf("expected ErrInvalidRequest for >MaxFolderGrants, got %v", err)
 	}
 }

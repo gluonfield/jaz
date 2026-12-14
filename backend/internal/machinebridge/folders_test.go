@@ -87,3 +87,32 @@ func TestProjectGrantReplacedByExplicitParent(t *testing.T) {
 		t.Fatalf("retained automatic write permission: %+v", cfg.Grants)
 	}
 }
+
+func TestMissingGrantCannotLoosenOverlappingAccess(t *testing.T) {
+	parent := t.TempDir()
+	alias := filepath.Join(t.TempDir(), "alias")
+	if err := os.Symlink(parent, alias); err != nil {
+		t.Fatal(err)
+	}
+	missing := filepath.Join(alias, "private")
+	status := BridgeStatus{Connected: true, Config: ShareConfig{Enabled: true, AllowExec: true, Grants: []FolderGrant{
+		{ID: "outer", RootPath: parent, Mode: AccessReadWrite},
+		{ID: "inner", RootPath: missing, Mode: AccessReadOnly},
+	}}}
+	if _, err := status.ExecutionFolder(parent, "outer", ""); err == nil {
+		t.Fatal("allowed the parent of a missing read-only share through an alias")
+	}
+	child := filepath.Join(parent, "public")
+	if err := os.Mkdir(child, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := status.ExecutionFolder(child, "outer", ""); err != nil {
+		t.Fatalf("unrelated canonical sibling: %v", err)
+	}
+	if err := os.Symlink(filepath.Join(parent, "absent"), missing); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := status.ExecutionFolder(child, "outer", ""); err == nil {
+		t.Fatal("ignored a dangling grant alias")
+	}
+}

@@ -133,7 +133,9 @@ func (s *MachineBridgeSupervisor) Status() machinebridge.BridgeStatus {
 		}
 	}
 
+	_, missing := cfg.AvailableGrants()
 	return machinebridge.BridgeStatus{
+		MissingFolders:  missing,
 		DeviceID:        deviceID,
 		Connected:       connected,
 		CloudURL:        cloudURL,
@@ -155,14 +157,14 @@ func (s *MachineBridgeSupervisor) EditConfig(ctx context.Context, edit func(*mac
 	defer s.opMu.Unlock()
 	deviceID := s.resolveDeviceID()
 	cfg := s.loadConfig(deviceID)
-	before := cfg.Hash()
+	before := cfg.Clone()
 	if err := edit(&cfg); err != nil {
 		return machinebridge.BridgeStatus{}, err
 	}
-	if cfg.Hash() == before {
+	if cfg.Hash() == before.Hash() {
 		return s.Status(), nil
 	}
-	normalized, err := machinebridge.NormalizeShareConfig(cfg, deviceID)
+	normalized, err := machinebridge.NormalizeShareConfig(cfg, deviceID, before.Grants)
 	if err != nil {
 		return machinebridge.BridgeStatus{}, err
 	}
@@ -192,6 +194,7 @@ func (s *MachineBridgeSupervisor) reconcileLocked(ctx context.Context) {
 	baseURL, token := account.BaseURL, account.Token
 	deviceID := s.resolveDeviceID()
 	cfg := s.loadConfig(deviceID)
+	cfg.Grants, _ = cfg.AvailableGrants()
 	cfgHash := cfg.Hash()
 
 	s.mu.Lock()

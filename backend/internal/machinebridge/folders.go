@@ -3,6 +3,7 @@ package machinebridge
 import (
 	"fmt"
 	"maps"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -15,6 +16,33 @@ type FolderAccess struct {
 	GrantID     string     `json:"grant_id,omitempty"`
 	Mode        AccessMode `json:"mode,omitempty"`
 	userGranted bool
+}
+
+// Resolve the existing prefix only. A dangling link or an inaccessible
+// directory has an unknown target and must still block permission checks.
+func missingRoot(path string) (string, bool) {
+	for name := path; name != filepath.Dir(name); name = filepath.Dir(name) {
+		if _, err := os.Lstat(name); !os.IsNotExist(err) {
+			return "", false
+		}
+		parent := filepath.Dir(name)
+		if real, err := pathsafe.CanonicalDir(parent); err == nil {
+			suffix, err := filepath.Rel(parent, path)
+			return filepath.Join(real, suffix), err == nil
+		}
+	}
+	return "", false
+}
+
+func (cfg ShareConfig) AvailableGrants() (available []FolderGrant, missing []string) {
+	for _, grant := range cfg.Grants {
+		if _, gone := missingRoot(grant.RootPath); gone {
+			missing = append(missing, grant.RootPath)
+		} else {
+			available = append(available, grant)
+		}
+	}
+	return available, missing
 }
 
 func resolveFolder(grants []FolderGrant, path string) (FolderAccess, error) {
@@ -41,7 +69,12 @@ func resolveFolder(grants []FolderGrant, path string) (FolderAccess, error) {
 	for _, grant := range grants {
 		root, err := pathsafe.CanonicalDir(grant.RootPath)
 		if err != nil {
-			return FolderAccess{}, fmt.Errorf("%w: %v", ErrInvalidRequest, err)
+			root, missing := missingRoot(grant.RootPath)
+			if missing && !pathsafe.Within(dir, root) && !pathsafe.Within(root, dir) &&
+				!pathsafe.Within(grant.RootPath, path) && !pathsafe.Within(path, grant.RootPath) {
+				continue
+			}
+			return FolderAccess{}, fmt.Errorf("%w: check or remove shared folder %q in Connected machines", ErrInvalidRequest, grant.RootPath)
 		}
 		if !pathsafe.Within(root, dir) {
 			if pathsafe.Within(grant.RootPath, path) || slices.ContainsFunc(parents, func(p string) bool {

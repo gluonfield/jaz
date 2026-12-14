@@ -75,4 +75,13 @@ func TestInlineMachineAccess(t *testing.T) {
 	if saved.Hash() != cfg.Hash() {
 		t.Fatalf("enabling commands changed folder grants: %+v", saved)
 	}
+	if err := os.Rename(other, other+"-moved"); err != nil {
+		t.Fatal(err)
+	}
+	status := bridge.Status()
+	status.Connected = true
+	if dir, err := status.ExecutionFolder(child, "workspace", child); err != nil || dir != child {
+		t.Errorf("unrelated move blocked launch: %q %v", dir, err)
+	}
+	folder(child, child, "workspace")
 }

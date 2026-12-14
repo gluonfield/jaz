@@ -558,6 +558,24 @@ func TestMachineBridgeSupervisorLiveConfigUpdatesAndPersistence(t *testing.T) {
 		t.Fatal("invalid update should not drop live connection")
 	}
 
+	if err := os.Rename(folderA, folderA+"-moved"); err != nil {
+		t.Fatal(err)
+	}
+	cfg := updated.Config
+	cfg.AllowExec = false
+	saved, err := bridge.UpdateConfig(ctx, cfg)
+	if err != nil || len(saved.Config.Grants) != 2 || len(saved.MissingFolders) != 1 || saved.MissingFolders[0] != folderA {
+		t.Fatalf("editing a different setting lost a share: %+v, %v", saved, err)
+	}
+	waitSignal(t, closedCh, "disconnect after moving a share")
+	waitSignal(t, connectedCh, "reconnect with remaining share")
+	mu.Lock()
+	available := connectedHello[len(connectedHello)-1].FolderGrants
+	mu.Unlock()
+	if len(available) != 1 || available[0].ID != "beta" {
+		t.Fatalf("advertised shares after moving a folder: %+v", available)
+	}
+
 	// 4. Explicit empty grants persists and reconnects with zero grants (never reverts to default workspace).
 	emptyStatus, err := bridge.UpdateConfig(ctx, machinebridge.ShareConfig{
 		Enabled:     true,

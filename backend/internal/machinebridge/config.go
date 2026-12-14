@@ -30,6 +30,7 @@ type BridgeStatus struct {
 	CloudURL        string      `json:"cloud_url,omitempty"`
 	LastConnectedAt *time.Time  `json:"last_connected_at,omitempty"`
 	LastError       string      `json:"last_error,omitempty"`
+	MissingFolders  []string    `json:"missing_folders,omitempty"`
 	Config          ShareConfig `json:"config"`
 }
 
@@ -74,7 +75,7 @@ func DefaultShareConfig(workspace, fallbackName string) ShareConfig {
 	}
 }
 
-func NormalizeShareConfig(cfg ShareConfig, fallbackName string) (ShareConfig, error) {
+func NormalizeShareConfig(cfg ShareConfig, fallbackName string, previous []FolderGrant) (ShareConfig, error) {
 	if containsControlChar(cfg.DisplayName) {
 		return ShareConfig{}, fmt.Errorf("%w: display_name cannot contain control characters", ErrInvalidRequest)
 	}
@@ -117,10 +118,10 @@ func NormalizeShareConfig(cfg ShareConfig, fallbackName string) (ShareConfig, er
 		}
 		cleaned := filepath.Clean(rootPath)
 		info, err := os.Stat(cleaned)
-		if err != nil {
+		if err != nil && !(os.IsNotExist(err) && slices.Contains(previous, grant)) {
 			return ShareConfig{}, fmt.Errorf("%w: folder %q: %v", ErrInvalidRequest, cleaned, err)
 		}
-		if !info.IsDir() {
+		if err == nil && !info.IsDir() {
 			return ShareConfig{}, fmt.Errorf("%w: folder %q is not a directory", ErrInvalidRequest, cleaned)
 		}
 		mode := AccessMode(strings.TrimSpace(string(grant.Mode)))
