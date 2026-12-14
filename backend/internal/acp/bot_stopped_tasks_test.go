@@ -18,12 +18,10 @@ func TestStoppedTaskSurvivesFollowupsUserMessagesQueuesAndJazRestart(t *testing.
 	bot := jaz.newBot("Research")
 	jaz.write(bot.ID, "Ready for a route review")
 	jaz.settles(bot.ID, 0, 0)
-	tasks := bots.NewMCPTools(jaz.bots)
-	_, created, err := tasks.CreateTask(jaz.ctx, callAs(bot.ID), bots.MCPTaskCreateInput{Request: "Find a usable route"})
+	id, err := jaz.commit(bot.ID, bots.Commit{Request: "Find a usable route"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	id := created.ID
 	_, worker, err := acp.NewMCPTools(jaz.manager).Create(jaz.ctx, callAs(bot.ID), acp.MCPCreateInput{Slug: "route", Prompt: "Check the route until released", Commitment: id})
 	if err != nil {
 		t.Fatal(err)
@@ -32,7 +30,7 @@ func TestStoppedTaskSurvivesFollowupsUserMessagesQueuesAndJazRestart(t *testing.
 	reason := "Checked the documented routes; neither supports this input. No useful retry condition is known."
 	update := func(status, message string, wantError bool) {
 		t.Helper()
-		_, _, err := tasks.UpdateTask(jaz.ctx, callAs(bot.ID), bots.MCPTaskUpdateInput{ID: id, Status: status, Message: message})
+		_, err := jaz.commit(bot.ID, bots.Commit{ID: id, Status: status, Message: message})
 		if (err != nil) != wantError {
 			t.Fatalf("task %s = %v, want failure %v", status, err, wantError)
 		}
@@ -54,7 +52,6 @@ func TestStoppedTaskSurvivesFollowupsUserMessagesQueuesAndJazRestart(t *testing.
 	}
 	jaz.server.HandleACPTurnFinished(jaz.ctx, acp.Job{ID: worker.ThreadID, State: acp.StateCancelled, StopReason: acp.StopReasonServerShutdown})
 	jaz = jaz.restart(map[string]string{"JAZ_FAKE_ACP_UNIQUE_SESSION": "1"})
-	tasks = bots.NewMCPTools(jaz.bots)
 	if session := jaz.session(worker.ThreadID); session.Status != storage.StatusInterrupted || len(session.QueuedMessages) != 1 {
 		t.Fatalf("restart changed the dormant queue: %+v", session)
 	}

@@ -2,6 +2,7 @@ package bots
 
 import (
 	"context"
+	"encoding/json"
 
 	"github.com/gluonfield/jaz/backend/internal/mcpsession"
 	"github.com/gluonfield/jaz/protocol"
@@ -43,8 +44,8 @@ func (t *MCPTools) AddBotTo(server *mcp.Server) {
 		tool := builtins[name]
 		return &mcp.Tool{Name: name, Title: title, Description: tool.Description, InputSchema: tool.InputSchema}
 	}
-	mcp.AddTool(server, taskTool("bot_task_create", "Create a task"), t.CreateTask)
-	mcp.AddTool(server, taskTool("bot_task_update", "Update a task"), t.UpdateTask)
+	mcp.AddTool(server, taskTool("bot_task_create", "Create a task"), t.changeTask)
+	mcp.AddTool(server, taskTool("bot_task_update", "Update a task"), t.changeTask)
 	mcp.AddTool(server, taskTool("bot_task_list", "List unfinished tasks"), t.ListTasks)
 }
 
@@ -112,23 +113,12 @@ func (t *MCPTools) Send(_ context.Context, req *mcp.CallToolRequest, input MCPSe
 	return nil, MCPSendOutput{Sent: true}, nil
 }
 
-type MCPTaskCreateInput = botcommitment.Input
-type MCPTaskUpdateInput = botcommitment.Input
-
 type MCPTaskOutput struct {
 	ID int64 `json:"id"`
 }
 
-func (t *MCPTools) CreateTask(_ context.Context, req *mcp.CallToolRequest, input MCPTaskCreateInput) (*mcp.CallToolResult, MCPTaskOutput, error) {
-	return t.changeTask(req, "bot_task_create", input)
-}
-
-func (t *MCPTools) UpdateTask(_ context.Context, req *mcp.CallToolRequest, input MCPTaskUpdateInput) (*mcp.CallToolResult, MCPTaskOutput, error) {
-	return t.changeTask(req, "bot_task_update", input)
-}
-
-func (t *MCPTools) changeTask(req *mcp.CallToolRequest, tool string, input botcommitment.Input) (*mcp.CallToolResult, MCPTaskOutput, error) {
-	change, err := input.Change(tool)
+func (t *MCPTools) changeTask(_ context.Context, req *mcp.CallToolRequest, raw json.RawMessage) (*mcp.CallToolResult, MCPTaskOutput, error) {
+	change, err := botcommitment.ParseChange(req.Params.Name, raw)
 	if err != nil {
 		return nil, MCPTaskOutput{}, err
 	}

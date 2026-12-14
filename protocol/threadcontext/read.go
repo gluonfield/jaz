@@ -4,7 +4,6 @@ package threadcontext
 import (
 	"cmp"
 	"errors"
-	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -73,9 +72,10 @@ type Record struct {
 	SearchDetail string `json:"-"`
 }
 
+// FromEvents consumes the backend’s projected, visible history in order.
 func FromEvents(id string, events []protocol.Event, bot bool) []Record {
 	var records []Record
-	for _, event := range protocol.CompactTranscript(events) {
+	for _, event := range events {
 		m := Message{Seq: cmp.Or(event.FirstSeq, event.Seq), Role: "assistant", CreatedAt: event.At}
 		switch {
 		case bot && event.SessionID == id && event.RoomMessage != nil && event.RoomMessage.Speaker == "bot":
@@ -211,17 +211,21 @@ func (out *Response) search(records []Record, limit, radius int) {
 		}
 		selected[i] = true
 	}
+nextRecord:
 	for i, r := range records {
 		text := r.Text + "\n" + r.SearchDetail
 		for _, tool := range r.Tools {
 			text += "\n" + tool.Name
 		}
 		text = strings.ToLower(text)
-		if !slices.ContainsFunc(tokens, func(token string) bool { return !strings.Contains(text, token) }) {
-			out.MatchCount++
-			records[i].Matched = true
-			add(i)
+		for _, token := range tokens {
+			if !strings.Contains(text, token) {
+				continue nextRecord
+			}
 		}
+		out.MatchCount++
+		records[i].Matched = true
+		add(i)
 	}
 	for i, r := range records {
 		if r.Matched && selected[i] {

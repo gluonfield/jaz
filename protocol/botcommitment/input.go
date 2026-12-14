@@ -1,37 +1,36 @@
 package botcommitment
 
 import (
+	"encoding/json"
 	"errors"
 	"strings"
 	"time"
 )
 
-// Input is the tool contract. Only edits interpret an empty check or list as a clear.
-type Input struct {
-	ID               int64   `json:"id"`
-	Name             string  `json:"name"`
-	Request          string  `json:"request"`
-	Next             string  `json:"next"`
-	Status           string  `json:"status"`
-	Message          string  `json:"message"`
-	DependsOn        []int64 `json:"depends_on"`
-	AnsweredQuestion int64   `json:"answered_question"`
-	CheckAt          *string `json:"check_at"`
-}
-
-func (in Input) Change(tool string) (Change, error) {
-	c := Change{Name: strings.TrimSpace(in.Name), Request: strings.TrimSpace(in.Request), Next: strings.TrimSpace(in.Next)}
-	if tool == "bot_task_create" {
-		return c, nil
+// ParseChange decodes the tool input once. A missing check leaves the schedule
+// untouched. An explicit empty check clears it on edits.
+func ParseChange(tool string, raw json.RawMessage) (Change, error) {
+	var input struct {
+		Change
+		CheckAtText *string `json:"check_at"`
 	}
-	if tool != "bot_task_update" || in.ID <= 0 {
+	if err := json.Unmarshal(raw, &input); err != nil {
+		return Change{}, err
+	}
+	c := input.Change
+	c.Name = strings.TrimSpace(c.Name)
+	c.Request = strings.TrimSpace(c.Request)
+	c.Next = strings.TrimSpace(c.Next)
+	if tool == "bot_task_create" {
+		return Change{Name: c.Name, Request: c.Request, Next: c.Next}, nil
+	}
+	if tool != "bot_task_update" || c.ID <= 0 {
 		return Change{}, errors.New("task id must be positive")
 	}
-	c.ID, c.Status, c.Message = in.ID, in.Status, strings.TrimSpace(in.Message)
-	c.DependsOn, c.AnsweredQuestion = in.DependsOn, in.AnsweredQuestion
-	if in.CheckAt != nil {
+	c.Message = strings.TrimSpace(c.Message)
+	if input.CheckAtText != nil {
 		var at time.Time
-		if value := strings.TrimSpace(*in.CheckAt); value != "" {
+		if value := strings.TrimSpace(*input.CheckAtText); value != "" {
 			parsed, err := time.Parse(time.RFC3339, value)
 			if err != nil {
 				return Change{}, errors.New("check_at must be RFC3339 or empty to clear")

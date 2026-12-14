@@ -9,6 +9,7 @@ import (
 
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/protocol"
 	"github.com/gluonfield/jaz/protocol/threadcontext"
 )
 
@@ -67,7 +68,8 @@ func (s *Service) Context(ctx context.Context, req ContextRequest) (ContextRespo
 	}
 	// SQLite messages and events have independent sequences. Assign their combined
 	// cursor before applying filters so hiding tools never renumbers answers.
-	if extra := threadcontext.FromEvents(session.ID, storage.DisplayEvents(events), bot); len(extra) != 0 {
+	history := protocol.CompactTranscript(storage.DisplayEvents(events))
+	if extra := threadcontext.FromEvents(session.ID, history, bot); len(extra) != 0 {
 		visible = append(visible, extra...)
 		slices.SortStableFunc(visible, func(a, b threadcontext.Record) int { return a.CreatedAt.Compare(b.CreatedAt) })
 		for i := range visible {

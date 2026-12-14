@@ -74,7 +74,7 @@ func TestBotWorkerImages(t *testing.T) {
 	service := bots.NewService(store, filepath.Dir(home), nil, nil, nil, nil, nil, events, log.New(io.Discard))
 	tools := bots.NewMCPTools(service)
 	caller := &mcp.CallToolRequest{Extra: &mcp.RequestExtra{Header: mcpsession.Header("helper")}}
-	_, task, err := tools.CreateTask(t.Context(), caller, bots.MCPTaskCreateInput{Request: "Choose a design"})
+	taskID, err := service.Commit("helper", bots.Commit{Request: "Choose a design"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,8 +94,8 @@ func TestBotWorkerImages(t *testing.T) {
 	dark := filepath.Join(second, "dark.png")
 	write(light, data.Bytes())
 	write(dark, data.Bytes())
-	_, _, err = tools.UpdateTask(t.Context(), caller, bots.MCPTaskUpdateInput{
-		ID: task.ID, Status: storage.CommitmentWaitingForUser, Message: "![Preview](" + light + ")",
+	_, err = service.Commit("helper", bots.Commit{
+		ID: taskID, Status: storage.CommitmentWaitingForUser, Message: "![Preview](" + light + ")",
 	})
 	if err != nil {
 		t.Fatal(err)

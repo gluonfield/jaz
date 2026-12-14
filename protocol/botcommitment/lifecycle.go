@@ -57,15 +57,15 @@ func IsOpen(status string) bool {
 }
 
 type Change struct {
-	ID               int64
-	Name             string
-	Request          string
-	Next             string
-	Status           string
-	Message          string
-	DependsOn        []int64
-	AnsweredQuestion int64
-	CheckAt          *time.Time
+	ID               int64      `json:"id"`
+	Name             string     `json:"name"`
+	Request          string     `json:"request"`
+	Next             string     `json:"next"`
+	Status           string     `json:"status"`
+	Message          string     `json:"message"`
+	DependsOn        []int64    `json:"depends_on"`
+	AnsweredQuestion int64      `json:"answered_question"`
+	CheckAt          *time.Time `json:"-"`
 }
 
 type Action uint8
