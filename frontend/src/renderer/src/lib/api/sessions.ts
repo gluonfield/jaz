@@ -1,5 +1,5 @@
 import { hasLiveInvalidations } from '@/lib/query/liveInvalidations'
-import { legacySessionPath, threadCapabilities, threadPath, threadReadPath } from '@/lib/api/canonicalThreads'
+import { legacySessionPath, threadCapabilities, threadPath, threadReadPath, updateThreadUserState } from '@/lib/api/canonicalThreads'
 import type { CreateThread, InitialMessage, Queue, QueueMutation as ThreadQueueMutation } from '@/lib/api/canonicalThreadTypes'
 import type { CloudThreadGitRepoSpec } from '@/lib/api/cloudThreadRepos'
 import type { UsageWindow } from '@/lib/usageWindow'
@@ -29,7 +29,6 @@ import {
   resolveBackendUrl,
   secureBackendConnection,
 } from './client'
-import { updateThreadUserState } from './threadUserState'
 import { markThreadSeen } from './feed'
 import {
   cloudRunFileBytes,

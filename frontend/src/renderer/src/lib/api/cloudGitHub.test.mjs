@@ -290,7 +290,7 @@ test('Cloud repo selections preserve inheritance, explicit empty lists, and per-
     const body = init?.body ? JSON.parse(init.body) : undefined
     calls.push({ method: init?.method ?? 'GET', pathname, body, params: Object.fromEntries(searchParams) })
     if (pathname === '/v1/threads') {
-      return Response.json({ id: 'thread', run_id: 'run', owner_user_id: 'owner', visibility: 'space', status: 'idle' })
+      return Response.json({ id: 'thread', run_id: 'run', owner_user_id: 'owner', status: 'idle' })
     }
     if (pathname.endsWith('/repo')) {
       return Response.json({ repos })

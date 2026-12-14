@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { environmentStatus, environmentSummary, internetLevel, mergeDraft, parseDomains, resolveThreadEnvironment, secretHost } from '@/lib/cloudEnvironments'
+import { environmentFitsProject, environmentStatus, environmentSummary, internetLevel, mergeDraft, parseDomains, resolveThreadEnvironment, secretHost } from '@/lib/cloudEnvironments'
 
 const repo = (name) => ({ repo: name })
 const environment = (id, visibility, extra = {}) => ({
@@ -18,9 +18,15 @@ test('a thread uses the chosen environment, then its project default, then Defau
   expect(resolveThreadEnvironment([], undefined, project)).toEqual({ picksRepos: false })
 })
 
+test('personal environments can start a thread in a team project without becoming a shared default', () => {
+  expect(resolveThreadEnvironment(all, 'mine', { id: 's1', visibility: 'team' }).requestId).toBe('mine')
+  expect(environmentFitsProject(mine, 'team', 's1')).toBe(false)
+  expect(environmentFitsProject(mine, 'selected', 's1')).toBe(false)
+  expect(environmentFitsProject(mine, 'private', 's1')).toBe(true)
+})
+
 test('an environment that cannot start the thread is never sent', () => {
   const project = { id: 's1', name: 'Launch', visibility: 'team' }
-  expect(resolveThreadEnvironment(all, 'mine', project).requestId).toBe('mine')
   const scoped = environment('scoped', 'space', { space_id: project.id })
   expect(resolveThreadEnvironment([scoped], 'scoped', project).requestId).toBe('scoped')
   expect(resolveThreadEnvironment([scoped], 'scoped', { ...project, id: 's2' }).requestId).toBeUndefined()

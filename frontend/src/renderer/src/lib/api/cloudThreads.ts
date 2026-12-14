@@ -35,28 +35,18 @@ type RawCloudModelProfile = Omit<CloudModelProfile, 'models'> & {
 }
 
 export interface CloudThread extends Omit<Thread, 'created_at'> {
-  id: string
   org_id?: string
-  owner_user_id?: string
-  space_id?: string | null
   run_id: string
-  source_type?: string
-  source_id?: string
   title: string
-  status: string
   error?: string
   turn_epoch?: number
   turn_actor_user_id?: string | null
-  model_profile_id?: string
-  model?: string
-  reasoning_effort?: string
   runtime_ref?: Partial<RuntimeRef>
   runtime_ref_json?: Record<string, unknown> | null
   pinned?: boolean
   archived?: boolean
   unread?: boolean
   created_at?: string
-  updated_at: string
 }
 
 export type CloudTurn = Turn

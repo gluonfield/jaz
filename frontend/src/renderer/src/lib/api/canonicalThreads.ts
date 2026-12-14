@@ -1,4 +1,4 @@
-import { apiServerCapabilities, isCloudApiSession, post } from '@/lib/api/client'
+import { apiServerCapabilities, isCloudApiSession, post, put } from '@/lib/api/client'
 import type { Capabilities, SubmitTurn, TurnSubmission } from '@/lib/api/canonicalThreadTypes'
 import { currentCloudAccount } from '@/lib/cloudAccount'
 import type { MessageReactions } from '@/lib/reactions'
@@ -34,6 +34,17 @@ export function newThreadRequestID(): string {
 
 export function submitThreadTurn(id: string, input: SubmitTurn, signal?: AbortSignal) {
   return post<TurnSubmission>(threadPath(id, '/turns'), { ...input, mode: input.mode ?? 'steer' }, signal)
+}
+
+interface ThreadStatePatch {
+  pinned?: boolean
+  archived?: boolean
+  unread?: boolean
+  last_read_seq?: number
+}
+
+export function updateThreadUserState(threadId: string, patch: ThreadStatePatch) {
+  return put<void>(threadPath(threadId, '/user-state'), patch)
 }
 
 export function setMessageReaction(threadId: string, messageId: string, emoji: string, action: 'add' | 'remove') {

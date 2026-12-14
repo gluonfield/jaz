@@ -21,7 +21,6 @@ const bundle = await build({
           `export * from ${JSON.stringify(new URL('./bots.ts', import.meta.url).pathname)}`,
           `export * from ${JSON.stringify(new URL('./archivedSessions.ts', import.meta.url).pathname)}`,
           `export * from ${JSON.stringify(new URL('./projects.ts', import.meta.url).pathname)}`,
-          `export * from ${JSON.stringify(new URL('./threadUserState.ts', import.meta.url).pathname)}`,
           `export * from ${JSON.stringify(new URL('./cloudInstructions.ts', import.meta.url).pathname)}`,
           `export * from ${JSON.stringify(new URL('./cloudUploads.ts', import.meta.url).pathname)}`,
           `export * from ${JSON.stringify(new URL('./cloudUsage.ts', import.meta.url).pathname)}`,

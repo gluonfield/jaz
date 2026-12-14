@@ -1,5 +1,5 @@
 import type { CloudEnvironment, EgressCeiling, EnvironmentDraft, EnvironmentEgress, EnvironmentPublish } from '@/lib/api/cloudEnvironments'
-import type { Project } from '@/lib/api/projects'
+import type { Project, ProjectVisibility } from '@/lib/api/projects'
 
 // The built-in environment, whose threads pick their own repositories. A thread
 // created with this environment_id skips its Project's environment; a thread
@@ -9,6 +9,10 @@ export const DEFAULT_ENVIRONMENT_NAME = 'Default environment'
 
 export function environmentFitsThread(environment: CloudEnvironment, projectId?: string): boolean {
   return environment.visibility !== 'space' || Boolean(projectId && projectId === environment.space_id)
+}
+
+export function environmentFitsProject(environment: CloudEnvironment, visibility: ProjectVisibility, projectId?: string): boolean {
+  return environmentFitsThread(environment, projectId) && (environment.visibility !== 'only_me' || visibility === 'private')
 }
 
 export function startableEnvironments(environments: CloudEnvironment[]): CloudEnvironment[] {
