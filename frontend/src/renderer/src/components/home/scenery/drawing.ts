@@ -90,6 +90,14 @@ function drawing(g: CanvasRenderingContext2D, night: boolean, scale: number, see
     line(x - r * 1.48, y, x + r * 1.48, y, c, a * 0.74, 0.74)
     line(x, y - r * 2, x, y + r * 2, c, a * 0.9, 0.83)
   }
+  let sparkle: Path2D
+  function glint(x: number, y: number, radius: number, color: string, opacity = 1, angle = 0) {
+    transform(x, y, angle, (ctx) => {
+      ctx.scale(radius, radius)
+      sparkle ??= new Path2D('M0 -1L.087 -.17 .85 0 .087 .125 0 1 -.087 .125 -.85 0 -.087 -.17Z')
+      path(sparkle, color, opacity)
+    })
+  }
   function stars(n = 920) {
     repeat(n, () => {
       const x = random() * W
@@ -225,6 +233,7 @@ function drawing(g: CanvasRenderingContext2D, night: boolean, scale: number, see
     tint,
     fleck,
     star,
+    glint,
     stars,
     fadeBand,
     fillBelow,

@@ -26,7 +26,7 @@ export function SceneryPicker() {
             )}
           </div>
           <span className="mt-1 block text-center text-[12px] leading-4 text-ink-2 capitalize transition-colors group-hover:text-ink peer-checked:font-medium peer-checked:text-primary">
-            {scenery}
+            {scenery === 'rings' ? 'Space' : scenery}
           </span>
         </label>
       ))}

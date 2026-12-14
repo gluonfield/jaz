@@ -13,7 +13,7 @@ const markings = [
 ]
 
 export const koi: Landscape = (brush) => {
-  const { path, oval, tint, transform, line, range, random, fadeBand, sprite, stamp, tone } = brush
+  const { path, oval, tint, transform, line, range, random, fadeBand, sprite, stamp, tone, glint } = brush
   const ink = '#021a22'
   const ivory = '#fff4db'
   const red = '#f0361e'
@@ -33,13 +33,6 @@ export const koi: Landscape = (brush) => {
     oval(x, y, r, r, random() > 0.48 ? water : gold, y / 416 * random() * 0.38)
   })
 
-  const sparkle = new Path2D('M0 -1L.087 -.17 .85 0 .087 .125 0 1 -.087 .125 -.85 0 -.087 -.17Z')
-  function glint(x: number, y: number, radius: number, color: string, opacity = 1, angle = 0) {
-    transform(x, y, angle, (ctx) => {
-      ctx.scale(radius, radius)
-      path(sparkle, color, opacity)
-    })
-  }
   function lotus(x: number, y: number, size: number) {
     tint(x, y, size * 2.6, size * 2.3, '#ff705b', 0.36)
     transform(x, y, 0, (ctx) => {

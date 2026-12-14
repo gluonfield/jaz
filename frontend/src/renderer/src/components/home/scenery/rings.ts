@@ -1,15 +1,16 @@
+import { daybreak } from '@/components/home/scenery/daybreak'
 import { type Landscape, W, tau, repeat } from '@/components/home/scenery/drawing'
 
 const { cos, sin } = Math
 
 export const rings: Landscape = (brush) => {
+  if (!brush.night) return daybreak(brush)
   const {
     height,
     transform,
     random,
     range,
     gaussian,
-    tone,
     oval,
     path,
     tint,
@@ -21,18 +22,18 @@ export const rings: Landscape = (brush) => {
     twinkles,
     shootingStar,
   } = brush
-  const gold = tone('#ffe7bf', '#b6794a')
-  const lavender = tone('#a6afff', '#878bc8')
-  const blue = tone('#629cfa', '#639cc6')
-  const violet = tone('#a172ec', '#a783cd')
-  const peach = tone('#ffac79', '#f6b67d')
+  const gold = '#ffe7bf'
+  const lavender = '#a6afff'
+  const blue = '#629cfa'
+  const violet = '#a172ec'
+  const peach = '#ffac79'
 
-  tint(191, 998, 666, 439, tone('#304caa', '#83b3ec'), 0.41)
+  tint(191, 998, 666, 439, '#304caa', 0.41)
   tint(969, 824, 517, 379, violet, 0.25)
   tint(713, height, 768, 379, lavender, 0.15)
-  const coral = tone('#ff639e', '#cc527a')
-  const core = tone('#fff9de', '#fff1d2')
-  const sky = tone('#060920', '#ffffff')
+  const coral = '#ff639e'
+  const core = '#fff9de'
+  const sky = '#060920'
   const cloud = (color: string) => sprite(96, 96, () => tint(48, 48, 48, 48, color, 1))
   const clouds = [coral, violet, blue, lavender].map(cloud)
   const shadow = cloud(sky)
@@ -94,8 +95,8 @@ export const rings: Landscape = (brush) => {
   stars(3450)
   for (const [x, y, r] of [[103, 911, 5], [149, 1097, 9], [568, 959, 6], [632, 819, 4], [1090, 836, 7]]) {
     tint(x, y, r * 7, r * 7, blue, 0.42)
-    tint(x, y, r * 3, r * 3, tone('#ccd7ff', '#ffffff'), 0.92)
-    star(x, y, r * 0.69, tone('#fff9e1', '#5367b4'))
+    tint(x, y, r * 3, r * 3, '#ccd7ff', 0.92)
+    star(x, y, r * 0.69, '#fff9e1')
   }
 
   // Match the canvas object-position so cropping keeps the planet at the same point in the window.
@@ -132,11 +133,11 @@ export const rings: Landscape = (brush) => {
     tint(-24, -28, 172, 120, peach, 0.19)
     arcs(false)
     const light = ctx.createRadialGradient(-37, -49, 4, -26, -30, 82)
-    light.addColorStop(0, tone('#ffdeb1', '#fff2ce'))
+    light.addColorStop(0, '#ffdeb1')
     light.addColorStop(0.27, peach)
-    light.addColorStop(0.51, tone('#87577b', '#b498af'))
-    light.addColorStop(0.62, tone('#262952', '#8796bd'))
-    light.addColorStop(1, tone('#0c1027', '#5d6c96'))
+    light.addColorStop(0.51, '#87577b')
+    light.addColorStop(0.62, '#262952')
+    light.addColorStop(1, '#0c1027')
     ctx.fillStyle = light
     ctx.globalAlpha = 1
     ctx.beginPath()
@@ -160,7 +161,7 @@ export const rings: Landscape = (brush) => {
     ctx.restore()
     ctx.beginPath()
     ctx.arc(0, 0, radius, 3.06, 5.29)
-    ctx.strokeStyle = tone('#ffecd2', '#fff1cc')
+    ctx.strokeStyle = '#ffecd2'
     ctx.lineWidth = 1.3
     ctx.stroke()
     arcs(true)
@@ -172,8 +173,8 @@ export const rings: Landscape = (brush) => {
   transform(cx + 168, cy - 27, tilt, (ctx) => {
     const light = ctx.createRadialGradient(-5, -4, 0.6, 0, 0, 8)
     light.addColorStop(0, '#ffecbb')
-    light.addColorStop(0.52, tone('#9a8ec8', '#837eb3'))
-    light.addColorStop(1, tone('#121934', '#534f83'))
+    light.addColorStop(0.52, '#9a8ec8')
+    light.addColorStop(1, '#121934')
     ctx.fillStyle = light
     ctx.globalAlpha = 1
     ctx.beginPath()
@@ -187,8 +188,8 @@ export const rings: Landscape = (brush) => {
   })
   return (t) => {
     twinkles(t, height)
-    shootingStar(t + 1, 16, 364, height * 0.76, -0.27, tone('#9af8ff', '#ac6161'))
-    shootingStar(t + 9, 21, 1110, height * 0.7, -0.27, tone('#ceb3ff', '#6a82be'))
+    shootingStar(t + 1, 16, 364, height * 0.76, -0.27, '#9af8ff')
+    shootingStar(t + 9, 21, 1110, height * 0.7, -0.27, '#ceb3ff')
     transform(cx, cy, tilt, () => {
       for (const [r, theta, s, c] of dust) {
         const phase = theta - t * 0.053 * (80 / r) ** 1.5

@@ -20,7 +20,7 @@ type Scene = Exclude<Scenery, 'blank'>
 const landscapes: Record<Scene, [Landscape, number, string]> = {
   afterglow: [afterglow, 471, 'object-center'],
   crossing: [crossing, 612, 'object-[62%_50%]'],
-  rings: [rings, 753, 'origin-bottom-right scale-200 object-[74%_82%]'],
+  rings: [rings, 753, 'object-[50%_90%] dark:origin-bottom-right dark:scale-200 dark:object-[74%_82%]'],
   beacon: [beacon, 894, 'object-left'],
   lanterns: [lanterns, 1035, 'object-[96%_50%]'],
   bloom: [bloom, 1176, 'object-[12%_50%]'],
