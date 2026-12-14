@@ -59,16 +59,8 @@ func (p *pairedExecPolicy) commandPolicy(context.Context) (*execserver.CommandPo
 		if cmd.Err != nil {
 			return cmd.Err
 		}
-		grant, err := os.Stat(root)
-		if err != nil {
+		if err := p.verifyCommandRoots(); err != nil {
 			return err
-		}
-		opened, err := p.grant.root.Stat(".")
-		if err != nil {
-			return err
-		}
-		if !os.SameFile(grant, opened) {
-			return fmt.Errorf("%w: grant directory changed", os.ErrPermission)
 		}
 		argv := append([]string{cmd.Path}, cmd.Args[1:]...)
 		if cmd.Path == "/bin/sh" && len(argv) == 3 && argv[1] == "-lc" {

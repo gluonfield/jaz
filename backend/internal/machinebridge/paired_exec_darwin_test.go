@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -264,4 +265,37 @@ func requirePairedProcessExit(t *testing.T, output string) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	t.Fatalf("descendant %d survived paired process cleanup", pid)
+}
+
+func TestPairedCommandRejectsReplacedProject(t *testing.T) {
+	root := t.TempDir()
+	project := filepath.Join(root, "project")
+	if err := os.Mkdir(project, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	guard, err := NewPolicyGuard([]FolderGrant{{ID: "work", RootPath: root, Mode: AccessReadWriteDelete}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer guard.Close()
+	policy, err := guard.pairedExecPolicy(ExecStartRequest{GrantID: "work", Cwd: project})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer policy.workspace.root.Close()
+	commands, _, err := policy.commandPolicy(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(project, project+".old"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(project, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command("/bin/sh", "-lc", "pwd")
+	cmd.Dir = project
+	if err := commands.Prepare(cmd, nil); !errors.Is(err, os.ErrPermission) {
+		t.Fatalf("command in a replaced project = %v, want permission error", err)
+	}
 }

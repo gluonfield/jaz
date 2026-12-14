@@ -11,47 +11,45 @@ import (
 	"github.com/gluonfield/jaz-harness/executor"
 )
 
-type readOnlyDir struct {
+type execDirectory struct {
 	path string
+	rel  string
 	info os.FileInfo
 }
 
 type pairedExecPolicy struct {
-	guard     *PolicyGuard
 	grant     grantEntry
 	workspace grantEntry
-	readOnly  []readOnlyDir
+	readOnly  []execDirectory
 	ancestors map[string]os.FileInfo
 }
 
 func (g *PolicyGuard) pairedExecPolicy(req ExecStartRequest) (*pairedExecPolicy, error) {
-	cwd, err := g.execDir(req.GrantID, req.Cwd)
+	grant, err := g.entry(req.GrantID)
 	if err != nil {
 		return nil, err
 	}
-	p := &pairedExecPolicy{guard: g, grant: g.grants[req.GrantID], ancestors: make(map[string]os.FileInfo)}
-	p.workspace = p.grant
+	cwd, err := grant.execDir(req.Cwd)
+	if err != nil {
+		return nil, err
+	}
+	p := &pairedExecPolicy{grant: grant, workspace: grant, ancestors: make(map[string]os.FileInfo)}
 	for _, raw := range req.ReadOnlyDirs {
 		if strings.TrimSpace(raw) == "" {
 			return nil, fmt.Errorf("%w: empty read_only_dirs entry", ErrInvalidRequest)
 		}
-		dir, err := g.execDir(req.GrantID, raw)
+		dir, err := grant.execDir(raw)
 		if err != nil {
 			return nil, err
 		}
-		if slices.ContainsFunc(p.readOnly, func(existing readOnlyDir) bool { return existing.path == dir.RealPath }) {
+		if slices.ContainsFunc(p.readOnly, func(existing execDirectory) bool { return existing.path == dir.path }) {
 			continue
 		}
-		info, err := p.grant.root.Stat(dir.RelPath)
-		if err != nil {
-			return nil, err
-		}
-		p.readOnly = append(p.readOnly, readOnlyDir{path: dir.RealPath, info: info})
-		if _, containsWorkspace := relWithin(dir.RealPath, cwd.RealPath); containsWorkspace {
+		p.readOnly = append(p.readOnly, dir)
+		if _, within := relWithin(dir.path, cwd.path); within {
 			p.workspace.grant.Mode = AccessReadOnly
 		}
-		rel, _ := relWithin(p.grant.realRoot, dir.RealPath)
-		for parent := filepath.Dir(rel); parent != "."; parent = filepath.Dir(parent) {
+		for parent := filepath.Dir(dir.rel); parent != "."; parent = filepath.Dir(parent) {
 			absolute := filepath.Join(p.grant.realRoot, parent)
 			if _, exists := p.ancestors[absolute]; exists {
 				break
@@ -63,14 +61,13 @@ func (g *PolicyGuard) pairedExecPolicy(req ExecStartRequest) (*pairedExecPolicy,
 			p.ancestors[absolute] = info
 		}
 	}
-	rel, _ := relWithin(p.grant.realRoot, cwd.RealPath)
-	p.workspace.root, err = p.grant.root.OpenRoot(rel)
+	p.workspace.root, err = grant.root.OpenRoot(cwd.rel)
 	if err != nil {
 		return nil, err
 	}
-	p.workspace.realRoot = cwd.RealPath
-	p.workspace.rawRoot = filepath.Join(p.grant.rawRoot, rel)
-	p.workspace.grant.RootPath = cwd.RealPath
+	p.workspace.realRoot = cwd.path
+	p.workspace.rawRoot = filepath.Join(grant.rawRoot, cwd.rel)
+	p.workspace.grant.RootPath = cwd.path
 	return p, nil
 }
 
@@ -99,7 +96,7 @@ func (p *pairedExecPolicy) resolvePath(raw string, access executor.FileAccess) (
 		if err != nil && !errors.Is(err, os.ErrNotExist) {
 			return "", err
 		}
-		if err == nil && slices.ContainsFunc(p.readOnly, func(dir readOnlyDir) bool { return os.SameFile(dir.info, info) }) {
+		if err == nil && slices.ContainsFunc(p.readOnly, func(dir execDirectory) bool { return os.SameFile(dir.info, info) }) {
 			return "", fmt.Errorf("%w: %q is read-only", os.ErrPermission, raw)
 		}
 		if err == nil && name == rel && access == executor.FileDelete {
@@ -115,23 +112,54 @@ func (p *pairedExecPolicy) resolvePath(raw string, access executor.FileAccess) (
 	}
 }
 
-func (g *PolicyGuard) execDir(grantID, raw string) (ResolvedPath, error) {
-	resolved, err := g.Resolve(grantID, strings.TrimSpace(raw), OpRead)
+func (grant grantEntry) execDir(raw string) (execDirectory, error) {
+	resolved, err := grant.resolve(strings.TrimSpace(raw), OpRead)
 	if err != nil {
-		return ResolvedPath{}, err
+		return execDirectory{}, err
 	}
-	info, err := resolved.Root.Stat(resolved.RelPath)
+	rel, ok := relWithin(grant.realRoot, resolved.RealPath)
+	if !ok {
+		return execDirectory{}, ErrPathOutsideGrant
+	}
+	info, err := grant.root.Stat(rel)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			return ResolvedPath{}, fmt.Errorf("%w: %v", ErrNotFound, err)
+			return execDirectory{}, fmt.Errorf("%w: %v", ErrNotFound, err)
 		}
-		return ResolvedPath{}, err
+		return execDirectory{}, err
 	}
 	if !info.IsDir() {
-		return ResolvedPath{}, fmt.Errorf("%w: %q is not a directory", ErrInvalidRequest, raw)
+		return execDirectory{}, fmt.Errorf("%w: %q is not a directory", ErrInvalidRequest, raw)
 	}
-	if _, ok := relWithin(resolved.Root.Name(), filepath.Clean(resolved.RealPath)); !ok {
-		return ResolvedPath{}, ErrPathOutsideGrant
+	return execDirectory{path: resolved.RealPath, rel: rel, info: info}, nil
+}
+
+// Shells reopen directories by name while file tools hold directory handles.
+func (p *pairedExecPolicy) verifyCommandRoots() error {
+	for _, entry := range []grantEntry{p.grant, p.workspace} {
+		info, err := entry.root.Stat(".")
+		if err != nil {
+			return err
+		}
+		if err := verifyDirectory(entry.realRoot, info); err != nil {
+			return err
+		}
 	}
-	return resolved, nil
+	for _, dir := range p.readOnly {
+		if err := verifyDirectory(dir.path, dir.info); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func verifyDirectory(path string, expected os.FileInfo) error {
+	actual, err := os.Stat(path)
+	if err != nil {
+		return err
+	}
+	if !os.SameFile(actual, expected) {
+		return fmt.Errorf("%w: paired directory changed", os.ErrPermission)
+	}
+	return nil
 }

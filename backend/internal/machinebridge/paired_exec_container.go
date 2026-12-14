@@ -65,12 +65,11 @@ func (p *pairedExecPolicy) commandPolicy(ctx context.Context) (*execserver.Comma
 		"--env", "HOME=" + pairedContainerWorkspace, "--env", "TMPDIR=/tmp",
 		"--entrypoint", "/bin/sh",
 	}
-	rootReadOnly := slices.ContainsFunc(p.readOnly, func(dir readOnlyDir) bool { return dir.path == root })
+	rootReadOnly := slices.ContainsFunc(p.readOnly, func(dir execDirectory) bool { return dir.path == root })
 	args = append(args, "--mount", pairedBindMount(root, pairedContainerWorkspace, rootReadOnly))
 	if !rootReadOnly {
 		for _, dir := range p.readOnly {
-			rel, _ := relWithin(root, dir.path)
-			args = append(args, "--mount", pairedBindMount(dir.path, path.Join(pairedContainerWorkspace, rel), true))
+			args = append(args, "--mount", pairedBindMount(dir.path, path.Join(pairedContainerWorkspace, dir.rel), true))
 		}
 	}
 
@@ -88,27 +87,14 @@ func (p *pairedExecPolicy) commandPolicy(ctx context.Context) (*execserver.Comma
 }
 
 func (p *pairedExecPolicy) containerWorkingDir(rawCwd string) (string, error) {
-	if err := verifyPairedMount(p.grant.realRoot, p.grant.root, "."); err != nil {
+	if err := p.verifyCommandRoots(); err != nil {
 		return "", err
 	}
-	for _, dir := range p.readOnly {
-		info, err := os.Stat(dir.path)
-		if err != nil {
-			return "", err
-		}
-		if !os.SameFile(dir.info, info) {
-			return "", fmt.Errorf("%w: read-only directory changed", os.ErrPermission)
-		}
-	}
-	cwd, err := p.guard.execDir(p.grant.grant.ID, rawCwd)
+	cwd, err := p.grant.execDir(rawCwd)
 	if err != nil {
 		return "", err
 	}
-	rel, ok := relWithin(p.grant.realRoot, cwd.RealPath)
-	if !ok {
-		return "", ErrPathOutsideGrant
-	}
-	return path.Join(pairedContainerWorkspace, rel), nil
+	return path.Join(pairedContainerWorkspace, cwd.rel), nil
 }
 
 // The harness starts the prepared docker client after admitting the command.
@@ -215,19 +201,4 @@ func pairedBindMount(source, target string, readOnly bool) string {
 	_ = w.Write(fields)
 	w.Flush()
 	return strings.TrimSuffix(value.String(), "\n")
-}
-
-func verifyPairedMount(hostPath string, root *os.Root, relative string) error {
-	actual, err := os.Stat(hostPath)
-	if err != nil {
-		return err
-	}
-	expected, err := root.Stat(relative)
-	if err != nil {
-		return err
-	}
-	if !os.SameFile(actual, expected) {
-		return fmt.Errorf("%w: grant directory changed", os.ErrPermission)
-	}
-	return nil
 }

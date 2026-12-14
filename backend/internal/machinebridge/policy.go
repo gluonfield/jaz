@@ -151,13 +151,21 @@ func (g *PolicyGuard) Grants() []FolderGrant {
 	return out
 }
 
-func (g *PolicyGuard) GrantRoot(grantID string, op Operation) (string, error) {
+func (g *PolicyGuard) entry(grantID string) (grantEntry, error) {
 	entry, ok := g.grants[grantID]
 	if !ok {
-		return "", fmt.Errorf("%w: unknown grant %q", ErrAccessDenied, grantID)
+		return grantEntry{}, fmt.Errorf("%w: unknown grant %q", ErrAccessDenied, grantID)
 	}
-	if !entry.grant.Mode.Allows(op) {
-		return "", fmt.Errorf("%w: grant %q (%s) does not permit %s", ErrAccessDenied, grantID, entry.grant.Mode, op)
+	return entry, nil
+}
+
+func (g *PolicyGuard) GrantRoot(grantID string, op Operation) (string, error) {
+	entry, err := g.entry(grantID)
+	if err != nil {
+		return "", err
+	}
+	if err := entry.authorize(op); err != nil {
+		return "", err
 	}
 	return entry.realRoot, nil
 }
@@ -194,16 +202,23 @@ func ParseGrantSpec(spec string) (FolderGrant, error) {
 }
 
 func (g *PolicyGuard) Resolve(grantID, target string, op Operation) (ResolvedPath, error) {
-	entry, ok := g.grants[grantID]
-	if !ok {
-		return ResolvedPath{}, fmt.Errorf("%w: unknown grant %q", ErrAccessDenied, grantID)
+	entry, err := g.entry(grantID)
+	if err != nil {
+		return ResolvedPath{}, err
 	}
 	return entry.resolve(target, op)
 }
 
-func (entry grantEntry) resolve(target string, op Operation) (ResolvedPath, error) {
+func (entry grantEntry) authorize(op Operation) error {
 	if !entry.grant.Mode.Allows(op) {
-		return ResolvedPath{}, fmt.Errorf("%w: grant %q (%s) does not permit %s", ErrAccessDenied, entry.grant.ID, entry.grant.Mode, op)
+		return fmt.Errorf("%w: grant %q (%s) does not permit %s", ErrAccessDenied, entry.grant.ID, entry.grant.Mode, op)
+	}
+	return nil
+}
+
+func (entry grantEntry) resolve(target string, op Operation) (ResolvedPath, error) {
+	if err := entry.authorize(op); err != nil {
+		return ResolvedPath{}, err
 	}
 	rel, abs, err := lexicalConfine(entry, target)
 	if err != nil {
