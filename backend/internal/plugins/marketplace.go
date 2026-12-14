@@ -62,6 +62,7 @@ type rawMarketplace struct {
 		Category    string          `json:"category"`
 		Homepage    string          `json:"homepage"`
 		Repository  string          `json:"repository"`
+		Logo        string          `json:"logo"`
 		Source      json.RawMessage `json:"source"`
 		Policy      struct {
 			Installation   string `json:"installation"`
@@ -189,6 +190,8 @@ func (s *Store) marketplace(repoRoot, repoLabel string) ([]preparedPlugin, []Mar
 			continue
 		}
 		if src.Kind == "git" {
+			// The listing's logo shows the plugin before its repository is fetched.
+			icon, _ := readIcon(repoRoot, item.Logo)
 			entries = append(entries, MarketplaceEntry{
 				ID:             item.Name,
 				DisplayName:    cmp.Or(item.DisplayName, item.Name),
@@ -200,6 +203,7 @@ func (s *Store) marketplace(repoRoot, repoLabel string) ([]preparedPlugin, []Mar
 				UpstreamRepo:   item.Repository,
 				Ref:            src.Ref,
 				Path:           src.Path,
+				IconDataURL:    icon,
 				Installation:   item.Policy.Installation,
 				Authentication: item.Policy.Authentication,
 				Execution:      item.Execution,

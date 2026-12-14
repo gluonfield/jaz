@@ -42,7 +42,8 @@ func (s *Store) publish(ctx context.Context, prepared []preparedPlugin) (out []P
 		}
 		if candidate.path != "" && candidate.source != nil {
 			prev := existingStates[candidate.plugin.ID]
-			if prev.SourceRepository != "" && prev.SourceRepository != candidate.source.Repository {
+			// A marketplace may move its own listing; another source may not take the ID over.
+			if prev.SourceRepository != "" && prev.SourceRepository != candidate.source.Repository && prev.SourceID != candidate.source.ID {
 				return nil, fmt.Errorf("%w: plugin %q is already installed from %s; remove it first", ErrConflict, candidate.plugin.ID, prev.SourceRepository)
 			}
 		}

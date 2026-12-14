@@ -38,7 +38,7 @@ function ItemIcon({ item }: { item: SuggestionItem }) {
   if (item.avatars) return <span className="mt-0.5 shrink-0"><BotIcon avatars={item.avatars} size={15} /></span>
   if (item.plugin) {
     return (
-      <PluginImage plugin={item.plugin} className="mt-0.5 size-[15px] shrink-0 rounded-[4px]">
+      <PluginImage plugin={item.plugin} className="mt-0.5 size-[15px] rounded-[4px]">
         <Blocks size={15} className="mt-0.5 shrink-0 text-ink-3" />
       </PluginImage>
     )

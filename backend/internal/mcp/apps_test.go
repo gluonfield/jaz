@@ -65,7 +65,8 @@ func TestManagerServesMCPAppEntrypoints(t *testing.T) {
 		}
 		return mcpsdk.Meta{"ui": map[string]any{"resourceUri": uri}, "openai/ui": map[string]any{"entrypoints": list}}
 	}
-	mcpsdk.AddTool(remote, &mcpsdk.Tool{Name: "library", Title: "Library", Meta: entry("ui://tasks/app", map[string]any{"type": "global"})}, answer)
+	glyph := "data:image/svg+xml;base64,PHN2ZyBmaWxsPSJjdXJyZW50Q29sb3IiLz4="
+	mcpsdk.AddTool(remote, &mcpsdk.Tool{Name: "library", Title: "Library", Icons: []mcpsdk.Icon{{Source: glyph}}, Meta: entry("ui://tasks/app", map[string]any{"type": "global"})}, answer)
 	tray := entry("ui://tasks/tray", map[string]any{"type": "thread"})
 	tray["ui"] = map[string]any{"resourceUri": "ui://tasks/tray", "visibility": []string{"model"}}
 	mcpsdk.AddTool(remote, &mcpsdk.Tool{Name: "tray", Annotations: &mcpsdk.ToolAnnotations{Title: "Tray"}, Meta: tray}, answer)
@@ -107,7 +108,7 @@ func TestManagerServesMCPAppEntrypoints(t *testing.T) {
 
 	icon := "data:image/svg+xml;base64,PHN2Zy8+"
 	want := []Entrypoint{
-		{ServerID: "srv1", Tool: "library", Type: "global", Title: "Library", Icon: icon},
+		{ServerID: "srv1", Tool: "library", Type: "global", Title: "Library", Icon: glyph},
 		{ServerID: "srv1", Tool: "tray", Type: "thread", Title: "Tray", Icon: icon},
 		{ServerID: "srv1", Tool: "viewer", Type: "file", Title: "viewer", Icon: icon, Extensions: []string{".stl"}},
 	}

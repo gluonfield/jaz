@@ -14,6 +14,7 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/runtimefiles"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
+	"github.com/gluonfield/jaz/backend/internal/testgit"
 )
 
 func TestMarketplaceRepairsLegacyCatalogAtSameCommit(t *testing.T) {
@@ -241,5 +242,70 @@ func TestMarketplaceKeepsUpstreamMetadataSeparateFromInstallSource(t *testing.T)
 	upstreamCommit := fixtureGit(t, upstream, "rev-parse", "HEAD")
 	if err != nil || len(result.Plugins) != 1 || result.Plugins[0].Source == nil || result.Plugins[0].Source.Commit != upstreamCommit {
 		t.Fatalf("install external plugin = %+v, err = %v", result, err)
+	}
+}
+
+func TestInstalledPluginFollowsItsMarketplaceListing(t *testing.T) {
+	const logo = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M0 0h16v16z"/></svg>`
+	registry := makeGitRepo(t, map[string]string{
+		".agents/plugins/marketplace.json": `{"plugins":[{"name":"viewer","source":"./plugins/viewer"}]}`,
+		"plugins/viewer/plugin.json":       `{"name":"viewer","version":"1"}`,
+	})
+	upstream := makeGitRepo(t, map[string]string{
+		".agents/plugins/marketplace.json": `{"plugins":[{"name":"viewer","source":"./"}]}`,
+		"plugin.json":                      `{"name":"viewer","version":"2"}`,
+	})
+	t.Setenv("GIT_CONFIG_COUNT", "1")
+	t.Setenv("GIT_CONFIG_KEY_0", "url."+upstream+".insteadOf")
+	t.Setenv("GIT_CONFIG_VALUE_0", "https://github.com/publisher/viewer.git")
+	layout := runtimefiles.New(t.TempDir())
+	db, err := sqlitestore.New(layout.Root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	svc := NewService(New(layout).WithStateStore(db), db, nil, nil, nil, nil)
+	ctx := t.Context()
+	branch := fixtureGit(t, registry, "branch", "--show-current")
+	if _, err := svc.AddSource(ctx, RepositoryInput{Repository: registry, Ref: branch, AutoUpdate: true}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Install(ctx, RepositoryInput{PluginID: "viewer"}); err != nil {
+		t.Fatal(err)
+	}
+
+	list := func(commit string) {
+		t.Helper()
+		if err := os.RemoveAll(filepath.Join(registry, "plugins")); err != nil {
+			t.Fatal(err)
+		}
+		fixtureFiles(t, registry, map[string]string{
+			".agents/plugins/marketplace.json": `{"plugins":[{"name":"viewer","logo":"./logos/viewer.svg","source":{"source":"github","repo":"publisher/viewer","sha":"` + commit + `"}}]}`,
+			"logos/viewer.svg":                 logo,
+		})
+		fixtureGit(t, registry, "add", "--all")
+		testgit.Snapshot(t, registry)
+		if err := svc.RefreshSources(ctx); err != nil {
+			t.Fatal(err)
+		}
+		viewer, err := svc.Get(ctx, "viewer", false)
+		if err != nil || viewer.Source == nil || viewer.Source.Repository != "publisher/viewer" || viewer.Source.Commit != commit {
+			t.Fatalf("installed plugin did not follow its listing to %s: %+v, %v", commit, viewer.Source, err)
+		}
+	}
+	list(fixtureGit(t, upstream, "rev-parse", "HEAD"))
+	fixtureFiles(t, upstream, map[string]string{"plugin.json": `{"name":"viewer","version":"3"}`})
+	fixtureGit(t, upstream, "add", "--all")
+	testgit.Snapshot(t, upstream)
+	list(fixtureGit(t, upstream, "rev-parse", "HEAD"))
+
+	sources, err := svc.ListSources(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, src := range sources {
+		if src.Repository == registry && src.Plugins[0].IconDataURL != "data:image/svg+xml;base64,"+base64.StdEncoding.EncodeToString([]byte(logo)) {
+			t.Fatalf("listing logo = %q", src.Plugins[0].IconDataURL)
+		}
 	}
 }

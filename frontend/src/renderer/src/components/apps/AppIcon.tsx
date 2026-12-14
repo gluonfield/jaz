@@ -1,8 +1,7 @@
+import { IconImage } from '@/components/ui/IconImage'
 import type { MCPEntrypoint } from '@/lib/api/types'
 
-// An app's icon is drawn as a mask in the current text colour, so it dims,
-// brightens and themes like the built-in glyphs; its title's initial stands
-// in when the server publishes none.
+// An app's icon, or its title's initial when the server publishes none.
 export function AppIcon({ app, size = 18 }: { app: Pick<MCPEntrypoint, 'icon' | 'title'>; size?: number }) {
   if (!app.icon) {
     return (
@@ -11,11 +10,5 @@ export function AppIcon({ app, size = 18 }: { app: Pick<MCPEntrypoint, 'icon' | 
       </span>
     )
   }
-  return (
-    <span
-      aria-hidden
-      className="shrink-0 bg-current"
-      style={{ width: size, height: size, maskImage: `url("${app.icon}")`, maskSize: 'contain', maskRepeat: 'no-repeat', maskPosition: 'center' }}
-    />
-  )
+  return <IconImage src={app.icon} style={{ width: size, height: size }} />
 }

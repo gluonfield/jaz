@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"strings"
 	"sync"
 	"time"
@@ -14,7 +15,7 @@ import (
 )
 
 // Bump when an importer change requires rebuilding catalogs at the same Git SHA.
-const sourceImporterVersion = 2
+const sourceImporterVersion = 3
 
 // Older backends can replace a cache without updating its import key.
 func catalogImportKey(source storage.PluginSourceRecord) string {
@@ -157,48 +158,16 @@ func (s *Service) refreshSources(ctx context.Context, skipSourceID string) error
 		return err
 	}
 
-	type repoRef struct{ url, ref string }
-	type remoteResult struct {
-		sha string
-		err error
-	}
 	targets := map[repoRef]struct{}{}
 	for _, src := range sources {
-		if src.ID == skipSourceID {
-			continue
-		}
-		targets[repoRef{url: src.URL, ref: src.Ref}] = struct{}{}
-	}
-	stateURLs := make(map[string]string, len(states))
-	for _, st := range states {
-		if st.SourceRepository == "" || commitID.MatchString(st.SourceRef) {
-			continue
-		}
-		if repoURL, err := repositoryURL(st.SourceRepository); err == nil {
-			stateURLs[st.PluginID] = repoURL
-			targets[repoRef{url: repoURL, ref: st.SourceRef}] = struct{}{}
+		if src.ID != skipSourceID {
+			targets[repoRef{url: src.URL, ref: src.Ref}] = struct{}{}
 		}
 	}
-
-	results := make(map[repoRef]remoteResult, len(targets))
-	var mu sync.Mutex
-	var wg sync.WaitGroup
-	for target := range targets {
-		wg.Add(1)
-		go func(t repoRef) {
-			defer wg.Done()
-			sha, err := RemoteCommit(ctx, t.url, t.ref)
-			mu.Lock()
-			results[t] = remoteResult{sha: sha, err: err}
-			mu.Unlock()
-		}(target)
-	}
-	wg.Wait()
+	results := remoteCommits(ctx, targets)
 
 	var errs []error
-	autoSources := make(map[string]bool, len(sources))
-	for _, src := range sources {
-		autoSources[src.ID] = src.AutoUpdate
+	for i, src := range sources {
 		if src.ID == skipSourceID {
 			continue
 		}
@@ -226,17 +195,39 @@ func (s *Service) refreshSources(ctx context.Context, skipSourceID string) error
 		if err := s.state.SavePluginSource(ctx, src); err != nil {
 			errs = append(errs, err)
 		}
+		sources[i] = src
 	}
+
+	marketplaces := make(map[string]storage.PluginSourceRecord, len(sources))
+	for _, src := range sources {
+		marketplaces[src.ID] = src
+	}
+	tracked := make(map[string]repoRef, len(states))
+	targets = map[repoRef]struct{}{}
 	for _, st := range states {
-		repoURL, ok := stateURLs[st.PluginID]
+		source := installedSource(st, marketplaces[st.SourceID])
+		repoURL, err := repositoryURL(source.Repository)
+		if err != nil {
+			continue
+		}
+		target := repoRef{url: repoURL, ref: source.Ref}
+		tracked[st.PluginID] = target
+		if _, checked := results[target]; !checked {
+			targets[target] = struct{}{}
+		}
+	}
+	maps.Copy(results, remoteCommits(ctx, targets))
+
+	for _, st := range states {
+		target, ok := tracked[st.PluginID]
 		if !ok {
 			continue
 		}
-		res := results[repoRef{url: repoURL, ref: st.SourceRef}]
+		res := results[target]
 		if res.err != nil {
 			continue
 		}
-		if res.sha != st.CommitSHA && autoSources[st.SourceID] {
+		if res.sha != st.CommitSHA && marketplaces[st.SourceID].AutoUpdate {
 			if _, updateErr := s.store.Update(ctx, st.PluginID); updateErr != nil {
 				errs = append(errs, updateErr)
 			}
@@ -251,6 +242,44 @@ func (s *Service) refreshSources(ctx context.Context, skipSourceID string) error
 		}
 	}
 	return errors.Join(errs...)
+}
+
+type repoRef struct{ url, ref string }
+
+type remoteResult struct {
+	sha string
+	err error
+}
+
+// remoteCommits resolves each target with one parallel git ls-remote.
+func remoteCommits(ctx context.Context, targets map[repoRef]struct{}) map[repoRef]remoteResult {
+	results := make(map[repoRef]remoteResult, len(targets))
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	for target := range targets {
+		wg.Go(func() {
+			sha, err := RemoteCommit(ctx, target.url, target.ref)
+			mu.Lock()
+			results[target] = remoteResult{sha: sha, err: err}
+			mu.Unlock()
+		})
+	}
+	wg.Wait()
+	return results
+}
+
+// installedSource is where an installed plugin updates from: its marketplace's
+// current listing, which may pin another commit or repository, or else where
+// it was installed from.
+func installedSource(state storage.PluginStateRecord, marketplace storage.PluginSourceRecord) Source {
+	var entries []MarketplaceEntry
+	_ = json.Unmarshal(marketplace.CatalogJSON, &entries)
+	for _, entry := range entries {
+		if entry.ID == state.PluginID {
+			return entry.installSource(sourceViewFromRecord(marketplace, nil))
+		}
+	}
+	return Source{ID: state.SourceID, Repository: state.SourceRepository, Ref: state.SourceRef, Path: state.SourcePath}
 }
 
 func sourceViewFromRecord(record storage.PluginSourceRecord, entries []MarketplaceEntry) SourceView {

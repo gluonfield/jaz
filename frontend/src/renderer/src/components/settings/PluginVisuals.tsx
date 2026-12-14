@@ -6,6 +6,7 @@ import google_drive from '@/assets/integrations/google_drive.png'
 import slack from '@/assets/integrations/slack.svg'
 import telegram from '@/assets/integrations/telegram.svg'
 import whatsapp from '@/assets/integrations/whatsapp.svg'
+import { IconImage } from '@/components/ui/IconImage'
 import type { Plugin } from '@/lib/api/plugins'
 
 const pluginAssetUrls: Record<string, string> = {
@@ -22,7 +23,7 @@ export function PluginAvatar({ plugin, size = 'md' }: { plugin: Plugin; size?: '
   const sizeClass = size === 'sm' ? 'size-6 rounded-[6px]' : size === 'lg' ? 'size-10 rounded-[10px]' : 'size-7 rounded-[7px]'
   const textSize = size === 'sm' ? 'text-[10px]' : size === 'lg' ? 'text-[14px]' : 'text-[11px]'
   return (
-    <PluginImage plugin={plugin} className={`${sizeClass} shrink-0`}>
+    <PluginImage plugin={plugin} className={sizeClass}>
       <span
         aria-hidden
         className={`grid ${sizeClass} shrink-0 place-items-center bg-surface-2 ${textSize} font-semibold text-ink`}
@@ -47,7 +48,7 @@ export function PluginImage({ plugin, className = '', style, children }: { plugi
   const src = pluginImageSrc(plugin)
   const [failed, setFailed] = useState<string>()
   if (!src || failed === src) return children
-  return <img src={src} alt="" className={`object-contain ${className}`} style={style} referrerPolicy="no-referrer" onError={() => setFailed(src)} />
+  return <IconImage src={src} className={className} style={style} onError={() => setFailed(src)} />
 }
 
 function pluginInitials(plugin: Plugin): string {

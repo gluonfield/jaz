@@ -40,7 +40,7 @@ test('a sent plugin mention shows the plugin icon and name and opens its page in
   const html = await sent('[@Wolfram](plugin:wolfram) do integral')
 
   expect(html).toContain('href="/?panel=files&amp;settings=plugins&amp;plugin=wolfram"')
-  expect(html).toMatch(/<a [^>]*><img src="data:image[^>]*\/><span[^>]*>Wolfram<\/span><\/a><span> do integral<\/span>/)
+  expect(html).toMatch(/<a [^>]*><span aria-hidden="true" [^>]*style="mask-image:url\(&quot;data:image[^"]*"><\/span><span[^>]*>Wolfram<\/span><\/a><span> do integral<\/span>/)
 })
 
 test('a mention of a plugin that is no longer installed keeps its name and still opens Plugins', async () => {

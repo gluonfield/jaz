@@ -86,7 +86,7 @@ function PluginMentionPill({ pluginId, name }: { pluginId: string; name: string 
   const plugin = useQuery(pluginQuery(pluginId)).data
   return (
     <Link to="." search={pluginSettingsSearch(pluginId)} title={plugin?.description} className={THREAD_PILL_CLASS}>
-      {plugin ? <PluginImage plugin={plugin} className="size-3.5 shrink-0 rounded-[3px]" /> : null}
+      {plugin ? <PluginImage plugin={plugin} className="size-3.5 rounded-[3px]" /> : null}
       <span className="min-w-0 truncate">{plugin?.display_name ?? name}</span>
     </Link>
   )

@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/json"
@@ -91,7 +92,7 @@ func (a *serverApps) add(tool *mcpsdk.Tool, descriptor mcpapp.Descriptor) {
 	}
 	a.resources[tool.Name] = descriptor
 	for _, declared := range descriptor.Entrypoints {
-		point := Entrypoint{ServerID: a.serverID, Tool: tool.Name, Type: declared.Type, Title: toolTitle(tool), Icon: a.icon}
+		point := Entrypoint{ServerID: a.serverID, Tool: tool.Name, Type: declared.Type, Title: toolTitle(tool), Icon: cmp.Or(mcpIcon(tool.Icons), a.icon)}
 		switch declared.Type {
 		case "global", "thread":
 		case "file":

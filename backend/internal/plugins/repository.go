@@ -250,16 +250,11 @@ func (s *Store) Update(ctx context.Context, pluginID string) (InstallResult, err
 	if !ok || state.SourceRepository == "" {
 		return InstallResult{}, fmt.Errorf("%w: this plugin was not installed from Git", ErrInvalid)
 	}
-	var paths []string
-	if state.SourcePath != "" {
-		paths = []string{state.SourcePath}
+	marketplace, _, err := s.stateStore.GetPluginSource(ctx, s.ActiveWorkspaceID(), state.SourceID)
+	if err != nil {
+		return InstallResult{}, err
 	}
-	return s.installRepository(ctx, RepositoryInput{
-		Repository: state.SourceRepository,
-		Ref:        state.SourceRef,
-		Paths:      paths,
-		SourceID:   state.SourceID,
-	}, pluginID, state.CommitSHA)
+	return s.installRepository(ctx, installedSource(state, marketplace).installInput(pluginID), pluginID, state.CommitSHA)
 }
 
 func (s *Store) installRepository(ctx context.Context, input RepositoryInput, wanted, expectedCommit string) (result InstallResult, err error) {

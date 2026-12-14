@@ -1,10 +1,10 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link, linkOptions, useRouterState } from '@tanstack/react-router'
-import { AppWindow, MessageSquare, Settings } from 'lucide-react'
+import { AppWindow, MessageSquare, PanelsTopLeft, Settings } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { AppIcon } from '@/components/apps/AppIcon'
-import { PluginIcon } from '@/components/plugins/PluginIcon'
 import { tabClass, tabTip } from '@/components/sidebar/tabStyle'
+import { IconImage } from '@/components/ui/IconImage'
 import { WhatsNew } from '@/components/update/WhatsNew'
 import { BotsGlyph } from '@/components/bots/BotAvatar'
 import type { SettingsSection } from '@/components/settings/sections'
@@ -52,7 +52,7 @@ export function useRailSections() {
     ...plugins.flatMap((plugin) => plugin.installed && plugin.enabled && plugin.page ? [{
       path: `/plugins/${plugin.name}`,
       label: plugin.display_name,
-      icon: <PluginIcon icon={plugin.icon_data_url ?? ''} />,
+      icon: plugin.icon_data_url ? <IconImage src={plugin.icon_data_url} className="size-[18px]" /> : <PanelsTopLeft aria-hidden />,
       link: linkOptions({ to: '/plugins/$plugin', params: { plugin: plugin.name } }),
     }] : []),
   ]
