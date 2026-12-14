@@ -82,6 +82,10 @@ function NewSessionPage() {
   const localDevice = useQuery({
     ...machineBridgeQuery,
     enabled: cloud.active && canRunHere,
+    refetchInterval: (query) => {
+      const status = query.state.data
+      return execution?.location === 'local' && status?.config.enabled && !status.connected && !status.last_error ? 1_200 : 10_000
+    },
   })
   const connectedMachines = useQuery({
     ...useCloudMachinesQuery(),
@@ -127,7 +131,7 @@ function NewSessionPage() {
   const [sharingDevice, setSharingDevice] = useState<{ account: string; space: string }>()
   const sharedDevice = !targetIsCloud && selectedProject?.visibility !== undefined && selectedProject.visibility !== 'private'
   const personalSources = Boolean(sharedDevice && sharingDevice?.account === account && sharingDevice.space === spaceId)
-  const canStart = (!needsBridge || Boolean(access.grantId)) && (!sharedDevice || personalSources)
+  const canStart = (!access || Boolean(access.execution)) && (!sharedDevice || personalSources)
   const { environment, choices: environmentChoices, modal: environmentsModal } = useThreadEnvironment(
     cloud.active && !isViewer && cloud.capabilities.cloud_environments === true,
     chosen?.environmentId ?? search.environment,
@@ -175,7 +179,7 @@ function NewSessionPage() {
           environment_id: targetIsCloud ? environment.requestId : undefined,
           git_repos: targetIsCloud && environment.picksRepos && repos.length ? repos : undefined,
           executor_target: !targetIsCloud && localDevice.data?.connected && localDeviceID ? `device:${localDeviceID}` : undefined,
-          device_grant_id: access.grantId,
+          ...access?.execution,
           personal_sources_enabled: personalSources || undefined,
         } : {}),
       }
@@ -338,7 +342,7 @@ function NewSessionPage() {
         creating={creating}
         disabled={readOnly || !runtimeAvailable || !canStart}
         placeholder={readOnly ? 'View-only access — viewers cannot start new chats' : undefined}
-        notice={access.notice}
+        notice={access?.notice}
         goalAvailable={!cloud.active && acpAgentSupportsGoal(runtime)}
         leftSlot={isMobile ? null : agentControls}
         shelf={isMobile ? null : setupControls}

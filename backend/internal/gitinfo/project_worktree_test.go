@@ -25,6 +25,12 @@ func TestProjectWorktreeStaysInsideProject(t *testing.T) {
 			t.Fatalf("create or reopen worktree: %q, %v", got, err)
 		}
 	}
+	if err := os.Mkdir(filepath.Join(parent, "cloud-unrelated"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := EnsureProjectWorktree(t.Context(), project, "cloud-unrelated"); err == nil {
+		t.Fatal("reopened an unrelated directory as a worktree")
+	}
 	if err := os.Symlink(outside, filepath.Join(parent, "cloud-other")); err != nil {
 		t.Fatal(err)
 	}

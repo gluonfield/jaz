@@ -5,10 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/gluonfield/jaz/backend/internal/gitinfo"
 	"github.com/gluonfield/jaz/backend/internal/httpapi/sessions"
-	"github.com/gluonfield/jaz/backend/internal/pathsafe"
+	"github.com/gluonfield/jaz/backend/internal/machinebridge"
 	"github.com/gluonfield/jaz/backend/internal/projects"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 )
@@ -20,25 +21,21 @@ type cloudDeviceExecution struct {
 }
 
 func (s *Server) createCloudDeviceThread(ctx context.Context, bridge cloudThreadCreator, workspace string, req sessions.ThreadCreateRequest, raw json.RawMessage) (json.RawMessage, int, error) {
-	worktree := req.Worktree != nil && *req.Worktree
-	if req.Directory == "" && req.SpaceID != "" {
-		folders, err := s.Projects.Folders(ctx, workspace, req.SpaceID)
-		if err != nil {
-			return nil, 0, err
-		}
-		if len(folders) > 0 {
-			req.Directory, worktree = folders[0].Path, projects.InWorktree(ctx, folders[0])
-		}
+	target := firstNonEmpty(req.ExecutorTarget, req.MachineID)
+	execution := cloudDeviceExecution{Target: target, GrantID: req.DeviceGrantID, Cwd: req.DeviceCwd}
+	var machine machinebridge.BridgeStatus
+	if s.MachineStatus != nil {
+		machine = s.MachineStatus()
 	}
-	if req.Directory != "" || worktree {
-		dir, err := pathsafe.CanonicalDir(req.Directory)
+	var worktree bool
+	if machine.DeviceID != "" && strings.TrimPrefix(target, "device:") == machine.DeviceID {
+		var err error
+		execution.Cwd, worktree, err = localExecutionFolder(ctx, s.Projects, workspace, req, machine)
 		if err != nil {
 			return nil, 0, err
 		}
-		req.Directory = dir
 	}
 	data := sessions.CloudThreadCreateBody(raw)
-	target := firstNonEmpty(req.ExecutorTarget, req.MachineID)
 	result, status, err := bridge.CreateCanonicalThread(ctx, workspace, target, data)
 	if err != nil {
 		return nil, status, err
@@ -49,18 +46,19 @@ func (s *Server) createCloudDeviceThread(ctx context.Context, bridge cloudThread
 	}
 	unlock := s.lockSession(id)
 	defer unlock()
-	exec, err := s.loadCloudDeviceExecution(workspace, id)
-	if err != nil || exec.Target != "" {
+	if saved, err := s.loadCloudDeviceExecution(workspace, id); err != nil || saved.Target != "" {
 		return result, status, err
 	}
-	exec = cloudDeviceExecution{Target: target, GrantID: req.DeviceGrantID, Cwd: req.Directory}
 	if worktree {
-		exec.Cwd, err = gitinfo.EnsureProjectWorktree(ctx, req.Directory, "cloud-"+id)
+		if _, err := s.MachineStatus().ExecutionFolder(execution.Cwd, execution.GrantID, execution.Cwd); err != nil {
+			return nil, 0, err
+		}
+		execution.Cwd, err = gitinfo.EnsureProjectWorktree(ctx, execution.Cwd, "cloud-"+id)
 		if err != nil {
 			return nil, 0, err
 		}
 	}
-	encoded, err := json.Marshal(exec)
+	encoded, err := json.Marshal(execution)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -68,6 +66,25 @@ func (s *Server) createCloudDeviceThread(ctx context.Context, bridge cloudThread
 		return nil, 0, err
 	}
 	return result, status, nil
+}
+
+func localExecutionFolder(ctx context.Context, service *projects.Service, workspace string, req sessions.ThreadCreateRequest, status machinebridge.BridgeStatus) (string, bool, error) {
+	if req.Directory == "" && req.SpaceID != "" {
+		folders, err := service.Folders(ctx, workspace, req.SpaceID)
+		if err != nil {
+			return "", false, err
+		}
+		if len(folders) > 0 {
+			folder := folders[0]
+			folder.Path, err = status.ExecutionFolder(folder.Path, req.DeviceGrantID, req.DeviceCwd)
+			if err != nil {
+				return "", false, err
+			}
+			return folder.Path, projects.InWorktree(ctx, folder), nil
+		}
+	}
+	path, err := status.ExecutionFolder(req.Directory, req.DeviceGrantID, req.DeviceCwd)
+	return path, req.Worktree != nil && *req.Worktree, err
 }
 
 var errDeviceOpeningTurn = errors.New("open a device thread before submitting its first turn")

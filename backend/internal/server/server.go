@@ -23,6 +23,7 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/jaztools"
 	"github.com/gluonfield/jaz/backend/internal/loops"
 	"github.com/gluonfield/jaz/backend/internal/m365copilot"
+	"github.com/gluonfield/jaz/backend/internal/machinebridge"
 	"github.com/gluonfield/jaz/backend/internal/managedtool"
 	mcpconfig "github.com/gluonfield/jaz/backend/internal/mcpconfig"
 	"github.com/gluonfield/jaz/backend/internal/media"
@@ -105,6 +106,7 @@ type CloudBridge interface {
 type Server struct {
 	Store            storage.Store
 	Cloud            CloudBridge
+	MachineStatus    func() machinebridge.BridgeStatus
 	Routes           Routes
 	ThreadRoutes     ThreadRoutes
 	PublicRoutes     PublicRoutes

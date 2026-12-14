@@ -350,6 +350,7 @@ func startServer(
 	loopService.Changed = localProjects.Changed
 	manager.Projects = localProjects
 	if bridge != nil {
+		handler.MachineStatus = bridge.Status
 		localProjects.CloudFolders = bridge.ProjectFolders
 	}
 	botService := bots.NewService(store, layout.Bots, inst, manager, handler, handler, loopService, events, logger).WithWorkspace(cloud.ActiveWorkspaceID)

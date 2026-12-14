@@ -18,6 +18,7 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/acp"
 	"github.com/gluonfield/jaz/backend/internal/cloudsync"
 	"github.com/gluonfield/jaz/backend/internal/httpapi/modelcapabilities"
+	"github.com/gluonfield/jaz/backend/internal/machinebridge"
 	"github.com/gluonfield/jaz/backend/internal/modelcatalog"
 	"github.com/gluonfield/jaz/backend/internal/projects"
 	"github.com/gluonfield/jaz/backend/internal/runtimefiles"
@@ -242,7 +243,7 @@ func TestCloudDesktopExecutionUsesCanonicalThreadAndTurn(t *testing.T) {
 		case "/v1/threads/cloud-device/turns":
 			var in map[string]any
 			_ = json.NewDecoder(r.Body).Decode(&in)
-			if in["executor_target"] != "device:machine-1" || in["device_grant_id"] != "grant-1" || in["device_cwd"] != folder {
+			if in["executor_target"] != "device:machine-1" || in["device_grant_id"] != "workspace" || in["device_cwd"] != folder {
 				t.Errorf("device turn lost its execution binding: %v", in)
 			}
 			writeJSON(w, http.StatusCreated, map[string]any{"turn": map[string]string{"id": "device-turn"}})
@@ -288,6 +289,11 @@ func TestCloudDesktopExecutionUsesCanonicalThreadAndTurn(t *testing.T) {
 	projectService := projects.New(runtimefiles.New(root), store, sessionevents.New())
 	projectService.CloudFolders = cloud.SpaceLocalFolders
 	server := &Server{Store: store, ACP: manager, Cloud: cloud, ModelCatalog: catalog, Projects: projectService, Locks: sessionlock.New(), Events: bus}
+	server.MachineStatus = func() machinebridge.BridgeStatus {
+		cfg := machinebridge.DefaultShareConfig(folder, "test")
+		cfg.AllowExec = true
+		return machinebridge.BridgeStatus{DeviceID: "machine-1", Connected: true, Config: cfg}
+	}
 	server.Routes = Routes{{
 		Pattern: "GET /v1/model-providers/{provider}/models",
 		Handler: http.HandlerFunc(modelcapabilities.NewHandler(catalog).ProviderModels),
@@ -469,8 +475,25 @@ func TestCloudDesktopExecutionUsesCanonicalThreadAndTurn(t *testing.T) {
 	}
 	deviceCreate, _ := json.Marshal(map[string]any{
 		"backend": "cloud", "space_id": "project-1", "model_profile_id": "fixture", "executor_target": "device:machine-1",
-		"device_grant_id": "grant-1",
+		"device_grant_id": "workspace", "device_cwd": folder,
 	})
+	if err := os.Remove(alias); err != nil {
+		t.Fatal(err)
+	}
+	other := filepath.Join(folder, "other")
+	if err := os.Mkdir(other, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(other, alias); err != nil {
+		t.Fatal(err)
+	}
+	request(http.MethodPost, "/v1/threads", string(deviceCreate), http.StatusForbidden)
+	if err := os.Remove(alias); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(folder, alias); err != nil {
+		t.Fatal(err)
+	}
 	request(http.MethodPost, "/v1/threads", string(deviceCreate), http.StatusCreated)
 	request(http.MethodPost, "/v1/threads/cloud-device/turns", `{"text":"use the folder"}`, http.StatusCreated)
 }

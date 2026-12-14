@@ -88,7 +88,11 @@ func TestCloudProjectFoldersOnThisDeviceAreCompletedAndShared(t *testing.T) {
 		}
 	}
 
-	folder, inWorkspace := t.TempDir(), filepath.Join(workspace, "pumps")
+	folder, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	inWorkspace := filepath.Join(workspace, "pumps")
 	if err := os.Mkdir(inWorkspace, 0o755); err != nil {
 		t.Fatal(err)
 	}

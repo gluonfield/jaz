@@ -39,12 +39,12 @@ func TestInlineMachineAccess(t *testing.T) {
 	cloud := cloudsync.New(store, nil)
 	bridge := app.NewMachineBridgeSupervisor(cloud, store, parent, nil)
 	handler := cloudapi.NewHandler(cloud).WithMachineBridge(bridge)
-	folder := func(path, grant string) {
+	folder := func(path, wantPath, grant string) {
 		t.Helper()
 		rec := httptest.NewRecorder()
 		handler.MachineFolder(rec, httptest.NewRequest(http.MethodGet, "/v1/cloud/machine-bridge/folder?path="+url.QueryEscape(path), nil))
 		var got machinebridge.FolderAccess
-		if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &got) != nil || got.Path != path || got.GrantID != grant {
+		if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &got) != nil || got.Path != wantPath || got.GrantID != grant || (grant != "") != got.Mode.Allows(machinebridge.OpWrite) {
 			t.Fatalf("folder %q: %d %s", path, rec.Code, rec.Body)
 		}
 	}
@@ -56,8 +56,9 @@ func TestInlineMachineAccess(t *testing.T) {
 			t.Fatalf("patch %s: %d %s", body, rec.Code, rec.Body)
 		}
 	}
-	folder(child, "workspace")
-	folder(other, "")
+	folder("", parent, "workspace")
+	folder(child, child, "workspace")
+	folder(other, other, "")
 	patch(fmt.Sprintf(`{"directory":%q,"allow_exec":true}`, other), http.StatusBadRequest)
 	patch(fmt.Sprintf(`{"directory":%q}`, child), http.StatusOK)
 	patch(fmt.Sprintf(`{"directory":%q}`, other), http.StatusOK)
@@ -66,7 +67,8 @@ func TestInlineMachineAccess(t *testing.T) {
 	if cfg.AllowExec || len(cfg.Grants) != 2 || cfg.Grants[1].Mode != machinebridge.AccessReadWrite || cfg.Grants[1].RootPath != other {
 		t.Fatalf("adding a folder changed other permissions: %+v", cfg)
 	}
-	folder(other, cfg.Grants[1].ID)
+	folder("", "", "")
+	folder(other, other, cfg.Grants[1].ID)
 	patch(`{"allow_exec":true}`, http.StatusOK)
 	saved := app.NewMachineBridgeSupervisor(cloud, store, parent, nil).Status().Config
 	cfg.AllowExec = true

@@ -342,7 +342,9 @@ func WriteError(w http.ResponseWriter, err error) {
 		return
 	}
 	switch {
-	case errors.Is(err, cloudsync.ErrInvalidURL), errors.Is(err, cloudsync.ErrInvalidPath), errors.Is(err, cloudsync.ErrMissingCloudThread):
+	case errors.Is(err, machinebridge.ErrPathOutsideGrant), errors.Is(err, machinebridge.ErrAccessDenied), errors.Is(err, machinebridge.ErrSymlinkEscape):
+		httpapi.WriteError(w, http.StatusForbidden, err)
+	case errors.Is(err, machinebridge.ErrInvalidRequest), errors.Is(err, cloudsync.ErrInvalidURL), errors.Is(err, cloudsync.ErrInvalidPath), errors.Is(err, cloudsync.ErrMissingCloudThread):
 		httpapi.WriteError(w, http.StatusBadRequest, err)
 	case errors.Is(err, cloudsync.ErrNotFound):
 		httpapi.WriteError(w, http.StatusNotFound, err)

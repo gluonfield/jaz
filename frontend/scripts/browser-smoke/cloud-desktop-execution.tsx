@@ -21,11 +21,14 @@ export async function exerciseCloudDesktopExecution() {
   const originalFetch = window.fetch
   const theme = getThemePref()
   const origin = 'http://127.0.0.1:5299'
+  const alias = '/work/example & tests'
   const folder = '/projects/default/example & tests'
+  const other: MachineFolderGrant = { id: 'other', root_path: '/projects/default2', mode: 'rw' }
   let grant: MachineFolderGrant | undefined = { id: 'workspace', root_path: '/projects/default', mode: 'rw' }
   let allowExec = false
   let connected = true
   const updates: string[] = []
+  let submission: { device_grant_id: string; device_cwd: string; executor_target: string } | undefined
   const account = {
     active_workspace_id: 'workspace', connected: true, status: 'connected', url: 'https://workspace.example',
     capabilities: { cloud_environments: true, create_with_initial_message: true },
@@ -51,7 +54,7 @@ export async function exerciseCloudDesktopExecution() {
       case '/v1/spaces':
         return Response.json({ spaces: [{
           id: 'project-1', name: 'Example project', visibility: 'private',
-          local_folders: [{ id: 'fld_example', device_id: 'fixture-device', path: folder, label: 'example', is_default: true, worktree_mode: 'lazy' }],
+          local_folders: [{ id: 'fld_example', device_id: 'fixture-device', path: alias, label: 'example', is_default: true, worktree_mode: 'lazy' }],
         }] })
       case '/v1/cloud/machine-bridge':
         if (init?.method === 'PATCH') {
@@ -61,10 +64,16 @@ export async function exerciseCloudDesktopExecution() {
           if (body.directory === folder) grant = { id: 'example', root_path: folder, mode: 'rw' }
           connected = false
         }
-        return Response.json({ connected, device_id: 'fixture-device', config: { enabled: true, allow_exec: allowExec, grants: grant ? [grant] : [] } })
+        return Response.json({ connected, device_id: 'fixture-device', config: { enabled: true, allow_exec: allowExec, grants: grant ? [grant, other] : [other] } })
       case '/v1/cloud/machine-bridge/folder':
-        if (url.searchParams.get('path') !== folder) throw new Error('Wrong project folder')
-        return Response.json({ path: folder, grant_id: grant?.id })
+        if (url.searchParams.get('path') !== alias) throw new Error('Wrong project folder')
+        return Response.json({ path: folder, grant_id: grant?.id, mode: grant?.mode })
+      case '/v1/threads':
+        if (init?.method === 'POST') {
+          submission = JSON.parse(String(init.body))
+          return Response.json({ error: 'Folder changed' }, { status: 403 })
+        }
+        return Response.json({ threads: [] })
       case '/v1/machines':
         return Response.json({ machines: [] })
       case '/v1/settings/agents':
@@ -139,6 +148,15 @@ export async function exerciseCloudDesktopExecution() {
     await capture('cloud-this-machine-dark')
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(draft, 'Review these changes')
     draft.dispatchEvent(new Event('input', { bubbles: true }))
+    const send = await until(() => host.querySelector<HTMLButtonElement>('button[aria-label="Send message"]:enabled'))
+    send.click()
+    const request = await until(() => submission)
+    if (request.device_grant_id !== 'workspace' || request.device_cwd !== folder || request.executor_target !== 'device:fixture-device') {
+      throw new Error('The submitted device folder did not match the inherited grant')
+    }
+    const dismiss = await until(() => document.querySelector<HTMLButtonElement>('button[aria-label="Dismiss notification"]'))
+    dismiss.click()
+    await until(() => !dismiss.isConnected && ready())
     grant = { id: 'docs', root_path: folder, mode: 'ro' }
     await refresh()
     await until(() => host.textContent?.includes('read-only'))

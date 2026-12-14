@@ -24,7 +24,7 @@ func (h *Handler) MachineFolder(w http.ResponseWriter, r *http.Request) {
 		httpapi.WriteError(w, http.StatusNotImplemented, errMachineBridgeUnavailable)
 		return
 	}
-	folder, err := machinebridge.ResolveFolder(h.machineBridge.Status().Config.Grants, r.URL.Query().Get("path"))
+	folder, err := h.machineBridge.Status().Folder(r.URL.Query().Get("path"))
 	if err != nil {
 		httpapi.WriteError(w, http.StatusBadRequest, err)
 		return
@@ -60,15 +60,15 @@ func (h *Handler) UpdateMachineBridge(w http.ResponseWriter, r *http.Request) {
 			return cfg.AllowFolder(patch.Directory)
 		})
 	} else {
-		var cfg machinebridge.ShareConfig
-		if err := json.Unmarshal(body, &cfg); err != nil {
-			httpapi.WriteError(w, http.StatusBadRequest, err)
+		var cfg *machinebridge.ShareConfig
+		if err := json.Unmarshal(body, &cfg); err != nil || cfg == nil {
+			httpapi.WriteError(w, http.StatusBadRequest, errors.New("expected a machine sharing configuration"))
 			return
 		}
-		status, err = h.machineBridge.UpdateConfig(r.Context(), cfg)
+		status, err = h.machineBridge.UpdateConfig(r.Context(), *cfg)
 	}
 	if err != nil {
-		if errors.Is(err, machinebridge.ErrInvalidRequest) || errors.Is(err, machinebridge.ErrSymlinkEscape) {
+		if errors.Is(err, machinebridge.ErrInvalidRequest) || errors.Is(err, machinebridge.ErrSymlinkEscape) || errors.Is(err, machinebridge.ErrPathOutsideGrant) {
 			httpapi.WriteError(w, http.StatusBadRequest, err)
 			return
 		}

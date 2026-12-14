@@ -28,7 +28,8 @@ func EnsureProjectWorktree(ctx context.Context, project, slug string) (string, e
 			return "", fmt.Errorf("worktree path %s is not a directory", dir)
 		}
 	}
-	return dir, nil
+	root, _, _ := mainCheckout(ctx, project)
+	return dir, CheckWorktree(ctx, dir, root)
 }
 
 func CheckWorktree(ctx context.Context, dir, project string) error {

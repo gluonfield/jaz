@@ -61,6 +61,11 @@ const googlePasskeys = process.env.JAZ_BROWSER_SMOKE_SUITE === 'google-passkeys'
 const marketplace = process.env.JAZ_BROWSER_SMOKE_SUITE === 'marketplace'
 const botChat = process.env.JAZ_BROWSER_SMOKE_SUITE === 'bot-chat'
 const environmentPublish = process.env.JAZ_BROWSER_SMOKE_SUITE === 'environment-publish'
+if (environmentPublish) {
+  app.on('browser-window-focus', () => {
+    throw new Error('Offscreen smoke test took window focus')
+  })
+}
 const wordDocuments = process.env.JAZ_BROWSER_SMOKE_SUITE === 'word-documents'
 const openedURLs: string[] = []
 const popupURLs: string[] = []

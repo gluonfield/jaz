@@ -1,7 +1,7 @@
 import { queryOptions } from '@tanstack/react-query'
 import { get, patch, put } from './client'
 import { ApiError } from './response'
-import type { MachineFolderGrant } from './serverTypes'
+import type { FolderAccessMode, MachineFolderGrant } from '@/lib/api/serverTypes'
 
 export interface MachineBridgeShareConfig {
   enabled: boolean
@@ -61,19 +61,21 @@ export async function allowMachineAccess(permission: MachinePermission): Promise
 export const machineBridgeQuery = queryOptions({
   queryKey: machineBridgeQueryKey,
   queryFn: ({ signal }) => getMachineBridge(signal),
-  refetchInterval: (query) => {
-    const status = query.state.data
-    return status?.config.enabled && !status.connected && !status.last_error ? 1_200 : 10_000
-  },
+  refetchInterval: 10_000,
   retry: false,
 })
 
-export function machineFolderQuery(path: string, grants: MachineFolderGrant[]) {
+type MachineFolder =
+  | { path: string; grant_id: string; mode: FolderAccessMode }
+  | { path: string; grant_id?: never; mode?: never }
+
+export function machineFolderQuery(path: string, connectedAt?: string | null) {
   return queryOptions({
-    queryKey: [...machineBridgeQueryKey, path, grants],
-    queryFn: ({ signal }) => get<{ path: string; grant_id?: string }>(
+    queryKey: [...machineBridgeQueryKey, 'folder', path, connectedAt],
+    queryFn: ({ signal }) => get<MachineFolder>(
       '/v1/cloud/machine-bridge/folder?' + new URLSearchParams({ path }), { signal },
     ),
+    refetchInterval: 10_000,
     retry: false,
   })
 }

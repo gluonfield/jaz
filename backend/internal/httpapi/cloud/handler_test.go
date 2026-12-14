@@ -835,6 +835,7 @@ func TestCloudMachineBridgeEndpoints(t *testing.T) {
 
 	// Invalid payloads return 400.
 	badBodies := []string{
+		`null`,
 		`{not-json`,
 		`{"enabled":true}{"extra":1}`,
 		fmt.Sprintf(`{"enabled":true,"grants":[{"id":"x","root_path":%q,"mode":"ro"}]}`, filepath.Join(workspace, "missing")),

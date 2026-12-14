@@ -144,27 +144,24 @@ func (s *MachineBridgeSupervisor) Status() machinebridge.BridgeStatus {
 }
 
 func (s *MachineBridgeSupervisor) UpdateConfig(ctx context.Context, cfg machinebridge.ShareConfig) (machinebridge.BridgeStatus, error) {
-	s.opMu.Lock()
-	defer s.opMu.Unlock()
-	return s.saveConfig(ctx, cfg)
+	return s.EditConfig(ctx, func(current *machinebridge.ShareConfig) error {
+		*current = cfg
+		return nil
+	})
 }
 
 func (s *MachineBridgeSupervisor) EditConfig(ctx context.Context, edit func(*machinebridge.ShareConfig) error) (machinebridge.BridgeStatus, error) {
 	s.opMu.Lock()
 	defer s.opMu.Unlock()
-	current := s.Status()
-	next := current.Config.Clone()
-	if err := edit(&next); err != nil {
+	deviceID := s.resolveDeviceID()
+	cfg := s.loadConfig(deviceID)
+	before := cfg.Hash()
+	if err := edit(&cfg); err != nil {
 		return machinebridge.BridgeStatus{}, err
 	}
-	if current.Config.Hash() == next.Hash() {
-		return current, nil
+	if cfg.Hash() == before {
+		return s.Status(), nil
 	}
-	return s.saveConfig(ctx, next)
-}
-
-func (s *MachineBridgeSupervisor) saveConfig(ctx context.Context, cfg machinebridge.ShareConfig) (machinebridge.BridgeStatus, error) {
-	deviceID := s.resolveDeviceID()
 	normalized, err := machinebridge.NormalizeShareConfig(cfg, deviceID)
 	if err != nil {
 		return machinebridge.BridgeStatus{}, err
