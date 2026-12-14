@@ -784,6 +784,10 @@ type stubModeBBridge struct {
 	cloudLocalTurnBridge
 }
 
+func (stubModeBBridge) ActiveWorkspaceID() string {
+	return "ws-cloud"
+}
+
 func (stubModeBBridge) StartLocalTurn(_ context.Context, _, _ string, req cloudsync.StartLocalTurnRequest) (cloudsync.StartLocalTurnResponse, int, error) {
 	if req.ClaimNext {
 		return protocol.LocalTurnLease{}, http.StatusOK, nil
@@ -835,14 +839,14 @@ func TestModeBIdleStartForwardsClientRequestIDAndReplaysDuringLaterTurn(t *testi
 	if rec.Code != http.StatusCreated || fake.sent.ClientRequestID != "idle-id-only" {
 		t.Fatalf("idle Mode B start = %d %s (sent=%+v)", rec.Code, rec.Body.String(), fake.sent)
 	}
-	// Finish the first turn's relay goroutine cleanly.
-	if v, ok := srv.activeLocalTurns.Load(cloudLocalKey(workspace, cloudThreadID)); ok {
-		active := v.(*activeCloudLocalTurn)
-		select {
-		case active.finished <- nil:
-		default:
-		}
-	}
+	// Finish the real relay before replacing its active turn or closing SQLite.
+	key := cloudLocalKey(workspace, cloudThreadID)
+	srv.HandleACPTurnFinished(t.Context(), acp.Job{ID: runner.ID, State: acp.StateIdle})
+	waitFor(t, 5*time.Second, func() bool {
+		_, active := srv.activeLocalTurns.Load(key)
+		_, draining := srv.cloudLocalQueueDrains.Load(key)
+		return !active && !draining
+	})
 	// Persist the client_request block that real ACP.Send writes on idle start.
 	msg := storage.UserMessageRecord("Idle start with id only", nil, nil)
 	msg.Blocks = append(msg.Blocks, storage.Block{Type: storage.BlockTypeClientRequest, RequestID: "idle-id-only"})

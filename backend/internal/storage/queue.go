@@ -189,13 +189,17 @@ func NewTaskWake(text string) QueuedMessage {
 // outside the queue that users can see and edit.
 func SplitQueuedMessages(messages []QueuedMessage) (hidden, public []QueuedMessage) {
 	for _, message := range CanonicalQueuedMessages(messages) {
-		if message.IsInternal() || message.Submitted || message.CloudLocal != nil || message.StartError != "" {
+		if message.IsInternal() || message.Submitted || message.InOutbox() {
 			hidden = append(hidden, message)
 		} else {
 			public = append(public, message)
 		}
 	}
 	return hidden, public
+}
+
+func (message QueuedMessage) InOutbox() bool {
+	return message.CloudLocal != nil || message.StartError != ""
 }
 
 func (message QueuedMessage) IsInternal() bool {

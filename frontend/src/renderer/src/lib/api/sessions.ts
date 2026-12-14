@@ -577,6 +577,27 @@ export function compactSession(id: string): Promise<{ ok: boolean; acp_state?: s
   return post<{ ok: boolean; acp_state?: string }>(`/v1/sessions/${id}/compact`)
 }
 
+export interface OutboxEntry {
+  client_request_id: string
+  text: string
+  created_at: string
+  error?: string
+}
+
+export type OutboxAction = 'retry' | 'discard'
+
+export const sessionOutboxQuery = (id: string, session?: Session) =>
+  queryOptions({
+    queryKey: keys.sessionOutbox(id),
+    enabled: Boolean(session && !isCloudApiSession() && (session.backend !== 'cloud' || session.runtime_ref?.execution_mode === 'local_acp')),
+    queryFn: ({ signal }) => get<OutboxEntry[]>(threadPath(id, '/outbox'), { signal }),
+    refetchInterval: (query) => query.state.data?.some((entry) => !entry.error) ? 2_000 : false,
+  })
+
+export function mutateSessionOutbox(id: string, requestId: string, op: OutboxAction) {
+  return post<OutboxEntry[]>(threadPath(id, '/outbox'), { op, client_request_id: requestId })
+}
+
 export type QueueMutation =
   | { op: 'append'; message: { action: QueuedAction; text: string } }
   | ThreadQueueMutation

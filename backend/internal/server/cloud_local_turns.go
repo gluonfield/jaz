@@ -371,22 +371,17 @@ func (s *Server) submitCloudLocalTurn(w http.ResponseWriter, r *http.Request, br
 		}
 	}
 	started, status, err := s.startCloudLocalTurn(r.Context(), bridge, workspace, cloudThreadID, runner, local)
-	waiting := !accepted.Replayed || accepted.Waiting()
-	if waiting && (started.Turn.ID != "" || rejectedLocalTurn(status)) {
-		index, removeErr := queuedPromptIndex(runner.QueuedMessages, accepted.Message.ID)
-		if removeErr == nil {
-			after := removeQueuedPrompt(runner.QueuedMessages, index)
-			_, removeErr = s.persistQueue(runner, storage.QueueUpdate{After: after})
-		}
-		err = errors.Join(err, removeErr)
-	}
-	if err != nil {
-		s.kickCloudLocalQueue(bridge, workspace, cloudThreadID, runner.ID)
-		if waiting && started.Turn.ID == "" && !rejectedLocalTurn(status) {
+	if !accepted.Replayed || accepted.Waiting() {
+		if pendingCloudLocalDelivery(started, status) {
+			s.kickCloudLocalQueue(bridge, workspace, cloudThreadID, runner.ID)
 			pending := queueTurn(runner, accepted.Message, "pending")
 			pending.ThreadID = cloudThreadID
 			return pending.Submission(accepted.Replayed), http.StatusAccepted, true
 		}
+		err = errors.Join(err, s.removeCloudLocalSend(runner, accepted.Message.ID))
+	}
+	if err != nil {
+		s.kickCloudLocalQueue(bridge, workspace, cloudThreadID, runner.ID)
 		cloudapi.WriteError(w, err)
 		return protocol.TurnSubmission{}, 0, false
 	}

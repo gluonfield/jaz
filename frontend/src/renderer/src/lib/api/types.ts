@@ -409,13 +409,6 @@ export type MessageBlock =
     }
   | { type: 'tool'; id: string; name: string; input_json?: string; result?: string }
 
-export interface OutboxEntry {
-  client_request_id: string
-  text: string
-  created_at: string
-  error?: string
-}
-
 export interface MessageDelivery {
   id: string
   state: 'sending' | 'pending' | 'failed'

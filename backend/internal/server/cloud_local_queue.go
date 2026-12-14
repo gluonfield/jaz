@@ -114,18 +114,34 @@ func (s *Server) advanceCloudLocalQueue(ctx context.Context, bridge cloudLocalTu
 		return claimed.Turn.ID != "" && err == nil, err
 	}
 	message := runner.QueuedMessages[index]
-	started, status, err := s.startCloudLocalTurn(ctx, bridge, workspace, threadID, runner, cloudLocalRequest(message))
-	if started.Turn.ID == "" {
-		if err == nil || !rejectedLocalTurn(status) {
-			return false, err
-		}
-		queue := slices.Clone(runner.QueuedMessages)
-		queue[index].StartError = err.Error()
-		_, saveErr := s.persistQueue(runner, storage.QueueUpdate{After: queue})
-		return saveErr == nil, saveErr
+	lease, status, err := s.startCloudLocalTurn(ctx, bridge, workspace, threadID, runner, cloudLocalRequest(message))
+	if pendingCloudLocalDelivery(lease, status) {
+		return false, err
 	}
-	_, removeErr := s.persistQueue(runner, storage.QueueUpdate{After: removeQueuedPrompt(runner.QueuedMessages, index)})
-	return removeErr == nil, removeErr
+	// With no connected sender, keep a definitive refusal available for retry.
+	if lease.Turn.ID == "" && err != nil {
+		next := slices.Clone(runner.QueuedMessages)
+		next[index].StartError = err.Error()
+		_, err = s.persistQueue(runner, storage.QueueUpdate{After: next})
+		return err == nil, err
+	}
+	err = s.removeCloudLocalSend(runner, message.ID)
+	return err == nil, err
+}
+
+func (s *Server) removeCloudLocalSend(runner storage.Session, id string) error {
+	index, err := queuedPromptIndex(runner.QueuedMessages, id)
+	if err != nil {
+		return err
+	}
+	_, err = s.persistQueue(runner, storage.QueueUpdate{After: removeQueuedPrompt(runner.QueuedMessages, index)})
+	return err
+}
+
+// A receipt transfers ownership to Cloud, even if local execution then
+// fails. Only a definitive refusal can settle a send without a receipt.
+func pendingCloudLocalDelivery(lease protocol.LocalTurnLease, status int) bool {
+	return lease.Turn.ID == "" && !rejectedLocalTurn(status)
 }
 
 func rejectedLocalTurn(status int) bool {

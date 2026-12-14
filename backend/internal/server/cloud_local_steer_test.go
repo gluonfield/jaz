@@ -109,7 +109,10 @@ func TestDesktopSteersActiveCloudRunner(t *testing.T) {
 	}
 
 	bridge.offline = true
-	post(`{"text":"retry me","client_request_id":"offline"}`, http.StatusBadGateway)
+	pending := post(`{"text":"retry me","client_request_id":"offline"}`, http.StatusAccepted)
+	if pending.Turn.Status != "pending" || pending.Turn.ClientRequestID != "offline" || pending.Queued {
+		t.Fatalf("offline send is pending delivery outside the editable queue: %+v", pending)
+	}
 	saved, err := store.LoadSession(runner.ID)
 	if err != nil || len(saved.QueuedMessages) != 1 {
 		t.Fatalf("disconnected runner outbox = %+v (%v)", saved.QueuedMessages, err)

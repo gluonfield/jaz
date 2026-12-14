@@ -18,7 +18,7 @@ type OutboxEntry struct {
 }
 
 func deliveryID(item storage.QueuedMessage) string {
-	if item.CloudLocal == nil && item.StartError == "" {
+	if !item.InOutbox() {
 		return ""
 	}
 	return cmp.Or(item.ClientRequestID, item.ID)

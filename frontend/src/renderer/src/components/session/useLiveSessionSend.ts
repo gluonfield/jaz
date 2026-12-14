@@ -1,9 +1,9 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useRouter } from '@tanstack/react-router'
 import { useCallback, useEffect, useMemo, useRef } from 'react'
-import { threadPath } from '@/lib/api/canonicalThreads'
-import { get, isCloudApiSession } from '@/lib/api/client'
-import type { ChatMessage, OutboxEntry, SessionMessages } from '@/lib/api/types'
+import { isCloudApiSession } from '@/lib/api/client'
+import { sessionOutboxQuery, type OutboxAction } from '@/lib/api/sessions'
+import type { ChatMessage, SessionMessages } from '@/lib/api/types'
 import { currentCloudAccount } from '@/lib/cloudAccount'
 import { changeDelivery, deliverMessage, newOutboxSend } from '@/lib/messageDelivery'
 import {
@@ -39,13 +39,8 @@ export function useLiveSessionSend({
   const isCloud = history?.session.backend === 'cloud' || isCloudApiSession()
   const actor = isCloud ? currentCloudAccount().user?.id : undefined
   const sends = useOutbox(sessionId)
-  const machine = !isCloudApiSession() && isCloud && history?.session.runtime_ref?.execution_mode === 'local_acp'
-  const { data: durable } = useQuery({
-    queryKey: keys.sessionOutbox(sessionId),
-    enabled: Boolean(history && (!isCloud || machine) && !isCloudApiSession()),
-    queryFn: ({ signal }) => get<OutboxEntry[]>(threadPath(sessionId, '/outbox'), { signal }),
-    refetchInterval: (query) => query.state.data?.some((entry) => !entry.error) ? 2_000 : false,
-  })
+  const machine = !isCloudApiSession() && history?.session.runtime_ref?.execution_mode === 'local_acp'
+  const { data: durable } = useQuery(sessionOutboxQuery(sessionId, history?.session))
   const pending = sends.findLast((item) => item.state === 'sending' || item.state === 'sent')
   const transcript = useMemo(
     () => outboxTranscript(
@@ -87,18 +82,23 @@ export function useLiveSessionSend({
     })
   }, [deliver, queryClient, sessionId])
 
-  const change = useCallback((id: string, op: 'retry' | 'discard') => {
+  const change = useCallback(async (id: string, op: OutboxAction) => {
     const failed = outbox(sessionId).find((item) => item.id === id && item.state === 'failed')
-    if (durable?.some((item) => item.client_request_id === id) || (machine && failed?.unconfirmed && op === 'discard')) {
-      void changeDelivery(queryClient, sessionId, id, op).then(() => {
-        // New Chat also carries the opening bubble in the navigation entry.
-        if (op === 'discard' && router.state.location.state.initialSessionPrompt?.id === id) {
-          return router.navigate({ replace: true, search: true, state: (previous) => ({ ...previous, initialSessionPrompt: undefined }) })
-        }
-      }).catch((cause) => onCriticalError(cause.message))
-    } else if (failed) {
-      if (op === 'retry') void deliver(failed)
+    const confirmDiscard = op === 'discard' && machine && failed?.unconfirmed
+    if (!confirmDiscard && !durable?.some((item) => item.client_request_id === id)) {
+      if (!failed) return
+      if (op === 'retry') await deliver(failed)
       else removeOutboxMessages(sessionId, [id])
+      return
+    }
+    try {
+      await changeDelivery(queryClient, sessionId, id, op)
+      // New Chat also carries the opening bubble in the navigation entry.
+      if (op === 'discard' && router.state.location.state.initialSessionPrompt?.id === id) {
+        await router.navigate({ replace: true, search: true, state: (previous) => ({ ...previous, initialSessionPrompt: undefined }) })
+      }
+    } catch (cause) {
+      onCriticalError(cause instanceof Error ? cause.message : 'Could not update delivery.')
     }
   }, [deliver, durable, machine, onCriticalError, queryClient, router, sessionId])
 

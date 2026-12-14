@@ -1,11 +1,10 @@
 import type { QueryClient } from '@tanstack/react-query'
 import type { Queue, QueuedTurn } from '@/lib/api/canonicalThreadTypes'
-import { newThreadRequestID, submitThreadTurn, threadPath } from '@/lib/api/canonicalThreads'
-import { post } from '@/lib/api/client'
+import { newThreadRequestID, submitThreadTurn } from '@/lib/api/canonicalThreads'
 import { ApiError } from '@/lib/api/response'
-import { compactSession, uploadSessionFiles } from '@/lib/api/sessions'
+import { compactSession, mutateSessionOutbox, uploadSessionFiles, type OutboxAction, type OutboxEntry } from '@/lib/api/sessions'
 import { telemetry } from '@/lib/telemetry'
-import type { Attachment, OutboxEntry, SessionMessages } from '@/lib/api/types'
+import type { Attachment, SessionMessages } from '@/lib/api/types'
 import { userInputMessageBlocks } from '@/lib/messageBlocks'
 import {
   isRecordedSend,
@@ -138,10 +137,10 @@ export async function deliverMessage({
   return { acceptance: 'accepted' }
 }
 
-export async function changeDelivery(queryClient: QueryClient, sessionId: string, id: string, op: 'retry' | 'discard') {
+export async function changeDelivery(queryClient: QueryClient, sessionId: string, id: string, op: OutboxAction) {
   const queryKey = keys.sessionOutbox(sessionId)
   try {
-    const updated = await post<OutboxEntry[]>(threadPath(sessionId, '/outbox'), { op, client_request_id: id })
+    const updated = await mutateSessionOutbox(sessionId, id, op)
     await queryClient.cancelQueries({ queryKey })
     queryClient.setQueryData(queryKey, updated)
     removeOutboxMessages(sessionId, [id])

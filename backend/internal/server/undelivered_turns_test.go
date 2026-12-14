@@ -61,20 +61,16 @@ func TestRejectedPlanDoesNotBlockNextSendAfterRestart(t *testing.T) {
 	}
 	wait := func(status string) storage.Session {
 		t.Helper()
-		deadline := time.Now().Add(20 * time.Second)
-		for {
-			current, err := srv.Store.LoadSession(session.ID)
+		var current storage.Session
+		waitFor(t, 20*time.Second, func() bool {
+			var err error
+			current, err = srv.Store.LoadSession(session.ID)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if current.Status == status {
-				return current
-			}
-			if time.Now().After(deadline) {
-				t.Fatalf("wanted %s, got %s (%s) with %d queued", status, current.Status, current.Error, len(current.QueuedMessages))
-			}
-			time.Sleep(10 * time.Millisecond)
-		}
+			return current.Status == status
+		})
+		return current
 	}
 	const plan = `{"client_request_id":"plan","text":"design it","plan_requested":true}`
 	post("/turns", plan)
@@ -130,10 +126,6 @@ type offlineRunnerBridge struct {
 	online      atomic.Bool
 	claimed     atomic.Bool
 	interrupted atomic.Bool
-}
-
-func (*offlineRunnerBridge) ActiveWorkspaceID() string {
-	return "remote"
 }
 
 func (b *offlineRunnerBridge) StartLocalTurn(ctx context.Context, workspace, thread string, req cloudsync.StartLocalTurnRequest) (protocol.LocalTurnLease, int, error) {
@@ -201,16 +193,10 @@ func TestDiscardPendingMachineSendStopsDelivery(t *testing.T) {
 	srv.kickCloudLocalQueue(bridge, runner.WorkspaceID, runner.SourceID, runner.ID)
 	unlock()
 	key := cloudLocalKey(runner.WorkspaceID, runner.SourceID)
-	deadline := time.Now().Add(10 * time.Second)
-	for {
-		if _, active := srv.cloudLocalQueueDrains.Load(key); !active {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("reconnected queue did not finish draining")
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+	waitFor(t, 10*time.Second, func() bool {
+		_, draining := srv.cloudLocalQueueDrains.Load(key)
+		return !draining
+	})
 	if !bridge.interrupted.Load() {
 		t.Fatal("the discarded lease was not interrupted")
 	}

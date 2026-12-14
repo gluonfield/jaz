@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
-import type { Attachment, ChatMessage, OutboxEntry } from '@/lib/api/types'
+import type { OutboxEntry } from '@/lib/api/sessions'
+import type { Attachment, ChatMessage } from '@/lib/api/types'
 import type { SendMessageOptions } from '@/lib/sendMessage'
 
 export type TranscriptMessage = ChatMessage & { outbox?: { id: string; savedAt?: string } }
