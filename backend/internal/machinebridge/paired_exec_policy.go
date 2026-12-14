@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/cambridgeadvancedsystems/jaz-harness/executor"
+	"github.com/gluonfield/jaz-harness/executor"
 )
 
 type readOnlyDir struct {

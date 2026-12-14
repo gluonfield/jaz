@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cambridgeadvancedsystems/jaz-harness/executor"
-	"github.com/cambridgeadvancedsystems/jaz-harness/executor/execserver"
+	"github.com/gluonfield/jaz-harness/executor"
+	"github.com/gluonfield/jaz-harness/executor/execserver"
 )
 
 func TestPairedContainerShell(t *testing.T) {

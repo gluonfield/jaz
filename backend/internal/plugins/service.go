@@ -21,7 +21,7 @@ const (
 	OAuthCallbackPath      = "/v1/plugins/oauth/callback"
 	SearchMCPToolName      = "plugins_search"
 	DefaultRefreshWait     = 15 * time.Minute
-	DefaultMarketplaceRepo = "cambridgeadvancedsystems/jaz-plugins-official"
+	DefaultMarketplaceRepo = "gluonfield/jaz-plugins-official"
 )
 
 type CatalogResponse struct {

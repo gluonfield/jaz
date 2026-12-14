@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/cambridgeadvancedsystems/jaz-harness/executor/execserver"
+	"github.com/gluonfield/jaz-harness/executor/execserver"
 	tunnelwire "github.com/gluonfield/jaz/protocol/tunnel"
 	"github.com/google/uuid"
 )

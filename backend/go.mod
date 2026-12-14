@@ -3,11 +3,11 @@ module github.com/gluonfield/jaz/backend
 go 1.26.0
 
 require (
-	github.com/cambridgeadvancedsystems/jaz-harness v0.0.0-20261211212948-63274aee7f11
 	github.com/charmbracelet/log v0.4.2
 	github.com/creack/pty v1.1.24
 	github.com/evanw/esbuild v0.28.2
 	github.com/gluonfield/acp-transport v0.0.0-20261115135951-c83f4c147e2a
+	github.com/gluonfield/jaz-harness v0.0.0-20261214151912-bb14e4fb5d84
 	github.com/gluonfield/jaz/protocol v0.0.0
 	github.com/gluonfield/jazmem v0.0.0-20261024150224-bae5cf39ccd8
 	github.com/google/jsonschema-go v0.4.3

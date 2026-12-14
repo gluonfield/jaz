@@ -9,7 +9,7 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/cambridgeadvancedsystems/jaz-harness/executor/execserver"
+	"github.com/gluonfield/jaz-harness/executor/execserver"
 	"golang.org/x/sys/unix"
 )
 

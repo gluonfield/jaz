@@ -6,7 +6,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/cambridgeadvancedsystems/jaz-harness/executor/execserver"
+	"github.com/gluonfield/jaz-harness/executor/execserver"
 )
 
 func pairedExecAvailable() bool {

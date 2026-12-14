@@ -165,7 +165,7 @@ read-only subtree, shell deletion and renaming are disabled across the grant.
 
 ### API and wire compatibility
 
-Jaz must stay API- and wire-compatible with the iOS app and the Cloud backend across independent releases. Preserve existing routes, request and response payloads, and streamed events. Prefer additive changes and coordinate migrations across all affected repositories before releasing a breaking change. See [jaz-ios](https://github.com/gluonfield/jaz-ios) and [jaz-cloud](https://github.com/cambridgeadvancedsystems/jaz-cloud).
+Jaz must stay API- and wire-compatible with the iOS app and the Cloud backend across independent releases. Preserve existing routes, request and response payloads, and streamed events. Prefer additive changes and coordinate migrations across all affected repositories before releasing a breaking change. See [jaz-ios](https://github.com/gluonfield/jaz-ios) and [jaz-cloud](https://github.com/gluonfield/jaz-cloud).
 
 ## Development
 

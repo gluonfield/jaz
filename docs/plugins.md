@@ -8,7 +8,7 @@ Choose **Add plugin**, enter GitHub `owner/repo` or a Git URL, and optionally ch
 
 Jaz Local reads the first `marketplace.json` it finds in `.agents/plugins/`, `.claude-plugin/` or `.cursor-plugin/`, then includes `.jaz-plugin/marketplace.json` if present. Plugin names must be unique across both files. Without a marketplace, Jaz discovers plugin folders throughout the repository.
 
-Local and Cloud both load the [official marketplace](https://github.com/cambridgeadvancedsystems/jaz-plugins-official). Add a provider to its `.jaz-plugin/marketplace.json` with `{"name":"example","source":"./plugins/example"}`. The path points to the package even when its MCP server runs remotely. Put the publisher’s homepage and any upstream repository in the package manifest. Run `python3 scripts/test-catalog.py` in the marketplace checkout to validate packages and discovery evidence.
+Local and Cloud both load the [official marketplace](https://github.com/gluonfield/jaz-plugins-official). Add a provider to its `.jaz-plugin/marketplace.json` with `{"name":"example","source":"./plugins/example"}`. The path points to the package even when its MCP server runs remotely. Put the publisher’s homepage and any upstream repository in the package manifest. Run `python3 scripts/test-catalog.py` in the marketplace checkout to validate packages and discovery evidence.
 
 Custom Local marketplaces can also use `{ "source": "local", "path": "./plugins/example" }` or reference external packages using `github`, `git` or `git-subdir` sources. Jaz skips unsupported source types and reports their names.
 
