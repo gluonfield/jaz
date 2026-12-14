@@ -1,5 +1,7 @@
 import type { UsageWindow } from '@/lib/usageWindow'
 
+const sessionFiles = (id: string) => ['sessions', id, 'file'] as const
+
 export const keys = {
   health: ['health'] as const,
   sessions: ['sessions'] as const,
@@ -27,7 +29,8 @@ export const keys = {
   // pinned to the old one.
   sessionRepoDiff: (id: string, fileKey: string, base: string, oldPath: string) =>
     ['sessions', id, 'repo', 'diff', fileKey, base, oldPath] as const,
-  sessionFile: (id: string, path: string) => ['sessions', id, 'file', path] as const,
+  sessionFiles,
+  sessionFile: (id: string, path: string) => [...sessionFiles(id), path] as const,
   sessionEvents: (id: string) => ['sessions', id, 'events'] as const,
   sessionCanvas: (id: string) => ['sessions', id, 'canvas'] as const,
   agentFiles: ['agent', 'files'] as const,

@@ -26,6 +26,12 @@ export function invalidateSessionTurnQueries(
   if (isCloud) {
     queryClient.invalidateQueries({ queryKey: keys.cloudUsageSummary })
     queryClient.invalidateQueries({ queryKey: keys.cloudThreadRepo(sessionId) })
+    // A streamed link can mount its preview before the reply's files commit.
+    void queryClient.refetchQueries({
+      queryKey: keys.sessionFiles(sessionId),
+      type: 'active',
+      predicate: (query) => query.state.status === 'error',
+    })
     return
   }
   queryClient.invalidateQueries({ queryKey: keys.sessionRepo(sessionId) })

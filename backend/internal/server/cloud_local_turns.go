@@ -404,6 +404,13 @@ func (s *Server) startCloudLocalTurn(
 ) (cloudsync.StartLocalTurnResponse, int, error) {
 	key := cloudLocalKey(workspace, threadID)
 	req.RunnerID = runner.ID
+	// Follow-ups also need to identify the machine that owns the reply's files.
+	if !req.ClaimNext && req.ExecutorTarget == "" && req.MachineID == "" && s.MachineStatus != nil && s.Cloud.ActiveWorkspaceID() == workspace {
+		machine := s.MachineStatus()
+		if machine.Connected && machine.DeviceID != "" {
+			req.ExecutorTarget = "device:" + machine.DeviceID
+		}
+	}
 	req.Agent = runner.RuntimeRef.Agent
 	req.Model = runner.Model
 	req.ReasoningEffort = runner.ReasoningEffort

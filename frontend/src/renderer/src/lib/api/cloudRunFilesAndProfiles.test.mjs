@@ -1,10 +1,14 @@
 import { afterEach, expect, test } from 'bun:test'
 import { build } from 'bun'
 import { createRequire } from 'node:module'
+import { QueryClient, QueryObserver } from '@tanstack/react-query'
+import { invalidateSessionTurnQueries } from '@/lib/query/invalidate'
 
 const bundle = await build({
   entrypoints: ['cloud-run-files-fixture'],
   target: 'browser',
+  // Background connection discovery would reset the test server during a file read.
+  external: ['@/lib/connection'],
   format: 'cjs',
   define: { 'import.meta.env': '{}' },
   plugins: [{
@@ -80,7 +84,7 @@ function fixture() {
   })
 
   const mod = { exports: {} }
-  evaluate(require, mod, mod.exports)
+  evaluate((id) => id === '@/lib/connection' ? {} : require(id), mod, mod.exports)
   const api = mod.exports
   api.setApiBaseUrl('https://cloud.jaz.example')
   api.setApiServerMode('cloud')
@@ -90,6 +94,29 @@ function fixture() {
   })
   return api
 }
+
+test('an open document preview that raced Cloud storage recovers when the turn settles', async () => {
+  const api = fixture()
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  let saved = false
+  replace('fetch', async () => saved ? new Response('# Ready') : new Response('missing', { status: 404 }))
+  const preview = new QueryObserver(client, api.sessionFileQuery('thread', '/workspace/report.md', 'run'))
+  const stop = preview.subscribe(() => {})
+  try {
+    await preview.refetch()
+    expect(preview.getCurrentResult().isError).toBe(true)
+    saved = true
+    invalidateSessionTurnQueries(client, 'other', true)
+    expect(preview.getCurrentResult().isFetching).toBe(false)
+    invalidateSessionTurnQueries(client, 'thread', true)
+    expect(preview.getCurrentResult().isFetching).toBe(true)
+    await preview.getCurrentQuery().promise
+    expect(preview.getCurrentResult().data?.content).toBe('# Ready')
+  } finally {
+    stop()
+    client.clear()
+  }
+})
 
 test('Cloud run file helpers normalize workspace paths, use ticket auth with credentials omit, and route session file APIs', async () => {
   const api = fixture()

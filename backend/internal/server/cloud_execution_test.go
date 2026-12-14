@@ -145,6 +145,9 @@ func TestCloudDesktopExecutionUsesCanonicalThreadAndTurn(t *testing.T) {
 			if input.RunnerID == "" || (!input.ClaimNext && input.ClientRequestID == "") {
 				t.Error("unbound lease")
 			}
+			if !input.ClaimNext && input.ExecutorTarget != "device:machine-1" {
+				t.Errorf("local document source missing from turn %q: %q", input.ClientRequestID, input.ExecutorTarget)
+			}
 			if input.ClaimNext {
 				if waiting == "" {
 					writeJSON(w, 200, protocol.LocalTurnLease{})
