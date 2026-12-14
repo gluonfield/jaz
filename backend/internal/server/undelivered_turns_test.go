@@ -14,10 +14,13 @@ import (
 
 	"github.com/gluonfield/jaz/backend/internal/acp"
 	"github.com/gluonfield/jaz/backend/internal/cloudsync"
+	sessionsapi "github.com/gluonfield/jaz/backend/internal/httpapi/sessions"
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/sessionlock"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
+	"github.com/gluonfield/jaz/backend/internal/threads"
+	"github.com/gluonfield/jaz/backend/internal/transcript"
 	"github.com/gluonfield/jaz/protocol"
 )
 
@@ -37,6 +40,8 @@ func TestRejectedPlanDoesNotBlockNextSendAfterRestart(t *testing.T) {
 		}, nil)
 		manager.Events = sessionevents.New()
 		srv := &Server{Store: store, ACP: manager, Events: manager.Events, Locks: sessionlock.New()}
+		messages := sessionsapi.NewMessagesHandler(transcript.NewService(store, manager))
+		srv.Routes = Routes{{Pattern: "GET /v1/sessions/{session}/messages", Handler: messages}}
 		manager.TurnFinished = srv.HandleACPTurnFinished
 		return srv, func() {
 			manager.Close()
@@ -102,11 +107,30 @@ func TestRejectedPlanDoesNotBlockNextSendAfterRestart(t *testing.T) {
 	if len(replies) != 1 || !strings.Contains(replies[0], "Answer to just answer") {
 		t.Fatalf("agent replies after restart: %q", replies)
 	}
+	db := srv.Store.(*sqlitestore.Store)
+	history, err := threads.NewService(sqlitestore.NewSearchQueries(db), db).Context(t.Context(), threads.ContextRequest{Session: session.ID, Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(history.Messages) < 2 || !strings.Contains(history.Messages[0].DeliveryError, "does not expose plan mode") || history.Messages[1].DeliveryError != "" {
+		t.Fatalf("wrong delivery state in read_thread: %+v", history.Messages)
+	}
 	loadFailure := func() {
 		t.Helper()
 		res := canonicalRequest(srv.Handler(), "GET", path+"/outbox", "")
-		if res.Code != 200 || !strings.Contains(res.Body.String(), "does not expose plan mode") || !strings.Contains(res.Body.String(), `"client_request_id":"plan"`) {
+		var entries []threads.OutboxEntry
+		if res.Code != 200 || json.Unmarshal(res.Body.Bytes(), &entries) != nil || len(entries) != 1 ||
+			entries[0].ClientRequestID != "plan" || !strings.Contains(entries[0].Error, "does not expose plan mode") {
 			t.Fatalf("missing startup failure: %d %s", res.Code, res.Body)
+		}
+		for _, query := range []string{"", "?before_message_seq=2&history_revision=1", "?after_seq=0&history_revision=1"} {
+			res := canonicalRequest(srv.Handler(), "GET", "/v1/sessions/"+session.ID+"/messages"+query, "")
+			var page struct {
+				Outbox []threads.OutboxEntry
+			}
+			if res.Code != 200 || json.Unmarshal(res.Body.Bytes(), &page) != nil || len(page.Outbox) != 1 || page.Outbox[0] != entries[0] {
+				t.Errorf("history %q lost the rejected send: %d %+v", query, res.Code, page.Outbox)
+			}
 		}
 	}
 	loadFailure()

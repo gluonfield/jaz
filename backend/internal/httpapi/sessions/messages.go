@@ -14,6 +14,7 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/sessionview"
 	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/threads"
 	"github.com/gluonfield/jaz/backend/internal/transcript"
 	"github.com/gluonfield/jaz/protocol"
 )
@@ -33,9 +34,14 @@ type MessagesHandler struct {
 	cloud   CloudHistoryProxy
 }
 
+type historyMetadata struct {
+	Session sessionview.Response  `json:"session"`
+	Outbox  []threads.OutboxEntry `json:"outbox,omitempty"`
+}
+
 type messagesResponse struct {
 	*acpStateResponse
-	Session          sessionview.Response           `json:"session"`
+	historyMetadata
 	Messages         []sessionview.Message          `json:"messages"`
 	Events           []sessionview.EventResponse    `json:"events"`
 	LatestEventSeq   int64                          `json:"latest_event_seq"`
@@ -121,8 +127,12 @@ func (h *MessagesHandler) serveHistory(w http.ResponseWriter, r *http.Request, c
 		w.Header().Set("Cache-Control", "private, no-store")
 	}
 	response := messagesResponse{
-		Session: sessionview.Public(view.Session), Messages: sessionview.Messages(page.Messages),
-		Events: sessionview.Events(page.Events), LatestEventSeq: page.LatestEventSeq,
+		historyMetadata: historyMetadata{
+			Session: sessionview.Public(view.Session),
+			Outbox:  threads.Outbox(view.Session.QueuedMessages),
+		},
+		Messages: sessionview.Messages(page.Messages),
+		Events:   sessionview.Events(page.Events), LatestEventSeq: page.LatestEventSeq,
 		ACPMeta: view.Meta, ACPChildren: view.Children, ChildPermissions: view.ChildPermissions,
 	}
 	if view.Snapshot != nil {
@@ -144,8 +154,8 @@ func (h *MessagesHandler) serveHistory(w http.ResponseWriter, r *http.Request, c
 
 func writeHistory(w http.ResponseWriter, r *http.Request, response messagesResponse, page storage.TranscriptPage) {
 	response.Session.Backend = "local"
-	metadata := response.Session
-	metadata.TranscriptCheckpoint = nil
+	metadata := response.historyMetadata
+	metadata.Session.TranscriptCheckpoint = nil
 	body, err := json.Marshal(metadata)
 	if err != nil {
 		httpapi.WriteError(w, http.StatusInternalServerError, err)

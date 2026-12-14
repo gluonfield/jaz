@@ -53,13 +53,14 @@ type Session struct {
 }
 
 type Message struct {
-	Seq       int64     `json:"seq"`
-	Role      string    `json:"role"`
-	Text      string    `json:"text,omitempty"`
-	Tools     []Tool    `json:"tools,omitempty"`
-	CreatedAt time.Time `json:"created_at"`
-	Matched   bool      `json:"matched,omitempty"`
-	Truncated bool      `json:"truncated,omitempty"`
+	Seq           int64     `json:"seq"`
+	Role          string    `json:"role"`
+	Text          string    `json:"text,omitempty"`
+	DeliveryError string    `json:"delivery_error,omitempty"`
+	Tools         []Tool    `json:"tools,omitempty"`
+	CreatedAt     time.Time `json:"created_at"`
+	Matched       bool      `json:"matched,omitempty"`
+	Truncated     bool      `json:"truncated,omitempty"`
 }
 
 type Tool struct {

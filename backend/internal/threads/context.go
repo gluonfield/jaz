@@ -50,6 +50,10 @@ func (s *Service) Context(ctx context.Context, req ContextRequest) (ContextRespo
 		return ContextResponse{}, err
 	}
 	bot := session.SourceType == storage.SourceBot
+	failures := make(map[string]string)
+	for _, entry := range Outbox(session.QueuedMessages) {
+		failures[entry.ClientRequestID] = entry.Error
+	}
 	visible := make([]threadcontext.Record, 0, len(records))
 	for _, r := range records {
 		if r.Role != "user" && r.Role != "assistant" || bot && (r.Role != "user" || !r.FromUser) {
@@ -57,7 +61,10 @@ func (s *Service) Context(ctx context.Context, req ContextRequest) (ContextRespo
 		}
 		m := threadcontext.Record{Message: ContextMessage{Seq: r.Seq, Role: r.Role, CreatedAt: r.CreatedAt, Text: transcriptText(r)}}
 		for _, block := range r.Blocks {
-			if block.Type == storage.BlockTypeTool {
+			switch block.Type {
+			case storage.BlockTypeClientRequest:
+				m.DeliveryError = failures[block.RequestID]
+			case storage.BlockTypeTool:
 				m.Tools = append(m.Tools, threadcontext.Tool{Name: block.Name})
 				m.SearchDetail += "\n" + compressedToolDetail(block)
 			}
