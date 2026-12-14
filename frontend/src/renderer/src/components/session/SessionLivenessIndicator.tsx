@@ -1,6 +1,7 @@
 import { CircleAlert } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useState } from 'react'
+import { WorkingConstellation } from '@/components/ui/WorkingConstellation'
 import { agentLabel } from '@/lib/agentLabel'
 import { formatDuration } from '@/lib/format/time'
 import { deriveSessionRunSignal } from '@/lib/sessionLiveness'
@@ -60,13 +61,13 @@ export function SessionLivenessIndicator({
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: 4, scale: 0.98 }}
           transition={{ type: 'spring', duration: 0.3, bounce: 0 }}
-          className={`flex w-fit max-w-full items-center gap-1.5 text-sm leading-5 ${
-            alert ? 'text-danger' : 'text-ink-3 live-shimmer'
-          }`}
+          className={`flex w-fit max-w-full items-center gap-1.5 text-sm leading-5 ${alert ? 'text-danger' : 'text-ink-3'}`}
         >
           {alert ? (
             <CircleAlert className="size-3.5 shrink-0" aria-hidden />
-          ) : null}
+          ) : (
+            <WorkingConstellation size={14} thinking={activity === 'thinking'} progress={lastActivityAt} />
+          )}
           <span className="min-w-0 truncate">{label}</span>
           {detail ? (
             <span className="shrink-0 tabular-nums">{detail}</span>

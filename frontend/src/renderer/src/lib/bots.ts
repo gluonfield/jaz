@@ -384,6 +384,9 @@ export function subtasksDoing(activeTitles: string[]): BotWork | undefined {
 }
 
 const titleSegments = new Intl.Segmenter()
+// Titles join into one sentence that the working line ends with one ellipsis,
+// so each drops its own trailing punctuation and ellipses.
+const titleEnd = /[\s"'([,:;.…–—-]+$/
 const pathStart = /(?:[a-z][\w+.-]*:)?(?:[\p{L}\p{N}_.~%+-]+[\\/]+|[\\/]+(?=\S))|[\p{L}\p{N}_.-]*\.[a-z][\w-]*\b/iu
 
 function shortWorkTitle(title: string): string {
@@ -396,11 +399,11 @@ function shortWorkTitle(title: string): string {
     .replace(/[`*]|\b_+|_+\b|~~/g, '')
     .replace(/\s+/g, ' ')
     .trimStart()
-    .replace(/[\s"'([,:;–—-]+$/, '')
+    .replace(titleEnd, '')
   const segments = Array.from(titleSegments.segment(clean), ({ segment }) => segment)
   if (segments.length <= 26) return clean
   const prefix = segments.slice(0, 25).join('')
-  return `${prefix.replace(/\s+\S*$/, '') || prefix}…`
+  return (prefix.replace(/\s+\S*$/, '') || prefix).replace(titleEnd, '')
 }
 
 function busyWith(activity?: BotActivityEvent): string | undefined {

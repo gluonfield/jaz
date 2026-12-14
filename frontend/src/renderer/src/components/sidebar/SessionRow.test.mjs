@@ -19,6 +19,7 @@ const stubs = {
   '@/components/ui/HoverCard': { HoverCard: ({ children }) => children },
   '@/components/ui/Modal': {},
   '@/lib/cloudSession': { useIsCloudViewer: () => viewer },
+  '@/lib/effectsMotion': { useReducedEffectsMotion: () => true },
 }
 const bundle = await build({
   entrypoints: [new URL('./SessionRow.tsx', import.meta.url).pathname],

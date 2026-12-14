@@ -11,6 +11,7 @@ import { KeyboardShortcut } from '@/components/ui/KeyboardShortcut'
 import { Modal } from '@/components/ui/Modal'
 import { ContextMenu, MenuRow } from '@/components/ui/Popover'
 import { useToast } from '@/components/ui/toast'
+import { WorkingConstellation } from '@/components/ui/WorkingConstellation'
 import { projectsQuery } from '@/lib/api/projects'
 import {
   deleteSession,
@@ -51,7 +52,7 @@ function isCoarsePointer() {
 // trailing dot column rather than sitting on opposite sides of the row. Unread
 // follows the Feed: a finished turn nobody has opened yet.
 export function stateDot(session: Pick<Session, 'status' | 'unread' | 'error'>): { title: string; className: string } | null {
-  if (session.status === 'running') return { title: 'Running', className: 'animate-pulse bg-running' }
+  if (session.status === 'running') return { title: 'Running', className: 'bg-running' }
   if (session.status === 'error') {
     return { title: session.error ? `Failed: ${session.error}` : 'Failed', className: 'bg-danger' }
   }
@@ -134,7 +135,11 @@ export function SessionRow({
                       )}
                       {state && (
                         <span role="img" title={state.title} aria-label={state.title} className={SLOT_CLASS}>
-                          <span className={`size-1.5 rounded-full ${state.className}`} />
+                          {session.status === 'running' ? (
+                            <WorkingConstellation size={12} progress={session.updated_at} />
+                          ) : (
+                            <span className={`size-1.5 rounded-full ${state.className}`} />
+                          )}
                         </span>
                       )}
                     </span>

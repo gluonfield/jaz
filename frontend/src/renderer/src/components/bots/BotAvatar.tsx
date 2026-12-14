@@ -5,6 +5,17 @@ import { BOT_COLORS, type BotMood } from '@/lib/bots'
 import { useReducedEffectsMotion } from '@/lib/effectsMotion'
 import { eyePath, type FaceGeometry, liveFace, restingEyes } from './faceMotion'
 
+// The drop at rest, then the outlines its liquid act sloshes through.
+const DROP = [
+  'M50 4C50 4 86 42 86 63C86 82.9 69.9 99 50 99C30.1 99 14 82.9 14 63C14 42 50 4 50 4Z',
+  'M36 8C36 8 84 38 87 62C89 82 71 99 50 99C29 99 12 83 13 63C14 44 36 8 36 8Z',
+  'M50 14C50 14 92 48 92 66C92 84.5 73 99 50 99C27 99 8 84.5 8 66C8 48 50 14 50 14Z',
+  'M64 8C64 8 86 44 87 63C88 83 71 99 50 99C29 99 11 82 13 62C16 38 64 8 64 8Z',
+  'M50 0C50 0 82 40 82 62C82 82.5 67.5 99 50 99C32.5 99 18 82.5 18 62C18 40 50 0 50 0Z',
+]
+
+const STAR = 'M0 -13C1.6 -3.2 3.2 -1.6 13 0C3.2 1.6 1.6 3.2 0 13C-1.6 3.2 -3.2 1.6 -13 0C-3.2 -1.6 -1.6 -3.2 0 -13Z'
+
 // Drawn on a 100×100 grid; `eyeLine` is the vertical center of the eye pair
 // and `bottom` where the body meets the ground, which squashes about it.
 // The eyes are tilted capsules set right of center, so the face glances aside.
@@ -40,7 +51,7 @@ const SHAPES: Record<BotShape, FaceGeometry & { body: (fill: string) => ReactNod
       </>
     ),
   },
-  drop: { eyeLine: 60, bottom: 99, body: () => <path d="M50 4s36 38 36 59a36 36 0 0 1-72 0C14 42 50 4 50 4z" /> },
+  drop: { eyeLine: 60, bottom: 99, morph: DROP, body: () => <path data-face="shape" data-rest={DROP[0]} d={DROP[0]} /> },
 }
 
 // A bot's shape alone, in its colour, for use as a backdrop.
@@ -53,7 +64,8 @@ export function BotSilhouette({ avatar, size }: { avatar: Avatar; size: number }
   )
 }
 
-// A live face blinks, follows the cursor and animates mood changes when motion is enabled.
+// A live face blinks, follows the cursor and animates mood changes when motion
+// is enabled; busy, it plays a show with a halo, a glint, sparks and impact lines.
 export function BotAvatar({
   avatar,
   size,
@@ -75,7 +87,7 @@ export function BotAvatar({
   const face = useRef<ReturnType<typeof liveFace> | null>(null)
   const reduced = useReducedEffectsMotion()
   const moving = live && !reduced
-  const mask = `face-${useId().replace(/[^\w-]/g, '')}`
+  const id = `face-${useId().replace(/[^\w-]/g, '')}`
   useEffect(() => {
     if (!moving || !svg.current) {
       return
@@ -108,17 +120,34 @@ export function BotAvatar({
       height={size}
       className={`shrink-0 overflow-visible drop-shadow-[0_0_0.5px_rgb(0_0_0/0.35)] ${className}`}
     >
-      {live ? <circle data-face="ring" cx="50" cy="50" r="50" fill="none" stroke="currentColor" strokeWidth="2" opacity="0" className="text-ink-3" /> : null}
+      {live ? (
+        <>
+          <circle data-mark="ring" r="50" fill="none" stroke="currentColor" strokeWidth="2" opacity="0" className="text-ink-3" />
+          <linearGradient id={`${id}-halo`}>
+            {[1, 2, 3, 4, 5].map((n) => <stop key={n} offset={(n - 1) / 4} style={{ stopColor: `var(--color-rainbow-${n})` }} />)}
+          </linearGradient>
+          <circle data-mark="halo" r="50" fill="none" stroke={`url(#${id}-halo)`} strokeWidth="1.5" vectorEffect="non-scaling-stroke" opacity="0" />
+        </>
+      ) : null}
       <g data-face="body">
         <g fill={fill}>{shape.body(fill)}</g>
-        {size >= 24 ? (
+        {size >= 24 || live ? (
           <>
-            <mask id={mask}>
+            <mask id={id}>
               <g fill="#fff">{shape.body('#fff')}</g>
             </mask>
-            <g mask={`url(#${mask})`}>
-              <ellipse data-face="shade" cx="72" cy="80" rx="48" ry="42" fill="#000" opacity="0.16" />
-              <ellipse data-face="highlight" cx="33" cy="27" rx="19" ry="12" fill="#fff" opacity="0.42" />
+            <g mask={`url(#${id})`}>
+              {size >= 24 ? (
+                <>
+                  <ellipse data-face="shade" cx="72" cy="80" rx="48" ry="42" fill="#000" opacity="0.16" />
+                  <ellipse data-face="highlight" cx="33" cy="27" rx="19" ry="12" fill="#fff" opacity="0.42" />
+                </>
+              ) : null}
+              {live ? (
+                <g transform="rotate(24 50 50)">
+                  <rect data-mark="glint" x="-80" y="-40" width="30" height="180" fill="#fff" opacity="0" />
+                </g>
+              ) : null}
             </g>
           </>
         ) : null}
@@ -130,10 +159,21 @@ export function BotAvatar({
         </g>
       </g>
       {live ? (
-        <g fill="currentColor" className="text-ink-3">
-          <circle data-face="dot" r="4.5" opacity="0" />
-          <circle data-face="dot" r="3" opacity="0" />
-        </g>
+        <>
+          {['fill-rainbow-4', 'fill-rainbow-5', 'fill-rainbow-1'].map((color, index) => (
+            <path key={color} data-mark={`spark${index}`} d={STAR} className={color} opacity="0" />
+          ))}
+          <path
+            data-mark="impact"
+            d="M-44 6L-58 -4M44 6L58 -4M-48 -14L-62 -18M48 -14L62 -18"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="7"
+            strokeLinecap="round"
+            opacity="0"
+            className="text-ink-3"
+          />
+        </>
       ) : null}
     </svg>
   )

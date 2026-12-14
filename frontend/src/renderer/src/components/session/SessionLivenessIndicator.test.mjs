@@ -1,7 +1,9 @@
-import { expect, test } from 'bun:test'
+import { expect, mock, test } from 'bun:test'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { SessionLivenessIndicator } from './SessionLivenessIndicator'
+
+mock.module('@/lib/effectsMotion', () => ({ useReducedEffectsMotion: () => true }))
+const { SessionLivenessIndicator } = await import('./SessionLivenessIndicator')
 
 function renderIndicator(overrides = {}) {
   return renderToStaticMarkup(
@@ -25,10 +27,13 @@ test('a working session reads "Working" with no elapsed time after it', () => {
   }
 })
 
-test('live sessions shimmer instead of spinning', () => {
-  const html = renderIndicator()
-  expect(html).toContain('live-shimmer')
-  expect(html).not.toContain('animate-spin')
+test('a live session shows the constellation until an alert replaces it', () => {
+  const live = renderIndicator()
+  expect(live.match(/<circle/g)).toHaveLength(3)
+  expect(live).not.toContain('lucide-circle-alert')
+  const stale = renderIndicator({ updatedAt: new Date(Date.now() - 10 * 60_000).toISOString() })
+  expect(stale).toContain('lucide-circle-alert')
+  expect(stale.match(/<circle/g)).toHaveLength(1)
 })
 
 test('stale sessions keep the agent name and alert treatment', () => {
@@ -36,7 +41,6 @@ test('stale sessions keep the agent name and alert treatment', () => {
   const html = renderIndicator({ updatedAt: stale })
   expect(html).toContain('Codex is still marked running')
   expect(html).toContain('no updates for 10m')
-  expect(html).not.toContain('live-shimmer')
 })
 
 test('reported thinking changes the live label while compaction and stale state take precedence', () => {

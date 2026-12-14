@@ -146,7 +146,9 @@ describe('bot chat log', () => {
       '`Polish` the unusually long title of a new working thread',
     ]
     expect(subtasksDoing(titles)).toEqual({ doing: 'working on Review designs, Audit export tests', more: 1 })
-    expect(subtasksDoing(titles.slice(2)).doing).toBe('working on Polish the unusually…')
+    expect(subtasksDoing(titles.slice(2)).doing).toBe('working on Polish the unusually')
+    expect(subtasksDoing(['Single-user threads...', 'Fix CAS Cloud error from the staging worker crash']).doing)
+      .toBe('working on Single-user threads, Fix CAS Cloud error from')
     expect(subtasksDoing([...titles, 'Check layout', 'Capture screenshots']).more).toBe(3)
     expect(subtasksDoing(['C:\\Users\\demo\\mockup.svg', 'Check exports src/assets/'])).toEqual({ doing: 'working on Check exports', more: 1 })
     expect(subtasksDoing(['~/work/src/index.ts'])).toEqual({ doing: 'working on a thread' })

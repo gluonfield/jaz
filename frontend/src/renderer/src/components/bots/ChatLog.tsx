@@ -153,11 +153,9 @@ export function ChatLog({
           <BotAvatar avatar={bot.avatar} size={22} mood="working" live />
           <div className="flex min-w-0 items-end gap-1 pt-px">
             <p className="line-clamp-2 min-w-0 wrap-anywhere">
-              <span className="live-shimmer">
-                {bot.name} is {doing}{more || doing.endsWith('…') ? '' : '…'}
-              </span>
+              {bot.name} is {doing}{more ? '' : '…'}
             </p>
-            {more ? <span className="live-shimmer shrink-0 whitespace-nowrap tabular-nums">{' '}and {more} more</span> : null}
+            {more ? <span className="shrink-0 whitespace-nowrap tabular-nums">{' '}and {more} more</span> : null}
           </div>
         </div>
       ))}

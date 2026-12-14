@@ -9,26 +9,33 @@ import { pluginsQuery } from '@/lib/api/plugins'
 import type { AgentSessionState, Bot } from '@/lib/api/types'
 import { useIsCloudViewer } from '@/lib/cloudSession'
 import { useAgentModelCatalog } from '@/lib/hooks/useAgentModelCatalog'
-import { pickerEffortOptions } from '@/lib/modelPicker'
+import { type ModelSelection, pickerEffortOptions } from '@/lib/modelPicker'
 import { useUpdateBot } from './useUpdateBot'
 
 // The bot's agent, model, and plugin allowlist. A running agent's own options
 // are the truth for the bot; before it starts, the bot's stored pick is, and
-// then the agent's default.
+// then the agent's default. A model or effort pick shows at once and keeps the
+// picker open while it saves, until the bot reports a new value after its
+// saves or one of them fails.
 export function BotAgentSettings({ bot, agentSession, working }: { bot: Bot; agentSession?: AgentSessionState; working: boolean }) {
   const isViewer = useIsCloudViewer()
   const installedPlugins = (useQuery(pluginsQuery).data ?? []).filter((plugin) => plugin.installed && plugin.enabled)
   const update = useUpdateBot(bot.id)
   const [pluginsOpen, setPluginsOpen] = useState(false)
-  const disabled = working || update.isPending || isViewer
+  const [saving, setSaving] = useState(0)
+  const [picked, setPicked] = useState<{ selection: ModelSelection; over: string } | null>(null)
+  const locked = working || isViewer
+  const disabled = locked || update.isPending
   const agent = bot.agent ?? ''
   const liveModel = agentSession?.config_options?.find((option) => option.category === 'model')?.current_value
   const liveEffort = agentSession?.config_options?.find((option) => option.category === 'thought_level')?.current_value
-  const catalog = useAgentModelCatalog({
-    agent,
-    model: liveModel || bot.model,
-    effort: liveEffort || bot.reasoning_effort,
-  })
+  const reported = { model: liveModel || bot.model, effort: liveEffort || bot.reasoning_effort }
+  const seen = `${reported.model}/${reported.effort}`
+  if (picked && !saving && picked.over !== seen) {
+    setPicked(null)
+  }
+  const shown = picked?.selection ?? reported
+  const catalog = useAgentModelCatalog({ agent, model: shown.model, effort: shown.effort })
   const selectValue = catalog.agent
   const selectOptions = catalog.agentOptions
   const inheritsAll = bot.plugins === undefined
@@ -38,6 +45,18 @@ export function BotAgentSettings({ bot, agentSession, working }: { bot: Bot; age
     : selectedPlugins.size === 0
       ? 'None'
       : `${selectedPlugins.size} selected`
+
+  const pickModel = (selection: ModelSelection) => {
+    setSaving((count) => count + 1)
+    setPicked({ selection, over: seen })
+    update.mutateAsync({ model: selection.model, reasoning_effort: selection.effort }).then(
+      () => setSaving((count) => count - 1),
+      () => {
+        setSaving((count) => count - 1)
+        setPicked(null)
+      },
+    )
+  }
 
   const togglePlugin = (pluginID: string, checked: boolean) => {
     const next = new Set(inheritsAll ? installedPlugins.map((plugin) => plugin.id) : selectedPlugins)
@@ -73,10 +92,10 @@ export function BotAgentSettings({ bot, agentSession, working }: { bot: Bot; age
             suggestions={catalog.modelSuggestions}
             effortOptions={pickerEffortOptions(catalog.effortOptions)}
             loading={catalog.loading}
-            disabled={disabled}
+            disabled={locked}
             placement="below"
             align="end"
-            onChange={(next) => update.mutate({ model: next.model, reasoning_effort: next.effort })}
+            onChange={pickModel}
           />
         </div>
       </Row>
