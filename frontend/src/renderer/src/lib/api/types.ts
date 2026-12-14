@@ -418,6 +418,7 @@ export interface MessageDelivery {
 
 export interface ChatMessage {
   delivery?: MessageDelivery
+  outbox?: { id: string; savedAt?: string }
   client_message_id?: string
   from_user?: boolean
   actor_user_id?: string

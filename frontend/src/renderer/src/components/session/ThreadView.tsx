@@ -266,7 +266,7 @@ export function ThreadView({
   })
   const deliveryActions = useMemo(() => ({ retry, discard }), [retry, discard])
   const [bottomDockHeight, setBottomDockHeight] = useState(0)
-  const transcriptBottomPadding = Math.max(bottomDockHeight + TRANSCRIPT_DOCK_GAP_PX, 160)
+  const transcriptBottomPadding = chat ? bottomDockHeight : Math.max(bottomDockHeight + TRANSCRIPT_DOCK_GAP_PX, 160)
   const {
     scrollRef,
     attachScroll,
@@ -614,7 +614,7 @@ export function ThreadView({
             >
               <div
                 ref={threadFind.rootRef}
-                className={canvas ? 'px-4 pt-6' : `${THREAD_COLUMN_CLASS} pt-[calc(var(--titlebar-height,0px)+1.5rem)]`}
+                className={canvas ? 'px-4 pt-6' : `${THREAD_COLUMN_CLASS} pt-[calc(var(--titlebar-height,0px)+1.5rem)] ${chat ? 'flex min-h-full flex-col justify-end' : ''}`}
                 style={{ paddingBottom: transcriptBottomPadding }}
               >
                 {chat ? (

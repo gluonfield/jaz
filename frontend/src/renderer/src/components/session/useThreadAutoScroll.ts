@@ -73,6 +73,7 @@ export function useThreadAutoScroll({ resetKey }: { resetKey: string }) {
     const observer = new ResizeObserver(() => {
       setShowScrollToBottom(scrollState.resize(node))
     })
+    observer.observe(node)
     observer.observe(content, { box: 'border-box' })
     observerRef.current = observer
   }, [scrollState])

@@ -18,6 +18,7 @@ import { TitlebarActionsOutlet, TitlebarProvider, TitlebarSlotOutlet } from '@/l
 import { SidePanelSlot } from '@/lib/sidePanelSlot'
 import { VoiceProvider } from '@/lib/voice/VoiceProvider'
 import { Route as BotRoute } from '@/routes/bots.$botId'
+import { captureBubble, exerciseBotArrivals } from './bot-arrivals'
 import { exerciseHistoryHydration } from './history-hydration'
 
 export async function exerciseBotChat() {
@@ -76,7 +77,8 @@ export async function exerciseBotChat() {
   const page = () => client.getQueryData<SessionMessages>(keys.sessionMessages(id))
   const bubbles = () => [...element.querySelectorAll<HTMLElement>('[class~="group/message"]')]
   const mine = (bubble: Element) => Boolean(bubble.querySelector(':scope > .flex-row-reverse'))
-  const painted = async (text: string, name: string) => {
+  const painted = async (text: string, name: string, since = 0) => {
+    await new Promise(requestAnimationFrame)
     const node = paragraph(text)
     const bounds = node?.getBoundingClientRect()
     const view = viewport().getBoundingClientRect()
@@ -87,10 +89,7 @@ export async function exerciseBotChat() {
     if (mine(bubble) || getComputedStyle(node).visibility !== 'visible') {
       throw new Error('Bot chat: response lost its author or visibility')
     }
-    const paint = await window.smoke.paint(name, { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height })
-    if (paint.contrast < 60 || paint.inkPixels < 20) {
-      throw new Error(`Bot chat: ${name} has DOM text but no painted text: ${JSON.stringify(paint)}`)
-    }
+    const paint = await captureBubble(name, node, since)
     return { text, bounds: bounds.toJSON(), paint, scrollTop: viewport().scrollTop }
   }
   const emit = async (text: string) => {
@@ -106,33 +105,16 @@ export async function exerciseBotChat() {
   try {
     const openedAt = Date.now()
     mount()
-    await until('initial HTTP page did not render', () => Boolean(page()) && bubbles().length > 0)
-    await sleep(450)
-    if (!paragraph('Bot response 19')) {
-      await window.smoke.paint('bot-chat-before-scroll')
-      const initial = { humans: bubbles().filter(mine).length, botEvents: page()!.events.filter((event) => event.room_message).length }
-      await fetch(backend + '/exercise-bot-chat-release', { method: 'POST' })
-      for (let attempt = 0; attempt < 12 && !paragraph('Bot response 19'); attempt++) {
-        viewport().scrollTop = viewport().scrollHeight
-        await sleep(30)
-        viewport().scrollTop = 0
-        await sleep(160)
-      }
-      await until('scrolling did not fetch the historical replies', () => Boolean(paragraph('Bot response 19')))
-      viewport().scrollTop = viewport().scrollHeight
-      await sleep(100)
-      await window.smoke.paint('bot-chat-after-scroll')
-      throw new Error(`Bot chat: historical replies missing before scrolling: ${JSON.stringify(initial)}; scrolling fetched them`)
-    }
+    await until('historical replies missing before scrolling', () => Boolean(paragraph('Bot response 19')))
     if (strictSetups !== 2 || strictCleanups !== 1) throw new Error('Bot chat fixture is not running development StrictMode')
-    const initial = await painted('Bot response 19', 'bot-chat-initial')
+    const initial = await painted('Bot response 19', 'bot-chat-initial', openedAt)
+    if (viewport().getBoundingClientRect().bottom - initial.bounds.bottom > 130) throw new Error('The latest reply floated above the composer')
     const initialReads = await fetch(backend + '/exercise-bot-chat-reads').then((response) => response.json()) as number[]
-    if (initial.paint.paintedAt < openedAt) throw new Error('Initial response used a stale painted frame')
     if (element.textContent?.includes('Private worker coordination')) throw new Error('Bot chat: internal authorship leaked')
     const history = bubbles()
     const liveSeq = await emit('Live response without scrolling')
-    const live = await painted('Live response without scrolling', 'bot-chat-live')
-    if (live.paint.frames <= initial.paint.frames || live.paint.paintedAt < liveSeq.since) throw new Error('Live response used a stale painted frame')
+    const live = await painted('Live response without scrolling', 'bot-chat-live', liveSeq.since)
+    if (live.paint.frames <= initial.paint.frames) throw new Error('Live response used a stale painted frame')
     if (history.some((node) => !node.isConnected)) throw new Error('Bot chat: live delivery replaced history nodes')
     viewport().scrollTop -= 240
     await sleep(80)
@@ -171,8 +153,8 @@ export async function exerciseBotChat() {
     mount()
     await until('warm StrictMode remount lost the reply', () => Boolean(paragraph('New response while reading history')))
     await sleep(450)
-    const warm = await painted('New response while reading history', 'bot-chat-warm')
-    if (warm.paint.frames <= live.paint.frames || warm.paint.paintedAt < reopenedAt) throw new Error('Warm remount used a stale painted frame')
+    const warm = await painted('New response while reading history', 'bot-chat-warm', reopenedAt)
+    if (warm.paint.frames <= live.paint.frames) throw new Error('Warm remount used a stale painted frame')
     console.warn(JSON.stringify({ botChatPaint: { strictSetups, strictCleanups, initialReads, initial, live: { ...live, deliveredSeq: liveSeq.seq }, warm, readerScrollDelta, readerAnchorDelta, earlierAnchorDelta, earlierAnchorBefore: bottom, earlierAnchorAfter, historyMessages: page()!.messages.length, historyReplies: page()!.events.filter((event) => event.room_message).length, liveReplies: client.getQueryData<SessionEvent[]>(keys.sessionEvents(id))?.filter((event) => event.room_message).length } }))
     const target = page()!.events.find((event) => event.room_message?.text === 'Bot response 05')!.seq!
     flushSync(() => root.render(null))
@@ -239,6 +221,7 @@ export async function exerciseBotChat() {
     // details button, as on iOS, in a Local and a Cloud workspace and in a group.
     flushSync(() => root.render(null))
     const group: Bot = { ...bot, id: 'paint-room', kind: 'group', name: 'Paint Room', members: [id] }
+    content.style.display = 'flex'
     client.setQueryData(botsQuery.queryKey, [bot, group])
     client.setQueryData(botActivityQuery(id).queryKey, { owed: [], items: [], started: {} })
     const shell = createRootRoute({
@@ -293,6 +276,8 @@ export async function exerciseBotChat() {
       const pills = [await toggle('local-bot', bot.name, botDetails)]
       await app.navigate({ to: '/bots/$botId', params: { botId: group.id } })
       pills.push(await toggle('local-group', group.name, () => document.querySelector(`[aria-label="Remove ${bot.name}"]`)))
+      flushSync(() => root.render(null))
+      await exerciseBotArrivals(client, group, () => mount(app), until)
       flushSync(() => root.render(null))
       setApiServerMode('cloud')
       await app.navigate({ to: '/bots/$botId', params: { botId: id } })

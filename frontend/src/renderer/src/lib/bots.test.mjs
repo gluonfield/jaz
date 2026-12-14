@@ -158,10 +158,10 @@ describe('bot chat log', () => {
 // A message the person sends shows at once, is saved with a number of its
 // own and is then reloaded with the server's time; it stays one message
 // throughout, so the chat neither remounts it nor plays its arrival again.
-test('a sent message keeps its place in the chat from send to save', () => {
+test('a sent message keeps its place from send to save even if the device clock is behind', () => {
   const self = { id: 'gimli', name: 'Gimli' }
   const earlier = { seq: 7, role: 'user', from_user: true, content: 'check the inbox', blocks: [], created_at: '2026-10-18T19:00:00Z' }
-  const typed = { id: 'a', baselineMessageSeq: 7, message: { role: 'user', content: 'and the calendar', blocks: [], created_at: '2026-10-18T19:01:00.100Z' } }
+  const typed = { id: 'a', baselineMessageSeq: 7, message: { role: 'user', content: 'and the calendar', blocks: [], created_at: '2026-10-18T18:01:00.100Z' } }
   const saved = { seq: 8, role: 'user', from_user: true, content: 'and the calendar', blocks: [], created_at: '2026-10-18T19:01:00.450Z' }
   const keys = (messages, state) => botChat(state ? outboxTranscript(messages, [{ ...typed, state }]).messages : messages, [], self, []).entries.map((entry) => entry.key)
   const sending = keys([earlier], 'sending')

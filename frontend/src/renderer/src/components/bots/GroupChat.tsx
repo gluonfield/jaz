@@ -13,6 +13,7 @@ import { EmptyState } from '@/components/ui/EmptyState'
 import { FileDropScope } from '@/components/ui/FileDrop'
 import { useToast } from '@/components/ui/toast'
 import { sendGroupMessage } from '@/lib/api/bots'
+import { newThreadRequestID } from '@/lib/api/canonicalThreads'
 import { isCloudApiSession } from '@/lib/api/client'
 import { markThreadSeen } from '@/lib/api/feed'
 import { sessionEventsQuery, uploadSessionFile } from '@/lib/api/sessions'
@@ -20,6 +21,7 @@ import type { Bot } from '@/lib/api/types'
 import { botAvatars, botChat } from '@/lib/bots'
 import { useIsCloudViewer } from '@/lib/cloudSession'
 import { modalDialogOpen } from '@/lib/dom/modal'
+import { groupLog, type GroupPost, type GroupPosts } from '@/lib/groupPosts'
 import { useSessionEvents } from '@/lib/hooks/useSessionEvents'
 import { useIsMobile } from '@/lib/hooks/useIsMobile'
 import { useSessionHistory } from '@/lib/hooks/useSessionHistory'
@@ -57,10 +59,17 @@ export function GroupChat({ group, bots }: { group: Bot; bots: Bot[] }) {
   const { scrollRef, attachScroll, onScroll, pinToBottom } = useThreadAutoScroll({ resetKey: group.id })
   const [detailsOpen, setDetailsOpen] = useState(false)
   const [sending, setSending] = useState(false)
-  const entries = useMemo(
-    () => botChat([], coalesceSessionEvents([...(history.data?.events ?? []), ...live.data]), group, []).entries,
-    [history.data?.events, live.data, group],
+  const [posts, setPosts] = useState<GroupPosts>(() => ({ pending: [], saved: new Map() }))
+  const events = useMemo(
+    () => coalesceSessionEvents([...(history.data?.events ?? []), ...live.data]),
+    [history.data?.events, live.data],
   )
+  const log = useMemo(() => {
+    const { entries } = botChat([], events, group, [])
+    return groupLog(entries, posts)
+  }, [events, group, posts])
+  if (log.posts !== posts) setPosts(log.posts)
+  const entries = log.entries
   const members = useMemo(() => bots.filter((bot) => group.members?.includes(bot.id)), [bots, group.members])
   const working = members.filter((bot) => group.working?.includes(bot.id))
   const reducedMotion = useReducedMotion()
@@ -94,17 +103,31 @@ export function GroupChat({ group, bots }: { group: Bot; bots: Bot[] }) {
   })
   const send = async (text: string, options: SendMessageOptions = {}) => {
     if (isViewer) return
+    pinToBottom()
     setSending(true)
+    const key = newThreadRequestID()
+    const after = Math.max(history.paging.through ?? 0, events.at(-1)?.seq ?? 0)
+    const at = new Date().toISOString()
     try {
       const uploaded = await Promise.all((options.files ?? []).map(uploadAttachment))
-      await sendGroupMessage(group.id, text, preparedSendMessage(options, uploaded))
+      const prepared = preparedSendMessage(options, uploaded)
+      const post: GroupPost = {
+        after,
+        entry: {
+          kind: 'user', key, at, text, contexts: options.contexts, attachments: prepared.attachments,
+          attachmentSessionId: group.id, delivery: { id: key, state: 'sending' },
+        },
+      }
+      setPosts((current) => ({ ...current, pending: [...current.pending, post] }))
+      await sendGroupMessage(group.id, text, prepared)
+      void history.refetch()
     } catch (error) {
+      setPosts((current) => ({ ...current, pending: current.pending.filter((post) => post.entry.key !== key) }))
       toast(`Couldn't send: ${(error as Error).message}`, 'danger')
       throw error
     } finally {
       setSending(false)
     }
-    pinToBottom()
   }
 
   const details = (
@@ -125,13 +148,12 @@ export function GroupChat({ group, bots }: { group: Bot; bots: Bot[] }) {
     <FileDropScope className="relative flex h-full">
       <div className="flex min-w-0 flex-1 flex-col">
         <div ref={attachScroll} onScroll={onScroll} className="scrollbar-quiet min-h-0 flex-1 overflow-y-auto">
-          <div className={`${THREAD_COLUMN_CLASS} py-6`}>
+          <div className={`${THREAD_COLUMN_CLASS} flex min-h-full flex-col justify-end py-6`}>
             {history.isError && !history.data ? (
               <EmptyState title="Couldn't load this chat" />
-            ) : history.data && !entries.length ? (
-              <EmptyState title="Say something to the group" />
-            ) : (
+            ) : history.data ? (
               <MCPAppThreadContext value={{ id: group.id, send: (text) => void send(text) }}>
+                {!entries.length ? <EmptyState title="Say something to the group" /> : null}
                 <ChatLog
                   entries={entries}
                   bots={bots}
@@ -142,7 +164,7 @@ export function GroupChat({ group, bots }: { group: Bot; bots: Bot[] }) {
                   paging={history.paging}
                 />
               </MCPAppThreadContext>
-            )}
+            ) : null}
           </div>
         </div>
         {isViewer || sending ? null : <SelectionContextToolbar scrollRef={scrollRef} onAdd={contexts.addSelection} />}
@@ -156,7 +178,8 @@ export function GroupChat({ group, bots }: { group: Bot; bots: Bot[] }) {
               streaming={false}
               placeholder={`Message ${group.name}`}
               chat
-              disabled={sending}
+              clearTiming="immediate"
+              disabled={sending || !history.data}
               draftStorageKey={draftKey}
               draftStorage="local"
               attachmentSessionId={group.id}

@@ -1,4 +1,4 @@
-import { memo, useMemo, useState, type ReactNode, type RefObject } from 'react'
+import { memo, useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react'
 import { MCPAppResult } from '@/components/apps/MCPAppResult'
 import { DeliveryStatus, SendingStatus } from '@/components/session/DeliveryStatus'
 import { PresentedContent } from '@/components/session/PresentedContent'
@@ -72,9 +72,27 @@ export function ChatLog({
     paging,
     showAll: revealAll,
   })
-  // Messages newer than the open chat arrive; the rest are simply there.
-  const [openedAt] = useState(Date.now)
   const reduced = useReducedEffectsMotion()
+  const previous = useRef<{ keys: Set<string>; through: number }>(null)
+  useLayoutEffect(() => {
+    const last = previous.current
+    const keys = new Set<string>()
+    let through = Math.max(last?.through ?? 0, paging.through ?? 0)
+    for (const [index, entry] of entries.entries()) {
+      through = Math.max(through, entry.eventSeq ?? 0)
+      const key = entry.kind === 'user' ? entry.sendId ?? entry.delivery?.id : entry.key
+      if (!key) continue
+      keys.add(key)
+      if (!last || reduced || index < start || last.keys.has(key)) continue
+      if (entry.eventSeq !== undefined && entry.eventSeq <= last.through) continue
+      if (entry.key === 'hello' && last.through) continue
+      historyRef.current?.children[index - start]?.animate(
+        [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }],
+        { duration: 350, easing: 'cubic-bezier(0.2,0,0,1)' },
+      )
+    }
+    previous.current = { keys, through }
+  }, [entries, historyRef, paging.through, reduced, start])
   return (
     <div ref={historyRef} className="@container relative flex flex-col" aria-busy={paging.loading}>
       {entries.slice(start).map((entry, offset) => {
@@ -88,7 +106,7 @@ export function ChatLog({
         const opensRun = stamped || !sameSpeaker(previous)
         const closesRun = nextStamped || !sameSpeaker(next)
         return (
-          <div key={entry.key} id={entry.seq ? `message-${entry.seq}` : undefined} data-message-seq={entry.seq} className={`${opensRun ? 'mt-4 first:mt-0' : 'mt-1'} ${!reduced && Date.parse(entry.at) > openedAt ? ARRIVE : ''}`}>
+          <div key={entry.key} id={entry.seq ? `message-${entry.seq}` : undefined} data-message-seq={entry.seq} className={opensRun ? 'mt-4 first:mt-0' : 'mt-1'}>
             {stamped ? <p className="pb-3 text-center text-[12px] text-ink-3">{messageTime(entry.at)}</p> : null}
             {entry.kind === 'user' ? (
               <UserEntry entry={entry} mentions={mentions} />

@@ -242,8 +242,8 @@ export function botAvatars(bot: Bot, bots: Bot[]): BotAvatar[] {
 
 // `anchor` is the key a reply names a message by; `reply` the earlier message a
 // sent one answers; `reactions` the emoji it was given.
-export type ChatEntry = { seq?: number; anchor?: string; reactions?: Reaction[] } & (
-  | { kind: 'user'; key: string; at: string; text: string; contexts?: ComposerContext[]; attachments?: Attachment[]; attachmentSessionId?: string; delivery?: MessageDelivery; reply?: ReplyTarget }
+export type ChatEntry = { eventSeq?: number; seq?: number; anchor?: string; reactions?: Reaction[] } & (
+  | { kind: 'user'; key: string; at: string; text: string; contexts?: ComposerContext[]; attachments?: Attachment[]; attachmentSessionId?: string; sendId?: string; delivery?: MessageDelivery; reply?: ReplyTarget }
   | { kind: 'bot'; key: string; at: string; botId?: string; name: string; text: string }
   | { kind: 'activity'; key: string; at: string; event: SessionEvent }
   | { kind: 'app'; key: string; at: string; app: MCPAppEvent }
@@ -282,10 +282,16 @@ export function botChat(
   ))
   const items = [
     ...messages.flatMap((message) =>
-      message.role === 'user' && message.from_user ? [{ at: message.created_at, message, event: undefined }] : [],
+      message.role === 'user' && message.from_user ? [{ at: message.outbox?.savedAt ?? message.created_at, message, event: undefined }] : [],
     ),
     ...events.map((event) => ({ at: event.voice?.at ?? event.at, message: undefined, event })),
-  ].sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
+  ]
+  // Rooms already have a single event order. Only interleave independent timelines.
+  if (messages.length || events.some((event) => event.voice)) {
+    const order = ({ message, at }: typeof items[number]) =>
+      message?.outbox && !message.outbox.savedAt ? Infinity : Date.parse(at)
+    items.sort((a, b) => order(a) - order(b))
+  }
   const entries: ChatEntry[] = []
   const questions = new Map<string, Extract<ChatEntry, { kind: 'question' }>>()
   const answers = new Map<string, ACPPermission>()
@@ -306,6 +312,7 @@ export function botChat(
         contexts: messageContexts(message),
         attachments: message.blocks?.filter((block) => block.type === 'attachment'),
         attachmentSessionId: self.id,
+        sendId: message.outbox?.id,
         delivery: message.delivery,
         anchor: messageAnchor(message),
         reply: messageReply(message),
@@ -313,14 +320,15 @@ export function botChat(
       })
       continue
     }
-    const key = `${event.session_id}:${event.seq ?? at}`
+    const key = event.projection_key ?? `${event.session_id}:${event.source_seq ?? event.seq ?? at}`
+    const source = { key, at, eventSeq: event.seq }
     const room = event.room_message
     const activity = event.bot_activity
     if (opensBotTurn(event)) {
       turn = activity ? { at, user: false, activity } : { at, user: true }
     }
     if (room) {
-      const said = { key, at, seq: event.source_seq ?? event.seq, anchor: eventAnchor(event), reactions: event.reactions, text: room.text }
+      const said = { ...source, seq: event.source_seq ?? event.seq, anchor: eventAnchor(event), reactions: event.reactions, text: room.text }
       if (room.speaker === 'user') {
         const contexts = contextChips(room.contexts, key)
         entries.push({ ...said, kind: 'user', contexts, attachments: room.attachments, attachmentSessionId: self.id })
@@ -328,29 +336,29 @@ export function botChat(
       else entries.push({ ...said, kind: 'bot', botId: room.bot_id, name: room.name })
     } else if (event.voice) {
       const voice = event.voice
-      const said = { key: voice.call_id + ':' + voice.id, at, text: voice.text }
+      const said = { ...source, key: voice.call_id + ':' + voice.id, text: voice.text }
       if (voice.role === 'user') entries.push({ ...said, kind: 'user' })
       else entries.push({ ...said, kind: 'bot', botId: self.id, name: self.name })
     } else if (activity) {
-      if (activity.kind === 'unreachable') entries.push({ kind: 'activity', key, at, event })
+      if (activity.kind === 'unreachable') entries.push({ kind: 'activity', ...source, event })
     } else if (event.type === 'mcp_app' && event.mcp_app && (event.mcp_app.presented || turn?.user || turn?.activity?.kind === 'routine') && isPresentedApp(event.mcp_app, entrypoints)) {
-      entries.push({ kind: 'app', key, at, app: event.mcp_app })
+      entries.push({ kind: 'app', ...source, app: event.mcp_app })
     } else if (event.type === 'artifact' && event.artifact?.presented) {
-      entries.push({ kind: 'artifact', key, at, event })
+      entries.push({ kind: 'artifact', ...source, event })
     } else if (event.type === 'permission_request' && event.permission && hasPermissionSurface(event.permission)) {
       // A question asked again replaces its card; the latest one is answered.
       const asked = questions.get(event.permission.id)
       if (asked) {
         asked.event = event
       } else {
-        const entry = { kind: 'question' as const, key: `question:${event.permission.id}`, at, event }
+        const entry = { kind: 'question' as const, ...source, key: `question:${event.permission.id}`, event }
         questions.set(event.permission.id, entry)
         entries.push(entry)
       }
     } else if (event.type === 'permission_response' && event.permission) {
       answers.set(event.permission.id, event.permission)
     } else if (event.loop_created || event.type === 'agent_switch') {
-      entries.push({ kind: 'activity', key, at, event })
+      entries.push({ kind: 'activity', ...source, event })
     }
   }
   for (const [id, entry] of questions) entry.answer = answers.get(id)

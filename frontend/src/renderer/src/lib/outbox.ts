@@ -65,10 +65,14 @@ export function outboxTranscript(
       // The send time stays the turn's start while its turn streams: the saved
       // row is stamped later than the turn's first events.
       if (entry.state === 'delivered' || entry.state === 'failed') settled.push(entry.id)
-      else out[index] = { ...messages[index], created_at: entry.message.created_at }
+      else out[index] = {
+        ...messages[index], created_at: entry.message.created_at,
+        outbox: { id: entry.id, savedAt: messages[index].created_at },
+      }
       continue
     }
     const message = pendingChatMessage(entry, seq++)
+    message.outbox = { id: entry.id }
     if (actor) message.actor_user_id = actor
     out.push(entry.state === 'sending' || entry.state === 'failed'
       ? { ...message, delivery: { id: entry.id, state: entry.state, error: entry.error } }

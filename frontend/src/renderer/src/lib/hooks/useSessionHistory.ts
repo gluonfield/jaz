@@ -6,7 +6,7 @@ import { ApiError } from '@/lib/api/client'
 import type { SessionMessages } from '@/lib/api/types'
 import { mirroredHistory, refreshCloudHistory } from '@/lib/query/cloudHistory'
 import { keys } from '@/lib/query/keys'
-import { completeLatestHistory, historyOverlaps, loadEarlierHistoryPages, mergeEarlierHistory, mergeLatestHistory } from '@/lib/sessionHistory'
+import { completeLatestHistory, historyOverlaps, historyReplayCursor, loadEarlierHistoryPages, mergeEarlierHistory, mergeLatestHistory } from '@/lib/sessionHistory'
 
 function fetchEarlierHistoryPage(
   sessionId: string,
@@ -28,6 +28,7 @@ export interface HistoryPaging {
   hasEarlier: boolean
   loading: boolean
   cursor?: number
+  through?: number
   loadEarlier: () => Promise<boolean>
 }
 
@@ -133,9 +134,10 @@ export function useSessionHistory(sessionId: string, onLoadError: (message: stri
 
   const hasEarlier = query.data?.has_earlier ?? false
   const cursor = query.data?.oldest_seq ?? query.data?.before_event_seq ?? query.data?.before_message_seq
+  const through = historyReplayCursor(query.data)
   const paging = useMemo<HistoryPaging>(
-    () => ({ hasEarlier, loading: loadingEarlierHistory, cursor, loadEarlier: () => loadEarlierHistory() }),
-    [hasEarlier, loadingEarlierHistory, cursor, loadEarlierHistory],
+    () => ({ hasEarlier, loading: loadingEarlierHistory, cursor, through, loadEarlier: () => loadEarlierHistory() }),
+    [hasEarlier, loadingEarlierHistory, cursor, through, loadEarlierHistory],
   )
   return { ...query, paging }
 }
