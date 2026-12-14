@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { FileDropScope } from '@/components/ui/FileDrop'
+import { WorkingConstellation } from '@/components/ui/WorkingConstellation'
 import type { Attachment, ChatMessage, SessionEvent } from '@/lib/api/types'
 import { contextInputs, type SendMessageOptions } from '@/lib/sendMessage'
 import { ComposerCard } from './Composer'
@@ -133,7 +134,10 @@ export function SideChatPanel({
               working={pendingActive}
               tail={
                 pendingActive && !pendingOutputStarted ? (
-                  <p className="animate-pulse text-sm text-ink-3">Thinking…</p>
+                  <p role="status" className="flex items-center gap-1.5 text-sm leading-5 text-ink-3">
+                    <WorkingConstellation size={14} thinking />
+                    Thinking
+                  </p>
                 ) : null
               }
             />

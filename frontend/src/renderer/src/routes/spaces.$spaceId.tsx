@@ -13,7 +13,7 @@ import { ComposerCard } from '@/components/session/Composer'
 import { FastModeOption } from '@/components/session/NativeModelOptions'
 import { AgentModelControls, useNewThreadControls } from '@/components/session/useNewThreadControls'
 import { RuntimeBadge } from '@/components/sidebar/RuntimeBadge'
-import { sessionLabel, stateDot } from '@/components/sidebar/SessionRow'
+import { sessionLabel, StateMark } from '@/components/sidebar/SessionRow'
 import { Button } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { FileDropScope } from '@/components/ui/FileDrop'
@@ -242,7 +242,6 @@ function ProjectPage({ spaceId }: { spaceId: string }) {
               ) : (
                 <ul className="divide-y divide-border/70 rounded-card border border-border bg-surface">
                   {projectChats.map((chat) => {
-                    const dot = stateDot(chat)
                     return (
                       <li key={chat.id} className="group flex items-center gap-2 px-3 py-2 transition-colors hover:bg-surface-2/50">
                         <Link
@@ -254,9 +253,7 @@ function ProjectPage({ spaceId }: { spaceId: string }) {
                           <span className="min-w-0 flex-1 truncate text-[13.5px] font-medium text-ink">
                             {sessionLabel(chat)}
                           </span>
-                          {dot ? (
-                            <span title={dot.title} className={`size-1.5 shrink-0 rounded-full ${dot.className}`} />
-                          ) : null}
+                          <StateMark session={chat} className="grid shrink-0 place-items-center" />
                           <span className="shrink-0 text-[12px] text-ink-3 tabular-nums">
                             {formatRelativeDate(chat.updated_at)}
                           </span>

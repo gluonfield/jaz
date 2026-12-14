@@ -15,14 +15,13 @@ import { useUpdateBot } from './useUpdateBot'
 // The bot's agent, model, and plugin allowlist. A running agent's own options
 // are the truth for the bot; before it starts, the bot's stored pick is, and
 // then the agent's default. A model or effort pick shows at once and keeps the
-// picker open while it saves, until the bot reports a new value after its
-// saves or one of them fails.
+// picker open while it saves; it holds until the bot's queued saves finish and
+// the bot reports a new value, or the last save fails.
 export function BotAgentSettings({ bot, agentSession, working }: { bot: Bot; agentSession?: AgentSessionState; working: boolean }) {
   const isViewer = useIsCloudViewer()
   const installedPlugins = (useQuery(pluginsQuery).data ?? []).filter((plugin) => plugin.installed && plugin.enabled)
   const update = useUpdateBot(bot.id)
   const [pluginsOpen, setPluginsOpen] = useState(false)
-  const [saving, setSaving] = useState(0)
   const [picked, setPicked] = useState<{ selection: ModelSelection; over: string } | null>(null)
   const locked = working || isViewer
   const disabled = locked || update.isPending
@@ -31,7 +30,7 @@ export function BotAgentSettings({ bot, agentSession, working }: { bot: Bot; age
   const liveEffort = agentSession?.config_options?.find((option) => option.category === 'thought_level')?.current_value
   const reported = { model: liveModel || bot.model, effort: liveEffort || bot.reasoning_effort }
   const seen = `${reported.model}/${reported.effort}`
-  if (picked && !saving && picked.over !== seen) {
+  if (picked && !update.isPending && (update.isError || picked.over !== seen)) {
     setPicked(null)
   }
   const shown = picked?.selection ?? reported
@@ -47,15 +46,8 @@ export function BotAgentSettings({ bot, agentSession, working }: { bot: Bot; age
       : `${selectedPlugins.size} selected`
 
   const pickModel = (selection: ModelSelection) => {
-    setSaving((count) => count + 1)
     setPicked({ selection, over: seen })
-    update.mutateAsync({ model: selection.model, reasoning_effort: selection.effort }).then(
-      () => setSaving((count) => count - 1),
-      () => {
-        setSaving((count) => count - 1)
-        setPicked(null)
-      },
-    )
+    update.mutate({ model: selection.model, reasoning_effort: selection.effort })
   }
 
   const togglePlugin = (pluginID: string, checked: boolean) => {

@@ -3,7 +3,7 @@ import { type ReactNode, type SVGProps, useEffect, useId, useRef } from 'react'
 import type { BotAvatar as Avatar, BotShape } from '@/lib/api/types'
 import { BOT_COLORS, type BotMood } from '@/lib/bots'
 import { useReducedEffectsMotion } from '@/lib/effectsMotion'
-import { eyePath, type FaceGeometry, liveFace, restingEyes } from './faceMotion'
+import { eyePath, type FaceGeometry, liveFace, restingEyes } from '@/components/bots/faceMotion'
 
 // The drop at rest, then the outlines its liquid act sloshes through.
 const DROP = [
@@ -87,6 +87,7 @@ export function BotAvatar({
   const face = useRef<ReturnType<typeof liveFace> | null>(null)
   const reduced = useReducedEffectsMotion()
   const moving = live && !reduced
+  const shaded = size >= 24
   const id = `face-${useId().replace(/[^\w-]/g, '')}`
   useEffect(() => {
     if (!moving || !svg.current) {
@@ -131,13 +132,13 @@ export function BotAvatar({
       ) : null}
       <g data-face="body">
         <g fill={fill}>{shape.body(fill)}</g>
-        {size >= 24 || live ? (
+        {shaded || live ? (
           <>
             <mask id={id}>
               <g fill="#fff">{shape.body('#fff')}</g>
             </mask>
             <g mask={`url(#${id})`}>
-              {size >= 24 ? (
+              {shaded ? (
                 <>
                   <ellipse data-face="shade" cx="72" cy="80" rx="48" ry="42" fill="#000" opacity="0.16" />
                   <ellipse data-face="highlight" cx="33" cy="27" rx="19" ry="12" fill="#fff" opacity="0.42" />

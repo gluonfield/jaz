@@ -60,6 +60,22 @@ export function stateDot(session: Pick<Session, 'status' | 'unread' | 'error'>):
   return null
 }
 
+// A thread's state in its slot: a constellation turning while it runs, a dot
+// otherwise.
+export function StateMark({ session, className }: { session: Pick<Session, 'status' | 'unread' | 'error' | 'updated_at'>; className: string }) {
+  const state = stateDot(session)
+  if (!state) return null
+  return (
+    <span role="img" title={state.title} aria-label={state.title} className={className}>
+      {session.status === 'running' ? (
+        <WorkingConstellation size={12} progress={session.updated_at} />
+      ) : (
+        <span className={`size-1.5 rounded-full ${state.className}`} />
+      )}
+    </span>
+  )
+}
+
 export function SessionRow({
   session,
   child = false,
@@ -133,15 +149,7 @@ export function SessionRow({
                           <Cloud size={14} />
                         </span>
                       )}
-                      {state && (
-                        <span role="img" title={state.title} aria-label={state.title} className={SLOT_CLASS}>
-                          {session.status === 'running' ? (
-                            <WorkingConstellation size={12} progress={session.updated_at} />
-                          ) : (
-                            <span className={`size-1.5 rounded-full ${state.className}`} />
-                          )}
-                        </span>
-                      )}
+                      <StateMark session={session} className={SLOT_CLASS} />
                     </span>
                   ) : null}
                   {showActions && (
