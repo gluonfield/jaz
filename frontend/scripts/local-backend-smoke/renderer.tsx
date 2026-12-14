@@ -7,7 +7,7 @@ import type { MCPAppEvent } from '@/lib/api/types'
 import { Composer } from '@/components/session/Composer'
 import { ProjectFilesPanel } from '@/components/projects/ProjectFilesPanel'
 import { SidebarWorkspaceSwitcher } from '@/components/sidebar/SidebarWorkspaceSwitcher'
-import { installFileDropGuard } from '@/components/ui/FileDrop'
+import { FileDropScope, installFileDropGuard } from '@/components/ui/FileDrop'
 import { ToastProvider } from '@/components/ui/toast'
 import { apiBaseUrl, apiEmbeddedGetUrl, apiEventSourceUrl, apiUrl, get, post, setApiBaseUrl } from '@/lib/api/client'
 import { openEventStream } from '@/lib/api/eventStream'
@@ -49,30 +49,22 @@ Object.assign(window, {
         element.remove()
       }
     },
-    showProject: () => {
-      const element = document.body.appendChild(document.createElement('div'))
-      const root = createRoot(element)
-      root.render(<QueryClientProvider client={queryClient}>
-        <ToastProvider><ProjectFilesPanel projectId="fixture" canEdit /></ToastProvider>
-      </QueryClientProvider>)
-      return () => {
-        root.unmount()
-        element.remove()
-      }
-    },
     showComposer: () => {
-      const element = document.createElement('div')
-      document.body.append(element)
-      createRoot(element).render(createElement(QueryClientProvider, { client: queryClient },
-        createElement(ToastProvider, null, createElement(Composer, {
-          streaming: false,
-          onSend: (text, options) => {
-            let sessionId = ''
-            submission = submitNewSession({}, text, options, (prompt) => { sessionId = prompt.sessionId })
-              .then(() => sessionId, (error: Error) => error.message)
-          },
-        })),
-      ))
+      const element = document.body.appendChild(document.createElement('div'))
+      createRoot(element).render(
+        <QueryClientProvider client={queryClient}>
+          <ToastProvider>
+            <FileDropScope>
+              <Composer streaming={false} onSend={(text, options) => {
+                let sessionId = ''
+                submission = submitNewSession({}, text, options, (prompt) => { sessionId = prompt.sessionId })
+                  .then(() => sessionId, (error: Error) => error.message)
+              }} />
+              <ProjectFilesPanel projectId="fixture" canEdit />
+            </FileDropScope>
+          </ToastProvider>
+        </QueryClientProvider>,
+      )
     },
     get submission() { return submission },
     connect: () => connectRemote(LOCAL_BACKEND_URL + '#key=jaz_fixture'),

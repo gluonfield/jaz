@@ -2,7 +2,6 @@ import { Folder, Paperclip } from 'lucide-react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import {
   type HTMLAttributes,
-  type ReactNode,
   createContext,
   forwardRef,
   useContext,
@@ -12,13 +11,13 @@ import {
   useRef,
   useState,
 } from 'react'
-import { apiBaseUrl, apiWorkspaceSignal, isCloudApiWorkspace, isLocalBackendUrl } from '@/lib/api/client'
-import { formatBytes } from '@/lib/format/bytes'
 import { Button } from '@/components/ui/Button'
 import { Modal } from '@/components/ui/Modal'
-import { useToast } from '@/components/ui/toast'
-import { folderSnapshot, readFileDrop, uploadEntries, type DroppedFiles, type UploadEntry } from '@/components/ui/droppedFiles'
 import { dataTransferHasFiles } from '@/components/ui/fileTransfer'
+import { useToast } from '@/components/ui/toast'
+import { apiWorkspaceSignal } from '@/lib/api/client'
+import { prepareFileDrop, type FolderSummary, type UploadEntry } from '@/lib/droppedFiles'
+import { formatBytes } from '@/lib/format/bytes'
 
 // File dropping, in one place: the app-shell guard that keeps a stray drop from
 // navigating the window to its file:// URL, the scoped drop hook, and the
@@ -63,43 +62,65 @@ export function installFileDropGuard() {
   )
 }
 
-type DropTarget = { disabled?: boolean; identity?: string } & (
+type DropZone = { disabled?: boolean; identity?: string }
+type DropTarget = DropZone & (
   | { onAttach: (files: File[], paths: string[]) => void }
   | { onUpload: (entries: UploadEntry[]) => void }
 )
 
+type Review = { summary: FolderSummary; onClose: (accepted: boolean) => void }
+
 export function useFileDropTarget<T extends HTMLElement>(options: DropTarget) {
-  const { disabled, identity } = options
   const chat = 'onAttach' in options
-  const scope = useContext(FileDropScopeContext)
   const toast = useToast()
-  const dropTargetRef = useRef<T>(null)
-  const deliverDrop = useEffectEvent(({ files, paths, folders }: DroppedFiles) => {
-    if ('onAttach' in options) options.onAttach(files, paths)
-    else options.onUpload(uploadEntries(files, folders))
+  const [reviews, setReviews] = useState<Review[]>([])
+  const confirm = (summary: FolderSummary, signal: AbortSignal) => new Promise<boolean>((resolve) => {
+    const review = { summary, onClose }
+    function onClose(accepted: boolean) {
+      signal.removeEventListener('abort', cancel)
+      setReviews((pending) => pending.filter((item) => item !== review))
+      resolve(accepted)
+    }
+    const cancel = () => onClose(false)
+    signal.addEventListener('abort', cancel)
+    setReviews((pending) => [...pending, review])
   })
-  const [preview, setPreview] = useState<ReactNode>()
+  const zone = useDropZone<T>(options, async (data, lifetime) => {
+    const signal = apiWorkspaceSignal(lifetime)
+    try {
+      const drop = await prepareFileDrop(data, chat, signal, confirm)
+      if (!drop || signal.aborted) return
+      if (drop.unavailable) toast('Couldn’t access a dropped item', 'danger')
+      if ('onAttach' in options) options.onAttach(drop.files, drop.paths)
+      else if (drop.entries.length) options.onUpload(drop.entries)
+    } catch (error) {
+      if (!signal.aborted) toast(`Couldn’t prepare the drop. ${error instanceof Error ? error.message : String(error)}`, 'danger')
+    }
+  })
+  const review = reviews[0]
+  const overlay = (
+    <>
+      <FileDropOverlay visible={zone.dragging || (zone.resolving && !review)} preparing={zone.resolving} chat={chat} />
+      {review && <FolderPreview {...review} chat={chat} />}
+    </>
+  )
+  return { ...zone, overlay }
+}
+
+function useDropZone<T extends HTMLElement>(
+  { disabled, identity }: DropZone,
+  onDrop: (data: DataTransfer, signal: AbortSignal) => Promise<void>,
+) {
+  const scope = useContext(FileDropScopeContext)
+  const dropTargetRef = useRef<T>(null)
+  const handleDrop = useEffectEvent(onDrop)
   const [dragging, setDragging] = useState(false)
   const [pendingDrops, setPendingDrops] = useState(0)
   useLayoutEffect(() => {
     const target = dropTargetRef.current
-    if (!target) return
-    if (disabled) return
+    if (!target || disabled) return
     const controller = new AbortController()
-    let reviewing = false
-    const confirmFolders = (drop: DroppedFiles, signal: AbortSignal) => new Promise<boolean>((resolve) => {
-      if (reviewing) throw new Error('Finish reviewing the previous folder first.')
-      reviewing = true
-      const close = (ok: boolean) => {
-        signal.removeEventListener('abort', cancel)
-        setPreview(null)
-        reviewing = false
-        resolve(ok)
-      }
-      const cancel = () => close(false)
-      signal.addEventListener('abort', cancel)
-      setPreview(<FolderPreview drop={drop} chat={chat} onClose={close} />)
-    })
+    const { signal } = controller
     // dragenter/dragleave fire per child; the counter nets out nested targets
     // so only leaving this scope (or dropping) clears its overlay.
     let depth = 0
@@ -156,67 +177,43 @@ export function useFileDropTarget<T extends HTMLElement>(options: DropTarget) {
       event.preventDefault()
       clear()
       if (!event.dataTransfer) return
-      const signal = apiWorkspaceSignal(controller.signal)
-      const live = chat && !!window.jaz && isLocalBackendUrl(apiBaseUrl()) && !isCloudApiWorkspace()
       setPendingDrops((count) => count + 1)
       try {
-        const drop = await readFileDrop(event.dataTransfer, live, signal)
-        if (signal.aborted) return
-        if (drop.unavailable) toast('Couldn’t access a dropped item', 'danger')
-        if (drop.folders.length && !await confirmFolders(drop, signal)) return
-        if (chat) {
-          for (const folder of drop.folders) drop.files.push(await folderSnapshot(folder, signal))
-        }
-        if (!signal.aborted && (drop.files.length || drop.paths.length || drop.folders.length)) deliverDrop(drop)
-      } catch (error) {
-        if (!signal.aborted) toast(`Couldn’t prepare the drop: ${(error as Error).message}`, 'danger')
+        await handleDrop(event.dataTransfer, signal)
       } finally {
-        if (!controller.signal.aborted) setPendingDrops((count) => count - 1)
+        if (!signal.aborted) setPendingDrops((count) => count - 1)
       }
     }
-    window.addEventListener('dragenter', onDragEnter)
-    window.addEventListener('dragover', onDragOver)
-    window.addEventListener('dragleave', onDragLeave)
-    window.addEventListener('drop', onTargetDrop)
+    window.addEventListener('dragenter', onDragEnter, { signal })
+    window.addEventListener('dragover', onDragOver, { signal })
+    window.addEventListener('dragleave', onDragLeave, { signal })
+    window.addEventListener('drop', onTargetDrop, { signal })
     return () => {
       controller.abort()
       clear()
       setPendingDrops(0)
-      window.removeEventListener('dragenter', onDragEnter)
-      window.removeEventListener('dragover', onDragOver)
-      window.removeEventListener('dragleave', onDragLeave)
-      window.removeEventListener('drop', onTargetDrop)
     }
-  }, [chat, disabled, identity, scope, toast])
-  const resolving = pendingDrops > 0
-  const overlay = (
-    <>
-      <FileDropOverlay visible={dragging || (resolving && !preview)} preparing={resolving} chat={chat} />
-      {preview}
-    </>
-  )
-  return { dropTargetRef, dragging, resolving, overlay }
+  }, [disabled, identity, scope])
+  return { dropTargetRef, dragging, resolving: pendingDrops > 0 }
 }
 
-function FolderPreview({ drop, chat, onClose }: { drop: DroppedFiles; chat: boolean; onClose: (ok: boolean) => void }) {
-  const names = [...drop.folders, ...drop.files].map(({ name }) => name)
-  const files = uploadEntries(drop.files, drop.folders).flatMap(({ file }) => file ? [file] : [])
-  const size = files.reduce((sum, file) => sum + file.size, 0)
+function FolderPreview({ summary, chat, onClose }: Review & { chat: boolean }) {
+  const { names, count, bytes } = summary
   return (
     <Modal
       open
       size="sm"
-      title={chat ? 'Attach folder snapshot' : 'Upload to project files'}
+      title={chat ? 'Attach files' : 'Upload to project files'}
       icon={<Folder size={18} />}
       onClose={() => onClose(false)}
-      description={chat ? 'Each folder will be attached as a ZIP file.' : 'Matching files in the project will be replaced.'}
+      description={chat ? 'Each folder will be attached as a ZIP snapshot.' : 'Matching files in the project will be replaced.'}
       footer={<>
         <Button onClick={() => onClose(false)}>Cancel</Button>
         <Button variant="primary" onClick={() => onClose(true)}>{chat ? 'Attach' : 'Upload'}</Button>
       </>}
     >
       <p className="break-words text-sm font-medium">{names.join(', ')}</p>
-      <p className="mt-1 text-sm tabular-nums">{files.length} {files.length === 1 ? 'file' : 'files'} · {formatBytes(size)}</p>
+      <p className="mt-1 text-sm tabular-nums">{count} {count === 1 ? 'file' : 'files'} · {formatBytes(bytes)}</p>
       <p className="mt-2 text-[13px] text-ink-2">Files and folders starting with a dot are skipped, along with Thumbs.db and desktop.ini.</p>
     </Modal>
   )

@@ -368,27 +368,42 @@ async function run() {
   await mkdir(join(directory, '.git'))
   await writeFile(join(directory, '.git', 'HEAD'), 'private')
   await writeFile(join(directory, 'nested', '.env'), 'private')
+  await writeFile(join(directory, 'nested', 'Thumbs.db'), 'private')
+  await writeFile(join(directory, 'desktop.ini'), 'private')
   await writeFile(join(directory, 'nested', '0.txt'), 'inside')
   await Promise.all(Array.from({ length: 101 }, (_, i) => writeFile(join(directory, i + '.txt'), 'x')))
-  await evaluate('void (window.closeProject = fixture.showProject())')
-  const project = '[data-file-drop-scope]'
-  await until(() => evaluate(`Boolean(document.querySelector('${project}'))`))
-  await drop(project, [directory])
+  const project = '[data-file-drop-scope] [data-file-drop-scope]'
   const preview = `document.querySelector('[role="dialog"]')`
+  const confirmUpload = `[...${preview}.querySelectorAll('button')].find(button => button.textContent === 'Upload').click()`
+  await drop(project, [directory])
   await until(() => evaluate(`${preview}?.textContent.includes('102 files · 107 B')`))
   assert.equal(projectFiles.size, 0)
-  await evaluate(`[...${preview}.querySelectorAll('button')].find(button => button.textContent === 'Upload').click()`)
+  await evaluate(confirmUpload)
   await until(() => projectFiles.size >= 103)
   await until(() => evaluate(`!document.querySelector('[aria-label="Uploading"]')`))
   assert.equal(projectFiles.size, 103)
   assert.equal(projectFiles.get('Folder fixture/nested/empty'), 'directory')
   assert.equal(projectFiles.get('Folder fixture/nested/0.txt'), 'inside')
   for (const i of Array.from({ length: 101 }).keys()) assert.equal(projectFiles.get('Folder fixture/' + i + '.txt'), 'x')
-  await evaluate('closeProject()')
-  stage = 'attached Cloud offers a snapshot and cancels it on workspace change'
+  stage = 'a hidden folder does not discard a visible file in the same drop'
+  await drop(project, [join(directory, '.git'), file])
+  await until(() => evaluate(`${preview}?.textContent.includes('1 file · 17 B')`))
+  assert.equal(projectFiles.size, 103)
+  await evaluate(confirmUpload)
+  await until(() => projectFiles.has('sample.txt'))
+  await until(() => evaluate(`!document.querySelector('[aria-label="Uploading"]')`))
+  assert.equal(projectFiles.size, 104)
+  assert.equal(projectFiles.get('sample.txt'), 'Sample attachment')
+  stage = 'attached Cloud rejects a loose file colliding with a snapshot'
   assert.equal(await evaluate('fixture.switchWorkspace("cloud")'), null)
+  const conflict = directory + '.zip'
+  await writeFile(conflict, 'existing archive')
+  await drop('textarea', [directory, conflict])
+  await until(() => evaluate(`document.body.textContent.includes('Rename duplicate items')`))
+  assert.equal(await evaluate(`Boolean(document.querySelector('button[aria-label^="Remove "]'))`), false)
+  stage = 'attached Cloud offers a snapshot and cancels it on workspace change'
   await drop('textarea', [directory])
-  await until(() => evaluate(`${preview}?.textContent.includes('Attach folder snapshot')`))
+  await until(() => evaluate(`${preview}?.textContent.includes('ZIP snapshot')`))
   assert.equal(await evaluate('document.querySelector("textarea").value'), '')
   assert.equal(await evaluate('fixture.switchWorkspace("local")'), null)
   await until(() => evaluate(`!${preview}`))

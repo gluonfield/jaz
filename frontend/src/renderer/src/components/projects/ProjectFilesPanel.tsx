@@ -2,7 +2,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronRight, Download, FileText, Folder, FolderPlus, LoaderCircle, Pencil, Trash2, Upload } from 'lucide-react'
 import { type ReactNode, useRef, useState } from 'react'
 import { Button } from '@/components/ui/Button'
-import { uploadEntries, type UploadEntry } from '@/components/ui/droppedFiles'
 import { FileDropScope, useFileDropTarget } from '@/components/ui/FileDrop'
 import { Input } from '@/components/ui/Input'
 import { SkeletonRows } from '@/components/ui/Skeleton'
@@ -16,6 +15,7 @@ import {
   renameProjectFile,
   uploadProjectFile,
 } from '@/lib/api/projects'
+import { uploadEntries, type UploadEntry } from '@/lib/droppedFiles'
 import { formatBytes } from '@/lib/format/bytes'
 import { relativeTime } from '@/lib/format/time'
 import { keys } from '@/lib/query/keys'
