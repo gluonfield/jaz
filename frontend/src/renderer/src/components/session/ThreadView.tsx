@@ -62,7 +62,7 @@ import {
   sessionRepoQuery,
   uploadSessionFile,
 } from '@/lib/api/sessions'
-import type { AgentSessionState, ChatMessage, SessionEvent, SessionOverview } from '@/lib/api/types'
+import type { AgentSessionState, SessionEvent, SessionOverview } from '@/lib/api/types'
 import { isCloudViewerRole, useCloudSession } from '@/lib/cloudSession'
 import { useIsMobile } from '@/lib/hooks/useIsMobile'
 import { MCPAppThreadContext, type MCPAppThread } from '@/lib/mcpAppThread'
@@ -80,7 +80,7 @@ import { preparedSendMessage, type ReplyTarget, type SendMessageHandler, type Se
 import { latestEventTimeISO } from '@/lib/sessionLiveness'
 import type { ProviderSubagentView } from '@/lib/providerSubagents'
 import type { SpawnedThreadView } from '@/lib/spawnedThreads'
-import type { PendingUserMessage } from '@/lib/outbox'
+import type { PendingUserMessage, TranscriptMessage } from '@/lib/outbox'
 
 function ScrollToBottomButton({ visible, onClick }: { visible: boolean; onClick: () => void }) {
   return (
@@ -117,7 +117,7 @@ const EMPTY_OVERVIEW: SessionOverview = { threads: [], subagents: [] }
 export interface ThreadChatView {
   revealAll: boolean
   empty: boolean
-  messages: ChatMessage[]
+  messages: TranscriptMessage[]
   events: SessionEvent[]
   scrollRef: RefObject<HTMLDivElement | null>
   paging: HistoryPaging

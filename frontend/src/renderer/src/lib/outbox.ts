@@ -2,6 +2,8 @@ import { useSyncExternalStore } from 'react'
 import type { Attachment, ChatMessage } from '@/lib/api/types'
 import type { SendMessageOptions } from '@/lib/sendMessage'
 
+export type TranscriptMessage = ChatMessage & { outbox?: { id: string; savedAt?: string } }
+
 export type OutboxChatMessage = Omit<ChatMessage, 'seq' | 'role' | 'delivery'> & { role: 'user' }
 
 export interface PendingUserMessage {
@@ -39,8 +41,8 @@ export function outboxTranscript(
   messages: ChatMessage[],
   outbox: OutboxMessage[],
   actor?: string,
-): { messages: ChatMessage[]; settled: string[] } {
-  const out = messages.slice()
+): { messages: TranscriptMessage[]; settled: string[] } {
+  const out: TranscriptMessage[] = messages.slice()
   const claimed = new Set<number>()
   const settled: string[] = []
   let seq = (messages.at(-1)?.seq ?? 0) + 1_000_000
@@ -71,8 +73,7 @@ export function outboxTranscript(
       }
       continue
     }
-    const message = pendingChatMessage(entry, seq++)
-    message.outbox = { id: entry.id }
+    const message = { ...pendingChatMessage(entry, seq++), outbox: { id: entry.id } }
     if (actor) message.actor_user_id = actor
     out.push(entry.state === 'sending' || entry.state === 'failed'
       ? { ...message, delivery: { id: entry.id, state: entry.state, error: entry.error } }

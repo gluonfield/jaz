@@ -64,10 +64,8 @@ export function GroupChat({ group, bots }: { group: Bot; bots: Bot[] }) {
     () => coalesceSessionEvents([...(history.data?.events ?? []), ...live.data]),
     [history.data?.events, live.data],
   )
-  const log = useMemo(() => {
-    const { entries } = botChat([], events, group, [])
-    return groupLog(entries, posts)
-  }, [events, group, posts])
+  const room = useMemo(() => botChat([], events, group, []).entries, [events, group])
+  const log = useMemo(() => groupLog(room, posts), [room, posts])
   if (log.posts !== posts) setPosts(log.posts)
   const entries = log.entries
   const members = useMemo(() => bots.filter((bot) => group.members?.includes(bot.id)), [bots, group.members])
@@ -106,7 +104,7 @@ export function GroupChat({ group, bots }: { group: Bot; bots: Bot[] }) {
     pinToBottom()
     setSending(true)
     const key = newThreadRequestID()
-    const after = Math.max(history.paging.through ?? 0, events.at(-1)?.seq ?? 0)
+    const after = events.reduce((cursor, event) => Math.max(cursor, event.seq ?? 0), history.paging.through ?? 0)
     const at = new Date().toISOString()
     try {
       const uploaded = await Promise.all((options.files ?? []).map(uploadAttachment))

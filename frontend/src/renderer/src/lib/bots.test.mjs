@@ -155,6 +155,16 @@ describe('bot chat log', () => {
   })
 })
 
+test('a pending text and an assistant record preserve room order across a backwards clock change', () => {
+  const sent = { id: 'request', baselineMessageSeq: 1, state: 'sent', message: { role: 'user', content: 'again', created_at: '2001-01-01T00:00:00Z' } }
+  const { messages } = outboxTranscript([{ seq: 1, role: 'assistant', content: 'working' }], [sent])
+  const events = ['2099-01-01', '2002-01-01'].map((at, i) => ({
+    session_id: 'chat', seq: i + 1, at, type: 'room_message', room_message: { speaker: 'bot', text: String(i) },
+  }))
+  const { entries } = botChat(messages, events, { id: 'chat', name: 'Planner' }, [])
+  expect(entries.map((entry) => entry.text)).toEqual(['0', '1', 'again'])
+})
+
 // A message the person sends shows at once, is saved with a number of its
 // own and is then reloaded with the server's time; it stays one message
 // throughout, so the chat neither remounts it nor plays its arrival again.

@@ -59,6 +59,7 @@ app.commandLine.appendSwitch('host-resolver-rules', 'MAP linkedin.com 127.0.0.1,
 const timeout = Number(process.env.JAZ_BROWSER_SMOKE_TIMEOUT_MS || 30000)
 const googlePasskeys = process.env.JAZ_BROWSER_SMOKE_SUITE === 'google-passkeys'
 const marketplace = process.env.JAZ_BROWSER_SMOKE_SUITE === 'marketplace'
+const botChat = process.env.JAZ_BROWSER_SMOKE_SUITE === 'bot-chat'
 const environmentPublish = process.env.JAZ_BROWSER_SMOKE_SUITE === 'environment-publish'
 const wordDocuments = process.env.JAZ_BROWSER_SMOKE_SUITE === 'word-documents'
 const openedURLs: string[] = []
@@ -362,10 +363,10 @@ body{font:16px system-ui;padding:60px;background:#faf9f6;color:#242424}form{disp
     width: 1050,
     height: 850,
     show: false,
-    focusable: !googlePasskeys && !wordDocuments && !marketplace && !environmentPublish && process.env.JAZ_BROWSER_SMOKE_SUITE !== 'cloud-thread-history',
+    focusable: !botChat && !googlePasskeys && !wordDocuments && !marketplace && !environmentPublish && process.env.JAZ_BROWSER_SMOKE_SUITE !== 'cloud-thread-history',
     webPreferences: {
       ...previewHostPreferences(join(process.env.JAZ_BROWSER_SMOKE_DIR!, 'preload.js')),
-      offscreen: marketplace || environmentPublish || process.env.JAZ_BROWSER_SMOKE_SUITE === 'bot-chat',
+      offscreen: marketplace || environmentPublish || botChat,
       backgroundThrottling: false,
       sandbox: !googlePasskeys,
     },
@@ -409,7 +410,7 @@ body{font:16px system-ui;padding:60px;background:#faf9f6;color:#242424}form{disp
     }
     return { contrast: max - min, inkPixels: Math.min(high, pixels.length / 4 - high), frames, paintedAt: at }
   })
-  if (!googlePasskeys && !wordDocuments && !marketplace) await exerciseClipboard(process.env.ELECTRON_RENDERER_URL, packagedRendererPath)
+  if (!botChat && !googlePasskeys && !wordDocuments && !marketplace) await exerciseClipboard(process.env.ELECTRON_RENDERER_URL, packagedRendererPath)
   attachPreviewWebviews(window.webContents)
   ipcMain.handle('smoke:password-store', async () => {
     const file = join(app.getPath('userData'), 'browser-passwords.enc')
@@ -455,7 +456,7 @@ body{font:16px system-ui;padding:60px;background:#faf9f6;color:#242424}form{disp
     await window.webContents.debugger.sendCommand('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX: 0, deltaY, modifiers: control ? 2 : 0 })
     await new Promise((resolve) => setTimeout(resolve, 20))
   })
-  if (!googlePasskeys) {
+  if (!googlePasskeys && !botChat) {
     await assertUntrustedProfileCaller(process.env.JAZ_BROWSER_SMOKE_DIR!)
     await exerciseBrowserPopups(openedURLs)
   }

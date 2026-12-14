@@ -7,7 +7,7 @@ export type GroupPosts = { pending: GroupPost[]; saved: Map<string, string> }
 
 // The room links mentions and returns no receipt. Match only later posts with the same files.
 function words(text: string) {
-  return text.replace(/\]\(bot:[^)]*\)/g, ']')
+  return text.trim().replace(/\]\(bot:[^)]*\)/g, ']')
 }
 
 function matches(post: GroupPost, entry: UserEntry) {
@@ -23,15 +23,17 @@ export function groupLog(entries: ChatEntry[], posts: GroupPosts) {
   let next = posts
   const rows = entries.map((entry) => {
     if (entry.kind !== 'user' || !entry.seq) return entry
-    const key = next.saved.get(entry.key)
-    if (key) return { ...entry, key }
-    const index = next.pending.findIndex((post) => matches(post, entry))
-    if (index < 0) return entry
-    if (next === posts) next = { pending: posts.pending.slice(), saved: new Map(posts.saved) }
-    const [post] = next.pending.splice(index, 1)
-    next.saved.set(entry.key, post.entry.key)
-    return { ...entry, key: post.entry.key }
+    let key = next.saved.get(entry.key)
+    if (!key) {
+      const index = next.pending.findIndex((post) => matches(post, entry))
+      if (index < 0) return entry
+      if (next === posts) next = { pending: posts.pending.slice(), saved: new Map(posts.saved) }
+      const [post] = next.pending.splice(index, 1)
+      key = post.entry.key
+      next.saved.set(entry.key, key)
+    }
+    return { ...entry, key, localId: key }
   })
-  for (const post of next.pending) rows.push(post.entry)
+  for (const { entry } of next.pending) rows.push({ ...entry, localId: entry.key })
   return { entries: rows, posts: next }
 }

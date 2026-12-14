@@ -1,10 +1,12 @@
-import type { ACPPermission, Attachment, Bot, BotActivityEvent, BotAvatar, BotColor, BotFileName, BotOwed, BotOwedThread, BotShape, BotThreadActivity, ChatMessage, MCPAppEvent, MCPEntrypoint, MessageDelivery, SessionEvent } from '@/lib/api/types'
+import type { ACPPermission, Attachment, Bot, BotActivityEvent, BotAvatar, BotColor, BotFileName, BotOwed, BotOwedThread, BotShape, BotThreadActivity, MCPAppEvent, MCPEntrypoint, MessageDelivery, SessionEvent } from '@/lib/api/types'
 import { contextChips, messageContexts } from '@/lib/messageBlocks'
 import type { ComposerContext, ReplyTarget } from '@/lib/messageContext'
 import { messageText } from '@/lib/messageText'
 import { isPresentedApp } from '@/lib/mcpApps'
+import type { TranscriptMessage } from '@/lib/outbox'
 import type { Reaction } from '@/lib/reactions'
 import { eventAnchor, messageAnchor, messageReply } from '@/lib/reply'
+import { sessionEventCoalesceKey } from '@/lib/sessionEvents'
 import { hasPermissionSurface } from '@/lib/sessionPermissions'
 
 export const BOT_SHAPES: BotShape[] = ['circle', 'blob', 'squircle', 'pill', 'triangle', 'hex', 'cloud', 'drop']
@@ -242,8 +244,8 @@ export function botAvatars(bot: Bot, bots: Bot[]): BotAvatar[] {
 
 // `anchor` is the key a reply names a message by; `reply` the earlier message a
 // sent one answers; `reactions` the emoji it was given.
-export type ChatEntry = { eventSeq?: number; seq?: number; anchor?: string; reactions?: Reaction[] } & (
-  | { kind: 'user'; key: string; at: string; text: string; contexts?: ComposerContext[]; attachments?: Attachment[]; attachmentSessionId?: string; sendId?: string; delivery?: MessageDelivery; reply?: ReplyTarget }
+export type ChatEntry = { localId?: string; eventSeq?: number; seq?: number; anchor?: string; reactions?: Reaction[] } & (
+  | { kind: 'user'; key: string; at: string; text: string; contexts?: ComposerContext[]; attachments?: Attachment[]; attachmentSessionId?: string; delivery?: MessageDelivery; reply?: ReplyTarget }
   | { kind: 'bot'; key: string; at: string; botId?: string; name: string; text: string }
   | { kind: 'activity'; key: string; at: string; event: SessionEvent }
   | { kind: 'app'; key: string; at: string; app: MCPAppEvent }
@@ -272,7 +274,7 @@ export function opensBotTurn(event: SessionEvent): boolean {
 const QUIET_ACTIVITY = new Set<BotActivityEvent['kind']>(['message_sent', 'file_changed', 'file_edited'])
 
 export function botChat(
-  messages: ChatMessage[],
+  messages: TranscriptMessage[],
   events: SessionEvent[],
   self: { id: string; name: string },
   entrypoints: MCPEntrypoint[],
@@ -280,18 +282,23 @@ export function botChat(
   const spoken = new Set(events.flatMap(({ voice }) =>
     voice?.role === 'user' ? [JSON.stringify([voice.call_id, voice.text])] : [],
   ))
+  type UserMessage = { at: string; message: TranscriptMessage; event?: never }
+  const saved: UserMessage[] = []
+  const pending: UserMessage[] = []
+  for (const message of messages) {
+    if (message.role !== 'user' || !message.from_user) continue
+    const list = message.outbox && !message.outbox.savedAt ? pending : saved
+    list.push({ at: message.outbox?.savedAt ?? message.created_at, message })
+  }
   const items = [
-    ...messages.flatMap((message) =>
-      message.role === 'user' && message.from_user ? [{ at: message.outbox?.savedAt ?? message.created_at, message, event: undefined }] : [],
-    ),
+    ...saved,
     ...events.map((event) => ({ at: event.voice?.at ?? event.at, message: undefined, event })),
   ]
-  // Rooms already have a single event order. Only interleave independent timelines.
-  if (messages.length || events.some((event) => event.voice)) {
-    const order = ({ message, at }: typeof items[number]) =>
-      message?.outbox && !message.outbox.savedAt ? Infinity : Date.parse(at)
-    items.sort((a, b) => order(a) - order(b))
+  // A room already has a single event order. Only interleave independent timelines.
+  if (saved.length || events.some((event) => event.voice)) {
+    items.sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
   }
+  items.push(...pending)
   const entries: ChatEntry[] = []
   const questions = new Map<string, Extract<ChatEntry, { kind: 'question' }>>()
   const answers = new Map<string, ACPPermission>()
@@ -312,7 +319,7 @@ export function botChat(
         contexts: messageContexts(message),
         attachments: message.blocks?.filter((block) => block.type === 'attachment'),
         attachmentSessionId: self.id,
-        sendId: message.outbox?.id,
+        localId: message.outbox?.id,
         delivery: message.delivery,
         anchor: messageAnchor(message),
         reply: messageReply(message),
@@ -320,7 +327,7 @@ export function botChat(
       })
       continue
     }
-    const key = event.projection_key ?? `${event.session_id}:${event.source_seq ?? event.seq ?? at}`
+    const key = sessionEventCoalesceKey(event) || `${event.session_id}:${event.source_seq ?? event.seq ?? at}`
     const source = { key, at, eventSeq: event.seq }
     const room = event.room_message
     const activity = event.bot_activity

@@ -26,7 +26,30 @@ const INITIAL_VISIBLE_ENTRIES = 14
 const VISIBLE_ENTRY_BATCH = 24
 
 // How a message that arrives while the chat is open comes in.
-export const ARRIVE = 'animate-[message-arrive_0.35s_cubic-bezier(0.2,0,0,1)_both]'
+export const ARRIVE = 'message-arrive 0.35s cubic-bezier(0.2,0,0,1) backwards'
+
+// Row refs attach before the log's layout effect advances the replay cursor.
+function useChatArrivals(entries: ChatEntry[], cursor = 0) {
+  const reduced = useReducedEffectsMotion()
+  const previous = useRef<{ keys: Set<string>; through: number }>(null)
+  useLayoutEffect(() => {
+    const keys = new Set<string>()
+    let through = Math.max(previous.current?.through ?? 0, cursor)
+    for (const entry of entries) {
+      keys.add(entry.localId ?? entry.key)
+      through = Math.max(through, entry.eventSeq ?? 0)
+    }
+    previous.current = { keys, through }
+  }, [entries, cursor])
+
+  return (node: HTMLDivElement | null, entry: ChatEntry) => {
+    const last = previous.current
+    if (!node || !last || reduced || last.keys.has(entry.localId ?? entry.key)) return
+    if (!entry.localId && (entry.kind === 'user' || !entry.eventSeq)) return
+    if (entry.eventSeq !== undefined && entry.eventSeq <= last.through) return
+    node.style.animation = ARRIVE
+  }
+}
 
 // A messenger-style log shared by a bot's chat and a group: bubbles, the time
 // after a quiet gap, activity rows, and who is working now and on what. `named` labels each speaker with a name and face, which only a
@@ -72,27 +95,7 @@ export function ChatLog({
     paging,
     showAll: revealAll,
   })
-  const reduced = useReducedEffectsMotion()
-  const previous = useRef<{ keys: Set<string>; through: number }>(null)
-  useLayoutEffect(() => {
-    const last = previous.current
-    const keys = new Set<string>()
-    let through = Math.max(last?.through ?? 0, paging.through ?? 0)
-    for (const [index, entry] of entries.entries()) {
-      through = Math.max(through, entry.eventSeq ?? 0)
-      const key = entry.kind === 'user' ? entry.sendId ?? entry.delivery?.id : entry.key
-      if (!key) continue
-      keys.add(key)
-      if (!last || reduced || index < start || last.keys.has(key)) continue
-      if (entry.eventSeq !== undefined && entry.eventSeq <= last.through) continue
-      if (entry.key === 'hello' && last.through) continue
-      historyRef.current?.children[index - start]?.animate(
-        [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }],
-        { duration: 350, easing: 'cubic-bezier(0.2,0,0,1)' },
-      )
-    }
-    previous.current = { keys, through }
-  }, [entries, historyRef, paging.through, reduced, start])
+  const arrive = useChatArrivals(entries, paging.through)
   return (
     <div ref={historyRef} className="@container relative flex flex-col" aria-busy={paging.loading}>
       {entries.slice(start).map((entry, offset) => {
@@ -106,7 +109,13 @@ export function ChatLog({
         const opensRun = stamped || !sameSpeaker(previous)
         const closesRun = nextStamped || !sameSpeaker(next)
         return (
-          <div key={entry.key} id={entry.seq ? `message-${entry.seq}` : undefined} data-message-seq={entry.seq} className={opensRun ? 'mt-4 first:mt-0' : 'mt-1'}>
+          <div
+            key={entry.key}
+            ref={(node) => arrive(node, entry)}
+            id={entry.seq ? `message-${entry.seq}` : undefined}
+            data-message-seq={entry.seq}
+            className={opensRun ? 'mt-4 first:mt-0' : 'mt-1'}
+          >
             {stamped ? <p className="pb-3 text-center text-[12px] text-ink-3">{messageTime(entry.at)}</p> : null}
             {entry.kind === 'user' ? (
               <UserEntry entry={entry} mentions={mentions} />

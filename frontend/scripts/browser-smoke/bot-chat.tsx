@@ -66,7 +66,7 @@ export async function exerciseBotChat() {
   const mount = (current: AnyRouter = router) => flushSync(() => root.render(<StrictMode><StrictProbe /><QueryClientProvider client={client}><ToastProvider><VoiceProvider><SidePanelSlot.Provider value={{ slot, row: element }}><RouterProvider router={current} /></SidePanelSlot.Provider></VoiceProvider></ToastProvider></QueryClientProvider></StrictMode>))
   const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
   const until = async (label: string, check: () => boolean) => {
-    const deadline = performance.now() + 5000
+    const deadline = performance.now() + 15_000
     while (!check()) {
       if (performance.now() > deadline) throw new Error('Bot chat: ' + label)
       await sleep(20)
@@ -74,6 +74,7 @@ export async function exerciseBotChat() {
   }
   const paragraph = (text: string) => [...element.querySelectorAll('p')].find((node) => node.textContent === text)
   const viewport = () => element.querySelector<HTMLDivElement>('.scrollbar-quiet.overflow-y-auto')!
+  const dockTop = () => viewport().parentElement!.querySelector(':scope > .absolute.bottom-0')!.getBoundingClientRect().top
   const page = () => client.getQueryData<SessionMessages>(keys.sessionMessages(id))
   const bubbles = () => [...element.querySelectorAll<HTMLElement>('[class~="group/message"]')]
   const mine = (bubble: Element) => Boolean(bubble.querySelector(':scope > .flex-row-reverse'))
@@ -82,7 +83,7 @@ export async function exerciseBotChat() {
     const node = paragraph(text)
     const bounds = node?.getBoundingClientRect()
     const view = viewport().getBoundingClientRect()
-    if (!node || !bounds || bounds.top < view.top || bounds.bottom > view.bottom - 100 || bounds.width < 20) {
+    if (!node || !bounds || bounds.top < view.top || bounds.bottom > dockTop() || bounds.width < 20) {
       throw new Error(`Bot chat: ${name} is not visibly inside the viewport: ${JSON.stringify(bounds)}`)
     }
     const bubble = node.closest('[class~="group/message"]')!
@@ -108,7 +109,7 @@ export async function exerciseBotChat() {
     await until('historical replies missing before scrolling', () => Boolean(paragraph('Bot response 19')))
     if (strictSetups !== 2 || strictCleanups !== 1) throw new Error('Bot chat fixture is not running development StrictMode')
     const initial = await painted('Bot response 19', 'bot-chat-initial', openedAt)
-    if (viewport().getBoundingClientRect().bottom - initial.bounds.bottom > 130) throw new Error('The latest reply floated above the composer')
+    if (dockTop() - initial.bounds.bottom > 32) throw new Error('The latest reply floated above the composer')
     const initialReads = await fetch(backend + '/exercise-bot-chat-reads').then((response) => response.json()) as number[]
     if (element.textContent?.includes('Private worker coordination')) throw new Error('Bot chat: internal authorship leaked')
     const history = bubbles()

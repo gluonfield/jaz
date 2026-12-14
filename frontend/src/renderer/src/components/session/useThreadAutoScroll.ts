@@ -8,8 +8,8 @@ export function isNearBottom(el: ScrollViewport): boolean {
   return el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM_PX
 }
 
-function clampedScrollTop(el: ScrollViewport): number {
-  return Math.min(el.scrollTop, Math.max(0, el.scrollHeight - el.clientHeight))
+function clampedScrollTop(el: ScrollViewport, top = el.scrollTop): number {
+  return Math.min(top, Math.max(0, el.scrollHeight - el.clientHeight))
 }
 
 export function createThreadScrollState() {
@@ -25,7 +25,7 @@ export function createThreadScrollState() {
     },
     scroll(el: ScrollViewport) {
       const currentTop = clampedScrollTop(el)
-      const movedUp = lastScrollTop !== undefined && currentTop < lastScrollTop - 1
+      const movedUp = lastScrollTop !== undefined && currentTop < clampedScrollTop(el, lastScrollTop) - 1
       const resized = scrollHeight !== undefined && el.scrollHeight !== scrollHeight
       scrollHeight = el.scrollHeight
       if (movedUp) {

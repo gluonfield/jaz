@@ -37,8 +37,8 @@ export const BotChat = memo(function BotChat({
     return () => clearTimeout(timer)
   }, [helloAt])
   const entries = useMemo(
-    () => (helloAt && !paging.hasEarlier ? [hello(bot, helloAt), ...chat.entries] : chat.entries),
-    [helloAt, paging.hasEarlier, bot, chat.entries],
+    () => (helloAt && !paging.hasEarlier ? [hello(bot, helloAt, newBot), ...chat.entries] : chat.entries),
+    [helloAt, paging.hasEarlier, bot, newBot, chat.entries],
   )
   const work = !helloAt ? { doing: 'typing' } :
     working && !chat.waiting ? chat.work :
@@ -56,6 +56,6 @@ export const BotChat = memo(function BotChat({
   )
 })
 
-function hello(bot: Bot, at: string): ChatEntry {
-  return { kind: 'bot', key: 'hello', at, botId: bot.id, name: bot.name, text: `Hi, I'm ${bot.name}. Tell me what you need, or pick something to start with.` }
+function hello(bot: Bot, at: string, newBot: boolean): ChatEntry {
+  return { kind: 'bot', key: 'hello', localId: newBot ? 'hello' : undefined, at, botId: bot.id, name: bot.name, text: `Hi, I'm ${bot.name}. Tell me what you need, or pick something to start with.` }
 }

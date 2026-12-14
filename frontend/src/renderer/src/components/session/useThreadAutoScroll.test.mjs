@@ -52,3 +52,15 @@ test('upward scroll on the same tick as content growth pauses bottom following i
   expect(scrollState.scroll(viewport)).toBe(true)
   expect(viewport.scrollTop).toBe(340)
 })
+
+test('the browser clamping scrollTop when the composer collapses keeps the next reply pinned', () => {
+  const state = createThreadScrollState()
+  const viewport = { clientHeight: 500, scrollHeight: 1000, scrollTop: 500 }
+  state.resize(viewport)
+  viewport.clientHeight = 650
+  viewport.scrollTop = 350
+  expect(state.scroll(viewport)).toBe(false)
+  viewport.scrollHeight = 2400
+  expect(state.resize(viewport)).toBe(false)
+  expect(viewport.scrollTop).toBe(2400)
+})

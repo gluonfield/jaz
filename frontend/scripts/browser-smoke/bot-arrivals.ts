@@ -70,16 +70,23 @@ export async function exerciseBotArrivals(
     const optimistic = sent()[0]
     const entrance = optimistic.closest('[aria-busy] > div')!.getAnimations()[0]
     if (!entrance) throw new Error('The optimistic post skipped its entrance')
-    await entrance.finished
+    entrance.pause()
+    entrance.currentTime = 175
     await captureBubble('group-pending', optimistic, clicked)
     const live = keys.sessionEvents(id)
     const copy = message(13, text, at, 'user')
     client.setQueryData(live, [copy])
     await until('the saved post never took over', () => Boolean(row(13)))
-    if (sent().length !== 1 || sent()[0] !== optimistic || row(13)!.getAnimations().length) throw new Error('The room duplicated or replayed a pending post')
+    const animations = row(13)!.getAnimations()
+    if (sent().length !== 1 || sent()[0] !== optimistic || animations.length !== 1 || animations[0] !== entrance) {
+      throw new Error('The room duplicated or restarted a pending post')
+    }
+    entrance.play()
+    await entrance.finished
     history = { ...history, events: [...history.events, copy], latest_event_seq: 13 }
     receipt.resolve()
     await until('post never completed', () => !input.disabled && !client.isFetching({ queryKey: keys.sessionMessages(id) }))
+    if (row(13)!.getAnimations().length || sent()[0] !== optimistic) throw new Error('The receipt replayed the sent bubble')
     const reply = 'Schedule checked. '.repeat(400) + 'Everything is ready.'
     const large = message(14, reply, '2001-01-02T12:00:00Z')
     const received = Date.now()
