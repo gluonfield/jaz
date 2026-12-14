@@ -6,6 +6,7 @@ import { bloom } from '@/components/home/scenery/bloom'
 import { crossing } from '@/components/home/scenery/crossing'
 import { H, W, type Frame, type Landscape, renderLandscape, renderSky } from '@/components/home/scenery/drawing'
 import { drift } from '@/components/home/scenery/drift'
+import { koi } from '@/components/home/scenery/koi'
 import { lanterns } from '@/components/home/scenery/lanterns'
 import { rings } from '@/components/home/scenery/rings'
 import { useAppearance } from '@/lib/appearance'
@@ -19,11 +20,12 @@ type Scene = Exclude<Scenery, 'blank'>
 const landscapes: Record<Scene, [Landscape, number, string]> = {
   afterglow: [afterglow, 471, 'object-center'],
   crossing: [crossing, 612, 'object-[62%_50%]'],
-  rings: [rings, 753, 'origin-bottom-right scale-200 object-bottom'],
+  rings: [rings, 753, 'origin-bottom-right scale-200 object-[74%_82%]'],
   beacon: [beacon, 894, 'object-left'],
   lanterns: [lanterns, 1035, 'object-[96%_50%]'],
   bloom: [bloom, 1176, 'object-[12%_50%]'],
   drift: [drift, 1317, 'origin-right scale-125 object-right'],
+  koi: [koi, 738, 'object-left'],
 }
 
 function Sky() {
