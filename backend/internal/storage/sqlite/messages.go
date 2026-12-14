@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"time"
 
 	"github.com/gluonfield/jaz/backend/internal/media"
@@ -302,29 +301,4 @@ func (s *Store) AdmitProviderInput(id string, input storage.Message) (int64, []p
 	}
 	s.mirrorMessageRecords(id, records)
 	return records[0].Seq, messages, storage.MediaRefsByToolCall(history), nil
-}
-
-func (s *Store) SaveProviderTail(id string, after, expectedLast int64, messages []provider.Message, reasoning map[int]string, refs map[string][]media.Ref) (int64, error) {
-	records, err := recordsFromProviderMessagesWithReasoningAndMedia(messages, reasoning, refs, time.Now().UTC())
-	if err != nil {
-		return 0, err
-	}
-	s.writeMu.Lock()
-	defer s.writeMu.Unlock()
-	next, err := messagedb.New(s.db).NextMessageSeq(context.Background(), id)
-	if err != nil {
-		return 0, err
-	}
-	if next != expectedLast+1 {
-		return 0, fmt.Errorf("thread %s changed since its provider input was admitted", id)
-	}
-	if err := s.replaceMessagesLocked(id, after, records); err != nil {
-		return 0, err
-	}
-	if s.exportMirror != nil {
-		if visible, err := s.LoadMessages(id); err == nil {
-			s.mirrorMessages(id, visible)
-		}
-	}
-	return after + int64(len(records)), nil
 }
