@@ -6,6 +6,7 @@ import { defineConfig } from 'electron-vite'
 import { defineCloudEnv } from './vite.cloud'
 import { pdfjsData } from './vite.pdfjs'
 import { defineReleaseEnv } from './vite.release'
+import { rendererResolve } from './vite.renderer'
 import { defineTelemetryEnv } from './vite.telemetry'
 
 export default defineConfig(({ mode }) => ({
@@ -20,12 +21,7 @@ export default defineConfig(({ mode }) => ({
   },
   renderer: {
     define: { ...defineTelemetryEnv(mode), ...defineCloudEnv(mode), ...defineReleaseEnv() },
-    resolve: {
-      alias: {
-        '@shared': resolve('src/shared'),
-        '@': resolve('src/renderer/src'),
-      },
-    },
+    resolve: rendererResolve,
     plugins: [
       // Must run before react().
       tanstackRouter({

@@ -61,7 +61,10 @@ export async function exerciseMarkdownDocuments() {
           <FileReaderLinkProvider sessionId="documents" onOpen={(next) => {
             opens += 1
             setFile(next)
-          }}><MessageMarkdown text={path} /></FileReaderLinkProvider>
+          }}>
+            <MessageMarkdown text={String.raw`\[\int_{-\infty}^{\infty}\frac{\sin x}{x}\,dx=\boxed{\pi}.\]`} />
+            <MessageMarkdown text={path} />
+          </FileReaderLinkProvider>
         </div>
         {file ? <div className="h-[55%] min-h-0 border border-border" data-document-reader>
           <SidePanelCloseGuard value={(guard) => {
@@ -242,6 +245,14 @@ export async function exerciseMarkdownDocuments() {
     for (const width of [1200, 390]) {
       await window.smoke.resize(width, 844)
       await until(() => Boolean(host.querySelector('.markdown-document-card > button')))
+      await document.fonts.ready
+      const math = host.querySelector('.katex-display .katex-html')!
+      const box = math.querySelector('.fbox')!.getBoundingClientRect()
+      const pi = math.querySelector('.boxpad .mathnormal')!.getBoundingClientRect()
+      const limit = math.querySelector('.msupsub .mord')!
+      if (box.left >= pi.left || box.right <= pi.right || parseFloat(getComputedStyle(limit).fontSize) >= parseFloat(getComputedStyle(math).fontSize)) {
+        throw new Error('Display math lost its result box or script sizing')
+      }
       await click(host.querySelector('.markdown-document-card > button'))
       await until(() => Boolean(host.querySelector('[data-document-reader] h1')))
       const reader = host.querySelector<HTMLElement>('[data-document-reader]')!
