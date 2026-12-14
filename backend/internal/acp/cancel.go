@@ -36,16 +36,16 @@ func (m *Manager) cancel(ctx context.Context, ref, origin string, replacing <-ch
 			return Job{}, err
 		}
 	}
-	if replacing == nil && m.clearGoalOnCancel(job) {
-		m.publishGoalClear(job)
-	}
 	reason := StopReasonCancelled
 	if origin == "park" {
 		reason = StopReasonParked
 	}
 	running, done := job.requestTurnCancel(reason, replacing)
 	if replacing != nil && !running {
-		return job.Snapshot(), nil
+		return Job{}, nil
+	}
+	if (replacing == nil || origin == "user_stop") && m.clearGoalOnCancel(job) {
+		m.publishGoalClear(job)
 	}
 	event := EventFromJob(job.Snapshot())
 	event.Origin = origin

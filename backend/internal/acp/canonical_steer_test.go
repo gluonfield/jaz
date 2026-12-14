@@ -16,29 +16,30 @@ import (
 	"github.com/gluonfield/jaz/protocol/protocoltest"
 )
 
+func submitToThread(t *testing.T, request func(string, string, string, int) []byte, path string) protocoltest.Submit {
+	return func(body string, status int) protocol.TurnSubmission {
+		t.Helper()
+		raw := request("POST", path+"/turns", body, status)
+		var result protocol.TurnSubmission
+		if status < 400 {
+			if err := json.Unmarshal(raw, &result); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return result
+	}
+}
+
 func TestCanonicalSendSteersAheadOfExplicitQueue(t *testing.T) {
 	jaz, id := nativeSteeringFixture(t, "")
 	request := jaz.chatHTTP()
 	path := "/v1/threads/" + id
-	request("POST", path+"/turns", protocoltest.EmptyReply, http.StatusBadRequest)
-	var waiting protocol.TurnSubmission
-	raw := request("POST", path+"/turns", protocoltest.Queue, http.StatusAccepted)
-	if err := json.Unmarshal(raw, &waiting); err != nil || !waiting.Queued || waiting.Turn.ClientRequestID != "later" {
-		t.Fatalf("explicit queue = %s (%v)", raw, err)
+	thread, err := jaz.store.LoadSession(id)
+	if err != nil || thread.Turn == nil {
+		t.Fatalf("active turn = %+v (%v)", thread.Turn, err)
 	}
-
-	var sent protocol.TurnSubmission
-	raw = request("POST", path+"/turns", protocoltest.Steer, http.StatusCreated)
-	if err := json.Unmarshal(raw, &sent); err != nil || sent.Queued || sent.Replayed || sent.Turn.ClientRequestID != "change" || sent.Turn.ID == "" {
-		t.Fatalf("send = %s (%v)", raw, err)
-	}
+	protocoltest.BusyTurn(t, thread.Turn.ID, submitToThread(t, request, path))
 	jaz.idle(id)
-	var replay protocol.TurnSubmission
-	raw = request("POST", path+"/turns", protocoltest.Retry, http.StatusOK)
-	if err := json.Unmarshal(raw, &replay); err != nil || !replay.Replayed || replay.Queued || replay.Turn.ID != sent.Turn.ID {
-		t.Fatalf("replay = %s (%v)", raw, err)
-	}
-	request("POST", path+"/turns", protocoltest.Conflict, http.StatusConflict)
 	var methods []string
 	for _, req := range readFakeACPRequests(t, filepath.Join(jaz.root, "requests.jsonl")) {
 		if req.Method == "_session/steering" {
@@ -76,6 +77,25 @@ func TestCanonicalSendSteersAheadOfExplicitQueue(t *testing.T) {
 	if updates := strings.Count(string(events), "event: queue_updated"); updates != 1 {
 		t.Fatalf("expected one event for explicit Queue only, got %d", updates)
 	}
+}
+
+func TestCanonicalCancel(t *testing.T) {
+	jaz, id := nativeSteeringFixture(t, "")
+	thread, err := jaz.store.LoadSession(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := jaz.chatHTTP()
+	protocoltest.CancelTurn(t, thread.Turn.ID, func() (bool, string) {
+		var result struct {
+			Canceled bool
+			Turn     protocol.Turn
+		}
+		if err := json.Unmarshal(request("POST", "/v1/threads/"+id+"/cancel", "", http.StatusOK), &result); err != nil {
+			t.Fatal(err)
+		}
+		return result.Canceled, result.Turn.ID
+	})
 }
 
 func TestCanonicalSendWaitsWhenSteeringUnsupported(t *testing.T) {
@@ -120,21 +140,14 @@ func TestCanonicalSendWaitsWhenSteeringUnsupported(t *testing.T) {
 		}
 	}
 	check("start")
-	const followup = `{"mode":"steer","text":"first follow-up, block until cancelled","client_request_id":"followup"}`
-	raw := request("POST", path+"/turns", followup, http.StatusAccepted)
-	var sent protocol.TurnSubmission
-	if err := json.Unmarshal(raw, &sent); err != nil || sent.Queued || len(jaz.queued(thread.ID)) != 1 || jaz.status(thread.ID).State != acp.StateRunning {
-		t.Fatalf("unsupported follow-up = %s (%v)", raw, err)
-	}
-	var retry protocol.TurnSubmission
-	asQueue := strings.Replace(followup, `"steer"`, `"queue"`, 1)
-	if err := json.Unmarshal(request("POST", path+"/turns", asQueue, http.StatusOK), &retry); err != nil || !retry.Replayed || retry.Queued || retry.Turn.ID != sent.Turn.ID {
-		t.Fatalf("retry = %+v (%v)", retry, err)
+	sent := protocoltest.WaitingSend(t, submitToThread(t, request, path))
+	if len(jaz.queued(thread.ID)) != 1 || jaz.status(thread.ID).State != acp.StateRunning {
+		t.Fatal("the running turn should keep the submitted follow-up waiting")
 	}
 	check("start", "followup")
 	request("POST", path+"/turns", `{"mode":"steer","text":"second follow-up","client_request_id":"second"}`, http.StatusAccepted)
 	check("start", "followup", "second")
-	request("POST", path+"/queue", fmt.Sprintf(`{"op":"delete","id":%q}`, sent.Turn.ID), http.StatusNotFound)
+	request("POST", path+"/queue", fmt.Sprintf(`{"op":"delete","id":%q}`, sent.ID), http.StatusNotFound)
 	checkAgent := func(want ...string) {
 		t.Helper()
 		records, err := store.LoadMessages(thread.ID)

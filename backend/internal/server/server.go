@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/gluonfield/jaz/backend/internal/turnrunner"
 	"net/http"
 	"os"
 	"strings"
@@ -68,6 +69,7 @@ type ACPManager interface {
 	Agents() []string
 	AnswerInteractive(context.Context, acp.InteractiveAnswer) error
 	Cancel(context.Context, string) (acp.Job, error)
+	CancelTurn(context.Context, turnrunner.CancelRequest) (turnrunner.TurnResult, error)
 	Stop(context.Context, string) (acp.Job, error)
 }
 

@@ -362,7 +362,10 @@ func TestHumanInputBoundariesResumeAwayRoutines(t *testing.T) {
 			}
 			prefix, status := "/v1/sessions/", http.StatusOK
 			if tc.path == "/turns" {
-				prefix, status = "/v1/threads/", http.StatusCreated
+				prefix = "/v1/threads/"
+				if !tc.busy {
+					status = http.StatusCreated
+				}
 			}
 			request := httptest.NewRequest(http.MethodPost, prefix+bot.ID+tc.path, strings.NewReader(tc.body))
 			response := httptest.NewRecorder()

@@ -63,7 +63,7 @@ type ThreadCreateRequest struct {
 }
 
 // A Local request can also carry the settings needed to start a native agent.
-func CloudThreadCreateBody(raw json.RawMessage) json.RawMessage {
+func CloudThreadCreateBody(raw json.RawMessage, cwd string) json.RawMessage {
 	var fields map[string]json.RawMessage
 	_ = json.Unmarshal(raw, &fields)
 	body := make(map[string]json.RawMessage)
@@ -76,6 +76,9 @@ func CloudThreadCreateBody(raw json.RawMessage) json.RawMessage {
 		if value, ok := fields[key]; ok {
 			body[key] = value
 		}
+	}
+	if cwd != "" {
+		body["device_cwd"], _ = json.Marshal(cwd)
 	}
 	encoded, _ := json.Marshal(body)
 	return encoded

@@ -13,6 +13,7 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	"github.com/gluonfield/jaz/backend/internal/threads"
 	"github.com/gluonfield/jaz/protocol"
+	"github.com/gluonfield/jaz/turnengine"
 )
 
 func queueTurn(session storage.Session, message storage.QueuedMessage, status string) storage.ThreadTurn {
@@ -168,7 +169,9 @@ func (s *Server) admitCanonicalPrompt(w http.ResponseWriter, r *http.Request, se
 		return
 	}
 	message.ClientRequestID = strings.TrimSpace(req.ClientRequestID)
-	message.Submitted = req.Mode != "queue"
+	if message.ClientRequestID == "" && storage.VoiceDelegationKey(message.Contexts) == "" {
+		message.ClientRequestID = s.Store.NewSessionID()
+	}
 	turn, ok := s.admitCanonicalTurn(w, r, session, message, req)
 	if !ok {
 		return
@@ -185,27 +188,24 @@ func (s *Server) admitCanonicalPrompt(w http.ResponseWriter, r *http.Request, se
 	if waiting {
 		waiting = s.dispatchSessionQueue(turn.Session) != turn.Message.ID
 	}
-	response, status := submissionResponse(turn, waiting)
-	writeJSON(w, status, response)
+	response := submissionResponse(turn, waiting)
+	writeJSON(w, response.HTTPStatus(), response)
 }
 
-func submissionResponse(turn threads.Submission, waiting bool) (protocol.TurnSubmission, int) {
-	state, status := "running", http.StatusCreated
-	if waiting || turn.Replayed {
-		state, status = "submitted", http.StatusAccepted
+func submissionResponse(turn threads.Submission, waiting bool) protocol.TurnSubmission {
+	steered := turn.Receipt != nil && turn.Receipt.Steered
+	if steered {
+		turn.Message.ID = turn.Receipt.TurnID
 	}
-	if waiting && !turn.Message.Submitted {
-		state = "queued"
-	}
-	if turn.Replayed {
-		status = http.StatusOK
-	}
-	return queueTurn(turn.Session, turn.Message, state).Submission(turn.Replayed), status
+	outcome := turnengine.Delivery(steered, waiting, !turn.Message.Submitted)
+	return queueTurn(turn.Session, turn.Message, outcome.Status()).Submission(turn.Replayed)
 }
 
 func (s *Server) admitCanonicalTurn(w http.ResponseWriter, r *http.Request, session storage.Session, message storage.QueuedMessage, req protocol.SubmitTurn) (turn threads.Submission, admitted bool) {
 	bot := session.SourceType == storage.SourceBot
-	direct := bot || canSteerPrompt(s.ACP, session, req)
+	decision := decidePrompt(s.ACP, session, req)
+	message.Submitted = decision != turnengine.Enqueue
+	direct := bot || decision == turnengine.Steer
 	if direct {
 		if s.ACP == nil {
 			writeError(w, http.StatusServiceUnavailable, errors.New("acp manager is not configured"))
@@ -293,11 +293,15 @@ func prepareSubmission(w http.ResponseWriter, store storage.Store, id string, me
 	return turn, true
 }
 
-func canSteerPrompt(manager ACPManager, session storage.Session, req protocol.SubmitTurn) bool {
-	if req.PlanRequested && (session.Turn == nil || !session.Turn.PlanRequested) {
-		return false
+func decidePrompt(manager ACPManager, session storage.Session, req protocol.SubmitTurn) turnengine.Action {
+	// SQLite durably queues every non-steer before the dispatcher claims it.
+	state := turnengine.State{Waiting: true}
+	if session.Turn != nil {
+		state.ActiveID = session.Turn.ID
+		state.CanSteer = manager != nil && manager.CanSteer(session.ID) && (!req.PlanRequested || session.Turn.PlanRequested) &&
+			!req.GoalRequested && len(req.Images) == 0 && len(req.AttachmentIDs) == 0
 	}
-	return req.Mode == "steer" && manager != nil && manager.CanSteer(session.ID)
+	return state.Decide(turnengine.Command{Mode: req.Mode})
 }
 
 func writeSubmissionError(w http.ResponseWriter, err error) {

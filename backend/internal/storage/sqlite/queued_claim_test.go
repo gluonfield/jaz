@@ -89,9 +89,12 @@ func TestPendingSendRemainsBoundToItsTurnThroughMixedQueueAndClaim(t *testing.T)
 	send := storage.QueuedMessage{ID: "send", Text: "delivered first", ClientRequestID: "client"}
 	send.Submit(nil)
 	explicit := storage.QueuedMessage{ID: "queue", Text: "later"}
-	queue := []storage.QueuedMessage{send, explicit}
+	queue := []storage.QueuedMessage{explicit, send}
 	if err := store.SaveSessionQueue(thread.ID, storage.QueueUpdate{After: queue}); err != nil {
 		t.Fatal(err)
+	}
+	if err := store.ClaimQueuedTurn(thread, explicit); !errors.Is(err, storage.ErrQueueChanged) {
+		t.Fatalf("stale queue selection overtook a submitted send: %v", err)
 	}
 	if err := store.ClaimQueuedTurn(thread, send); err != nil {
 		t.Fatal(err)

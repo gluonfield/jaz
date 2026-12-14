@@ -16,6 +16,7 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/sessionview"
 	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/turnengine"
 )
 
 var errQueueItemMissing = errors.New("queued prompt changed; refresh and try again")
@@ -186,23 +187,9 @@ func queuedPromptIndex(queue []storage.QueuedMessage, id string) (int, error) {
 }
 
 func reorderQueuedPrompts(queue []storage.QueuedMessage, ids []string) ([]storage.QueuedMessage, error) {
-	if len(ids) != len(queue) {
-		return queue, storage.ErrQueueChanged
-	}
-	byID := make(map[string]storage.QueuedMessage, len(queue))
-	for _, prompt := range queue {
-		byID[prompt.ID] = prompt
-	}
-	next := make([]storage.QueuedMessage, 0, len(queue))
-	seen := make(map[string]bool, len(ids))
-	for _, rawID := range ids {
-		id := strings.TrimSpace(rawID)
-		prompt, ok := byID[id]
-		if id == "" || !ok || seen[id] {
-			return queue, storage.ErrQueueChanged
-		}
-		seen[id] = true
-		next = append(next, prompt)
+	next, ok := turnengine.Reorder(queue, ids, func(m storage.QueuedMessage) string { return m.ID })
+	if !ok {
+		return nil, storage.ErrQueueChanged
 	}
 	return next, nil
 }
@@ -417,7 +404,7 @@ func (s *Server) claimNextTurn(sessionID string) (storage.Session, *storage.Queu
 			return session, nil, false, nil
 		}
 		prompts := s.assignQueuedMessageIDs(storage.CanonicalQueuedMessages(session.QueuedMessages))
-		prompt, ready := nextQueuedPrompt(prompts)
+		prompt, ready := storage.NextQueuedPrompt(prompts)
 		if !ready {
 			// Empty queue still yields work when a goal is live; otherwise drop any
 			// stale (non-canonical) entries and report nothing to run. A goal goes
@@ -482,22 +469,6 @@ func promptAdmissionKey(sessionID string) string {
 // that turn and not the work queued behind it.
 func takesQueuedTurns(status string) bool {
 	return status == storage.StatusIdle || status == storage.StatusError
-}
-
-func nextQueuedPrompt(prompts []storage.QueuedMessage) (storage.QueuedMessage, bool) {
-	var next storage.QueuedMessage
-	for _, prompt := range prompts {
-		if prompt.StartError != "" {
-			continue
-		}
-		if prompt.Submitted {
-			return prompt, true
-		}
-		if next.ID == "" || next.IsInternal() && !prompt.IsInternal() {
-			next = prompt
-		}
-	}
-	return next, next.ID != ""
 }
 
 func markSessionRunning(session *storage.Session) {
@@ -681,7 +652,7 @@ func (s *Server) canStartQueuedTurn(session storage.Session) bool {
 	if session.SourceType == storage.SourceCloudLocalExec {
 		return false
 	}
-	prompt, ready := nextQueuedPrompt(storage.CanonicalQueuedMessages(session.QueuedMessages))
+	prompt, ready := storage.NextQueuedPrompt(storage.CanonicalQueuedMessages(session.QueuedMessages))
 	if !ready {
 		return false
 	}

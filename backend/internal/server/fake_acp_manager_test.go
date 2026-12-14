@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"github.com/gluonfield/jaz/backend/internal/turnrunner"
 	"slices"
 	"sync"
 	"time"
@@ -301,6 +302,11 @@ func (f *fakeACPManager) AnswerInteractive(ctx context.Context, answer acp.Inter
 
 func (f *fakeACPManager) Stop(ctx context.Context, id string) (acp.Job, error) {
 	return f.Cancel(ctx, id)
+}
+
+func (f *fakeACPManager) CancelTurn(ctx context.Context, req turnrunner.CancelRequest) (turnrunner.TurnResult, error) {
+	_, err := f.Cancel(ctx, req.ThreadID)
+	return turnrunner.TurnResult{TurnID: req.TurnID, Disposition: turnrunner.DispositionCancelled}, err
 }
 
 func (f *fakeACPManager) Cancel(ctx context.Context, _ string) (acp.Job, error) {

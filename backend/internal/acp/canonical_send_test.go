@@ -68,8 +68,12 @@ func TestCanonicalBotSendIsVisibleBeforeAcknowledgement(t *testing.T) {
 				t.Helper()
 				body := fmt.Sprintf(`{"text":%q,"client_request_id":%q}`, text, key)
 				var sent protocol.TurnSubmission
-				raw := request("POST", path+"/turns", body, http.StatusCreated)
-				if err := json.Unmarshal(raw, &sent); err != nil || sent.Queued || sent.Replayed || sent.Turn.ID == "" || sent.Turn.Status != "running" || sent.Turn.ClientRequestID != key {
+				code, status := http.StatusCreated, "running"
+				if key == "correction" && agent == acp.AgentCodex {
+					code, status = http.StatusOK, "steered"
+				}
+				raw := request("POST", path+"/turns", body, code)
+				if err := json.Unmarshal(raw, &sent); err != nil || sent.Queued || sent.Replayed || sent.Turn.ID == "" || sent.Turn.Status != status || sent.Turn.ClientRequestID != key {
 					t.Fatalf("submit = %s (%v)", raw, err)
 				}
 				var history struct {

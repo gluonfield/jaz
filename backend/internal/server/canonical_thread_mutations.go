@@ -234,7 +234,7 @@ func (s *Server) replayLocalVoiceReceipt(w http.ResponseWriter, session storage.
 	if !turn.Replayed {
 		return replayInputMessage(w, s.Store, session.ID, req)
 	}
-	response, status := submissionResponse(turn, turn.Waiting())
-	writeJSON(w, status, response)
+	response := submissionResponse(turn, turn.Waiting())
+	writeJSON(w, response.HTTPStatus(), response)
 	return true
 }

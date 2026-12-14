@@ -292,7 +292,7 @@ func (s *Store) ClaimQueuedTurn(session storage.Session, prompt storage.QueuedMe
 	if err := taskAdmission(ctx, tasks, current.ID); err != nil {
 		return err
 	}
-	prompt, kept, err := storage.TakeQueuedMessage(current.QueuedMessages, prompt)
+	prompt, kept, err := storage.ClaimQueuedMessage(current.QueuedMessages, prompt)
 	if err != nil {
 		return err
 	}

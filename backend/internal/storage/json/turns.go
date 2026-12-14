@@ -106,7 +106,7 @@ func (s *Store) ClaimQueuedTurn(session storage.Session, prompt storage.QueuedMe
 	if current.Status == storage.StatusRunning {
 		return storage.ErrThreadRunning
 	}
-	prompt, current.QueuedMessages, err = storage.TakeQueuedMessage(current.QueuedMessages, prompt)
+	prompt, current.QueuedMessages, err = storage.ClaimQueuedMessage(current.QueuedMessages, prompt)
 	if err != nil {
 		return err
 	}

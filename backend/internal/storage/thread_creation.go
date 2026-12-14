@@ -34,7 +34,7 @@ var ErrTurnRequestConflict = errors.New("turn request ID was already used with a
 type TurnReceipt struct {
 	Fingerprint string
 	TurnID      string
-	CloudSteer  bool
+	Steered     bool
 	Discarded   bool
 	RequestID   string
 	VoiceKey    string

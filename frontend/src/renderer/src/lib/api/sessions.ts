@@ -88,7 +88,6 @@ export function usesCloudThread(input: CreateSessionInput): boolean {
 }
 
 export function createsWithOpeningTurn(input: CreateSessionInput): boolean {
-  if (!isCloudApiSession() && input.backend === 'cloud' && input.executor_target) return false
   const deferredLocalConfig = input.execution_mode !== 'local_acp' && Object.keys(input.config_options ?? {}).length > 0
   return !deferredLocalConfig && Boolean(threadCapabilities(usesCloudThread(input)).create_with_initial_message)
 }

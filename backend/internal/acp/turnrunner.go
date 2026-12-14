@@ -8,6 +8,7 @@ import (
 
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	"github.com/gluonfield/jaz/backend/internal/turnrunner"
+	"github.com/gluonfield/jaz/turnengine"
 )
 
 var _ turnrunner.Runner = (*Manager)(nil)
@@ -56,13 +57,33 @@ func (m *Manager) CancelTurn(ctx context.Context, req turnrunner.CancelRequest) 
 	if req.ThreadID == "" {
 		return turnrunner.TurnResult{}, turnrunner.ErrThreadNotFound
 	}
-	job, err := m.cancel(ctx, req.ThreadID, cmp.Or(req.Origin, "unknown"), nil)
+	var done <-chan struct{}
+	if req.TurnID != "" {
+		job, err := m.job(req.ThreadID)
+		if err != nil {
+			return turnrunner.TurnResult{}, nil
+		}
+		job.mu.RLock()
+		var state turnengine.State
+		if job.turn != nil {
+			state.ActiveID, done = job.turn.id, job.turn.done
+		}
+		job.mu.RUnlock()
+		if state.Decide(turnengine.Command{Mode: "cancel", ExpectedID: req.TurnID}) != turnengine.Stop {
+			return turnrunner.TurnResult{}, nil
+		}
+	}
+	job, err := m.cancel(ctx, req.ThreadID, cmp.Or(req.Origin, "unknown"), done)
+	if err == nil && job.ID == "" {
+		return turnrunner.TurnResult{}, nil
+	}
 	if err != nil {
 		return turnrunner.TurnResult{}, mapTurnError(err)
 	}
 	return turnrunner.TurnResult{
 		ThreadID:    job.ID,
 		State:       job.State,
+		TurnID:      req.TurnID,
 		Disposition: turnrunner.DispositionCancelled,
 	}, nil
 }

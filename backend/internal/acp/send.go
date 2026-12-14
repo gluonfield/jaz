@@ -12,6 +12,7 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	"github.com/gluonfield/jaz/backend/internal/turnrunner"
 	sharedprompt "github.com/gluonfield/jaz/protocol/prompt"
+	"github.com/google/uuid"
 )
 
 var ErrSteeringUnsupported = fmt.Errorf("acp %w", turnrunner.ErrSteeringUnsupported)
@@ -274,7 +275,18 @@ func (m *Manager) sendOnce(ctx context.Context, req SendRequest, opts sendOption
 	if opts.transcript == sendTranscriptUserMessage && req.FromUser {
 		output = &storage.TurnOutput{User: true}
 	}
+	var turnID string
+	switch {
+	case req.Receipt != nil:
+		turnID = req.Receipt.TurnID
+	case session.Turn != nil && (session.Turn.PendingMessage != nil || opts.continuing || opts.frozenPrompt != nil):
+		turnID = session.Turn.ID
+	}
+	if turnID == "" {
+		turnID = "turn-" + uuid.NewString()
+	}
 	turn := storage.Turn{
+		ID:             turnID,
 		DispatchID:     req.DispatchID,
 		StartedAt:      time.Now().UTC(),
 		ContinuationOf: opts.continuationOf,
@@ -477,6 +489,10 @@ func (m *Manager) reserveSteer(job *jobState, req SteerRequest, contexts []stora
 	var messages []storage.Message
 	if req.transcript == sendTranscriptUserMessage {
 		messages = append(messages, userMessageRecord(req, contexts))
+	}
+	if req.Receipt != nil && !req.Receipt.Steered {
+		req.Receipt.TurnID = session.Turn.ID
+		req.Receipt.Steered = true
 	}
 	if err := m.store.UpdateTurn(job.ID, update, messages...); err != nil {
 		return steerSlot{}, fmt.Errorf("reserve steering: %w", err)

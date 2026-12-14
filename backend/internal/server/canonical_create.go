@@ -21,6 +21,7 @@ import (
 	sessionsapi "github.com/gluonfield/jaz/backend/internal/httpapi/sessions"
 	"github.com/gluonfield/jaz/backend/internal/sessionview"
 	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/threads"
 )
 
 const localThreadActor = "local"
@@ -67,20 +68,7 @@ func (s *Server) createCanonicalThread(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusServiceUnavailable, cloudsync.ErrNotConnected)
 			return
 		}
-		if target := firstNonEmpty(req.ExecutorTarget, req.MachineID); target != "" && target != "cloud" {
-			if req.InitialMessage != nil {
-				writeError(w, http.StatusBadRequest, errDeviceOpeningTurn)
-				return
-			}
-			response, status, err := s.createCloudDeviceThread(r.Context(), bridge, workspace, *req, raw)
-			if err != nil {
-				cloud.WriteError(w, err)
-				return
-			}
-			cloud.WriteRawJSON(w, status, response)
-			return
-		}
-		response, status, err := bridge.CreateCanonicalThread(r.Context(), workspace, firstNonEmpty(req.ExecutorTarget, req.MachineID), sessionsapi.CloudThreadCreateBody(raw))
+		response, status, err := s.createCloudThread(r.Context(), bridge, workspace, *req, raw)
 		if err != nil {
 			cloud.WriteError(w, err)
 			return
@@ -124,6 +112,7 @@ func (s *Server) createCanonicalThread(w http.ResponseWriter, r *http.Request) {
 		hash := sha256.Sum256(fingerprint)
 		creation.Fingerprint = hex.EncodeToString(hash[:])
 	}
+	var receipt *storage.TurnReceipt
 	if req.InitialMessage != nil {
 		message, err := normalizeCanonicalPrompt(req.InitialMessage)
 		if err != nil {
@@ -136,7 +125,21 @@ func (s *Server) createCanonicalThread(w http.ResponseWriter, r *http.Request) {
 		}
 		message.ID = "turn-" + s.Store.NewSessionID()
 		message.ClientRequestID = optionalRequestID(req.ClientMessageID)
-		message.SentAt = time.Now().UTC()
+		message.SentAt = time.Now().UTC().Truncate(time.Millisecond)
+		if message.ClientRequestID == "" {
+			message.ClientRequestID = creation.Key
+		}
+		if message.ClientRequestID != "" {
+			fingerprint, err := threads.SubmissionFingerprint(message, *req.InitialMessage)
+			if err != nil {
+				writeError(w, http.StatusBadRequest, err)
+				return
+			}
+			receipt = &storage.TurnReceipt{
+				RequestID: message.ClientRequestID, VoiceKey: storage.VoiceDelegationKey(message.Contexts),
+				Fingerprint: fingerprint, TurnID: message.ID, CreatedAt: message.SentAt,
+			}
+		}
 		creation.Opening = &message
 	}
 	creator, ok := s.ACP.(canonicalThreadCreator)
@@ -152,6 +155,7 @@ func (s *Server) createCanonicalThread(w http.ResponseWriter, r *http.Request) {
 		staged, err = s.stageCanonicalImages(id, opening, req.InitialMessage.Images)
 		if err == nil {
 			opening.Submit(staged)
+			opening.Record.Receipt = receipt
 		}
 		return err
 	})

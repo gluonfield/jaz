@@ -237,6 +237,11 @@ func TestCanonicalOpeningTurnIsAtomicAndReplayable(t *testing.T) {
 	if err != nil || saved.Turn == nil || saved.Turn.PendingMessage == nil || saved.Turn.PendingMessage.ID != expected.Opening {
 		t.Fatalf("opening turn not claimed once: %+v (%v)", saved.Turn, err)
 	}
+	retry := canonicalRequest(handler, "POST", "/v1/threads/"+expected.ID+"/turns", `{"client_request_id":"msg01","text":"Open this conversation"}`)
+	var receiptTurn protocol.TurnSubmission
+	if retry.Code != 200 || json.Unmarshal(retry.Body.Bytes(), &receiptTurn) != nil || !receiptTurn.Replayed || receiptTurn.Turn.ID != expected.Opening {
+		t.Fatalf("opening retry = %d %s", retry.Code, retry.Body)
+	}
 	records, err := store.LoadMessageRecords(expected.ID)
 	if err != nil || len(records) != 1 || records[0].Content != "Open this conversation" || !records[0].FromUser {
 		t.Fatalf("opening transcript = %+v (%v)", records, err)
@@ -420,7 +425,15 @@ func TestCanonicalSendLosesSteeringDuringAdmission(t *testing.T) {
 				t.Fatal(err)
 			}
 			agent := &fakeACPManager{job: acp.Job{ID: session.ID, State: acp.StateRunning}, steerSupported: true}
+			if err := store.StartSessionTurn(session.ID, storage.Turn{ID: "first"}); err != nil {
+				t.Fatal(err)
+			}
 			agent.onSteer = func() {
+				if ending == acp.StateIdle {
+					if err := store.FinishSessionTurn(session.ID, storage.StatusIdle, "", time.Now(), nil); err != nil {
+						t.Error(err)
+					}
+				}
 				agent.mu.Lock()
 				defer agent.mu.Unlock()
 				agent.steerSupported = false
@@ -786,6 +799,10 @@ type stubModeBBridge struct {
 
 func (stubModeBBridge) ActiveWorkspaceID() string {
 	return "ws-cloud"
+}
+
+func (stubModeBBridge) UsesLocalAgent(context.Context, string, string) (bool, error) {
+	return true, nil
 }
 
 func (stubModeBBridge) StartLocalTurn(_ context.Context, _, _ string, req cloudsync.StartLocalTurnRequest) (cloudsync.StartLocalTurnResponse, int, error) {

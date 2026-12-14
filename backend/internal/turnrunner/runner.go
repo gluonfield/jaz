@@ -41,6 +41,7 @@ type TurnRequest struct {
 }
 
 type CancelRequest struct {
+	TurnID      string `json:"turn_id,omitempty"`
 	ThreadID    string `json:"thread_id"`
 	ActorUserID string `json:"actor_user_id,omitempty"`
 	Origin      string `json:"origin,omitempty"`

@@ -62,6 +62,24 @@ func postLocalTurn[T any](ctx context.Context, s *Service, ref LocalTurnRef, ope
 	return response, code, err
 }
 
+func (s *Service) UsesLocalAgent(ctx context.Context, workspace, threadID string) (bool, error) {
+	acc, ok := s.currentAccountToken(workspace)
+	if !ok || acc.Token == "" {
+		return false, ErrNotConnected
+	}
+	thread, err := s.clientFor(acc.ID).getThread(ctx, acc.BaseURL, acc.Token, threadID)
+	if err != nil {
+		return false, err
+	}
+	var runtime storage.RuntimeRef
+	if len(thread.RuntimeRefJSON) != 0 {
+		if err := json.Unmarshal(thread.RuntimeRefJSON, &runtime); err != nil {
+			return false, err
+		}
+	}
+	return runtime.ExecutionMode == "local_acp", nil
+}
+
 func (s *Service) StartLocalTurn(ctx context.Context, workspace, threadID string, req StartLocalTurnRequest) (StartLocalTurnResponse, int, error) {
 	ref := LocalTurnRef{WorkspaceID: workspace, ThreadID: threadID}
 	resp, code, err := postLocalTurn[StartLocalTurnResponse](ctx, s, ref, "", req)

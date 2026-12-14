@@ -143,6 +143,7 @@ type jobState struct {
 }
 
 type activeTurn struct {
+	id                    string
 	promptSending         bool
 	promptObserved        bool
 	done                  chan struct{}
@@ -405,6 +406,7 @@ func (j *jobState) beginTurnLocked(completion CompletionMode, stored storage.Tur
 	j.usage.startTurn()
 	j.turnResultDiscarded = false
 	j.turn = &activeTurn{
+		id:              stored.ID,
 		done:            make(chan struct{}),
 		completion:      completion,
 		planRequested:   stored.PlanRequested,

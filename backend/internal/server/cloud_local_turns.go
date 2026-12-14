@@ -21,11 +21,13 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	"github.com/gluonfield/jaz/protocol"
+	"github.com/gluonfield/jaz/turnengine"
 )
 
 type cloudLocalTurnBridge interface {
 	cloudThreadCreator
 	cloudlocal.LeaseAPI
+	UsesLocalAgent(context.Context, string, string) (bool, error)
 	OpenWorkspaceRunFile(context.Context, string, string, string) (*http.Response, error)
 	StartLocalTurn(context.Context, string, string, cloudsync.StartLocalTurnRequest) (cloudsync.StartLocalTurnResponse, int, error)
 }
@@ -76,7 +78,7 @@ func (s *Server) createModeBCloudThread(w http.ResponseWriter, r *http.Request, 
 	}
 	input := req.CloudThread(workspace)
 	input.ModelProfileID = ""
-	input.DeviceCwd, input.DeviceGrantID = "", ""
+	input.ExecutionMode = "local_acp"
 	input.GitRepos = []cloudsync.ThreadGitRepoSpec{}
 	input.SourceType = strings.TrimSpace(req.SourceType)
 	input.SourceID = strings.TrimSpace(req.SourceID)
@@ -231,6 +233,16 @@ func (s *Server) trySubmitModeBTurn(w http.ResponseWriter, r *http.Request, work
 		writeError(w, http.StatusServiceUnavailable, cloudsync.ErrNotConnected)
 		return true
 	}
+	if !explicitLocal {
+		local, err := bridge.UsesLocalAgent(r.Context(), workspace, cloudThreadID)
+		if err != nil {
+			cloudapi.WriteError(w, err)
+			return true
+		}
+		if !local {
+			return false
+		}
+	}
 	req.ExecutorTarget = firstNonEmpty(req.ExecutorTarget, req.MachineID)
 	if r.Pattern == threadTurnRoute {
 		if err := req.NormalizeMode(); err != nil {
@@ -338,10 +350,10 @@ func (s *Server) submitCloudLocalTurn(w http.ResponseWriter, r *http.Request, br
 	}
 	local = cloudLocalRequest(accepted.Message)
 	active, running := s.activeLocalTurns.Load(cloudLocalKey(workspace, cloudThreadID))
-	if !accepted.Replayed && running && !message.CloudLocal.HasMedia() && canSteerPrompt(s.ACP, accepted.Session, req) {
+	if !accepted.Replayed && running && !message.CloudLocal.HasMedia() && decidePrompt(s.ACP, accepted.Session, req) == turnengine.Steer {
 		receipt := *accepted.Receipt
 		receipt.TurnID = active.(*activeCloudLocalTurn).turnID
-		receipt.CloudSteer = true
+		receipt.Steered = true
 		input := cloudLocalSteer(runner.ID, local)
 		input.Receipt = &receipt
 		_, err := s.ACP.Steer(r.Context(), input)
@@ -352,11 +364,10 @@ func (s *Server) submitCloudLocalTurn(w http.ResponseWriter, r *http.Request, br
 			return protocol.TurnSubmission{}, 0, false
 		}
 	}
-	if accepted.Receipt != nil && accepted.Receipt.CloudSteer {
-		response, status := submissionResponse(accepted, false)
-		response.Turn.ID = accepted.Receipt.TurnID
+	if accepted.Receipt != nil && accepted.Receipt.Steered {
+		response := submissionResponse(accepted, false)
 		response.Turn.ThreadID = cloudThreadID
-		return response, status, true
+		return response, response.HTTPStatus(), true
 	}
 	if !accepted.Replayed {
 		if cloudLocalQueueFull(accepted.Session.QueuedMessages, message.CloudLocal) {

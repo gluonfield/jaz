@@ -5,6 +5,7 @@ import (
 
 	"github.com/gluonfield/acp-transport/jsonrpc"
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
+	"github.com/google/uuid"
 )
 
 // The agent can begin work that no prompt asked for: Claude Code wakes its
@@ -89,6 +90,7 @@ func (m *Manager) startAgentRun(job *jobState, report json.RawMessage) {
 	// ran before it names them, so a restart that loses its report, or a
 	// report that names none, still delivers to them.
 	owed := job.work.tasks.idle()
+	owed.ID = "turn-" + uuid.NewString()
 	// A turn that holds the thread first takes this work over.
 	started, err := m.store.ClaimTurn(job.ID, owed)
 	if err != nil || !started {

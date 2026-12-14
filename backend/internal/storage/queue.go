@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/gluonfield/jaz/protocol"
+	"github.com/gluonfield/jaz/turnengine"
 )
 
 type QueuedMessage struct {
@@ -67,7 +68,7 @@ func (message QueuedMessage) SentByAgent() bool {
 func (message QueuedMessage) Turn(at time.Time) *Turn {
 	sent := message.SentByAgent()
 	return &Turn{
-		StartedAt: at, PendingMessage: &message, ParentOutput: message.ParentOutput,
+		ID: message.ID, StartedAt: at, PendingMessage: &message, ParentOutput: message.ParentOutput,
 		ParentVisible: sent, NotifyParent: sent && !message.PlanRequested,
 	}
 }
@@ -277,6 +278,28 @@ func MarshalQueuedMessage(message *QueuedMessage) (string, error) {
 		return "", err
 	}
 	return string(data), nil
+}
+
+func NextQueuedPrompt(prompts []QueuedMessage) (QueuedMessage, bool) {
+	return turnengine.Next(prompts, func(prompt QueuedMessage) turnengine.Lane {
+		switch {
+		case prompt.StartError != "":
+			return turnengine.Blocked
+		case prompt.Submitted:
+			return turnengine.Submitted
+		case prompt.IsInternal():
+			return turnengine.Background
+		default:
+			return turnengine.Queued
+		}
+	})
+}
+
+func ClaimQueuedMessage(queue []QueuedMessage, selected QueuedMessage) (QueuedMessage, []QueuedMessage, error) {
+	if next, ok := NextQueuedPrompt(queue); !ok || next.ID != selected.ID {
+		return QueuedMessage{}, nil, ErrQueueChanged
+	}
+	return TakeQueuedMessage(queue, selected)
 }
 
 func TakeQueuedMessage(queue []QueuedMessage, selected QueuedMessage) (QueuedMessage, []QueuedMessage, error) {

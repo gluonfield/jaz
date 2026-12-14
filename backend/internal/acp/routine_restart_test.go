@@ -306,7 +306,7 @@ func TestUserMessageSteersABusyBotBeforeAnEarlierRoutine(t *testing.T) {
 	}
 	jaz.eventually("the run queued", func() bool { return len(jaz.queued(bot.ID)) == 1 })
 	request := jaz.chatHTTP()
-	request(http.MethodPost, "/v1/threads/"+bot.ID+"/turns", `{"text":"and the user's follow-up","client_request_id":"follow-up"}`, http.StatusCreated)
+	request(http.MethodPost, "/v1/threads/"+bot.ID+"/turns", `{"text":"and the user's follow-up","client_request_id":"follow-up"}`, http.StatusOK)
 	jaz.waitRun(run.ID, loops.RunStatusOK)
 	prompts := jaz.prompts()
 	if len(prompts) != 3 || !strings.Contains(prompts[1], "the user's follow-up") || !strings.Contains(prompts[2], "[routine] Inbox") {

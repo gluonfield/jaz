@@ -1029,11 +1029,13 @@ test.each([
   ['local', {}, 'Opening message'],
   ['cloud', {}, undefined],
   ['local', { backend: 'cloud', model_profile_id: 'openai' }, undefined],
+  ['local', { backend: 'cloud', executor_target: 'device:mac', device_grant_id: 'repo', device_cwd: '/work' }, undefined],
   ['local', { execution_mode: 'local_acp' }, undefined],
   ['cloud', { title: 'Named thread' }, 'Named thread'],
 ])('opening a %s thread derives provisional titles at submission (%j)', async (mode, input, title) => {
   const { api } = fixture()
   api.setApiServerMode(mode, { create_with_initial_message: true })
+  api.threadCapabilities(true).create_with_initial_message = true
   const requests = []
   replace('fetch', async (_url, init) => {
     requests.push(JSON.parse(init.body))
@@ -1042,6 +1044,9 @@ test.each([
   await expect(api.submitNewSession(input, ' Opening message ', {}, () => {})).rejects.toThrow('Stop after creation')
   expect(requests).toHaveLength(1)
   expect(requests[0].title).toBe(title)
+  if (input.executor_target) {
+    expect(requests[0]).toMatchObject({ ...input, initial_message: { text: ' Opening message ' } })
+  }
 })
 
 test.each(['local', 'cloud'])('canonical %s history, queue and opening turn use the same endpoints', async (mode) => {

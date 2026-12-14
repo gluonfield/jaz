@@ -110,6 +110,7 @@ func TestCloudDesktopExecutionUsesCanonicalThreadAndTurn(t *testing.T) {
 		t.Fatal(err)
 	}
 	var mu sync.Mutex
+	mode := "local_acp"
 	seen := map[string]bool{}
 	var waiting string
 	var throttled bool
@@ -133,10 +134,19 @@ func TestCloudDesktopExecutionUsesCanonicalThreadAndTurn(t *testing.T) {
 			id := remoteThread
 			if create["executor_target"] == "device:machine-1" {
 				id = "cloud-device"
+				if create["device_grant_id"] != "workspace" || create["device_cwd"] != folder || create["initial_message"] == nil {
+					t.Errorf("device thread lost its execution binding: %v", create)
+				}
 			} else if create["initial_message"] != nil {
 				t.Errorf("native opening was sent to the Cloud harness: %v", create)
 			}
 			writeJSON(w, http.StatusCreated, map[string]any{"id": id, "run_id": "run-1", "status": "idle"})
+		case nativePath:
+			mu.Lock()
+			defer mu.Unlock()
+			writeJSON(w, http.StatusOK, map[string]any{"id": remoteThread, "runtime_ref_json": map[string]string{"execution_mode": mode}})
+		case nativePath + "/turns":
+			writeJSON(w, http.StatusCreated, map[string]any{"turn": map[string]string{"id": "switched-on-web"}})
 		case nativePath + "/local-turns":
 			var input cloudsync.StartLocalTurnRequest
 			_ = json.NewDecoder(r.Body).Decode(&input)
@@ -246,8 +256,8 @@ func TestCloudDesktopExecutionUsesCanonicalThreadAndTurn(t *testing.T) {
 		case "/v1/threads/cloud-device/turns":
 			var in map[string]any
 			_ = json.NewDecoder(r.Body).Decode(&in)
-			if in["executor_target"] != "device:machine-1" || in["device_grant_id"] != "workspace" || in["device_cwd"] != folder {
-				t.Errorf("device turn lost its execution binding: %v", in)
+			if in["executor_target"] != nil || in["device_grant_id"] != nil || in["device_cwd"] != nil {
+				t.Errorf("desktop overrode Cloud execution: %v", in)
 			}
 			writeJSON(w, http.StatusCreated, map[string]any{"turn": map[string]string{"id": "device-turn"}})
 		default:
@@ -476,9 +486,15 @@ func TestCloudDesktopExecutionUsesCanonicalThreadAndTurn(t *testing.T) {
 	if out := request(http.MethodGet, nativePath+"/queue", "", http.StatusOK); !strings.Contains(out, `"queue":[]`) {
 		t.Fatalf("Cloud must return the now-empty queue: %s", out)
 	}
+	mu.Lock()
+	mode = "cloud"
+	mu.Unlock()
+	if out := request(http.MethodPost, nativePath+"/turns", `{"text":"continue after switch"}`, http.StatusCreated); !strings.Contains(out, "switched-on-web") {
+		t.Fatalf("stale runner overrode the new execution choice: %s", out)
+	}
 	deviceCreate, _ := json.Marshal(map[string]any{
 		"backend": "cloud", "space_id": "project-1", "model_profile_id": "fixture", "executor_target": "device:machine-1",
-		"device_grant_id": "workspace", "device_cwd": folder,
+		"device_grant_id": "workspace", "device_cwd": folder, "initial_message": map[string]string{"text": "open"},
 	})
 	if err := os.Remove(alias); err != nil {
 		t.Fatal(err)

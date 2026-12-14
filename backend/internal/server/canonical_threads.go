@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"github.com/gluonfield/jaz/backend/internal/turnrunner"
 	"io"
 	"net/http"
 
@@ -98,10 +99,20 @@ func (s *Server) handleCancelCanonicalThread(w http.ResponseWriter, r *http.Requ
 		writeError(w, http.StatusNotFound, storage.ErrSessionNotFound)
 		return
 	}
-	if s.ACP != nil {
-		_, _ = s.ACP.Cancel(r.Context(), session.ID)
+	var canceled bool
+	if session.Turn != nil && session.Turn.ID != "" && s.ACP != nil {
+		out, err := s.ACP.CancelTurn(r.Context(), turnrunner.CancelRequest{ThreadID: session.ID, TurnID: session.Turn.ID, Origin: "user_stop"})
+		canceled = out.Disposition == turnrunner.DispositionCancelled
+		if err != nil {
+			writeError(w, http.StatusConflict, err)
+			return
+		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"canceled": true})
+	result := map[string]any{"canceled": canceled, "thread_id": session.ID}
+	if canceled {
+		result["turn"] = queueTurn(session, storage.QueuedMessage{ID: session.Turn.ID, SentAt: session.Turn.StartedAt}, "interrupted")
+	}
+	writeJSON(w, http.StatusOK, result)
 }
 
 func (s *Server) cancelCloudThread(w http.ResponseWriter, r *http.Request, workspace, id string) {
@@ -195,18 +206,6 @@ func (s *Server) forwardThreadInput(w http.ResponseWriter, r *http.Request, work
 	id := r.PathValue("id")
 	if s.trySubmitModeBTurn(w, r, workspace, id, body) {
 		return true
-	}
-	if action == cloudsync.SubmitTurn {
-		execution, err := s.loadCloudDeviceExecution(workspace, id)
-		if err != nil {
-			writeError(w, http.StatusInternalServerError, err)
-			return true
-		}
-		body, err = execution.apply(body)
-		if err != nil {
-			writeError(w, http.StatusBadRequest, err)
-			return true
-		}
 	}
 	bridge, ok := s.Cloud.(interface {
 		SendThreadInput(context.Context, string, string, cloudsync.ThreadInput, json.RawMessage) (json.RawMessage, int, error)

@@ -104,7 +104,7 @@ func insertTurnReceipt(ctx context.Context, q *threaddb.Queries, id string, rece
 	for _, key := range storage.TurnRequestKeys(receipt.RequestID, receipt.VoiceKey) {
 		params := threaddb.InsertThreadTurnReceiptParams{
 			ThreadID: id, RequestKey: key, Fingerprint: receipt.Fingerprint,
-			TurnID: receipt.TurnID, CreatedAtMs: timeToMs(receipt.CreatedAt), CloudSteer: receipt.CloudSteer,
+			TurnID: receipt.TurnID, CreatedAtMs: timeToMs(receipt.CreatedAt), CloudSteer: receipt.Steered,
 		}
 		if key != receipt.RequestID {
 			params.AliasOf = receipt.RequestID
@@ -125,6 +125,6 @@ func (s *Store) LoadTurnReceipt(threadID, requestID string) (storage.TurnReceipt
 	}
 	return storage.TurnReceipt{
 		TurnID: row.TurnID, Fingerprint: row.Fingerprint, RequestID: cmp.Or(row.AliasOf, requestID),
-		CreatedAt: msToTime(row.CreatedAtMs), CloudSteer: row.CloudSteer, Discarded: row.Discarded,
+		CreatedAt: msToTime(row.CreatedAtMs), Steered: row.CloudSteer, Discarded: row.Discarded,
 	}, err == nil, err
 }

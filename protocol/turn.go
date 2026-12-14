@@ -126,6 +126,17 @@ type TurnSubmission struct {
 	Queued   bool `json:"queued"`
 }
 
+func (s TurnSubmission) HTTPStatus() int {
+	switch {
+	case s.Replayed || s.Turn.Status == "steered":
+		return 200
+	case s.Queued || s.Turn.Status == "submitted":
+		return 202
+	default:
+		return 201
+	}
+}
+
 func (t Turn) Submission(replayed bool) TurnSubmission {
 	return TurnSubmission{Turn: t, Replayed: replayed, Queued: t.TurnEpoch == 0 && t.Status == "queued"}
 }

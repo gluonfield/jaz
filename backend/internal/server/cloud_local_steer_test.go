@@ -50,7 +50,7 @@ func TestDesktopSteersActiveCloudRunner(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := store.StartSessionTurn(runner.ID, storage.Turn{}, storage.UserMessageRecord("Original", nil, nil)); err != nil {
+	if err := store.StartSessionTurn(runner.ID, storage.Turn{ID: "turn-one"}, storage.UserMessageRecord("Original", nil, nil)); err != nil {
 		t.Fatal(err)
 	}
 	bridge := &waitingLocalBridge{}
@@ -79,7 +79,7 @@ func TestDesktopSteersActiveCloudRunner(t *testing.T) {
 	}
 	const voice = `"contexts":[{"type":"voice","id":"call","request_id":"answer"}]`
 	const body = `{"mode":"steer","text":"edit now","client_request_id":"edit",` + voice + `}`
-	sent := post(body, http.StatusCreated)
+	sent := post(body, http.StatusOK)
 	input := manager.steered
 	if sent.Queued || sent.Replayed || sent.Turn.ID != "turn-one" || sent.Turn.ThreadID != id || sent.Turn.ClientRequestID != "edit" ||
 		input.ClientRequestID != "edit" || input.Message != "edit now" || input.InputEvent == nil || input.InputEvent.Type != cloudlocal.InputEventType {
