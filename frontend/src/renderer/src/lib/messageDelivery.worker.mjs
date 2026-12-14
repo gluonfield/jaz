@@ -8,7 +8,7 @@ const storage = {
 globalThis.window = { jaz: undefined, location: { origin: 'http://localhost' }, localStorage: storage }
 globalThis.localStorage = storage
 
-const { deliverMessage, newOutboxSend } = await import('./messageDelivery')
+const { changeDelivery, deliverMessage, newOutboxSend } = await import('./messageDelivery')
 const { outbox, outboxTranscript } = await import('./outbox')
 const { sessionMessagesQuery } = await import('./api/sessions')
 
@@ -46,12 +46,18 @@ globalThis.fetch = async (input, init) => {
   if (refuse) return globalThis.Response.json({ error: refuse }, { status: 400 })
   if (body.contexts?.length) sentContexts.push(body.contexts)
   if (pathname === '/v1/sessions/thread/compact') return globalThis.Response.json({ ok: true })
+  if (pathname === '/v1/threads/thread/outbox' && body.op === 'discard' && body.client_request_id === turns.at(-1)) {
+    return globalThis.Response.json([])
+  }
   if (pathname === '/v1/threads/thread/turns') {
     const replayed = turns.includes(body.client_request_id)
     if (!replayed) {
       turns.push(body.client_request_id)
       // A server that cannot steer can accept the input into the queue.
       if (!queueTurns && !delayCloudPersist) accept(body.text, body.client_request_id)
+    }
+    if (body.text === 'desktop retry') {
+      return globalThis.Response.json({ turn: { id: 'turn', status: 'pending' }, queued: false }, { status: 202 })
     }
     if (loseAcknowledgement) return globalThis.Response.json({ error: 'gateway timeout' }, { status: 504 })
     return globalThis.Response.json({ turn: { id: 'turn', thread_id: 'thread', status: 'queued' }, replayed, queued: queueTurns })
@@ -206,5 +212,19 @@ queryClient.setQueryData(keys.sessionQueue('thread'), {
   queue: [{ id: 'other-turn', actor_user_id: 'other', client_request_id: foreign.id, message: { text: 'another sender' } }],
 })
 steps.foreignReceipt = (await foreign.settled).acceptance
+const pending = send('desktop retry', 'run')
+await pending.settled
+const delivery = () => outboxTranscript(loaded(), outbox('thread'), 'self', queryClient.getQueryData(keys.sessionOutbox('thread')))
+  .messages.find((message) => message.client_message_id === pending.id)?.delivery?.state
+steps.pendingMachine = delivery()
+refuse = 'already claimed'
+try {
+  await changeDelivery(queryClient, 'thread', pending.id, 'discard')
+} catch {
+  steps.failedDiscard = [delivery(), outbox('thread').some((entry) => entry.id === pending.id)]
+}
+refuse = ''
+await changeDelivery(queryClient, 'thread', pending.id, 'discard')
+steps.confirmedDiscard = [delivery() ?? null, outbox('thread').some((entry) => entry.id === pending.id)]
 queryClient.clear()
 globalThis.postMessage(steps)

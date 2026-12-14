@@ -123,3 +123,13 @@ WHERE id = sqlc.arg(id) AND status <> 'running';
 
 -- name: SetQueuedMessages :exec
 UPDATE threads SET queued_messages = sqlc.arg(queued_messages) WHERE id = sqlc.arg(id);
+
+-- name: DiscardTurnReceipt :exec
+UPDATE thread_turn_receipts SET discarded = TRUE
+WHERE thread_id = ? AND turn_id = ?;
+
+-- name: DeletePendingMessage :exec
+DELETE FROM messages
+WHERE messages.thread_id = sqlc.arg(thread_id) AND messages.seq = (
+  SELECT p.seq FROM pending_sends p WHERE p.thread_id = sqlc.arg(thread_id) AND p.turn_id = sqlc.arg(turn_id)
+);

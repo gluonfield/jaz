@@ -409,10 +409,16 @@ export type MessageBlock =
     }
   | { type: 'tool'; id: string; name: string; input_json?: string; result?: string }
 
-// Set by the client on a message the server has not answered or has refused.
+export interface OutboxEntry {
+  client_request_id: string
+  text: string
+  created_at: string
+  error?: string
+}
+
 export interface MessageDelivery {
   id: string
-  state: 'sending' | 'failed'
+  state: 'sending' | 'pending' | 'failed'
   error?: string
 }
 

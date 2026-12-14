@@ -370,9 +370,23 @@ func (s *Server) submitCloudLocalTurn(w http.ResponseWriter, r *http.Request, br
 			return protocol.TurnSubmission{}, 0, false
 		}
 	}
-	started, status, err := s.sendCloudLocalOutbox(r.Context(), bridge, workspace, cloudThreadID, runner, local, accepted.Message.ID)
+	started, status, err := s.startCloudLocalTurn(r.Context(), bridge, workspace, cloudThreadID, runner, local)
+	waiting := !accepted.Replayed || accepted.Waiting()
+	if waiting && (started.Turn.ID != "" || rejectedLocalTurn(status)) {
+		index, removeErr := queuedPromptIndex(runner.QueuedMessages, accepted.Message.ID)
+		if removeErr == nil {
+			after := removeQueuedPrompt(runner.QueuedMessages, index)
+			_, removeErr = s.persistQueue(runner, storage.QueueUpdate{After: after})
+		}
+		err = errors.Join(err, removeErr)
+	}
 	if err != nil {
 		s.kickCloudLocalQueue(bridge, workspace, cloudThreadID, runner.ID)
+		if waiting && started.Turn.ID == "" && !rejectedLocalTurn(status) {
+			pending := queueTurn(runner, accepted.Message, "pending")
+			pending.ThreadID = cloudThreadID
+			return pending.Submission(accepted.Replayed), http.StatusAccepted, true
+		}
 		cloudapi.WriteError(w, err)
 		return protocol.TurnSubmission{}, 0, false
 	}
@@ -423,12 +437,20 @@ func (s *Server) startCloudLocalTurn(
 		}
 		return started, status, errors.New("local runner is still finishing the preceding turn")
 	}
-	if started.Replayed {
+	if req.ClaimNext || started.Replayed {
+		queue, ok := s.Store.(storage.ThreadTurnQueue)
+		if !ok {
+			return started, status, errors.New("canonical turn storage is unavailable")
+		}
+		receipt, _, err := queue.LoadTurnReceipt(runner.ID, req.ClientRequestID)
+		if err != nil {
+			return started, status, err
+		}
 		received, err := storage.HasInputMessageReceipt(s.Store, runner.ID, storage.InputMessageReceipts(req.ClientRequestID, req.Contexts))
 		if err != nil {
 			return started, status, err
 		}
-		if received {
+		if receipt.Discarded || received {
 			ref := cloudsync.LocalTurnRef{WorkspaceID: workspace, ThreadID: threadID, TurnID: started.Turn.ID, Epoch: started.TurnEpoch}
 			err = bridge.CompleteLocalTurn(ctx, ref, protocol.CompleteLocalTurnRequest{Status: "interrupted"})
 			return started, status, err

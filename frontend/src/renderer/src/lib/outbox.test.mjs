@@ -144,3 +144,16 @@ test('an outbox is kept per thread, apart from any view of it', () => {
   removeOutboxMessages('thread', ['a', 'b'])
   expect(outbox('thread')).toEqual([])
 })
+
+test('durable delivery state survives restart and overrides a lost acknowledgement by request ID', () => {
+  const plan = { ...message(2, 'user', 'plan it'), client_message_id: 'plan' }
+  const pending = { client_request_id: 'machine', text: 'run it', created_at: plan.created_at }
+  const rejected = { client_request_id: 'plan', text: 'plan it', created_at: plan.created_at, error: 'Plan unavailable' }
+  const loaded = outboxTranscript([plan], [entry('machine', 'run it', 2, 'failed')], undefined, [rejected, pending])
+  expect(loaded.messages.map((row) => [row.content, row.delivery?.state, row.delivery?.error])).toEqual([
+    ['plan it', 'failed', 'Plan unavailable'],
+    ['run it', 'pending', undefined],
+  ])
+  const restarted = outboxTranscript([plan], [], undefined, [rejected, pending])
+  expect(restarted.messages.map((row) => row.delivery?.id)).toEqual(['plan', 'machine'])
+})

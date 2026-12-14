@@ -15,7 +15,7 @@ import (
 var errCloudLocalQueueFull = errors.New("this thread's queue is full")
 
 func isCloudLocalMessage(message storage.QueuedMessage) bool {
-	return message.CloudLocal != nil
+	return message.CloudLocal != nil && message.StartError == ""
 }
 
 func cloudLocalQueueFull(queue []storage.QueuedMessage, prompt *storage.CloudLocalPrompt) bool {
@@ -111,32 +111,23 @@ func (s *Server) advanceCloudLocalQueue(ctx context.Context, bridge cloudLocalTu
 	index := slices.IndexFunc(runner.QueuedMessages, isCloudLocalMessage)
 	if index < 0 {
 		claimed, _, err := s.startCloudLocalTurn(ctx, bridge, workspace, threadID, runner, protocol.LocalTurnRequest{ClaimNext: true})
-		return claimed.Replayed && err == nil, err
+		return claimed.Turn.ID != "" && err == nil, err
 	}
 	message := runner.QueuedMessages[index]
-	started, _, err := s.sendCloudLocalOutbox(ctx, bridge, workspace, threadID, runner, cloudLocalRequest(message), message.ID)
+	started, status, err := s.startCloudLocalTurn(ctx, bridge, workspace, threadID, runner, cloudLocalRequest(message))
 	if started.Turn.ID == "" {
-		return false, err
+		if err == nil || !rejectedLocalTurn(status) {
+			return false, err
+		}
+		queue := slices.Clone(runner.QueuedMessages)
+		queue[index].StartError = err.Error()
+		_, saveErr := s.persistQueue(runner, storage.QueueUpdate{After: queue})
+		return saveErr == nil, saveErr
 	}
-	return started.Replayed || started.Waiting || err != nil, nil
+	_, removeErr := s.persistQueue(runner, storage.QueueUpdate{After: removeQueuedPrompt(runner.QueuedMessages, index)})
+	return removeErr == nil, removeErr
 }
 
 func rejectedLocalTurn(status int) bool {
 	return status >= 400 && status < 500 && status != http.StatusTooManyRequests && status != http.StatusRequestTimeout
-}
-
-func (s *Server) sendCloudLocalOutbox(ctx context.Context, bridge cloudLocalTurnBridge, workspace, threadID string, runner storage.Session, req protocol.LocalTurnRequest, id string) (protocol.LocalTurnLease, int, error) {
-	result, status, err := s.startCloudLocalTurn(ctx, bridge, workspace, threadID, runner, req)
-	if result.Turn.ID == "" && !rejectedLocalTurn(status) {
-		return result, status, err
-	}
-	queue := runner.QueuedMessages
-	for i, item := range queue {
-		if item.ID != id || item.CloudLocal == nil {
-			continue
-		}
-		_, removeErr := s.persistQueue(runner, storage.QueueUpdate{After: removeQueuedPrompt(queue, i)})
-		return result, status, errors.Join(err, removeErr)
-	}
-	return result, status, err
 }

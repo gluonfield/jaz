@@ -38,6 +38,7 @@ func (s *Server) handleQueueAction(w http.ResponseWriter, r *http.Request, sessi
 	}
 	req.Message.ID = ""
 	req.Message.Submitted = false
+	req.Message.StartError = ""
 	req.Message.ClientRequestID = ""
 	req.Message.SentAt = time.Time{}
 	req.Message.CloudLocal = nil
@@ -332,7 +333,13 @@ func (s *Server) runClaimedTurn(ctx context.Context, session storage.Session, pr
 			s.failClaimedTurn(session.ID, *prompt, err)
 			return
 		}
+		if errors.Is(err, acp.ErrPlanRejected) {
+			prompt.StartError = err.Error()
+		}
 		s.restoreQueuedPrompt(session.ID, *prompt, 0, err.Error())
+		if prompt.StartError != "" {
+			s.drainQueueSoon(session.ID)
+		}
 		return
 	}
 	s.publishMessagesChanged(session.ID)
@@ -410,19 +417,20 @@ func (s *Server) claimNextTurn(sessionID string) (storage.Session, *storage.Queu
 			return session, nil, false, nil
 		}
 		prompts := s.assignQueuedMessageIDs(storage.CanonicalQueuedMessages(session.QueuedMessages))
-		if len(prompts) == 0 {
+		prompt, ready := nextQueuedPrompt(prompts)
+		if !ready {
 			// Empty queue still yields work when a goal is live; otherwise drop any
 			// stale (non-canonical) entries and report nothing to run. A goal goes
 			// on only after a turn that ended well, so a failing one stops.
 			if session.Status == storage.StatusIdle && goal.Continuable(session.Goal) && session.Runtime == storage.RuntimeACP && s.ACP != nil {
-				session.QueuedMessages = nil
+				session.QueuedMessages = prompts
 				markSessionRunning(&session)
 				if err := s.Store.SaveSession(session); err != nil {
 					return storage.Session{}, nil, false, err
 				}
 				return session, nil, true, nil
 			}
-			if len(session.QueuedMessages) > 0 {
+			if len(prompts) == 0 && len(session.QueuedMessages) > 0 {
 				session.QueuedMessages = nil
 				if err := s.Store.SaveSession(session); err != nil {
 					return storage.Session{}, nil, false, err
@@ -431,8 +439,6 @@ func (s *Server) claimNextTurn(sessionID string) (storage.Session, *storage.Queu
 			return session, nil, false, nil
 		}
 
-		index := nextQueuedPromptIndex(prompts)
-		prompt := prompts[index]
 		if err := s.validateQueuedMessage(session, prompt); err != nil {
 			return storage.Session{}, nil, false, err
 		}
@@ -478,18 +484,20 @@ func takesQueuedTurns(status string) bool {
 	return status == storage.StatusIdle || status == storage.StatusError
 }
 
-func nextQueuedPromptIndex(prompts []storage.QueuedMessage) int {
-	for i, prompt := range prompts {
+func nextQueuedPrompt(prompts []storage.QueuedMessage) (storage.QueuedMessage, bool) {
+	var next storage.QueuedMessage
+	for _, prompt := range prompts {
+		if prompt.StartError != "" {
+			continue
+		}
 		if prompt.Submitted {
-			return i
+			return prompt, true
+		}
+		if next.ID == "" || next.IsInternal() && !prompt.IsInternal() {
+			next = prompt
 		}
 	}
-	for i, prompt := range prompts {
-		if !prompt.IsInternal() {
-			return i
-		}
-	}
-	return 0
+	return next, next.ID != ""
 }
 
 func markSessionRunning(session *storage.Session) {
@@ -673,11 +681,10 @@ func (s *Server) canStartQueuedTurn(session storage.Session) bool {
 	if session.SourceType == storage.SourceCloudLocalExec {
 		return false
 	}
-	prompts := storage.CanonicalQueuedMessages(session.QueuedMessages)
-	if len(prompts) == 0 {
+	prompt, ready := nextQueuedPrompt(storage.CanonicalQueuedMessages(session.QueuedMessages))
+	if !ready {
 		return false
 	}
-	prompt := prompts[nextQueuedPromptIndex(prompts)]
 	if prompt.IsAction() {
 		return s.canStartQueuedAction(session, prompt.Action)
 	}
@@ -758,12 +765,18 @@ func (s *Server) restoreQueuedPrompt(sessionID string, prompt storage.QueuedMess
 	unlock := s.lockSession(sessionID)
 	defer unlock()
 
+	if err := s.restoreQueuedPromptLocked(sessionID, prompt, index, message); err != nil {
+		s.logger().Error("restore queued prompt", "session", sessionID, "error", err)
+	}
+}
+
+func (s *Server) restoreQueuedPromptLocked(sessionID string, prompt storage.QueuedMessage, index int, message string) error {
 	session, err := s.Store.LoadSession(sessionID)
 	if err != nil {
-		return
+		return err
 	}
 	internalQueue, publicQueue := storage.SplitQueuedMessages(session.QueuedMessages)
-	if prompt.Submitted {
+	if prompt.Submitted || prompt.StartError != "" {
 		internalQueue = append([]storage.QueuedMessage{prompt}, internalQueue...)
 	} else if prompt.IsInternal() {
 		if index < 0 || index > len(internalQueue) {
@@ -781,8 +794,11 @@ func (s *Server) restoreQueuedPrompt(sessionID string, prompt storage.QueuedMess
 	session.Status = storage.StatusError
 	session.Error = firstNonEmpty(message, session.Error, "Queued prompt failed.")
 	storage.MarkSessionAttention(&session, time.Now().UTC())
-	_ = s.Store.SaveSession(session)
+	if err := s.Store.SaveSession(session); err != nil {
+		return err
+	}
 	s.publishMessagesChanged(sessionID)
+	return nil
 }
 
 func (s *Server) clearPendingSteerMessage(sessionID string) error {

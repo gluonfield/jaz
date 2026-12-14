@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import type { Attachment, ChatMessage } from '@/lib/api/types'
+import type { Attachment, ChatMessage, OutboxEntry } from '@/lib/api/types'
 import type { SendMessageOptions } from '@/lib/sendMessage'
 
 export type TranscriptMessage = ChatMessage & { outbox?: { id: string; savedAt?: string } }
@@ -15,6 +15,7 @@ export interface PendingUserMessage {
 export interface OutboxMessage extends PendingUserMessage {
   state: 'sending' | 'sent' | 'delivered' | 'failed'
   error?: string
+  unconfirmed?: boolean
 }
 
 // What a send needs to go out again.
@@ -41,6 +42,7 @@ export function outboxTranscript(
   messages: ChatMessage[],
   outbox: OutboxMessage[],
   actor?: string,
+  durable: OutboxEntry[] = [],
 ): { messages: TranscriptMessage[]; settled: string[] } {
   const out: TranscriptMessage[] = messages.slice()
   const claimed = new Set<number>()
@@ -78,6 +80,19 @@ export function outboxTranscript(
     out.push(entry.state === 'sending' || entry.state === 'failed'
       ? { ...message, delivery: { id: entry.id, state: entry.state, error: entry.error } }
       : message)
+  }
+  for (const entry of durable) {
+    const id = entry.client_request_id
+    const index = out.findIndex((row) => isRecordedSend(row, id, actor))
+    const delivery: ChatMessage['delivery'] = { id, state: entry.error ? 'failed' : 'pending', error: entry.error }
+    if (index !== -1) {
+      out[index] = { ...out[index], delivery }
+    } else {
+      out.push({
+        seq: seq++, role: 'user', from_user: true, actor_user_id: actor, client_message_id: id,
+        created_at: entry.created_at, content: entry.text, blocks: [], delivery,
+      })
+    }
   }
   return { messages: out, settled }
 }

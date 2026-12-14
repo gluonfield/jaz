@@ -2,12 +2,15 @@ package acp
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
 	acpschema "github.com/gluonfield/acp-transport/acp"
 	"github.com/gluonfield/acp-transport/jsonrpc"
 )
+
+var ErrPlanRejected = errors.New("agent rejected Plan mode")
 
 func modeStateFromACP(state *acpschema.SessionModeState) ModeState {
 	if state == nil {
@@ -63,13 +66,13 @@ func (m *Manager) prepareModeForTurn(ctx context.Context, job *jobState, planReq
 		if planRequested {
 			value = "plan"
 		}
-		return m.applyTurnConfig(ctx, job, modes.planConfigID, value)
+		return modeRequestError(m.applyTurnConfig(ctx, job, modes.planConfigID, value), planRequested)
 	}
 	if planRequested {
 		if modes.PlanModeID == "" {
-			return fmt.Errorf("acp session %s does not expose plan mode", job.Slug)
+			return fmt.Errorf("%w: acp session %s does not expose plan mode", ErrPlanRejected, job.Slug)
 		}
-		return m.applyTurnMode(ctx, job, modes.PlanModeID)
+		return modeRequestError(m.applyTurnMode(ctx, job, modes.PlanModeID), true)
 	}
 	target := baselineModeID(job.ACPAgent, modes)
 	if modes.PlanModeID != "" {
@@ -77,6 +80,13 @@ func (m *Manager) prepareModeForTurn(ctx context.Context, job *jobState, planReq
 		return m.applyTurnMode(ctx, job, target)
 	}
 	return m.ensureTurnMode(ctx, job, target)
+}
+
+func modeRequestError(err error, plan bool) error {
+	if _, rejected := errors.AsType[*jsonrpc.Error](err); plan && rejected {
+		return fmt.Errorf("%w: %w", ErrPlanRejected, err)
+	}
+	return err
 }
 
 func (m *Manager) applyTurnConfig(ctx context.Context, job *jobState, configID, value string) error {

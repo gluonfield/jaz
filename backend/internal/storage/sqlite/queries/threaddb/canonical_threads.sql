@@ -7,7 +7,7 @@ INSERT INTO thread_creation_keys(workspace_id, actor_id, request_key, fingerprin
 VALUES (?, ?, ?, ?, ?, ?);
 
 -- name: GetThreadTurnReceipt :one
-SELECT fingerprint, turn_id, created_at_ms, cloud_steer, alias_of FROM thread_turn_receipts
+SELECT fingerprint, turn_id, created_at_ms, cloud_steer, alias_of, discarded FROM thread_turn_receipts
 WHERE thread_id = ? AND request_key = ?;
 
 -- name: InsertThreadTurnReceipt :exec

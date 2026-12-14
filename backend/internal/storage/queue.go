@@ -10,6 +10,8 @@ import (
 )
 
 type QueuedMessage struct {
+	// A rejected prompt stays in the outbox until an explicit retry or discard.
+	StartError string `json:"start_error,omitempty"`
 	// A submitted send waits for dispatch, outside the editable user queue.
 	Submitted       bool              `json:"submitted,omitempty"`
 	Record          *Message          `json:"-"`
@@ -187,7 +189,7 @@ func NewTaskWake(text string) QueuedMessage {
 // outside the queue that users can see and edit.
 func SplitQueuedMessages(messages []QueuedMessage) (hidden, public []QueuedMessage) {
 	for _, message := range CanonicalQueuedMessages(messages) {
-		if message.IsInternal() || message.Submitted || message.CloudLocal != nil {
+		if message.IsInternal() || message.Submitted || message.CloudLocal != nil || message.StartError != "" {
 			hidden = append(hidden, message)
 		} else {
 			public = append(public, message)

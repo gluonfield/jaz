@@ -125,6 +125,38 @@ func (q *Queries) ClaimTurn(ctx context.Context, arg ClaimTurnParams) (int64, er
 	return result.RowsAffected()
 }
 
+const deletePendingMessage = `-- name: DeletePendingMessage :exec
+DELETE FROM messages
+WHERE messages.thread_id = ?1 AND messages.seq = (
+  SELECT p.seq FROM pending_sends p WHERE p.thread_id = ?1 AND p.turn_id = ?2
+)
+`
+
+type DeletePendingMessageParams struct {
+	ThreadID string `json:"thread_id"`
+	TurnID   string `json:"turn_id"`
+}
+
+func (q *Queries) DeletePendingMessage(ctx context.Context, arg DeletePendingMessageParams) error {
+	_, err := q.db.ExecContext(ctx, deletePendingMessage, arg.ThreadID, arg.TurnID)
+	return err
+}
+
+const discardTurnReceipt = `-- name: DiscardTurnReceipt :exec
+UPDATE thread_turn_receipts SET discarded = TRUE
+WHERE thread_id = ? AND turn_id = ?
+`
+
+type DiscardTurnReceiptParams struct {
+	ThreadID string `json:"thread_id"`
+	TurnID   string `json:"turn_id"`
+}
+
+func (q *Queries) DiscardTurnReceipt(ctx context.Context, arg DiscardTurnReceiptParams) error {
+	_, err := q.db.ExecContext(ctx, discardTurnReceipt, arg.ThreadID, arg.TurnID)
+	return err
+}
+
 const dispatchPendingSend = `-- name: DispatchPendingSend :execrows
 DELETE FROM pending_sends WHERE thread_id = ? AND turn_id = ?
 `

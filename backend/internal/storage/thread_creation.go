@@ -35,6 +35,7 @@ type TurnReceipt struct {
 	Fingerprint string
 	TurnID      string
 	CloudSteer  bool
+	Discarded   bool
 	RequestID   string
 	VoiceKey    string
 	CreatedAt   time.Time
@@ -45,6 +46,7 @@ type QueueUpdate struct {
 	After     []QueuedMessage
 	Attention time.Time
 	Receipt   *TurnReceipt
+	DiscardID string
 }
 
 type ThreadTurnQueue interface {

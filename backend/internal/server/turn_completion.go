@@ -233,7 +233,13 @@ func (s *Server) ResumeInterruptedTurn(ctx context.Context, id string) error {
 			go s.runClaimedTurn(context.WithoutCancel(ctx), session, session.Turn.PendingMessage)
 			return nil
 		}
-		return s.startQueuedPrompt(ctx, session, *session.Turn.PendingMessage)
+		prompt := *session.Turn.PendingMessage
+		err := s.startQueuedPrompt(ctx, session, prompt)
+		if errors.Is(err, acp.ErrPlanRejected) {
+			prompt.StartError = err.Error()
+			return s.restoreQueuedPromptLocked(id, prompt, 0, prompt.StartError)
+		}
+		return err
 	}
 	return s.ACP.ResumeInterruptedTurn(ctx, id)
 }

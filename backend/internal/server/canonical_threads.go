@@ -9,14 +9,17 @@ import (
 
 	"github.com/gluonfield/jaz/backend/internal/cloudsync"
 	"github.com/gluonfield/jaz/backend/internal/httpapi/cloud"
+	"github.com/gluonfield/jaz/backend/internal/httpapi/sessions"
 	"github.com/gluonfield/jaz/backend/internal/sessionview"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
 const (
-	threadTurnRoute  = "POST /v1/threads/{id}/turns"
-	threadSteerRoute = "POST /v1/threads/{id}/steer"
-	threadInputRoute = "POST /v1/threads/{id}/agent/input"
+	readOutboxRoute   = "GET /v1/threads/{id}/outbox"
+	changeOutboxRoute = "POST /v1/threads/{id}/outbox"
+	threadTurnRoute   = "POST /v1/threads/{id}/turns"
+	threadSteerRoute  = "POST /v1/threads/{id}/steer"
+	threadInputRoute  = "POST /v1/threads/{id}/agent/input"
 )
 
 func (s *Server) mountCanonicalThreads(mux workspaceMux) {
@@ -34,6 +37,17 @@ func (s *Server) mountCanonicalThreads(mux workspaceMux) {
 		s.writeCanonicalQueue(w, session, http.StatusOK)
 	}))
 	mux.handleAdapter("POST /v1/threads/{id}/queue", s.canonicalThread(s.mutateCanonicalQueue))
+	outbox := s.canonicalThread(func(w http.ResponseWriter, r *http.Request, session storage.Session) {
+		unlock := s.lockSession(session.ID)
+		changed := sessions.Outbox(w, r, s.Store, session)
+		unlock()
+		if changed {
+			s.publishMessagesChanged(session.ID)
+			s.drainQueueSoon(session.ID)
+		}
+	})
+	mux.handleAdapter(readOutboxRoute, outbox)
+	mux.handleAdapter(changeOutboxRoute, outbox)
 	mux.handleAdapter(threadTurnRoute, s.canonicalThread(s.submitCanonicalTurn))
 	mux.handleAdapter("POST /v1/threads/{id}/cancel", s.handleCancelCanonicalThread)
 	mux.HandleFunc("GET /v1/threads/{id}/repo", s.canonicalThread(s.handleSessionRepo))
@@ -107,6 +121,22 @@ func (s *Server) cancelCloudThread(w http.ResponseWriter, r *http.Request, works
 
 func (s *Server) forwardCanonicalThread(w http.ResponseWriter, r *http.Request, workspace string) bool {
 	switch r.Pattern {
+	case readOutboxRoute, changeOutboxRoute:
+		id := r.PathValue("id")
+		if r.Method == http.MethodPost {
+			defer s.lockSession("cloud-local:" + id)()
+		}
+		runner, err := s.findCloudLocalRunner(workspace, id)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, err)
+			return true
+		}
+		if sessions.Outbox(w, r, s.Store, runner) && runner.ID != "" {
+			if bridge, ok := s.Cloud.(cloudLocalTurnBridge); ok {
+				s.kickCloudLocalQueue(bridge, workspace, id, runner.ID)
+			}
+		}
+		return true
 	case "GET /v1/threads/{id}/queue", "POST /v1/threads/{id}/queue":
 		if bridge, ok := s.Cloud.(cloudLocalTurnBridge); ok && s.ACP != nil {
 			id := r.PathValue("id")

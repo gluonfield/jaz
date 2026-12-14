@@ -184,7 +184,7 @@ function UserEntry({ entry, mentions }: {
         <MessageAttachments attachments={entry.attachments ?? []} attachmentSessionId={entry.attachmentSessionId} />
       </div>
       {hasBubble ? <ChatBubble text={entry.text} contexts={entry.contexts} at={entry.at} mentions={mentions} status={sending} anchor={entry.anchor} reactions={entry.reactions} mine /> : null}
-      {entry.delivery?.state === 'failed' ? <div className="flex justify-end"><DeliveryStatus delivery={entry.delivery} /></div> : null}
+      {entry.delivery && entry.delivery.state !== 'sending' ? <div className="flex justify-end"><DeliveryStatus delivery={entry.delivery} /></div> : null}
     </>
   )
 }

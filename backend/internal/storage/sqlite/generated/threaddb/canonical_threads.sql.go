@@ -56,7 +56,7 @@ func (q *Queries) GetThreadCreationKey(ctx context.Context, arg GetThreadCreatio
 }
 
 const getThreadTurnReceipt = `-- name: GetThreadTurnReceipt :one
-SELECT fingerprint, turn_id, created_at_ms, cloud_steer, alias_of FROM thread_turn_receipts
+SELECT fingerprint, turn_id, created_at_ms, cloud_steer, alias_of, discarded FROM thread_turn_receipts
 WHERE thread_id = ? AND request_key = ?
 `
 
@@ -71,6 +71,7 @@ type GetThreadTurnReceiptRow struct {
 	CreatedAtMs int64  `json:"created_at_ms"`
 	CloudSteer  bool   `json:"cloud_steer"`
 	AliasOf     string `json:"alias_of"`
+	Discarded   bool   `json:"discarded"`
 }
 
 func (q *Queries) GetThreadTurnReceipt(ctx context.Context, arg GetThreadTurnReceiptParams) (GetThreadTurnReceiptRow, error) {
@@ -82,6 +83,7 @@ func (q *Queries) GetThreadTurnReceipt(ctx context.Context, arg GetThreadTurnRec
 		&i.CreatedAtMs,
 		&i.CloudSteer,
 		&i.AliasOf,
+		&i.Discarded,
 	)
 	return i, err
 }

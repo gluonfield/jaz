@@ -1,10 +1,11 @@
 import type { QueryClient } from '@tanstack/react-query'
 import type { Queue, QueuedTurn } from '@/lib/api/canonicalThreadTypes'
-import { newThreadRequestID, submitThreadTurn } from '@/lib/api/canonicalThreads'
+import { newThreadRequestID, submitThreadTurn, threadPath } from '@/lib/api/canonicalThreads'
+import { post } from '@/lib/api/client'
 import { ApiError } from '@/lib/api/response'
 import { compactSession, uploadSessionFiles } from '@/lib/api/sessions'
 import { telemetry } from '@/lib/telemetry'
-import type { Attachment, SessionMessages } from '@/lib/api/types'
+import type { Attachment, OutboxEntry, SessionMessages } from '@/lib/api/types'
 import { userInputMessageBlocks } from '@/lib/messageBlocks'
 import {
   isRecordedSend,
@@ -89,7 +90,14 @@ export async function deliverMessage({
         attachment_ids: prepared.attachments.map(({ id }) => id),
         contexts: prepared.contexts,
       }, signal)
-      refreshQueue = receipt.queued
+      const pending = receipt.turn.status === 'pending'
+      if (pending) {
+        queryClient.setQueryData<OutboxEntry[]>(keys.sessionOutbox(sessionId), (previous = []) => [
+          ...previous.filter((item) => item.client_request_id !== id),
+          { client_request_id: id, text, created_at: entry.message.created_at },
+        ])
+      }
+      refreshQueue = receipt.queued || pending
       telemetry.messageSent({
         queued: receipt.queued,
         planRequested: Boolean(options.planRequested),
@@ -116,8 +124,9 @@ export async function deliverMessage({
     const snapshot = queryClient.getQueryData<Queue>(queueKey) ?? history
     const matches = (turn: QueuedTurn) => turn.client_request_id === id && sameSender(turn.actor_user_id, actor)
     const recorded = history?.messages.some((message) => isRecordedSend(message, id, actor))
-    if (!recorded && !snapshot?.queue?.some(matches) && !snapshot?.pending_steers?.some(matches)) {
-      patchOutboxMessage(sessionId, id, { state: 'failed', error: signal.aborted ? undefined : error })
+    const owned = queryClient.getQueryData<OutboxEntry[]>(keys.sessionOutbox(sessionId))?.some((item) => item.client_request_id === id)
+    if (!owned && !recorded && !snapshot?.queue?.some(matches) && !snapshot?.pending_steers?.some(matches)) {
+      patchOutboxMessage(sessionId, id, { state: 'failed', unconfirmed: outcome === 'unconfirmed', error: signal.aborted ? undefined : error })
       return { acceptance: outcome, error }
     }
   }
@@ -127,4 +136,17 @@ export async function deliverMessage({
     patchOutboxMessage(sessionId, id, { state: 'delivered' })
   }
   return { acceptance: 'accepted' }
+}
+
+export async function changeDelivery(queryClient: QueryClient, sessionId: string, id: string, op: 'retry' | 'discard') {
+  const queryKey = keys.sessionOutbox(sessionId)
+  try {
+    const updated = await post<OutboxEntry[]>(threadPath(sessionId, '/outbox'), { op, client_request_id: id })
+    await queryClient.cancelQueries({ queryKey })
+    queryClient.setQueryData(queryKey, updated)
+    removeOutboxMessages(sessionId, [id])
+  } finally {
+    void queryClient.invalidateQueries({ queryKey })
+    void queryClient.invalidateQueries({ queryKey: keys.sessionMessages(sessionId) })
+  }
 }

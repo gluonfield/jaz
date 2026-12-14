@@ -52,7 +52,7 @@ func PrepareSubmission(store SubmissionStore, id string, message storage.QueuedM
 		if err != nil {
 			return Submission{}, err
 		}
-		if found && prior.Fingerprint != fingerprint {
+		if found && (prior.Discarded || prior.Fingerprint != fingerprint) {
 			return Submission{}, storage.ErrTurnRequestConflict
 		}
 		if waiting {

@@ -26,14 +26,20 @@ export function DeliveryStatus({ delivery }: { delivery: MessageDelivery }) {
   const actions = useContext(MessageDeliveryActions)
   if (delivery.state === 'sending') return <SendingStatus />
   return (
-    <p role="alert" className="mt-0.5 flex items-center gap-3 text-[12px]">
-      <span className="flex items-center gap-1 whitespace-nowrap text-danger" title={delivery.error}>
-        <CircleAlert size={12} aria-hidden />
-        Not sent
-      </span>
-      <button type="button" className={`${ACTION} font-medium text-ink link-line`} onClick={() => actions?.retry(delivery.id)}>
-        Retry
-      </button>
+    <p role={delivery.state === 'pending' ? 'status' : 'alert'} className="mt-0.5 flex items-center gap-3 text-[12px]">
+      {delivery.state === 'pending' ? (
+        <span className="flex items-center gap-1 whitespace-nowrap text-ink-3"><Clock size={12} aria-hidden />Pending delivery</span>
+      ) : (
+        <>
+          <span className="flex items-center gap-1 whitespace-nowrap text-danger" title={delivery.error}>
+            <CircleAlert size={12} aria-hidden />
+            Not sent
+          </span>
+          <button type="button" className={`${ACTION} font-medium text-ink link-line`} onClick={() => actions?.retry(delivery.id)}>
+            Retry
+          </button>
+        </>
+      )}
       <button type="button" className={`${ACTION} text-ink-3 hover:text-ink`} onClick={() => actions?.discard(delivery.id)}>
         Delete
       </button>

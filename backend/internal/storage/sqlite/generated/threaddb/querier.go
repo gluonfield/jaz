@@ -19,8 +19,10 @@ type Querier interface {
 	ClaimTurn(ctx context.Context, arg ClaimTurnParams) (int64, error)
 	ClearBackgroundWork(ctx context.Context) error
 	CompleteSession(ctx context.Context, arg CompleteSessionParams) error
+	DeletePendingMessage(ctx context.Context, arg DeletePendingMessageParams) error
 	DeleteThread(ctx context.Context, id string) (int64, error)
 	DetachThreadChildren(ctx context.Context, parentID sql.NullString) error
+	DiscardTurnReceipt(ctx context.Context, arg DiscardTurnReceiptParams) error
 	DispatchPendingSend(ctx context.Context, arg DispatchPendingSendParams) (int64, error)
 	// A compact brings the user nothing new to read. What a turn's agent was shown
 	// is kept only once the agent took the turn's prompt.

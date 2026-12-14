@@ -45,6 +45,14 @@ func (s *Store) SaveSessionQueue(id string, update storage.QueueUpdate) error {
 		if err := q.SetQueuedMessages(ctx, threaddb.SetQueuedMessagesParams{ID: id, QueuedMessages: next}); err != nil {
 			return err
 		}
+		if update.DiscardID != "" {
+			if err := q.DiscardTurnReceipt(ctx, threaddb.DiscardTurnReceiptParams{ThreadID: id, TurnID: update.DiscardID}); err != nil {
+				return err
+			}
+			if err := q.DeletePendingMessage(ctx, threaddb.DeletePendingMessageParams{ThreadID: id, TurnID: update.DiscardID}); err != nil {
+				return err
+			}
+		}
 		if !update.Attention.IsZero() {
 			err = q.TouchSessionAttention(ctx, threaddb.TouchSessionAttentionParams{
 				ID: id, UpdatedAtMs: timeToMs(update.Attention), LastAttentionAtMs: timeToMs(update.Attention),
@@ -117,6 +125,6 @@ func (s *Store) LoadTurnReceipt(threadID, requestID string) (storage.TurnReceipt
 	}
 	return storage.TurnReceipt{
 		TurnID: row.TurnID, Fingerprint: row.Fingerprint, RequestID: cmp.Or(row.AliasOf, requestID),
-		CreatedAt: msToTime(row.CreatedAtMs), CloudSteer: row.CloudSteer,
+		CreatedAt: msToTime(row.CreatedAtMs), CloudSteer: row.CloudSteer, Discarded: row.Discarded,
 	}, err == nil, err
 }

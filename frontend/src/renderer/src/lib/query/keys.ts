@@ -14,6 +14,7 @@ export const keys = {
     ['search', 'threads', query, includeArchived] as const,
   connectionSearch: (query: string) => ['search', 'connections', query] as const,
   sessionQueue: (id: string) => ['sessions', id, 'queue'] as const,
+  sessionOutbox: (id: string) => ['sessions', id, 'queue', 'outbox'] as const,
   sessionMessages: (id: string) => ['sessions', id, 'messages'] as const,
   sessionSwarm: (id: string) => ['sessions', id, 'swarm'] as const,
   sessionOverview: (id: string) => ['sessions', id, 'overview'] as const,
