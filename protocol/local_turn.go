@@ -5,20 +5,32 @@ import (
 	"time"
 )
 
+type LocalRunner struct {
+	ActiveTurnID string `json:"active_turn_id,omitempty"`
+	ThreadID     string `json:"thread_id"`
+	RunnerID     string `json:"runner_id"`
+	CanSteer     bool   `json:"can_steer,omitempty"`
+}
+
+type LocalLeasePoll struct {
+	Runners []LocalRunner `json:"runners"`
+}
+
+type LocalLeaseOffers struct {
+	Threads []string `json:"threads"`
+}
+
 type LocalTurnRequest struct {
-	SubmitTurn
-	RunnerID        string `json:"runner_id"`
-	Agent           string `json:"agent,omitempty"`
-	Model           string `json:"model,omitempty"`
-	ReasoningEffort string `json:"reasoning_effort,omitempty"`
-	ClaimNext       bool   `json:"claim_next,omitempty"`
-	Interrupt       bool   `json:"interrupt,omitempty"`
+	ActiveTurnID string `json:"active_turn_id,omitempty"`
+	RunnerID     string `json:"runner_id"`
+	ClaimNext    bool   `json:"claim_next"`
 }
 
 type LocalTurnLease struct {
+	SpaceID     string             `json:"space_id,omitempty"`
+	Commands    []SubmitTurn       `json:"commands,omitempty"`
 	Turn        Turn               `json:"turn"`
 	Replayed    bool               `json:"replayed"`
-	Waiting     bool               `json:"queued"` // Waiting for a runner lease, including a submitted Send.
 	TurnEpoch   int64              `json:"turn_epoch,omitempty"`
 	RunID       string             `json:"run_id,omitempty"`
 	LeaseUntil  time.Time          `json:"lease_until,omitzero"`
@@ -38,11 +50,29 @@ type LocalTurnEvent struct {
 }
 
 type AppendLocalTurnEventsRequest struct {
+	RunnerID  string           `json:"runner_id"`
+	AckIDs    []string         `json:"ack_ids,omitempty"`
 	TurnEpoch int64            `json:"turn_epoch"`
 	Events    []LocalTurnEvent `json:"events"`
 }
 
+type ToolExchange struct {
+	Name      string          `json:"name"`
+	Arguments json.RawMessage `json:"arguments"`
+	Output    string          `json:"output"`
+	IsError   bool            `json:"is_error,omitempty"`
+}
+
+type NativeStep struct {
+	InputID string         `json:"input_id,omitempty"`
+	Images  []Image        `json:"images,omitempty"`
+	Tools   []ToolExchange `json:"tools,omitempty"`
+}
+
 type CompleteLocalTurnRequest struct {
+	Steps     []NativeStep `json:"steps,omitempty"`
+	Citations []Citation   `json:"citations,omitempty"`
+	RunnerID  string       `json:"runner_id"`
 	// The runner's paired machine can stage reply documents before the turn closes.
 	DeviceID       string `json:"device_id,omitempty"`
 	TurnEpoch      int64  `json:"turn_epoch"`
