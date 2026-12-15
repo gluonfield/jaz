@@ -861,13 +861,13 @@ test('cloudThreadToSession keeps agent identity explicit and openSessionEvents s
     id: 'thr_2',
     run_id: 'thr_2',
     title: 'Codex',
-    runtime_ref: { agent: 'codex', execution_mode: 'local_acp' },
+    runtime_ref: { agent: 'codex' },
     status: 'starting',
     model_profile_id: 'acp:codex',
     model: 'gpt-6.1-sol',
     updated_at: '2026-11-24T14:51:22Z',
   })
-  expect(codexSess).toMatchObject({ status: 'running', runtime_ref: { agent: 'codex', execution_mode: 'local_acp' } })
+  expect(codexSess).toMatchObject({ status: 'running', runtime_ref: { agent: 'codex' } })
 
   let requestedUrl = ''
   const sseBody = [
@@ -1026,11 +1026,44 @@ test('project files and memory use the shared Project routes', async () => {
   ])
 })
 
+test.each(['cloud', 'attached', 'local'])('%s replies keep native questions local', async (mode) => {
+  const { api } = fixture({ web: mode === 'cloud' })
+  api.setApiServerMode(mode === 'cloud' ? 'cloud' : 'local')
+  if (mode === 'attached') api.setApiWorkspaceID('paired')
+  const requests = []
+  replace('fetch', async (url, init) => {
+    requests.push([new URL(url).pathname, JSON.parse(init.body)])
+    return Response.json({})
+  })
+  const reply = { request_id: 'question', text: 'yes' }
+  if (mode === 'local') {
+    await api.answerSessionInteractiveResponse('child', reply)
+    expect(requests).toEqual([['/v1/sessions/child/interactive-response', reply]])
+    return
+  }
+  await expect(api.answerSessionInteractiveResponse('child', reply)).rejects.toThrow('text replies')
+  await api.answerSessionInteractiveResponse('child', { text: 'continue', plan_requested: true })
+  expect(requests).toEqual([['/v1/threads/child/steer', {
+    client_request_id: expect.any(String), mode: 'steer', text: 'continue', plan_requested: true,
+  }]])
+})
+
+test('an obsolete execution choice cannot be dropped when creating a Cloud thread', async () => {
+  const { api } = fixture({ web: true })
+  api.setApiServerMode('cloud')
+  let requests = 0
+  replace('fetch', async () => {
+    requests++
+    return Response.json({})
+  })
+  await expect(api.createSession({ execution_mode: 'legacy' })).rejects.toThrow('execution choice is unavailable')
+  expect(requests).toBe(0)
+})
+
 test.each([
   ['local', {}, 'Opening message'],
   ['cloud', {}, undefined],
   ['local', { backend: 'cloud', model_profile_id: 'openai' }, undefined],
-  ['local', { execution_mode: 'local_acp' }, undefined],
   ['cloud', { title: 'Named thread' }, 'Named thread'],
 ])('opening a %s thread derives provisional titles at submission (%j)', async (mode, input, title) => {
   const { api } = fixture()

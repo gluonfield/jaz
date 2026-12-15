@@ -15,16 +15,16 @@ import { useToast } from '@/components/ui/toast'
 import { useCloudMachinesQuery } from '@/lib/hooks/useCloudCatalogQueries'
 import {
   machineBridgeQuery,
-  machineBridgeQueryKey,
   isMachineBridgeUnavailable,
   updateMachineBridge,
+  type MachineBridgeScope,
   type MachineBridgeShareConfig,
   type MachineBridgeStatus,
 } from '@/lib/api/machineBridge'
 import type { ConnectedMachine } from '@/lib/api/serverTypes'
 import { clientRuntime } from '@/lib/clientRuntime'
 import { FOLDER_ACCESS_LABELS } from '@/lib/cloudMachineConfig'
-import { useCloudSession, useIsCloudOnly } from '@/lib/cloudSession'
+import { useCloudCatalogScope, useCloudSession, useIsCloudOnly } from '@/lib/cloudSession'
 import { relativeTime } from '@/lib/format/time'
 import { keys } from '@/lib/query/keys'
 
@@ -45,12 +45,9 @@ function platformLabel(platform: string): string {
   }
 }
 
-function bridgeState(status: MachineBridgeStatus, cloudActive: boolean): { label: string; dotClass: string } {
+function bridgeState(status: MachineBridgeStatus): { label: string; dotClass: string } {
   if (!status.config.enabled) {
     return { label: 'Not shared', dotClass: 'bg-ink-3/40' }
-  }
-  if (!cloudActive) {
-    return { label: 'Waiting for Cloud', dotClass: 'bg-ink-3/40' }
   }
   if (status.connected) {
     return { label: 'Connected', dotClass: 'bg-ok' }
@@ -60,10 +57,14 @@ function bridgeState(status: MachineBridgeStatus, cloudActive: boolean): { label
 
 export function ConnectedMachinesSettings() {
   const { url: cloudUrl, active: cloudActive } = useCloudSession()
+  const scope = useCloudCatalogScope()
   const isCloudOnly = useIsCloudOnly()
-  const canManageLocalBridge = clientRuntime.capabilities.localBackend && !isCloudOnly
+  const canManageLocalBridge = cloudActive && clientRuntime.capabilities.localBackend && !isCloudOnly
   const machines = useQuery({ ...useCloudMachinesQuery(), enabled: cloudActive })
-  const bridge = useQuery({ ...machineBridgeQuery, enabled: canManageLocalBridge })
+  const bridge = useQuery({ ...machineBridgeQuery(scope), enabled: canManageLocalBridge })
+  if (!cloudActive) {
+    return <SettingsHeader title="Connected Machines" description="Select a Cloud workspace to manage its connected machines." />
+  }
   const hasThisMachine = canManageLocalBridge && !isMachineBridgeUnavailable(bridge.error)
   const otherMachines =
     hasThisMachine && bridge.isPending
@@ -79,7 +80,8 @@ export function ConnectedMachinesSettings() {
           status={bridge.data}
           isPending={bridge.isPending}
           error={bridge.error}
-          cloudActive={cloudActive}
+          key={scope.account}
+          scope={scope}
         />
       ) : null}
 
@@ -97,7 +99,7 @@ export function ConnectedMachinesSettings() {
       ) : null}
 
       <AddMachineDisclosure
-        key={cloudUrl}
+        key={scope.account}
         cloudUrl={cloudUrl}
         label={hasThisMachine ? 'Add another machine' : 'Add a machine'}
         defaultOpen={!hasThisMachine && machines.data?.length === 0}
@@ -110,15 +112,17 @@ function ThisMachineCard({
   status,
   isPending,
   error,
-  cloudActive,
+  scope,
 }: {
   status: MachineBridgeStatus | undefined
   isPending: boolean
   error: Error | null
-  cloudActive: boolean
+  scope: MachineBridgeScope
 }) {
   const toast = useToast()
   const queryClient = useQueryClient()
+  const { queryKey } = machineBridgeQuery(scope)
+  const machinesKey = [...keys.cloudMachines, scope.account]
   const [nameDraft, setNameDraft] = useState<string | null>(null)
   const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const requestSeqRef = useRef(0)
@@ -131,20 +135,20 @@ function ThisMachineCard({
 
   const mutation = useMutation({
     mutationFn: (vars: { seq: number; config: MachineBridgeShareConfig; successMessage: string }) =>
-      updateMachineBridge(vars.config),
+      updateMachineBridge(scope.workspaceID, 'PUT', vars.config),
     onSuccess: (updated, vars) => {
       if (vars.seq === requestSeqRef.current) {
-        queryClient.setQueryData(machineBridgeQueryKey, updated)
+        queryClient.setQueryData(queryKey, updated)
         setNameDraft(null)
       }
       toast(vars.successMessage)
-      void queryClient.invalidateQueries({ queryKey: keys.cloudMachines })
+      void queryClient.invalidateQueries({ queryKey: machinesKey })
       if (refreshTimerRef.current) {
         clearTimeout(refreshTimerRef.current)
       }
       refreshTimerRef.current = setTimeout(() => {
-        void queryClient.invalidateQueries({ queryKey: keys.cloudMachines })
-        void queryClient.invalidateQueries({ queryKey: machineBridgeQueryKey })
+        void queryClient.invalidateQueries({ queryKey: machinesKey })
+        void queryClient.invalidateQueries({ queryKey })
       }, RECONNECT_REFRESH_MS)
     },
     onError: (caught) => {
@@ -169,7 +173,7 @@ function ThisMachineCard({
   }
 
   const config = status.config
-  const state = bridgeState(status, cloudActive)
+  const state = bridgeState(status)
   const displayedName = nameDraft ?? config.display_name
   const trimmedName = displayedName.trim()
   const nameDirty = nameDraft !== null && trimmedName !== config.display_name
@@ -201,7 +205,7 @@ function ThisMachineCard({
         </p>
       ) : null}
 
-      <SettingsRow title="Share this machine" description="Keeps it available to your Cloud workspace.">
+      <SettingsRow title="Share this machine" description="Keeps this machine available to this Cloud workspace, even while you work in Local.">
         <div className="flex items-center gap-3">
           <span className="flex items-center gap-1.5 text-[12px] text-ink-3">
             <span className={`size-1.5 rounded-full ${state.dotClass}`} />

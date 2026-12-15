@@ -355,7 +355,7 @@ export function cloudThreadToSession(thread: Thread): Session {
     source_id: thread.source_id,
     source_type: thread.source_type,
     runtime: 'acp',
-    runtime_ref: { type: 'acp', agent: thread.runtime_ref?.agent, execution_mode: thread.runtime_ref?.execution_mode, cwd: thread.runtime_ref?.cwd },
+    runtime_ref: { type: 'acp', agent: thread.runtime_ref?.agent, cwd: thread.runtime_ref?.cwd },
     model_provider: thread.model_profile_id,
     model: thread.model,
     reasoning_effort: thread.reasoning_effort,

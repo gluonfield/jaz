@@ -112,7 +112,7 @@ export async function exerciseCloudThreadHistory() {
   }
   const rows = [
     { id: 'first', status: 'idle', title: 'Cloud chat' },
-    { id: 'second', status: 'running', title: 'Desktop-run Cloud chat', runtime_ref: { execution_mode: 'local_acp' as const } },
+    { id: 'second', status: 'running', title: 'Running Cloud chat' },
     { id: 'failed', status: 'failed', title: 'Failed Cloud chat' },
     { id: 'plain', status: 'idle', title: 'Plain Cloud chat' },
   ].map((row) => cloudThreadToSession({ run_id: row.id, created_at: at, updated_at: at, ...row }))
@@ -164,8 +164,8 @@ export async function exerciseCloudThreadHistory() {
     const middle = (rect: DOMRect) => (rect.left + rect.right) / 2
     const failed = box('failed', '[title="Failed"]')
     const gap = box('failed', '[title="Failed"] > span').left - box('failed', `${cloud} svg`).right
-    if (row('second').querySelector('[role="img"] svg') || row('first').querySelector(cloud)) {
-      throw new Error('Sidebar showed an icon for a thread on this machine, or beside a held shortcut')
+    if (!row('second').querySelector(cloud) || row('first').querySelector(cloud)) {
+      throw new Error('Missing Cloud indicator or unexpected icon beside a held shortcut')
     }
     if (gap < 10 || gap > 16 || [box('second', '[title="Running"]'), box('plain', cloud)].some((last) => Math.abs(middle(last) - middle(failed)) > 1) ||
       Math.abs(box('first', 'kbd').right - failed.right) > 1) {

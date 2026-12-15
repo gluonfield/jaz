@@ -73,7 +73,7 @@ function ProjectPage({ spaceId }: { spaceId: string }) {
   const viewer = project?.role === 'viewer'
   const sessions = useQuery(sidebarSessionsQuery)
   const apps = useQuery({ ...appsQuery({ scope: 'space', spaceId }), enabled: isCloud })
-  const controls = useNewThreadControls(isCloud ? 'cloud' : 'local', { preset: project?.default_model })
+  const controls = useNewThreadControls({ preset: project?.default_model })
 
   const projectChats = useMemo(
     () => (sessions.data ?? []).filter((s) => s.space_id === spaceId && !s.archived),

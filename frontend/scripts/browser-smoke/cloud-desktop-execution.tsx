@@ -28,7 +28,7 @@ export async function exerciseCloudDesktopExecution() {
   let allowExec = false
   let connected = true
   const updates: string[] = []
-  let submission: { device_grant_id: string; device_cwd: string; executor_target: string } | undefined
+  let submission: { model_profile_id: string; device_grant_id: string; device_cwd: string; executor_target: string } | undefined
   const account = {
     active_workspace_id: 'workspace', connected: true, status: 'connected', url: 'https://workspace.example',
     capabilities: { cloud_environments: true, create_with_initial_message: true },
@@ -36,6 +36,7 @@ export async function exerciseCloudDesktopExecution() {
     workspaces: [{ id: 'workspace', url: 'https://workspace.example', org_id: 'org' }],
   }
   let localProjectReads = 0
+  let localAgentReads = 0
   window.fetch = async (input, init) => {
     const url = new URL(String(input), location.origin)
     if (url.origin !== origin && !String(input).startsWith(`${clientRuntime.localBackendTransport}/`)) return originalFetch(input, init)
@@ -77,6 +78,7 @@ export async function exerciseCloudDesktopExecution() {
       case '/v1/machines':
         return Response.json({ machines: [] })
       case '/v1/settings/agents':
+        localAgentReads++
         return Response.json({ acp: {}, providers: [] })
       case '/v1/projects':
         localProjectReads++
@@ -151,6 +153,9 @@ export async function exerciseCloudDesktopExecution() {
     const send = await until(() => host.querySelector<HTMLButtonElement>('button[aria-label="Send message"]:enabled'))
     send.click()
     const request = await until(() => submission)
+    if (localAgentReads || request.model_profile_id !== 'cloud-model') {
+      throw new Error('This machine must use the selected Cloud profile')
+    }
     if (request.device_grant_id !== 'workspace' || request.device_cwd !== folder || request.executor_target !== 'device:fixture-device') {
       throw new Error('The submitted device folder did not match the inherited grant')
     }

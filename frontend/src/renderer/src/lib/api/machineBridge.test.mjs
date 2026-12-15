@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from 'bun:test'
+import { QueryClient } from '@tanstack/react-query'
 import { build } from 'bun'
 import { createRequire } from 'node:module'
 
@@ -72,7 +73,38 @@ function setupApi() {
   return api
 }
 
-test('getMachineBridge fetches status and normalizes nullable fields', async () => {
+const scope = { account: 'first', workspaceID: 'workspace-a' }
+
+test('the machine and folder grant cache belongs to the displayed account', async () => {
+  const api = setupApi()
+  api.setApiWorkspaceID('workspace-b')
+  const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } })
+  const requests = []
+  replace('fetch', async (url, init) => {
+    const headers = new Headers(init.headers)
+    const target = new URL(url)
+    requests.push([init.method ?? 'GET', target.pathname, headers.get('X-Jaz-Cloud-Workspace')])
+    return target.pathname.endsWith('/folder')
+      ? Response.json({ grant_id: 'repo', mode: 'rw', path: target.searchParams.get('path') })
+      : Response.json({ device_id: 'mac-a', config: { enabled: true } })
+  })
+  const second = { ...scope, account: 'second' }
+  const status = await client.fetchQuery(api.machineBridgeQuery(scope))
+  const folder = await client.fetchQuery(api.machineFolderQuery(scope, '/work'))
+  expect(status.device_id).toBe('mac-a')
+  expect(folder.grant_id).toBe('repo')
+  expect(client.getQueryData(api.machineBridgeQuery(second).queryKey)).toBeUndefined()
+  expect(client.getQueryData(api.machineFolderQuery(second, '/work').queryKey)).toBeUndefined()
+  await api.updateMachineBridge(scope.workspaceID, 'PATCH', { directory: folder.path })
+  expect(requests).toEqual([
+    ['GET', '/v1/cloud/machine-bridge', 'workspace-a'],
+    ['GET', '/v1/cloud/machine-bridge/folder', 'workspace-a'],
+    ['PATCH', '/v1/cloud/machine-bridge', 'workspace-a'],
+  ])
+  client.clear()
+})
+
+test('machineBridgeQuery fetches status and normalizes nullable fields', async () => {
   const api = setupApi()
   let seenAuth = ''
   replace('fetch', async (url, init) => {
@@ -91,7 +123,7 @@ test('getMachineBridge fetches status and normalizes nullable fields', async () 
     })
   })
 
-  const status = await api.getMachineBridge()
+  const status = await api.machineBridgeQuery(scope).queryFn({})
   expect(seenAuth).toBe('Bearer local-secret')
   expect(status).toEqual({
     device_id: 'jaz-abc123',
@@ -114,6 +146,7 @@ test('updateMachineBridge sends PUT JSON and propagates validation errors', asyn
   const requests = []
   replace('fetch', async (url, init) => {
     const body = JSON.parse(String(init?.body ?? '{}'))
+    expect(new Headers(init?.headers).get('X-Jaz-Cloud-Workspace')).toBe('workspace-a')
     requests.push({ url: String(url), method: init?.method, body })
     if (body.grants?.[0]?.root_path === '/missing') {
       return Response.json({ error: 'invalid_request: folder "/missing": no such file or directory' }, { status: 400 })
@@ -127,7 +160,7 @@ test('updateMachineBridge sends PUT JSON and propagates validation errors', asyn
     })
   })
 
-  const saved = await api.updateMachineBridge({
+  const saved = await api.updateMachineBridge(scope.workspaceID, 'PUT', {
     enabled: true,
     display_name: 'Office Mac',
     allow_exec: true,
@@ -146,7 +179,7 @@ test('updateMachineBridge sends PUT JSON and propagates validation errors', asyn
   expect(saved.config.allow_exec).toBe(true)
   expect(saved.last_connected_at).toBe('2026-11-23T12:00:00Z')
 
-  await expect(api.updateMachineBridge({
+  await expect(api.updateMachineBridge(scope.workspaceID, 'PUT', {
     enabled: true,
     display_name: 'Office Mac',
     allow_exec: false,

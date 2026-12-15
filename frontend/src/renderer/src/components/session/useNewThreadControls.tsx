@@ -22,50 +22,43 @@ import { modelSuggestionFor } from '@/lib/modelSuggestion'
 import {
   NEW_SESSION_AGENT_KEY,
   NEW_SESSION_CLOUD_PROFILE_KEY,
-  NEW_SESSION_WORKSPACE_AGENT_KEY,
   NEW_SESSION_MODELS_KEY,
 } from '@/lib/newSessionConfig'
 
 // preset ("<runtime>/<model>") selects a project's default model once agents load.
 // A detached instance never writes the composer's remembered choice.
 export function useNewThreadControls(
-  targetLocation?: 'local' | 'cloud',
   { preset, detached = false }: { preset?: string; detached?: boolean } = {},
 ) {
   const cloud = useCloudSession()
   const cloudOnly = useIsCloudOnly()
-  const cloudTarget = cloudOnly || targetLocation === 'cloud'
-  const mixed = !cloudTarget && cloud.active
+  const cloudTarget = cloudOnly || cloud.active
   const { workspaceID } = useCloudCatalogScope()
   const localQuery = useQuery({ ...agentSettingsQuery, enabled: !cloudTarget })
   const cloudQuery = useQuery({ ...useCloudModelProfilesQuery(), enabled: cloud.active })
   const agentSettings = cloudTarget ? undefined : localQuery.data
   const cloudProfiles = cloud.active ? cloudQuery.data ?? [] : []
 
-  const runtimeKey = cloudTarget ? NEW_SESSION_CLOUD_PROFILE_KEY : mixed ? NEW_SESSION_WORKSPACE_AGENT_KEY : NEW_SESSION_AGENT_KEY
+  const runtimeKey = cloudTarget ? NEW_SESSION_CLOUD_PROFILE_KEY : NEW_SESSION_AGENT_KEY
   const [runtimes, setRuntimes] = useState(() => Object.fromEntries(
-    [NEW_SESSION_AGENT_KEY, NEW_SESSION_CLOUD_PROFILE_KEY, NEW_SESSION_WORKSPACE_AGENT_KEY]
+    [NEW_SESSION_AGENT_KEY, NEW_SESSION_CLOUD_PROFILE_KEY]
       .map((key) => [key, localStorage.getItem(key) ?? '']),
   ))
   const [selections, setSelections] = useState(() => parseModelSelections(localStorage.getItem(NEW_SESSION_MODELS_KEY)))
 
-  const preferred = runtimes[runtimeKey] || (mixed ? runtimes[NEW_SESSION_AGENT_KEY] || runtimes[NEW_SESSION_CLOUD_PROFILE_KEY] : '')
+  const preferred = runtimes[runtimeKey]
   const localAgents = enabledACPAgents(agentSettings)
   const savedRuntimeChecking = Boolean(agentSettings?.acp[preferred]?.enabled && acpAgentChecking(agentSettings, preferred))
   if (savedRuntimeChecking && !localAgents.includes(preferred)) localAgents.push(preferred)
-  const agentItems: PickerAgentOption[] = [
-    ...localAgents.map((id) => mixed ? { id, label: `${agentLabel(id)} · Local`, source: 'local' as const } : { id }),
-    ...cloudProfiles.map((profile) => {
-      const item = cloudProfileToAgentOption(profile)
-      return mixed ? { ...item, label: `${item.label} · Cloud`, source: 'cloud' as const } : item
-    }),
-  ]
+  const agentItems: PickerAgentOption[] = cloudTarget
+    ? cloudProfiles.map(cloudProfileToAgentOption)
+    : localAgents.map((id) => ({ id }))
   const agents = agentItems.map((item) => item.id)
   const runtime = agents.includes(preferred) ? preferred : agents[0] ?? ''
   const runtimeChecking = enabledACPAgentsChecking(agentSettings)
-  const runtimeReady = (cloudTarget || !localQuery.isPending) && (!cloud.active || !cloudQuery.isPending)
+  const runtimeQuery = cloudTarget ? cloudQuery : localQuery
+  const runtimeReady = !runtimeQuery.isPending
   const runtimeAvailable = Boolean(runtime) && (runtimeReady || runtime === preferred)
-  const runtimeError = !cloudTarget && localQuery.isError ? localQuery.error : cloud.active && cloudQuery.isError ? cloudQuery.error : null
 
   const selectRuntime = (next: string) => {
     setRuntimes((current) => ({ ...current, [runtimeKey]: next }))
@@ -147,15 +140,11 @@ export function useNewThreadControls(
     agentItems,
     activeAgentLabel,
     isCloudTarget: cloudTarget,
-    usesCloudModel: Boolean(activeCloudProfile),
     runtimeReady,
     runtimeAvailable,
     runtimeChecking,
-    runtimeError,
-    retryRuntime: () => {
-      if (!cloudTarget && localQuery.isError) void localQuery.refetch()
-      if (cloud.active && cloudQuery.isError) void cloudQuery.refetch()
-    },
+    runtimeError: runtimeQuery.error,
+    retryRuntime: () => void runtimeQuery.refetch(),
     // Picker visibility lives here so the controls and the mobile summary agree.
     showAgentPicker: agents.length > 1,
     showModelPicker: !composer.hideModelPicker,
@@ -182,10 +171,7 @@ export function useNewThreadControls(
         backend: 'cloud' as const,
         model_profile_id: activeCloudProfile.profile_id,
         model_provider: activeCloudProfile.provider,
-      } : {
-        ...(mixed ? { execution_mode: 'local_acp' as const } : {}),
-        ...(usesProvider && provider ? { model_provider: provider } : {}),
-      }),
+      } : usesProvider && provider ? { model_provider: provider } : {}),
       ...(workspaceID ? { cloud_workspace_id: workspaceID } : {}),
       ...(selectedModel ? { model: selectedModel } : {}),
       ...(effort ? { reasoning_effort: effort } : {}),

@@ -1,6 +1,6 @@
 import { hasLiveInvalidations } from '@/lib/query/liveInvalidations'
-import { threadCapabilities, threadPath, updateThreadUserState } from '@/lib/api/canonicalThreads'
-import type { CancelReceipt, CreateThread, DeleteReceipt, InitialMessage, Queue, QueueMutation, Thread, ThreadList, ThreadPatch } from '@/lib/api/canonicalThreadTypes'
+import { newThreadRequestID, threadCapabilities, threadPath, updateThreadUserState } from '@/lib/api/canonicalThreads'
+import type { CancelReceipt, CreateThread, DeleteReceipt, InitialMessage, InputResult, Queue, QueueMutation, SteerTurn, Thread, ThreadList, ThreadPatch } from '@/lib/api/canonicalThreadTypes'
 export type { QueueMutation } from '@/lib/api/canonicalThreadTypes'
 import type { UsageWindow } from '@/lib/usageWindow'
 import { ApiError, readAPIResponse } from '@/lib/api/response'
@@ -62,11 +62,11 @@ export interface CreateSessionInput extends Omit<CreateThread, 'initial_message'
 type OpeningThreadInput = { message?: InitialMessage; requestId: string }
 
 export function usesCloudThread(input: CreateSessionInput): boolean {
-  return isCloudApiWorkspace() || input.backend === 'cloud' || input.execution_mode === 'local_acp'
+  return isCloudApiWorkspace() || input.backend === 'cloud'
 }
 
 export function createsWithOpeningTurn(input: CreateSessionInput): boolean {
-  const deferredLocalConfig = input.execution_mode !== 'local_acp' && Object.keys(input.config_options ?? {}).length > 0
+  const deferredLocalConfig = Object.keys(input.config_options ?? {}).length > 0
   return !deferredLocalConfig && Boolean(threadCapabilities(usesCloudThread(input)).create_with_initial_message)
 }
 
@@ -76,8 +76,8 @@ function threadSession(thread: Session | Thread): Session {
 
 export async function createSession(input: CreateSessionInput = {}, opening?: OpeningThreadInput): Promise<Session> {
   const directCloud = isCloudApiSession()
-  if (directCloud && (input.cloud_credential_profile_id || input.execution_mode === 'local_acp')) {
-    throw new Error('Native runs must be started from the paired Desktop')
+  if ('execution_mode' in input || (directCloud && input.cloud_credential_profile_id)) {
+    throw new Error('This execution choice is unavailable. Choose a model in the current workspace.')
   }
   const { config_options, cloud_workspace_id, ...payload } = input
   const outgoing: CreateThread = directCloud ? {
@@ -99,7 +99,6 @@ export async function createSession(input: CreateSessionInput = {}, opening?: Op
     headers: { ...cloudWorkspaceHeaders(cloud_workspace_id), 'Content-Type': 'application/json' },
     body: JSON.stringify({
       ...outgoing,
-      ...(input.execution_mode === 'local_acp' ? { config_options } : {}),
       executor_target: input.executor_target ?? input.machine_id,
       ...(opening ? {
         initial_message: opening.message,
@@ -561,7 +560,7 @@ export function mutateSessionQueue(id: string, mutation: QueueMutation) {
   return post<Queue>(threadPath(id, '/queue'), mutation)
 }
 
-export function answerSessionInteractiveResponse(
+export async function answerSessionInteractiveResponse(
   id: string,
   input: {
     request_id?: string
@@ -571,8 +570,22 @@ export function answerSessionInteractiveResponse(
     parent_visible?: boolean
     answers?: Record<string, { answers: string[] }>
   },
-): Promise<{ ok: boolean }> {
-  return post<{ ok: boolean }>(`/v1/sessions/${id}/interactive-response`, input)
+): Promise<void> {
+  if (!isCloudApiWorkspace()) {
+    await post(`/v1/sessions/${id}/interactive-response`, input)
+    return
+  }
+  const text = input.text?.trim()
+  if (!text || input.request_id != null || input.option_id != null || input.answers != null) {
+    throw new Error('This server only accepts text replies to an active turn.')
+  }
+  const body: SteerTurn = {
+    client_request_id: newThreadRequestID(),
+    mode: 'steer',
+    text,
+    plan_requested: input.plan_requested,
+  }
+  await post<InputResult>(threadPath(id, '/steer'), body)
 }
 
 export async function sessionPage(signal: AbortSignal, params = new URLSearchParams({ archived: 'false' })) {

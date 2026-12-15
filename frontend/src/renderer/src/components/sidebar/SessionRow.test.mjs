@@ -54,13 +54,11 @@ function trailing(html) {
 }
 
 const actions = ['Pin thread', 'Archive thread']
-const onThisMachine = { backend: 'cloud', runtime_ref: { type: 'acp', agent: 'codex', execution_mode: 'local_acp' } }
 
 test('only a thread that runs in Jaz Cloud carries an execution icon', () => {
   expect(trailing(row({ backend: 'cloud' }))).toEqual(['Cloud thread', ...actions])
   expect(trailing(row({ backend: 'cloud', unread: true }))).toEqual(['Cloud thread', 'Unread reply', ...actions])
-  expect(trailing(row({ ...onThisMachine, status: 'running' }))).toEqual(['Running', ...actions])
-  expect(trailing(row(onThisMachine))).toEqual(actions)
+  expect(trailing(row({ backend: 'cloud', status: 'running' }))).toEqual(['Cloud thread', 'Running', ...actions])
   expect(trailing(row({ backend: 'local', status: 'error' }))).toEqual(['Failed', ...actions])
   expect(trailing(row({ backend: 'local' }))).toEqual(actions)
 })

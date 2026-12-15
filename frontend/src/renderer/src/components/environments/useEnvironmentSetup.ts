@@ -11,7 +11,7 @@ import { keys } from '@/lib/query/keys'
 // agent. Called with no ID it creates the environment first. The agent runs on
 // the model the new-thread composer would use for a Cloud thread.
 export function useEnvironmentSetup() {
-  const controls = useNewThreadControls('cloud')
+  const controls = useNewThreadControls()
   const { workspaceID } = useCloudCatalogScope()
   const navigate = useNavigate()
   const queryClient = useQueryClient()

@@ -89,7 +89,11 @@ globalThis.fetch = async (url, init) => {
   const response = await nativeFetch(url, init)
   if (path.endsWith('/agent/input')) {
     inputs.push(JSON.parse(init.body))
-    assert.equal(response.status, 200, await response.clone().text())
+    const status = lost && scenario !== 'pending' ? 201 : 200
+    assert.equal(response.status, status, await response.clone().text())
+    const receipt = await response.clone().json()
+    assert.equal(receipt.turn.thread_id, sessionId)
+    assert.equal(receipt.replayed, !lost)
     if (lost) {
       lost = false
       throw new TypeError('Simulated response loss after the real backend accepted input')

@@ -25,7 +25,7 @@ export function DefaultModelField({ value, canEdit, onChange }: {
   canEdit: boolean
   onChange: (value: string) => void
 }) {
-  const models = useNewThreadControls(undefined, { preset: value, detached: true })
+  const models = useNewThreadControls({ preset: value, detached: true })
   // A pick settles into the controls on the next render; report it from there.
   const [picked, setPicked] = useState(false)
   const report = useEffectEvent(() => {

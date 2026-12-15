@@ -1,7 +1,7 @@
 import type { VoiceProvider } from '@/lib/voice/provider'
 import { queryOptions } from '@tanstack/react-query'
 import type { VoiceMessage } from '@/lib/api/types'
-import type { MessageContextInput } from '@/lib/messageContext'
+import type { AgentInput, InputResult } from '@/lib/api/canonicalThreadTypes'
 import type { VoiceDiagnostic } from '@/lib/voice/diagnostics'
 import { get, post, request } from '@/lib/api/client'
 import { threadPath } from '@/lib/api/canonicalThreads'
@@ -60,8 +60,8 @@ export function connectVoice(sessionId: string, sdp: string, context: string, si
   return post('/v1/voice/connect', { session_id: sessionId, sdp, context }, signal)
 }
 
-export function sendVoiceTask(sessionId: string, message: string, contexts: MessageContextInput[], signal: AbortSignal): Promise<void> {
-  return post(threadPath(sessionId, '/agent/input'), { message, contexts }, signal)
+export async function sendVoiceTask(sessionId: string, input: AgentInput, signal: AbortSignal): Promise<void> {
+  await post<InputResult>(threadPath(sessionId, '/agent/input'), input, signal)
 }
 
 export function saveVoiceTranscript(sessionId: string, messages: VoiceMessage[]): Promise<void> {

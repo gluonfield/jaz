@@ -93,7 +93,7 @@ function fixture(provider, nativeSink = true, answer = 'v=0\r\nanswer', { settin
     },
     readSession: async () => structuredClone(snapshot),
     subscribeSession: () => () => {},
-    sendTask: async (sessionId, text, contexts) => {
+    sendTask: async (sessionId, { message: text, contexts }) => {
       inputs.push({ sessionId, text, contexts })
       snapshot.messages.push({ id: crypto.randomUUID(), seq: snapshot.messages.length + 1, role: 'user', content: text, created_at: new Date().toISOString(), blocks: [{ type: 'voice_context', id: contexts[0].id, request_id: contexts[0].request_id }] })
     },

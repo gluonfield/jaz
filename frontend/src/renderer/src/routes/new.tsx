@@ -76,10 +76,11 @@ function NewSessionPage() {
   const [spaceId, setSpaceId] = useState(() => search.space ?? '')
   const [repos, setRepos] = useState<CloudGitRepoSpec[]>([])
 
-  const { account, workspaceID } = useCloudCatalogScope()
+  const scope = useCloudCatalogScope()
+  const { account, workspaceID } = scope
   const [execution, setExecution] = useState<{ account: string; location: ExecutionLocation; environmentId?: string }>()
   const localDevice = useQuery({
-    ...machineBridgeQuery,
+    ...machineBridgeQuery(scope),
     enabled: cloud.active && canRunHere,
     refetchInterval: (query) => {
       const status = query.state.data
@@ -107,7 +108,7 @@ function NewSessionPage() {
   const voiceAvailable = useNewThreadVoice()
   const projects = useQuery(projectsQuery)
   const selectedProject = spaceId ? projects.data?.find((item) => item.id === spaceId) : undefined
-  const controls = useNewThreadControls(effectiveLocation, { preset: selectedProject?.default_model })
+  const controls = useNewThreadControls({ preset: selectedProject?.default_model })
   const incomingPrompt = useLocation({ select: (loc) => loc.state.newThreadPrompt })
   const { setDraft } = useComposerDraft({ storageKey: NEW_SESSION_DRAFT_KEY })
   const { runtimeAvailable, runtime } = controls
@@ -116,11 +117,11 @@ function NewSessionPage() {
   // The backend places a project's chats in its folders; the default folder here
   // roots file mentions and, for a Cloud model on this machine, needs a grant.
   const { path, worktree, control: worktreeControl } = useProjectWorktree(!cloud.active && !targetIsCloud ? spaceId : '', creating)
-  const executionDirectory = cloud.active && !targetIsCloud
+  const needsBridge = cloud.active && !targetIsCloud
+  const executionDirectory = needsBridge
     ? defaultFolder(selectedProject?.local_folders ?? [], localDeviceID)?.path ?? ''
     : path
-  const needsBridge = cloud.active && !targetIsCloud && controls.usesCloudModel
-  const access = useMachineAccess(needsBridge ? localDevice : undefined, spaceId && !selectedProject ? undefined : executionDirectory)
+  const access = useMachineAccess(scope, needsBridge ? localDevice : undefined, spaceId && !selectedProject ? undefined : executionDirectory)
 
   useEffect(() => {
     setRepos([])
@@ -136,7 +137,7 @@ function NewSessionPage() {
 
   const openingAttempt = useRef<OpeningAttempt>(undefined)
   const handleStart = async (text?: string, options: SendMessageOptions = {}, fromApp = false) => {
-    if (isViewer && targetIsCloud) {
+    if (isViewer) {
       toast('Viewers have read-only access in this workspace.', 'danger')
       return
     }
@@ -146,7 +147,7 @@ function NewSessionPage() {
     }
     if (!runtimeAvailable) {
       toast(
-        targetIsCloud
+        controls.isCloudTarget
           ? 'No cloud models are configured for your workspace.'
           : 'Connect an agent in Settings before starting a session.',
         'danger',
@@ -174,7 +175,6 @@ function NewSessionPage() {
         ...(cloud.active ? {
           environment_id: targetIsCloud ? environment.requestId : undefined,
           git_repos: targetIsCloud && environment.picksRepos && repos.length ? repos : undefined,
-          executor_target: !targetIsCloud && localDevice.data?.connected && localDeviceID ? `device:${localDeviceID}` : undefined,
           ...access?.execution,
         } : {}),
       }
@@ -228,7 +228,7 @@ function NewSessionPage() {
     if (handledPrompt.current === prompt) return
     handledPrompt.current = prompt
     void navigate({ replace: true, search: true, state: (previous) => ({ ...previous, newThreadPrompt: undefined }) })
-    if (prompt.mode === 'send' && !(isViewer && targetIsCloud)) {
+    if (prompt.mode === 'send' && !isViewer) {
       void handleStart(prompt.text, { files: prompt.files }, true)
       return
     }
@@ -260,8 +260,7 @@ function NewSessionPage() {
     .filter(Boolean)
     .join(' · ')
 
-  const readOnly = isViewer && targetIsCloud
-  const agentControls = <AgentModelControls controls={controls} placement={controlPlacement} disabled={creating || readOnly} />
+  const agentControls = <AgentModelControls controls={controls} placement={controlPlacement} disabled={creating || isViewer} />
   // The thread's setup sits on a shelf above the composer: where it runs, and
   // whether it is a chat or a canvas.
   const setupControls = (
@@ -274,7 +273,7 @@ function NewSessionPage() {
           environments={environmentChoices}
           onChange={(location, environmentId) => setExecution({ account, location, environmentId: environmentId ?? chosen?.environmentId })}
           placement={controlPlacement}
-          disabled={creating || readOnly}
+          disabled={creating || isViewer}
         />
       )}
       {controls.showProjectPicker ? (
@@ -282,7 +281,7 @@ function NewSessionPage() {
           value={spaceId}
           projects={(projects.data ?? []).filter((item) => item.role !== 'viewer')}
           placement={controlPlacement}
-          disabled={creating || readOnly}
+          disabled={creating || isViewer}
           onChange={(next) => {
             setSpaceId(next)
             setRepos([])
@@ -295,7 +294,7 @@ function NewSessionPage() {
             <ThreadRepoPicker
               value={repos}
               placement={controlPlacement}
-              disabled={creating || readOnly}
+              disabled={creating || isViewer}
               includePersonal
               onChange={setRepos}
             />
@@ -326,22 +325,22 @@ function NewSessionPage() {
       ) : null}
       <NewSessionHome
         creating={creating}
-        disabled={readOnly || !runtimeAvailable || !canStart}
-        placeholder={readOnly ? 'View-only access — viewers cannot start new chats' : undefined}
+        disabled={isViewer || !runtimeAvailable || !canStart}
+        placeholder={isViewer ? 'Viewers cannot start new chats' : undefined}
         notice={access?.notice}
         goalAvailable={!cloud.active && acpAgentSupportsGoal(runtime)}
         leftSlot={isMobile ? null : agentControls}
         shelf={isMobile ? null : setupControls}
-        banner={targetIsCloud ? <CloudSpendBanner capError={spendCapError} onClearError={() => setSpendCapError(null)} /> : null}
+        banner={controls.isCloudTarget ? <CloudSpendBanner capError={spendCapError} onClearError={() => setSpendCapError(null)} /> : null}
         canvas={!cloud.active && canvas}
-        optionsSlot={controls.fastMode ? <FastModeOption {...controls.fastMode} disabled={creating || readOnly} /> : null}
+        optionsSlot={controls.fastMode ? <FastModeOption {...controls.fastMode} disabled={creating || isViewer} /> : null}
         draftStorageKey={NEW_SESSION_DRAFT_KEY}
         // Tokens freeze their absolute expansion at insert time, so re-picking
         // the project after tagging keeps old tags valid rather than rebasing
         // them.
         fileRoot={cloud.active && !executionDirectory ? undefined : executionDirectory}
         onSend={(text, options) => handleStart(text, options)}
-        onVoice={!readOnly && voiceAvailable ? () => void handleStart() : undefined}
+        onVoice={!isViewer && voiceAvailable ? () => void handleStart() : undefined}
       />
     </>
   )

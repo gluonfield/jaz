@@ -61,7 +61,7 @@ const bridge = {
   },
 }
 
-function renderPage({ machines, localBackend }) {
+function renderPage({ machines, localBackend, active = true }) {
   const mod = { exports: {} }
   evaluate(
     (name) => {
@@ -88,10 +88,9 @@ function renderPage({ machines, localBackend }) {
       }
       if (name === '@/lib/api/machineBridge') {
         return {
-          machineBridgeQuery: { queryKey: ['bridge'] },
-          machineBridgeQueryKey: ['bridge'],
+          machineBridgeQuery: ({ account }) => ({ queryKey: ['bridge', account] }),
           isMachineBridgeUnavailable: () => false,
-          updateMachineBridge: async (config) => ({ ...bridge, config }),
+          updateMachineBridge: async (_id, _method, config) => ({ ...bridge, config }),
         }
       }
       if (name === '@/lib/clientRuntime') {
@@ -99,7 +98,8 @@ function renderPage({ machines, localBackend }) {
       }
       if (name === '@/lib/cloudSession') {
         return {
-          useCloudSession: () => ({ url: 'https://workspaces.example.com', active: true }),
+          useCloudSession: () => ({ url: 'https://workspaces.example.com', active }),
+          useCloudCatalogScope: () => ({ account: 'account', workspaceID: 'workspace' }),
           useIsCloudOnly: () => !localBackend,
         }
       }
@@ -113,6 +113,13 @@ function renderPage({ machines, localBackend }) {
   )
   return renderToStaticMarkup(React.createElement(mod.exports.ConnectedMachinesSettings))
 }
+
+test('Local does not offer a sharing toggle or show folders for a Cloud workspace', () => {
+  const html = renderPage({ machines: [thisMachine], localBackend: true, active: false })
+  expect(html).toContain('Select a Cloud workspace')
+  expect(html).not.toContain('Share this machine')
+  expect(html).not.toContain('/Users/dev/acme')
+})
 
 test('this machine appears once, as its own card, even though Cloud also lists it', () => {
   const html = renderPage({ machines: [thisMachine], localBackend: true })

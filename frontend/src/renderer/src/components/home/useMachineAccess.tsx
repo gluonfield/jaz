@@ -1,23 +1,35 @@
 import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query'
 import { Button } from '@/components/ui/Button'
 import { useToast } from '@/components/ui/toast'
-import { allowMachineAccess, machineBridgeQueryKey, machineFolderQuery, type MachineBridgeStatus, type MachinePermission } from '@/lib/api/machineBridge'
+import {
+  machineBridgeQuery,
+  machineFolderQuery,
+  updateMachineBridge,
+  type MachineBridgeScope,
+  type MachineBridgeStatus,
+  type MachinePermission,
+} from '@/lib/api/machineBridge'
 import { keys } from '@/lib/query/keys'
 
 type MachineAccess =
   | { notice: React.ReactElement; execution?: never }
-  | { notice?: never; execution: { device_grant_id: string; device_cwd?: string } }
+  | { notice?: never; execution: { executor_target: string; device_grant_id: string; device_cwd?: string } }
 
-function PermissionButton({ permission, label }: { permission: MachinePermission; label: string }) {
+function PermissionButton({ scope, permission, label }: {
+  scope: MachineBridgeScope
+  permission: MachinePermission
+  label: string
+}) {
   const client = useQueryClient()
   const toast = useToast()
   const save = useMutation({
-    mutationFn: allowMachineAccess,
+    mutationFn: () => updateMachineBridge(scope.workspaceID, 'PATCH', permission),
     onSuccess: async (status) => {
-      client.setQueryData(machineBridgeQueryKey, status)
+      const { queryKey } = machineBridgeQuery(scope)
+      client.setQueryData(queryKey, status)
       await Promise.all([
-        client.invalidateQueries({ queryKey: machineBridgeQueryKey }),
-        client.invalidateQueries({ queryKey: keys.cloudMachines }),
+        client.invalidateQueries({ queryKey }),
+        client.invalidateQueries({ queryKey: [...keys.cloudMachines, scope.account] }),
       ])
     },
     onError: (error) => toast(error.message, 'danger'),
@@ -27,7 +39,7 @@ function PermissionButton({ permission, label }: { permission: MachinePermission
       variant="soft"
       className="relative after:absolute after:-inset-y-1 after:inset-x-0"
       disabled={save.isPending}
-      onClick={() => save.mutate(permission)}
+      onClick={() => save.mutate()}
     >
       {save.isPending ? 'Saving…' : label}
     </Button>
@@ -46,12 +58,13 @@ function notice(message: React.ReactNode, action?: React.ReactNode) {
 }
 
 export function useMachineAccess(
+  scope: MachineBridgeScope,
   bridge: UseQueryResult<MachineBridgeStatus> | undefined,
   directory: string | undefined,
 ): MachineAccess | undefined {
   const data = bridge?.data
   const access = useQuery({
-    ...machineFolderQuery(directory ?? '', data?.last_connected_at),
+    ...machineFolderQuery(scope, directory ?? '', data?.last_connected_at),
     enabled: directory !== undefined && Boolean(data?.connected),
   })
   if (!bridge) return
@@ -71,15 +84,21 @@ export function useMachineAccess(
   if (!folder.grant_id) {
     return notice(
       <>Let Cloud read and write in <bdi className="whitespace-break-spaces text-ink">{folder.path}</bdi>?</>,
-      <PermissionButton permission={{ directory: folder.path }} label="Allow folder" />,
+      <PermissionButton key={scope.account} scope={scope} permission={{ directory: folder.path }} label="Allow folder" />,
     )
   }
   if (folder.mode !== 'rw' && folder.mode !== 'rwd') return notice('This folder is read-only. Change its access in Connected machines.')
   if (!data.config.allow_exec) {
     return notice(
       'Let Cloud run commands in all writable shared folders on this machine?',
-      <PermissionButton permission={{ allow_exec: true }} label="Allow commands" />,
+      <PermissionButton key={scope.account} scope={scope} permission={{ allow_exec: true }} label="Allow commands" />,
     )
   }
-  return { execution: { device_grant_id: folder.grant_id, device_cwd: directory ? folder.path : undefined } }
+  return {
+    execution: {
+      executor_target: `device:${data.device_id}`,
+      device_grant_id: folder.grant_id,
+      device_cwd: directory ? folder.path : undefined,
+    },
+  }
 }

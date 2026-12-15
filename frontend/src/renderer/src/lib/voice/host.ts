@@ -1,6 +1,6 @@
 import type { VoiceConnectionResult, VoiceSettings } from '@/lib/api/liveVoice'
 import type { SessionEvent, SessionMessages, VoiceMessage } from '@/lib/api/types'
-import type { MessageContextInput } from '@/lib/messageContext'
+import type { AgentInput } from '@/lib/api/canonicalThreadTypes'
 import type { ClaudeVoiceAPI, ClaudeVoiceStart } from '@shared/claudeVoice'
 import type { VoiceDiagnostic } from '@/lib/voice/diagnostics'
 
@@ -19,7 +19,7 @@ type VoiceServices = {
   connect(sessionId: string, sdp: string, context: string, signal: AbortSignal): Promise<VoiceConnectionResult>
   readSession(sessionId: string, signal: AbortSignal): Promise<SessionMessages>
   subscribeSession(sessionId: string, after: number, onEvent: (event: SessionEvent) => void, onConnection: (connected: boolean) => void, syncedCursor?: () => number): () => void
-  sendTask(sessionId: string, message: string, contexts: MessageContextInput[], signal: AbortSignal): Promise<void>
+  sendTask(sessionId: string, input: AgentInput, signal: AbortSignal): Promise<void>
   saveDiagnostics(sessionId: string, records: VoiceDiagnostic[]): Promise<void>
   requestMicrophone(): Promise<MediaStream>
   claude?: ClaudeVoicePort

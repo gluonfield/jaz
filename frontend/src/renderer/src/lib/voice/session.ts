@@ -82,7 +82,7 @@ export class VoiceSession {
         const contexts = [{ type: 'voice' as const, id: task.callId, request_id: task.id, text: context }]
         for (let attempt = 0; ; attempt++) {
           try {
-            await this.host.sendTask(this.sessionId, text, contexts, abort.signal)
+            await this.host.sendTask(this.sessionId, { message: text, contexts }, abort.signal)
             break
           } catch (error) {
             if (attempt || abort.signal.aborted || (error instanceof Error && 'status' in error && Number(error.status) < 500)) {

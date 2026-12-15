@@ -95,7 +95,7 @@ export function SessionRow({
   const readOnlyCloud = session.backend === 'cloud' && isViewer
   const title = sessionLabel(session)
   const state = stateDot(session)
-  const runsInCloud = session.backend === 'cloud' && session.runtime_ref?.execution_mode !== 'local_acp'
+  const runsInCloud = session.backend === 'cloud'
   const [rename, setRename] = useState<null | 'inline' | 'modal'>(null)
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
   const menuTriggers = useContextMenuTrigger(setMenu)
