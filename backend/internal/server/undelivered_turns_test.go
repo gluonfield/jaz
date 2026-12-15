@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -8,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gluonfield/acp-transport/jsonrpc"
+	"github.com/gluonfield/acp-transport/stdio"
 	"github.com/gluonfield/jaz/backend/internal/acp"
 	sessionsapi "github.com/gluonfield/jaz/backend/internal/httpapi/sessions"
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
@@ -29,8 +32,7 @@ func TestRejectedPlanDoesNotBlockNextSendAfterRestart(t *testing.T) {
 		manager := acp.NewManager(store, acp.Config{
 			Root: root, Workspace: filepath.Join(root, "workspace"),
 			Agents: map[string]acp.AgentConfig{"fixture": {
-				Command: os.Args[0], Args: []string{"-test.run=^TestCloudExecutionACPProcess$"},
-				Env: map[string]string{"JAZ_TEST_CLOUD_EXECUTION_CANCEL": filepath.Join(root, "cancel")},
+				Command: os.Args[0], Env: map[string]string{"JAZ_TEST_NO_PLAN_AGENT": "1"},
 			}},
 		}, nil)
 		manager.Events = sessionevents.New()
@@ -137,4 +139,36 @@ func TestRejectedPlanDoesNotBlockNextSendAfterRestart(t *testing.T) {
 	if err != nil || len(messages) != 1 || messages[0].Content != "just answer" {
 		t.Fatalf("discard changed the wrong messages: %+v (%v)", messages, err)
 	}
+}
+
+func runNoPlanAgent() {
+	var peer *jsonrpc.Peer
+	peer = jsonrpc.NewPeer(stdio.New(os.Stdin, os.Stdout), jsonrpc.HandlerFunc(func(ctx context.Context, req jsonrpc.Request) (json.RawMessage, *jsonrpc.Error) {
+		switch req.Method {
+		case "initialize":
+			return json.RawMessage(`{"protocolVersion":1,"agentCapabilities":{"loadSession":true}}`), nil
+		case "session/new":
+			return json.RawMessage(`{"sessionId":"fixture-session"}`), nil
+		case "session/load":
+			return json.RawMessage(`{}`), nil
+		case "session/prompt":
+			var input struct {
+				SessionID string
+				Prompt    []struct{ Text string }
+			}
+			if err := json.Unmarshal(req.Params, &input); err != nil || len(input.Prompt) == 0 {
+				return nil, jsonrpc.InvalidParams("prompt text is required", nil)
+			}
+			message := "Answer to " + input.Prompt[len(input.Prompt)-1].Text
+			if err := peer.Notify(ctx, "session/update", map[string]any{
+				"sessionId": input.SessionID, "update": map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]string{"type": "text", "text": message}},
+			}); err != nil {
+				return nil, jsonrpc.InternalError(err.Error(), nil)
+			}
+			return json.RawMessage(`{"stopReason":"end_turn"}`), nil
+		default:
+			return nil, jsonrpc.MethodNotFound(req.Method)
+		}
+	}))
+	_ = peer.Serve(context.Background())
 }

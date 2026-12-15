@@ -13,6 +13,7 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/sessionview"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	"github.com/gluonfield/jaz/backend/internal/turnrunner"
+	"github.com/gluonfield/jaz/protocol/turnengine"
 )
 
 const (
@@ -32,7 +33,7 @@ func (s *Server) mountCanonicalThreads(mux workspaceMux) {
 	mux.handleAdapter("DELETE /v1/threads/{id}", s.canonicalThread(s.deleteCanonicalThread))
 	mux.handleAdapter("PUT /v1/threads/{id}/user-state", s.canonicalThread(s.patchCanonicalUserState))
 	mux.handleAdapter(threadSteerRoute, s.canonicalThread(s.steerCanonicalThread))
-	mux.handleAdapter(threadInputRoute, s.canonicalThread(s.voiceAgentInput))
+	mux.handleAdapter(threadInputRoute, s.canonicalThread(s.steerCanonicalThread))
 	mux.HandleFunc("GET /v1/threads/{id}/events", s.canonicalThread(s.streamCanonicalEvents))
 	mux.handleAdapter("GET /v1/threads/{id}/queue", s.canonicalThread(func(w http.ResponseWriter, _ *http.Request, session storage.Session) {
 		s.writeCanonicalQueue(w, session, http.StatusOK)
@@ -94,22 +95,32 @@ func (s *Server) handleCancelCanonicalThread(w http.ResponseWriter, r *http.Requ
 		s.cancelCloudThread(w, r, workspaceID, id)
 		return
 	}
-	session, err := s.Store.LoadSession(id)
-	if err != nil || storage.NormalizeWorkspaceID(session.WorkspaceID) != workspaceID {
+	session, err := s.loadLocalSession(id)
+	if err != nil {
 		writeError(w, http.StatusNotFound, storage.ErrSessionNotFound)
 		return
 	}
-	var canceled bool
+	defer s.lockPromptAdmission(session.ID)()
+	cmd := turnengine.Command{Mode: turnengine.CancelMode, ExpectedID: activeTurnID(session)}
+	decision, err := s.decideControl(session, storage.TurnInput{Command: cmd})
+	if err != nil {
+		writeSubmissionError(w, err)
+		return
+	}
+	canceled := false
 	ctx, cancel := serverActionContext()
 	defer cancel()
-	if session.Turn != nil && session.Turn.ID != "" && s.ACP != nil {
-		out, err := s.ACP.CancelTurn(ctx, turnrunner.CancelRequest{ThreadID: session.ID, TurnID: session.Turn.ID, Origin: "user_stop"})
-		canceled = out.Disposition == turnrunner.DispositionCancelled
+	if decision.Action == turnengine.Stop && s.ACP != nil {
+		out, err := s.ACP.CancelTurn(ctx, turnrunner.CancelRequest{ThreadID: session.ID, TurnID: cmd.ExpectedID, Origin: "user_stop"})
 		if err != nil {
 			writeError(w, http.StatusConflict, err)
 			return
 		}
-	} else if s.ACP != nil && session.Runtime == storage.RuntimeACP && (session.SourceType == storage.SourceBot || session.Status == storage.StatusRunning) {
+		canceled = out.Disposition == turnrunner.DispositionCancelled
+	}
+	inactiveBot := decision.Session.SourceType == storage.SourceBot
+	untracked := decision.Session.Runtime == storage.RuntimeACP && decision.Session.Status == storage.StatusRunning
+	if decision.Action == turnengine.Idle && cmd.ExpectedID == "" && (inactiveBot || untracked) && s.ACP != nil {
 		if _, err := s.ACP.Stop(ctx, session.ID); err != nil {
 			writeError(w, http.StatusConflict, err)
 			return
@@ -127,14 +138,6 @@ func (s *Server) cancelCloudThread(w http.ResponseWriter, r *http.Request, works
 	if err != nil {
 		cloud.WriteError(w, err)
 		return
-	}
-	var result struct {
-		Turn struct {
-			ID string `json:"id"`
-		} `json:"turn"`
-	}
-	if json.Unmarshal(raw, &result) == nil && result.Turn.ID != "" {
-		s.cancelCloudLocalTurn(workspace, id, result.Turn.ID)
 	}
 	cloud.WriteRawJSON(w, status, raw)
 }

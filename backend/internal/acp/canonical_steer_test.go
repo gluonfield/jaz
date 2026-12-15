@@ -38,7 +38,10 @@ func TestCanonicalSendSteersAheadOfExplicitQueue(t *testing.T) {
 	if err != nil || thread.Turn == nil {
 		t.Fatalf("active turn = %+v (%v)", thread.Turn, err)
 	}
-	protocoltest.BusyTurn(t, thread.Turn.ID, submitToThread(t, request, path))
+	protocoltest.BusyTurn(t, thread.Turn.ID, submitToThread(t, request, path), func(route, body string, status int) []byte {
+		t.Helper()
+		return request("POST", path+route, body, status)
+	})
 	jaz.idle(id)
 	var methods []string
 	for _, req := range readFakeACPRequests(t, filepath.Join(jaz.root, "requests.jsonl")) {

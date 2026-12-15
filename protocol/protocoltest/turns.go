@@ -1,6 +1,7 @@
 package protocoltest
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/gluonfield/jaz/protocol"
@@ -8,7 +9,7 @@ import (
 
 type Submit func(body string, status int) protocol.TurnSubmission
 
-func BusyTurn(t testing.TB, activeID string, submit Submit) protocol.Turn {
+func BusyTurn(t testing.TB, activeID string, submit Submit, input func(route, body string, status int) []byte) protocol.Turn {
 	t.Helper()
 	submit(EmptyReply, 400)
 	waiting := submit(Queue, 202)
@@ -28,6 +29,14 @@ func BusyTurn(t testing.TB, activeID string, submit Submit) protocol.Turn {
 		t.Fatalf("steer retry = %+v, original = %+v", retry, sent)
 	}
 	submit(Conflict, 409)
+	for _, route := range []string{"/steer", "/agent/input"} {
+		var got protocol.InputResult
+		raw := input(route, Retry, 200)
+		if err := json.Unmarshal(raw, &got); err != nil || got.Action != "steered" || !got.Signaled || !got.Replayed || got.ClientRequestID != "change" || got.Turn.ID != activeID {
+			t.Fatalf("%s steer retry = %s (%v)", route, raw, err)
+		}
+		input(route, Conflict, 409)
+	}
 	return waiting.Turn
 }
 

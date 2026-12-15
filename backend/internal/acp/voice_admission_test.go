@@ -173,6 +173,7 @@ func TestVoiceInputConcurrentRetriesAndNewerTurns(t *testing.T) {
 	for _, key := range []struct{ call, turn string }{{"call", "turn"}, {"call", "new-turn"}, {"other-call", "turn"}} {
 		var group sync.WaitGroup
 		start := make(chan struct{})
+		created := make(chan struct{}, 8)
 		for range 8 {
 			group.Go(func() {
 				<-start
@@ -180,13 +181,18 @@ func TestVoiceInputConcurrentRetriesAndNewerTurns(t *testing.T) {
 				request := httptest.NewRequest(http.MethodPost, "/v1/threads/"+bot.ID+"/agent/input", strings.NewReader(body))
 				response := httptest.NewRecorder()
 				handler.ServeHTTP(response, request)
-				if response.Code != http.StatusOK {
+				if response.Code == http.StatusCreated {
+					created <- struct{}{}
+				} else if response.Code != http.StatusOK {
 					t.Errorf("concurrent input = %d: %s", response.Code, response.Body.String())
 				}
 			})
 		}
 		close(start)
 		group.Wait()
+		if len(created) != 1 {
+			t.Fatalf("got %d new turn receipts for one voice input", len(created))
+		}
 		jaz.idle(bot.ID)
 	}
 	records, err := store.LoadMessageRecords(bot.ID)

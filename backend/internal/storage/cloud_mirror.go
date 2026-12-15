@@ -140,7 +140,7 @@ func (t CloudThread) ToSession() Session {
 		Status:          protocol.ThreadState(t.Status),
 		Error:           t.Error,
 		Runtime:         RuntimeACP,
-		RuntimeRef:      &RuntimeRef{Type: RuntimeACP, Agent: agentName, Cwd: ref.Cwd, ExecutionMode: ref.ExecutionMode},
+		RuntimeRef:      &RuntimeRef{Type: RuntimeACP, Agent: agentName, Cwd: ref.Cwd},
 		ModelProvider:   t.ModelProfileID,
 		Model:           t.Model,
 		ReasoningEffort: t.ReasoningEffort,

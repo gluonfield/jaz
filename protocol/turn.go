@@ -140,3 +140,30 @@ func (s TurnSubmission) HTTPStatus() int {
 func (t Turn) Submission(replayed bool) TurnSubmission {
 	return TurnSubmission{Turn: t, Replayed: replayed, Queued: t.TurnEpoch == 0 && t.Status == "queued"}
 }
+
+type InputResult struct {
+	Mode            string `json:"mode"`
+	Action          string `json:"action"`
+	Turn            Turn   `json:"turn"`
+	Replayed        bool   `json:"replayed"`
+	Queued          bool   `json:"queued"`
+	Signaled        bool   `json:"signaled"`
+	ClientRequestID string `json:"client_request_id,omitempty"`
+	CanceledTurn    *Turn  `json:"canceled_turn,omitempty"`
+}
+
+func (s TurnSubmission) InputResult(mode, action string, canceled *Turn) InputResult {
+	result := InputResult{Mode: mode, Action: action, Turn: s.Turn, Replayed: s.Replayed, Queued: s.Queued, CanceledTurn: canceled}
+	switch {
+	case s.Turn.Status == "steered":
+		result.Mode = "steer"
+		result.Action = "steered"
+		result.Signaled = true
+		result.ClientRequestID = s.Turn.ClientRequestID
+	case s.Queued:
+		result.Action = "queued"
+	case canceled != nil:
+		result.Action = "interrupted_and_dispatched"
+	}
+	return result
+}

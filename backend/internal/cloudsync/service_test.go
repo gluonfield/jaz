@@ -77,8 +77,7 @@ func TestCloudSyncConnectMirrorAndInstructions(t *testing.T) {
 						"id": "ct_1", "org_id": "org_1", "owner_user_id": "usr_1", "space_id": "sp_1",
 						"run_id": "ct_1", "title": "Cloud Review", "status": "idle",
 						"model_profile_id": "vertex", "model": "google/gemini-4-neon",
-						"runtime_ref_json": map[string]string{"execution_mode": "local_acp"},
-						"updated_at":       time.Now().UTC().Format(time.RFC3339),
+						"updated_at": time.Now().UTC().Format(time.RFC3339),
 					},
 				},
 			})
@@ -178,9 +177,6 @@ func TestCloudSyncConnectMirrorAndInstructions(t *testing.T) {
 	sessions, err := svc.ListSessions(ctx, false)
 	if err != nil || len(sessions) != 1 || sessions[0].ID != "ct_1" || sessions[0].Backend != "cloud" || sessions[0].WorkspaceID != st.ActiveWorkspaceID {
 		t.Fatalf("ListSessions: %+v err=%v", sessions, err)
-	}
-	if ref := sessions[0].RuntimeRef; ref == nil || ref.ExecutionMode != "local_acp" {
-		t.Fatalf("mirrored thread lost its execution mode: %+v", ref)
 	}
 	usageEvents, err := store.UsageEvents(time.Now().Add(-time.Hour), time.Now().Add(time.Hour))
 	if err != nil || len(usageEvents) != 1 || usageEvents[0].Model != "google/gemini-4-neon" {

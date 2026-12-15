@@ -33,7 +33,7 @@ var ErrNotText = errors.New("project file is not UTF-8 text or the offset is not
 
 // Cloud runs project tools with the signed-in Cloud account and canonical thread.
 type Cloud interface {
-	CallMCP(ctx context.Context, session storage.Session, body json.RawMessage, bindThread bool) (json.RawMessage, int, error)
+	CallMCP(ctx context.Context, session storage.Session, body json.RawMessage) (json.RawMessage, int, error)
 }
 
 type SessionLoader interface {

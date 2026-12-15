@@ -70,7 +70,7 @@ func TestVoiceClarificationKeepsTheAgentTurnAndDeliversRepliesBeforeIdle(t *test
 	input := httptest.NewRequest(http.MethodPost, thread+"/agent/input", strings.NewReader(`{"message":"Who manufactures parts like Adrian? until released","contexts":[{"type":"voice","id":"call","request_id":"research","text":"User: Who manufactures parts like Adrian?"}]}`))
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, input)
-	if response.Code != http.StatusOK {
+	if response.Code != http.StatusCreated {
 		t.Fatalf("voice input = %d: %s", response.Code, response.Body.String())
 	}
 	waitForBlockingTool(t, jaz.ctx, jaz.manager, bot.ID)

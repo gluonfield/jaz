@@ -2,12 +2,14 @@ package storage
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/gluonfield/jaz/protocol"
-	"github.com/gluonfield/jaz/turnengine"
+	"github.com/gluonfield/jaz/protocol/turnengine"
 )
 
 type QueuedMessage struct {
@@ -173,7 +175,7 @@ func NewTaskWake(text string) QueuedMessage {
 	return QueuedMessage{Kind: QueuedMessageKindTaskWake, Text: text}
 }
 
-// SplitQueuedMessages keeps scheduler work and the paired runner's outbox
+// SplitQueuedMessages keeps scheduler work and undelivered sends
 // outside the queue that users can see and edit.
 func SplitQueuedMessages(messages []QueuedMessage) (hidden, public []QueuedMessage) {
 	for _, message := range CanonicalQueuedMessages(messages) {
@@ -283,7 +285,9 @@ func NextQueuedPrompt(prompts []QueuedMessage) (QueuedMessage, bool) {
 }
 
 func ClaimQueuedMessage(queue []QueuedMessage, selected QueuedMessage) (QueuedMessage, []QueuedMessage, error) {
-	if next, ok := NextQueuedPrompt(queue); !ok || next.ID != selected.ID {
+	next, ready := NextQueuedPrompt(queue)
+	state := turnengine.State{Waiting: ready}
+	if state.Decide(turnengine.Command{Mode: turnengine.RecoverMode}) != turnengine.PromoteNext || next.ID != selected.ID {
 		return QueuedMessage{}, nil, ErrQueueChanged
 	}
 	return TakeQueuedMessage(queue, selected)
@@ -358,4 +362,35 @@ func UnmarshalQueuedMessage(raw string) (*QueuedMessage, error) {
 	}
 	canonical := CanonicalQueuedMessages([]QueuedMessage{normalized})
 	return &canonical[0], nil
+}
+
+var ErrQueueItemMissing = errors.New("queued prompt changed; refresh and try again")
+
+func queueIDs(items []QueuedMessage) []string {
+	ids := make([]string, len(items))
+	for i, m := range items {
+		ids[i] = m.ID
+	}
+	return ids
+}
+
+func MutateQueue(current []QueuedMessage, req protocol.QueueMutation) ([]QueuedMessage, error) {
+	hidden, items := SplitQueuedMessages(current)
+	state := turnengine.State{Queue: queueIDs(items)}
+	cmd := turnengine.Command{Mode: turnengine.QueueModeFor(req.Op), ID: req.ID, IDs: req.IDs}
+	switch state.Decide(cmd) {
+	case turnengine.Edit:
+		i := slices.Index(state.Queue, cmd.ID)
+		items[i].Text = req.Message.Text
+	case turnengine.Delete:
+		i := slices.Index(state.Queue, cmd.ID)
+		items = slices.Delete(items, i, i+1)
+	case turnengine.ReorderQueue:
+		items, _ = turnengine.Reorder(items, cmd.IDs, func(m QueuedMessage) string { return m.ID })
+	case turnengine.Missing:
+		return nil, ErrQueueItemMissing
+	default:
+		return nil, ErrQueueChanged
+	}
+	return append(hidden, items...), nil
 }

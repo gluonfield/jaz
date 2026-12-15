@@ -16,8 +16,12 @@ import (
 func (s *Server) createCloudThread(ctx context.Context, bridge cloudThreadCreator, workspace string, req sessions.ThreadCreateRequest, raw json.RawMessage) (json.RawMessage, int, error) {
 	target := firstNonEmpty(req.ExecutorTarget, req.MachineID)
 	var machine machinebridge.BridgeStatus
-	if s.MachineStatus != nil {
-		machine = s.MachineStatus()
+	if target != "" && target != "cloud" && s.MachineStatus != nil {
+		var err error
+		machine, err = s.MachineStatus(workspace)
+		if err != nil {
+			return nil, 0, err
+		}
 	}
 	if target == "" || target == "cloud" || machine.DeviceID == "" || strings.TrimPrefix(target, "device:") != machine.DeviceID {
 		return bridge.CreateCanonicalThread(ctx, workspace, target, sessions.CloudThreadCreateBody(raw, ""))

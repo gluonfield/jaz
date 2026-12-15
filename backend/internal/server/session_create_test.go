@@ -207,7 +207,7 @@ func TestCreateACPSessionFixesTheArtifactSurface(t *testing.T) {
 	}
 }
 
-func TestCloudNativeThreadRequiresCanonicalCloudAndMatchingWorkspace(t *testing.T) {
+func TestCloudRejectsNativeExecutionAndStaleWorkspace(t *testing.T) {
 	root := t.TempDir()
 	store, err := sqlitestore.New(root)
 	if err != nil {
@@ -226,8 +226,16 @@ func TestCloudNativeThreadRequiresCanonicalCloudAndMatchingWorkspace(t *testing.
 		return rec
 	}
 	const native = `{"agent":"codex","cloud_credential_profile_id":"acp:codex"}`
-	if rec := create("workspace-a", native); rec.Code != http.StatusServiceUnavailable {
-		t.Fatalf("create without a canonical bridge returned %d: %s", rec.Code, rec.Body)
+	for _, body := range []string{native, `{"agent":"codex","execution_mode":"local_acp"}`} {
+		if rec := create("workspace-a", body); rec.Code != http.StatusBadRequest {
+			t.Fatalf("Cloud native request returned %d: %s", rec.Code, rec.Body)
+		}
+	}
+	for _, suffix := range []string{"interactive-response", "permission"} {
+		rec := canonicalRequest(handler, http.MethodPost, "/v1/sessions/cloud-thread/"+suffix, `{"text":"answer"}`)
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("direct Cloud %s = %d %s", suffix, rec.Code, rec.Body)
+		}
 	}
 	sessions, err := store.ListSessions(storage.SessionFilter{WorkspaceID: "workspace-a", IncludeSourced: true})
 	if err != nil || len(sessions) != 0 {

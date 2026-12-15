@@ -157,7 +157,7 @@ func TestBotInputReceiptAcrossRoutes(t *testing.T) {
 	bot := jaz.newBot("Dispatcher")
 	request := jaz.chatHTTP()
 	path := "/v1/threads/" + bot.ID
-	request("POST", path+"/agent/input", `{"text":"read the list","client_request_id":"spoken"}`, http.StatusOK)
+	request("POST", path+"/agent/input", `{"text":"read the list","client_request_id":"spoken"}`, http.StatusCreated)
 	jaz.idle(bot.ID)
 	request("POST", path+"/turns", `{"text":"different","client_request_id":"spoken"}`, http.StatusConflict)
 	_, err := jaz.manager.Steer(jaz.ctx, acp.SteerRequest{

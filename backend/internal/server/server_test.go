@@ -330,10 +330,11 @@ func TestACPSideChatRejectsNonCodexSession(t *testing.T) {
 }
 
 func TestACPInteractiveResponseUsesServerContextAfterRequestCancel(t *testing.T) {
-	store, err := jsonstore.New(t.TempDir())
+	store, err := sqlitestore.New(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer store.Close()
 	session, err := store.CreateSession(storage.CreateSession{
 		Slug:    "codex-detached-interactive",
 		Runtime: storage.RuntimeACP,
@@ -354,7 +355,7 @@ func TestACPInteractiveResponseUsesServerContextAfterRequestCancel(t *testing.T)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	req := httptest.NewRequest(http.MethodPost, "/v1/sessions/"+session.ID+"/interactive-response", strings.NewReader(`{"text":"continue"}`)).WithContext(ctx)
+	req := httptest.NewRequest(http.MethodPost, "/v1/sessions/"+session.ID+"/interactive-response", strings.NewReader(`{"text":"continue","parent_visible":true,"plan_requested":true}`)).WithContext(ctx)
 	req.Header.Set("Content-Type", "application/json")
 	res := httptest.NewRecorder()
 
@@ -363,11 +364,17 @@ func TestACPInteractiveResponseUsesServerContextAfterRequestCancel(t *testing.T)
 	if res.Code != http.StatusOK {
 		t.Fatalf("status = %d, body = %s", res.Code, res.Body.String())
 	}
+	req = httptest.NewRequest(http.MethodPost, "/v1/sessions/"+session.ID+"/permission", strings.NewReader(`{"request_id":"permit","option_id":"once"}`)).WithContext(ctx)
+	res = httptest.NewRecorder()
+	(&Server{Store: store, ACP: manager}).Handler().ServeHTTP(res, req)
 	manager.mu.Lock()
-	answerCtxErr := manager.answerCtxErr
-	manager.mu.Unlock()
-	if answerCtxErr != nil {
-		t.Fatalf("interactive response used cancelled request context: %v", answerCtxErr)
+	defer manager.mu.Unlock()
+	if res.Code != http.StatusOK || manager.answerCtxErr != nil || manager.answered.RequestID != "permit" {
+		t.Fatalf("permission answer: %d %+v %v", res.Code, manager.answered, manager.answerCtxErr)
+	}
+	sent := manager.sent
+	if manager.sendCtxErr != nil || sent.Message != "continue" || sent.Receipt == nil || !sent.ParentVisible || !sent.PlanRequested {
+		t.Fatalf("interactive input bypassed detached admission: sent=%+v err=%v", sent, manager.sendCtxErr)
 	}
 }
 

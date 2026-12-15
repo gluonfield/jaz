@@ -44,13 +44,10 @@ const (
 	SourceBotWorker = "bot_worker"
 	// SourceBotMember tags the thread a bot takes its turns in for one group;
 	// its source id is the bot.
-	SourceBotMember    = "bot_member"
-	SourceMemoryDream  = "memory_dream"
-	SourceMemorySearch = "memory_search"
-	SourceMemorySource = "memory_source"
-	// SourceCloudLocalExec tags an internal local ACP execution runner bound to a
-	// canonical Cloud thread ID stored in SourceID.
-	SourceCloudLocalExec   = "cloud_local_exec"
+	SourceBotMember        = "bot_member"
+	SourceMemoryDream      = "memory_dream"
+	SourceMemorySearch     = "memory_search"
+	SourceMemorySource     = "memory_source"
 	SourceRetiredNativeMCP = "native_mcp_context"
 
 	// LegacySourceBrowserTask is retained only for persisted usage history.
@@ -87,7 +84,6 @@ func SessionStatusForACPState(state, stopReason string) string {
 }
 
 type RuntimeRef struct {
-	ExecutionMode            string `json:"execution_mode,omitempty"`
 	CloudCredentialProfileID string `json:"cloud_credential_profile_id,omitempty"`
 	Type                     string `json:"type"`
 	Agent                    string `json:"agent,omitempty"`
@@ -327,8 +323,8 @@ type TurnPrompt struct {
 
 // TurnUpdate is what input reaching a running turn changes in it.
 type TurnUpdate struct {
+	ExpectedTurnID                             string
 	QueuedSteer                                *QueuedMessage
-	InputEvent                                 *protocol.Event
 	GoalRequested, ParentVisible, NotifyParent bool
 	// User makes the turn answer the user, whose words it took in, as a turn
 	// their message started does, ending the bot-to-bot exchange it was part

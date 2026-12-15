@@ -12,7 +12,7 @@ import (
 	mcpruntime "github.com/gluonfield/jaz/backend/internal/mcp"
 	mcpconfig "github.com/gluonfield/jaz/backend/internal/mcpconfig"
 	"github.com/gluonfield/jaz/backend/internal/mcpschema"
-	"github.com/gluonfield/jaz/backend/internal/mcpsession"
+
 	"github.com/gluonfield/jaz/backend/internal/oauthbroker"
 	"github.com/gluonfield/jaz/backend/internal/plugins"
 	"github.com/gluonfield/jaz/backend/internal/serverconfig"
@@ -28,7 +28,7 @@ import (
 type acpMCPServerReader struct {
 	proxyURL    string
 	jaztoolsURL string
-	cloudURL    string
+
 	authKey     string
 	loadSession func(string) (storage.Session, error)
 }
@@ -45,14 +45,7 @@ func (r acpMCPServerReader) ListMCPServersForSession(sessionID string) ([]mcpcon
 				servers[i].Headers = append(servers[i].Headers, mcpconfig.Header{Name: mcpschema.Header, Value: mcpschema.Gemini})
 			}
 		}
-		if storage.NormalizeWorkspaceID(session.WorkspaceID) != storage.LocalWorkspaceID {
-			servers = append(servers, mcpconfig.Server{
-				ID: "jaz_cloud", Name: "jaz_cloud",
-				Transport: mcpconfig.TransportStreamableHTTP,
-				URL:       r.cloudURL, Enabled: true,
-				Headers: []mcpconfig.Header{{Name: mcpsession.HeaderName, Value: mcpsession.HeaderPlaceholder}},
-			})
-		}
+
 	}
 	for i := range servers {
 		servers[i].Headers = append(servers[i].Headers, mcpconfig.Header{Name: "Authorization", Value: "Bearer " + r.authKey})
@@ -61,7 +54,7 @@ func (r acpMCPServerReader) ListMCPServersForSession(sessionID string) ([]mcpcon
 }
 
 func NewACPMCPServers(jaz *jaztools.Service, urls serverconfig.URLs, key RuntimeAuthKey, store storage.Store) acp.SessionMCPServers {
-	return acpMCPServerReader{proxyURL: urls.MCPProxy, jaztoolsURL: jaz.URL(), cloudURL: urls.CloudMCP, authKey: string(key), loadSession: store.LoadSession}
+	return acpMCPServerReader{proxyURL: urls.MCPProxy, jaztoolsURL: jaz.URL(), authKey: string(key), loadSession: store.LoadSession}
 }
 
 func StartMCPManager(lc fx.Lifecycle, manager *mcpruntime.Manager, agents *acp.Manager) {

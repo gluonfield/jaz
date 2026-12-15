@@ -469,12 +469,15 @@ func (m *Manager) reserveSteer(job *jobState, req SteerRequest, contexts []stora
 	if session.Turn == nil {
 		return steerSlot{}, fmt.Errorf("active turn is missing from storage")
 	}
+	if req.ExpectedTurnID != "" && (req.ExpectedTurnID != job.turn.id || req.ExpectedTurnID != session.Turn.ID) {
+		return steerSlot{}, errTurnEnded
+	}
 	update := storage.TurnUpdate{
-		QueuedSteer:   req.QueuedSteer,
-		InputEvent:    req.InputEvent,
-		GoalRequested: session.Turn.GoalRequested || req.GoalRequested,
-		ParentVisible: session.Turn.ParentVisible || req.ParentVisible,
-		User:          req.FromUser,
+		ExpectedTurnID: req.ExpectedTurnID,
+		QueuedSteer:    req.QueuedSteer,
+		GoalRequested:  session.Turn.GoalRequested || req.GoalRequested,
+		ParentVisible:  session.Turn.ParentVisible || req.ParentVisible,
+		User:           req.FromUser,
 	}
 	update.NotifyParent = update.ParentVisible && job.turn.completion.propagates() && !session.Turn.PlanRequested
 	queued := job.steerMethod == steerPromptQueueing

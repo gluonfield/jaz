@@ -7,14 +7,11 @@ import (
 
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	"github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/threaddb"
+	"github.com/gluonfield/jaz/protocol/turnengine"
 )
 
 func (s *Store) SaveSessionQueue(id string, update storage.QueueUpdate) error {
 	previous, err := storage.MarshalQueuedMessages(update.Before)
-	if err != nil {
-		return err
-	}
-	next, err := storage.MarshalQueuedMessages(update.After)
 	if err != nil {
 		return err
 	}
@@ -41,6 +38,27 @@ func (s *Store) SaveSessionQueue(id string, update storage.QueueUpdate) error {
 		}
 		if actual != previous {
 			return storage.ErrQueueChanged
+		}
+		if update.Mutation != nil {
+			update.After, err = storage.MutateQueue(current, *update.Mutation)
+			if err != nil {
+				return err
+			}
+		}
+		if update.Input != nil {
+			session, err := sessionFromDB(row)
+			if err != nil {
+				return err
+			}
+			switch session.DecideTurn(*update.Input) {
+			case turnengine.Start, turnengine.Submit, turnengine.Enqueue:
+			default:
+				return storage.ErrQueueChanged
+			}
+		}
+		next, err := storage.MarshalQueuedMessages(update.After)
+		if err != nil {
+			return err
 		}
 		if err := q.SetQueuedMessages(ctx, threaddb.SetQueuedMessagesParams{ID: id, QueuedMessages: next}); err != nil {
 			return err

@@ -71,7 +71,10 @@ func (m *Manager) inputOutcome(ctx context.Context, req SendRequest, behavior in
 		if done == nil {
 			return nil
 		}
-		if _, err := m.cancel(ctx, req.Session, "user_input", cancelTarget{done: done}); err != nil {
+		if req.ExpectedTurnID != "" && interrupted {
+			return storage.ErrQueueChanged
+		}
+		if _, err := m.cancel(ctx, req.Session, "user_input", cancelTarget{id: req.ExpectedTurnID, done: done}); err != nil {
 			return err
 		}
 		interrupted = true
@@ -89,6 +92,15 @@ func (m *Manager) inputOutcome(ctx context.Context, req SendRequest, behavior in
 				disposition = turnrunner.DispositionInterrupted
 			}
 			return job, disposition, err
+		}
+		if req.ExpectedTurnID != "" {
+			current, err := m.store.LoadSession(req.Session)
+			if err != nil {
+				return Job{}, "", err
+			}
+			if current.Turn == nil || current.Turn.ID != req.ExpectedTurnID {
+				return Job{}, "", storage.ErrQueueChanged
+			}
 		}
 		if behavior == inputInterrupt {
 			if err := cancelActive(active.done); err != nil {

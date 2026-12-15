@@ -12,8 +12,8 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	"github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/botdb"
 	"github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/threaddb"
-	"github.com/gluonfield/jaz/protocol"
 	"github.com/gluonfield/jaz/protocol/swarm"
+	"github.com/gluonfield/jaz/protocol/turnengine"
 )
 
 func hasSwarmOptIn(messages []storage.Message) bool {
@@ -188,7 +188,7 @@ func (s *Store) UpdateTurn(id string, update storage.TurnUpdate, messages ...sto
 		if updated == 0 {
 			return fmt.Errorf("%s has no active turn", id)
 		}
-		if update.QueuedSteer != nil {
+		if update.ExpectedTurnID != "" || update.QueuedSteer != nil {
 			row, err := q.GetSession(ctx, id)
 			if err != nil {
 				return err
@@ -197,16 +197,26 @@ func (s *Store) UpdateTurn(id string, update storage.TurnUpdate, messages ...sto
 			if err != nil {
 				return err
 			}
-			_, kept, err := storage.TakeQueuedMessage(current.QueuedMessages, *update.QueuedSteer)
-			if err != nil {
-				return err
+			cmd := turnengine.Command{Mode: turnengine.SteerMode, ExpectedID: update.ExpectedTurnID}
+			if update.QueuedSteer != nil {
+				cmd.Mode = turnengine.PromoteMode
+				cmd.ID = update.QueuedSteer.ID
 			}
-			queue, err := storage.MarshalQueuedMessages(kept)
-			if err != nil {
-				return err
+			if current.DecideTurn(storage.TurnInput{Command: cmd, CanSteer: true}) != turnengine.Steer {
+				return storage.ErrQueueChanged
 			}
-			if err := q.SetQueuedMessages(ctx, threaddb.SetQueuedMessagesParams{ID: id, QueuedMessages: queue}); err != nil {
-				return err
+			if update.QueuedSteer != nil {
+				_, kept, err := storage.TakeQueuedMessage(current.QueuedMessages, *update.QueuedSteer)
+				if err != nil {
+					return err
+				}
+				queue, err := storage.MarshalQueuedMessages(kept)
+				if err != nil {
+					return err
+				}
+				if err := q.SetQueuedMessages(ctx, threaddb.SetQueuedMessagesParams{ID: id, QueuedMessages: queue}); err != nil {
+					return err
+				}
 			}
 		}
 		if update.User {
@@ -232,11 +242,6 @@ func (s *Store) UpdateTurn(id string, update storage.TurnUpdate, messages ...sto
 		now := time.Now().UTC()
 		if err := appendMessageRecords(tx, id, messages, now); err != nil {
 			return err
-		}
-		if update.InputEvent != nil {
-			if _, err := appendSessionEventsIn(ctx, tx, id, now, false, "", []protocol.Event{*update.InputEvent}, nil, nil); err != nil {
-				return err
-			}
 		}
 		return tx.Commit()
 	}()

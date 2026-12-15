@@ -52,6 +52,10 @@ func TestDisconnectMuseAllowsNativeKeylessEndpoint(t *testing.T) {
 }
 
 func TestMain(m *testing.M) {
+	if os.Getenv("JAZ_TEST_NO_PLAN_AGENT") == "1" {
+		runNoPlanAgent()
+		return
+	}
 	if os.Getenv("MUSE_JAZ_TEST_HTTP") == "" {
 		os.Exit(m.Run())
 	}

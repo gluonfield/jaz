@@ -3,7 +3,7 @@ package sqlite
 import (
 	"cmp"
 	"context"
-	"crypto/rand"
+
 	"database/sql"
 	"encoding/json"
 	"fmt"
@@ -55,9 +55,6 @@ func (s *Store) newSessionLocked(input storage.CreateSession) (storage.Session, 
 		CreatedAt:       now,
 		UpdatedAt:       now,
 		LastAttentionAt: now,
-	}
-	if session.SourceType == storage.SourceCloudLocalExec {
-		session.ID = rand.Text()
 	}
 	if session.Slug == "" {
 		session.Slug = defaultSlug(session)

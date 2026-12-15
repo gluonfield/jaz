@@ -159,14 +159,14 @@ func TestBotCanDiscoverAndReadOtherLocalProjects(t *testing.T) {
 
 type cloudFiles struct {
 	session storage.Session
-	bound   bool
-	call    json.RawMessage
-	legacy  bool
-	reads   int
+
+	call   json.RawMessage
+	legacy bool
+	reads  int
 }
 
-func (c *cloudFiles) CallMCP(_ context.Context, session storage.Session, body json.RawMessage, bindThread bool) (json.RawMessage, int, error) {
-	c.session, c.bound, c.call = session, bindThread, body
+func (c *cloudFiles) CallMCP(_ context.Context, session storage.Session, body json.RawMessage) (json.RawMessage, int, error) {
+	c.session, c.call = session, body
 	var call struct {
 		Method string `json:"method"`
 		Params struct {
@@ -218,7 +218,7 @@ func TestProjectFileToolsReadCloudProjectsFromCloud(t *testing.T) {
 		t.Fatalf("cloud project list = %+v, %v", projects, err)
 	}
 	_, out, err := projectTool(tools, readFileTool, tools.read)(ctx, req, ReadFileInput{Path: "brief.md", projectSelection: projectSelection{Project: "Pumps"}})
-	if err != nil || out.Content != "Cloud brief" || out.SizeBytes != 11 || out.NextOffset != nil || cloud.session.WorkspaceID != "ws-cloud" || !cloud.bound || !strings.Contains(string(cloud.call), `"project":"Pumps"`) {
+	if err != nil || out.Content != "Cloud brief" || out.SizeBytes != 11 || out.NextOffset != nil || cloud.session.WorkspaceID != "ws-cloud" || !strings.Contains(string(cloud.call), `"project":"Pumps"`) {
 		t.Fatalf("cloud read = %+v %v via %+v", out, err, cloud)
 	}
 	cloud.legacy = true

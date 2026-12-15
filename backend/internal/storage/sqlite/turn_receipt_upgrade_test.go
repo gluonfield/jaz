@@ -13,7 +13,7 @@ func TestCloudSteerMigrationPreservesWaitingReceipts(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer store.Close()
-	session, err := store.CreateSession(storage.CreateSession{SourceType: storage.SourceCloudLocalExec, SourceID: "thread"})
+	session, err := store.CreateSession(storage.CreateSession{Slug: "thread"})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -55,8 +55,8 @@ func (s *Server) createCanonicalThread(w http.ResponseWriter, r *http.Request) {
 	}
 	req.CloudCredentialProfileID = strings.TrimSpace(req.CloudCredentialProfileID)
 	if workspace != storage.LocalWorkspaceID {
-		if isLocalACPCreate(req.CreateRequest) {
-			s.createModeBCloudThread(w, r, workspace, req)
+		if mode := strings.TrimSpace(req.ExecutionMode); mode != "" && mode != "cloud" {
+			writeError(w, http.StatusBadRequest, fmt.Errorf("native ACP requires a Local workspace"))
 			return
 		}
 		if strings.TrimSpace(req.CloudCredentialProfileID) != "" {

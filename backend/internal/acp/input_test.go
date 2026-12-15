@@ -50,7 +50,7 @@ func TestManagerInputStartsFreshAgentAfterVoiceConversation(t *testing.T) {
 			request := httptest.NewRequest(http.MethodPost, "/v1/threads/"+session.ID+"/agent/input", strings.NewReader(`{"message":"Check how much space my laptop has","contexts":[{"type":"voice","id":"call","request_id":"request","text":"User: Check disk space"}]}`))
 			response := httptest.NewRecorder()
 			mux.ServeHTTP(response, request)
-			if response.Code != http.StatusOK {
+			if response.Code != http.StatusCreated {
 				t.Fatalf("voice input HTTP %d: %s", response.Code, response.Body.String())
 			}
 			job, err := manager.Wait(t.Context(), acp.WaitRequest{Session: session.ID, Timeout: 10 * time.Second})
@@ -66,7 +66,7 @@ func TestManagerInputStartsFreshAgentAfterVoiceConversation(t *testing.T) {
 				t.Fatalf("agent messages = %+v, %v", messages, err)
 			}
 			message := messages[0]
-			if !message.FromUser || message.Content != "Check how much space my laptop has" || len(message.Blocks) != 2 {
+			if !message.FromUser || message.Content != "Check how much space my laptop has" || len(message.Blocks) != 3 || message.Blocks[2].Type != storage.BlockTypeClientRequest || message.Blocks[2].RequestID != "voice:call:request" {
 				t.Fatalf("stored user message = %+v", message)
 			}
 			want := storage.Block{Type: storage.BlockTypeVoiceContext, ID: "call", RequestID: "request", Text: "User: Check disk space"}

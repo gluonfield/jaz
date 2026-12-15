@@ -13,7 +13,7 @@ import (
 
 	"github.com/gluonfield/acp-transport/jsonrpc"
 	"github.com/gluonfield/jaz/backend/internal/acp"
-	"github.com/gluonfield/jaz/backend/internal/httpapi/agentsessions"
+	"github.com/gluonfield/jaz/backend/internal/server"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
 )
@@ -46,24 +46,25 @@ func TestVoiceInputUsesGrokInterjectionsUntilNativeCompletion(t *testing.T) {
 			t.Cleanup(manager.Close)
 			finished := make(chan acp.Job, 4)
 			manager.TurnFinished = func(_ context.Context, result acp.Job) { finished <- result }
-			spawned, err := manager.Spawn(t.Context(), acp.SpawnRequest{ACPAgent: "fake", Slug: "grok-steering"})
+			spawned, err := manager.Spawn(t.Context(), acp.SpawnRequest{ACPAgent: "fake", Slug: "grok-steering", Title: "Interjections"})
 			if err != nil {
 				t.Fatal(err)
 			}
-			input := func(text, id string) {
+			handler := (&server.Server{Store: store, ACP: manager}).Handler()
+			input := func(text, id string, status int) {
 				t.Helper()
 				body, _ := json.Marshal(map[string]any{"message": text, "contexts": []storage.MessageContext{{Type: storage.ContextTypeVoice, ID: "call", RequestID: id, Text: "User: " + text}}})
-				request := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(string(body)))
-				request.SetPathValue("session", spawned.SessionID)
+				request := httptest.NewRequest(http.MethodPost, "/v1/threads/"+spawned.SessionID+"/agent/input", strings.NewReader(string(body)))
+
 				response := httptest.NewRecorder()
-				agentsessions.NewHandler(manager).Input(response, request)
-				if response.Code != http.StatusOK {
+				handler.ServeHTTP(response, request)
+				if response.Code != status {
 					t.Fatalf("voice input: HTTP %d %s", response.Code, response.Body.String())
 				}
 			}
-			input("block until cancelled", "initial")
-			input("Find 30 references.", "first")
-			input("Use only the last six months.", "second")
+			input("block until cancelled", "initial", http.StatusCreated)
+			input("Find 30 references.", "first", http.StatusOK)
+			input("Use only the last six months.", "second", http.StatusOK)
 			deadline := time.Now().Add(5 * time.Second)
 			for {
 				if _, err := os.Stat(release + ".acknowledged"); err == nil {

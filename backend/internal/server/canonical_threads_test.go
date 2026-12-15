@@ -367,6 +367,9 @@ func TestCanonicalQueueKeepsPromptWhenLiveSteerBecomesUnavailable(t *testing.T) 
 	agent := &fakeACPManager{
 		job: acp.Job{ID: session.ID, State: acp.StateRunning}, steerSupported: true,
 	}
+	if err := store.StartSessionTurn(session.ID, storage.Turn{ID: "active"}); err != nil {
+		t.Fatal(err)
+	}
 	agent.onSteer = func() {
 		agent.mu.Lock()
 		defer agent.mu.Unlock()
@@ -400,6 +403,9 @@ func TestCanonicalQueueKeepsPromptWhenLiveSteerBecomesUnavailable(t *testing.T) 
 	after[0].Text = "edited while steering"
 	agent.steerSupported = true
 	agent.steerErr = storage.ErrQueueChanged
+	if err := store.StartSessionTurn(session.ID, storage.Turn{ID: "active"}); err != nil {
+		t.Fatal(err)
+	}
 	agent.onSteer = func() {
 		if err := store.SaveSessionQueue(session.ID, storage.QueueUpdate{Before: before, After: after}); err != nil {
 			t.Fatal(err)
@@ -429,6 +435,9 @@ func TestCanonicalSendLosesSteeringDuringAdmission(t *testing.T) {
 			}
 			agent := &fakeACPManager{job: acp.Job{ID: session.ID, State: acp.StateRunning}, steerSupported: true}
 			if err := store.StartSessionTurn(session.ID, storage.Turn{ID: "first"}); err != nil {
+				t.Fatal(err)
+			}
+			if err := store.StartSessionTurn(session.ID, storage.Turn{ID: "active"}); err != nil {
 				t.Fatal(err)
 			}
 			agent.onSteer = func() {
@@ -625,7 +634,7 @@ func TestCanonicalVoiceAgentInputModesAndPlanMode(t *testing.T) {
 		t.Fatal(err)
 	}
 	fake := &fakeACPManager{job: acp.Job{ID: session.ID, State: acp.StateRunning}, steerSupported: true}
-	if err := store.StartSessionTurn(session.ID, storage.Turn{PlanRequested: true}); err != nil {
+	if err := store.StartSessionTurn(session.ID, storage.Turn{ID: "running", PlanRequested: true}); err != nil {
 		t.Fatal(err)
 	}
 	srv := &Server{Store: store, ACP: fake, Events: sessionevents.New(), Locks: sessionlock.New()}
@@ -638,10 +647,10 @@ func TestCanonicalVoiceAgentInputModesAndPlanMode(t *testing.T) {
 		t.Fatalf("default steer = %d %s (steered=%+v cancelled=%v)", res.Code, res.Body.String(), fake.steered, fake.cancelled)
 	}
 
-	// 2. Unsupported steering returns 501 without cancelling or queueing.
+	// 2. Unsupported steering returns 409 without cancelling or queueing.
 	fake.steerSupported = false
 	unsupported := canonicalRequest(handler, http.MethodPost, path, `{"message":"Check again"}`)
-	if unsupported.Code != http.StatusNotImplemented || fake.cancelled {
+	if unsupported.Code != http.StatusConflict || fake.cancelled {
 		t.Fatalf("unsupported steer = %d %s (cancelled=%v)", unsupported.Code, unsupported.Body.String(), fake.cancelled)
 	}
 	fake.steerSupported = true
@@ -699,7 +708,7 @@ func TestCanonicalVoiceAgentInputModesAndPlanMode(t *testing.T) {
 	if requeueR2.Code != http.StatusOK || !strings.Contains(requeueR2.Body.String(), `"replayed":true`) {
 		t.Fatalf("matching replay of persisted fallback voiceKey receipt must return 200 replayed, got %d %s", requeueR2.Code, requeueR2.Body.String())
 	}
-	// Cross-mode retry of a queued voice receipt resolves BEFORE steer/interrupt dispatch (no 501, no cancel).
+	// Cross-mode retry of a queued voice receipt resolves BEFORE steer/interrupt dispatch without canceling.
 	fake.steerSupported = false
 	crossModeReplay := canonicalRequest(handler, http.MethodPost, path, `{"message":"Apply after plan","contexts":[{"type":"voice","id":"call-1","request_id":"r2"}]}`)
 	if crossModeReplay.Code != http.StatusOK || !strings.Contains(crossModeReplay.Body.String(), `"replayed":true`) || fake.cancelled {
@@ -708,7 +717,7 @@ func TestCanonicalVoiceAgentInputModesAndPlanMode(t *testing.T) {
 	fake.steerSupported = true
 
 	// Durable voice message receipt also replays before mode="queue" can enqueue a duplicate.
-	if err := store.StartSessionTurn(session.ID, storage.Turn{PlanRequested: true}, storage.UserMessageRecord("Already admitted", []storage.MessageContext{{Type: storage.ContextTypeVoice, ID: "call-1", RequestID: "r-msg"}}, nil)); err != nil {
+	if err := store.StartSessionTurn(session.ID, storage.Turn{ID: "running", PlanRequested: true}, storage.UserMessageRecord("Already admitted", []storage.MessageContext{{Type: storage.ContextTypeVoice, ID: "call-1", RequestID: "r-msg"}}, nil)); err != nil {
 		t.Fatal(err)
 	}
 	msgReplay := canonicalRequest(handler, http.MethodPost, path, `{"message":"Already admitted","mode":"queue","contexts":[{"type":"voice","id":"call-1","request_id":"r-msg"}]}`)
@@ -724,7 +733,7 @@ func TestCanonicalVoiceAgentInputModesAndPlanMode(t *testing.T) {
 
 	// 5. Explicit mode="interrupt" cancels the active turn and dispatches the new turn with plan_requested forwarded.
 	res = canonicalRequest(handler, http.MethodPost, path, `{"message":"Interrupt and replan","mode":"interrupt","plan_requested":true}`)
-	if res.Code != http.StatusOK || !fake.cancelled || fake.sent.Message != "Interrupt and replan" || !fake.sent.PlanRequested {
+	if res.Code != http.StatusCreated || !fake.cancelled || fake.sent.Message != "Interrupt and replan" || !fake.sent.PlanRequested {
 		t.Fatalf("interrupt mode = %d %s (cancelled=%v sent=%+v)", res.Code, res.Body.String(), fake.cancelled, fake.sent)
 	}
 
@@ -732,12 +741,12 @@ func TestCanonicalVoiceAgentInputModesAndPlanMode(t *testing.T) {
 	steerPath := "/v1/threads/" + session.ID + "/steer"
 	fake.steered = acp.SteerRequest{}
 	steerFirst := canonicalRequest(handler, http.MethodPost, steerPath, `{"text":"Live steer once","client_request_id":"canonical-steer-1"}`)
-	if steerFirst.Code != http.StatusAccepted || fake.steered.ClientRequestID != "canonical-steer-1" {
+	if steerFirst.Code != http.StatusOK || fake.steered.ClientRequestID != "canonical-steer-1" {
 		t.Fatalf("first /steer = %d %s (steered=%+v)", steerFirst.Code, steerFirst.Body.String(), fake.steered)
 	}
 	steerMsg := storage.UserMessageRecord("Live steer once", nil, nil)
 	steerMsg.Blocks = append(steerMsg.Blocks, storage.Block{Type: storage.BlockTypeClientRequest, RequestID: "canonical-steer-1"})
-	if err := store.StartSessionTurn(session.ID, storage.Turn{}, steerMsg); err != nil {
+	if err := store.StartSessionTurn(session.ID, storage.Turn{ID: "second"}, steerMsg); err != nil {
 		t.Fatal(err)
 	}
 	fake.steered = acp.SteerRequest{}
@@ -792,5 +801,30 @@ func TestCanonicalVoiceAgentInputModesAndPlanMode(t *testing.T) {
 	}
 	if drainedMsg != "Queued follow-up to drain" {
 		t.Fatalf("expected /steer unlock-then-drain to start queued follow-up, got sent=%q", drainedMsg)
+	}
+}
+
+func TestCanonicalTurnUsesLockedSession(t *testing.T) {
+	store, err := sqlitestore.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	thread, err := store.CreateSession(storage.CreateSession{Runtime: storage.RuntimeACP})
+	if err != nil {
+		t.Fatal(err)
+	}
+	agent := &fakeACPManager{job: acp.Job{ID: thread.ID, State: acp.StateRunning}, steerSupported: true}
+	srv := &Server{Store: store, ACP: agent, Locks: sessionlock.New()}
+	if err := store.StartSessionTurn(thread.ID, storage.Turn{ID: "won-admission"}); err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest("POST", "/v1/threads/"+thread.ID+"/turns", strings.NewReader(`{"text":"follow up","client_request_id":"unique"}`))
+	req.Pattern = threadTurnRoute
+	response := httptest.NewRecorder()
+	srv.submitCanonicalTurn(response, req, thread)
+	var receipt protocol.TurnSubmission
+	if err := json.Unmarshal(response.Body.Bytes(), &receipt); err != nil || response.Code != 200 || receipt.Turn.Status != "steered" || receipt.Turn.ID != "won-admission" || agent.steered.ExpectedTurnID != "won-admission" {
+		t.Fatalf("admitted against stale session: %d %s (%v)", response.Code, response.Body, err)
 	}
 }

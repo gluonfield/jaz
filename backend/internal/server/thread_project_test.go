@@ -99,18 +99,11 @@ func TestThreadPatchForwardsCloudThreadToCloud(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer store.Close()
-	runner, err := store.CreateSession(storage.CreateSession{Slug: "runner", WorkspaceID: "ws-cloud", SourceType: storage.SourceCloudLocalExec, SourceID: "cloud-1"})
-	if err != nil {
-		t.Fatal(err)
-	}
 	cloud := &patchingCloudBridge{switchableCloudBridge: switchableCloudBridge{active: "ws-cloud"}}
 	req := httptest.NewRequest(http.MethodPatch, "/v1/threads/cloud-1", strings.NewReader(`{"space_id":"space-ops"}`))
 	res := httptest.NewRecorder()
 	(&Server{Store: store, Cloud: cloud}).Handler().ServeHTTP(res, req)
 	if res.Code != http.StatusOK || cloud.id != "cloud-1" || cloud.body != `{"space_id":"space-ops"}` || !strings.Contains(res.Body.String(), `"space-ops"`) {
 		t.Fatalf("status = %d body = %s, forwarded %q %s", res.Code, res.Body.String(), cloud.id, cloud.body)
-	}
-	if runner, err = store.LoadSession(runner.ID); err != nil || runner.SpaceID != "" {
-		t.Fatalf("patch changed runner project before an authorized lease: %q (%v)", runner.SpaceID, err)
 	}
 }

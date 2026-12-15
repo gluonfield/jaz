@@ -72,7 +72,6 @@ type ThreadGitRepoSpec struct {
 }
 
 type CreateThreadRequest struct {
-	ExecutionMode   string              `json:"execution_mode,omitempty"`
 	WorkspaceID     string              `json:"-"`
 	Title           string              `json:"title,omitempty"`
 	SourceType      string              `json:"source_type,omitempty"`

@@ -42,10 +42,6 @@ func (c *switchableCloudBridge) ActiveWorkspaceID() string {
 	return c.active
 }
 
-func (c *switchableCloudBridge) GetSession(context.Context, string) (storage.Session, bool, error) {
-	return storage.Session{}, false, nil
-}
-
 func (c *switchableCloudBridge) CreateThread(context.Context, cloudsync.CreateThreadRequest) (storage.Session, error) {
 	return storage.Session{}, nil
 }

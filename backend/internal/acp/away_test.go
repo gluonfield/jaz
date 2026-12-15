@@ -359,7 +359,7 @@ func TestHumanInputBoundariesResumeAwayRoutines(t *testing.T) {
 			if tc.path == "/interactive-response" {
 				prefix = "/v1/sessions/"
 			}
-			if tc.path == "/turns" {
+			if tc.path == "/turns" || tc.path == "/agent/input" {
 				if !tc.busy {
 					status = http.StatusCreated
 				}

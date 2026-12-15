@@ -600,6 +600,56 @@
         "type": "object",
         "x-jaz-generated": true
       },
+      "AgentInput": {
+        "properties": {
+          "client_request_id": {
+            "type": "string"
+          },
+          "contexts": {
+            "items": {
+              "$ref": "#/components/schemas/MessageContext"
+            },
+            "type": "array"
+          },
+          "device_cwd": {
+            "type": "string"
+          },
+          "device_grant_id": {
+            "type": "string"
+          },
+          "executor_target": {
+            "type": "string"
+          },
+          "machine_id": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "steer",
+              "queue",
+              "interrupt"
+            ],
+            "type": "string"
+          },
+          "model_profile_id": {
+            "type": "string"
+          },
+          "plan_requested": {
+            "type": "boolean"
+          },
+          "require_sandbox": {
+            "type": "boolean"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "type": "object",
+        "x-jaz-generated": true
+      },
       "AgentSession": {
         "properties": {
           "auth": {
@@ -1107,13 +1157,6 @@
               "canvas"
             ]
           },
-          "execution_mode": {
-            "type": "string",
-            "enum": [
-              "cloud",
-              "local_acp"
-            ]
-          },
           "device_grant_id": {
             "type": "string"
           },
@@ -1385,6 +1428,44 @@
         },
         "required": [
           "text"
+        ],
+        "type": "object",
+        "x-jaz-generated": true
+      },
+      "InputResult": {
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "canceled_turn": {
+            "$ref": "#/components/schemas/Turn"
+          },
+          "client_request_id": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "queued": {
+            "type": "boolean"
+          },
+          "replayed": {
+            "type": "boolean"
+          },
+          "signaled": {
+            "type": "boolean"
+          },
+          "turn": {
+            "$ref": "#/components/schemas/Turn"
+          }
+        },
+        "required": [
+          "mode",
+          "action",
+          "turn",
+          "replayed",
+          "queued",
+          "signaled"
         ],
         "type": "object",
         "x-jaz-generated": true
@@ -2541,13 +2622,6 @@
           "cwd": {
             "type": "string"
           },
-          "execution_mode": {
-            "type": "string",
-            "enum": [
-              "local_acp",
-              "cloud"
-            ]
-          },
           "session_id": {
             "type": "string"
           },
@@ -2811,9 +2885,6 @@
           "device_grant_id": {
             "type": "string"
           },
-          "execution_mode": {
-            "type": "string"
-          },
           "executor_target": {
             "type": "string"
           },
@@ -2869,9 +2940,6 @@
             "type": "string"
           },
           "device_grant_id": {
-            "type": "string"
-          },
-          "execution_mode": {
             "type": "string"
           },
           "executor_target": {
@@ -4064,7 +4132,7 @@
       },
       "post": {
         "operationId": "mutateThreadQueue",
-        "description": "Applies to waiting turns. Owners and admins can manage the entire queue.\nOther writers can change their own turns. Reorder must include each\nwaiting ID exactly once. Steer signals the active turn with a text-only\nqueue item. The runtime removes it when it accepts the message. Local\nreturns the current queue if a live steer is no longer available.\nTo append a turn use POST /v1/threads/{id}/turns.\n",
+        "description": "Applies to waiting turns. Owners and admins can manage the entire queue.\nOther writers can change their own turns. Reorder must include each\nwaiting ID exactly once. Steer signals the active turn with a text-only\nqueue item. The runtime removes it when it accepts the message.\nTo append a turn use POST /v1/threads/{id}/turns.\n",
         "requestBody": {
           "required": true,
           "content": {
@@ -4332,27 +4400,51 @@
         }
       ],
       "post": {
-        "operationId": "steerThread",
         "description": "Steer or interrupt the active turn, or queue the input as a follow-up. Use /turns for attachments.",
+        "operationId": "steerThread",
         "requestBody": {
-          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/SteerTurn"
               }
             }
-          }
+          },
+          "required": true
         },
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InputResult"
+                }
+              }
+            },
             "description": "Input applied or replayed."
           },
           "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InputResult"
+                }
+              }
+            },
             "description": "Started a new turn."
           },
           "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InputResult"
+                }
+              }
+            },
             "description": "Input accepted for delivery."
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
           },
           "default": {
             "$ref": "#/components/responses/Error"
@@ -4413,6 +4505,65 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/threads/{id}/agent/input": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ThreadID"
+        }
+      ],
+      "post": {
+        "description": "Steer or interrupt the active turn, or queue the input as a follow-up. Use /turns for attachments.",
+        "operationId": "submitAgentInput",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InputResult"
+                }
+              }
+            },
+            "description": "Input applied or replayed."
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InputResult"
+                }
+              }
+            },
+            "description": "Started a new turn."
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InputResult"
+                }
+              }
+            },
+            "description": "Input accepted for delivery."
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
           },
           "default": {
             "$ref": "#/components/responses/Error"

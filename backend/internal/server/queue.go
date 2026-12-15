@@ -14,27 +14,9 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/loops"
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/storage"
-	"github.com/gluonfield/jaz/turnengine"
+	"github.com/gluonfield/jaz/protocol"
+	"github.com/gluonfield/jaz/protocol/turnengine"
 )
-
-var errQueueItemMissing = errors.New("queued prompt changed; refresh and try again")
-
-type queueRequest struct {
-	Op      string                `json:"op,omitempty"`
-	ID      string                `json:"id,omitempty"`
-	IDs     []string              `json:"ids,omitempty"`
-	Message storage.QueuedMessage `json:"message,omitempty"`
-}
-
-func (s *Server) updateSessionQueue(sessionID string, req queueRequest) (storage.Session, error) {
-	updated, err := s.mutateSessionQueue(sessionID, req, nil)
-	if err != nil {
-		return storage.Session{}, err
-	}
-	s.publishQueueUpdated(sessionID)
-	s.dispatchSessionQueue(updated)
-	return updated, nil
-}
 
 func (s *Server) dispatchSessionQueue(session storage.Session) string {
 	if len(session.QueuedMessages) > 0 && s.canStartQueuedTurn(session) {
@@ -43,121 +25,62 @@ func (s *Server) dispatchSessionQueue(session storage.Session) string {
 	return ""
 }
 
-func (s *Server) mutateSessionQueue(sessionID string, req queueRequest, receipt *storage.TurnReceipt) (storage.Session, error) {
-	unlock := s.lockSession(sessionID)
-	defer unlock()
-
-	session, err := s.Store.LoadSession(sessionID)
+func (s *Server) mutateSessionQueue(id string, req protocol.QueueMutation) (storage.Session, error) {
+	defer s.lockSession(id)()
+	session, err := s.Store.LoadSession(id)
 	if err != nil {
 		return storage.Session{}, err
 	}
-	return s.saveQueueMutation(session, req, receipt)
-}
-
-func (s *Server) saveQueueMutation(session storage.Session, req queueRequest, receipt *storage.TurnReceipt) (storage.Session, error) {
-	internalQueue, publicQueue := storage.SplitQueuedMessages(session.QueuedMessages)
-	queue, err := applyQueueMutation(publicQueue, req)
-	if err != nil {
-		return storage.Session{}, err
+	if req.Op == "append" {
+		m := req.Message
+		message := storage.QueuedMessage{Text: m.Text, Contexts: m.Contexts, Quotes: m.Quotes, AttachmentIDs: m.AttachmentIDs,
+			Action: storage.QueuedAction(m.Action), GoalRequested: m.GoalRequested, PlanRequested: m.PlanRequested}
+		return s.appendQueuedMessage(session, message, storage.TurnInput{Command: turnengine.Command{Mode: turnengine.QueueMode}})
 	}
-	if req.op() == "append" && len(queue) > 0 {
-		index := len(queue) - 1
-		if err := s.validateQueuedMessage(session, queue[index]); err != nil {
+	if store, ok := s.Store.(storage.ThreadTurnQueue); ok {
+		if err := store.SaveSessionQueue(id, storage.QueueUpdate{Before: session.QueuedMessages, Mutation: &req}); err != nil {
 			return storage.Session{}, err
 		}
-		if queue[index].SentAt.IsZero() {
-			queue[index].SentAt = time.Now().UTC()
-		}
-		storage.MarkSessionAttention(&session, queue[index].SentAt)
-		attachments, err := s.ResolveAttachments(session.ID, queue[index].AttachmentIDs)
-		if err != nil {
-			return storage.Session{}, queueInputError{err.Error()}
-		}
-		if queue[index].Submitted {
-			queue[index].Submit(attachments)
-		}
+		return s.Store.LoadSession(id)
 	}
-	next := s.assignQueuedMessageIDs(append(internalQueue, queue...))
-	var attention time.Time
-	if req.op() == "append" {
-		attention = session.LastAttentionAt
-	}
-	return s.persistQueue(session, storage.QueueUpdate{After: next, Attention: attention, Receipt: receipt})
-}
-
-func (s *Server) persistQueue(session storage.Session, update storage.QueueUpdate) (storage.Session, error) {
-	update.Before = session.QueuedMessages
-	session.QueuedMessages = update.After
-	if store, ok := s.Store.(storage.ThreadTurnQueue); ok {
-		return session, store.SaveSessionQueue(session.ID, update)
+	session.QueuedMessages, err = storage.MutateQueue(session.QueuedMessages, req)
+	if err != nil {
+		return storage.Session{}, err
 	}
 	return session, s.Store.SaveSession(session)
 }
 
-func applyQueueMutation(queue []storage.QueuedMessage, req queueRequest) ([]storage.QueuedMessage, error) {
-	queue = storage.CanonicalQueuedMessages(queue)
-	switch req.op() {
-	case "append":
-		message := req.Message
-		if message.Action != "" && !storage.ValidQueuedAction(message.Action) {
-			return queue, queueInputError{"unknown queued action"}
-		}
-		message.From, message.ParentOutput = "", nil
-		message = message.AsPublic()
-		msgs := storage.NormalizeQueuedMessages([]storage.QueuedMessage{message})
-		if len(msgs) == 0 {
-			return queue, queueInputError{"queued prompt content is required"}
-		}
-		return append(queue, msgs[0]), nil
-	case "delete":
-		index, err := queuedPromptIndex(queue, req.ID)
-		if err != nil {
-			return queue, err
-		}
-		return removeQueuedPrompt(queue, index), nil
-	case "edit":
-		text := strings.TrimSpace(req.Message.Text)
-		if text == "" {
-			return queue, queueInputError{"queued prompt text is required"}
-		}
-		index, err := queuedPromptIndex(queue, req.ID)
-		if err != nil {
-			return queue, err
-		}
-		next := append([]storage.QueuedMessage(nil), queue...)
-		next[index].Text = text
-		next[index] = next[index].AsPublic()
-		return next, nil
-	case "reorder":
-		return reorderQueuedPrompts(queue, req.IDs)
-	default:
-		return queue, queueInputError{fmt.Sprintf("unknown queue operation %q", req.Op)}
+func (s *Server) appendQueuedMessage(session storage.Session, message storage.QueuedMessage, input storage.TurnInput) (storage.Session, error) {
+	if message.Action != "" && !storage.ValidQueuedAction(message.Action) {
+		return storage.Session{}, queueInputError{"unknown queued action"}
 	}
-}
-
-func (req queueRequest) op() string {
-	return strings.TrimSpace(req.Op)
-}
-
-func queuedPromptIndex(queue []storage.QueuedMessage, id string) (int, error) {
-	id = strings.TrimSpace(id)
-	if id == "" {
-		return -1, queueInputError{"queued prompt id is required"}
+	msgs := storage.NormalizeQueuedMessages([]storage.QueuedMessage{message.AsPublic()})
+	if len(msgs) == 0 {
+		return storage.Session{}, queueInputError{"queued prompt content is required"}
 	}
-	for i, prompt := range queue {
-		if prompt.ID == id {
-			return i, nil
-		}
+	message = msgs[0]
+	if err := s.validateQueuedMessage(session, message); err != nil {
+		return storage.Session{}, err
 	}
-	return -1, errQueueItemMissing
-}
-
-func reorderQueuedPrompts(queue []storage.QueuedMessage, ids []string) ([]storage.QueuedMessage, error) {
-	next, ok := turnengine.Reorder(queue, ids, func(m storage.QueuedMessage) string { return m.ID })
-	if !ok {
-		return nil, storage.ErrQueueChanged
+	if message.SentAt.IsZero() {
+		message.SentAt = time.Now().UTC()
 	}
-	return next, nil
+	storage.MarkSessionAttention(&session, message.SentAt)
+	attachments, err := s.ResolveAttachments(session.ID, message.AttachmentIDs)
+	if err != nil {
+		return storage.Session{}, queueInputError{err.Error()}
+	}
+	if message.Submitted {
+		message.Submit(attachments)
+	}
+	before := session.QueuedMessages
+	session.QueuedMessages = s.assignQueuedMessageIDs(append(before, message))
+	if store, ok := s.Store.(storage.ThreadTurnQueue); ok {
+		return session, store.SaveSessionQueue(session.ID, storage.QueueUpdate{
+			Before: before, After: session.QueuedMessages, Attention: session.LastAttentionAt, Receipt: input.Receipt, Input: &input,
+		})
+	}
+	return session, s.Store.SaveSession(session)
 }
 
 type queueInputError struct {
@@ -171,7 +94,7 @@ func (e queueInputError) Error() string {
 func writeQueueError(w http.ResponseWriter, err error) {
 	status := http.StatusInternalServerError
 	var inputErr queueInputError
-	if errors.As(err, &inputErr) || errors.Is(err, errQueueItemMissing) || errors.Is(err, storage.ErrQueueChanged) {
+	if errors.As(err, &inputErr) || errors.Is(err, storage.ErrQueueItemMissing) || errors.Is(err, storage.ErrQueueChanged) {
 		status = http.StatusBadRequest
 	}
 	writeError(w, status, err)
@@ -357,7 +280,7 @@ func (s *Server) claimNextTurn(sessionID string) (storage.Session, *storage.Queu
 		if session.Runtime == "" {
 			session.Runtime = storage.RuntimeACP
 		}
-		if session.SourceType == storage.SourceCloudLocalExec || session.IsArchivedWorker() {
+		if storage.NormalizeWorkspaceID(session.WorkspaceID) != storage.LocalWorkspaceID || session.IsArchivedWorker() {
 			return session, nil, false, nil
 		}
 		if err := s.Store.CheckTaskAdmission(session.ID); err != nil {
@@ -462,7 +385,7 @@ func (s *Server) canStartQueuedPrompt(session storage.Session) bool {
 }
 
 func (s *Server) canStartQueuedTurn(session storage.Session) bool {
-	if session.SourceType == storage.SourceCloudLocalExec {
+	if storage.NormalizeWorkspaceID(session.WorkspaceID) != storage.LocalWorkspaceID {
 		return false
 	}
 	prompt, ready := storage.NextQueuedPrompt(storage.CanonicalQueuedMessages(session.QueuedMessages))
@@ -583,10 +506,6 @@ func (s *Server) restoreQueuedPromptLocked(sessionID string, prompt storage.Queu
 	}
 	s.publishMessagesChanged(sessionID)
 	return nil
-}
-
-func removeQueuedPrompt(prompts []storage.QueuedMessage, index int) []storage.QueuedMessage {
-	return append(append([]storage.QueuedMessage(nil), prompts[:index]...), prompts[index+1:]...)
 }
 
 func (s *Server) assignQueuedMessageIDs(queue []storage.QueuedMessage) []storage.QueuedMessage {

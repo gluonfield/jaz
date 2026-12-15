@@ -16,19 +16,23 @@ const schemaRef = "#/components/schemas/"
 
 func wireSchemas() map[string]shape {
 	schemas := make(map[string]shape)
-	for _, value := range []any{protocol.SubmitTurn{}, protocol.SteerTurn{}, protocol.TurnSubmission{}, protocol.Queue{}, protocol.SessionEvent{}, protocol.HistoryCursor{}, protocol.HistoryValidators{}, swarm.Swarm{}, swarm.SwarmOverview{}} {
+	for _, value := range []any{protocol.SubmitTurn{}, protocol.SteerTurn{}, protocol.AgentInput{}, protocol.InputResult{}, protocol.TurnSubmission{}, protocol.Queue{}, protocol.SessionEvent{}, protocol.HistoryCursor{}, protocol.HistoryValidators{}, swarm.Swarm{}, swarm.SwarmOverview{}} {
 		describe(reflect.TypeOf(value), schemas)
 	}
+	delete(schemas["SubmitTurn"]["properties"].(shape), "execution_mode")
 	mode := stringEnum("steer", "queue")
 	mode["default"] = "steer"
 	mode["description"] = "Send appears in the transcript immediately and steers a supported active turn. Only explicit queue adds a waiting prompt to the editable queue. Bots reject queue."
 	schemas["SubmitTurn"]["properties"].(shape)["mode"] = mode
 	schemas["TurnSubmission"]["properties"].(shape)["queued"] = shape{"type": "boolean", "description": "True while an explicitly queued prompt is waiting in the public queue."}
-	steer := schemas["SteerTurn"]["properties"].(shape)
-	steer["mode"] = stringEnum("steer", "queue", "interrupt")
-	for _, field := range []string{"images", "attachment_ids", "goal_requested"} {
-		delete(steer, field)
+	for _, name := range []string{"SteerTurn", "AgentInput"} {
+		steer := schemas[name]["properties"].(shape)
+		steer["mode"] = stringEnum("steer", "queue", "interrupt")
+		for _, field := range []string{"images", "attachment_ids", "goal_requested", "execution_mode"} {
+			delete(steer, field)
+		}
 	}
+	delete(schemas["AgentInput"], "required")
 	describe(reflect.TypeFor[protocol.ThreadPrompt](), schemas)
 	schemas["InitialMessage"] = schemas["ThreadPrompt"]
 	delete(schemas["InitialMessage"]["properties"].(shape), "attachment_ids")

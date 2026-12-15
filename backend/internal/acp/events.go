@@ -3,7 +3,6 @@ package acp
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -24,9 +23,6 @@ func (m *Manager) awaitPermission(ctx context.Context, job *jobState, req acpsch
 		return permissionCancelled()
 	}
 	kind := job.permissionToolCall(req.ToolCall).Kind
-	if kind == "" && job.refuseUnavailableInteraction() {
-		return permissionCancelled()
-	}
 	if kind != string(acpschema.ToolKindSwitchMode) {
 		for _, kind := range []acpschema.PermissionOptionKind{acpschema.PermissionOptionKindAllowOnce, acpschema.PermissionOptionKindAllowAlways} {
 			for _, option := range req.Options {
@@ -55,27 +51,8 @@ func permissionCancelled() (json.RawMessage, *jsonrpc.Error) {
 
 func (m *Manager) AnswerInteractive(ctx context.Context, req InteractiveAnswer) error {
 	text := strings.TrimSpace(req.Text)
-	if strings.TrimSpace(req.RequestID) == "" {
-		if text == "" {
-			return fmt.Errorf("request_id or text is required")
-		}
-		if job, err := m.job(req.Session); err == nil {
-			job.mu.RLock()
-			state := job.State
-			job.mu.RUnlock()
-			if state == StateRunning || state == StateStarting {
-				return m.steerText(ctx, job, text, req)
-			}
-		}
-		_, err := m.Send(ctx, SendRequest{
-			Session:       req.Session,
-			Message:       text,
-			FromUser:      true,
-			Completion:    CompletionAsync,
-			PlanRequested: req.PlanRequested,
-			ParentVisible: req.ParentVisible,
-		})
-		return err
+	if req.RequestID == "" {
+		return fmt.Errorf("request_id is required")
 	}
 	defer m.inputLocks.Lock("permission:" + req.RequestID)()
 	m.permissionMu.Lock()
@@ -178,33 +155,6 @@ func (m *Manager) AnswerInteractive(ctx context.Context, req InteractiveAnswer) 
 		go m.sendTextAfterTurn(job.ID, text, parentVisible, req.PlanRequested)
 	}
 	return nil
-}
-
-func (m *Manager) steerText(ctx context.Context, job *jobState, text string, req InteractiveAnswer) error {
-	_, err := m.Steer(ctx, SteerRequest{
-		Session:       job.ID,
-		Message:       text,
-		FromUser:      true,
-		ParentVisible: req.ParentVisible,
-	})
-	if err == nil || !errors.Is(err, ErrSteeringUnsupported) {
-		return err
-	}
-	if _, err := m.Cancel(ctx, job.ID); err != nil {
-		return err
-	}
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	_, err = m.Send(ctx, SendRequest{
-		Session:       job.ID,
-		Message:       text,
-		FromUser:      true,
-		Completion:    CompletionAsync,
-		PlanRequested: req.PlanRequested,
-		ParentVisible: req.ParentVisible,
-	})
-	return err
 }
 
 func (m *Manager) sendTextAfterTurn(sessionID, text string, parentVisible, planRequested bool) {

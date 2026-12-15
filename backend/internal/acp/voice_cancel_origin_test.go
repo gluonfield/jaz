@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -131,8 +132,11 @@ func TestVoiceNonUserCancellationOrigins(t *testing.T) {
 			} else {
 				id := jaz.newBot("Fallback").ID
 				jaz.busy(id)
-				if err := jaz.manager.AnswerInteractive(jaz.ctx, acp.InteractiveAnswer{Session: id, Text: "new input"}); err != nil {
-					t.Fatal(err)
+				request := httptest.NewRequest(http.MethodPost, "/v1/sessions/"+id+"/interactive-response", strings.NewReader(`{"text":"new input"}`))
+				response := httptest.NewRecorder()
+				jaz.server.Handler().ServeHTTP(response, request)
+				if response.Code != http.StatusOK {
+					t.Fatalf("interactive input: %d %s", response.Code, response.Body)
 				}
 				jaz.eventually("fallback input", func() bool {
 					records, _ := store.LoadMessageRecords(id)

@@ -77,7 +77,7 @@ func callCloudMCP(ctx context.Context, cloud Cloud, session storage.Session, met
 	if err != nil {
 		return nil, err
 	}
-	raw, _, err := cloud.CallMCP(ctx, session, body, true)
+	raw, _, err := cloud.CallMCP(ctx, session, body)
 	if err != nil {
 		return nil, err
 	}

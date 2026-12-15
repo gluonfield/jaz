@@ -48,8 +48,7 @@ type ACPManager interface {
 	Spawn(context.Context, acp.SpawnRequest) (acp.SpawnResult, error)
 	CheckSpawn(acp.SpawnRequest) error
 	Send(context.Context, acp.SendRequest) (acp.Job, error)
-	SendNow(context.Context, acp.SendRequest) (acp.Job, error)
-	Input(context.Context, acp.SteerRequest) (acp.Job, error)
+
 	Interrupt(context.Context, acp.SendRequest) (acp.Job, error)
 	ResumeInterruptedTurn(context.Context, string) error
 	RetireFinishedAgent(string)
@@ -95,7 +94,7 @@ type ManagedToolStatusReader interface {
 
 type CloudBridge interface {
 	ActiveWorkspaceID() string
-	GetSession(context.Context, string) (storage.Session, bool, error)
+
 	UpdateUserState(context.Context, string, string, storage.CloudThreadUserStatePatch) (storage.Session, json.RawMessage, error)
 	CancelThread(context.Context, string, string) (json.RawMessage, int, error)
 }
@@ -103,7 +102,7 @@ type CloudBridge interface {
 type Server struct {
 	Store            storage.Store
 	Cloud            CloudBridge
-	MachineStatus    func() machinebridge.BridgeStatus
+	MachineStatus    func(string) (machinebridge.BridgeStatus, error)
 	Routes           Routes
 	ThreadRoutes     ThreadRoutes
 	PublicRoutes     PublicRoutes
@@ -150,7 +149,6 @@ type Server struct {
 	terminalOnce sync.Once
 
 	acpAuthLoginJobs     sync.Map
-	activeLocalTurns     sync.Map
 	acpAuthProbes        acpAuthProbeCache
 	antigravityAuth      atomic.Pointer[acpAuthTurn]
 	worktreePruneMu      sync.Mutex
@@ -356,18 +354,8 @@ func (s *Server) handleSessionAction(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, fmt.Errorf("session id is required"))
 		return
 	}
-	session, err := s.Store.LoadSession(sessionRef)
-	if err == nil && (s.activeWorkspaceID() != storage.LocalWorkspaceID || storage.NormalizeWorkspaceID(session.WorkspaceID) != storage.LocalWorkspaceID) {
-		err = storage.ErrSessionNotFound
-	}
+	session, err := s.loadLocalSession(sessionRef)
 	if err != nil {
-		if s.Cloud != nil {
-			cloudSession, found, cloudErr := s.Cloud.GetSession(r.Context(), sessionRef)
-			if cloudErr == nil && found {
-				s.handleCloudSessionAction(w, r, cloudSession, action)
-				return
-			}
-		}
 		writeError(w, http.StatusNotFound, err)
 		return
 	}
@@ -409,7 +397,7 @@ func (s *Server) handleSessionAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if action == "interactive-response" || action == "permission" {
-		s.answerSessionInteractive(w, r, session.ID)
+		s.answerSessionInteractive(w, r, session)
 		return
 	}
 	writeError(w, http.StatusNotFound, storage.ErrSessionNotFound)

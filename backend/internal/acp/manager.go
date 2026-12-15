@@ -178,10 +178,10 @@ type SpawnRequest struct {
 }
 
 type SendRequest struct {
+	ExpectedTurnID  string
 	DispatchID      string
 	Receipt         *storage.TurnReceipt
 	QueuedSteer     *storage.QueuedMessage
-	InputEvent      *sessionevents.Event
 	questionAnswer  string
 	ClientRequestID string
 	Session         string

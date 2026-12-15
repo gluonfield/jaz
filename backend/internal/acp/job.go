@@ -9,7 +9,7 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/promptmodule"
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/storage"
-	"github.com/gluonfield/jaz/turnengine"
+	"github.com/gluonfield/jaz/protocol/turnengine"
 )
 
 type Job struct {
@@ -100,7 +100,6 @@ type eventView struct {
 type jobState struct {
 	Job
 
-	noInteractiveReply    bool
 	mu                    sync.RWMutex
 	sendMu                sync.Mutex
 	turnMu                sync.Mutex
@@ -146,7 +145,6 @@ type activeTurn struct {
 	promptHandoff         chan struct{}
 	promptCalls           int
 	promptFailure         *sessionFailure
-	interactiveErr        error
 	failureStopReason     string
 	allowSilence          bool
 	grokInterjections     map[string]*grokInterjection
@@ -207,14 +205,13 @@ func jobFromSession(session storage.Session, agentName, acpSessionID, cwd, state
 	if session.Turn != nil {
 		job.ParentVisible = session.Turn.ParentVisible
 	}
-	job.assistantPhases = session.SourceType == "" || session.SourceType == storage.SourceCloudLocalExec
+	job.assistantPhases = session.SourceType == ""
 	return job
 }
 
 func newIdleJob(session storage.Session, agentName, acpSessionID, cwd string, modes ModeState) *jobState {
 	job := &jobState{
-		Job:                jobFromSession(session, agentName, acpSessionID, cwd, StateIdle),
-		noInteractiveReply: session.SourceType == storage.SourceCloudLocalExec,
+		Job: jobFromSession(session, agentName, acpSessionID, cwd, StateIdle),
 	}
 	now := time.Now().UTC()
 	job.Modes = modes
@@ -478,7 +475,7 @@ func (j *jobState) requestTurnCancel(reason string, target cancelTarget) (bool, 
 		if j.turn != nil && !j.turn.cancelRequested {
 			state.ActiveID = j.turn.id
 		}
-		if state.Decide(turnengine.Command{Mode: "cancel", ExpectedID: target.id}) != turnengine.Stop {
+		if state.Decide(turnengine.Command{Mode: turnengine.CancelMode, ExpectedID: target.id}) != turnengine.Stop {
 			return false, nil
 		}
 	}

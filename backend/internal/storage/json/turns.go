@@ -146,13 +146,7 @@ func (s *Store) UpdateTurn(id string, update storage.TurnUpdate, messages ...sto
 	if update.AdmittedSteer != nil {
 		session.Turn.AdmittedSteers = append(session.Turn.AdmittedSteers, *update.AdmittedSteer)
 	}
-	if err := s.saveSession(session); err != nil {
-		return err
-	}
-	if update.InputEvent != nil {
-		return s.appendSessionEvents(id, *update.InputEvent)
-	}
-	return nil
+	return s.saveSession(session)
 }
 
 func (s *Store) KeepTurnSteers(id string, n int) error {

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/gluonfield/jaz/protocol"
+	"github.com/gluonfield/jaz/protocol/turnengine"
 )
 
 var ErrThreadCreationConflict = errors.New("thread creation key was already used with a different request")
@@ -42,6 +43,8 @@ type TurnReceipt struct {
 }
 
 type QueueUpdate struct {
+	Mutation  *protocol.QueueMutation
+	Input     *TurnInput
 	Before    []QueuedMessage
 	After     []QueuedMessage
 	Attention time.Time
@@ -50,6 +53,38 @@ type QueueUpdate struct {
 }
 
 type ThreadTurnQueue interface {
+	DecideTurn(string, TurnInput) (TurnDecision, error)
 	SaveSessionQueue(string, QueueUpdate) error
 	LoadTurnReceipt(threadID, requestID string) (TurnReceipt, bool, error)
+}
+
+type TurnInput struct {
+	Command       turnengine.Command
+	Receipt       *TurnReceipt
+	CanSteer      bool
+	PlanRequested bool
+}
+
+type TurnDecision struct {
+	Session Session
+	Action  turnengine.Action
+	Prior   *TurnReceipt
+}
+
+func (session Session) DecideTurn(input TurnInput) turnengine.Action {
+	cmd := input.Command
+	_, waiting := NextQueuedPrompt(session.QueuedMessages)
+	state := turnengine.State{Waiting: waiting || session.Status == StatusRunning}
+	if session.Turn != nil && session.Status == StatusRunning {
+		state.ActiveID = session.Turn.ID
+		state.CanSteer = input.CanSteer && (!input.PlanRequested || session.Turn.PlanRequested)
+	}
+	if cmd.Mode == turnengine.PromoteMode {
+		_, public := SplitQueuedMessages(session.QueuedMessages)
+		state.Queue = queueIDs(public)
+	}
+	if session.SourceType == SourceBot && cmd.Mode == turnengine.SendMode {
+		cmd.Mode = turnengine.ImmediateMode
+	}
+	return state.Decide(cmd)
 }

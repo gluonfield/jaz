@@ -169,6 +169,21 @@ export type AgentConfigValue = {
   value: string
 }
 
+export type AgentInput = {
+  client_request_id?: string
+  contexts?: Array<MessageContext>
+  device_cwd?: string
+  device_grant_id?: string
+  executor_target?: string
+  machine_id?: string
+  message?: string
+  mode?: "steer" | "queue" | "interrupt"
+  model_profile_id?: string
+  plan_requested?: boolean
+  require_sandbox?: boolean
+  text?: string
+}
+
 export type AgentSession = {
   auth?: AgentAuthIdentity
   commands: Array<AgentCommand> | null
@@ -310,7 +325,6 @@ export type CreateThread = {
   device_grant_id?: string
   directory?: string
   environment_id?: string | null
-  execution_mode?: "cloud" | "local_acp"
   executor_target?: string
   git_repos?: Array<RepoAttachment>
   idempotency_key?: string
@@ -389,6 +403,17 @@ export type InitialMessage = {
   plan_requested?: boolean
   require_sandbox?: boolean
   text: string
+}
+
+export type InputResult = {
+  action: string
+  canceled_turn?: Turn
+  client_request_id?: string
+  mode: string
+  queued: boolean
+  replayed: boolean
+  signaled: boolean
+  turn: Turn
 }
 
 export type InstallationID = string
@@ -695,7 +720,6 @@ export type RuntimeRef = {
   agent?: string
   artifact_surface?: "chat" | "widget" | "canvas"
   cwd?: string
-  execution_mode?: "local_acp" | "cloud"
   project_path?: string
   session_id?: string
   type?: string
@@ -773,7 +797,6 @@ export type SteerTurn = {
   contexts?: Array<MessageContext>
   device_cwd?: string
   device_grant_id?: string
-  execution_mode?: string
   executor_target?: string
   machine_id?: string
   mode?: "steer" | "queue" | "interrupt"
@@ -789,7 +812,6 @@ export type SubmitTurn = {
   contexts?: Array<MessageContext>
   device_cwd?: string
   device_grant_id?: string
-  execution_mode?: string
   executor_target?: string
   goal_requested?: boolean
   images?: Array<TurnImage>

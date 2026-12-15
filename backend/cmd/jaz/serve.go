@@ -514,7 +514,6 @@ func startServer(
 	app.StartMCPManager(lc, mcpManager, manager)
 	app.StartBotTaskWatch(lc, botService, recovered)
 	app.StartSessionRecovery(lc, store, handler, locks, events, logger, func(ctx context.Context) error {
-		go handler.RunCloudLeases(ctx)
 		defer close(recovered)
 		return errors.Join(handler.ResumeQueuedTurns(), botService.WatchAll())
 	})

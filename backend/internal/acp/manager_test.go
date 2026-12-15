@@ -1854,7 +1854,7 @@ func TestCancelTreatsNormalStopAfterCancelAsCancelled(t *testing.T) {
 	}
 }
 
-func TestInteractiveTextCancelsRunningTurnBeforeManagedSend(t *testing.T) {
+func TestSendNowCancelsRunningTurnBeforeManagedSend(t *testing.T) {
 	store, err := jsonstore.New(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -1872,7 +1872,7 @@ func TestInteractiveTextCancelsRunningTurnBeforeManagedSend(t *testing.T) {
 	if _, err := manager.Send(ctx, acp.SendRequest{Session: spawned.SessionID, Message: "block until cancelled", Completion: acp.CompletionInline}); err != nil {
 		t.Fatal(err)
 	}
-	if err := manager.AnswerInteractive(ctx, acp.InteractiveAnswer{Session: spawned.SessionID, Text: "say hello"}); err != nil {
+	if _, err := manager.SendNow(ctx, acp.SendRequest{Session: spawned.SessionID, Message: "say hello", FromUser: true}); err != nil {
 		t.Fatal(err)
 	}
 	job, err := manager.Wait(ctx, acp.WaitRequest{Session: spawned.SessionID, Timeout: 10 * time.Second})
@@ -1900,7 +1900,7 @@ func TestInteractiveTextCancelsRunningTurnBeforeManagedSend(t *testing.T) {
 	}
 }
 
-func TestInteractiveTextWaitsForCancelledTurnFinishedBeforeManagedSend(t *testing.T) {
+func TestSendNowWaitsForCancelledTurnFinishedBeforeManagedSend(t *testing.T) {
 	store, err := jsonstore.New(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -1938,7 +1938,8 @@ func TestInteractiveTextWaitsForCancelledTurnFinishedBeforeManagedSend(t *testin
 	}
 	answerDone := make(chan error, 1)
 	go func() {
-		answerDone <- manager.AnswerInteractive(ctx, acp.InteractiveAnswer{Session: spawned.SessionID, Text: "say hello"})
+		_, err := manager.SendNow(ctx, acp.SendRequest{Session: spawned.SessionID, Message: "say hello", FromUser: true})
+		answerDone <- err
 	}()
 
 	select {
@@ -1948,7 +1949,7 @@ func TestInteractiveTextWaitsForCancelledTurnFinishedBeforeManagedSend(t *testin
 	}
 	select {
 	case err := <-answerDone:
-		t.Fatalf("AnswerInteractive returned before TurnFinished completed: %v", err)
+		t.Fatalf("SendNow returned before TurnFinished completed: %v", err)
 	case <-time.After(100 * time.Millisecond):
 	}
 	close(releaseCancelFinished)

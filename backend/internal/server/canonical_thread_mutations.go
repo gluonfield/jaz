@@ -1,19 +1,14 @@
 package server
 
 import (
-	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"strings"
 
-	"github.com/gluonfield/jaz/backend/internal/acp"
-	"github.com/gluonfield/jaz/backend/internal/httpapi/agentsessions"
 	"github.com/gluonfield/jaz/backend/internal/sessionview"
 	"github.com/gluonfield/jaz/backend/internal/storage"
-	"github.com/gluonfield/jaz/backend/internal/threads"
-	"github.com/gluonfield/jaz/protocol"
 )
 
 func (s *Server) patchCanonicalThread(w http.ResponseWriter, r *http.Request, session storage.Session) {
@@ -78,8 +73,8 @@ func (s *Server) deleteCanonicalThread(w http.ResponseWriter, _ *http.Request, s
 		writeError(w, http.StatusServiceUnavailable, errThreadMutationsUnavailable)
 		return
 	}
-	unlock := s.lockSession(promptAdmissionKey(session.ID), session.ID)
-	defer unlock()
+	defer s.lockSession(promptAdmissionKey(session.ID))()
+	defer s.lockSession(session.ID)()
 	current, err := s.Store.LoadSession(session.ID)
 	if err != nil {
 		writeThreadMutationError(w, err)
@@ -118,123 +113,4 @@ func (s *Server) patchCanonicalUserState(w http.ResponseWriter, r *http.Request,
 	}
 	s.publishSessionChanged(session.ID)
 	writeJSON(w, http.StatusOK, state)
-}
-
-func (s *Server) steerCanonicalThread(w http.ResponseWriter, r *http.Request, session storage.Session) {
-	var req protocol.SteerTurn
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, err)
-		return
-	}
-	if err := req.Normalize(); err != nil {
-		writeError(w, http.StatusBadRequest, err)
-		return
-	}
-	if req.Mode == "queue" || !s.sessionRuntimeRunning(session) {
-		if turn, ok := voiceSubmission(w, s.Store, session, req); ok {
-			s.admitCanonicalPrompt(w, r, session, turn)
-		}
-		return
-	}
-	if s.ACP == nil {
-		writeError(w, http.StatusConflict, acp.ErrSteeringUnsupported)
-		return
-	}
-	defer s.lockPromptAdmission(session.ID)()
-	current, err := s.Store.LoadSession(session.ID)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, err)
-		return
-	}
-	if s.replayLocalVoiceReceipt(w, current, req) {
-		return
-	}
-	input := acp.SteerRequest{
-		Session:         current.ID,
-		Message:         req.Text,
-		Contexts:        req.Contexts,
-		ClientRequestID: req.ClientRequestID,
-		PlanRequested:   req.PlanRequested,
-		FromUser:        true,
-	}
-	action := "steered"
-	apply := s.ACP.Steer
-	if req.Mode == "interrupt" {
-		apply = s.ACP.Interrupt
-		action = "interrupted"
-	}
-	if _, err := apply(r.Context(), input); err != nil {
-		writeError(w, http.StatusConflict, err)
-		return
-	}
-	writeJSON(w, http.StatusAccepted, map[string]any{"action": action, "queued": false})
-}
-
-func (s *Server) voiceAgentInput(w http.ResponseWriter, r *http.Request, session storage.Session) {
-	req, err := agentsessions.DecodeInput(w, r)
-	if err != nil {
-		writeError(w, http.StatusBadRequest, err)
-		return
-	}
-	if req.Mode == "queue" {
-		if turn, ok := voiceSubmission(w, s.Store, session, req); ok {
-			s.admitCanonicalPrompt(w, r, session, turn)
-		}
-		return
-	}
-	if s.replayLocalVoiceReceipt(w, session, req) {
-		return
-	}
-	if err := agentsessions.DispatchInput(r.Context(), s.ACP, session.ID, req); err != nil {
-		agentsessions.WriteInputError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, struct{}{})
-}
-
-func voiceSubmission(w http.ResponseWriter, store storage.Store, session storage.Session, req protocol.SteerTurn) (protocol.SubmitTurn, bool) {
-	if req.Mode == "queue" && rejectBotQueue(w, session) {
-		return protocol.SubmitTurn{}, false
-	}
-	if replayInputMessage(w, store, session.ID, req) {
-		return protocol.SubmitTurn{}, false
-	}
-	req.ClientRequestID = cmp.Or(req.ClientRequestID, storage.VoiceDelegationKey(req.Contexts))
-	return req.SubmitTurn, true
-}
-
-func replayInputMessage(w http.ResponseWriter, store storage.Store, id string, req protocol.SteerTurn) bool {
-	receipts := storage.InputMessageReceipts(req.ClientRequestID, req.Contexts)
-	found, err := storage.HasInputMessageReceipt(store, id, receipts)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, err)
-		return true
-	}
-	if found {
-		writeJSON(w, http.StatusOK, map[string]bool{"replayed": true})
-	}
-	return found
-}
-
-func (s *Server) replayLocalVoiceReceipt(w http.ResponseWriter, session storage.Session, req protocol.SteerTurn) bool {
-	voiceKey := storage.VoiceDelegationKey(req.Contexts)
-	turn := threads.Submission{Session: session}
-	if item, ok := storage.QueuedVoiceInput(session.QueuedMessages, voiceKey); ok {
-		turn.Message, turn.Replayed = item, true
-	} else if store, ok := s.Store.(storage.ThreadTurnQueue); ok {
-		prior, found, err := storage.FindTurnReceipt(store, session.ID, req.ClientRequestID, voiceKey)
-		if err != nil {
-			writeError(w, http.StatusInternalServerError, err)
-			return true
-		}
-		if found {
-			turn = turn.Replay(prior)
-		}
-	}
-	if !turn.Replayed {
-		return replayInputMessage(w, s.Store, session.ID, req)
-	}
-	response := submissionResponse(turn, turn.Waiting())
-	writeJSON(w, response.HTTPStatus(), response)
-	return true
 }

@@ -239,7 +239,7 @@ func (s *Service) target(ctx context.Context, thread string, create bool) (board
 	}
 	if session.Runtime != storage.RuntimeACP || session.RuntimeRef == nil || session.Archived ||
 		storage.NormalizeWorkspaceID(session.WorkspaceID) != storage.LocalWorkspaceID ||
-		session.SourceType == storage.SourceCloudLocalExec || session.SourceType == storage.SourceSwarmWorker {
+		session.SourceType == storage.SourceSwarmWorker {
 		return boardTarget{}, errors.New("swarm requires a local agent thread")
 	}
 	if !session.Turn.CanStartSwarm() {

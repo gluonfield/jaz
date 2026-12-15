@@ -227,6 +227,10 @@ func (f *fakeACPManager) Steer(ctx context.Context, req acp.SteerRequest) (acp.J
 	if !f.steerSupported {
 		return f.job, acp.ErrSteeringUnsupported
 	}
+	if f.steerErr == nil && req.Receipt != nil {
+		req.Receipt.Steered = true
+		req.Receipt.TurnID = req.ExpectedTurnID
+	}
 	f.steered = req
 	f.steerCtxErr = ctx.Err()
 	return f.job, f.steerErr
