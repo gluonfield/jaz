@@ -77,8 +77,8 @@ func TestCanonicalSendSteersAheadOfExplicitQueue(t *testing.T) {
 		t.Fatalf("saved user messages = %q", keys)
 	}
 	events := request("GET", path+"/events?format=session&once=1", "", http.StatusOK)
-	if updates := strings.Count(string(events), "event: queue_updated"); updates != 1 {
-		t.Fatalf("expected one event for explicit Queue only, got %d", updates)
+	if updates := strings.Count(string(events), "event: queue_updated"); updates != 3 {
+		t.Fatalf("expected two enqueues and one deletion, got %d queue events", updates)
 	}
 }
 

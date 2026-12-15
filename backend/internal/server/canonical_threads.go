@@ -1,10 +1,9 @@
 package server
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
-	"io"
+	"errors"
 	"net/http"
 
 	"github.com/gluonfield/jaz/backend/internal/cloudsync"
@@ -22,6 +21,7 @@ const (
 	threadTurnRoute   = "POST /v1/threads/{id}/turns"
 	threadSteerRoute  = "POST /v1/threads/{id}/steer"
 	threadInputRoute  = "POST /v1/threads/{id}/agent/input"
+	threadCancelRoute = "POST /v1/threads/{id}/cancel"
 )
 
 func (s *Server) mountCanonicalThreads(mux workspaceMux) {
@@ -51,7 +51,7 @@ func (s *Server) mountCanonicalThreads(mux workspaceMux) {
 	mux.handleAdapter(readOutboxRoute, outbox)
 	mux.handleAdapter(changeOutboxRoute, outbox)
 	mux.handleAdapter(threadTurnRoute, s.canonicalThread(s.submitCanonicalTurn))
-	mux.handleAdapter("POST /v1/threads/{id}/cancel", s.handleCancelCanonicalThread)
+	mux.handleAdapter(threadCancelRoute, s.canonicalThread(s.cancelCanonicalThread))
 	mux.HandleFunc("GET /v1/threads/{id}/repo", s.canonicalThread(s.handleSessionRepo))
 	mux.HandleFunc("GET /v1/threads/{id}/repo/changes", s.canonicalThread(s.handleSessionRepoChanges))
 	mux.HandleFunc("GET /v1/threads/{id}/repo/diff", s.canonicalThread(s.handleSessionRepoDiff))
@@ -84,27 +84,16 @@ func (s *Server) canonicalThread(handle func(http.ResponseWriter, *http.Request,
 	}
 }
 
-func (s *Server) handleCancelCanonicalThread(w http.ResponseWriter, r *http.Request) {
-	workspaceID := s.activeWorkspaceID()
-	if expected := r.Header.Get(cloud.WorkspaceHeader); expected != "" && expected != workspaceID {
-		cloud.WriteError(w, cloudsync.ErrWorkspaceChanged)
-		return
-	}
-	id := r.PathValue("id")
-	if workspaceID != storage.LocalWorkspaceID {
-		s.cancelCloudThread(w, r, workspaceID, id)
-		return
-	}
-	session, err := s.loadLocalSession(id)
-	if err != nil {
-		writeError(w, http.StatusNotFound, storage.ErrSessionNotFound)
-		return
-	}
+func (s *Server) cancelCanonicalThread(w http.ResponseWriter, _ *http.Request, session storage.Session) {
 	defer s.lockPromptAdmission(session.ID)()
-	cmd := turnengine.Command{Mode: turnengine.CancelMode, ExpectedID: activeTurnID(session)}
+	cmd := turnengine.Command{Mode: turnengine.CancelMode, ExpectedID: session.ActiveTurnID()}
 	decision, err := s.Store.DecideTurn(session.ID, storage.TurnInput{Command: cmd})
 	if err != nil {
 		writeSubmissionError(w, err)
+		return
+	}
+	if decision.Action == turnengine.Conflict {
+		writeError(w, http.StatusConflict, errors.New("active turn changed while canceling"))
 		return
 	}
 	canceled := false
@@ -133,24 +122,29 @@ func (s *Server) handleCancelCanonicalThread(w http.ResponseWriter, r *http.Requ
 	writeJSON(w, http.StatusOK, result)
 }
 
-func (s *Server) cancelCloudThread(w http.ResponseWriter, r *http.Request, workspace, id string) {
-	raw, status, err := s.Cloud.CancelThread(r.Context(), workspace, id)
-	if err != nil {
-		cloud.WriteError(w, err)
-		return
-	}
-	cloud.WriteRawJSON(w, status, raw)
+var cloudThreadInputs = map[string]struct {
+	action cloudsync.ThreadInput
+	limit  int64
+}{
+	threadTurnRoute:   {cloudsync.SubmitTurn, 12 << 20},
+	threadSteerRoute:  {cloudsync.SteerTurn, 1 << 20},
+	threadInputRoute:  {cloudsync.AgentInput, 256 << 10},
+	threadCancelRoute: {cloudsync.CancelTurn, 256 << 10},
 }
 
 func (s *Server) forwardCanonicalThread(w http.ResponseWriter, r *http.Request, workspace string) bool {
+	if input, ok := cloudThreadInputs[r.Pattern]; ok {
+		cloud.Forward(w, r, input.limit, func(ctx context.Context, id string, body json.RawMessage) (json.RawMessage, int, error) {
+			return s.Cloud.SendThreadInput(ctx, workspace, id, input.action, body)
+		})
+		return true
+	}
 	switch r.Pattern {
-	case threadTurnRoute, threadSteerRoute, threadInputRoute:
-		return s.forwardThreadInput(w, r, workspace)
 	case "PATCH /v1/threads/{id}":
 		if bridge, ok := s.Cloud.(interface {
 			UpdateThread(context.Context, string, string, json.RawMessage) (json.RawMessage, int, error)
 		}); ok {
-			cloud.Forward(w, r, func(ctx context.Context, id string, body json.RawMessage) (json.RawMessage, int, error) {
+			cloud.Forward(w, r, 12<<20, func(ctx context.Context, id string, body json.RawMessage) (json.RawMessage, int, error) {
 				return bridge.UpdateThread(ctx, workspace, id, body)
 			})
 			return true
@@ -172,36 +166,4 @@ func (s *Server) forwardCanonicalThread(w http.ResponseWriter, r *http.Request, 
 		return true
 	}
 	return s.proxyCloud(w, r)
-}
-
-func (s *Server) forwardThreadInput(w http.ResponseWriter, r *http.Request, workspace string) bool {
-	var limit int64 = 256 << 10
-	var action cloudsync.ThreadInput
-	switch r.Pattern {
-	case threadTurnRoute:
-		limit, action = 12<<20, cloudsync.SubmitTurn
-	case threadSteerRoute:
-		limit, action = 1<<20, cloudsync.SteerTurn
-	}
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
-	if err != nil {
-		writeError(w, http.StatusBadRequest, err)
-		return true
-	}
-	id := r.PathValue("id")
-	bridge, ok := s.Cloud.(interface {
-		SendThreadInput(context.Context, string, string, cloudsync.ThreadInput, json.RawMessage) (json.RawMessage, int, error)
-	})
-	if !ok || r.Pattern == threadInputRoute {
-		r.Body = io.NopCloser(bytes.NewReader(body))
-		r.ContentLength = int64(len(body))
-		return s.proxyCloud(w, r)
-	}
-	raw, status, err := bridge.SendThreadInput(r.Context(), workspace, id, action, body)
-	if err != nil {
-		cloud.WriteError(w, err)
-	} else {
-		cloud.WriteRawJSON(w, status, raw)
-	}
-	return true
 }

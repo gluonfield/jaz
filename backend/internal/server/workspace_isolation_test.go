@@ -50,7 +50,7 @@ func (c *switchableCloudBridge) UpdateUserState(context.Context, string, string,
 	return storage.Session{}, nil, nil
 }
 
-func (c *switchableCloudBridge) CancelThread(context.Context, string, string) (json.RawMessage, int, error) {
+func (c *switchableCloudBridge) SendThreadInput(context.Context, string, string, cloudsync.ThreadInput, json.RawMessage) (json.RawMessage, int, error) {
 	return json.RawMessage(`{"canceled":true}`), 200, nil
 }
 

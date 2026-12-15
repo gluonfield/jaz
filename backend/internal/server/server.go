@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/gluonfield/jaz/backend/internal/turnrunner"
 	"net/http"
 	"os"
 	"strings"
@@ -16,6 +15,7 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/acp"
 	"github.com/gluonfield/jaz/backend/internal/acpadapter"
 	"github.com/gluonfield/jaz/backend/internal/boards"
+	"github.com/gluonfield/jaz/backend/internal/cloudsync"
 	"github.com/gluonfield/jaz/backend/internal/coordinator"
 	"github.com/gluonfield/jaz/backend/internal/gitinfo"
 	repoapi "github.com/gluonfield/jaz/backend/internal/httpapi/repo"
@@ -40,6 +40,7 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	"github.com/gluonfield/jaz/backend/internal/terminal"
 	"github.com/gluonfield/jaz/backend/internal/threads"
+	"github.com/gluonfield/jaz/backend/internal/turnrunner"
 	"github.com/gluonfield/jaz/backend/internal/voice"
 )
 
@@ -96,7 +97,7 @@ type CloudBridge interface {
 	ActiveWorkspaceID() string
 
 	UpdateUserState(context.Context, string, string, storage.CloudThreadUserStatePatch) (storage.Session, json.RawMessage, error)
-	CancelThread(context.Context, string, string) (json.RawMessage, int, error)
+	SendThreadInput(context.Context, string, string, cloudsync.ThreadInput, json.RawMessage) (json.RawMessage, int, error)
 }
 
 type Server struct {

@@ -340,10 +340,7 @@ func TestCanonicalQueueMutatesPersistedWaitingTurns(t *testing.T) {
 	}
 	post("/queue", fmt.Sprintf(`{"op":"delete","id":%q}`, one), 200)
 	post("/queue", fmt.Sprintf(`{"op":"delete","id":%q}`, one), 404)
-	replayed = post("/turns", firstTurn, 200)
-	if !strings.Contains(replayed.Body.String(), submitted.Turn.ID) || !strings.Contains(replayed.Body.String(), `"queued":false`) {
-		t.Fatalf("replay after removal = %s", replayed.Body)
-	}
+	post("/turns", firstTurn, 409)
 	q = read(canonicalRequest(handler, "GET", path+"/queue", ""))
 	if len(q.Queue) != 1 || q.Queue[0].ID != two || q.Queue[0].Message.Text != "edited" {
 		t.Fatalf("persisted queue = %+v", q)
@@ -819,6 +816,11 @@ func TestCanonicalTurnUsesLockedSession(t *testing.T) {
 	if err := store.StartSessionTurn(thread.ID, storage.Turn{ID: "won-admission"}); err != nil {
 		t.Fatal(err)
 	}
+	lateCancel := httptest.NewRecorder()
+	srv.cancelCanonicalThread(lateCancel, httptest.NewRequest("POST", "/v1/threads/"+thread.ID+"/cancel", nil), thread)
+	if lateCancel.Code != http.StatusConflict || agent.cancelled {
+		t.Fatalf("stale cancellation accepted: %d %s", lateCancel.Code, lateCancel.Body)
+	}
 	req := httptest.NewRequest("POST", "/v1/threads/"+thread.ID+"/turns", strings.NewReader(`{"text":"follow up","client_request_id":"unique"}`))
 	req.Pattern = threadTurnRoute
 	response := httptest.NewRecorder()
@@ -826,5 +828,34 @@ func TestCanonicalTurnUsesLockedSession(t *testing.T) {
 	var receipt protocol.TurnSubmission
 	if err := json.Unmarshal(response.Body.Bytes(), &receipt); err != nil || response.Code != 200 || receipt.Turn.Status != "steered" || receipt.Turn.ID != "won-admission" || agent.steered.ExpectedTurnID != "won-admission" {
 		t.Fatalf("admitted against stale session: %d %s (%v)", response.Code, response.Body, err)
+	}
+}
+
+func TestCanonicalInputResumesInterruptedThread(t *testing.T) {
+	store, err := sqlitestore.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	session, err := store.CreateSession(storage.CreateSession{Runtime: storage.RuntimeACP, Title: "Interrupted"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.StartSessionTurn(session.ID, storage.Turn{ID: "interrupted"}); err != nil {
+		t.Fatal(err)
+	}
+	session, err = store.LoadSession(session.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	session.Status = storage.StatusInterrupted
+	if err := store.SaveSession(session); err != nil {
+		t.Fatal(err)
+	}
+	agent := &fakeACPManager{job: acp.Job{ID: session.ID, State: acp.StateIdle}}
+	srv := &Server{Store: store, ACP: agent, Locks: sessionlock.New()}
+	response := canonicalRequest(srv.Handler(), http.MethodPost, "/v1/threads/"+session.ID+"/agent/input", `{"message":"resume"}`)
+	if response.Code != http.StatusCreated || agent.sent.ExpectedTurnID != "" || agent.sent.Message != "resume" {
+		t.Fatalf("interrupted turn treated as active: %d %s, expected ID %q", response.Code, response.Body, agent.sent.ExpectedTurnID)
 	}
 }

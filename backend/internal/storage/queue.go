@@ -374,33 +374,30 @@ func queueIDs(items []QueuedMessage) []string {
 	return ids
 }
 
-func (update QueueUpdate) Apply(session Session) ([]QueuedMessage, error) {
+func (update *QueueUpdate) Prepare(session Session) error {
 	before, err := MarshalQueuedMessages(update.Before)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	actual, err := MarshalQueuedMessages(session.QueuedMessages)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if actual != before {
-		return nil, ErrQueueChanged
-	}
-	if update.Mutation != nil {
-		return mutateQueue(session.QueuedMessages, *update.Mutation)
+		return ErrQueueChanged
 	}
 	if update.Input != nil {
 		switch session.DecideTurn(*update.Input) {
 		case turnengine.Start, turnengine.Submit, turnengine.Enqueue:
 		default:
-			return nil, ErrQueueChanged
+			return ErrQueueChanged
 		}
 	}
-	return update.After, nil
-}
-
-func mutateQueue(current []QueuedMessage, req protocol.QueueMutation) ([]QueuedMessage, error) {
-	hidden, items := SplitQueuedMessages(current)
+	req := update.Mutation
+	if req == nil {
+		return nil
+	}
+	hidden, items := SplitQueuedMessages(session.QueuedMessages)
 	state := turnengine.State{Queue: queueIDs(items)}
 	cmd := turnengine.Command{Mode: turnengine.QueueModeFor(req.Op), ID: req.ID, IDs: req.IDs}
 	switch state.Decide(cmd) {
@@ -408,14 +405,16 @@ func mutateQueue(current []QueuedMessage, req protocol.QueueMutation) ([]QueuedM
 		i := slices.Index(state.Queue, cmd.ID)
 		items[i].Text = req.Message.Text
 	case turnengine.Delete:
+		update.DiscardID = cmd.ID
 		i := slices.Index(state.Queue, cmd.ID)
 		items = slices.Delete(items, i, i+1)
 	case turnengine.ReorderQueue:
 		items, _ = turnengine.Reorder(items, cmd.IDs, func(m QueuedMessage) string { return m.ID })
 	case turnengine.Missing:
-		return nil, ErrQueueItemMissing
+		return ErrQueueItemMissing
 	default:
-		return nil, ErrQueueChanged
+		return ErrQueueChanged
 	}
-	return append(hidden, items...), nil
+	update.After = append(hidden, items...)
+	return nil
 }

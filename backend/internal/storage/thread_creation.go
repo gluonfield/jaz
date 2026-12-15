@@ -75,12 +75,18 @@ type TurnDecision struct {
 	Prior   *TurnReceipt
 }
 
+func (session Session) ActiveTurnID() string {
+	if session.Status != StatusRunning || session.Turn == nil {
+		return ""
+	}
+	return session.Turn.ID
+}
+
 func (session Session) DecideTurn(input TurnInput) turnengine.Action {
 	cmd := input.Command
 	_, waiting := NextQueuedPrompt(session.QueuedMessages)
-	state := turnengine.State{Waiting: waiting || session.Status == StatusRunning}
-	if session.Turn != nil && session.Status == StatusRunning {
-		state.ActiveID = session.Turn.ID
+	state := turnengine.State{ActiveID: session.ActiveTurnID(), Waiting: waiting || session.Status == StatusRunning}
+	if state.ActiveID != "" {
 		state.CanSteer = input.CanSteer && (!input.PlanRequested || session.Turn.PlanRequested)
 	}
 	if cmd.Mode == turnengine.PromoteMode {

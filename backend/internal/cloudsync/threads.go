@@ -92,10 +92,14 @@ type ThreadInput string
 const (
 	SubmitTurn ThreadInput = "turns"
 	SteerTurn  ThreadInput = "steer"
+	AgentInput ThreadInput = "agent/input"
+	CancelTurn ThreadInput = "cancel"
 )
 
 func (s *Service) SendThreadInput(ctx context.Context, workspace, threadID string, action ThreadInput, body json.RawMessage) (json.RawMessage, int, error) {
-	if action != SubmitTurn && action != SteerTurn {
+	switch action {
+	case SubmitTurn, SteerTurn, AgentInput, CancelTurn:
+	default:
 		return nil, 0, ErrInvalidPath
 	}
 	if err := validatePathSegment(threadID); err != nil {
@@ -113,29 +117,11 @@ func (s *Service) SendThreadInput(ctx context.Context, workspace, threadID strin
 		return nil, code, err
 	}
 	if s.isGeneration(gen) {
-		_ = s.store.UpdateCloudThreadStatus(ctx, acc.ID, threadID, storage.StatusRunning, time.Now().UTC())
-	}
-	return raw, code, nil
-}
-
-func (s *Service) CancelThread(ctx context.Context, workspace, threadID string) (json.RawMessage, int, error) {
-	if err := validatePathSegment(threadID); err != nil {
-		return nil, 0, err
-	}
-	acc, gen, ok := s.activeAccountWithGen()
-	if !ok || acc.Token == "" {
-		return nil, 0, ErrNotConnected
-	}
-	if acc.ID != workspace {
-		return nil, 0, ErrWorkspaceChanged
-	}
-	raw, code, err := s.clientFor(acc.ID).doJSON(ctx, http.MethodPost, acc.BaseURL, "/v1/threads/"+url.PathEscape(threadID)+"/cancel", acc.Token, nil)
-	if err != nil {
-		return nil, code, err
-	}
-	if s.isGeneration(gen) {
-		_ = s.store.UpdateCloudThreadStatus(ctx, acc.ID, threadID, storage.StatusIdle, time.Now().UTC())
-		s.TriggerSync()
+		if code == http.StatusCreated {
+			_ = s.store.UpdateCloudThreadStatus(ctx, acc.ID, threadID, storage.StatusRunning, time.Now().UTC())
+		} else {
+			s.TriggerSync()
+		}
 	}
 	return raw, code, nil
 }

@@ -113,10 +113,10 @@ func (s *Store) SaveSessionQueue(id string, update storage.QueueUpdate) error {
 	if err != nil {
 		return err
 	}
-	session.QueuedMessages, err = update.Apply(session)
-	if err != nil {
+	if err := update.Prepare(session); err != nil {
 		return err
 	}
+	session.QueuedMessages = update.After
 	if !update.Attention.IsZero() {
 		storage.MarkSessionAttention(&session, update.Attention)
 	}

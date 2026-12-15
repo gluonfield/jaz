@@ -96,7 +96,7 @@ func (s *Server) mutateCanonicalQueue(w http.ResponseWriter, r *http.Request, se
 
 func (s *Server) steerCanonicalQueue(w http.ResponseWriter, r *http.Request, session storage.Session, id string) {
 	defer s.lockPromptAdmission(session.ID)()
-	cmd := turnengine.Command{Mode: turnengine.PromoteMode, ID: id, ExpectedID: activeTurnID(session)}
+	cmd := turnengine.Command{Mode: turnengine.PromoteMode, ID: id, ExpectedID: session.ActiveTurnID()}
 	decision, err := s.Store.DecideTurn(session.ID, storage.TurnInput{Command: cmd, CanSteer: s.ACP != nil && s.ACP.CanSteer(session.ID)})
 	if err != nil {
 		writeSubmissionError(w, err)
@@ -125,7 +125,7 @@ func (s *Server) steerCanonicalQueue(w http.ResponseWriter, r *http.Request, ses
 		return
 	}
 	input := acp.SteerRequest{
-		ExpectedTurnID: activeTurnID(current), Session: current.ID, Message: prompt.Text, Contexts: prompt.Contexts, Attachments: attachments, FromUser: true, QueuedSteer: &prompt,
+		ExpectedTurnID: current.ActiveTurnID(), Session: current.ID, Message: prompt.Text, Contexts: prompt.Contexts, Attachments: attachments, FromUser: true, QueuedSteer: &prompt,
 		ClientRequestID: prompt.ClientRequestID,
 	}
 	_, err = s.ACP.Steer(r.Context(), input)
@@ -152,17 +152,17 @@ func (s *Server) submitCanonicalTurn(w http.ResponseWriter, r *http.Request, ses
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	s.admitCanonicalPrompt(w, r, session, localPrompt{SubmitTurn: req, mode: turnengine.InputMode(req.Mode, false)})
+	s.admitCanonicalPrompt(w, r, session, localPrompt{SubmitTurn: req, command: turnengine.InputMode(req.Mode, false)})
 }
 
 type localPrompt struct {
 	protocol.SubmitTurn
-	mode          turnengine.Mode
+	command       turnengine.Mode
 	parentVisible bool
 }
 
 func (s *Server) admitCanonicalPrompt(w http.ResponseWriter, r *http.Request, session storage.Session, req localPrompt) {
-	if req.Mode == "queue" && rejectBotQueue(w, session) {
+	if req.command == turnengine.QueueMode && rejectBotQueue(w, session) {
 		return
 	}
 	if req.ExecutorTarget != "" || req.MachineID != "" || req.ModelProfileID != "" || req.DeviceCwd != "" || req.DeviceGrantID != "" || req.ExecutionMode != "" {
@@ -183,7 +183,7 @@ func (s *Server) admitCanonicalPrompt(w http.ResponseWriter, r *http.Request, se
 		return
 	}
 
-	if req.mode == turnengine.ImmediateMode {
+	if req.command == turnengine.ImmediateMode {
 		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 		return
 	}
@@ -233,14 +233,7 @@ func (s *Server) steerCanonicalThread(w http.ResponseWriter, r *http.Request, se
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	s.admitCanonicalPrompt(w, r, session, localPrompt{SubmitTurn: input.SubmitTurn, mode: turnengine.InputMode(input.Mode, true)})
-}
-
-func activeTurnID(session storage.Session) string {
-	if session.Turn == nil {
-		return ""
-	}
-	return session.Turn.ID
+	s.admitCanonicalPrompt(w, r, session, localPrompt{SubmitTurn: input.SubmitTurn, command: turnengine.InputMode(input.Mode, true)})
 }
 
 func (s *Server) admitCanonicalTurn(w http.ResponseWriter, r *http.Request, session storage.Session, message storage.QueuedMessage, req localPrompt) (turn threads.Submission, admitted bool) {
@@ -264,7 +257,7 @@ func (s *Server) admitCanonicalTurn(w http.ResponseWriter, r *http.Request, sess
 		}
 	}()
 	input := storage.TurnInput{
-		Command: turnengine.Command{Mode: req.mode, ExpectedID: activeTurnID(session)},
+		Command: turnengine.Command{Mode: req.command, ExpectedID: session.ActiveTurnID()},
 		Receipt: candidate.Receipt, PlanRequested: req.PlanRequested,
 		CanSteer: s.ACP != nil && !req.GoalRequested && len(req.Images) == 0 && len(req.AttachmentIDs) == 0 && s.ACP.CanSteer(id),
 	}
@@ -364,7 +357,7 @@ func (s *Server) sendCanonicalInput(r *http.Request, turn threads.Submission, pa
 		}
 	}
 	_, err = send(ctx, acp.SendRequest{
-		Completion: acp.CompletionAsync, Session: session.ID, ExpectedTurnID: activeTurnID(session), Message: message.Text, Contexts: message.Contexts, Attachments: attachments,
+		Completion: acp.CompletionAsync, Session: session.ID, ExpectedTurnID: session.ActiveTurnID(), Message: message.Text, Contexts: message.Contexts, Attachments: attachments,
 		PlanRequested: message.PlanRequested, GoalRequested: message.GoalRequested, FromUser: true, ParentVisible: parentVisible,
 		ClientRequestID: message.ClientRequestID, Receipt: turn.Receipt,
 	})

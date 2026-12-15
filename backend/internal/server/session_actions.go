@@ -48,7 +48,7 @@ func (s *Server) answerSessionInteractive(w http.ResponseWriter, r *http.Request
 		}
 		s.admitCanonicalPrompt(w, r, session, localPrompt{
 			SubmitTurn: protocol.SubmitTurn{ThreadPrompt: protocol.ThreadPrompt{Text: req.Text, PlanRequested: req.PlanRequested}},
-			mode:       turnengine.ImmediateMode, parentVisible: req.ParentVisible,
+			command:    turnengine.ImmediateMode, parentVisible: req.ParentVisible,
 		})
 		return
 	}

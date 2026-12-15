@@ -27,11 +27,10 @@ func (s *Store) SaveSessionQueue(id string, update storage.QueueUpdate) error {
 		if err != nil {
 			return err
 		}
-		queue, err := update.Apply(session)
-		if err != nil {
+		if err := update.Prepare(session); err != nil {
 			return err
 		}
-		next, err := storage.MarshalQueuedMessages(queue)
+		next, err := storage.MarshalQueuedMessages(update.After)
 		if err != nil {
 			return err
 		}
@@ -60,7 +59,7 @@ func (s *Store) SaveSessionQueue(id string, update storage.QueueUpdate) error {
 				return err
 			}
 		}
-		if err := recordPendingSends(ctx, tx, id, queue); err != nil {
+		if err := recordPendingSends(ctx, tx, id, update.After); err != nil {
 			return err
 		}
 		return tx.Commit()

@@ -232,8 +232,8 @@ func (h *Handler) UsageSummary(w http.ResponseWriter, r *http.Request) {
 	WriteRawJSON(w, http.StatusOK, raw)
 }
 
-func Forward(w http.ResponseWriter, r *http.Request, fn func(context.Context, string, json.RawMessage) (json.RawMessage, int, error)) {
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 12<<20))
+func Forward(w http.ResponseWriter, r *http.Request, limit int64, fn func(context.Context, string, json.RawMessage) (json.RawMessage, int, error)) {
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
 	if err != nil {
 		httpapi.WriteError(w, http.StatusBadRequest, err)
 		return

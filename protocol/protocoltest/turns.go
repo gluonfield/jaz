@@ -2,6 +2,7 @@ package protocoltest
 
 import (
 	"encoding/json"
+	"fmt"
 	"testing"
 
 	"github.com/gluonfield/jaz/protocol"
@@ -20,6 +21,10 @@ func BusyTurn(t testing.TB, activeID string, submit Submit, input func(route, bo
 	if !queued.Replayed || !queued.Queued || queued.Turn.ID != waiting.Turn.ID {
 		t.Fatalf("queue retry = %+v", queued)
 	}
+	const drop = `{"mode":"queue","text":"discard me","client_request_id":"discard"}`
+	discarded := submit(drop, 202)
+	input("/queue", fmt.Sprintf(`{"op":"delete","id":%q}`, discarded.Turn.ID), 200)
+	submit(drop, 409)
 	sent := submit(Steer, 200)
 	if sent.Queued || sent.Replayed || sent.Turn.ID != activeID || sent.Turn.ClientRequestID != "change" || sent.Turn.Status != "steered" {
 		t.Fatalf("steer receipt = %+v, active turn = %s", sent, activeID)

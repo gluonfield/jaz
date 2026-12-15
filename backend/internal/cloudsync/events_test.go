@@ -31,11 +31,17 @@ func TestCancelAndSteerThreadRequests(t *testing.T) {
 		case r.URL.Path == "/v1/spaces":
 			_ = json.NewEncoder(w).Encode(map[string]any{"spaces": []any{}})
 		case r.URL.Path == "/v1/threads":
+			mu.Lock()
+			status := "running"
+			if cancelCalls != 0 {
+				status = "idle"
+			}
+			mu.Unlock()
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"threads": []map[string]any{
 					{
 						"id": "th_1", "org_id": "org1", "owner_user_id": "u1", "run_id": "th_1",
-						"title": "Active", "status": "running",
+						"title": "Active", "status": status,
 						"updated_at": time.Now().UTC().Format(time.RFC3339),
 					},
 				},
@@ -47,6 +53,8 @@ func TestCancelAndSteerThreadRequests(t *testing.T) {
 			cancelCalls++
 			mu.Unlock()
 			_ = json.NewEncoder(w).Encode(map[string]any{"canceled": true, "thread_id": "th_1"})
+		case r.URL.Path == "/v1/threads/th_1/turns" && r.Method == http.MethodPost:
+			_, _ = w.Write([]byte(`{"replayed":true,"turn":{"id":"old","status":"interrupted"}}`))
 		case r.URL.Path == "/v1/threads/th_1/steer" && r.Method == http.MethodPost:
 			var body map[string]any
 			_ = json.NewDecoder(r.Body).Decode(&body)
@@ -72,7 +80,7 @@ func TestCancelAndSteerThreadRequests(t *testing.T) {
 		t.Fatalf("Connect: %v", err)
 	}
 
-	if _, _, err := svc.CancelThread(ctx, svc.ActiveWorkspaceID(), "../evil"); !errors.Is(err, cloudsync.ErrInvalidPath) {
+	if _, _, err := svc.SendThreadInput(ctx, svc.ActiveWorkspaceID(), "../evil", cloudsync.CancelTurn, nil); !errors.Is(err, cloudsync.ErrInvalidPath) {
 		t.Fatalf("CancelThread invalid path err = %v, want ErrInvalidPath", err)
 	}
 	if _, _, err := svc.SendThreadInput(ctx, svc.ActiveWorkspaceID(), "../evil", cloudsync.SteerTurn, json.RawMessage(`{"text":"hi","mode":"steer"}`)); !errors.Is(err, cloudsync.ErrInvalidPath) {
@@ -82,22 +90,31 @@ func TestCancelAndSteerThreadRequests(t *testing.T) {
 		t.Fatalf("SendThreadInput after workspace switch err = %v, want ErrWorkspaceChanged", err)
 	}
 
-	raw, code, err := svc.CancelThread(ctx, svc.ActiveWorkspaceID(), "th_1")
+	raw, code, err := svc.SendThreadInput(ctx, svc.ActiveWorkspaceID(), "th_1", cloudsync.CancelTurn, nil)
 	if err != nil || code != http.StatusOK || len(raw) == 0 {
 		t.Fatalf("CancelThread failed: code=%d raw=%s err=%v", code, string(raw), err)
+	}
+	if _, err := svc.SyncNow(ctx); err != nil {
+		t.Fatal(err)
 	}
 	sess, found, err := svc.GetSession(ctx, "th_1")
 	if err != nil || !found || sess.Status != storage.StatusIdle {
 		t.Fatalf("expected mirrored thread status idle after cancel, got found=%v status=%q err=%v", found, sess.Status, err)
 	}
 
+	if _, _, err := svc.SendThreadInput(ctx, svc.ActiveWorkspaceID(), "th_1", cloudsync.SubmitTurn, json.RawMessage(`{"client_request_id":"old","text":"previous input"}`)); err != nil {
+		t.Fatal(err)
+	}
+	if reply, ok, err := svc.GetSession(ctx, "th_1"); err != nil || !ok || reply.Status != storage.StatusIdle {
+		t.Fatalf("interrupted replay changed the current thread: status %q, err %v", reply.Status, err)
+	}
 	rawSteer, codeSteer, err := svc.SendThreadInput(ctx, svc.ActiveWorkspaceID(), "th_1", cloudsync.SteerTurn, json.RawMessage(`{"text":"switch to plan B","mode":"queue"}`))
 	if err != nil || codeSteer != http.StatusAccepted || len(rawSteer) == 0 {
 		t.Fatalf("SendThreadInput failed: code=%d raw=%s err=%v", codeSteer, string(rawSteer), err)
 	}
 	sess, found, err = svc.GetSession(ctx, "th_1")
-	if err != nil || !found || sess.Status != storage.StatusRunning {
-		t.Fatalf("expected mirrored thread status running after steer, got found=%v status=%q err=%v", found, sess.Status, err)
+	if err != nil || !found || sess.Status != storage.StatusIdle {
+		t.Fatalf("queued steer overwrote synchronized status, got found=%v status=%q err=%v", found, sess.Status, err)
 	}
 
 	mu.Lock()
