@@ -3,7 +3,7 @@ import { useToast } from '@/components/ui/toast'
 import { threadCapabilities } from '@/lib/api/canonicalThreads'
 import { mutateSessionQueue, sessionQueueQuery, type QueueMutation } from '@/lib/api/sessions'
 import type { ChatMessage, QueuedAction, Session, SessionMessages } from '@/lib/api/types'
-import { invalidateSessionLists } from '@/lib/query/invalidate'
+import { invalidateSessionLists, invalidateSessionQueue } from '@/lib/query/invalidate'
 import { keys } from '@/lib/query/keys'
 import { queuedActionMessage, visibleSessionQueue } from '@/lib/sessionQueue'
 import { appendSessionPrompt } from '@/lib/sessionPrompt'
@@ -36,7 +36,7 @@ export function useQueueMutations(session?: Session) {
     onSettled(updated, error) {
       if (!session) return
       if (updated) queryClient.setQueryData(keys.sessionQueue(session.id), updated)
-      else void queryClient.invalidateQueries({ queryKey: keys.sessionQueue(session.id) })
+      else invalidateSessionQueue(queryClient, session.id)
       if (!error) invalidateSessionLists(queryClient, { session: session.id })
       void queryClient.invalidateQueries({ queryKey: keys.sessionMessages(session.id) })
     },

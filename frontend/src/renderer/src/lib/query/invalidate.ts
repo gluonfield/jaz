@@ -16,6 +16,15 @@ export function invalidateSessionLists(
   }
 }
 
+export function invalidateSessionQueue(client: QueryClient, sessionId: string) {
+  const queryKey = keys.sessionQueue(sessionId)
+  // React Query otherwise reuses the first pending read, even across a turn change.
+  if (client.getQueryState(queryKey)?.status === 'pending') {
+    void client.cancelQueries({ queryKey, exact: true })
+  }
+  void client.invalidateQueries({ queryKey })
+}
+
 export function invalidateSessionTurnQueries(
   queryClient: QueryClient,
   sessionId: string,
