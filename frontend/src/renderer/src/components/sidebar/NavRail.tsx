@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link, linkOptions, useRouterState } from '@tanstack/react-router'
-import { AppWindow, MessageSquare, PanelsTopLeft, Settings } from 'lucide-react'
+import { LayoutGrid, MessageSquare, PanelsTopLeft, Settings } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { AppIcon } from '@/components/apps/AppIcon'
 import { tabClass, tabTip } from '@/components/sidebar/tabStyle'
@@ -19,8 +19,13 @@ import { useWindowEvent } from '@/lib/hooks/useWindowEvent'
 // the rest take the whole content card.
 export const SECTIONS = [
   { to: '/bots', label: 'Bots', Icon: BotsGlyph },
-  { to: '/apps', label: 'Apps', Icon: AppWindow },
+  { to: '/apps', label: 'Apps', Icon: LayoutGrid },
 ] as const
+
+// The rail holds two groups on the same ground: Chats with Bots, then Apps
+// leading the apps that connected servers and plugins add.
+const GROUP_CLASS = 'flex flex-col gap-[5px] rounded-[13px] bg-bg/50 p-1 dark:bg-bg/30'
+const APPS_AT = SECTIONS.findIndex(({ to }) => to === '/apps')
 
 export type RailTab = 'chat' | 'settings' | (typeof SECTIONS)[number]['to'] | `/apps/${string}/${string}` | `/plugins/${string}`
 
@@ -99,7 +104,7 @@ export function NavRail({
     target.click()
   }, tab !== 'chat')
 
-  const sectionTab = (section: (typeof sections)[number], index: number) => (
+  const tabs = sections.map((section, index) => (
     <Link
       key={section.path}
       {...section.link}
@@ -114,11 +119,11 @@ export function NavRail({
         <span aria-hidden className="absolute right-1 top-1 size-1.5 rounded-full bg-primary" />
       )}
     </Link>
-  )
+  ))
 
   return (
     <nav ref={rail} aria-label="Sections" className="scrollbar-quiet flex w-[60px] shrink-0 flex-col items-center gap-2 overflow-y-auto pb-2 max-sm:hidden">
-      <div className="flex flex-col gap-[5px] rounded-[13px] bg-bg/50 p-1 dark:bg-bg/30">
+      <div className={GROUP_CLASS}>
         <Link
           to={current ? '/sessions/$sessionId' : '/new'}
           params={current ? { sessionId: current } : {}}
@@ -130,9 +135,9 @@ export function NavRail({
         >
           <MessageSquare aria-hidden />
         </Link>
-        {sections.slice(0, SECTIONS.length).map(sectionTab)}
+        {tabs.slice(0, APPS_AT)}
       </div>
-      {sections.slice(SECTIONS.length).map((section, index) => sectionTab(section, SECTIONS.length + index))}
+      <div className={GROUP_CLASS}>{tabs.slice(APPS_AT)}</div>
       <div className="mt-auto flex flex-col gap-2">
         <WhatsNew onOpenSettings={onOpenSettings} />
         <button
