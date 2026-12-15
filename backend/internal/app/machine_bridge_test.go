@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -53,6 +54,10 @@ func TestMachineBridgeCallsOnlySharedLocalMCPServers(t *testing.T) {
 	upgrader := websocket.Upgrader{}
 	replies := make(chan machinebridge.Frame, 2)
 	hub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/auth/me" {
+			_, _ = w.Write([]byte(`{"user_id":"user","org_id":"org"}`))
+			return
+		}
 		conn, err := upgrader.Upgrade(w, r, nil)
 		if err != nil {
 			return
@@ -442,6 +447,10 @@ func testMachineSocket(t *testing.T, token string, connected chan<- machinebridg
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
+		if r.URL.Path == "/v1/auth/me" {
+			_, _ = w.Write([]byte(`{"user_id":"user","org_id":"org"}`))
+			return
+		}
 		conn, err := upgrader.Upgrade(w, r, nil)
 		if err != nil {
 			t.Error(err)
@@ -475,10 +484,14 @@ func testInactiveMachineRefresh(t *testing.T, wrongOwner bool) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/v1/machines/connect", testMachineSocket(t, "renewed", make(chan machinebridge.HelloRequest, 1), closed))
 	mux.HandleFunc("/v1/auth/me", func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Authorization") != "Bearer unexpected" {
+		switch r.Header.Get("Authorization") {
+		case "Bearer unexpected":
+			_, _ = w.Write([]byte(`{"user_id":"stranger","org_id":"org"}`))
+		case "Bearer expired", "Bearer renewed":
+			_, _ = w.Write([]byte(`{"user_id":"owner","org_id":"org"}`))
+		default:
 			t.Errorf("identity check used the wrong token")
 		}
-		_, _ = w.Write([]byte(`{"user_id":"stranger","org_id":"org"}`))
 	})
 	mux.HandleFunc("/v1/auth/refresh", func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
@@ -530,11 +543,17 @@ func testInactiveMachineRefresh(t *testing.T, wrongOwner bool) {
 	}
 }
 
-func TestSyncRevokesMismatchedMachineOwner(t *testing.T) {
+func TestMachineBridgeChecksRestoredIdentityAndRevokesMismatchedOwner(t *testing.T) {
 	closed := make(chan struct{}, 1)
+	var matches atomic.Bool
+	hello := make(chan machinebridge.HelloRequest, 1)
 	mux := http.NewServeMux()
-	mux.HandleFunc("/v1/machines/connect", testMachineSocket(t, "token", make(chan machinebridge.HelloRequest, 1), closed))
+	mux.HandleFunc("/v1/machines/connect", testMachineSocket(t, "token", hello, closed))
 	mux.HandleFunc("/v1/auth/me", func(w http.ResponseWriter, r *http.Request) {
+		if matches.Load() {
+			_, _ = w.Write([]byte(`{"user_id":"owner","org_id":"org"}`))
+			return
+		}
 		_, _ = w.Write([]byte(`{"user_id":"other","org_id":"org"}`))
 	})
 	hub := httptest.NewServer(mux)
@@ -545,17 +564,31 @@ func TestSyncRevokesMismatchedMachineOwner(t *testing.T) {
 	}
 	defer store.Close()
 	acc := storage.CloudAccount{ID: "ws", UserID: "owner", OrgID: "org", BaseURL: hub.URL, Token: "token"}
-	if err := store.ApplyCloudWorkspaceChange(t.Context(), storage.CloudWorkspaceChange{SignIn: &acc, ActiveID: acc.ID}); err != nil {
+	if err := store.ApplyCloudWorkspaceChange(t.Context(), storage.CloudWorkspaceChange{SignIn: &acc, ActiveID: cloudsync.LocalWorkspaceID}); err != nil {
 		t.Fatal(err)
 	}
 	cloud := cloudsync.New(store, nil)
 	bridge := NewMachineBridgeSupervisor(cloud, store, nil)
-	bridge.Start(t.Context())
-	defer bridge.Stop(context.Background())
 	if _, err := setMachineConfig(t.Context(), bridge, acc.ID, machinebridge.ShareConfig{Enabled: true}); err != nil {
 		t.Fatal(err)
 	}
-	waitCondition(t, func() bool { return machineStatus(t, bridge, acc.ID).Connected }, "connected before identity check")
+	bridge.minBackoff = 20 * time.Millisecond
+	bridge.maxBackoff = 100 * time.Millisecond
+	bridge.Start(t.Context())
+	defer bridge.Stop(context.Background())
+	waitCondition(t, func() bool {
+		status := machineStatus(t, bridge, acc.ID)
+		return status.Connected || status.LastError != ""
+	}, "restored credential validation")
+	if machineStatus(t, bridge, acc.ID).Connected || len(hello) > 0 {
+		t.Fatal("wrong owner received device identity and grants before validation")
+	}
+	matches.Store(true)
+	waitSignal(t, hello, "owner verified while viewing Local")
+	if _, err := cloud.SwitchWorkspace(t.Context(), acc.ID); err != nil {
+		t.Fatal(err)
+	}
+	matches.Store(false)
 	if _, err := cloud.SyncNow(t.Context()); err == nil {
 		t.Fatal("sync accepted another user")
 	}

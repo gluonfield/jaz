@@ -78,6 +78,22 @@ func (s *Service) MachineAccounts() []MachineAccount {
 	return accounts
 }
 
+// An inactive restored account can dial before its first workspace sync.
+// Verify the exact bearer before disclosing the device or any grants.
+func (s *Service) VerifyMachineAccount(ctx context.Context, acc MachineAccount) error {
+	user, err := s.client.getMe(ctx, acc.BaseURL, acc.Token)
+	if isUpstreamUnauthorized(err) || acc.Revoked() {
+		return ErrNotConnected
+	}
+	if err != nil {
+		return err
+	}
+	if user.ID != acc.UserID || user.OrgID != acc.OrgID {
+		return errCloudIdentityChanged
+	}
+	return nil
+}
+
 func (a MachineAccount) Context(ctx context.Context) (context.Context, context.CancelFunc) {
 	return withWorkspaceContext(ctx, a.lifetime)
 }

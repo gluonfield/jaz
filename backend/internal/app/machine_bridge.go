@@ -145,6 +145,9 @@ func (s *MachineBridgeSupervisor) connect(acc cloudsync.MachineAccount, pair mac
 		AllowLoopbackTransfers: cloudsync.IsLoopbackURL(acc.BaseURL),
 		MinBackoff:             s.minBackoff,
 		MaxBackoff:             s.maxBackoff,
+		CheckIdentity: func(ctx context.Context) error {
+			return s.cloud.VerifyMachineAccount(ctx, acc)
+		},
 		OnConnect: func(machinebridge.Capabilities) {
 			now := time.Now().UTC()
 			c.mu.Lock()
@@ -160,7 +163,7 @@ func (s *MachineBridgeSupervisor) connect(acc cloudsync.MachineAccount, pair mac
 				c.lastError = err.Error()
 			}
 			c.mu.Unlock()
-			if errors.Is(err, machinebridge.ErrUnauthorized) {
+			if errors.Is(err, machinebridge.ErrUnauthorized) || errors.Is(err, cloudsync.ErrNotConnected) {
 				// Rotation replaces this connection and waits for its loop to exit.
 				go s.cloud.RefreshAccountToken(ctx, workspace, acc.Token)
 			}

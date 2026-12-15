@@ -51,6 +51,7 @@ type ClientConfig struct {
 	WriteTimeout           time.Duration
 	MinBackoff             time.Duration
 	MaxBackoff             time.Duration
+	CheckIdentity          func(context.Context) error
 	OnConnect              func(Capabilities)
 	OnDisconnect           func(error)
 }
@@ -241,6 +242,11 @@ func (c *Client) Run(ctx context.Context) error {
 }
 
 func (c *Client) connectAndServe(ctx context.Context) (bool, error) {
+	if c.cfg.CheckIdentity != nil {
+		if err := c.cfg.CheckIdentity(ctx); err != nil {
+			return false, err
+		}
+	}
 	headers := http.Header{}
 	headers.Set("Authorization", "Bearer "+c.cfg.Token)
 
@@ -353,6 +359,9 @@ readLoop:
 			break
 		}
 		_ = ws.SetReadDeadline(time.Now().Add(c.cfg.PongWait))
+		if sessionCtx.Err() != nil {
+			break
+		}
 		if frame.Method == "" {
 			requests.reply(frame)
 			continue
@@ -375,6 +384,9 @@ readLoop:
 		go func(req Frame) {
 			defer wg.Done()
 			defer func() { <-sem }()
+			if sessionCtx.Err() != nil {
+				return
+			}
 			if req.Method == MethodExecTunnelOpen {
 				tun, reply := tunnels.HandleOpen(sessionCtx, negotiated, req)
 				if err := writeFrame(reply); err != nil {
