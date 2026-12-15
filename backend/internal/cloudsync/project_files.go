@@ -40,7 +40,7 @@ func (s *Service) ProxyProjectFileContent(w http.ResponseWriter, r *http.Request
 		resp, err = send(token)
 		if err == nil && resp.StatusCode == http.StatusUnauthorized {
 			// Refresh for the next request. The caller owns the streamed body.
-			_, _ = s.refreshAccountToken(r.Context(), acc.ID, token)
+			_, _ = s.RefreshAccountToken(r.Context(), acc.ID, token)
 		}
 	} else {
 		resp, err = client.withSession(r.Context(), token, send)

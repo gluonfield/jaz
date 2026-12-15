@@ -31,14 +31,15 @@ type Service struct {
 	client *cloudClient
 	log    *log.Logger
 
-	mu                sync.RWMutex
-	accounts          map[string]storage.CloudAccount
-	activeWorkspaceID string
-	accountGen        uint64
-	workspaceCtx      context.Context
-	cancelWorkspace   context.CancelFunc
-	endpointCache     map[string]cachedEndpoint
-	onAccountChanged  []func(context.Context)
+	mu                   sync.RWMutex
+	accounts             map[string]storage.CloudAccount
+	activeWorkspaceID    string
+	accountGen           uint64
+	workspaceCtx         context.Context
+	cancelWorkspace      context.CancelFunc
+	endpointCache        map[string]cachedEndpoint
+	onAccountChanged     []func(context.Context)
+	onCredentialsChanged func()
 
 	syncGate chan struct{}
 	wake     chan struct{}
@@ -102,6 +103,37 @@ func (s *Service) notifyAccountChanged(ctx context.Context) {
 	for _, fn := range listeners {
 		go fn(detached)
 	}
+}
+
+func (s *Service) SetOnCredentialsChanged(fn func()) {
+	s.mu.Lock()
+	s.onCredentialsChanged = fn
+	s.mu.Unlock()
+}
+
+func (s *Service) notifyCredentialsChanged() {
+	s.mu.RLock()
+	fn := s.onCredentialsChanged
+	s.mu.RUnlock()
+	if fn != nil {
+		fn()
+	}
+}
+
+type MachineAccount struct {
+	BaseURL, OrgID, UserID, Token string
+}
+
+func (s *Service) MachineAccounts() map[string]MachineAccount {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	accounts := make(map[string]MachineAccount, len(s.accounts))
+	for id, acc := range s.accounts {
+		if acc.Token != "" && acc.UserID != "" && acc.OrgID != "" && acc.BaseURL != "" {
+			accounts[id] = MachineAccount{BaseURL: acc.BaseURL, OrgID: acc.OrgID, UserID: acc.UserID, Token: acc.Token}
+		}
+	}
+	return accounts
 }
 
 func (s *Service) ActiveWorkspaceID() string {
@@ -316,6 +348,7 @@ func (s *Service) Connect(ctx context.Context, req ConnectRequest) (Status, erro
 		return Status{}, err
 	}
 
+	s.notifyCredentialsChanged()
 	attached, detach := withWorkspaceContext(ctx, workspace)
 	defer detach()
 	syncCtx, cancel := context.WithTimeout(attached, 10*time.Second)
@@ -391,6 +424,7 @@ func (s *Service) Disconnect(ctx context.Context, workspaceID string) error {
 	s.mu.Unlock()
 	s.persistMu.Unlock()
 
+	s.notifyCredentialsChanged()
 	if prev.BaseURL != "" && (prev.Token != "" || prev.RefreshToken != "") {
 		go func(baseURL, token, refreshToken string) {
 			logoutCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)

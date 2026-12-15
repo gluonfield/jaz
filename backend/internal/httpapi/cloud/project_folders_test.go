@@ -38,6 +38,9 @@ func TestCloudProjectFoldersOnThisDeviceAreCompletedAndShared(t *testing.T) {
 			var folders []storage.ProjectLocalFolder
 			_ = json.Unmarshal(patched["local_folders"], &folders)
 			stored[id] = folders
+			if id == "sp_1" && len(folders) > 1 {
+				folders = append(folders, storage.ProjectLocalFolder{ID: "extra", DeviceID: folders[1].DeviceID, Path: t.TempDir()})
+			}
 			_ = json.NewEncoder(w).Encode(map[string]any{"id": id, "org_id": "org_1", "name": "Pumps", "local_folders": folders})
 		case isSpace && r.Method == http.MethodGet:
 			_ = json.NewEncoder(w).Encode(map[string]any{"id": id, "org_id": "org_1", "name": "Pumps", "local_folders": stored[id]})
@@ -55,8 +58,8 @@ func TestCloudProjectFoldersOnThisDeviceAreCompletedAndShared(t *testing.T) {
 	}
 	defer store.Close()
 	cloud := cloudsync.New(store, nil)
-	workspace := t.TempDir()
-	bridge := app.NewMachineBridgeSupervisor(cloud, store, workspace, nil)
+	workspace := filepath.Clean(t.TempDir())
+	bridge := app.NewMachineBridgeSupervisor(cloud, store, nil)
 	projectsHandler := cloudapi.NewProjectsHandler(cloud, bridge)
 	h := (&server.Server{Store: store, Cloud: cloud, Routes: server.Routes{
 		{Pattern: "POST /v1/cloud/connect", Handler: http.HandlerFunc(cloudapi.NewHandler(cloud).WithMachineBridge(bridge).Connect)},
@@ -71,9 +74,14 @@ func TestCloudProjectFoldersOnThisDeviceAreCompletedAndShared(t *testing.T) {
 	if rec := call(http.MethodPost, "/v1/cloud/connect", fmt.Sprintf(`{"url":%q,"token":"tok"}`, upstream.URL)); rec.Code != http.StatusOK {
 		t.Fatalf("connect = %d %s", rec.Code, rec.Body)
 	}
+	account := cloud.ActiveWorkspaceID()
+	initial := machinebridge.ShareConfig{Enabled: true, Grants: []machinebridge.FolderGrant{{ID: "workspace", Mode: machinebridge.AccessReadWrite, RootPath: workspace}}}
+	if _, err := bridge.UpdateConfig(t.Context(), account, initial); err != nil {
+		t.Fatal(err)
+	}
 	grants := func() map[string]string {
 		out := map[string]string{}
-		for _, g := range bridge.Status().Config.Grants {
+		for _, g := range sharingStatus(t, bridge, account).Config.Grants {
 			if g.Mode != machinebridge.AccessReadWrite {
 				t.Fatalf("grant %s is %s", g.ID, g.Mode)
 			}
@@ -98,7 +106,7 @@ func TestCloudProjectFoldersOnThisDeviceAreCompletedAndShared(t *testing.T) {
 	}
 	elsewhere := `{"id":"fld_studio","device_id":"jaz-studio","path":"/Users/me/pumps","label":"pumps","is_default":true,"worktree_mode":"always"}`
 	patch("sp_1", elsewhere+`,{"path":"`+folder+`"},{"path":"`+inWorkspace+`"}`)
-	device := bridge.Status().DeviceID
+	device := sharingStatus(t, bridge, account).DeviceID
 	if string(patched["name"]) != `"Pumps"` || len(stored["sp_1"]) != 3 {
 		t.Fatalf("forwarded patch = %s", patched)
 	}

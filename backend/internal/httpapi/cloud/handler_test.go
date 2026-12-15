@@ -757,7 +757,7 @@ func TestCloudMachineBridgeEndpoints(t *testing.T) {
 	}
 	defer store.Close()
 
-	cloudSvc := cloudsync.New(store, nil)
+	cloudSvc := cloudWorkspace(t, store)
 
 	// 1. Nil bridge controller returns 501 Not Implemented.
 	disabledHandler := cloudapi.NewHandler(cloudSvc)
@@ -783,7 +783,7 @@ func TestCloudMachineBridgeEndpoints(t *testing.T) {
 	if err := os.MkdirAll(sharedDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	bridge := app.NewMachineBridgeSupervisor(cloudSvc, store, workspace, nil)
+	bridge := app.NewMachineBridgeSupervisor(cloudSvc, store, nil)
 	cloudHandler := cloudapi.NewHandler(cloudSvc).WithMachineBridge(bridge)
 	srv := &server.Server{
 		Store: store,
@@ -794,9 +794,24 @@ func TestCloudMachineBridgeEndpoints(t *testing.T) {
 		},
 	}
 	h := srv.Handler()
-
+	request := func(method string, body io.Reader) *http.Request {
+		r := httptest.NewRequest(method, "/v1/cloud/machine-bridge", body)
+		r.Header.Set(cloudsync.WorkspaceHeader, cloudSvc.ActiveWorkspaceID())
+		return r
+	}
+	for _, workspace := range []string{"", "other", cloudsync.LocalWorkspaceID} {
+		for _, method := range []string{http.MethodGet, http.MethodPut} {
+			rec := httptest.NewRecorder()
+			r := request(method, strings.NewReader(`{"enabled":true,"allow_exec":true}`))
+			r.Header.Set(cloudsync.WorkspaceHeader, workspace)
+			h.ServeHTTP(rec, r)
+			if rec.Code != http.StatusConflict {
+				t.Errorf("%s with workspace %q: %d %s", method, workspace, rec.Code, rec.Body)
+			}
+		}
+	}
 	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/cloud/machine-bridge", nil))
+	h.ServeHTTP(rec, request(http.MethodGet, nil))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET machine-bridge status=%d body=%s", rec.Code, rec.Body.String())
 	}
@@ -804,7 +819,7 @@ func TestCloudMachineBridgeEndpoints(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &initial); err != nil {
 		t.Fatal(err)
 	}
-	if initial.DeviceID == "" || !initial.Config.Enabled || initial.Config.AllowExec || len(initial.Config.Grants) != 1 {
+	if initial.DeviceID == "" || initial.Config.Enabled || initial.Config.AllowExec || len(initial.Config.Grants) != 0 {
 		t.Fatalf("unexpected initial GET status: %+v", initial)
 	}
 
@@ -820,7 +835,7 @@ func TestCloudMachineBridgeEndpoints(t *testing.T) {
 		t.Fatal(err)
 	}
 	rec = httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPut, "/v1/cloud/machine-bridge", bytes.NewReader(payload)))
+	h.ServeHTTP(rec, request(http.MethodPut, bytes.NewReader(payload)))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("PUT machine-bridge status=%d body=%s", rec.Code, rec.Body.String())
 	}
@@ -844,7 +859,7 @@ func TestCloudMachineBridgeEndpoints(t *testing.T) {
 	}
 	for _, body := range badBodies {
 		rec = httptest.NewRecorder()
-		h.ServeHTTP(rec, httptest.NewRequest(http.MethodPut, "/v1/cloud/machine-bridge", bytes.NewBufferString(body)))
+		h.ServeHTTP(rec, request(http.MethodPut, bytes.NewBufferString(body)))
 		if rec.Code != http.StatusBadRequest {
 			t.Fatalf("PUT invalid body %s status=%d want 400 resp=%s", body, rec.Code, rec.Body.String())
 		}

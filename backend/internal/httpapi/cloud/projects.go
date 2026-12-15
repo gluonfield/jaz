@@ -44,7 +44,7 @@ func (h *ProjectsHandler) CreateSpace(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, err)
 		return
 	}
-	if err := h.shareFolders(r.Context(), created.ID, created.LocalFolders); err != nil {
+	if err := h.shareFolders(r.Context(), created.ID, body.LocalFolders); err != nil {
 		httpapi.WriteError(w, http.StatusInternalServerError, err)
 		return
 	}
@@ -54,9 +54,9 @@ func (h *ProjectsHandler) CreateSpace(w http.ResponseWriter, r *http.Request) {
 func (h *ProjectsHandler) PatchSpace(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	body, err := ReadLimitedBody(w, r)
-	setsFolders := false
+	var folders []storage.ProjectLocalFolder
 	if err == nil {
-		body, setsFolders, err = h.completePatch(r.Context(), body)
+		body, folders, err = h.completePatch(r.Context(), body)
 	}
 	if err != nil {
 		httpapi.WriteError(w, http.StatusBadRequest, err)
@@ -67,13 +67,8 @@ func (h *ProjectsHandler) PatchSpace(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, err)
 		return
 	}
-	if setsFolders {
-		var space storage.CloudSpace
-		if err := json.Unmarshal(raw, &space); err != nil {
-			WriteError(w, err)
-			return
-		}
-		if err := h.shareFolders(r.Context(), id, space.LocalFolders); err != nil {
+	if folders != nil {
+		if err := h.shareFolders(r.Context(), id, folders); err != nil {
 			httpapi.WriteError(w, http.StatusInternalServerError, err)
 			return
 		}

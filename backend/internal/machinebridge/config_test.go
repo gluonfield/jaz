@@ -8,28 +8,6 @@ import (
 	"testing"
 )
 
-func TestDefaultShareConfig(t *testing.T) {
-	ws := t.TempDir()
-	cfg := DefaultShareConfig(ws, "jaz-test")
-	if !cfg.Enabled {
-		t.Fatal("expected Enabled default true")
-	}
-	if cfg.AllowExec {
-		t.Fatal("expected AllowExec default false")
-	}
-	if cfg.DisplayName == "" {
-		t.Fatal("expected non-empty default DisplayName")
-	}
-	if len(cfg.Grants) != 1 || cfg.Grants[0].ID != "workspace" || cfg.Grants[0].Mode != AccessReadWrite || cfg.Grants[0].RootPath != filepath.Clean(ws) {
-		t.Fatalf("unexpected default grants: %+v", cfg.Grants)
-	}
-
-	missing := DefaultShareConfig(filepath.Join(ws, "does-not-exist"), "jaz-test")
-	if missing.Grants == nil || len(missing.Grants) != 0 {
-		t.Fatalf("expected non-nil empty grants for missing workspace, got %#v", missing.Grants)
-	}
-}
-
 func TestNormalizeShareConfigValidationAndAutoIDs(t *testing.T) {
 	root := t.TempDir()
 	dirA := filepath.Join(root, "My Repo")

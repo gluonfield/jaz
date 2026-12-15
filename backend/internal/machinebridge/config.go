@@ -35,9 +35,9 @@ type BridgeStatus struct {
 }
 
 type Controller interface {
-	Status() BridgeStatus
-	UpdateConfig(ctx context.Context, cfg ShareConfig) (BridgeStatus, error)
-	EditConfig(ctx context.Context, edit func(*ShareConfig) error) (BridgeStatus, error)
+	Status(workspace string) (BridgeStatus, error)
+	UpdateConfig(ctx context.Context, workspace string, cfg ShareConfig) (BridgeStatus, error)
+	EditConfig(ctx context.Context, workspace string, edit func(*ShareConfig) error) (BridgeStatus, error)
 }
 
 func DefaultDisplayName(fallback string) string {
@@ -52,27 +52,6 @@ func DefaultDisplayName(fallback string) string {
 		return fallback
 	}
 	return "desktop"
-}
-
-func DefaultShareConfig(workspace, fallbackName string) ShareConfig {
-	grants := []FolderGrant{}
-	workspace = strings.TrimSpace(workspace)
-	if workspace != "" && filepath.IsAbs(workspace) && !containsControlChar(workspace) {
-		cleaned := filepath.Clean(workspace)
-		if info, err := os.Stat(cleaned); err == nil && info.IsDir() {
-			grants = append(grants, FolderGrant{
-				ID:       "workspace",
-				Mode:     AccessReadWrite,
-				RootPath: cleaned,
-			})
-		}
-	}
-	return ShareConfig{
-		Enabled:     true,
-		DisplayName: DefaultDisplayName(fallbackName),
-		Grants:      grants,
-		AllowExec:   false,
-	}
 }
 
 func NormalizeShareConfig(cfg ShareConfig, fallbackName string, previous []FolderGrant) (ShareConfig, error) {

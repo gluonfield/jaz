@@ -116,7 +116,7 @@ func (s *Service) ListSpaces(ctx context.Context, archived bool) ([]storage.Clou
 }
 
 func (s *Service) CreateSpace(ctx context.Context, req CreateSpaceRequest) (storage.CloudSpace, error) {
-	acc, gen, ok := s.activeAccountWithGen()
+	acc, gen, ok := s.accountForContext(ctx)
 	if !ok || acc.Token == "" {
 		return storage.CloudSpace{}, ErrNotConnected
 	}
@@ -135,7 +135,7 @@ func (s *Service) PatchSpace(ctx context.Context, spaceID string, body json.RawM
 	if err := validatePathSegment(spaceID); err != nil {
 		return nil, 0, err
 	}
-	acc, gen, ok := s.activeAccountWithGen()
+	acc, gen, ok := s.accountForContext(ctx)
 	if !ok || acc.Token == "" {
 		return nil, 0, ErrNotConnected
 	}
@@ -181,7 +181,7 @@ func (s *Service) DeleteSpace(ctx context.Context, spaceID string) (json.RawMess
 	if err := validatePathSegment(spaceID); err != nil {
 		return nil, 0, err
 	}
-	acc, gen, ok := s.activeAccountWithGen()
+	acc, gen, ok := s.accountForContext(ctx)
 	if !ok || acc.Token == "" {
 		return nil, 0, ErrNotConnected
 	}

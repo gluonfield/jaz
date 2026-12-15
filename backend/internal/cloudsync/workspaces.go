@@ -4,14 +4,15 @@ import (
 	"context"
 	"errors"
 
+	"github.com/gluonfield/jaz/backend/internal/sessioncontext"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
 var errCloudIdentityChanged = errors.New("Cloud credentials identify a different workspace or user")
 
 func matchesAccount(acc storage.CloudAccount, user CloudUser) bool {
-	return (acc.OrgID == "" || user.OrgID == "" || acc.OrgID == user.OrgID) &&
-		(acc.UserID == "" || user.ID == "" || acc.UserID == user.ID)
+	return (acc.OrgID == "" || acc.OrgID == user.OrgID) &&
+		(acc.UserID == "" || acc.UserID == user.ID)
 }
 
 type workspaceKey struct {
@@ -129,7 +130,7 @@ func (s *Service) WorkspaceRequestContext(ctx context.Context, expected string) 
 		return ctx, func() {}, nil
 	}
 	scoped, cancel := withWorkspaceContext(ctx, workspace)
-	return scoped, cancel, nil
+	return sessioncontext.WithWorkspaceID(scoped, id), cancel, nil
 }
 
 func withWorkspaceContext(ctx, workspace context.Context) (context.Context, context.CancelFunc) {

@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -39,7 +38,6 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
 	"github.com/gluonfield/jaz/backend/internal/threads"
-	"github.com/gluonfield/jaz/backend/internal/tools"
 	"github.com/gluonfield/jaz/backend/internal/voice"
 	mistralvoice "github.com/gluonfield/jaz/backend/internal/voice/mistral"
 	"github.com/gluonfield/jaz/protocol/prompt"
@@ -228,12 +226,10 @@ func NewPromptBuilder(store *sqlitestore.Store, inst instructions.Store, cloud *
 type machineBridgeDeps struct {
 	fx.In
 
-	Lifecycle fx.Lifecycle
-	Config    Config
-	Store     *sqlitestore.Store
-	Workspace Workspace          `optional:"true"`
-	Cloud     *cloudsync.Service `optional:"true"`
-	Logger    *log.Logger        `optional:"true"`
+	Config Config
+	Store  *sqlitestore.Store
+	Cloud  *cloudsync.Service `optional:"true"`
+	Logger *log.Logger        `optional:"true"`
 }
 
 type machineBridgeOut struct {
@@ -248,12 +244,7 @@ func NewMachineBridge(deps machineBridgeDeps) machineBridgeOut {
 	if deps.Config.Cloud.DisableMachineBridge || deps.Cloud == nil {
 		return machineBridgeOut{}
 	}
-	sup := NewMachineBridgeSupervisor(deps.Cloud, deps.Store, string(deps.Workspace), deps.Logger)
-	localMCP := mcpruntime.NewManager(deps.Store, deps.Store, tools.NewRegistry(), deps.Logger)
-	sup.callMCP = func(ctx context.Context, serverID, tool string, args json.RawMessage) (any, error) {
-		return localMCP.CallDeviceTool(ctx, serverID, tool, args)
-	}
-	deps.Lifecycle.Append(fx.StopHook(localMCP.Close))
+	sup := NewMachineBridgeSupervisor(deps.Cloud, deps.Store, deps.Logger)
 	return machineBridgeOut{
 		Supervisor:        sup,
 		Controller:        sup,
@@ -274,9 +265,6 @@ func StartCloudSync(deps cloudSyncDeps) {
 	deps.Cloud.AddOnAccountChanged(func(ctx context.Context) {
 		deps.MCP.Refresh(ctx)
 	})
-	if deps.Bridge != nil {
-		deps.Cloud.AddOnAccountChanged(deps.Bridge.Reconcile)
-	}
 	var cancel context.CancelFunc
 	deps.Lifecycle.Append(fx.Hook{
 		OnStart: func(context.Context) error {

@@ -25,7 +25,7 @@ func TestProjectFolderInheritance(t *testing.T) {
 	if err := os.Symlink(sibling, escape); err != nil {
 		t.Fatal(err)
 	}
-	cfg := DefaultShareConfig(alias, "desktop")
+	cfg := ShareConfig{Grants: []FolderGrant{{ID: "workspace", RootPath: alias, Mode: AccessReadWrite}}}
 	other := filepath.Join(base, "second-alias")
 	if err := os.Symlink(parent, other); err != nil {
 		t.Fatal(err)

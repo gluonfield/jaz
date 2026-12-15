@@ -2,11 +2,8 @@ package app
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
-	"slices"
-	"strings"
+	"errors"
 	"sync"
 	"time"
 
@@ -14,285 +11,126 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/acpcredentials"
 	"github.com/gluonfield/jaz/backend/internal/cloudsync"
 	"github.com/gluonfield/jaz/backend/internal/machinebridge"
-	"github.com/gluonfield/jaz/backend/internal/storage"
+	mcpruntime "github.com/gluonfield/jaz/backend/internal/mcp"
+	"github.com/gluonfield/jaz/backend/internal/sessioncontext"
+	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
+	"github.com/gluonfield/jaz/backend/internal/tools"
 )
 
-const (
-	machineBridgeSettingsNamespace = "machinebridge"
-	machineBridgeDeviceIDKey       = "device_id"
-	machineBridgeConfigKey         = "config"
-)
-
-// MachineBridgeSupervisor automatically maintains the outbound machinebridge
-// WebSocket connection to Jaz Cloud while signed in (strictly as a tool host
-// for Cloud agents). It reconnects with backoff when Cloud is unreachable and
-// disconnects cleanly on sign-out, pause, config updates, or server shutdown.
 type MachineBridgeSupervisor struct {
-	cloud      *cloudsync.Service
-	store      storage.SettingsStorage
-	workspace  string
-	log        *log.Logger
-	callMCP    machinebridge.MCPCaller
-	minBackoff time.Duration
-	maxBackoff time.Duration
+	cloud                  *cloudsync.Service
+	store                  *sqlitestore.Store
+	log                    *log.Logger
+	minBackoff, maxBackoff time.Duration
 
-	deviceIDOnce sync.Once
-	deviceID     string
+	mu          sync.Mutex
+	base        context.Context
+	connections map[string]*machineConnection
+}
 
-	opMu            sync.Mutex
+type machineConnection struct {
+	account              cloudsync.MachineAccount
+	deviceID, configHash string
+	client               *machinebridge.Client
+	cancel               context.CancelFunc
+	done                 chan struct{}
+
 	mu              sync.Mutex
-	baseCtx         context.Context
-	running         bool
-	connGen         uint64
-	selection       cloudsync.AccountSelection
-	client          *machinebridge.Client
-	url             string
-	token           string
-	configHash      string
 	connected       bool
 	lastConnectedAt *time.Time
 	lastError       string
-	cancel          context.CancelFunc
-	done            chan struct{}
 }
 
-func NewMachineBridgeSupervisor(cloud *cloudsync.Service, store storage.SettingsStorage, workspace string, logger *log.Logger) *MachineBridgeSupervisor {
+func NewMachineBridgeSupervisor(cloud *cloudsync.Service, store *sqlitestore.Store, logger *log.Logger) *MachineBridgeSupervisor {
 	if logger == nil {
 		logger = log.Default()
 	}
 	return &MachineBridgeSupervisor{
-		cloud:     cloud,
-		store:     store,
-		workspace: strings.TrimSpace(workspace),
-		log:       logger.WithPrefix("machinebridge"),
+		cloud: cloud, store: store, log: logger.WithPrefix("machinebridge"),
+		connections: make(map[string]*machineConnection),
 	}
 }
 
 func (s *MachineBridgeSupervisor) Start(ctx context.Context) {
 	s.mu.Lock()
-	s.baseCtx = ctx
-	s.running = true
-	s.mu.Unlock()
-	s.Reconcile(ctx)
+	defer s.mu.Unlock()
+	s.base = ctx
+	s.cloud.SetOnCredentialsChanged(func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.reconcileLocked()
+	})
+	s.reconcileLocked()
 }
 
 func (s *MachineBridgeSupervisor) Stop(ctx context.Context) {
 	s.mu.Lock()
-	s.running = false
-	s.connGen++
-	s.connected = false
-	earlyCancel := s.cancel
-	s.mu.Unlock()
-	if earlyCancel != nil {
-		earlyCancel()
+	defer s.mu.Unlock()
+	s.cloud.SetOnCredentialsChanged(nil)
+	s.base = nil
+	for _, c := range s.connections {
+		c.cancel()
 	}
-
-	s.opMu.Lock()
-	s.mu.Lock()
-	cancel := s.cancel
-	done := s.done
-	s.url = ""
-	s.token = ""
-	s.configHash = ""
-	s.connected = false
-	s.cancel = nil
-	s.client = nil
-	s.done = nil
-	s.mu.Unlock()
-	s.opMu.Unlock()
-
-	if cancel != nil {
-		cancel()
-	}
-	if done != nil {
+	for _, c := range s.connections {
 		select {
-		case <-done:
+		case <-c.done:
 		case <-ctx.Done():
 		}
 	}
+	clear(s.connections)
 }
 
-func (s *MachineBridgeSupervisor) Status() machinebridge.BridgeStatus {
-	deviceID := s.resolveDeviceID()
-	cfg := s.loadConfig(deviceID)
-
-	s.mu.Lock()
-	connected := s.connected
-	cloudURL := s.url
-	lastError := s.lastError
-	var lastConnectedAt *time.Time
-	if s.lastConnectedAt != nil {
-		copied := *s.lastConnectedAt
-		lastConnectedAt = &copied
+func (s *MachineBridgeSupervisor) reconcileLocked() {
+	if s.base == nil || s.base.Err() != nil {
+		return
 	}
-	s.mu.Unlock()
-
-	if cloudURL == "" {
-		if activeURL, _, ok := s.cloud.CloudAuth(context.Background()); ok {
-			cloudURL = activeURL
+	accounts := s.cloud.MachineAccounts()
+	for workspace, c := range s.connections {
+		if c.account != accounts[workspace] {
+			s.disconnect(workspace)
 		}
 	}
-
-	_, missing := cfg.AvailableGrants()
-	return machinebridge.BridgeStatus{
-		MissingFolders:  missing,
-		DeviceID:        deviceID,
-		Connected:       connected,
-		CloudURL:        cloudURL,
-		LastConnectedAt: lastConnectedAt,
-		LastError:       lastError,
-		Config:          cfg,
-	}
-}
-
-func (s *MachineBridgeSupervisor) UpdateConfig(ctx context.Context, cfg machinebridge.ShareConfig) (machinebridge.BridgeStatus, error) {
-	return s.EditConfig(ctx, func(current *machinebridge.ShareConfig) error {
-		*current = cfg
-		return nil
-	})
-}
-
-func (s *MachineBridgeSupervisor) EditConfig(ctx context.Context, edit func(*machinebridge.ShareConfig) error) (machinebridge.BridgeStatus, error) {
-	s.opMu.Lock()
-	defer s.opMu.Unlock()
-	deviceID := s.resolveDeviceID()
-	cfg := s.loadConfig(deviceID)
-	before := cfg.Clone()
-	if err := edit(&cfg); err != nil {
-		return machinebridge.BridgeStatus{}, err
-	}
-	if cfg.Hash() != before.Hash() {
-		normalized, err := machinebridge.NormalizeShareConfig(cfg, deviceID, before.Grants)
+	for workspace, acc := range accounts {
+		pair, err := s.loadPairing(acc)
 		if err != nil {
-			return machinebridge.BridgeStatus{}, err
+			s.disconnect(workspace)
+			s.log.Warn("load machine pairing failed", "error", err)
+			continue
 		}
-		encoded, err := json.Marshal(normalized)
-		if err != nil {
-			return machinebridge.BridgeStatus{}, err
-		}
-		if s.store != nil {
-			if _, err := s.store.SaveSetting(machineBridgeSettingsNamespace, machineBridgeConfigKey, encoded); err != nil {
-				return machinebridge.BridgeStatus{}, err
-			}
-		}
+		s.connect(workspace, acc, pair)
 	}
-	// A folder may have moved or returned without a change to its saved path.
-	s.reconcileLocked(ctx)
-
-	return s.Status(), nil
 }
 
-func (s *MachineBridgeSupervisor) Reconcile(ctx context.Context) {
-	s.opMu.Lock()
-	defer s.opMu.Unlock()
-	s.reconcileLocked(ctx)
+func (s *MachineBridgeSupervisor) disconnect(workspace string) {
+	if c := s.connections[workspace]; c != nil {
+		delete(s.connections, workspace)
+		c.cancel()
+		// Cloud rejects a second socket until the previous device connection closes.
+		<-c.done
+	}
 }
 
-func (s *MachineBridgeSupervisor) reconcileLocked(ctx context.Context) {
-	account, selection := s.cloud.ActiveCloudAccount()
-	baseURL, token := account.BaseURL, account.Token
-	deviceID := s.resolveDeviceID()
-	cfg := s.loadConfig(deviceID)
+func (s *MachineBridgeSupervisor) connect(workspace string, acc cloudsync.MachineAccount, pair machinePairing) {
+	cfg := pair.Config
+	if !cfg.Enabled {
+		s.disconnect(workspace)
+		return
+	}
 	cfg.Grants, _ = cfg.AvailableGrants()
-	cfgHash := cfg.Hash()
-
-	s.mu.Lock()
-	if !s.running {
-		s.mu.Unlock()
+	hash := cfg.Hash()
+	if old := s.connections[workspace]; old != nil && old.client != nil && old.account == acc && old.deviceID == pair.DeviceID && old.configHash == hash {
 		return
 	}
-	if selection.ID == "" || !cfg.Enabled {
-		oldCancel, oldDone := s.cancel, s.done
-		s.connGen++
-		s.url, s.token, s.configHash, s.cancel, s.done = "", "", "", nil, nil
-		s.connected = false
-		s.client = nil
-		s.lastError = ""
-		s.mu.Unlock()
-		stopBridgeLoop(oldCancel, oldDone)
+	s.disconnect(workspace)
+	if s.cloud.MachineAccounts()[workspace] != acc {
 		return
 	}
-	if s.cancel != nil && s.selection == selection && s.url == baseURL && s.token == token && s.configHash == cfgHash {
-		s.mu.Unlock()
-		return
-	}
-	oldCancel, oldDone := s.cancel, s.done
-	s.connGen++
-	gen := s.connGen
-	s.url, s.token, s.configHash, s.cancel, s.done = "", "", "", nil, nil
-	s.connected = false
-	s.client = nil
-	s.lastError = ""
-	baseCtx := s.baseCtx
-	s.mu.Unlock()
-
-	// Wait for any previous connection with this device ID to close cleanly
-	// before dialing so Cloud's MachineHub does not reject with device_already_online.
-	stopBridgeLoop(oldCancel, oldDone)
-
-	client, err := s.newClient(baseURL, token, deviceID, cfg, gen)
-	if err != nil {
-		s.mu.Lock()
-		if s.connGen == gen {
-			s.lastError = err.Error()
-		}
-		s.mu.Unlock()
-		s.log.Warn("machinebridge client setup failed", "error", err)
-		return
-	}
-
-	s.mu.Lock()
-	if !s.running || baseCtx.Err() != nil {
-		s.mu.Unlock()
-		_ = client.Close()
-		return
-	}
-	// Verify account didn't change again while we were stopping/building.
-	current, currentSelection := s.cloud.ActiveCloudAccount()
-	if currentSelection != selection || current.Token != token {
-		s.mu.Unlock()
-		_ = client.Close()
-		return
-	}
-	runCtx, cancel := context.WithCancel(baseCtx)
-	done := make(chan struct{})
-	s.selection = selection
-	s.client = client
-	s.url = baseURL
-	s.token = token
-	s.configHash = cfgHash
-	s.cancel = cancel
-	s.done = done
-	s.mu.Unlock()
-
-	go func() {
-		defer close(done)
-		if err := client.Run(runCtx); err != nil && runCtx.Err() == nil {
-			s.mu.Lock()
-			if s.connGen == gen {
-				s.connected = false
-				s.lastError = err.Error()
-			}
-			s.mu.Unlock()
-			s.log.Warn("machinebridge stopped", "device_id", deviceID, "error", err)
-		}
-	}()
-}
-
-func stopBridgeLoop(cancel context.CancelFunc, done chan struct{}) {
-	if cancel != nil {
-		cancel()
-	}
-	if done != nil {
-		<-done
-	}
-}
-
-func (s *MachineBridgeSupervisor) newClient(baseURL, token, deviceID string, cfg machinebridge.ShareConfig, gen uint64) (*machinebridge.Client, error) {
+	ctx, cancel := context.WithCancel(sessioncontext.WithWorkspaceID(s.base, workspace))
+	c := &machineConnection{account: acc, deviceID: pair.DeviceID, configHash: hash, cancel: cancel, done: make(chan struct{})}
+	s.connections[workspace] = c
+	mcp := mcpruntime.NewManager(s.store, s.store, tools.NewRegistry(), s.log)
 	client, err := machinebridge.NewClient(machinebridge.ClientConfig{
-		CloudURL:    baseURL,
-		Token:       token,
-		DeviceID:    deviceID,
+		CloudURL: acc.BaseURL, Token: acc.Token, DeviceID: pair.DeviceID,
 		DisplayName: cfg.DisplayName,
 		Capabilities: machinebridge.Capabilities{
 			ACPProfiles: true,
@@ -300,106 +138,70 @@ func (s *MachineBridgeSupervisor) newClient(baseURL, token, deviceID string, cfg
 			LocalExec:   cfg.AllowExec,
 			LocalMCPs:   cfg.LocalMCPs,
 		},
-		CallMCP:                s.callMCP,
+		CallMCP: func(ctx context.Context, serverID, tool string, args json.RawMessage) (any, error) {
+			return mcp.CallDeviceTool(ctx, serverID, tool, args)
+		},
 		FolderGrants:           cfg.Grants,
-		AllowLoopbackTransfers: cloudsync.IsLoopbackURL(baseURL),
+		AllowLoopbackTransfers: cloudsync.IsLoopbackURL(acc.BaseURL),
 		MinBackoff:             s.minBackoff,
 		MaxBackoff:             s.maxBackoff,
-		OnConnect: func(caps machinebridge.Capabilities) {
+		OnConnect: func(machinebridge.Capabilities) {
 			now := time.Now().UTC()
-			s.mu.Lock()
-			if s.connGen == gen && s.running {
-				s.connected = true
-				s.lastConnectedAt = &now
-				s.lastError = ""
-			}
-			s.mu.Unlock()
-			s.log.Info("connected to jaz cloud machine bridge", "device_id", deviceID, "file_staging", caps.FileStaging, "local_exec", caps.LocalExec)
+			c.mu.Lock()
+			c.connected = true
+			c.lastConnectedAt = &now
+			c.lastError = ""
+			c.mu.Unlock()
 		},
 		OnDisconnect: func(err error) {
-			s.mu.Lock()
-			if s.connGen == gen {
-				s.connected = false
-				if err != nil {
-					s.lastError = err.Error()
-				}
+			c.mu.Lock()
+			c.connected = false
+			if err != nil {
+				c.lastError = err.Error()
 			}
-			s.mu.Unlock()
-			s.log.Debug("disconnected from jaz cloud machine bridge; will retry", "device_id", deviceID, "error", err)
+			c.mu.Unlock()
+			if errors.Is(err, machinebridge.ErrUnauthorized) {
+				// Rotation replaces this connection and waits for its loop to exit.
+				go s.cloud.RefreshAccountToken(ctx, workspace, acc.Token)
+			}
 		},
 	})
 	if err != nil {
-		return nil, err
+		c.lastError = err.Error()
+		cancel()
+		mcp.Close()
+		close(c.done)
+		return
 	}
-	return client, nil
+	c.client = client
+	go func() {
+		defer close(c.done)
+		defer mcp.Close()
+		_ = client.Run(ctx)
+	}()
 }
 
-func (s *MachineBridgeSupervisor) loadConfig(deviceID string) machinebridge.ShareConfig {
-	if s.store != nil {
-		if setting, err := s.store.LoadSetting(machineBridgeSettingsNamespace, machineBridgeConfigKey); err == nil {
-			var saved machinebridge.ShareConfig
-			if json.Unmarshal(setting.Value, &saved) == nil {
-				if strings.TrimSpace(saved.DisplayName) == "" {
-					saved.DisplayName = machinebridge.DefaultDisplayName(deviceID)
-				}
-				if saved.Grants == nil {
-					saved.Grants = []machinebridge.FolderGrant{}
-				}
-				return saved
-			}
-		}
-	}
-	return machinebridge.DefaultShareConfig(s.workspace, deviceID)
-}
-
-// ProjectFolders returns a Cloud project's folders on this device.
-func (s *MachineBridgeSupervisor) ProjectFolders(ctx context.Context, workspace, spaceID string) ([]storage.ProjectLocalFolder, error) {
-	folders, err := s.cloud.SpaceLocalFolders(ctx, workspace, spaceID)
-	device := s.resolveDeviceID()
-	return slices.DeleteFunc(folders, func(f storage.ProjectLocalFolder) bool { return f.DeviceID != device }), err
-}
-
-func (s *MachineBridgeSupervisor) resolveDeviceID() string {
-	s.deviceIDOnce.Do(func() {
-		if s.store != nil {
-			if setting, err := s.store.LoadSetting(machineBridgeSettingsNamespace, machineBridgeDeviceIDKey); err == nil {
-				var id string
-				if json.Unmarshal(setting.Value, &id) == nil && strings.TrimSpace(id) != "" {
-					s.deviceID = strings.TrimSpace(id)
-					return
-				}
-			}
-		}
-		var raw [8]byte
-		_, _ = rand.Read(raw[:])
-		id := "jaz-" + hex.EncodeToString(raw[:])
-		if s.store != nil {
-			if encoded, err := json.Marshal(id); err == nil {
-				_, _ = s.store.SaveSetting(machineBridgeSettingsNamespace, machineBridgeDeviceIDKey, encoded)
-			}
-		}
-		s.deviceID = id
-	})
-	return s.deviceID
-}
-
-func (s *MachineBridgeSupervisor) ResolveACPProfile(ctx context.Context, workspaceID, profileID string, rejectedVersion int64) (acpcredentials.Profile, error) {
+func (s *MachineBridgeSupervisor) connection(workspace string) *machineConnection {
 	s.mu.Lock()
-	client, selection, gen := s.client, s.selection, s.connGen
-	s.mu.Unlock()
-	_, active := s.cloud.ActiveCloudAccount()
-	if active.ID != workspaceID || workspaceID == "" {
+	defer s.mu.Unlock()
+	c := s.connections[workspace]
+	if c == nil || s.base.Err() != nil || c.account != s.cloud.MachineAccounts()[workspace] {
+		return nil
+	}
+	return c
+}
+
+func (s *MachineBridgeSupervisor) ResolveACPProfile(ctx context.Context, workspace, profileID string, rejectedVersion int64) (acpcredentials.Profile, error) {
+	session := sessioncontext.WorkspaceID(ctx)
+	if workspace == "" || session != "" && workspace != session {
 		return acpcredentials.Profile{}, cloudsync.ErrWorkspaceChanged
 	}
-	if client == nil || active != selection {
+	c := s.connection(workspace)
+	if c == nil || c.client == nil {
 		return acpcredentials.Profile{}, machinebridge.ErrDeviceOffline
 	}
-	profile, err := client.ResolveACPProfile(ctx, profileID, rejectedVersion)
-	s.mu.Lock()
-	sameClient := s.connGen == gen
-	s.mu.Unlock()
-	_, active = s.cloud.ActiveCloudAccount()
-	if !sameClient || active != selection {
+	profile, err := c.client.ResolveACPProfile(ctx, profileID, rejectedVersion)
+	if s.connection(workspace) != c {
 		return acpcredentials.Profile{}, cloudsync.ErrWorkspaceChanged
 	}
 	return profile, err

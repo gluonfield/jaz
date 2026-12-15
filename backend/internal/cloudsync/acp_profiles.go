@@ -57,7 +57,7 @@ func (s *Service) selectedJSON(ctx context.Context, expected, method, path strin
 		if !current() {
 			return "", ErrWorkspaceChanged
 		}
-		next, err := s.refreshAccountToken(ctx, acc.ID, token)
+		next, err := s.RefreshAccountToken(ctx, acc.ID, token)
 		if !current() {
 			return "", ErrWorkspaceChanged
 		}

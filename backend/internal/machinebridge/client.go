@@ -28,6 +28,8 @@ const (
 	helloFrameID          = "hello"
 )
 
+var ErrUnauthorized = errors.New("machine authentication expired")
+
 type ClientConfig struct {
 	CloudURL               string
 	Token                  string
@@ -247,6 +249,9 @@ func (c *Client) connectAndServe(ctx context.Context) (bool, error) {
 		_ = resp.Body.Close()
 	}
 	if err != nil {
+		if resp != nil && resp.StatusCode == http.StatusUnauthorized {
+			return false, ErrUnauthorized
+		}
 		return false, fmt.Errorf("dial %s: %w", c.connectURL, err)
 	}
 

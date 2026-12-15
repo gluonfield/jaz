@@ -32,7 +32,7 @@ func isUpstreamUnauthorized(err error) bool {
 func (s *Service) clientFor(accountID string) *cloudClient {
 	c := *s.client
 	c.refresh = func(ctx context.Context, token string) (string, error) {
-		return s.refreshAccountToken(ctx, accountID, token)
+		return s.RefreshAccountToken(ctx, accountID, token)
 	}
 	return &c
 }
@@ -51,7 +51,7 @@ func (s *Service) latestToken(acc storage.CloudAccount) string {
 	return acc.Token
 }
 
-func (s *Service) refreshAccountToken(ctx context.Context, accountID, failedToken string) (string, error) {
+func (s *Service) RefreshAccountToken(ctx context.Context, accountID, failedToken string) (string, error) {
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
@@ -102,6 +102,9 @@ func (s *Service) rotateAccountToken(previous storage.CloudAccount) (string, err
 	exch, err := s.client.refreshToken(ctx, previous.BaseURL, previous.RefreshToken)
 	nextToken := strings.TrimSpace(exch.Token)
 	user := exch.User.toUser()
+	if err == nil && nextToken != "" && previous.UserID != "" && previous.OrgID != "" && (user.ID == "" || user.OrgID == "") {
+		user, err = s.client.getMe(ctx, previous.BaseURL, nextToken)
+	}
 	if err == nil {
 		switch {
 		case nextToken == "":
@@ -122,7 +125,7 @@ func (s *Service) rotateAccountToken(previous storage.CloudAccount) (string, err
 		return cur.Token, nil
 	}
 	switch {
-	case isUpstreamUnauthorized(err):
+	case isUpstreamUnauthorized(err), errors.Is(err, errCloudIdentityChanged):
 		cur.Token = ""
 		cur.RefreshToken = ""
 		cur.LastError = sessionExpiredErrorMessage
@@ -148,6 +151,7 @@ func (s *Service) rotateAccountToken(previous storage.CloudAccount) (string, err
 	s.accounts[cur.ID] = cur
 	s.mu.Unlock()
 	s.persistMu.Unlock()
+	s.notifyCredentialsChanged()
 	s.notifyAccountChanged(ctx)
 	return cur.Token, err
 }
