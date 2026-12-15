@@ -41,14 +41,12 @@ func (s *Service) currentAccountToken(accountID string) (storage.CloudAccount, b
 	s.mu.RLock()
 	acc, ok := s.accounts[accountID]
 	s.mu.RUnlock()
-	return acc, ok
+	return acc.CloudAccount, ok
 }
 
 func (s *Service) latestToken(acc storage.CloudAccount) string {
-	if cur, ok := s.currentAccountToken(acc.ID); ok && cur.Token != "" {
-		return cur.Token
-	}
-	return acc.Token
+	cur, _ := s.currentAccountToken(acc.ID)
+	return cur.Token
 }
 
 func (s *Service) RefreshAccountToken(ctx context.Context, accountID, failedToken string) (string, error) {
@@ -88,18 +86,17 @@ func (s *Service) RefreshAccountToken(ctx context.Context, accountID, failedToke
 
 func (s *Service) completeRefresh(key refreshKey, flight *refreshFlight, acc storage.CloudAccount) {
 	// A refresh may rotate the upstream token even after all callers leave.
-	flight.token, flight.err = s.rotateAccountToken(acc)
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	exch, err := s.client.refreshToken(ctx, acc.BaseURL, acc.RefreshToken)
+	flight.token, flight.err = s.applyTokenResult(ctx, acc, exch, err)
 	s.refreshMu.Lock()
 	delete(s.refreshFlights, key)
 	close(flight.done)
 	s.refreshMu.Unlock()
 }
 
-func (s *Service) rotateAccountToken(previous storage.CloudAccount) (string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-	defer cancel()
-
-	exch, err := s.client.refreshToken(ctx, previous.BaseURL, previous.RefreshToken)
+func (s *Service) applyTokenResult(ctx context.Context, previous storage.CloudAccount, exch exchangeResponse, err error) (string, error) {
 	nextToken := strings.TrimSpace(exch.Token)
 	user := exch.User.toUser()
 	if err == nil && nextToken != "" && previous.UserID != "" && previous.OrgID != "" && (user.ID == "" || user.OrgID == "") {
@@ -120,7 +117,7 @@ func (s *Service) rotateAccountToken(previous storage.CloudAccount) (string, err
 		s.persistMu.Unlock()
 		return "", ErrNotConnected
 	}
-	if cur.Token != previous.Token || cur.RefreshToken != previous.RefreshToken {
+	if cur.Token != previous.Token || cur.RefreshToken != previous.RefreshToken || cur.ConnectedAt != previous.ConnectedAt {
 		s.persistMu.Unlock()
 		return cur.Token, nil
 	}
@@ -148,7 +145,7 @@ func (s *Service) rotateAccountToken(previous storage.CloudAccount) (string, err
 		s.log.Warn("save refreshed cloud account failed", "account", cur.ID, "error", saveErr)
 	}
 	s.mu.Lock()
-	s.accounts[cur.ID] = cur
+	s.signInLocked(cur)
 	s.mu.Unlock()
 	s.persistMu.Unlock()
 	s.notifyCredentialsChanged()

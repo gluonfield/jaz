@@ -113,7 +113,7 @@ func (p preparedProxy) buildRequest(r *http.Request, token string) (*http.Reques
 func (s *Service) proxyAccount(w http.ResponseWriter, r *http.Request) (storage.CloudAccount, bool) {
 	s.mu.RLock()
 	id := s.activeWorkspaceID
-	acc := s.accounts[id]
+	acc := s.accounts[id].CloudAccount
 	s.mu.RUnlock()
 	if expected := r.Header.Get(WorkspaceHeader); expected != "" && expected != id {
 		writeProxyJSONError(w, http.StatusConflict, ErrWorkspaceChanged.Error())

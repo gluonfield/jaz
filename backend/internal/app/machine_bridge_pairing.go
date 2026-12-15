@@ -26,13 +26,15 @@ func pairingKey(acc cloudsync.MachineAccount) string {
 	return hex.EncodeToString(hash[:])
 }
 
-func (s *MachineBridgeSupervisor) savePairing(acc cloudsync.MachineAccount, pair machinePairing) error {
+func (s *MachineBridgeSupervisor) savePairing(ctx context.Context, acc cloudsync.MachineAccount, pair machinePairing) error {
 	data, err := json.Marshal(pair)
 	if err != nil {
 		return err
 	}
-	_, err = s.store.SaveSetting("machinebridge", pairingKey(acc), data)
-	return err
+	return s.cloud.PersistMachineEdit(ctx, acc, func() error {
+		_, err := s.store.SaveSetting("machinebridge", pairingKey(acc), data)
+		return err
+	})
 }
 
 func (s *MachineBridgeSupervisor) loadPairing(acc cloudsync.MachineAccount) (machinePairing, error) {
@@ -50,88 +52,73 @@ func (s *MachineBridgeSupervisor) loadPairing(acc cloudsync.MachineAccount) (mac
 	return pair, nil
 }
 
-func (s *MachineBridgeSupervisor) Status(workspace string) (machinebridge.BridgeStatus, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	acc, ok := s.cloud.MachineAccounts()[workspace]
+func (s *MachineBridgeSupervisor) resolvePairing(ctx context.Context, workspace string) (cloudsync.MachineAccount, machinePairing, error) {
+	acc, ok := s.cloud.MachineAccount(workspace)
 	if !ok {
-		return machinebridge.BridgeStatus{}, cloudsync.ErrNotConnected
+		return acc, machinePairing{}, cloudsync.ErrNotConnected
 	}
-	return s.statusLocked(workspace, acc)
-}
-
-func (s *MachineBridgeSupervisor) statusLocked(workspace string, acc cloudsync.MachineAccount) (machinebridge.BridgeStatus, error) {
 	pair, err := s.loadPairing(acc)
-	if err != nil {
-		return machinebridge.BridgeStatus{}, err
-	}
-	if pair.DeviceID == "" {
+	if err == nil && pair.DeviceID == "" {
 		var raw [16]byte
 		rand.Read(raw[:])
 		pair.DeviceID = "jaz-" + hex.EncodeToString(raw[:])
 		pair.Config = machinebridge.ShareConfig{DisplayName: machinebridge.DefaultDisplayName(pair.DeviceID), Grants: []machinebridge.FolderGrant{}}
-		if err := s.savePairing(acc, pair); err != nil {
-			return machinebridge.BridgeStatus{}, err
-		}
+		err = s.savePairing(ctx, acc, pair)
 	}
+	return acc, pair, err
+}
+
+func (s *MachineBridgeSupervisor) Status(workspace string) (machinebridge.BridgeStatus, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	acc, pair, err := s.resolvePairing(context.Background(), workspace)
+	if err != nil {
+		return machinebridge.BridgeStatus{}, err
+	}
+	return s.statusLocked(acc, pair)
+}
+
+func (s *MachineBridgeSupervisor) statusLocked(acc cloudsync.MachineAccount, pair machinePairing) (machinebridge.BridgeStatus, error) {
 	status := machinebridge.BridgeStatus{DeviceID: pair.DeviceID, CloudURL: acc.BaseURL, Config: pair.Config}
 	_, status.MissingFolders = pair.Config.AvailableGrants()
-	if c := s.connections[workspace]; c != nil && c.account == acc {
+	if c := s.connections[acc.ID]; c != nil && c.account == acc {
 		c.mu.Lock()
 		status.Connected = c.connected
 		status.LastConnectedAt = c.lastConnectedAt
 		status.LastError = c.lastError
 		c.mu.Unlock()
 	}
+	if acc.Revoked() {
+		return machinebridge.BridgeStatus{}, cloudsync.ErrWorkspaceChanged
+	}
 	return status, nil
-}
-
-func (s *MachineBridgeSupervisor) UpdateConfig(ctx context.Context, workspace string, cfg machinebridge.ShareConfig) (machinebridge.BridgeStatus, error) {
-	return s.EditConfig(ctx, workspace, func(current *machinebridge.ShareConfig) error {
-		*current = cfg
-		return nil
-	})
 }
 
 func (s *MachineBridgeSupervisor) EditConfig(ctx context.Context, workspace string, edit func(*machinebridge.ShareConfig) error) (machinebridge.BridgeStatus, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	acc, ok := s.cloud.MachineAccounts()[workspace]
-	if !ok {
-		return machinebridge.BridgeStatus{}, cloudsync.ErrNotConnected
-	}
-	status, err := s.statusLocked(workspace, acc)
+	acc, pair, err := s.resolvePairing(ctx, workspace)
 	if err != nil {
 		return machinebridge.BridgeStatus{}, err
 	}
-	cfg := status.Config.Clone()
+	cfg := pair.Config.Clone()
 	if err := edit(&cfg); err != nil {
 		return machinebridge.BridgeStatus{}, err
 	}
-	if cfg.Hash() != status.Config.Hash() {
-		normalized, err := machinebridge.NormalizeShareConfig(cfg, status.DeviceID, status.Config.Grants)
+	if cfg.Hash() != pair.Config.Hash() {
+		pair.Config, err = machinebridge.NormalizeShareConfig(cfg, pair.DeviceID, pair.Config.Grants)
 		if err != nil {
 			return machinebridge.BridgeStatus{}, err
 		}
-		if err := ctx.Err(); err != nil {
-			return machinebridge.BridgeStatus{}, err
-		}
-		if acc != s.cloud.MachineAccounts()[workspace] {
-			return machinebridge.BridgeStatus{}, cloudsync.ErrWorkspaceChanged
-		}
-		cfg = normalized
-		if err := s.savePairing(acc, machinePairing{DeviceID: status.DeviceID, Config: cfg}); err != nil {
+		if err := s.savePairing(ctx, acc, pair); err != nil {
 			return machinebridge.BridgeStatus{}, err
 		}
 	}
 	// Recheck even unchanged paths because a folder may have moved or returned.
 	if s.base != nil && s.base.Err() == nil {
-		s.connect(workspace, acc, machinePairing{DeviceID: status.DeviceID, Config: cfg})
+		s.connect(acc, pair)
 	}
-	if acc != s.cloud.MachineAccounts()[workspace] {
-		return machinebridge.BridgeStatus{}, cloudsync.ErrWorkspaceChanged
-	}
-	return s.statusLocked(workspace, acc)
+	return s.statusLocked(acc, pair)
 }
 
 func (s *MachineBridgeSupervisor) ProjectFolders(ctx context.Context, workspace, spaceID string) ([]storage.ProjectLocalFolder, error) {

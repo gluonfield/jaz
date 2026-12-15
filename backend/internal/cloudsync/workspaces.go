@@ -59,7 +59,7 @@ func (s *Service) loadWorkspaces(ctx context.Context) {
 			continue
 		}
 		if acc.ID != "" {
-			s.accounts[acc.ID] = acc
+			s.signInLocked(acc)
 			if acc.ID == activeID {
 				s.activeWorkspaceID = acc.ID
 			}
@@ -109,18 +109,21 @@ func (s *Service) activateAccount(ctx context.Context, gen uint64, acc storage.C
 	}
 	s.mu.Lock()
 	for _, id := range replaced {
-		delete(s.accounts, id)
+		s.removeAccountLocked(id)
 	}
-	s.accounts[acc.ID] = acc
+	s.signInLocked(acc)
 	s.selectWorkspaceLocked(acc.ID)
 	workspace := s.workspaceCtx
 	s.mu.Unlock()
 	return workspace, nil
 }
 
+type selectionKey struct{}
+
 func (s *Service) WorkspaceRequestContext(ctx context.Context, expected string) (context.Context, context.CancelFunc, error) {
 	s.mu.RLock()
 	id := s.activeWorkspaceID
+	selection := AccountSelection{ID: id, Generation: s.accountGen}
 	workspace := s.workspaceCtx
 	s.mu.RUnlock()
 	if expected != "" && expected != id {
@@ -129,7 +132,7 @@ func (s *Service) WorkspaceRequestContext(ctx context.Context, expected string) 
 	if id == LocalWorkspaceID {
 		return ctx, func() {}, nil
 	}
-	scoped, cancel := withWorkspaceContext(ctx, workspace)
+	scoped, cancel := withWorkspaceContext(context.WithValue(ctx, selectionKey{}, selection), workspace)
 	return sessioncontext.WithWorkspaceID(scoped, id), cancel, nil
 }
 

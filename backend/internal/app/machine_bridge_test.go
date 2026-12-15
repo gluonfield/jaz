@@ -95,7 +95,7 @@ func TestMachineBridgeCallsOnlySharedLocalMCPServers(t *testing.T) {
 	defer cancel()
 	bridge.Start(ctx)
 	defer bridge.Stop(context.Background())
-	if _, err := bridge.UpdateConfig(ctx, acc.ID, machinebridge.ShareConfig{Enabled: true, LocalMCPs: []string{allowed.ID}}); err != nil {
+	if _, err := setMachineConfig(ctx, bridge, acc.ID, machinebridge.ShareConfig{Enabled: true, LocalMCPs: []string{allowed.ID}}); err != nil {
 		t.Fatal(err)
 	}
 	for _, id := range []string{allowed.ID, private.ID} {
@@ -115,6 +115,13 @@ func TestMachineBridgeCallsOnlySharedLocalMCPServers(t *testing.T) {
 			t.Fatal("device MCP call did not return")
 		}
 	}
+}
+
+func setMachineConfig(ctx context.Context, s *MachineBridgeSupervisor, workspace string, cfg machinebridge.ShareConfig) (machinebridge.BridgeStatus, error) {
+	return s.EditConfig(ctx, workspace, func(current *machinebridge.ShareConfig) error {
+		*current = cfg
+		return nil
+	})
 }
 
 func machineStatus(t *testing.T, bridge *MachineBridgeSupervisor, workspace string) machinebridge.BridgeStatus {
@@ -283,7 +290,7 @@ func TestMachineBridgeServesOnlyPairedAccountsAcrossWorkspaceChanges(t *testing.
 	if initial.Config.Enabled || initial.DeviceID == "legacy" || initial.Config.AllowExec || len(initial.Config.LocalMCPs) != 0 || len(initial.Config.Grants) != 0 {
 		t.Fatalf("unowned settings leaked to account A: %+v", initial)
 	}
-	if _, err := bridge.UpdateConfig(ctx, a, machinebridge.ShareConfig{
+	if _, err := setMachineConfig(ctx, bridge, a, machinebridge.ShareConfig{
 		Enabled: true, AllowExec: true, LocalMCPs: []string{"a-mcp"},
 		Grants: []machinebridge.FolderGrant{{RootPath: workspace, Mode: machinebridge.AccessReadOnly}},
 	}); err != nil {
@@ -328,7 +335,7 @@ func TestMachineBridgeServesOnlyPairedAccountsAcrossWorkspaceChanges(t *testing.
 	if _, err := bridge.ResolveACPProfile(ctx, b, "acp:codex", 0); !errors.Is(err, machinebridge.ErrDeviceOffline) {
 		t.Fatalf("unpaired account used credentials: %v", err)
 	}
-	if _, err := bridge.UpdateConfig(ctx, b, machinebridge.ShareConfig{Enabled: true}); err != nil {
+	if _, err := setMachineConfig(ctx, bridge, b, machinebridge.ShareConfig{Enabled: true}); err != nil {
 		t.Fatal(err)
 	}
 	helloB := waitSignal(t, connectedCh, "connect B")
@@ -359,10 +366,32 @@ func TestMachineBridgeServesOnlyPairedAccountsAcrossWorkspaceChanges(t *testing.
 		resolveErr <- err
 	}()
 	waitSignal(t, pending, "in-flight credential request for A")
-	if err := cloud.Disconnect(ctx, a); err != nil {
+	editing := make(chan struct{})
+	resume := make(chan struct{})
+	editErr := make(chan error, 1)
+	go func() {
+		_, err := bridge.EditConfig(ctx, b, func(*machinebridge.ShareConfig) error {
+			close(editing)
+			<-resume
+			return nil
+		})
+		editErr <- err
+	}()
+	waitSignal(t, editing, "concurrent edit on B")
+	logout := make(chan error, 1)
+	go func() { logout <- cloud.Disconnect(ctx, a) }()
+	select {
+	case <-closedCh:
+	case <-time.After(3 * time.Second):
+		t.Error("a blocked edit on B kept the revoked socket for A online")
+	}
+	close(resume)
+	if err := waitSignal(t, logout, "logout of A"); err != nil {
 		t.Fatal(err)
 	}
-	waitSignal(t, closedCh, "logout of inactive A")
+	if err := waitSignal(t, editErr, "edit on B"); err != nil {
+		t.Fatal(err)
+	}
 	select {
 	case err := <-resolveErr:
 		if !errors.Is(err, cloudsync.ErrWorkspaceChanged) {
@@ -377,7 +406,7 @@ func TestMachineBridgeServesOnlyPairedAccountsAcrossWorkspaceChanges(t *testing.
 	if !machineStatus(t, bridge, b).Connected {
 		t.Fatal("logging out of A disconnected B")
 	}
-	if _, err := bridge.UpdateConfig(ctx, b, machinebridge.ShareConfig{}); err != nil {
+	if _, err := setMachineConfig(ctx, bridge, b, machinebridge.ShareConfig{}); err != nil {
 		t.Fatal(err)
 	}
 	waitSignal(t, closedCh, "pause B while viewing Local")
@@ -482,7 +511,7 @@ func testInactiveMachineRefresh(t *testing.T, wrongOwner bool) {
 	}
 	cloud := cloudsync.New(store, nil)
 	bridge := NewMachineBridgeSupervisor(cloud, store, nil)
-	initial, err := bridge.UpdateConfig(t.Context(), acc.ID, machinebridge.ShareConfig{Enabled: true})
+	initial, err := setMachineConfig(t.Context(), bridge, acc.ID, machinebridge.ShareConfig{Enabled: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -499,6 +528,41 @@ func testInactiveMachineRefresh(t *testing.T, wrongOwner bool) {
 	if _, err := bridge.Status(acc.ID); !errors.Is(err, cloudsync.ErrNotConnected) {
 		t.Fatalf("expired account retained access to sharing: %v", err)
 	}
+}
+
+func TestSyncRevokesMismatchedMachineOwner(t *testing.T) {
+	closed := make(chan struct{}, 1)
+	mux := http.NewServeMux()
+	mux.HandleFunc("/v1/machines/connect", testMachineSocket(t, "token", make(chan machinebridge.HelloRequest, 1), closed))
+	mux.HandleFunc("/v1/auth/me", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"user_id":"other","org_id":"org"}`))
+	})
+	hub := httptest.NewServer(mux)
+	defer hub.Close()
+	store, err := sqlitestore.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	acc := storage.CloudAccount{ID: "ws", UserID: "owner", OrgID: "org", BaseURL: hub.URL, Token: "token"}
+	if err := store.ApplyCloudWorkspaceChange(t.Context(), storage.CloudWorkspaceChange{SignIn: &acc, ActiveID: acc.ID}); err != nil {
+		t.Fatal(err)
+	}
+	cloud := cloudsync.New(store, nil)
+	bridge := NewMachineBridgeSupervisor(cloud, store, nil)
+	bridge.Start(t.Context())
+	defer bridge.Stop(context.Background())
+	if _, err := setMachineConfig(t.Context(), bridge, acc.ID, machinebridge.ShareConfig{Enabled: true}); err != nil {
+		t.Fatal(err)
+	}
+	waitCondition(t, func() bool { return machineStatus(t, bridge, acc.ID).Connected }, "connected before identity check")
+	if _, err := cloud.SyncNow(t.Context()); err == nil {
+		t.Fatal("sync accepted another user")
+	}
+	if _, err := bridge.Status(acc.ID); !errors.Is(err, cloudsync.ErrNotConnected) {
+		t.Fatalf("sync left mismatched credentials online: %v", err)
+	}
+	waitSignal(t, closed, "identity mismatch closed socket")
 }
 
 func TestMachineBridgeSupervisorLiveConfigUpdatesAndPersistence(t *testing.T) {
@@ -538,7 +602,7 @@ func TestMachineBridgeSupervisorLiveConfigUpdatesAndPersistence(t *testing.T) {
 	defer bridge.Stop(context.Background())
 
 	account := cloud.ActiveWorkspaceID()
-	if _, err := bridge.UpdateConfig(ctx, account, machinebridge.ShareConfig{Enabled: true, Grants: []machinebridge.FolderGrant{{RootPath: workspace, Mode: machinebridge.AccessReadWrite}}}); err != nil {
+	if _, err := setMachineConfig(ctx, bridge, account, machinebridge.ShareConfig{Enabled: true, Grants: []machinebridge.FolderGrant{{RootPath: workspace, Mode: machinebridge.AccessReadWrite}}}); err != nil {
 		t.Fatal(err)
 	}
 	waitSignal(t, connectedCh, "initial connect")
@@ -549,7 +613,7 @@ func TestMachineBridgeSupervisorLiveConfigUpdatesAndPersistence(t *testing.T) {
 		t.Fatalf("unexpected initial status: %+v", initial)
 	}
 
-	updated, err := bridge.UpdateConfig(ctx, account, machinebridge.ShareConfig{
+	updated, err := setMachineConfig(ctx, bridge, account, machinebridge.ShareConfig{
 		Enabled:     true,
 		DisplayName: "Studio Mac",
 		AllowExec:   true,
@@ -572,7 +636,7 @@ func TestMachineBridgeSupervisorLiveConfigUpdatesAndPersistence(t *testing.T) {
 		t.Fatalf("unexpected hello after config update: %+v", updatedHello)
 	}
 
-	if _, err := bridge.UpdateConfig(ctx, account, updated.Config); err != nil {
+	if _, err := setMachineConfig(ctx, bridge, account, updated.Config); err != nil {
 		t.Fatalf("no-op UpdateConfig: %v", err)
 	}
 	select {
@@ -581,7 +645,7 @@ func TestMachineBridgeSupervisorLiveConfigUpdatesAndPersistence(t *testing.T) {
 	case <-time.After(120 * time.Millisecond):
 	}
 
-	if _, err := bridge.UpdateConfig(ctx, account, machinebridge.ShareConfig{
+	if _, err := setMachineConfig(ctx, bridge, account, machinebridge.ShareConfig{
 		Enabled: true,
 		Grants:  []machinebridge.FolderGrant{{ID: "bad", RootPath: filepath.Join(workspace, "missing"), Mode: machinebridge.AccessReadOnly}},
 	}); !errors.Is(err, machinebridge.ErrInvalidRequest) {
@@ -596,7 +660,7 @@ func TestMachineBridgeSupervisorLiveConfigUpdatesAndPersistence(t *testing.T) {
 	}
 	cfg := updated.Config
 	cfg.AllowExec = false
-	saved, err := bridge.UpdateConfig(ctx, account, cfg)
+	saved, err := setMachineConfig(ctx, bridge, account, cfg)
 	if err != nil || len(saved.Config.Grants) != 2 || len(saved.MissingFolders) != 1 || saved.MissingFolders[0] != folderA {
 		t.Fatalf("editing a different setting lost a share: %+v, %v", saved, err)
 	}
@@ -609,7 +673,7 @@ func TestMachineBridgeSupervisorLiveConfigUpdatesAndPersistence(t *testing.T) {
 	if err := os.Rename(folderA+"-moved", folderA); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := bridge.UpdateConfig(ctx, account, saved.Config); err != nil {
+	if _, err := setMachineConfig(ctx, bridge, account, saved.Config); err != nil {
 		t.Fatal(err)
 	}
 	waitSignal(t, closedCh, "disconnect after restoring a share")
@@ -618,7 +682,7 @@ func TestMachineBridgeSupervisorLiveConfigUpdatesAndPersistence(t *testing.T) {
 		t.Fatalf("advertised shares after restoring a folder: %+v", restored)
 	}
 
-	emptyStatus, err := bridge.UpdateConfig(ctx, account, machinebridge.ShareConfig{
+	emptyStatus, err := setMachineConfig(ctx, bridge, account, machinebridge.ShareConfig{
 		Enabled:     true,
 		DisplayName: "Studio Mac",
 		AllowExec:   false,
@@ -636,7 +700,7 @@ func TestMachineBridgeSupervisorLiveConfigUpdatesAndPersistence(t *testing.T) {
 		t.Fatalf("expected 0 grants and LocalExec=false, got %+v", emptyHello)
 	}
 
-	paused, err := bridge.UpdateConfig(ctx, account, machinebridge.ShareConfig{
+	paused, err := setMachineConfig(ctx, bridge, account, machinebridge.ShareConfig{
 		Enabled:     false,
 		DisplayName: "Studio Mac",
 		AllowExec:   false,

@@ -22,7 +22,7 @@ func (s *Service) storeEndpointCache(gen uint64, path string, raw json.RawMessag
 func (s *Service) fetchCachedEndpoint(ctx context.Context, path string, disconnectedFallback json.RawMessage) (json.RawMessage, error) {
 	s.mu.RLock()
 	gen := s.accountGen
-	var acc storage.CloudAccount
+	var acc accountSession
 	var ok bool
 	if s.activeWorkspaceID != "" && s.activeWorkspaceID != LocalWorkspaceID {
 		acc, ok = s.accounts[s.activeWorkspaceID]

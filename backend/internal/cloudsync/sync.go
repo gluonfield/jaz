@@ -41,7 +41,8 @@ func (s *Service) TriggerSync() {
 func (s *Service) SyncNow(ctx context.Context) (Status, error) {
 	s.mu.RLock()
 	id := s.activeWorkspaceID
-	acc, ok := s.accounts[id]
+	session, ok := s.accounts[id]
+	acc := session.CloudAccount
 	gen := s.accountGen
 	workspace := s.workspaceCtx
 	s.mu.RUnlock()
@@ -65,6 +66,10 @@ func (s *Service) SyncNow(ctx context.Context) (Status, error) {
 	me, err := client.getMe(syncCtx, acc.BaseURL, s.latestToken(acc))
 	if err == nil && (me.ID == "" || me.OrgID == "" || !matchesAccount(acc, me)) {
 		err = errCloudIdentityChanged
+	}
+	if err == errCloudIdentityChanged || isUpstreamUnauthorized(err) {
+		_, _ = s.applyTokenResult(syncCtx, acc, exchangeResponse{}, err)
+		return s.Status(ctx), err
 	}
 	if err != nil {
 		s.recordSyncError(syncCtx, gen, acc.ID, err.Error())
@@ -157,7 +162,7 @@ func (s *Service) SyncNow(ctx context.Context) (Status, error) {
 		return s.Status(ctx), err
 	}
 	s.mu.Lock()
-	s.accounts[acc.ID] = cur
+	s.updateAccountLocked(cur)
 	s.mu.Unlock()
 	s.persistMu.Unlock()
 	return s.Status(ctx), nil
@@ -182,7 +187,7 @@ func (s *Service) recordSyncError(ctx context.Context, gen uint64, accountID, me
 	_ = s.store.UpdateCloudSyncState(ctx, accountID, cur.LastSyncAt, message)
 	s.mu.Lock()
 	cur.LastError = message
-	s.accounts[accountID] = cur
+	s.updateAccountLocked(cur)
 	s.mu.Unlock()
 }
 

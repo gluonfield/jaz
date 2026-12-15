@@ -25,6 +25,8 @@ import (
 func TestCloudProjectFoldersOnThisDeviceAreCompletedAndShared(t *testing.T) {
 	stored := map[string][]storage.ProjectLocalFolder{}
 	var patched map[string]json.RawMessage
+	pending := make(chan struct{})
+	respond := make(chan struct{})
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id, isSpace := strings.CutPrefix(r.URL.Path, "/v1/spaces/")
 		switch {
@@ -38,6 +40,10 @@ func TestCloudProjectFoldersOnThisDeviceAreCompletedAndShared(t *testing.T) {
 			var folders []storage.ProjectLocalFolder
 			_ = json.Unmarshal(patched["local_folders"], &folders)
 			stored[id] = folders
+			if id == "delayed" {
+				close(pending)
+				<-respond
+			}
 			if id == "sp_1" && len(folders) > 1 {
 				folders = append(folders, storage.ProjectLocalFolder{ID: "extra", DeviceID: folders[1].DeviceID, Path: t.TempDir()})
 			}
@@ -76,9 +82,7 @@ func TestCloudProjectFoldersOnThisDeviceAreCompletedAndShared(t *testing.T) {
 	}
 	account := cloud.ActiveWorkspaceID()
 	initial := machinebridge.ShareConfig{Enabled: true, Grants: []machinebridge.FolderGrant{{ID: "workspace", Mode: machinebridge.AccessReadWrite, RootPath: workspace}}}
-	if _, err := bridge.UpdateConfig(t.Context(), account, initial); err != nil {
-		t.Fatal(err)
-	}
+	saveSharing(t, cloud, bridge, initial)
 	grants := func() map[string]string {
 		out := map[string]string{}
 		for _, g := range sharingStatus(t, bridge, account).Config.Grants {
@@ -139,5 +143,22 @@ func TestCloudProjectFoldersOnThisDeviceAreCompletedAndShared(t *testing.T) {
 	}
 	if rec := call(http.MethodPatch, "/v1/spaces/sp_1", `{"local_folders":[{"path":"`+folder+`/missing"}]}`); rec.Code != http.StatusBadRequest {
 		t.Fatalf("missing folder = %d %s", rec.Code, rec.Body)
+	}
+
+	reply := make(chan *httptest.ResponseRecorder, 1)
+	go func() {
+		reply <- call(http.MethodPatch, "/v1/spaces/delayed", `{"local_folders":[{"path":"`+inWorkspace+`"}]}`)
+	}()
+	select {
+	case <-pending:
+	case rec := <-reply:
+		t.Fatalf("patch never reached Cloud: %d", rec.Code)
+	}
+	func() {
+		defer close(respond)
+		saveSharing(t, cloud, bridge, machinebridge.ShareConfig{Enabled: true})
+	}()
+	if rec := <-reply; rec.Code != http.StatusConflict || len(grants()) != 0 {
+		t.Fatalf("delayed project response restored revoked access: %d %v", rec.Code, grants())
 	}
 }

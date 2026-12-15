@@ -32,7 +32,7 @@ type Service struct {
 	log    *log.Logger
 
 	mu                   sync.RWMutex
-	accounts             map[string]storage.CloudAccount
+	accounts             map[string]accountSession
 	activeWorkspaceID    string
 	accountGen           uint64
 	workspaceCtx         context.Context
@@ -58,7 +58,7 @@ func New(store storage.CloudMirrorStore, logger *log.Logger) *Service {
 		store:             store,
 		client:            newCloudClient(),
 		log:               logger.WithPrefix("cloudsync"),
-		accounts:          map[string]storage.CloudAccount{},
+		accounts:          map[string]accountSession{},
 		activeWorkspaceID: LocalWorkspaceID,
 		endpointCache:     map[string]cachedEndpoint{},
 		syncGate:          make(chan struct{}, 1),
@@ -105,37 +105,6 @@ func (s *Service) notifyAccountChanged(ctx context.Context) {
 	}
 }
 
-func (s *Service) SetOnCredentialsChanged(fn func()) {
-	s.mu.Lock()
-	s.onCredentialsChanged = fn
-	s.mu.Unlock()
-}
-
-func (s *Service) notifyCredentialsChanged() {
-	s.mu.RLock()
-	fn := s.onCredentialsChanged
-	s.mu.RUnlock()
-	if fn != nil {
-		fn()
-	}
-}
-
-type MachineAccount struct {
-	BaseURL, OrgID, UserID, Token string
-}
-
-func (s *Service) MachineAccounts() map[string]MachineAccount {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	accounts := make(map[string]MachineAccount, len(s.accounts))
-	for id, acc := range s.accounts {
-		if acc.Token != "" && acc.UserID != "" && acc.OrgID != "" && acc.BaseURL != "" {
-			accounts[id] = MachineAccount{BaseURL: acc.BaseURL, OrgID: acc.OrgID, UserID: acc.UserID, Token: acc.Token}
-		}
-	}
-	return accounts
-}
-
 func (s *Service) ActiveWorkspaceID() string {
 	s.mu.RLock()
 	id := s.activeWorkspaceID
@@ -170,7 +139,7 @@ func (s *Service) activeAccountWithGen() (storage.CloudAccount, uint64, bool) {
 		return storage.CloudAccount{}, gen, false
 	}
 	acc, ok := s.accounts[s.activeWorkspaceID]
-	return acc, gen, ok
+	return acc.CloudAccount, gen, ok
 }
 
 func (s *Service) accountForContext(ctx context.Context) (storage.CloudAccount, uint64, bool) {
@@ -181,7 +150,7 @@ func (s *Service) accountForContext(ctx context.Context) (storage.CloudAccount, 
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	acc, ok := s.accounts[ws]
-	return acc, s.accountGen, ok && ws != LocalWorkspaceID
+	return acc.CloudAccount, s.accountGen, ok && ws != LocalWorkspaceID
 }
 
 func (s *Service) currentGeneration() uint64 {
@@ -417,7 +386,7 @@ func (s *Service) Disconnect(ctx context.Context, workspaceID string) error {
 		return err
 	}
 	s.mu.Lock()
-	delete(s.accounts, target)
+	s.removeAccountLocked(target)
 	if s.activeWorkspaceID == target {
 		s.selectWorkspaceLocked(LocalWorkspaceID)
 	}

@@ -84,20 +84,19 @@ func (s *MachineBridgeSupervisor) reconcileLocked() {
 	if s.base == nil || s.base.Err() != nil {
 		return
 	}
-	accounts := s.cloud.MachineAccounts()
 	for workspace, c := range s.connections {
-		if c.account != accounts[workspace] {
+		if c.account.Revoked() {
 			s.disconnect(workspace)
 		}
 	}
-	for workspace, acc := range accounts {
+	for _, acc := range s.cloud.MachineAccounts() {
 		pair, err := s.loadPairing(acc)
 		if err != nil {
-			s.disconnect(workspace)
+			s.disconnect(acc.ID)
 			s.log.Warn("load machine pairing failed", "error", err)
 			continue
 		}
-		s.connect(workspace, acc, pair)
+		s.connect(acc, pair)
 	}
 }
 
@@ -110,7 +109,8 @@ func (s *MachineBridgeSupervisor) disconnect(workspace string) {
 	}
 }
 
-func (s *MachineBridgeSupervisor) connect(workspace string, acc cloudsync.MachineAccount, pair machinePairing) {
+func (s *MachineBridgeSupervisor) connect(acc cloudsync.MachineAccount, pair machinePairing) {
+	workspace := acc.ID
 	cfg := pair.Config
 	if !cfg.Enabled {
 		s.disconnect(workspace)
@@ -122,10 +122,10 @@ func (s *MachineBridgeSupervisor) connect(workspace string, acc cloudsync.Machin
 		return
 	}
 	s.disconnect(workspace)
-	if s.cloud.MachineAccounts()[workspace] != acc {
+	if acc.Revoked() {
 		return
 	}
-	ctx, cancel := context.WithCancel(sessioncontext.WithWorkspaceID(s.base, workspace))
+	ctx, cancel := acc.Context(sessioncontext.WithWorkspaceID(s.base, workspace))
 	c := &machineConnection{account: acc, deviceID: pair.DeviceID, configHash: hash, cancel: cancel, done: make(chan struct{})}
 	s.connections[workspace] = c
 	mcp := mcpruntime.NewManager(s.store, s.store, tools.NewRegistry(), s.log)
@@ -176,6 +176,7 @@ func (s *MachineBridgeSupervisor) connect(workspace string, acc cloudsync.Machin
 	c.client = client
 	go func() {
 		defer close(c.done)
+		defer cancel()
 		defer mcp.Close()
 		_ = client.Run(ctx)
 	}()
@@ -185,7 +186,7 @@ func (s *MachineBridgeSupervisor) connection(workspace string) *machineConnectio
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	c := s.connections[workspace]
-	if c == nil || s.base.Err() != nil || c.account != s.cloud.MachineAccounts()[workspace] {
+	if c == nil || s.base.Err() != nil || c.account.Revoked() {
 		return nil
 	}
 	return c

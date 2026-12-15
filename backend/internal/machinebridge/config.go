@@ -36,7 +36,6 @@ type BridgeStatus struct {
 
 type Controller interface {
 	Status(workspace string) (BridgeStatus, error)
-	UpdateConfig(ctx context.Context, workspace string, cfg ShareConfig) (BridgeStatus, error)
 	EditConfig(ctx context.Context, workspace string, edit func(*ShareConfig) error) (BridgeStatus, error)
 }
 

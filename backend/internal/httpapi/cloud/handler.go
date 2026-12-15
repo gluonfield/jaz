@@ -348,7 +348,7 @@ func WriteError(w http.ResponseWriter, err error) {
 		httpapi.WriteError(w, http.StatusBadRequest, err)
 	case errors.Is(err, cloudsync.ErrNotFound):
 		httpapi.WriteError(w, http.StatusNotFound, err)
-	case errors.Is(err, cloudsync.ErrWorkspaceChanged):
+	case errors.Is(err, cloudsync.ErrWorkspaceChanged), errors.Is(err, machinebridge.ErrConflict):
 		httpapi.WriteError(w, http.StatusConflict, err)
 	case errors.Is(err, cloudsync.ErrNotConnected):
 		httpapi.WriteError(w, http.StatusUnauthorized, err)

@@ -7,8 +7,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -27,7 +25,6 @@ import (
 	sessionsapi "github.com/gluonfield/jaz/backend/internal/httpapi/sessions"
 	usageapi "github.com/gluonfield/jaz/backend/internal/httpapi/usage"
 	"github.com/gluonfield/jaz/backend/internal/loops"
-	"github.com/gluonfield/jaz/backend/internal/machinebridge"
 	"github.com/gluonfield/jaz/backend/internal/server"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
@@ -746,122 +743,6 @@ func TestExpiredCloudSessionIsNotRelayedAsLocalAuthRejection(t *testing.T) {
 		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
 		if rec.Code != http.StatusUnauthorized || strings.Contains(rec.Body.String(), `"code"`) {
 			t.Fatalf("%s: want an uncoded 401, got %d %s", path, rec.Code, rec.Body.String())
-		}
-	}
-}
-
-func TestCloudMachineBridgeEndpoints(t *testing.T) {
-	store, err := sqlitestore.New(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
-
-	cloudSvc := cloudWorkspace(t, store)
-
-	// 1. Nil bridge controller returns 501 Not Implemented.
-	disabledHandler := cloudapi.NewHandler(cloudSvc)
-	disabledSrv := &server.Server{
-		Store: store,
-		Cloud: cloudSvc,
-		Routes: server.Routes{
-			{Pattern: "GET /v1/cloud/machine-bridge", Handler: http.HandlerFunc(disabledHandler.MachineBridgeStatus)},
-			{Pattern: "PUT /v1/cloud/machine-bridge", Handler: http.HandlerFunc(disabledHandler.UpdateMachineBridge)},
-		},
-	}
-	for _, method := range []string{http.MethodGet, http.MethodPut} {
-		rec := httptest.NewRecorder()
-		disabledSrv.Handler().ServeHTTP(rec, httptest.NewRequest(method, "/v1/cloud/machine-bridge", bytes.NewBufferString(`{}`)))
-		if rec.Code != http.StatusNotImplemented {
-			t.Fatalf("%s with nil bridge status=%d want 501 body=%s", method, rec.Code, rec.Body.String())
-		}
-	}
-
-	// 2. Live bridge controller serves GET/PUT and validates payloads strictly.
-	workspace := t.TempDir()
-	sharedDir := filepath.Join(t.TempDir(), "Work Repo")
-	if err := os.MkdirAll(sharedDir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	bridge := app.NewMachineBridgeSupervisor(cloudSvc, store, nil)
-	cloudHandler := cloudapi.NewHandler(cloudSvc).WithMachineBridge(bridge)
-	srv := &server.Server{
-		Store: store,
-		Cloud: cloudSvc,
-		Routes: server.Routes{
-			{Pattern: "GET /v1/cloud/machine-bridge", Handler: http.HandlerFunc(cloudHandler.MachineBridgeStatus)},
-			{Pattern: "PUT /v1/cloud/machine-bridge", Handler: http.HandlerFunc(cloudHandler.UpdateMachineBridge)},
-		},
-	}
-	h := srv.Handler()
-	request := func(method string, body io.Reader) *http.Request {
-		r := httptest.NewRequest(method, "/v1/cloud/machine-bridge", body)
-		r.Header.Set(cloudsync.WorkspaceHeader, cloudSvc.ActiveWorkspaceID())
-		return r
-	}
-	for _, workspace := range []string{"", "other", cloudsync.LocalWorkspaceID} {
-		for _, method := range []string{http.MethodGet, http.MethodPut} {
-			rec := httptest.NewRecorder()
-			r := request(method, strings.NewReader(`{"enabled":true,"allow_exec":true}`))
-			r.Header.Set(cloudsync.WorkspaceHeader, workspace)
-			h.ServeHTTP(rec, r)
-			if rec.Code != http.StatusConflict {
-				t.Errorf("%s with workspace %q: %d %s", method, workspace, rec.Code, rec.Body)
-			}
-		}
-	}
-	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, request(http.MethodGet, nil))
-	if rec.Code != http.StatusOK {
-		t.Fatalf("GET machine-bridge status=%d body=%s", rec.Code, rec.Body.String())
-	}
-	var initial machinebridge.BridgeStatus
-	if err := json.Unmarshal(rec.Body.Bytes(), &initial); err != nil {
-		t.Fatal(err)
-	}
-	if initial.DeviceID == "" || initial.Config.Enabled || initial.Config.AllowExec || len(initial.Config.Grants) != 0 {
-		t.Fatalf("unexpected initial GET status: %+v", initial)
-	}
-
-	payload, err := json.Marshal(machinebridge.ShareConfig{
-		Enabled:     true,
-		DisplayName: "Office Mac",
-		AllowExec:   true,
-		Grants: []machinebridge.FolderGrant{
-			{RootPath: sharedDir, Mode: machinebridge.AccessReadWrite},
-		},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	rec = httptest.NewRecorder()
-	h.ServeHTTP(rec, request(http.MethodPut, bytes.NewReader(payload)))
-	if rec.Code != http.StatusOK {
-		t.Fatalf("PUT machine-bridge status=%d body=%s", rec.Code, rec.Body.String())
-	}
-	var saved machinebridge.BridgeStatus
-	if err := json.Unmarshal(rec.Body.Bytes(), &saved); err != nil {
-		t.Fatal(err)
-	}
-	if saved.DeviceID != initial.DeviceID || saved.Config.DisplayName != "Office Mac" || !saved.Config.AllowExec || len(saved.Config.Grants) != 1 || saved.Config.Grants[0].ID != "work-repo" {
-		t.Fatalf("unexpected saved PUT status: %+v", saved)
-	}
-
-	// Invalid payloads return 400.
-	badBodies := []string{
-		`null`,
-		`{not-json`,
-		`{"enabled":true}{"extra":1}`,
-		fmt.Sprintf(`{"enabled":true,"grants":[{"id":"x","root_path":%q,"mode":"ro"}]}`, filepath.Join(workspace, "missing")),
-		fmt.Sprintf(`{"enabled":true,"grants":[{"id":"x","root_path":%q,"mode":"admin"}]}`, sharedDir),
-		fmt.Sprintf(`{"enabled":true,"grants":[{"id":"bad=id","root_path":%q,"mode":"ro"}]}`, sharedDir),
-		`{"enabled":true,"display_name":"Bad\nName","grants":[]}`,
-	}
-	for _, body := range badBodies {
-		rec = httptest.NewRecorder()
-		h.ServeHTTP(rec, request(http.MethodPut, bytes.NewBufferString(body)))
-		if rec.Code != http.StatusBadRequest {
-			t.Fatalf("PUT invalid body %s status=%d want 400 resp=%s", body, rec.Code, rec.Body.String())
 		}
 	}
 }

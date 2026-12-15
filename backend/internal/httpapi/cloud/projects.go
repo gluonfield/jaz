@@ -9,7 +9,6 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/cloudsync"
 	"github.com/gluonfield/jaz/backend/internal/httpapi"
 	"github.com/gluonfield/jaz/backend/internal/machinebridge"
-	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
 // ProjectsHandler serves Cloud projects. With this computer's bridge it
@@ -34,18 +33,19 @@ func (h *ProjectsHandler) CreateSpace(w http.ResponseWriter, r *http.Request) {
 		httpapi.WriteError(w, http.StatusBadRequest, errors.New("project name is required"))
 		return
 	}
-	var err error
-	if body.LocalFolders, err = h.completeFolders(r.Context(), body.LocalFolders); err != nil {
+	change, err := h.completeFolders(r.Context(), body.LocalFolders)
+	if err != nil {
 		httpapi.WriteError(w, http.StatusBadRequest, err)
 		return
 	}
+	body.LocalFolders = change.entries
 	created, err := h.service.CreateSpace(r.Context(), body)
 	if err != nil {
 		WriteError(w, err)
 		return
 	}
-	if err := h.shareFolders(r.Context(), created.ID, body.LocalFolders); err != nil {
-		httpapi.WriteError(w, http.StatusInternalServerError, err)
+	if err := h.shareFolders(r.Context(), created.ID, change); err != nil {
+		WriteError(w, err)
 		return
 	}
 	httpapi.WriteJSON(w, http.StatusCreated, created)
@@ -54,9 +54,9 @@ func (h *ProjectsHandler) CreateSpace(w http.ResponseWriter, r *http.Request) {
 func (h *ProjectsHandler) PatchSpace(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	body, err := ReadLimitedBody(w, r)
-	var folders []storage.ProjectLocalFolder
+	var change projectFolders
 	if err == nil {
-		body, folders, err = h.completePatch(r.Context(), body)
+		body, change, err = h.completePatch(r.Context(), body)
 	}
 	if err != nil {
 		httpapi.WriteError(w, http.StatusBadRequest, err)
@@ -67,9 +67,9 @@ func (h *ProjectsHandler) PatchSpace(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, err)
 		return
 	}
-	if folders != nil {
-		if err := h.shareFolders(r.Context(), id, folders); err != nil {
-			httpapi.WriteError(w, http.StatusInternalServerError, err)
+	if change.entries != nil {
+		if err := h.shareFolders(r.Context(), id, change); err != nil {
+			WriteError(w, err)
 			return
 		}
 	}
@@ -92,8 +92,8 @@ func (h *ProjectsHandler) DeleteSpace(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, err)
 		return
 	}
-	if err := h.shareFolders(r.Context(), id, nil); err != nil {
-		httpapi.WriteError(w, http.StatusInternalServerError, err)
+	if err := h.shareFolders(r.Context(), id, projectFolders{}); err != nil {
+		WriteError(w, err)
 		return
 	}
 	WriteRawJSON(w, status, raw)
