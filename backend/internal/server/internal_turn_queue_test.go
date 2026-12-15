@@ -2,7 +2,6 @@ package server
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -35,7 +34,7 @@ func TestSessionQueueActionPreservesInternalMessages(t *testing.T) {
 
 	firstID := queuedMessageID(t, store, session.ID, "first")
 	secondID := queuedMessageID(t, store, session.ID, "second")
-	req := httptest.NewRequest(http.MethodPost, "/v1/sessions/"+session.ID+"/queue", strings.NewReader(`{"op":"reorder","ids":["`+secondID+`","`+firstID+`"]}`))
+	req := httptest.NewRequest(http.MethodPost, "/v1/threads/"+session.ID+"/queue", strings.NewReader(`{"op":"reorder","ids":["`+secondID+`","`+firstID+`"]}`))
 	req.Header.Set("Content-Type", "application/json")
 	res := httptest.NewRecorder()
 
@@ -85,13 +84,13 @@ func TestSessionQueueSteerCannotClaimInternalMessage(t *testing.T) {
 		Slug:  session.Slug,
 		State: acp.StateRunning,
 	}}
-	req := httptest.NewRequest(http.MethodPost, "/v1/sessions/"+session.ID+"/queue", strings.NewReader(`{"op":"steer","id":"internal"}`))
+	req := httptest.NewRequest(http.MethodPost, "/v1/threads/"+session.ID+"/queue", strings.NewReader(`{"op":"steer","id":"internal"}`))
 	req.Header.Set("Content-Type", "application/json")
 	res := httptest.NewRecorder()
 
 	(&Server{Store: store, ACP: manager}).Handler().ServeHTTP(res, req)
 
-	if res.Code != http.StatusBadRequest {
+	if res.Code != http.StatusNotFound {
 		t.Fatalf("status = %d, body = %s", res.Code, res.Body.String())
 	}
 	loaded, err := store.LoadSession(session.ID)
@@ -209,59 +208,6 @@ func TestPublicQueueRunsBeforeBackgroundCompletion(t *testing.T) {
 	internal := waitForACPInternal(t, manager, "child result")
 	if internal.Session != session.ID {
 		t.Fatalf("completion targeted wrong session: %#v", internal)
-	}
-}
-
-func TestSessionQueueSteerRestoresPublicPromptAfterInternalPrefix(t *testing.T) {
-	store, err := jsonstore.New(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	session, err := store.CreateSession(storage.CreateSession{
-		Slug:    "internal-prefix-steer-fail",
-		Runtime: storage.RuntimeACP,
-		RuntimeRef: &storage.RuntimeRef{
-			Type:      storage.RuntimeACP,
-			Agent:     "codex",
-			SessionID: "acp-session",
-		},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	session.Status = storage.StatusRunning
-	session.QueuedMessages = append([]storage.QueuedMessage{storage.NewInternalQueuedMessage("child result")}, queuedMessages("first", "second", "third")...)
-	if err := store.SaveSession(session); err != nil {
-		t.Fatal(err)
-	}
-	manager := &fakeACPManager{
-		job: acp.Job{
-			ID:    session.ID,
-			Slug:  session.Slug,
-			State: acp.StateRunning,
-		},
-		sendErr: errors.New("steer failed"),
-	}
-	secondID := queuedMessageID(t, store, session.ID, "second")
-	req := httptest.NewRequest(http.MethodPost, "/v1/sessions/"+session.ID+"/queue", strings.NewReader(`{"op":"steer","id":"`+secondID+`"}`))
-	req.Header.Set("Content-Type", "application/json")
-	res := httptest.NewRecorder()
-
-	(&Server{Store: store, ACP: manager}).Handler().ServeHTTP(res, req)
-
-	if res.Code != http.StatusOK {
-		t.Fatalf("status = %d, body = %s", res.Code, res.Body.String())
-	}
-	loaded := waitForSession(t, store, session.ID, func(loaded storage.Session) bool {
-		return queuedTexts(loaded.QueuedMessages) == "child result|first|second|third" &&
-			loaded.Status == storage.StatusError &&
-			strings.Contains(loaded.Error, "steer failed")
-	})
-	if !loaded.QueuedMessages[0].IsInternal() || queuedTexts(loaded.QueuedMessages) != "child result|first|second|third" {
-		t.Fatalf("queue = %#v, want internal prefix plus restored public order", loaded.QueuedMessages)
-	}
-	if loaded.PendingSteer != nil {
-		t.Fatalf("pending steer = %#v, want cleared after failed steer", loaded.PendingSteer)
 	}
 }
 

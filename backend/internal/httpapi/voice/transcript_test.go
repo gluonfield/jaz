@@ -28,7 +28,7 @@ func TestTranscriptPersistsSpeechAndPublishesReplacements(t *testing.T) {
 	updates := bus.Subscribe(t.Context(), session.ID)
 	handler := NewHandler(nil, live.NewTranscript(store, bus))
 	mux := http.NewServeMux()
-	mux.HandleFunc("POST /v1/sessions/{session}/voice/transcript", handler.Transcript)
+	mux.HandleFunc("POST /v1/threads/{session}/voice/transcript", handler.Transcript)
 	spokenAt := time.Now().UTC().Add(-time.Minute).Truncate(time.Millisecond)
 	message := sessionevents.VoiceMessage{ID: "utterance", CallID: "call", Role: "user", Text: "List", At: spokenAt}
 	post := func(id string, messages []sessionevents.VoiceMessage) int {
@@ -38,7 +38,7 @@ func TestTranscriptPersistsSpeechAndPublishesReplacements(t *testing.T) {
 			t.Fatal(err)
 		}
 		response := httptest.NewRecorder()
-		mux.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/v1/sessions/"+id+"/voice/transcript", bytes.NewReader(body)))
+		mux.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/v1/threads/"+id+"/voice/transcript", bytes.NewReader(body)))
 		return response.Code
 	}
 	for _, text := range []string{"List", "List the files.", "List the files."} {

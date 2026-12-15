@@ -26,14 +26,6 @@ func (m *Manager) Status(ref string) (Job, error) {
 	return job, nil
 }
 
-func (m *Manager) StreamStatus(ref string) (StreamView, error) {
-	if job, err := m.job(ref); err == nil {
-		return job.streamView(), nil
-	}
-	job, err := m.Status(ref)
-	return StreamViewFromJob(job), err
-}
-
 func (m *Manager) CanSteer(ref string) bool {
 	job, err := m.job(ref)
 	if err != nil {

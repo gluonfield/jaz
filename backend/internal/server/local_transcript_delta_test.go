@@ -32,9 +32,8 @@ func TestLocalTranscriptCheckpointAndDeltas(t *testing.T) {
 	}
 	messages := sessionsapi.NewMessagesHandler(transcript.NewService(store, noLiveTranscript{}))
 	handler := (&Server{Store: store, Events: sessionevents.New(), Routes: Routes{
-		{Pattern: "GET /v1/sessions", Handler: sessionsapi.NewListHandler(store)},
-		{Pattern: "GET /v1/sessions/{session}/messages", Handler: messages},
-		{Pattern: "GET /v1/threads/{id}/messages", Handler: http.HandlerFunc(messages.CanonicalHistory)},
+		{Pattern: "GET /v1/threads", Handler: sessionsapi.NewListHandler(store)},
+		{Pattern: "GET /v1/threads/{id}/messages", Handler: messages},
 	}}).Handler()
 	get := func(path string, status int, out any) {
 		t.Helper()
@@ -79,7 +78,7 @@ func TestLocalTranscriptCheckpointAndDeltas(t *testing.T) {
 		View         string                `json:"history_view"`
 		MetadataETag string                `json:"metadata_etag"`
 	}
-	detail := "/v1/sessions/" + session.ID
+	detail := "/v1/threads/" + session.ID
 	var empty struct {
 		Revision int64  `json:"transcript_revision"`
 		Head     *int64 `json:"latest_event_seq"`
@@ -98,42 +97,32 @@ func TestLocalTranscriptCheckpointAndDeltas(t *testing.T) {
 	get(detail, http.StatusOK, &sessionDetail)
 	checkpoint := sessionDetail.TranscriptCheckpoint
 	var listed struct {
-		Sessions []sessionview.Response `json:"sessions"`
+		Sessions []sessionview.Response `json:"threads"`
 	}
-	get("/v1/sessions", http.StatusOK, &listed)
+	get("/v1/threads", http.StatusOK, &listed)
 	if checkpoint == nil || checkpoint.Revision != empty.Revision || checkpoint.Head <= 1 ||
 		len(listed.Sessions) != 1 || listed.Sessions[0].TranscriptCheckpoint == nil || *listed.Sessions[0].TranscriptCheckpoint != *checkpoint {
 		t.Fatalf("thread checkpoints: detail=%+v list=%+v", checkpoint, listed.Sessions)
 	}
-	legacy := canonicalRequest(handler, http.MethodGet, detail+"/messages", "")
-	var before page
-	if err := json.Unmarshal(legacy.Body.Bytes(), &before); legacy.Code != http.StatusOK || err != nil ||
-		before.Latest != 1 || before.Session.TranscriptCheckpoint == nil || *before.Session.TranscriptCheckpoint != *checkpoint ||
-		strings.Contains(legacy.Body.String(), `"replay_cursor"`) {
-		t.Fatalf("legacy transcript = %d %s (%v)", legacy.Code, legacy.Body, err)
-	}
-
 	appendMessage(session.ID, "assistant", "message-only write")
 	appendEvent(session.ID, sessionevents.TypeSession)
 	appendMessage(session.ID, "user", "last write")
-	for _, endpoint := range []string{detail + "/messages", "/v1/threads/" + session.ID + "/messages"} {
-		var first, rest page
-		get(endpoint+query(checkpoint.Head, checkpoint.Revision)+"&limit=1", http.StatusOK, &first)
-		if len(first.Messages) != 1 || first.Messages[0].Content != "message-only write" || len(first.Events) != 0 ||
-			first.Cursor <= checkpoint.Head || first.Cursor >= first.Head || first.HasEarlier || first.Revision != checkpoint.Revision {
-			t.Fatalf("%s first delta = %+v", endpoint, first)
-		}
-		get(endpoint+query(first.Cursor, first.Revision), http.StatusOK, &rest)
-		if len(rest.Events) != 1 || rest.Events[0].Seq <= first.Cursor || len(rest.Messages) != 1 || rest.Messages[0].Content != "last write" || rest.Cursor != first.Head {
-			t.Fatalf("%s remaining delta = %+v", endpoint, rest)
-		}
-		get(endpoint+query(rest.Cursor, rest.Revision)+"&history_view="+rest.View, http.StatusNotModified, nil)
-		get(endpoint+query(rest.Cursor+1, rest.Revision), http.StatusConflict, nil)
-		get(endpoint+"?after_seq=0", http.StatusBadRequest, nil)
-		get(endpoint+query(0, rest.Revision)+"&before_seq=1", http.StatusBadRequest, nil)
+	endpoint := detail + "/messages"
+	var first, rest page
+	get(endpoint+query(checkpoint.Head, checkpoint.Revision)+"&limit=1", http.StatusOK, &first)
+	if len(first.Messages) != 1 || first.Messages[0].Content != "message-only write" || len(first.Events) != 0 ||
+		first.Cursor <= checkpoint.Head || first.Cursor >= first.Head || first.HasEarlier || first.Revision != checkpoint.Revision {
+		t.Fatalf("%s first delta = %+v", endpoint, first)
 	}
+	get(endpoint+query(first.Cursor, first.Revision), http.StatusOK, &rest)
+	if len(rest.Events) != 1 || rest.Events[0].Seq <= first.Cursor || len(rest.Messages) != 1 || rest.Messages[0].Content != "last write" || rest.Cursor != first.Head {
+		t.Fatalf("%s remaining delta = %+v", endpoint, rest)
+	}
+	get(endpoint+query(rest.Cursor, rest.Revision)+"&history_view="+rest.View, http.StatusNotModified, nil)
+	get(endpoint+query(rest.Cursor+1, rest.Revision), http.StatusConflict, nil)
+	get(endpoint+"?after_seq=0", http.StatusBadRequest, nil)
+	get(endpoint+query(0, rest.Revision)+"&before_seq=1", http.StatusBadRequest, nil)
 
-	endpoint := "/v1/threads/" + session.ID + "/messages"
 	etagRequest := func(path string, validators ...string) *httptest.ResponseRecorder {
 		t.Helper()
 		request := httptest.NewRequest(http.MethodGet, path, nil)
@@ -155,7 +144,7 @@ func TestLocalTranscriptCheckpointAndDeltas(t *testing.T) {
 	}
 	var named, renamed page
 	get(endpoint, http.StatusOK, &named)
-	rename := canonicalRequest(handler, http.MethodPost, detail+"/rename", `{"title":"A new title"}`)
+	rename := canonicalRequest(handler, http.MethodPatch, detail, `{"title":"A new title"}`)
 	if rename.Code != http.StatusOK {
 		t.Fatalf("rename = %d %s", rename.Code, rename.Body)
 	}
@@ -189,7 +178,7 @@ func TestLocalTranscriptCheckpointAndDeltas(t *testing.T) {
 	botThread := "/v1/threads/" + bot.ID
 	botPath := botThread + "/messages"
 	var botDetail sessionview.Response
-	get("/v1/sessions/"+bot.ID, http.StatusOK, &botDetail)
+	get("/v1/threads/"+bot.ID, http.StatusOK, &botDetail)
 	appendMessage(bot.ID, "user", "visible")
 	var botPage, hidden page
 	get(botPath+query(0, botDetail.Revision), http.StatusOK, &botPage)

@@ -955,7 +955,7 @@ func TestCORSAllowsDeletePreflight(t *testing.T) {
 
 func TestCORSAllowsStaticWebClient(t *testing.T) {
 	handler := (&Server{ModelCatalog: modelcatalog.NewService(nil)}).Handler()
-	req := httptest.NewRequest(http.MethodOptions, "https://server.example.com/v1/sessions", nil)
+	req := httptest.NewRequest(http.MethodOptions, "https://server.example.com/v1/threads", nil)
 	req.Header.Set("Origin", "https://web.jaz.chat")
 	req.Header.Set("Access-Control-Request-Method", http.MethodGet)
 	req.Header.Set("Access-Control-Request-Private-Network", "true")

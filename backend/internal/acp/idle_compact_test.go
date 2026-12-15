@@ -13,7 +13,7 @@ import (
 // queueUser appends a message through the session queue endpoint.
 func (p *jazProcess) queueUser(thread, message string) {
 	p.t.Helper()
-	req := httptest.NewRequest(http.MethodPost, "/v1/sessions/"+thread+"/queue", strings.NewReader(`{"op":"append","message":`+message+`}`))
+	req := httptest.NewRequest(http.MethodPost, "/v1/threads/"+thread+"/queue", strings.NewReader(`{"op":"append","message":`+message+`}`))
 	res := httptest.NewRecorder()
 	p.server.Handler().ServeHTTP(res, req)
 	if res.Code != http.StatusOK {
@@ -38,7 +38,7 @@ func TestAFullBotCompactsOnlyWhenRequested(t *testing.T) {
 		}
 	}
 	request := jaz.chatHTTP()
-	request("POST", "/v1/sessions/"+bot.ID+"/seen", "", http.StatusOK)
+	request("PUT", "/v1/threads/"+bot.ID+"/user-state", `{"unread":false}`, http.StatusOK)
 	request("POST", "/v1/sessions/"+bot.ID+"/compact", "", http.StatusOK)
 	jaz.idle(bot.ID)
 	if got := jaz.compacts(); got != 1 {

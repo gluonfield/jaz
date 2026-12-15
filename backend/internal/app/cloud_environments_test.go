@@ -65,7 +65,7 @@ func TestDesktopCloudEnvironmentRoutes(t *testing.T) {
 		{"PUT", "/v1/environments/env/draft", cloud.ActiveWorkspaceID(), draft, `"saved":` + draft, 200},
 		{"PUT", "/v1/environments/env/draft", "another-workspace", draft, "active Cloud workspace changed", 409},
 		{"POST", "/v1/spaces", "", `{"name":"Demo","default_environment_id":"env"}`, `"default_environment_id":"env"`, 201},
-		{"POST", "/v1/sessions", "", `{"backend":"cloud","title":"Scoped","environment_id":"env"}`, `"owner_user_id":"owner"`, 200},
+		{"POST", "/v1/threads", "", `{"backend":"cloud","title":"Scoped","environment_id":"env"}`, `"owner_user_id":"owner"`, 200},
 	} {
 		r := httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body))
 		r.Header.Set("Authorization", "Bearer local-key")

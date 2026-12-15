@@ -79,10 +79,10 @@ func TestCompletedTurnPayloadIsReleasedAndRestoredOnDemand(t *testing.T) {
 	job.turnResultDiscarded = false
 	manager.addJob(job, nil)
 
-	release := manager.RetainStream(session.ID)
+	release := manager.retainTurnResult(session.ID)
 	manager.discardTurnResultWhenReleased(job)
 	if job.resultDiscarded() {
-		t.Fatal("stream reader did not retain completed result")
+		t.Fatal("reader did not retain completed result")
 	}
 	release()
 	if !job.resultDiscarded() || job.Snapshot().Assistant != "" || len(job.Snapshot().ToolCalls) != 0 {
@@ -129,28 +129,5 @@ func TestHydrationJobsReadsOnlyRequestedLightweightState(t *testing.T) {
 	}
 	if len(view.Plan) != 1 || len(view.Permissions) != 1 {
 		t.Fatalf("hydration lost live metadata: %#v", view)
-	}
-}
-
-func TestJobStreamViewContainsOnlyStreamFields(t *testing.T) {
-	job := &jobState{Job: Job{
-		Assistant: "answer",
-		Thought:   "reasoning",
-		ToolCalls: []sessionevents.ACPToolCall{{
-			ID:        "tool-1",
-			Title:     "Read file",
-			Content:   []sessionevents.ACPToolContent{{Type: "text", Text: "large output"}},
-			RawInput:  map[string]any{"path": "/large"},
-			RawOutput: []byte(`"large output"`),
-		}},
-		Permissions: []sessionevents.ACPPermission{{ID: "permission-1"}},
-	}}
-
-	snapshot := job.streamView()
-	if snapshot.Assistant != "answer" || snapshot.Thought != "reasoning" {
-		t.Fatalf("stream text = %q/%q", snapshot.Assistant, snapshot.Thought)
-	}
-	if len(snapshot.Tools) != 1 || snapshot.Tools[0].ID != "tool-1" || snapshot.Tools[0].Title != "Read file" {
-		t.Fatalf("stream tool identity = %#v", snapshot.Tools)
 	}
 }

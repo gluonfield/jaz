@@ -10,11 +10,13 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gluonfield/jaz/backend/internal/acp"
 	"github.com/gluonfield/jaz/backend/internal/filepathx"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
+	"github.com/gluonfield/jaz/protocol"
 )
 
 func TestUploadAttachmentStoresServerFile(t *testing.T) {
@@ -164,7 +166,7 @@ func TestAttachmentContentMissingFileReturnsNotFound(t *testing.T) {
 	}
 }
 
-func TestACPStreamResolvesAttachmentIDs(t *testing.T) {
+func TestThreadTurnResolvesAttachmentIDs(t *testing.T) {
 	for _, state := range []string{acp.StateIdle, acp.StateRunning} {
 		t.Run(state, func(t *testing.T) {
 			store, err := sqlitestore.New(t.TempDir())
@@ -190,18 +192,24 @@ func TestACPStreamResolvesAttachmentIDs(t *testing.T) {
 			attachment := uploadTestAttachment(t, handler, session.ID, "note.txt", "hello")
 			metadata := readTestAttachmentMetadata(t, workspace, session.ID, attachment.ID)
 
-			req := httptest.NewRequest(http.MethodPost, "/v1/sessions/"+session.ID+"/messages:stream", strings.NewReader(`{"message":"read this","attachment_ids":["`+attachment.ID+`"]}`))
+			req := httptest.NewRequest(http.MethodPost, "/v1/threads/"+session.ID+"/turns", strings.NewReader(`{"text":"read this","attachment_ids":["`+attachment.ID+`"]}`))
 			req.Header.Set("Content-Type", "application/json")
 			res := httptest.NewRecorder()
 			handler.ServeHTTP(res, req)
 
-			if res.Code != http.StatusOK {
-				t.Fatalf("status = %d, body = %s", res.Code, res.Body.String())
-			}
-			sent := manager.sent
 			if state == acp.StateRunning {
-				sent = manager.steered
+				var receipt protocol.TurnSubmission
+				if err := json.Unmarshal(res.Body.Bytes(), &receipt); err != nil || res.Code != http.StatusAccepted || receipt.Queued || receipt.Turn.Status != "submitted" {
+					t.Fatalf("send with a file during a running turn: %d %s (%v)", res.Code, res.Body, err)
+				}
+				manager.mu.Lock()
+				manager.job.State = acp.StateIdle
+				manager.mu.Unlock()
+				(&Server{Store: store, ACP: manager, Workspace: workspace}).drainQueuedPrompt(t.Context(), session.ID)
+			} else if res.Code != http.StatusCreated {
+				t.Fatalf("status = %d, body = %s", res.Code, res.Body)
 			}
+			sent := waitForACPSend(t, manager, "read this")
 			if len(sent.Attachments) != 1 {
 				t.Fatalf("attachments = %#v", sent.Attachments)
 			}
@@ -213,7 +221,7 @@ func TestACPStreamResolvesAttachmentIDs(t *testing.T) {
 	}
 }
 
-func TestACPStreamAllowsAttachmentWithoutText(t *testing.T) {
+func TestThreadTurnAllowsAttachmentWithoutText(t *testing.T) {
 	store, err := sqlitestore.New(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -238,25 +246,27 @@ func TestACPStreamAllowsAttachmentWithoutText(t *testing.T) {
 
 	req := httptest.NewRequest(
 		http.MethodPost,
-		"/v1/sessions/"+session.ID+"/messages:stream",
+		"/v1/threads/"+session.ID+"/turns",
 		strings.NewReader(`{"attachment_ids":["`+attachment.ID+`"]}`),
 	)
 	req.Header.Set("Content-Type", "application/json")
 	res := httptest.NewRecorder()
 	handler.ServeHTTP(res, req)
 
-	if res.Code != http.StatusOK {
+	if res.Code != http.StatusCreated {
 		t.Fatalf("status = %d, body = %s", res.Code, res.Body.String())
 	}
-	if manager.sent.Message != "" {
-		t.Fatalf("message = %q, want empty", manager.sent.Message)
+	waitFor(t, 5*time.Second, func() bool { return sentACPRequest(manager).Session == session.ID })
+	sent := sentACPRequest(manager)
+	if sent.Message != "" {
+		t.Fatalf("message = %q, want empty", sent.Message)
 	}
-	if len(manager.sent.Attachments) != 1 || manager.sent.Attachments[0].ID != attachment.ID {
-		t.Fatalf("attachments = %#v", manager.sent.Attachments)
+	if len(sent.Attachments) != 1 || sent.Attachments[0].ID != attachment.ID {
+		t.Fatalf("attachments = %#v", sent.Attachments)
 	}
 }
 
-func TestStreamDoesNotTrustAttachmentMetadataServerPath(t *testing.T) {
+func TestThreadTurnDoesNotTrustAttachmentMetadataServerPath(t *testing.T) {
 	store, err := sqlitestore.New(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -290,24 +300,25 @@ func TestStreamDoesNotTrustAttachmentMetadataServerPath(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	req := httptest.NewRequest(http.MethodPost, "/v1/sessions/"+session.ID+"/messages:stream", strings.NewReader(`{"message":"read this","attachment_ids":["`+attachment.ID+`"]}`))
+	req := httptest.NewRequest(http.MethodPost, "/v1/threads/"+session.ID+"/turns", strings.NewReader(`{"text":"read this","attachment_ids":["`+attachment.ID+`"]}`))
 	req.Header.Set("Content-Type", "application/json")
 	res := httptest.NewRecorder()
 	handler.ServeHTTP(res, req)
 
-	if res.Code != http.StatusOK {
+	if res.Code != http.StatusCreated {
 		t.Fatalf("status = %d, body = %s", res.Code, res.Body.String())
 	}
-	if len(manager.sent.Attachments) != 1 {
-		t.Fatalf("attachments = %#v", manager.sent.Attachments)
+	sent := waitForACPSend(t, manager, "read this")
+	if len(sent.Attachments) != 1 {
+		t.Fatalf("attachments = %#v", sent.Attachments)
 	}
-	got := manager.sent.Attachments[0]
+	got := sent.Attachments[0]
 	if got.ServerPath != metadata.ServerPath || got.URI != "" {
 		t.Fatalf("resolved attachment = %#v, want original server path %q", got, metadata.ServerPath)
 	}
 }
 
-func TestStreamRejectsAttachmentFromAnotherSession(t *testing.T) {
+func TestThreadTurnRejectsAttachmentFromAnotherSession(t *testing.T) {
 	store, err := sqlitestore.New(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -324,7 +335,7 @@ func TestStreamRejectsAttachmentFromAnotherSession(t *testing.T) {
 	handler := (&Server{Store: store, Workspace: t.TempDir()}).Handler()
 	attachment := uploadTestAttachment(t, handler, first.ID, "secret.txt", "secret")
 
-	req := httptest.NewRequest(http.MethodPost, "/v1/sessions/"+second.ID+"/messages:stream", strings.NewReader(`{"message":"read","attachment_ids":["`+attachment.ID+`"]}`))
+	req := httptest.NewRequest(http.MethodPost, "/v1/threads/"+second.ID+"/turns", strings.NewReader(`{"text":"read","attachment_ids":["`+attachment.ID+`"]}`))
 	req.Header.Set("Content-Type", "application/json")
 	res := httptest.NewRecorder()
 	handler.ServeHTTP(res, req)

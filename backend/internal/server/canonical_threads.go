@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"github.com/gluonfield/jaz/backend/internal/turnrunner"
 	"io"
 	"net/http"
 
@@ -13,6 +12,7 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/httpapi/sessions"
 	"github.com/gluonfield/jaz/backend/internal/sessionview"
 	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/turnrunner"
 )
 
 const (
@@ -100,10 +100,17 @@ func (s *Server) handleCancelCanonicalThread(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	var canceled bool
+	ctx, cancel := serverActionContext()
+	defer cancel()
 	if session.Turn != nil && session.Turn.ID != "" && s.ACP != nil {
-		out, err := s.ACP.CancelTurn(r.Context(), turnrunner.CancelRequest{ThreadID: session.ID, TurnID: session.Turn.ID, Origin: "user_stop"})
+		out, err := s.ACP.CancelTurn(ctx, turnrunner.CancelRequest{ThreadID: session.ID, TurnID: session.Turn.ID, Origin: "user_stop"})
 		canceled = out.Disposition == turnrunner.DispositionCancelled
 		if err != nil {
+			writeError(w, http.StatusConflict, err)
+			return
+		}
+	} else if s.ACP != nil && session.Runtime == storage.RuntimeACP && (session.SourceType == storage.SourceBot || session.Status == storage.StatusRunning) {
+		if _, err := s.ACP.Stop(ctx, session.ID); err != nil {
 			writeError(w, http.StatusConflict, err)
 			return
 		}
@@ -122,7 +129,9 @@ func (s *Server) cancelCloudThread(w http.ResponseWriter, r *http.Request, works
 		return
 	}
 	var result struct {
-		Turn cloudsync.LocalTurn `json:"turn"`
+		Turn struct {
+			ID string `json:"id"`
+		} `json:"turn"`
 	}
 	if json.Unmarshal(raw, &result) == nil && result.Turn.ID != "" {
 		s.cancelCloudLocalTurn(workspace, id, result.Turn.ID)
@@ -132,29 +141,6 @@ func (s *Server) cancelCloudThread(w http.ResponseWriter, r *http.Request, works
 
 func (s *Server) forwardCanonicalThread(w http.ResponseWriter, r *http.Request, workspace string) bool {
 	switch r.Pattern {
-	case readOutboxRoute, changeOutboxRoute:
-		id := r.PathValue("id")
-		if r.Method == http.MethodPost {
-			defer s.lockSession("cloud-local:" + id)()
-		}
-		runner, err := s.findCloudLocalRunner(workspace, id)
-		if err != nil {
-			writeError(w, http.StatusInternalServerError, err)
-			return true
-		}
-		if sessions.Outbox(w, r, s.Store, runner) && runner.ID != "" {
-			if bridge, ok := s.Cloud.(cloudLocalTurnBridge); ok {
-				s.kickCloudLocalQueue(bridge, workspace, id, runner.ID)
-			}
-		}
-		return true
-	case "GET /v1/threads/{id}/queue", "POST /v1/threads/{id}/queue":
-		if bridge, ok := s.Cloud.(cloudLocalTurnBridge); ok && s.ACP != nil {
-			id := r.PathValue("id")
-			if runner, err := s.findCloudLocalRunner(workspace, id); err == nil && runner.ID != "" {
-				defer s.kickCloudLocalQueue(bridge, workspace, id, runner.ID)
-			}
-		}
 	case threadTurnRoute, threadSteerRoute, threadInputRoute:
 		return s.forwardThreadInput(w, r, workspace)
 	case "PATCH /v1/threads/{id}":
@@ -162,11 +148,7 @@ func (s *Server) forwardCanonicalThread(w http.ResponseWriter, r *http.Request, 
 			UpdateThread(context.Context, string, string, json.RawMessage) (json.RawMessage, int, error)
 		}); ok {
 			cloud.Forward(w, r, func(ctx context.Context, id string, body json.RawMessage) (json.RawMessage, int, error) {
-				raw, status, err := bridge.UpdateThread(ctx, workspace, id, body)
-				if err == nil {
-					err = s.refileCloudLocalRunner(workspace, id, body)
-				}
-				return raw, status, err
+				return bridge.UpdateThread(ctx, workspace, id, body)
 			})
 			return true
 		}
@@ -204,9 +186,6 @@ func (s *Server) forwardThreadInput(w http.ResponseWriter, r *http.Request, work
 		return true
 	}
 	id := r.PathValue("id")
-	if s.trySubmitModeBTurn(w, r, workspace, id, body) {
-		return true
-	}
 	bridge, ok := s.Cloud.(interface {
 		SendThreadInput(context.Context, string, string, cloudsync.ThreadInput, json.RawMessage) (json.RawMessage, int, error)
 	})

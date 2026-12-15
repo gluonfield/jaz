@@ -10,7 +10,6 @@ import (
 
 	"github.com/gluonfield/jaz/backend/internal/acp"
 	"github.com/gluonfield/jaz/backend/internal/bots"
-	"github.com/gluonfield/jaz/backend/internal/httpapi/agentsessions"
 	"github.com/gluonfield/jaz/backend/internal/loops"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 )
@@ -333,8 +332,6 @@ func TestHumanInputBoundariesResumeAwayRoutines(t *testing.T) {
 	}{
 		{"send", "/turns", `{"text":"back now","client_request_id":"back"}`, false},
 		{"send while busy", "/turns", `{"text":"back now","client_request_id":"back"}`, true},
-		{"stream", "/messages:stream", `{"message":"back now"}`, false},
-		{"stream steer", "/messages:stream", `{"message":"back now"}`, true},
 		{"voice input", "/agent/input", `{"message":"back now"}`, false},
 		{"voice steer", "/agent/input", `{"message":"back now"}`, true},
 		{"interactive text", "/interactive-response", `{"text":"back now"}`, false},
@@ -343,9 +340,7 @@ func TestHumanInputBoundariesResumeAwayRoutines(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			store, root := newTestStore(t)
 			jaz := startJaz(t, testContext(t), store, root, map[string]string{"JAZ_FAKE_ACP_NATIVE_STEERING": "1"})
-			mux := http.NewServeMux()
-			mux.HandleFunc("POST /v1/sessions/{session}/agent/input", agentsessions.NewHandler(jaz.manager).Input)
-			mux.Handle("/", jaz.server.Handler())
+			mux := jaz.server.Handler()
 			bot := jaz.awayFrom("Gimli")
 			if _, err := jaz.manager.Send(jaz.ctx, acp.SendRequest{Session: bot.ID, Message: "an unmarked background writer"}); err != nil {
 				t.Fatal(err)
@@ -360,9 +355,11 @@ func TestHumanInputBoundariesResumeAwayRoutines(t *testing.T) {
 				}
 				waitForBlockingTool(t, jaz.ctx, jaz.manager, bot.ID)
 			}
-			prefix, status := "/v1/sessions/", http.StatusOK
+			prefix, status := "/v1/threads/", http.StatusOK
+			if tc.path == "/interactive-response" {
+				prefix = "/v1/sessions/"
+			}
 			if tc.path == "/turns" {
-				prefix = "/v1/threads/"
 				if !tc.busy {
 					status = http.StatusCreated
 				}

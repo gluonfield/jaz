@@ -25,7 +25,7 @@ func TestSessionQueueActionStartsPromptWhenIdle(t *testing.T) {
 	}
 	manager := &fakeACPManager{job: acp.Job{ID: session.ID, Slug: session.Slug, State: acp.StateIdle}}
 	srv := &Server{Store: store, ACP: manager}
-	req := httptest.NewRequest(http.MethodPost, "/v1/sessions/"+session.ID+"/queue", strings.NewReader(`{"op":"append","message":{"text":"start once","plan_requested":true}}`))
+	req := httptest.NewRequest(http.MethodPost, "/v1/threads/"+session.ID+"/queue", strings.NewReader(`{"op":"append","message":{"text":"start once","plan_requested":true}}`))
 	req.Header.Set("Content-Type", "application/json")
 	res := httptest.NewRecorder()
 

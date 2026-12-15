@@ -13,7 +13,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -21,7 +20,6 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/acp"
 	sessionsapi "github.com/gluonfield/jaz/backend/internal/httpapi/sessions"
 	"github.com/gluonfield/jaz/backend/internal/server"
-	"github.com/gluonfield/jaz/backend/internal/sessiongoal"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	"github.com/gluonfield/jaz/backend/internal/transcript"
 	"github.com/gluonfield/jaz/protocol"
@@ -32,67 +30,65 @@ func TestChatSendReplayAfterLostAcknowledgement(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			store, root := newTestStore(t)
 			jaz := startJaz(t, testContext(t), store, root, map[string]string{"JAZ_FAKE_ACP_UNIQUE_SESSION": "1"})
-			thread, err := jaz.manager.CreateSession(jaz.ctx, acp.SpawnRequest{Slug: "receipt", SourceType: test.source, Directory: root})
+			thread, err := jaz.manager.CreateSession(jaz.ctx, acp.SpawnRequest{Slug: "receipt", Title: "Receipt", TitleLocked: true, SourceType: test.source, Directory: root})
 			if err != nil {
 				t.Fatal(err)
 			}
 			history := sessionsapi.NewMessagesHandler(transcript.NewService(store, jaz.manager))
 			jaz.server.Routes = server.Routes{
-				{Pattern: "GET /v1/sessions/{session}/messages", Handler: history},
-				{Pattern: "GET /v1/threads/{id}/messages", Handler: http.HandlerFunc(history.CanonicalHistory)},
+				{Pattern: "GET /v1/threads/{id}/messages", Handler: history},
 			}
 			handler := jaz.server.Handler()
-			const body = `{"message":"check the label","client_request_id":"label-send"}`
+			const body = `{"text":"check the label","client_request_id":"label-send"}`
 			send := func(ctx context.Context, w http.ResponseWriter) {
-				req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/v1/sessions/"+thread.ID+"/messages:stream", strings.NewReader(body))
+				req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/v1/threads/"+thread.ID+"/turns", strings.NewReader(body))
 				handler.ServeHTTP(w, req)
 			}
 			client, disconnect := context.WithCancel(jaz.ctx)
 			defer disconnect()
 			lost := httptest.NewRecorder()
 			send(client, disconnectedChatStream{ResponseRecorder: lost, disconnect: disconnect})
-			if lost.Code != http.StatusOK || lost.Body.Len() != 0 || client.Err() == nil {
+			if lost.Code != http.StatusCreated || lost.Body.Len() != 0 || client.Err() == nil {
 				t.Fatalf("disconnected stream = %d %q, context = %v", lost.Code, lost.Body, client.Err())
 			}
 			jaz.idle(thread.ID)
 			retry := httptest.NewRecorder()
 			send(jaz.ctx, retry)
-			if retry.Code != http.StatusOK || !strings.Contains(retry.Body.String(), `"type":"accepted"`) {
+			if retry.Code != http.StatusOK || !strings.Contains(retry.Body.String(), `"replayed":true`) {
 				t.Fatalf("retry = %d %s", retry.Code, retry.Body)
 			}
 			if got := jaz.promptsContaining("check the label"); got != 1 {
 				t.Fatalf("dispatched %d prompts for the same send", got)
 			}
-			for _, path := range []string{"/v1/sessions/", "/v1/threads/"} {
-				response := httptest.NewRecorder()
-				req := httptest.NewRequestWithContext(jaz.ctx, http.MethodGet, path+thread.ID+"/messages", nil)
-				handler.ServeHTTP(response, req)
-				var page struct {
-					Messages []struct {
-						Role            string `json:"role"`
-						Content         string `json:"content"`
-						FromUser        bool   `json:"from_user"`
-						ClientMessageID string `json:"client_message_id"`
-					} `json:"messages"`
-				}
-				if err := json.Unmarshal(response.Body.Bytes(), &page); response.Code != http.StatusOK || err != nil {
-					t.Fatalf("history = %d %s (%v)", response.Code, response.Body, err)
-				}
-				if strings.Contains(response.Body.String(), `"type":"client_request"`) {
-					t.Fatalf("history exposed the internal receipt block: %s", response.Body)
-				}
-				count := 0
-				for _, message := range page.Messages {
-					if message.Role == "user" && message.FromUser {
-						count++
-						if message.Content != "check the label" || message.ClientMessageID != "label-send" {
-							t.Fatalf("unexpected user message: %+v", message)
-						}
+			path := "/v1/threads/"
+			response := httptest.NewRecorder()
+			req := httptest.NewRequestWithContext(jaz.ctx, http.MethodGet, path+thread.ID+"/messages", nil)
+			handler.ServeHTTP(response, req)
+			var page struct {
+				Messages []struct {
+					Role            string `json:"role"`
+					Content         string `json:"content"`
+					FromUser        bool   `json:"from_user"`
+					ClientMessageID string `json:"client_message_id"`
+				} `json:"messages"`
+			}
+			if err := json.Unmarshal(response.Body.Bytes(), &page); response.Code != http.StatusOK || err != nil {
+				t.Fatalf("history = %d %s (%v)", response.Code, response.Body, err)
+			}
+			if strings.Contains(response.Body.String(), `"type":"client_request"`) {
+				t.Fatalf("history exposed the internal receipt block: %s", response.Body)
+			}
+			count := 0
+			for _, message := range page.Messages {
+				if message.Role == "user" && message.FromUser {
+					count++
+					if message.Content != "check the label" || message.ClientMessageID != "label-send" {
+						t.Fatalf("unexpected user message: %+v", message)
 					}
 				}
-				if count != 1 {
-					t.Fatalf("history contains %d user messages", count)
-				}
+			}
+			if count != 1 {
+				t.Fatalf("history contains %d user messages", count)
 			}
 		})
 	}
@@ -152,14 +148,14 @@ func TestChatCommentsReachACPUserInputAndTranscript(t *testing.T) {
 			if mode.bot {
 				id = jaz.newBot("Review comments").ID
 			} else {
-				thread, err := jaz.manager.CreateSession(jaz.ctx, acp.SpawnRequest{Slug: "comment-thread", Directory: root})
+				thread, err := jaz.manager.CreateSession(jaz.ctx, acp.SpawnRequest{Slug: "comment-thread", Title: "Comments", TitleLocked: true, Directory: root})
 				if err != nil {
 					t.Fatal(err)
 				}
 				id = thread.ID
 			}
-			request := httptest.NewRequestWithContext(jaz.ctx, http.MethodPost, "/v1/sessions/"+id+"/messages:stream",
-				strings.NewReader(fmt.Sprintf(`{"message":%q,"contexts":[
+			request := httptest.NewRequestWithContext(jaz.ctx, http.MethodPost, "/v1/threads/"+id+"/turns",
+				strings.NewReader(fmt.Sprintf(`{"text":%q,"contexts":[
 					{"type":"selection","text":"First excerpt","comment":"Explain priority"},
 					{"type":"selection","text":"Second excerpt","comment":"Correct this step"},
 					{"type":"reply","id":"m2","role":"assistant","text":"Earlier response"},
@@ -167,9 +163,10 @@ func TestChatCommentsReachACPUserInputAndTranscript(t *testing.T) {
 					{"type":"voice","id":"call","text":"Voice excerpt"}]}`, mode.body)))
 			response := httptest.NewRecorder()
 			jaz.server.Handler().ServeHTTP(response, request)
-			if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"type":"accepted"`) || strings.Contains(response.Body.String(), `"type":"error"`) {
+			if response.Code != http.StatusCreated {
 				t.Fatalf("send = %d %s", response.Code, response.Body.String())
 			}
+			jaz.idle(id)
 			for _, req := range readFakeACPRequests(t, filepath.Join(root, "requests.jsonl")) {
 				if req.Method != "session/prompt" {
 					continue
@@ -214,74 +211,6 @@ func TestChatCommentsReachACPUserInputAndTranscript(t *testing.T) {
 	}
 }
 
-func TestChatSendInterruptsWhenAgentCannotSteer(t *testing.T) {
-	t.Run("agent without steering", func(t *testing.T) {
-		testChatInterrupt(t, acp.AgentAntigravity, map[string]string{}, false)
-	})
-	t.Run("plan needs a new turn", func(t *testing.T) {
-		testChatInterrupt(t, acp.AgentCodex, map[string]string{
-			"JAZ_FAKE_ACP_NATIVE_STEERING": "1",
-			"JAZ_FAKE_ACP_PLAN_CONFIG":     "1",
-			"JAZ_FAKE_ACP_SET_CONFIG":      "1",
-		}, true)
-	})
-}
-
-func testChatInterrupt(t *testing.T, agent string, env map[string]string, plan bool) {
-	t.Helper()
-	store, root := newTestStore(t)
-	jaz := startJazAgent(t, testContext(t), store, root, agent, env)
-	jaz.server.Workspace = root
-	thread, err := jaz.manager.CreateSession(jaz.ctx, acp.SpawnRequest{Slug: "chat", Directory: root})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := jaz.manager.Send(jaz.ctx, acp.SendRequest{Session: thread.ID, Message: "work on the original request, block until cancelled", GoalRequested: true}); err != nil {
-		t.Fatal(err)
-	}
-	waitForBlockingTool(t, jaz.ctx, jaz.manager, thread.ID)
-	if _, err := sessiongoal.New(store, jaz.events).Create(jaz.ctx, thread.ID, sessiongoal.CreateInput{Objective: "Explain the deployment questions"}); err != nil {
-		t.Fatal(err)
-	}
-	nativeSession := jaz.session(thread.ID).RuntimeRef.SessionID
-	jaz.queueUser(thread.ID, `{"text":"do this later"}`)
-	handler := jaz.server.Handler()
-	path := "/v1/sessions/" + thread.ID
-	attachment := uploadChatTestScreenshot(t, handler, path, "questions.png")
-
-	response := httptest.NewRecorder()
-	request := httptest.NewRequest(http.MethodPost, path+"/messages:stream", strings.NewReader(`{"message":"explain the questions until released","contexts":[{"type":"selection","text":"the deployment question"}],"attachment_ids":["`+attachment.ID+`"],"plan_requested":`+strconv.FormatBool(plan)+`}`))
-	handler.ServeHTTP(response, request)
-	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"type":"accepted"`) || strings.Contains(response.Body.String(), `"type":"error"`) {
-		t.Fatalf("send = %d %s", response.Code, response.Body.String())
-	}
-	stored := jaz.session(thread.ID)
-	if stored.Turn == nil || stored.Turn.PlanRequested != plan || stored.RuntimeRef.SessionID != nativeSession || len(stored.QueuedMessages) != 1 || stored.QueuedMessages[0].Text != "do this later" {
-		t.Fatalf("Send now should resume the same thread ahead of the queue: %+v, prompts = %q", stored, jaz.prompts())
-	}
-	if stored.Goal == nil || stored.Goal.Objective != "Explain the deployment questions" {
-		t.Fatalf("replacing the turn cleared its goal: %+v", stored.Goal)
-	}
-	jaz.eventually("follow-up delivered", func() bool { return jaz.promptsContaining("explain the questions") == 1 })
-	requests, err := os.ReadFile(filepath.Join(root, "requests.jsonl"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	cancel := bytes.Index(requests, []byte(`"method":"session/cancel"`))
-	if cancel < 0 || cancel > bytes.Index(requests, []byte("explain the questions")) || jaz.promptsContaining("do this later") != 0 {
-		t.Fatalf("ACP did not cancel the current turn first: %s", requests)
-	}
-	if err := jaz.manager.ClearGoal(jaz.ctx, thread.ID); err != nil {
-		t.Fatal(err)
-	}
-	jaz.release()
-	jaz.idle(thread.ID)
-	prompt := jaz.promptWith("explain the questions")
-	if len(jaz.prompts()) != 3 || !strings.Contains(prompt, "the deployment question") || !strings.Contains(prompt, attachment.ID+"-questions.png") || jaz.promptsContaining("do this later") != 1 {
-		t.Fatalf("follow-up payload or delivery count changed: %q", jaz.prompts())
-	}
-}
-
 func uploadChatTestScreenshot(t *testing.T, handler http.Handler, path, filename string) storage.Attachment {
 	t.Helper()
 	var body bytes.Buffer
@@ -305,39 +234,6 @@ func uploadChatTestScreenshot(t *testing.T, handler http.Handler, path, filename
 		t.Fatalf("upload = %d %s", response.Code, response.Body.String())
 	}
 	return attachment
-}
-
-func TestChatSendInterruptsUnsupportedProviderRetry(t *testing.T) {
-	acp.SetProviderRetryDelays(t, time.Hour)
-	store, root := newTestStore(t)
-	jaz := startJazAgent(t, testContext(t), store, root, acp.AgentAntigravity, failingProvider(root))
-	thread, err := jaz.manager.CreateSession(jaz.ctx, acp.SpawnRequest{Slug: "chat", Directory: root})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := jaz.manager.Send(jaz.ctx, acp.SendRequest{Session: thread.ID, Message: "obsolete request provider fails 1 disconnected"}); err != nil {
-		t.Fatal(err)
-	}
-	jaz.eventually("the provider retry waiting", func() bool { return strings.Contains(jaz.status(thread.ID).Error, "Retrying in") })
-	response := httptest.NewRecorder()
-	request := httptest.NewRequest(http.MethodPost, "/v1/sessions/"+thread.ID+"/messages:stream", strings.NewReader(`{"message":"new request"}`))
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		jaz.server.Handler().ServeHTTP(response, request)
-	}()
-	select {
-	case <-done:
-	case <-jaz.ctx.Done():
-		t.Fatal("Send now waited for the unsupported provider to retry")
-	}
-	if !strings.Contains(response.Body.String(), `"type":"accepted"`) || strings.Contains(response.Body.String(), `"type":"error"`) {
-		t.Fatalf("Send now = %s", response.Body.String())
-	}
-	jaz.idle(thread.ID)
-	if jaz.promptsContaining("new request") != 1 || jaz.promptsContaining(continuation) != 0 {
-		t.Fatalf("Send now should replace the retry: %q", jaz.prompts())
-	}
 }
 
 func TestBotChatPendingSendIsNotAcknowledgedAcrossRestart(t *testing.T) {
@@ -394,9 +290,9 @@ func TestChatSendGeneratesItsTitleOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	response := httptest.NewRecorder()
-	request := httptest.NewRequest(http.MethodPost, "/v1/sessions/"+thread.ID+"/messages:stream", strings.NewReader(`{"message":"repair generated thread names"}`))
+	request := httptest.NewRequest(http.MethodPost, "/v1/threads/"+thread.ID+"/turns", strings.NewReader(`{"text":"repair generated thread names"}`))
 	jaz.server.Handler().ServeHTTP(response, request)
-	if !strings.Contains(response.Body.String(), `"type":"accepted"`) {
+	if response.Code != http.StatusCreated {
 		t.Fatalf("Send = %s", response.Body.String())
 	}
 	jaz.eventually("the generated title", func() bool { return jaz.session(thread.ID).TitleLocked })
@@ -425,7 +321,7 @@ func TestBotChatSendDuringProviderRetryReachesLiveInput(t *testing.T) {
 	}
 	post := func(payload string) (*httptest.ResponseRecorder, <-chan struct{}) {
 		response := httptest.NewRecorder()
-		request := httptest.NewRequest(http.MethodPost, "/v1/sessions/"+bot.ID+"/messages:stream", strings.NewReader(payload))
+		request := httptest.NewRequest(http.MethodPost, "/v1/threads/"+bot.ID+"/turns", strings.NewReader(payload))
 		finished := make(chan struct{})
 		go func() {
 			jaz.server.Handler().ServeHTTP(response, request)
@@ -434,7 +330,7 @@ func TestBotChatSendDuringProviderRetryReachesLiveInput(t *testing.T) {
 		return response, finished
 	}
 
-	response, finished := post(`{"message":"also book the hotel","contexts":[{"type":"selection","text":"near the station"}]}`)
+	response, finished := post(`{"text":"also book the hotel","contexts":[{"type":"selection","text":"near the station"}]}`)
 	select {
 	case <-admitted:
 	case <-finished:
@@ -442,7 +338,7 @@ func TestBotChatSendDuringProviderRetryReachesLiveInput(t *testing.T) {
 	case <-jaz.ctx.Done():
 		t.Fatal("Send did not reach the runtime")
 	}
-	second, secondFinished := post(`{"message":"then check the train"}`)
+	second, secondFinished := post(`{"text":"then check the train"}`)
 	select {
 	case <-finished:
 		t.Fatalf("Send finished before the bot could receive the message: %s", response.Body.String())
@@ -455,9 +351,9 @@ func TestBotChatSendDuringProviderRetryReachesLiveInput(t *testing.T) {
 	}
 	other := jaz.newBot("Other")
 	otherResponse := httptest.NewRecorder()
-	otherRequest := httptest.NewRequest(http.MethodPost, "/v1/sessions/"+other.ID+"/messages:stream", strings.NewReader(`{"message":"check the weather"}`))
+	otherRequest := httptest.NewRequest(http.MethodPost, "/v1/threads/"+other.ID+"/turns", strings.NewReader(`{"text":"check the weather"}`))
 	jaz.server.Handler().ServeHTTP(otherResponse, otherRequest)
-	if !strings.Contains(otherResponse.Body.String(), `"type":"accepted"`) {
+	if otherResponse.Code != http.StatusCreated {
 		t.Fatalf("pending input blocked another bot: %s", otherResponse.Body.String())
 	}
 	if _, err := jaz.manager.Cancel(jaz.ctx, bot.ID); err != nil {
@@ -469,7 +365,7 @@ func TestBotChatSendDuringProviderRetryReachesLiveInput(t *testing.T) {
 		case <-jaz.ctx.Done():
 			t.Fatal("Send did not continue after the turn ended")
 		}
-		if body := []*httptest.ResponseRecorder{response, second}[i].Body.String(); !strings.Contains(body, `"type":"accepted"`) || strings.Contains(body, `"type":"error"`) {
+		if body := []*httptest.ResponseRecorder{response, second}[i].Body.String(); !strings.Contains(body, `"turn":`) {
 			t.Fatalf("Send = %s", body)
 		}
 	}

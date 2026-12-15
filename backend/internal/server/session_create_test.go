@@ -31,13 +31,13 @@ func TestCreateACPSessionUsesTitleForInitialSlug(t *testing.T) {
 	manager := &fakeACPManager{spawnStore: store}
 
 	body := `{"runtime":"acp","agent":"claude","title":"Repair thread title slugs","directory":"repo","worktree":true}`
-	req := httptest.NewRequest(http.MethodPost, "/v1/sessions", strings.NewReader(body))
+	req := httptest.NewRequest(http.MethodPost, "/v1/threads", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	res := httptest.NewRecorder()
 
 	(&Server{Store: store, ACP: manager, Projects: projects.New(runtimefiles.New(t.TempDir()), store, sessionevents.New())}).Handler().ServeHTTP(res, req)
 
-	if res.Code != http.StatusOK {
+	if res.Code != http.StatusCreated {
 		t.Fatalf("status = %d, body = %s", res.Code, res.Body.String())
 	}
 	if manager.created.Title != "Repair thread title slugs" {
@@ -75,8 +75,8 @@ func TestProjectlessChatsKeepSeparateFilesAfterRestart(t *testing.T) {
 	contents := []string{"first chat", "second chat"}
 	for i, body := range []string{`{"agent":"fake"}`, `{"agent":"fake","directory":"  "}`} {
 		res := httptest.NewRecorder()
-		handler.ServeHTTP(res, httptest.NewRequest(http.MethodPost, "/v1/sessions", strings.NewReader(body)))
-		if res.Code != http.StatusOK {
+		handler.ServeHTTP(res, httptest.NewRequest(http.MethodPost, "/v1/threads", strings.NewReader(body)))
+		if res.Code != http.StatusCreated {
 			t.Fatalf("create status = %d, body = %s", res.Code, res.Body.String())
 		}
 		var session storage.Session
@@ -146,7 +146,7 @@ func TestNewThreadOpensWhileAgentStarts(t *testing.T) {
 	}, nil)
 	t.Cleanup(manager.Close)
 	handler := (&Server{Store: store, ACP: manager, Projects: projects.New(runtimefiles.New(t.TempDir()), store, sessionevents.New()), Routes: Routes{{
-		Pattern: "GET /v1/sessions/{session}/messages",
+		Pattern: "GET /v1/threads/{id}/messages",
 		Handler: sessionsapi.NewMessagesHandler(transcript.NewService(store, manager)),
 	}}}).Handler()
 	serve := func(method, path, body string) []byte {
@@ -162,22 +162,22 @@ func TestNewThreadOpensWhileAgentStarts(t *testing.T) {
 		case <-time.After(5 * time.Second):
 			t.Fatalf("%s %s waited for the agent to start", method, path)
 		}
-		if res.Code != http.StatusOK {
+		if res.Code < 200 || res.Code >= 300 {
 			t.Fatalf("%s %s status = %d, body = %s", method, path, res.Code, res.Body.String())
 		}
 		return res.Body.Bytes()
 	}
 
 	var session storage.Session
-	if err := json.Unmarshal(serve(http.MethodPost, "/v1/sessions", `{"agent":"claude"}`), &session); err != nil {
+	if err := json.Unmarshal(serve(http.MethodPost, "/v1/threads", `{"agent":"claude"}`), &session); err != nil {
 		t.Fatal(err)
 	}
-	serve(http.MethodPost, "/v1/sessions/"+session.ID+"/queue", `{"op":"append","message":{"text":"hello"}}`)
+	serve(http.MethodPost, "/v1/threads/"+session.ID+"/queue", `{"op":"append","message":{"text":"hello"}}`)
 	var view struct {
 		Session  storage.Session `json:"session"`
 		ACPState string          `json:"acp_state"`
 	}
-	if err := json.Unmarshal(serve(http.MethodGet, "/v1/sessions/"+session.ID+"/messages", ""), &view); err != nil {
+	if err := json.Unmarshal(serve(http.MethodGet, "/v1/threads/"+session.ID+"/messages", ""), &view); err != nil {
 		t.Fatal(err)
 	}
 	if view.Session.Status != storage.StatusRunning || view.ACPState != acp.StateStarting {
@@ -193,13 +193,13 @@ func TestCreateACPSessionFixesTheArtifactSurface(t *testing.T) {
 	manager := &fakeACPManager{spawnStore: store}
 	create := func(surface string) *httptest.ResponseRecorder {
 		body := `{"runtime":"acp","agent":"claude","artifact_surface":"` + surface + `"}`
-		req := httptest.NewRequest(http.MethodPost, "/v1/sessions", strings.NewReader(body))
+		req := httptest.NewRequest(http.MethodPost, "/v1/threads", strings.NewReader(body))
 		res := httptest.NewRecorder()
 		(&Server{Store: store, ACP: manager, Projects: projects.New(runtimefiles.New(t.TempDir()), store, sessionevents.New())}).Handler().ServeHTTP(res, req)
 		return res
 	}
 
-	if res := create("canvas"); res.Code != http.StatusOK || manager.created.ArtifactSurface != "canvas" {
+	if res := create("canvas"); res.Code != http.StatusCreated || manager.created.ArtifactSurface != "canvas" {
 		t.Fatalf("status = %d, surface = %q, body = %s", res.Code, manager.created.ArtifactSurface, res.Body.String())
 	}
 	if res := create("widget"); res.Code != http.StatusBadRequest {
@@ -219,7 +219,7 @@ func TestCloudNativeThreadRequiresCanonicalCloudAndMatchingWorkspace(t *testing.
 	cloud := &switchableCloudBridge{active: "workspace-a"}
 	handler := (&Server{Root: root, Store: store, ACP: manager, Projects: projects.New(runtimefiles.New(t.TempDir()), store, sessionevents.New()), Cloud: cloud}).Handler()
 	create := func(workspaceID, body string) *httptest.ResponseRecorder {
-		req := httptest.NewRequest(http.MethodPost, "/v1/sessions", strings.NewReader(body))
+		req := httptest.NewRequest(http.MethodPost, "/v1/threads", strings.NewReader(body))
 		req.Header.Set("X-Jaz-Cloud-Workspace", workspaceID)
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
@@ -286,58 +286,53 @@ func TestCreateLocalChatRunsInItsProject(t *testing.T) {
 	manager := acp.NewManager(store, acp.Config{Root: root, Workspace: workspace, Agents: map[string]acp.AgentConfig{"fake": {}}}, nil)
 	t.Cleanup(manager.Close)
 	handler := (&Server{Store: store, ACP: manager, Projects: service, Workspace: workspace}).Handler()
-	for _, route := range []struct {
-		path   string
-		status int
-	}{{"/v1/sessions", http.StatusOK}, {"/v1/threads", http.StatusCreated}} {
-		for _, tc := range []struct {
-			name, project, choice string
-			wantWorktree          bool
-		}{
-			{"saved default", project.ID, "", true},
-			{"explicit off", project.ID, `,"worktree":false`, false},
-			{"explicit on", inPlace.ID, `,"worktree":true`, true},
-			{"saved in place", inPlace.ID, "", false},
-		} {
-			t.Run(route.path+"/"+tc.name, func(t *testing.T) {
-				body := fmt.Sprintf(`{"agent":"fake","space_id":%q%s}`, tc.project, tc.choice)
-				response := canonicalRequest(handler, http.MethodPost, route.path, body)
-				if response.Code != route.status {
-					t.Fatalf("create = %d: %s", response.Code, response.Body)
+	for _, tc := range []struct {
+		name, project, choice string
+		wantWorktree          bool
+	}{
+		{"saved default", project.ID, "", true},
+		{"explicit off", project.ID, `,"worktree":false`, false},
+		{"explicit on", inPlace.ID, `,"worktree":true`, true},
+		{"saved in place", inPlace.ID, "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			body := fmt.Sprintf(`{"agent":"fake","space_id":%q%s}`, tc.project, tc.choice)
+			response := canonicalRequest(handler, http.MethodPost, "/v1/threads", body)
+			if response.Code != http.StatusCreated {
+				t.Fatalf("create = %d: %s", response.Code, response.Body)
+			}
+			var created storage.Session
+			if err := json.Unmarshal(response.Body.Bytes(), &created); err != nil {
+				t.Fatal(err)
+			}
+			saved, err := store.LoadSession(created.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			wantCwd, wantBranch := repo, "main"
+			if tc.wantWorktree {
+				wantCwd, wantBranch = filepath.Join(workspace, ".worktrees", saved.Slug), "jaz/"+saved.Slug
+			}
+			if saved.SpaceID != tc.project || saved.RuntimeRef == nil || saved.RuntimeRef.Cwd != wantCwd || saved.RuntimeRef.ProjectPath != repo {
+				t.Fatalf("project or runtime placement = %q, %+v, want %q in %q", saved.SpaceID, saved.RuntimeRef, tc.project, wantCwd)
+			}
+			if got := git(saved.RuntimeRef.Cwd, "branch", "--show-current"); got != wantBranch {
+				t.Fatalf("branch = %q, want %q", got, wantBranch)
+			}
+			if tc.project == project.ID {
+				other := saved.RuntimeRef.AdditionalDirectories
+				if len(other) != 1 || other[0].Cwd != plain {
+					t.Fatalf("additional directories = %+v, want %q", other, plain)
 				}
-				var created storage.Session
-				if err := json.Unmarshal(response.Body.Bytes(), &created); err != nil {
-					t.Fatal(err)
-				}
-				saved, err := store.LoadSession(created.ID)
-				if err != nil {
-					t.Fatal(err)
-				}
-				wantCwd, wantBranch := repo, "main"
-				if tc.wantWorktree {
-					wantCwd, wantBranch = filepath.Join(workspace, ".worktrees", saved.Slug), "jaz/"+saved.Slug
-				}
-				if saved.SpaceID != tc.project || saved.RuntimeRef == nil || saved.RuntimeRef.Cwd != wantCwd || saved.RuntimeRef.ProjectPath != repo {
-					t.Fatalf("project or runtime placement = %q, %+v, want %q in %q", saved.SpaceID, saved.RuntimeRef, tc.project, wantCwd)
-				}
-				if got := git(saved.RuntimeRef.Cwd, "branch", "--show-current"); got != wantBranch {
-					t.Fatalf("branch = %q, want %q", got, wantBranch)
-				}
-				if tc.project == project.ID {
-					other := saved.RuntimeRef.AdditionalDirectories
-					if len(other) != 1 || other[0].Cwd != plain {
-						t.Fatalf("additional directories = %+v, want %q", other, plain)
-					}
-				}
-			})
-		}
+			}
+		})
 	}
-	response := canonicalRequest(handler, http.MethodPost, "/v1/sessions", fmt.Sprintf(`{"agent":"fake","directory":%q}`, plain))
+	response := canonicalRequest(handler, http.MethodPost, "/v1/threads", fmt.Sprintf(`{"agent":"fake","directory":%q}`, plain))
 	var created storage.Session
-	if err := json.Unmarshal(response.Body.Bytes(), &created); err != nil || response.Code != http.StatusOK || created.SpaceID != project.ID {
+	if err := json.Unmarshal(response.Body.Bytes(), &created); err != nil || response.Code != http.StatusCreated || created.SpaceID != project.ID {
 		t.Fatalf("chat in a project folder = %d %s (%v)", response.Code, response.Body, err)
 	}
-	response = canonicalRequest(handler, http.MethodPost, "/v1/sessions", `{"agent":"fake","space_id":"prj_0000000000000000"}`)
+	response = canonicalRequest(handler, http.MethodPost, "/v1/threads", `{"agent":"fake","space_id":"prj_0000000000000000"}`)
 	if response.Code != http.StatusBadRequest {
 		t.Fatalf("chat in a missing project = %d, want 400", response.Code)
 	}

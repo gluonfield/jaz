@@ -5,17 +5,19 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gluonfield/jaz/backend/internal/acp"
 	"github.com/gluonfield/jaz/backend/internal/storage"
-	jsonstore "github.com/gluonfield/jaz/backend/internal/storage/json"
+	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
 )
 
 func TestACPBackedSessionAllowsContextWithoutText(t *testing.T) {
-	store, err := jsonstore.New(t.TempDir())
+	store, err := sqlitestore.New(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer store.Close()
 	session, err := store.CreateSession(storage.CreateSession{
 		Slug:    "codex-context-only",
 		Runtime: storage.RuntimeACP,
@@ -36,7 +38,7 @@ func TestACPBackedSessionAllowsContextWithoutText(t *testing.T) {
 
 	req := httptest.NewRequest(
 		http.MethodPost,
-		"/v1/sessions/"+session.ID+"/messages:stream",
+		"/v1/threads/"+session.ID+"/turns",
 		strings.NewReader(`{"contexts":[{"type":"selection","text":"selected text"}]}`),
 	)
 	req.Header.Set("Content-Type", "application/json")
@@ -44,10 +46,12 @@ func TestACPBackedSessionAllowsContextWithoutText(t *testing.T) {
 
 	(&Server{Store: store, ACP: manager}).Handler().ServeHTTP(res, req)
 
-	if res.Code != http.StatusOK {
+	if res.Code != http.StatusCreated {
 		t.Fatalf("status = %d, body = %s", res.Code, res.Body.String())
 	}
-	if manager.sent.Message != "" || len(manager.sent.Contexts) != 1 || manager.sent.Contexts[0].Text != "selected text" {
-		t.Fatalf("send request = %#v", manager.sent)
+	waitFor(t, 5*time.Second, func() bool { return sentACPRequest(manager).Session == session.ID })
+	sent := sentACPRequest(manager)
+	if sent.Message != "" || len(sent.Contexts) != 1 || sent.Contexts[0].Text != "selected text" {
+		t.Fatalf("send request = %#v", sent)
 	}
 }

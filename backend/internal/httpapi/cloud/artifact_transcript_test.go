@@ -78,8 +78,7 @@ func TestCloudArtifactTranscriptHistoryAndSSE(t *testing.T) {
 	}
 	messages := sessionsapi.NewMessagesHandler(transcript.NewService(store, nil)).WithCloud(cloud)
 	handler := (&server.Server{Store: store, Cloud: cloud, Routes: server.Routes{
-		{Pattern: "GET /v1/sessions/{session}/messages", Handler: messages},
-		{Pattern: "GET /v1/threads/{id}/messages", Handler: http.HandlerFunc(messages.CanonicalHistory)},
+		{Pattern: "GET /v1/threads/{id}/messages", Handler: messages},
 	}}).Handler()
 	get := func(path string) string {
 		t.Helper()

@@ -39,7 +39,7 @@ func NewSubmission(id string, message storage.QueuedMessage, prompt protocol.Thr
 	turn.Message.ID = "turn-" + id
 	turn.Message.SentAt = time.Now().UTC().Truncate(time.Millisecond)
 	if message.ClientRequestID != "" {
-		fingerprint, err := submissionFingerprint(message, prompt)
+		fingerprint, err := submissionFingerprint(prompt)
 		if err != nil {
 			return Submission{}, err
 		}
@@ -106,14 +106,8 @@ func (turn Submission) Replay(prior storage.TurnReceipt) Submission {
 	return turn
 }
 
-func submissionFingerprint(message storage.QueuedMessage, prompt protocol.ThreadPrompt) (string, error) {
-	var payload any = prompt
-	if message.CloudLocal != nil {
-		message.ClientRequestID = ""
-		message.Submitted = false
-		payload = message
-	}
-	raw, err := json.Marshal(payload)
+func submissionFingerprint(prompt protocol.ThreadPrompt) (string, error) {
+	raw, err := json.Marshal(prompt)
 	if err != nil {
 		return "", err
 	}

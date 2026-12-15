@@ -57,8 +57,8 @@ func mountBotChatFixture(t *testing.T, mux *http.ServeMux, store *sqlitestore.St
 	handler := sessionsapi.NewMessagesHandler(transcript.NewService(store, botChatLive{}))
 	earlier := make(chan struct{})
 	var release sync.Once
-	mux.HandleFunc("GET /v1/sessions/{session}/messages", func(w http.ResponseWriter, r *http.Request) {
-		before, _ := strconv.ParseInt(r.URL.Query().Get("before_event_seq"), 10, 64)
+	mux.HandleFunc("GET /v1/threads/{id}/messages", func(w http.ResponseWriter, r *http.Request) {
+		before, _ := strconv.ParseInt(r.URL.Query().Get("before_seq"), 10, 64)
 		mu.Lock()
 		reads = append(reads, before)
 		mu.Unlock()
@@ -80,14 +80,14 @@ func mountBotChatFixture(t *testing.T, mux *http.ServeMux, store *sqlitestore.St
 		release.Do(func() { close(earlier) })
 		fmt.Fprint(w, "{}")
 	})
-	mux.HandleFunc("POST /v1/sessions/{session}/seen", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("PUT /v1/threads/{id}/user-state", func(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(bot)
 	})
 	mux.HandleFunc("GET /exercise-bot-chat", func(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(map[string]string{"id": bot.ID})
 	})
 	streams := make(map[chan sessionevents.Event]bool)
-	mux.HandleFunc("GET /v1/sessions/{session}/events", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("GET /v1/threads/{id}/events", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		fmt.Fprint(w, ": ready\n\n")
 		w.(http.Flusher).Flush()

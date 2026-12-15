@@ -30,7 +30,6 @@ var deviceRoutePrefixes = []string{
 
 var deviceRoutePatterns = map[string]bool{
 	"GET /v1/auth/check":                       true,
-	"GET /v1/sessions":                         true,
 	"GET /v1/sessions/{session}/voice/claude":  true,
 	"POST /v1/sessions/{session}/assets/grant": true,
 	"GET /v1/sessions/{session}/browser":       true,
@@ -65,6 +64,10 @@ func deviceRoute(r *http.Request, pattern string) bool {
 
 func (s *Server) routeWorkspace(mux workspaceMux) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/threads/local-leases" || strings.Contains(r.URL.Path, "/local-turns/") || strings.HasSuffix(r.URL.Path, "/local-turns") {
+			http.NotFound(w, r)
+			return
+		}
 		if strings.HasPrefix(r.URL.Path, "/v1/") {
 			_, pattern := mux.Handler(r)
 			if !deviceRoute(r, pattern) && !mux.adapters[pattern] && s.proxyCloud(w, r) {

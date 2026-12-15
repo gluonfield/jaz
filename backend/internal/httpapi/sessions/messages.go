@@ -19,11 +19,6 @@ import (
 	"github.com/gluonfield/jaz/protocol"
 )
 
-const (
-	initialTurns = 14
-	maxTurns     = 48
-)
-
 type CloudHistoryProxy interface {
 	ActiveWorkspaceID() string
 	ProxyThreadHistory(http.ResponseWriter, *http.Request) bool
@@ -76,28 +71,12 @@ func (h *MessagesHandler) WithCloud(cloud CloudHistoryProxy) *MessagesHandler {
 }
 
 func (h *MessagesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	h.serveHistory(w, r, false)
-}
-
-func (h *MessagesHandler) CanonicalHistory(w http.ResponseWriter, r *http.Request) {
 	if h.cloud != nil && h.cloud.ProxyThreadHistory(w, r) {
 		return
 	}
-	h.serveHistory(w, r, true)
-}
-
-func (h *MessagesHandler) serveHistory(w http.ResponseWriter, r *http.Request, canonical bool) {
 	started := time.Now()
-	windowed := canonical || r.URL.Query().Has("after_seq")
-	parse := pageRequest
-	sessionID := r.PathValue("session")
-	if windowed {
-		parse = canonicalPageRequest
-	}
-	if canonical {
-		sessionID = r.PathValue("id")
-	}
-	request, err := parse(r)
+	sessionID := r.PathValue("id")
+	request, err := canonicalPageRequest(r)
 	if err != nil {
 		httpapi.WriteError(w, http.StatusBadRequest, err)
 		return
@@ -138,18 +117,7 @@ func (h *MessagesHandler) serveHistory(w http.ResponseWriter, r *http.Request, c
 	if view.Snapshot != nil {
 		response.acpStateResponse = stateResponse(*view.Snapshot)
 	}
-	if windowed {
-		writeHistory(w, r, response, page)
-		return
-	}
-	httpapi.WriteJSON(w, http.StatusOK, struct {
-		messagesResponse
-		HasEarlier            bool  `json:"has_earlier"`
-		BeforeMessageSeq      int64 `json:"before_message_seq,omitempty"`
-		BeforeEventSeq        int64 `json:"before_event_seq,omitempty"`
-		HistoryRevision       int64 `json:"history_revision"`
-		HistoryTargetEventSeq int64 `json:"history_target_event_seq,omitempty"`
-	}{response, page.HasEarlier, page.BeforeMessageSeq, page.BeforeEventSeq, page.HistoryRevision, page.HistoryTargetEventSeq})
+	writeHistory(w, r, response, page)
 }
 
 func writeHistory(w http.ResponseWriter, r *http.Request, response messagesResponse, page storage.TranscriptPage) {
@@ -193,6 +161,9 @@ func writeHistory(w http.ResponseWriter, r *http.Request, response messagesRespo
 
 func canonicalPageRequest(r *http.Request) (storage.TranscriptPageRequest, error) {
 	query := r.URL.Query()
+	if query.Has("before_message_seq") || query.Has("before_event_seq") || query.Has("turns") {
+		return storage.TranscriptPageRequest{}, fmt.Errorf("use before_seq and limit for thread history")
+	}
 	limit := 200
 	if query.Has("limit") {
 		count, err := strconv.Atoi(query.Get("limit"))
@@ -206,7 +177,7 @@ func canonicalPageRequest(r *http.Request) (storage.TranscriptPageRequest, error
 		return storage.TranscriptPageRequest{}, err
 	}
 	if query.Has("after_seq") {
-		if query.Has("before_seq") || query.Has("before_message_seq") || query.Has("before_event_seq") || query.Has("turns") {
+		if query.Has("before_seq") {
 			return storage.TranscriptPageRequest{}, fmt.Errorf("after_seq cannot be combined with backward pagination")
 		}
 		after, err := nonNegative(query.Get("after_seq"), "after_seq")
@@ -232,36 +203,6 @@ func stateResponse(job acp.Job) *acpStateResponse {
 		ACPPermissions: job.Permissions, ACPError: job.Error, ACPGoalRequested: job.GoalRequested,
 		ACPActiveOperation: job.ActiveOperation, ACPLastEventAt: job.LastEventAt, ACPLastToolAt: job.LastToolAt,
 	}
-}
-
-func pageRequest(r *http.Request) (storage.TranscriptPageRequest, error) {
-	query := r.URL.Query()
-	beforeMessageSeq, err := nonNegative(query.Get("before_message_seq"), "before_message_seq")
-	if err != nil {
-		return storage.TranscriptPageRequest{}, err
-	}
-	beforeEventSeq, err := nonNegative(query.Get("before_event_seq"), "before_event_seq")
-	if err != nil {
-		return storage.TranscriptPageRequest{}, err
-	}
-	turns := initialTurns
-	if raw := strings.TrimSpace(query.Get("turns")); raw != "" {
-		turns, err = strconv.Atoi(raw)
-		if err != nil || turns <= 0 || turns > maxTurns {
-			return storage.TranscriptPageRequest{}, fmt.Errorf("turns must be between 1 and %d", maxTurns)
-		}
-	}
-	revision, err := nonNegative(query.Get("history_revision"), "history_revision")
-	if err != nil {
-		return storage.TranscriptPageRequest{}, err
-	}
-	if (beforeMessageSeq > 0 || beforeEventSeq > 0) && revision == 0 {
-		return storage.TranscriptPageRequest{}, fmt.Errorf("history_revision is required with a history cursor")
-	}
-	return storage.TranscriptPageRequest{
-		BeforeMessageSeq: beforeMessageSeq, BeforeEventSeq: beforeEventSeq,
-		HistoryRevision: revision, Turns: turns,
-	}, nil
 }
 
 func nonNegative(raw, name string) (int64, error) {

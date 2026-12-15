@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"strings"
 	"time"
+
+	"github.com/gluonfield/jaz/protocol"
 )
 
 type CloudAccount struct {
@@ -116,9 +118,6 @@ func (t CloudThread) ToSession() Session {
 		_ = json.Unmarshal(t.RuntimeRefJSON, &ref)
 	}
 	agentName := strings.TrimSpace(ref.Agent)
-	if agentName == "" {
-		agentName = inferCloudThreadAgent(t.ModelProfileID, t.Model)
-	}
 	updated := t.UpdatedAt
 	if updated.IsZero() {
 		updated = t.CreatedAt
@@ -138,7 +137,7 @@ func (t CloudThread) ToSession() Session {
 		SourceType:      t.SourceType,
 		SourceID:        t.SourceID,
 		WorkspaceID:     t.AccountID,
-		Status:          mapCloudStatus(t.Status),
+		Status:          protocol.ThreadState(t.Status),
 		Error:           t.Error,
 		Runtime:         RuntimeACP,
 		RuntimeRef:      &RuntimeRef{Type: RuntimeACP, Agent: agentName, Cwd: ref.Cwd, ExecutionMode: ref.ExecutionMode},
@@ -155,43 +154,6 @@ func (t CloudThread) ToSession() Session {
 		CreatedAt:       created,
 		UpdatedAt:       updated,
 		LastAttentionAt: updated,
-	}
-}
-
-func inferCloudThreadAgent(modelProfileID, model string) string {
-	profile := strings.ToLower(strings.TrimSpace(modelProfileID))
-	if strings.HasPrefix(profile, "acp:") {
-		if agent := strings.TrimSpace(strings.TrimPrefix(profile, "acp:")); agent != "" {
-			return agent
-		}
-	}
-	m := strings.ToLower(strings.TrimSpace(model))
-	switch {
-	case strings.Contains(m, "gemini") || strings.HasPrefix(m, "google/") || strings.Contains(profile, "vertex") || strings.Contains(profile, "gemini") || strings.Contains(profile, "antigravity"):
-		return "gemini"
-	case strings.Contains(m, "claude") || strings.Contains(profile, "anthropic") || strings.Contains(profile, "claude") || strings.Contains(profile, "bedrock"):
-		return "claude"
-	case strings.Contains(m, "grok") || strings.Contains(profile, "xai") || strings.Contains(profile, "grok"):
-		return "grok"
-	case strings.Contains(m, "kimi") || strings.Contains(profile, "moonshot") || strings.Contains(profile, "kimi"):
-		return "kimi"
-	case strings.Contains(m, "gpt") || strings.Contains(m, "codex") || strings.Contains(profile, "openai") || strings.Contains(profile, "codex"):
-		return "codex"
-	default:
-		return ""
-	}
-}
-
-func mapCloudStatus(raw string) string {
-	switch strings.ToLower(strings.TrimSpace(raw)) {
-	case "running", "queued":
-		return StatusRunning
-	case "error", "failed":
-		return StatusError
-	case "interrupted":
-		return StatusInterrupted
-	default:
-		return StatusIdle
 	}
 }
 

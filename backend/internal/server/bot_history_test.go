@@ -43,13 +43,13 @@ func TestBotHistoryPagesVisibleEventsAcrossEqualTimestamps(t *testing.T) {
 	type page struct {
 		Events          []sessionevents.Event `json:"events"`
 		HasEarlier      bool                  `json:"has_earlier"`
-		BeforeEventSeq  int64                 `json:"before_event_seq"`
+		OldestSeq       int64                 `json:"oldest_seq"`
 		HistoryRevision int64                 `json:"history_revision"`
-		LatestEventSeq  int64                 `json:"latest_event_seq"`
+		ServerHead      int64                 `json:"server_head_seq"`
 	}
 	read := func(query, platform string) page {
 		t.Helper()
-		req := httptest.NewRequest("GET", "/v1/sessions/"+bot.ID+"/messages"+query, nil)
+		req := httptest.NewRequest("GET", "/v1/threads/"+bot.ID+"/messages"+query, nil)
 		req.Header.Set("X-Jaz-Client-Platform", platform)
 		res := httptest.NewRecorder()
 		handler.ServeHTTP(res, req)
@@ -65,12 +65,12 @@ func TestBotHistoryPagesVisibleEventsAcrossEqualTimestamps(t *testing.T) {
 		}
 		return result
 	}
-	latest := read("", "desktop")
+	latest := read("?limit=14", "desktop")
 	if len(latest.Events) != 14 || latest.Events[0].RoomMessage.Text != "61" || latest.Events[13].RoomMessage.Text != "74" || !latest.HasEarlier {
 		t.Fatalf("latest page: %+v", latest)
 	}
-	mobile := read("", "ios")
-	if len(mobile.Events) != len(latest.Events) || mobile.BeforeEventSeq != latest.BeforeEventSeq {
+	mobile := read("?limit=14", "ios")
+	if len(mobile.Events) != len(latest.Events) || mobile.OldestSeq != latest.OldestSeq {
 		t.Fatalf("mobile cursor differs: %+v", mobile)
 	}
 	if err := store.AppendSessionEvents(bot.ID, sessionevents.Event{
@@ -91,15 +91,15 @@ func TestBotHistoryPagesVisibleEventsAcrossEqualTimestamps(t *testing.T) {
 		if !current.HasEarlier {
 			break
 		}
-		current = read(fmt.Sprintf("?before_event_seq=%d&history_revision=%d&turns=24", current.BeforeEventSeq, current.HistoryRevision), "ios")
-		if current.LatestEventSeq != 151 {
-			t.Fatalf("live replay cursor = %d", current.LatestEventSeq)
+		current = read(fmt.Sprintf("?before_seq=%d&history_revision=%d&limit=24", current.OldestSeq, current.HistoryRevision), "ios")
+		if current.ServerHead != 151 {
+			t.Fatalf("server head = %d", current.ServerHead)
 		}
 	}
 	if len(seen) != 75 {
 		t.Fatalf("paged %d of 75 messages", len(seen))
 	}
-	if refreshed := read("", "desktop"); refreshed.Events[len(refreshed.Events)-1].RoomMessage.Text != "new" {
+	if refreshed := read("?limit=14", "desktop"); refreshed.Events[len(refreshed.Events)-1].RoomMessage.Text != "new" {
 		t.Fatal("new message missing from latest page")
 	}
 }
@@ -146,7 +146,7 @@ func TestBotHistoryKeepsChatSurfacesAndWorkerTranscripts(t *testing.T) {
 				t.Fatal(err)
 			}
 			res := httptest.NewRecorder()
-			handler.ServeHTTP(res, httptest.NewRequest("GET", "/v1/sessions/"+thread.ID+"/messages", nil))
+			handler.ServeHTTP(res, httptest.NewRequest("GET", "/v1/threads/"+thread.ID+"/messages", nil))
 			if res.Code != 200 {
 				t.Fatalf("status %d: %s", res.Code, res.Body.String())
 			}
@@ -228,30 +228,34 @@ func TestHistoricalArtifactVisibilityIsIndependentOfItsHistoryPage(t *testing.T)
 			handler := sessionMessagesHandler(store, store, nil)
 			type page struct {
 				Events          []sessionevents.Event `json:"events"`
-				BeforeEventSeq  int64                 `json:"before_event_seq"`
+				OldestSeq       int64                 `json:"oldest_seq"`
 				HistoryRevision int64                 `json:"history_revision"`
 			}
 			read := func(query string) page {
 				t.Helper()
 				response := httptest.NewRecorder()
-				handler.ServeHTTP(response, httptest.NewRequest("GET", "/v1/sessions/"+bot.ID+"/messages"+query, nil))
+				handler.ServeHTTP(response, httptest.NewRequest("GET", "/v1/threads/"+bot.ID+"/messages"+query, nil))
 				var result page
 				if response.Code != 200 || json.Unmarshal(response.Body.Bytes(), &result) != nil {
 					t.Fatalf("history response: %d %s", response.Code, response.Body.String())
 				}
 				return result
 			}
-			latest := read("")
-			if len(latest.Events) != 14 || latest.Events[0].Seq != 3 || latest.Events[13].Artifact == nil || latest.Events[13].Artifact.Presented != test.visible {
+			latest := read("?limit=14")
+			if len(latest.Events) != 14 || latest.Events[0].SourceSeq != 3 || latest.Events[13].Artifact == nil || latest.Events[13].Artifact.Presented != test.visible {
 				t.Fatalf("visibility with clipped boundary: %+v", latest)
 			}
-			earlier := read(fmt.Sprintf("?before_event_seq=%d&history_revision=%d", latest.BeforeEventSeq, latest.HistoryRevision))
-			full := read("?turns=24")
+			earlier := read(fmt.Sprintf("?before_seq=%d&history_revision=%d", latest.OldestSeq, latest.HistoryRevision))
+			full := read("?limit=24")
 			merged := append(earlier.Events, latest.Events...)
-			if len(merged) != 16 || !slices.EqualFunc(merged, full.Events, func(a, b sessionevents.Event) bool {
+			want := len(events)
+			if test.kind == "file_changed" {
+				want--
+			}
+			if len(merged) != want || !slices.EqualFunc(merged, full.Events, func(a, b sessionevents.Event) bool {
 				return a.SessionID == b.SessionID && a.Seq == b.Seq && sessionevents.StoredPayload(a) == sessionevents.StoredPayload(b)
 			}) {
-				t.Fatal("merging earlier history changed artifact provenance")
+				t.Fatalf("merging earlier history changed artifact provenance: earlier %d, merged %d, full %d", len(earlier.Events), len(merged), len(full.Events))
 			}
 			raw, err := store.LoadSessionEvents(bot.ID)
 			if err != nil || raw[15].Artifact.Presented || raw[15].Artifact.Artifact.WidgetCode != "<svg></svg>" {

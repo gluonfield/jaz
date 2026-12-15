@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -19,41 +20,70 @@ import (
 
 const (
 	localTurnFlushInterval = 150 * time.Millisecond
-	localTurnHeartbeatTick = 15 * time.Second
+	localTurnHeartbeatTick = 3 * time.Second
 	localTurnBatchSize     = 50
 	localTurnBatchBytes    = 24 << 20
 )
 
 type LeaseAPI interface {
-	AppendLocalTurnEvents(context.Context, cloudsync.LocalTurnRef, []protocol.LocalTurnEvent) (time.Time, error)
+	AppendLocalTurnEvents(context.Context, cloudsync.LocalTurnRef, protocol.AppendLocalTurnEventsRequest) (time.Time, error)
 	CompleteLocalTurn(context.Context, cloudsync.LocalTurnRef, protocol.CompleteLocalTurnRequest) error
 }
 
-const InputEventType = "cloud_local_input"
+const InputEventType = sessionevents.TypeCloudCommand
 
-func InputEvent(req cloudsync.StartLocalTurnRequest) *protocol.Event {
-	payload, _ := json.Marshal(req)
-	return &protocol.Event{Type: InputEventType, Content: string(payload)}
+func InputEvent(id string) *protocol.Event {
+	return &protocol.Event{Type: InputEventType, Content: id}
 }
 
 type Relay struct {
 	Ref       cloudsync.LocalTurnRef
 	ExpiresAt time.Time
-	RunnerID  string
 	DeviceID  string
 	Cursor    int64
 	Finished  <-chan *sessionevents.ACPEvent
 	Cancel    func()
-	Events    storage.SessionEventReader
+	Events    storage.SessionEventStore
 	Bus       *sessionevents.Bus
 	Cloud     LeaseAPI
 	Log       *log.Logger
 }
 
+// Each lease owns a slice of the runner's durable event log. After a restart
+// replay from its boundary with the same event keys, never a second ACP prompt.
+func (r *Relay) Restore(replayed bool) (*sessionevents.ACPEvent, error) {
+	const marker = sessionevents.TypeCloudLease
+	if replayed {
+		events, err := r.Events.LoadSessionEvents(r.Ref.RunnerID)
+		if err != nil {
+			return nil, err
+		}
+		for i := len(events) - 1; i >= 0; i-- {
+			if events[i].Type != marker {
+				continue
+			}
+			if events[i].Content != r.Ref.TurnID {
+				break
+			}
+			r.Cursor = events[i].Seq
+			for _, ev := range events[i+1:] {
+				if ev.Type == sessionevents.TypeTurnFinished && ev.Content == r.Ref.TurnID && ev.ACP != nil {
+					return ev.ACP, nil
+				}
+			}
+			return &sessionevents.ACPEvent{State: acp.StateInterrupted}, nil
+		}
+	}
+	start := []sessionevents.Event{{Type: marker, Content: r.Ref.TurnID}}
+	err := r.Events.AppendSessionEvents(r.Ref.RunnerID, start...)
+	r.Cursor = start[0].Seq
+	return nil, err
+}
+
 func (r Relay) Run() {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	changes := r.Bus.Watch(ctx, r.RunnerID)
+	changes := r.Bus.Watch(ctx, r.Ref.RunnerID)
 	timer := time.NewTimer(localTurnHeartbeatTick)
 	defer timer.Stop()
 	nextHeartbeat := time.Now().Add(localTurnHeartbeatTick)
@@ -61,9 +91,9 @@ func (r Relay) Run() {
 	if leaseUntil.IsZero() {
 		leaseUntil = time.Now().Add(5 * time.Minute)
 	}
-	var assistant strings.Builder
+	var handoff capture
 	var finished *sessionevents.ACPEvent
-	appendEvents := func(batch []protocol.LocalTurnEvent) error {
+	appendEvents := func(batch protocol.AppendLocalTurnEventsRequest) error {
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
 		until, err := r.Cloud.AppendLocalTurnEvents(ctx, r.Ref, batch)
@@ -86,35 +116,37 @@ func (r Relay) Run() {
 		case <-changes:
 		default:
 		}
-		events, err := r.Events.LoadSessionEventsAfter(r.RunnerID, r.Cursor)
+		events, err := r.Events.LoadSessionEventsAfter(r.Ref.RunnerID, r.Cursor)
 		for err == nil && len(events) > 0 {
-			var batch []protocol.LocalTurnEvent
+			var batch protocol.AppendLocalTurnEventsRequest
 			var consumed, size int
 			for _, event := range events[:min(len(events), localTurnBatchSize)] {
-				if item, ok := r.event(event); ok {
+				if event.Type == InputEventType {
+					batch.AckIDs = append(batch.AckIDs, event.Content)
+				} else if item, ok := r.event(event); ok {
 					if size > 0 && size+len(item.Payload) > localTurnBatchBytes {
 						break
 					}
 					size += len(item.Payload)
-					batch = append(batch, item)
+					batch.Events = append(batch.Events, item)
 				}
 				consumed++
 			}
-			if len(batch) > 0 {
+			if len(batch.Events)+len(batch.AckIDs) > 0 {
 				if err = appendEvents(batch); err != nil {
 					break
 				}
 			}
 			for _, event := range events[:consumed] {
-				if event.Type == protocol.TypeACPMessage && (event.ACP == nil || event.ACP.ID == r.RunnerID) {
-					assistant.WriteString(event.Content)
+				if event.ACP == nil || event.ACP.ID == "" || event.ACP.ID == r.Ref.RunnerID {
+					handoff.record(event)
 				}
 			}
 			r.Cursor = events[consumed-1].Seq
 			events = events[consumed:]
 		}
 		if err == nil && !time.Now().Before(nextHeartbeat) {
-			err = appendEvents(nil)
+			err = appendEvents(protocol.AppendLocalTurnEventsRequest{})
 		}
 		if err != nil {
 			fenced := errors.Is(err, cloudsync.ErrTurnFenced)
@@ -152,22 +184,30 @@ func (r Relay) Run() {
 		case acp.StateCancelled, acp.StateInterrupted:
 			status = "interrupted"
 		}
-		text := finished.Assistant
-		if text == "" {
-			text = assistant.String()
+		result := protocol.CompleteLocalTurnRequest{
+			DeviceID: r.DeviceID, Status: status, ErrorMessage: finished.Error, NativeThreadID: finished.SessionID,
 		}
-		r.Complete(protocol.CompleteLocalTurnRequest{
-			DeviceID: r.DeviceID, Status: status, AssistantText: text, ErrorMessage: finished.Error, NativeThreadID: finished.SessionID,
-		})
+		if status == "completed" {
+			result.AssistantText = finished.Assistant
+			result.Steps = handoff.steps
+			if handoff.text.String() == finished.Assistant {
+				result.Citations = handoff.citations
+			}
+		}
+		r.ExpiresAt = leaseUntil
+		r.Complete(result)
 		return
 	}
 }
 
 func (r Relay) Complete(req protocol.CompleteLocalTurnRequest) {
 	var err error
-	for attempt := range 3 {
+	for attempt := 0; ; attempt++ {
 		if attempt > 0 {
-			time.Sleep(time.Duration(1<<attempt) * 200 * time.Millisecond)
+			if time.Now().After(r.ExpiresAt) {
+				break
+			}
+			time.Sleep(time.Duration(1<<min(attempt, 4)) * 200 * time.Millisecond)
 		}
 		// Completion can include a direct upload from this machine to Cloud storage.
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -177,7 +217,7 @@ func (r Relay) Complete(req protocol.CompleteLocalTurnRequest) {
 			return
 		}
 		var upstream *cloudsync.UpstreamError
-		if errors.As(err, &upstream) && upstream.StatusCode < 500 {
+		if errors.As(err, &upstream) && upstream.StatusCode < 500 && upstream.StatusCode != 429 && upstream.StatusCode != 408 {
 			break
 		}
 	}
@@ -185,28 +225,28 @@ func (r Relay) Complete(req protocol.CompleteLocalTurnRequest) {
 }
 
 func (r Relay) event(event protocol.Event) (protocol.LocalTurnEvent, bool) {
-	if event.Type == InputEventType {
-		return protocol.LocalTurnEvent{
-			Type: "user_message", Payload: json.RawMessage(event.Content), IdempotencyKey: strconv.FormatInt(event.Seq, 10),
-		}, true
-	}
 	if !protocol.IsLocalTurnFrame(event.Type) {
 		return protocol.LocalTurnEvent{}, false
 	}
 	event.SessionID = r.Ref.ThreadID
+	event.ProjectionKey = strings.ReplaceAll(event.ProjectionKey, r.Ref.RunnerID, r.Ref.ThreadID)
 	if event.ACP != nil {
 		frame := *event.ACP
 		event.ACP = &frame
-		if event.ACP.ID == r.RunnerID {
+		frame.Images = slices.Clone(frame.Images)
+		for i := range frame.Images {
+			frame.Images[i].Path = ""
+		}
+		if event.ACP.ID == r.Ref.RunnerID {
 			event.ACP.ID = r.Ref.ThreadID
 		}
-		if event.ACP.ParentID == r.RunnerID {
+		if event.ACP.ParentID == r.Ref.RunnerID {
 			event.ACP.ParentID = r.Ref.ThreadID
 		}
 	}
 	if event.Permission != nil {
 		permission := *event.Permission
-		if permission.SessionID == r.RunnerID {
+		if permission.SessionID == r.Ref.RunnerID {
 			permission.SessionID = r.Ref.ThreadID
 		}
 		if permission.VaultApproval != nil || permission.VaultRequest != nil {
@@ -219,12 +259,12 @@ func (r Relay) event(event protocol.Event) (protocol.LocalTurnEvent, bool) {
 		state.Auth = nil
 		event.AgentSession = &state
 	}
-	if event.Goal != nil && event.Goal.ThreadID == r.RunnerID {
+	if event.Goal != nil && event.Goal.ThreadID == r.Ref.RunnerID {
 		goal := *event.Goal
 		goal.ThreadID = r.Ref.ThreadID
 		event.Goal = &goal
 	}
-	if event.ProviderSubagent != nil && event.ProviderSubagent.ParentID == r.RunnerID {
+	if event.ProviderSubagent != nil && event.ProviderSubagent.ParentID == r.Ref.RunnerID {
 		subagent := *event.ProviderSubagent
 		subagent.ParentID = r.Ref.ThreadID
 		event.ProviderSubagent = &subagent

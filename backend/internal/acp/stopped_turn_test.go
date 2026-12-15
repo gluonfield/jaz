@@ -82,9 +82,7 @@ func TestStoppingAGoalsTurnDoesNotContinueTheGoal(t *testing.T) {
 	}
 }
 
-// Steering a queued message into a turn on an agent that cannot steer stops
-// the turn and runs that message next; the rest of the queue waits for it.
-func TestASteeredMessageRunsBeforeTheQueueBehindIt(t *testing.T) {
+func TestUnsupportedQueuedSteerPreservesRunningTurnAndOrder(t *testing.T) {
 	store, root := newTestStore(t)
 	jaz := startJaz(t, testContext(t), store, root, map[string]string{})
 	thread, err := jaz.manager.CreateSession(jaz.ctx, acp.SpawnRequest{Slug: "chat", Directory: root})
@@ -98,19 +96,14 @@ func TestASteeredMessageRunsBeforeTheQueueBehindIt(t *testing.T) {
 	jaz.queueUser(thread.ID, `{"text":"then the hotel"}`)
 	jaz.queueUser(thread.ID, `{"text":"the flights first until released"}`)
 	res := httptest.NewRecorder()
-	jaz.server.Handler().ServeHTTP(res, httptest.NewRequest(http.MethodPost, "/v1/sessions/"+thread.ID+"/queue", strings.NewReader(`{"op":"steer","id":"`+jaz.queued(thread.ID)[1].ID+`"}`)))
-	if res.Code != http.StatusOK {
-		t.Fatalf("steer status = %d, body = %s", res.Code, res.Body.String())
-	}
-
-	jaz.eventually("the steered message working", func() bool { return jaz.promptsContaining("the flights first") == 1 })
-	session := jaz.session(thread.ID)
-	if session.Status != storage.StatusRunning || session.Error != "" || len(session.QueuedMessages) != 1 || jaz.promptsContaining("then the hotel") != 0 {
-		t.Fatalf("while the steered message works the thread = %s %q with %d queued; want the rest waiting", session.Status, session.Error, len(session.QueuedMessages))
+	jaz.server.Handler().ServeHTTP(res, httptest.NewRequest(http.MethodPost, "/v1/threads/"+thread.ID+"/queue", strings.NewReader(`{"op":"steer","id":"`+jaz.queued(thread.ID)[1].ID+`"}`)))
+	if res.Code != http.StatusConflict || len(jaz.queued(thread.ID)) != 2 || jaz.status(thread.ID).State != acp.StateRunning || jaz.promptsContaining("the flights first") != 0 {
+		t.Fatalf("unsupported steer must leave the turn running and both items queued: %d %s", res.Code, res.Body.String())
 	}
 	jaz.release()
+	jaz.cancel(thread.ID)
 	jaz.idle(thread.ID)
-	if steered, rest := jaz.promptIndex("the flights first"), jaz.promptIndex("then the hotel"); rest < steered || jaz.promptsContaining("then the hotel") != 1 {
-		t.Fatalf("prompts = %q; want the steered message, then the rest once", jaz.prompts())
+	if jaz.promptIndex("then the hotel") >= jaz.promptIndex("the flights first") {
+		t.Fatalf("queue reordered after refused steer: %q", jaz.prompts())
 	}
 }

@@ -57,7 +57,7 @@ func TestListSearchAndPagination(t *testing.T) {
 			fetch := func(query string, want ...string) listResponse {
 				t.Helper()
 				response := httptest.NewRecorder()
-				handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/v1/sessions?"+query, nil))
+				handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/v1/threads?"+query, nil))
 				if response.Code != http.StatusOK {
 					t.Fatalf("status = %d: %s", response.Code, response.Body.String())
 				}
@@ -66,7 +66,7 @@ func TestListSearchAndPagination(t *testing.T) {
 					t.Fatal(err)
 				}
 				var ids []string
-				for _, session := range body.Sessions {
+				for _, session := range body.Threads {
 					ids = append(ids, session.ID)
 				}
 				if !reflect.DeepEqual(ids, want) {
@@ -110,7 +110,7 @@ func TestListRejectsInvalidPagination(t *testing.T) {
 	for _, query := range []string{"limit=-1", "limit=0", "limit=201", "limit=oops", "limit=2&cursor=bad", "limit=2&cursor=1:", "limit=2&cursor=bad:id", "cursor=1:id"} {
 		t.Run(query, func(t *testing.T) {
 			response := httptest.NewRecorder()
-			handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/v1/sessions?"+query, nil))
+			handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/v1/threads?"+query, nil))
 			if response.Code != http.StatusBadRequest {
 				t.Fatalf("status = %d: %s", response.Code, response.Body.String())
 			}
@@ -138,22 +138,22 @@ func TestListSessionsUpdatedSince(t *testing.T) {
 	handler := NewListHandler(store)
 
 	res := httptest.NewRecorder()
-	handler.ServeHTTP(res, httptest.NewRequest(http.MethodGet, "/v1/sessions?updated_since="+cutoff.Format(time.RFC3339Nano), nil))
+	handler.ServeHTTP(res, httptest.NewRequest(http.MethodGet, "/v1/threads?updated_since="+cutoff.Format(time.RFC3339Nano), nil))
 	if res.Code != http.StatusOK {
 		t.Fatalf("list status = %d, body = %s", res.Code, res.Body.String())
 	}
 	var listed struct {
-		Sessions []storage.Session `json:"sessions"`
+		Threads []storage.Session `json:"threads"`
 	}
 	if err := json.Unmarshal(res.Body.Bytes(), &listed); err != nil {
 		t.Fatal(err)
 	}
-	if len(listed.Sessions) != 1 || listed.Sessions[0].ID != fresh.ID {
-		t.Fatalf("expected only fresh session %s, got %#v (old=%s)", fresh.ID, listed.Sessions, old.ID)
+	if len(listed.Threads) != 1 || listed.Threads[0].ID != fresh.ID {
+		t.Fatalf("expected only fresh session %s, got %#v (old=%s)", fresh.ID, listed.Threads, old.ID)
 	}
 
 	res = httptest.NewRecorder()
-	handler.ServeHTTP(res, httptest.NewRequest(http.MethodGet, "/v1/sessions?updated_since=not-a-time", nil))
+	handler.ServeHTTP(res, httptest.NewRequest(http.MethodGet, "/v1/threads?updated_since=not-a-time", nil))
 	if res.Code != http.StatusBadRequest {
 		t.Fatalf("expected bad request for malformed updated_since, got %d", res.Code)
 	}

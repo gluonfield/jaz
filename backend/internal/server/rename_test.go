@@ -8,21 +8,22 @@ import (
 	"testing"
 
 	"github.com/gluonfield/jaz/backend/internal/storage"
-	jsonstore "github.com/gluonfield/jaz/backend/internal/storage/json"
+	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
 )
 
 func TestRenameSessionUpdatesTitle(t *testing.T) {
-	store, err := jsonstore.New(t.TempDir())
+	store, err := sqlitestore.New(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer store.Close()
 	created, err := store.CreateSession(storage.CreateSession{Slug: "chat", Title: "Old title"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	handler := (&Server{Store: store, ACP: &fakeACPManager{spawnStore: store}}).Handler()
 
-	req := httptest.NewRequest(http.MethodPost, "/v1/sessions/"+created.ID+"/rename", strings.NewReader(`{"title":"  New title  "}`))
+	req := httptest.NewRequest(http.MethodPatch, "/v1/threads/"+created.ID, strings.NewReader(`{"title":"  New title  "}`))
 	req.Header.Set("Content-Type", "application/json")
 	res := httptest.NewRecorder()
 	handler.ServeHTTP(res, req)
@@ -43,17 +44,18 @@ func TestRenameSessionUpdatesTitle(t *testing.T) {
 }
 
 func TestRenameSessionRejectsEmptyTitle(t *testing.T) {
-	store, err := jsonstore.New(t.TempDir())
+	store, err := sqlitestore.New(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer store.Close()
 	created, err := store.CreateSession(storage.CreateSession{Slug: "chat", Title: "Keep me"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	handler := (&Server{Store: store, ACP: &fakeACPManager{spawnStore: store}}).Handler()
 
-	req := httptest.NewRequest(http.MethodPost, "/v1/sessions/"+created.ID+"/rename", strings.NewReader(`{"title":"   "}`))
+	req := httptest.NewRequest(http.MethodPatch, "/v1/threads/"+created.ID, strings.NewReader(`{"title":"   "}`))
 	req.Header.Set("Content-Type", "application/json")
 	res := httptest.NewRecorder()
 	handler.ServeHTTP(res, req)

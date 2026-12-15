@@ -42,7 +42,11 @@ func TestSessionMergeSelectedWorktreeBranch(t *testing.T) {
 	request := func(method, action, body string, want int) *httptest.ResponseRecorder {
 		t.Helper()
 		res := httptest.NewRecorder()
-		handler.ServeHTTP(res, httptest.NewRequest(method, "/v1/sessions/"+session.ID+"/repo"+action, strings.NewReader(body)))
+		path := "/v1/threads/" + session.ID + "/repo"
+		if action != "" {
+			path = "/v1/sessions/" + session.ID + "/repo" + action
+		}
+		handler.ServeHTTP(res, httptest.NewRequest(method, path, strings.NewReader(body)))
 		if res.Code != want {
 			t.Fatalf("%s %s = %d, want %d: %s", method, action, res.Code, want, res.Body.String())
 		}
@@ -140,7 +144,11 @@ func TestLocalCheckoutMergeSelectedWorktreeBranch(t *testing.T) {
 	request := func(method, action string, body []byte) *httptest.ResponseRecorder {
 		t.Helper()
 		res := httptest.NewRecorder()
-		handler.ServeHTTP(res, httptest.NewRequest(method, "/v1/sessions/"+session.ID+"/repo"+action, strings.NewReader(string(body))))
+		path := "/v1/threads/" + session.ID + "/repo"
+		if action != "" {
+			path = "/v1/sessions/" + session.ID + "/repo" + action
+		}
+		handler.ServeHTTP(res, httptest.NewRequest(method, path, strings.NewReader(string(body))))
 		if res.Code != http.StatusOK {
 			t.Fatalf("%s %s = %d: %s", method, action, res.Code, res.Body.String())
 		}

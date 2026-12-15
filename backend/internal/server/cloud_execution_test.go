@@ -3,7 +3,6 @@ package server
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -113,7 +112,8 @@ func TestCloudDesktopExecutionUsesCanonicalThreadAndTurn(t *testing.T) {
 	mode := "local_acp"
 	seen := map[string]bool{}
 	var waiting string
-	var throttled bool
+	var offered protocol.LocalTurnLease
+	var runnerID string
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer fixture" {
 			t.Error("Cloud request did not use workspace credentials")
@@ -145,70 +145,67 @@ func TestCloudDesktopExecutionUsesCanonicalThreadAndTurn(t *testing.T) {
 			mu.Lock()
 			defer mu.Unlock()
 			writeJSON(w, http.StatusOK, map[string]any{"id": remoteThread, "runtime_ref_json": map[string]string{"execution_mode": mode}})
-		case nativePath + "/turns":
-			writeJSON(w, http.StatusCreated, map[string]any{"turn": map[string]string{"id": "switched-on-web"}})
+		case "/v1/threads/local-leases":
+			var poll protocol.LocalLeasePoll
+			err := json.NewDecoder(r.Body).Decode(&poll)
+			if err != nil || len(poll.Runners) != 1 || poll.Runners[0].ThreadID != remoteThread || poll.Runners[0].RunnerID == "" {
+				t.Errorf("runner poll = %+v, %v", poll, err)
+				w.WriteHeader(400)
+				return
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			runnerID = poll.Runners[0].RunnerID
+			var offers protocol.LocalLeaseOffers
+			if offered.Turn.ID != "" || waiting != "" {
+				offers.Threads = []string{remoteThread}
+			}
+			writeJSON(w, 200, offers)
 		case nativePath + "/local-turns":
-			var input cloudsync.StartLocalTurnRequest
+			var claim protocol.LocalTurnRequest
+			_ = json.NewDecoder(r.Body).Decode(&claim)
+			mu.Lock()
+			defer mu.Unlock()
+			if !claim.ClaimNext || claim.RunnerID != runnerID || runnerID == "" {
+				t.Errorf("unbound lease: %+v", claim)
+			}
+			if waiting != "" {
+				offered = protocol.LocalTurnLease{TurnEpoch: 10, Input: &protocol.ThreadPrompt{Text: waiting},
+					Turn: protocol.Turn{ID: "edited", ThreadID: remoteThread, ClientRequestID: "followup", Status: "running"}}
+				waiting = ""
+			}
+			offered.SpaceID = "project-1"
+			offered.RunID = "run-1"
+			offered.LeaseUntil = time.Now().Add(time.Minute)
+			writeJSON(w, 201, offered)
+			offered = protocol.LocalTurnLease{}
+		case nativePath + "/turns":
+			var input protocol.SubmitTurn
 			_ = json.NewDecoder(r.Body).Decode(&input)
 			mu.Lock()
 			defer mu.Unlock()
-			if input.RunnerID == "" || (!input.ClaimNext && input.ClientRequestID == "") {
-				t.Error("unbound lease")
-			}
-			if input.ExecutorTarget != "" {
-				t.Errorf("machine status changed admission identity for %q: %q", input.ClientRequestID, input.ExecutorTarget)
-			}
-			if input.ClaimNext {
-				if waiting == "" {
-					writeJSON(w, 200, protocol.LocalTurnLease{})
-					return
-				}
-				if !throttled {
-					throttled = true
-					writeError(w, http.StatusTooManyRequests, errors.New("retry claim"))
-					return
-				}
-				lease := protocol.LocalTurnLease{TurnEpoch: 10, RunID: "run-1", Input: &protocol.ThreadPrompt{Text: waiting}}
-				lease.Turn = protocol.Turn{ID: "edited", ThreadID: remoteThread, TurnEpoch: 10, ClientRequestID: "followup", Status: "running"}
-				waiting = ""
-				writeJSON(w, 201, lease)
+			if mode == "cloud" {
+				writeJSON(w, 201, protocol.TurnSubmission{Turn: protocol.Turn{ID: "switched-on-web"}})
 				return
 			}
-			if input.Text == "overlap" || strings.HasSuffix(input.Text, "followup") {
-				if input.Text == "overlap" && input.Mode != "queue" {
-					t.Errorf("explicit Queue reached Cloud with mode %q", input.Mode)
-				}
+			if input.Mode == "queue" {
 				id := input.ClientRequestID
 				replay := seen[id]
 				seen[id] = true
-				if !replay && id == "followup" {
+				if !replay {
 					waiting = input.Text
 				}
-				status := http.StatusAccepted
-				if replay {
-					status = http.StatusOK
-				}
-				lease := protocol.LocalTurnLease{
-					Turn:     protocol.Turn{ID: id, ThreadID: remoteThread, ClientRequestID: id, Status: "queued"},
-					Replayed: replay, Waiting: id != "followup" || waiting != "",
-				}
-				if !lease.Waiting {
-					lease.Turn.Status = "completed"
-				}
-				writeJSON(w, status, lease)
+				receipt := protocol.TurnSubmission{Turn: protocol.Turn{ID: id, ThreadID: remoteThread, ClientRequestID: id, Status: "queued"}, Queued: waiting != "", Replayed: replay}
+				writeJSON(w, receipt.HTTPStatus(), receipt)
 				return
-			}
-			if input.Agent != "fixture" || (input.Text == "" && len(input.Contexts) != 2) {
-				t.Errorf("local turn input = %+v", input)
 			}
 			id := input.Text
 			if id == "" {
 				id = "comments"
 			}
-			writeJSON(w, http.StatusCreated, map[string]any{
-				"turn":       map[string]any{"id": id, "thread_id": remoteThread, "turn_epoch": 9, "status": "running"},
-				"turn_epoch": 9, "run_id": "run-1",
-			})
+			offered = protocol.LocalTurnLease{TurnEpoch: 9, Input: &input.ThreadPrompt,
+				Turn: protocol.Turn{ID: id, ThreadID: remoteThread, ClientRequestID: input.ClientRequestID, Status: "running"}}
+			writeJSON(w, 201, protocol.TurnSubmission{Turn: offered.Turn})
 		case nativePath + "/local-turns/opening/events":
 			var batch protocol.AppendLocalTurnEventsRequest
 			_ = json.NewDecoder(r.Body).Decode(&batch)
@@ -313,6 +310,17 @@ func TestCloudDesktopExecutionUsesCanonicalThreadAndTurn(t *testing.T) {
 	}}
 	manager.TurnFinished = server.HandleACPTurnFinished
 	handler := server.Handler()
+	poll := func() {
+		t.Helper()
+		err := server.pollCloudLeases(t.Context(), cloud, workspace, func(binding protocol.LocalRunner) {
+			if err := server.claimCloudLease(t.Context(), cloud, workspace, binding); err != nil {
+				t.Fatal(err)
+			}
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
 	request := func(method, route, body string, status int) string {
 		t.Helper()
 		req := httptest.NewRequestWithContext(t.Context(), method, route, strings.NewReader(body))
@@ -339,6 +347,7 @@ func TestCloudDesktopExecutionUsesCanonicalThreadAndTurn(t *testing.T) {
 	if !strings.Contains(out, `"id":"cloud-native"`) || !strings.Contains(out, `"opening_turn_id":"opening"`) {
 		t.Fatalf("missing canonical opening identifiers: %s", out)
 	}
+	poll()
 	select {
 	case complete := <-reply:
 		if complete.DeviceID != "machine-1" || complete.Status != "completed" || complete.TurnEpoch != 9 || !strings.Contains(complete.AssistantText, "Answer to opening") {
@@ -372,7 +381,9 @@ func TestCloudDesktopExecutionUsesCanonicalThreadAndTurn(t *testing.T) {
 	if runner.SpaceID != "project-1" {
 		t.Fatalf("runner project = %q, want the Cloud thread's project so its agent gets the project's instructions", runner.SpaceID)
 	}
-	request(http.MethodGet, "/v1/sessions/"+runner.ID, "", http.StatusNotFound)
+	request(http.MethodGet, "/v1/threads/"+runner.ID, "", http.StatusNotFound)
+	request(http.MethodPost, "/v1/threads/local-leases", "{}", http.StatusNotFound)
+	request(http.MethodPost, nativePath+"/local-turns", "{}", http.StatusNotFound)
 	waitForRelayIdle := func() {
 		t.Helper()
 		deadline := time.Now().Add(5 * time.Second)
@@ -390,6 +401,7 @@ func TestCloudDesktopExecutionUsesCanonicalThreadAndTurn(t *testing.T) {
 	if out := request(http.MethodPost, nativePath+"/turns", `{"contexts":[{"type":"selection","text":"first passage","comment":"check the timing"},{"type":"selection","text":"second passage","comment":"keep the example"}]}`, http.StatusCreated); !strings.Contains(out, `"comments"`) {
 		t.Fatalf("comment-only turn did not start: %s", out)
 	}
+	poll()
 	select {
 	case complete := <-reply:
 		if complete.Status != "completed" || !strings.Contains(complete.AssistantText, "check the timing") || !strings.Contains(complete.AssistantText, "keep the example") {
@@ -400,6 +412,7 @@ func TestCloudDesktopExecutionUsesCanonicalThreadAndTurn(t *testing.T) {
 	}
 	waitForRelayIdle()
 	request(http.MethodPost, nativePath+"/turns", `{"text":"fence"}`, http.StatusCreated)
+	poll()
 	select {
 	case <-fenceArrived:
 	case <-time.After(5 * time.Second):
@@ -407,8 +420,8 @@ func TestCloudDesktopExecutionUsesCanonicalThreadAndTurn(t *testing.T) {
 	}
 	const followup = `{"mode":"queue","text":"overlap","client_request_id":"followup"}`
 	var accepted struct {
-		Turn   cloudsync.LocalTurn `json:"turn"`
-		Queued bool                `json:"queued"`
+		Turn   protocol.Turn `json:"turn"`
+		Queued bool          `json:"queued"`
 	}
 	out = request(http.MethodPost, nativePath+"/turns", followup, http.StatusAccepted)
 	if err := json.Unmarshal([]byte(out), &accepted); err != nil || !accepted.Queued || accepted.Turn.ThreadID != remoteThread {
@@ -417,45 +430,6 @@ func TestCloudDesktopExecutionUsesCanonicalThreadAndTurn(t *testing.T) {
 	if out := request(http.MethodPost, nativePath+"/turns", followup, http.StatusOK); !strings.Contains(out, accepted.Turn.ID) {
 		t.Fatalf("follow-up replay = %s", out)
 	}
-	const voiceQueued = `{"message":"spoken followup","mode":"queue","contexts":[{"type":"voice","id":"call-b","request_id":"req-b"}]}`
-	voiceOut := request(http.MethodPost, nativePath+"/agent/input", voiceQueued, http.StatusAccepted)
-	if !strings.Contains(voiceOut, `"queued":true`) {
-		t.Fatalf("mode B voice queue = %s", voiceOut)
-	}
-	if replay := request(http.MethodPost, nativePath+"/agent/input", voiceQueued, http.StatusOK); !strings.Contains(replay, `"replayed":true`) {
-		t.Fatalf("mode B voice queue replay = %s", replay)
-	}
-	const voiceQueuedDefaultMode = `{"message":"spoken followup","contexts":[{"type":"voice","id":"call-b","request_id":"req-b"}]}`
-	if crossReplay := request(http.MethodPost, nativePath+"/agent/input", voiceQueuedDefaultMode, http.StatusOK); !strings.Contains(crossReplay, `"replayed":true`) {
-		t.Fatalf("mode B voice receipt must replay before ACP.Steer (no 501): %s", crossReplay)
-	}
-	const voiceQueuedExplicitID = `{"message":"spoken followup","mode":"queue","client_request_id":"explicit-retry-id","contexts":[{"type":"voice","id":"call-b","request_id":"req-b"}]}`
-	if explicitReplay := request(http.MethodPost, nativePath+"/agent/input", voiceQueuedExplicitID, http.StatusOK); !strings.Contains(explicitReplay, `"replayed":true`) {
-		t.Fatalf("mode B retry with explicit client_request_id must still match existing voiceKey receipt: %s", explicitReplay)
-	}
-	const voiceQueuedExplicitFirst = `{"message":"explicit first followup","mode":"queue","client_request_id":"explicit-b-first","contexts":[{"type":"voice","id":"call-b","request_id":"req-b2"}]}`
-	explicitFirstOut := request(http.MethodPost, nativePath+"/agent/input", voiceQueuedExplicitFirst, http.StatusAccepted)
-	if !strings.Contains(explicitFirstOut, `"queued":true`) {
-		t.Fatalf("mode B explicit-first voice queue = %s", explicitFirstOut)
-	}
-	const voiceOnlyReplay = `{"message":"explicit first followup","mode":"queue","contexts":[{"type":"voice","id":"call-b","request_id":"req-b2"}]}`
-	if replay := request(http.MethodPost, nativePath+"/agent/input", voiceOnlyReplay, http.StatusOK); !strings.Contains(replay, `"replayed":true`) {
-		t.Fatalf("mode B voice-only retry of explicit-id queued delegation must replay without double-queueing: %s", replay)
-	}
-	var explicitFirstAccepted struct {
-		Turn cloudsync.LocalTurn `json:"turn"`
-	}
-	_ = json.Unmarshal([]byte(explicitFirstOut), &explicitFirstAccepted)
-	removeExplicitFirst, _ := json.Marshal(queueRequest{Op: "delete", ID: explicitFirstAccepted.Turn.ID})
-	request(http.MethodPost, nativePath+"/queue", string(removeExplicitFirst), http.StatusOK)
-	request(http.MethodPost, nativePath+"/agent/input", `{"message":"live steer"}`, http.StatusNotImplemented)
-	request(http.MethodPost, nativePath+"/agent/input", `{"message":"bad","mode":"bogus"}`, http.StatusBadRequest)
-	var voiceAccepted struct {
-		Turn cloudsync.LocalTurn `json:"turn"`
-	}
-	_ = json.Unmarshal([]byte(voiceOut), &voiceAccepted)
-	removeVoice, _ := json.Marshal(queueRequest{Op: "delete", ID: voiceAccepted.Turn.ID})
-	request(http.MethodPost, nativePath+"/queue", string(removeVoice), http.StatusOK)
 	if out := request(http.MethodGet, nativePath+"/queue", "", http.StatusOK); !strings.Contains(out, accepted.Turn.ID) {
 		t.Fatalf("queued follow-up missing: %s", out)
 	}
@@ -469,6 +443,8 @@ func TestCloudDesktopExecutionUsesCanonicalThreadAndTurn(t *testing.T) {
 		t.Fatalf("cancellation for an earlier turn affected the active runner: %+v, %v", job, err)
 	}
 	close(releaseFence)
+	waitForRelayIdle()
+	poll()
 	select {
 	case complete := <-reply:
 		if complete.DeviceID != "machine-1" || complete.Status != "completed" || complete.AssistantText != "Answer to edited" {

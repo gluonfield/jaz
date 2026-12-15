@@ -110,7 +110,7 @@ func TestThreadPatchForwardsCloudThreadToCloud(t *testing.T) {
 	if res.Code != http.StatusOK || cloud.id != "cloud-1" || cloud.body != `{"space_id":"space-ops"}` || !strings.Contains(res.Body.String(), `"space-ops"`) {
 		t.Fatalf("status = %d body = %s, forwarded %q %s", res.Code, res.Body.String(), cloud.id, cloud.body)
 	}
-	if runner, err = store.LoadSession(runner.ID); err != nil || runner.SpaceID != "space-ops" {
-		t.Fatalf("this device's agent for the thread is in project %q (%v), want space-ops", runner.SpaceID, err)
+	if runner, err = store.LoadSession(runner.ID); err != nil || runner.SpaceID != "" {
+		t.Fatalf("patch changed runner project before an authorized lease: %q (%v)", runner.SpaceID, err)
 	}
 }

@@ -91,7 +91,7 @@ func NewRoutes(deps routeDeps) server.Routes {
 	activeWorkspace := func() string { return storage.LocalWorkspaceID }
 	if deps.Cloud != nil {
 		activeWorkspace = deps.Cloud.ActiveWorkspaceID
-		listHandler.WithCloud(deps.Cloud)
+		listHandler.WithWorkspace(deps.Cloud.ActiveWorkspaceID)
 		messagesHandler = messagesHandler.WithCloud(deps.Cloud)
 		usageService = usageService.WithWorkspace(deps.Cloud.ActiveWorkspaceID)
 		feedService = feedService.WithWorkspace(deps.Cloud.ActiveWorkspaceID)
@@ -101,14 +101,11 @@ func NewRoutes(deps routeDeps) server.Routes {
 		{Pattern: "GET /v1/acp/agents/{agent}/models", Handler: modelcapabilitiesapi.NewAgentModelsHandler(deps.ACP)},
 		{Pattern: "GET " + m365copilot.OAuthCallbackPath, Handler: http.HandlerFunc(deps.MicrosoftCopilot.Callback)},
 		{Pattern: "POST /v1/filesystem/dirs", Handler: http.HandlerFunc(filesystemapi.CreateDirectory)},
-		{Pattern: "GET /v1/sessions", Handler: listHandler},
-		{Pattern: "GET /v1/threads", Handler: httpHandlerFunc(listHandler.CanonicalList)},
+		{Pattern: "GET /v1/threads", Handler: listHandler},
 		{Pattern: "PUT /v1/sessions/{session}/agent/config", Handler: http.HandlerFunc(deps.AgentSession.SetConfig)},
 		{Pattern: "PUT /v1/sessions/{session}/mcp/discovery", Handler: http.HandlerFunc(deps.AgentSession.SetMCPDiscovery)},
 		{Pattern: "POST /v1/sessions/{session}/agent/tasks/{task}/stop", Handler: http.HandlerFunc(deps.AgentSession.StopTask)},
-		{Pattern: "POST /v1/sessions/{session}/agent/input", Handler: http.HandlerFunc(deps.AgentSession.Input)},
-		{Pattern: "GET /v1/sessions/{session}/messages", Handler: messagesHandler},
-		{Pattern: "GET /v1/threads/{id}/messages", WorkspaceAdapter: true, Handler: httpHandlerFunc(messagesHandler.CanonicalHistory)},
+		{Pattern: "GET /v1/threads/{id}/messages", WorkspaceAdapter: true, Handler: messagesHandler},
 		{Pattern: "GET /v1/sessions/{session}/overview", Handler: deps.SessionOverview},
 		{Pattern: "GET /v1/sessions/{session}/active-children", Handler: deps.SessionOverview.ActiveChildren(activeWorkspace)},
 		{Pattern: "DELETE /v1/sessions/{session}/goal", Handler: deps.SessionGoal},
@@ -123,8 +120,6 @@ func NewRoutes(deps routeDeps) server.Routes {
 		{Pattern: "GET /v1/voice/desktop", Handler: http.HandlerFunc(deps.VoiceRelay.Desktop)},
 		{Pattern: "GET /v1/voice/claude/status", Handler: http.HandlerFunc(deps.VoiceRelay.Status)},
 		{Pattern: "GET /v1/sessions/{session}/voice/claude", Handler: http.HandlerFunc(deps.VoiceRelay.Call)},
-		{Pattern: "POST /v1/sessions/{session}/voice/transcript", Handler: http.HandlerFunc(deps.Voice.Transcript)},
-		{Pattern: "POST /v1/sessions/{session}/voice/diagnostics", Handler: http.HandlerFunc(deps.Voice.Diagnostics)},
 		{Pattern: "POST /v1/threads/{session}/voice/transcript", Handler: http.HandlerFunc(deps.Voice.Transcript)},
 		{Pattern: "POST /v1/threads/{session}/voice/diagnostics", Handler: http.HandlerFunc(deps.Voice.Diagnostics)},
 	}
@@ -172,15 +167,11 @@ func NewThreadRoutes(reactions *sessionsapi.ReactionsHandler, views *pluginsapi.
 		}}
 	}
 	return server.ThreadRoutes{
-		{Pattern: "POST /v1/sessions/{id}/messages/{message}/reactions", Handle: reactions.Change},
 		{Pattern: "POST /v1/threads/{id}/messages/{message}/reactions", Handle: reactions.Change},
 		view("GET /v1/threads/{id}/plugin-views", views.List),
 		view("POST /v1/threads/{id}/plugin-views", views.Open),
 		view("GET /v1/threads/{id}/plugin-views/state", views.State),
 		view("PUT /v1/threads/{id}/plugin-views/state", views.SaveState),
-		view("POST /v1/sessions/{id}/plugin-views", views.Open),
-		view("GET /v1/sessions/{id}/plugin-views/state", views.State),
-		view("PUT /v1/sessions/{id}/plugin-views/state", views.SaveState),
 	}
 }
 

@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/gluonfield/jaz/backend/internal/acp"
-	"github.com/gluonfield/jaz/backend/internal/httpapi/agentsessions"
 	"github.com/gluonfield/jaz/backend/internal/server"
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/storage"
@@ -47,9 +46,8 @@ func TestManagerInputStartsFreshAgentAfterVoiceConversation(t *testing.T) {
 				"JAZ_FAKE_ACP_EXPECT_PROMPT_CONTAINS": "User: Check disk space",
 			}, "", "")
 			t.Cleanup(manager.Close)
-			mux := http.NewServeMux()
-			mux.HandleFunc("POST /v1/sessions/{session}/agent/input", agentsessions.NewHandler(manager).Input)
-			request := httptest.NewRequest(http.MethodPost, "/v1/sessions/"+session.ID+"/agent/input", strings.NewReader(`{"message":"Check how much space my laptop has","contexts":[{"type":"voice","id":"call","request_id":"request","text":"User: Check disk space"}]}`))
+			mux := (&server.Server{Store: store, ACP: manager}).Handler()
+			request := httptest.NewRequest(http.MethodPost, "/v1/threads/"+session.ID+"/agent/input", strings.NewReader(`{"message":"Check how much space my laptop has","contexts":[{"type":"voice","id":"call","request_id":"request","text":"User: Check disk space"}]}`))
 			response := httptest.NewRecorder()
 			mux.ServeHTTP(response, request)
 			if response.Code != http.StatusOK {

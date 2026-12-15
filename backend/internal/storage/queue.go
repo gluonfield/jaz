@@ -26,7 +26,6 @@ type QueuedMessage struct {
 	AttachmentIDs   []string          `json:"attachment_ids,omitempty"`
 	PlanRequested   bool              `json:"plan_requested,omitempty"`
 	GoalRequested   bool              `json:"goal_requested,omitempty"`
-	CloudLocal      *CloudLocalPrompt `json:"cloud_local,omitempty"`
 	Output          *TurnOutput       `json:"output,omitempty"`
 	// From is the thread whose agent sent the message, or whose result an
 	// internal message reports.
@@ -45,17 +44,6 @@ func (message *QueuedMessage) Submit(attachments []Attachment) {
 	record.CreatedAt = message.SentAt
 	record.Blocks = AppendClientRequest(record.Blocks, message.ClientRequestID)
 	message.Record = &record
-}
-
-type CloudLocalPrompt struct {
-	Images         []protocol.TurnImage `json:"images,omitempty"`
-	AttachmentIDs  []string             `json:"attachment_ids,omitempty"`
-	ExecutorTarget string               `json:"executor_target,omitempty"`
-	Interrupt      bool                 `json:"interrupt,omitempty"`
-}
-
-func (p *CloudLocalPrompt) HasMedia() bool {
-	return p != nil && (len(p.Images) > 0 || len(p.AttachmentIDs) > 0)
 }
 
 // SentByAgent reports a prompt an agent sent, which reports its result back
@@ -159,7 +147,6 @@ func NormalizeQueuedMessage(message QueuedMessage) (QueuedMessage, bool) {
 		message.Contexts = nil
 		message.Quotes = nil
 		message.AttachmentIDs = nil
-		message.CloudLocal = nil
 		message.PlanRequested = false
 		message.GoalRequested = false
 		return message, true
@@ -171,7 +158,7 @@ func NormalizeQueuedMessage(message QueuedMessage) (QueuedMessage, bool) {
 	message.Contexts = NormalizeMessageContexts(append(SelectionContexts(message.Quotes), message.Contexts...))
 	message.Quotes = nil
 	message.AttachmentIDs = protocol.NormalizeAttachmentIDs(message.AttachmentIDs)
-	return message, message.Text != "" || len(message.Contexts) > 0 || len(message.AttachmentIDs) > 0 || message.CloudLocal.HasMedia()
+	return message, message.Text != "" || len(message.Contexts) > 0 || len(message.AttachmentIDs) > 0
 }
 
 func NewQueuedMessage(text string, attachmentIDs []string) QueuedMessage {
@@ -200,7 +187,7 @@ func SplitQueuedMessages(messages []QueuedMessage) (hidden, public []QueuedMessa
 }
 
 func (message QueuedMessage) InOutbox() bool {
-	return message.CloudLocal != nil || message.StartError != ""
+	return message.StartError != ""
 }
 
 func (message QueuedMessage) IsInternal() bool {

@@ -128,7 +128,7 @@ func TestBotSendElectron(t *testing.T) {
 		t.Fatal(err)
 	}
 	history := sessionsapi.NewMessagesHandler(transcript.NewService(store, jaz.manager))
-	jaz.server.Routes = server.Routes{{Pattern: "GET /v1/threads/{id}/messages", Handler: http.HandlerFunc(history.CanonicalHistory)}}
+	jaz.server.Routes = server.Routes{{Pattern: "GET /v1/threads/{id}/messages", Handler: history}}
 	mux := http.NewServeMux()
 	mux.Handle("/", jaz.server.Handler())
 	mux.HandleFunc("GET /exercise-chats", func(w http.ResponseWriter, r *http.Request) {

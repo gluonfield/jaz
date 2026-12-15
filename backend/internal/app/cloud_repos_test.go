@@ -47,6 +47,8 @@ func TestDesktopCloudMultiRepoRoutes(t *testing.T) {
 				t.Errorf("git_repos = %s, want %s", got, want)
 			}
 			response = `{"id":"thread","owner_user_id":"owner","run_id":"thread","status":"idle"}`
+		case "GET /v1/threads/thread-open":
+			response = `{"id":"thread-open","owner_user_id":"owner","opening_turn_id":"turn-open","status":"running"}`
 		case "POST /v1/threads/thread/repos":
 			var input cloudsync.ThreadGitRepoSpec
 			if err := json.NewDecoder(r.Body).Decode(&input); err != nil || input.Repo != "demo/docs" || input.MountDir != "guide" || input.BaseBranch != "release" {
@@ -84,11 +86,11 @@ func TestDesktopCloudMultiRepoRoutes(t *testing.T) {
 	}{
 		{"GET", "/v1/spaces", "", repos, 200},
 		{"POST", "/v1/spaces", `{"name":"Demo","default_git_repos":` + repos + `}`, repos, 201},
-		{"POST", "/v1/sessions", `{"backend":"cloud","title":"Inherited","space_id":"project"}`, `"owner_user_id":"owner"`, 200},
-		{"POST", "/v1/sessions", `{"backend":"cloud","title":"Selected","space_id":"project","git_repos":` + repos + `}`, `"owner_user_id":"owner"`, 200},
-		{"POST", "/v1/sessions", `{"backend":"cloud","title":"Cleared","space_id":"project","git_repos":[]}`, `"owner_user_id":"owner"`, 200},
+		{"POST", "/v1/threads", `{"backend":"cloud","title":"Inherited","space_id":"project"}`, `"owner_user_id":"owner"`, 200},
+		{"POST", "/v1/threads", `{"backend":"cloud","title":"Selected","space_id":"project","git_repos":` + repos + `}`, `"owner_user_id":"owner"`, 200},
+		{"POST", "/v1/threads", `{"backend":"cloud","title":"Cleared","space_id":"project","git_repos":[]}`, `"owner_user_id":"owner"`, 200},
 		{"POST", "/v1/threads", `{"backend":"cloud","directory":"/local-only","runtime":"acp","initial_message":{"text":"Open"},"idempotency_key":"opening"}`, `"opening_turn_id":"turn-open"`, 201},
-		{"GET", "/v1/sessions/thread-open", "", `"status":"running"`, 200},
+		{"GET", "/v1/threads/thread-open", "", `"status":"running"`, 200},
 		{"POST", "/v1/threads/thread/repos", `{"repo":"demo/docs","mount_dir":"guide","base_branch":"release"}`, `"ok":true`, 200},
 		{"DELETE", "/v1/threads/thread/repos/guide", "", `"deleted":true`, 200},
 		{"GET", "/v1/threads/thread/repo/diff?repo=demo%2Fdocs&path=README.md", "", `"repo":"demo/docs"`, 200},

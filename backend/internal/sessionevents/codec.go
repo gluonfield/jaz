@@ -2,8 +2,11 @@ package sessionevents
 
 import "encoding/json"
 
+const TypeCloudCommand = "cloud_local_input"
+const TypeCloudLease = "cloud_lease"
+
 // OutsideAgentTranscript are events Jaz records beside an agent; they never reach its native session.
-var OutsideAgentTranscript = []string{TypeQueueUpdated, TypeAgentSession, TypeVoiceMessage, TypeVoiceDiagnostic, TypeAgentSwitch, TypeBotActivity}
+var OutsideAgentTranscript = []string{TypeCloudLease, TypeQueueUpdated, TypeAgentSession, TypeVoiceMessage, TypeVoiceDiagnostic, TypeAgentSwitch, TypeBotActivity}
 
 func NormalizeStoredPayload(e *Event) {
 	if e == nil {

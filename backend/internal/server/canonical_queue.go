@@ -67,16 +67,21 @@ func (s *Server) mutateCanonicalQueue(w http.ResponseWriter, r *http.Request, se
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	if err := req.Normalize(); err != nil {
-		writeError(w, http.StatusBadRequest, err)
-		return
+	if req.Op != "append" {
+		if err := req.Normalize(); err != nil {
+			writeError(w, http.StatusBadRequest, err)
+			return
+		}
 	}
 	if req.Op == "steer" {
 		s.steerCanonicalQueue(w, r, session, req.ID)
 		return
 	}
 	updated, err := s.updateSessionQueue(session.ID, queueRequest{
-		Op: req.Op, ID: req.ID, IDs: req.IDs, Message: storage.QueuedMessage{Text: req.Message.Text},
+		Op: req.Op, ID: req.ID, IDs: req.IDs, Message: storage.QueuedMessage{
+			Text: req.Message.Text, Contexts: req.Message.Contexts, Quotes: req.Message.Quotes, AttachmentIDs: req.Message.AttachmentIDs,
+			Action: storage.QueuedAction(req.Message.Action), GoalRequested: req.Message.GoalRequested, PlanRequested: req.Message.PlanRequested,
+		},
 	})
 	switch {
 	case errors.Is(err, errQueueItemMissing):
@@ -105,8 +110,12 @@ func (s *Server) steerCanonicalQueue(w http.ResponseWriter, r *http.Request, ses
 	}
 	_, queue := storage.SplitQueuedMessages(current.QueuedMessages)
 	index, err := queuedPromptIndex(queue, id)
-	if err != nil || s.ACP == nil || !s.ACP.CanSteer(current.ID) {
-		s.writeCanonicalQueue(w, current, http.StatusOK)
+	if err != nil {
+		writeError(w, http.StatusNotFound, err)
+		return
+	}
+	if s.ACP == nil || !s.ACP.CanSteer(current.ID) {
+		writeError(w, http.StatusConflict, acp.ErrSteeringUnsupported)
 		return
 	}
 	prompt := queue[index]
@@ -124,22 +133,17 @@ func (s *Server) steerCanonicalQueue(w http.ResponseWriter, r *http.Request, ses
 		ClientRequestID: prompt.ClientRequestID,
 	}
 	_, err = s.ACP.Steer(r.Context(), input)
-	status := http.StatusOK
-	switch {
-	case err == nil:
-		status = http.StatusAccepted
-		s.publishQueueUpdated(current.ID)
-		fallthrough
-	case errors.Is(err, acp.ErrSteeringUnsupported), errors.Is(err, storage.ErrQueueChanged):
-		fresh, loadErr := s.Store.LoadSession(current.ID)
-		if loadErr != nil {
-			writeError(w, http.StatusInternalServerError, loadErr)
-			return
-		}
-		s.writeCanonicalQueue(w, fresh, status)
-	default:
+	if err != nil {
 		writeError(w, http.StatusConflict, err)
+		return
 	}
+	s.publishQueueUpdated(current.ID)
+	fresh, err := s.Store.LoadSession(current.ID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	s.writeCanonicalQueue(w, fresh, http.StatusAccepted)
 }
 
 func (s *Server) submitCanonicalTurn(w http.ResponseWriter, r *http.Request, session storage.Session) {

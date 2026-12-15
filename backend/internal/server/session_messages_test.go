@@ -52,7 +52,7 @@ func sessionMessagesHandler(store storage.Store, reader transcript.Store, manage
 		Store: store,
 		ACP:   runtime,
 		Routes: Routes{{
-			Pattern: "GET /v1/sessions/{session}/messages",
+			Pattern: "GET /v1/threads/{id}/messages",
 			Handler: handler,
 		}},
 	}).Handler()
@@ -70,7 +70,7 @@ func TestSessionMessagesCancelsTranscriptRead(t *testing.T) {
 	}
 	blocking := &blockingTranscriptStore{Store: store, started: make(chan struct{})}
 	ctx, cancel := context.WithCancel(context.Background())
-	req := httptest.NewRequest(http.MethodGet, "/v1/sessions/"+session.ID+"/messages", nil).WithContext(ctx)
+	req := httptest.NewRequest(http.MethodGet, "/v1/threads/"+session.ID+"/messages", nil).WithContext(ctx)
 	res := httptest.NewRecorder()
 	done := make(chan struct{})
 	go func() {
@@ -99,7 +99,7 @@ func TestSessionMessagesReportsChangedHistory(t *testing.T) {
 	res := httptest.NewRecorder()
 	sessionMessagesHandler(store, changedTranscriptStore{Store: store}, nil).ServeHTTP(
 		res,
-		httptest.NewRequest(http.MethodGet, "/v1/sessions/"+session.ID+"/messages", nil),
+		httptest.NewRequest(http.MethodGet, "/v1/threads/"+session.ID+"/messages", nil),
 	)
 	if res.Code != http.StatusConflict {
 		t.Fatalf("status = %d, body = %s", res.Code, res.Body.String())
@@ -130,7 +130,7 @@ func TestSessionMessagesErrorSessionOverridesRunningACPSnapshot(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	req := httptest.NewRequest(http.MethodGet, "/v1/sessions/"+session.ID+"/messages", nil)
+	req := httptest.NewRequest(http.MethodGet, "/v1/threads/"+session.ID+"/messages", nil)
 	res := httptest.NewRecorder()
 
 	manager := &fakeACPManager{job: acp.Job{
@@ -270,7 +270,7 @@ func TestSessionMessagesMobilePreservesPermissionContent(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	req := httptest.NewRequest(http.MethodGet, "/v1/sessions/"+session.ID+"/messages", nil)
+	req := httptest.NewRequest(http.MethodGet, "/v1/threads/"+session.ID+"/messages", nil)
 	req.Header.Set("X-Jaz-Client-Platform", "mobile")
 	res := httptest.NewRecorder()
 
@@ -324,7 +324,7 @@ func TestSessionMessagesIncludesActiveOperation(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	req := httptest.NewRequest(http.MethodGet, "/v1/sessions/"+session.ID+"/messages", nil)
+	req := httptest.NewRequest(http.MethodGet, "/v1/threads/"+session.ID+"/messages", nil)
 	res := httptest.NewRecorder()
 
 	manager := &fakeACPManager{job: acp.Job{
@@ -395,7 +395,7 @@ func TestSessionMessagesErrorChildPreservesParentVisibility(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	req := httptest.NewRequest(http.MethodGet, "/v1/sessions/"+parent.ID+"/messages", nil)
+	req := httptest.NewRequest(http.MethodGet, "/v1/threads/"+parent.ID+"/messages", nil)
 	res := httptest.NewRecorder()
 
 	manager := &fakeACPManager{

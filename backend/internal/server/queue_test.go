@@ -3,7 +3,6 @@ package server
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -16,6 +15,7 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	jsonstore "github.com/gluonfield/jaz/backend/internal/storage/json"
+	"github.com/gluonfield/jaz/protocol"
 )
 
 func TestSessionQueueActionAppendsQueuedMessage(t *testing.T) {
@@ -29,7 +29,7 @@ func TestSessionQueueActionAppendsQueuedMessage(t *testing.T) {
 	}
 
 	// The user's message cannot pose as one an agent sent.
-	req := httptest.NewRequest(http.MethodPost, "/v1/sessions/"+session.ID+"/queue", strings.NewReader(`{"op":"append","message":{"text":" one ","from":"agent-thread","parent_output":{"reply_to":"other-bot"}}}`))
+	req := httptest.NewRequest(http.MethodPost, "/v1/threads/"+session.ID+"/queue", strings.NewReader(`{"op":"append","message":{"text":" one ","from":"agent-thread","parent_output":{"reply_to":"other-bot"}}}`))
 	req.Header.Set("Content-Type", "application/json")
 	res := httptest.NewRecorder()
 
@@ -38,15 +38,9 @@ func TestSessionQueueActionAppendsQueuedMessage(t *testing.T) {
 	if res.Code != http.StatusOK {
 		t.Fatalf("status = %d, body = %s", res.Code, res.Body.String())
 	}
-	var got storage.Session
-	if err := json.Unmarshal(res.Body.Bytes(), &got); err != nil {
-		t.Fatal(err)
-	}
-	if queuedTexts(got.QueuedMessages) != "one" {
-		t.Fatalf("response queue = %#v", got.QueuedMessages)
-	}
-	if got.QueuedMessages[0].ID == "" {
-		t.Fatalf("response queue missing id: %#v", got.QueuedMessages)
+	var got protocol.Queue
+	if err := json.Unmarshal(res.Body.Bytes(), &got); err != nil || len(got.Queue) != 1 || got.Queue[0].Message.Text != "one" || got.Queue[0].ID == "" {
+		t.Fatalf("response queue = %s, %v", res.Body.String(), err)
 	}
 	loaded, err := store.LoadSession(session.ID)
 	if err != nil {
@@ -80,7 +74,7 @@ func TestSessionQueueActionStoresJazGoalRequest(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	req := httptest.NewRequest(http.MethodPost, "/v1/sessions/"+session.ID+"/queue", strings.NewReader(`{"op":"append","message":{"text":"keep going","goal_requested":true}}`))
+	req := httptest.NewRequest(http.MethodPost, "/v1/threads/"+session.ID+"/queue", strings.NewReader(`{"op":"append","message":{"text":"keep going","goal_requested":true}}`))
 	req.Header.Set("Content-Type", "application/json")
 	res := httptest.NewRecorder()
 
@@ -113,7 +107,7 @@ func TestSessionQueueActionMutatesStoredQueue(t *testing.T) {
 	}
 
 	secondID := queuedMessageID(t, store, session.ID, "second")
-	req := httptest.NewRequest(http.MethodPost, "/v1/sessions/"+session.ID+"/queue", strings.NewReader(`{"op":"edit","id":"`+secondID+`","message":{"text":"changed"}}`))
+	req := httptest.NewRequest(http.MethodPost, "/v1/threads/"+session.ID+"/queue", strings.NewReader(`{"op":"edit","id":"`+secondID+`","message":{"text":"changed"}}`))
 	req.Header.Set("Content-Type", "application/json")
 	res := httptest.NewRecorder()
 
@@ -130,7 +124,7 @@ func TestSessionQueueActionMutatesStoredQueue(t *testing.T) {
 		t.Fatalf("queue = %#v", loaded.QueuedMessages)
 	}
 
-	req = httptest.NewRequest(http.MethodPost, "/v1/sessions/"+session.ID+"/queue", strings.NewReader(`{"op":"delete","id":"missing"}`))
+	req = httptest.NewRequest(http.MethodPost, "/v1/threads/"+session.ID+"/queue", strings.NewReader(`{"op":"delete","id":"missing"}`))
 	req.Header.Set("Content-Type", "application/json")
 	res = httptest.NewRecorder()
 
@@ -165,7 +159,7 @@ func TestSessionQueueActionReordersQueuedMessagesByID(t *testing.T) {
 	firstID := queuedMessageID(t, store, session.ID, "first")
 	secondID := queuedMessageID(t, store, session.ID, "second")
 	thirdID := queuedMessageID(t, store, session.ID, "third")
-	req := httptest.NewRequest(http.MethodPost, "/v1/sessions/"+session.ID+"/queue", strings.NewReader(`{"op":"reorder","ids":["`+thirdID+`","`+firstID+`","`+secondID+`"]}`))
+	req := httptest.NewRequest(http.MethodPost, "/v1/threads/"+session.ID+"/queue", strings.NewReader(`{"op":"reorder","ids":["`+thirdID+`","`+firstID+`","`+secondID+`"]}`))
 	req.Header.Set("Content-Type", "application/json")
 	res := httptest.NewRecorder()
 
@@ -182,7 +176,7 @@ func TestSessionQueueActionReordersQueuedMessagesByID(t *testing.T) {
 		t.Fatalf("queue = %#v", loaded.QueuedMessages)
 	}
 
-	req = httptest.NewRequest(http.MethodPost, "/v1/sessions/"+session.ID+"/queue", strings.NewReader(`{"op":"reorder","ids":["`+thirdID+`","`+thirdID+`","`+firstID+`"]}`))
+	req = httptest.NewRequest(http.MethodPost, "/v1/threads/"+session.ID+"/queue", strings.NewReader(`{"op":"reorder","ids":["`+thirdID+`","`+thirdID+`","`+firstID+`"]}`))
 	req.Header.Set("Content-Type", "application/json")
 	res = httptest.NewRecorder()
 	(&Server{Store: store}).Handler().ServeHTTP(res, req)
@@ -204,7 +198,7 @@ func TestSessionQueueActionAppendsAttachmentIDs(t *testing.T) {
 	handler := srv.Handler()
 	attachment := uploadTestAttachment(t, handler, session.ID, "image.png", "image-bytes")
 
-	req := httptest.NewRequest(http.MethodPost, "/v1/sessions/"+session.ID+"/queue", strings.NewReader(`{"op":"append","message":{"text":"inspect this","attachment_ids":["`+attachment.ID+`"]}}`))
+	req := httptest.NewRequest(http.MethodPost, "/v1/threads/"+session.ID+"/queue", strings.NewReader(`{"op":"append","message":{"text":"inspect this","attachment_ids":["`+attachment.ID+`"]}}`))
 	req.Header.Set("Content-Type", "application/json")
 	res := httptest.NewRecorder()
 	handler.ServeHTTP(res, req)
@@ -235,7 +229,7 @@ func TestSessionQueueActionRunsQueuedArchiveWhenIdle(t *testing.T) {
 	}
 	srv := &Server{Store: store}
 
-	req := httptest.NewRequest(http.MethodPost, "/v1/sessions/"+session.ID+"/queue", strings.NewReader(`{"op":"append","message":{"action":"archive","text":"Archive thread"}}`))
+	req := httptest.NewRequest(http.MethodPost, "/v1/threads/"+session.ID+"/queue", strings.NewReader(`{"op":"append","message":{"action":"archive","text":"Archive thread"}}`))
 	req.Header.Set("Content-Type", "application/json")
 	res := httptest.NewRecorder()
 	srv.Handler().ServeHTTP(res, req)
@@ -279,7 +273,7 @@ func TestSessionQueueActionRunsQueuedArchiveAfterRunningTurn(t *testing.T) {
 	}}
 	srv := &Server{Store: store, ACP: manager}
 
-	req := httptest.NewRequest(http.MethodPost, "/v1/sessions/"+session.ID+"/queue", strings.NewReader(`{"op":"append","message":{"action":"archive","text":"Archive thread"}}`))
+	req := httptest.NewRequest(http.MethodPost, "/v1/threads/"+session.ID+"/queue", strings.NewReader(`{"op":"append","message":{"action":"archive","text":"Archive thread"}}`))
 	req.Header.Set("Content-Type", "application/json")
 	res := httptest.NewRecorder()
 	srv.Handler().ServeHTTP(res, req)
@@ -333,7 +327,7 @@ func TestSessionQueueRejectsUnsupportedQueuedAction(t *testing.T) {
 		State: acp.StateIdle,
 	}}}
 
-	req := httptest.NewRequest(http.MethodPost, "/v1/sessions/"+session.ID+"/queue", strings.NewReader(`{"op":"append","message":{"action":"compact","text":"Compact"}}`))
+	req := httptest.NewRequest(http.MethodPost, "/v1/threads/"+session.ID+"/queue", strings.NewReader(`{"op":"append","message":{"action":"compact","text":"Compact"}}`))
 	req.Header.Set("Content-Type", "application/json")
 	res := httptest.NewRecorder()
 	srv.Handler().ServeHTTP(res, req)
@@ -361,7 +355,7 @@ func TestSessionQueueRejectsRepoActionWithoutWorkingDirectory(t *testing.T) {
 	}
 	srv := &Server{Store: store}
 
-	req := httptest.NewRequest(http.MethodPost, "/v1/sessions/"+session.ID+"/queue", strings.NewReader(`{"op":"append","message":{"action":"repo/commit","text":"Commit changes"}}`))
+	req := httptest.NewRequest(http.MethodPost, "/v1/threads/"+session.ID+"/queue", strings.NewReader(`{"op":"append","message":{"action":"repo/commit","text":"Commit changes"}}`))
 	req.Header.Set("Content-Type", "application/json")
 	res := httptest.NewRecorder()
 	srv.Handler().ServeHTTP(res, req)
@@ -395,7 +389,7 @@ func TestSessionQueueAttentionFollowsUserSendNotQueueEdits(t *testing.T) {
 	}
 
 	firstID := queuedMessageID(t, store, session.ID, "first")
-	req := httptest.NewRequest(http.MethodPost, "/v1/sessions/"+session.ID+"/queue", strings.NewReader(`{"op":"edit","id":"`+firstID+`","message":{"text":"changed"}}`))
+	req := httptest.NewRequest(http.MethodPost, "/v1/threads/"+session.ID+"/queue", strings.NewReader(`{"op":"edit","id":"`+firstID+`","message":{"text":"changed"}}`))
 	req.Header.Set("Content-Type", "application/json")
 	res := httptest.NewRecorder()
 	(&Server{Store: store}).Handler().ServeHTTP(res, req)
@@ -410,7 +404,7 @@ func TestSessionQueueAttentionFollowsUserSendNotQueueEdits(t *testing.T) {
 		t.Fatalf("edit changed attention: %s -> %s", oldAttention, loaded.LastAttentionAt)
 	}
 
-	req = httptest.NewRequest(http.MethodPost, "/v1/sessions/"+session.ID+"/queue", strings.NewReader(`{"op":"append","message":{"text":"new prompt"}}`))
+	req = httptest.NewRequest(http.MethodPost, "/v1/threads/"+session.ID+"/queue", strings.NewReader(`{"op":"append","message":{"text":"new prompt"}}`))
 	req.Header.Set("Content-Type", "application/json")
 	res = httptest.NewRecorder()
 	(&Server{Store: store}).Handler().ServeHTTP(res, req)
@@ -453,7 +447,7 @@ func TestSessionQueueActionDoesNotWaitForRunningACPTurn(t *testing.T) {
 		State: acp.StateRunning,
 	}}}
 
-	queueReq := httptest.NewRequest(http.MethodPost, "/v1/sessions/"+session.ID+"/queue", strings.NewReader(`{"op":"append","message":{"text":"queued while running"}}`))
+	queueReq := httptest.NewRequest(http.MethodPost, "/v1/threads/"+session.ID+"/queue", strings.NewReader(`{"op":"append","message":{"text":"queued while running"}}`))
 	queueReq.Header.Set("Content-Type", "application/json")
 	queueRes := httptest.NewRecorder()
 	queueDone := make(chan struct{})
@@ -773,419 +767,6 @@ func TestGoalContinuationYieldsToQueuedPrompt(t *testing.T) {
 	}
 }
 
-func TestSessionQueueSteerClaimsOnePromptForRunningACP(t *testing.T) {
-	store, err := jsonstore.New(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	session, err := store.CreateSession(storage.CreateSession{
-		Slug:    "codex-queue-steer",
-		Runtime: storage.RuntimeACP,
-		RuntimeRef: &storage.RuntimeRef{
-			Type:      storage.RuntimeACP,
-			Agent:     "codex",
-			SessionID: "acp-session",
-		},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	session.Status = storage.StatusRunning
-	session.QueuedMessages = queuedMessages("first", "second", "third")
-	if err := store.SaveSession(session); err != nil {
-		t.Fatal(err)
-	}
-	manager := &fakeACPManager{job: acp.Job{
-		ID:    session.ID,
-		Slug:  session.Slug,
-		State: acp.StateRunning,
-	}}
-
-	secondID := queuedMessageID(t, store, session.ID, "second")
-	req := httptest.NewRequest(http.MethodPost, "/v1/sessions/"+session.ID+"/queue", strings.NewReader(`{"op":"steer","id":"`+secondID+`"}`))
-	req.Header.Set("Content-Type", "application/json")
-	res := httptest.NewRecorder()
-
-	(&Server{Store: store, ACP: manager}).Handler().ServeHTTP(res, req)
-
-	if res.Code != http.StatusOK {
-		t.Fatalf("status = %d, body = %s", res.Code, res.Body.String())
-	}
-	sent := waitForACPSend(t, manager, "second")
-	if sent.Session != session.ID || sent.Completion != acp.CompletionAsync {
-		t.Fatalf("unexpected steer send %#v", sent)
-	}
-	manager.mu.Lock()
-	answered := manager.answered
-	cancelCtxErr := manager.cancelCtxErr
-	sendCtxErr := manager.sendCtxErr
-	sendDeadline := manager.sendDeadline
-	manager.mu.Unlock()
-	if answered.Text != "" {
-		t.Fatalf("steer should not use text-only interactive answer: %#v", answered)
-	}
-	if cancelCtxErr != nil || sendCtxErr != nil {
-		t.Fatalf("steer used cancelled context: cancel=%v send=%v", cancelCtxErr, sendCtxErr)
-	}
-	if remaining := time.Until(sendDeadline); remaining <= serverActionTimeout {
-		t.Fatalf("queued ACP bootstrap deadline = %s, want more than %s", remaining, serverActionTimeout)
-	}
-	loaded := waitForSession(t, store, session.ID, func(loaded storage.Session) bool {
-		return queuedTexts(loaded.QueuedMessages) == "first|third" && loaded.PendingSteer == nil
-	})
-	if queuedTexts(loaded.QueuedMessages) != "first|third" || loaded.PendingSteer != nil {
-		t.Fatalf("session queue=%#v pending=%#v", loaded.QueuedMessages, loaded.PendingSteer)
-	}
-}
-
-func TestSessionQueueSteerUsesPromptQueueingWhenSupported(t *testing.T) {
-	store, err := jsonstore.New(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	session, err := store.CreateSession(storage.CreateSession{
-		Slug:    "claude-queue-steer",
-		Runtime: storage.RuntimeACP,
-		RuntimeRef: &storage.RuntimeRef{
-			Type:      storage.RuntimeACP,
-			Agent:     "claude",
-			SessionID: "acp-session",
-		},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	session.Status = storage.StatusRunning
-	session.QueuedMessages = queuedMessages("follow this")
-	if err := store.SaveSession(session); err != nil {
-		t.Fatal(err)
-	}
-	manager := &fakeACPManager{
-		job: acp.Job{
-			ID:    session.ID,
-			Slug:  session.Slug,
-			State: acp.StateRunning,
-		},
-		steerSupported: true,
-	}
-
-	promptID := queuedMessageID(t, store, session.ID, "follow this")
-	req := httptest.NewRequest(http.MethodPost, "/v1/sessions/"+session.ID+"/queue", strings.NewReader(`{"op":"steer","id":"`+promptID+`"}`))
-	req.Header.Set("Content-Type", "application/json")
-	res := httptest.NewRecorder()
-
-	(&Server{Store: store, ACP: manager}).Handler().ServeHTTP(res, req)
-
-	if res.Code != http.StatusOK {
-		t.Fatalf("status = %d, body = %s", res.Code, res.Body.String())
-	}
-	steered := waitForACPSteer(t, manager, "follow this")
-	if steered.Session != session.ID {
-		t.Fatalf("unexpected steer %#v", steered)
-	}
-	manager.mu.Lock()
-	sent := manager.sent
-	cancelled := manager.cancelled
-	steerCtxErr := manager.steerCtxErr
-	manager.mu.Unlock()
-	if sent.Message != "" {
-		t.Fatalf("prompt queueing steer should not fall back to send: %#v", sent)
-	}
-	if cancelled {
-		t.Fatal("prompt queueing steer called cancel")
-	}
-	if steerCtxErr != nil {
-		t.Fatalf("steer used cancelled context: %v", steerCtxErr)
-	}
-	loaded := waitForSession(t, store, session.ID, func(loaded storage.Session) bool {
-		return len(loaded.QueuedMessages) == 0 && loaded.PendingSteer == nil
-	})
-	if len(loaded.QueuedMessages) != 0 || loaded.PendingSteer != nil {
-		t.Fatalf("session queue=%#v pending=%#v", loaded.QueuedMessages, loaded.PendingSteer)
-	}
-}
-
-func TestSessionQueueSteerShowsPendingBeforeRunningACPStops(t *testing.T) {
-	store, err := jsonstore.New(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	session, err := store.CreateSession(storage.CreateSession{
-		Slug:    "codex-queue-steer-pending",
-		Runtime: storage.RuntimeACP,
-		RuntimeRef: &storage.RuntimeRef{
-			Type:      storage.RuntimeACP,
-			Agent:     "codex",
-			SessionID: "acp-session",
-		},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	session.Status = storage.StatusRunning
-	session.QueuedMessages = queuedMessages("first", "second")
-	if err := store.SaveSession(session); err != nil {
-		t.Fatal(err)
-	}
-	manager := &fakeACPManager{
-		job: acp.Job{
-			ID:    session.ID,
-			Slug:  session.Slug,
-			State: acp.StateRunning,
-		},
-		cancelRelease: make(chan struct{}),
-	}
-
-	firstID := queuedMessageID(t, store, session.ID, "first")
-	req := httptest.NewRequest(http.MethodPost, "/v1/sessions/"+session.ID+"/queue", strings.NewReader(`{"op":"steer","id":"`+firstID+`"}`))
-	req.Header.Set("Content-Type", "application/json")
-	res := httptest.NewRecorder()
-
-	(&Server{Store: store, ACP: manager}).Handler().ServeHTTP(res, req)
-
-	if res.Code != http.StatusOK {
-		t.Fatalf("status = %d, body = %s", res.Code, res.Body.String())
-	}
-	loaded, err := store.LoadSession(session.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if loaded.PendingSteer == nil || loaded.PendingSteer.Text != "first" {
-		t.Fatalf("pending steer = %#v, want first prompt visible", loaded.PendingSteer)
-	}
-	if queuedTexts(loaded.QueuedMessages) != "second" {
-		t.Fatalf("queue = %#v, want selected prompt removed", loaded.QueuedMessages)
-	}
-	if sent := sentACPRequest(manager); sent.Message != "" {
-		t.Fatalf("sent before cancel completed: %#v", sent)
-	}
-	close(manager.cancelRelease)
-	_ = waitForACPSend(t, manager, "first")
-	loaded = waitForSession(t, store, session.ID, func(loaded storage.Session) bool {
-		return loaded.PendingSteer == nil
-	})
-}
-
-func TestSessionQueueSteerSendsAttachmentsForRunningACP(t *testing.T) {
-	store, err := jsonstore.New(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	session, err := store.CreateSession(storage.CreateSession{
-		Slug:    "codex-queue-steer-attachment",
-		Runtime: storage.RuntimeACP,
-		RuntimeRef: &storage.RuntimeRef{
-			Type:      storage.RuntimeACP,
-			Agent:     "codex",
-			SessionID: "acp-session",
-		},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	workspace := t.TempDir()
-	srv := &Server{Store: store, Workspace: workspace}
-	attachment := uploadTestAttachment(t, srv.Handler(), session.ID, "image.png", "image-bytes")
-	metadata := readTestAttachmentMetadata(t, workspace, session.ID, attachment.ID)
-	session.Status = storage.StatusRunning
-	message := storage.NewQueuedMessage("inspect this", []string{attachment.ID})
-	message.ID = "queue-test-0"
-	session.QueuedMessages = []storage.QueuedMessage{message}
-	if err := store.SaveSession(session); err != nil {
-		t.Fatal(err)
-	}
-	manager := &fakeACPManager{job: acp.Job{
-		ID:    session.ID,
-		Slug:  session.Slug,
-		State: acp.StateRunning,
-	}}
-	srv.ACP = manager
-
-	req := httptest.NewRequest(http.MethodPost, "/v1/sessions/"+session.ID+"/queue", strings.NewReader(`{"op":"steer","id":"queue-test-0"}`))
-	req.Header.Set("Content-Type", "application/json")
-	res := httptest.NewRecorder()
-	srv.Handler().ServeHTTP(res, req)
-
-	if res.Code != http.StatusOK {
-		t.Fatalf("status = %d, body = %s", res.Code, res.Body.String())
-	}
-	sent := waitForACPSend(t, manager, "inspect this")
-	if len(sent.Attachments) != 1 {
-		t.Fatalf("attachments = %#v", sent.Attachments)
-	}
-	if got := sent.Attachments[0]; got.ID != attachment.ID || got.URI != "" || got.ServerPath != metadata.ServerPath {
-		t.Fatalf("sent attachment = %#v, want server path %q", got, metadata.ServerPath)
-	}
-	loaded := waitForSession(t, store, session.ID, func(loaded storage.Session) bool {
-		return len(loaded.QueuedMessages) == 0 && loaded.PendingSteer == nil && loaded.Status == storage.StatusRunning
-	})
-	if len(loaded.QueuedMessages) != 0 || loaded.PendingSteer != nil || loaded.Status != storage.StatusRunning {
-		t.Fatalf("session after steer queue=%#v pending=%#v status=%q", loaded.QueuedMessages, loaded.PendingSteer, loaded.Status)
-	}
-}
-
-func TestSessionQueueSteerUsesServerContextAfterRequestCancel(t *testing.T) {
-	store, err := jsonstore.New(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	session, err := store.CreateSession(storage.CreateSession{
-		Slug:    "codex-queue-steer-cancelled-request",
-		Runtime: storage.RuntimeACP,
-		RuntimeRef: &storage.RuntimeRef{
-			Type:      storage.RuntimeACP,
-			Agent:     "codex",
-			SessionID: "acp-session",
-		},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	session.Status = storage.StatusRunning
-	session.QueuedMessages = queuedMessages("steer even after request cancel")
-	if err := store.SaveSession(session); err != nil {
-		t.Fatal(err)
-	}
-	manager := &fakeACPManager{job: acp.Job{
-		ID:    session.ID,
-		Slug:  session.Slug,
-		State: acp.StateRunning,
-	}}
-
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	promptID := queuedMessageID(t, store, session.ID, "steer even after request cancel")
-	req := httptest.NewRequest(http.MethodPost, "/v1/sessions/"+session.ID+"/queue", strings.NewReader(`{"op":"steer","id":"`+promptID+`"}`)).WithContext(ctx)
-	req.Header.Set("Content-Type", "application/json")
-	res := httptest.NewRecorder()
-
-	(&Server{Store: store, ACP: manager}).Handler().ServeHTTP(res, req)
-
-	if res.Code != http.StatusOK {
-		t.Fatalf("status = %d, body = %s", res.Code, res.Body.String())
-	}
-	_ = waitForACPSend(t, manager, "steer even after request cancel")
-	manager.mu.Lock()
-	cancelCtxErr := manager.cancelCtxErr
-	sendCtxErr := manager.sendCtxErr
-	manager.mu.Unlock()
-	if cancelCtxErr != nil || sendCtxErr != nil {
-		t.Fatalf("steer used cancelled request context: cancel=%v send=%v", cancelCtxErr, sendCtxErr)
-	}
-	loaded := waitForSession(t, store, session.ID, func(loaded storage.Session) bool {
-		return len(loaded.QueuedMessages) == 0 && loaded.PendingSteer == nil
-	})
-	if len(loaded.QueuedMessages) != 0 || loaded.PendingSteer != nil {
-		t.Fatalf("session queue=%#v pending=%#v", loaded.QueuedMessages, loaded.PendingSteer)
-	}
-}
-
-func TestSessionQueueSteerStartsIdleACPFromBackend(t *testing.T) {
-	store, err := jsonstore.New(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	session, err := store.CreateSession(storage.CreateSession{
-		Slug:    "codex-queue-steer-idle",
-		Runtime: storage.RuntimeACP,
-		RuntimeRef: &storage.RuntimeRef{
-			Type:      storage.RuntimeACP,
-			Agent:     "codex",
-			SessionID: "acp-session",
-		},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	session.QueuedMessages = queuedMessages("start this now")
-	if err := store.SaveSession(session); err != nil {
-		t.Fatal(err)
-	}
-	manager := &fakeACPManager{job: acp.Job{
-		ID:    session.ID,
-		Slug:  session.Slug,
-		State: acp.StateIdle,
-	}}
-
-	promptID := queuedMessageID(t, store, session.ID, "start this now")
-	req := httptest.NewRequest(http.MethodPost, "/v1/sessions/"+session.ID+"/queue", strings.NewReader(`{"op":"steer","id":"`+promptID+`"}`))
-	req.Header.Set("Content-Type", "application/json")
-	res := httptest.NewRecorder()
-
-	(&Server{Store: store, ACP: manager}).Handler().ServeHTTP(res, req)
-
-	if res.Code != http.StatusOK {
-		t.Fatalf("status = %d, body = %s", res.Code, res.Body.String())
-	}
-	sent := waitForACPSend(t, manager, "start this now")
-	if sent.Session != session.ID || sent.Completion != acp.CompletionAsync {
-		t.Fatalf("unexpected steer send %#v", sent)
-	}
-	loaded := waitForSession(t, store, session.ID, func(loaded storage.Session) bool {
-		return len(loaded.QueuedMessages) == 0 && loaded.PendingSteer == nil && loaded.Status == storage.StatusRunning
-	})
-	if len(loaded.QueuedMessages) != 0 || loaded.PendingSteer != nil || loaded.Status != storage.StatusRunning {
-		t.Fatalf("session after steer queue=%#v pending=%#v status=%q", loaded.QueuedMessages, loaded.PendingSteer, loaded.Status)
-	}
-}
-
-func TestSessionQueueSteerRestoresPromptWhenSendFails(t *testing.T) {
-	store, err := jsonstore.New(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	session, err := store.CreateSession(storage.CreateSession{
-		Slug:    "codex-queue-steer-fail",
-		Runtime: storage.RuntimeACP,
-		RuntimeRef: &storage.RuntimeRef{
-			Type:      storage.RuntimeACP,
-			Agent:     "codex",
-			SessionID: "acp-session",
-		},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	session.Status = storage.StatusRunning
-	session.QueuedMessages = queuedMessages("first", "second", "third")
-	if err := store.SaveSession(session); err != nil {
-		t.Fatal(err)
-	}
-	manager := &fakeACPManager{
-		job: acp.Job{
-			ID:    session.ID,
-			Slug:  session.Slug,
-			State: acp.StateRunning,
-		},
-		sendErr: errors.New("steer failed"),
-	}
-
-	secondID := queuedMessageID(t, store, session.ID, "second")
-	req := httptest.NewRequest(http.MethodPost, "/v1/sessions/"+session.ID+"/queue", strings.NewReader(`{"op":"steer","id":"`+secondID+`"}`))
-	req.Header.Set("Content-Type", "application/json")
-	res := httptest.NewRecorder()
-
-	(&Server{Store: store, ACP: manager}).Handler().ServeHTTP(res, req)
-
-	if res.Code != http.StatusOK {
-		t.Fatalf("status = %d, body = %s", res.Code, res.Body.String())
-	}
-	loaded := waitForSession(t, store, session.ID, func(loaded storage.Session) bool {
-		return queuedTexts(loaded.QueuedMessages) == "first|second|third" &&
-			loaded.Status == storage.StatusError &&
-			strings.Contains(loaded.Error, "steer failed")
-	})
-	if queuedTexts(loaded.QueuedMessages) != "first|second|third" {
-		t.Fatalf("queue = %#v, want failed steer restored at original index", loaded.QueuedMessages)
-	}
-	if loaded.PendingSteer != nil {
-		t.Fatalf("pending steer = %#v, want cleared after failed steer", loaded.PendingSteer)
-	}
-	if loaded.Status != storage.StatusError || !strings.Contains(loaded.Error, "steer failed") {
-		t.Fatalf("status/error = %q/%q", loaded.Status, loaded.Error)
-	}
-}
-
 func waitForACPSend(t *testing.T, manager *fakeACPManager, text string) acp.SendRequest {
 	t.Helper()
 	var sent acp.SendRequest
@@ -1194,18 +775,6 @@ func waitForACPSend(t *testing.T, manager *fakeACPManager, text string) acp.Send
 		return sent.Message == text
 	})
 	return sent
-}
-
-func waitForACPSteer(t *testing.T, manager *fakeACPManager, text string) acp.SteerRequest {
-	t.Helper()
-	var steered acp.SteerRequest
-	waitFor(t, time.Second, func() bool {
-		manager.mu.Lock()
-		steered = manager.steered
-		manager.mu.Unlock()
-		return steered.Message == text
-	})
-	return steered
 }
 
 func sentACPRequest(manager *fakeACPManager) acp.SendRequest {

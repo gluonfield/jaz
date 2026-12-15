@@ -16,7 +16,6 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/acp"
 	"github.com/gluonfield/jaz/backend/internal/acpadapter"
 	"github.com/gluonfield/jaz/backend/internal/boards"
-	"github.com/gluonfield/jaz/backend/internal/cloudsync"
 	"github.com/gluonfield/jaz/backend/internal/coordinator"
 	"github.com/gluonfield/jaz/backend/internal/gitinfo"
 	repoapi "github.com/gluonfield/jaz/backend/internal/httpapi/repo"
@@ -36,7 +35,6 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/serverconfig"
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/sessionlock"
-	"github.com/gluonfield/jaz/backend/internal/sessionview"
 	"github.com/gluonfield/jaz/backend/internal/skills"
 	"github.com/gluonfield/jaz/backend/internal/sourcequeue"
 	"github.com/gluonfield/jaz/backend/internal/storage"
@@ -62,8 +60,6 @@ type ACPManager interface {
 	CanSteer(string) bool
 	SendSideChat(context.Context, acp.SideChatRequest) error
 	Status(string) (acp.Job, error)
-	StreamStatus(string) (acp.StreamView, error)
-	RetainStream(string) func()
 	WithStoppedSessions([]string, func() error) error
 	RunUtilityPrompt(context.Context, acp.UtilityPromptRequest) (string, error)
 	Agents() []string
@@ -100,7 +96,6 @@ type ManagedToolStatusReader interface {
 type CloudBridge interface {
 	ActiveWorkspaceID() string
 	GetSession(context.Context, string) (storage.Session, bool, error)
-	CreateThread(context.Context, cloudsync.CreateThreadRequest) (storage.Session, error)
 	UpdateUserState(context.Context, string, string, storage.CloudThreadUserStatePatch) (storage.Session, json.RawMessage, error)
 	CancelThread(context.Context, string, string) (json.RawMessage, int, error)
 }
@@ -154,15 +149,14 @@ type Server struct {
 	Terminal     *terminal.Manager
 	terminalOnce sync.Once
 
-	acpAuthLoginJobs      sync.Map
-	activeLocalTurns      sync.Map
-	cloudLocalQueueDrains sync.Map
-	acpAuthProbes         acpAuthProbeCache
-	antigravityAuth       atomic.Pointer[acpAuthTurn]
-	worktreePruneMu       sync.Mutex
-	assetKeyOnce          sync.Once
-	assetKey              []byte
-	sseKeepaliveInterval  time.Duration
+	acpAuthLoginJobs     sync.Map
+	activeLocalTurns     sync.Map
+	acpAuthProbes        acpAuthProbeCache
+	antigravityAuth      atomic.Pointer[acpAuthTurn]
+	worktreePruneMu      sync.Mutex
+	assetKeyOnce         sync.Once
+	assetKey             []byte
+	sseKeepaliveInterval time.Duration
 }
 
 type sourceQueueStatsReader interface {
@@ -324,28 +318,13 @@ func (s *Server) loadLocalSession(ref string) (storage.Session, error) {
 func (s *Server) handleGetSession(w http.ResponseWriter, r *http.Request) {
 	rest := strings.TrimPrefix(r.URL.Path, "/v1/sessions/")
 	sessionRef, action, hasAction := strings.Cut(rest, "/")
-	if sessionRef == "" {
-		writeError(w, http.StatusNotFound, fmt.Errorf("not found"))
+	if sessionRef == "" || !hasAction {
+		writeError(w, http.StatusNotFound, storage.ErrSessionNotFound)
 		return
 	}
 	session, err := s.loadLocalSession(sessionRef)
 	if err != nil {
-		if s.Cloud != nil {
-			cloudSession, found, cloudErr := s.Cloud.GetSession(r.Context(), sessionRef)
-			if cloudErr == nil && found {
-				if !hasAction {
-					writeJSON(w, http.StatusOK, sessionview.Public(cloudSession))
-					return
-				}
-				writeError(w, http.StatusNotFound, fmt.Errorf("not found"))
-				return
-			}
-		}
 		writeError(w, http.StatusNotFound, err)
-		return
-	}
-	if !hasAction {
-		writeJSON(w, http.StatusOK, sessionview.Public(session))
 		return
 	}
 	if id, ok := strings.CutPrefix(action, "attachments/"); ok {
@@ -353,18 +332,10 @@ func (s *Server) handleGetSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch action {
-	case "events":
-		s.streamSessionEvents(w, r, session.ID)
 	case "transcript":
 		s.writeSessionTranscript(w, r, session)
-	case "repo":
-		s.handleSessionRepo(w, r, session)
 	case "repo/merge-branches":
 		repoapi.MergeBranches(w, r, optionalCwd(session))
-	case "repo/changes":
-		s.handleSessionRepoChanges(w, r, session)
-	case "repo/diff":
-		s.handleSessionRepoDiff(w, r, session)
 	case "file":
 		s.handleSessionFile(w, r, session)
 	case "terminal":
@@ -401,91 +372,12 @@ func (s *Server) handleSessionAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if action == "archive" || action == "unarchive" {
-		archived := action == "archive"
-		unlock := s.lockSession(session.ID)
-		session, err = s.setSessionArchivedState(session.ID, archived)
-		unlock()
-		if err != nil {
-			writeError(w, http.StatusInternalServerError, err)
-			return
-		}
-		if archived {
-			s.pruneManagedWorktreesSoon()
-		}
-		s.publishSessionChanged(session.ID)
-		writeJSON(w, http.StatusOK, sessionview.Public(session))
-		return
-	}
-	if action == "pin" || action == "unpin" {
-		unlock := s.lockSession(session.ID)
-		err := s.Store.SetPinned(session.ID, action == "pin")
-		unlock()
-		if err != nil {
-			writeError(w, http.StatusInternalServerError, err)
-			return
-		}
-		session, err = s.Store.LoadSession(session.ID)
-		if err != nil {
-			writeError(w, http.StatusInternalServerError, err)
-			return
-		}
-		s.publishSessionChanged(session.ID)
-		writeJSON(w, http.StatusOK, sessionview.Public(session))
-		return
-	}
-	if action == "seen" {
-		if !session.Unread {
-			writeJSON(w, http.StatusOK, sessionview.Public(session))
-			return
-		}
-		if err := s.Store.SetThreadUnread(session.ID, false); err != nil {
-			writeError(w, http.StatusInternalServerError, err)
-			return
-		}
-		session, err = s.Store.LoadSession(session.ID)
-		if err != nil {
-			writeError(w, http.StatusInternalServerError, err)
-			return
-		}
-		s.publishSessionChanged(session.ID)
-		writeJSON(w, http.StatusOK, sessionview.Public(session))
-		return
-	}
-	if action == "rename" {
-		var req renameSessionRequest
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			writeError(w, http.StatusBadRequest, err)
-			return
-		}
-		title := strings.TrimSpace(req.Title)
-		if title == "" {
-			writeError(w, http.StatusBadRequest, fmt.Errorf("title is required"))
-			return
-		}
-		if err := s.Store.UpdateSessionTitle(session.ID, title); err != nil {
-			writeError(w, http.StatusInternalServerError, err)
-			return
-		}
-		session, err = s.Store.LoadSession(session.ID)
-		if err != nil {
-			writeError(w, http.StatusInternalServerError, err)
-			return
-		}
-		s.publishSessionChanged(session.ID)
-		writeJSON(w, http.StatusOK, sessionview.Public(session))
-		return
-	}
 	if action == "attachments" {
 		if r.Method != http.MethodPost {
 			writeError(w, http.StatusNotFound, fmt.Errorf("not found"))
 			return
 		}
 		s.handleUploadAttachment(w, r, session)
-		return
-	}
-	if action == "queue" {
-		s.handleQueueAction(w, r, session)
 		return
 	}
 	if action == "repo/push" {
@@ -512,26 +404,6 @@ func (s *Server) handleSessionAction(w http.ResponseWriter, r *http.Request) {
 		s.handleSessionRepoRestoreWorktree(w, r, session)
 		return
 	}
-	if action == "cancel" {
-		logger := s.logger().With("session", session.ID, "runtime", session.Runtime)
-		logger.Info("cancel requested", "status", session.Status)
-		if session.Runtime == storage.RuntimeACP && s.ACP != nil {
-			ctx, cancel := serverActionContext()
-			defer cancel()
-			if _, err := s.ACP.Stop(ctx, session.ID); err != nil {
-				logger.Error("acp cancel failed", "error", err)
-				writeError(w, http.StatusInternalServerError, err)
-				return
-			}
-		} else if session.Status == storage.StatusRunning {
-			// No live turn to stop (server restarted mid-turn) — unstick it.
-			logger.Info("no live turn, forcing status idle")
-			s.setSessionStatus(session, storage.StatusIdle)
-			s.publishMessagesChanged(session.ID)
-		}
-		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
-		return
-	}
 	if action == "compact" {
 		s.handleSessionCompact(w, r, session)
 		return
@@ -540,59 +412,7 @@ func (s *Server) handleSessionAction(w http.ResponseWriter, r *http.Request) {
 		s.answerSessionInteractive(w, r, session.ID)
 		return
 	}
-	var req streamRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, err)
-		return
-	}
-	input := acp.SendRequest{
-		Session:         session.ID,
-		Message:         req.Message,
-		ClientRequestID: strings.TrimSpace(req.ClientRequestID),
-		FromUser:        true,
-		PlanRequested:   req.PlanRequested,
-		GoalRequested:   req.GoalRequested,
-	}
-	if isACPCompactCommand(input.Message) {
-		if !sessionview.SupportsCompact(session) {
-			writeError(w, http.StatusBadRequest, fmt.Errorf("compact is not available for this session"))
-			return
-		}
-	} else {
-		attachments, err := s.ResolveAttachments(session.ID, req.AttachmentIDs)
-		if err != nil {
-			writeError(w, http.StatusBadRequest, err)
-			return
-		}
-		input.Attachments = attachments
-		input.Contexts = storage.NormalizeMessageContexts(append(storage.SelectionContexts(req.Quotes), req.Contexts...))
-		if !storage.HasMessageContent(req.Message, input.Contexts, attachments) {
-			writeError(w, http.StatusBadRequest, fmt.Errorf("message is required"))
-			return
-		}
-		if err := s.validateGoalRequest(session, req.GoalRequested); err != nil {
-			writeError(w, http.StatusBadRequest, err)
-			return
-		}
-	}
-
-	flusher, ok := w.(http.Flusher)
-	if !ok {
-		writeError(w, http.StatusInternalServerError, fmt.Errorf("streaming unsupported"))
-		return
-	}
-	w.Header().Set("Content-Type", "text/event-stream")
-	w.Header().Set("Cache-Control", "no-cache")
-	w.Header().Set("Connection", "keep-alive")
-	w.WriteHeader(http.StatusOK)
-	flusher.Flush()
-
-	switch session.Runtime {
-	case storage.RuntimeACP:
-		s.streamACPSession(w, flusher, r.Context(), session, input)
-	default:
-		writeChatStreamFailure(w, flusher, fmt.Sprintf("unknown session runtime %q", session.Runtime))
-	}
+	writeError(w, http.StatusNotFound, storage.ErrSessionNotFound)
 }
 
 // Tells subscribed pages (including ones opened mid-turn) to refetch messages.
@@ -694,18 +514,6 @@ type messageRequest struct {
 	Contexts      []storage.MessageContext `json:"contexts,omitempty"`
 	Quotes        []string                 `json:"quotes,omitempty"`
 	AttachmentIDs []string                 `json:"attachment_ids,omitempty"`
-}
-
-type streamRequest struct {
-	messageRequest
-	ClientRequestID string `json:"client_request_id,omitempty"`
-	PlanRequested   bool   `json:"plan_requested,omitempty"`
-	GoalRequested   bool   `json:"goal_requested,omitempty"`
-	Voice           bool   `json:"voice,omitempty"`
-}
-
-type renameSessionRequest struct {
-	Title string `json:"title"`
 }
 
 type interactiveResponseRequest struct {

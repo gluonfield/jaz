@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -39,50 +40,6 @@ func TestHealthReportsFileReadCapability(t *testing.T) {
 	}
 }
 
-func TestACPBackedSessionRoutesToACPManager(t *testing.T) {
-	store, err := jsonstore.New(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	session, err := store.CreateSession(storage.CreateSession{
-		Slug:    "codex-whoami",
-		Runtime: storage.RuntimeACP,
-		RuntimeRef: &storage.RuntimeRef{
-			Type:      storage.RuntimeACP,
-			Agent:     "codex",
-			SessionID: "acp-session",
-		},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	manager := &fakeACPManager{job: acp.Job{
-		ID:        session.ID,
-		Slug:      session.Slug,
-		State:     acp.StateIdle,
-		Assistant: "codex says hi",
-	}}
-
-	req := httptest.NewRequest(http.MethodPost, "/v1/sessions/codex-whoami/messages:stream", strings.NewReader(`{"message":"hi"}`))
-	req.Header.Set("Content-Type", "application/json")
-	res := httptest.NewRecorder()
-
-	(&Server{Store: store, ACP: manager}).Handler().ServeHTTP(res, req)
-
-	if res.Code != http.StatusOK {
-		t.Fatalf("status = %d, body = %s", res.Code, res.Body.String())
-	}
-	if manager.sent.Session != session.ID || manager.sent.Message != "hi" {
-		t.Fatalf("unexpected send request %#v", manager.sent)
-	}
-	if !strings.Contains(res.Body.String(), "codex says hi") {
-		t.Fatalf("missing acp assistant output: %s", res.Body.String())
-	}
-	if manager.streamRetains != 1 || manager.streamReleases != 1 {
-		t.Fatalf("stream retain/release = %d/%d", manager.streamRetains, manager.streamReleases)
-	}
-}
-
 func TestCreateACPSessionCreatesStoredSessionAndForwardsWorktree(t *testing.T) {
 	store, err := jsonstore.New(t.TempDir())
 	if err != nil {
@@ -91,13 +48,13 @@ func TestCreateACPSessionCreatesStoredSessionAndForwardsWorktree(t *testing.T) {
 	manager := &fakeACPManager{spawnStore: store}
 
 	body := `{"runtime":"acp","agent":"codex","directory":"repo","worktree":true}`
-	req := httptest.NewRequest(http.MethodPost, "/v1/sessions", strings.NewReader(body))
+	req := httptest.NewRequest(http.MethodPost, "/v1/threads", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	res := httptest.NewRecorder()
 
 	(&Server{Store: store, ACP: manager, Projects: projects.New(runtimefiles.New(t.TempDir()), store, sessionevents.New())}).Handler().ServeHTTP(res, req)
 
-	if res.Code != http.StatusOK {
+	if res.Code != http.StatusCreated {
 		t.Fatalf("status = %d, body = %s", res.Code, res.Body.String())
 	}
 	if manager.spawned.ACPAgent != "" {
@@ -122,7 +79,7 @@ func TestCreateACPSessionRequiresDirectoryForWorktree(t *testing.T) {
 	}
 	manager := &fakeACPManager{spawnStore: store}
 
-	req := httptest.NewRequest(http.MethodPost, "/v1/sessions", strings.NewReader(`{"runtime":"acp","agent":"codex","worktree":true}`))
+	req := httptest.NewRequest(http.MethodPost, "/v1/threads", strings.NewReader(`{"runtime":"acp","agent":"codex","worktree":true}`))
 	req.Header.Set("Content-Type", "application/json")
 	res := httptest.NewRecorder()
 
@@ -144,13 +101,13 @@ func TestCreateACPSessionForwardsModelOverride(t *testing.T) {
 	manager := &fakeACPManager{spawnStore: store}
 
 	body := `{"runtime":"acp","agent":"claude","model":"sonnet"}`
-	req := httptest.NewRequest(http.MethodPost, "/v1/sessions", strings.NewReader(body))
+	req := httptest.NewRequest(http.MethodPost, "/v1/threads", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	res := httptest.NewRecorder()
 
 	(&Server{Store: store, ACP: manager, Projects: projects.New(runtimefiles.New(t.TempDir()), store, sessionevents.New())}).Handler().ServeHTTP(res, req)
 
-	if res.Code != http.StatusOK {
+	if res.Code != http.StatusCreated {
 		t.Fatalf("status = %d, body = %s", res.Code, res.Body.String())
 	}
 	if manager.spawned.ACPAgent != "" {
@@ -162,10 +119,11 @@ func TestCreateACPSessionForwardsModelOverride(t *testing.T) {
 }
 
 func TestSessionPinRoutesKeepProjectPath(t *testing.T) {
-	store, err := jsonstore.New(t.TempDir())
+	store, err := sqlitestore.New(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer store.Close()
 	project := filepath.Join(t.TempDir(), "project")
 	session, err := store.CreateSession(storage.CreateSession{
 		Slug: "pin-me",
@@ -180,32 +138,15 @@ func TestSessionPinRoutesKeepProjectPath(t *testing.T) {
 	}
 	handler := (&Server{Store: store}).Handler()
 
-	pinReq := httptest.NewRequest(http.MethodPost, "/v1/sessions/"+session.ID+"/pin", nil)
-	pinRes := httptest.NewRecorder()
-	handler.ServeHTTP(pinRes, pinReq)
-	if pinRes.Code != http.StatusOK {
-		t.Fatalf("pin status = %d, body = %s", pinRes.Code, pinRes.Body.String())
-	}
-	var pinned storage.Session
-	if err := json.Unmarshal(pinRes.Body.Bytes(), &pinned); err != nil {
-		t.Fatal(err)
-	}
-	if !pinned.Pinned || pinned.RuntimeRef == nil || pinned.RuntimeRef.ProjectPath != project {
-		t.Fatalf("pinned response = %#v, want pinned with project %q intact", pinned, project)
-	}
-
-	unpinReq := httptest.NewRequest(http.MethodPost, "/v1/sessions/"+session.ID+"/unpin", nil)
-	unpinRes := httptest.NewRecorder()
-	handler.ServeHTTP(unpinRes, unpinReq)
-	if unpinRes.Code != http.StatusOK {
-		t.Fatalf("unpin status = %d, body = %s", unpinRes.Code, unpinRes.Body.String())
-	}
-	var unpinned storage.Session
-	if err := json.Unmarshal(unpinRes.Body.Bytes(), &unpinned); err != nil {
-		t.Fatal(err)
-	}
-	if unpinned.Pinned || unpinned.RuntimeRef == nil || unpinned.RuntimeRef.ProjectPath != project {
-		t.Fatalf("unpinned response = %#v, want project %q intact", unpinned, project)
+	for _, pin := range []bool{true, false} {
+		res := canonicalRequest(handler, http.MethodPut, "/v1/threads/"+session.ID+"/user-state", fmt.Sprintf(`{"pinned":%t}`, pin))
+		if res.Code != 200 {
+			t.Fatalf("user state = %d %s", res.Code, res.Body)
+		}
+		reloaded, err := store.LoadSession(session.ID)
+		if err != nil || reloaded.Pinned != pin || reloaded.RuntimeRef.ProjectPath != project {
+			t.Fatalf("project pin = %+v, %v", reloaded, err)
+		}
 	}
 }
 
@@ -288,58 +229,10 @@ func TestListFilesystemDirsResolvesRelativePathInsideWorkspace(t *testing.T) {
 	}
 }
 
-func TestACPStreamUsesServerContextAfterRequestCancel(t *testing.T) {
-	store, err := jsonstore.New(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	session, err := store.CreateSession(storage.CreateSession{
-		Slug:    "codex-detached-stream",
-		Runtime: storage.RuntimeACP,
-		RuntimeRef: &storage.RuntimeRef{
-			Type:      storage.RuntimeACP,
-			Agent:     "codex",
-			SessionID: "acp-session",
-		},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	manager := &fakeACPManager{job: acp.Job{
-		ID:        session.ID,
-		Slug:      session.Slug,
-		State:     acp.StateIdle,
-		Assistant: "done",
-	}}
-
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	req := httptest.NewRequest(http.MethodPost, "/v1/sessions/"+session.ID+"/messages:stream", strings.NewReader(`{"message":"hi"}`)).WithContext(ctx)
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("X-Jaz-Client-Platform", "mobile")
-	res := httptest.NewRecorder()
-
-	(&Server{Store: store, ACP: manager}).Handler().ServeHTTP(res, req)
-
-	if res.Code != http.StatusOK {
-		t.Fatalf("status = %d, body = %s", res.Code, res.Body.String())
-	}
-	manager.mu.Lock()
-	sendCtxErr := manager.sendCtxErr
-	sendPlatform := manager.sendPlatform
-	manager.mu.Unlock()
-	if sendCtxErr != nil {
-		t.Fatalf("acp send used cancelled request context: %v", sendCtxErr)
-	}
-	if sendPlatform != "mobile" {
-		t.Fatalf("acp send platform = %q, want mobile", sendPlatform)
-	}
-}
-
 func TestRequestClientPlatformAcceptsKnownPlatforms(t *testing.T) {
 	for _, platform := range []string{"browser", "cli", "desktop", "mobile"} {
 		t.Run(platform, func(t *testing.T) {
-			req := httptest.NewRequest(http.MethodGet, "/v1/sessions", nil)
+			req := httptest.NewRequest(http.MethodGet, "/v1/threads", nil)
 			req.Header.Set("X-Jaz-Client-Platform", platform)
 			if got := requestClientPlatform(req); got != platform {
 				t.Fatalf("platform = %q, want %q", got, platform)
@@ -507,7 +400,7 @@ func TestACPCancelUsesServerContextAfterRequestCancel(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	req := httptest.NewRequest(http.MethodPost, "/v1/sessions/"+session.ID+"/cancel", nil).WithContext(ctx)
+	req := httptest.NewRequest(http.MethodPost, "/v1/threads/"+session.ID+"/cancel", nil).WithContext(ctx)
 	res := httptest.NewRecorder()
 
 	(&Server{Store: store, ACP: manager}).Handler().ServeHTTP(res, req)
@@ -517,8 +410,9 @@ func TestACPCancelUsesServerContextAfterRequestCancel(t *testing.T) {
 	}
 	manager.mu.Lock()
 	cancelCtxErr := manager.cancelCtxErr
+	cancelled := manager.cancelled
 	manager.mu.Unlock()
-	if cancelCtxErr != nil {
+	if !cancelled || cancelCtxErr != nil {
 		t.Fatalf("cancel used cancelled request context: %v", cancelCtxErr)
 	}
 }
@@ -557,7 +451,7 @@ func TestSessionMessagesIncludesPersistedACPChildren(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	req := httptest.NewRequest(http.MethodGet, "/v1/sessions/"+parent.ID+"/messages", nil)
+	req := httptest.NewRequest(http.MethodGet, "/v1/threads/"+parent.ID+"/messages", nil)
 	res := httptest.NewRecorder()
 
 	sessionMessagesHandler(store, store, nil).ServeHTTP(res, req)
@@ -615,7 +509,7 @@ func TestSessionMessagesTreatsInactiveSessionAsIdle(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	req := httptest.NewRequest(http.MethodGet, "/v1/sessions/"+session.ID+"/messages", nil)
+	req := httptest.NewRequest(http.MethodGet, "/v1/threads/"+session.ID+"/messages", nil)
 	res := httptest.NewRecorder()
 
 	sessionMessagesHandler(store, store, nil).ServeHTTP(res, req)
@@ -682,7 +576,7 @@ func TestSessionMessagesIncludesPersistedSessionEvents(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	req := httptest.NewRequest(http.MethodGet, "/v1/sessions/"+session.ID+"/messages", nil)
+	req := httptest.NewRequest(http.MethodGet, "/v1/threads/"+session.ID+"/messages", nil)
 	res := httptest.NewRecorder()
 
 	sessionMessagesHandler(store, store, nil).ServeHTTP(res, req)
@@ -729,7 +623,7 @@ func TestSessionMessagesIncludesDirectACPChildMetadataOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	req := httptest.NewRequest(http.MethodGet, "/v1/sessions/"+parent.ID+"/messages", nil)
+	req := httptest.NewRequest(http.MethodGet, "/v1/threads/"+parent.ID+"/messages", nil)
 	res := httptest.NewRecorder()
 
 	sessionMessagesHandler(store, store, nil).ServeHTTP(res, req)
@@ -782,7 +676,7 @@ func TestSessionMessagesIncludesActiveACPChildPermissionsSeparately(t *testing.T
 		t.Fatal(err)
 	}
 
-	req := httptest.NewRequest(http.MethodGet, "/v1/sessions/"+parent.ID+"/messages", nil)
+	req := httptest.NewRequest(http.MethodGet, "/v1/threads/"+parent.ID+"/messages", nil)
 	res := httptest.NewRecorder()
 	manager := &fakeACPManager{jobs: []acp.Job{{
 		ID:            child.ID,

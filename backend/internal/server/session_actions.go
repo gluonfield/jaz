@@ -6,26 +6,15 @@ import (
 	"net/http"
 
 	"github.com/gluonfield/jaz/backend/internal/acp"
-	cloudapi "github.com/gluonfield/jaz/backend/internal/httpapi/cloud"
-	"github.com/gluonfield/jaz/backend/internal/sessionview"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
 func knownSessionAction(action string) bool {
 	switch action {
-	case "messages:stream",
-		"attachments",
-		"archive",
-		"unarchive",
-		"pin",
-		"unpin",
-		"seen",
-		"rename",
+	case "attachments",
 		"interactive-response",
 		"permission",
-		"cancel",
 		"compact",
-		"queue",
 		"repo/push",
 		"repo/commit",
 		"repo/merge",
@@ -39,17 +28,7 @@ func knownSessionAction(action string) bool {
 }
 
 func (s *Server) handleCloudSessionAction(w http.ResponseWriter, r *http.Request, session storage.Session, action string) {
-	var patch storage.CloudThreadUserStatePatch
 	switch action {
-	case "archive", "unarchive":
-		v := action == "archive"
-		patch.Archived = &v
-	case "pin", "unpin":
-		v := action == "pin"
-		patch.Pinned = &v
-	case "seen":
-		v := false
-		patch.Unread = &v
 	case "interactive-response", "permission":
 		if active, ok := s.activeLocalTurns.Load(cloudLocalKey(session.WorkspaceID, session.ID)); ok {
 			s.answerSessionInteractive(w, r, active.(*activeCloudLocalTurn).runnerID)
@@ -57,19 +36,11 @@ func (s *Server) handleCloudSessionAction(w http.ResponseWriter, r *http.Request
 		}
 		writeError(w, http.StatusConflict, fmt.Errorf("no active local runner for this thread"))
 		return
-	case "cancel":
-		s.cancelCloudThread(w, r, session.WorkspaceID, session.ID)
-		return
 	default:
 		writeError(w, http.StatusNotFound, fmt.Errorf("action %q is not supported for cloud threads", action))
 		return
 	}
-	updated, _, err := s.Cloud.UpdateUserState(r.Context(), session.WorkspaceID, session.ID, patch)
-	if err != nil {
-		cloudapi.WriteError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, sessionview.Public(updated))
+
 }
 
 func (s *Server) answerSessionInteractive(w http.ResponseWriter, r *http.Request, sessionID string) {

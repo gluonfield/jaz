@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -16,11 +17,13 @@ import (
 )
 
 type failingUnreadStore struct {
-	storage.Store
+	*sqlitestore.Store
 	err error
 }
 
-func (s failingUnreadStore) SetThreadUnread(string, bool) error { return s.err }
+func (s failingUnreadStore) PatchThreadUserState(string, storage.ThreadUserStatePatch) (storage.ThreadUserState, error) {
+	return storage.ThreadUserState{}, s.err
+}
 
 type completionObservingStore struct {
 	storage.Store
@@ -147,7 +150,7 @@ func TestSessionSeenActionClearsFeed(t *testing.T) {
 	}
 
 	handler := (&Server{Store: store}).Handler()
-	req := httptest.NewRequest(http.MethodPost, "/v1/sessions/"+session.ID+"/seen", nil)
+	req := httptest.NewRequest(http.MethodPut, "/v1/threads/"+session.ID+"/user-state", strings.NewReader(`{"unread":false}`))
 	res := httptest.NewRecorder()
 	handler.ServeHTTP(res, req)
 	if res.Code != http.StatusOK {
@@ -180,7 +183,7 @@ func TestSessionSeenActionReportsStorageFailure(t *testing.T) {
 	want := errors.New("unread write failed")
 	handler := (&Server{Store: failingUnreadStore{Store: store, err: want}}).Handler()
 	res := httptest.NewRecorder()
-	handler.ServeHTTP(res, httptest.NewRequest(http.MethodPost, "/v1/sessions/"+session.ID+"/seen", nil))
+	handler.ServeHTTP(res, httptest.NewRequest(http.MethodPut, "/v1/threads/"+session.ID+"/user-state", strings.NewReader(`{"unread":false}`)))
 
 	if res.Code != http.StatusInternalServerError {
 		t.Fatalf("seen status = %d, body = %s", res.Code, res.Body.String())
@@ -191,25 +194,5 @@ func TestSessionSeenActionReportsStorageFailure(t *testing.T) {
 	}
 	if !loaded.Unread {
 		t.Fatal("failed seen mutation cleared unread state")
-	}
-}
-
-func TestSessionSeenActionSkipsWriteWhenAlreadySeen(t *testing.T) {
-	store, err := sqlitestore.New(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
-
-	session, err := store.CreateSession(storage.CreateSession{Slug: "already-seen"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	handler := (&Server{Store: failingUnreadStore{Store: store, err: errors.New("unexpected write")}}).Handler()
-	res := httptest.NewRecorder()
-	handler.ServeHTTP(res, httptest.NewRequest(http.MethodPost, "/v1/sessions/"+session.ID+"/seen", nil))
-
-	if res.Code != http.StatusOK {
-		t.Fatalf("seen status = %d, body = %s", res.Code, res.Body.String())
 	}
 }

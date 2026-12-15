@@ -70,7 +70,7 @@ func TestCloudHistoryMirrorServesWhileCloudIsBlocked(t *testing.T) {
 	}
 	start := func() *http.ServeMux {
 		mux := http.NewServeMux()
-		mux.HandleFunc("GET /v1/threads/{id}/messages", sessions.NewMessagesHandler(nil).WithCloud(cloudsync.New(store, nil)).CanonicalHistory)
+		mux.HandleFunc("GET /v1/threads/{id}/messages", sessions.NewMessagesHandler(nil).WithCloud(cloudsync.New(store, nil)).ServeHTTP)
 		return mux
 	}
 	mux := start()

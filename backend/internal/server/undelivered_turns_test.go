@@ -1,19 +1,14 @@
 package server
 
 import (
-	"context"
 	"encoding/json"
-	"errors"
-	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/gluonfield/jaz/backend/internal/acp"
-	"github.com/gluonfield/jaz/backend/internal/cloudsync"
 	sessionsapi "github.com/gluonfield/jaz/backend/internal/httpapi/sessions"
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/sessionlock"
@@ -41,7 +36,7 @@ func TestRejectedPlanDoesNotBlockNextSendAfterRestart(t *testing.T) {
 		manager.Events = sessionevents.New()
 		srv := &Server{Store: store, ACP: manager, Events: manager.Events, Locks: sessionlock.New()}
 		messages := sessionsapi.NewMessagesHandler(transcript.NewService(store, manager))
-		srv.Routes = Routes{{Pattern: "GET /v1/sessions/{session}/messages", Handler: messages}}
+		srv.Routes = Routes{{Pattern: "GET /v1/threads/{id}/messages", Handler: messages}}
 		manager.TurnFinished = srv.HandleACPTurnFinished
 		return srv, func() {
 			manager.Close()
@@ -123,8 +118,8 @@ func TestRejectedPlanDoesNotBlockNextSendAfterRestart(t *testing.T) {
 			entries[0].ClientRequestID != "plan" || !strings.Contains(entries[0].Error, "does not expose plan mode") {
 			t.Fatalf("missing startup failure: %d %s", res.Code, res.Body)
 		}
-		for _, query := range []string{"", "?before_message_seq=2&history_revision=1", "?after_seq=0&history_revision=1"} {
-			res := canonicalRequest(srv.Handler(), "GET", "/v1/sessions/"+session.ID+"/messages"+query, "")
+		for _, query := range []string{"", "?before_seq=2&history_revision=1", "?after_seq=0&history_revision=1"} {
+			res := canonicalRequest(srv.Handler(), "GET", "/v1/threads/"+session.ID+"/messages"+query, "")
 			var page struct {
 				Outbox []threads.OutboxEntry
 			}
@@ -141,97 +136,5 @@ func TestRejectedPlanDoesNotBlockNextSendAfterRestart(t *testing.T) {
 	messages, err = srv.Store.(*sqlitestore.Store).LoadMessageRecords(session.ID)
 	if err != nil || len(messages) != 1 || messages[0].Content != "just answer" {
 		t.Fatalf("discard changed the wrong messages: %+v (%v)", messages, err)
-	}
-}
-
-type offlineRunnerBridge struct {
-	stubModeBBridge
-	calls       atomic.Int32
-	online      atomic.Bool
-	claimed     atomic.Bool
-	interrupted atomic.Bool
-}
-
-func (b *offlineRunnerBridge) StartLocalTurn(ctx context.Context, workspace, thread string, req cloudsync.StartLocalTurnRequest) (protocol.LocalTurnLease, int, error) {
-	if req.ClaimNext && b.online.Load() && b.claimed.CompareAndSwap(false, true) {
-		return protocol.LocalTurnLease{
-			Turn:  protocol.Turn{ID: "lost-receipt", ClientRequestID: "offline", ThreadID: thread},
-			Input: &protocol.ThreadPrompt{Text: "do not execute"}, TurnEpoch: 1, LeaseUntil: time.Now().Add(time.Minute),
-		}, http.StatusCreated, nil
-	}
-	if !req.ClaimNext {
-		b.calls.Add(1)
-		if !b.online.Load() {
-			return protocol.LocalTurnLease{}, http.StatusServiceUnavailable, errors.New("offline")
-		}
-	}
-	return b.stubModeBBridge.StartLocalTurn(ctx, workspace, thread, req)
-}
-
-func (b *offlineRunnerBridge) CompleteLocalTurn(_ context.Context, ref cloudsync.LocalTurnRef, req protocol.CompleteLocalTurnRequest) error {
-	b.interrupted.Store(ref.TurnID == "lost-receipt" && req.Status == "interrupted")
-	return nil
-}
-
-func TestDiscardPendingMachineSendStopsDelivery(t *testing.T) {
-	store, err := sqlitestore.New(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
-	bridge := &offlineRunnerBridge{}
-	runner, err := store.CreateSession(storage.CreateSession{
-		Runtime: storage.RuntimeACP, RuntimeRef: &storage.RuntimeRef{Type: storage.RuntimeACP, Agent: "fixture"},
-		SourceType: storage.SourceCloudLocalExec, SourceID: "thread", WorkspaceID: bridge.ActiveWorkspaceID(),
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	manager := &fakeACPManager{job: acp.Job{ID: runner.ID, State: acp.StateIdle}}
-	srv := &Server{Store: store, Cloud: bridge, ACP: manager, Events: sessionevents.New(), Locks: sessionlock.New()}
-	handler := srv.Handler()
-	const path = "/v1/threads/thread"
-	const input = `{"text":"do not execute","client_request_id":"offline"}`
-	res := canonicalRequest(handler, "POST", path+"/turns", input)
-	var submission protocol.TurnSubmission
-	if res.Code != 202 || json.Unmarshal(res.Body.Bytes(), &submission) != nil || submission.Turn.Status != "pending" || submission.Turn.ClientRequestID != "offline" {
-		t.Errorf("persisted retry must be pending, got %d %s", res.Code, res.Body)
-	}
-	res = canonicalRequest(handler, "GET", path+"/outbox", "")
-	if res.Code != 200 || !strings.Contains(res.Body.String(), `"client_request_id":"offline"`) || strings.Contains(res.Body.String(), `"error"`) {
-		t.Fatalf("pending retry must be visible: %d %s", res.Code, res.Body)
-	}
-	res = canonicalRequest(handler, "POST", path+"/outbox", `{"op":"discard","client_request_id":"offline"}`)
-	if res.Code != 200 {
-		t.Fatalf("discard: %d %s", res.Code, res.Body)
-	}
-	queued, err := store.LoadSession(runner.ID)
-	if err != nil || len(queued.QueuedMessages) != 0 {
-		t.Fatalf("discard left durable retry: %+v (%v)", queued.QueuedMessages, err)
-	}
-	// A server may have accepted the request just before the network failed.
-	// Reconnect by claiming that lease after deleting its local retry.
-	unlock := srv.lockSession("cloud-local:" + runner.SourceID)
-	calls := bridge.calls.Load()
-	bridge.online.Store(true)
-	srv.kickCloudLocalQueue(bridge, runner.WorkspaceID, runner.SourceID, runner.ID)
-	unlock()
-	key := cloudLocalKey(runner.WorkspaceID, runner.SourceID)
-	waitFor(t, 10*time.Second, func() bool {
-		_, draining := srv.cloudLocalQueueDrains.Load(key)
-		return !draining
-	})
-	if !bridge.interrupted.Load() {
-		t.Fatal("the discarded lease was not interrupted")
-	}
-	manager.mu.Lock()
-	sent := manager.sent.Message
-	manager.mu.Unlock()
-	if sent != "" {
-		t.Fatalf("delivered a discarded lease to the agent: %q", sent)
-	}
-	res = canonicalRequest(handler, "POST", path+"/turns", input)
-	if res.Code != http.StatusConflict || bridge.calls.Load() != calls {
-		t.Fatalf("replayed deleted message reached Cloud: %d %s (%d attempts)", res.Code, res.Body, bridge.calls.Load())
 	}
 }

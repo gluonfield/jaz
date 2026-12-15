@@ -230,3 +230,8 @@ func resumePendingSend(t *testing.T, claim bool) {
 		t.Fatalf("dispatched pending send %d times", calls)
 	}
 }
+
+func TestLocalThreadReconnect(t *testing.T) {
+	jaz, id := nativeSteeringFixture(t, "")
+	protocoltest.Reconnect(t, "/v1/threads/"+id, jaz.chatHTTP())
+}

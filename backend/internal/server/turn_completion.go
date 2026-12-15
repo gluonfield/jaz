@@ -36,12 +36,16 @@ func (s *Server) finishTurn(job acp.Job) error {
 		if val, ok := s.activeLocalTurns.Load(cloudLocalKey(session.WorkspaceID, session.SourceID)); ok {
 			active := val.(*activeCloudLocalTurn)
 			if active.runnerID == job.ID {
-				defer func(turn *storage.Turn) {
+				finished := acp.FinishedEvent(job, session.Turn)
+				if err := s.Store.AppendSessionEvents(job.ID, sessionevents.Event{Type: sessionevents.TypeTurnFinished, Content: active.turnID, ACP: finished}); err != nil {
+					s.logger().Error("buffer native result", "thread", session.SourceID, "error", err)
+				}
+				defer func() {
 					select {
-					case active.finished <- acp.FinishedEvent(job, turn):
+					case active.finished <- finished:
 					default:
 					}
-				}(session.Turn)
+				}()
 			}
 		}
 	}

@@ -119,7 +119,7 @@ func TestCloudHTTPRoutesAndWorkspaceIsolation(t *testing.T) {
 
 	cloudSvc := cloudsync.New(store, nil)
 	cloudHandler := cloudapi.NewHandler(cloudSvc)
-	listHandler := sessionsapi.NewListHandler(store).WithCloud(cloudSvc)
+	listHandler := sessionsapi.NewListHandler(store).WithWorkspace(cloudSvc.ActiveWorkspaceID)
 	msgHandler := sessionsapi.NewMessagesHandler(transcript.NewService(store, nil)).WithCloud(cloudSvc)
 	usageSvc := usagecore.NewService(store).WithWorkspace(cloudSvc.ActiveWorkspaceID)
 
@@ -127,9 +127,8 @@ func TestCloudHTTPRoutesAndWorkspaceIsolation(t *testing.T) {
 		Store: store,
 		Cloud: cloudSvc,
 		Routes: server.Routes{
-			{Pattern: "GET /v1/sessions", Handler: listHandler},
-			{Pattern: "GET /v1/sessions/{session}/messages", Handler: msgHandler},
-			{Pattern: "GET /v1/threads/{id}/messages", Handler: http.HandlerFunc(msgHandler.CanonicalHistory)},
+			{Pattern: "GET /v1/threads", Handler: listHandler},
+			{Pattern: "GET /v1/threads/{id}/messages", Handler: msgHandler},
 			{Pattern: "GET /v1/cloud/status", Handler: http.HandlerFunc(cloudHandler.Status)},
 			{Pattern: "POST /v1/cloud/connect", Handler: http.HandlerFunc(cloudHandler.Connect)},
 			{Pattern: "POST /v1/cloud/switch", Handler: http.HandlerFunc(cloudHandler.Switch)},
@@ -145,12 +144,12 @@ func TestCloudHTTPRoutesAndWorkspaceIsolation(t *testing.T) {
 	listIDs := func() []string {
 		t.Helper()
 		rec := httptest.NewRecorder()
-		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/sessions?include_children=true", nil))
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/threads?include_children=true", nil))
 		if rec.Code != http.StatusOK {
 			t.Fatalf("list sessions status=%d body=%s", rec.Code, rec.Body.String())
 		}
 		var listed struct {
-			Sessions []storage.Session `json:"sessions"`
+			Sessions []storage.Session `json:"threads"`
 		}
 		if err := json.Unmarshal(rec.Body.Bytes(), &listed); err != nil {
 			t.Fatal(err)
@@ -241,16 +240,16 @@ func TestCloudHTTPRoutesAndWorkspaceIsolation(t *testing.T) {
 		t.Fatalf("legacy Cloud history status=%d body=%s", rec.Code, rec.Body.String())
 	}
 
-	// POST /v1/sessions with model_profile_id creates a Cloud thread in Cloud A.
+	// POST /v1/threads with model_profile_id creates a Cloud thread in Cloud A.
 	rec = httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/sessions", bytes.NewBufferString(`{"title":"Fresh Cloud","model_profile_id":"vertex","model":"gemini-acme"}`)))
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"id":"ct_a_new"`) || !strings.Contains(rec.Body.String(), `"backend":"cloud"`) {
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/threads", bytes.NewBufferString(`{"title":"Fresh Cloud","model_profile_id":"vertex","model":"gemini-acme"}`)))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"id":"ct_a_new"`) {
 		t.Fatalf("create cloud session status=%d body=%s", rec.Code, rec.Body.String())
 	}
 
-	// POST /v1/sessions/ct_a/pin forwards to cloud user-state and updates mirror.
+	// POST /v1/threads/ct_a/pin forwards to cloud user-state and updates mirror.
 	rec = httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/sessions/ct_a/pin", nil))
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPut, "/v1/threads/ct_a/user-state", strings.NewReader(`{"pinned":true}`)))
 	if rec.Code != http.StatusOK || !pinnedState || !strings.Contains(rec.Body.String(), `"pinned":true`) {
 		t.Fatalf("pin cloud session status=%d pinned=%v body=%s", rec.Code, pinnedState, rec.Body.String())
 	}

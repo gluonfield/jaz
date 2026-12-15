@@ -14,13 +14,11 @@ import (
 
 	"github.com/gluonfield/jaz/backend/internal/acp"
 	"github.com/gluonfield/jaz/backend/internal/cloudlocal"
-	"github.com/gluonfield/jaz/backend/internal/cloudsync"
 	"github.com/gluonfield/jaz/backend/internal/provider"
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	jsonstore "github.com/gluonfield/jaz/backend/internal/storage/json"
 	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
-	"github.com/gluonfield/jaz/protocol"
 	"github.com/gluonfield/jaz/protocol/prompt"
 )
 
@@ -58,9 +56,7 @@ func TestManagerInputStartsAndNativelySteersWithoutQueueing(t *testing.T) {
 	contexts := []storage.MessageContext{{Type: storage.ContextTypeVoice, ID: "call", RequestID: "follow-up", Text: voiceContext}}
 	if _, err := manager.Input(ctx, acp.SteerRequest{
 		Session: spawned.SessionID, Message: "native follow-up",
-		Contexts: contexts, InputEvent: cloudlocal.InputEvent(cloudsync.StartLocalTurnRequest{
-			SubmitTurn: protocol.SubmitTurn{ThreadPrompt: protocol.ThreadPrompt{Text: "native follow-up", Contexts: contexts}},
-		}),
+		Contexts: contexts, ClientRequestID: "follow-up", InputEvent: cloudlocal.InputEvent("follow-up"),
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -114,7 +110,7 @@ func TestManagerInputStartsAndNativelySteersWithoutQueueing(t *testing.T) {
 	}
 	events, err := store.LoadSessionEvents(spawned.SessionID)
 	if err != nil || !slices.ContainsFunc(events, func(event sessionevents.Event) bool {
-		return event.Type == cloudlocal.InputEventType && strings.Contains(event.Content, voiceContext)
+		return event.Type == cloudlocal.InputEventType && event.Content == "follow-up"
 	}) {
 		t.Fatalf("the native follow-up was not journaled for the Cloud transcript: %v", err)
 	}

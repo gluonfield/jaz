@@ -19,7 +19,6 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/local/file-reveal-proof/{probe}", handleFileRevealProof)
 	mux.handleAdapter("GET /v1/sessions/", s.handleGetSession)
 	mux.HandleFunc("GET /v1/sessions/{session}/assets/{rel...}", s.handleSessionAssetUnauthorized)
-	mux.handleAdapter("POST /v1/sessions", s.handleCreateSession)
 	mux.HandleFunc("POST /v1/sessions/{session}/assets/grant", s.handleGrantSessionAsset)
 	mux.HandleFunc("POST /v1/sessions/{session}/side-chat", s.handleSessionSideChat)
 	mux.HandleFunc("PUT /v1/sessions/{session}/file", s.handleWriteSessionFile)
@@ -143,6 +142,7 @@ func (s *Server) handleServerDiscovery(w http.ResponseWriter, r *http.Request) {
 		Capabilities: discoveryCapabilities{
 			healthCapabilities: healthCapabilities{SessionFileRead: true},
 			Pagination:         true, SSEResume: true, CreateWithInitialMessage: true, QueueMutations: true, GitDiff: true, MessageReactions: true,
+			ThreadSearch: true, MessageReplies: true, Voice: true, Swarm: true, ThreadPluginViews: true, Feed: true,
 		},
 	})
 }
@@ -173,4 +173,10 @@ type discoveryCapabilities struct {
 	QueueMutations           bool `json:"queue_mutations"`
 	GitDiff                  bool `json:"git_diff"`
 	MessageReactions         bool `json:"message_reactions"`
+	ThreadSearch             bool `json:"thread_search"`
+	MessageReplies           bool `json:"message_replies"`
+	Voice                    bool `json:"voice"`
+	Swarm                    bool `json:"swarm"`
+	ThreadPluginViews        bool `json:"thread_plugin_views"`
+	Feed                     bool `json:"feed"`
 }

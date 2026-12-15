@@ -46,10 +46,6 @@ func (m *Manager) turnResult(ctx context.Context, job *jobState) (Job, error) {
 	return m.restoreTurnResult(ctx, snapshot)
 }
 
-func (m *Manager) RetainStream(sessionID string) func() {
-	return m.retainTurnResult(sessionID)
-}
-
 func (m *Manager) retainTurnResult(sessionID string) func() {
 	m.mu.Lock()
 	if m.turnReaders == nil {

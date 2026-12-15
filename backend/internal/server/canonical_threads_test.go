@@ -1,7 +1,6 @@
 package server
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -14,7 +13,6 @@ import (
 	"time"
 
 	"github.com/gluonfield/jaz/backend/internal/acp"
-	"github.com/gluonfield/jaz/backend/internal/cloudsync"
 	sessionsapi "github.com/gluonfield/jaz/backend/internal/httpapi/sessions"
 	"github.com/gluonfield/jaz/backend/internal/projects"
 	"github.com/gluonfield/jaz/backend/internal/runtimefiles"
@@ -115,8 +113,7 @@ func TestCanonicalHistoryPagesAndResumesAcrossHiddenEvents(t *testing.T) {
 
 	messages := sessionsapi.NewMessagesHandler(transcript.NewService(store, noLiveTranscript{}))
 	handler := (&Server{Store: store, Events: sessionevents.New(), Routes: Routes{
-		{Pattern: "GET /v1/threads/{id}/messages", Handler: http.HandlerFunc(messages.CanonicalHistory)},
-		{Pattern: "GET /v1/sessions/{session}/messages", Handler: messages},
+		{Pattern: "GET /v1/threads/{id}/messages", Handler: messages},
 	}}).Handler()
 	path := "/v1/threads/" + session.ID
 	type historyPage struct {
@@ -170,10 +167,7 @@ func TestCanonicalHistoryPagesAndResumesAcrossHiddenEvents(t *testing.T) {
 			t.Fatalf("invalid query %s returned %d", query, response.Code)
 		}
 	}
-	legacy := canonicalRequest(handler, "GET", "/v1/sessions/"+session.ID+"/messages", "")
-	if legacy.Code != 200 || strings.Contains(legacy.Body.String(), "replay_cursor") || !strings.Contains(legacy.Body.String(), "first message") {
-		t.Fatalf("legacy history = %d %s", legacy.Code, legacy.Body)
-	}
+
 }
 
 func TestCanonicalOpeningTurnIsAtomicAndReplayable(t *testing.T) {
@@ -334,7 +328,8 @@ func TestCanonicalQueueMutatesPersistedWaitingTurns(t *testing.T) {
 		t.Fatalf("queue = %+v", q)
 	}
 	post("/queue", fmt.Sprintf(`{"op":"reorder","ids":[%q,%q]}`, one, one), 409)
-	q = read(post("/queue", fmt.Sprintf(`{"op":"steer","id":%q}`, one), 200))
+	post("/queue", fmt.Sprintf(`{"op":"steer","id":%q}`, one), 409)
+	q = read(canonicalRequest(handler, "GET", path+"/queue", ""))
 	if q.Revision == "" || slices.Contains(q.AllowedActions, "steer") || len(q.Queue) != 2 || q.Queue[0].ID != one {
 		t.Fatalf("unavailable steer must leave the queue intact: %+v", q)
 	}
@@ -389,6 +384,10 @@ func TestCanonicalQueueKeepsPromptWhenLiveSteerBecomesUnavailable(t *testing.T) 
 	}
 	steer := fmt.Sprintf(`{"op":"steer","id":%q}`, active.Queue[0].ID)
 	res = canonicalRequest(handler, http.MethodPost, path+"/queue", steer)
+	if res.Code != http.StatusConflict {
+		t.Fatalf("expected unsuccessful steering to be explicit, got %d %s", res.Code, res.Body)
+	}
+	res = canonicalRequest(handler, http.MethodGet, path+"/queue", "")
 	if err := json.Unmarshal(res.Body.Bytes(), &active); err != nil || res.Code != http.StatusOK || slices.Contains(active.AllowedActions, "steer") || len(active.Queue) != 1 {
 		t.Fatalf("missed live steer = %d %s", res.Code, res.Body)
 	}
@@ -407,6 +406,10 @@ func TestCanonicalQueueKeepsPromptWhenLiveSteerBecomesUnavailable(t *testing.T) 
 		}
 	}
 	res = canonicalRequest(handler, http.MethodPost, path+"/queue", steer)
+	if res.Code != http.StatusConflict {
+		t.Fatalf("expected unsuccessful steering to be explicit, got %d %s", res.Code, res.Body)
+	}
+	res = canonicalRequest(handler, http.MethodGet, path+"/queue", "")
 	if err := json.Unmarshal(res.Body.Bytes(), &active); err != nil || res.Code != http.StatusOK || len(active.Queue) != 1 || active.Queue[0].Message.Text != after[0].Text {
 		t.Fatalf("concurrently edited queue = %d %s (%v)", res.Code, res.Body, err)
 	}
@@ -536,7 +539,7 @@ func TestCanonicalHistoryAndResumeKeepProjectionKeyForUnannotatedRun(t *testing.
 	}
 	messages := sessionsapi.NewMessagesHandler(transcript.NewService(store, noLiveTranscript{}))
 	handler := (&Server{Store: store, Events: sessionevents.New(), Routes: Routes{
-		{Pattern: "GET /v1/threads/{id}/messages", Handler: http.HandlerFunc(messages.CanonicalHistory)},
+		{Pattern: "GET /v1/threads/{id}/messages", Handler: messages},
 	}}).Handler()
 	thread := "/v1/threads/" + session.ID
 	write := func(content string) {
@@ -789,150 +792,5 @@ func TestCanonicalVoiceAgentInputModesAndPlanMode(t *testing.T) {
 	}
 	if drainedMsg != "Queued follow-up to drain" {
 		t.Fatalf("expected /steer unlock-then-drain to start queued follow-up, got sent=%q", drainedMsg)
-	}
-}
-
-type stubModeBBridge struct {
-	CloudBridge
-	cloudLocalTurnBridge
-}
-
-func (stubModeBBridge) ActiveWorkspaceID() string {
-	return "ws-cloud"
-}
-
-func (stubModeBBridge) UsesLocalAgent(context.Context, string, string) (bool, error) {
-	return true, nil
-}
-
-func (stubModeBBridge) StartLocalTurn(_ context.Context, _, _ string, req cloudsync.StartLocalTurnRequest) (cloudsync.StartLocalTurnResponse, int, error) {
-	if req.ClaimNext {
-		return protocol.LocalTurnLease{}, http.StatusOK, nil
-	}
-	return cloudsync.StartLocalTurnResponse{
-		Turn:       cloudsync.LocalTurn{ID: "turn-" + req.ClientRequestID, Status: "running"},
-		TurnEpoch:  1,
-		LeaseUntil: time.Now().Add(time.Minute),
-	}, http.StatusCreated, nil
-}
-
-func (stubModeBBridge) AppendLocalTurnEvents(_ context.Context, _ cloudsync.LocalTurnRef, _ []protocol.LocalTurnEvent) (time.Time, error) {
-	return time.Now().Add(time.Minute), nil
-}
-
-func (stubModeBBridge) CompleteLocalTurn(_ context.Context, _ cloudsync.LocalTurnRef, _ protocol.CompleteLocalTurnRequest) error {
-	return nil
-}
-
-func TestModeBIdleStartForwardsClientRequestIDAndReplaysDuringLaterTurn(t *testing.T) {
-	store, err := sqlitestore.New(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
-	const workspace, cloudThreadID = "ws-cloud", "thr-modeb-idle-id"
-	runner, err := store.CreateSession(storage.CreateSession{
-		Runtime: storage.RuntimeACP,
-		RuntimeRef: &storage.RuntimeRef{
-			Type: storage.RuntimeACP, Agent: acp.AgentCodex,
-		},
-		SourceType:  storage.SourceCloudLocalExec,
-		SourceID:    cloudThreadID,
-		WorkspaceID: workspace,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	fake := &fakeACPManager{job: acp.Job{ID: runner.ID, State: acp.StateIdle}, steerSupported: true}
-	srv := &Server{Store: store, ACP: fake, Cloud: stubModeBBridge{}, Events: sessionevents.New(), Locks: sessionlock.New()}
-
-	req := httptest.NewRequest(http.MethodPost, "/v1/threads/"+cloudThreadID+"/agent/input", nil)
-	req.Pattern = "POST /v1/threads/{id}/agent/input"
-	body := json.RawMessage(`{"message":"Idle start with id only","client_request_id":"idle-id-only"}`)
-	rec := httptest.NewRecorder()
-	if !srv.trySubmitModeBTurn(rec, req, workspace, cloudThreadID, body) {
-		t.Fatal("expected Mode B handler to claim idle start")
-	}
-	if rec.Code != http.StatusCreated || fake.sent.ClientRequestID != "idle-id-only" {
-		t.Fatalf("idle Mode B start = %d %s (sent=%+v)", rec.Code, rec.Body.String(), fake.sent)
-	}
-	// Finish the real relay before replacing its active turn or closing SQLite.
-	key := cloudLocalKey(workspace, cloudThreadID)
-	srv.HandleACPTurnFinished(t.Context(), acp.Job{ID: runner.ID, State: acp.StateIdle})
-	waitFor(t, 5*time.Second, func() bool {
-		_, active := srv.activeLocalTurns.Load(key)
-		_, draining := srv.cloudLocalQueueDrains.Load(key)
-		return !active && !draining
-	})
-	// Persist the client_request block that real ACP.Send writes on idle start.
-	msg := storage.UserMessageRecord("Idle start with id only", nil, nil)
-	msg.Blocks = append(msg.Blocks, storage.Block{Type: storage.BlockTypeClientRequest, RequestID: "idle-id-only"})
-	if err := store.StartSessionTurn(runner.ID, storage.Turn{}, msg); err != nil {
-		t.Fatal(err)
-	}
-	// Simulate a LATER Mode B turn now running on the same thread.
-	srv.activeLocalTurns.Store(cloudLocalKey(workspace, cloudThreadID), &activeCloudLocalTurn{
-		runnerID: runner.ID, turnID: "turn-later", requestID: "later-turn-id",
-	})
-	fake.steered = acp.SteerRequest{}
-
-	retryRec := httptest.NewRecorder()
-	if !srv.trySubmitModeBTurn(retryRec, req, workspace, cloudThreadID, body) {
-		t.Fatal("expected Mode B handler to claim retry during later turn")
-	}
-	if retryRec.Code != http.StatusOK || !strings.Contains(retryRec.Body.String(), `"replayed":true`) || fake.steered.Message != "" {
-		t.Fatalf("id-only Mode B idle start retried during later turn must replay without steering later turn: %d %s (steered=%+v)", retryRec.Code, retryRec.Body.String(), fake.steered)
-	}
-}
-
-func TestModeBVoiceSteerForwardsClientRequestIDAndReplays(t *testing.T) {
-	store, err := sqlitestore.New(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
-	const workspace, cloudThreadID = "ws-cloud", "thr-modeb-steer"
-	runner, err := store.CreateSession(storage.CreateSession{
-		Runtime: storage.RuntimeACP,
-		RuntimeRef: &storage.RuntimeRef{
-			Type: storage.RuntimeACP, Agent: acp.AgentCodex,
-		},
-		SourceType:  storage.SourceCloudLocalExec,
-		SourceID:    cloudThreadID,
-		WorkspaceID: workspace,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	fake := &fakeACPManager{job: acp.Job{ID: runner.ID, State: acp.StateRunning}, steerSupported: true}
-	srv := &Server{Store: store, ACP: fake, Cloud: stubModeBBridge{}, Events: sessionevents.New(), Locks: sessionlock.New()}
-	srv.activeLocalTurns.Store(cloudLocalKey(workspace, cloudThreadID), &activeCloudLocalTurn{
-		runnerID: runner.ID, turnID: "turn-1", requestID: "initial-turn",
-	})
-
-	req := httptest.NewRequest(http.MethodPost, "/v1/threads/"+cloudThreadID+"/agent/input", nil)
-	req.Pattern = "POST /v1/threads/{id}/agent/input"
-	body := json.RawMessage(`{"message":"Steer with id only","client_request_id":"steer-id-only"}`)
-	rec := httptest.NewRecorder()
-	if !srv.trySubmitModeBTurn(rec, req, workspace, cloudThreadID, body) {
-		t.Fatal("expected Mode B handler to claim request")
-	}
-	if rec.Code != http.StatusAccepted || fake.steered.ClientRequestID != "steer-id-only" {
-		t.Fatalf("first steer = %d %s (steered=%+v)", rec.Code, rec.Body.String(), fake.steered)
-	}
-
-	// Persist the client_request block that real ACP.Steer writes, then retry with the same ID-only payload.
-	msg := storage.UserMessageRecord("Steer with id only", nil, nil)
-	msg.Blocks = append(msg.Blocks, storage.Block{Type: storage.BlockTypeClientRequest, RequestID: "steer-id-only"})
-	if err := store.StartSessionTurn(runner.ID, storage.Turn{}, msg); err != nil {
-		t.Fatal(err)
-	}
-	fake.steered = acp.SteerRequest{}
-	retryRec := httptest.NewRecorder()
-	if !srv.trySubmitModeBTurn(retryRec, req, workspace, cloudThreadID, body) {
-		t.Fatal("expected Mode B handler to claim retry")
-	}
-	if retryRec.Code != http.StatusOK || !strings.Contains(retryRec.Body.String(), `"replayed":true`) || fake.steered.Message != "" {
-		t.Fatalf("id-only Mode B steer retry must replay without steering twice: %d %s (steered=%+v)", retryRec.Code, retryRec.Body.String(), fake.steered)
 	}
 }

@@ -2,7 +2,6 @@ package server
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -14,7 +13,6 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/goal"
 	"github.com/gluonfield/jaz/backend/internal/loops"
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
-	"github.com/gluonfield/jaz/backend/internal/sessionview"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	"github.com/gluonfield/jaz/turnengine"
 )
@@ -26,38 +24,6 @@ type queueRequest struct {
 	ID      string                `json:"id,omitempty"`
 	IDs     []string              `json:"ids,omitempty"`
 	Message storage.QueuedMessage `json:"message,omitempty"`
-}
-
-func (s *Server) handleQueueAction(w http.ResponseWriter, r *http.Request, session storage.Session) {
-	if rejectBotQueue(w, session) {
-		return
-	}
-	var req queueRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, err)
-		return
-	}
-	req.Message.ID = ""
-	req.Message.Submitted = false
-	req.Message.StartError = ""
-	req.Message.ClientRequestID = ""
-	req.Message.SentAt = time.Time{}
-	req.Message.CloudLocal = nil
-	if req.op() == "steer" {
-		updated, err := s.steerQueuedPrompt(session.ID, req)
-		if err != nil {
-			writeQueueError(w, err)
-			return
-		}
-		writeJSON(w, http.StatusOK, sessionview.Public(updated))
-		return
-	}
-	updated, err := s.updateSessionQueue(session.ID, req)
-	if err != nil {
-		writeQueueError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, sessionview.Public(updated))
 }
 
 func (s *Server) updateSessionQueue(sessionID string, req queueRequest) (storage.Session, error) {
@@ -107,7 +73,7 @@ func (s *Server) saveQueueMutation(session storage.Session, req queueRequest, re
 		if err != nil {
 			return storage.Session{}, queueInputError{err.Error()}
 		}
-		if queue[index].Submitted && queue[index].CloudLocal == nil {
+		if queue[index].Submitted {
 			queue[index].Submit(attachments)
 		}
 	}
@@ -477,159 +443,6 @@ func markSessionRunning(session *storage.Session) {
 	storage.MarkSessionAttention(session, time.Now().UTC())
 }
 
-type steeredQueuedPrompt struct {
-	session     storage.Session
-	prompt      storage.QueuedMessage
-	publicIndex int
-	interrupts  bool
-}
-
-func (s *Server) steerQueuedPrompt(sessionID string, req queueRequest) (storage.Session, error) {
-	unlock := s.lockSession(promptAdmissionKey(sessionID))
-	claimed, err := s.claimSteeredQueuedPrompt(sessionID, req)
-	if err != nil {
-		unlock()
-		return storage.Session{}, err
-	}
-	s.publishMessagesChanged(claimed.session.ID)
-	go func() {
-		err := s.startSteeredQueuedPrompt(claimed)
-		if err != nil {
-			s.logger().Error("queued prompt steer failed", "session", sessionID, "error", err)
-			s.restoreQueuedPrompt(sessionID, claimed.prompt, claimed.publicIndex, err.Error())
-		}
-		unlock()
-		if err == nil {
-			s.drainQueueSoon(sessionID)
-		}
-	}()
-	return s.Store.LoadSession(sessionID)
-}
-
-func (s *Server) claimSteeredQueuedPrompt(sessionID string, req queueRequest) (steeredQueuedPrompt, error) {
-	unlock := s.lockSession(sessionID)
-	defer unlock()
-
-	session, err := s.Store.LoadSession(sessionID)
-	if err != nil {
-		return steeredQueuedPrompt{}, err
-	}
-	if session.Runtime == "" {
-		session.Runtime = storage.RuntimeACP
-	}
-	internalQueue, publicQueue := storage.SplitQueuedMessages(session.QueuedMessages)
-	index, err := queuedPromptIndex(publicQueue, req.ID)
-	if err != nil {
-		return steeredQueuedPrompt{}, err
-	}
-
-	running := s.sessionRuntimeRunning(session)
-	if running && session.Runtime != storage.RuntimeACP {
-		return steeredQueuedPrompt{}, queueInputError{"queued prompts can only steer running ACP sessions"}
-	}
-	if !running && !s.canStartQueuedPrompt(session) {
-		return steeredQueuedPrompt{}, queueInputError{"session runtime is not configured"}
-	}
-
-	prompt := publicQueue[index]
-	if prompt.IsAction() {
-		return steeredQueuedPrompt{}, queueInputError{"queued actions cannot be steered"}
-	}
-	if err := s.validateQueuedPrompt(session, prompt); err != nil {
-		return steeredQueuedPrompt{}, err
-	}
-	session.QueuedMessages = s.assignQueuedMessageIDs(append(internalQueue, removeQueuedPrompt(publicQueue, index)...))
-	pending := prompt
-	session.PendingSteer = &pending
-	session.Error = ""
-	storage.MarkSessionAttention(&session, time.Now().UTC())
-	if !running {
-		session.Status = storage.StatusRunning
-		if session.Title == "" {
-			session.Title = titleFromMessage(prompt.Text)
-		}
-	}
-	if err := s.Store.SaveSession(session); err != nil {
-		return steeredQueuedPrompt{}, err
-	}
-	if !running {
-		s.TitleThread(session, prompt.Text)
-	}
-	return steeredQueuedPrompt{
-		session:     session,
-		prompt:      prompt,
-		publicIndex: index,
-		interrupts:  running,
-	}, nil
-}
-
-func (s *Server) startSteeredQueuedPrompt(claimed steeredQueuedPrompt) error {
-	if claimed.interrupts {
-		if s.ACP == nil {
-			return fmt.Errorf("acp manager is not configured")
-		}
-		ctx, cancel := serverActionContext()
-		err := s.steerRunningQueuedPrompt(ctx, claimed.session, claimed.prompt)
-		cancel()
-		if err == nil {
-			if err := s.clearPendingSteerMessage(claimed.session.ID); err != nil {
-				s.logger().Error("pending steer clear failed", "session", claimed.session.ID, "error", err)
-			}
-			s.publishMessagesChanged(claimed.session.ID)
-			return nil
-		}
-		if !errors.Is(err, acp.ErrSteeringUnsupported) {
-			return err
-		}
-		ctx, cancel = serverActionContext()
-		_, err = s.ACP.Cancel(ctx, claimed.session.ID)
-		cancel()
-		if err != nil {
-			return err
-		}
-		s.setSessionStatus(storage.Session{ID: claimed.session.ID}, storage.StatusRunning)
-		s.publishSessionChanged(claimed.session.ID)
-	}
-	ctx, cancel := serverACPBootstrapContext()
-	defer cancel()
-	if err := s.startQueuedPrompt(ctx, claimed.session, claimed.prompt); err != nil {
-		return err
-	}
-	if err := s.clearPendingSteerMessage(claimed.session.ID); err != nil {
-		s.logger().Error("pending steer clear failed", "session", claimed.session.ID, "error", err)
-	}
-	s.publishMessagesChanged(claimed.session.ID)
-	return nil
-}
-
-func (s *Server) steerRunningQueuedPrompt(ctx context.Context, session storage.Session, prompt storage.QueuedMessage) error {
-	if err := s.validateGoalRequest(session, prompt.GoalRequested); err != nil {
-		return err
-	}
-	attachments, err := s.ResolveAttachments(session.ID, prompt.AttachmentIDs)
-	if err != nil {
-		return err
-	}
-	if err := s.ensureManagedWorktree(ctx, session); err != nil {
-		return err
-	}
-	_, err = s.ACP.Steer(ctx, acp.SteerRequest{
-		Session:       session.ID,
-		Message:       prompt.Text,
-		Contexts:      prompt.Contexts,
-		Attachments:   attachments,
-		GoalRequested: prompt.GoalRequested,
-		FromUser:      !prompt.SentAt.IsZero(),
-	})
-	if err == nil {
-		return nil
-	}
-	if errors.Is(err, acp.ErrSteeringUnsupported) {
-		return err
-	}
-	return acpSendError(session, err)
-}
-
 func (s *Server) sessionRuntimeRunning(session storage.Session) bool {
 	if session.Runtime == storage.RuntimeACP && s.ACP != nil {
 		if job, err := s.ACP.Status(session.ID); err == nil {
@@ -770,21 +583,6 @@ func (s *Server) restoreQueuedPromptLocked(sessionID string, prompt storage.Queu
 	}
 	s.publishMessagesChanged(sessionID)
 	return nil
-}
-
-func (s *Server) clearPendingSteerMessage(sessionID string) error {
-	unlock := s.lockSession(sessionID)
-	defer unlock()
-
-	session, err := s.Store.LoadSession(sessionID)
-	if err != nil {
-		return err
-	}
-	if session.PendingSteer == nil {
-		return nil
-	}
-	session.PendingSteer = nil
-	return s.Store.SaveSession(session)
 }
 
 func removeQueuedPrompt(prompts []storage.QueuedMessage, index int) []storage.QueuedMessage {

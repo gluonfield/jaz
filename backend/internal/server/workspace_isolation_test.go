@@ -146,10 +146,10 @@ func TestWorkspaceHTTPHandlerIsolation(t *testing.T) {
 	srv.RoutineOwner = botSvc.RoutineOwner
 
 	botsHandler := botsapi.NewHandler(botSvc, events)
-	listHandler := sessionsapi.NewListHandler(store).WithCloud(cloud)
+	listHandler := sessionsapi.NewListHandler(store).WithWorkspace(cloud.ActiveWorkspaceID)
 	feedHandler := feedapi.NewHandler(feed.NewService(store).WithWorkspace(cloud.ActiveWorkspaceID))
 	srv.Routes = Routes{
-		{Pattern: "GET /v1/sessions", Handler: listHandler},
+		{Pattern: "GET /v1/threads", Handler: listHandler},
 		{Pattern: "GET /v1/feed", Handler: http.HandlerFunc(feedHandler.List)},
 		{Pattern: "GET /v1/bots", Handler: http.HandlerFunc(botsHandler.List)},
 		{Pattern: "POST /v1/bots", Handler: http.HandlerFunc(botsHandler.Create)},
@@ -344,15 +344,15 @@ func TestWorkspaceHTTPHandlerIsolation(t *testing.T) {
 	var sessionsResp struct {
 		Sessions []struct {
 			ID string `json:"id"`
-		} `json:"sessions"`
+		} `json:"threads"`
 	}
-	rec = doJSON(http.MethodGet, "/v1/sessions?archived=true", nil)
+	rec = doJSON(http.MethodGet, "/v1/threads?archived=true", nil)
 	_ = json.Unmarshal(rec.Body.Bytes(), &sessionsResp)
 	if len(sessionsResp.Sessions) != 0 {
 		t.Fatalf("cloudA archived sessions = %+v", sessionsResp.Sessions)
 	}
 	cloud.active = "cloudB"
-	rec = doJSON(http.MethodGet, "/v1/sessions?archived=true", nil)
+	rec = doJSON(http.MethodGet, "/v1/threads?archived=true", nil)
 	_ = json.Unmarshal(rec.Body.Bytes(), &sessionsResp)
 	if len(sessionsResp.Sessions) != 0 {
 		t.Fatalf("cloudB leaked archived sessions = %+v", sessionsResp.Sessions)

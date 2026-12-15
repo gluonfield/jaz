@@ -39,8 +39,6 @@ type fakeACPManager struct {
 	steerSupported bool
 	sideErr        error
 	answerErr      error
-	streamRetains  int
-	streamReleases int
 	statusCalls    int
 	job            acp.Job
 	jobs           []acp.Job
@@ -60,6 +58,14 @@ func (f *fakeACPManager) ResumeInterruptedTurn(ctx context.Context, id string) e
 }
 
 func (f *fakeACPManager) RetireFinishedAgent(string) {}
+
+func (f *fakeACPManager) CreateThread(ctx context.Context, req acp.SpawnRequest, creation storage.ThreadCreation, _ func(string, *storage.QueuedMessage) error) (storage.ThreadCreationResult, error) {
+	if creation.Opening != nil {
+		panic("opening turn tests require the real manager")
+	}
+	session, err := f.CreateSession(ctx, req)
+	return storage.ThreadCreationResult{Session: session}, err
+}
 
 func (f *fakeACPManager) CreateSession(_ context.Context, req acp.SpawnRequest) (storage.Session, error) {
 	f.mu.Lock()
@@ -239,21 +245,6 @@ func (f *fakeACPManager) Status(string) (acp.Job, error) {
 	defer f.mu.Unlock()
 	f.statusCalls++
 	return f.job, nil
-}
-
-func (f *fakeACPManager) StreamStatus(string) (acp.StreamView, error) {
-	return acp.StreamViewFromJob(f.job), nil
-}
-
-func (f *fakeACPManager) RetainStream(string) func() {
-	f.mu.Lock()
-	f.streamRetains++
-	f.mu.Unlock()
-	return func() {
-		f.mu.Lock()
-		f.streamReleases++
-		f.mu.Unlock()
-	}
 }
 
 func (f *fakeACPManager) allJobs() []acp.Job {

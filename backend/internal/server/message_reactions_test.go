@@ -37,9 +37,8 @@ func TestMessageReactionsReachHistoryAndLiveStreams(t *testing.T) {
 	server := httptest.NewServer((&Server{
 		Store:  store,
 		Events: events,
-		Routes: Routes{{Pattern: "GET /v1/threads/{id}/messages", Handler: http.HandlerFunc(messages.CanonicalHistory)}},
+		Routes: Routes{{Pattern: "GET /v1/threads/{id}/messages", Handler: messages}},
 		ThreadRoutes: ThreadRoutes{
-			{Pattern: "POST /v1/sessions/{id}/messages/{message}/reactions", Handle: reactions.Change},
 			{Pattern: "POST /v1/threads/{id}/messages/{message}/reactions", Handle: reactions.Change},
 		},
 	}).Handler())
@@ -106,7 +105,7 @@ func TestMessageReactionsReachHistoryAndLiveStreams(t *testing.T) {
 	}
 
 	botMessage := "e" + session.ID + ":1"
-	if status, body := react("/v1/sessions/"+session.ID+"/messages/"+botMessage+"/reactions", `{"emoji":"👍","action":"add"}`); status != 200 || !strings.Contains(body, `"message_id":"`+botMessage+`"`) {
+	if status, body := react("/v1/threads/"+session.ID+"/messages/"+botMessage+"/reactions", `{"emoji":"👍","action":"add"}`); status != 200 || !strings.Contains(body, `"message_id":"`+botMessage+`"`) {
 		t.Fatalf("reaction to a bot message = %d %s", status, body)
 	}
 	page := loadHistory()
@@ -123,10 +122,8 @@ func TestMessageReactionsReachHistoryAndLiveStreams(t *testing.T) {
 	if page := loadHistory(); page.Messages[0].Reactions != nil {
 		t.Fatalf("cleared reactions stayed in history: %+v", page.Messages[0].Reactions)
 	}
-	for path, body := range map[string]string{
-		"/v1/threads/" + session.ID + "/messages/1/reactions":  `{"emoji":"❤️","action":"shout"}`,
-		"/v1/sessions/" + session.ID + "/messages/1/reactions": `{"emoji":" "}`,
-	} {
+	for _, body := range []string{`{"emoji":"❤️","action":"shout"}`, `{"emoji":" "}`} {
+		path := "/v1/threads/" + session.ID + "/messages/1/reactions"
 		if status, _ := react(path, body); status != 400 {
 			t.Fatalf("%s %s = %d", path, body, status)
 		}

@@ -16,6 +16,7 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/gitinfo"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	jsonstore "github.com/gluonfield/jaz/backend/internal/storage/json"
+	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
 )
 
 func TestSessionRepoChangesAndDiff(t *testing.T) {
@@ -73,7 +74,7 @@ func TestSessionRepoChangesAndDiff(t *testing.T) {
 	}
 
 	var changes gitinfo.ChangeSummary
-	getJSON("/v1/sessions/"+session.ID+"/repo/changes", http.StatusOK, &changes)
+	getJSON("/v1/threads/"+session.ID+"/repo/changes", http.StatusOK, &changes)
 	if len(changes.Files) != 1 || changes.Files[0].Path != "file.txt" || changes.Files[0].Status != "modified" {
 		t.Fatalf("changes = %+v, want the dirty file.txt", changes.Files)
 	}
@@ -95,13 +96,13 @@ func TestSessionRepoChangesAndDiff(t *testing.T) {
 	}
 
 	// No cwd degrades to an empty summary rather than an error.
-	getJSON("/v1/sessions/"+noCwd.ID+"/repo/changes", http.StatusOK, &changes)
+	getJSON("/v1/threads/"+noCwd.ID+"/repo/changes", http.StatusOK, &changes)
 	if len(changes.Files) != 0 {
 		t.Errorf("no-cwd changes = %+v, want empty", changes.Files)
 	}
 
 	var patch gitinfo.FilePatch
-	getJSON("/v1/sessions/"+session.ID+"/repo/diff?path=file.txt&base="+base, http.StatusOK, &patch)
+	getJSON("/v1/threads/"+session.ID+"/repo/diff?path=file.txt&base="+base, http.StatusOK, &patch)
 	if patch.Path != "file.txt" || patch.Binary || patch.Truncated {
 		t.Fatalf("patch = %+v, want plain file.txt diff", patch)
 	}
@@ -115,26 +116,26 @@ func TestSessionRepoChangesAndDiff(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "extra.txt"), []byte("extra\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	getJSON("/v1/sessions/"+session.ID+"/repo/diff?path=extra.txt&untracked=1", http.StatusOK, &patch)
+	getJSON("/v1/threads/"+session.ID+"/repo/diff?path=extra.txt&untracked=1", http.StatusOK, &patch)
 	if !strings.Contains(patch.Patch, "+extra") {
 		t.Errorf("untracked patch = %+v, want +extra", patch)
 	}
 
 	// Paths reach `git diff --`; anything escaping the cwd is rejected.
 	for _, bad := range []string{"", "../secret", "/etc/passwd", "ok/../../up"} {
-		getJSON("/v1/sessions/"+session.ID+"/repo/diff?path="+url.QueryEscape(bad), http.StatusBadRequest, nil)
+		getJSON("/v1/threads/"+session.ID+"/repo/diff?path="+url.QueryEscape(bad), http.StatusBadRequest, nil)
 	}
-	getJSON("/v1/sessions/"+session.ID+"/repo/diff?path=file.txt&old_path="+url.QueryEscape("../secret"), http.StatusBadRequest, nil)
+	getJSON("/v1/threads/"+session.ID+"/repo/diff?path=file.txt&old_path="+url.QueryEscape("../secret"), http.StatusBadRequest, nil)
 	// base reaches git argv; only commit hashes pass.
 	for _, bad := range []string{"..", "HEAD", "-Oorigin", "zzzz"} {
-		getJSON("/v1/sessions/"+session.ID+"/repo/diff?path=file.txt&base="+url.QueryEscape(bad), http.StatusBadRequest, nil)
+		getJSON("/v1/threads/"+session.ID+"/repo/diff?path=file.txt&base="+url.QueryEscape(bad), http.StatusBadRequest, nil)
 	}
 	// Diffs need a working directory, unlike the degrading changes summary.
-	getJSON("/v1/sessions/"+noCwd.ID+"/repo/diff?path=file.txt", http.StatusBadRequest, nil)
+	getJSON("/v1/threads/"+noCwd.ID+"/repo/diff?path=file.txt", http.StatusBadRequest, nil)
 	if err := os.WriteFile(filepath.Join(dir, ".git", "index"), []byte("invalid index"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	getJSON("/v1/sessions/"+session.ID+"/repo/changes", http.StatusBadGateway, nil)
+	getJSON("/v1/threads/"+session.ID+"/repo/changes", http.StatusBadGateway, nil)
 }
 
 func TestArchivePrunesAndRestoresManagedWorktree(t *testing.T) {
@@ -145,7 +146,7 @@ func TestArchivePrunesAndRestoresManagedWorktree(t *testing.T) {
 	server := &Server{Store: store, Workspace: workspace}
 	handler := server.Handler()
 
-	req := httptest.NewRequest(http.MethodPost, "/v1/sessions/"+session.ID+"/archive", nil)
+	req := httptest.NewRequest(http.MethodPut, "/v1/threads/"+session.ID+"/user-state", strings.NewReader(`{"archived":true}`))
 	res := httptest.NewRecorder()
 	handler.ServeHTTP(res, req)
 	if res.Code != http.StatusOK {
@@ -157,7 +158,7 @@ func TestArchivePrunesAndRestoresManagedWorktree(t *testing.T) {
 	})
 
 	var info gitinfo.Info
-	req = httptest.NewRequest(http.MethodGet, "/v1/sessions/"+session.ID+"/repo", nil)
+	req = httptest.NewRequest(http.MethodGet, "/v1/threads/"+session.ID+"/repo", nil)
 	res = httptest.NewRecorder()
 	handler.ServeHTTP(res, req)
 	if res.Code != http.StatusOK {
@@ -265,7 +266,7 @@ func TestPruneSkipsManagedWorktreeOfThreadInUse(t *testing.T) {
 	}
 }
 
-func managedWorktreeSession(t *testing.T, slug, runtime string) (workspace, repo, worktree string, store *jsonstore.Store, session storage.Session) {
+func managedWorktreeSession(t *testing.T, slug, runtime string) (workspace, repo, worktree string, store *sqlitestore.Store, session storage.Session) {
 	t.Helper()
 	ctx := t.Context()
 	workspace = t.TempDir()
@@ -295,10 +296,11 @@ func managedWorktreeSession(t *testing.T, slug, runtime string) (workspace, repo
 	if err := os.WriteFile(filepath.Join(worktree, "file.txt"), []byte("two\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	store, err = jsonstore.New(t.TempDir())
+	store, err = sqlitestore.New(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { _ = store.Close() })
 	session, err = store.CreateSession(storage.CreateSession{
 		Slug:       slug,
 		Title:      "managed thread",

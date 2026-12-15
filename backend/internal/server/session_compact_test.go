@@ -4,7 +4,6 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 
 	"github.com/gluonfield/jaz/backend/internal/acp"
@@ -64,51 +63,6 @@ func TestACPCompactRoutesToManager(t *testing.T) {
 	}
 }
 
-func TestACPStreamCompactCommandRoutesToManagerCompact(t *testing.T) {
-	store, err := jsonstore.New(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	session, err := store.CreateSession(storage.CreateSession{
-		Slug:    "codex-typed-compact",
-		Runtime: storage.RuntimeACP,
-		RuntimeRef: &storage.RuntimeRef{
-			Type:      storage.RuntimeACP,
-			Agent:     "codex",
-			SessionID: "acp-session",
-		},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	manager := &fakeACPManager{job: acp.Job{
-		ID:              session.ID,
-		Slug:            session.Slug,
-		State:           acp.StateIdle,
-		ActiveOperation: acp.ActiveOperationCompact,
-	}}
-
-	req := httptest.NewRequest(http.MethodPost, "/v1/sessions/"+session.ID+"/messages:stream", strings.NewReader(`{"message":"/compact","attachment_ids":["missing"],"contexts":[{"type":"selection","text":"ignored"}]}`))
-	req.Header.Set("Content-Type", "application/json")
-	res := httptest.NewRecorder()
-
-	(&Server{Store: store, ACP: manager}).Handler().ServeHTTP(res, req)
-
-	if res.Code != http.StatusOK {
-		t.Fatalf("status = %d, body = %s", res.Code, res.Body.String())
-	}
-	manager.mu.Lock()
-	compacted := manager.compacted
-	sent := manager.sent
-	manager.mu.Unlock()
-	if compacted.Session != session.ID {
-		t.Fatalf("compact request = %#v, want session %q", compacted, session.ID)
-	}
-	if sent.Session != "" || sent.Message != "" {
-		t.Fatalf("normal send was used for slash compact: %#v", sent)
-	}
-}
-
 func TestACPCompactRejectsUnsupportedAgentBeforeTurn(t *testing.T) {
 	store, err := jsonstore.New(t.TempDir())
 	if err != nil {
@@ -141,50 +95,6 @@ func TestACPCompactRejectsUnsupportedAgentBeforeTurn(t *testing.T) {
 	manager.mu.Unlock()
 	if compacted.Session != "" {
 		t.Fatalf("compact request = %#v, want none", compacted)
-	}
-	loaded, err := store.LoadSession(session.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if loaded.Status != storage.StatusIdle {
-		t.Fatalf("session status = %q, want idle", loaded.Status)
-	}
-}
-
-func TestACPStreamCompactRejectsUnsupportedAgentBeforeTurn(t *testing.T) {
-	store, err := jsonstore.New(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	session, err := store.CreateSession(storage.CreateSession{
-		Slug:    "grok-typed-compact",
-		Runtime: storage.RuntimeACP,
-		RuntimeRef: &storage.RuntimeRef{
-			Type:      storage.RuntimeACP,
-			Agent:     acp.AgentGrok,
-			SessionID: "acp-session",
-		},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	manager := &fakeACPManager{job: acp.Job{ID: session.ID, Slug: session.Slug, State: acp.StateIdle}}
-
-	req := httptest.NewRequest(http.MethodPost, "/v1/sessions/"+session.ID+"/messages:stream", strings.NewReader(`{"message":"/compact","attachment_ids":["missing"]}`))
-	req.Header.Set("Content-Type", "application/json")
-	res := httptest.NewRecorder()
-
-	(&Server{Store: store, ACP: manager}).Handler().ServeHTTP(res, req)
-
-	if res.Code != http.StatusBadRequest {
-		t.Fatalf("status = %d, body = %s", res.Code, res.Body.String())
-	}
-	manager.mu.Lock()
-	compacted := manager.compacted
-	sent := manager.sent
-	manager.mu.Unlock()
-	if compacted.Session != "" || sent.Session != "" {
-		t.Fatalf("manager called: compact=%#v send=%#v", compacted, sent)
 	}
 	loaded, err := store.LoadSession(session.ID)
 	if err != nil {

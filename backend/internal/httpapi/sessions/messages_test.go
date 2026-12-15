@@ -9,12 +9,12 @@ import (
 )
 
 func TestPageRequest(t *testing.T) {
-	req := httptest.NewRequest(http.MethodGet, "/messages?before_message_seq=40&before_event_seq=90&history_revision=7&turns=24", nil)
-	got, err := pageRequest(req)
+	req := httptest.NewRequest(http.MethodGet, "/messages?before_seq=40&history_revision=7&limit=24", nil)
+	got, err := canonicalPageRequest(req)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := storage.TranscriptPageRequest{BeforeMessageSeq: 40, BeforeEventSeq: 90, HistoryRevision: 7, Turns: 24}
+	want := storage.TranscriptPageRequest{BeforeSeq: 40, HistoryRevision: 7, Limit: 24}
 	if got != want {
 		t.Fatalf("request = %#v, want %#v", got, want)
 	}
@@ -22,14 +22,10 @@ func TestPageRequest(t *testing.T) {
 
 func TestPageRequestRejectsInvalidCursors(t *testing.T) {
 	for _, query := range []string{
-		"before_message_seq=-1",
-		"before_message_seq=1",
-		"before_event_seq=nope",
-		"turns=0",
-		"turns=49",
+		"before_seq=-1", "before_seq=0", "before_message_seq=1", "before_event_seq=90", "limit=0", "limit=1001", "after_seq=1",
 	} {
 		req := httptest.NewRequest(http.MethodGet, "/messages?"+query, nil)
-		if _, err := pageRequest(req); err == nil {
+		if _, err := canonicalPageRequest(req); err == nil {
 			t.Fatalf("accepted %q", query)
 		}
 	}

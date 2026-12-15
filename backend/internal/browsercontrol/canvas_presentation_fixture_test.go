@@ -39,8 +39,8 @@ func mountCanvasPresentationFixture(t *testing.T, mux *http.ServeMux, store *sql
 	tools.AddCanvasTo(server)
 	mux.Handle("/mcp/canvas", mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, nil))
 	shell := (&serverapi.Server{Store: store, Events: bus}).Handler()
-	mux.Handle("GET /v1/sessions/canvas-agent/events", shell)
-	mux.HandleFunc("GET /v1/sessions/canvas-agent/messages", func(w http.ResponseWriter, _ *http.Request) {
+	mux.Handle("GET /v1/threads/canvas-agent/events", shell)
+	mux.HandleFunc("GET /v1/threads/canvas-agent/messages", func(w http.ResponseWriter, _ *http.Request) {
 		current, err := store.LoadSession(thread.ID)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -53,7 +53,7 @@ func mountCanvasPresentationFixture(t *testing.T, mux *http.ServeMux, store *sql
 		}
 		json.NewEncoder(w).Encode(map[string]any{"session": sessionview.Public(current), "messages": []any{}, "events": sessionview.Events(events), "latest_event_seq": 0})
 	})
-	mux.Handle("POST /v1/sessions/canvas-agent/seen", shell)
+	mux.Handle("PUT /v1/threads/canvas-agent/user-state", shell)
 	mux.HandleFunc("GET /v1/sessions/canvas-agent/overview", func(w http.ResponseWriter, _ *http.Request) {
 		json.NewEncoder(w).Encode(map[string]any{"agent_events": []any{}})
 	})

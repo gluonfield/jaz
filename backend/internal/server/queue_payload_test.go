@@ -25,7 +25,7 @@ func TestSessionQueueActionAppendsAttachmentOnlyPrompt(t *testing.T) {
 
 	req := httptest.NewRequest(
 		http.MethodPost,
-		"/v1/sessions/"+session.ID+"/queue",
+		"/v1/threads/"+session.ID+"/queue",
 		strings.NewReader(`{"op":"append","message":{"attachment_ids":["`+attachment.ID+`"]}}`),
 	)
 	req.Header.Set("Content-Type", "application/json")

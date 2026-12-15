@@ -1,6 +1,7 @@
 package acp_test
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/gluonfield/jaz/backend/internal/acp"
 	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
+	"github.com/gluonfield/jaz/protocol"
 )
 
 func TestClaudeSteersWhileAnotherBackendTriesTheSameRoot(t *testing.T) {
@@ -40,13 +42,19 @@ func TestClaudeSteersWhileAnotherBackendTriesTheSameRoot(t *testing.T) {
 				handler := jaz.server.Handler()
 				path := "/v1/sessions/" + thread.SessionID
 				attachment := uploadChatTestScreenshot(t, handler, path, "screenshot.png")
-				body := strings.NewReader(`{"message":"` + followUp + `","attachment_ids":["` + attachment.ID + `"]}`)
-				request := httptest.NewRequestWithContext(jaz.ctx, http.MethodPost, path+"/messages:stream", body)
+				body := strings.NewReader(`{"mode":"queue","text":"` + followUp + `","attachment_ids":["` + attachment.ID + `"]}`)
+				request := httptest.NewRequestWithContext(jaz.ctx, http.MethodPost, "/v1/threads/"+thread.SessionID+"/turns", body)
 				response := httptest.NewRecorder()
 				handler.ServeHTTP(response, request)
-				stream := response.Body.String()
-				if response.Code != http.StatusOK || !strings.Contains(stream, `"type":"accepted"`) || strings.Contains(stream, `"type":"error"`) {
-					t.Fatalf("Send now = %d %s", response.Code, stream)
+				var receipt protocol.TurnSubmission
+				if err := json.Unmarshal(response.Body.Bytes(), &receipt); err != nil || response.Code != http.StatusAccepted || !receipt.Queued {
+					t.Fatalf("queue = %d %s (%v)", response.Code, response.Body, err)
+				}
+				response = httptest.NewRecorder()
+				request = httptest.NewRequestWithContext(jaz.ctx, http.MethodPost, "/v1/threads/"+thread.SessionID+"/queue", strings.NewReader(`{"op":"steer","id":"`+receipt.Turn.ID+`"}`))
+				handler.ServeHTTP(response, request)
+				if response.Code != http.StatusAccepted {
+					t.Fatalf("steer = %d %s", response.Code, response.Body)
 				}
 			} else {
 				tools := acp.NewMCPTools(jaz.manager)

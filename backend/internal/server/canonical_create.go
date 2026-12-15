@@ -53,6 +53,7 @@ func (s *Server) createCanonicalThread(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, fmt.Errorf("thread creation requires a JSON object"))
 		return
 	}
+	req.CloudCredentialProfileID = strings.TrimSpace(req.CloudCredentialProfileID)
 	if workspace != storage.LocalWorkspaceID {
 		if isLocalACPCreate(req.CreateRequest) {
 			s.createModeBCloudThread(w, r, workspace, req)

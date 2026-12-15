@@ -8,14 +8,15 @@ import (
 
 	"github.com/gluonfield/jaz/backend/internal/acp"
 	"github.com/gluonfield/jaz/backend/internal/storage"
-	jsonstore "github.com/gluonfield/jaz/backend/internal/storage/json"
+	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
 )
 
 func TestACPBackedSessionAllowsJazGoalWithoutNativeCapability(t *testing.T) {
-	store, err := jsonstore.New(t.TempDir())
+	store, err := sqlitestore.New(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer store.Close()
 	session, err := store.CreateSession(storage.CreateSession{
 		Slug:    "claude-goal",
 		Runtime: storage.RuntimeACP,
@@ -29,26 +30,28 @@ func TestACPBackedSessionAllowsJazGoalWithoutNativeCapability(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	req := httptest.NewRequest(http.MethodPost, "/v1/sessions/"+session.ID+"/messages:stream", strings.NewReader(`{"message":"hi","goal_requested":true}`))
+	req := httptest.NewRequest(http.MethodPost, "/v1/threads/"+session.ID+"/turns", strings.NewReader(`{"text":"hi","goal_requested":true}`))
 	req.Header.Set("Content-Type", "application/json")
 	res := httptest.NewRecorder()
 
 	manager := &fakeACPManager{job: acp.Job{State: acp.StateIdle}}
 	(&Server{Store: store, ACP: manager}).Handler().ServeHTTP(res, req)
 
-	if res.Code != http.StatusOK {
+	if res.Code != http.StatusCreated {
 		t.Fatalf("status = %d, body = %s", res.Code, res.Body.String())
 	}
-	if !manager.sent.GoalRequested {
-		t.Fatalf("goal request was not sent to acp manager: %#v", manager.sent)
+	sent := waitForACPSend(t, manager, "hi")
+	if !sent.GoalRequested {
+		t.Fatalf("goal request was not sent to acp manager: %#v", sent)
 	}
 }
 
 func TestACPBackedCodexSessionForwardsJazGoalRequest(t *testing.T) {
-	store, err := jsonstore.New(t.TempDir())
+	store, err := sqlitestore.New(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer store.Close()
 	session, err := store.CreateSession(storage.CreateSession{
 		Slug:    "old-codex-goal",
 		Runtime: storage.RuntimeACP,
@@ -62,17 +65,18 @@ func TestACPBackedCodexSessionForwardsJazGoalRequest(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	req := httptest.NewRequest(http.MethodPost, "/v1/sessions/"+session.ID+"/messages:stream", strings.NewReader(`{"message":"hi","goal_requested":true}`))
+	req := httptest.NewRequest(http.MethodPost, "/v1/threads/"+session.ID+"/turns", strings.NewReader(`{"text":"hi","goal_requested":true}`))
 	req.Header.Set("Content-Type", "application/json")
 	res := httptest.NewRecorder()
 
 	manager := &fakeACPManager{job: acp.Job{State: acp.StateIdle}}
 	(&Server{Store: store, ACP: manager}).Handler().ServeHTTP(res, req)
 
-	if res.Code != http.StatusOK {
+	if res.Code != http.StatusCreated {
 		t.Fatalf("status = %d, body = %s", res.Code, res.Body.String())
 	}
-	if !manager.sent.GoalRequested {
-		t.Fatalf("goal request was not sent to acp manager: %#v", manager.sent)
+	sent := waitForACPSend(t, manager, "hi")
+	if !sent.GoalRequested {
+		t.Fatalf("goal request was not sent to acp manager: %#v", sent)
 	}
 }

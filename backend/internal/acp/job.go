@@ -97,19 +97,6 @@ type eventView struct {
 	LastToolAt      time.Time
 }
 
-type StreamTool struct {
-	ID    string
-	Title string
-}
-
-type StreamView struct {
-	State     string
-	Error     string
-	Assistant string
-	Thought   string
-	Tools     []StreamTool
-}
-
 type jobState struct {
 	Job
 
@@ -318,29 +305,6 @@ func (j *jobState) eventView() eventView {
 	view := eventViewFromJob(j.Job)
 	view.GoalRequested = j.turn != nil && j.turn.goalRequested && (j.State == StateRunning || j.State == StateStarting)
 	view.SuggestedPrompt = j.suggestedPrompt
-	return view
-}
-
-func (j *jobState) streamView() StreamView {
-	j.mu.RLock()
-	defer j.mu.RUnlock()
-	return StreamViewFromJob(j.Job)
-}
-
-func StreamViewFromJob(job Job) StreamView {
-	view := StreamView{
-		State:     job.State,
-		Error:     job.Error,
-		Assistant: job.Assistant,
-		Thought:   job.Thought,
-		Tools:     make([]StreamTool, 0, len(job.ToolCalls)),
-	}
-	if job.assistantPhases {
-		view.Assistant = job.Result
-	}
-	for _, call := range job.ToolCalls {
-		view.Tools = append(view.Tools, StreamTool{ID: call.ID, Title: call.Title})
-	}
 	return view
 }
 
