@@ -332,7 +332,9 @@ export function deriveSessionView(
   // The snapshot says no agent has received the claimed prompt yet; the
   // agent's first streamed event for this session ends that wait.
   const agentStarting = acpState === 'starting' && !liveEvents.some((event) => event.acp?.id === session.id)
-  const activity: TurnActivity = agentStarting ? 'starting' : latestActivity?.type === 'acp_thought' ? 'thinking' : 'working'
+  const activity: TurnActivity = agentStarting
+    ? 'starting'
+    : latestActivity?.type === 'acp_thought' ? 'thinking' : latestActivity?.type === 'acp_message' ? 'writing' : 'working'
   // A running turn's error is the provider retrying a failure; every envelope
   // carries it until the turn makes progress.
   const ownStatus = transcriptEvents.findLast((event) => event.acp?.id === session.id)?.acp

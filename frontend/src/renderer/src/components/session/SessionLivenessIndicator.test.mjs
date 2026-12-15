@@ -27,13 +27,14 @@ test('a working session reads "Working" with no elapsed time after it', () => {
   }
 })
 
-test('a live session shows the constellation until an alert replaces it', () => {
+test('a live session shows the working matrix, held as a plus, until an alert replaces it', () => {
   const live = renderIndicator()
-  expect(live.match(/<circle/g)).toHaveLength(3)
+  expect(live.match(/<rect/g)).toHaveLength(9)
+  expect(live.match(/opacity="1"/g)).toHaveLength(5)
   expect(live).not.toContain('lucide-circle-alert')
   const stale = renderIndicator({ updatedAt: new Date(Date.now() - 10 * 60_000).toISOString() })
   expect(stale).toContain('lucide-circle-alert')
-  expect(stale.match(/<circle/g)).toHaveLength(1)
+  expect(stale).not.toContain('<rect')
 })
 
 test('stale sessions keep the agent name and alert treatment', () => {

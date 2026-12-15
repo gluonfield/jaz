@@ -11,7 +11,7 @@ import { KeyboardShortcut } from '@/components/ui/KeyboardShortcut'
 import { Modal } from '@/components/ui/Modal'
 import { ContextMenu, MenuRow } from '@/components/ui/Popover'
 import { useToast } from '@/components/ui/toast'
-import { WorkingConstellation } from '@/components/ui/WorkingConstellation'
+import { WorkingMatrix } from '@/components/ui/WorkingMatrix'
 import { projectsQuery } from '@/lib/api/projects'
 import {
   deleteSession,
@@ -60,7 +60,7 @@ export function stateDot(session: Pick<Session, 'status' | 'unread' | 'error'>):
   return null
 }
 
-// A thread's state in its slot: a constellation turning while it runs, a dot
+// A thread's state in its slot: a working matrix while it runs, a dot
 // otherwise.
 export function StateMark({ session, className }: { session: Pick<Session, 'status' | 'unread' | 'error' | 'updated_at'>; className: string }) {
   const state = stateDot(session)
@@ -68,7 +68,7 @@ export function StateMark({ session, className }: { session: Pick<Session, 'stat
   return (
     <span role="img" title={state.title} aria-label={state.title} className={className}>
       {session.status === 'running' ? (
-        <WorkingConstellation size={12} progress={session.updated_at} />
+        <WorkingMatrix size={12} pattern="ripple" step={session.updated_at} />
       ) : (
         <span className={`size-1.5 rounded-full ${state.className}`} />
       )}

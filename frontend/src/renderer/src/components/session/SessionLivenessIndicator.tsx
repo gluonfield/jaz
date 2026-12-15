@@ -1,7 +1,7 @@
 import { CircleAlert } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useState } from 'react'
-import { WorkingConstellation } from '@/components/ui/WorkingConstellation'
+import { WorkingMatrix } from '@/components/ui/WorkingMatrix'
 import { agentLabel } from '@/lib/agentLabel'
 import { formatDuration } from '@/lib/format/time'
 import { deriveSessionRunSignal } from '@/lib/sessionLiveness'
@@ -14,7 +14,11 @@ function detailFor(stale: boolean, ageMs: number | undefined, retrying: boolean)
   return stale ? `no updates for ${age}` : ''
 }
 
-export type TurnActivity = 'starting' | 'thinking' | 'working'
+export type TurnActivity = 'starting' | 'thinking' | 'writing' | 'working'
+
+// The matrix ripples out with each step of work, scans while a reply streams
+// and flickers while the agent thinks.
+const PATTERN = { starting: 'ripple', working: 'ripple', writing: 'scan', thinking: 'think' } as const satisfies Record<TurnActivity, string>
 
 export function SessionLivenessIndicator({
   agent,
@@ -66,7 +70,7 @@ export function SessionLivenessIndicator({
           {alert ? (
             <CircleAlert className="size-3.5 shrink-0" aria-hidden />
           ) : (
-            <WorkingConstellation size={14} thinking={activity === 'thinking'} progress={lastActivityAt} />
+            <WorkingMatrix size={14} pattern={PATTERN[activity]} step={lastActivityAt} />
           )}
           <span className="min-w-0 truncate">{label}</span>
           {detail ? (

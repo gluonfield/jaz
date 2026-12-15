@@ -59,17 +59,17 @@ test('voice diagnostics stay out of chat across cached history and live updates'
   }
 })
 
-test('thinking follows the latest own ACP activity across persisted and streamed updates', () => {
+test('thinking and writing follow the latest own ACP activity across persisted and streamed updates', () => {
   const events = [
     event(2, 'acp_thought', { acp: { id: 'thread', thought: 'Inspect the code' } }),
     event(3, 'acp_tool', { acp: { id: 'thread', tool_calls: [{ id: 'read', status: 'in_progress' }] } }),
     event(4, 'acp_thought', { acp: { id: 'thread', thought: 'Compare the results' } }),
     event(5, 'acp_message', { content: 'Here is the result.' }),
   ]
-  const expected = [false, true, false, true, false]
+  const expected = ['working', 'thinking', 'working', 'thinking', 'writing']
   for (let count = 0; count <= events.length; count += 1) {
     const current = events.slice(0, count)
-    const activity = expected[count] ? 'thinking' : 'working'
+    const activity = expected[count]
     expect(deriveSessionView(data(current), []).activity).toBe(activity)
     expect(deriveSessionView(data(current.slice(0, -1)), current.slice(-1)).activity).toBe(activity)
   }
