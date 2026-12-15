@@ -1,3 +1,4 @@
+import { historyPage } from '../historyPage'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router'
 import { createRoot } from 'react-dom/client'
@@ -45,10 +46,10 @@ export async function exerciseSessionConfig(): Promise<void> {
       fast.current_value = body.value
       return new Response(null, { status: 204 })
     }
-    if (url.includes('/v1/sessions/config-smoke/messages')) {
-      return Response.json({ session, messages: [], events: [], latest_event_seq: 0 })
+    if (url.includes('/v1/threads/config-smoke/messages')) {
+      return Response.json({ session, messages: [], events: [], ...historyPage(0) })
     }
-    if (url.includes('/v1/sessions/config-smoke/seen')) {
+    if (url.includes('/v1/threads/config-smoke/user-state')) {
       return Response.json(session)
     }
     if (url.includes('/v1/sessions/config-smoke/file')) return Response.json({ path: '/workspace/canvas.json', content: '{}' })
@@ -64,7 +65,7 @@ export async function exerciseSessionConfig(): Promise<void> {
       }
       return Response.json({ agent_events: [{ session_id: session.id, seq: 1, at: new Date().toISOString(), type: 'agent_session', agent_session: { config_options: [fast] } }] })
     }
-    if (url.includes('/v1/sessions/config-smoke/repo')) {
+    if (url.includes('/v1/threads/config-smoke/repo')) {
       return Response.json({ git: false })
     }
     return originalFetch(input, init)
@@ -154,7 +155,7 @@ export async function exerciseSessionConfig(): Promise<void> {
     await until(() => Boolean(element.querySelector('#panel-body-canvas .canvas')))
     client.setQueryData(keys.sessionMessages(session.id), {
       session: { ...session, status: 'idle', runtime_ref: { ...session.runtime_ref!, artifact_surface: 'canvas' } },
-      messages: [], events: [], latest_event_seq: 0,
+      messages: [], events: [], ...historyPage(0),
     })
     await until(() => element.querySelectorAll('.canvas').length === 1 && Boolean(element.querySelector('.canvas-chat')) && !element.querySelector('#panel-body-canvas'))
     presentation.click()

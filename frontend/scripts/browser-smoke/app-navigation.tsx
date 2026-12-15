@@ -94,7 +94,7 @@ export async function exerciseAppNavigation() {
       return Response.json(settings)
     }
     if (url.endsWith('/v1/acp/agents/codex/models')) return Response.json({ models: settings.acp_options?.codex.models })
-    if ((url.endsWith('/v1/sessions') || url.endsWith('/v1/threads')) && init?.method === 'POST') {
+    if (url.endsWith('/v1/threads') && init?.method === 'POST') {
       sessions.push(JSON.parse(String(init.body)))
       return Response.json({ id: 'thread-smoke', slug: 'thread-smoke' })
     }

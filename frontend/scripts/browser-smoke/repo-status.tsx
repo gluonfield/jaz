@@ -1,3 +1,4 @@
+import { historyPage } from '../historyPage'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router'
 import { createRoot } from 'react-dom/client'
@@ -24,10 +25,10 @@ export async function exerciseRepoStatus(): Promise<void> {
   let changes: RepoChanges = { base: 'abcdef1234567890abcdef1234567890abcdef12', base_kind: 'fork', files: [{ path: 'feature.txt', status: 'modified', added: 1, deleted: 0 }, { path: 'dirty.txt', status: 'untracked', added: 1, deleted: 0 }], total_added: 2, total_deleted: 0 }
   window.fetch = async (input, init) => {
     const url = String(input)
-    if (url.endsWith('/v1/sessions/repo-status/repo/changes')) {
+    if (url.endsWith('/v1/threads/repo-status/repo/changes')) {
       return diffFailed ? Response.json({ error: 'Git diff failed' }, { status: 502 }) : Response.json(changes)
     }
-    if (url.includes('/v1/sessions/repo-status/repo/diff?')) {
+    if (url.includes('/v1/threads/repo-status/repo/diff?')) {
       return Response.json({ path: 'feature.txt', patch: 'diff --git a/feature.txt b/feature.txt\n--- a/feature.txt\n+++ b/feature.txt\n@@ -1 +1 @@\n-old\n+new' })
     }
     if (url.endsWith('/v1/sessions/repo-status/repo/merge')) {
@@ -41,11 +42,11 @@ export async function exerciseRepoStatus(): Promise<void> {
       alternateRequests += 1
       throw new Error('Thread UI requested alternate merge branches')
     }
-    if (url.endsWith('/v1/sessions/repo-status/repo')) {
+    if (url.endsWith('/v1/threads/repo-status/repo')) {
       return failed ? Response.json({ error: 'Git status failed' }, { status: 500 }) : Response.json(info)
     }
     if (url.endsWith('/v1/skills')) return Response.json({ skills: [] })
-    if (url.endsWith('/v1/sessions/repo-status/messages')) return Response.json({ session, messages: [], events: [], has_earlier: false, history_revision: 0, latest_event_seq: 0 })
+    if (url.includes('/v1/threads/repo-status/messages?')) return Response.json({ session, messages: [], events: [], ...historyPage(0) })
     return originalFetch(input, init)
   }
   const element = document.createElement('div')

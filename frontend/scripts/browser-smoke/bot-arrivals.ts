@@ -1,3 +1,4 @@
+import { historyPage } from '../historyPage'
 import type { QueryClient } from '@tanstack/react-query'
 import type { Bot, SessionEvent, SessionMessages } from '@/lib/api/types'
 import { keys } from '@/lib/query/keys'
@@ -29,7 +30,7 @@ export async function exerciseBotArrivals(
   })
   let history: SessionMessages = {
     session: { id, slug: id, source_type: 'bot', runtime: 'acp', status: 'idle', created_at: at, updated_at: at, last_attention_at: at },
-    messages: [], events: [message(12, 'Earlier update')], has_earlier: false, history_revision: 1, latest_event_seq: 12,
+    messages: [], events: [message(12, 'Earlier update')], ...historyPage(12),
   }
   const row = (seq: number) => document.querySelector<HTMLElement>(`[data-message-seq="${seq}"]`)
   const bubble = (seq: number) => row(seq)!.querySelector('[class~="group/message"] p')!
@@ -43,8 +44,8 @@ export async function exerciseBotArrivals(
       await receipt.promise
       return new Response(null, { status: 202 })
     }
-    if (pathname === `/v1/sessions/${id}/messages`) return Response.json(history)
-    if (pathname === `/v1/sessions/${id}/events`) return new Response('', { headers: { 'content-type': 'text/event-stream' } })
+    if (pathname === `/v1/threads/${id}/messages`) return Response.json(history)
+    if (pathname === `/v1/threads/${id}/events`) return new Response('', { headers: { 'content-type': 'text/event-stream' } })
     return original(input, init)
   }
   try {
@@ -83,7 +84,7 @@ export async function exerciseBotArrivals(
     }
     entrance.play()
     await entrance.finished
-    history = { ...history, events: [...history.events, copy], latest_event_seq: 13 }
+    history = { ...history, events: [...history.events, copy], ...historyPage(13, 12) }
     receipt.resolve()
     await until('post never completed', () => !input.disabled && !client.isFetching({ queryKey: keys.sessionMessages(id) }))
     if (row(13)!.getAnimations().length || sent()[0] !== optimistic) throw new Error('The receipt replayed the sent bubble')

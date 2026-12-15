@@ -1,3 +1,4 @@
+import { historyPage } from '../historyPage'
 import { acceptedTurn } from './turn-response'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { StrictMode, useLayoutEffect, useRef } from 'react'
@@ -94,7 +95,7 @@ async function exercisePagedHistory() {
   const page = {
     session: { id: bot.id, source_type: 'bot' }, messages: [],
     events: Array.from({ length: 14 }, (_, index) => event(index + 25)),
-    has_earlier: true, before_event_seq: 25, history_revision: 1, latest_event_seq: 38,
+    ...historyPage(38, 25, true),
   }
   let requests = 0
   let release: (() => void) | undefined
@@ -108,18 +109,18 @@ async function exercisePagedHistory() {
       requestId = JSON.parse(String(init?.body)).client_request_id
       return admission.promise
     }
-    if (url.pathname !== `/v1/sessions/${bot.id}/messages`) {
+    if (url.pathname !== `/v1/threads/${bot.id}/messages`) {
       return originalFetch(input, init)
     }
     requests += 1
-    if (url.searchParams.has('before_event_seq')) {
+    if (url.searchParams.has('before_seq')) {
       await new Promise<void>((resolve) => {
         release = resolve
       })
-      return Response.json({ ...page, events: Array.from({ length: 24 }, (_, index) => event(index + 1)), has_earlier: false, before_event_seq: 0 })
+      return Response.json({ ...page, events: Array.from({ length: 24 }, (_, index) => event(index + 1)), ...historyPage(38, 1) })
     }
     if (saved) await savedHistory.promise
-    return Response.json({ ...page, messages: saved ? [{ seq: 1, role: 'user', from_user: true, client_message_id: requestId, content: sendText, blocks: [], created_at: new Date().toISOString() }] : [], events: arrived ? [...page.events, event(39, new Date().toISOString())] : page.events, latest_event_seq: arrived ? 39 : 38 })
+    return Response.json({ ...page, messages: saved ? [{ seq: 40, role: 'user', from_user: true, client_message_id: requestId, content: sendText, blocks: [], created_at: new Date().toISOString() }] : [], events: arrived ? [...page.events, event(39, new Date().toISOString())] : page.events, ...historyPage(saved ? 40 : arrived ? 39 : 38, 25, true) })
   }
   function Chat() {
     const scrollRef = useRef<HTMLDivElement>(null)

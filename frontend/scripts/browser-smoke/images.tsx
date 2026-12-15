@@ -20,7 +20,7 @@ export async function exerciseImages(authenticated: boolean) {
   const previousLocalToken = cachedApiAuthToken(LOCAL_BACKEND_URL)
   setApiBaseUrl(LOCAL_BACKEND_URL)
   if (authenticated) setApiAuthToken(LOCAL_BACKEND_URL, 'image-smoke-key')
-  const sessionId = authenticated ? (await get<{ id: string }>('/v1/sessions/tabs')).id : 'tabs'
+  const sessionId = authenticated ? (await get<{ id: string }>('/v1/threads/tabs')).id : 'tabs'
   function View({ count, suffix }: { count: number; suffix: string }) {
     const [file, setFile] = useState<FileReference | null>(null)
     return <FileReaderLinkProvider sessionId={sessionId} onOpen={setFile}>

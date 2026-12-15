@@ -14,8 +14,8 @@ import { keys } from '@/lib/query/keys'
 
 export async function exerciseBrowserVisibility(): Promise<void> {
   const backend = await window.smoke.backend()
-  const primary = (await (await fetch(`${backend}/v1/sessions/tabs`)).json()).id as string
-  const background = (await (await fetch(`${backend}/v1/sessions/browser-background`)).json()).id as string
+  const primary = (await (await fetch(`${backend}/v1/threads/tabs`)).json()).id as string
+  const background = (await (await fetch(`${backend}/v1/threads/browser-background`)).json()).id as string
   const originalURL = apiBaseUrl()
   const Socket = window.WebSocket
   const unexpected: string[] = []

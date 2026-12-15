@@ -1,3 +1,4 @@
+import { historyPage } from '../historyPage'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router'
 import { flushSync } from 'react-dom'
@@ -17,7 +18,7 @@ export async function exerciseBotStarterHistory(): Promise<void> {
   const bot: Bot = { id: 'starter-history', kind: 'bot', name: 'History Bot', avatar: { shape: 'circle', color: 'blue' }, unread: false, status: 'idle', created_at: now, updated_at: now }
   const fresh: SessionMessages = {
     session: { id: bot.id, slug: bot.id, source_type: 'bot', runtime: 'acp', status: 'idle', created_at: now, updated_at: now, last_attention_at: now },
-    messages: [], events: [], has_earlier: false, history_revision: 1, latest_event_seq: 0,
+    messages: [], events: [], ...historyPage(0),
   }
   const delivery: SessionEvent = { session_id: bot.id, seq: 25, at: now, type: 'room_message', room_message: { speaker: 'bot', name: bot.name, text: 'Your requested work is ready.' } }
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
@@ -33,24 +34,24 @@ export async function exerciseBotStarterHistory(): Promise<void> {
   const originalFetch = window.fetch
   window.fetch = async (input, init) => {
     const url = new URL(String(input), location.href)
-    if (url.pathname === `/v1/sessions/${bot.id}/messages`) {
-      if (url.searchParams.has('before_event_seq')) {
+    if (url.pathname === `/v1/threads/${bot.id}/messages`) {
+      if (url.searchParams.has('before_seq')) {
         earlierRequested = true
         await earlier.promise
-        return Response.json({ ...fresh, events: [delivery], latest_event_seq: 25 })
+        return Response.json({ ...fresh, events: [delivery], ...historyPage(25) })
       }
       initialRequested = true
       await loading.promise
-      return Response.json({ ...fresh, events: [delivery], latest_event_seq: 25 })
+      return Response.json({ ...fresh, events: [delivery], ...historyPage(25) })
     }
-    if (url.pathname === `/v1/sessions/${bot.id}/events`) {
+    if (url.pathname === `/v1/threads/${bot.id}/events`) {
       return new Response('', { headers: { 'Content-Type': 'text/event-stream' } })
     }
     if (url.pathname.endsWith('/interactive-response')) {
       answers.push({ session: url.pathname.split('/')[3], body: JSON.parse(String(init?.body)) })
       return Response.json({ ok: true })
     }
-    if (url.pathname.endsWith('/seen')) {
+    if (url.pathname.endsWith('/user-state')) {
       return Response.json({ ok: true })
     }
     return originalFetch(input, init)
@@ -101,7 +102,7 @@ export async function exerciseBotStarterHistory(): Promise<void> {
     await until(() => element.textContent?.includes(delivery.room_message!.text) === true)
     noStarters()
 
-    await update({ ...fresh, has_earlier: true, before_event_seq: 25, latest_event_seq: 25 })
+    await update({ ...fresh, ...historyPage(26, 26, true) })
     noStarters()
     const viewport = element.querySelector<HTMLElement>('.overflow-y-auto')!
     viewport.scrollTop = 0
@@ -112,15 +113,15 @@ export async function exerciseBotStarterHistory(): Promise<void> {
     await until(() => element.textContent?.includes(delivery.room_message!.text) === true)
     noStarters()
 
-    await update({ ...fresh, latest_event_seq: 25 })
+    await update({ ...fresh, ...historyPage(25) })
     noStarters()
     await update({ ...fresh, messages: [{ seq: 1, role: 'assistant', content: 'Private reasoning', blocks: [], created_at: now }] })
     noStarters()
     const question: SessionEvent = { session_id: bot.id, seq: 26, at: now, type: 'permission_request', permission: { id: 'scope', session_id: bot.id, status: 'pending', title: 'Which account?', questions: [{ id: 'account', question: 'Which account should I use?' }] } }
-    await update({ ...fresh, session: { ...fresh.session, status: 'running' }, events: [question], latest_event_seq: 26, acp_permissions: [question.permission!] })
+    await update({ ...fresh, session: { ...fresh.session, status: 'running' }, events: [question], ...historyPage(26), acp_permissions: [question.permission!] })
     await until(() => element.textContent?.includes('Which account should I use?') === true)
     noStarters()
-    await update({ ...fresh, events: [question], latest_event_seq: 26, acp_permissions: [], acp_state: 'idle' })
+    await update({ ...fresh, events: [question], ...historyPage(26), acp_permissions: [], acp_state: 'idle' })
     flushSync(() => root.render(null))
     mount()
     await until(() => element.textContent?.includes('Which account should I use?') === true)

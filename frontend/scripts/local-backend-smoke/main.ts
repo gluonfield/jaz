@@ -1,3 +1,4 @@
+import { historyPage } from '../historyPage'
 import { app, BrowserWindow, session } from 'electron'
 import assert from 'node:assert/strict'
 import { createServer, type ServerResponse } from 'node:http'
@@ -134,7 +135,7 @@ async function run() {
       return
     }
     if (path === '/fixture/local-redirect') {
-      response.writeHead(302, { Location: '/v1/sessions/stored-chat/messages' })
+      response.writeHead(302, { Location: '/v1/threads/stored-chat/messages' })
       response.end()
       return
     }
@@ -191,16 +192,16 @@ async function run() {
       response.end('{"spaces":[{"id":"local-project"}]}')
       return
     }
-    if (path === '/v1/sessions' && request.method === 'GET') {
-      response.end('{"sessions":[{"id":"local-thread"}]}')
+    if (path === '/v1/threads' && request.method === 'GET') {
+      response.end('{"threads":[{"id":"local-thread","slug":"local-thread"}]}')
       return
     }
-    if (path === '/v1/sessions/stored-chat/messages') {
+    if (path === '/v1/threads/stored-chat/messages') {
       const at = '2026-11-13T00:00:00Z'
       const transcript: SessionMessages = {
         session: { id: 'stored-chat', slug: 'stored-chat', runtime: 'acp', status: 'idle', created_at: at, updated_at: at, last_attention_at: at },
         messages: [{ seq: 1, role: 'user', content: 'Stored chat on disk', blocks: [], created_at: at }],
-        events: [], has_earlier: false, history_revision: 1, latest_event_seq: 0,
+        events: [], ...historyPage(1),
       }
       response.setHeader('Content-Encoding', 'gzip')
       response.end(gzipSync(JSON.stringify(transcript)))
@@ -514,7 +515,7 @@ async function run() {
   assert.deepEqual(switched, {
     workspace: 'local',
     projects: [{ id: 'local-project' }],
-    threads: [{ id: 'local-thread' }],
+    threads: [{ id: 'local-thread', slug: 'local-thread' }],
     discarded: Array(6).fill('AbortError'),
   })
   await until(() => closedStreams.size === 2)

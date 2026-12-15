@@ -1,3 +1,4 @@
+import { historyPage } from '../historyPage'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router'
 import { useState } from 'react'
@@ -32,7 +33,7 @@ draw(window.data);
 window.onData(draw);
 </script>`
   const view: PluginView = { reference: 'example/status', title: 'Progress', file: 'status.json', widget_code: code('Progress') }
-  const page: SessionMessages = { session: { id, slug: id, runtime: 'acp', status: 'idle', created_at: at, updated_at: at }, messages: [{ seq: 950, role: "user", content: '[Open draft](/work/draft.md) · [Open source](/work/source.pdf)', blocks: [], created_at: at }], events: [], has_earlier: true, before_event_seq: 900, latest_event_seq: 999, history_revision: 1 }
+  const page: SessionMessages = { session: { id, slug: id, runtime: 'acp', status: 'idle', created_at: at, updated_at: at }, messages: [{ seq: 950, role: "user", content: '[Open draft](/work/draft.md) · [Open source](/work/source.pdf)', blocks: [], created_at: at }], events: [], ...historyPage(999, 900, true) }
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
   client.setQueryData(mcpEntrypointsQuery.queryKey, [])
   client.setQueryData(keys.computerSettings, { enabled: false })
@@ -59,8 +60,8 @@ window.onData(draw);
     if (url.pathname === `/v1/sessions/${id}/overview`) {
       return Response.json({ threads: [], subagents: [], plugin_views: savedSibling ? [savedSibling, currentView] : [currentView] })
     }
-    if (url.pathname === `/v1/sessions/${id}/messages`) return Response.json(url.searchParams.has('before_event_seq') ? { ...page, before_event_seq: 600, messages: [{ ...page.messages[0], seq: 600 }] } : page)
-    if (url.pathname === `/v1/sessions/${id}/events`) {
+    if (url.pathname === `/v1/threads/${id}/messages`) return Response.json(url.searchParams.has('before_seq') ? { ...page, ...historyPage(999, 600), messages: [{ ...page.messages[0], seq: 600 }] } : page)
+    if (url.pathname === `/v1/threads/${id}/events`) {
       replayed = url.searchParams.get('after_seq') !== '999'
       return new Response('', { headers: { 'Content-Type': 'text/event-stream' } })
     }
@@ -83,7 +84,7 @@ window.onData(draw);
     }
     if (url.pathname.endsWith('/plugin-views')) {
       const input = JSON.parse(String(init?.body))
-      if (url.pathname !== `/v1/sessions/${id}/plugin-views` || !['example/status', 'example/quiz'].includes(input.reference) || input.file !== view.file || input.name !== 'quiz') throw new Error('Bridge changed the caller scope')
+      if (url.pathname !== `/v1/threads/${id}/plugin-views` || !['example/status', 'example/quiz'].includes(input.reference) || input.file !== view.file || input.name !== 'quiz') throw new Error('Bridge changed the caller scope')
       opened++
       if (!savedSibling) {
         savedSibling = { ...view, reference: 'example/quiz', title: input.title, widget_code: code('Quiz') }
@@ -92,7 +93,7 @@ window.onData(draw);
       }
       return Response.json(savedSibling)
     }
-    if (url.pathname.endsWith('/seen')) return Response.json({ ok: true })
+    if (url.pathname.endsWith('/user-state')) return Response.json({ ok: true })
     return new Response(null, { status: 503 })
   }
   const element = document.createElement('div')

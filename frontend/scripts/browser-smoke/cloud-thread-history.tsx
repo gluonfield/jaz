@@ -27,11 +27,11 @@ export async function exerciseCloudThreadHistory() {
   const base: SessionMessages = {
     session: { id: 'second', slug: 'second', backend: 'cloud', owner_user_id: 'owner', runtime: 'acp', status: 'idle', created_at: at, updated_at: at, last_attention_at: at },
     messages: [{ seq: 4, role: 'user', content: 'The previous message', blocks: [], created_at: at }],
-    events: [], oldest_seq: 4, server_head: 4, replay_cursor: 4, latest_event_seq: 4, has_earlier: false,
-    history_revision: 1, history_view: 'baseline',
+    events: [], oldest_seq: 4, server_head_seq: 4, replay_cursor: 4, latest_event_seq: 4, has_earlier: false,
+    history_revision: 1, history_view: 'baseline', metadata_etag: 'baseline',
   }
   const delta = {
-    ...base, oldest_seq: 6, server_head: 6, replay_cursor: 6, latest_event_seq: 6, has_earlier: false,
+    ...base, oldest_seq: 6, server_head_seq: 6, replay_cursor: 6, latest_event_seq: 6, has_earlier: false,
     messages: [{ seq: 5, role: 'assistant', content: 'The settled reply', blocks: [], created_at: at }],
     history_view: 'settled',
   }
@@ -115,7 +115,7 @@ export async function exerciseCloudThreadHistory() {
     { id: 'second', status: 'running', title: 'Desktop-run Cloud chat', runtime_ref: { execution_mode: 'local_acp' as const } },
     { id: 'failed', status: 'failed', title: 'Failed Cloud chat' },
     { id: 'plain', status: 'idle', title: 'Plain Cloud chat' },
-  ].map((row) => cloudThreadToSession({ run_id: row.id, updated_at: at, ...row }))
+  ].map((row) => cloudThreadToSession({ run_id: row.id, created_at: at, updated_at: at, ...row }))
   const layout = createRootRoute({
     component: () => <VoiceProvider><TitlebarProvider><ToastProvider><BrowserSessionsContext.Provider value={sessions}><SidePanelStateProvider>
       <TitlebarActionsOutlet />

@@ -1,3 +1,4 @@
+import { historyPage } from '../historyPage'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { StrictMode, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -44,12 +45,7 @@ async function exerciseSwitchAwayAndStaleFetchGuard(): Promise<void> {
     session: baseSession,
     messages: [{ seq: 1, role: 'user', content: 'Old cached message', blocks: [], created_at: '2026-11-30T01:00:00Z' }],
     events: [],
-    has_earlier: false,
-    oldest_seq: 1,
-    replay_cursor: 10,
-    latest_event_seq: 10,
-    server_head: 10,
-    history_revision: 1,
+    ...historyPage(10, 1),
   }
   const freshPage: SessionMessages = {
     session: baseSession,
@@ -58,12 +54,7 @@ async function exerciseSwitchAwayAndStaleFetchGuard(): Promise<void> {
       { seq: 2, role: 'user', content: 'Latest message after switch', blocks: [], created_at: '2026-11-30T02:00:00Z' },
     ],
     events: [],
-    has_earlier: false,
-    oldest_seq: 1,
-    replay_cursor: 20,
-    latest_event_seq: 20,
-    server_head: 20,
-    history_revision: 1,
+    ...historyPage(20, 1),
   }
   let phase: 'old' | 'fresh' | 'stale-slow' = 'old'
   let staleResolve: (() => void) | undefined

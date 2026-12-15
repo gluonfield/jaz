@@ -13,7 +13,7 @@ import { apiBaseUrl, apiEmbeddedGetUrl, apiEventSourceUrl, apiUrl, get, post, se
 import { openEventStream } from '@/lib/api/eventStream'
 import { mcpAppQuery } from '@/lib/api/mcp'
 import { projectsQuery } from '@/lib/api/projects'
-import { openCanonicalThreadEvents } from '@/lib/api/sse'
+import { openSessionEvents } from '@/lib/api/sse'
 import { currentCloudAccount, switchWorkspace } from '@/lib/cloudAccount'
 import { backendTransportUrl } from '@/lib/clientRuntime'
 import { connectRemote, useConnection } from '@/lib/connection'
@@ -100,7 +100,7 @@ Object.assign(window, {
     cloudReads: () => stalledReads,
     startCloudReads: () => {
       openEventStream('/v1/bots/events', {})
-      openCanonicalThreadEvents('cloud-thread', 0, () => {})
+      openSessionEvents('cloud-thread', 0, () => {})
       stalledReads = Promise.all(Array.from({ length: 6 }, (_, slot) =>
         get('/v1/spaces?slot=' + slot).then(() => 'completed', (error: Error) => error.name),
       ))

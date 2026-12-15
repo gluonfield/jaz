@@ -251,7 +251,7 @@ await tab.getAXState()`)
     onStage('stalled browser status')
     let stalledStatus = false
     window.fetch = (input, init) => {
-      if (stalledStatus || input !== `${backend}/v1/sessions/browser-fixture`) return fetchRequest(input, init)
+      if (stalledStatus || input !== `${backend}/v1/threads/browser-fixture`) return fetchRequest(input, init)
       stalledStatus = true
       const signal = init?.signal
       return new Promise((_resolve, reject) => {

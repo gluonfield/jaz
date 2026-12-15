@@ -1,3 +1,4 @@
+import { historyPage } from '../historyPage'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { StrictMode, useLayoutEffect } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -17,7 +18,6 @@ export async function exerciseSessionRefresh(): Promise<void> {
   const capabilities = apiServerCapabilities()
   setApiServerMode('local', { queue_mutations: true })
   const originalFetch = window.fetch
-  const originalEventSource = window.EventSource
   const id = 'session-refresh'
   let session: Session = {
     id, slug: id, title: 'Working', runtime: 'acp', status: 'running',
@@ -25,9 +25,9 @@ export async function exerciseSessionRefresh(): Promise<void> {
   }
   const pending: Queue = { queue: [], pending_steers: [], allowed_actions: ['delete', 'edit', 'reorder'], revision: 'start' }
   let messages: SessionMessages['messages'] = []
-  const page = (): SessionMessages => ({ session: structuredClone(session), messages, events: [], history_revision: 1, latest_event_seq: 1, has_earlier: false })
+  const page = (): SessionMessages => ({ session: structuredClone(session), messages, events: [], ...historyPage(messages.length, messages.length ? 1 : 0) })
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
-  const sources: EventTarget[] = []
+  let stream: ReadableStreamDefaultController<Uint8Array> | undefined
   let hold = false
   let release: (() => void) | undefined
   let finishDelete: (() => void) | undefined
@@ -39,19 +39,22 @@ export async function exerciseSessionRefresh(): Promise<void> {
   let sawInline = false
   let disappeared = false
   let flashed = false
-  window.EventSource = class extends EventTarget {
-    constructor() {
-      super()
-      sources.push(this)
-    }
-    close() {}
-  } as unknown as typeof EventSource
-  const emit = (type: string) => sources.at(-1)!.dispatchEvent(new MessageEvent('message', {
-    data: JSON.stringify({ session_id: id, type, at: new Date().toISOString() }),
-  }))
+  const emit = (type: string) => {
+    const event = { session_id: id, type, at: new Date().toISOString() }
+    stream!.enqueue(new TextEncoder().encode(`event: ${type}\ndata: ${JSON.stringify(event)}\n\n`))
+  }
   window.fetch = async (input, init) => {
     const url = new URL(String(input), location.href)
     if (url.pathname === '/v1/auth/check') return Response.json({})
+    if (url.pathname === `/v1/threads/${id}/events`) {
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          stream = controller
+          init?.signal?.addEventListener('abort', () => controller.close(), { once: true })
+        },
+      })
+      return new Response(body, { headers: { 'content-type': 'text/event-stream' } })
+    }
     if (url.pathname === `/v1/threads/${id}/turns`) {
       const message = JSON.parse(String(init?.body))
       const turn = { id: 'turn-' + message.client_request_id, thread_id: id, actor_user_id: 'user', client_request_id: message.client_request_id, status: 'queued', created_at: new Date().toISOString(), turn_epoch: 0 }
@@ -68,7 +71,7 @@ export async function exerciseSessionRefresh(): Promise<void> {
       }
       return Response.json(pending)
     }
-    if (!url.pathname.startsWith(`/v1/sessions/${id}`)) return originalFetch(input, init)
+    if (!url.pathname.startsWith(`/v1/threads/${id}`)) return originalFetch(input, init)
     const value = url.pathname.endsWith('/messages') ? page() : structuredClone(session)
     if (!hold) return Response.json(value)
     hold = false
@@ -113,7 +116,7 @@ export async function exerciseSessionRefresh(): Promise<void> {
   const visible = (text: string) => [...element.querySelectorAll('p')].some((node) => node.textContent === text)
   try {
     root.render(<StrictMode><QueryClientProvider client={client}><Thread /></QueryClientProvider></StrictMode>)
-    await until(() => sources.length > 0 && visible('Working running'))
+    await until(() => stream !== undefined && visible('Working running'))
     // Deliver an older server's queue snapshot before the POST returns, then
     // move the same ID through a pending steer and a late history refresh.
     const sending = send!(direct, {}, () => false)
@@ -169,6 +172,5 @@ export async function exerciseSessionRefresh(): Promise<void> {
     element.remove()
     setApiServerMode(mode, capabilities)
     window.fetch = originalFetch
-    window.EventSource = originalEventSource
   }
 }
