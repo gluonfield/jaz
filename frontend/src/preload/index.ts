@@ -14,6 +14,7 @@ import { SECONDARY_WINDOW_KINDS, type OpenRouteState } from '@shared/windowKind'
 import { browserPasswords } from '@preload/browserPasswords'
 import { browserDownloads } from '@preload/browserDownloads'
 import {
+  BROWSER_NEW_TAB_CHANNEL,
   BROWSER_PASSKEY_FALLBACK_ARGUMENT,
   BROWSER_PASSKEY_FALLBACK_CHANNEL,
 } from '@shared/preview'
@@ -47,6 +48,10 @@ const apiBaseUrl = process.env['JAZ_API_URL'] ?? (cloudConfig.localEnabled ? LOC
 
 const windowKind = SECONDARY_WINDOW_KINDS.find((kind) => process.argv.includes(`--jaz-${kind}-window`)) ?? 'main'
 let previewURLTargetSubscriptions = 0
+const browserNewTabs = new Map<number, (url: string) => void>()
+ipcRenderer.on(BROWSER_NEW_TAB_CHANNEL, (_event, webContentsId: unknown, url: unknown) => {
+  if (typeof webContentsId === 'number' && typeof url === 'string') browserNewTabs.get(webContentsId)?.(url)
+})
 let sessionDocument: number | undefined
 
 function sessionRequest<T>(request: unknown): T {
@@ -319,6 +324,12 @@ if (process.argv.includes(CLAUDE_VOICE_ARGUMENT)) {
       }
       ipcRenderer.on(BROWSER_PASSKEY_FALLBACK_CHANNEL, listener)
       return () => ipcRenderer.removeListener(BROWSER_PASSKEY_FALLBACK_CHANNEL, listener)
+    },
+    onBrowserNewTab: (webContentsId: number, handler: (url: string) => void): (() => void) => {
+      browserNewTabs.set(webContentsId, handler)
+      return () => {
+        if (browserNewTabs.get(webContentsId) === handler) browserNewTabs.delete(webContentsId)
+      }
     },
   })
 }

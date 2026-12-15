@@ -25,6 +25,7 @@ export function BrowserWorkspace({ children, idleMs = BROWSER_IDLE_MS }: { child
 function BrowserSessionPanel({ entry, idleMs, controlled }: { entry: BrowserSession; idleMs: number; controlled: boolean }) {
   const sessions = useBrowserSessions()
   const update = useCallback((target: PreviewTarget) => sessions.update(entry.id, { target }), [sessions, entry.id])
+  const openTab = useCallback((url: string) => sessions.openFrom(entry.id, url), [sessions, entry.id])
   const visible = Boolean(entry.presentation)
   const { browser, resident } = useSideBrowser({ sessionId: entry.id, visible, url: entry.target.sourceUrl, idleMs, controlled })
   const host = useRef<HTMLDivElement>(null)
@@ -62,6 +63,7 @@ function BrowserSessionPanel({ entry, idleMs, controlled }: { entry: BrowserSess
         target={entry.target}
         reloads={entry.reloads}
         onTargetChange={update}
+        onOpenTab={openTab}
         visible={visible}
         onClose={entry.presentation?.onClose}
         onAddBrowserAnnotation={entry.presentation?.onAddBrowserAnnotation}
@@ -73,14 +75,14 @@ function BrowserSessionPanel({ entry, idleMs, controlled }: { entry: BrowserSess
 
 export function BrowserPanelSlot({ sessionId, visible, ...presentation }: BrowserPresentation & { sessionId: string; visible: boolean }) {
   const sessions = useBrowserSessions()
-  const { onClose, onAddBrowserAnnotation, onUploadAttachment } = presentation
+  const { onClose, onOpenTab, onAddBrowserAnnotation, onUploadAttachment } = presentation
   const getEntry = useCallback(() => sessions.getSnapshot().find((entry) => entry.id === sessionId), [sessions, sessionId])
   const entry = useSyncExternalStore(sessions.subscribe, getEntry)
   const update = useCallback((target: PreviewTarget) => sessions.update(sessionId, { target }), [sessions, sessionId])
   useLayoutEffect(() => {
     if (!visible) return
-    return sessions.present(sessionId, { onClose, onAddBrowserAnnotation, onUploadAttachment })
-  }, [sessions, sessionId, visible, onClose, onAddBrowserAnnotation, onUploadAttachment])
+    return sessions.present(sessionId, { onClose, onOpenTab, onAddBrowserAnnotation, onUploadAttachment })
+  }, [sessions, sessionId, visible, onClose, onOpenTab, onAddBrowserAnnotation, onUploadAttachment])
   if (!clientRuntime.capabilities.previewWebview) {
     return entry ? <PreviewPanel {...presentation} visible={visible} target={entry.target} reloads={entry.reloads} onTargetChange={update} /> : null
   }

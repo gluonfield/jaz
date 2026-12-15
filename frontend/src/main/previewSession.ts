@@ -1,5 +1,6 @@
 import { app, ipcMain, session, type WebContents, type WebPreferences } from 'electron'
 import {
+  BROWSER_NEW_TAB_CHANNEL,
   BROWSER_PASSKEY_FALLBACK_ARGUMENT,
   BROWSER_PASSKEY_FALLBACK_CHANNEL,
   PREVIEW_PARTITION,
@@ -22,6 +23,7 @@ export const PREVIEW_WEB_PREFERENCES: WebPreferences = {
 let browserPasskeyFallback = false
 let passkeyFallbackListening = false
 const popupOpeners = new WeakMap<WebContents, WebContents>()
+const previewURLTargets = new Set<number>()
 
 export function registerPreviewPopupOpener(popup: WebContents, opener: WebContents): void {
   popupOpeners.set(popup, opener)
@@ -38,6 +40,30 @@ function previewWebviewOwner(contents: WebContents): WebContents | null {
     current = popupOpeners.get(current)
   }
   return null
+}
+
+// A renderer showing a conversation opens the app's own preview links there.
+export function setPreviewURLTarget(contents: WebContents, active: boolean): void {
+  if (active) previewURLTargets.add(contents.id)
+  else previewURLTargets.delete(contents.id)
+}
+
+export function canOpenPreviewURL(contents: WebContents): boolean {
+  return Boolean(previewWebviewOwner(contents)?.hostWebContents) || previewURLTargets.has(contents.id)
+}
+
+// A side browser page, and any popup it opened, opens new tabs in the
+// conversation that owns the page, whichever conversation is on screen.
+export function openPreviewURL(url: string, contents: WebContents): boolean {
+  const page = previewWebviewOwner(contents)
+  if (page?.hostWebContents) {
+    page.hostWebContents.send(BROWSER_NEW_TAB_CHANNEL, page.id, url)
+  } else if (previewURLTargets.has(contents.id)) {
+    contents.send('jaz:open-preview-url', url)
+  } else {
+    return false
+  }
+  return true
 }
 
 export function previewHostPreferences(preload: string): WebPreferences {

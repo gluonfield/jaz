@@ -76,6 +76,7 @@ declare global {
       onBrowserCloseShortcut: (handler: () => void) => () => void
       onPreviewFindShortcut: (handler: () => void) => () => void
       onBrowserPasskeyFallback: (handler: (webContentsId: number) => void) => () => void
+      onBrowserNewTab: (webContentsId: number, handler: (url: string) => void) => () => void
     }
   }
 }

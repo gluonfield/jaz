@@ -65,6 +65,26 @@ test('deferred browser reveal follows the current viewer and is discarded when i
   expect(shown).toEqual(['current'])
 })
 
+test('a page opens its new tabs in the conversation that owns it, never the conversation on screen', async () => {
+  const sessions = new BrowserSessions()
+  const shown = []
+  const onScreen = []
+  sessions.bind('prime', (id) => shown.push(['prime', id]))
+  sessions.present('prime', { onOpenTab: (url) => onScreen.push(url) })
+  sessions.open('worker', 'http://localhost:5180/')
+  sessions.openFrom('worker', 'http://localhost:5180/docs')
+  const tab = sessions.getSnapshot().find((entry) => entry.target.sourceUrl === 'http://localhost:5180/docs')
+  expect(tab.ownerId).toBe('worker')
+  expect(shown).toEqual([])
+  expect(onScreen).toEqual([])
+  sessions.bind('worker', (id) => shown.push(['worker', id]))
+  await Promise.resolve()
+  expect(shown).toEqual([['worker', 'worker'], ['worker', tab.id]])
+  sessions.openFrom('prime', 'http://localhost:5180/beside')
+  expect(onScreen).toEqual(['http://localhost:5180/beside'])
+  expect(shown).toHaveLength(2)
+})
+
 test('late presentation cleanup cannot detach a newer viewer or change the page target', () => {
   const sessions = new BrowserSessions()
   const shown = []

@@ -5,7 +5,7 @@ import { browserPasswords } from '@preload/browserPasswords'
 import { browserDownloads } from '@preload/browserDownloads'
 import { BROWSER_COMMAND_CHANNEL } from '@shared/browserControl'
 import { BROWSER_CLOSE_SHORTCUT_CHANNEL } from '@shared/browserCloseShortcut'
-import { BROWSER_PASSKEY_FALLBACK_CHANNEL } from '@shared/preview'
+import { BROWSER_NEW_TAB_CHANNEL, BROWSER_PASSKEY_FALLBACK_CHANNEL } from '@shared/preview'
 import { BROWSER_PROFILE_CHANNELS, type BrowserProfileAPI } from '@shared/browserProfile'
 import { LOCAL_BACKEND_TRANSPORT_URL } from '@shared/localBackend'
 import type { DictationAPI, DictationEvent } from '@shared/dictation'
@@ -61,6 +61,13 @@ if (process.env.JAZ_BROWSER_SMOKE_SUITE === 'google-passkeys') {
     }
     ipcRenderer.on(BROWSER_PASSKEY_FALLBACK_CHANNEL, listener)
     return () => ipcRenderer.removeListener(BROWSER_PASSKEY_FALLBACK_CHANNEL, listener)
+  },
+  onBrowserNewTab: (webContentsId: number, handler: (url: string) => void) => {
+    const listener = (_event: unknown, id: unknown, url: unknown) => {
+      if (id === webContentsId && typeof url === 'string') handler(url)
+    }
+    ipcRenderer.on(BROWSER_NEW_TAB_CHANNEL, listener)
+    return () => ipcRenderer.removeListener(BROWSER_NEW_TAB_CHANNEL, listener)
   },
   get apiBaseUrl() {
     return location.origin

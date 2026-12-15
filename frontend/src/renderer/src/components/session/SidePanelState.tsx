@@ -147,12 +147,12 @@ export function useSidePanelState(sessionId: string, { sideChatAvailable = false
     dispatch({ type: 'open', tab, after })
     showTabs(tab)
   }, [showTabs])
-  const showPreview = useCallback(async () => {
-    flushSync(() => openTab({ id: sessionId, kind: 'preview' }))
+  const showPreview = useCallback(async (id: string) => {
+    flushSync(() => openTab({ id, kind: 'preview' }))
     await Promise.allSettled(container.current?.getAnimations({ subtree: true })
       .filter((animation) => animation instanceof CSSTransition && animation.transitionProperty === 'width')
       .map((animation) => animation.finished) ?? [])
-  }, [openTab, sessionId])
+  }, [openTab])
   useSessionPreview(sessionId, followBrowser ? showPreview : undefined)
 
   const addTab = useCallback((tab: NewSidePanelTab, after?: string) => {

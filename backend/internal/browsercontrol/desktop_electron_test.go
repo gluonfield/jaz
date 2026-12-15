@@ -73,7 +73,7 @@ func TestDesktopElectron(t *testing.T) {
 	files := (&serverapi.Server{Store: store, AuthKey: fileKey}).Handler()
 	mux.Handle("GET /v1/sessions/{session}/file", files)
 	mux.Handle("POST /v1/sessions/{session}/file/grant", files)
-	mux.HandleFunc("GET /v1/sessions/{session}", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("GET /v1/threads/{session}", func(w http.ResponseWriter, r *http.Request) {
 		session, err := store.LoadSession(r.PathValue("session"))
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusNotFound)

@@ -5,6 +5,7 @@ import type { BrowserAnnotation } from '@/lib/messageContext'
 export type PreviewTarget = { displayUrl: string; sourceUrl: string; title?: string; favicon?: string }
 export type BrowserPresentation = {
   onClose?: () => void
+  onOpenTab?: (url: string) => void
   onAddBrowserAnnotation?: (annotation: BrowserAnnotation, screenshot?: Attachment) => void
   onUploadAttachment?: (file: File) => Promise<Attachment>
 }
@@ -23,7 +24,7 @@ const EMPTY_TARGET: PreviewTarget = { displayUrl: '', sourceUrl: '' }
 export class BrowserSessions {
   private sessions: BrowserSession[] = []
   private listeners = new Set<() => void>()
-  private viewers = new Map<string, () => void | Promise<void>>()
+  private viewers = new Map<string, (id: string) => void | Promise<void>>()
   private pendingReveals = new Set<string>()
 
   getSnapshot = (): BrowserSession[] => this.sessions
@@ -33,16 +34,17 @@ export class BrowserSessions {
     return () => this.listeners.delete(listener)
   }
 
-  bind(id: string, show: () => void | Promise<void>): () => void {
-    this.viewers.set(id, show)
+  // A conversation's viewer reveals the browser tabs it owns.
+  bind(ownerId: string, show: (id: string) => void | Promise<void>): () => void {
+    this.viewers.set(ownerId, show)
     // Binding runs during React's commit; revealing can synchronously render the panel.
     queueMicrotask(() => {
-      if (this.pendingReveals.has(id)) {
-        this.show(id)
+      for (const id of [...this.pendingReveals]) {
+        if (this.ownerOf(id) === ownerId) this.show(id)
       }
     })
     return () => {
-      if (this.viewers.get(id) === show) this.viewers.delete(id)
+      if (this.viewers.get(ownerId) === show) this.viewers.delete(ownerId)
     }
   }
 
@@ -54,11 +56,22 @@ export class BrowserSessions {
   show(id: string): void | Promise<void> {
     this.pendingReveals.delete(id)
     if (!this.sessions.find((session) => session.id === id)?.presentation) {
-      const show = this.viewers.get(id)
+      const show = this.viewers.get(this.ownerOf(id))
       if (show) {
-        return show()
+        return show(id)
       }
       this.pendingReveals.add(id)
+    }
+  }
+
+  // A page's new tab opens beside it while it is shown, otherwise in the
+  // conversation that owns it, never in the conversation on screen.
+  openFrom(id: string, url: string): void {
+    const source = this.sessions.find((session) => session.id === id)
+    if (source?.presentation?.onOpenTab) {
+      source.presentation.onOpenTab(url)
+    } else if (source) {
+      this.show(this.openTab(source.ownerId ?? id, url))
     }
   }
 
@@ -118,6 +131,10 @@ export class BrowserSessions {
     }
   }
 
+  private ownerOf(id: string): string {
+    return this.sessions.find((session) => session.id === id)?.ownerId ?? id
+  }
+
   clear(): void {
     this.sessions = []
     this.viewers.clear()
@@ -136,7 +153,7 @@ export function useBrowserSessions(): BrowserSessions {
 
 // Without `show` the conversation's browser works out of sight, as it does
 // while the conversation is closed.
-export function useSessionPreview(sessionId: string, show?: () => void | Promise<void>) {
+export function useSessionPreview(sessionId: string, show?: (id: string) => void | Promise<void>) {
   const sessions = useBrowserSessions()
   useLayoutEffect(() => show && sessions.bind(sessionId, show), [sessions, sessionId, show])
 }

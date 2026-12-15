@@ -180,6 +180,25 @@ export async function exerciseBrowserVisibility(): Promise<void> {
     if (panel!.open) {
       throw new Error('Agent browsing opened the panel of a canvas conversation')
     }
+    followBrowser = true
+    await router.navigate({ to: '/$id', params: { id: primary } })
+    await until(() => element.querySelector<HTMLElement>('[data-visibility-chat]')?.dataset.visibilityChat === primary)
+    const newTab = `${location.origin}/target?background-new-tab`
+    await view(background)!.executeJavaScript(`window.open(${JSON.stringify(newTab)}, '_blank')`, true)
+    await until(async () => (await window.smoke.tabURLs()).includes(newTab))
+    await new Promise((resolve) => setTimeout(resolve, 250))
+    if (panel!.open || panel!.tabs.some((tab) => tab.id !== primary)) {
+      throw new Error('A background conversation’s page opened its new tab in the conversation on screen')
+    }
+    await router.navigate({ to: '/$id', params: { id: background } })
+    const activeURL = () => {
+      const tab = panel!.activeTab
+      return tab && view(tab.id)?.getURL()
+    }
+    await until(() => Boolean(panel!.open && activeURL() === newTab))
+    const besideTab = `${location.origin}/target?beside-tab`
+    await view(panel!.activeTab!.id)!.executeJavaScript(`window.open(${JSON.stringify(besideTab)}, '_blank')`, true)
+    await until(() => Boolean(panel!.open && activeURL() === besideTab))
     if (unexpected.length) throw new Error(`Visiting a Cloud chat opened local browser sockets: ${unexpected}`)
   } finally {
     window.WebSocket = Socket

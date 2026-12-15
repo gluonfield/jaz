@@ -7,7 +7,7 @@ import { basename, join } from 'node:path'
 import { ClaudeVoiceBridge, installClaudeVoice } from '@main/claudeVoice'
 import { installBrowserControl } from '@main/browserControl'
 import { attachWindowOpenHandler } from '@main/browserPopups'
-import { attachPreviewWebviews, configureBrowserSessions, previewHostPreferences } from '@main/previewSession'
+import { attachPreviewWebviews, configureBrowserSessions, openPreviewURL, previewHostPreferences, setPreviewURLTarget } from '@main/previewSession'
 import { createConnectionSession } from '@main/connectionSession'
 import { installDroppedFileInspection } from '@main/fileActions'
 import { attachBrowserCloseShortcut } from '@main/browserCloseShortcut'
@@ -70,25 +70,14 @@ const wordDocuments = process.env.JAZ_BROWSER_SMOKE_SUITE === 'word-documents'
 const openedURLs: string[] = []
 const popupURLs: string[] = []
 const tabURLs: string[] = []
-const previewTargets = new Set<number>()
 app.on('web-contents-created', (_event, contents) => attachWindowOpenHandler(contents, async (url) => {
   openedURLs.push(url)
 }, (url) => {
-  const target = contents.hostWebContents ?? contents
-  if (!previewTargets.has(target.id)) {
-    return false
-  }
-  tabURLs.push(url)
-  target.send('jaz:open-preview-url', url)
-  return true
+  const opened = openPreviewURL(url, contents)
+  if (opened) tabURLs.push(url)
+  return opened
 }))
-ipcMain.on('jaz:set-preview-url-target-active', (event, active) => {
-  if (active) {
-    previewTargets.add(event.sender.id)
-  } else {
-    previewTargets.delete(event.sender.id)
-  }
-})
+ipcMain.on('jaz:set-preview-url-target-active', (event, active) => setPreviewURLTarget(event.sender, active === true))
 ipcMain.on('jaz:open-external-url', (_event, url: string) => openedURLs.push(url))
 installBrowserControl()
 installBrowserPasswords()

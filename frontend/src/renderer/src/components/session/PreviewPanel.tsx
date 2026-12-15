@@ -47,6 +47,7 @@ export function PreviewPanel({
   target,
   reloads,
   onTargetChange,
+  onOpenTab,
   onAddBrowserAnnotation,
   onUploadAttachment,
   onClose,
@@ -56,6 +57,7 @@ export function PreviewPanel({
   target: PreviewTarget
   reloads?: number
   onTargetChange: (target: PreviewTarget) => void
+  onOpenTab?: (url: string) => void
   onAddBrowserAnnotation?: (annotation: BrowserAnnotation, screenshot?: Attachment) => void
   onUploadAttachment?: (file: File) => Promise<Attachment>
   onClose?: () => void
@@ -301,6 +303,10 @@ export function PreviewPanel({
   const canAnnotate = canUseWebview && !!onAddBrowserAnnotation
   const webContentsId = webviewReady && webview ? webview.getWebContentsId() : null
   const browserPasswords = useBrowserPasswords(webContentsId)
+  useEffect(() => {
+    if (webContentsId === null || !onOpenTab) return
+    return window.jaz?.onBrowserNewTab(webContentsId, onOpenTab)
+  }, [webContentsId, onOpenTab])
 
   return (
     <SidePanelShell className={visible ? 'pointer-events-auto' : 'pointer-events-none'} onKeyDownCapture={find.handleKeyDownCapture}>

@@ -111,6 +111,7 @@ export function SidePanel({
                 <BrowserPanelSlot
                   sessionId={tab.id}
                   visible={visible}
+                  onOpenTab={panel.openPreview}
                   onAddBrowserAnnotation={onAddBrowserAnnotation}
                   onUploadAttachment={onUploadAttachment}
                 />

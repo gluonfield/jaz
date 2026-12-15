@@ -5,7 +5,6 @@ import {
   Menu,
   type MenuItemConstructorOptions,
   type Rectangle,
-  type WebContents,
   app,
   dialog,
   ipcMain,
@@ -32,7 +31,7 @@ import { installComputerControl } from '@main/computerControl'
 import { installSystemPermissions } from '@main/systemPermissions'
 import { installBrowserControl } from '@main/browserControl'
 import { installBrowserProfileImport } from '@main/browserProfileImport'
-import { attachPreviewWebviews, configureBrowserSessions, previewHostPreferences } from '@main/previewSession'
+import { attachPreviewWebviews, canOpenPreviewURL, configureBrowserSessions, openPreviewURL, previewHostPreferences, setPreviewURLTarget } from '@main/previewSession'
 import { installBrowserPasswords } from '@main/browserPasswords'
 import { installBrowserDownloads } from '@main/browserDownloads'
 import { setupLauncher, teardownLauncher } from './spotlight'
@@ -84,7 +83,6 @@ let mainWindow: BrowserWindow | null = null
 let desktopApps: DesktopAppsController | null = null
 const oidcGate = createOidcCallbackGate()
 const updates = createUpdateController(() => mainWindow)
-const previewURLTargets = new Set<number>()
 const notifications = createNotifications(openInMain)
 const assistant = createAssistant(
   () => (mainWindow && !mainWindow.isDestroyed() ? mainWindow : null),
@@ -205,29 +203,9 @@ function openExternalURL(url: string): void {
   }
 }
 
-function previewURLTarget(contents: WebContents): WebContents {
-  return contents.hostWebContents ?? contents
-}
-
-function canOpenPreviewURL(contents: WebContents): boolean {
-  const target = previewURLTarget(contents)
-  return !target.isDestroyed() && previewURLTargets.has(target.id)
-}
-
-function openPreviewURL(url: string, contents: WebContents): boolean {
-  if (!canOpenPreviewURL(contents)) return false
-  const target = previewURLTarget(contents)
-  const win = BrowserWindow.fromWebContents(target)
-  if (!win || win.isDestroyed()) return false
-  win.show()
-  win.focus()
-  target.send('jaz:open-preview-url', url)
-  return true
-}
-
 // Covers every window — main, preview webviews, and per-board windows.
 app.on('web-contents-created', (_event, contents) => {
-  contents.once('destroyed', () => previewURLTargets.delete(contents.id))
+  contents.once('destroyed', () => setPreviewURLTarget(contents, false))
   attachBrowserNavigationShortcuts(contents)
   attachBrowserCloseShortcut(contents)
   attachPreviewFindShortcuts(contents)
@@ -443,8 +421,7 @@ if (singleInstanceLock) {
   }))
 
   ipcMain.on('jaz:set-preview-url-target-active', trustedWindowListener((event, active) => {
-    if (active === true) previewURLTargets.add(event.sender.id)
-    else previewURLTargets.delete(event.sender.id)
+    setPreviewURLTarget(event.sender, active === true)
   }))
 
   configureAppPermissions(session.defaultSession)
