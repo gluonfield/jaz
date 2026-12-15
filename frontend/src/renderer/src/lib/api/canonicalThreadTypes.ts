@@ -890,6 +890,11 @@ export type Thread = {
   updated_at: string
 }
 
+export type ThreadList = {
+  next_cursor?: string
+  threads: Array<Thread>
+}
+
 export type ThreadPatch = {
   space_id?: string
   title?: string
