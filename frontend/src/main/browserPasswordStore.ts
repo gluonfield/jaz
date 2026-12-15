@@ -6,6 +6,10 @@ import { getDesktopSecretStore, SecretStoreError, type DesktopSecretStore } from
 
 export type BrowserPassword = { origin: string; username: string; password: string }
 
+function passwordError(error: unknown, message: string): Error {
+  return error instanceof SecretStoreError ? error : new Error(message)
+}
+
 export class BrowserPasswordStore {
   private records?: readonly BrowserPassword[]
 
@@ -92,28 +96,19 @@ export class BrowserPasswordStore {
   }
 
   private unlockBuffer(encrypted: Buffer, options?: { allowLegacy?: boolean }): readonly BrowserPassword[] {
-    let plaintext: string
-    let migratedFromLegacy = false
+    let records: BrowserPassword[]
+    let migratedFromLegacy: boolean
     try {
       const opened = this.secrets.decryptBuffer(encrypted, options)
-      plaintext = opened.plaintext
       migratedFromLegacy = opened.migratedFromLegacy
-    } catch (error) {
-      if (error instanceof SecretStoreError) {
-        throw error
-      }
-      throw new Error('Saved passwords could not be unlocked. Check access to your system keychain.')
-    }
-    let records: BrowserPassword[]
-    try {
-      records = JSON.parse(plaintext) as BrowserPassword[]
+      records = JSON.parse(opened.plaintext) as BrowserPassword[]
       if (!Array.isArray(records) || records.some((entry) =>
         typeof entry?.origin !== 'string' || passwordOrigin(entry.origin) !== entry.origin ||
         typeof entry.username !== 'string' || typeof entry.password !== 'string')) {
         throw new Error('Invalid password file')
       }
-    } catch {
-      throw new Error('Saved passwords could not be unlocked. Check access to your system keychain.')
+    } catch (error) {
+      throw passwordError(error, 'Saved passwords could not be unlocked. Check access to your system keychain.')
     }
     this.records = records
     if (migratedFromLegacy) {
@@ -127,21 +122,13 @@ export class BrowserPasswordStore {
   }
 
   private write(records: BrowserPassword[]): void {
-    let encrypted: Buffer
     try {
-      encrypted = this.secrets.encryptBuffer(JSON.stringify(records))
-    } catch (error) {
-      if (error instanceof SecretStoreError) {
-        throw error
-      }
-      throw new Error('The password change could not be saved.')
-    }
-    try {
+      const encrypted = this.secrets.encryptBuffer(JSON.stringify(records))
       writeFileSync(this.file + '.tmp', encrypted, { mode: 0o600 })
       renameSync(this.file + '.tmp', this.file)
       this.records = records
-    } catch {
-      throw new Error('The password change could not be saved.')
+    } catch (error) {
+      throw passwordError(error, 'The password change could not be saved.')
     }
   }
 }

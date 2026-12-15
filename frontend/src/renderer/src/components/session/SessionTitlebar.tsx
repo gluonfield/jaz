@@ -25,7 +25,7 @@ export function SessionTitlebar({ session, isMobile, panel, sideChatAvailable, h
   pluginViews?: PluginView[]
   swarmAvailable?: boolean
 }) {
-  const { open, mode, tabs, activeTab, selectTab, reorderTabs, closeTab, addTab, openDiff, duplicateTab, toggleMode } = panel
+  const { open, mode, tabs, activeTab, selectTab, reorderTabs, closeTab, addTab, openDiff, openView, duplicateTab, toggleMode } = panel
   const activeId = activeTab?.id
   const [viewsOpen, setViewsOpen] = useState(false)
   const openOverview = useMemo(
@@ -44,7 +44,10 @@ export function SessionTitlebar({ session, isMobile, panel, sideChatAvailable, h
   const actions = useMemo(() => {
     const views = pluginViews?.length ? <Popover open={viewsOpen} onClose={() => setViewsOpen(false)} placement="below" align="end" trigger={
       <button type="button" aria-label="Plugin views" title="Plugin views" aria-expanded={viewsOpen} onClick={() => setViewsOpen((value) => !value)} className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-ink-2 hover:bg-surface hover:text-ink"><PanelsTopLeft size={14} /></button>
-    }><div role="menu">{pluginViews.map((view) => <button key={`${view.reference}:${view.file}`} type="button" role="menuitem" className="block w-full rounded-lg px-3 py-2 text-left text-sm text-ink hover:bg-surface-2" onClick={() => { panel.openView({ kind: 'plugin-view', view }); setViewsOpen(false) }}>{view.title}</button>)}</div></Popover> : null
+    }><div role="menu">{pluginViews.map((view) => <button key={`${view.reference}:${view.file}`} type="button" role="menuitem" className="block w-full rounded-lg px-3 py-2 text-left text-sm text-ink hover:bg-surface-2" onClick={() => {
+      openView({ kind: 'plugin-view', view })
+      setViewsOpen(false)
+    }}>{view.title}</button>)}</div></Popover> : null
     const swarm = swarmAvailable ? <IconButton size="sm" aria-label="Swarm overview" title="Swarm overview" aria-pressed={open && mode === 'tabs' && activeId === 'swarm'} onClick={() => addTab('swarm')}><Network size={15} /></IconButton> : null
     const share = <ThreadShareButton id={session.id} ownerUserId={session.owner_user_id} changedAt={session.updated_at} />
     const control = <SidePanelControl open={open} mode={mode} overviewLabel={overviewLabel} onToggle={toggleMode} />
@@ -69,7 +72,7 @@ export function SessionTitlebar({ session, isMobile, panel, sideChatAvailable, h
         {control}
       </div>
     )
-  }, [session.id, session.owner_user_id, session.updated_at, pluginViews, swarmAvailable, viewsOpen, panel.openView, open, mode, isMobile, tabs, activeId, sideChatAvailable, overviewLabel, selectTab, reorderTabs, closeTab, addTab, duplicateTab, toggleMode])
+  }, [session.id, session.owner_user_id, session.updated_at, pluginViews, swarmAvailable, viewsOpen, openView, open, mode, isMobile, tabs, activeId, sideChatAvailable, overviewLabel, selectTab, reorderTabs, closeTab, addTab, duplicateTab, toggleMode])
   useTitlebarActions(actions)
   return null
 }

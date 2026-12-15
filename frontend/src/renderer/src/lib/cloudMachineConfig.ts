@@ -1,7 +1,7 @@
 import type { FolderAccessMode, MachineFolderGrant } from './api/serverTypes'
 
 const STORAGE_KEY_PREFIX = 'jaz.cloud.machineConfig.'
-const CONTROL_CHAR_RE = /[\x00-\x1f\x7f]/
+const CONTROL_CHAR_RE = /(?=\p{ASCII})\p{Control}/u
 
 export type CommandShellKind = 'posix' | 'powershell'
 

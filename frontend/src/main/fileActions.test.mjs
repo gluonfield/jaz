@@ -1,4 +1,5 @@
 import { afterAll, beforeEach, expect, mock, test } from 'bun:test'
+import { serve } from 'bun'
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -22,11 +23,11 @@ if (process.env.JAZ_FILE_ACTIONS_TEST_CHILD === '1') {
   let fileStatus = 200
   let replaceConnection = false
   let redirects = 0
-  const other = Bun.serve({ port: 0, fetch: () => {
+  const other = serve({ port: 0, fetch: () => {
     redirects += 1
     return new Response('unexpected')
   } })
-  const backend = Bun.serve({ port: 0, async fetch(request) {
+  const backend = serve({ port: 0, async fetch(request) {
     requests.push(request)
     if (request.headers.get('Authorization') !== 'Bearer device-token') return new Response(null, { status: 401 })
     const url = new URL(request.url)

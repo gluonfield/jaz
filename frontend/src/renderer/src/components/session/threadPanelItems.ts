@@ -38,7 +38,7 @@ export function threadPanelItems({ session, messages, events, apps, canvas }: {
     add({ id: 'canvas', kind: 'canvas', target: { page, item } }, label, `canvas:${JSON.stringify([page, item])}`)
   }
   const addMarkdown = (text?: string) => {
-    if (!text || !/[.\/\\?]/.test(text)) return
+    if (!text || !/[./\\?]/.test(text)) return
     const linkLabels = new WeakSet<object>()
     markdown.walkTokens(markdown.lexer(text), (token) => {
       if (linkLabels.has(token)) return

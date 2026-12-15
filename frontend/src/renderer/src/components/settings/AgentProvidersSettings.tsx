@@ -431,16 +431,16 @@ function ProviderEditorModal({
   onSave: () => void
 }) {
   const isEdit = Boolean(draft?.id)
-  let canSave = Boolean(draft && draft.label.trim() && draft.base_url.trim())
   const needsKey = !draft || endpointRequiresKey(draft.base_url)
-  const [headersText, setHeadersText] = useState(() => JSON.stringify(draft?.headers ?? {}, null, 0))
+  const [typedHeaders, setTypedHeaders] = useState<string>()
   const [headersValid, setHeadersValid] = useState(true)
   useEffect(() => {
-    setHeadersText(JSON.stringify(draft?.headers ?? {}, null, 0))
+    setTypedHeaders(undefined)
     setHeadersValid(true)
   }, [draft?.id])
+  const headersText = typedHeaders ?? JSON.stringify(draft?.headers ?? {})
   const headersInvalid = !headersValid && headersText.trim() !== ''
-  if (draft) canSave = canSave && headersValid
+  const canSave = Boolean(draft && draft.label.trim() && draft.base_url.trim() && headersValid)
   return (
     <Modal
       open={draft !== null}
@@ -526,7 +526,7 @@ function ProviderEditorModal({
             <Input
               value={headersText}
               onChange={(event) => {
-                setHeadersText(event.target.value)
+                setTypedHeaders(event.target.value)
                 try {
                   const parsed = event.target.value.trim() ? JSON.parse(event.target.value) : {}
                   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) ||

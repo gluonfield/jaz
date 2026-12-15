@@ -207,7 +207,7 @@ export function createOidcCallbackGate({
             res.end('{"error":"invalid body"}')
             return
           }
-          let hash = ''
+          let hash: string
           try {
             const parsed = JSON.parse(raw) as { hash?: unknown }
             hash = typeof parsed.hash === 'string' ? parsed.hash.trim() : ''

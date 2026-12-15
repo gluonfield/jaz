@@ -17,7 +17,7 @@ mock.module('@/lib/clientRuntime', () => ({
   clientRuntime: { platform: 'browser', defaultApiBaseUrl: () => 'http://127.0.0.1:5299' },
   backendFetch: async (url, init) => {
     requests.push({ url, method: init.method, auth: init.headers.get('Authorization') })
-    return Response.json({ token: 'file-grant' })
+    return globalThis.Response.json({ token: 'file-grant' })
   },
   backendTransportUrl: (url) => url,
   openExternal: () => {},

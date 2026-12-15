@@ -4,6 +4,7 @@
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import process from 'node:process'
 import { sign } from 'app-builder-lib/out/codeSign/macCodeSign.js'
 
 function runCommand(execute, file, args, input) {

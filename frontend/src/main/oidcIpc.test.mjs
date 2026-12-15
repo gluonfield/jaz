@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { build } from 'bun'
 import { spawn } from 'node:child_process'
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -9,7 +10,7 @@ test('Electron OIDC and connection IPC follow the committed Jaz document', async
   const runs = fileURLToPath(new URL('../../../runs/oidc-ipc/', import.meta.url))
   await mkdir(runs, { recursive: true })
   const output = await mkdtemp(join(runs, 'check-'))
-  const bundle = await Bun.build({
+  const bundle = await build({
     entrypoints: [
       fileURLToPath(new URL('../../scripts/fixtures/oidc-ipc-main.ts', import.meta.url)),
       fileURLToPath(new URL('../preload/index.ts', import.meta.url)),

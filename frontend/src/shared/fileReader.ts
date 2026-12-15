@@ -71,14 +71,21 @@ export function resolveFileLink(value: string, documentPath?: string): FileRefer
   return Object.keys(location).length ? { path, location } : { path }
 }
 
+function hasC0Control(value: string): boolean {
+  for (const char of value) {
+    if (char < ' ') return true
+  }
+  return false
+}
+
 export function localFileURLPath(address: string): string | null {
-  if (!/^file:\/\//i.test(address) || /[\\\u0000-\u001f]/.test(address)) return null
+  if (!/^file:\/\//i.test(address) || address.includes('\\') || hasC0Control(address)) return null
   if (/%(?:2f|5c)/i.test(address.split(/[?#]/, 1)[0])) return null
   try {
     const url = new URL(address)
     if (url.hostname) return null
     const path = decodeURIComponent(url.pathname)
-    if (!path.startsWith('/') || path.startsWith('//') || /[\u0000-\u001f]/.test(path)) return null
+    if (!path.startsWith('/') || path.startsWith('//') || hasC0Control(path)) return null
     return path.replace(/^\/(?=[a-z]:\/)/i, '')
   } catch {
     return null
