@@ -2,11 +2,16 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
+	"time"
 
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
+	"github.com/gluonfield/jaz/backend/internal/sessionview"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	"github.com/gluonfield/jaz/protocol"
 )
@@ -52,7 +57,11 @@ func (s *Server) streamCanonicalEvents(w http.ResponseWriter, r *http.Request, s
 			w.Header().Set("X-Jaz-Swarm", strconv.FormatBool(err == nil))
 		}
 	}
-	startThreadEventStream(w, flusher)
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.WriteHeader(http.StatusOK)
+	flusher.Flush()
+
 	var projector protocol.Annotator
 	seeded := cursor == 0
 	send := func(event sessionevents.Event) (bool, error) {
@@ -61,8 +70,7 @@ func (s *Server) streamCanonicalEvents(w http.ResponseWriter, r *http.Request, s
 			return false, nil
 		}
 		if event.Seq == 0 {
-			writeEventFrame(w, flusher, protocol.EnsureStatelessProjection(event), true)
-			return true, nil
+			return true, writeEventFrame(w, flusher, protocol.EnsureStatelessProjection(event))
 		}
 		if !seeded && protocol.NeedsProjection(event) {
 			seed, err := store.LoadCanonicalProjectionSeed(ctx, session.ID, event.Seq-1)
@@ -72,8 +80,7 @@ func (s *Server) streamCanonicalEvents(w http.ResponseWriter, r *http.Request, s
 			projector = seed
 			seeded = true
 		}
-		writeEventFrame(w, flusher, projector.Annotate(event), true)
-		return true, nil
+		return true, writeEventFrame(w, flusher, projector.Annotate(event))
 	}
 	replay := func(head int64) (bool, error) {
 		startCursor := cursor
@@ -107,16 +114,86 @@ func (s *Server) streamCanonicalEvents(w http.ResponseWriter, r *http.Request, s
 	if _, err := replay(head); err != nil || once {
 		return
 	}
-	streamWithKeepalive(w, flusher, s.sseKeepalive(), notifications, func(event sessionevents.Event) (bool, bool) {
+	streamWithKeepalive(w, flusher, s.sseKeepaliveInterval, notifications, func(event sessionevents.Event) (bool, error) {
 		if event.Seq == 0 {
-			wrote, err := send(event)
-			return wrote, err == nil
+			return send(event)
 		}
 		head, err := store.CanonicalEventHead(ctx, session.ID)
 		if err != nil {
-			return false, false
+			return false, err
 		}
-		wrote, err := replay(head)
-		return wrote, err == nil
+		return replay(head)
 	})
+}
+
+func streamWithKeepalive(
+	w http.ResponseWriter,
+	flusher http.Flusher,
+	interval time.Duration,
+	events <-chan sessionevents.Event,
+	handle func(sessionevents.Event) (bool, error),
+) {
+	if interval <= 0 {
+		interval = 15 * time.Second
+	}
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for {
+		select {
+		case event, open := <-events:
+			if !open {
+				return
+			}
+			wrote, err := handle(event)
+			if err != nil {
+				return
+			}
+			if wrote {
+				ticker.Reset(interval)
+			}
+		case <-ticker.C:
+			if _, err := fmt.Fprint(w, ": keepalive\n\n"); err != nil {
+				return
+			}
+			flusher.Flush()
+		}
+	}
+}
+
+func writeEventFrame(w http.ResponseWriter, flusher http.Flusher, event sessionevents.Event) error {
+	data, err := json.Marshal(sessionview.Event(event))
+	if err != nil {
+		return err
+	}
+	if event.Seq > 0 {
+		if _, err := fmt.Fprintf(w, "id: %d\n", event.Seq); err != nil {
+			return err
+		}
+	}
+	if _, err := fmt.Fprintf(w, "event: %s\ndata: %s\n\n", event.Type, data); err != nil {
+		return err
+	}
+	flusher.Flush()
+	return nil
+}
+
+func sessionEventsAfterSeq(r *http.Request) (int64, error) {
+	seq, err := parseEventSeq(r.URL.Query().Get("after_seq"))
+	if err != nil {
+		return 0, fmt.Errorf("after_seq must be a non-negative integer: %w", err)
+	}
+	last, err := parseEventSeq(r.Header.Get("Last-Event-ID"))
+	if err != nil {
+		return 0, fmt.Errorf("Last-Event-ID must be a non-negative integer: %w", err)
+	}
+	return max(seq, last), nil
+}
+
+func parseEventSeq(raw string) (int64, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return 0, nil
+	}
+	seq, err := strconv.ParseUint(raw, 10, 63)
+	return int64(seq), err
 }
