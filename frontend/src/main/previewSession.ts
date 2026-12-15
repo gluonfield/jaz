@@ -48,22 +48,24 @@ export function setPreviewURLTarget(contents: WebContents, active: boolean): voi
   else previewURLTargets.delete(contents.id)
 }
 
-export function canOpenPreviewURL(contents: WebContents): boolean {
-  return Boolean(previewWebviewOwner(contents)?.hostWebContents) || previewURLTargets.has(contents.id)
-}
-
 // A side browser page, and any popup it opened, opens new tabs in the
 // conversation that owns the page, whichever conversation is on screen.
-export function openPreviewURL(url: string, contents: WebContents): boolean {
+function previewURLDelivery(contents: WebContents): ((url: string) => void) | null {
   const page = previewWebviewOwner(contents)
-  if (page?.hostWebContents) {
-    page.hostWebContents.send(BROWSER_NEW_TAB_CHANNEL, page.id, url)
-  } else if (previewURLTargets.has(contents.id)) {
-    contents.send('jaz:open-preview-url', url)
-  } else {
-    return false
-  }
-  return true
+  const host = page?.hostWebContents
+  if (page && host) return (url) => host.send(BROWSER_NEW_TAB_CHANNEL, page.id, url)
+  if (previewURLTargets.has(contents.id)) return (url) => contents.send('jaz:open-preview-url', url)
+  return null
+}
+
+export function canOpenPreviewURL(contents: WebContents): boolean {
+  return previewURLDelivery(contents) !== null
+}
+
+export function openPreviewURL(url: string, contents: WebContents): boolean {
+  const deliver = previewURLDelivery(contents)
+  deliver?.(url)
+  return deliver !== null
 }
 
 export function previewHostPreferences(preload: string): WebPreferences {

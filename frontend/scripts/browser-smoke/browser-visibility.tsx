@@ -184,9 +184,10 @@ export async function exerciseBrowserVisibility(): Promise<void> {
     await router.navigate({ to: '/$id', params: { id: primary } })
     await until(() => element.querySelector<HTMLElement>('[data-visibility-chat]')?.dataset.visibilityChat === primary)
     const newTab = `${location.origin}/target?background-new-tab`
+    const pages = () => document.querySelectorAll('[data-browser-session]').length
+    const pagesBefore = pages()
     await view(background)!.executeJavaScript(`window.open(${JSON.stringify(newTab)}, '_blank')`, true)
-    await until(async () => (await window.smoke.tabURLs()).includes(newTab))
-    await new Promise((resolve) => setTimeout(resolve, 250))
+    await until(() => pages() > pagesBefore)
     if (panel!.open || panel!.tabs.some((tab) => tab.id !== primary)) {
       throw new Error('A background conversation’s page opened its new tab in the conversation on screen')
     }

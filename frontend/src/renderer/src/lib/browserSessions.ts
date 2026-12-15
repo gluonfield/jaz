@@ -64,14 +64,15 @@ export class BrowserSessions {
     }
   }
 
-  // A page's new tab opens beside it while it is shown, otherwise in the
-  // conversation that owns it, never in the conversation on screen.
+  // A page's new tab belongs to the conversation that owns the page: it opens
+  // beside the page while it is shown, otherwise when that conversation is next
+  // visited, and never in another conversation.
   openFrom(id: string, url: string): void {
     const source = this.sessions.find((session) => session.id === id)
     if (source?.presentation?.onOpenTab) {
       source.presentation.onOpenTab(url)
     } else if (source) {
-      this.show(this.openTab(source.ownerId ?? id, url))
+      this.show(this.openTab(this.ownerOf(id), url))
     }
   }
 
