@@ -135,6 +135,7 @@ type WorkspaceFeedStore interface {
 }
 
 type Store interface {
+	TurnControls
 	SessionStore
 	SessionTranscriptReader
 	MessageStore

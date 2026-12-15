@@ -374,7 +374,32 @@ func queueIDs(items []QueuedMessage) []string {
 	return ids
 }
 
-func MutateQueue(current []QueuedMessage, req protocol.QueueMutation) ([]QueuedMessage, error) {
+func (update QueueUpdate) Apply(session Session) ([]QueuedMessage, error) {
+	before, err := MarshalQueuedMessages(update.Before)
+	if err != nil {
+		return nil, err
+	}
+	actual, err := MarshalQueuedMessages(session.QueuedMessages)
+	if err != nil {
+		return nil, err
+	}
+	if actual != before {
+		return nil, ErrQueueChanged
+	}
+	if update.Mutation != nil {
+		return mutateQueue(session.QueuedMessages, *update.Mutation)
+	}
+	if update.Input != nil {
+		switch session.DecideTurn(*update.Input) {
+		case turnengine.Start, turnengine.Submit, turnengine.Enqueue:
+		default:
+			return nil, ErrQueueChanged
+		}
+	}
+	return update.After, nil
+}
+
+func mutateQueue(current []QueuedMessage, req protocol.QueueMutation) ([]QueuedMessage, error) {
 	hidden, items := SplitQueuedMessages(current)
 	state := turnengine.State{Queue: queueIDs(items)}
 	cmd := turnengine.Command{Mode: turnengine.QueueModeFor(req.Op), ID: req.ID, IDs: req.IDs}

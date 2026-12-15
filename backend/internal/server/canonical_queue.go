@@ -97,7 +97,7 @@ func (s *Server) mutateCanonicalQueue(w http.ResponseWriter, r *http.Request, se
 func (s *Server) steerCanonicalQueue(w http.ResponseWriter, r *http.Request, session storage.Session, id string) {
 	defer s.lockPromptAdmission(session.ID)()
 	cmd := turnengine.Command{Mode: turnengine.PromoteMode, ID: id, ExpectedID: activeTurnID(session)}
-	decision, err := s.decideControl(session, storage.TurnInput{Command: cmd, CanSteer: s.ACP != nil && s.ACP.CanSteer(session.ID)})
+	decision, err := s.Store.DecideTurn(session.ID, storage.TurnInput{Command: cmd, CanSteer: s.ACP != nil && s.ACP.CanSteer(session.ID)})
 	if err != nil {
 		writeSubmissionError(w, err)
 		return
@@ -241,14 +241,6 @@ func activeTurnID(session storage.Session) string {
 		return ""
 	}
 	return session.Turn.ID
-}
-
-func (s *Server) decideControl(session storage.Session, input storage.TurnInput) (storage.TurnDecision, error) {
-	if store, ok := s.Store.(storage.ThreadTurnQueue); ok {
-		return store.DecideTurn(session.ID, input)
-	}
-	current, err := s.Store.LoadSession(session.ID)
-	return storage.TurnDecision{Session: current, Action: current.DecideTurn(input)}, err
 }
 
 func (s *Server) admitCanonicalTurn(w http.ResponseWriter, r *http.Request, session storage.Session, message storage.QueuedMessage, req localPrompt) (turn threads.Submission, admitted bool) {

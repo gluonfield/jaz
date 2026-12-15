@@ -96,6 +96,33 @@ func (s *Store) SetTurnPromptState(id, agentSessionID string, startedAt time.Tim
 	return s.saveSession(session)
 }
 
+func (s *Store) DecideTurn(id string, input storage.TurnInput) (storage.TurnDecision, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	session, err := s.loadSessionByID(id)
+	if err != nil {
+		return storage.TurnDecision{}, err
+	}
+	return storage.TurnDecision{Session: session, Action: session.DecideTurn(input)}, nil
+}
+
+func (s *Store) SaveSessionQueue(id string, update storage.QueueUpdate) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	session, err := s.loadSessionByID(id)
+	if err != nil {
+		return err
+	}
+	session.QueuedMessages, err = update.Apply(session)
+	if err != nil {
+		return err
+	}
+	if !update.Attention.IsZero() {
+		storage.MarkSessionAttention(&session, update.Attention)
+	}
+	return s.saveSession(session)
+}
+
 func (s *Store) ClaimQueuedTurn(session storage.Session, prompt storage.QueuedMessage) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

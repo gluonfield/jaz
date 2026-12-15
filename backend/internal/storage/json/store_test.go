@@ -2,6 +2,7 @@ package jsonstore
 
 import (
 	stdjson "encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,6 +13,7 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	usagecore "github.com/gluonfield/jaz/backend/internal/usage"
+	"github.com/gluonfield/jaz/protocol"
 )
 
 func TestSessionsHaveStableUniqueSlugsAndRootListing(t *testing.T) {
@@ -185,6 +187,8 @@ func TestSessionQueuedMessagesRoundTrip(t *testing.T) {
 		storage.NewQueuedMessage("one prompt", nil),
 		storage.NewQueuedMessage("second prompt", []string{"abc123"}),
 	}
+	session.QueuedMessages[0].ID = "first"
+	session.QueuedMessages[1].ID = "second"
 	if err := store.SaveSession(session); err != nil {
 		t.Fatal(err)
 	}
@@ -198,6 +202,18 @@ func TestSessionQueuedMessagesRoundTrip(t *testing.T) {
 	}
 	if got := loaded.QueuedMessages[1].AttachmentIDs; len(got) != 1 || got[0] != "abc123" {
 		t.Fatalf("queued attachment ids = %#v", got)
+	}
+	change := storage.QueueUpdate{Before: loaded.QueuedMessages, Mutation: &protocol.QueueMutation{Op: "delete", ID: "first"}}
+	if err := store.SaveSessionQueue(session.ID, change); err != nil {
+		t.Fatal(err)
+	}
+	change.Mutation.ID = "second"
+	if err := store.SaveSessionQueue(session.ID, change); !errors.Is(err, storage.ErrQueueChanged) {
+		t.Fatalf("stale deletion after another writer: %v", err)
+	}
+	current, err := store.LoadSession(session.ID)
+	if err != nil || len(current.QueuedMessages) != 1 || current.QueuedMessages[0].ID != "second" {
+		t.Fatalf("queue after stale delete: %v, %v", current.QueuedMessages, err)
 	}
 }
 

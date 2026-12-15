@@ -52,9 +52,13 @@ type QueueUpdate struct {
 	DiscardID string
 }
 
-type ThreadTurnQueue interface {
+type TurnControls interface {
 	DecideTurn(string, TurnInput) (TurnDecision, error)
 	SaveSessionQueue(string, QueueUpdate) error
+}
+
+type ThreadTurnQueue interface {
+	TurnControls
 	LoadTurnReceipt(threadID, requestID string) (TurnReceipt, bool, error)
 }
 

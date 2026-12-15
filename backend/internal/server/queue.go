@@ -37,17 +37,10 @@ func (s *Server) mutateSessionQueue(id string, req protocol.QueueMutation) (stor
 			Action: storage.QueuedAction(m.Action), GoalRequested: m.GoalRequested, PlanRequested: m.PlanRequested}
 		return s.appendQueuedMessage(session, message, storage.TurnInput{Command: turnengine.Command{Mode: turnengine.QueueMode}})
 	}
-	if store, ok := s.Store.(storage.ThreadTurnQueue); ok {
-		if err := store.SaveSessionQueue(id, storage.QueueUpdate{Before: session.QueuedMessages, Mutation: &req}); err != nil {
-			return storage.Session{}, err
-		}
-		return s.Store.LoadSession(id)
-	}
-	session.QueuedMessages, err = storage.MutateQueue(session.QueuedMessages, req)
-	if err != nil {
+	if err := s.Store.SaveSessionQueue(id, storage.QueueUpdate{Before: session.QueuedMessages, Mutation: &req}); err != nil {
 		return storage.Session{}, err
 	}
-	return session, s.Store.SaveSession(session)
+	return s.Store.LoadSession(id)
 }
 
 func (s *Server) appendQueuedMessage(session storage.Session, message storage.QueuedMessage, input storage.TurnInput) (storage.Session, error) {
@@ -75,12 +68,9 @@ func (s *Server) appendQueuedMessage(session storage.Session, message storage.Qu
 	}
 	before := session.QueuedMessages
 	session.QueuedMessages = s.assignQueuedMessageIDs(append(before, message))
-	if store, ok := s.Store.(storage.ThreadTurnQueue); ok {
-		return session, store.SaveSessionQueue(session.ID, storage.QueueUpdate{
-			Before: before, After: session.QueuedMessages, Attention: session.LastAttentionAt, Receipt: input.Receipt, Input: &input,
-		})
-	}
-	return session, s.Store.SaveSession(session)
+	return session, s.Store.SaveSessionQueue(session.ID, storage.QueueUpdate{
+		Before: before, After: session.QueuedMessages, Attention: session.LastAttentionAt, Receipt: input.Receipt, Input: &input,
+	})
 }
 
 type queueInputError struct {

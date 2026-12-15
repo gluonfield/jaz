@@ -102,7 +102,7 @@ func (s *Server) handleCancelCanonicalThread(w http.ResponseWriter, r *http.Requ
 	}
 	defer s.lockPromptAdmission(session.ID)()
 	cmd := turnengine.Command{Mode: turnengine.CancelMode, ExpectedID: activeTurnID(session)}
-	decision, err := s.decideControl(session, storage.TurnInput{Command: cmd})
+	decision, err := s.Store.DecideTurn(session.ID, storage.TurnInput{Command: cmd})
 	if err != nil {
 		writeSubmissionError(w, err)
 		return
