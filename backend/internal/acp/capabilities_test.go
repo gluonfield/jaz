@@ -16,6 +16,9 @@ func TestSupportedSteerMethod(t *testing.T) {
 		{"native", `{"_meta":{"steering":{"supported":true,"waitForCompletion":true}}}`, steerNative},
 		{"Grok 1.0.25 initialization", `{"_meta":{"grokShell":true,"agentVersion":"1.0.25"}}`, steerGrokInterject},
 		{"unknown agent", `{"agentCapabilities":{"loadSession":true}}`, steerUnsupported},
+		{"old Antigravity", `{"agentInfo":{"name":"Antigravity ACP Server","version":"1.4.99"},"agentCapabilities":{"_meta":{"antigravity":{}}}}`, steerUnsupported},
+		{"unversioned Antigravity", `{"agentInfo":{"name":"Antigravity ACP Server"},"agentCapabilities":{"_meta":{"antigravity":{}}}}`, steerUnsupported},
+		{"Antigravity metadata alone", `{"agentInfo":{"name":"other","version":"1.5.14"},"agentCapabilities":{"_meta":{"antigravity":{}}}}`, steerUnsupported},
 		{"prompt queue wins", `{"agentCapabilities":{"_meta":{"claudeCode":{"promptQueueing":true}}},"_meta":{"steering":{"supported":true,"waitForCompletion":true}}}`, steerPromptQueueing},
 	}
 	for _, test := range tests {

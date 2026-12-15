@@ -148,6 +148,7 @@ func TestFakeACPAgentProcess(t *testing.T) {
 	eviction := os.Getenv("JAZ_FAKE_ACP_SESSION_EVICTION")
 	evicted := false
 	var pendingPrompt *jsonrpc.Message
+	antigravityVersion := os.Getenv("JAZ_FAKE_ACP_ANTIGRAVITY_VERSION")
 	var nativeSteering fakeNativeSteering
 	grokInterjections := 0
 	cancelArrived := false
@@ -248,6 +249,11 @@ func TestFakeACPAgentProcess(t *testing.T) {
 				"protocolVersion":   1,
 				"agentInfo":         map[string]any{"name": "fake-agent", "version": "test"},
 				"agentCapabilities": capabilities,
+			}
+			if antigravityVersion != "" {
+				response["agentInfo"] = map[string]any{"name": "Antigravity ACP Server", "version": antigravityVersion}
+				capabilities["_meta"] = map[string]any{"antigravity": map[string]any{"tier": true, "systemPrompt": map[string]bool{"append": true}}}
+				capabilities["promptCapabilities"] = map[string]bool{"image": true, "embeddedContext": true}
 			}
 			if version := os.Getenv("JAZ_FAKE_ACP_PROTOCOL_VERSION"); version != "" {
 				delete(response, "protocolVersion")
@@ -628,7 +634,7 @@ func TestFakeACPAgentProcess(t *testing.T) {
 				_ = conn.Send(context.Background(), resp)
 				continue
 			}
-			if pendingPrompt != nil && os.Getenv("JAZ_FAKE_ACP_PROMPT_QUEUEING") == "1" {
+			if pendingPrompt != nil && (os.Getenv("JAZ_FAKE_ACP_PROMPT_QUEUEING") == "1" || antigravityVersion != "") {
 				// A prompt with this text stays in Claude Code's queue, as one
 				// sent during a long tool call does until the call ends.
 				if unread := os.Getenv("JAZ_FAKE_ACP_UNREAD_PROMPT"); unread != "" && strings.Contains(string(msg.Params), unread) {

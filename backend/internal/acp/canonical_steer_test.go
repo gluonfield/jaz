@@ -9,7 +9,9 @@ import (
 	"strings"
 	"testing"
 
+	acpschema "github.com/gluonfield/acp-transport/acp"
 	"github.com/gluonfield/jaz/backend/internal/acp"
+	"github.com/gluonfield/jaz/backend/internal/filepathx"
 	"github.com/gluonfield/jaz/backend/internal/provider"
 	"github.com/gluonfield/jaz/backend/internal/sessionview"
 	"github.com/gluonfield/jaz/protocol"
@@ -82,6 +84,65 @@ func TestCanonicalSendSteersAheadOfExplicitQueue(t *testing.T) {
 	}
 }
 
+func TestAntigravitySteersQueuedScreenshot(t *testing.T) {
+	store, root := newTestStore(t)
+	jaz := startJazAgent(t, testContext(t), store, root, acp.AgentAntigravity, map[string]string{
+		"JAZ_FAKE_ACP_ANTIGRAVITY_VERSION": "1.5.14",
+		"JAZ_FAKE_ACP_HOLD_TEXT":           "image/png",
+	})
+	jaz.server.Workspace = root
+	thread, err := jaz.manager.CreateSession(jaz.ctx, acp.SpawnRequest{Slug: "steer-image", Title: "Screenshots", Directory: root})
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := jaz.chatHTTP()
+	path := "/v1/threads/" + thread.ID
+	submit := submitToThread(t, request, path)
+	first := submit(`{"text":"block until cancelled"}`, http.StatusCreated)
+	waitForBlockingTool(t, jaz.ctx, jaz.manager, thread.ID)
+	image := uploadChatTestScreenshot(t, jaz.server.Handler(), "/v1/sessions/"+thread.ID, "screenshot.png")
+	queued := submit(fmt.Sprintf(`{"mode":"queue","attachment_ids":[%q]}`, image.ID), http.StatusAccepted)
+	var snapshot protocol.Queue
+	if err := json.Unmarshal(request("GET", path+"/queue", "", http.StatusOK), &snapshot); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(snapshot.AllowedActions, "steer") || len(snapshot.Queue) != 1 || snapshot.Queue[0].ID != queued.Turn.ID {
+		t.Fatalf("active Antigravity queue = %+v", snapshot)
+	}
+	request("POST", path+"/queue", fmt.Sprintf(`{"op":"steer","id":%q}`, queued.Turn.ID), http.StatusAccepted)
+	jaz.eventually("concurrent prompt", func() bool { return len(jaz.prompts()) >= 2 })
+	if current := jaz.session(thread.ID); current.ActiveTurnID() != first.Turn.ID || len(current.QueuedMessages) != 0 {
+		t.Fatalf("promotion changed turn %q to %q or left the item queued", first.Turn.ID, current.ActiveTurnID())
+	}
+	jaz.release()
+	jaz.idle(thread.ID)
+	var prompts []json.RawMessage
+	for _, req := range readFakeACPRequests(t, filepath.Join(root, "requests.jsonl")) {
+		switch req.Method {
+		case "session/prompt":
+			prompts = append(prompts, req.Params)
+		case "session/cancel":
+			t.Fatal("steering cancelled the active turn")
+		}
+	}
+	if len(prompts) != 2 {
+		t.Fatalf("got %d prompts, want two", len(prompts))
+	}
+	var steer acpschema.PromptRequest
+	if err := json.Unmarshal(prompts[1], &steer); err != nil || len(steer.Prompt) != 1 {
+		t.Fatalf("image-only steer = %s (%v)", prompts[1], err)
+	}
+	stored, err := jaz.server.ResolveAttachments(thread.ID, []string{image.ID})
+	if err != nil || len(stored) != 1 {
+		t.Fatalf("uploaded image missing: %v", err)
+	}
+	block, err := acpschema.DecodeContentBlock(steer.Prompt[0])
+	link, ok := block.(acpschema.ResourceLinkContentBlock)
+	if err != nil || !ok || link.MimeType != "image/png" || link.URI != filepathx.FileURI(stored[0].ServerPath) {
+		t.Fatalf("steered screenshot = %+v (%v)", block, err)
+	}
+}
+
 func TestCanonicalCancel(t *testing.T) {
 	jaz, id := nativeSteeringFixture(t, "")
 	thread, err := jaz.store.LoadSession(id)
@@ -119,7 +180,7 @@ func TestCanonicalSendWaitsWhenSteeringUnsupported(t *testing.T) {
 			t.Error("Send published a queue update")
 		}
 		var queue protocol.Queue
-		if err := json.Unmarshal(request("GET", path+"/queue", "", http.StatusOK), &queue); err != nil || len(queue.Queue) != 0 || len(queue.PendingSteers) != 0 {
+		if err := json.Unmarshal(request("GET", path+"/queue", "", http.StatusOK), &queue); err != nil || len(queue.Queue) != 0 || len(queue.PendingSteers) != 0 || slices.Contains(queue.AllowedActions, "steer") {
 			t.Fatalf("public queue = %+v (%v)", queue, err)
 		}
 		var history struct {

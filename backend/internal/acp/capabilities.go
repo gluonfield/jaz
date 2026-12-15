@@ -7,6 +7,7 @@ import (
 	acpschema "github.com/gluonfield/acp-transport/acp"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	"github.com/gluonfield/jaz/protocol"
+	"golang.org/x/mod/semver"
 )
 
 // systemPromptAppendMeta is advertised in initialize _meta by Jaz-patched
@@ -36,6 +37,12 @@ func supportedSteerMethod(raw json.RawMessage) steerMethod {
 	}
 	if boolMeta(resp.Meta, "grokShell") {
 		return steerGrokInterject
+	}
+	// Antigravity 1.5.0 added steering via a second session/prompt without a promptQueueing flag.
+	if info := resp.AgentInfo; info != nil && info.Name == "Antigravity ACP Server" && resp.AgentCapabilities != nil {
+		if _, ok := resp.AgentCapabilities.Meta[AgentAntigravity].(map[string]any); ok && semver.Compare("v"+info.Version, "v1.5.0") >= 0 {
+			return steerPromptQueueing
+		}
 	}
 	return steerUnsupported
 }
