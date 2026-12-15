@@ -1,4 +1,5 @@
 import type { QueryClient, QueryFilters } from '@tanstack/react-query'
+import type { Queue } from '@/lib/api/canonicalThreadTypes'
 import { keys } from './keys'
 
 export function invalidateSessionLists(
@@ -16,13 +17,12 @@ export function invalidateSessionLists(
   }
 }
 
-export function invalidateSessionQueue(client: QueryClient, sessionId: string) {
+export function refreshSessionQueue(client: QueryClient, sessionId: string, snapshot?: Queue) {
   const queryKey = keys.sessionQueue(sessionId)
-  // React Query otherwise reuses the first pending read, even across a turn change.
-  if (client.getQueryState(queryKey)?.status === 'pending') {
-    void client.cancelQueries({ queryKey, exact: true })
-  }
-  void client.invalidateQueries({ queryKey })
+  // Supersede earlier reads before applying a mutation or replacing the initial pending request.
+  void client.cancelQueries({ queryKey, exact: true }, { silent: true })
+  if (snapshot) client.setQueryData(queryKey, snapshot)
+  else return client.invalidateQueries({ queryKey })
 }
 
 export function invalidateSessionTurnQueries(

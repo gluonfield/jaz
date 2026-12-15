@@ -15,6 +15,7 @@ import {
   type OutboxChatMessage,
   type OutboxSend,
 } from '@/lib/outbox'
+import { refreshSessionQueue } from '@/lib/query/invalidate'
 import { keys } from '@/lib/query/keys'
 import { preparedSendMessage, type SendMessageOptions } from '@/lib/sendMessage'
 
@@ -109,7 +110,7 @@ export async function deliverMessage({
   const queueKey = keys.sessionQueue(sessionId)
   await Promise.all([
     queryClient.refetchQueries({ queryKey, exact: true }),
-    (refreshQueue || outcome === 'unconfirmed') && queryClient.invalidateQueries({ queryKey: queueKey }),
+    (refreshQueue || outcome === 'unconfirmed') && refreshSessionQueue(queryClient, sessionId),
   ])
   if (outcome !== 'accepted') {
     const history = queryClient.getQueryData<SessionMessages>(queryKey)

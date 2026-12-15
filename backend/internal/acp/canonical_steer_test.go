@@ -87,8 +87,8 @@ func TestCanonicalSendSteersAheadOfExplicitQueue(t *testing.T) {
 func TestAntigravitySteersQueuedScreenshot(t *testing.T) {
 	store, root := newTestStore(t)
 	jaz := startJazAgent(t, testContext(t), store, root, acp.AgentAntigravity, map[string]string{
-		"JAZ_FAKE_ACP_ANTIGRAVITY_VERSION": "1.5.14",
-		"JAZ_FAKE_ACP_HOLD_TEXT":           "image/png",
+		"JAZ_FAKE_ACP_PROMPT_QUEUEING": "antigravity",
+		"JAZ_FAKE_ACP_HOLD_TEXT":       "image/png",
 	})
 	jaz.server.Workspace = root
 	thread, err := jaz.manager.CreateSession(jaz.ctx, acp.SpawnRequest{Slug: "steer-image", Title: "Screenshots", Directory: root})

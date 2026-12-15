@@ -38,13 +38,22 @@ func supportedSteerMethod(raw json.RawMessage) steerMethod {
 	if boolMeta(resp.Meta, "grokShell") {
 		return steerGrokInterject
 	}
-	// Antigravity 1.5.0 added steering via a second session/prompt without a promptQueueing flag.
-	if info := resp.AgentInfo; info != nil && info.Name == "Antigravity ACP Server" && resp.AgentCapabilities != nil {
-		if _, ok := resp.AgentCapabilities.Meta[AgentAntigravity].(map[string]any); ok && semver.Compare("v"+info.Version, "v1.5.0") >= 0 {
-			return steerPromptQueueing
-		}
+	if implicitAntigravityQueueing(resp) {
+		return steerPromptQueueing
 	}
 	return steerUnsupported
+}
+
+// Antigravity 1.5.0 added steering via a second session/prompt without a capability flag.
+func implicitAntigravityQueueing(resp acpschema.InitializeResponse) bool {
+	info, caps := resp.AgentInfo, resp.AgentCapabilities
+	if info == nil || caps == nil || info.Name != "Antigravity ACP Server" {
+		return false
+	}
+	_, antigravity := caps.Meta[AgentAntigravity].(map[string]any)
+	_, queueingDeclared := caps.Meta["promptQueueing"]
+	_, steeringDeclared := resp.Meta["steering"]
+	return antigravity && !queueingDeclared && !steeringDeclared && semver.Compare("v"+info.Version, "v1.5.0") >= 0
 }
 
 func sessionRestoreMethod(raw json.RawMessage) string {

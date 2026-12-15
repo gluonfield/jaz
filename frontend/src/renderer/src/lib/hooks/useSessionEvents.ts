@@ -5,7 +5,7 @@ import { threadState } from '@/lib/api/canonicalThreadTypes'
 import { SWARM_UPDATED } from '@/lib/api/swarm'
 import { openSessionEvents } from '@/lib/api/sse'
 import type { SessionEvent, SessionMessages } from '@/lib/api/types'
-import { invalidateSessionQueue, invalidateSessionTurnQueries, swarmInvalidator } from '@/lib/query/invalidate'
+import { invalidateSessionTurnQueries, refreshSessionQueue, swarmInvalidator } from '@/lib/query/invalidate'
 import { keys } from '@/lib/query/keys'
 import { applyMessageReactions } from '@/lib/reactions'
 import { isSessionRefreshEventType, mergeSessionEvent } from '@/lib/sessionEvents'
@@ -63,8 +63,9 @@ export function useSessionEvents(
         }
       }, 50)
     }
+    let queueChanged = false
     const refetchMessages = (seq?: number) => {
-      refreshQueue()
+      queueChanged = true
       refreshHistory(seq)
       invalidateSessionTurnQueries(queryClient, sessionId, cloud, { includeOverview: true, includeLoops: true })
     }
@@ -72,17 +73,12 @@ export function useSessionEvents(
     let flushTimer: ReturnType<typeof setTimeout> | null = null
     let listsTimer: ReturnType<typeof setTimeout> | null = null
     let overviewChanged = false
-    let queueChanged = false
     let acpRunning = false
-    const refreshQueue = () => {
-      queueChanged = true
-      flushTimer ??= setTimeout(flush, 50)
-    }
     const flush = () => {
       flushTimer = null
       if (queueChanged) {
         queueChanged = false
-        invalidateSessionQueue(queryClient, sessionId)
+        void refreshSessionQueue(queryClient, sessionId)
       }
       if (!pending.length) return
       const batch = pending
@@ -121,7 +117,7 @@ export function useSessionEvents(
       overviewChanged ||= ['agent_session', 'agent_task', 'provider_subagent'].includes(event.type) || event.artifact?.kind === 'plugin-view'
       // 'assistant' and user/session lifecycle events are refresh signals, not transcript rows.
       if (event.type === 'queue_updated') {
-        refreshQueue()
+        queueChanged = true
         if (cloud) refreshHistory(event.seq)
       } else if (event.type === 'message_reactions_updated') {
         if (event.message_id) applyMessageReactions(queryClient, sessionId, { message_id: event.message_id, reactions: event.reactions ?? [] })
@@ -129,19 +125,19 @@ export function useSessionEvents(
       } else if (event.type === 'assistant') {
         refetchMessages(event.seq)
       } else if (isSessionRefreshEventType(event.type)) {
-        refreshQueue()
+        queueChanged = true
         refreshHistory(event.seq)
       } else {
         pending.push(event)
-        flushTimer ??= setTimeout(flush, 50)
         const state = (event.acp?.state ?? '').toLowerCase()
-        if (!cloud && !bot && event.type === 'acp' && event.acp?.id === sessionId) {
-          if (!acpRunning && state === 'running') queueChanged = true
+        const localStatus = !cloud && event.type === 'acp' && event.acp?.id === sessionId
+        if (localStatus) {
+          queueChanged ||= !bot && !acpRunning && state === 'running'
           acpRunning = state === 'running'
         }
         // turn finished: settle running state immediately and refetch persisted rows
         if (event.type === 'acp' && ['idle', 'failed', 'cancelled'].includes(state)) {
-          if (!cloud && event.acp?.id === sessionId) {
+          if (localStatus) {
             const nextStatus = threadState(state)
             const nextError = state === 'failed' ? event.acp?.error?.trim() || undefined : undefined
             queryClient.setQueryData<SessionMessages>(keys.sessionMessages(sessionId), (prev) =>
@@ -164,6 +160,7 @@ export function useSessionEvents(
           refetchMessages(event.seq)
         }
       }
+      if (queueChanged || pending.length) flushTimer ??= setTimeout(flush, 50)
       listsTimer ??= setTimeout(invalidateLists, 500)
     }, (connected, available) => {
       if (!connected) {
@@ -174,8 +171,7 @@ export function useSessionEvents(
       setSwarmAvailable(available ?? 'legacy')
       connectedOnce = true
       disconnected = false
-      if (reconnected) refreshQueue()
-      else if (!cloud) void queryClient.invalidateQueries({ queryKey: keys.sessionQueue(sessionId) })
+      if (!cloud || reconnected) void refreshSessionQueue(queryClient, sessionId)
       if (bot || reconnected) refreshHistory()
       if (reconnected) void refreshSwarm()
     }, () => cachedHistory()?.replay_cursor ?? 0)
@@ -183,9 +179,10 @@ export function useSessionEvents(
       stopped = true
       stop()
       clearTimeout(refreshTimer)
-      if (flushTimer !== null) clearTimeout(flushTimer)
-      // Don't drop a partial batch on unmount: the cache outlives this page.
-      if (pending.length || queueChanged) flush()
+      if (flushTimer !== null) {
+        clearTimeout(flushTimer)
+        flush()
+      }
       if (listsTimer !== null) clearTimeout(listsTimer)
     }
   }, [sessionId, ready, queryClient, bot, cloud, historyRevision])

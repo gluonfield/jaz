@@ -9,6 +9,20 @@ import (
 	"github.com/gluonfield/acp-transport/jsonrpc"
 )
 
+func fakePromptQueueing(response, capabilities map[string]any) bool {
+	switch os.Getenv("JAZ_FAKE_ACP_PROMPT_QUEUEING") {
+	case "1":
+		capabilities["_meta"] = map[string]any{"claudeCode": map[string]bool{"promptQueueing": true}}
+	case "antigravity":
+		response["agentInfo"] = map[string]string{"name": "Antigravity ACP Server", "version": "1.5.14"}
+		capabilities["_meta"] = map[string]any{"antigravity": map[string]any{"tier": true, "systemPrompt": map[string]bool{"append": true}}}
+		capabilities["promptCapabilities"] = map[string]bool{"image": true, "embeddedContext": true}
+	default:
+		return false
+	}
+	return true
+}
+
 func fakePromptBoundary(t *testing.T, conn jsonrpc.MessageConn, prompt *jsonrpc.Message) bool {
 	if path := os.Getenv("JAZ_FAKE_ACP_EFFECT"); path != "" {
 		file, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
