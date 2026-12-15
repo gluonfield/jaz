@@ -18,11 +18,11 @@ function sameRect(a: DOMRect | null, b: DOMRect): boolean {
 }
 
 // A floating menu anchored to its trigger, dismissed on outside-click/Escape.
-// The panel is portaled and fixed-positioned to the trigger so it can't be
-// clipped by a scroll/overflow ancestor (e.g. a modal body), and opens on the
-// side `placement` asks for only while it fits there; the anchor carries
-// `data-escape-surface` while open so a host modal lets Escape close the menu
-// first instead of closing itself.
+// The panel is portaled and fixed-positioned to the trigger, following it, so
+// it can't be clipped by a scroll/overflow ancestor (e.g. a modal body), and
+// opens on the side `placement` asks for only while it fits there; the anchor
+// carries `data-escape-surface` while open so a host modal lets Escape close
+// the menu first instead of closing itself.
 export function Popover({
   open,
   onClose,
@@ -30,7 +30,6 @@ export function Popover({
   children,
   placement = 'above',
   align = 'start',
-  followAnchor = false,
 }: {
   open: boolean
   onClose: () => void
@@ -40,14 +39,12 @@ export function Popover({
   // 'end' anchors the panel to the trigger's right edge, for triggers near
   // the window's right side.
   align?: 'start' | 'end'
-  followAnchor?: boolean
 }) {
   const anchorRef = useRef<HTMLDivElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
   const reducedMotion = useReducedMotion()
   const [rect, setRect] = useState<DOMRect | null>(null)
   const [menuWidth, setMenuWidth] = useState(0)
-  const wasOpen = useRef(false)
   const updateRect = useCallback(() => {
     const next = anchorRef.current ? layoutRect(anchorRef.current) : null
     setRect((current) => {
@@ -57,9 +54,7 @@ export function Popover({
   }, [])
 
   useLayoutEffect(() => {
-    const shouldUpdate = open && (followAnchor || !wasOpen.current)
-    wasOpen.current = open
-    if (shouldUpdate) updateRect()
+    if (open) updateRect()
   })
 
   useLayoutEffect(() => {
@@ -71,11 +66,10 @@ export function Popover({
     return bindPopoverEvents({
       anchor: () => anchorRef.current,
       menu: () => menuRef.current,
-      followAnchor,
       onAnchorMove: updateRect,
       onClose,
     })
-  }, [followAnchor, onClose, open, updateRect])
+  }, [onClose, open, updateRect])
 
   const placed = usePlacement(menuRef, rect, placement, GAP)
   const slide = reducedMotion ? 0 : placed?.side === 'below' ? -4 : 4
@@ -125,7 +119,8 @@ export function Popover({
 // Like Popover, but anchored to a point and kept inside the viewport, also as
 // its content grows. The point is the menu's top left corner, or with `align`
 // 'end' its top right. A press on `opener`, the control that opens the menu,
-// is left for that control to answer.
+// is left for that control to answer. The point can't follow scrolled content,
+// so the user's own wheel closes the menu; content scrolling by itself doesn't.
 export function ContextMenu({
   point,
   align = 'start',
@@ -176,13 +171,13 @@ export function ContextMenu({
     document.addEventListener('mousedown', onOutside)
     document.addEventListener('touchstart', onOutside)
     document.addEventListener('keydown', onKey)
-    window.addEventListener('scroll', onOutside, true)
+    window.addEventListener('wheel', onOutside, true)
     window.addEventListener('resize', onClose)
     return () => {
       document.removeEventListener('mousedown', onOutside)
       document.removeEventListener('touchstart', onOutside)
       document.removeEventListener('keydown', onKey)
-      window.removeEventListener('scroll', onOutside, true)
+      window.removeEventListener('wheel', onOutside, true)
       window.removeEventListener('resize', onClose)
     }
   }, [onClose, opener])

@@ -178,7 +178,6 @@ export function SidebarOrganizationMenu({
           onClose={close}
           placement="below"
           align="end"
-          followAnchor
           trigger={
             <button
               type="button"

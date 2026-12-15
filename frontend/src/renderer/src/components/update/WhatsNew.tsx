@@ -119,7 +119,6 @@ export function WhatsNew({ onOpenSettings }: { onOpenSettings: (section: Setting
     return bindPopoverEvents({
       anchor: () => button.current,
       menu: () => dialog.current,
-      followAnchor: true,
       onAnchorMove: () => setPlace(button.current && placeBeside(button.current)),
       onClose: () => setPlace(null),
     })

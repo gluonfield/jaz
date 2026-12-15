@@ -4,6 +4,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { usePlacement } from '@/lib/dom/placement'
 import { layoutRect, layoutViewport } from '@/lib/dom/zoom'
+import { bindPopoverEvents } from '@/components/ui/popoverEvents'
 
 export type SelectOption = { value: string; label: string; description?: string }
 
@@ -86,31 +87,12 @@ export function Select({
 
   useEffect(() => {
     if (!open) return
-    const close = () => closeMenu(false)
-    const onDown = (e: MouseEvent) => {
-      const t = e.target as Node
-      if (triggerRef.current?.contains(t) || menuRef.current?.contains(t)) return
-      closeMenu(false)
-    }
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') closeMenu()
-    }
-    // The menu is fixed-positioned to the trigger; close rather than chase it
-    // on outside scroll/resize. Scrolling the menu's own list stays open.
-    const onScroll = (e: Event) => {
-      if (menuRef.current?.contains(e.target as Node)) return
-      closeMenu(false)
-    }
-    document.addEventListener('mousedown', onDown)
-    document.addEventListener('keydown', onKey)
-    window.addEventListener('scroll', onScroll, true)
-    window.addEventListener('resize', close)
-    return () => {
-      document.removeEventListener('mousedown', onDown)
-      document.removeEventListener('keydown', onKey)
-      window.removeEventListener('scroll', onScroll, true)
-      window.removeEventListener('resize', close)
-    }
+    return bindPopoverEvents({
+      anchor: () => triggerRef.current,
+      menu: () => menuRef.current,
+      onAnchorMove: () => setRect(triggerRef.current && layoutRect(triggerRef.current)),
+      onClose: () => closeMenu(false),
+    })
   }, [open])
 
   return (

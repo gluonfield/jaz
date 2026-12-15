@@ -31,7 +31,7 @@ export function HoverCardGroup({ children }: { children: ReactNode }) {
   }, [cancel])
 
   useEffect(() => cancel, [cancel])
-  useWindowEvent('scroll', close, active, true)
+  useWindowEvent('wheel', close, active, true)
   useWindowEvent('resize', close, active)
   useWindowEvent('blur', close, active)
   useWindowEvent('keydown', (event) => {

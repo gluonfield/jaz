@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom'
 import { usePlacement } from '@/lib/dom/placement'
 import { layoutRect } from '@/lib/dom/zoom'
 import { filterModelSuggestions, modelSuggestionLabel, type ModelSuggestion } from '@/lib/models'
+import { bindPopoverEvents } from '@/components/ui/popoverEvents'
 
 const MENU_HEIGHT = 280
 
@@ -65,26 +66,12 @@ export function ModelCombobox({
 
   useEffect(() => {
     if (!open) return
-    const close = () => closeMenu()
-    const onDown = (e: MouseEvent) => {
-      const t = e.target as Node
-      if (inputRef.current?.contains(t) || menuRef.current?.contains(t)) return
-      closeMenu()
-    }
-    // Scrolling inside the menu is navigation; only outside scrolls (which
-    // would misposition the fixed-anchored menu) close it.
-    const onScroll = (e: Event) => {
-      if (menuRef.current?.contains(e.target as Node)) return
-      closeMenu()
-    }
-    document.addEventListener('mousedown', onDown)
-    window.addEventListener('scroll', onScroll, true)
-    window.addEventListener('resize', close)
-    return () => {
-      document.removeEventListener('mousedown', onDown)
-      window.removeEventListener('scroll', onScroll, true)
-      window.removeEventListener('resize', close)
-    }
+    return bindPopoverEvents({
+      anchor: () => inputRef.current,
+      menu: () => menuRef.current,
+      onAnchorMove: () => setRect(inputRef.current && layoutRect(inputRef.current)),
+      onClose: closeMenu,
+    })
   }, [open])
 
   return (

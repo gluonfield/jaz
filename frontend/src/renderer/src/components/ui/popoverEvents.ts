@@ -1,13 +1,14 @@
+// A menu anchored to a trigger closes on an outside press or Escape only. Scrolls
+// and resizes move it with its trigger, so content moving by itself, such as a
+// streaming reply, never closes it.
 export function bindPopoverEvents({
   anchor,
   menu,
-  followAnchor,
   onAnchorMove,
   onClose,
 }: {
   anchor: () => Element | null
   menu: () => Element | null
-  followAnchor: boolean
   onAnchorMove: () => void
   onClose: () => void
 }): () => void {
@@ -27,20 +28,17 @@ export function bindPopoverEvents({
     onClose()
   }
   const onScroll = (event: Event) => {
-    if (event.target instanceof Node && menu()?.contains(event.target)) return
-    if (followAnchor) scheduleAnchorMove()
-    else onClose()
+    if (event.target instanceof Node && event.target.contains(anchor())) scheduleAnchorMove()
   }
-  const onResize = followAnchor ? scheduleAnchorMove : onClose
   document.addEventListener('mousedown', onDown)
   document.addEventListener('keydown', onKey)
   window.addEventListener('scroll', onScroll, true)
-  window.addEventListener('resize', onResize)
+  window.addEventListener('resize', scheduleAnchorMove)
   return () => {
     window.cancelAnimationFrame(frame)
     document.removeEventListener('mousedown', onDown)
     document.removeEventListener('keydown', onKey)
     window.removeEventListener('scroll', onScroll, true)
-    window.removeEventListener('resize', onResize)
+    window.removeEventListener('resize', scheduleAnchorMove)
   }
 }
