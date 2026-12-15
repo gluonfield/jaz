@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 	"time"
 
@@ -28,10 +27,9 @@ func TestVoiceCancellationOriginSurvivesStorageAndClient(t *testing.T) {
 			jaz.busy(bot.ID)
 			_, answer := voiceMCPQuestion(t, jaz, bot.ID)
 			mux := http.NewServeMux()
-			mountVoiceTestRoutes(mux, jaz)
 			mux.HandleFunc("/fixture/finish", func(w http.ResponseWriter, r *http.Request) {
 				if origin == "user_stop" {
-					request := httptest.NewRequest(http.MethodPost, "/v1/sessions/"+bot.ID+"/cancel", nil)
+					request := httptest.NewRequest(http.MethodPost, "/v1/threads/"+bot.ID+"/cancel", nil)
 					response := httptest.NewRecorder()
 					jaz.server.Handler().ServeHTTP(response, request)
 					if response.Code != http.StatusOK {
@@ -76,7 +74,7 @@ func TestVoiceCancellationOriginSurvivesStorageAndClient(t *testing.T) {
 				}
 				_ = json.NewEncoder(w).Encode(map[string]int64{"seq": seq})
 			})
-			mux.Handle("/", jaz.server.Handler())
+			mux.Handle("/", jaz.chatHandler())
 			server := httptest.NewServer(mux)
 			defer server.Close()
 			runVoiceClient(t, server.URL, bot.ID, origin, "Yeah")
@@ -88,7 +86,7 @@ func TestVoiceCancellationOriginSurvivesStorageAndClient(t *testing.T) {
 }
 
 func TestVoiceNonUserCancellationOrigins(t *testing.T) {
-	for _, caller := range []string{"worker cleanup", "dream timeout", "interactive fallback", "queue fallback"} {
+	for _, caller := range []string{"worker cleanup", "dream timeout", "interactive fallback"} {
 		t.Run(caller, func(t *testing.T) {
 			store, root := newTestStore(t)
 			env := map[string]string{}
@@ -131,28 +129,10 @@ func TestVoiceNonUserCancellationOrigins(t *testing.T) {
 					t.Fatal("expected automated cleanup after timeout/cancellation")
 				}
 			} else {
-				var id string
-				if caller == "interactive fallback" {
-					id = jaz.newBot("Fallback").ID
-					jaz.busy(id)
-					if err := jaz.manager.AnswerInteractive(jaz.ctx, acp.InteractiveAnswer{Session: id, Text: "new input"}); err != nil {
-						t.Fatal(err)
-					}
-				} else {
-					thread, err := jaz.manager.CreateSession(jaz.ctx, acp.SpawnRequest{Slug: "fallback", Directory: root})
-					if err != nil {
-						t.Fatal(err)
-					}
-					id = thread.ID
-					jaz.busy(id)
-					jaz.queueUser(id, `{"text":"new input"}`)
-					queued := jaz.queued(id)[0]
-					request := httptest.NewRequest(http.MethodPost, "/v1/sessions/"+id+"/queue", strings.NewReader(`{"op":"steer","id":"`+queued.ID+`"}`))
-					response := httptest.NewRecorder()
-					jaz.server.Handler().ServeHTTP(response, request)
-					if response.Code != http.StatusOK {
-						t.Fatalf("queue fallback = %d: %s", response.Code, response.Body.String())
-					}
+				id := jaz.newBot("Fallback").ID
+				jaz.busy(id)
+				if err := jaz.manager.AnswerInteractive(jaz.ctx, acp.InteractiveAnswer{Session: id, Text: "new input"}); err != nil {
+					t.Fatal(err)
 				}
 				jaz.eventually("fallback input", func() bool {
 					records, _ := store.LoadMessageRecords(id)
@@ -198,7 +178,7 @@ func TestVoiceInactiveCancellationOrigin(t *testing.T) {
 			origin := "unknown"
 			if user {
 				origin = "user_stop"
-				request := httptest.NewRequest(http.MethodPost, "/v1/sessions/"+bot.ID+"/cancel", nil)
+				request := httptest.NewRequest(http.MethodPost, "/v1/threads/"+bot.ID+"/cancel", nil)
 				response := httptest.NewRecorder()
 				next.server.Handler().ServeHTTP(response, request)
 				if response.Code != http.StatusOK {

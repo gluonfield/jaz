@@ -12,12 +12,9 @@ import (
 
 	"github.com/gluonfield/jaz/backend/internal/acp"
 	"github.com/gluonfield/jaz/backend/internal/bots"
-	"github.com/gluonfield/jaz/backend/internal/httpapi/agentsessions"
-	httpsessions "github.com/gluonfield/jaz/backend/internal/httpapi/sessions"
 	"github.com/gluonfield/jaz/backend/internal/instructions"
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/settings"
-	"github.com/gluonfield/jaz/backend/internal/transcript"
 	"github.com/gluonfield/jaz/backend/internal/voice/live"
 )
 
@@ -68,19 +65,18 @@ func TestVoiceClarificationKeepsTheAgentTurnAndDeliversRepliesBeforeIdle(t *test
 	if _, err := service.Connect(jaz.ctx, "v=0\r\noffer", "Current chat context: Voice Fixture", bot.ID); err != nil {
 		t.Fatal(err)
 	}
-	input := httptest.NewRequest(http.MethodPost, "/v1/sessions/"+bot.ID+"/agent/input", strings.NewReader(`{"message":"Who manufactures parts like Adrian? until released","contexts":[{"type":"voice","id":"call","request_id":"research","text":"User: Who manufactures parts like Adrian?"}]}`))
+	handler := jaz.chatHandler()
+	thread := "/v1/threads/" + bot.ID
+	input := httptest.NewRequest(http.MethodPost, thread+"/agent/input", strings.NewReader(`{"message":"Who manufactures parts like Adrian? until released","contexts":[{"type":"voice","id":"call","request_id":"research","text":"User: Who manufactures parts like Adrian?"}]}`))
 	response := httptest.NewRecorder()
-	input.SetPathValue("session", bot.ID)
-	agentsessions.NewHandler(jaz.manager).Input(response, input)
+	handler.ServeHTTP(response, input)
 	if response.Code != http.StatusOK {
 		t.Fatalf("voice input = %d: %s", response.Code, response.Body.String())
 	}
 	waitForBlockingTool(t, jaz.ctx, jaz.manager, bot.ID)
-	handler := httpsessions.NewMessagesHandler(transcript.NewService(store, jaz.manager))
 	read := func(name string) map[string]json.RawMessage {
 		t.Helper()
-		request := httptest.NewRequest(http.MethodGet, "/messages?turns=32", nil)
-		request.SetPathValue("session", bot.ID)
+		request := httptest.NewRequest(http.MethodGet, thread+"/messages?limit=200", nil)
 		response := httptest.NewRecorder()
 		handler.ServeHTTP(response, request)
 		if response.Code != http.StatusOK {
@@ -123,7 +119,7 @@ func TestVoiceClarificationKeepsTheAgentTurnAndDeliversRepliesBeforeIdle(t *test
 	}
 	response = httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodPost, "/v1/sessions/"+bot.ID+"/interactive-response", strings.NewReader(`{"request_id":"`+permission.ID+`","answers":{"manufacturer":{"answers":["Yeah"]}}}`))
-	jaz.server.Handler().ServeHTTP(response, request)
+	handler.ServeHTTP(response, request)
 	if response.Code != http.StatusOK {
 		t.Fatalf("spoken answer = %d: %s", response.Code, response.Body.String())
 	}

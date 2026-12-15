@@ -21,11 +21,15 @@ import (
 	"github.com/gluonfield/jaz/protocol"
 )
 
+func (p *jazProcess) chatHandler() http.Handler {
+	history := sessionsapi.NewMessagesHandler(transcript.NewService(p.store, p.manager))
+	p.server.Routes = server.Routes{{Pattern: "GET /v1/threads/{id}/messages", Handler: history}}
+	return p.server.Handler()
+}
+
 func (p *jazProcess) chatHTTP() func(method, path, body string, status int) []byte {
 	p.t.Helper()
-	history := sessionsapi.NewMessagesHandler(transcript.NewService(p.store, p.manager))
-	p.server.Routes = server.Routes{{Pattern: "GET /v1/threads/{id}/messages", Handler: http.HandlerFunc(history.CanonicalHistory)}}
-	httpd := httptest.NewServer(p.server.Handler())
+	httpd := httptest.NewServer(p.chatHandler())
 	p.t.Cleanup(httpd.Close)
 	return func(method, path, body string, expected int) []byte {
 		p.t.Helper()
@@ -141,7 +145,7 @@ func TestBotChatHasNoPublicQueue(t *testing.T) {
 		t.Fatalf("bot exposes queue items or controls: %s", raw)
 	}
 	request("POST", path+"/queue", `{"op":"reorder","ids":[]}`, http.StatusConflict)
-	request("POST", "/v1/sessions/"+bot.ID+"/queue", `{"op":"append","message":{"text":"later"}}`, http.StatusConflict)
+	request("POST", path+"/queue", `{"op":"append","message":{"text":"later"}}`, http.StatusConflict)
 	for _, suffix := range []string{"/turns", "/steer", "/agent/input"} {
 		request("POST", path+suffix, `{"mode":"queue","text":"later"}`, http.StatusConflict)
 	}

@@ -15,12 +15,9 @@ import (
 	"time"
 
 	"github.com/gluonfield/jaz/backend/internal/acp"
-	"github.com/gluonfield/jaz/backend/internal/httpapi/agentsessions"
-	httpsessions "github.com/gluonfield/jaz/backend/internal/httpapi/sessions"
 	"github.com/gluonfield/jaz/backend/internal/mcpsession"
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/storage"
-	"github.com/gluonfield/jaz/backend/internal/transcript"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -37,7 +34,6 @@ func TestVoiceAdmissionThroughSessionAndHTTP(t *testing.T) {
 				question, answer := voiceMCPQuestion(t, jaz, bot.ID)
 				var once sync.Once
 				mux := http.NewServeMux()
-				mountVoiceTestRoutes(mux, jaz)
 				mux.HandleFunc("/fixture/finish", func(w http.ResponseWriter, r *http.Request) {
 					once.Do(func() {
 						jaz.release()
@@ -51,7 +47,7 @@ func TestVoiceAdmissionThroughSessionAndHTTP(t *testing.T) {
 					}
 					_ = json.NewEncoder(w).Encode(map[string]int64{"seq": events[len(events)-1].Seq})
 				})
-				mux.Handle("/", jaz.server.Handler())
+				mux.Handle("/", jaz.chatHandler())
 				server := httptest.NewServer(mux)
 				defer server.Close()
 				output := runVoiceClient(t, server.URL, bot.ID, scenario, reply)
@@ -104,10 +100,9 @@ func TestVoiceAdmissionThroughSessionAndHTTP(t *testing.T) {
 				jaz.manager.Close()
 				next := startJaz(t, jaz.ctx, store, root, map[string]string{})
 				body, _ := json.Marshal(receipt.Inputs[0])
-				request := httptest.NewRequest(http.MethodPost, "/input", strings.NewReader(string(body)))
-				request.SetPathValue("session", bot.ID)
+				request := httptest.NewRequest(http.MethodPost, "/v1/threads/"+bot.ID+"/agent/input", strings.NewReader(string(body)))
 				response := httptest.NewRecorder()
-				agentsessions.NewHandler(next.manager).Input(response, request)
+				next.server.Handler().ServeHTTP(response, request)
 				if response.Code != http.StatusOK || len(next.manager.List()) != 0 {
 					t.Fatalf("persisted retry restarted a provider: HTTP %d, jobs %+v", response.Code, next.manager.List())
 				}
@@ -170,15 +165,11 @@ func voiceMCPQuestion(t *testing.T, jaz *jazProcess, session string) (*sessionev
 	}
 }
 
-func mountVoiceTestRoutes(mux *http.ServeMux, jaz *jazProcess) {
-	mux.Handle("GET /v1/sessions/{session}/messages", httpsessions.NewMessagesHandler(transcript.NewService(jaz.store, jaz.manager)))
-	mux.HandleFunc("POST /v1/sessions/{session}/agent/input", agentsessions.NewHandler(jaz.manager).Input)
-}
-
 func TestVoiceInputConcurrentRetriesAndNewerTurns(t *testing.T) {
 	store, root := newTestStore(t)
 	jaz := startJaz(t, testContext(t), store, root, map[string]string{"JAZ_FAKE_ACP_NATIVE_STEERING": "1"})
 	bot := jaz.newBot("Voice Retries")
+	handler := jaz.server.Handler()
 	for _, key := range []struct{ call, turn string }{{"call", "turn"}, {"call", "new-turn"}, {"other-call", "turn"}} {
 		var group sync.WaitGroup
 		start := make(chan struct{})
@@ -186,10 +177,9 @@ func TestVoiceInputConcurrentRetriesAndNewerTurns(t *testing.T) {
 			group.Go(func() {
 				<-start
 				body := fmt.Sprintf(`{"message":"Yeah","contexts":[{"type":"voice","id":%q,"request_id":%q,"text":"User: Yeah"}]}`, key.call, key.turn)
-				request := httptest.NewRequest(http.MethodPost, "/input", strings.NewReader(body))
-				request.SetPathValue("session", bot.ID)
+				request := httptest.NewRequest(http.MethodPost, "/v1/threads/"+bot.ID+"/agent/input", strings.NewReader(body))
 				response := httptest.NewRecorder()
-				agentsessions.NewHandler(jaz.manager).Input(response, request)
+				handler.ServeHTTP(response, request)
 				if response.Code != http.StatusOK {
 					t.Errorf("concurrent input = %d: %s", response.Code, response.Body.String())
 				}
@@ -262,10 +252,9 @@ func TestVoiceRetryPreservesUnconfirmedDispatch(t *testing.T) {
 		t.Fatal(err)
 	}
 	body, _ := json.Marshal(map[string]any{"message": "Yeah", "contexts": contexts})
-	request := httptest.NewRequest(http.MethodPost, "/input", strings.NewReader(string(body)))
-	request.SetPathValue("session", bot.ID)
+	request := httptest.NewRequest(http.MethodPost, "/v1/threads/"+bot.ID+"/agent/input", strings.NewReader(string(body)))
 	response := httptest.NewRecorder()
-	agentsessions.NewHandler(jaz.manager).Input(response, request)
+	jaz.server.Handler().ServeHTTP(response, request)
 	session, err := store.LoadSession(bot.ID)
 	records, recordErr := store.LoadMessageRecords(bot.ID)
 	if response.Code != http.StatusOK || err != nil || recordErr != nil || len(jaz.manager.List()) != 0 || len(records) != 1 || session.Status != storage.StatusInterrupted || session.Error != storage.ErrPromptUnconfirmed.Error() || session.Turn.Prompt.State != storage.PromptSending {

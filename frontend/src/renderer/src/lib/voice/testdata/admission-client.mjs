@@ -23,8 +23,6 @@ let lost = true
 let lastSeq = 0
 const origins = []
 let channel
-globalThis.window = { location: { origin } }
-globalThis.localStorage = { getItem: () => null }
 Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { platform: 'MacIntel', mediaDevices: { getUserMedia: async () => ({ getTracks: () => [], getAudioTracks: () => [] }) } } })
 globalThis.Audio = class extends EventTarget {
   play() {
@@ -70,52 +68,6 @@ globalThis.RTCPeerConnection = class {
   }
   close() {}
 }
-globalThis.EventSource = class {
-  addEventListener(name, handler) {
-    this["on" + name] = handler
-  }
-  abort = new AbortController()
-  constructor(url) {
-    assert.equal(new URL(url).origin, origin, 'SSE must stay on the fixture server')
-    queueMicrotask(async () => {
-      try {
-        // Inflate as EventSource does, yielding each event the server flushes;
-        // Bun 1.3's fetch decoding holds flushed gzip back until more arrives.
-        const response = await nativeFetch(url, { signal: this.abort.signal, decompress: false })
-        this.onopen?.()
-        const body = response.headers.get('content-encoding') === 'gzip' ? response.body.pipeThrough(new DecompressionStream('gzip')) : response.body
-        let buffer = ''
-        for await (const chunk of body) {
-          buffer += new TextDecoder().decode(chunk)
-          let index
-          while ((index = buffer.indexOf('\n\n')) >= 0) {
-            const block = buffer.slice(0, index)
-            buffer = buffer.slice(index + 2)
-            const data = block.split('\n').filter((line) => line.startsWith('data:')).map((line) => line.slice(5).trimStart()).join('\n')
-            if (data) {
-              const event = JSON.parse(data)
-              lastSeq = Math.max(lastSeq, event.seq ?? 0)
-              if (event.acp?.origin) {
-                origins.push(event.acp.origin)
-              }
-              if (event.permission?.origin) {
-                origins.push(event.permission.origin)
-              }
-              this.onmessage?.({ data })
-            }
-          }
-        }
-      } catch (error) {
-        if (!this.abort.signal.aborted) {
-          throw error
-        }
-      }
-    })
-  }
-  close() {
-    this.abort.abort()
-  }
-}
 globalThis.fetch = async (url, init) => {
   assert.equal(new URL(url).origin, origin, 'HTTP must stay on the fixture server')
   const path = new URL(url).pathname
@@ -127,6 +79,12 @@ globalThis.fetch = async (url, init) => {
   }
   if (path.endsWith('/voice/transcript') || path.endsWith('/voice/diagnostics')) {
     return new Response(null, { status: 204 })
+  }
+  if (path.endsWith('/events')) {
+    // Bun can buffer compressed SSE until the next event.
+    const headers = new Headers(init.headers)
+    headers.set('Accept-Encoding', 'identity')
+    return nativeFetch(url, { ...init, headers })
   }
   const response = await nativeFetch(url, init)
   if (path.endsWith('/agent/input')) {
@@ -151,7 +109,15 @@ async function start() {
   let state
   const desktop = { exports: {} }
   new Function('module', 'exports', await desktopBundle.outputs[0].text())(desktop, desktop.exports)
-  const session = new VoiceSession(sessionId, (value) => { state = value }, () => {}, desktop.exports.createDesktopVoiceHost())
+  const host = desktop.exports.createDesktopVoiceHost()
+  const subscribe = host.subscribeSession
+  host.subscribeSession = (id, after, onEvent, ...options) => subscribe(id, after, (event) => {
+    lastSeq = Math.max(lastSeq, event.seq ?? 0)
+    if (event.acp?.origin) origins.push(event.acp.origin)
+    if (event.permission?.origin) origins.push(event.permission.origin)
+    onEvent(event)
+  }, ...options)
+  const session = new VoiceSession(sessionId, (value) => { state = value }, () => {}, host)
   session.start()
   await waitFor(() => {
     if (state?.error) {
