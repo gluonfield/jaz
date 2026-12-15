@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { useEffect, useEffectEvent, useState } from 'react'
+import { useEffect, useEffectEvent, useMemo, useState } from 'react'
 import { ModelSelect } from '@/components/session/ModelSelect'
 import { acpAgentChecking, enabledACPAgents, enabledACPAgentsChecking, runtimeModelState } from '@/lib/agentRuntimes'
 import { agentLabel } from '@/lib/agentLabel'
@@ -33,20 +33,18 @@ export function useNewThreadControls(
   const cloud = useCloudSession()
   const cloudOnly = useIsCloudOnly()
   const cloudTarget = cloudOnly || cloud.active
-  const { workspaceID } = useCloudCatalogScope()
+  const { account, workspaceID } = useCloudCatalogScope()
   const localQuery = useQuery({ ...agentSettingsQuery, enabled: !cloudTarget })
   const cloudQuery = useQuery({ ...useCloudModelProfilesQuery(), enabled: cloud.active })
   const agentSettings = cloudTarget ? undefined : localQuery.data
   const cloudProfiles = cloud.active ? cloudQuery.data ?? [] : []
 
-  const runtimeKey = cloudTarget ? NEW_SESSION_CLOUD_PROFILE_KEY : NEW_SESSION_AGENT_KEY
-  const [runtimes, setRuntimes] = useState(() => Object.fromEntries(
-    [NEW_SESSION_AGENT_KEY, NEW_SESSION_CLOUD_PROFILE_KEY]
-      .map((key) => [key, localStorage.getItem(key) ?? '']),
-  ))
+  const runtimeKey = cloudTarget ? `${NEW_SESSION_CLOUD_PROFILE_KEY}:${account}` : NEW_SESSION_AGENT_KEY
+  const [runtimes, setRuntimes] = useState<Record<string, string>>({})
+  const savedRuntime = useMemo(() => localStorage.getItem(runtimeKey) ?? '', [runtimeKey])
   const [selections, setSelections] = useState(() => parseModelSelections(localStorage.getItem(NEW_SESSION_MODELS_KEY)))
 
-  const preferred = runtimes[runtimeKey]
+  const preferred = runtimes[runtimeKey] ?? savedRuntime
   const localAgents = enabledACPAgents(agentSettings)
   const savedRuntimeChecking = Boolean(agentSettings?.acp[preferred]?.enabled && acpAgentChecking(agentSettings, preferred))
   if (savedRuntimeChecking && !localAgents.includes(preferred)) localAgents.push(preferred)
@@ -68,12 +66,9 @@ export function useNewThreadControls(
     setSelections(updated)
     if (!detached) localStorage.setItem(NEW_SESSION_MODELS_KEY, JSON.stringify(updated))
   }
-  const selectionKeyFor = (id: string) => {
-    const profile = cloudProfiles.find((item) => item.profile_id === id)
-    return profile
-      ? `cloud:${cloud.activeWorkspaceId || cloud.url}:${profile.profile_id}`
-      : `${id}/${runtimeModelState(agentSettings, id).provider}`
-  }
+  const selectionKeyFor = (id: string) => cloudTarget
+    ? `cloud:${account}:${id}`
+    : `${id}/${runtimeModelState(agentSettings, id).provider}`
 
   const activeCloudProfile = cloudProfiles.find((profile) => profile.profile_id === runtime)
   const activeAgentLabel = agentItems.find((item) => item.id === runtime)?.label || agentLabel(runtime)
@@ -114,12 +109,11 @@ export function useNewThreadControls(
   }
   const applyPreset = useEffectEvent((value: string) => {
     const { runtime: rawNext, model: presetModel } = splitDefaultModel(value)
-    const matchedCloud = matchCloudModelProfile(cloudProfiles, rawNext)
-    const next = agents.includes(rawNext) ? rawNext : (matchedCloud?.profile_id ?? '')
-    if (!next || !agents.includes(next)) return
+    const targetCloud = matchCloudModelProfile(cloudProfiles, rawNext)
+    const next = targetCloud?.profile_id ?? rawNext
+    if (!agents.includes(next)) return
     const key = selectionKeyFor(next)
     selectRuntime(next)
-    const targetCloud = cloudProfiles.find((profile) => profile.profile_id === next)
     const modelAllowed = !targetCloud?.models?.length
       || targetCloud.models.some((option) => option.value === presetModel)
     if (presetModel && modelAllowed) {
@@ -129,7 +123,7 @@ export function useNewThreadControls(
   const pendingPreset = preset && runtimeReady ? preset : ''
   useEffect(() => {
     if (pendingPreset) applyPreset(pendingPreset)
-  }, [pendingPreset])
+  }, [pendingPreset, runtimeKey])
   const fastMode = fastModeConfigID ? {
     checked: selection?.fastMode ?? false,
     onChange: (checked: boolean) => setSelection({ model: selectedModel, effort, fastMode: checked }),

@@ -1,6 +1,6 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import { Folder } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import {
   AddMachineDisclosure,
   FoldersEditor,
@@ -16,7 +16,7 @@ import { useCloudMachinesQuery } from '@/lib/hooks/useCloudCatalogQueries'
 import {
   machineBridgeQuery,
   isMachineBridgeUnavailable,
-  updateMachineBridge,
+  machineBridgeMutation,
   type MachineBridgeScope,
   type MachineBridgeShareConfig,
   type MachineBridgeStatus,
@@ -26,9 +26,6 @@ import { clientRuntime } from '@/lib/clientRuntime'
 import { FOLDER_ACCESS_LABELS } from '@/lib/cloudMachineConfig'
 import { useCloudCatalogScope, useCloudSession, useIsCloudOnly } from '@/lib/cloudSession'
 import { relativeTime } from '@/lib/format/time'
-import { keys } from '@/lib/query/keys'
-
-const RECONNECT_REFRESH_MS = 1_200
 
 function platformLabel(platform: string): string {
   switch (platform.toLowerCase()) {
@@ -120,41 +117,8 @@ function ThisMachineCard({
   scope: MachineBridgeScope
 }) {
   const toast = useToast()
-  const queryClient = useQueryClient()
-  const { queryKey } = machineBridgeQuery(scope)
-  const machinesKey = [...keys.cloudMachines, scope.account]
   const [nameDraft, setNameDraft] = useState<string | null>(null)
-  const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const requestSeqRef = useRef(0)
-
-  useEffect(() => () => {
-    if (refreshTimerRef.current) {
-      clearTimeout(refreshTimerRef.current)
-    }
-  }, [])
-
-  const mutation = useMutation({
-    mutationFn: (vars: { seq: number; config: MachineBridgeShareConfig; successMessage: string }) =>
-      updateMachineBridge(scope.workspaceID, 'PUT', vars.config),
-    onSuccess: (updated, vars) => {
-      if (vars.seq === requestSeqRef.current) {
-        queryClient.setQueryData(queryKey, updated)
-        setNameDraft(null)
-      }
-      toast(vars.successMessage)
-      void queryClient.invalidateQueries({ queryKey: machinesKey })
-      if (refreshTimerRef.current) {
-        clearTimeout(refreshTimerRef.current)
-      }
-      refreshTimerRef.current = setTimeout(() => {
-        void queryClient.invalidateQueries({ queryKey: machinesKey })
-        void queryClient.invalidateQueries({ queryKey })
-      }, RECONNECT_REFRESH_MS)
-    },
-    onError: (caught) => {
-      toast(caught instanceof Error ? caught.message : 'Failed to update machine sharing', 'danger')
-    },
-  })
+  const mutation = useMutation(machineBridgeMutation(scope))
 
   if (isPending) {
     return (
@@ -181,9 +145,13 @@ function ThisMachineCard({
     nameDraft !== null ? { ...config, display_name: trimmedName } : config
 
   const saveConfig = (next: MachineBridgeShareConfig, successMessage: string) => {
-    const seq = requestSeqRef.current + 1
-    requestSeqRef.current = seq
-    mutation.mutate({ seq, config: next, successMessage })
+    mutation.mutate(next, {
+      onSuccess: () => {
+        setNameDraft(null)
+        toast(successMessage)
+      },
+      onError: (error) => toast(error.message, 'danger'),
+    })
   }
 
   const commitName = () => {

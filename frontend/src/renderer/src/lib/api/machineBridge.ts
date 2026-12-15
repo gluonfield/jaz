@@ -1,4 +1,5 @@
-import { queryOptions } from '@tanstack/react-query'
+import { mutationOptions, queryOptions } from '@tanstack/react-query'
+import { keys } from '@/lib/query/keys'
 import { get, request } from './client'
 import { cloudWorkspaceHeaders } from './cloudScope'
 import { ApiError } from './response'
@@ -32,7 +33,7 @@ function normalizeBridgeStatus(raw: Partial<MachineBridgeStatus> | null | undefi
   const cfg = raw?.config
   return {
     device_id: typeof raw?.device_id === 'string' ? raw.device_id : '',
-    connected: Boolean(raw?.connected),
+    connected: raw?.connected === true,
     cloud_url: typeof raw?.cloud_url === 'string' ? raw.cloud_url : '',
     last_connected_at: typeof raw?.last_connected_at === 'string' ? raw.last_connected_at : null,
     last_error: typeof raw?.last_error === 'string' ? raw.last_error : '',
@@ -41,7 +42,7 @@ function normalizeBridgeStatus(raw: Partial<MachineBridgeStatus> | null | undefi
       enabled: cfg?.enabled === true,
       display_name: typeof cfg?.display_name === 'string' ? cfg.display_name : '',
       grants: Array.isArray(cfg?.grants) ? cfg.grants : [],
-      allow_exec: Boolean(cfg?.allow_exec),
+      allow_exec: cfg?.allow_exec === true,
       ...(cfg?.local_mcps?.length ? { local_mcps: cfg.local_mcps } : {}),
     },
   }
@@ -52,26 +53,36 @@ const bridgePath = '/v1/cloud/machine-bridge'
 export type MachineBridgeScope = { account: string; workspaceID: string }
 export type MachinePermission = { directory: string } | { allow_exec: true }
 
-export async function updateMachineBridge(
-  workspaceID: string,
-  ...[method, body]: ['PUT', MachineBridgeShareConfig] | ['PATCH', MachinePermission]
-): Promise<MachineBridgeStatus> {
-  const status = await request<MachineBridgeStatus>(bridgePath, {
-    method,
-    headers: { ...cloudWorkspaceHeaders(workspaceID), 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  })
-  return normalizeBridgeStatus(status)
-}
-
 export const machineBridgeQuery = ({ account, workspaceID }: MachineBridgeScope) => queryOptions({
   queryKey: [...machineBridgeQueryKey, account],
   queryFn: async ({ signal }) => normalizeBridgeStatus(await get<MachineBridgeStatus>(bridgePath, {
     signal, headers: cloudWorkspaceHeaders(workspaceID),
   })),
-  refetchInterval: 10_000,
+  refetchInterval: ({ state: { data } }) =>
+    data?.config.enabled && !data.connected && !data.last_error ? 1_200 : 10_000,
   retry: false,
 })
+
+export function machineBridgeMutation(scope: MachineBridgeScope) {
+  const { queryKey } = machineBridgeQuery(scope)
+  return mutationOptions({
+    scope: { id: JSON.stringify(queryKey) },
+    mutationFn: async (change: MachineBridgeShareConfig | MachinePermission, { client }) => {
+      const status = normalizeBridgeStatus(await request<MachineBridgeStatus>(bridgePath, {
+        method: 'grants' in change ? 'PUT' : 'PATCH',
+        headers: { ...cloudWorkspaceHeaders(scope.workspaceID), 'Content-Type': 'application/json' },
+        body: JSON.stringify(change),
+      }))
+      await client.cancelQueries({ queryKey })
+      client.setQueryData(queryKey, status)
+      await Promise.all([
+        client.resetQueries({ queryKey: [...queryKey, 'folder'] }),
+        client.invalidateQueries({ queryKey: [...keys.cloudMachines, scope.account] }),
+      ])
+      return status
+    },
+  })
+}
 
 type MachineFolder =
   | { path: string; grant_id: string; mode: FolderAccessMode }

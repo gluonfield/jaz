@@ -1,15 +1,13 @@
-import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query'
+import { useMutation, useQuery, type UseQueryResult } from '@tanstack/react-query'
 import { Button } from '@/components/ui/Button'
 import { useToast } from '@/components/ui/toast'
 import {
-  machineBridgeQuery,
+  machineBridgeMutation,
   machineFolderQuery,
-  updateMachineBridge,
   type MachineBridgeScope,
   type MachineBridgeStatus,
   type MachinePermission,
 } from '@/lib/api/machineBridge'
-import { keys } from '@/lib/query/keys'
 
 type MachineAccess =
   | { notice: React.ReactElement; execution?: never }
@@ -20,26 +18,14 @@ function PermissionButton({ scope, permission, label }: {
   permission: MachinePermission
   label: string
 }) {
-  const client = useQueryClient()
   const toast = useToast()
-  const save = useMutation({
-    mutationFn: () => updateMachineBridge(scope.workspaceID, 'PATCH', permission),
-    onSuccess: async (status) => {
-      const { queryKey } = machineBridgeQuery(scope)
-      client.setQueryData(queryKey, status)
-      await Promise.all([
-        client.invalidateQueries({ queryKey }),
-        client.invalidateQueries({ queryKey: [...keys.cloudMachines, scope.account] }),
-      ])
-    },
-    onError: (error) => toast(error.message, 'danger'),
-  })
+  const save = useMutation(machineBridgeMutation(scope))
   return (
     <Button
       variant="soft"
       className="relative after:absolute after:-inset-y-1 after:inset-x-0"
       disabled={save.isPending}
-      onClick={() => save.mutate()}
+      onClick={() => save.mutate(permission, { onError: (error) => toast(error.message, 'danger') })}
     >
       {save.isPending ? 'Saving…' : label}
     </Button>

@@ -154,6 +154,7 @@ function commitBackendStatus(
 ): void {
   const next = parseBackendStatus(res)
   const workspaceChanged = state.activeWorkspaceId !== next.activeWorkspaceId
+    || state.url !== next.url || state.user?.id !== next.user?.id
   const accessChanged = (state.status === 'connected') !== res.connected
   const reset = workspaceChanged || accessChanged || source === 'sign-in'
   if (reset) clearWorkspaceQueries()

@@ -1,73 +1,12 @@
 import { afterEach, expect, test } from 'bun:test'
 import { QueryClient } from '@tanstack/react-query'
-import { build } from 'bun'
-import { createRequire } from 'node:module'
+import { fixture, replace, restoreCloudApiGlobals } from './cloudTestFixture'
 
-const bundle = await build({
-  entrypoints: ['machine-bridge-fixture'],
-  target: 'browser',
-  format: 'cjs',
-  define: { 'import.meta.env': '{}' },
-  plugins: [{
-    name: 'machine-bridge-fixture',
-    setup(builder) {
-      builder.onResolve({ filter: /^machine-bridge-fixture$/ }, () => ({ path: 'entry', namespace: 'fixture' }))
-      builder.onResolve({ filter: /^\//, namespace: 'fixture' }, (args) => ({ path: args.path, namespace: 'file' }))
-      builder.onLoad({ filter: /.*/, namespace: 'fixture' }, () => ({
-        contents: [
-          `export * from ${JSON.stringify(new URL('./machineBridge.ts', import.meta.url).pathname)}`,
-          `export * from ${JSON.stringify(new URL('./client.ts', import.meta.url).pathname)}`,
-        ].join('\n'),
-        loader: 'ts',
-      }))
-    },
-  }],
-})
-if (!bundle.success) {
-  throw new AggregateError(bundle.logs)
-}
-const evaluate = new Function('require', 'module', 'exports', await bundle.outputs[0].text())
-const require = createRequire(import.meta.url)
-const originals = new Map()
-
-function replace(name, value) {
-  if (!originals.has(name)) {
-    originals.set(name, Object.getOwnPropertyDescriptor(globalThis, name))
-  }
-  Object.defineProperty(globalThis, name, { configurable: true, writable: true, value })
-}
-
-afterEach(() => {
-  for (const [name, descriptor] of originals) {
-    if (descriptor) {
-      Object.defineProperty(globalThis, name, descriptor)
-    } else {
-      delete globalThis[name]
-    }
-  }
-  originals.clear()
-})
+afterEach(restoreCloudApiGlobals)
 
 function setupApi() {
-  replace('window', {
-    location: {
-      href: 'http://127.0.0.1:5299/',
-      origin: 'http://127.0.0.1:5299',
-      pathname: '/',
-      search: '',
-      hash: '',
-    },
-    addEventListener() {},
-    jaz: {
-      apiBaseUrl: 'http://127.0.0.1:5299',
-      cloudUrl: '',
-      localEnabled: true,
-      windowKind: 'main',
-    },
-  })
-  const module = { exports: {} }
-  evaluate(require, module, module.exports)
-  const api = module.exports
+  const { api } = fixture()
+  api.setApiServerMode('local')
   api.setApiBaseUrl('http://127.0.0.1:5299')
   api.setApiAuthToken('http://127.0.0.1:5299', 'local-secret')
   return api
@@ -95,7 +34,10 @@ test('the machine and folder grant cache belongs to the displayed account', asyn
   expect(folder.grant_id).toBe('repo')
   expect(client.getQueryData(api.machineBridgeQuery(second).queryKey)).toBeUndefined()
   expect(client.getQueryData(api.machineFolderQuery(second, '/work').queryKey)).toBeUndefined()
-  await api.updateMachineBridge(scope.workspaceID, 'PATCH', { directory: folder.path })
+  const mutation = client.getMutationCache().build(client, api.machineBridgeMutation(scope))
+  await mutation.execute({ directory: folder.path })
+  expect(client.getQueryData(api.machineFolderQuery(scope, '/work').queryKey)).toBeUndefined()
+  expect(client.getQueryData(api.machineBridgeQuery(second).queryKey)).toBeUndefined()
   expect(requests).toEqual([
     ['GET', '/v1/cloud/machine-bridge', 'workspace-a'],
     ['GET', '/v1/cloud/machine-bridge/folder', 'workspace-a'],
@@ -141,10 +83,14 @@ test('machineBridgeQuery fetches status and normalizes nullable fields', async (
   })
 })
 
-test('updateMachineBridge sends PUT JSON and propagates validation errors', async () => {
+test('saving machine settings cancels stale grant reads and propagates validation errors', async () => {
   const api = setupApi()
   const requests = []
+  const client = new QueryClient()
+  const update = (config) => client.getMutationCache().build(client, api.machineBridgeMutation(scope)).execute(config)
+  const stale = Promise.withResolvers()
   replace('fetch', async (url, init) => {
+    if (!init?.body) return stale.promise
     const body = JSON.parse(String(init?.body ?? '{}'))
     expect(new Headers(init?.headers).get('X-Jaz-Cloud-Workspace')).toBe('workspace-a')
     requests.push({ url: String(url), method: init?.method, body })
@@ -160,7 +106,9 @@ test('updateMachineBridge sends PUT JSON and propagates validation errors', asyn
     })
   })
 
-  const saved = await api.updateMachineBridge(scope.workspaceID, 'PUT', {
+  const query = api.machineBridgeQuery(scope)
+  const pending = client.fetchQuery(query).catch(() => undefined)
+  const saved = await update({
     enabled: true,
     display_name: 'Office Mac',
     allow_exec: true,
@@ -176,13 +124,17 @@ test('updateMachineBridge sends PUT JSON and propagates validation errors', asyn
       grants: [{ id: 'work', root_path: '/Users/dev/work', mode: 'rw' }],
     },
   })
+  stale.resolve(Response.json({ config: { enabled: true, grants: [{ id: 'revoked' }] } }))
+  await pending
+  expect(client.getQueryData(query.queryKey)).toEqual(saved)
   expect(saved.config.allow_exec).toBe(true)
   expect(saved.last_connected_at).toBe('2026-11-23T12:00:00Z')
 
-  await expect(api.updateMachineBridge(scope.workspaceID, 'PUT', {
+  await expect(update({
     enabled: true,
     display_name: 'Office Mac',
     allow_exec: false,
     grants: [{ id: 'bad', root_path: '/missing', mode: 'ro' }],
   })).rejects.toThrow('folder "/missing"')
+  client.clear()
 })

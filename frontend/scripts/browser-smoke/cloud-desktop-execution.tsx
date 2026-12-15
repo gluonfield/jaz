@@ -51,7 +51,10 @@ export async function exerciseCloudDesktopExecution() {
       case '/v1/environments':
         return Response.json({ environments: [] })
       case '/v1/models':
-        return Response.json({ models: [{ profile_id: 'cloud-model', provider: 'openai', default_model: 'gpt-5.4' }] })
+        return Response.json({ models: [
+          { profile_id: 'cloud-model', provider: 'openai', display_name: 'Workspace', default_model: 'gpt-5.4' },
+          { profile_id: 'acp:personal', provider: 'anthropic', display_name: 'Personal', default_model: 'claude' },
+        ] })
       case '/v1/spaces':
         return Response.json({ spaces: [{
           id: 'project-1', name: 'Example project', visibility: 'private',
@@ -124,10 +127,13 @@ export async function exerciseCloudDesktopExecution() {
     await until(() => workIn('Cloud'))
     setThemePref('light')
     await capture('cloud-execution-light')
-    workIn('Cloud')!.click()
-    const local = await until(() => [...document.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')].find((button) => button.textContent === 'This machine'))
-    local.click()
-    await until(() => workIn('This machine'))
+    const chooseThisMachine = async () => {
+      workIn('Cloud')!.click()
+      const local = await until(() => [...document.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')].find((button) => button.textContent === 'This machine'))
+      local.click()
+      await until(() => workIn('This machine'))
+    }
+    await chooseThisMachine()
     await until(project)
     if (localProjectReads) throw new Error('Cloud composer loaded offline folder bookmarks')
     const action = (name: string) => [...host.querySelectorAll('button')].find((button) => button.textContent === name)
@@ -195,6 +201,22 @@ export async function exerciseCloudDesktopExecution() {
     defaults.click()
     await until(() => workIn('Cloud'))
     await capture('cloud-execution-dark')
+
+    await chooseThisMachine()
+    const profile = (name: string) => host.querySelector<HTMLButtonElement>(`button[aria-label^="Model:"][aria-label*="agent: ${name}"]`)
+    const model = await until(() => profile('Workspace'))
+    model.click()
+    const personal = await until(() => document.querySelector<HTMLButtonElement>('[role="tab"][aria-label="Personal"]'))
+    personal.click()
+    await until(() => profile('Personal'))
+    account.user.id = 'another'
+    await refreshCloudAccountStatus()
+    await until(() => profile('Workspace') && workIn('Cloud'))
+    const fresh = await until(ready)
+    if (fresh.value) throw new Error('The previous account’s draft was restored')
+    account.user.id = 'person'
+    await refreshCloudAccountStatus()
+    await until(() => profile('Personal') && ready()?.value === 'Review these changes')
   } finally {
     root.unmount()
     host.remove()

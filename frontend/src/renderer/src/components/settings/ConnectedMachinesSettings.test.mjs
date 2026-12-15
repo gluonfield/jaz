@@ -71,7 +71,6 @@ function renderPage({ machines, localBackend, active = true }) {
       if (name === '@tanstack/react-query') {
         return {
           useMutation: () => ({ mutate: () => {}, isPending: false }),
-          useQueryClient: () => ({}),
           useQuery: ({ queryKey, enabled }) =>
             enabled
               ? { data: queryKey[0] === 'bridge' ? bridge : machines, isPending: false, isLoading: false, isError: false, error: null }
@@ -90,7 +89,7 @@ function renderPage({ machines, localBackend, active = true }) {
         return {
           machineBridgeQuery: ({ account }) => ({ queryKey: ['bridge', account] }),
           isMachineBridgeUnavailable: () => false,
-          updateMachineBridge: async (_id, _method, config) => ({ ...bridge, config }),
+          machineBridgeMutation: () => ({}),
         }
       }
       if (name === '@/lib/clientRuntime') {

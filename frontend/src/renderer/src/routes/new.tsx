@@ -60,6 +60,11 @@ export const Route = createFileRoute('/new')({
 // group in the middle of the page; the conversation view takes over once the
 // first message is on its way.
 function NewSessionPage() {
+  const scope = useCloudCatalogScope()
+  return <NewSession key={scope.account} scope={scope} />
+}
+
+function NewSession({ scope }: { scope: ReturnType<typeof useCloudCatalogScope> }) {
   const voice = useGlobalVoice()
   const cloud = useCloudSession()
   const cloudOnly = useIsCloudOnly()
@@ -71,22 +76,13 @@ function NewSessionPage() {
   const queryClient = useQueryClient()
   const toast = useToast()
   const [creating, setCreating] = useState(false)
-  const [missingSecrets, setMissingSecrets] = useState<{ account: string; id: string; slots: EnvironmentUserSecret[] }>()
+  const [missingSecrets, setMissingSecrets] = useState<{ id: string; slots: EnvironmentUserSecret[] }>()
   const [spendCapError, setSpendCapError] = useState<string | null>(null)
   const [spaceId, setSpaceId] = useState(() => search.space ?? '')
   const [repos, setRepos] = useState<CloudGitRepoSpec[]>([])
 
-  const scope = useCloudCatalogScope()
-  const { account, workspaceID } = scope
-  const [execution, setExecution] = useState<{ account: string; location: ExecutionLocation; environmentId?: string }>()
-  const localDevice = useQuery({
-    ...machineBridgeQuery(scope),
-    enabled: cloud.active && canRunHere,
-    refetchInterval: (query) => {
-      const status = query.state.data
-      return execution?.location === 'local' && status?.config.enabled && !status.connected && !status.last_error ? 1_200 : 10_000
-    },
-  })
+  const [execution, setExecution] = useState<{ location: ExecutionLocation; environmentId?: string }>()
+  const localDevice = useQuery({ ...machineBridgeQuery(scope), enabled: cloud.active && canRunHere })
   const connectedMachines = useQuery({
     ...useCloudMachinesQuery(),
     enabled: cloud.active && !isViewer,
@@ -99,8 +95,7 @@ function NewSessionPage() {
         machine.online && machine.user_id === owner && machine.device_id !== localDeviceID,
       )
     : []
-  const chosen = execution?.account === account ? execution : undefined
-  const selection = chosen?.location
+  const selection = execution?.location
   const defaultLocation = cloud.active || cloudOnly ? 'cloud' : 'local'
   const effectiveLocation = cloud.active && canRunHere && selection ? selection : defaultLocation
   const targetIsCloud = effectiveLocation === 'cloud'
@@ -110,7 +105,8 @@ function NewSessionPage() {
   const selectedProject = spaceId ? projects.data?.find((item) => item.id === spaceId) : undefined
   const controls = useNewThreadControls({ preset: selectedProject?.default_model })
   const incomingPrompt = useLocation({ select: (loc) => loc.state.newThreadPrompt })
-  const { setDraft } = useComposerDraft({ storageKey: NEW_SESSION_DRAFT_KEY })
+  const draftKey = controls.isCloudTarget ? `${NEW_SESSION_DRAFT_KEY}:${scope.account}` : NEW_SESSION_DRAFT_KEY
+  const { setDraft } = useComposerDraft({ storageKey: draftKey })
   const { runtimeAvailable, runtime } = controls
   // Canvas threads show a board instead of a transcript; fixed at creation.
   const [canvas, setCanvas] = useState(false)
@@ -126,12 +122,12 @@ function NewSessionPage() {
   useEffect(() => {
     setRepos([])
     setSpaceId(search.space ?? '')
-  }, [cloud.activeWorkspaceId, search.space])
+  }, [search.space])
 
   const canStart = !access || Boolean(access.execution)
   const { environment, choices: environmentChoices, modal: environmentsModal } = useThreadEnvironment(
     cloud.active && !isViewer && cloud.capabilities.cloud_environments === true,
-    chosen?.environmentId ?? search.environment,
+    execution?.environmentId ?? search.environment,
     selectedProject,
   )
 
@@ -195,8 +191,8 @@ function NewSessionPage() {
         (initialSessionPrompt) => {
           const sessionId = initialSessionPrompt.sessionId
           if (!fromApp) {
-            sessionStorage.removeItem(NEW_SESSION_DRAFT_KEY)
-            void deleteAttachmentDraft(NEW_SESSION_DRAFT_KEY, 'session')
+            sessionStorage.removeItem(draftKey)
+            void deleteAttachmentDraft(draftKey, 'session')
           }
           invalidateSessionLists(queryClient, { session: sessionId })
           void navigate({
@@ -211,7 +207,7 @@ function NewSessionPage() {
     } catch (error) {
       const missing = missingEnvironmentSecrets(error)
       if (missing) {
-        setMissingSecrets({ account, ...missing })
+        setMissingSecrets(missing)
         setCreating(false)
         return
       }
@@ -233,7 +229,7 @@ function NewSessionPage() {
       return
     }
     setDraft({ text: prompt.text, tokens: new Map() })
-    if (prompt.files?.length) void saveAttachmentDraft(NEW_SESSION_DRAFT_KEY, 'session', prompt.files.map(fileAttachment)).catch(() => {})
+    if (prompt.files?.length) void saveAttachmentDraft(draftKey, 'session', prompt.files.map(fileAttachment)).catch(() => {})
   })
   useEffect(() => {
     if (!incomingPrompt) return
@@ -271,7 +267,7 @@ function NewSessionPage() {
           localAvailable={canRunHere}
           machines={machines}
           environments={environmentChoices}
-          onChange={(location, environmentId) => setExecution({ account, location, environmentId: environmentId ?? chosen?.environmentId })}
+          onChange={(location, environmentId) => setExecution({ location, environmentId: environmentId ?? execution?.environmentId })}
           placement={controlPlacement}
           disabled={creating || isViewer}
         />
@@ -320,8 +316,8 @@ function NewSessionPage() {
         </NewThreadOptions>
       ) : null}
       {environmentsModal}
-      {missingSecrets?.account === account ? (
-        <EnvironmentUserSecretsDialog workspaceID={workspaceID} id={missingSecrets.id} slots={missingSecrets.slots} onClose={() => setMissingSecrets(undefined)} />
+      {missingSecrets ? (
+        <EnvironmentUserSecretsDialog workspaceID={scope.workspaceID} id={missingSecrets.id} slots={missingSecrets.slots} onClose={() => setMissingSecrets(undefined)} />
       ) : null}
       <NewSessionHome
         creating={creating}
@@ -334,7 +330,7 @@ function NewSessionPage() {
         banner={controls.isCloudTarget ? <CloudSpendBanner capError={spendCapError} onClearError={() => setSpendCapError(null)} /> : null}
         canvas={!cloud.active && canvas}
         optionsSlot={controls.fastMode ? <FastModeOption {...controls.fastMode} disabled={creating || isViewer} /> : null}
-        draftStorageKey={NEW_SESSION_DRAFT_KEY}
+        draftStorageKey={draftKey}
         // Tokens freeze their absolute expansion at insert time, so re-picking
         // the project after tagging keeps old tags valid rather than rebasing
         // them.
