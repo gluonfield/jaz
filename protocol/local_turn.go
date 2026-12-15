@@ -31,7 +31,6 @@ type LocalTurnLease struct {
 	Commands    []SubmitTurn       `json:"commands,omitempty"`
 	Turn        Turn               `json:"turn"`
 	Replayed    bool               `json:"replayed"`
-	TurnEpoch   int64              `json:"turn_epoch,omitempty"`
 	RunID       string             `json:"run_id,omitempty"`
 	LeaseUntil  time.Time          `json:"lease_until,omitzero"`
 	Input       *ThreadPrompt      `json:"input,omitempty"`

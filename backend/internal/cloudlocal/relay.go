@@ -87,10 +87,6 @@ func (r Relay) Run() {
 	timer := time.NewTimer(localTurnHeartbeatTick)
 	defer timer.Stop()
 	nextHeartbeat := time.Now().Add(localTurnHeartbeatTick)
-	leaseUntil := r.ExpiresAt
-	if leaseUntil.IsZero() {
-		leaseUntil = time.Now().Add(5 * time.Minute)
-	}
 	var handoff capture
 	var finished *sessionevents.ACPEvent
 	appendEvents := func(batch protocol.AppendLocalTurnEventsRequest) error {
@@ -100,7 +96,7 @@ func (r Relay) Run() {
 		if err == nil {
 			nextHeartbeat = time.Now().Add(localTurnHeartbeatTick)
 			if !until.IsZero() {
-				leaseUntil = until
+				r.ExpiresAt = until
 			}
 		}
 		return err
@@ -150,7 +146,7 @@ func (r Relay) Run() {
 		}
 		if err != nil {
 			fenced := errors.Is(err, cloudsync.ErrTurnFenced)
-			if fenced || time.Now().After(leaseUntil) {
+			if fenced || time.Now().After(r.ExpiresAt) {
 				if finished == nil {
 					r.Cancel()
 				}
@@ -194,13 +190,12 @@ func (r Relay) Run() {
 				result.Citations = handoff.citations
 			}
 		}
-		r.ExpiresAt = leaseUntil
-		r.Complete(result)
+		r.complete(result)
 		return
 	}
 }
 
-func (r Relay) Complete(req protocol.CompleteLocalTurnRequest) {
+func (r Relay) complete(req protocol.CompleteLocalTurnRequest) {
 	var err error
 	for attempt := 0; ; attempt++ {
 		if attempt > 0 {

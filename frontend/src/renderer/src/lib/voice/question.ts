@@ -12,7 +12,7 @@ export function voiceQuestion(snapshot: SessionMessages): VoiceQuestionContext |
   const question = asked.permission
   const later = events.filter((event) => (event.seq ?? 0) > (asked.seq ?? 0))
   const response = later.findLast((event) => event.type === 'permission_response' && event.permission?.id === question.id)
-  if (response?.permission?.status === 'selected' || response?.permission?.origin === 'user_input') {
+  if (response?.permission?.status === 'selected' || response?.permission?.origin === 'user_input' || response?.permission?.origin === 'user_stop') {
     return
   }
   if (later.some((event) => event.acp?.origin === 'user_stop')) {

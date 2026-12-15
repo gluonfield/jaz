@@ -170,8 +170,8 @@ func TestCloudDesktopExecutionUsesCanonicalThreadAndTurn(t *testing.T) {
 				t.Errorf("unbound lease: %+v", claim)
 			}
 			if waiting != "" {
-				offered = protocol.LocalTurnLease{TurnEpoch: 10, Input: &protocol.ThreadPrompt{Text: waiting},
-					Turn: protocol.Turn{ID: "edited", ThreadID: remoteThread, ClientRequestID: "followup", Status: "running"}}
+				offered = protocol.LocalTurnLease{Input: &protocol.ThreadPrompt{Text: waiting},
+					Turn: protocol.Turn{TurnEpoch: 10, ID: "edited", ThreadID: remoteThread, ClientRequestID: "followup", Status: "running"}}
 				waiting = ""
 			}
 			offered.SpaceID = "project-1"
@@ -203,8 +203,8 @@ func TestCloudDesktopExecutionUsesCanonicalThreadAndTurn(t *testing.T) {
 			if id == "" {
 				id = "comments"
 			}
-			offered = protocol.LocalTurnLease{TurnEpoch: 9, Input: &input.ThreadPrompt,
-				Turn: protocol.Turn{ID: id, ThreadID: remoteThread, ClientRequestID: input.ClientRequestID, Status: "running"}}
+			offered = protocol.LocalTurnLease{Input: &input.ThreadPrompt,
+				Turn: protocol.Turn{TurnEpoch: 9, ID: id, ThreadID: remoteThread, ClientRequestID: input.ClientRequestID, Status: "running"}}
 			writeJSON(w, 201, protocol.TurnSubmission{Turn: offered.Turn})
 		case nativePath + "/local-turns/opening/events":
 			var batch protocol.AppendLocalTurnEventsRequest
@@ -218,7 +218,7 @@ func TestCloudDesktopExecutionUsesCanonicalThreadAndTurn(t *testing.T) {
 			writeJSON(w, http.StatusOK, map[string]any{"thread": map[string]any{"id": remoteThread, "run_id": "run-1", "status": "idle"}})
 		case nativePath + "/local-turns/edited/events", nativePath + "/local-turns/comments/events":
 			writeJSON(w, http.StatusCreated, map[string]any{"last_seq": 5})
-		case nativePath + "/local-turns/edited/complete", nativePath + "/local-turns/comments/complete":
+		case nativePath + "/local-turns/edited/complete", nativePath + "/local-turns/comments/complete", nativePath + "/local-turns/invalid/complete":
 			var result protocol.CompleteLocalTurnRequest
 			_ = json.NewDecoder(r.Body).Decode(&result)
 			reply <- result
@@ -461,6 +461,31 @@ func TestCloudDesktopExecutionUsesCanonicalThreadAndTurn(t *testing.T) {
 	}
 	if out := request(http.MethodGet, nativePath+"/queue", "", http.StatusOK); !strings.Contains(out, `"queue":[]`) {
 		t.Fatalf("Cloud must return the now-empty queue: %s", out)
+	}
+	waitForRelayIdle()
+	invalid := protocol.LocalTurnLease{
+		Turn:        protocol.Turn{ID: "invalid", ThreadID: remoteThread, TurnEpoch: 11, Status: "running"},
+		Input:       &protocol.ThreadPrompt{Text: "do not dispatch"},
+		Attachments: []protocol.LeasedAttachment{{URI: "/v1/runs/another-run/files/upload"}},
+	}
+	for _, replay := range []bool{false, true} {
+		invalid.Replayed = replay
+		mu.Lock()
+		offered = invalid
+		mu.Unlock()
+		err := server.claimCloudLease(t.Context(), cloud, workspace, protocol.LocalRunner{ThreadID: remoteThread, RunnerID: runner.ID})
+		if (err != nil) == replay {
+			t.Fatalf("invalid staging (replay=%t): %v", replay, err)
+		}
+		select {
+		case result := <-reply:
+			if result.Status != "failed" || result.TurnEpoch != 11 || !strings.Contains(result.ErrorMessage, "this Cloud run") {
+				t.Fatalf("lost staging failure on replay=%t: %+v", replay, result)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("missing failed completion")
+		}
+		waitForRelayIdle()
 	}
 	mu.Lock()
 	mode = "cloud"

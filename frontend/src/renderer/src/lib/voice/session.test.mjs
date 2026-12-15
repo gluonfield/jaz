@@ -262,10 +262,10 @@ test.each(['Yeah', 'What is the time in London?', 'stop', 'Skip that question', 
 })
 
 test('remount reconstructs cleanup or unknown origin; explicit Stop retires the question', async () => {
-  for (const origin of ['turn_cleanup', 'unknown', 'user_stop']) {
+  for (const origin of ['turn_cleanup', 'unknown', 'user_stop', 'later_stop']) {
     const f = await fixture()
-    await teardown(f, await ask(f), origin === 'user_stop' ? 'unknown' : origin)
-    if (origin === 'user_stop') {
+    await teardown(f, await ask(f), origin === 'later_stop' ? 'unknown' : origin)
+    if (origin === 'later_stop') {
       await f.agent({ type: 'acp', acp: { id: 'thread', state: 'running', origin: 'user_stop' } })
       await f.agent({ type: 'acp', acp: { id: 'thread', state: 'idle' } })
     }
@@ -273,8 +273,9 @@ test('remount reconstructs cleanup or unknown origin; explicit Stop retires the 
     const next = await fixture({ history: structuredClone(f.snapshot) })
     next.speak('Yeah')
     await delay(10)
-    expect(inputs(next)).toHaveLength(origin === 'user_stop' ? 0 : 1)
-    if (origin !== 'user_stop') {
+    const stopped = origin === 'user_stop' || origin === 'later_stop'
+    expect(inputs(next)).toHaveLength(stopped ? 0 : 1)
+    if (!stopped) {
       expect(inputs(next)[0].body.contexts[0].text).toContain(origin)
     }
     session.dispose()

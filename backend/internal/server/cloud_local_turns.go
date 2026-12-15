@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"path"
 	"strings"
+	"sync"
 
 	"github.com/gluonfield/jaz/backend/internal/acp"
 	"github.com/gluonfield/jaz/backend/internal/cloudlocal"
@@ -34,6 +35,7 @@ type activeCloudLocalTurn struct {
 	turnID    string
 	admission context.CancelFunc
 	finished  chan *sessionevents.ACPEvent
+	once      sync.Once
 }
 
 func isLocalACPCreate(req sessionsapi.CreateRequest) bool {
