@@ -843,7 +843,7 @@ test('Org members API, typeahead filtering, email detection, and board requests 
   })
 })
 
-test('cloudThreadToSession keeps agent identity explicit and openCloudThreadEvents streams canonical format=session events directly', async () => {
+test('cloudThreadToSession keeps agent identity explicit and openSessionEvents streams canonical format=session events directly', async () => {
   const { api } = fixture()
   const geminiSess = api.cloudThreadToSession({
     id: 'thr_1',
@@ -882,7 +882,7 @@ test('cloudThreadToSession keeps agent identity explicit and openCloudThreadEven
   const received = []
   let stop
   await new Promise((resolve) => {
-    stop = api.openCloudThreadEvents('thr_work', 4, (ev) => {
+    stop = api.openSessionEvents('thr_work', 4, (ev) => {
       received.push(ev)
       if (received.length === 2) resolve()
     })

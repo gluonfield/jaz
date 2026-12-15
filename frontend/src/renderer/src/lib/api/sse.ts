@@ -4,8 +4,6 @@ import type { SessionEvent } from './types'
 
 type StreamConnection = (connected: boolean, swarmAvailable?: boolean) => void
 
-export { openCanonicalThreadEvents as openSessionEvents }
-
 function parseSessionEventFrame(frame: string): SessionEvent | null {
   const dataLines: string[] = []
   for (const line of frame.split('\n')) {
@@ -23,7 +21,8 @@ function parseSessionEventFrame(frame: string): SessionEvent | null {
     return null
   }
 }
-export function openCanonicalThreadEvents(
+
+export function openSessionEvents(
   threadId: string,
   afterSeq: number,
   onEvent: (event: SessionEvent) => void,

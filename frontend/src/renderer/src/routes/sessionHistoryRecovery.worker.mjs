@@ -225,7 +225,7 @@ for (const [revision, replayCursor] of [[2, 10], [1, 9], [3, 11]]) {
     const url = new globalThis.URL(String(input))
     const older = url.searchParams.has('before_seq')
     if (older) earlierRevisions.push(url.searchParams.get('history_revision'))
-    return Response.json({
+    return globalThis.Response.json({
       ...botPage, history_revision: revision, oldest_seq: older ? 1 : 8,
       replay_cursor: older ? 1 : replayCursor, latest_event_seq: older ? 1 : replayCursor,
       has_earlier: !older, messages: older ? botPage.messages : [],
@@ -237,7 +237,7 @@ for (const [revision, replayCursor] of [[2, 10], [1, 9], [3, 11]]) {
   if (revision === 2) client.setQueryData(liveKey, [reply])
 }
 stopObserving()
-globalThis.fetch = async () => Response.json({
+globalThis.fetch = async () => globalThis.Response.json({
   ...botPage, history_revision: 3, oldest_seq: 0, replay_cursor: 0,
   latest_event_seq: 0, events: [], messages: [],
 })

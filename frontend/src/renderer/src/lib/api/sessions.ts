@@ -1,6 +1,6 @@
 import { hasLiveInvalidations } from '@/lib/query/liveInvalidations'
 import { threadCapabilities, threadPath, updateThreadUserState } from '@/lib/api/canonicalThreads'
-import type { CancelReceipt, CreateThread, DeleteReceipt, InitialMessage, Queue, QueueMutation, Thread, ThreadPatch } from '@/lib/api/canonicalThreadTypes'
+import type { CancelReceipt, CreateThread, DeleteReceipt, InitialMessage, Queue, QueueMutation, Thread, ThreadList, ThreadPatch } from '@/lib/api/canonicalThreadTypes'
 export type { QueueMutation } from '@/lib/api/canonicalThreadTypes'
 import type { UsageWindow } from '@/lib/usageWindow'
 import { ApiError, readAPIResponse } from '@/lib/api/response'
@@ -575,14 +575,14 @@ export function answerSessionInteractiveResponse(
   return post<{ ok: boolean }>(`/v1/sessions/${id}/interactive-response`, input)
 }
 
-export async function listRegularSessions(signal?: AbortSignal): Promise<Session[]> {
-  const { threads } = await get<{ threads: (Session | Thread)[] }>(threadPath(), { signal })
-  return threads.filter((thread) => !thread.source_type?.trim()).map(threadSession)
+export async function sessionPage(signal: AbortSignal, params = new URLSearchParams({ archived: 'false' })) {
+  const { threads, next_cursor } = await get<ThreadList>(`${threadPath()}?${params}`, { signal })
+  return { sessions: threads.map(threadSession), next_cursor }
 }
 
 export const sidebarSessionsQuery = queryOptions({
   queryKey: keys.sidebarSessions,
-  queryFn: async ({ signal }) => (await listRegularSessions(signal)).filter((session) => !session.archived),
+  queryFn: async ({ signal }) => (await sessionPage(signal)).sessions,
   // Tighten the poll while a thread is running so status dots stay live.
   refetchInterval: (query) => {
     if (hasLiveInvalidations('local')) return false

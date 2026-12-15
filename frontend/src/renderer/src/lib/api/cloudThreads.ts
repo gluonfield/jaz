@@ -371,5 +371,3 @@ export function cloudThreadToSession(thread: Thread): Session {
     last_attention_at: thread.last_attention_at || thread.updated_at,
   }
 }
-
-export { openCanonicalThreadEvents as openCloudThreadEvents } from '@/lib/api/sse'
