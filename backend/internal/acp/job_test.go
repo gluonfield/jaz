@@ -32,7 +32,7 @@ func TestRequestShutdownOnlyMarksActiveTurns(t *testing.T) {
 
 func TestShutdownPreservesUserCancellation(t *testing.T) {
 	job := &jobState{Job: Job{State: StateRunning}, turn: &activeTurn{done: make(chan struct{})}}
-	job.requestTurnCancel(StopReasonCancelled, nil)
+	job.requestTurnCancel(StopReasonCancelled, cancelTarget{})
 	if running, done := job.requestShutdown(); running || done != job.turn.done {
 		t.Fatal("shutdown must wait for the cancelled turn without making it resumable")
 	}
@@ -41,7 +41,7 @@ func TestShutdownPreservesUserCancellation(t *testing.T) {
 	}
 	job = &jobState{Job: Job{State: StateRunning}, turn: &activeTurn{done: make(chan struct{})}}
 	job.requestShutdown()
-	job.requestTurnCancel(StopReasonCancelled, nil)
+	job.requestTurnCancel(StopReasonCancelled, cancelTarget{})
 	if reason, _ := job.cancelReason(); reason != StopReasonCancelled {
 		t.Fatalf("user cancellation during shutdown = %q", reason)
 	}

@@ -9,6 +9,7 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/promptmodule"
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/turnengine"
 )
 
 type Job struct {
@@ -494,14 +495,28 @@ func (j *jobState) finishingTurn() chan struct{} {
 }
 
 func (j *jobState) requestShutdown() (bool, chan struct{}) {
-	return j.requestTurnCancel(StopReasonServerShutdown, nil)
+	return j.requestTurnCancel(StopReasonServerShutdown, cancelTarget{})
 }
 
-func (j *jobState) requestTurnCancel(reason string, expected <-chan struct{}) (bool, chan struct{}) {
+type cancelTarget struct {
+	id   string
+	done <-chan struct{}
+}
+
+func (j *jobState) requestTurnCancel(reason string, target cancelTarget) (bool, chan struct{}) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	if expected != nil && (j.turn == nil || j.turn.done != expected) {
+	if target.done != nil && (j.turn == nil || j.turn.done != target.done) {
 		return false, nil
+	}
+	if target.id != "" {
+		var state turnengine.State
+		if j.turn != nil && !j.turn.cancelRequested {
+			state.ActiveID = j.turn.id
+		}
+		if state.Decide(turnengine.Command{Mode: "cancel", ExpectedID: target.id}) != turnengine.Stop {
+			return false, nil
+		}
 	}
 	running := j.State == StateRunning || j.State == StateStarting
 	if j.turn == nil {

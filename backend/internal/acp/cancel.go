@@ -1,6 +1,7 @@
 package acp
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"time"
@@ -14,38 +15,75 @@ import (
 // Cancel asks the agent to stop the current turn and tears down an agent that
 // ignores the protocol cancellation deadline.
 func (m *Manager) Cancel(ctx context.Context, ref string) (Job, error) {
-	return m.cancel(ctx, ref, "unknown", nil)
+	return m.cancel(ctx, ref, "unknown", cancelTarget{})
 }
 
 // Stop records the user's decision to abandon this task, including after
 // its question's tool waiter has already been removed.
 func (m *Manager) Stop(ctx context.Context, ref string) (Job, error) {
-	return m.cancel(ctx, ref, "user_stop", nil)
+	return m.cancel(ctx, ref, "user_stop", cancelTarget{})
 }
 
-func (m *Manager) cancel(ctx context.Context, ref, origin string, replacing <-chan struct{}) (Job, error) {
+func (m *Manager) cancel(ctx context.Context, ref, origin string, target cancelTarget) (Job, error) {
 	job, err := m.job(ref)
 	if err != nil {
-		if replacing != nil {
+		if target != (cancelTarget{}) {
 			return Job{}, nil
 		}
 		return m.cancelStored(ref, origin)
 	}
-	if origin == "user_stop" {
-		if err := m.cancelQuestions(job.ID, origin); err != nil {
-			return Job{}, err
-		}
+	running, done, err := m.signalCancel(ctx, job, origin, target)
+	if err != nil || !running && target != (cancelTarget{}) {
+		return Job{}, err
 	}
+	if !running || done == nil {
+		return job.Snapshot(), nil
+	}
+	select {
+	case <-done:
+		m.log.Info("acp turn cancelled", "session", job.ID)
+	case <-time.After(5 * time.Second):
+		job.sendMu.Lock()
+		defer job.sendMu.Unlock()
+		if job.turnDone() != done {
+			return job.Snapshot(), nil
+		}
+		m.log.Warn("acp agent ignored cancel, tearing down process", "session", job.ID)
+		m.teardown(job.ID)
+		job.mu.RLock()
+		stillRunning := job.State == StateRunning || job.State == StateStarting
+		job.mu.RUnlock()
+		if stillRunning {
+			reason, _ := job.cancelReason()
+			reason = cmp.Or(reason, StopReasonCancelled)
+			job.setState(stoppedTurnState(reason), reason, "")
+			m.publishACPStatus(job.eventView())
+		}
+	case <-ctx.Done():
+	}
+	return job.Snapshot(), nil
+}
+
+func (m *Manager) signalCancel(ctx context.Context, job *jobState, origin string, target cancelTarget) (bool, chan struct{}, error) {
+	// ACP cancellation targets a session. Keep the next send behind the notification.
+	job.sendMu.Lock()
+	defer job.sendMu.Unlock()
 	reason := StopReasonCancelled
 	if origin == "park" {
 		reason = StopReasonParked
 	}
-	running, done := job.requestTurnCancel(reason, replacing)
-	if replacing != nil && !running {
-		return Job{}, nil
+	running, done := job.requestTurnCancel(reason, target)
+	if !running && target != (cancelTarget{}) {
+		return false, nil, nil
 	}
-	if (replacing == nil || origin == "user_stop") && m.clearGoalOnCancel(job) {
-		m.publishGoalClear(job)
+	var err error
+	if origin == "user_stop" {
+		err = m.cancelQuestions(job.ID, origin)
+	}
+	if target.done == nil && m.clearGoalOnCancel(job) {
+		if clearErr := m.clearGoal(job.ID, job); clearErr != nil {
+			m.log.Error("clear goal failed", "session", job.ID, "error", clearErr)
+		}
 	}
 	event := EventFromJob(job.Snapshot())
 	event.Origin = origin
@@ -65,28 +103,7 @@ func (m *Manager) cancel(ctx context.Context, ref, origin string, replacing <-ch
 			m.log.Warn("acp cancel notify failed", "session", job.ID, "error", err)
 		}
 	}
-	if !running || done == nil {
-		return job.Snapshot(), nil
-	}
-	select {
-	case <-done:
-		m.log.Info("acp turn cancelled", "session", job.ID)
-	case <-time.After(5 * time.Second):
-		m.log.Warn("acp agent ignored cancel, tearing down process", "session", job.ID)
-		m.teardown(job.ID)
-		job.mu.RLock()
-		stillRunning := job.State == StateRunning || job.State == StateStarting
-		job.mu.RUnlock()
-		if stillRunning {
-			if requested, ok := job.cancelReason(); ok {
-				reason = requested
-			}
-			job.setState(stoppedTurnState(reason), reason, "")
-			m.publishACPStatus(job.eventView())
-		}
-	case <-ctx.Done():
-	}
-	return job.Snapshot(), nil
+	return running, done, err
 }
 
 func stoppedTurnState(reason string) string {

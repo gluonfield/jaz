@@ -7,6 +7,12 @@ func (m *Manager) ClearGoal(_ context.Context, ref string) error {
 	if err == nil {
 		job.sendMu.Lock()
 		defer job.sendMu.Unlock()
+	}
+	return m.clearGoal(ref, job)
+}
+
+func (m *Manager) clearGoal(ref string, job *jobState) error {
+	if job != nil {
 		job.mu.Lock()
 		defer job.mu.Unlock()
 	}
@@ -29,10 +35,4 @@ func (m *Manager) ClearGoal(_ context.Context, ref string) error {
 		m.Events.Publish(event)
 	}
 	return nil
-}
-
-func (m *Manager) publishGoalClear(job *jobState) {
-	if err := m.ClearGoal(context.Background(), job.ID); err != nil {
-		m.log.Error("clear goal failed", "session", job.ID, "error", err)
-	}
 }

@@ -197,7 +197,7 @@ func submissionResponse(turn threads.Submission, waiting bool) protocol.TurnSubm
 	if steered {
 		turn.Message.ID = turn.Receipt.TurnID
 	}
-	outcome := turnengine.Delivery(steered, waiting, !turn.Message.Submitted)
+	outcome := turnengine.Delivery{Steered: steered, Waiting: waiting, Queued: !turn.Message.Submitted}
 	return queueTurn(turn.Session, turn.Message, outcome.Status()).Submission(turn.Replayed)
 }
 

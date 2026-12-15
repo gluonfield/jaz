@@ -13,7 +13,6 @@ import (
 	"mime"
 	"net/http"
 	"strings"
-	"time"
 
 	"github.com/gluonfield/jaz/backend/internal/acp"
 	"github.com/gluonfield/jaz/backend/internal/cloudsync"
@@ -123,24 +122,13 @@ func (s *Server) createCanonicalThread(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, fmt.Errorf("opening attachments must be inline images"))
 			return
 		}
-		message.ID = "turn-" + s.Store.NewSessionID()
-		message.ClientRequestID = optionalRequestID(req.ClientMessageID)
-		message.SentAt = time.Now().UTC().Truncate(time.Millisecond)
-		if message.ClientRequestID == "" {
-			message.ClientRequestID = creation.Key
+		message.ClientRequestID = firstNonEmpty(optionalRequestID(req.ClientMessageID), creation.Key)
+		turn, err := threads.NewSubmission(s.Store.NewSessionID(), message, *req.InitialMessage)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, err)
+			return
 		}
-		if message.ClientRequestID != "" {
-			fingerprint, err := threads.SubmissionFingerprint(message, *req.InitialMessage)
-			if err != nil {
-				writeError(w, http.StatusBadRequest, err)
-				return
-			}
-			receipt = &storage.TurnReceipt{
-				RequestID: message.ClientRequestID, VoiceKey: storage.VoiceDelegationKey(message.Contexts),
-				Fingerprint: fingerprint, TurnID: message.ID, CreatedAt: message.SentAt,
-			}
-		}
-		creation.Opening = &message
+		creation.Opening, receipt = &turn.Message, turn.Receipt
 	}
 	creator, ok := s.ACP.(canonicalThreadCreator)
 	if !ok {

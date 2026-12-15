@@ -8,6 +8,26 @@ const traceDir = new URL('../../../../../../protocol/testdata/', import.meta.url
 
 afterEach(restoreCloudApiGlobals)
 
+test('Desktop retries a device opening with the same grant, directory and message', async () => {
+  const { api } = fixture()
+  api.setApiServerMode('local')
+  api.threadCapabilities(true).create_with_initial_message = true
+  const input = { backend: 'cloud', executor_target: 'device:mac', device_grant_id: 'repo', device_cwd: '/work' }
+  const requests = []
+  replace('fetch', async (_url, init) => {
+    requests.push(JSON.parse(init.body))
+    return Response.json({ error: 'Dispatch interrupted' }, { status: 503 })
+  })
+  const attempt = { current: undefined }
+  const submit = () => api.submitNewSession(input, 'Start', {}, () => {}, attempt)
+  await expect(submit()).rejects.toThrow('Dispatch interrupted')
+  await expect(submit()).rejects.toThrow('Dispatch interrupted')
+  expect(requests).toHaveLength(2)
+  expect(requests[0]).toMatchObject({ ...input, initial_message: { text: 'Start' } })
+  expect(requests[0].idempotency_key).toBeTruthy()
+  expect(requests[1]).toEqual(requests[0])
+})
+
 function visible(events) {
   return events.flatMap((event) => [event.room_message?.text ?? event.voice?.text ?? event.content ?? event.acp?.thought].filter(Boolean))
 }

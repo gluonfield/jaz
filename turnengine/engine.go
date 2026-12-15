@@ -131,30 +131,21 @@ func Reorder[T any](items []T, ids []string, key func(T) string) ([]T, bool) {
 	return ordered, true
 }
 
-func (a Action) Status() string {
-	switch a {
-	case Enqueue:
-		return "queued"
-	case Submit:
-		return "submitted"
-	case Steer:
-		return "steered"
-	case Stop:
-		return "interrupted"
-	default:
-		return "running"
-	}
+type Delivery struct {
+	Steered bool
+	Waiting bool
+	Queued  bool
 }
 
-func Delivery(steered, waiting, queued bool) Action {
+func (d Delivery) Status() string {
 	switch {
-	case steered:
-		return Steer
-	case !waiting:
-		return Start
-	case queued:
-		return Enqueue
+	case d.Steered:
+		return "steered"
+	case !d.Waiting:
+		return "running"
+	case d.Queued:
+		return "queued"
 	default:
-		return Submit
+		return "submitted"
 	}
 }

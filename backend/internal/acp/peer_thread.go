@@ -36,7 +36,7 @@ func (m *Manager) PrepareThreadPark(id string) func() {
 			defer finish()
 			ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 			defer cancel()
-			_, _ = m.cancel(ctx, id, "park", turn)
+			_, _ = m.cancel(ctx, id, "park", cancelTarget{done: turn})
 		}()
 	}
 }

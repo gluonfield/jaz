@@ -32,50 +32,61 @@ func (turn Submission) Waiting() bool {
 	})
 }
 
+func NewSubmission(id string, message storage.QueuedMessage, prompt protocol.ThreadPrompt) (Submission, error) {
+	voiceKey := storage.VoiceDelegationKey(message.Contexts)
+	message.ClientRequestID = cmp.Or(message.ClientRequestID, voiceKey)
+	turn := Submission{Message: message}
+	turn.Message.ID = "turn-" + id
+	turn.Message.SentAt = time.Now().UTC().Truncate(time.Millisecond)
+	if message.ClientRequestID != "" {
+		fingerprint, err := submissionFingerprint(message, prompt)
+		if err != nil {
+			return Submission{}, err
+		}
+		turn.Receipt = &storage.TurnReceipt{
+			RequestID: message.ClientRequestID, VoiceKey: voiceKey, Fingerprint: fingerprint,
+			TurnID: turn.Message.ID, CreatedAt: turn.Message.SentAt,
+		}
+	}
+	return turn, nil
+}
+
 func PrepareSubmission(store SubmissionStore, id string, message storage.QueuedMessage, prompt protocol.ThreadPrompt) (Submission, error) {
 	session, err := store.LoadSession(id)
 	if err != nil {
 		return Submission{}, err
 	}
-	turn := Submission{Session: session, Message: message}
-	voiceKey := storage.VoiceDelegationKey(message.Contexts)
-	requestID := cmp.Or(message.ClientRequestID, voiceKey)
-	if requestID != "" {
-		fingerprint, err := SubmissionFingerprint(message, prompt)
+	turn, err := NewSubmission(store.NewSessionID(), message, prompt)
+	if err != nil {
+		return Submission{}, err
+	}
+	turn.Session = session
+	request := turn.Receipt
+	if request == nil {
+		return turn, nil
+	}
+	var receipts []turnengine.Receipt[storage.TurnReceipt]
+	for _, key := range storage.TurnRequestKeys(request.RequestID, request.VoiceKey) {
+		r, found, err := store.LoadTurnReceipt(session.ID, key)
 		if err != nil {
 			return Submission{}, err
 		}
-		var receipts []turnengine.Receipt[storage.TurnReceipt]
-		for _, key := range storage.TurnRequestKeys(requestID, voiceKey) {
-			r, found, err := store.LoadTurnReceipt(session.ID, key)
-			if err != nil {
-				return Submission{}, err
-			}
-			if found {
-				receipts = append(receipts, turnengine.Receipt[storage.TurnReceipt]{Key: r, Fingerprint: r.Fingerprint, Steered: r.Steered, Discarded: r.Discarded})
-			}
+		if found {
+			receipts = append(receipts, turnengine.Receipt[storage.TurnReceipt]{Key: r, Fingerprint: r.Fingerprint, Steered: r.Steered, Discarded: r.Discarded})
 		}
-		prior, decision := turnengine.Resolve(receipts, fingerprint)
-		switch decision {
-		case turnengine.Conflict:
-			return Submission{}, storage.ErrTurnRequestConflict
-		case turnengine.Replay:
-			return turn.Replay(prior.Key), nil
-		}
-		if queued, waiting := storage.QueuedVoiceInput(session.QueuedMessages, voiceKey); waiting {
-			if queued.Text != message.Text || queued.PlanRequested != message.PlanRequested {
-				return Submission{}, storage.ErrTurnRequestConflict
-			}
-			return Submission{Session: session, Message: queued, Replayed: true}, nil
-		}
-		turn.Receipt = &storage.TurnReceipt{RequestID: requestID, VoiceKey: voiceKey, Fingerprint: fingerprint}
 	}
-	turn.Message.ClientRequestID = requestID
-	turn.Message.SentAt = time.Now().UTC().Truncate(time.Millisecond)
-	turn.Message.ID = "turn-" + store.NewSessionID()
-	if turn.Receipt != nil {
-		turn.Receipt.TurnID = turn.Message.ID
-		turn.Receipt.CreatedAt = turn.Message.SentAt
+	prior, decision := turnengine.Resolve(receipts, request.Fingerprint)
+	switch decision {
+	case turnengine.Conflict:
+		return Submission{}, storage.ErrTurnRequestConflict
+	case turnengine.Replay:
+		return turn.Replay(prior.Key), nil
+	}
+	if queued, waiting := storage.QueuedVoiceInput(session.QueuedMessages, request.VoiceKey); waiting {
+		if queued.Text != message.Text || queued.PlanRequested != message.PlanRequested {
+			return Submission{}, storage.ErrTurnRequestConflict
+		}
+		return Submission{Session: session, Message: queued, Replayed: true}, nil
 	}
 	return turn, nil
 }
@@ -95,7 +106,7 @@ func (turn Submission) Replay(prior storage.TurnReceipt) Submission {
 	return turn
 }
 
-func SubmissionFingerprint(message storage.QueuedMessage, prompt protocol.ThreadPrompt) (string, error) {
+func submissionFingerprint(message storage.QueuedMessage, prompt protocol.ThreadPrompt) (string, error) {
 	var payload any = prompt
 	if message.CloudLocal != nil {
 		message.ClientRequestID = ""

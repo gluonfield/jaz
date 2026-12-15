@@ -71,7 +71,7 @@ func (m *Manager) inputOutcome(ctx context.Context, req SendRequest, behavior in
 		if done == nil {
 			return nil
 		}
-		if _, err := m.cancel(ctx, req.Session, "user_input", done); err != nil {
+		if _, err := m.cancel(ctx, req.Session, "user_input", cancelTarget{done: done}); err != nil {
 			return err
 		}
 		interrupted = true

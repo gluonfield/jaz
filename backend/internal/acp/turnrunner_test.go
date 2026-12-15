@@ -3,6 +3,7 @@ package acp_test
 import (
 	"context"
 	"errors"
+	"sync"
 	"testing"
 	"time"
 
@@ -98,15 +99,35 @@ func TestManagerImplementsTurnRunnerLifecycle(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	cancelled, err := runner.CancelTurn(t.Context(), turnrunner.CancelRequest{
-		ThreadID: spawned.SessionID,
-		Origin:   "user_stop",
+	late, err := runner.CancelTurn(t.Context(), turnrunner.CancelRequest{
+		ThreadID: spawned.SessionID, TurnID: stored.Turn.ID, Origin: "user_stop",
 	})
-	if err != nil {
-		t.Fatal(err)
+	if err != nil || late.Disposition != "" {
+		t.Fatalf("stale cancel reached the successor: %+v (%v)", late, err)
 	}
-	if cancelled.Disposition != turnrunner.DispositionCancelled || cancelled.State != acp.StateCancelled {
-		t.Fatalf("CancelTurn = %+v", cancelled)
+	current, err := store.LoadSession(spawned.SessionID)
+	if err != nil || current.Turn == nil {
+		t.Fatalf("missing active turn after late cancel: %v", err)
+	}
+	var cancels [2]turnrunner.TurnResult
+	var wg sync.WaitGroup
+	for i := range cancels {
+		wg.Go(func() {
+			result, err := runner.CancelTurn(t.Context(), turnrunner.CancelRequest{
+				ThreadID: spawned.SessionID, TurnID: current.Turn.ID, Origin: "user_stop",
+			})
+			if err != nil {
+				t.Error(err)
+			}
+			cancels[i] = result
+		})
+	}
+	wg.Wait()
+	if cancels[0].Disposition == "" {
+		cancels[0], cancels[1] = cancels[1], cancels[0]
+	}
+	if cancels[0].Disposition != turnrunner.DispositionCancelled || cancels[0].State != acp.StateCancelled || cancels[1].Disposition != "" {
+		t.Fatalf("expected one cancellation, got %+v", cancels)
 	}
 	status, err := manager.Status(spawned.SessionID)
 	if err != nil || status.State != acp.StateCancelled {
