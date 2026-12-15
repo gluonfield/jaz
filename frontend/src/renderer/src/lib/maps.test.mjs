@@ -22,6 +22,12 @@ test('a map keeps only places it can pin', () => {
   expect(parsePlaceMap({ title: 'Empty', places: [{ name: 'Nowhere' }] })).toBeUndefined()
 })
 
+test('a place links only to a page on the web', () => {
+  const links = [' https://caravanrestaurants.co.uk/kings-cross ', 'http://example.com/menu', 'javascript:alert(1)', 'ftp://example.com/menu', 'caravan.co.uk', 7]
+  const map = parsePlaceMap({ title: 'Links', places: links.map((url) => ({ name: 'Caravan', latitude: 1, longitude: 1, url })) })
+  expect(map.places.map((place) => place.url)).toEqual(['https://caravanrestaurants.co.uk/kings-cross', 'http://example.com/menu', undefined, undefined, undefined, undefined])
+})
+
 test('a pin shows its one-character marker, or its number in the list', () => {
   const markers = [' A ', 'é', '7', '☕️', '🇬🇧', '👨‍👩‍👧', '1️⃣', 'AB', '10', '☕☕', '-', '\u200d', '', 5]
   const map = parsePlaceMap({ title: 'Stops', places: markers.map((marker) => ({ name: 'Stop', latitude: 1, longitude: 1, marker })) })

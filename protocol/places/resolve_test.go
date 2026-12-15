@@ -30,6 +30,8 @@ func TestResolveRejectsInputItCannotDraw(t *testing.T) {
 		"half a coordinate":  {Title: "Map", Places: []protocol.Place{{Name: "A", Latitude: new(51.5)}}},
 		"latitude off earth": {Title: "Map", Places: []protocol.Place{{Name: "A", Latitude: new(120.0), Longitude: new(51.5)}}},
 		"nothing found":      {Title: "Map", Places: []protocol.Place{{Name: "Nowhere", Address: "1 Imaginary Lane"}}},
+		"script link":        {Title: "Map", Places: []protocol.Place{{Name: "A", Latitude: new(51.5), Longitude: new(0.1), URL: "javascript:alert(1)"}}},
+		"link without host":  {Title: "Map", Places: []protocol.Place{{Name: "A", Latitude: new(51.5), Longitude: new(0.1), URL: "https:///menu"}}},
 	} {
 		if _, _, err := places.Resolve(t.Context(), client, input); err == nil {
 			t.Fatalf("%s: accepted", name)

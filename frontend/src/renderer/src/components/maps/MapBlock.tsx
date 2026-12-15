@@ -1,8 +1,9 @@
-import { ChevronDown, Star } from 'lucide-react'
-import { lazy, memo, Suspense, useCallback, useRef, useState } from 'react'
+import { ArrowUpRight, ChevronDown, Star } from 'lucide-react'
+import { lazy, memo, Suspense, useCallback, useRef, useState, type MouseEvent } from 'react'
 import { centerMarker } from '@/components/maps/marker'
 import { MenuRow, Popover } from '@/components/ui/Popover'
 import { openExternal } from '@/lib/clientRuntime'
+import { isPlainClick } from '@/lib/markdownLinks'
 import { appleMapsURL, googleMapsURL, markerLabel, type MapPlace, type PlaceMap } from '@/lib/maps'
 
 const MapCanvas = lazy(() => import('./MapCanvas'))
@@ -12,6 +13,13 @@ const MAP_APPS = [
   { label: 'Google Maps', url: googleMapsURL },
   { label: 'Apple Maps', url: appleMapsURL },
 ]
+const ACTION = 'inline-flex h-7 cursor-pointer items-center gap-1 rounded-full bg-surface-2 pl-3 pr-2 text-[12px] font-medium text-ink transition-[background-color,scale] duration-150 hover:bg-ink/10 active:scale-[0.97]'
+
+function openLink(event: MouseEvent<HTMLAnchorElement>) {
+  if (!isPlainClick(event)) return
+  event.preventDefault()
+  openExternal(event.currentTarget.href)
+}
 
 export const MapBlock = memo(function MapBlock({ map }: { map: PlaceMap }) {
   const [selected, setSelected] = useState<number>()
@@ -96,8 +104,14 @@ function PlaceCard({ place, index, single, active, onSelect, onHover }: {
       ) : null}
       {place.address ? <div className="mt-1.5 line-clamp-2 text-[12px] leading-[17px] text-ink-3">{place.address}</div> : null}
       {place.note ? <div className="mt-1 line-clamp-2 text-[12.5px] leading-[18px] text-ink-2">{place.note}</div> : null}
-      <div className="mt-auto flex pt-2.5">
+      <div className="mt-auto flex gap-1.5 pt-2.5">
         <OpenInMaps place={place} />
+        {place.url ? (
+          <a href={place.url} target="_blank" rel="noreferrer" aria-label={`${place.name} website`} onClick={openLink} className={ACTION}>
+            Website
+            <ArrowUpRight size={13} className="text-ink-3" aria-hidden />
+          </a>
+        ) : null}
       </div>
     </article>
   )
@@ -107,8 +121,8 @@ function OpenInMaps({ place }: { place: MapPlace }) {
   const [open, setOpen] = useState(false)
   return (
     <Popover open={open} onClose={() => setOpen(false)} trigger={
-      <button type="button" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((value) => !value)} className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-full bg-surface-2 pl-3 pr-2 text-[12px] font-medium text-ink transition-[background-color,scale] duration-150 hover:bg-ink/10 active:scale-[0.97]">
-        Open in Maps
+      <button type="button" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((value) => !value)} className={ACTION}>
+        Maps
         <ChevronDown size={13} className={`text-ink-3 transition-transform duration-150 ${open ? 'rotate-180' : ''}`} aria-hidden />
       </button>
     }>

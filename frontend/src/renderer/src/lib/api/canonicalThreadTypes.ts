@@ -523,6 +523,7 @@ export type Place = {
   price?: string
   rating?: number
   reviews?: number
+  url?: string
 }
 
 export type PlaceMap = {

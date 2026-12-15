@@ -39,6 +39,7 @@ type Place struct {
 	Rating    float64  `json:"rating,omitempty"`
 	Reviews   int      `json:"reviews,omitempty"`
 	Price     string   `json:"price,omitempty"`
+	URL       string   `json:"url,omitempty"`
 }
 
 type PluginView struct {

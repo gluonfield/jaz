@@ -345,7 +345,7 @@ test('the completed production transcript keeps one work fold with searchable ac
   expect(ordered).toEqual([...ordered].sort((a, b) => a - b))
 })
 
-test('a map the agent shows stays with the answer, outside the work fold, with a way to open each place', () => {
+test('a map the agent shows stays with the answer, outside the work fold, with a Maps menu on each place and its link where it has one', () => {
   const at = (seconds) => new Date(seconds * 1000).toISOString()
   const acp = (state, extra) => ({ id: 'thread', agent: 'claude', session_id: 'thread', state, ...extra })
   const html = renderToStaticMarkup(createElement(Transcript, {
@@ -359,7 +359,10 @@ test('a map the agent shows stays with the answer, outside the work fold, with a
         artifact: {
           kind: 'map',
           presented: true,
-          map: { title: 'Coffee near Kings Cross', places: [{ name: 'Caravan', latitude: 51.5357, longitude: -0.1253, address: '1 Granary Square, London' }] },
+          map: { title: 'Coffee near Kings Cross', places: [
+            { name: 'Caravan', latitude: 51.5357, longitude: -0.1253, address: '1 Granary Square, London', url: 'https://caravanrestaurants.co.uk/kings-cross' },
+            { name: 'Granary Square', latitude: 51.5355, longitude: -0.1258 },
+          ] },
         },
       },
       { session_id: 'thread', type: 'acp_message', content: 'Caravan is the pick.', at: at(4), acp: acp('completed') },
@@ -371,7 +374,9 @@ test('a map the agent shows stays with the answer, outside the work fold, with a
   expect(html.match(/Worked for/g)).toHaveLength(1)
   expect(html).not.toContain('Locating cafés')
   expect(html).toContain('Coffee near Kings Cross</span>')
-  expect(html.match(/Open in Maps/g)).toHaveLength(1)
+  expect(html.match(/aria-haspopup="menu"[^>]*>Maps</g)).toHaveLength(2)
+  expect(html.match(/>Website</g)).toHaveLength(1)
+  expect(html).toContain('href="https://caravanrestaurants.co.uk/kings-cross" target="_blank" rel="noreferrer" aria-label="Caravan website"')
   expect(html.indexOf('Worked for')).toBeLessThan(html.indexOf('Caravan'))
 })
 

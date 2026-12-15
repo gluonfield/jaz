@@ -64,7 +64,7 @@ func TestShowMapLocatesAddressesKeepsSourcedCoordinatesAndReportsMisses(t *testi
 	result, err := client.CallTool(t.Context(), &mcp.CallToolParams{
 		Name: "show_map",
 		Arguments: json.RawMessage(`{"title":" Coffee near King's Cross ","places":[
-			{"name":"Caravan","address":"1 Granary Square, London N1C 4AA","latitude":null,"longitude":null,"marker":" ☕️ ","rating":4.4,"reviews":3100},
+			{"name":"Caravan","address":"1 Granary Square, London N1C 4AA","latitude":null,"longitude":null,"marker":" ☕️ ","rating":4.4,"reviews":3100,"url":" https://caravanrestaurants.co.uk/kings-cross "},
 			{"name":"Origin","latitude":51.5313,"longitude":-0.1233},
 			{"name":"Nowhere Café","address":"1 Imaginary Lane","latitude":0,"longitude":0}
 		]}`),
@@ -80,7 +80,7 @@ func TestShowMapLocatesAddressesKeepsSourcedCoordinatesAndReportsMisses(t *testi
 		t.Fatalf("presented %+v", shown.events)
 	}
 	expected := &sessionevents.PlaceMap{Title: "Coffee near King's Cross", Places: []sessionevents.Place{
-		{Name: "Caravan", Latitude: new(51.5357), Longitude: new(-0.125), Address: "1 Granary Square, London N1C 4AA", Marker: "☕️", Rating: 4.4, Reviews: 3100},
+		{Name: "Caravan", Latitude: new(51.5357), Longitude: new(-0.125), Address: "1 Granary Square, London N1C 4AA", Marker: "☕️", Rating: 4.4, Reviews: 3100, URL: "https://caravanrestaurants.co.uk/kings-cross"},
 		{Name: "Origin", Latitude: new(51.5313), Longitude: new(-0.1233)},
 	}}
 	if !reflect.DeepEqual(shown.events[0].Map, expected) {

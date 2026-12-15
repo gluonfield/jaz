@@ -142,7 +142,7 @@
     }
   },
   "show_map": {
-    "description": "Shows places on an interactive map in the user's chat, with an Open in Maps menu on each card for Google Maps or Apple Maps. Use it whenever an answer recommends, compares or locates real places. Give each place a full street address with city and country. Supply latitude and longitude together only from a source. Otherwise omit both or set both to null for geocoding. Never use zero as a placeholder. For the exact origin (0,0), omit the address. To correct a map, call again with the same title in the same turn to replace it. Do not draw maps with show_artifact.",
+    "description": "Shows places on an interactive map in the user's chat, with a Maps menu on each card for Google Maps or Apple Maps and a Website button for a place with a url. Use it whenever an answer recommends, compares or locates real places. Give each place a full street address with city and country. Supply latitude and longitude together only from a source. Otherwise omit both or set both to null for geocoding. Never use zero as a placeholder. For the exact origin (0,0), omit the address. To correct a map, call again with the same title in the same turn to replace it. Do not draw maps with show_artifact.",
     "inputSchema": {
       "type": "object",
       "required": ["title", "places"],
@@ -166,7 +166,8 @@
               "note": {"type": "string", "description": "One short line on why it is on the map."},
               "rating": {"type": "number", "description": "Rating out of 5, from a source."},
               "reviews": {"type": "integer", "description": "Number of reviews behind the rating."},
-              "price": {"type": "string", "description": "Price level as shown locally, for example ££ or $$."}
+              "price": {"type": "string", "description": "Price level as shown locally, for example ££ or $$."},
+              "url": {"type": "string", "description": "An http or https link for the place from a source: its website, menu or booking page."}
             }
           }
         }

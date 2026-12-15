@@ -1,4 +1,5 @@
 import type { Place } from '@/lib/api/canonicalThreadTypes'
+import { isPreviewURL } from '@shared/preview'
 
 export type MapPlace = Place & { latitude: number; longitude: number }
 
@@ -34,6 +35,7 @@ function place(value: unknown): MapPlace[] {
   if (address && latitude === 0 && longitude === 0) return []
   const rating = finite(raw.rating)
   const reviews = finite(raw.reviews)
+  const url = text(raw.url)
   return [{
     name,
     latitude,
@@ -44,6 +46,7 @@ function place(value: unknown): MapPlace[] {
     rating: rating !== undefined && rating > 0 && rating <= 5 ? rating : undefined,
     reviews: reviews !== undefined && reviews > 0 ? Math.round(reviews) : undefined,
     price: text(raw.price),
+    url: url && isPreviewURL(url) ? url : undefined,
   }]
 }
 

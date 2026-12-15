@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -77,6 +78,7 @@ func clean(p *protocol.Place) error {
 	p.Marker = strings.TrimSpace(p.Marker)
 	p.Note = strings.TrimSpace(p.Note)
 	p.Price = strings.TrimSpace(p.Price)
+	p.URL = strings.TrimSpace(p.URL)
 	if p.Name == "" {
 		return errors.New("name is required")
 	}
@@ -93,6 +95,9 @@ func clean(p *protocol.Place) error {
 	}
 	if p.Rating < 0 || p.Rating > 5 || p.Reviews < 0 {
 		return errors.New("rating must be 0 to 5 and reviews not negative")
+	}
+	if u, err := url.Parse(p.URL); p.URL != "" && (err != nil || u.Scheme != "https" && u.Scheme != "http" || u.Host == "") {
+		return errors.New("url must be an http or https address")
 	}
 	return nil
 }

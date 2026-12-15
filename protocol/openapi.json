@@ -1839,6 +1839,9 @@
           },
           "reviews": {
             "type": "integer"
+          },
+          "url": {
+            "type": "string"
           }
         },
         "required": [
