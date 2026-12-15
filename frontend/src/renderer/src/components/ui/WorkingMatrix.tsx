@@ -1,8 +1,12 @@
 import { useEffect, useRef } from 'react'
 import { useReducedEffectsMotion } from '@/lib/effectsMotion'
 
+// How much of the theme's strong accent an unlit cell keeps: enough to show
+// the grid on a selected row in any theme.
+const DIM = 0.25
+
 // A cell lights at the start of each beat and fades over its first third.
-const FLASH: Keyframe[] = [{ opacity: 0.16 }, { opacity: 1, offset: 0.06 }, { opacity: 0.16, offset: 0.38 }, { opacity: 0.16 }]
+const FLASH: Keyframe[] = [{ opacity: DIM }, { opacity: 1, offset: 0.06 }, { opacity: DIM, offset: 0.38 }, { opacity: DIM }]
 
 // Each pattern's beat, in seconds, and when each cell lights within it, row
 // by row: a ripple out from the centre, a scan across, a soft flicker.
@@ -15,7 +19,7 @@ const PATTERNS = {
 // The cells that stay lit when motion is off: a plus.
 const STILL = [1, 3, 4, 5, 7]
 
-// A thread at work: a 3×3 grid of running-colour cells looping a pattern. Each
+// A thread at work: a 3×3 grid of accent cells looping a pattern. Each
 // new `step` starts the pattern over, at most once a beat; reduced motion
 // holds a plus.
 export function WorkingMatrix({ size, pattern, step }: { size: number; pattern: keyof typeof PATTERNS; step?: string }) {
@@ -47,7 +51,7 @@ export function WorkingMatrix({ size, pattern, step }: { size: number; pattern: 
     })
   }, [step, pattern])
   return (
-    <svg ref={grid} aria-hidden viewBox="0 0 10 10" width={size} height={size} className="shrink-0 fill-running">
+    <svg ref={grid} aria-hidden viewBox="0 0 10 10" width={size} height={size} className="shrink-0 fill-primary-strong">
       {Array.from({ length: 9 }, (_, index) => (
         <rect
           key={index}
@@ -56,7 +60,7 @@ export function WorkingMatrix({ size, pattern, step }: { size: number; pattern: 
           width="2.4"
           height="2.4"
           rx="0.7"
-          opacity={reduced && STILL.includes(index) ? 1 : 0.16}
+          opacity={reduced && STILL.includes(index) ? 1 : DIM}
         />
       ))}
     </svg>
