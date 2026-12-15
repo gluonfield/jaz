@@ -70,6 +70,74 @@ function Sidebar() {
   )
 }
 
+const anchored = {
+  switcher: '[role="menu"][aria-label="Switch workspace"]',
+  select: '[role="listbox"][aria-label="Fixture select"]',
+  model: '[role="listbox"][aria-label="Fixture model"]',
+}
+
+function wait(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+function find(selector: string) {
+  const element = document.querySelector<HTMLElement>(selector)
+  if (!element) throw new Error(`Missing ${selector}`)
+  return element
+}
+
+function shown() {
+  return {
+    switcher: Boolean(document.querySelector(anchored.switcher)),
+    select: Boolean(document.querySelector(anchored.select)),
+    model: Boolean(document.querySelector(anchored.model)),
+    context: [...document.querySelectorAll('button')].some((button) => button.textContent === 'Rename'),
+    hover: Boolean(document.querySelector('[role="tooltip"]')),
+  }
+}
+
+function tops(): Record<string, number> {
+  return Object.fromEntries(Object.entries(anchored).map(([name, selector]) => [name, document.querySelector(selector)?.getBoundingClientRect().top ?? NaN]))
+}
+
+function moved(from: Record<string, number>, to: Record<string, number>) {
+  return Object.fromEntries(Object.keys(anchored).map((name) => [name, Math.round(to[name] - from[name])]))
+}
+
+// Opens every menu while the reply streams, then moves their triggers by scrolling
+// and by layout, then scrolls the wheel outside them.
+async function scenario() {
+  await wait(100)
+  find('[aria-label="Workspace: First"]').click()
+  find('button[aria-label="Fixture select"]').click()
+  find('input[aria-label="Fixture model"]').click()
+  const row = find('#row').getBoundingClientRect()
+  find('#row').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: row.left + 4, clientY: row.top + 4 }))
+  find('#hover').dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' }))
+  const transcript = find('#transcript')
+  const streamedFrom = transcript.scrollTop
+  await wait(1000)
+  const streamed = transcript.scrollTop > streamedFrom
+  const whileStreaming = shown()
+  const unscrolled = tops()
+  find('#sidebar').scrollTop = 40
+  await wait(200)
+  const scrolled = tops()
+  find('#banner').click()
+  await wait(200)
+  const shifted = tops()
+  transcript.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: 40 }))
+  await wait(400)
+  return {
+    streamed,
+    whileStreaming,
+    followedScroll: moved(unscrolled, scrolled),
+    followedLayout: moved(scrolled, shifted),
+    afterWheel: shown(),
+  }
+}
+
+Object.assign(window, { scenario })
 createRoot(document.body).render(<>
   <Sidebar />
   <Transcript />

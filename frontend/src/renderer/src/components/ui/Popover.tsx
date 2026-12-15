@@ -1,10 +1,10 @@
 import { Check, Search } from 'lucide-react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import { type CSSProperties, type ReactNode, type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { type CSSProperties, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { usePlacement } from '@/lib/dom/placement'
 import { layoutPoint, layoutRect, layoutViewport } from '@/lib/dom/zoom'
-import { bindPopoverEvents } from './popoverEvents'
+import { useAnchorRect } from '@/components/ui/popoverEvents'
 
 const GAP = 6
 
@@ -12,10 +12,6 @@ const GAP = 6
 // The corners are the rows' pill radius plus the panel's padding.
 export const menuPanelClass =
   'min-w-[176px] rounded-[20px] bg-surface p-1.5 shadow-(--shadow-floating) [-webkit-app-region:no-drag]'
-
-function sameRect(a: DOMRect | null, b: DOMRect): boolean {
-  return a?.left === b.left && a.top === b.top && a.width === b.width && a.height === b.height
-}
 
 // A floating menu anchored to its trigger, dismissed on outside-click/Escape.
 // The panel is portaled and fixed-positioned to the trigger, following it, so
@@ -43,33 +39,12 @@ export function Popover({
   const anchorRef = useRef<HTMLDivElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
   const reducedMotion = useReducedMotion()
-  const [rect, setRect] = useState<DOMRect | null>(null)
+  const rect = useAnchorRect(open, { anchor: anchorRef, menu: menuRef, onClose })
   const [menuWidth, setMenuWidth] = useState(0)
-  const updateRect = useCallback(() => {
-    const next = anchorRef.current ? layoutRect(anchorRef.current) : null
-    setRect((current) => {
-      if (!next || sameRect(current, next)) return current
-      return next
-    })
-  }, [])
-
-  useLayoutEffect(() => {
-    if (open) updateRect()
-  })
 
   useLayoutEffect(() => {
     if (open && menuRef.current) setMenuWidth(menuRef.current.offsetWidth)
   }, [open, rect, children])
-
-  useEffect(() => {
-    if (!open) return
-    return bindPopoverEvents({
-      anchor: () => anchorRef.current,
-      menu: () => menuRef.current,
-      onAnchorMove: updateRect,
-      onClose,
-    })
-  }, [onClose, open, updateRect])
 
   const placed = usePlacement(menuRef, rect, placement, GAP)
   const slide = reducedMotion ? 0 : placed?.side === 'below' ? -4 : 4

@@ -117,8 +117,8 @@ export function WhatsNew({ onOpenSettings }: { onOpenSettings: (section: Setting
     if (!open) return
     dialog.current?.focus()
     return bindPopoverEvents({
-      anchor: () => button.current,
-      menu: () => dialog.current,
+      anchor: button,
+      menu: dialog,
       onAnchorMove: () => setPlace(button.current && placeBeside(button.current)),
       onClose: () => setPlace(null),
     })

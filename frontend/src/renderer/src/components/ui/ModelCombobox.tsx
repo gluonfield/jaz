@@ -1,11 +1,10 @@
 import { Check } from 'lucide-react'
 import { motion, useReducedMotion } from 'motion/react'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { usePlacement } from '@/lib/dom/placement'
-import { layoutRect } from '@/lib/dom/zoom'
 import { filterModelSuggestions, modelSuggestionLabel, type ModelSuggestion } from '@/lib/models'
-import { bindPopoverEvents } from '@/components/ui/popoverEvents'
+import { useAnchorRect } from '@/components/ui/popoverEvents'
 
 const MENU_HEIGHT = 280
 
@@ -29,7 +28,6 @@ export function ModelCombobox({
   'aria-label'?: string
 }) {
   const [open, setOpen] = useState(false)
-  const [rect, setRect] = useState<DOMRect | null>(null)
   // Show the full list when the menu opens on focus; filter once the user types.
   const [filter, setFilter] = useState<string | null>(null)
   const [activeIndex, setActiveIndex] = useState(-1)
@@ -40,7 +38,6 @@ export function ModelCombobox({
   const choices = allowDefault ? [{ value: '', label: placeholder, reasoning: { status: 'unavailable' as const } }, ...suggestions] : suggestions
   const filtered = filter === null ? choices : filterModelSuggestions(choices, filter)
   const hasMenu = suggestions.length > 0
-  const placed = usePlacement(menuRef, rect, 'below', 4, MENU_HEIGHT)
 
   const openMenu = () => {
     if (!hasMenu) return
@@ -52,6 +49,8 @@ export function ModelCombobox({
     setOpen(false)
     setActiveIndex(-1)
   }
+  const rect = useAnchorRect(open, { anchor: inputRef, menu: menuRef, onClose: closeMenu })
+  const placed = usePlacement(menuRef, rect, 'below', 4, MENU_HEIGHT)
 
   useEffect(() => {
     if (disabled) {
@@ -59,20 +58,6 @@ export function ModelCombobox({
       setActiveIndex(-1)
     }
   }, [disabled])
-
-  useLayoutEffect(() => {
-    if (open && inputRef.current) setRect(layoutRect(inputRef.current))
-  }, [open])
-
-  useEffect(() => {
-    if (!open) return
-    return bindPopoverEvents({
-      anchor: () => inputRef.current,
-      menu: () => menuRef.current,
-      onAnchorMove: () => setRect(inputRef.current && layoutRect(inputRef.current)),
-      onClose: closeMenu,
-    })
-  }, [open])
 
   return (
     <>

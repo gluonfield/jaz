@@ -1,10 +1,10 @@
 import { Check, ChevronDown } from 'lucide-react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { usePlacement } from '@/lib/dom/placement'
-import { layoutRect, layoutViewport } from '@/lib/dom/zoom'
-import { bindPopoverEvents } from '@/components/ui/popoverEvents'
+import { layoutViewport } from '@/lib/dom/zoom'
+import { useAnchorRect } from '@/components/ui/popoverEvents'
 
 export type SelectOption = { value: string; label: string; description?: string }
 
@@ -44,13 +44,13 @@ export function Select({
   'aria-label'?: string
 }) {
   const [open, setOpen] = useState(false)
-  const [rect, setRect] = useState<DOMRect | null>(null)
   const listboxId = useId()
   const [activeIndex, setActiveIndex] = useState(0)
   const triggerRef = useRef<HTMLButtonElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
   const optionRefs = useRef<Array<HTMLButtonElement | null>>([])
   const reduce = useReducedMotion()
+  const rect = useAnchorRect(open, { anchor: triggerRef, menu: menuRef, onClose: () => setOpen(false) })
   const placed = usePlacement(menuRef, rect, 'below', 4, MENU_HEIGHT)
   const slide = reduce ? 0 : placed?.side === 'above' ? 4 : -4
   const selectedIndex = Math.max(
@@ -76,24 +76,10 @@ export function Select({
     closeMenu()
   }
 
-  useLayoutEffect(() => {
-    if (open && triggerRef.current) setRect(layoutRect(triggerRef.current))
-  }, [open])
-
   useEffect(() => {
     if (!open) return
     requestAnimationFrame(() => optionRefs.current[activeIndex]?.focus())
   }, [activeIndex, open])
-
-  useEffect(() => {
-    if (!open) return
-    return bindPopoverEvents({
-      anchor: () => triggerRef.current,
-      menu: () => menuRef.current,
-      onAnchorMove: () => setRect(triggerRef.current && layoutRect(triggerRef.current)),
-      onClose: () => closeMenu(false),
-    })
-  }, [open])
 
   return (
     <>
