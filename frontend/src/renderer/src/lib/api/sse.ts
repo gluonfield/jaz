@@ -1,32 +1,10 @@
-import { apiFetch, apiWorkspaceSignal, isCloudApiWorkspace } from '@/lib/api/client'
-import { legacySessionPath, threadCapabilities, threadPath } from '@/lib/api/canonicalThreads'
-import { openEventStream } from '@/lib/api/eventStream'
+import { apiFetch, apiWorkspaceSignal } from '@/lib/api/client'
+import { threadPath } from '@/lib/api/canonicalThreads'
 import type { SessionEvent } from './types'
 
 type StreamConnection = (connected: boolean, swarmAvailable?: boolean) => void
 
-export function openSessionEvents(
-  sessionId: string,
-  afterSeq: number,
-  onEvent: (event: SessionEvent) => void,
-  onConnection?: StreamConnection,
-  syncedCursor?: () => number,
-): () => void {
-  if (isCloudApiWorkspace() || threadCapabilities().sse_resume) {
-    return openCanonicalThreadEvents(sessionId, afterSeq, onEvent, onConnection, syncedCursor)
-  }
-  const suffix = afterSeq > 0 ? `?after_seq=${afterSeq}` : ''
-
-  const handle = (ev: MessageEvent) => {
-    try {
-      onEvent(JSON.parse(ev.data as string) as SessionEvent)
-    } catch {
-      // skip malformed frames
-    }
-  }
-
-  return openEventStream(legacySessionPath(sessionId, '/events') + suffix, { message: handle }, onConnection)
-}
+export { openCanonicalThreadEvents as openSessionEvents }
 
 function parseSessionEventFrame(frame: string): SessionEvent | null {
   const dataLines: string[] = []

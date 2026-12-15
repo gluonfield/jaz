@@ -39,7 +39,7 @@ function fixture(provider, nativeSink = true, answer = 'v=0\r\nanswer', { settin
   const peers = []
   const closed = []
   const track = { enabled: true, stopped: false, stop() { this.stopped = true } }
-  const snapshot = { session: { id: 'thread', title: 'Voice', status: 'running' }, messages: [], events: [], latest_event_seq: 0, acp_state: 'running' }
+  const snapshot = { session: { id: 'thread', title: 'Voice', status: 'running' }, messages: [], events: [], replay_cursor: 0, acp_state: 'running' }
   let listener
   let callId
   const channel = {

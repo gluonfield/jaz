@@ -89,14 +89,7 @@ export async function deliverMessage({
         attachment_ids: prepared.attachments.map(({ id }) => id),
         contexts: prepared.contexts,
       }, signal)
-      const pending = receipt.turn.status === 'pending'
-      if (pending) {
-        queryClient.setQueryData<OutboxEntry[]>(keys.sessionOutbox(sessionId), (previous = []) => [
-          ...previous.filter((item) => item.client_request_id !== id),
-          { client_request_id: id, text, created_at: entry.message.created_at },
-        ])
-      }
-      refreshQueue = receipt.queued || pending
+      refreshQueue = receipt.queued
       telemetry.messageSent({
         queued: receipt.queued,
         planRequested: Boolean(options.planRequested),
@@ -125,7 +118,7 @@ export async function deliverMessage({
     const recorded = history?.messages.some((message) => isRecordedSend(message, id, actor))
     const owned = queryClient.getQueryData<OutboxEntry[]>(keys.sessionOutbox(sessionId))?.some((item) => item.client_request_id === id)
     if (!owned && !recorded && !snapshot?.queue?.some(matches) && !snapshot?.pending_steers?.some(matches)) {
-      patchOutboxMessage(sessionId, id, { state: 'failed', unconfirmed: outcome === 'unconfirmed', error: signal.aborted ? undefined : error })
+      patchOutboxMessage(sessionId, id, { state: 'failed', error: signal.aborted ? undefined : error })
       return { acceptance: outcome, error }
     }
   }

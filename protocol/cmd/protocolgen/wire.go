@@ -36,12 +36,17 @@ func wireSchemas() map[string]shape {
 	queue := schemas["Queue"]["properties"].(shape)
 	queue["allowed_actions"] = shape{"type": "array", "items": stringEnum("edit", "delete", "reorder", "steer")}
 	prompt := schemas["QueuedPrompt"]
-	prompt["properties"].(shape)["action"] = stringEnum("archive", "unarchive", "compact", "repo/commit", "repo/push", "repo/merge", "repo/merge-from-main", "repo/restore-worktree")
+	prompt["properties"].(shape)["action"] = shape{"$ref": schemaRef + "QueuedAction"}
+	schemas["QueuedAction"] = stringEnum("archive", "unarchive", "compact", "repo/commit", "repo/push", "repo/merge", "repo/merge-from-main", "repo/restore-worktree")
 	schemas["QueuedTurn"] = shape{"allOf": []shape{
 		{"$ref": schemaRef + "Turn"},
 		{"type": "object", "required": []string{"message"}, "properties": shape{"message": prompt}},
 	}}
 	delete(schemas, "QueuedPrompt")
+	states := stringEnum("idle", "running", "error", "interrupted")
+	states["x-jaz-state-map"] = protocol.ThreadStateMap()
+	states["default"] = protocol.ThreadState("")
+	schemas["ThreadState"] = states
 	schemas["MemberState"] = stringEnum(swarm.Waiting, swarm.Working, swarm.Stopped, swarm.Killed)
 	event := schemas["SessionEvent"]["properties"].(shape)
 	event["seq"] = shape{"$ref": schemaRef + "Sequence", "description": "Durable sequence, or zero for an ephemeral notification."}

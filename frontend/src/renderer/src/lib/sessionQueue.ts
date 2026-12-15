@@ -1,21 +1,12 @@
 import type { MessageContext, Queue, QueuedTurn } from '@/lib/api/canonicalThreadTypes'
-import type { ChatMessage, QueuedAction, QueuedMessage, QueuedMessageInput, Session } from '@/lib/api/types'
+import type { ChatMessage, QueuedAction, QueuedMessageInput } from '@/lib/api/types'
 import { hasMessageContextContent, normalizeBrowserAnnotation } from '@/lib/messageContext'
 import { isRecordedSend } from '@/lib/outbox'
 
-type QueueRow = Pick<QueuedTurn, 'id' | 'message'> & Partial<Pick<QueuedTurn, 'actor_user_id' | 'client_request_id'>>
-
-function legacyRow(message: QueuedMessage): QueueRow {
-  return { id: message.id, client_request_id: message.client_request_id, message }
-}
-
-export function visibleSessionQueue(session: Session, snapshot: Partial<Queue>, transcript: ChatMessage[]) {
-  const waiting = snapshot.queue ?? session.queued_messages?.map(legacyRow) ?? []
-  const steering = snapshot.pending_steers ?? (session.pending_steer_message ? [legacyRow(session.pending_steer_message)] : [])
-
+export function visibleSessionQueue(snapshot: Partial<Queue>, transcript: ChatMessage[]) {
   // Queue and pending steers share turn IDs. The transcript identifies a send by actor and request ID.
   const shown = new Set<string>()
-  const project = (rows: QueueRow[]) => rows.flatMap(({ id, message, actor_user_id, client_request_id }) => {
+  const project = (rows: QueuedTurn[]) => rows.flatMap(({ id, message, actor_user_id, client_request_id }) => {
     if (!id || shown.has(id)) return []
     if (client_request_id && transcript.some((item) => isRecordedSend(item, client_request_id, actor_user_id))) return []
     const prompt = normalizeQueuedMessageInput(message)
@@ -23,8 +14,7 @@ export function visibleSessionQueue(session: Session, snapshot: Partial<Queue>, 
     shown.add(id)
     return [{ ...prompt, id }]
   })
-  const pendingSteers = project(steering)
-  return { pendingSteers, prompts: project(waiting) }
+  return { pendingSteers: project(snapshot.pending_steers ?? []), prompts: project(snapshot.queue ?? []) }
 }
 
 export function normalizeQueuedMessageInput(prompt: QueuedTurn['message']): QueuedMessageInput | null {

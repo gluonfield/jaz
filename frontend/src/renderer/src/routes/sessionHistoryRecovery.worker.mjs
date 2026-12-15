@@ -86,7 +86,9 @@ const page = {
   messages: [{ seq: 1, role: 'user', content: 'Keep this conversation visible', blocks: [], created_at: '2026-09-14T18:00:00Z' }],
   events: [],
   history_revision: 1,
-  latest_event_seq: 0,
+  replay_cursor: 1,
+  oldest_seq: 1,
+  server_head_seq: 1,
   has_earlier: false,
 }
 const queryKey = keys.sessionMessages('thread')
@@ -102,13 +104,15 @@ const freshPage = {
   ...page,
   history_revision: 2,
   has_earlier: true,
-  before_message_seq: 3,
+  replay_cursor: 3,
+  oldest_seq: 3,
+  server_head_seq: 3,
   messages: [{ ...page.messages[0], seq: 3, content: 'Latest conversation' }],
 }
 globalThis.fetch = async (input) => {
   const url = new globalThis.URL(String(input))
   requests.push(url.search)
-  if (!url.search) {
+  if (Number.isFinite(conflicts) && !url.searchParams.has('before_seq')) {
     return globalThis.Response.json(freshPage)
   }
   if (conflicts-- > 0) {
@@ -117,7 +121,8 @@ globalThis.fetch = async (input) => {
   return globalThis.Response.json({
     ...freshPage,
     has_earlier: false,
-    before_message_seq: undefined,
+    oldest_seq: 2,
+    replay_cursor: 2,
     messages: [{ ...page.messages[0], seq: 2, content: 'Earlier current history' }],
   })
 }

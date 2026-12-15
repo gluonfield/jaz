@@ -83,7 +83,7 @@
       "projection_op": "replace"
     }
   ],
-  "latest_event_seq": 51,
+  "replay_cursor": 51,
   "history_revision": 1,
   "has_earlier": false
 }

@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { coalesceSessionEvents } from '@/lib/sessionEvents'
 import { loadEarlierHistoryPages, mergeEarlierHistory, mergeLatestHistory } from '@/lib/sessionHistory'
 
 const session = { id: 'thread' }
@@ -19,6 +20,7 @@ describe('session history ownership', () => {
     const current = {
       session,
       history_revision: 4,
+      oldest_seq: 1, replay_cursor: 2,
       messages: [message(1, 'old'), message(2, 'middle')],
       events: [text(1, 'Hel')],
       has_earlier: false,
@@ -29,14 +31,13 @@ describe('session history ownership', () => {
       messages: [message(2, 'middle'), message(3, 'latest')],
       events: [text(2, 'lo')],
       has_earlier: true,
-      before_message_seq: 2,
+      oldest_seq: 2, replay_cursor: 3,
     }
 
     const merged = mergeLatestHistory(current, latest)
 
     expect(merged.messages.map((item) => item.seq)).toEqual([1, 2, 3])
-    expect(merged.events).toHaveLength(1)
-    expect(merged.events[0].content).toBe('Hello')
+    expect(coalesceSessionEvents(merged.events).map((event) => event.content)).toEqual(['Hello'])
     expect(merged.has_earlier).toBe(false)
   })
 
@@ -53,66 +54,7 @@ describe('session history ownership', () => {
 
     const merged = mergeEarlierHistory(current, earlier)
 
-    expect(merged.events).toHaveLength(1)
-    expect(merged.events[0].content).toBe('Hello')
-  })
-
-  test('completes the newest turn across physical event pages before exposing older history', async () => {
-    const current = {
-      session,
-      history_revision: 7,
-      messages: [message(15, 'latest prompt')],
-      events: [text(600, 'end')],
-      has_earlier: true,
-      before_message_seq: 15,
-      before_event_seq: 500,
-    }
-    const pages = [
-      {
-        ...current,
-        messages: [],
-        events: [text(499, 'middle')],
-        before_event_seq: 250,
-      },
-      {
-        ...current,
-        messages: [],
-        events: [text(249, 'start')],
-        before_event_seq: undefined,
-      },
-      {
-        ...current,
-        messages: [message(1, 'earlier prompt')],
-        events: [],
-        has_earlier: false,
-        before_message_seq: undefined,
-        before_event_seq: undefined,
-      },
-    ]
-    let calls = 0
-
-    const loaded = mergeEarlierHistory(current, ...await loadEarlierHistoryPages(current, async () => pages[calls++]))
-
-    expect(calls).toBe(3)
-    expect(loaded.messages.map((item) => item.seq)).toEqual([1, 15])
-    expect(loaded.events[0].content).toBe('startmiddleend')
-  })
-
-  test('stops a bot thread at the page where a turn opens instead of loading its whole history', async () => {
-    const room = (seq, speaker) => ({ seq, session_id: 'bot', type: 'room_message', room_message: { speaker, text: `${speaker} ${seq}` }, at: new Date(seq * 1000).toISOString() })
-    const current = { session, history_revision: 3, messages: [], events: [room(900, 'bot')], has_earlier: true, before_event_seq: 900 }
-    const pages = [
-      { ...current, events: [room(600, 'bot')], before_event_seq: 600 },
-      { ...current, events: [room(300, 'user'), room(400, 'bot')], before_event_seq: 300 },
-      { ...current, events: [room(100, 'user')], has_earlier: false, before_event_seq: undefined },
-    ]
-    let calls = 0
-
-    const loaded = mergeEarlierHistory(current, ...await loadEarlierHistoryPages(current, async () => pages[calls++]))
-
-    expect(calls).toBe(2)
-    expect(loaded.events.map((event) => event.seq)).toEqual([300, 400, 600, 900])
-    expect(loaded.has_earlier).toBe(true)
+    expect(coalesceSessionEvents(merged.events).map((event) => event.content)).toEqual(['Hello'])
   })
 
   test('rejects a continuation page whose cursors do not advance', async () => {
@@ -122,7 +64,7 @@ describe('session history ownership', () => {
       messages: [message(15, 'latest prompt')],
       events: [],
       has_earlier: true,
-      before_message_seq: 15,
+      oldest_seq: 15,
     }
 
     await expect(loadEarlierHistoryPages(current, async () => current)).rejects.toThrow(
@@ -134,9 +76,9 @@ describe('session history ownership', () => {
 test('loads one bot page and keeps a newer arrival while prepending it', async () => {
   const current = {
     session: { id: 'bot', source_type: 'bot' }, history_revision: 7,
-    messages: [], events: [text(100, 'latest')], has_earlier: true, before_event_seq: 100,
+    messages: [], events: [text(100, 'latest')], has_earlier: true, oldest_seq: 100,
   }
-  const earlier = { ...current, events: [text(80, 'earlier')], before_event_seq: 80 }
+  const earlier = { ...current, events: [text(80, 'earlier')], oldest_seq: 80 }
   let calls = 0
   const pages = await loadEarlierHistoryPages(current, async () => {
     calls += 1
@@ -148,7 +90,7 @@ test('loads one bot page and keeps a newer arrival while prepending it', async (
   const arrived = { ...current, events: [text(101, 'latestnew')], latest_event_seq: 101 }
   const merged = mergeEarlierHistory(arrived, ...pages)
   expect(calls).toBe(1)
-  expect(merged.events.at(-1).content).toBe('earlierlatestnew')
+  expect(coalesceSessionEvents(merged.events).at(-1).content).toBe('earlierlatestnew')
   expect(merged.latest_event_seq).toBe(101)
-  expect(merged.before_event_seq).toBe(80)
+  expect(merged.oldest_seq).toBe(80)
 })

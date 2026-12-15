@@ -15,7 +15,6 @@ interface AppendedSessionPrompt {
 
 interface PromptDelivery {
   cloudRunId?: string
-  modelProfileId?: string
   clientRequestId?: string
   mode?: SubmitTurn['mode']
   beforeSend?: () => Promise<void>
@@ -44,7 +43,6 @@ export async function appendSessionPrompt(
     ...prompt,
     mode: delivery.mode,
     client_request_id: clientRequestId,
-    model_profile_id: delivery.modelProfileId,
   })
   telemetry.messageSent({
     queued: receipt.queued,

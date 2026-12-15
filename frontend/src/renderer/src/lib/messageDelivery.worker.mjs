@@ -37,7 +37,7 @@ const accept = (content, client_message_id) => saved.push({
 })
 globalThis.fetch = async (input, init) => {
   const { pathname } = new globalThis.URL(String(input))
-  if (pathname === '/v1/sessions/thread/messages') {
+  if (pathname === '/v1/threads/thread/messages') {
     return historyDown ? globalThis.Response.json({ error: 'unavailable' }, { status: 503 }) : globalThis.Response.json(page())
   }
   const body = JSON.parse(String(init.body ?? '{}'))
@@ -55,9 +55,6 @@ globalThis.fetch = async (input, init) => {
       turns.push(body.client_request_id)
       // A server that cannot steer can accept the input into the queue.
       if (!queueTurns && !delayCloudPersist) accept(body.text, body.client_request_id)
-    }
-    if (body.text === 'desktop retry') {
-      return globalThis.Response.json({ turn: { id: 'turn', status: 'pending' }, queued: false }, { status: 202 })
     }
     if (loseAcknowledgement) return globalThis.Response.json({ error: 'gateway timeout' }, { status: 504 })
     return globalThis.Response.json({ turn: { id: 'turn', thread_id: 'thread', status: 'queued' }, replayed, queued: queueTurns })
@@ -212,11 +209,12 @@ queryClient.setQueryData(keys.sessionQueue('thread'), {
   queue: [{ id: 'other-turn', actor_user_id: 'other', client_request_id: foreign.id, message: { text: 'another sender' } }],
 })
 steps.foreignReceipt = (await foreign.settled).acceptance
-const pending = send('desktop retry', 'run')
+const pending = send('local retry')
 await pending.settled
-const delivery = () => outboxTranscript(loaded(), outbox('thread'), 'self', queryClient.getQueryData(keys.sessionOutbox('thread')))
+queryClient.setQueryData(keys.sessionOutbox('thread'), [{ client_request_id: pending.id, text: 'local retry', created_at: '2026-11-28T07:00:00Z' }])
+const delivery = () => outboxTranscript(loaded(), outbox('thread'), undefined, queryClient.getQueryData(keys.sessionOutbox('thread')))
   .messages.find((message) => message.client_message_id === pending.id)?.delivery?.state
-steps.pendingMachine = delivery()
+steps.pendingLocal = delivery()
 refuse = 'already claimed'
 try {
   await changeDelivery(queryClient, 'thread', pending.id, 'discard')

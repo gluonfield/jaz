@@ -690,16 +690,16 @@ test('Desktop unified single-origin mode: all session, turn, pin, and sidebar ca
     calls.push({ origin: parsed.origin, method, path: parsed.pathname, auth: new Headers(init?.headers).get('Authorization') })
     expect(parsed.origin).toBe('http://127.0.0.1:5299')
 
-    if (parsed.pathname === '/v1/sessions' && method === 'POST') {
+    if (parsed.pathname === '/v1/threads' && method === 'POST') {
       const body = JSON.parse(String(init.body))
       if (body.model_profile_id) {
         return Response.json({ id: 'thr_cloud_1', slug: 'thr_cloud_1', run_id: 'run_cloud_1', backend: 'cloud', title: 'Cloud Hydrogen', status: 'idle', runtime: 'acp', created_at: '2026-11-22T12:10:00Z', updated_at: '2026-11-22T12:10:00Z', last_attention_at: '2026-11-22T12:10:00Z' })
       }
       return Response.json({ id: 'loc_1', slug: 'loc_1', title: 'Local work', status: 'idle', runtime: 'acp', created_at: '2026-11-22T10:00:00Z', updated_at: '2026-11-22T10:00:00Z', last_attention_at: '2026-11-22T10:00:00Z' })
     }
-    if (parsed.pathname === '/v1/sessions' && method === 'GET') {
+    if (parsed.pathname === '/v1/threads' && method === 'GET') {
       return Response.json({
-        sessions: [
+        threads: [
           { id: 'thr_cloud_1', slug: 'thr_cloud_1', backend: 'cloud', title: 'Cloud Hydrogen', status: 'idle', runtime: 'acp', created_at: '2026-11-22T12:10:00Z', updated_at: '2026-11-22T12:10:00Z', last_attention_at: '2026-11-22T12:10:00Z' },
           { id: 'loc_1', slug: 'loc_1', title: 'Local work', status: 'idle', runtime: 'acp', created_at: '2026-11-22T10:00:00Z', updated_at: '2026-11-22T12:00:00Z', last_attention_at: '2026-11-22T12:00:00Z' },
         ],
@@ -710,11 +710,12 @@ test('Desktop unified single-origin mode: all session, turn, pin, and sidebar ca
       return Response.json({ turn: { id: 'trn_l1', thread_id: 'loc_1', status: 'running' }, replayed: false, queued: false })
     }
     if (parsed.pathname === '/v1/threads/thr_cloud_1/turns' && method === 'POST') {
-      expect(JSON.parse(init.body)).toMatchObject({ text: 'hello cloud', mode: 'steer', model_profile_id: 'vertex-prod' })
+      expect(JSON.parse(init.body)).toEqual({ text: 'hello cloud', mode: 'steer', client_request_id: expect.any(String) })
       return Response.json({ turn: { id: 'trn_c1', thread_id: 'thr_cloud_1', status: 'queued' }, replayed: false, queued: true })
     }
-    if (parsed.pathname === '/v1/sessions/thr_cloud_1/pin' && method === 'POST') {
-      return Response.json({ id: 'thr_cloud_1', slug: 'thr_cloud_1', backend: 'cloud', pinned: true, status: 'idle', runtime: 'acp', created_at: '2026-11-22T12:10:00Z', updated_at: '2026-11-22T12:10:00Z', last_attention_at: '2026-11-22T12:10:00Z' })
+    if (parsed.pathname === '/v1/threads/thr_cloud_1/user-state' && method === 'PUT') {
+      expect(JSON.parse(init.body)).toEqual({ pinned: true })
+      return Response.json({ thread_id: 'thr_cloud_1', pinned: true })
     }
     throw new Error(`Unexpected local ${method} ${parsed.pathname}`)
   })
@@ -733,7 +734,6 @@ test('Desktop unified single-origin mode: all session, turn, pin, and sidebar ca
   await api.appendSessionPrompt('loc_1', 'hello local', {})
   await api.appendSessionPrompt('thr_cloud_1', 'hello cloud', {}, {
     cloudRunId: 'run_cloud_1',
-    modelProfileId: 'vertex-prod',
   })
   const pinned = await api.setSessionPinned('thr_cloud_1', true)
   expect(pinned.pinned).toBe(true)
@@ -779,7 +779,7 @@ test('Org members API, typeahead filtering, email detection, and board requests 
       return Response.json({ font_scale: 1, grid_cols: 6, row_height: 120, tiles: [] })
     }
     if (parsed.pathname.startsWith('/v1/apps/') && method !== 'GET') {
-      return Response.json({ ok: true })
+      return Response.json({ canceled: false, thread_id: 'thr_1' })
     }
     if (parsed.pathname === '/v1/spaces' && method === 'POST') {
       return Response.json({ id: 'sp_1', name: body.name, visibility: body.visibility || 'selected', can_edit: true })
@@ -843,7 +843,7 @@ test('Org members API, typeahead filtering, email detection, and board requests 
   })
 })
 
-test('cloudThreadToSession infers agent and openCloudThreadEvents streams canonical format=session events directly', async () => {
+test('cloudThreadToSession keeps agent identity explicit and openCloudThreadEvents streams canonical format=session events directly', async () => {
   const { api } = fixture()
   const geminiSess = api.cloudThreadToSession({
     id: 'thr_1',
@@ -855,18 +855,19 @@ test('cloudThreadToSession infers agent and openCloudThreadEvents streams canoni
     reasoning_effort: 'high',
     updated_at: '2026-11-24T14:51:22Z',
   })
-  expect(geminiSess.runtime_ref?.agent).toBe('gemini')
+  expect(geminiSess.runtime_ref?.agent).toBeUndefined()
 
   const codexSess = api.cloudThreadToSession({
     id: 'thr_2',
     run_id: 'thr_2',
     title: 'Codex',
-    status: 'idle',
+    runtime_ref: { agent: 'codex', execution_mode: 'local_acp' },
+    status: 'starting',
     model_profile_id: 'acp:codex',
     model: 'gpt-6.1-sol',
     updated_at: '2026-11-24T14:51:22Z',
   })
-  expect(codexSess.runtime_ref?.agent).toBe('codex')
+  expect(codexSess).toMatchObject({ status: 'running', runtime_ref: { agent: 'codex', execution_mode: 'local_acp' } })
 
   let requestedUrl = ''
   const sseBody = [
@@ -938,7 +939,7 @@ test('listCloudModelProfiles preserves reasoning efforts and Cloud thread/projec
       return Response.json({ turn: { id: 'waiting', thread_id: 'thr_1', status: 'queued' }, replayed: false, queued: true })
     }
     if (parsed.pathname === '/v1/threads/thr_1/cancel') {
-      return Response.json({ ok: true })
+      return Response.json({ canceled: false, thread_id: 'thr_1' })
     }
     if (parsed.pathname === '/v1/spaces' && init.method === 'POST') {
       return Response.json({ id: 'sp_priv', name: body.name, visibility: body.visibility, can_edit: true })
@@ -956,8 +957,8 @@ test('listCloudModelProfiles preserves reasoning efforts and Cloud thread/projec
     status: 'ready',
   })
 
-  await api.cancelSession('thr_1', true)
-  await api.setSessionTitle('thr_1', 'Renamed', true)
+  expect(await api.cancelSession('thr_1')).toEqual({ canceled: false, thread_id: 'thr_1' })
+  await api.setSessionTitle('thr_1', 'Renamed')
   await api.moveSessionToSpace('thr_1', 'sp_priv')
   const comment = { type: 'selection', text: 'Current step', comment: 'Explain the next step' }
   await api.appendSessionPrompt('thr_1', '', {
@@ -1072,7 +1073,7 @@ test.each(['local', 'cloud'])('canonical %s history, queue and opening turn use 
       return Response.json({
         session, messages: [], events: [],
         has_earlier: latest, oldest_seq: latest ? 30 : 1,
-        server_head: 48, replay_cursor: latest ? 48 : 29,
+        server_head_seq: 48, replay_cursor: latest ? 48 : 29,
         last_seq: latest ? 48 : 29, latest_event_seq: latest ? 48 : 29, history_revision: 3,
         acp_state: 'idle',
       })
@@ -1096,7 +1097,7 @@ test.each(['local', 'cloud'])('canonical %s history, queue and opening turn use 
   expect(opened.map((item) => item.sessionId)).toEqual(['th'])
 
   const latest = await api.getSessionMessagesPage('th')
-  const older = await api.getSessionMessagesPage('th', { beforeSeq: latest.oldest_seq, historyRevision: latest.history_revision })
+  const older = await api.getSessionMessagesPage('th', latest)
   expect(requests.slice(2).map((request) => request.search)).toEqual(['?limit=200', '?limit=200&before_seq=30&history_revision=3'])
   expect(older).toMatchObject({ server_head_seq: 48, replay_cursor: 29 })
   const mutation = await api.mutateSessionQueue('th', { op: 'edit', id: 'waiting', message: { text: 'Revised' } })
@@ -1119,7 +1120,7 @@ test('cloudThreadToSession preserves failed error text and resolves Codex/Claude
   })
   expect(failed.status).toBe('error')
   expect(failed.error).toBe('codex_oauth api error (status 400): model not supported')
-  expect(failed.runtime_ref?.agent).toBe('codex')
+  expect(failed.runtime_ref?.agent).toBeUndefined()
 
   const profiles = [
     { profile_id: 'vertex-default', provider: 'vertex', agent: 'gemini', default_model: 'google/gemini-4-neon', default_effort: 'high', models: [{ value: 'google/gemini-4-neon', label: 'Gemini 4 Neon' }] },

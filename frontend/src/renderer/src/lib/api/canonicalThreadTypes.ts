@@ -246,18 +246,47 @@ export type BrowserAnnotationViewport = {
   width?: number
 }
 
+export type CancelReceipt = {
+  canceled: boolean
+  thread_id: string
+  turn?: Turn
+}
+
 export type Capabilities = {
+  apps?: boolean
+  auth_refresh?: boolean
+  boards?: boolean
+  bots?: boolean
+  cloud_environments?: boolean
+  cloud_instructions?: boolean
+  connected_machines?: boolean
   create_with_initial_message?: boolean
   environments?: boolean
+  feed?: boolean
   git_diff?: boolean
+  github?: boolean
+  loops?: boolean
+  mcp_apps?: boolean
   memory?: boolean
   message_reactions?: boolean
   message_replies?: boolean
+  native_codex_exec_remote?: boolean
   pagination?: boolean
+  plan_mode?: boolean
+  public_shares?: boolean
   push?: boolean
   queue_mutations?: boolean
+  server_bot_context?: boolean
+  session_file_read?: boolean
+  spaces?: boolean
   sse_resume?: boolean
+  swarm?: boolean
+  thread_controls?: boolean
+  thread_plugin_views?: boolean
+  thread_search?: boolean
+  unified_local_execution?: boolean
   voice?: boolean
+  widgets?: boolean
   [key: string]: boolean | undefined
 }
 
@@ -269,8 +298,19 @@ export type Citation = {
 }
 
 export type CreateThread = {
+  agent?: string
+  artifact_surface?: "chat" | "canvas"
+  backend?: "cloud"
   client_message_id?: string
+  cloud_credential_profile_id?: string
+  config_options?: {
+    [key: string]: string
+  }
+  device_cwd?: string
+  device_grant_id?: string
+  directory?: string
   environment_id?: string | null
+  execution_mode?: "cloud" | "local_acp"
   executor_target?: string
   git_repos?: Array<RepoAttachment>
   idempotency_key?: string
@@ -278,11 +318,19 @@ export type CreateThread = {
   machine_id?: string
   model?: string
   model_profile_id?: string
+  model_provider?: string
   reasoning_effort?: string
+  runtime?: "acp"
   source_id?: string
   source_type?: string
   space_id?: string | null
   title?: string
+  worktree?: boolean
+}
+
+export type DeleteReceipt = {
+  deleted: boolean
+  id: string
 }
 
 export type Discovery = {
@@ -552,11 +600,19 @@ export type QueueMutation = {
 } | {
   ids: Array<string>
   op: "reorder"
+} | {
+  message: {
+    action: QueuedAction
+    text: string
+  }
+  op: "append"
 }
+
+export type QueuedAction = "archive" | "unarchive" | "compact" | "repo/commit" | "repo/push" | "repo/merge" | "repo/merge-from-main" | "repo/restore-worktree"
 
 export type QueuedTurn = Turn & {
   message: {
-    action?: "archive" | "unarchive" | "compact" | "repo/commit" | "repo/push" | "repo/merge" | "repo/merge-from-main" | "repo/restore-worktree"
+    action?: QueuedAction
     attachment_ids?: Array<string>
     contexts?: Array<MessageContext>
     goal_requested?: boolean
@@ -637,7 +693,11 @@ export type RoomMessageEvent = {
 
 export type RuntimeRef = {
   agent?: string
+  artifact_surface?: "chat" | "widget" | "canvas"
   cwd?: string
+  execution_mode?: "local_acp" | "cloud"
+  project_path?: string
+  session_id?: string
   type?: string
 }
 
@@ -662,7 +722,7 @@ export type Session = {
   source_id?: string
   source_type?: string
   space_id?: string
-  status: string
+  status: ThreadState
   title?: string
   unread?: boolean
   updated_at: string
@@ -805,14 +865,19 @@ export type TaskChange = {
 }
 
 export type Thread = {
+  archived?: boolean
+  completed_at?: string
   created_at: string
   environment_id?: string
+  error?: string
   id: string
+  last_attention_at?: string
   latest_event_seq?: Sequence
   model?: string
   model_profile_id?: string
   opening_turn_id?: string
   owner_user_id?: string
+  pinned?: boolean
   reasoning_effort?: string
   run_id?: string
   runtime_ref?: RuntimeRef
@@ -821,7 +886,36 @@ export type Thread = {
   space_id?: string | null
   status: string
   title?: string
+  unread?: boolean
   updated_at: string
+}
+
+export type ThreadPatch = {
+  space_id?: string
+  title?: string
+}
+
+export type ThreadState = "idle" | "running" | "error" | "interrupted"
+
+export function threadState(raw: string): ThreadState {
+  switch (raw.toLowerCase()) {
+    case "canceled": return "interrupted"
+    case "cancelled": return "interrupted"
+    case "error": return "error"
+    case "failed": return "error"
+    case "interrupted": return "interrupted"
+    case "queued": return "running"
+    case "running": return "running"
+    case "starting": return "running"
+    default: return "idle"
+  }
+}
+
+export type ThreadUserState = {
+  archived?: boolean
+  last_read_seq?: Sequence
+  pinned?: boolean
+  unread?: boolean
 }
 
 export type Turn = {

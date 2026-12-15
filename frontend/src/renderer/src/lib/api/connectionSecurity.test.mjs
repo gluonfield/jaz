@@ -156,7 +156,7 @@ test('event reconnection renews the read ticket and resumes from the last delive
     requests += 1
     return Response.json({ resource_ticket: { token: `ticket-${requests}`, expires_at: new Date(Date.now() + 60_000).toISOString() } })
   })
-  closeStream = api.openEventStream('/v1/sessions/thread/events?after_seq=4', { message: (event) => received.push(event.data) })
+  closeStream = api.openEventStream('/v1/threads/thread/events?format=session&after_seq=4', { message: (event) => received.push(event.data) })
   await settle()
   expect(sources[0].url.searchParams.get('ticket')).toBe('ticket-1')
   sources[0].handlers.get('message')({ data: 'delivered', lastEventId: '7' })
@@ -260,7 +260,7 @@ test('session clear aborts an authenticated response body after its headers arri
       init.signal.addEventListener('abort', () => controller.error(new Error('Session ended')), { once: true })
     },
   })))
-  const response = await api.apiFetch('/v1/sessions/thread/messages')
+  const response = await api.apiFetch('/v1/threads/thread/messages')
   const body = response.text().catch((error) => error)
   api.clearApiSession()
   expect(await body).toBeInstanceOf(Error)
@@ -269,7 +269,7 @@ test('session clear aborts an authenticated response body after its headers arri
 test('write acknowledgements keep their null-body status when Chromium exposes an empty body', async () => {
   const { api } = fixture()
   replace('fetch', async () => Object.defineProperty(new Response(null, { status: 204 }), 'body', { value: new ReadableStream() }))
-  expect(await api.post('/v1/sessions/thread/voice/transcript', [])).toBeUndefined()
+  expect(await api.post('/v1/threads/thread/voice/transcript', [])).toBeUndefined()
 })
 
 test('assertBackendRelativePath and apiFetch reject protocol-relative and backslash paths before attaching Authorization', () => {

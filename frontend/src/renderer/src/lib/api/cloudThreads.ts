@@ -1,4 +1,4 @@
-import type { Thread, Turn } from '@/lib/api/canonicalThreadTypes'
+import { threadState, type Thread } from '@/lib/api/canonicalThreadTypes'
 import { queryOptions } from '@tanstack/react-query'
 import { ApiError } from '@/lib/api/response'
 import { cloudWorkspaceHeaders } from '@/lib/api/cloudScope'
@@ -6,14 +6,9 @@ import type { ModelPickerOption, PickerAgentOption } from '@/lib/modelPicker'
 import { formatModelLabel, modelSuggestionFor } from '@/lib/modelSuggestion'
 import { reasoningEffortLabel } from '@/lib/reasoningEfforts'
 import { keys } from '@/lib/query/keys'
-import {
-  del as cloudDel,
-  get as cloudGet,
-  patch as cloudPatch,
-  post as cloudPost,
-} from './client'
+import { get as cloudGet } from './client'
 import type { ConnectedMachine } from './serverTypes'
-import type { ReasoningEffortOption, RuntimeRef, Session } from './types'
+import type { ReasoningEffortOption, Session } from './types'
 
 export type RawCloudModelOption = string | ModelPickerOption
 
@@ -32,34 +27,6 @@ export interface CloudModelProfile {
 
 type RawCloudModelProfile = Omit<CloudModelProfile, 'models'> & {
   models?: RawCloudModelOption[] | null
-}
-
-export interface CloudThread extends Omit<Thread, 'created_at'> {
-  org_id?: string
-  run_id: string
-  title: string
-  error?: string
-  turn_epoch?: number
-  turn_actor_user_id?: string | null
-  runtime_ref?: Partial<RuntimeRef>
-  runtime_ref_json?: Record<string, unknown> | null
-  pinned?: boolean
-  archived?: boolean
-  unread?: boolean
-  created_at?: string
-}
-
-export type CloudTurn = Turn
-
-export interface CloudSessionEvent {
-  thread_id: string
-  seq: number
-  org_id?: string
-  turn_epoch?: number
-  actor_user_id?: string | null
-  type: string
-  payload?: Record<string, unknown> | null
-  created_at: string
 }
 
 const CLOUD_PROVIDER_META: Record<string, { label: string; logoAgent: string }> = {
@@ -378,92 +345,31 @@ export const cloudMachinesQuery = (account: string, workspaceID?: string) => que
   refetchInterval: 15_000,
 })
 
-function mapCloudThreadStatus(status: string | undefined): Session['status'] {
-  switch ((status ?? '').toLowerCase()) {
-    case 'running':
-    case 'queued':
-      return 'running'
-    case 'error':
-    case 'failed':
-      return 'error'
-    case 'interrupted':
-      return 'interrupted'
-    default:
-      return 'idle'
-  }
-}
-
-function inferCloudThreadAgent(modelProfileId?: string, model?: string): string {
-  const profile = (modelProfileId ?? '').trim().toLowerCase()
-  if (profile.startsWith('acp:')) {
-    const agent = profile.slice(4).trim()
-    if (agent) return agent
-  }
-  const m = (model ?? '').trim().toLowerCase()
-  if (m.includes('gemini') || m.startsWith('google/') || profile.includes('vertex') || profile.includes('gemini') || profile.includes('antigravity')) return 'gemini'
-  if (m.includes('claude') || profile.includes('anthropic') || profile.includes('claude') || profile.includes('bedrock')) return 'claude'
-  if (m.includes('grok') || profile.includes('xai') || profile.includes('grok')) return 'grok'
-  if (m.includes('kimi') || profile.includes('moonshot') || profile.includes('kimi')) return 'kimi'
-  if (m.includes('gpt') || m.includes('codex') || profile.includes('openai') || profile.includes('codex')) return 'codex'
-  return ''
-}
-
-export function cloudThreadToSession(thread: CloudThread): Session {
-  const ref = thread.runtime_ref ?? thread.runtime_ref_json ?? {}
-  const updatedAt = thread.updated_at || thread.created_at || new Date().toISOString()
-  const agent = (typeof ref.agent === 'string' && ref.agent.trim()) || inferCloudThreadAgent(thread.model_profile_id, thread.model)
+export function cloudThreadToSession(thread: Thread): Session {
   return {
     id: thread.id,
     slug: thread.id,
-    title: thread.title || undefined,
-    source_type: thread.source_type || undefined,
-    source_id: thread.source_id || undefined,
-    status: mapCloudThreadStatus(thread.status),
-    ...(thread.error?.trim() ? { error: thread.error.trim() } : {}),
+    title: thread.title,
+    status: threadState(thread.status ?? ''),
+    error: thread.error,
+    source_id: thread.source_id,
+    source_type: thread.source_type,
     runtime: 'acp',
-    runtime_ref: {
-      type: 'acp',
-      agent,
-      ...(ref.execution_mode === 'local_acp' ? { execution_mode: ref.execution_mode } : {}),
-      ...(typeof ref.cwd === 'string' ? { cwd: ref.cwd } : {}),
-    },
-    model_provider: thread.model_profile_id || undefined,
-    model: thread.model || undefined,
-    reasoning_effort: thread.reasoning_effort || undefined,
-    space_id: thread.space_id || undefined,
+    runtime_ref: { type: 'acp', agent: thread.runtime_ref?.agent, execution_mode: thread.runtime_ref?.execution_mode, cwd: thread.runtime_ref?.cwd },
+    model_provider: thread.model_profile_id,
+    model: thread.model,
+    reasoning_effort: thread.reasoning_effort,
+    space_id: thread.space_id ?? undefined,
     run_id: thread.run_id || thread.id,
     owner_user_id: thread.owner_user_id,
-    pinned: Boolean(thread.pinned),
-    archived: Boolean(thread.archived),
-    unread: Boolean(thread.unread),
     backend: 'cloud',
-    created_at: thread.created_at || updatedAt,
-    updated_at: updatedAt,
-    last_attention_at: updatedAt,
+    pinned: thread.pinned,
+    archived: thread.archived,
+    unread: thread.unread,
+    created_at: thread.created_at,
+    updated_at: thread.updated_at,
+    last_attention_at: thread.last_attention_at || thread.updated_at,
   }
-}
-
-export async function getCloudThread(threadId: string, signal?: AbortSignal): Promise<CloudThread> {
-  return cloudGet<CloudThread>(`/v1/threads/${encodeURIComponent(threadId)}`, { signal })
-}
-
-export async function patchCloudThread(
-  threadId: string,
-  patch: {
-    title?: string
-    space_id?: string
-  },
-): Promise<CloudThread> {
-  return cloudPatch<CloudThread>(`/v1/threads/${encodeURIComponent(threadId)}`, patch)
-}
-
-export async function deleteCloudThread(threadId: string): Promise<{ deleted: boolean; id: string }> {
-  return cloudDel<{ deleted: boolean; id: string }>(`/v1/threads/${encodeURIComponent(threadId)}`)
-}
-
-export async function cancelCloudThread(threadId: string): Promise<{ ok: boolean }> {
-  await cloudPost<unknown>(`/v1/threads/${encodeURIComponent(threadId)}/cancel`, {})
-  return { ok: true }
 }
 
 export { openCanonicalThreadEvents as openCloudThreadEvents } from '@/lib/api/sse'

@@ -1,6 +1,5 @@
 import type { SessionEvent, SessionMessages } from '@/lib/api/types'
 import { coalesceSessionEvents, mergeSessionEvent } from '@/lib/sessionEvents'
-import { historyReplayCursor } from '@/lib/sessionHistory'
 import { taskFinished, voiceAgentRunning, voiceReplyChunks, voiceTaskActivity, voiceTaskTerminalSeq, voiceTaskUpdate, type VoiceTask } from '@/lib/voice/delegation'
 import { voiceQuestion } from '@/lib/voice/question'
 import { voiceChatContext, voiceReplies, voiceThreadEvents, voiceToolContext } from '@/lib/voice/transcript'
@@ -53,7 +52,7 @@ export class VoiceTaskStream {
     if (this.stopped || !this.snapshot) {
       return
     }
-    this.stopEvents = this.source.subscribe(historyReplayCursor(this.snapshot) ?? 0, (event) => {
+    this.stopEvents = this.source.subscribe(this.snapshot?.replay_cursor ?? 0, (event) => {
       if (this.stopped || !this.snapshot || event.session_id !== this.snapshot.session.id || (event.acp?.id && event.acp.id !== event.session_id)) {
         return
       }
@@ -91,7 +90,7 @@ export class VoiceTaskStream {
         this.disconnected = true
         this.publish('Reconnecting to agent updates…')
       }
-    }, () => historyReplayCursor(this.snapshot) ?? 0)
+    }, () => this.snapshot?.replay_cursor ?? 0)
   }
 
   follow(task: VoiceTask) {
@@ -130,7 +129,7 @@ export class VoiceTaskStream {
           this.append(`Current chat identity: the user renamed you to ${JSON.stringify(snapshot.session.title)}. This is now your own name.`, false)
         }
         snapshot.events = coalesceSessionEvents(snapshot.events)
-        const cursor = historyReplayCursor(snapshot) ?? 0
+        const cursor = snapshot.replay_cursor
         this.liveEvents = this.liveEvents.filter((event) => (event.seq ?? 0) > cursor)
         for (const event of this.liveEvents) this.apply(snapshot, event)
         this.snapshot = snapshot
@@ -145,12 +144,11 @@ export class VoiceTaskStream {
   }
 
   private apply(snapshot: SessionMessages, event: SessionEvent) {
-    if (event.seq && event.seq <= (historyReplayCursor(snapshot) ?? 0)) {
+    if (event.seq && event.seq <= snapshot.replay_cursor) {
       return false
     }
     snapshot.events = mergeSessionEvent(snapshot.events, event)
-    snapshot.latest_event_seq = Math.max(snapshot.latest_event_seq, event.seq ?? 0)
-    if (snapshot.replay_cursor !== undefined) snapshot.replay_cursor = Math.max(snapshot.replay_cursor, event.seq ?? 0)
+    snapshot.replay_cursor = Math.max(snapshot.replay_cursor, event.seq ?? 0)
     snapshot.acp_state = event.acp?.state ?? snapshot.acp_state
     snapshot.acp_permissions = event.acp?.permissions ?? snapshot.acp_permissions
     const permission = event.permission

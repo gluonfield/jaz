@@ -1,4 +1,5 @@
 import { infiniteQueryOptions } from '@tanstack/react-query'
+import { threadPath } from './canonicalThreads'
 import { get, isCloudApiSession } from '@/lib/api/client'
 import { listRegularSessions } from '@/lib/api/sessions'
 import type { Session } from '@/lib/api/types'
@@ -16,12 +17,12 @@ export const archivedSessionsQuery = (query: string) => infiniteQueryOptions({
     }
     const params = new URLSearchParams({
       archived: 'true',
-      include_children: 'true',
       limit: '40',
       q: query,
     })
     if (pageParam) params.set('cursor', pageParam)
-    return get<{ sessions: Session[]; next_cursor?: string }>(`/v1/sessions?${params}`, { signal })
+    const { threads, next_cursor } = await get<{ threads: Session[]; next_cursor?: string }>(`${threadPath()}?${params}`, { signal })
+    return { sessions: threads, next_cursor }
   },
   getNextPageParam: (page) => page.next_cursor || undefined,
 })

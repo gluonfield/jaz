@@ -380,10 +380,10 @@ test('Desktop account selection replaces the sidebar list for another identity i
       return Response.json(status(owner))
     },
     onLocalRequest: (target, init) => {
-      expect(target.pathname).toBe('/v1/sessions')
+      expect(target.pathname).toBe('/v1/threads')
       const workspace = new Headers(init.headers).get('X-Jaz-Cloud-Workspace')
       expect([other.id, owner.id]).toContain(workspace)
-      return Response.json({ sessions: workspace === owner.id ? [ownedThread] : [previousThread] })
+      return Response.json({ threads: workspace === owner.id ? [ownedThread] : [previousThread] })
     },
   })
   const { queryClient, sidebarSessionsQuery } = f.mod
@@ -717,7 +717,7 @@ async function workspaceRoutesFixture({ active = 'local', stored, sessions = {},
         await projects
         return Response.json({ error: 'not found' }, { status: 404 })
       }
-      if (!url.pathname.startsWith('/v1/sessions/')) throw new Error(`Unexpected request ${url.pathname}`)
+      if (!url.pathname.startsWith('/v1/threads/')) throw new Error(`Unexpected request ${url.pathname}`)
       const id = url.pathname.split('/').at(-1)
       return sessions[active]?.includes(id) ? Response.json({ id }) : Response.json({ error: 'not found' }, { status: 404 })
     },

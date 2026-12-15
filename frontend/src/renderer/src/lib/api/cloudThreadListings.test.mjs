@@ -97,15 +97,17 @@ test('Paired Desktop reads active and archived Cloud chats through its local API
   replace('fetch', async (request) => {
     const url = new URL(String(request))
     expect(url.origin).toBe(localOrigin)
-    if (url.pathname === '/v1/threads') return Response.json({ threads: [mirrored] })
-    expect(url.pathname).toBe('/v1/sessions')
+    expect(url.pathname).toBe('/v1/threads')
+    if (!url.search) return Response.json({ threads: [mirrored] })
     expect(url.searchParams.get('archived')).toBe('true')
-    return Response.json({ sessions: [archivedMirror] })
+    expect(url.searchParams.get('cursor')).toBe('page-two')
+    return Response.json({ threads: [archivedMirror], next_cursor: 'page-three' })
   })
 
   const signal = new AbortController().signal
   expect(await api.sidebarSessionsQuery.queryFn({ signal })).toEqual([mirrored])
-  const page = await api.archivedSessionsQuery(bot.name).queryFn({ signal, pageParam: '' })
+  const page = await api.archivedSessionsQuery(bot.name).queryFn({ signal, pageParam: 'page-two' })
+  expect(page.next_cursor).toBe('page-three')
   expect(page.sessions).toEqual([archivedMirror])
 })
 

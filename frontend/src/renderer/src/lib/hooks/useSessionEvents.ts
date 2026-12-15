@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useEffectEvent, useState } from 'react'
 import { isCloudApiSession } from '@/lib/api/client'
+import { threadState } from '@/lib/api/canonicalThreadTypes'
 import { SWARM_UPDATED } from '@/lib/api/swarm'
 import { openSessionEvents } from '@/lib/api/sse'
 import type { SessionEvent, SessionMessages } from '@/lib/api/types'
@@ -8,7 +9,7 @@ import { invalidateSessionTurnQueries, swarmInvalidator } from '@/lib/query/inva
 import { keys } from '@/lib/query/keys'
 import { applyMessageReactions } from '@/lib/reactions'
 import { isSessionRefreshEventType, mergeSessionEvent } from '@/lib/sessionEvents'
-import { historyReplayCursor, isLocalBotHistory, reconcileLiveHistory } from '@/lib/sessionHistory'
+import { reconcileLiveHistory } from '@/lib/sessionHistory'
 
 // Subscribes to a session's SSE stream while mounted; events accumulate in
 // the query cache. Cache writes are batched and sidebar invalidations
@@ -20,10 +21,10 @@ export function useSessionEvents(
 ) {
   const queryClient = useQueryClient()
   const [swarmAvailable, setSwarmAvailable] = useState<boolean | 'legacy'>(false)
-  const afterSeq = historyReplayCursor(history)
-  const localBot = isLocalBotHistory(history)
+  const afterSeq = history?.replay_cursor
+  const bot = history?.session.source_type === 'bot'
   const cloud = history?.session.backend === 'cloud' || isCloudApiSession()
-  const historyRevision = history?.replay_cursor !== undefined ? history.history_revision : undefined
+  const historyRevision = history?.history_revision
   const ready = afterSeq !== undefined
   const hydratedEvents = history?.events
   const readCursor = useEffectEvent(() => afterSeq ?? 0)
@@ -57,7 +58,7 @@ export function useSessionEvents(
         refreshThrough = 0
         const inFlight = queryClient.isFetching({ queryKey: historyKey }) > 0
         await queryClient.invalidateQueries({ queryKey: historyKey }, { cancelRefetch: false })
-        if (!stopped && inFlight && (historyReplayCursor(cachedHistory()) ?? 0) < through) {
+        if (!stopped && inFlight && (cachedHistory()?.replay_cursor ?? 0) < through) {
           void queryClient.invalidateQueries({ queryKey: historyKey }, { cancelRefetch: false })
         }
       }, 50)
@@ -101,7 +102,7 @@ export function useSessionEvents(
         void refreshSwarm()
         return
       }
-      if (event.seq && event.seq <= (historyReplayCursor(cachedHistory()) ?? 0)) return
+      if (event.seq && event.seq <= (cachedHistory()?.replay_cursor ?? 0)) return
       notify(event)
       if (event.artifact?.kind === 'plugin-view') {
         void queryClient.invalidateQueries({ queryKey: keys.threadPluginViews(sessionId) })
@@ -126,7 +127,7 @@ export function useSessionEvents(
         const state = (event.acp?.state ?? '').toLowerCase()
         if (event.type === 'acp' && ['idle', 'failed', 'cancelled'].includes(state)) {
           if (!cloud && event.acp?.id === sessionId) {
-            const nextStatus = state === 'failed' ? 'error' : state === 'cancelled' ? 'interrupted' : 'idle'
+            const nextStatus = threadState(state)
             const nextError = state === 'failed' ? event.acp?.error?.trim() || undefined : undefined
             queryClient.setQueryData<SessionMessages>(keys.sessionMessages(sessionId), (prev) =>
               prev
@@ -159,9 +160,9 @@ export function useSessionEvents(
       connectedOnce = true
       disconnected = false
       if (!cloud || reconnected) void queryClient.invalidateQueries({ queryKey: keys.sessionQueue(sessionId) })
-      if (localBot || reconnected) refreshHistory()
+      if (bot || reconnected) refreshHistory()
       if (reconnected) void refreshSwarm()
-    }, () => historyReplayCursor(cachedHistory()) ?? 0)
+    }, () => cachedHistory()?.replay_cursor ?? 0)
     return () => {
       stopped = true
       stop()
@@ -171,6 +172,6 @@ export function useSessionEvents(
       if (pending.length) flush()
       if (listsTimer !== null) clearTimeout(listsTimer)
     }
-  }, [sessionId, ready, queryClient, localBot, cloud, historyRevision])
+  }, [sessionId, ready, queryClient, bot, cloud, historyRevision])
   return swarmAvailable
 }

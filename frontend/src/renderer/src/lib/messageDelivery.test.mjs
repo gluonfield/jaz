@@ -44,7 +44,7 @@ test('a sent message stays on screen from send until the saved copy of it is loa
       cloudInitiallyUnconfirmed: true,
       cloudAfterLostAcknowledgement: ['cloud acknowledgement lost'],
       cloudLostAcknowledgementSettled: true,
-      pendingMachine: 'pending',
+      pendingLocal: 'pending',
       failedDiscard: ['pending', true],
       confirmedDiscard: [null, false],
     })

@@ -1,7 +1,8 @@
 import { queryOptions } from '@tanstack/react-query'
 import { keys } from '../query/keys'
-import { get, post } from './client'
-import type { FeedItem, Session } from './types'
+import { get } from './client'
+import { updateThreadUserState } from './canonicalThreads'
+import type { FeedItem } from './types'
 
 export const feedQuery = queryOptions({
   queryKey: keys.feed,
@@ -12,6 +13,6 @@ export const feedQuery = queryOptions({
   refetchInterval: 15_000,
 })
 
-export function markThreadSeen(id: string): Promise<Session> {
-  return post<Session>(`/v1/sessions/${id}/seen`)
+export function markThreadSeen(id: string) {
+  return updateThreadUserState(id, { unread: false })
 }

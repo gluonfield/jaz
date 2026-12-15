@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from 'bun:test'
 import { readdirSync, readFileSync } from 'node:fs'
 import { coalesceSessionEvents, mergeSessionEvent } from '@/lib/sessionEvents'
-import { historyReplayCursor, mergeEarlierHistory, mergeHistoryDelta, mergeLatestHistory } from '@/lib/sessionHistory'
+import { mergeEarlierHistory, mergeHistoryDelta, mergeLatestHistory } from '@/lib/sessionHistory'
 import { fixture, replace, restoreCloudApiGlobals } from './cloudTestFixture'
 
 const traceDir = new URL('../../../../../../protocol/testdata/', import.meta.url)
@@ -48,15 +48,22 @@ function structured(events) {
 
 for (const file of readdirSync(traceDir).filter((name) => name.endsWith('.json'))) {
   const trace = JSON.parse(readFileSync(new URL(file, traceDir), 'utf8'))
-  test(`canonical replay / ${trace.name}`, async () => {
-    const { api } = fixture({ web: true })
+  test.each(['local', 'cloud', 'machine'])(`%s replay / ${trace.name}`, async (mode) => {
+    const { api } = fixture({ web: mode === 'cloud' })
+    const workspace = mode === 'machine' ? 'paired' : null
+    if (mode !== 'cloud') {
+      api.setApiServerMode('local')
+      api.setApiBaseUrl('http://127.0.0.1:5299')
+      if (workspace) api.setApiWorkspaceID(workspace)
+    }
     const after = trace.resume_after ?? 0
     const start = trace.live.filter((event) => event.seq <= after)
     const pending = trace.live.filter((event) => event.seq > after)
     let live = coalesceSessionEvents(start)
     const prefixes = trace.live.slice(0, start.length).map((_, i) => visible(coalesceSessionEvents(start.slice(0, i + 1))))
     const sessionId = trace.input[0].session_id
-    replace('fetch', async (input) => {
+    replace('fetch', async (input, init) => {
+      expect(init.headers.get('X-Jaz-Cloud-Workspace')).toBe(workspace)
       const url = new URL(String(input))
       expect(url.pathname).toBe(`/v1/threads/${sessionId}/events`)
       expect(url.searchParams.get('after_seq')).toBe(after ? String(after) : null)
@@ -67,7 +74,7 @@ for (const file of readdirSync(traceDir).filter((name) => name.endsWith('.json')
     let stop
     try {
       await new Promise((done) => {
-        stop = api.openCanonicalThreadEvents(sessionId, after, (event) => {
+        stop = api.openSessionEvents(sessionId, after, (event) => {
           received.push(event)
           live = mergeSessionEvent(live, event)
           prefixes.push(visible(live))
@@ -88,9 +95,9 @@ for (const file of readdirSync(traceDir).filter((name) => name.endsWith('.json')
 
     let history
     for (const step of trace.pages) {
-      const page = { ...step.want, messages: [], session: { ...step.want.session, backend: 'local' } }
+      const page = { ...step.want, messages: [], session: { ...step.want.session, backend: mode === 'local' ? 'local' : 'cloud' } }
       if (step.after !== null) {
-        expect(historyReplayCursor(history)).toBe(step.after)
+        expect(history.replay_cursor).toBe(step.after)
         replace('fetch', async (input) => {
           const url = new URL(String(input))
           expect(url.pathname).toBe(`/v1/threads/${sessionId}/messages`)
@@ -99,7 +106,7 @@ for (const file of readdirSync(traceDir).filter((name) => name.endsWith('.json')
           expect(url.searchParams.get('after_seq')).toBe(String(step.after))
           return Response.json(page)
         })
-        const delta = await api.getCloudHistoryDelta(sessionId, step.after, history, new AbortController().signal)
+        const delta = await api.getThreadHistoryDelta(sessionId, history, new AbortController().signal)
         history = mergeHistoryDelta(history, delta)
       } else if (step.before) {
         history = mergeEarlierHistory(history, page)
@@ -107,7 +114,7 @@ for (const file of readdirSync(traceDir).filter((name) => name.endsWith('.json')
         history = mergeLatestHistory(history, page)
       }
       expect(history.session.title).toBe(step.want.session.title)
-      const cursor = historyReplayCursor(history)
+      const cursor = history.replay_cursor
       expect(cursor).toBe(step.before ? page.server_head_seq : page.replay_cursor)
       if (cursor === page.server_head_seq) {
         const projected = coalesceSessionEvents(history.events)

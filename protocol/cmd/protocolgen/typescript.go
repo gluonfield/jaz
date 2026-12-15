@@ -9,6 +9,8 @@ import (
 )
 
 type schema struct {
+	StateMap   map[string]string `json:"x-jaz-state-map"`
+	Default    json.RawMessage   `json:"default"`
 	Ref        string            `json:"$ref"`
 	Type       string            `json:"type"`
 	Enum       []json.RawMessage `json:"enum"`
@@ -31,6 +33,13 @@ func typeScript(schemas map[string]json.RawMessage) ([]byte, error) {
 			return nil, fmt.Errorf("%s: %w", name, err)
 		}
 		fmt.Fprintf(&out, "\nexport type %s = %s\n", name, s.ts(""))
+		if s.StateMap != nil {
+			out.WriteString("\nexport function threadState(raw: string): ThreadState {\n  switch (raw.toLowerCase()) {\n")
+			for _, key := range slices.Sorted(maps.Keys(s.StateMap)) {
+				fmt.Fprintf(&out, "    case %q: return %q\n", key, s.StateMap[key])
+			}
+			fmt.Fprintf(&out, "    default: return %s\n  }\n}\n", s.Default)
+		}
 	}
 	return []byte(out.String()), nil
 }

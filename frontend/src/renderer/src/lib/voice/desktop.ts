@@ -8,7 +8,7 @@ export function createDesktopVoiceHost(): VoiceHost {
   return {
     getSettings: getVoiceSettings,
     connect: connectVoice,
-    readSession: (sessionId, signal) => getSessionMessagesPage(sessionId, { turns: 32 }, signal),
+    readSession: (sessionId, signal) => getSessionMessagesPage(sessionId, undefined, signal),
     subscribeSession: openSessionEvents,
     sendTask: sendVoiceTask,
     saveDiagnostics: saveVoiceDiagnostics,

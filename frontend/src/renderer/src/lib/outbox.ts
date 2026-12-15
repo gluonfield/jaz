@@ -16,7 +16,6 @@ export interface PendingUserMessage {
 export interface OutboxMessage extends PendingUserMessage {
   state: 'sending' | 'sent' | 'delivered' | 'failed'
   error?: string
-  unconfirmed?: boolean
 }
 
 // What a send needs to go out again.

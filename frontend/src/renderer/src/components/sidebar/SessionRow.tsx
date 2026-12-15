@@ -183,7 +183,7 @@ export function SessionRow({
 function useRenameSession(session: Session) {
   const queryClient = useQueryClient()
   const mutation = useMutation({
-    mutationFn: (title: string) => setSessionTitle(session.id, title, session.backend === 'cloud'),
+    mutationFn: (title: string) => setSessionTitle(session.id, title),
     onSettled: () => invalidateSessionLists(queryClient, { session: session.id }),
   })
   return (title: string) => {

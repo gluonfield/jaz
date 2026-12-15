@@ -10,7 +10,7 @@ test('an empty 204 or 202 acknowledges a write', async () => {
 
 test('JSON acknowledgements and server errors retain their existing contracts', async () => {
   await expect(readAPIResponse(Response.json({ accepted: true }))).resolves.toEqual({ accepted: true })
-  await expect(readAPIResponse(Response.json({ error: 'Could not save' }, { status: 503 }))).rejects.toMatchObject({ status: 503, message: 'Could not save' })
+  await expect(readAPIResponse(Response.json({ error: 'Could not save', code: 'turn_fenced' }, { status: 503 }))).rejects.toMatchObject({ status: 503, message: 'Could not save', code: 'turn_fenced' })
 })
 
 test('an empty 200 response still exposes a broken JSON contract', async () => {

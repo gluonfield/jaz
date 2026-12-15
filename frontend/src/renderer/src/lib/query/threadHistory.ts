@@ -1,13 +1,13 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { ApiError } from '@/lib/api/response'
-import { getCloudHistoryDelta, getLatestThreadHistory } from '@/lib/api/sessions'
+import { getThreadHistoryDelta, getLatestThreadHistory } from '@/lib/api/sessions'
 import type { SessionMessages } from '@/lib/api/types'
 import { keys } from '@/lib/query/keys'
-import { historyReplayCursor, mergeHistoryDelta } from '@/lib/sessionHistory'
+import { mergeHistoryDelta } from '@/lib/sessionHistory'
 
 export const mirroredHistory = new WeakMap<SessionMessages, boolean>()
 
-export async function refreshCloudHistory(
+export async function refreshThreadHistory(
   client: QueryClient,
   id: string,
   preferMirror: boolean,
@@ -26,21 +26,24 @@ export async function refreshCloudHistory(
 
   const checkpoint = mirroredHistory.get(current)
   mirroredHistory.delete(current)
-  const cachedCursor = historyReplayCursor(current)
-  let cursor = cachedCursor
-  if (!checkpoint && current.session.backend === 'cloud' && current.history_revision && cursor !== undefined) {
+  if (!checkpoint && current.history_revision && current.history_view) {
     const deltas: SessionMessages[] = []
     try {
       for (;;) {
-        const page = await getCloudHistoryDelta(id, cursor, deltas.at(-1) ?? current, signal)
+        const previous = deltas.at(-1) ?? current
+        const page = await getThreadHistoryDelta(id, previous, signal)
         if (!page) break
+        if (page.history_revision !== current.history_revision || page.replay_cursor < previous.replay_cursor) {
+          throw new ApiError(409, 'History changed')
+        }
         deltas.push(page)
-        const next = historyReplayCursor(page)
-        if (next === undefined || next <= cursor || next >= (page.server_head_seq ?? next)) break
-        cursor = next
+        if (page.replay_cursor === previous.replay_cursor || page.replay_cursor >= page.server_head_seq) break
       }
       signal.throwIfAborted()
       const latest = client.getQueryData<SessionMessages>(key) ?? current
+      if (latest.history_revision !== current.history_revision || latest.replay_cursor > current.replay_cursor) {
+        return { history: latest, snapshot: false }
+      }
       return { history: deltas.reduce(mergeHistoryDelta, latest), snapshot: false }
     } catch (error) {
       if (!(error instanceof ApiError && error.status === 409)) throw error
@@ -48,10 +51,8 @@ export async function refreshCloudHistory(
   }
 
   const history = await getLatestThreadHistory(id, false, signal)
-  if ('pages' in history) throw new Error('Expected a Cloud history snapshot')
-  const latestCursor = historyReplayCursor(history)
-  const rewound = cachedCursor !== undefined && latestCursor !== undefined && latestCursor < cachedCursor
-  if (rewound && history.history_revision >= current.history_revision) {
+  if ('pages' in history) throw new Error('Expected a thread history snapshot')
+  if (history.replay_cursor < current.replay_cursor && history.history_revision >= current.history_revision) {
     signal.throwIfAborted()
     client.setQueryData(keys.sessionEvents(id), [])
     if (history.history_revision === current.history_revision) return { history, snapshot: false }

@@ -39,7 +39,6 @@ export function useLiveSessionSend({
   const isCloud = history?.session.backend === 'cloud' || isCloudApiSession()
   const actor = isCloud ? currentCloudAccount().user?.id : undefined
   const sends = useOutbox(sessionId)
-  const machine = !isCloudApiSession() && history?.session.runtime_ref?.execution_mode === 'local_acp'
   const { data: durable } = useQuery(sessionOutboxQuery(sessionId, history?.session))
   const pending = sends.findLast((item) => item.state === 'sending' || item.state === 'sent')
   const transcript = useMemo(
@@ -84,8 +83,7 @@ export function useLiveSessionSend({
 
   const change = useCallback(async (id: string, op: OutboxAction) => {
     const failed = outbox(sessionId).find((item) => item.id === id && item.state === 'failed')
-    const confirmDiscard = op === 'discard' && machine && failed?.unconfirmed
-    if (!confirmDiscard && !durable?.some((item) => item.client_request_id === id)) {
+    if (!durable?.some((item) => item.client_request_id === id)) {
       if (!failed) return
       if (op === 'retry') await deliver(failed)
       else removeOutboxMessages(sessionId, [id])
@@ -100,7 +98,7 @@ export function useLiveSessionSend({
     } catch (cause) {
       onCriticalError(cause instanceof Error ? cause.message : 'Could not update delivery.')
     }
-  }, [deliver, durable, machine, onCriticalError, queryClient, router, sessionId])
+  }, [deliver, durable, onCriticalError, queryClient, router, sessionId])
 
   const retry = useCallback((id: string) => change(id, 'retry'), [change])
   const discard = useCallback((id: string) => change(id, 'discard'), [change])

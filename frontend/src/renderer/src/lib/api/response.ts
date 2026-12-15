@@ -1,11 +1,16 @@
+import type { Error as ErrorResponse } from './canonicalThreadTypes'
+
 export class ApiError extends Error {
   status: number
   body?: unknown
+  code?: ErrorResponse['code']
 
   constructor(status: number, message: string, body?: unknown) {
     super(message)
     this.status = status
     this.body = body
+    const payload = body as Partial<ErrorResponse> | null
+    if (typeof payload?.code === 'string') this.code = payload.code
   }
 }
 
@@ -15,8 +20,8 @@ export async function readAPIResponse<T>(res: Response): Promise<T> {
     let parsedBody: unknown
     try {
       parsedBody = await res.json()
-      const record = parsedBody as { error?: string } | null
-      if (record?.error) {
+      const record = parsedBody as Partial<ErrorResponse> | null
+      if (typeof record?.error === 'string' && record.error) {
         message = record.error
       }
     } catch {

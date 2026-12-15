@@ -1,16 +1,10 @@
+import type { RepoAttachment } from '@/lib/api/canonicalThreadTypes'
 import { queryOptions, useQuery } from '@tanstack/react-query'
 import { del, get, post } from '@/lib/api/client'
 import { keys } from '@/lib/query/keys'
 
-export interface CloudGitRepoSpec {
-  repo: string
-  base_branch?: string
-  mount_dir?: string
-}
-
-export interface CloudThreadGitRepoSpec extends CloudGitRepoSpec {
-  branch?: string
-}
+export type CloudGitRepoSpec = Omit<RepoAttachment, 'branch'>
+export type CloudThreadGitRepoSpec = RepoAttachment
 
 export interface CloudThreadRepoStatus {
   repo: string

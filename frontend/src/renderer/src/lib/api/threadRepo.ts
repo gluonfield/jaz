@@ -1,6 +1,6 @@
 import { queryOptions } from '@tanstack/react-query'
 import type { RepoChangeSummary, RepoFilePatch as ThreadFilePatch, RepoStatus } from '@/lib/api/canonicalThreadTypes'
-import { threadReadPath } from '@/lib/api/canonicalThreads'
+import { threadPath } from '@/lib/api/canonicalThreads'
 import { get } from '@/lib/api/client'
 import type { CloudThreadRepoStatus } from '@/lib/api/cloudThreadRepos'
 import { fileKey, type RepoFileChange, type RepoInfo } from '@/lib/api/types'
@@ -14,15 +14,11 @@ type ThreadRepoPatch = ThreadFilePatch & { diffs?: Preview[] }
 
 export type ThreadChangedFile = Omit<RepoFileChange, 'status'> & { status: string; source?: string }
 
-function repoPath(id: string, suffix: string, cloud: boolean): string {
-  return threadReadPath(id, '/repo' + suffix, 'git_diff', cloud)
-}
-
 export function sessionRepoQuery(id: string, cloud = false) {
   return queryOptions<ThreadRepoStatus>({
     queryKey: cloud ? [...keys.cloudThreadRepo(id), 'status'] : keys.sessionRepo(id),
     queryFn: async ({ signal }) => {
-      const status = await get<ThreadRepoStatus>(repoPath(id, '', cloud), { signal })
+      const status = await get<ThreadRepoStatus>(threadPath(id, '/repo'), { signal })
       const repos = status.repos ?? (status.attached && status.repo ? [{ ...status, repo: status.repo }] : [])
       return { ...status, repos }
     },
@@ -46,7 +42,7 @@ export function sessionRepoChangesQuery(id: string, repo = '', cloud = false) {
     queryKey: cloud ? [...keys.cloudThreadRepoChanges(id, repo), 'summary'] : keys.sessionRepoChanges(id),
     queryFn: async ({ signal }) => {
       const query = repo ? `?${new URLSearchParams({ repo })}` : ''
-      const data = await get<ThreadRepoChanges>(repoPath(id, '/changes', cloud) + query, { signal })
+      const data = await get<ThreadRepoChanges>(threadPath(id, '/repo/changes') + query, { signal })
       const legacy = data.changes ?? []
       const files: ThreadChangedFile[] = data.files?.map((file, index) => ({
         ...file,
@@ -74,7 +70,7 @@ export function sessionRepoFileDiffQuery(id: string, file: ThreadChangedFile, ba
       if (file.old_path) params.set('old_path', file.old_path)
       if (file.status === 'untracked') params.set('untracked', '1')
       if (base) params.set('base', base)
-      const data = await get<ThreadRepoPatch>(`${repoPath(id, '/diff', cloud)}?${params}`, { signal })
+      const data = await get<ThreadRepoPatch>(`${threadPath(id, '/repo/diff')}?${params}`, { signal })
       const previews = data.available === false || data.patch === undefined ? data.diffs ?? [] : []
       return { ...data, previews }
     },

@@ -7,6 +7,8 @@ import type {
   PluginView,
   ProviderSubagentEvent,
   PublicGoal as GoalState,
+  QueuedAction,
+  Session as WireSession,
   SessionEvent as WireSessionEvent,
 } from '@/lib/api/canonicalThreadTypes'
 import type { BotAvatar } from '@shared/bots'
@@ -21,22 +23,10 @@ export type {
   AgentCommand as AgentSessionCommand, AgentConfigOption as AgentSessionConfigOption,
   AgentSession as AgentSessionState, AgentTask, ArtifactEvent, Attachment, BotActivityEvent,
   GoalStatus, LoopCreatedEvent, MCPAppEvent, MCPInvocation, PlanEntry, PlanEntry as ACPPlanEntry, PlanEvent,
-  PluginView, PresentationEvent, ProviderSubagentEvent, ProviderSubagentStatus,
+  QueuedAction, RuntimeRef, PluginView, PresentationEvent, ProviderSubagentEvent, ProviderSubagentStatus,
   PublicGoal as GoalEvent, PublicGoal as GoalState, RoomMessageEvent, SideChatEvent,
   VaultApprovalSpec, VaultRequestSpec, VoiceMessage,
 } from '@/lib/api/canonicalThreadTypes'
-
-export interface RuntimeRef {
-  type: string
-  agent?: string
-  execution_mode?: 'local_acp'
-  session_id?: string
-  cwd?: string
-  project_path?: string
-  // Fixed when the thread is created; 'canvas' threads render a board instead
-  // of a transcript.
-  artifact_surface?: 'chat' | 'widget' | 'canvas'
-}
 
 // Provider-facing token fields: input includes cache reads/writes when the
 // runtime reports them that way. Cache fields are detail fields.
@@ -86,41 +76,18 @@ export interface CategoryUsage {
   usage: UsageTotals
 }
 
-export interface Session {
+export interface Session extends Omit<WireSession, 'backend'> {
   transcript_revision?: number
   latest_event_seq?: number
-  id: string
-  slug: string
-  title?: string
   parent_id?: string
-  // What started the thread, such as 'bot' for a bot's own thread or
-  // 'bot_worker' for one it started; absent for an interactive chat.
-  source_type?: string
-  // What the thread is about for its source, such as the environment a setup thread edits.
-  source_id?: string
-  status: 'idle' | 'running' | 'error' | 'interrupted'
   error?: string
-  archived?: boolean
-  pinned?: boolean
-  // Set when a turn completes, cleared by the /seen action; the Feed lists the
-  // idle threads carrying it.
-  unread?: boolean
   runtime: 'acp'
-  runtime_ref?: RuntimeRef
-  model_provider?: string
-  model?: string
-  reasoning_effort?: string
   goal?: GoalState
   actions?: SessionActions
   usage?: Usage
   queued_messages?: QueuedMessage[]
   pending_steer_message?: QueuedMessage
-  space_id?: string
-  run_id?: string
-  owner_user_id?: string
-  backend?: 'local' | 'cloud'
-  created_at: string
-  updated_at: string
+  backend?: WireSession['backend']
   last_attention_at: string
 }
 
@@ -198,17 +165,7 @@ export interface QueuedMessage extends QueuedMessageInput {
   client_request_id?: string
 }
 
-export type QueuedAction =
-  | 'archive'
-  | 'unarchive'
-  | 'compact'
-  | 'repo/commit'
-  | 'repo/push'
-  | 'repo/merge'
-  | 'repo/merge-from-main'
-  | 'repo/restore-worktree'
-
-// Git/forge state of a session's working directory (GET /v1/sessions/:id/repo).
+// Git/forge state of a session's working directory (GET /v1/threads/:id/repo).
 // git=false means "no cwd or not a git repo".
 export interface RepoRevision {
   branch?: string
@@ -442,17 +399,10 @@ export type ACPMeta = Record<
   }
 >
 
-export interface SessionMessages extends Partial<Pick<History, 'oldest_seq' | 'server_head_seq' | 'replay_cursor' | 'history_view' | 'metadata_etag' | 'queue' | 'pending_steers' | 'allowed_actions' | 'revision'>> {
+export interface SessionMessages extends Omit<History, 'session' | 'messages' | 'events' | 'acp_state'> {
   session: Session
   messages: ChatMessage[]
   events: SessionEvent[]
-  has_earlier: boolean
-  before_message_seq?: number
-  before_event_seq?: number
-  history_revision: number
-  history_etag?: string
-  latest_event_seq: number
-  history_target_event_seq?: number
   acp_meta?: ACPMeta
   acp_state?: string
   acp_assistant?: string

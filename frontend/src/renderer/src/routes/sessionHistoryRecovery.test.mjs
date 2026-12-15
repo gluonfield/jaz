@@ -15,12 +15,7 @@ test('thread history retries conflicts and keeps live bot replies visible across
     expect(result.recovered).toContain('Latest conversation')
     expect(result.recovered).toContain('Earlier current history')
     expect(result.recovered).not.toContain('Keep this conversation visible')
-    expect(result.requests).toEqual([
-      '', '?before_message_seq=3&history_revision=2&turns=24',
-      '', '?before_message_seq=3&history_revision=2&turns=24',
-      '', '?before_message_seq=3&history_revision=2&turns=24',
-      '', '?before_message_seq=3&history_revision=2&turns=24',
-    ])
+    expect(result.requests).toEqual(Array(4).fill(['?limit=200', '?limit=200&before_seq=3&history_revision=2']).flat())
     expect(result.requestsAfterUnmount).toBe(0)
     expect(result.failureRequests).toBe(2)
     expect(result.failed).toContain('Retry')

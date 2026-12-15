@@ -40,9 +40,9 @@ async function fixture({ autoAck = true, history, lostResponse = false, rejected
   const requests = []
   const wire = []
   const states = []
-  const snapshot = history ?? { session: { id: 'thread', title: 'Prime', status: 'running', source_type: 'bot' }, messages: [], events: [], acp_state: 'running', acp_permissions: [], latest_event_seq: 0 }
+  const snapshot = history ?? { session: { id: 'thread', title: 'Prime', status: 'running', source_type: 'bot' }, messages: [], events: [], acp_state: 'running', acp_permissions: [], replay_cursor: 0 }
   const subscriptions = []
-  let seq = snapshot.latest_event_seq
+  let seq = snapshot.replay_cursor
   let userTurnId
   let turn = 0
   const track = { enabled: true, stop() {} }
@@ -125,15 +125,6 @@ async function fixture({ autoAck = true, history, lostResponse = false, rejected
     }
     close() {}
   })
-  replace('EventSource', class {
-    constructor() {
-      subscriptions.push(this)
-    }
-    addEventListener(name, handler) {
-      this["on" + name] = handler
-    }
-    close() {}
-  })
   replace('fetch', async (url, init = {}) => {
     const path = new URL(url).pathname
     const body = init.body && JSON.parse(init.body)
@@ -143,7 +134,14 @@ async function fixture({ autoAck = true, history, lostResponse = false, rejected
       value = { ok: true }
     } else if (path.endsWith('/settings/voice')) {
       value = { agent: provider, provider, voice: provider === 'claude' ? 'buttery' : 'cove', providers: [{ id: provider, available: provider !== 'claude' }], voices: [provider === 'claude' ? 'buttery' : 'cove'] }
-    } else if (path.endsWith('/messages')) {
+    } else if (path === '/v1/threads/thread/events') {
+      return new Response(new ReadableStream({
+        start(controller) {
+          subscriptions.push(controller)
+          init.signal.addEventListener('abort', () => controller.close())
+        },
+      }), { headers: { 'Content-Type': 'text/event-stream' } })
+    } else if (path === '/v1/threads/thread/messages') {
       value = structuredClone(snapshot)
     } else if (path.endsWith('/connect')) {
       value = provider === 'claude' ? { provider, instructions: 'Thread context: ' + body.context } : { provider, sdp: 'v=0\r\nanswer' }
@@ -181,11 +179,11 @@ async function fixture({ autoAck = true, history, lostResponse = false, rejected
     emit({ type: 'input_transcript.added', item: { text, user_bidi_turn_id: id } })
     emit({ type: 'turn.done', turn: { id, role: 'user', transcript: text } })
   }
-  const agent = (event) => {
+  const agent = async (event) => {
     const record = { session_id: 'thread', at: new Date().toISOString(), seq: ++seq, ...event }
     snapshot.events.push(record)
-    snapshot.latest_event_seq = record.seq
-    subscriptions.at(-1).onmessage({ data: JSON.stringify(record) })
+    snapshot.replay_cursor = record.seq
+    subscriptions.at(-1).enqueue(new TextEncoder().encode(`data: ${JSON.stringify(record)}\n\n`))
   }
   const texts = () => wire.map((event) => event.content?.[0]?.text ?? '').join('')
   const speakable = () => wire.filter((event) => event.channel === 'speakable').map((event) => event.content[0].text).join('')
@@ -195,25 +193,25 @@ async function fixture({ autoAck = true, history, lostResponse = false, rejected
 
 const inputs = (f) => f.requests.filter((request) => request.path.endsWith('/agent/input'))
 
-function ask(f, id = 'question', text = 'Do you mean Hadrian?') {
+async function ask(f, id = 'question', text = 'Do you mean Hadrian?') {
   const permission = { id, session_id: 'thread', after_message_seq: f.snapshot.messages.at(-1)?.seq ?? 0, turn_started_at: '2026-10-21T10:00:00Z', status: 'pending', questions: [{ id: 'manufacturer', question: text }] }
   f.snapshot.acp_permissions = [permission]
-  f.agent({ type: 'permission_request', permission })
+  await f.agent({ type: 'permission_request', permission })
   return permission
 }
 
-function teardown(f, permission, origin = 'turn_cleanup') {
+async function teardown(f, permission, origin = 'turn_cleanup') {
   f.snapshot.acp_permissions = []
   f.snapshot.session.status = 'idle'
   f.snapshot.acp_state = 'idle'
-  f.agent({ type: 'acp', acp: { id: 'thread', state: 'idle', stop_reason: 'end_turn' } })
-  f.agent({ type: 'permission_response', permission: { ...permission, status: 'cancelled', origin } })
+  await f.agent({ type: 'acp', acp: { id: 'thread', state: 'idle', stop_reason: 'end_turn' } })
+  await f.agent({ type: 'permission_response', permission: { ...permission, status: 'cancelled', origin } })
 }
 
 test('teardown precedes speech: raw reply is admitted without a waiter or provider delegation', async () => {
   const f = await fixture()
-  teardown(f, ask(f))
-  f.agent({ type: 'room_message', room_message: { speaker: 'bot', bot_id: 'thread', text: 'I have the earlier task ready to continue.' } })
+  await teardown(f, await ask(f))
+  await f.agent({ type: 'room_message', room_message: { speaker: 'bot', bot_id: 'thread', text: 'I have the earlier task ready to continue.' } })
   f.speak('Yeah', 'late-reply')
   await delay(20)
   expect(inputs(f)).toHaveLength(1)
@@ -226,18 +224,18 @@ test('teardown precedes speech: raw reply is admitted without a waiter or provid
   expect(context.text).toContain('User: Yeah')
   expect(context.text).toContain('I have the earlier task ready to continue.')
   expect(f.requests.some((request) => request.path.endsWith('/interactive-response'))).toBe(false)
-  f.agent({ type: 'room_message', room_message: { speaker: 'bot', bot_id: 'thread', text: 'I searched memory and asked for clarification.' } })
+  await f.agent({ type: 'room_message', room_message: { speaker: 'bot', bot_id: 'thread', text: 'I searched memory and asked for clarification.' } })
   expect(f.wire.filter((event) => event.channel === 'speakable').every((event) => event.type === 'session.context.append' && !event.delegation_item_id)).toBe(true)
   f.delegate('Yeah', 'actual-delegation', 'late-reply')
   await delay(10)
   expect(inputs(f)).toHaveLength(1)
-  f.agent({ type: 'room_message', room_message: { speaker: 'bot', bot_id: 'thread', text: 'Here is the later result.' } })
+  await f.agent({ type: 'room_message', room_message: { speaker: 'bot', bot_id: 'thread', text: 'Here is the later result.' } })
   expect(f.wire.some((event) => event.channel === 'speakable' && event.delegation_item_id === 'actual-delegation')).toBe(true)
 })
 
 test('a finalized native transcript without a start event retains its turn identity', async () => {
   const f = await fixture()
-  teardown(f, ask(f))
+  await teardown(f, await ask(f))
   f.emit({ type: 'turn.done', turn: { id: 'final-only', role: 'user', transcript: 'Yeah' } })
   f.delegate('Yeah', 'real-item-1', 'final-only')
   f.delegate('Yeah', 'real-item-2', 'final-only')
@@ -249,9 +247,9 @@ test('a finalized native transcript without a start event retains its turn ident
 test.each(['Yeah', 'What is the time in London?', 'stop', 'Skip that question', 'I meant another company'])('pending and retained questions admit ordinary raw words: %s', async (text) => {
   for (const retained of [false, true]) {
     const f = await fixture()
-    const permission = ask(f)
+    const permission = await ask(f)
     if (retained) {
-      teardown(f, permission)
+      await teardown(f, permission)
     }
     f.speak(text)
     await delay(10)
@@ -266,10 +264,10 @@ test.each(['Yeah', 'What is the time in London?', 'stop', 'Skip that question', 
 test('remount reconstructs cleanup or unknown origin; explicit Stop retires the question', async () => {
   for (const origin of ['turn_cleanup', 'unknown', 'user_stop']) {
     const f = await fixture()
-    teardown(f, ask(f), origin === 'user_stop' ? 'unknown' : origin)
+    await teardown(f, await ask(f), origin === 'user_stop' ? 'unknown' : origin)
     if (origin === 'user_stop') {
-      f.agent({ type: 'acp', acp: { id: 'thread', state: 'running', origin: 'user_stop' } })
-      f.agent({ type: 'acp', acp: { id: 'thread', state: 'idle' } })
+      await f.agent({ type: 'acp', acp: { id: 'thread', state: 'running', origin: 'user_stop' } })
+      await f.agent({ type: 'acp', acp: { id: 'thread', state: 'idle' } })
     }
     session.dispose()
     const next = await fixture({ history: structuredClone(f.snapshot) })
@@ -285,9 +283,9 @@ test('remount reconstructs cleanup or unknown origin; explicit Stop retires the 
 
 test('capture freezes the original question before a newer question arrives', async () => {
   const f = await fixture()
-  ask(f)
+  await ask(f)
   f.emit({ type: 'turn.created', turn: { id: 'old-reply', role: 'user' } })
-  ask(f, 'new-question', 'Delete the project?')
+  await ask(f, 'new-question', 'Delete the project?')
   f.emit({ type: 'turn.done', turn: { id: 'old-reply', role: 'user', transcript: 'Yeah' } })
   await delay(10)
   expect(inputs(f)[0].body.contexts[0].text).toContain('Do you mean Hadrian?')
@@ -297,14 +295,14 @@ test('capture freezes the original question before a newer question arrives', as
 test('explicit answer, skip or a newer ordinary input consumes automatic eligibility', async () => {
   for (const resolution of ['answer', 'skip', 'new-input']) {
     const f = await fixture()
-    const permission = ask(f)
+    const permission = await ask(f)
     if (resolution === 'new-input') {
       f.snapshot.messages.push({ seq: 1, role: 'user', content: 'another task', created_at: f.snapshot.events.at(-1).at })
-      f.agent({ type: 'session' })
+      await f.agent({ type: 'session' })
       await delay(10)
     } else {
       f.snapshot.acp_permissions = []
-      f.agent({ type: 'permission_response', permission: { ...permission, status: 'selected', selected_option_id: 'answered', answers: resolution === 'skip' ? {} : { manufacturer: ['Yes'] } } })
+      await f.agent({ type: 'permission_response', permission: { ...permission, status: 'selected', selected_option_id: 'answered', answers: resolution === 'skip' ? {} : { manufacturer: ['Yes'] } } })
     }
     f.speak('Yeah')
     await delay(10)
@@ -315,7 +313,7 @@ test('explicit answer, skip or a newer ordinary input consumes automatic eligibi
 
 test.each([true, false])('one admission in either arrival order; delegation first: %s', async (first) => {
   const f = await fixture()
-  teardown(f, ask(f))
+  await teardown(f, await ask(f))
   if (first) {
     f.delegate('A provider interpretation', 'item-1', 'same-turn')
   }
@@ -336,7 +334,7 @@ test.each([true, false])('one admission in either arrival order; delegation firs
 
 test('ambiguous HTTP retry preserves the admission identity and original context', async () => {
   const f = await fixture({ lostResponse: true })
-  teardown(f, ask(f))
+  await teardown(f, await ask(f))
   f.speak('Yeah', 'retry-turn')
   await delay(20)
   expect(inputs(f)).toHaveLength(2)
@@ -348,7 +346,7 @@ test('ambiguous HTTP retry preserves the admission identity and original context
 
 test('an unadmitted reply leaves the question available for a newer user turn', async () => {
   const f = await fixture({ rejectedInput: true })
-  teardown(f, ask(f))
+  await teardown(f, await ask(f))
   f.speak('Yeah', 'rejected-turn')
   await delay(10)
   expect(inputs(f)).toHaveLength(1)
@@ -364,7 +362,7 @@ test('an unadmitted reply leaves the question available for a newer user turn', 
 for (const assistantTranscript of [false, true]) {
   test(`public deltas and a metadata-only delegation admit immediately while a question is pending (${assistantTranscript ? 'with' : 'without'} intervening assistant transcript)`, async () => {
     const f = await fixture()
-    ask(f)
+    await ask(f)
     f.emit({ type: 'session.input_transcript.delta', delta: 'Yeah', start_ms: 100 })
     f.emit({ type: 'session.delegation.created', offset_ms: 200, delegation: { id: 'public-first', target: 'client' } })
     await delay(10)
@@ -392,20 +390,20 @@ test('captured second delegation for one user turn is ignored after idle and lat
   f.emit(duplicateTurns[0])
   await delay(10)
   const answer = 'I only searched memory and asked a clarification. I had not started a research thread.'
-  f.agent({ type: 'room_message', room_message: { speaker: 'bot', bot_id: 'thread', text: answer } })
+  await f.agent({ type: 'room_message', room_message: { speaker: 'bot', bot_id: 'thread', text: answer } })
   await delay(10)
   f.snapshot.session.status = 'idle'
   f.snapshot.acp_state = 'idle'
-  f.agent({ type: 'acp', acp: { id: 'thread', state: 'idle' } })
+  await f.agent({ type: 'acp', acp: { id: 'thread', state: 'idle' } })
   await delay(10)
   f.emit(duplicateTurns[1])
   await delay(10)
   expect(f.requests.filter((request) => request.path.endsWith('/agent/input'))).toHaveLength(1)
   expect(f.texts()).not.toContain('finished without a written answer')
-  f.agent({ type: 'room_message', seq: 7, room_message: { speaker: 'bot', bot_id: 'thread', text: answer } })
+  await f.agent({ type: 'room_message', seq: 7, room_message: { speaker: 'bot', bot_id: 'thread', text: answer } })
   await delay(10)
   expect(f.speakable().match(/I only searched memory/g)).toHaveLength(2)
-  f.agent({ type: 'acp', seq: 8, acp: { id: 'thread', state: 'idle' } })
+  await f.agent({ type: 'acp', seq: 8, acp: { id: 'thread', state: 'idle' } })
   await delay(10)
   expect(f.speakable().match(/I only searched memory/g)).toHaveLength(2)
   // The same words in a genuinely new turn must still be admitted.
@@ -442,7 +440,7 @@ test('a disconnected result channel reports delivery failure once and keeps the 
   f.delegate('Check memory', 'first')
   await delay(10)
   f.channel.readyState = 'closed'
-  f.agent({ type: 'room_message', room_message: { speaker: 'bot', bot_id: 'thread', text: 'Only memory_search was called.' } })
+  await f.agent({ type: 'room_message', room_message: { speaker: 'bot', bot_id: 'thread', text: 'Only memory_search was called.' } })
   await delay(10)
   expect(f.states.filter((state) => state.phase === 'error')).toHaveLength(1)
   expect(f.states.at(-1).error).toContain('remains available in the chat')
@@ -468,8 +466,8 @@ test('Claude voice accepts native model resolution, delegates once and reads the
   expect(inputs(f)[0].body.message).toBe('Find the green file')
   expect(f.states.at(-1).transcript.filter((line) => line.role === 'user').map((line) => line.text)).toEqual(['Find the green file'])
   expect(f.wire.filter((event) => event.type === 'tool_result')).toHaveLength(1)
-  f.agent({ type: 'room_message', room_message: { speaker: 'bot', bot_id: 'thread', text: 'The file is notes/green.md.' } })
-  f.agent({ type: 'acp', acp: { id: 'thread', state: 'idle', stop_reason: 'end_turn' } })
+  await f.agent({ type: 'room_message', room_message: { speaker: 'bot', bot_id: 'thread', text: 'The file is notes/green.md.' } })
+  await f.agent({ type: 'acp', acp: { id: 'thread', state: 'idle', stop_reason: 'end_turn' } })
   await delay(30)
   expect(f.wire.some((event) => event.type === 'user_message' && event.data.kind === 'observation' && event.data.respond && event.data.text.includes('notes/green.md'))).toBe(true)
 })

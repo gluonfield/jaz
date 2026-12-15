@@ -22,7 +22,7 @@ const fixture = () => {
   let connection
   let reads = 0
   let closed = false
-  let read = async () => ({ ...structuredClone(disk), events: [], latest_event_seq: 0 })
+  let read = async () => ({ ...structuredClone(disk), events: [], replay_cursor: 0 })
   const stream = new VoiceTaskStream({
     read: () => {
       reads += 1
@@ -79,7 +79,7 @@ describe('voice consumes the existing agent event stream', () => {
       time = end
     }
     const f = fixture()
-    f.setRead(async () => ({ ...structuredClone(disk), session: { ...disk.session, source_type: 'bot' }, events: [], latest_event_seq: 0 }))
+    f.setRead(async () => ({ ...structuredClone(disk), session: { ...disk.session, source_type: 'bot' }, events: [], replay_cursor: 0 }))
     try {
       await f.stream.context()
       f.stream.start()
@@ -111,7 +111,7 @@ describe('voice consumes the existing agent event stream', () => {
     const f = fixture()
     const snapshot = structuredClone(disk)
     snapshot.events = []
-    snapshot.latest_event_seq = 0
+    snapshot.replay_cursor = 0
     snapshot.session.source_type = 'bot'
     snapshot.session.title = 'Prime'
     f.setRead(async () => structuredClone(snapshot))
@@ -295,10 +295,10 @@ describe('voice consumes the existing agent event stream', () => {
     const terminal = disk.events.findLast((event) => event.type === 'acp')
     f.emit(final)
     f.emit(terminal)
-    old.resolve({ ...structuredClone(disk), session: { ...disk.session, status: 'idle' }, messages: [], events: [], latest_event_seq: 0 })
+    old.resolve({ ...structuredClone(disk), session: { ...disk.session, status: 'idle' }, messages: [], events: [], replay_cursor: 0 })
     await tick()
     expect(f.sent.some((item) => item.text.includes('superseded'))).toBe(false)
-    current.resolve({ ...structuredClone(disk), events: [], latest_event_seq: 0 })
+    current.resolve({ ...structuredClone(disk), events: [], replay_cursor: 0 })
     await refreshing
     expect(f.sent.filter((item) => item.speak).map((item) => item.text).join('')).toBe(final.content)
     f.stream.stop()
@@ -354,13 +354,13 @@ describe('voice consumes the existing agent event stream', () => {
     f.stream.follow(f.task())
     await f.stream.refresh()
     const permission = { id: 'approval', status: 'pending', title: 'Allow the command?' }
-    f.setRead(async () => ({ ...structuredClone(disk), events: [], latest_event_seq: 0, acp_permissions: [permission] }))
+    f.setRead(async () => ({ ...structuredClone(disk), events: [], replay_cursor: 0, acp_permissions: [permission] }))
     f.emit({ type: 'permission_request', session_id: disk.session.id, permission, at: new Date().toISOString() })
     await f.stream.refresh()
     expect(f.sent.at(-1).speak).toBe(true)
     expect(f.sent.at(-1).text).toContain('needs your approval')
     expect(f.states.at(-1).activity).toBe('working')
-    f.setRead(async () => ({ ...structuredClone(disk), events: [], latest_event_seq: 0, acp_permissions: [] }))
+    f.setRead(async () => ({ ...structuredClone(disk), events: [], replay_cursor: 0, acp_permissions: [] }))
     f.emit({ type: 'permission_response', session_id: disk.session.id, permission: { ...permission, status: 'resolved' }, at: new Date().toISOString() })
     await f.stream.refresh()
     expect(f.sent.at(-1).speak).toBe(false)
@@ -390,7 +390,7 @@ describe('voice consumes the existing agent event stream', () => {
 
   test('live agent activity prevents idle context replays while the stored status is stale', async () => {
     const f = fixture()
-    f.setRead(async () => ({ ...structuredClone(disk), session: { ...disk.session, status: 'idle' }, messages: [], events: [], latest_event_seq: 0 }))
+    f.setRead(async () => ({ ...structuredClone(disk), session: { ...disk.session, status: 'idle' }, messages: [], events: [], replay_cursor: 0 }))
     await f.stream.context()
     f.stream.start()
     const reply = disk.events.findLast((event) => event.type === 'acp_message')
@@ -407,7 +407,7 @@ describe('voice consumes the existing agent event stream', () => {
     const f = fixture()
     const final = disk.events.findLast((event) => event.type === 'acp_message')
     const first = { ...final, seq: 1, content: 'Disk check: ' }
-    const initial = { ...structuredClone(disk), events: [first], latest_event_seq: 1 }
+    const initial = { ...structuredClone(disk), events: [first], replay_cursor: 1 }
     f.setRead(async () => structuredClone(initial))
     await f.stream.context()
     f.stream.start()
@@ -426,7 +426,7 @@ describe('voice consumes the existing agent event stream', () => {
 
   test('a bot reply is forwarded immediately while narration stays private', async () => {
     const f = fixture()
-    const bot = { ...structuredClone(disk), session: { ...disk.session, source_type: 'bot' }, events: [], latest_event_seq: 0 }
+    const bot = { ...structuredClone(disk), session: { ...disk.session, source_type: 'bot' }, events: [], replay_cursor: 0 }
     f.setRead(async () => structuredClone(bot))
     await f.stream.context()
     f.stream.start()
@@ -455,7 +455,7 @@ describe('voice consumes the existing agent event stream', () => {
         { seq: 11, session_id: disk.session.id, type: 'voice_message', at: '2026-11-29T10:00:01Z',
           voice: { id: 'active-u', call_id: callId, role: 'user', text: 'Current call utterance', at: '2026-11-29T10:00:01Z' } },
       ],
-      latest_event_seq: 11,
+      replay_cursor: 11,
     }
     f.setRead(async () => structuredClone(base))
     await f.stream.context()
@@ -474,7 +474,7 @@ describe('voice consumes the existing agent event stream', () => {
         { seq: 11, session_id: disk.session.id, type: 'voice_message', at: '2026-11-29T10:00:01Z',
           voice: { id: 'active-u', call_id: callId, role: 'user', text: 'Current call utterance', at: '2026-11-29T10:00:01Z' } },
       ],
-      latest_event_seq: 12,
+      replay_cursor: 12,
     }))
     f.connect(false)
     f.connect(true)
@@ -491,7 +491,7 @@ describe('voice consumes the existing agent event stream', () => {
       acp_state: 'running',
       messages: [disk.messages[0]],
       events: [],
-      latest_event_seq: 10,
+      replay_cursor: 10,
     }
     f.setRead(async () => structuredClone(base))
     await f.stream.context()
@@ -536,7 +536,7 @@ describe('voice consumes the existing agent event stream', () => {
       acp_state: 'running',
       messages: [disk.messages[0]],
       events: [],
-      latest_event_seq: 10,
+      replay_cursor: 10,
     }
     const completed = {
       ...structuredClone(disk),
@@ -549,7 +549,7 @@ describe('voice consumes the existing agent event stream', () => {
       events: [
         { seq: 15, session_id: disk.session.id, type: 'acp', at: '2026-11-29T10:05:05Z', acp: { id: disk.session.id, state: 'idle' } },
       ],
-      latest_event_seq: 15,
+      replay_cursor: 15,
     }
     f.setRead(async () => structuredClone(running))
     await f.stream.context()
@@ -593,9 +593,9 @@ describe('voice consumes the existing agent event stream', () => {
         { seq: 12, session_id: disk.session.id, type: 'acp_message', at: '2026-11-29T10:05:04Z', projection_key: 'acp_text:run2', content: 'Done.' },
         { seq: 13, session_id: disk.session.id, type: 'acp', at: '2026-11-29T10:05:05Z', acp: { id: disk.session.id, state: 'idle' } },
       ],
-      latest_event_seq: 13,
+      replay_cursor: 13,
     }
-    f.setRead(async () => ({ ...structuredClone(disk), session: { ...disk.session, status: 'running', source_type: '' }, messages: [disk.messages[0]], events: [], latest_event_seq: 10 }))
+    f.setRead(async () => ({ ...structuredClone(disk), session: { ...disk.session, status: 'running', source_type: '' }, messages: [disk.messages[0]], events: [], replay_cursor: 10 }))
     await f.stream.context()
     f.stream.start()
     f.stream.follow(f.task())
@@ -633,7 +633,7 @@ describe('voice consumes the existing agent event stream', () => {
         acp_state: 'running',
         messages: [disk.messages[0]],
         events: [],
-        latest_event_seq: 10,
+        replay_cursor: 10,
       }
       const completed = {
         ...structuredClone(disk),
@@ -646,7 +646,7 @@ describe('voice consumes the existing agent event stream', () => {
         events: [
           { seq: 16, session_id: disk.session.id, type: 'acp', at: '2026-11-29T10:05:05Z', acp: { id: disk.session.id, state: 'idle' } },
         ],
-        latest_event_seq: 16,
+        replay_cursor: 16,
       }
       f.setRead(async () => structuredClone(running))
       await f.stream.context()
@@ -688,7 +688,7 @@ describe('voice consumes the existing agent event stream', () => {
       acp_state: 'running',
       messages: [disk.messages[0]],
       events: [],
-      latest_event_seq: 10,
+      replay_cursor: 10,
     }
     const completed = {
       ...structuredClone(disk),
@@ -701,7 +701,7 @@ describe('voice consumes the existing agent event stream', () => {
       events: [
         { seq: 15, session_id: disk.session.id, type: 'acp', at: '2026-11-29T10:05:05Z', acp: { id: disk.session.id, state: 'idle' } },
       ],
-      latest_event_seq: 15,
+      replay_cursor: 15,
     }
     f.setRead(async () => structuredClone(running))
     await f.stream.context()
@@ -737,7 +737,7 @@ describe('voice consumes the existing agent event stream', () => {
       acp_state: 'running',
       messages: [disk.messages[0]],
       events: [],
-      latest_event_seq: 10,
+      replay_cursor: 10,
     }
     const completed = {
       ...structuredClone(disk),
@@ -750,7 +750,7 @@ describe('voice consumes the existing agent event stream', () => {
       events: [
         { seq: 15, session_id: disk.session.id, type: 'acp', at: '2026-11-29T10:05:05Z', acp: { id: disk.session.id, state: 'idle' } },
       ],
-      latest_event_seq: 15,
+      replay_cursor: 15,
     }
     f.setRead(async () => structuredClone(running))
     await f.stream.context()
@@ -773,7 +773,6 @@ describe('voice consumes the existing agent event stream', () => {
       acp_state: 'running',
       messages: [disk.messages[0]],
       events: [],
-      latest_event_seq: 10,
       replay_cursor: 10,
     }
     const completed = {
@@ -787,7 +786,6 @@ describe('voice consumes the existing agent event stream', () => {
       events: [
         { seq: 15, session_id: disk.session.id, type: 'acp', at: '2026-11-29T10:05:05Z', acp: { id: disk.session.id, state: 'idle' } },
       ],
-      latest_event_seq: 15,
       replay_cursor: 15,
     }
     f.setRead(async () => structuredClone(running))
@@ -836,7 +834,6 @@ describe('voice consumes the existing agent event stream', () => {
       session: { ...page1.want.session, status: 'running', source_type: '' },
       messages: [baseUser],
       events: structuredClone(page1.want.events),
-      latest_event_seq: page1.want.replay_cursor,
       replay_cursor: page1.want.replay_cursor,
       history_revision: page1.want.history_revision,
       acp_state: 'running',

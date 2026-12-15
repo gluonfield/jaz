@@ -2,7 +2,7 @@ import { queryOptions, type QueryClient } from '@tanstack/react-query'
 import { ApiError, get, request } from '@/lib/api/client'
 import { cloudWorkspaceHeaders } from '@/lib/api/cloudScope'
 import type { CloudGitRepoSpec } from '@/lib/api/cloudThreadRepos'
-import type { CloudThread } from '@/lib/api/cloudThreads'
+import type { Thread } from '@/lib/api/canonicalThreadTypes'
 import { confirmedPublish, DEFAULT_ENVIRONMENT_ID } from '@/lib/cloudEnvironments'
 import { keys } from '@/lib/query/keys'
 
@@ -219,7 +219,7 @@ export interface EnvironmentSetupModel {
 // Returns the environment's one private setup thread. The server creates it on
 // first use and starts the setup agent's opening turn with `model`.
 export function openEnvironmentSetup(workspaceID: string, id: string, model: EnvironmentSetupModel) {
-  return write<CloudThread>(workspaceID, 'POST', path(id, '/setup-session'), model)
+  return write<Thread>(workspaceID, 'POST', path(id, '/setup-session'), model)
 }
 
 

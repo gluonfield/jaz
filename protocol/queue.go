@@ -11,7 +11,8 @@ type QueueMutation struct {
 	ID      string   `json:"id,omitempty"`
 	IDs     []string `json:"ids,omitzero"`
 	Message struct {
-		Text string `json:"text"`
+		Text   string `json:"text"`
+		Action string `json:"action,omitempty"`
 	} `json:"message,omitzero"`
 }
 

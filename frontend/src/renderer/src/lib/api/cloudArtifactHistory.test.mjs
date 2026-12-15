@@ -3,7 +3,7 @@ import { parseAppToolOutput } from '@/components/session/appTool'
 import { deriveSessionView } from '@/components/session/sessionView'
 import { buildTimeline, classifyTurnItems } from '@/components/session/timeline'
 import { mergeSessionEvent } from '@/lib/sessionEvents'
-import { completeLatestHistory, historyReplayCursor, mergeLatestHistory, reconcileLiveHistory } from '@/lib/sessionHistory'
+import { completeLatestHistory, mergeLatestHistory, reconcileLiveHistory } from '@/lib/sessionHistory'
 import { fixture, replace, restoreCloudApiGlobals } from './cloudTestFixture'
 
 afterEach(restoreCloudApiGlobals)
@@ -94,7 +94,7 @@ test.each([['Desktop proxy', 1], ['Web', 2]])('%s keeps Cloud cards across SSE a
   let stop
   try {
     await new Promise((resolve, reject) => {
-      stop = api.openSessionEvents(id, historyReplayCursor(start), (ev) => {
+      stop = api.openSessionEvents(id, start.replay_cursor, (ev) => {
         live = mergeSessionEvent(live, ev)
         if (ev.seq === 11) resolve()
       }, (connected) => {
@@ -114,10 +114,7 @@ test.each([['Desktop proxy', 1], ['Web', 2]])('%s keeps Cloud cards across SSE a
   refreshed = true
   const latest = await api.getSessionMessagesPage(id)
   expect(cards(latest, reconcileLiveHistory(live, latest))).toEqual(expected)
-  const complete = await completeLatestHistory(start, latest, (cursor) => api.getSessionMessagesPage(id, {
-    beforeSeq: cursor.oldest_seq,
-    historyRevision: cursor.history_revision,
-  }))
+  const complete = await completeLatestHistory(start, latest, (cursor) => api.getSessionMessagesPage(id, cursor))
   const hydrated = mergeLatestHistory(start, complete)
   const retainedLive = reconcileLiveHistory(live, hydrated)
   expect(retainedLive).toEqual([])

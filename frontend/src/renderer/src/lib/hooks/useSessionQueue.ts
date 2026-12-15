@@ -65,7 +65,7 @@ export function useSessionQueue(sessionId: string, history: SessionMessages | un
 
   const snapshot = liveQueue ?? history
   const actions = snapshot.allowed_actions
-  const { prompts, pendingSteers } = visibleSessionQueue(history.session, snapshot, transcript)
+  const { prompts, pendingSteers } = visibleSessionQueue(snapshot, transcript)
   const list = prompts.length > 0 && actions?.includes('delete') && actions.includes('edit') && actions.includes('reorder')
     ? {
         prompts,

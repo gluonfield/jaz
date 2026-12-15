@@ -7,5 +7,5 @@ test('the queue reconciles request IDs within each sender', () => {
   const queued = { ...submitted, id: 'turn-b', actor_user_id: 'b' }
   const history = [{ role: 'user', from_user: true, actor_user_id: 'a', client_message_id: 'request-1', content: message.text }]
   const snapshot = { queue: [submitted, queued], pending_steers: [] }
-  expect(visibleSessionQueue({}, snapshot, history).prompts).toEqual([{ ...message, id: 'turn-b' }])
+  expect(visibleSessionQueue(snapshot, history).prompts).toEqual([{ ...message, id: 'turn-b' }])
 })

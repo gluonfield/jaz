@@ -76,7 +76,6 @@ export async function submitNewSession(
     options = { ...options, files: [], attachments: [...(options.attachments ?? []), ...opening.uploads.attachments] }
   }
   const appended = await appendSessionPrompt(session.id, text, options, {
-    modelProfileId: input.model_profile_id,
     clientRequestId: requestId,
   })
   if (attempt) attempt.current = undefined

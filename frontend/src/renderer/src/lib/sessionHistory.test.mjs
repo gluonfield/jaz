@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import { botChat } from './bots'
 import { coalesceSessionEvents } from './sessionEvents'
-import { loadEarlierHistoryPages, mergeEarlierHistory, mergeHistoryDelta, mergeLatestHistory, reconcileLiveHistory } from './sessionHistory'
+import { completeLatestHistory, loadEarlierHistoryPages, mergeEarlierHistory, mergeHistoryDelta, mergeLatestHistory, reconcileLiveHistory } from './sessionHistory'
 
 const at = '2026-11-30T01:00:00Z'
 const bot = { id: 'bot', name: 'Bot' }
@@ -33,7 +33,7 @@ test('Cloud delta preserves earlier rows and replaces a resumed thought before a
   expect(merged.has_earlier).toBe(true)
 })
 
-test('a private tool tail and new replay cursor cannot remove loaded bot chat', () => {
+test('a private tool tail and new replay cursor cannot remove loaded bot chat', async () => {
   const saved = reply(2, 'saved reply')
   const streamed = reply(3, 'reply received live')
   const current = history(1, 2, 8, [message], [saved])
@@ -41,7 +41,8 @@ test('a private tool tail and new replay cursor cannot remove loaded bot chat', 
   const tail = history(4, 203, 9, [], tools, true)
   expect(bubbles(tail)).toEqual([])
   for (const incoming of [tail, { ...tail, history_revision: 8 }, { ...tail, oldest_seq: 2 }]) {
-    const refreshed = mergeLatestHistory(current, incoming)
+    const complete = await completeLatestHistory(current, incoming, async () => history(1, incoming.oldest_seq - 1, incoming.history_revision, [message], [saved]))
+    const refreshed = mergeLatestHistory(current, complete)
     const live = reconcileLiveHistory([saved, streamed, tools[0]], refreshed)
     expect(live).toEqual([streamed])
     expect(bubbles(refreshed, live)).toEqual(['saved question', 'saved reply', 'reply received live'])

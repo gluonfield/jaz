@@ -868,6 +868,24 @@
         "type": "object",
         "x-jaz-generated": true
       },
+      "CancelReceipt": {
+        "type": "object",
+        "properties": {
+          "canceled": {
+            "type": "boolean"
+          },
+          "thread_id": {
+            "type": "string"
+          },
+          "turn": {
+            "$ref": "#/components/schemas/Turn"
+          }
+        },
+        "required": [
+          "canceled",
+          "thread_id"
+        ]
+      },
       "Capabilities": {
         "type": "object",
         "description": "Missing capability keys have the same meaning as false.",
@@ -906,6 +924,75 @@
             "type": "boolean"
           },
           "memory": {
+            "type": "boolean"
+          },
+          "session_file_read": {
+            "type": "boolean"
+          },
+          "auth_refresh": {
+            "type": "boolean"
+          },
+          "spaces": {
+            "type": "boolean"
+          },
+          "boards": {
+            "type": "boolean"
+          },
+          "apps": {
+            "type": "boolean"
+          },
+          "mcp_apps": {
+            "type": "boolean"
+          },
+          "bots": {
+            "type": "boolean"
+          },
+          "loops": {
+            "type": "boolean"
+          },
+          "widgets": {
+            "type": "boolean"
+          },
+          "thread_controls": {
+            "type": "boolean"
+          },
+          "thread_plugin_views": {
+            "type": "boolean"
+          },
+          "swarm": {
+            "type": "boolean"
+          },
+          "thread_search": {
+            "type": "boolean"
+          },
+          "plan_mode": {
+            "type": "boolean"
+          },
+          "unified_local_execution": {
+            "type": "boolean"
+          },
+          "github": {
+            "type": "boolean"
+          },
+          "server_bot_context": {
+            "type": "boolean"
+          },
+          "cloud_environments": {
+            "type": "boolean"
+          },
+          "connected_machines": {
+            "type": "boolean"
+          },
+          "feed": {
+            "type": "boolean"
+          },
+          "cloud_instructions": {
+            "type": "boolean"
+          },
+          "native_codex_exec_remote": {
+            "type": "boolean"
+          },
+          "public_shares": {
             "type": "boolean"
           }
         }
@@ -994,8 +1081,76 @@
             "minLength": 1,
             "maxLength": 200,
             "description": "Opening turn request ID and fallback creation key when idempotency_key is omitted."
+          },
+          "agent": {
+            "type": "string"
+          },
+          "runtime": {
+            "type": "string",
+            "enum": [
+              "acp"
+            ]
+          },
+          "model_provider": {
+            "type": "string"
+          },
+          "directory": {
+            "type": "string"
+          },
+          "worktree": {
+            "type": "boolean"
+          },
+          "artifact_surface": {
+            "type": "string",
+            "enum": [
+              "chat",
+              "canvas"
+            ]
+          },
+          "execution_mode": {
+            "type": "string",
+            "enum": [
+              "cloud",
+              "local_acp"
+            ]
+          },
+          "device_grant_id": {
+            "type": "string"
+          },
+          "device_cwd": {
+            "type": "string"
+          },
+          "cloud_credential_profile_id": {
+            "type": "string"
+          },
+          "config_options": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "backend": {
+            "type": "string",
+            "enum": [
+              "cloud"
+            ]
           }
         }
+      },
+      "DeleteReceipt": {
+        "type": "object",
+        "properties": {
+          "deleted": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "deleted",
+          "id"
+        ]
       },
       "Discovery": {
         "type": "object",
@@ -2021,8 +2176,53 @@
                 }
               }
             }
+          },
+          {
+            "type": "object",
+            "properties": {
+              "op": {
+                "type": "string",
+                "enum": [
+                  "append"
+                ]
+              },
+              "message": {
+                "type": "object",
+                "properties": {
+                  "action": {
+                    "$ref": "#/components/schemas/QueuedAction"
+                  },
+                  "text": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "action",
+                  "text"
+                ]
+              }
+            },
+            "required": [
+              "op",
+              "message"
+            ],
+            "description": "Local queued actions only. Use the turns endpoint to queue messages."
           }
         ]
+      },
+      "QueuedAction": {
+        "enum": [
+          "archive",
+          "unarchive",
+          "compact",
+          "repo/commit",
+          "repo/push",
+          "repo/merge",
+          "repo/merge-from-main",
+          "repo/restore-worktree"
+        ],
+        "type": "string",
+        "x-jaz-generated": true
       },
       "QueuedTurn": {
         "allOf": [
@@ -2034,17 +2234,7 @@
               "message": {
                 "properties": {
                   "action": {
-                    "enum": [
-                      "archive",
-                      "unarchive",
-                      "compact",
-                      "repo/commit",
-                      "repo/push",
-                      "repo/merge",
-                      "repo/merge-from-main",
-                      "repo/restore-worktree"
-                    ],
-                    "type": "string"
+                    "$ref": "#/components/schemas/QueuedAction"
                   },
                   "attachment_ids": {
                     "items": {
@@ -2350,6 +2540,27 @@
           },
           "cwd": {
             "type": "string"
+          },
+          "execution_mode": {
+            "type": "string",
+            "enum": [
+              "local_acp",
+              "cloud"
+            ]
+          },
+          "session_id": {
+            "type": "string"
+          },
+          "project_path": {
+            "type": "string"
+          },
+          "artifact_surface": {
+            "type": "string",
+            "enum": [
+              "chat",
+              "widget",
+              "canvas"
+            ]
           }
         }
       },
@@ -2380,7 +2591,7 @@
             "type": "string"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/ThreadState"
           },
           "runtime": {
             "type": "string"
@@ -3004,6 +3215,75 @@
           "updated_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "archived": {
+            "type": "boolean"
+          },
+          "pinned": {
+            "type": "boolean"
+          },
+          "unread": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string"
+          },
+          "last_attention_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "completed_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ThreadPatch": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "space_id": {
+            "type": "string"
+          }
+        }
+      },
+      "ThreadState": {
+        "default": "idle",
+        "enum": [
+          "idle",
+          "running",
+          "error",
+          "interrupted"
+        ],
+        "type": "string",
+        "x-jaz-generated": true,
+        "x-jaz-state-map": {
+          "canceled": "interrupted",
+          "cancelled": "interrupted",
+          "error": "error",
+          "failed": "error",
+          "interrupted": "interrupted",
+          "queued": "running",
+          "running": "running",
+          "starting": "running"
+        }
+      },
+      "ThreadUserState": {
+        "type": "object",
+        "properties": {
+          "pinned": {
+            "type": "boolean"
+          },
+          "archived": {
+            "type": "boolean"
+          },
+          "unread": {
+            "type": "boolean"
+          },
+          "last_read_seq": {
+            "$ref": "#/components/schemas/Sequence"
           }
         }
       },
@@ -3243,6 +3523,9 @@
                       "items": {
                         "$ref": "#/components/schemas/Thread"
                       }
+                    },
+                    "next_cursor": {
+                      "type": "string"
                     }
                   }
                 }
@@ -3315,6 +3598,52 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Thread"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updateThread",
+        "responses": {
+          "200": {
+            "description": "Updated thread",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Thread"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ThreadPatch"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteThread",
+        "responses": {
+          "200": {
+            "description": "Deleted thread",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteReceipt"
                 }
               }
             }
@@ -3934,6 +4263,66 @@
           },
           "202": {
             "description": "Input accepted for delivery."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/threads/{id}/user-state": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ThreadID"
+        }
+      ],
+      "put": {
+        "operationId": "updateThreadUserState",
+        "responses": {
+          "200": {
+            "description": "Thread state for the current user",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThreadUserState"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ThreadUserState"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/threads/{id}/cancel": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ThreadID"
+        }
+      ],
+      "post": {
+        "operationId": "cancelThread",
+        "responses": {
+          "200": {
+            "description": "Cancellation result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CancelReceipt"
+                }
+              }
+            }
           },
           "default": {
             "$ref": "#/components/responses/Error"
