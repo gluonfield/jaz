@@ -85,7 +85,7 @@ export function SidePanelTabs({ tabs, activeId, onSelect, onReorder, onClose, on
           const title = tab.kind === 'file' ? tab.file?.path.split(/[\\/]/).pop() || label : target?.title || target?.displayUrl || label
           const active = activeId === tab.id
           return (
-            <Reorder.Item as="div" value={tab.id} key={tab.id} data-tab-id={tab.id} {...menuTriggers} layout="position" transition={{ layout: { duration: 0 } }} dragMomentum={false} className={`group relative flex h-7 min-w-0 max-w-full shrink-0 select-none items-center rounded-lg transition-colors duration-150 pointer-coarse:h-10 ${active ? 'bg-list-active text-ink ring-1 ring-ink/10 ring-inset' : 'text-ink-2 hover:bg-list-hover hover:text-ink'}`}>
+            <Reorder.Item as="div" value={tab.id} key={tab.id} data-tab-id={tab.id} {...menuTriggers} layout="position" transition={{ layout: { duration: 0 } }} dragMomentum={false} className={`group relative flex h-7 min-w-0 max-w-full shrink-0 select-none items-center rounded-lg transition-[background-color,color,box-shadow] duration-150 pointer-coarse:h-10 ${active ? 'bg-list-active text-ink ring-1 ring-ink/10 ring-inset' : 'text-ink-2 hover:bg-list-hover hover:text-ink'}`}>
               <motion.button
                 id={`panel-tab-${tab.id}`}
                 type="button"

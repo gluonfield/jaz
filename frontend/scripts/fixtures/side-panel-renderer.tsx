@@ -4,21 +4,26 @@ import { useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserWorkspace } from '@/components/browser/BrowserWorkspace'
 import { SidePanel } from '@/components/session/SidePanel'
+import { SidePanelCard } from '@/components/session/SidePanelDrawer'
 import { SidePanelStateProvider, useSidePanelState } from '@/components/session/SidePanelState'
 import { appsQuery } from '@/lib/api/apps'
 import { mcpEntrypointsQuery } from '@/lib/api/mcp'
 import { sessionFileQuery } from '@/lib/api/sessions'
 import type { Session } from '@/lib/api/types'
+import { installKeyboardFocus } from '@/lib/dom/keyboardFocus'
 
-// The real side panel of a local thread on a desktop that can show files in
-// their folder, with a source file and an editable document to open. The
-// backend refuses every write, so saves fail and the requests are recorded.
+// The real side panel of a local thread on its desktop card, on a desktop that
+// can show files in their folder, with a source file, an editable document and
+// a note to open. The backend refuses every write, so saves fail and the
+// requests are recorded.
 const session = { id: 'thread', runtime_ref: { cwd: '/work' } } as Session
 const code = '/work/src/main.go'
 const plan = '/work/docs/Plan.md'
+const notes = '/work/notes.txt'
 const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
 client.setQueryData(sessionFileQuery(session.id, code).queryKey, { path: code, content: 'package main\n\nfunc main() {}\n', size: 30 })
 client.setQueryData(sessionFileQuery(session.id, plan).queryKey, { path: plan, content: '# Launch plan\n\nShip on Friday.\n', size: 31, version: 'v1' })
+client.setQueryData(sessionFileQuery(session.id, notes).queryKey, { path: notes, content: 'Ship on Friday.\n', size: 16 })
 client.setQueryData(appsQuery({ scope: 'mine', sourceThreadId: session.id }).queryKey, [])
 client.setQueryData(mcpEntrypointsQuery.queryKey, [])
 
@@ -40,6 +45,7 @@ window.fetch = async (input, init) => {
   return new Response('{}', { status: 500 })
 }
 window.confirm = () => false
+installKeyboardFocus()
 
 let panel: ReturnType<typeof useSidePanelState> | undefined
 function Panel() {
@@ -52,20 +58,22 @@ function Panel() {
     if (mode !== 'tabs') toggleMode('tabs')
   }, [mode, toggleMode])
   return (
-    <div className="h-screen bg-surface">
-      <SidePanel
-        session={session}
-        panel={state}
-        canvas={() => null}
-        newTab={null}
-        subagents={[]}
-        spawnedThreads={[]}
-        working={false}
-        asking={false}
-        sideChatEvents={[]}
-        onSend={async () => {}}
-        onSendSideChat={async () => {}}
-      />
+    <div className="h-screen">
+      <SidePanelCard open>
+        <SidePanel
+          session={session}
+          panel={state}
+          canvas={() => null}
+          newTab={null}
+          subagents={[]}
+          spawnedThreads={[]}
+          working={false}
+          asking={false}
+          sideChatEvents={[]}
+          onSend={async () => {}}
+          onSendSideChat={async () => {}}
+        />
+      </SidePanelCard>
     </div>
   )
 }
@@ -118,10 +126,21 @@ const choose = async (label: string) => {
 }
 const writes = () => requests.filter((request) => request.method !== 'GET')
 
+// Opens the document, the source file and the note, with the source file showing.
+const showTabs = async () => {
+  await until(() => panel)
+  for (const path of [plan, code, notes]) panel!.openFile(path)
+  panel!.selectTab(`file:${code}`)
+  await until(() => document.getElementById(`panel-tab-file:${code}`)?.getAttribute('aria-selected') === 'true')
+  await frame()
+  return true
+}
+
 // Opens a source file and an editable document, reading what each shows around
 // its content and what each tab's menu offers, then saves an unsaved edit as an
 // artifact from the menu and recovers from the failed save.
 Object.assign(window, {
+  showTabs,
   scenario: async () => {
     await until(() => panel)
     panel!.addTab('file')

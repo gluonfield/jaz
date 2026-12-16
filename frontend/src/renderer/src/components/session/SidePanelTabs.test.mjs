@@ -16,11 +16,11 @@ test('the showing tab stands out on its panel, the others stay quiet until point
   const output = await mkdtemp(join(runs, 'side-panel-tabs-'))
   try {
     const built = await build({
-      entrypoints: [join(fixtures, 'side-panel-tabs-renderer.tsx')],
+      entrypoints: [join(fixtures, 'side-panel-renderer.tsx')],
       target: 'browser',
       outdir: output,
       naming: 'renderer.js',
-      define: { 'import.meta.env': '{}', 'import.meta.url': 'location.href' },
+      define: { 'import.meta.env': '{}' },
       plugins: [viteSuffixes],
     })
     expect(built.logs).toEqual([])

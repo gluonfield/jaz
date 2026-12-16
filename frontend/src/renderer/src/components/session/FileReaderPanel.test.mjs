@@ -14,7 +14,7 @@ test('a file tab shows only its file, and its tab menu carries the file actions'
   const output = await mkdtemp(join(runs, 'reader-tab-menu-'))
   try {
     const built = await build({
-      entrypoints: [join(fixtures, 'reader-tab-menu-renderer.tsx')],
+      entrypoints: [join(fixtures, 'side-panel-renderer.tsx')],
       target: 'browser',
       outdir: output,
       naming: 'renderer.js',

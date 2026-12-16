@@ -1,11 +1,9 @@
-import { setTimeout as sleep } from 'node:timers/promises'
-
 // Reads the tab strip as a person sees it, in the light and dark themes: the
 // colour painted inside each tab against the panel around it, and which close
 // buttons show, at rest, under a real pointer, and when Tab reaches one.
 export default async function drive(window) {
   const page = (script) => window.webContents.executeJavaScript(script)
-  while (!await page('Boolean(window.ready)')) await sleep(20)
+  await page('window.showTabs()')
   const cdp = (method, params) => window.webContents.debugger.sendCommand(method, params)
   const point = (at) => cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', ...at })
   const settled = () => page('new Promise(requestAnimationFrame).then(() => new Promise(requestAnimationFrame)).then(() => Promise.allSettled(document.getAnimations().map((animation) => animation.finished))).then(() => true)')
@@ -30,6 +28,8 @@ export default async function drive(window) {
       at: Object.fromEntries(strip.map((tab) => [tab.name, { x: tab.x + 30, y: tab.y }])),
     }
   }
+  // How far apart two painted colours are, in steps of 255: 12 shows at a
+  // glance and 6 is still plain to see.
   const apart = (a, b) => Math.max(...a.map((value, index) => Math.abs(value - b[index])))
   const themes = {}
   for (const theme of ['light', 'dark']) {
