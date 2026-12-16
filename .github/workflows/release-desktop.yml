@@ -44,8 +44,6 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.ref_name }}
 
       - uses: actions/setup-go@v5
         with:
@@ -77,8 +75,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.ref_name }}
 
       - uses: actions/setup-go@v5
         with:
@@ -94,7 +90,7 @@ jobs:
           ldflags="$(bash ../.github/scripts/backend-ldflags.sh "$RELEASE_TAG")"
           for os in linux darwin; do
             for arch in amd64 arm64; do
-              out="../dist/backend/jaz-backend-${os}-${arch}"
+              out="../runs/backend/jaz-backend-${os}-${arch}"
               mkdir -p "$out"
               GOOS="$os" GOARCH="$arch" CGO_ENABLED=0 go build -trimpath -ldflags="$ldflags" -o "$out/jaz" ./cmd/jaz
               tar -C "$out" -czf "$out.tar.gz" jaz
@@ -103,21 +99,16 @@ jobs:
           done
 
       - name: Attach backend release assets
+        working-directory: runs/backend
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release upload "$RELEASE_TAG" \
-            dist/backend/*.tar.gz \
-            dist/backend/*.sha256 \
-            --clobber
+        run: gh release upload "$RELEASE_TAG" *.tar.gz *.sha256 --clobber
 
   acp-adapters:
     needs: prepare
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.ref_name }}
 
       - name: Verify embedded ACP adapter manifest
         env:
@@ -137,8 +128,6 @@ jobs:
       HYBRID_SHA256: ${{ vars.JAZ_ELECTRON_HYBRID_SHA256 }}
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.ref_name }}
 
       - uses: actions/setup-go@v5
         with:
@@ -258,8 +247,6 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.ref_name }}
 
       - uses: actions/setup-go@v5
         with:
