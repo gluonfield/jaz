@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
+	"regexp"
 	"slices"
 	"strings"
 	"unicode"
@@ -14,63 +14,147 @@ import (
 
 const (
 	WidgetPath     = "widget.json"
-	MaxWidgetBytes = 4096
-	MaxWidgetValue = 999999
+	MaxWidgetBytes = 16 << 10
+	maxWidgetValue = 999999
+	maxFields      = 16
 )
 
 type Widget struct {
-	Format  string      `json:"format"`
-	Unit    string      `json:"unit"`
-	Value   int         `json:"value"`
-	Goal    int         `json:"goal"`
-	Step    int         `json:"step,omitempty"`
-	History []int       `json:"history,omitempty"`
-	Rows    []WidgetRow `json:"rows,omitempty"`
-	Tool    string      `json:"tool,omitempty"`
+	Format string                 `json:"format"`
+	Small  json.RawMessage        `json:"small"`
+	Medium json.RawMessage        `json:"medium,omitempty"`
+	Large  json.RawMessage        `json:"large,omitempty"`
+	Fields map[string]WidgetField `json:"fields,omitempty"`
+	Tool   string                 `json:"tool,omitempty"`
+
+	controls map[widgetControl]bool
 }
 
-type WidgetRow struct {
-	Label string `json:"label"`
-	Value string `json:"value"`
+type WidgetField struct {
+	Kind    string   `json:"kind"`
+	Initial *int     `json:"initial"`
+	Max     *int     `json:"max,omitempty"`
+	Step    *int     `json:"step,omitempty"`
+	Choices []string `json:"choices,omitempty"`
 }
+
+type widgetControl struct {
+	kind, field string
+}
+
+var (
+	fieldName  = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)
+	symbolName = regexp.MustCompile(`^[a-z0-9]+(\.[a-z0-9]+)*$`)
+)
 
 func ParseWidget(data []byte, capabilities, tools []string) (Widget, error) {
 	var w Widget
-	if len(data) > MaxWidgetBytes || !utf8.Valid(data) {
-		return w, errors.New("expected up to 4096 bytes of UTF-8")
+	if err := readWidgetJSON(data, &w); err != nil {
+		return Widget{}, err
 	}
-	d := json.NewDecoder(bytes.NewReader(data))
-	d.DisallowUnknownFields()
-	if err := d.Decode(&w); err != nil {
-		return w, err
-	}
-	if d.Decode(new(any)) != io.EOF || w.Format != "jaz-widget/1" {
-		return w, errors.New("expected one jaz-widget/1 object")
-	}
-	validText := func(s string, limit int) bool {
-		return s != "" && strings.TrimSpace(s) == s && utf8.RuneCountInString(s) <= limit && !strings.ContainsFunc(s, unicode.IsControl)
-	}
-	if !validText(w.Unit, 12) || w.Value < 0 || w.Value > MaxWidgetValue || w.Goal < 1 || w.Goal > MaxWidgetValue || w.Step < 0 || w.Step > w.Goal {
-		return w, errors.New("invalid unit, value, goal or step")
-	}
-	if len(w.History) != 0 && len(w.History) != 7 || len(w.Rows) > 3 {
-		return w, errors.New("expected seven history samples and up to three rows")
-	}
-	for _, n := range w.History {
-		if n < 0 || n > MaxWidgetValue {
-			return w, errors.New("invalid history sample")
-		}
-	}
-	for _, row := range w.Rows {
-		if !validText(row.Label, 32) || !validText(row.Value, 20) {
-			return w, errors.New("invalid detail row")
-		}
-	}
-	if w.Step != 0 && !slices.Contains(capabilities, CapStoragePersonal) {
-		return w, errors.New("step requires storage:personal")
+	if w.Format != "jaz-widget/2" || w.Small == nil {
+		return Widget{}, errors.New("expected jaz-widget/2 with a small layout")
 	}
 	if w.Tool != "" && (!slices.Contains(capabilities, CapToolsCall) || !slices.Contains(tools, w.Tool)) {
-		return w, fmt.Errorf("tool %q requires tools:call and allowed_tools", w.Tool)
+		return Widget{}, fmt.Errorf("tool %q requires tools:call and allowed_tools", w.Tool)
+	}
+	if len(w.Fields) > maxFields || len(w.Fields) > 0 && !slices.Contains(capabilities, CapStoragePersonal) {
+		return Widget{}, errors.New("up to 16 fields require storage:personal")
+	}
+	for name, f := range w.Fields {
+		if !fieldName.MatchString(name) || !f.valid() {
+			return Widget{}, fmt.Errorf("invalid widget field %q", name)
+		}
+	}
+	w.controls = make(map[widgetControl]bool)
+	for size, layout := range map[string]json.RawMessage{"small": w.Small, "medium": w.Medium, "large": w.Large} {
+		if layout != nil {
+			budget := 32
+			if err := w.validateNode(layout, 1, &budget); err != nil {
+				return Widget{}, fmt.Errorf("%s layout: %w", size, err)
+			}
+		}
 	}
 	return w, nil
+}
+
+func (f WidgetField) valid() bool {
+	if f.Initial == nil || *f.Initial < 0 {
+		return false
+	}
+	switch f.Kind {
+	case "counter":
+		return f.Max != nil && *f.Max > 0 && *f.Max <= maxWidgetValue && *f.Initial <= *f.Max &&
+			(f.Step == nil || *f.Step > 0 && *f.Step <= *f.Max) && f.Choices == nil
+	case "toggle":
+		return f.Max == nil && f.Step == nil && f.Choices == nil && *f.Initial <= 1
+	case "cycle":
+		if f.Max != nil || f.Step != nil || len(f.Choices) < 2 || len(f.Choices) > 8 || *f.Initial >= len(f.Choices) {
+			return false
+		}
+		for i, s := range f.Choices {
+			if utf8.RuneCountInString(s) > 24 || slices.Contains(f.Choices[:i], s) {
+				return false
+			}
+		}
+		return true
+	}
+	return false
+}
+
+func decodeWidgetObject(data []byte, dst any) error {
+	d := json.NewDecoder(bytes.NewReader(data))
+	d.DisallowUnknownFields()
+	return d.Decode(dst)
+}
+
+// encoding/json accepts duplicate and case-folded keys and silently decodes
+// null into scalar zero values. Neither is safe across the Go/Swift boundary.
+func readWidgetJSON(data []byte, dst any) error {
+	if len(data) > MaxWidgetBytes || !utf8.Valid(data) || !json.Valid(data) {
+		return errors.New("expected one UTF-8 JSON object of at most 16 KiB")
+	}
+	d := json.NewDecoder(bytes.NewReader(data))
+	if err := checkWidgetTokens(d, 0); err != nil {
+		return err
+	}
+	return decodeWidgetObject(data, dst)
+}
+
+func checkWidgetTokens(d *json.Decoder, depth int) error {
+	if depth > 16 {
+		return errors.New("widget JSON nested too deeply")
+	}
+	token, err := d.Token()
+	if err != nil {
+		return err
+	}
+	switch v := token.(type) {
+	case nil:
+		return errors.New("widget values cannot be null")
+	case string:
+		if v == "" || strings.TrimSpace(v) != v || strings.ContainsFunc(v, unicode.IsControl) || strings.ContainsRune(v, utf8.RuneError) {
+			return errors.New("invalid widget text")
+		}
+	case json.Delim:
+		keys := make(map[string]bool)
+		for d.More() {
+			if v == '{' {
+				key, err := d.Token()
+				if err != nil {
+					return err
+				}
+				name := key.(string)
+				if keys[name] || name == "privacysensitive" || name != "privacySensitive" && !fieldName.MatchString(name) {
+					return fmt.Errorf("duplicate or invalid key %q", name)
+				}
+				keys[name] = true
+			}
+			if err := checkWidgetTokens(d, depth+1); err != nil {
+				return err
+			}
+		}
+		_, err = d.Token()
+	}
+	return err
 }

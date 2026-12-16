@@ -16,7 +16,7 @@ import (
 
 const (
 	ShowCanvasMCPToolName = "show_canvas"
-	GuideDescription      = "Returns the design rules for the SVG and HTML fragments that show_widget renders in the chat. Request the modules that fit the work: diagram, chart, mockup, interactive, art or elicitation. The canvas module instead returns this thread's editable canvas file, its format and how to present it. Call silently before the first show_widget call in a turn."
+	GuideDescription      = "Returns the design rules for the SVG and HTML fragments that show_widget renders in the chat. Request the modules that fit the work: diagram, chart, mockup, interactive, art or elicitation. Request widgetkit alone for native Home Screen and Mac widgets delivered by create_artifact. The canvas module instead returns this thread's editable canvas file, its format and how to present it. Call silently before the first show_widget call in a turn."
 
 	MaxArtifactBytes = 5 << 20
 )
@@ -225,7 +225,7 @@ func GuideInputSchema() map[string]any {
 				"description": "Guidance modules to load.",
 				"items": map[string]any{
 					"type": "string",
-					"enum": []string{"diagram", "mockup", "interactive", "data_viz", "art", "chart", "elicitation", "canvas"},
+					"enum": []string{"diagram", "mockup", "interactive", "data_viz", "art", "chart", "elicitation", "canvas", "widgetkit"},
 				},
 			},
 			"platform": map[string]any{

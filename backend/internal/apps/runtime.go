@@ -182,8 +182,13 @@ func (s *Service) PutKV(ctx context.Context, appID, rawScope, key, value string,
 	if _, err := s.authorizeCapability(ctx, appID, appbundle.CapStoragePersonal); err != nil {
 		return storage.AppKVEntry{}, 0, err
 	}
+	if key == appbundle.WidgetKey {
+		if err := appbundle.ValidateWidgetState(value); err != nil {
+			return storage.AppKVEntry{}, 0, err
+		}
+	}
 	entry, rev, err := s.store.PutAppKV(ctx, appID, scope, owner, key, value, storage.AppKVLocalOwnerID, expectedRev, storage.DefaultMaxAppKVBytes)
-	if err == nil && key == widgetKey {
+	if err == nil && key == appbundle.WidgetKey {
 		s.notifyWidget(appID)
 	}
 	return entry, rev, err
@@ -197,11 +202,11 @@ func (s *Service) DeleteKV(ctx context.Context, appID, rawScope, key string, exp
 	if _, err := s.authorizeCapability(ctx, appID, appbundle.CapStoragePersonal); err != nil {
 		return 0, err
 	}
-	rev, err := s.store.DeleteAppKV(ctx, appID, scope, owner, key, expectedRev)
-	if err == nil && key == widgetKey {
-		s.notifyWidget(appID)
+	if key == appbundle.WidgetKey {
+		// Removing the row would let a replay reuse revision zero. Reset with {}.
+		return 0, storage.ErrAppForbidden
 	}
-	return rev, err
+	return s.store.DeleteAppKV(ctx, appID, scope, owner, key, expectedRev)
 }
 
 type AICompleteRequest struct {

@@ -42,6 +42,8 @@ func (h *Handler) WithCloud(cloud CloudProxy) *Handler {
 
 func writeAppError(w http.ResponseWriter, err error) {
 	switch {
+	case errors.Is(err, appbundle.ErrWidgetState):
+		httpapi.WriteError(w, http.StatusBadRequest, err)
 	case errors.Is(err, storage.ErrAppNotFound):
 		httpapi.WriteError(w, http.StatusNotFound, err)
 	case errors.Is(err, storage.ErrAppForbidden),

@@ -29,7 +29,7 @@ func TestMCPPublishUsesSessionHeader(t *testing.T) {
 	publisher := &fakeMCPPublisher{}
 	out, err := publish(context.Background(), publisher, &mcp.CallToolRequest{
 		Extra: &mcp.RequestExtra{Header: mcpsession.Header("thread-1")},
-	}, MCPPublishInput{Title: "Inbox", SizeHint: "2x2", HTML: "<p>hi</p>"})
+	}, PublishInput{Title: "Inbox", SizeHint: "2x2", HTML: "<p>hi</p>"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,7 +48,7 @@ func TestMCPPublishUsesSessionHeader(t *testing.T) {
 }
 
 func TestMCPPublishRequiresSessionHeader(t *testing.T) {
-	_, err := publish(context.Background(), &fakeMCPPublisher{}, &mcp.CallToolRequest{}, MCPPublishInput{})
+	_, err := publish(context.Background(), &fakeMCPPublisher{}, &mcp.CallToolRequest{}, PublishInput{})
 	if err == nil || !strings.Contains(err.Error(), mcpsession.HeaderName) {
 		t.Fatalf("err = %v", err)
 	}

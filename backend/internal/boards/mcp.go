@@ -9,16 +9,10 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-const PublishDescription = "Publishes this loop run's board app: the app this loop keeps up to date as a tile on the user's Jaz board. Write the HTML fragment to the app file first, then call this; alternatively pass the fragment inline via html. Invalid fragments fail; host-rendering warnings are advisory."
+const PublishDescription = "Publishes this loop run's board app: the app this loop keeps up to date as a tile on the user's Jaz board. Write the HTML fragment to the app file first, then call this; alternatively pass html inline or use files for a read-only Home Screen widget. Invalid fragments fail; host-rendering warnings are advisory."
 
 type MCPPublisher interface {
 	PublishForSession(ctx context.Context, sessionID string, input PublishInput) (Published, error)
-}
-
-type MCPPublishInput struct {
-	Title    string `json:"title,omitempty"`
-	SizeHint string `json:"size_hint,omitempty"`
-	HTML     string `json:"html,omitempty"`
 }
 
 // MCPPublishOutput carries the keys every create_artifact result has, so clients
@@ -53,18 +47,18 @@ func AddMCPTools(server *mcp.Server, publisher MCPPublisher) {
 		Title:       "Publish board app",
 		Description: PublishDescription,
 		InputSchema: PublishInputSchema(),
-	}, func(ctx context.Context, req *mcp.CallToolRequest, input MCPPublishInput) (*mcp.CallToolResult, MCPPublishOutput, error) {
+	}, func(ctx context.Context, req *mcp.CallToolRequest, input PublishInput) (*mcp.CallToolResult, MCPPublishOutput, error) {
 		out, err := publish(ctx, publisher, req, input)
 		return nil, out, err
 	})
 }
 
-func publish(ctx context.Context, publisher MCPPublisher, req *mcp.CallToolRequest, input MCPPublishInput) (MCPPublishOutput, error) {
+func publish(ctx context.Context, publisher MCPPublisher, req *mcp.CallToolRequest, input PublishInput) (MCPPublishOutput, error) {
 	sessionID := mcpsession.SessionID(req)
 	if sessionID == "" {
 		return MCPPublishOutput{}, fmt.Errorf("%s requires %s", protocol.ToolCreateArtifact, mcpsession.HeaderName)
 	}
-	published, err := publisher.PublishForSession(ctx, sessionID, PublishInput(input))
+	published, err := publisher.PublishForSession(ctx, sessionID, input)
 	if err != nil {
 		return MCPPublishOutput{}, err
 	}
@@ -82,6 +76,16 @@ func PublishInputSchema() map[string]any {
 			"size_hint": map[string]any{
 				"type":        "string",
 				"description": "Proposed tile size as WxH (W 1-6, H 1-8), e.g. 2x2. The user can resize afterwards.",
+			},
+			"files": map[string]any{
+				"type":        "object",
+				"description": "Instead of html, supply the board fragment and a read-only WidgetKit layout as strings.",
+				"properties": map[string]any{
+					"index.html":  map[string]string{"type": "string"},
+					"widget.json": map[string]string{"type": "string"},
+				},
+				"required":             []string{"index.html", "widget.json"},
+				"additionalProperties": false,
 			},
 			"html": map[string]any{
 				"type":        "string",

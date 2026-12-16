@@ -98,9 +98,10 @@ func (s *Service) View(ctx context.Context, boardID string) (View, error) {
 }
 
 type PublishInput struct {
-	Title    string
-	SizeHint string
-	HTML     string
+	Title    string            `json:"title,omitempty"`
+	SizeHint string            `json:"size_hint,omitempty"`
+	HTML     string            `json:"html,omitempty"`
+	Files    map[string]string `json:"files,omitempty"`
 }
 
 // Published is the app a loop run saved for its board tiles. Warnings are
@@ -122,12 +123,14 @@ func AppFilePath(loop loops.Loop) string {
 }
 
 // Publish saves the HTML as the current content of the loop's app, which its
-// board tiles show. When input.HTML is empty the loop's app file is read. A
+// board tiles show. Without inline content the loop's files are read. A
 // loop has an app only while it is on a board.
 func (s *Service) Publish(ctx context.Context, loop loops.Loop, runID, sessionID string, input PublishInput) (Published, error) {
-	var widget []byte
-	html := input.HTML
-	if strings.TrimSpace(html) == "" {
+	html, widget, err := appbundle.BoardContent(input.HTML, input.Files)
+	if err != nil {
+		return Published{}, err
+	}
+	if input.Files == nil && strings.TrimSpace(html) == "" {
 		path := AppFilePath(loop)
 		if path == "" {
 			return Published{}, fmt.Errorf("loop %s has no app directory; provide html inline", loop.ID)

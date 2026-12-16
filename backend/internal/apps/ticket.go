@@ -93,7 +93,7 @@ func verifyHS256(key []byte, token, scope, audience string) (TicketClaims, error
 	if claims.Nbf <= 0 || now < claims.Nbf {
 		return TicketClaims{}, errors.New("app ticket not yet valid")
 	}
-	if claims.Exp <= 0 || now > claims.Exp {
+	if claims.Exp <= 0 || now >= claims.Exp {
 		return TicketClaims{}, errors.New("app ticket expired")
 	}
 	if !IsValidAppID(claims.AppID) || scope == ticketScope && claims.Version <= 0 {

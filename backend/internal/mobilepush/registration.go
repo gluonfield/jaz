@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/gluonfield/jaz/backend/internal/apps"
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 )
@@ -93,10 +94,19 @@ func (s *Service) Register(deviceID string, input Registration) error {
 	if deviceID == "" || len(deviceID) > 128 || input.InstallationID == "" {
 		return fmt.Errorf("%w: installation identity is required", ErrInvalidRegistration)
 	}
+	input.WidgetToken = strings.ToLower(strings.TrimSpace(input.WidgetToken))
 	if len(input.WidgetApps) > 64 || (len(input.WidgetApps) != 0) != (input.WidgetToken != "") {
 		return ErrInvalidRegistration
 	}
+	for _, id := range input.WidgetApps {
+		if !apps.IsValidAppID(id) {
+			return ErrInvalidRegistration
+		}
+	}
 	if input.WidgetToken != "" {
+		if input.WidgetToken == input.Token {
+			return ErrInvalidRegistration
+		}
 		if err := validate(Registration{Token: input.WidgetToken, Environment: input.Environment}); err != nil {
 			return err
 		}

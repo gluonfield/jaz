@@ -199,7 +199,7 @@
     }
   },
   "create_artifact": {
-    "description": "Creates an artifact: a page the user uses, revisits, shares or installs, such as an app, tool, game, dashboard or document. Jaz saves it privately to the user's Artifacts with its own link and opens it in their side panel. Use it when the user asks for an artifact or an app, or for something to play with or keep, and when they ask to save, keep, share or install a widget. Pass html, markdown or workspace file paths. The artifact is saved at once; one that declares AI, MCP tool or desktop capabilities is held on its card until the user approves them. Pass target_app_id to update an earlier artifact in place.",
+    "description": "Creates an artifact: a page the user uses, revisits, shares or installs, such as an app, tool, game, dashboard or document. Jaz saves it privately to the user's Artifacts with its own link and opens it in their side panel. Use it when the user asks for an artifact or an app, or for something to play with or keep, and when they ask to save, keep, share or install a widget. Pass html, markdown, files or workspace paths. For Home Screen and Mac widgets, request widget_guide module widgetkit and include both index.html and widget.json in files. The artifact is saved at once; one that declares AI, MCP tool or desktop capabilities is held on its card until the user approves them. Pass target_app_id to update an earlier artifact in place.",
     "inputSchema": {
       "type": "object",
       "required": ["title"],

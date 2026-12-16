@@ -7,7 +7,7 @@
 - The same fragment opens as a page at its full content height. Bound a scrolling region by the tile (`height: 100%` root, flex children with `min-height: 0`), never by a pixel `max-height`, so the opened page shows everything.
 - Treat publish feedback as host-rendering feedback, not editorial direction. A list or feed is fine when it is the right answer to the user's task.
 {{- if .FilePath}}
-- App file: {{.FilePath}} — create or overwrite it this run, then publish it.
+- App file: {{.FilePath}} — create or overwrite it this run, then publish it. For a native widget, refresh the read-only `widget.json` alongside this file or pass both in `files`.
 {{- end}}
 {{- if .Published}}
 Current: title {{printf "%q" .Title}}{{if .SizeHint}}, size {{.SizeHint}}{{end}}.

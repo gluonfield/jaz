@@ -306,3 +306,16 @@ func PackDir(rootDir string) (Bundle, error) {
 	}
 	return PackFiles(manifest, files)
 }
+
+// BoardContent accepts an inline HTML fragment or the complete board pair.
+func BoardContent(html string, files map[string]string) (string, []byte, error) {
+	if files == nil {
+		return html, nil, nil
+	}
+	fragment, hasHTML := files["index.html"]
+	widget, hasWidget := files[WidgetPath]
+	if html != "" || len(files) != 2 || !hasHTML || !hasWidget {
+		return "", nil, fmt.Errorf("provide html or exactly index.html and widget.json in files")
+	}
+	return fragment, []byte(widget), nil
+}

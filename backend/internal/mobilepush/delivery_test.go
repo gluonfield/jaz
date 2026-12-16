@@ -380,10 +380,23 @@ func TestWorkerClosesAnActivityRegisteredAfterTheTurnAlreadyFinished(t *testing.
 func TestWidgetChangesCoalesceForSubscribedDevicesAndRetireInvalidToken(t *testing.T) {
 	s, _, sender, session := pushFixture(t, storage.SourceBot)
 	token := strings.Repeat("cc", 32)
-	if err := s.Register("phone", Registration{
+	reading := strings.Repeat("a", 26)
+	focus := strings.Repeat("b", 26)
+	device := Registration{
 		Token: strings.Repeat("aa", 32), Environment: "development", InstallationID: "phone",
-		WidgetToken: token, WidgetApps: []string{"reading", "focus"},
-	}); err != nil {
+		WidgetToken: token, WidgetApps: []string{reading, focus},
+	}
+	invalid := device
+	invalid.WidgetToken = strings.ToUpper(device.Token)
+	if err := s.Register("phone", invalid); err == nil {
+		t.Fatal("accepted the alert token for widgets")
+	}
+	invalid = device
+	invalid.WidgetApps = []string{"other"}
+	if err := s.Register("phone", invalid); err == nil {
+		t.Fatal("accepted an invalid widget app ID")
+	}
+	if err := s.Register("phone", device); err != nil {
 		t.Fatal(err)
 	}
 	flush := func(ids ...string) {
@@ -397,8 +410,8 @@ func TestWidgetChangesCoalesceForSubscribedDevicesAndRetireInvalidToken(t *testi
 	}
 	flush("other")
 	sender.err = ErrInvalidToken
-	flush("reading", "reading", "focus")
-	flush("reading")
+	flush(reading, reading, focus)
+	flush(reading)
 	if len(sender.pushes) != 1 {
 		t.Fatalf("expected one invalidation, got %v", sender.pushes)
 	}

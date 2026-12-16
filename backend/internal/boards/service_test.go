@@ -3,6 +3,7 @@ package boards_test
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"io"
 	"os"
@@ -525,23 +526,28 @@ func TestLoopPublishesWidgetAlongsideBoardHTML(t *testing.T) {
 	if err := os.WriteFile(path, []byte("<p>Reading</p>"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	write := func(value string) {
-		t.Helper()
-		data := []byte(`{"format":"jaz-widget/1","unit":"min","value":` + value + `,"goal":45}`)
-		if err := os.WriteFile(filepath.Join(dir, "widget.json"), data, 0600); err != nil {
-			t.Fatal(err)
-		}
+	const first = `{"format":"jaz-widget/2","small":{"type":"metric","value":10}}`
+	if err := os.WriteFile(filepath.Join(dir, "widget.json"), []byte(first), 0600); err != nil {
+		t.Fatal(err)
 	}
-	write("10")
 	app := f.publish(t, "first", boards.PublishInput{}).App
 	grant, err := f.apps.IssueWidget(t.Context(), app.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	write("30")
-	f.publish(t, "second", boards.PublishInput{})
+	files := map[string]string{"index.html": "<p>More reading</p>", "widget.json": strings.Replace(first, "10", "30", 1)}
+	f.publish(t, "second", boards.PublishInput{Files: files})
 	snap, err := f.apps.Widget(t.Context(), grant.Ticket, nil)
-	if err != nil || snap.Widget.Value != 30 || snap.ID != app.ID {
+	var metric struct{ Value int }
+	if err != nil || snap.ID != app.ID || !snap.ReadOnly || json.Unmarshal(snap.Widget.Small, &metric) != nil || metric.Value != 30 {
 		t.Fatalf("loop widget did not refresh: %+v %v", snap, err)
+	}
+	files["widget.json"] = `{"format":"jaz-widget/2","small":{"type":"toggle","text":"Read","field":"r"},"fields":{"r":{"kind":"toggle","initial":0}}}`
+	if _, err := f.service.Publish(t.Context(), f.loop, "third", "", boards.PublishInput{Files: files}); err == nil {
+		t.Fatal("loop accepted personal state")
+	}
+	f.publish(t, "fourth", boards.PublishInput{HTML: "<p>Done</p>"})
+	if _, err := f.apps.Widget(t.Context(), grant.Ticket, nil); !errors.Is(err, storage.ErrAppNotFound) {
+		t.Fatalf("HTML-only publish kept old widget: %v", err)
 	}
 }

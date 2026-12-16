@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/gluonfield/jaz/backend/internal/apps"
@@ -90,6 +91,27 @@ func TestPublishAppSavesDirectlyHoldsElevatedAppsAndIsDiscoverable(t *testing.T)
 	current, err := appsSvc.GetApp(context.Background(), appID)
 	if failed || err != nil || updated["app_id"] != appID || current.BundleSHA256 == app.BundleSHA256 {
 		t.Fatalf("create_artifact with target_app_id must update the same app: %+v, %v", current, err)
+	}
+
+	guide, err := session.CallTool(t.Context(), &mcp.CallToolParams{
+		Name: "widget_guide", Arguments: map[string]any{"modules": []string{"widgetkit"}},
+	})
+	if err != nil || guide.IsError || len(guide.Content) == 0 {
+		t.Fatalf("widget guide: %v %v", guide, err)
+	}
+	fence := strings.Repeat("`", 3)
+	_, example, ok := strings.Cut(guide.Content[0].(*mcp.TextContent).Text, fence+"json")
+	if !ok {
+		t.Fatal("widget guide has no example")
+	}
+	layout, _, _ := strings.Cut(example, fence)
+	updated, failed = call("create_artifact", map[string]any{
+		"title": "Focus", "target_app_id": appID, "capabilities": []string{"storage:personal"},
+		"files": map[string]string{"index.html": "<main>Focus</main>", "widget.json": layout},
+	})
+	grant, err := appsSvc.IssueWidget(t.Context(), appID)
+	if failed || updated["app_id"] != appID || err != nil || grant.Snapshot.State["minutes"] != 30 {
+		t.Fatalf("publishing widget guide example: %v %v", updated, err)
 	}
 
 	held, failed := call("create_artifact", map[string]any{"title": "Summariser", "html": "<div>Summarise</div>", "capabilities": []string{"ai:complete"}})

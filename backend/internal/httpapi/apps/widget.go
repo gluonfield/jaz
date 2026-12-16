@@ -19,22 +19,15 @@ func (h *Handler) IssueWidget(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) ServeWidget(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, no-store")
-	var revision *int64
-	switch r.Method {
-	case http.MethodGet:
-	case http.MethodPost:
-		var err error
-		revision, err = appbundle.ExpectedRevision(r.Header.Get("If-Match"), "", nil)
-		if err != nil || revision == nil {
-			w.WriteHeader(http.StatusPreconditionRequired)
-			return
+	action, status := appbundle.ParseWidgetAction(r)
+	if status != 0 {
+		if status == http.StatusMethodNotAllowed {
+			w.Header().Set("Allow", "GET, POST")
 		}
-	default:
-		w.Header().Set("Allow", "GET, POST")
-		w.WriteHeader(http.StatusMethodNotAllowed)
+		w.WriteHeader(status)
 		return
 	}
-	snap, err := h.service.Widget(r.Context(), r.Header.Get("X-Jaz-Widget-Ticket"), revision)
+	snap, err := h.service.Widget(r.Context(), r.Header.Get("X-Jaz-Widget-Ticket"), action)
 	if err != nil {
 		writeAppError(w, err)
 		return

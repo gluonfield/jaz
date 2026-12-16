@@ -13,6 +13,9 @@ import (
 //go:embed visualizeguide.tmpl
 var guideTemplate string
 
+//go:embed widgetkit.md
+var widgetKitGuide string
+
 var tmpl = template.Must(template.New("visualizeguide").Parse(guideTemplate))
 
 type guideSections struct {
@@ -32,6 +35,8 @@ func Render(modules []string, platform string) string {
 	d := guideSections{Mobile: strings.EqualFold(strings.TrimSpace(platform), "mobile")}
 	for _, module := range modules {
 		switch strings.ToLower(strings.TrimSpace(module)) {
+		case "widgetkit":
+			return widgetKitGuide
 		case "diagram":
 			d.ColorPalette, d.SVGSetup, d.DiagramTypes = true, true, true
 		case "mockup", "interactive":
