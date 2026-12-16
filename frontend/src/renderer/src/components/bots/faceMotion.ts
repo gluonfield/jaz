@@ -97,8 +97,9 @@ const MOOD_LENGTH: Record<BotMood, number> = {
   idle: 0, away: 0, working: Infinity, thinking: Infinity, waiting: 1.9, failed: 0.6,
 }
 
+// A frame is stamped when it began, which can be before the mood did.
 function moodPose(face: LiveFace, time: number): Pose {
-  const local = time - face.since
+  const local = Math.max(0, time - face.since)
   const pose = still(restingEyes(face.mood))
   pose.open -= 0.9 * bump(time, face.nextBlink, face.nextBlink + BLINK_LENGTH)
   if (busy(face.mood)) {

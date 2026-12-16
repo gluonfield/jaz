@@ -1,27 +1,24 @@
 import { expect, test } from 'bun:test'
 import { liveFace } from './faceMotion.ts'
 
-test('a visible face settles between blinks and keeps performing while busy until hidden', () => {
+const part = { setAttribute() {}, removeAttribute() {}, dataset: { rest: '' } }
+const svg = { querySelector: () => part, querySelectorAll: () => [part, part] }
+// The face clock makes one observer for all faces, so its callback outlives a test.
+let intersect
+
+// Stands in for the page's clock, frames, timers and visibility; nothing fires
+// until the test advances it.
+function fakePage(start) {
   const saved = {}
-  let now = 0
+  let now = start
   let nextId = 0
-  let intersect
   const frames = new Map()
   const timers = new Map()
-  const target = new EventTarget()
-  Object.assign(target, { hidden: false })
-  const part = { setAttribute() {}, removeAttribute() {}, dataset: { rest: '' } }
-  const svg = { querySelector: () => part, querySelectorAll: () => [part, part] }
+  const target = Object.assign(new EventTarget(), { hidden: false })
   const set = (callbacks, callback) => {
     const id = ++nextId
     callbacks.set(id, callback)
     return id
-  }
-  const advance = (callbacks, time) => {
-    now = time
-    const pending = [...callbacks.values()]
-    callbacks.clear()
-    pending.forEach((callback) => callback(now))
   }
   const globals = {
     window: target,
@@ -41,28 +38,63 @@ test('a visible face settles between blinks and keeps performing while busy unti
   }
   for (const key of Object.keys(globals)) saved[key] = globalThis[key]
   Object.assign(globalThis, globals)
+  return {
+    target,
+    frames,
+    timers,
+    show: () => intersect([{ target: svg, isIntersecting: true }]),
+    advance(callbacks, time) {
+      now = time
+      const pending = [...callbacks.values()]
+      callbacks.clear()
+      pending.forEach((callback) => callback(now))
+    },
+    restore: () => Object.assign(globalThis, saved),
+  }
+}
+
+test('a visible face settles between blinks and keeps performing while busy until hidden', () => {
+  const page = fakePage(0)
   const face = liveFace(svg, { eyeLine: 50, bottom: 95 }, 'idle', 32)
   try {
-    intersect([{ target: svg, isIntersecting: true }])
-    advance(frames, 10)
-    expect(frames.size).toBe(0)
-    expect(timers.size).toBe(1)
-    advance(timers, 3410)
-    expect(frames.size + timers.size).toBe(1)
-    advance(timers, 4400)
-    advance(frames, 4580)
-    expect(frames.size).toBe(0)
-    expect(timers.size).toBe(1)
+    page.show()
+    page.advance(page.frames, 10)
+    expect(page.frames.size).toBe(0)
+    expect(page.timers.size).toBe(1)
+    page.advance(page.timers, 3410)
+    expect(page.frames.size + page.timers.size).toBe(1)
+    page.advance(page.timers, 4400)
+    page.advance(page.frames, 4580)
+    expect(page.frames.size).toBe(0)
+    expect(page.timers.size).toBe(1)
     face.setMood('working')
-    expect(frames.size).toBe(1)
-    advance(frames, 7000)
-    advance(frames, 60_000)
-    expect(frames.size).toBe(1)
-    target.hidden = true
-    target.dispatchEvent(new Event('visibilitychange'))
-    expect(frames.size + timers.size).toBe(0)
+    expect(page.frames.size).toBe(1)
+    page.advance(page.frames, 7000)
+    page.advance(page.frames, 60_000)
+    expect(page.frames.size).toBe(1)
+    page.target.hidden = true
+    page.target.dispatchEvent(new Event('visibilitychange'))
+    expect(page.frames.size + page.timers.size).toBe(0)
   } finally {
     face.stop()
-    Object.assign(globalThis, saved)
+    page.restore()
+  }
+})
+
+// A frame's timestamp is when the frame began, which can come before a face
+// mounted during it.
+test('a busy face keeps performing when its first frame began before the face did', () => {
+  const page = fakePage(1000)
+  const random = Math.random
+  Math.random = () => 0
+  const face = liveFace(svg, { eyeLine: 50, bottom: 95 }, 'working', 32)
+  Math.random = random
+  try {
+    page.show()
+    page.advance(page.frames, 995)
+    expect(page.frames.size).toBe(1)
+  } finally {
+    face.stop()
+    page.restore()
   }
 })
