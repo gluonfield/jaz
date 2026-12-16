@@ -14,6 +14,7 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	"github.com/gluonfield/jaz/backend/internal/visualize"
 	"github.com/gluonfield/jaz/protocol"
+	"github.com/gluonfield/jaz/protocol/appbundle"
 	"github.com/gluonfield/jaz/protocol/prompt"
 )
 
@@ -33,7 +34,7 @@ type Store interface {
 // LoopApps owns the app a loop keeps on its boards.
 type LoopApps interface {
 	EnsureLoopApp(ctx context.Context, loopID, title string) (storage.App, error)
-	PublishLoopApp(ctx context.Context, appID, title, html, sourceThreadID string) (storage.App, error)
+	PublishLoopApp(ctx context.Context, appID, title, html, sourceThreadID string, widget []byte) (storage.App, error)
 }
 
 // Service lays apps out as tiles on boards. A board is an app of kind board;
@@ -124,6 +125,7 @@ func AppFilePath(loop loops.Loop) string {
 // board tiles show. When input.HTML is empty the loop's app file is read. A
 // loop has an app only while it is on a board.
 func (s *Service) Publish(ctx context.Context, loop loops.Loop, runID, sessionID string, input PublishInput) (Published, error) {
+	var widget []byte
 	html := input.HTML
 	if strings.TrimSpace(html) == "" {
 		path := AppFilePath(loop)
@@ -135,6 +137,10 @@ func (s *Service) Publish(ctx context.Context, loop loops.Loop, runID, sessionID
 			return Published{}, fmt.Errorf("read app file %s: %w", path, err)
 		}
 		html = string(data)
+		widget, err = os.ReadFile(filepath.Join(filepath.Dir(path), appbundle.WidgetPath))
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return Published{}, err
+		}
 	}
 	if err := ValidateHTML(html); err != nil {
 		return Published{}, err
@@ -157,7 +163,7 @@ func (s *Service) Publish(ctx context.Context, loop loops.Loop, runID, sessionID
 		}
 		title = current.Title
 	}
-	app, err := s.apps.PublishLoopApp(ctx, loopApp.AppID, title, html, sessionID)
+	app, err := s.apps.PublishLoopApp(ctx, loopApp.AppID, title, html, sessionID, widget)
 	if err != nil {
 		return Published{}, err
 	}
@@ -189,7 +195,7 @@ func (s *Service) AdoptLegacyHTML(ctx context.Context) error {
 		return err
 	}
 	for _, tile := range legacy {
-		if _, err := s.apps.PublishLoopApp(ctx, tile.AppID, tile.Title, tile.HTML, ""); err != nil {
+		if _, err := s.apps.PublishLoopApp(ctx, tile.AppID, tile.Title, tile.HTML, "", nil); err != nil {
 			s.log.Warn("converting board tile to an app failed", "app", tile.AppID, "error", err)
 			continue
 		}

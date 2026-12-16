@@ -29,9 +29,11 @@ type Store interface {
 }
 
 type Registration struct {
-	Token          string `json:"token"`
-	Environment    string `json:"environment"`
-	InstallationID string `json:"installation_id,omitempty"`
+	Token          string   `json:"token"`
+	Environment    string   `json:"environment"`
+	InstallationID string   `json:"installation_id,omitempty"`
+	WidgetToken    string   `json:"widget_token,omitempty"`
+	WidgetApps     []string `json:"widget_apps,omitempty"`
 }
 
 type Activity struct {
@@ -53,6 +55,7 @@ type Service struct {
 	sender       Sender
 	awaitsAnswer func(string) bool
 	changed      chan struct{}
+	widgets      map[string]bool
 	mu           sync.Mutex
 	listenMu     sync.Mutex
 	listeners    map[chan Alert]struct{}
@@ -89,6 +92,14 @@ func (s *Service) Register(deviceID string, input Registration) error {
 	input.InstallationID = strings.TrimSpace(input.InstallationID)
 	if deviceID == "" || len(deviceID) > 128 || input.InstallationID == "" {
 		return fmt.Errorf("%w: installation identity is required", ErrInvalidRegistration)
+	}
+	if len(input.WidgetApps) > 64 || (len(input.WidgetApps) != 0) != (input.WidgetToken != "") {
+		return ErrInvalidRegistration
+	}
+	if input.WidgetToken != "" {
+		if err := validate(Registration{Token: input.WidgetToken, Environment: input.Environment}); err != nil {
+			return err
+		}
 	}
 	if err := validate(input); err != nil {
 		return err

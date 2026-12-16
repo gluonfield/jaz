@@ -81,6 +81,12 @@ func TestAppleHTTP2PayloadAndSignedProviderToken(t *testing.T) {
 		if err := json.Unmarshal(claimsBytes, &claims); err != nil || claims.Issuer != "TEAM" || time.Since(time.Unix(claims.Issued, 0)) > time.Minute {
 			t.Errorf("invalid provider claims: %s", claimsBytes)
 		}
+		if calls == 5 {
+			if r.Header.Get("apns-push-type") != "widgets" || r.Header.Get("apns-topic") != "com.example.app.push-type.widgets" || r.Header.Get("apns-priority") != "5" {
+				t.Errorf("incorrect WidgetKit headers: %#v", r.Header)
+			}
+			return
+		}
 		if r.Header.Get("apns-push-type") != "liveactivity" || r.Header.Get("apns-topic") != "com.example.app.push-type.liveactivity" || r.Header.Get("apns-priority") != "5" {
 			t.Errorf("incorrect ActivityKit headers: %#v", r.Header)
 		}
@@ -122,5 +128,8 @@ func TestAppleHTTP2PayloadAndSignedProviderToken(t *testing.T) {
 	}
 	if err := apple.Send(context.Background(), strings.Repeat("ab", 32), "development", "liveactivity", "activity", payload); err != nil || calls != 4 {
 		t.Fatalf("transient Apple failure was not retried: calls=%d error=%v", calls, err)
+	}
+	if err := apple.Send(t.Context(), strings.Repeat("ab", 32), "development", "widgets", "widgets", widgetPayload); err != nil {
+		t.Fatal(err)
 	}
 }

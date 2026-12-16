@@ -376,3 +376,39 @@ func TestWorkerClosesAnActivityRegisteredAfterTheTurnAlreadyFinished(t *testing.
 		t.Fatal("registration did not wake the progress worker")
 	}
 }
+
+func TestWidgetChangesCoalesceForSubscribedDevicesAndRetireInvalidToken(t *testing.T) {
+	s, _, sender, session := pushFixture(t, storage.SourceBot)
+	token := strings.Repeat("cc", 32)
+	if err := s.Register("phone", Registration{
+		Token: strings.Repeat("aa", 32), Environment: "development", InstallationID: "phone",
+		WidgetToken: token, WidgetApps: []string{"reading", "focus"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	flush := func(ids ...string) {
+		t.Helper()
+		for _, id := range ids {
+			s.WidgetChanged(id)
+		}
+		if err := s.refresh(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	flush("other")
+	sender.err = ErrInvalidToken
+	flush("reading", "reading", "focus")
+	flush("reading")
+	if len(sender.pushes) != 1 {
+		t.Fatalf("expected one invalidation, got %v", sender.pushes)
+	}
+	p := sender.pushes[0]
+	aps, _ := p.payload["aps"].(map[string]any)
+	if p.kind != "widgets" || p.token != token || len(p.payload) != 1 || len(aps) != 1 || aps["content-changed"] != true {
+		t.Fatalf("bad push: %+v", p)
+	}
+	sender.err = nil
+	if err := s.deliver(t.Context(), session, contentState{}, false, &Alert{SessionID: session.ID, Key: "hello"}); err != nil || len(sender.pushes) != 2 || sender.pushes[1].kind != "alert" {
+		t.Fatalf("widget invalidation disrupted alerts: %v %v", sender.pushes, err)
+	}
+}

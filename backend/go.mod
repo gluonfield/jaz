@@ -129,3 +129,5 @@ tool (
 	golang.org/x/tools/cmd/deadcode
 	honnef.co/go/tools/cmd/staticcheck
 )
+
+replace github.com/gluonfield/jaz/protocol => ../protocol

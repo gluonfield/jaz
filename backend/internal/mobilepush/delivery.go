@@ -214,11 +214,16 @@ func (s *Service) refresh(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	changed := s.takeWidgetChanges()
+	var failures []error
 	ids := make(map[string]bool)
 	for _, setting := range settings {
 		var device deviceRegistration
 		if err := json.Unmarshal(setting.Value, &device); err != nil {
 			return err
+		}
+		if len(changed) > 0 {
+			failures = append(failures, s.sendWidgets(ctx, setting.Key, device, changed))
 		}
 		for _, activity := range device.Activities {
 			if activity.ExpiresAt.After(time.Now()) {
@@ -226,7 +231,6 @@ func (s *Service) refresh(ctx context.Context) error {
 			}
 		}
 	}
-	var failures []error
 	for id := range ids {
 		failures = append(failures, s.process(ctx, sessionevents.Event{SessionID: id, Type: sessionevents.TypeSession}))
 	}

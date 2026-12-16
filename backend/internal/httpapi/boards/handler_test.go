@@ -58,7 +58,7 @@ func TestBoardLayoutAPI(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	notes, err := appService.PublishLoopApp(ctx, "", "Notes", "<p>notes</p>", "")
+	notes, err := appService.PublishLoopApp(ctx, "", "Notes", "<p>notes</p>", "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

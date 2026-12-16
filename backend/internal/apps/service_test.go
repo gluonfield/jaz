@@ -219,7 +219,7 @@ func TestBoardIsAnAppThatHoldsNoBundle(t *testing.T) {
 	if err != nil || len(listed) != 1 || listed[0].ID != board.ID {
 		t.Fatalf("a board must list in the library before it holds anything: %+v err=%v", listed, err)
 	}
-	if _, err := svc.PublishLoopApp(ctx, board.ID, "Desk", "<p>hi</p>", ""); !errors.Is(err, storage.ErrAppConflict) {
+	if _, err := svc.PublishLoopApp(ctx, board.ID, "Desk", "<p>hi</p>", "", nil); !errors.Is(err, storage.ErrAppConflict) {
 		t.Fatalf("publishing a bundle into a board: %v", err)
 	}
 

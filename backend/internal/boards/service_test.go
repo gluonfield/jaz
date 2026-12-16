@@ -308,7 +308,7 @@ func TestAddTilesPinsAppsSideBySideAndRefusesBoards(t *testing.T) {
 	boardID := f.board(t, "Desk")
 	var appIDs []string
 	for _, title := range []string{"Notes", "Chart"} {
-		app, err := f.apps.PublishLoopApp(ctx, "", title, "<p>"+title+"</p>", "")
+		app, err := f.apps.PublishLoopApp(ctx, "", title, "<p>"+title+"</p>", "", nil)
 		if err != nil {
 			t.Fatalf("publish %s: %v", title, err)
 		}
@@ -511,5 +511,37 @@ func TestPromptSectionStatesOnlyTheBoardAppContract(t *testing.T) {
 		if strings.Contains(section, reject) {
 			t.Fatalf("prompt must expose only the board app contract; found %q:\n%s", reject, section)
 		}
+	}
+}
+
+func TestLoopPublishesWidgetAlongsideBoardHTML(t *testing.T) {
+	f := newFixture(t)
+	f.assign(t, f.loop, f.board(t, "Desk"))
+	path := boards.AppFilePath(f.loop)
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("<p>Reading</p>"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	write := func(value string) {
+		t.Helper()
+		data := []byte(`{"format":"jaz-widget/1","unit":"min","value":` + value + `,"goal":45}`)
+		if err := os.WriteFile(filepath.Join(dir, "widget.json"), data, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("10")
+	app := f.publish(t, "first", boards.PublishInput{}).App
+	grant, err := f.apps.IssueWidget(t.Context(), app.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	write("30")
+	f.publish(t, "second", boards.PublishInput{})
+	snap, err := f.apps.Widget(t.Context(), grant.Ticket, nil)
+	if err != nil || snap.Widget.Value != 30 || snap.ID != app.ID {
+		t.Fatalf("loop widget did not refresh: %+v %v", snap, err)
 	}
 }

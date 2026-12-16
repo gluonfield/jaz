@@ -65,7 +65,7 @@ func signHS256(key []byte, claims TicketClaims) (string, error) {
 	return signingInput + "." + sig, nil
 }
 
-func verifyHS256(key []byte, token string) (TicketClaims, error) {
+func verifyHS256(key []byte, token, scope, audience string) (TicketClaims, error) {
 	parts := strings.Split(token, ".")
 	if len(parts) != 3 {
 		return TicketClaims{}, errors.New("malformed app ticket")
@@ -86,7 +86,7 @@ func verifyHS256(key []byte, token string) (TicketClaims, error) {
 	if err := json.Unmarshal(payloadBytes, &claims); err != nil {
 		return TicketClaims{}, fmt.Errorf("decode app ticket: %w", err)
 	}
-	if claims.Iss != ticketIssuer || claims.Aud != ticketAudience || claims.Scope != ticketScope {
+	if claims.Iss != ticketIssuer || claims.Aud != audience || claims.Scope != scope {
 		return TicketClaims{}, errors.New("invalid app ticket scope")
 	}
 	now := time.Now().UTC().Unix()
@@ -96,7 +96,7 @@ func verifyHS256(key []byte, token string) (TicketClaims, error) {
 	if claims.Exp <= 0 || now > claims.Exp {
 		return TicketClaims{}, errors.New("app ticket expired")
 	}
-	if !IsValidAppID(claims.AppID) || claims.Version <= 0 {
+	if !IsValidAppID(claims.AppID) || scope == ticketScope && claims.Version <= 0 {
 		return TicketClaims{}, errors.New("incomplete app ticket claims")
 	}
 	return claims, nil

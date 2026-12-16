@@ -156,8 +156,8 @@ func (a *Apple) send(ctx context.Context, token, environment, pushType, collapse
 	}
 	topic := a.config.BundleID
 	priority := "10"
-	if pushType == "liveactivity" {
-		topic += ".push-type.liveactivity"
+	if pushType == "liveactivity" || pushType == "widgets" {
+		topic += ".push-type." + pushType
 		priority = "5"
 	}
 	req.Header.Set("authorization", "bearer "+authorization)

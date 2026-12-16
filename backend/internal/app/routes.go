@@ -247,6 +247,7 @@ func appendAppsRoutes(routes server.Routes, h *appsapi.Handler) server.Routes {
 		server.Route{Pattern: "PUT /v1/apps/{id}/acl", Handler: httpHandlerFunc(h.Patch)},
 		server.Route{Pattern: "DELETE /v1/apps/{id}", Handler: httpHandlerFunc(h.Delete)},
 		server.Route{Pattern: "POST /v1/apps/{id}/remix", Handler: httpHandlerFunc(h.CopyToThread)},
+		server.Route{Pattern: "POST /v1/apps/{id}/widget", Handler: httpHandlerFunc(h.IssueWidget)},
 		server.Route{Pattern: "POST /v1/apps/{id}/ticket", Handler: httpHandlerFunc(h.IssueTicket)},
 		server.Route{Pattern: "GET /v1/apps/{id}/kv", Handler: httpHandlerFunc(h.ListKV)},
 		server.Route{Pattern: "GET /v1/apps/{id}/kv/{key}", Handler: httpHandlerFunc(h.GetKV)},
@@ -390,6 +391,9 @@ func NewPublicRoutes(deps publicRoutesDeps) server.PublicRoutes {
 	}
 	if deps.Apps != nil {
 		routes = append(routes, server.PublicRoute{
+			Match:   func(r *http.Request) bool { return r.URL.Path == "/app-widget" },
+			Handler: httpHandlerFunc(deps.Apps.ServeWidget),
+		}, server.PublicRoute{
 			Match:   appsapi.IsAppContentRequest,
 			Handler: httpHandlerFunc(deps.Apps.ServeContent),
 		})

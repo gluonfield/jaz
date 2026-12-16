@@ -72,7 +72,7 @@ func (s *Service) ParseTicket(token string) (TicketClaims, error) {
 	if err != nil {
 		return TicketClaims{}, err
 	}
-	return verifyHS256(key, token)
+	return verifyHS256(key, token, ticketScope, ticketAudience)
 }
 
 type BundleFileRead struct {
@@ -82,11 +82,15 @@ type BundleFileRead struct {
 }
 
 func (s *Service) ReadBundleFile(ctx context.Context, claims TicketClaims, rawRelpath string) (BundleFileRead, error) {
-	ver, err := s.store.GetAppBundle(ctx, claims.AppID)
+	return s.readBundleFile(ctx, claims.AppID, claims.BundleSHA256, rawRelpath)
+}
+
+func (s *Service) readBundleFile(ctx context.Context, id, digest, rawRelpath string) (BundleFileRead, error) {
+	ver, err := s.store.GetAppBundle(ctx, id)
 	if err != nil {
 		return BundleFileRead{}, err
 	}
-	if ver.BundleSHA256 != claims.BundleSHA256 {
+	if ver.BundleSHA256 != digest {
 		return BundleFileRead{}, storage.ErrAppNotFound
 	}
 	relpath := strings.TrimPrefix(rawRelpath, "/")
@@ -178,7 +182,11 @@ func (s *Service) PutKV(ctx context.Context, appID, rawScope, key, value string,
 	if _, err := s.authorizeCapability(ctx, appID, appbundle.CapStoragePersonal); err != nil {
 		return storage.AppKVEntry{}, 0, err
 	}
-	return s.store.PutAppKV(ctx, appID, scope, owner, key, value, storage.AppKVLocalOwnerID, expectedRev, storage.DefaultMaxAppKVBytes)
+	entry, rev, err := s.store.PutAppKV(ctx, appID, scope, owner, key, value, storage.AppKVLocalOwnerID, expectedRev, storage.DefaultMaxAppKVBytes)
+	if err == nil && key == widgetKey {
+		s.notifyWidget(appID)
+	}
+	return entry, rev, err
 }
 
 func (s *Service) DeleteKV(ctx context.Context, appID, rawScope, key string, expectedRev *int64) (int64, error) {
@@ -189,7 +197,11 @@ func (s *Service) DeleteKV(ctx context.Context, appID, rawScope, key string, exp
 	if _, err := s.authorizeCapability(ctx, appID, appbundle.CapStoragePersonal); err != nil {
 		return 0, err
 	}
-	return s.store.DeleteAppKV(ctx, appID, scope, owner, key, expectedRev)
+	rev, err := s.store.DeleteAppKV(ctx, appID, scope, owner, key, expectedRev)
+	if err == nil && key == widgetKey {
+		s.notifyWidget(appID)
+	}
+	return rev, err
 }
 
 type AICompleteRequest struct {

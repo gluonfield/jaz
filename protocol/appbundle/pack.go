@@ -68,6 +68,11 @@ func PackFiles(manifest Manifest, rawFiles map[string][]byte) (Bundle, error) {
 			return Bundle{}, ErrTooManyFiles
 		}
 		data := rawFiles[rawPath]
+		if cleanPath == WidgetPath {
+			if _, err := ParseWidget(data, manifest.Capabilities, manifest.AllowedTools); err != nil {
+				return Bundle{}, fmt.Errorf("%w: %s: %v", ErrInvalidManifest, WidgetPath, err)
+			}
+		}
 		fileSize := int64(len(data))
 		if fileSize > MaxFileBytes {
 			return Bundle{}, fmt.Errorf("%w: %s (%d bytes)", ErrFileTooLarge, cleanPath, fileSize)

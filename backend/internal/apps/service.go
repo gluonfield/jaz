@@ -59,7 +59,8 @@ type Service struct {
 	appsRoot   string
 	workspace  string
 
-	publishMu sync.Mutex
+	publishMu     sync.Mutex
+	WidgetChanged func(string)
 
 	keyOnce sync.Once
 	key     []byte
@@ -81,6 +82,12 @@ func NewService(
 		toolBridge: toolBridge,
 		appsRoot:   filepath.Join(rootDir, "apps"),
 		workspace:  workspaceDir,
+	}
+}
+
+func (s *Service) notifyWidget(id string) {
+	if s.WidgetChanged != nil {
+		s.WidgetChanged(id)
 	}
 }
 
@@ -310,13 +317,17 @@ func (s *Service) createApp(ctx context.Context, app storage.App) (storage.App, 
 }
 
 // PublishLoopApp updates the app a loop keeps on its boards.
-func (s *Service) PublishLoopApp(ctx context.Context, appID, title, html, sourceThreadID string) (storage.App, error) {
+func (s *Service) PublishLoopApp(ctx context.Context, appID, title, html, sourceThreadID string, widget []byte) (storage.App, error) {
+	files := map[string][]byte{loopAppEntry: []byte(html)}
+	if widget != nil {
+		files[appbundle.WidgetPath] = widget
+	}
 	bundle, err := appbundle.PackFiles(appbundle.Manifest{
 		Format: appbundle.Format,
 		Title:  title,
 		Kind:   appbundle.KindArtifact,
 		Entry:  loopAppEntry,
-	}, map[string][]byte{loopAppEntry: []byte(html)})
+	}, files)
 	if err != nil {
 		return storage.App{}, err
 	}
@@ -416,6 +427,7 @@ func (s *Service) publishFromDraft(ctx context.Context, input PublishInput) (sto
 	if published.ReplacedDir != "" {
 		_ = os.RemoveAll(published.ReplacedDir)
 	}
+	s.notifyWidget(appID)
 	return published.App, published.Created, nil
 }
 
@@ -428,7 +440,11 @@ func (s *Service) GetApp(ctx context.Context, appID string) (storage.App, error)
 }
 
 func (s *Service) UpdateApp(ctx context.Context, appID string, patch storage.AppPatch) (storage.App, error) {
-	return s.store.UpdateApp(ctx, appID, patch)
+	updated, err := s.store.UpdateApp(ctx, appID, patch)
+	if err == nil && patch.Title != nil {
+		s.notifyWidget(appID)
+	}
+	return updated, err
 }
 
 func (s *Service) DeleteApp(ctx context.Context, appID string) error {
@@ -444,6 +460,7 @@ func (s *Service) DeleteApp(ctx context.Context, appID string) error {
 			_ = os.RemoveAll(dir)
 		}
 	}
+	s.notifyWidget(appID)
 	return s.store.FinalizeDeleteApp(ctx, appID)
 }
 
