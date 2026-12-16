@@ -5,12 +5,20 @@ import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type Poin
 import { createPortal } from 'react-dom'
 import { layoutRect } from '@/lib/dom/zoom'
 import type { SendMessageHandler } from '@/lib/sendMessage'
-import { steppedSlide } from '@/components/session/pptxDeck'
 
 type Slide = { model: PresentationData; slide: SlideData }
 type SlideSelection = { target: HTMLElement; comment?: string }
 type Point = { x: number; y: number }
 export type Zoom = 'fit' | number
+
+const slideSteps: Record<string, number> = { ArrowRight: 1, ArrowDown: 1, PageDown: 1, ArrowLeft: -1, ArrowUp: -1, PageUp: -1 }
+
+export function steppedSlide(key: string, current: number, count: number) {
+  if (key === 'Home') return 0
+  if (key === 'End') return count - 1
+  const step = slideSteps[key]
+  return step === undefined ? undefined : Math.max(0, Math.min(count - 1, current + step))
+}
 
 export function SlideThumbnail({ model, slide }: Slide) {
   const root = useRef<HTMLDivElement>(null)
@@ -189,14 +197,16 @@ function ChangeRequest({ target, action, viewport, comment, setComment, dismiss,
   </>
 }
 
-export function SlideShow({ model, index, onIndex, onClose }: {
+export function SlideShow({ model, start, onClose }: {
   model: PresentationData
-  index: number
-  onIndex: (index: number) => void
-  onClose: () => void
+  start: number
+  onClose: (index: number) => void
 }) {
   const root = useRef<HTMLDivElement>(null)
-  const close = useEffectEvent(onClose)
+  const [index, setIndex] = useState(start)
+  const count = model.slides.length
+  const current = Math.min(index, count - 1)
+  const close = useEffectEvent(() => onClose(current))
   useEffect(() => {
     const element = root.current!
     element.focus()
@@ -210,26 +220,25 @@ export function SlideShow({ model, index, onIndex, onClose }: {
       if (document.fullscreenElement === element) void document.exitFullscreen()
     }
   }, [])
-  const count = model.slides.length
   const aspectRatio = model.width / model.height
   return createPortal(<div ref={root} role="dialog" aria-modal="true" aria-label="Slideshow" tabIndex={-1} data-escape-surface=""
     className="fixed inset-0 z-(--z-modal) flex bg-black outline-none transition-opacity duration-200 [container-type:size] starting:opacity-0"
-    onClick={() => onIndex(Math.min(index + 1, count - 1))}
+    onClick={() => setIndex(Math.min(current + 1, count - 1))}
     onKeyDown={event => {
-      const next = steppedSlide(event.key === ' ' ? 'ArrowRight' : event.key, index, count)
+      const next = steppedSlide(event.key === ' ' ? 'ArrowRight' : event.key, current, count)
       if (next === undefined && event.key !== 'Escape') return
       event.preventDefault()
       event.stopPropagation()
-      if (next === undefined) onClose()
-      else onIndex(next)
+      if (next === undefined) onClose(current)
+      else setIndex(next)
     }}>
     <div className="m-auto" style={{ aspectRatio, width: `min(100cqw, ${100 * aspectRatio}cqh)` }}>
-      <SlideCanvas model={model} slide={model.slides[index]} />
+      <SlideCanvas model={model} slide={model.slides[current]} />
     </div>
-    <p aria-live="polite" className="sr-only">Slide {index + 1} of {count}</p>
+    <p aria-live="polite" className="sr-only">Slide {current + 1} of {count}</p>
     <button type="button" aria-label="End slideshow" title="End slideshow (Esc)" onClick={event => {
       event.stopPropagation()
-      onClose()
+      onClose(current)
     }} className="absolute top-4 right-4 grid size-9 cursor-pointer place-items-center rounded-full text-white/40 transition-colors duration-150 hover:bg-white/10 hover:text-white">
       <X size={18} />
     </button>

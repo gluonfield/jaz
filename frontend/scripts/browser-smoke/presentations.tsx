@@ -91,8 +91,9 @@ export async function exercisePresentations() {
     }
     Array.from(host.querySelectorAll('button')).find(element => element.textContent === 'Speaker notes')!.click()
     const notes = () => host.querySelector('section[aria-label="Speaker notes"] p')?.textContent
+    const speakerNotes = 'Lead with the monthly trend.\nPause on the peak before moving on.'
     await until('Speaker notes did not open', () => notes())
-    if (notes() !== 'Lead with the monthly trend.\nPause on the peak before moving on.') throw new Error('Wrong speaker notes: ' + notes())
+    if (notes() !== speakerNotes) throw new Error('Wrong speaker notes: ' + notes())
     const original = slide()!.getBoundingClientRect().width
     button('Zoom')!.click()
     await until('No zoom menu', () => menuItem('200%'))
@@ -101,6 +102,7 @@ export async function exercisePresentations() {
     const updated = await fetch('/slides-fixture', { method: 'POST' })
     if (!updated.ok) throw new Error('Could not update deck')
     await until('Lost current slide or failed to reload', () => slide()?.textContent?.includes('Revised monthly yield'))
+    if (notes() !== speakerNotes) throw new Error('A broken notes part on another slide hid these notes: ' + notes())
     if (slide()!.getBoundingClientRect().width <= original) throw new Error('Zoom reset after reload')
     if (performance.getEntriesByType('resource').some(entry => entry.name.includes('example.invalid/remote.png'))) throw new Error('External picture requested')
     button('Zoom')!.click()

@@ -1,13 +1,13 @@
 import { useQuery } from '@tanstack/react-query'
 import { ChevronDown, Download, PanelLeft, Play, SquareDashedMousePointer } from 'lucide-react'
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { useFileDownload } from '@/components/session/FileActions'
-import { readDeck, steppedSlide, zipLimits, type Deck } from '@/components/session/pptxDeck'
-import { PptxSlide, SlideShow, SlideThumbnail, type Zoom } from '@/components/session/PptxSlide'
-import { ActionRow, focusFirstRow } from '@/components/ui/ActionMenu'
+import { readDeck, zipLimits, type Deck } from '@/components/session/pptxDeck'
+import { PptxSlide, SlideShow, SlideThumbnail, steppedSlide, type Zoom } from '@/components/session/PptxSlide'
+import { ActionRow, MenuButton } from '@/components/ui/ActionMenu'
 import { Button } from '@/components/ui/Button'
 import { IconButton } from '@/components/ui/IconButton'
-import { MenuRow, Popover } from '@/components/ui/Popover'
+import { MenuRow } from '@/components/ui/Popover'
 import { sessionFileUpdate } from '@/lib/api/sessions'
 import { useRefetchAfterWork } from '@/lib/hooks/useRefetchAfterWork'
 import { keys } from '@/lib/query/keys'
@@ -72,14 +72,14 @@ function SlideViewer({ model, notes, version, path, visible, location, onSend, d
   const [rail, setRail] = useState(true)
   const [asking, setAsking] = useState(true)
   const [notesOpen, setNotesOpen] = useState(false)
-  const [presenting, setPresenting] = useState(false)
+  const [presenting, setPresenting] = useState<number>()
   const list = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     if (location?.page) setIndex(location.page - 1)
   }, [location])
   const count = model.slides.length
-  const hasNotes = notes.some(Boolean)
+  const notesHeight = notes.some(Boolean) ? notesOpen ? '11rem' : '2.5rem' : undefined
   const current = Math.min(index, count - 1)
   if (current !== index) setIndex(current)
   useEffect(() => {
@@ -87,6 +87,7 @@ function SlideViewer({ model, notes, version, path, visible, location, onSend, d
   }, [current, visible, rail])
 
   function navigate(event: KeyboardEvent<HTMLDivElement>) {
+    // Keys from the portalled menus and slideshow bubble here through React.
     if (!event.currentTarget.contains(event.target as Node) || event.target instanceof HTMLInputElement || event.altKey || event.ctrlKey || event.metaKey) return
     const next = steppedSlide(event.key, current, count)
     if (next === undefined) return
@@ -96,11 +97,6 @@ function SlideViewer({ model, notes, version, path, visible, location, onSend, d
     setIndex(next)
     event.preventDefault()
   }
-  const present = (from: number) => {
-    setIndex(from)
-    setPresenting(true)
-  }
-
   return <div tabIndex={-1} className="@container flex min-h-0 flex-1 flex-col outline-none" onKeyDown={navigate}>
     <div className="flex h-12 shrink-0 items-center justify-end gap-1.5 px-3">
       {rail ? null : <button type="button" aria-label="Show slides" className={`${pill} mr-auto gap-1.5 bg-surface px-3 tabular-nums`} onClick={() => setRail(true)}>
@@ -110,22 +106,22 @@ function SlideViewer({ model, notes, version, path, visible, location, onSend, d
         <SquareDashedMousePointer size={15} className="group-aria-pressed:text-blue-500" /><span className="@max-md:hidden">Ask for changes</span>
       </button> : null}
       <div className="flex shrink-0 items-center rounded-full bg-surface">
-        <PillMenu label="Zoom" button={<>{zoom === 'fit' ? 'Fit' : zoom + '%'}<ChevronDown size={14} className="text-ink-3" /></>}>
+        <MenuButton label="Zoom" className={`${pill} gap-1 pr-2 pl-3`} face={<>{zoom === 'fit' ? 'Fit' : zoom + '%'}<ChevronDown size={14} className="text-ink-3" /></>}>
           {close => ['fit' as const, ...zooms].map(value => <MenuRow key={value} role="menuitemradio" selected={zoom === value} autoFocus={zoom === value} onClick={() => {
             setZoom(value)
             close()
           }}>{value === 'fit' ? 'Fit' : value + '%'}</MenuRow>)}
-        </PillMenu>
+        </MenuButton>
         <span aria-hidden className="h-4 w-px bg-border" />
-        <button type="button" aria-label="Present" title="Present from this slide" className={`${pill} gap-1.5 pr-1.5 pl-2.5`} onClick={() => present(current)}>
+        <button type="button" aria-label="Present" title="Present from this slide" className={`${pill} gap-1.5 pr-1.5 pl-2.5`} onClick={() => setPresenting(current)}>
           <Play size={14} /><span className="@max-md:hidden">Present</span>
         </button>
-        <PillMenu label="Presentation options" button={<ChevronDown size={14} className="text-ink-3" />} narrow>
+        <MenuButton label="Presentation options" className={`${pill} mr-0.5 w-7`} face={<ChevronDown size={14} className="text-ink-3" />}>
           {close => <>
-            <ActionRow onClose={close} action={{ label: 'From current slide', onSelect: () => present(current) }} />
-            <ActionRow onClose={close} action={{ label: 'From beginning', onSelect: () => present(0) }} />
+            <ActionRow onClose={close} action={{ label: 'From current slide', onSelect: () => setPresenting(current) }} />
+            <ActionRow onClose={close} action={{ label: 'From beginning', onSelect: () => setPresenting(0) }} />
           </>}
-        </PillMenu>
+        </MenuButton>
       </div>
       <button type="button" aria-label="Download" title="Download" className={`${pill} w-8 bg-surface`} onClick={download}><Download size={15} /></button>
     </div>
@@ -145,27 +141,20 @@ function SlideViewer({ model, notes, version, path, visible, location, onSend, d
         </div>
       </nav> : null}
       <PptxSlide key={`${version}:${current}`} model={model} slide={model.slides[current]} path={path} zoom={zoom} onSend={asking ? onSend : undefined}
-        below={hasNotes ? notesOpen ? '11rem' : '2.5rem' : undefined}>
-        {hasNotes ? <section aria-label="Speaker notes" className="flex flex-col pt-2">
-          <button type="button" aria-expanded={notesOpen} className="-mr-2.5 flex h-8 cursor-pointer items-center gap-1.5 self-end rounded-full px-2.5 text-[13px] text-ink-3 transition-colors duration-150 hover:text-ink" onClick={() => setNotesOpen(!notesOpen)}>
+        below={notesHeight}>
+        {notesHeight ? <section aria-label="Speaker notes" className="flex flex-col pt-2" style={{ maxHeight: notesHeight }}>
+          <button type="button" aria-expanded={notesOpen} className="-mr-2.5 flex h-8 shrink-0 cursor-pointer items-center gap-1.5 self-end rounded-full px-2.5 text-[13px] text-ink-3 transition-colors duration-150 hover:text-ink" onClick={() => setNotesOpen(!notesOpen)}>
             <ChevronDown size={14} className={`transition-transform duration-200 ${notesOpen ? 'rotate-180' : ''}`} />Speaker notes
           </button>
-          {notesOpen ? <p className="scrollbar-quiet max-h-32 overflow-y-auto pt-1 text-[13px] leading-relaxed whitespace-pre-wrap text-ink-2 select-text">
+          {notesOpen ? <p className="scrollbar-quiet min-h-0 overflow-y-auto pt-1 text-[13px] leading-relaxed whitespace-pre-wrap text-ink-2 select-text">
             {notes[current] || <span className="text-ink-3">No notes on this slide.</span>}
           </p> : null}
         </section> : null}
       </PptxSlide>
     </div>
-    {presenting ? <SlideShow model={model} index={current} onIndex={setIndex} onClose={() => setPresenting(false)} /> : null}
+    {presenting === undefined ? null : <SlideShow model={model} start={presenting} onClose={last => {
+      setIndex(last)
+      setPresenting(undefined)
+    }} />}
   </div>
-}
-
-function PillMenu({ label, button, narrow, children }: { label: string; button: ReactNode; narrow?: boolean; children: (close: () => void) => ReactNode }) {
-  const [open, setOpen] = useState(false)
-  const close = () => setOpen(false)
-  return <Popover open={open} onClose={close} placement="below" align="end" trigger={
-    <button type="button" aria-label={label} title={label} aria-haspopup="menu" aria-expanded={open} className={`${pill} ${narrow ? 'mr-0.5 w-7' : 'gap-1 pr-2 pl-3'}`} onClick={() => setOpen(!open)}>{button}</button>
-  }>
-    <div role="menu" aria-label={label} ref={focusFirstRow}>{children(close)}</div>
-  </Popover>
 }

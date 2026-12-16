@@ -25,17 +25,16 @@ export function ActionRow({ action: { label, icon: Icon, danger, disabled, onSel
   )
 }
 
-// A "…" button opening a menu named for what it acts on. Its rows are given
-// the way to close it.
-export function MenuButton({ label, className, children }: { label: string; className?: string; children: (close: () => void) => ReactNode }) {
+// A button opening a menu named for what it acts on, showing "…" unless given
+// its own face. Its rows are given the way to close it.
+export function MenuButton({ label, className, face, children }: { label: string; className?: string; face?: ReactNode; children: (close: () => void) => ReactNode }) {
   const [open, setOpen] = useState(false)
   const close = () => setOpen(false)
+  const trigger = { 'aria-label': label, title: label, 'aria-haspopup': 'menu', 'aria-expanded': open, className, onClick: () => setOpen((value) => !value) } as const
   return (
-    <Popover open={open} onClose={close} placement="below" align="end" trigger={
-      <IconButton size="sm" aria-label={label} title={label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((value) => !value)} className={className}>
-        <MoreHorizontal size={15} />
-      </IconButton>
-    }>
+    <Popover open={open} onClose={close} placement="below" align="end" trigger={face
+      ? <button type="button" {...trigger}>{face}</button>
+      : <IconButton size="sm" {...trigger}><MoreHorizontal size={15} /></IconButton>}>
       <div role="menu" aria-label={label} ref={focusFirstRow}>{children(close)}</div>
     </Popover>
   )
