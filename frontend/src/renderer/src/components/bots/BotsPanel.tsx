@@ -44,7 +44,7 @@ export function BotsPanel({ mobile }: { mobile: boolean }) {
         </Link>
         {!isViewer ? <NewBotPicker bots={list} /> : null}
       </SidebarHeader>
-      <SidebarScroll mobile={mobile} tight>
+      <SidebarScroll mobile={mobile}>
         {bots.isPending ? (
           <SkeletonRows count={4} />
         ) : bots.isError && !bots.data ? (

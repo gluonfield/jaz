@@ -1,5 +1,7 @@
 // The show a busy bot face plays: a loop of acts in face units, written into
-// the SVG by the face clock in faceMotion.
+// the SVG by the face clock in faceMotion. Hops rise up to 40 units above the
+// face; beside it nothing passes about 25, the room a pinned tile keeps at the
+// Bots panel's edge.
 
 // An extra drawn around the body, named by its data-mark; one left out of a
 // pose hides.
@@ -62,7 +64,7 @@ const TINKER: Act = {
   body: [[0, 0, 1, 1, 0], [0.08, 0, 1.26, 0.76, 0], [0.2, -24, 0.84, 1.2, 0], [0.3, 0, 1.24, 0.78, 0], [0.4, 0, 0.95, 1.06, 0], [0.5, 0, 1, 1, 0], [0.62, 0, 1, 1, 13], [0.74, 0, 1, 1, -5], [0.86, 0, 1, 1, 0], [1, 0, 1, 1, 0]],
   look: [[0, 0, 0], [0.02, -10, 0], [0.12, -10, 0], [0.14, 10, -3], [0.26, 10, -3], [0.28, -9, 5], [0.4, -9, 5], [0.42, 10, 5], [0.56, 10, 5], [0.58, 7, 5], [0.86, 7, 5], [1, 0, 0]],
   effects: (at) => {
-    const [opacity, scale] = frames([[0, 0, 0.3], [0.27, 0, 0.3], [0.32, 1, 1], [0.48, 0, 1.4], [1, 0, 1.4]], at)
+    const [opacity, scale] = frames([[0, 0, 0.3], [0.27, 0, 0.3], [0.32, 1, 1], [0.48, 0, 1.15], [1, 0, 1.15]], at)
     return { marks: { impact: [50, 84, opacity, scale] } }
   },
 }
@@ -73,7 +75,7 @@ const SHIMMY: Act = {
   look: [[0, 0, 0], [1, 0, 0]],
   effects: (at) => {
     const [glint] = frames([[0, 0], [0.04, 0], [0.32, 210], [1, 210]], at)
-    const [opacity, scale] = frames([[0, 0, 0.6], [0.06, 1, 0.95], [0.48, 0, 1.9], [1, 0, 1.9]], at)
+    const [opacity, scale] = frames([[0, 0, 0.6], [0.06, 1, 0.95], [0.48, 0, 1.5], [1, 0, 1.5]], at)
     return { marks: { glint: [glint, 0, 0.7], halo: [50, 50, opacity, scale] } }
   },
 }

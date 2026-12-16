@@ -5,24 +5,28 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import tailwindcss from '@tailwindcss/vite'
 import { build as viteBuild } from 'vite'
+import { viteSuffixes } from '../../../../../scripts/fixtures/vite-suffixes.mjs'
 import { electron } from '../../../../../scripts/test-electron.mjs'
 
-test('a pinned bot opens only from its own tile while the faces around it move', async () => {
-  const frontend = fileURLToPath(new URL('../../../../../', import.meta.url))
+const frontend = fileURLToPath(new URL('../../../../../', import.meta.url))
+const fixtures = join(frontend, 'scripts/fixtures/')
+
+// Runs a fixture, wearing the app's compiled styles, hidden in Electron under
+// its driver, and returns what the driver found.
+async function offscreen(name) {
   const runs = join(frontend, '../runs/')
-  const fixtures = join(frontend, 'scripts/fixtures/')
   await mkdir(runs, { recursive: true })
-  const output = await mkdtemp(join(runs, 'pinned-bots-'))
+  const output = await mkdtemp(join(runs, `${name}-`))
   try {
     const built = await build({
-      entrypoints: [join(fixtures, 'pinned-bots-renderer.tsx')],
+      entrypoints: [join(fixtures, `${name}-renderer.tsx`)],
       target: 'browser',
       outdir: output,
       naming: 'renderer.js',
       define: { 'import.meta.env': '{}' },
+      plugins: [viteSuffixes],
     })
     expect(built.logs).toEqual([])
-    // Hit areas follow the app's real styles, so the fixture wears them.
     const styles = await viteBuild({
       configFile: false,
       root: frontend,
@@ -32,18 +36,43 @@ test('a pinned bot opens only from its own tile while the faces around it move',
     })
     const css = styles.output.find(({ fileName }) => fileName.endsWith('.css'))
     await writeFile(join(output, 'styles.css'), css.source)
-    const child = spawn([electron, join(fixtures, 'offscreen-main.mjs'), output, join(fixtures, 'pinned-bots-driver.mjs')], {
+    const child = spawn([electron, join(fixtures, 'offscreen-main.mjs'), output, join(fixtures, `${name}-driver.mjs`)], {
       env: { ...process.env, TMPDIR: output },
       stdout: 'pipe',
       stderr: 'pipe',
     })
     const [code, stdout, stderr] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()])
     expect({ code, error: code ? stdout + stderr : '' }).toEqual({ code: 0, error: '' })
-    expect(JSON.parse(stdout)).toEqual({
-      seen: false,
-      result: { strays: [], moving: true, opened: ['/bots/a', '/bots/b'] },
-    })
+    return JSON.parse(stdout)
   } finally {
     await rm(output, { recursive: true, force: true })
   }
+}
+
+test('a pinned bot opens only from its own tile while the faces around it move', async () => {
+  expect(await offscreen('pinned-bots')).toEqual({
+    seen: false,
+    result: { strays: [], moving: true, opened: ['/bots/a', '/bots/b'] },
+  })
+}, 30_000)
+
+test('bot faces jump, cheer and ring without anything around them cutting a pose short', async () => {
+  const whole = [0, 0, 0, 0]
+  expect(await offscreen('bot-reach')).toEqual({
+    seen: false,
+    result: {
+      cut: {
+        '/bots/a': whole,
+        '/bots/b': whole,
+        '/bots/c': whole,
+        '/bots/d': whole,
+        '/bots/e': whole,
+        '/bots/f': whole,
+        '/bots/g': whole,
+        details: whole,
+      },
+      still: [],
+      scale: '1.03',
+    },
+  })
 }, 30_000)
