@@ -292,6 +292,32 @@ func TestDailyDefaultsAndClampsDays(t *testing.T) {
 	}
 }
 
+func TestDailyAllStartsAtFirstTurnWithoutDayCap(t *testing.T) {
+	loc := time.FixedZone("minus5", -5*60*60)
+	now := time.Date(2026, 2, 3, 10, 0, 0, 0, loc)
+	store := &fakeUsageEventStore{events: []storage.UsageEvent{
+		{Source: storage.UsageEventSourceSessionImport, CreatedAt: time.Date(2023, 1, 1, 12, 0, 0, 0, time.UTC)},
+		{Source: storage.UsageEventSourceTurn, CreatedAt: time.Date(2024, 5, 10, 2, 0, 0, 0, time.UTC), Usage: storage.Usage{InputTokens: 7}},
+	}}
+	service := Service{store: store, now: func() time.Time { return now }}
+	daily, err := service.Daily(DailyQuery{All: true, Location: loc})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(daily) <= MaxDailyDays || daily[0].Date != "2024-05-09" || daily[0].Usage.InputTokens != 7 || daily[len(daily)-1].Date != "2026-02-03" {
+		t.Fatalf("all-time range = %d days from %s to %s", len(daily), daily[0].Date, daily[len(daily)-1].Date)
+	}
+	store.events = nil
+	daily, err = service.Daily(DailyQuery{All: true, Location: loc})
+	if err != nil || len(daily) != 1 || daily[0].Date != "2026-02-03" {
+		t.Fatalf("empty all-time range = %#v, err = %v", daily, err)
+	}
+	_, err = service.Daily(DailyQuery{All: true, Range: &DateRange{Start: now, End: now}, Location: loc})
+	if !errors.Is(err, ErrInvalidRange) {
+		t.Fatalf("all-time with range error = %v, want ErrInvalidRange", err)
+	}
+}
+
 func TestDailyValidationAndUnsupportedStore(t *testing.T) {
 	_, err := NewService(nil).Daily(DailyQuery{Days: -1, Location: time.UTC})
 	if !errors.Is(err, ErrInvalidDays) {

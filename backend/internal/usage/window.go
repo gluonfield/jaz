@@ -3,6 +3,8 @@ package usage
 import (
 	"errors"
 	"time"
+
+	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
 const (
@@ -12,12 +14,14 @@ const (
 )
 
 var (
-	ErrInvalidDays  = errors.New("days must be a positive integer")
+	ErrInvalidDays  = errors.New("days must be a positive integer or all")
 	ErrInvalidRange = errors.New("provide both start and end, in order, spanning at most 365 days, without days")
 )
 
 type DailyQuery struct {
-	Days     int
+	Days int
+	// All spans every day from the first recorded turn through today.
+	All      bool
 	Range    *DateRange
 	Location *time.Location
 }
@@ -38,7 +42,7 @@ func (q DailyQuery) window(now time.Time) (dailyWindow, error) {
 		loc = time.Local
 	}
 	if q.Range != nil {
-		if q.Days != 0 {
+		if q.Days != 0 || q.All {
 			return dailyWindow{}, ErrInvalidRange
 		}
 		start := calendarDate(q.Range.Start)
@@ -51,11 +55,14 @@ func (q DailyQuery) window(now time.Time) (dailyWindow, error) {
 	if q.Days < 0 {
 		return dailyWindow{}, ErrInvalidDays
 	}
+	end := calendarDate(now.In(loc)).AddDate(0, 0, 1)
+	if q.All {
+		return dailyWindow{time.Time{}, end, loc}, nil
+	}
 	days := min(q.Days, MaxDailyDays)
 	if days == 0 {
 		days = DefaultDailyDays
 	}
-	end := calendarDate(now.In(loc)).AddDate(0, 0, 1)
 	return dailyWindow{end.AddDate(0, 0, -days), end, loc}, nil
 }
 
@@ -83,4 +90,18 @@ func dayBoundary(date time.Time, loc *time.Location) time.Time {
 		}
 		probe = end
 	}
+}
+
+// firstTurnDate is the local date of the earliest turn, or the window's last day when nothing was recorded.
+func (w dailyWindow) firstTurnDate(events []storage.UsageEvent) time.Time {
+	first := w.end.AddDate(0, 0, -1)
+	for _, event := range events {
+		if event.Source != storage.UsageEventSourceTurn {
+			continue
+		}
+		if date := calendarDate(event.CreatedAt.In(w.location)); date.Before(first) {
+			first = date
+		}
+	}
+	return first
 }

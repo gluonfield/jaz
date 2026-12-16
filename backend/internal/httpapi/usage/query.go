@@ -12,7 +12,7 @@ import (
 
 func parseDailyQuery(r *http.Request) (usagecore.DailyQuery, error) {
 	params := r.URL.Query()
-	days, err := parseDays(params.Get("days"))
+	days, all, err := parseDays(params.Get("days"))
 	if err != nil {
 		return usagecore.DailyQuery{}, err
 	}
@@ -20,7 +20,7 @@ func parseDailyQuery(r *http.Request) (usagecore.DailyQuery, error) {
 	if err != nil {
 		return usagecore.DailyQuery{}, err
 	}
-	query := usagecore.DailyQuery{Days: days, Location: loc}
+	query := usagecore.DailyQuery{Days: days, All: all, Location: loc}
 	if params.Has("start") || params.Has("end") {
 		query.Range = &usagecore.DateRange{}
 		for name, target := range map[string]*time.Time{"start": &query.Range.Start, "end": &query.Range.End} {
@@ -33,19 +33,19 @@ func parseDailyQuery(r *http.Request) (usagecore.DailyQuery, error) {
 	return query, nil
 }
 
-func parseDays(raw string) (int, error) {
+func parseDays(raw string) (int, bool, error) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
-		return 0, nil
+		return 0, false, nil
+	}
+	if raw == "all" {
+		return 0, true, nil
 	}
 	days, err := strconv.Atoi(raw)
-	if err != nil {
-		return 0, usagecore.ErrInvalidDays
+	if err != nil || days == 0 {
+		return 0, false, usagecore.ErrInvalidDays
 	}
-	if days == 0 {
-		return 0, usagecore.ErrInvalidDays
-	}
-	return days, nil
+	return days, false, nil
 }
 
 func parseLocation(timezone, offset string) (*time.Location, error) {

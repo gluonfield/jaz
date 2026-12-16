@@ -111,6 +111,17 @@
    * from mid-grey. Shared by the window and the Appearance dial's face. */
   --film: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='256' height='256'><filter id='n' color-interpolation-filters='sRGB'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch' result='t'/><feColorMatrix in='t' values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 2 0 0 0 -1' result='w'/><feColorMatrix in='t' values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -2 0 0 0 1' result='b'/><feMerge><feMergeNode in='w'/><feMergeNode in='b'/></feMerge></filter><rect width='256' height='256' filter='url(%23n)'/></svg>");
 
+  /* Chart series in a fixed, colour-blind-checked order: blue, the clay
+   * accent, aqua, yellow, pink, green. Fixed hues keep a series' colour in
+   * every theme; each mode has its own steps. Plain variables, not @theme:
+   * only inline styles read them, and @theme drops what no class uses. */
+  --color-chart-1: oklch(0.58 0.16 256);
+  --color-chart-2: oklch(0.66 0.15 55);
+  --color-chart-3: oklch(0.67 0.14 162);
+  --color-chart-4: oklch(0.76 0.16 75);
+  --color-chart-5: oklch(0.72 0.14 357);
+  --color-chart-6: oklch(0.53 0.18 142);
+
   --thread-max: 760px;
   --prose-max: 80ch;
 
@@ -231,6 +242,13 @@
     inset 0 0 0 1px rgba(255, 255, 255, 0.07),
     0 0 0 1px rgba(0, 0, 0, 0.45),
     0 10px 28px -6px rgba(0, 0, 0, 0.55);
+
+  --color-chart-1: oklch(0.62 0.16 255);
+  --color-chart-2: oklch(0.64 0.15 52);
+  --color-chart-3: oklch(0.62 0.13 163);
+  --color-chart-4: oklch(0.67 0.14 73);
+  --color-chart-5: oklch(0.62 0.17 1);
+  --color-chart-6: oklch(0.62 0.2 143);
 
   --color-rainbow-1: oklch(0.68 0.19 25);
   --color-rainbow-2: oklch(0.8 0.14 90);

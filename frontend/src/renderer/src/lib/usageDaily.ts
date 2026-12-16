@@ -5,16 +5,17 @@ export type UsageCategoryTotals = {
   usage: UsageTotals
 }
 
-export type UsageCell = {
-  date: string
-  day: DailyUsage | null
-  week: number
-  inRange: boolean
-}
+// Ranges up to two months chart each day; longer ones chart calendar weeks
+// from Monday, and beyond 62 weeks, calendar months, so a chart never holds
+// more than about 62 bars.
+export type UsageUnit = 'day' | 'week' | 'month'
 
-export type UsageMonthLabel = {
-  label: string
-  week: number
+export type UsageBucket = {
+  start: string
+  end: string
+  usage: UsageTotals
+  categories: UsageCategoryTotals[]
+  models: UsageModelTotals[]
 }
 
 export type UsageModelTotals = {
@@ -24,44 +25,40 @@ export type UsageModelTotals = {
   usage: UsageTotals
 }
 
-export function usageCells(days: DailyUsage[]): UsageCell[] {
-  if (days.length === 0) return []
-  const byDate = new Map(days.map((day) => [day.date, day]))
-  const first = parseUsageDate(days[0].date)
-  const last = parseUsageDate(days[days.length - 1].date)
-  const start = addDays(first, -first.getUTCDay())
-  const end = addDays(last, 6 - last.getUTCDay())
-  const cells: UsageCell[] = []
-  for (let date = start, index = 0; date <= end; date = addDays(date, 1), index++) {
-    const key = date.toISOString().slice(0, 10)
-    cells.push({
-      date: key,
-      day: byDate.get(key) ?? null,
-      week: Math.floor(index / 7),
-      inRange: date >= first && date <= last,
-    })
-  }
-  return cells
+export function usageUnit(dayCount: number): UsageUnit {
+  if (dayCount <= 62) return 'day'
+  return dayCount <= 62 * 7 ? 'week' : 'month'
 }
 
-export function usageWeekCount(cells: UsageCell[]): number {
-  return cells.length ? Math.max(...cells.map((cell) => cell.week)) + 1 : 0
+export function usageBuckets(days: DailyUsage[], unit: UsageUnit): UsageBucket[] {
+  const groups = new Map<string, DailyUsage[]>()
+  for (const day of days) {
+    const key = bucketKey(day.date, unit)
+    const group = groups.get(key)
+    if (group) group.push(day)
+    else groups.set(key, [day])
+  }
+  return [...groups.values()].map((group) => ({
+    start: group[0].date,
+    end: group[group.length - 1].date,
+    usage: sumUsage(group),
+    categories: sumCategoryUsage(group),
+    models: sumModelUsage(group),
+  }))
 }
 
-export function usageMonthLabels(cells: UsageCell[]): UsageMonthLabel[] {
-  const labels: UsageMonthLabel[] = []
-  let lastWeek = -4
-  for (const cell of cells) {
-    const date = parseUsageDate(cell.date)
-    if (date.getUTCDate() <= 7 && cell.week - lastWeek >= 4) {
-      labels.push({
-        label: date.toLocaleDateString(undefined, { month: 'short', timeZone: 'UTC' }),
-        week: cell.week,
-      })
-      lastWeek = cell.week
-    }
-  }
-  return labels
+function bucketKey(date: string, unit: UsageUnit): string {
+  if (unit === 'day') return date
+  if (unit === 'month') return date.slice(0, 7)
+  const day = parseUsageDate(date)
+  return addDays(day, -((day.getUTCDay() + 6) % 7)).toISOString().slice(0, 10)
+}
+
+// The chart's top gridline: the first 1, 2, 3, 4, 5, 6 or 8 × 10ⁿ at or above
+// the peak, so the top and midline read as round numbers with little headroom.
+export function usageAxisMax(peak: number): number {
+  const magnitude = 10 ** Math.floor(Math.log10(Math.max(2, peak)))
+  return magnitude * ([1, 2, 3, 4, 5, 6, 8].find((multiple) => multiple * magnitude >= peak) ?? 10)
 }
 
 export function sumUsage(days: DailyUsage[]): UsageTotals {
@@ -123,14 +120,6 @@ function sumUsageGroups<R extends { usage: UsageTotals }, T extends { usage: Usa
   })
 }
 
-export function peakDay(days: DailyUsage[]): DailyUsage | null {
-  return days.reduce<DailyUsage | null>((peak, day) => {
-    if (totalUsageTokens(day.usage) === 0) return peak
-    if (!peak || totalUsageTokens(day.usage) > totalUsageTokens(peak.usage)) return day
-    return peak
-  }, null)
-}
-
 // Every token the thread has ever sent that cache did not replay. The backend
 // stores input inclusive of cache, so cache reads come back out; cache writes
 // are new content and stay. Accumulates per turn, so it only ever grows —
@@ -149,22 +138,8 @@ export function totalUsageTokens(usage: UsageTotals): number {
   return inputTokens(usage) + (usage.output_tokens ?? 0)
 }
 
-export function usageLevel(total: number, maxTotal: number): number {
-  if (total <= 0) return 0
-  const ratio = total / maxTotal
-  if (ratio < 0.18) return 1
-  if (ratio < 0.42) return 2
-  if (ratio < 0.72) return 3
-  return 4
-}
-
-export function formatUsageDate(date: string): string {
-  return parseUsageDate(date).toLocaleDateString(undefined, {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-    timeZone: 'UTC',
-  })
+export function formatUsageDate(date: string, parts: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric', year: 'numeric' }): string {
+  return parseUsageDate(date).toLocaleDateString(undefined, { ...parts, timeZone: 'UTC' })
 }
 
 export function addUsageTotals(total: UsageTotals, usage: UsageTotals): UsageTotals {

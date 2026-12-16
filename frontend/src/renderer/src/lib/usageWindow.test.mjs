@@ -18,7 +18,7 @@ test('custom dates include both endpoints and reject incomplete, reversed and ov
 })
 
 test('each usage window and timezone has a distinct query cache entry', () => {
-  const windows = [{ days: 1 }, { days: 7 }, { days: 30 }, { start: '2024-03-09', end: '2024-03-10' }, { start: '2024-03-09', end: '2024-03-11' }, { start: '2024-03-10', end: '2024-03-11' }]
+  const windows = [{ days: 1 }, { days: 7 }, { days: 30 }, { days: 'all' }, { start: '2024-03-09', end: '2024-03-10' }, { start: '2024-03-09', end: '2024-03-11' }, { start: '2024-03-10', end: '2024-03-11' }]
   const queries = windows.flatMap((window) => ['UTC', 'America/New_York'].map((timezone) => JSON.stringify(keys.usageDaily(window, timezone))))
   expect(new Set(queries).size).toBe(windows.length * 2)
 })

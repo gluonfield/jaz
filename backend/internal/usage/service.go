@@ -94,6 +94,14 @@ func (s Service) Daily(query DailyQuery) ([]DailyBucket, error) {
 	if s.store == nil {
 		return nil, ErrUnsupported
 	}
+	start, end := window.bounds()
+	events, err := s.usageEvents(start, end)
+	if err != nil {
+		return nil, err
+	}
+	if query.All {
+		window.first = window.firstTurnDate(events)
+	}
 	out := []DailyBucket{}
 	index := map[string]int{}
 	for date := window.first; date.Before(window.end); date = date.AddDate(0, 0, 1) {
@@ -104,11 +112,6 @@ func (s Service) Daily(query DailyQuery) ([]DailyBucket, error) {
 	accs := make([]dayAccumulator, len(out))
 	for i := range accs {
 		accs[i] = newDayAccumulator()
-	}
-	start, end := window.bounds()
-	events, err := s.usageEvents(start, end)
-	if err != nil {
-		return nil, err
 	}
 	for _, event := range events {
 		if event.Source != storage.UsageEventSourceTurn {

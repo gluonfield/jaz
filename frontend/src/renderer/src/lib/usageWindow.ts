@@ -1,7 +1,7 @@
 import { usageDateKey } from '@/lib/usageDaily'
 
 export type UsageDateRange = { start: string; end: string }
-export type UsageWindow = { days: number } | UsageDateRange
+export type UsageWindow = { days: number | 'all' } | UsageDateRange
 
 export function recentUsageRange(days: number, now = new Date()): UsageDateRange {
   const end = usageDateKey(now)

@@ -92,7 +92,7 @@ func TestDailyHandler(t *testing.T) {
 }
 
 func TestDailyHandlerRejectsInvalidDays(t *testing.T) {
-	for _, path := range []string{"/v1/usage/daily?days=-1", "/v1/usage/daily?days=0"} {
+	for _, path := range []string{"/v1/usage/daily?days=-1", "/v1/usage/daily?days=0", "/v1/usage/daily?days=All"} {
 		req := httptest.NewRequest(http.MethodGet, path, nil)
 		res := httptest.NewRecorder()
 
@@ -121,6 +121,7 @@ func TestUsageHandlersRejectInvalidRanges(t *testing.T) {
 			"start=2024-02-30&end=2024-03-01",
 			"start=invalid&end=2024-03-01",
 			"start=2024-03-09&end=2024-03-11&days=3",
+			"start=2024-03-09&end=2024-03-11&days=all",
 		} {
 			t.Run(name+"/"+query, func(t *testing.T) {
 				res := httptest.NewRecorder()
@@ -174,5 +175,24 @@ func TestDailyHandlerDoesNotTreatZeroDateAsOmitted(t *testing.T) {
 	}
 	if len(got.Days) != 1 || got.Days[0].Date != "0001-01-01" {
 		t.Fatalf("requested date was replaced by the default period: %#v", got.Days)
+	}
+}
+
+func TestDailyHandlerAllTime(t *testing.T) {
+	store, err := jsonstore.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	res := httptest.NewRecorder()
+	NewDailyHandler(usagecore.NewService(store)).ServeHTTP(res, httptest.NewRequest(http.MethodGet, "/?days=all&timezone=UTC", nil))
+	if res.Code != http.StatusOK {
+		t.Fatalf("status = %d, body = %s", res.Code, res.Body.String())
+	}
+	var got dailyResponse
+	if err := json.Unmarshal(res.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Days) != 1 {
+		t.Fatalf("an empty all-time history should be today only: %#v", got.Days)
 	}
 }
