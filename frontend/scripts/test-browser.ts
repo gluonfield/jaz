@@ -37,6 +37,7 @@ if (codex === null) {
 }
 await copyFile(resolve('out/preload/index.js'), join(output, 'index.js'))
 await copyFile(resolve('out/preload/chrome.js'), join(output, 'chrome.js'))
+await copyFile(resolve('out/preload/passkeyDialog.js'), join(output, 'passkeyDialog.js'))
 await copyFile(resolve('out/preload/passkeyFallback.js'), join(output, 'passkeyFallback.js'))
 await copyFile(resolve('out/preload/browserPasswordsFrame.js'), join(output, 'browserPasswordsFrame.js'))
 const navigationApp = await Bun.build({ entrypoints: [resolve('scripts/browser-smoke/navigation-app.ts')], target: 'browser', format: 'esm' })
@@ -105,7 +106,10 @@ console.log(`Browser smoke artifacts: ${output}`)
 const tests = process.argv.includes('--send-appear') ? 'TestBotSendElectron'
   : process.argv.includes('--browser-close') ? 'TestDesktopElectron' : 'TestDesktopElectron|TestBotListElectron|TestBotSendElectron'
 const suite = ['browser-close', 'browser-identity', 'cloud-thread-history', 'browser-startup', 'repo-status', 'claude-voice', 'connection-security', 'browser-visibility', 'chat-history', 'bot-chat', 'appearance', 'welcome', 'bots-live', 'send-appear', 'bot-panel', 'model-picker', 'session-config', 'side-panel', 'marketplace', 'environment-publish', 'plugin-views', 'address-bar', 'google-passkeys', 'linkedin', 'composer', 'tool-label-reveal', 'app-navigation', 'canvas', 'images', 'markdown-documents', 'word-documents', 'layout'].find(name => process.argv.includes(`--${name}`))
-for (const run of suite ? [suite] : ['', 'google-passkeys']) {
+const suites = suite ? [suite] : ['', 'google-passkeys']
+if (process.platform === 'darwin' && suites.includes('google-passkeys')) suites.push('hybrid-passkeys')
+for (const run of suites) {
+  const hybrid = run === 'hybrid-passkeys'
   const processHandle = Bun.spawn(['go', 'test', '-tags=browserintegration', './internal/browsercontrol', './internal/acp', '-p=1', `-run=${tests}`, '-count=1', '-v'], {
     cwd: resolve('../backend'),
     env: {
@@ -114,7 +118,8 @@ for (const run of suite ? [suite] : ['', 'google-passkeys']) {
       JAZ_ELECTRON_BINARY: electron,
       JAZ_BROWSER_CODEX_BINARY: codex,
       JAZ_BROWSER_SMOKE_TIMEOUT_MS: '180000',
-      JAZ_BROWSER_SMOKE_SUITE: run,
+      JAZ_BROWSER_SMOKE_SUITE: hybrid ? 'google-passkeys' : run,
+      JAZ_BROWSER_SMOKE_HYBRID: hybrid ? '1' : '',
     },
     stdout: 'inherit',
     stderr: 'inherit',

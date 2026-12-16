@@ -21,7 +21,7 @@ if (window.isSecureContext) {
   }
 
   contextBridge.executeInMainWorld({
-    func: (watch: typeof observe) => {
+    func: (watch: typeof observe, hybrid: boolean) => {
       if (typeof PublicKeyCredential !== 'function' || typeof CredentialsContainer !== 'function') return
       const available = PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable.bind(PublicKeyCredential)
       const capabilities = PublicKeyCredential.getClientCapabilities?.bind(PublicKeyCredential)
@@ -33,9 +33,9 @@ if (window.isSecureContext) {
             ...caps,
             conditionalCreate: false,
             conditionalGet: false,
-            hybridTransport: false,
+            hybridTransport: hybrid && caps.hybridTransport,
             immediateGet: false,
-            passkeyPlatformAuthenticator: platform,
+            passkeyPlatformAuthenticator: platform || (hybrid && caps.hybridTransport),
             userVerifyingPlatformAuthenticator: platform,
           }
         }
@@ -52,7 +52,7 @@ if (window.isSecureContext) {
           if (options.mediation === 'immediate' || options.uiMode === 'immediate') {
             return Promise.reject(new DOMException('No passkey is available in this browser.', 'NotAllowedError'))
           }
-          if (options.mediation === 'silent' || window !== window.top) return native.call(this, options)
+          if ((hybrid && kind === 'get') || options.mediation === 'silent' || window !== window.top) return native.call(this, options)
 
           const cancel = new AbortController()
           const abort = options.signal ? AbortSignal.any([options.signal, cancel.signal]) : cancel.signal
@@ -63,6 +63,6 @@ if (window.isSecureContext) {
         }
       }
     },
-    args: [observe],
+    args: [observe, process.argv.includes('--jaz-webauthn-hybrid')],
   })
 }

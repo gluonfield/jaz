@@ -33,6 +33,7 @@ mac:
     - from: resources/macos/jaz-keychain
       to: MacOS/jaz-keychain
   extendInfo:
+    NSBluetoothAlwaysUsageDescription: Jaz uses Bluetooth to check that your phone or tablet is nearby when you sign in with a passkey.
     NSScreenCaptureUsageDescription: Jaz uses screen capture to let your agents see and control desktop apps.
     NSMicrophoneUsageDescription: Jaz uses the microphone for voice input.
     NSFocusStatusUsageDescription: Jaz checks whether a Focus is on before showing a completion beside the notch.

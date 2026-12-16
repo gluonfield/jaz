@@ -31,7 +31,7 @@ export function BrowserPasskeyNotice({
     })
   }, [webContentsId])
 
-  const googleDestination = googlePasskeyDestination(url, title)
+  const googleDestination = window.jaz?.browserPasskeyFallback && googlePasskeyDestination(url, title)
   if (!(visible ?? googleDestination)) return null
   return (
     <div role="status" className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-b border-border bg-surface/80 px-3 py-1.5 text-[12px] text-ink-2">

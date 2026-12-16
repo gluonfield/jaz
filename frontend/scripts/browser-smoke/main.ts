@@ -17,6 +17,7 @@ import { BrowserPasswordStore } from '@main/browserPasswordStore'
 import { PREVIEW_PARTITION } from '@shared/preview'
 import { assertUntrustedProfileCaller, prepareProfileFixture } from './profiles'
 import { accessibilityFixture, accessibilityFrame } from './accessibility'
+import { configureHybridFixture } from './hybrid-fixture'
 import { installPasskeyFixtures } from './passkey-fixtures'
 import { exerciseBrowserPopups } from './popups'
 import { configureAppPermissions, setTrustedRendererPath } from '@main/permissions'
@@ -244,6 +245,7 @@ server.listen(0, '127.0.0.1', async () => {
     throw new Error('Missing test server address')
   }
   await app.whenReady()
+  if (googlePasskeys) configureHybridFixture(session.fromPartition(PREVIEW_PARTITION))
   configureBrowserSessions(
     join(process.env.JAZ_BROWSER_SMOKE_DIR!, 'chrome.js'),
     join(process.env.JAZ_BROWSER_SMOKE_DIR!, 'passkeyFallback.js'),

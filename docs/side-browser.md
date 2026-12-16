@@ -140,9 +140,11 @@ can still change; if it rejects again, sign in with Chrome and use
 
 Jaz sends interactive WebAuthn requests in tabs and sign-in popups to Chromium, including requests that list several transports or omit credential IDs. Insert and touch a compatible security key when prompted. Choose your account if asked. A signed build with Jaz’s provisioned keychain group also supports [device-bound Touch ID credentials](https://www.electronjs.org/docs/latest/api/app/#appconfigurewebauthnoptions-macos) registered in that Jaz browser profile.
 
-Standard development and release builds cannot use existing Apple Passwords passkeys for arbitrary sites inside Jaz. That requires [Apple’s browser entitlement](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.developer.web-browser.public-key-credential) and a [browser-capable Electron build](../frontend/patches/electron-45.3.4-browser-passkeys/README.md).
+In a [Hybrid-enabled build](../frontend/patches/electron-45.3.4-hybrid/README.md), allow Bluetooth and scan the **Passkeys** QR code with a nearby phone or tablet that holds your passkey. Confirm the site on that device to finish in Jaz. You can still touch a compatible USB key when offered.
 
-When the platform authenticator is unavailable, **Open in Browser** starts a separate sign-in. For a popup, Jaz opens the original site’s HTTPS home page so the site can start a fresh sign-in. No challenge URL, credentials or session state are forwarded. To bring a supported browser session back, select **Import cookies** in Jaz, choose the profile used for sign-in, then reload the site. Saved passwords start unchecked. Some sites require a new sign-in.
+Using local Apple Passwords passkeys for arbitrary sites in Jaz is separate. That requires [Apple’s browser entitlement](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.developer.web-browser.public-key-credential) and a [browser-capable Electron build](../frontend/patches/electron-45.3.4-browser-passkeys/README.md).
+
+When the requested passkey transport is unavailable, **Open in Browser** starts a separate sign-in. For a popup, Jaz opens the original site’s HTTPS home page so the site can start a fresh sign-in. No challenge URL, credentials or session state are forwarded. To bring a supported browser session back, select **Import cookies** in Jaz, choose the profile used for sign-in, then reload the site. Saved passwords start unchecked. Some sites require a new sign-in.
 
 ### LinkedIn
 

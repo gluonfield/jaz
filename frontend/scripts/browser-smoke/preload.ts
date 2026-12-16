@@ -81,6 +81,7 @@ contextBridge.exposeInMainWorld('smoke', {
   claudeWindows: () => ipcRenderer.invoke('smoke:claude-windows'),
   backend: () => ipcRenderer.invoke('smoke:backend'),
   browserExists: (id: number) => ipcRenderer.invoke('smoke:browser-exists', id),
+  hybrid: process.env.JAZ_BROWSER_SMOKE_HYBRID === '1',
   navigationProbe: (enabled?: boolean) => ipcRenderer.invoke('smoke:navigation-probe', enabled),
   openedURLs: () => ipcRenderer.invoke('smoke:opened-urls'),
   popupURLs: () => ipcRenderer.invoke('smoke:popup-urls'),

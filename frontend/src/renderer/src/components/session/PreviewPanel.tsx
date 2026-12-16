@@ -381,7 +381,7 @@ export function PreviewPanel({
         </button> : null}
       </form>
       <BrowserPasswordBanner passwords={browserPasswords} visible={visible} />
-      {window.jaz?.browserPasskeyFallback && resolvedSourceUrl ? (
+      {window.jaz?.onBrowserPasskeyFallback && resolvedSourceUrl ? (
         <BrowserPasskeyNotice
           key={resolvedSourceUrl.split(/[?#]/, 1)[0]}
           webContentsId={webContentsId}

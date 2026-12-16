@@ -1,13 +1,24 @@
 import { existsSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { app, BrowserWindow, dialog, ipcMain, shell, webContents, type MessageBoxOptions, type Session, type WebContents, type WebFrameMain } from 'electron'
 import { BROWSER_PASSKEY_FALLBACK_CHANNEL as channel, googlePasskeyDestination } from '@shared/preview'
 import { isTrustedRendererURL } from '@main/permissions'
 import { MAC_KEYCHAIN_ACCESS_GROUP } from '@main/secretStore'
+import { showPasskeyDialog, type HybridPrompt } from '@main/passkeyDialog'
+
+type HybridSession = Session & {
+  enableWebAuthnHybrid?: () => void
+  on(name: 'webauthn-hybrid', listener: (event: unknown, frame: WebFrameMain, rpId: string, qr: string, usb: boolean, cancel: () => void) => void): void
+  on(name: 'webauthn-hybrid-end', listener: (event: unknown, frame: WebFrameMain) => void): void
+}
 
 const prompts = new WeakMap<WebFrameMain, AbortController>()
 
-async function ask(sender: WebContents, frame: WebFrameMain, options: MessageBoxOptions) {
+function ask(sender: WebContents, frame: WebFrameMain, options: MessageBoxOptions) {
+  return present(sender, frame, async (parent, signal) => (await dialog.showMessageBox(parent, { ...options, signal })).response)
+}
+
+async function present<T>(sender: WebContents, frame: WebFrameMain, show: (parent: BrowserWindow, signal: AbortSignal) => Promise<T>) {
   const parent = BrowserWindow.fromWebContents(sender.hostWebContents ?? sender)
   if (!parent) return
   const controller = new AbortController()
@@ -18,7 +29,7 @@ async function ask(sender: WebContents, frame: WebFrameMain, options: MessageBox
   sender.once('did-navigate', dismiss)
   sender.once('render-process-gone', dismiss)
   try {
-    const { response } = await dialog.showMessageBox(parent, { ...options, signal: controller.signal })
+    const response = await show(parent, controller.signal)
     if (!controller.signal.aborted) return response
   } catch {
     if (!controller.signal.aborted) console.warn('Could not present WebAuthn dialog')
@@ -30,8 +41,8 @@ async function ask(sender: WebContents, frame: WebFrameMain, options: MessageBox
   }
 }
 
-export function configureBrowserPasskeys(browser: Session, preload: string, ownerOf: (sender: WebContents) => WebContents | null): boolean {
-  if (process.platform !== 'darwin') return false
+export function configureBrowserPasskeys(browser: Session, preload: string, ownerOf: (sender: WebContents) => WebContents | null) {
+  if (process.platform !== 'darwin') return 'off'
 
   browser.on('select-webauthn-account', async (_event, { frame, accounts, relyingPartyId }, choose) => {
     let selection: string | undefined
@@ -51,7 +62,7 @@ export function configureBrowserPasskeys(browser: Session, preload: string, owne
   })
 
   const browserApp = app as typeof app & { enableWebAuthnBrowserAuthenticator?: () => boolean }
-  if (browserApp.enableWebAuthnBrowserAuthenticator?.()) return false
+  if (browserApp.enableWebAuthnBrowserAuthenticator?.()) return 'off'
 
   // Chromium checks the executable's keychain group and Secure Enclave before offering Touch ID.
   if (existsSync(join(process.resourcesPath, '..', 'embedded.provisionprofile'))) {
@@ -59,27 +70,53 @@ export function configureBrowserPasskeys(browser: Session, preload: string, owne
   }
   browser.registerPreloadScript({ type: 'frame', filePath: preload })
 
+  // A rejected concurrent create() still sends the preload's cleanup message.
+  const nativeRequests = new WeakSet<WebFrameMain>()
   ipcMain.on(channel, ({ senderFrame }) => {
-    if (senderFrame) prompts.get(senderFrame)?.abort()
+    if (senderFrame && !nativeRequests.has(senderFrame)) prompts.get(senderFrame)?.abort()
   })
-  ipcMain.handle(channel, async ({ sender, senderFrame: frame }) => {
+  ipcMain.handle(channel, ({ sender, senderFrame: frame }) => {
+    if (!frame || nativeRequests.has(frame) || prompts.has(frame)) return false
+    return prompt(sender, frame)
+  })
+
+  const session = browser as HybridSession
+  if (!session.enableWebAuthnHybrid) return 'fallback'
+  session.on('webauthn-hybrid-end', (_event, frame) => {
+    nativeRequests.delete(frame)
+    prompts.get(frame)?.abort()
+  })
+  session.on('webauthn-hybrid', async (_event, frame, rpId, qr, usb, cancel) => {
+    const sender = webContents.fromFrame(frame)
+    if (!sender) return
+    nativeRequests.add(frame)
+    if (await prompt(sender, frame, { rpId, qr, usb })) cancel()
+  })
+  session.enableWebAuthnHybrid()
+  return 'hybrid'
+
+  async function prompt(sender: WebContents, frame: WebFrameMain, hybrid?: HybridPrompt) {
     if (sender.isDestroyed() || sender.session !== browser || frame !== sender.mainFrame) return false
-    // Chromium may already be asking for a credential when the availability probe resolves.
-    if (prompts.has(frame)) return false
     const owner = ownerOf(sender)
     const host = owner?.hostWebContents
     if (!owner || owner.session !== browser || !host || host.isDestroyed() || !isTrustedRendererURL(host.getURL())) return false
     const page = URL.parse(sender.getURL())
     if (page?.protocol !== 'https:') return false
 
+    if (hybrid?.qr) {
+      const dialogPreload = join(dirname(preload), 'passkeyDialog.js')
+      return present(sender, frame, (parent, signal) => showPasskeyDialog(parent, signal, dialogPreload, hybrid))
+    }
+
     // A federated popup needs its opener's session. Restart at the site, never replay the challenge URL.
     const opener = URL.parse(owner.getURL())
     const destination = sender !== owner && opener?.protocol === 'https:'
       ? opener.origin + '/'
       : googlePasskeyDestination(page.href, sender.getTitle()) ?? page.origin + '/'
+    const key = hybrid?.usb === false ? '' : 'If you have a security key for this site, insert and touch it. '
     const response = await ask(sender, frame, {
       message: `Sign in to ${page.host}`,
-      detail: `If you have a security key for this site, insert and touch it. For Touch ID, restart sign-in at ${new URL(destination).host} in your browser, then import cookies in Jaz.`,
+      detail: `${key}To use a passkey in your browser, restart sign-in at ${new URL(destination).host} and then import cookies in Jaz.`,
       buttons: ['Open in Browser', 'Cancel'],
       cancelId: 1,
       defaultId: 1,
@@ -98,6 +135,5 @@ export function configureBrowserPasskeys(browser: Session, preload: string, owne
     }
     if (!owner.isDestroyed() && !host.isDestroyed() && isTrustedRendererURL(host.getURL())) host.send(channel, owner.id)
     return true
-  })
-  return true
+  }
 }

@@ -98,7 +98,9 @@ export function configureBrowserSessions(chromePreload: string, passkeyFallbackP
   const browser = session.fromPartition(PREVIEW_PARTITION)
   browser.registerPreloadScript({ type: 'frame', filePath: chromePreload })
   browser.registerPreloadScript({ type: 'frame', filePath: browserPasswordsPreload })
-  browserPasskeyFallback = configureBrowserPasskeys(browser, passkeyFallbackPreload, previewWebviewOwner)
+  const passkeys = configureBrowserPasskeys(browser, passkeyFallbackPreload, previewWebviewOwner)
+  browserPasskeyFallback = passkeys === 'fallback'
+  if (passkeys === 'hybrid') PREVIEW_WEB_PREFERENCES.additionalArguments = ['--jaz-webauthn-hybrid']
   browser.webRequest.onHeadersReceived({ urls: ['https://linkedin.com/*', 'https://www.linkedin.com/*'] }, (details, callback) => {
     const url = new URL(details.url)
     // LinkedIn's guest homepage can be blocked while its sign-in route remains available.

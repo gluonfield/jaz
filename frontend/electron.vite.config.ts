@@ -11,7 +11,17 @@ export default defineConfig(({ mode }) => ({
   preload: {
     define: defineCloudEnv(mode),
     resolve: { alias: { '@shared': resolve('src/shared'), '@preload': resolve('src/preload') } },
-    build: { lib: { entry: { index: resolve('src/preload/index.ts'), chrome: resolve('src/preload/chrome.ts'), passkeyFallback: resolve('src/preload/passkeyFallback.ts'), browserPasswordsFrame: resolve('src/preload/browserPasswordsFrame.ts') } } },
+    build: {
+      lib: {
+        entry: {
+          index: resolve('src/preload/index.ts'),
+          chrome: resolve('src/preload/chrome.ts'),
+          passkeyFallback: resolve('src/preload/passkeyFallback.ts'),
+          passkeyDialog: resolve('src/preload/passkeyDialog.ts'),
+          browserPasswordsFrame: resolve('src/preload/browserPasswordsFrame.ts'),
+        },
+      },
+    },
   },
   renderer: {
     ...rendererConfig(mode),

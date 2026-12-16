@@ -114,6 +114,12 @@ jobs:
   macos:
     needs: prepare
     runs-on: macos-26
+    permissions:
+      actions: read
+      contents: write
+    env:
+      HYBRID_RUN: ${{ vars.JAZ_ELECTRON_HYBRID_RUN_ID }}
+      HYBRID_SHA256: ${{ vars.JAZ_ELECTRON_HYBRID_SHA256 }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -137,6 +143,30 @@ jobs:
         run: |
           bun run test
           bun run test:dictation
+
+      - name: Download pinned Hybrid Electron
+        if: env.HYBRID_RUN != '' || env.HYBRID_SHA256 != ''
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ env.HYBRID_RUN }}
+          name: electron-hybrid-arm64-${{ hashFiles('frontend/patches/electron-45.3.4-hybrid/hybrid.patch', 'frontend/patches/electron-45.3.4-hybrid/base.sha256', 'frontend/patches/electron-45.3.4-hybrid/build.sh') }}
+          path: runs/electron-download
+
+      - name: Verify macOS runtime before signing
+        run: |
+          if [[ -z "$HYBRID_RUN$HYBRID_SHA256" ]]; then
+            echo 'Using stock Electron with browser recovery' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          [[ "$HYBRID_RUN" =~ ^[0-9]+$ && "$HYBRID_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          zip=runs/electron-download/dist.zip
+          echo "$HYBRID_SHA256  $zip" | shasum -a 256 -c -
+          ditto -x -k "$zip" runs/electron-check
+          binary="$PWD/runs/electron-check/Electron.app/Contents/MacOS/Electron"
+          "$binary" frontend/scripts/verify-hybrid.mjs
+          echo "JAZ_ELECTRON_BINARY=$binary" >> "$GITHUB_ENV"
+          echo "JAZ_ELECTRON_DIST=$PWD/runs/electron-check" >> "$GITHUB_ENV"
 
       - name: Import Apple certificate
         env:
@@ -192,6 +222,10 @@ jobs:
           bun run build:backend
           bun run build:bundle
 
+      - name: Verify passkey dialogs and USB sign-in
+        working-directory: frontend
+        run: bun scripts/test-browser.ts --google-passkeys
+
       - name: Verify Markdown and Word document readers
         working-directory: frontend
         run: |
@@ -206,7 +240,8 @@ jobs:
           APPLE_API_KEY_ID: ${{ vars.APPLE_API_KEY_ID }}
           APPLE_API_ISSUER: ${{ vars.APPLE_API_ISSUER }}
         run: |
-          bunx electron-builder --mac --arm64 --publish never
+          bunx electron-builder --mac --arm64 --publish never ${JAZ_ELECTRON_DIST:+-c.electronDist="$JAZ_ELECTRON_DIST"}
+          plutil -extract NSBluetoothAlwaysUsageDescription raw dist/mac-arm64/Jaz.app/Contents/Info.plist
           echo 'minimumSystemVersion: 22.0.0' >> dist/latest-mac.yml
 
       - name: Attach backend release assets

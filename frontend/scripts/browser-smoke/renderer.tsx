@@ -73,6 +73,7 @@ declare global {
       claudeWindows(): Promise<{ visible: boolean; focused: boolean; privilegedPage: boolean }[]>
       backend(): Promise<string>
       browserExists(id: number): Promise<boolean>
+      hybrid: boolean
       navigationProbe(enabled?: boolean): Promise<{ url: string; webContentsId: number }[]>
       passwordStore(): Promise<{ count: number; plaintext: boolean }>
       pointer(type: string, x: number, y: number, button?: 'left' | 'right'): Promise<void>
@@ -167,7 +168,9 @@ function Fixture() {
       if (suite === 'google-passkeys') {
         progress('Google passkey handoff')
         await exerciseGooglePasskeys(browser)
-        window.smoke.result({ ok: true, checks: ['Google challenge URLs restart only on request. macOS exercises USB and platform WebAuthn, popup recovery and cookie-only import defaults.'] })
+        window.smoke.result({ ok: true, checks: [window.smoke.hybrid
+          ? 'Hybrid QR rendering, Bluetooth changes, cancellation, account choice, USB and browser recovery.'
+          : 'Google sign-in restarts only on request. macOS exercises USB, platform WebAuthn and cookie import.'] })
         return
       }
       if (suite === 'send-appear') {

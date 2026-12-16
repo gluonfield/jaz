@@ -1,17 +1,21 @@
 import { app, BrowserWindow, dialog, ipcMain, shell, type BaseWindow, type MessageBoxOptions } from 'electron'
 
+import { exerciseHybridPopup } from './hybrid-fixture'
+
 export function installPasskeyFixtures(openedURLs: string[]): void {
   shell.openExternal = async (url) => { openedURLs.push(url) }
   let pending = 0
+  let recoveries = 0
   dialog.showMessageBox = async (parent: BaseWindow | MessageBoxOptions, options?: MessageBoxOptions) => {
     if (!(parent instanceof BrowserWindow) || !options) throw new Error('Missing passkey prompt parent')
     const account = options.buttons?.indexOf('Example account') ?? -1
     if (account >= 0) return { response: account, checkboxChecked: false }
     const choice = new URL(parent.webContents.getURL()).searchParams.get('popup-passkey')
+    if (choice?.startsWith('qr-')) recoveries++
     if (choice === 'browser' || (choice === 'account-first' && !options.buttons?.includes('Pending account'))) {
       return { response: 0, checkboxChecked: false }
     }
-    if (choice === 'cancel') return { response: 1, checkboxChecked: false }
+    if (choice === 'cancel' || choice === 'qr-off') return { response: 1, checkboxChecked: false }
     if (choice === 'navigate') void parent.loadURL('https://accounts.google.com/?navigated')
     const signal = options.signal
     if (!signal) throw new Error('WebAuthn sheet cannot be dismissed')
@@ -31,7 +35,6 @@ export function installPasskeyFixtures(openedURLs: string[]): void {
       const query = URL.parse(contents.getURL())?.searchParams
       if (query?.has('navigated')) {
         await contents.executeJavaScript(`window.opener.postMessage('navigated', '*')`)
-        contents.close()
         return
       }
       const transport = query?.get('authenticator')
@@ -40,6 +43,14 @@ export function installPasskeyFixtures(openedURLs: string[]): void {
       if (!cdp.isAttached()) cdp.attach('1.3')
       await cdp.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true })
       if (query?.has('popup-passkey')) {
+        if (process.env.JAZ_BROWSER_SMOKE_HYBRID === '1') {
+          const choice = query.get('popup-passkey')!
+          const before = recoveries
+          await exerciseHybridPopup(contents, choice)
+          const expected = choice === 'qr-off' || choice === 'qr-recover' ? 1 : 0
+          if (recoveries - before !== expected) throw new Error('Unexpected WebAuthn recovery prompt for ' + choice)
+          return
+        }
         const accountFirst = query.get('popup-passkey') === 'account-first'
         if (accountFirst) {
           // Deliver Electron's chooser before the platform probe reports unavailable.
@@ -59,7 +70,6 @@ export function installPasskeyFixtures(openedURLs: string[]): void {
             },
           }).then(() => 'signed in', error => error.name).then(result => {
             window.opener.postMessage(result, '*')
-            window.close()
           })
         `)
         return

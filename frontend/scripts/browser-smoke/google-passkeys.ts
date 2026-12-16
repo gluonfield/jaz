@@ -2,6 +2,7 @@ import type { SideBrowser } from '@/lib/sideBrowser'
 import type { PreviewWebviewElement } from '@/components/session/previewWebview'
 
 export async function exerciseGooglePasskeys(browser: SideBrowser): Promise<void> {
+  const hybrid = window.smoke.hybrid
   const challenge = '/v3/signin/challenge/pk/presend'
   const google = 'https://accounts.google.com'
   const other = 'https://passkey-site.example.test'
@@ -45,7 +46,7 @@ export async function exerciseGooglePasskeys(browser: SideBrowser): Promise<void
       await navigate(url, title)
       const handoff = [...document.querySelectorAll('button')].find((candidate) => candidate.textContent?.trim() === 'Open Google sign-in in browser')
       const openExternal = document.querySelector<HTMLButtonElement>('button[aria-label="Open in Browser"]')
-      if (Boolean(handoff) !== Boolean(mac && restart) || !openExternal) {
+      if (Boolean(handoff) !== Boolean(mac && !hybrid && restart) || !openExternal) {
         throw new Error(`Incorrect passkey handoff action at ${url}`)
       }
       if (JSON.stringify(await window.smoke.openedURLs()) !== JSON.stringify(opened)) {
@@ -126,8 +127,10 @@ export async function exerciseGooglePasskeys(browser: SideBrowser): Promise<void
     })()`)
     if (
       probe.cma || probe.uvpaa
-      || probe.caps.passkeyPlatformAuthenticator || probe.caps.userVerifyingPlatformAuthenticator
-      || probe.caps.hybridTransport || probe.caps.conditionalGet || probe.caps.conditionalCreate || probe.caps.immediateGet
+      || probe.caps.userVerifyingPlatformAuthenticator
+      || (!hybrid && probe.caps.hybridTransport)
+      || probe.caps.passkeyPlatformAuthenticator !== probe.caps.hybridTransport
+      || probe.caps.conditionalGet || probe.caps.conditionalCreate || probe.caps.immediateGet
     ) {
       throw new Error(`WebAuthn capabilities still over-report unsupported passkeys: ${JSON.stringify(probe)}`)
     }
@@ -148,16 +151,24 @@ export async function exerciseGooglePasskeys(browser: SideBrowser): Promise<void
     }
 
     for (const [choice, expected] of [
-      ['account-first', 'TimeoutError'],
-      ['cancel', 'NotAllowedError'],
+      ...(hybrid ? [
+        ['qr-cancel', 'cancelled'],
+        ['qr-complete', 'finished'],
+        ['qr-account', 'chosen'],
+        ['qr-off', 'unavailable'],
+        ['qr-recover', 'finished'],
+        ['qr-navigate', 'navigated'],
+      ] : [['account-first', 'TimeoutError']]),
+      ['cancel', hybrid ? 'cancelled' : 'NotAllowedError'],
       ['navigate', 'navigated'],
-      ['browser', 'NotAllowedError'],
+      ['browser', hybrid ? 'cancelled' : 'NotAllowedError'],
     ]) {
       const url = google + '/v3/signin/challenge/sk?TL=fixture&popup-passkey=' + choice
       const result = await evaluate<string>(`new Promise((resolve) => {
         const timer = setTimeout(() => resolve('timeout'), 4000)
         window.addEventListener('message', (event) => {
           clearTimeout(timer)
+          event.source.close()
           resolve(event.data)
         }, { once: true })
         window.open(${JSON.stringify(url)}, '_blank', 'width=500,height=600')
