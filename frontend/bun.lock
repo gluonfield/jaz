@@ -43,6 +43,7 @@
         "katex": "^0.18.11",
         "lucide-react": "^1.17.0",
         "maplibre-gl": "^6.19.0",
+        "marked": "^17.0.6",
         "mermaid": "^12.2.0",
         "motion": "^12.40.0",
         "occt-import-js": "^0.0.23",

@@ -1,5 +1,5 @@
 import type { DisplayToolCall } from './toolPresentation'
-import { MarkdownManager } from '@tiptap/markdown'
+import { Marked } from 'marked'
 import { findFileReferences, isHTMLPath, isMarkdownPath, isSpreadsheetPath, isWordPath, type FileReference } from '@shared/fileReader'
 import { itemLabel } from '@/components/canvas/board'
 import { isAppToolCall, parseAppToolOutput } from '@/components/session/appTool'
@@ -14,7 +14,7 @@ import { artifactTab, publishedAppTab, type PublishedAppRef, type ThreadContentT
 
 type ThreadPanelItem = { id: string; label: string; tab: ThreadContentTab | { kind: 'file'; file: FileReference } }
 
-const markdown = new MarkdownManager({ extensions: [] }).instance
+const markdown = new Marked()
 
 export function threadPanelItems({ session, messages, events, apps, canvas }: {
   session: Pick<Session, 'id' | 'runtime_ref'>

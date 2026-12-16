@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { EditorContent, useEditor, useEditorState, type Editor } from '@tiptap/react'
 import { Bold, Italic, List, ListOrdered } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/Button'
 import { Modal } from '@/components/ui/Modal'
 import { botFilesQuery, saveBotFile } from '@/lib/api/bots'
@@ -42,8 +42,9 @@ function FileDocument({ bot, file, onClose }: { bot: Bot; file: BotFile; onClose
     conflict: 409,
     delay: 800,
   })
+  const [extensions] = useState(markdownKit)
   const editor = useEditor({
-    extensions: markdownKit,
+    extensions,
     content: file.content,
     contentType: 'markdown',
     editable: !isViewer,

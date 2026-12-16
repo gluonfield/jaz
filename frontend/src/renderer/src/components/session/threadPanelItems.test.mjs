@@ -1,5 +1,7 @@
 import { expect, spyOn, test } from 'bun:test'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { MarkdownManager } from '@tiptap/markdown'
+import StarterKit from '@tiptap/starter-kit'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { SidePanelLauncher } from '@/components/session/SidePanelTabs'
@@ -91,4 +93,16 @@ test('current thread material keeps its correct panel targets and deduplicates r
   expect(tabs['Linked app']).toMatchObject({ kind: 'published-app', app: { id: linkedAppId } })
   expect(tabs['Published report']).toMatchObject({ kind: 'published-app', app: { id: 'published' } })
   expect(threadPanelItems({ ...inputs, session: { ...session, runtime_ref: { artifact_surface: 'canvas' } } }).some(({ tab }) => tab.kind === 'canvas')).toBe(false)
+})
+
+test('thread material reads the same after an editor has registered its Markdown syntax', () => {
+  new MarkdownManager({ extensions: [StarterKit] })
+  const content = [
+    '1. Quit the old instance and open the signed bundle:',
+    '   ```sh',
+    '   open /workspace/dist/App.app',
+    '   ```',
+    '2. Read /workspace/notes.md',
+  ].join('\n')
+  expect(threadPanelItems({ session, messages: [{ role: 'assistant', content }], events: [] }).map(({ id }) => id)).toEqual(['file:/workspace/notes.md'])
 })

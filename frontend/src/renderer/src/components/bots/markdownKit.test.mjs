@@ -1,9 +1,10 @@
 import { describe, expect, test } from 'bun:test'
 import { Editor } from '@tiptap/core'
+import { documentKit } from '@/components/document/documentKit'
 import { savedMarkdown } from '@/lib/savedMarkdown'
 import { markdownKit } from './markdownKit'
 
-const open = (markdown) => new Editor({ element: null, extensions: markdownKit, content: markdown, contentType: 'markdown' })
+const open = (markdown) => new Editor({ element: null, extensions: markdownKit(), content: markdown, contentType: 'markdown' })
 
 // textAt is the document position where text starts.
 function textAt(editor, text) {
@@ -100,6 +101,14 @@ describe('bot file editor', () => {
     const reopened = open(saved)
     expect(reopened.getJSON()).toEqual(editor.getJSON())
     reopened.destroy()
+    editor.destroy()
+  })
+
+  test('reads a file the same after the reader has opened a document', () => {
+    new Editor({ element: null, extensions: documentKit(), content: '- [ ] Draft', contentType: 'markdown' }).destroy()
+    const editor = open('- [ ] Confirm the rollout\n- Energy \\(E=mc^2\\) noted.[^1]\n\n[^1]: Source.\n')
+    expect(editor.getText()).toContain('Confirm the rollout')
+    expect(editor.getText()).toContain('E=mc^2')
     editor.destroy()
   })
 })

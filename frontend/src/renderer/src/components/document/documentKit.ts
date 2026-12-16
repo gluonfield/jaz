@@ -3,9 +3,9 @@ import { TaskItem, TaskList } from '@tiptap/extension-list'
 import { Table, TableKit, renderTableToMarkdown } from '@tiptap/extension-table'
 import { Placeholder } from '@tiptap/extensions'
 import { Plugin } from '@tiptap/pm/state'
-import { Markdown } from '@tiptap/markdown'
 import StarterKit from '@tiptap/starter-kit'
 import { isFileURL, resolveFileLink } from '@shared/fileReader'
+import { editorMarkdown } from '@/lib/editorMarkdown'
 import { documentImages, type SaveImage } from './documentImages'
 
 const INLINE_MATH = String.raw`\\\([\s\S]+?\\\)|\$\$[^\n$]+\$\$`
@@ -185,7 +185,7 @@ export function replaceSource(editor: Editor, pos: number, markdown: string): bo
 export const documentKit = ({ sourceView, saveImage }: { sourceView?: () => NodeViewRenderer; saveImage?: SaveImage } = {}) => [
   ...(saveImage ? [documentImages(saveImage)] : []),
   DocumentStarterKit,
-  Markdown,
+  editorMarkdown(),
   TaskList,
   TaskItem.configure({ nested: true }),
   sourceBlockNode(sourceView),
