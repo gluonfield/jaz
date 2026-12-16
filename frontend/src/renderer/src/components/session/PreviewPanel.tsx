@@ -82,7 +82,7 @@ export function PreviewPanel({
   const [canGoForward, setCanGoForward] = useState(false)
   const [annotating, setAnnotating] = useState(false)
   const [error, setError] = useState('')
-  const [importOpen, setImportOpen] = useState(false)
+  const [importMode, setImportMode] = useState<'all' | 'cookies' | null>(null)
   useEffect(() => {
     if (!visible || !webview || !annotating) return
     return () => {
@@ -369,7 +369,7 @@ export function PreviewPanel({
           webContentsId={webContentsId}
           visible={visible}
           passwords={browserPasswords}
-          onOpenImport={() => setImportOpen(true)}
+          onOpenImport={() => setImportMode('all')}
         />
         {onClose ? <button
           type="button"
@@ -386,7 +386,7 @@ export function PreviewPanel({
           webContentsId={webContentsId}
           url={resolvedSourceUrl}
           title={target.title}
-          onOpenImport={() => setImportOpen(true)}
+          onOpenImport={() => setImportMode('cookies')}
         />
       ) : null}
       {error ? (
@@ -419,8 +419,8 @@ export function PreviewPanel({
           </div>
         )}
       </div>
-      {importOpen && visible && window.jaz?.browserProfiles ? (
-        <BrowserProfileImportDialog api={window.jaz.browserProfiles} onClose={() => setImportOpen(false)} />
+      {importMode && visible && window.jaz?.browserProfiles ? (
+        <BrowserProfileImportDialog api={window.jaz.browserProfiles} initialPasswords={importMode === 'all'} onClose={() => setImportMode(null)} />
       ) : null}
     </SidePanelShell>
   )

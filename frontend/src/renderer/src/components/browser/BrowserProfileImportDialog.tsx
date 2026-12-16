@@ -5,14 +5,15 @@ import { Modal } from '@/components/ui/Modal'
 import { Switch } from '@/components/ui/Switch'
 import type { BrowserImportResult, BrowserProfile, BrowserProfileAPI } from '@shared/browserProfile'
 
-export function BrowserProfileImportDialog({ api, onClose }: {
+export function BrowserProfileImportDialog({ api, initialPasswords = true, onClose }: {
   api: BrowserProfileAPI
+  initialPasswords?: boolean
   onClose: () => void
 }) {
   const [profiles, setProfiles] = useState<BrowserProfile[]>([])
   const [profileId, setProfileId] = useState('')
   const [cookies, setCookies] = useState(true)
-  const [passwords, setPasswords] = useState(true)
+  const [passwords, setPasswords] = useState(initialPasswords)
   const [loading, setLoading] = useState(true)
   const [importing, setImporting] = useState(false)
   const [error, setError] = useState('')

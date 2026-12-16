@@ -167,7 +167,7 @@ function Fixture() {
       if (suite === 'google-passkeys') {
         progress('Google passkey handoff')
         await exerciseGooglePasskeys(browser)
-        window.smoke.result({ ok: true, checks: ['Google passkey handoff follows the desktop platform and restarts only after a click'] })
+        window.smoke.result({ ok: true, checks: ['Google challenge URLs restart only on request. macOS exercises USB and platform WebAuthn, popup recovery and cookie-only import defaults.'] })
         return
       }
       if (suite === 'send-appear') {

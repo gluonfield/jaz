@@ -66,11 +66,12 @@ export function BrowserPasskeyNotice({
   if (!active) {
     return null
   }
-  const destination = googleDestination ?? url
   return (
     <div role="status" className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-b border-border bg-surface/80 px-3 py-1.5 text-[12px] text-ink-2">
       <span className="min-w-0 flex-1">
-        Passkeys aren&apos;t available in the side browser on macOS yet. Use another sign-in method on this page, or sign in in your browser and import cookies.
+        {googleDestination
+          ? 'Use a security key here, or sign in with Touch ID in your browser and import cookies.'
+          : 'After signing in, import cookies from Chrome, Edge or Firefox and reload the site.'}
       </span>
       <div className="flex shrink-0 items-center gap-1.5">
         {window.jaz?.browserProfiles ? (
@@ -78,15 +79,11 @@ export function BrowserPasskeyNotice({
             Import cookies
           </Button>
         ) : null}
-        <Button
-          size="sm"
-          variant="secondary"
-          className="h-6 px-2"
-          title={googleDestination ? 'Start a separate Google sign-in in your default browser' : 'Open this page in your default browser'}
-          onClick={() => openExternal(destination)}
-        >
-          {googleDestination ? 'Open Google sign-in in browser' : 'Open in browser'}
-        </Button>
+        {googleDestination ? (
+          <Button size="sm" variant="secondary" className="h-6 px-2" onClick={() => openExternal(googleDestination)}>
+            Open Google sign-in in browser
+          </Button>
+        ) : null}
         <IconButton
           size="2xs"
           aria-label="Dismiss passkey notice"

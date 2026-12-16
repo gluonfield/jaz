@@ -1,91 +1,70 @@
 import { contextBridge, ipcRenderer } from 'electron'
 
-// Inlined rather than imported from @shared/preview so Electron's sandboxed frame
-// preloads emit as self-contained single files without relative chunk requires.
-const BROWSER_PASSKEY_FALLBACK_CHANNEL = 'jaz:browser-passkey-fallback'
+// Sandboxed frame preloads must be self-contained.
+const channel = 'jaz:browser-passkey-fallback'
 
-// Stock macOS Electron lacks browser passkey entitlements and a WebAuthn modal UI:
-// Chromium reports passkey/hybrid capabilities as available and hangs credentials.get/create
-// waiting for an invisible USB security key. Report truthful capabilities and fail fast on
-// non-roaming passkey ceremonies so sites fall back cleanly and Jaz can offer recovery actions.
 if (window.isSecureContext) {
-  const bytes = crypto.getRandomValues(new Uint8Array(16))
-  const signal = `passkey:${Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')}`
-  window.addEventListener(signal, () => {
-    ipcRenderer.send(BROWSER_PASSKEY_FALLBACK_CHANNEL)
-  }, true)
+  const signal = crypto.randomUUID()
+  window.addEventListener(signal, async (event) => {
+    const id = (event as CustomEvent<string>).detail
+    if (!document.hasFocus() || typeof id !== 'string') return
+    if (await ipcRenderer.invoke(channel, id)) window.dispatchEvent(new Event(id))
+  })
+  window.addEventListener(signal + ':end', (event) => {
+    const id = (event as CustomEvent<string>).detail
+    if (typeof id === 'string') ipcRenderer.send(channel, id)
+  })
   contextBridge.executeInMainWorld({
-    func: (notifySignal: string) => {
-      const ROAMING = new Set(['usb', 'nfc', 'ble', 'smart-card'])
-      const NativeAbortSignal = AbortSignal
-      const NativeEvent = Event
-      const NativeDOMException = DOMException
-      const NativePromise = Promise
-      const dispatch = EventTarget.prototype.dispatchEvent.bind(window)
-      const isRoamingOnly = (kind: 'get' | 'create', publicKey: Record<string, unknown>): boolean => {
-        const hints = publicKey.hints
-        if (Array.isArray(hints) && hints.length > 0 && hints.every((hint) => hint === 'security-key')) {
-          return true
-        }
-        if (kind === 'create') {
-          const selection = publicKey.authenticatorSelection as { authenticatorAttachment?: unknown } | undefined
-          return selection?.authenticatorAttachment === 'cross-platform'
-        }
-        const allow = publicKey.allowCredentials
-        if (!Array.isArray(allow) || allow.length === 0) {
-          return false
-        }
-        return allow.every((credential) => {
-          const transports = (credential as { transports?: unknown } | null)?.transports
-          return Array.isArray(transports) && transports.length > 0 &&
-            transports.every((transport) => typeof transport === 'string' && ROAMING.has(transport))
-        })
-      }
-      if (typeof PublicKeyCredential === 'function') {
-        PublicKeyCredential.isConditionalMediationAvailable = () => NativePromise.resolve(false)
-        const getCapabilities = PublicKeyCredential.getClientCapabilities
-        if (typeof getCapabilities === 'function') {
-          PublicKeyCredential.getClientCapabilities = async () => ({
-            ...(await getCapabilities.call(PublicKeyCredential)),
+    func: (signal: string) => {
+      if (typeof PublicKeyCredential !== 'function' || typeof CredentialsContainer !== 'function') return
+      const available = PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable.bind(PublicKeyCredential)
+      const capabilities = PublicKeyCredential.getClientCapabilities?.bind(PublicKeyCredential)
+      PublicKeyCredential.isConditionalMediationAvailable = async () => false
+      if (capabilities) {
+        PublicKeyCredential.getClientCapabilities = async () => {
+          const [caps, platform] = await Promise.all([capabilities(), available()])
+          return {
+            ...caps,
             conditionalCreate: false,
             conditionalGet: false,
             hybridTransport: false,
             immediateGet: false,
-            passkeyPlatformAuthenticator: false,
-            userVerifyingPlatformAuthenticator: false,
-          })
+            passkeyPlatformAuthenticator: platform,
+            userVerifyingPlatformAuthenticator: platform,
+          }
         }
       }
-      if (typeof CredentialsContainer === 'function') {
-        const NativeCredentialsContainer = CredentialsContainer
-        const wrap = <K extends 'get' | 'create'>(kind: K) => {
-          const native = NativeCredentialsContainer.prototype[kind] as (this: CredentialsContainer, options?: Record<string, unknown>) => Promise<Credential | null>
-          if (typeof native !== 'function') {
-            return
+
+      type Options = (CredentialRequestOptions | CredentialCreationOptions) & { mediation?: string; uiMode?: string }
+      const dispatch = EventTarget.prototype.dispatchEvent.bind(window)
+      const notify = (name: string, detail: string) => dispatch(new CustomEvent(name, { detail }))
+      for (const kind of ['get', 'create'] as const) {
+        const native = CredentialsContainer.prototype[kind] as (options?: Options) => Promise<Credential | null>
+        CredentialsContainer.prototype[kind] = function (this: CredentialsContainer, options?: Options) {
+          if (!options?.publicKey || options.signal?.aborted) return native.call(this, options)
+          if (options.mediation === 'conditional') {
+            return Promise.reject(new DOMException('Conditional mediation is not supported.', 'NotSupportedError'))
           }
-          NativeCredentialsContainer.prototype[kind] = function (this: CredentialsContainer, options?: Record<string, unknown>) {
-            if (!(this instanceof NativeCredentialsContainer) || !options || typeof options !== 'object' || !options.publicKey || typeof options.publicKey !== 'object') {
-              return native.call(this, options)
-            }
-            const abort = options.signal
-            if (abort instanceof NativeAbortSignal && abort.aborted) {
-              return NativePromise.reject(abort.reason ?? new NativeDOMException('The operation was aborted.', 'AbortError'))
-            }
-            if (options.mediation === 'conditional') {
-              return NativePromise.reject(new NativeDOMException('Conditional mediation is not supported.', 'NotSupportedError'))
-            }
-            if (options.mediation === 'immediate' || options.uiMode === 'immediate') {
-              return NativePromise.reject(new NativeDOMException('No passkey is available in this browser.', 'NotAllowedError'))
-            }
-            if (isRoamingOnly(kind, options.publicKey as Record<string, unknown>)) {
-              return native.call(this, options)
-            }
-            dispatch(new NativeEvent(notifySignal))
-            return NativePromise.reject(new NativeDOMException('Platform passkeys are not available in this browser.', 'NotAllowedError'))
-          } as typeof CredentialsContainer.prototype[K]
+          if (options.mediation === 'immediate' || options.uiMode === 'immediate') {
+            return Promise.reject(new DOMException('No passkey is available in this browser.', 'NotAllowedError'))
+          }
+          if (options.mediation === 'silent' || window !== window.top) return native.call(this, options)
+
+          // Start Chromium immediately. Only a request ID crosses the isolated-world boundary.
+          const cancel = new AbortController()
+          const abort = options.signal ? AbortSignal.any([options.signal, cancel.signal]) : cancel.signal
+          const request = native.call(this, Object.create(options, { signal: { value: abort } }))
+          const id = crypto.randomUUID()
+          const stop = () => cancel.abort(new DOMException('The request was cancelled.', 'NotAllowedError'))
+          window.addEventListener(id, stop, { signal: abort })
+          void available().then((platform) => {
+            if (!abort.aborted && !platform) notify(signal, id)
+          })
+          return request.finally(() => {
+            cancel.abort()
+            notify(signal + ':end', id)
+          })
         }
-        wrap('get')
-        wrap('create')
       }
     },
     args: [signal],

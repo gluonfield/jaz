@@ -17,6 +17,7 @@ import { BrowserPasswordStore } from '@main/browserPasswordStore'
 import { PREVIEW_PARTITION } from '@shared/preview'
 import { assertUntrustedProfileCaller, prepareProfileFixture } from './profiles'
 import { accessibilityFixture, accessibilityFrame } from './accessibility'
+import { installPasskeyFixtures } from './passkey-fixtures'
 import { exerciseBrowserPopups } from './popups'
 import { configureAppPermissions, setTrustedRendererPath } from '@main/permissions'
 import { clipboardFixture, exerciseClipboard } from './clipboard'
@@ -50,7 +51,7 @@ app.on('web-contents-created', (_event, contents) => {
   contents.setWindowOpenHandler = (handler) => setWindowOpenHandler((details) => {
     const response = handler(details)
     return response.action === 'allow'
-      ? { ...response, overrideBrowserWindowOptions: { ...response.overrideBrowserWindowOptions, show: false } }
+      ? { ...response, overrideBrowserWindowOptions: { ...response.overrideBrowserWindowOptions, show: false, focusable: false } }
       : response
   })
 })
@@ -58,16 +59,17 @@ app.setPath('userData', join(process.env.JAZ_BROWSER_SMOKE_DIR!, `profile-${proc
 app.commandLine.appendSwitch('host-resolver-rules', 'MAP linkedin.com 127.0.0.1, MAP www.linkedin.com 127.0.0.1')
 const timeout = Number(process.env.JAZ_BROWSER_SMOKE_TIMEOUT_MS || 30000)
 const googlePasskeys = process.env.JAZ_BROWSER_SMOKE_SUITE === 'google-passkeys'
+const openedURLs: string[] = []
 const marketplace = process.env.JAZ_BROWSER_SMOKE_SUITE === 'marketplace'
 const botChat = process.env.JAZ_BROWSER_SMOKE_SUITE === 'bot-chat'
 const environmentPublish = process.env.JAZ_BROWSER_SMOKE_SUITE === 'environment-publish'
-if (environmentPublish) {
+if (environmentPublish || googlePasskeys) {
   app.on('browser-window-focus', () => {
     throw new Error('Offscreen smoke test took window focus')
   })
 }
+if (googlePasskeys) installPasskeyFixtures(openedURLs)
 const wordDocuments = process.env.JAZ_BROWSER_SMOKE_SUITE === 'word-documents'
-const openedURLs: string[] = []
 const popupURLs: string[] = []
 const tabURLs: string[] = []
 app.on('web-contents-created', (_event, contents) => attachWindowOpenHandler(contents, async (url) => {
@@ -257,23 +259,9 @@ server.listen(0, '127.0.0.1', async () => {
           protocol.handle(scheme, (request) => {
             const query = new URL(request.url).searchParams
             const title = googlePasskeys && query.has('cloud-fixture') ? 'Google Cloud Platform' : 'Address probe'
-            const popupScript = googlePasskeys && query.has('popup-passkey')
-              ? `<script>(async () => {
-                  const caps = await PublicKeyCredential.getClientCapabilities()
-                  const cma = await PublicKeyCredential.isConditionalMediationAvailable()
-                  let err = ''
-                  try {
-                    await navigator.credentials.get({ publicKey: { challenge: new Uint8Array(32), rpId: location.hostname, userVerification: 'preferred', timeout: 60000 } })
-                  } catch (e) {
-                    err = e.name
-                  }
-                  window.opener?.postMessage({ cma, passkeyPlatformAuthenticator: caps.passkeyPlatformAuthenticator, hybridTransport: caps.hybridTransport, err }, '*')
-                  window.close()
-                })()</script>`
-              : ''
             const hop = query.has('post')
               ? `<form method="post" action="${query.get('post')}"></form><script>document.forms[0].submit()</script>`
-              : query.has('replace') ? `<script>history.replaceState(null, '', ${JSON.stringify(query.get('replace'))})</script>` : popupScript
+              : query.has('replace') ? `<script>history.replaceState(null, '', ${JSON.stringify(query.get('replace'))})</script>` : ''
             return new Response(`<!doctype html><title>${title}</title>${hop}`, { headers: { 'Content-Type': 'text/html' } })
           })
         } else {
@@ -370,9 +358,8 @@ body{font:16px system-ui;padding:60px;background:#faf9f6;color:#242424}form{disp
     createConnectionSession({
       rendererPath: '',
       startLocal: async () => { throw new Error('Unexpected local startup') },
-      profile: () => { throw new Error('Unexpected device registration') },
       stopConsumers: () => {},
-    }).attach(window, true)
+    }).attach(window)
   }
   let painted: NativeImage | undefined
   let paintFrames = 0

@@ -1,12 +1,11 @@
-import { app, ipcMain, session, type WebContents, type WebPreferences } from 'electron'
+import { app, session, type WebContents, type WebPreferences } from 'electron'
 import {
   BROWSER_NEW_TAB_CHANNEL,
   BROWSER_PASSKEY_FALLBACK_ARGUMENT,
-  BROWSER_PASSKEY_FALLBACK_CHANNEL,
   PREVIEW_PARTITION,
   isPreviewURL,
 } from '@shared/preview'
-import { isTrustedRendererURL } from '@main/permissions'
+import { configureBrowserPasskeys } from '@main/browserPasskeys'
 
 export const PREVIEW_WEB_PREFERENCES: WebPreferences = {
   nodeIntegration: false,
@@ -21,7 +20,6 @@ export const PREVIEW_WEB_PREFERENCES: WebPreferences = {
 }
 
 let browserPasskeyFallback = false
-let passkeyFallbackListening = false
 const popupOpeners = new WeakMap<WebContents, WebContents>()
 const previewURLTargets = new Set<number>()
 
@@ -93,8 +91,6 @@ export function attachPreviewWebviews(host: WebContents): void {
 }
 
 export function configureBrowserSessions(chromePreload: string, passkeyFallbackPreload: string, browserPasswordsPreload: string): void {
-  const browserApp = app as typeof app & { enableWebAuthnBrowserAuthenticator?: () => boolean }
-  browserPasskeyFallback = process.platform === 'darwin' && browserApp.enableWebAuthnBrowserAuthenticator?.() !== true
   const appProduct = `${app.getName().replaceAll(' ', '')}/${app.getVersion()}`
   app.userAgentFallback = app.userAgentFallback
     .replace(` ${appProduct}`, '')
@@ -102,23 +98,7 @@ export function configureBrowserSessions(chromePreload: string, passkeyFallbackP
   const browser = session.fromPartition(PREVIEW_PARTITION)
   browser.registerPreloadScript({ type: 'frame', filePath: chromePreload })
   browser.registerPreloadScript({ type: 'frame', filePath: browserPasswordsPreload })
-  if (browserPasskeyFallback) {
-    browser.registerPreloadScript({ type: 'frame', filePath: passkeyFallbackPreload })
-    if (!passkeyFallbackListening) {
-      passkeyFallbackListening = true
-      ipcMain.on(BROWSER_PASSKEY_FALLBACK_CHANNEL, (event) => {
-        const sender = event.sender
-        if (sender.isDestroyed() || sender.session !== browser) {
-          return
-        }
-        const owner = previewWebviewOwner(sender)
-        const host = owner?.hostWebContents
-        if (owner && owner.session === browser && host && !host.isDestroyed() && isTrustedRendererURL(host.getURL())) {
-          host.send(BROWSER_PASSKEY_FALLBACK_CHANNEL, owner.id)
-        }
-      })
-    }
-  }
+  browserPasskeyFallback = configureBrowserPasskeys(browser, passkeyFallbackPreload, previewWebviewOwner)
   browser.webRequest.onHeadersReceived({ urls: ['https://linkedin.com/*', 'https://www.linkedin.com/*'] }, (details, callback) => {
     const url = new URL(details.url)
     // LinkedIn's guest homepage can be blocked while its sign-in route remains available.

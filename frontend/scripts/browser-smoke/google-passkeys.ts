@@ -35,6 +35,7 @@ export async function exerciseGooglePasskeys(browser: SideBrowser): Promise<void
     for (const [url, restart] of [
       [google + challenge + '?cloud-fixture&TL=fixture#state', 'https://console.cloud.google.com/'],
       [google + challenge + '?TL=fixture', 'https://accounts.google.com/'],
+      [google + '/v3/signin/challenge/sk?TL=fixture', 'https://accounts.google.com/'],
       [google + '/signin/v2/challenge/pk?TL=fixture', 'https://accounts.google.com/'],
       [google + '/v3/signin/challenge/pwd/presend', ''],
       ['https://accounts.google.com.example.test' + challenge, ''],
@@ -63,7 +64,7 @@ export async function exerciseGooglePasskeys(browser: SideBrowser): Promise<void
     }
 
     // 2. Arbitrary HTTPS site: truthful WebAuthn capabilities and silent background mediation.
-    await navigate(other + '/login')
+    await navigate(other + '/login?state=private#secret')
     if (notice()) {
       throw new Error('Passkey notice appeared before any WebAuthn request on an ordinary page')
     }
@@ -146,87 +147,75 @@ export async function exerciseGooglePasskeys(browser: SideBrowser): Promise<void
       throw new Error('Silent, non-publicKey, and explicit security-key requests must not show the passkey notice')
     }
 
-    // 3. Interactive get() (including mixed client-device + security-key hints) and create() reject immediately and surface the notice.
-    const interactive = await evaluate<{ getErr: string; getMs: number; mixedErr: string; createErr: string; createMs: number }>(`(async () => {
-      const ch = new Uint8Array(32)
-      const measure = async (fn) => {
-        const t0 = performance.now()
-        try {
-          await fn()
-          return { err: 'resolved', ms: performance.now() - t0 }
-        } catch (e) {
-          return { err: e.name, ms: performance.now() - t0 }
-        }
+    for (const choice of ['cancel', 'navigate', 'browser']) {
+      const url = google + '/v3/signin/challenge/sk?TL=fixture&popup-passkey=' + choice
+      const result = await evaluate<string>(`new Promise((resolve) => {
+        const timer = setTimeout(() => resolve('timeout'), 4000)
+        window.addEventListener('message', (event) => {
+          clearTimeout(timer)
+          resolve(event.data)
+        }, { once: true })
+        window.open(${JSON.stringify(url)}, '_blank', 'width=500,height=600')
+      })`)
+      if (result !== (choice === 'navigate' ? 'navigated' : 'NotAllowedError')) {
+        throw new Error(`Popup recovery (${choice}): ${result}`)
       }
-      const g = await measure(() => navigator.credentials.get({
-        publicKey: {
-          challenge: ch,
-          rpId: location.hostname,
-          allowCredentials: [{ type: 'public-key', id: new Uint8Array(16), transports: ['internal', 'hybrid'] }],
-          userVerification: 'preferred',
-          timeout: 60000,
-        },
-      }))
-      const mixed = await measure(() => navigator.credentials.get({
-        publicKey: {
-          challenge: ch,
-          rpId: location.hostname,
-          hints: ['client-device', 'security-key'],
-          timeout: 60000,
-        },
-      }))
-      const c = await measure(() => navigator.credentials.create({
-        publicKey: {
-          challenge: ch,
-          rp: { name: 'Fixture', id: location.hostname },
-          user: { id: new Uint8Array(16), name: 'user', displayName: 'User' },
-          pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
-          authenticatorSelection: { authenticatorAttachment: 'platform' },
-          timeout: 60000,
-        },
-      }))
-      return { getErr: g.err, getMs: g.ms, mixedErr: mixed.err, createErr: c.err, createMs: c.ms }
-    })()`)
-    if (interactive.getErr !== 'NotAllowedError' || interactive.mixedErr !== 'NotAllowedError' || interactive.createErr !== 'NotAllowedError' || interactive.getMs > 500 || interactive.createMs > 500) {
-      throw new Error(`Interactive passkey requests did not fail fast cleanly: ${JSON.stringify(interactive)}`)
+      if (choice === 'browser') opened.push(other + '/')
+      if (JSON.stringify(await window.smoke.openedURLs()) !== JSON.stringify(opened)) {
+        throw new Error(`Unexpected external sign-in for ${choice}`)
+      }
     }
-    await waitFor(() => Boolean(notice()), 'Interactive passkey request did not show the passkey notice')
-    const openInBrowser = [...notice()!.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Open in browser')
+    await waitFor(() => Boolean(notice()), 'The opener tab did not offer cookie import')
     const importCookies = [...notice()!.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Import cookies')
-    if (!openInBrowser || !importCookies) {
-      throw new Error('Passkey notice is missing Open in browser or Import cookies actions')
-    }
-    openInBrowser.click()
-    opened.push(other + '/login')
-    if (JSON.stringify(await window.smoke.openedURLs()) !== JSON.stringify(opened)) {
-      throw new Error('Open in browser from passkey notice opened the wrong URL')
-    }
+    if (!importCookies) throw new Error('Missing cookie import action')
     importCookies.click()
-    await waitFor(() => Boolean(document.querySelector('[role="dialog"]')), 'Import cookies did not open the profile import dialog')
+    await waitFor(() => Boolean(document.querySelector('[role="dialog"]')), 'Profile import dialog did not open')
+    const passwords = document.querySelector('[aria-label="Import saved passwords"]')
+    await waitFor(() => Boolean(document.querySelector('[aria-label="Browser profile"] option[value]')), 'No fixture profile')
+    if (passwords?.getAttribute('aria-checked') !== 'false') throw new Error('Passkey recovery also selected passwords')
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     await waitFor(() => !document.querySelector('[role="dialog"]'), 'Profile import dialog did not close')
-
-    // 4. Dismiss hides notice, retrying passkey brings it back, navigating away clears it.
     document.querySelector<HTMLButtonElement>('button[aria-label="Dismiss passkey notice"]')!.click()
     await waitFor(() => !notice(), 'Dismissing passkey notice did not hide it')
-    await evaluate(`navigator.credentials.get({ publicKey: { challenge: new Uint8Array(32), rpId: location.hostname, timeout: 60000 } }).catch(() => {})`)
-    await waitFor(() => Boolean(notice()), 'Retrying a passkey request after dismissal did not re-show the notice')
-    await navigate(other + '/signed-in')
-    await waitFor(() => !notice(), 'Navigating away did not clear the passkey notice')
 
-    // 5. Popup windows also report truthful capabilities, fail fast, and notify the opener tab.
-    const popupResult = await evaluate<{ cma: boolean; passkeyPlatformAuthenticator: boolean; hybridTransport: boolean; err: string }>(`new Promise((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error('Popup passkey check timed out')), 4000)
-      window.addEventListener('message', (event) => {
-        clearTimeout(timer)
-        resolve(event.data)
-      }, { once: true })
-      window.open(${JSON.stringify(google + '/v3/signin/challenge/sk?popup-passkey')}, '_blank', 'width=500,height=600')
-    })`)
-    if (popupResult.cma || popupResult.passkeyPlatformAuthenticator || popupResult.hybridTransport || popupResult.err !== 'NotAllowedError') {
-      throw new Error(`Popup passkey fallback failed: ${JSON.stringify(popupResult)}`)
+    for (const transport of ['usb', 'internal']) {
+      await navigate(other + '/login?authenticator=' + transport, 'Authenticator ready')
+      const attachment = transport === 'usb' ? 'cross-platform' : 'platform'
+      const result = await evaluate<string>(`(async () => {
+        const timeout = AbortSignal.timeout(4000)
+        const caps = await PublicKeyCredential.getClientCapabilities()
+        const platform = await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()
+        if (caps.userVerifyingPlatformAuthenticator !== platform) return 'incorrect platform availability'
+        const challenge = crypto.getRandomValues(new Uint8Array(32))
+        const key = await navigator.credentials.create({
+          signal: timeout,
+          publicKey: {
+            challenge,
+            rp: { name: 'Example' },
+            user: { id: new Uint8Array(16), name: 'Example account', displayName: 'Example account' },
+            pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
+            authenticatorSelection: { authenticatorAttachment: '${attachment}', residentKey: 'required' },
+          },
+        })
+        const assertion = await navigator.credentials.get({
+          signal: timeout,
+          publicKey: {
+            challenge: crypto.getRandomValues(new Uint8Array(32)),
+            hints: ['client-device', 'security-key'],
+            allowCredentials: ${transport === 'usb'} ? [{ type: 'public-key', id: key.rawId, transports: ['internal', 'usb', 'hybrid'] }] : [],
+            userVerification: 'required',
+          },
+        })
+        const data = JSON.parse(new TextDecoder().decode(assertion.response.clientDataJSON))
+        if (assertion.authenticatorAttachment !== '${attachment}') return 'incorrect authenticator'
+        return assertion.id === key.id && data.origin === location.origin && assertion.response.signature.byteLength > 0
+          ? 'signed in' : 'bad assertion'
+      })().catch(error => error.name + ': ' + error.message)`)
+      if (result !== 'signed in') throw new Error(`${transport} WebAuthn sign-in: ${result}`)
     }
-    await waitFor(() => Boolean(notice()), 'Popup passkey block did not notify the opener browser tab')
+    if (JSON.stringify(await window.smoke.openedURLs()) !== JSON.stringify(opened) || notice()) {
+      throw new Error('Successful native sign-in triggered browser recovery')
+    }
   } finally {
     await window.smoke.navigationProbe(false)
   }

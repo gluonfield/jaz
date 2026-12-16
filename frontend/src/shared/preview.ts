@@ -5,7 +5,7 @@ export const BROWSER_PASSKEY_FALLBACK_ARGUMENT = '--jaz-browser-passkey-fallback
 export const BROWSER_PASSKEY_FALLBACK_CHANNEL = 'jaz:browser-passkey-fallback'
 export const BROWSER_NEW_TAB_CHANNEL = 'jaz:browser-new-tab'
 
-const GOOGLE_PASSKEY_CHALLENGE = /^\/(?:v3\/signin|signin\/v2)\/challenge\/pk(?:\/|$)/
+const GOOGLE_PASSKEY_CHALLENGE = /^\/(?:v3\/signin|signin\/v2)\/challenge\/(?:pk|sk)(?:\/|$)/
 
 export function googlePasskeyDestination(url: string, title?: string): string | null {
   const page = URL.parse(url)

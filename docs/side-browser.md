@@ -136,7 +136,13 @@ with Google” popups, continues to Google's password or passkey step. Google's 
 can still change; if it rejects again, sign in with Chrome and use
 **Import cookies and passwords** with **Cookies** enabled.
 
-On macOS builds without native browser passkeys, Jaz reports passkey and hybrid WebAuthn capabilities accurately and rejects non-roaming passkey prompts cleanly instead of letting them hang silently in tabs or popups. When a page requests a passkey, the side browser shows an inline notice with **Import cookies** and **Open in browser** (using a clean Google sign-in destination for Google passkey challenges) while leaving the page free to fall back to another sign-in method.
+### Passkeys on macOS
+
+Jaz sends interactive WebAuthn requests in tabs and sign-in popups to Chromium, including requests that list several transports or omit credential IDs. Insert and touch a compatible security key when prompted. Choose your account if asked. A signed build with Jaz’s provisioned keychain group also supports [device-bound Touch ID credentials](https://www.electronjs.org/docs/latest/api/app/#appconfigurewebauthnoptions-macos) registered in that Jaz browser profile.
+
+Standard development and release builds cannot use existing Apple Passwords passkeys for arbitrary sites inside Jaz. That requires [Apple’s browser entitlement](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.developer.web-browser.public-key-credential) and a [browser-capable Electron build](../frontend/patches/electron-45.3.4-browser-passkeys/README.md).
+
+When the platform authenticator is unavailable, **Open in Browser** starts a separate sign-in. For a popup, Jaz opens the original site’s HTTPS home page so the site can start a fresh sign-in. No challenge URL, credentials or session state are forwarded. To bring a supported browser session back, select **Import cookies** in Jaz, choose the profile used for sign-in, then reload the site. Saved passwords start unchecked. Some sites require a new sign-in.
 
 ### LinkedIn
 

@@ -1,0 +1,63 @@
+import { app, BrowserWindow, dialog, ipcMain, shell, type BaseWindow, type MessageBoxOptions } from 'electron'
+
+export function installPasskeyFixtures(openedURLs: string[]): void {
+  shell.openExternal = async (url) => { openedURLs.push(url) }
+  let pending = 0
+  dialog.showMessageBox = async (parent: BaseWindow | MessageBoxOptions, options?: MessageBoxOptions) => {
+    if (!(parent instanceof BrowserWindow) || !options) throw new Error('Missing passkey prompt parent')
+    const account = options.buttons?.indexOf('Example account') ?? -1
+    if (account >= 0) return { response: account, checkboxChecked: false }
+    const choice = new URL(parent.webContents.getURL()).searchParams.get('popup-passkey')
+    if (choice === 'browser') return { response: 0, checkboxChecked: false }
+    if (choice === 'cancel') return { response: 1, checkboxChecked: false }
+    if (choice === 'navigate') void parent.loadURL('https://accounts.google.com/?navigated')
+    const signal = options.signal
+    if (!signal) throw new Error('WebAuthn sheet cannot be dismissed')
+    pending++
+    await new Promise(resolve => signal.addEventListener('abort', resolve))
+    pending--
+    return { response: 1, checkboxChecked: false }
+  }
+  ipcMain.on('smoke:result', () => {
+    if (pending) throw new Error('WebAuthn sheet remained open after requests settled')
+  })
+  app.on('browser-window-created', (_event, window) => {
+    window.on('show', () => { throw new Error('Passkey smoke test showed a window') })
+  })
+  app.on('web-contents-created', (_event, contents) => {
+    contents.on('did-finish-load', async () => {
+      const query = URL.parse(contents.getURL())?.searchParams
+      if (query?.has('navigated')) {
+        await contents.executeJavaScript(`window.opener.postMessage('navigated', '*')`)
+        contents.close()
+        return
+      }
+      const transport = query?.get('authenticator')
+      if (!query?.has('popup-passkey') && transport !== 'internal' && transport !== 'usb') return
+      const cdp = contents.debugger
+      if (!cdp.isAttached()) cdp.attach('1.3')
+      await cdp.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true })
+      if (query?.has('popup-passkey')) {
+        await contents.executeJavaScript(`
+          void navigator.credentials.get({
+            signal: AbortSignal.timeout(3000),
+            publicKey: {
+              challenge: new Uint8Array(32), rpId: 'google.com',
+              allowCredentials: [{ type: 'public-key', id: new Uint8Array(16), transports: ['internal', 'hybrid'] }],
+            },
+          }).then(() => 'signed in', error => error.name).then(result => {
+            window.opener.postMessage(result, '*')
+            window.close()
+          })
+        `)
+        return
+      }
+      await cdp.sendCommand('WebAuthn.disable')
+      await cdp.sendCommand('WebAuthn.enable', { enableUI: false })
+      await cdp.sendCommand('WebAuthn.addVirtualAuthenticator', {
+        options: { protocol: 'ctap2', transport, hasResidentKey: true, hasUserVerification: true, isUserVerified: true },
+      })
+      await contents.executeJavaScript('document.title = "Authenticator ready"')
+    })
+  })
+}
