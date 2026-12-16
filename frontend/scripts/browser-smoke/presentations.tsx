@@ -22,7 +22,19 @@ export async function exercisePresentations() {
     }
   }
   const button = (label: string) => host.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)
+  const menuItem = (text: string) => Array.from(document.querySelectorAll<HTMLButtonElement>('[role^="menuitem"]')).find(element => element.textContent === text)
   const slide = () => host.querySelector<HTMLElement>('[aria-label="Slide 2 of 3"]')
+  const current = () => host.querySelector('nav[aria-label="Slides"] [aria-current="page"]')?.getAttribute('aria-label')
+  const toggle = () => host.querySelector<HTMLButtonElement>('button[aria-pressed]')!
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 300))
+  const theme = (dark: boolean) => document.documentElement.classList.toggle('dark', dark)
+  const wasDark = document.documentElement.classList.contains('dark')
+  const requestFullscreen = Element.prototype.requestFullscreen
+  const fullscreen: Element[] = []
+  Element.prototype.requestFullscreen = function () {
+    fullscreen.push(this)
+    return Promise.resolve()
+  }
   const sent: string[] = []
   const send: SendMessageHandler = (text, options) => {
     const [context] = preparedSendMessage(options).contexts
@@ -35,21 +47,31 @@ export async function exercisePresentations() {
     </QueryClientProvider>
   </StrictMode>)
   try {
+    theme(false)
     render(send, 2)
     await until('No presentation thumbnails', () => button('Slide 2')?.textContent?.includes('Monthly yield'))
     await until('No chart on linked slide', () => slide()?.querySelector('canvas'))
+    await window.smoke.capture('presentation')
     button('Slide 1')!.click()
-    await until('Thumbnail did not navigate', () => button('Previous slide')?.disabled)
+    await until('Thumbnail did not navigate', () => current() === 'Slide 1')
     render(send, 2)
     await until('Reopening the same slide link did not navigate', () => slide()?.querySelector('canvas'))
     const caption = Array.from(slide()!.querySelectorAll('span')).find((el) => el.textContent === 'Monthly yield')!
     const box = caption.getBoundingClientRect()
     const startX = box.left + 5
     const startY = box.top + box.height / 2
+    toggle().click()
     await window.smoke.pointer('mouseMove', startX, startY)
+    await new Promise(requestAnimationFrame)
+    if (button('Ask for changes')) throw new Error('Change requests stayed on after turning them off')
+    toggle().click()
+    await window.smoke.pointer('mouseMove', startX + 1, startY)
     await until('No element action', () => button('Ask for changes'))
+    await settle()
     await window.smoke.capture('presentation-hover')
     const action = button('Ask for changes')!.getBoundingClientRect()
+    const shape = caption.closest('[data-pptx-target]')!.getBoundingClientRect()
+    if (Math.abs(action.left + action.width / 2 - (shape.left + shape.width / 2)) > 2) throw new Error('Element action is not centred on the shape')
     const x = action.left + action.width / 2
     const y = action.top + action.height / 2
     for (let step = 1; step <= 12; step++) {
@@ -59,6 +81,7 @@ export async function exercisePresentations() {
     await window.smoke.pointer('mouseDown', x, y)
     await window.smoke.pointer('mouseUp', x, y)
     await until('No inline change request', () => host.querySelector('input[placeholder="Describe your changes…"]'))
+    await settle()
     await window.smoke.capture('presentation-edit')
     for (const key of 'shorten') await window.smoke.key(key)
     await window.smoke.key('Enter')
@@ -66,19 +89,51 @@ export async function exercisePresentations() {
     if (sent.length !== 2 || sent[0] !== 'shorten' || !['yield.pptx', 'Slide 2', 'ppt/slides/slide3.xml', '42', 'Subtitle', 'Monthly yield'].every(value => sent[1].includes(value))) {
       throw new Error('Wrong slide or grouped shape in message: ' + JSON.stringify(sent))
     }
+    Array.from(host.querySelectorAll('button')).find(element => element.textContent === 'Speaker notes')!.click()
+    const notes = () => host.querySelector('section[aria-label="Speaker notes"] p')?.textContent
+    await until('Speaker notes did not open', () => notes())
+    if (notes() !== 'Lead with the monthly trend.\nPause on the peak before moving on.') throw new Error('Wrong speaker notes: ' + notes())
     const original = slide()!.getBoundingClientRect().width
-    button('Zoom in')!.click()
+    button('Zoom')!.click()
+    await until('No zoom menu', () => menuItem('200%'))
+    menuItem('200%')!.click()
     await until('Zoom did not change the slide', () => slide()!.getBoundingClientRect().width > original)
     const updated = await fetch('/slides-fixture', { method: 'POST' })
     if (!updated.ok) throw new Error('Could not update deck')
     await until('Lost current slide or failed to reload', () => slide()?.textContent?.includes('Revised monthly yield'))
     if (slide()!.getBoundingClientRect().width <= original) throw new Error('Zoom reset after reload')
     if (performance.getEntriesByType('resource').some(entry => entry.name.includes('example.invalid/remote.png'))) throw new Error('External picture requested')
-    button('Fit slide')!.click()
-    button('Next slide')!.click()
-    await until('Next slide failed', () => button('Next slide')?.disabled)
-    host.style.width = '360px'
+    button('Zoom')!.click()
+    await until('No zoom menu', () => menuItem('Fit'))
+    menuItem('Fit')!.click()
+    await until('Fit did not restore the slide', () => Math.abs(slide()!.getBoundingClientRect().width - original) < 1)
+    const fitted = slide()!.getBoundingClientRect()
+    if (Math.abs(fitted.width / fitted.height - 16 / 9) > 0.01) throw new Error('Slide lost its aspect ratio')
+    host.style.zIndex = '50'
+    button('Present')!.click()
+    const show = () => document.querySelector<HTMLElement>('[role="dialog"][aria-label="Slideshow"]')
+    await until('No slideshow', () => show()?.querySelector('canvas'))
+    if (!fullscreen.includes(show()!)) throw new Error('Slideshow did not ask for full screen')
+    await settle()
+    await window.smoke.capture('presentation-present')
+    await window.smoke.key('Right')
+    await until('Slideshow did not advance', () => show()?.textContent?.includes('Slide 3 of 3'))
+    await window.smoke.key('Escape')
+    await until('Slideshow did not close', () => !show())
+    host.style.zIndex = '9999'
+    if (current() !== 'Slide 3') throw new Error('Viewer did not keep the presented slide')
+    theme(true)
     const last = host.querySelector<HTMLElement>('[aria-label="Slide 3 of 3"]')!
+    const lastBox = last.getBoundingClientRect()
+    await window.smoke.pointer('mouseMove', lastBox.left + lastBox.width / 2, lastBox.top + lastBox.height / 2)
+    await until('No action on the last slide', () => button('Ask for changes'))
+    await settle()
+    await window.smoke.capture('presentation-dark')
+    button('Hide slides')!.click()
+    await until('Slide list stayed open', () => !host.querySelector('nav[aria-label="Slides"]') && button('Show slides')?.textContent === '3 / 3')
+    button('Show slides')!.click()
+    await until('Slide list did not reopen', () => current() === 'Slide 3')
+    host.style.width = '360px'
     await until('Last slide did not resize', () => last.clientWidth > 0 && last.clientWidth < 360)
     const rect = last.getBoundingClientRect()
     await window.smoke.pointer('mouseMove', rect.left + 5, rect.top + 5)
@@ -91,6 +146,8 @@ export async function exercisePresentations() {
     await window.smoke.capture('presentation-narrow')
     if (host.scrollWidth > host.clientWidth) throw new Error('Presentation exceeds narrow panel')
   } finally {
+    Element.prototype.requestFullscreen = requestFullscreen
+    theme(wasDark)
     root.unmount()
     host.remove()
     client.clear()

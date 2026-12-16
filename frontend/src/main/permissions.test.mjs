@@ -57,12 +57,12 @@ test('clipboard writes trust the containing Jaz window, including opaque embedde
   }
 })
 
-test('clipboard reads stay denied and media and fonts stay in the trusted main frame', () => {
+test('clipboard reads stay denied and media, fonts and fullscreen stay in the trusted main frame', () => {
   for (const isMainFrame of [true, false]) {
     for (const permission of ['clipboard-read', 'deprecated-sync-clipboard-read', 'clipboard-write', 'notifications']) {
       expect(canGrantAppPermission(contents(), permission, { isMainFrame, requestingUrl: url })).toBe(false)
     }
-    for (const permission of ['media', 'local-fonts']) {
+    for (const permission of ['media', 'local-fonts', 'fullscreen']) {
       expect(canGrantAppPermission(contents(), permission, { isMainFrame, requestingUrl: url })).toBe(isMainFrame)
       expect(canGrantAppPermission(contents(), permission, { isMainFrame, requestingUrl: 'https://untrusted.example/' })).toBe(false)
     }

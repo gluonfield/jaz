@@ -32,21 +32,12 @@ export function CopyPathMenuRow({ path, onClose }: { path: string; onClose: () =
   } }} />
 }
 
-// A file's "…" menu. A file that can be an app saves as one from it too.
-export function FileActions({ sessionId, cloudRunId, path, beforeDownload, app }: {
-  sessionId: string
-  cloudRunId?: string
-  path: string
-  beforeDownload?: () => Promise<boolean>
-  app?: AppSource
-}) {
+export function useFileDownload(sessionId: string, path: string, cloudRunId?: string, beforeDownload?: () => Promise<boolean>) {
   const toast = useToast()
-  const runId = effectiveCloudRunId(sessionId, cloudRunId)
-  const reveal = useOpenFileFolder(sessionId, path, runId)
-  const download = async () => {
+  return async () => {
     if (beforeDownload && !await beforeDownload()) return
     try {
-      const href = await sessionFileDownloadUrl(sessionId, path, runId)
+      const href = await sessionFileDownloadUrl(sessionId, path, effectiveCloudRunId(sessionId, cloudRunId))
       const link = document.createElement('a')
       link.href = href
       link.download = ''
@@ -55,6 +46,18 @@ export function FileActions({ sessionId, cloudRunId, path, beforeDownload, app }
       toast(error instanceof Error ? error.message : 'Could not download file', 'danger')
     }
   }
+}
+
+// A file's "…" menu. A file that can be an app saves as one from it too.
+export function FileActions({ sessionId, cloudRunId, path, beforeDownload, app }: {
+  sessionId: string
+  cloudRunId?: string
+  path: string
+  beforeDownload?: () => Promise<boolean>
+  app?: AppSource
+}) {
+  const reveal = useOpenFileFolder(sessionId, path, effectiveCloudRunId(sessionId, cloudRunId))
+  const download = useFileDownload(sessionId, path, cloudRunId, beforeDownload)
   const rows = (close: () => void) => (
     <>
       <CopyPathMenuRow path={path} onClose={close} />

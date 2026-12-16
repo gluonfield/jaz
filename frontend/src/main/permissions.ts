@@ -40,7 +40,7 @@ export function canGrantAppPermission(
   if (permission === 'clipboard-sanitized-write') {
     return isTrustedRendererURL(contents.getURL())
   }
-  if (permission !== 'media' && permission !== 'local-fonts') return false
+  if (!['media', 'local-fonts', 'fullscreen'].includes(permission)) return false
   if (!details.isMainFrame) return false
   return isTrustedRendererURL(details.requestingUrl || contents.getURL())
 }
