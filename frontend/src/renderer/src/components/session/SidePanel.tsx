@@ -33,20 +33,19 @@ function TabBody({ id, active, visible, children }: { id: string; active: boolea
 
 export function SidePanel({
   session, cloudRunId, panel, progress, subagents, spawnedThreads, working, asking,
-  sideChatAvailable, sideChatEvents, onAddBrowserAnnotation, onUploadAttachment,
-  onSend, queue, onSendSideChat, overview, overviewLabel, canvas, launcher,
+  sideChatEvents, onAddBrowserAnnotation, onUploadAttachment,
+  onSend, queue, onSendSideChat, overview, overviewLabel, canvas, newTab,
 }: {
   session: Session
   cloudRunId?: string
   canvas: (target?: CanvasTarget) => ReactNode
-  launcher: ReactNode
+  newTab: ReactNode
   panel: ReturnType<typeof useSidePanelState>
   progress?: TaskSurface
   subagents: ProviderSubagentView[]
   spawnedThreads: SpawnedThreadView[]
   working: boolean
   asking: boolean
-  sideChatAvailable: boolean
   sideChatEvents: SessionEvent[]
   onAddBrowserAnnotation?: (annotation: BrowserAnnotation, screenshot?: Attachment) => void
   onUploadAttachment?: (file: File) => Promise<Attachment>
@@ -67,7 +66,6 @@ export function SidePanel({
           {panel.mode === 'tabs' ? <SidePanelTabs
             tabs={panel.tabs}
             activeId={panel.activeTab?.id}
-            sideChatAvailable={sideChatAvailable}
             onSelect={panel.selectTab}
             onReorder={panel.reorderTabs}
             onClose={panel.closeTab}
@@ -94,7 +92,7 @@ export function SidePanel({
         </div>
       ) : null}
       <div hidden={panel.mode !== 'tabs'} className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
-        {panel.open && panel.mode === 'tabs' && !panel.tabs.length ? launcher : null}
+        {panel.open && panel.mode === 'tabs' && !panel.tabs.length ? newTab : null}
         {panel.tabs.map((tab) => {
           const active = panel.activeTab?.id === tab.id
           const visible = panel.open && panel.mode === 'tabs' && active
@@ -105,7 +103,7 @@ export function SidePanel({
               active={active}
               visible={visible}
             >
-              {tab.kind === 'preview' ? (
+              {tab.kind === 'new' ? newTab : tab.kind === 'preview' ? (
                 <BrowserPanelSlot
                   sessionId={tab.id}
                   visible={visible}

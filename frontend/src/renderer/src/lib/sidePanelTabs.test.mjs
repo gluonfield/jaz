@@ -61,6 +61,39 @@ test('tabs opened beside another tab land to its right and fall back to the end'
   expect(state.activeId).toBe('orphan')
 })
 
+test('a New tab is reused and gives its place to the next tab opened while it shows', () => {
+  const blank = { id: 'new', kind: 'new' }
+  const ids = (state) => state.tabs.map((tab) => tab.id)
+  let state = open(open(empty, { id: 'one', kind: 'preview' }), { id: 'two', kind: 'preview' })
+  state = open(state, blank)
+  state = sidePanelTabs(state, { type: 'select', id: 'one' })
+  state = open(state, blank)
+  expect(ids(state)).toEqual(['one', 'two', 'new'])
+  expect(state.activeId).toBe('new')
+
+  state = sidePanelTabs(state, { type: 'reorder', ids: ['one', 'new', 'two'] })
+  state = open(state, { id: 'terminal', kind: 'terminal' })
+  expect(ids(state)).toEqual(['one', 'terminal', 'two'])
+  expect(state.activeId).toBe('terminal')
+
+  state = open(state, blank)
+  state = open(state, { id: 'one', kind: 'preview' })
+  expect(ids(state)).toEqual(['one', 'terminal', 'two'])
+  expect(state.activeId).toBe('one')
+})
+
+test('a New tab stays when a tab opens beside another or while it is in the background', () => {
+  const ids = (state) => state.tabs.map((tab) => tab.id)
+  let state = open(open(empty, { id: 'one', kind: 'preview' }), { id: 'new', kind: 'new' })
+  state = sidePanelTabs(state, { type: 'open', tab: { id: 'copy', kind: 'preview' }, after: 'one' })
+  expect(ids(state)).toEqual(['one', 'copy', 'new'])
+  state = open(state, { id: 'diff', kind: 'diff' })
+  expect(ids(state)).toEqual(['one', 'copy', 'new', 'diff'])
+  for (const id of ['one', 'copy', 'diff']) state = sidePanelTabs(state, { type: 'close', id })
+  expect(state).toEqual({ tabs: [{ id: 'new', kind: 'new' }], activeId: 'new' })
+  expect(sidePanelTabs(state, { type: 'close', id: 'new' })).toEqual(empty)
+})
+
 test('refetched plugin HTML updates mounted tabs without disturbing selection, order, or closed tabs', () => {
   const saved = { reference: 'example/status', file: 'status.json', title: 'Status', widget_code: '<p>Version 1</p>' }
   const standalone = { file: saved.file, title: 'Standalone', widget_code: '<p>Standalone</p>' }

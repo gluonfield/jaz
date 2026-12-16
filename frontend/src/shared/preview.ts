@@ -104,13 +104,17 @@ export function normalizePreviewURL(value: string): string {
   if (file) {
     return isFileURL(trimmed) ? trimmed : file.path
   }
+  return addressURL(trimmed) ?? `https://www.google.com/search?q=${encodeURIComponent(trimmed)}`
+}
+
+// The web address typed input names, or null when it reads as a search.
+export function addressURL(value: string): string | null {
+  const trimmed = value.trim()
   const withScheme = SCHEME_PATTERN.test(trimmed)
     ? trimmed
     : isLoopbackInput(trimmed)
       ? `http://${trimmed}`
       : `https://${trimmed}`
   const parsed = previewURL(withScheme)
-  return parsed && (/^[^/?#]*:/.test(trimmed) || /[.:]|^localhost$/.test(parsed.hostname))
-    ? parsed.toString()
-    : `https://www.google.com/search?q=${encodeURIComponent(trimmed)}`
+  return parsed && (/^[^/?#]*:/.test(trimmed) || /[.:]|^localhost$/.test(parsed.hostname)) ? parsed.toString() : null
 }

@@ -9,7 +9,7 @@ export const isPanelPresentation = (view?: PresentationEvent): view is PanelPres
 export type CanvasTarget = { page: string; item?: string; navigationKey?: string }
 
 export type SidePanelTab =
-  | { id: string; kind: 'preview' | 'terminal' | 'side-chat' | 'swarm' }
+  | { id: string; kind: 'new' | 'preview' | 'terminal' | 'side-chat' | 'swarm' }
   | { id: string; kind: 'canvas'; target?: CanvasTarget }
   | { id: string; kind: 'diff'; repo?: string }
   | { id: string; kind: 'file'; file: FileReference | null }
@@ -23,7 +23,7 @@ export type SidePanelTab =
 export type PublishedAppRef = { id: string; title: string }
 type PublishedAppTab = Extract<SidePanelTab, { kind: 'published-app' }>
 export type ThreadContentTab = Extract<SidePanelTab, { kind: 'canvas' | 'published-app' }>
-export type NewSidePanelTab = 'file' | 'side-chat' | 'swarm' | 'preview' | 'terminal' | 'diff' | MCPEntrypoint | ThreadContentTab
+export type NewSidePanelTab = 'new' | 'file' | 'side-chat' | 'swarm' | 'preview' | 'terminal' | 'diff' | MCPEntrypoint | ThreadContentTab
 export type SidePanelMode = 'tabs' | 'overview'
 export const OVERVIEW_PANEL_WIDTH = 300
 
@@ -52,16 +52,18 @@ export function sidePanelTabs(state: SidePanelTabs, action: SidePanelTabAction):
     }
   }
   if (action.type === 'open') {
-    const tabs = action.tab.kind === 'file' && action.tab.file
-      ? state.tabs.filter((tab) => tab.kind !== 'file' || tab.file)
-      : state.tabs
-    const existing = tabs.some((tab) => tab.id === action.tab.id)
-    const after = tabs.findIndex((tab) => tab.id === action.after)
+    const { tab } = action
+    // A showing New tab gives its place to whatever opens next; a file replaces the empty picker.
+    const blank = !action.after && tab.kind !== 'new' && state.tabs.find((current) => current.id === state.activeId)?.kind === 'new' ? state.activeId : null
+    const after = state.tabs.findIndex((current) => current.id === (blank ?? action.after))
+    const tabs = state.tabs.some((current) => current.id === tab.id)
+      ? state.tabs.map((current) => current.id === tab.id ? tab : current)
+      : state.tabs.toSpliced(after < 0 ? state.tabs.length : after + 1, 0, tab)
     return {
       ...state,
-      ...(state.dismissedViews?.includes(action.tab.id) && { dismissedViews: state.dismissedViews.filter((id) => id !== action.tab.id) }),
-      tabs: existing ? tabs.map((tab) => tab.id === action.tab.id ? action.tab : tab) : tabs.toSpliced(after < 0 ? tabs.length : after + 1, 0, action.tab),
-      activeId: action.tab.id,
+      ...(state.dismissedViews?.includes(tab.id) && { dismissedViews: state.dismissedViews.filter((id) => id !== tab.id) }),
+      tabs: tabs.filter((current) => current.id !== blank && (tab.kind !== 'file' || !tab.file || current.kind !== 'file' || current.file)),
+      activeId: tab.id,
     }
   }
   const index = state.tabs.findIndex((tab) => tab.id === action.id)

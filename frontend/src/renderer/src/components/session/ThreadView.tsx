@@ -27,7 +27,7 @@ import { PendingSteerBubble } from '@/components/session/PendingSteerBubble'
 import { PendingSessionHistory } from '@/components/session/PendingSessionHistory'
 import { swarmQuery } from '@/lib/api/swarm'
 import { SidePanel } from '@/components/session/SidePanel'
-import { SidePanelLauncher } from '@/components/session/SidePanelTabs'
+import { NewTabPage } from '@/components/session/NewTabPage'
 import { SessionTitlebar, type TitlebarHeader } from '@/components/session/SessionTitlebar'
 import { SidePanelDrawer } from '@/components/session/SidePanelDrawer'
 import { useSidePanelState } from '@/components/session/SidePanelState'
@@ -545,9 +545,9 @@ export function ThreadView({
     <SidePanelDrawer panel={sidePanel} isMobile={isMobile}>
       <SidePanel
         canvas={canvasBoard}
-        launcher={<SidePanelLauncher session={session} messages={messages} events={displayEvents}
-          readCanvas={!canvas && !isCloudThreadView} working={sessionRunning} sideChatAvailable={sideChatAvailable}
-          onAdd={sidePanel.addTab} onOpenFile={sidePanel.openFile}
+        newTab={<NewTabPage session={session} messages={messages} events={displayEvents}
+          readCanvas={!canvas && !isCloudThreadView} working={sessionRunning}
+          onAdd={sidePanel.addTab} onOpenFile={sidePanel.openFile} onOpenURL={sidePanel.openPreview}
         />}
         session={session}
         cloudRunId={cloudRunId}
@@ -557,7 +557,6 @@ export function ThreadView({
         working={sessionRunning}
         asking={hasBlockingPendingPermission}
         panel={sidePanel}
-        sideChatAvailable={sideChatAvailable}
         sideChatEvents={sideChatEvents}
         overview={details?.({ agentSession: derived.agentSession, working: sessionRunning, threads: spawnedThreads, subagents: providerSubagents })}
         overviewLabel={overviewLabel}
@@ -586,7 +585,6 @@ export function ThreadView({
             session={session}
             isMobile={isMobile}
             panel={sidePanel}
-            sideChatAvailable={sideChatAvailable}
             pluginViews={pluginViews}
             swarmAvailable={supportsSwarm && (swarmAvailable === 'legacy' ? legacySwarm.data : swarmAvailable)}
             header={header}

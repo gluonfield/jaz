@@ -213,7 +213,7 @@ export function useSidePanelState(sessionId: string, { sideChatAvailable = false
 
   const closeBrowserTab = useCallback(() => {
     if (!open || mode !== 'tabs' || modalDialogOpen()) return false
-    if (activeTab?.kind === 'preview') closeTab(activeTab.id)
+    if (activeTab?.kind === 'preview' || activeTab?.kind === 'new') closeTab(activeTab.id)
     else if (!activeTab) close()
     else return false
     return true

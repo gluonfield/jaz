@@ -4,7 +4,7 @@ import { MarkdownManager } from '@tiptap/markdown'
 import StarterKit from '@tiptap/starter-kit'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { SidePanelLauncher } from '@/components/session/SidePanelTabs'
+import { NewTabPage } from '@/components/session/NewTabPage'
 import { threadPanelItems } from '@/components/session/threadPanelItems'
 import { appsQuery } from '@/lib/api/apps'
 
@@ -13,7 +13,7 @@ const app = (id, title, source_thread_id, status = 'active') => ({ id, title, so
 const event = (extra) => ({ session_id: session.id, at: '2026-11-28T08:00:00Z', ...extra })
 const page = (nodes = []) => ({ id: 'sketches', name: 'Sketches', nodes, edges: [], files: {}, components: {} })
 
-test('the launcher requests and caches apps by thread and renders only the matching records', async () => {
+test('the New tab requests and caches apps by thread and renders only the matching records', async () => {
   const apps = [
     app('policy', 'Policy dashboard', 'other-thread'),
     app('global', 'Workspace app'),
@@ -32,7 +32,7 @@ test('the launcher requests and caches apps by thread and renders only the match
   })
   const client = new QueryClient()
   const render = (session) => renderToStaticMarkup(createElement(QueryClientProvider, { client },
-    createElement(SidePanelLauncher, { session, events, messages: [], readCanvas: false }),
+    createElement(NewTabPage, { session, events, messages: [], readCanvas: false }),
   ))
   try {
     await client.fetchQuery(appsQuery({ scope: 'mine', sourceThreadId: 'other-thread' }))

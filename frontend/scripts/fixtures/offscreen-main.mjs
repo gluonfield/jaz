@@ -22,7 +22,7 @@ const FILES = { '/renderer.js': 'text/javascript', '/styles.css': 'text/css' }
 async function run() {
   const server = createServer(async (request, response) => {
     const type = FILES[request.url]
-    const body = type ? await readFile(join(output, request.url)).catch(() => null) : '<!doctype html><link rel="stylesheet" href="/styles.css"><body><script defer src="/renderer.js"></script></body>'
+    const body = type ? await readFile(join(output, request.url)).catch(() => null) : '<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/styles.css"><body><script defer src="/renderer.js"></script></body>'
     response.writeHead(body ? 200 : 404, { 'Content-Type': type ?? 'text/html' })
     response.end(body ?? '')
   })

@@ -1,113 +1,38 @@
 import { AppWindow, Box, Copy, PencilRuler, Network, FileSpreadsheet, FileText, FileType, FolderGit2, Globe, LayoutDashboard, MessageCirclePlus, Plus, RotateCw, Terminal, X, type LucideIcon } from 'lucide-react'
-import { useQuery } from '@tanstack/react-query'
 import { motion, Reorder } from 'motion/react'
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { AppIcon } from '@/components/apps/AppIcon'
 import { CopyPathMenuRow } from '@/components/session/FileActions'
 import { IconButton } from '@/components/ui/IconButton'
-import { ContextMenu, MenuRow, Popover } from '@/components/ui/Popover'
+import { ContextMenu, MenuRow } from '@/components/ui/Popover'
 import { Favicon } from '@/components/ui/Favicon'
-import { isMarkdownPath, isSpreadsheetPath, isWordPath, type FileReference } from '@shared/fileReader'
-import { appsQuery } from '@/lib/api/apps'
-import { sessionCanvasQuery } from '@/lib/api/canvas'
-import type { ChatMessage, Session, SessionEvent } from '@/lib/api/types'
-import { publishedAppTab } from '@/lib/sidePanelTabs'
-import { entrypointKey, mcpEntrypointsQuery } from '@/lib/api/mcp'
+import { isMarkdownPath, isSpreadsheetPath, isWordPath } from '@shared/fileReader'
 import { useBrowserSessions } from '@/lib/browserSessions'
 import { useContextMenuTrigger } from '@/lib/hooks/useContextMenuTrigger'
-import { useRefetchAfterWork } from '@/lib/hooks/useRefetchAfterWork'
 import type { NewSidePanelTab, SidePanelTab } from '@/lib/sidePanelTabs'
-import { threadPanelItems } from '@/components/session/threadPanelItems'
 
-const MENU_TYPES = {
+export const TAB_TYPES = {
+  new: { label: 'New tab', icon: Plus },
   file: { label: 'Files', icon: FileText },
   'side-chat': { label: 'Side chat', icon: MessageCirclePlus },
   preview: { label: 'Browser', icon: Globe },
   terminal: { label: 'Terminal', icon: Terminal },
   diff: { label: 'Code diff', icon: FolderGit2 },
+  swarm: { label: 'Swarm', icon: Network },
+  canvas: { label: 'Canvas', icon: PencilRuler },
+  'published-app': { label: 'Artifact', icon: AppWindow },
+  environment: { label: 'Cloud environment', icon: Box },
 }
 
-const TAB_TYPES = { ...MENU_TYPES, swarm: { label: 'Swarm', icon: Network }, canvas: { label: 'Canvas', icon: PencilRuler }, 'published-app': { label: 'Artifact', icon: AppWindow }, environment: { label: 'Cloud environment', icon: Box } }
-const RECENT_APPS = 5
-
-function KindIcon({ kind, path = '' }: { kind: keyof typeof TAB_TYPES; path?: string }) {
+export function KindIcon({ kind, path = '' }: { kind: keyof typeof TAB_TYPES; path?: string }) {
   const spreadsheet = isSpreadsheetPath(path)
   const Icon = spreadsheet ? FileSpreadsheet : isWordPath(path) ? FileType : TAB_TYPES[kind].icon
   return <Icon size={14} className={`shrink-0 ${spreadsheet ? 'text-emerald-600 dark:text-emerald-400' : 'text-ink-3'}`} aria-hidden />
 }
 
-function PanelRow({ icon, label, onClick }: { icon: ReactNode; label: string; onClick: () => void }) {
-  return <button type="button" className="flex h-7 w-full cursor-pointer items-center gap-2 rounded-lg px-2 text-left text-[13px] text-ink-2 hover:bg-surface-2 hover:text-ink pointer-coarse:h-10" onClick={onClick}>
-    <span className="grid size-3.5 shrink-0 place-items-center text-ink-3">{icon}</span>
-    <span className="max-w-56 truncate">{label}</span>
-  </button>
-}
-
-function BuiltInRows({ sideChatAvailable, onAdd }: {
-  sideChatAvailable: boolean
-  onAdd: (tab: NewSidePanelTab) => void
-}) {
-  return (Object.keys(MENU_TYPES) as (keyof typeof MENU_TYPES)[])
-    .filter((kind) => kind !== 'side-chat' || sideChatAvailable)
-    .map((kind) => {
-      const { label, icon: Icon } = MENU_TYPES[kind]
-      return <PanelRow key={kind} label={label} icon={<Icon size={14} />} onClick={() => onAdd(kind)} />
-    })
-}
-
-export function SidePanelLauncher({ session, messages, events, readCanvas, working, sideChatAvailable, onAdd, onOpenFile }: {
-  session: Session
-  messages: ChatMessage[]
-  events: SessionEvent[]
-  readCanvas: boolean
-  working: boolean
-  sideChatAvailable: boolean
-  onAdd: (tab: NewSidePanelTab) => void
-  onOpenFile: (file: FileReference) => void
-}) {
-  const { data: apps } = useQuery(appsQuery({ scope: 'mine', sourceThreadId: session.id }))
-  const { data: canvas, refetch } = useQuery({ ...sessionCanvasQuery(session.id), enabled: readCanvas })
-  useRefetchAfterWork(working && readCanvas, refetch)
-  const items = useMemo(() => threadPanelItems({ session, messages, events, apps, canvas }), [session, messages, events, apps, canvas])
-  return <div className="m-auto max-h-full w-52 overflow-y-auto p-2">
-    <BuiltInRows sideChatAvailable={sideChatAvailable} onAdd={onAdd} />
-    {items.map(({ id, label, tab }) => <PanelRow key={id} label={label}
-      icon={<KindIcon kind={tab.kind} path={tab.kind === 'file' ? tab.file.path : undefined} />}
-      onClick={() => tab.kind === 'file' ? onOpenFile(tab.file) : onAdd(tab)}
-    />)}
-  </div>
-}
-
-function SidePanelTabMenu({ sideChatAvailable, onAdd }: {
-  sideChatAvailable: boolean
-  onAdd: (tab: NewSidePanelTab) => void
-}) {
-  const [open, setOpen] = useState(false)
-  const apps = (useQuery({ ...mcpEntrypointsQuery, enabled: open }).data ?? []).filter((entry) => entry.type === 'thread')
-  const published = (useQuery({ ...appsQuery({ scope: 'all' }), enabled: open }).data ?? [])
-    .toSorted((a, b) => b.updated_at.localeCompare(a.updated_at))
-    .slice(0, RECENT_APPS)
-  const add = (tab: NewSidePanelTab) => {
-    onAdd(tab)
-    setOpen(false)
-  }
-  return (
-    <Popover open={open} onClose={() => setOpen(false)} placement="below" align="end" trigger={
-      <IconButton size="sm" className="pointer-coarse:size-10" aria-label="New tab" aria-expanded={open} aria-haspopup="menu" onClick={() => setOpen((value) => !value)}>
-        <Plus size={15} />
-      </IconButton>
-    }>
-      <BuiltInRows sideChatAvailable={sideChatAvailable} onAdd={add} />
-      {apps.map((app) => <PanelRow key={entrypointKey(app)} label={app.title} icon={<AppIcon app={app} size={14} />} onClick={() => add(app)} />)}
-      {published.map((app) => <PanelRow key={app.id} label={app.title} icon={<AppWindow size={14} />} onClick={() => add(publishedAppTab(app))} />)}
-    </Popover>
-  )
-}
-
-export function SidePanelTabs({ tabs, activeId, sideChatAvailable, onSelect, onReorder, onClose, onAdd, onDuplicate }: {
+export function SidePanelTabs({ tabs, activeId, onSelect, onReorder, onClose, onAdd, onDuplicate }: {
   tabs: SidePanelTab[]
   activeId?: string
-  sideChatAvailable: boolean
   onSelect: (id: string) => void
   onReorder: (ids: string[]) => void
   onClose: (id: string) => void
@@ -212,7 +137,12 @@ export function SidePanelTabs({ tabs, activeId, sideChatAvailable, onSelect, onR
           )
         })}
       </Reorder.Group>
-      <SidePanelTabMenu sideChatAvailable={sideChatAvailable} onAdd={onAdd} />
+      <IconButton size="sm" className="pointer-coarse:size-10" aria-label="New tab" title="New tab" onClick={() => {
+        onAdd('new')
+        requestAnimationFrame(() => document.querySelector<HTMLInputElement>('#panel-body-new input')?.focus())
+      }}>
+        <Plus size={15} />
+      </IconButton>
       {menu && menuTab ? (
         <ContextMenu point={menu.point} onClose={() => setMenu(null)}>
           <div role="menu" aria-label="Tab actions">

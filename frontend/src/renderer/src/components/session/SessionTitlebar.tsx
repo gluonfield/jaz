@@ -15,11 +15,10 @@ import { useTitlebarActions, useTitlebarSlot } from '@/lib/titlebar'
 // An owner's titlebar identity, given whether the Overview panel is open and how to toggle it.
 export type TitlebarHeader = (details: { open: boolean; onToggle: () => void }) => ReactNode
 
-export function SessionTitlebar({ session, isMobile, panel, sideChatAvailable, header, overviewLabel, pluginViews, swarmAvailable }: {
+export function SessionTitlebar({ session, isMobile, panel, header, overviewLabel, pluginViews, swarmAvailable }: {
   session: Session
   isMobile: boolean
   panel: ReturnType<typeof useSidePanelState>
-  sideChatAvailable: boolean
   header?: TitlebarHeader
   overviewLabel?: string
   pluginViews?: PluginView[]
@@ -59,7 +58,6 @@ export function SessionTitlebar({ session, isMobile, panel, sideChatAvailable, h
         {open && mode === 'tabs' ? <SidePanelTabs
           tabs={tabs}
           activeId={activeId}
-          sideChatAvailable={sideChatAvailable}
           onSelect={selectTab}
           onReorder={reorderTabs}
           onClose={closeTab}
@@ -72,7 +70,7 @@ export function SessionTitlebar({ session, isMobile, panel, sideChatAvailable, h
         {control}
       </div>
     )
-  }, [session.id, session.owner_user_id, session.updated_at, pluginViews, swarmAvailable, viewsOpen, openView, open, mode, isMobile, tabs, activeId, sideChatAvailable, overviewLabel, selectTab, reorderTabs, closeTab, addTab, duplicateTab, toggleMode])
+  }, [session.id, session.owner_user_id, session.updated_at, pluginViews, swarmAvailable, viewsOpen, openView, open, mode, isMobile, tabs, activeId, overviewLabel, selectTab, reorderTabs, closeTab, addTab, duplicateTab, toggleMode])
   useTitlebarActions(actions)
   return null
 }
