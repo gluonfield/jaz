@@ -85,7 +85,7 @@ export function SidePanelTabs({ tabs, activeId, onSelect, onReorder, onClose, on
           const title = tab.kind === 'file' ? tab.file?.path.split(/[\\/]/).pop() || label : target?.title || target?.displayUrl || label
           const active = activeId === tab.id
           return (
-            <Reorder.Item as="div" value={tab.id} key={tab.id} data-tab-id={tab.id} {...menuTriggers} layout="position" transition={{ layout: { duration: 0 } }} dragMomentum={false} className={`group relative flex h-7 min-w-0 max-w-full shrink-0 select-none items-center rounded-lg pointer-coarse:h-10 ${active ? 'bg-surface text-ink' : 'text-ink-2 hover:bg-surface-2'}`}>
+            <Reorder.Item as="div" value={tab.id} key={tab.id} data-tab-id={tab.id} {...menuTriggers} layout="position" transition={{ layout: { duration: 0 } }} dragMomentum={false} className={`group relative flex h-7 min-w-0 max-w-full shrink-0 select-none items-center rounded-lg transition-colors duration-150 pointer-coarse:h-10 ${active ? 'bg-list-active text-ink ring-1 ring-ink/10 ring-inset' : 'text-ink-2 hover:bg-list-hover hover:text-ink'}`}>
               <motion.button
                 id={`panel-tab-${tab.id}`}
                 type="button"
@@ -130,7 +130,7 @@ export function SidePanelTabs({ tabs, activeId, onSelect, onReorder, onClose, on
                       : <KindIcon kind={tab.kind} path={tab.kind === 'file' ? tab.file?.path : undefined} />}
                 <span className="truncate">{title}</span>
               </motion.button>
-              <button type="button" aria-label={`Close ${title}`} title={`Close ${title}`} onPointerDownCapture={(event) => event.stopPropagation()} onClick={() => closeTabs([tab])} className="grid size-7 shrink-0 cursor-pointer place-items-center rounded-lg pointer-coarse:size-10 text-ink-3 transition-colors hover:bg-surface-2 hover:text-ink">
+              <button type="button" aria-label={`Close ${title}`} title={`Close ${title}`} onPointerDownCapture={(event) => event.stopPropagation()} onClick={() => closeTabs([tab])} className={`mr-0.5 grid size-6 shrink-0 cursor-pointer place-items-center rounded-md text-ink-3 transition-[background-color,color,opacity,scale] duration-150 hover:bg-list-hover hover:text-ink active:scale-[0.96] pointer-coarse:mr-0 pointer-coarse:size-10 ${active ? '' : 'pointer-fine:opacity-0 group-hover:opacity-100 focus-visible:opacity-100'}`}>
                 <X size={12} />
               </button>
             </Reorder.Item>
