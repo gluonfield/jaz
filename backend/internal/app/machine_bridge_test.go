@@ -530,7 +530,13 @@ func testInactiveMachineRefresh(t *testing.T, wrongOwner bool) {
 	}
 	bridge.Start(t.Context())
 	defer bridge.Stop(context.Background())
-	waitCondition(t, func() bool { return machineStatus(t, bridge, acc.ID).Connected }, "renewed socket while viewing Local")
+	waitCondition(t, func() bool {
+		status, err := bridge.Status(acc.ID)
+		if err != nil && !errors.Is(err, cloudsync.ErrWorkspaceChanged) {
+			t.Fatal(err)
+		}
+		return err == nil && status.Connected
+	}, "renewed socket while viewing Local")
 	if machineStatus(t, bridge, acc.ID).DeviceID != initial.DeviceID || cloud.ActiveWorkspaceID() != cloudsync.LocalWorkspaceID {
 		t.Fatal("refresh changed the device or active workspace")
 	}
