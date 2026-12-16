@@ -106,6 +106,16 @@ func (s *Server) attachmentRoot() (string, error) {
 	return filepath.Abs(filepath.Join(base, attachmentDirectory))
 }
 
+func (s *Server) isAttachmentPath(path string) bool {
+	base, err := s.attachmentRoot()
+	if err != nil {
+		return false
+	}
+	rel, ok := relativeFilePath(filepath.Dir(base), path)
+	dir, _, _ := strings.Cut(rel, string(filepath.Separator))
+	return ok && strings.EqualFold(dir, attachmentDirectory)
+}
+
 func attachmentMaxBytes() int64 {
 	raw := strings.TrimSpace(os.Getenv("JAZ_ATTACHMENT_MAX_BYTES"))
 	if raw == "" {

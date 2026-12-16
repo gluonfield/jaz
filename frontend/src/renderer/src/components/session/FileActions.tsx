@@ -2,18 +2,16 @@ import { useQuery } from '@tanstack/react-query'
 import { Copy, Download, FolderOpen } from 'lucide-react'
 import { SaveAsAppMenu, type AppSource } from '@/components/apps/SaveAsApp'
 import { ActionRow, MenuButton } from '@/components/ui/ActionMenu'
-import { Button } from '@/components/ui/Button'
 import { useToast } from '@/components/ui/toast'
-import { ApiError, apiBaseUrl } from '@/lib/api/client'
+import { apiBaseUrl } from '@/lib/api/client'
 import { effectiveCloudRunId, sessionFileDownloadUrl } from '@/lib/api/sessions'
 import { writeClipboard } from '@/lib/clipboard'
-import { isOutsideSessionRoots } from '@shared/fileActions'
 
-function useOpenFileFolder(sessionId: string, path: string, cloudRunId?: string, enabled = true) {
+function useOpenFileFolder(sessionId: string, path: string, cloudRunId?: string) {
   const toast = useToast()
   const backendUrl = apiBaseUrl()
   const actions = globalThis.window?.jaz?.fileActions
-  const canReveal = enabled && actions && !effectiveCloudRunId(sessionId, cloudRunId)
+  const canReveal = actions && !effectiveCloudRunId(sessionId, cloudRunId)
   const { data: available } = useQuery({
     queryKey: ['fileFolder', backendUrl, sessionId],
     queryFn: () => actions?.canReveal(backendUrl, sessionId) ?? Promise.resolve(false),
@@ -24,17 +22,6 @@ function useOpenFileFolder(sessionId: string, path: string, cloudRunId?: string,
   return canReveal && available
     ? () => actions.reveal(backendUrl, sessionId, path).catch((error: Error) => toast(error.message, 'danger'))
     : undefined
-}
-
-export function FileFolderFallback({ sessionId, path, cloudRunId, error }: {
-  sessionId: string
-  path: string
-  cloudRunId?: string
-  error: unknown
-}) {
-  const outsideRoots = error instanceof ApiError && error.status === 400 && isOutsideSessionRoots(error.body)
-  const reveal = useOpenFileFolder(sessionId, path, cloudRunId, outsideRoots)
-  return reveal ? <Button size="sm" onClick={() => void reveal()}>Open folder</Button> : null
 }
 
 export function CopyPathMenuRow({ path, onClose }: { path: string; onClose: () => void }) {

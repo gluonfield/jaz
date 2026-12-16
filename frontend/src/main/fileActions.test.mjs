@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, expect, mock, test } from 'bun:test'
 import { serve } from 'bun'
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
@@ -40,9 +40,7 @@ if (process.env.JAZ_FILE_ACTIONS_TEST_CHILD === '1') {
       return new Response(createHash('sha256').update(secret).digest('hex'))
     }
     if (url.pathname !== '/v1/sessions/thread/file') return new Response(null, { status: 404 })
-    if (fileStatus !== 200) return Response.json({
-      code: fileStatus === 400 ? 'outside_session_roots' : 'not_found',
-    }, { status: fileStatus })
+    if (fileStatus !== 200) return new Response(null, { status: fileStatus })
     return Response.json({ path: target })
   } })
   let active
@@ -84,35 +82,16 @@ if (process.env.JAZ_FILE_ACTIONS_TEST_CHILD === '1') {
 
   test('a loopback tunnel cannot reveal a coincidentally matching local path', async () => {
     probe = 'remote'
-    fileStatus = 400
     expect(await invoke('canReveal')).toBe(false)
     await expect(invoke('reveal')).rejects.toThrow('local server')
     expect(revealed).toEqual([])
     expect(readdirSync(directory)).toEqual(['report.md'])
   })
 
-  test('reveals an external file only after the local backend confirms a root denial', async () => {
-    fileStatus = 400
-    await invoke('reveal', target)
-    expect(revealed).toEqual([target])
-    for (const path of ['report.md', directory, join(directory, 'missing.pdf'), '//remote/share/report.md']) {
-      await expect(invoke('reveal', path)).rejects.toThrow('could not be located on this machine')
-    }
+  test('reveals nothing the backend cannot open', async () => {
     fileStatus = 404
     await expect(invoke('reveal', target)).rejects.toThrow('no longer available')
-    expect(revealed).toEqual([target])
-  })
-
-  test('a local fallback rejects a file addressed through a symlinked directory', async () => {
-    fileStatus = 400
-    const alias = join(directory, 'alias')
-    symlinkSync(directory, alias, process.platform === 'win32' ? 'junction' : 'dir')
-    try {
-      await expect(invoke('reveal', join(alias, 'report.md'))).rejects.toThrow('could not be located on this machine')
-      expect(revealed).toEqual([])
-    } finally {
-      rmSync(alias)
-    }
+    expect(revealed).toEqual([])
   })
 
   test('fails closed after connection replacement or a third-party redirect', async () => {

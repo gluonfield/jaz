@@ -3,7 +3,6 @@ import { build } from 'bun'
 import { createElement, Fragment } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { createRequire } from 'node:module'
-import { ApiError } from '@/lib/api/response'
 
 const bundle = await build({
   entrypoints: [new URL('./FileActions.tsx', import.meta.url).pathname],
@@ -18,7 +17,7 @@ const require = createRequire(import.meta.url)
 
 // A file's menu as it opens: its lines in order, a caption in brackets and a
 // danger marked, and a way to choose a row. saved is what the thread saved.
-function menu({ app, saved, reveal = false, cloudRunId, error } = {}) {
+function menu({ app, saved, reveal = false, cloudRunId } = {}) {
   const module = { exports: {} }
   const chosen = []
   const handlers = []
@@ -36,14 +35,13 @@ function menu({ app, saved, reveal = false, cloudRunId, error } = {}) {
     '@/components/apps/useSavedApp': {
       useSavedApp: () => ({ pending: false, save: (made) => chosen.push(['save', made]), remove: () => chosen.push(['remove']), ...saved }),
     },
-    '@/lib/api/client': { ApiError, apiBaseUrl: () => 'http://127.0.0.1:5299' },
+    '@/lib/api/client': { apiBaseUrl: () => 'http://127.0.0.1:5299' },
     '@/lib/api/sessions': { effectiveCloudRunId: (_id, runId) => runId, sessionFileDownloadUrl: () => '' },
     '@/lib/clipboard': { writeClipboard: async () => true },
   }
   const fileActions = { canReveal: async () => reveal }
   evaluate((name) => mocks[name] ?? require(name), module, module.exports, { window: { jaz: { fileActions } } })
-  const component = error ? module.exports.FileFolderFallback : module.exports.FileActions
-  const html = renderToStaticMarkup(createElement(component, { sessionId: 's1', path: '/work/report.md', app, cloudRunId, error }))
+  const html = renderToStaticMarkup(createElement(module.exports.FileActions, { sessionId: 's1', path: '/work/report.md', app, cloudRunId }))
   const lines = []
   const disabled = []
   const rows = []
@@ -73,14 +71,7 @@ function report() {
 test('a file\'s menu copies its path, opens its folder where it can, and downloads it', () => {
   expect(menu().lines).toEqual(['Copy path', 'Download file'])
   expect(menu({ reveal: true }).lines).toEqual(['Copy path', 'Open folder', 'Download file'])
-})
-
-test('an out-of-root link offers the folder action only for a verified local Desktop session', () => {
-  const error = new ApiError(400, 'outside roots', { code: 'outside_session_roots' })
-  expect(menu({ reveal: true, error }).html).toContain('Open folder')
-  expect(menu({ error }).html).toBe('')
-  expect(menu({ reveal: true, error, cloudRunId: 'run_1' }).html).toBe('')
-  expect(menu({ reveal: true, error: new ApiError(404, 'not found') }).html).toBe('')
+  expect(menu({ reveal: true, cloudRunId: 'run_1' }).lines).toEqual(['Copy path', 'Download file'])
 })
 
 test('a document not yet an app is saved as one from the end of its menu, as it reads then', () => {

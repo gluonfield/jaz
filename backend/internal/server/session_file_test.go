@@ -283,13 +283,17 @@ func TestSessionFileConfinement(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	group, err := store.CreateSession(storage.CreateSession{Slug: "group"})
+	if err != nil {
+		t.Fatal(err)
+	}
 	handler := (&Server{Store: store, AuthKey: "file-key"}).Handler()
-	fileReq := func(method, path string, raw bool, create bool) *httptest.ResponseRecorder {
+	fileReq := func(id, method, path string, raw bool, create bool) *httptest.ResponseRecorder {
 		params := url.Values{"path": {path}}
 		if raw {
 			params.Set("raw", "1")
 		}
-		req := httptest.NewRequest(method, "/v1/sessions/"+session.ID+"/file?"+params.Encode(), strings.NewReader("modified"))
+		req := httptest.NewRequest(method, "/v1/sessions/"+id+"/file?"+params.Encode(), strings.NewReader("modified"))
 		req.Header.Set("Authorization", "Bearer file-key")
 		if create {
 			req.Header.Set("If-None-Match", "*")
@@ -298,16 +302,25 @@ func TestSessionFileConfinement(t *testing.T) {
 		handler.ServeHTTP(res, req)
 		return res
 	}
-	assertBlocked := func(t *testing.T, existing, absent string) {
+	assertReadOnly := func(t *testing.T, id, path string) {
+		t.Helper()
+		res := fileReq(id, http.MethodGet, path, false, false)
+		var file sessionFileResponse
+		if err := json.Unmarshal(res.Body.Bytes(), &file); err != nil || res.Code != http.StatusOK || file.Content != "original" || !file.ReadOnly || file.RelativePath != "" {
+			t.Fatalf("read %s = %d %s", path, res.Code, res.Body.String())
+		}
+		if res := fileReq(id, http.MethodGet, path, true, false); res.Code != http.StatusOK || res.Body.String() != "original" {
+			t.Fatalf("raw read %s = %d %s", path, res.Code, res.Body.String())
+		}
+	}
+	assertWriteBlocked := func(t *testing.T, id, existing, absent string) {
 		t.Helper()
 		for _, res := range []*httptest.ResponseRecorder{
-			fileReq(http.MethodGet, existing, false, false),
-			fileReq(http.MethodGet, existing, true, false),
-			fileReq(http.MethodPut, existing, false, false),
-			fileReq(http.MethodPut, absent, false, true),
+			fileReq(id, http.MethodPut, existing, false, false),
+			fileReq(id, http.MethodPut, absent, false, true),
 		} {
-			if res.Code < 400 || res.Code >= 500 || strings.Contains(res.Body.String(), "original") {
-				t.Fatalf("unconfined file response = %d %s", res.Code, res.Body.String())
+			if res.Code < 400 || res.Code >= 500 {
+				t.Fatalf("unconfined write = %d %s", res.Code, res.Body.String())
 			}
 		}
 		if data, err := os.ReadFile(filepath.Join(outside, "note.txt")); err != nil || string(data) != "original" {
@@ -317,10 +330,20 @@ func TestSessionFileConfinement(t *testing.T) {
 			t.Fatalf("outside directory was created or could not be inspected: %v", err)
 		}
 	}
-	t.Run("traversal", func(t *testing.T) {
-		assertBlocked(t, "../work-private/note.txt", "../work-private/new/note.txt")
-		assertBlocked(t, filepath.Join(outside, "note.txt"), filepath.Join(outside, "new", "note.txt"))
-		assertBlocked(t, filepathx.FileURI(filepath.Join(outside, "note.txt")), filepathx.FileURI(filepath.Join(outside, "new", "note.txt")))
+	t.Run("outside the working directories", func(t *testing.T) {
+		for _, tc := range []struct{ existing, absent string }{
+			{"../work-private/note.txt", "../work-private/new/note.txt"},
+			{filepath.Join(outside, "note.txt"), filepath.Join(outside, "new", "note.txt")},
+			{filepathx.FileURI(filepath.Join(outside, "note.txt")), filepathx.FileURI(filepath.Join(outside, "new", "note.txt"))},
+		} {
+			assertReadOnly(t, session.ID, tc.existing)
+			assertWriteBlocked(t, session.ID, tc.existing, tc.absent)
+		}
+	})
+	t.Run("session without a working directory", func(t *testing.T) {
+		path := filepath.Join(outside, "note.txt")
+		assertReadOnly(t, group.ID, path)
+		assertWriteBlocked(t, group.ID, path, filepath.Join(outside, "new", "note.txt"))
 	})
 	t.Run("symlinks", func(t *testing.T) {
 		if err := os.Symlink(filepath.Join("..", "work-private"), filepath.Join(cwd, "outside")); err != nil {
@@ -332,21 +355,25 @@ func TestSessionFileConfinement(t *testing.T) {
 		if err := os.Symlink(filepath.Join(outside, "note.txt"), filepath.Join(cwd, "external.txt")); err != nil {
 			t.Fatal(err)
 		}
-		assertBlocked(t, "outside/note.txt", "outside/new/note.txt")
-		assertBlocked(t, "external.txt", "outside/new/note.txt")
+		assertReadOnly(t, session.ID, "outside/note.txt")
+		assertReadOnly(t, session.ID, "external.txt")
+		assertWriteBlocked(t, session.ID, "outside/note.txt", "outside/new/note.txt")
+		assertWriteBlocked(t, session.ID, "external.txt", "outside/new/note.txt")
 		if err := os.Symlink("note.txt", filepath.Join(cwd, "internal.txt")); err != nil {
 			t.Fatal(err)
 		}
-		if res := fileReq(http.MethodGet, "internal.txt", true, false); res.Code != http.StatusOK || res.Body.String() != "original" {
+		if res := fileReq(session.ID, http.MethodGet, "internal.txt", true, false); res.Code != http.StatusOK || res.Body.String() != "original" {
 			t.Fatalf("internal symlink = %d %s", res.Code, res.Body.String())
 		}
 	})
 	t.Run("attached folder", func(t *testing.T) {
 		path := filepath.Join(attached, "note.txt")
-		if res := fileReq(http.MethodGet, path, true, false); res.Code != http.StatusOK || res.Body.String() != "original" {
+		res := fileReq(session.ID, http.MethodGet, path, false, false)
+		var file sessionFileResponse
+		if err := json.Unmarshal(res.Body.Bytes(), &file); err != nil || res.Code != http.StatusOK || file.Content != "original" || file.ReadOnly {
 			t.Fatalf("attached file = %d %s", res.Code, res.Body.String())
 		}
-		if res := fileReq(http.MethodPut, path, false, false); res.Code != http.StatusNoContent {
+		if res := fileReq(session.ID, http.MethodPut, path, false, false); res.Code != http.StatusNoContent {
 			t.Fatalf("attached file write = %d %s", res.Code, res.Body.String())
 		}
 		if data, err := os.ReadFile(path); err != nil || string(data) != "modified" {
@@ -522,10 +549,8 @@ func TestSessionFileReadsThreadAttachmentsOutsideWorkingDirectories(t *testing.T
 		status                          int
 	}{
 		{http.MethodPut, thread.ID, "/file", path, "", http.StatusForbidden},
-		{http.MethodGet, other.ID, "/file", path, "", http.StatusNotFound},
-		{http.MethodPost, other.ID, "/file/grant", path, "", http.StatusNotFound},
+		{http.MethodPut, other.ID, "/file", strings.Replace(attachment.ServerPath, attachmentDirectory, strings.ToUpper(attachmentDirectory), 1), "", http.StatusForbidden},
 		{http.MethodGet, other.ID, "/file", path, grant.Token, http.StatusUnauthorized},
-		{http.MethodGet, thread.ID, "/file", filepath.Join(filepath.Dir(attachment.ServerPath), attachment.ID+".json"), "", http.StatusNotFound},
 	} {
 		if res := req(tc.method, tc.id, tc.action, tc.path, tc.grant); res.Code != tc.status {
 			t.Errorf("%s %s = %d, want %d: %s", tc.method, tc.action, res.Code, tc.status, res.Body.String())
@@ -535,8 +560,13 @@ func TestSessionFileReadsThreadAttachmentsOutsideWorkingDirectories(t *testing.T
 	if err := os.WriteFile(outside, []byte("outside"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if res := req(http.MethodPost, thread.ID, "/file/grant", outside, ""); res.Code != http.StatusBadRequest || !strings.Contains(res.Body.String(), "outside_session_roots") {
-		t.Fatalf("external grant = %d %s", res.Code, res.Body.String())
+	external := req(http.MethodPost, thread.ID, "/file/grant", outside, "")
+	var externalGrant ResourceTicket
+	if err := json.Unmarshal(external.Body.Bytes(), &externalGrant); err != nil || external.Code != http.StatusOK {
+		t.Fatalf("external grant = %d %s", external.Code, external.Body.String())
+	}
+	if raw := req(http.MethodGet, thread.ID, "/file", outside, externalGrant.Token); raw.Code != http.StatusOK || raw.Body.String() != "outside" {
+		t.Fatalf("raw external file = %d %s", raw.Code, raw.Body.String())
 	}
 	t.Run("attachment namespace inside working directory", func(t *testing.T) {
 		own, err := server.storeAttachment(other.ID, "own.txt", "text/plain", strings.NewReader(body), 1024)
@@ -578,25 +608,8 @@ func TestSessionFileReadsThreadAttachmentsOutsideWorkingDirectories(t *testing.T
 				t.Error(err)
 			}
 		})
-		if res := req(http.MethodGet, thread.ID, "/file", path, grant.Token); res.Code != http.StatusNotFound {
-			t.Fatalf("file grant followed directory symlink = %d %s", res.Code, res.Body.String())
-		}
 		if res := req(http.MethodGet, thread.ID, "/attachments/"+attachment.ID, path, ""); res.Code != http.StatusNotFound {
 			t.Fatalf("attachment route followed directory symlink = %d %s", res.Code, res.Body.String())
-		}
-	})
-	t.Run("symlink substituted after minting", func(t *testing.T) {
-		if err := os.Remove(attachment.ServerPath); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.Symlink(outside, attachment.ServerPath); err != nil {
-			if os.IsPermission(err) || runtime.GOOS == "windows" {
-				t.Skipf("cannot create symlink: %v", err)
-			}
-			t.Fatal(err)
-		}
-		if res := req(http.MethodGet, thread.ID, "/file", path, grant.Token); res.Code != http.StatusNotFound {
-			t.Fatalf("attachment grant followed symlink = %d %s", res.Code, res.Body.String())
 		}
 	})
 }

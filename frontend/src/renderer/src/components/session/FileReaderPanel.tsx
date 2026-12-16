@@ -12,7 +12,7 @@ import { useFileLocation } from '@/lib/hooks/useFileLocation'
 import { useRefetchAfterWork } from '@/lib/hooks/useRefetchAfterWork'
 import type { HealthResponse } from '@/lib/api/types'
 import { markdownDocumentTitle } from '@/lib/markdownDocuments'
-import { FileActions, FileFolderFallback } from '@/components/session/FileActions'
+import { FileActions } from '@/components/session/FileActions'
 import { Button } from '@/components/ui/Button'
 import { IconButton } from '@/components/ui/IconButton'
 import { isMarkdownPath, isSpreadsheetPath, isWordPath, resolveFileLink, type FileLocation, type FileReference } from '@shared/fileReader'
@@ -40,7 +40,6 @@ export const FileReaderPanel = memo(function FileReaderPanel({
 }) {
   const filePath = fileRef?.path ?? ''
   const runId = effectiveCloudRunId(sessionId, cloudRunId)
-  const folderFallback = (error: unknown) => <FileFolderFallback sessionId={sessionId} path={filePath} cloudRunId={runId} error={error} />
   const pdf = isPDFPath(filePath)
   const word = isWordPath(filePath)
   const loadBytes = useCallback((signal: AbortSignal) => sessionFileBytes(sessionId, filePath, signal, runId), [sessionId, filePath, runId])
@@ -136,11 +135,11 @@ export const FileReaderPanel = memo(function FileReaderPanel({
           <SessionImageFileView key={`${sessionId}:${runId ?? ''}:${filePath}`} sessionId={sessionId} path={filePath} cloudRunId={runId} />
         ) : pdf ? (
           <Suspense fallback={<p className="p-3 text-[12px] text-ink-3">Loading PDF…</p>}>
-            <PDFFileView key={`${sessionId}:${runId ?? ''}:${filePath}`} load={loadBytes} resolveUrl={resolvePdfUrl} location={fileRef?.location} visible={visible} errorAction={folderFallback} />
+            <PDFFileView key={`${sessionId}:${runId ?? ''}:${filePath}`} load={loadBytes} resolveUrl={resolvePdfUrl} location={fileRef?.location} visible={visible} />
           </Suspense>
         ) : word ? (
           <Suspense fallback={<p className="p-3 text-[12px] text-ink-3">Loading Word document…</p>}>
-            <WordFileView key={`${sessionId}:${runId ?? ''}:${filePath}`} load={loadBytes} location={fileRef?.location} visible={visible} errorAction={folderFallback} />
+            <WordFileView key={`${sessionId}:${runId ?? ''}:${filePath}`} load={loadBytes} location={fileRef?.location} visible={visible} />
           </Suspense>
         ) : spreadsheet && file.isSuccess ? (
           <Suspense fallback={<p className="p-3 text-[12px] text-ink-3">Loading spreadsheet…</p>}>
@@ -162,10 +161,7 @@ export const FileReaderPanel = memo(function FileReaderPanel({
               This backend does not expose server-side file reading. Restart or update the Jaz server, then try again.
             </p>
           ) : (
-            <div className="flex items-center gap-2 px-3 py-4 text-[12px]">
-              <p className="text-danger">{markdown ? 'Couldn’t open this document. Try opening it again.' : <>Couldn&apos;t open the file: {file.error.message}</>}</p>
-              {folderFallback(file.error)}
-            </div>
+            <p className="px-3 py-4 text-[12px] text-danger">{markdown ? 'Couldn’t open this document. Try opening it again.' : <>Couldn&apos;t open the file: {file.error.message}</>}</p>
           )
         ) : file.data.binary ? (
           <p className="px-3 py-4 text-[12px] text-ink-3">Binary file — no text preview.</p>
@@ -257,7 +253,6 @@ function SessionImageFileView({ sessionId, path, cloudRunId }: { sessionId: stri
   const [failedSource, setFailedSource] = useState('')
   return error || failedSource === url ? <div className="flex items-center gap-2 px-3 py-4 text-[12px]">
     <p className="text-danger">Couldn’t open this image.</p>
-    <FileFolderFallback sessionId={sessionId} path={path} cloudRunId={cloudRunId} error={error} />
     <Button size="sm" onClick={() => {
       setFailedSource('')
       void refetch?.()

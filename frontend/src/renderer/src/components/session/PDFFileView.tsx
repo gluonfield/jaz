@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { AnnotationMode, getDocument, PDFWorker, type PDFDocumentLoadingTask, type PDFDocumentProxy } from 'pdfjs-dist'
 import { EventBus, PDFFindController, PDFLinkService, PDFViewer } from 'pdfjs-dist/web/pdf_viewer.mjs'
 import PdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?worker'
@@ -16,12 +16,11 @@ const sources = { cMapUrl: `${folder}cmaps/`, iccUrl: `${folder}iccs/`, standard
 
 type DocumentView = { viewer: PDFViewer; document: PDFDocumentProxy; events: EventBus }
 
-export default function PDFFileView({ load, resolveUrl, location, visible = true, errorAction }: {
+export default function PDFFileView({ load, resolveUrl, location, visible = true }: {
   load: (signal: AbortSignal) => Promise<ArrayBuffer>
   resolveUrl?: (signal: AbortSignal) => Promise<string | null>
   location?: FileLocation
   visible?: boolean
-  errorAction: (error: Error) => ReactNode
 }) {
   const [container, setContainer] = useState<HTMLDivElement | null>(null)
   const [view, setView] = useState<DocumentView | null>(null)
@@ -195,7 +194,6 @@ export default function PDFFileView({ load, resolveUrl, location, visible = true
     <FindBar find={find} />
     {error ? <div className="relative flex items-center gap-2 bg-bg px-3 py-4 text-[12px]">
       <p role="alert" className="text-danger">{error.message}</p>
-      {errorAction(error)}
       <Button size="sm" onClick={() => setAttempt((value) => value + 1)}>Retry</Button>
     </div> : !view ? <p role="status" className="relative px-3 py-4 text-[12px] text-ink-3">Loading PDF…</p> : null}
   </div>

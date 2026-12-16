@@ -19,7 +19,7 @@ import (
 
 const sessionFileReadLimit = 1024 * 1024
 
-var errOutsideSessionRoots = errors.New("path must stay inside the session working directories")
+var errReadOnlySessionFile = errors.New("file is read-only")
 
 // sessionFileWriteLimit caps a save from a file viewer app.
 const sessionFileWriteLimit = 10 * 1024 * 1024
@@ -93,16 +93,12 @@ func (s *Server) handleWriteSessionFile(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusNotFound, err)
 		return
 	}
-	path, err := filepathx.FromUserInput(r.URL.Query().Get("path"))
+	path, err := sessionFilePath(session, r.URL.Query().Get("path"))
 	if err != nil {
 		writeSessionFileError(w, err)
 		return
 	}
-	if _, ok := s.sessionAttachmentPath(session, path); ok {
-		writeError(w, http.StatusForbidden, errors.New("thread attachments are read-only"))
-		return
-	}
-	root, rel, err := resolveSessionWorkingFile(session, path)
+	root, rel, err := s.writableSessionRoot(session, path)
 	if err != nil {
 		writeSessionFileError(w, err)
 		return
@@ -179,63 +175,45 @@ func rawSessionFileRequested(r *http.Request) bool {
 	return raw == "1" || strings.EqualFold(raw, "true")
 }
 
+// openSessionFileRead opens any local file. Only one inside a session working
+// directory opens writable; the rest, thread attachments included, are read-only.
 func (s *Server) openSessionFileRead(session storage.Session, raw string) (openedSessionFile, error) {
-	path, err := filepathx.FromUserInput(raw)
+	path, err := sessionFilePath(session, raw)
 	if err != nil {
 		return openedSessionFile{}, err
 	}
-	if rel, ok := s.sessionAttachmentPath(session, path); ok {
-		return s.openSessionAttachment(session.ID, rel)
-	}
-	root, rel, err := resolveSessionWorkingFile(session, path)
-	worker := err == errOutsideSessionRoots && session.SourceType == storage.SourceBot
-	if worker {
-		root, rel, err = resolveBotWorkerFile(s.Store, session.ID, path)
-	}
-	if err != nil {
-		return openedSessionFile{}, err
-	}
-	defer root.Close()
-	file, info, err := openSessionFile(root, rel, os.O_RDONLY)
-	opened := openedSessionFile{file: file, info: info, readOnly: worker}
-	if root.Name() == filepath.Clean(optionalCwd(session)) {
-		opened.relativePath = filepath.ToSlash(rel)
-	}
-	return opened, err
-}
-
-// A bot reads, but never writes, the working directories of its local
-// workers, archived or not, so the documents it relays from them open.
-func resolveBotWorkerFile(store storage.SessionStore, botID, path string) (*os.Root, string, error) {
-	for _, archived := range []bool{false, true} {
-		workers, err := store.ListSessions(storage.SessionFilter{WorkspaceID: storage.LocalWorkspaceID, SourceType: storage.SourceBotWorker, SourceID: botID, IncludeChildren: true, Archived: archived})
-		if err != nil {
-			return nil, "", err
-		}
-		for _, worker := range workers {
-			if root, rel, err := resolveSessionWorkingFile(worker, path); err != errOutsideSessionRoots {
-				return root, rel, err
+	if root, rel, err := s.writableSessionRoot(session, path); err == nil {
+		defer root.Close()
+		if file, info, err := openSessionFile(root, rel, os.O_RDONLY); err == nil {
+			opened := openedSessionFile{file: file, info: info}
+			if root.Name() == filepath.Clean(optionalCwd(session)) {
+				opened.relativePath = filepath.ToSlash(rel)
 			}
+			return opened, nil
 		}
 	}
-	return nil, "", errOutsideSessionRoots
+	file, info, err := openSessionFile(hostFiles{}, path, os.O_RDONLY)
+	return openedSessionFile{file: file, info: info, readOnly: true}, err
 }
 
-func resolveSessionWorkingFile(session storage.Session, path string) (*os.Root, string, error) {
-	cwd := optionalCwd(session)
-	absolute := filepath.IsAbs(path)
-	if !filepath.IsAbs(cwd) {
-		if absolute {
-			return nil, "", errOutsideSessionRoots
-		}
-		return nil, "", fmt.Errorf("session has no absolute working directory")
+func sessionFilePath(session storage.Session, raw string) (string, error) {
+	path, err := filepathx.FromUserInput(raw)
+	if err != nil || filepath.IsAbs(path) {
+		return path, err
 	}
-	if !absolute {
-		if !filepath.IsLocal(path) || filepath.Clean(path) == "." {
-			return nil, "", fmt.Errorf("path must stay inside the session working directory")
-		}
-		root, err := os.OpenRoot(filepath.Clean(cwd))
-		return root, filepath.Clean(path), err
+	cwd := optionalCwd(session)
+	if !filepath.IsAbs(cwd) {
+		return "", fmt.Errorf("session has no absolute working directory")
+	}
+	return filepath.Join(cwd, path), nil
+}
+
+// writableSessionRoot confines a write to the session working directory that
+// holds path, so a symlink cannot carry it anywhere else.
+func (s *Server) writableSessionRoot(session storage.Session, path string) (*os.Root, string, error) {
+	cwd := optionalCwd(session)
+	if !filepath.IsAbs(cwd) || s.isAttachmentPath(path) {
+		return nil, "", errReadOnlySessionFile
 	}
 	dirs := []string{cwd}
 	for _, dir := range session.RuntimeRef.AdditionalDirectories {
@@ -247,7 +225,7 @@ func resolveSessionWorkingFile(session storage.Session, path string) (*os.Root, 
 			return root, rel, err
 		}
 	}
-	return nil, "", errOutsideSessionRoots
+	return nil, "", errReadOnlySessionFile
 }
 
 func relativeFilePath(dir, path string) (string, bool) {
@@ -264,8 +242,25 @@ func relativeFilePath(dir, path string) (string, bool) {
 	return "", false
 }
 
-func openSessionFile(root *os.Root, rel string, flags int) (*os.File, os.FileInfo, error) {
-	info, err := root.Stat(rel)
+type fileOpener interface {
+	Stat(name string) (fs.FileInfo, error)
+	OpenFile(name string, flag int, perm fs.FileMode) (*os.File, error)
+}
+
+// hostFiles opens paths as the operating system resolves them, following
+// every symlink; it serves reads only.
+type hostFiles struct{}
+
+func (hostFiles) Stat(name string) (fs.FileInfo, error) {
+	return os.Stat(name)
+}
+
+func (hostFiles) OpenFile(name string, flag int, perm fs.FileMode) (*os.File, error) {
+	return os.OpenFile(name, flag, perm)
+}
+
+func openSessionFile(dir fileOpener, rel string, flags int) (*os.File, os.FileInfo, error) {
+	info, err := dir.Stat(rel)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -273,7 +268,7 @@ func openSessionFile(root *os.Root, rel string, flags int) (*os.File, os.FileInf
 		return nil, nil, fmt.Errorf("path is not a regular file")
 	}
 	// A concurrent replacement with a FIFO must not block the open.
-	file, err := root.OpenFile(rel, flags|syscall.O_NONBLOCK, 0)
+	file, err := dir.OpenFile(rel, flags|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -289,13 +284,12 @@ func openSessionFile(root *os.Root, rel string, flags int) (*os.File, os.FileInf
 }
 
 func writeSessionFileError(w http.ResponseWriter, err error) {
-	if errors.Is(err, errOutsideSessionRoots) {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error(), "code": "outside_session_roots"})
-		return
-	}
-	if errors.Is(err, fs.ErrNotExist) {
+	switch {
+	case errors.Is(err, errReadOnlySessionFile):
+		writeError(w, http.StatusForbidden, err)
+	case errors.Is(err, fs.ErrNotExist):
 		writeError(w, http.StatusNotFound, err)
-		return
+	default:
+		writeError(w, http.StatusBadRequest, err)
 	}
-	writeError(w, http.StatusBadRequest, err)
 }

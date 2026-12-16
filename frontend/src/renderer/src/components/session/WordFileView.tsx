@@ -1,5 +1,5 @@
 import { defaultOptions, renderAsync, type Options } from 'docx-preview'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { fileTextRange } from '@/lib/fileTextLocation'
 import type { FileLocation } from '@shared/fileReader'
 
@@ -26,11 +26,10 @@ function wordNode(document: Document, value: Parameters<Options['h']>[0]): Node 
   return node
 }
 
-export default function WordFileView({ load, location, visible, errorAction }: {
+export default function WordFileView({ load, location, visible }: {
   load: (signal: AbortSignal) => Promise<ArrayBuffer>
   location?: FileLocation
   visible: boolean
-  errorAction: (error: Error) => ReactNode
 }) {
   const [document, setDocument] = useState<Document | null>(null)
   const [content, setContent] = useState<HTMLElement | null>(null)
@@ -97,10 +96,7 @@ export default function WordFileView({ load, location, visible, errorAction }: {
       srcDoc={frameSource}
       onLoad={(event) => setDocument(event.currentTarget.contentDocument)}
     />
-    {error ? <div className="flex items-center gap-2 px-3 py-4 text-[12px]">
-      <p role="alert" className="text-danger">Couldn’t open this Word document.</p>
-      {errorAction(error)}
-    </div>
+    {error ? <p role="alert" className="px-3 py-4 text-[12px] text-danger">Couldn’t open this Word document.</p>
       : !content ? <p role="status" className="px-3 py-4 text-[12px] text-ink-3">Loading Word document…</p> : null}
   </div>
 }
