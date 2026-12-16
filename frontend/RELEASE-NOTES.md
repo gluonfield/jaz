@@ -1,6 +1,6 @@
-# v0.0.324
+# v0.0.325
 
-Changes since v0.0.322
+Changes since v0.0.324
 
-- See update availability and download progress in the navigation rail.
-- Side-browser passkey requests use Chromium's account selection and show recovery guidance in the window that requested sign-in.
+- Open linked local files directly from Local chats, including files outside the chat’s working folders.
+- Bug fixes and UI improvements.
