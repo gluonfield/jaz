@@ -46,6 +46,7 @@ export async function exerciseSessionRefresh(): Promise<void> {
   window.fetch = async (input, init) => {
     const url = new URL(String(input), location.href)
     if (url.pathname === '/v1/auth/check') return Response.json({})
+    if (url.pathname === `/v1/threads/${id}/outbox`) return Response.json([])
     if (url.pathname === `/v1/threads/${id}/events`) {
       const body = new ReadableStream<Uint8Array>({
         start(controller) {

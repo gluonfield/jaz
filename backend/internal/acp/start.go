@@ -24,11 +24,11 @@ func (m *Manager) Start(ctx context.Context, req SpawnRequest, first storage.Que
 	if len(queue) == 0 {
 		return Job{}, errors.New("initial message is required")
 	}
-	first = queue[0]
 	created, err := m.createSession(ctx, req, queue)
 	if err != nil {
 		return Job{}, err
 	}
+	first = created.Session.QueuedMessages[0]
 	created.Session.QueuedMessages = nil
 	session := created.Session
 	if err := m.store.ClaimQueuedTurn(session, first); err != nil {

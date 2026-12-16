@@ -73,10 +73,7 @@ func (s *Store) insertNewSessionLocked(session storage.Session, commitment int64
 		return err
 	}
 	defer tx.Rollback()
-	if err := insertSession(tx, session); err != nil {
-		return err
-	}
-	if err := recordPendingSends(ctx, tx, session.ID, session.QueuedMessages); err != nil {
+	if err := insertSessionWithQueue(tx, session); err != nil {
 		return err
 	}
 	if session.SpaceID != "" {
@@ -505,7 +502,25 @@ func (s *Store) saveSessionLocked(session storage.Session, touchUpdated bool) er
 		return err
 	}
 	session.Slug = slug
-	return insertSession(s.db, session)
+	if !slices.ContainsFunc(session.QueuedMessages, func(m storage.QueuedMessage) bool { return m.Record != nil }) {
+		return insertSession(s.db, session)
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := insertSessionWithQueue(tx, session); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func insertSessionWithQueue(tx *sql.Tx, session storage.Session) error {
+	if err := insertSession(tx, session); err != nil {
+		return err
+	}
+	return recordPendingSends(context.Background(), tx, session.ID, session.QueuedMessages)
 }
 
 func insertSession(db threaddb.DBTX, session storage.Session) error {

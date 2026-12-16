@@ -30,24 +30,25 @@ func mountBotChatFixture(t *testing.T, mux *http.ServeMux, store *sqlitestore.St
 		t.Fatal(err)
 	}
 	at := time.Date(2026, 10, 1, 10, 0, 0, 0, time.UTC)
-	var events []sessionevents.Event
-	var messages []storage.Message
 	for i := range 20 {
 		when := at.Add(time.Duration(i) * time.Hour)
-		messages = append(messages,
+		if err := store.AppendMessageRecords(bot.ID,
 			storage.Message{Role: "user", FromUser: true, Content: fmt.Sprintf("Human request %02d", i), CreatedAt: when},
 			storage.Message{Role: "user", Content: "Private worker coordination", CreatedAt: when},
-		)
-		events = append(events, sessionevents.Event{Type: "room_message", At: when.Add(time.Minute), RoomMessage: &sessionevents.RoomMessageEvent{Speaker: "bot", Name: "Paint Bot", Text: fmt.Sprintf("Bot response %02d", i)}})
+		); err != nil {
+			t.Fatal(err)
+		}
+		if err := store.AppendSessionEvents(bot.ID, sessionevents.Event{Type: "room_message", At: when.Add(time.Minute), RoomMessage: &sessionevents.RoomMessageEvent{Speaker: "bot", Name: "Paint Bot", Text: fmt.Sprintf("Bot response %02d", i)}}); err != nil {
+			t.Fatal(err)
+		}
 	}
-	for i := range 300 {
+	// An activity-only page, then a page with seven visible exchanges.
+	var events []sessionevents.Event
+	for i := range 386 {
 		events = append(events,
 			sessionevents.Event{Type: "acp", At: at.Add(21 * time.Hour), ACP: &sessionevents.ACPEvent{ID: fmt.Sprint("child-", i), ParentID: bot.ID, State: "idle"}},
 			sessionevents.Event{Type: "bot_activity", At: at.Add(21 * time.Hour), BotActivity: &sessionevents.BotActivityEvent{Kind: "message_received", Label: "Worker"}},
 		)
-	}
-	if err := store.AppendMessageRecords(bot.ID, messages...); err != nil {
-		t.Fatal(err)
 	}
 	if err := store.AppendSessionEvents(bot.ID, events...); err != nil {
 		t.Fatal(err)
@@ -62,7 +63,7 @@ func mountBotChatFixture(t *testing.T, mux *http.ServeMux, store *sqlitestore.St
 		mu.Lock()
 		reads = append(reads, before)
 		mu.Unlock()
-		if before > 0 && before <= 7 {
+		if before > 0 && before <= 200 {
 			select {
 			case <-earlier:
 			case <-r.Context().Done():
@@ -113,6 +114,11 @@ func mountBotChatFixture(t *testing.T, mux *http.ServeMux, store *sqlitestore.St
 	})
 	mux.HandleFunc("POST /exercise-bot-chat/{text}", func(w http.ResponseWriter, r *http.Request) {
 		event, err := store.DeliverMessage(sessionevents.Event{SessionID: bot.ID, Type: "room_message", At: time.Now(), RoomMessage: &sessionevents.RoomMessageEvent{Speaker: "bot", Name: "Paint Bot", Text: r.PathValue("text")}}, nil)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		event.Seq, err = store.CanonicalEventHead(r.Context(), bot.ID)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return

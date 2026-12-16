@@ -13,41 +13,39 @@ function fakeElement(top, bottom, connected = true) {
 }
 
 describe('useHistoryWindow scroll anchoring', () => {
-  test('captureReadingAnchor picks the first visible non-sentinel item', () => {
+  test('captureReadingAnchor picks the first visible item', () => {
     const viewport = {
       clientHeight: 500,
       scrollHeight: 2000,
       scrollTop: 400,
       getBoundingClientRect: () => ({ top: 100, bottom: 600 }),
     }
-    const sentinel = fakeElement(0, 1)
     const above = fakeElement(-200, 90)
     const visible = fakeElement(110, 320)
     const below = fakeElement(340, 520)
 
-    const anchor = captureReadingAnchor(viewport, { children: [sentinel, above, visible, below] }, sentinel)
+    const anchor = captureReadingAnchor(viewport, { children: [above, visible, below] })
 
     expect(anchor).toEqual({
       element: visible,
       isFirst: false,
-      viewportTop: 10,
-      viewportBottom: 220,
+      top: 410,
+      bottom: 620,
     })
   })
 
   test('computeAnchorDrift cancels prepend and above-viewport image growth without reacting to self growth', () => {
-    const viewport = { getBoundingClientRect: () => ({ top: 100, bottom: 600 }) }
+    const viewport = { scrollTop: 100, getBoundingClientRect: () => ({ top: 100, bottom: 600 }) }
     const first = fakeElement(120, 260)
-    const firstAnchor = captureReadingAnchor(
-      { ...viewport, clientHeight: 500, scrollHeight: 1200, scrollTop: 100 },
-      { children: [first] },
-    )
-    // Prepending removes an opening date label (40px shorter at top) and inserts 1200px above.
-    first.moveTo(1360, 1460)
+    const firstAnchor = captureReadingAnchor(viewport, { children: [first] })
+    // The reader scrolls 100px while 1200px are inserted above and a 40px date label disappears.
+    viewport.scrollTop = 0
+    first.moveTo(1460, 1560)
     expect(computeAnchorDrift(viewport, firstAnchor, 'prepend')).toBe(1200)
 
+    viewport.scrollTop = 100
     const readerItem = fakeElement(140, 300)
-    const readerAnchor = { element: readerItem, isFirst: false, viewportTop: 40, viewportBottom: 200 }
+    const readerAnchor = { element: readerItem, isFirst: false, top: 140, bottom: 300 }
     // Delayed images above the viewport expand by +900px, pushing readerItem down.
     readerItem.moveTo(1040, 1200)
     expect(computeAnchorDrift(viewport, readerAnchor, 'resize')).toBe(900)
@@ -55,6 +53,12 @@ describe('useHistoryWindow scroll anchoring', () => {
     // Expanding a disclosure inside readerItem itself grows its bottom but does not move its top.
     readerItem.moveTo(140, 620)
     expect(computeAnchorDrift(viewport, readerAnchor, 'resize')).toBe(0)
+  })
+
+  test('the top of a short page can also be near the bottom', () => {
+    const viewport = { clientHeight: 600, scrollHeight: 660 }
+    expect(shouldTriggerHistoryLoad({ ...viewport, scrollTop: 60 })).toBe(false)
+    expect(shouldTriggerHistoryLoad({ ...viewport, scrollTop: 0 })).toBe(true)
   })
 
   test('shouldTriggerHistoryLoad blocks eager upward loads while pinned at the bottom of a scrollable thread', () => {

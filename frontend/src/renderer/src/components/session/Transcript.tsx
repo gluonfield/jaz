@@ -180,7 +180,7 @@ export const Transcript = memo(function Transcript({
   }, [sessionId, latestSequence, toolSequences])
   const firstItemAt = (index: number) =>
     groupTurns ? turns[index]?.openers[0] ?? turns[index]?.items[0] : chronological[index]
-  const { start: historyStart, historyRef, sentinelRef } = useHistoryWindow({
+  const { start: historyStart, historyRef } = useHistoryWindow({
     scrollRef,
     count: groupTurns ? turns.length : chronological.length,
     initial: groupTurns ? INITIAL_VISIBLE_TURNS : INITIAL_VISIBLE_ITEMS,
@@ -196,8 +196,6 @@ export const Transcript = memo(function Transcript({
   const visibleChronological = chronological.slice(historyStart)
   const visibleTurns = turns.slice(historyStart)
   const errorActionEventIndex = errorAction ? trailingErrorEventIndex(chronological, anchored) : undefined
-
-  const historySentinel = <div ref={sentinelRef} className="pointer-events-none absolute inset-x-0 top-0 h-px [overflow-anchor:none]" aria-hidden />
 
   const renderItem = (item: TimelineItem, options: RenderOptions = {}): ReactNode => {
     const showAssistantCopy = options.showAssistantCopy ?? true
@@ -265,7 +263,7 @@ export const Transcript = memo(function Transcript({
 
   if (!groupTurns) {
     return (
-      <div ref={historyRef} className="relative flex flex-col gap-2" aria-busy={paging?.loading}>
+      <div ref={historyRef} className="relative flex flex-col [overflow-anchor:none] gap-2" aria-busy={paging?.loading}>
         {visibleChronological.map((item, index) =>
           renderItem(item, {
             activityActive: working && index === visibleChronological.length - 1,
@@ -274,7 +272,6 @@ export const Transcript = memo(function Transcript({
         )}
         {tail}
         {anchored.map((item) => renderItem(item))}
-        {historySentinel}
       </div>
     )
   }
@@ -282,7 +279,7 @@ export const Transcript = memo(function Transcript({
   return (
     // Turns are spaced wider than the sections inside one turn; at the same gap
     // there is nothing marking where a turn ends and the next begins.
-    <div ref={historyRef} className="@container relative flex flex-col gap-7" aria-busy={paging?.loading}>
+    <div ref={historyRef} className="@container relative flex flex-col [overflow-anchor:none] gap-7" aria-busy={paging?.loading}>
       {visibleTurns.map((turn, visibleTurnIndex) => {
         const turnIndex = historyStart + visibleTurnIndex
         const active = working && turnIndex === turns.length - 1
@@ -335,7 +332,6 @@ export const Transcript = memo(function Transcript({
       })}
       {tail}
       {anchored.map((item) => renderItem(item))}
-      {historySentinel}
     </div>
   )
 })

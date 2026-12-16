@@ -42,7 +42,7 @@ type QueuedMessage struct {
 func (message *QueuedMessage) Submit(attachments []Attachment) {
 	message.Submitted = true
 	record := UserMessageRecord(message.Text, message.Contexts, attachments)
-	record.FromUser = true
+	record.FromUser = !message.SentByAgent()
 	record.CreatedAt = message.SentAt
 	record.Blocks = AppendClientRequest(record.Blocks, message.ClientRequestID)
 	message.Record = &record

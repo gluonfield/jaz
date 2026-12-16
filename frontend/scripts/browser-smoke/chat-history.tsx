@@ -30,7 +30,9 @@ export async function exerciseChatHistory(): Promise<void> {
       scrollRef.current!.scrollTop = scrollRef.current!.scrollHeight
     }, [])
     return <div ref={scrollRef} style={{ height: 300, overflowY: 'auto' }}>
-      <ChatLog entries={entries} bots={[bot]} named={false} working={[]} scrollRef={scrollRef} paging={paging} />
+      <div style={{ paddingTop: 64 }}>
+        <ChatLog entries={entries} bots={[bot]} named={false} working={[]} scrollRef={scrollRef} paging={paging} />
+      </div>
     </div>
   }
   const element = document.createElement('div')
@@ -48,7 +50,6 @@ export async function exerciseChatHistory(): Promise<void> {
   }
   const shown = () => [...element.querySelectorAll('p')].filter((paragraph) => paragraph.textContent?.startsWith('Reply ')).map((paragraph) => paragraph.textContent)
   const viewport = () => element.firstElementChild as HTMLDivElement
-  const topShown = () => [...element.querySelectorAll('p')].find((paragraph) => paragraph.textContent?.startsWith('Reply ') && paragraph.getBoundingClientRect().bottom > viewport().getBoundingClientRect().top)?.textContent
   try {
     root.render(<StrictMode><QueryClientProvider client={new QueryClient()}><Chat /></QueryClientProvider></StrictMode>)
     await until(() => shown().length > 0)
@@ -57,10 +58,15 @@ export async function exerciseChatHistory(): Promise<void> {
     if (shown().length !== 14 || shown()[0] !== 'Reply 136' || shown().at(-1) !== 'Reply 149') {
       throw new Error(`A bot chat rendered ${shown().length} entries instead of the newest 14`)
     }
+    viewport().scrollTop = 270
+    await new Promise(requestAnimationFrame)
+    await new Promise(requestAnimationFrame)
+    const first = [...element.querySelectorAll('p')].find((node) => node.textContent === 'Reply 136')!
     viewport().scrollTop = 0
+    const bottom = first.getBoundingClientRect().bottom
     await until(() => shown().length === 38)
-    if (topShown() !== 'Reply 136') {
-      throw new Error(`Revealing earlier entries at the very top moved the reader from Reply 136 to ${topShown()}`)
+    if (!first.isConnected || Math.abs(first.getBoundingClientRect().bottom - bottom) > 1) {
+      throw new Error('Revealing earlier entries moved the reading position')
     }
     while (shown().length < 150) {
       const count = shown().length
@@ -71,7 +77,9 @@ export async function exerciseChatHistory(): Promise<void> {
       throw new Error('Earlier history was fetched while loaded entries were still hidden')
     }
     viewport().scrollTop = 0
-    await until(() => earlierLoads === 1)
+    await until(() => earlierLoads > 0)
+    await new Promise(requestAnimationFrame)
+    if (Number(earlierLoads) !== 1) throw new Error('Duplicate earlier history request')
   } finally {
     root.unmount()
     element.remove()
@@ -114,10 +122,13 @@ async function exercisePagedHistory() {
     }
     requests += 1
     if (url.searchParams.has('before_seq')) {
-      await new Promise<void>((resolve) => {
-        release = resolve
-      })
-      return Response.json({ ...page, events: Array.from({ length: 24 }, (_, index) => event(index + 1)), ...historyPage(38, 1) })
+      if (url.searchParams.get('before_seq') === '25') {
+        await new Promise<void>((resolve) => {
+          release = resolve
+        })
+        return Response.json({ ...page, events: [], ...historyPage(38, 20, true), replay_cursor: 24 })
+      }
+      return Response.json({ ...page, events: Array.from({ length: 19 }, (_, index) => event(index + 1)), ...historyPage(38, 1), replay_cursor: 19 })
     }
     if (saved) await savedHistory.promise
     return Response.json({ ...page, messages: saved ? [{ seq: 40, role: 'user', from_user: true, client_message_id: requestId, content: sendText, blocks: [], created_at: new Date().toISOString() }] : [], events: arrived ? [...page.events, event(39, new Date().toISOString())] : page.events, ...historyPage(saved ? 40 : arrived ? 39 : 38, 25, true) })
@@ -140,7 +151,7 @@ async function exercisePagedHistory() {
       opened.current = true
     }, [entries.length])
     return <div ref={scrollRef} style={{ height: 300, overflowY: 'auto' }}>
-      <ChatLog entries={entries} bots={[]} named={false} working={[]} scrollRef={scrollRef} paging={history.paging} />
+      {history.data && <ChatLog entries={entries} bots={[]} named={false} working={[]} scrollRef={scrollRef} paging={history.paging} />}
       <Composer chat streaming={Boolean(live.pending)} onSend={live.send} />
     </div>
   }
@@ -166,7 +177,7 @@ async function exercisePagedHistory() {
     if (requests > 2 || release) {
       throw new Error('Opening a bot eagerly fetched earlier pages')
     }
-    if (element.querySelector('[class*="message-arrive"]')) {
+    if (element.querySelector('[data-message-seq="38"]')!.getAnimations().length) {
       throw new Error('Historical messages animate on open')
     }
     const viewport = element.firstElementChild as HTMLDivElement
@@ -187,7 +198,7 @@ async function exercisePagedHistory() {
     if (!anchor.isConnected || Math.abs(anchor.getBoundingClientRect().top - top) > 1 || !paragraph('Message 39')) {
       throw new Error(`Prepending history moved the reader or lost the new arrival: connected=${anchor.isConnected}, before=${top}, after=${anchor.getBoundingClientRect().top}, latest=${Boolean(paragraph('Message 39'))}`)
     }
-    if (!paragraph('Message 39')?.closest('[class*="message-arrive"]')) {
+    if (!element.querySelector<HTMLElement>('[data-message-seq="39"]')?.style.animationName) {
       throw new Error('A live message lost its arrival animation')
     }
     await window.smoke.capture('bot-chat-earlier-history')

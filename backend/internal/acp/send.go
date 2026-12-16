@@ -275,19 +275,22 @@ func (m *Manager) sendOnce(ctx context.Context, req SendRequest, opts sendOption
 	if opts.transcript == sendTranscriptUserMessage && req.FromUser {
 		output = &storage.TurnOutput{User: true}
 	}
-	var turnID string
+	var turnID, dispatchID string
 	switch {
 	case req.Receipt != nil:
 		turnID = req.Receipt.TurnID
 	case session.Turn != nil && (session.Turn.PendingMessage != nil || opts.continuing || opts.frozenPrompt != nil):
 		turnID = session.Turn.ID
+		if queued := session.Turn.PendingMessage; queued != nil && queued.Submitted {
+			dispatchID = queued.ID
+		}
 	}
 	if turnID == "" {
 		turnID = "turn-" + uuid.NewString()
 	}
 	turn := storage.Turn{
 		ID:             turnID,
-		DispatchID:     req.DispatchID,
+		DispatchID:     dispatchID,
 		StartedAt:      time.Now().UTC(),
 		ContinuationOf: opts.continuationOf,
 		PlanRequested:  req.PlanRequested, GoalRequested: req.GoalRequested, ActiveOperation: opts.activeOperation,

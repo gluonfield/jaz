@@ -136,7 +136,7 @@ export async function exerciseBotChat() {
     await until('earlier history did not load', () => !page()!.has_earlier)
     await sleep(100)
     if (!first.isConnected || Math.abs(first.getBoundingClientRect().bottom - bottom) > 1) {
-      throw new Error('Bot chat: loading earlier history moved its anchor')
+      throw new Error(`Bot chat: loading earlier history moved ${first.textContent} from ${bottom} to ${first.getBoundingClientRect().bottom}, connected=${first.isConnected}, scroll=${viewport().scrollTop}`)
     }
     if (Array.from({ length: 20 }, (_, index) => `Bot response ${String(index).padStart(2, '0')}`).some((text) => !paragraph(text)) || page()!.messages.some((message) => !message.from_user)) {
       throw new Error('Bot chat: paging lost replies or human authorship')
@@ -157,7 +157,7 @@ export async function exerciseBotChat() {
     const warm = await painted('New response while reading history', 'bot-chat-warm', reopenedAt)
     if (warm.paint.frames <= live.paint.frames) throw new Error('Warm remount used a stale painted frame')
     console.warn(JSON.stringify({ botChatPaint: { strictSetups, strictCleanups, initialReads, initial, live: { ...live, deliveredSeq: liveSeq.seq }, warm, readerScrollDelta, readerAnchorDelta, earlierAnchorDelta, earlierAnchorBefore: bottom, earlierAnchorAfter, historyMessages: page()!.messages.length, historyReplies: page()!.events.filter((event) => event.room_message).length, liveReplies: client.getQueryData<SessionEvent[]>(keys.sessionEvents(id))?.filter((event) => event.room_message).length } }))
-    const target = page()!.events.find((event) => event.room_message?.text === 'Bot response 05')!.seq!
+    const target = page()!.events.find((event) => event.room_message?.text === 'Bot response 05')!.source_seq!
     flushSync(() => root.render(null))
     client.removeQueries({ queryKey: keys.sessionMessages(id) })
     client.removeQueries({ queryKey: keys.sessionEvents(id) })

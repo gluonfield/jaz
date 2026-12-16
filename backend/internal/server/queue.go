@@ -446,9 +446,6 @@ func (s *Server) startQueuedPrompt(ctx context.Context, session storage.Session,
 			FromUser:        !prompt.SentAt.IsZero(),
 			ParentOutput:    prompt.ParentOutput,
 		}
-		if prompt.Submitted {
-			input.DispatchID = prompt.ID
-		}
 		if _, err := s.ACP.Send(ctx, input); err != nil {
 			return acpSendError(session, err)
 		}

@@ -136,6 +136,14 @@ func TestShutdownRefusesNewThreadsAndARestartStartsAClaimedOneOnce(t *testing.T)
 	}
 	jaz.eventually("the thread's agent starting", func() bool { return jaz.starts() == 2 })
 
+	page, err := jaz.store.LoadTranscriptPage(jaz.ctx, thread.ThreadID, storage.TranscriptPageRequest{Limit: 200})
+	if err != nil || len(page.Messages) != 1 || page.Messages[0].Content != "Draft the brochure until released" || page.Messages[0].FromUser {
+		t.Fatalf("opening a starting worker showed %+v, %v", page.Messages, err)
+	}
+	if sent, err := jaz.store.LoadMessages(thread.ThreadID); err != nil || len(sent) != 0 {
+		t.Fatalf("provider history before dispatch = %+v, %v", sent, err)
+	}
+
 	// Jaz shuts down while the agent is on its way up.
 	jaz.manager.Close()
 	if _, _, err := acp.NewMCPTools(jaz.manager).Create(jaz.ctx, callAs(bot.ID), acp.MCPCreateInput{Prompt: "Draft the flyer", Directory: t.TempDir(), Commitment: owed}); !errors.Is(err, acp.ErrClosed) {

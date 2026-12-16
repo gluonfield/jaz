@@ -86,7 +86,7 @@ export function ChatLog({
     }
     return targets
   }, [mentionBots])
-  const { start, historyRef, sentinelRef } = useHistoryWindow({
+  const { start, historyRef } = useHistoryWindow({
     scrollRef,
     count: entries.length,
     initial: INITIAL_VISIBLE_ENTRIES,
@@ -97,7 +97,7 @@ export function ChatLog({
   })
   const arrive = useChatArrivals(entries, paging.through)
   return (
-    <div ref={historyRef} className="@container relative flex flex-col" aria-busy={paging.loading}>
+    <div ref={historyRef} className="@container relative flex flex-col [overflow-anchor:none]" aria-busy={paging.loading}>
       {entries.slice(start).map((entry, offset) => {
         const index = start + offset
         const previous = entries[index - 1]
@@ -159,7 +159,6 @@ export function ChatLog({
           </div>
         </div>
       ))}
-      <div ref={sentinelRef} className="pointer-events-none absolute inset-x-0 top-0 h-px [overflow-anchor:none]" aria-hidden />
     </div>
   )
 }

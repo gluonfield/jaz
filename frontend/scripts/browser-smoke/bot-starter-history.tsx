@@ -35,6 +35,7 @@ export async function exerciseBotStarterHistory(): Promise<void> {
   window.fetch = async (input, init) => {
     const url = new URL(String(input), location.href)
     if (url.pathname === `/v1/threads/${bot.id}/messages`) {
+      if (url.searchParams.has('after_seq')) return new Response(null, { status: 304 })
       if (url.searchParams.has('before_seq')) {
         earlierRequested = true
         await earlier.promise

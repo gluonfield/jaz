@@ -179,7 +179,6 @@ type SpawnRequest struct {
 
 type SendRequest struct {
 	ExpectedTurnID  string
-	DispatchID      string
 	Receipt         *storage.TurnReceipt
 	QueuedSteer     *storage.QueuedMessage
 	questionAnswer  string
@@ -620,6 +619,10 @@ func (m *Manager) createSession(ctx context.Context, req SpawnRequest, queue []s
 	}
 	if session.RuntimeRef.AdditionalDirectories, err = m.prepareFolders(ctx, req.Folders, session.Slug); err != nil {
 		return createdSession{}, m.abandonSession(session, err)
+	}
+	if len(queue) > 0 && queue[0].SentByAgent() {
+		queue[0].Submit(nil)
+		queue[0].Record.CreatedAt = session.CreatedAt
 	}
 	session.QueuedMessages = queue
 	if err := recordDirectory(absCwd, projectPath); err != nil {

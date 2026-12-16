@@ -636,7 +636,7 @@ export function ThreadView({
                     })}
                     {errorNotice}
                   </>
-                ) : empty ? (
+                ) : empty && !paging.hasEarlier ? (
                   <EmptyState title="Start the conversation">
                     <p>Messages stream in live as your assistant thinks and works.</p>
                   </EmptyState>
