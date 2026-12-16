@@ -454,10 +454,11 @@ async function run() {
   stage = 'widget fallback and Skybridge retry'
   const bridge = await readFile(join(output, '../../../protocol/mcpapp/bridge.js'), 'utf8')
   retryHTML = `<script data-skybridge>${bridge}</script>
-    <body style="margin:0;height:181px"><script>
+    <body style="margin:0"><script>
       addEventListener('openai:set_globals', () => {
         if (!openai.toolOutput) return
         document.body.textContent = [openai.toolInput.n, openai.toolOutput.n, openai.toolResponseMetadata.n].join('/')
+        document.body.style.height = '181px'
       })
     </script></body>`
   const broken = '<script>throw new Error("App failed")</script>'
