@@ -7,17 +7,20 @@ if (window.isSecureContext) {
   // Chromium accepts one outstanding WebAuthn operation per frame. A rejected
   // concurrent call must not close the first request’s sheet.
   let current: (() => void) | undefined
-  function observe(cancel: () => void) {
+  function observe(cancel?: () => void) {
     if (current) return
-    current = cancel
-    void PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable().then(async (platform) => {
-      if (platform || current !== cancel || !document.hasFocus()) return
-      if (await ipcRenderer.invoke(channel) && current === cancel) cancel()
-    })
-    return () => {
+    const finish = () => {
       current = undefined
-      ipcRenderer.send(channel)
+      if (cancel) ipcRenderer.send(channel)
     }
+    current = finish
+    if (cancel) {
+      void PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable().then(async (platform) => {
+        if (platform || current !== finish || !document.hasFocus()) return
+        if (await ipcRenderer.invoke(channel) && current === finish) cancel()
+      })
+    }
+    return finish
   }
 
   contextBridge.executeInMainWorld({
@@ -52,7 +55,8 @@ if (window.isSecureContext) {
           if (options.mediation === 'immediate' || options.uiMode === 'immediate') {
             return Promise.reject(new DOMException('No passkey is available in this browser.', 'NotAllowedError'))
           }
-          if ((hybrid && kind === 'get') || options.mediation === 'silent' || window !== window.top) return native.call(this, options)
+          if (options.mediation === 'silent' || window !== window.top) return native.call(this, options)
+          if (hybrid && kind === 'get') return native.call(this, options).finally(watch())
 
           const cancel = new AbortController()
           const abort = options.signal ? AbortSignal.any([options.signal, cancel.signal]) : cancel.signal

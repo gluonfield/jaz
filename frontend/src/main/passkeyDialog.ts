@@ -11,7 +11,7 @@ export async function showPasskeyDialog(
   { rpId, qr, usb }: HybridPrompt,
 ) {
   const image = await toDataURL(qr, { width: 512, margin: 4 })
-  if (signal.aborted || parent.isDestroyed()) return false
+  if (signal.aborted || parent.isDestroyed()) return
   const sheet = new BrowserWindow({
     parent,
     modal: parent.isVisible(),
@@ -33,6 +33,7 @@ export async function showPasskeyDialog(
     sheet.setContentProtection(true)
     sheet.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
     sheet.webContents.on('will-navigate', event => event.preventDefault())
+    sheet.webContents.once('preload-error', close)
     sheet.webContents.once('render-process-gone', close)
     await sheet.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(passkeyDialogPage))
     if (!sheet.isDestroyed()) {
@@ -40,7 +41,6 @@ export async function showPasskeyDialog(
       if (parent.isVisible()) sheet.show()
     }
     await closed
-    return true
   } finally {
     signal.removeEventListener('abort', close)
     if (!sheet.isDestroyed()) close()

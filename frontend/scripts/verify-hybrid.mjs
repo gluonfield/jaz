@@ -13,7 +13,10 @@ app.commandLine.appendSwitch('use-mock-keychain')
 const root = fileURLToPath(new URL('../../runs/mac-passkeys/', import.meta.url))
 mkdirSync(root, { recursive: true })
 app.setPath('userData', mkdtempSync(join(root, 'hybrid-')))
-setTimeout(() => app.exit(1), 15000)
+setTimeout(() => {
+  console.error('Timed out verifying native WebAuthn discovery and cancellation')
+  app.exit(1)
+}, 15000)
 
 app.whenReady().then(async () => {
   assert.equal(process.versions.electron, '45.3.4')
@@ -41,7 +44,7 @@ app.whenReady().then(async () => {
   const [, frame, rpId, qr, usb, cancel] = await prompt
   assert.equal(frame, page.mainFrame)
   assert.equal(rpId, 'passkey.example.test')
-  assert.equal(qr, '')
+  assert(qr === '', 'Internal-only request unexpectedly offered a phone QR')
   assert.equal(usb, false)
   setImmediate(cancel)
   assert.equal(await result, 'NotAllowedError')

@@ -35,7 +35,7 @@ index 0e2cc2e84..baa09fa55 100644
 
    base::RepeatingClosureList local_ai_handler_changed_callbacks_;
 diff --git a/shell/browser/webauthn/electron_authenticator_request_client_delegate.cc b/shell/browser/webauthn/electron_authenticator_request_client_delegate.cc
-index 4f92bbbce..273c2bdb5 100644
+index 4f92bbbce..dc554baa0 100644
 --- a/shell/browser/webauthn/electron_authenticator_request_client_delegate.cc
 +++ b/shell/browser/webauthn/electron_authenticator_request_client_delegate.cc
 @@ -5,6 +5,7 @@
@@ -79,7 +79,7 @@ index 4f92bbbce..273c2bdb5 100644
 -    ~ElectronAuthenticatorRequestClientDelegate() = default;
 +    ~ElectronAuthenticatorRequestClientDelegate() {
 +#if BUILDFLAG(IS_MAC)
-+  if (showing_qr_.has_value()) {
++  if (!hybrid_qr_.empty()) {
 +    auto* frame = content::RenderFrameHost::FromID(render_frame_host_id_);
 +    if (auto* session = HybridSession(frame)) {
 +      session->Emit("webauthn-hybrid-end", frame);
@@ -130,7 +130,7 @@ index 4f92bbbce..273c2bdb5 100644
 +
 +void ElectronAuthenticatorRequestClientDelegate::BluetoothAdapterStatusChanged(
 +    device::FidoRequestHandlerBase::BleStatus status) {
-+  if (hybrid_requested_) {
++  if (showing_qr_.has_value()) {
 +    ShowHybrid(status);
 +  }
 +}
@@ -138,8 +138,8 @@ index 4f92bbbce..273c2bdb5 100644
 +void ElectronAuthenticatorRequestClientDelegate::ShowHybrid(
 +    device::FidoRequestHandlerBase::BleStatus status) {
 +  using BleStatus = device::FidoRequestHandlerBase::BleStatus;
-+  const bool show_qr = hybrid_requested_ && status == BleStatus::kOn;
-+  if (hybrid_qr_.empty() || showing_qr_ == show_qr) {
++  const bool show_qr = status == BleStatus::kOn;
++  if (select_account_callback_ || showing_qr_ == show_qr) {
 +    return;
 +  }
 +  auto* frame = content::RenderFrameHost::FromID(render_frame_host_id_);
@@ -159,27 +159,16 @@ index 4f92bbbce..273c2bdb5 100644
 
  void ElectronAuthenticatorRequestClientDelegate::SetRelyingPartyId(
      const std::string& rp_id) {
-@@ -182,6 +273,9 @@ void ElectronAuthenticatorRequestClientDelegate::SelectAccount(
-     base::OnceCallback<void(device::AuthenticatorGetAssertionResponse)>
-         callback) {
-   DCHECK(!responses.empty());
-+#if BUILDFLAG(IS_MAC)
-+  hybrid_qr_.clear();
-+#endif
-
-   content::RenderFrameHost* rfh =
-       content::RenderFrameHost::FromID(render_frame_host_id_);
-@@ -355,6 +449,31 @@ void ElectronAuthenticatorRequestClientDelegate::FidoAuthenticatorAdded(
+@@ -355,6 +446,32 @@ void ElectronAuthenticatorRequestClientDelegate::FidoAuthenticatorAdded(
  void ElectronAuthenticatorRequestClientDelegate::
      OnTransportAvailabilityEnumerated(
          device::FidoRequestHandlerBase::TransportAvailabilityInfo data) {
 +#if BUILDFLAG(IS_MAC)
 +  using Handler = device::FidoRequestHandlerBase;
 +  using Transport = device::FidoTransportProtocol;
-+  if (!hybrid_qr_.empty() && !controls_dispatch_ &&
++  if (!hybrid_qr_.empty() && !controls_dispatch_ && !select_account_callback_ &&
 +      data.has_platform_authenticator_credential !=
 +          Handler::RecognizedCredential::kHasRecognizedCredential) {
-+    hybrid_requested_ = data.available_transports.contains(Transport::kHybrid);
 +    usb_available_ =
 +        data.available_transports.contains(Transport::kUsbHumanInterfaceDevice);
 +    if (usb_available_ && !data.has_empty_allow_list &&
@@ -187,14 +176,16 @@ index 4f92bbbce..273c2bdb5 100644
 +        !data.transport_list_did_include_internal) {
 +      return;
 +    }
-+    if (hybrid_requested_ &&
-+        data.ble_status == Handler::BleStatus::kPendingPermissionRequest) {
++    const auto status = data.available_transports.contains(Transport::kHybrid)
++                            ? data.ble_status
++                            : Handler::BleStatus::kOff;
++    if (status == Handler::BleStatus::kPendingPermissionRequest) {
 +      request_handler_observation_.GetSource()->RequestBluetoothPermission(
 +          base::BindOnce(&ElectronAuthenticatorRequestClientDelegate::ShowHybrid,
 +                         weak_factory_.GetWeakPtr()));
 +      return;
 +    }
-+    ShowHybrid(data.ble_status);
++    ShowHybrid(status);
 +    return;
 +  }
 +#endif
@@ -202,7 +193,7 @@ index 4f92bbbce..273c2bdb5 100644
      return;
    MaybeEmitSelectAuthenticatorEvent();
 diff --git a/shell/browser/webauthn/electron_authenticator_request_client_delegate.h b/shell/browser/webauthn/electron_authenticator_request_client_delegate.h
-index c709ecbfb..bdd49be50 100644
+index c709ecbfb..758f1c2ba 100644
 --- a/shell/browser/webauthn/electron_authenticator_request_client_delegate.h
 +++ b/shell/browser/webauthn/electron_authenticator_request_client_delegate.h
 @@ -6,6 +6,7 @@
@@ -236,14 +227,13 @@ index c709ecbfb..bdd49be50 100644
    void SetRelyingPartyId(const std::string& rp_id) override;
    void StartObserving(device::FidoRequestHandlerBase* request_handler) override;
    void StopObserving(device::FidoRequestHandlerBase* request_handler) override;
-@@ -87,6 +104,15 @@ class ElectronAuthenticatorRequestClientDelegate
+@@ -87,6 +104,14 @@ class ElectronAuthenticatorRequestClientDelegate
      std::string display_name;
    };
 
 +#if BUILDFLAG(IS_MAC)
 +  void ShowHybrid(device::FidoRequestHandlerBase::BleStatus status);
 +  bool modal_ = false;
-+  bool hybrid_requested_ = false;
 +  bool usb_available_ = false;
 +  std::optional<bool> showing_qr_;
 +  std::string hybrid_qr_;

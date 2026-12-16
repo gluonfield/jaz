@@ -18,9 +18,14 @@ function ask(sender: WebContents, frame: WebFrameMain, options: MessageBoxOption
   return present(sender, frame, async (parent, signal) => (await dialog.showMessageBox(parent, { ...options, signal })).response)
 }
 
-async function present<T>(sender: WebContents, frame: WebFrameMain, show: (parent: BrowserWindow, signal: AbortSignal) => Promise<T>) {
+// Only a user dismissal or a failed dialog cancels the request. Replacement leaves it running.
+async function present(
+  sender: WebContents,
+  frame: WebFrameMain,
+  show: (parent: BrowserWindow, signal: AbortSignal) => Promise<number | void>,
+): Promise<number | 'cancel' | undefined> {
   const parent = BrowserWindow.fromWebContents(sender.hostWebContents ?? sender)
-  if (!parent) return
+  if (!parent) return 'cancel'
   const controller = new AbortController()
   const dismiss = () => controller.abort()
   prompts.get(frame)?.abort()
@@ -30,9 +35,12 @@ async function present<T>(sender: WebContents, frame: WebFrameMain, show: (paren
   sender.once('render-process-gone', dismiss)
   try {
     const response = await show(parent, controller.signal)
-    if (!controller.signal.aborted) return response
+    if (!controller.signal.aborted) return response ?? 'cancel'
   } catch {
-    if (!controller.signal.aborted) console.warn('Could not present WebAuthn dialog')
+    if (!controller.signal.aborted) {
+      console.warn('Could not present WebAuthn dialog')
+      return 'cancel'
+    }
   } finally {
     sender.removeListener('destroyed', dismiss)
     sender.removeListener('did-navigate', dismiss)
@@ -55,7 +63,7 @@ export function configureBrowserPasskeys(browser: Session, preload: string, owne
         buttons: [...accounts.map((a, i) => a.name || a.displayName || `Account ${i + 1}`), 'Cancel'],
         cancelId: accounts.length,
       })
-      if (index !== undefined && !frame.isDestroyed() && !frame.detached) selection = accounts[index]?.credentialId
+      if (typeof index === 'number' && !frame.isDestroyed() && !frame.detached) selection = accounts[index]?.credentialId
     } finally {
       choose(selection)
     }
@@ -70,26 +78,20 @@ export function configureBrowserPasskeys(browser: Session, preload: string, owne
   }
   browser.registerPreloadScript({ type: 'frame', filePath: preload })
 
-  // A rejected concurrent create() still sends the preload's cleanup message.
-  const nativeRequests = new WeakSet<WebFrameMain>()
   ipcMain.on(channel, ({ senderFrame }) => {
-    if (senderFrame && !nativeRequests.has(senderFrame)) prompts.get(senderFrame)?.abort()
+    if (senderFrame) prompts.get(senderFrame)?.abort()
   })
   ipcMain.handle(channel, ({ sender, senderFrame: frame }) => {
-    if (!frame || nativeRequests.has(frame) || prompts.has(frame)) return false
+    if (!frame || prompts.has(frame)) return false
     return prompt(sender, frame)
   })
 
   const session = browser as HybridSession
   if (!session.enableWebAuthnHybrid) return 'fallback'
-  session.on('webauthn-hybrid-end', (_event, frame) => {
-    nativeRequests.delete(frame)
-    prompts.get(frame)?.abort()
-  })
+  session.on('webauthn-hybrid-end', (_event, frame) => prompts.get(frame)?.abort())
   session.on('webauthn-hybrid', async (_event, frame, rpId, qr, usb, cancel) => {
     const sender = webContents.fromFrame(frame)
     if (!sender) return
-    nativeRequests.add(frame)
     if (await prompt(sender, frame, { rpId, qr, usb })) cancel()
   })
   session.enableWebAuthnHybrid()
@@ -105,11 +107,12 @@ export function configureBrowserPasskeys(browser: Session, preload: string, owne
 
     if (hybrid?.qr) {
       const dialogPreload = join(dirname(preload), 'passkeyDialog.js')
-      return present(sender, frame, (parent, signal) => showPasskeyDialog(parent, signal, dialogPreload, hybrid))
+      const result = await present(sender, frame, (parent, signal) => showPasskeyDialog(parent, signal, dialogPreload, hybrid))
+      return result === 'cancel'
     }
 
-    // A federated popup needs its opener's session. Restart at the site, never replay the challenge URL.
     const opener = URL.parse(owner.getURL())
+    // Restart at the opener's site. The original federated challenge requires the in-app session.
     const destination = sender !== owner && opener?.protocol === 'https:'
       ? opener.origin + '/'
       : googlePasskeyDestination(page.href, sender.getTitle()) ?? page.origin + '/'

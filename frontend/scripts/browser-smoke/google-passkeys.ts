@@ -152,10 +152,12 @@ export async function exerciseGooglePasskeys(browser: SideBrowser): Promise<void
 
     for (const [choice, expected] of [
       ...(hybrid ? [
+        ['account-pending', 'dismissed'],
+        ['qr-crash', 'cancelled'],
         ['qr-cancel', 'cancelled'],
         ['qr-complete', 'finished'],
-        ['qr-account', 'chosen'],
-        ['qr-off', 'unavailable'],
+        ['qr-account', 'finished'],
+        ['qr-off', 'cancelled'],
         ['qr-recover', 'finished'],
         ['qr-navigate', 'navigated'],
       ] : [['account-first', 'TimeoutError']]),
