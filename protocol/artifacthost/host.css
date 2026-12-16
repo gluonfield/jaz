@@ -1,0 +1,267 @@
+:root {
+  --color-background-primary: var(--color-bg);
+  --color-background-secondary: var(--color-surface);
+  --color-background-tertiary: var(--color-surface-2);
+  --color-background-info: var(--color-primary-soft);
+  --color-background-danger: var(--color-danger-soft);
+  --color-background-success: var(--artifact-green-fill);
+  --color-background-warning: var(--artifact-amber-fill);
+  --color-text-primary: var(--color-ink);
+  --color-text-secondary: var(--color-ink-2);
+  --color-text-tertiary: var(--color-ink-3);
+  --color-text-info: var(--color-primary-strong);
+  --color-text-danger: var(--color-danger);
+  --color-text-success: var(--artifact-green-stroke);
+  --color-text-warning: var(--artifact-amber-stroke);
+  --color-border-tertiary: var(--color-border);
+  --color-border-secondary: color-mix(in oklab, var(--color-border), var(--color-ink) 18%);
+  --color-border-primary: color-mix(in oklab, var(--color-border), var(--color-ink) 30%);
+  --color-border-info: var(--color-primary);
+  --color-border-danger: var(--color-danger);
+  --color-border-success: var(--artifact-green-stroke);
+  --color-border-warning: var(--artifact-amber-stroke);
+  --font-serif: Georgia, serif;
+  --border-radius-md: var(--radius-control);
+  --border-radius-lg: var(--radius-card);
+  --border-radius-xl: 16px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  background: transparent;
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: 16px;
+}
+
+body {
+  margin: 0;
+  background: transparent;
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+}
+
+button, input, select, textarea {
+  font: inherit;
+}
+
+button {
+  min-height: 40px;
+  border-radius: var(--border-radius-md);
+  border: .5px solid var(--color-border-secondary);
+  background: transparent;
+  color: var(--color-ink);
+  padding: 0 14px;
+  cursor: pointer;
+}
+
+button:hover {
+  background: var(--color-surface-2);
+}
+
+button:active {
+  transform: scale(.98);
+}
+
+:where(input:not([type]), input[type=text], input[type=search], input[type=email], input[type=url], input[type=tel], input[type=password], input[type=number], input[type=date], input[type=time], input[type=datetime-local], input[type=month], input[type=week], select, textarea) {
+  min-height: 36px;
+  padding: 0 10px;
+  border-radius: var(--border-radius-md);
+  border: .5px solid var(--color-border-secondary);
+  background: var(--color-bg);
+  color: var(--color-ink);
+}
+
+:where(textarea) {
+  padding: 8px 10px;
+}
+
+:where(input, select, textarea):hover {
+  border-color: var(--color-border-primary);
+}
+
+:where(input, select, textarea):focus-visible {
+  outline: none;
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px var(--color-primary-soft);
+}
+
+:where(input[type=checkbox], input[type=radio]) {
+  accent-color: var(--color-primary);
+}
+
+:where(input[type=range]) {
+  appearance: none;
+  height: 18px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+:where(input[type=range])::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--color-border-secondary);
+}
+
+:where(input[type=range])::-moz-range-track {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--color-border-secondary);
+}
+
+:where(input[type=range])::-webkit-slider-thumb {
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  margin-top: -7px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--color-primary);
+}
+
+:where(input[type=range])::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--color-primary);
+}
+
+a {
+  color: var(--color-primary);
+  text-decoration: none;
+}
+
+a:hover, a:focus-visible {
+  text-decoration: underline dotted;
+  text-underline-offset: .18em;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+.t {
+  font: 400 14px var(--font-sans);
+  fill: var(--color-ink);
+}
+
+.ts {
+  font: 400 12px var(--font-sans);
+  fill: var(--color-ink-2);
+}
+
+.th {
+  font: 500 14px var(--font-sans);
+  fill: var(--color-ink);
+}
+
+.box {
+  fill: var(--color-surface);
+  stroke: var(--color-border);
+}
+
+.arr {
+  fill: none;
+  stroke: var(--color-ink-3);
+  stroke-width: 1.5;
+}
+
+.leader {
+  fill: none;
+  stroke: var(--color-border);
+  stroke-width: .5;
+  stroke-dasharray: 3 3;
+}
+
+.node {
+  cursor: pointer;
+}
+
+.node:hover {
+  opacity: .86;
+}
+
+.c-purple {
+  --ramp-fill: var(--artifact-purple-fill);
+  --ramp-stroke: var(--artifact-purple-stroke);
+  --ramp-text: var(--artifact-purple-text);
+}
+
+.c-teal {
+  --ramp-fill: var(--artifact-teal-fill);
+  --ramp-stroke: var(--artifact-teal-stroke);
+  --ramp-text: var(--artifact-teal-text);
+}
+
+.c-coral {
+  --ramp-fill: var(--artifact-coral-fill);
+  --ramp-stroke: var(--artifact-coral-stroke);
+  --ramp-text: var(--artifact-coral-text);
+}
+
+.c-pink {
+  --ramp-fill: var(--artifact-pink-fill);
+  --ramp-stroke: var(--artifact-pink-stroke);
+  --ramp-text: var(--artifact-pink-text);
+}
+
+.c-gray {
+  --ramp-fill: var(--artifact-gray-fill);
+  --ramp-stroke: var(--artifact-gray-stroke);
+  --ramp-text: var(--artifact-gray-text);
+}
+
+.c-blue {
+  --ramp-fill: var(--artifact-blue-fill);
+  --ramp-stroke: var(--artifact-blue-stroke);
+  --ramp-text: var(--artifact-blue-text);
+}
+
+.c-green {
+  --ramp-fill: var(--artifact-green-fill);
+  --ramp-stroke: var(--artifact-green-stroke);
+  --ramp-text: var(--artifact-green-text);
+}
+
+.c-amber {
+  --ramp-fill: var(--artifact-amber-fill);
+  --ramp-stroke: var(--artifact-amber-stroke);
+  --ramp-text: var(--artifact-amber-text);
+}
+
+.c-red {
+  --ramp-fill: var(--artifact-red-fill);
+  --ramp-stroke: var(--artifact-red-stroke);
+  --ramp-text: var(--artifact-red-text);
+}
+
+:is(.c-purple, .c-teal, .c-coral, .c-pink, .c-gray, .c-blue, .c-green, .c-amber, .c-red) > :is(rect, circle, ellipse, polygon) {
+  fill: var(--ramp-fill);
+  stroke: var(--ramp-stroke);
+}
+
+:is(.c-purple, .c-teal, .c-coral, .c-pink, .c-gray, .c-blue, .c-green, .c-amber, .c-red) > text,
+:is(.c-purple, .c-teal, .c-coral, .c-pink, .c-gray, .c-blue, .c-green, .c-amber, .c-red) :is(.t, .ts, .th) {
+  fill: var(--ramp-text);
+}

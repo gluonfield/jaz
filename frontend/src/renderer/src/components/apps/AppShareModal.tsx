@@ -1,140 +1,121 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Folder } from 'lucide-react'
+import { Building2 } from 'lucide-react'
 import { useState } from 'react'
 import { ACCESS } from '@/components/cloud/access'
 import { PublicLinkControl } from '@/components/share/PublicLinkControl'
-import { Button } from '@/components/ui/Button'
 import { Modal } from '@/components/ui/Modal'
+import { Select } from '@/components/ui/Select'
 import { useToast } from '@/components/ui/toast'
 import { hasBundle, patchApp, type AppVisibility, type JazApp } from '@/lib/api/apps'
 import { orgMembersQuery } from '@/lib/api/cloudMembers'
 import { projectsQuery } from '@/lib/api/projects'
 import { useCanSharePublicly } from '@/lib/cloudSession'
+import { displayTitle } from '@/lib/format/title'
 import { keys } from '@/lib/query/keys'
 
-const VISIBILITY_OPTIONS: { id: AppVisibility; label: string; Icon: typeof Folder }[] = [
-  { id: 'private', ...ACCESS.private },
-  { id: 'selected', ...ACCESS.selected },
-  { id: 'space', label: 'Project', Icon: Folder },
-  { id: 'team', ...ACCESS.team },
+const VISIBILITY_OPTIONS: { value: AppVisibility; label: string }[] = [
+  { value: 'private', label: ACCESS.private.label },
+  { value: 'selected', label: ACCESS.selected.label },
+  { value: 'space', label: 'Project' },
+  { value: 'team', label: ACCESS.team.label },
 ]
 
-// Who in the Cloud workspace can open an app or board, and an app's public link.
+interface Access {
+  visibility: AppVisibility
+  projectId: string
+  memberIds: string[]
+}
+
+// Who can open an app: people in the Cloud workspace, and anyone on the web
+// with its public link. Each change applies as it is made.
 export function AppShareModal({ app, onClose }: { app: JazApp; onClose: () => void }) {
   const queryClient = useQueryClient()
   const toast = useToast()
   const editable = app.can_edit !== false
   const publicLink = useCanSharePublicly(app.owner_user_id) && hasBundle(app)
-
-  const [visibility, setVisibility] = useState<AppVisibility>(app.visibility)
-  const [projectId, setProjectId] = useState(app.space_id ?? '')
-  const [memberIds, setMemberIds] = useState<string[]>(app.members?.map((m) => m.user_id) ?? [])
-
-  const projects = useQuery(projectsQuery)
-  const members = useQuery({ ...orgMembersQuery(), enabled: visibility === 'selected' })
-
-  const saveMutation = useMutation({
-    mutationFn: () =>
+  const [access, setAccess] = useState<Access>({
+    visibility: app.visibility,
+    projectId: app.space_id ?? '',
+    memberIds: app.members?.map((member) => member.user_id) ?? [],
+  })
+  const projects = useQuery({ ...projectsQuery, enabled: access.visibility === 'space' })
+  const members = useQuery({ ...orgMembersQuery(), enabled: access.visibility === 'selected' })
+  const save = useMutation({
+    mutationFn: ({ visibility, projectId, memberIds }: Access) =>
       patchApp(app.id, {
         visibility,
-        space_id: visibility === 'space' ? projectId || null : null,
+        space_id: visibility === 'space' ? projectId : null,
         member_user_ids: visibility === 'selected' ? memberIds : undefined,
       }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: keys.appsRoot })
-      toast('Updated sharing')
-      onClose()
-    },
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: keys.appsRoot }),
+    onError: (error) => toast(error.message, 'danger'),
   })
+  const change = (patch: Partial<Access>) => {
+    const previous = access
+    const next = { ...access, ...patch }
+    setAccess(next)
+    // An app is shared with a project only once one is chosen.
+    if (next.visibility !== 'space' || next.projectId) save.mutate(next, { onError: () => setAccess(previous) })
+  }
 
   return (
-    <Modal
-      open
-      onClose={onClose}
-      size="md"
-      title={`Share ${app.title}`}
-      footer={
-        <>
-          <div className="min-w-0 truncate text-[12px] text-danger">
-            {saveMutation.isError ? saveMutation.error.message : ''}
-          </div>
-          <div className="flex shrink-0 items-center gap-1.5">
-            <Button variant="ghost" onClick={onClose}>
-              Close
-            </Button>
-            {editable ? (
-              <Button
-                variant="primary"
-                disabled={saveMutation.isPending || (visibility === 'space' && !projectId)}
-                onClick={() => saveMutation.mutate()}
-              >
-                {saveMutation.isPending ? 'Saving…' : 'Save'}
-              </Button>
-            ) : null}
-          </div>
-        </>
-      }
-    >
-      <div className="text-[13px]">
-        <div className="grid grid-cols-2 gap-1.5">
-          {VISIBILITY_OPTIONS.map(({ id, label, Icon }) => (
-            <button
-              key={id}
-              type="button"
+    <Modal open onClose={onClose} size="sm" title={`Share ${displayTitle(app.title)}`}>
+      <div className="flex flex-col gap-4 text-[13px]">
+        <section aria-label="Workspace">
+          <div className="flex items-center gap-3">
+            <Building2 size={16} className="shrink-0 text-ink-2" aria-hidden />
+            <div className="min-w-0 flex-1">
+              <div className="font-medium text-ink">Workspace</div>
+              <div className="text-[12px] text-ink-3">People signed in to Jaz</div>
+            </div>
+            <Select
+              aria-label="Who in the workspace can open it"
+              value={access.visibility}
+              options={VISIBILITY_OPTIONS}
               disabled={!editable}
-              onClick={() => setVisibility(id)}
-              className={`flex cursor-pointer items-center gap-1.5 rounded-control border px-2.5 py-2 text-[12px] font-medium ${
-                visibility === id
-                  ? 'border-primary bg-primary-soft text-ink'
-                  : 'border-border bg-bg text-ink-2 hover:bg-surface'
-              }`}
-            >
-              <Icon size={13} />
-              <span className="truncate">{label}</span>
-            </button>
-          ))}
-        </div>
-
-        {visibility === 'space' ? (
-          <select
-            aria-label="Project"
-            value={projectId}
-            disabled={!editable}
-            onChange={(e) => setProjectId(e.target.value)}
-            className="mt-2 w-full rounded-control border border-border bg-bg px-2.5 py-1.5 text-[12.5px] text-ink"
-          >
-            <option value="">Select a project…</option>
-            {(projects.data ?? []).map((project) => (
-              <option key={project.id} value={project.id}>{project.name}</option>
-            ))}
-          </select>
-        ) : null}
-
-        {visibility === 'selected' ? (
-          <div className="mt-2 max-h-28 space-y-1 overflow-y-auto rounded-control border border-border bg-surface p-2">
-            {(members.data ?? []).map((m) => (
-              <label key={m.id} className="flex cursor-pointer items-center gap-2 text-[12px]">
-                <input
-                  type="checkbox"
-                  disabled={!editable}
-                  checked={memberIds.includes(m.id)}
-                  onChange={() =>
-                    setMemberIds((cur) =>
-                      cur.includes(m.id) ? cur.filter((id) => id !== m.id) : [...cur, m.id],
-                    )
-                  }
-                  className="accent-primary"
-                />
-                <span className="truncate font-medium text-ink">{m.display_name || m.email}</span>
-              </label>
-            ))}
+              onChange={(visibility) => change({ visibility: visibility as AppVisibility })}
+            />
           </div>
-        ) : null}
-
+          {access.visibility === 'space' ? (
+            <div className="mt-2.5 pl-7">
+              <Select
+                variant="field"
+                aria-label="Project"
+                value={access.projectId}
+                options={[{ value: '', label: 'Choose a project' }, ...(projects.data ?? []).map((project) => ({ value: project.id, label: project.name }))]}
+                disabled={!editable}
+                onChange={(projectId) => change({ projectId })}
+              />
+            </div>
+          ) : null}
+          {access.visibility === 'selected' ? (
+            <div className="mt-2.5 ml-7 max-h-32 overflow-y-auto rounded-control bg-surface p-1 ring-1 ring-border">
+              {(members.data ?? []).map((member) => (
+                <label key={member.id} className="flex cursor-pointer items-center gap-2 rounded-[6px] px-2 py-1.5 hover:bg-surface-2">
+                  <input
+                    type="checkbox"
+                    disabled={!editable}
+                    checked={access.memberIds.includes(member.id)}
+                    onChange={() =>
+                      change({
+                        memberIds: access.memberIds.includes(member.id)
+                          ? access.memberIds.filter((id) => id !== member.id)
+                          : [...access.memberIds, member.id],
+                      })
+                    }
+                    className="accent-primary"
+                  />
+                  <span className="truncate text-[12.5px] text-ink">{member.display_name || member.email}</span>
+                </label>
+              ))}
+            </div>
+          ) : null}
+        </section>
         {publicLink ? (
-          <div className="mt-4 border-t border-border pt-4">
+          <>
+            <div className="h-px bg-border" />
             <PublicLinkControl target={{ kind: 'app', id: app.id }} changedAt={app.updated_at} />
-          </div>
+          </>
         ) : null}
       </div>
     </Modal>

@@ -1,5 +1,5 @@
 import type { ProjectOverview, ProjectOverviewThread, ProjectWorkerProgress } from './api/projects'
-import { FRAME_LINK_CSS, injectArtifactHost } from './artifactDocument'
+import { injectArtifactHost } from './artifactDocument'
 
 // workerNarration says what a running worker is doing now, in one line.
 export function workerNarration(worker: ProjectWorkerProgress | undefined): string {
@@ -107,7 +107,7 @@ export function threadProgress(roots: ProjectOverviewThread[]): Record<string, s
 const STATUS_CANVAS_CSP =
   "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; frame-src 'none'; base-uri 'none'; form-action 'none'"
 
-const STATUS_CANVAS_CSS = `*{box-sizing:border-box}html,body{margin:0;background:transparent;color:var(--color-ink);font:14px/1.55 var(--font-sans);-webkit-font-smoothing:antialiased}body{padding:14px 16px}h1{margin:0 0 4px;font-size:17px;font-weight:600;letter-spacing:-.01em}h2{margin:16px 0 6px;font-size:13px;font-weight:600}p{margin:0 0 8px;color:var(--color-ink-2)}${FRAME_LINK_CSS}.kicker,.byline{font-size:12px;color:var(--color-ink-3)}.recap,.callout{margin:10px 0;padding:10px 12px;border-radius:var(--radius-card);background:var(--color-surface-2)}ul{margin:0;padding:0;list-style:none}ul>li{display:flex;gap:8px;align-items:baseline;padding:6px 0;border-top:1px solid var(--color-border)}ul>li:first-child{border-top:0}.prog{margin-left:auto;font-size:12px;color:var(--color-ink-3);font-variant-numeric:tabular-nums}`
+const STATUS_CANVAS_CSS = `*{box-sizing:border-box}html,body{margin:0;background:transparent;color:var(--color-ink);font:14px/1.55 var(--font-sans);-webkit-font-smoothing:antialiased}body{padding:14px 16px}h1{margin:0 0 4px;font-size:17px;font-weight:600;letter-spacing:-.01em}h2{margin:16px 0 6px;font-size:13px;font-weight:600}p{margin:0 0 8px;color:var(--color-ink-2)}a{color:var(--color-primary);text-decoration:none}a:hover,a:focus-visible{text-decoration:underline dotted;text-underline-offset:.18em}.kicker,.byline{font-size:12px;color:var(--color-ink-3)}.recap,.callout{margin:10px 0;padding:10px 12px;border-radius:var(--radius-card);background:var(--color-surface-2)}ul{margin:0;padding:0;list-style:none}ul>li{display:flex;gap:8px;align-items:baseline;padding:6px 0;border-top:1px solid var(--color-border)}ul>li:first-child{border-top:0}.prog{margin-left:auto;font-size:12px;color:var(--color-ink-3);font-variant-numeric:tabular-nums}`
 
 // The canvas patches progress in place and hands link clicks and its height
 // to the host, so live counts never reload it.

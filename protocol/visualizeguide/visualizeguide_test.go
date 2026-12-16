@@ -1,8 +1,11 @@
 package visualizeguide
 
 import (
+	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/gluonfield/jaz/protocol/artifacthost"
 )
 
 func TestSectionOrdering(t *testing.T) {
@@ -101,5 +104,19 @@ func TestRenderCombinedModules(t *testing.T) {
 		if strings.Count(guide, section) != 1 {
 			t.Fatalf("expected one %q section", section)
 		}
+	}
+}
+
+// The guide promises artifacts a stylesheet and icons; the host must supply
+// every token it names, and no host loads an icon font.
+func TestGuidePromisesOnlyWhatTheHostProvides(t *testing.T) {
+	guide := Render([]string{"diagram", "interactive", "chart", "art", "elicitation"}, "")
+	for _, token := range regexp.MustCompile(`--(?:color-(?:background|text|border)|border-radius)-[a-z]+`).FindAllString(guide, -1) {
+		if !strings.Contains(artifacthost.CSS, token+":") {
+			t.Errorf("guide names %s, which the artifact host does not define", token)
+		}
+	}
+	if strings.Contains(guide, `class="ti `) || strings.Contains(guide, "Tabler") {
+		t.Error("guide shows icon-font icons, which no artifact host loads")
 	}
 }

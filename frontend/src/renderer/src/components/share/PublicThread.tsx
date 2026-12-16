@@ -86,7 +86,7 @@ function PublicArtifact({ token, artifact }: { token: string; artifact: PublicSh
       <div className="flex h-8 items-center text-[12.5px] text-ink-3">
         <span className="min-w-0 truncate">{artifact.title}</span>
       </div>
-      <PublicFrame title={artifact.title} src={publicShareAssetPath(token, 'artifacts', artifact.seq)} className="h-[420px] rounded-card ring-1 ring-border" />
+      <PublicFrame title={artifact.title} src={publicShareAssetPath(token, 'artifacts', artifact.seq)} />
     </div>
   )
 }

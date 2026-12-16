@@ -12,6 +12,8 @@ globalThis.document ??= {
     style: { setProperty: () => {}, removeProperty: () => {} },
   },
 }
+// The page's own tokens, as the browser computes them on its root.
+globalThis.getComputedStyle ??= () => ({ getPropertyValue: (name) => (name === '--color-ink' ? ' #1d1d1f' : '') })
 const { PublicThread } = await import('@/components/share/PublicThread')
 
 const token = 'T'.repeat(43)
@@ -30,13 +32,21 @@ test('a shared thread reads in order, with its artifact between the messages aro
   expect(order[0]).toBeGreaterThan(-1)
 })
 
-test('an artifact runs in a frame Cloud serves, with scripts and nothing else allowed', () => {
+test('an artifact runs in a frame Cloud serves, with scripts and forms and nothing else allowed', () => {
   const frame = html.match(/<iframe[^>]*>/)[0]
   expect(frame).toContain(`src="/v1/public/shares/${token}/artifacts/2"`)
-  expect(frame).toContain('sandbox="allow-scripts"')
+  expect(frame).toContain('sandbox="allow-scripts allow-forms"')
   expect(frame).toContain('referrerPolicy="no-referrer"')
   expect(frame).not.toContain('srcDoc')
   expect(html.match(/<iframe/g)).toHaveLength(1)
+})
+
+test("an artifact is named with the page's theme, which the host inside it applies", () => {
+  const name = html.match(/<iframe[^>]* name="([^"]*)"/)[1].replaceAll('&quot;', '"').replaceAll('&amp;', '&')
+  const { 'jaz-theme': theme } = JSON.parse(name)
+  expect(theme.scheme).toBe('light')
+  expect(theme.vars['--color-ink']).toBe('#1d1d1f')
+  expect(theme.vars['--artifact-purple-fill']).toBe('#EEEDFE')
 })
 
 test('files are read from under the link itself: a picture is shown and anything else downloads', () => {

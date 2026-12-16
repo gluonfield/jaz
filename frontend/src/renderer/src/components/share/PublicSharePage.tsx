@@ -6,16 +6,18 @@ import { PublicThread } from '@/components/share/PublicThread'
 import { Button } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { Skeleton } from '@/components/ui/Skeleton'
-import { fetchPublicShare } from '@/lib/publicShare'
+import { displayTitle } from '@/lib/format/title'
+import { fetchPublicShare, type PublicShare } from '@/lib/publicShare'
 
 // The page a public link opens: one thread or app to read, and nothing of the
 // workspace it came from.
 export function PublicSharePage({ token }: { token: string }) {
-  const share = useQuery({ queryKey: ['public-share', token], queryFn: ({ signal }) => fetchPublicShare(token, signal) })
+  const share = useQuery({ queryKey: ['public-share', token], queryFn: ({ signal }) => fetchPublicShare(token, signal).then(wearOwnerColors) })
   const found = share.data
+  const title = found ? displayTitle(found.title) : ''
   useEffect(() => {
-    if (found) document.title = `${found.title} · Jaz`
-  }, [found])
+    if (title) document.title = `${title} · Jaz`
+  }, [title])
 
   return (
     <div className="flex h-full flex-col bg-bg select-text">
@@ -25,7 +27,7 @@ export function PublicSharePage({ token }: { token: string }) {
         </a>
         {found ? (
           <>
-            <h1 className="min-w-0 flex-1 truncate text-[13px] font-medium text-ink-2">{found.title}</h1>
+            <h1 className="min-w-0 flex-1 truncate text-[13px] font-medium text-ink-2">{title}</h1>
             <span className="shrink-0 text-[12px] text-ink-3 max-sm:hidden">
               Shared {new Date(found.shared_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}
             </span>
@@ -36,7 +38,7 @@ export function PublicSharePage({ token }: { token: string }) {
         {found ? (
           found.kind === 'thread'
             ? <PublicThread token={token} thread={found.thread} />
-            : <PublicApp title={found.title} app={found.app} />
+            : <PublicApp title={title} app={found.app} />
         ) : found === null ? (
           <EmptyState title="This link is no longer available">
             Its owner may have stopped sharing it, or the address is incomplete.
@@ -55,4 +57,15 @@ export function PublicSharePage({ token }: { token: string }) {
       </main>
     </div>
   )
+}
+
+// The page takes the owner's colours before it draws anything in them; light
+// or dark stays the reader's own.
+function wearOwnerColors(share: PublicShare | null): PublicShare | null {
+  if (share?.appearance) {
+    const root = document.documentElement.style
+    root.setProperty('--hue', String(share.appearance.hue))
+    root.setProperty('--tint', String(share.appearance.tint))
+  }
+  return share
 }

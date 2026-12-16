@@ -33,9 +33,17 @@ export interface PublicShareApp {
   description: string
   entry_path: string
   content_url: string
+  // A whole HTML page, which lays itself out; links shared before Cloud said so lack it.
+  page?: boolean
 }
 
-export type PublicShare = { title: string; shared_at: string } & (
+// The owner's colour theme. Light or dark follows whoever reads the link.
+export interface PublicShareAppearance {
+  hue: number
+  tint: number
+}
+
+export type PublicShare = { title: string; shared_at: string; appearance?: PublicShareAppearance } & (
   | { kind: 'thread'; thread: PublicShareThread }
   | { kind: 'app'; app: PublicShareApp }
 )
@@ -65,6 +73,12 @@ export function publicThreadItems(thread: PublicShareThread): PublicThreadItem[]
 
 export function publicShareAssetPath(token: string, kind: 'artifacts' | 'attachments', id: string | number): string {
   return `${SHARE_API}${token}/${kind}/${encodeURIComponent(id)}`
+}
+
+// The colours this window is drawn in, which a public link carries to its page.
+export function pageAppearance(): PublicShareAppearance {
+  const style = getComputedStyle(document.documentElement)
+  return { hue: Number(style.getPropertyValue('--hue')), tint: Number(style.getPropertyValue('--tint')) }
 }
 
 // The only links a public page follows lead to the web.

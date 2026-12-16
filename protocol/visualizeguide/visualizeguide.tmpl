@@ -51,7 +51,7 @@ Output streams token-by-token. Structure code so useful content appears early.
 ### Rules
 - No `<!-- comments -->` or `/* comments */` (waste tokens, break streaming)
 - No font-size below 11px
-- No emoji. Icons = Tabler **outline** webfont (5800+, already loaded): `<i class="ti ti-home"></i>`. Outline only — never use `-filled` suffixes (`ti-heart-filled` etc. are not loaded and will render blank). Inherits color + font-size from parent. Decorative icons get `aria-hidden="true"`; icon-only buttons get `aria-label`. Common: ti-home ti-settings ti-user ti-search ti-x ti-check ti-plus ti-trash ti-edit ti-download ti-upload ti-file ti-folder ti-chart-bar ti-calendar ti-clock ti-arrow-right ti-arrow-left ti-chevron-down ti-external-link ti-copy ti-refresh ti-player-play ti-player-pause ti-heart ti-star ti-bell ti-mail ti-lock ti-eye ti-menu-2. Don't hand-draw icon SVG paths.
+- No emoji, and no icon fonts — none are loaded. Draw each icon as a small inline SVG in the outline style: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">…</svg>`, one or two simple shapes, so it takes the text colour. SVGs are block-level by default; an icon inside a line of text also needs `style="display:inline-block; vertical-align:-3px"`. An icon used more than once is a `<symbol>` drawn with `<use>`. Decorative icons get `aria-hidden="true"`; icon-only buttons get `aria-label`.
 - No gradients, drop shadows, blur, glow, or neon effects
 - No dark/colored backgrounds on outer containers (transparent only — host provides the bg)
 - **Typography**: Use the host sans font by default. For the rare editorial/blockquote moment, use `font-family: var(--font-serif)`.
@@ -66,7 +66,7 @@ Output streams token-by-token. Structure code so useful content appears early.
 - **Corners**: use `border-radius: var(--border-radius-md)` (or `-lg` for cards) in HTML. In SVG, `rx="4"` is the default — larger values make pills, use only when you mean a pill.
 - **No rounded corners on single-sided borders** — if using `border-left` or `border-top` accents, set `border-radius: 0`. Rounded corners only work with full borders on all sides.
 - **No titles or prose inside the tool output** — see Philosophy above.
-- **Icon sizing**: Tabler `<i class="ti …">` sizes with `font-size` — 16–20px inline, 24px max decorative. For one-off inline SVG icons, set `width`/`height` explicitly (same limits).
+- **Icon sizing**: set an icon's `width`/`height` explicitly — 16–20px inline, 24px max decorative.
 - No tabs, carousels, or `display: none` sections during streaming — hidden content streams invisibly. Show all content stacked vertically. (Post-streaming JS-driven steppers are fine — see Illustrative/Interactive sections.)
 - No nested scrolling — auto-fit height.
 - **Fullscreen / expand buttons**: there is no fullscreen. Never call any element's `requestFullscreen()`, never call `document.exitFullscreen()`, and never key state on `document.fullscreenElement` (the API is dead inside the artifact iframe and `fullscreenElement` stays null forever, so a label or branch keyed on it is permanently stuck), never call display-mode host APIs, and never fake fullscreen by restyling your container to viewport size — all of these produce dead or broken controls on at least one platform. If the user asks for a fullscreen or expand button, implement an expanded-layout toggle instead: a synchronous CSS class flip on in-flow content with explicit px sizes (taller chart, roomier controls), updating the button label in the same handler — no async, no awaits, symmetric enter/exit. Mutate the existing elements' classes and text; never rebuild the control's DOM with innerHTML (replacement silently drops event listeners and leaves a dead button). The host resizes to fit your content automatically.
@@ -79,7 +79,7 @@ Output streams token-by-token. Structure code so useful content appears early.
 **Text**: `--color-text-primary` (black), `-secondary` (muted), `-tertiary` (hints), `-info`, `-danger`, `-success`, `-warning`
 **Borders**: `--color-border-tertiary` (0.15α, default), `-secondary` (0.3α, hover), `-primary` (0.4α), semantic `-info/-danger/-success/-warning`
 **Typography**: `--font-sans`, `--font-serif`, `--font-mono`
-**Layout**: `--border-radius-md` (8px), `--border-radius-lg` (12px — preferred for most components), `--border-radius-xl` (16px)
+**Layout**: `--border-radius-md` (10px), `--border-radius-lg` (12px — preferred for most components), `--border-radius-xl` (16px)
 All auto-adapt to light/dark mode. For custom colors in HTML, use CSS variables.
 
 **Dark mode is mandatory** — every color must work in both modes:
@@ -114,7 +114,7 @@ Flat, clean, white surfaces. Minimal 0.5px borders. Generous whitespace. No grad
 - Corner radius: `var(--border-radius-md)` for most elements, `var(--border-radius-lg)` for cards
 - Cards: white bg (`var(--color-background-primary)`), 0.5px border, radius-lg, padding 1rem 1.25rem
 - Form elements (input, select, textarea, button, range slider) are pre-styled — write bare tags. Text inputs are 36px with hover/focus built in; range sliders have 4px track + 18px thumb; buttons have outline style with hover/active. Only add inline styles to override (e.g., different width).
-- Buttons: pre-styled with transparent bg, 0.5px border-secondary, hover bg-secondary, active scale(0.98). If it triggers sendPrompt, append a ↗ arrow.
+- Buttons: pre-styled with transparent bg, 0.5px border-secondary, a hover fill, active scale(0.98). If it triggers sendPrompt, append a ↗ arrow.
 - **Round every displayed number.** JS float math leaks artifacts — `0.1 + 0.2` gives `0.30000000000000004`, `7 * 1.1` gives `7.700000000000001`. Any number that reaches the screen (slider readouts, stat card values, axis labels, data-point labels, tooltips, computed totals) must go through `Math.round()`, `.toFixed(n)`, or `Intl.NumberFormat`. Pick the precision that makes sense for the context — integers for counts, 1–2 decimals for percentages, `toLocaleString()` for currency. For range sliders, also set `step="1"` (or step="0.1" etc.) so the input itself emits round values.
 - Spacing: use rem for vertical rhythm (1rem, 1.5rem, 2rem), px for component-internal gaps (8px, 12px, 16px)
 - Box-shadows: none, except `box-shadow: 0 0 0 Npx` focus rings on inputs
@@ -163,7 +163,7 @@ Use `sendPrompt()` to let users ask follow-ups: `sendPrompt('What if I increase 
 
 Use HTML. Side-by-side card grid for options. Highlight differences with semantic colors. Interactive elements for filtering or weighting.
 
-- Each option in a card. Use badges for key differentiators. A leading Tabler icon (`<i class="ti ti-NAME">` at 20px, `aria-hidden`) anchors each option visually — pick the most apt name per option.
+- Each option in a card. Use badges for key differentiators. A leading 20px inline SVG icon (`aria-hidden`) anchors each option visually — draw the most apt one per option.
 - Add `sendPrompt()` buttons: `sendPrompt('Tell me more about the Pro plan')`
 - Don't put comparison tables inside this tool — output them as regular markdown tables in your response text instead. The tool is for the visual card grid only.
 - When one option is recommended or "most popular", accent its card with `border: 2px solid var(--color-border-info)` only (2px is deliberate — the only exception to the 0.5px rule, used to accent featured items) — keep the same background and border as the other cards. Add a small badge (e.g. "Most popular") above or inside the card header using `background: var(--color-background-info); color: var(--color-text-info); font-size: 12px; padding: 4px 12px; border-radius: var(--border-radius-md)`.
@@ -184,8 +184,8 @@ Use HTML. Wrap the entire thing in a single raised card. All content is sans-ser
   </div>
   <div style="border-top: 0.5px solid var(--color-border-tertiary); padding-top: 12px;">
     <table style="width: 100%; font-size: 13px;">
-      <tr><td style="color: var(--color-text-secondary); padding: 4px 0;"><i class="ti ti-mail" style="font-size:16px; vertical-align:-2px; margin-right:6px" aria-hidden="true"></i>Email</td><td style="text-align: right; padding: 4px 0; color: var(--color-text-info);">m.rodriguez@acme.com</td></tr>
-      <tr><td style="color: var(--color-text-secondary); padding: 4px 0;"><i class="ti ti-phone" style="font-size:16px; vertical-align:-2px; margin-right:6px" aria-hidden="true"></i>Phone</td><td style="text-align: right; padding: 4px 0;">+1 (415) 555-0172</td></tr>
+      <tr><td style="color: var(--color-text-secondary); padding: 4px 0;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block; vertical-align:-3px; margin-right:6px" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>Email</td><td style="text-align: right; padding: 4px 0; color: var(--color-text-info);">m.rodriguez@acme.com</td></tr>
+      <tr><td style="color: var(--color-text-secondary); padding: 4px 0;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block; vertical-align:-3px; margin-right:6px" aria-hidden="true"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg>Phone</td><td style="text-align: right; padding: 4px 0;">+1 (415) 555-0172</td></tr>
     </table>
   </div>
 </div>
@@ -479,7 +479,7 @@ erDiagram
   }
 ```
 
-Use HTML for ERDs. Import and initialize in a `<script type="module">`. The host CSS re-styles mermaid's output to match the design system — keep the init block exactly as shown (fontFamily + fontSize are used for layout measurement; deviate and text clips). After rendering, replace sharp-cornered entity `<path>` elements with rounded `<rect rx="8">` to match the design system, and strip borders from attribute rows (only the outer container and header row keep visible borders — alternating fill colors separate the rows):
+Use HTML for ERDs. Import and initialize in a `<script type="module">`. The init block's theme variables style mermaid's output to match the design system — keep it exactly as shown (fontFamily + fontSize are used for layout measurement; deviate and text clips). After rendering, replace sharp-cornered entity `<path>` elements with rounded `<rect rx="8">` to match the design system, and strip borders from attribute rows (only the outer container and header row keep visible borders — alternating fill colors separate the rows):
 ```html
 <style>
 #erd svg.erDiagram .divider path { stroke-opacity: 0.5; }
@@ -978,13 +978,13 @@ What varies is the **visual format** of each option:
 </div>
 ```
 
-**Cards** — when options benefit from visual differentiation: categories with clean visual mappings, choices that deserve a one-line subtitle. Cards carry a small Tabler icon (`<i class="ti ti-NAME">`, 16–20px via `font-size`, `aria-hidden`) and a muted subtitle. Reshape `.elicit-pill` via inline `style`; title at 13px/500, subtitle at 11px `var(--color-text-tertiary)`. Pick the most semantically apt `ti-*` name for each option — don't reuse the examples below verbatim.
+**Cards** — when options benefit from visual differentiation: categories with clean visual mappings, choices that deserve a one-line subtitle. Cards carry a small inline SVG icon (16–20px, `aria-hidden`) and a muted subtitle. Reshape `.elicit-pill` via inline `style`; title at 13px/500, subtitle at 11px `var(--color-text-tertiary)`. Draw the most semantically apt icon for each option — don't reuse the examples below verbatim.
 
 ```html
 <div class="elicit-pills" data-name="processor" data-multi="false">
   <button type="button" class="elicit-pill" data-value="stripe"
     style="border-radius:12px; padding:14px 16px; display:flex; gap:12px; align-items:flex-start; text-align:left; min-width:180px; box-shadow:0 1px 2px rgba(0,0,0,0.04)">
-    <i class="ti ti-credit-card" style="font-size:20px" aria-hidden="true"></i>
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h3"/></svg>
     <span>
       <span style="font-size:13px; font-weight:500">Stripe</span><br>
       <span style="font-size:11px; color:var(--color-text-tertiary)">Payments &amp; invoicing</span>
@@ -992,7 +992,7 @@ What varies is the **visual format** of each option:
   </button>
   <button type="button" class="elicit-pill" data-value="bank"
     style="border-radius:12px; padding:14px 16px; display:flex; gap:12px; align-items:flex-start; text-align:left; min-width:180px; box-shadow:0 1px 2px rgba(0,0,0,0.04)">
-    <i class="ti ti-building-bank" style="font-size:20px" aria-hidden="true"></i>
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21h18M5 21v-9M10 21v-9M14 21v-9M19 21v-9M3 9l9-6 9 6z"/></svg>
     <span>
       <span style="font-size:13px; font-weight:500">Bank transfer</span><br>
       <span style="font-size:11px; color:var(--color-text-tertiary)">ACH / wire</span>

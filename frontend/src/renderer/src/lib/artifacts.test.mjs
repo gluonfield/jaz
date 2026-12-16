@@ -1,6 +1,8 @@
 import { expect, test } from 'bun:test'
 import { buildArtifactCSP, buildArtifactDocument } from './artifactDocument'
 import { artifactErrorForDisplay, parseArtifactToolArgs, resolvePluginAssetRelpath, sanitizeAssetOrigin } from './artifacts'
+import hostBridge from '../../../../../protocol/artifacthost/bridge.js?raw'
+import hostCSS from '../../../../../protocol/artifacthost/host.css?raw'
 
 test('a streaming show_artifact call renders from html, and from widget_code in older transcripts', () => {
   const shown = { title: 'Clock', code: '<svg></svg>', loadingMessages: ['Winding'] }
@@ -12,6 +14,16 @@ test('a streaming show_artifact call renders from html, and from widget_code in 
 test('artifact iframe layout warnings stay internal while real errors remain visible', () => {
   expect(artifactErrorForDisplay('ResizeObserver loop completed with undelivered notifications.')).toBeUndefined()
   expect(artifactErrorForDisplay('ReferenceError: missingValue is not defined')).toBe('ReferenceError: missingValue is not defined')
+})
+
+test("a fragment and a whole page both run on the host stylesheet and bridge that public links serve, under the page's own styles", () => {
+  const theme = ':root{color-scheme:light;--color-ink:#111;}'
+  const fragment = buildArtifactDocument({ title: 'form', code: '<input type="range"><button>Go</button>', loadingMessages: [] }, theme)
+  const page = buildArtifactDocument({ title: 'page', code: '<!doctype html><html><head><style>button{color:red}</style></head><body><button>Go</button></body></html>', loadingMessages: [] }, theme)
+  for (const html of [fragment, page]) {
+    expect(html).toContain(`<style>${theme}${hostCSS}</style><script>${hostBridge}`)
+  }
+  expect(page.indexOf(hostCSS)).toBeLessThan(page.indexOf('button{color:red}'))
 })
 
 test('a canvas card starts with its saved data, which cannot close the script that carries it', () => {

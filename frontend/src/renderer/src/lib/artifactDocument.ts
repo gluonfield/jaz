@@ -1,7 +1,9 @@
+import hostBridge from '../../../../../protocol/artifacthost/bridge.js?raw'
+import hostCSS from '../../../../../protocol/artifacthost/host.css?raw'
 import { sanitizeAssetOrigin, type AgentState, type ArtifactInput } from './artifacts'
 
-// The sandboxed document an artifact runs in: the theme, base styles, CSP and
-// bridge, and each surface's own scripts.
+// The sandboxed document an artifact runs in: the shared host stylesheet and
+// bridge, the app's theme, the CSP, and each surface's own scripts.
 
 const ARTIFACT_CSP =
   "default-src 'none'; script-src 'unsafe-inline' https://cdnjs.cloudflare.com https://esm.sh https://cdn.jsdelivr.net https://unpkg.com; style-src 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://unpkg.com; font-src data: https://fonts.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://unpkg.com; img-src data: blob: https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://unpkg.com https://fonts.gstatic.com https://fonts.googleapis.com; connect-src https://cdnjs.cloudflare.com https://esm.sh https://cdn.jsdelivr.net https://unpkg.com; media-src data: blob: https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://unpkg.com; frame-src 'none'; base-uri 'none'; form-action 'none'"
@@ -59,27 +61,6 @@ const RAMPS = {
   amber: ['#FAEEDA', '#854F0B', '#412402', '#633806', '#FAC775'],
   red: ['#FCEBEB', '#A32D2D', '#501313', '#791F1F', '#F7C1C1'],
 } as const
-
-const bridgeScript = `
-(() => {
-  const post = (message) => parent.postMessage(message, '*');
-  const measure = () => post({ type: 'jaz:artifact-height', height: Math.max(document.body?.scrollHeight || 0, document.documentElement.offsetHeight) });
-  window.sendPrompt = (text, files) => post({ type: 'jaz:artifact-send-prompt', text: String(text || ''), files: Array.from(files || []) });
-  window.openLink = (href) => post({ type: 'jaz:artifact-link', href: String(href || '') });
-  window.openView = (name, title) => post({ type: 'jaz:artifact-open-view', name: String(name || ''), title: String(title || '') });
-  window.addEventListener('error', (event) => post({ type: 'jaz:artifact-error', message: String(event.message || 'Artifact script error') }));
-  window.addEventListener('unhandledrejection', (event) => post({ type: 'jaz:artifact-error', message: String(event.reason?.message || event.reason || 'Artifact promise rejection') }));
-  document.addEventListener('click', (event) => {
-    const link = event.target?.closest?.('a[href]');
-    if (!link) return;
-    event.preventDefault();
-    window.openLink(link.getAttribute('href'));
-  });
-  new ResizeObserver(measure).observe(document.documentElement);
-  window.addEventListener('load', measure);
-  requestAnimationFrame(measure);
-})();
-`
 
 const assetBridgeScript = `
 (() => {
@@ -264,11 +245,29 @@ const tileBridgeScript = `
 })();
 `
 
-export function buildArtifactThemeCSS(darkOverride?: boolean): string {
+// The app's tokens as a sandboxed document receives them, with the diagram
+// palette for the mode. The scheme is also the dark signal artifact JS reads:
+// Jaz's dark mode is a class, so prefers-color-scheme inside a frame is unreliable.
+export interface ArtifactTheme {
+  scheme: 'light' | 'dark'
+  vars: Record<string, string>
+}
+
+export function readArtifactTheme(): ArtifactTheme {
   const root = document.documentElement
   const style = getComputedStyle(root)
-  const values = Object.fromEntries(THEME_VARS.map((name) => [name, style.getPropertyValue(name).trim()]))
-  return themeCSS(values, darkOverride ?? root.classList.contains('dark'))
+  const dark = root.classList.contains('dark')
+  const vars = Object.fromEntries(THEME_VARS.map((name) => [name, style.getPropertyValue(name).trim()]))
+  for (const [name, [fill, stroke, text, darkFill, darkStroke]] of Object.entries(RAMPS)) {
+    vars[`--artifact-${name}-fill`] = dark ? darkFill : fill
+    vars[`--artifact-${name}-stroke`] = dark ? darkStroke : stroke
+    vars[`--artifact-${name}-text`] = dark ? fill : text
+  }
+  return { scheme: dark ? 'dark' : 'light', vars }
+}
+
+export function artifactThemeCSS({ scheme, vars }: ArtifactTheme): string {
+  return `:root{color-scheme:${scheme};${Object.entries(vars).map(([name, value]) => `${name}:${value};`).join('')}}`
 }
 
 // Inline artifacts, board tiles and canvas HTML share the theme and CSP.
@@ -291,15 +290,13 @@ export function buildArtifactDocument(
   const data = opts.canvas || opts.data !== undefined ? dataScript(opts.data, opts.agentState) : ''
   const viewState = opts.viewState !== undefined ? viewStateScript(opts.viewState) : ''
   const assets = opts.resolveAsset ? assetBridgeScript : ''
-  const bridge = bridgeScript + (opts.measureLayout ? tileBridgeScript : '') + (opts.canvas ? canvasBridgeScript : '') + data + viewState + assets
-  if (opts.canvas) {
-    theme += canvasCSS
-  }
+  const bridge = hostBridge + (opts.measureLayout ? tileBridgeScript : '') + (opts.canvas ? canvasBridgeScript : '') + data + viewState + assets
+  const host = theme + (opts.canvas ? canvasCSS : '') + hostCSS
+  if (isFullHTMLDocument(input.code)) return injectArtifactHost(input.code, host, bridge, csp)
   // A board tile fills a fixed cell, so the document height must resolve to the
   // viewport — then a fragment using height:100% fills the tile. Inline
   // artifacts grow to their content instead, so they must NOT get this.
-  const css = opts.measureLayout ? `${artifactCSS(theme)} html,body{height:100%}` : artifactCSS(theme)
-  if (isFullHTMLDocument(input.code)) return injectArtifactHost(input.code, theme, bridge, csp)
+  const css = opts.measureLayout ? `${host}html,body{height:100%}` : host
   return `<!doctype html><html><head><meta charset="utf-8">${contentSecurityMeta(csp)}<style>${css}</style><script>${bridge}</script></head><body>${input.code}</body></html>`
 }
 
@@ -326,7 +323,7 @@ const React = await import('react');
 const { createRoot } = await import('react-dom/client');
 createRoot(document.getElementById('root')).render(React.createElement(module.exports.default ?? module.exports));
 `
-  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${ARTIFACT_CSP}"><style>${artifactCSS(theme)} html,body,#root{height:100%}${canvasCSS}</style><script>${bridgeScript}${canvasBridgeScript}${dataScript(data)}</script><script type="importmap">${JSON.stringify({ imports })}</script></head><body><div id="root"></div><script type="module">${main}</script></body></html>`
+  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${ARTIFACT_CSP}"><style>${theme}${hostCSS}html,body,#root{height:100%}${canvasCSS}</style><script>${hostBridge}${canvasBridgeScript}${dataScript(data)}</script><script type="importmap">${JSON.stringify({ imports })}</script></head><body><div id="root"></div><script type="module">${main}</script></body></html>`
 }
 
 // A full document lays out its own page; a fragment is laid out by its host.
@@ -338,8 +335,8 @@ export function isFullHTMLDocument(code: string): boolean {
 const HEAD_PREFIX = /^\s*(?:<!doctype\s[^>]*>\s*)?(?:<html(?:\s[^>]*)?>\s*)?<head(?:\s[^>]*)?>/i
 const DOC_PREFIX = /^\s*(?:<!doctype\s[^>]*>\s*)?(?:<html(?:\s[^>]*)?>\s*)?/i
 
-export function injectArtifactHost(code: string, theme: string, bridge: string, csp: string): string {
-  const support = `${contentSecurityMeta(csp)}<style>${theme}</style><script>${bridge}</script>`
+export function injectArtifactHost(code: string, css: string, bridge: string, csp: string): string {
+  const support = `${contentSecurityMeta(csp)}<style>${css}</style><script>${bridge}</script>`
   const head = HEAD_PREFIX.exec(code)
   if (head) {
     const end = head[0].length
@@ -352,54 +349,4 @@ export function injectArtifactHost(code: string, theme: string, bridge: string, 
 
 function contentSecurityMeta(csp: string): string {
   return `<meta http-equiv="Content-Security-Policy" content="${csp}">`
-}
-
-function themeCSS(values: Record<string, string>, dark: boolean): string {
-  const vars = THEME_VARS.map((name) => `${name}:${values[name]};`).join('')
-  const aliases = [
-    '--color-background-primary:var(--color-bg);',
-    '--color-background-secondary:var(--color-surface);',
-    '--color-background-tertiary:var(--color-surface-2);',
-    '--color-background-info:var(--color-primary-soft);',
-    '--color-background-danger:var(--color-danger-soft);',
-    '--color-text-primary:var(--color-ink);',
-    '--color-text-secondary:var(--color-ink-2);',
-    '--color-text-tertiary:var(--color-ink-3);',
-    '--color-text-info:var(--color-primary-strong);',
-    '--color-text-danger:var(--color-danger);',
-    '--color-border-tertiary:var(--color-border);',
-    '--color-border-secondary:color-mix(in oklab,var(--color-border),var(--color-ink) 18%);',
-    '--color-border-primary:color-mix(in oklab,var(--color-border),var(--color-ink) 30%);',
-    '--color-border-info:var(--color-primary);',
-    '--color-border-danger:var(--color-danger);',
-    '--font-serif:Georgia,serif;',
-    '--border-radius-md:var(--radius-control);',
-    '--border-radius-lg:var(--radius-card);',
-  ].join('')
-  const rampVars = Object.entries(RAMPS)
-    .map(([name, ramp]) => {
-      const [fill, stroke, title, darkFill, darkStroke] = ramp
-      return dark
-        ? `--artifact-${name}-fill:${darkFill};--artifact-${name}-stroke:${darkStroke};--artifact-${name}-text:${fill};`
-        : `--artifact-${name}-fill:${fill};--artifact-${name}-stroke:${stroke};--artifact-${name}-text:${title};`
-    })
-    .join('')
-  // color-scheme themes native controls/scrollbars and is the OS-independent
-  // dark signal artifact JS reads (Jaz's dark mode is a class, not a media
-  // query, so prefers-color-scheme inside the iframe is unreliable).
-  const scheme = `color-scheme:${dark ? 'dark' : 'light'};`
-  return `:root{${scheme}${vars}${aliases}${rampVars}}`
-}
-
-// A link in a sandboxed frame, as .chat-prose-link is in the app.
-export const FRAME_LINK_CSS = 'a{color:var(--color-primary);text-decoration:none}a:hover,a:focus-visible{text-decoration:underline dotted;text-underline-offset:.18em}'
-
-function artifactCSS(theme: string): string {
-  const rampCSS = Object.keys(RAMPS)
-    .map(
-      (name) => `.c-${name}>rect,.c-${name}>circle,.c-${name}>ellipse,.c-${name}>polygon{fill:var(--artifact-${name}-fill);stroke:var(--artifact-${name}-stroke)}.c-${name}>text,.c-${name} .t,.c-${name} .ts,.c-${name} .th{fill:var(--artifact-${name}-text)}`,
-    )
-    .join('')
-  return `${theme}
-*{box-sizing:border-box}html{background:transparent;color:var(--color-ink);font-family:var(--font-sans);font-size:16px}body{margin:0;background:transparent;color:var(--color-ink);font-family:var(--font-sans);line-height:1.55;-webkit-font-smoothing:antialiased}button,input,select,textarea{font:inherit}button{min-height:40px;border-radius:var(--border-radius-md);border:.5px solid var(--color-border-secondary);background:transparent;color:var(--color-ink);padding:0 14px;cursor:pointer}button:hover{background:var(--color-surface-2)}${FRAME_LINK_CSS}.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}svg{display:block;max-width:100%;height:auto}.t{font:400 14px var(--font-sans);fill:var(--color-ink)}.ts{font:400 12px var(--font-sans);fill:var(--color-ink-2)}.th{font:500 14px var(--font-sans);fill:var(--color-ink)}.box{fill:var(--color-surface);stroke:var(--color-border)}.arr{fill:none;stroke:var(--color-ink-3);stroke-width:1.5}.leader{fill:none;stroke:var(--color-border);stroke-width:.5;stroke-dasharray:3 3}.node{cursor:pointer}.node:hover{opacity:.86}${rampCSS}`
 }
