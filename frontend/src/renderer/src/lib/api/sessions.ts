@@ -208,9 +208,14 @@ export async function sessionFileBytes(sessionId: string, path: string, signal?:
   return response.arrayBuffer()
 }
 
-// Cloud signs GET requests. A single-byte range works across redirects without a HEAD grant.
-export async function sessionFileUpdate(sessionId: string, path: string, signal?: AbortSignal, cloudRunId?: string, version?: string) {
+export async function sessionFileUpdate(sessionId: string, path: string, { signal, cloudRunId, version, maxBytes }: {
+  signal?: AbortSignal
+  cloudRunId?: string
+  version?: string
+  maxBytes: number
+}) {
   const runId = effectiveCloudRunId(sessionId, cloudRunId)
+  // Cloud signs GET requests. A single-byte range works across redirects without a HEAD grant.
   const probe = version && !version.startsWith('sha256:')
   let response = await sessionFileResponse(sessionId, path, signal, runId, probe ? { Range: 'bytes=0-0' } : undefined)
   if (probe && response.headers.get('ETag') === version) {
@@ -221,9 +226,25 @@ export async function sessionFileUpdate(sessionId: string, path: string, signal?
     await response.body?.cancel()
     response = await sessionFileResponse(sessionId, path, signal, runId)
   }
-  const bytes = await response.arrayBuffer()
+  const bytes = await readPreviewBytes(response, maxBytes)
   const tag = response.headers.get('ETag') || 'sha256:' + await sha256Hex(bytes)
   return tag === version ? null : { bytes, version: tag }
+}
+
+async function readPreviewBytes(response: Response, maxBytes: number) {
+  const tooLarge = 'This file is too large to preview.'
+  if (Number(response.headers.get('Content-Length')) > maxBytes) {
+    await response.body?.cancel()
+    throw new Error(tooLarge)
+  }
+  const bounded = response.body?.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
+    transform(chunk, controller) {
+      maxBytes -= chunk.byteLength
+      if (maxBytes < 0) throw new Error(tooLarge)
+      controller.enqueue(chunk)
+    },
+  }))
+  return new Response(bounded).arrayBuffer()
 }
 
 export async function localSessionPDFBlob(sessionId: string, path: string, signal?: AbortSignal): Promise<Blob> {

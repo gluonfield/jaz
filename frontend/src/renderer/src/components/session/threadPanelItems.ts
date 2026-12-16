@@ -1,5 +1,5 @@
 import { Marked } from 'marked'
-import { findFileReferences, isHTMLPath, isMarkdownPath, isPresentationPath, isSpreadsheetPath, isWordPath, type FileReference } from '@shared/fileReader'
+import { documentFormat, findFileReferences, type FileReference } from '@shared/fileReader'
 import { itemLabel } from '@/components/canvas/board'
 import { savedArtifact, type AppCall } from '@/components/session/appTool'
 import type { CanvasDocument } from '@/lib/api/canvas'
@@ -26,7 +26,7 @@ export function threadPanelItems({ session, messages, events, apps, canvas }: {
   const canvasAvailable = session.runtime_ref?.artifact_surface !== 'canvas'
   const addDocument = (file: FileReference, name?: string) => {
     const { path } = file
-    if (!isMarkdownPath(path) && !isWordPath(path) && !isPresentationPath(path) && !isSpreadsheetPath(path) && !isHTMLPath(path) && !/\.(pdf|svg|txt)$/i.test(path)) return
+    if (!documentFormat(path)) return
     const id = `file:${path}`
     const label = name || path.split(/[\\/]/).pop() || path
     items.set(id, { id, label, tab: { kind: 'file', file } })

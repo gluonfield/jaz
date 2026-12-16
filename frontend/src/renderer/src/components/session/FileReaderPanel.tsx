@@ -17,7 +17,7 @@ import { markdownDocumentTitle } from '@/lib/markdownDocuments'
 import { FileActions } from '@/components/session/FileActions'
 import { Button } from '@/components/ui/Button'
 import { IconButton } from '@/components/ui/IconButton'
-import { isHTMLPath, isMarkdownPath, isPresentationPath, isSpreadsheetPath, isWordPath, resolveFileLink, resolvePageLink, type FileLocation, type FileReference } from '@shared/fileReader'
+import { documentFormat, isMarkdownPath, resolveFileLink, resolvePageLink, type FileLocation, type FileReference } from '@shared/fileReader'
 
 const SpreadsheetFileView = lazy(() => import('@/components/session/SpreadsheetFileView'))
 const PDFFileView = lazy(() => import('@/components/session/PDFFileView'))
@@ -45,8 +45,6 @@ export const FileReaderPanel = memo(function FileReaderPanel({
 }) {
   const filePath = fileRef?.path ?? ''
   const runId = effectiveCloudRunId(sessionId, cloudRunId)
-  const pdf = isPDFPath(filePath)
-  const word = isWordPath(filePath)
   const loadBytes = useCallback((signal: AbortSignal) => sessionFileBytes(sessionId, filePath, signal, runId), [sessionId, filePath, runId])
   const resolvePdfUrl = useCallback(async (signal: AbortSignal) => {
     const trimmed = filePath.trim()
@@ -61,14 +59,23 @@ export const FileReaderPanel = memo(function FileReaderPanel({
       return null
     }
   }, [sessionId, filePath, runId])
-  const presentation = isPresentationPath(filePath)
-  const spreadsheet = isSpreadsheetPath(filePath)
   const format = documentFormat(filePath)
   const markdown = format === 'md'
-  const scrollsInternally = pdf || word || presentation || spreadsheet || format === 'html'
+  const spreadsheet = format === 'spreadsheet'
+  const source = { sessionId, cloudRunId: runId, path: filePath }
+  const location = fileRef?.location
+  let reader
+  if (format === 'pdf') {
+    reader = <PDFFileView load={loadBytes} resolveUrl={resolvePdfUrl} location={location} visible={visible} />
+  } else if (format === 'docx') {
+    reader = <WordFileView load={loadBytes} location={location} visible={visible} />
+  } else if (format === 'pptx') {
+    reader = <PptxFileView {...source} working={working} visible={visible} location={location} onSend={onSend} />
+  }
+  const scrollsInternally = Boolean(reader) || spreadsheet || format === 'html'
   const image = /\.(png|jpe?g|gif|webp|avif|bmp|ico)$/i.test(filePath)
   const follows = (markdown || spreadsheet) && working
-  const file = useQuery({ ...sessionFileQuery(sessionId, filePath, runId), enabled: visible && Boolean(filePath) && !pdf && !word && !presentation && !image, refetchInterval: follows ? 2000 : false })
+  const file = useQuery({ ...sessionFileQuery(sessionId, filePath, runId), enabled: visible && Boolean(filePath) && !reader && !image, refetchInterval: follows ? 2000 : false })
   useRefetchAfterWork(follows, file.refetch)
   const health = useQuery({ ...healthQuery, enabled: visible && Boolean(filePath) && !runId })
   const [draft, setDraft] = useState(filePath)
@@ -90,10 +97,10 @@ export const FileReaderPanel = memo(function FileReaderPanel({
   }
 
   if (markdown && file.data && isEditableDocument(file.data)) {
-    return <DocumentEditor key={`${sessionId}:${filePath}`} sessionId={sessionId} cloudRunId={runId} path={filePath} file={file.data} location={fileRef?.location} active={visible} onOpenFile={onOpenFile} onClose={onClose} />
+    return <DocumentEditor key={`${sessionId}:${filePath}`} {...source} file={file.data} location={location} active={visible} onOpenFile={onOpenFile} onClose={onClose} />
   }
   const content = file.data?.binary || file.data?.truncated ? undefined : file.data?.content
-  const app: AppSource | undefined = format && file.data && content?.trim() ? {
+  const app: AppSource | undefined = (markdown || format === 'html' || format === 'svg') && file.data && content?.trim() ? {
     sourceKey: file.data.path,
     bundle: () => markdown
       ? { title: markdownDocumentTitle(content, filePath), kind: 'document', entry: 'index.md', markdown: content }
@@ -104,7 +111,7 @@ export const FileReaderPanel = memo(function FileReaderPanel({
     <div className="flex h-full min-h-0 flex-col">
       {markdown ? (
         <DocumentHeader title={markdownDocumentTitle(file.data?.content ?? '', filePath)} onClose={onClose}>
-          <FileActions sessionId={sessionId} cloudRunId={runId} path={filePath} app={app} />
+          <FileActions {...source} app={app} />
         </DocumentHeader>
       ) : <form
         onSubmit={(event) => {
@@ -121,7 +128,7 @@ export const FileReaderPanel = memo(function FileReaderPanel({
           spellCheck={false}
           className="min-w-0 flex-1 bg-transparent font-mono text-[12px] text-ink outline-none placeholder:text-ink-3"
         />
-        {filePath ? <FileActions sessionId={sessionId} cloudRunId={runId} path={filePath} app={app} /> : null}
+        {filePath ? <FileActions {...source} app={app} /> : null}
         <IconButton size="sm" aria-label="Close file" onClick={onClose}><X size={16} /></IconButton>
       </form>}
       {inputError ? (
@@ -139,22 +146,14 @@ export const FileReaderPanel = memo(function FileReaderPanel({
             <img src={`data:image/svg+xml,${encodeURIComponent(content)}`} alt={filePath} className="max-h-full max-w-full object-contain" />
           </div>
         ) : image || (format === 'svg' && !file.isPending) ? (
-          <SessionImageFileView key={`${sessionId}:${runId ?? ''}:${filePath}`} sessionId={sessionId} path={filePath} cloudRunId={runId} />
-        ) : pdf ? (
-          <Suspense fallback={<p className="p-3 text-[12px] text-ink-3">Loading PDF…</p>}>
-            <PDFFileView key={`${sessionId}:${runId ?? ''}:${filePath}`} load={loadBytes} resolveUrl={resolvePdfUrl} location={fileRef?.location} visible={visible} />
-          </Suspense>
-        ) : word ? (
-          <Suspense fallback={<p className="p-3 text-[12px] text-ink-3">Loading Word document…</p>}>
-            <WordFileView key={`${sessionId}:${runId ?? ''}:${filePath}`} load={loadBytes} location={fileRef?.location} visible={visible} />
-          </Suspense>
-        ) : presentation ? (
-          <Suspense fallback={<p className="p-3 text-[12px] text-ink-3">Loading presentation…</p>}>
-            <PptxFileView key={`${sessionId}:${runId ?? ''}:${filePath}`} sessionId={sessionId} cloudRunId={runId} path={filePath} working={working} visible={visible} page={fileRef?.location?.page} onSend={onSend} />
+          <SessionImageFileView key={`${sessionId}:${runId ?? ''}:${filePath}`} {...source} />
+        ) : reader ? (
+          <Suspense key={`${sessionId}:${runId ?? ''}:${filePath}`} fallback={<p className="p-3 text-[12px] text-ink-3">Loading document…</p>}>
+            {reader}
           </Suspense>
         ) : spreadsheet && file.isSuccess ? (
           <Suspense fallback={<p className="p-3 text-[12px] text-ink-3">Loading spreadsheet…</p>}>
-            <SpreadsheetFileView key={`${filePath}:${runId ?? ''}:${fileRef?.location?.sheet ?? ''}:${fileRef?.location?.range ?? ''}`} sessionId={sessionId} cloudRunId={runId} path={filePath} version={file.data?.version} visible={visible} initialSheet={fileRef?.location?.sheet} initialSelection={fileRef?.location?.range} />
+            <SpreadsheetFileView key={`${filePath}:${runId ?? ''}:${location?.sheet ?? ''}:${location?.range ?? ''}`} {...source} version={file.data?.version} visible={visible} initialSheet={location?.sheet} initialSelection={location?.range} />
           </Suspense>
         ) : file.isPending ? (
           <div className="flex items-center gap-2 px-3 py-4 text-[12px] text-ink-3">
@@ -186,7 +185,7 @@ export const FileReaderPanel = memo(function FileReaderPanel({
             cloudRunId={runId}
             path={file.data.path}
             content={file.data.content ?? ''}
-            location={fileRef?.location}
+            location={location}
             onOpenFile={onOpenFile}
             active={visible}
           />
@@ -195,13 +194,6 @@ export const FileReaderPanel = memo(function FileReaderPanel({
     </div>
   )
 })
-
-function documentFormat(path: string) {
-  if (isMarkdownPath(path)) return 'md'
-  if (isHTMLPath(path)) return 'html'
-  if (/\.svg$/i.test(path)) return 'svg'
-  return undefined
-}
 
 function FilePreview({
   sessionId,
@@ -299,8 +291,4 @@ function SessionImageFileView({ sessionId, path, cloudRunId }: { sessionId: stri
         className="max-h-full max-w-full object-contain outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10" />
     </div>
   )
-}
-
-function isPDFPath(path: string): boolean {
-  return /\.pdf$/i.test(path)
 }

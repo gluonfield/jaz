@@ -17,11 +17,7 @@ export interface FileReferenceMatch {
   reference: FileReference
 }
 
-export function isHTMLPath(path: string): boolean {
-  return /\.html?$/i.test(path)
-}
-
-export function isSpreadsheetPath(path: string): boolean {
+function isSpreadsheetPath(path: string): boolean {
   return /\.(csv|tsv|xlsx|xls|xlsm|xlsb|ods)$/i.test(path)
 }
 
@@ -29,12 +25,15 @@ export function isMarkdownPath(path: string): boolean {
   return /\.(md|markdown)$/i.test(path)
 }
 
-export function isPresentationPath(path: string): boolean {
-  return /\.pptx$/i.test(path)
-}
-
-export function isWordPath(path: string): boolean {
-  return /\.docx$/i.test(path)
+export function documentFormat(path: string) {
+  if (isMarkdownPath(path)) return 'md'
+  if (isSpreadsheetPath(path)) return 'spreadsheet'
+  if (/\.html?$/i.test(path)) return 'html'
+  if (/\.docx$/i.test(path)) return 'docx'
+  if (/\.pptx$/i.test(path)) return 'pptx'
+  if (/\.pdf$/i.test(path)) return 'pdf'
+  if (/\.svg$/i.test(path)) return 'svg'
+  if (/\.txt$/i.test(path)) return 'txt'
 }
 
 export function isFileURL(value: string): boolean {

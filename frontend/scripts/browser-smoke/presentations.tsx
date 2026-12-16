@@ -29,25 +29,33 @@ export async function exercisePresentations() {
     if (context?.type !== 'selection') throw new Error('Expected a slide selection')
     sent.push(text, context.text)
   }
-  const render = (onSend?: SendMessageHandler) => root.render(<StrictMode>
+  const render = (onSend?: SendMessageHandler, page?: number) => root.render(<StrictMode>
     <QueryClientProvider client={client}>
-      <FileReaderPanel sessionId="tabs" fileRef={{ path: 'yield.pptx' }} visible working onSend={onSend} onOpenFile={() => {}} onClose={() => {}} />
+      <FileReaderPanel sessionId="tabs" fileRef={{ path: 'yield.pptx', location: page ? { page } : undefined }} visible working onSend={onSend} onOpenFile={() => {}} onClose={() => {}} />
     </QueryClientProvider>
   </StrictMode>)
   try {
-    render(send)
+    render(send, 2)
     await until('No presentation thumbnails', () => button('Slide 2')?.textContent?.includes('Monthly yield'))
-    button('Slide 2')!.click()
-    await until('No chart on slide 2', () => slide()?.querySelector('canvas'))
+    await until('No chart on linked slide', () => slide()?.querySelector('canvas'))
+    button('Slide 1')!.click()
+    await until('Thumbnail did not navigate', () => button('Previous slide')?.disabled)
+    render(send, 2)
+    await until('Reopening the same slide link did not navigate', () => slide()?.querySelector('canvas'))
     const caption = Array.from(slide()!.querySelectorAll('span')).find((el) => el.textContent === 'Monthly yield')!
     const box = caption.getBoundingClientRect()
-    await window.smoke.pointer('mouseMove', box.left + 5, box.top + box.height / 2)
+    const startX = box.left + 5
+    const startY = box.top + box.height / 2
+    await window.smoke.pointer('mouseMove', startX, startY)
     await until('No element action', () => button('Ask for changes'))
     await window.smoke.capture('presentation-hover')
     const action = button('Ask for changes')!.getBoundingClientRect()
     const x = action.left + action.width / 2
     const y = action.top + action.height / 2
-    await window.smoke.pointer('mouseMove', x, y)
+    for (let step = 1; step <= 12; step++) {
+      await window.smoke.pointer('mouseMove', startX + (x - startX) * step / 12, startY + (y - startY) * step / 12)
+      await new Promise(requestAnimationFrame)
+    }
     await window.smoke.pointer('mouseDown', x, y)
     await window.smoke.pointer('mouseUp', x, y)
     await until('No inline change request', () => host.querySelector('input[placeholder="Describe your changes…"]'))

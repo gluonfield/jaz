@@ -487,7 +487,7 @@ test('a versioned file read probes a single byte and fetches the full Cloud obje
     ranges.push(range)
     return new Response(range ? 'P' : 'PK-data', { status: range ? 206 : 200, headers: { ETag: etag } })
   })
-  const read = version => api.sessionFileUpdate('thread', '/workspace/quarterly.pptx', undefined, 'run_99', version)
+  const read = version => api.sessionFileUpdate('thread', '/workspace/quarterly.pptx', { cloudRunId: 'run_99', version, maxBytes: 7 })
   const first = await read()
   expect(first.version).toBe(etag)
   expect(await read(first.version)).toBeNull()
@@ -502,10 +502,27 @@ test('file updates without an ETag detect same-length replacements and skip iden
   const api = fixture()
   let file = 'PK-A'
   replace('fetch', async () => new Response(file))
-  const read = version => api.sessionFileUpdate('thread', 'slides.pptx', undefined, 'run_99', version)
+  const read = version => api.sessionFileUpdate('thread', 'slides.pptx', { cloudRunId: 'run_99', version, maxBytes: 4 })
   const first = await read()
   expect(await read(first.version)).toBeNull()
   file = 'PK-B'
   const changed = await read(first.version)
   expect(new TextDecoder().decode(changed.bytes)).toBe(file)
+})
+
+test('a file with no content length stops streaming at the preview limit', async () => {
+  const api = fixture()
+  let cancelled = false
+  let chunks = 0
+  replace('fetch', async () => new Response(new ReadableStream({
+    pull(controller) {
+      controller.enqueue(new Uint8Array(4))
+      if (++chunks === 10) controller.close()
+    },
+    cancel() {
+      cancelled = true
+    },
+  })))
+  await expect(api.sessionFileUpdate('thread', 'slides.pptx', { cloudRunId: 'run_99', maxBytes: 5 })).rejects.toThrow('too large')
+  expect(cancelled).toBe(true)
 })

@@ -1,58 +1,48 @@
-import { renderSlide, type PresentationData, type SlideData, type SlideHandle } from '@gluonfield/pptx-renderer/source'
+import { renderSlide, type PresentationData, type SlideData } from '@gluonfield/pptx-renderer/source'
 import { ArrowUp, MessageSquarePlus } from 'lucide-react'
+import { useInView } from 'motion/react'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { IconButton } from '@/components/ui/IconButton'
 import { layoutRect } from '@/lib/dom/zoom'
 import type { SendMessageHandler } from '@/lib/sendMessage'
 
 type Slide = { model: PresentationData; slide: SlideData }
+type SlideSelection = { target: HTMLElement; anchor: number; comment?: string }
 
-export function SlideCanvas({ model, slide, thumbnail = false }: Slide & { thumbnail?: boolean }) {
+export function SlideThumbnail({ model, slide }: Slide) {
+  const root = useRef<HTMLDivElement>(null)
+  const visible = useInView(root, { margin: '160px' })
+  return <div ref={root} inert className="mb-1 overflow-hidden rounded-sm shadow-sm ring-1 ring-border group-hover:ring-ink-3 group-aria-[current=page]:ring-2 group-aria-[current=page]:ring-blue-500" style={{ aspectRatio: model.width / model.height }}>
+    {visible ? <SlideCanvas model={model} slide={slide} /> : null}
+  </div>
+}
+
+function SlideCanvas({ model, slide }: Slide) {
   const root = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const host = root.current!
-    let handle: SlideHandle | undefined
-    const scale = () => {
-      if (handle) handle.element.style.transform = `scale(${layoutRect(host).width / model.width})`
-    }
-    const resize = new ResizeObserver(scale)
-    const mount = () => {
-      if (handle) return
-      handle = renderSlide(model, slide, {
-        externalMedia: 'block',
-        pdfjs: false,
-        onNodeRendered: thumbnail ? undefined : (element, node, part) => {
-          element.dataset.pptxTarget = `${part} · ${node.nodeType} #${node.id} “${node.name}”`
-        },
-      })
-      const { element } = handle
-      element.querySelectorAll('a[href]').forEach(link => link.removeAttribute('href'))
-      element.style.transformOrigin = 'top left'
-      host.replaceChildren(element)
-      scale()
-      resize.observe(host)
-    }
-    const unmount = () => {
-      resize.disconnect()
-      handle?.dispose()
-      handle = undefined
-      host.replaceChildren()
-    }
-    if (!thumbnail) {
-      mount()
-      return unmount
-    }
-    const observer = new IntersectionObserver(([entry]) => {
-      if (entry.isIntersecting) mount()
-      else unmount()
-    }, { rootMargin: '160px' })
-    observer.observe(host)
+    const handle = renderSlide(model, slide, {
+      externalMedia: 'block',
+      pdfjs: false,
+      onNodeRendered(element, node, part) {
+        element.dataset.pptxTarget = `${part} · ${node.nodeType} #${node.id} “${node.name}”`
+      },
+    })
+    const { element } = handle
+    element.querySelectorAll('a[href]').forEach(link => link.removeAttribute('href'))
+    element.style.transformOrigin = 'top left'
+    host.replaceChildren(element)
+    const resize = new ResizeObserver(([entry]) => {
+      element.style.transform = `scale(${entry.contentRect.width / model.width})`
+    })
+    resize.observe(host)
     return () => {
-      observer.disconnect()
-      unmount()
+      resize.disconnect()
+      handle.dispose()
+      element.remove()
     }
-  }, [model, slide, thumbnail])
-  return <div ref={root} inert={thumbnail} className="size-full overflow-hidden bg-white text-left text-black scheme-light" style={{ font: '16px/normal Arial' }} />
+  }, [model, slide])
+  return <div ref={root} className="size-full overflow-hidden bg-white text-left text-black scheme-light" style={{ font: '16px/normal Arial' }} />
 }
 
 function slideContext(path: string, slide: SlideData, target: HTMLElement) {
@@ -69,55 +59,47 @@ export function PptxSlide({ model, slide, zoom, path, onSend }: Slide & {
   onSend?: SendMessageHandler
 }) {
   const viewport = useRef<HTMLDivElement>(null)
-  const [fit, setFit] = useState(0)
-  const [target, setTarget] = useState<HTMLElement>()
-  const [comment, setComment] = useState<string>()
-  const composing = comment !== undefined
-  const dismiss = () => {
-    setTarget(undefined)
-    setComment(undefined)
+  const [selection, setSelection] = useState<SlideSelection>()
+  const dismiss = () => setSelection(undefined)
+  const hover = (target: HTMLElement, clientX?: number) => {
+    if (!onSend || selection?.comment !== undefined || target === selection?.target) return
+    // Keep a direct path to the button even at the edge of a wide text box.
+    const { left, width } = target.getBoundingClientRect()
+    const anchor = clientX === undefined || !width ? 0.5 : (clientX - left) / width
+    setSelection({ target, anchor })
   }
-  useLayoutEffect(() => {
-    const observer = new ResizeObserver(([{ contentRect }]) => {
-      if (contentRect.width && contentRect.height) setFit(Math.min(contentRect.width / model.width, contentRect.height / model.height))
-    })
-    observer.observe(viewport.current!)
-    return () => observer.disconnect()
-  }, [model])
-  const scale = fit * zoom / 100
+  const aspectRatio = model.width / model.height
   return <div className="relative min-w-0 flex-1 overflow-hidden" onPointerLeave={() => {
-    if (!composing) setTarget(undefined)
+    if (selection?.comment === undefined) dismiss()
   }} onKeyDown={event => {
-    if (event.key === 'Escape' && target) {
+    if (event.key === 'Escape' && selection) {
       event.stopPropagation()
       dismiss()
     }
   }}>
-    <div ref={viewport} className="scrollbar-quiet absolute inset-0 flex overflow-auto bg-ink/[0.035] p-3">
-      {fit > 0 ? <div className="relative m-auto shrink-0 shadow-md outline-1 outline-black/10" tabIndex={0} role="region"
+    <div ref={viewport} className="scrollbar-quiet absolute inset-0 flex overflow-auto bg-ink/[0.035] p-3 [container-type:size]">
+      <div className="relative m-auto shrink-0 shadow-md outline-1 outline-black/10" tabIndex={0} role="region"
         aria-label={`Slide ${slide.index + 1} of ${model.slides.length}`}
-        style={{ width: model.width * scale, height: model.height * scale }}
+        style={{ aspectRatio, width: `min(${zoom}cqw, ${zoom * aspectRatio}cqh)` }}
         onFocus={event => {
-          if (onSend && event.currentTarget.matches(':focus-visible')) setTarget(event.currentTarget)
+          if (event.currentTarget.matches(':focus-visible')) hover(event.currentTarget)
         }}
         onPointerOver={event => {
-          if (!onSend || composing || !(event.target instanceof Element)) return
-          setTarget(event.target.closest<HTMLElement>('[data-pptx-target]') ?? event.currentTarget)
+          if (event.target instanceof Element) hover(event.target.closest<HTMLElement>('[data-pptx-target]') ?? event.currentTarget, event.clientX)
         }}>
         <SlideCanvas model={model} slide={slide} />
-      </div> : null}
+      </div>
     </div>
-    {target && onSend ? <ChangeRequest target={target} viewport={viewport.current!} comment={comment} setComment={setComment} dismiss={dismiss} send={text => {
-      void onSend(text, { contexts: [{ id: crypto.randomUUID(), type: 'selection', text: slideContext(path, slide, target) }] })
+    {selection && onSend ? <ChangeRequest {...selection} viewport={viewport.current!} setComment={comment => setSelection({ ...selection, comment })} dismiss={dismiss} send={text => {
+      const context = slideContext(path, slide, selection.target)
+      void onSend(text, { contexts: [{ id: crypto.randomUUID(), type: 'selection', text: context }] })
       dismiss()
     }} /> : null}
   </div>
 }
 
-function ChangeRequest({ target, viewport, comment, setComment, dismiss, send }: {
-  target: HTMLElement
+function ChangeRequest({ target, anchor, viewport, comment, setComment, dismiss, send }: SlideSelection & {
   viewport: HTMLElement
-  comment?: string
   setComment: (value: string) => void
   dismiss: () => void
   send: (text: string) => void
@@ -132,8 +114,8 @@ function ChangeRequest({ target, viewport, comment, setComment, dismiss, send }:
       const top = rect.top - frame.top
       Object.assign(outline.current!.style, { left: left + 'px', top: top + 'px', width: rect.width + 'px', height: rect.height + 'px' })
       const half = bar.current!.offsetWidth / 2 + 4
-      bar.current!.style.left = Math.max(half, Math.min(frame.width - half, left + rect.width / 2)) + 'px'
-      bar.current!.style.top = Math.max(4, Math.min(frame.height - 50, top - bar.current!.offsetHeight)) + 'px'
+      bar.current!.style.left = Math.max(half, Math.min(frame.width - half, left + rect.width * anchor)) + 'px'
+      bar.current!.style.top = Math.max(4, Math.min(frame.height, top) - bar.current!.offsetHeight) + 'px'
     }
     position()
     const observer = new ResizeObserver(position)
@@ -146,7 +128,7 @@ function ChangeRequest({ target, viewport, comment, setComment, dismiss, send }:
       viewport.removeEventListener('scroll', position)
       observer.disconnect()
     }
-  }, [target, viewport])
+  }, [target, anchor, viewport])
   return <>
     <div ref={outline} className="pointer-events-none absolute outline-2 outline-blue-500" />
     <div ref={bar} className="absolute max-w-[calc(100%-12px)] -translate-x-1/2 pb-2">
