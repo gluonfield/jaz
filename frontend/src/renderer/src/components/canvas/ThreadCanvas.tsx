@@ -20,6 +20,7 @@ import './canvas-format.css'
 import { Minus, Plus } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import type { CanvasItem, CanvasPatch, CanvasView } from '@/lib/api/canvas'
+import { dataTransferHasFiles } from '@/components/ui/fileTransfer'
 import { useToast } from '@/components/ui/toast'
 import { apiBaseUrl } from '@/lib/api/client'
 import { useArtifactThemeCSS } from '@/lib/hooks/useArtifactThemeCSS'
@@ -352,7 +353,12 @@ function Board({ sessionId, cloudRunId, pageId, pageName, inset, bindSelection, 
       onPointerDownCapture={touch}
       onWheelCapture={touch}
       onKeyDownCapture={touch}
-      onDragOver={(event) => event.dataTransfer.types.includes('Files') && event.preventDefault()}
+      onDragOver={(event) => {
+        if (!dataTransferHasFiles(event.dataTransfer)) return
+        // The app's drop guard refuses file drops by default; the board takes them itself.
+        event.preventDefault()
+        event.dataTransfer.dropEffect = 'copy'
+      }}
       onDrop={(event) => {
         const files = [...event.dataTransfer.files]
         if (!files.length) return

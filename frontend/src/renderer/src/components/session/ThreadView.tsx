@@ -581,7 +581,7 @@ export function ThreadView({
             clip horizontal overflow so it can't be revealed by scrolling.
             Desktop: the thread reaches up under the card's floating title row
             so messages scroll beneath it. */}
-        <FileDropScope ref={canvas || floatPanel ? undefined : sidePanel.containerRef} className="relative -mt-[var(--titlebar-height,0px)] flex h-[calc(100%+var(--titlebar-height,0px))] max-sm:overflow-x-clip">
+        <FileDropScope ref={canvas || floatPanel ? undefined : sidePanel.containerRef} className="-mt-[var(--titlebar-height,0px)] flex h-[calc(100%+var(--titlebar-height,0px))] max-sm:overflow-x-clip">
           <SessionTitlebar
             session={session}
             isMobile={isMobile}

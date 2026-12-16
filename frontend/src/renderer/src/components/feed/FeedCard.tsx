@@ -9,6 +9,7 @@ import { ComposerCard } from '@/components/session/Composer'
 import { OverviewPanel } from '@/components/session/OverviewPanel'
 import { Transcript } from '@/components/session/Transcript'
 import { deriveSessionView, type SessionView } from '@/components/session/sessionView'
+import { FileDropScope } from '@/components/ui/FileDrop'
 import { IconButton } from '@/components/ui/IconButton'
 import { SkeletonRows } from '@/components/ui/Skeleton'
 import { toLayoutRect } from '@/lib/dom/zoom'
@@ -167,7 +168,7 @@ export function FeedCard({
                   <SkeletonRows count={3} />
                 )}
               </div>
-              <div className="mt-3">
+              <FileDropScope className="mt-3">
                 <ComposerCard
                   streaming={false}
                   placeholder="Reply…"
@@ -176,7 +177,7 @@ export function FeedCard({
                   onSend={sendDeferred}
                   onTextChange={cancel}
                 />
-              </div>
+              </FileDropScope>
             </div>
           </motion.div>
         ) : null}

@@ -143,7 +143,7 @@ export function GroupChat({ group, bots }: { group: Bot; bots: Bot[] }) {
   )
 
   return (
-    <FileDropScope className="relative flex h-full">
+    <FileDropScope className="flex h-full">
       <div className="flex min-w-0 flex-1 flex-col">
         <div ref={attachScroll} onScroll={onScroll} className="scrollbar-quiet min-h-0 flex-1 overflow-y-auto">
           <div className={`${THREAD_COLUMN_CLASS} flex min-h-full flex-col justify-end py-6`}>

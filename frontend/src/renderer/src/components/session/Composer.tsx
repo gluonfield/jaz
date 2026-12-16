@@ -93,7 +93,7 @@ export function ComposerCard({
   onQueuePrompt?: SendMessageHandler
   commands?: AgentSessionCommand[]
   optionsSlot?: ReactNode
-  // Whether the options menu offers Add files.
+  // Whether the composer takes files, from Add files or a drop.
   attachable?: boolean
   onStop?: () => void
   /** stops the goal auto-continuation loop server-side */
@@ -143,8 +143,8 @@ export function ComposerCard({
     disabled,
     onUploadAttachment,
   })
-  const { dropTargetRef, dragging: draggingFiles, resolving, overlay } = useFileDropTarget<HTMLDivElement>({
-    disabled,
+  const { resolving, overlay } = useFileDropTarget({
+    disabled: disabled || !attachable,
     identity: draftStorageKey,
     onAttach: (files, paths) => {
       attachmentDraft.addFiles(files)
@@ -401,7 +401,6 @@ export function ComposerCard({
 
   return (
     <div
-      ref={dropTargetRef}
       className="relative"
       onPasteCapture={onPasteCapture}
       onKeyDownCapture={(event) => {
@@ -417,7 +416,7 @@ export function ComposerCard({
       {/* The whole card is a click target for the textarea. */}
       <ComposerFrame
         chat={chat}
-        className={`flex cursor-text flex-col gap-1.5 ${draggingFiles ? 'shadow-[0_0_0_1px_var(--color-primary),0_10px_35px_rgba(0,0,0,0.16)]' : ''}`}
+        className="flex cursor-text flex-col gap-1.5"
         onClick={(e) => {
           if ((e.target as HTMLElement).closest('button, textarea, input')) return
           mention.textareaRef.current?.focus()

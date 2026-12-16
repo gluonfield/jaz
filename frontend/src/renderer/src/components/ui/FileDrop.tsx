@@ -1,46 +1,56 @@
 import { Folder, Paperclip } from 'lucide-react'
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
+import { AnimatePresence, motion } from 'motion/react'
 import {
-  type HTMLAttributes,
+  type ComponentProps,
+  type RefCallback,
   createContext,
-  forwardRef,
+  useCallback,
   useContext,
   useEffectEvent,
-  useId,
   useLayoutEffect,
-  useRef,
   useState,
 } from 'react'
+import { createPortal } from 'react-dom'
 import { Button } from '@/components/ui/Button'
 import { Modal } from '@/components/ui/Modal'
 import { dataTransferHasFiles } from '@/components/ui/fileTransfer'
 import { useToast } from '@/components/ui/toast'
 import { apiWorkspaceSignal } from '@/lib/api/client'
 import { prepareFileDrop, type FolderSummary, type UploadEntry } from '@/lib/droppedFiles'
+import { useReducedEffectsMotion } from '@/lib/effectsMotion'
 import { formatBytes } from '@/lib/format/bytes'
 
 // File dropping, in one place: the app-shell guard that keeps a stray drop from
-// navigating the window to its file:// URL, the scoped drop hook, and the
-// local overlay. Guard and zones coordinate through
-// event phases — the guard denies in capture (dropEffect 'none'), an active
-// drop zone re-allows in bubble ('copy'). Text drags pass through untouched
-// so dragging a selection into an input stays native.
+// navigating the window to its file:// URL, the scope a drop lands anywhere in,
+// and the drop hook that lights that scope up. Guard and zones coordinate
+// through event phases — the guard denies in capture (dropEffect 'none'), an
+// active drop zone re-allows in bubble ('copy'). Text drags pass through
+// untouched so dragging a selection into an input stays native.
 
-const FileDropScopeContext = createContext<string | undefined>(undefined)
+const FileDropScopeContext = createContext<HTMLElement | null>(null)
 
-export const FileDropScope = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivElement>>(function FileDropScope(
-  { children, ...props },
-  ref,
-) {
-  const id = useId()
+/** The region a drop target inside it takes files from; a nested scope is a region of its own. */
+export function FileDropScope({ ref, className = '', children, ...props }: Omit<ComponentProps<'div'>, 'ref'> & {
+  ref?: RefCallback<HTMLDivElement>
+}) {
+  const [scope, setScope] = useState<HTMLDivElement | null>(null)
+  const attach = useCallback((node: HTMLDivElement) => {
+    setScope(node)
+    const detach = ref?.(node)
+    return () => {
+      setScope(null)
+      if (detach) detach()
+      else ref?.(null)
+    }
+  }, [ref])
   return (
-    <FileDropScopeContext.Provider value={id}>
-      <div {...props} ref={ref} data-file-drop-scope={id}>
+    <FileDropScopeContext value={scope}>
+      <div {...props} ref={attach} className={`relative ${className}`} data-file-drop-scope="">
         {children}
       </div>
-    </FileDropScopeContext.Provider>
+    </FileDropScopeContext>
   )
-})
+}
 
 /** Install once at startup, before any drop zone mounts. */
 export function installFileDropGuard() {
@@ -70,8 +80,10 @@ type DropTarget = DropZone & (
 
 type Review = { summary: FolderSummary; onClose: (accepted: boolean) => void }
 
-export function useFileDropTarget<T extends HTMLElement>(options: DropTarget) {
+/** Takes files dropped anywhere in the enclosing FileDropScope; place `overlay` anywhere in the tree. */
+export function useFileDropTarget(options: DropTarget) {
   const chat = 'onAttach' in options
+  const scope = useContext(FileDropScopeContext)
   const toast = useToast()
   const [reviews, setReviews] = useState<Review[]>([])
   const confirm = (summary: FolderSummary, signal: AbortSignal) => new Promise<boolean>((resolve) => {
@@ -85,7 +97,7 @@ export function useFileDropTarget<T extends HTMLElement>(options: DropTarget) {
     signal.addEventListener('abort', cancel)
     setReviews((pending) => [...pending, review])
   })
-  const zone = useDropZone<T>(options, async (data, lifetime) => {
+  const { dragging, resolving } = useDropZone(scope, options, async (data, lifetime) => {
     const signal = apiWorkspaceSignal(lifetime)
     try {
       const drop = await prepareFileDrop(data, chat, signal, confirm)
@@ -100,82 +112,68 @@ export function useFileDropTarget<T extends HTMLElement>(options: DropTarget) {
   const review = reviews[0]
   const overlay = (
     <>
-      <FileDropOverlay visible={zone.dragging || (zone.resolving && !review)} preparing={zone.resolving} chat={chat} />
+      {scope && createPortal(<FileDropOverlay visible={dragging || (resolving && !review)} preparing={resolving} chat={chat} />, scope)}
       {review && <FolderPreview {...review} chat={chat} />}
     </>
   )
-  return { ...zone, overlay }
+  return { resolving, overlay }
 }
 
-function useDropZone<T extends HTMLElement>(
+function useDropZone(
+  scope: HTMLElement | null,
   { disabled, identity }: DropZone,
   onDrop: (data: DataTransfer, signal: AbortSignal) => Promise<void>,
 ) {
-  const scope = useContext(FileDropScopeContext)
-  const dropTargetRef = useRef<T>(null)
   const handleDrop = useEffectEvent(onDrop)
   const [dragging, setDragging] = useState(false)
   const [pendingDrops, setPendingDrops] = useState(0)
   useLayoutEffect(() => {
-    const target = dropTargetRef.current
-    if (!target || disabled) return
+    if (!scope || disabled) return
     const controller = new AbortController()
     const { signal } = controller
-    // dragenter/dragleave fire per child; the counter nets out nested targets
-    // so only leaving this scope (or dropping) clears its overlay.
+    // Every element a drag crosses, anywhere in the window, gets a dragenter
+    // and then a dragleave, so the count reaches zero only when the drag
+    // leaves the window. Where it is in between is the element under it.
     let depth = 0
     let watchdog: number | undefined
-    const clear = () => {
+    const end = () => {
       window.clearTimeout(watchdog)
       depth = 0
       setDragging(false)
     }
-    const ownsDrag = (event: DragEvent) => {
-      const hover = document.elementFromPoint(event.clientX, event.clientY)
-      if (!hover) return false
-      if (scope) return hover.closest<HTMLElement>('[data-file-drop-scope]')?.dataset.fileDropScope === scope
-      return target.contains(hover)
-    }
-    const syncDrag = (event: DragEvent) => {
-      if (!ownsDrag(event)) {
-        clear()
-        return false
-      }
-      setDragging(true)
-      armWatchdog()
-      return true
-    }
+    const ownsDrag = (event: DragEvent) =>
+      document.elementFromPoint(event.clientX, event.clientY)?.closest('[data-file-drop-scope]') === scope
     // A hovering drag re-fires dragover every ~350ms, but Chromium sometimes
     // loses the final dragleave; without a heartbeat the overlay would stick
     // after the drag is gone.
-    const armWatchdog = () => {
+    const track = (event: DragEvent) => {
       window.clearTimeout(watchdog)
-      watchdog = window.setTimeout(clear, 1000)
+      watchdog = window.setTimeout(end, 1000)
+      const owned = ownsDrag(event)
+      setDragging(owned)
+      return owned
     }
     const onDragEnter = (event: DragEvent) => {
       if (!dataTransferHasFiles(event.dataTransfer)) return
       depth += 1
-      if (syncDrag(event)) event.preventDefault()
+      if (track(event)) event.preventDefault()
     }
     const onDragOver = (event: DragEvent) => {
       if (!dataTransferHasFiles(event.dataTransfer)) return
-      if (!syncDrag(event)) return
+      if (!track(event)) return
       event.preventDefault()
       if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy'
     }
     const onDragLeave = (event: DragEvent) => {
       if (!dataTransferHasFiles(event.dataTransfer)) return
       depth = Math.max(0, depth - 1)
-      if (depth === 0) clear()
+      if (depth === 0) end()
     }
     const onTargetDrop = async (event: DragEvent) => {
       if (!dataTransferHasFiles(event.dataTransfer)) return
-      if (!ownsDrag(event)) {
-        clear()
-        return
-      }
+      end()
+      if (!ownsDrag(event)) return
       event.preventDefault()
-      clear()
       if (!event.dataTransfer) return
       setPendingDrops((count) => count + 1)
       try {
@@ -190,11 +188,11 @@ function useDropZone<T extends HTMLElement>(
     window.addEventListener('drop', onTargetDrop, { signal })
     return () => {
       controller.abort()
-      clear()
+      end()
       setPendingDrops(0)
     }
   }, [disabled, identity, scope])
-  return { dropTargetRef, dragging, resolving: pendingDrops > 0 }
+  return { dragging, resolving: pendingDrops > 0 }
 }
 
 function FolderPreview({ summary, chat, onClose }: Review & { chat: boolean }) {
@@ -219,36 +217,33 @@ function FolderPreview({ summary, chat, onClose }: Review & { chat: boolean }) {
   )
 }
 
+// The whole scope lights up in the theme's hue, edged like the card it fills,
+// so a drop anywhere in it reads as accepted.
 function FileDropOverlay({ visible, preparing, chat }: { visible: boolean; preparing: boolean; chat: boolean }) {
-  const reducedMotion = useReducedMotion()
+  const reducedMotion = useReducedEffectsMotion()
   return (
     <AnimatePresence initial={false}>
       {visible ? (
         <motion.div
           key="drop-overlay"
-          className="pointer-events-none absolute inset-0 z-file-drop rounded-[14px] bg-bg/68 backdrop-blur-[1.5px]"
+          className="pointer-events-none absolute inset-0 z-file-drop grid place-items-center rounded-[13px] bg-bg/70 p-3 backdrop-blur-[1.5px]"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.18, ease: 'easeOut' }}
         >
-          <div
-            aria-hidden
-            className="absolute inset-0 rounded-[14px] shadow-[inset_0_0_0_1.5px_var(--color-primary),0_10px_35px_rgba(0,0,0,0.16)]"
-          />
+          <div aria-hidden className="absolute inset-0 rounded-[inherit] bg-primary/5 shadow-[inset_0_0_0_2px_var(--color-primary)]" />
           <motion.div
-            className="grid h-full min-h-24 place-items-center p-3"
-            initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 5, scale: 0.985 }}
+            className="relative flex items-center gap-2 rounded-full bg-surface px-4 py-2.5 shadow-[0_2px_8px_rgba(0,0,0,0.08),0_12px_30px_rgba(0,0,0,0.16)]"
+            initial={reducedMotion ? false : { y: 8, scale: 0.98 }}
+            animate={{ y: 0, scale: 1 }}
+            exit={reducedMotion ? undefined : { y: 5, scale: 0.985 }}
             transition={{ type: 'spring', duration: 0.3, bounce: 0 }}
           >
-            <div className="flex items-center gap-2 rounded-full bg-surface px-4 py-2.5 shadow-[0_2px_8px_rgba(0,0,0,0.08),0_12px_30px_rgba(0,0,0,0.16)]">
-              <Paperclip size={15} className="shrink-0 text-primary" />
-              <span className="text-sm font-medium text-ink">
-                {preparing ? 'Preparing files…' : `Drop files or folders to ${chat ? 'attach' : 'upload'}`}
-              </span>
-            </div>
+            <Paperclip size={15} className="shrink-0 text-primary" />
+            <span className="text-sm font-medium text-ink">
+              {preparing ? 'Preparing files…' : `Drop files or folders to ${chat ? 'attach' : 'upload'}`}
+            </span>
           </motion.div>
         </motion.div>
       ) : null}

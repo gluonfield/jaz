@@ -40,7 +40,7 @@ export function NewSessionHome({
   onVoice?: () => void
 }) {
   return (
-    <FileDropScope className="relative isolate h-full">
+    <FileDropScope className="isolate h-full">
       <CanvasDots on={canvas} />
       <HomeStage>
         <div>

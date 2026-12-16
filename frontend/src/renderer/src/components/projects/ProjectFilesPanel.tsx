@@ -109,7 +109,7 @@ function FilesBrowser({ projectId, canEdit }: { projectId: string; canEdit: bool
     if (failed) toast(failed === 1 ? firstError : `${failed} uploads failed. ${firstError}`, 'danger')
     refresh()
   }
-  const { dropTargetRef, overlay } = useFileDropTarget<HTMLDivElement>({
+  const { overlay } = useFileDropTarget({
     disabled: !canEdit,
     identity: `${projectId}/${dir}`,
     onUpload: upload,
@@ -126,7 +126,7 @@ function FilesBrowser({ projectId, canEdit }: { projectId: string; canEdit: bool
   )
 
   return (
-    <div ref={dropTargetRef} className="relative flex min-h-48 flex-col gap-2">
+    <div className="flex min-h-48 flex-col gap-2">
       <div className="flex items-center justify-between gap-2">
         <nav aria-label="Folder" className="flex min-w-0 items-center gap-0.5 text-[13px]">
           {dir ? crumb('Files', '') : null}
