@@ -1,16 +1,9 @@
+import type { MessageAttachment } from '@/components/session/MessageAttachments'
 import type { Attachment } from '@/lib/api/types'
 
-export type ComposerAttachment = {
+export type ComposerAttachment = MessageAttachment & {
   localId: string
-  name: string
-  id?: string
-  uri?: string
-  mime_type?: string
-  size?: number
-  file?: File
   previewFile?: File
-  uploading?: boolean
-  error?: string
 }
 
 export function fileAttachment(file: File): ComposerAttachment {
@@ -25,6 +18,7 @@ export function uploadedAttachment(item: ComposerAttachment): Attachment | null 
     ...(item.uri ? { uri: item.uri } : {}),
     ...(item.mime_type ? { mime_type: item.mime_type } : {}),
     ...(typeof item.size === 'number' && Number.isFinite(item.size) ? { size: item.size } : {}),
+    ...(item.server_path ? { server_path: item.server_path } : {}),
   }
 }
 
@@ -45,6 +39,7 @@ export function withUploadedAttachment(item: ComposerAttachment, attachment: Att
     ...(attachment.uri ? { uri: attachment.uri } : {}),
     ...(attachment.mime_type ? { mime_type: attachment.mime_type } : {}),
     ...(typeof attachment.size === 'number' && Number.isFinite(attachment.size) ? { size: attachment.size } : {}),
+    ...(attachment.server_path ? { server_path: attachment.server_path } : {}),
     ...(previewFile ? { previewFile } : {}),
   }
 }

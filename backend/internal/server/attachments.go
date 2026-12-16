@@ -37,7 +37,7 @@ func (s *Server) handleUploadAttachment(w http.ResponseWriter, r *http.Request, 
 		writeError(w, status, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, attachmentResponseFromStorage(attachment))
+	writeJSON(w, http.StatusOK, attachment)
 }
 
 func (s *Server) handleAttachmentContent(w http.ResponseWriter, r *http.Request, session storage.Session, id string) {

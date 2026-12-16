@@ -37,10 +37,10 @@ func TestUploadAttachmentStoresServerFile(t *testing.T) {
 	if attachment.ID == "" || attachment.Name != "bad name-.txt" || attachment.Size != int64(len("hello attachment")) {
 		t.Fatalf("attachment metadata = %#v", attachment)
 	}
-	if attachment.URI != "" || attachment.ServerPath != "" {
-		t.Fatalf("upload response leaked server resource fields: %#v", attachment)
-	}
 	metadata := readTestAttachmentMetadata(t, workspace, session.ID, attachment.ID)
+	if attachment.URI != "" || attachment.ServerPath != metadata.ServerPath {
+		t.Fatalf("upload response = %#v, want the reader path %q and no file URI", attachment, metadata.ServerPath)
+	}
 	if !strings.HasPrefix(metadata.ServerPath, filepath.Join(workspace, ".jaz-attachments", session.ID)) {
 		t.Fatalf("server path %q outside attachment dir", metadata.ServerPath)
 	}

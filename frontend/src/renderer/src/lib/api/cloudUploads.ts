@@ -190,6 +190,19 @@ export function cloudRunFilePath(runId: string, relpath: string): string {
   return `/v1/runs/${encodeURIComponent(runId)}/files/${encodedPath}`
 }
 
+// The file of `runId` a run file URL names; undefined for any other URL.
+export function cloudRunFileRelpath(url: string, runId: string): string | undefined {
+  const prefix = `/v1/runs/${encodeURIComponent(runId)}/files/`
+  const path = url.split(/[?#]/, 1)[0]
+  const start = path.indexOf(prefix)
+  if (start < 0) return undefined
+  try {
+    return path.slice(start + prefix.length).split('/').map(decodeURIComponent).join('/')
+  } catch {
+    return undefined
+  }
+}
+
 export function cloudRunFileUrl(runId: string, relpath: string): string {
   return cloudEmbeddedGetUrl(cloudRunFilePath(runId, relpath))
 }

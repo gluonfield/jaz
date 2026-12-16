@@ -1,7 +1,11 @@
 import { useState } from 'react'
 import { File as FileIcon, Image as ImageIcon, LoaderCircle, X } from 'lucide-react'
+import { documentKind, FileTypeIcon, type DocumentKind } from '@/components/ui/FileTypeIcon'
 import { Modal } from '@/components/ui/Modal'
-import { sessionAttachmentUrl } from '@/lib/api/sessions'
+import { cloudRunFileRelpath } from '@/lib/api/cloudUploads'
+import { effectiveCloudRunId, sessionAttachmentUrl } from '@/lib/api/sessions'
+import type { Attachment } from '@/lib/api/types'
+import { useFileLinks } from '@/lib/fileLinks'
 import { useObjectUrl } from '@/lib/hooks/useObjectUrl'
 
 const IMAGE_MIME_TYPES = new Set([
@@ -16,12 +20,8 @@ const IMAGE_MIME_TYPES = new Set([
   'image/webp',
 ])
 
-export interface MessageAttachment {
-  id?: string
+export type MessageAttachment = Partial<Attachment> & {
   name: string
-  uri?: string
-  mime_type?: string
-  size?: number
   file?: File
   uploading?: boolean
   error?: string
@@ -71,6 +71,10 @@ export function AttachmentTile({
   const objectUrl = useObjectUrl(isImage ? attachment.file : undefined)
   const src = objectUrl || attachmentContentUrl(attachment, attachmentSessionId)
   const available = isImage && Boolean(src) && src !== failedSrc
+  const kind = documentKind(attachment.name)
+  if (kind) {
+    return <DocumentCard attachment={attachment} kind={kind} variant={variant} />
+  }
   if (!available && variant === 'message') {
     return <FileAttachmentPill attachment={attachment} />
   }
@@ -116,6 +120,40 @@ export function AttachmentTile({
       ) : null}
     </>
   )
+}
+
+// A document opens in the thread's reader: by its server path on a local
+// backend, or as a file of the thread's run in Cloud.
+function DocumentCard({ attachment, kind, variant }: { attachment: MessageAttachment; kind: DocumentKind; variant: 'composer' | 'message' }) {
+  const links = useFileLinks()
+  const runId = links ? effectiveCloudRunId(links.sessionId, links.cloudRunId) : undefined
+  const path = runId ? cloudRunFileRelpath(attachment.uri ?? '', runId) : attachment.server_path
+  const status = attachmentStatus(attachment)
+  const content = (
+    <>
+      <FileTypeIcon kind={kind} />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-sm/5 font-medium text-ink">{attachment.name}</span>
+        <span role={status ? 'status' : undefined} className={`flex items-center gap-1 text-[13px]/[18px] ${attachment.error ? 'text-danger' : 'text-ink-3'}`}>
+          {attachment.uploading ? <LoaderCircle size={11} className="animate-spin" aria-hidden /> : null}
+          {status || kind.type}
+        </span>
+      </span>
+    </>
+  )
+  // In the composer the card keeps clear of its remove button.
+  const className = `flex w-80 max-w-full items-center gap-3 rounded-[14px] border border-border py-2.5 pl-3 text-left ${variant === 'composer' ? 'bg-bg pr-11' : 'bg-surface pr-4'}`
+  return links && path ? (
+    <button
+      type="button"
+      aria-label={`Open ${attachment.name}`}
+      title={attachment.name}
+      className={`${className} cursor-pointer transition-colors duration-150 hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary`}
+      onClick={() => links.onOpen({ path })}
+    >
+      {content}
+    </button>
+  ) : <div title={attachment.error ?? attachment.name} className={className}>{content}</div>
 }
 
 export function AttachmentStatusBadge({ attachment }: { attachment: MessageAttachment }) {

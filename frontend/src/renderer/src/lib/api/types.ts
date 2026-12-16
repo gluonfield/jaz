@@ -361,6 +361,7 @@ export type MessageBlock =
       uri?: string
       mime_type?: string
       size?: number
+      server_path?: string
     }
   | { type: 'tool'; id: string; name: string; input_json?: string; result?: string }
 

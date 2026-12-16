@@ -48,7 +48,6 @@ func Messages(records []storage.Message) []Message {
 		for _, block := range blocks {
 			switch block.Type {
 			case storage.BlockTypeAttachment:
-				block.ServerPath = ""
 				block.URI = displayURI(block.URI)
 			case storage.BlockTypeClientRequest:
 				message.ClientMessageID = block.RequestID
@@ -64,7 +63,6 @@ func Messages(records []storage.Message) []Message {
 func attachments(in []protocol.Attachment) []protocol.Attachment {
 	out := append([]protocol.Attachment(nil), in...)
 	for i := range out {
-		out[i].ServerPath = ""
 		out[i].URI = displayURI(out[i].URI)
 	}
 	return out

@@ -36,6 +36,7 @@ export function userInputMessageBlocks(
             uri: attachment.uri,
             mime_type: attachment.mime_type,
             size: attachment.size,
+            server_path: attachment.server_path,
           }]
         : [],
     ),
