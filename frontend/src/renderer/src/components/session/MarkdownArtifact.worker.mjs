@@ -35,7 +35,16 @@ const render = (text, component = RenderedMarkdown, props = {}, documentPath = '
 )
 const full = '<!doctype html><html><head><title>Full</title></head><body>' + code + '</body></html>'
 client.setQueryData(sessionFileQuery('artifact-doc', '/work/report.md').queryKey, { path: '/work/report.md', content: '# Report\n\n' + fence('~~~'), size: 100 })
+function reader(path, content, truncated = false) {
+  client.setQueryData(sessionFileQuery('artifact-doc', path).queryKey, { path, content, truncated, size: content.length })
+  return renderToStaticMarkup(createElement(QueryClientProvider, { client }, createElement(FileReaderPanel, {
+    sessionId: 'artifact-doc', fileRef: { path }, visible: true, onOpenFile: () => {}, onClose: () => {},
+  })))
+}
 const result = {
+  page: reader('/work/report.html', full),
+  partial: reader('/work/partial.htm', full, true),
+  drawing: reader('/work/plot.svg', '<svg xmlns="http://www.w3.org/2000/svg"><title>Plot</title></svg>'),
   code,
   live: [
     ...['```', '````', '~~~', '~~~~'].map((marker) => render(fence(marker))),

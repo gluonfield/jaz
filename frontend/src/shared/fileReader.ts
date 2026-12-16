@@ -37,6 +37,13 @@ export function isFileURL(value: string): boolean {
   return /^file:/i.test(value)
 }
 
+// A sandboxed page can link to a file under its own directory, never a host path.
+export function resolvePageLink(href: string, page: string): FileReference | null {
+  const target = decoded(href.split('#', 1)[0]).trim()
+  if (/^[\\/~]|:|(?:^|[\\/])\.\.(?:[\\/]|$)/.test(target) || hasC0Control(target)) return null
+  return resolveFileLink(href, page)
+}
+
 export function resolveFileLink(value: string, documentPath?: string): FileReference | null {
   const hash = value.indexOf('#')
   const fragment = hash < 0 ? '' : value.slice(hash + 1)

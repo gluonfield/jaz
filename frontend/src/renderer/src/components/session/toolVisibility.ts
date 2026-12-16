@@ -1,7 +1,11 @@
-// Each list ends with the names the tool had in transcripts saved before its renames.
-const named = (name: string | undefined, tools: string[]) =>
-  !!name && tools.some((tool) => name === tool || name === `mcp_jaztools_${tool}`)
+const prefixes = /^(?:mcp_jaztools_|mcp__jaztools__|(?:mcp\.)?jaztools\.)/
 
-export const isWidgetToolName = (name?: string) => named(name, ['show_widget', 'show_artifact', 'visualise_show_widget'])
+export const isJazTool = (name: string | undefined, tools: string[]) =>
+  !!name && tools.includes(name.replace(prefixes, ''))
 
-export const isHiddenToolName = (name?: string) => named(name, ['widget_guide', 'artifact_guide', 'visualise_read_me'])
+// Older transcripts keep the names used before each rename.
+export const isWidgetToolName = (name?: string) =>
+  isJazTool(name, ['show_widget', 'show_artifact', 'visualise_show_widget', 'visualize_show_widget', 'visualize:show_widget'])
+
+export const isHiddenToolName = (name?: string) =>
+  isJazTool(name, ['widget_guide', 'artifact_guide', 'visualise_read_me', 'visualize_read_me', 'visualize:read_me'])

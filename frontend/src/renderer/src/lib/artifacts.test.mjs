@@ -129,3 +129,34 @@ test('resolvePluginAssetRelpath resolves relative to view.file and blocks worksp
   expect(() => resolvePluginAssetRelpath('../../etc/passwd', 'runs/scene.json')).toThrow()
   expect(() => resolvePluginAssetRelpath('a.glb', '../evil/scene.json')).toThrow()
 })
+
+test('page layout agrees with public shares across export comments, omitted tags and SVG doctypes', () => {
+  const render = (code) => buildArtifactDocument({ title: 'Export', code, loadingMessages: [] }, '')
+  for (const prefix of ['\ufeff<!-- saved -->\n<!DOCTYPE html>', '<head>', '<body class="export">']) {
+    expect(render(prefix + '<button>Save</button>').includes(widgetCSS)).toBe(false)
+  }
+  for (const prefix of ['<!DOCTYPE svg>', '<html-view>', '<!-- diagram -->']) {
+    expect(render(prefix + '<svg></svg>').includes(widgetCSS)).toBe(true)
+  }
+})
+
+test('the host policy is outside quoted page attributes and precedes authored scripts', async () => {
+  const code = '<html data-question="2 > 1"><head><script>document.title="Page"</script></head></html>'
+  const html = buildArtifactDocument({ title: 'Page', code, loadingMessages: [] }, '')
+  const seen = []
+  await new globalThis.HTMLRewriter()
+    .on('meta[http-equiv="Content-Security-Policy"]', { element: (tag) => { seen.push(tag.getAttribute('content')) } })
+    .on('script', { element: () => { seen.push('script') } })
+    .transform(new Response(html)).text()
+  expect(seen).toEqual([buildArtifactCSP(), 'script', 'script'])
+  expect(html).toContain('data-question="2 > 1"')
+})
+
+test('the reader follows relative files inside the page directory only', async () => {
+  const { resolvePageLink } = await import('@shared/fileReader')
+  const page = '/work/docs/page.html'
+  expect(resolvePageLink('data/part%201.pdf#page=2', page)).toEqual({ path: '/work/docs/data/part 1.pdf', location: { page: 2 } })
+  for (const link of ['file:///work/doc.md', '/work/doc.md', 'C:\\doc.md', '//host/share/x.md', '../x.md', '%2e%2e/x.md', 'https://example.org/a.pdf', 'data:text/plain,a.md']) {
+    expect(resolvePageLink(link, page)).toBeNull()
+  }
+})

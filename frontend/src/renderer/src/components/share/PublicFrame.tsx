@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ARTIFACT_START_HEIGHT, artifactFrameHeight } from '@/lib/artifacts'
+import { isWebLink, ARTIFACT_START_HEIGHT, artifactFrameHeight } from '@/lib/artifacts'
 import { useArtifactTheme } from '@/lib/hooks/useArtifactThemeCSS'
-import { isWebLink } from '@/lib/publicShare'
 
 // HTML from a public link, loaded straight from Cloud, which serves it under an
 // opaque origin that reaches no network but its own bundle. The frame's name

@@ -23,6 +23,11 @@ import {
   isAppBridgeRequest,
   type AppBridgeAPI,
 } from '@/lib/appBridge'
+import { isFullHTMLDocument } from '@/lib/artifactDocument'
+import { isWebLink, artifactErrorForDisplay } from '@/lib/artifacts'
+import { clientRuntime, openExternal } from '@/lib/clientRuntime'
+import { useArtifactThemeCSS } from '@/lib/hooks/useArtifactThemeCSS'
+import type { DesktopAppPermission } from '@shared/desktopApps'
 
 const APP_BRIDGE_API: AppBridgeAPI = {
   callAppTool,
@@ -32,20 +37,6 @@ const APP_BRIDGE_API: AppBridgeAPI = {
   listAppKV,
   putAppKV,
 }
-
-function isSafeExternalLink(href: string): boolean {
-  try {
-    const parsed = new URL(href)
-    return parsed.protocol === 'http:' || parsed.protocol === 'https:'
-  } catch {
-    return false
-  }
-}
-import { isFullHTMLDocument } from '@/lib/artifactDocument'
-import { artifactErrorForDisplay } from '@/lib/artifacts'
-import { clientRuntime, openExternal } from '@/lib/clientRuntime'
-import { useArtifactThemeCSS } from '@/lib/hooks/useArtifactThemeCSS'
-import type { DesktopAppPermission } from '@shared/desktopApps'
 
 const SHARED_WRITE_ACK_PREFIX = 'jaz.app.sharedWriteAck.'
 
@@ -177,7 +168,7 @@ export function AppRenderer({
         if (display) setRuntimeError(display)
         return
       }
-      if (data.type === 'jaz:artifact-link' && typeof data.href === 'string' && isSafeExternalLink(data.href)) {
+      if (data.type === 'jaz:artifact-link' && isWebLink(data.href)) {
         openExternal(data.href)
         return
       }

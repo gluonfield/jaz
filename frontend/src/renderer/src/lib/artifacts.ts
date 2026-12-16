@@ -38,6 +38,10 @@ export function artifactFrameHeight(reported: number): number {
   return Math.max(ARTIFACT_MIN_HEIGHT, Math.ceil(reported))
 }
 
+export function isWebLink(href: unknown): href is string {
+  return typeof href === 'string' && /^https?:\/\//i.test(href) && URL.canParse(href)
+}
+
 export function sanitizeAssetOrigin(raw?: string): string {
   if (!raw) return ''
   try {

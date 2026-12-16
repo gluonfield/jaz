@@ -16,7 +16,7 @@ import { markdownDocumentTitle } from '@/lib/markdownDocuments'
 import { FileActions } from '@/components/session/FileActions'
 import { Button } from '@/components/ui/Button'
 import { IconButton } from '@/components/ui/IconButton'
-import { isHTMLPath, isMarkdownPath, isSpreadsheetPath, isWordPath, resolveFileLink, type FileLocation, type FileReference } from '@shared/fileReader'
+import { isHTMLPath, isMarkdownPath, isSpreadsheetPath, isWordPath, resolveFileLink, resolvePageLink, type FileLocation, type FileReference } from '@shared/fileReader'
 
 const SpreadsheetFileView = lazy(() => import('@/components/session/SpreadsheetFileView'))
 const PDFFileView = lazy(() => import('@/components/session/PDFFileView'))
@@ -60,7 +60,8 @@ export const FileReaderPanel = memo(function FileReaderPanel({
   const spreadsheet = isSpreadsheetPath(filePath)
   const scrollsInternally = Boolean(pdf || word || spreadsheet || isHTMLPath(filePath))
   const markdown = isMarkdownPath(filePath)
-  const image = /\.(png|jpe?g|gif|webp|avif|bmp|svg|ico)$/i.test(filePath)
+  const svg = /\.svg$/i.test(filePath)
+  const image = /\.(png|jpe?g|gif|webp|avif|bmp|ico)$/i.test(filePath)
   // A document or a spreadsheet follows the agent while it writes, and once more when it stops.
   const follows = (markdown || spreadsheet) && working
   const file = useQuery({ ...sessionFileQuery(sessionId, filePath, runId), enabled: visible && Boolean(filePath) && !pdf && !word && !image, refetchInterval: follows ? 2000 : false })
@@ -68,13 +69,13 @@ export const FileReaderPanel = memo(function FileReaderPanel({
   const health = useQuery({ ...healthQuery, enabled: visible && Boolean(filePath) && !runId })
   const [draft, setDraft] = useState(filePath)
   const [inputError, setInputError] = useState('')
-  const content = file.data?.binary ? undefined : file.data?.content
-  const app: AppSource | undefined = file.data && content !== undefined && (markdown || /\.(html?|svg)$/i.test(filePath)) ? {
+  const content = file.data?.binary || file.data?.truncated ? undefined : file.data?.content
+  const app: AppSource | undefined = file.data && content !== undefined && (markdown || isHTMLPath(filePath) || svg) ? {
     sourceKey: file.data.path,
     bundle: () => ({
       title: markdown ? markdownDocumentTitle(content, filePath) : (filePath.split(/[\\/]/).at(-1) ?? 'Artifact'),
       kind: markdown ? 'document' : 'artifact',
-      entry: markdown ? 'index.md' : filePath.toLowerCase().endsWith('.svg') ? 'index.svg' : 'index.html',
+      entry: markdown ? 'index.md' : svg ? 'index.svg' : 'index.html',
       markdown: markdown ? content : undefined,
       html: markdown ? undefined : content,
     }),
@@ -132,7 +133,7 @@ export const FileReaderPanel = memo(function FileReaderPanel({
           <div className="flex h-full items-center justify-center px-8 text-center text-[13px] text-ink-3">
             No file selected.
           </div>
-        ) : image ? (
+        ) : image || (svg && !file.isPending && !content) ? (
           <SessionImageFileView key={`${sessionId}:${runId ?? ''}:${filePath}`} sessionId={sessionId} path={filePath} cloudRunId={runId} />
         ) : pdf ? (
           <Suspense fallback={<p className="p-3 text-[12px] text-ink-3">Loading PDF…</p>}>
@@ -164,6 +165,12 @@ export const FileReaderPanel = memo(function FileReaderPanel({
           ) : (
             <p className="px-3 py-4 text-[12px] text-danger">{markdown ? 'Couldn’t open this document. Try opening it again.' : <>Couldn&apos;t open the file: {file.error.message}</>}</p>
           )
+        ) : svg ? (
+          <div className="flex h-full items-center justify-center p-4">
+            <img src={`data:image/svg+xml,${encodeURIComponent(content ?? '')}`} alt={filePath} className="max-h-full max-w-full object-contain" />
+          </div>
+        ) : file.data.truncated && isHTMLPath(filePath) ? (
+          <p className="p-3 text-[12px] text-ink-3">This page is too large to preview. Download the file to view it in full.</p>
         ) : file.data.binary ? (
           <p className="px-3 py-4 text-[12px] text-ink-3">Binary file — no text preview.</p>
         ) : (
@@ -217,7 +224,7 @@ function FilePreview({
 function HTMLFileView({ path, content, onOpenFile }: { path: string; content: string; onOpenFile: (file: FileReference) => void }) {
   const input = useMemo(() => ({ title: path.split(/[\\/]/).at(-1) ?? path, code: content, loadingMessages: [] }), [path, content])
   const openLink = useCallback((href: string) => {
-    const file = resolveFileLink(href, path)
+    const file = resolvePageLink(href, path)
     if (file) onOpenFile(file)
     return Boolean(file)
   }, [path, onOpenFile])

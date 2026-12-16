@@ -93,3 +93,18 @@ describe('window.jaz v2 app bridge', () => {
     ])
   })
 })
+
+test('a saved page has the bridge under the host policy before its first script, even with an implicit head end', () => {
+  for (const end of ['</head>', '</HEAD>', '']) {
+    const page = '<html><head><script>window.jaz.storage.list()</script>' + end + '<body></body></html>'
+    const doc = buildAppSandboxDocument('Demo', page, '', ['storage:personal'], [])
+    const bridge = doc.indexOf('window.jaz = Object.assign')
+    expect(bridge).toBeGreaterThan(doc.indexOf('Content-Security-Policy'))
+    expect(bridge).toBeLessThan(doc.indexOf('window.jaz.storage.list()'))
+  }
+})
+
+test('bridge metadata cannot close the host script', () => {
+  const doc = buildAppSandboxDocument('Demo', '<div>Page</div>', '', ['storage:personal'], ['lookup</script>'])
+  expect(doc).not.toContain('lookup</script>')
+})

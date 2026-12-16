@@ -114,6 +114,10 @@ func (s *Server) streamCanonicalEvents(w http.ResponseWriter, r *http.Request, s
 	if _, err := replay(head); err != nil || once {
 		return
 	}
+	if _, err := fmt.Fprint(w, ": live\n\n"); err != nil {
+		return
+	}
+	flusher.Flush()
 	streamWithKeepalive(w, flusher, s.sseKeepaliveInterval, notifications, func(event sessionevents.Event) (bool, error) {
 		if event.Seq == 0 {
 			return send(event)

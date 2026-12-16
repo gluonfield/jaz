@@ -57,6 +57,9 @@ func TestCloudArtifactTranscriptHistoryAndSSE(t *testing.T) {
 			w.Header().Set("X-Jaz-Swarm", "true")
 			if r.URL.Query().Get("format") == "session" {
 				for _, ev := range []sessionevents.Event{artifact(2, key, &final), savedApp} {
+					if ev.Seq == savedApp.Seq {
+						fmt.Fprint(w, ": live\n\n")
+					}
 					data, _ := json.Marshal(ev)
 					fmt.Fprintf(w, "id: %d\nevent: %s\ndata: %s\n\n", ev.Seq, ev.Type, data)
 				}
@@ -104,7 +107,11 @@ func TestCloudArtifactTranscriptHistoryAndSSE(t *testing.T) {
 	stream := func(path string) []sessionevents.Event {
 		t.Helper()
 		var result []sessionevents.Event
-		for _, line := range strings.Split(get(path), "\n") {
+		body := get(path)
+		if !strings.Contains(body, "\n\n: live\n\nid: ") {
+			t.Fatal("cloud proxy lost the boundary between replay and live delivery")
+		}
+		for _, line := range strings.Split(body, "\n") {
 			if data, ok := strings.CutPrefix(line, "data: "); ok {
 				var ev sessionevents.Event
 				if err := json.Unmarshal([]byte(data), &ev); err != nil {

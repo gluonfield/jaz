@@ -102,6 +102,9 @@ func TestCanonicalEventsKeepVoiceDiagnosticsPrivate(t *testing.T) {
 	if first.Voice == nil || first.Voice.Text != "replay" || first.Seq == 0 {
 		t.Fatalf("unexpected replay: %+v", first)
 	}
+	if !stream.Scan() || stream.Text() != "" || !stream.Scan() || stream.Text() != ": live" {
+		t.Fatalf("missing boundary after replay: %q (%v)", stream.Text(), stream.Err())
+	}
 	publish("live")
 	second := nextThreadEvent(t, stream)
 	if second.Voice == nil || second.Voice.Text != "live" || second.Seq <= first.Seq {
@@ -160,6 +163,9 @@ func TestCanonicalEventsKeepIdleStreamAliveAcrossHiddenNotifications(t *testing.
 			}
 		}
 	}()
+	if !stream.Scan() || stream.Text() != ": live" || !stream.Scan() || stream.Text() != "" {
+		t.Fatal("empty replay did not enter live mode")
+	}
 	if !stream.Scan() || stream.Text() != ": keepalive" {
 		t.Fatalf("expected heartbeat, got %q (%v)", stream.Text(), stream.Err())
 	}

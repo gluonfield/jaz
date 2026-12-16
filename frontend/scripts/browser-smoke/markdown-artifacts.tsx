@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryHistory, createRootRoute, createRouter, RouterContextProvider } from '@tanstack/react-router'
 import { useLayoutEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
+import { SaveAsApp } from '@/components/apps/SaveAsApp'
 import { FileReaderPanel } from '@/components/session/FileReaderPanel'
 import { FileReaderLinkProvider, MessageMarkdown } from '@/components/session/MessageMarkdown'
 import { MarkdownArtifactContext } from '@/components/session/MarkdownArtifact'
@@ -54,11 +55,15 @@ report();
   document.body.append(host)
   const root = createRoot(host)
   const prompts: string[] = []
+  let openFile!: (file: FileReference) => void
   let setActive!: (active: boolean) => void
   function View() {
     const [file, setFile] = useState<FileReference | null>(null)
     const [active, updateActive] = useState(true)
-    useLayoutEffect(() => { setActive = updateActive })
+    useLayoutEffect(() => {
+      setActive = updateActive
+      openFile = setFile
+    })
     return <QueryClientProvider client={client}>
       <MarkdownArtifactContext value={{ mode: 'source', onSendPrompt: (text) => prompts.push(text) }}>
         <FileReaderLinkProvider sessionId="artifacts" onOpen={setFile}>
@@ -91,9 +96,9 @@ report();
     await window.smoke.pointer('mouseDown', x, y)
     await window.smoke.pointer('mouseUp', x, y)
   }
-  const button = async (id: string) => {
+  const button = async (id: string, autoSized = true) => {
     const current = frame()!
-    await until(() => current.clientHeight === probe?.height)
+    if (autoSized) await until(() => current.clientHeight === probe?.height)
     current.scrollIntoView({ block: 'center', behavior: 'instant' })
     // Submit the resized, scrolled iframe to the compositor before routing input.
     await window.smoke.capture('markdown-artifact-input')
@@ -105,6 +110,7 @@ report();
     if (hit !== current) throw new Error('Markdown artifact target is obscured: ' + JSON.stringify({ id, x, y, rect, probe, hit: hit?.outerHTML.slice(0, 300) }))
     await point(x, y)
   }
+  const originalFetch = window.fetch
   const theme = getThemePref()
   const closeBrowserTabs = clientRuntime.onOpenPreviewURL?.(() => {})
   try {
@@ -118,7 +124,14 @@ report();
     await until(() => probe?.scheme === 'dark')
     if (!probe?.isolated || !probe.csp || frame()?.getAttribute('sandbox') !== 'allow-scripts allow-forms' || frame()?.getAttribute('referrerpolicy') !== 'no-referrer') throw new Error('Embedded artifact lost the existing sandbox boundary')
     window.dispatchEvent(new MessageEvent('message', { source: window, data: { type: 'jaz:artifact-send-prompt', text: 'Forged prompt' } }))
-    if (prompts.length) throw new Error('Artifact accepted a message from outside its frame')
+    const errors: string[] = []
+    const onError = (event: ErrorEvent) => errors.push(event.message)
+    window.addEventListener('error', onError)
+    for (const fields of [{ text: 1 }, { text: 'Malformed attachments', files: {} }]) {
+      window.dispatchEvent(new MessageEvent('message', { source: frame()!.contentWindow, data: { type: 'jaz:artifact-send-prompt', ...fields } }))
+    }
+    window.removeEventListener('error', onError)
+    if (errors.length || prompts.length) throw new Error('Invalid frame messages must be ignored: ' + errors.join())
     await button('advance')
     await until(() => probe?.count === 1 && parseInt(frame()?.style.height ?? '') >= 360)
     await button('advance')
@@ -145,7 +158,63 @@ report();
     await until(() => probe?.scheme === 'light')
     await button('fail')
     await until(() => host.textContent?.includes('Expected artifact error') === true)
+    const html = '/workspace/report.html'
+    const svg = '/workspace/chart.svg'
+    const drawing = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="12"><rect width="40" height="12"/></svg>'
+    const page = code.replace('<html>', '<html data-note="2 > 1">')
+      .replace(record, 'chart.svg')
+      .replace('let count = 0;', "openLink('silent.txt');\nlet count = 0;")
+    const saves: Record<string, unknown>[] = []
+    let finishSave: (() => void) | undefined
+    window.fetch = async (input, init) => {
+      if (new URL(String(input), location.href).pathname !== '/v1/apps') return originalFetch(input, init)
+      if (init?.method !== 'POST') return Response.json({ apps: [] })
+      const app = { ...JSON.parse(String(init.body)), id: 'saved', status: 'active' }
+      saves.push(app)
+      if (app.source_thread_id === 'first') await new Promise<void>((resolve) => { finishSave = resolve })
+      return Response.json({ app })
+    }
+    client.setQueryData(keys.sessionFile('artifacts', html), { path: html, content: page })
+    client.setQueryData(keys.sessionFile('artifacts', svg), { path: svg, content: drawing })
+    probe = undefined
+    openFile({ path: html })
+    await until(() => probe?.isolated === true && probe.csp)
+    const local = frame()!
+    if (local.contentDocument || local.sandbox.contains('allow-same-origin') || local.referrerPolicy !== 'no-referrer') throw new Error('Local page is not isolated')
+    await button('record', false)
+    await until(() => host.querySelector<HTMLImageElement>('img[alt="/workspace/chart.svg"]')?.naturalWidth === 40)
+    if (frame()) throw new Error('Local SVG did not open as a passive image')
+    host.querySelector<HTMLButtonElement>('[aria-label="File actions"]')!.click()
+    const save = () => [...document.querySelectorAll<HTMLButtonElement>('[role="menu"] button')].find(item => item.textContent === 'Save as artifact')
+    await until(() => Boolean(save()))
+    save()!.click()
+    await until(() => saves.length > 0)
+    const [saved] = saves
+    if (saves.length !== 1 || saved.entry !== 'index.svg' || saved.source_key !== svg || saved.source_thread_id !== 'artifacts' || saved.html !== drawing) throw new Error('Saved SVG differs from its preview')
+
+    await until(() => client.isMutating() === 0)
+    const opened: string[] = []
+    const source = { sourceKey: 'widget', bundle: () => ({ title: 'Chart', kind: 'artifact' as const, html: drawing }) }
+    const chat = (id: string) => root.render(<QueryClientProvider client={client}>
+      <SaveAsApp key={id} threadId={id} source={source} onSaved={() => opened.push(id)} />
+    </QueryClientProvider>)
+    const bookmark = () => host.querySelector<HTMLButtonElement>('[aria-label="Save as artifact"]')
+    chat('first')
+    await until(() => Boolean(bookmark()))
+    const first = bookmark()!
+    first.click()
+    await until(() => !!finishSave)
+    chat('second')
+    await until(() => !first.isConnected)
+    finishSave!()
+    await until(() => client.isMutating() === 0)
+    if (opened.length) throw new Error('A late widget save opened a panel after switching threads')
+    bookmark()!.click()
+    bookmark()!.click()
+    await until(() => opened.length > 0 && client.isMutating() === 0)
+    if (opened.join() !== 'second' || saves.length !== 3) throw new Error('A widget must save and open exactly once in the active thread')
   } finally {
+    window.fetch = originalFetch
     root.unmount()
     host.remove()
     client.clear()

@@ -80,7 +80,7 @@ func AddMCPTools(server *mcpsdk.Server, svc *Service, sessions sessionLoader) {
 			return nil, nil, err
 		}
 		return toolResult(map[string]any{
-			"note":       "Saved to the user's Artifacts and opened in their side panel. Do not repeat it as a widget or ask the user to confirm.",
+			"note":       "Saved to the user's Artifacts. Do not repeat it as a widget or ask the user to confirm.",
 			"app_id":     app.ID,
 			"title":      app.Title,
 			"kind":       app.Kind,

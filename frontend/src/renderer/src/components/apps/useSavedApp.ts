@@ -22,7 +22,6 @@ export function useSavedApp(threadId: string | undefined, sourceKey: string, onS
       await refresh()
       const unchanged = saved?.bundle_sha256 && saved.bundle_sha256 === app.bundle_sha256
       toast(!saved ? `Saved "${app.title}" to Artifacts` : unchanged ? `"${app.title}" is already up to date` : `Updated "${app.title}" in Artifacts`)
-      onSaved?.(app)
     },
     onError: (err) => toast(err.message, 'danger'),
   })
@@ -42,7 +41,7 @@ export function useSavedApp(threadId: string | undefined, sourceKey: string, onS
     app,
     pending: useIsMutating({ mutationKey }) > 0,
     save: (bundle: AppBundle) => {
-      if (idle()) save.mutate({ bundle, saved: app })
+      if (idle()) save.mutate({ bundle, saved: app }, { onSuccess: onSaved })
     },
     remove: () => {
       if (app && idle() && window.confirm(appDeleteWarning(app))) remove.mutate(app)

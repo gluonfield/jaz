@@ -132,7 +132,7 @@ const canvasBridgeScript = `
 })();
 `
 
-function inlineJSON(value: unknown): string {
+export function inlineJSON(value: unknown): string {
   return JSON.stringify(value ?? null).replace(/[<\u2028\u2029]/g, (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`)
 }
 
@@ -285,20 +285,22 @@ export function buildArtifactDocument(
     pluginView?: boolean
     assetOrigin?: string
     resolveAsset?: boolean
+    hostScript?: string
   } = {},
 ): string {
   const csp = buildArtifactCSP(opts.pluginView, opts.assetOrigin)
   const data = opts.canvas || opts.data !== undefined ? dataScript(opts.data, opts.agentState) : ''
   const viewState = opts.viewState !== undefined ? viewStateScript(opts.viewState) : ''
   const assets = opts.resolveAsset ? assetBridgeScript : ''
-  const bridge = hostBridge + (opts.measureLayout ? tileBridgeScript : '') + (opts.canvas ? canvasBridgeScript : '') + data + viewState + assets
+  const bridge = hostBridge + (opts.measureLayout ? tileBridgeScript : '') + (opts.canvas ? canvasBridgeScript : '') + data + viewState + assets + (opts.hostScript ?? '')
   const tokens = theme + (opts.canvas ? canvasCSS : '') + hostTokens
-  if (isFullHTMLDocument(input.code)) return injectArtifactHost(input.code, tokens, bridge, csp)
+  const page = isFullHTMLDocument(input.code)
   // A board tile fills a fixed cell, so the document height must resolve to the
   // viewport — then a fragment using height:100% fills the tile. Inline
   // widgets grow to their content instead, so they must NOT get this.
-  const css = tokens + widgetCSS + (opts.measureLayout ? 'html,body{height:100%}' : '')
-  return `<!doctype html><html><head><meta charset="utf-8">${contentSecurityMeta(csp)}<style>${css}</style><script>${bridge}</script></head><body>${input.code}</body></html>`
+  const css = page ? tokens : tokens + widgetCSS + (opts.measureLayout ? 'html,body{height:100%}' : '')
+  const code = page ? input.code : `</head><body>${input.code}</body></html>`
+  return injectArtifactHost(code, css, bridge, csp)
 }
 
 // A canvas component is CommonJS compiled from the agent's TSX. React and any
@@ -329,23 +331,19 @@ createRoot(document.getElementById('root')).render(React.createElement(module.ex
 
 // A full document lays out its own page; a fragment is laid out by its host.
 export function isFullHTMLDocument(code: string): boolean {
-  const head = code.trimStart().slice(0, 64).toLowerCase()
-  return head.startsWith('<!doctype') || head.startsWith('<html')
+  let source = code.trimStart()
+  while (source.startsWith('<!--')) {
+    const end = source.indexOf('-->')
+    if (end < 0) return false
+    source = source.slice(end + 3).trimStart()
+  }
+  return /^(?:<!doctype\s+html|<(?:html|head|body))(?=[\s/>])/i.test(source)
 }
 
-const HEAD_PREFIX = /^\s*(?:<!doctype\s[^>]*>\s*)?(?:<html(?:\s[^>]*)?>\s*)?<head(?:\s[^>]*)?>/i
-const DOC_PREFIX = /^\s*(?:<!doctype\s[^>]*>\s*)?(?:<html(?:\s[^>]*)?>\s*)?/i
-
+// Start the head before any authored bytes. The HTML parser merges attributes
+// from a later html tag and closes the head at the body.
 export function injectArtifactHost(code: string, css: string, bridge: string, csp: string): string {
-  const support = `${contentSecurityMeta(csp)}<style>${css}</style><script>${bridge}</script>`
-  const head = HEAD_PREFIX.exec(code)
-  if (head) {
-    const end = head[0].length
-    return code.slice(0, end) + support + code.slice(end)
-  }
-  const prefix = DOC_PREFIX.exec(code)
-  const end = prefix ? prefix[0].length : 0
-  return code.slice(0, end) + `<head>${support}</head>` + code.slice(end)
+  return `<!doctype html><html><head><meta charset="utf-8">${contentSecurityMeta(csp)}<style>${css}</style><script>${bridge}</script>${code}`
 }
 
 function contentSecurityMeta(csp: string): string {

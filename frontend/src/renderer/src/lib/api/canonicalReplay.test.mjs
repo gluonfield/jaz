@@ -393,3 +393,23 @@ for (const file of readdirSync(traceDir).filter((name) => name.endsWith('.json')
     }
   })
 }
+
+test('only events beyond the session stream replay boundary are live, including on reconnect', async () => {
+  const { api } = fixture()
+  const frame = (seq) => 'data: ' + JSON.stringify({ type: 'acp_tool', session_id: 't', seq }) + '\n\n'
+  const streams = [frame(1) + ': live\n\n' + frame(2), frame(3) + ': live\r\n\r\n' + frame(4)]
+  replace('fetch', async () => new Response(streams.shift()))
+  const seen = []
+  let stop
+  try {
+    await new Promise((resolve) => {
+      stop = api.openSessionEvents('t', 0, (event, live) => {
+        seen.push([event.seq, live])
+        if (event.seq === 4) resolve()
+      })
+    })
+    expect(seen).toEqual([[1, false], [2, true], [3, false], [4, true]])
+  } finally {
+    stop?.()
+  }
+})

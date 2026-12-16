@@ -1,7 +1,7 @@
 import type { DisplayToolCall } from './toolPresentation'
 import type { ReactNode } from 'react'
 import { AppDeliverableCard } from './AppDeliverableCard'
-import { isAppToolCall } from './appTool'
+import { showsAppCard } from './appTool'
 import { ArtifactBlock } from './ArtifactBlock'
 import { ToolDisclosure } from './ToolDisclosure'
 import { isWidgetToolName } from './toolVisibility'
@@ -59,7 +59,7 @@ export function ToolCalls({
       raw_input: inputValue(call.args),
       raw_output: call.result,
     }
-    if (isAppToolCall(acpCall)) {
+    if (showsAppCard(acpCall)) {
       flush()
       rows.push(<AppDeliverableCard key={call.key} call={acpCall} />)
       continue

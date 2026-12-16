@@ -1,3 +1,4 @@
+import { isWebLink } from '@/lib/artifacts'
 import { useQuery } from '@tanstack/react-query'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { buildArtifactDocument, buildComponentDocument } from '@/lib/artifactDocument'
@@ -195,7 +196,7 @@ function SandboxFrame({ id, title, source, data, build }: { id: string; title: s
       if (event.source !== frame.current?.contentWindow) return
       const message = event.data
       if (message?.type === 'jaz:artifact-error') setError(message.message ?? 'Component error')
-      if (message?.type === 'jaz:artifact-link' && message.href) window.open(message.href, '_blank', 'noopener,noreferrer')
+      if (message?.type === 'jaz:artifact-link' && isWebLink(message.href)) window.open(message.href, '_blank', 'noopener,noreferrer')
       if (message?.type === 'jaz:artifact-send-prompt' && message.text?.trim()) prompt(message.text.trim())
       if (message?.type === 'jaz:canvas-data') {
         const saved = JSON.stringify(message.data ?? null)

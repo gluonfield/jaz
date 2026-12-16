@@ -25,7 +25,7 @@ function parseSessionEventFrame(frame: string): SessionEvent | null {
 export function openSessionEvents(
   threadId: string,
   afterSeq: number,
-  onEvent: (event: SessionEvent) => void,
+  onEvent: (event: SessionEvent, live: boolean) => void,
   onConnection?: StreamConnection,
   syncedCursor?: () => number,
 ): () => void {
@@ -59,6 +59,7 @@ export function openSessionEvents(
       onConnection?.(true, swarm === null ? undefined : swarm === 'true')
       const reader = response.body.getReader()
       const decoder = new TextDecoder()
+      let live = false
       let buffer = ''
       for (;;) {
         const { done, value } = await reader.read()
@@ -67,11 +68,13 @@ export function openSessionEvents(
         buffer = (buffer + decoder.decode(value, { stream: true })).replace(/\r\n/g, '\n')
         let sep = buffer.indexOf('\n\n')
         while (sep !== -1 && !signal.aborted) {
-          const parsed = parseSessionEventFrame(buffer.slice(0, sep).replace(/\r/g, ''))
+          const frame = buffer.slice(0, sep).replace(/\r/g, '')
+          if (frame === ': live') live = true
+          const parsed = parseSessionEventFrame(frame)
           buffer = buffer.slice(sep + 2)
           if (parsed) {
             if (typeof parsed.seq === 'number' && parsed.seq > lastSeq) lastSeq = parsed.seq
-            onEvent(parsed)
+            onEvent(parsed, live)
           }
           sep = buffer.indexOf('\n\n')
         }

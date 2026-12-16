@@ -1,4 +1,4 @@
-import { buildArtifactDocument } from '@/lib/artifactDocument'
+import { buildArtifactDocument, inlineJSON } from '@/lib/artifactDocument'
 import type {
   AppTicketResponse,
   JazApp,
@@ -94,8 +94,8 @@ const APP_BRIDGE_V2_SCRIPT = (capabilities: readonly string[], allowedTools: rea
   const resolveAsset = (path) => callHost('resolveAsset', { path });
   window.jaz = Object.assign(window.jaz || {}, {
     version: 2,
-    capabilities: ${JSON.stringify(capabilities)},
-    allowedTools: ${JSON.stringify(allowedTools)},
+    capabilities: ${inlineJSON(capabilities)},
+    allowedTools: ${inlineJSON(allowedTools)},
     storage,
     ai,
     tools,
@@ -113,17 +113,10 @@ export function buildAppSandboxDocument(
   allowedTools: readonly string[],
   opts: { measureLayout?: boolean } = {},
 ): string {
-  const base = buildArtifactDocument(
-    { title, code, loadingMessages: [] },
-    themeCSS,
-    { measureLayout: opts.measureLayout },
-  )
-  const scriptTag = `<script>${APP_BRIDGE_V2_SCRIPT(capabilities, allowedTools)}</script>`
-  const headClose = base.indexOf('</head>')
-  if (headClose !== -1) {
-    return base.slice(0, headClose) + scriptTag + base.slice(headClose)
-  }
-  return scriptTag + base
+  return buildArtifactDocument({ title, code, loadingMessages: [] }, themeCSS, {
+    ...opts,
+    hostScript: APP_BRIDGE_V2_SCRIPT(capabilities, allowedTools),
+  })
 }
 
 export interface AppBridgeRequestMessage {

@@ -306,7 +306,7 @@ test('a saved app stands outside the folded work once per call, and a failed sav
   const timeline = buildTimeline(
     [user(1, 0)],
     [
-      acpEvent('thread', 'acp_tool', 1, { tool_calls: [read, failed, running] }),
+      acpEvent('thread', 'acp_tool', 1, { tool_calls: [read, failed, { ...failed, id: 'rejected', raw_output: saved }, running] }),
       { ...acpEvent('thread', 'acp_message', 2), content: 'Saving the clock now.' },
       acpEvent('thread', 'acp_tool', 3, { tool_calls: [done] }),
       { ...acpEvent('thread', 'acp_message', 4), content: 'Saved.' },
@@ -318,7 +318,7 @@ test('a saved app stands outside the folded work once per call, and a failed sav
   expect(apps.map((item) => item.call)).toEqual([done])
 
   const { workItems, resultItems } = classifyTurnItems(timeline.turns[0].items, new Set(), new Map())
-  expect(workItems.flatMap((item) => item.entries?.map((entry) => entry.call.id) ?? [])).toEqual(['read', 'failed'])
+  expect(workItems.flatMap((item) => item.entries?.map((entry) => entry.call.id) ?? [])).toEqual(['read', 'failed', 'rejected'])
   expect(resultItems.map((item) => item.kind === 'app' ? 'app' : item.event.content)).toEqual(['Saving the clock now.', 'app', 'Saved.'])
 })
 

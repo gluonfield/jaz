@@ -7,8 +7,8 @@ import { isPresentedApp } from '@/lib/mcpApps'
 import { taskSurfaceFromEvent } from '@/lib/taskSurface'
 import { messageText } from '@/lib/messageText'
 import { isParentChildACPEvent, sessionEventCoalesceKey } from '@/lib/sessionEvents'
-import { isAppToolCall, parseAppToolOutput } from './appTool'
-import { isRunningToolStatus, mcpInvocation, type DisplayToolCall } from './toolPresentation'
+import { showsAppCard } from './appTool'
+import { mcpInvocation, type DisplayToolCall } from './toolPresentation'
 import { hasPermissionSurface, normalized } from './TranscriptUtils'
 
 export type TimelineItem =
@@ -251,8 +251,7 @@ function groupActivities(items: TimelineItem[]): TimelineItem[] {
 // last reported. A failed save stays behind as an ordinary tool row.
 function liftSavedApps(items: TimelineItem[]): TimelineItem[] {
   const isApp = (entry: ActivityEntry): entry is Extract<ActivityEntry, { kind: 'tool' }> =>
-    entry.kind === 'tool' && isAppToolCall(entry.call) &&
-    (isRunningToolStatus(entry.call.status) || parseAppToolOutput(entry.call.raw_output) !== null)
+    entry.kind === 'tool' && showsAppCard(entry.call)
   const lastActivity = new Map<string, TimelineItem>()
   for (const item of items) {
     if (item.kind !== 'activity') continue

@@ -1,6 +1,10 @@
-import type { DisplayToolCall } from './toolPresentation'
+import type { QueryClient } from '@tanstack/react-query'
+import type { SessionEvent } from '@/lib/api/types'
 import type { BundleKind, PendingAppDraft } from '@/lib/api/apps'
+import { keys } from '@/lib/query/keys'
 import type { PublishedAppRef } from '@/lib/sidePanelTabs'
+import { isRunningToolStatus, type DisplayToolCall } from './toolPresentation'
+import { isJazTool } from './toolVisibility'
 
 // What create_artifact returned: the saved artifact, or a draft held until the
 // user approves its capabilities.
@@ -8,41 +12,22 @@ export type AppToolResult = { app: PublishedAppRef & { kind: BundleKind } } | { 
 
 const MAX_EXTRACT_DEPTH = 6
 
-// Transcripts saved before the rename name create_artifact publish_app, and
-// earlier ones stage drafts with prepare_app_draft.
+// The last two names still appear in saved transcripts.
 const APP_TOOLS = ['create_artifact', 'publish_app', 'prepare_app_draft']
 
-export function isAppToolName(name?: string): boolean {
-  if (!name) return false
-  return APP_TOOLS.some((tool) =>
-    name === tool || name === `mcp_jaztools_${tool}` || name.endsWith(`.${tool}`) || name.endsWith(`__${tool}`))
-}
-
-function isDeferredCallToolName(name?: string): boolean {
-  if (!name) return false
-  return (
-    name === 'call_tool' ||
-    name.endsWith('.call_tool') ||
-    name.endsWith('__call_tool') ||
-    name.endsWith('_call_tool')
-  )
-}
-
 export function isAppToolCall(call: Pick<DisplayToolCall, 'tool_name' | 'title' | 'raw_input'>): boolean {
-  if (isAppToolName(call.tool_name) || isAppToolName(call.title)) {
-    return true
-  }
-  if (!isDeferredCallToolName(call.tool_name) && !isDeferredCallToolName(call.title)) {
-    return false
-  }
+  const name = call.tool_name || call.title
+  if (isJazTool(name, APP_TOOLS)) return true
+  if (!isJazTool(name, ['call_tool'])) return false
   const input = typeof call.raw_input === 'string' ? parseJsonString(call.raw_input) : call.raw_input
-  if (input && typeof input === 'object' && 'name' in input) {
-    const wrapped = (input as { name?: unknown }).name
-    if (typeof wrapped === 'string' && isAppToolName(wrapped)) {
-      return true
-    }
-  }
-  return false
+  const wrapped = asRecord(input)?.name
+  return typeof wrapped === 'string' && isJazTool(wrapped, APP_TOOLS)
+}
+
+export function showsAppCard(call: DisplayToolCall): boolean {
+  if (!isAppToolCall(call)) return false
+  if (isRunningToolStatus(call.status)) return true
+  return (!call.status || call.status === 'completed') && parseAppToolOutput(call.raw_output) !== null
 }
 
 function asRecord(v: unknown): Record<string, unknown> | null {
@@ -123,7 +108,25 @@ export function parseAppToolOutput(rawOutput: unknown): AppToolResult | null {
 }
 
 // The artifact a create_artifact call saved, or null for a draft, a failure or another tool.
-export function savedArtifact(call: Pick<DisplayToolCall, 'tool_name' | 'title' | 'raw_input' | 'raw_output'>): (PublishedAppRef & { kind: BundleKind }) | null {
+export function savedArtifact(call: Pick<DisplayToolCall, 'tool_name' | 'title' | 'raw_input' | 'raw_output' | 'status'>): (PublishedAppRef & { kind: BundleKind }) | null {
+  if (call.status && call.status !== 'completed') return null
   const result = isAppToolCall(call) ? parseAppToolOutput(call.raw_output) : null
   return result && 'app' in result ? result.app : null
+}
+
+// Remember replayed completions too. A provider can repeat a result in a later update.
+export function liveArtifacts(threadId: string, client: QueryClient) {
+  const seen = new Set<string>()
+  return (event: SessionEvent, live: boolean) => {
+    if (event.type !== 'acp_tool' || event.session_id !== threadId || event.acp?.id !== threadId) return []
+    const apps = (event.acp.tool_calls ?? []).flatMap((call) => {
+      if (!call.id || seen.has(call.id) || call.status !== 'completed') return []
+      const app = savedArtifact(call)
+      if (!app) return []
+      seen.add(call.id)
+      return [app]
+    })
+    if (apps.length) void client.invalidateQueries({ queryKey: keys.appsRoot })
+    return live ? apps : []
+  }
 }

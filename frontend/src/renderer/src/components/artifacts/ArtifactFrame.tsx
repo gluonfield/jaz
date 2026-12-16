@@ -1,7 +1,7 @@
 import { LoaderCircle } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { buildArtifactDocument } from '@/lib/artifactDocument'
-import { ARTIFACT_START_HEIGHT, artifactErrorForDisplay, artifactFrameHeight, type AgentState, type ArtifactInput, type ResolvedAsset } from '@/lib/artifacts'
+import { isWebLink, ARTIFACT_START_HEIGHT, artifactErrorForDisplay, artifactFrameHeight, type AgentState, type ArtifactInput, type ResolvedAsset } from '@/lib/artifacts'
 import { useArtifactThemeCSS } from '@/lib/hooks/useArtifactThemeCSS'
 
 interface ArtifactMessage {
@@ -69,17 +69,24 @@ export function ArtifactFrame({ input, data, agentState, viewState, pluginView =
       if (event.source !== frameRef.current?.contentWindow) return
       const message = event.data
       if (message?.type === 'jaz:artifact-height') setHeight(artifactFrameHeight(message.height ?? 0))
-      if (message?.type === 'jaz:artifact-error') {
-        const error = artifactErrorForDisplay(message.message ?? 'Artifact error')
+      if (message?.type === 'jaz:artifact-error' && typeof message.message === 'string') {
+        const error = artifactErrorForDisplay(message.message)
         if (error) setError(error)
       }
-      if (message?.type === 'jaz:artifact-link' && message.href && !onOpenLink?.(message.href)) window.open(message.href, '_blank', 'noopener,noreferrer')
+      if (message?.type === 'jaz:artifact-link' && typeof message.href === 'string') {
+        if (!navigator.userActivation.isActive || document.activeElement !== frameRef.current) return
+        if (!onOpenLink?.(message.href) && isWebLink(message.href)) window.open(message.href, '_blank', 'noopener,noreferrer')
+      }
       if (message?.type === 'jaz:artifact-open-view' && typeof message.name === 'string' && typeof message.title === 'string') onOpenView?.(message.name, message.title)
       if (message?.type === 'jaz:artifact-view-state' && onViewState) {
         savedViewState.current = message.state ?? null
         onViewState(savedViewState.current)
       }
-      if (message?.type === 'jaz:artifact-send-prompt' && message.text?.trim()) onSendPrompt?.(message.text.trim(), message.files?.filter((file): file is File => file instanceof File) ?? [])
+      if (message?.type === 'jaz:artifact-send-prompt' && typeof message.text === 'string') {
+        const text = message.text.trim()
+        const files = message.files ?? []
+        if (text && Array.isArray(files) && files.every((file) => file instanceof File)) onSendPrompt?.(text, files)
+      }
       if (message?.type === 'jaz:artifact-resolve-asset' && typeof message.id === 'string' && typeof message.path === 'string') {
         const source = frameRef.current?.contentWindow
         const requestId = message.id

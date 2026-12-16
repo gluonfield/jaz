@@ -1,3 +1,4 @@
+import { isWebLink } from '@/lib/artifacts'
 import { Image as ImageIcon } from 'lucide-react'
 import { memo, useContext, type ComponentProps } from 'react'
 import Markdown, { type Components, type ExtraProps, type Options } from 'react-markdown'
@@ -9,7 +10,6 @@ import { MarkdownImageLinkContext } from '@/components/session/MarkdownImage'
 import { MarkdownTable } from '@/components/session/MarkdownTable'
 import { parseMapFence } from '@/lib/maps'
 import { remarkMathDelimiters } from '@/lib/markdownMath'
-import { isWebLink } from '@/lib/publicShare'
 
 const REMARK_PLUGINS = [remarkGfm, [remarkMath, { singleDollarTextMath: false }], remarkMathDelimiters] satisfies Options['remarkPlugins']
 const REHYPE_PLUGINS = [[rehypeKatex, { trust: false }]] satisfies Options['rehypePlugins']

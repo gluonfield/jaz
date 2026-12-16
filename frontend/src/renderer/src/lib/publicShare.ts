@@ -82,11 +82,6 @@ export function pageAppearance(): PublicShareAppearance {
   return { hue: Number(style.getPropertyValue('--hue')), tint: Number(style.getPropertyValue('--tint')) }
 }
 
-// The only links a public page follows lead to the web.
-export function isWebLink(href: unknown): href is string {
-  return typeof href === 'string' && /^https?:\/\//i.test(href)
-}
-
 function read(path: string, signal?: AbortSignal): Promise<Response> {
   return fetch(path, { credentials: 'omit', referrerPolicy: 'no-referrer', signal })
 }

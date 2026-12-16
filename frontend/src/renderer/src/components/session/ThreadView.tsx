@@ -34,7 +34,7 @@ import { useSidePanelState } from '@/components/session/SidePanelState'
 import { ThreadFindBar } from '@/components/session/ThreadFindBar'
 import { ThreadOutline } from '@/components/session/ThreadOutline'
 import { Transcript } from '@/components/session/Transcript'
-import { savedArtifact } from '@/components/session/appTool'
+import { liveArtifacts } from '@/components/session/appTool'
 import { deriveSessionView, isCodexACPSession, sessionEventErrorMessage } from '@/components/session/sessionView'
 import { THREAD_COLUMN_CLASS } from '@/components/session/threadLayout'
 import { useThreadJump } from '@/components/session/useThreadJump'
@@ -230,20 +230,14 @@ export function ThreadView({
   const environmentId = detailSession?.source_type === ENVIRONMENT_SETUP_SOURCE ? detailSession.source_id : undefined
   const sidePanel = useSidePanelState(sessionId, { sideChatAvailable, canvasAvailable: !canvas, startOpen: openDetails, pluginViews, followBrowser: Boolean(detailSession) && !canvas, environmentId, cloudRunId })
   const { open: panelOpen, mode: panelMode, toggleMode: togglePanel, openView, openPublishedApp } = sidePanel
-  // A new artifact opens beside the chat once, when the call that saved it finishes.
-  const openedArtifacts = useRef(new Set<string>())
-  const handleSessionEvent = useCallback((event: SessionEvent) => {
+  const takeArtifacts = useMemo(() => liveArtifacts(sessionId, queryClient), [sessionId, queryClient])
+  const handleSessionEvent = useCallback((event: SessionEvent, live: boolean) => {
     const at = event.at || new Date().toISOString()
     setLastSessionEventAt((current) => latestEventTimeISO(current, at))
     notifySessionEventError(event)
     if (isPanelPresentation(event.artifact)) openView(event.artifact)
-    for (const call of event.acp?.tool_calls ?? []) {
-      const app = savedArtifact(call)
-      if (!app || openedArtifacts.current.has(call.id)) continue
-      openedArtifacts.current.add(call.id)
-      openPublishedApp(app)
-    }
-  }, [notifySessionEventError, openView, openPublishedApp])
+    for (const app of takeArtifacts(event, live)) openPublishedApp(app)
+  }, [notifySessionEventError, openView, takeArtifacts, openPublishedApp])
   useEffect(() => setLastSessionEventAt(undefined), [sessionId])
   const swarmAvailable = useSessionEvents(sessionId, accessDenied ? undefined : detail.data, handleSessionEvent)
   const supportsSwarm = !isCloudThreadView || cloud.capabilities.swarm === true

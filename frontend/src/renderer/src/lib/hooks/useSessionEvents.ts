@@ -17,7 +17,7 @@ import { reconcileLiveHistory } from '@/lib/sessionHistory'
 export function useSessionEvents(
   sessionId: string,
   history: SessionMessages | undefined,
-  onEvent?: (event: SessionEvent) => void,
+  onEvent?: (event: SessionEvent, live: boolean) => void,
 ) {
   const queryClient = useQueryClient()
   const [swarmAvailable, setSwarmAvailable] = useState<boolean | 'legacy'>(false)
@@ -28,7 +28,7 @@ export function useSessionEvents(
   const ready = afterSeq !== undefined
   const hydratedEvents = history?.events
   const readCursor = useEffectEvent(() => afterSeq ?? 0)
-  const notify = useEffectEvent((event: SessionEvent) => onEvent?.(event))
+  const notify = useEffectEvent((event: SessionEvent, live: boolean) => onEvent?.(event, live))
 
   const pruneHydrated = useEffectEvent(() => {
     if (!history) return
@@ -103,14 +103,14 @@ export function useSessionEvents(
         queryClient.invalidateQueries({ queryKey: keys.sessionOverview(sessionId) })
       }
     }
-    const stop = openSessionEvents(sessionId, readCursor(), (event: SessionEvent) => {
+    const stop = openSessionEvents(sessionId, readCursor(), (event, live) => {
       if (event.type === SWARM_UPDATED) {
         setSwarmAvailable(true)
         void refreshSwarm()
         return
       }
       if (event.seq && event.seq <= (cachedHistory()?.replay_cursor ?? 0)) return
-      notify(event)
+      notify(event, live)
       if (event.artifact?.kind === 'plugin-view') {
         void queryClient.invalidateQueries({ queryKey: keys.threadPluginViews(sessionId) })
       }

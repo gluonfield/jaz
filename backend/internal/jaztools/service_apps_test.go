@@ -77,6 +77,9 @@ func TestPublishAppSavesDirectlyHoldsElevatedAppsAndIsDiscoverable(t *testing.T)
 	}
 
 	saved, failed := call("create_artifact", map[string]any{"title": "World Clock", "html": "<div><h1>Clock</h1></div>"})
+	if saved["note"] != "Saved to the user's Artifacts. Do not repeat it as a widget or ask the user to confirm." {
+		t.Fatalf("unexpected save receipt: %v", saved["note"])
+	}
 	appID, _ := saved["app_id"].(string)
 	app, err := appsSvc.GetApp(context.Background(), appID)
 	if failed || err != nil || app.Title != "World Clock" || app.Visibility != storage.AppVisibilityPrivate || app.BundleSHA256 == "" {
