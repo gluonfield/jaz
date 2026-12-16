@@ -9,6 +9,11 @@ import { electron } from './test-electron.mjs'
 const frontend = fileURLToPath(new URL('../', import.meta.url))
 const native = process.platform === 'darwin' ? test : test.skip
 
+native('the Hybrid build rejects stock Electron before packaging', () => {
+  expect(() => execFileSync(electron, [resolve(frontend, 'scripts/verify-hybrid.mjs')], { stdio: 'pipe', timeout: 20_000 }))
+    .toThrow(/Runtime lacks the Hybrid passkey patch/)
+}, 25_000)
+
 native('the opt-in build rejects stock Electron before packaging', () => {
   const runtime = resolve(electron, '../../../..')
   try {

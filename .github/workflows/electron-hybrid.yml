@@ -1,0 +1,36 @@
+name: Build Hybrid Electron
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - frontend/patches/electron-45.3.4-hybrid/hybrid.patch
+      - frontend/patches/electron-45.3.4-hybrid/base.sha256
+      - frontend/patches/electron-45.3.4-hybrid/build.sh
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: [self-hosted, macOS, ARM64, electron-build]
+    timeout-minutes: 720
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build pinned Electron distribution
+        run: bash frontend/patches/electron-45.3.4-hybrid/build.sh
+      - name: Verify native WebAuthn session
+        run: |
+          zip=runs/electron-build/src/out/Release/dist.zip
+          ditto -x -k "$zip" runs/electron-check
+          runs/electron-check/Electron.app/Contents/MacOS/Electron frontend/scripts/verify-hybrid.mjs
+          shasum -a 256 "$zip" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: electron-hybrid-arm64-${{ hashFiles('frontend/patches/electron-45.3.4-hybrid/hybrid.patch', 'frontend/patches/electron-45.3.4-hybrid/base.sha256', 'frontend/patches/electron-45.3.4-hybrid/build.sh') }}
+          path: runs/electron-build/src/out/Release/dist.zip
+          if-no-files-found: error
+          compression-level: 0
