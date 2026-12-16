@@ -3,7 +3,6 @@ package appbundle
 import (
 	"encoding/json"
 	"errors"
-	"net/http"
 )
 
 const WidgetKey = "widget.state"
@@ -31,38 +30,13 @@ type WidgetAction struct {
 	Kind, Field string
 }
 
-func ParseWidgetAction(r *http.Request) (*WidgetAction, int) {
-	switch r.Method {
-	case http.MethodGet:
-		return nil, 0
-	case http.MethodPost:
-		rev, err := ExpectedRevision(r.Header.Get("If-Match"), "", nil)
-		if err != nil || rev == nil || len(r.Header.Values("If-Match")) != 1 {
-			return nil, http.StatusPreconditionRequired
-		}
-		kinds := r.Header.Values("X-Jaz-Widget-Action")
-		fields := r.Header.Values("X-Jaz-Widget-Field")
-		if r.ContentLength != 0 || len(kinds) != 1 || len(fields) != 1 || !fieldName.MatchString(fields[0]) {
-			return nil, http.StatusBadRequest
-		}
-		switch kinds[0] {
-		case "increment", "decrement", "toggle", "cycle":
-			return &WidgetAction{Revision: *rev, Kind: kinds[0], Field: fields[0]}, 0
-		default:
-			return nil, http.StatusBadRequest
-		}
-	default:
-		return nil, http.StatusMethodNotAllowed
-	}
-}
-
 func parseWidgetState(value string) (map[string]int, error) {
 	var state map[string]int
 	if readWidgetJSON([]byte(value), &state) != nil || len(state) > maxFields {
 		return nil, ErrWidgetState
 	}
-	for key, n := range state {
-		if !fieldName.MatchString(key) || n < 0 || n > maxWidgetValue {
+	for _, n := range state {
+		if n < 0 || n > maxWidgetValue {
 			return nil, ErrWidgetState
 		}
 	}

@@ -527,7 +527,21 @@ func TestLoopPublishesWidgetAlongsideBoardHTML(t *testing.T) {
 		t.Fatal(err)
 	}
 	const first = `{"format":"jaz-widget/2","small":{"type":"metric","value":10}}`
-	if err := os.WriteFile(filepath.Join(dir, "widget.json"), []byte(first), 0600); err != nil {
+	outside := filepath.Join(t.TempDir(), "secret.json")
+	if err := os.WriteFile(outside, []byte(first), 0600); err != nil {
+		t.Fatal(err)
+	}
+	widget := filepath.Join(dir, "widget.json")
+	if err := os.Symlink(outside, widget); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.service.Publish(t.Context(), f.loop, "linked", "", boards.PublishInput{}); err == nil {
+		t.Fatal("published widget through symlink")
+	}
+	if err := os.Remove(widget); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(widget, []byte(first), 0600); err != nil {
 		t.Fatal(err)
 	}
 	app := f.publish(t, "first", boards.PublishInput{}).App

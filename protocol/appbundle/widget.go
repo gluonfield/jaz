@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"regexp"
 	"slices"
 	"strings"
@@ -47,6 +48,21 @@ var (
 	symbolName = regexp.MustCompile(`^[a-z0-9]+(\.[a-z0-9]+)*$`)
 )
 
+func ReadPublishedWidget(r io.Reader, digest string, capabilities, tools []string) (Widget, error) {
+	data, err := io.ReadAll(io.LimitReader(r, MaxWidgetBytes+1))
+	if err != nil {
+		return Widget{}, err
+	}
+	if sha256HexBytes(data) != digest {
+		return Widget{}, ErrInvalidManifest
+	}
+	w, err := ParseWidget(data, capabilities, tools)
+	if err != nil {
+		return Widget{}, ErrInvalidManifest
+	}
+	return w, nil
+}
+
 func ParseWidget(data []byte, capabilities, tools []string) (Widget, error) {
 	var w Widget
 	if err := readWidgetJSON(data, &w); err != nil {
@@ -62,7 +78,7 @@ func ParseWidget(data []byte, capabilities, tools []string) (Widget, error) {
 		return Widget{}, errors.New("up to 16 fields require storage:personal")
 	}
 	for name, f := range w.Fields {
-		if !fieldName.MatchString(name) || !f.valid() {
+		if !f.valid() {
 			return Widget{}, fmt.Errorf("invalid widget field %q", name)
 		}
 	}
@@ -115,13 +131,14 @@ func readWidgetJSON(data []byte, dst any) error {
 		return errors.New("expected one UTF-8 JSON object of at most 16 KiB")
 	}
 	d := json.NewDecoder(bytes.NewReader(data))
-	if err := checkWidgetTokens(d, 0); err != nil {
+	_, state := dst.(*map[string]int)
+	if err := checkWidgetTokens(d, 0, state); err != nil {
 		return err
 	}
 	return decodeWidgetObject(data, dst)
 }
 
-func checkWidgetTokens(d *json.Decoder, depth int) error {
+func checkWidgetTokens(d *json.Decoder, depth int, fieldKeys bool) error {
 	if depth > 16 {
 		return errors.New("widget JSON nested too deeply")
 	}
@@ -139,18 +156,23 @@ func checkWidgetTokens(d *json.Decoder, depth int) error {
 	case json.Delim:
 		keys := make(map[string]bool)
 		for d.More() {
+			var name string
 			if v == '{' {
 				key, err := d.Token()
 				if err != nil {
 					return err
 				}
-				name := key.(string)
-				if keys[name] || name == "privacysensitive" || name != "privacySensitive" && !fieldName.MatchString(name) {
+				name = key.(string)
+				valid := fieldName.MatchString(name)
+				if !fieldKeys {
+					valid = name == "privacySensitive" || valid && name != "privacysensitive"
+				}
+				if keys[name] || !valid {
 					return fmt.Errorf("duplicate or invalid key %q", name)
 				}
 				keys[name] = true
 			}
-			if err := checkWidgetTokens(d, depth+1); err != nil {
+			if err := checkWidgetTokens(d, depth+1, depth == 0 && name == "fields"); err != nil {
 				return err
 			}
 		}

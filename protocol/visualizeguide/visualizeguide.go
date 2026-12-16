@@ -32,11 +32,12 @@ type guideSections struct {
 
 // Render returns the design-system core and the sections selected by the requested modules.
 func Render(modules []string, platform string) string {
-	d := guideSections{Mobile: strings.EqualFold(strings.TrimSpace(platform), "mobile")}
+	var d guideSections
+	var native bool
 	for _, module := range modules {
 		switch strings.ToLower(strings.TrimSpace(module)) {
 		case "widgetkit":
-			return widgetKitGuide
+			native = true
 		case "diagram":
 			d.ColorPalette, d.SVGSetup, d.DiagramTypes = true, true, true
 		case "mockup", "interactive":
@@ -50,6 +51,14 @@ func Render(modules []string, platform string) string {
 		}
 	}
 	var out strings.Builder
+	if native {
+		if d == (guideSections{}) {
+			return widgetKitGuide
+		}
+		out.WriteString(widgetKitGuide)
+		out.WriteByte('\n')
+	}
+	d.Mobile = strings.EqualFold(strings.TrimSpace(platform), "mobile")
 	if err := tmpl.Execute(&out, d); err != nil {
 		panic(err)
 	}

@@ -396,6 +396,13 @@ func TestWidgetChangesCoalesceForSubscribedDevicesAndRetireInvalidToken(t *testi
 	if err := s.Register("phone", invalid); err == nil {
 		t.Fatal("accepted an invalid widget app ID")
 	}
+	invalid.WidgetApps = []string{reading, reading}
+	if err := s.Register("phone", invalid); err == nil {
+		t.Fatal("accepted duplicate subscriptions")
+	}
+	if err := s.RegisterActivity("phone", Activity{Registration: device, ID: "progress", SessionID: session.ID}); err == nil {
+		t.Fatal("accepted widget subscriptions on a live activity")
+	}
 	if err := s.Register("phone", device); err != nil {
 		t.Fatal(err)
 	}

@@ -5,6 +5,8 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -77,6 +79,15 @@ func TestWidgetTicketAndOptimisticIncrement(t *testing.T) {
 	call("GET", route, "", content.Ticket, "", 403)
 	call("GET", route, "", issued.Ticket+"x", "", 403)
 	call("POST", route, "", issued.Ticket, "", 428)
+	call("POST", route, "", issued.Ticket, `W/"rev-0"`, 428)
+	duplicate := httptest.NewRequest("GET", route, nil)
+	duplicate.Header.Add("X-Jaz-Widget-Ticket", issued.Ticket)
+	duplicate.Header.Add("X-Jaz-Widget-Ticket", content.Ticket)
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, duplicate)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("ambiguous tickets: %d", rec.Code)
+	}
 	call("POST", route, `{"key":"other","step":999}`, issued.Ticket, `"rev-0"`, 400)
 	call("POST", route, "", issued.Ticket, `"rev-0"`, 200)
 	call("POST", route, "", issued.Ticket, `"rev-0"`, 412)
@@ -124,6 +135,14 @@ func TestWidgetTicketAndOptimisticIncrement(t *testing.T) {
 		t.Fatal(err)
 	}
 	call("POST", route, "", issued.Ticket, `"rev-3"`, 412)
+	ver, err := store.GetAppBundle(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(ver.StorageDir, appbundle.WidgetPath), []byte(widget+" "), 0600); err != nil {
+		t.Fatal(err)
+	}
+	call("GET", route, "", issued.Ticket, "", 404)
 	if err = s.DeleteApp(ctx, id); err != nil {
 		t.Fatal(err)
 	}

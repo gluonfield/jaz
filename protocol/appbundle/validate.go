@@ -9,11 +9,18 @@ import (
 	"mime"
 	"path"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
 	"unicode/utf8"
 )
+
+var appID = regexp.MustCompile(`^[a-z0-9]{26}$`)
+
+func ValidID(id string) bool {
+	return appID.MatchString(id)
+}
 
 func hasWindowsDrivePrefix(raw string) bool {
 	if len(raw) < 2 || raw[1] != ':' {

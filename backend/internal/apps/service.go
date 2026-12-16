@@ -33,8 +33,7 @@ const (
 )
 
 var (
-	validAppIDRe = regexp.MustCompile(`^[a-z0-9]{26}$`)
-	sha256HexRe  = regexp.MustCompile(`^[0-9a-f]{64}$`)
+	sha256HexRe = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 	ErrSharedKVDisabled = errors.New("shared app storage requires a Jaz Cloud workspace")
 	ErrCapabilityDenied = errors.New("app does not declare required capability")
@@ -92,7 +91,7 @@ func (s *Service) notifyWidget(id string) {
 }
 
 func IsValidAppID(id string) bool {
-	return validAppIDRe.MatchString(id)
+	return appbundle.ValidID(id)
 }
 
 func IsValidSHA256(s string) bool {

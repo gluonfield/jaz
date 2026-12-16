@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -122,6 +123,22 @@ func AppFilePath(loop loops.Loop) string {
 	return filepath.Join(filepath.Dir(memory), "widget", appFileName)
 }
 
+func readLoopFile(dir *os.Root, name string, limit int64) ([]byte, error) {
+	info, err := dir.Lstat(name)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() || info.Size() > limit {
+		return nil, fmt.Errorf("%s must be a regular file up to %d bytes", name, limit)
+	}
+	file, err := dir.Open(name)
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+	return io.ReadAll(io.LimitReader(file, limit+1))
+}
+
 // Publish saves the HTML as the current content of the loop's app, which its
 // board tiles show. Without inline content the loop's files are read. A
 // loop has an app only while it is on a board.
@@ -135,12 +152,17 @@ func (s *Service) Publish(ctx context.Context, loop loops.Loop, runID, sessionID
 		if path == "" {
 			return Published{}, fmt.Errorf("loop %s has no app directory; provide html inline", loop.ID)
 		}
-		data, err := os.ReadFile(path)
+		dir, err := os.OpenRoot(filepath.Dir(path))
+		if err != nil {
+			return Published{}, err
+		}
+		defer dir.Close()
+		data, err := readLoopFile(dir, appFileName, MaxHTMLBytes)
 		if err != nil {
 			return Published{}, fmt.Errorf("read app file %s: %w", path, err)
 		}
 		html = string(data)
-		widget, err = os.ReadFile(filepath.Join(filepath.Dir(path), appbundle.WidgetPath))
+		widget, err = readLoopFile(dir, appbundle.WidgetPath, appbundle.MaxWidgetBytes)
 		if err != nil && !errors.Is(err, os.ErrNotExist) {
 			return Published{}, err
 		}

@@ -1,7 +1,6 @@
 package mobilepush
 
 import (
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -9,9 +8,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/gluonfield/jaz/backend/internal/apps"
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/protocol"
 )
 
 var ErrInvalidRegistration = errors.New("invalid push registration")
@@ -29,13 +28,7 @@ type Store interface {
 	OpenedTask(botID string, turn time.Time) (bool, error)
 }
 
-type Registration struct {
-	Token          string   `json:"token"`
-	Environment    string   `json:"environment"`
-	InstallationID string   `json:"installation_id,omitempty"`
-	WidgetToken    string   `json:"widget_token,omitempty"`
-	WidgetApps     []string `json:"widget_apps,omitempty"`
-}
+type Registration = protocol.PushRegistration
 
 type Activity struct {
 	Registration
@@ -70,49 +63,11 @@ func (s *Service) Enabled() bool {
 	return s.sender.Enabled()
 }
 
-func validate(input Registration) error {
-	if input.Environment != "development" && input.Environment != "production" {
-		return fmt.Errorf("%w: unknown environment", ErrInvalidRegistration)
-	}
-	if len(input.Token) < 32 || len(input.Token) > 1024 {
-		return fmt.Errorf("%w: invalid token length", ErrInvalidRegistration)
-	}
-	if len(input.InstallationID) > 128 {
-		return fmt.Errorf("%w: installation identity is too long", ErrInvalidRegistration)
-	}
-	if _, err := hex.DecodeString(input.Token); err != nil {
-		return fmt.Errorf("%w: token must be hexadecimal", ErrInvalidRegistration)
-	}
-	return nil
-}
-
 func (s *Service) Register(deviceID string, input Registration) error {
 	deviceID = strings.TrimSpace(deviceID)
-	input.Token = strings.ToLower(strings.TrimSpace(input.Token))
-	input.Environment = strings.TrimSpace(input.Environment)
-	input.InstallationID = strings.TrimSpace(input.InstallationID)
-	if deviceID == "" || len(deviceID) > 128 || input.InstallationID == "" {
-		return fmt.Errorf("%w: installation identity is required", ErrInvalidRegistration)
-	}
-	input.WidgetToken = strings.ToLower(strings.TrimSpace(input.WidgetToken))
-	if len(input.WidgetApps) > 64 || (len(input.WidgetApps) != 0) != (input.WidgetToken != "") {
+	input.Normalize()
+	if deviceID == "" || len(deviceID) > 128 || !input.Valid() {
 		return ErrInvalidRegistration
-	}
-	for _, id := range input.WidgetApps {
-		if !apps.IsValidAppID(id) {
-			return ErrInvalidRegistration
-		}
-	}
-	if input.WidgetToken != "" {
-		if input.WidgetToken == input.Token {
-			return ErrInvalidRegistration
-		}
-		if err := validate(Registration{Token: input.WidgetToken, Environment: input.Environment}); err != nil {
-			return err
-		}
-	}
-	if err := validate(input); err != nil {
-		return err
 	}
 	return s.update(deviceID, func(device *deviceRegistration) {
 		device.Registration = input
@@ -121,14 +76,9 @@ func (s *Service) Register(deviceID string, input Registration) error {
 
 func (s *Service) RegisterActivity(deviceID string, input Activity) error {
 	deviceID = strings.TrimSpace(deviceID)
-	input.Token = strings.ToLower(strings.TrimSpace(input.Token))
-	input.Environment = strings.TrimSpace(input.Environment)
-	input.InstallationID = strings.TrimSpace(input.InstallationID)
-	if deviceID == "" || len(deviceID) > 128 {
-		return fmt.Errorf("%w: installation identity is required", ErrInvalidRegistration)
-	}
-	if err := validate(input.Registration); err != nil {
-		return err
+	input.Normalize()
+	if deviceID == "" || len(deviceID) > 128 || !input.ValidTarget() || input.WidgetToken != "" || len(input.WidgetApps) != 0 {
+		return ErrInvalidRegistration
 	}
 	if input.ID == "" || len(input.ID) > 200 || input.SessionID == "" {
 		return ErrInvalidRegistration

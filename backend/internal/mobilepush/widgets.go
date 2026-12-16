@@ -37,7 +37,7 @@ func (s *Service) sendWidgets(ctx context.Context, id string, d deviceRegistrati
 		return err
 	}
 	return s.update(id, func(current *deviceRegistration) {
-		if current.WidgetToken == d.WidgetToken {
+		if current.WidgetToken == d.WidgetToken && current.Environment == d.Environment {
 			current.WidgetToken = ""
 			current.WidgetApps = nil
 		}

@@ -28,7 +28,7 @@ func TestPackWidgetBoundaries(t *testing.T) {
 	m.Capabilities = []string{CapToolsCall, CapStoragePersonal}
 	reject(review)
 	m.AllowedTools = []string{"sync"}
-	for _, layout := range []string{review, prefix + toggle + suffix} {
+	for _, layout := range []string{review, prefix + toggle + suffix, strings.ReplaceAll(prefix+toggle+suffix, "read", "privacysensitive")} {
 		if err := pack(layout); err != nil {
 			t.Fatal(err)
 		}
@@ -145,11 +145,14 @@ func TestWidgetActionsAreDeclaredBoundedAndRevisionChecked(t *testing.T) {
 }
 
 func TestWidgetStateRejectsAmbiguousValues(t *testing.T) {
+	if err := ValidateWidgetState(`{"privacysensitive":1}`); err != nil {
+		t.Fatal(err)
+	}
 	var keys []string
 	for i := range 17 {
 		keys = append(keys, fmt.Sprintf(`"n%d":0`, i))
 	}
-	for _, input := range []string{"{" + strings.Join(keys, ",") + "}", `{"a":null}`, `{"a":1,"a":2}`, `{"n":-1}`, `{"n":1000000}`, `{"shared.key":1}`, `{"n":"1"}`, `{"n":1.5}`, `null`, `[]`} {
+	for _, input := range []string{"{" + strings.Join(keys, ",") + "}", `{"a":null}`, `{"a":1,"a":2}`, `{"n":-1}`, `{"n":1000000}`, `{"shared.key":1}`, `{"privacySensitive":1}`, `{"n":"1"}`, `{"n":1.5}`, `null`, `[]`} {
 		if err := ValidateWidgetState(input); err == nil {
 			t.Errorf("accepted %q", input)
 		}

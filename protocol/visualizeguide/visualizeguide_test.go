@@ -120,3 +120,12 @@ func TestGuidePromisesOnlyWhatTheHostProvides(t *testing.T) {
 		t.Error("guide shows icon-font icons, which no artifact host loads")
 	}
 }
+
+func TestNativeGuidePreservesRequestedWebModules(t *testing.T) {
+	native := Render([]string{"widgetkit"}, "mobile")
+	mixed := Render([]string{"chart", "widgetkit"}, "mobile")
+	if !strings.Contains(native, "jaz-widget/2") || strings.Contains(native, "Chart.js") ||
+		!strings.Contains(mixed, native) || !strings.Contains(mixed, "## Charts (Chart.js)") {
+		t.Fatal("guide lost a requested layout or included unrequested web instructions")
+	}
+}

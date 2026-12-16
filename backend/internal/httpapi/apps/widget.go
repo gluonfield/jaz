@@ -18,16 +18,11 @@ func (h *Handler) IssueWidget(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) ServeWidget(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Cache-Control", "private, no-store")
-	action, status := appbundle.ParseWidgetAction(r)
-	if status != 0 {
-		if status == http.StatusMethodNotAllowed {
-			w.Header().Set("Allow", "GET, POST")
-		}
-		w.WriteHeader(status)
+	ticket, action, ok := appbundle.ReadWidgetRequest(w, r)
+	if !ok {
 		return
 	}
-	snap, err := h.service.Widget(r.Context(), r.Header.Get("X-Jaz-Widget-Ticket"), action)
+	snap, err := h.service.Widget(r.Context(), ticket, action)
 	if err != nil {
 		writeAppError(w, err)
 		return

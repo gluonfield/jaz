@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -82,51 +83,48 @@ type BundleFileRead struct {
 }
 
 func (s *Service) ReadBundleFile(ctx context.Context, claims TicketClaims, rawRelpath string) (BundleFileRead, error) {
-	return s.readBundleFile(ctx, claims.AppID, claims.BundleSHA256, rawRelpath)
-}
-
-func (s *Service) readBundleFile(ctx context.Context, id, digest, rawRelpath string) (BundleFileRead, error) {
-	ver, err := s.store.GetAppBundle(ctx, id)
+	file, meta, err := s.openBundleFile(ctx, claims.AppID, claims.BundleSHA256, rawRelpath)
 	if err != nil {
 		return BundleFileRead{}, err
 	}
+	defer file.Close()
+	data, err := io.ReadAll(file)
+	if err != nil {
+		return BundleFileRead{}, err
+	}
+	ct := meta.ContentType
+	if ct == "" {
+		ct = appbundle.ResolveContentType(meta.Path)
+	}
+	return BundleFileRead{Data: data, ContentType: ct, BundleSHA256: claims.BundleSHA256}, nil
+}
+
+func (s *Service) openBundleFile(ctx context.Context, id, digest, rawRelpath string) (*os.File, storage.AppBundleFile, error) {
+	ver, err := s.store.GetAppBundle(ctx, id)
+	if err != nil {
+		return nil, storage.AppBundleFile{}, err
+	}
 	if ver.BundleSHA256 != digest {
-		return BundleFileRead{}, storage.ErrAppNotFound
+		return nil, storage.AppBundleFile{}, storage.ErrAppNotFound
 	}
 	relpath := strings.TrimPrefix(rawRelpath, "/")
 	if relpath == "" {
 		relpath = ver.EntryPath
 	}
-	cleanPath, err := appbundle.ValidatePath(relpath)
+	path, err := appbundle.ValidatePath(relpath)
 	if err != nil {
-		return BundleFileRead{}, err
+		return nil, storage.AppBundleFile{}, err
 	}
-	var matched *storage.AppBundleFile
-	for i := range ver.Files {
-		if ver.Files[i].Path == cleanPath {
-			matched = &ver.Files[i]
-			break
+	for _, meta := range ver.Files {
+		if meta.Path == path {
+			file, err := os.OpenInRoot(ver.StorageDir, filepath.FromSlash(path))
+			if errors.Is(err, os.ErrNotExist) {
+				err = storage.ErrAppNotFound
+			}
+			return file, meta, err
 		}
 	}
-	if matched == nil {
-		return BundleFileRead{}, storage.ErrAppNotFound
-	}
-	data, err := os.ReadFile(filepath.Join(ver.StorageDir, filepath.FromSlash(matched.Path)))
-	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return BundleFileRead{}, storage.ErrAppNotFound
-		}
-		return BundleFileRead{}, err
-	}
-	ct := matched.ContentType
-	if ct == "" {
-		ct = appbundle.ResolveContentType(matched.Path)
-	}
-	return BundleFileRead{
-		Data:         data,
-		ContentType:  ct,
-		BundleSHA256: ver.BundleSHA256,
-	}, nil
+	return nil, storage.AppBundleFile{}, storage.ErrAppNotFound
 }
 
 func (s *Service) authorizeCapability(ctx context.Context, appID, capName string) (storage.AppBundle, error) {

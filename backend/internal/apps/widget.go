@@ -16,19 +16,23 @@ func (s *Service) widget(ctx context.Context, id string) (appbundle.WidgetSnapsh
 	if err != nil {
 		return appbundle.WidgetSnapshot{}, err
 	}
-	file, err := s.readBundleFile(ctx, id, app.BundleSHA256, appbundle.WidgetPath)
+	file, meta, err := s.openBundleFile(ctx, id, app.BundleSHA256, appbundle.WidgetPath)
 	if err != nil {
 		return appbundle.WidgetSnapshot{}, err
 	}
-	w, err := appbundle.ParseWidget(file.Data, app.Capabilities, app.AllowedTools)
-	if err != nil {
+	defer file.Close()
+	w, err := appbundle.ReadPublishedWidget(file, meta.SHA256, app.Capabilities, app.AllowedTools)
+	if errors.Is(err, appbundle.ErrInvalidManifest) {
 		return appbundle.WidgetSnapshot{}, storage.ErrAppNotFound
+	}
+	if err != nil {
+		return appbundle.WidgetSnapshot{}, err
 	}
 	snap := appbundle.WidgetSnapshot{ID: id, Title: app.Title, Bundle: app.BundleSHA256, Widget: w}
 	if len(w.Fields) == 0 {
 		return snap, nil
 	}
-	entry, err := s.GetKV(ctx, id, storage.AppKVScopePersonal, appbundle.WidgetKey)
+	entry, err := s.store.GetAppKV(ctx, id, storage.AppKVScopePersonal, storage.AppKVLocalOwnerID, appbundle.WidgetKey)
 	if err != nil && !errors.Is(err, storage.ErrAppNotFound) {
 		return appbundle.WidgetSnapshot{}, err
 	}
