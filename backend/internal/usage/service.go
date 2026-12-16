@@ -86,6 +86,20 @@ func (s Service) usageEvents(start, end time.Time) ([]storage.UsageEvent, error)
 	return s.store.UsageEvents(start, end)
 }
 
+// firstTurnDate is the local date of the earliest turn, or the window's last day when nothing was recorded.
+func (w dailyWindow) firstTurnDate(events []storage.UsageEvent) time.Time {
+	first := w.end.AddDate(0, 0, -1)
+	for _, event := range events {
+		if event.Source != storage.UsageEventSourceTurn {
+			continue
+		}
+		if date := calendarDate(event.CreatedAt.In(w.location)); date.Before(first) {
+			first = date
+		}
+	}
+	return first
+}
+
 func (s Service) Daily(query DailyQuery) ([]DailyBucket, error) {
 	window, err := query.window(s.currentTime())
 	if err != nil {

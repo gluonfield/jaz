@@ -1,19 +1,8 @@
-import type { ShareItem } from '@/components/settings/UsageShare'
 import type { UsageTotals } from '@/lib/api/types'
+import { agentLabel } from '@/lib/agentLabel'
 import { formatTokens } from '@/lib/format/tokens'
-import { USAGE_OTHER_COLOR, USAGE_SERIES_COLORS } from '@/lib/usageColors'
 import { formatUsd, type PricedModel } from '@/lib/usageCost'
 import { inputTokens, totalUsageTokens } from '@/lib/usageDaily'
-
-// Each coding agent keeps one colour across periods.
-const AGENTS: Record<string, { label: string; color: string }> = {
-  codex: { label: 'Codex', color: USAGE_SERIES_COLORS[0] },
-  claude: { label: 'Claude', color: USAGE_SERIES_COLORS[1] },
-  opencode: { label: 'OpenCode', color: USAGE_SERIES_COLORS[2] },
-  antigravity: { label: 'Antigravity', color: USAGE_SERIES_COLORS[3] },
-  grok: { label: 'Grok', color: USAGE_SERIES_COLORS[4] },
-  jaz: { label: 'Jaz', color: USAGE_SERIES_COLORS[5] },
-}
 
 const COLUMNS: { label: string; value: (usage: UsageTotals) => number; strong?: boolean }[] = [
   { label: 'Input', value: inputTokens },
@@ -22,21 +11,6 @@ const COLUMNS: { label: string; value: (usage: UsageTotals) => number; strong?: 
   { label: 'Output', value: (usage) => usage.output_tokens ?? 0 },
   { label: 'Total', value: totalUsageTokens, strong: true },
 ]
-
-function agent(name = ''): { label: string; color: string } {
-  return AGENTS[name] ?? { label: name || 'Unknown agent', color: USAGE_OTHER_COLOR }
-}
-
-export function agentShare(rows: PricedModel[]): ShareItem[] {
-  const totals = new Map<string, number>()
-  for (const { model } of rows) {
-    totals.set(model.agent ?? '', (totals.get(model.agent ?? '') ?? 0) + totalUsageTokens(model.usage))
-  }
-  return [...totals]
-    .filter(([, total]) => total > 0)
-    .map(([key, total]) => ({ key, total, ...agent(key) }))
-    .sort((left, right) => right.total - left.total)
-}
 
 // Columns with nothing in them for the period, cost included, stay hidden.
 export function ModelTable({ rows }: { rows: PricedModel[] }) {
@@ -60,7 +34,7 @@ export function ModelTable({ rows }: { rows: PricedModel[] }) {
             <tr key={`${model.agent}:${model.model_provider}:${model.model}`} className="border-t border-border">
               <th scope="row" className="py-2 text-left font-normal whitespace-nowrap">
                 <div className="text-ink">{label}</div>
-                <div className="text-[12px] text-ink-3">{agent(model.agent).label}</div>
+                <div className="text-[12px] text-ink-3">{agentLabel(model.agent)}</div>
               </th>
               {columns.map((column) => (
                 <td key={column.label} className={`py-2 pl-6 text-right ${column.strong ? 'text-ink' : 'text-ink-2'}`}>

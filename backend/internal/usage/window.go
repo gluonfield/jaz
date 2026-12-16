@@ -3,8 +3,6 @@ package usage
 import (
 	"errors"
 	"time"
-
-	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
 const (
@@ -90,18 +88,4 @@ func dayBoundary(date time.Time, loc *time.Location) time.Time {
 		}
 		probe = end
 	}
-}
-
-// firstTurnDate is the local date of the earliest turn, or the window's last day when nothing was recorded.
-func (w dailyWindow) firstTurnDate(events []storage.UsageEvent) time.Time {
-	first := w.end.AddDate(0, 0, -1)
-	for _, event := range events {
-		if event.Source != storage.UsageEventSourceTurn {
-			continue
-		}
-		if date := calendarDate(event.CreatedAt.In(w.location)); date.Before(first) {
-			first = date
-		}
-	}
-	return first
 }

@@ -2,6 +2,7 @@ import { hasLiveInvalidations } from '@/lib/query/liveInvalidations'
 import { newThreadRequestID, threadCapabilities, threadPath, updateThreadUserState } from '@/lib/api/canonicalThreads'
 import type { CancelReceipt, CreateThread, DeleteReceipt, InitialMessage, InputResult, Queue, QueueMutation, SteerTurn, Thread, ThreadList, ThreadPatch } from '@/lib/api/canonicalThreadTypes'
 export type { QueueMutation } from '@/lib/api/canonicalThreadTypes'
+import { totalUsageTokens } from '@/lib/usageDaily'
 import type { UsageWindow } from '@/lib/usageWindow'
 import { ApiError, readAPIResponse } from '@/lib/api/response'
 import { queryOptions } from '@tanstack/react-query'
@@ -389,14 +390,25 @@ export const dailyUsageQuery = (window: UsageWindow = { days: 30 }) => {
   return queryOptions({
     queryKey: keys.usageDaily(window, timezone),
     queryFn: async (): Promise<DailyUsage[]> => {
-      const params = usageParams(window, timezone)
-      const data = await get<{ days: DailyUsage[] | null }>(`/v1/usage/daily?${params}`)
-      return data.days ?? []
+      try {
+        return await fetchDailyUsage(window, timezone)
+      } catch (error) {
+        if (!('days' in window && window.days === 'all' && error instanceof ApiError && error.status === 400)) throw error
+        // Servers from before all-time usage reject days=all. Their longest
+        // window is a year, charted from its first day of use.
+        const year = await fetchDailyUsage({ days: 365 }, timezone)
+        return year.slice(Math.max(0, year.findIndex((day) => totalUsageTokens(day.usage) > 0)))
+      }
     },
     staleTime: 60_000,
     refetchOnMount: 'always',
     refetchInterval: 300_000,
   })
+}
+
+async function fetchDailyUsage(window: UsageWindow, timezone: string): Promise<DailyUsage[]> {
+  const data = await get<{ days: DailyUsage[] | null }>(`/v1/usage/daily?${usageParams(window, timezone)}`)
+  return data.days ?? []
 }
 
 function usageParams(window: UsageWindow, timezone: string): URLSearchParams {

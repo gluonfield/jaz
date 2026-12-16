@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { type ReactNode, useMemo, useState } from 'react'
-import { activityShare, UsageChart } from '@/components/settings/UsageChart'
-import { agentShare, ModelTable } from '@/components/settings/UsageModelBreakdown'
+import { UsageChart } from '@/components/settings/UsageChart'
+import { ModelTable } from '@/components/settings/UsageModelTable'
 import { ShareBar, ShareLegend } from '@/components/settings/UsageShare'
 import { UsageWindowFilter } from '@/components/settings/UsageWindowFilter'
 import { SettingsCard, SettingsHeader } from '@/components/settings/SettingsCard'
@@ -24,6 +24,7 @@ import {
   usageBuckets,
   usageUnit,
 } from '@/lib/usageDaily'
+import { activitySeries, agentSeries } from '@/lib/usageSeries'
 import type { UsageWindow } from '@/lib/usageWindow'
 
 export function UsageSettings() {
@@ -129,19 +130,16 @@ function UsagePanel({
 }) {
   const unit = usageUnit(days.length)
   const buckets = useMemo(() => usageBuckets(days, unit), [days, unit])
-  const activities = useMemo(() => activityShare(sumCategoryUsage(days)), [days])
-  const { rows, summary } = useMemo(
-    () => priceModels(sumModelUsage(days), pricing, agentSettings),
-    [agentSettings, days, pricing],
-  )
-  const agents = useMemo(() => agentShare(rows), [rows])
+  const activities = useMemo(() => activitySeries(sumCategoryUsage(days)), [days])
+  const models = useMemo(() => sumModelUsage(days), [days])
+  const agents = useMemo(() => agentSeries(models), [models])
+  const { rows, summary } = useMemo(() => priceModels(models, pricing, agentSettings), [agentSettings, models, pricing])
   const total = sumUsage(days)
   const tokens = totalUsageTokens(total)
   const inputWithCache = total.input_tokens ?? 0
   const priced = summary.priced > 0
 
   function costOf(bucket: UsageBucket): string | null {
-    if (!priced) return null
     const cost = priceModels(bucket.models, pricing, agentSettings).summary
     return cost.priced > 0 ? formatUsd(cost.total) : null
   }

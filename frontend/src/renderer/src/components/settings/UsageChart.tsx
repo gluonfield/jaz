@@ -1,44 +1,13 @@
 import { motion, useReducedMotion } from 'motion/react'
-import { type KeyboardEvent, useRef, useState } from 'react'
-import type { ShareItem } from '@/components/settings/UsageShare'
+import { type CSSProperties, type KeyboardEvent, useState } from 'react'
 import { formatTokens } from '@/lib/format/tokens'
-import { USAGE_OTHER_COLOR, USAGE_SERIES_COLORS } from '@/lib/usageColors'
-import {
-  formatUsageDate,
-  inputTokens,
-  totalUsageTokens,
-  usageAxisMax,
-  type UsageBucket,
-  type UsageCategoryTotals,
-  type UsageUnit,
-} from '@/lib/usageDaily'
+import { formatUsageDate, inputTokens, totalUsageTokens, usageAxisMax, type UsageBucket, type UsageUnit } from '@/lib/usageDaily'
+import type { UsageSeries } from '@/lib/usageSeries'
 
 const PLOT_HEIGHT = 184
 const TOOLTIP_WIDTH = 224
 const MAX_AXIS_LABELS = 8
 const EASE_OUT = [0.23, 1, 0.32, 1] as const
-
-// Each activity keeps its colour whatever its rank, so a bar segment and its
-// legend entry match in every period.
-const ACTIVITIES: Record<string, { label: string; color: string }> = {
-  chat: { label: 'Chat', color: USAGE_SERIES_COLORS[0] },
-  bot: { label: 'Bot', color: USAGE_SERIES_COLORS[1] },
-  loop_run: { label: 'Loops', color: USAGE_SERIES_COLORS[2] },
-  memory_search: { label: 'Memory Search', color: USAGE_SERIES_COLORS[3] },
-  memory_dream: { label: 'Memory Dream', color: USAGE_SERIES_COLORS[4] },
-  memory_source: { label: 'Memory Capture', color: USAGE_SERIES_COLORS[5] },
-  browser_task: { label: 'Legacy Browser Agent', color: USAGE_OTHER_COLOR },
-}
-
-function activity(category: string): { label: string; color: string } {
-  return ACTIVITIES[category] ?? { label: category.charAt(0).toUpperCase() + category.slice(1), color: USAGE_OTHER_COLOR }
-}
-
-export function activityShare(categories: UsageCategoryTotals[]): ShareItem[] {
-  return categories
-    .map((category) => ({ key: category.category, total: totalUsageTokens(category.usage), ...activity(category.category) }))
-    .filter((item) => item.total > 0)
-}
 
 // Bars stack each period's activities in the order of the whole range, largest
 // at the base, so a colour holds its place from bar to bar.
@@ -51,13 +20,12 @@ export function UsageChart({
 }: {
   buckets: UsageBucket[]
   unit: UsageUnit
-  activities: ShareItem[]
+  activities: UsageSeries[]
   costOf: (bucket: UsageBucket) => string | null
   animate: boolean
 }) {
   const reduceMotion = useReducedMotion()
-  const plot = useRef<HTMLDivElement>(null)
-  const [active, setActive] = useState<{ index: number; width: number } | null>(null)
+  const [active, setActive] = useState<number | null>(null)
   const count = buckets.length
   const axisMax = usageAxisMax(Math.max(...buckets.map((bucket) => totalUsageTokens(bucket.usage))))
   const labelStep = Math.ceil(count / MAX_AXIS_LABELS)
@@ -66,11 +34,11 @@ export function UsageChart({
   const grow = animate && !reduceMotion
 
   function show(index: number) {
-    setActive({ index: Math.max(0, Math.min(count - 1, index)), width: plot.current?.clientWidth ?? 0 })
+    setActive(Math.max(0, Math.min(count - 1, index)))
   }
 
   function onKeyDown(event: KeyboardEvent) {
-    const current = active?.index ?? count - 1
+    const current = active ?? count - 1
     const next = { ArrowLeft: current - 1, ArrowRight: current + 1, Home: 0, End: count - 1 }[event.key]
     if (next === undefined) return
     event.preventDefault()
@@ -92,7 +60,6 @@ export function UsageChart({
       </div>
 
       <div
-        ref={plot}
         tabIndex={0}
         aria-label={`Tokens per ${unit} from ${bucketTitle(buckets[0], unit)} to ${bucketTitle(buckets[count - 1], unit)}. Use the arrow keys to read each ${unit}.`}
         onKeyDown={onKeyDown}
@@ -130,20 +97,20 @@ export function UsageChart({
                     ))}
                   </motion.div>
                 ) : null}
-                {active?.index === index ? <div className="absolute inset-0 -z-10 rounded-[6px] bg-ink/[0.06]" /> : null}
+                {active === index ? <div className="absolute inset-0 -z-10 rounded-[6px] bg-ink/[0.06]" /> : null}
               </div>
             )
           })}
         </div>
-        {active ? (
+        {active === null ? null : (
           <UsageTooltip
-            bucket={buckets[active.index]}
+            bucket={buckets[active]}
             unit={unit}
             activities={activities}
-            cost={costOf(buckets[active.index])}
-            left={tooltipLeft(active.index, count, active.width)}
+            cost={costOf(buckets[active])}
+            side={tooltipSide(active, count)}
           />
-        ) : null}
+        )}
       </div>
 
       <div />
@@ -171,13 +138,13 @@ function UsageTooltip({
   unit,
   activities,
   cost,
-  left,
+  side,
 }: {
   bucket: UsageBucket
   unit: UsageUnit
-  activities: ShareItem[]
+  activities: UsageSeries[]
   cost: string | null
-  left: number
+  side: CSSProperties
 }) {
   const cacheRead = bucket.usage.cached_input_tokens ?? 0
   const rows = activities.flatMap((item) => {
@@ -188,7 +155,7 @@ function UsageTooltip({
     <div
       role="status"
       className="pointer-events-none absolute top-0 z-tooltip rounded-control bg-bg px-3 py-2.5 text-[12px] text-ink shadow-raised ring-1 ring-border/70"
-      style={{ left, width: TOOLTIP_WIDTH }}
+      style={{ ...side, width: TOOLTIP_WIDTH }}
     >
       <div className="flex items-baseline justify-between gap-3">
         <span className="text-ink-2">{bucketTitle(bucket, unit)}</span>
@@ -229,7 +196,7 @@ function UsageTooltip({
 
 // Segments too thin to read beside their 2px gap fold away; the tooltip still
 // lists them.
-function barSegments(bucket: UsageBucket, activities: ShareItem[], height: number): ShareItem[] {
+function barSegments(bucket: UsageBucket, activities: UsageSeries[], height: number): UsageSeries[] {
   const total = totalUsageTokens(bucket.usage)
   return activities.flatMap((item, index) => {
     const value = categoryTotal(bucket, item.key)
@@ -242,12 +209,11 @@ function categoryTotal(bucket: UsageBucket, category: string): number {
   return match ? totalUsageTokens(match.usage) : 0
 }
 
-// Beside the hovered bar, on whichever side has room, so it never covers it.
-function tooltipLeft(index: number, count: number, width: number): number {
-  const slot = width / count
-  const right = (index + 1) * slot + 8
-  if (right + TOOLTIP_WIDTH <= width) return right
-  return Math.max(0, index * slot - 8 - TOOLTIP_WIDTH)
+// Beside the hovered bar on the side towards the middle, where it has room,
+// and held inside the plot when the plot is too narrow for that.
+function tooltipSide(index: number, count: number): CSSProperties {
+  const edge = (slots: number) => `clamp(0px, calc(${(slots / count) * 100}% + 8px), calc(100% - ${TOOLTIP_WIDTH}px))`
+  return index < count / 2 ? { left: edge(index + 1) } : { right: edge(count - index) }
 }
 
 function axisLabel(tokens: number): string {

@@ -1,8 +1,7 @@
 import { formatTokens } from '@/lib/format/tokens'
+import type { UsageSeries } from '@/lib/usageSeries'
 
-export type ShareItem = { key: string; label: string; color: string; total: number }
-
-export function ShareLegend({ items }: { items: ShareItem[] }) {
+export function ShareLegend({ items }: { items: UsageSeries[] }) {
   const grand = items.reduce((sum, item) => sum + item.total, 0)
   return (
     <ul className="flex flex-wrap gap-x-7 gap-y-2 text-[13px] tabular-nums">
@@ -18,7 +17,7 @@ export function ShareLegend({ items }: { items: ShareItem[] }) {
   )
 }
 
-export function ShareBar({ items }: { items: ShareItem[] }) {
+export function ShareBar({ items }: { items: UsageSeries[] }) {
   return (
     <div className="flex h-2 gap-0.5 overflow-hidden rounded-full">
       {items.map((item) => (

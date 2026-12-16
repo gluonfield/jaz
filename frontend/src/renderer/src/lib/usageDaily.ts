@@ -5,9 +5,6 @@ export type UsageCategoryTotals = {
   usage: UsageTotals
 }
 
-// Ranges up to two months chart each day; longer ones chart calendar weeks
-// from Monday, and beyond 62 weeks, calendar months, so a chart never holds
-// more than about 62 bars.
 export type UsageUnit = 'day' | 'week' | 'month'
 
 export type UsageBucket = {
@@ -25,6 +22,9 @@ export type UsageModelTotals = {
   usage: UsageTotals
 }
 
+// Ranges up to two months chart each day; longer ones chart calendar weeks
+// from Monday, and beyond 62 weeks, calendar months, so a chart never holds
+// more than about 62 bars.
 export function usageUnit(dayCount: number): UsageUnit {
   if (dayCount <= 62) return 'day'
   return dayCount <= 62 * 7 ? 'week' : 'month'
