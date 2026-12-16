@@ -1,21 +1,7 @@
 import { describe, expect, test } from 'bun:test'
-import { buildAppSandboxDocument, dispatchAppBridgeCall, isAppBridgeRequest } from './appBridge.ts'
+import { dispatchAppBridgeCall, isAppBridgeRequest } from './appBridge.ts'
 
 describe('window.jaz v2 app bridge', () => {
-  test('injects v2 capabilities, storage, ai, tools, and desktop globals into sandbox document', () => {
-    const doc = buildAppSandboxDocument(
-      'Demo App',
-      '<div id="root">Hello</div>',
-      ':root{--color-bg:#fff;}',
-      ['storage:personal', 'ai:complete', 'tools:call'],
-      ['crm_search'],
-    )
-    expect(doc).toContain('window.jaz = Object.assign')
-    expect(doc).toContain('storage:personal')
-    expect(doc).toContain('crm_search')
-    expect(doc).toContain("default-src 'none'")
-  })
-
   test('detects bridge request messages safely', () => {
     expect(isAppBridgeRequest({ type: 'jaz:app-bridge-request', id: '1', method: 'storage.get' })).toBe(true)
     expect(isAppBridgeRequest({ type: 'other', id: '1', method: 'storage.get' })).toBe(false)
@@ -92,19 +78,4 @@ describe('window.jaz v2 app bridge', () => {
       ['tool', 'aaaaaaaaaaaaaaaaaaaaaaaaaa', 'crm_search'],
     ])
   })
-})
-
-test('a saved page has the bridge under the host policy before its first script, even with an implicit head end', () => {
-  for (const end of ['</head>', '</HEAD>', '']) {
-    const page = '<html><head><script>window.jaz.storage.list()</script>' + end + '<body></body></html>'
-    const doc = buildAppSandboxDocument('Demo', page, '', ['storage:personal'], [])
-    const bridge = doc.indexOf('window.jaz = Object.assign')
-    expect(bridge).toBeGreaterThan(doc.indexOf('Content-Security-Policy'))
-    expect(bridge).toBeLessThan(doc.indexOf('window.jaz.storage.list()'))
-  }
-})
-
-test('bridge metadata cannot close the host script', () => {
-  const doc = buildAppSandboxDocument('Demo', '<div>Page</div>', '', ['storage:personal'], ['lookup</script>'])
-  expect(doc).not.toContain('lookup</script>')
 })

@@ -64,7 +64,13 @@ const openedURLs: string[] = []
 const marketplace = process.env.JAZ_BROWSER_SMOKE_SUITE === 'marketplace'
 const botChat = process.env.JAZ_BROWSER_SMOKE_SUITE === 'bot-chat'
 const environmentPublish = process.env.JAZ_BROWSER_SMOKE_SUITE === 'environment-publish'
-if (environmentPublish || googlePasskeys) {
+const enforceHidden = environmentPublish || googlePasskeys || process.env.JAZ_BROWSER_SMOKE_SUITE === 'markdown-documents'
+if (enforceHidden) {
+  app.on('browser-window-created', (_, window) => {
+    window.on('show', () => {
+      throw new Error('Offscreen smoke test displayed a window')
+    })
+  })
   app.on('browser-window-focus', () => {
     throw new Error('Offscreen smoke test took window focus')
   })
@@ -347,7 +353,7 @@ body{font:16px system-ui;padding:60px;background:#faf9f6;color:#242424}form{disp
     width: 1050,
     height: 850,
     show: false,
-    focusable: !botChat && !googlePasskeys && !wordDocuments && !marketplace && !environmentPublish && process.env.JAZ_BROWSER_SMOKE_SUITE !== 'cloud-thread-history',
+    focusable: !enforceHidden && !botChat && !wordDocuments && !marketplace && process.env.JAZ_BROWSER_SMOKE_SUITE !== 'cloud-thread-history',
     webPreferences: {
       ...previewHostPreferences(join(process.env.JAZ_BROWSER_SMOKE_DIR!, 'preload.js')),
       offscreen: marketplace || environmentPublish || botChat,

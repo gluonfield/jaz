@@ -315,11 +315,24 @@ test('a saved app stands outside the folded work once per call, and a failed sav
     true,
   )
   const apps = timeline.chronological.filter((item) => item.kind === 'app')
-  expect(apps.map((item) => item.call)).toEqual([done])
+  expect(apps.map((item) => item.result)).toEqual([{ app: { id: 'a'.repeat(26), title: 'World Clock', kind: 'artifact' } }])
 
   const { workItems, resultItems } = classifyTurnItems(timeline.turns[0].items, new Set(), new Map())
   expect(workItems.flatMap((item) => item.entries?.map((entry) => entry.call.id) ?? [])).toEqual(['read', 'failed', 'rejected'])
   expect(resultItems.map((item) => item.kind === 'app' ? 'app' : item.event.content)).toEqual(['Saving the clock now.', 'app', 'Saved.'])
+})
+
+test('a later rejection removes the saving card across an intervening message', () => {
+  const call = { id: 'save', tool_name: 'create_artifact' }
+  const read = { id: 'read', tool_name: 'read_file', status: 'completed' }
+  const events = [
+    acpEvent('thread', 'acp_tool', 1, { tool_calls: [read, { ...call, status: 'running' }] }),
+    { ...acpEvent('thread', 'acp_message', 2), content: 'Saving.' },
+    acpEvent('thread', 'acp_tool', 3, { tool_calls: [{ ...call, status: 'failed' }] }),
+  ]
+  const { chronological } = buildTimeline([], coalesceSessionEvents(events), 'thread', true)
+  expect(chronological.some((item) => item.kind === 'app')).toBe(false)
+  expect(chronological.flatMap((item) => item.entries?.map((entry) => entry.call.status) ?? [])).toEqual(['completed', 'failed'])
 })
 
 test('user and turn lifecycle events carrying text never render as assistant responses', () => {

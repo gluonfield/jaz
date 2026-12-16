@@ -1,5 +1,4 @@
 import { afterEach, expect, test } from 'bun:test'
-import { parseAppToolOutput } from '@/components/session/appTool'
 import { deriveSessionView } from '@/components/session/sessionView'
 import { buildTimeline, classifyTurnItems } from '@/components/session/timeline'
 import { mergeSessionEvent } from '@/lib/sessionEvents'
@@ -84,7 +83,7 @@ test.each([['Desktop proxy', 1], ['Web', 2]])('%s keeps Cloud cards across SSE a
     const { resultItems } = classifyTurnItems(timeline.chronological, timeline.pendingPermissionIds, new Map())
     return resultItems.flatMap((item) => {
       if (item.kind === 'event' && item.event.type === 'artifact') return [item.event.artifact.artifact.title]
-      if (item.kind === 'app') return [parseAppToolOutput(item.call.raw_output)?.app]
+      if (item.kind === 'app') return [item.result.app]
       return []
     })
   }

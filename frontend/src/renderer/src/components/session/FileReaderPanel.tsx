@@ -58,9 +58,9 @@ export const FileReaderPanel = memo(function FileReaderPanel({
     }
   }, [sessionId, filePath, runId])
   const spreadsheet = isSpreadsheetPath(filePath)
-  const scrollsInternally = Boolean(pdf || word || spreadsheet || isHTMLPath(filePath))
-  const markdown = isMarkdownPath(filePath)
-  const svg = /\.svg$/i.test(filePath)
+  const format = documentFormat(filePath)
+  const markdown = format === 'md'
+  const scrollsInternally = pdf || word || spreadsheet || format === 'html'
   const image = /\.(png|jpe?g|gif|webp|avif|bmp|ico)$/i.test(filePath)
   // A document or a spreadsheet follows the agent while it writes, and once more when it stops.
   const follows = (markdown || spreadsheet) && working
@@ -69,17 +69,6 @@ export const FileReaderPanel = memo(function FileReaderPanel({
   const health = useQuery({ ...healthQuery, enabled: visible && Boolean(filePath) && !runId })
   const [draft, setDraft] = useState(filePath)
   const [inputError, setInputError] = useState('')
-  const content = file.data?.binary || file.data?.truncated ? undefined : file.data?.content
-  const app: AppSource | undefined = file.data && content !== undefined && (markdown || isHTMLPath(filePath) || svg) ? {
-    sourceKey: file.data.path,
-    bundle: () => ({
-      title: markdown ? markdownDocumentTitle(content, filePath) : (filePath.split(/[\\/]/).at(-1) ?? 'Artifact'),
-      kind: markdown ? 'document' : 'artifact',
-      entry: markdown ? 'index.md' : svg ? 'index.svg' : 'index.html',
-      markdown: markdown ? content : undefined,
-      html: markdown ? undefined : content,
-    }),
-  } : undefined
 
   useEffect(() => {
     setDraft(filePath)
@@ -99,6 +88,14 @@ export const FileReaderPanel = memo(function FileReaderPanel({
   if (markdown && file.data && isEditableDocument(file.data)) {
     return <DocumentEditor key={`${sessionId}:${filePath}`} sessionId={sessionId} cloudRunId={runId} path={filePath} file={file.data} location={fileRef?.location} active={visible} onOpenFile={onOpenFile} onClose={onClose} />
   }
+  const content = file.data?.binary || file.data?.truncated ? undefined : file.data?.content
+  const app: AppSource | undefined = format && file.data && content?.trim() ? {
+    sourceKey: file.data.path,
+    bundle: () => markdown
+      ? { title: markdownDocumentTitle(content, filePath), kind: 'document', entry: 'index.md', markdown: content }
+      : { title: filePath.split(/[\\/]/).at(-1) || 'Artifact', kind: 'artifact', entry: `index.${format}`, html: content },
+  } : undefined
+
   return (
     <div className="flex h-full min-h-0 flex-col">
       {markdown ? (
@@ -133,7 +130,11 @@ export const FileReaderPanel = memo(function FileReaderPanel({
           <div className="flex h-full items-center justify-center px-8 text-center text-[13px] text-ink-3">
             No file selected.
           </div>
-        ) : image || (svg && !file.isPending && !content) ? (
+        ) : format === 'svg' && content ? (
+          <div className="flex h-full items-center justify-center p-4">
+            <img src={`data:image/svg+xml,${encodeURIComponent(content)}`} alt={filePath} className="max-h-full max-w-full object-contain" />
+          </div>
+        ) : image || (format === 'svg' && !file.isPending) ? (
           <SessionImageFileView key={`${sessionId}:${runId ?? ''}:${filePath}`} sessionId={sessionId} path={filePath} cloudRunId={runId} />
         ) : pdf ? (
           <Suspense fallback={<p className="p-3 text-[12px] text-ink-3">Loading PDF…</p>}>
@@ -165,14 +166,12 @@ export const FileReaderPanel = memo(function FileReaderPanel({
           ) : (
             <p className="px-3 py-4 text-[12px] text-danger">{markdown ? 'Couldn’t open this document. Try opening it again.' : <>Couldn&apos;t open the file: {file.error.message}</>}</p>
           )
-        ) : svg ? (
-          <div className="flex h-full items-center justify-center p-4">
-            <img src={`data:image/svg+xml,${encodeURIComponent(content ?? '')}`} alt={filePath} className="max-h-full max-w-full object-contain" />
-          </div>
-        ) : file.data.truncated && isHTMLPath(filePath) ? (
+        ) : format === 'html' && file.data.truncated ? (
           <p className="p-3 text-[12px] text-ink-3">This page is too large to preview. Download the file to view it in full.</p>
         ) : file.data.binary ? (
           <p className="px-3 py-4 text-[12px] text-ink-3">Binary file — no text preview.</p>
+        ) : format === 'html' ? (
+          <HTMLFileView key={file.data.path} path={file.data.path} content={file.data.content ?? ''} onOpenFile={onOpenFile} />
         ) : (
           <FilePreview
             sessionId={sessionId}
@@ -188,6 +187,13 @@ export const FileReaderPanel = memo(function FileReaderPanel({
     </div>
   )
 })
+
+function documentFormat(path: string) {
+  if (isMarkdownPath(path)) return 'md'
+  if (isHTMLPath(path)) return 'html'
+  if (/\.svg$/i.test(path)) return 'svg'
+  return undefined
+}
 
 function FilePreview({
   sessionId,
@@ -208,7 +214,6 @@ function FilePreview({
 }) {
   const [root, setRoot] = useState<HTMLDivElement | null>(null)
   useFileLocation(root, location, content, active)
-  if (isHTMLPath(path)) return <HTMLFileView path={path} content={content} onOpenFile={onOpenFile} />
   if (isMarkdownPath(path)) {
     return (
       <FileReaderLinkProvider sessionId={sessionId} cloudRunId={cloudRunId} documentPath={path} onOpen={onOpenFile}>

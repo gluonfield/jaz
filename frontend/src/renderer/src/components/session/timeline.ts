@@ -7,7 +7,7 @@ import { isPresentedApp } from '@/lib/mcpApps'
 import { taskSurfaceFromEvent } from '@/lib/taskSurface'
 import { messageText } from '@/lib/messageText'
 import { isParentChildACPEvent, sessionEventCoalesceKey } from '@/lib/sessionEvents'
-import { showsAppCard } from './appTool'
+import { appDeliverable, type AppDeliverable } from '@/components/session/appTool'
 import { mcpInvocation, type DisplayToolCall } from './toolPresentation'
 import { hasPermissionSurface, normalized } from './TranscriptUtils'
 
@@ -22,7 +22,7 @@ export type TimelineItem =
       header?: ActivityHeader
     }
   // An app the agent saved: a deliverable, shown outside the folded work.
-  | { kind: 'app'; call: DisplayToolCall; at: number; key: string }
+  | { kind: 'app'; result: AppDeliverable; at: number; key: string }
 
 export type ActivityEntry =
   | { kind: 'thought'; text: string; key: string }
@@ -250,27 +250,31 @@ function groupActivities(items: TimelineItem[]): TimelineItem[] {
 // item, once per call: a call repeated across activities shows where it was
 // last reported. A failed save stays behind as an ordinary tool row.
 function liftSavedApps(items: TimelineItem[]): TimelineItem[] {
-  const isApp = (entry: ActivityEntry): entry is Extract<ActivityEntry, { kind: 'tool' }> =>
-    entry.kind === 'tool' && showsAppCard(entry.call)
-  const lastActivity = new Map<string, TimelineItem>()
+  const last = new Map<string, { entry: ActivityEntry; result: AppDeliverable | null }>()
   for (const item of items) {
     if (item.kind !== 'activity') continue
     for (const entry of item.entries) {
-      if (isApp(entry)) lastActivity.set(entry.key, item)
+      if (entry.kind !== 'tool') continue
+      const result = appDeliverable(entry.call)
+      if (result || last.has(entry.key)) last.set(entry.key, { entry, result })
     }
   }
-  if (!lastActivity.size) return items
+  if (!last.size) return items
   return items.flatMap((item): TimelineItem[] => {
     if (item.kind !== 'activity') return [item]
-    const work = item.entries.filter((entry) => !lastActivity.has(entry.key))
+    const cards: TimelineItem[] = []
+    const work: ActivityEntry[] = []
+    for (const entry of item.entries) {
+      const latest = last.get(entry.key)
+      if (latest && latest.entry !== entry) continue
+      if (latest?.result) {
+        cards.push({ kind: 'app', result: latest.result, at: item.at, key: `app-${entry.key}` })
+      } else {
+        work.push(entry)
+      }
+    }
     if (work.length === item.entries.length) return [item]
-    return [
-      ...(work.length ? [{ ...item, entries: work }] : []),
-      ...item.entries.flatMap((entry) =>
-        isApp(entry) && lastActivity.get(entry.key) === item
-          ? [{ kind: 'app' as const, call: entry.call, at: item.at, key: `app-${entry.key}` }]
-          : []),
-    ]
+    return work.length ? [{ ...item, entries: work }, ...cards] : cards
   })
 }
 

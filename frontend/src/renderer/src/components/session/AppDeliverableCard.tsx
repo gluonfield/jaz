@@ -1,8 +1,7 @@
-import type { DisplayToolCall } from './toolPresentation'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { AppWindow, FileText, LoaderCircle } from 'lucide-react'
-import { memo, use, useMemo, useState, type ReactNode } from 'react'
+import { memo, use, useState, type ReactNode } from 'react'
 import { AppApprovalModal } from '@/components/apps/AppApprovalModal'
 import { DesktopAppButton, useDesktopApps } from '@/components/apps/useDesktopApps'
 import { ActionMenu } from '@/components/ui/ActionMenu'
@@ -12,7 +11,7 @@ import { ArtifactPanelContext } from '@/lib/artifactPanel'
 import { installFolder } from '@/lib/desktopApps'
 import { keys } from '@/lib/query/keys'
 import type { PublishedAppRef } from '@/lib/sidePanelTabs'
-import { isAppDraftExpired, parseAppToolOutput } from './appTool'
+import { isAppDraftExpired, type AppDeliverable } from '@/components/session/appTool'
 
 function Card({ icon, title, note, noteTitle, children }: { icon: ReactNode; title: string; note: string; noteTitle?: string; children?: ReactNode }) {
   return (
@@ -107,9 +106,8 @@ function PendingApp({ draft }: { draft: PendingAppDraft }) {
 }
 
 // An artifact the agent saved, shown in the message stream with its two actions.
-export const AppDeliverableCard = memo(function AppDeliverableCard({ call }: { call: DisplayToolCall }) {
-  const result = useMemo(() => parseAppToolOutput(call.raw_output), [call.raw_output])
-  if (!result) {
+export const AppDeliverableCard = memo(function AppDeliverableCard({ result }: { result: AppDeliverable }) {
+  if (result === 'saving') {
     return <Card icon={<LoaderCircle size={16} className="animate-spin text-running" aria-hidden />} title="Saving artifact…" note="It will appear here in a moment." />
   }
   return 'app' in result ? <SavedApp app={result.app} /> : <PendingApp draft={result.draft} />

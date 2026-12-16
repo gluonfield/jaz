@@ -130,7 +130,9 @@ export function ArtifactFrame({ input, data, agentState, viewState, pluginView =
           {input.loadingMessages[0] ?? 'Rendering'}
         </div>
       ) : (
+        // A replacement document must not inherit focus or queued messages from the previous one.
         <iframe
+          key={doc}
           ref={frameRef}
           title={input.title}
           sandbox="allow-scripts allow-forms"

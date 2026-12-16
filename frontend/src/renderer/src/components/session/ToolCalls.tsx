@@ -1,7 +1,7 @@
 import type { DisplayToolCall } from './toolPresentation'
 import type { ReactNode } from 'react'
 import { AppDeliverableCard } from './AppDeliverableCard'
-import { showsAppCard } from './appTool'
+import { appDeliverable } from './appTool'
 import { ArtifactBlock } from './ArtifactBlock'
 import { ToolDisclosure } from './ToolDisclosure'
 import { isWidgetToolName } from './toolVisibility'
@@ -23,17 +23,6 @@ function inputValue(raw?: string): unknown {
   }
 }
 
-function ToolCallRun({ calls, live }: { calls: ToolCallItem[]; live: boolean }) {
-  const toolCalls: DisplayToolCall[] = calls.map((call) => ({
-    id: call.key,
-    tool_name: call.name,
-    status: call.pending ? 'running' : 'completed',
-    raw_input: inputValue(call.args),
-    raw_output: call.result,
-  }))
-  return <ToolDisclosure calls={toolCalls} active={calls.some((call) => call.pending)} reveal={live} />
-}
-
 export function ToolCalls({
   calls,
   live = false,
@@ -44,10 +33,11 @@ export function ToolCalls({
   onArtifactPrompt?: (text: string) => void
 }) {
   const rows: ReactNode[] = []
-  let run: ToolCallItem[] = []
+  let run: DisplayToolCall[] = []
   const flush = () => {
     if (!run.length) return
-    rows.push(<ToolCallRun key={`run-${run[0].key}`} calls={run} live={live} />)
+    const active = run.some((call) => call.status === 'running')
+    rows.push(<ToolDisclosure key={`run-${run[0].id}`} calls={run} active={active} reveal={live} />)
     run = []
   }
 
@@ -59,13 +49,14 @@ export function ToolCalls({
       raw_input: inputValue(call.args),
       raw_output: call.result,
     }
-    if (showsAppCard(acpCall)) {
+    const result = appDeliverable(acpCall)
+    if (result) {
       flush()
-      rows.push(<AppDeliverableCard key={call.key} call={acpCall} />)
+      rows.push(<AppDeliverableCard key={call.key} result={result} />)
       continue
     }
     if (!isWidgetToolName(call.name)) {
-      run.push(call)
+      run.push(acpCall)
       continue
     }
     flush()

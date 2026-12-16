@@ -1,8 +1,7 @@
-import type { DisplayToolCall } from './toolPresentation'
 import { Marked } from 'marked'
 import { findFileReferences, isHTMLPath, isMarkdownPath, isSpreadsheetPath, isWordPath, type FileReference } from '@shared/fileReader'
 import { itemLabel } from '@/components/canvas/board'
-import { savedArtifact } from '@/components/session/appTool'
+import { savedArtifact, type AppCall } from '@/components/session/appTool'
 import type { CanvasDocument } from '@/lib/api/canvas'
 import type { ChatMessage, Session, SessionEvent } from '@/lib/api/types'
 import { standaloneFileReference } from '@/lib/markdownDocuments'
@@ -65,7 +64,7 @@ export function threadPanelItems({ session, messages, events, apps, canvas }: {
       }
     })
   }
-  const addTool = (call: Pick<DisplayToolCall, 'tool_name' | 'title' | 'raw_input' | 'raw_output'>) => {
+  const addTool = (call: AppCall) => {
     const app = savedArtifact(call)
     if (app) add(publishedAppTab(app), app.title)
   }

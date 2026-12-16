@@ -228,7 +228,7 @@ export const Transcript = memo(function Transcript({
           />
         )
       case 'app':
-        return <AppDeliverableCard key={itemKey(item)} call={item.call} />
+        return <AppDeliverableCard key={itemKey(item)} result={item.result} />
       case 'event': {
         if (item.collapseVoice && item.event.voice) {
           return <SpokenReply key={itemKey(item)} voice={item.event.voice} findActive={findActive} showCopy={showAssistantCopy} />

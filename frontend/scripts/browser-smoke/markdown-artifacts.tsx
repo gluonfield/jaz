@@ -6,6 +6,7 @@ import { SaveAsApp } from '@/components/apps/SaveAsApp'
 import { FileReaderPanel } from '@/components/session/FileReaderPanel'
 import { FileReaderLinkProvider, MessageMarkdown } from '@/components/session/MessageMarkdown'
 import { MarkdownArtifactContext } from '@/components/session/MarkdownArtifact'
+import { buildAppSandboxDocument } from '@/lib/appBridge'
 import { clientRuntime } from '@/lib/clientRuntime'
 import { keys } from '@/lib/query/keys'
 import { getThemePref, setThemePref } from '@/lib/theme'
@@ -14,9 +15,11 @@ import type { FileReference } from '@shared/fileReader'
 export async function exerciseMarkdownArtifacts() {
   const size = { width: innerWidth, height: innerHeight }
   const path = '/workspace/report.md'
-  const code = `<!doctype html><html><head><style>body{margin:0;color:var(--color-ink);font-family:var(--font-sans)}#panel{height:200px;padding:12px}button{margin:4px;padding:12px;color:inherit;background:var(--color-surface);border:1px solid var(--color-border)}</style></head><body>
+  const record = 'https://crm.example.com/lightning/r/Account/1/view'
+  const counter = (link: string) => `<!doctype html><html data-note="2 > 1"><head><style>body{margin:0;color:var(--color-ink);font-family:var(--font-sans)}#panel{height:200px;padding:12px}button{margin:4px;padding:12px;color:inherit;background:var(--color-surface);border:1px solid var(--color-border)}</style></head><body>
 <div id="panel"><button id="advance">Advance</button><output>0</output><button id="ask">Ask Jaz</button><button id="record">Open record</button><button id="fail">Show error</button></div>
 <script>
+openLink('silent.txt');
 let count = 0;
 const report = () => requestAnimationFrame(() => {
   let isolated = false;
@@ -37,7 +40,7 @@ document.getElementById('advance').onclick = () => {
   report();
 };
 document.getElementById('ask').onclick = () => sendPrompt('Explain this comparison');
-document.getElementById('record').onclick = () => openLink('https://crm.example.com/lightning/r/Account/1/view');
+document.getElementById('record').onclick = () => openLink('${link}');
 document.getElementById('fail').onclick = () => {
   throw new Error('Expected artifact error');
 };
@@ -45,7 +48,7 @@ window.addEventListener('load', report);
 window.addEventListener('resize', report);
 report();
 </script></body></html>`
-  const content = '# Artifact report\n\n~~~jaz-artifact Route counter\n' + code + '\n~~~\n\n## Notes\n\nAn ordinary document with an interactive figure.'
+  const content = '# Artifact report\n\n~~~jaz-artifact Route counter\n' + counter(record) + '\n~~~\n\n## Notes\n\nAn ordinary document with an interactive figure.'
   const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } })
   client.setQueryData(keys.sessionFile('artifacts', path), { path, content, size: content.length, version: 'v1' })
   client.setQueryData(keys.health, { capabilities: { session_file_read: true } })
@@ -77,7 +80,12 @@ report();
   let probe: Probe | undefined
   let target: { id: string; x: number; y: number } | undefined
   const frame = () => host.querySelector<HTMLIFrameElement>('[data-artifact-reader] iframe')
+  const savedPage = document.createElement('iframe')
+  savedPage.sandbox.add('allow-scripts')
+  savedPage.hidden = true
+  let bridgeReady = false
   const receive = (event: MessageEvent) => {
+    if (event.source === savedPage.contentWindow && event.data === 'fixture:bridge-ready') bridgeReady = true
     if (event.source === frame()?.contentWindow && event.data?.type === 'fixture:markdown-artifact') probe = event.data
   }
   window.addEventListener('message', receive)
@@ -114,6 +122,18 @@ report();
   const theme = getThemePref()
   const closeBrowserTabs = clientRuntime.onOpenPreviewURL?.(() => {})
   try {
+    const firstScript = `<html><head><script>
+const policy = document.querySelector('meta[http-equiv="Content-Security-Policy"]');
+if (policy?.content.includes("default-src 'none'") && jaz.version === 2 &&
+    jaz.capabilities.includes('storage:personal') && jaz.allowedTools[0] === 'lookup<' + '/script>' &&
+    typeof jaz.storage.list === 'function' && jaz.ai && jaz.tools && jaz.desktop) {
+  parent.postMessage('fixture:bridge-ready', '*');
+}
+</script><body>Saved page</body></html>`
+    savedPage.srcdoc = buildAppSandboxDocument('Saved page', firstScript, '', ['storage:personal'], ['lookup</script>'])
+    host.append(savedPage)
+    await until(() => bridgeReady)
+    savedPage.remove()
     await window.smoke.resize(1000, 844)
     setThemePref('dark')
     root.render(<RouterContextProvider router={createRouter({ routeTree: createRootRoute(), history: createMemoryHistory() })}><View /></RouterContextProvider>)
@@ -137,7 +157,6 @@ report();
     await button('advance')
     await until(() => probe?.count === 2 && parseInt(frame()?.style.height ?? '') < 360)
     await button('record')
-    const record = 'https://crm.example.com/lightning/r/Account/1/view'
     let tabs: string[] = []
     await until(() => {
       void window.smoke.tabURLs().then((urls) => { tabs = urls })
@@ -161,9 +180,7 @@ report();
     const html = '/workspace/report.html'
     const svg = '/workspace/chart.svg'
     const drawing = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="12"><rect width="40" height="12"/></svg>'
-    const page = code.replace('<html>', '<html data-note="2 > 1">')
-      .replace(record, 'chart.svg')
-      .replace('let count = 0;', "openLink('silent.txt');\nlet count = 0;")
+    const page = counter('chart.svg')
     const saves: Record<string, unknown>[] = []
     let finishSave: (() => void) | undefined
     window.fetch = async (input, init) => {
@@ -193,6 +210,14 @@ report();
     if (saves.length !== 1 || saved.entry !== 'index.svg' || saved.source_key !== svg || saved.source_thread_id !== 'artifacts' || saved.html !== drawing) throw new Error('Saved SVG differs from its preview')
 
     await until(() => client.isMutating() === 0)
+    const empty = '/workspace/empty.htm'
+    client.setQueryData(keys.sessionFile('artifacts', empty), { path: empty, content: '   ' })
+    openFile({ path: empty })
+    await until(() => host.querySelector<HTMLInputElement>('form input')?.value === empty)
+    host.querySelector<HTMLButtonElement>('[aria-label="File actions"]')!.click()
+    await until(() => document.querySelector('[role="menu"]')?.textContent?.includes('Download file') === true)
+    if (save()) throw new Error('A blank page offered an unusable artifact save')
+
     const opened: string[] = []
     const source = { sourceKey: 'widget', bundle: () => ({ title: 'Chart', kind: 'artifact' as const, html: drawing }) }
     const chat = (id: string) => root.render(<QueryClientProvider client={client}>

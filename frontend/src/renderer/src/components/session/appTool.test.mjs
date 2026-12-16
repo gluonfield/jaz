@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { liveArtifacts } from './artifactDelivery'
 import { QueryClient } from '@tanstack/react-query'
 import { keys } from '@/lib/query/keys'
 import { isAppDraftExpired, isAppToolCall, parseAppToolOutput } from './appTool.ts'
@@ -60,14 +61,19 @@ test('a similarly named plugin tool cannot deliver a saved artifact', () => {
   expect(isAppToolCall({ tool_name: 'mcp__other__create_artifact' })).toBe(false)
 })
 
-test('a live completion opens once in its own thread and never on a replay, snapshot, draft or failure', async () => {
-  const { liveArtifacts } = await import('./appTool')
+test('a live completion opens once in its own thread and never on a replay, snapshot, draft or failure', () => {
   const client = new QueryClient()
   const detail = keys.appDetail('a')
-  const take = liveArtifacts('thread', client)
   const call = { id: 'save', tool_name: 'create_artifact', status: 'completed', raw_output: { app_id: 'a', title: 'Report' } }
   const event = { type: 'acp_tool', session_id: 'thread', acp: { id: 'thread', tool_calls: [call] } }
   const update = (changes) => ({ ...event, acp: { ...event.acp, tool_calls: [{ ...call, ...changes }] } })
+  const prior = update({ id: 'hydrated' })
+  const buffered = update({ id: 'buffered' })
+  client.setQueryData(keys.sessionMessages('thread'), { events: [prior] })
+  client.setQueryData(keys.sessionEvents('thread'), [buffered])
+  const take = liveArtifacts('thread', client)
+  expect(take({ ...prior, seq: 42 }, true)).toEqual([])
+  expect(take({ ...buffered, seq: 43 }, true)).toEqual([])
   expect(take({ ...event, session_id: 'other' }, true)).toEqual([])
   expect(take({ ...event, acp: { ...event.acp, id: 'child' } }, true)).toEqual([])
   expect(take({ ...event, type: 'acp' }, true)).toEqual([])
@@ -76,9 +82,13 @@ test('a live completion opens once in its own thread and never on a replay, snap
   expect(take(update({ raw_output: { draft_id: 'pending', bundle_sha256: 'hash' } }), true)).toEqual([])
   expect(take(update({ id: 'past' }), false)).toEqual([])
   expect(take(update({ id: 'past' }), true)).toEqual([])
+  client.setQueryData(keys.apps(), [])
   client.setQueryData(detail, { title: 'Old report' })
+  client.setQueryData(keys.appDetail('other'), { title: 'Unrelated' })
   expect(take(event, true)).toEqual([{ id: 'a', title: 'Report', kind: 'artifact' }])
   expect(client.getQueryState(detail).isInvalidated).toBe(true)
+  expect(client.getQueryState(keys.apps()).isInvalidated).toBe(true)
+  expect(client.getQueryState(keys.appDetail('other')).isInvalidated).toBe(false)
   client.setQueryData(detail, { title: 'Report' })
   expect(take(event, true)).toEqual([])
   expect(client.getQueryState(detail).isInvalidated).toBe(false)
