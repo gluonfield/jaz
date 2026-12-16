@@ -86,19 +86,24 @@ export async function exerciseMarkdownDocuments() {
       </div>
     </QueryClientProvider>
   }
-  const until = async (check: () => boolean) => {
+  const until = async (check: () => boolean | Promise<boolean>) => {
     const deadline = Date.now() + 5000
-    while (!check()) {
+    while (!await check()) {
       if (Date.now() > deadline) throw new Error('Markdown document check: ' + check.toString())
       await new Promise((resolve) => setTimeout(resolve, 20))
     }
   }
   const click = async (target: Element | null) => {
     if (!target) throw new Error('Missing document control')
-    const rect = target.getBoundingClientRect()
-    const x = Math.round(rect.x + rect.width / 2)
-    const y = Math.round(rect.y + rect.height / 2)
-    await window.smoke.pointer('mouseMove', x, y)
+    let x = 0
+    let y = 0
+    await until(async () => {
+      const rect = target.getBoundingClientRect()
+      x = Math.round(rect.x + rect.width / 2)
+      y = Math.round(rect.y + rect.height / 2)
+      await window.smoke.pointer('mouseMove', x, y)
+      return target.contains(document.elementFromPoint(x, y))
+    })
     await window.smoke.pointer('mouseDown', x, y)
     await window.smoke.pointer('mouseUp', x, y)
   }
