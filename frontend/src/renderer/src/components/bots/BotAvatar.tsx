@@ -66,6 +66,8 @@ export function BotSilhouette({ avatar, size }: { avatar: Avatar; size: number }
 
 // A live face blinks, follows the cursor and animates mood changes when motion
 // is enabled; busy, it plays a show with a halo, a glint, sparks and impact lines.
+// Those parts move beyond the face's box, hidden ones included, so the face
+// never takes the pointer: clicks go to what holds it, never a neighbour.
 export function BotAvatar({
   avatar,
   size,
@@ -119,7 +121,7 @@ export function BotAvatar({
       viewBox="0 0 100 100"
       width={size}
       height={size}
-      className={`shrink-0 overflow-visible drop-shadow-[0_0_0.5px_rgb(0_0_0/0.35)] ${className}`}
+      className={`pointer-events-none shrink-0 overflow-visible drop-shadow-[0_0_0.5px_rgb(0_0_0/0.35)] ${className}`}
     >
       {live ? (
         <>
