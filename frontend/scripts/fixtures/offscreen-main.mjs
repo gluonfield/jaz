@@ -32,6 +32,10 @@ async function run() {
   const window = new BrowserWindow({ show: false, focusable: false, width: 800, height: 600, webPreferences: { offscreen: true, backgroundThrottling: false } })
   window.webContents.session.webRequest.onBeforeRequest(({ url }, done) => done({ cancel: !url.startsWith(`${origin}/`) }))
   await window.loadURL(origin)
+  window.webContents.debugger.attach()
+  await window.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', {
+    features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }],
+  })
   const drive = driver ? (await import(pathToFileURL(driver).href)).default : (page) => page.webContents.executeJavaScript('window.scenario()')
   const result = await drive(window)
   console.log(JSON.stringify({ result, seen: window.isVisible() || window.isFocused() }))

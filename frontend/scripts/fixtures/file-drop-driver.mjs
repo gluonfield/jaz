@@ -4,7 +4,6 @@ export default async function drive(window) {
   const page = (script) => window.webContents.executeJavaScript(script)
   const result = await page('window.scenario()')
   const moving = await page('window.entrance()')
-  window.webContents.debugger.attach()
   await window.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', {
     features: [{ name: 'prefers-reduced-motion', value: 'reduce' }],
   })
