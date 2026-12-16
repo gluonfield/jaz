@@ -15,7 +15,6 @@ import (
 
 	"github.com/gluonfield/jaz/backend/internal/filepathx"
 	"github.com/gluonfield/jaz/backend/internal/storage"
-	"github.com/gluonfield/jaz/backend/internal/worktrees"
 )
 
 const sessionFileReadLimit = 1024 * 1024
@@ -189,42 +188,37 @@ func (s *Server) openSessionFileRead(session storage.Session, raw string) (opene
 		return s.openSessionAttachment(session.ID, rel)
 	}
 	root, rel, err := resolveSessionWorkingFile(session, path)
-	if err == errOutsideSessionRoots && session.SourceType == storage.SourceBot {
-		root, rel, err = worktrees.OpenWorkerFileRoot(s.Workspace, session.ID, path, s.loadLocalSession)
-		if err != nil {
-			return openedSessionFile{}, errOutsideSessionRoots
-		}
-		defer root.Close()
-		return openWorkerImage(root, rel)
+	worker := err == errOutsideSessionRoots && session.SourceType == storage.SourceBot
+	if worker {
+		root, rel, err = resolveBotWorkerFile(s.Store, session.ID, path)
 	}
 	if err != nil {
 		return openedSessionFile{}, err
 	}
 	defer root.Close()
 	file, info, err := openSessionFile(root, rel, os.O_RDONLY)
-	opened := openedSessionFile{file: file, info: info}
+	opened := openedSessionFile{file: file, info: info, readOnly: worker}
 	if root.Name() == filepath.Clean(optionalCwd(session)) {
 		opened.relativePath = filepath.ToSlash(rel)
 	}
 	return opened, err
 }
 
-func openWorkerImage(root *os.Root, rel string) (openedSessionFile, error) {
-	mediaType := assetContentType(rel)
-	if !inlineAttachmentContentType(mediaType) {
-		return openedSessionFile{}, errOutsideSessionRoots
+// A bot reads, but never writes, the working directories of its local
+// workers, archived or not, so the documents it relays from them open.
+func resolveBotWorkerFile(store storage.SessionStore, botID, path string) (*os.Root, string, error) {
+	for _, archived := range []bool{false, true} {
+		workers, err := store.ListSessions(storage.SessionFilter{WorkspaceID: storage.LocalWorkspaceID, SourceType: storage.SourceBotWorker, SourceID: botID, IncludeChildren: true, Archived: archived})
+		if err != nil {
+			return nil, "", err
+		}
+		for _, worker := range workers {
+			if root, rel, err := resolveSessionWorkingFile(worker, path); err != errOutsideSessionRoots {
+				return root, rel, err
+			}
+		}
 	}
-	file, info, err := openSessionFile(root, rel, os.O_RDONLY)
-	if err != nil {
-		return openedSessionFile{}, err
-	}
-	var header [512]byte
-	n, err := file.ReadAt(header[:], 0)
-	if (err != nil && err != io.EOF) || http.DetectContentType(header[:n]) != mediaType {
-		file.Close()
-		return openedSessionFile{}, errOutsideSessionRoots
-	}
-	return openedSessionFile{file: file, info: info, readOnly: true}, nil
+	return nil, "", errOutsideSessionRoots
 }
 
 func resolveSessionWorkingFile(session storage.Session, path string) (*os.Root, string, error) {

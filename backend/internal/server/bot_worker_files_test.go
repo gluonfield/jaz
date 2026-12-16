@@ -21,7 +21,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-func TestBotWorkerImages(t *testing.T) {
+func TestBotWorkerFiles(t *testing.T) {
 	root := t.TempDir()
 	store, err := sqlitestore.New(root)
 	if err != nil {
@@ -32,13 +32,12 @@ func TestBotWorkerImages(t *testing.T) {
 	home := filepath.Join(root, "bots", "helper")
 	checkout := filepath.Join(workspace, ".worktrees", "design")
 	second := checkout + ".1"
-	other := checkout + "-other"
-	remote := checkout + "-remote"
-	shared := checkout + "-shared"
 	plain := checkout + ".2"
 	unregistered := checkout + ".3"
+	other := checkout + "-other"
+	remote := checkout + "-remote"
 	project := filepath.Join(workspace, "project")
-	for _, dir := range []string{home, checkout, second, other, remote, shared, plain, unregistered} {
+	for _, dir := range []string{home, checkout, second, plain, unregistered, other, remote, project} {
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			t.Fatal(err)
 		}
@@ -57,15 +56,17 @@ func TestBotWorkerImages(t *testing.T) {
 	}
 	cloud := worker(remote, "helper")
 	cloud.WorkspaceID = "remote"
-	unmanaged := worker(shared, "helper")
-	unmanaged.RuntimeRef.ProjectPath = shared
+	inProject := worker(project, "helper")
 	for _, session := range []storage.Session{
 		{ID: "helper", Slug: "helper", SourceType: storage.SourceBot, RuntimeRef: &storage.RuntimeRef{Cwd: home}},
-		design, worker(other, "another-bot"), cloud, unmanaged,
+		design, worker(other, "another-bot"), cloud, inProject,
 	} {
 		if err := store.SaveSession(session); err != nil {
 			t.Fatal(err)
 		}
+	}
+	if err := store.SetArchived(inProject.ID, true); err != nil {
+		t.Fatal(err)
 	}
 	if err := store.SaveBot(storage.BotRecord{ThreadID: "helper", Kind: bots.KindBot}); err != nil {
 		t.Fatal(err)
@@ -86,6 +87,9 @@ func TestBotWorkerImages(t *testing.T) {
 	}
 	write := func(path string, content []byte) {
 		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
 		if err := os.WriteFile(path, content, 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -127,42 +131,40 @@ func TestBotWorkerImages(t *testing.T) {
 				t.Fatalf("raw image %s = %d, %d bytes", path, image.Code, image.Body.Len())
 			}
 		}
-		write(path, []byte("private text"))
-		if res := fileRequest(handler, http.MethodGet, granted, ""); res.Code != http.StatusBadRequest {
-			t.Fatalf("grant read a non-image replacement: %d", res.Code)
-		}
 	}
 
 	const endpoint = "/v1/sessions/helper/file"
-	denied := func(path string) {
+	read := func(path string) (sessionFileResponse, int) {
 		t.Helper()
-		res := fileRequest(handler, http.MethodPost, endpoint+"/grant?path="+url.QueryEscape(path), "test-key")
-		if res.Code != http.StatusBadRequest {
-			t.Fatalf("grant for %s = %d", path, res.Code)
+		res := fileRequest(handler, http.MethodGet, endpoint+"?path="+url.QueryEscape(path), "test-key")
+		var file sessionFileResponse
+		if res.Code == http.StatusOK {
+			if err := json.Unmarshal(res.Body.Bytes(), &file); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return file, res.Code
+	}
+	document := filepath.Join(checkout, "docs", "FACTORY-DESIGN.md")
+	for _, path := range []string{document, filepath.Join(plain, "notes.txt"), filepath.Join(project, "CONSTRAINTS.md")} {
+		content := "# " + filepath.Base(path) + "\n"
+		write(path, []byte(content))
+		if file, code := read(path); code != http.StatusOK || file.Content != content || !file.ReadOnly || file.RelativePath != "" {
+			t.Fatalf("read %s = %d %+v", path, code, file)
 		}
 	}
 	for _, path := range []string{
-		filepath.Join(workspace, "private.png"),
-		filepath.Join(other, "private.png"),
-		filepath.Join(remote, "private.png"),
-		filepath.Join(shared, "private.png"),
-		filepath.Join(plain, "private.png"),
-		filepath.Join(unregistered, "private.png"),
-		filepath.Join(checkout, "note.txt"),
+		filepath.Join(workspace, "private.md"),
+		filepath.Join(unregistered, "private.md"),
+		filepath.Join(other, "private.md"),
+		filepath.Join(remote, "private.md"),
 	} {
-		write(path, data.Bytes())
-		denied(path)
+		write(path, []byte("private"))
+		if _, code := read(path); code != http.StatusBadRequest {
+			t.Fatalf("read %s = %d", path, code)
+		}
 	}
-	write(dark, data.Bytes())
-	if res := fileRequest(handler, http.MethodPut, endpoint+"?path="+url.QueryEscape(dark), "test-key"); res.Code != http.StatusBadRequest {
+	if res := fileRequest(handler, http.MethodPut, endpoint+"?path="+url.QueryEscape(document), "test-key"); res.Code != http.StatusBadRequest {
 		t.Fatalf("write to worker = %d", res.Code)
-	}
-	if err := os.Rename(second, second+"-moved"); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink(other, second); err == nil {
-		denied(filepath.Join(second, "private.png"))
-	} else if !os.IsPermission(err) {
-		t.Fatal(err)
 	}
 }

@@ -68,10 +68,6 @@ func Managed(workspace string, session storage.Session) (Worktree, bool) {
 	}, true
 }
 
-func AdditionalFolderName(slug string, index int) string {
-	return fmt.Sprintf("%s.%d", slug, index+1)
-}
-
 // All returns a session's managed worktrees: its own and those of its further
 // working directories, each named after its directory.
 func All(workspace string, session storage.Session) []Worktree {
