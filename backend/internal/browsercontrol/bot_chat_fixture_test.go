@@ -42,9 +42,11 @@ func mountBotChatFixture(t *testing.T, mux *http.ServeMux, store *sqlitestore.St
 			t.Fatal(err)
 		}
 	}
-	// An activity-only page, then a page with seven visible exchanges.
+	// Only bot activities and public messages count toward a chat page.
+	const pageSize = 200
+	const visibleExchanges = 7
 	var events []sessionevents.Event
-	for i := range 386 {
+	for i := range 2*pageSize - 2*visibleExchanges {
 		events = append(events,
 			sessionevents.Event{Type: "acp", At: at.Add(21 * time.Hour), ACP: &sessionevents.ACPEvent{ID: fmt.Sprint("child-", i), ParentID: bot.ID, State: "idle"}},
 			sessionevents.Event{Type: "bot_activity", At: at.Add(21 * time.Hour), BotActivity: &sessionevents.BotActivityEvent{Kind: "message_received", Label: "Worker"}},
@@ -63,7 +65,7 @@ func mountBotChatFixture(t *testing.T, mux *http.ServeMux, store *sqlitestore.St
 		mu.Lock()
 		reads = append(reads, before)
 		mu.Unlock()
-		if before > 0 && before <= 200 {
+		if before > 0 && before <= pageSize {
 			select {
 			case <-earlier:
 			case <-r.Context().Done():
@@ -113,21 +115,22 @@ func mountBotChatFixture(t *testing.T, mux *http.ServeMux, store *sqlitestore.St
 		}
 	})
 	mux.HandleFunc("POST /exercise-bot-chat/{text}", func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
 		event, err := store.DeliverMessage(sessionevents.Event{SessionID: bot.ID, Type: "room_message", At: time.Now(), RoomMessage: &sessionevents.RoomMessageEvent{Speaker: "bot", Name: "Paint Bot", Text: r.PathValue("text")}}, nil)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
+		event.SourceSeq = event.Seq
 		event.Seq, err = store.CanonicalEventHead(r.Context(), bot.ID)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
-		mu.Lock()
 		for ch := range streams {
 			ch <- event
 		}
-		mu.Unlock()
 		json.NewEncoder(w).Encode(event)
 	})
 }

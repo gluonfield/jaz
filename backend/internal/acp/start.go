@@ -28,12 +28,8 @@ func (m *Manager) Start(ctx context.Context, req SpawnRequest, first storage.Que
 	if err != nil {
 		return Job{}, err
 	}
-	first = created.Session.QueuedMessages[0]
-	created.Session.QueuedMessages = nil
+	first = queue[0]
 	session := created.Session
-	if err := m.store.ClaimQueuedTurn(session, first); err != nil {
-		return Job{}, m.abandonSession(session, err)
-	}
 	if m.ThreadStarted != nil {
 		m.ThreadStarted(session, first.Text)
 	}

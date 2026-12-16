@@ -589,8 +589,7 @@ func (m *Manager) CreateSession(ctx context.Context, req SpawnRequest) (storage.
 	return created.Session, nil
 }
 
-// createSession stores a new thread and, in the write that records its
-// directory, the messages it starts with queued.
+// Store the opening with the directory so a restart can claim it if we stop before publication.
 func (m *Manager) createSession(ctx context.Context, req SpawnRequest, queue []storage.QueuedMessage) (createdSession, error) {
 	req, cfg, effort, err := m.prepareSessionConfig(ctx, req)
 	if err != nil {
@@ -620,13 +619,15 @@ func (m *Manager) createSession(ctx context.Context, req SpawnRequest, queue []s
 	if session.RuntimeRef.AdditionalDirectories, err = m.prepareFolders(ctx, req.Folders, session.Slug); err != nil {
 		return createdSession{}, m.abandonSession(session, err)
 	}
-	if len(queue) > 0 && queue[0].SentByAgent() {
-		queue[0].Submit(nil)
-		queue[0].Record.CreatedAt = session.CreatedAt
-	}
 	session.QueuedMessages = queue
 	if err := recordDirectory(absCwd, projectPath); err != nil {
 		return createdSession{}, m.abandonSession(session, err)
+	}
+	if len(queue) > 0 {
+		session.QueuedMessages = nil
+		if err := m.store.ClaimQueuedTurn(session, queue[0]); err != nil {
+			return createdSession{}, m.abandonSession(session, err)
+		}
 	}
 	m.publishSessionChanged(session.ID)
 	return createdSession{Request: req, Config: cfg, Session: session}, nil

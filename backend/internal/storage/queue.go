@@ -57,6 +57,10 @@ func (message QueuedMessage) SentByAgent() bool {
 // Turn is the turn the message begins once claimed, before its agent has it.
 func (message QueuedMessage) Turn(at time.Time) *Turn {
 	sent := message.SentByAgent()
+	if sent && !message.Submitted {
+		message.Submit(nil)
+		message.Record.CreatedAt = at
+	}
 	return &Turn{
 		ID: message.ID, StartedAt: at, PendingMessage: &message, ParentOutput: message.ParentOutput,
 		ParentVisible: sent, NotifyParent: sent && !message.PlanRequested,

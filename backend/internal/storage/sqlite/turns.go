@@ -324,9 +324,13 @@ func (s *Store) ClaimQueuedTurn(session storage.Session, prompt storage.QueuedMe
 		current.Title = session.Title
 	}
 	now := time.Now().UTC()
+	turn := prompt.Turn(now)
+	if err := recordPendingSends(ctx, tx, current.ID, *turn.PendingMessage); err != nil {
+		return err
+	}
 	claimed, err := q.ClaimQueuedTurn(ctx, threaddb.ClaimQueuedTurnParams{
 		ID: current.ID, QueuedMessages: queue, Title: nullDBString(current.Title),
-		Turn: sessionTurnJSON(prompt.Turn(now)), StartedAtMs: timeToMs(now),
+		Turn: sessionTurnJSON(turn), StartedAtMs: timeToMs(now),
 	})
 	if err == nil && claimed == 0 {
 		return storage.ErrThreadRunning

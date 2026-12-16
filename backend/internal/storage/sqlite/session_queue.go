@@ -59,7 +59,7 @@ func (s *Store) SaveSessionQueue(id string, update storage.QueueUpdate) error {
 				return err
 			}
 		}
-		if err := recordPendingSends(ctx, tx, id, update.After); err != nil {
+		if err := recordPendingSends(ctx, tx, id, update.After...); err != nil {
 			return err
 		}
 		return tx.Commit()
@@ -73,7 +73,7 @@ func (s *Store) SaveSessionQueue(id string, update storage.QueueUpdate) error {
 	return err
 }
 
-func recordPendingSends(ctx context.Context, tx *sql.Tx, id string, queue []storage.QueuedMessage) error {
+func recordPendingSends(ctx context.Context, tx *sql.Tx, id string, queue ...storage.QueuedMessage) error {
 	q := threaddb.New(tx)
 	for _, send := range queue {
 		if send.Record == nil {

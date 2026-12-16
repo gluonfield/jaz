@@ -324,10 +324,14 @@ func (s *Server) claimNextTurn(sessionID string) (storage.Session, *storage.Queu
 		if err != nil {
 			return storage.Session{}, nil, false, err
 		}
-		if !prompt.IsInternal() && !prompt.IsAction() {
-			s.TitleThread(session, prompt.Text)
+		if session.Turn == nil || session.Turn.PendingMessage == nil {
+			return session, nil, false, nil
 		}
-		return session, &prompt, true, nil
+		claimed := session.Turn.PendingMessage
+		if !claimed.IsInternal() && !claimed.IsAction() {
+			s.TitleThread(session, claimed.Text)
+		}
+		return session, claimed, true, nil
 	}
 }
 

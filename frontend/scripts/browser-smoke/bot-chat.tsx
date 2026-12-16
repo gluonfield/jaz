@@ -108,6 +108,8 @@ export async function exerciseBotChat() {
     mount()
     await until('historical replies missing before scrolling', () => Boolean(paragraph('Bot response 19')))
     if (strictSetups !== 2 || strictCleanups !== 1) throw new Error('Bot chat fixture is not running development StrictMode')
+    // The first animation frame precedes the ResizeObserver that pins the new content.
+    await new Promise(requestAnimationFrame)
     const initial = await painted('Bot response 19', 'bot-chat-initial', openedAt)
     if (dockTop() - initial.bounds.bottom > 32) throw new Error('The latest reply floated above the composer')
     const initialReads = await fetch(backend + '/exercise-bot-chat-reads').then((response) => response.json()) as number[]
@@ -157,7 +159,9 @@ export async function exerciseBotChat() {
     const warm = await painted('New response while reading history', 'bot-chat-warm', reopenedAt)
     if (warm.paint.frames <= live.paint.frames) throw new Error('Warm remount used a stale painted frame')
     console.warn(JSON.stringify({ botChatPaint: { strictSetups, strictCleanups, initialReads, initial, live: { ...live, deliveredSeq: liveSeq.seq }, warm, readerScrollDelta, readerAnchorDelta, earlierAnchorDelta, earlierAnchorBefore: bottom, earlierAnchorAfter, historyMessages: page()!.messages.length, historyReplies: page()!.events.filter((event) => event.room_message).length, liveReplies: client.getQueryData<SessionEvent[]>(keys.sessionEvents(id))?.filter((event) => event.room_message).length } }))
-    const target = page()!.events.find((event) => event.room_message?.text === 'Bot response 05')!.source_seq!
+    const reply = page()!.events.find((event) => event.room_message?.text === 'Bot response 05')
+    const target = reply?.source_seq ?? reply?.seq
+    if (!target) throw new Error('Missing sequence for the earlier bot response')
     flushSync(() => root.render(null))
     client.removeQueries({ queryKey: keys.sessionMessages(id) })
     client.removeQueries({ queryKey: keys.sessionEvents(id) })

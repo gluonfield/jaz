@@ -35,13 +35,15 @@ export function captureReadingAnchor(
 ): ReadingAnchor | null {
   const viewportTop = viewport.getBoundingClientRect().top
   const { children } = history
-  for (let i = 0; i < children.length; i += 1) {
-    const child = children[i]
-    if (i === children.length - 1 || child.getBoundingClientRect().bottom > viewportTop + 1) {
-      return measureAnchor(viewport, child, i === 0)
-    }
+  if (!children.length) return null
+  let first = 0
+  let last = children.length - 1
+  while (first < last) {
+    const middle = Math.floor((first + last) / 2)
+    if (children[middle].getBoundingClientRect().bottom > viewportTop + 1) last = middle
+    else first = middle + 1
   }
-  return null
+  return measureAnchor(viewport, children[first], first === 0)
 }
 
 export function computeAnchorDrift(
@@ -92,11 +94,11 @@ export function useHistoryWindow({
   const hasMore = start > 0 || Boolean(paging?.hasEarlier)
   const historyRef = useRef<HTMLDivElement>(null)
   const anchor = useRef<ReadingAnchor | null>(null)
-  const page = useRef(paging)
+  const loadEarlier = useRef(paging?.loadEarlier)
 
   useLayoutEffect(() => {
-    page.current = paging
-  }, [paging])
+    loadEarlier.current = paging?.loadEarlier
+  }, [paging?.loadEarlier])
 
   useLayoutEffect(() => {
     const viewport = scrollRef.current
@@ -114,30 +116,28 @@ export function useHistoryWindow({
     const history = historyRef.current
     if (!viewport || !history) return
 
-    let height = 0
-    const update = (scroll: boolean) => {
+    let atTop = false
+    const update = () => {
       const current = anchor.current
       const pinned = isNearBottom(viewport)
       if (current && !pinned) restoreReadingAnchor(viewport, current, 'resize')
-      const check = scroll || height !== viewport.clientHeight
-      height = viewport.clientHeight
-      const load = check && hasMore && shouldTriggerHistoryLoad(viewport)
-      anchor.current = load || !pinned ? captureReadingAnchor(viewport, history) : null
-      if (!load) return
+      const wasAtTop = atTop
+      atTop = hasMore && shouldTriggerHistoryLoad(viewport)
+      anchor.current = atTop || !pinned ? captureReadingAnchor(viewport, history) : null
+      if (!atTop || wasAtTop) return
       if (start > 0) {
         setRange(({ count, visible }) => ({ count, visible: Math.min(count, visible + batch) }))
-      } else if (page.current?.hasEarlier && !page.current.loading) {
-        void page.current.loadEarlier()
+      } else {
+        void loadEarlier.current?.()
       }
     }
 
-    const onScroll = () => update(true)
-    const observer = new ResizeObserver(() => update(false))
-    viewport.addEventListener('scroll', onScroll, { passive: true })
+    const observer = new ResizeObserver(update)
+    viewport.addEventListener('scroll', update, { passive: true })
     observer.observe(history)
     observer.observe(viewport)
     return () => {
-      viewport.removeEventListener('scroll', onScroll)
+      viewport.removeEventListener('scroll', update)
       observer.disconnect()
     }
   }, [start, batch, firstKey, hasMore, cursor, scrollRef])

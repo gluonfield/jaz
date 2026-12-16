@@ -73,13 +73,13 @@ export async function exerciseChatHistory(): Promise<void> {
       viewport().scrollTop = 0
       await until(() => shown().length > count)
     }
-    if (earlierLoads !== 0) {
+    if (earlierLoads > 0) {
       throw new Error('Earlier history was fetched while loaded entries were still hidden')
     }
     viewport().scrollTop = 0
     await until(() => earlierLoads > 0)
     await new Promise(requestAnimationFrame)
-    if (Number(earlierLoads) !== 1) throw new Error('Duplicate earlier history request')
+    if (earlierLoads !== 1) throw new Error('Duplicate earlier history request')
   } finally {
     root.unmount()
     element.remove()
@@ -128,6 +128,7 @@ async function exercisePagedHistory() {
         })
         return Response.json({ ...page, events: [], ...historyPage(38, 20, true), replay_cursor: 24 })
       }
+      if (url.searchParams.get('before_seq') !== '20') throw new Error('Skipped the activity-only page cursor')
       return Response.json({ ...page, events: Array.from({ length: 19 }, (_, index) => event(index + 1)), ...historyPage(38, 1), replay_cursor: 19 })
     }
     if (saved) await savedHistory.promise

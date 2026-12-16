@@ -214,6 +214,10 @@ func TestAThreadWhoseAgentCannotStartTellsItsBot(t *testing.T) {
 	if jaz.promptsContaining("Audit the books") != 0 {
 		t.Fatal("the thread ran its task on a model its agent does not offer")
 	}
+	page, err := jaz.store.LoadTranscriptPage(jaz.ctx, thread.ThreadID, storage.TranscriptPageRequest{Limit: 200})
+	if err != nil || len(page.Messages) != 1 || page.Messages[0].Content != "Audit the books" || page.Messages[0].FromUser {
+		t.Fatalf("failed worker lost its assignment: %+v, %v", page.Messages, err)
+	}
 	// A failed worker triggers recovery without asking the user to restart it.
 	jaz.settles(bot.ID, 1, 0)
 }
