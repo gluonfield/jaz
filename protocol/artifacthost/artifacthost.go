@@ -1,15 +1,22 @@
-// Package artifacthost is the document environment Jaz gives every artifact:
-// one stylesheet and one bridge script, shared by the app and public links so
-// an artifact renders the same wherever it is opened.
+// Package artifacthost is the document environment Jaz gives every widget and
+// artifact: the theme tokens, the widget stylesheet and one bridge script,
+// shared by the app and public links so each renders the same wherever it is
+// opened.
 package artifacthost
 
 import _ "embed"
 
-// CSS maps the theme tokens to the names the artifact guide documents and
-// styles bare elements. The host supplies the token values.
+// Tokens maps the theme tokens to the names the guides document. Every
+// document gets it; the host supplies the token values.
 //
-//go:embed host.css
-var CSS string
+//go:embed tokens.css
+var Tokens string
+
+// Widget styles a widget's bare elements and the guide's SVG classes. A whole
+// page brings its own styles, so it never gets this.
+//
+//go:embed widget.css
+var Widget string
 
 // Bridge reports the document's height, links, errors and prompts to the
 // host. A frame named {"jaz-theme":{"scheme","vars"}} also takes its theme

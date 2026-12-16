@@ -12,22 +12,23 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/mcpsession"
 	"github.com/gluonfield/jaz/backend/internal/pathsafe"
 	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/protocol"
 	"github.com/gluonfield/jaz/protocol/appbundle"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 type AppToolArgs struct {
-	Title        string              `json:"title" jsonschema:"app name shown in the Apps library"`
-	Description  string              `json:"description,omitempty" jsonschema:"one sentence on what the app does"`
-	Kind         string              `json:"kind,omitempty" jsonschema:"artifact for HTML or SVG (default), document for Markdown"`
-	Entry        string              `json:"entry,omitempty" jsonschema:"entry file of a multi-file app; defaults to index.html, or index.md for a document"`
-	HTML         string              `json:"html,omitempty" jsonschema:"the artifact: raw SVG, HTML fragment, or full self-contained HTML document, exactly as show_artifact takes it"`
-	Markdown     string              `json:"markdown,omitempty" jsonschema:"the document body, instead of html"`
-	Files        map[string]string   `json:"files,omitempty" jsonschema:"a multi-file app as relative path to text content, instead of html"`
-	Paths        []string            `json:"paths,omitempty" jsonschema:"files in this thread's working directory to bundle, by relative path, instead of inline content"`
-	Capabilities []string            `json:"capabilities,omitempty" jsonschema:"only what the app uses. storage:personal and storage:shared are saved at once; ai:complete, tools:call and desktop:* wait for the user's approval"`
-	AllowedTools []string            `json:"allowed_tools,omitempty" jsonschema:"MCP tools the app may call; requires the tools:call capability"`
-	TargetAppID  string              `json:"target_app_id,omitempty" jsonschema:"app_id of an app published earlier, to update that app in place"`
+	Title        string              `json:"title"`
+	Description  string              `json:"description,omitempty"`
+	Kind         string              `json:"kind,omitempty"`
+	Entry        string              `json:"entry,omitempty"`
+	HTML         string              `json:"html,omitempty"`
+	Markdown     string              `json:"markdown,omitempty"`
+	Files        map[string]string   `json:"files,omitempty"`
+	Paths        []string            `json:"paths,omitempty"`
+	Capabilities []string            `json:"capabilities,omitempty"`
+	AllowedTools []string            `json:"allowed_tools,omitempty"`
+	TargetAppID  string              `json:"target_app_id,omitempty"`
 	Icon         *appbundle.IconSpec `json:"icon,omitempty"`
 }
 
@@ -59,10 +60,12 @@ func AddMCPTools(server *mcpsdk.Server, svc *Service, sessions sessionLoader) {
 	if server == nil || svc == nil {
 		return
 	}
+	tool := protocol.BuiltinTools()[protocol.ToolCreateArtifact]
 	mcpsdk.AddTool(server, &mcpsdk.Tool{
-		Name:        "publish_app",
-		Title:       "Publish app",
-		Description: "Publishes an artifact or a Markdown document as an app in the user's private Jaz Apps library, where they reopen, install and share it. Use it when the user asks for an app, or asks to save, keep, publish, share or install an artifact or document. Pass html (the same code show_artifact takes), markdown, or workspace file paths. The app is saved at once and Jaz shows its card with Show App and Install App. An app that declares AI, MCP tool or desktop capabilities is held on that card until the user approves them. Pass target_app_id to publish changes to an existing app.",
+		Name:        tool.Name,
+		Title:       "Create artifact",
+		Description: tool.Description,
+		InputSchema: tool.InputSchema,
 	}, func(ctx context.Context, req *mcpsdk.CallToolRequest, args AppToolArgs) (*mcpsdk.CallToolResult, any, error) {
 		sessionID := mcpsession.SessionID(req)
 		bundle, err := packToolBundle(args, sessionID, sessions)
@@ -77,7 +80,7 @@ func AddMCPTools(server *mcpsdk.Server, svc *Service, sessions sessionLoader) {
 			return nil, nil, err
 		}
 		return toolResult(map[string]any{
-			"note":       "Saved to the user's Apps. Jaz shows its card with Show App and Install App; do not repeat the app inline or ask the user to confirm.",
+			"note":       "Saved to the user's Artifacts and opened in their side panel. Do not repeat it as a widget or ask the user to confirm.",
 			"app_id":     app.ID,
 			"title":      app.Title,
 			"kind":       app.Kind,

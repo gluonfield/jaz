@@ -198,7 +198,7 @@ func TestRequireRunPublishedAcceptsOnlyTheRunThatPublished(t *testing.T) {
 	f.publish(t, "run-0", boards.PublishInput{HTML: "<p>old</p>"})
 
 	err := f.service.RequireRunPublished(f.loop, run)
-	if err == nil || !strings.Contains(err.Error(), "publish_app") {
+	if err == nil || !strings.Contains(err.Error(), "create_artifact") {
 		t.Fatalf("expected missing-publish error, got %v", err)
 	}
 	if f.loopApp(t, f.loop).LastError == "" {
@@ -484,7 +484,7 @@ func TestPromptSectionStatesOnlyTheBoardAppContract(t *testing.T) {
 	for _, want := range []string{
 		"## Board App Runtime",
 		boards.AppFilePath(f.loop),
-		"publish_app",
+		"create_artifact",
 		"A list or feed is fine",
 		"boom",
 		"create or overwrite it this run",
@@ -497,7 +497,7 @@ func TestPromptSectionStatesOnlyTheBoardAppContract(t *testing.T) {
 		"Visual Creation Suite",
 		"visualize",
 		"visualise:",
-		"show_artifact",
+		"show_widget",
 		"if it is available",
 		"If no such tool",
 		"extension method",

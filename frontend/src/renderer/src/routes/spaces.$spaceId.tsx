@@ -167,7 +167,7 @@ function ProjectPage({ spaceId }: { spaceId: string }) {
     { id: 'files', label: 'Files' },
     { id: 'instructions', label: 'Instructions' },
     { id: 'memory', label: 'Memory' },
-    ...(isCloud ? [{ id: 'apps' as const, label: 'Apps' }] : []),
+    ...(isCloud ? [{ id: 'apps' as const, label: 'Artifacts' }] : []),
     { id: 'settings', label: canEdit ? 'Settings' : 'Details' },
   ]
 

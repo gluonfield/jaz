@@ -34,6 +34,7 @@ import (
 	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
 	"github.com/gluonfield/jaz/backend/internal/threads"
 	"github.com/gluonfield/jaz/backend/internal/visualize"
+	"github.com/gluonfield/jaz/protocol"
 	"github.com/gluonfield/jazmem/pkg/jazmem"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -161,7 +162,7 @@ func TestUnifiedServerMemoryAndLoopTools(t *testing.T) {
 		"loop_list", "loop_get", "loop_create", "loop_update", "loop_run", "loop_delete",
 		"create_thread", "send_message_to_thread", "wait_threads", "stop_thread", "list_agent_options",
 		"create_goal", "get_goal", "update_goal",
-		"artifact_guide", "show_artifact", "show_map",
+		"widget_guide", "show_widget", "show_map",
 	} {
 		if !names[name] {
 			t.Fatalf("missing tool %s in %#v", name, names)
@@ -177,7 +178,7 @@ func TestUnifiedServerMemoryAndLoopTools(t *testing.T) {
 	}
 
 	readMeCall, err := session.CallTool(context.Background(), &mcp.CallToolParams{
-		Name:      "artifact_guide",
+		Name:      "widget_guide",
 		Arguments: map[string]any{"modules": []string{"mockup"}, "platform": "desktop"},
 	})
 	if err != nil {
@@ -416,17 +417,17 @@ func TestPublishWidgetToolOnlyAdvertisedForWidgetSurfaceSessions(t *testing.T) {
 	}
 	widget, closeWidget := connectClient(t, service.server(widgetSurface))
 	defer closeWidget()
-	if !hasTool(t, widget, "artifact_guide") {
-		t.Fatal("widget server did not advertise artifact_guide")
+	if !hasTool(t, widget, "widget_guide") {
+		t.Fatal("widget server did not advertise widget_guide")
 	}
-	if hasTool(t, widget, "show_artifact") {
+	if hasTool(t, widget, "show_widget") {
 		t.Fatal("widget server advertised thread artifact renderer")
 	}
 	if !hasTool(t, widget, "create_thread") {
 		t.Fatal("widget server did not advertise create_thread")
 	}
-	if !hasTool(t, widget, boards.PublishMCPToolName) {
-		t.Fatal("widget server did not advertise publish_app")
+	if !hasTool(t, widget, protocol.ToolCreateArtifact) {
+		t.Fatal("widget server did not advertise create_artifact")
 	}
 }
 
@@ -472,7 +473,7 @@ func TestCanvasThreadsGetThreadToolsWithoutInlineArtifacts(t *testing.T) {
 	}
 	client, closeClient := connectClient(t, service.server(canvasSurface))
 	defer closeClient()
-	if hasTool(t, client, "show_artifact") || hasTool(t, client, "artifact_guide") {
+	if hasTool(t, client, "show_widget") || hasTool(t, client, "widget_guide") {
 		t.Fatal("canvas threads put visuals on the board, not inline in the chat")
 	}
 	if !hasTool(t, client, "create_thread") {
@@ -542,7 +543,7 @@ func TestSourceWorkerSurfaceIsRestrictedToMemoryTools(t *testing.T) {
 			t.Fatalf("source worker surface missing %s", name)
 		}
 	}
-	for _, name := range []string{"memory_search", "memory_get_page", "create_thread", "read_thread", "list_threads", "search_threads", "google_calendar_get_events", "gmail_search_threads", "loop_list", "artifact_guide"} {
+	for _, name := range []string{"memory_search", "memory_get_page", "create_thread", "read_thread", "list_threads", "search_threads", "google_calendar_get_events", "gmail_search_threads", "loop_list", "widget_guide"} {
 		if hasTool(t, source, name) {
 			t.Fatalf("source worker surface must not advertise %s", name)
 		}
@@ -728,7 +729,7 @@ func TestSearchWorkerSurfaceOnlyAdvertisesRawMemoryTools(t *testing.T) {
 			t.Fatalf("worker server missing %s", name)
 		}
 	}
-	for _, name := range []string{"memory_search", "memory_get_page", "read_thread", "list_threads", "search_threads", "loop_list", "create_thread", "artifact_guide", "show_artifact", "publish_app"} {
+	for _, name := range []string{"memory_search", "memory_get_page", "read_thread", "list_threads", "search_threads", "loop_list", "create_thread", "widget_guide", "show_widget", "create_artifact"} {
 		if hasTool(t, worker, name) {
 			t.Fatalf("worker server advertised %s", name)
 		}

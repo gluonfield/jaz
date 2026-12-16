@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { artifactTab, pluginViewTab, publishedAppTab, refreshPluginTabs, sidePanelTabs } from '@/lib/sidePanelTabs'
+import { pluginViewTab, publishedAppTab, refreshPluginTabs, sidePanelTabs } from '@/lib/sidePanelTabs'
 
 const empty = { tabs: [], activeId: null }
 const open = (state, tab) => sidePanelTabs(state, { type: 'open', tab })
@@ -79,15 +79,11 @@ test('refetched plugin HTML updates mounted tabs without disturbing selection, o
   expect(tabs[1]).toBe(openTabs[1])
 })
 
-test('an artifact or published app reopens its own tab and a different one opens beside it', () => {
-  const chart = { title: 'output', code: '<svg>1</svg>', loadingMessages: [] }
-  let state = open(empty, artifactTab(chart))
-  state = open(state, publishedAppTab({ id: 'a1', title: 'Check points', kind: 'artifact' }))
-  state = open(state, artifactTab({ ...chart }))
-  expect(state.tabs.map((tab) => tab.kind)).toEqual(['artifact', 'published-app'])
-  expect(state.activeId).toBe(state.tabs[0].id)
-  state = open(state, artifactTab({ ...chart, code: '<svg>2</svg>' }))
+test('a published artifact reopens its own tab and a different one opens beside it', () => {
+  let state = open(empty, publishedAppTab({ id: 'a1', title: 'Check points', kind: 'artifact' }))
+  state = open(state, publishedAppTab({ id: 'a2', title: 'Route map' }))
   state = open(state, publishedAppTab({ id: 'a1', title: 'Check points v2' }))
-  expect(state.tabs.map((tab) => tab.kind)).toEqual(['artifact', 'published-app', 'artifact'])
-  expect(state.tabs[1].app).toEqual({ id: 'a1', title: 'Check points v2' })
+  expect(state.tabs.map((tab) => tab.app.id)).toEqual(['a1', 'a2'])
+  expect(state.activeId).toBe(state.tabs[0].id)
+  expect(state.tabs[0].app).toEqual({ id: 'a1', title: 'Check points v2' })
 })

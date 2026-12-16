@@ -11,7 +11,7 @@ export function PublicApp({ title, app }: { title: string; app: PublicShareApp }
   if (app.page) return <PublicFrame title={title} src={app.content_url} fill />
   return (
     <div className="@container">
-      <div className="mx-auto box-content max-w-[880px] px-5 py-6 @3xl:px-10 @3xl:py-9">
+      <div className="mx-auto box-content max-w-widget px-5 py-6 @3xl:px-10 @3xl:py-9">
         <PublicFrame title={title} src={app.content_url} />
       </div>
     </div>

@@ -1,8 +1,8 @@
 import { expect, test } from 'bun:test'
 import { isAppDraftExpired, isAppToolCall, parseAppToolOutput } from './appTool.ts'
 
-test('publish_app and the retired draft tool are recognised directly, prefixed and through deferred call_tool', () => {
-  for (const tool of ['publish_app', 'prepare_app_draft']) {
+test('create_artifact and the names saved transcripts used for it are recognised directly, prefixed and through deferred call_tool', () => {
+  for (const tool of ['create_artifact', 'publish_app', 'prepare_app_draft']) {
     expect(isAppToolCall({ tool_name: tool })).toBe(true)
     expect(isAppToolCall({ tool_name: `mcp__jaztools__${tool}` })).toBe(true)
     expect(isAppToolCall({ title: `mcp.jaztools.${tool}` })).toBe(true)
@@ -10,7 +10,7 @@ test('publish_app and the retired draft tool are recognised directly, prefixed a
     // An unrelated tool that happens to carry a `name` argument is not an app tool.
     expect(isAppToolCall({ tool_name: 'write_file', raw_input: { name: tool } })).toBe(false)
   }
-  expect(isAppToolCall({ tool_name: 'show_artifact' })).toBe(false)
+  expect(isAppToolCall({ tool_name: 'show_widget' })).toBe(false)
 })
 
 test('a saved app and an app held for approval are read from every agent envelope, and errors from none', () => {

@@ -80,14 +80,14 @@ func assertClean(t *testing.T, guide string) {
 func TestGuideUsesMobileLayoutGuidance(t *testing.T) {
 	desktop := Render([]string{"chart"}, "desktop")
 	mobile := Render([]string{"chart"}, " Mobile ")
-	if !strings.Contains(desktop, "The artifact container is 680px wide.") {
+	if !strings.Contains(desktop, "The widget container is 680px wide.") {
 		t.Fatalf("desktop guide missing 680px width:\n%s", desktop)
 	}
 	if strings.Contains(desktop, "Mobile column cap") {
 		t.Fatalf("desktop guide must not include mobile column cap:\n%s", desktop)
 	}
 	for _, want := range []string{
-		"The artifact container is 380px wide.",
+		"The widget container is 380px wide.",
 		"Mobile column cap",
 		"never lay out more than TWO columns",
 		"do not write `repeat(3, …)` or `repeat(4, …)`",
@@ -112,7 +112,7 @@ func TestRenderCombinedModules(t *testing.T) {
 func TestGuidePromisesOnlyWhatTheHostProvides(t *testing.T) {
 	guide := Render([]string{"diagram", "interactive", "chart", "art", "elicitation"}, "")
 	for _, token := range regexp.MustCompile(`--(?:color-(?:background|text|border)|border-radius)-[a-z]+`).FindAllString(guide, -1) {
-		if !strings.Contains(artifacthost.CSS, token+":") {
+		if !strings.Contains(artifacthost.Tokens, token+":") {
 			t.Errorf("guide names %s, which the artifact host does not define", token)
 		}
 	}

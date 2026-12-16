@@ -20,7 +20,7 @@ import { useWindowEvent } from '@/lib/hooks/useWindowEvent'
 // the rest take the whole content card.
 export const SECTIONS = [
   { to: '/bots', label: 'Bots', Icon: BotsGlyph },
-  { to: '/apps', label: 'Apps', Icon: LayoutGrid },
+  { to: '/apps', label: 'Artifacts', Icon: LayoutGrid },
 ] as const
 
 // The rail holds two groups on the same ground: Chats with Bots, then Apps

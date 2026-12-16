@@ -17,6 +17,6 @@ export function CodeBlock({ node, children }: ComponentProps<'pre'> & ExtraProps
 
   if (!code) return <pre>{children}</pre>
   if (map) return artifacts.mode === 'preview' ? <p className="text-sm text-ink-3">{map.title} · Map</p> : <MapBlock map={map} />
-  if (fence === 'jaz-artifact' && artifacts.mode !== 'source') return <MarkdownArtifact {...artifacts} code={text} title={code.meta || 'Interactive artifact'} />
+  if (fence === 'jaz-artifact' && artifacts.mode !== 'source') return <MarkdownArtifact {...artifacts} code={text} title={code.meta || 'Interactive widget'} />
   return <CodeCard language={code.language} text={text} />
 }

@@ -1,6 +1,5 @@
 import type { FileReference } from '@shared/fileReader'
 import type { PluginView, PresentationEvent, MCPAppEvent, MCPEntrypoint } from '@/lib/api/types'
-import { artifactSourceKey, type ArtifactInput } from '@/lib/artifacts'
 import type { OpenedFile } from '@/lib/mcpAppFiles'
 
 export type PanelView = PluginView
@@ -18,14 +17,12 @@ export type SidePanelTab =
   | { id: string; kind: 'app'; app: Pick<MCPEntrypoint, 'server_id' | 'tool' | 'title' | 'icon'>; file?: OpenedFile; call?: Pick<MCPAppEvent, 'arguments' | 'result'> }
   // A view tab shows a plugin's view, drawn from a file in the thread's folder.
   | { id: string; kind: 'view'; view: PanelView }
-  // An artifact tab shows an inline artifact larger, beside the chat.
-  | { id: string; kind: 'artifact'; artifact: ArtifactInput }
   | { id: string; kind: 'published-app'; app: PublishedAppRef }
   // The editor of the Cloud environment a setup thread is building.
   | { id: string; kind: 'environment'; environmentId: string }
 export type PublishedAppRef = { id: string; title: string }
 type PublishedAppTab = Extract<SidePanelTab, { kind: 'published-app' }>
-export type ThreadContentTab = Extract<SidePanelTab, { kind: 'artifact' | 'canvas' | 'published-app' }>
+export type ThreadContentTab = Extract<SidePanelTab, { kind: 'canvas' | 'published-app' }>
 export type NewSidePanelTab = 'file' | 'side-chat' | 'swarm' | 'preview' | 'terminal' | 'diff' | MCPEntrypoint | ThreadContentTab
 export type SidePanelMode = 'tabs' | 'overview'
 export const OVERVIEW_PANEL_WIDTH = 300
@@ -81,11 +78,6 @@ export function sidePanelTabs(state: SidePanelTabs, action: SidePanelTabAction):
     tabs,
     activeId: state.activeId === action.id ? tabs[Math.min(index, tabs.length - 1)]?.id ?? null : state.activeId,
   }
-}
-
-// The same artifact opens the same tab, so reopening it selects that tab.
-export function artifactTab(artifact: ArtifactInput): Extract<SidePanelTab, { kind: 'artifact' }> {
-  return { id: artifactSourceKey(artifact), kind: 'artifact', artifact }
 }
 
 export function publishedAppTab(app: PublishedAppRef): PublishedAppTab {

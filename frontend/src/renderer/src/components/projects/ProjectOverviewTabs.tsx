@@ -144,7 +144,7 @@ function ThreadsPanel({ overview }: PanelProps) {
 }
 
 function ArtifactsPanel({ overview }: PanelProps) {
-  if (overview.artifacts.length === 0) return <p className={EMPTY}>Apps and artifacts made in this project appear here.</p>
+  if (overview.artifacts.length === 0) return <p className={EMPTY}>Artifacts made in this project appear here.</p>
   return (
     <ul>
       {overview.artifacts.map((artifact) => {

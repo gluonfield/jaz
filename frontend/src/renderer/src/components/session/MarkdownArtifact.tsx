@@ -9,6 +9,6 @@ type ArtifactScope = {
 export const MarkdownArtifactContext = createContext<ArtifactScope>({ mode: 'source' })
 
 export function MarkdownArtifact({ title, code, mode, onSendPrompt }: ArtifactScope & { title: string; code: string }) {
-  if (mode === 'preview') return <p className="text-sm text-ink-3">{title} · Interactive artifact</p>
+  if (mode === 'preview') return <p className="text-sm text-ink-3">{title} · Interactive widget</p>
   return <ArtifactBlock artifact={{ title, widget_code: code }} onSendPrompt={onSendPrompt} />
 }

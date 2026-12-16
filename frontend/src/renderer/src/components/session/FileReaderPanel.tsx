@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { FileText, LoaderCircle, X } from 'lucide-react'
 import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import type { AppSource } from '@/components/apps/SaveAsApp'
+import { ArtifactFrame } from '@/components/artifacts/ArtifactFrame'
 import { HighlightedCodeLine, useSyntaxHighlightedLines } from '@/components/session/HighlightedCode'
 import { DocumentEditor, DocumentHeader, isEditableDocument } from '@/components/document/DocumentEditor'
 import { FileReaderLinkProvider, RenderedMarkdown } from '@/components/session/MessageMarkdown'
@@ -15,7 +16,7 @@ import { markdownDocumentTitle } from '@/lib/markdownDocuments'
 import { FileActions } from '@/components/session/FileActions'
 import { Button } from '@/components/ui/Button'
 import { IconButton } from '@/components/ui/IconButton'
-import { isMarkdownPath, isSpreadsheetPath, isWordPath, resolveFileLink, type FileLocation, type FileReference } from '@shared/fileReader'
+import { isHTMLPath, isMarkdownPath, isSpreadsheetPath, isWordPath, resolveFileLink, type FileLocation, type FileReference } from '@shared/fileReader'
 
 const SpreadsheetFileView = lazy(() => import('@/components/session/SpreadsheetFileView'))
 const PDFFileView = lazy(() => import('@/components/session/PDFFileView'))
@@ -57,7 +58,7 @@ export const FileReaderPanel = memo(function FileReaderPanel({
     }
   }, [sessionId, filePath, runId])
   const spreadsheet = isSpreadsheetPath(filePath)
-  const scrollsInternally = Boolean(pdf || word || spreadsheet)
+  const scrollsInternally = Boolean(pdf || word || spreadsheet || isHTMLPath(filePath))
   const markdown = isMarkdownPath(filePath)
   const image = /\.(png|jpe?g|gif|webp|avif|bmp|svg|ico)$/i.test(filePath)
   // A document or a spreadsheet follows the agent while it writes, and once more when it stops.
@@ -71,7 +72,7 @@ export const FileReaderPanel = memo(function FileReaderPanel({
   const app: AppSource | undefined = file.data && content !== undefined && (markdown || /\.(html?|svg)$/i.test(filePath)) ? {
     sourceKey: file.data.path,
     bundle: () => ({
-      title: markdown ? markdownDocumentTitle(content, filePath) : (filePath.split(/[\\/]/).at(-1) ?? 'App'),
+      title: markdown ? markdownDocumentTitle(content, filePath) : (filePath.split(/[\\/]/).at(-1) ?? 'Artifact'),
       kind: markdown ? 'document' : 'artifact',
       entry: markdown ? 'index.md' : filePath.toLowerCase().endsWith('.svg') ? 'index.svg' : 'index.html',
       markdown: markdown ? content : undefined,
@@ -200,6 +201,7 @@ function FilePreview({
 }) {
   const [root, setRoot] = useState<HTMLDivElement | null>(null)
   useFileLocation(root, location, content, active)
+  if (isHTMLPath(path)) return <HTMLFileView path={path} content={content} onOpenFile={onOpenFile} />
   if (isMarkdownPath(path)) {
     return (
       <FileReaderLinkProvider sessionId={sessionId} cloudRunId={cloudRunId} documentPath={path} onOpen={onOpenFile}>
@@ -208,6 +210,18 @@ function FilePreview({
     )
   }
   return <div ref={setRoot}><FileTextView path={path} content={content} /></div>
+}
+
+// A local page runs in the artifact sandbox, filling the reader, and its
+// links to workspace files open beside it.
+function HTMLFileView({ path, content, onOpenFile }: { path: string; content: string; onOpenFile: (file: FileReference) => void }) {
+  const input = useMemo(() => ({ title: path.split(/[\\/]/).at(-1) ?? path, code: content, loadingMessages: [] }), [path, content])
+  const openLink = useCallback((href: string) => {
+    const file = resolveFileLink(href, path)
+    if (file) onOpenFile(file)
+    return Boolean(file)
+  }, [path, onOpenFile])
+  return <ArtifactFrame input={input} fill onOpenLink={openLink} />
 }
 
 function unsupportedFileReader(error: unknown, health?: HealthResponse): boolean {

@@ -54,7 +54,7 @@ function PublicCodeBlock({ node, children }: FenceProps) {
 function PublicDocumentBlock(props: FenceProps) {
   const code = fencedCode(props.node)
   if (code?.language.toLowerCase() !== 'jaz-artifact') return <PublicCodeBlock {...props} />
-  return <p className="text-sm text-ink-3">{code.meta ? `${code.meta} · ` : ''}Interactive artifact</p>
+  return <p className="text-sm text-ink-3">{code.meta ? `${code.meta} · ` : ''}Interactive widget</p>
 }
 
 const COMPONENTS: Components = { a: PublicLink, img: PublicImage, pre: PublicCodeBlock, table: MarkdownTable }

@@ -12,8 +12,7 @@ import { useBrowserSessions, useSessionPreview } from '@/lib/browserSessions'
 import { SidebarVisibility } from '@/lib/sidebar'
 import type { PluginView } from '@/lib/api/types'
 import type { MCPAppThread } from '@/lib/mcpAppThread'
-import type { ArtifactInput } from '@/lib/artifacts'
-import { OVERVIEW_PANEL_WIDTH, artifactTab, environmentTab, publishedAppTab, sidePanelTabs, pluginViewTab, refreshPluginTabs, type NewSidePanelTab, type PanelPresentation, type PublishedAppRef, type SidePanelMode, type SidePanelTab, type SidePanelTabs } from '@/lib/sidePanelTabs'
+import { OVERVIEW_PANEL_WIDTH, environmentTab, publishedAppTab, sidePanelTabs, pluginViewTab, refreshPluginTabs, type NewSidePanelTab, type PanelPresentation, type PublishedAppRef, type SidePanelMode, type SidePanelTab, type SidePanelTabs } from '@/lib/sidePanelTabs'
 
 const FILE_MIN_THREAD_WIDTH = 398
 const FILE_MIN_WIDTH = 414
@@ -206,7 +205,6 @@ export function useSidePanelState(sessionId: string, { sideChatAvailable = false
       openTab(pluginViewTab(presentation.view))
     }
   }, [openTab, canvasAvailable])
-  const openArtifact = useCallback((artifact: ArtifactInput) => openTab(artifactTab(artifact)), [openTab])
   const openPublishedApp = useCallback((app: PublishedAppRef) => openTab(publishedAppTab(app)), [openTab])
   const openPreview = useCallback((url: string) => {
     openTab({ id: browsers.openTab(sessionId, url), kind: 'preview' })
@@ -268,7 +266,7 @@ export function useSidePanelState(sessionId: string, { sideChatAvailable = false
     containerRef, open, mode, tabs, activeTab,
     resize, resizing, setResizing, width, widthStyle, minWidth, maxWidth,
     resizable: mode === 'tabs',
-    toggleMode, close, selectTab, reorderTabs, addTab, openDiff, duplicateTab, closeTab, registerCloseGuard, openFile, openPreview, openApp, openView, openArtifact, openPublishedApp,
+    toggleMode, close, selectTab, reorderTabs, addTab, openDiff, duplicateTab, closeTab, registerCloseGuard, openFile, openPreview, openApp, openView, openPublishedApp,
   }
 }
 

@@ -76,20 +76,20 @@ func TestPublishAppSavesDirectlyHoldsElevatedAppsAndIsDiscoverable(t *testing.T)
 		return payload, res.IsError
 	}
 
-	saved, failed := call("publish_app", map[string]any{"title": "World Clock", "html": "<div><h1>Clock</h1></div>"})
+	saved, failed := call("create_artifact", map[string]any{"title": "World Clock", "html": "<div><h1>Clock</h1></div>"})
 	appID, _ := saved["app_id"].(string)
 	app, err := appsSvc.GetApp(context.Background(), appID)
 	if failed || err != nil || app.Title != "World Clock" || app.Visibility != storage.AppVisibilityPrivate || app.BundleSHA256 == "" {
-		t.Fatalf("publish_app payload = %#v, app = %#v, err = %v", saved, app, err)
+		t.Fatalf("create_artifact payload = %#v, app = %#v, err = %v", saved, app, err)
 	}
 
-	updated, failed := call("publish_app", map[string]any{"title": "World Clock", "html": "<div>v2</div>", "target_app_id": appID})
+	updated, failed := call("create_artifact", map[string]any{"title": "World Clock", "html": "<div>v2</div>", "target_app_id": appID})
 	current, err := appsSvc.GetApp(context.Background(), appID)
 	if failed || err != nil || updated["app_id"] != appID || current.BundleSHA256 == app.BundleSHA256 {
-		t.Fatalf("publish_app with target_app_id must update the same app: %+v, %v", current, err)
+		t.Fatalf("create_artifact with target_app_id must update the same app: %+v, %v", current, err)
 	}
 
-	held, failed := call("publish_app", map[string]any{"title": "Summariser", "html": "<div>Summarise</div>", "capabilities": []string{"ai:complete"}})
+	held, failed := call("create_artifact", map[string]any{"title": "Summariser", "html": "<div>Summarise</div>", "capabilities": []string{"ai:complete"}})
 	if failed || held["draft_id"] == "" || held["bundle_sha256"] == "" || held["app_id"] != nil {
 		t.Fatalf("an app that spends viewer AI credits must wait for approval: %#v", held)
 	}
@@ -107,13 +107,14 @@ func TestPublishAppSavesDirectlyHoldsElevatedAppsAndIsDiscoverable(t *testing.T)
 	}
 	t.Cleanup(func() { _ = deferred.Close() })
 	for query, want := range map[string]string{
-		"publish artifact":           "publish_app",
-		"share this as an app":       "publish_app",
-		"save the dashboard":         "publish_app",
-		"install app":                "publish_app",
-		"show a chart inline":        "show_artifact",
-		"interactive widget":         "show_artifact",
-		"artifact design guidelines": "artifact_guide",
+		"publish artifact":     "create_artifact",
+		"share this as an app": "create_artifact",
+		"save the dashboard":   "create_artifact",
+		"install app":          "create_artifact",
+		"show a chart inline":  "show_widget",
+		"interactive widget":   "show_widget",
+		"widget design rules":  "widget_guide",
+		"make an artifact":     "create_artifact",
 	} {
 		found, err := deferred.CallTool(t.Context(), &mcp.CallToolParams{Name: "search_tools", Arguments: map[string]any{"query": query, "limit": 1}})
 		if err != nil {

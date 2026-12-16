@@ -112,7 +112,7 @@ report();
     setThemePref('dark')
     root.render(<RouterContextProvider router={createRouter({ routeTree: createRootRoute(), history: createMemoryHistory() })}><View /></RouterContextProvider>)
     await until(() => Boolean(host.querySelector('.markdown-document-card button')))
-    if (host.querySelector('iframe') || !host.textContent?.includes('Route counter · Interactive artifact')) throw new Error('Compact preview executed its artifact')
+    if (host.querySelector('iframe') || !host.textContent?.includes('Route counter · Interactive widget')) throw new Error('Compact preview executed its artifact')
     const open = host.querySelector('.markdown-document-card button')!.getBoundingClientRect()
     await point(Math.round(open.x + open.width / 2), Math.round(open.y + open.height / 2))
     await until(() => probe?.scheme === 'dark')

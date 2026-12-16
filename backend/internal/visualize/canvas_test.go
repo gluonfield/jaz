@@ -17,6 +17,7 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
 	"github.com/gluonfield/jaz/backend/internal/visualize"
+	"github.com/gluonfield/jaz/protocol"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -48,7 +49,7 @@ func TestCanvasDiscoveryAndPresentationInAnOrdinaryThread(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = client.Close() })
-	guide, err := client.CallTool(t.Context(), &mcp.CallToolParams{Name: visualize.GuideMCPToolName, Arguments: map[string]any{"modules": []string{"canvas", "diagram"}}})
+	guide, err := client.CallTool(t.Context(), &mcp.CallToolParams{Name: protocol.ToolWidgetGuide, Arguments: map[string]any{"modules": []string{"canvas", "diagram"}}})
 	if err != nil || guide.IsError {
 		t.Fatalf("canvas discovery = %+v, %v", guide, err)
 	}

@@ -142,7 +142,7 @@
     }
   },
   "show_map": {
-    "description": "Shows places on an interactive map in the user's chat, with a Maps menu on each card for Google Maps or Apple Maps and a Website button for a place with a url. Use it whenever an answer recommends, compares or locates real places. Give each place a full street address with city and country. Supply latitude and longitude together only from a source. Otherwise omit both or set both to null for geocoding. Never use zero as a placeholder. For the exact origin (0,0), omit the address. To correct a map, call again with the same title in the same turn to replace it. Do not draw maps with show_artifact.",
+    "description": "Shows places on an interactive map in the user's chat, with a Maps menu on each card for Google Maps or Apple Maps and a Website button for a place with a url. Use it whenever an answer recommends, compares or locates real places. Give each place a full street address with city and country. Supply latitude and longitude together only from a source. Otherwise omit both or set both to null for geocoding. Never use zero as a placeholder. For the exact origin (0,0), omit the address. To correct a map, call again with the same title in the same turn to replace it. Do not draw maps with show_widget.",
     "inputSchema": {
       "type": "object",
       "required": ["title", "places"],
@@ -168,6 +168,112 @@
               "reviews": {"type": "integer", "description": "Number of reviews behind the rating."},
               "price": {"type": "string", "description": "Price level as shown locally, for example ££ or $$."},
               "url": {"type": "string", "description": "An http or https link for the place from a source: its website, menu or booking page."}
+            }
+          }
+        }
+      }
+    }
+  },
+  "show_widget": {
+    "description": "Shows a widget inline in the user's chat: a chart, diagram, explainer, calculator, mockup or other small interactive visual that is part of your answer, as finished SVG or an HTML fragment drawn for the 680px chat column, never a placeholder. Use it whenever a picture explains the answer better than text. A widget stays in this thread; anything the user wants to keep is an artifact, made with create_artifact. Call widget_guide before the first widget in a turn.",
+    "inputSchema": {
+      "type": "object",
+      "required": ["loading_messages", "title", "html"],
+      "properties": {
+        "loading_messages": {
+          "type": "array",
+          "items": {"type": "string"},
+          "minItems": 1,
+          "maxItems": 4,
+          "description": "One to four short status messages while rendering."
+        },
+        "title": {
+          "type": "string",
+          "description": "Short widget title."
+        },
+        "html": {
+          "type": "string",
+          "description": "Raw SVG or an HTML fragment for the chat column. A whole page belongs in create_artifact."
+        }
+      }
+    }
+  },
+  "create_artifact": {
+    "description": "Creates an artifact: a page the user uses, revisits, shares or installs, such as an app, tool, game, dashboard or document. Jaz saves it privately to the user's Artifacts with its own link and opens it in their side panel. Use it when the user asks for an artifact or an app, or for something to play with or keep, and when they ask to save, keep, share or install a widget. Pass html, markdown or workspace file paths. The artifact is saved at once; one that declares AI, MCP tool or desktop capabilities is held on its card until the user approves them. Pass target_app_id to update an earlier artifact in place.",
+    "inputSchema": {
+      "type": "object",
+      "required": ["title"],
+      "additionalProperties": false,
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "Artifact name shown in the Artifacts library."
+        },
+        "description": {
+          "type": "string",
+          "description": "One sentence on what the artifact does."
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["artifact", "document"],
+          "description": "artifact for HTML or SVG (default), document for Markdown (inferred when markdown is supplied)."
+        },
+        "entry": {
+          "type": "string",
+          "description": "Bundle-relative entry file. Defaults to index.html, or index.md for a document."
+        },
+        "html": {
+          "type": "string",
+          "description": "A whole self-contained HTML page that fills any width: a fluid root with no pixel width, reading content in a max-width container with side padding, and grids that collapse to one column when narrow. Jaz adds theme variables such as var(--color-text-primary) and var(--color-background-primary) and no element styles. For a complex page with state, routing or many components, build it with the web-artifacts-builder skill and pass its bundled HTML. To save a widget, pass its code unchanged."
+        },
+        "markdown": {
+          "type": "string",
+          "description": "Markdown document body, instead of html."
+        },
+        "files": {
+          "type": "object",
+          "additionalProperties": {"type": "string"},
+          "description": "A multi-file bundle as relative paths mapped to text content, instead of html or markdown."
+        },
+        "paths": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "Files in this thread's working directory to bundle, by relative path, instead of inline content."
+        },
+        "capabilities": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "Declare only capabilities the artifact uses. storage:personal and storage:shared are saved at once. ai:complete (viewer AI credits), tools:call (MCP tools) and desktop:* wait for the user's approval."
+        },
+        "allowed_tools": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "Exact names of MCP tools the artifact may call. Requires tools:call."
+        },
+        "target_app_id": {
+          "type": "string",
+          "description": "The app_id of an artifact created earlier, to update it in place."
+        },
+        "icon": {
+          "type": "object",
+          "description": "Optional Artifacts library icon.",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": ["emoji", "initials", "glyph", "path"],
+              "description": "How the icon is rendered."
+            },
+            "value": {
+              "type": "string",
+              "description": "Emoji, initials, glyph ID, or bundle-relative image path matching the icon kind."
+            },
+            "color": {
+              "type": "string",
+              "description": "Optional CSS hex or token foreground color."
+            },
+            "background": {
+              "type": "string",
+              "description": "Optional CSS hex or token background color."
             }
           }
         }

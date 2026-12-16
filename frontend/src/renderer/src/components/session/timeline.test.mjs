@@ -299,8 +299,8 @@ describe('ACP activity timeline', () => {
 test('a saved app stands outside the folded work once per call, and a failed save stays inside it', () => {
   const saved = JSON.stringify({ app_id: 'a'.repeat(26), title: 'World Clock', kind: 'artifact', version: 1 })
   const read = { id: 'read', title: 'Read file', status: 'completed' }
-  const failed = { id: 'failed', tool_name: 'publish_app', status: 'failed', raw_output: { error: 'missing entry' } }
-  const running = { id: 'save', tool_name: 'publish_app', status: 'in_progress' }
+  const failed = { id: 'failed', tool_name: 'create_artifact', status: 'failed', raw_output: { error: 'missing entry' } }
+  const running = { id: 'save', tool_name: 'create_artifact', status: 'in_progress' }
   const done = { ...running, status: 'completed', raw_output: saved }
   const user = (seq, second) => ({ seq, role: 'user', content: 'Save it', created_at: new Date(second * 1000).toISOString() })
   const timeline = buildTimeline(

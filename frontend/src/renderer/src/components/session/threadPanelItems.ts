@@ -2,15 +2,13 @@ import type { DisplayToolCall } from './toolPresentation'
 import { Marked } from 'marked'
 import { findFileReferences, isHTMLPath, isMarkdownPath, isSpreadsheetPath, isWordPath, type FileReference } from '@shared/fileReader'
 import { itemLabel } from '@/components/canvas/board'
-import { isAppToolCall, parseAppToolOutput } from '@/components/session/appTool'
-import { isArtifactToolName } from '@/components/session/toolVisibility'
+import { savedArtifact } from '@/components/session/appTool'
 import type { CanvasDocument } from '@/lib/api/canvas'
 import type { ChatMessage, Session, SessionEvent } from '@/lib/api/types'
-import { artifactErrorForDisplay, artifactInputFromEvent, artifactToolError, parseArtifactToolArgs } from '@/lib/artifacts'
 import { standaloneFileReference } from '@/lib/markdownDocuments'
 import { markdownLinkTarget } from '@/lib/markdownLinks'
 import { messageText } from '@/lib/messageText'
-import { artifactTab, publishedAppTab, type PublishedAppRef, type ThreadContentTab } from '@/lib/sidePanelTabs'
+import { publishedAppTab, type PublishedAppRef, type ThreadContentTab } from '@/lib/sidePanelTabs'
 
 type ThreadPanelItem = { id: string; label: string; tab: ThreadContentTab | { kind: 'file'; file: FileReference } }
 
@@ -67,14 +65,9 @@ export function threadPanelItems({ session, messages, events, apps, canvas }: {
       }
     })
   }
-  const addTool = (call: Pick<DisplayToolCall, 'tool_name' | 'title' | 'status' | 'raw_input' | 'raw_output'>) => {
-    if (isAppToolCall(call)) {
-      const result = parseAppToolOutput(call.raw_output)
-      if (result && 'app' in result) add(publishedAppTab(result.app), result.app.title)
-    } else if (call.status === 'completed' && (isArtifactToolName(call.tool_name) || isArtifactToolName(call.title)) && !artifactErrorForDisplay(artifactToolError(call.raw_output))) {
-      const input = parseArtifactToolArgs(call.raw_input)
-      if (input) add(artifactTab(input), input.title)
-    }
+  const addTool = (call: Pick<DisplayToolCall, 'tool_name' | 'title' | 'raw_input' | 'raw_output'>) => {
+    const app = savedArtifact(call)
+    if (app) add(publishedAppTab(app), app.title)
   }
 
   if (canvasAvailable) {
@@ -89,17 +82,13 @@ export function threadPanelItems({ session, messages, events, apps, canvas }: {
     addMarkdown(messageText(message))
     for (const block of message.blocks ?? []) {
       if (block.type === 'tool' && message.role === 'assistant') {
-        addTool({ tool_name: block.name, raw_input: block.input_json, raw_output: block.result, status: 'completed' })
+        addTool({ tool_name: block.name, raw_input: block.input_json, raw_output: block.result })
       }
     }
   }
   for (const event of events) {
     if (event.session_id !== session.id || event.acp && event.acp.id !== session.id) continue
-    const presentation = event.artifact
-    if (presentation?.kind === 'artifact') {
-      const input = artifactInputFromEvent(presentation.artifact)
-      if (input) add(artifactTab(input), input.title)
-    } else if (presentation?.kind === 'canvas' && canvasAvailable && canvas?.pages.length) {
+    if (event.artifact?.kind === 'canvas' && canvasAvailable && canvas?.pages.length) {
       add({ id: 'canvas', kind: 'canvas' }, 'Canvas')
     }
     addMarkdown(event.type === 'acp_message' ? event.content : event.acp?.assistant)

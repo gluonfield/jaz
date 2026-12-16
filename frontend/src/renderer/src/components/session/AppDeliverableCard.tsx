@@ -38,13 +38,13 @@ function SavedApp({ app }: { app: PublishedAppRef & { kind: BundleKind } }) {
     <Card
       icon={kindIcon(app.kind)}
       title={app.title}
-      note={launcher ? `Installed in ${installFolder(launcher)}` : 'Saved to your Apps'}
+      note={launcher ? `Installed in ${installFolder(launcher)}` : 'Saved to your Artifacts'}
       noteTitle={launcher}
     >
       <DesktopAppButton desktop={desktop} app={app.id} />
       {panel ? (
         <Button variant="primary" size="sm" onClick={() => panel.openPublishedApp(app)}>
-          Show App
+          Open
         </Button>
       ) : (
         <Link
@@ -52,7 +52,7 @@ function SavedApp({ app }: { app: PublishedAppRef & { kind: BundleKind } }) {
           params={{ appId: app.id }}
           className="inline-flex h-7 shrink-0 items-center rounded-full bg-primary px-2.5 text-[12px] font-medium text-on-primary transition-colors hover:bg-primary-strong"
         >
-          Show App
+          Open
         </Link>
       )}
       {launcher ? <ActionMenu label="Installed app actions" actions={desktop.actions(app.id)} /> : null}
@@ -90,7 +90,7 @@ function PendingApp({ draft }: { draft: PendingAppDraft }) {
           disabled={save.isPending}
           onClick={() => (needsApproval ? setReviewing(true) : save.mutate())}
         >
-          {needsApproval ? 'Review permissions' : save.isPending ? 'Saving…' : 'Save app'}
+          {needsApproval ? 'Review permissions' : save.isPending ? 'Saving…' : 'Save artifact'}
         </Button>
       </Card>
       {reviewing ? (
@@ -106,11 +106,11 @@ function PendingApp({ draft }: { draft: PendingAppDraft }) {
   )
 }
 
-// An app the agent saved, shown in the message stream with its two actions.
+// An artifact the agent saved, shown in the message stream with its two actions.
 export const AppDeliverableCard = memo(function AppDeliverableCard({ call }: { call: DisplayToolCall }) {
   const result = useMemo(() => parseAppToolOutput(call.raw_output), [call.raw_output])
   if (!result) {
-    return <Card icon={<LoaderCircle size={16} className="animate-spin text-running" aria-hidden />} title="Saving app…" note="It will appear here in a moment." />
+    return <Card icon={<LoaderCircle size={16} className="animate-spin text-running" aria-hidden />} title="Saving artifact…" note="It will appear here in a moment." />
   }
   return 'app' in result ? <SavedApp app={result.app} /> : <PendingApp draft={result.draft} />
 })

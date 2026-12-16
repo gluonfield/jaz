@@ -7,7 +7,7 @@ import { appPreviewQuery, type JazApp } from '@/lib/api/apps'
 import { buildAppSandboxDocument } from '@/lib/appBridge'
 import { useArtifactThemeCSS } from '@/lib/hooks/useArtifactThemeCSS'
 
-// The preview is laid out at the width of an inline artifact, then scaled down to its sheet.
+// The preview is laid out at the width of an inline widget, then scaled down to its sheet.
 const PAGE_WIDTH = 680
 
 // The top of a card: a sheet of the app's content rising from a tinted field.

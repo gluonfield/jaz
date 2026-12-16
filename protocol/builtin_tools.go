@@ -6,12 +6,15 @@ import (
 )
 
 const (
-	ToolShowMap       = "show_map"
-	ToolSearchTools   = "search_tools"
-	ToolCallTool      = "call_tool"
-	ToolMemorySearch  = "memory_search"
-	ToolMemoryPage    = "memory_get_page"
-	ToolPluginsSearch = "plugins_search"
+	ToolShowMap        = "show_map"
+	ToolSearchTools    = "search_tools"
+	ToolCallTool       = "call_tool"
+	ToolMemorySearch   = "memory_search"
+	ToolMemoryPage     = "memory_get_page"
+	ToolPluginsSearch  = "plugins_search"
+	ToolShowWidget     = "show_widget"
+	ToolWidgetGuide    = "widget_guide"
+	ToolCreateArtifact = "create_artifact"
 )
 
 type BuiltinTool struct {

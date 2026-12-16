@@ -301,7 +301,7 @@ func TestBuilderCanvasPromptNamesTheThreadsBoard(t *testing.T) {
 	if !strings.Contains(prompt, "## Canvas") || !strings.Contains(prompt, board) {
 		t.Fatalf("canvas prompt should name %s:\n%s", board, prompt)
 	}
-	if strings.Contains(prompt, "show_artifact") {
+	if strings.Contains(prompt, "show_widget") {
 		t.Fatal("a canvas thread has no transcript for inline artifacts")
 	}
 	if _, err := builder.previewACP(context.Background(), root, string(visualize.SurfaceCanvas)); err == nil {

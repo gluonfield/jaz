@@ -273,7 +273,7 @@ export async function exerciseMarkdownDocuments() {
       await click(actions)
       await until(() => Boolean(document.querySelector('[role="menu"][aria-label="File actions"]')))
       const menu = document.querySelector('[role="menu"][aria-label="File actions"]')!
-      if (menu.textContent !== 'Copy pathDownload fileSave as app') throw new Error('A remote document should offer Copy path, Download file and Save as app')
+      if (menu.textContent !== 'Copy pathDownload fileSave as artifact') throw new Error('A remote document should offer Copy path, Download file and Save as artifact')
       await new Promise((resolve) => setTimeout(resolve, 180))
       await window.smoke.capture(width === 1200 ? 'compact-document-menu-desktop' : 'compact-document-menu-phone')
       await window.smoke.key('Escape')

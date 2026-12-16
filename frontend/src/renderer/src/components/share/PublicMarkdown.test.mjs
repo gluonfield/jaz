@@ -44,7 +44,7 @@ test('an artifact or a map in a public document stands as its title, and nothing
     asDocument: true,
     text: '```jaz-artifact Costs\n<button onclick="parent.location=1">Go</button>\n```\n\n```jaz-map\n{"title":"Sites","places":[{"name":"A","latitude":52.2,"longitude":0.1}]}\n```',
   }))
-  expect(html).toContain('Costs · Interactive artifact')
+  expect(html).toContain('Costs · Interactive widget')
   expect(html).toContain('Sites · Map')
   expect(html).not.toContain('<iframe')
   expect(html).not.toContain('onclick')

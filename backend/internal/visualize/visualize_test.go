@@ -32,13 +32,13 @@ func TestShowArtifactSavesAndPublishesTheSameDelivery(t *testing.T) {
 	bus := sessionevents.New()
 	events := bus.Subscribe(t.Context(), session.ID)
 	tools := visualize.NewService(store, store, bus, nil)
-	result, structured, err := tools.ShowArtifact(t.Context(), &mcp.CallToolRequest{
+	result, structured, err := tools.ShowWidget(t.Context(), &mcp.CallToolRequest{
 		Extra: &mcp.RequestExtra{Header: mcpsession.Header(session.ID)},
 	}, widgetInput())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if structured != nil || len(result.Content) != 2 || result.Content[0].(*mcp.TextContent).Text != "Artifact added to this conversation for display. Client rendering has not been confirmed." || !strings.Contains(result.Content[1].(*mcp.TextContent).Text, "Do not claim the user has already seen it.") {
+	if structured != nil || len(result.Content) != 2 || result.Content[0].(*mcp.TextContent).Text != "Widget added to this conversation for display. Client rendering has not been confirmed." || !strings.Contains(result.Content[1].(*mcp.TextContent).Text, "Do not claim the user has already seen it.") {
 		t.Fatalf("delivery receipt = %#v, %#v", result, structured)
 	}
 	page, err := store.LoadTranscriptPage(t.Context(), session.ID, storage.TranscriptPageRequest{Turns: 14, ChatOnly: true})
@@ -62,7 +62,7 @@ func TestShowArtifactSavesAndPublishesTheSameDelivery(t *testing.T) {
 		t.Fatalf("artifact left the turn undelivered: %+v, %v", loaded.Turn, err)
 	}
 	tools.Store = rejectedEvents{}
-	result, _, err = tools.ShowArtifact(t.Context(), &mcp.CallToolRequest{Extra: &mcp.RequestExtra{Header: mcpsession.Header(session.ID)}}, widgetInput())
+	result, _, err = tools.ShowWidget(t.Context(), &mcp.CallToolRequest{Extra: &mcp.RequestExtra{Header: mcpsession.Header(session.ID)}}, widgetInput())
 	if err == nil || result != nil {
 		t.Fatalf("failed save got a success receipt: %+v, %v", result, err)
 	}
@@ -87,7 +87,7 @@ func TestShowArtifactDoesNotClaimDeliveryWithoutASessionOrForPrivateTurns(t *tes
 	t.Cleanup(func() { _ = store.Close() })
 	tools := visualize.NewService(store, store, sessionevents.New(), nil)
 	for _, id := range []string{"", "missing"} {
-		result, _, err := tools.ShowArtifact(t.Context(), &mcp.CallToolRequest{Extra: &mcp.RequestExtra{Header: mcpsession.Header(id)}}, widgetInput())
+		result, _, err := tools.ShowWidget(t.Context(), &mcp.CallToolRequest{Extra: &mcp.RequestExtra{Header: mcpsession.Header(id)}}, widgetInput())
 		if err == nil || result != nil {
 			t.Fatalf("session %q got a success receipt: %+v, %v", id, result, err)
 		}
@@ -104,7 +104,7 @@ func TestShowArtifactDoesNotClaimDeliveryWithoutASessionOrForPrivateTurns(t *tes
 		if err := store.StartSessionTurn(session.ID, turn); err != nil {
 			t.Fatal(err)
 		}
-		result, _, err := tools.ShowArtifact(t.Context(), &mcp.CallToolRequest{Extra: &mcp.RequestExtra{Header: mcpsession.Header(session.ID)}}, widgetInput())
+		result, _, err := tools.ShowWidget(t.Context(), &mcp.CallToolRequest{Extra: &mcp.RequestExtra{Header: mcpsession.Header(session.ID)}}, widgetInput())
 		if err != nil || !strings.Contains(result.Content[0].(*mcp.TextContent).Text, "not displayed") {
 			t.Fatalf("private receipt = %+v, %v", result, err)
 		}
@@ -179,8 +179,8 @@ func TestMapShownAgainUnderItsTitleReplacesTheEarlierOneInThatTurn(t *testing.T)
 	}
 }
 
-func widgetInput() visualize.ShowArtifactInput {
-	return visualize.ShowArtifactInput{
+func widgetInput() visualize.WidgetInput {
+	return visualize.WidgetInput{
 		LoadingMessages: []string{"Rendering"},
 		Title:           "System map",
 		HTML:            `<svg width="100%" viewBox="0 0 680 120" role="img"><title>Map</title><desc>System map</desc></svg>`,

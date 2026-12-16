@@ -114,7 +114,9 @@ func TestRenderNamesEverySurfaceExplicitly(t *testing.T) {
 		"Omit model overrides unless the user asks for a specific model",
 		"Generic requests to use subagents, parallelize, or spawn child agents stay with the active agent's native collaboration tools",
 		"a Markdown file path on its own paragraph renders as a document preview card",
-		"Make an artifact whenever a picture explains the answer better than text",
+		"Make a widget whenever a picture explains the answer better than text",
+		"When the user asks for an artifact or an app, or for something to play with or keep, call `create_artifact`",
+		"`web-artifacts-builder`",
 	} {
 		if !strings.Contains(prompt, want) {
 			t.Fatalf("artifact policy missing %q:\n%s", want, prompt)
@@ -229,8 +231,8 @@ func TestRenderWidgetSurfaceNamesOnlyBoardWidgetTools(t *testing.T) {
 		"create_thread",
 		"list_agent_options",
 		"## Board app",
-		"Call `artifact_guide` for the design rules",
-		"deliver it with `publish_app`",
+		"Call `widget_guide` for the design rules",
+		"deliver it with `create_artifact`",
 		"Launching background work is not delivery",
 	} {
 		if !strings.Contains(prompt, want) {
@@ -238,7 +240,7 @@ func TestRenderWidgetSurfaceNamesOnlyBoardWidgetTools(t *testing.T) {
 		}
 	}
 	for _, reject := range []string{
-		"show_artifact",
+		"show_widget",
 		"## Board App Runtime",
 	} {
 		if strings.Contains(prompt, reject) {

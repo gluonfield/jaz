@@ -33,11 +33,11 @@ function AppDetailPage() {
 
   if (!app) {
     return (
-      <EmptyState title="App unavailable">
+      <EmptyState title="Artifact unavailable">
         <p>It may have been deleted, or you no longer have access.</p>
         {clientRuntime.windowKind === 'main' ? (
           <Button className="mt-4" variant="primary" onClick={() => void navigate({ to: '/apps' })}>
-            Back to Apps
+            Back to Artifacts
           </Button>
         ) : null}
       </EmptyState>

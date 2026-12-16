@@ -5,13 +5,11 @@ import (
 	"fmt"
 
 	"github.com/gluonfield/jaz/backend/internal/mcpsession"
+	"github.com/gluonfield/jaz/protocol"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-const (
-	PublishMCPToolName = "publish_app"
-	PublishDescription = "Publishes this loop run's board app: the app this loop keeps up to date as a tile on the user's Jaz board. Write the HTML fragment to the app file first, then call this; alternatively pass the fragment inline via html. Invalid fragments fail; host-rendering warnings are advisory."
-)
+const PublishDescription = "Publishes this loop run's board app: the app this loop keeps up to date as a tile on the user's Jaz board. Write the HTML fragment to the app file first, then call this; alternatively pass the fragment inline via html. Invalid fragments fail; host-rendering warnings are advisory."
 
 type MCPPublisher interface {
 	PublishForSession(ctx context.Context, sessionID string, input PublishInput) (Published, error)
@@ -23,7 +21,7 @@ type MCPPublishInput struct {
 	HTML     string `json:"html,omitempty"`
 }
 
-// MCPPublishOutput carries the keys every publish_app result has, so clients
+// MCPPublishOutput carries the keys every create_artifact result has, so clients
 // show a routine's app with the card they show for any other.
 type MCPPublishOutput struct {
 	Note     string   `json:"note"`
@@ -51,7 +49,7 @@ func PublishOutput(published Published) MCPPublishOutput {
 
 func AddMCPTools(server *mcp.Server, publisher MCPPublisher) {
 	mcp.AddTool(server, &mcp.Tool{
-		Name:        PublishMCPToolName,
+		Name:        protocol.ToolCreateArtifact,
 		Title:       "Publish board app",
 		Description: PublishDescription,
 		InputSchema: PublishInputSchema(),
@@ -64,7 +62,7 @@ func AddMCPTools(server *mcp.Server, publisher MCPPublisher) {
 func publish(ctx context.Context, publisher MCPPublisher, req *mcp.CallToolRequest, input MCPPublishInput) (MCPPublishOutput, error) {
 	sessionID := mcpsession.SessionID(req)
 	if sessionID == "" {
-		return MCPPublishOutput{}, fmt.Errorf("%s requires %s", PublishMCPToolName, mcpsession.HeaderName)
+		return MCPPublishOutput{}, fmt.Errorf("%s requires %s", protocol.ToolCreateArtifact, mcpsession.HeaderName)
 	}
 	published, err := publisher.PublishForSession(ctx, sessionID, PublishInput(input))
 	if err != nil {
@@ -79,7 +77,7 @@ func PublishInputSchema() map[string]any {
 		"properties": map[string]any{
 			"title": map[string]any{
 				"type":        "string",
-				"description": "App title shown on the tile header and in Apps. Defaults to the loop name.",
+				"description": "App title shown on the tile header and in Artifacts. Defaults to the loop name.",
 			},
 			"size_hint": map[string]any{
 				"type":        "string",

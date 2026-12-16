@@ -2,14 +2,15 @@ import type { DisplayToolCall } from './toolPresentation'
 import type { BundleKind, PendingAppDraft } from '@/lib/api/apps'
 import type { PublishedAppRef } from '@/lib/sidePanelTabs'
 
-// What publish_app returned: the saved app, or a draft held until the user
-// approves its capabilities.
+// What create_artifact returned: the saved artifact, or a draft held until the
+// user approves its capabilities.
 export type AppToolResult = { app: PublishedAppRef & { kind: BundleKind } } | { draft: PendingAppDraft }
 
 const MAX_EXTRACT_DEPTH = 6
 
-// prepare_app_draft staged drafts in transcripts saved before publish_app held them itself.
-const APP_TOOLS = ['publish_app', 'prepare_app_draft']
+// Transcripts saved before the rename name create_artifact publish_app, and
+// earlier ones stage drafts with prepare_app_draft.
+const APP_TOOLS = ['create_artifact', 'publish_app', 'prepare_app_draft']
 
 export function isAppToolName(name?: string): boolean {
   if (!name) return false
@@ -101,7 +102,7 @@ const strings = (value: unknown): string[] =>
 export function parseAppToolOutput(rawOutput: unknown): AppToolResult | null {
   const c = extractCandidate(rawOutput)
   if (!c) return null
-  const title = typeof c.title === 'string' && c.title.trim() ? c.title.trim() : 'Untitled App'
+  const title = typeof c.title === 'string' && c.title.trim() ? c.title.trim() : 'Untitled artifact'
   const kind: BundleKind = c.kind === 'document' ? 'document' : 'artifact'
   if (typeof c.app_id === 'string') {
     return c.app_id ? { app: { id: c.app_id, title, kind } } : null
@@ -119,4 +120,10 @@ export function parseAppToolOutput(rawOutput: unknown): AppToolResult | null {
       expires_at: typeof c.expires_at === 'string' ? c.expires_at : '',
     },
   }
+}
+
+// The artifact a create_artifact call saved, or null for a draft, a failure or another tool.
+export function savedArtifact(call: Pick<DisplayToolCall, 'tool_name' | 'title' | 'raw_input' | 'raw_output'>): (PublishedAppRef & { kind: BundleKind }) | null {
+  const result = isAppToolCall(call) ? parseAppToolOutput(call.raw_output) : null
+  return result && 'app' in result ? result.app : null
 }

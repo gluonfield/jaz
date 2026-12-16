@@ -13,12 +13,12 @@ func TestV1CommonFormattingPolicy(t *testing.T) {
 	if len(formatting) != 2 {
 		t.Fatal("v1 chat policy omitted Formatting")
 	}
-	body, _, ok := strings.Cut(formatting[1], "\n\n## Artifacts, apps and documents")
+	body, _, ok := strings.Cut(formatting[1], "\n\n## Widgets, artifacts and documents")
 	if !ok {
 		t.Fatal("v1 chat policy omitted the chat surface")
 	}
 	hash := sha256.Sum256([]byte(body))
-	if got := hex.EncodeToString(hash[:]); got != "8170d4d3bcf2690f75059125caa636a65213b583f7adeb657dc1f6318c95a0f1" {
+	if got := hex.EncodeToString(hash[:]); got != "a513cecf6bdcd5d2ffe59a3619af16583ab975d80384b45288a62b4c7334a615" {
 		t.Fatalf("formatting revision changed: %s", got)
 	}
 	for _, role := range []Role{Thread, Bot} {

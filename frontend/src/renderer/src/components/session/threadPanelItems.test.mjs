@@ -22,7 +22,7 @@ test('the launcher requests and caches apps by thread and renders only the match
   const events = [event({
     session_id: 'other-thread',
     type: 'artifact',
-    artifact: { kind: 'artifact', artifact: { title: 'Foreign artifact', widget_code: '<svg />' } },
+    artifact: { kind: 'artifact', artifact: { title: 'Foreign widget', widget_code: '<svg />' } },
   })]
   const requests = []
   const fetch = spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
@@ -47,7 +47,7 @@ test('the launcher requests and caches apps by thread and renders only the match
     for (const label of ['Files', 'Browser', 'Terminal', 'Code diff']) expect(html).toContain(`>${label}</span>`)
     const otherThread = render({ id: 'other-thread' })
     expect(otherThread).toContain('Policy dashboard')
-    expect(otherThread).toContain('Foreign artifact')
+    expect(otherThread).not.toContain('Foreign widget')
   } finally {
     client.clear()
     fetch.mockRestore()
@@ -68,14 +68,15 @@ test('current thread material keeps its correct panel targets and deduplicates r
       '`[Example](docs/never.md)`',
       '```md\n/fake/Nope.md\n```',
     ].join('\n\n'), blocks: [
-      { type: 'tool', name: 'show_artifact', input_json: JSON.stringify({ title: 'Preview', html: '<svg />' }) },
-      { type: 'tool', name: 'publish_app', result: JSON.stringify({ app_id: 'published', title: 'Published report', kind: 'document' }) },
+      { type: 'tool', name: 'show_widget', input_json: JSON.stringify({ title: 'Preview', html: '<svg />' }) },
+      { type: 'tool', name: 'create_artifact', result: JSON.stringify({ app_id: 'published', title: 'Published report', kind: 'document' }) },
+      { type: 'tool', name: 'publish_app', result: JSON.stringify({ app_id: 'legacy', title: 'Saved before the rename', kind: 'artifact' }) },
     ] }],
     events: [
       event({ type: 'artifact', artifact: { kind: 'artifact', artifact: { title: 'Preview', widget_code: '<svg />' } } }),
       event({ type: 'acp_tool', acp: { id: session.id, tool_calls: [
-        { tool_name: 'publish_app', raw_output: { draft_id: 'pending', bundle_sha256: 'hash', title: 'Needs approval' } },
-        { tool_name: 'show_artifact', status: 'failed', raw_input: { title: 'Failed', html: '<svg />' } },
+        { tool_name: 'create_artifact', raw_output: { draft_id: 'pending', bundle_sha256: 'hash', title: 'Needs approval' } },
+        { tool_name: 'show_widget', status: 'completed', raw_input: { title: 'Inline only', html: '<svg />' } },
       ] } }),
     ],
     apps: [app('published', 'Published report', session.id), app('saved', 'Saved from preview', session.id)],
@@ -83,15 +84,15 @@ test('current thread material keeps its correct panel targets and deduplicates r
   }
   const items = threadPanelItems(inputs)
   expect(items.map(({ label }) => label).sort()).toEqual([
-    '/fake/Caption.md', 'Launch plan', 'Linked app', 'Preview', 'Published report', 'Revenue chart', 'Saved from preview', 'Sketches',
+    '/fake/Caption.md', 'Launch plan', 'Linked app', 'Published report', 'Revenue chart', 'Saved before the rename', 'Saved from preview', 'Sketches',
   ])
   const tabs = Object.fromEntries(items.map(({ label, tab }) => [label, tab]))
-  expect(tabs.Preview).toMatchObject({ kind: 'artifact', artifact: { code: '<svg />' } })
   expect(tabs['Launch plan']).toEqual({ kind: 'file', file: { path: '/workspace/docs/Launch plan.md', location: { text: 'Ship date' } } })
   expect(tabs['/fake/Caption.md']).toEqual({ kind: 'file', file: { path: '/workspace/docs/Actual.md' } })
   expect(tabs['Revenue chart']).toMatchObject({ kind: 'canvas', target: { page: 'sketches', item: 'chart' } })
   expect(tabs['Linked app']).toMatchObject({ kind: 'published-app', app: { id: linkedAppId } })
   expect(tabs['Published report']).toMatchObject({ kind: 'published-app', app: { id: 'published' } })
+  expect(tabs['Saved before the rename']).toMatchObject({ kind: 'published-app', app: { id: 'legacy' } })
   expect(threadPanelItems({ ...inputs, session: { ...session, runtime_ref: { artifact_surface: 'canvas' } } }).some(({ tab }) => tab.kind === 'canvas')).toBe(false)
 })
 

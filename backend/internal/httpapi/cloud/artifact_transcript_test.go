@@ -37,7 +37,7 @@ func TestCloudArtifactTranscriptHistoryAndSSE(t *testing.T) {
 	}
 	savedApp := sessionevents.Event{
 		Seq: 5, SessionID: threadID, Type: "acp_tool", At: at,
-		ACP: &sessionevents.ACPEvent{ID: threadID, ToolCalls: []sessionevents.ACPToolCall{{ID: "save", ToolName: "publish_app", Status: "completed", RawOutput: app}}},
+		ACP: &sessionevents.ACPEvent{ID: threadID, ToolCalls: []sessionevents.ACPToolCall{{ID: "save", ToolName: "create_artifact", Status: "completed", RawOutput: app}}},
 	}
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
@@ -125,8 +125,8 @@ func TestCloudArtifactTranscriptHistoryAndSSE(t *testing.T) {
 	}
 	readTool := func(ev sessionevents.Event) sessionevents.ACPToolCall {
 		t.Helper()
-		if ev.ACP == nil || len(ev.ACP.ToolCalls) != 1 || ev.ACP.ToolCalls[0].ToolName != "publish_app" {
-			t.Fatalf("missing publish_app result at seq %d", ev.Seq)
+		if ev.ACP == nil || len(ev.ACP.ToolCalls) != 1 || ev.ACP.ToolCalls[0].ToolName != "create_artifact" {
+			t.Fatalf("missing create_artifact result at seq %d", ev.Seq)
 		}
 		return ev.ACP.ToolCalls[0]
 	}

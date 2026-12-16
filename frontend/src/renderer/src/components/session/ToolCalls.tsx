@@ -4,7 +4,7 @@ import { AppDeliverableCard } from './AppDeliverableCard'
 import { isAppToolCall } from './appTool'
 import { ArtifactBlock } from './ArtifactBlock'
 import { ToolDisclosure } from './ToolDisclosure'
-import { isArtifactToolName } from './toolVisibility'
+import { isWidgetToolName } from './toolVisibility'
 
 interface ToolCallItem {
   key: string
@@ -64,7 +64,7 @@ export function ToolCalls({
       rows.push(<AppDeliverableCard key={call.key} call={acpCall} />)
       continue
     }
-    if (!isArtifactToolName(call.name)) {
+    if (!isWidgetToolName(call.name)) {
       run.push(call)
       continue
     }

@@ -37,7 +37,7 @@ func TestSystemPromptEndToEnd(t *testing.T) {
 		"## Jaz platform",
 		"## Jaz threads",
 		"Omit model overrides unless the user asks for a specific model",
-		"## Artifacts, apps and documents",
+		"## Widgets, artifacts and documents",
 		"## AGENTS.md\n\nalways cite sources",
 		"one of: `codex`, `claude`",
 		"## Browser tools",
@@ -102,8 +102,8 @@ func TestSystemPromptEndToEnd(t *testing.T) {
 			t.Fatalf("acp extension missing delegation guidance %q:\n%s", want, acp)
 		}
 	}
-	if !strings.Contains(acp, "Always call `artifact_guide` before the first artifact") ||
-		!strings.Contains(acp, "show_artifact") {
+	if !strings.Contains(acp, "Always call `widget_guide` before the first widget") ||
+		!strings.Contains(acp, "show_widget") {
 		t.Fatalf("acp extension must carry the artifact policy:\n%s", acp)
 	}
 	for _, reject := range []string{"`visualize:", "visualize_", "visualise_", "prepare_app_draft", "`create_file`", "file-artifact tool", "coding-agent surface provides", "Claude-compatible"} {
@@ -120,8 +120,8 @@ func TestSystemPromptEndToEnd(t *testing.T) {
 		"## Jaz threads",
 		"create_thread",
 		"## Board app",
-		"artifact_guide",
-		"deliver it with `publish_app`",
+		"widget_guide",
+		"deliver it with `create_artifact`",
 		"## memory/LONG_TERM.md",
 		"<name>deploy</name>",
 	} {
@@ -129,7 +129,7 @@ func TestSystemPromptEndToEnd(t *testing.T) {
 			t.Fatalf("widget ACP extension missing shared section %q:\n%s", want, widgetACP)
 		}
 	}
-	for _, reject := range []string{"show_artifact", "## Board App Runtime"} {
+	for _, reject := range []string{"show_widget", "## Board App Runtime"} {
 		if strings.Contains(widgetACP, reject) {
 			t.Fatalf("widget ACP base extension must leave output details to the loop widget extension; found %q:\n%s", reject, widgetACP)
 		}

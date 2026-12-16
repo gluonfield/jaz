@@ -358,14 +358,14 @@ func TestTurnEndFailsABoardRunThatPublishedNothing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if stored.Status != loops.RunStatusError || !strings.Contains(stored.Error, "publish_app") {
+	if stored.Status != loops.RunStatusError || !strings.Contains(stored.Error, "create_artifact") {
 		t.Fatalf("run = %+v", stored)
 	}
 	loopApp, _, err := boardService.StateForLoop(context.Background(), loop.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(loopApp.LastError, "publish_app") {
+	if !strings.Contains(loopApp.LastError, "create_artifact") {
 		t.Fatalf("tile last error = %q", loopApp.LastError)
 	}
 }
@@ -386,7 +386,7 @@ func TestTurnEndFailsABoardRunThatOnlyWroteTheFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if stored.Status != loops.RunStatusError || !strings.Contains(stored.Error, "publish_app") {
+	if stored.Status != loops.RunStatusError || !strings.Contains(stored.Error, "create_artifact") {
 		t.Fatalf("run = %+v", stored)
 	}
 	if app, err := store.GetAppByLoop(context.Background(), loop.ID); err != nil || app.CurrentVersion != 0 {

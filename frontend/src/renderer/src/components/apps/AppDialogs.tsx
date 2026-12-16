@@ -67,7 +67,7 @@ export function AddToBoardModal({ app, onClose }: { app: JazApp; onClose: () => 
   return (
     <Modal open onClose={onClose} size="sm" title="Add to board">
       {boards.data?.length === 0 ? (
-        <p className="text-[13px] text-ink-3">No boards yet. Create one on the Boards tab of Apps.</p>
+        <p className="text-[13px] text-ink-3">No boards yet. Create one on the Boards tab of Artifacts.</p>
       ) : (
         <div className="-mx-2" role="menu" aria-label="Boards">
           {(boards.data ?? []).map((board) => (

@@ -7,6 +7,6 @@ import { appDetailQuery } from '@/lib/api/apps'
 export function PublishedAppPanel({ appId }: { appId: string }) {
   const detail = useQuery(appDetailQuery(appId))
   if (detail.isPending) return null
-  if (!detail.data) return <EmptyState title="App unavailable">It may have been deleted, or you no longer have access.</EmptyState>
+  if (!detail.data) return <EmptyState title="Artifact unavailable">It may have been deleted, or you no longer have access.</EmptyState>
   return <AppRenderer app={detail.data} />
 }

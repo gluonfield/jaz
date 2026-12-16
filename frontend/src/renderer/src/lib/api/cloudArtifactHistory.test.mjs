@@ -38,7 +38,7 @@ test.each([['Desktop proxy', 1], ['Web', 2]])('%s keeps Cloud cards across SSE a
       id,
       session_id: id,
       state: 'running',
-      tool_calls: [{ id: 'save', tool_name: 'publish_app', status: 'completed', raw_output: { app_id: 'saved', title: 'Published report', kind: 'artifact' } }],
+      tool_calls: [{ id: 'save', tool_name: 'create_artifact', status: 'completed', raw_output: { app_id: 'saved', title: 'Published report', kind: 'artifact' } }],
     },
   }
   const liveEvents = [replacement, app, event(11, 'artifact')]

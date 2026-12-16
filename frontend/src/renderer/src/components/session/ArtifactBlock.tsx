@@ -1,8 +1,6 @@
-import { PanelRight } from 'lucide-react'
 import { memo, use, useCallback, useMemo } from 'react'
 import { SaveAsApp } from '@/components/apps/SaveAsApp'
 import { ArtifactFrame } from '@/components/artifacts/ArtifactFrame'
-import { IconButton } from '@/components/ui/IconButton'
 import { ArtifactPanelContext } from '@/lib/artifactPanel'
 import { useFileLinks } from '@/lib/fileLinks'
 import { resolveFileLink } from '@shared/fileReader'
@@ -40,21 +38,16 @@ export const ArtifactBlock = memo(function ArtifactBlock({ artifact, args, resul
     [artifact, args],
   )
   if (!input) {
-    return <div className="rounded-card border border-border bg-surface px-3 py-2 text-sm text-ink-2">Could not render artifact: invalid show_artifact input.</div>
+    return <div className="rounded-card border border-border bg-surface px-3 py-2 text-sm text-ink-2">Could not render this widget: its input is invalid.</div>
   }
   const execError = artifactErrorForDisplay(artifactToolError(result))
   const canPublish = !pending && !pluginView && !execError
   return (
-    <div className="group/artifact relative w-full">
+    <div className={`group/artifact relative w-full ${pluginView ? '' : 'max-w-widget'}`}>
       {canPublish ? (
         <div className="flex h-8 items-center gap-0.5">
           <span className="min-w-0 flex-1 truncate text-[12.5px] text-ink-3">{input.title}</span>
           <SaveAsApp threadId={files?.sessionId} source={{ sourceKey: artifactSourceKey(input), bundle: () => ({ title: input.title, kind: 'artifact', html: input.code }) }} onSaved={panel?.openPublishedApp} />
-          {panel ? (
-            <IconButton size="sm" aria-label="Open in side panel" title="Open in side panel" onClick={() => panel.openArtifact(input)}>
-              <PanelRight size={14} />
-            </IconButton>
-          ) : null}
         </div>
       ) : null}
       <ArtifactFrame input={input} data={data} agentState={agentState} viewState={viewState} pluginView={pluginView} assetOrigin={assetOrigin} pending={pending} executionError={execError} onSendPrompt={onSendPrompt} onOpenLink={openLink} onOpenView={onOpenView} onViewState={onViewState} onResolveAsset={onResolveAsset} />

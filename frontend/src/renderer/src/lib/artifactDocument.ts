@@ -1,5 +1,6 @@
 import hostBridge from '../../../../../protocol/artifacthost/bridge.js?raw'
-import hostCSS from '../../../../../protocol/artifacthost/host.css?raw'
+import hostTokens from '../../../../../protocol/artifacthost/tokens.css?raw'
+import widgetCSS from '../../../../../protocol/artifacthost/widget.css?raw'
 import { sanitizeAssetOrigin, type AgentState, type ArtifactInput } from './artifacts'
 
 // The sandboxed document an artifact runs in: the shared host stylesheet and
@@ -291,12 +292,12 @@ export function buildArtifactDocument(
   const viewState = opts.viewState !== undefined ? viewStateScript(opts.viewState) : ''
   const assets = opts.resolveAsset ? assetBridgeScript : ''
   const bridge = hostBridge + (opts.measureLayout ? tileBridgeScript : '') + (opts.canvas ? canvasBridgeScript : '') + data + viewState + assets
-  const host = theme + (opts.canvas ? canvasCSS : '') + hostCSS
-  if (isFullHTMLDocument(input.code)) return injectArtifactHost(input.code, host, bridge, csp)
+  const tokens = theme + (opts.canvas ? canvasCSS : '') + hostTokens
+  if (isFullHTMLDocument(input.code)) return injectArtifactHost(input.code, tokens, bridge, csp)
   // A board tile fills a fixed cell, so the document height must resolve to the
   // viewport — then a fragment using height:100% fills the tile. Inline
-  // artifacts grow to their content instead, so they must NOT get this.
-  const css = opts.measureLayout ? `${host}html,body{height:100%}` : host
+  // widgets grow to their content instead, so they must NOT get this.
+  const css = tokens + widgetCSS + (opts.measureLayout ? 'html,body{height:100%}' : '')
   return `<!doctype html><html><head><meta charset="utf-8">${contentSecurityMeta(csp)}<style>${css}</style><script>${bridge}</script></head><body>${input.code}</body></html>`
 }
 
@@ -323,7 +324,7 @@ const React = await import('react');
 const { createRoot } = await import('react-dom/client');
 createRoot(document.getElementById('root')).render(React.createElement(module.exports.default ?? module.exports));
 `
-  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${ARTIFACT_CSP}"><style>${theme}${hostCSS}html,body,#root{height:100%}${canvasCSS}</style><script>${hostBridge}${canvasBridgeScript}${dataScript(data)}</script><script type="importmap">${JSON.stringify({ imports })}</script></head><body><div id="root"></div><script type="module">${main}</script></body></html>`
+  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${ARTIFACT_CSP}"><style>${theme}${hostTokens}${widgetCSS}html,body,#root{height:100%}${canvasCSS}</style><script>${hostBridge}${canvasBridgeScript}${dataScript(data)}</script><script type="importmap">${JSON.stringify({ imports })}</script></head><body><div id="root"></div><script type="module">${main}</script></body></html>`
 }
 
 // A full document lays out its own page; a fragment is laid out by its host.

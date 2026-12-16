@@ -152,7 +152,7 @@ export function AddTileModal({
                 active ? 'border-primary text-ink' : 'border-transparent text-ink-3 hover:text-ink'
               }`}
             >
-              {tabId === 'loops' ? `Loops (${available.length})` : `Apps (${availableApps.length})`}
+              {tabId === 'loops' ? `Loops (${available.length})` : `Artifacts (${availableApps.length})`}
             </button>
           )
         })}

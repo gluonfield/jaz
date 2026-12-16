@@ -13,6 +13,7 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/loops"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	"github.com/gluonfield/jaz/backend/internal/visualize"
+	"github.com/gluonfield/jaz/protocol"
 	"github.com/gluonfield/jaz/protocol/prompt"
 )
 
@@ -239,7 +240,7 @@ func (s *Service) RequireRunPublished(loop loops.Loop, run loops.Run) error {
 	if err != nil || len(boardIDs) == 0 || loopApp.PublishedRunID == run.ID {
 		return err
 	}
-	err = fmt.Errorf("this run did not publish the board app; call %s with the finished HTML", PublishMCPToolName)
+	err = fmt.Errorf("this run did not publish the board app; call %s with the finished HTML", protocol.ToolCreateArtifact)
 	_ = s.store.SetLoopAppError(ctx, loopApp.AppID, err.Error())
 	return err
 }

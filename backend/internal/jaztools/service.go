@@ -379,7 +379,7 @@ func (s *Service) newServer(surface toolSurface) *mcp.Server {
 		s.visualizeTools.AddCanvasTo(server)
 	default:
 		s.visualizeTools.AddGuideTo(server)
-		s.visualizeTools.AddShowArtifactTo(server)
+		s.visualizeTools.AddShowWidgetTo(server)
 		s.visualizeTools.AddCanvasTo(server)
 		s.mapTools.AddTo(server)
 		if surface != cloudThreadSurface {

@@ -43,8 +43,8 @@ const KINDS: { value: KindFilter; label: string }[] = [
 ]
 
 const EMPTY: Record<AppsTab, { title: string; text: string }> = {
-  mine: { title: 'No apps yet', text: 'Save an artifact or document as an app from a chat.' },
-  team: { title: 'Nothing shared yet', text: 'Apps shared with your team or a project appear here.' },
+  mine: { title: 'No artifacts yet', text: 'Save a widget or document as an artifact from a chat.' },
+  team: { title: 'Nothing shared yet', text: 'Artifacts shared with your team or a project appear here.' },
   desktop: { title: 'No installed apps', text: 'Install an app to give it its own window and icon.' },
   connected: { title: 'No connected apps', text: 'Apps from your connected MCP servers appear here.' },
   boards: { title: 'No boards yet', text: 'A board holds apps as tiles, and keeps the apps your loops publish up to date.' },
@@ -140,7 +140,7 @@ function AppsLibraryPage() {
   return (
     <div className="mx-auto flex w-full max-w-[1120px] flex-col px-8 pb-12 pt-10 max-sm:px-4 max-sm:pt-6">
       <div className="flex items-center justify-between gap-3">
-        <h1 className="text-[26px] font-semibold tracking-[-0.02em] text-ink">Apps</h1>
+        <h1 className="text-[26px] font-semibold tracking-[-0.02em] text-ink">Artifacts</h1>
         {boards && !isViewer ? (
           <Button variant="primary" size="lg" onClick={() => setCreatingBoard(true)}>
             <Plus size={15} />

@@ -23,7 +23,7 @@ test('Markdown documents reuse sandboxed Jaz artifacts only for explicit live fe
     for (const html of result.live) expect(html).toContain('class="katex"')
     for (const html of [...result.plain, result.outside, result.preview, result.card, result.hidden]) expect(html).not.toContain('<iframe')
     for (const html of [result.preview, result.card, result.hidden]) {
-      expect(html).toContain('Counter · Interactive artifact')
+      expect(html).toContain('Counter · Interactive widget')
       expect(html).not.toContain('const pattern')
     }
     for (const html of result.plain) expect(decode(html)).toContain('const pattern')

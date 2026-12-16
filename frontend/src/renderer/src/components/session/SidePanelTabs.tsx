@@ -27,7 +27,7 @@ const MENU_TYPES = {
   diff: { label: 'Code diff', icon: FolderGit2 },
 }
 
-const TAB_TYPES = { ...MENU_TYPES, swarm: { label: 'Swarm', icon: Network }, canvas: { label: 'Canvas', icon: PencilRuler }, artifact: { label: 'Artifact', icon: AppWindow }, 'published-app': { label: 'App', icon: AppWindow }, environment: { label: 'Cloud environment', icon: Box } }
+const TAB_TYPES = { ...MENU_TYPES, swarm: { label: 'Swarm', icon: Network }, canvas: { label: 'Canvas', icon: PencilRuler }, 'published-app': { label: 'Artifact', icon: AppWindow }, environment: { label: 'Cloud environment', icon: Box } }
 const RECENT_APPS = 5
 
 function KindIcon({ kind, path = '' }: { kind: keyof typeof TAB_TYPES; path?: string }) {
@@ -154,9 +154,8 @@ export function SidePanelTabs({ tabs, activeId, sideChatAvailable, onSelect, onR
         {tabs.map((tab, index) => {
           const label = tab.kind === 'app' ? tab.file?.name ?? tab.app.title
             : tab.kind === 'view' ? tab.view.title
-              : tab.kind === 'artifact' ? tab.artifact.title
-                : tab.kind === 'published-app' ? tab.app.title
-                  : TAB_TYPES[tab.kind].label
+              : tab.kind === 'published-app' ? tab.app.title
+                : TAB_TYPES[tab.kind].label
           const target = browsers.find((browser) => browser.id === tab.id)?.target
           const title = tab.kind === 'file' ? tab.file?.path.split(/[\\/]/).pop() || label : target?.title || target?.displayUrl || label
           const active = activeId === tab.id

@@ -12,7 +12,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-const ShowCanvasDescription = "Presents this thread's existing canvas as a side-panel tab, or its existing main board in a canvas thread. First request the canvas module from artifact_guide, then write the canvas file. Does not create a canvas or change the thread layout."
+const ShowCanvasDescription = "Presents this thread's existing canvas as a side-panel tab, or its existing main board in a canvas thread. First request the canvas module from widget_guide, then write the canvas file. Does not create a canvas or change the thread layout."
 
 func (t *Service) Guide(sessionID string, input GuideInput) (string, error) {
 	if !slices.Contains(input.Modules, "canvas") {

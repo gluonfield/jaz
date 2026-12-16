@@ -18,8 +18,10 @@ interface ArtifactMessage {
   path?: string
 }
 
-export function ArtifactFrame({ input, data, agentState, viewState, pluginView = false, assetOrigin, pending = false, executionError = '', onSendPrompt, onOpenLink, onOpenView, onViewState, onResolveAsset }: {
+export function ArtifactFrame({ input, data, agentState, viewState, pluginView = false, fill = false, assetOrigin, pending = false, executionError = '', onSendPrompt, onOpenLink, onOpenView, onViewState, onResolveAsset }: {
   input: ArtifactInput
+  // A page fills its container and scrolls inside itself, instead of growing to its content.
+  fill?: boolean
   data?: unknown
   agentState?: AgentState
   viewState?: unknown
@@ -110,7 +112,7 @@ export function ArtifactFrame({ input, data, agentState, viewState, pluginView =
   const displayError = executionError || error
 
   return (
-    <div className="w-full">
+    <div className={fill ? 'h-full w-full' : 'w-full'}>
       {displayError ? (
         <pre className="m-0 whitespace-pre-wrap bg-danger-soft px-3 py-2 font-mono text-[12px] text-danger">
           {displayError}
@@ -128,8 +130,8 @@ export function ArtifactFrame({ input, data, agentState, viewState, pluginView =
           referrerPolicy="no-referrer"
           srcDoc={doc}
           onLoad={sendData}
-          style={{ height }}
-          className="block w-full border-0 bg-transparent"
+          style={fill ? undefined : { height }}
+          className={`block w-full border-0 bg-transparent ${fill ? 'h-full' : ''}`}
         />
       )}
     </div>

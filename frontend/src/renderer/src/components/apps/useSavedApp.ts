@@ -21,7 +21,7 @@ export function useSavedApp(threadId: string | undefined, sourceKey: string, onS
     onSuccess: async (app, { saved }) => {
       await refresh()
       const unchanged = saved?.bundle_sha256 && saved.bundle_sha256 === app.bundle_sha256
-      toast(!saved ? `Saved "${app.title}" to Apps` : unchanged ? `"${app.title}" is already up to date` : `Updated "${app.title}" in Apps`)
+      toast(!saved ? `Saved "${app.title}" to Artifacts` : unchanged ? `"${app.title}" is already up to date` : `Updated "${app.title}" in Artifacts`)
       onSaved?.(app)
     },
     onError: (err) => toast(err.message, 'danger'),
@@ -31,7 +31,7 @@ export function useSavedApp(threadId: string | undefined, sourceKey: string, onS
     mutationFn: (saved: JazApp) => deleteApp(saved.id),
     onSuccess: async () => {
       await refresh()
-      toast('Removed from Apps')
+      toast('Removed from Artifacts')
     },
     onError: (err) => toast(err.message, 'danger'),
   })

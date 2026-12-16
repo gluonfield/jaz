@@ -1,0 +1,27 @@
+:root {
+  --color-background-primary: var(--color-bg);
+  --color-background-secondary: var(--color-surface);
+  --color-background-tertiary: var(--color-surface-2);
+  --color-background-info: var(--color-primary-soft);
+  --color-background-danger: var(--color-danger-soft);
+  --color-background-success: var(--artifact-green-fill);
+  --color-background-warning: var(--artifact-amber-fill);
+  --color-text-primary: var(--color-ink);
+  --color-text-secondary: var(--color-ink-2);
+  --color-text-tertiary: var(--color-ink-3);
+  --color-text-info: var(--color-primary-strong);
+  --color-text-danger: var(--color-danger);
+  --color-text-success: var(--artifact-green-stroke);
+  --color-text-warning: var(--artifact-amber-stroke);
+  --color-border-tertiary: var(--color-border);
+  --color-border-secondary: color-mix(in oklab, var(--color-border), var(--color-ink) 18%);
+  --color-border-primary: color-mix(in oklab, var(--color-border), var(--color-ink) 30%);
+  --color-border-info: var(--color-primary);
+  --color-border-danger: var(--color-danger);
+  --color-border-success: var(--artifact-green-stroke);
+  --color-border-warning: var(--artifact-amber-stroke);
+  --font-serif: Georgia, serif;
+  --border-radius-md: var(--radius-control);
+  --border-radius-lg: var(--radius-card);
+  --border-radius-xl: 16px;
+}
