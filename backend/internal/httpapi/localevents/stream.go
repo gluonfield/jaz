@@ -14,7 +14,7 @@ func Stream(bus *sessionevents.Bus, active func() bool) http.HandlerFunc {
 		types := []string{sessionevents.TypeSession, sessionevents.TypeMCPCatalog}
 		var events <-chan sessionevents.Event
 		if activity {
-			events = bus.Watch(r.Context(), "", "acp", sessionevents.TypeSession, sessionevents.TypeTurnFinished)
+			events = bus.Watch(r.Context(), "", "acp", "acp_tool", "permission_request", "permission_response", sessionevents.TypeSession, sessionevents.TypeTurnFinished)
 		} else {
 			events = bus.Subscribe(r.Context(), "", types...)
 		}

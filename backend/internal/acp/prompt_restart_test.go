@@ -436,7 +436,7 @@ func TestRestartDeliversAnUnsentPromptAndContinuesADeliveredOne(t *testing.T) {
 						if thread.ParentID == "" || !thread.Turn.NotifyParent || !thread.Turn.ParentVisible {
 							t.Fatalf("worker lost its result destination: %+v", thread)
 						}
-						commitments, err := store.ListOpenCommitments(thread.ParentID)
+						commitments, err := store.ListOpenCommitments(t.Context(), thread.ParentID)
 						if err != nil || len(commitments) != 1 || len(commitments[0].Threads) != 1 || commitments[0].Threads[0].ID != thread.ID {
 							t.Fatalf("worker lost its commitment: %+v, %v", commitments, err)
 						}

@@ -13,7 +13,7 @@ import (
 // HandleIncoming hands each active routine the observed messages its trigger
 // matches, in one run per batch.
 func (s *Service) HandleIncoming(ctx context.Context, messages []integrationingest.Incoming) {
-	routines, err := s.Repo.ListLoops()
+	routines, err := s.Repo.ListLoops(ctx, "")
 	if err != nil {
 		s.Log.Warn("list routines for trigger failed", "error", err)
 		return
@@ -111,7 +111,7 @@ func containsFold(value, filter string) bool {
 
 // Watching reports whether an active routine listens for kind.
 func (s *Service) Watching(kind string) bool {
-	routines, err := s.Repo.ListLoops()
+	routines, err := s.Repo.ListLoops(context.Background(), "")
 	if err != nil {
 		return false
 	}

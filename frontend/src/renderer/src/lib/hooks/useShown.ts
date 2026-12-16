@@ -1,20 +1,23 @@
 import { type RefObject, useEffect, useState } from 'react'
 
 // useShown reports whether an element is on screen in a visible window.
-export function useShown(ref: RefObject<HTMLElement | null>): boolean {
-  const [inView, setInView] = useState(true)
-  const [visible, setVisible] = useState(() => document.visibilityState === 'visible')
+export function useShown(ref: RefObject<Element | null>): boolean {
+  const [shown, setShown] = useState(false)
   useEffect(() => {
     const node = ref.current
     if (!node) return
-    const observer = new IntersectionObserver(([entry]) => setInView(entry.isIntersecting))
+    let inView = false
+    const onVisibility = () => setShown(inView && !document.hidden)
+    const observer = new IntersectionObserver((entries) => {
+      inView = entries[entries.length - 1].intersectionRatio >= 0.001
+      onVisibility()
+    }, { threshold: 0.001 })
     observer.observe(node)
-    const onVisibility = () => setVisible(document.visibilityState === 'visible')
     document.addEventListener('visibilitychange', onVisibility)
     return () => {
       observer.disconnect()
       document.removeEventListener('visibilitychange', onVisibility)
     }
   }, [ref])
-  return inView && visible
+  return shown
 }

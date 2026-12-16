@@ -265,7 +265,7 @@ func (s *Service) resolveInWorkspace(ref, workspaceID string) (string, error) {
 	if _, _, err := s.loadInWorkspace(ref, ws); err == nil {
 		return ref, nil
 	}
-	sessions, err := s.store.ListSessions(storage.SessionFilter{SourceType: storage.SourceBot, WorkspaceID: ws})
+	sessions, err := s.store.ListSessionsContext(context.Background(), storage.SessionFilter{SourceType: storage.SourceBot, WorkspaceID: ws})
 	if err != nil {
 		return "", err
 	}

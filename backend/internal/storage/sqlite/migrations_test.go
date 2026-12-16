@@ -274,7 +274,7 @@ ORDER BY seq`, "thread").Scan(new(int), new(int), new(int), &plan); err != nil {
 	}
 }
 
-func TestSessionOverviewUsesRequiredIndexes(t *testing.T) {
+func TestQueriesUseRequiredIndexes(t *testing.T) {
 	store, err := New(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -287,6 +287,11 @@ func TestSessionOverviewUsesRequiredIndexes(t *testing.T) {
 		arg   string
 		index string
 	}{
+		{
+			name:  "commitment descendants",
+			query: "EXPLAIN QUERY PLAN SELECT thread_id FROM bot_commitment_workers WHERE commitment_id = ?",
+			arg:   "1", index: "idx_threads_parent_updated (parent_id=?)",
+		},
 		{
 			name: "threads",
 			query: `EXPLAIN QUERY PLAN

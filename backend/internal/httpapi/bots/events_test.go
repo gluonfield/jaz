@@ -76,7 +76,6 @@ func TestBotStreamSnapshotsAndPublishesChangesAcrossThreads(t *testing.T) {
 		t.Fatal(err)
 	}
 	var changed botcore.Bot
-	changed = botcore.Bot{}
 	next("changed", &changed)
 	if changed.ID != bot.ID {
 		t.Fatalf("created = %+v", changed)
@@ -93,6 +92,28 @@ func TestBotStreamSnapshotsAndPublishesChangesAcrossThreads(t *testing.T) {
 	if pins[primary.ID] != 1 || pins[bot.ID] != 2 {
 		t.Fatalf("pins = %v", pins)
 	}
+	expectActivity := func(want bool) {
+		t.Helper()
+		var update struct {
+			ID       string `json:"id"`
+			Activity *bool  `json:"activity_changed"`
+		}
+		next("changed", &update)
+		if update.ID != bot.ID || update.Activity == nil || *update.Activity != want {
+			t.Fatalf("update = %+v, want %s activity_changed=%t", update, bot.ID, want)
+		}
+	}
+	if err := store.AddUsage(bot.ID, storage.Usage{ContextTokens: 100}); err != nil {
+		t.Fatal(err)
+	}
+	bus.Publish(sessionevents.Event{SessionID: bot.ID, Type: sessionevents.TypeSession})
+	expectActivity(false)
+	bus.Publish(sessionevents.Event{SessionID: bot.ID, Type: sessionevents.TypeBotActivity, BotActivity: &sessionevents.BotActivityEvent{Kind: "file_edited"}})
+	expectActivity(false)
+	if _, err := service.Commit(bot.ID, botcore.Commit{Request: "Check stock"}); err != nil {
+		t.Fatal(err)
+	}
+	expectActivity(true)
 	worker, err := store.CreateSession(storage.CreateSession{Slug: "worker", ParentID: bot.ID, SourceType: storage.SourceBotWorker, SourceID: bot.ID})
 	if err != nil {
 		t.Fatal(err)
@@ -102,11 +123,24 @@ func TestBotStreamSnapshotsAndPublishesChangesAcrossThreads(t *testing.T) {
 		bus.Publish(sessionevents.Event{SessionID: worker.ID, Type: sessionevents.TypeACPThought})
 	}
 	bus.Publish(sessionevents.Event{SessionID: worker.ID, Type: "permission_request"})
-	changed = botcore.Bot{}
-	next("changed", &changed)
-	if changed.ID != bot.ID {
-		t.Fatalf("worker question refreshed %s, want %s", changed.ID, bot.ID)
+	expectActivity(true)
+	if err := store.AddUsage(worker.ID, storage.Usage{InputTokens: 100}); err != nil {
+		t.Fatal(err)
 	}
+	bus.Publish(sessionevents.Event{SessionID: worker.ID, Type: sessionevents.TypeSession})
+	bus.Publish(sessionevents.Event{SessionID: worker.ID, Type: "acp_tool"})
+	bus.Publish(sessionevents.Event{SessionID: bot.ID, Type: sessionevents.TypeBotTasks})
+	expectActivity(true)
+	if err := store.SetBackgroundWork(worker.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	bus.Publish(sessionevents.Event{SessionID: worker.ID, Type: sessionevents.TypeSession})
+	expectActivity(true)
+	if err := store.UpdateSessionTitle(worker.ID, "Quote"); err != nil {
+		t.Fatal(err)
+	}
+	bus.Publish(sessionevents.Event{SessionID: worker.ID, Type: sessionevents.TypeSession})
+	expectActivity(true)
 	peer, err := service.Create(ctx, botcore.CreateBot{Name: "Reviewer"})
 	if err != nil {
 		t.Fatal(err)

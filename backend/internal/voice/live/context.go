@@ -63,7 +63,7 @@ func (s *Service) startupContext(ctx context.Context, sessionID, chatContext str
 		}
 		role = strings.TrimSpace(doc.Content)
 	}
-	open, err := s.store.ListOpenCommitments(thread.ID)
+	open, err := s.store.ListOpenCommitments(ctx, thread.ID)
 	if err != nil {
 		return startupContext{}, err
 	}

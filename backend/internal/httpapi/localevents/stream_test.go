@@ -67,6 +67,12 @@ func TestLocalEventsInvalidateCatalogAndSnapshotActivityAfterReconnect(t *testin
 	defer closeReconnected()
 	expect(reconnected, "activity", "true")
 	working.Store(false)
+	bus.Publish(sessionevents.Event{Type: "permission_request", SessionID: "local-thread"})
+	expect(reconnected, "activity", "false")
+	working.Store(true)
+	bus.Publish(sessionevents.Event{Type: "permission_response", SessionID: "local-thread"})
+	expect(reconnected, "activity", "true")
+	working.Store(false)
 	bus.Publish(sessionevents.Event{Type: sessionevents.TypeTurnFinished, SessionID: "local-thread"})
 	expect(reconnected, "activity", "false")
 }

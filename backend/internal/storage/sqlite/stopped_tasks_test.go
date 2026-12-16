@@ -83,7 +83,7 @@ func TestStoppedTaskPersistsDormancyAndRetiresOnlyItsOldIntentOnResume(t *testin
 	if err != nil || loaded.Status != storage.CommitmentStopped || loaded.Note != reason || loaded.Request != task.Request || loaded.Moving || loaded.Stalled || !loaded.ClosedAt.IsZero() {
 		t.Fatalf("persisted stopped task = %+v, %v", loaded, err)
 	}
-	open, err := s.ListOpenCommitments(bot.ID)
+	open, err := s.ListOpenCommitments(t.Context(), bot.ID)
 	if err != nil || len(open) != 2 || !open[1].Blocked {
 		t.Fatalf("unfinished/dependency state = %+v, %v", open, err)
 	}

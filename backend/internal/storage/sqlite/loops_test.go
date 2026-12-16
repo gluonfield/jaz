@@ -366,7 +366,7 @@ func TestDeleteLoopSoftDeletesAndKeepsRuns(t *testing.T) {
 	if err := service.Delete(loop.ID); err != nil {
 		t.Fatal(err)
 	}
-	listed, err := store.ListLoops()
+	listed, err := store.ListLoops(t.Context(), "")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -282,8 +282,7 @@ func (s *Store) LoadCommitment(id int64) (storage.Commitment, error) {
 }
 
 // ListOpenCommitments returns what a bot owes, oldest first.
-func (s *Store) ListOpenCommitments(botID string) ([]storage.Commitment, error) {
-	ctx := context.Background()
+func (s *Store) ListOpenCommitments(ctx context.Context, botID string) ([]storage.Commitment, error) {
 	q := botdb.New(s.db)
 	rows, err := q.ListOpenCommitments(ctx, botID)
 	if err != nil {
@@ -294,8 +293,7 @@ func (s *Store) ListOpenCommitments(botID string) ([]storage.Commitment, error) 
 
 // ListClosedCommitments returns a bot's commitments closed since since,
 // newest first.
-func (s *Store) ListClosedCommitments(botID string, since time.Time) ([]storage.Commitment, error) {
-	ctx := context.Background()
+func (s *Store) ListClosedCommitments(ctx context.Context, botID string, since time.Time) ([]storage.Commitment, error) {
 	q := botdb.New(s.db)
 	rows, err := q.ListClosedCommitments(ctx, botdb.ListClosedCommitmentsParams{BotID: botID, SinceMs: sql.NullInt64{Int64: timeToMs(since), Valid: true}})
 	if err != nil {
@@ -309,20 +307,26 @@ func withThreads(ctx context.Context, q *botdb.Queries, rows []botdb.BotCommitme
 		return nil, nil
 	}
 	ids := make([]int64, 0, len(rows))
+	var open []int64
 	for _, row := range rows {
 		ids = append(ids, row.ID)
+		if botcommitment.IsOpen(row.Status) {
+			open = append(open, row.ID)
+		}
 	}
 	links, err := q.ListCommitmentThreads(ctx, ids)
 	if err != nil {
 		return nil, err
 	}
-	motions, err := q.ListCommitmentMotion(ctx, ids)
-	if err != nil {
-		return nil, err
-	}
 	motion := map[int64]botdb.ListCommitmentMotionRow{}
-	for _, row := range motions {
-		motion[row.ID] = row
+	if len(open) > 0 {
+		motions, err := q.ListCommitmentMotion(ctx, open)
+		if err != nil {
+			return nil, err
+		}
+		for _, row := range motions {
+			motion[row.ID] = row
+		}
 	}
 	prerequisites, err := q.ListCommitmentDependencies(ctx, ids)
 	if err != nil {

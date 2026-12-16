@@ -1,4 +1,4 @@
-import { useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { useQueryClient, type Query, type QueryClient, type QueryKey } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { apiRequestRevision } from '@/lib/api/client'
 import { openEventStream } from '@/lib/api/eventStream'
@@ -13,10 +13,36 @@ import { keys } from '@/lib/query/keys'
 // advance the completion marker, including runs shorter than a render frame.
 function openBotEvents(client: QueryClient, local: boolean): () => void {
   const completions = new Map<string, string | undefined>()
+  const pending = new Map<Query, ReturnType<typeof setTimeout>>()
+  function reset(id?: string) {
+    for (const [query, timer] of pending) {
+      if (id && query.queryKey[1] !== id) continue
+      clearTimeout(timer)
+      pending.delete(query)
+    }
+    if (id) completions.delete(id)
+    else completions.clear()
+  }
+  // Collapse a burst into one read per query. Changes during a read need
+  // one more pass after it settles, even when it was the initial load.
+  function refresh(queryKey: QueryKey) {
+    const cache = client.getQueryCache()
+    const query = cache.find({ queryKey })
+    if (!query || pending.has(query)) return
+    const timer = setTimeout(async () => {
+      if (query.state.fetchStatus === 'fetching') await query.promise?.catch(() => {})
+      if (pending.get(query) !== timer) return
+      pending.delete(query)
+      if (cache.get(query.queryHash) === query) {
+        void client.invalidateQueries({ queryKey, exact: true }, { cancelRefetch: false })
+      }
+    }, 100)
+    pending.set(query, timer)
+  }
   return openEventStream('/v1/bots/events', {
     snapshot: (event) => {
       const { bots } = JSON.parse(event.data) as { bots: Bot[] | null }
-      completions.clear()
+      reset()
       for (const bot of bots ?? []) {
         completions.set(bot.id, bot.completed_at)
       }
@@ -26,7 +52,7 @@ function openBotEvents(client: QueryClient, local: boolean): () => void {
       else void client.invalidateQueries({ queryKey: keys.bots, predicate: (query) => query.queryKey.length > 1 })
     },
     changed: (event) => {
-      const bot = JSON.parse(event.data) as Bot
+      const { activity_changed = true, ...bot } = JSON.parse(event.data) as Bot & { activity_changed?: boolean }
       const completed = completions.has(bot.id) && bot.completed_at && bot.completed_at !== completions.get(bot.id)
       completions.set(bot.id, bot.completed_at)
       void client.cancelQueries({ queryKey: keys.bots, exact: true })
@@ -36,16 +62,21 @@ function openBotEvents(client: QueryClient, local: boolean): () => void {
         const next = { ...bot, celebrate }
         return previous ? items.map((item) => item.id === bot.id ? next : item) : [...items, next]
       })
-      void client.invalidateQueries({ queryKey: keys.botActivity(bot.id) })
-      if (local) void client.invalidateQueries({ queryKey: keys.activeBotChildren(bot.id) })
+      if (activity_changed) {
+        refresh(keys.botActivity(bot.id))
+        if (local) refresh(keys.activeBotChildren(bot.id))
+      }
     },
     removed: (event) => {
       const id = JSON.parse(event.data) as string
-      completions.delete(id)
+      reset(id)
       client.setQueryData<Bot[]>(keys.bots, (items = []) => items.filter((item) => item.id !== id))
     },
   }, (connected) => {
-    if (local && !connected) setLiveInvalidations(client, 'bots', false)
+    if (!connected) {
+      reset()
+      if (local) setLiveInvalidations(client, 'bots', false)
+    }
   })
 }
 

@@ -97,7 +97,7 @@ func NewRoutes(deps routeDeps) server.Routes {
 		feedService = feedService.WithWorkspace(deps.Cloud.ActiveWorkspaceID)
 	}
 	routes := server.Routes{
-		{Pattern: "GET /v1/local/events", Handler: localevents.Stream(deps.Events, deps.ACP.HasActiveTurn)},
+		{Pattern: "GET /v1/local/events", Handler: localevents.Stream(deps.Events, deps.ACP.NeedsSleepPrevention)},
 		{Pattern: "GET /v1/acp/agents/{agent}/models", Handler: modelcapabilitiesapi.NewAgentModelsHandler(deps.ACP)},
 		{Pattern: "GET " + m365copilot.OAuthCallbackPath, Handler: http.HandlerFunc(deps.MicrosoftCopilot.Callback)},
 		{Pattern: "POST /v1/filesystem/dirs", Handler: http.HandlerFunc(filesystemapi.CreateDirectory)},

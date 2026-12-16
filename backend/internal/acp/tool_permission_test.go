@@ -166,6 +166,11 @@ func TestClaudeStylePlanExitPermissionPublishesRequest(t *testing.T) {
 		},
 	}
 	manager.jobsByACP["acp-session"] = manager.jobsByID[session.ID]
+	job := manager.jobsByID[session.ID]
+	job.startTurn(CompletionInline, true, false)
+	if !manager.NeedsSleepPrevention() {
+		t.Fatal("running plan lost its sleep assertion")
+	}
 	// Claude 0.84 names the kind only in the tool_call; its permission request
 	// leaves unchanged fields out.
 	if _, rpcErr := manager.handleJSONRPC(context.Background(), jsonrpc.Request{
@@ -232,8 +237,23 @@ func TestClaudeStylePlanExitPermissionPublishesRequest(t *testing.T) {
 		t.Fatal(ctx.Err())
 	}
 
+	if manager.NeedsSleepPrevention() {
+		t.Fatal("a plan waiting for approval alone prevented idle sleep")
+	}
+	job.mu.Lock()
+	job.backgroundTasks = map[string]sessionevents.AgentTask{"build": {State: "running"}}
+	job.mu.Unlock()
+	if !manager.NeedsSleepPrevention() {
+		t.Fatal("waiting for approval released a concurrent build's sleep assertion")
+	}
+	job.mu.Lock()
+	job.backgroundTasks = nil
+	job.mu.Unlock()
 	if err := manager.AnswerInteractive(ctx, InteractiveAnswer{Session: session.ID, RequestID: requestID, OptionID: "plan"}); err != nil {
 		t.Fatal(err)
+	}
+	if !manager.NeedsSleepPrevention() {
+		t.Fatal("answering a plan did not restore sleep prevention")
 	}
 
 	select {

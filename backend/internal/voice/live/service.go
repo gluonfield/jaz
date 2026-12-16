@@ -27,7 +27,7 @@ type Store interface {
 	storage.SettingsStorage
 	LoadSession(string) (storage.Session, error)
 	LoadBot(string) (storage.BotRecord, error)
-	ListOpenCommitments(string) ([]storage.Commitment, error)
+	ListOpenCommitments(context.Context, string) ([]storage.Commitment, error)
 	LoadBotConversation(context.Context, string, int) (storage.BotConversation, error)
 }
 

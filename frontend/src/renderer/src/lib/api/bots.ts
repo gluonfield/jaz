@@ -86,12 +86,12 @@ const isThreadActivity = (item: { kind: string; thread_id?: string }): item is B
 export const botActivityQuery = (botId: string) =>
   queryOptions({
     queryKey: keys.botActivity(botId),
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       const activity = await get<{
         items: { kind: string; thread_id?: string; task?: BotOwed }[] | null
         owed: BotOwed[] | null
         started?: Record<string, { kind: string; thread_id?: string }[] | null> | null
-      }>(`/v1/bots/${botId}/activity`)
+      }>(`/v1/bots/${botId}/activity`, { signal })
       const started: Record<string, BotThreadActivity[]> = {}
       for (const [parentId, children] of Object.entries(activity.started ?? {})) {
         const valid = (children ?? []).filter(isThreadActivity)

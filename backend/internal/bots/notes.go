@@ -2,6 +2,7 @@ package bots
 
 import (
 	"cmp"
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -17,7 +18,7 @@ import (
 // NoteStore is what the note a bot's turn opens with is read from.
 type NoteStore interface {
 	PromptStore
-	ListOpenCommitments(botID string) ([]storage.Commitment, error)
+	ListOpenCommitments(ctx context.Context, botID string) ([]storage.Commitment, error)
 }
 
 // shown is what a bot thread's agent was shown when its turn started, which
@@ -150,7 +151,7 @@ func changedFilesNote(thread storage.Session) string {
 // of the open tasks' lines the agent holds
 // after the note.
 func taskNote(store NoteStore, bot string, held map[int64]string) (note string, lines map[int64]string) {
-	open, err := store.ListOpenCommitments(bot)
+	open, err := store.ListOpenCommitments(context.Background(), bot)
 	if err != nil {
 		return fmt.Sprintf("Your open tasks could not be read: %v.\n\n", err), held
 	}

@@ -73,7 +73,7 @@ func TestConfiguredBotsReconcileAcrossRestarts(t *testing.T) {
 			t.Fatalf("bot defaults = %+v", bot)
 		}
 	}
-	routines, err := service.routines.List()
+	routines, err := service.routines.ListAll(t.Context())
 	if err != nil || len(routines) != 2 {
 		t.Fatalf("routines = %+v, %v", routines, err)
 	}
@@ -141,7 +141,7 @@ func TestConfiguredBotsReconcileAcrossRestarts(t *testing.T) {
 	if bots, err = service.List(); err != nil || len(bots) != 2 {
 		t.Fatalf("bots duplicated = %+v, %v", bots, err)
 	}
-	if routines, err = service.routines.List(); err != nil || len(routines) != 2 {
+	if routines, err = service.routines.ListAll(t.Context()); err != nil || len(routines) != 2 {
 		t.Fatalf("routines duplicated or removed = %+v, %v", routines, err)
 	}
 	for _, routine := range routines {

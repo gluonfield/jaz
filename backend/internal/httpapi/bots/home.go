@@ -55,12 +55,10 @@ func (h *Handler) SaveFile(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) Activity(w http.ResponseWriter, r *http.Request) {
-	id := r.PathValue("bot")
-	if _, err := h.bots.LoadForActiveWorkspace(id); err != nil {
-		httpapi.WriteError(w, errorStatus(err), err)
+	view, err := h.bots.Activity(r.Context(), r.PathValue("bot"))
+	if r.Context().Err() != nil {
 		return
 	}
-	view, err := h.bots.Activity(id)
 	if err != nil {
 		httpapi.WriteError(w, errorStatus(err), err)
 		return

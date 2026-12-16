@@ -74,7 +74,6 @@ type LiveFace = {
   mood: BotMood
   since: number
   clip: { name: Clip; start: number } | null
-  visible: boolean
   // Where the face is on screen, measured at most every BOX_AGE ms while the
   // cursor moves, and the eased direction it looks toward the cursor.
   box: { rect: DOMRect; at: number } | null
@@ -184,6 +183,7 @@ function rest(face: LiveFace) {
 }
 
 const faces = new Map<Element, LiveFace>()
+const onScreen = new Set<LiveFace>()
 const pointer = { x: 0, y: 0, at: -Infinity }
 let frame = 0
 let wake: ReturnType<typeof setTimeout> | undefined
@@ -235,8 +235,9 @@ function moving(face: LiveFace, now: number): boolean {
 
 function tick(now: number) {
   frame = 0
+  if (document.hidden) return
   const time = now / 1000
-  const shown = [...faces.values()].filter((face) => face.visible && moving(face, now))
+  const shown = [...onScreen].filter((face) => moving(face, now))
   for (const face of shown) {
     aim(face, now, follows(face, now))
   }
@@ -254,15 +255,19 @@ function tick(now: number) {
 function schedule() {
   clearTimeout(wake)
   wake = undefined
-  const visible = document.hidden ? [] : [...faces.values()].filter((face) => face.visible)
   const now = performance.now()
-  if (visible.some((face) => moving(face, now))) {
-    if (!frame) frame = requestAnimationFrame(tick)
-    return
+  let blink = Infinity
+  if (!document.hidden) {
+    for (const face of onScreen) {
+      if (moving(face, now)) {
+        if (!frame) frame = requestAnimationFrame(tick)
+        return
+      }
+      blink = Math.min(blink, face.nextBlink)
+    }
   }
   cancelAnimationFrame(frame)
   frame = 0
-  const blink = Math.min(...visible.map((face) => face.nextBlink))
   if (Number.isFinite(blink)) wake = setTimeout(schedule, Math.max(0, blink * 1000 - now))
 }
 
@@ -270,14 +275,14 @@ function watch(face: LiveFace) {
   observer ??= new IntersectionObserver((entries) => {
     for (const entry of entries) {
       const seen = faces.get(entry.target)
-      if (seen) {
-        seen.visible = entry.isIntersecting
-        seen.dirty = seen.visible
-        seen.box = null
-      }
+      if (!seen) continue
+      if (entry.intersectionRatio >= 0.001) onScreen.add(seen)
+      else onScreen.delete(seen)
+      seen.dirty = true
+      seen.box = null
     }
     schedule()
-  })
+  }, { threshold: 0.001 })
   observer.observe(face.svg)
 }
 
@@ -301,7 +306,6 @@ export function liveFace(svg: SVGSVGElement, geometry: FaceGeometry, mood: BotMo
     mood,
     since: performance.now() / 1000,
     clip: null,
-    visible: false,
     box: null,
     look: [0, 0],
     drawn: restingEyes(mood),
@@ -337,6 +341,7 @@ export function liveFace(svg: SVGSVGElement, geometry: FaceGeometry, mood: BotMo
     },
     stop() {
       faces.delete(svg)
+      onScreen.delete(face)
       observer?.unobserve(svg)
       rest(face)
       if (!faces.size) {

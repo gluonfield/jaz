@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	"github.com/gluonfield/jaz/backend/internal/turnrunner"
 )
@@ -37,6 +38,9 @@ func (m *Manager) inputOutcome(ctx context.Context, req SendRequest, behavior in
 	if req.Commitment != 0 {
 		if err := m.store.LinkCommitmentThread(req.From, req.Session, req.Commitment); err != nil {
 			return Job{}, "", err
+		}
+		if m.Events != nil {
+			m.Events.Publish(sessionevents.Event{SessionID: req.From, Type: sessionevents.TypeBotTasks})
 		}
 	}
 	session, err := m.store.LoadSession(req.Session)

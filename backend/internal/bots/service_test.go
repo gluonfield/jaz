@@ -154,7 +154,7 @@ func (w *fakeWorld) LoadSession(id string) (storage.Session, error) {
 	return session, nil
 }
 
-func (w *fakeWorld) ListSessions(storage.SessionFilter) ([]storage.Session, error) {
+func (w *fakeWorld) ListSessionsContext(context.Context, storage.SessionFilter) ([]storage.Session, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	out := make([]storage.Session, 0, len(w.sessions))
@@ -247,11 +247,11 @@ func (w *fakeWorld) Publish(event sessionevents.Event) {
 	w.published = append(w.published, event)
 }
 
-func (w *fakeWorld) List() ([]loops.Loop, error) {
+func (w *fakeWorld) ListAll(context.Context) ([]loops.Loop, error) {
 	return w.loops, nil
 }
 
-func (*fakeWorld) ThreadRuns(string, int) ([]loops.Run, error) {
+func (*fakeWorld) ThreadRuns(context.Context, string, int) ([]loops.Run, error) {
 	return nil, nil
 }
 

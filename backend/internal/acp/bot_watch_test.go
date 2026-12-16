@@ -104,7 +104,7 @@ func TestABotRecoversUnfinishedWorkAndReleasesAQuestionWaitAcrossARestart(t *tes
 	// The thread's result reaches the bot, whose turn ends without delivering.
 	jaz.release()
 	jaz.settles(bot.ID, 1, 0)
-	view, err := jaz.bots.Activity(bot.ID)
+	view, err := jaz.bots.Activity(t.Context(), bot.ID)
 	if err != nil || len(view.Owed) != 1 || !view.Owed[0].Stalled {
 		t.Fatalf("owed = %+v, %v; want the commitment stalled", view.Owed, err)
 	}
@@ -122,7 +122,7 @@ func TestABotRecoversUnfinishedWorkAndReleasesAQuestionWaitAcrossARestart(t *tes
 	if _, err := jaz.commit(bot.ID, bots.Commit{ID: id, Status: storage.CommitmentWaitingForUser, Message: "Which quote should I use?"}); err != nil {
 		t.Fatal(err)
 	}
-	if view, err := jaz.bots.Activity(bot.ID); err != nil || view.Owed[0].Status != storage.CommitmentWaitingForUser || view.Owed[0].QuestionSeq == 0 || view.Owed[0].Stalled {
+	if view, err := jaz.bots.Activity(t.Context(), bot.ID); err != nil || view.Owed[0].Status != storage.CommitmentWaitingForUser || view.Owed[0].QuestionSeq == 0 || view.Owed[0].Stalled {
 		t.Fatalf("owed = %+v, %v; want a real unanswered question", view.Owed, err)
 	}
 	jaz.write(bot.ID, "Anything else today?")

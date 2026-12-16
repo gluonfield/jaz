@@ -28,12 +28,8 @@ func (s *Store) LoadLoop(id string) (loops.Loop, error) {
 	return loopFromDB(row), nil
 }
 
-func (s *Store) ListLoops() ([]loops.Loop, error) {
-	return s.ListLoopsForWorkspace("")
-}
-
-func (s *Store) ListLoopsForWorkspace(workspaceID string) ([]loops.Loop, error) {
-	rows, err := loopdb.New(s.db).ListLoops(context.Background(), loopdb.ListLoopsParams{
+func (s *Store) ListLoops(ctx context.Context, workspaceID string) ([]loops.Loop, error) {
+	rows, err := loopdb.New(s.db).ListLoops(ctx, loopdb.ListLoopsParams{
 		DeletedStatus:     loops.StatusDeleted,
 		FilterWorkspaceID: workspaceID,
 	})
@@ -57,8 +53,8 @@ func (s *Store) ListRuns(loopID string, limit int) ([]loops.Run, error) {
 	}))
 }
 
-func (s *Store) ListThreadRuns(loopID string, limit int) ([]loops.Run, error) {
-	return runsFromDB(loopdb.New(s.db).ListThreadRunsByLoop(context.Background(), loopdb.ListThreadRunsByLoopParams{LoopID: loopID, Limit: int64(limit)}))
+func (s *Store) ListThreadRuns(ctx context.Context, loopID string, limit int) ([]loops.Run, error) {
+	return runsFromDB(loopdb.New(s.db).ListThreadRunsByLoop(ctx, loopdb.ListThreadRunsByLoopParams{LoopID: loopID, Limit: int64(limit)}))
 }
 
 func (s *Store) LoadRun(id string) (loops.Run, error) {

@@ -165,6 +165,7 @@ type Session struct {
 	TitleLocked     bool            `json:"title_locked,omitempty"`
 	ParentID        string          `json:"parent_id,omitempty"`
 	Status          string          `json:"status"`
+	BackgroundWork  bool            `json:"-"`
 	Turn            *Turn           `json:"turn,omitempty"`
 	Error           string          `json:"error,omitempty"`
 	Runtime         string          `json:"runtime"`

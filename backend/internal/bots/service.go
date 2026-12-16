@@ -104,15 +104,6 @@ func (s *Service) pinBotsForWorkspace(workspaceID string, ids []string) error {
 	return s.store.PinBots(ids)
 }
 
-func (s *Service) allRoutines() ([]loops.Loop, error) {
-	if all, ok := s.routines.(interface {
-		ListAll() ([]loops.Loop, error)
-	}); ok {
-		return all.ListAll()
-	}
-	return s.routines.List()
-}
-
 func (s *Service) List() ([]Bot, error) {
 	return s.ListForWorkspace(s.ActiveWorkspaceID())
 }
@@ -123,7 +114,7 @@ func (s *Service) ListForWorkspace(workspaceID string) ([]Bot, error) {
 	if err != nil {
 		return nil, err
 	}
-	sessions, err := s.store.ListSessions(storage.SessionFilter{SourceType: storage.SourceBot, IncludeSourced: true, WorkspaceID: ws})
+	sessions, err := s.store.ListSessionsContext(context.Background(), storage.SessionFilter{SourceType: storage.SourceBot, IncludeSourced: true, WorkspaceID: ws})
 	if err != nil {
 		return nil, err
 	}
@@ -433,7 +424,7 @@ func (s *Service) Delete(id string) error {
 		}
 		s.events.Publish(sessionevents.Event{SessionID: group.ThreadID, Type: sessionevents.TypeSession})
 	}
-	routines, err := s.allRoutines()
+	routines, err := s.routines.ListAll(context.Background())
 	if err != nil {
 		return err
 	}
@@ -529,7 +520,7 @@ func botOf(store PromptStore, threadID string) string {
 // AdoptLoops gives every loop that has no owner and is not on a board a bot
 // of its own, so every routine lives with a bot or a board.
 func (s *Service) AdoptLoops(ctx context.Context) error {
-	routines, err := s.allRoutines()
+	routines, err := s.routines.ListAll(ctx)
 	if err != nil {
 		return err
 	}

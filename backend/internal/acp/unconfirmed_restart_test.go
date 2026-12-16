@@ -96,7 +96,7 @@ func TestRestartInterruptsUnconfirmedPromptsAndContinuesConfirmedOnes(t *testing
 							}
 							time.Sleep(time.Millisecond)
 						}
-						commitments, err := store.ListOpenCommitments(thread.ParentID)
+						commitments, err := store.ListOpenCommitments(t.Context(), thread.ParentID)
 						if err != nil || len(commitments) != 1 || len(commitments[0].Threads) != 1 || commitments[0].Threads[0].ID != thread.ID || commitments[0].Threads[0].State == "working" {
 							t.Fatalf("commitment closed, lost or still moving: %+v, %v", commitments, err)
 						}

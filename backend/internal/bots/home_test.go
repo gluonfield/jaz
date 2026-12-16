@@ -2,6 +2,7 @@ package bots
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -326,6 +327,11 @@ func TestActivityListsWhatABotDidAcrossItsThreads(t *testing.T) {
 		return session.ID
 	}
 	finished, working, archived, rerun := sideChat(research.ID, "Plan review"), sideChat(research.ID, "Queue fixes"), sideChat(research.ID, "Old idea"), sideChat(research.ID, "Rerun")
+	cancelled, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := service.Activity(cancelled, research.ID); !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled activity returned %v", err)
+	}
 	sideChat(operations.ID, "Their chat")
 	// A side chat from before commitments serves none.
 	legacy, err := store.CreateSession(storage.CreateSession{Slug: "legacy", Title: "Legacy notes", ParentID: research.ID, SourceType: storage.SourceBotWorker, SourceID: research.ID})
@@ -447,7 +453,7 @@ func TestActivityListsWhatABotDidAcrossItsThreads(t *testing.T) {
 	}
 	startedBy(seat.ID, "Errand for the team", time.Now().Add(-3*time.Hour).UTC())
 
-	view, err := service.Activity(research.ID)
+	view, err := service.Activity(t.Context(), research.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -510,7 +516,7 @@ func TestActivityListsWhatABotDidAcrossItsThreads(t *testing.T) {
 	if _, err := service.Commit(research.ID, Commit{ID: commitments["Plan review"], Status: storage.CommitmentDone, Message: "Review delivered"}); err != nil {
 		t.Fatal(err)
 	}
-	delivered, err := service.Activity(research.ID)
+	delivered, err := service.Activity(t.Context(), research.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -523,7 +529,7 @@ func TestActivityListsWhatABotDidAcrossItsThreads(t *testing.T) {
 		t.Fatalf("delivered work lost its nested threads: %+v", delivered.Started)
 	}
 	// Messages between bots stay in each bot's thread, out of Activity.
-	theirs, err := service.Activity(operations.ID)
+	theirs, err := service.Activity(t.Context(), operations.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -638,7 +644,7 @@ func TestActivityListsTheNewestThirtyShownRowsAcrossDays(t *testing.T) {
 		run(now.Add(-time.Duration(m+5)*time.Minute), false)
 	}
 
-	view, err := service.Activity(bot.ID)
+	view, err := service.Activity(t.Context(), bot.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -735,7 +741,7 @@ func TestActivityIncludesConnectedTaskThreadsBeyondTheActivityWindow(t *testing.
 		t.Fatal(err)
 	}
 
-	view, err := service.Activity(bot.ID)
+	view, err := service.Activity(t.Context(), bot.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -772,7 +778,7 @@ func TestActivityIncludesConnectedTaskThreadsBeyondTheActivityWindow(t *testing.
 	if len(view.Started[closedWorker.ID]) != 1 || view.Started[closedWorker.ID][0].ThreadID != closedChild.ID {
 		t.Fatalf("started[closedWorker] = %+v, want [%s]", view.Started[closedWorker.ID], closedChild.ID)
 	}
-	tasks, err := service.Tasks(bot.ID)
+	tasks, err := service.Tasks(t.Context(), bot.ID)
 	if err != nil || len(tasks) != 1 || !slices.Equal(tasks[0].Threads, wantOpen) {
 		t.Fatalf("Tasks() = %+v, %v; want %+v", tasks, err, wantOpen)
 	}
@@ -808,7 +814,7 @@ func TestActivityIncludesConnectedTaskThreadsBeyondTheActivityWindow(t *testing.
 	if err := store.StartSessionTurn(cutChild.ID, storage.Turn{StartedAt: time.Now().UTC()}); err != nil {
 		t.Fatal(err)
 	}
-	withCut, err := service.Activity(bot.ID)
+	withCut, err := service.Activity(t.Context(), bot.ID)
 	if err != nil {
 		t.Fatal(err)
 	}

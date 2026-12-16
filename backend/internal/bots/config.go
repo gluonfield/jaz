@@ -46,7 +46,7 @@ func (s *Service) Declare(ctx context.Context, declared []Config) error {
 	if err != nil {
 		return err
 	}
-	allRoutines, err := s.allRoutines()
+	allRoutines, err := s.routines.ListAll(ctx)
 	if err != nil {
 		return err
 	}

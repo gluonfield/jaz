@@ -175,7 +175,7 @@ func TestBotTaskToolsManageExistingWorkAndDeliverThroughMCP(t *testing.T) {
 		call("send_message_to_thread", map[string]any{"threadId": worker.Slug, "prompt": "Revise the cheaper quote", "task": revision}, false)
 		jaz.idle(worker.ThreadID)
 	}
-	activity, err := jaz.bots.Activity(bot.ID)
+	activity, err := jaz.bots.Activity(t.Context(), bot.ID)
 	if err != nil || len(activity.Owed) != 1 || activity.Owed[0].ID != revision || len(activity.Owed[0].Threads) != 1 || activity.Owed[0].Threads[0].ID != worker.ThreadID {
 		t.Fatalf("continued thread is not the revision's work: %+v, %v", activity.Owed, err)
 	}
@@ -192,14 +192,14 @@ func TestBotTaskToolsManageExistingWorkAndDeliverThroughMCP(t *testing.T) {
 	if task := jaz.commitment(cancelled); task.Status != storage.CommitmentDropped || task.Note != "The user cancelled it" {
 		t.Fatalf("cancelled task = %+v", task)
 	}
-	if open, err := store.ListOpenCommitments(bot.ID); err != nil || len(open) != 0 {
+	if open, err := store.ListOpenCommitments(t.Context(), bot.ID); err != nil || len(open) != 0 {
 		t.Fatalf("unexpected open tasks: %+v, %v", open, err)
 	}
 	empty := call("bot_task_list", map[string]any{}, false)
 	if got := empty.Content[0].(*mcp.TextContent).Text; got != `{"tasks":[]}` {
 		t.Fatalf("empty task list = %s", got)
 	}
-	view, err := jaz.bots.Activity(bot.ID)
+	view, err := jaz.bots.Activity(t.Context(), bot.ID)
 	if err != nil || len(view.Owed) != 0 || slices.ContainsFunc(view.Items, func(item bots.Activity) bool { return item.Kind != "task" }) {
 		t.Fatalf("closed tasks missing from history, or their worker listed apart: %+v, %v", view, err)
 	}

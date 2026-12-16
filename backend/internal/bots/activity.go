@@ -2,6 +2,7 @@ package bots
 
 import (
 	"cmp"
+	"context"
 	"slices"
 	"time"
 
@@ -54,12 +55,16 @@ type ActivityView struct {
 // dated by when it started. A thread serving a commitment shows through it,
 // open or closed, unless it works again after the commitment closed; a side
 // chat another side chat started shows under it. Only rows that show count.
-func (s *Service) Activity(botID string) (ActivityView, error) {
-	if !isBot(s.store, botID) {
+func (s *Service) Activity(ctx context.Context, botID string) (ActivityView, error) {
+	record, _, err := s.loadInWorkspace(botID, s.ActiveWorkspaceID())
+	if err != nil {
+		return ActivityView{}, err
+	}
+	if record.Kind != KindBot {
 		return ActivityView{}, storage.ErrBotNotFound
 	}
 	since := time.Now().Add(-activityWindow)
-	open, err := s.store.ListOpenCommitments(botID)
+	open, err := s.store.ListOpenCommitments(ctx, botID)
 	if err != nil {
 		return ActivityView{}, err
 	}
@@ -77,7 +82,7 @@ func (s *Service) Activity(botID string) (ActivityView, error) {
 		view.Owed = append(view.Owed, owed)
 		shownCommitments = append(shownCommitments, commitment)
 	}
-	closed, err := s.store.ListClosedCommitments(botID, since)
+	closed, err := s.store.ListClosedCommitments(ctx, botID, since)
 	if err != nil {
 		return ActivityView{}, err
 	}
@@ -100,14 +105,14 @@ func (s *Service) Activity(botID string) (ActivityView, error) {
 	}
 	var chats []storage.Session
 	for _, archived := range []bool{false, true} {
-		listed, err := s.store.ListSessions(storage.SessionFilter{SourceType: storage.SourceBotWorker, SourceID: botID, IncludeChildren: true, Archived: archived, UpdatedSince: since})
+		listed, err := s.store.ListSessionsContext(ctx, storage.SessionFilter{SourceType: storage.SourceBotWorker, SourceID: botID, IncludeChildren: true, Archived: archived, UpdatedSince: since})
 		if err != nil {
 			return ActivityView{}, err
 		}
 		chats = append(chats, listed...)
 	}
 	out = append(out, collectSideChats(chats, shownCommitments, tasked, view.Started)...)
-	routines, err := s.allRoutines()
+	routines, err := s.routines.ListAll(ctx)
 	if err != nil {
 		return ActivityView{}, err
 	}
@@ -115,7 +120,7 @@ func (s *Service) Activity(botID string) (ActivityView, error) {
 		if routine.BotID != botID {
 			continue
 		}
-		runs, err := s.routines.ThreadRuns(routine.ID, activityShown)
+		runs, err := s.routines.ThreadRuns(ctx, routine.ID, activityShown)
 		if err != nil {
 			return ActivityView{}, err
 		}
@@ -140,12 +145,12 @@ func (s *Service) Activity(botID string) (ActivityView, error) {
 	return view, nil
 }
 
-func (s *Service) Tasks(botID string) ([]Owed, error) {
+func (s *Service) Tasks(ctx context.Context, botID string) ([]Owed, error) {
 	record, _, err := s.load(botID)
 	if err != nil || record.Kind != KindBot {
 		return nil, storage.ErrBotNotFound
 	}
-	open, err := s.store.ListOpenCommitments(botID)
+	open, err := s.store.ListOpenCommitments(ctx, botID)
 	if err != nil {
 		return nil, err
 	}

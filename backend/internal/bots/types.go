@@ -123,7 +123,7 @@ type Store interface {
 	PinBots(ids []string) error
 	CreateSession(storage.CreateSession) (storage.Session, error)
 	AppendTurnReply(id, message string, done []int64) error
-	ListSessions(storage.SessionFilter) ([]storage.Session, error)
+	ListSessionsContext(context.Context, storage.SessionFilter) ([]storage.Session, error)
 	UpdateSessionTitle(id, title string) error
 	SetArchived(id string, archived bool) error
 	SetThreadUnread(id string, unread bool) error
@@ -145,8 +145,8 @@ type PromptStore interface {
 
 // Routines is the loop service seen as a bot's routines.
 type Routines interface {
-	List() ([]loops.Loop, error)
-	ThreadRuns(loopID string, limit int) ([]loops.Run, error)
+	ListAll(context.Context) ([]loops.Loop, error)
+	ThreadRuns(ctx context.Context, loopID string, limit int) ([]loops.Run, error)
 	Create(loops.CreateLoop) (loops.Loop, error)
 	Update(string, loops.UpdateLoop) (loops.Loop, error)
 	Delete(string) error

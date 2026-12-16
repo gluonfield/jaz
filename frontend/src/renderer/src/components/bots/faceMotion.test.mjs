@@ -42,7 +42,7 @@ function fakePage(start) {
     target,
     frames,
     timers,
-    show: () => intersect([{ target: svg, isIntersecting: true }]),
+    show: (intersectionRatio = 1) => intersect([{ target: svg, isIntersecting: true, intersectionRatio }]),
     advance(callbacks, time) {
       now = time
       const pending = [...callbacks.values()]
@@ -72,13 +72,21 @@ test('a visible face settles between blinks and keeps performing while busy unti
     page.advance(page.frames, 7000)
     page.advance(page.frames, 60_000)
     expect(page.frames.size).toBe(1)
+    page.show(0)
+    expect(page.frames.size + page.timers.size).toBe(0)
+    page.show(0.5)
+    expect(page.frames.size).toBe(1)
     page.target.hidden = true
     page.target.dispatchEvent(new Event('visibilitychange'))
     expect(page.frames.size + page.timers.size).toBe(0)
+    page.target.hidden = false
+    page.target.dispatchEvent(new Event('visibilitychange'))
+    expect(page.frames.size).toBe(1)
   } finally {
     face.stop()
     page.restore()
   }
+  expect(page.frames.size + page.timers.size).toBe(0)
 })
 
 // A frame's timestamp is when the frame began, which can come before a face

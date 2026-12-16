@@ -90,10 +90,10 @@ func TestWorkspaceEntityIsolationInSQLite(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if got, err := store.ListLoopsForWorkspace("cloudA"); err != nil || len(got) != 1 || got[0].ID != "loop-a" {
+	if got, err := store.ListLoops(t.Context(), "cloudA"); err != nil || len(got) != 1 || got[0].ID != "loop-a" {
 		t.Fatalf("cloudA loops = %+v, %v", got, err)
 	}
-	if got, err := store.ListLoopsForWorkspace("cloudB"); err != nil || len(got) != 0 {
+	if got, err := store.ListLoops(t.Context(), "cloudB"); err != nil || len(got) != 0 {
 		t.Fatalf("cloudB loops = %+v, %v", got, err)
 	}
 

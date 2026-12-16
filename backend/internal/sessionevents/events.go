@@ -49,6 +49,7 @@ const (
 	TypeTurnFinished            = protocol.TypeTurnFinished
 	TypeLoopCreated             = protocol.TypeLoopCreated
 	TypeBotActivity             = protocol.TypeBotActivity
+	TypeBotTasks                = "bot_tasks_changed"
 	TypeAgentSwitch             = protocol.TypeAgentSwitch
 	TypeRoomMessage             = protocol.TypeRoomMessage
 	TypeMCPApp                  = protocol.TypeMCPApp

@@ -53,6 +53,13 @@ func TestADeliveryAndADropOfOneCommitmentCannotBothHappen(t *testing.T) {
 	if err := store.FinishSessionTurn(bot.ID, storage.StatusIdle, "", time.Now(), []storage.TurnDelivery{answer}); err != nil {
 		t.Fatal(err)
 	}
+	// Closed tasks must be readable without walking the live progress graph.
+	if _, err := store.db.Exec("DROP VIEW bot_commitment_progress"); err != nil {
+		t.Fatal(err)
+	}
+	if tasks, err := store.ListClosedCommitments(t.Context(), bot.ID, time.Unix(0, 0)); err != nil || len(tasks) != 2 {
+		t.Fatalf("closed tasks = %v, %v", tasks, err)
+	}
 	for id, want := range map[int64]string{answered: storage.CommitmentDone, dropped: storage.CommitmentDropped} {
 		if commitment, err := store.LoadCommitment(id); err != nil || commitment.Status != want {
 			t.Fatalf("commitment %d = %+v, %v; want %s", id, commitment, err, want)
@@ -146,7 +153,7 @@ func TestTaskQuestionContextUsesOnlyItsBotAndSavedQuestion(t *testing.T) {
 		expected = append(expected, task)
 	}
 	for _, task := range expected {
-		tasks, err := store.ListOpenCommitments(task.BotID)
+		tasks, err := store.ListOpenCommitments(t.Context(), task.BotID)
 		if err != nil || len(tasks) != 1 || tasks[0].Question != task.Question || tasks[0].QuestionSeq != task.QuestionSeq || tasks[0].Status != storage.CommitmentWaitingForUser {
 			t.Fatalf("saved question context = %+v, %v", tasks, err)
 		}

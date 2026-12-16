@@ -1,6 +1,7 @@
 package loops
 
 import (
+	"context"
 	"strings"
 	"time"
 )
@@ -53,7 +54,7 @@ func (s *Service) HeldBots() (map[string]bool, error) {
 	if err != nil || since.IsZero() {
 		return nil, err
 	}
-	items, err := s.Repo.ListLoops()
+	items, err := s.Repo.ListLoops(context.Background(), "")
 	if err != nil {
 		return nil, err
 	}
@@ -77,7 +78,7 @@ func (s *Service) tellAway(away bool) {
 	if s.Notice == nil {
 		return
 	}
-	items, err := s.Repo.ListLoops()
+	items, err := s.Repo.ListLoops(context.Background(), "")
 	if err != nil {
 		s.Log.Warn("away notice failed", "error", err)
 		return

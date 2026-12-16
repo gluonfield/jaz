@@ -118,7 +118,7 @@ func (t *MCPTools) Send(_ context.Context, req *mcp.CallToolRequest, input MCPSe
 	return nil, MCPSendOutput{Sent: true}, nil
 }
 
-func (t *MCPTools) task(_ context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+func (t *MCPTools) task(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 	name := req.Params.Name
 	change, err := botcommitment.ParseInput(name, req.Params.Arguments)
 	if err != nil {
@@ -126,7 +126,7 @@ func (t *MCPTools) task(_ context.Context, req *mcp.CallToolRequest) (*mcp.CallT
 	}
 	session := mcpsession.SessionID(req)
 	if name == "bot_task_list" {
-		tasks, err := t.service.Tasks(session)
+		tasks, err := t.service.Tasks(ctx, session)
 		return taskResult(botcommitment.List{Tasks: tasks}, err)
 	}
 	id, err := t.service.Commit(session, change)

@@ -220,30 +220,14 @@ func (s *Service) List() ([]Loop, error) {
 	return s.ListForWorkspace(s.ActiveWorkspaceID())
 }
 
-func (s *Service) ListAll() ([]Loop, error) {
-	items, err := s.Repo.ListLoops()
+func (s *Service) ListAll(ctx context.Context) ([]Loop, error) {
+	items, err := s.Repo.ListLoops(ctx, "")
 	return s.blocked(items), err
 }
 
 func (s *Service) ListForWorkspace(workspaceID string) ([]Loop, error) {
-	ws := normalizeWorkspaceID(workspaceID)
-	if wsRepo, ok := s.Repo.(interface {
-		ListLoopsForWorkspace(string) ([]Loop, error)
-	}); ok {
-		items, err := wsRepo.ListLoopsForWorkspace(ws)
-		return s.blocked(items), err
-	}
-	items, err := s.Repo.ListLoops()
-	if err != nil {
-		return nil, err
-	}
-	out := make([]Loop, 0, len(items))
-	for _, item := range items {
-		if normalizeWorkspaceID(item.WorkspaceID) == ws {
-			out = append(out, item)
-		}
-	}
-	return s.blocked(out), nil
+	items, err := s.Repo.ListLoops(context.Background(), normalizeWorkspaceID(workspaceID))
+	return s.blocked(items), err
 }
 
 // blocked tells each active scheduled loop why its runs wait, if they do.
@@ -370,8 +354,8 @@ func (s *Service) Runs(loopID string, limit int) ([]Run, error) {
 	return s.Repo.ListRuns(loopID, limit)
 }
 
-func (s *Service) ThreadRuns(loopID string, limit int) ([]Run, error) {
-	return s.Repo.ListThreadRuns(loopID, limit)
+func (s *Service) ThreadRuns(ctx context.Context, loopID string, limit int) ([]Run, error) {
+	return s.Repo.ListThreadRuns(ctx, loopID, limit)
 }
 
 func (s *Service) EnsureMemoryPaths() error {
@@ -381,7 +365,7 @@ func (s *Service) EnsureMemoryPaths() error {
 	if s.MemoryPaths == nil || s.MemoryPaths.Dir() == "" {
 		return nil
 	}
-	items, err := s.Repo.ListLoops()
+	items, err := s.Repo.ListLoops(context.Background(), "")
 	if err != nil {
 		return err
 	}
@@ -824,7 +808,7 @@ func (s *Service) assignMemoryPathLocked(loop *Loop) error {
 	if s.MemoryPaths == nil || s.MemoryPaths.Dir() == "" {
 		return nil
 	}
-	items, err := s.Repo.ListLoops()
+	items, err := s.Repo.ListLoops(context.Background(), "")
 	if err != nil {
 		return err
 	}

@@ -339,7 +339,11 @@ func (s *Store) CompleteSession(id string, completedAt time.Time) error {
 }
 
 func (s *Store) ListSessions(filter storage.SessionFilter) ([]storage.Session, error) {
-	return listSessions(context.Background(), s.db, filter)
+	return s.ListSessionsContext(context.Background(), filter)
+}
+
+func (s *Store) ListSessionsContext(ctx context.Context, filter storage.SessionFilter) ([]storage.Session, error) {
+	return listSessions(ctx, s.db, filter)
 }
 
 func listSessions(ctx context.Context, db *sql.DB, filter storage.SessionFilter) ([]storage.Session, error) {
@@ -377,6 +381,9 @@ func listSessions(ctx context.Context, db *sql.DB, filter storage.SessionFilter)
 	}
 	sessions := make([]storage.Session, 0, len(rows))
 	for _, row := range rows {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		session, err := sessionFromDB(row.Thread)
 		if err != nil {
 			return nil, err
@@ -604,6 +611,7 @@ func sessionFromDB(row threaddb.Thread) (storage.Session, error) {
 		TitleLocked:     row.TitleLocked != 0,
 		ParentID:        row.ParentID.String,
 		Status:          row.Status,
+		BackgroundWork:  row.BackgroundWork != 0,
 		Turn:            turn,
 		Error:           row.Error.String,
 		Runtime:         row.Runtime,

@@ -2,11 +2,10 @@ package acp
 
 import (
 	"fmt"
-	"maps"
-	"slices"
 	"sort"
 	"strings"
 
+	acpschema "github.com/gluonfield/acp-transport/acp"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
@@ -48,13 +47,10 @@ func (m *Manager) WithStoppedSessions(ids []string, remove func() error) error {
 	return remove()
 }
 
-func (m *Manager) HasActiveTurn() bool {
-	m.mu.RLock()
-	jobs := slices.Collect(maps.Values(m.jobsByID))
-	m.mu.RUnlock()
-	for _, job := range jobs {
+func (m *Manager) NeedsSleepPrevention() bool {
+	for _, job := range m.jobs() {
 		job.mu.RLock()
-		active := job.State == StateStarting || job.State == StateRunning
+		active := job.State == StateStarting || job.State == StateRunning && !job.waitingForPlanLocked()
 		job.mu.RUnlock()
 		if active {
 			return true
@@ -63,13 +59,36 @@ func (m *Manager) HasActiveTurn() bool {
 	return false
 }
 
-func (m *Manager) List() []Job {
+// A plan-exit permission blocks its prompt. Ordinary questions can remain
+// open while the agent works, as can a plan alongside a second prompt.
+func (j *jobState) waitingForPlanLocked() bool {
+	if len(j.Permissions) != 1 || j.turn == nil || j.turn.promptCalls != 1 || j.backgroundTaskLive() {
+		return false
+	}
+	plan := j.toolByID[j.Permissions[0].ToolCallID]
+	if plan.Kind != string(acpschema.ToolKindSwitchMode) || terminalToolStatus(plan.Status) {
+		return false
+	}
+	for id, call := range j.toolByID {
+		if id != plan.ID && !terminalToolStatus(call.Status) {
+			return false
+		}
+	}
+	return true
+}
+
+func (m *Manager) jobs() []*jobState {
 	m.mu.RLock()
 	jobs := make([]*jobState, 0, len(m.jobsByID))
 	for _, job := range m.jobsByID {
 		jobs = append(jobs, job)
 	}
 	m.mu.RUnlock()
+	return jobs
+}
+
+func (m *Manager) List() []Job {
+	jobs := m.jobs()
 	out := make([]Job, 0, len(jobs))
 	for _, job := range jobs {
 		out = append(out, job.Snapshot())

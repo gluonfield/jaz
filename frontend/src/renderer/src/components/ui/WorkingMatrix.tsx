@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { useReducedEffectsMotion } from '@/lib/effectsMotion'
+import { useShown } from '@/lib/hooks/useShown'
 
 // How much of the theme's strong accent an unlit cell keeps: enough to show
 // the grid on a selected row in any theme.
@@ -25,10 +26,11 @@ const STILL = [1, 3, 4, 5, 7]
 export function WorkingMatrix({ size, pattern, step }: { size: number; pattern: keyof typeof PATTERNS; step?: string }) {
   const reduced = useReducedEffectsMotion()
   const grid = useRef<SVGSVGElement>(null)
+  const shown = useShown(grid)
   const loop = useRef<Animation[]>([])
   const started = useRef({ step, at: 0 })
   useEffect(() => {
-    if (reduced) {
+    if (reduced || !shown) {
       return
     }
     const { beat, at } = PATTERNS[pattern]
@@ -39,7 +41,7 @@ export function WorkingMatrix({ size, pattern, step }: { size: number; pattern: 
       loop.current.forEach((animation) => animation.cancel())
       loop.current = []
     }
-  }, [pattern, reduced])
+  }, [pattern, reduced, shown])
   useEffect(() => {
     const now = performance.now()
     if (step === started.current.step || now - started.current.at < PATTERNS[pattern].beat * 1000) {

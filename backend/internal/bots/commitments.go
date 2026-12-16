@@ -1,6 +1,7 @@
 package bots
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"time"
@@ -18,8 +19,8 @@ type CommitmentStore interface {
 	UpdateCommitment(storage.Commitment) error
 	DropCommitment(id int64, why string, at time.Time) error
 	LoadCommitment(id int64) (storage.Commitment, error)
-	ListOpenCommitments(botID string) ([]storage.Commitment, error)
-	ListClosedCommitments(botID string, since time.Time) ([]storage.Commitment, error)
+	ListOpenCommitments(ctx context.Context, botID string) ([]storage.Commitment, error)
+	ListClosedCommitments(ctx context.Context, botID string, since time.Time) ([]storage.Commitment, error)
 	DeliverMessage(event sessionevents.Event, closes []int64) (sessionevents.Event, error)
 	AskCommitment(storage.Commitment, sessionevents.Event) (sessionevents.Event, error)
 	TransitionCommitment(storage.Commitment, sessionevents.Event) (sessionevents.Event, error)
@@ -48,6 +49,12 @@ func (s *Service) Commit(threadID string, change Commit) (int64, error) {
 		return 0, err
 	}
 	task := storage.Commitment{ID: change.ID, BotID: threadID, Name: change.Name, Request: change.Request, Note: change.Next}
+	withoutMessage := func(id int64, err error) (int64, error) {
+		if err == nil {
+			s.events.Publish(sessionevents.Event{SessionID: threadID, Type: sessionevents.TypeBotTasks})
+		}
+		return id, err
+	}
 	switch action {
 	case botcommitment.Create:
 		if session.Turn != nil {
@@ -57,7 +64,7 @@ func (s *Service) Commit(threadID string, change Commit) (int64, error) {
 			}
 		}
 		commitment, err := s.store.OpenCommitment(task)
-		return commitment.ID, err
+		return withoutMessage(commitment.ID, err)
 	case botcommitment.Transition:
 		task.Status = change.Status
 		var stopped *sessionevents.TaskChange
@@ -72,7 +79,7 @@ func (s *Service) Commit(threadID string, change Commit) (int64, error) {
 	case botcommitment.Complete:
 		return task.ID, s.Say(threadID, change.Message, task.ID)
 	case botcommitment.Cancel:
-		return task.ID, s.store.DropCommitment(task.ID, change.Message, time.Now())
+		return withoutMessage(task.ID, s.store.DropCommitment(task.ID, change.Message, time.Now()))
 	}
 	task.Status = change.Status
 	task.QuestionSeq = state.QuestionSeq
@@ -85,7 +92,7 @@ func (s *Service) Commit(threadID string, change Commit) (int64, error) {
 		}
 		return task.ID, err
 	}
-	return task.ID, s.store.UpdateCommitment(task)
+	return withoutMessage(task.ID, s.store.UpdateCommitment(task))
 }
 
 // taskMessage is a bot's message in its own chat that changes its tasks as

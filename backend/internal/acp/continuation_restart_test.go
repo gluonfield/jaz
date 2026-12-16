@@ -165,7 +165,7 @@ func TestRepeatedRestartPreservesOriginAndNeverReplaysUnconfirmedContinuation(t 
 					if err != nil || string(effects) != "effect\n" {
 						t.Fatalf("effect lost or replayed: %q %v", effects, err)
 					}
-					commitments, err := store.ListOpenCommitments(original.ParentID)
+					commitments, err := store.ListOpenCommitments(t.Context(), original.ParentID)
 					if err != nil || len(commitments) != 1 {
 						t.Fatalf("interruption closed the task: %+v %v", commitments, err)
 					}

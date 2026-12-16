@@ -1,6 +1,7 @@
 package bots
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -19,7 +20,8 @@ import (
 	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
 )
 
-func TestBotFilesSaveOnlyOverTheVersionRead(t *testing.T) {
+func newHomeHandler(t *testing.T) (*Handler, *sqlitestore.Store, botcore.Bot) {
+	t.Helper()
 	root := t.TempDir()
 	store, err := sqlitestore.New(root)
 	if err != nil {
@@ -37,7 +39,24 @@ func TestBotFilesSaveOnlyOverTheVersionRead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	handler := NewHandler(service, sessionevents.New())
+	return NewHandler(service, sessionevents.New()), store, bot
+}
+
+func TestCancelledActivityRequestDoesNotWriteAResponse(t *testing.T) {
+	handler, _, bot := newHomeHandler(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	request := httptest.NewRequestWithContext(ctx, "GET", "/v1/bots/"+bot.ID+"/activity", nil)
+	request.SetPathValue("bot", bot.ID)
+	cancel()
+	response := httptest.NewRecorder()
+	handler.Activity(response, request)
+	if response.Body.Len() != 0 {
+		t.Fatalf("wrote activity after cancellation: %s", response.Body)
+	}
+}
+
+func TestBotFilesSaveOnlyOverTheVersionRead(t *testing.T) {
+	handler, store, bot := newHomeHandler(t)
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/bots/{bot}/files", handler.Files)
 	mux.HandleFunc("PUT /v1/bots/{bot}/files/{name}", handler.SaveFile)

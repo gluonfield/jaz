@@ -200,11 +200,11 @@ type Repository interface {
 	NewLoopID() string
 	NewRunID() string
 	LoadLoop(id string) (Loop, error)
-	ListLoops() ([]Loop, error)
+	ListLoops(ctx context.Context, workspaceID string) ([]Loop, error)
 	ListRuns(loopID string, limit int) ([]Run, error)
 	// ListThreadRuns lists a loop's runs in threads of their own, rather than
 	// in its bot's thread, newest first.
-	ListThreadRuns(loopID string, limit int) ([]Run, error)
+	ListThreadRuns(ctx context.Context, loopID string, limit int) ([]Run, error)
 	LoadRun(id string) (Run, error)
 	// RunBefore is the run of the same loop created before runID, or a zero
 	// Run.

@@ -18,6 +18,7 @@ const bundle = await build({
         contents: `export * from ${JSON.stringify(new URL('./client.ts', import.meta.url).pathname)}
 export * from ${JSON.stringify(new URL('./eventStream.ts', import.meta.url).pathname)}
 export { useBotEvents } from '@/lib/hooks/useBotEvents'
+export { activeBotChildrenQuery, botActivityQuery } from '@/lib/api/bots'
 export { botMood } from '@/lib/bots'
 export { keys } from '@/lib/query/keys'`,
         loader: 'ts',
@@ -74,7 +75,7 @@ function fixture(base = 'https://jaz.example', jaz) {
     react: { ...React, useEffect: (effect) => { closeStream = effect() } },
     '@tanstack/react-query': { ...ReactQuery, useQueryClient: () => queryClient },
     '@/lib/connection': { useConnection: () => ({ status: 'connected', mode: module.exports.apiServerMode() }) },
-    '@/lib/cloudAccount': { useCloudAccount: () => ({ activeWorkspaceId: 'local' }) },
+    '@/lib/cloudAccount': { LOCAL_WORKSPACE_ID: 'local', useCloudAccount: () => ({ activeWorkspaceId: 'local' }) },
   }
   evaluate((name) => modules[name], module, module.exports)
   const api = module.exports
@@ -229,6 +230,83 @@ test.each(['Desktop', 'Web'])('%s Cloud bot events use session auth and update m
   expect(sources[1].closed).toBe(true)
   emit(sources[1], 'changed', { ...bot, status: 'running' })
   expect(current()).toEqual(['idle', 'Finished'])
+})
+
+test('Bot Activity ignores cosmetic events, coalesces bursts and finishes a busy read before fetching the latest change', async () => {
+  const { api, queryClient } = fixture()
+  const sources = captureEventSources()
+  const reads = []
+  let children = 0
+  replace('fetch', (url, init) => {
+    if (String(url).endsWith('/active-children')) {
+      children++
+      return Promise.resolve(Response.json([]))
+    }
+    if (!String(url).endsWith('/activity')) return Promise.resolve(Response.json({ resource_ticket: 'ticket' }))
+    return new Promise((resolve) => {
+      reads.push({ signal: init.signal, finish: () => resolve(Response.json({ items: [] })) })
+    })
+  })
+  api.useBotEvents()
+  await settle()
+  const emit = (name, data) => sources[0].handlers.get(name)({ data: JSON.stringify(data) })
+  const bot = { id: 'b', status: 'running' }
+  emit('snapshot', { bots: [bot] })
+  const observer = new ReactQuery.QueryObserver(queryClient, {
+    ...api.botActivityQuery(bot.id),
+    initialData: { items: [], owed: [], started: {} },
+    staleTime: Infinity,
+  })
+  const childObserver = new ReactQuery.QueryObserver(queryClient, {
+    ...api.activeBotChildrenQuery(bot.id),
+    initialData: [],
+    staleTime: Infinity,
+  })
+  const stop = observer.subscribe(() => {})
+  const stopChildren = childObserver.subscribe(() => {})
+  const timers = new Set()
+  replace('setTimeout', (callback) => {
+    timers.add(callback)
+    return callback
+  })
+  replace('clearTimeout', (callback) => timers.delete(callback))
+  const flush = async () => {
+    const callbacks = [...timers]
+    timers.clear()
+    for (const callback of callbacks) callback()
+    await settle()
+  }
+  const burst = (changed) => {
+    for (let i = 0; i < 20; i++) emit('changed', { ...bot, context_tokens: i, activity_changed: changed })
+  }
+  try {
+    burst(false)
+    await flush()
+    expect(reads).toHaveLength(0)
+    expect(children).toBe(0)
+    expect(queryClient.getQueryData(api.keys.bots)[0].context_tokens).toBe(19)
+    burst(true)
+    await flush()
+    expect(reads).toHaveLength(1)
+    expect(children).toBe(1)
+    burst(true)
+    await flush()
+    expect(reads).toHaveLength(1)
+    expect(children).toBe(2)
+    expect(reads[0].signal.aborted).toBe(false)
+    reads[0].finish()
+    await flush()
+    expect(reads).toHaveLength(2)
+    burst(true)
+    emit('removed', bot.id)
+    await flush()
+    expect(children).toBe(2)
+  } finally {
+    stopChildren()
+    stop()
+    queryClient.clear()
+  }
+  expect(reads[1].signal.aborted).toBe(true)
 })
 
 test('late same-origin ticket refresh cannot replace a new credential or reopen a cleared stream', async () => {
