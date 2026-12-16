@@ -10,10 +10,16 @@ The tag must equal `frontend/package.json` version with a `v` prefix
 (`0.0.11` → `v0.0.11`), or the build fails.
 
 The `- ` bullets in `RELEASE-NOTES.md` are also built into the app, which lists
-them under What’s new after the update. List only product updates that matter to
-the people using Jaz, each as one line of plain text; leave out small fixes and
-polish. A page of Settings written as `Settings > Appearance`
-opens that page when clicked.
+them under What’s new after the update. Each bullet is one line of plain text
+written for the people using Jaz:
+
+- Give a line only to a real feature or an improvement users actually feel,
+  never to minor UI polish such as a new download UI.
+- Describe what users notice, never the commits behind it.
+- Fold everything else into one last bullet: `Bug fixes and UI improvements.`
+
+A page of Settings written as `Settings > Appearance` opens that page when
+clicked.
 
 ```sh
 # Bump frontend/package.json and update frontend/RELEASE-NOTES.md first.
