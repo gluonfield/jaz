@@ -32,12 +32,13 @@ import {
 } from './client'
 import { markThreadSeen } from './feed'
 import {
-  cloudRunFileBytes,
+  fetchCloudRunFile,
   cloudRunFileDownloadUrl,
   cloudRunFileUrl,
   grantCloudRunAsset,
   normalizeAssetGrant,
   readCloudRunFile,
+  sha256Hex,
   uploadCloudFile,
   type AssetGrantWire,
 } from './cloudUploads'
@@ -194,27 +195,39 @@ export function effectiveCloudRunId(sessionId: string, cloudRunId?: string): str
   return isCloudApiSession() ? sessionId : undefined
 }
 
-export async function sessionFileBytes(
-  sessionId: string,
-  path: string,
-  signal?: AbortSignal,
-  cloudRunId?: string,
-): Promise<ArrayBuffer> {
-  const runId = effectiveCloudRunId(sessionId, cloudRunId)
-  if (runId) {
-    return cloudRunFileBytes(runId, path, signal)
-  }
-  return (await localSessionFileResponse(sessionId, path, signal)).arrayBuffer()
-}
-
-async function localSessionFileResponse(sessionId: string, path: string, signal?: AbortSignal): Promise<Response> {
-  const response = await apiFetch(sessionFilePath(sessionId, path), { signal })
+async function sessionFileResponse(sessionId: string, path: string, signal?: AbortSignal, runId?: string, headers?: HeadersInit) {
+  const response = runId
+    ? await fetchCloudRunFile(runId, path, { signal, headers })
+    : await apiFetch(sessionFilePath(sessionId, path), { signal, headers })
   if (!response.ok) await readAPIResponse(response)
   return response
 }
 
+export async function sessionFileBytes(sessionId: string, path: string, signal?: AbortSignal, cloudRunId?: string) {
+  const response = await sessionFileResponse(sessionId, path, signal, effectiveCloudRunId(sessionId, cloudRunId))
+  return response.arrayBuffer()
+}
+
+// Cloud signs GET requests. A single-byte range works across redirects without a HEAD grant.
+export async function sessionFileUpdate(sessionId: string, path: string, signal?: AbortSignal, cloudRunId?: string, version?: string) {
+  const runId = effectiveCloudRunId(sessionId, cloudRunId)
+  const probe = version && !version.startsWith('sha256:')
+  let response = await sessionFileResponse(sessionId, path, signal, runId, probe ? { Range: 'bytes=0-0' } : undefined)
+  if (probe && response.headers.get('ETag') === version) {
+    await response.body?.cancel()
+    return null
+  }
+  if (response.status === 206) {
+    await response.body?.cancel()
+    response = await sessionFileResponse(sessionId, path, signal, runId)
+  }
+  const bytes = await response.arrayBuffer()
+  const tag = response.headers.get('ETag') || 'sha256:' + await sha256Hex(bytes)
+  return tag === version ? null : { bytes, version: tag }
+}
+
 export async function localSessionPDFBlob(sessionId: string, path: string, signal?: AbortSignal): Promise<Blob> {
-  const blob = await (await localSessionFileResponse(sessionId, path, signal)).blob()
+  const blob = await (await sessionFileResponse(sessionId, path, signal)).blob()
   return blob.slice(0, blob.size, 'application/pdf')
 }
 

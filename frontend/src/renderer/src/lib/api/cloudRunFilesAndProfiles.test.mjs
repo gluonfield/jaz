@@ -476,3 +476,36 @@ test('grantSessionAsset routes Local and Cloud asset grants and computes active 
   expect(api.activePluginAssetOrigin()).toBe('http://127.0.0.1:5299')
   expect(calls).toHaveLength(2)
 })
+
+test('a versioned file read probes a single byte and fetches the full Cloud object only after it changes', async () => {
+  const api = fixture()
+  const ranges = []
+  let etag = '"first"'
+  replace('fetch', async (url, init) => {
+    expect(new URL(url).pathname).toBe('/v1/runs/run_99/files/quarterly.pptx')
+    const range = new Headers(init.headers).get('Range')
+    ranges.push(range)
+    return new Response(range ? 'P' : 'PK-data', { status: range ? 206 : 200, headers: { ETag: etag } })
+  })
+  const read = version => api.sessionFileUpdate('thread', '/workspace/quarterly.pptx', undefined, 'run_99', version)
+  const first = await read()
+  expect(first.version).toBe(etag)
+  expect(await read(first.version)).toBeNull()
+  etag = '"second"'
+  const changed = await read(first.version)
+  expect(changed.version).toBe(etag)
+  expect(new TextDecoder().decode(changed.bytes)).toBe('PK-data')
+  expect(ranges).toEqual([null, 'bytes=0-0', 'bytes=0-0', null])
+})
+
+test('file updates without an ETag detect same-length replacements and skip identical bytes', async () => {
+  const api = fixture()
+  let file = 'PK-A'
+  replace('fetch', async () => new Response(file))
+  const read = version => api.sessionFileUpdate('thread', 'slides.pptx', undefined, 'run_99', version)
+  const first = await read()
+  expect(await read(first.version)).toBeNull()
+  file = 'PK-B'
+  const changed = await read(first.version)
+  expect(new TextDecoder().decode(changed.bytes)).toBe(file)
+})

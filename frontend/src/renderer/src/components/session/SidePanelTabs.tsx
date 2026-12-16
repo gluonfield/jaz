@@ -1,4 +1,4 @@
-import { AppWindow, Box, Copy, PencilRuler, Network, FileSpreadsheet, FileText, FileType, FolderGit2, Globe, LayoutDashboard, MessageCirclePlus, Plus, RotateCw, Terminal, X, type LucideIcon } from 'lucide-react'
+import { AppWindow, Box, Copy, PencilRuler, Network, Presentation, FileSpreadsheet, FileText, FileType, FolderGit2, Globe, LayoutDashboard, MessageCirclePlus, Plus, RotateCw, Terminal, X, type LucideIcon } from 'lucide-react'
 import { motion, Reorder } from 'motion/react'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { AppIcon } from '@/components/apps/AppIcon'
@@ -6,7 +6,7 @@ import { CopyPathMenuRow } from '@/components/session/FileActions'
 import { IconButton } from '@/components/ui/IconButton'
 import { ContextMenu, MenuRow } from '@/components/ui/Popover'
 import { Favicon } from '@/components/ui/Favicon'
-import { isMarkdownPath, isSpreadsheetPath, isWordPath } from '@shared/fileReader'
+import { isMarkdownPath, isPresentationPath, isSpreadsheetPath, isWordPath } from '@shared/fileReader'
 import { useBrowserSessions } from '@/lib/browserSessions'
 import { useContextMenuTrigger } from '@/lib/hooks/useContextMenuTrigger'
 import type { NewSidePanelTab, SidePanelTab } from '@/lib/sidePanelTabs'
@@ -25,6 +25,7 @@ export const TAB_TYPES = {
 }
 
 export function KindIcon({ kind, path = '' }: { kind: keyof typeof TAB_TYPES; path?: string }) {
+  if (isPresentationPath(path)) return <Presentation size={14} className="shrink-0 text-orange-600 dark:text-orange-400" aria-hidden />
   const spreadsheet = isSpreadsheetPath(path)
   const Icon = spreadsheet ? FileSpreadsheet : isWordPath(path) ? FileType : TAB_TYPES[kind].icon
   return <Icon size={14} className={`shrink-0 ${spreadsheet ? 'text-emerald-600 dark:text-emerald-400' : 'text-ink-3'}`} aria-hidden />

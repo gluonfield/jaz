@@ -1,4 +1,6 @@
+import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import type { Plugin } from 'vite'
 import tailwindcss from '@tailwindcss/vite'
 import { tanstackRouter } from '@tanstack/router-plugin/vite'
 import react from '@vitejs/plugin-react'
@@ -30,6 +32,31 @@ export function rendererConfig(mode: string) {
       react(),
       tailwindcss(),
       pdfjsData(),
+      presentationNotices(),
     ],
+  }
+}
+
+function presentationNotices(): Plugin {
+  return {
+    name: 'presentation-notices',
+    generateBundle() {
+      const read = (path: string) => readFileSync(resolve('node_modules', path), 'utf8')
+      const { version } = JSON.parse(read('mtx-decompressor/package.json'))
+      const source = [
+        'pptx-renderer by aiden0z, modified by gluonfield · https://github.com/gluonfield/pptx-renderer',
+        read('@gluonfield/pptx-renderer/LICENSE'),
+        read('@gluonfield/pptx-renderer/licenses/ECMA-text-copyright-notice.txt'),
+        `mtx-decompressor · https://github.com/ChristopherVR/mtx-decompressor/tree/v${version}`,
+        read('mtx-decompressor/LICENSE'),
+        read('echarts/NOTICE'),
+        read('echarts/LICENSE'),
+        read('echarts/licenses/LICENSE-d3'),
+        read('zrender/LICENSE'),
+        read('tslib/LICENSE.txt'),
+        read('jszip/LICENSE.markdown'),
+      ].join('\n\n')
+      this.emitFile({ type: 'asset', fileName: 'licenses/pptx-renderer.txt', source })
+    },
   }
 }

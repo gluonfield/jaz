@@ -29,6 +29,10 @@ export function isMarkdownPath(path: string): boolean {
   return /\.(md|markdown)$/i.test(path)
 }
 
+export function isPresentationPath(path: string): boolean {
+  return /\.pptx$/i.test(path)
+}
+
 export function isWordPath(path: string): boolean {
   return /\.docx$/i.test(path)
 }

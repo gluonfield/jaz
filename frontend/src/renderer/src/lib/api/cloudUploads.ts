@@ -206,7 +206,7 @@ function hasActiveResourceTicket(): boolean {
   return Number.isNaN(expiresAt) || expiresAt > Date.now()
 }
 
-async function fetchCloudRunFile(
+export async function fetchCloudRunFile(
   runId: string,
   relpath: string,
   options: { signal?: AbortSignal; headers?: HeadersInit } = {},
@@ -235,12 +235,6 @@ export async function grantCloudRunAsset(runId: string, relpath: string, signal?
     throw new Error('Asset grant URL must use HTTPS or loopback')
   }
   return normalizeAssetGrant(wire, url)
-}
-
-export async function cloudRunFileBytes(runId: string, relpath: string, signal?: AbortSignal): Promise<ArrayBuffer> {
-  const response = await fetchCloudRunFile(runId, relpath, { signal })
-  if (!response.ok) await readAPIResponse(response)
-  return response.arrayBuffer()
 }
 
 function parseContentRangeTotal(header: string | null): number | null {

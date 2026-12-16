@@ -12,14 +12,16 @@ import { useSessionFileRawUrl } from '@/lib/hooks/useSessionFileRawUrl'
 import { useFileLocation } from '@/lib/hooks/useFileLocation'
 import { useRefetchAfterWork } from '@/lib/hooks/useRefetchAfterWork'
 import type { HealthResponse } from '@/lib/api/types'
+import type { SendMessageHandler } from '@/lib/sendMessage'
 import { markdownDocumentTitle } from '@/lib/markdownDocuments'
 import { FileActions } from '@/components/session/FileActions'
 import { Button } from '@/components/ui/Button'
 import { IconButton } from '@/components/ui/IconButton'
-import { isHTMLPath, isMarkdownPath, isSpreadsheetPath, isWordPath, resolveFileLink, resolvePageLink, type FileLocation, type FileReference } from '@shared/fileReader'
+import { isHTMLPath, isMarkdownPath, isPresentationPath, isSpreadsheetPath, isWordPath, resolveFileLink, resolvePageLink, type FileLocation, type FileReference } from '@shared/fileReader'
 
 const SpreadsheetFileView = lazy(() => import('@/components/session/SpreadsheetFileView'))
 const PDFFileView = lazy(() => import('@/components/session/PDFFileView'))
+const PptxFileView = lazy(() => import('@/components/session/PptxFileView'))
 const WordFileView = lazy(() => import('@/components/session/WordFileView'))
 
 export const FileReaderPanel = memo(function FileReaderPanel({
@@ -28,6 +30,7 @@ export const FileReaderPanel = memo(function FileReaderPanel({
   fileRef,
   visible,
   working = false,
+  onSend,
   onOpenFile,
   onClose,
 }: {
@@ -36,6 +39,7 @@ export const FileReaderPanel = memo(function FileReaderPanel({
   fileRef: FileReference | null
   visible: boolean
   working?: boolean
+  onSend?: SendMessageHandler
   onOpenFile: (file: FileReference) => void
   onClose: () => void
 }) {
@@ -57,14 +61,14 @@ export const FileReaderPanel = memo(function FileReaderPanel({
       return null
     }
   }, [sessionId, filePath, runId])
+  const presentation = isPresentationPath(filePath)
   const spreadsheet = isSpreadsheetPath(filePath)
   const format = documentFormat(filePath)
   const markdown = format === 'md'
-  const scrollsInternally = pdf || word || spreadsheet || format === 'html'
+  const scrollsInternally = pdf || word || presentation || spreadsheet || format === 'html'
   const image = /\.(png|jpe?g|gif|webp|avif|bmp|ico)$/i.test(filePath)
-  // A document or a spreadsheet follows the agent while it writes, and once more when it stops.
   const follows = (markdown || spreadsheet) && working
-  const file = useQuery({ ...sessionFileQuery(sessionId, filePath, runId), enabled: visible && Boolean(filePath) && !pdf && !word && !image, refetchInterval: follows ? 2000 : false })
+  const file = useQuery({ ...sessionFileQuery(sessionId, filePath, runId), enabled: visible && Boolean(filePath) && !pdf && !word && !presentation && !image, refetchInterval: follows ? 2000 : false })
   useRefetchAfterWork(follows, file.refetch)
   const health = useQuery({ ...healthQuery, enabled: visible && Boolean(filePath) && !runId })
   const [draft, setDraft] = useState(filePath)
@@ -143,6 +147,10 @@ export const FileReaderPanel = memo(function FileReaderPanel({
         ) : word ? (
           <Suspense fallback={<p className="p-3 text-[12px] text-ink-3">Loading Word document…</p>}>
             <WordFileView key={`${sessionId}:${runId ?? ''}:${filePath}`} load={loadBytes} location={fileRef?.location} visible={visible} />
+          </Suspense>
+        ) : presentation ? (
+          <Suspense fallback={<p className="p-3 text-[12px] text-ink-3">Loading presentation…</p>}>
+            <PptxFileView key={`${sessionId}:${runId ?? ''}:${filePath}`} sessionId={sessionId} cloudRunId={runId} path={filePath} working={working} visible={visible} page={fileRef?.location?.page} onSend={onSend} />
           </Suspense>
         ) : spreadsheet && file.isSuccess ? (
           <Suspense fallback={<p className="p-3 text-[12px] text-ink-3">Loading spreadsheet…</p>}>

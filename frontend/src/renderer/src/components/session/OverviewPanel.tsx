@@ -56,7 +56,7 @@ export function OverviewPanel({
   subagents: ProviderSubagentView[]
   spawnedThreads: SpawnedThreadView[]
   working: boolean
-  onSend: SendMessageHandler
+  onSend?: SendMessageHandler
   queue?: QueueAppender
   onOpenDiff?: (repo: string) => void
 }) {
@@ -230,13 +230,13 @@ function ManageSection({
   session: Session
   repo: ReturnType<typeof useRepoActions>
   working: boolean
-  onSend: SendMessageHandler
+  onSend?: SendMessageHandler
   queue?: QueueAppender
 }) {
   const queryClient = useQueryClient()
   const toast = useToast()
   const info = repo.info
-  const showCodeReview = canReviewSession(info)
+  const showCodeReview = !!onSend && canReviewSession(info)
   const showCompact = canCompactSession(session)
   const skills = useQuery({ ...skillsQuery(), enabled: showCodeReview })
   const compact = useMutation({

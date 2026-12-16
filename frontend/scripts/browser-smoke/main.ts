@@ -64,7 +64,8 @@ const openedURLs: string[] = []
 const marketplace = process.env.JAZ_BROWSER_SMOKE_SUITE === 'marketplace'
 const botChat = process.env.JAZ_BROWSER_SMOKE_SUITE === 'bot-chat'
 const environmentPublish = process.env.JAZ_BROWSER_SMOKE_SUITE === 'environment-publish'
-const enforceHidden = environmentPublish || googlePasskeys || process.env.JAZ_BROWSER_SMOKE_SUITE === 'markdown-documents'
+const wordDocuments = process.env.JAZ_BROWSER_SMOKE_SUITE === 'word-documents'
+const enforceHidden = wordDocuments || environmentPublish || googlePasskeys || process.env.JAZ_BROWSER_SMOKE_SUITE === 'markdown-documents'
 if (enforceHidden) {
   app.on('browser-window-created', (_, window) => {
     window.on('show', () => {
@@ -76,7 +77,6 @@ if (enforceHidden) {
   })
 }
 if (googlePasskeys) installPasskeyFixtures(openedURLs)
-const wordDocuments = process.env.JAZ_BROWSER_SMOKE_SUITE === 'word-documents'
 const popupURLs: string[] = []
 const tabURLs: string[] = []
 app.on('web-contents-created', (_event, contents) => attachWindowOpenHandler(contents, async (url) => {
@@ -142,8 +142,10 @@ const server = createServer(async (request, response) => {
     response.end()
     return
   }
-  if (request.method === 'POST' && request.url === '/workbook-fixture') {
-    await writeFile(join(process.env.JAZ_BROWSER_SMOKE_DIR!, 'workbook.xlsx'), await readFile(join(process.env.JAZ_BROWSER_SMOKE_DIR!, 'workbook-rewritten.xlsx')))
+  if (request.method === 'POST' && (request.url === '/workbook-fixture' || request.url === '/slides-fixture')) {
+    const [dest, source] = request.url === '/slides-fixture' ? ['yield.pptx', 'yield-revised.pptx'] : ['workbook.xlsx', 'workbook-rewritten.xlsx']
+    const dir = process.env.JAZ_BROWSER_SMOKE_DIR!
+    await writeFile(join(dir, dest), await readFile(join(dir, source)))
     response.writeHead(204)
     response.end()
     return
@@ -353,7 +355,7 @@ body{font:16px system-ui;padding:60px;background:#faf9f6;color:#242424}form{disp
     width: 1050,
     height: 850,
     show: false,
-    focusable: !enforceHidden && !botChat && !wordDocuments && !marketplace && process.env.JAZ_BROWSER_SMOKE_SUITE !== 'cloud-thread-history',
+    focusable: !enforceHidden && !botChat && !marketplace && process.env.JAZ_BROWSER_SMOKE_SUITE !== 'cloud-thread-history',
     webPreferences: {
       ...previewHostPreferences(join(process.env.JAZ_BROWSER_SMOKE_DIR!, 'preload.js')),
       offscreen: marketplace || environmentPublish || botChat,

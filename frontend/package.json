@@ -38,6 +38,7 @@
     "@fontsource-variable/inter": "^5.2.8",
     "@fontsource-variable/jetbrains-mono": "^5.2.8",
     "@fontsource/instrument-serif": "^5.2.8",
+    "@gluonfield/pptx-renderer": "https://codeload.github.com/gluonfield/pptx-renderer/tar.gz/945c0b03b076c17c10e4d9affca3bea39f2cb1b4",
     "@jitl/quickjs-wasmfile-release-sync": "0.32.0",
     "@lezer/highlight": "^1.2.3",
     "@modelcontextprotocol/client": "2.4.0",

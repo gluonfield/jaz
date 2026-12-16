@@ -59,6 +59,7 @@ test('current thread material keeps its correct panel targets and deduplicates r
   const inputs = {
     session,
     messages: [{ role: 'assistant', content: [
+      '[Yield](<reports/Q4.PPTX#page=2>)',
       '[Launch plan](<docs/Launch plan.md#text=Ship%20date>)',
       '[/fake/Caption.md](<docs/Actual.md>)',
       '[Revenue chart](?page=sketches&item=chart)',
@@ -84,9 +85,10 @@ test('current thread material keeps its correct panel targets and deduplicates r
   }
   const items = threadPanelItems(inputs)
   expect(items.map(({ label }) => label).sort()).toEqual([
-    '/fake/Caption.md', 'Launch plan', 'Linked app', 'Published report', 'Revenue chart', 'Saved before the rename', 'Saved from preview', 'Sketches',
+    '/fake/Caption.md', 'Launch plan', 'Linked app', 'Published report', 'Revenue chart', 'Saved before the rename', 'Saved from preview', 'Sketches', 'Yield',
   ])
   const tabs = Object.fromEntries(items.map(({ label, tab }) => [label, tab]))
+  expect(tabs.Yield).toEqual({ kind: 'file', file: { path: '/workspace/reports/Q4.PPTX', location: { page: 2 } } })
   expect(tabs['Launch plan']).toEqual({ kind: 'file', file: { path: '/workspace/docs/Launch plan.md', location: { text: 'Ship date' } } })
   expect(tabs['/fake/Caption.md']).toEqual({ kind: 'file', file: { path: '/workspace/docs/Actual.md' } })
   expect(tabs['Revenue chart']).toMatchObject({ kind: 'canvas', target: { page: 'sketches', item: 'chart' } })

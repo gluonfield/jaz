@@ -1,0 +1,91 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { StrictMode } from 'react'
+import { createRoot } from 'react-dom/client'
+import { FileReaderPanel } from '@/components/session/FileReaderPanel'
+import { apiBaseUrl, setApiBaseUrl } from '@/lib/api/client'
+import { preparedSendMessage, type SendMessageHandler } from '@/lib/sendMessage'
+import { LOCAL_BACKEND_URL } from '@shared/localBackend'
+
+export async function exercisePresentations() {
+  const host = document.createElement('div')
+  host.style.cssText = 'position:fixed;inset:0;background:var(--color-bg);z-index:9999'
+  document.body.append(host)
+  const root = createRoot(host)
+  const client = new QueryClient()
+  const previousBackend = apiBaseUrl()
+  setApiBaseUrl(LOCAL_BACKEND_URL)
+  const until = async (message: string, check: () => unknown) => {
+    const deadline = performance.now() + 10000
+    while (!check()) {
+      if (performance.now() > deadline) throw new Error(message + ' — ' + host.innerText.slice(0, 300))
+      await new Promise((resolve) => setTimeout(resolve, 25))
+    }
+  }
+  const button = (label: string) => host.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)
+  const slide = () => host.querySelector<HTMLElement>('[aria-label="Slide 2 of 3"]')
+  const sent: string[] = []
+  const send: SendMessageHandler = (text, options) => {
+    const [context] = preparedSendMessage(options).contexts
+    if (context?.type !== 'selection') throw new Error('Expected a slide selection')
+    sent.push(text, context.text)
+  }
+  const render = (onSend?: SendMessageHandler) => root.render(<StrictMode>
+    <QueryClientProvider client={client}>
+      <FileReaderPanel sessionId="tabs" fileRef={{ path: 'yield.pptx' }} visible working onSend={onSend} onOpenFile={() => {}} onClose={() => {}} />
+    </QueryClientProvider>
+  </StrictMode>)
+  try {
+    render(send)
+    await until('No presentation thumbnails', () => button('Slide 2')?.textContent?.includes('Monthly yield'))
+    button('Slide 2')!.click()
+    await until('No chart on slide 2', () => slide()?.querySelector('canvas'))
+    const caption = Array.from(slide()!.querySelectorAll('span')).find((el) => el.textContent === 'Monthly yield')!
+    const box = caption.getBoundingClientRect()
+    await window.smoke.pointer('mouseMove', box.left + 5, box.top + box.height / 2)
+    await until('No element action', () => button('Ask for changes'))
+    await window.smoke.capture('presentation-hover')
+    const action = button('Ask for changes')!.getBoundingClientRect()
+    const x = action.left + action.width / 2
+    const y = action.top + action.height / 2
+    await window.smoke.pointer('mouseMove', x, y)
+    await window.smoke.pointer('mouseDown', x, y)
+    await window.smoke.pointer('mouseUp', x, y)
+    await until('No inline change request', () => host.querySelector('input[placeholder="Describe your changes…"]'))
+    await window.smoke.capture('presentation-edit')
+    for (const key of 'shorten') await window.smoke.key(key)
+    await window.smoke.key('Enter')
+    await until('No slide message', () => sent.length)
+    if (sent.length !== 2 || sent[0] !== 'shorten' || !['yield.pptx', 'Slide 2', 'ppt/slides/slide3.xml', '42', 'Subtitle', 'Monthly yield'].every(value => sent[1].includes(value))) {
+      throw new Error('Wrong slide or grouped shape in message: ' + JSON.stringify(sent))
+    }
+    const original = slide()!.getBoundingClientRect().width
+    button('Zoom in')!.click()
+    await until('Zoom did not change the slide', () => slide()!.getBoundingClientRect().width > original)
+    const updated = await fetch('/slides-fixture', { method: 'POST' })
+    if (!updated.ok) throw new Error('Could not update deck')
+    await until('Lost current slide or failed to reload', () => slide()?.textContent?.includes('Revised monthly yield'))
+    if (slide()!.getBoundingClientRect().width <= original) throw new Error('Zoom reset after reload')
+    if (performance.getEntriesByType('resource').some(entry => entry.name.includes('example.invalid/remote.png'))) throw new Error('External picture requested')
+    button('Fit slide')!.click()
+    button('Next slide')!.click()
+    await until('Next slide failed', () => button('Next slide')?.disabled)
+    host.style.width = '360px'
+    const last = host.querySelector<HTMLElement>('[aria-label="Slide 3 of 3"]')!
+    await until('Last slide did not resize', () => last.clientWidth > 0 && last.clientWidth < 360)
+    const rect = last.getBoundingClientRect()
+    await window.smoke.pointer('mouseMove', rect.left + 5, rect.top + 5)
+    await until('No slide action on the background', () => button('Ask for changes'))
+    render(undefined)
+    await until('Read-only slide control remained', () => !button('Ask for changes'))
+    await window.smoke.pointer('mouseMove', rect.left + rect.width / 2, rect.top + rect.height / 2)
+    await new Promise(requestAnimationFrame)
+    if (button('Ask for changes')) throw new Error('Read-only hover allowed a change request')
+    await window.smoke.capture('presentation-narrow')
+    if (host.scrollWidth > host.clientWidth) throw new Error('Presentation exceeds narrow panel')
+  } finally {
+    root.unmount()
+    host.remove()
+    client.clear()
+    setApiBaseUrl(previousBackend)
+  }
+}

@@ -49,7 +49,7 @@ export function SidePanel({
   sideChatEvents: SessionEvent[]
   onAddBrowserAnnotation?: (annotation: BrowserAnnotation, screenshot?: Attachment) => void
   onUploadAttachment?: (file: File) => Promise<Attachment>
-  onSend: SendMessageHandler
+  onSend?: SendMessageHandler
   queue?: QueueAppender
   onSendSideChat: (sideChatID: string, message: string, options?: SendMessageOptions) => Promise<void>
   overview?: ReactNode
@@ -117,7 +117,7 @@ export function SidePanel({
                 <TerminalPanel session={session} visible={visible} />
               ) : tab.kind === 'file' ? (
                 <SidePanelCloseGuard value={(guard) => panel.registerCloseGuard(tab.id, guard)}>
-                  <FileReaderPanel sessionId={session.id} cloudRunId={cloudRunId} fileRef={tab.file} visible={visible} working={working} onOpenFile={panel.openFile} onClose={panel.close} />
+                  <FileReaderPanel sessionId={session.id} cloudRunId={cloudRunId} fileRef={tab.file} visible={visible} working={working} onSend={onSend} onOpenFile={panel.openFile} onClose={panel.close} />
                 </SidePanelCloseGuard>
               ) : tab.kind === 'diff' ? (
                 <CodeDiffPanel sessionId={session.id} visible={visible} isCloud={isCloudSession} repo={tab.repo} onSelectRepo={panel.openDiff} />

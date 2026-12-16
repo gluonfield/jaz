@@ -48,6 +48,7 @@ import { exerciseCanvasPages } from './canvas-pages'
 import { exerciseImages } from './images'
 import { exerciseMarkdownDocuments } from './markdown-documents'
 import { exerciseSpreadsheetReload } from './spreadsheet-reload'
+import { exercisePresentations } from './presentations'
 import { exerciseWordDocuments } from './word-documents'
 import { exerciseMarkdownArtifacts } from './markdown-artifacts'
 import { exerciseBrowserAppearance } from './appearance'
@@ -198,7 +199,9 @@ function Fixture() {
         await exerciseWordDocuments()
         progress('Open spreadsheet follows the file')
         await exerciseSpreadsheetReload()
-        window.smoke.result({ ok: true, checks: ['Word highlights split runs and a line break in a visible table cell, skips hidden text, matches Unicode case and literal punctuation, relocates within the same frame, clears an absent quote, blocks document HTML and remote content, and downloads the original bytes', 'an open spreadsheet shows the rewritten file in the same grid while the agent works'] })
+        progress('Presentation reader and slide comments')
+        await exercisePresentations()
+        window.smoke.result({ ok: true, checks: ['Word highlights split runs and a line break in a visible table cell, skips hidden text, matches Unicode case and literal punctuation, relocates within the same frame, clears an absent quote, blocks document HTML and remote content, and downloads the original bytes', 'an open spreadsheet shows the rewritten file in the same grid while the agent works', 'presentation navigation, zoom, scoped change requests and live replacement'] })
         return
       }
       if (!suite || suite === 'markdown-documents') {

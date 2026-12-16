@@ -556,7 +556,7 @@ export function ThreadView({
         overviewLabel={overviewLabel}
         onAddBrowserAnnotation={isReadOnly ? undefined : composerContexts.addBrowserAnnotation}
         onUploadAttachment={isReadOnly ? undefined : uploadAttachment}
-        onSend={handleSend}
+        onSend={isReadOnly ? undefined : handleSend}
         queue={isReadOnly ? undefined : queue?.append}
         onSendSideChat={handleSideChatSend}
       />

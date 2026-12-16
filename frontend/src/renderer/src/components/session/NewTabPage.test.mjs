@@ -17,7 +17,7 @@ test('the side panel New tab opens addresses, tools and searched artifacts in it
       target: 'browser',
       outdir: output,
       naming: 'renderer.js',
-      define: { 'import.meta.env': '{}', 'import.meta.url': 'location.href' },
+      define: { 'import.meta.env': '{}' },
       // The panel's other tabs use Vite import suffixes: raw text, and worker and
       // asset URLs that no New tab path loads. Nothing here reads layout, so
       // their stylesheets stay out.
