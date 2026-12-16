@@ -95,6 +95,7 @@ func (session Session) DecideTurn(input TurnInput) turnengine.Action {
 	}
 	if session.SourceType == SourceBot && cmd.Mode == turnengine.SendMode {
 		cmd.Mode = turnengine.ImmediateMode
+		cmd.ExpectedID = state.ActiveID
 	}
 	return state.Decide(cmd)
 }

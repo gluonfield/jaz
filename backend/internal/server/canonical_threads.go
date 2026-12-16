@@ -85,7 +85,9 @@ func (s *Server) canonicalThread(handle func(http.ResponseWriter, *http.Request,
 }
 
 func (s *Server) cancelCanonicalThread(w http.ResponseWriter, _ *http.Request, session storage.Session) {
-	defer s.lockPromptAdmission(session.ID)()
+	if session.SourceType != storage.SourceBot || session.ActiveTurnID() == "" {
+		defer s.lockPromptAdmission(session.ID)()
+	}
 	cmd := turnengine.Command{Mode: turnengine.CancelMode, ExpectedID: session.ActiveTurnID()}
 	decision, err := s.Store.DecideTurn(session.ID, storage.TurnInput{Command: cmd})
 	if err != nil {

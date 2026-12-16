@@ -831,6 +831,38 @@ func TestCanonicalTurnUsesLockedSession(t *testing.T) {
 	}
 }
 
+func TestCanonicalBotCancelRejectsReplacedTurn(t *testing.T) {
+	store, err := sqlitestore.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	thread, err := store.CreateSession(storage.CreateSession{Runtime: storage.RuntimeACP, SourceType: storage.SourceBot})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.StartSessionTurn(thread.ID, storage.Turn{ID: "original"}); err != nil {
+		t.Fatal(err)
+	}
+	stale, err := store.LoadSession(thread.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.FinishSessionTurn(thread.ID, storage.StatusIdle, "", time.Now(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.StartSessionTurn(thread.ID, storage.Turn{ID: "successor"}); err != nil {
+		t.Fatal(err)
+	}
+	agent := &fakeACPManager{job: acp.Job{ID: thread.ID, State: acp.StateRunning}}
+	srv := &Server{Store: store, ACP: agent, Locks: sessionlock.New()}
+	response := httptest.NewRecorder()
+	srv.cancelCanonicalThread(response, httptest.NewRequest("POST", "/v1/threads/"+thread.ID+"/cancel", nil), stale)
+	if response.Code != http.StatusConflict || agent.cancelled {
+		t.Fatalf("stale bot Stop = %d %s, canceled = %v", response.Code, response.Body, agent.cancelled)
+	}
+}
+
 func TestCanonicalInputResumesInterruptedThread(t *testing.T) {
 	store, err := sqlitestore.New(t.TempDir())
 	if err != nil {

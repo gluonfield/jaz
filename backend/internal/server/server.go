@@ -57,6 +57,7 @@ type ACPManager interface {
 	ContinueGoal(context.Context, string) (acp.Job, error)
 	Compact(context.Context, acp.CompactRequest) (acp.Job, error)
 	Steer(context.Context, acp.SteerRequest) (acp.Job, error)
+	SendNow(context.Context, acp.SendRequest) (acp.Job, error)
 	CanSteer(string) bool
 	SendSideChat(context.Context, acp.SideChatRequest) error
 	Status(string) (acp.Job, error)

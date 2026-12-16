@@ -297,7 +297,7 @@ func (s *Server) admitCanonicalTurn(w http.ResponseWriter, r *http.Request, sess
 	bot := turn.Session.SourceType == storage.SourceBot
 	directStart := turn.Action == turnengine.Start && (bot || strict && input.Command.Mode != turnengine.QueueMode)
 	if directStart || turn.Action == turnengine.Steer || turn.Action == turnengine.Replace {
-		err = s.sendCanonicalInput(r, turn, req.parentVisible)
+		err = s.sendCanonicalInput(r, turn, req)
 		if err == nil {
 			s.publishMessagesChanged(id)
 			return turn, true
@@ -331,7 +331,7 @@ func (s *Server) admitCanonicalTurn(w http.ResponseWriter, r *http.Request, sess
 	return turn, true
 }
 
-func (s *Server) sendCanonicalInput(r *http.Request, turn threads.Submission, parentVisible bool) error {
+func (s *Server) sendCanonicalInput(r *http.Request, turn threads.Submission, req localPrompt) error {
 	if s.ACP == nil {
 		return acp.ErrSteeringUnsupported
 	}
@@ -347,18 +347,20 @@ func (s *Server) sendCanonicalInput(r *http.Request, turn threads.Submission, pa
 		return err
 	}
 	send := s.ACP.Steer
-	switch turn.Action {
-	case turnengine.Replace:
+	switch {
+	case req.command == turnengine.SendMode && session.SourceType == storage.SourceBot:
+		send = s.ACP.SendNow
+	case turn.Action == turnengine.Replace:
 		send = s.ACP.Interrupt
-	case turnengine.Start:
+	case turn.Action == turnengine.Start:
 		send = s.ACP.Send
-		if session.Title == "" {
-			s.TitleThread(session, message.Text)
-		}
+	}
+	if turn.Action == turnengine.Start && session.Title == "" {
+		s.TitleThread(session, message.Text)
 	}
 	_, err = send(ctx, acp.SendRequest{
 		Completion: acp.CompletionAsync, Session: session.ID, ExpectedTurnID: session.ActiveTurnID(), Message: message.Text, Contexts: message.Contexts, Attachments: attachments,
-		PlanRequested: message.PlanRequested, GoalRequested: message.GoalRequested, FromUser: true, ParentVisible: parentVisible,
+		PlanRequested: message.PlanRequested, GoalRequested: message.GoalRequested, FromUser: true, ParentVisible: req.parentVisible,
 		ClientRequestID: message.ClientRequestID, Receipt: turn.Receipt,
 	})
 	return err

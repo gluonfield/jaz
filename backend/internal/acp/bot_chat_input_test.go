@@ -296,6 +296,7 @@ func TestChatSendGeneratesItsTitleOnce(t *testing.T) {
 		t.Fatalf("Send = %s", response.Body.String())
 	}
 	jaz.eventually("the generated title", func() bool { return jaz.session(thread.ID).TitleLocked })
+	jaz.idle(thread.ID)
 	if jaz.promptsContaining("Write a concise 2-6 word display title") != 1 || jaz.promptsContaining("\"text\":\"repair generated thread names\"") != 1 {
 		t.Fatalf("Send duplicated its first prompt or title: %q", jaz.prompts())
 	}
@@ -356,8 +357,20 @@ func TestBotChatSendDuringProviderRetryReachesLiveInput(t *testing.T) {
 	if otherResponse.Code != http.StatusCreated {
 		t.Fatalf("pending input blocked another bot: %s", otherResponse.Body.String())
 	}
-	if _, err := jaz.manager.Cancel(jaz.ctx, bot.ID); err != nil {
-		t.Fatal(err)
+	stop := httptest.NewRecorder()
+	stopped := make(chan struct{})
+	go func() {
+		request := httptest.NewRequest(http.MethodPost, "/v1/threads/"+bot.ID+"/cancel", nil)
+		jaz.server.Handler().ServeHTTP(stop, request)
+		close(stopped)
+	}()
+	select {
+	case <-stopped:
+	case <-jaz.ctx.Done():
+		t.Fatal("Stop blocked behind pending input")
+	}
+	if stop.Code != http.StatusOK || !strings.Contains(stop.Body.String(), `"canceled":true`) {
+		t.Fatalf("Stop = %d %s", stop.Code, stop.Body)
 	}
 	for i, done := range []<-chan struct{}{finished, secondFinished} {
 		select {
