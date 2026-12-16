@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { ARTIFACT_START_HEIGHT, artifactFrameHeight } from '@/lib/artifacts'
 import { useArtifactTheme } from '@/lib/hooks/useArtifactThemeCSS'
 import { isWebLink } from '@/lib/publicShare'
-
-const MIN_HEIGHT = 180
 
 // HTML from a public link, loaded straight from Cloud, which serves it under an
 // opaque origin that reaches no network but its own bundle. The frame's name
@@ -13,11 +12,11 @@ export function PublicFrame({ title, src, fill = false }: { title: string; src: 
   const theme = useArtifactTheme()
   const name = useMemo(() => JSON.stringify({ 'jaz-theme': theme }), [theme])
   const frame = useRef<HTMLIFrameElement>(null)
-  const [height, setHeight] = useState(280)
+  const [height, setHeight] = useState(ARTIFACT_START_HEIGHT)
   useEffect(() => {
     const listen = ({ source, data }: MessageEvent) => {
       if (source !== frame.current?.contentWindow) return
-      if (data?.type === 'jaz:artifact-height' && Number.isFinite(data.height)) setHeight(Math.max(MIN_HEIGHT, Math.ceil(data.height)))
+      if (data?.type === 'jaz:artifact-height') setHeight(artifactFrameHeight(data.height))
       if (data?.type === 'jaz:artifact-link' && isWebLink(data.href)) window.open(data.href, '_blank', 'noopener,noreferrer')
     }
     window.addEventListener('message', listen)

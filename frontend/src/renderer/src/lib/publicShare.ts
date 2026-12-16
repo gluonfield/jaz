@@ -33,7 +33,8 @@ export interface PublicShareApp {
   description: string
   entry_path: string
   content_url: string
-  // A whole HTML page, which lays itself out; links shared before Cloud said so lack it.
+  // A whole HTML page, which lays itself out. Cloud omits it for fragments and
+  // for links shared before it recorded the difference.
   page?: boolean
 }
 

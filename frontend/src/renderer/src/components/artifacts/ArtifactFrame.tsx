@@ -1,7 +1,7 @@
 import { LoaderCircle } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { buildArtifactDocument } from '@/lib/artifactDocument'
-import { artifactErrorForDisplay, type AgentState, type ArtifactInput, type ResolvedAsset } from '@/lib/artifacts'
+import { ARTIFACT_START_HEIGHT, artifactErrorForDisplay, artifactFrameHeight, type AgentState, type ArtifactInput, type ResolvedAsset } from '@/lib/artifacts'
 import { useArtifactThemeCSS } from '@/lib/hooks/useArtifactThemeCSS'
 
 interface ArtifactMessage {
@@ -16,13 +16,6 @@ interface ArtifactMessage {
   state?: unknown
   id?: string
   path?: string
-}
-
-const MIN_HEIGHT = 180
-
-function clampHeight(height: number): number {
-  if (!Number.isFinite(height)) return MIN_HEIGHT
-  return Math.max(MIN_HEIGHT, Math.ceil(height))
 }
 
 export function ArtifactFrame({ input, data, agentState, viewState, pluginView = false, assetOrigin, pending = false, executionError = '', onSendPrompt, onOpenLink, onOpenView, onViewState, onResolveAsset }: {
@@ -43,7 +36,7 @@ export function ArtifactFrame({ input, data, agentState, viewState, pluginView =
   const theme = useArtifactThemeCSS()
   const frameRef = useRef<HTMLIFrameElement>(null)
   const savedViewState = useRef(viewState)
-  const [height, setHeight] = useState(280)
+  const [height, setHeight] = useState(ARTIFACT_START_HEIGHT)
   const [error, setError] = useState('')
   const [built] = useState({ data, agentState })
   const hasResolveAsset = Boolean(onResolveAsset)
@@ -65,7 +58,7 @@ export function ArtifactFrame({ input, data, agentState, viewState, pluginView =
   useEffect(sendData, [sendData])
 
   useEffect(() => {
-    setHeight(280)
+    setHeight(ARTIFACT_START_HEIGHT)
     setError('')
   }, [doc])
 
@@ -73,7 +66,7 @@ export function ArtifactFrame({ input, data, agentState, viewState, pluginView =
     const onMessage = (event: MessageEvent<ArtifactMessage>) => {
       if (event.source !== frameRef.current?.contentWindow) return
       const message = event.data
-      if (message?.type === 'jaz:artifact-height') setHeight(clampHeight(message.height ?? 0))
+      if (message?.type === 'jaz:artifact-height') setHeight(artifactFrameHeight(message.height ?? 0))
       if (message?.type === 'jaz:artifact-error') {
         const error = artifactErrorForDisplay(message.message ?? 'Artifact error')
         if (error) setError(error)

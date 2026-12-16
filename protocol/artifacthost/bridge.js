@@ -7,7 +7,7 @@
       return null;
     }
   })();
-  if (theme && typeof theme.vars === 'object' && document.currentScript) {
+  if (theme?.vars && document.currentScript) {
     const style = document.createElement('style');
     document.currentScript.before(style);
     const root = style.sheet.cssRules[style.sheet.insertRule(':root{}')].style;

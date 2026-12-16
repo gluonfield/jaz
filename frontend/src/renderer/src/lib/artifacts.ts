@@ -28,6 +28,16 @@ export function artifactErrorForDisplay(message: string): string | undefined {
   return message === RESIZE_OBSERVER_LAYOUT_WARNING ? undefined : message
 }
 
+// An artifact frame opens at the start height, then takes the height its
+// document reports, never less than the minimum. Public links size it the same way.
+export const ARTIFACT_START_HEIGHT = 280
+const ARTIFACT_MIN_HEIGHT = 180
+
+export function artifactFrameHeight(reported: number): number {
+  if (!Number.isFinite(reported)) return ARTIFACT_MIN_HEIGHT
+  return Math.max(ARTIFACT_MIN_HEIGHT, Math.ceil(reported))
+}
+
 export function sanitizeAssetOrigin(raw?: string): string {
   if (!raw) return ''
   try {

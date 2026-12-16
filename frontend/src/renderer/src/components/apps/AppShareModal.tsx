@@ -47,6 +47,7 @@ export function AppShareModal({ app, onClose }: { app: JazApp; onClose: () => vo
         space_id: visibility === 'space' ? projectId : null,
         member_user_ids: visibility === 'selected' ? memberIds : undefined,
       }),
+    scope: { id: `app:${app.id}` },
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: keys.appsRoot }),
     onError: (error) => toast(error.message, 'danger'),
   })
