@@ -1,10 +1,10 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { FileReaderPanel } from '@/components/session/FileReaderPanel'
 import { apiBaseUrl, setApiBaseUrl } from '@/lib/api/client'
 import { preparedSendMessage, type SendMessageHandler } from '@/lib/sendMessage'
 import { LOCAL_BACKEND_URL } from '@shared/localBackend'
+import { openTabMenu, ReaderTab } from './reader-tab'
 
 export async function exercisePresentations() {
   const host = document.createElement('div')
@@ -43,7 +43,7 @@ export async function exercisePresentations() {
   }
   const render = (onSend?: SendMessageHandler, page?: number) => root.render(<StrictMode>
     <QueryClientProvider client={client}>
-      <FileReaderPanel sessionId="tabs" fileRef={{ path: 'yield.pptx', location: page ? { page } : undefined }} visible working onSend={onSend} onOpenFile={() => {}} />
+      <ReaderTab sessionId="tabs" fileRef={{ path: 'yield.pptx', location: page ? { page } : undefined }} visible working onSend={onSend} onOpenFile={() => {}} onClose={() => {}} />
     </QueryClientProvider>
   </StrictMode>)
   try {
@@ -52,6 +52,11 @@ export async function exercisePresentations() {
     await until('No presentation thumbnails', () => button('Slide 2')?.textContent?.includes('Monthly yield'))
     await until('No chart on linked slide', () => slide()?.querySelector('canvas'))
     await window.smoke.capture('presentation')
+    if (host.querySelector('form')) throw new Error('The presentation tab repeats its path in a second bar')
+    const tabMenu = await openTabMenu(host)
+    if (tabMenu.textContent !== 'Copy pathDownload fileClose') throw new Error('Wrong presentation tab menu: ' + tabMenu.textContent)
+    await window.smoke.key('Escape')
+    await until('The tab menu did not close', () => !document.querySelector('[role="menu"][aria-label="Tab actions"]'))
     button('Slide 1')!.click()
     await until('Thumbnail did not navigate', () => current() === 'Slide 1')
     render(send, 2)

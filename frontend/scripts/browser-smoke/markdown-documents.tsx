@@ -3,7 +3,6 @@ import { createMemoryHistory, createRootRoute, createRouter, RouterContextProvid
 import { useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { FileReaderLinkProvider, MessageMarkdown } from '@/components/session/MessageMarkdown'
-import { SidePanelCloseGuard } from '@/components/session/SidePanelState'
 import { keys } from '@/lib/query/keys'
 import type { SessionFileRead } from '@/lib/api/types'
 import type { FileReference } from '@shared/fileReader'
@@ -38,7 +37,6 @@ export async function exerciseMarkdownDocuments() {
   const saves: { over: string | null; content: string }[] = []
   const created: string[] = []
   let refuseWrites = false
-  let closeGuard: (() => Promise<boolean>) | undefined
   const originalFetch = window.fetch
   window.fetch = async (input, init) => {
     const url = new URL(String(input), location.href)
@@ -76,14 +74,7 @@ export async function exerciseMarkdownDocuments() {
           }}><MessageMarkdown text={path} /></FileReaderLinkProvider>
         </div>
         {file ? <div className="h-[55%] min-h-0 border border-border" data-document-reader>
-          <SidePanelCloseGuard value={(guard) => {
-            closeGuard = guard
-            return () => { closeGuard = undefined }
-          }}>
-            <ReaderTab sessionId="documents" fileRef={file} visible onOpenFile={(next) => { linked = next }} onClose={async () => {
-              if (!closeGuard || await closeGuard()) setFile(null)
-            }} />
-          </SidePanelCloseGuard>
+          <ReaderTab sessionId="documents" fileRef={file} visible onOpenFile={(next) => { linked = next }} onClose={() => setFile(null)} />
         </div> : null}
       </div>
     </QueryClientProvider>
@@ -142,9 +133,8 @@ export async function exerciseMarkdownDocuments() {
         return false
       }
       try {
-        if (!closeGuard || await closeGuard()) throw new Error('Closing the tab would discard unsaved edits')
         await click(reader.querySelector('[role="tablist"] button[aria-label^="Close"]'))
-        await until(() => asked === 2)
+        await until(() => asked === 1)
         if (!reader.isConnected) throw new Error('Closing the document discarded unsaved edits')
       } finally {
         window.confirm = confirm

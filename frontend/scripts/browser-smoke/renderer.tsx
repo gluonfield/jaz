@@ -201,7 +201,7 @@ function Fixture() {
         await exerciseSpreadsheetReload()
         progress('Presentation reader and slide comments')
         await exercisePresentations()
-        window.smoke.result({ ok: true, checks: ['Word highlights split runs and a line break in a visible table cell, skips hidden text, matches Unicode case and literal punctuation, relocates within the same frame, clears an absent quote, blocks document HTML and remote content, and downloads the original bytes', 'an open spreadsheet shows the rewritten file in the same grid while the agent works', 'presentation navigation, zoom, scoped change requests and live replacement'] })
+        window.smoke.result({ ok: true, checks: ['Word highlights split runs and a line break in a visible table cell, skips hidden text, matches Unicode case and literal punctuation, relocates within the same frame, clears an absent quote, blocks document HTML and remote content, and downloads the original bytes', 'an open spreadsheet shows the rewritten file in the same grid while the agent works', 'presentation in its own tab with its file actions on the tab menu, navigation, zoom, scoped change requests and live replacement'] })
         return
       }
       if (!suite || suite === 'markdown-documents') {
@@ -211,7 +211,7 @@ function Fixture() {
         progress('Mermaid rendering, math, streaming, themes and source fallback')
         await exerciseMermaid()
         if (suite === 'markdown-documents') {
-          window.smoke.result({ ok: true, checks: ['document cards and title-only reader; scoped authored contents links, duplicate and Unicode headings, stable thread URL; typing saves the edited line over the version read, agent writes show, a refused save asks, source blocks edit as Markdown, tables edit in cells, the slash menu, toolbar and selection menu act, pictures and pasted Markdown land; compact file menu sits beside X; X closes reader and preserves chat; desktop and phone'] })
+          window.smoke.result({ ok: true, checks: ['document cards and title-only reader; scoped authored contents links, duplicate and Unicode headings, stable thread URL; typing saves the edited line over the version read, agent writes show, a refused save asks, source blocks edit as Markdown, tables edit in cells, the slash menu, toolbar and selection menu act, pictures and pasted Markdown land; file actions sit on the tab menu; closing the tab asks before discarding edits, closes the reader and preserves chat; desktop and phone'] })
           return
         }
       }

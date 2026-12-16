@@ -21,7 +21,7 @@ import { SwarmOverviewPanel } from '@/components/session/SwarmOverviewPanel'
 import { SidePanelTabs } from '@/components/session/SidePanelTabs'
 import type { CanvasTarget } from '@/lib/sidePanelTabs'
 import { useIsMobile } from '@/lib/hooks/useIsMobile'
-import { SidePanelCloseGuard, SidePanelTabMenu, type useSidePanelState } from '@/components/session/SidePanelState'
+import { SidePanelTabBody, type useSidePanelState } from '@/components/session/SidePanelState'
 
 function TabBody({ id, active, visible, children }: { id: string; active: boolean; visible: boolean; children: ReactNode }) {
   const [mounted, setMounted] = useState(visible)
@@ -117,11 +117,9 @@ export function SidePanel({
               ) : tab.kind === 'terminal' ? (
                 <TerminalPanel session={session} visible={visible} />
               ) : tab.kind === 'file' ? (
-                <SidePanelCloseGuard value={(guard) => panel.registerCloseGuard(tab.id, guard)}>
-                  <SidePanelTabMenu value={(rows) => panel.registerTabMenu(tab.id, rows)}>
-                    <FileReaderPanel sessionId={session.id} cloudRunId={cloudRunId} fileRef={tab.file} visible={visible} working={working} onSend={onSend} onOpenFile={panel.openFile} />
-                  </SidePanelTabMenu>
-                </SidePanelCloseGuard>
+                <SidePanelTabBody value={panel.tabBody(tab.id)}>
+                  <FileReaderPanel sessionId={session.id} cloudRunId={cloudRunId} fileRef={tab.file} visible={visible} working={working} onSend={onSend} onOpenFile={panel.openFile} />
+                </SidePanelTabBody>
               ) : tab.kind === 'diff' ? (
                 <CodeDiffPanel sessionId={session.id} visible={visible} isCloud={isCloudSession} repo={tab.repo} onSelectRepo={panel.openDiff} />
               ) : tab.kind === 'app' ? (

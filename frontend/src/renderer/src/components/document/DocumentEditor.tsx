@@ -4,7 +4,7 @@ import type { EditorView } from '@tiptap/pm/view'
 import { EditorContent, ReactNodeViewRenderer, useEditor } from '@tiptap/react'
 import { useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { FileReaderLinkProvider, usePreviewLink } from '@/components/session/MessageMarkdown'
-import { SidePanelCloseGuard } from '@/components/session/SidePanelState'
+import { SidePanelTabBody } from '@/components/session/SidePanelState'
 import { FileActions } from '@/components/session/FileActions'
 import { Button } from '@/components/ui/Button'
 import { useToast } from '@/components/ui/toast'
@@ -71,9 +71,9 @@ export function DocumentEditor({
     conflict: 412,
     delay: 2000,
   })
-  const registerCloseGuard = useContext(SidePanelCloseGuard)
+  const tab = useContext(SidePanelTabBody)
   const canClose = useCallback(async () => !(await unsaved()) || window.confirm('Discard your edits to this document?'), [unsaved])
-  useEffect(() => registerCloseGuard?.(canClose), [registerCloseGuard, canClose])
+  useEffect(() => tab?.guardClose(canClose), [tab, canClose])
   const openLink = (view: EditorView, link: HTMLAnchorElement) => {
     const target = markdownLinkTarget(link.dataset.fileHref ?? link.getAttribute('href') ?? '', link.textContent, { sessionId, documentPath: file.path })
     switch (target?.kind) {
