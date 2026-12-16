@@ -61,26 +61,31 @@ export async function exercisePresentations() {
     await until('Thumbnail did not navigate', () => current() === 'Slide 1')
     render(send, 2)
     await until('Reopening the same slide link did not navigate', () => slide()?.querySelector('canvas'))
-    const caption = Array.from(slide()!.querySelectorAll('span')).find((el) => el.textContent === 'Monthly yield')!
-    const box = caption.getBoundingClientRect()
-    const startX = box.left + 5
-    const startY = box.top + box.height / 2
+    const caption = () => Array.from(slide()!.querySelectorAll('span')).find((el) => el.textContent === 'Monthly yield')!
+    const hoverCaption = async (offset: number) => {
+      const box = caption().getBoundingClientRect()
+      const x = box.left + offset
+      const y = box.top + box.height / 2
+      await window.smoke.pointer('mouseMove', x, y)
+      return { x, y }
+    }
     toggle().click()
-    await window.smoke.pointer('mouseMove', startX, startY)
+    await hoverCaption(5)
     await new Promise(requestAnimationFrame)
     if (button('Ask for changes')) throw new Error('Change requests stayed on after turning them off')
     toggle().click()
-    await window.smoke.pointer('mouseMove', startX + 1, startY)
+    const start = await hoverCaption(6)
     await until('No element action', () => button('Ask for changes'))
     await settle()
     await window.smoke.capture('presentation-hover')
     const action = button('Ask for changes')!.getBoundingClientRect()
-    const shape = caption.closest('[data-pptx-target]')!.getBoundingClientRect()
-    if (Math.abs(action.left + action.width / 2 - (shape.left + shape.width / 2)) > 2) throw new Error('Element action is not centred on the shape')
+    const shape = caption().closest('[data-pptx-target]')!.getBoundingClientRect()
     const x = action.left + action.width / 2
     const y = action.top + action.height / 2
+    const centre = shape.left + shape.width / 2
+    if (Math.abs(x - centre) > 2) throw new Error(`Element action is not centred on the shape (${x} vs ${centre})`)
     for (let step = 1; step <= 12; step++) {
-      await window.smoke.pointer('mouseMove', startX + (x - startX) * step / 12, startY + (y - startY) * step / 12)
+      await window.smoke.pointer('mouseMove', start.x + (x - start.x) * step / 12, start.y + (y - start.y) * step / 12)
       await new Promise(requestAnimationFrame)
     }
     await window.smoke.pointer('mouseDown', x, y)
