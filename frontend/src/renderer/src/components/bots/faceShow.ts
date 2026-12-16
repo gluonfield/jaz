@@ -1,7 +1,6 @@
-// The show a busy bot face plays: a loop of acts in face units, written into
-// the SVG by the face clock in faceMotion. Hops rise up to 40 units above the
-// face; beside it nothing passes about 25, the room a pinned tile keeps at the
-// Bots panel's edge.
+// A busy bot face's show, in units of a 100-unit face. Hops rise up to 40
+// units above it; beside it nothing passes about 25, the room a pinned tile
+// keeps at the Bots panel's edge.
 
 // An extra drawn around the body, named by its data-mark; one left out of a
 // pose hides.
@@ -81,7 +80,7 @@ const SHIMMY: Act = {
 }
 
 const SHOW = [LIQUID, LIQUID, BOUNCE, BOUNCE, TINKER, TINKER, TINKER, SHIMMY, SHIMMY]
-const SHOW_LENGTH = SHOW.reduce((sum, act) => sum + act.length, 0)
+export const SHOW_LENGTH = SHOW.reduce((sum, act) => sum + act.length, 0)
 
 // Seconds into the show at a random act boundary, so faces busy together differ.
 export function showCue(): number {

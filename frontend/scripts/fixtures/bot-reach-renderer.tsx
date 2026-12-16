@@ -3,6 +3,7 @@ import { createMemoryHistory, createRootRoute, createRoute, createRouter, Router
 import { createRoot } from 'react-dom/client'
 import { BotDetails } from '@/components/bots/BotDetails'
 import { BotsPanel } from '@/components/bots/BotsPanel'
+import { SHOW_LENGTH } from '@/components/bots/faceShow'
 import { BrowserWorkspace } from '@/components/browser/BrowserWorkspace'
 import { SidePanel } from '@/components/session/SidePanel'
 import { SidePanelDrawer } from '@/components/session/SidePanelDrawer'
@@ -123,7 +124,7 @@ function room(svg: SVGSVGElement): Box {
   for (let element: Element | null = svg; element; element = element.parentElement) {
     const style = getComputedStyle(element)
     const { left, top } = element.getBoundingClientRect()
-    const inner = element === svg ? svg.getBoundingClientRect() : { left: left + element.clientLeft, top: top + element.clientTop, right: left + element.clientLeft + element.clientWidth, bottom: top + element.clientTop + element.clientHeight }
+    const inner = { left: left + element.clientLeft, top: top + element.clientTop, right: left + element.clientLeft + element.clientWidth, bottom: top + element.clientTop + element.clientHeight }
     if (style.overflowX !== 'visible') {
       box[0] = Math.max(box[0], inner.left)
       box[2] = Math.min(box[2], inner.right)
@@ -142,14 +143,16 @@ async function ready() {
   client.setQueryData(keys.bots, bots.map((entry) => (entry.status === 'idle' ? { ...entry, celebrate: 'done' } : entry)))
 }
 
-// Steps the clock through a busy face's whole show, about 16 seconds, which
-// also holds a waiting face's ring and a cheer, recording how far any face
-// ever painted past what holds it, on each side in pixels, and which faces
-// never left their own box.
+// Once the details face has grown under its held hover, steps the clock
+// through a busy face's whole show, which also holds a waiting face's ring and
+// a cheer, recording how far any face ever painted past what holds it, on each
+// side in pixels, and which faces never left their own box.
 async function sweep() {
+  const button = document.querySelector('[aria-label="Change face"]')!
+  await Promise.all(button.getAnimations().map((animation) => animation.finished))
   const cut: Record<string, Box> = {}
   const still = new Set(faces().map(face))
-  for (let time = 0; time <= 16.5; time += 1 / 30) {
+  for (let time = 0; time <= SHOW_LENGTH; time += 1 / 30) {
     now = time * 1000
     await frame()
     for (const svg of faces()) {
@@ -163,8 +166,7 @@ async function sweep() {
       }
     }
   }
-  const scale = getComputedStyle(document.querySelector('[aria-label="Change face"]')!).scale
-  return { cut, still: [...still], scale }
+  return { cut, still: [...still], scale: getComputedStyle(button).scale }
 }
 
 Object.assign(window, { ready, sweep })
