@@ -96,7 +96,7 @@ export async function exercisePresentations() {
     for (const key of 'shorten') await window.smoke.key(key)
     await window.smoke.key('Enter')
     await until('No slide message', () => sent.length)
-    if (sent.length !== 2 || sent[0] !== 'shorten' || !['yield.pptx', 'Slide 2', 'ppt/slides/slide3.xml', '42', 'Subtitle', 'Monthly yield'].every(value => sent[1].includes(value))) {
+    if (sent.length !== 2 || sent[0] !== 'shorten' || !['yield.pptx', 'Slide 2', 'ppt/slides/slide3.xml', 'shape #42 “Subtitle”', 'Monthly yield'].every(value => sent[1].includes(value))) {
       throw new Error('Wrong slide or grouped shape in message: ' + JSON.stringify(sent))
     }
     Array.from(host.querySelectorAll('button')).find(element => element.textContent === 'Speaker notes')!.click()
