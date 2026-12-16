@@ -1,6 +1,7 @@
 import { LoaderCircle } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { artifactErrorForDisplay, buildArtifactDocument, type AgentState, type ArtifactInput, type ResolvedAsset } from '@/lib/artifacts'
+import { buildArtifactDocument } from '@/lib/artifactDocument'
+import { artifactErrorForDisplay, type AgentState, type ArtifactInput, type ResolvedAsset } from '@/lib/artifacts'
 import { useArtifactThemeCSS } from '@/lib/hooks/useArtifactThemeCSS'
 
 interface ArtifactMessage {

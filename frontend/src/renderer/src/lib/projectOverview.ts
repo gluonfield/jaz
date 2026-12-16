@@ -1,5 +1,5 @@
 import type { ProjectOverview, ProjectOverviewThread, ProjectWorkerProgress } from './api/projects'
-import { FRAME_LINK_CSS, injectArtifactHost } from './artifacts'
+import { FRAME_LINK_CSS, injectArtifactHost } from './artifactDocument'
 
 // workerNarration says what a running worker is doing now, in one line.
 export function workerNarration(worker: ProjectWorkerProgress | undefined): string {

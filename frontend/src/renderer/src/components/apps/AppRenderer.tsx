@@ -41,7 +41,8 @@ function isSafeExternalLink(href: string): boolean {
     return false
   }
 }
-import { artifactErrorForDisplay, isFullHTMLDocument } from '@/lib/artifacts'
+import { isFullHTMLDocument } from '@/lib/artifactDocument'
+import { artifactErrorForDisplay } from '@/lib/artifacts'
 import { clientRuntime, openExternal } from '@/lib/clientRuntime'
 import { useArtifactThemeCSS } from '@/lib/hooks/useArtifactThemeCSS'
 import type { DesktopAppPermission } from '@shared/desktopApps'

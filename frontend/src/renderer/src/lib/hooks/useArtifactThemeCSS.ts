@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { buildArtifactThemeCSS } from '@/lib/artifacts'
+import { buildArtifactThemeCSS } from '@/lib/artifactDocument'
 
 // Sandboxed documents cannot read the app's CSS variables, so the host passes
 // the current theme in and rebuilds when the root theme class or style changes.

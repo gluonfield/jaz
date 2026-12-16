@@ -1,4 +1,4 @@
-import { buildArtifactDocument } from '@/lib/artifacts'
+import { buildArtifactDocument } from '@/lib/artifactDocument'
 import type {
   AppTicketResponse,
   JazApp,

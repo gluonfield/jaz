@@ -1,12 +1,6 @@
 import { expect, test } from 'bun:test'
-import {
-  artifactErrorForDisplay,
-  buildArtifactCSP,
-  buildArtifactDocument,
-  parseArtifactToolArgs,
-  resolvePluginAssetRelpath,
-  sanitizeAssetOrigin,
-} from './artifacts'
+import { buildArtifactCSP, buildArtifactDocument } from './artifactDocument'
+import { artifactErrorForDisplay, parseArtifactToolArgs, resolvePluginAssetRelpath, sanitizeAssetOrigin } from './artifacts'
 
 test('a streaming show_artifact call renders from html, and from widget_code in older transcripts', () => {
   const shown = { title: 'Clock', code: '<svg></svg>', loadingMessages: ['Winding'] }

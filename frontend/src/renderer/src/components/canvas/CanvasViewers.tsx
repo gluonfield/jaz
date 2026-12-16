@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
-import { buildArtifactDocument, buildComponentDocument } from '@/lib/artifacts'
+import { buildArtifactDocument, buildComponentDocument } from '@/lib/artifactDocument'
 import type { CanvasFile } from '@/lib/api/canvas'
 import { apiRequestRevision } from '@/lib/api/client'
 import { effectiveCloudRunId, localSessionPDFBlob, readSessionFile } from '@/lib/api/sessions'
