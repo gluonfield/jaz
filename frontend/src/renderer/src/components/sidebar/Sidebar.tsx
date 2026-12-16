@@ -1,6 +1,5 @@
 import { Settings } from 'lucide-react'
 import type { ReactNode, PointerEvent as ReactPointerEvent } from 'react'
-import { UpdatePanel } from '@/components/update/UpdatePanel'
 
 // The panel beside the content, holding the current tab's list.
 export function Sidebar({
@@ -36,9 +35,8 @@ export function Sidebar({
     >
       {children}
 
-      <div className="flex shrink-0 flex-col gap-0.5 border-t border-border pl-1.5 pr-3 py-1.5 empty:hidden max-sm:pl-3">
-        <UpdatePanel />
-        {mobile && (
+      {mobile && (
+        <div className="shrink-0 border-t border-border px-3 py-1.5">
           <button
             type="button"
             onClick={onOpenSettings}
@@ -49,8 +47,8 @@ export function Sidebar({
             </span>
             <span className="flex-1 text-left">Settings</span>
           </button>
-        )}
-      </div>
+        </div>
+      )}
 
       <div
         role="separator"

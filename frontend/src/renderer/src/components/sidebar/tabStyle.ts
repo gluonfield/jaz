@@ -1,4 +1,4 @@
-const TAB_CLASS =
+export const TAB_CLASS =
   'relative grid size-9 shrink-0 place-items-center rounded-[9px] transition-colors duration-150 [&_svg]:size-[19px] [&_svg]:stroke-[1.75]'
 
 export const tabClass = (active: boolean) =>

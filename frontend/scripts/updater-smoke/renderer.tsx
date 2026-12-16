@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { UpdatePanel } from '@/components/update/UpdatePanel'
+import { UpdateIndicator } from '@/components/update/UpdateIndicator'
 import '@/styles/globals.css'
 
 function Fixture() {
@@ -9,7 +9,9 @@ function Fixture() {
     <main className="w-[300px] bg-surface p-3 text-ink">
       <button id="interaction" onClick={() => setClicks((value) => value + 1)}>Interactions: {clicks}</button>
       <input aria-label="Draft" />
-      <UpdatePanel />
+      <div id="update">
+        <UpdateIndicator />
+      </div>
     </main>
   )
 }

@@ -78,9 +78,9 @@ async function run() {
       await delay(5)
     }
   }
-  async function click(text: string): Promise<void> {
+  async function click(label: string): Promise<void> {
     lastClick = await evaluate<ClickDispatch>(`(() => {
-      const button = [...document.querySelectorAll('button')].find(button => button.textContent === ${JSON.stringify(text)})
+      const button = [...document.querySelectorAll('button')].find(button => (button.getAttribute('aria-label') ?? button.textContent) === ${JSON.stringify(label)})
       if (!button) throw new Error('Button missing')
       const describe = element => element instanceof Element
         ? element.tagName.slice(0, 32) + '#' + element.id.slice(0, 64) + ': ' + element.textContent.slice(0, 120)
@@ -103,18 +103,33 @@ async function run() {
     window.webContents.sendInputEvent({ type: 'mouseDown', ...point, button: 'left', clickCount: 1 })
     window.webContents.sendInputEvent({ type: 'mouseUp', ...point, button: 'left', clickCount: 1 })
   }
-  const installingDOM = `document.querySelector('[aria-busy="true"]') && [...document.querySelectorAll('button')].some(button => button.disabled && button.textContent === 'Restarting…')`
-  const retryDOM = `document.body.textContent.includes('Restart failed') && [...document.querySelectorAll('button')].some(button => !button.disabled && button.textContent === 'Try again')`
-  autoUpdater.emit('update-downloaded', { version: '0.0.999' })
+  const update = `document.querySelector('#update button')`
+  const shown = `getComputedStyle(document.querySelector('#update > div')).opacity === '1'`
+  const ready = 'Restart to install Jaz 0.0.999'
+  const installingDOM = `${update}?.getAttribute('aria-busy') === 'true' && ${update}.getAttribute('aria-disabled') === 'true' && ${update}.getAttribute('aria-label') === 'Restarting Jaz…'`
+  const retryDOM = `${update}?.getAttribute('aria-label') === 'Restart failed' && ${update}.getAttribute('aria-disabled') === 'false'`
+  autoUpdater.emit('update-available', { version: '0.0.999' })
+  autoUpdater.emit('download-progress', { percent: 42.4 })
   await window.loadFile(rendererPath)
-  await waitFor(`document.body.textContent.includes('Restart Jaz')`)
-  await waitFor(`getComputedStyle(document.querySelector('[role="status"]')).opacity === '1'`)
+  await waitFor(`${update}?.getAttribute('aria-label') === 'Downloading Jaz 0.0.999 · 42%' && ${update}.querySelector('g circle').getAttribute('stroke-dashoffset') === '58'`)
+  await waitFor(shown)
+  await composite()
+  await capture('downloading.png')
+  autoUpdater.emit('error', new Error('Download interrupted'))
+  await waitFor(`${update}?.getAttribute('aria-label') === 'Update failed' && ${update}.title.includes('Download interrupted')`)
+  await waitFor(shown)
+  await click('Update failed')
+  await waitFor(`!document.querySelector('#update > div')`)
+  autoUpdater.emit('update-downloaded', { version: '0.0.999' })
+  await waitFor(`${update}?.getAttribute('aria-label') === ${JSON.stringify(ready)}`)
+  await waitFor(shown)
+  assert.equal(installs, 0)
   await composite()
   const firstClick = performance.now()
-  await click('Restart Jaz')
+  await click(ready)
   await waitFor(installingDOM)
   const progressMs = performance.now() - firstClick
-  assert.equal(await evaluate(`getComputedStyle(document.querySelector('[role="status"]')).opacity`), '1')
+  assert.equal(await evaluate(shown), true)
   await composite()
   await capture('first-progress.png')
   const progressPaintMs = performance.now() - firstClick
@@ -129,13 +144,13 @@ async function run() {
   window.webContents.reload()
   await reloaded
   await waitFor(installingDOM)
-  await waitFor(`getComputedStyle(document.querySelector('[role="status"]')).opacity === '1'`)
+  await waitFor(shown)
   await composite()
   await capture('preparing.png')
   pending[0].reject(new Error('Preparation refused'))
   await waitFor(retryDOM)
-  assert.ok(await evaluate(`document.body.textContent.includes('Preparation refused')`))
-  await click('Try again')
+  assert.ok(await evaluate(`${update}.title.includes('Preparation refused')`))
+  await click('Restart failed')
   await waitFor(installingDOM)
   pending[1].resolve()
   await delay(20)
@@ -143,16 +158,16 @@ async function run() {
   autoUpdater.emit('error', new Error('Installer failed after handoff'))
   await waitFor(retryDOM)
   assert.equal(nativeAutoUpdater.listenerCount('before-quit-for-update'), 0)
-  assert.ok(await evaluate(`document.body.textContent.includes('Installer failed after handoff')`))
+  assert.ok(await evaluate(`${update}.title.includes('Installer failed after handoff')`))
   await composite()
   await capture('retry.png')
 
   ipcMain.removeHandler('jaz:install-update')
-  await click('Try again')
-  await waitFor(`${retryDOM} && document.body.textContent.includes('No handler registered')`)
+  await click('Restart failed')
+  await waitFor(`${retryDOM} && ${update}.title.includes('No handler registered')`)
   ipcMain.removeHandler('jaz:get-update-status')
   controller.registerIpc()
-  await click('Try again')
+  await click('Restart failed')
   await waitFor(installingDOM)
   assert.equal(preparations, 3)
   pending[2].resolve()
@@ -171,7 +186,7 @@ async function run() {
   lastHeartbeat = shutdownStart
   const paintsBefore = paints
   const heartbeatsBefore = heartbeats
-  await click('Try again')
+  await click('Restart failed')
   await waitFor(installingDOM)
   const shutdownProgressMs = performance.now() - shutdownStart
   const ipcStart = performance.now()
@@ -230,7 +245,7 @@ void run().then(() => {
     if (!window) throw new Error('Fixture window unavailable')
     snapshot.renderer = await window.webContents.executeJavaScript(`({
       received: window.updaterSmokeInput ?? [],
-      updateText: document.querySelector('[role="status"], [role="alert"]')?.textContent.slice(0, 240),
+      updateText: document.querySelector('#update button')?.title.slice(0, 240),
       interaction: document.querySelector('#interaction')?.textContent.slice(0, 120),
       focused: document.hasFocus(),
     })`)

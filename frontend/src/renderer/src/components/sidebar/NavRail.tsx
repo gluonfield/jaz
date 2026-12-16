@@ -5,6 +5,7 @@ import { useRef, useState } from 'react'
 import { AppIcon } from '@/components/apps/AppIcon'
 import { tabClass, tabTip } from '@/components/sidebar/tabStyle'
 import { IconImage } from '@/components/ui/IconImage'
+import { UpdateIndicator } from '@/components/update/UpdateIndicator'
 import { WhatsNew } from '@/components/update/WhatsNew'
 import { BotsGlyph } from '@/components/bots/BotAvatar'
 import type { SettingsSection } from '@/components/settings/sections'
@@ -140,6 +141,7 @@ export function NavRail({
       <div className={GROUP_CLASS}>{tabs.slice(APPS_AT)}</div>
       <div className="mt-auto flex flex-col gap-2">
         <WhatsNew onOpenSettings={onOpenSettings} />
+        <UpdateIndicator />
         <button
           type="button"
           data-rail-tab=""
