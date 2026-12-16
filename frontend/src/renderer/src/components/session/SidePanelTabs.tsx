@@ -3,13 +3,15 @@ import { motion, Reorder } from 'motion/react'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { AppIcon } from '@/components/apps/AppIcon'
 import { CopyPathMenuRow } from '@/components/session/FileActions'
+import { ActionRow } from '@/components/ui/ActionMenu'
 import { IconButton } from '@/components/ui/IconButton'
-import { ContextMenu, MenuRow } from '@/components/ui/Popover'
+import { ContextMenu } from '@/components/ui/Popover'
 import { Favicon } from '@/components/ui/Favicon'
 import { documentFormat, isMarkdownPath } from '@shared/fileReader'
 import { useBrowserSessions } from '@/lib/browserSessions'
 import { useContextMenuTrigger } from '@/lib/hooks/useContextMenuTrigger'
 import type { NewSidePanelTab, SidePanelTab } from '@/lib/sidePanelTabs'
+import type { TabMenuRows } from '@/components/session/SidePanelState'
 
 export const TAB_TYPES = {
   new: { label: 'New tab', icon: Plus },
@@ -32,7 +34,7 @@ export function KindIcon({ kind, path = '' }: { kind: keyof typeof TAB_TYPES; pa
   return <Icon size={14} className="shrink-0 text-ink-3" aria-hidden />
 }
 
-export function SidePanelTabs({ tabs, activeId, onSelect, onReorder, onClose, onAdd, onDuplicate }: {
+export function SidePanelTabs({ tabs, activeId, onSelect, onReorder, onClose, onAdd, onDuplicate, tabMenu }: {
   tabs: SidePanelTab[]
   activeId?: string
   onSelect: (id: string) => void
@@ -40,12 +42,17 @@ export function SidePanelTabs({ tabs, activeId, onSelect, onReorder, onClose, on
   onClose: (id: string) => void
   onAdd: (tab: NewSidePanelTab, after?: string) => void
   onDuplicate: (id: string) => void
+  // The rows a tab's body adds to its menu.
+  tabMenu: (id: string) => TabMenuRows | undefined
 }) {
   const sessions = useBrowserSessions()
   const browsers = useSyncExternalStore(sessions.subscribe, sessions.getSnapshot)
   const list = useRef<HTMLDivElement>(null)
-  const [menu, setMenu] = useState<{ point: { x: number; y: number }; id: string | null } | null>(null)
-  const menuTriggers = useContextMenuTrigger((point, target) => setMenu({ point, id: target.getAttribute('data-tab-id') }))
+  const [menu, setMenu] = useState<{ point: { x: number; y: number }; id: string | null; rows?: TabMenuRows } | null>(null)
+  const menuTriggers = useContextMenuTrigger((point, target) => {
+    const id = target.getAttribute('data-tab-id')
+    setMenu({ point, id, rows: id ? tabMenu(id) : undefined })
+  })
   const menuIndex = tabs.findIndex((tab) => tab.id === menu?.id)
   const menuTab = tabs[menuIndex]
   const menuPath = menuTab?.kind === 'file' || menuTab?.kind === 'app' ? menuTab.file?.path : undefined
@@ -64,17 +71,8 @@ export function SidePanelTabs({ tabs, activeId, onSelect, onReorder, onClose, on
       target?.focus()
     })
   }
-  const menuRow = (Icon: LucideIcon, label: string, action: () => void) => (
-    <MenuRow role="menuitem" onClick={() => {
-      setMenu(null)
-      action()
-    }}>
-      <span className="flex items-center gap-2">
-        <Icon size={15} aria-hidden />
-        {label}
-      </span>
-    </MenuRow>
-  )
+  const closeMenu = () => setMenu(null)
+  const menuRow = (icon: LucideIcon, label: string, onSelect: () => void) => <ActionRow onClose={closeMenu} action={{ label, icon, onSelect }} />
   return (
     <div className="flex h-9 min-w-0 flex-1 items-center gap-1 px-1 pointer-coarse:h-11">
       <Reorder.Group as="div" axis="x" values={tabs.map((tab) => tab.id)} onReorder={onReorder} layoutScroll ref={list} role="tablist" aria-label="Side panel tabs" className="flex min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [-webkit-app-region:no-drag]">
@@ -146,7 +144,7 @@ export function SidePanelTabs({ tabs, activeId, onSelect, onReorder, onClose, on
         <Plus size={15} />
       </IconButton>
       {menu && menuTab ? (
-        <ContextMenu point={menu.point} onClose={() => setMenu(null)}>
+        <ContextMenu point={menu.point} onClose={closeMenu}>
           <div role="menu" aria-label="Tab actions">
             {menuTab.kind === 'preview' ? <>
               {menuRow(Plus, 'New tab to the right', () => onAdd('preview', menuTab.id))}
@@ -154,7 +152,11 @@ export function SidePanelTabs({ tabs, activeId, onSelect, onReorder, onClose, on
               {menuRow(Copy, 'Duplicate', () => onDuplicate(menuTab.id))}
               <div className="my-1 h-px bg-border/70" />
             </> : null}
-            {menuPath && <CopyPathMenuRow path={menuPath} onClose={() => setMenu(null)} />}
+            {menuPath && <CopyPathMenuRow path={menuPath} onClose={closeMenu} />}
+            {menu.rows ? <>
+              {menu.rows(closeMenu)}
+              <div className="my-1 h-px bg-border/70" />
+            </> : null}
             {menuRow(X, 'Close', () => closeTabs([menuTab]))}
             {tabs.length > 1 && menuRow(X, 'Close other tabs', () => closeTabs(tabs.filter((tab) => tab !== menuTab)))}
             {menuIndex < tabs.length - 1 && menuRow(X, 'Close tabs to the right', () => closeTabs(tabs.slice(menuIndex + 1)))}

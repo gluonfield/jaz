@@ -4,9 +4,9 @@ import { createRoot } from 'react-dom/client'
 import { FileReaderLinkProvider, MessageMarkdown } from '@/components/session/MessageMarkdown'
 import { apiBaseUrl, cachedApiAuthToken, get, setApiAuthToken, setApiBaseUrl } from '@/lib/api/client'
 import { sessionFileGrantQuery } from '@/lib/api/sessions'
-import { FileReaderPanel } from '@/components/session/FileReaderPanel'
 import type { FileReference } from '@shared/fileReader'
 import { LOCAL_BACKEND_URL } from '@shared/localBackend'
+import { openTabMenu, ReaderTab } from './reader-tab'
 
 export async function exerciseImages(authenticated: boolean) {
   const remoteURL = new URL('/remote-chart.svg', location.origin)
@@ -29,7 +29,7 @@ export async function exerciseImages(authenticated: boolean) {
         <MessageMarkdown key={index} text={`![Chart](cache-chart.svg)${suffix}`} />
       ))}
       {file ? <div className="absolute inset-y-0 right-0 w-[55%] bg-bg" data-image-reader>
-        <FileReaderPanel sessionId={sessionId} fileRef={file} visible onOpenFile={setFile} onClose={() => setFile(null)} />
+        <ReaderTab sessionId={sessionId} fileRef={file} visible onOpenFile={setFile} onClose={() => setFile(null)} />
       </div> : null}
     </FileReaderLinkProvider>
   }
@@ -84,9 +84,7 @@ export async function exerciseImages(authenticated: boolean) {
       const reader = host.querySelector<HTMLElement>('[data-image-reader]')!
       const image = reader.querySelector('img')!.getBoundingClientRect()
       if (image.height > reader.clientHeight || image.width > reader.clientWidth || reader.textContent?.includes('Binary file')) throw new Error('Image file did not fit its side tab')
-      reader.querySelector<HTMLButtonElement>('[aria-label="File actions"]')!.click()
-      await until(() => Boolean(document.querySelector('[role="menu"][aria-label="File actions"]')))
-      const menu = document.querySelector('[role="menu"][aria-label="File actions"]')!
+      const menu = await openTabMenu(reader)
       if (menu.textContent?.includes('Open folder')) throw new Error('A browser without native file access offers Open folder')
       if (label === 'PNG file') {
         await new Promise((resolve) => setTimeout(resolve, 180))
@@ -95,9 +93,9 @@ export async function exerciseImages(authenticated: boolean) {
         download.click()
         if (await window.smoke.fileDownload() !== 'icon-1024.png') throw new Error('Download did not retain the image filename and contents')
       } else {
-        reader.querySelector<HTMLButtonElement>('[aria-label="File actions"]')!.click()
+        await window.smoke.key('Escape')
       }
-      await until(() => !document.querySelector('[role="menu"][aria-label="File actions"]'))
+      await until(() => !document.querySelector('[role="menu"][aria-label="Tab actions"]'))
     }
     const generated = [...host.querySelectorAll<HTMLElement>('[role="link"]')].find((node) => node.textContent === 'Generated image')!
     generated.click()

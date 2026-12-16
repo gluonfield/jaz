@@ -3,7 +3,6 @@ import { createMemoryHistory, createRootRoute, createRouter, RouterContextProvid
 import { useLayoutEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { SaveAsApp } from '@/components/apps/SaveAsApp'
-import { FileReaderPanel } from '@/components/session/FileReaderPanel'
 import { FileReaderLinkProvider, MessageMarkdown } from '@/components/session/MessageMarkdown'
 import { MarkdownArtifactContext } from '@/components/session/MarkdownArtifact'
 import { buildAppSandboxDocument } from '@/lib/appBridge'
@@ -11,6 +10,7 @@ import { clientRuntime } from '@/lib/clientRuntime'
 import { keys } from '@/lib/query/keys'
 import { getThemePref, setThemePref } from '@/lib/theme'
 import type { FileReference } from '@shared/fileReader'
+import { openTabMenu, ReaderTab } from './reader-tab'
 
 export async function exerciseMarkdownArtifacts() {
   const size = { width: innerWidth, height: innerHeight }
@@ -71,7 +71,7 @@ report();
       <MarkdownArtifactContext value={{ mode: 'source', onSendPrompt: (text) => prompts.push(text) }}>
         <FileReaderLinkProvider sessionId="artifacts" onOpen={setFile}>
           <MessageMarkdown text={path} />
-          {file ? <div hidden={!active} data-artifact-reader className="h-[65vh] border border-border"><FileReaderPanel sessionId="artifacts" fileRef={file} visible={active} onOpenFile={setFile} onClose={() => setFile(null)} /></div> : null}
+          {file ? <div hidden={!active} data-artifact-reader className="h-[65vh] border border-border"><ReaderTab sessionId="artifacts" fileRef={file} visible={active} onOpenFile={setFile} onClose={() => setFile(null)} /></div> : null}
         </FileReaderLinkProvider>
       </MarkdownArtifactContext>
     </QueryClientProvider>
@@ -201,7 +201,7 @@ if (policy?.content.includes("default-src 'none'") && jaz.version === 2 &&
     await button('record', false)
     await until(() => host.querySelector<HTMLImageElement>('img[alt="/workspace/chart.svg"]')?.naturalWidth === 40)
     if (frame()) throw new Error('Local SVG did not open as a passive image')
-    host.querySelector<HTMLButtonElement>('[aria-label="File actions"]')!.click()
+    await openTabMenu(host)
     const save = () => [...document.querySelectorAll<HTMLButtonElement>('[role="menu"] button')].find(item => item.textContent === 'Save as artifact')
     await until(() => Boolean(save()))
     save()!.click()
@@ -213,9 +213,8 @@ if (policy?.content.includes("default-src 'none'") && jaz.version === 2 &&
     const empty = '/workspace/empty.htm'
     client.setQueryData(keys.sessionFile('artifacts', empty), { path: empty, content: '   ' })
     openFile({ path: empty })
-    await until(() => host.querySelector<HTMLInputElement>('form input')?.value === empty)
-    host.querySelector<HTMLButtonElement>('[aria-label="File actions"]')!.click()
-    await until(() => document.querySelector('[role="menu"]')?.textContent?.includes('Download file') === true)
+    await until(() => host.querySelector('[role="tab"]')?.getAttribute('title') === empty)
+    if (!(await openTabMenu(host)).textContent?.includes('Download file')) throw new Error('A blank page lost its download action')
     if (save()) throw new Error('A blank page offered an unusable artifact save')
 
     const opened: string[] = []

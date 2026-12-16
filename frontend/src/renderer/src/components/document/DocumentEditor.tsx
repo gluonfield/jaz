@@ -2,17 +2,15 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import type { EditorView } from '@tiptap/pm/view'
 import { EditorContent, ReactNodeViewRenderer, useEditor } from '@tiptap/react'
-import { FileText, X } from 'lucide-react'
-import { useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { FileReaderLinkProvider, usePreviewLink } from '@/components/session/MessageMarkdown'
 import { SidePanelCloseGuard } from '@/components/session/SidePanelState'
 import { FileActions } from '@/components/session/FileActions'
 import { Button } from '@/components/ui/Button'
-import { IconButton } from '@/components/ui/IconButton'
 import { useToast } from '@/components/ui/toast'
 import { createSessionFile, effectiveCloudRunId, saveSessionFile, sessionFileQuery } from '@/lib/api/sessions'
 import type { SessionFileRead } from '@/lib/api/types'
-import { SAVE_LABEL, useDocumentSave, type DocumentVersion } from '@/lib/hooks/useDocumentSave'
+import { useDocumentSave, type DocumentVersion } from '@/lib/hooks/useDocumentSave'
 import { headingAnchors, markdownDocumentTitle } from '@/lib/markdownDocuments'
 import { isPlainClick, markdownLinkTarget } from '@/lib/markdownLinks'
 import { useFileLocation } from '@/lib/hooks/useFileLocation'
@@ -34,17 +32,6 @@ export function isEditableDocument(file: SessionFileRead): file is EditableDocum
 
 const versionOf = (file: EditableDocument): DocumentVersion => ({ content: file.content ?? '', version: file.version })
 
-export function DocumentHeader({ title, onClose, children }: { title: string; onClose: () => void; children?: ReactNode }) {
-  return (
-    <header className="flex h-11 shrink-0 items-center gap-2 bg-bg px-3 text-ink-2">
-      <FileText size={15} className="shrink-0 text-ink-3" aria-hidden />
-      <p className="min-w-0 flex-1 truncate text-[13px] font-medium">{title}</p>
-      {children}
-      <IconButton size="sm" aria-label="Close document" onClick={onClose}><X size={16} /></IconButton>
-    </header>
-  )
-}
-
 // A Markdown document that is read and edited in the same place. path is the
 // one the reader asked for, which names the cached read; file is that read.
 export function DocumentEditor({
@@ -55,7 +42,6 @@ export function DocumentEditor({
   location,
   active,
   onOpenFile,
-  onClose,
 }: {
   sessionId: string
   cloudRunId?: string
@@ -64,7 +50,6 @@ export function DocumentEditor({
   location?: FileLocation
   active: boolean
   onOpenFile: (file: FileReference) => void
-  onClose: () => void
 }) {
   const queryClient = useQueryClient()
   const navigate = useNavigate()
@@ -89,9 +74,6 @@ export function DocumentEditor({
   const registerCloseGuard = useContext(SidePanelCloseGuard)
   const canClose = useCallback(async () => !(await unsaved()) || window.confirm('Discard your edits to this document?'), [unsaved])
   useEffect(() => registerCloseGuard?.(canClose), [registerCloseGuard, canClose])
-  const close = async () => {
-    if (await canClose()) onClose()
-  }
   const openLink = (view: EditorView, link: HTMLAnchorElement) => {
     const target = markdownLinkTarget(link.dataset.fileHref ?? link.getAttribute('href') ?? '', link.textContent, { sessionId, documentPath: file.path })
     switch (target?.kind) {
@@ -156,30 +138,22 @@ export function DocumentEditor({
 
   return (
     <div className="relative flex h-full min-h-0 flex-col">
-      <DocumentHeader title={markdownDocumentTitle(file.content ?? '', path)} onClose={() => void close()}>
-        {readOnly ? (
-          <span className="shrink-0 text-[12px] text-ink-3">Read only</span>
-        ) : (
-          <>
-            <span role="status" className={`shrink-0 text-[12px] ${state === 'saving' ? 'text-ink-3' : 'text-danger'}`}>{SAVE_LABEL[state]}</span>
-            {state === 'failed' ? <Button size="sm" variant="ghost" onClick={() => void save()}>Retry</Button> : null}
-          </>
-        )}
-        <FileActions sessionId={sessionId} cloudRunId={runId} path={file.path} beforeDownload={readOnly ? undefined : async () => !(await unsaved())} app={{
-          sourceKey: file.path,
-          bundle: () => {
-            const source = file.content ?? ''
-            const markdown = editor ? savedMarkdown(editor, source) : source
-            return { title: markdownDocumentTitle(markdown, path), kind: 'document', entry: 'index.md', markdown }
-          },
-        }} />
-      </DocumentHeader>
-      {state === 'conflict' ? (
-        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border bg-surface px-3 py-2">
-          <span className="text-[13px] text-ink-2">This document changed while you were editing.</span>
+      <FileActions sessionId={sessionId} cloudRunId={runId} path={file.path} beforeDownload={readOnly ? undefined : async () => !(await unsaved())} app={{
+        sourceKey: file.path,
+        bundle: () => {
+          const source = file.content ?? ''
+          const markdown = editor ? savedMarkdown(editor, source) : source
+          return { title: markdownDocumentTitle(markdown, path), kind: 'document', entry: 'index.md', markdown }
+        },
+      }} />
+      {state === 'conflict' || state === 'failed' ? (
+        <div role="alert" className="flex shrink-0 items-center justify-between gap-3 border-b border-border bg-surface px-3 py-2">
+          <span className="text-[13px] text-ink-2">{state === 'conflict' ? 'This document changed while you were editing.' : 'Couldn’t save your edits.'}</span>
           <span className="flex shrink-0 gap-2">
-            <Button size="sm" variant="ghost" onClick={() => void takeTheirs()}>Use theirs</Button>
-            <Button size="sm" variant="secondary" onClick={() => void keepMine()}>Keep mine</Button>
+            {state === 'conflict' ? <>
+              <Button size="sm" variant="ghost" onClick={() => void takeTheirs()}>Use theirs</Button>
+              <Button size="sm" variant="secondary" onClick={() => void keepMine()}>Keep mine</Button>
+            </> : <Button size="sm" variant="secondary" onClick={() => void save()}>Retry</Button>}
           </span>
         </div>
       ) : null}

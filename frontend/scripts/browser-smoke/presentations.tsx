@@ -43,7 +43,7 @@ export async function exercisePresentations() {
   }
   const render = (onSend?: SendMessageHandler, page?: number) => root.render(<StrictMode>
     <QueryClientProvider client={client}>
-      <FileReaderPanel sessionId="tabs" fileRef={{ path: 'yield.pptx', location: page ? { page } : undefined }} visible working onSend={onSend} onOpenFile={() => {}} onClose={() => {}} />
+      <FileReaderPanel sessionId="tabs" fileRef={{ path: 'yield.pptx', location: page ? { page } : undefined }} visible working onSend={onSend} onOpenFile={() => {}} />
     </QueryClientProvider>
   </StrictMode>)
   try {

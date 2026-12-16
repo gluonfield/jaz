@@ -21,7 +21,7 @@ import { SwarmOverviewPanel } from '@/components/session/SwarmOverviewPanel'
 import { SidePanelTabs } from '@/components/session/SidePanelTabs'
 import type { CanvasTarget } from '@/lib/sidePanelTabs'
 import { useIsMobile } from '@/lib/hooks/useIsMobile'
-import { SidePanelCloseGuard, type useSidePanelState } from '@/components/session/SidePanelState'
+import { SidePanelCloseGuard, SidePanelTabMenu, type useSidePanelState } from '@/components/session/SidePanelState'
 
 function TabBody({ id, active, visible, children }: { id: string; active: boolean; visible: boolean; children: ReactNode }) {
   const [mounted, setMounted] = useState(visible)
@@ -71,6 +71,7 @@ export function SidePanel({
             onClose={panel.closeTab}
             onAdd={panel.addTab}
             onDuplicate={panel.duplicateTab}
+            tabMenu={panel.tabMenu}
           /> : null}
           {panel.open ? <SidePanelControl open mode={panel.mode} overviewLabel={overviewLabel} onToggle={panel.toggleMode} /> : null}
         </div>
@@ -117,7 +118,9 @@ export function SidePanel({
                 <TerminalPanel session={session} visible={visible} />
               ) : tab.kind === 'file' ? (
                 <SidePanelCloseGuard value={(guard) => panel.registerCloseGuard(tab.id, guard)}>
-                  <FileReaderPanel sessionId={session.id} cloudRunId={cloudRunId} fileRef={tab.file} visible={visible} working={working} onSend={onSend} onOpenFile={panel.openFile} onClose={panel.close} />
+                  <SidePanelTabMenu value={(rows) => panel.registerTabMenu(tab.id, rows)}>
+                    <FileReaderPanel sessionId={session.id} cloudRunId={cloudRunId} fileRef={tab.file} visible={visible} working={working} onSend={onSend} onOpenFile={panel.openFile} />
+                  </SidePanelTabMenu>
                 </SidePanelCloseGuard>
               ) : tab.kind === 'diff' ? (
                 <CodeDiffPanel sessionId={session.id} visible={visible} isCloud={isCloudSession} repo={tab.repo} onSelectRepo={panel.openDiff} />

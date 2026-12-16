@@ -2,12 +2,12 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryHistory, createRootRoute, createRouter, RouterContextProvider } from '@tanstack/react-router'
 import { useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { FileReaderPanel } from '@/components/session/FileReaderPanel'
 import { FileReaderLinkProvider, MessageMarkdown } from '@/components/session/MessageMarkdown'
 import { SidePanelCloseGuard } from '@/components/session/SidePanelState'
 import { keys } from '@/lib/query/keys'
 import type { SessionFileRead } from '@/lib/api/types'
 import type { FileReference } from '@shared/fileReader'
+import { openTabMenu, ReaderTab } from './reader-tab'
 
 function checkIntegral(host: HTMLElement) {
   const math = host.querySelector('.katex-display .katex-html')!
@@ -80,7 +80,9 @@ export async function exerciseMarkdownDocuments() {
             closeGuard = guard
             return () => { closeGuard = undefined }
           }}>
-            <FileReaderPanel sessionId="documents" fileRef={file} visible onOpenFile={(next) => { linked = next }} onClose={() => setFile(null)} />
+            <ReaderTab sessionId="documents" fileRef={file} visible onOpenFile={(next) => { linked = next }} onClose={async () => {
+              if (!closeGuard || await closeGuard()) setFile(null)
+            }} />
           </SidePanelCloseGuard>
         </div> : null}
       </div>
@@ -141,7 +143,7 @@ export async function exerciseMarkdownDocuments() {
       }
       try {
         if (!closeGuard || await closeGuard()) throw new Error('Closing the tab would discard unsaved edits')
-        await click(reader.querySelector('[aria-label="Close document"]'))
+        await click(reader.querySelector('[role="tablist"] button[aria-label^="Close"]'))
         await until(() => asked === 2)
         if (!reader.isConnected) throw new Error('Closing the document discarded unsaved edits')
       } finally {
@@ -149,7 +151,7 @@ export async function exerciseMarkdownDocuments() {
       }
     }
     await typeAfterPresses('Owl')
-    await until(() => saves.length === 1 && reader.querySelector('[role="status"]')?.textContent === '')
+    await until(() => saves.length === 1 && client.getQueryData<SessionFileRead>(keys.sessionFile('documents', path))?.version === 'v1+')
     if (saves[0].over !== 'v1' || saves[0].content !== content.replace('presses.', 'presses.Owl')) throw new Error('The edit saved as ' + JSON.stringify(saves[0]))
     if (client.getQueryData<SessionFileRead>(keys.sessionFile('documents', path))?.version !== 'v1+') throw new Error('The saved version was not kept')
 
@@ -247,11 +249,11 @@ export async function exerciseMarkdownDocuments() {
     await window.smoke.capture('markdown-document-edited')
     refuseWrites = true
     await typeAfterPresses('Fox')
-    await until(() => reader.querySelector('[role="status"]')?.textContent === "Couldn't save")
+    await until(() => reader.querySelector('[role="alert"]')?.textContent === 'Couldn’t save your edits.Retry')
     await refuseDiscard()
     refuseWrites = false
     await click([...reader.querySelectorAll('button')].find((node) => node.textContent === 'Retry') ?? null)
-    await until(() => reader.querySelector('[role="status"]')?.textContent === '' && stored.content.includes('Fox'))
+    await until(() => !reader.querySelector('[role="alert"]') && stored.content.includes('Fox'))
   }
   const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory() })
   try {
@@ -266,18 +268,13 @@ export async function exerciseMarkdownDocuments() {
       const reader = host.querySelector<HTMLElement>('[data-document-reader]')!
       const scroll = reader.querySelector<HTMLElement>('.scrollbar-quiet')!
       if (reader.querySelector('[aria-label="Outline"]')) throw new Error('The reader still has a table-of-contents control')
-      const actions = reader.querySelector<HTMLButtonElement>('[aria-label="File actions"]')!
-      const close = reader.querySelector('[aria-label="Close document"]')!
-      const gap = close.getBoundingClientRect().left - actions.getBoundingClientRect().right
-      if (gap < 0 || gap > 10) throw new Error('The file menu is not beside Close')
-      await click(actions)
-      await until(() => Boolean(document.querySelector('[role="menu"][aria-label="File actions"]')))
-      const menu = document.querySelector('[role="menu"][aria-label="File actions"]')!
-      if (menu.textContent !== 'Copy pathDownload fileSave as artifact') throw new Error('A remote document should offer Copy path, Download file and Save as artifact')
+      if (reader.querySelector('header, [aria-label="File actions"]')) throw new Error('The document repeats its tab above itself')
+      const menu = await openTabMenu(reader)
+      if (menu.textContent !== 'Copy pathDownload fileSave as artifactClose') throw new Error('A remote document tab should offer Copy path, Download file, Save as artifact and Close')
       await new Promise((resolve) => setTimeout(resolve, 180))
       await window.smoke.capture(width === 1200 ? 'compact-document-menu-desktop' : 'compact-document-menu-phone')
       await window.smoke.key('Escape')
-      await until(() => !document.querySelector('[role="menu"][aria-label="File actions"]'))
+      await until(() => !document.querySelector('[role="menu"][aria-label="Tab actions"]'))
       const url = location.href
       const queries = client.getQueryCache().getAll().length
       const opened = opens
@@ -332,7 +329,7 @@ export async function exerciseMarkdownDocuments() {
       if (reader.scrollWidth > reader.clientWidth || document.documentElement.scrollWidth > innerWidth) throw new Error('Document reader overflows its viewport')
       scroll.scrollTop = 0
       await window.smoke.capture(width === 1200 ? 'markdown-document-desktop' : 'markdown-document-phone')
-      await click(reader.querySelector('[aria-label="Close document"]'))
+      await click(reader.querySelector('[role="tablist"] button[aria-label^="Close"]'))
       await until(() => !host.querySelector('[data-document-reader]'))
       if (!host.querySelector('[data-document-chat] .markdown-document-card')) throw new Error('Closing the document removed the chat')
       if (width === 1200) await client.invalidateQueries({ queryKey: keys.sessionFile('documents', path) })

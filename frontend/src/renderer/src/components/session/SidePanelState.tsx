@@ -24,6 +24,14 @@ function isFileReader(tab?: SidePanelTab) {
 type SavedPanel = { state: SidePanelTabs; open: boolean; mode: SidePanelMode; widthOverride?: number }
 const PanelStates = createContext<Map<string, SavedPanel> | null>(null)
 export const SidePanelCloseGuard = createContext<((guard: () => Promise<boolean>) => () => void) | null>(null)
+// The rows a tab's body adds to its tab's menu, given the way to close the menu.
+export type TabMenuRows = (close: () => void) => ReactNode
+export const SidePanelTabMenu = createContext<((rows: TabMenuRows) => () => void) | null>(null)
+
+export function useTabMenu(rows: TabMenuRows) {
+  const register = useContext(SidePanelTabMenu)
+  useEffect(() => register?.(rows))
+}
 
 export function SidePanelStateProvider({ children }: { children: ReactNode }) {
   const [panels] = useState(() => new Map<string, SavedPanel>())
@@ -79,6 +87,7 @@ export function useSidePanelState(sessionId: string, { sideChatAvailable = false
   const [widthOverride, setWidthOverride] = useState(saved?.widthOverride)
   const [resizing, setResizing] = useState(false)
   const closeGuards = useRef(new Map<string, () => Promise<boolean>>())
+  const tabMenus = useRef(new Map<string, TabMenuRows>())
   const tabs = useMemo(() => {
     const available = state.tabs.filter((tab) => (tab.kind !== 'side-chat' || sideChatAvailable) && (tab.kind !== 'canvas' || canvasAvailable))
     return pluginViews?.length ? refreshPluginTabs(available, pluginViews) : available
@@ -168,6 +177,11 @@ export function useSidePanelState(sessionId: string, { sideChatAvailable = false
     closeGuards.current.set(id, guard)
     return () => { closeGuards.current.delete(id) }
   }, [])
+  const registerTabMenu = useCallback((id: string, rows: TabMenuRows) => {
+    tabMenus.current.set(id, rows)
+    return () => { tabMenus.current.delete(id) }
+  }, [])
+  const tabMenu = useCallback((id: string) => tabMenus.current.get(id), [])
   const closeTab = useCallback(async (id: string) => {
     const guard = closeGuards.current.get(id)
     if (guard && !await guard()) return
@@ -266,7 +280,7 @@ export function useSidePanelState(sessionId: string, { sideChatAvailable = false
     containerRef, open, mode, tabs, activeTab,
     resize, resizing, setResizing, width, widthStyle, minWidth, maxWidth,
     resizable: mode === 'tabs',
-    toggleMode, close, selectTab, reorderTabs, addTab, openDiff, duplicateTab, closeTab, registerCloseGuard, openFile, openPreview, openApp, openView, openPublishedApp,
+    toggleMode, close, selectTab, reorderTabs, addTab, openDiff, duplicateTab, closeTab, registerCloseGuard, registerTabMenu, tabMenu, openFile, openPreview, openApp, openView, openPublishedApp,
   }
 }
 

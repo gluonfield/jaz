@@ -1,10 +1,10 @@
 import { useQuery } from '@tanstack/react-query'
-import { FileText, LoaderCircle, X } from 'lucide-react'
-import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
+import { FileText, LoaderCircle } from 'lucide-react'
+import { lazy, memo, Suspense, useCallback, useMemo, useState } from 'react'
 import type { AppSource } from '@/components/apps/SaveAsApp'
 import { ArtifactFrame } from '@/components/artifacts/ArtifactFrame'
 import { HighlightedCodeLine, useSyntaxHighlightedLines } from '@/components/session/HighlightedCode'
-import { DocumentEditor, DocumentHeader, isEditableDocument } from '@/components/document/DocumentEditor'
+import { DocumentEditor, isEditableDocument } from '@/components/document/DocumentEditor'
 import { FileReaderLinkProvider, RenderedMarkdown } from '@/components/session/MessageMarkdown'
 import { ApiError } from '@/lib/api/client'
 import { effectiveCloudRunId, grantSessionAsset, healthQuery, sessionFileBytes, sessionFileQuery } from '@/lib/api/sessions'
@@ -16,7 +16,6 @@ import type { SendMessageHandler } from '@/lib/sendMessage'
 import { markdownDocumentTitle } from '@/lib/markdownDocuments'
 import { FileActions } from '@/components/session/FileActions'
 import { Button } from '@/components/ui/Button'
-import { IconButton } from '@/components/ui/IconButton'
 import { documentFormat, isMarkdownPath, resolveFileLink, resolvePageLink, type FileLocation, type FileReference } from '@shared/fileReader'
 
 const SpreadsheetFileView = lazy(() => import('@/components/session/SpreadsheetFileView'))
@@ -32,7 +31,6 @@ export const FileReaderPanel = memo(function FileReaderPanel({
   working = false,
   onSend,
   onOpenFile,
-  onClose,
 }: {
   sessionId: string
   cloudRunId?: string
@@ -41,7 +39,6 @@ export const FileReaderPanel = memo(function FileReaderPanel({
   working?: boolean
   onSend?: SendMessageHandler
   onOpenFile: (file: FileReference) => void
-  onClose: () => void
 }) {
   const filePath = fileRef?.path ?? ''
   const runId = effectiveCloudRunId(sessionId, cloudRunId)
@@ -78,13 +75,8 @@ export const FileReaderPanel = memo(function FileReaderPanel({
   const file = useQuery({ ...sessionFileQuery(sessionId, filePath, runId), enabled: visible && Boolean(filePath) && !reader && !image, refetchInterval: follows ? 2000 : false })
   useRefetchAfterWork(follows, file.refetch)
   const health = useQuery({ ...healthQuery, enabled: visible && Boolean(filePath) && !runId })
-  const [draft, setDraft] = useState(filePath)
+  const [draft, setDraft] = useState('')
   const [inputError, setInputError] = useState('')
-
-  useEffect(() => {
-    setDraft(filePath)
-    setInputError('')
-  }, [filePath])
 
   const submit = () => {
     const next = resolveFileLink(draft) ?? (draft.trim() ? { path: draft.trim() } : null)
@@ -97,7 +89,7 @@ export const FileReaderPanel = memo(function FileReaderPanel({
   }
 
   if (markdown && file.data && isEditableDocument(file.data)) {
-    return <DocumentEditor key={`${sessionId}:${filePath}`} {...source} file={file.data} location={location} active={visible} onOpenFile={onOpenFile} onClose={onClose} />
+    return <DocumentEditor key={`${sessionId}:${filePath}`} {...source} file={file.data} location={location} active={visible} onOpenFile={onOpenFile} />
   }
   const content = file.data?.binary || file.data?.truncated ? undefined : file.data?.content
   const app: AppSource | undefined = (markdown || format === 'html' || format === 'svg') && file.data && content?.trim() ? {
@@ -109,11 +101,7 @@ export const FileReaderPanel = memo(function FileReaderPanel({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      {markdown ? (
-        <DocumentHeader title={markdownDocumentTitle(file.data?.content ?? '', filePath)} onClose={onClose}>
-          <FileActions {...source} app={app} />
-        </DocumentHeader>
-      ) : <form
+      {filePath ? <FileActions {...source} app={app} /> : <form
         onSubmit={(event) => {
           event.preventDefault()
           submit()
@@ -128,8 +116,6 @@ export const FileReaderPanel = memo(function FileReaderPanel({
           spellCheck={false}
           className="min-w-0 flex-1 bg-transparent font-mono text-[12px] text-ink outline-none placeholder:text-ink-3"
         />
-        {filePath ? <FileActions {...source} app={app} /> : null}
-        <IconButton size="sm" aria-label="Close file" onClick={onClose}><X size={16} /></IconButton>
       </form>}
       {inputError ? (
         <p className="shrink-0 border-b border-border px-3 py-2 text-[12px] text-danger">

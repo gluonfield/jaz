@@ -22,7 +22,7 @@ export async function exerciseSpreadsheetReload() {
   }
   try {
     root.render(<QueryClientProvider client={client}>
-      <FileReaderPanel sessionId="tabs" fileRef={{ path: 'workbook.xlsx' }} visible working onOpenFile={() => {}} onClose={() => {}} />
+      <FileReaderPanel sessionId="tabs" fileRef={{ path: 'workbook.xlsx' }} visible working onOpenFile={() => {}} />
     </QueryClientProvider>)
     await until('The workbook did not open', () => Boolean(cell('Motor')))
     const grid = host.querySelector('[role="grid"]')

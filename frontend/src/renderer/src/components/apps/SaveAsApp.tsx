@@ -1,7 +1,7 @@
 import { Bookmark, RefreshCw, Trash2 } from 'lucide-react'
-import { type ReactNode, useState } from 'react'
+import { useState } from 'react'
 import { useSavedApp, type AppBundle } from '@/components/apps/useSavedApp'
-import { ActionRow, focusFirstRow, MenuButton } from '@/components/ui/ActionMenu'
+import { ActionRow, focusFirstRow } from '@/components/ui/ActionMenu'
 import { IconButton } from '@/components/ui/IconButton'
 import { Popover } from '@/components/ui/Popover'
 import type { JazApp } from '@/lib/api/apps'
@@ -11,7 +11,7 @@ import type { JazApp } from '@/lib/api/apps'
 export type AppSource = { sourceKey: string; bundle: () => AppBundle }
 
 // The rows that save a source as an artifact, or say it is one and update or remove it.
-function SavedAppRows({ saved, bundle, onClose }: { saved: ReturnType<typeof useSavedApp>; bundle: () => AppBundle; onClose: () => void }) {
+export function SavedAppRows({ saved, bundle, onClose }: { saved: ReturnType<typeof useSavedApp>; bundle: () => AppBundle; onClose: () => void }) {
   const save = () => saved.save(bundle())
   if (!saved.app) return <ActionRow action={{ label: 'Save as artifact', icon: Bookmark, disabled: saved.pending, onSelect: save }} onClose={onClose} />
   return (
@@ -22,23 +22,6 @@ function SavedAppRows({ saved, bundle, onClose }: { saved: ReturnType<typeof use
       <ActionRow action={{ label: 'Update artifact', icon: RefreshCw, disabled: saved.pending, onSelect: save }} onClose={onClose} />
       <ActionRow action={{ label: 'Remove from Artifacts', icon: Trash2, danger: true, disabled: saved.pending, onSelect: saved.remove }} onClose={onClose} />
     </div>
-  )
-}
-
-// A panel's "…" menu, whose last rows save what the panel shows as an artifact.
-export function SaveAsAppMenu({ label, threadId, source, children }: { label: string; threadId?: string; source: AppSource; children?: (close: () => void) => ReactNode }) {
-  const saved = useSavedApp(threadId, source.sourceKey)
-  return (
-    <MenuButton label={label}>
-      {(close) => (
-        <>
-          {children?.(close)}
-          <div role="none" className={children ? 'mt-1 border-t border-border/60 pt-1' : undefined}>
-            <SavedAppRows saved={saved} bundle={source.bundle} onClose={close} />
-          </div>
-        </>
-      )}
-    </MenuButton>
   )
 }
 

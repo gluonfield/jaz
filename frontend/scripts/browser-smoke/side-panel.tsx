@@ -347,7 +347,7 @@ export async function exerciseSidePanelTabs(closeShortcutOnly = false): Promise<
     try {
       await click(tab('file:/ANALYSIS.md'), 'right')
       await until(() => Boolean(tabActions()))
-      if (tabActions()?.textContent !== 'Copy pathClose') throw new Error('A lone file tab should only offer Copy path and Close')
+      if (tabActions()?.textContent !== 'Copy pathDownload fileSave as artifactClose') throw new Error('A lone document tab should offer its file actions and Close')
       await click(button('Copy path')!)
       await until(() => copiedPath === '/ANALYSIS.md' && !tabActions())
     } finally {
@@ -367,7 +367,7 @@ export async function exerciseSidePanelTabs(closeShortcutOnly = false): Promise<
     await until(() => panel.tabs.length === 2 && panel.activeTab?.id === 'file:/NOTES.md')
     await click(tab('file:/NOTES.md'), 'right')
     await until(() => Boolean(tabActions()))
-    if (tabActions()?.textContent !== 'Copy pathCloseClose other tabs') throw new Error('The last tab should only offer bulk close for other tabs')
+    if (tabActions()?.textContent !== 'Copy pathDownload fileSave as artifactCloseClose other tabs') throw new Error('The last tab should only offer bulk close for other tabs')
     await window.smoke.key('Escape')
     await until(() => !tabActions())
     await click(tab('file:/ANALYSIS.md'))

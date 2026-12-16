@@ -24,7 +24,7 @@ export function SessionTitlebar({ session, isMobile, panel, header, overviewLabe
   pluginViews?: PluginView[]
   swarmAvailable?: boolean
 }) {
-  const { open, mode, tabs, activeTab, selectTab, reorderTabs, closeTab, addTab, openDiff, openView, duplicateTab, toggleMode } = panel
+  const { open, mode, tabs, activeTab, selectTab, reorderTabs, closeTab, addTab, openDiff, openView, duplicateTab, tabMenu, toggleMode } = panel
   const activeId = activeTab?.id
   const [viewsOpen, setViewsOpen] = useState(false)
   const openOverview = useMemo(
@@ -63,6 +63,7 @@ export function SessionTitlebar({ session, isMobile, panel, header, overviewLabe
           onClose={closeTab}
           onAdd={addTab}
           onDuplicate={duplicateTab}
+          tabMenu={tabMenu}
         /> : null}
         {share}
         {views}
@@ -70,7 +71,7 @@ export function SessionTitlebar({ session, isMobile, panel, header, overviewLabe
         {control}
       </div>
     )
-  }, [session.id, session.owner_user_id, session.updated_at, pluginViews, swarmAvailable, viewsOpen, openView, open, mode, isMobile, tabs, activeId, overviewLabel, selectTab, reorderTabs, closeTab, addTab, duplicateTab, toggleMode])
+  }, [session.id, session.owner_user_id, session.updated_at, pluginViews, swarmAvailable, viewsOpen, openView, open, mode, isMobile, tabs, activeId, overviewLabel, selectTab, reorderTabs, closeTab, addTab, duplicateTab, tabMenu, toggleMode])
   useTitlebarActions(actions)
   return null
 }

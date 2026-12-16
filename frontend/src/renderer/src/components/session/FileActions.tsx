@@ -1,7 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
 import { Copy, Download, FolderOpen } from 'lucide-react'
-import { SaveAsAppMenu, type AppSource } from '@/components/apps/SaveAsApp'
-import { ActionRow, MenuButton } from '@/components/ui/ActionMenu'
+import { SavedAppRows, type AppSource } from '@/components/apps/SaveAsApp'
+import { useSavedApp } from '@/components/apps/useSavedApp'
+import { useTabMenu } from '@/components/session/SidePanelState'
+import { ActionRow } from '@/components/ui/ActionMenu'
 import { useToast } from '@/components/ui/toast'
 import { apiBaseUrl } from '@/lib/api/client'
 import { effectiveCloudRunId, sessionFileDownloadUrl } from '@/lib/api/sessions'
@@ -48,7 +50,8 @@ export function useFileDownload(sessionId: string, path: string, cloudRunId?: st
   }
 }
 
-// A file's "…" menu. A file that can be an app saves as one from it too.
+// Adds a file's actions to the menu of the side-panel tab showing it. A file
+// that can be an artifact saves as one from there too.
 export function FileActions({ sessionId, cloudRunId, path, beforeDownload, app }: {
   sessionId: string
   cloudRunId?: string
@@ -58,14 +61,16 @@ export function FileActions({ sessionId, cloudRunId, path, beforeDownload, app }
 }) {
   const reveal = useOpenFileFolder(sessionId, path, effectiveCloudRunId(sessionId, cloudRunId))
   const download = useFileDownload(sessionId, path, cloudRunId, beforeDownload)
-  const rows = (close: () => void) => (
+  const saved = useSavedApp(sessionId, app?.sourceKey ?? path)
+  useTabMenu((close) => (
     <>
-      <CopyPathMenuRow path={path} onClose={close} />
       {reveal ? <ActionRow onClose={close} action={{ label: 'Open folder', icon: FolderOpen, onSelect: () => void reveal() }} /> : null}
       <ActionRow onClose={close} action={{ label: 'Download file', icon: Download, onSelect: () => void download() }} />
+      {app ? <>
+        <div className="my-1 h-px bg-border/70" />
+        <SavedAppRows saved={saved} bundle={app.bundle} onClose={close} />
+      </> : null}
     </>
-  )
-  return app
-    ? <SaveAsAppMenu label="File actions" threadId={sessionId} source={app}>{rows}</SaveAsAppMenu>
-    : <MenuButton label="File actions">{rows}</MenuButton>
+  ))
+  return null
 }

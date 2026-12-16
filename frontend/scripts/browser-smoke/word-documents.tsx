@@ -1,11 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { StrictMode, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { FileReaderPanel } from '@/components/session/FileReaderPanel'
 import { FileReaderLinkProvider, MessageMarkdown } from '@/components/session/MessageMarkdown'
 import { apiBaseUrl, setApiBaseUrl } from '@/lib/api/client'
 import type { FileReference } from '@shared/fileReader'
 import { LOCAL_BACKEND_URL } from '@shared/localBackend'
+import { openTabMenu, ReaderTab } from './reader-tab'
 
 export async function exerciseWordDocuments() {
   const path = 'word-reader.docx'
@@ -26,7 +26,7 @@ export async function exerciseWordDocuments() {
         <MessageMarkdown text={[opening, table, missing].map((quote) => `[${quote}](${path}#text=${encodeURIComponent(quote)})`).join('\n\n')} />
       </FileReaderLinkProvider>
       {file && <div className="absolute inset-y-0 right-0 w-[60%] bg-bg">
-        <FileReaderPanel sessionId="tabs" fileRef={file} visible onOpenFile={setFile} onClose={() => setFile(null)} />
+        <ReaderTab sessionId="tabs" fileRef={file} visible onOpenFile={setFile} onClose={() => setFile(null)} />
       </div>}
     </>
   }
@@ -72,7 +72,7 @@ export async function exerciseWordDocuments() {
     await until('An absent quote did not clear the highlight and return to the top', () => !highlight() && frame()?.contentWindow?.scrollY === 0)
     const requests = await fetch('/resource-identities').then((response) => response.json())
     if (requests['/word-remote-probe.svg']) throw new Error('A Word document requested a remote resource')
-    host.querySelector<HTMLButtonElement>('[aria-label="File actions"]')!.click()
+    await openTabMenu(host)
     const download = () => [...window.document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find((item) => item.textContent === 'Download file')
     await until('The Word reader lost its download action', () => Boolean(download()))
     download()!.click()
