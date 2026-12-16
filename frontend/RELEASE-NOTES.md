@@ -1,8 +1,6 @@
-# v0.0.327
+# v0.0.328
 
-Changes since v0.0.325
+Changes since v0.0.327
 
-- Keep interactive widgets in chat and open full-page artifacts in the side panel.
-- Preview local HTML and SVG files directly in the reader.
-- Open a New tab page from the side panel.
+- Preview PowerPoint slides and ask for changes to individual elements.
 - Bug fixes and UI improvements.
