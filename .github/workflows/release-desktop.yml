@@ -185,24 +185,29 @@ jobs:
       - name: Build
         working-directory: frontend
         env:
-          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
-          APPLE_API_KEY: ${{ runner.temp }}/apple/AuthKey_${{ vars.APPLE_API_KEY_ID }}.p8
-          APPLE_API_KEY_ID: ${{ vars.APPLE_API_KEY_ID }}
-          APPLE_API_ISSUER: ${{ vars.APPLE_API_ISSUER }}
           POSTHOG_PROJECT_TOKEN: ${{ vars.POSTHOG_PROJECT_TOKEN || secrets.POSTHOG_PROJECT_TOKEN }}
           JAZ_BUNDLED_TELEGRAM_APP_ID: ${{ vars.JAZ_BUNDLED_TELEGRAM_APP_ID || secrets.JAZ_BUNDLED_TELEGRAM_APP_ID }}
           JAZ_BUNDLED_TELEGRAM_APP_HASH: ${{ vars.JAZ_BUNDLED_TELEGRAM_APP_HASH || secrets.JAZ_BUNDLED_TELEGRAM_APP_HASH }}
         run: |
           bun run build:backend
           bun run build:bundle
-          bunx electron-builder --mac --arm64 --publish never
-          echo 'minimumSystemVersion: 22.0.0' >> dist/latest-mac.yml
 
       - name: Verify Markdown and Word document readers
         working-directory: frontend
         run: |
           bun scripts/test-browser.ts --markdown-documents
           bun scripts/test-browser.ts --word-documents
+
+      - name: Package
+        working-directory: frontend
+        env:
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+          APPLE_API_KEY: ${{ runner.temp }}/apple/AuthKey_${{ vars.APPLE_API_KEY_ID }}.p8
+          APPLE_API_KEY_ID: ${{ vars.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ vars.APPLE_API_ISSUER }}
+        run: |
+          bunx electron-builder --mac --arm64 --publish never
+          echo 'minimumSystemVersion: 22.0.0' >> dist/latest-mac.yml
 
       - name: Attach backend release assets
         env:
