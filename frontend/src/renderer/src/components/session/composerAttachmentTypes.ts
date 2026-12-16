@@ -12,13 +12,18 @@ export function fileAttachment(file: File): ComposerAttachment {
 
 export function uploadedAttachment(item: ComposerAttachment): Attachment | null {
   if (item.uploading || item.error || !item.id) return null
+  return savedAttachment({ ...item, id: item.id })
+}
+
+// An uploaded attachment's own fields, leaving out empty ones.
+function savedAttachment({ id, name, uri, mime_type, size, server_path }: Attachment): Attachment {
   return {
-    id: item.id,
-    name: item.name,
-    ...(item.uri ? { uri: item.uri } : {}),
-    ...(item.mime_type ? { mime_type: item.mime_type } : {}),
-    ...(typeof item.size === 'number' && Number.isFinite(item.size) ? { size: item.size } : {}),
-    ...(item.server_path ? { server_path: item.server_path } : {}),
+    id,
+    name,
+    ...(uri ? { uri } : {}),
+    ...(mime_type ? { mime_type } : {}),
+    ...(typeof size === 'number' && Number.isFinite(size) ? { size } : {}),
+    ...(server_path ? { server_path } : {}),
   }
 }
 
@@ -32,14 +37,5 @@ export function pendingUploadFile(item: ComposerAttachment): File | null {
 
 export function withUploadedAttachment(item: ComposerAttachment, attachment: Attachment): ComposerAttachment {
   const previewFile = item.previewFile ?? item.file
-  return {
-    localId: item.localId,
-    id: attachment.id,
-    name: attachment.name,
-    ...(attachment.uri ? { uri: attachment.uri } : {}),
-    ...(attachment.mime_type ? { mime_type: attachment.mime_type } : {}),
-    ...(typeof attachment.size === 'number' && Number.isFinite(attachment.size) ? { size: attachment.size } : {}),
-    ...(attachment.server_path ? { server_path: attachment.server_path } : {}),
-    ...(previewFile ? { previewFile } : {}),
-  }
+  return { localId: item.localId, ...savedAttachment(attachment), ...(previewFile ? { previewFile } : {}) }
 }

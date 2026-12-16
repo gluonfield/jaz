@@ -56,6 +56,8 @@ export function MessageAttachments({
   )
 }
 
+type Variant = 'composer' | 'message'
+
 export function AttachmentTile({
   attachment,
   attachmentSessionId,
@@ -63,18 +65,21 @@ export function AttachmentTile({
 }: {
   attachment: MessageAttachment
   attachmentSessionId?: string
-  variant?: 'composer' | 'message'
+  variant?: Variant
 }) {
+  const kind = documentKind(attachment.name)
+  return kind
+    ? <DocumentCard attachment={attachment} kind={kind} variant={variant} />
+    : <MediaTile attachment={attachment} attachmentSessionId={attachmentSessionId} variant={variant} />
+}
+
+function MediaTile({ attachment, attachmentSessionId, variant }: { attachment: MessageAttachment; attachmentSessionId?: string; variant: Variant }) {
   const [open, setOpen] = useState(false)
   const [failedSrc, setFailedSrc] = useState('')
   const isImage = isImageAttachment(attachment)
   const objectUrl = useObjectUrl(isImage ? attachment.file : undefined)
   const src = objectUrl || attachmentContentUrl(attachment, attachmentSessionId)
   const available = isImage && Boolean(src) && src !== failedSrc
-  const kind = documentKind(attachment.name)
-  if (kind) {
-    return <DocumentCard attachment={attachment} kind={kind} variant={variant} />
-  }
   if (!available && variant === 'message') {
     return <FileAttachmentPill attachment={attachment} />
   }
@@ -124,13 +129,22 @@ export function AttachmentTile({
 
 // A document opens in the thread's reader: by its server path on a local
 // backend, or as a file of the thread's run in Cloud.
-function DocumentCard({ attachment, kind, variant }: { attachment: MessageAttachment; kind: DocumentKind; variant: 'composer' | 'message' }) {
+function DocumentCard({ attachment, kind, variant }: { attachment: MessageAttachment; kind: DocumentKind; variant: Variant }) {
   const links = useFileLinks()
   const runId = links ? effectiveCloudRunId(links.sessionId, links.cloudRunId) : undefined
   const path = runId ? cloudRunFileRelpath(attachment.uri ?? '', runId) : attachment.server_path
+  const open = links && path ? () => links.onOpen({ path }) : undefined
   const status = attachmentStatus(attachment)
-  const content = (
-    <>
+  return (
+    <button
+      type="button"
+      disabled={!open}
+      aria-label={open ? `Open ${attachment.name}` : undefined}
+      title={attachment.error ?? attachment.name}
+      // In the composer the card keeps clear of its remove button.
+      className={`flex w-80 max-w-full items-center gap-3 rounded-[14px] border border-border py-2.5 pl-3 text-left transition-colors duration-150 enabled:cursor-pointer enabled:hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${variant === 'composer' ? 'bg-bg pr-11' : 'bg-surface pr-4'}`}
+      onClick={open}
+    >
       <FileTypeIcon kind={kind} />
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm/5 font-medium text-ink">{attachment.name}</span>
@@ -139,21 +153,8 @@ function DocumentCard({ attachment, kind, variant }: { attachment: MessageAttach
           {status || kind.type}
         </span>
       </span>
-    </>
-  )
-  // In the composer the card keeps clear of its remove button.
-  const className = `flex w-80 max-w-full items-center gap-3 rounded-[14px] border border-border py-2.5 pl-3 text-left ${variant === 'composer' ? 'bg-bg pr-11' : 'bg-surface pr-4'}`
-  return links && path ? (
-    <button
-      type="button"
-      aria-label={`Open ${attachment.name}`}
-      title={attachment.name}
-      className={`${className} cursor-pointer transition-colors duration-150 hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary`}
-      onClick={() => links.onOpen({ path })}
-    >
-      {content}
     </button>
-  ) : <div title={attachment.error ?? attachment.name} className={className}>{content}</div>
+  )
 }
 
 export function AttachmentStatusBadge({ attachment }: { attachment: MessageAttachment }) {

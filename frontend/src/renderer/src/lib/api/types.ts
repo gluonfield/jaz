@@ -2,6 +2,7 @@ import type {
   ACPModeState,
   ACPPermission,
   ACPToolCall,
+  Attachment,
   History,
   PlanEntry as ACPPlanEntry,
   PluginView,
@@ -354,15 +355,7 @@ export type MessageBlock =
   | { type: 'quote'; text?: string; comment?: string }
   | { type: 'reply'; id: string; role: 'user' | 'assistant'; text: string }
   | { type: 'browser_annotation'; input_json?: string }
-  | {
-      type: 'attachment'
-      id: string
-      name: string
-      uri?: string
-      mime_type?: string
-      size?: number
-      server_path?: string
-    }
+  | ({ type: 'attachment' } & Attachment)
   | { type: 'tool'; id: string; name: string; input_json?: string; result?: string }
 
 export interface MessageDelivery {
