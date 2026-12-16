@@ -26,7 +26,6 @@ export interface ClientRuntime {
   cloudUrl: string
   capabilities: {
     localBackend: boolean
-    updates: boolean
     previewWebview: boolean
   }
   encryptCredential?: (value: string) => string
@@ -100,7 +99,6 @@ function createRuntime(): ClientRuntime {
       cloudUrl: normalizeCloudUrl(electron.cloudUrl),
       capabilities: {
         localBackend: localEnabled,
-        updates: true,
         previewWebview: true,
       },
       defaultApiBaseUrl: () => electron.apiBaseUrl,
@@ -142,7 +140,6 @@ function createRuntime(): ClientRuntime {
     cloudUrl: webCloudUrl(),
     capabilities: {
       localBackend: false,
-      updates: false,
       previewWebview: false,
     },
     defaultApiBaseUrl: webDefaultApiBaseUrl,

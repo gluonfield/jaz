@@ -104,7 +104,7 @@ async function run() {
     window.webContents.sendInputEvent({ type: 'mouseUp', ...point, button: 'left', clickCount: 1 })
   }
   const update = `document.querySelector('#update button')`
-  const shown = `getComputedStyle(document.querySelector('#update > div')).opacity === '1'`
+  const shown = `getComputedStyle(${update}).opacity === '1'`
   const ready = 'Restart to install Jaz 0.0.999'
   const installingDOM = `${update}?.getAttribute('aria-busy') === 'true' && ${update}.getAttribute('aria-disabled') === 'true' && ${update}.getAttribute('aria-label') === 'Restarting Jaz…'`
   const retryDOM = `${update}?.getAttribute('aria-label') === 'Restart failed' && ${update}.getAttribute('aria-disabled') === 'false'`
@@ -119,7 +119,7 @@ async function run() {
   await waitFor(`${update}?.getAttribute('aria-label') === 'Update failed' && ${update}.title.includes('Download interrupted')`)
   await waitFor(shown)
   await click('Update failed')
-  await waitFor(`!document.querySelector('#update > div')`)
+  await waitFor(`!${update}`)
   autoUpdater.emit('update-downloaded', { version: '0.0.999' })
   await waitFor(`${update}?.getAttribute('aria-label') === ${JSON.stringify(ready)}`)
   await waitFor(shown)
