@@ -1,14 +1,9 @@
 import { X } from 'lucide-react'
-import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { IconButton } from '@/components/ui/IconButton'
 import { openExternal } from '@/lib/clientRuntime'
 import { googlePasskeyDestination } from '@shared/preview'
-
-function pageKey(url: string): string {
-  const page = URL.parse(url)
-  return page ? page.origin + page.pathname : url
-}
 
 export function BrowserPasskeyNotice({
   webContentsId,
@@ -21,51 +16,23 @@ export function BrowserPasskeyNotice({
   title?: string
   onOpenImport: () => void
 }) {
-  const currentKey = url ? pageKey(url) : ''
-  const [notice, setNotice] = useState<{ key: string; dismissed: boolean } | null>(null)
+  const [visible, setVisible] = useState<boolean>()
   const pendingIds = useRef(new Set<number>())
-
-  const handleFallback = useEffectEvent((id: number) => {
-    if (webContentsId === null) {
-      pendingIds.current.add(id)
-      return
-    }
-    if (webContentsId === id && currentKey) {
-      setNotice({ key: currentKey, dismissed: false })
-    }
-  })
-
   useEffect(() => {
-    const onFallback = window.jaz?.onBrowserPasskeyFallback
-    if (!onFallback) {
-      return
+    // A page can request credentials before the webview reports its ID at DOM ready.
+    const pending = pendingIds.current
+    if (webContentsId !== null) {
+      if (pending.has(webContentsId)) setVisible(true)
+      pending.clear()
     }
-    return onFallback(handleFallback)
-  }, [])
+    return window.jaz?.onBrowserPasskeyFallback((id) => {
+      if (webContentsId === null) pending.add(id)
+      else if (id === webContentsId) setVisible(true)
+    })
+  }, [webContentsId])
 
-  useEffect(() => {
-    if (webContentsId === null) {
-      return
-    }
-    const matched = pendingIds.current.has(webContentsId)
-    pendingIds.current.clear()
-    if (matched && currentKey) {
-      setNotice({ key: currentKey, dismissed: false })
-    }
-  }, [webContentsId, currentKey])
-
-  useEffect(() => {
-    setNotice((prev) => (prev?.key === currentKey ? prev : null))
-  }, [currentKey])
-
-  if (!url) {
-    return null
-  }
   const googleDestination = googlePasskeyDestination(url, title)
-  const active = notice?.key === currentKey ? !notice.dismissed : Boolean(googleDestination)
-  if (!active) {
-    return null
-  }
+  if (!(visible ?? googleDestination)) return null
   return (
     <div role="status" className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-b border-border bg-surface/80 px-3 py-1.5 text-[12px] text-ink-2">
       <span className="min-w-0 flex-1">
@@ -88,7 +55,7 @@ export function BrowserPasskeyNotice({
           size="2xs"
           aria-label="Dismiss passkey notice"
           title="Dismiss"
-          onClick={() => setNotice({ key: currentKey, dismissed: true })}
+          onClick={() => setVisible(false)}
         >
           <X size={12} />
         </IconButton>

@@ -147,7 +147,12 @@ export async function exerciseGooglePasskeys(browser: SideBrowser): Promise<void
       throw new Error('Silent, non-publicKey, and explicit security-key requests must not show the passkey notice')
     }
 
-    for (const choice of ['cancel', 'navigate', 'browser']) {
+    for (const [choice, expected] of [
+      ['account-first', 'TimeoutError'],
+      ['cancel', 'NotAllowedError'],
+      ['navigate', 'navigated'],
+      ['browser', 'NotAllowedError'],
+    ]) {
       const url = google + '/v3/signin/challenge/sk?TL=fixture&popup-passkey=' + choice
       const result = await evaluate<string>(`new Promise((resolve) => {
         const timer = setTimeout(() => resolve('timeout'), 4000)
@@ -157,10 +162,11 @@ export async function exerciseGooglePasskeys(browser: SideBrowser): Promise<void
         }, { once: true })
         window.open(${JSON.stringify(url)}, '_blank', 'width=500,height=600')
       })`)
-      if (result !== (choice === 'navigate' ? 'navigated' : 'NotAllowedError')) {
+      if (result !== expected) {
         throw new Error(`Popup recovery (${choice}): ${result}`)
       }
       if (choice === 'browser') opened.push(other + '/')
+      else if (notice()) throw new Error('Cancelled popup offered cookie import')
       if (JSON.stringify(await window.smoke.openedURLs()) !== JSON.stringify(opened)) {
         throw new Error(`Unexpected external sign-in for ${choice}`)
       }

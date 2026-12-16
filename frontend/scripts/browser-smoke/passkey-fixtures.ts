@@ -8,7 +8,9 @@ export function installPasskeyFixtures(openedURLs: string[]): void {
     const account = options.buttons?.indexOf('Example account') ?? -1
     if (account >= 0) return { response: account, checkboxChecked: false }
     const choice = new URL(parent.webContents.getURL()).searchParams.get('popup-passkey')
-    if (choice === 'browser') return { response: 0, checkboxChecked: false }
+    if (choice === 'browser' || (choice === 'account-first' && !options.buttons?.includes('Pending account'))) {
+      return { response: 0, checkboxChecked: false }
+    }
     if (choice === 'cancel') return { response: 1, checkboxChecked: false }
     if (choice === 'navigate') void parent.loadURL('https://accounts.google.com/?navigated')
     const signal = options.signal
@@ -38,9 +40,19 @@ export function installPasskeyFixtures(openedURLs: string[]): void {
       if (!cdp.isAttached()) cdp.attach('1.3')
       await cdp.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true })
       if (query?.has('popup-passkey')) {
+        const accountFirst = query.get('popup-passkey') === 'account-first'
+        if (accountFirst) {
+          // Deliver Electron's chooser before the platform probe reports unavailable.
+          contents.session.emit('select-webauthn-account', {}, {
+            frame: contents.mainFrame,
+            relyingPartyId: 'google.com',
+            accounts: [{ name: 'Pending account', credentialId: 'AQ' }],
+          }, () => {})
+          if (!pending) throw new Error('Missing account chooser')
+        }
         await contents.executeJavaScript(`
           void navigator.credentials.get({
-            signal: AbortSignal.timeout(3000),
+            signal: AbortSignal.timeout(${accountFirst ? 500 : 3000}),
             publicKey: {
               challenge: new Uint8Array(32), rpId: 'google.com',
               allowCredentials: [{ type: 'public-key', id: new Uint8Array(16), transports: ['internal', 'hybrid'] }],

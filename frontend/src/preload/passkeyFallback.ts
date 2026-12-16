@@ -4,18 +4,24 @@ import { contextBridge, ipcRenderer } from 'electron'
 const channel = 'jaz:browser-passkey-fallback'
 
 if (window.isSecureContext) {
-  const signal = crypto.randomUUID()
-  window.addEventListener(signal, async (event) => {
-    const id = (event as CustomEvent<string>).detail
-    if (!document.hasFocus() || typeof id !== 'string') return
-    if (await ipcRenderer.invoke(channel, id)) window.dispatchEvent(new Event(id))
-  })
-  window.addEventListener(signal + ':end', (event) => {
-    const id = (event as CustomEvent<string>).detail
-    if (typeof id === 'string') ipcRenderer.send(channel, id)
-  })
+  // Chromium accepts one outstanding WebAuthn operation per frame. A rejected
+  // concurrent call must not close the first request’s sheet.
+  let current: (() => void) | undefined
+  function observe(cancel: () => void) {
+    if (current) return
+    current = cancel
+    void PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable().then(async (platform) => {
+      if (platform || current !== cancel || !document.hasFocus()) return
+      if (await ipcRenderer.invoke(channel) && current === cancel) cancel()
+    })
+    return () => {
+      current = undefined
+      ipcRenderer.send(channel)
+    }
+  }
+
   contextBridge.executeInMainWorld({
-    func: (signal: string) => {
+    func: (watch: typeof observe) => {
       if (typeof PublicKeyCredential !== 'function' || typeof CredentialsContainer !== 'function') return
       const available = PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable.bind(PublicKeyCredential)
       const capabilities = PublicKeyCredential.getClientCapabilities?.bind(PublicKeyCredential)
@@ -36,8 +42,6 @@ if (window.isSecureContext) {
       }
 
       type Options = (CredentialRequestOptions | CredentialCreationOptions) & { mediation?: string; uiMode?: string }
-      const dispatch = EventTarget.prototype.dispatchEvent.bind(window)
-      const notify = (name: string, detail: string) => dispatch(new CustomEvent(name, { detail }))
       for (const kind of ['get', 'create'] as const) {
         const native = CredentialsContainer.prototype[kind] as (options?: Options) => Promise<Credential | null>
         CredentialsContainer.prototype[kind] = function (this: CredentialsContainer, options?: Options) {
@@ -50,23 +54,15 @@ if (window.isSecureContext) {
           }
           if (options.mediation === 'silent' || window !== window.top) return native.call(this, options)
 
-          // Start Chromium immediately. Only a request ID crosses the isolated-world boundary.
           const cancel = new AbortController()
           const abort = options.signal ? AbortSignal.any([options.signal, cancel.signal]) : cancel.signal
           const request = native.call(this, Object.create(options, { signal: { value: abort } }))
-          const id = crypto.randomUUID()
-          const stop = () => cancel.abort(new DOMException('The request was cancelled.', 'NotAllowedError'))
-          window.addEventListener(id, stop, { signal: abort })
-          void available().then((platform) => {
-            if (!abort.aborted && !platform) notify(signal, id)
-          })
-          return request.finally(() => {
-            cancel.abort()
-            notify(signal + ':end', id)
-          })
+          const finish = watch(() => cancel.abort(new DOMException('The request was cancelled.', 'NotAllowedError')))
+          if (finish) abort.addEventListener('abort', () => finish(), { once: true })
+          return request.finally(() => cancel.abort())
         }
       }
     },
-    args: [signal],
+    args: [observe],
   })
 }
