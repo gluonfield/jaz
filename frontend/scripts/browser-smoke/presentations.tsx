@@ -104,6 +104,7 @@ export async function exercisePresentations() {
     const speakerNotes = 'Lead with the monthly trend.\nPause on the peak before moving on.'
     await until('Speaker notes did not open', () => notes())
     if (notes() !== speakerNotes) throw new Error('Wrong speaker notes: ' + notes())
+    await until('Slide did not finish resizing for speaker notes', () => !slide()!.parentElement!.getAnimations().length)
     const original = slide()!.getBoundingClientRect().width
     button('Zoom')!.click()
     await until('No zoom menu', () => menuItem('200%'))
