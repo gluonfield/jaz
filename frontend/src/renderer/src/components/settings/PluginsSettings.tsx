@@ -31,7 +31,7 @@ import { browsePlugins, type CatalogGroup, indexPlugins, PLUGIN_BATCH, revealedG
 import { pluginCanConnect, pluginSummary } from './pluginFormatting'
 import { PluginAvatar } from './PluginVisuals'
 import { CLOUD_GITHUB_ACCOUNT_ID } from './useCloudGitHubPlugin'
-import { usePluginActions } from './usePluginActions'
+import { usePluginActions, type PluginAction } from './usePluginActions'
 
 const CONNECTED_PREVIEW_LIMIT = 4
 const PLUGIN_GRID = 'grid grid-cols-1 gap-x-8 sm:grid-cols-2'
@@ -62,9 +62,10 @@ export function PluginsSettings({
   }
 
   const {
-    workspace, isViewer, isCloudActive, canManageOrgPlugins, catalog, allPlugins, signIn, cloudGitHub,
-    isCloudGitHub, quickAction, install, installMarketplacePlugin, toggleEnabled, invalidateAll, reportInstall,
-  } = usePluginActions(setSelectedID, () => setAddMode(null))
+    workspace, isViewer, canManageOrgPlugins, allPlugins, signIn, cloudGitHub,
+    isCloudGitHub, quickAction, install, toggleEnabled, invalidateAll, reportInstall,
+  } = usePluginActions({ select: setSelectedID, onInstalled: () => setAddMode(null) })
+  const { catalog } = signIn
   const sources = useMemo(() => catalog.data?.sources ?? [], [catalog.data?.sources])
 
   const update = useMutation({
@@ -178,7 +179,7 @@ export function PluginsSettings({
             : undefined
         }
         onRemove={canRemove ? () => remove.mutate(plugin.id) : undefined}
-        onUpdate={canManageOrgPlugins && !isCloudActive && plugin.installed && plugin.source ? () => update.mutate(plugin.id) : undefined}
+        onUpdate={canManageOrgPlugins && !workspace && plugin.installed && plugin.source ? () => update.mutate(plugin.id) : undefined}
       />
     )
   }
@@ -290,16 +291,14 @@ export function PluginsSettings({
             top={header}
             groups={groups}
             total={total}
-            renderPlugin={(plugin) => {
-              const action = quickAction(plugin)
-              return <CatalogPluginRow
+            renderPlugin={(plugin) => (
+              <CatalogPluginRow
                 key={plugin.id}
                 plugin={plugin}
-                busy={Boolean(action?.busy)}
+                action={quickAction(plugin)}
                 onOpen={() => setSelectedID(plugin.id)}
-                onAdd={action?.run}
               />
-            }}
+            )}
           />
         </div>
       )}
@@ -308,15 +307,14 @@ export function PluginsSettings({
         plugin={catalogAuthExpired ? null : selected}
         canManage={canManageOrgPlugins}
         canDisconnect={!isViewer}
-        canToggleEnabled={isCloudActive && !isViewer}
+        canToggleEnabled={Boolean(workspace) && !isViewer}
         togglingEnabled={toggleEnabled.isPending && toggleEnabled.variables?.id === selected?.id}
-        connecting={selectedIsCloudGitHub ? cloudGitHub.connecting : (signIn.isConnecting && signIn.connectingPluginID === selected?.id)}
+        action={selected ? quickAction(selected) : undefined}
         disconnectingAccountID={
           selectedIsCloudGitHub
             ? (cloudGitHub.disconnecting ? CLOUD_GITHUB_ACCOUNT_ID : undefined)
             : disconnectingAccountID
         }
-        installing={install.isPending && install.variables?.plugin_id === selected?.id}
         updating={update.isPending && update.variables === selected?.id}
         removing={remove.isPending && remove.variables === selected?.id}
         extraContent={
@@ -328,13 +326,6 @@ export function PluginsSettings({
           ) : undefined
         }
         onClose={() => setSelectedID(null)}
-        onConnect={(plugin) => {
-          if (isCloudGitHub(plugin)) {
-            cloudGitHub.connect()
-            return
-          }
-          if (!isViewer) signIn.start(plugin)
-        }}
         onDisconnect={(accountID) => {
           if (selectedIsCloudGitHub) {
             cloudGitHub.disconnect()
@@ -343,7 +334,6 @@ export function PluginsSettings({
           if (!isViewer) disconnect.mutate(accountID)
         }}
         onToggleEnabled={(plugin, enabled) => toggleEnabled.mutate({ id: plugin.id, enabled })}
-        onInstall={installMarketplacePlugin}
         onUpdate={(plugin) => update.mutate(plugin.id)}
         onRemove={(plugin) => remove.mutate(plugin.id)}
       />
@@ -503,34 +493,24 @@ function CatalogSections({
   )
 }
 
-function CatalogPluginRow({
-  plugin,
-  busy,
-  onOpen,
-  onAdd,
-}: {
+function CatalogPluginRow({ plugin, action, onOpen }: {
   plugin: Plugin
-  busy: boolean
+  action?: PluginAction
   onOpen: () => void
-  onAdd?: () => void
 }) {
-  const actionLabel = plugin.auth
-    ? `Connect ${plugin.display_name}`
-    : plugin.installed && !plugin.enabled
-      ? `Enable ${plugin.display_name}`
-      : `Install ${plugin.display_name}`
+  const actionLabel = action && `${action.label} ${plugin.display_name}`
   return (
     <PluginRow plugin={plugin} subtitle={plugin.description} onOpen={onOpen}>
-      {onAdd ? (
+      {action ? (
         <IconButton
           variant="ghost"
           size="sm"
           aria-label={actionLabel}
           title={actionLabel}
-          disabled={busy}
-          onClick={onAdd}
+          disabled={action.busy}
+          onClick={action.run}
         >
-          {busy ? <Loader2 size={15} className="animate-spin" /> : <Plus size={16} />}
+          {action.busy ? <Loader2 size={15} className="animate-spin" /> : <Plus size={16} />}
         </IconButton>
       ) : null}
     </PluginRow>

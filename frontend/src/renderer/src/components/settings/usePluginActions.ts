@@ -5,11 +5,21 @@ import { installPlugin, setPluginEnabled, type Plugin, type PluginInstallResult 
 import { useCloudSession, useIsCloudViewer } from '@/lib/cloudSession'
 import { activeCloudWorkspace } from '@/lib/cloudWorkspaceDisplay'
 import { keys } from '@/lib/query/keys'
-import { pluginCanConnect, pluginNeedsConfig } from './pluginFormatting'
+import { pluginActionLabel, pluginCanConnect, pluginNeedsConfig } from './pluginFormatting'
 import { useCloudGitHubPlugin } from './useCloudGitHubPlugin'
 import { usePluginSignIn } from './usePluginSignIn'
 
-export function usePluginActions(select: (id: string | null) => void, onInstalled?: () => void, includeGitHub = true) {
+export type PluginAction = {
+  label: string
+  busy: boolean
+  run: () => void
+}
+
+export function usePluginActions({ select, onInstalled, requested }: {
+  select: (id: string | null) => void
+  onInstalled?: () => void
+  requested?: string[]
+}) {
   const queryClient = useQueryClient()
   const toast = useToast()
   const cloud = useCloudSession()
@@ -18,8 +28,7 @@ export function usePluginActions(select: (id: string | null) => void, onInstalle
   const isCloudActive = Boolean(workspace)
   const canManageOrgPlugins = !isCloudActive || (!isViewer && cloud.user?.role?.trim().toLowerCase() === 'admin')
   const signIn = usePluginSignIn({ onStartAccepted: () => select(null) })
-  const catalog = signIn.catalog
-  const cloudGitHub = useCloudGitHubPlugin(isCloudActive && includeGitHub, isViewer)
+  const cloudGitHub = useCloudGitHubPlugin(isCloudActive && (!requested || requested.includes('github')), isViewer)
 
   const allPlugins = useMemo(() => {
     if (!cloudGitHub.plugin) return signIn.plugins
@@ -61,40 +70,41 @@ export function usePluginActions(select: (id: string | null) => void, onInstalle
     onSettled: invalidateAll,
   })
 
-  const installMarketplacePlugin = (plugin: Plugin) => {
-    if (!canManageOrgPlugins || !plugin.source?.repository) return
-    install.mutate({
-      repository: plugin.source.repository,
-      ref: plugin.source.ref,
-      paths: plugin.source.path ? [plugin.source.path] : undefined,
-      plugin_id: plugin.id,
-      source_id: plugin.source.id,
-    })
-  }
-
-  const quickAction = (plugin: Plugin) => {
+  const quickAction = (plugin: Plugin): PluginAction | undefined => {
     if (isViewer) return
-    if (isCloudGitHub(plugin)) {
-      if (cloudGitHub.canQuickConnect) return { run: cloudGitHub.connect, busy: cloudGitHub.connecting }
-      return
+    const { id, source } = plugin
+    if (!plugin.installed && (!canManageOrgPlugins || plugin.origin !== 'marketplace')) return
+    if (plugin.installed && !plugin.enabled) {
+      const busy = toggleEnabled.isPending && toggleEnabled.variables?.id === id
+      return {
+        label: busy ? 'Enabling…' : 'Enable',
+        busy,
+        run: () => toggleEnabled.mutate({ id, enabled: true }),
+      }
     }
     if (plugin.auth) {
-      if (pluginCanConnect(plugin)) return { run: () => signIn.start(plugin), busy: signIn.isConnecting && signIn.connectingPluginID === plugin.id }
-      return
+      const github = isCloudGitHub(plugin)
+      if (github ? !cloudGitHub.canQuickConnect : !pluginCanConnect(plugin)) return
+      const busy = github ? cloudGitHub.connecting : signIn.isConnecting && signIn.connectingPluginID === id
+      return { label: pluginActionLabel(plugin, busy), busy, run: github ? cloudGitHub.connect : () => signIn.start(plugin) }
     }
-    if (!plugin.installed) {
-      if (canManageOrgPlugins && plugin.source?.repository) {
-        return { run: () => installMarketplacePlugin(plugin), busy: install.isPending && install.variables?.plugin_id === plugin.id }
-      }
-      return
-    }
-    if (isCloudActive && !plugin.enabled) {
-      return { run: () => toggleEnabled.mutate({ id: plugin.id, enabled: true }), busy: toggleEnabled.isPending && toggleEnabled.variables?.id === plugin.id }
+    if (plugin.installed || !source?.repository) return
+    const busy = install.isPending && install.variables?.plugin_id === id
+    return {
+      label: busy ? 'Installing…' : 'Install',
+      busy,
+      run: () => install.mutate({
+        repository: source.repository,
+        ref: source.ref,
+        paths: source.path ? [source.path] : undefined,
+        plugin_id: id,
+        source_id: source.id,
+      }),
     }
   }
 
   return {
-    workspace, isViewer, isCloudActive, canManageOrgPlugins, catalog, allPlugins, signIn, cloudGitHub,
-    isCloudGitHub, quickAction, install, installMarketplacePlugin, toggleEnabled, invalidateAll, reportInstall,
+    workspace, isViewer, canManageOrgPlugins, allPlugins, signIn, cloudGitHub,
+    isCloudGitHub, quickAction, install, toggleEnabled, invalidateAll, reportInstall,
   }
 }

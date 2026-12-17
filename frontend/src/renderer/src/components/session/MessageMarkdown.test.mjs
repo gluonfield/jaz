@@ -108,7 +108,7 @@ test('bot and plugin mentions keep their targets through link sanitizing', async
   }
 })
 
-test('connect links on their own line render live connect cards in assistant and bot chats only', async () => {
+test('standalone plugin links use the current catalog and actions in chat only', async () => {
   const { MessageMarkdown, RenderedMarkdown, UserMessageMarkdown } = await import('./MessageMarkdown')
   const plugin = (id, name, extra = {}) => ({
     id,
@@ -135,6 +135,11 @@ test('connect links on their own line render live connect cards in assistant and
         icon_data_url: 'data:image/png;base64,AA==',
       }),
       plugin('notes', 'Notes', { auth: undefined }),
+      plugin('paused', 'Paused', { enabled: false }),
+      plugin('removed', 'Removed', {
+        origin: 'git', installed: false, enabled: false, auth: undefined,
+        source: { repository: 'example/retired' },
+      }),
       plugin('mail', 'Mail', {
         auth: {
           kind: 'oauth',
@@ -159,7 +164,7 @@ test('connect links on their own line render live connect cards in assistant and
     const router = createRouter({
       history: createMemoryHistory({ initialEntries: ['/?panel=files'] }),
       routeTree: createRootRoute({ component: () => createElement(component, {
-        text: 'jaz://plugin/wolfram\njaz://plugin/notes\njaz://plugin/wolfram\n\nSlack is not connected.\n\njaz://plugin/slack/connect\n\n[Connect Mail](jaz://connect/mail)\njaz://plugin/tasks/connect\n\nCopy `jaz://connect/slack` or open jaz://connect/slack later.\n\n`jaz://connect/mail`\n\njaz://plugin/unknown/connect',
+        text: 'jaz://plugin/wolfram\njaz://plugin/notes\njaz://plugin/paused\njaz://plugin/removed\njaz://plugin/wolfram\n\nSlack is not connected.\n\njaz://plugin/slack/connect\n\n[Connect Mail](jaz://connect/mail)\njaz://plugin/tasks/connect\n\nCopy `jaz://connect/slack` or open jaz://connect/slack later.\n\n`jaz://connect/mail`\n\njaz://plugin/unknown/connect',
       }) }),
     })
     await router.load()
@@ -171,7 +176,9 @@ test('connect links on their own line render live connect cards in assistant and
     expect(html).toContain('href="/?panel=files&amp;settings=plugins"')
     expect(html.match(/Browse more plugins/g)).toHaveLength(4)
     expect(html).toContain('Slack tools')
-    expect(html).toContain('>Connect</button>')
+    expect(html.match(/>Connect<\/button>/g)).toHaveLength(1)
+    expect(html).toContain('>Enable</button>')
+    expect(html).toContain('Disabled</span>')
     expect(html).toContain('august@work.example')
     expect(html).toContain('>Add account</button>')
     expect(html).toContain('Team tasks')

@@ -265,6 +265,10 @@ func TestMarketplacePublicAndAPIKeyPluginsInstallWithoutOAuth(t *testing.T) {
 	if err != nil || len(servers) != 1 || servers[0].Name != "docs:main" {
 		t.Fatalf("MCP servers before a key is configured: %+v, %v", servers, err)
 	}
+	_, hits, err := svc.searchMCP(t.Context(), nil, pluginsearch.Input{Query: "reports"})
+	if err != nil || len(hits.Plugins) != 1 || hits.Plugins[0].Status != "configuration_required" {
+		t.Fatalf("reports must not appear ready without its API key: %+v, %v", hits, err)
+	}
 	t.Setenv("REPORTS_TEST_KEY", "fixture-environment-key")
 	item, err := svc.Get(t.Context(), "reports", false)
 	if err != nil || !item.ConfigSet["REPORTS_TEST_KEY"] {

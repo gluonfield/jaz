@@ -43,9 +43,15 @@ func (s *Service) searchMCP(ctx context.Context, _ *mcp.CallToolRequest, input p
 		for _, skill := range p.Skills {
 			entry.Terms = append(entry.Terms, skill.Name)
 		}
+		for _, variable := range p.ConfigVariables {
+			if variable.Required && !p.ConfigSet[variable.Name] {
+				entry.Status = "configuration_required"
+				break
+			}
+		}
 		if auth := p.Auth; auth != nil {
 			entry.Connected = &auth.Connected
-			entry.CanConnect = auth.Status == "available" && (!auth.Connected || auth.MultiAccount)
+			entry.CanConnect = (!p.Installed || p.Enabled) && auth.Status == "available" && (!auth.Connected || auth.MultiAccount)
 			for _, account := range auth.Accounts {
 				entry.Accounts = append(entry.Accounts, connections.AccountLabel(account))
 			}

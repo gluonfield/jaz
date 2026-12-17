@@ -2,14 +2,14 @@ import { Link, useNavigate } from '@tanstack/react-router'
 import { ArrowUpRight, Check } from 'lucide-react'
 import { ConnectionQRModal } from '@/components/settings/ConnectionQRModal'
 import { PluginAvatar, PluginGlyph } from '@/components/settings/PluginVisuals'
-import { accountsSummary, pluginActionLabel, pluginNeedsConfig } from '@/components/settings/pluginFormatting'
+import { accountsSummary, pluginNeedsConfig } from '@/components/settings/pluginFormatting'
 import { usePluginActions } from '@/components/settings/usePluginActions'
 import { Button } from '@/components/ui/Button'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { pluginSettingsSearch, type Plugin } from '@/lib/api/plugins'
 
 function pluginStatus(plugin: Plugin, isViewer: boolean) {
-  if (!plugin.installed) return isViewer ? 'View only' : 'Admin required'
+  if (!plugin.installed && plugin.origin === 'marketplace') return isViewer ? 'View only' : 'Admin required'
   if (!plugin.enabled) return 'Disabled'
   if (plugin.auth?.connected) return 'Connected'
   if (pluginNeedsConfig(plugin)) return 'Setup required'
@@ -23,7 +23,8 @@ export function PluginSuggestions({ ids }: { ids: string }) {
   const open = (id: string | null) => {
     if (id) void navigate({ to: '.', search: pluginSettingsSearch(id) })
   }
-  const { catalog, allPlugins, quickAction, signIn, isViewer, cloudGitHub } = usePluginActions(open, undefined, requested.includes('github'))
+  const { allPlugins, quickAction, signIn, isViewer, cloudGitHub } = usePluginActions({ select: open, requested })
+  const { catalog } = signIn
   if (catalog.isPending || (cloudGitHub.plugin && cloudGitHub.statusQuery.isPending)) {
     return <Skeleton className="my-2 h-28 max-w-md rounded-card" />
   }
@@ -40,7 +41,6 @@ export function PluginSuggestions({ ids }: { ids: string }) {
           if (!plugin) return <div key={id} className="break-words py-2 text-ink-2">{id} is unavailable</div>
           const action = quickAction(plugin)
           const status = pluginStatus(plugin, isViewer)
-          const label = plugin.auth ? pluginActionLabel(plugin, Boolean(action?.busy)) : plugin.installed ? 'Enable' : 'Install'
           return (
             <div key={id} className="flex items-center gap-2 py-1">
               <Link to="." search={pluginSettingsSearch(id)} title={plugin.description}
@@ -53,7 +53,7 @@ export function PluginSuggestions({ ids }: { ids: string }) {
               </Link>
               {action ? (
                 <Button variant="soft" size="sm" disabled={action.busy} onClick={action.run}>
-                  {action.busy && !plugin.auth ? 'Adding…' : label}
+                  {action.label}
                 </Button>
               ) : (
                 <span className="inline-flex items-center gap-1 text-xs text-ink-2">

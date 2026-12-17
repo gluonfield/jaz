@@ -19,9 +19,8 @@ import {
   accountDetail,
   accountLabel,
   categoryLabel,
-  pluginActionLabel,
-  pluginCanConnect,
 } from './pluginFormatting'
+import type { PluginAction } from './usePluginActions'
 import { PluginAvatar } from './PluginVisuals'
 
 export function PluginDetailModal({
@@ -30,17 +29,14 @@ export function PluginDetailModal({
   canDisconnect = true,
   canToggleEnabled = false,
   togglingEnabled = false,
-  connecting,
+  action,
   disconnectingAccountID,
-  installing,
   updating,
   removing,
   extraContent,
   onClose,
-  onConnect,
   onDisconnect,
   onToggleEnabled,
-  onInstall,
   onUpdate,
   onRemove,
 }: {
@@ -49,17 +45,14 @@ export function PluginDetailModal({
   canDisconnect?: boolean
   canToggleEnabled?: boolean
   togglingEnabled?: boolean
-  connecting: boolean
+  action?: PluginAction
   disconnectingAccountID?: string
-  installing: boolean
   updating: boolean
   removing: boolean
   extraContent?: ReactNode
   onClose: () => void
-  onConnect: (plugin: Plugin) => void
   onDisconnect: (accountID: string) => void
   onToggleEnabled?: (plugin: Plugin, enabled: boolean) => void
-  onInstall: (plugin: Plugin) => void
   onUpdate: (plugin: Plugin) => void
   onRemove: (plugin: Plugin) => void
 }) {
@@ -125,9 +118,7 @@ export function PluginDetailModal({
               {disconnectingAccountID === singleConnectedAccount.id ? <Loader2 size={14} className="animate-spin" /> : <Unplug size={14} />}
               {disconnectingAccountID === singleConnectedAccount.id ? 'Disconnecting…' : 'Disconnect'}
             </Button>
-          ) : singleConnectedAccount ? null : plugin.auth ? (
-            <ConnectButton plugin={plugin} connecting={connecting} onConnect={() => onConnect(plugin)} />
-          ) : canToggleEnabled && plugin.installed && onToggleEnabled ? (
+          ) : canToggleEnabled && plugin.installed && !plugin.auth && onToggleEnabled ? (
             <div className="flex shrink-0 items-center gap-2 pt-1 text-[13px] text-ink-2">
               <Switch
                 checked={plugin.enabled}
@@ -137,11 +128,8 @@ export function PluginDetailModal({
               />
               <span>{plugin.enabled ? 'Enabled' : 'Disabled'}</span>
             </div>
-          ) : canManage && !plugin.installed ? (
-            <Button variant="primary" size="lg" disabled={installing} onClick={() => onInstall(plugin)} className="shrink-0">
-              {installing ? <Loader2 size={14} className="animate-spin" /> : <ArrowDownToLine size={14} />}
-              {installing ? 'Installing…' : 'Install'}
-            </Button>
+          ) : action ? (
+            <ActionButton plugin={plugin} action={action} />
           ) : null}
         </div>
       </div>
@@ -212,32 +200,15 @@ export function PluginDetailModal({
   )
 }
 
-function ConnectButton({
-  plugin,
-  connecting,
-  onConnect,
-}: {
-  plugin: Plugin
-  connecting: boolean
-  onConnect: () => void
-}) {
-  const sessionAuth = plugin.auth?.kind === 'session'
-  const available = pluginCanConnect(plugin)
-  const connected = Boolean(plugin.auth?.connected)
-  let Icon = sessionAuth ? QrCode : Plug
-  if (available && connected && plugin.auth?.multi_account) Icon = Plus
-  if (connecting) Icon = Loader2
-
+function ActionButton({ plugin, action }: { plugin: Plugin; action: PluginAction }) {
+  let Icon = ArrowDownToLine
+  if (plugin.auth) Icon = plugin.auth.kind === 'session' ? QrCode : Plug
+  if (plugin.auth?.connected) Icon = Plus
+  if (action.busy) Icon = Loader2
   return (
-    <Button
-      variant="primary"
-      size="lg"
-      disabled={!available || connecting}
-      onClick={onConnect}
-      className="shrink-0"
-    >
-      <Icon size={14} className={connecting ? 'animate-spin' : undefined} />
-      {pluginActionLabel(plugin, connecting)}
+    <Button variant="primary" size="lg" disabled={action.busy} onClick={action.run} className="shrink-0">
+      <Icon size={14} className={action.busy ? 'animate-spin' : undefined} />
+      {action.label}
     </Button>
   )
 }
