@@ -1,14 +1,14 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import type { FileReference } from '@shared/fileReader'
 import { useState } from 'react'
 import SpreadsheetGrid, { spreadsheetDigitWidth } from '@/components/session/SpreadsheetGrid'
 import { effectiveCloudRunId, sessionFileBytes, sessionFileKey } from '@/lib/api/sessions'
 import { readSpreadsheet } from '@/lib/spreadsheet'
 
-export default function SpreadsheetFileView({ sessionId, cloudRunId, path, inputId, version, visible, initialSheet, initialSelection }: {
+export default function SpreadsheetFileView({ sessionId, cloudRunId, file: target, version, visible, initialSheet, initialSelection }: {
   sessionId: string
   cloudRunId?: string
-  inputId?: string
-  path: string
+  file: FileReference
   version?: string
   visible: boolean
   initialSheet?: string
@@ -18,8 +18,8 @@ export default function SpreadsheetFileView({ sessionId, cloudRunId, path, input
   const runId = effectiveCloudRunId(sessionId, cloudRunId)
   const file = useQuery({
     // A new version of the file is read in place: the workbook on screen stays until the new one is ready.
-    queryKey: [...sessionFileKey(sessionId, path, runId, inputId), 'spreadsheet', version],
-    queryFn: async ({ signal }) => readSpreadsheet(await sessionFileBytes(sessionId, path, signal, runId, inputId), spreadsheetDigitWidth),
+    queryKey: [...sessionFileKey(sessionId, target, runId), 'spreadsheet', version],
+    queryFn: async ({ signal }) => readSpreadsheet(await sessionFileBytes(sessionId, target, signal, runId), spreadsheetDigitWidth),
     enabled: visible,
     staleTime: 15_000,
     placeholderData: keepPreviousData,

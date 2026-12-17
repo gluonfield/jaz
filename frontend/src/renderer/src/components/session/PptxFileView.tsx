@@ -11,7 +11,7 @@ import { MenuRow } from '@/components/ui/Popover'
 import { sessionFileKey, sessionFileUpdate } from '@/lib/api/sessions'
 import { useRefetchAfterWork } from '@/lib/hooks/useRefetchAfterWork'
 import type { SendMessageHandler } from '@/lib/sendMessage'
-import type { FileLocation } from '@shared/fileReader'
+import type { FileLocation, FileReference } from '@shared/fileReader'
 
 type ViewerProps = {
   path: string
@@ -20,22 +20,21 @@ type ViewerProps = {
   onSend?: SendMessageHandler
 }
 
-export default function PptxFileView({ sessionId, cloudRunId, inputId, working, ...viewer }: ViewerProps & {
+export default function PptxFileView({ sessionId, cloudRunId, file, working, ...viewer }: Omit<ViewerProps, 'path'> & {
   sessionId: string
   cloudRunId?: string
-  inputId?: string
+  file: FileReference
   working: boolean
 }) {
-  const { path, visible } = viewer
-  const download = useFileDownload(sessionId, path, cloudRunId, inputId)
+  const { visible } = viewer
+  const download = useFileDownload(sessionId, file, cloudRunId)
   const { data: deck, error, refetch } = useQuery<Deck>({
-    queryKey: [...sessionFileKey(sessionId, path, cloudRunId, inputId), 'presentation'],
+    queryKey: [...sessionFileKey(sessionId, file, cloudRunId), 'presentation'],
     queryFn: async ({ client, queryKey, signal }) => {
       const previous = client.getQueryData<Deck>(queryKey)
-      const update = await sessionFileUpdate(sessionId, path, {
+      const update = await sessionFileUpdate(sessionId, file, {
         signal,
         cloudRunId,
-        inputId,
         version: previous?.version,
         maxBytes: zipLimits.maxTotalUncompressedBytes,
       })
@@ -43,12 +42,12 @@ export default function PptxFileView({ sessionId, cloudRunId, inputId, working, 
       return { ...await readDeck(update.bytes, signal), version: update.version }
     },
     enabled: visible,
-    refetchInterval: inputId ? false : working ? 2000 : 10_000,
+    refetchInterval: file.inputId ? false : working ? 2000 : 10_000,
     retry: false,
     gcTime: 0,
     structuralSharing: false,
   })
-  useRefetchAfterWork(working && !inputId, () => {
+  useRefetchAfterWork(working && !file.inputId, () => {
     if (visible) void refetch()
   })
 
@@ -59,7 +58,7 @@ export default function PptxFileView({ sessionId, cloudRunId, inputId, working, 
       </p>
       <Button size="sm" onClick={() => void refetch()}>Retry</Button>
     </div> : null}
-    {deck ? <SlideViewer {...viewer} {...deck} download={download} onSend={error ? undefined : viewer.onSend} /> : null}
+    {deck ? <SlideViewer path={file.path} {...viewer} {...deck} download={download} onSend={error ? undefined : viewer.onSend} /> : null}
     {!deck && !error ? <p role="status" className="p-3 text-xs text-ink-3">Loading presentation…</p> : null}
   </div>
 }

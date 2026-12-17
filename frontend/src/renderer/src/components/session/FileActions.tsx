@@ -1,3 +1,4 @@
+import type { FileReference } from '@shared/fileReader'
 import { useQuery } from '@tanstack/react-query'
 import { Copy, Download, FolderOpen } from 'lucide-react'
 import { SavedAppRows, type AppSource } from '@/components/apps/SaveAsApp'
@@ -34,12 +35,12 @@ export function CopyPathMenuRow({ path, onClose }: { path: string; onClose: () =
   } }} />
 }
 
-export function useFileDownload(sessionId: string, path: string, cloudRunId?: string, inputId?: string, beforeDownload?: () => Promise<boolean>) {
+export function useFileDownload(sessionId: string, file: FileReference, cloudRunId?: string, beforeDownload?: () => Promise<boolean>) {
   const toast = useToast()
   return async () => {
     if (beforeDownload && !await beforeDownload()) return
     try {
-      const href = await sessionFileDownloadUrl(sessionId, path, cloudRunId, inputId)
+      const href = await sessionFileDownloadUrl(sessionId, file, cloudRunId)
       const link = document.createElement('a')
       link.href = href
       link.download = ''
@@ -52,16 +53,16 @@ export function useFileDownload(sessionId: string, path: string, cloudRunId?: st
 
 // Adds a file's actions to the menu of the side-panel tab showing it. A file
 // that can be an artifact saves as one from there too.
-export function FileActions({ sessionId, cloudRunId, path, inputId, beforeDownload, app }: {
+export function FileActions({ sessionId, cloudRunId, file, beforeDownload, app }: {
   sessionId: string
   cloudRunId?: string
-  path: string
-  inputId?: string
+  file: FileReference
   beforeDownload?: () => Promise<boolean>
   app?: AppSource
 }) {
+  const { path } = file
   const reveal = useOpenFileFolder(sessionId, path, effectiveCloudRunId(sessionId, cloudRunId))
-  const download = useFileDownload(sessionId, path, cloudRunId, inputId, beforeDownload)
+  const download = useFileDownload(sessionId, file, cloudRunId, beforeDownload)
   const saved = useSavedApp(sessionId, app?.sourceKey ?? path)
   useTabMenu((close) => (
     <>

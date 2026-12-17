@@ -42,25 +42,27 @@ export const FileReaderPanel = memo(function FileReaderPanel({
 }) {
   const filePath = fileRef?.path ?? ''
   const inputId = fileRef?.inputId
+  const target = useMemo(() => ({ path: filePath, inputId }), [filePath, inputId])
   const runId = effectiveCloudRunId(sessionId, cloudRunId)
-  const loadBytes = useCallback((signal: AbortSignal) => sessionFileBytes(sessionId, filePath, signal, runId, inputId), [sessionId, filePath, runId, inputId])
+  const loadBytes = useCallback((signal: AbortSignal) => sessionFileBytes(sessionId, target, signal, runId), [sessionId, target, runId])
   const resolvePdfUrl = useCallback(async (signal: AbortSignal) => {
-    const trimmed = filePath.trim()
+    const trimmed = target.path.trim()
     if (!trimmed) return null
     if (!runId && (trimmed.startsWith('/') || trimmed.includes('\\') || /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed))) {
       return null
     }
     try {
-      const asset = await grantSessionAsset(sessionId, trimmed, signal, runId, inputId)
+      const asset = await grantSessionAsset(sessionId, { ...target, path: trimmed }, signal, runId)
       return asset.url || null
     } catch {
       return null
     }
-  }, [sessionId, filePath, runId, inputId])
+  }, [sessionId, target, runId])
   const format = documentFormat(filePath)
   const markdown = format === 'md'
   const spreadsheet = format === 'spreadsheet'
-  const source = { sessionId, cloudRunId: runId, path: filePath, inputId }
+  const source = { sessionId, cloudRunId: runId, file: target }
+  const readerKey = JSON.stringify([sessionId, runId, inputId, filePath])
   const location = fileRef?.location
   let reader
   if (format === 'pdf') {
@@ -73,7 +75,7 @@ export const FileReaderPanel = memo(function FileReaderPanel({
   const scrollsInternally = Boolean(reader) || spreadsheet || format === 'html'
   const image = /\.(png|jpe?g|gif|webp|avif|bmp|ico)$/i.test(filePath)
   const follows = (markdown || spreadsheet) && working && !inputId
-  const file = useQuery({ ...sessionFileQuery(sessionId, filePath, runId, inputId), enabled: visible && Boolean(filePath) && !reader && !image, refetchInterval: follows ? 2000 : false })
+  const file = useQuery({ ...sessionFileQuery(sessionId, target, runId), enabled: visible && Boolean(filePath) && !reader && !image, refetchInterval: follows ? 2000 : false })
   useRefetchAfterWork(follows, file.refetch)
   const health = useQuery({ ...healthQuery, enabled: visible && Boolean(filePath) && !runId })
   const [draft, setDraft] = useState('')
@@ -90,7 +92,7 @@ export const FileReaderPanel = memo(function FileReaderPanel({
   }
 
   if (markdown && file.data && isEditableDocument(file.data)) {
-    return <DocumentEditor key={`${sessionId}:${inputId ?? ''}:${filePath}`} {...source} file={file.data} location={location} active={visible} onOpenFile={onOpenFile} />
+    return <DocumentEditor key={readerKey} sessionId={sessionId} cloudRunId={runId} path={filePath} file={file.data} location={location} active={visible} onOpenFile={onOpenFile} />
   }
   const content = file.data?.binary || file.data?.truncated ? undefined : file.data?.content
   const app: AppSource | undefined = (markdown || format === 'html' || format === 'svg') && file.data && content?.trim() ? {
@@ -133,14 +135,14 @@ export const FileReaderPanel = memo(function FileReaderPanel({
             <img src={`data:image/svg+xml,${encodeURIComponent(content)}`} alt={filePath} className="max-h-full max-w-full object-contain" />
           </div>
         ) : image || (format === 'svg' && !file.isPending) ? (
-          <SessionImageFileView key={`${sessionId}:${runId ?? ''}:${inputId ?? ''}:${filePath}`} {...source} />
+          <SessionImageFileView key={readerKey} sessionId={sessionId} cloudRunId={runId} path={filePath} />
         ) : reader ? (
-          <Suspense key={`${sessionId}:${runId ?? ''}:${inputId ?? ''}:${filePath}`} fallback={<p className="p-3 text-[12px] text-ink-3">Loading document…</p>}>
+          <Suspense key={readerKey} fallback={<p className="p-3 text-[12px] text-ink-3">Loading document…</p>}>
             {reader}
           </Suspense>
         ) : spreadsheet && file.isSuccess ? (
           <Suspense fallback={<p className="p-3 text-[12px] text-ink-3">Loading spreadsheet…</p>}>
-            <SpreadsheetFileView key={`${filePath}:${runId ?? ''}:${inputId ?? ''}:${location?.sheet ?? ''}:${location?.range ?? ''}`} {...source} version={file.data?.version} visible={visible} initialSheet={location?.sheet} initialSelection={location?.range} />
+            <SpreadsheetFileView key={`${readerKey}:${location?.sheet ?? ''}:${location?.range ?? ''}`} {...source} version={file.data?.version} visible={visible} initialSheet={location?.sheet} initialSelection={location?.range} />
           </Suspense>
         ) : file.isPending ? (
           <div className="flex items-center gap-2 px-3 py-4 text-[12px] text-ink-3">

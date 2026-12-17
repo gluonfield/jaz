@@ -1,3 +1,4 @@
+import type { FileReference } from '@shared/fileReader'
 import { hasLiveInvalidations } from '@/lib/query/liveInvalidations'
 import { newThreadRequestID, threadCapabilities, threadPath, updateThreadUserState } from '@/lib/api/canonicalThreads'
 import type { CancelReceipt, CreateThread, DeleteReceipt, InitialMessage, InputResult, Queue, QueueMutation, SteerTurn, Thread, ThreadList, ThreadPatch } from '@/lib/api/canonicalThreadTypes'
@@ -196,7 +197,16 @@ export function effectiveCloudRunId(sessionId: string, cloudRunId?: string): str
   return isCloudApiSession() ? sessionId : undefined
 }
 
-async function sessionFileResponse(sessionId: string, path: string, signal?: AbortSignal, runId?: string, inputId?: string, headers?: HeadersInit) {
+// Keep the path and the upload identity together at every reader boundary.
+// Plain paths still refer to live files.
+type FileTarget = string | FileReference
+
+function fileTarget(file: FileTarget): FileReference {
+  return typeof file === 'string' ? { path: file } : file
+}
+
+async function sessionFileResponse(sessionId: string, file: FileTarget, signal?: AbortSignal, runId?: string, headers?: HeadersInit) {
+  const { path, inputId } = fileTarget(file)
   const response = runId
     ? await fetchCloudRunFile(runId, path, { signal, headers, inputId })
     : await apiFetch(sessionFilePath(sessionId, path), { signal, headers })
@@ -204,29 +214,28 @@ async function sessionFileResponse(sessionId: string, path: string, signal?: Abo
   return response
 }
 
-export async function sessionFileBytes(sessionId: string, path: string, signal?: AbortSignal, cloudRunId?: string, inputId?: string) {
-  const response = await sessionFileResponse(sessionId, path, signal, effectiveCloudRunId(sessionId, cloudRunId), inputId)
+export async function sessionFileBytes(sessionId: string, file: FileTarget, signal?: AbortSignal, cloudRunId?: string) {
+  const response = await sessionFileResponse(sessionId, file, signal, effectiveCloudRunId(sessionId, cloudRunId))
   return response.arrayBuffer()
 }
 
-export async function sessionFileUpdate(sessionId: string, path: string, { signal, cloudRunId, inputId, version, maxBytes }: {
+export async function sessionFileUpdate(sessionId: string, file: FileTarget, { signal, cloudRunId, version, maxBytes }: {
   signal?: AbortSignal
   cloudRunId?: string
-  inputId?: string
   version?: string
   maxBytes: number
 }) {
   const runId = effectiveCloudRunId(sessionId, cloudRunId)
   // Cloud signs GET requests. A single-byte range works across redirects without a HEAD grant.
   const probe = version && !version.startsWith('sha256:')
-  let response = await sessionFileResponse(sessionId, path, signal, runId, inputId, probe ? { Range: 'bytes=0-0' } : undefined)
+  let response = await sessionFileResponse(sessionId, file, signal, runId, probe ? { Range: 'bytes=0-0' } : undefined)
   if (probe && response.headers.get('ETag') === version) {
     await response.body?.cancel()
     return null
   }
   if (response.status === 206) {
     await response.body?.cancel()
-    response = await sessionFileResponse(sessionId, path, signal, runId, inputId)
+    response = await sessionFileResponse(sessionId, file, signal, runId)
   }
   const bytes = await readPreviewBytes(response, maxBytes)
   const tag = response.headers.get('ETag') || 'sha256:' + await sha256Hex(bytes)
@@ -284,7 +293,8 @@ export function sessionFileGrantQuery(sessionId: string, path: string, cloudRunI
   })
 }
 
-export async function sessionFileDownloadUrl(sessionId: string, path: string, cloudRunId?: string, inputId?: string): Promise<string> {
+export async function sessionFileDownloadUrl(sessionId: string, file: FileTarget, cloudRunId?: string): Promise<string> {
+  const { path, inputId } = fileTarget(file)
   const runId = effectiveCloudRunId(sessionId, cloudRunId)
   if (runId) {
     return cloudRunFileDownloadUrl(runId, path, inputId)
@@ -303,11 +313,11 @@ export function activePluginAssetOrigin(cloudRunId?: string): string {
 
 export async function grantSessionAsset(
   sessionId: string,
-  relpath: string,
+  file: FileTarget,
   signal?: AbortSignal,
   cloudRunId?: string,
-  inputId?: string,
 ): Promise<ResolvedAsset> {
+  const { path: relpath, inputId } = fileTarget(file)
   const runId = effectiveCloudRunId(sessionId, cloudRunId)
   if (runId) {
     return grantCloudRunAsset(runId, relpath, signal, inputId)
@@ -487,28 +497,29 @@ export const workspaceFilesQuery = (path: string) =>
 
 export { sessionRepoQuery } from '@/lib/api/threadRepo'
 
-export function sessionFileKey(id: string, path: string, runId?: string, inputId?: string) {
+export function sessionFileKey(id: string, file: FileTarget, runId?: string) {
+  const { path, inputId } = fileTarget(file)
   const key = keys.sessionFile(id, path)
   if (!runId) return key
   return inputId ? [...key, 'cloud', runId, 'input', inputId] : [...key, 'cloud', runId]
 }
 
-export const sessionFileQuery = (id: string, path: string, cloudRunId?: string, inputId?: string) => {
+export const sessionFileQuery = (id: string, file: FileTarget, cloudRunId?: string) => {
   const runId = effectiveCloudRunId(id, cloudRunId)
   return queryOptions({
-    queryKey: sessionFileKey(id, path, runId, inputId),
-    queryFn: ({ signal }) => readSessionFile(id, path, signal, runId, inputId),
+    queryKey: sessionFileKey(id, file, runId),
+    queryFn: ({ signal }) => readSessionFile(id, file, signal, runId),
     staleTime: 15_000,
   })
 }
 
 export function readSessionFile(
   id: string,
-  path: string,
+  file: FileTarget,
   signal?: AbortSignal,
   cloudRunId?: string,
-  inputId?: string,
 ): Promise<SessionFileRead> {
+  const { path, inputId } = fileTarget(file)
   const runId = effectiveCloudRunId(id, cloudRunId)
   if (runId) {
     return readCloudRunFile(runId, path, signal, inputId)

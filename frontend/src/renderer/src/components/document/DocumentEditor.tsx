@@ -138,7 +138,7 @@ export function DocumentEditor({
 
   return (
     <div className="relative flex h-full min-h-0 flex-col">
-      <FileActions sessionId={sessionId} cloudRunId={runId} path={file.path} beforeDownload={readOnly ? undefined : async () => !(await unsaved())} app={{
+      <FileActions sessionId={sessionId} cloudRunId={runId} file={file} beforeDownload={readOnly ? undefined : async () => !(await unsaved())} app={{
         sourceKey: file.path,
         bundle: () => {
           const source = file.content ?? ''

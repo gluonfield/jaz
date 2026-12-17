@@ -44,7 +44,7 @@ function menu({ app, saved, reveal = false, cloudRunId } = {}) {
   }
   const fileActions = { canReveal: async () => reveal }
   evaluate((name) => mocks[name] ?? require(name), module, module.exports, { window: { jaz: { fileActions } } })
-  renderToStaticMarkup(createElement(module.exports.FileActions, { sessionId: 's1', path: '/work/report.md', app, cloudRunId }))
+  renderToStaticMarkup(createElement(module.exports.FileActions, { sessionId: 's1', file: { path: '/work/report.md' }, app, cloudRunId }))
   const html = renderToStaticMarkup(tabRows(() => {}))
   const lines = []
   const disabled = []
