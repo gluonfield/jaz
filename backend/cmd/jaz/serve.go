@@ -353,7 +353,7 @@ func startServer(
 		handler.MachineStatus = bridge.Status
 		localProjects.CloudFolders = bridge.ProjectFolders
 	}
-	botService := bots.NewService(store, layout.Bots, inst, manager, handler, handler, loopService, events, logger).WithWorkspace(cloud.ActiveWorkspaceID)
+	botService := bots.NewService(store, layout.Bots, manager, handler, handler, loopService, events, logger).WithWorkspace(cloud.ActiveWorkspaceID)
 	loopService.Notice = botService.Notice
 	mcpManager.AppVisible = botService.AppVisible
 	jazTools.SetLoops(loopService,

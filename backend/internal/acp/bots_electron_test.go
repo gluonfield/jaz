@@ -20,7 +20,6 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/bots"
 	botapi "github.com/gluonfield/jaz/backend/internal/httpapi/bots"
 	sessionsapi "github.com/gluonfield/jaz/backend/internal/httpapi/sessions"
-	"github.com/gluonfield/jaz/backend/internal/instructions"
 	"github.com/gluonfield/jaz/backend/internal/loops"
 	"github.com/gluonfield/jaz/backend/internal/server"
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
@@ -52,8 +51,7 @@ func TestBotListElectron(t *testing.T) {
 	logger := log.New(io.Discard)
 	serverCore := &server.Server{Store: store, ACP: manager, Events: bus}
 	manager.TurnFinished = serverCore.HandleACPTurnFinished
-	inst := instructions.NewLocalFSStore(root, instructions.WithBotHomeResolver(bots.HomeResolver(store)))
-	service := bots.NewService(store, filepath.Join(root, "bots"), inst, manager, serverCore, serverCore, loops.NewService(store, nil, logger), bus, logger)
+	service := bots.NewService(store, filepath.Join(root, "bots"), manager, serverCore, serverCore, loops.NewService(store, nil, logger), bus, logger)
 	bot, err := service.Primary(t.Context())
 	if err != nil {
 		t.Fatal(err)

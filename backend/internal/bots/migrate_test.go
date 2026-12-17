@@ -5,8 +5,10 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/gluonfield/jaz/backend/internal/loops"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
+	"github.com/gluonfield/jaz/protocol/botdoc"
 )
 
 func TestBotHomeMigrationOnlyMovesLegacyInstructionsOnce(t *testing.T) {
@@ -33,7 +35,7 @@ func TestBotHomeMigrationOnlyMovesLegacyInstructionsOnce(t *testing.T) {
 	}
 	legacy, scoped, empty := newHome(), newHome(), newHome()
 	write(t, filepath.Join(legacy, "AGENTS.md"), "Legacy coordinator rules.")
-	write(t, filepath.Join(scoped, instructionsFile), "Scoped coordinator rules.")
+	write(t, filepath.Join(scoped, "BOTS.md"), "Scoped coordinator rules.")
 	write(t, filepath.Join(scoped, "AGENTS.md"), "Shared workspace rules.")
 	if err := MigrateHomes(store); err != nil {
 		t.Fatal(err)
@@ -56,14 +58,67 @@ func TestBotHomeMigrationOnlyMovesLegacyInstructionsOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	for path, want := range map[string]string{
-		filepath.Join(legacy, instructionsFile):  "Legacy coordinator rules.",
-		filepath.Join(scoped, instructionsFile):  "Scoped coordinator rules.",
+		filepath.Join(legacy, "BOTS.md"):         "Legacy coordinator rules.",
+		filepath.Join(scoped, "BOTS.md"):         "Scoped coordinator rules.",
 		filepath.Join(scoped, "AGENTS.md"):       "Shared workspace rules.",
 		filepath.Join(empty, "AGENTS.md"):        "New workspace rules.",
 		filepath.Join(createdLater, "AGENTS.md"): "Later workspace rules.",
 	} {
 		if data, err := os.ReadFile(path); err != nil || string(data) != want {
 			t.Fatalf("instructions at %s changed: %q, %v", path, data, err)
+		}
+	}
+}
+
+func TestImportBotDocumentsOnce(t *testing.T) {
+	service, store, _ := newHomeService(t)
+	ctx := t.Context()
+	syncBot, err := service.Create(ctx, CreateBot{Name: "Sync"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	peer, err := service.Create(ctx, CreateBot{Name: "Other"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SaveLoop(loops.Loop{ID: "sync", Name: "Granola to CRM sync", BotID: syncBot.ID, Status: loops.StatusPaused, WorkspaceID: storage.LocalWorkspaceID}); err != nil {
+		t.Fatal(err)
+	}
+	const rules = "This bot’s role is Granola-to-CRM synchronization.\n"
+	write(t, filepath.Join(store.RootDir(), "BOTS.md"), rules)
+	home := homeOf(t, store, syncBot.ID)
+	write(t, filepath.Join(home, "BOTS.md"), "Keep this.")
+	write(t, filepath.Join(home, "MEMORY.md"), "Notes\n")
+	write(t, filepath.Join(homeOf(t, store, peer.ID), "BOTS.md"), "Private.")
+	if err := MigrateHomes(store); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(home, "MEMORY.md"), "Stale")
+	for _, tc := range []struct{ id, kind, body string }{
+		{syncBot.ID, "bots", "Keep this.\n\n" + rules},
+		{syncBot.ID, "memory", "Notes\n"},
+		{peer.ID, "bots", "Private."},
+	} {
+		row, found, err := store.GetLocalInstruction(ctx, "bot", tc.id, tc.kind)
+		if err != nil || !found || row.BodyMD != tc.body || row.Version == "" {
+			t.Fatalf("import %s: %+v, %v", tc.kind, row, err)
+		}
+	}
+	files, err := service.Files(t.Context(), syncBot.ID)
+	if err != nil || files[1].Content != "Notes\n" {
+		t.Fatalf("files = %+v, %v", files, err)
+	}
+	if _, err := service.SaveFile(t.Context(), syncBot.ID, "MEMORY.md", botdoc.Edit{Version: files[1].Version}); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(homeOf(t, store, peer.ID), "MEMORY.md"), "Late")
+	if err := MigrateHomes(store); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{syncBot.ID, peer.ID} {
+		docs, err := service.Files(t.Context(), id)
+		if err != nil || docs[1].Content != "" {
+			t.Fatalf("reimported legacy data: %+v, %v", docs, err)
 		}
 	}
 }

@@ -284,20 +284,6 @@ func TestRenderCloudPromptModeUsesMCPInstructions(t *testing.T) {
 		t.Fatalf("cloud prompt must omit local Runtime paths and SOUL.md:\n%s", prompt)
 	}
 
-	data.BotInstructions = "Bot cloud rules"
-	botPrompt, err := render(data, shared.Bot, shared.Chat)
-	if err != nil {
-		t.Fatal(err)
-	}
-	assertOrder(t, botPrompt,
-		"## BOTS.md",
-		"`instruction_get`",
-		"`instruction_update`",
-		"Bot cloud rules",
-	)
-	if strings.Contains(botPrompt, "/BOTS.md") {
-		t.Fatalf("cloud bot prompt must omit local BOTS.md path:\n%s", botPrompt)
-	}
 }
 
 func testData(agents string) Data {

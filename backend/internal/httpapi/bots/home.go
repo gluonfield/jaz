@@ -6,24 +6,16 @@ import (
 
 	botcore "github.com/gluonfield/jaz/backend/internal/bots"
 	"github.com/gluonfield/jaz/backend/internal/httpapi"
+	"github.com/gluonfield/jaz/protocol/botdoc"
 )
 
 type filesResponse struct {
 	Files []botcore.File `json:"files"`
 }
 
-type saveFileRequest struct {
-	Content string `json:"content"`
-	Version string `json:"version"`
-}
-
 func (h *Handler) Files(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("bot")
-	if _, err := h.bots.LoadForActiveWorkspace(id); err != nil {
-		httpapi.WriteError(w, errorStatus(err), err)
-		return
-	}
-	files, err := h.bots.Files(id)
+	files, err := h.bots.Files(r.Context(), id)
 	if err != nil {
 		httpapi.WriteError(w, errorStatus(err), err)
 		return
@@ -34,16 +26,12 @@ func (h *Handler) Files(w http.ResponseWriter, r *http.Request) {
 // SaveFile answers a save over a stale version with 409 and the file as it
 // now is.
 func (h *Handler) SaveFile(w http.ResponseWriter, r *http.Request) {
-	var input saveFileRequest
+	var input botdoc.Edit
 	if !decode(w, r, &input) {
 		return
 	}
 	id := r.PathValue("bot")
-	if _, err := h.bots.LoadForActiveWorkspace(id); err != nil {
-		httpapi.WriteError(w, errorStatus(err), err)
-		return
-	}
-	file, err := h.bots.SaveFile(id, r.PathValue("name"), input.Content, input.Version)
+	file, err := h.bots.SaveFile(r.Context(), id, r.PathValue("name"), input)
 	switch {
 	case errors.Is(err, botcore.ErrFileChanged):
 		httpapi.WriteJSON(w, http.StatusConflict, file)

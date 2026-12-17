@@ -11,8 +11,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/gluonfield/jaz/backend/internal/bots"
-	"github.com/gluonfield/jaz/backend/internal/instructions"
 	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/protocol/botdoc"
 )
 
 const (
@@ -55,14 +55,11 @@ func (s *Service) startupContext(ctx context.Context, sessionID, chatContext str
 	}
 	name := cmp.Or(thread.Title, "Jaz")
 
-	var role string
-	if thread.RuntimeRef != nil && thread.RuntimeRef.Cwd != "" {
-		doc, err := s.instructions.Get(ctx, instructions.Key{Scope: instructions.ScopeBot, ScopeID: thread.ID, Kind: instructions.KindBots})
-		if err != nil {
-			return startupContext{}, err
-		}
-		role = strings.TrimSpace(doc.Content)
+	doc, err := bots.ReadDocument(ctx, s.store, thread.ID, botdoc.Instructions)
+	if err != nil {
+		return startupContext{}, err
 	}
+	role := strings.TrimSpace(doc.Content)
 	open, err := s.store.ListOpenCommitments(ctx, thread.ID)
 	if err != nil {
 		return startupContext{}, err

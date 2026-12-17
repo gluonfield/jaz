@@ -6,18 +6,16 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/gluonfield/jaz/backend/internal/bots"
-	inststore "github.com/gluonfield/jaz/backend/internal/instructions"
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
 	"github.com/gluonfield/jaz/backend/internal/voice/live"
+	"github.com/gluonfield/jaz/protocol/botdoc"
 )
 
 type voiceTransport func(*http.Request) (*http.Response, error)
@@ -70,10 +68,9 @@ func TestConnectBootstrapsSelectedBot(t *testing.T) {
 		return &http.Response{StatusCode: http.StatusCreated, Body: io.NopCloser(strings.NewReader(answer))}, nil
 	})
 
-	docs := inststore.NewLocalFSStore(root, inststore.WithBotHomeResolver(bots.HomeResolver(store)))
 	service := live.NewService(store, func(string) (live.Credential, error) {
 		return live.Credential{Token: "fixture"}, nil
-	}, docs)
+	})
 	spoken := live.NewTranscript(store, sessionevents.New())
 	handler := NewHandler(service, spoken)
 
@@ -99,8 +96,11 @@ func TestConnectBootstrapsSelectedBot(t *testing.T) {
 						if err := store.SaveBot(storage.BotRecord{ThreadID: session.ID, Kind: bots.KindBot, Prompt: "Private agent instructions."}); err != nil {
 							t.Fatal(err)
 						}
-						writeFixture(t, input.RuntimeRef.Cwd, "BOTS.md", name+" coordinates the observatory.")
-						writeFixture(t, input.RuntimeRef.Cwd, "MEMORY.md", name+" raw memory dump still said ChatGPT.")
+						for kind, body := range map[botdoc.Kind]string{botdoc.Instructions: name + " coordinates the observatory.", botdoc.Memory: name + " raw memory dump still said ChatGPT."} {
+							if _, _, err := store.SaveLocalInstruction(t.Context(), storage.LocalInstruction{Scope: "bot", ScopeID: session.ID, Kind: string(kind), BodyMD: body, Version: "v1", UpdatedAt: time.Now()}, ""); err != nil {
+								t.Fatal(err)
+							}
+						}
 						seedBotVoiceHistory(t, store, spoken, session.ID, name)
 					}
 					connect := func(want string) {
@@ -222,7 +222,7 @@ func TestPrewarmReturnsVoiceHeaders(t *testing.T) {
 	defer store.Close()
 	service := live.NewService(store, func(string) (live.Credential, error) {
 		return live.Credential{Token: "fixture", AccountID: "acct"}, nil
-	}, nil)
+	})
 	handler := NewHandler(service, nil)
 	response := httptest.NewRecorder()
 	handler.Prewarm(response, httptest.NewRequest(http.MethodPost, "/v1/voice/prewarm", nil))
@@ -243,7 +243,7 @@ func TestConnectRejectsMissingThreadBeforeResolvingCredentials(t *testing.T) {
 	service := live.NewService(store, func(string) (live.Credential, error) {
 		t.Fatal("missing thread reached provider credentials")
 		return live.Credential{}, nil
-	}, nil)
+	})
 	handler := NewHandler(service, nil)
 	response := httptest.NewRecorder()
 	handler.Connect(response, httptest.NewRequest(http.MethodPost, "/v1/voice/connect", strings.NewReader(`{"sdp":"v=0\r\noffer","session_id":"missing"}`)))
@@ -293,17 +293,6 @@ func seedBotVoiceHistory(t *testing.T, store *sqlitestore.Store, spoken *live.Tr
 		})
 	}
 	if err := store.AppendSessionEvents(id, activity...); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func writeFixture(t *testing.T, root, name, text string) {
-	t.Helper()
-	path := filepath.Join(root, name)
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
 		t.Fatal(err)
 	}
 }

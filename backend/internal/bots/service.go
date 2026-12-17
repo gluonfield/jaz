@@ -12,7 +12,6 @@ import (
 
 	"github.com/charmbracelet/log"
 	"github.com/gluonfield/jaz/backend/internal/acp"
-	"github.com/gluonfield/jaz/backend/internal/instructions"
 	"github.com/gluonfield/jaz/backend/internal/loops"
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/storage"
@@ -21,15 +20,15 @@ import (
 type Service struct {
 	store Store
 	// homes is where each bot's own directory lives, named after its id.
-	homes        string
-	instructions instructions.Store
-	threads      Threads
-	queue        TurnQueue
-	attachments  Attachments
-	routines     Routines
-	events       Publisher
-	workspace    func() string
-	log          *log.Logger
+	homes string
+
+	threads     Threads
+	queue       TurnQueue
+	attachments Attachments
+	routines    Routines
+	events      Publisher
+	workspace   func() string
+	log         *log.Logger
 
 	primaryMu sync.Mutex
 	mu        sync.Mutex
@@ -39,19 +38,19 @@ type Service struct {
 	delivering map[string]*sync.Mutex
 }
 
-func NewService(store Store, homes string, inst instructions.Store, threads Threads, queue TurnQueue, attachments Attachments, routines Routines, events Publisher, logger *log.Logger) *Service {
+func NewService(store Store, homes string, threads Threads, queue TurnQueue, attachments Attachments, routines Routines, events Publisher, logger *log.Logger) *Service {
 	return &Service{
-		store:        store,
-		homes:        homes,
-		instructions: inst,
-		threads:      threads,
-		queue:        queue,
-		attachments:  attachments,
-		routines:     routines,
-		events:       events,
-		log:          logger.WithPrefix("bots"),
-		followUps:    map[string]int{},
-		delivering:   map[string]*sync.Mutex{},
+		store: store,
+		homes: homes,
+
+		threads:     threads,
+		queue:       queue,
+		attachments: attachments,
+		routines:    routines,
+		events:      events,
+		log:         logger.WithPrefix("bots"),
+		followUps:   map[string]int{},
+		delivering:  map[string]*sync.Mutex{},
 	}
 }
 

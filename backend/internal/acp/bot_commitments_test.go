@@ -8,7 +8,6 @@ import (
 
 	"github.com/gluonfield/jaz/backend/internal/acp"
 	"github.com/gluonfield/jaz/backend/internal/bots"
-	"github.com/gluonfield/jaz/backend/internal/instructions"
 	"github.com/gluonfield/jaz/backend/internal/loops"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
@@ -108,8 +107,7 @@ func TestABotsCommitmentLinksItsThreadAndClosesOnlyWhenTheResultReachesTheUserAc
 	if err != nil {
 		t.Fatal(err)
 	}
-	inst := instructions.NewLocalFSStore(root, instructions.WithBotHomeResolver(bots.HomeResolver(store)))
-	if note, _ := bots.TurnNote(store, inst)(session); strings.Contains(note.Text(), fmt.Sprintf("#%d ", id)) {
+	if note, _ := bots.TurnNote(store)(session); strings.Contains(note.Text(), fmt.Sprintf("#%d ", id)) {
 		t.Fatalf("a closed commitment stayed in the bot's note: %q", note)
 	}
 }

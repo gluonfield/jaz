@@ -36,7 +36,7 @@ func TestTheMainBotIsCreatedOnceAndOutlivesRenamesAndRestarts(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		modules, err := Prompt(store, service.instructions, session)
+		modules, err := Prompt(store, session)
 		if err != nil {
 			t.Fatal(err)
 		}

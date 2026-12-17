@@ -69,7 +69,7 @@ func TestStaticPrefixSurvivesTurnContextChanges(t *testing.T) {
 			previous = sections.Text()
 		})
 	}
-	cloud := builder.WithCloud(CloudScope{OrgID: "org", UserID: "user", BotID: "bot"})
+	cloud := builder.WithCloud(CloudScope{OrgID: "org", UserID: "user"})
 	if got, err := cloud.ACPPromptForContext(ctx, surface); err != nil || got != want {
 		t.Fatal("Cloud-backed Local ACP changed the shared prefix")
 	}

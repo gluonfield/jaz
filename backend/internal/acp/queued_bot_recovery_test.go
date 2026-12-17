@@ -12,7 +12,6 @@ import (
 	"github.com/charmbracelet/log"
 	"github.com/gluonfield/jaz/backend/internal/acp"
 	"github.com/gluonfield/jaz/backend/internal/bots"
-	"github.com/gluonfield/jaz/backend/internal/instructions"
 	"github.com/gluonfield/jaz/backend/internal/loops"
 	"github.com/gluonfield/jaz/backend/internal/server"
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
@@ -87,8 +86,7 @@ func TestBotPreservesConfiguredModelAndExplicitSelection(t *testing.T) {
 	bus := sessionevents.New()
 	logger := log.New(io.Discard)
 	handler := &server.Server{Store: store, ACP: manager, Locks: sessionlock.New(), Events: bus}
-	inst := instructions.NewLocalFSStore(root, instructions.WithBotHomeResolver(bots.HomeResolver(store)))
-	service := bots.NewService(store, root, inst, manager, handler, handler, loops.NewService(store, nil, logger), bus, logger)
+	service := bots.NewService(store, root, manager, handler, handler, loops.NewService(store, nil, logger), bus, logger)
 	for _, model := range []string{"", "explicit-model"} {
 		bot, err := service.Create(t.Context(), bots.CreateBot{Name: "Bot " + model, Agent: acp.AgentCodex, Model: model})
 		if err != nil {

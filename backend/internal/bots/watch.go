@@ -10,7 +10,6 @@ import (
 )
 
 func (s *Service) TurnEnded(threadID string) {
-	s.NoteHomeChanges(threadID)
 	session, err := s.store.LoadSession(threadID)
 	if err != nil {
 		return

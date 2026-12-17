@@ -3,6 +3,8 @@ package storage
 import (
 	"context"
 	"time"
+
+	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 )
 
 type LocalInstruction struct {
@@ -16,6 +18,5 @@ type LocalInstruction struct {
 
 type LocalInstructionStore interface {
 	GetLocalInstruction(ctx context.Context, scope, scopeID, kind string) (LocalInstruction, bool, error)
-	ImportLocalInstruction(ctx context.Context, doc LocalInstruction) (LocalInstruction, error)
-	SaveLocalInstruction(ctx context.Context, doc LocalInstruction, expectedVersion string) (LocalInstruction, bool, error)
+	SaveLocalInstruction(ctx context.Context, doc LocalInstruction, expectedVersion string, events ...sessionevents.Event) (LocalInstruction, bool, error)
 }

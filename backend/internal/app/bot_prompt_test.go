@@ -9,13 +9,10 @@ import (
 
 	"github.com/gluonfield/jaz/backend/internal/acp"
 	"github.com/gluonfield/jaz/backend/internal/bots"
-	"github.com/gluonfield/jaz/backend/internal/cloudsync"
 	"github.com/gluonfield/jaz/backend/internal/coordinator"
 	"github.com/gluonfield/jaz/backend/internal/plugins"
-	"github.com/gluonfield/jaz/backend/internal/projects"
 	"github.com/gluonfield/jaz/backend/internal/runtimefiles"
 	"github.com/gluonfield/jaz/backend/internal/sessioncontext"
-	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
 )
@@ -47,6 +44,7 @@ func TestBotDelegationPromptsAndIdentityRefresh(t *testing.T) {
 	for path, content := range map[string]string{
 		filepath.Join(root, "AGENTS.md"): "Shared personal rules.",
 		filepath.Join(root, "BOTS.md"):   "Global bot-only policy.",
+		filepath.Join(home, "MEMORY.md"): "Use the north tunnel.",
 		filepath.Join(home, "BOTS.md"):   "This bot coordinates; delegate every engineering task.",
 	} {
 		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
@@ -66,8 +64,7 @@ func TestBotDelegationPromptsAndIdentityRefresh(t *testing.T) {
 	}
 	threads := []storage.Session{bot, seat, create("Ordinary", "", "", ""), create("Implementation", storage.SourceBotWorker, bot.ID, seat.ID), create("Routine", storage.SourceLoopRun, "", bot.ID)}
 	builder := coordinator.NewBuilder(root, "", "", nil)
-	inst := NewInstructionsStore(runtimefiles.New(root), store, cloudsync.New(store, nil), projects.New(runtimefiles.New(root), store, sessionevents.New()))
-	cfg, err := NewACPConfig(Config{}, store, inst, "", builder, nil, nil, nil, nil, nil, nil, nil, plugins.New(runtimefiles.New(root)), nil, nil)
+	cfg, err := NewACPConfig(Config{}, store, "", builder, nil, nil, nil, nil, nil, nil, nil, plugins.New(runtimefiles.New(root)), nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,7 +96,10 @@ func TestBotDelegationPromptsAndIdentityRefresh(t *testing.T) {
 				}
 				prompt := platform + "\n" + context.Text() + "\n" + modules.Text()
 				isBot := thread.SourceType == storage.SourceBot || thread.SourceType == storage.SourceBotMember
-				for _, policy := range []string{"Global bot-only policy.", "This bot coordinates; delegate every engineering task.", "All engineering,"} {
+				if strings.Contains(prompt, "Global bot-only policy.") || strings.Contains(prompt, "BOTS.md") || strings.Contains(prompt, "MEMORY.md") {
+					t.Fatal("global rules or legacy filenames in prompt")
+				}
+				for _, policy := range []string{"This bot coordinates; delegate every engineering task.", "All engineering,"} {
 					if strings.Contains(prompt, policy) != isBot {
 						t.Fatalf("source %q received incorrectly scoped policy %q", thread.SourceType, policy)
 					}
@@ -107,7 +107,7 @@ func TestBotDelegationPromptsAndIdentityRefresh(t *testing.T) {
 				if thread.SourceType != storage.SourceBot && thread.SourceType != storage.SourceBotMember {
 					isWorker := thread.SourceType == storage.SourceBotWorker
 					if isWorker {
-						if !strings.Contains(modules.Text(), "read MEMORY.md") || !strings.Contains(note, modules.Text()) || version == "" || strings.Contains(note, "<bot_instructions>") {
+						if !strings.Contains(modules.Text(), "Use the north tunnel.") || !strings.Contains(note, modules.Text()) || version == "" || strings.Contains(note, "<bot_instructions>") {
 							t.Fatalf("worker must receive owner knowledge without coordinator policy: %q, %q, %q", modules, note, version)
 						}
 					} else if len(modules) != 0 || note != "" || version != "" {

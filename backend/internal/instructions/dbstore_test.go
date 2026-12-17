@@ -3,6 +3,7 @@ package instructions
 import (
 	"context"
 	"errors"
+	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"os"
 	"path/filepath"
 	"sync"
@@ -32,18 +33,7 @@ func (f *fakeLocalInstructionDB) GetLocalInstruction(_ context.Context, scope, s
 	return rec, ok, nil
 }
 
-func (f *fakeLocalInstructionDB) ImportLocalInstruction(_ context.Context, doc storage.LocalInstruction) (storage.LocalInstruction, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	k := f.rowKey(doc.Scope, doc.ScopeID, doc.Kind)
-	if existing, ok := f.rows[k]; ok {
-		return existing, nil
-	}
-	f.rows[k] = doc
-	return doc, nil
-}
-
-func (f *fakeLocalInstructionDB) SaveLocalInstruction(_ context.Context, doc storage.LocalInstruction, expectedVersion string) (storage.LocalInstruction, bool, error) {
+func (f *fakeLocalInstructionDB) SaveLocalInstruction(_ context.Context, doc storage.LocalInstruction, expectedVersion string, _ ...sessionevents.Event) (storage.LocalInstruction, bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	k := f.rowKey(doc.Scope, doc.ScopeID, doc.Kind)
@@ -112,15 +102,6 @@ func TestDBStoreImportsLegacyAgentsOnceAndNeverWritesDisk(t *testing.T) {
 		t.Fatalf("after clear get = %+v, %v", gotCleared, err)
 	}
 
-	// Bot files still fall back to LocalFSStore.
-	botKey := Key{Scope: ScopeBot, ScopeID: "bot-1", Kind: KindBots}
-	if _, err := store.Save(ctx, botKey, "bot rules\n", ""); err != nil {
-		t.Fatal(err)
-	}
-	botDisk, err := os.ReadFile(filepath.Join(root, "bots", "bot-1", "BOTS.md"))
-	if err != nil || string(botDisk) != "bot rules\n" {
-		t.Fatalf("bot BOTS.md = %q, %v", botDisk, err)
-	}
 }
 
 func TestDBStoreDoesNotCreateDiskFileOnFreshRootAndEnforcesConcurrency(t *testing.T) {

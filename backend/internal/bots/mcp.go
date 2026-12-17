@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 
 	"github.com/gluonfield/jaz/backend/internal/mcpsession"
+	"github.com/gluonfield/jaz/backend/internal/storage"
 	"github.com/gluonfield/jaz/protocol"
 	"github.com/gluonfield/jaz/protocol/botcommitment"
+	"github.com/gluonfield/jaz/protocol/botdoc"
 	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -41,12 +43,14 @@ func (t *MCPTools) AddBotTo(server *mcp.Server) {
 		Description: "Send a text message as yourself. In a group chat turn it posts to the group, when answering a bot it goes to that bot, and otherwise it reaches the user in your chat. App presentation tools can also deliver a visible answer; do not repeat a result the host has already presented.",
 	}, t.Send)
 	builtins := protocol.BuiltinTools()
-	server.AddTool(taskTool[botcommitment.Result](builtins["bot_task_create"], "Create a task"), t.task)
-	server.AddTool(taskTool[botcommitment.Result](builtins["bot_task_update"], "Update a task"), t.task)
-	server.AddTool(taskTool[botcommitment.List](builtins["bot_task_list"], "List unfinished tasks"), t.task)
+	server.AddTool(botTool[File](builtins[botdoc.Get], "Read bot document"), t.document)
+	server.AddTool(botTool[File](builtins[botdoc.Update], "Update bot document"), t.document)
+	server.AddTool(botTool[botcommitment.Result](builtins["bot_task_create"], "Create a task"), t.task)
+	server.AddTool(botTool[botcommitment.Result](builtins["bot_task_update"], "Update a task"), t.task)
+	server.AddTool(botTool[botcommitment.List](builtins["bot_task_list"], "List unfinished tasks"), t.task)
 }
 
-func taskTool[Out any](tool protocol.BuiltinTool, title string) *mcp.Tool {
+func botTool[Out any](tool protocol.BuiltinTool, title string) *mcp.Tool {
 	output, err := jsonschema.For[Out](nil)
 	if err != nil {
 		panic(err)
@@ -118,22 +122,50 @@ func (t *MCPTools) Send(_ context.Context, req *mcp.CallToolRequest, input MCPSe
 	return nil, MCPSendOutput{Sent: true}, nil
 }
 
+func (t *MCPTools) document(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	kind, edit, err := botdoc.Parse(req.Params.Name, req.Params.Arguments)
+	if err != nil {
+		return botResult(nil, err)
+	}
+	thread, err := t.service.store.LoadSession(mcpsession.SessionID(req))
+	if err != nil || thread.Archived {
+		return botResult(nil, storage.ErrBotNotFound)
+	}
+	if thread.SourceType != storage.SourceBot && thread.SourceType != storage.SourceBotMember {
+		return botResult(nil, storage.ErrBotNotFound)
+	}
+	id := thread.Owner()
+	if thread.SourceType == storage.SourceBotMember {
+		seat, err := t.service.store.LoadMembershipByThread(thread.ID)
+		if err != nil || seat.BotID != id {
+			return botResult(nil, storage.ErrBotNotFound)
+		}
+	}
+	if !isBotInWorkspace(t.service.store, id, thread.WorkspaceID) {
+		return botResult(nil, storage.ErrBotNotFound)
+	}
+	if edit == nil {
+		return botResult(ReadDocument(ctx, t.service.store, id, kind))
+	}
+	return botResult(t.service.saveDocument(ctx, id, kind, *edit, "file_changed"))
+}
+
 func (t *MCPTools) task(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 	name := req.Params.Name
 	change, err := botcommitment.ParseInput(name, req.Params.Arguments)
 	if err != nil {
-		return taskResult(nil, err)
+		return botResult(nil, err)
 	}
 	session := mcpsession.SessionID(req)
 	if name == "bot_task_list" {
 		tasks, err := t.service.Tasks(ctx, session)
-		return taskResult(botcommitment.List{Tasks: tasks}, err)
+		return botResult(botcommitment.List{Tasks: tasks}, err)
 	}
 	id, err := t.service.Commit(session, change)
-	return taskResult(botcommitment.Result{ID: id}, err)
+	return botResult(botcommitment.Result{ID: id}, err)
 }
 
-func taskResult(out any, err error) (*mcp.CallToolResult, error) {
+func botResult(out any, err error) (*mcp.CallToolResult, error) {
 	if err != nil {
 		var result mcp.CallToolResult
 		result.SetError(err)

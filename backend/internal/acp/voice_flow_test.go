@@ -12,7 +12,6 @@ import (
 
 	"github.com/gluonfield/jaz/backend/internal/acp"
 	"github.com/gluonfield/jaz/backend/internal/bots"
-	"github.com/gluonfield/jaz/backend/internal/instructions"
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/settings"
 	"github.com/gluonfield/jaz/backend/internal/voice/live"
@@ -55,10 +54,9 @@ func TestVoiceClarificationKeepsTheAgentTurnAndDeliversRepliesBeforeIdle(t *test
 		capture("session-builder", data)
 		return &http.Response{StatusCode: 201, Body: io.NopCloser(strings.NewReader("v=0\r\nanswer"))}, nil
 	})
-	docs := instructions.NewLocalFSStore(root, instructions.WithBotHomeResolver(bots.HomeResolver(store)))
 	service := live.NewService(store, func(string) (live.Credential, error) {
 		return live.Credential{Token: "fixture"}, nil
-	}, docs)
+	})
 	if _, err := service.SaveSettings(live.Settings{Agent: "openai", Provider: live.ProviderOAuth}); err != nil {
 		t.Fatal(err)
 	}

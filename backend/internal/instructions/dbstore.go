@@ -13,9 +13,6 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
-// DBStore stores user AGENTS instructions in SQLite (with a one-time read
-// import from legacy <root>/AGENTS.md on first access) and delegates bot-scoped
-// files to fallback.
 type DBStore struct {
 	db            storage.LocalInstructionStore
 	legacyRoot    string
@@ -131,14 +128,14 @@ func (s *DBStore) ensureLegacyImportedLocked(ctx context.Context, key Key) (Docu
 	if info, statErr := os.Stat(path); statErr == nil {
 		updatedAt = info.ModTime().UTC().Truncate(time.Millisecond)
 	}
-	imported, err := s.db.ImportLocalInstruction(ctx, storage.LocalInstruction{
+	imported, _, err := s.db.SaveLocalInstruction(ctx, storage.LocalInstruction{
 		Scope:     string(key.Scope),
 		ScopeID:   key.ScopeID,
 		Kind:      string(key.Kind),
 		BodyMD:    string(data),
 		Version:   Digest(data),
 		UpdatedAt: updatedAt,
-	})
+	}, "")
 	if err != nil {
 		return Document{}, err
 	}

@@ -4,8 +4,8 @@ import { keys } from '@/lib/query/keys'
 import { get as cloudGet, put as cloudPut } from './client'
 import type { CloudUser } from './serverTypes'
 
-export type InstructionScope = 'org' | 'space' | 'user' | 'bot'
-export type InstructionKind = 'agents' | 'bots' | 'memory' | 'short_term' | 'long_term'
+export type InstructionScope = 'org' | 'space' | 'user'
+export type InstructionKind = 'agents' | 'short_term' | 'long_term'
 
 export interface CloudInstructionKey {
   org_id?: string
@@ -27,13 +27,10 @@ export const INSTRUCTION_SCOPE_KINDS: Record<InstructionScope, InstructionKind[]
   org: ['agents'],
   space: ['agents'],
   user: ['agents', 'short_term', 'long_term'],
-  bot: ['bots', 'memory'],
 }
 
 export const INSTRUCTION_KIND_FILENAME: Record<InstructionKind, string> = {
   agents: 'AGENTS.md',
-  bots: 'BOTS.md',
-  memory: 'MEMORY.md',
   short_term: 'SHORT_TERM',
   long_term: 'LONG_TERM',
 }
@@ -42,7 +39,7 @@ export function canEditCloudInstruction(user: CloudUser | null | undefined, scop
   if (!user) return false
   const role = user.role.trim().toLowerCase()
   if (role === 'viewer') return false
-  if (scope === 'org' || scope === 'bot') return role === 'admin'
+  if (scope === 'org') return role === 'admin'
   return true
 }
 

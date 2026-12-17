@@ -15,7 +15,6 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/runtimefiles"
 	"github.com/gluonfield/jaz/backend/internal/sessioncontext"
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
-	"github.com/gluonfield/jaz/backend/internal/storage"
 	"github.com/gluonfield/jaz/backend/internal/visualize"
 )
 
@@ -336,7 +335,6 @@ func TestBuilderWithInstructionsAndCloudPromptMode(t *testing.T) {
 			{OrgID: "org-1", Scope: instructions.ScopeOrg, ScopeID: "org-1", Kind: instructions.KindAgents}:     {Content: "Org rule: never leak customer data."},
 			{OrgID: "org-1", Scope: instructions.ScopeSpace, ScopeID: "space-9", Kind: instructions.KindAgents}: {Content: "Space rule: cite tender clauses."},
 			{OrgID: "org-1", Scope: instructions.ScopeUser, ScopeID: "user-42", Kind: instructions.KindAgents}:  {Content: "User rule: keep replies concise."},
-			{OrgID: "org-1", Scope: instructions.ScopeBot, ScopeID: "bot-7", Kind: instructions.KindBots}:       {Content: "Coordinate specialist workers."},
 		},
 	}
 
@@ -365,25 +363,6 @@ func TestBuilderWithInstructionsAndCloudPromptMode(t *testing.T) {
 		if strings.Contains(prompt, reject) {
 			t.Fatalf("cloud prompt must not contain %q:\n%s", reject, prompt)
 		}
-	}
-
-	botCtx := sessioncontext.WithSourceType(WithCloudScope(context.Background(), CloudScope{BotID: "bot-7"}), storage.SourceBot)
-	botPrompt, err := builder.previewACP(botCtx, "/workspace", string(visualize.SurfaceChat))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, want := range []string{
-		"## Org AGENTS.md\n\nOrg rule: never leak customer data.",
-		"## BOTS.md",
-		"Read with `instruction_get` and save lasting bot coordination policy with `instruction_update`",
-		"Coordinate specialist workers.",
-	} {
-		if !strings.Contains(botPrompt, want) {
-			t.Fatalf("cloud bot prompt missing %q:\n%s", want, botPrompt)
-		}
-	}
-	if strings.Contains(botPrompt, "/BOTS.md") {
-		t.Fatalf("cloud bot prompt must not reference local disk BOTS.md path:\n%s", botPrompt)
 	}
 
 	if _, err := NewBuilder("", "/workspace", "", nil).WithCloud(CloudScope{OrgID: "org-1"}).ACPPrompt("/workspace"); err == nil {

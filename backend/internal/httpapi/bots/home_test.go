@@ -14,7 +14,6 @@ import (
 	"github.com/charmbracelet/log"
 	"github.com/gluonfield/jaz/backend/internal/acp"
 	botcore "github.com/gluonfield/jaz/backend/internal/bots"
-	"github.com/gluonfield/jaz/backend/internal/instructions"
 	"github.com/gluonfield/jaz/backend/internal/loops"
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
@@ -33,8 +32,7 @@ func newHomeHandler(t *testing.T) (*Handler, *sqlitestore.Store, botcore.Bot) {
 		manager.Close()
 		_ = store.Close()
 	})
-	inst := instructions.NewLocalFSStore(root, instructions.WithBotHomeResolver(botcore.HomeResolver(store)))
-	service := botcore.NewService(store, filepath.Join(root, "bots"), inst, manager, nil, nil, loops.NewService(store, nil, logger), sessionevents.New(), logger)
+	service := botcore.NewService(store, filepath.Join(root, "bots"), manager, nil, nil, loops.NewService(store, nil, logger), sessionevents.New(), logger)
 	bot, err := service.Create(t.Context(), botcore.CreateBot{Name: "Research"})
 	if err != nil {
 		t.Fatal(err)
@@ -93,7 +91,7 @@ func TestBotFilesSaveOnlyOverTheVersionRead(t *testing.T) {
 	}
 	// The user's edit is recorded in the bot's thread.
 	events, err := store.LoadBotActivity(bot.ID, time.Unix(0, 0))
-	if err != nil || len(events) != 1 || events[0].BotActivity.Kind != "file_edited" || events[0].BotActivity.Label != "MEMORY.md" {
+	if err != nil || len(events) != 1 || events[0].BotActivity.Kind != "file_edited" || events[0].BotActivity.Label != "Memory" {
 		t.Fatalf("events after the user's edit = %+v, %v", events, err)
 	}
 }

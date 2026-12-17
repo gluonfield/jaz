@@ -14,7 +14,6 @@ import (
 	"github.com/charmbracelet/log"
 	"github.com/gluonfield/jaz/backend/internal/acp"
 	"github.com/gluonfield/jaz/backend/internal/bots"
-	"github.com/gluonfield/jaz/backend/internal/instructions"
 	"github.com/gluonfield/jaz/backend/internal/loops"
 	"github.com/gluonfield/jaz/backend/internal/server"
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
@@ -57,9 +56,8 @@ func startJazAgent(t *testing.T, ctx context.Context, store *sqlitestore.Store, 
 	env["JAZ_FAKE_ACP_REQUEST_LOG"] = filepath.Join(root, "requests.jsonl")
 	env["JAZ_FAKE_ACP_TURN_LOG"] = filepath.Join(root, "turns.log")
 	// Turns open with the note Jaz gives bots, as in production.
-	inst := instructions.NewLocalFSStore(root, instructions.WithBotHomeResolver(bots.HomeResolver(store)))
 	manager := newFakeNamedAgentManagerWithOptions(t, store, root, agent, env, "", "", func(cfg *acp.Config) {
-		cfg.TurnNote = bots.TurnNote(store, inst)
+		cfg.TurnNote = bots.TurnNote(store)
 		cfg.SteerNote = bots.SteerNote(store)
 		cfg.RuntimeContext = func(session storage.Session, runID string) (prompt.Sections, error) {
 			if runID == "" && session.SourceType == storage.SourceLoopRun {
@@ -80,7 +78,7 @@ func startJazAgent(t *testing.T, ctx context.Context, store *sqlitestore.Store, 
 	runner := server.NewLoopRunner(handler)
 	service := loops.NewService(store, runner, log.New(io.Discard), loops.WithModelCheck(runner.CheckModel))
 	handler.Loops = service
-	botService := bots.NewService(store, root, inst, manager, handler, handler, service, events, log.New(io.Discard))
+	botService := bots.NewService(store, root, manager, handler, handler, service, events, log.New(io.Discard))
 	finishing := &atomic.Int64{}
 	manager.TurnEnding = botService.TurnEnding
 	manager.TurnFinished = func(ctx context.Context, job acp.Job) {

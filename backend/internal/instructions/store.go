@@ -14,21 +14,18 @@ const (
 	ScopeOrg   Scope = "org"
 	ScopeSpace Scope = "space"
 	ScopeUser  Scope = "user"
-	ScopeBot   Scope = "bot"
 )
 
 type Kind string
 
 const (
 	KindAgents    Kind = "agents"
-	KindBots      Kind = "bots"
-	KindMemory    Kind = "memory"
 	KindLongTerm  Kind = "long_term"
 	KindShortTerm Kind = "short_term"
 )
 
 var (
-	ErrConflict         = errors.New("the file changed since it was read")
+	ErrConflict         = errors.New("the document changed since it was read")
 	ErrInvalidKey       = errors.New("invalid instruction key")
 	ErrUnsupportedScope = errors.New("instruction scope is not supported by this store")
 )
@@ -51,11 +48,7 @@ func (k Key) Validate() error {
 			return ErrInvalidKey
 		}
 	case ScopeUser:
-		if k.Kind != KindAgents && k.Kind != KindBots && k.Kind != KindLongTerm && k.Kind != KindShortTerm {
-			return ErrInvalidKey
-		}
-	case ScopeBot:
-		if k.ScopeID == "" || (k.Kind != KindBots && k.Kind != KindMemory) {
+		if k.Kind != KindAgents && k.Kind != KindLongTerm && k.Kind != KindShortTerm {
 			return ErrInvalidKey
 		}
 	default:

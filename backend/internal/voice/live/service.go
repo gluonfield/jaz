@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gluonfield/jaz/backend/internal/instructions"
+	"github.com/gluonfield/jaz/backend/internal/bots"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
@@ -24,6 +24,7 @@ type Credential struct {
 type Credentials func(provider string) (Credential, error)
 
 type Store interface {
+	bots.DocumentReader
 	storage.SettingsStorage
 	LoadSession(string) (storage.Session, error)
 	LoadBot(string) (storage.BotRecord, error)
@@ -32,11 +33,11 @@ type Store interface {
 }
 
 type Service struct {
-	store        Store
-	credentials  Credentials
-	instructions instructions.Store
-	client       *http.Client
-	now          func() time.Time
+	store       Store
+	credentials Credentials
+
+	client *http.Client
+	now    func() time.Time
 }
 
 type Connection struct {
@@ -52,13 +53,13 @@ type ConnectionTiming struct {
 	Context, Auth, Upstream time.Duration
 }
 
-func NewService(store Store, credentials Credentials, documents instructions.Store) *Service {
+func NewService(store Store, credentials Credentials) *Service {
 	return &Service{
-		store:        store,
-		credentials:  credentials,
-		instructions: documents,
-		client:       newUpstreamClient(),
-		now:          time.Now,
+		store:       store,
+		credentials: credentials,
+
+		client: newUpstreamClient(),
+		now:    time.Now,
 	}
 }
 

@@ -23,47 +23,9 @@ import (
 	"github.com/gluonfield/jaz/protocol/prompt"
 )
 
-// PromptFiles are editable personal files. BOTS.md is loaded only by bot chats.
-var PromptFiles = []string{"AGENTS.md", "BOTS.md"}
-
 type CloudScope struct {
 	OrgID  string
 	UserID string
-	BotID  string
-}
-
-type cloudScopeKey struct{}
-
-func WithCloudScope(ctx context.Context, scope CloudScope) context.Context {
-	return context.WithValue(ctx, cloudScopeKey{}, scope)
-}
-
-func CloudScopeFromContext(ctx context.Context) (CloudScope, bool) {
-	scope, ok := ctx.Value(cloudScopeKey{}).(CloudScope)
-	return scope, ok
-}
-
-func mergeCloudScope(base *CloudScope, ctx context.Context) *CloudScope {
-	fromCtx, hasCtx := CloudScopeFromContext(ctx)
-	if base == nil && !hasCtx {
-		return nil
-	}
-	var merged CloudScope
-	if base != nil {
-		merged = *base
-	}
-	if hasCtx {
-		if fromCtx.OrgID != "" {
-			merged.OrgID = fromCtx.OrgID
-		}
-		if fromCtx.UserID != "" {
-			merged.UserID = fromCtx.UserID
-		}
-		if fromCtx.BotID != "" {
-			merged.BotID = fromCtx.BotID
-		}
-	}
-	return &merged
 }
 
 func defaultWorkspace(root string) string {
@@ -76,24 +38,13 @@ func defaultWorkspace(root string) string {
 
 type loadedInstructions struct {
 	agents string
-	bots   string
 	cloud  *jazplatform.CloudInstructions
 }
 
-func loadPromptInstructions(ctx context.Context, inst instructions.Store, cloud *CloudScope, isBot bool) (loadedInstructions, error) {
+func loadPromptInstructions(ctx context.Context, inst instructions.Store, cloud *CloudScope) (loadedInstructions, error) {
 	if cloud == nil {
 		agents, err := readInstruction(ctx, inst, instructions.Key{Scope: instructions.ScopeUser, Kind: instructions.KindAgents})
-		if err != nil {
-			return loadedInstructions{}, err
-		}
-		var botText string
-		if isBot {
-			botText, err = readInstruction(ctx, inst, instructions.Key{Scope: instructions.ScopeUser, Kind: instructions.KindBots})
-			if err != nil {
-				return loadedInstructions{}, err
-			}
-		}
-		return loadedInstructions{agents: agents, bots: botText}, nil
+		return loadedInstructions{agents: agents}, err
 	}
 	var orgAgents string
 	var err error
@@ -117,20 +68,8 @@ func loadPromptInstructions(ctx context.Context, inst instructions.Store, cloud 
 	if err != nil {
 		return loadedInstructions{}, err
 	}
-	var botText string
-	if isBot {
-		botKey := instructions.Key{OrgID: cloud.OrgID, Scope: instructions.ScopeUser, ScopeID: cloud.UserID, Kind: instructions.KindBots}
-		if cloud.BotID != "" {
-			botKey = instructions.Key{OrgID: cloud.OrgID, Scope: instructions.ScopeBot, ScopeID: cloud.BotID, Kind: instructions.KindBots}
-		}
-		botText, err = readInstruction(ctx, inst, botKey)
-		if err != nil {
-			return loadedInstructions{}, err
-		}
-	}
 	return loadedInstructions{
 		agents: agents,
-		bots:   botText,
 		cloud: &jazplatform.CloudInstructions{
 			HasOrg:    cloud.OrgID != "",
 			OrgAgents: orEmpty(orgAgents),
@@ -171,14 +110,13 @@ func projectData(ctx context.Context, root string, inst instructions.Store, clou
 }
 
 func platformContext(ctx context.Context, root, cwd, workspace, memoryRoot, skillsPrompt string, connections []connections.AgentConnection, agentNames []string, browserEnabled bool, surface visualize.Surface, now time.Time, inst instructions.Store, cloud *CloudScope) (prompt.Sections, error) {
-	isBot := promptRole(ctx) == prompt.Bot
 	if inst == nil {
 		if cloud != nil {
 			return nil, fmt.Errorf("cloud prompt mode requires an instructions store")
 		}
 		inst = instructions.NewLocalFSStore(root)
 	}
-	loaded, err := loadPromptInstructions(ctx, inst, cloud, isBot)
+	loaded, err := loadPromptInstructions(ctx, inst, cloud)
 	if err != nil {
 		return nil, err
 	}
@@ -224,9 +162,6 @@ func platformContext(ctx context.Context, root, cwd, workspace, memoryRoot, skil
 	}
 	if cloud == nil {
 		data.RuntimePaths = runtimePaths(root, workspace)
-	}
-	if isBot {
-		data.BotInstructions = orEmpty(loaded.bots)
 	}
 	return jazplatform.RenderContext(data)
 }

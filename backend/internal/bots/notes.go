@@ -5,8 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/gluonfield/jaz/backend/internal/acp"
@@ -50,12 +48,7 @@ func (s shown) held(thread storage.Session) map[int64]string {
 	return s.Tasks
 }
 
-// TurnNote opens a turn in a bot's own thread with its tasks, and there or in
-// one of its group threads with what changed since its agent was last shown
-// it: the bot's identity, and the identity files that changed since its last
-// successful turn started. Agents load those files as a session starts, not
-// every turn.
-func TurnNote(store NoteStore, inst instructions.Store) func(storage.Session) (prompt.Sections, string) {
+func TurnNote(store NoteStore) func(storage.Session) (prompt.Sections, string) {
 	return func(thread storage.Session) (prompt.Sections, string) {
 		var sections prompt.Sections
 		if thread.SourceType == storage.SourceBotWorker && thread.RuntimeRef != nil {
@@ -75,9 +68,8 @@ func TurnNote(store NoteStore, inst instructions.Store) func(storage.Session) (p
 			return nil, ""
 		}
 		last := lastShown(thread.PromptDigest)
-		identityText, identity := identityNote(store, inst, thread, last.Identity)
+		identityText, identity := identityNote(store, thread, last.Identity)
 		sections.Add(prompt.Identity, identityText)
-		sections.Add(prompt.Environment, strings.TrimRight(changedFilesNote(thread), "\n"))
 		now := shown{Identity: identity, Session: thread.RuntimeRef.SessionID, Context: thread.Usage.ContextTokens}
 		if thread.SourceType == storage.SourceBot {
 			var tasks string
@@ -107,11 +99,11 @@ func SteerNote(store NoteStore) func(storage.Session) string {
 
 // identityNote refreshes instructions for agents that retain their start prompt.
 // Include role policy in the digest so edits reach existing conversations.
-func identityNote(store PromptStore, inst instructions.Store, thread storage.Session, seen string) (note, version string) {
+func identityNote(store PromptStore, thread storage.Session, seen string) (note, version string) {
 	if !acp.KeepsStartPrompt(thread.RuntimeRef.Agent) {
 		return "", ""
 	}
-	identity, err := Prompt(store, inst, thread)
+	identity, err := Prompt(store, thread)
 	if err != nil || identity == nil {
 		return "", seen
 	}
@@ -120,30 +112,7 @@ func identityNote(store PromptStore, inst instructions.Store, thread storage.Ses
 	if thread.RuntimeRef.SessionID == "" || seen == version {
 		return "", version
 	}
-	return "These are your current bot identity and instructions:\n\n<bot_instructions>\n" + text + "\n</bot_instructions>", version
-}
-
-func changedFilesNote(thread storage.Session) string {
-	if thread.RuntimeRef.Cwd == "" {
-		return ""
-	}
-	since := thread.CompletedTurnStartedAt
-	if since.IsZero() {
-		since = thread.CreatedAt
-	}
-	var changed []string
-	for _, name := range homeFiles {
-		if info, err := os.Stat(filepath.Join(thread.RuntimeRef.Cwd, name)); err == nil && info.ModTime().After(since) {
-			changed = append(changed, name)
-		}
-	}
-	switch len(changed) {
-	case 0:
-		return ""
-	case 1:
-		return fmt.Sprintf("Your %s changed since your last turn; read it again before you answer.\n\n", changed[0])
-	}
-	return fmt.Sprintf("Your %s changed since your last turn; read them again before you answer.\n\n", strings.Join(changed, " and "))
+	return "Your current bot identity, Instructions and Memory follow.\n\n<bot_instructions>\n" + text + "\n</bot_instructions>", version
 }
 
 // taskNote shows a bot the open tasks whose line its agent does not hold, by

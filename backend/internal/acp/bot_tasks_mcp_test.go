@@ -52,6 +52,21 @@ func TestBotTaskToolsManageExistingWorkAndDeliverThroughMCP(t *testing.T) {
 		}
 		return result
 	}
+	peer := jaz.newBot("Peer")
+	protocoltest.BotDocuments(t, peer.ID, func(name string, args map[string]any, fails bool) []byte {
+		result := call(name, args, fails)
+		data, err := json.Marshal(result.StructuredContent)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return data
+	})
+	for id, want := range map[string][2]string{bot.ID: {"own instructions", "own memory"}, peer.ID: {}} {
+		docs, err := jaz.bots.Files(jaz.ctx, id)
+		if err != nil || len(docs) != 2 || docs[0].Content != want[0] || docs[1].Content != want[1] {
+			t.Fatalf("bot documents = %+v, %v", docs, err)
+		}
+	}
 	create := func(request string) int64 {
 		t.Helper()
 		result := call("bot_task_create", map[string]any{"name": "Delivery", "request": request, "next": "check the result"}, false)

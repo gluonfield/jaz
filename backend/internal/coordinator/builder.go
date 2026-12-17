@@ -89,14 +89,6 @@ func (b *Builder) WithCloudScopeProvider(provider func(context.Context) *CloudSc
 	return b
 }
 
-func (b *Builder) resolvedCloudScope(ctx context.Context) *CloudScope {
-	base := b.cloud
-	if base == nil && b.cloudScopeProvider != nil {
-		base = b.cloudScopeProvider(ctx)
-	}
-	return mergeCloudScope(base, ctx)
-}
-
 func (b *Builder) SystemPromptForContext(ctx context.Context, surface visualize.Surface) (string, error) {
 	return prompt.Prefix(promptRole(ctx), prompt.Surface(surface), prompt.Direct), nil
 }
@@ -110,7 +102,10 @@ func (b *Builder) TurnContext(ctx context.Context, cwd, surface string) (prompt.
 }
 
 func (b *Builder) turnContextAt(ctx context.Context, cwd, surface string, now time.Time) (prompt.Sections, error) {
-	cloud := b.resolvedCloudScope(ctx)
+	cloud := b.cloud
+	if cloud == nil && b.cloudScopeProvider != nil {
+		cloud = b.cloudScopeProvider(ctx)
+	}
 	cwd = strings.TrimSpace(cwd)
 	if cwd == "" {
 		cwd = strings.TrimSpace(b.workspace)

@@ -1,4 +1,5 @@
 import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, BookOpen, CalendarPlus, CircleAlert, Clock3, type LucideIcon, PenLine, Users } from 'lucide-react'
+import { botDocumentLabel } from '@/lib/bots'
 import { agentLabel } from '@/lib/agentLabel'
 import type { BotActivityEvent, SessionEvent } from '@/lib/api/types'
 
@@ -8,8 +9,8 @@ const ACTIVITY: Record<BotActivityEvent['kind'], [LucideIcon, (label: string) =>
   message_received: [ArrowDownLeft, (label) => `Message from ${label}`],
   group: [Users, (label) => `In ${label}`],
   unreachable: [CircleAlert, (label) => `Couldn't reach ${label}`],
-  file_changed: [BookOpen, (label) => `Updated ${label}`],
-  file_edited: [PenLine, (label) => `You edited ${label}`],
+  file_changed: [BookOpen, (label) => `Updated ${botDocumentLabel(label)}`],
+  file_edited: [PenLine, (label) => `You edited ${botDocumentLabel(label)}`],
 }
 
 // What woke a bot, or what it set up, as one quiet centered line; with `onOpen`

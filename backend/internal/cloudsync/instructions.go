@@ -19,10 +19,6 @@ func NewInstructionsStore(cloud *Service, fallback instructions.Store) instructi
 	return &InstructionsStore{cloud: cloud, fallback: fallback}
 }
 
-func usesLocalFallback(key instructions.Key) bool {
-	return key.Scope == instructions.ScopeBot || (key.Scope == instructions.ScopeUser && key.Kind == instructions.KindBots)
-}
-
 func resolveCloudInstructionKey(acc storage.CloudAccount, key instructions.Key) instructions.Key {
 	if key.OrgID == "" {
 		key.OrgID = acc.OrgID
@@ -43,7 +39,7 @@ func (s *InstructionsStore) Get(ctx context.Context, key instructions.Key) (inst
 		return instructions.Document{}, err
 	}
 	acc, _, ok := s.cloud.accountForContext(ctx)
-	if !ok || usesLocalFallback(key) {
+	if !ok {
 		return s.fallback.Get(ctx, key)
 	}
 	resolved := resolveCloudInstructionKey(acc, key)
@@ -65,7 +61,7 @@ func (s *InstructionsStore) Save(ctx context.Context, key instructions.Key, cont
 		return instructions.Document{}, err
 	}
 	acc, gen, ok := s.cloud.accountForContext(ctx)
-	if !ok || usesLocalFallback(key) {
+	if !ok {
 		return s.fallback.Save(ctx, key, content, expectedVersion)
 	}
 	resolved := resolveCloudInstructionKey(acc, key)

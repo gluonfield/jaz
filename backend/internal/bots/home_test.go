@@ -16,6 +16,7 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
+	"github.com/gluonfield/jaz/protocol/botdoc"
 )
 
 // acceptingQueue stands in for the durable turn queue, which takes every turn.
@@ -86,14 +87,13 @@ func TestBotChatsReceiveIdentityAndRoutineWorkersReceiveMemoryAccess(t *testing.
 	if err := store.SaveMembership(storage.BotMembership{GroupID: group.ID, BotID: bot.ID, ThreadID: seat.ID}); err != nil {
 		t.Fatal(err)
 	}
-	home := homeOf(t, store, bot.ID)
 	prompt := func(id string) []string {
 		t.Helper()
 		thread, err := store.LoadSession(id)
 		if err != nil {
 			t.Fatal(err)
 		}
-		modules, err := Prompt(store, service.instructions, thread)
+		modules, err := Prompt(store, thread)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -103,20 +103,22 @@ func TestBotChatsReceiveIdentityAndRoutineWorkersReceiveMemoryAccess(t *testing.
 		return RoutineInstructions(store)(loops.Loop{BotID: bot.ID, Directory: directory}, loops.Run{}).Text
 	}
 
-	write(t, filepath.Join(home, memoryFile), "The user's dog is Biscuit.\n")
-	write(t, filepath.Join(home, instructionsFile), "Sign reports as Research.")
+	for name, body := range map[string]string{"MEMORY.md": "The user's dog is Biscuit.", "BOTS.md": "Sign reports as Research."} {
+		if _, err := service.SaveFile(t.Context(), bot.ID, name, botdoc.Edit{Content: body}); err != nil {
+			t.Fatal(err)
+		}
+	}
 	for _, id := range []string{bot.ID, seat.ID} {
 		modules := prompt(id)
-		if text := strings.Join(modules, "\n"); strings.Contains(text, "Biscuit") || !strings.Contains(text, "Sign reports") || !strings.Contains(text, "Read it before your first answer") {
-			t.Fatalf("thread %s must receive identity instructions and read memory on demand: %q", id, modules)
+		if text := strings.Join(modules, "\n"); !strings.Contains(text, "Biscuit") || !strings.Contains(text, "Sign reports") {
+			t.Fatalf("thread %s must receive identity instructions and memory: %q", id, modules)
 		}
 		assertTaskLifecycleGuidance(t, strings.Join(modules, "\n"), 1)
 	}
-	if text := routine(""); strings.Contains(text, "Follow robotics research.") || !strings.Contains(text, "read MEMORY.md in your bot's home, "+home) || strings.Contains(text, "Biscuit") {
-		t.Fatalf("a routine run in the bot's home got %q, want memory access without bot policy", text)
-	}
-	if text := routine("/projects/site"); !strings.Contains(text, "read MEMORY.md in your bot's home, "+home) || strings.Contains(text, "Sign reports") {
-		t.Fatalf("a routine run outside the bot's home got %q, want memory access without bot identity", text)
+	for _, dir := range []string{"", "/projects/site"} {
+		if text := routine(dir); !strings.Contains(text, "Biscuit") || strings.Contains(text, "Sign reports") || strings.Contains(text, "Follow robotics research.") {
+			t.Fatalf("routine knowledge and policy: %s", text)
+		}
 	}
 }
 
@@ -130,7 +132,9 @@ func TestLegacyBotWorkspacesRoundTripWithoutAffectingBotContext(t *testing.T) {
 	if len(bot.Workspaces) != 1 || bot.Workspaces[0] != project {
 		t.Fatalf("created bot workspaces = %v, want %s", bot.Workspaces, project)
 	}
-	write(t, filepath.Join(homeOf(t, store, bot.ID), memoryFile), "VPN uses the north tunnel.")
+	if _, err := service.SaveFile(t.Context(), bot.ID, "MEMORY.md", botdoc.Edit{Content: "VPN uses the north tunnel."}); err != nil {
+		t.Fatal(err)
+	}
 	commitment, err := store.OpenCommitment(storage.Commitment{BotID: bot.ID, Request: "inspect tunnel health"})
 	if err != nil {
 		t.Fatal(err)
@@ -153,11 +157,11 @@ func TestLegacyBotWorkspacesRoundTripWithoutAffectingBotContext(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if modules, err := Prompt(store, service.instructions, botSession); err != nil || strings.Contains(modules.Text(), project) {
+	if modules, err := Prompt(store, botSession); err != nil || strings.Contains(modules.Text(), project) {
 		t.Fatalf("legacy workspace in bot prompt: %v, %v", modules, err)
 	}
 	prompt := strings.Join(modules.Strings(), "\n")
-	for _, expected := range []string{"MEMORY.md", homeOf(t, store, bot.ID)} {
+	for _, expected := range []string{"## Memory", "VPN uses the north tunnel."} {
 		if !strings.Contains(prompt, expected) {
 			t.Errorf("worker context omitted %q: %s", expected, prompt)
 		}
@@ -167,136 +171,33 @@ func TestLegacyBotWorkspacesRoundTripWithoutAffectingBotContext(t *testing.T) {
 	}
 }
 
-func TestABotIsToldToRereadItsFilesUntilATurnSucceedsAfterTheyChange(t *testing.T) {
-	service, store, manager := newHomeService(t)
-	bot, err := service.Create(t.Context(), CreateBot{Name: "Research"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	seat, err := manager.CreateSession(t.Context(), acp.SpawnRequest{Slug: "seat", SourceType: storage.SourceBotMember, SourceID: bot.ID})
-	if err != nil {
-		t.Fatal(err)
-	}
-	owed, err := store.OpenCommitment(storage.Commitment{BotID: bot.ID, Request: "side chat"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	worker, err := manager.CreateSession(t.Context(), acp.SpawnRequest{Slug: "side chat", ParentID: bot.ID, Commitment: owed.ID})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := store.DropCommitment(owed.ID, "only the files matter here", time.Now()); err != nil {
-		t.Fatal(err)
-	}
-	home := homeOf(t, store, bot.ID)
-	note := func(id string) string {
-		t.Helper()
-		thread, err := store.LoadSession(id)
-		if err != nil {
-			t.Fatal(err)
-		}
-		note, _ := TurnNote(store, service.instructions)(thread)
-		return note.Text()
-	}
-	turn := func(id, status string) {
-		t.Helper()
-		// Turn starts keep milliseconds; keep edits and starts apart.
-		time.Sleep(5 * time.Millisecond)
-		if err := store.StartSessionTurn(id, storage.Turn{}); err != nil {
-			t.Fatal(err)
-		}
-		if err := store.FinishSessionTurn(id, status, "", time.Now().UTC(), nil); err != nil {
-			t.Fatal(err)
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
-	memoryNote := "Your MEMORY.md changed since your last turn; read it again before you answer."
-
-	agents := filepath.Join(home, instructionsFile)
-	write(t, agents, "# Research\n")
-	old := time.Now().Add(-time.Hour)
-	if err := os.Chtimes(agents, old, old); err != nil {
-		t.Fatal(err)
-	}
-	if got := note(bot.ID); got != "" {
-		t.Fatalf("a new thread was told to reread an BOTS.md older than it: %q", got)
-	}
-	turn(bot.ID, storage.StatusIdle)
-
-	write(t, filepath.Join(home, memoryFile), "The user's dog is Biscuit.\n")
-	if got := note(bot.ID); got != memoryNote {
-		t.Fatalf("after the bot wrote MEMORY.md its thread got %q, want %q", got, memoryNote)
-	}
-	if got := note(seat.ID); got != memoryNote {
-		t.Fatalf("after the bot wrote MEMORY.md its group thread got %q, want %q", got, memoryNote)
-	}
-	if got := note(worker.ID); got != "" {
-		t.Fatalf("a side chat, which gets no identity prompt, got %q", got)
-	}
-	turn(bot.ID, storage.StatusError)
-	if got := note(bot.ID); got != memoryNote {
-		t.Fatalf("a failed turn counted as having shown the change: %q", got)
-	}
-	turn(bot.ID, storage.StatusIdle)
-	if got := note(bot.ID); got != "" {
-		t.Fatalf("told again after a turn that took the note succeeded: %q", got)
-	}
-
-	files, err := service.Files(bot.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := service.SaveFile(bot.ID, instructionsFile, "# Research\n\nAlways cite sources.\n", files[0].Version); err != nil {
-		t.Fatal(err)
-	}
-	if got := note(bot.ID); got != "Your BOTS.md changed since your last turn; read it again before you answer." {
-		t.Fatalf("after the user edited BOTS.md the bot got %q", got)
-	}
-	if got := note(seat.ID); got != "Your BOTS.md and MEMORY.md changed since your last turn; read them again before you answer." {
-		t.Fatalf("a group thread with no successful turn yet got %q", got)
-	}
-}
-
-func TestSavingAnIdentityFileRefusesAStaleVersionAndKeepsOtherFilesOut(t *testing.T) {
+func TestBotDocumentSaveRecordsOnlySuccessfulEdits(t *testing.T) {
 	service, store, _ := newHomeService(t)
 	bot, err := service.Create(t.Context(), CreateBot{Name: "Research"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	home := homeOf(t, store, bot.ID)
-	files, err := service.Files(bot.ID)
-	if err != nil || len(files) != 2 || files[0].Name != instructionsFile || files[1].Name != memoryFile || files[1].Version != "" {
+	files, err := service.Files(t.Context(), bot.ID)
+	if err != nil || len(files) != 2 || files[0].Name != "BOTS.md" || files[1].Name != "MEMORY.md" || files[1].Version != "" {
 		t.Fatalf("files of a new bot = %+v, %v", files, err)
 	}
-	saved, err := service.SaveFile(bot.ID, memoryFile, "Biscuit is a dog.\n", "")
+	saved, err := service.SaveFile(t.Context(), bot.ID, "MEMORY.md", botdoc.Edit{Content: "Biscuit is a dog.\n"})
 	if err != nil || saved.Content != "Biscuit is a dog.\n" || saved.Version == "" {
 		t.Fatalf("creating MEMORY.md = %+v, %v", saved, err)
 	}
-	if _, err := service.SaveFile(bot.ID, memoryFile, "overwritten\n", ""); err != ErrFileChanged {
+	if _, err := service.SaveFile(t.Context(), bot.ID, "MEMORY.md", botdoc.Edit{Content: "overwritten\n"}); err != ErrFileChanged {
 		t.Fatalf("a save over a file read before it existed = %v, want ErrFileChanged", err)
 	}
-	write(t, filepath.Join(home, memoryFile), "Biscuit is a dog.\nHe is four.\n")
-	current, err := service.SaveFile(bot.ID, memoryFile, "my edit\n", saved.Version)
-	if err != ErrFileChanged || current.Content != "Biscuit is a dog.\nHe is four.\n" {
-		t.Fatalf("a save over the bot's newer write = %+v, %v; want refused with the current file", current, err)
+	changes, err := store.LoadBotActivity(bot.ID, time.Unix(0, 0))
+	if err != nil || len(changes) != 1 || changes[0].BotActivity.Kind != "file_edited" || changes[0].BotActivity.Label != "Memory" {
+		t.Fatalf("document activity = %+v, %v", changes, err)
 	}
-	if data, _ := os.ReadFile(filepath.Join(home, memoryFile)); string(data) != "Biscuit is a dog.\nHe is four.\n" {
-		t.Fatalf("a refused save changed the file: %q", data)
-	}
-	// A rewrite of the same length within the same clock tick is still a change.
-	info, err := os.Stat(filepath.Join(home, memoryFile))
-	if err != nil {
-		t.Fatal(err)
-	}
-	write(t, filepath.Join(home, memoryFile), "Biscuit is a cat.\nHe is four.\n")
-	if err := os.Chtimes(filepath.Join(home, memoryFile), info.ModTime(), info.ModTime()); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := service.SaveFile(bot.ID, memoryFile, "my edit\n", current.Version); err != ErrFileChanged {
-		t.Fatalf("a save over a same-sized rewrite with the same time = %v, want ErrFileChanged", err)
+	if _, err := os.Stat(filepath.Join(home, "MEMORY.md")); !os.IsNotExist(err) {
+		t.Fatalf("database edit touched disk: %v", err)
 	}
 	for _, name := range []string{"notes.md", "../BOTS.md"} {
-		if _, err := service.SaveFile(bot.ID, name, "x", ""); err == nil {
+		if _, err := service.SaveFile(t.Context(), bot.ID, name, botdoc.Edit{Content: "x"}); err == nil {
 			t.Fatalf("saved %q, which is not an identity file", name)
 		}
 	}
@@ -411,17 +312,7 @@ func TestActivityListsWhatABotDidAcrossItsThreads(t *testing.T) {
 	if err := service.Say(operations.ID, "The queue fixes."); err != nil {
 		t.Fatal(err)
 	}
-	home := homeOf(t, store, research.ID)
-	write(t, filepath.Join(home, memoryFile), "Ship queue fixes first.\n")
-	// Changes to BOTS.md, the bot's and the user's, are left out.
-	write(t, filepath.Join(home, instructionsFile), "Cite sources.\n")
-	service.NoteHomeChanges(running)
-	service.NoteHomeChanges(finished)
-	files, err := service.Files(research.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := service.SaveFile(research.ID, instructionsFile, "Cite every source.\n", files[0].Version); err != nil {
+	if _, err := service.SaveFile(t.Context(), research.ID, "BOTS.md", botdoc.Edit{Content: "Cite every source."}); err != nil {
 		t.Fatal(err)
 	}
 	// What a side chat started is listed under it, oldest first, and what
@@ -822,60 +713,5 @@ func TestActivityIncludesConnectedTaskThreadsBeyondTheActivityWindow(t *testing.
 		return item.Kind == "side_chat" && item.ThreadID == cutChild.ID && item.Running
 	}) {
 		t.Fatalf("running rerun of a cut closed task vanished from Activity items: %+v, started=%+v", withCut.Items, withCut.Started)
-	}
-}
-
-func TestIdentityFileChangesAreRecordedOnceWithTheUsersOwnEditsNamed(t *testing.T) {
-	service, store, _ := newHomeService(t)
-	bot, err := service.Create(t.Context(), CreateBot{Name: "Research"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	memory := filepath.Join(homeOf(t, store, bot.ID), memoryFile)
-	kinds := func() []string {
-		t.Helper()
-		events, err := store.LoadBotActivity(bot.ID, time.Unix(0, 0))
-		if err != nil {
-			t.Fatal(err)
-		}
-		var out []string
-		for _, event := range events {
-			out = append(out, event.BotActivity.Kind+":"+event.BotActivity.Label)
-		}
-		return out
-	}
-	write(t, memory, "old\n")
-	old := time.Now().Add(-40 * 24 * time.Hour)
-	if err := os.Chtimes(memory, old, old); err != nil {
-		t.Fatal(err)
-	}
-	service.NoteHomeChanges(bot.ID)
-	if got := kinds(); len(got) != 0 {
-		t.Fatalf("a change older than Activity looks back was recorded: %v", got)
-	}
-	write(t, memory, "one\n")
-	service.NoteHomeChanges(bot.ID)
-	// Turns ending together can each observe the change; it is kept once.
-	info, err := os.Stat(memory)
-	if err != nil {
-		t.Fatal(err)
-	}
-	service.record(bot.ID, sessionevents.BotActivityEvent{Kind: "file_changed", Label: memoryFile}, info.ModTime())
-	files, err := service.Files(bot.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := service.SaveFile(bot.ID, memoryFile, "two\n", files[1].Version); err != nil {
-		t.Fatal(err)
-	}
-	service.NoteHomeChanges(bot.ID)
-	if got, want := kinds(), []string{"file_changed:MEMORY.md", "file_edited:MEMORY.md"}; !slices.Equal(got, want) {
-		t.Fatalf("recorded %v, want %v", got, want)
-	}
-	time.Sleep(5 * time.Millisecond)
-	write(t, memory, "three\n")
-	service.NoteHomeChanges(bot.ID)
-	if got := kinds(); len(got) != 3 || got[2] != "file_changed:MEMORY.md" {
-		t.Fatalf("a later change was not recorded: %v", got)
 	}
 }

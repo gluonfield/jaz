@@ -165,6 +165,21 @@ export function connectedTaskThreads(
 // What a bot's identity files are called on screen.
 export const BOT_FILE_LABELS: Record<BotFileName, string> = { 'BOTS.md': 'Instructions', 'MEMORY.md': 'Memory' }
 
+export function botDocumentLabel(label: string): string {
+  switch (label.toLowerCase()) {
+    case 'bots.md':
+    case 'agents.md':
+    case 'bots':
+    case 'instructions':
+      return BOT_FILE_LABELS['BOTS.md']
+    case 'memory.md':
+    case 'memory':
+      return BOT_FILE_LABELS['MEMORY.md']
+    default:
+      return 'document'
+  }
+}
+
 // A bot's colour drawn as text or marks: mixed toward ink, so white and the
 // pale colours stay readable in either theme.
 export function botInk(color: BotColor): string {
@@ -347,7 +362,7 @@ export function botChat(
       if (voice.role === 'user') entries.push({ ...said, kind: 'user' })
       else entries.push({ ...said, kind: 'bot', botId: self.id, name: self.name })
     } else if (activity) {
-      if (activity.kind === 'unreachable') entries.push({ kind: 'activity', ...source, event })
+      if (activity.kind === 'unreachable' || activity.kind === 'file_changed' || activity.kind === 'file_edited') entries.push({ kind: 'activity', ...source, event })
     } else if (event.type === 'mcp_app' && event.mcp_app && (event.mcp_app.presented || turn?.user || turn?.activity?.kind === 'routine') && isPresentedApp(event.mcp_app, entrypoints)) {
       entries.push({ kind: 'app', ...source, app: event.mcp_app })
     } else if (event.type === 'artifact' && event.artifact?.presented) {

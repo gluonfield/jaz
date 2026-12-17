@@ -116,6 +116,7 @@ type Attachments interface {
 
 // Store keeps bot records and the threads they live in.
 type Store interface {
+	storage.LocalInstructionStore
 	PromptStore
 	CommitmentStore
 	SaveBot(storage.BotRecord) error
@@ -130,7 +131,6 @@ type Store interface {
 	LoadSessionEvents(id string) ([]sessionevents.Event, error)
 	AppendSessionEvents(id string, events ...sessionevents.Event) error
 	LoadLatestSessionEvent(id, eventType string) (sessionevents.Event, bool, error)
-	LoadBotActivity(id string, since time.Time) ([]sessionevents.Event, error)
 	SaveMembership(storage.BotMembership) error
 	LoadMembership(groupID, botID string) (storage.BotMembership, error)
 	ListMemberships() ([]storage.BotMembership, error)
@@ -138,6 +138,7 @@ type Store interface {
 
 // PromptStore is what a bot's identity prompt is read from.
 type PromptStore interface {
+	DocumentReader
 	LoadBot(threadID string) (storage.BotRecord, error)
 	LoadSession(string) (storage.Session, error)
 	LoadMembershipByThread(threadID string) (storage.BotMembership, error)

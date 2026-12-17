@@ -44,7 +44,7 @@ func TestConnectUsesEachProviderContract(t *testing.T) {
 			store := &settingsStore{}
 			service := NewService(store, func(id string) (Credential, error) {
 				return Credential{Token: "secret-" + id, AccountID: "account"}, nil
-			}, nil)
+			})
 			if _, err := service.SaveSettings(Settings{Agent: "openai", Provider: connection, Voice: map[string]string{ProviderOAuth: "ember", ProviderAPI: "quartz"}[connection]}); err != nil {
 				t.Fatal(err)
 			}
@@ -133,7 +133,7 @@ func TestExplicitProviderNeverFallsBack(t *testing.T) {
 			return Credential{}, errors.New("sign in")
 		}
 		return Credential{Token: "api"}, nil
-	}, nil)
+	})
 	status, err := service.Settings()
 	if err != nil || status.Provider != ProviderAPI {
 		t.Fatalf("initial selection: %#v %v", status, err)
@@ -150,7 +150,7 @@ func TestExplicitProviderNeverFallsBack(t *testing.T) {
 func TestProviderErrorsDoNotExposeResponseSecrets(t *testing.T) {
 	service := NewService(&settingsStore{}, func(string) (Credential, error) {
 		return Credential{Token: "secret"}, nil
-	}, nil)
+	})
 	for _, code := range []int{401, 403, 429, 500} {
 		service.client.Transport = roundTripFunc(func(*http.Request) (*http.Response, error) {
 			return &http.Response{StatusCode: code, Body: io.NopCloser(strings.NewReader("secret provider payload"))}, nil
@@ -169,7 +169,7 @@ func TestUnauthorizedRefreshesOnceAndPreservesTheSDPOffer(t *testing.T) {
 			refreshes++
 			return Credential{Token: "fresh", AccountID: "account"}, nil
 		}}, nil
-	}, nil)
+	})
 	attempts := 0
 	var original []byte
 	service.client.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
@@ -202,7 +202,7 @@ func TestInvalidPersistedProviderCannotRouteCredentials(t *testing.T) {
 				t.Fatalf("resolved credentials for unknown provider %q", id)
 			}
 			return Credential{Token: "secret"}, nil
-		}, nil)
+		})
 		service.client.Transport = roundTripFunc(func(*http.Request) (*http.Response, error) {
 			t.Fatal("invalid settings must be rejected before sending credentials")
 			return nil, nil
@@ -218,7 +218,7 @@ func TestVoiceSelectionPersistsAndRejectsAnotherProvidersCatalog(t *testing.T) {
 	store := &settingsStore{value: json.RawMessage(`{"agent":"openai","provider":"openai"}`)}
 	service := NewService(store, func(string) (Credential, error) {
 		return Credential{}, nil
-	}, nil)
+	})
 	status, err := service.Settings()
 	if err != nil || status.Voice != "cove" {
 		t.Fatalf("existing selection: %#v %v", status, err)
@@ -255,7 +255,7 @@ func TestClaudeVoiceUsesClientAuthenticationAndModelSelection(t *testing.T) {
 			t.Fatal("Claude browser authentication must stay on the client")
 		}
 		return Credential{}, errors.New("unavailable")
-	}, nil)
+	})
 	status, err := service.SaveSettings(Settings{Agent: "claude", Provider: ProviderClaude})
 	if err != nil || status.Voice != "buttery" {
 		t.Fatalf("Claude selection: %#v %v", status, err)
@@ -295,7 +295,7 @@ func TestConnectSkipsUnusedProviderProbes(t *testing.T) {
 	service := NewService(store, func(id string) (Credential, error) {
 		probed = append(probed, id)
 		return Credential{Token: "secret-" + id, AccountID: "account"}, nil
-	}, nil)
+	})
 	service.client.Transport = roundTripFunc(func(*http.Request) (*http.Response, error) {
 		return &http.Response{StatusCode: 201, Body: io.NopCloser(strings.NewReader("v=0\r\nanswer"))}, nil
 	})
@@ -333,7 +333,7 @@ func TestConnectProactivelyRefreshesExpiringJWTWithout401RoundTrip(t *testing.T)
 				return Credential{Token: fresh, AccountID: "account"}, nil
 			},
 		}, nil
-	}, nil)
+	})
 	service.now = func() time.Time { return now }
 	service.client.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		attempts++
@@ -353,7 +353,7 @@ func TestConnectProactivelyRefreshesExpiringJWTWithout401RoundTrip(t *testing.T)
 func TestServiceConfiguresWarmHTTP2Pool(t *testing.T) {
 	service := NewService(&settingsStore{}, func(string) (Credential, error) {
 		return Credential{}, nil
-	}, nil)
+	})
 	transport, ok := service.client.Transport.(*http.Transport)
 	if !ok {
 		t.Fatalf("client.Transport = %T, want *http.Transport", service.client.Transport)
@@ -381,7 +381,7 @@ func TestPrewarmRefreshesExpiringOAuthTokenOnlyWhenDue(t *testing.T) {
 				return Credential{Token: fresh, AccountID: "account"}, nil
 			},
 		}, nil
-	}, nil)
+	})
 	service.now = func() time.Time { return now }
 
 	settings, err := service.Prewarm(context.Background())

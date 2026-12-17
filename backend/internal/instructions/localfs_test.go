@@ -66,35 +66,6 @@ func TestLocalFSStoreUserAndBotDocuments(t *testing.T) {
 		t.Fatalf("same-mtime rewrite err = %v, want ErrConflict", err)
 	}
 
-	botKey := Key{Scope: ScopeBot, ScopeID: "bot-1", Kind: KindMemory}
-	botDoc, err := store.Save(ctx, botKey, "Remember Biscuit.\n", "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	gotBot, err := store.Get(ctx, botKey)
-	if err != nil || gotBot.Content != "Remember Biscuit.\n" || gotBot.Version != botDoc.Version {
-		t.Fatalf("bot memory get = (%+v, %v)", gotBot, err)
-	}
-}
-
-func TestLocalFSStoreCustomBotHomeResolverAndValidation(t *testing.T) {
-	customHome := t.TempDir()
-	store := NewLocalFSStore(t.TempDir(), WithBotHomeResolver(func(botID string) (string, error) {
-		if botID == "custom" {
-			return customHome, nil
-		}
-		return "", errors.New("unknown bot")
-	}))
-	ctx := t.Context()
-
-	if _, err := store.Save(ctx, Key{Scope: ScopeBot, ScopeID: "custom", Kind: KindBots}, "Coordinate.\n", ""); err != nil {
-		t.Fatal(err)
-	}
-	data, err := os.ReadFile(filepath.Join(customHome, "BOTS.md"))
-	if err != nil || string(data) != "Coordinate.\n" {
-		t.Fatalf("custom home BOTS.md = %q, %v", data, err)
-	}
-
 	unsupportedKeys := []Key{
 		{Scope: ScopeOrg, ScopeID: "org-1", Kind: KindAgents},
 		{Scope: ScopeSpace, ScopeID: "space-1", Kind: KindAgents},
@@ -113,9 +84,9 @@ func TestLocalFSStoreCustomBotHomeResolverAndValidation(t *testing.T) {
 
 	invalidKeys := []Key{
 		{Scope: ScopeSpace, ScopeID: "", Kind: KindAgents},
-		{Scope: ScopeUser, Kind: KindMemory},
-		{Scope: ScopeBot, ScopeID: "", Kind: KindBots},
-		{Scope: ScopeBot, ScopeID: "custom", Kind: KindAgents},
+		{Scope: ScopeUser, Kind: "memory"},
+		{Scope: ScopeUser, Kind: "bots"},
+		{Scope: "bot", ScopeID: "id", Kind: "bots"},
 		{Scope: ScopeUser, Kind: Kind("soul")},
 		{Scope: Scope("unknown"), Kind: KindAgents},
 	}
@@ -128,12 +99,6 @@ func TestLocalFSStoreCustomBotHomeResolverAndValidation(t *testing.T) {
 		}
 	}
 
-	plain := NewLocalFSStore(t.TempDir())
-	for _, badBot := range []string{"../escape", "a/b", `a\b`, ".."} {
-		if _, err := plain.Get(ctx, Key{Scope: ScopeBot, ScopeID: badBot, Kind: KindBots}); !errors.Is(err, ErrInvalidKey) {
-			t.Errorf("bot traversal %q err = %v, want ErrInvalidKey", badBot, err)
-		}
-	}
 }
 
 func TestLocalFSStoreConcurrentOptimisticSave(t *testing.T) {

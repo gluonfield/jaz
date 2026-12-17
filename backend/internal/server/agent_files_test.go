@@ -31,8 +31,8 @@ func TestAgentFilesIgnoreHeartbeat(t *testing.T) {
 	if err := json.Unmarshal(listRes.Body.Bytes(), &listed); err != nil {
 		t.Fatal(err)
 	}
-	if len(listed.Files) != 2 || listed.Files[0].Name != "AGENTS.md" || listed.Files[1].Name != "BOTS.md" {
-		t.Fatalf("files = %#v, want only AGENTS.md and BOTS.md", listed.Files)
+	if len(listed.Files) != 1 || listed.Files[0].Name != "AGENTS.md" {
+		t.Fatalf("files = %#v, want only AGENTS.md", listed.Files)
 	}
 	if listed.Files[0].Version == "" {
 		t.Fatalf("expected AGENTS.md version digest, got %#v", listed.Files[0])
@@ -59,12 +59,8 @@ func TestAgentFilesIgnoreHeartbeat(t *testing.T) {
 	}
 	botRes := httptest.NewRecorder()
 	handler.ServeHTTP(botRes, httptest.NewRequest(http.MethodPut, "/v1/agent/files/BOTS.md", strings.NewReader(`{"content":"Bot-only rules"}`)))
-	if botRes.Code != http.StatusOK {
-		t.Fatalf("save bot rules: %d, %s", botRes.Code, botRes.Body.String())
-	}
-	data, err = os.ReadFile(filepath.Join(root, "BOTS.md"))
-	if err != nil || string(data) != "Bot-only rules" {
-		t.Fatalf("saved bot rules = %q, %v", data, err)
+	if botRes.Code != http.StatusBadRequest {
+		t.Fatalf("global bot rules were accepted: %d", botRes.Code)
 	}
 
 	// Matching If-Match succeeds and returns updated ETag/version; stale If-Match returns 409 without overwriting.

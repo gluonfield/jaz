@@ -28,18 +28,11 @@ func TestLocalInstructionsStorePersistenceAndOptimisticConcurrency(t *testing.T)
 		t.Fatalf("expected conflict for stale version on missing row, conflict=%v err=%v", conflict, err)
 	}
 
-	imported, err := store.ImportLocalInstruction(ctx, storage.LocalInstruction{
-		Scope: "user", ScopeID: "", Kind: "agents", BodyMD: "imported", Version: "ver0", UpdatedAt: now,
-	})
-	if err != nil || imported.BodyMD != "imported" {
-		t.Fatalf("ImportLocalInstruction = %+v, %v", imported, err)
-	}
-	// Second import must preserve the existing row.
-	secondImport, err := store.ImportLocalInstruction(ctx, storage.LocalInstruction{
-		Scope: "user", ScopeID: "", Kind: "agents", BodyMD: "overwrite", Version: "verX", UpdatedAt: now,
-	})
-	if err != nil || secondImport.BodyMD != "imported" || secondImport.Version != "ver0" {
-		t.Fatalf("second ImportLocalInstruction = %+v, %v", secondImport, err)
+	if err := store.ImportLocalInstructions(ctx, "test", []storage.LocalInstruction{
+		{Scope: "user", Kind: "agents", BodyMD: "imported", Version: "ver0", UpdatedAt: now},
+		{Scope: "user", Kind: "agents", BodyMD: "overwrite", Version: "verX", UpdatedAt: now},
+	}); err != nil {
+		t.Fatal(err)
 	}
 
 	saved, conflict, err := store.SaveLocalInstruction(ctx, storage.LocalInstruction{

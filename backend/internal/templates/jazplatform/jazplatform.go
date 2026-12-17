@@ -57,25 +57,24 @@ type ProjectData struct {
 }
 
 type Data struct {
-	Agents          string
-	AgentNames      []string
-	Cloud           *CloudInstructions
-	Project         *ProjectData
-	Date            string
-	Time            string
-	Timezone        string
-	Weekday         string
-	Human           string
-	Cwd             string
-	Device          string
-	RuntimePaths    RuntimePaths
-	BrowserEnabled  bool
-	BotInstructions string
-	CanvasDir       string
-	CanvasFile      string
-	Memory          *MemoryData
-	Connections     []connections.AgentConnection
-	Skills          string
+	Agents         string
+	AgentNames     []string
+	Cloud          *CloudInstructions
+	Project        *ProjectData
+	Date           string
+	Time           string
+	Timezone       string
+	Weekday        string
+	Human          string
+	Cwd            string
+	Device         string
+	RuntimePaths   RuntimePaths
+	BrowserEnabled bool
+	CanvasDir      string
+	CanvasFile     string
+	Memory         *MemoryData
+	Connections    []connections.AgentConnection
+	Skills         string
 }
 
 func RenderContext(data Data) (prompt.Sections, error) {
@@ -95,7 +94,6 @@ func RenderContext(data Data) (prompt.Sections, error) {
 	}{
 		{prompt.Instructions, "instructions", data},
 		{prompt.Project, "project", data},
-		{prompt.Identity, "bot", data},
 		{prompt.Connections, "connections", data.Connections},
 		{prompt.Capabilities, "agents", data},
 		{prompt.Capabilities, "browser", data},

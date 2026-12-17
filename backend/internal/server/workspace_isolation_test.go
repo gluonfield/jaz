@@ -22,7 +22,6 @@ import (
 	botsapi "github.com/gluonfield/jaz/backend/internal/httpapi/bots"
 	feedapi "github.com/gluonfield/jaz/backend/internal/httpapi/feed"
 	sessionsapi "github.com/gluonfield/jaz/backend/internal/httpapi/sessions"
-	"github.com/gluonfield/jaz/backend/internal/instructions"
 	"github.com/gluonfield/jaz/backend/internal/loops"
 	mcpconfig "github.com/gluonfield/jaz/backend/internal/mcpconfig"
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
@@ -126,7 +125,6 @@ func TestWorkspaceHTTPHandlerIsolation(t *testing.T) {
 	appSvc := apps.NewService(store, store, nil, nil, root, root)
 	boardSvc := boards.NewService(store, cloud.ActiveWorkspaceID, logger).WithApps(appSvc)
 	loopSvc := loops.NewService(store, nil, logger, loops.WithWorkspace(cloud.ActiveWorkspaceID))
-	inst := instructions.NewLocalFSStore(root, instructions.WithBotsRoot(homes))
 	srv := &Server{
 		Store:   store,
 		Cloud:   cloud,
@@ -138,7 +136,7 @@ func TestWorkspaceHTTPHandlerIsolation(t *testing.T) {
 		Root:    root,
 		Log:     logger,
 	}
-	botSvc := bots.NewService(store, homes, inst, workspaceBotThreads{store: store, homes: homes}, srv, srv, loopSvc, events, logger).WithWorkspace(cloud.ActiveWorkspaceID)
+	botSvc := bots.NewService(store, homes, workspaceBotThreads{store: store, homes: homes}, srv, srv, loopSvc, events, logger).WithWorkspace(cloud.ActiveWorkspaceID)
 	srv.RoutineOwner = botSvc.RoutineOwner
 
 	botsHandler := botsapi.NewHandler(botSvc, events)

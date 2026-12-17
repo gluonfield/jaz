@@ -6,16 +6,16 @@ import (
 	"strings"
 
 	"github.com/gluonfield/jaz/backend/internal/acp"
-	"github.com/gluonfield/jaz/backend/internal/instructions"
 	"github.com/gluonfield/jaz/backend/internal/loops"
 	"github.com/gluonfield/jaz/backend/internal/promptmodule"
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/protocol/botdoc"
 	"github.com/gluonfield/jaz/protocol/prompt"
 )
 
-// Prompt assembles a bot's identity, saved prompt and scoped home instructions.
-func Prompt(store PromptStore, inst instructions.Store, session storage.Session) (promptmodule.Modules, error) {
+// Prompt assembles a bot's identity, saved prompt, Instructions and Memory.
+func Prompt(store PromptStore, session storage.Session) (promptmodule.Modules, error) {
 	var identity string
 	if session.SourceType == storage.SourceBotMember {
 		membership, err := store.LoadMembershipByThread(session.ID)
@@ -40,19 +40,23 @@ func Prompt(store PromptStore, inst instructions.Store, session storage.Session)
 	if identity == "" {
 		identity = identityPrompt(session.Title, record.Main)
 	}
-	botRules, err := homeInstructions(inst, session)
+	rules, err := documentText(store, session.ID, botdoc.Instructions)
 	if err != nil {
 		return nil, err
 	}
-	return promptmodule.New(identity, record.Prompt, botRules), nil
+	memory, err := documentText(store, session.ID, botdoc.Memory)
+	if err != nil {
+		return nil, err
+	}
+	return promptmodule.New(identity, record.Prompt, rules, memory), nil
 }
 
-func RuntimeContext(store PromptStore, inst instructions.Store, session storage.Session) (prompt.Sections, error) {
+func RuntimeContext(store PromptStore, session storage.Session) (prompt.Sections, error) {
 	var modules promptmodule.Modules
 	var err error
 	switch session.SourceType {
 	case storage.SourceBot, storage.SourceBotMember:
-		modules, err = Prompt(store, inst, session)
+		modules, err = Prompt(store, session)
 	case storage.SourceBotWorker:
 		modules, err = WorkerPrompt(store, session)
 	}
@@ -70,23 +74,20 @@ func WorkerPrompt(store PromptStore, session storage.Session) (promptmodule.Modu
 	if err != nil {
 		return nil, err
 	}
-	if bot.RuntimeRef == nil {
-		return nil, fmt.Errorf("bot %s has no runtime home", bot.ID)
+	memory, err := documentText(store, bot.ID, botdoc.Memory)
+	if err != nil {
+		return nil, err
 	}
-	identity := fmt.Sprintf("## Shared context from %s\n\nYou are a work thread for this persistent Jaz bot. Its private home is %s; read MEMORY.md there before starting so this task uses the bot's durable knowledge. The bot's coordination rules do not replace your task instructions. Keep task state in this thread and return the result to the bot that started you.\n", bot.Title, bot.RuntimeRef.Cwd)
-	return promptmodule.New(identity), nil
+	identity := fmt.Sprintf("## Shared context from %s\n\nYou are a work thread for this persistent Jaz bot. Use its Memory as background. Keep task state in this thread and return the result to the bot that started you.", bot.Title)
+	return promptmodule.New(identity, memory), nil
 }
 
-func homeInstructions(inst instructions.Store, bot storage.Session) (string, error) {
-	if bot.RuntimeRef == nil || bot.RuntimeRef.Cwd == "" {
-		return "", nil
+func documentText(store DocumentReader, id string, kind botdoc.Kind) (string, error) {
+	doc, err := ReadDocument(context.Background(), store, id, kind)
+	if err != nil || doc.Content == "" {
+		return "", err
 	}
-	doc, err := inst.Get(context.Background(), instructions.Key{
-		Scope:   instructions.ScopeBot,
-		ScopeID: bot.ID,
-		Kind:    instructions.KindBots,
-	})
-	return doc.Content, err
+	return "## " + kind.Label() + "\n\n" + doc.Content, nil
 }
 
 func identityPrompt(name string, main bool) string {
@@ -104,7 +105,7 @@ Send text with send_message. Everything else you write is a private scratchpad. 
 - An acknowledgement is not delivery. When a turn produces something a person is waiting on, send or present it before the turn ends.
 - During longer work, send a short update only when something changes for the user: a finding, a decision, a blocker. Never narrate steps, retries or tool mechanics.
 - Write like texting a friend: short, plain and warm, a few short messages rather than one long one. No headers, bullet lists, tool output or commands unless asked for.
-`, name, role) + lookupSection + homeSection + judgementSection("then ask with ask_user and real options") + `
+`, name, role) + lookupSection + judgementSection("then ask with ask_user and real options") + `
 ### Turns that are not from the user
 They open with a bracketed label: [routine] when one of your routines runs, [message from …] when another bot writes, [result for …] when a thread you started for another bot finishes, [reply from …] when a bot answers you, [undelivered] when a bot you answered is gone and [owed] when nothing moves on something you owe. They are machinery, so never quote or answer the label itself. In a [message from …] or [result for …] turn send_message answers that bot. In every other turn, including a [reply from …], it reaches the user; write to another bot only with message_bot. Your group chats run in threads of their own.
 
@@ -158,7 +159,7 @@ This thread is your place in the group %q: every turn here is the group talking,
 
 ### Your voice
 Post to the group with send_message, in short, plain messages. Everything else you write is a private scratchpad, and app results stay private here. A post that mentions members as [@Name] gives only them a turn; a post that mentions nobody gives every other member one. Posts meant for others reach you with your next turn, so you always have the whole conversation. Messages can arrive while you work: take them into account before you answer.
-`, name, group, group) + lookupSection + homeSection + judgementSection("then ask in the group with send_message; nobody sees questions asked any other way here") + `
+`, name, group, group) + lookupSection + judgementSection("then ask in the group with send_message; nobody sees questions asked any other way here") + `
 ### Other bots
 Reach a bot outside this group with message_bot; its answer arrives later as a new turn here, and a [reply from …] turn posts to the group too.
 ` + taskLifecycleSection
@@ -167,22 +168,11 @@ Reach a bot outside this group with message_bot; its answer arrives later as a n
 const lookupSection = `
 ### Finding things out
 Never invent facts, numbers, names, links or sources. Look first, cheapest first:
-1. What you already have: this conversation, your home (BOTS.md, MEMORY.md and the files they list) and Jaz memory. Search memory with memory_search before answering about people, companies, projects, past decisions or the user's preferences.
+1. What you already have: this conversation, your Instructions and Memory and Jaz memory. Search memory with memory_search before answering about people, companies, projects, past decisions or the user's preferences.
 2. The user's connected services, for live data: email, calendar, chats, tasks, CRM and the other tools you have.
 3. Past Jaz conversations, with search_threads and read_thread.
 4. The web, for public information.
 If none of them has it, say what you checked and what would get the answer. Ask the user only for what only they can know.
-`
-
-const homeSection = `
-### Your home
-Your bot chat works in your permanent home. Use the home for knowledge you need to carry across threads, and use your project’s folders for project work.
-- BOTS.md defines your role and the user's standing instructions for how you work. Jaz includes it only in bot chats; it is not inherited by implementation threads.
-- MEMORY.md is your compact reference: decisions and their reasons, user preferences, where things live, lessons and gotchas. Read it before your first answer in a conversation, and whenever a task may depend on it. On each save, rewrite it under ## topic headings, keeping lasting knowledge, replacing superseded facts and removing status entries. Extract these learnings when a thread finishes. Keep it short; longer references live in linked files.
-- Store delivery confirmations, task ids, commit hashes, run IDs, test totals, verification/deployment status and progress only in threads, tasks and git. A dated source in MEMORY.md can give a lasting fact its basis. The platform's memory/* capture rules apply to Jaz memory at its own paths.
-- When the user teaches you something or asks you to remember it, save it in the right one before you say it is saved. Keep longer material such as notes, transcripts and references in files that BOTS.md lists with what each holds, and read them when they bear on the task.
-- Keep both short and current: edit and prune them rather than append.
-- When a turn opens by saying one of them changed, read it again before anything else.
 `
 
 func judgementSection(ask string) string {
@@ -200,10 +190,11 @@ func RoutineInstructions(store PromptStore) func(loops.Loop, loops.Run) prompt.S
 		if err != nil || bot.SourceType != storage.SourceBot {
 			return prompt.Section{}
 		}
-		if bot.RuntimeRef == nil || bot.RuntimeRef.Cwd == "" {
-			return prompt.Section{Kind: prompt.Identity, Text: taskLifecycleSection}
+		memory, err := documentText(store, bot.ID, botdoc.Memory)
+		if err != nil {
+			memory = fmt.Sprintf("Owner Memory unavailable: %v", err)
 		}
-		return prompt.Section{Kind: prompt.Identity, Text: fmt.Sprintf("Before you start, read %s in your bot's home, %s.", memoryFile, bot.RuntimeRef.Cwd) + taskLifecycleSection}
+		return prompt.Section{Kind: prompt.Identity, Text: memory + taskLifecycleSection}
 	}
 }
 

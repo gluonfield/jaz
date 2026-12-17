@@ -87,7 +87,7 @@ describe('bot chat log', () => {
   test('a change to its files does not end the routine turn it happens in', () => {
     const app = { server_id: 'crm', tool: 'show_crm', arguments: { path: '/o/deals' }, result: { content: [] } }
     const events = [woke(2, 'routine', 'Digest'), woke(3, 'file_changed', 'MEMORY.md'), event(4, { type: 'mcp_app', mcp_app: app })]
-    expect(botChat([], events, self, opens).entries.map((entry) => entry.kind)).toEqual(['app'])
+    expect(botChat([], events, self, opens).entries.map((entry) => entry.kind)).toEqual(['activity', 'app'])
   })
 
   test('artifacts retain their source event and public deliveries survive pages without turn context', () => {

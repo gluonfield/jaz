@@ -20,6 +20,7 @@ import (
 )
 
 type fakeWorld struct {
+	storage.LocalInstructionStore
 	// CommitmentStore is left unset: these tests keep no commitments.
 	CommitmentStore
 	mu        sync.Mutex
@@ -229,18 +230,6 @@ func (w *fakeWorld) LoadLatestSessionEvent(id, eventType string) (sessionevents.
 	return sessionevents.Event{}, false, nil
 }
 
-func (w *fakeWorld) LoadBotActivity(id string, _ time.Time) ([]sessionevents.Event, error) {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	var out []sessionevents.Event
-	for _, event := range w.events[id] {
-		if event.Type == sessionevents.TypeBotActivity {
-			out = append(out, event)
-		}
-	}
-	return out, nil
-}
-
 func (w *fakeWorld) Publish(event sessionevents.Event) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -413,7 +402,7 @@ func (fakeThreads) Thinking(string) bool {
 }
 
 func newTestService(world *fakeWorld) *Service {
-	world.service = NewService(world, "/bots", nil, fakeThreads{world: world}, fakeThreads{world: world}, world, world, world, log.New(nil))
+	world.service = NewService(world, "/bots", fakeThreads{world: world}, fakeThreads{world: world}, world, world, world, log.New(nil))
 	return world.service
 }
 
@@ -976,13 +965,6 @@ func TestGroupTurnsRunInTheBotsGroupThreadAndPostAsTheBot(t *testing.T) {
 	}
 	if service.AppVisible(membership.ThreadID) {
 		t.Error("apps opened in a group thread were reported as shown to the user")
-	}
-	thread, err := world.LoadSession(membership.ThreadID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if modules, err := Prompt(world, service.instructions, thread); err != nil || len(modules) == 0 {
-		t.Fatalf("group thread identity = %v, %v", modules, err)
 	}
 	world.mu.Lock()
 	defer world.mu.Unlock()

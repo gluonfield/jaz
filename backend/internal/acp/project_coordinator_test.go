@@ -34,7 +34,7 @@ func TestACoordinatorBotStartsInItsProject(t *testing.T) {
 		layout := runtimefiles.New(root)
 		projectService := projects.New(layout, store, sessionevents.New())
 		inst := app.NewInstructionsStore(layout, store, cloudsync.New(store, nil), projectService)
-		wiring, err := app.NewACPConfig(app.Config{}, store, inst, "", coordinator.NewBuilder(root, "", "", nil).WithInstructions(inst), nil, nil, nil, nil, nil, nil, nil, plugins.New(layout), nil, nil)
+		wiring, err := app.NewACPConfig(app.Config{}, store, "", coordinator.NewBuilder(root, "", "", nil).WithInstructions(inst), nil, nil, nil, nil, nil, nil, nil, plugins.New(layout), nil, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -87,7 +87,7 @@ func TestDelegatedProjectThreadUsesProjectFoldersAndRendersManagedFiles(t *testi
 	layout := runtimefiles.New(root)
 	projectsService := projects.New(layout, store, sessionevents.New())
 	inst := app.NewInstructionsStore(layout, store, cloudsync.New(store, nil), projectsService)
-	wiring, err := app.NewACPConfig(app.Config{}, store, inst, "", coordinator.NewBuilder(root, "", "", nil).WithInstructions(inst), nil, nil, nil, nil, nil, nil, nil, plugins.New(layout), nil, nil)
+	wiring, err := app.NewACPConfig(app.Config{}, store, "", coordinator.NewBuilder(root, "", "", nil).WithInstructions(inst), nil, nil, nil, nil, nil, nil, nil, plugins.New(layout), nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -204,8 +204,6 @@ func NewMemory(cfg Config, layout runtimefiles.Layout) (*jazmem.Memory, error) {
 func NewInstructionsStore(layout runtimefiles.Layout, store *sqlitestore.Store, cloud *cloudsync.Service, localProjects *projects.Service) instructions.Store {
 	fsStore := instructions.NewLocalFSStore(
 		layout.Root,
-		instructions.WithBotsRoot(layout.Bots),
-		instructions.WithBotHomeResolver(bots.HomeResolver(store)),
 		instructions.WithProjectHomeResolver(localProjects.Dir),
 	)
 	local := instructions.NewDBStore(store, layout.Root, fsStore)
@@ -406,7 +404,7 @@ func StartModelCatalogWarmup(lc fx.Lifecycle, catalog *modelcatalog.Service, log
 	})
 }
 
-func NewACPConfig(cfg Config, store *sqlitestore.Store, inst instructions.Store, workspace Workspace, prompts *coordinator.Builder, catalog acp.AgentCatalog, source acp.AgentConfigSource, adapters *acpadapter.Manager, mcpServers acp.SessionMCPServers, providerSource provider.Source, modelCatalog *modelcatalog.Service, boardService *boards.Service, installed *plugins.Store, msCopilot *m365copilot.AuthService, resolveCloudProfile acpcredentials.Resolver) (acp.Config, error) {
+func NewACPConfig(cfg Config, store *sqlitestore.Store, workspace Workspace, prompts *coordinator.Builder, catalog acp.AgentCatalog, source acp.AgentConfigSource, adapters *acpadapter.Manager, mcpServers acp.SessionMCPServers, providerSource provider.Source, modelCatalog *modelcatalog.Service, boardService *boards.Service, installed *plugins.Store, msCopilot *m365copilot.AuthService, resolveCloudProfile acpcredentials.Resolver) (acp.Config, error) {
 	if err := bots.MigrateHomes(store); err != nil {
 		return acp.Config{}, err
 	}
@@ -428,13 +426,13 @@ func NewACPConfig(cfg Config, store *sqlitestore.Store, inst instructions.Store,
 	if boardService != nil {
 		promptBuilder.Extras = append(promptBuilder.Extras, boardService.LoopContext)
 	}
-	cfg.ACP.TurnNote = bots.TurnNote(store, inst)
+	cfg.ACP.TurnNote = bots.TurnNote(store)
 	cfg.ACP.SteerNote = bots.SteerNote(store)
 	cfg.ACP.RuntimeContext = func(session storage.Session, runID string) (prompt.Sections, error) {
 		if runID == "" && session.SourceType == storage.SourceLoopRun {
 			runID = session.SourceID
 		}
-		sections, err := bots.RuntimeContext(store, inst, session)
+		sections, err := bots.RuntimeContext(store, session)
 		if err != nil || runID == "" {
 			return sections, err
 		}
