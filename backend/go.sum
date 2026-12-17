@@ -62,8 +62,8 @@ github.com/gluonfield/acp-transport v0.0.0-20261115135951-c83f4c147e2a h1:zcoH2R
 github.com/gluonfield/acp-transport v0.0.0-20261115135951-c83f4c147e2a/go.mod h1:jaQ1JT5TMUkf2UuoOWj7R+11TdDPchowCORiMzNiSnM=
 github.com/gluonfield/jaz-harness v0.0.0-20261214151912-bb14e4fb5d84 h1:JQTKhoXhlzUBHCTmWlABX6SzsEanBwfiXBmnDQfbMVE=
 github.com/gluonfield/jaz-harness v0.0.0-20261214151912-bb14e4fb5d84/go.mod h1:OdHG7dJP64d8SOvpHim1JNpJUs1HAw7uWbYpoLJkI/I=
-github.com/gluonfield/jaz/protocol v0.0.0-20261217162143-52adef35606d h1:xkPCjO6ArUbeKz9GrkubZtkIX1yesBhAyR1TdpKR6jk=
-github.com/gluonfield/jaz/protocol v0.0.0-20261217162143-52adef35606d/go.mod h1:XYuC6+4Gpv4uIWUy8M2plIso7L6PDfbWZ1QsMX1oOB8=
+github.com/gluonfield/jaz/protocol v0.0.0-20261217162949-5f5b7ab9704c h1:XJ2rfWC4jyeBpz4HeI2ntDOzyeO56XPrvqm1t26J0K8=
+github.com/gluonfield/jaz/protocol v0.0.0-20261217162949-5f5b7ab9704c/go.mod h1:XYuC6+4Gpv4uIWUy8M2plIso7L6PDfbWZ1QsMX1oOB8=
 github.com/gluonfield/jazmem v0.0.0-20261024150224-bae5cf39ccd8 h1:ffZFZmnT989UIMjw2XiqZ2tF9R0b8u1uIuj+5TSwj0I=
 github.com/gluonfield/jazmem v0.0.0-20261024150224-bae5cf39ccd8/go.mod h1:9o3WbIIiINzVYjO/rvubl73Yc2j70RUVtZDtJiJF9f0=
 github.com/go-faster/errors v0.7.1 h1:MkJTnDoEdi9pDabt1dpWf7AA8/BaSYZqibYyhZ20AYg=
