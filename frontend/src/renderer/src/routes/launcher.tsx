@@ -1,17 +1,21 @@
+import { useQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 import { ArrowUp, AudioLines, LoaderCircle, Mic, X } from 'lucide-react'
 import { type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
+import { LauncherTargets } from '@/components/launcher/LauncherTargets'
 import { DictationControls } from '@/components/session/DictationControls'
 import { AgentModelControls, useNewThreadControls, useNewThreadVoice } from '@/components/session/useNewThreadControls'
 import { dataURLToFile } from '@/components/ui/fileTransfer'
 import { IconButton } from '@/components/ui/IconButton'
 import { IconSwap } from '@/components/ui/IconSwap'
 import { submitNewSession, type OpeningAttempt } from '@/routes/-newSessionSubmission'
+import { botsQuery } from '@/lib/api/bots'
 import { createSession } from '@/lib/api/sessions'
 import { useEffectsEnabled } from '@/lib/appearance'
 import { clientRuntime } from '@/lib/clientRuntime'
 import { dictationText } from '@/lib/dictationText'
 import { useDictation } from '@/lib/hooks/useDictation'
+import { appendSessionPrompt } from '@/lib/sessionPrompt'
 
 export const Route = createFileRoute('/launcher')({
   component: LauncherPage,
@@ -36,6 +40,9 @@ function LauncherPage() {
   const controls = useNewThreadControls()
   const voiceAvailable = useNewThreadVoice()
   const effects = useEffectsEnabled()
+  const bots = useQuery({ ...botsQuery, select: (list) => list.filter((bot) => bot.kind === 'bot') }).data ?? []
+  const [targetId, setTargetId] = useState<string>()
+  const target = bots.find((bot) => bot.id === targetId)
   const [value, setValue] = useState('')
   const [captures, setCaptures] = useState<Capture[]>([])
   const [sending, setSending] = useState(false)
@@ -61,6 +68,7 @@ function LauncherPage() {
 
   const reset = useCallback(() => {
     setValue('')
+    setTargetId(undefined)
     setCaptures([])
     setSelection(null)
     setError('')
@@ -174,11 +182,11 @@ function LauncherPage() {
   const openingAttempt = useRef<OpeningAttempt>(undefined)
   const launch = async (open: () => Promise<void>) => {
     if (sending) return
-    if (!controls.runtimeAvailable) {
+    if (!target && !controls.runtimeAvailable) {
       setError('Connect an agent in Settings before starting a session.')
       return
     }
-    if (controls.reasoningBlocked) {
+    if (!target && controls.reasoningBlocked) {
       setError(controls.reasoningStatus === 'error'
         ? 'Model capabilities are unavailable. Try again in a moment.'
         : 'Model capabilities are still loading. Try again in a moment.')
@@ -191,7 +199,7 @@ function LauncherPage() {
       clientRuntime.hideLauncher?.()
       reset()
     } catch (err) {
-      setError(`Couldn't start a session: ${(err as Error).message}`)
+      setError(`Couldn't ${target ? `reach ${target.name}` : 'start a session'}: ${(err as Error).message}`)
     } finally {
       setSending(false)
     }
@@ -202,6 +210,11 @@ function LauncherPage() {
     if (!text) return
     void launch(async () => {
       const files = captures.map((capture) => capture.file)
+      if (target) {
+        await appendSessionPrompt(target.id, text, { files })
+        clientRuntime.openInMain?.(`/bots/${target.id}`)
+        return
+      }
       await submitNewSession(controls.sessionConfig(), text, { files }, ({ sessionId }) => {
         clientRuntime.openInMain?.(`/sessions/${sessionId}`)
       }, openingAttempt)
@@ -209,6 +222,10 @@ function LauncherPage() {
   }
 
   const startVoice = () => void launch(async () => {
+    if (target) {
+      clientRuntime.openInMain?.(`/bots/${target.id}`, { startVoice: true })
+      return
+    }
     const session = await createSession(controls.sessionConfig())
     clientRuntime.openInMain?.(`/sessions/${session.id}`, { startVoice: true })
   })
@@ -288,8 +305,21 @@ function LauncherPage() {
             </div>
           ) : (
             <>
-              <div className="flex min-w-0 items-center [&_.model-picker]:h-[30px] [&_.model-picker]:bg-white/55 [&_.model-picker]:text-[13px] [&_.model-picker]:text-ink [&_.model-picker]:shadow-[inset_0_0_0_0.5px_rgb(0_0_0/0.06)] dark:[&_.model-picker]:bg-white/8 dark:[&_.model-picker]:shadow-[inset_0_0_0_0.5px_rgb(255_255_255/0.08)]">
-                <AgentModelControls controls={controls} placement="above" disabled={sending} />
+              <div className="flex min-w-0 items-center">
+                {/* A bot brings its own model, so the model pill folds away. */}
+                <div inert={Boolean(target)} className={`grid min-w-0 transition-[grid-template-columns,opacity] duration-200 ease-out ${target ? 'grid-cols-[0fr] opacity-0' : 'grid-cols-[1fr]'}`}>
+                  <div className="flex min-w-0 items-center overflow-hidden [&_.model-picker]:h-[30px] [&_.model-picker]:bg-white/55 [&_.model-picker]:text-[13px] [&_.model-picker]:text-ink [&_.model-picker]:shadow-[inset_0_0_0_0.5px_rgb(0_0_0/0.06)] dark:[&_.model-picker]:bg-white/8 dark:[&_.model-picker]:shadow-[inset_0_0_0_0.5px_rgb(255_255_255/0.08)]">
+                    <AgentModelControls controls={controls} placement="above" disabled={sending} />
+                  </div>
+                </div>
+                <LauncherTargets
+                  bots={bots}
+                  target={target}
+                  agent={controls.agentItems.find((item) => item.id === controls.runtime)?.logoAgent || controls.runtime}
+                  onTarget={(bot) => setTargetId(bot?.id)}
+                  onDone={focusInput}
+                  disabled={sending}
+                />
               </div>
               <div className="flex shrink-0 items-center gap-1.5">
                 {dictation.showButton ? (

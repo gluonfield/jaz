@@ -13,8 +13,8 @@ const frontend = fileURLToPath(new URL('../../', import.meta.url))
 const fixtures = join(frontend, 'scripts/fixtures/')
 
 // Runs a fixture, wearing the app's compiled styles, hidden in Electron under
-// its driver, and returns what the driver found.
-export async function offscreen(name) {
+// its driver, or another driving the same page, and returns what it found.
+export async function offscreen(name, driver = name) {
   const runs = join(frontend, '../runs/')
   await mkdir(runs, { recursive: true })
   const output = await mkdtemp(join(runs, `${name}-`))
@@ -37,7 +37,7 @@ export async function offscreen(name) {
     })
     const css = styles.output.find(({ fileName }) => fileName.endsWith('.css'))
     await writeFile(join(output, 'styles.css'), css.source)
-    const child = spawn([electron, join(fixtures, 'offscreen-main.mjs'), output, join(fixtures, `${name}-driver.mjs`)], {
+    const child = spawn([electron, join(fixtures, 'offscreen-main.mjs'), output, join(fixtures, `${driver}-driver.mjs`)], {
       env: { ...process.env, TMPDIR: output },
       stdout: 'pipe',
       stderr: 'pipe',

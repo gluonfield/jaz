@@ -18,3 +18,37 @@ test('the launcher keeps its frosted glass under the card, captures a dragged re
     },
   })
 }, 30_000)
+
+test('the launcher sends straight to a bot: pinned faces beside the model answer ⌘0–4 and clicks, the chosen one opens into a chip as the model folds to its logo, ⋯ finds the rest and Escape shuts that search before the launcher, and the request, its screenshot and voice go to the bot, which opens in place of a new task', async () => {
+  const focused = 'TEXTAREA'
+  const faces = ['Prime', 'Jaz AGI', 'Ideas Exploring', 'Thompson Problem']
+  expect(await offscreen('launcher', 'launcher-bots')).toEqual({
+    seen: false,
+    result: {
+      faces,
+      shortcuts: {
+        second: { target: 'Jaz AGI', chip: 'open', model: 'folded', focused },
+        back: { target: null, chip: 0, model: 'shown', focused },
+        modelMenu: { target: null, menu: 'true' },
+      },
+      clicks: { on: { target: 'Prime', chip: 'open', model: 'folded', focused }, off: null },
+      search: {
+        recent: ['Sync Bot', 'CAS soft', 'Manufacturing Bot'],
+        escape: { rows: 0, hidden: 0, focused },
+        found: ['Manufacturing Bot'],
+        chosen: { target: 'Manufacturing Bot', chip: 'open', model: 'folded', focused, faces: [...faces, 'Manufacturing Bot'] },
+      },
+      sent: {
+        opened: ['/bots/b6'],
+        posts: ['POST /v1/sessions/b6/attachments', 'POST /v1/threads/b6/turns'],
+        turn: { text: 'Summarise what I captured', attachments: ['a1'] },
+        carried: true,
+        hidden: 1,
+        tiles: 0,
+        faces,
+      },
+      voice: { opened: ['/bots/b6', '/bots/b1 in voice'], posts: 2, hidden: 2 },
+      escape: 3,
+    },
+  })
+}, 30_000)

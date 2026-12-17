@@ -43,5 +43,12 @@ Object.assign(window, {
     menu: document.querySelector('[aria-haspopup="dialog"]')?.getAttribute('aria-expanded'),
     dictating: Boolean(document.querySelector('[aria-label="Cancel dictation"]')),
     cancels: launcher.cancels,
+    faces: [...document.querySelectorAll('[aria-label="Send to"] [aria-pressed]')].map((face) => face.getAttribute('aria-label')),
+    target: document.querySelector('[aria-pressed="true"]')?.getAttribute('aria-label') ?? null,
+    chip: Math.round(document.querySelector('[aria-pressed="true"]')?.getBoundingClientRect().width ?? 0),
+    model: document.querySelector('.model-picker')?.closest('[inert]') ? 'folded' : 'shown',
+    rows: [...document.querySelectorAll('[role="menuitemradio"]')].map((row) => row.textContent),
+    posts: launcher.posts,
+    turn: launcher.turn,
   }),
 })
