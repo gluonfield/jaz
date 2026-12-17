@@ -50,6 +50,29 @@ func (s *Service) SaveFile(ctx context.Context, botID, name string, edit botdoc.
 	return s.saveDocument(ctx, botID, kind, edit, "file_edited")
 }
 
+func (s *Service) ownDocument(ctx context.Context, threadID string, kind botdoc.Kind, edit *botdoc.Edit) (File, error) {
+	thread, err := s.store.LoadSession(threadID)
+	if err != nil || thread.Archived {
+		return File{}, storage.ErrBotNotFound
+	}
+	id := thread.Owner()
+	if thread.SourceType == storage.SourceBotMember {
+		seat, err := s.store.LoadMembershipByThread(thread.ID)
+		if err != nil || seat.BotID != id {
+			return File{}, storage.ErrBotNotFound
+		}
+	} else if thread.SourceType != storage.SourceBot {
+		return File{}, storage.ErrBotNotFound
+	}
+	if !isBotInWorkspace(s.store, id, thread.WorkspaceID) {
+		return File{}, storage.ErrBotNotFound
+	}
+	if edit == nil {
+		return ReadDocument(ctx, s.store, id, kind)
+	}
+	return s.saveDocument(ctx, id, kind, *edit, "file_changed")
+}
+
 func (s *Service) saveDocument(ctx context.Context, id string, kind botdoc.Kind, edit botdoc.Edit, activity string) (File, error) {
 	if len(edit.Content) > botdoc.MaxBytes {
 		return File{}, errors.New("bot document too large")

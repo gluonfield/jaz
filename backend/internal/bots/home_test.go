@@ -84,6 +84,9 @@ func TestBotChatsReceiveIdentityAndRoutineWorkersReceiveMemoryAccess(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
+	if _, err := service.ownDocument(t.Context(), seat.ID, botdoc.Memory, &botdoc.Edit{Content: "Unbound"}); !errors.Is(err, storage.ErrBotNotFound) {
+		t.Fatalf("a thread without a group membership edited its claimed owner's Memory: %v", err)
+	}
 	if err := store.SaveMembership(storage.BotMembership{GroupID: group.ID, BotID: bot.ID, ThreadID: seat.ID}); err != nil {
 		t.Fatal(err)
 	}
@@ -103,8 +106,8 @@ func TestBotChatsReceiveIdentityAndRoutineWorkersReceiveMemoryAccess(t *testing.
 		return RoutineInstructions(store)(loops.Loop{BotID: bot.ID, Directory: directory}, loops.Run{}).Text
 	}
 
-	for name, body := range map[string]string{"MEMORY.md": "The user's dog is Biscuit.", "BOTS.md": "Sign reports as Research."} {
-		if _, err := service.SaveFile(t.Context(), bot.ID, name, botdoc.Edit{Content: body}); err != nil {
+	for kind, body := range map[botdoc.Kind]string{botdoc.Memory: "The user's dog is Biscuit.", botdoc.Instructions: "Sign reports as Research."} {
+		if _, err := service.ownDocument(t.Context(), seat.ID, kind, &botdoc.Edit{Content: body}); err != nil {
 			t.Fatal(err)
 		}
 	}

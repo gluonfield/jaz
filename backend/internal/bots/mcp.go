@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 
 	"github.com/gluonfield/jaz/backend/internal/mcpsession"
-	"github.com/gluonfield/jaz/backend/internal/storage"
 	"github.com/gluonfield/jaz/protocol"
 	"github.com/gluonfield/jaz/protocol/botcommitment"
 	"github.com/gluonfield/jaz/protocol/botdoc"
@@ -127,27 +126,7 @@ func (t *MCPTools) document(ctx context.Context, req *mcp.CallToolRequest) (*mcp
 	if err != nil {
 		return botResult(nil, err)
 	}
-	thread, err := t.service.store.LoadSession(mcpsession.SessionID(req))
-	if err != nil || thread.Archived {
-		return botResult(nil, storage.ErrBotNotFound)
-	}
-	if thread.SourceType != storage.SourceBot && thread.SourceType != storage.SourceBotMember {
-		return botResult(nil, storage.ErrBotNotFound)
-	}
-	id := thread.Owner()
-	if thread.SourceType == storage.SourceBotMember {
-		seat, err := t.service.store.LoadMembershipByThread(thread.ID)
-		if err != nil || seat.BotID != id {
-			return botResult(nil, storage.ErrBotNotFound)
-		}
-	}
-	if !isBotInWorkspace(t.service.store, id, thread.WorkspaceID) {
-		return botResult(nil, storage.ErrBotNotFound)
-	}
-	if edit == nil {
-		return botResult(ReadDocument(ctx, t.service.store, id, kind))
-	}
-	return botResult(t.service.saveDocument(ctx, id, kind, *edit, "file_changed"))
+	return botResult(t.service.ownDocument(ctx, mcpsession.SessionID(req), kind, edit))
 }
 
 func (t *MCPTools) task(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {

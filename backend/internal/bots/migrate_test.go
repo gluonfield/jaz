@@ -84,7 +84,7 @@ func TestImportBotDocumentsOnce(t *testing.T) {
 	if err := store.SaveLoop(loops.Loop{ID: "sync", Name: "Granola to CRM sync", BotID: syncBot.ID, Status: loops.StatusPaused, WorkspaceID: storage.LocalWorkspaceID}); err != nil {
 		t.Fatal(err)
 	}
-	const rules = "This bot’s role is Granola-to-CRM synchronization.\n"
+	const rules = "This bot's role is Granola-to-CRM synchronization.\n"
 	write(t, filepath.Join(store.RootDir(), "BOTS.md"), rules)
 	home := homeOf(t, store, syncBot.ID)
 	write(t, filepath.Join(home, "BOTS.md"), "Keep this.")

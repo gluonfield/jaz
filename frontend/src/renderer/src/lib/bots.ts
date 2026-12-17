@@ -169,6 +169,7 @@ export function botDocumentLabel(label: string): string {
   switch (label.toLowerCase()) {
     case 'bots.md':
     case 'agents.md':
+    case 'agents':
     case 'bots':
     case 'instructions':
       return BOT_FILE_LABELS['BOTS.md']

@@ -79,6 +79,9 @@ func TestBotFilesSaveOnlyOverTheVersionRead(t *testing.T) {
 	if code := call("PUT", files+"/MEMORY.md", `{"content":"Biscuit is a dog.\n","version":""}`, &saved); code != http.StatusOK || saved.Content != "Biscuit is a dog.\n" || saved.Version == "" {
 		t.Fatalf("creating MEMORY.md = %d %+v", code, saved)
 	}
+	if code := call("PUT", files+"/MEMORY.md", `{"version":"`+saved.Version+`"}`, nil); code != http.StatusBadRequest {
+		t.Fatalf("missing content must not clear Memory, got %d", code)
+	}
 	var current botcore.File
 	if code := call("PUT", files+"/MEMORY.md", `{"content":"lost\n","version":""}`, &current); code != http.StatusConflict || current.Content != "Biscuit is a dog.\n" || current.Version != saved.Version {
 		t.Fatalf("saving over a stale version = %d %+v, want 409 with the file as it is", code, current)

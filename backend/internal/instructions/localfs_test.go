@@ -20,7 +20,7 @@ func TestDigestMatches16HexSHA256Prefix(t *testing.T) {
 	}
 }
 
-func TestLocalFSStoreUserAndBotDocuments(t *testing.T) {
+func TestLocalFSStoreUserInstructions(t *testing.T) {
 	root := t.TempDir()
 	store := NewLocalFSStore(root)
 	ctx := t.Context()

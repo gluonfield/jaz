@@ -117,7 +117,7 @@ func legacyDocument(path string) (storage.LocalInstruction, error) {
 
 func syncInstructions(ctx context.Context, store homeStore) (string, storage.LocalInstruction, error) {
 	doc, err := legacyDocument(filepath.Join(store.RootDir(), botdoc.Instructions.Filename()))
-	if err != nil || !strings.Contains(doc.BodyMD, "This bot’s role is Granola-to-CRM synchronization.") {
+	if err != nil || !strings.Contains(doc.BodyMD, "role is Granola-to-CRM synchronization.") {
 		return "", doc, err
 	}
 	routines, err := store.ListLoops(ctx, storage.LocalWorkspaceID)

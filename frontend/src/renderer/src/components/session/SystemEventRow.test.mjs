@@ -5,6 +5,8 @@ import { SystemEventRow } from './SystemEventRow'
 
 test('document activity names the actor and document for old and new events', () => {
   for (const [kind, label, line] of [
+    ['file_changed', 'Agents', 'Updated Instructions'],
+    ['file_changed', 'AGENTS.md', 'Updated Instructions'],
     ['file_changed', 'BOTS.md', 'Updated Instructions'],
     ['file_edited', 'MEMORY.md', 'You edited Memory'],
     ['file_changed', 'Memory', 'Updated Memory'],
