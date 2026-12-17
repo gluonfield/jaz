@@ -1,6 +1,7 @@
 import { memo, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import type { ChatMessage, MCPEntrypoint, SessionEvent } from '@/lib/api/types'
+import type { MCPEntrypoint, SessionEvent } from '@/lib/api/types'
+import type { TranscriptMessage } from '@/lib/outbox'
 import { mcpEntrypointsQuery } from '@/lib/api/mcp'
 import { Collapse } from '@/components/ui/Collapse'
 import { DisclosureTrigger } from '@/components/ui/DisclosureTrigger'
@@ -19,6 +20,7 @@ import { ActivityBlock } from './ActivityBlock'
 import { AppDeliverableCard } from './AppDeliverableCard'
 import { Bubble } from './Bubble'
 import { LiveEvent } from './LiveEvent'
+import { useSendArrivals } from './sendArrival'
 import type { SessionErrorAction } from './SessionErrorNotice'
 
 const INITIAL_VISIBLE_TURNS = 14
@@ -87,10 +89,12 @@ function Turn({ latest, children }: { latest: boolean; children: ReactNode }) {
   )
 }
 
+// A sent message keeps its request ID from the optimistic bubble to the saved
+// row, so settling never remounts it.
 function itemKey(item: TimelineItem): string {
   switch (item.kind) {
     case 'message':
-      return `message-${item.message.seq}`
+      return `message-${item.message.client_message_id ?? item.message.seq}`
     case 'activity':
     case 'app':
       return item.key
@@ -129,7 +133,7 @@ export const Transcript = memo(function Transcript({
   onArtifactPrompt,
   paging,
 }: {
-  messages: ChatMessage[]
+  messages: TranscriptMessage[]
   events: SessionEvent[]
   scrollRef: RefObject<HTMLDivElement | null>
   sessionId?: string
@@ -193,6 +197,8 @@ export const Transcript = memo(function Transcript({
     // A find or a jump target must be able to land anywhere in the history.
     showAll: findActive || revealAll,
   })
+  const sent = useMemo(() => new Set(messages.flatMap((message) => message.outbox ? [message.outbox.id] : [])), [messages])
+  const arrive = useSendArrivals(sent)
   const visibleChronological = chronological.slice(historyStart)
   const visibleTurns = turns.slice(historyStart)
   const errorActionEventIndex = errorAction ? trailingErrorEventIndex(chronological, anchored) : undefined
@@ -204,6 +210,7 @@ export const Transcript = memo(function Transcript({
         return (
           <div
             key={itemKey(item)}
+            ref={(node) => arrive(node, item.message.client_message_id)}
             data-message-seq={item.message.seq}
             className={`scroll-mt-24 ${groupTurns ? '' : 'my-1.5'}`}
           >

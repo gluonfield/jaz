@@ -277,7 +277,7 @@ export function ThreadView({
     onScroll: onThreadScroll,
     onClickCapture: onThreadClickCapture,
     scrollToBottom,
-    pinToBottom,
+    pinForSend,
     pauseFollowing,
   } = useThreadAutoScroll({ resetKey: sessionId })
   const queue = useSessionQueue(sessionId, chat ? undefined : detail.data, transcriptMessages)
@@ -293,9 +293,9 @@ export function ThreadView({
   const { take: takeAppContexts } = appContexts
   const handleSend = useCallback<SendMessageHandler>((text, options = {}, restoreDraft) => {
     if (isReadOnly) return Promise.resolve()
-    pinToBottom()
+    pinForSend()
     return sendMessage(text, { ...options, contexts: options.contexts ?? [...(canvasContexts.present ? canvasContexts.contexts : []), ...takeAppContexts()] }, restoreDraft)
-  }, [isReadOnly, pinToBottom, sendMessage, canvasContexts.present, canvasContexts.contexts, takeAppContexts])
+  }, [isReadOnly, pinForSend, sendMessage, canvasContexts.present, canvasContexts.contexts, takeAppContexts])
   const appThread = useMemo<MCPAppThread>(() => ({
     id: sessionId,
     send: (text) => void handleSend(text),

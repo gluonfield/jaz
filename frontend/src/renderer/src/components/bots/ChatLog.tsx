@@ -7,6 +7,7 @@ import { MessageAttachments } from '@/components/session/MessageAttachments'
 import { MessageContexts } from '@/components/session/MessageContexts'
 import { useMessageMenu } from '@/components/bots/MessageMenu'
 import { ReplyQuote } from '@/components/session/Reply'
+import { sendArrival } from '@/components/session/sendArrival'
 import { PermissionCard } from '@/components/session/TranscriptPermissions'
 import { UserMessageMarkdown } from '@/components/session/MessageMarkdown'
 import { SystemEventRow } from '@/components/session/SystemEventRow'
@@ -25,7 +26,8 @@ const QUIET_GAP_MS = 30 * 60_000
 const INITIAL_VISIBLE_ENTRIES = 14
 const VISIBLE_ENTRY_BATCH = 24
 
-// How a message that arrives while the chat is open comes in.
+// How a message that arrives while the chat is open comes in; the person's own
+// sends come in as they do in any thread.
 export const ARRIVE = 'message-arrive 0.35s cubic-bezier(0.2,0,0,1) backwards'
 
 // Row refs attach before the log's layout effect advances the replay cursor.
@@ -44,8 +46,11 @@ function useChatArrivals(entries: ChatEntry[], cursor = 0) {
 
   return (node: HTMLDivElement | null, entry: ChatEntry) => {
     const last = previous.current
-    if (!node || !last || reduced || last.keys.has(entry.localId ?? entry.key)) return
-    if (!entry.localId && (entry.kind === 'user' || !entry.eventSeq)) return
+    const key = entry.localId ?? entry.key
+    if (!node || !last || last.keys.has(key)) return
+    last.keys.add(key)
+    if (entry.kind === 'user' && entry.localId) return sendArrival(node)
+    if (reduced || (!entry.localId && (entry.kind === 'user' || !entry.eventSeq))) return
     if (entry.eventSeq !== undefined && entry.eventSeq <= last.through) return
     node.style.animation = ARRIVE
   }
