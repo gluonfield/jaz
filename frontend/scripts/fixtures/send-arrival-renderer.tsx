@@ -76,10 +76,11 @@ function mount(id: string) {
   client.setQueryData(keys.computerSettings, { enabled: false })
   client.setQueryData(keys.sessionOverview(id), { threads: [], subagents: [] })
   client.setQueryData(keys.sessionRepo(id), { git: false })
-  const chat = id === bot.id ? (view: Parameters<NonNullable<Parameters<typeof ThreadView>[0]['chat']>>[0]) => <BotChat {...view} bot={bot} bots={[bot]} newBot={false} /> : undefined
   const route = createRootRoute({
     component: () => <TitlebarProvider><BrowserWorkspace><SidePanelStateProvider>
-      <div className="flex h-full"><ThreadView sessionId={id} chat={chat} /></div>
+      <div className="flex h-full">
+        <ThreadView sessionId={id} chat={id === bot.id ? (view) => <BotChat {...view} bot={bot} bots={[bot]} newBot={false} /> : undefined} />
+      </div>
     </SidePanelStateProvider></BrowserWorkspace></TitlebarProvider>,
   })
   const router = createRouter({ routeTree: route, history: createMemoryHistory({ initialEntries: ['/'] }) })

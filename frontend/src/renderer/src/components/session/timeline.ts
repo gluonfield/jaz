@@ -2,7 +2,8 @@
 // events) into the ordered, filtered, grouped items the Transcript component
 // renders. Pure data — no JSX — so the component can memoize one buildTimeline
 // call per data change.
-import type { ACPEvent, ACPPermission, ChatMessage, MCPEntrypoint, MCPInvocation, SessionEvent } from '@/lib/api/types'
+import type { ACPEvent, ACPPermission, MCPEntrypoint, MCPInvocation, SessionEvent } from '@/lib/api/types'
+import type { TranscriptMessage } from '@/lib/outbox'
 import { isPresentedApp } from '@/lib/mcpApps'
 import { taskSurfaceFromEvent } from '@/lib/taskSurface'
 import { messageText } from '@/lib/messageText'
@@ -12,7 +13,7 @@ import { mcpInvocation, type DisplayToolCall } from './toolPresentation'
 import { hasPermissionSurface, normalized } from './TranscriptUtils'
 
 export type TimelineItem =
-  | { kind: 'message'; message: ChatMessage; at: number }
+  | { kind: 'message'; message: TranscriptMessage; at: number }
   | { kind: 'event'; event: SessionEvent; eventIndex: number; at: number; showHeader: boolean; collapseVoice?: boolean }
   | {
       kind: 'activity'
@@ -94,7 +95,7 @@ function itemTime(value: string | undefined): number {
 // Head-only merge of two ordered streams preserves each stream's internal
 // order even when timestamps are unreliable.
 function mergeTimeline(
-  messages: ChatMessage[],
+  messages: TranscriptMessage[],
   events: { event: SessionEvent; index: number }[],
 ): TimelineItem[] {
   const out: TimelineItem[] = []
@@ -366,7 +367,7 @@ export function classifyTurnItems(
 // state (working, tail). The component memoizes one call per data change so
 // parent renders and streaming flags don't rebuild the timeline.
 export function buildTimeline(
-  messages: ChatMessage[],
+  messages: TranscriptMessage[],
   events: SessionEvent[],
   sessionId: string | undefined,
   groupTurns: boolean,

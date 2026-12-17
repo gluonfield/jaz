@@ -50,7 +50,7 @@ function useChatArrivals(entries: ChatEntry[], cursor = 0) {
     if (!node || !last || last.keys.has(key)) return
     last.keys.add(key)
     if (entry.kind === 'user' && entry.localId) return sendArrival(node)
-    if (reduced || (!entry.localId && (entry.kind === 'user' || !entry.eventSeq))) return
+    if (reduced || entry.kind === 'user' || (!entry.localId && !entry.eventSeq)) return
     if (entry.eventSeq !== undefined && entry.eventSeq <= last.through) return
     node.style.animation = ARRIVE
   }

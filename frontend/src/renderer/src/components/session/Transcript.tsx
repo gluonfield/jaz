@@ -197,8 +197,7 @@ export const Transcript = memo(function Transcript({
     // A find or a jump target must be able to land anywhere in the history.
     showAll: findActive || revealAll,
   })
-  const sent = useMemo(() => new Set(messages.flatMap((message) => message.outbox ? [message.outbox.id] : [])), [messages])
-  const arrive = useSendArrivals(sent)
+  const arrive = useSendArrivals()
   const visibleChronological = chronological.slice(historyStart)
   const visibleTurns = turns.slice(historyStart)
   const errorActionEventIndex = errorAction ? trailingErrorEventIndex(chronological, anchored) : undefined
@@ -210,7 +209,7 @@ export const Transcript = memo(function Transcript({
         return (
           <div
             key={itemKey(item)}
-            ref={(node) => arrive(node, item.message.client_message_id)}
+            ref={(node) => arrive(node, item.message.outbox?.id)}
             data-message-seq={item.message.seq}
             className={`scroll-mt-24 ${groupTurns ? '' : 'my-1.5'}`}
           >

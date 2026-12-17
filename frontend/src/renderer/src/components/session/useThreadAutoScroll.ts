@@ -60,13 +60,57 @@ function offset(rows: Element): number {
   return new DOMMatrixReadOnly(getComputedStyle(rows).transform).m42
 }
 
+// The rows above a send slide up from where they stood as its message makes
+// room, instead of stepping a message tall. Until the message comes in, moves
+// such as the composer clearing only reset where the rows stand; once it has,
+// every move until the slide ends joins the slide.
+function createSendGlide() {
+  let rows: HTMLElement | undefined
+  let top = 0
+  let deadline = 0
+  let sliding = false
+  let slide: Animation | undefined
+  return {
+    arm(next: HTMLElement, layout: ResizeObserver) {
+      rows = next
+      top = restingTop(next)
+      deadline = performance.now() + SEND_WAIT_MS
+      sliding = false
+      // A log anchored to its end moves its rows up without growing the thread.
+      layout.observe(next)
+    },
+    // Runs after each layout of the thread, once the thread is pinned.
+    follow(content: HTMLElement, layout: ResizeObserver) {
+      if (!rows) return
+      const now = performance.now()
+      const resting = restingTop(rows)
+      const moved = top - resting
+      top = resting
+      if (now >= deadline || !rows.isConnected) {
+        layout.unobserve(rows)
+        rows = undefined
+        return
+      }
+      if (Math.abs(moved) < 0.5 || (!sliding && moved < 0)) return
+      if (!sliding) deadline = now + SEND_MOTION.duration
+      sliding = true
+      const from = moved + offset(rows)
+      slide?.cancel()
+      // Nothing the slide pushes below the thread's end may lengthen its scroll.
+      content.style.overflowY = 'clip'
+      slide = rows.animate({ transform: [`translateY(${from}px)`, 'none'] }, { ...SEND_MOTION, duration: deadline - now })
+      slide.onfinish = () => {
+        content.style.overflowY = ''
+      }
+    },
+  }
+}
+
 export function useThreadAutoScroll({ resetKey }: { resetKey: string }) {
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const observerRef = useRef<ResizeObserver | null>(null)
-  const glideRef = useRef<{ rows: HTMLElement; top: number; until: number; end?: number; animation?: Animation } | null>(null)
-  const scrollStateRef = useRef<ReturnType<typeof createThreadScrollState> | null>(null)
-  if (!scrollStateRef.current) scrollStateRef.current = createThreadScrollState()
-  const scrollState = scrollStateRef.current
+  const [scrollState] = useState(createThreadScrollState)
+  const [glide] = useState(createSendGlide)
   const [showScrollToBottom, setShowScrollToBottom] = useState(false)
 
   const pinToBottom = useCallback(() => {
@@ -86,36 +130,12 @@ export function useThreadAutoScroll({ resetKey }: { resetKey: string }) {
     if (!node || !(content instanceof HTMLElement)) return
     const observer = new ResizeObserver(() => {
       setShowScrollToBottom(scrollState.resize(node))
-      // While a send's message comes in, the rows slide up from where they
-      // stood instead of stepping a message tall; moves meanwhile join the slide.
-      const glide = glideRef.current
-      if (!glide) return
-      const { rows } = glide
-      const now = performance.now()
-      const top = restingTop(rows)
-      const moved = glide.top - top
-      glide.top = top
-      if (now >= (glide.end ?? glide.until) || !rows.isConnected) {
-        glideRef.current = null
-        observer.unobserve(rows)
-        return
-      }
-      if (Math.abs(moved) < 0.5 || (glide.end === undefined && moved < 0)) return
-      const from = moved + offset(rows)
-      glide.end ??= now + SEND_MOTION.duration
-      glide.animation?.cancel()
-      // Nothing the slide pushes below the thread's end may lengthen its scroll.
-      content.style.overflowY = 'clip'
-      const animation = rows.animate({ transform: [`translateY(${from}px)`, 'none'] }, { ...SEND_MOTION, duration: glide.end - now })
-      glide.animation = animation
-      animation.onfinish = () => {
-        content.style.overflowY = ''
-      }
+      glide.follow(content, observer)
     })
     observer.observe(node)
     observer.observe(content, { box: 'border-box' })
     observerRef.current = observer
-  }, [scrollState])
+  }, [scrollState, glide])
 
   useLayoutEffect(() => {
     pinToBottom()
@@ -124,13 +144,10 @@ export function useThreadAutoScroll({ resetKey }: { resetKey: string }) {
   const pinForSend = useCallback(() => {
     pinToBottom()
     const rows = scrollRef.current?.firstElementChild?.firstElementChild
-    if (!(rows instanceof HTMLElement) || motionReduced()) return
-    // A slide still running from the last send carries on into this one.
-    const animation = glideRef.current?.rows === rows ? glideRef.current.animation : undefined
-    glideRef.current = { rows, top: restingTop(rows), until: performance.now() + SEND_WAIT_MS, animation }
-    // A log anchored to its end moves its rows up without growing the thread.
-    observerRef.current?.observe(rows)
-  }, [pinToBottom])
+    const observer = observerRef.current
+    if (!(rows instanceof HTMLElement) || !observer || motionReduced()) return
+    glide.arm(rows, observer)
+  }, [pinToBottom, glide])
 
   const onScroll = useCallback((event: UIEvent<HTMLDivElement>) => {
     setShowScrollToBottom(scrollState.scroll(event.currentTarget))
@@ -152,7 +169,6 @@ export function useThreadAutoScroll({ resetKey }: { resetKey: string }) {
     onScroll,
     onClickCapture,
     scrollToBottom: pinToBottom,
-    pinToBottom,
     pinForSend,
     pauseFollowing: scrollState.pause,
   }

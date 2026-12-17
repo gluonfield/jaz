@@ -15,16 +15,17 @@ export function sendArrival(node: HTMLElement) {
   node.animate([{ opacity: 0, transform: 'scale(0.95)' }, { opacity: 1, offset: 0.6 }, { opacity: 1, transform: 'none' }], SEND_MOTION)
 }
 
-// Rows a log shows when it opens or pages in stay still. A message sent after
-// that comes in once, by its request ID, however its row settles later.
-export function useSendArrivals(sent: ReadonlySet<string>) {
-  const shown = useRef<Set<string>>(null)
+// Sends a log shows when it opens stay still. A message sent after that comes
+// in once, by its send's ID, however its row settles later.
+export function useSendArrivals() {
+  const opened = useRef(false)
+  const shown = useRef(new Set<string>())
   useLayoutEffect(() => {
-    shown.current = new Set(sent)
-  })
+    opened.current = true
+  }, [])
   return (node: HTMLElement | null, id?: string) => {
-    if (!node || !id || !sent.has(id) || !shown.current || shown.current.has(id)) return
+    if (!node || !id || shown.current.has(id)) return
     shown.current.add(id)
-    sendArrival(node)
+    if (opened.current) sendArrival(node)
   }
 }
