@@ -1,8 +1,9 @@
-import { renderSlide, type PresentationData, type SlideData } from '@gluonfield/pptx-renderer/source'
+import type { PresentationData, SlideData } from '@gluonfield/pptx-renderer/source'
 import { ArrowUp, SquareDashedMousePointer, X } from 'lucide-react'
 import { useInView } from 'motion/react'
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
+import { SlideCanvas } from '@/components/session/SlideCanvas'
 import { layoutRect } from '@/lib/dom/zoom'
 import type { SendMessageHandler } from '@/lib/sendMessage'
 
@@ -26,34 +27,6 @@ export function SlideThumbnail({ model, slide }: Slide) {
   return <div ref={root} inert className="min-w-0 flex-1 overflow-hidden rounded-md ring-1 ring-ink/10 transition-shadow duration-150 group-hover:ring-ink-3 group-aria-[current=page]:ring-2 group-aria-[current=page]:ring-blue-500" style={{ aspectRatio: model.width / model.height }}>
     {visible ? <SlideCanvas model={model} slide={slide} /> : null}
   </div>
-}
-
-function SlideCanvas({ model, slide }: Slide) {
-  const root = useRef<HTMLDivElement>(null)
-  useLayoutEffect(() => {
-    const host = root.current!
-    const handle = renderSlide(model, slide, {
-      externalMedia: 'block',
-      pdfjs: false,
-      onNodeRendered(element, node, part) {
-        element.dataset.pptxTarget = `${part} · ${node.nodeType} #${node.id} “${node.name}”`
-      },
-    })
-    const { element } = handle
-    element.querySelectorAll('a[href]').forEach(link => link.removeAttribute('href'))
-    element.style.transformOrigin = 'top left'
-    host.replaceChildren(element)
-    const resize = new ResizeObserver(([entry]) => {
-      element.style.transform = `scale(${entry.contentRect.width / model.width})`
-    })
-    resize.observe(host)
-    return () => {
-      resize.disconnect()
-      handle.dispose()
-      element.remove()
-    }
-  }, [model, slide])
-  return <div ref={root} className="size-full overflow-hidden bg-white text-left text-black scheme-light" style={{ font: '16px/normal Arial' }} />
 }
 
 function slideContext(path: string, slide: SlideData, target: HTMLElement) {
