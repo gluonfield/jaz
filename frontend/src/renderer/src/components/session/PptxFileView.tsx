@@ -8,9 +8,8 @@ import { ActionRow, MenuButton } from '@/components/ui/ActionMenu'
 import { Button } from '@/components/ui/Button'
 import { IconButton } from '@/components/ui/IconButton'
 import { MenuRow } from '@/components/ui/Popover'
-import { sessionFileUpdate } from '@/lib/api/sessions'
+import { sessionFileKey, sessionFileUpdate } from '@/lib/api/sessions'
 import { useRefetchAfterWork } from '@/lib/hooks/useRefetchAfterWork'
-import { keys } from '@/lib/query/keys'
 import type { SendMessageHandler } from '@/lib/sendMessage'
 import type { FileLocation } from '@shared/fileReader'
 
@@ -21,20 +20,22 @@ type ViewerProps = {
   onSend?: SendMessageHandler
 }
 
-export default function PptxFileView({ sessionId, cloudRunId, working, ...viewer }: ViewerProps & {
+export default function PptxFileView({ sessionId, cloudRunId, inputId, working, ...viewer }: ViewerProps & {
   sessionId: string
   cloudRunId?: string
+  inputId?: string
   working: boolean
 }) {
   const { path, visible } = viewer
-  const download = useFileDownload(sessionId, path, cloudRunId)
+  const download = useFileDownload(sessionId, path, cloudRunId, inputId)
   const { data: deck, error, refetch } = useQuery<Deck>({
-    queryKey: [...keys.sessionFile(sessionId, path), 'presentation', cloudRunId],
+    queryKey: [...sessionFileKey(sessionId, path, cloudRunId, inputId), 'presentation'],
     queryFn: async ({ client, queryKey, signal }) => {
       const previous = client.getQueryData<Deck>(queryKey)
       const update = await sessionFileUpdate(sessionId, path, {
         signal,
         cloudRunId,
+        inputId,
         version: previous?.version,
         maxBytes: zipLimits.maxTotalUncompressedBytes,
       })
@@ -42,12 +43,12 @@ export default function PptxFileView({ sessionId, cloudRunId, working, ...viewer
       return { ...await readDeck(update.bytes, signal), version: update.version }
     },
     enabled: visible,
-    refetchInterval: working ? 2000 : 10_000,
+    refetchInterval: inputId ? false : working ? 2000 : 10_000,
     retry: false,
     gcTime: 0,
     structuralSharing: false,
   })
-  useRefetchAfterWork(working, () => {
+  useRefetchAfterWork(working && !inputId, () => {
     if (visible) void refetch()
   })
 

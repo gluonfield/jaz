@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { File as FileIcon, Image as ImageIcon, LoaderCircle, X } from 'lucide-react'
 import { documentKind, FileTypeIcon, type DocumentKind } from '@/components/ui/FileTypeIcon'
 import { Modal } from '@/components/ui/Modal'
-import { cloudRunFileRelpath } from '@/lib/api/cloudUploads'
+import { cloudAttachmentReference } from '@/lib/api/cloudUploads'
 import { effectiveCloudRunId, sessionAttachmentUrl } from '@/lib/api/sessions'
 import type { Attachment } from '@/lib/api/types'
 import { useFileLinks } from '@/lib/fileLinks'
@@ -132,8 +132,9 @@ function MediaTile({ attachment, attachmentSessionId, variant }: { attachment: M
 function DocumentCard({ attachment, kind, variant }: { attachment: MessageAttachment; kind: DocumentKind; variant: Variant }) {
   const links = useFileLinks()
   const runId = links ? effectiveCloudRunId(links.sessionId, links.cloudRunId) : undefined
-  const path = runId ? cloudRunFileRelpath(attachment.uri ?? '', runId) : attachment.server_path
-  const open = links && path ? () => links.onOpen({ path }) : undefined
+  const file = runId ? cloudAttachmentReference(runId, attachment)
+    : attachment.server_path ? { path: attachment.server_path } : undefined
+  const open = links && file ? () => links.onOpen(file) : undefined
   const status = attachmentStatus(attachment)
   return (
     <button

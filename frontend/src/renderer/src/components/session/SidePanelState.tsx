@@ -12,7 +12,7 @@ import { useBrowserSessions, useSessionPreview } from '@/lib/browserSessions'
 import { SidebarVisibility } from '@/lib/sidebar'
 import type { PluginView } from '@/lib/api/types'
 import type { MCPAppThread } from '@/lib/mcpAppThread'
-import { OVERVIEW_PANEL_WIDTH, environmentTab, publishedAppTab, sidePanelTabs, pluginViewTab, refreshPluginTabs, type NewSidePanelTab, type PanelPresentation, type PublishedAppRef, type SidePanelMode, type SidePanelTab, type SidePanelTabs } from '@/lib/sidePanelTabs'
+import { OVERVIEW_PANEL_WIDTH, environmentTab, fileTabId, publishedAppTab, sidePanelTabs, pluginViewTab, refreshPluginTabs, type NewSidePanelTab, type PanelPresentation, type PublishedAppRef, type SidePanelMode, type SidePanelTab, type SidePanelTabs } from '@/lib/sidePanelTabs'
 
 const FILE_MIN_THREAD_WIDTH = 398
 const FILE_MIN_WIDTH = 414
@@ -201,7 +201,7 @@ export function useSidePanelState(sessionId: string, { sideChatAvailable = false
     if (viewer) {
       openTab({ id: `app:${entrypointKey(viewer)}:${ref.path}`, kind: 'app', app: viewer, file: openedFile(sessionId, ref.path) })
     } else {
-      openTab({ id: `file:${ref.path}`, kind: 'file', file: { ...ref, location: ref.location && { ...ref.location } } })
+      openTab({ id: fileTabId(ref), kind: 'file', file: { ...ref, location: ref.location && { ...ref.location } } })
     }
   }, [cloudRunId, entrypoints, openTab, sessionId])
   const openFile = useCallback((file: string | FileReference) => {

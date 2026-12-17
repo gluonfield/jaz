@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { pluginViewTab, publishedAppTab, refreshPluginTabs, sidePanelTabs } from '@/lib/sidePanelTabs'
+import { fileTabId, pluginViewTab, publishedAppTab, refreshPluginTabs, sidePanelTabs } from '@/lib/sidePanelTabs'
 
 const empty = { tabs: [], activeId: null }
 const open = (state, tab) => sidePanelTabs(state, { type: 'open', tab })
@@ -119,4 +119,14 @@ test('a published artifact reopens its own tab and a different one opens beside 
   expect(state.tabs.map((tab) => tab.app.id)).toEqual(['a1', 'a2'])
   expect(state.activeId).toBe(state.tabs[0].id)
   expect(state.tabs[0].app).toEqual({ id: 'a1', title: 'Check points v2' })
+})
+
+test('same-path uploads open separately from each other and from the live file', () => {
+  const path = 'reports/totals.csv'
+  const tabs = [undefined, 'first', 'second', 'first'].reduce((state, inputId) => {
+    const file = { path, inputId }
+    return open(state, { id: fileTabId(file), kind: 'file', file })
+  }, empty)
+  expect(tabs.tabs.map(tab => tab.file.inputId)).toEqual([undefined, 'first', 'second'])
+  expect(tabs.activeId).toBe(fileTabId({ path, inputId: 'first' }))
 })

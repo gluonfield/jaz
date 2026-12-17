@@ -8,6 +8,8 @@ export interface FileLocation {
 
 export interface FileReference {
   path: string
+  /** The original Cloud upload, independent of later changes to the path. */
+  inputId?: string
   location?: FileLocation
 }
 

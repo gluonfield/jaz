@@ -34,12 +34,12 @@ export function CopyPathMenuRow({ path, onClose }: { path: string; onClose: () =
   } }} />
 }
 
-export function useFileDownload(sessionId: string, path: string, cloudRunId?: string, beforeDownload?: () => Promise<boolean>) {
+export function useFileDownload(sessionId: string, path: string, cloudRunId?: string, inputId?: string, beforeDownload?: () => Promise<boolean>) {
   const toast = useToast()
   return async () => {
     if (beforeDownload && !await beforeDownload()) return
     try {
-      const href = await sessionFileDownloadUrl(sessionId, path, effectiveCloudRunId(sessionId, cloudRunId))
+      const href = await sessionFileDownloadUrl(sessionId, path, cloudRunId, inputId)
       const link = document.createElement('a')
       link.href = href
       link.download = ''
@@ -52,15 +52,16 @@ export function useFileDownload(sessionId: string, path: string, cloudRunId?: st
 
 // Adds a file's actions to the menu of the side-panel tab showing it. A file
 // that can be an artifact saves as one from there too.
-export function FileActions({ sessionId, cloudRunId, path, beforeDownload, app }: {
+export function FileActions({ sessionId, cloudRunId, path, inputId, beforeDownload, app }: {
   sessionId: string
   cloudRunId?: string
   path: string
+  inputId?: string
   beforeDownload?: () => Promise<boolean>
   app?: AppSource
 }) {
   const reveal = useOpenFileFolder(sessionId, path, effectiveCloudRunId(sessionId, cloudRunId))
-  const download = useFileDownload(sessionId, path, cloudRunId, beforeDownload)
+  const download = useFileDownload(sessionId, path, cloudRunId, inputId, beforeDownload)
   const saved = useSavedApp(sessionId, app?.sourceKey ?? path)
   useTabMenu((close) => (
     <>

@@ -2,6 +2,10 @@ import type { FileReference } from '@shared/fileReader'
 import type { PluginView, PresentationEvent, MCPAppEvent, MCPEntrypoint } from '@/lib/api/types'
 import type { OpenedFile } from '@/lib/mcpAppFiles'
 
+export function fileTabId(file: FileReference) {
+  return file.inputId ? `upload:${file.inputId}` : `file:${file.path}`
+}
+
 export type PanelView = PluginView
 export type PanelPresentation = Extract<PresentationEvent, { kind: 'plugin-view' | 'canvas' }>
 export const isPanelPresentation = (view?: PresentationEvent): view is PanelPresentation => view?.kind === 'plugin-view' || view?.kind === 'canvas'

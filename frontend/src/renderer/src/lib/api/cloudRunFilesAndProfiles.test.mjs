@@ -526,3 +526,37 @@ test('a file with no content length stops streaming at the preview limit', async
   await expect(api.sessionFileUpdate('thread', 'slides.pptx', { cloudRunId: 'run_99', maxBytes: 5 })).rejects.toThrow('too large')
   expect(cancelled).toBe(true)
 })
+
+test('same-path Cloud attachments keep distinct bytes, grants, downloads and caches', async () => {
+  const api = fixture()
+  const client = new QueryClient()
+  const path = 'reports/Q4 #1.csv'
+  const inputId = 'original'
+  const card = { uri: '/v1/runs/run/files/reports/Q4%20%231.csv', id: inputId }
+  expect(api.cloudAttachmentReference('run', card)).toEqual({ path, inputId })
+  expect(api.cloudAttachmentReference('other', card)).toBeUndefined()
+  expect(api.cloudAttachmentReference('run', { uri: card.uri })).toBeUndefined()
+  replace('fetch', async (url, init) => {
+    const parsed = new URL(url)
+    if (parsed.pathname.endsWith('/assets/grant')) {
+      expect(JSON.parse(init.body)).toEqual({ path, input_id: inputId })
+      return Response.json({ url: 'https://objects.example/original', size: 3, content_type: 'text/csv' })
+    }
+    expect(parsed.pathname).toBe('/v1/runs/run/files/reports/Q4%20%231.csv')
+    return new Response(parsed.searchParams.get('input_id') === inputId ? '100' : '900')
+  })
+  const read = (id) => client.fetchQuery(api.sessionFileQuery('thread', path, 'run', id))
+  expect((await read()).content).toBe('900')
+  expect((await read(inputId)).content).toBe('100')
+  expect((await read('replacement')).content).toBe('900')
+  expect(client.getQueryCache().getAll()).toHaveLength(3)
+  const bytes = await api.sessionFileBytes('thread', path, undefined, 'run', inputId)
+  expect(new TextDecoder().decode(bytes)).toBe('100')
+  const update = await api.sessionFileUpdate('thread', path, { cloudRunId: 'run', inputId, maxBytes: 50 })
+  expect(new TextDecoder().decode(update.bytes)).toBe('100')
+  await api.grantSessionAsset('thread', path, undefined, 'run', inputId)
+  const download = new URL(await api.sessionFileDownloadUrl('thread', path, 'run', inputId))
+  expect(download.searchParams.get('input_id')).toBe(inputId)
+  expect(download.searchParams.get('download')).toBe('1')
+  expect(download.searchParams.get('ticket')).toBe('rt_signed_abc')
+})

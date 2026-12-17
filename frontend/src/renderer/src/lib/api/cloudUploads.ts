@@ -1,6 +1,6 @@
 import { ApiError, readAPIResponse } from '@/lib/api/response'
 import type { ResolvedAsset } from '@/lib/artifacts'
-import { isFileURL, localFileURLPath } from '@shared/fileReader'
+import { isFileURL, localFileURLPath, type FileReference } from '@shared/fileReader'
 import {
   apiEmbeddedGetUrl as cloudEmbeddedGetUrl,
   apiFetch as cloudFetch,
@@ -182,12 +182,13 @@ export function normalizeCloudRunRelpath(rawPath: string): string {
   return parts.join('/')
 }
 
-export function cloudRunFilePath(runId: string, relpath: string): string {
+export function cloudRunFilePath(runId: string, relpath: string, inputId?: string): string {
   const encodedPath = normalizeCloudRunRelpath(relpath)
     .split('/')
     .map((segment) => encodeURIComponent(segment))
     .join('/')
-  return `/v1/runs/${encodeURIComponent(runId)}/files/${encodedPath}`
+  const path = `/v1/runs/${encodeURIComponent(runId)}/files/${encodedPath}`
+  return inputId ? `${path}?input_id=${encodeURIComponent(inputId)}` : path
 }
 
 // The file of `runId` a run file URL names; undefined for any other URL.
@@ -203,12 +204,17 @@ export function cloudRunFileRelpath(url: string, runId: string): string | undefi
   }
 }
 
-export function cloudRunFileUrl(runId: string, relpath: string): string {
-  return cloudEmbeddedGetUrl(cloudRunFilePath(runId, relpath))
+export function cloudAttachmentReference(runId: string, attachment: Partial<Attachment>): FileReference | undefined {
+  const path = cloudRunFileRelpath(attachment.uri ?? '', runId)
+  return path && attachment.id ? { path, inputId: attachment.id } : undefined
 }
 
-export function cloudRunFileDownloadUrl(runId: string, relpath: string): string {
-  return cloudEmbeddedGetUrl(`${cloudRunFilePath(runId, relpath)}?download=1`)
+export function cloudRunFileUrl(runId: string, relpath: string, inputId?: string): string {
+  return cloudEmbeddedGetUrl(cloudRunFilePath(runId, relpath, inputId))
+}
+
+export function cloudRunFileDownloadUrl(runId: string, relpath: string, inputId?: string): string {
+  return cloudEmbeddedGetUrl(`${cloudRunFilePath(runId, relpath, inputId)}${inputId ? '&' : '?'}download=1`)
 }
 
 function hasActiveResourceTicket(): boolean {
@@ -222,25 +228,25 @@ function hasActiveResourceTicket(): boolean {
 export async function fetchCloudRunFile(
   runId: string,
   relpath: string,
-  options: { signal?: AbortSignal; headers?: HeadersInit } = {},
+  options: { signal?: AbortSignal; headers?: HeadersInit; inputId?: string } = {},
 ): Promise<Response> {
   const signal = apiWorkspaceSignal(options.signal)
   if (hasActiveResourceTicket()) {
-    const response = await fetch(cloudRunFileUrl(runId, relpath), {
+    const response = await fetch(cloudRunFileUrl(runId, relpath, options.inputId), {
       signal,
       headers: options.headers,
       credentials: 'omit',
     })
     if (response.status !== 401) return response
   }
-  return cloudFetch(cloudRunFilePath(runId, relpath), { signal, headers: options.headers })
+  return cloudFetch(cloudRunFilePath(runId, relpath, options.inputId), { signal, headers: options.headers })
 }
 
-export async function grantCloudRunAsset(runId: string, relpath: string, signal?: AbortSignal): Promise<ResolvedAsset> {
+export async function grantCloudRunAsset(runId: string, relpath: string, signal?: AbortSignal, inputId?: string): Promise<ResolvedAsset> {
   const cleanRelpath = normalizeCloudRunRelpath(relpath)
   const wire = await cloudPost<AssetGrantWire>(
     `/v1/runs/${encodeURIComponent(runId)}/assets/grant`,
-    { path: cleanRelpath },
+    { path: cleanRelpath, input_id: inputId },
     signal,
   )
   const url = wire.url?.trim() ?? ''
@@ -258,10 +264,10 @@ function parseContentRangeTotal(header: string | null): number | null {
   return Number.isSafeInteger(total) ? total : null
 }
 
-export async function readCloudRunFile(runId: string, relpath: string, signal?: AbortSignal): Promise<SessionFileRead> {
+export async function readCloudRunFile(runId: string, relpath: string, signal?: AbortSignal, inputId?: string): Promise<SessionFileRead> {
   const cleanRelpath = normalizeCloudRunRelpath(relpath)
   const response = await fetchCloudRunFile(runId, cleanRelpath, {
-    signal,
+    signal, inputId,
     headers: { Range: `bytes=0-${CLOUD_FILE_READ_LIMIT}` },
   })
   const etag = response.headers.get('ETag')
