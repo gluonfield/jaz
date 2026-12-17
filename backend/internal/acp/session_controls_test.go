@@ -372,10 +372,11 @@ func TestModelConfigChangesDuringActiveTurnPersistAndRestore(t *testing.T) {
 	conn := stdio.New(left, left)
 	remote := stdio.New(right, right)
 	defer remote.Close()
+	category, enabled := "model_config", "on"
 	config := func(value string) json.RawMessage {
 		raw, _ := json.Marshal(map[string]any{"configOptions": []map[string]any{
-			{"id": "fast-mode", "name": "Fast mode", "category": "model_config", "type": "select", "currentValue": value,
-				"options": []map[string]string{{"value": "off", "name": "Off"}, {"value": "on", "name": "On"}}},
+			{"id": "fast-mode", "name": "Fast mode", "category": category, "type": "select", "currentValue": value,
+				"options": []map[string]string{{"value": "off", "name": "Off"}, {"value": enabled, "name": "Fast"}}},
 			{"id": "model", "category": "model", "type": "select", "currentValue": "first", "options": []map[string]string{{"value": "first"}, {"value": "second"}}},
 		}})
 		return raw
@@ -424,6 +425,13 @@ func TestModelConfigChangesDuringActiveTurnPersistAndRestore(t *testing.T) {
 	option := job.agentSession.ConfigOptions[0]
 	if option.CurrentValue != "on" || option.UserValue == nil || *option.UserValue != "on" {
 		t.Fatalf("restored Fast Mode = %#v", option)
+	}
+	category, enabled = "speed", "fast"
+	manager.applySessionControls(job, config("off"))
+	manager.restoreSessionControls(t.Context(), job, events)
+	option = job.agentSession.ConfigOptions[0]
+	if option.Category != "model_config" || option.CurrentValue != "fast" || option.UserValue == nil || *option.UserValue != "fast" {
+		t.Fatalf("restored speed after upgrade = %#v", option)
 	}
 }
 

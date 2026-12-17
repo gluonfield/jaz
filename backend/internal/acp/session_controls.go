@@ -111,6 +111,9 @@ func translateConfigOptions(raw json.RawMessage) []sessionevents.AgentConfigOpti
 		if option.Type != "select" {
 			continue
 		}
+		if option.Category == "speed" {
+			option.Category = "model_config"
+		}
 		item := sessionevents.AgentConfigOption{
 			ID: option.ID, Name: option.Name, Description: option.Description,
 			Category: option.Category, CurrentValue: option.CurrentValue,
@@ -166,18 +169,24 @@ func (m *Manager) setSessionConfig(ctx context.Context, job *jobState, id, value
 	job.sendMu.Lock()
 	defer job.sendMu.Unlock()
 	job.mu.RLock()
-	optionIndex := slices.IndexFunc(job.agentSession.ConfigOptions, func(option sessionevents.AgentConfigOption) bool { return option.ID == id })
-	valid := optionIndex >= 0 && slices.ContainsFunc(job.agentSession.ConfigOptions[optionIndex].Options, func(option sessionevents.AgentConfigValue) bool { return option.Value == value })
-	modelChange := valid && job.agentSession.ConfigOptions[optionIndex].Category == "model" && job.agentSession.ConfigOptions[optionIndex].CurrentValue != value
-	modelConfig := valid && job.agentSession.ConfigOptions[optionIndex].Category == "model_config"
+	var option sessionevents.AgentConfigOption
+	for _, candidate := range job.agentSession.ConfigOptions {
+		if candidate.ID == id {
+			option = candidate
+			break
+		}
+	}
 	job.mu.RUnlock()
-	if !valid {
+	if id == "fast-mode" && value == "on" && !offers(option, value) && offers(option, "fast") {
+		value = "fast"
+	}
+	if !offers(option, value) {
 		return fmt.Errorf("agent did not advertise config option %q with value %q", id, value)
 	}
-	if job.turnDone() != nil && !modelConfig {
+	if job.turnDone() != nil && option.Category != "model_config" {
 		return fmt.Errorf("wait for the active turn before changing agent settings")
 	}
-	if modelChange && agentPolicyForAgent(job.ACPAgent).modelMetaKey != "" {
+	if option.Category == "model" && option.CurrentValue != value && agentPolicyForAgent(job.ACPAgent).modelMetaKey != "" {
 		return fmt.Errorf("agent %q drops Jaz's instructions when its model changes mid-session; start a new thread to use %s", CanonicalAgentName(job.ACPAgent), value)
 	}
 	peer := m.sessionPeer(job)

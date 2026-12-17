@@ -60,36 +60,36 @@
       }
     },
     "antigravity": {
-      "version": "1.5.14",
+      "version": "1.5.32",
       "assets": {
         "darwin-arm64": {
-          "url": "https://github.com/google-antigravity/antigravity-cli/releases/download/1.5.14/agy_cli_mac_arm64.tar.gz",
-          "sha256": "b01bdd4591e13ddfcb0e049bea74ae9f83e80829adcf64aaa58f5bfb1a425a54",
+          "url": "https://github.com/google-antigravity/antigravity-cli/releases/download/1.5.32/agy_cli_mac_arm64.tar.gz",
+          "sha256": "635d63a0ef40890a9f5ed2079278925e3de568ae543e777309ead23b33699c82",
           "binary": "antigravity"
         },
         "darwin-x64": {
-          "url": "https://github.com/google-antigravity/antigravity-cli/releases/download/1.5.14/agy_cli_mac_x64.tar.gz",
-          "sha256": "c142141141cbaa93f4e46904b76341e349f3f2b78445f877f39468dfe60dda1e",
+          "url": "https://github.com/google-antigravity/antigravity-cli/releases/download/1.5.32/agy_cli_mac_x64.tar.gz",
+          "sha256": "788ffe1d0044d2b927a3764d51abbc60d2a03cb45882489d4f149dfd473db992",
           "binary": "antigravity"
         },
         "linux-arm64": {
-          "url": "https://github.com/google-antigravity/antigravity-cli/releases/download/1.5.14/agy_cli_linux_arm64.tar.gz",
-          "sha256": "e5f69a3123fac66974b303d9a201f381a0fb32b3ef869d9139da85d5caf67a2a",
+          "url": "https://github.com/google-antigravity/antigravity-cli/releases/download/1.5.32/agy_cli_linux_arm64.tar.gz",
+          "sha256": "81645d3773b58e47a172b714110cc86ac98ff3533d60bd6169b736234817fa32",
           "binary": "antigravity"
         },
         "linux-x64": {
-          "url": "https://github.com/google-antigravity/antigravity-cli/releases/download/1.5.14/agy_cli_linux_x64.tar.gz",
-          "sha256": "d58386322d2073e96b33f7cc32b4e9ae2db6228f58440369725967b2de48c7b5",
+          "url": "https://github.com/google-antigravity/antigravity-cli/releases/download/1.5.32/agy_cli_linux_x64.tar.gz",
+          "sha256": "e27ebe5049e0dd31d5d7340ac02375e15cacc892e879050343ad2446ffb35a5b",
           "binary": "antigravity"
         },
         "win32-arm64": {
-          "url": "https://github.com/google-antigravity/antigravity-cli/releases/download/1.5.14/agy_cli_windows_arm64.zip",
-          "sha256": "6259a554b36a47d0212928784cf82ca3d174916fd240420ab955bc1339b686c8",
+          "url": "https://github.com/google-antigravity/antigravity-cli/releases/download/1.5.32/agy_cli_windows_arm64.zip",
+          "sha256": "2102d0d577daaca600eefbd28b1f79e72f042715116384faecedc5bf4e9abcc3",
           "binary": "antigravity.exe"
         },
         "win32-x64": {
-          "url": "https://github.com/google-antigravity/antigravity-cli/releases/download/1.5.14/agy_cli_windows_x64.zip",
-          "sha256": "144b37d27595ca1ab6b19b9f365e9ee66fb8cc95c020b541858d8947e02daf3f",
+          "url": "https://github.com/google-antigravity/antigravity-cli/releases/download/1.5.32/agy_cli_windows_x64.zip",
+          "sha256": "cfeab00c4eea88fb5fbb96e5c74bf8c55aabe5059833376b2e35decdfeba4570",
           "binary": "antigravity.exe"
         }
       }
@@ -175,106 +175,106 @@
       }
     },
     "muse": {
-      "version": "0.23.1",
+      "version": "0.29.0",
       "assets": {
         "darwin-arm64": {
-          "url": "https://github.com/BrokkAi/muse-acp/releases/download/v0.23.1/muse-acp-v0.23.1-aarch64-apple-darwin.tar.gz",
-          "sha256": "d174cf13bd55ac3c786f08cbfa7b211e6e1c5fdbb4f2f72d3a74d63bd88d7d9d",
-          "binary": "muse-acp-v0.23.1-aarch64-apple-darwin/muse-acp"
+          "url": "https://github.com/BrokkAi/muse-acp/releases/download/v0.29.0/muse-acp-v0.29.0-aarch64-apple-darwin.tar.gz",
+          "sha256": "2d1c970db67a958070722d2a0bb3b800b6a0b8b46ba1c9419676c0aa5ff3da9c",
+          "binary": "muse-acp-v0.29.0-aarch64-apple-darwin/muse-acp"
         },
         "darwin-x64": {
-          "url": "https://github.com/BrokkAi/muse-acp/releases/download/v0.23.1/muse-acp-v0.23.1-x86_64-apple-darwin.tar.gz",
-          "sha256": "40dddf230aadebdae6c7529a56b7293a0983e20bd50bdb422b70ad09c13aa0c8",
-          "binary": "muse-acp-v0.23.1-x86_64-apple-darwin/muse-acp"
+          "url": "https://github.com/BrokkAi/muse-acp/releases/download/v0.29.0/muse-acp-v0.29.0-x86_64-apple-darwin.tar.gz",
+          "sha256": "4e8e632737403154a16b5fcca50f2cdd9601bde0ac31d090652d4dce0d6e08ea",
+          "binary": "muse-acp-v0.29.0-x86_64-apple-darwin/muse-acp"
         },
         "linux-arm64": {
-          "url": "https://github.com/BrokkAi/muse-acp/releases/download/v0.23.1/muse-acp-v0.23.1-aarch64-unknown-linux-gnu.tar.gz",
-          "sha256": "6af3860cef787dad924516377afc637fb22364ce7b266366a893ca87ec982b65",
-          "binary": "muse-acp-v0.23.1-aarch64-unknown-linux-gnu/muse-acp"
+          "url": "https://github.com/BrokkAi/muse-acp/releases/download/v0.29.0/muse-acp-v0.29.0-aarch64-unknown-linux-gnu.tar.gz",
+          "sha256": "c91f79c2326def041971a67dfaf54b17c062858915ffc510006935a440a9ec62",
+          "binary": "muse-acp-v0.29.0-aarch64-unknown-linux-gnu/muse-acp"
         },
         "linux-x64": {
-          "url": "https://github.com/BrokkAi/muse-acp/releases/download/v0.23.1/muse-acp-v0.23.1-x86_64-unknown-linux-gnu.tar.gz",
-          "sha256": "a60ca9f6fdbde2466444618cdc51dc9f6acf6322b4eaee268c560a00875033a7",
-          "binary": "muse-acp-v0.23.1-x86_64-unknown-linux-gnu/muse-acp"
+          "url": "https://github.com/BrokkAi/muse-acp/releases/download/v0.29.0/muse-acp-v0.29.0-x86_64-unknown-linux-gnu.tar.gz",
+          "sha256": "e687ff822f695243763c6f006385b4ca7873e24f809a1205370dd32baa4720ae",
+          "binary": "muse-acp-v0.29.0-x86_64-unknown-linux-gnu/muse-acp"
         },
         "win32-arm64": {
-          "url": "https://github.com/BrokkAi/muse-acp/releases/download/v0.23.1/muse-acp-v0.23.1-aarch64-pc-windows-msvc.zip",
-          "sha256": "2d1f21f201ad463fe8a76524d1ab58ff38c52c718122863fe39104710c1f3a08",
+          "url": "https://github.com/BrokkAi/muse-acp/releases/download/v0.29.0/muse-acp-v0.29.0-aarch64-pc-windows-msvc.zip",
+          "sha256": "9a75b93c652a9b3b9284660c05c341bea3d4a642283abbac6da247c930152ab2",
           "binary": "muse-acp.exe"
         },
         "win32-x64": {
-          "url": "https://github.com/BrokkAi/muse-acp/releases/download/v0.23.1/muse-acp-v0.23.1-x86_64-pc-windows-msvc.zip",
-          "sha256": "e6a638380254a195110ea923a9f0ecc49dad69ba541d2542bf07c8c5a63e33d9",
+          "url": "https://github.com/BrokkAi/muse-acp/releases/download/v0.29.0/muse-acp-v0.29.0-x86_64-pc-windows-msvc.zip",
+          "sha256": "d30050a6e8ceca0e368802898477f08a02e4b199def51618ae934454fd081b4b",
           "binary": "muse-acp.exe"
         }
       }
     },
     "copilot": {
-      "version": "1.0.112",
+      "version": "1.0.128",
       "assets": {
         "darwin-arm64": {
-          "url": "https://github.com/github/copilot-cli/releases/download/v1.0.112/copilot-darwin-arm64.tar.gz",
-          "sha256": "4a4a6aa624dceb76a23e1a53fb5f64e87a0bb5a2161a5017e0edf78d7082ce68",
+          "url": "https://github.com/github/copilot-cli/releases/download/v1.0.128/copilot-darwin-arm64.tar.gz",
+          "sha256": "0f3b25a8bb122d748a3ed09338be6aac849530ab58484966e80c72e33c7504e6",
           "binary": "copilot"
         },
         "darwin-x64": {
-          "url": "https://github.com/github/copilot-cli/releases/download/v1.0.112/copilot-darwin-x64.tar.gz",
-          "sha256": "fda4b6661269589b15447c9c6ebde96939a4cd32d08d6595a9dad6e92d1e83f5",
+          "url": "https://github.com/github/copilot-cli/releases/download/v1.0.128/copilot-darwin-x64.tar.gz",
+          "sha256": "c22316ec422fb52788f48f85816225f265cde20cc89d8f6101cdc6855591d466",
           "binary": "copilot"
         },
         "linux-arm64": {
-          "url": "https://github.com/github/copilot-cli/releases/download/v1.0.112/copilot-linux-arm64.tar.gz",
-          "sha256": "491d18303505935675dc20987ef0c5f3ae899f81e66c53d567ad97a8b03e504e",
+          "url": "https://github.com/github/copilot-cli/releases/download/v1.0.128/copilot-linux-arm64.tar.gz",
+          "sha256": "0577f2192cd971085c6dbedd503c8b31430168c939baaf55437489dcf3680789",
           "binary": "copilot"
         },
         "linux-x64": {
-          "url": "https://github.com/github/copilot-cli/releases/download/v1.0.112/copilot-linux-x64.tar.gz",
-          "sha256": "dfe7e59acf04f0b7f59b024ea9db101a9246503e9bf7152eb668fbb2a469b151",
+          "url": "https://github.com/github/copilot-cli/releases/download/v1.0.128/copilot-linux-x64.tar.gz",
+          "sha256": "9447e637f62009e9147de6708f147a90104d61bbc1fc8a1ace9de5bea32922db",
           "binary": "copilot"
         },
         "win32-arm64": {
-          "url": "https://github.com/github/copilot-cli/releases/download/v1.0.112/copilot-win32-arm64.zip",
-          "sha256": "ddbfa7145274ad568d831bab12959e2577dff558476d0bec79d3a53a171d4362",
+          "url": "https://github.com/github/copilot-cli/releases/download/v1.0.128/copilot-win32-arm64.zip",
+          "sha256": "0190e44c74fa3db35f86763f9436124322e224d2326e00b07fece6b0b43fb579",
           "binary": "copilot.exe"
         },
         "win32-x64": {
-          "url": "https://github.com/github/copilot-cli/releases/download/v1.0.112/copilot-win32-x64.zip",
-          "sha256": "159a5e610c7b64c4b68b97a812fd7913182f372cb84ce688d81167d5277896d9",
+          "url": "https://github.com/github/copilot-cli/releases/download/v1.0.128/copilot-win32-x64.zip",
+          "sha256": "1ae82eb2df4861f198b94fab2c4293fff50ea54a2c212d11698019ce3b32c034",
           "binary": "copilot.exe"
         }
       }
     },
     "opencode": {
-      "version": "2.3.0",
+      "version": "2.6.1",
       "assets": {
         "darwin-arm64": {
-          "url": "https://github.com/anomalyco/opencode/releases/download/v2.3.0/opencode-darwin-arm64.zip",
-          "sha256": "7907df2b12720a840fbb49c5b978b9b82925b6bf75479a5fd216afa8932b6702",
+          "url": "https://github.com/anomalyco/opencode/releases/download/v2.6.1/opencode-darwin-arm64.zip",
+          "sha256": "9e7a7088b10584442031523d6881a105f9b8cf290ff2dab3bb1f28ee1876c7b9",
           "binary": "opencode"
         },
         "darwin-x64": {
-          "url": "https://github.com/anomalyco/opencode/releases/download/v2.3.0/opencode-darwin-x64-baseline.zip",
-          "sha256": "b4985f65e2e4d624ebe5a490df66cbbce06a4146b8ddfab86473f73c2cc57ea2",
+          "url": "https://github.com/anomalyco/opencode/releases/download/v2.6.1/opencode-darwin-x64-baseline.zip",
+          "sha256": "7688f85d7faf9b1d016617c24de216685ac084fb639e45e381337cc4d73ce7e4",
           "binary": "opencode"
         },
         "linux-arm64": {
-          "url": "https://github.com/anomalyco/opencode/releases/download/v2.3.0/opencode-linux-arm64.tar.gz",
-          "sha256": "3207fb5cdec448d479242c0f1a14f4f7bdfcad3a79209b5eb8f9003725e93711",
+          "url": "https://github.com/anomalyco/opencode/releases/download/v2.6.1/opencode-linux-arm64.tar.gz",
+          "sha256": "cbd33246b6e4766fc9f0fc6eae5617fbe9dc926aac841d6e6c1090ad4f8925b1",
           "binary": "opencode"
         },
         "linux-x64": {
-          "url": "https://github.com/anomalyco/opencode/releases/download/v2.3.0/opencode-linux-x64-baseline.tar.gz",
-          "sha256": "fc0f81522aceeabac47693d88389efa2bc517ce74c2c38fd6967819fcc6e4d3b",
+          "url": "https://github.com/anomalyco/opencode/releases/download/v2.6.1/opencode-linux-x64-baseline.tar.gz",
+          "sha256": "90802c57ae6c1aab322744314812c9ca4c9aee5ea994d3f79d55d48036e5ea02",
           "binary": "opencode"
         },
         "win32-arm64": {
-          "url": "https://github.com/anomalyco/opencode/releases/download/v2.3.0/opencode-windows-arm64.zip",
-          "sha256": "86217da9616447404b96c599bee08a1c2d932c92fb58b0f60cfe835e2b61926a",
+          "url": "https://github.com/anomalyco/opencode/releases/download/v2.6.1/opencode-windows-arm64.zip",
+          "sha256": "6b01657a8931290f903dd4811af891a9cc79082282a69d27e5ec764d24ddd333",
           "binary": "opencode.exe"
         },
         "win32-x64": {
-          "url": "https://github.com/anomalyco/opencode/releases/download/v2.3.0/opencode-windows-x64-baseline.zip",
-          "sha256": "a3abde3f736a1b51acb28466001333189184507096cb2fe0d684fe822cbd37ec",
+          "url": "https://github.com/anomalyco/opencode/releases/download/v2.6.1/opencode-windows-x64-baseline.zip",
+          "sha256": "fea4f5099bacfb64f37cfe702a300a4b4784bafed463195a4068545bf1ebed01",
           "binary": "opencode.exe"
         }
       }
