@@ -63,16 +63,35 @@ type Edit struct {
 	Version string `json:"version"`
 }
 
+func (e *Edit) UnmarshalJSON(data []byte) error {
+	var input struct {
+		Content *string `json:"content"`
+		Version string  `json:"version"`
+	}
+	if err := json.Unmarshal(data, &input); err != nil {
+		return err
+	}
+	if input.Content == nil {
+		return errors.New("content is required")
+	}
+	*e = Edit{Content: *input.Content, Version: input.Version}
+	return nil
+}
+
 func Parse(tool string, raw json.RawMessage) (Kind, *Edit, error) {
 	var args map[string]*string
 	if err := json.Unmarshal(raw, &args); err != nil || args["kind"] == nil {
 		return "", nil, errors.New("expected a bot document kind")
 	}
-	name := *args["kind"]
-	if name != "instructions" && name != "memory" {
+	var kind Kind
+	switch *args["kind"] {
+	case "instructions":
+		kind = Instructions
+	case "memory":
+		kind = Memory
+	default:
 		return "", nil, errors.New("kind must be instructions or memory")
 	}
-	kind, _ := FromName(name)
 	if tool == Get && len(args) == 1 {
 		return kind, nil, nil
 	}
