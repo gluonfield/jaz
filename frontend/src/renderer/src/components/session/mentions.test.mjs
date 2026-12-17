@@ -8,24 +8,26 @@ const require = createRequire(import.meta.url)
 const { QueryClient, QueryClientProvider } = require('@tanstack/react-query')
 const { RouterProvider, createMemoryHistory, createRootRoute, createRouter } = require('@tanstack/react-router')
 
-const otherMentions = ['@/components/acp/AgentAvatar', '@/components/bots/BotAvatar', '@/lib/api/bots', '@/lib/api/sessions', '@/lib/api/skills']
+// Server rendering has no document, so the closed popover's portal renders nothing.
+const stubs = {
+  'react-dom': { createPortal: () => null },
+  '@/components/acp/AgentAvatar': { AgentAvatar: () => null },
+  '@/components/bots/BotAvatar': {},
+  '@/lib/api/bots': {},
+  '@/lib/api/sessions': { sessionQuery: (id) => ({ queryKey: ['session', id], queryFn: () => new Promise(() => {}) }) },
+  '@/lib/api/skills': {},
+}
 const bundle = await build({
   entrypoints: [new URL('./mentions.tsx', import.meta.url).pathname],
   target: 'browser',
   format: 'cjs',
-  external: ['react', 'react/jsx-runtime', 'react/jsx-dev-runtime', 'react-dom', 'lucide-react', 'motion/react', '@tanstack/react-query', '@tanstack/react-router', ...otherMentions],
+  external: ['react', 'react/jsx-runtime', 'react/jsx-dev-runtime', 'lucide-react', 'motion/react', '@tanstack/react-query', '@tanstack/react-router', ...Object.keys(stubs)],
   define: { 'import.meta.env': '{}', 'document.body': 'null' },
 })
 if (!bundle.success) throw new AggregateError(bundle.logs)
 
 const mod = { exports: {} }
-// Server rendering has no document, so the closed popover's portal renders nothing.
-const stubs = {
-  'react-dom': { createPortal: () => null },
-  '@/components/acp/AgentAvatar': { AgentAvatar: () => null },
-  '@/lib/api/sessions': { sessionQuery: (id) => ({ queryKey: ['session', id], queryFn: () => new Promise(() => {}) }) },
-}
-new Function('require', 'module', 'exports', await bundle.outputs[0].text())((name) => stubs[name] ?? (otherMentions.includes(name) ? {} : require(name)), mod, mod.exports)
+new Function('require', 'module', 'exports', await bundle.outputs[0].text())((name) => stubs[name] ?? require(name), mod, mod.exports)
 const { MentionText } = mod.exports
 
 const ICON = 'data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22/%3E'

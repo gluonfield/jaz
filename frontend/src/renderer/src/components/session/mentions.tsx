@@ -19,7 +19,7 @@ import { pluginIdFromTarget } from './pluginMentions'
 const PILL_CLASS = 'rounded-[4px] bg-primary-soft px-1 py-px text-primary-strong'
 const THREAD_PILL_CLASS =
   'inline-flex max-w-full cursor-pointer items-center gap-1 rounded-[5px] bg-primary-soft px-1.5 py-px align-baseline text-primary-strong transition-colors hover:bg-primary/20'
-const SESSION_ID_RE = /^(?:\d{8}T\d{6}-[a-f0-9]{8}|[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/i
+const THREAD_ID_RE = /^(?:\d{8}T\d{6}-[a-f0-9]{8}|[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/i
 
 export function MentionPill({ mention }: { mention: Mention }) {
   if (mention.sigil === '$') return <SkillMentionPill mention={mention} />
@@ -27,7 +27,7 @@ export function MentionPill({ mention }: { mention: Mention }) {
   if (botId) return <BotMentionPill botId={botId} name={mention.name} />
   const pluginId = pluginIdFromTarget(mention.target)
   if (pluginId) return <PluginMentionPill pluginId={pluginId} name={mention.name} />
-  if (mention.sigil === '@' && SESSION_ID_RE.test(mention.target)) {
+  if (mention.sigil === '@' && THREAD_ID_RE.test(mention.target)) {
     return <ThreadMentionPill mention={mention} />
   }
   return (
