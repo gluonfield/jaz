@@ -99,6 +99,15 @@
       "additionalProperties": false
     }
   },
+  "bot_document_get": {
+    "description": "Read your own Instructions or Memory and its current version.",
+    "inputSchema": {"type":"object","properties":{"kind":{"type":"string","enum":["instructions","memory"]}},"required":["kind"],"additionalProperties":false},
+    "annotations": {"readOnlyHint":true}
+  },
+  "bot_document_update": {
+    "description": "Replace your own Instructions or Memory using the version from bot_document_get. On conflict read again and merge.",
+    "inputSchema": {"type":"object","properties":{"kind":{"type":"string","enum":["instructions","memory"]},"content":{"type":"string"},"version":{"type":"string"}},"required":["kind","content","version"],"additionalProperties":false}
+  },
   "bot_task_create": {
     "description": "Record work owed before delegating. Include the requested outcome and completion check. Pass the returned id as task to create_thread or send_message_to_thread.",
     "inputSchema": {"type":"object","properties":{"name":{"type":"string","maxLength":40,"description":"Two to five plain words for task lists."},"request":{"type":"string"},"next":{"type":"string"}},"required":["request"],"additionalProperties":false}

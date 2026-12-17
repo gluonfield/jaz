@@ -215,7 +215,7 @@ type LoopCreatedEvent struct {
 
 // BotActivityEvent is a one-line row in a bot's thread naming what woke the
 // bot or what it did: a routine, a message to or from another bot, a group
-// chat turn, or a change to its AGENTS.md or MEMORY.md.
+// chat turn, or a change to its Instructions or Memory.
 type BotActivityEvent struct {
 	Kind  string `json:"kind"`
 	Label string `json:"label"`
