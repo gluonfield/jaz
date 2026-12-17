@@ -1,16 +1,15 @@
-import { useQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 import { ArrowUp, AudioLines, LoaderCircle, Mic, X } from 'lucide-react'
 import { type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
-import { LauncherTargets } from '@/components/launcher/LauncherTargets'
+import { DestinationRow } from '@/components/launcher/DestinationRow'
 import { DictationControls } from '@/components/session/DictationControls'
-import { AgentModelControls, useNewThreadControls, useNewThreadVoice } from '@/components/session/useNewThreadControls'
+import { useNewThreadControls, useNewThreadVoice } from '@/components/session/useNewThreadControls'
 import { dataURLToFile } from '@/components/ui/fileTransfer'
 import { IconButton } from '@/components/ui/IconButton'
 import { IconSwap } from '@/components/ui/IconSwap'
 import { submitNewSession, type OpeningAttempt } from '@/routes/-newSessionSubmission'
-import { botsQuery } from '@/lib/api/bots'
 import { createSession } from '@/lib/api/sessions'
+import type { Bot } from '@/lib/api/types'
 import { useEffectsEnabled } from '@/lib/appearance'
 import { clientRuntime } from '@/lib/clientRuntime'
 import { dictationText } from '@/lib/dictationText'
@@ -36,13 +35,21 @@ interface Capture {
 
 const DRAG_THRESHOLD = 6
 
+// Why a new task can't start yet: it needs a connected agent and a settled
+// model. A bot brings its own.
+function newTaskBlocked(controls: ReturnType<typeof useNewThreadControls>): string {
+  if (!controls.runtimeAvailable) return 'Connect an agent in Settings before starting a session.'
+  if (!controls.reasoningBlocked) return ''
+  return controls.reasoningStatus === 'error'
+    ? 'Model capabilities are unavailable. Try again in a moment.'
+    : 'Model capabilities are still loading. Try again in a moment.'
+}
+
 function LauncherPage() {
   const controls = useNewThreadControls()
   const voiceAvailable = useNewThreadVoice()
   const effects = useEffectsEnabled()
-  const bots = useQuery({ ...botsQuery, select: (list) => list.filter((bot) => bot.kind === 'bot') }).data ?? []
-  const [targetId, setTargetId] = useState<string>()
-  const target = bots.find((bot) => bot.id === targetId)
+  const [target, setTarget] = useState<Bot>()
   const [value, setValue] = useState('')
   const [captures, setCaptures] = useState<Capture[]>([])
   const [sending, setSending] = useState(false)
@@ -68,7 +75,7 @@ function LauncherPage() {
 
   const reset = useCallback(() => {
     setValue('')
-    setTargetId(undefined)
+    setTarget(undefined)
     setCaptures([])
     setSelection(null)
     setError('')
@@ -182,14 +189,9 @@ function LauncherPage() {
   const openingAttempt = useRef<OpeningAttempt>(undefined)
   const launch = async (open: () => Promise<void>) => {
     if (sending) return
-    if (!target && !controls.runtimeAvailable) {
-      setError('Connect an agent in Settings before starting a session.')
-      return
-    }
-    if (!target && controls.reasoningBlocked) {
-      setError(controls.reasoningStatus === 'error'
-        ? 'Model capabilities are unavailable. Try again in a moment.'
-        : 'Model capabilities are still loading. Try again in a moment.')
+    const blocked = target ? '' : newTaskBlocked(controls)
+    if (blocked) {
+      setError(blocked)
       return
     }
     setSending(true)
@@ -305,22 +307,7 @@ function LauncherPage() {
             </div>
           ) : (
             <>
-              <div className="flex min-w-0 items-center">
-                {/* A bot brings its own model, so the model pill folds away. */}
-                <div inert={Boolean(target)} className={`grid min-w-0 transition-[grid-template-columns,opacity] duration-200 ease-out ${target ? 'grid-cols-[0fr] opacity-0' : 'grid-cols-[1fr]'}`}>
-                  <div className="flex min-w-0 items-center overflow-hidden [&_.model-picker]:h-[30px] [&_.model-picker]:bg-white/55 [&_.model-picker]:text-[13px] [&_.model-picker]:text-ink [&_.model-picker]:shadow-[inset_0_0_0_0.5px_rgb(0_0_0/0.06)] dark:[&_.model-picker]:bg-white/8 dark:[&_.model-picker]:shadow-[inset_0_0_0_0.5px_rgb(255_255_255/0.08)]">
-                    <AgentModelControls controls={controls} placement="above" disabled={sending} />
-                  </div>
-                </div>
-                <LauncherTargets
-                  bots={bots}
-                  target={target}
-                  agent={controls.agentItems.find((item) => item.id === controls.runtime)?.logoAgent || controls.runtime}
-                  onTarget={(bot) => setTargetId(bot?.id)}
-                  onDone={focusInput}
-                  disabled={sending}
-                />
-              </div>
+              <DestinationRow controls={controls} target={target} onTarget={setTarget} onDone={focusInput} disabled={sending} />
               <div className="flex shrink-0 items-center gap-1.5">
                 {dictation.showButton ? (
                   <IconButton

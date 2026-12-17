@@ -9,7 +9,7 @@ canvas.getContext('2d')!.fillRect(0, 0, 20, 15)
 const capture = canvas.toDataURL('image/png').split(',')[1]
 
 type Rect = { x: number; y: number; width: number; height: number }
-export const launcher = { hidden: 0, opened: [] as string[], carried: false, glass: [] as (Rect | null)[], cancels: 0, posts: [] as string[], turn: null as unknown }
+export const launcher = { hidden: 0, opened: [] as string[], carried: false, glass: [] as (Rect | null)[], cancels: 0, posts: [] as string[], turn: null as { text: string; attachment_ids?: string[] } | null }
 
 window.jaz = {
   apiBaseUrl: 'https://launcher.invalid',
