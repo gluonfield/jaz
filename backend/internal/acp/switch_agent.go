@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/gluonfield/jaz/backend/internal/sessioncontext"
@@ -159,14 +158,8 @@ func (m *Manager) setConfigCategory(ctx context.Context, job *jobState, category
 	if value == "" {
 		return nil
 	}
-	job.mu.RLock()
-	i := slices.IndexFunc(job.agentSession.ConfigOptions, func(option sessionevents.AgentConfigOption) bool { return option.Category == category })
-	var option sessionevents.AgentConfigOption
-	if i >= 0 {
-		option = job.agentSession.ConfigOptions[i]
-	}
-	job.mu.RUnlock()
-	if i < 0 {
+	option, ok := job.configOption(func(o sessionevents.AgentConfigOption) bool { return o.Category == category })
+	if !ok {
 		return fmt.Errorf("agent %q offers no %s option", CanonicalAgentName(job.ACPAgent), category)
 	}
 	if option.CurrentValue == value {

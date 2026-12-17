@@ -433,6 +433,15 @@ func TestModelConfigChangesDuringActiveTurnPersistAndRestore(t *testing.T) {
 	if option.Category != "model_config" || option.CurrentValue != "fast" || option.UserValue == nil || *option.UserValue != "fast" {
 		t.Fatalf("restored speed after upgrade = %#v", option)
 	}
+
+	other := &jobState{Job: Job{ID: session.ID, ACPAgent: "custom"}}
+	manager.applySessionControls(other, config("off"))
+	if got := other.agentSession.ConfigOptions[0].Category; got != "speed" {
+		t.Fatalf("custom agent category = %q", got)
+	}
+	if err := manager.setSessionConfig(t.Context(), other, "fast-mode", "on"); err == nil || !strings.Contains(err.Error(), "did not advertise") {
+		t.Fatalf("unadvertised custom agent setting = %v", err)
+	}
 }
 
 func TestRestoredChoicesStartOverAtAnAgentSwitch(t *testing.T) {

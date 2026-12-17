@@ -42,6 +42,9 @@ func (m *Manager) applySessionControls(job *jobState, raw json.RawMessage) bool 
 		}
 		for i := range options {
 			option := &options[i]
+			if option.Category == "speed" && job.isCodexFastMode(option.ID) {
+				option.Category = "model_config"
+			}
 			// Plan temporarily replaces the permission mode, retaining the user's baseline.
 			temporaryPlan := option.Category == "mode" && option.ID != job.Modes.planConfigID && option.CurrentValue == job.Modes.PlanModeID
 			for _, previous := range job.agentSession.ConfigOptions {
@@ -111,9 +114,6 @@ func translateConfigOptions(raw json.RawMessage) []sessionevents.AgentConfigOpti
 		if option.Type != "select" {
 			continue
 		}
-		if option.Category == "speed" {
-			option.Category = "model_config"
-		}
 		item := sessionevents.AgentConfigOption{
 			ID: option.ID, Name: option.Name, Description: option.Description,
 			Category: option.Category, CurrentValue: option.CurrentValue,
@@ -165,23 +165,30 @@ func (m *Manager) SetSessionConfig(ctx context.Context, session, id, value strin
 	return m.setSessionConfig(ctx, job, id, value)
 }
 
+func (job *jobState) isCodexFastMode(id string) bool {
+	return id == codexFastModeConfigID && CanonicalAgentName(job.ACPAgent) == AgentCodex
+}
+
+func (job *jobState) configOption(match func(sessionevents.AgentConfigOption) bool) (sessionevents.AgentConfigOption, bool) {
+	job.mu.RLock()
+	defer job.mu.RUnlock()
+	for _, option := range job.agentSession.ConfigOptions {
+		if match(option) {
+			return option, true
+		}
+	}
+	return sessionevents.AgentConfigOption{}, false
+}
+
 func (m *Manager) setSessionConfig(ctx context.Context, job *jobState, id, value string) error {
 	job.sendMu.Lock()
 	defer job.sendMu.Unlock()
-	job.mu.RLock()
-	var option sessionevents.AgentConfigOption
-	for _, candidate := range job.agentSession.ConfigOptions {
-		if candidate.ID == id {
-			option = candidate
-			break
-		}
-	}
-	job.mu.RUnlock()
-	if id == "fast-mode" && value == "on" && !offers(option, value) && offers(option, "fast") {
-		value = "fast"
-	}
+	option, _ := job.configOption(func(o sessionevents.AgentConfigOption) bool { return o.ID == id })
 	if !offers(option, value) {
-		return fmt.Errorf("agent did not advertise config option %q with value %q", id, value)
+		if value != "on" || !job.isCodexFastMode(id) || !offers(option, "fast") {
+			return fmt.Errorf("agent did not advertise config option %q with value %q", id, value)
+		}
+		value = "fast"
 	}
 	if job.turnDone() != nil && option.Category != "model_config" {
 		return fmt.Errorf("wait for the active turn before changing agent settings")

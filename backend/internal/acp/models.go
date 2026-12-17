@@ -15,6 +15,7 @@ import (
 const agentMethodSessionSetModel = "session/set_model"
 const sessionConfigCollaborationMode = "collaboration_mode"
 const sessionConfigModel = "model"
+const codexFastModeConfigID = "fast-mode"
 const sessionConfigReasoningEffort = "reasoning_effort"
 const claudeSessionConfigEffort = "effort"
 const claudeReasoningEffortUltracode = "ultracode"
@@ -805,7 +806,7 @@ func AgentOptionsForConfig(name string, cfg AgentConfig, root string) AgentOptio
 	if CanonicalAgentName(name) == AgentCodex && cfg.cloudCredentialProfileID == "" && codexNativeOpenAIProvider(cfg.ModelProvider) {
 		options.Models, options.FastModeModels = codexCachedModels(cfg, root)
 		if len(options.FastModeModels) > 0 {
-			options.FastModeConfigID = "fast-mode"
+			options.FastModeConfigID = codexFastModeConfigID
 		}
 	}
 	return options
