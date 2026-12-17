@@ -77,7 +77,7 @@ function LauncherPage() {
     const card = cardRef.current!
     const report = () => {
       const { x, y, width, height } = card.getBoundingClientRect()
-      clientRuntime.placeLauncherCard?.(effects ? { x, y, width, height } : null)
+      clientRuntime.placeLauncherGlass?.(effects ? { x, y, width, height } : null)
     }
     const observer = new ResizeObserver(report)
     observer.observe(card)
@@ -106,13 +106,18 @@ function LauncherPage() {
     return clientRuntime.onLauncherShown?.(() => shown())
   }, [])
 
-  // Escape dismisses from any control; open menus and dialogs stop it first.
+  // Escape stops dictation, or else dismisses from any control; open menus
+  // and dialogs take it first.
+  const escape = useEffectEvent(() => {
+    if (dictation.phase) dictation.cancel()
+    else clientRuntime.hideLauncher?.()
+  })
   useEffect(() => {
-    const dismiss = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') clientRuntime.hideLauncher?.()
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') escape()
     }
-    window.addEventListener('keydown', dismiss)
-    return () => window.removeEventListener('keydown', dismiss)
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
   }, [])
 
   const captureRect = async (rect: { x: number; y: number; width: number; height: number }) => {
@@ -234,14 +239,9 @@ function LauncherPage() {
         ref={cardRef}
         className={`absolute bottom-[12%] left-1/2 flex w-[560px] max-w-[calc(100vw-2rem)] -translate-x-1/2 cursor-text flex-col rounded-2xl p-3 ${effects ? '' : 'bg-surface shadow-[0_0_0_0.5px_rgb(0_0_0/0.12),0_24px_56px_-16px_rgb(0_0_0/0.34)]'}`}
         onClick={(event) => {
-          if (!(event.target as HTMLElement).closest('button, textarea')) focusInput()
-        }}
-        onKeyDownCapture={(event) => {
-          if (dictation.phase && event.key === 'Escape') {
-            event.preventDefault()
-            event.stopPropagation()
-            dictation.cancel()
-          }
+          // The model menu portals out of the card, but its clicks still bubble here.
+          const target = event.target as Element
+          if (event.currentTarget.contains(target) && !target.closest('button, textarea')) focusInput()
         }}
       >
         {captures.length ? (

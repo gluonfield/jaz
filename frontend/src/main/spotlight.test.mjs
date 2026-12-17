@@ -10,6 +10,7 @@ if (process.env.JAZ_SPOTLIGHT_TEST_CHILD === '1') {
   ]
   const inside = (display, { x, y }) => x >= display.bounds.x && x < display.bounds.x + display.bounds.width && y >= display.bounds.y && y < display.bounds.y + display.bounds.height
   let cursor = { x: 2000, y: 300 }
+  const zoom = 1.25
   const shortcuts = {}
   const handlers = {}
   const listeners = {}
@@ -26,7 +27,10 @@ if (process.env.JAZ_SPOTLIGHT_TEST_CHILD === '1') {
       windows.push(this)
     }
     isDestroyed() {
-      return false
+      return Boolean(this.destroyed)
+    }
+    alive() {
+      if (this.destroyed) throw new TypeError('Object has been destroyed')
     }
     isVisible() {
       return this.visible
@@ -34,14 +38,15 @@ if (process.env.JAZ_SPOTLIGHT_TEST_CHILD === '1') {
     on(name, handler) {
       this.events[name] = handler
     }
-    setAlwaysOnTop(_flag, level) {
-      this.level = level
+    setAlwaysOnTop(_flag, level, relative = 0) {
+      this.level = [level, relative]
     }
     setVisibleOnAllWorkspaces() {}
     setIgnoreMouseEvents(ignore) {
       this.ignoresMouse = ignore
     }
     setBounds(bounds) {
+      this.alive()
       this.bounds = bounds
     }
     getBounds() {
@@ -52,6 +57,7 @@ if (process.env.JAZ_SPOTLIGHT_TEST_CHILD === '1') {
       this.shown++
     }
     showInactive() {
+      this.alive()
       this.visible = true
       this.shown++
     }
@@ -59,16 +65,20 @@ if (process.env.JAZ_SPOTLIGHT_TEST_CHILD === '1') {
       this.focused++
     }
     hide() {
+      this.alive()
       this.visible = false
     }
-    destroy() {}
+    destroy() {
+      this.destroyed = true
+      this.events.closed?.()
+    }
   }
   class FakeBrowserWindow extends FakeWindow {
     constructor(options) {
       super(options)
       const frame = { url: 'http://localhost:5173/#/launcher' }
       this.sent = []
-      this.webContents = { id: 1, mainFrame: frame, getType: () => 'window', send: (channel) => this.sent.push(channel) }
+      this.webContents = { id: 1, mainFrame: frame, getType: () => 'window', getZoomFactor: () => zoom, send: (channel) => this.sent.push(channel) }
     }
     loadURL() {}
   }
@@ -111,12 +121,12 @@ if (process.env.JAZ_SPOTLIGHT_TEST_CHILD === '1') {
   }))
   const { setupLauncher } = await import('./spotlight')
 
-  test('the launcher covers the cursor display with its frosted glass under the card, and both leave together', async () => {
+  test('the launcher covers the cursor display with its frosted glass under the card in screen points, and both leave together', async () => {
     setupLauncher(() => {})
     shortcuts['Alt+Space']()
     const [launcher, glass] = windows
     const from = (sender) => ({ sender: sender.webContents, senderFrame: sender.webContents.mainFrame })
-    const card = (rect) => listeners['jaz:launcher-card'](from(launcher), rect)
+    const card = (rect) => listeners['jaz:launcher-glass'](from(launcher), rect)
     const state = () => ({
       launcher: { bounds: launcher.bounds, visible: launcher.visible },
       glass: { bounds: glass.bounds, visible: glass.visible, focused: glass.focused },
@@ -124,19 +134,16 @@ if (process.env.JAZ_SPOTLIGHT_TEST_CHILD === '1') {
 
     expect(glass.options).toMatchObject({ type: 'panel', focusable: false, transparent: true, frame: false, vibrancy: 'popover', visualEffectState: 'active' })
     expect(glass.options.roundedCorners).toBeUndefined()
-    expect({ ignoresMouse: glass.ignoresMouse, below: [glass.level, launcher.level] }).toEqual({ ignoresMouse: true, below: ['pop-up-menu', 'screen-saver'] })
+    expect({ ignoresMouse: glass.ignoresMouse, below: [glass.level, launcher.level] }).toEqual({ ignoresMouse: true, below: [['screen-saver', -1], ['screen-saver', 0]] })
     expect({ launcher: launcher.bounds, focused: launcher.focused, shown: launcher.sent, glass: glass.visible }).toEqual({
       launcher: displays[1].bounds, focused: 1, shown: ['jaz:launcher-shown'], glass: false,
     })
 
-    const reported = { x: 680.4, y: 820.2, width: 560, height: 98.6 }
+    const reported = { x: 488.3, y: 661.7, width: 560, height: 98.5 }
     card(reported)
     const onSecond = state()
-    const main = { id: 2, mainFrame: { url: 'http://localhost:5173/#/' }, getType: () => 'window' }
-    listeners['jaz:launcher-card']({ sender: main, senderFrame: main.mainFrame }, { x: 0, y: 0, width: 1, height: 1 })
-    expect(state()).toEqual(onSecond)
 
-    const shot = await handlers['jaz:capture-screen-rect'](from(launcher), { x: 100, y: 50, width: 300, height: 200 })
+    const shot = await handlers['jaz:capture-screen-rect'](from(launcher), { x: 80, y: 40, width: 240, height: 160 })
     const afterCapture = state()
 
     card(null)
@@ -149,14 +156,19 @@ if (process.env.JAZ_SPOTLIGHT_TEST_CHILD === '1') {
     cursor = { x: 300, y: 300 }
     shortcuts['Alt+Space']()
     const onFirst = state()
-    card({ x: 476, y: 765, width: 560, height: 99 })
+    card({ x: 324.8, y: 592.8, width: 560, height: 98.4 })
     const relaid = state()
     launcher.events.blur()
+    const blurred = state()
 
-    expect({ onSecond, visibleDuringCapture, shot: JSON.parse(Buffer.from(shot.data, 'base64').toString()), afterCapture, opaque: opaque.glass.visible, dismissed, onFirst, relaid, blurred: state() }).toEqual({
+    shortcuts['Alt+Space']()
+    glass.destroy()
+    launcher.events.blur()
+
+    expect({ onSecond, visibleDuringCapture, shot: JSON.parse(Buffer.from(shot.data, 'base64').toString()), afterCapture, opaque: opaque.glass.visible, dismissed, onFirst, relaid, blurred, quit: launcher.visible }).toEqual({
       onSecond: {
         launcher: { bounds: displays[1].bounds, visible: true },
-        glass: { bounds: { x: 2192, y: 620, width: 560, height: 99 }, visible: true, focused: 0 },
+        glass: { bounds: { x: 2122, y: 627, width: 700, height: 123 }, visible: true, focused: 0 },
       },
       visibleDuringCapture: [[false, false]],
       shot: { x: 100, y: 50, width: 300, height: 200 },
@@ -164,20 +176,21 @@ if (process.env.JAZ_SPOTLIGHT_TEST_CHILD === '1') {
       opaque: false,
       dismissed: {
         launcher: { bounds: displays[1].bounds, visible: false },
-        glass: { bounds: { x: 2192, y: 620, width: 560, height: 99 }, visible: false, focused: 0 },
+        glass: { bounds: { x: 2122, y: 627, width: 700, height: 123 }, visible: false, focused: 0 },
       },
       onFirst: {
         launcher: { bounds: displays[0].bounds, visible: true },
-        glass: { bounds: { x: 680, y: 820, width: 560, height: 99 }, visible: true, focused: 0 },
+        glass: { bounds: { x: 610, y: 827, width: 700, height: 123 }, visible: true, focused: 0 },
       },
       relaid: {
         launcher: { bounds: displays[0].bounds, visible: true },
-        glass: { bounds: { x: 476, y: 765, width: 560, height: 99 }, visible: true, focused: 0 },
+        glass: { bounds: { x: 406, y: 741, width: 700, height: 123 }, visible: true, focused: 0 },
       },
       blurred: {
         launcher: { bounds: displays[0].bounds, visible: false },
-        glass: { bounds: { x: 476, y: 765, width: 560, height: 99 }, visible: false, focused: 0 },
+        glass: { bounds: { x: 406, y: 741, width: 700, height: 123 }, visible: false, focused: 0 },
       },
+      quit: false,
     })
   })
 } else {

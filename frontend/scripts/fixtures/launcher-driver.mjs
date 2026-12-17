@@ -1,9 +1,10 @@
 import { setTimeout as sleep } from 'node:timers/promises'
 
 // Drives the launcher with real mouse and keyboard input: a click and a drag
-// on the screen around the card, a typed request sent with Enter, then Escape
-// from the model picker with its menu closed and open. Along the way it reads
-// where the launcher asked the native frosted glass to sit.
+// on the screen around the card, a typed request sent with Enter, Escape from
+// the model picker with its menu closed and open, a click on the menu's effort
+// slider, and Escape while dictating. Along the way it reads where the launcher
+// asked the native frosted glass to sit.
 export default async function drive(window) {
   const contents = window.webContents
   const state = () => contents.executeJavaScript('window.state()')
@@ -15,18 +16,23 @@ export default async function drive(window) {
     }
     return state()
   }
-  const follows = (now) => JSON.stringify(now.card) === JSON.stringify(now.box)
+  const follows = (now) => JSON.stringify(now.glass) === JSON.stringify(now.box)
   const mouse = (type, x, y) => contents.sendInputEvent({ type, x, y, button: 'left', clickCount: 1 })
+  const click = async (label) => {
+    const { x, y } = await contents.executeJavaScript(`window.center(${JSON.stringify(label)})`)
+    mouse('mouseDown', x, y)
+    mouse('mouseUp', x, y)
+  }
   const key = (keyCode) => {
     contents.sendInputEvent({ type: 'keyDown', keyCode })
     contents.sendInputEvent({ type: 'keyUp', keyCode })
   }
   const ready = await until((now) => now.menu === 'false' && follows(now))
-  const plate = { x: ready.card.x, width: ready.card.width, bottom: ready.card.y + ready.card.height, follows: follows(ready) }
+  const glass = { x: ready.glass.x, width: ready.glass.width, bottom: ready.glass.y + ready.glass.height, follows: follows(ready) }
 
   mouse('mouseDown', 60, 60)
   mouse('mouseUp', 60, 60)
-  const click = await until((now) => now.hidden === 1)
+  const dismissed = await until((now) => now.hidden === 1)
 
   mouse('mouseDown', 60, 60)
   for (let step = 1; step <= 6; step++) mouse('mouseMove', 60 + step * 40, 60 + step * 25)
@@ -34,7 +40,7 @@ export default async function drive(window) {
   const drag = await until((now) => now.tiles === 1 && follows(now))
 
   await contents.executeJavaScript('effects(false)')
-  const opaque = await until((now) => now.card === null)
+  const opaque = await until((now) => now.glass === null)
   await contents.executeJavaScript('effects(true)')
   const frosted = await until(follows)
 
@@ -50,18 +56,28 @@ export default async function drive(window) {
 
   key('Space')
   await until((now) => now.menu === 'true')
+  await click('Reasoning effort')
+  await sleep(100)
+  const slider = await state()
   key('Escape')
   await sleep(100)
   const fromMenu = await until((now) => now.menu === 'false')
 
+  await click('Dictate')
+  await until((now) => now.dictating)
+  key('Escape')
+  const dictation = await until((now) => !now.dictating)
+
   return {
-    plate,
-    click: click.hidden,
-    drag: { tiles: drag.tiles, hidden: drag.hidden, grew: drag.card.height > ready.card.height, follows: follows(drag) },
-    effects: { off: opaque.card, on: follows(frosted) },
+    glass,
+    click: dismissed.hidden,
+    drag: { tiles: drag.tiles, hidden: drag.hidden, grew: drag.glass.height > ready.glass.height, follows: follows(drag) },
+    effects: { off: opaque.glass, on: follows(frosted) },
     sent: { opened: sent.opened, carried: sent.carried, hidden: sent.hidden, tiles: sent.tiles },
     picker: picker.focused.startsWith('Model:'),
     fromPicker: fromPicker.hidden,
+    slider: { focused: slider.focused, menu: slider.menu },
     fromMenu: { menu: fromMenu.menu, hidden: fromMenu.hidden },
+    dictation: { cancels: dictation.cancels, hidden: dictation.hidden },
   }
 }

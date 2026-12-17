@@ -268,7 +268,7 @@ if (process.argv.includes(CLAUDE_VOICE_ARGUMENT)) {
     }): Promise<{ ok: boolean; data?: string; denied?: boolean }> =>
       ipcRenderer.invoke('jaz:capture-screen-rect', rect),
     hideLauncher: () => ipcRenderer.send('jaz:hide-launcher'),
-    placeLauncherCard: (rect: { x: number; y: number; width: number; height: number } | null) => ipcRenderer.send('jaz:launcher-card', rect),
+    placeLauncherGlass: (rect: { x: number; y: number; width: number; height: number } | null) => ipcRenderer.send('jaz:launcher-glass', rect),
     onLauncherShown: (handler: () => void): (() => void) => {
       const listener = (): void => handler()
       ipcRenderer.on('jaz:launcher-shown', listener)

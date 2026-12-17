@@ -21,20 +21,27 @@ createRoot(document.body).render(
 
 const rounded = (rect: { x: number; y: number; width: number; height: number } | null | undefined) =>
   rect ? { x: Math.round(rect.x), y: Math.round(rect.y), width: Math.round(rect.width), height: Math.round(rect.height) } : rect
+const center = (label: string) => {
+  const { x, y, width, height } = document.querySelector(`[aria-label="${label}"]`)!.getBoundingClientRect()
+  return { x: Math.round(x + width / 2), y: Math.round(y + height / 2) }
+}
 
 Object.assign(window, {
   effects: (on: boolean) => {
     setAppearance({ effects: on })
     return true
   },
+  center,
   state: () => ({
     hidden: launcher.hidden,
     opened: launcher.opened,
     carried: launcher.carried,
-    card: rounded(launcher.cards.at(-1) as DOMRect | null | undefined),
+    glass: rounded(launcher.glass.at(-1)),
     box: rounded(document.querySelector('textarea')?.parentElement?.getBoundingClientRect()),
     tiles: document.querySelectorAll('img[alt="Screenshot"]').length,
     focused: document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.tagName,
     menu: document.querySelector('[aria-haspopup="dialog"]')?.getAttribute('aria-expanded'),
+    dictating: Boolean(document.querySelector('[aria-label="Cancel dictation"]')),
+    cancels: launcher.cancels,
   }),
 })

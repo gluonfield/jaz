@@ -6,20 +6,28 @@ canvas.height = 30
 canvas.getContext('2d')!.fillRect(0, 0, 20, 15)
 const capture = canvas.toDataURL('image/png').split(',')[1]
 
-export const launcher = { hidden: 0, opened: [] as string[], carried: false, cards: [] as unknown[] }
+type Rect = { x: number; y: number; width: number; height: number }
+export const launcher = { hidden: 0, opened: [] as string[], carried: false, glass: [] as (Rect | null)[], cancels: 0 }
 
 window.jaz = {
   apiBaseUrl: 'https://launcher.invalid',
   localEnabled: true,
   windowKind: 'launcher',
   hideLauncher: () => void launcher.hidden++,
-  placeLauncherCard: (rect: unknown) => void launcher.cards.push(rect),
+  placeLauncherGlass: (rect: Rect | null) => void launcher.glass.push(rect),
   onLauncherShown: () => () => {},
   openInMain: (path: string) => void launcher.opened.push(path),
   captureScreenRect: async () => ({ ok: true, data: capture }),
+  dictation: {
+    availability: async () => ({ available: true }),
+    start: async () => {},
+    stop: async () => {},
+    cancel: async () => void launcher.cancels++,
+    onEvent: () => () => {},
+  },
 } as unknown as Window['jaz']
 
-const reasoning = { status: 'ready', efforts: ['high'] }
+const reasoning = { status: 'ready', efforts: ['low', 'high'] }
 const replies: Record<string, unknown> = {
   'GET /v1/settings/agents': { providers: [], agents: ['claude'], acp: { claude: { enabled: true, model: 'opus' } }, acp_auth: { claude: { ready: true } } },
   'GET /v1/acp/agents/claude/models': { default_model: 'opus', models: [{ value: 'opus', label: 'Opus', reasoning }] },

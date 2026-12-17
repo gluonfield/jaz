@@ -6,7 +6,7 @@ if (process.env.JAZ_PRIVILEGED_IPC_TEST_CHILD === '1') {
   const handlers = new Map()
   const listeners = new Map()
   const mainFrame = { url: '' }
-  const sender = { id: 1, getType: () => 'window', mainFrame, send() {} }
+  const sender = { id: 1, getType: () => 'window', getZoomFactor: () => 1, mainFrame, send() {} }
   const trusted = { sender, senderFrame: mainFrame }
   const subframe = { ...trusted, senderFrame: { ...mainFrame } }
   const display = { id: 1, bounds: { x: 0, y: 0, width: 20, height: 20 }, size: { width: 20, height: 20 }, scaleFactor: 1 }
@@ -26,6 +26,7 @@ if (process.env.JAZ_PRIVILEGED_IPC_TEST_CHILD === '1') {
       setAlwaysOnTop() {}
       setVisibleOnAllWorkspaces() {}
       setBounds() {}
+      on() {}
       showInactive() { glassShown = true }
       hide() { glassShown = false }
     },
@@ -71,7 +72,7 @@ if (process.env.JAZ_PRIVILEGED_IPC_TEST_CHILD === '1') {
     toggle()
     const capture = handlers.get('jaz:capture-screen-rect')
     const hide = listeners.get('jaz:hide-launcher')
-    const place = listeners.get('jaz:launcher-card')
+    const place = listeners.get('jaz:launcher-glass')
     const rect = { x: 0, y: 0, width: 10, height: 10 }
     const anotherWindow = { ...trusted, sender: { ...sender, id: 2 } }
     const guest = { ...trusted, sender: { ...sender, getType: () => 'webview' } }

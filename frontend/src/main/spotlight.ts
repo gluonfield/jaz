@@ -22,9 +22,9 @@ interface Rect {
 }
 
 let launcher: BrowserWindow | null = null
-// macOS vibrancy fills a whole window, so the card's frosted material is its
-// own content-less window under the full-screen launcher, following the card.
-let plate: BaseWindow | null = null
+// macOS vibrancy fills a whole window, so the card's frosted glass is its own
+// content-less window just under the full-screen launcher, following the card.
+let glass: BaseWindow | null = null
 let card: Rect | null = null
 let attachSession: (window: BrowserWindow) => void
 
@@ -69,8 +69,7 @@ function buildLauncher(): BrowserWindow {
   })
   win.on('blur', hideLauncher)
   win.on('closed', () => {
-    plate?.destroy()
-    plate = null
+    glass?.destroy()
     if (launcher === win) launcher = null
   })
   attachSession(win)
@@ -82,7 +81,7 @@ function buildLauncher(): BrowserWindow {
   return win
 }
 
-function buildPlate(): BaseWindow {
+function buildGlass(): BaseWindow {
   const win = new BaseWindow({
     show: false,
     frame: false,
@@ -98,10 +97,14 @@ function buildPlate(): BaseWindow {
     visualEffectState: 'active',
   })
   win.setIgnoreMouseEvents(true)
-  win.setAlwaysOnTop(true, 'pop-up-menu')
+  win.setAlwaysOnTop(true, 'screen-saver', -1)
   win.setVisibleOnAllWorkspaces(true, {
     visibleOnFullScreen: true,
     skipTransformProcessType: true,
+  })
+  // Quitting closes the glass before the launcher, whose blur still places it.
+  win.on('closed', () => {
+    if (glass === win) glass = null
   })
   return win
 }
@@ -109,25 +112,25 @@ function buildPlate(): BaseWindow {
 function ensureLauncher(): BrowserWindow {
   if (!launcher || launcher.isDestroyed()) {
     launcher = buildLauncher()
-    plate = buildPlate()
+    glass = buildGlass()
   }
   return launcher
 }
 
-function placePlate(): void {
-  if (!plate) return
+function placeGlass(): void {
+  if (!glass) return
   if (!card || !launcher?.isVisible()) {
-    plate.hide()
+    glass.hide()
     return
   }
   const origin = launcher.getBounds()
-  plate.setBounds({
+  glass.setBounds({
     x: origin.x + Math.round(card.x),
     y: origin.y + Math.round(card.y),
     width: Math.round(card.width),
     height: Math.round(card.height),
   })
-  plate.showInactive()
+  glass.showInactive()
 }
 
 function coverCursorDisplay(win: BrowserWindow): void {
@@ -137,12 +140,12 @@ function coverCursorDisplay(win: BrowserWindow): void {
 function presentLauncher(win: BrowserWindow): void {
   win.show()
   win.focus()
-  placePlate()
+  placeGlass()
 }
 
 function concealLauncher(win: BrowserWindow): void {
   win.hide()
-  placePlate()
+  placeGlass()
 }
 
 function showLauncher(): void {
@@ -222,26 +225,30 @@ function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(value, max))
 }
 
-function isRect(value: unknown): value is Rect {
-  const r = value as Rect
-  return Boolean(r) && [r.x, r.y, r.width, r.height].every((n) => typeof n === 'number')
+// The launcher's page shares the app's zoom, so the rects it sends are CSS
+// pixels; its zoom factor scales them to screen points.
+function screenRect(value: unknown, zoom: number): Rect | null {
+  const { x, y, width, height } = (value ?? {}) as Rect
+  if (![x, y, width, height].every((n) => typeof n === 'number')) return null
+  return { x: x * zoom, y: y * zoom, width: width * zoom, height: height * zoom }
 }
 
 export function setupLauncher(attach: (window: BrowserWindow) => void): void {
   attachSession = attach
   if (process.platform !== 'darwin') return
-  ipcMain.handle('jaz:capture-screen-rect', (event, rect) => {
+  ipcMain.handle('jaz:capture-screen-rect', (event, value) => {
     trustedWindow(event)
     if (event.sender !== launcher?.webContents) throw new Error('Requires the Jaz launcher')
-    return isRect(rect) ? captureScreenRect(rect) : { ok: false }
+    const rect = screenRect(value, event.sender.getZoomFactor())
+    return rect ? captureScreenRect(rect) : { ok: false }
   })
   ipcMain.on('jaz:hide-launcher', trustedWindowListener((event) => {
     if (event.sender === launcher?.webContents) hideLauncher()
   }))
-  ipcMain.on('jaz:launcher-card', trustedWindowListener((event, rect) => {
+  ipcMain.on('jaz:launcher-glass', trustedWindowListener((event, value) => {
     if (event.sender !== launcher?.webContents) return
-    card = isRect(rect) ? rect : null
-    placePlate()
+    card = screenRect(value, event.sender.getZoomFactor())
+    placeGlass()
   }))
   globalShortcut.register(LAUNCHER_SHORTCUT, toggleLauncher)
 }
