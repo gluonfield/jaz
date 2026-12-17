@@ -7,12 +7,45 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/gluonfield/jaz/backend/internal/processenv"
 )
+
+func TestCodexNativeLaunch(t *testing.T) {
+	executable, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	env := map[string]string{"CODEX_PATH": executable, "JAZ_TEST_CODEX_LAUNCH": "1"}
+	cleanup, err := configureCodexEnv(env, AgentConfig{}, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(cleanup)
+	for _, args := range [][]string{{"app-server", "-c", "model_provider=openai"}, {"debug", "models", "--bundled"}} {
+		cmd := exec.CommandContext(t.Context(), env["CODEX_PATH"], args...)
+		cmd.Env = processenv.List(env)
+		out, err := cmd.Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := args
+		if args[0] == "app-server" {
+			want = append(want, "-c", "features.apps=false", "-c", "features.plugins=false", "-c", "features.remote_plugin=false")
+		}
+		var got []string
+		if err := json.Unmarshal(out, &got); err != nil || !slices.Equal(got, want) {
+			t.Fatalf("native Codex received %s, want %v", out, want)
+		}
+	}
+}
 
 func TestCodexConfigProcessHelper(t *testing.T) {
 	if os.Getenv("JAZ_CODEX_CONFIG_PROBE") != "1" {

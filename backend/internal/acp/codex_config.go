@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/gluonfield/jaz/backend/internal/codexauthbridge"
 	modelprovider "github.com/gluonfield/jaz/backend/internal/provider"
 )
 
@@ -55,6 +56,9 @@ func configureCodexEnv(
 ) (func(), error) {
 	config, err := decodeCodexConfig(env["CODEX_CONFIG"])
 	if err != nil {
+		return nil, err
+	}
+	if err := codexauthbridge.ConfigureLaunch(env, config); err != nil {
 		return nil, err
 	}
 	config["sandbox_mode"] = "danger-full-access"

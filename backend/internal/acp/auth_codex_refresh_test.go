@@ -5,8 +5,11 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/gluonfield/jaz/backend/internal/codexauthbridge"
 )
 
 func TestCodexRefreshUsesAccountRPCOnly(t *testing.T) {
@@ -56,6 +59,16 @@ func (r refreshAdapter) ResolveAdapter(context.Context, string) (AdapterLaunch, 
 }
 
 func TestMain(m *testing.M) {
+	if os.Getenv("JAZ_TEST_CODEX_LAUNCH") == "1" {
+		if codexauthbridge.Enabled(os.Args[1:]) {
+			if codexauthbridge.Run(context.Background(), os.Args[1:]) != nil {
+				os.Exit(1)
+			}
+			return
+		}
+		_ = json.NewEncoder(os.Stdout).Encode(os.Args[1:])
+		return
+	}
 	if dir := os.Getenv("COPILOT_JAZ_TEST_CLI"); dir != "" {
 		os.Exit(runFakeCopilotCLI(dir))
 	}
@@ -69,7 +82,7 @@ func TestMain(m *testing.M) {
 	if dir == "" {
 		os.Exit(m.Run())
 	}
-	if len(os.Args) != 2 || os.Args[1] != "app-server" {
+	if !slices.Equal(os.Args[1:], []string{"app-server", "-c", "features.apps=false", "-c", "features.plugins=false", "-c", "features.remote_plugin=false"}) {
 		os.Exit(7)
 	}
 	if os.Getenv("CODEX_HOME") != dir || os.Getenv("OPENAI_API_KEY") != "" {

@@ -15,7 +15,7 @@ func main() {
 	args, action := commandArgs(os.Args[1:])
 	if action != mainDesktopFiles && codexauthbridge.Enabled(os.Args[1:]) {
 		if err := codexauthbridge.Run(context.Background(), os.Args[1:]); err != nil {
-			fmt.Fprintln(os.Stderr, "Codex workspace authentication:", err)
+			fmt.Fprintln(os.Stderr, "Codex launch:", err)
 			os.Exit(1)
 		}
 		return

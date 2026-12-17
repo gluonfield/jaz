@@ -40,6 +40,13 @@ func TestTurnOneUsesNativeStartupContextAcrossACPAgents(t *testing.T) {
 					command.Args = append(command.Args, "--")
 					cfg.Agents[agent] = command
 				}
+				if agent == acp.AgentCopilot {
+					launch := cfg.Agents[agent]
+					cfg.Adapters = fakeAdapterResolver{launch: acp.AdapterLaunch{Command: launch.Command, Args: append(launch.Args, "--")}}
+					builtin := acp.BuiltinAgents()[agent]
+					builtin.Env = launch.Env
+					cfg.Agents[agent] = builtin
+				}
 				cfg.SystemPrompt = staticPrompt("Base startup policy")
 				cfg.TurnContext = func(context.Context, string, string) (prompt.Sections, error) {
 					return prompt.Sections{
@@ -110,6 +117,9 @@ func readStartupInstructions(t *testing.T, agent, capture, config string) string
 		}
 		path = files[0]
 	case acp.AgentCopilot:
+		if !slices.Contains(startup.Args, "--disable-builtin-mcps") {
+			t.Fatalf("Copilot can still load its built-in connectors: %v", startup.Args)
+		}
 		path = filepath.Join(startup.CopilotDirectories, "jaz.instructions.md")
 	case acp.AgentOpenCode:
 		data, err := os.ReadFile(config)

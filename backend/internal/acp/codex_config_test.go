@@ -13,7 +13,7 @@ import (
 
 func TestConfigureCodexEnv(t *testing.T) {
 	env := map[string]string{
-		"CODEX_CONFIG":        `{"features":{"existing":true},"model_providers":{"keep":{"name":"Keep"}}}`,
+		"CODEX_CONFIG":        `{"features":{"existing":true,"apps":true,"plugins":true},"features.remote_plugin":true,"model_providers":{"keep":{"name":"Keep"}}}`,
 		codexModelMetadataEnv: `{"id":"moonshotai/kimi-k3","display_name":"Kimi K3","context_window":1048576}`,
 	}
 	cfg := AgentConfig{
@@ -47,8 +47,11 @@ func TestConfigureCodexEnv(t *testing.T) {
 		t.Fatalf("config = %#v", config)
 	}
 	features := config["features"].(map[string]any)
-	if !reflect.DeepEqual(features, map[string]any{"existing": true}) {
+	if !reflect.DeepEqual(features, map[string]any{"existing": true, "apps": false, "plugins": false, "remote_plugin": false}) {
 		t.Fatalf("features = %#v", features)
+	}
+	if _, ok := config["features.remote_plugin"]; ok {
+		t.Fatal("dotted override can re-enable remote plugins")
 	}
 	modelProviders := config["model_providers"].(map[string]any)
 	if !reflect.DeepEqual(modelProviders["keep"], map[string]any{"name": "Keep"}) {
@@ -77,6 +80,10 @@ func TestConfigureCodexEnvKeepsOpenAIAccountAuthNative(t *testing.T) {
 	config, err := decodeCodexConfig(env["CODEX_CONFIG"])
 	if err != nil {
 		t.Fatal(err)
+	}
+	features, _ := config["features"].(map[string]any)
+	if features["apps"] != false || features["plugins"] != false || features["remote_plugin"] != false {
+		t.Fatalf("native plugin discovery enabled: %#v", features)
 	}
 	if config["model_provider"] != "openai" {
 		t.Fatalf("env = %#v, config = %#v", env, config)

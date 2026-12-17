@@ -8,19 +8,31 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 
 	"github.com/gluonfield/jaz/backend/internal/acpcredentials"
 )
 
 func Enabled(args []string) bool {
-	return os.Getenv(brokerURLEnv) != "" && slices.Contains(args, "app-server")
+	if os.Getenv(nativeExecutableEnv) == "" || len(args) == 0 {
+		return false
+	}
+	return args[0] == "app-server" || slices.Equal(args, []string{"debug", "models", "--bundled"})
 }
 
 func Run(ctx context.Context, args []string) error {
+	appServer := args[0] == "app-server"
+	if appServer {
+		args = AppServerArgs(args[1:]...)
+	}
 	cmd := exec.CommandContext(ctx, os.Getenv(nativeExecutableEnv), args...)
+	if cmd.Err != nil {
+		return cmd.Err
+	}
 	cmd.Env = slices.DeleteFunc(os.Environ(), func(entry string) bool {
 		name, _, _ := strings.Cut(entry, "=")
 		switch name {
@@ -30,6 +42,13 @@ func Run(ctx context.Context, args []string) error {
 			return false
 		}
 	})
+	if !appServer || os.Getenv(brokerURLEnv) == "" {
+		if runtime.GOOS != "windows" {
+			return syscall.Exec(cmd.Path, cmd.Args, cmd.Env)
+		}
+		cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+		return cmd.Run()
+	}
 	childIn, err := cmd.StdinPipe()
 	if err != nil {
 		return err

@@ -353,7 +353,7 @@ func BuiltinAgents() AgentCatalog {
 		},
 		AgentCopilot: {
 			ManagedAdapter:     "copilot",
-			ManagedAdapterArgs: []string{"--acp", "--stdio"},
+			ManagedAdapterArgs: []string{"--acp", "--stdio", "--disable-builtin-mcps"},
 		},
 		AgentMicrosoftCopilot: {
 			BuiltinBridge: true,

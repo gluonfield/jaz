@@ -19,7 +19,12 @@ func TestProcessEnvScrubsClaudeHostOAuthWhenAutoSelectsJazProfile(t *testing.T) 
 	t.Setenv("PATH", "/bin")
 	t.Setenv("CLAUDE_CODE_OAUTH_TOKEN", "host-token")
 
-	env := NewManager(nil, Config{Root: root}, nil).processEnv("claude", AgentConfig{})
+	env := NewManager(nil, Config{Root: root}, nil).processEnv("claude", AgentConfig{
+		Env: map[string]string{"ENABLE_CLAUDEAI_MCP_SERVERS": "true"},
+	})
+	if env["ENABLE_CLAUDEAI_MCP_SERVERS"] != "false" {
+		t.Fatal("Claude can still import account connectors")
+	}
 
 	if env["CLAUDE_CONFIG_DIR"] != jazConfigDir {
 		t.Fatalf("CLAUDE_CONFIG_DIR = %q, want %q", env["CLAUDE_CONFIG_DIR"], jazConfigDir)

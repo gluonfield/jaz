@@ -16,16 +16,11 @@ import (
 )
 
 const (
-	brokerURLEnv        = "JAZ_CODEX_PROFILE_URL"
-	brokerTokenEnv      = "JAZ_CODEX_PROFILE_TOKEN"
-	nativeExecutableEnv = "JAZ_CODEX_PROFILE_EXECUTABLE"
+	brokerURLEnv   = "JAZ_CODEX_PROFILE_URL"
+	brokerTokenEnv = "JAZ_CODEX_PROFILE_TOKEN"
 )
 
-func Install(ctx context.Context, env map[string]string, executable string, resolve func(context.Context, int64) (acpcredentials.Profile, error)) (func(), error) {
-	proxy, err := os.Executable()
-	if err != nil {
-		return nil, err
-	}
+func Install(ctx context.Context, env map[string]string, resolve func(context.Context, int64) (acpcredentials.Profile, error)) (func(), error) {
 	listener, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		return nil, err
@@ -55,10 +50,8 @@ func Install(ctx context.Context, env map[string]string, executable string, reso
 	}
 	go func() { _ = srv.Serve(listener) }()
 	stop := context.AfterFunc(ctx, func() { _ = srv.Close() })
-	env["CODEX_PATH"] = proxy
 	env[brokerURLEnv] = "http://" + listener.Addr().String()
 	env[brokerTokenEnv] = token
-	env[nativeExecutableEnv] = executable
 	return func() {
 		stop()
 		_ = listener.Close()

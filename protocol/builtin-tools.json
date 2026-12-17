@@ -84,7 +84,7 @@
     }
   },
   "plugins_search": {
-    "description": "Search all Jaz Marketplace plugins and connectors, including uninstalled ones. Check current Jaz status before answering, even if a provider has its own tool. To suggest a match, place its preview_link alone in a paragraph for a live card with details and available actions.",
+    "description": "Search all Jaz Marketplace plugins and connectors, including uninstalled ones. Check current Jaz status before answering. To suggest a match, place its preview_link alone in a paragraph for a live card with details and available actions.",
     "inputSchema": {
       "type": "object",
       "properties": {
