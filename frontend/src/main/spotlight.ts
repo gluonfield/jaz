@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import {
+  BaseWindow,
   BrowserWindow,
   desktopCapturer,
   globalShortcut,
@@ -21,6 +22,10 @@ interface Rect {
 }
 
 let launcher: BrowserWindow | null = null
+// macOS vibrancy fills a whole window, so the card's frosted material is its
+// own content-less window under the full-screen launcher, following the card.
+let plate: BaseWindow | null = null
+let card: Rect | null = null
 let attachSession: (window: BrowserWindow) => void
 
 function preloadPath(): string {
@@ -64,6 +69,8 @@ function buildLauncher(): BrowserWindow {
   })
   win.on('blur', hideLauncher)
   win.on('closed', () => {
+    plate?.destroy()
+    plate = null
     if (launcher === win) launcher = null
   })
   attachSession(win)
@@ -75,9 +82,52 @@ function buildLauncher(): BrowserWindow {
   return win
 }
 
+function buildPlate(): BaseWindow {
+  const win = new BaseWindow({
+    show: false,
+    frame: false,
+    transparent: true,
+    resizable: false,
+    movable: false,
+    fullscreenable: false,
+    minimizable: false,
+    maximizable: false,
+    focusable: false,
+    type: 'panel',
+    vibrancy: 'popover',
+    visualEffectState: 'active',
+  })
+  win.setIgnoreMouseEvents(true)
+  win.setAlwaysOnTop(true, 'pop-up-menu')
+  win.setVisibleOnAllWorkspaces(true, {
+    visibleOnFullScreen: true,
+    skipTransformProcessType: true,
+  })
+  return win
+}
+
 function ensureLauncher(): BrowserWindow {
-  if (!launcher || launcher.isDestroyed()) launcher = buildLauncher()
+  if (!launcher || launcher.isDestroyed()) {
+    launcher = buildLauncher()
+    plate = buildPlate()
+  }
   return launcher
+}
+
+function placePlate(): void {
+  if (!plate) return
+  if (!card || !launcher?.isVisible()) {
+    plate.hide()
+    return
+  }
+  const origin = launcher.getBounds()
+  plate.setBounds({
+    x: origin.x + Math.round(card.x),
+    y: origin.y + Math.round(card.y),
+    width: Math.round(card.width),
+    height: Math.round(card.height),
+  })
+  plate.showInactive()
 }
 
 function coverCursorDisplay(win: BrowserWindow): void {
@@ -87,6 +137,12 @@ function coverCursorDisplay(win: BrowserWindow): void {
 function presentLauncher(win: BrowserWindow): void {
   win.show()
   win.focus()
+  placePlate()
+}
+
+function concealLauncher(win: BrowserWindow): void {
+  win.hide()
+  placePlate()
 }
 
 function showLauncher(): void {
@@ -98,7 +154,7 @@ function showLauncher(): void {
 
 function hideLauncher(): void {
   if (!launcher || launcher.isDestroyed() || !launcher.isVisible()) return
-  launcher.hide()
+  concealLauncher(launcher)
 }
 
 function toggleLauncher(): void {
@@ -131,7 +187,7 @@ async function captureScreenRect(rect: Rect): Promise<{ ok: boolean; data?: stri
     if (!(await ensureScreenPermission())) return { ok: false, denied: true }
     const display = screen.getDisplayMatching(win.getBounds())
 
-    win.hide()
+    concealLauncher(win)
     await delay(120)
     const sources = await desktopCapturer.getSources({
       types: ['screen'],
@@ -181,6 +237,11 @@ export function setupLauncher(attach: (window: BrowserWindow) => void): void {
   })
   ipcMain.on('jaz:hide-launcher', trustedWindowListener((event) => {
     if (event.sender === launcher?.webContents) hideLauncher()
+  }))
+  ipcMain.on('jaz:launcher-card', trustedWindowListener((event, rect) => {
+    if (event.sender !== launcher?.webContents) return
+    card = isRect(rect) ? rect : null
+    placePlate()
   }))
   globalShortcut.register(LAUNCHER_SHORTCUT, toggleLauncher)
 }

@@ -48,6 +48,7 @@ export interface ClientRuntime {
   openExternalURL?: (url: string) => void
   captureScreenRect?: (rect: { x: number; y: number; width: number; height: number }) => Promise<{ ok: boolean; data?: string; denied?: boolean }>
   hideLauncher?: () => void
+  placeLauncherCard?: (rect: { x: number; y: number; width: number; height: number } | null) => void
   onLauncherShown?: (handler: () => void) => () => void
   openInMain?: (path: string, state?: OpenRouteState) => void
   onOpenRoute?: (handler: (path: string, state?: OpenRouteState) => void) => () => void
@@ -122,6 +123,7 @@ function createRuntime(): ClientRuntime {
       openExternalURL: electron.openExternalURL,
       captureScreenRect: electron.captureScreenRect,
       hideLauncher: electron.hideLauncher,
+      placeLauncherCard: electron.placeLauncherCard,
       onLauncherShown: electron.onLauncherShown,
       openInMain: electron.openInMain,
       onOpenRoute: electron.onOpenRoute,

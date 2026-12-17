@@ -8,6 +8,7 @@ import { IconButton } from '@/components/ui/IconButton'
 import { IconSwap } from '@/components/ui/IconSwap'
 import { submitNewSession, type OpeningAttempt } from '@/routes/-newSessionSubmission'
 import { createSession } from '@/lib/api/sessions'
+import { useEffectsEnabled } from '@/lib/appearance'
 import { clientRuntime } from '@/lib/clientRuntime'
 import { dictationText } from '@/lib/dictationText'
 import { useDictation } from '@/lib/hooks/useDictation'
@@ -16,11 +17,6 @@ export const Route = createFileRoute('/launcher')({
   component: LauncherPage,
 })
 
-interface Shot {
-  id: string
-  dataUrl: string
-}
-
 interface Selection {
   x: number
   y: number
@@ -28,17 +24,25 @@ interface Selection {
   h: number
 }
 
+interface Capture {
+  id: string
+  src: string
+  file: File
+}
+
 const DRAG_THRESHOLD = 6
 
 function LauncherPage() {
   const controls = useNewThreadControls()
   const voiceAvailable = useNewThreadVoice()
+  const effects = useEffectsEnabled()
   const [value, setValue] = useState('')
-  const [shots, setShots] = useState<Shot[]>([])
+  const [captures, setCaptures] = useState<Capture[]>([])
   const [sending, setSending] = useState(false)
   const [capturing, setCapturing] = useState(false)
   const [selection, setSelection] = useState<Selection | null>(null)
   const [error, setError] = useState('')
+  const cardRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const dictation = useDictation({
     identity: 'launcher',
@@ -57,7 +61,7 @@ function LauncherPage() {
 
   const reset = useCallback(() => {
     setValue('')
-    setShots([])
+    setCaptures([])
     setSelection(null)
     setError('')
     cancelDictation()
@@ -66,6 +70,23 @@ function LauncherPage() {
   useLayoutEffect(() => {
     if (inputRef.current) autosize(inputRef.current)
   }, [value])
+
+  // The card's frosted glass is a native window under this one that follows
+  // the card's box; with effects off the card is opaque and the glass hides.
+  useLayoutEffect(() => {
+    const card = cardRef.current!
+    const report = () => {
+      const { x, y, width, height } = card.getBoundingClientRect()
+      clientRuntime.placeLauncherCard?.(effects ? { x, y, width, height } : null)
+    }
+    const observer = new ResizeObserver(report)
+    observer.observe(card)
+    window.addEventListener('resize', report)
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('resize', report)
+    }
+  }, [effects])
 
   // A dismissed launcher stops listening.
   useEffect(() => {
@@ -85,7 +106,14 @@ function LauncherPage() {
     return clientRuntime.onLauncherShown?.(() => shown())
   }, [])
 
-  const removeShot = (id: string) => setShots((prev) => prev.filter((shot) => shot.id !== id))
+  // Escape dismisses from any control; open menus and dialogs stop it first.
+  useEffect(() => {
+    const dismiss = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') clientRuntime.hideLauncher?.()
+    }
+    window.addEventListener('keydown', dismiss)
+    return () => window.removeEventListener('keydown', dismiss)
+  }, [])
 
   const captureRect = async (rect: { x: number; y: number; width: number; height: number }) => {
     if (!clientRuntime.captureScreenRect) return
@@ -101,7 +129,9 @@ function LauncherPage() {
         setError("Couldn't capture that region — make sure Screen Recording is allowed.")
         return
       }
-      setShots((prev) => [...prev, { id: crypto.randomUUID(), dataUrl: `data:image/png;base64,${result.data}` }])
+      const src = `data:image/png;base64,${result.data}`
+      const file = await dataURLToFile(src, 'screenshot.png')
+      setCaptures((prev) => [...prev, { id: crypto.randomUUID(), src, file }])
     } finally {
       setCapturing(false)
       focusInput()
@@ -112,7 +142,6 @@ function LauncherPage() {
     if (event.button !== 0 || sending || capturing) return
     const sx = event.clientX
     const sy = event.clientY
-    setSelection({ x: sx, y: sy, w: 0, h: 0 })
     const move = (e: PointerEvent) => {
       setSelection({
         x: Math.min(sx, e.clientX),
@@ -167,7 +196,7 @@ function LauncherPage() {
     const text = draft.trim()
     if (!text) return
     void launch(async () => {
-      const files = await Promise.all(shots.map((shot) => dataURLToFile(shot.dataUrl, 'screenshot.png')))
+      const files = captures.map((capture) => capture.file)
       await submitNewSession(controls.sessionConfig(), text, { files }, ({ sessionId }) => {
         clientRuntime.openInMain?.(`/sessions/${sessionId}`)
       }, openingAttempt)
@@ -180,11 +209,6 @@ function LauncherPage() {
   })
 
   const onKeyDown = (event: ReactKeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.key === 'Escape') {
-      event.preventDefault()
-      clientRuntime.hideLauncher?.()
-      return
-    }
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault()
       if (dictation.phase) void dictation.stop()
@@ -201,107 +225,105 @@ function LauncherPage() {
       <div className="absolute inset-0 cursor-crosshair" onPointerDown={onBackdropPointerDown} />
       {selection ? (
         <div
-          className="pointer-events-none absolute rounded-[3px] border-2 border-primary bg-primary/10"
+          className="pointer-events-none absolute rounded-[2px] shadow-[0_0_0_1px_rgb(255_255_255/0.9),0_0_0_100vmax_rgb(0_0_0/0.22)] transition-shadow duration-150 ease-out starting:shadow-[0_0_0_1px_rgb(255_255_255/0),0_0_0_100vmax_rgb(0_0_0/0)]"
           style={{ left: selection.x, top: selection.y, width: selection.w, height: selection.h }}
         />
       ) : null}
 
-      <div className="absolute bottom-[12%] left-1/2 w-[720px] max-w-[calc(100vw-2rem)] -translate-x-1/2">
-        <div
-          className="flex flex-col gap-1 rounded-[26px] bg-surface p-2 shadow-[var(--shadow-floating),0_24px_64px_-16px_rgb(0_0_0/0.35)]"
-          onKeyDownCapture={(event) => {
-            if (dictation.phase && event.key === 'Escape') {
-              event.preventDefault()
-              event.stopPropagation()
-              dictation.cancel()
-            }
-          }}
-        >
-          <div className="relative flex items-end gap-1">
-            <textarea
-              ref={inputRef}
-              rows={1}
-              value={value}
-              readOnly={dictation.phase !== null}
-              onChange={(event) => {
-                setValue(event.target.value)
-                setError('')
-                dictation.dismissError()
-              }}
-              onKeyDown={onKeyDown}
-              placeholder="What can I help you with today?"
-              className="max-h-32 min-w-0 flex-1 resize-none bg-transparent py-2 pl-3 text-[15px] leading-6 text-ink placeholder:text-ink-3 focus:outline-none"
-            />
-            <div className="flex h-10 shrink-0 items-center gap-1" inert={dictation.phase !== null}>
-              {dictation.showButton ? (
-                <IconButton
-                  size="lg"
-                  aria-label="Dictate"
-                  title={dictation.availability.available ? 'Dictate' : dictation.availability.reason || 'Checking dictation availability…'}
-                  disabled={sending || !dictation.availability.available}
-                  onClick={() => {
-                    focusInput()
-                    void dictation.start()
-                  }}
+      <div
+        ref={cardRef}
+        className={`absolute bottom-[12%] left-1/2 flex w-[560px] max-w-[calc(100vw-2rem)] -translate-x-1/2 cursor-text flex-col rounded-2xl p-3 ${effects ? '' : 'bg-surface shadow-[0_0_0_0.5px_rgb(0_0_0/0.12),0_24px_56px_-16px_rgb(0_0_0/0.34)]'}`}
+        onClick={(event) => {
+          if (!(event.target as HTMLElement).closest('button, textarea')) focusInput()
+        }}
+        onKeyDownCapture={(event) => {
+          if (dictation.phase && event.key === 'Escape') {
+            event.preventDefault()
+            event.stopPropagation()
+            dictation.cancel()
+          }
+        }}
+      >
+        {captures.length ? (
+          <div className="flex gap-2 px-0.5 pt-0.5 pb-2.5">
+            {captures.map((capture) => (
+              <figure key={capture.id} className="relative m-0 h-[62px] w-[88px]">
+                <img src={capture.src} alt="Screenshot" className="size-full rounded-[9px] object-cover object-left-top shadow-[0_0_0_0.5px_rgb(0_0_0/0.14),0_2px_6px_rgb(0_0_0/0.14)]" />
+                <button
+                  type="button"
+                  className="absolute -top-1.5 -right-1.5 grid size-[18px] place-items-center rounded-full bg-ink/80 text-bg ring-[1.5px] ring-bg transition-transform duration-150 after:absolute after:-inset-1.5 active:scale-[0.96]"
+                  aria-label="Remove screenshot"
+                  title="Remove screenshot"
+                  onClick={() => setCaptures((prev) => prev.filter((item) => item.id !== capture.id))}
                 >
-                  <Mic size={18} />
-                </IconButton>
-              ) : null}
-              <IconButton
-                variant="primary"
-                size="lg"
-                aria-label={voice ? 'Voice mode' : 'Send message'}
-                aria-keyshortcuts={voice ? undefined : 'Enter'}
-                title={voice ? 'Voice mode' : 'Send message'}
-                disabled={sending || (!voice && !typed)}
-                onClick={voice ? startVoice : () => submit()}
-              >
-                {sending ? (
-                  <LoaderCircle size={16} className="animate-spin motion-reduce:animate-none" />
-                ) : (
-                  <IconSwap id={voice ? 'voice' : 'send'}>{voice ? <AudioLines size={18} /> : <ArrowUp size={18} />}</IconSwap>
-                )}
-              </IconButton>
+                  <X size={10} strokeWidth={3} />
+                </button>
+              </figure>
+            ))}
+          </div>
+        ) : null}
+        <textarea
+          ref={inputRef}
+          rows={1}
+          value={value}
+          readOnly={dictation.phase !== null}
+          onChange={(event) => {
+            setValue(event.target.value)
+            setError('')
+            dictation.dismissError()
+          }}
+          onKeyDown={onKeyDown}
+          placeholder="Ask anything, or drag to capture the screen"
+          className="max-h-32 resize-none bg-transparent px-1.5 pt-1.5 pb-0.5 text-[15.5px] leading-[23px] tracking-[-0.008em] text-ink placeholder:text-ink-3 focus:outline-none"
+        />
+        {shownError ? (
+          <p className="px-1.5 pt-1 text-[13px] text-danger" role="alert">
+            {shownError}
+          </p>
+        ) : null}
+        <div className="mt-1.5 flex h-10 items-center justify-between gap-2">
+          {dictation.phase ? (
+            <div className="min-w-0 flex-1">
+              <DictationControls dictation={dictation} canSend={!sending} queue={false} />
             </div>
-            {dictation.phase ? (
-              <div className="absolute inset-0 flex flex-col justify-end bg-surface">
-                <DictationControls dictation={dictation} canSend={!sending} queue={false} />
+          ) : (
+            <>
+              <div className="flex min-w-0 items-center [&_.model-picker]:h-[30px] [&_.model-picker]:bg-white/55 [&_.model-picker]:text-[13px] [&_.model-picker]:text-ink [&_.model-picker]:shadow-[inset_0_0_0_0.5px_rgb(0_0_0/0.06)] dark:[&_.model-picker]:bg-white/8 dark:[&_.model-picker]:shadow-[inset_0_0_0_0.5px_rgb(255_255_255/0.08)]">
+                <AgentModelControls controls={controls} placement="above" disabled={sending} />
               </div>
-            ) : null}
-          </div>
-
-          {shots.length > 0 ? (
-            <div className="flex flex-wrap gap-2 px-3 py-1">
-              {shots.map((shot) => (
-                <div key={shot.id} className="relative">
-                  <img
-                    src={shot.dataUrl}
-                    alt="Captured screenshot"
-                    className="h-14 w-20 rounded-lg object-cover ring-1 ring-border/60"
-                  />
-                  <button
-                    type="button"
-                    aria-label="Remove screenshot"
-                    onClick={() => removeShot(shot.id)}
-                    className="absolute -top-1.5 -right-1.5 grid size-5 cursor-pointer place-items-center rounded-full bg-ink text-bg shadow-sm transition-colors hover:bg-ink/80"
+              <div className="flex shrink-0 items-center gap-1.5">
+                {dictation.showButton ? (
+                  <IconButton
+                    className="relative after:absolute after:-inset-1"
+                    aria-label="Dictate"
+                    title={dictation.availability.available ? 'Dictate' : dictation.availability.reason || 'Checking dictation availability…'}
+                    disabled={sending || !dictation.availability.available}
+                    onClick={() => {
+                      focusInput()
+                      void dictation.start()
+                    }}
                   >
-                    <X size={12} />
-                  </button>
-                </div>
-              ))}
-            </div>
-          ) : null}
-
-          {shownError ? (
-            <p className="px-3 text-[13px] text-danger" role="alert">
-              {shownError}
-            </p>
-          ) : null}
-
-          <div className="flex flex-wrap items-center gap-1.5">
-            <AgentModelControls controls={controls} placement="above" disabled={sending} />
-            <span className="ml-auto pr-2 text-[12px] text-ink-3">drag to screenshot · ↩ send · esc dismiss</span>
-          </div>
+                    <Mic size={16} />
+                  </IconButton>
+                ) : null}
+                <IconButton
+                  variant="primary"
+                  className="relative after:absolute after:-inset-1"
+                  aria-label={voice ? 'Voice mode' : 'Send message'}
+                  aria-keyshortcuts={voice ? undefined : 'Enter'}
+                  title={voice ? 'Voice mode' : 'Send message'}
+                  disabled={sending || (!voice && !typed)}
+                  onClick={voice ? startVoice : () => submit()}
+                >
+                  {sending ? (
+                    <LoaderCircle size={16} className="animate-spin motion-reduce:animate-none" />
+                  ) : (
+                    <IconSwap id={voice ? 'voice' : 'send'}>{voice ? <AudioLines size={16} /> : <ArrowUp size={16} />}</IconSwap>
+                  )}
+                </IconButton>
+              </div>
+            </>
+          )}
         </div>
       </div>
     </div>

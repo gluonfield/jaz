@@ -68,6 +68,7 @@ declare global {
         height: number
       }) => Promise<{ ok: boolean; data?: string; denied?: boolean }>
       hideLauncher: () => void
+      placeLauncherCard: (rect: { x: number; y: number; width: number; height: number } | null) => void
       onLauncherShown: (handler: () => void) => () => void
       openInMain: (path: string, state?: OpenRouteState) => void
       onOpenRoute: (handler: (path: string, state?: OpenRouteState) => void) => () => void

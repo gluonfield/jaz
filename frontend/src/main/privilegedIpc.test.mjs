@@ -12,6 +12,7 @@ if (process.env.JAZ_PRIVILEGED_IPC_TEST_CHILD === '1') {
   const display = { id: 1, bounds: { x: 0, y: 0, width: 20, height: 20 }, size: { width: 20, height: 20 }, scaleFactor: 1 }
   let toggle
   let visible = false
+  let glassShown = false
   let screenChecks = 0
 
   mock.module('electron', () => ({
@@ -19,6 +20,14 @@ if (process.env.JAZ_PRIVILEGED_IPC_TEST_CHILD === '1') {
     ipcMain: {
       handle: (name, fn) => handlers.set(name, fn),
       on: (name, fn) => listeners.set(name, fn),
+    },
+    BaseWindow: class {
+      setIgnoreMouseEvents() {}
+      setAlwaysOnTop() {}
+      setVisibleOnAllWorkspaces() {}
+      setBounds() {}
+      showInactive() { glassShown = true }
+      hide() { glassShown = false }
     },
     BrowserWindow: class {
       webContents = sender
@@ -57,19 +66,24 @@ if (process.env.JAZ_PRIVILEGED_IPC_TEST_CHILD === '1') {
   const { registerDictation } = await import('./dictation')
   const { scopedFileOperation } = await import('./desktopAppFiles')
 
-  test.if(process.platform === 'darwin')('only the trusted launcher main frame captures pixels or hides the launcher', async () => {
+  test.if(process.platform === 'darwin')('only the trusted launcher main frame captures pixels, places its glass or hides the launcher', async () => {
     setupLauncher(() => {})
     toggle()
     const capture = handlers.get('jaz:capture-screen-rect')
     const hide = listeners.get('jaz:hide-launcher')
+    const place = listeners.get('jaz:launcher-card')
     const rect = { x: 0, y: 0, width: 10, height: 10 }
     const anotherWindow = { ...trusted, sender: { ...sender, id: 2 } }
     const guest = { ...trusted, sender: { ...sender, getType: () => 'webview' } }
     for (const event of [subframe, guest, anotherWindow]) {
       expect(() => capture(event, rect)).toThrow()
+      place(event, rect)
+      expect(glassShown).toBe(false)
       hide(event)
       expect(visible).toBe(true)
     }
+    place(trusted, rect)
+    expect(glassShown).toBe(true)
     const url = mainFrame.url
     mainFrame.url = 'https://untrusted.example/'
     expect(() => capture(trusted, rect)).toThrow('trusted Jaz window')
