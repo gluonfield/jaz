@@ -32,7 +32,7 @@ import { findFileReferences, isFileURL, parseFileReference, resolveFileLink } fr
 import { FileReaderLinkProvider, useFileLinks } from '@/lib/fileLinks'
 export { FileReaderLinkProvider } from '@/lib/fileLinks'
 import { CodeBlock } from './CodeBlock'
-import { ConnectCard } from './ConnectCard'
+import { PluginSuggestions } from './PluginSuggestions'
 import { encodeMention } from './mentionCodec'
 import { MentionPill } from '@/components/session/mentions'
 import { pluginIdFromTarget } from './pluginMentions'
@@ -95,32 +95,29 @@ type MarkdownNode = {
   data?: { hName: string; hProperties: Record<string, string> }
 }
 
-const CONNECT_LINK = /^jaz:\/\/(?:connect\/([\w.-]+)|plugin\/([\w.-]+)\/connect)$/
+const PLUGIN_LINK = /^jaz:\/\/(?:connect\/([\w.-]+)|plugin\/([\w.-]+)(?:\/connect)?)$/
 
-// A paragraph holding only jaz://plugin/<id>/connect or jaz://connect/<id>
-// links, bare or labelled, becomes one connect card per link. In a sentence or
-// code the link stays text.
-function remarkConnectCards() {
+function remarkPluginCards() {
   return function replace(node: MarkdownNode): void {
     if (!node.children) return
     node.children = node.children.flatMap((child) => {
-      const plugins = child.type === 'paragraph' ? connectCardPlugins(child) : null
+      const plugins = child.type === 'paragraph' ? suggestedPlugins(child) : null
       if (!plugins) {
         replace(child)
         return [child]
       }
-      return plugins.map((plugin) => ({ type: 'connectCard', data: { hName: 'connect-card', hProperties: { plugin } } }))
+      return [{ type: 'pluginCard', data: { hName: 'plugin-card', hProperties: { ids: [...new Set(plugins)].join(' ') } } }]
     })
   }
 }
 
-function connectCardPlugins(paragraph: MarkdownNode): string[] | null {
+function suggestedPlugins(paragraph: MarkdownNode): string[] | null {
   const plugins: string[] = []
   for (const child of paragraph.children ?? []) {
     if (child.type !== 'link' && child.type !== 'text' && child.type !== 'break') return null
     const links = child.type === 'link' ? [child.url ?? ''] : (child.value ?? '').split(/\s+/).filter(Boolean)
     for (const link of links) {
-      const match = CONNECT_LINK.exec(link)
+      const match = PLUGIN_LINK.exec(link)
       const plugin = match?.[1] || match?.[2]
       if (!plugin) return null
       plugins.push(plugin)
@@ -234,7 +231,7 @@ const ReplyTable: TableComponent = ({ node, children, ...props }) => {
 }
 
 const REMARK_PLUGINS = [remarkGfm, [remarkMath, { singleDollarTextMath: false }], remarkMathDelimiters, remarkFileReferences, remarkHeadingAnchors] satisfies Options['remarkPlugins']
-const CHAT_REMARK_PLUGINS = [...REMARK_PLUGINS, remarkConnectCards]
+const CHAT_REMARK_PLUGINS = [...REMARK_PLUGINS, remarkPluginCards]
 const USER_REMARK_PLUGINS = [...CHAT_REMARK_PLUGINS, remarkLineBreaks]
 const REHYPE_PLUGINS = [[rehypeKatex, { trust: false }]] satisfies Options['rehypePlugins']
 const STREAMING_REHYPE_PLUGINS = [rehypeStreamReveal, ...REHYPE_PLUGINS]
@@ -289,7 +286,7 @@ function BaseMarkdown({
     if (mentions?.size) plugins.push([remarkMentions, mentions])
     return plugins
   }, [documentCards, files, mentions, remarkPlugins])
-  const components = useMemo<Components>(() => ({ a: Link, img: MarkdownFileImage, pre: CodeBlock, table: Table, 'connect-card': ConnectCard, 'markdown-document': MarkdownDocument }), [Link, Table])
+  const components = useMemo<Components>(() => ({ a: Link, img: MarkdownFileImage, pre: CodeBlock, table: Table, 'plugin-card': PluginSuggestions, 'markdown-document': MarkdownDocument }), [Link, Table])
   return (
     <div ref={rootRef} className={className} data-markdown-root>
       <Markdown

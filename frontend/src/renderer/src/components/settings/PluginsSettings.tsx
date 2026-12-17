@@ -14,18 +14,13 @@ import { isCloudAuthExpiredError } from '@/lib/api/cloudGitHub'
 import {
   addPluginSource,
   disconnectPluginAccount,
-  installPlugin,
   refreshPluginSources,
   removePlugin,
   removePluginSource,
-  setPluginEnabled,
   updatePlugin,
   type Plugin,
   type PluginInstallInput,
-  type PluginInstallResult,
 } from '@/lib/api/plugins'
-import { useCloudSession, useIsCloudViewer } from '@/lib/cloudSession'
-import { activeCloudWorkspace } from '@/lib/cloudWorkspaceDisplay'
 import { keys } from '@/lib/query/keys'
 import { AddPluginModal, type AddPluginMode } from './AddPluginModal'
 import { CloudGitHubPluginSection } from './CloudGitHubPluginSection'
@@ -33,10 +28,10 @@ import { ConnectionQRModal } from './ConnectionQRModal'
 import { MarketplacesModal } from './MarketplacesModal'
 import { PluginDetailModal } from './PluginDetailModal'
 import { browsePlugins, type CatalogGroup, indexPlugins, PLUGIN_BATCH, revealedGroups } from '@/components/settings/pluginCatalogBrowse'
-import { pluginCanConnect, pluginNeedsConfig, pluginSummary } from './pluginFormatting'
+import { pluginCanConnect, pluginSummary } from './pluginFormatting'
 import { PluginAvatar } from './PluginVisuals'
-import { CLOUD_GITHUB_ACCOUNT_ID, useCloudGitHubPlugin } from './useCloudGitHubPlugin'
-import { usePluginSignIn } from './usePluginSignIn'
+import { CLOUD_GITHUB_ACCOUNT_ID } from './useCloudGitHubPlugin'
+import { usePluginActions } from './usePluginActions'
 
 const CONNECTED_PREVIEW_LIMIT = 4
 const PLUGIN_GRID = 'grid grid-cols-1 gap-x-8 sm:grid-cols-2'
@@ -50,11 +45,6 @@ export function PluginsSettings({
 } = {}) {
   const queryClient = useQueryClient()
   const toast = useToast()
-  const cloud = useCloudSession()
-  const isViewer = useIsCloudViewer()
-  const workspace = activeCloudWorkspace(cloud)
-  const isCloudActive = Boolean(workspace)
-  const canManageOrgPlugins = !isCloudActive || (!isViewer && cloud.user?.role?.trim().toLowerCase() === 'admin')
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState('')
   const [localSelectedID, setLocalSelectedID] = useState<string | null>(selectedPlugin ?? null)
@@ -71,44 +61,11 @@ export function PluginsSettings({
     setLocalSelectedID(next)
   }
 
-  const signIn = usePluginSignIn({ onStartAccepted: () => setSelectedID(null) })
-  const catalog = signIn.catalog
-  const cloudGitHub = useCloudGitHubPlugin(isCloudActive, isViewer)
-
-  const allPlugins = useMemo(() => {
-    if (!cloudGitHub.plugin) return signIn.plugins
-    if (signIn.plugins.some((plugin) => plugin.id === cloudGitHub.id)) return signIn.plugins
-    return [cloudGitHub.plugin, ...signIn.plugins]
-  }, [cloudGitHub.id, cloudGitHub.plugin, signIn.plugins])
-
+  const {
+    workspace, isViewer, isCloudActive, canManageOrgPlugins, catalog, allPlugins, signIn, cloudGitHub,
+    isCloudGitHub, quickAction, install, installMarketplacePlugin, toggleEnabled, invalidateAll, reportInstall,
+  } = usePluginActions(setSelectedID, () => setAddMode(null))
   const sources = useMemo(() => catalog.data?.sources ?? [], [catalog.data?.sources])
-
-  const invalidateAll = () =>
-    Promise.all([keys.plugins, keys.mcpServers, keys.mcpApps].map((queryKey) => queryClient.invalidateQueries({ queryKey })))
-
-  const isCloudGitHub = (plugin: Pick<Plugin, 'id'> | null | undefined): boolean =>
-    Boolean(isCloudActive && plugin?.id === cloudGitHub.id)
-
-  const reportInstall = (result: PluginInstallResult, action: 'Installed' | 'Updated') => {
-    if (result.plugins.length) {
-      toast(`${action} ${result.plugins.map((plugin) => plugin.display_name).join(', ')}`)
-    }
-    if (result.skipped?.length) {
-      toast(`Skipped ${result.skipped.map((plugin) => `${plugin.name}: ${plugin.reason}`).join('; ')}`)
-    }
-  }
-
-  const install = useMutation({
-    mutationFn: (input: PluginInstallInput) => installPlugin(input),
-    onSuccess: (result) => {
-      reportInstall(result, 'Installed')
-      setAddMode(null)
-      const needsConfig = result.plugins.find(pluginNeedsConfig)
-      if (needsConfig) setSelectedID(needsConfig.id)
-    },
-    onError: (error: Error) => toast(`Couldn't install: ${error.message}`, 'danger'),
-    onSettled: invalidateAll,
-  })
 
   const update = useMutation({
     mutationFn: (id: string) => updatePlugin(id),
@@ -131,13 +88,6 @@ export function PluginsSettings({
     mutationFn: (accountID: string) => disconnectPluginAccount(accountID),
     onSuccess: () => toast('Disconnected'),
     onError: (error: Error) => toast(`Couldn't disconnect: ${error.message}`, 'danger'),
-    onSettled: invalidateAll,
-  })
-
-  const toggleEnabled = useMutation({
-    mutationFn: ({ id, enabled }: { id: string; enabled: boolean }) => setPluginEnabled(id, enabled),
-    onSuccess: (updated) => toast(`${updated.enabled ? 'Enabled' : 'Disabled'} ${updated.display_name}`),
-    onError: (error: Error) => toast(`Couldn't update plugin: ${error.message}`, 'danger'),
     onSettled: invalidateAll,
   })
 
@@ -197,49 +147,6 @@ export function PluginsSettings({
     () => allPlugins.find((plugin) => plugin.id === selectedID) ?? null,
     [allPlugins, selectedID],
   )
-
-  const installMarketplacePlugin = (plugin: Plugin) => {
-    if (!plugin.source?.repository) return
-    install.mutate({
-      repository: plugin.source.repository,
-      ref: plugin.source.ref,
-      paths: plugin.source.path ? [plugin.source.path] : undefined,
-      plugin_id: plugin.id,
-      source_id: plugin.source.id,
-    })
-  }
-
-  const quickAdd = (plugin: Plugin) => {
-    if (isCloudGitHub(plugin)) {
-      if (cloudGitHub.canQuickConnect) {
-        cloudGitHub.connect()
-        return
-      }
-      setSelectedID(plugin.id)
-      return
-    }
-    if (plugin.auth && pluginCanConnect(plugin)) {
-      if (!isViewer) signIn.start(plugin)
-      return
-    }
-    if (!plugin.installed) {
-      if (canManageOrgPlugins) installMarketplacePlugin(plugin)
-      return
-    }
-    if (isCloudActive && !isViewer && !plugin.enabled) {
-      toggleEnabled.mutate({ id: plugin.id, enabled: true })
-      return
-    }
-    setSelectedID(plugin.id)
-  }
-
-  const canQuickAdd = (plugin: Plugin): boolean => {
-    if (isViewer) return false
-    if (isCloudGitHub(plugin)) return cloudGitHub.canQuickConnect
-    if (plugin.auth) return pluginCanConnect(plugin)
-    if (!plugin.installed) return canManageOrgPlugins
-    return isCloudActive && !plugin.enabled
-  }
 
   const disconnectingAccountID = disconnect.isPending ? disconnect.variables : undefined
 
@@ -383,20 +290,16 @@ export function PluginsSettings({
             top={header}
             groups={groups}
             total={total}
-            renderPlugin={(plugin) => (
-              <CatalogPluginRow
+            renderPlugin={(plugin) => {
+              const action = quickAction(plugin)
+              return <CatalogPluginRow
                 key={plugin.id}
                 plugin={plugin}
-                busy={
-                  (isCloudGitHub(plugin) && cloudGitHub.connecting) ||
-                  (signIn.isConnecting && signIn.connectingPluginID === plugin.id) ||
-                  (install.isPending && install.variables?.plugin_id === plugin.id) ||
-                  (toggleEnabled.isPending && toggleEnabled.variables?.id === plugin.id)
-                }
+                busy={Boolean(action?.busy)}
                 onOpen={() => setSelectedID(plugin.id)}
-                onAdd={canQuickAdd(plugin) ? () => quickAdd(plugin) : undefined}
+                onAdd={action?.run}
               />
-            )}
+            }}
           />
         </div>
       )}

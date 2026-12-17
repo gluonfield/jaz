@@ -17,7 +17,6 @@ import (
 )
 
 const (
-	searchResultsMax       = 20
 	OAuthCallbackPath      = "/v1/plugins/oauth/callback"
 	SearchMCPToolName      = "plugins_search"
 	DefaultRefreshWait     = 15 * time.Minute

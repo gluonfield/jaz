@@ -1,3 +1,5 @@
+import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router'
+import { MessageMarkdown } from '@/components/session/MessageMarkdown'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
@@ -6,7 +8,8 @@ import { pluginCatalogQuery, type Plugin, type PluginCatalog } from '@/lib/api/p
 
 export async function exerciseMarketplace(): Promise<void> {
   const source = { repository: 'example/catalog', commit: 'deadbeef', path: 'plugins/example' }
-  const logo = 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="16" height="16"%3E%3Ccircle cx="8" cy="8" r="8"/%3E%3C/svg%3E'
+  const logo = 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="16" height="16"%3E%3Ccircle fill="red" cx="8" cy="8" r="8"/%3E%3C/svg%3E'
+  await exercisePluginSuggestions(logo)
   const base = { origin: 'marketplace', installed: false, enabled: false, source } as const
   const plugins: Plugin[] = [
     { ...base, id: 'publisher', name: 'publisher', display_name: 'Publisher', repository: 'git@github.com:Publisher/Plugin.git', homepage: 'https://publisher.example/', icon: { kind: 'initials', value: 'PU' }, icon_data_url: logo },
@@ -90,5 +93,79 @@ export async function exerciseMarketplace(): Promise<void> {
     host.remove()
     client.clear()
     await window.smoke.reducedMotion(reduced)
+  }
+}
+
+async function exercisePluginSuggestions(logo: string) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const host = document.body.appendChild(document.createElement('div'))
+  host.className = 'fixed inset-0 z-20 grid place-items-center bg-bg p-6'
+  const root = createRoot(host)
+  const original = window.fetch
+  const source = { id: 'market', path: 'plugins/wolfram', repository: 'example/market', commit: 'abc' }
+  let installed = false
+  let installs = 0
+  const router = createRouter({
+    history: createMemoryHistory({ initialEntries: ['/'] }),
+    routeTree: createRootRoute({ component: () => <div className="w-full max-w-md">
+      <MessageMarkdown text={'jaz://plugin/wolfram\njaz://plugin/slack'} />
+    </div> }),
+  })
+  window.fetch = async (input, init) => {
+    const { pathname } = new URL(String(input), location.origin)
+    const wolfram = { id: 'wolfram', name: 'wolfram', display_name: 'Wolfram', installed, enabled: installed,
+      source, icon: { kind: 'data', value: logo }, origin: installed ? 'git' : 'marketplace' }
+    if (pathname === '/v1/plugins') {
+      const builtins = ['slack', 'gmail', 'google_drive', 'google_calendar'].map((id) => ({
+        id, name: id, display_name: id === 'slack' ? 'Slack' : id, origin: 'builtin', installed: true, enabled: true,
+        icon: { kind: 'asset', value: id }, auth: { kind: 'oauth', status: 'available', connected: false },
+      }))
+      return Response.json({ plugins: [wolfram, ...builtins] })
+    }
+    if (pathname === '/v1/plugins/install' && init?.method === 'POST') {
+      const body = JSON.parse(String(init.body))
+      if (body.plugin_id !== wolfram.id || body.source_id !== source.id) throw new Error('Wrong marketplace target')
+      installs++
+      installed = true
+      return Response.json({ plugins: [{ ...wolfram, installed, enabled: true }] })
+    }
+    if (pathname === '/v1/plugins/slack/connect' && init?.method === 'POST') {
+      return Response.json({ type: 'oauth', auth_url: 'https://example.test/authorize' })
+    }
+    return original(input, init)
+  }
+  const until = async (ready: () => unknown) => {
+    const deadline = Date.now() + 5000
+    while (!await ready()) {
+      if (Date.now() > deadline) throw new Error('Plugin suggestion did not update: ' + host.textContent)
+      await new Promise(requestAnimationFrame)
+    }
+  }
+  const button = (label: string) => [...host.querySelectorAll('button')].find((b) => b.textContent === label)
+  try {
+    root.render(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>)
+    await until(() => button('Install'))
+    const preview = host.querySelector<HTMLAnchorElement>('a[href*="plugin=wolfram"]')
+    const browse = [...host.querySelectorAll('a')].find((a) => a.textContent?.includes('Browse more plugins'))
+    const image = preview?.querySelector('img')
+    await image?.decode()
+    if (!image?.naturalWidth || !preview || !browse) throw new Error('Missing preview, icon or Marketplace link')
+    preview.click()
+    await until(() => router.state.location.search.plugin === 'wolfram')
+    browse.click()
+    await until(() => router.state.location.search.settings === 'plugins' && !router.state.location.search.plugin)
+    button('Install')?.click()
+    await until(() => host.textContent?.includes('Installed'))
+    if (installs !== 1 || button('Install')) throw new Error('Plugin not installed exactly once')
+    installed = false
+    await client.invalidateQueries({ queryKey: pluginCatalogQuery.queryKey })
+    await until(() => button('Install'))
+    button('Connect')?.click()
+    await until(async () => (await window.smoke.openedURLs()).includes('https://example.test/authorize'))
+  } finally {
+    root.unmount()
+    client.clear()
+    host.remove()
+    window.fetch = original
   }
 }

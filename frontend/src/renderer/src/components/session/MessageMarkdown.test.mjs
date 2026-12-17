@@ -1,6 +1,7 @@
 import { expect, mock, test } from 'bun:test'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
+import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 mock.module('@/lib/clientRuntime', () => ({
@@ -125,6 +126,15 @@ test('connect links on their own line render live connect cards in assistant and
   client.setQueryData(['plugins'], {
     plugins: [
       plugin('slack', 'Slack'),
+      plugin('wolfram', 'Wolfram', {
+        installed: false,
+        enabled: false,
+        auth: undefined,
+        origin: 'marketplace',
+        source: { repository: 'example/marketplace', path: 'plugins/wolfram' },
+        icon_data_url: 'data:image/png;base64,AA==',
+      }),
+      plugin('notes', 'Notes', { auth: undefined }),
       plugin('mail', 'Mail', {
         auth: {
           kind: 'oauth',
@@ -146,10 +156,20 @@ test('connect links on their own line render live connect cards in assistant and
     sources: [],
   })
   for (const component of [MessageMarkdown, UserMessageMarkdown]) {
-    const html = renderToStaticMarkup(createElement(QueryClientProvider, { client }, createElement(component, {
-      text: 'Slack is not connected.\n\njaz://plugin/slack/connect\n\n[Connect Mail](jaz://connect/mail)\njaz://plugin/tasks/connect\n\nCopy `jaz://connect/slack` or open jaz://connect/slack later.\n\n`jaz://connect/mail`\n\njaz://plugin/unknown/connect',
-    })))
-
+    const router = createRouter({
+      history: createMemoryHistory({ initialEntries: ['/?panel=files'] }),
+      routeTree: createRootRoute({ component: () => createElement(component, {
+        text: 'jaz://plugin/wolfram\njaz://plugin/notes\njaz://plugin/wolfram\n\nSlack is not connected.\n\njaz://plugin/slack/connect\n\n[Connect Mail](jaz://connect/mail)\njaz://plugin/tasks/connect\n\nCopy `jaz://connect/slack` or open jaz://connect/slack later.\n\n`jaz://connect/mail`\n\njaz://plugin/unknown/connect',
+      }) }),
+    })
+    await router.load()
+    const html = renderToStaticMarkup(createElement(QueryClientProvider, { client }, createElement(RouterProvider, { router })))
+    expect(html).toContain('href="/?panel=files&amp;settings=plugins&amp;plugin=wolfram"')
+    expect(html).toContain('src="data:image/png;base64,AA=="')
+    expect(html.match(/>Install<\/button>/g)).toHaveLength(1)
+    expect(html).toContain('Installed')
+    expect(html).toContain('href="/?panel=files&amp;settings=plugins"')
+    expect(html.match(/Browse more plugins/g)).toHaveLength(4)
     expect(html).toContain('Slack tools')
     expect(html).toContain('>Connect</button>')
     expect(html).toContain('august@work.example')
@@ -159,13 +179,18 @@ test('connect links on their own line render live connect cards in assistant and
     expect(html).toContain('<code>jaz://connect/slack</code>')
     expect(html).toContain('open jaz://connect/slack later.')
     expect(html).toContain('<p><code>jaz://connect/mail</code></p>')
-    expect(html).toContain('<p>jaz://plugin/unknown/connect</p>')
+    expect(html).toContain('unknown is unavailable')
     expect(html.match(/jaz:\/\/connect\//g)).toHaveLength(3)
-    expect(html.match(/jaz:\/\/plugin\//g)).toHaveLength(1)
+    expect(html).not.toContain('jaz://plugin/')
   }
 
+  const router = createRouter({
+    history: createMemoryHistory({ initialEntries: ['/'] }),
+    routeTree: createRootRoute({ component: () => createElement(MessageMarkdown, { text: 'jaz://plugin/slack/connect' }) }),
+  })
+  await router.load()
   const loading = renderToStaticMarkup(createElement(QueryClientProvider, { client: new QueryClient() },
-    createElement(MessageMarkdown, { text: 'jaz://plugin/slack/connect' }),
+    createElement(RouterProvider, { router }),
   ))
   expect(loading).toContain('animate-pulse')
   expect(loading).not.toContain('jaz://plugin/slack/connect')

@@ -2,31 +2,13 @@ package plugins
 
 import (
 	"context"
-	"strings"
 
 	"github.com/gluonfield/jaz/backend/internal/connections"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	"github.com/gluonfield/jaz/protocol"
+	"github.com/gluonfield/jaz/protocol/pluginsearch"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
-
-type SearchInput struct {
-	Query string `json:"query" jsonschema:"plugin or service name or what it does, such as gmail, slack, calendar or tenders"`
-}
-
-type SearchResult struct {
-	ID          string   `json:"id"`
-	Name        string   `json:"name"`
-	Description string   `json:"description,omitempty"`
-	Installed   bool     `json:"installed"`
-	Enabled     bool     `json:"enabled"`
-	Accounts    []string `json:"accounts,omitempty"`
-	ConnectLink string   `json:"connect_link,omitempty"`
-}
-
-type SearchOutput struct {
-	Plugins []SearchResult `json:"plugins"`
-}
 
 func AddSearchTools(server *mcp.Server, store *Store, connService *connections.Service) {
 	var state storage.PluginStore
@@ -47,55 +29,28 @@ func (s *Service) AddSearchTo(server *mcp.Server) {
 	}, s.searchMCP)
 }
 
-func (s *Service) searchMCP(ctx context.Context, _ *mcp.CallToolRequest, input SearchInput) (*mcp.CallToolResult, SearchOutput, error) {
+func (s *Service) searchMCP(ctx context.Context, _ *mcp.CallToolRequest, input pluginsearch.Input) (*mcp.CallToolResult, pluginsearch.Output, error) {
 	catalog, err := s.List(ctx, false)
 	if err != nil {
-		return nil, SearchOutput{}, err
+		return nil, pluginsearch.Output{}, err
 	}
-	words := strings.Fields(strings.ToLower(input.Query))
-	out := SearchOutput{Plugins: []SearchResult{}}
-	for _, plugin := range catalog.Plugins {
-		if len(out.Plugins) == searchResultsMax {
-			break
+	entries := make([]pluginsearch.Entry, 0, len(catalog.Plugins))
+	for _, p := range catalog.Plugins {
+		entry := pluginsearch.Entry{
+			Result: pluginsearch.Result{ID: p.ID, Name: p.DisplayName, Description: p.Description, Installed: p.Installed, Enabled: p.Enabled},
+			Terms:  append([]string{p.Author, p.Category}, p.Keywords...),
 		}
-		if !matchesSearchWords(plugin, words) {
-			continue
+		for _, skill := range p.Skills {
+			entry.Terms = append(entry.Terms, skill.Name)
 		}
-		result := SearchResult{
-			ID:          plugin.ID,
-			Name:        plugin.DisplayName,
-			Description: plugin.Description,
-			Installed:   plugin.Installed,
-			Enabled:     plugin.Enabled,
-		}
-		if plugin.Auth != nil {
-			for _, account := range plugin.Auth.Accounts {
-				result.Accounts = append(result.Accounts, connections.AccountLabel(account))
-			}
-			if plugin.Auth.Status == "available" && (!plugin.Auth.Connected || plugin.Auth.MultiAccount) {
-				result.ConnectLink = "jaz://plugin/" + plugin.ID + "/connect"
+		if auth := p.Auth; auth != nil {
+			entry.Connected = &auth.Connected
+			entry.CanConnect = auth.Status == "available" && (!auth.Connected || auth.MultiAccount)
+			for _, account := range auth.Accounts {
+				entry.Accounts = append(entry.Accounts, connections.AccountLabel(account))
 			}
 		}
-		out.Plugins = append(out.Plugins, result)
+		entries = append(entries, entry)
 	}
-	return nil, out, nil
-}
-
-func matchesSearchWords(plugin Plugin, words []string) bool {
-	if len(words) == 0 {
-		return true
-	}
-	text := strings.ToLower(strings.Join([]string{
-		plugin.ID,
-		plugin.DisplayName,
-		plugin.Category,
-		plugin.Description,
-		strings.Join(plugin.Keywords, " "),
-	}, " "))
-	for _, word := range words {
-		if !strings.Contains(text, word) {
-			return false
-		}
-	}
-	return true
+	return nil, pluginsearch.Search(input.Query, entries), nil
 }

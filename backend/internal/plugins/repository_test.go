@@ -18,6 +18,7 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/testgit"
 	"github.com/gluonfield/jaz/backend/pkg/integrations"
 	integrationoauth "github.com/gluonfield/jaz/backend/pkg/integrations/oauth"
+	"github.com/gluonfield/jaz/protocol/pluginsearch"
 )
 
 func fixtureGit(t *testing.T, dir string, args ...string) string {
@@ -192,7 +193,7 @@ func TestRepositorySourceConflictAndMarketplaceCatalogRefresh(t *testing.T) {
 	if catalog.Plugins[0].Auth == nil || catalog.Plugins[0].Auth.Kind != "mcp_oauth" || catalog.Plugins[0].Auth.Status != "available" {
 		t.Fatalf("marketplace remote MCP auth = %+v", catalog.Plugins[0].Auth)
 	}
-	_, searchOut, err := svc.searchMCP(t.Context(), nil, SearchInput{Query: "alpha"})
+	_, searchOut, err := svc.searchMCP(t.Context(), nil, pluginsearch.Input{Query: "alpha"})
 	if err != nil || len(searchOut.Plugins) != 1 || searchOut.Plugins[0].ConnectLink != "jaz://plugin/alpha/connect" {
 		t.Fatalf("marketplace search connect link = %+v, %v", searchOut, err)
 	}

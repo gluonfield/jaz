@@ -25,7 +25,10 @@ export function useLocalEvents() {
           void client.invalidateQueries({ queryKey: keys.sidebarSessions })
         }, 100)
       },
-      mcp_catalog: () => void client.invalidateQueries({ queryKey: keys.mcpApps }),
+      mcp_catalog: () => {
+        void client.invalidateQueries({ queryKey: keys.plugins, exact: true })
+        void client.invalidateQueries({ queryKey: keys.mcpApps })
+      },
     }, (connected) => {
       if (!connected) {
         clearTimeout(timer)

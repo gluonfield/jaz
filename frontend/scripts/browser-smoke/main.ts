@@ -64,7 +64,7 @@ const marketplace = process.env.JAZ_BROWSER_SMOKE_SUITE === 'marketplace'
 const botChat = process.env.JAZ_BROWSER_SMOKE_SUITE === 'bot-chat'
 const environmentPublish = process.env.JAZ_BROWSER_SMOKE_SUITE === 'environment-publish'
 const wordDocuments = process.env.JAZ_BROWSER_SMOKE_SUITE === 'word-documents'
-const enforceHidden = wordDocuments || environmentPublish || googlePasskeys || process.env.JAZ_BROWSER_SMOKE_SUITE === 'markdown-documents'
+const enforceHidden = marketplace || wordDocuments || environmentPublish || googlePasskeys || process.env.JAZ_BROWSER_SMOKE_SUITE === 'markdown-documents'
 if (enforceHidden) {
   app.on('browser-window-created', (_, window) => {
     window.on('show', () => {
@@ -354,7 +354,7 @@ body{font:16px system-ui;padding:60px;background:#faf9f6;color:#242424}form{disp
     width: 1050,
     height: 850,
     show: false,
-    focusable: !enforceHidden && !botChat && !marketplace && process.env.JAZ_BROWSER_SMOKE_SUITE !== 'cloud-thread-history',
+    focusable: !enforceHidden && !botChat && process.env.JAZ_BROWSER_SMOKE_SUITE !== 'cloud-thread-history',
     webPreferences: {
       ...previewHostPreferences(join(process.env.JAZ_BROWSER_SMOKE_DIR!, 'preload.js')),
       offscreen: marketplace || environmentPublish || botChat,
