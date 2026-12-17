@@ -10,7 +10,7 @@ import (
 	"slices"
 
 	"github.com/gluonfield/jaz/backend/internal/acpcredentials"
-	"github.com/gluonfield/jaz/backend/internal/codexauthbridge"
+	"github.com/gluonfield/jaz/backend/internal/codexlaunch"
 	"github.com/gluonfield/jaz/backend/internal/provider"
 	"github.com/gluonfield/jaz/backend/internal/sessioncontext"
 )
@@ -129,7 +129,7 @@ func (a *cloudLaunchAuth) prepare(ctx context.Context, agent, root string, env m
 		delete(env, "CODEX_ACCESS_TOKEN")
 		delete(env, "OPENAI_BASE_URL")
 		env["CODEX_PATH"] = codex
-		return codexauthbridge.Install(ctx, env, a.resolve)
+		return codexlaunch.StartBroker(ctx, env, a.resolve)
 	case AgentClaude:
 		for _, key := range []string{"ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_BASE_URL", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY"} {
 			delete(env, key)

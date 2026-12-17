@@ -148,10 +148,12 @@ func (m *Manager) openConn(ctx context.Context, name string, cfg AgentConfig, en
 		if cfg.Model, err = m.startingModel(name, cfg); err == nil {
 			configCleanup, err = configureCodexEnv(env, cfg, m.providers(), systemPrompt)
 		}
+	case AgentClaude:
+		env["ENABLE_CLAUDEAI_MCP_SERVERS"] = "false"
 	case AgentMuse:
 		configCleanup, err = configureMusePrompt(env, systemPrompt)
 	case AgentCopilot:
-		configCleanup, err = configureCopilotPrompt(m.cfg.Root, env, systemPrompt)
+		configCleanup, err = cfg.configureCopilotLaunch(m.cfg.Root, env, systemPrompt)
 	case AgentOpenCode:
 		configCleanup, err = m.configureOpenCode(env, cfg, systemPrompt)
 	}
@@ -356,7 +358,6 @@ func (m *Manager) buildProcessEnv(name string, agent AgentConfig, prepare bool) 
 		auth.BindAPIKeyEnv(env)
 	}
 	if name == AgentClaude {
-		env["ENABLE_CLAUDEAI_MCP_SERVERS"] = "false"
 		claudeHostEnv := []string{
 			"ANTHROPIC_AUTH_TOKEN",
 			"ANTHROPIC_BASE_URL",

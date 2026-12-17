@@ -18,6 +18,22 @@ import (
 type fakeStartupConfig struct {
 	Args               []string
 	CopilotDirectories string
+	ClaudeConnectors   string
+}
+
+func captureStartup(t *testing.T, path string) {
+	t.Helper()
+	startup, err := json.Marshal(fakeStartupConfig{
+		Args:               os.Args,
+		CopilotDirectories: os.Getenv("COPILOT_CUSTOM_INSTRUCTIONS_DIRS"),
+		ClaudeConnectors:   os.Getenv("ENABLE_CLAUDEAI_MCP_SERVERS"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, startup, 0o600); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestTurnOneUsesNativeStartupContextAcrossACPAgents(t *testing.T) {
@@ -35,17 +51,22 @@ func TestTurnOneUsesNativeStartupContextAcrossACPAgents(t *testing.T) {
 				"HOME": root, "JAZ_FAKE_ACP_TURN_CONTEXT": "0", "JAZ_FAKE_ACP_REQUEST_LOG": requests,
 				"JAZ_FAKE_ACP_STARTUP_CAPTURE": capture, "JAZ_FAKE_ACP_OPENCODE_CONFIG_CAPTURE": config,
 			}, "", "", func(cfg *acp.Config) {
-				if agent == acp.AgentAntigravity {
-					command := cfg.Agents[agent]
-					command.Args = append(command.Args, "--")
-					cfg.Agents[agent] = command
-				}
-				if agent == acp.AgentCopilot {
+				switch agent {
+				case acp.AgentAntigravity, acp.AgentClaude, acp.AgentCopilot:
+					builtin := acp.MergeAgents(acp.BuiltinAgents(), acp.AgentCatalog{
+						acp.AgentCopilot: {ManagedAdapterArgs: []string{"--acp", "--stdio", "--no-auto-update"}},
+					})[agent]
 					launch := cfg.Agents[agent]
-					cfg.Adapters = fakeAdapterResolver{launch: acp.AdapterLaunch{Command: launch.Command, Args: append(launch.Args, "--")}}
-					builtin := acp.BuiltinAgents()[agent]
-					builtin.Env = launch.Env
-					cfg.Agents[agent] = builtin
+					adapter := acp.AdapterLaunch{Command: launch.Command, Args: append(launch.Args, "--")}
+					if agent == acp.AgentClaude {
+						adapter.Env = map[string]string{"ENABLE_CLAUDEAI_MCP_SERVERS": "true"}
+					}
+					cfg.Adapters = fakeAdapterResolver{launch: adapter}
+					cfg.Agents[agent] = acp.AgentConfig{
+						ManagedAdapter:     builtin.ManagedAdapter,
+						ManagedAdapterArgs: builtin.ManagedAdapterArgs,
+						Env:                launch.Env,
+					}
 				}
 				cfg.SystemPrompt = staticPrompt("Base startup policy")
 				cfg.TurnContext = func(context.Context, string, string) (prompt.Sections, error) {
@@ -81,10 +102,7 @@ func TestTurnOneUsesNativeStartupContextAcrossACPAgents(t *testing.T) {
 			if userTurns != 1 {
 				t.Fatalf("got %d provider prompts", userTurns)
 			}
-			switch agent {
-			case acp.AgentAntigravity, acp.AgentCopilot, acp.AgentOpenCode:
-				startup = readStartupInstructions(t, agent, capture, config)
-			}
+			startup = readStartupInstructions(t, agent, capture, config, startup)
 			for _, marker := range []string{"Base startup policy", "Standing rules fixture", "Memory fixture", "Project fixture", "Bot identity fixture"} {
 				if !strings.Contains(startup, marker) {
 					t.Fatalf("startup instructions omit %q", marker)
@@ -94,7 +112,7 @@ func TestTurnOneUsesNativeStartupContextAcrossACPAgents(t *testing.T) {
 	}
 }
 
-func readStartupInstructions(t *testing.T, agent, capture, config string) string {
+func readStartupInstructions(t *testing.T, agent, capture, config, session string) string {
 	t.Helper()
 	var startup fakeStartupConfig
 	data, err := os.ReadFile(capture)
@@ -106,6 +124,11 @@ func readStartupInstructions(t *testing.T, agent, capture, config string) string
 	}
 	var path string
 	switch agent {
+	case acp.AgentClaude:
+		if startup.ClaudeConnectors != "false" {
+			t.Fatalf("Claude account connectors at launch = %q", startup.ClaudeConnectors)
+		}
+		return session
 	case acp.AgentAntigravity:
 		flag := slices.Index(startup.Args, "--gemini-dir")
 		if flag < 0 || flag+1 == len(startup.Args) {
@@ -117,8 +140,8 @@ func readStartupInstructions(t *testing.T, agent, capture, config string) string
 		}
 		path = files[0]
 	case acp.AgentCopilot:
-		if !slices.Contains(startup.Args, "--disable-builtin-mcps") {
-			t.Fatalf("Copilot can still load its built-in connectors: %v", startup.Args)
+		if !slices.Contains(startup.Args, "--disable-builtin-mcps") || !slices.Contains(startup.Args, "--no-auto-update") {
+			t.Fatalf("Copilot lost isolation or configured flags: %v", startup.Args)
 		}
 		path = filepath.Join(startup.CopilotDirectories, "jaz.instructions.md")
 	case acp.AgentOpenCode:
@@ -131,6 +154,8 @@ func readStartupInstructions(t *testing.T, agent, capture, config string) string
 			t.Fatalf("OpenCode startup instructions not configured: %s, %v", data, err)
 		}
 		path = config.Instructions[0]
+	default:
+		return session
 	}
 	data, err = os.ReadFile(path)
 	if err != nil {

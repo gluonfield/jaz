@@ -7,7 +7,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/gluonfield/jaz/backend/internal/codexauthbridge"
+	"github.com/gluonfield/jaz/backend/internal/codexlaunch"
 	modelprovider "github.com/gluonfield/jaz/backend/internal/provider"
 )
 
@@ -58,8 +58,10 @@ func configureCodexEnv(
 	if err != nil {
 		return nil, err
 	}
-	if err := codexauthbridge.ConfigureLaunch(env, config); err != nil {
-		return nil, err
+	features := nestedMap(config, "features")
+	for _, name := range codexlaunch.DisabledFeatures() {
+		delete(config, "features."+name)
+		features[name] = false
 	}
 	config["sandbox_mode"] = "danger-full-access"
 	config["approval_policy"] = "never"
@@ -102,6 +104,10 @@ func configureCodexEnv(
 	if err := errors.Join(writeErr, closeErr); err != nil {
 		cleanup()
 		return nil, fmt.Errorf("write CODEX_CONFIG: %w", err)
+	}
+	if err := codexlaunch.Wrap(env); err != nil {
+		cleanup()
+		return nil, err
 	}
 	env["CODEX_CONFIG"] = "@" + file.Name()
 	return cleanup, nil

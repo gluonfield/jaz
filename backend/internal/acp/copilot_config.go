@@ -3,9 +3,14 @@ package acp
 import (
 	"os"
 	"path/filepath"
+	"slices"
 )
 
-func configureCopilotPrompt(root string, env map[string]string, prompt string) (func(), error) {
+func (cfg *AgentConfig) configureCopilotLaunch(root string, env map[string]string, prompt string) (func(), error) {
+	const disableBuiltins = "--disable-builtin-mcps"
+	if cfg.ManagedAdapter == AgentCopilot && !slices.Contains(cfg.Args, disableBuiltins) {
+		cfg.Args = append(cfg.Args, disableBuiltins)
+	}
 	if prompt == "" {
 		return func() {}, nil
 	}

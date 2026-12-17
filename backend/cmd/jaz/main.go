@@ -7,19 +7,19 @@ import (
 	"os"
 	"strings"
 
-	"github.com/gluonfield/jaz/backend/internal/codexauthbridge"
+	"github.com/gluonfield/jaz/backend/internal/codexlaunch"
 	"github.com/gluonfield/jaz/backend/internal/desktopfiles"
 )
 
 func main() {
-	args, action := commandArgs(os.Args[1:])
-	if action != mainDesktopFiles && codexauthbridge.Enabled(os.Args[1:]) {
-		if err := codexauthbridge.Run(context.Background(), os.Args[1:]); err != nil {
+	if codexlaunch.Enabled(os.Args[1:]) {
+		if err := codexlaunch.Run(context.Background(), os.Args[1:]); err != nil {
 			fmt.Fprintln(os.Stderr, "Codex launch:", err)
 			os.Exit(1)
 		}
 		return
 	}
+	args, action := commandArgs(os.Args[1:])
 	switch action {
 	case mainHelp:
 		usage(os.Stdout)

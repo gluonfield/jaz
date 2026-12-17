@@ -407,14 +407,13 @@ func TestProcessEnvUsesJazConfigForClaudeCodeWithoutHostAuthTokens(t *testing.T)
 		t.Fatalf("USER = %q, want wins", env["USER"])
 	}
 	assertEnv(t, env, map[string]string{
-		"HOME":                        home,
-		"PATH":                        "/bin",
-		"CLAUDE_CODE_EXECUTABLE":      "/usr/local/bin/claude",
-		"CLAUDE_CODE_USE_VERTEX":      "0",
-		"CLAUDE_CONFIG_DIR":           wantConfigDir,
-		"ANTHROPIC_CONFIG_DIR":        filepath.Join(wantConfigDir, "anthropic"),
-		"USER":                        "wins",
-		"ENABLE_CLAUDEAI_MCP_SERVERS": "false",
+		"HOME":                   home,
+		"PATH":                   "/bin",
+		"CLAUDE_CODE_EXECUTABLE": "/usr/local/bin/claude",
+		"CLAUDE_CODE_USE_VERTEX": "0",
+		"CLAUDE_CONFIG_DIR":      wantConfigDir,
+		"ANTHROPIC_CONFIG_DIR":   filepath.Join(wantConfigDir, "anthropic"),
+		"USER":                   "wins",
 	})
 }
 
@@ -459,11 +458,10 @@ func TestProcessEnvUsesHostHomeForClaude(t *testing.T) {
 		t.Fatalf("CLAUDE_CONFIG_DIR = %q, want %q", env["CLAUDE_CONFIG_DIR"], wantConfigDir)
 	}
 	assertEnv(t, env, map[string]string{
-		"HOME":                        hostHome,
-		"PATH":                        "/bin",
-		"CLAUDE_CONFIG_DIR":           wantConfigDir,
-		"ANTHROPIC_CONFIG_DIR":        filepath.Join(wantConfigDir, "anthropic"),
-		"ENABLE_CLAUDEAI_MCP_SERVERS": "false",
+		"HOME":                 hostHome,
+		"PATH":                 "/bin",
+		"CLAUDE_CONFIG_DIR":    wantConfigDir,
+		"ANTHROPIC_CONFIG_DIR": filepath.Join(wantConfigDir, "anthropic"),
 	})
 }
 

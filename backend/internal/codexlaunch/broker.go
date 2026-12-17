@@ -1,4 +1,4 @@
-package codexauthbridge
+package codexlaunch
 
 import (
 	"context"
@@ -20,7 +20,7 @@ const (
 	brokerTokenEnv = "JAZ_CODEX_PROFILE_TOKEN"
 )
 
-func Install(ctx context.Context, env map[string]string, resolve func(context.Context, int64) (acpcredentials.Profile, error)) (func(), error) {
+func StartBroker(ctx context.Context, env map[string]string, resolve func(context.Context, int64) (acpcredentials.Profile, error)) (func(), error) {
 	listener, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		return nil, err

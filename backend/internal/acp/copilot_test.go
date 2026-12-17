@@ -92,7 +92,8 @@ func TestCopilotInstructionsAppendAndCleanup(t *testing.T) {
 	root := t.TempDir()
 	t.Chdir(root)
 	env := map[string]string{"COPILOT_CUSTOM_INSTRUCTIONS_DIRS": "/native/instructions"}
-	cleanup, err := configureCopilotPrompt(".", env, "Jaz extension")
+	cfg := BuiltinAgents()[AgentCopilot]
+	cleanup, err := cfg.configureCopilotLaunch(".", env, "Jaz extension")
 	if err != nil {
 		t.Fatal(err)
 	}

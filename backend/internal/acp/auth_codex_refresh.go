@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gluonfield/jaz/backend/internal/codexauthbridge"
+	"github.com/gluonfield/jaz/backend/internal/codexlaunch"
 )
 
 // Codex owns token refresh and credential persistence: account/read refreshes an access token that is due.
@@ -33,7 +33,7 @@ func (m *Manager) RefreshCodexOAuth(ctx context.Context, cfg AgentConfig, home s
 			return fmt.Errorf("Codex CLI is required to refresh your OpenAI account sign-in")
 		}
 	}
-	command := exec.CommandContext(ctx, executable, codexauthbridge.AppServerArgs()...)
+	command := exec.CommandContext(ctx, executable, codexlaunch.AppServerArgs()...)
 	command.Dir = home
 	for _, entry := range os.Environ() {
 		if !strings.HasPrefix(entry, "OPENAI_API_KEY=") && !strings.HasPrefix(entry, "CODEX_HOME=") {

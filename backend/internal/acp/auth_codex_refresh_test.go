@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gluonfield/jaz/backend/internal/codexauthbridge"
+	"github.com/gluonfield/jaz/backend/internal/codexlaunch"
 )
 
 func TestCodexRefreshUsesAccountRPCOnly(t *testing.T) {
@@ -60,8 +60,8 @@ func (r refreshAdapter) ResolveAdapter(context.Context, string) (AdapterLaunch, 
 
 func TestMain(m *testing.M) {
 	if os.Getenv("JAZ_TEST_CODEX_LAUNCH") == "1" {
-		if codexauthbridge.Enabled(os.Args[1:]) {
-			if codexauthbridge.Run(context.Background(), os.Args[1:]) != nil {
+		if codexlaunch.Enabled(os.Args[1:]) {
+			if codexlaunch.Run(context.Background(), os.Args[1:]) != nil {
 				os.Exit(1)
 			}
 			return
@@ -82,7 +82,7 @@ func TestMain(m *testing.M) {
 	if dir == "" {
 		os.Exit(m.Run())
 	}
-	if !slices.Equal(os.Args[1:], []string{"app-server", "-c", "features.apps=false", "-c", "features.plugins=false", "-c", "features.remote_plugin=false"}) {
+	if !slices.Equal(os.Args[1:], []string{"app-server", "-c", "features.apps=false", "-c", "features.connectors=false", "-c", "features.plugins=false", "-c", "features.remote_plugin=false"}) {
 		os.Exit(7)
 	}
 	if os.Getenv("CODEX_HOME") != dir || os.Getenv("OPENAI_API_KEY") != "" {

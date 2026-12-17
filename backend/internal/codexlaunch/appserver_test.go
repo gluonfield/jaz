@@ -1,4 +1,4 @@
-package codexauthbridge
+package codexlaunch
 
 import (
 	"context"

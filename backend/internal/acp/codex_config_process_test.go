@@ -38,7 +38,7 @@ func TestCodexNativeLaunch(t *testing.T) {
 		}
 		want := args
 		if args[0] == "app-server" {
-			want = append(want, "-c", "features.apps=false", "-c", "features.plugins=false", "-c", "features.remote_plugin=false")
+			want = append(want, "-c", "features.apps=false", "-c", "features.connectors=false", "-c", "features.plugins=false", "-c", "features.remote_plugin=false")
 		}
 		var got []string
 		if err := json.Unmarshal(out, &got); err != nil || !slices.Equal(got, want) {
