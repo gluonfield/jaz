@@ -6,16 +6,18 @@ import { BrowserWorkspace } from '@/components/browser/BrowserWorkspace'
 import { SidePanel } from '@/components/session/SidePanel'
 import { SidePanelCard } from '@/components/session/SidePanelDrawer'
 import { SidePanelStateProvider, useSidePanelState } from '@/components/session/SidePanelState'
-import { appsQuery } from '@/lib/api/apps'
+import { appDetailQuery, appsQuery, type JazApp } from '@/lib/api/apps'
 import { mcpEntrypointsQuery } from '@/lib/api/mcp'
 import { sessionFileQuery } from '@/lib/api/sessions'
 import type { Session } from '@/lib/api/types'
+import { clientRuntime } from '@/lib/clientRuntime'
 import { installKeyboardFocus } from '@/lib/dom/keyboardFocus'
+import type { SidePanelTab } from '@/lib/sidePanelTabs'
 
 // The real side panel of a local thread on its desktop card, on a desktop that
-// can show files in their folder, with a source file, an editable document and
-// a note to open. The backend refuses every write, so saves fail and the
-// requests are recorded.
+// can show files in their folder, with a source file, an editable document, a
+// note and an artifact to open. The backend refuses every write but the
+// artifact's ticket, so saves fail and the requests are recorded.
 const session = { id: 'thread', runtime_ref: { cwd: '/work' } } as Session
 const code = '/work/src/main.go'
 const plan = '/work/docs/Plan.md'
@@ -26,6 +28,8 @@ client.setQueryData(sessionFileQuery(session.id, plan).queryKey, { path: plan, c
 client.setQueryData(sessionFileQuery(session.id, notes).queryKey, { path: notes, content: 'Ship on Friday.\n', size: 16 })
 client.setQueryData(appsQuery({ scope: 'mine', sourceThreadId: session.id }).queryKey, [])
 client.setQueryData(mcpEntrypointsQuery.queryKey, [])
+const artifact = { id: 'pricing', title: 'Pricing', kind: 'app', entry_path: 'index.html' } as JazApp
+client.setQueryData(appDetailQuery(artifact.id).queryKey, artifact)
 
 const revealed: string[] = []
 let revealChecked = false
@@ -42,21 +46,33 @@ const requests: { method: string; path: string; body: string }[] = []
 window.fetch = async (input, init) => {
   const url = new URL(input instanceof Request ? input.url : String(input), location.href)
   requests.push({ method: init?.method ?? 'GET', path: url.pathname, body: typeof init?.body === 'string' ? init.body : '' })
+  if (url.pathname === `/v1/apps/${artifact.id}/ticket`) return Response.json({ app_id: artifact.id, ticket: 'ticket', entry_path: artifact.entry_path })
+  if (url.pathname === `/app-content/${artifact.id}/${artifact.entry_path}`) return new Response('<input aria-label="Seats">')
   return new Response('{}', { status: 500 })
 }
-window.confirm = () => false
+// Discarding edits is refused until a scenario allows it.
+let asked = 0
+let discard = false
+window.confirm = () => {
+  asked += 1
+  return discard
+}
+// Stands in for the preload, holding what the app answers to Command-W.
+let closeShortcut: (() => boolean) | undefined
+clientRuntime.onCloseShortcut = (handler) => {
+  closeShortcut = handler
+  return () => {
+    closeShortcut = undefined
+  }
+}
 installKeyboardFocus()
 
 let panel: ReturnType<typeof useSidePanelState> | undefined
 function Panel() {
   const state = useSidePanelState(session.id, { startOpen: true, followBrowser: false })
-  const { mode, toggleMode } = state
   useEffect(() => {
     panel = state
   })
-  useEffect(() => {
-    if (mode !== 'tabs') toggleMode('tabs')
-  }, [mode, toggleMode])
   return (
     <div className="h-screen">
       <SidePanelCard open>
@@ -79,17 +95,20 @@ function Panel() {
 }
 
 const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory() })
-createRoot(document.getElementById('root') ?? document.body.appendChild(document.createElement('div'))).render(
+// The app, on the thread or on a page without one.
+const app = (thread: boolean) => (
   <QueryClientProvider client={client}>
     <RouterContextProvider router={router}>
       <SidePanelStateProvider>
         <BrowserWorkspace>
-          <Panel />
+          {thread ? <Panel /> : null}
         </BrowserWorkspace>
       </SidePanelStateProvider>
     </RouterContextProvider>
-  </QueryClientProvider>,
+  </QueryClientProvider>
 )
+const root = createRoot(document.getElementById('root') ?? document.body.appendChild(document.createElement('div')))
+root.render(app(true))
 
 const frame = () => new Promise((resolve) => requestAnimationFrame(resolve))
 const until = async (ready: () => unknown) => {
@@ -136,11 +155,87 @@ const showTabs = async () => {
   return true
 }
 
+// What Command-W leaves: the showing tab, how many are open, whether the panel
+// is, and how often a document asked before discarding edits.
+const label = (tab?: SidePanelTab) => tab?.kind === 'file' ? tab.file?.path.split('/').pop() : tab?.kind
+const left = () => ({ showing: label(panel!.activeTab) ?? null, tabs: panel!.tabs.length, open: panel!.open, asked })
+// Where keyboard focus sits in a tab a person works inside.
+const inside: Partial<Record<SidePanelTab['kind'], string>> = { terminal: 'textarea', 'published-app': 'iframe' }
+const closing = {
+  left,
+  // Opens a tab of every kind, with the Markdown document showing and edited
+  // and its save refused.
+  open: async () => {
+    await until(() => panel)
+    for (const path of [plan, '/work/spec.pdf', '/work/deck.pptx', '/work/costs.xlsx', '/work/brief.docx', code]) panel!.openFile(path)
+    panel!.addTab('terminal')
+    panel!.openDiff('/work')
+    panel!.addTab({ server_id: 'charts', tool: 'draw', title: 'Chart' })
+    panel!.openPublishedApp({ id: artifact.id, title: artifact.title })
+    panel!.addTab('preview')
+    panel!.addTab('new')
+    panel!.selectTab(`file:${plan}`)
+    await until(() => body(`file:${plan}`)?.querySelector('.document-editor [contenteditable=true] p'))
+    const editor = body(`file:${plan}`).querySelector<HTMLElement>('.document-editor [contenteditable=true]')!
+    editor.focus()
+    document.getSelection()?.selectAllChildren(editor.querySelector('p')!)
+    document.getSelection()?.collapseToEnd()
+    document.execCommand('insertText', false, ' Then rest.')
+    return panel!.tabs.map(label)
+  },
+  // Puts keyboard focus inside the showing tab and names what holds it.
+  focus: async () => {
+    const { id, kind } = panel!.activeTab!
+    const target = inside[kind]
+    if (target) {
+      await until(() => body(id).querySelector(target))
+      body(id).querySelector<HTMLElement>(target)!.focus()
+    }
+    return body(id).contains(document.activeElement) ? document.activeElement!.tagName.toLowerCase() : null
+  },
+  // Waits half a second at most for a press to change what is left, then for
+  // what is left to hold still.
+  settle: async (before: ReturnType<typeof left>) => {
+    const seen = () => JSON.stringify(left())
+    for (let frames = 0; frames < 30 && seen() === JSON.stringify(before); frames++) await frame()
+    let last = seen()
+    for (let still = 0; still < 3;) {
+      await frame()
+      const now = seen()
+      still = now === last ? still + 1 : 0
+      last = now
+    }
+    return left()
+  },
+  dialog: (open: boolean) => {
+    if (open) document.body.insertAdjacentHTML('beforeend', '<div id="dialog" role="dialog" aria-modal="true"></div>')
+    else document.getElementById('dialog')!.remove()
+  },
+  discard: () => {
+    discard = true
+  },
+  // Opens the note and shows the panel's overview over it.
+  overview: async () => {
+    panel!.openFile(notes)
+    panel!.toggleMode('overview')
+    await until(() => panel!.open && panel!.mode === 'overview')
+  },
+  // Leaves the thread for a page without one while its note shows in the panel.
+  leave: async () => {
+    panel!.selectTab(`file:${notes}`)
+    await until(() => panel!.open && panel!.mode === 'tabs')
+    root.render(app(false))
+    await until(() => !document.querySelector('[role=tabpanel]'))
+  },
+}
+
 // Opens a source file and an editable document, reading what each shows around
 // its content and what each tab's menu offers, then saves an unsaved edit as an
 // artifact from the menu and recovers from the failed save.
 Object.assign(window, {
   showTabs,
+  closing,
+  closeShortcut: () => closeShortcut!(),
   scenario: async () => {
     await until(() => panel)
     panel!.addTab('file')

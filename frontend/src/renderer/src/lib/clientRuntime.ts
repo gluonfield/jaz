@@ -53,7 +53,8 @@ export interface ClientRuntime {
   onOpenRoute?: (handler: (path: string, state?: OpenRouteState) => void) => () => void
   onOpenPreviewURL?: (handler: (url: string) => void) => () => void
   onBrowserNavigation?: (handler: (direction: BrowserNavigationDirection) => void) => () => void
-  onBrowserCloseShortcut?: (handler: () => void) => () => void
+  // The handler answers whether it used the shortcut; when it did not, the window closes.
+  onCloseShortcut?: (handler: () => boolean) => () => void
   onPreviewFindShortcut?: (handler: () => void) => () => void
 }
 
@@ -126,7 +127,7 @@ function createRuntime(): ClientRuntime {
       onOpenRoute: electron.onOpenRoute,
       onOpenPreviewURL: electron.onOpenPreviewURL,
       onBrowserNavigation: electron.onBrowserNavigation,
-      onBrowserCloseShortcut: electron.onBrowserCloseShortcut,
+      onCloseShortcut: electron.onCloseShortcut,
       onPreviewFindShortcut: electron.onPreviewFindShortcut,
       voiceOverlay: electron.voiceOverlay,
       assistant: electron.assistant,

@@ -73,7 +73,7 @@ declare global {
       onOpenRoute: (handler: (path: string, state?: OpenRouteState) => void) => () => void
       onOpenPreviewURL: (handler: (url: string) => void) => () => void
       onBrowserNavigation: (handler: (direction: BrowserNavigationDirection) => void) => () => void
-      onBrowserCloseShortcut: (handler: () => void) => () => void
+      onCloseShortcut: (handler: () => boolean) => () => void
       onPreviewFindShortcut: (handler: () => void) => () => void
       onBrowserPasskeyFallback: (handler: (webContentsId: number) => void) => () => void
       onBrowserNewTab: (webContentsId: number, handler: (url: string) => void) => () => void

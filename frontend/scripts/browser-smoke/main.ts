@@ -10,7 +10,7 @@ import { attachWindowOpenHandler } from '@main/browserPopups'
 import { attachPreviewWebviews, configureBrowserSessions, openPreviewURL, previewHostPreferences, setPreviewURLTarget } from '@main/previewSession'
 import { createConnectionSession } from '@main/connectionSession'
 import { installDroppedFileInspection } from '@main/fileActions'
-import { attachBrowserCloseShortcut } from '@main/browserCloseShortcut'
+import { attachCloseShortcut } from '@main/closeShortcut'
 import { installBrowserPasswords } from '@main/browserPasswords'
 import { installBrowserDownloads } from '@main/browserDownloads'
 import { BrowserPasswordStore } from '@main/browserPasswordStore'
@@ -42,7 +42,6 @@ if (process.platform === 'darwin') {
   app.commandLine.appendSwitch('use-mock-keychain')
 }
 app.on('web-contents-created', (_event, contents) => {
-  attachBrowserCloseShortcut(contents)
   contents.on('did-start-navigation', ({ url, isMainFrame }) => {
     if (probingNavigation && isMainFrame && contents.getType() === 'webview') {
       navigationRequests.push({ url, webContentsId: contents.id })
@@ -363,6 +362,7 @@ body{font:16px system-ui;padding:60px;background:#faf9f6;color:#242424}form{disp
       sandbox: !googlePasskeys,
     },
   })
+  attachCloseShortcut(window)
   if (googlePasskeys) {
     ipcMain.handle('jaz:configure-notifications', () => true)
     createConnectionSession({

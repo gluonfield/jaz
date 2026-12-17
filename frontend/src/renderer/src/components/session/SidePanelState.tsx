@@ -22,7 +22,9 @@ function isFileReader(tab?: SidePanelTab) {
 }
 
 type SavedPanel = { state: SidePanelTabs; open: boolean; mode: SidePanelMode; widthOverride?: number }
-const PanelStates = createContext<Map<string, SavedPanel> | null>(null)
+// Each thread's panel as it was left, and how the panel on screen closes what it shows.
+type Panels = { saved: Map<string, SavedPanel>; onScreen: { close?: () => boolean } }
+const PanelStates = createContext<Panels | null>(null)
 // The rows a tab's body adds to its tab's menu, given the way to close the menu.
 export type TabMenuRows = (close: () => void) => ReactNode
 // How a tab's body reaches its own tab: to keep it open, and to add rows to its menu.
@@ -35,8 +37,11 @@ export function useTabMenu(rows: TabMenuRows) {
 }
 
 export function SidePanelStateProvider({ children }: { children: ReactNode }) {
-  const [panels] = useState(() => new Map<string, SavedPanel>())
-  useBackendChange(() => panels.clear())
+  const [panels] = useState<Panels>(() => ({ saved: new Map(), onScreen: {} }))
+  useBackendChange(() => panels.saved.clear())
+  // Command-W closes what the panel on screen shows; with nothing to close and
+  // no dialog open, it closes the window.
+  useEffect(() => clientRuntime.onCloseShortcut?.(() => modalDialogOpen() || Boolean(panels.onScreen.close?.())), [panels])
   return <PanelStates.Provider value={panels}>{children}</PanelStates.Provider>
 }
 
@@ -57,7 +62,7 @@ export function useSidePanelState(sessionId: string, { sideChatAvailable = false
   if (!panels) {
     throw new Error('Side panel state requires SidePanelStateProvider')
   }
-  const saved = panels.get(sessionId)
+  const saved = panels.saved.get(sessionId)
   const initialPanel = useRef(saved)
   const restoredViews = useRef(false)
   const setSidebarOpen = useContext(SidebarVisibility)
@@ -109,7 +114,7 @@ export function useSidePanelState(sessionId: string, { sideChatAvailable = false
     : `${width}px`
 
   useLayoutEffect(() => {
-    panels.set(sessionId, { state, open, mode, widthOverride })
+    panels.saved.set(sessionId, { state, open, mode, widthOverride })
   }, [panels, sessionId, state, open, mode, widthOverride])
 
   const showTabs = useCallback((tab?: SidePanelTab) => {
@@ -228,14 +233,19 @@ export function useSidePanelState(sessionId: string, { sideChatAvailable = false
   }, [browsers, openTab, sessionId])
   useEffect(() => clientRuntime.onOpenPreviewURL?.(openPreview), [openPreview])
 
-  const closeBrowserTab = useCallback(() => {
-    if (!open || mode !== 'tabs' || modalDialogOpen()) return false
-    if (activeTab?.kind === 'preview' || activeTab?.kind === 'new') closeTab(activeTab.id)
-    else if (!activeTab) close()
-    else return false
+  // The showing tab goes first, then the panel itself.
+  const closeShown = useCallback(() => {
+    if (!open) return false
+    if (mode === 'tabs' && activeTab) closeTab(activeTab.id)
+    else close()
     return true
   }, [open, mode, activeTab, closeTab, close])
-  useEffect(() => clientRuntime.onBrowserCloseShortcut?.(closeBrowserTab), [closeBrowserTab])
+  useEffect(() => {
+    panels.onScreen.close = closeShown
+    return () => {
+      if (panels.onScreen.close === closeShown) panels.onScreen.close = undefined
+    }
+  }, [panels, closeShown])
 
   useWindowEvent('keydown', (event) => {
     if (!(event.metaKey || event.ctrlKey) || event.defaultPrevented || event.altKey || modalDialogOpen()) {
@@ -254,10 +264,6 @@ export function useSidePanelState(sessionId: string, { sideChatAvailable = false
       return
     }
     if (!event.metaKey || event.ctrlKey) {
-      return
-    }
-    if (key === 'w' && !event.repeat && closeBrowserTab()) {
-      event.preventDefault()
       return
     }
     if (key === 'o') {

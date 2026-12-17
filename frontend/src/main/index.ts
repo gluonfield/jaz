@@ -16,7 +16,7 @@ import {
 import appIcon from '../assets/jaz-icon-1024.png?asset'
 import { startLocalBackend, stopLocalBackend } from './backend'
 import { attachBrowserNavigationCommands, attachBrowserNavigationShortcuts } from '@main/browserNavigation'
-import { attachBrowserCloseShortcut } from '@main/browserCloseShortcut'
+import { attachCloseShortcut } from '@main/closeShortcut'
 import { attachWindowOpenHandler } from '@main/browserPopups'
 import { attachWindowLifecycle, installMainDiagnostics } from './diagnostics'
 import { installCredentialEncryption } from './credentialEncryption'
@@ -207,7 +207,6 @@ function openExternalURL(url: string): void {
 app.on('web-contents-created', (_event, contents) => {
   contents.once('destroyed', () => setPreviewURLTarget(contents, false))
   attachBrowserNavigationShortcuts(contents)
-  attachBrowserCloseShortcut(contents)
   attachPreviewFindShortcuts(contents)
   attachContextMenu(contents, { canOpenPreviewURL, openPreviewURL, backendOrigin: () => connectionSession.current().url })
   attachWindowOpenHandler(contents, shell.openExternal, (url) => openPreviewURL(url, contents))
@@ -242,6 +241,7 @@ function createWindow(showOnReady = true): void {
   attachVoiceOverlay(win)
   attachWindowLifecycle(win, { label: 'main', showOnReady, onDidFinishLoad: () => updates.sendStatusTo(win) })
   attachBrowserNavigationCommands(win)
+  attachCloseShortcut(win)
   win.on('closed', () => {
     if (mainWindow === win) mainWindow = null
   })

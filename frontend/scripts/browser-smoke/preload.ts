@@ -4,7 +4,7 @@ import { claudeVoice } from '@preload/claudeVoiceAPI'
 import { browserPasswords } from '@preload/browserPasswords'
 import { browserDownloads } from '@preload/browserDownloads'
 import { BROWSER_COMMAND_CHANNEL } from '@shared/browserControl'
-import { BROWSER_CLOSE_SHORTCUT_CHANNEL } from '@shared/browserCloseShortcut'
+import { CLOSE_SHORTCUT_CHANNEL } from '@shared/closeShortcut'
 import { BROWSER_NEW_TAB_CHANNEL, BROWSER_PASSKEY_FALLBACK_CHANNEL } from '@shared/preview'
 import { BROWSER_PROFILE_CHANNELS, type BrowserProfileAPI } from '@shared/browserProfile'
 import { LOCAL_BACKEND_TRANSPORT_URL } from '@shared/localBackend'
@@ -50,10 +50,12 @@ if (process.env.JAZ_BROWSER_SMOKE_SUITE === 'google-passkeys') {
       ipcRenderer.send('jaz:set-preview-url-target-active', false)
     }
   },
-  onBrowserCloseShortcut: (handler: () => void) => {
-    const listener = () => handler()
-    ipcRenderer.on(BROWSER_CLOSE_SHORTCUT_CHANNEL, listener)
-    return () => ipcRenderer.removeListener(BROWSER_CLOSE_SHORTCUT_CHANNEL, listener)
+  onCloseShortcut: (handler: () => boolean) => {
+    const listener = () => {
+      if (!handler()) ipcRenderer.send(CLOSE_SHORTCUT_CHANNEL)
+    }
+    ipcRenderer.on(CLOSE_SHORTCUT_CHANNEL, listener)
+    return () => ipcRenderer.removeListener(CLOSE_SHORTCUT_CHANNEL, listener)
   },
   onBrowserPasskeyFallback: (handler: (webContentsId: number) => void) => {
     const listener = (_event: unknown, webContentsId: unknown) => {
