@@ -2,10 +2,10 @@ import { type RefObject, useLayoutEffect, useState } from 'react'
 
 let canvas: CanvasRenderingContext2D | null = null
 
-// Whether a messenger composer's draft fits on one line in the middle column
-// of its row, between the attach button and the controls. The column keeps
-// that width when a wrapped draft spans the row above the buttons, so the
-// answer never flips back and forth between the two layouts.
+// Whether a composer's draft fits on one line in the middle column of its
+// row, between + and the controls. The column keeps that width when a wrapped
+// draft spans the row above the buttons, so the answer never flips back and
+// forth between the two layouts.
 export function useFitsOneRow(rowRef: RefObject<HTMLElement | null>, field: RefObject<HTMLTextAreaElement | null>, text: string): boolean {
   const [fits, setFits] = useState(true)
   useLayoutEffect(() => {

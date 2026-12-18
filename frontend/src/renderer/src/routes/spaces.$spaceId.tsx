@@ -206,7 +206,7 @@ function ProjectPage({ spaceId }: { spaceId: string }) {
                   goalControlVisible={false}
                   goalAvailable={false}
                   disabled={creating || !controls.runtimeAvailable}
-                  leftSlot={<AgentModelControls controls={controls} placement={controlPlacement} disabled={creating} />}
+                  trailingSlot={<AgentModelControls controls={controls} placement={controlPlacement} disabled={creating} />}
                   optionsSlot={controls.fastMode ? <FastModeOption {...controls.fastMode} disabled={creating} /> : null}
                   draftStorageKey={`jaz.project.draft.${spaceId}`}
                   clearTiming="never"

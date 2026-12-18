@@ -90,7 +90,7 @@ function MediaTile({ attachment, attachmentSessionId, variant }: { attachment: M
         aria-label={`${available ? 'Open ' : ''}${attachment.name}`}
         title={attachmentTitle(attachment)}
         disabled={!available}
-        className={`relative block max-w-full shrink-0 overflow-hidden rounded-[10px] bg-bg text-left enabled:cursor-zoom-in focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${variant === 'message' ? 'size-20' : available ? 'size-30' : 'h-30 w-40'}`}
+        className={`relative block max-w-full shrink-0 overflow-hidden bg-bg text-left enabled:cursor-zoom-in focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${variant === 'message' ? 'size-20 rounded-[10px]' : available ? 'size-16 rounded-[12px]' : 'h-16 w-40 rounded-[12px]'}`}
         onClick={() => setOpen(true)}
       >
         {available ? (
@@ -99,17 +99,12 @@ function MediaTile({ attachment, attachmentSessionId, variant }: { attachment: M
             alt={attachment.name}
             loading="lazy"
             onError={() => setFailedSrc(src)}
-            className="block size-full rounded-[10px] object-cover outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10"
+            className="block size-full rounded-[inherit] object-cover outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10"
           />
         ) : (
-          <div className="flex h-full flex-col">
-            <div className="grid min-h-0 flex-1 place-items-center text-ink-3">
-              <FileIcon size={20} aria-hidden />
-            </div>
-            <div className="flex min-w-0 items-center gap-1.5 px-2.5 py-2 text-xs text-ink">
-              <FileIcon size={13} className="shrink-0" aria-hidden />
-              <span className="truncate">{attachment.name}</span>
-            </div>
+          <div className="flex h-full min-w-0 items-center gap-2 px-3 text-xs text-ink">
+            <FileIcon size={16} className="shrink-0 text-ink-3" aria-hidden />
+            <span className="truncate">{attachment.name}</span>
           </div>
         )}
         <AttachmentStatusBadge attachment={attachment} />
@@ -143,7 +138,7 @@ function DocumentCard({ attachment, kind, variant }: { attachment: MessageAttach
       aria-label={open ? `Open ${attachment.name}` : undefined}
       title={attachment.error ?? attachment.name}
       // In the composer the card keeps clear of its remove button.
-      className={`flex w-80 max-w-full items-center gap-3 rounded-[14px] border border-border py-2.5 pl-3 text-left transition-colors duration-150 enabled:cursor-pointer enabled:hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${variant === 'composer' ? 'bg-bg pr-11' : 'bg-surface pr-4'}`}
+      className={`flex w-80 max-w-full items-center gap-3 border border-border pl-3 text-left transition-colors duration-150 enabled:cursor-pointer enabled:hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${variant === 'composer' ? 'h-16 rounded-[12px] bg-bg pr-9' : 'rounded-[14px] bg-surface py-2.5 pr-4'}`}
       onClick={open}
     >
       <FileTypeIcon kind={kind} />
@@ -164,9 +159,10 @@ export function AttachmentStatusBadge({ attachment }: { attachment: MessageAttac
     return null
   }
   return (
-    <span role="status" className={`absolute top-2 left-2 flex items-center gap-1 rounded-md bg-bg/95 px-1.5 py-1 text-[10px] ${attachment.error ? 'text-danger' : 'text-ink-2'}`}>
-      {attachment.uploading ? <LoaderCircle size={11} className="animate-spin" aria-hidden /> : null}
-      {status}
+    <span role="status" className={`absolute top-1 left-1 flex items-center rounded-md bg-bg/95 p-1 text-[10px] leading-3 ${attachment.error ? 'text-danger' : 'text-ink-2'}`}>
+      {attachment.uploading ? <LoaderCircle size={12} className="animate-spin" aria-hidden /> : null}
+      {/* A 64px tile has room for "Failed" but not "Uploading" */}
+      <span className={attachment.uploading ? 'sr-only' : undefined}>{status}</span>
     </span>
   )
 }

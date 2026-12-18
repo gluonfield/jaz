@@ -44,7 +44,7 @@ export function ComposerAttachmentList({
   }
   const overflow = attachments.slice(PREVIEW_LIMIT)
   return (
-    <div className="flex max-w-full flex-wrap gap-3 px-1.5 pt-0.5 pb-1">
+    <div className="flex max-w-full flex-wrap gap-2 p-1">
       {attachments.slice(0, PREVIEW_LIMIT).map((attachment) => (
         <div key={attachment.localId} className="group/attachment relative max-w-full">
           <AttachmentTile
@@ -54,13 +54,13 @@ export function ComposerAttachmentList({
           />
           <button
             type="button"
-            className="absolute top-0 right-0 z-10 grid size-10 place-items-center rounded-tr-[10px] text-ink-2 transition-opacity duration-150 [@media(hover:hover)]:opacity-0 group-hover/attachment:opacity-100 group-focus-within/attachment:opacity-100 focus-visible:outline-2 focus-visible:outline-primary"
+            className="absolute top-0 right-0 z-10 grid size-8 place-items-center rounded-tr-[12px] text-ink-2 transition-opacity duration-150 [@media(hover:hover)]:opacity-0 group-hover/attachment:opacity-100 group-focus-within/attachment:opacity-100 focus-visible:outline-2 focus-visible:outline-primary"
             aria-label={`Remove ${attachment.name}`}
             title={`Remove ${attachment.name}`}
             onClick={() => onRemove(attachment.localId)}
           >
-            <span className="grid size-6 place-items-center rounded-full bg-bg/95 shadow-sm ring-1 ring-border/70 backdrop-blur-sm transition-[background-color,color,transform] duration-150 hover:bg-surface-2 hover:text-ink active:scale-[0.96]">
-              <X size={12} />
+            <span className="grid size-5 place-items-center rounded-full bg-bg/95 shadow-sm ring-1 ring-border/70 backdrop-blur-sm transition-[background-color,color,transform] duration-150 hover:bg-surface-2 hover:text-ink active:scale-[0.96]">
+              <X size={11} />
             </span>
           </button>
         </div>
@@ -88,7 +88,7 @@ function AttachmentOverflow({
           type="button"
           aria-expanded={open}
           aria-label={`${attachments.length} more ${attachments.length === 1 ? 'attachment' : 'attachments'}`}
-          className="relative grid size-30 place-items-center rounded-[10px] bg-bg text-lg text-ink-2 tabular-nums transition-colors duration-150 hover:bg-surface-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          className="relative grid size-16 place-items-center rounded-[12px] bg-bg text-[15px] text-ink-2 tabular-nums transition-colors duration-150 hover:bg-surface-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           onClick={() => setOpen(!open)}
         >
           +{attachments.length}

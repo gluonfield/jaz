@@ -760,7 +760,7 @@ export function ThreadView({
                     voiceActive={voice.phase !== 'off'}
                     onUploadAttachment={uploadAttachment}
                     attachable={!canvas}
-                    leftSlot={canvas ? <CanvasChatToggle chat={canvasChat} /> : undefined}
+                    trailingSlot={canvas ? <CanvasChatToggle chat={canvasChat} /> : undefined}
                   />
                 </>
               )}

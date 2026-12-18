@@ -25,9 +25,9 @@ import { useComposerAttachments } from './useComposerAttachments'
 import { useFitsOneRow } from './useFitsOneRow'
 import type { ComposerDraftStorage } from './useComposerDraft'
 
-// Composer in the agent-council style: borderless auto-growing textarea on a
-// raised card, toolbar row beneath with the send/stop action. The card is the
-// focus surface — while focused, a rainbow conic ring circles the card.
+// Composer in the agent-council style: a borderless capsule whose draft shares
+// one row with + and send until it wraps. The card is the focus surface —
+// while focused, a rainbow conic ring circles the card.
 export function ComposerCard({
   streaming,
   suggestedPrompt,
@@ -44,8 +44,9 @@ export function ComposerCard({
   draftStorageKey,
   draftStorage = 'session',
   clearTiming = 'resolved',
-  leftSlot,
+  trailingSlot,
   chat = false,
+  size = 'md',
   fileRoot,
   attachmentSessionId,
   contexts = [],
@@ -79,10 +80,12 @@ export function ComposerCard({
   draftStorageKey?: string
   draftStorage?: ComposerDraftStorage
   clearTiming?: 'immediate' | 'resolved' | 'never'
-  /** leading toolbar content (e.g. the new-thread runtime/project controls) */
-  leftSlot?: ReactNode
-  /** messenger layout for bot chats: one row, no options menu */
+  /** controls beside send (e.g. New task's model picker) */
+  trailingSlot?: ReactNode
+  /** bot chats: + attaches files directly instead of opening the options menu */
   chat?: boolean
+  /** the buttons' size: md rests at 48px, lg (New task) at 52px */
+  size?: 'md' | 'lg'
   /** server-side directory the @-mention file picker indexes (a project path,
       session cwd, or '' for the workspace root). undefined disables files */
   fileRoot?: string
@@ -128,8 +131,6 @@ export function ComposerCard({
     storage: draftStorage,
     onTextChange,
   })
-  // Chat keeps attach, draft and controls on one row until the draft wraps;
-  // then the draft takes the full width and the buttons drop below it.
   const rowRef = useRef<HTMLDivElement>(null)
   const oneRow = useFitsOneRow(rowRef, mention.textareaRef, mention.text)
   // Moving the buttons rewraps the draft at a new width; refit its height.
@@ -415,8 +416,7 @@ export function ComposerCard({
       {!dictation.phase ? <MentionSuggestions mention={mention} placement="above" /> : null}
       {/* The whole card is a click target for the textarea. */}
       <ComposerFrame
-        chat={chat}
-        className="flex cursor-text flex-col gap-1.5"
+        className="flex cursor-text flex-col gap-1.5 p-2"
         onClick={(e) => {
           if ((e.target as HTMLElement).closest('button, textarea, input')) return
           mention.textareaRef.current?.focus()
@@ -446,54 +446,43 @@ export function ComposerCard({
           onRemove={attachmentDraft.removeAttachment}
         />
         {notice}
-        {chat ? <div className="flex flex-wrap gap-1.5 empty:hidden">{chips}</div> : null}
-        {!chat && (!notice || !mention.isEmpty) ? <div>{textarea}</div> : null}
         {dictation.error ? (
           <div className="flex items-center gap-2 pl-2 text-sm text-danger" role="alert">
             <span className="min-w-0 flex-1">{dictation.error}</span>
             <IconButton className="size-10" aria-label="Dismiss dictation error" onClick={dictation.dismissError}><X size={16} /></IconButton>
           </div>
         ) : null}
-        {/* Chat is messenger style: attach, textarea and controls share one row,
-            the textarea's bottom padding centring its line on them, until the
-            draft wraps and takes the full width above them. isolate keeps the
-            textarea's z-index under the dictation overlay. */}
+        {/* One capsule row: + and chips, the draft, then the trailing controls
+            and send, all on the draft's line until it wraps; then the draft
+            takes the full width and the buttons drop to a row beneath it.
+            isolate keeps the textarea's z-index under the dictation overlay. */}
         <div
-          ref={chat ? rowRef : undefined}
-          data-wrapped={chat && !oneRow ? '' : undefined}
-          className={`relative ${
-            chat
-              ? "grid grid-cols-[auto_minmax(0,1fr)_auto] items-end gap-1 [grid-template-areas:'attach_draft_controls'] data-wrapped:[grid-template-areas:'draft_draft_draft'_'attach_._controls']"
-              : 'flex items-center justify-between gap-2.5 max-sm:items-end'
-          }`}
+          ref={rowRef}
+          data-wrapped={oneRow ? undefined : ''}
+          className="relative grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-1 [grid-template-areas:'lead_draft_trail'] data-wrapped:[grid-template-areas:'draft_draft_draft'_'lead_._trail']"
         >
-          {chat ? (
-            <>
-              <IconButton
-                variant="ghost"
-                size="md"
-                className="mb-1 [grid-area:attach]"
-                aria-label="Attach files"
-                title="Attach files"
-                disabled={disabled}
-                inert={dictation.phase !== null}
-                onClick={() => fileInputRef.current?.click()}
-              >
-                <Plus size={16} />
-              </IconButton>
-              <div className="isolate min-w-0 pb-1.5 [grid-area:draft]">{textarea}</div>
-            </>
-          ) : (
-            // Phone: the new-thread controls (agent, model, project, worktree)
-            // outgrow one row, so let them wrap and keep send pinned bottom-right.
-            <div className="flex min-w-0 items-center gap-1.5 max-sm:flex-1 max-sm:flex-wrap" inert={dictation.phase !== null}>
+          <div className="flex items-center gap-1 [grid-area:lead]" inert={dictation.phase !== null}>
+            {chat ? (
+              attachable ? (
+                <IconButton
+                  variant="ghost"
+                  size={size}
+                  aria-label="Attach files"
+                  title="Attach files"
+                  disabled={disabled}
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  <Plus size={16} />
+                </IconButton>
+              ) : null
+            ) : (
               <Popover
                 open={optionsOpen}
                 onClose={() => setOptionsOpen(false)}
                 trigger={
                   <IconButton
                     variant="ghost"
-                    size="md"
+                    size={size}
                     aria-haspopup="menu"
                     aria-expanded={optionsOpen}
                     aria-label="Composer options"
@@ -542,16 +531,17 @@ export function ComposerCard({
                 ) : null}
                 {optionsSlot}
               </Popover>
-              {leftSlot}
-              {chips}
-            </div>
-          )}
-          <div className="flex min-h-10 shrink-0 items-center gap-2 [grid-area:controls]" inert={dictation.phase !== null}>
+            )}
+            {chips}
+          </div>
+          <div className="isolate min-w-0 [grid-area:draft]">{!notice || !mention.isEmpty ? textarea : null}</div>
+          <div className="flex items-center gap-1 [grid-area:trail]" inert={dictation.phase !== null}>
+            {trailingSlot}
             {dictation.showButton && !voiceActive ? (
               <IconButton
                 variant="ghost"
-                size="lg"
-                className="relative after:absolute after:-inset-0.5"
+                size={size}
+                className="relative after:absolute after:-inset-1"
                 aria-label="Dictate"
                 title={dictation.availability.available ? 'Dictate' : dictation.availability.reason || 'Checking dictation availability…'}
                 disabled={disabled || voiceActive || !dictation.availability.available}
@@ -567,7 +557,7 @@ export function ComposerCard({
             {showStopButton ? (
               <IconButton
                 variant="primary"
-                size="md"
+                size={size}
                 className="relative after:absolute after:-inset-1"
                 aria-label="Stop response"
                 title="Stop response"
@@ -578,7 +568,7 @@ export function ComposerCard({
             ) : voiceActive && !hasDraftContent ? null : showVoiceButton ? (
               <IconButton
                 variant="primary"
-                size="md"
+                size={size}
                 className="relative after:absolute after:-inset-1"
                 aria-label="Voice mode"
                 title="Voice mode"
@@ -588,13 +578,14 @@ export function ComposerCard({
                 <AudioLines size={16} />
               </IconButton>
             ) : (
-              <SendButton disabled={submitDisabled} onSend={() => void submit()} onQueue={queue} />
+              <SendButton size={size} disabled={submitDisabled} onSend={() => void submit()} onQueue={queue} />
             )}
           </div>
-          {/* Opaque, so it hides the controls and, in chat, the draft while the
-              textarea keeps focus for Enter and Escape. */}
+          {/* Opaque, so it hides the controls and the draft while the textarea
+              keeps focus for Enter and Escape. Its taller controls reach into
+              the card's padding. */}
           {dictation.phase ? (
-            <div className="absolute inset-0 flex flex-col justify-end bg-surface">
+            <div className="absolute inset-x-0 -inset-y-1 flex flex-col justify-end bg-surface">
               <DictationControls dictation={dictation} canSend={!sendBlocked} queue={Boolean(queueHandler)} />
             </div>
           ) : null}
@@ -623,7 +614,7 @@ export function Composer({
   onQueuePrompt,
   commands,
   optionsSlot,
-  leftSlot,
+  trailingSlot,
   attachable,
   chat,
   onStop,
@@ -653,7 +644,7 @@ export function Composer({
   onQueuePrompt?: SendMessageHandler
   commands?: AgentSessionCommand[]
   optionsSlot?: ReactNode
-  leftSlot?: ReactNode
+  trailingSlot?: ReactNode
   attachable?: boolean
   chat?: boolean
   onStop?: () => void
@@ -690,7 +681,7 @@ export function Composer({
         onQueuePrompt={onQueuePrompt}
         commands={commands}
         optionsSlot={optionsSlot}
-        leftSlot={leftSlot}
+        trailingSlot={trailingSlot}
         attachable={attachable}
         chat={chat}
         onStop={onStop}
@@ -733,7 +724,7 @@ export function PlanDecisionCard({
   }
 
   return (
-    <div className="rounded-[12px] bg-surface p-2.5">
+    <div className="rounded-[24px] bg-surface p-2.5">
       <p className="px-2 pt-0.5 pb-2 text-sm font-medium text-ink">Implement this plan?</p>
       <div className="flex flex-col gap-0.5">
         <motion.button

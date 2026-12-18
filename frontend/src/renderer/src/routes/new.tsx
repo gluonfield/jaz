@@ -257,7 +257,7 @@ function NewSession({ scope }: { scope: ReturnType<typeof useCloudCatalogScope> 
     .join(' · ')
 
   const agentControls = <AgentModelControls controls={controls} placement={controlPlacement} disabled={creating || isViewer} />
-  // The thread's setup sits on a shelf above the composer: where it runs, and
+  // The thread's setup sits on a row above the composer: where it runs, and
   // whether it is a chat or a canvas.
   const setupControls = (
     <>
@@ -325,8 +325,8 @@ function NewSession({ scope }: { scope: ReturnType<typeof useCloudCatalogScope> 
         placeholder={isViewer ? 'Viewers cannot start new chats' : undefined}
         notice={access?.notice}
         goalAvailable={!cloud.active && acpAgentSupportsGoal(runtime)}
-        leftSlot={isMobile ? null : agentControls}
-        shelf={isMobile ? null : setupControls}
+        model={isMobile ? null : agentControls}
+        setup={isMobile ? null : setupControls}
         banner={controls.isCloudTarget ? <CloudSpendBanner capError={spendCapError} onClearError={() => setSpendCapError(null)} /> : null}
         canvas={!cloud.active && canvas}
         optionsSlot={controls.fastMode ? <FastModeOption {...controls.fastMode} disabled={creating || isViewer} /> : null}

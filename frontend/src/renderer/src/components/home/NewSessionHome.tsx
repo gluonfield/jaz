@@ -11,8 +11,8 @@ export function NewSessionHome({
   placeholder,
   notice,
   goalAvailable = false,
-  leftSlot,
-  shelf,
+  model,
+  setup,
   banner,
   canvas = false,
   optionsSlot,
@@ -26,9 +26,10 @@ export function NewSessionHome({
   placeholder?: string
   notice?: ReactNode
   goalAvailable?: boolean
-  leftSlot: ReactNode
-  /** setup controls on a tab behind the composer's top edge */
-  shelf?: ReactNode
+  /** the agent and model picker, beside send */
+  model: ReactNode
+  /** where the thread runs and what it is, on a row above the composer */
+  setup?: ReactNode
   banner?: ReactNode
   /** a canvas thread is being set up: the page shows the canvas's dots */
   canvas?: boolean
@@ -42,32 +43,34 @@ export function NewSessionHome({
   return (
     <FileDropScope className="isolate h-full">
       <CanvasDots on={canvas} />
-      <HomeStage>
-        <div>
-          {banner}
-          {shelf ? (
-            <div className="mx-3 -mb-3 flex items-center gap-0.5 rounded-t-[18px] bg-surface-2/60 px-1.5 dark:bg-surface/60 pt-1.5 pb-[18px]">
-              {shelf}
+      <HomeStage
+        setup={
+          banner || setup ? (
+            <div>
+              {banner}
+              {setup ? <div className="flex items-center gap-0.5 px-1">{setup}</div> : null}
             </div>
-          ) : null}
-          <ComposerCard
-            streaming={creating}
-            autoFocus={!disabled}
-            notice={notice}
-            placeholder={placeholder ?? 'Ask anything, or hand your assistant a task…'}
-            planAvailable
-            goalControlVisible
-            goalAvailable={goalAvailable}
-            disabled={creating || disabled}
-            leftSlot={leftSlot}
-            optionsSlot={optionsSlot}
-            draftStorageKey={draftStorageKey}
-            clearTiming="never"
-            fileRoot={fileRoot}
-            onSend={onSend}
-            onVoice={onVoice}
-          />
-        </div>
+          ) : null
+        }
+      >
+        <ComposerCard
+          streaming={creating}
+          autoFocus={!disabled}
+          notice={notice}
+          placeholder={placeholder ?? 'Ask anything, or hand your assistant a task…'}
+          planAvailable
+          goalControlVisible
+          goalAvailable={goalAvailable}
+          disabled={creating || disabled}
+          trailingSlot={model}
+          size="lg"
+          optionsSlot={optionsSlot}
+          draftStorageKey={draftStorageKey}
+          clearTiming="never"
+          fileRoot={fileRoot}
+          onSend={onSend}
+          onVoice={onVoice}
+        />
       </HomeStage>
     </FileDropScope>
   )

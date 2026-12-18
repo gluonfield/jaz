@@ -50,7 +50,7 @@ const MAX_BOT_SUGGESTIONS = 6
 
 // Shared by the textarea and its token-highlight mirror — any drift in these
 // box/text metrics would misalign the caret with the painted glyphs.
-const TEXT_CLASSES = 'px-2 pt-1.5 pb-0.5 text-sm leading-relaxed'
+const TEXT_CLASSES = 'px-2 py-[5px] text-sm leading-[22px]'
 
 // fromWire parses message text with encoded mentions back into the editor
 // model: plain display text plus the token map keyed by display.
@@ -668,7 +668,7 @@ export function MentionTextarea({
   disabled,
   readOnly,
   autoFocus,
-  minHeightClass = 'min-h-[30px]',
+  minHeightClass = 'min-h-8',
   onKeyDown,
 }: {
   mention: MentionInput
@@ -722,7 +722,7 @@ export function MentionTextarea({
         aria-keyshortcuts={suggestion ? 'Tab' : undefined}
         // No spellcheck: squiggles under skill/path tokens read as errors.
         spellCheck={false}
-        className={`composer-input relative z-[1] block w-full resize-none bg-transparent ${minHeightClass} ${TEXT_CLASSES} text-transparent caret-ink select-text [scrollbar-width:none] placeholder:text-ink-3 disabled:cursor-default [&::-webkit-scrollbar]:hidden`}
+        className={`composer-input relative z-[1] block w-full resize-none bg-transparent ${minHeightClass} ${TEXT_CLASSES} text-transparent caret-ink select-text [scrollbar-width:none] [text-overflow:ellipsis] placeholder:truncate placeholder:text-ink-3 disabled:cursor-default [&::-webkit-scrollbar]:hidden`}
         style={{ maxHeight: mention.maxHeight }}
         onFocus={mention.onFocus}
         onBlur={mention.onBlur}

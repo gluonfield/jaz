@@ -237,7 +237,7 @@ function OnboardingScreen({
           <SystemPermissionRows permissions={SYSTEM_PERMISSIONS} quiet />
         </div>
       ) : step === 'scenery' ? (
-        <ComposerFrame>
+        <ComposerFrame className="p-3.5">
           <SceneryPicker thumbnailClassName="h-[clamp(40px,12cqh,70px)]" />
         </ComposerFrame>
       ) : main ? (

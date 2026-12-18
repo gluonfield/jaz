@@ -25,16 +25,21 @@ function HomeLogo() {
   return isHomeLogoUrl(wordmark) ? <LogoImage key={wordmark} url={wordmark} /> : <PixelWordmark text={wordmark} />
 }
 
-export function HomeStage({ children }: { children: ReactNode }) {
+// The composer grows downward from where it rests: the space below it gives
+// way first and the space above only once that runs out. Its region's basis
+// is its resting height, so at rest the whole stack sits centred.
+export function HomeStage({ setup, children }: { setup?: ReactNode; children: ReactNode }) {
   return (
-    <div className="relative isolate flex h-full items-center justify-center overflow-hidden px-10 max-sm:px-4 [container-type:size]">
+    <div className="relative isolate flex h-full flex-col items-center overflow-hidden px-10 py-6 max-sm:px-4 [container-type:size]">
       <SceneryArt />
+      <div aria-hidden className="flex-1" />
       <div className="flex w-full max-w-[640px] flex-col gap-[min(3.5cqh,32px)]">
         <div className="flex h-[clamp(64px,28cqh-48px,192px)] items-center justify-center">
           <HomeLogo />
         </div>
-        {children}
+        {setup}
       </div>
+      <div className="w-full max-w-[640px] flex-[1_1_60px] pt-2">{children}</div>
     </div>
   )
 }
