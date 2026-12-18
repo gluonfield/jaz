@@ -41,6 +41,7 @@ func TestDesktopProxiesCloudMemoryRoutesAndArchives(t *testing.T) {
 			}
 		}
 		if r.URL.Path == "/v1/memory/export.tar.zst" {
+			w.Header().Set("Content-Type", "application/zstd")
 			w.Header().Set("Content-Disposition", `attachment; filename="memory.tar.zst"`)
 			_, _ = io.WriteString(w, archive)
 			return
@@ -72,6 +73,9 @@ func TestDesktopProxiesCloudMemoryRoutesAndArchives(t *testing.T) {
 		request.Header.Set("Authorization", "Bearer local-key")
 		request.Header.Set(cloudsync.WorkspaceHeader, workspace)
 		request.Header.Set("Content-Type", "application/zstd")
+		if path == "/v1/memory/export.tar.zst" {
+			request.Header.Set("Accept-Encoding", "gzip")
+		}
 		response := httptest.NewRecorder()
 		handler.ServeHTTP(response, request)
 		want := route

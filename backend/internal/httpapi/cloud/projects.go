@@ -98,9 +98,3 @@ func (h *ProjectsHandler) DeleteSpace(w http.ResponseWriter, r *http.Request) {
 	}
 	WriteRawJSON(w, status, raw)
 }
-
-func (h *ProjectsHandler) ProxyFileContent(w http.ResponseWriter, r *http.Request) {
-	if !h.service.ProxyProjectFileContent(w, r) {
-		WriteError(w, cloudsync.ErrNotConnected)
-	}
-}

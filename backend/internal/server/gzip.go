@@ -6,15 +6,13 @@ import (
 	"strings"
 )
 
-// withGzip compresses responses for clients that accept it. Transcript
-// payloads are highly repetitive JSON, so this matters most when the server
-// runs on a VM away from the client. The wrapper implements http.Flusher so
-// SSE streams keep flushing per event through the compressor.
+// Wait for response headers before compressing JSON and event streams.
+// File handlers can commit an exact byte count even for a JSON file.
 func withGzip(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") ||
+		if !headerHasToken(r.Header.Get("Accept-Encoding"), "gzip") ||
 			headerHasToken(r.Header.Get("Connection"), "upgrade") || strings.EqualFold(r.Header.Get("Upgrade"), "websocket") ||
-			strings.HasPrefix(r.URL.Path, "/v1/preview/") || r.Header.Get("Range") != "" {
+			r.Method == http.MethodHead || r.Header.Get("Range") != "" {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -51,7 +49,8 @@ func (w *gzipResponseWriter) WriteHeader(status int) {
 	}
 	w.wroteHeader = true
 	h := w.Header()
-	if status != http.StatusNoContent && status != http.StatusNotModified &&
+	mediaType, _, _ := strings.Cut(h.Get("Content-Type"), ";")
+	if status == http.StatusOK && (mediaType == "application/json" || mediaType == "text/event-stream") &&
 		h.Get("Content-Length") == "" && h.Get("Content-Encoding") == "" {
 		h.Set("Content-Encoding", "gzip")
 		h.Add("Vary", "Accept-Encoding")

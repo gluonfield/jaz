@@ -107,8 +107,8 @@ func TestCloudThreadEventsProxyStreamsWithALocalResourceTicket(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer stream.Body.Close()
-	if stream.StatusCode != http.StatusOK || stream.Header.Get("Content-Type") != "text/event-stream" {
-		t.Fatalf("stream response = %d %s", stream.StatusCode, stream.Header.Get("Content-Type"))
+	if !stream.Uncompressed || stream.StatusCode != http.StatusOK || stream.Header.Get("Content-Type") != "text/event-stream" {
+		t.Fatalf("stream response = %d %s, gzip = %t", stream.StatusCode, stream.Header.Get("Content-Type"), stream.Uncompressed)
 	}
 	close(send)
 	got := readFrame(t, bufio.NewReader(stream.Body))

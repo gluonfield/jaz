@@ -578,7 +578,7 @@ func (c *cloudClient) listUsageEvents(ctx context.Context, baseURL, token string
 	return wrapper.Events, nil
 }
 
-func (c *cloudClient) openRunFile(ctx context.Context, acc storage.CloudAccount, target, byteRange string) (*http.Response, error) {
+func (c *cloudClient) openRunFile(ctx context.Context, acc storage.CloudAccount, target string, headers http.Header) (*http.Response, error) {
 	baseParsed, _ := url.Parse(acc.BaseURL)
 	baseIsLoopback := IsLoopbackURL(acc.BaseURL)
 	if baseIsLoopback {
@@ -606,9 +606,7 @@ func (c *cloudClient) openRunFile(ctx context.Context, acc storage.CloudAccount,
 			return nil, err
 		}
 		req.Header.Set("Authorization", "Bearer "+token)
-		if byteRange != "" {
-			req.Header.Set("Range", byteRange)
-		}
+		copyReadHeaders(req.Header, headers)
 		return fileClient.Do(req)
 	})
 }

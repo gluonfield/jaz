@@ -5,9 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"mime"
 	"net/http"
-	"path"
 	"strconv"
 	"strings"
 
@@ -276,40 +274,6 @@ func (h *Handler) Proxy(w http.ResponseWriter, r *http.Request) {
 	if !h.service.ProxyActiveWorkspace(w, r) {
 		WriteError(w, cloudsync.ErrNotConnected)
 	}
-}
-
-func (h *Handler) ProxyRunFile(w http.ResponseWriter, r *http.Request) {
-	relpath := r.PathValue("path")
-	resp, err := h.service.OpenRunFile(r.Context(), cloudsync.RunFileRequest{
-		RunID: r.PathValue("run_id"), Path: relpath, RawQuery: r.URL.RawQuery, Range: r.Header.Get("Range"),
-	})
-	if err != nil {
-		WriteError(w, err)
-		return
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode == http.StatusUnauthorized {
-		WriteError(w, cloudsync.ErrNotConnected)
-		return
-	}
-	for _, header := range []string{"Content-Type", "Content-Disposition", "Content-Length", "ETag", "Accept-Ranges", "Content-Range"} {
-		if v := resp.Header.Get(header); v != "" {
-			w.Header().Set(header, v)
-		}
-	}
-	if r.URL.Query().Get("download") == "1" && resp.StatusCode >= http.StatusOK && resp.StatusCode < http.StatusMultipleChoices {
-		if name := path.Base(strings.TrimSuffix(relpath, "/")); name != "" && name != "." && name != "/" {
-			if disposition := mime.FormatMediaType("attachment", map[string]string{"filename": name}); disposition != "" {
-				w.Header().Set("Content-Disposition", disposition)
-			}
-		}
-	}
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Referrer-Policy", "no-referrer")
-	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
-	w.WriteHeader(resp.StatusCode)
-	_, _ = io.Copy(w, resp.Body)
 }
 
 func ReadLimitedBody(w http.ResponseWriter, r *http.Request) (json.RawMessage, error) {

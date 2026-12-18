@@ -37,6 +37,8 @@ func projectRoutes(service *projects.Service, inst instructions.Store, cloud *cl
 		{Pattern: "DELETE /v1/spaces/{id}/files", Handler: http.HandlerFunc(local.DeleteFile)},
 		route("GET /v1/spaces/{id}/files/content", local.GetFile, remoteProjects.ProxyFileContent),
 		route("PUT /v1/spaces/{id}/files/content", local.PutFile, remoteProjects.ProxyFileContent),
+		route("GET /v1/bots/{id}/project/files/content", http.NotFound, remoteProjects.ProxyFileContent),
+		route("PUT /v1/bots/{id}/project/files/content", http.NotFound, remoteProjects.ProxyFileContent),
 		{Pattern: "POST /v1/spaces/{id}/files/mkdir", Handler: http.HandlerFunc(local.Mkdir)},
 		{Pattern: "POST /v1/spaces/{id}/files/rename", Handler: http.HandlerFunc(local.RenameFile)},
 		route("GET /v1/instructions/{scope}/{scope_id}/{kind}", local.GetInstruction, remote.GetInstruction),

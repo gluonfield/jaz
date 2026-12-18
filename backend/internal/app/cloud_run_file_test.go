@@ -27,17 +27,26 @@ func TestDesktopOpensCloudPPTXAttachment(t *testing.T) {
 		w.Header().Set("Content-Type", "application/octet-stream")
 		w.Header().Set("Content-Disposition", `attachment; filename="Board deck.pptx"`)
 		w.Header().Set("ETag", `"deck"`)
-		http.ServeContent(w, r, "Board deck.pptx", time.Time{}, bytes.NewReader(deck))
+		http.ServeContent(w, r, "Board deck.pptx", time.Unix(1800000000, 0), bytes.NewReader(deck))
 	})
 	desktop, ticket := cloudDesktopWithTicket(t, mux)
 	target := desktop.URL + path + ticket + "&input_id=original"
+	invalid, err := desktop.Client().Get(target + "&broken=%zz")
+	if err != nil {
+		t.Fatal(err)
+	}
+	invalid.Body.Close()
+	if invalid.StatusCode != http.StatusBadRequest {
+		t.Errorf("malformed query could fall back to the newest upload: %d", invalid.StatusCode)
+	}
 	for _, tc := range []struct {
-		byteRange, contentRange string
-		status                  int
-		want                    []byte
+		byteRange, ifRange, contentRange string
+		status                           int
+		want                             []byte
 	}{
-		{"", "", http.StatusOK, deck},
-		{"bytes=0-0", "bytes 0-0/" + strconv.Itoa(len(deck)), http.StatusPartialContent, deck[:1]},
+		{"", "", "", http.StatusOK, deck},
+		{"bytes=0-0", `"older"`, "", http.StatusOK, deck},
+		{"bytes=0-0", `"deck"`, "bytes 0-0/" + strconv.Itoa(len(deck)), http.StatusPartialContent, deck[:1]},
 	} {
 		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, target, nil)
 		if err != nil {
@@ -45,6 +54,7 @@ func TestDesktopOpensCloudPPTXAttachment(t *testing.T) {
 		}
 		if tc.byteRange != "" {
 			req.Header.Set("Range", tc.byteRange)
+			req.Header.Set("If-Range", tc.ifRange)
 		}
 		res, err := desktop.Client().Do(req)
 		if err != nil {
@@ -55,7 +65,7 @@ func TestDesktopOpensCloudPPTXAttachment(t *testing.T) {
 		if err != nil || res.StatusCode != tc.status || !bytes.Equal(got, tc.want) {
 			t.Errorf("Range %q: status %d, %d of %d bytes, read error %v", tc.byteRange, res.StatusCode, len(got), len(tc.want), err)
 		}
-		if res.ContentLength != int64(len(tc.want)) || res.Header.Get("Content-Range") != tc.contentRange || res.Header.Get("ETag") != `"deck"` {
+		if res.ContentLength != int64(len(tc.want)) || res.Header.Get("Content-Range") != tc.contentRange || res.Header.Get("ETag") != `"deck"` || res.Header.Get("Last-Modified") == "" {
 			t.Errorf("Range %q: incorrect file metadata %v", tc.byteRange, res.Header)
 		}
 	}

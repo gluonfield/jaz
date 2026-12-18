@@ -211,26 +211,3 @@ func (s *Service) PresignUpload(ctx context.Context, runID string, body json.Raw
 func (s *Service) CommitUpload(ctx context.Context, runID string, body json.RawMessage) (json.RawMessage, int, error) {
 	return s.authedSegmentJSON(ctx, http.MethodPost, "/v1/runs/", runID, "/uploads/commit", body)
 }
-
-type RunFileRequest struct {
-	RunID    string
-	Path     string
-	RawQuery string
-	Range    string
-}
-
-func (s *Service) OpenRunFile(ctx context.Context, file RunFileRequest) (*http.Response, error) {
-	acc, err := s.activeAuthedAccount()
-	if err != nil {
-		return nil, err
-	}
-	if err := validatePathSegment(file.RunID); err != nil {
-		return nil, err
-	}
-	path, err := cleanProxyPath("/v1/runs/" + file.RunID + "/files/" + file.Path)
-	if err != nil {
-		return nil, err
-	}
-	target := proxyURL(acc.BaseURL, path, file.RawQuery)
-	return s.clientFor(acc.ID).openRunFile(ctx, acc, target, file.Range)
-}

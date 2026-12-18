@@ -46,6 +46,9 @@ func TestProxyActiveWorkspaceAppContentAndDraftPassthrough(t *testing.T) {
 			w.WriteHeader(http.StatusCreated)
 			_ = json.NewEncoder(w).Encode(map[string]any{"draft_id": "adraft_1"})
 		case strings.HasPrefix(r.URL.Path, "/app-content/"):
+			if r.Header.Get("Range") != "bytes=0-16" || r.Header.Get("If-Range") != `"bundle"` {
+				t.Error("lost app content range or validator")
+			}
 			seenAuth = r.Header.Get("Authorization")
 			seenCookie = r.Header.Get("Cookie")
 			seenTicket = r.URL.Query().Get("ticket")
@@ -87,6 +90,8 @@ func TestProxyActiveWorkspaceAppContentAndDraftPassthrough(t *testing.T) {
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, "/app-content/aaaaaaaaaaaaaaaaaaaaaaaaaa/index.html?ticket=tok123", nil)
 	req.Header.Set("Cookie", "session=secret")
+	req.Header.Set("Range", "bytes=0-16")
+	req.Header.Set("If-Range", `"bundle"`)
 	req.Header.Set("X-Jaz-App-Ticket", "hdr-tok")
 	if !svc.ProxyActiveWorkspaceAppContent(rec, req) || rec.Code != http.StatusOK {
 		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())

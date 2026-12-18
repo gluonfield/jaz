@@ -46,36 +46,31 @@ func escapeProxySegments(raw string) (string, error) {
 	return "/" + strings.Join(escaped, "/"), nil
 }
 
-func sanitizeProxyQuery(rawQuery string) string {
-	if rawQuery == "" {
-		return ""
-	}
-	vals, err := url.ParseQuery(rawQuery)
+func proxyURL(origin string, u *url.URL) (string, error) {
+	path, err := cleanProxyPath(u.Path)
 	if err != nil {
-		return ""
+		return "", err
 	}
-	for k := range vals {
-		if strings.EqualFold(k, "ticket") {
-			delete(vals, k)
+	query, err := url.ParseQuery(u.RawQuery)
+	if err != nil {
+		return "", ErrInvalidPath
+	}
+	for key := range query {
+		if strings.EqualFold(key, "ticket") {
+			delete(query, key)
 		}
 	}
-	return vals.Encode()
+	target := origin + path
+	if len(query) > 0 {
+		target += "?" + query.Encode()
+	}
+	return target, nil
 }
 
 func writeProxyJSONError(w http.ResponseWriter, status int, msg string) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(map[string]string{"error": msg})
-}
-
-// On the local API a 401 coded "unauthorized" means the local key was rejected,
-// so Cloud's own 401 body must never be relayed under it.
-func cloudSessionRejected(w http.ResponseWriter, resp *http.Response) bool {
-	if resp.StatusCode != http.StatusUnauthorized {
-		return false
-	}
-	writeProxyJSONError(w, http.StatusUnauthorized, ErrNotConnected.Error())
-	return true
 }
 
 // WorkspaceHeader names the workspace a client request was made for, so a
@@ -89,24 +84,26 @@ type preparedProxy struct {
 	sse bool
 }
 
-func (p preparedProxy) buildRequest(r *http.Request, token string) (*http.Request, error) {
-	var body io.Reader
-	if len(p.raw) > 0 {
-		body = bytes.NewReader(p.raw)
+func copyHeaders(dst, src http.Header, keys ...string) {
+	for _, key := range keys {
+		if values := src.Values(key); len(values) != 0 {
+			dst[http.CanonicalHeaderKey(key)] = values
+		}
 	}
-	req, err := http.NewRequestWithContext(r.Context(), r.Method, p.url, body)
+}
+
+func copyReadHeaders(dst, src http.Header) {
+	copyHeaders(dst, src, "Range", "If-Range", "If-Match", "If-None-Match", "If-Modified-Since", "If-Unmodified-Since")
+}
+
+func newProxyRequest(r *http.Request, target, token string, body io.Reader) (*http.Request, error) {
+	req, err := http.NewRequestWithContext(r.Context(), r.Method, target, body)
 	if err != nil {
 		return nil, err
 	}
 	req.Header.Set("Authorization", "Bearer "+token)
-	for _, hdr := range []string{"Accept", "Content-Type", "If-Match", "If-None-Match", "If-Modified-Since", "If-Unmodified-Since", "If-Range", "Range", "Last-Event-ID"} {
-		if v := r.Header.Get(hdr); v != "" {
-			req.Header.Set(hdr, v)
-		}
-	}
-	if p.sse && req.Header.Get("Accept") == "" {
-		req.Header.Set("Accept", "text/event-stream")
-	}
+	copyReadHeaders(req.Header, r.Header)
+	copyHeaders(req.Header, r.Header, "Accept", "Content-Type", "Last-Event-ID")
 	return req, nil
 }
 
@@ -129,20 +126,12 @@ func (s *Service) proxyAccount(w http.ResponseWriter, r *http.Request) (storage.
 	return acc, true
 }
 
-func proxyURL(origin, cleanPath, rawQuery string) string {
-	target := origin + cleanPath
-	if query := sanitizeProxyQuery(rawQuery); query != "" {
-		target += "?" + query
-	}
-	return target
-}
-
 func (s *Service) prepareProxy(w http.ResponseWriter, r *http.Request, sse bool) (*preparedProxy, bool) {
 	acc, handled := s.proxyAccount(w, r)
 	if acc.ID == "" {
 		return nil, handled
 	}
-	cleanPath, err := cleanProxyPath(r.URL.Path)
+	target, err := proxyURL(acc.BaseURL, r.URL)
 	if err != nil {
 		writeProxyJSONError(w, http.StatusBadRequest, "invalid cloud request path")
 		return nil, true
@@ -150,7 +139,7 @@ func (s *Service) prepareProxy(w http.ResponseWriter, r *http.Request, sse bool)
 	var raw []byte
 	if r.Body != nil && (r.Method == http.MethodPost || r.Method == http.MethodPut || r.Method == http.MethodPatch || r.Method == http.MethodDelete) {
 		limit := maxProxyRequestBytes
-		switch cleanPath {
+		switch r.URL.Path {
 		case "/v1/apps/drafts":
 			limit = maxAppDraftProxyBytes
 		case "/v1/memory/import.tar.zst":
@@ -167,7 +156,7 @@ func (s *Service) prepareProxy(w http.ResponseWriter, r *http.Request, sse bool)
 			return nil, true
 		}
 	}
-	return &preparedProxy{acc: acc, url: proxyURL(acc.BaseURL, cleanPath, r.URL.RawQuery), raw: raw, sse: sse}, true
+	return &preparedProxy{acc: acc, url: target, raw: raw, sse: sse}, true
 }
 
 // ProxyActiveWorkspace transparently forwards a request to the active Cloud
@@ -186,11 +175,14 @@ func (s *Service) ProxyActiveWorkspace(w http.ResponseWriter, r *http.Request) b
 func (s *Service) forwardProxy(w http.ResponseWriter, r *http.Request, prepared *preparedProxy, onResponse func(*http.Response)) bool {
 	client := s.clientFor(prepared.acc.ID)
 	resp, err := client.withSession(r.Context(), s.latestToken(prepared.acc), func(token string) (*http.Response, error) {
-		req, err := prepared.buildRequest(r, token)
+		req, err := newProxyRequest(r, prepared.url, token, bytes.NewReader(prepared.raw))
 		if err != nil {
 			return nil, err
 		}
 		if prepared.sse {
+			if req.Header.Get("Accept") == "" {
+				req.Header.Set("Accept", "text/event-stream")
+			}
 			return client.stream.Do(req)
 		}
 		return client.http.Do(req)
@@ -203,26 +195,34 @@ func (s *Service) forwardProxy(w http.ResponseWriter, r *http.Request, prepared 
 	if onResponse != nil {
 		onResponse(resp)
 	}
-	if cloudSessionRejected(w, resp) {
-		return true
-	}
+	copyHeaders(w.Header(), resp.Header, "Cache-Control", "X-Content-Type-Options", "Content-Security-Policy",
+		"Retry-After", "Server-Timing", "X-Jaz-Voice-Provider", "X-Jaz-Voice-Name", "X-Jaz-Swarm")
+	WriteProxyResponse(w, resp)
+	return true
+}
 
-	for _, hdr := range []string{"Content-Type", "Content-Disposition", "ETag", "Cache-Control", "X-Content-Type-Options", "Content-Security-Policy", "Accept-Ranges", "Content-Range", "Last-Modified", "Retry-After", "Server-Timing", "X-Jaz-Voice-Provider", "X-Jaz-Voice-Name", "X-Jaz-Swarm"} {
-		if v := resp.Header.Get(hdr); v != "" {
-			w.Header().Set(hdr, v)
-		}
+func WriteProxyResponse(w http.ResponseWriter, resp *http.Response) {
+	// A 401 coded "unauthorized" means the local key was rejected. Keep Cloud's 401 distinct.
+	if resp.StatusCode == http.StatusUnauthorized {
+		writeProxyJSONError(w, http.StatusUnauthorized, ErrNotConnected.Error())
+		return
+	}
+	copyHeaders(w.Header(), resp.Header, "Content-Type", "Content-Encoding", "Content-Disposition",
+		"ETag", "Last-Modified", "Accept-Ranges", "Content-Range", "X-ProjectFS-Total-Size")
+	body := io.Reader(resp.Body)
+	if resp.StatusCode >= http.StatusMultipleChoices {
+		body = io.LimitReader(body, maxProxyResponseBytes)
+	} else {
+		copyHeaders(w.Header(), resp.Header, "Content-Length")
 	}
 	w.WriteHeader(resp.StatusCode)
 	if strings.HasPrefix(resp.Header.Get("Content-Type"), "text/event-stream") {
 		flush := http.NewResponseController(w).Flush
 		_ = flush()
-		_, _ = io.Copy(proxyStreamWriter{w: w, flush: flush}, resp.Body)
-	} else if resp.StatusCode >= 400 {
-		_, _ = io.Copy(w, io.LimitReader(resp.Body, maxProxyResponseBytes))
-	} else {
-		_, _ = io.Copy(w, resp.Body)
+		_, _ = io.Copy(proxyStreamWriter{w: w, flush: flush}, body)
+		return
 	}
-	return true
+	_, _ = io.Copy(w, body)
 }
 
 // ProxyActiveWorkspaceAppContent forwards ticket-authenticated GET/HEAD
@@ -256,6 +256,7 @@ func (s *Service) ProxyActiveWorkspaceAppContent(w http.ResponseWriter, r *http.
 		writeProxyJSONError(w, http.StatusBadRequest, "invalid app content request")
 		return true
 	}
+	copyReadHeaders(req.Header, r.Header)
 	if hdrTicket := strings.TrimSpace(r.Header.Get("X-Jaz-App-Ticket")); hdrTicket != "" {
 		req.Header.Set("X-Jaz-App-Ticket", hdrTicket)
 	}
@@ -268,20 +269,13 @@ func (s *Service) ProxyActiveWorkspaceAppContent(w http.ResponseWriter, r *http.
 
 	w.Header().Del("Set-Cookie")
 	w.Header().Del("Access-Control-Allow-Credentials")
-	for _, hdr := range []string{
-		"Content-Type",
-		"Content-Length",
-		"Content-Security-Policy",
-		"X-Robots-Tag",
-		"Referrer-Policy",
-		"X-Content-Type-Options",
-		"Cache-Control",
-		"X-Jaz-App-Bundle-SHA256",
-	} {
-		if v := resp.Header.Get(hdr); v != "" {
-			w.Header().Set(hdr, v)
-		}
+	if resp.ContentLength > maxAppContentProxyBytes {
+		writeProxyJSONError(w, http.StatusBadGateway, "app content too large")
+		return true
 	}
+	copyHeaders(w.Header(), resp.Header, "Content-Type", "Content-Encoding", "Content-Length",
+		"ETag", "Last-Modified", "Accept-Ranges", "Content-Range", "Content-Security-Policy",
+		"X-Robots-Tag", "Referrer-Policy", "X-Content-Type-Options", "Cache-Control", "X-Jaz-App-Bundle-SHA256")
 	if w.Header().Get("Content-Security-Policy") == "" {
 		w.Header().Set("Content-Security-Policy", "sandbox allow-scripts allow-forms; default-src 'none'")
 	}

@@ -18,6 +18,7 @@ func TestDesktopCloudProjectContract(t *testing.T) {
 	const project = `{"id":"project","name":"Demo","description":"Design notes","starred":true,"default_model":"gpt-5.4","role":"viewer","file_count":1}`
 	const archived = `{"id":"archived","name":"Old project","archived":true}`
 	const fileRoute = "/v1/spaces/project/files/content"
+	const botFileRoute = "/v1/bots/assistant/project/files/content"
 	payload := strings.Repeat("x", (4<<20)+1)
 	var spacesStatus atomic.Int32
 	var retryUploads atomic.Int32
@@ -47,7 +48,7 @@ func TestDesktopCloudProjectContract(t *testing.T) {
 			}
 			w.WriteHeader(http.StatusCreated)
 			_, _ = io.WriteString(w, archived)
-		case "PUT " + fileRoute:
+		case "PUT " + fileRoute, "PUT " + botFileRoute:
 			data, err := io.ReadAll(r.Body)
 			if r.URL.Query().Get("path") == "retry.txt" {
 				retryUploads.Add(1)
@@ -131,6 +132,7 @@ func TestDesktopCloudProjectContract(t *testing.T) {
 	request(http.MethodPost, "/v1/spaces", `{"name":"Old project","description":"Description","starred":true,"archived":true,"default_model":"gpt-5.4"}`, http.StatusCreated)
 	path := fileRoute + "?path=guides%2Fbrief.txt"
 	request(http.MethodPut, path, payload, http.StatusOK)
+	request(http.MethodPut, botFileRoute+"?path=guides%2Fbrief.txt", payload, http.StatusOK)
 	read := request(http.MethodGet, path, "", http.StatusPartialContent)
 	if read.Header().Get("Content-Range") != "bytes 1-3/8" || read.Body.String() != "ata" {
 		t.Fatalf("range response = %v %s", read.Header(), read.Body)
@@ -150,4 +152,38 @@ func TestDesktopCloudProjectContract(t *testing.T) {
 	checkActive()
 	spacesStatus.Store(http.StatusForbidden)
 	request(http.MethodGet, "/v1/spaces", "", http.StatusForbidden)
+}
+
+func TestDesktopProjectDownloadLinks(t *testing.T) {
+	const file = `{"page":1}`
+	upstream := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer cloud-token" || r.URL.Query().Has("ticket") || r.URL.Query().Get("path") != "docs/guide.json" {
+			t.Error("incorrect project file credentials or path")
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Content-Disposition", `attachment; filename="guide.json"`)
+		w.Header().Set("X-ProjectFS-Total-Size", "10")
+		_, _ = io.WriteString(w, file)
+	})
+	desktop, ticket := cloudDesktopWithTicket(t, upstream)
+	for _, path := range []string{"/v1/spaces/project/files", "/v1/bots/assistant/project/files"} {
+		endpoint := desktop.URL + path + "/content" + ticket + "&path=docs%2Fguide.json"
+		res, err := desktop.Client().Get(endpoint)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, err := io.ReadAll(res.Body)
+		res.Body.Close()
+		if err != nil || res.StatusCode != http.StatusOK || string(body) != file || res.ContentLength != int64(len(file)) || res.Header.Get("X-ProjectFS-Total-Size") != "10" {
+			t.Errorf("%s = %d %q %v, %v", path, res.StatusCode, body, res.Header, err)
+		}
+		for method, target := range map[string]string{http.MethodGet: path + ticket, http.MethodPut: path + "/content" + ticket} {
+			req := httptest.NewRequest(method, target, nil)
+			rec := httptest.NewRecorder()
+			desktop.Config.Handler.ServeHTTP(rec, req)
+			if rec.Code != http.StatusUnauthorized {
+				t.Errorf("%s %s allowed a download ticket: %d", method, path, rec.Code)
+			}
+		}
+	}
 }

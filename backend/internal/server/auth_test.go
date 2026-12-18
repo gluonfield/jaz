@@ -157,8 +157,6 @@ func TestAuthMiddlewareRejectsRemoteBrowserExtensionWithoutKey(t *testing.T) {
 	}
 }
 
-// The project panel opens its overview stream with a resource ticket, the
-// way EventSource authenticates; other project routes still need the key.
 func TestAuthMiddlewareAcceptsResourceTicketOnProjectOverviewStream(t *testing.T) {
 	ok := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) })
 	handler := (&Server{AuthKey: "secret", Routes: Routes{
