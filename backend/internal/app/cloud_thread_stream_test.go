@@ -17,6 +17,38 @@ import (
 	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
 )
 
+func cloudDesktopWithTicket(t *testing.T, mux http.Handler) (*httptest.Server, string) {
+	t.Helper()
+	upstream := httptest.NewServer(mux)
+	t.Cleanup(upstream.Close)
+	store, err := sqlitestore.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { store.Close() })
+	if err := store.SaveCloudAccount(t.Context(), storage.CloudAccount{ID: "cloud", BaseURL: upstream.URL, Token: "cloud-token"}); err != nil {
+		t.Fatal(err)
+	}
+	cloud := cloudsync.New(store, nil)
+	if _, err := cloud.SwitchWorkspace(t.Context(), "cloud"); err != nil {
+		t.Fatal(err)
+	}
+	handler := cloudHandler(store, cloud)
+	desktop := httptest.NewServer(handler)
+	t.Cleanup(desktop.Close)
+	auth := httptest.NewRequest(http.MethodGet, "/v1/auth/check", nil)
+	auth.Header.Set("Authorization", "Bearer local-key")
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, auth)
+	var access struct {
+		Ticket server.ResourceTicket `json:"resource_ticket"`
+	}
+	if err := json.NewDecoder(response.Body).Decode(&access); err != nil || access.Ticket.Token == "" {
+		t.Fatalf("issue local resource ticket: %d %v", response.Code, err)
+	}
+	return desktop, "?ticket=" + url.QueryEscape(access.Ticket.Token)
+}
+
 func TestCloudThreadEventsProxyStreamsWithALocalResourceTicket(t *testing.T) {
 	const path = "/v1/threads/cloud-thread/events"
 	send := make(chan struct{})
@@ -43,34 +75,7 @@ func TestCloudThreadEventsProxyStreamsWithALocalResourceTicket(t *testing.T) {
 		w.(http.Flusher).Flush()
 		<-r.Context().Done()
 	})
-	upstream := httptest.NewServer(mux)
-	defer upstream.Close()
-	store, err := sqlitestore.New(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
-	if err := store.SaveCloudAccount(t.Context(), storage.CloudAccount{ID: "cloud", BaseURL: upstream.URL, Token: "cloud-token"}); err != nil {
-		t.Fatal(err)
-	}
-	cloud := cloudsync.New(store, nil)
-	if _, err := cloud.SwitchWorkspace(t.Context(), "cloud"); err != nil {
-		t.Fatal(err)
-	}
-	handler := cloudHandler(store, cloud)
-	desktop := httptest.NewServer(handler)
-	defer desktop.Close()
-	auth := httptest.NewRequest(http.MethodGet, "/v1/auth/check", nil)
-	auth.Header.Set("Authorization", "Bearer local-key")
-	response := httptest.NewRecorder()
-	handler.ServeHTTP(response, auth)
-	var access struct {
-		Ticket server.ResourceTicket `json:"resource_ticket"`
-	}
-	if err := json.NewDecoder(response.Body).Decode(&access); err != nil || access.Ticket.Token == "" {
-		t.Fatalf("issue local resource ticket: %d %v", response.Code, err)
-	}
-	ticket := "?ticket=" + url.QueryEscape(access.Ticket.Token)
+	desktop, ticket := cloudDesktopWithTicket(t, mux)
 	for _, probe := range []struct {
 		method, path, workspace string
 		status                  int
@@ -83,7 +88,7 @@ func TestCloudThreadEventsProxyStreamsWithALocalResourceTicket(t *testing.T) {
 		req := httptest.NewRequest(probe.method, probe.path, nil)
 		req.Header.Set(cloudsync.WorkspaceHeader, probe.workspace)
 		res := httptest.NewRecorder()
-		handler.ServeHTTP(res, req)
+		desktop.Config.Handler.ServeHTTP(res, req)
 		if res.Code != probe.status {
 			t.Fatalf("%s %s workspace %q returned %d, want %d", probe.method, req.URL.Path, probe.workspace, res.Code, probe.status)
 		}

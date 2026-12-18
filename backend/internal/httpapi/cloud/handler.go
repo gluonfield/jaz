@@ -280,7 +280,9 @@ func (h *Handler) Proxy(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) ProxyRunFile(w http.ResponseWriter, r *http.Request) {
 	relpath := r.PathValue("path")
-	resp, err := h.service.OpenRunFile(r.Context(), r.PathValue("run_id"), relpath)
+	resp, err := h.service.OpenRunFile(r.Context(), cloudsync.RunFileRequest{
+		RunID: r.PathValue("run_id"), Path: relpath, RawQuery: r.URL.RawQuery, Range: r.Header.Get("Range"),
+	})
 	if err != nil {
 		WriteError(w, err)
 		return
@@ -290,7 +292,7 @@ func (h *Handler) ProxyRunFile(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, cloudsync.ErrNotConnected)
 		return
 	}
-	for _, header := range []string{"Content-Type", "Content-Disposition", "Content-Length", "ETag"} {
+	for _, header := range []string{"Content-Type", "Content-Disposition", "Content-Length", "ETag", "Accept-Ranges", "Content-Range"} {
 		if v := resp.Header.Get(header); v != "" {
 			w.Header().Set(header, v)
 		}

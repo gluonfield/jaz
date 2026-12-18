@@ -176,22 +176,6 @@ func validatePathSegment(value string) error {
 	return nil
 }
 
-func cleanRelPath(relpath string) ([]string, error) {
-	trimmed := strings.TrimLeft(relpath, "/")
-	if trimmed == "" {
-		return nil, ErrInvalidPath
-	}
-	parts := strings.Split(trimmed, "/")
-	escaped := make([]string, len(parts))
-	for i, seg := range parts {
-		if err := validatePathSegment(seg); err != nil {
-			return nil, err
-		}
-		escaped[i] = url.PathEscape(seg)
-	}
-	return escaped, nil
-}
-
 func (c *cloudClient) doJSON(ctx context.Context, method, baseURL, path, token string, reqBody any) (json.RawMessage, int, error) {
 	return c.doJSONWithHeaders(ctx, method, baseURL, path, token, reqBody, nil)
 }
@@ -594,37 +578,11 @@ func (c *cloudClient) listUsageEvents(ctx context.Context, baseURL, token string
 	return wrapper.Events, nil
 }
 
-func (c *cloudClient) openRunFile(ctx context.Context, baseURL, token, runID, relpath string) (*http.Response, error) {
-	if err := validatePathSegment(runID); err != nil {
-		return nil, err
-	}
-	segments, err := cleanRelPath(relpath)
-	if err != nil {
-		return nil, err
-	}
-	path := fmt.Sprintf("/v1/runs/%s/files/%s", url.PathEscape(runID), strings.Join(segments, "/"))
-	return c.openCloudFilePath(ctx, baseURL, token, path)
-}
-
-func (c *cloudClient) openCloudFilePath(ctx context.Context, baseURL, token, path string) (*http.Response, error) {
-	return c.withSession(ctx, token, func(token string) (*http.Response, error) {
-		return c.openCloudFilePathOnce(ctx, baseURL, token, path)
-	})
-}
-
-func (c *cloudClient) openCloudFilePathOnce(ctx context.Context, baseURL, token, path string) (*http.Response, error) {
-	baseParsed, _ := url.Parse(baseURL)
-	baseIsLoopback := IsLoopbackURL(baseURL)
-	reqCtx := ctx
+func (c *cloudClient) openRunFile(ctx context.Context, acc storage.CloudAccount, target, byteRange string) (*http.Response, error) {
+	baseParsed, _ := url.Parse(acc.BaseURL)
+	baseIsLoopback := IsLoopbackURL(acc.BaseURL)
 	if baseIsLoopback {
-		reqCtx = context.WithValue(ctx, fileLoopbackHostKey{}, canonicalHostPort(baseParsed))
-	}
-	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, baseURL+path, nil)
-	if err != nil {
-		return nil, err
-	}
-	if token != "" {
-		req.Header.Set("Authorization", "Bearer "+token)
+		ctx = context.WithValue(ctx, fileLoopbackHostKey{}, canonicalHostPort(baseParsed))
 	}
 	fileClient := &http.Client{
 		Timeout:   60 * time.Second,
@@ -642,5 +600,15 @@ func (c *cloudClient) openCloudFilePathOnce(ctx context.Context, baseURL, token,
 			return nil
 		},
 	}
-	return fileClient.Do(req)
+	return c.withSession(ctx, acc.Token, func(token string) (*http.Response, error) {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("Authorization", "Bearer "+token)
+		if byteRange != "" {
+			req.Header.Set("Range", byteRange)
+		}
+		return fileClient.Do(req)
+	})
 }

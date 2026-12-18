@@ -1,10 +1,21 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { StrictMode } from 'react'
+import { StrictMode, useState } from 'react'
 import { createRoot } from 'react-dom/client'
+import { MessageAttachments } from '@/components/session/MessageAttachments'
 import { apiBaseUrl, setApiBaseUrl } from '@/lib/api/client'
+import { FileReaderLinkProvider } from '@/lib/fileLinks'
 import { preparedSendMessage, type SendMessageHandler } from '@/lib/sendMessage'
+import type { FileReference } from '@shared/fileReader'
 import { LOCAL_BACKEND_URL } from '@shared/localBackend'
 import { openTabMenu, ReaderTab } from './reader-tab'
+
+function CloudAttachment() {
+  const [file, open] = useState<FileReference | null>(null)
+  if (file) return <ReaderTab sessionId="thread" cloudRunId="run" fileRef={file} visible onOpenFile={open} onClose={() => open(null)} />
+  return <FileReaderLinkProvider sessionId="thread" cloudRunId="run" onOpen={open}>
+    <MessageAttachments attachments={[{ id: 'original', name: 'Board deck.pptx', uri: '/v1/runs/run/files/Board%20deck.pptx' }]} />
+  </FileReaderLinkProvider>
+}
 
 export async function exercisePresentations() {
   const host = document.createElement('div')
@@ -48,8 +59,15 @@ export async function exercisePresentations() {
   </StrictMode>)
   try {
     theme(false)
+    root.render(<QueryClientProvider client={client}><CloudAttachment /></QueryClientProvider>)
+    await until('No Cloud presentation card', () => button('Open Board deck.pptx'))
+    button('Open Board deck.pptx')!.click()
+    await until('Cloud attachment did not open', () => button('Slide 2') || host.querySelector('[role="alert"]'))
+    if (!button('Slide 2')) throw new Error(host.innerText)
+    button('Slide 2')!.click()
+    await until('Wrong Cloud attachment', () => slide()?.textContent?.includes('Monthly yield') && slide()?.querySelector('canvas'))
     render(send, 2)
-    await until('No presentation thumbnails', () => button('Slide 2')?.textContent?.includes('Monthly yield'))
+    await until('No local presentation thumbnails', () => toggle() && button('Slide 2')?.textContent?.includes('Monthly yield'))
     await until('No chart on linked slide', () => slide()?.querySelector('canvas'))
     await window.smoke.capture('presentation')
     if (host.querySelector('form')) throw new Error('The presentation tab repeats its path in a second bar')

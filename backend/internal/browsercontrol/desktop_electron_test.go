@@ -16,7 +16,9 @@ import (
 	"time"
 
 	"github.com/gluonfield/jaz/backend/internal/browsercontrol"
+	"github.com/gluonfield/jaz/backend/internal/cloudsync"
 	browserapi "github.com/gluonfield/jaz/backend/internal/httpapi/browser"
+	cloudapi "github.com/gluonfield/jaz/backend/internal/httpapi/cloud"
 	previewapi "github.com/gluonfield/jaz/backend/internal/httpapi/preview"
 	"github.com/gluonfield/jaz/backend/internal/mcpsession"
 	serverapi "github.com/gluonfield/jaz/backend/internal/server"
@@ -55,6 +57,9 @@ func TestDesktopElectron(t *testing.T) {
 	mountBrowserStartupFixture(t, mux, store, backend)
 	if os.Getenv("JAZ_BROWSER_SMOKE_SUITE") == "bot-chat" {
 		mountBotChatFixture(t, mux, store)
+	}
+	if os.Getenv("JAZ_BROWSER_SMOKE_SUITE") == "word-documents" {
+		mountCloudDeck(t, mux, store)
 	}
 	mountClaudeVoiceFixture(mux)
 	mountCanvasFixture(t, mux, store)
@@ -398,4 +403,34 @@ func (t sessionTransport) RoundTrip(request *http.Request) (*http.Response, erro
 	request = request.Clone(request.Context())
 	request.Header.Set(mcpsession.HeaderName, t.session)
 	return http.DefaultTransport.RoundTrip(request)
+}
+
+func mountCloudDeck(t *testing.T, mux *http.ServeMux, store *sqlitestore.Store) {
+	upstream := http.NewServeMux()
+	upstream.HandleFunc("GET /v1/runs/run/files/Board%20deck.pptx", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "/object?"+r.URL.RawQuery, http.StatusFound)
+	})
+	upstream.HandleFunc("GET /object", func(w http.ResponseWriter, r *http.Request) {
+		name := "yield-revised.pptx"
+		if r.URL.Query().Get("input_id") == "original" {
+			name = "yield.pptx"
+		}
+		w.Header().Set("Content-Type", "application/octet-stream")
+		w.Header().Set("Content-Disposition", `attachment; filename="Board deck.pptx"`)
+		http.ServeFile(w, r, filepath.Join(os.Getenv("JAZ_BROWSER_SMOKE_DIR"), name))
+	})
+	cloud := httptest.NewServer(upstream)
+	t.Cleanup(cloud.Close)
+	if err := store.SaveCloudAccount(t.Context(), storage.CloudAccount{ID: "cloud", BaseURL: cloud.URL, Token: "cloud-token"}); err != nil {
+		t.Fatal(err)
+	}
+	service := cloudsync.New(store, nil)
+	if _, err := service.SwitchWorkspace(t.Context(), "cloud"); err != nil {
+		t.Fatal(err)
+	}
+	const route = "GET /v1/runs/{run_id}/files/{path...}"
+	files := cloudapi.NewHandler(service)
+	mux.Handle(route, (&serverapi.Server{Store: store, Cloud: service, Routes: serverapi.Routes{
+		{Pattern: route, WorkspaceAdapter: true, Handler: http.HandlerFunc(files.ProxyRunFile)},
+	}}).Handler())
 }

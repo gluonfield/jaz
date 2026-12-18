@@ -584,10 +584,10 @@ func TestCloudSyncRejectsPathTraversalAndScopesContextBySessionWorkspace(t *test
 	}
 
 	// Path traversal segments must fail with ErrInvalidPath before contacting upstream.
-	if _, err := svc.OpenRunFile(ctx, "run-1", "../../auth/secret"); !errors.Is(err, cloudsync.ErrInvalidPath) {
+	if _, err := svc.OpenRunFile(ctx, cloudsync.RunFileRequest{RunID: "run-1", Path: "../../auth/secret"}); !errors.Is(err, cloudsync.ErrInvalidPath) {
 		t.Fatalf("OpenRunFile traversal err = %v, want ErrInvalidPath", err)
 	}
-	if _, err := svc.OpenRunFile(ctx, "..", "report.pdf"); !errors.Is(err, cloudsync.ErrInvalidPath) {
+	if _, err := svc.OpenRunFile(ctx, cloudsync.RunFileRequest{RunID: "..", Path: "report.pdf"}); !errors.Is(err, cloudsync.ErrInvalidPath) {
 		t.Fatalf("OpenRunFile runID traversal err = %v, want ErrInvalidPath", err)
 	}
 	if _, _, err := svc.SendThreadInput(ctx, svc.ActiveWorkspaceID(), "../other", cloudsync.SubmitTurn, json.RawMessage(`{"text":"hi"}`)); !errors.Is(err, cloudsync.ErrInvalidPath) {
@@ -680,18 +680,18 @@ func TestCloudSyncSecurityRedirectsAndDiscoverySanitization(t *testing.T) {
 	if _, err := svc.ListModels(ctx); err == nil {
 		t.Fatalf("expected API 302 redirect to fail instead of following")
 	}
-	if resp, err := svc.OpenRunFile(ctx, "r1", "evil.txt"); err == nil {
+	if resp, err := svc.OpenRunFile(ctx, cloudsync.RunFileRequest{RunID: "r1", Path: "evil.txt"}); err == nil {
 		resp.Body.Close()
 		t.Fatalf("expected cross-origin loopback redirect to be blocked")
 	}
-	if resp, err := svc.OpenRunFile(ctx, "r1", "meta.txt"); err == nil {
+	if resp, err := svc.OpenRunFile(ctx, cloudsync.RunFileRequest{RunID: "r1", Path: "meta.txt"}); err == nil {
 		resp.Body.Close()
 		t.Fatalf("expected metadata IP redirect to be blocked")
 	}
 	if ssrfHits != 0 {
 		t.Fatalf("redirect reached victim local service %d times", ssrfHits)
 	}
-	resp, err := svc.OpenRunFile(ctx, "r1", "ok.txt")
+	resp, err := svc.OpenRunFile(ctx, cloudsync.RunFileRequest{RunID: "r1", Path: "ok.txt"})
 	if err != nil {
 		t.Fatalf("same-origin loopback preview redirect failed: %v", err)
 	}

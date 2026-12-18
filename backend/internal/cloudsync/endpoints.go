@@ -212,10 +212,25 @@ func (s *Service) CommitUpload(ctx context.Context, runID string, body json.RawM
 	return s.authedSegmentJSON(ctx, http.MethodPost, "/v1/runs/", runID, "/uploads/commit", body)
 }
 
-func (s *Service) OpenRunFile(ctx context.Context, runID, relpath string) (*http.Response, error) {
+type RunFileRequest struct {
+	RunID    string
+	Path     string
+	RawQuery string
+	Range    string
+}
+
+func (s *Service) OpenRunFile(ctx context.Context, file RunFileRequest) (*http.Response, error) {
 	acc, err := s.activeAuthedAccount()
 	if err != nil {
 		return nil, err
 	}
-	return s.clientFor(acc.ID).openRunFile(ctx, acc.BaseURL, acc.Token, runID, relpath)
+	if err := validatePathSegment(file.RunID); err != nil {
+		return nil, err
+	}
+	path, err := cleanProxyPath("/v1/runs/" + file.RunID + "/files/" + file.Path)
+	if err != nil {
+		return nil, err
+	}
+	target := proxyURL(acc.BaseURL, path, file.RawQuery)
+	return s.clientFor(acc.ID).openRunFile(ctx, acc, target, file.Range)
 }

@@ -12,23 +12,17 @@ import (
 // SSE streams keep flushing per event through the compressor.
 func withGzip(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if headerHasToken(r.Header.Get("Connection"), "upgrade") || strings.EqualFold(r.Header.Get("Upgrade"), "websocket") {
+		if !strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") ||
+			headerHasToken(r.Header.Get("Connection"), "upgrade") || strings.EqualFold(r.Header.Get("Upgrade"), "websocket") ||
+			strings.HasPrefix(r.URL.Path, "/v1/preview/") || r.Header.Get("Range") != "" {
 			next.ServeHTTP(w, r)
 			return
 		}
-		if strings.HasPrefix(r.URL.Path, "/v1/preview/") || rawSessionFileRef(r) != "" || strings.TrimSpace(r.Header.Get("Range")) != "" {
-			next.ServeHTTP(w, r)
-			return
+		writer := &gzipResponseWriter{ResponseWriter: w}
+		next.ServeHTTP(writer, r)
+		if writer.gz != nil {
+			_ = writer.gz.Close()
 		}
-		if !strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
-			next.ServeHTTP(w, r)
-			return
-		}
-		gz := gzip.NewWriter(w)
-		defer gz.Close()
-		w.Header().Set("Content-Encoding", "gzip")
-		w.Header().Add("Vary", "Accept-Encoding")
-		next.ServeHTTP(&gzipResponseWriter{ResponseWriter: w, gz: gz}, r)
 	})
 }
 
@@ -41,19 +35,44 @@ func headerHasToken(value, token string) bool {
 	return false
 }
 
-// Forwards Flusher only. No handler hijacks connections today; one that does
-// (websockets) must bypass or extend this wrapper, or the assertion fails.
 type gzipResponseWriter struct {
 	http.ResponseWriter
-	gz *gzip.Writer
+	wroteHeader bool
+	gz          *gzip.Writer
+}
+
+func (w *gzipResponseWriter) WriteHeader(status int) {
+	if w.wroteHeader {
+		return
+	}
+	if status < 200 {
+		w.ResponseWriter.WriteHeader(status)
+		return
+	}
+	w.wroteHeader = true
+	h := w.Header()
+	if status != http.StatusNoContent && status != http.StatusNotModified &&
+		h.Get("Content-Length") == "" && h.Get("Content-Encoding") == "" {
+		h.Set("Content-Encoding", "gzip")
+		h.Add("Vary", "Accept-Encoding")
+		w.gz = gzip.NewWriter(w.ResponseWriter)
+	}
+	w.ResponseWriter.WriteHeader(status)
 }
 
 func (w *gzipResponseWriter) Write(b []byte) (int, error) {
-	return w.gz.Write(b)
+	w.WriteHeader(http.StatusOK)
+	if w.gz != nil {
+		return w.gz.Write(b)
+	}
+	return w.ResponseWriter.Write(b)
 }
 
 func (w *gzipResponseWriter) Flush() {
-	_ = w.gz.Flush()
+	w.WriteHeader(http.StatusOK)
+	if w.gz != nil {
+		_ = w.gz.Flush()
+	}
 	if f, ok := w.ResponseWriter.(http.Flusher); ok {
 		f.Flush()
 	}
