@@ -46,3 +46,17 @@ jobs:
             src/renderer/src/lib/sessionEvents.test.mjs \
             src/renderer/src/lib/sessionHistory.test.mjs \
             src/renderer/src/lib/voice/taskStream.test.mjs
+
+  pptx:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Test the embedded presentation skill on the viewer fixtures
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends python3-venv libreoffice-impress-nogui poppler-utils fonts-liberation2
+          python3 -m venv "$RUNNER_TEMP/pptx"
+          "$RUNNER_TEMP/pptx/bin/pip" install python-pptx==1.0.2 defusedxml==0.7.1
+          "$RUNNER_TEMP/pptx/bin/python" protocol/pptx/test_jaz_pptx.py
