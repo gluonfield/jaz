@@ -18,11 +18,11 @@ export function springStep(height: number, velocity: number, target: number, ms:
 
 // While `active`, the box grows after its only child on a spring, so content
 // arriving inside moves what sits below it in a glide instead of a step a line
-// tall. The spring drives a cap on the box's height: the box clips what the cap
-// has not reached yet, shrinks with its child at once, and stays capped between
-// glides so the page around it never measures content that is still to come.
-// The cap moves in whole pixels, as a scroller pinned to its end does. Growth
-// nobody sees lands without a glide: below the window, or with motion reduced.
+// tall. The spring drives a cap on the box's height: the box shrinks with its
+// child at once and stays capped between glides, and its owner clips what the
+// cap has not reached yet. The cap moves in whole pixels, as a scroller pinned
+// to its end does. Growth nobody sees lands without a glide: below the window,
+// or with motion reduced.
 export function useEasedHeight(active: boolean) {
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -55,12 +55,10 @@ export function useEasedHeight(active: boolean) {
       frame = requestAnimationFrame(follow)
     })
     observer.observe(inner)
-    outer.style.overflowY = 'clip'
     return () => {
       observer.disconnect()
       cancelAnimationFrame(frame)
       outer.style.maxHeight = ''
-      outer.style.overflowY = ''
     }
   }, [active])
   return box

@@ -32,7 +32,7 @@ export default async function drive(window) {
     }
     return layout(surface)
   }
-  const write = async (surface, text) => {
+  const write = async (text) => {
     contents.insertText(text)
     await sleep(30)
   }
@@ -47,11 +47,11 @@ export default async function drive(window) {
   await sleep(150)
 
   await click(await page(`window.draft('thread')`))
-  await write('thread', 'Keep the thin bar')
+  await write('Keep the thin bar')
   const line = await settled('thread')
   key('Enter', ['shift'])
   const opening = await page(`window.heights('thread', 24)`)
-  await write('thread', 'and let it open downward')
+  await write('and let it open downward')
   const wrapped = await settled('thread')
   key('Enter')
   const closing = await page(`window.heights('thread', 3)`)
@@ -64,13 +64,13 @@ export default async function drive(window) {
   const quote = { above, inside: await pixel(inside), beside: await pixel(beside) }
 
   await click(await page(`window.draft('phone')`))
-  await write('phone', 'Check the dark sheet against my theme before I pick')
+  await write('Check the dark sheet against my theme before I pick')
   const phone = await settled('phone')
 
   await click(await page(`window.draft('home')`))
-  await write('home', 'Make the composers thin when idle')
+  await write('Make the composers thin when idle')
   key('Enter', ['shift'])
-  await write('home', 'and let them open downward')
+  await write('and let them open downward')
   const home = await settled('home')
 
   await page(`window.attach('bot')`)

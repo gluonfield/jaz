@@ -724,7 +724,7 @@ export function PlanDecisionCard({
   }
 
   return (
-    <div className="rounded-[24px] bg-surface p-2.5">
+    <div className="rounded-composer bg-surface p-2.5">
       <p className="px-2 pt-0.5 pb-2 text-sm font-medium text-ink">Implement this plan?</p>
       <div className="flex flex-col gap-0.5">
         <motion.button

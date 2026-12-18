@@ -37,7 +37,7 @@ export function BottomDock({
       <div aria-hidden className={`absolute inset-0 -z-10 transition-opacity duration-300 [background:linear-gradient(to_bottom,transparent,var(--color-bg)_24px)] ${floating ? 'opacity-0' : ''}`} />
       <div className={`pointer-events-none relative ${compact ? 'px-3' : THREAD_COLUMN_CLASS}`}>
         <div className="pointer-events-auto absolute inset-x-0 bottom-full">{before}</div>
-        <div className={`pointer-events-auto rounded-[24px] transition-shadow duration-300 ${floating ? 'shadow-raised' : ''}`}>
+        <div className={`pointer-events-auto rounded-composer transition-shadow duration-300 ${floating ? 'shadow-raised' : ''}`}>
           {children}
         </div>
       </div>

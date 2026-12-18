@@ -78,12 +78,13 @@ function WorkSection({
 }
 
 // The latest turn grows on a spring, so the status line under it glides down as
-// lines and tool rows arrive. Its box reaches 4px below the turn, which keeps a
-// focus ring on the last row inside the clip.
+// lines and tool rows arrive. Its box clips what the spring has not reached, so
+// the scroller never measures content still to come, and reaches 4px below the
+// turn, which keeps a focus ring on the last row inside the clip.
 function Turn({ latest, children }: { latest: boolean; children: ReactNode }) {
   const box = useEasedHeight(latest)
   return (
-    <div ref={box} className="-mb-1">
+    <div ref={box} className={latest ? '-mb-1 overflow-y-clip' : '-mb-1'}>
       <div className="flex flex-col gap-4 pb-1">{children}</div>
     </div>
   )
