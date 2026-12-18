@@ -100,6 +100,13 @@ func LoadForWorkspaceWithPluginsDir(root, workspace, customPluginsDir string, al
 	if err != nil {
 		return Catalog{}, err
 	}
+	if root != "" {
+		bundled, err := builtinSkills(root)
+		if err != nil {
+			return Catalog{}, err
+		}
+		catalog.Skills = mergeSkills(bundled, catalog.Skills)
+	}
 	workspace = strings.TrimSpace(workspace)
 	if workspace == "" {
 		return catalog, nil

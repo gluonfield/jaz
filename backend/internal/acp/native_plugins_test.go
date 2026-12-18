@@ -102,7 +102,12 @@ func TestNativePluginOwnershipAcrossNewAndRestore(t *testing.T) {
 			for _, request := range readFakeACPRequests(t, requests) {
 				if request.Method == "session/prompt" {
 					input := acpRequestContext(t, request)
-					if strings.Contains(input, "<name>alpha:native</name>") == target.managed || !strings.Contains(input, "<name>alpha:query</name>") || !strings.Contains(input, filepath.Join(workspace, ".agents", "skills", "query", "SKILL.md")) || !strings.Contains(input, "<name>beta:only</name>") || !strings.Contains(input, "<name>plain</name>") {
+					for _, name := range []string{"alpha:query", "beta:only", "plain", "pptx"} {
+						if strings.Count(input, "<name>"+name+"</name>") != 1 {
+							t.Fatalf("%s expected one copy of skill %s", request.Method, name)
+						}
+					}
+					if strings.Contains(input, "<name>alpha:native</name>") == target.managed || !strings.Contains(input, filepath.Join(workspace, ".agents", "skills", "query", "SKILL.md")) {
 						t.Fatalf("incorrect skill ownership in %s: %s", request.Method, input)
 					}
 					for _, name := range []string{"broken-json", "broken-name", "broken-file"} {
@@ -157,7 +162,7 @@ func TestNativePluginOwnershipAcrossNewAndRestore(t *testing.T) {
 				t.Fatalf("new/restore requests = %+v", seen)
 			}
 			catalog, err := skills.LoadForWorkspace(root, workspace)
-			if err != nil || len(catalog.Skills) != 7 || !strings.Contains(catalog.Prompt(), filepath.Join(root, "plugins", "alpha", "skills", "native", "SKILL.md")) || !strings.Contains(catalog.Prompt(), filepath.Join(workspace, ".agents", "skills", "query", "SKILL.md")) {
+			if err != nil || strings.Count(catalog.Prompt(), "<name>pptx</name>") != 1 || !strings.Contains(catalog.Prompt(), filepath.Join(root, "plugins", "alpha", "skills", "native", "SKILL.md")) || !strings.Contains(catalog.Prompt(), filepath.Join(workspace, ".agents", "skills", "query", "SKILL.md")) {
 				t.Fatalf("composer catalogue changed: %+v %v", catalog, err)
 			}
 			listed, err := installed.List()

@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/gluonfield/jaz/protocol/pptx"
 )
 
 func TestLoadScansJazSkillsOnly(t *testing.T) {
@@ -119,5 +121,51 @@ func writeFile(t *testing.T, path, content string) {
 	}
 	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestBuiltinPPTXSkill(t *testing.T) {
+	root := t.TempDir()
+	workspace := t.TempDir()
+	load := func() Skill {
+		t.Helper()
+		catalog, err := LoadForWorkspace(root, workspace)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var matches []Skill
+		for _, sk := range catalog.Skills {
+			if sk.Name == "pptx" {
+				matches = append(matches, sk)
+			}
+		}
+		if len(matches) != 1 || !strings.Contains(catalog.Prompt(), matches[0].Path) {
+			t.Fatalf("expected one accessible pptx skill, got %v", matches)
+		}
+		return matches[0]
+	}
+	builtin := load()
+	for _, path := range []string{builtin.Path, filepath.Join(filepath.Dir(builtin.Path), "jaz_pptx.py")} {
+		if data, err := os.ReadFile(path); err != nil || len(data) == 0 {
+			t.Fatalf("missing skill resource %s: %v", path, err)
+		}
+	}
+	helper := filepath.Join(filepath.Dir(builtin.Path), "jaz_pptx.py")
+	if err := os.Remove(helper); err != nil {
+		t.Fatal(err)
+	}
+	if load().Path != builtin.Path {
+		t.Fatal("unstable skill path")
+	}
+	if script, err := os.ReadFile(helper); err != nil || string(script) != pptx.Helper {
+		t.Fatal("missing helper was not restored")
+	}
+	writeSkill(t, root, "pptx", "pptx", "Personal workflow")
+	if load().Description != "Personal workflow" {
+		t.Fatal("built-in shadowed personal skill")
+	}
+	writeWorkspaceSkill(t, workspace, ".jaz", "pptx", "pptx", "Custom workflow")
+	if load().Description != "Custom workflow" {
+		t.Fatal("built-in shadowed workspace skill")
 	}
 }
