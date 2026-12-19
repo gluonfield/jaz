@@ -1,4 +1,5 @@
 import { expect, mock, test } from 'bun:test'
+import { EventEmitter } from 'node:events'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
@@ -11,6 +12,7 @@ if (process.env.JAZ_SPOTLIGHT_TEST_CHILD === '1') {
   const inside = (display, { x, y }) => x >= display.bounds.x && x < display.bounds.x + display.bounds.width && y >= display.bounds.y && y < display.bounds.y + display.bounds.height
   let cursor = { x: 2000, y: 300 }
   const zoom = 1.25
+  const app = new EventEmitter()
   const shortcuts = {}
   const handlers = {}
   const listeners = {}
@@ -88,6 +90,7 @@ if (process.env.JAZ_SPOTLIGHT_TEST_CHILD === '1') {
     crop: (rect) => ({ isEmpty: () => false, toPNG: () => Buffer.from(JSON.stringify(rect)) }),
   })
   mock.module('electron', () => ({
+    app,
     BaseWindow: FakeWindow,
     BrowserWindow: FakeBrowserWindow,
     desktopCapturer: {
@@ -99,8 +102,9 @@ if (process.env.JAZ_SPOTLIGHT_TEST_CHILD === '1') {
     globalShortcut: {
       register: (accelerator, handler) => {
         shortcuts[accelerator] = handler
+        return true
       },
-      unregisterAll() {},
+      unregister: accelerator => delete shortcuts[accelerator],
     },
     ipcMain: {
       handle: (channel, handler) => {
@@ -164,6 +168,9 @@ if (process.env.JAZ_SPOTLIGHT_TEST_CHILD === '1') {
     shortcuts['Alt+Space']()
     glass.destroy()
     launcher.events.blur()
+
+    app.emit('quit')
+    expect(shortcuts['Alt+Space']).toBeUndefined()
 
     expect({ onSecond, visibleDuringCapture, shot: JSON.parse(Buffer.from(shot.data, 'base64').toString()), afterCapture, opaque: opaque.glass.visible, dismissed, onFirst, relaid, blurred, quit: launcher.visible }).toEqual({
       onSecond: {

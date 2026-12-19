@@ -109,10 +109,8 @@ function isLoginEnvKey(value: string): value is (typeof LOGIN_ENV_KEYS)[number] 
   return (LOGIN_ENV_KEYS as readonly string[]).includes(value)
 }
 
-// The pid file marks a backend WE spawned. If it survives into a new session
-// (dev-watcher restart, crash — before-quit never ran), kill that group before
-// probing health, or we'd silently adopt a server running stale code. Backends
-// the user started themselves have no pid file and are still adopted.
+// Reap a previous session's child before probing health, or we'd adopt stale
+// code after a crash. User-started backends have no pid file and are adopted.
 async function reapOrphan(): Promise<void> {
   let rawPid: string
   try {
@@ -318,12 +316,13 @@ function signalBackendProcess(proc: ChildProcess, signal: NodeJS.Signals): void 
 function takeLocalBackend(): ChildProcess | null {
   const proc = child
   child = null
+  if (!proc?.pid) return null
   try {
     rmSync(pidFilePath())
   } catch {
-    // nothing spawned this session
+    // best effort
   }
-  return proc?.pid ? proc : null
+  return proc
 }
 
 function waitForExit(proc: ChildProcess, timeoutMs: number): Promise<boolean> {

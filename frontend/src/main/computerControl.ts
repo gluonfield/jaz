@@ -67,14 +67,15 @@ export function installComputerControl(): void {
   for (const method of ['end', 'cancel'] as const) {
     ipcMain.handle(COMPUTER_CHANNEL + method, (event, id: string) => runtime[method](trustedWindow(event), commandID(id)))
   }
-  let stopped = false
-  app.on('before-quit', (event) => {
-    if (stopped) {
-      return
-    }
+  let waiting = false
+  app.on('will-quit', (event) => {
+    if (waiting) return event.preventDefault()
+    const shutdown = runtime.shutdown()
+    if (!shutdown) return
     event.preventDefault()
-    void runtime.shutdown().catch(console.error).finally(() => {
-      stopped = true
+    waiting = true
+    void shutdown.catch(console.error).finally(() => {
+      waiting = false
       app.quit()
     })
   })

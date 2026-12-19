@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import {
   BaseWindow,
   BrowserWindow,
+  app,
   desktopCapturer,
   globalShortcut,
   ipcMain,
@@ -250,9 +251,7 @@ export function setupLauncher(attach: (window: BrowserWindow) => void): void {
     card = screenRect(value, event.sender.getZoomFactor())
     placeGlass()
   }))
-  globalShortcut.register(LAUNCHER_SHORTCUT, toggleLauncher)
-}
-
-export function teardownLauncher(): void {
-  globalShortcut.unregisterAll()
+  if (globalShortcut.register(LAUNCHER_SHORTCUT, toggleLauncher)) {
+    app.once('quit', () => globalShortcut.unregister(LAUNCHER_SHORTCUT))
+  }
 }

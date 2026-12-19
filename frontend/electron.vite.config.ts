@@ -3,7 +3,7 @@ import { defineConfig } from 'electron-vite'
 import { defineCloudEnv } from './vite.cloud'
 import { rendererConfig } from './vite.renderer'
 
-export default defineConfig(({ mode }) => ({
+export default defineConfig(({ command, mode }) => ({
   main: {
     define: defineCloudEnv(mode),
     resolve: { alias: { '@shared': resolve('src/shared'), '@main': resolve('src/main') } },
@@ -12,6 +12,7 @@ export default defineConfig(({ mode }) => ({
     define: defineCloudEnv(mode),
     resolve: { alias: { '@shared': resolve('src/shared'), '@preload': resolve('src/preload') } },
     build: {
+      watch: command === 'serve' ? {} : null,
       lib: {
         entry: {
           index: resolve('src/preload/index.ts'),

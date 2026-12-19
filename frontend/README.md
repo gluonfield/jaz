@@ -26,7 +26,7 @@ Remote backend setup and the planned connected-device approval model are in
 
 ## Scripts
 
-- `bun run dev` — dev mode with HMR (vite on port 5180)
+- `bun run dev` — renderer HMR on port 5180 and automatic reloads for preload changes. Restart manually after active turns finish to pick up main-process changes. An automatic restart would stop the backend that Electron launched.
 - `bun run build` — distributable: compiles the Go backend, bundles, and packages the desktop app into `dist/` via electron-builder (alias of `build:app`; macOS notarizes when Apple credentials are in the env)
 - `bun run build:bundle` — native helpers and electron-vite production bundle into `out/`
 - `bun run build:native` — compile the macOS speech helper into `resources/bin/` and the notch helper into `resources/macos/` (requires Xcode 26+; no-op on other platforms)

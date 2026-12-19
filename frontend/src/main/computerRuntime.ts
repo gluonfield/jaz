@@ -136,9 +136,9 @@ export class ComputerRuntime {
     }
   }
 
-  async shutdown(): Promise<void> {
+  shutdown(): Promise<void> | undefined {
     if (this.active) {
-      await this.cancel(this.active.owner, this.active.id)
+      return this.cancel(this.active.owner, this.active.id)
     }
   }
 

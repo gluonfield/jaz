@@ -8,10 +8,15 @@ import { fileURLToPath } from 'node:url'
 if (process.env.JAZ_COMPUTER_IPC_TEST_CHILD === '1') {
   const handlers = new Map()
   const app = new EventEmitter()
-  app.quit = () => {}
   app.getAppPath = () => process.cwd()
+  const closing = Promise.withResolvers()
+  let permitted = false
   const sdk = {
-    currentMacOsPermissionStatus: () => ({ accessibility: false, screenRecording: false }),
+    CuaDriver: { create: async () => ({
+      listToolsJson: async () => '{"tools":[]}',
+      shutdown: () => closing.promise,
+    }) },
+    currentMacOsPermissionStatus: () => ({ accessibility: permitted, screenRecording: permitted }),
   }
   mock.module('electron', () => ({
     app,
@@ -51,6 +56,29 @@ if (process.env.JAZ_COMPUTER_IPC_TEST_CHILD === '1') {
     expect(() => invoke('begin', event(), undefined, 'thread')).toThrow('command ID')
     expect(() => invoke('call', event(), 'request', { name: 'click', args: [] })).toThrow('arguments')
     expect(() => invoke('call', event(), 'request', { name: 'click', args: { text: 'a'.repeat(150000) } })).toThrow('arguments')
+  })
+
+  test('quit waits for an active native driver once and never defers an idle quit', async () => {
+    if (process.platform === 'linux') Object.defineProperty(process, 'platform', { value: 'darwin' })
+    permitted = true
+    let exits = 0
+    app.quit = () => {
+      const request = new Event('quit', { cancelable: true })
+      app.emit('before-quit', request)
+      if (!request.defaultPrevented) app.emit('will-quit', request)
+      if (!request.defaultPrevented) exits++
+    }
+    app.quit()
+    expect(exits).toBe(1)
+    exits = 0
+    const owner = event()
+    await invoke('begin', owner, 'action', 'thread')
+    app.quit()
+    app.quit()
+    expect(exits).toBe(0)
+    closing.resolve()
+    await new Promise(resolve => setImmediate(resolve))
+    expect(exits).toBe(1)
   })
 } else {
   test('computer IPC trust and permission boundary in an isolated Electron module fixture', () => {
