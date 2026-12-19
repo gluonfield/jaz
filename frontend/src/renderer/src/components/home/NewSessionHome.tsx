@@ -48,7 +48,7 @@ export function NewSessionHome({
           banner || setup ? (
             <div>
               {banner}
-              {setup ? <div className="flex items-center gap-0.5 px-1">{setup}</div> : null}
+              {setup ? <div inert={creating} className="flex items-center gap-0.5 px-1">{setup}</div> : null}
             </div>
           ) : null
         }
@@ -56,7 +56,6 @@ export function NewSessionHome({
         <ComposerCard
           streaming={creating}
           autoFocus={!disabled}
-          notice={notice}
           placeholder={placeholder ?? 'Ask anything, or hand your assistant a task…'}
           planAvailable
           goalControlVisible
@@ -71,6 +70,7 @@ export function NewSessionHome({
           onSend={onSend}
           onVoice={onVoice}
         />
+        {notice}
       </HomeStage>
     </FileDropScope>
   )

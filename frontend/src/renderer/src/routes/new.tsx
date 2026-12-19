@@ -30,7 +30,6 @@ import { isLocalBackendUrl, useConnection } from '@/lib/connection'
 import { useIsMobile } from '@/lib/hooks/useIsMobile'
 import { modelSuggestionLabel } from '@/lib/models'
 import { NEW_SESSION_DRAFT_KEY, type NewThreadPrompt } from '@/lib/newSessionConfig'
-import { defaultFolder } from '@/lib/projectFolders'
 import { invalidateSessionLists } from '@/lib/query/invalidate'
 import type { SendMessageOptions } from '@/lib/sendMessage'
 import { useGlobalVoice } from '@/lib/voice/VoiceProvider'
@@ -114,10 +113,7 @@ function NewSession({ scope }: { scope: ReturnType<typeof useCloudCatalogScope> 
   // roots file mentions and, for a Cloud model on this machine, needs a grant.
   const { path, worktree, control: worktreeControl } = useProjectWorktree(!cloud.active && !targetIsCloud ? spaceId : '', creating)
   const needsBridge = cloud.active && !targetIsCloud
-  const executionDirectory = needsBridge
-    ? defaultFolder(selectedProject?.local_folders ?? [], localDeviceID)?.path ?? ''
-    : path
-  const access = useMachineAccess(scope, needsBridge ? localDevice : undefined, spaceId && !selectedProject ? undefined : executionDirectory)
+  const access = useMachineAccess(scope, needsBridge ? localDevice : undefined, spaceId, selectedProject)
 
   useEffect(() => {
     setRepos([])
@@ -299,7 +295,7 @@ function NewSession({ scope }: { scope: ReturnType<typeof useCloudCatalogScope> 
         </>
       ) : (
         <>
-          {worktreeControl}
+          {access?.control ?? worktreeControl}
           <span className="flex-1" />
           {!cloud.active && <ThreadModeSwitch canvas={canvas} onChange={setCanvas} disabled={creating} />}
         </>
@@ -334,7 +330,7 @@ function NewSession({ scope }: { scope: ReturnType<typeof useCloudCatalogScope> 
         // Tokens freeze their absolute expansion at insert time, so re-picking
         // the project after tagging keeps old tags valid rather than rebasing
         // them.
-        fileRoot={cloud.active && !executionDirectory ? undefined : executionDirectory}
+        fileRoot={cloud.active ? access?.execution?.device_cwd : path}
         onSend={(text, options) => handleStart(text, options)}
         onVoice={!isViewer && voiceAvailable ? () => void handleStart() : undefined}
       />

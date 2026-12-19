@@ -1,7 +1,9 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -14,6 +16,7 @@ import (
 
 	"github.com/gluonfield/jaz/backend/internal/acp"
 	sessionsapi "github.com/gluonfield/jaz/backend/internal/httpapi/sessions"
+	"github.com/gluonfield/jaz/backend/internal/machinebridge"
 	"github.com/gluonfield/jaz/backend/internal/projects"
 	"github.com/gluonfield/jaz/backend/internal/runtimefiles"
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
@@ -22,6 +25,49 @@ import (
 	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
 	"github.com/gluonfield/jaz/backend/internal/transcript"
 )
+
+func TestDeviceChatWithChosenWorkingFolder(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	chosen := filepath.Join(root, "checkout")
+	if err := os.Mkdir(chosen, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	store, err := jsonstore.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := projects.New(runtimefiles.New(root), store, sessionevents.New())
+	machine := machinebridge.BridgeStatus{Connected: true, Config: machinebridge.ShareConfig{
+		Enabled: true, AllowExec: true,
+		Grants: []machinebridge.FolderGrant{
+			{ID: "work", RootPath: root, Mode: machinebridge.AccessReadWrite},
+			{ID: "other", RootPath: t.TempDir(), Mode: machinebridge.AccessReadWrite},
+		},
+	}}
+	req := sessionsapi.ThreadCreateRequest{CreateRequest: sessionsapi.CreateRequest{
+		SpaceID: "project", DeviceGrantID: "work", DeviceCwd: chosen,
+	}}
+	resolve := func() (string, bool, error) {
+		return localExecutionFolder(t.Context(), service, "cloud", req, machine)
+	}
+	if path, worktree, err := resolve(); err != nil || path != chosen || worktree {
+		t.Errorf("working folder = %q, worktree = %t, error = %v", path, worktree, err)
+	}
+	req.DeviceGrantID = "other"
+	if _, _, err := resolve(); !errors.Is(err, machinebridge.ErrAccessDenied) {
+		t.Errorf("accepted mismatched grant: %v", err)
+	}
+	req.DeviceGrantID = "work"
+	service.CloudFolders = func(context.Context, string, string) ([]storage.ProjectLocalFolder, error) {
+		return []storage.ProjectLocalFolder{{Path: root}}, nil
+	}
+	if _, _, err := resolve(); !errors.Is(err, machinebridge.ErrAccessDenied) {
+		t.Errorf("ignored changed project folder: %v", err)
+	}
+}
 
 func TestCreateACPSessionUsesTitleForInitialSlug(t *testing.T) {
 	store, err := jsonstore.New(t.TempDir())

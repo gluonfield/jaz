@@ -60,6 +60,6 @@ func localExecutionFolder(ctx context.Context, service *projects.Service, worksp
 			return folder.Path, projects.InWorktree(ctx, folder), nil
 		}
 	}
-	path, err := status.ExecutionFolder(req.Directory, req.DeviceGrantID, req.DeviceCwd)
+	path, err := status.ExecutionFolder(firstNonEmpty(req.Directory, req.DeviceCwd), req.DeviceGrantID, req.DeviceCwd)
 	return path, req.Worktree != nil && *req.Worktree, err
 }

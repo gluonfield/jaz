@@ -84,7 +84,7 @@ export function machineBridgeMutation(scope: MachineBridgeScope) {
   })
 }
 
-type MachineFolder =
+export type MachineFolder =
   | { path: string; grant_id: string; mode: FolderAccessMode }
   | { path: string; grant_id?: never; mode?: never }
 

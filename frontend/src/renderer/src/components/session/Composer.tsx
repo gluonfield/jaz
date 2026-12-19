@@ -33,7 +33,6 @@ export function ComposerCard({
   suggestedPrompt,
   autoFocus,
   placeholder = 'Ask anything, or hand your assistant a task…',
-  notice,
   disabled = false,
   planAvailable = false,
   planModeActive = false,
@@ -69,7 +68,6 @@ export function ComposerCard({
   suggestedPrompt?: string
   autoFocus?: boolean
   placeholder?: string
-  notice?: ReactNode
   disabled?: boolean
   planAvailable?: boolean
   planModeActive?: boolean
@@ -445,7 +443,6 @@ export function ComposerCard({
           attachmentSessionId={attachmentSessionId}
           onRemove={attachmentDraft.removeAttachment}
         />
-        {notice}
         {dictation.error ? (
           <div className="flex items-center gap-2 pl-2 text-sm text-danger" role="alert">
             <span className="min-w-0 flex-1">{dictation.error}</span>
@@ -534,7 +531,7 @@ export function ComposerCard({
             )}
             {chips}
           </div>
-          <div className="isolate min-w-0 [grid-area:draft]">{!notice || !mention.isEmpty ? textarea : null}</div>
+          <div className="isolate min-w-0 [grid-area:draft]">{textarea}</div>
           <div className="flex items-center gap-1 [grid-area:trail]" inert={dictation.phase !== null}>
             {trailingSlot}
             {dictation.showButton && !voiceActive ? (

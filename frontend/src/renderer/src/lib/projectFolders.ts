@@ -15,7 +15,7 @@ export function defaultFolder<T extends ProjectFolderInput>(folders: T[], device
   return here.find((folder) => folder.is_default) ?? here[0]
 }
 
-export function folderName(folder: ProjectFolderInput): string {
+export function folderName(folder: Pick<ProjectFolderInput, 'path' | 'label'>): string {
   return folder.label || folder.path.replace(/[\\/]+$/, '').split(/[\\/]/).at(-1) || folder.path
 }
 
