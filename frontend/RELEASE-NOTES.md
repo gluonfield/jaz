@@ -1,8 +1,6 @@
-# v0.0.333
+# v0.0.334
 
-Changes since v0.0.332
+Changes since v0.0.333
 
-- Send prompts straight to a bot from the Option-Space launcher.
-- Find and connect Marketplace integrations directly from chat.
-- Updated Claude and Codex agents.
+- Agents can inspect, create and check PowerPoint presentations with a built-in workflow.
 - Bug fixes and UI improvements.
