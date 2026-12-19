@@ -4,7 +4,7 @@ import { useId, useMemo, useState, type KeyboardEvent, type ReactNode } from 're
 import { AppIcon } from '@/components/apps/AppIcon'
 import { KindIcon, TAB_TYPES } from '@/components/session/SidePanelTabs'
 import { threadPanelItems } from '@/components/session/threadPanelItems'
-import { GoogleIcon } from '@/components/ui/GoogleIcon'
+import { GoogleMark } from '@/components/ui/GoogleMark'
 import { IconSwap } from '@/components/ui/IconSwap'
 import { SearchField } from '@/components/ui/SearchField'
 import { appsQuery } from '@/lib/api/apps'
@@ -20,12 +20,7 @@ const TOOLS = ['file', 'preview', 'terminal', 'diff'] as const
 const RECENT = 6
 
 // What Enter opens for the text in the field.
-const ADDRESS_ICONS = {
-  blank: <Search size={14} />,
-  search: <GoogleIcon size={14} />,
-  website: <Globe size={14} />,
-  file: <FileText size={14} />,
-}
+const ADDRESS_ICONS = { blank: Search, search: GoogleMark, website: Globe, file: FileText }
 
 type Choice = { id: string; label: string; icon: ReactNode; open: () => void }
 
@@ -42,7 +37,7 @@ export function NewTabPage({ session, messages, events, readCanvas, working, onA
   onOpenURL: (url: string) => void
 }) {
   const [query, setQuery] = useState('')
-  const [active, setActive] = useState(-1)
+  const [active, setActive] = useState(0)
   const list = useId()
   const { data: threadApps } = useQuery(appsQuery({ scope: 'mine', sourceThreadId: session.id }))
   const { data: canvas, refetch } = useQuery({ ...sessionCanvasQuery(session.id), enabled: readCanvas })
@@ -64,6 +59,7 @@ export function NewTabPage({ session, messages, events, readCanvas, working, onA
 
   const address = resolveAddress(query)
   const opens = address?.kind ?? 'blank'
+  const AddressIcon = ADDRESS_ICONS[opens]
   const needle = query.trim().toLowerCase()
   const shown = (choices: Choice[], limit = choices.length) => needle ? choices.filter((choice) => choice.label.toLowerCase().includes(needle)) : choices.slice(0, limit)
   const groups = [
@@ -74,20 +70,19 @@ export function NewTabPage({ session, messages, events, readCanvas, working, onA
     { label: 'Plugins', choices: shown((entrypoints ?? []).filter((entry) => entry.type === 'thread').map((entry) => ({ id: entrypointKey(entry), label: entry.title, icon: <AppIcon app={entry} size={14} />, open: () => onAdd(entry) }))) },
     { label: 'Recent', choices: shown(recent, RECENT) },
   ].filter((group) => group.choices.length)
-  const choices = groups.flatMap((group) => group.choices)
-  const current = choices[active]
+  // What the arrow keys step through, from the field itself.
+  const stops = [null, ...groups.flatMap((group) => group.choices)]
+  const current = stops[active]
 
   const search = (value: string) => {
     setQuery(value)
-    setActive(-1)
+    setActive(0)
   }
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     const step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0
     if (step) {
       event.preventDefault()
-      // The field itself, at -1, is a stop between the last choice and the first.
-      const stops = choices.length + 1
-      setActive((index) => (index + 1 + step + stops) % stops - 1)
+      setActive((index) => (index + step + stops.length) % stops.length)
     } else if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
       event.preventDefault()
       if (current) current.open()
@@ -97,12 +92,11 @@ export function NewTabPage({ session, messages, events, readCanvas, working, onA
       search('')
     }
   }
-  const option = (choice: Choice, className: string, children: ReactNode) => {
-    const index = choices.indexOf(choice)
-    return <button key={choice.id} id={`${list}-${index}`} type="button" role="option" tabIndex={-1} aria-selected={index === active} onClick={choice.open} className={`cursor-pointer text-left text-[13px] transition-colors duration-150 ${className}`}>
+  const option = (choice: Choice, className: string, children: ReactNode) => (
+    <button key={choice.id} id={`${list}-${stops.indexOf(choice)}`} type="button" role="option" tabIndex={-1} aria-selected={choice === current} onClick={choice.open} className={`cursor-pointer text-left text-[13px] transition-colors duration-150 ${className}`}>
       {children}
     </button>
-  }
+  )
   const row = (choice: Choice) => option(choice, 'group flex h-8 w-full items-center gap-2.5 rounded-lg px-2 text-ink-2 hover:bg-list-hover hover:text-ink aria-selected:bg-list-active aria-selected:text-ink', <>
     <span className="grid size-3.5 shrink-0 place-items-center text-ink-3">{choice.icon}</span>
     <span className="min-w-0 flex-1 truncate">{choice.label}</span>
@@ -120,10 +114,10 @@ export function NewTabPage({ session, messages, events, readCanvas, working, onA
           value={query}
           onChange={search}
           placeholder="Search or enter a URL"
-          icon={<IconSwap id={opens}>{ADDRESS_ICONS[opens]}</IconSwap>}
+          icon={<IconSwap id={opens}><AddressIcon size={14} /></IconSwap>}
           className="h-10"
           role="combobox"
-          aria-expanded={choices.length > 0}
+          aria-expanded={groups.length > 0}
           aria-autocomplete="list"
           aria-controls={list}
           aria-activedescendant={current ? `${list}-${active}` : undefined}

@@ -4,7 +4,8 @@ import { IconButton } from '@/components/ui/IconButton'
 
 // The pill search input used across settings surfaces and the side panel's
 // New tab. Height and responsive tweaks come from the caller via `className`,
-// and a field that does more than search passes its own 14px `icon`.
+// and a field that does more than search passes its own 14px `icon`, whose grid
+// cell lets an `IconSwap` cross two of them.
 export function SearchField({
   value,
   onChange,

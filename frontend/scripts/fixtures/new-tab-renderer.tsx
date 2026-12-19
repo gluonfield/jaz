@@ -68,6 +68,7 @@ const tabs = () => [...document.querySelectorAll('[role=tab]')].map(name)
 const options = () => [...document.querySelectorAll('[role=option]')].map(name)
 const selected = () => {
   const option = document.querySelector('[role=option][aria-selected=true]')
+  if (option !== document.getElementById(search()?.getAttribute('aria-activedescendant') ?? '')) throw new Error('The highlighted choice is not the one announced')
   return option ? name(option) : null
 }
 const type = (value: string) => {
