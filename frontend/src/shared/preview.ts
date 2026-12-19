@@ -94,19 +94,23 @@ export function googleSearchURL(query: string): string {
 }
 
 export interface Address {
+  kind: 'file' | 'website' | 'search'
   url: string
-  /** The text names no file or website, so `url` searches Google for it. */
-  search: boolean
 }
 
-// What text typed into the side panel's browser opens, or null when it is blank.
+// What text typed into the side panel's browser opens: the file or website it
+// names, or else a Google search for it. Blank text opens nothing.
 export function resolveAddress(value: string): Address | null {
   const text = value.trim()
   if (!text) {
     return null
   }
-  const url = fileAddress(text) ?? websiteURL(text)
-  return url ? { url, search: false } : { url: googleSearchURL(text), search: true }
+  const file = fileAddress(text)
+  if (file) {
+    return { kind: 'file', url: file }
+  }
+  const website = websiteURL(text)
+  return website ? { kind: 'website', url: website } : { kind: 'search', url: googleSearchURL(text) }
 }
 
 function fileAddress(text: string): string | undefined {

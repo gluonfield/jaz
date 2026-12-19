@@ -4,14 +4,14 @@ import { findFileReferences, resolveFileLink } from './fileReader'
 
 test('browser input preserves local paths and file URIs', () => {
   for (const path of ['/Users/wins/.jaz/workspaces/default/manufacturing/research/qdd-actuator-2026-09-17/index.html', 'file:///tmp/report%20one.html', 'C:\\reports\\index.html']) {
-    expect(resolveAddress(path)).toEqual({ url: path, search: false })
+    expect(resolveAddress(path)).toEqual({ kind: 'file', url: path })
   }
 })
 
 test('browser address input distinguishes searches from website addresses', () => {
   for (const input of ['weather', '  metal prices  ', 'café 東京 😀', 'a  b + c&d?e=f#tag/%', 'site:example.com "sheet metal"', '100% copper', 'C++', 'javascript:alert(1)', 'and/or', 'note: buy milk', '2026', '2130706433', '3.14', '24/7', '16:9', '2.4ghz', 'etc.', 'hello...', '.', '.env', 'U.S.', 'jane@example.com']) {
     const address = resolveAddress(input)
-    expect(address).toEqual({ url: expect.any(String), search: true })
+    expect(address).toEqual({ kind: 'search', url: expect.any(String) })
     const url = new URL(address.url)
     expect(url.origin + url.pathname).toBe('https://www.google.com/search')
     expect([...url.searchParams]).toEqual([['q', input.trim()]])
@@ -40,7 +40,7 @@ test('browser address input distinguishes searches from website addresses', () =
     ['printer:443/path', 'https://printer/path'],
     ['http://intranet', 'http://intranet/'],
   ]) {
-    expect(resolveAddress(input)).toEqual({ url: expected, search: false })
+    expect(resolveAddress(input)).toEqual({ kind: 'website', url: expected })
   }
   for (const blank of ['', ' \t\n ']) {
     expect(resolveAddress(blank)).toBeNull()
@@ -61,7 +61,7 @@ test('local file URLs keep filename punctuation and reject ambiguous or remote a
     path: '/work/Brief #1?.pdf', location: { page: 4 },
   })
   expect(resolveFileLink('file:///work/demo.html#section')).toEqual({ path: '/work/demo.html' })
-  expect(resolveAddress('file:///work/demo.html#section')).toEqual({ url: 'file:///work/demo.html#section', search: false })
+  expect(resolveAddress('file:///work/demo.html#section')).toEqual({ kind: 'file', url: 'file:///work/demo.html#section' })
   for (const url of [
     'file://host.example/share/report.pdf',
     'file:////host.example/share/report.pdf',

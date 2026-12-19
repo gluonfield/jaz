@@ -75,6 +75,16 @@ const type = (value: string) => {
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(field, value)
   field?.dispatchEvent(new Event('input', { bubbles: true }))
 }
+// The icon the field settles on, and whether it crossed with the one before it.
+const icons = () => [...search()?.previousElementSibling?.querySelectorAll('svg') ?? []]
+const icon = async () => {
+  await frame()
+  const swapped = icons().length > 1
+  while (icons().length > 1) await frame()
+  const [settled] = icons()
+  const kind = settled?.querySelector('[fill="#4285F4"]') ? 'google' : settled?.classList[1].replace('lucide-', '')
+  return swapped ? `${kind}, swapped in` : kind
+}
 const press = async (key: string, times = 1) => {
   for (let index = 0; index < times; index++) {
     search()?.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
@@ -92,11 +102,11 @@ const add = async () => {
 Object.assign(window, {
   scenario: async () => {
     while (!search()) await frame()
-    const empty = { tabs: tabs(), options: options(), focused: document.activeElement === search() }
+    const empty = { tabs: tabs(), options: options(), focused: document.activeElement === search(), icon: await icon() }
     await add()
     const added = { tabs: tabs(), focused: document.activeElement === search() && Boolean(search()?.closest('#panel-body-new')) }
     type('example.com/pricing')
-    const address = selected()
+    const website = { options: options(), icon: await icon() }
     await press('Enter')
     const opened = tabs()
     await add()
@@ -106,34 +116,41 @@ Object.assign(window, {
     const down = selected()
     await press('ArrowUp')
     const up = selected()
+    type('artifact')
+    const typing = await icon()
     type('artifact 1')
-    const found = { selected: selected(), options: options() }
+    const matched = { options: options(), selected: selected(), icon: [typing, await icon()] }
     type('/work/a b.html')
-    const file = options()
+    const file = { options: options(), icon: await icon() }
     await press('Escape')
-    const cleared = { value: search()?.value, selected: selected(), options: options().length }
+    const cleared = { value: search()?.value, selected: selected(), options: options().length, icon: await icon() }
     await press('ArrowUp')
-    const wrapped = [selected()]
+    const around = [selected()]
     await press('ArrowDown')
-    wrapped.push(selected())
+    around.push(selected())
+    await press('ArrowDown')
+    around.push(selected())
     await press('ArrowDown', 3)
     await press('Enter')
     const picked = tabs()
+    // Enter on typed text, then on a match below it, then back on the text.
     await add()
     type('  sheet metal & 2026  ')
-    const query = options()
+    const unmatched = { options: options(), expanded: search()?.getAttribute('aria-expanded') }
     await press('Enter')
-    const searched = tabs()
-    await add()
-    type('artifact 1')
-    await press('ArrowDown')
-    await press('Enter')
-    const artifact = tabs().at(-1)
+    const entered = [tabs().at(-1)]
+    for (const [text, keys] of [['/work/a b.html', []], ['artifact 1', ['ArrowDown']], ['terminal', ['ArrowDown', 'ArrowUp']]] as const) {
+      await add()
+      type(text)
+      for (const key of keys) await press(key)
+      await press('Enter')
+      entered.push(tabs().at(-1))
+    }
     for (let close = document.querySelector<HTMLButtonElement>('[role=tablist] button[aria-label^="Close"]'); close; close = document.querySelector('[role=tablist] button[aria-label^="Close"]')) {
       close.click()
       await frame()
     }
     const closed = { tabs: tabs(), options: options().slice(0, 4) }
-    return { empty, added, address, opened, reused, down, up, found, file, cleared, wrapped, picked, query, searched, artifact, closed }
+    return { empty, added, website, opened, reused, down, up, matched, file, cleared, around, picked, unmatched, entered, closed }
   },
 })

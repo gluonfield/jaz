@@ -1,9 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
-import { CornerDownLeft, Globe, Search } from 'lucide-react'
+import { CornerDownLeft, FileText, Globe, Search } from 'lucide-react'
 import { useId, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { AppIcon } from '@/components/apps/AppIcon'
 import { KindIcon, TAB_TYPES } from '@/components/session/SidePanelTabs'
 import { threadPanelItems } from '@/components/session/threadPanelItems'
+import { GoogleIcon } from '@/components/ui/GoogleIcon'
+import { IconSwap } from '@/components/ui/IconSwap'
 import { SearchField } from '@/components/ui/SearchField'
 import { appsQuery } from '@/lib/api/apps'
 import { sessionCanvasQuery } from '@/lib/api/canvas'
@@ -16,6 +18,14 @@ import { resolveAddress } from '@shared/preview'
 
 const TOOLS = ['file', 'preview', 'terminal', 'diff'] as const
 const RECENT = 6
+
+// What Enter opens for the text in the field.
+const ADDRESS_ICONS = {
+  blank: <Search size={14} />,
+  search: <GoogleIcon size={14} />,
+  website: <Globe size={14} />,
+  file: <FileText size={14} />,
+}
 
 type Choice = { id: string; label: string; icon: ReactNode; open: () => void }
 
@@ -52,16 +62,10 @@ export function NewTabPage({ session, messages, events, readCanvas, working, onA
     return [...choices.values()]
   }, [items, apps, onAdd, onOpenFile])
 
-  const text = query.trim()
-  const needle = text.toLowerCase()
+  const address = resolveAddress(query)
+  const opens = address?.kind ?? 'blank'
+  const needle = query.trim().toLowerCase()
   const shown = (choices: Choice[], limit = choices.length) => needle ? choices.filter((choice) => choice.label.toLowerCase().includes(needle)) : choices.slice(0, limit)
-  const address = resolveAddress(text)
-  const link = address && {
-    id: 'address',
-    label: `${address.search ? 'Search Google for' : 'Open'} ${text}`,
-    icon: address.search ? <Search size={14} /> : <Globe size={14} />,
-    open: () => onOpenURL(address.url),
-  }
   const groups = [
     { label: 'Open', tiles: true, choices: shown(TOOLS.map((kind) => {
       const { label, icon: Icon } = TAB_TYPES[kind]
@@ -70,21 +74,24 @@ export function NewTabPage({ session, messages, events, readCanvas, working, onA
     { label: 'Plugins', choices: shown((entrypoints ?? []).filter((entry) => entry.type === 'thread').map((entry) => ({ id: entrypointKey(entry), label: entry.title, icon: <AppIcon app={entry} size={14} />, open: () => onAdd(entry) }))) },
     { label: 'Recent', choices: shown(recent, RECENT) },
   ].filter((group) => group.choices.length)
-  const choices = [...link ? [link] : [], ...groups.flatMap((group) => group.choices)]
+  const choices = groups.flatMap((group) => group.choices)
   const current = choices[active]
 
   const search = (value: string) => {
     setQuery(value)
-    setActive(value.trim() ? 0 : -1)
+    setActive(-1)
   }
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     const step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0
     if (step) {
       event.preventDefault()
-      setActive((index) => index < 0 && step < 0 ? choices.length - 1 : (index + step + choices.length) % choices.length)
-    } else if (event.key === 'Enter' && current && !event.nativeEvent.isComposing) {
+      // The field itself, at -1, is a stop between the last choice and the first.
+      const stops = choices.length + 1
+      setActive((index) => (index + 1 + step + stops) % stops - 1)
+    } else if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
       event.preventDefault()
-      current.open()
+      if (current) current.open()
+      else if (address) onOpenURL(address.url)
     } else if (event.key === 'Escape' && query) {
       event.preventDefault()
       search('')
@@ -113,16 +120,16 @@ export function NewTabPage({ session, messages, events, readCanvas, working, onA
           value={query}
           onChange={search}
           placeholder="Search or enter a URL"
+          icon={<IconSwap id={opens}>{ADDRESS_ICONS[opens]}</IconSwap>}
           className="h-10"
           role="combobox"
-          aria-expanded
+          aria-expanded={choices.length > 0}
           aria-autocomplete="list"
           aria-controls={list}
           aria-activedescendant={current ? `${list}-${active}` : undefined}
           onKeyDown={onKeyDown}
         />
         <div id={list} role="listbox" aria-label="New tab">
-          {link ? <div className="mt-2">{row(link)}</div> : null}
           {groups.map((group) => (
             <div key={group.label} role="group" aria-label={group.label}>
               <div aria-hidden className="mb-2 mt-6 px-0.5 text-[12px] text-ink-3">{group.label}</div>
