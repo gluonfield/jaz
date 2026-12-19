@@ -156,13 +156,7 @@ function startDesktop(): void {
   const updates = createUpdateController(() => mainWindow)
   const oidcGate = createOidcCallbackGate()
   const notifications = createNotifications(openInMain)
-  const assistant = createAssistant(
-    () => (mainWindow && !mainWindow.isDestroyed() ? mainWindow : null),
-    (showOnReady = true) => {
-      if (!mainWindow || mainWindow.isDestroyed()) createWindow(showOnReady)
-      return mainWindow!
-    },
-  )
+  const assistant = createAssistant(ensureMainWindow)
   const initialAssistantAction = extractAssistantDeepLinkArg(process.argv)
   if (initialAssistantAction) assistant.dispatch(initialAssistantAction)
   const cloudConfig = readNodeCloudConfig(process.env)
@@ -183,6 +177,14 @@ function startDesktop(): void {
     oidcGate.consume(url, mainWindow)
   })
 
+  app.once('ready', onReady)
+  app.once('quit', () => {
+    app.off('ready', onReady)
+    oidcGate.clear()
+    notifications.stop()
+    assistant.teardown()
+  })
+
   // Covers every window — main, preview webviews, and per-board windows.
   app.on('web-contents-created', (_event, contents) => {
     contents.once('destroyed', () => setPreviewURLTarget(contents, false))
@@ -192,7 +194,8 @@ function startDesktop(): void {
     attachWindowOpenHandler(contents, shell.openExternal, (url) => openPreviewURL(url, contents))
   })
 
-  function createWindow(showOnReady = true): void {
+  function ensureMainWindow(showOnReady = true): BrowserWindow {
+    if (mainWindow && !mainWindow.isDestroyed()) return mainWindow
     const mac = process.platform === 'darwin'
     // Opens filling the screen the pointer is on, under the boot splash.
     const { x, y, width, height } = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea
@@ -231,8 +234,9 @@ function startDesktop(): void {
     if (process.env['ELECTRON_RENDERER_URL']) {
       win.loadURL(process.env['ELECTRON_RENDERER_URL'])
     } else {
-      win.loadFile(join(__dirname, '../renderer/index.html'))
+      win.loadFile(rendererPath)
     }
+    return win
   }
 
   // Deep link from a board window into the main app (e.g. "Open loop").
@@ -243,10 +247,8 @@ function startDesktop(): void {
       mainWindow.webContents.send('jaz:open-route', path, state)
       return
     }
-    createWindow()
-    mainWindow?.webContents.once('did-finish-load', () => {
-      mainWindow?.webContents.send('jaz:open-route', path, state)
-    })
+    const win = ensureMainWindow()
+    win.webContents.once('did-finish-load', () => win.webContents.send('jaz:open-route', path, state))
   }
 
   function openBoardWindow(boardId: string): void {
@@ -284,77 +286,11 @@ function startDesktop(): void {
     if (process.env['ELECTRON_RENDERER_URL']) {
       win.loadURL(`${process.env['ELECTRON_RENDERER_URL']}/apps/${boardId}`)
     } else {
-      win.loadFile(join(__dirname, '../renderer/index.html'), { hash: `/apps/${boardId}` })
+      win.loadFile(rendererPath, { hash: `/apps/${boardId}` })
     }
   }
 
-  app.once('ready', onReady)
-  app.once('quit', () => {
-    app.off('ready', onReady)
-    oidcGate.clear()
-    notifications.stop()
-    assistant.teardown()
-  })
-
-  function onReady(): void {
-    app.on('window-all-closed', () => {
-      if (process.platform !== 'darwin') app.quit()
-    })
-    installBrowserControl()
-    installComputerControl()
-    installClaudeVoice()
-    if (process.platform === 'darwin') {
-      installSystemPermissions()
-    }
-    installBrowserProfileImport()
-    installBrowserPasswords()
-
-    configureBrowserSessions(
-      join(__dirname, '../preload/chrome.js'),
-      join(__dirname, '../preload/passkeyFallback.js'),
-      join(__dirname, '../preload/browserPasswordsFrame.js'),
-    )
-    installBrowserDownloads()
-    installDroppedFileInspection()
-    installFileActions(connectionSession)
-    const desktopApps = installDesktopApps({
-      preloadPath: join(__dirname, '../preload/index.js'),
-      rendererPath,
-      appIcon,
-      attachWindow: (win, label) => {
-        connectionSession.attach(win)
-        attachWindowLifecycle(win, { label })
-        attachBrowserNavigationCommands(win)
-      },
-    })
-    app.once('quit', desktopApps.teardown)
-
-    app.on('second-instance', (_event, argv) => {
-      const assistantAction = extractAssistantDeepLinkArg(argv)
-      if (assistantAction) {
-        assistant.dispatch(assistantAction)
-        return
-      }
-      const appId = appLaunchArg(argv)
-      if (appId) {
-        desktopApps.launch(appId)
-        return
-      }
-      const callback = extractOidcCallbackArg(argv)
-      if (callback) {
-        oidcGate.consume(callback, mainWindow)
-        return
-      }
-      if (mainWindow && !mainWindow.isDestroyed()) {
-        if (mainWindow.isMinimized()) mainWindow.restore()
-        mainWindow.show()
-        mainWindow.focus()
-      }
-    })
-
-    installApplicationMenu(updates.checkForUpdates)
-    registerDictation()
-
+  function installWindowIpc(): void {
     // Renderer mirrors its theme choice here so the native chrome (macOS traffic
     // lights, native scrollbars) and any new window's paint color match.
     ipcMain.on('jaz:set-native-theme', trustedWindowListener((_event, source) => {
@@ -426,7 +362,68 @@ function startDesktop(): void {
     ipcMain.on('jaz:set-preview-url-target-active', trustedWindowListener((event, active) => {
       setPreviewURLTarget(event.sender, active === true)
     }))
+  }
 
+  function onReady(): void {
+    app.on('window-all-closed', () => {
+      if (process.platform !== 'darwin') app.quit()
+    })
+    installBrowserControl()
+    installComputerControl()
+    installClaudeVoice()
+    if (process.platform === 'darwin') {
+      installSystemPermissions()
+    }
+    installBrowserProfileImport()
+    installBrowserPasswords()
+
+    configureBrowserSessions(
+      join(__dirname, '../preload/chrome.js'),
+      join(__dirname, '../preload/passkeyFallback.js'),
+      join(__dirname, '../preload/browserPasswordsFrame.js'),
+    )
+    installBrowserDownloads()
+    installDroppedFileInspection()
+    installFileActions(connectionSession)
+    const desktopApps = installDesktopApps({
+      preloadPath: join(__dirname, '../preload/index.js'),
+      rendererPath,
+      appIcon,
+      attachWindow: (win, label) => {
+        connectionSession.attach(win)
+        attachWindowLifecycle(win, { label })
+        attachBrowserNavigationCommands(win)
+      },
+    })
+    app.once('quit', desktopApps.teardown)
+
+    app.on('second-instance', (_event, argv) => {
+      const assistantAction = extractAssistantDeepLinkArg(argv)
+      if (assistantAction) {
+        assistant.dispatch(assistantAction)
+        return
+      }
+      const appId = appLaunchArg(argv)
+      if (appId) {
+        desktopApps.launch(appId)
+        return
+      }
+      const callback = extractOidcCallbackArg(argv)
+      if (callback) {
+        oidcGate.consume(callback, mainWindow)
+        return
+      }
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        if (mainWindow.isMinimized()) mainWindow.restore()
+        mainWindow.show()
+        mainWindow.focus()
+      }
+    })
+
+    installApplicationMenu(updates.checkForUpdates)
+    registerDictation()
+
+    installWindowIpc()
     configureAppPermissions(session.defaultSession)
     configureLocalBackendTransport(session.defaultSession, LOCAL_BACKEND_URL)
     if (process.platform === 'darwin') {
@@ -444,13 +441,13 @@ function startDesktop(): void {
     app.once('quit', () => stopLocalBackend('quit'))
 
     // A macOS app launcher that had to start Jaz only needs it running, not on screen.
-    createWindow(!process.argv.includes(SHIM_LAUNCH_ARG))
+    ensureMainWindow(!process.argv.includes(SHIM_LAUNCH_ARG))
     const launchedApp = appLaunchArg(process.argv)
     if (launchedApp) desktopApps.launch(launchedApp)
     updates.start()
     app.on('activate', () => {
       if (!mainWindow || mainWindow.isDestroyed()) {
-        createWindow()
+        ensureMainWindow()
         return
       }
       mainWindow.show()

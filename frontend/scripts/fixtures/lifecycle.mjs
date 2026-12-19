@@ -1,4 +1,4 @@
-import { app, globalShortcut } from 'electron'
+import { app, dialog, globalShortcut } from 'electron'
 import console from 'node:console'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
@@ -8,6 +8,10 @@ import { setImmediate } from 'node:timers'
 if (process.platform === 'darwin') app.setActivationPolicy('prohibited')
 app.disableHardwareAcceleration()
 app.commandLine.appendSwitch('use-mock-keychain')
+dialog.showErrorBox = (title, message) => {
+  console.error(title, message)
+  app.exit(1)
+}
 const [, , scenario, mode] = process.argv
 app.setPath('userData', join(process.cwd(), mode + '-' + scenario))
 Object.defineProperty(app, 'isPackaged', { value: mode === 'packaged' })
@@ -21,7 +25,7 @@ app.on('browser-window-created', (_event, window) => {
 app.once('quit', () => console.log('quit', app.isReady()))
 if (scenario === 'duplicate') app.requestSingleInstanceLock = () => false
 if (scenario === 'cancelled') {
-  globalShortcut.register = () => true
+  globalShortcut.register = () => false
   globalShortcut.unregister = key => console.log('released', key)
   app.whenReady().then(() => setImmediate(() => {
     app.once('before-quit', event => event.preventDefault())

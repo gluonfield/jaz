@@ -43,7 +43,6 @@ describe.each(['dev', 'packaged'])('%s Electron shutdown', (mode) => {
     })
     expect(result.status, result.stderr).toBe(0)
     const expected = scenario === 'cancelled' ? ['retry', 'quit true'] : ['quit false']
-    if (scenario === 'cancelled' && process.platform === 'darwin') expected.push('released Alt+Space')
     expect(result.stdout.trim().split(/\r?\n/)).toEqual(expected)
     expect(readFileSync(pidFile, 'utf8')).toBe('previous session')
   }, 15_000)

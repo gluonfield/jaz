@@ -123,15 +123,13 @@ if (process.env.JAZ_ASSISTANT_TEST_CHILD === '1') {
 
   test('queues pre-ready deep links, creates hidden window for Mode B when closed, and places top pill without focusing Jaz', async () => {
     let main = null
-    const assistant = createAssistant(
-      () => main,
-      (showOnReady) => {
-        ensured.push(showOnReady)
-        main = new BrowserWindow({})
-        assistant.attach(main)
-        return main
-      },
-    )
+    const assistant = createAssistant((showOnReady) => {
+      if (main && !main.isDestroyed()) return main
+      ensured.push(showOnReady)
+      main = new BrowserWindow({})
+      assistant.attach(main)
+      return main
+    })
 
     // Pre-ready cold launch queues without trying to create a window yet.
     assistant.dispatch({ mode: 'dictate' })

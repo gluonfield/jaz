@@ -93,5 +93,4 @@ export function registerDictation(): void {
       }
     })
   }
-  app.on('before-quit', () => active?.process.cancel())
 }

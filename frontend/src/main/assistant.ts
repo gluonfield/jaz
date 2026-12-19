@@ -52,10 +52,7 @@ async function resolvePlacement(): Promise<Placement> {
   return { display, notch: shape === 'notch' ? notch : null }
 }
 
-export function createAssistant(
-  getMainWindow: () => BrowserWindow | null,
-  ensureMainWindow: (showOnReady?: boolean) => BrowserWindow,
-) {
+export function createAssistant(ensureMainWindow: (showOnReady?: boolean) => BrowserWindow) {
   let owner: BrowserWindow | null = null
   let ownerReady = false
   const work = {}
@@ -191,8 +188,7 @@ export function createAssistant(
   }
 
   function focusMain(): void {
-    const win = getMainWindow() ?? ensureMainWindow(true)
-    if (win.isDestroyed()) return
+    const win = ensureMainWindow(true)
     if (win.isMinimized()) win.restore()
     win.show()
     win.focus()

@@ -314,6 +314,7 @@ function signalBackendProcess(proc: ChildProcess, signal: NodeJS.Signals): void 
 }
 
 function takeLocalBackend(): ChildProcess | null {
+  stopActivityStream()
   const proc = child
   child = null
   if (!proc?.pid) return null
@@ -375,8 +376,7 @@ export async function startLocalBackend(): Promise<LocalBackendResult> {
       backendLog('child error', { pid: proc.pid, error: err.message })
       if (child !== proc) return
       exitError = err.message
-      stopActivityStream()
-      child = null
+      takeLocalBackend()
     })
     proc.on('exit', (code, signal) => {
       if (child !== proc) return
@@ -387,13 +387,7 @@ export async function startLocalBackend(): Promise<LocalBackendResult> {
         ? detail || `backend exited with code ${code}`
         : `backend exited${signal ? ` (${signal})` : ''}`
       backendLog('child exit', { pid: proc.pid, code, signal, detail: exitError })
-      try {
-        rmSync(pidFilePath())
-      } catch {
-        // already gone
-      }
-      stopActivityStream()
-      child = null
+      takeLocalBackend()
     })
     if (proc.pid) {
       try {
@@ -427,28 +421,18 @@ export async function startLocalBackend(): Promise<LocalBackendResult> {
   return { ok: false, error: 'timed out waiting for the backend to become healthy' }
 }
 
-export function stopLocalBackend(reason = 'stop'): void {
-  stopActivityStream()
+export function stopLocalBackend(reason: string): ChildProcess | null {
   const proc = takeLocalBackend()
-  if (!proc) {
-    backendLog('stop requested with no spawned child', { reason })
-    return
-  }
+  if (!proc) return null
   backendLog('stop requested', { reason, pid: proc.pid, signal: 'SIGTERM' })
   signalBackendProcess(proc, 'SIGTERM')
+  return proc
 }
 
-export async function terminateLocalBackend(options: TerminateOptions = {}, reason = 'terminate'): Promise<void> {
-  stopActivityStream()
-  const proc = takeLocalBackend()
-  if (!proc) {
-    backendLog('terminate requested with no spawned child', { reason })
-    return
-  }
-  backendLog('terminate requested', { reason, pid: proc.pid, signal: 'SIGTERM', timeout_ms: options.timeoutMs ?? 0 })
-  signalBackendProcess(proc, 'SIGTERM')
+export async function terminateLocalBackend(options: TerminateOptions, reason: string): Promise<void> {
+  const proc = stopLocalBackend(reason)
   const timeoutMs = options.timeoutMs ?? 0
-  if (timeoutMs <= 0) return
+  if (!proc || timeoutMs <= 0) return
   if (await waitForExit(proc, timeoutMs)) {
     backendLog('terminated after signal', { reason, pid: proc.pid, signal: 'SIGTERM' })
     return
