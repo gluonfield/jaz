@@ -239,12 +239,12 @@ export function PreviewPanel({
   }, [request, webview])
 
   const openDraft = () => {
-    const address = resolveAddress(draft)
-    if (!address) {
+    const url = resolveAddress(draft)?.url
+    if (!url) {
       return
     }
     setError('')
-    targetRef.current = { displayUrl: address.url, sourceUrl: address.url }
+    targetRef.current = { displayUrl: url, sourceUrl: url }
     onTargetChange(targetRef.current)
   }
 

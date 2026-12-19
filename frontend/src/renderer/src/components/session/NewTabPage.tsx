@@ -52,10 +52,16 @@ export function NewTabPage({ session, messages, events, readCanvas, working, onA
     return [...choices.values()]
   }, [items, apps, onAdd, onOpenFile])
 
-  const needle = query.trim().toLowerCase()
+  const text = query.trim()
+  const needle = text.toLowerCase()
   const shown = (choices: Choice[], limit = choices.length) => needle ? choices.filter((choice) => choice.label.toLowerCase().includes(needle)) : choices.slice(0, limit)
-  const address = resolveAddress(query)
-  const link = address && { id: 'address', label: `${address.search ? 'Search Google for' : 'Open'} ${query.trim()}`, icon: address.search ? <Search size={14} /> : <Globe size={14} />, open: () => onOpenURL(address.url) }
+  const address = resolveAddress(text)
+  const link = address && {
+    id: 'address',
+    label: `${address.search ? 'Search Google for' : 'Open'} ${text}`,
+    icon: address.search ? <Search size={14} /> : <Globe size={14} />,
+    open: () => onOpenURL(address.url),
+  }
   const groups = [
     { label: 'Open', tiles: true, choices: shown(TOOLS.map((kind) => {
       const { label, icon: Icon } = TAB_TYPES[kind]

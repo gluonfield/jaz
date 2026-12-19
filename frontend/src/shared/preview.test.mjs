@@ -9,7 +9,7 @@ test('browser input preserves local paths and file URIs', () => {
 })
 
 test('browser address input distinguishes searches from website addresses', () => {
-  for (const input of ['weather', '  metal prices  ', 'café 東京 😀', 'a  b + c&d?e=f#tag/%', 'site:example.com "sheet metal"', '100% copper', 'C++', 'javascript:alert(1)', 'and/or', 'note: buy milk', '2026', '2130706433', '3.14', '24/7', '16:9', '2.4ghz', 'etc.', 'hello...', 'U.S.', 'jane@example.com']) {
+  for (const input of ['weather', '  metal prices  ', 'café 東京 😀', 'a  b + c&d?e=f#tag/%', 'site:example.com "sheet metal"', '100% copper', 'C++', 'javascript:alert(1)', 'and/or', 'note: buy milk', '2026', '2130706433', '3.14', '24/7', '16:9', '2.4ghz', 'etc.', 'hello...', '.', '.env', 'U.S.', 'jane@example.com']) {
     const address = resolveAddress(input)
     expect(address).toEqual({ url: expect.any(String), search: true })
     const url = new URL(address.url)

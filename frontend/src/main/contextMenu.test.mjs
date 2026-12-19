@@ -121,3 +121,9 @@ test('blank space has no menu and editable controls retain standard actions', ()
     { role: 'selectAll', enabled: true },
   ])
 })
+
+test('selected text searches Google in the system browser', () => {
+  const f = fixture()
+  f.show({ selectionText: 'C++ & #1' }).find(item => item.label === 'Search with Google “C++ & #1”').click()
+  expect(f.opened).toEqual(['https://www.google.com/search?q=C%2B%2B%20%26%20%231'])
+})

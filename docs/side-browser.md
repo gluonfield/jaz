@@ -24,9 +24,9 @@ With **This machine** selected (a loopback backend on port 5299), localhost
 previews load directly and keep their original URLs, including paths, queries
 and fragments. **Open in Browser** opens that same URL. Remote backends, including
 loopback tunnels on other ports, use the server preview proxy.
-The address bar and the New tab page open the website or file their text names
-and search Google for anything else. One-word hosts other than `localhost` need a
-scheme or port.
+Typing a website address or file path in the address bar or on the New tab page
+opens it; any other text searches Google. One-word hosts other than `localhost`
+need a scheme or port.
 Ordinary app links and new-tab browser links open in side-browser tabs.
 JavaScript popup windows retain their shared browser session and `window.open`
 callbacks. Hovering the address bar shows **Open in Browser**, which uses the

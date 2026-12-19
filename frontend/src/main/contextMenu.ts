@@ -1,5 +1,5 @@
 import { BrowserWindow, Menu, clipboard, shell, type MenuItemConstructorOptions, type WebContents } from 'electron'
-import { isPreviewURL } from '@shared/preview'
+import { googleSearchURL, isPreviewURL } from '@shared/preview'
 
 function imageCopyPath(value: string, backendOrigin: string): string {
   if (!value) return ''
@@ -83,7 +83,7 @@ export function attachContextMenu(contents: WebContents, options: {
         {
           label: `Search with Google “${preview}”`,
           click: () =>
-            shell.openExternal(`https://www.google.com/search?q=${encodeURIComponent(selection)}`),
+            shell.openExternal(googleSearchURL(selection)),
         },
         { type: 'separator' },
       )

@@ -34,14 +34,6 @@ function previewURL(value: string): URL | null {
   }
 }
 
-function isLoopbackInput(value: string): boolean {
-  try {
-    return isPreviewProxyTargetHostname(new URL(`http://${value}`).hostname)
-  } catch {
-    return false
-  }
-}
-
 export function isPreviewProxyTargetHostname(hostname: string): boolean {
   const host = hostname.toLowerCase().replace(/^\[|\]$/g, '')
   return (
@@ -97,6 +89,10 @@ export function findPreviewURLs(text: string, patterns: readonly string[]): stri
   return urls
 }
 
+export function googleSearchURL(query: string): string {
+  return `https://www.google.com/search?q=${encodeURIComponent(query)}`
+}
+
 export interface Address {
   url: string
   /** The text names no file or website, so `url` searches Google for it. */
@@ -109,26 +105,29 @@ export function resolveAddress(value: string): Address | null {
   if (!text) {
     return null
   }
-  const file = parseFileReference(text)
-  const url = file ? isFileURL(text) ? text : file.path : websiteURL(text)
-  return url ? { url, search: false } : { url: `https://www.google.com/search?q=${encodeURIComponent(text)}`, search: true }
+  const url = fileAddress(text) ?? websiteURL(text)
+  return url ? { url, search: false } : { url: googleSearchURL(text), search: true }
 }
 
-const EMAIL_PATTERN = /^[^/?#:]*@/
-const PORT_PATTERN = /^[^/?#]*:/
-const DOMAIN_PATTERN = /[^.]\.(?:[a-z]{2,}|xn--[a-z\d-]+)\.?$/
+function fileAddress(text: string): string | undefined {
+  const path = parseFileReference(text)?.path
+  return path && isFileURL(text) ? text : path
+}
 
-function websiteURL(text: string): string | null {
+function websiteURL(text: string): string | undefined {
   if (SCHEME_PATTERN.test(text)) {
-    return previewURL(text)?.href ?? null
+    return previewURL(text)?.href
   }
-  const url = previewURL(`${isLoopbackInput(text) ? 'http' : 'https'}://${text}`)
-  if (!url || EMAIL_PATTERN.test(text)) {
-    return null
+  const host = previewURL(`http://${text}`)?.hostname
+  if (host && namesWebsite(text, host)) {
+    return new URL(`${isPreviewProxyTargetHostname(host) ? 'http' : 'https'}://${text}`).href
   }
-  // 2026, 3.14 and 16:9 also parse as IPv4 addresses; only one typed in full names a website.
-  const named = /^[\d.]+$/.test(url.hostname)
-    ? text.includes(url.hostname)
-    : url.hostname === 'localhost' || PORT_PATTERN.test(text) || DOMAIN_PATTERN.test(url.hostname)
-  return named ? url.href : null
+}
+
+function namesWebsite(text: string, host: string): boolean {
+  const email = /^[^/?#:]*@/.test(text)
+  // URLs expand 2026, 3.14 and the 16 of 16:9 into IPv4 addresses nobody typed.
+  const number = /^[\d.]+$/.test(host) && !text.includes(host)
+  const portOrPassword = /^[^/?#]*:/.test(text)
+  return !email && !number && (portOrPassword || /^localhost$|[^.]\.(?:[a-z]{2,}|xn--[a-z\d-]+|\d+)\.?$/.test(host))
 }
