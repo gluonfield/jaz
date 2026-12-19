@@ -48,7 +48,7 @@ export function NewSessionHome({
           banner || setup ? (
             <div>
               {banner}
-              {setup ? <div inert={creating} className="flex items-center gap-0.5 px-1">{setup}</div> : null}
+              {setup ? <div className="flex items-center gap-0.5 px-1">{setup}</div> : null}
             </div>
           ) : null
         }

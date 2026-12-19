@@ -1,6 +1,6 @@
 import { useMutation, useQuery, type UseQueryResult } from '@tanstack/react-query'
 import { FolderOpen } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { useState, type ReactElement, type ReactNode } from 'react'
 import { FolderBrowserDialog } from '@/components/projects/FolderBrowserDialog'
 import { Button } from '@/components/ui/Button'
 import { useToast } from '@/components/ui/toast'
@@ -15,8 +15,8 @@ import {
 import type { Project } from '@/lib/api/projects'
 import { defaultFolder, folderName } from '@/lib/projectFolders'
 
-type MachineAccess = { control?: ReactNode } & (
-  | { notice: ReactNode; execution?: never }
+type MachineAccess = { control?: ReactElement } & (
+  | { notice: ReactElement; execution?: never }
   | { notice?: never; execution: { executor_target: string; device_grant_id: string; device_cwd: string } }
 )
 
@@ -116,7 +116,7 @@ export function useMachineAccess(
   if (missingProject) return notice('Choose an available project on this machine.')
   if (access.isPending) return notice('Checking folder access…')
   const folder = access.isError ? undefined : access.data
-  const picker = !projectFolder && (
+  const picker = projectFolder ? undefined : (
     <FolderButton
       key={projectId}
       path={folder?.path ?? ''}

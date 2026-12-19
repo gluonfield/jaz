@@ -12,6 +12,7 @@ test('a connected machine without shares keeps the capsule and requests each per
     initial_message: { text: 'Start here' },
     executor_target: 'device:laptop',
     device_grant_id: 'work',
-    device_cwd: '/work/checkout',
+    device_cwd: '/work/checkout/src',
   })
+  expect(result.locked).toBe(true)
 }, 30_000)

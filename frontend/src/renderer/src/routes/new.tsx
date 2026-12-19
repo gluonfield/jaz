@@ -256,7 +256,7 @@ function NewSession({ scope }: { scope: ReturnType<typeof useCloudCatalogScope> 
   // The thread's setup sits on a row above the composer: where it runs, and
   // whether it is a chat or a canvas.
   const setupControls = (
-    <>
+    <fieldset className="contents" disabled={creating || isViewer}>
       {cloud.active && (
         <ExecutionLocationPicker
           location={effectiveLocation}
@@ -300,7 +300,7 @@ function NewSession({ scope }: { scope: ReturnType<typeof useCloudCatalogScope> 
           {!cloud.active && <ThreadModeSwitch canvas={canvas} onChange={setCanvas} disabled={creating} />}
         </>
       )}
-    </>
+    </fieldset>
   )
 
   return (

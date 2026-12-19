@@ -1,30 +1,46 @@
-import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from '@tanstack/react-router'
 import { createRoot } from 'react-dom/client'
-import { NewSessionHome } from '@/components/home/NewSessionHome'
-import { useMachineAccess } from '@/components/home/useMachineAccess'
 import { ToastProvider } from '@/components/ui/toast'
-import { machineBridgeQuery, type MachineBridgeShareConfig } from '@/lib/api/machineBridge'
+import type { MachineBridgeShareConfig } from '@/lib/api/machineBridge'
 import type { Project } from '@/lib/api/projects'
-import { createSession } from '@/lib/api/sessions'
+import { TitlebarProvider, TitlebarSlotOutlet } from '@/lib/titlebar'
+import { VoiceProvider } from '@/lib/voice/VoiceProvider'
+import { Route } from '@/routes/new'
 
-const scope = { account: 'account', workspaceID: 'workspace' }
 const changes: object[] = []
-let thread: object | undefined
+const thread = Promise.withResolvers<object>()
 const config: MachineBridgeShareConfig = { enabled: true, display_name: 'Laptop', grants: [], allow_exec: false }
 const project: Project = { id: 'project', name: 'Project', description: '', role: 'admin', archived: false, default_model: '' }
 const folder = '/work/checkout'
 
+const launch = Promise.withResolvers<Response>()
 window.fetch = async (input, init) => {
   const url = new URL(String(input))
-  if (url.pathname === '/v1/filesystem/dirs') return Response.json({ path: folder, dirs: [] })
+  if (url.pathname === '/.well-known/jaz-server') return Response.json({ ok: true, mode: 'local', auth: 'none' })
+  if (url.pathname === '/v1/cloud/status' || url.pathname === '/v1/cloud/sync') {
+    return Response.json({
+      connected: true,
+      user: { id: 'owner', role: 'admin' },
+      workspaces: [{ id: 'workspace' }],
+      capabilities: { voice: true, create_with_initial_message: true },
+    })
+  }
+  if (url.pathname === '/v1/spaces') return Response.json({ spaces: [project] })
+  if (url.pathname.endsWith('/models')) return Response.json([{ profile_id: 'profile', provider: 'vertex', default_model: 'gemini' }])
+  if (url.pathname === '/v1/settings/voice') return Response.json({ provider: 'openai', providers: [{ id: 'openai', available: true }] })
+  if (url.pathname === '/v1/filesystem/dirs') {
+    const path = url.searchParams.get('path') || folder
+    const dirs = path === folder ? [{ name: 'src', path: folder + '/src' }] : []
+    return Response.json({ path, dirs })
+  }
   if (url.pathname === '/v1/threads') {
-    thread = JSON.parse(String(init?.body))
-    return Response.json({ id: 'chat', run_id: 'chat', status: 'idle' })
+    thread.resolve(JSON.parse(String(init?.body)))
+    return launch.promise
   }
   if (url.pathname.endsWith('/machine-bridge/folder')) {
     const path = url.searchParams.get('path') || (config.grants.length === 1 ? config.grants[0].root_path : '')
-    const grant = config.grants.find((item) => item.root_path === path)
+    const grant = config.grants.find((item) => item.root_path === path || path.startsWith(item.root_path + '/'))
     return Response.json({ path, grant_id: grant?.id, mode: grant?.mode })
   }
   if (url.pathname.endsWith('/machine-bridge')) {
@@ -39,33 +55,28 @@ window.fetch = async (input, init) => {
   return new Response('{}', { status: 404 })
 }
 
-function Home() {
-  const [local, setLocal] = useState(false)
-  const bridge = useQuery(machineBridgeQuery(scope))
-  const access = useMachineAccess(scope, local ? bridge : undefined, project.id, project)
-  return (
-    <NewSessionHome
-      creating={false}
-      disabled={local && !access?.execution}
-      notice={access?.notice}
-      setup={
-        <>
-          <button onClick={() => setLocal(true)}>This machine</button>
-          {access?.control}
-        </>
-      }
-      model={<button>Gemini 4 Neon High</button>}
-      onVoice={() => {}}
-      onSend={async (text) => {
-        await createSession({ backend: 'cloud', space_id: project.id, ...access?.execution }, { message: { text }, requestId: 'opening' })
-      }}
-    />
-  )
-}
-
+const root = createRootRoute()
+const page = createRoute({
+  getParentRoute: () => root,
+  path: '/new',
+  validateSearch: Route.options.validateSearch,
+  component: Route.options.component,
+})
+const router = createRouter({
+  routeTree: root.addChildren([page]),
+  history: createMemoryHistory({ initialEntries: ['/new?space=project'] }),
+})
+const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
 createRoot(document.body).render(
-  <QueryClientProvider client={new QueryClient()}>
-    <ToastProvider><main className="h-screen"><Home /></main></ToastProvider>
+  <QueryClientProvider client={client}>
+    <ToastProvider>
+      <VoiceProvider>
+        <TitlebarProvider>
+          <header><TitlebarSlotOutlet /></header>
+          <main className="h-screen"><RouterProvider router={router} /></main>
+        </TitlebarProvider>
+      </VoiceProvider>
+    </ToastProvider>
   </QueryClientProvider>,
 )
 
@@ -79,12 +90,15 @@ async function until<T>(read: () => T) {
 }
 
 const button = (label: string) => until(() =>
-  [...document.querySelectorAll('button')].find((item) => item.textContent === label && !item.disabled),
+  [...document.querySelectorAll<HTMLButtonElement>('button:enabled')].find((item) => item.textContent === label),
 )
 
 Object.assign(window, {
   async prepare() {
-    const draft = await until(() => document.querySelector('textarea'))
+    const location = await until(() => document.querySelector<HTMLButtonElement>('[aria-label^="Work in: Cloud"]'))
+    const draft = await until(() => document.querySelector<HTMLTextAreaElement>('textarea:enabled'))
+    await until(() => document.querySelector('[aria-label="Voice mode"]:enabled'))
+    location.click()
     const machine = await button('This machine')
     machine.click()
     const choose = await button('Choose folder')
@@ -103,12 +117,29 @@ Object.assign(window, {
       action.click()
     }
     await until(() => draft.isConnected && !draft.disabled)
+    const change = await button('checkout')
+    change.click()
+    const child = await button('src')
+    child.click()
+    await until(() => document.querySelector<HTMLInputElement>('[aria-label="Folder path"]')?.value === folder + '/src')
+    const use = await button('Use folder')
+    use.click()
+    await button('src')
+    await until(() => !draft.disabled)
     draft.focus()
     return { blocked, steps }
   },
   async send() {
     const submit = await until(() => document.querySelector<HTMLButtonElement>('[aria-label="Send message"]:enabled'))
     submit.click()
-    return { changes, thread: await until(() => thread) }
+    return { changes, thread: await thread.promise }
+  },
+  async duringLaunch() {
+    const options = await until(() => document.querySelector<HTMLButtonElement>('header button[aria-haspopup="dialog"]'))
+    options.click()
+    const change = await until(() => document.querySelector<HTMLButtonElement>('[aria-label="Thread settings"] [aria-label^="Change folder:"]'))
+    const locked = change.matches(':disabled')
+    launch.resolve(Response.json({ id: 'chat', run_id: 'chat', status: 'idle' }))
+    return locked
   },
 })
