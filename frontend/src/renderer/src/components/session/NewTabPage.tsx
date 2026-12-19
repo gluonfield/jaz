@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { CornerDownLeft, Globe } from 'lucide-react'
+import { CornerDownLeft, Globe, Search } from 'lucide-react'
 import { useId, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { AppIcon } from '@/components/apps/AppIcon'
 import { KindIcon, TAB_TYPES } from '@/components/session/SidePanelTabs'
@@ -12,15 +12,15 @@ import type { ChatMessage, Session, SessionEvent } from '@/lib/api/types'
 import { useRefetchAfterWork } from '@/lib/hooks/useRefetchAfterWork'
 import { publishedAppTab, type NewSidePanelTab } from '@/lib/sidePanelTabs'
 import type { FileReference } from '@shared/fileReader'
-import { addressURL } from '@shared/preview'
+import { resolveAddress } from '@shared/preview'
 
 const TOOLS = ['file', 'preview', 'terminal', 'diff'] as const
 const RECENT = 6
 
 type Choice = { id: string; label: string; icon: ReactNode; open: () => void }
 
-// What an empty side panel and a New tab show: a search that also takes a web
-// address, the panel's tools, plugin views, and recent files and artifacts.
+// What an empty side panel and a New tab show: a field that opens an address or
+// searches Google, the panel's tools, plugin views, and recent files and artifacts.
 export function NewTabPage({ session, messages, events, readCanvas, working, onAdd, onOpenFile, onOpenURL }: {
   session: Pick<Session, 'id' | 'runtime_ref'>
   messages: ChatMessage[]
@@ -54,8 +54,8 @@ export function NewTabPage({ session, messages, events, readCanvas, working, onA
 
   const needle = query.trim().toLowerCase()
   const shown = (choices: Choice[], limit = choices.length) => needle ? choices.filter((choice) => choice.label.toLowerCase().includes(needle)) : choices.slice(0, limit)
-  const url = addressURL(query)
-  const link = url ? { id: 'url', label: `Open ${query.trim()}`, icon: <Globe size={14} />, open: () => onOpenURL(url) } : null
+  const address = resolveAddress(query)
+  const link = address && { id: 'address', label: `${address.search ? 'Search Google for' : 'Open'} ${query.trim()}`, icon: address.search ? <Search size={14} /> : <Globe size={14} />, open: () => onOpenURL(address.url) }
   const groups = [
     { label: 'Open', tiles: true, choices: shown(TOOLS.map((kind) => {
       const { label, icon: Icon } = TAB_TYPES[kind]
@@ -73,7 +73,7 @@ export function NewTabPage({ session, messages, events, readCanvas, working, onA
   }
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     const step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0
-    if (step && choices.length) {
+    if (step) {
       event.preventDefault()
       setActive((index) => index < 0 && step < 0 ? choices.length - 1 : (index + step + choices.length) % choices.length)
     } else if (event.key === 'Enter' && current && !event.nativeEvent.isComposing) {
@@ -123,7 +123,6 @@ export function NewTabPage({ session, messages, events, readCanvas, working, onA
               {group.tiles ? <div className="grid grid-cols-4 gap-2">{group.choices.map(tile)}</div> : group.choices.map(row)}
             </div>
           ))}
-          {choices.length ? null : <p className="py-8 text-center text-[13px] text-ink-3">No matches</p>}
         </div>
       </div>
     </div>

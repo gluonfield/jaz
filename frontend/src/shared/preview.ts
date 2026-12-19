@@ -97,24 +97,38 @@ export function findPreviewURLs(text: string, patterns: readonly string[]): stri
   return urls
 }
 
-export function normalizePreviewURL(value: string): string {
-  const trimmed = value.trim()
-  if (!trimmed) return ''
-  const file = parseFileReference(trimmed)
-  if (file) {
-    return isFileURL(trimmed) ? trimmed : file.path
-  }
-  return addressURL(trimmed) ?? `https://www.google.com/search?q=${encodeURIComponent(trimmed)}`
+export interface Address {
+  url: string
+  /** The text names no file or website, so `url` searches Google for it. */
+  search: boolean
 }
 
-// The web address typed input names, or null when it reads as a search.
-export function addressURL(value: string): string | null {
-  const trimmed = value.trim()
-  const withScheme = SCHEME_PATTERN.test(trimmed)
-    ? trimmed
-    : isLoopbackInput(trimmed)
-      ? `http://${trimmed}`
-      : `https://${trimmed}`
-  const parsed = previewURL(withScheme)
-  return parsed && (/^[^/?#]*:/.test(trimmed) || /[.:]|^localhost$/.test(parsed.hostname)) ? parsed.toString() : null
+// What text typed into the side panel's browser opens, or null when it is blank.
+export function resolveAddress(value: string): Address | null {
+  const text = value.trim()
+  if (!text) {
+    return null
+  }
+  const file = parseFileReference(text)
+  const url = file ? isFileURL(text) ? text : file.path : websiteURL(text)
+  return url ? { url, search: false } : { url: `https://www.google.com/search?q=${encodeURIComponent(text)}`, search: true }
+}
+
+const EMAIL_PATTERN = /^[^/?#:]*@/
+const PORT_PATTERN = /^[^/?#]*:/
+const DOMAIN_PATTERN = /[^.]\.(?:[a-z]{2,}|xn--[a-z\d-]+)\.?$/
+
+function websiteURL(text: string): string | null {
+  if (SCHEME_PATTERN.test(text)) {
+    return previewURL(text)?.href ?? null
+  }
+  const url = previewURL(`${isLoopbackInput(text) ? 'http' : 'https'}://${text}`)
+  if (!url || EMAIL_PATTERN.test(text)) {
+    return null
+  }
+  // 2026, 3.14 and 16:9 also parse as IPv4 addresses; only one typed in full names a website.
+  const named = /^[\d.]+$/.test(url.hostname)
+    ? text.includes(url.hostname)
+    : url.hostname === 'localhost' || PORT_PATTERN.test(text) || DOMAIN_PATTERN.test(url.hostname)
+  return named ? url.href : null
 }

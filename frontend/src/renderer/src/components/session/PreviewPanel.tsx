@@ -14,7 +14,7 @@ import { previewDisplayUrl, resolvePreviewSource } from '@/lib/api/preview'
 import type { Attachment } from '@/lib/api/types'
 import { clientRuntime } from '@/lib/clientRuntime'
 import type { BrowserAnnotation } from '@/lib/messageContext'
-import { isPreviewURL, normalizePreviewURL, shouldProxyPreview } from '@shared/preview'
+import { isPreviewURL, resolveAddress, shouldProxyPreview } from '@shared/preview'
 import {
   captureBrowserAnnotation,
   clearBrowserAnnotationCapture,
@@ -239,12 +239,12 @@ export function PreviewPanel({
   }, [request, webview])
 
   const openDraft = () => {
-    const next = normalizePreviewURL(draft)
-    if (!next) {
+    const address = resolveAddress(draft)
+    if (!address) {
       return
     }
     setError('')
-    targetRef.current = { displayUrl: next, sourceUrl: next }
+    targetRef.current = { displayUrl: address.url, sourceUrl: address.url }
     onTargetChange(targetRef.current)
   }
 

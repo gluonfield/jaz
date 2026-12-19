@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { viteSuffixes } from '../../../../../scripts/fixtures/vite-suffixes.mjs'
 import { electron } from '../../../../../scripts/test-electron.mjs'
 
-test('the side panel New tab opens addresses, tools and searched artifacts in its own place', async () => {
+test('the side panel New tab opens addresses, Google searches, tools and artifacts in its own place', async () => {
   const frontend = fileURLToPath(new URL('../../../../../', import.meta.url))
   const runs = join(frontend, '../runs/')
   const fixtures = join(frontend, 'scripts/fixtures/')
@@ -32,6 +32,7 @@ test('the side panel New tab opens addresses, tools and searched artifacts in it
     expect({ code, error: code ? stdout + stderr : '' }).toEqual({ code: 0, error: '' })
     const tools = ['Files', 'Browser', 'Terminal', 'Code diff']
     const url = 'https://example.com/pricing'
+    const google = 'https://www.google.com/search?q=sheet%20metal%20%26%202026'
     expect(JSON.parse(stdout)).toEqual({
       seen: false,
       result: {
@@ -42,11 +43,14 @@ test('the side panel New tab opens addresses, tools and searched artifacts in it
         reused: [url, 'New tab'],
         down: 'Code diff',
         up: 'Terminal',
-        found: ['Artifact 1'],
-        missing: { options: [], message: true },
+        found: { selected: 'Search Google for artifact 1', options: ['Search Google for artifact 1', 'Artifact 1'] },
+        file: ['Open /work/a b.html'],
         cleared: { value: '', selected: null, options: 11 },
         wrapped: ['Artifact 4', 'Files'],
         picked: [url, 'Code diff'],
+        query: ['Search Google for sheet metal & 2026'],
+        searched: [url, 'Code diff', google],
+        artifact: 'Artifact 1',
         closed: { tabs: [], options: tools },
       },
     })

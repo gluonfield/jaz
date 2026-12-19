@@ -1,18 +1,18 @@
 import { describe, expect, test } from 'bun:test'
-import { googlePasskeyDestination, normalizePreviewURL, shouldProxyPreview } from './preview'
+import { googlePasskeyDestination, resolveAddress, shouldProxyPreview } from './preview'
 import { findFileReferences, resolveFileLink } from './fileReader'
 
 test('browser input preserves local paths and file URIs', () => {
   for (const path of ['/Users/wins/.jaz/workspaces/default/manufacturing/research/qdd-actuator-2026-09-17/index.html', 'file:///tmp/report%20one.html', 'C:\\reports\\index.html']) {
-    expect(normalizePreviewURL(path)).toBe(path)
+    expect(resolveAddress(path)).toEqual({ url: path, search: false })
   }
-  expect(normalizePreviewURL('localhost:3000')).toBe('http://localhost:3000/')
-  expect(normalizePreviewURL('example.com')).toBe('https://example.com/')
 })
 
 test('browser address input distinguishes searches from website addresses', () => {
-  for (const input of ['weather', '  metal prices  ', 'café 東京 😀', 'a  b + c&d?e=f#tag/%', 'site:example.com "sheet metal"', '100% copper', 'C++', 'javascript:alert(1)']) {
-    const url = new URL(normalizePreviewURL(input))
+  for (const input of ['weather', '  metal prices  ', 'café 東京 😀', 'a  b + c&d?e=f#tag/%', 'site:example.com "sheet metal"', '100% copper', 'C++', 'javascript:alert(1)', 'and/or', 'note: buy milk', '2026', '2130706433', '3.14', '24/7', '16:9', '2.4ghz', 'etc.', 'hello...', 'U.S.', 'jane@example.com']) {
+    const address = resolveAddress(input)
+    expect(address).toEqual({ url: expect.any(String), search: true })
+    const url = new URL(address.url)
     expect(url.origin + url.pathname).toBe('https://www.google.com/search')
     expect([...url.searchParams]).toEqual([['q', input.trim()]])
     expect(url.hash).toBe('')
@@ -23,21 +23,27 @@ test('browser address input distinguishes searches from website addresses', () =
     ['example.com/path?q=one+two#part', 'https://example.com/path?q=one+two#part'],
     ['münich.de', 'https://xn--mnich-kva.de/'],
     ['example。com', 'https://example.com/'],
+    ['пример.рф', 'https://xn--e1afmkfd.xn--p1ai/'],
+    ['example.com.', 'https://example.com./'],
+    ['nas.local', 'https://nas.local/'],
+    ['example.com/@jane', 'https://example.com/@jane'],
+    ['jane:secret@example.com', 'https://jane:secret@example.com/'],
     ['localhost', 'http://localhost/'],
     ['localhost:3000/app', 'http://localhost:3000/app'],
     ['127.0.0.1:3000', 'http://127.0.0.1:3000/'],
-    ['2130706433', 'http://127.0.0.1/'],
     ['0.0.0.0:8080', 'http://0.0.0.0:8080/'],
+    ['192.168.1.1', 'https://192.168.1.1/'],
     ['192.168.1.1:8080', 'https://192.168.1.1:8080/'],
     ['[::1]:3000', 'http://[::1]:3000/'],
     ['[2001:db8::1]:8080', 'https://[2001:db8::1]:8080/'],
     ['printer:8080/path', 'https://printer:8080/path'],
     ['printer:443/path', 'https://printer/path'],
     ['http://intranet', 'http://intranet/'],
-    ['', ''],
-    [' \t\n ', ''],
   ]) {
-    expect(normalizePreviewURL(input)).toBe(expected)
+    expect(resolveAddress(input)).toEqual({ url: expected, search: false })
+  }
+  for (const blank of ['', ' \t\n ']) {
+    expect(resolveAddress(blank)).toBeNull()
   }
 })
 
@@ -55,7 +61,7 @@ test('local file URLs keep filename punctuation and reject ambiguous or remote a
     path: '/work/Brief #1?.pdf', location: { page: 4 },
   })
   expect(resolveFileLink('file:///work/demo.html#section')).toEqual({ path: '/work/demo.html' })
-  expect(normalizePreviewURL('file:///work/demo.html#section')).toBe('file:///work/demo.html#section')
+  expect(resolveAddress('file:///work/demo.html#section')).toEqual({ url: 'file:///work/demo.html#section', search: false })
   for (const url of [
     'file://host.example/share/report.pdf',
     'file:////host.example/share/report.pdf',

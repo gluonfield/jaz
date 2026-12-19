@@ -77,6 +77,7 @@ async function checkAddresses(panel: Element, neighbour: PreviewWebviewElement):
       ['weather', 'https://www.google.com/search?q=weather'],
       ['  café 東京 😀 + &?q=one#two/%  ', 'https://www.google.com/search?q=caf%C3%A9%20%E6%9D%B1%E4%BA%AC%20%F0%9F%98%80%20%2B%20%26%3Fq%3Done%23two%2F%25'],
       ['a  b', 'https://www.google.com/search?q=a%20%20b'],
+      ['2026', 'https://www.google.com/search?q=2026'],
       [' https://example.com/path?q=a%20b&x=1#part ', 'https://example.com/path?q=a%20b&x=1#part'],
       ['example.com:8080/path', 'https://example.com:8080/path'],
       ['localhost:3000/app', 'http://localhost:3000/app'],

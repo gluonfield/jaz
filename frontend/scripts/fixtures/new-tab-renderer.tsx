@@ -107,9 +107,9 @@ Object.assign(window, {
     await press('ArrowUp')
     const up = selected()
     type('artifact 1')
-    const found = options()
-    type('zzz')
-    const missing = { options: options(), message: document.body.textContent?.includes('No matches') }
+    const found = { selected: selected(), options: options() }
+    type('/work/a b.html')
+    const file = options()
     await press('Escape')
     const cleared = { value: search()?.value, selected: selected(), options: options().length }
     await press('ArrowUp')
@@ -119,11 +119,21 @@ Object.assign(window, {
     await press('ArrowDown', 3)
     await press('Enter')
     const picked = tabs()
+    await add()
+    type('  sheet metal & 2026  ')
+    const query = options()
+    await press('Enter')
+    const searched = tabs()
+    await add()
+    type('artifact 1')
+    await press('ArrowDown')
+    await press('Enter')
+    const artifact = tabs().at(-1)
     for (let close = document.querySelector<HTMLButtonElement>('[role=tablist] button[aria-label^="Close"]'); close; close = document.querySelector('[role=tablist] button[aria-label^="Close"]')) {
       close.click()
       await frame()
     }
     const closed = { tabs: tabs(), options: options().slice(0, 4) }
-    return { empty, added, address, opened, reused, down, up, found, missing, cleared, wrapped, picked, closed }
+    return { empty, added, address, opened, reused, down, up, found, file, cleared, wrapped, picked, query, searched, artifact, closed }
   },
 })
