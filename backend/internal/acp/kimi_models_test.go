@@ -123,7 +123,7 @@ func TestKimiConfiguredEffortUsesNativeThinkingContract(t *testing.T) {
 	cfg.Model = "native-z"
 	cfg.ReasoningEffort = "max"
 	manager.agents = AgentCatalog{AgentKimi: cfg}
-	_, configured, effort, err := manager.spawnConfig(SpawnRequest{ACPAgent: AgentKimi})
+	_, configured, effort, err := manager.spawnConfig(t.Context(), SpawnRequest{ACPAgent: AgentKimi})
 	if err != nil || effort != "max" {
 		t.Fatalf("native effort was rejected before session negotiation: %q, %v", effort, err)
 	}
@@ -175,7 +175,7 @@ func TestKimiConfiguredEffortUsesNativeThinkingContract(t *testing.T) {
 		}
 	}
 	manager.agents = AgentCatalog{AgentKimi: cfg}
-	_, _, cleared, err := manager.spawnConfig(SpawnRequest{ACPAgent: AgentKimi, ReasoningEffort: "none"})
+	_, _, cleared, err := manager.spawnConfig(t.Context(), SpawnRequest{ACPAgent: AgentKimi, ReasoningEffort: "none"})
 	if err != nil || cleared != "" {
 		t.Fatalf("clear-effort request = %q, %v", cleared, err)
 	}

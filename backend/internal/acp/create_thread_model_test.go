@@ -34,28 +34,28 @@ var advertisingAgents = []advertisingAgent{
 
 func threadToolsFor(t *testing.T, agent advertisingAgent) (*mcp.ClientSession, *sqlitestore.Store, string) {
 	t.Helper()
+	return threadTools(t, agent.name, AgentConfig{Env: map[string]string{"JAZ_FAKE_ACP_MODELS": strings.Join(agent.advertised, ",")}})
+}
+
+// threadTools serves the thread tools over a fake agent configured as cfg.
+func threadTools(t *testing.T, name string, cfg AgentConfig) (*mcp.ClientSession, *sqlitestore.Store, string) {
+	t.Helper()
 	store, err := sqlitestore.New(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = store.Close() })
 	requestLog := filepath.Join(t.TempDir(), "requests.jsonl")
+	cfg.Command = os.Args[0]
+	cfg.Args = []string{"-test.run=TestFakeACPAgentProcess"}
+	cfg.Env["JAZ_FAKE_ACP_AGENT"] = "1"
+	cfg.Env["JAZ_FAKE_ACP_SET_CONFIG"] = "1"
+	cfg.Env["JAZ_FAKE_ACP_REQUEST_LOG"] = requestLog
 	manager := NewManager(store, Config{
 		Root:         t.TempDir(),
 		Workspace:    t.TempDir(),
 		ModelCatalog: modelcatalog.NewService(nil),
-		Agents: map[string]AgentConfig{
-			agent.name: {
-				Command: os.Args[0],
-				Args:    []string{"-test.run=TestFakeACPAgentProcess"},
-				Env: map[string]string{
-					"JAZ_FAKE_ACP_AGENT":       "1",
-					"JAZ_FAKE_ACP_SET_CONFIG":  "1",
-					"JAZ_FAKE_ACP_MODELS":      strings.Join(agent.advertised, ","),
-					"JAZ_FAKE_ACP_REQUEST_LOG": requestLog,
-				},
-			},
-		},
+		Agents:       map[string]AgentConfig{name: cfg},
 	}, log.New(io.Discard))
 	manager.Events = sessionevents.New()
 	// Jaz's server records how each turn ended, one that could not start too.

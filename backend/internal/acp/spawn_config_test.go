@@ -18,7 +18,7 @@ func TestSpawnConfigDefaultsWidgetSurfaceToWidgetMCPPolicy(t *testing.T) {
 	manager := &Manager{agents: AgentCatalog{
 		"fake": AgentConfig{Command: "fake"},
 	}}
-	req, _, _, err := manager.spawnConfig(SpawnRequest{
+	req, _, _, err := manager.spawnConfig(t.Context(), SpawnRequest{
 		ACPAgent:              "fake",
 		ArtifactSurface:       " widget ",
 		TurnContextExtensions: []string{" run context ", ""},
@@ -41,7 +41,7 @@ func TestSpawnConfigPreservesExplicitMCPPolicy(t *testing.T) {
 	manager := &Manager{agents: AgentCatalog{
 		"fake": AgentConfig{Command: "fake"},
 	}}
-	req, _, _, err := manager.spawnConfig(SpawnRequest{
+	req, _, _, err := manager.spawnConfig(t.Context(), SpawnRequest{
 		ACPAgent:        "fake",
 		ArtifactSurface: "widget",
 		MCPServerPolicy: MCPServerPolicyMemorySearchWorker,
@@ -58,7 +58,7 @@ func TestSpawnConfigRejectsJazAgent(t *testing.T) {
 	manager := &Manager{agents: AgentCatalog{
 		AgentJaz: AgentConfig{Local: true},
 	}}
-	_, _, _, err := manager.spawnConfig(SpawnRequest{ACPAgent: AgentJaz})
+	_, _, _, err := manager.spawnConfig(t.Context(), SpawnRequest{ACPAgent: AgentJaz})
 	if err == nil || !strings.Contains(err.Error(), `acp agent "jaz" is not selectable`) {
 		t.Fatalf("err = %v", err)
 	}
@@ -95,7 +95,7 @@ func TestSpawnConfigRejectsProviderWithoutRequiredWireProtocol(t *testing.T) {
 			},
 		},
 	}
-	_, _, _, err := manager.spawnConfig(SpawnRequest{ACPAgent: AgentCodex})
+	_, _, _, err := manager.spawnConfig(t.Context(), SpawnRequest{ACPAgent: AgentCodex})
 	if err == nil || !strings.Contains(err.Error(), `model provider "internal" does not support "responses"`) {
 		t.Fatalf("err = %v", err)
 	}
@@ -106,7 +106,7 @@ func TestSpawnConfigDefaultsToCodexBeforeClaude(t *testing.T) {
 		AgentClaude: AgentConfig{Command: "claude"},
 		AgentCodex:  AgentConfig{Command: "codex"},
 	}}
-	req, _, _, err := manager.spawnConfig(SpawnRequest{})
+	req, _, _, err := manager.spawnConfig(t.Context(), SpawnRequest{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,7 +130,7 @@ func TestSpawnConfigDefaultsWorkerSourceToRestrictedMCPPolicy(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.source, func(t *testing.T) {
-			req, _, _, err := manager.spawnConfig(SpawnRequest{
+			req, _, _, err := manager.spawnConfig(t.Context(), SpawnRequest{
 				ACPAgent:   "fake",
 				SourceType: tc.source,
 			})
@@ -164,7 +164,7 @@ func TestSpawnConfigReasoningEffortNoneAndDefault(t *testing.T) {
 
 	for _, agent := range agents {
 		t.Run(agent, func(t *testing.T) {
-			_, cfg, effort, err := manager.spawnConfig(SpawnRequest{ACPAgent: agent, ReasoningEffort: "none"})
+			_, cfg, effort, err := manager.spawnConfig(t.Context(), SpawnRequest{ACPAgent: agent, ReasoningEffort: "none"})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -178,7 +178,7 @@ func TestSpawnConfigReasoningEffortNoneAndDefault(t *testing.T) {
 			if effort != "" || cfg.ReasoningEffort != "" {
 				t.Fatalf("effort = %q, cfg effort = %q; want no reasoning effort", effort, cfg.ReasoningEffort)
 			}
-			_, cfg, effort, err = manager.spawnConfig(SpawnRequest{ACPAgent: agent})
+			_, cfg, effort, err = manager.spawnConfig(t.Context(), SpawnRequest{ACPAgent: agent})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -221,7 +221,7 @@ func TestSpawnConfigUsesCodexOpenAIDefaultModelForOpenAIProviders(t *testing.T) 
 					ModelProvider: tt.configuredProvider,
 				},
 			}}
-			_, cfg, _, err := manager.spawnConfig(SpawnRequest{
+			_, cfg, _, err := manager.spawnConfig(t.Context(), SpawnRequest{
 				ACPAgent:      AgentCodex,
 				ModelProvider: tt.requestProvider,
 			})
@@ -253,7 +253,7 @@ func TestSpawnConfigUsesConfiguredProviderDefaultModel(t *testing.T) {
 			Model:                   modelprovider.DefaultOpenRouterModel,
 		}},
 	}
-	_, cfg, _, err := manager.spawnConfig(SpawnRequest{ACPAgent: AgentOpenCode, ModelProvider: "acme"})
+	_, cfg, _, err := manager.spawnConfig(t.Context(), SpawnRequest{ACPAgent: AgentOpenCode, ModelProvider: "acme"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -274,7 +274,7 @@ func TestSpawnConfigRejectsOpenAIAPIKeyWithoutResponsesCapability(t *testing.T) 
 			ModelProvider:           modelprovider.ProviderOpenAI,
 		}},
 	}
-	_, _, _, err := manager.spawnConfig(SpawnRequest{ACPAgent: AgentCodex, ModelProvider: CodexProviderOpenAIAPIKey})
+	_, _, _, err := manager.spawnConfig(t.Context(), SpawnRequest{ACPAgent: AgentCodex, ModelProvider: CodexProviderOpenAIAPIKey})
 	if err == nil || !strings.Contains(err.Error(), "does not support") {
 		t.Fatalf("Chat-only OpenAI API key override error = %v", err)
 	}
@@ -294,7 +294,7 @@ func TestSpawnConfigResolvesModelLabelsWithinConfiguredProvider(t *testing.T) {
 		},
 	}
 
-	_, cfg, _, err := manager.spawnConfig(SpawnRequest{ACPAgent: AgentOpenCode, Model: "GPT-6 Sol"})
+	_, cfg, _, err := manager.spawnConfig(t.Context(), SpawnRequest{ACPAgent: AgentOpenCode, Model: "GPT-6 Sol"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -314,7 +314,7 @@ func TestSpawnConfigRejectsModelSpecificUnsupportedReasoning(t *testing.T) {
 				input.agent: {Command: input.agent, Model: input.model, ReasoningEffort: "minimal"},
 			},
 		}
-		_, _, _, err := manager.spawnConfig(SpawnRequest{ACPAgent: input.agent})
+		_, _, _, err := manager.spawnConfig(t.Context(), SpawnRequest{ACPAgent: input.agent})
 		if err == nil || !strings.Contains(err.Error(), `reasoning effort "minimal" is not supported for `+input.agent+` model "`+input.model+`"`) {
 			t.Fatalf("err = %v", err)
 		}

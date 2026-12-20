@@ -101,3 +101,28 @@ func TestBotPreservesConfiguredModelAndExplicitSelection(t *testing.T) {
 		}
 	}
 }
+
+func TestBotModelChangeResumesWaitingWorkerResults(t *testing.T) {
+	store, root := newTestStore(t)
+	jaz := startJaz(t, testContext(t), store, root, map[string]string{
+		"JAZ_FAKE_ACP_SET_CONFIG":          "1",
+		"JAZ_FAKE_ACP_EXPECT_MODEL_CONFIG": "replacement",
+	})
+	id := jaz.namedBot("Planner")
+	for _, text := range []string{"First worker result", "Second worker result"} {
+		if err := store.QueueTurn(storage.TurnDelivery{SessionID: id, Message: storage.NewInternalQueuedMessage(text)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := store.UpdateSessionStatus(id, storage.StatusError, "Unknown model ID", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	model := "replacement"
+	if _, err := jaz.bots.Update(jaz.ctx, id, bots.UpdateBot{Model: &model}); err != nil {
+		t.Fatal(err)
+	}
+	jaz.idle(id)
+	if jaz.promptsContaining("First worker result") != 1 || jaz.promptsContaining("Second worker result") != 1 {
+		t.Fatalf("worker results were lost or duplicated: %v", jaz.prompts())
+	}
+}

@@ -32,7 +32,7 @@ func (m *Manager) RunUtilityPrompt(ctx context.Context, req UtilityPromptRequest
 	if strings.TrimSpace(req.Message) == "" {
 		return "", fmt.Errorf("message is required")
 	}
-	spawnReq, cfg, _, err := m.spawnConfig(SpawnRequest{
+	spawnReq, cfg, _, err := m.spawnConfig(ctx, SpawnRequest{
 		ACPAgent:        req.ACPAgent,
 		Directory:       req.Directory,
 		ModelProvider:   req.ModelProvider,

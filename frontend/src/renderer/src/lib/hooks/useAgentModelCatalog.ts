@@ -80,12 +80,11 @@ export function useAgentModelCatalog(input: AgentModelCatalogInput = {}): AgentM
   )
   const localRuntime = runtimeModelState(settings, input.agent ?? '', input.provider)
   const localModel = input.model || localRuntime.defaultModel
-  const localRequestedEffort = input.effort || localRuntime.defaultEffort
   const localReasoning = useModelReasoningState({
     settings: usingCloud ? undefined : settings,
     agent: usingCloud ? '' : (input.agent ?? ''),
     model: localModel,
-    reasoningEffort: localRequestedEffort,
+    reasoningEffort: input.effort ?? '',
     provider: localRuntime.provider,
   })
 
@@ -155,7 +154,7 @@ export function useAgentModelCatalog(input: AgentModelCatalogInput = {}): AgentM
     model: usingCloud ? (cloudSelection?.model ?? '') : localModel,
     modelSuggestions: usingCloud ? (cloudSelection?.modelSuggestions ?? []) : localReasoning.modelSuggestions,
     effort: usingCloud ? (cloudSelection?.effort ?? '') : localReasoning.effectiveReasoningEffort,
-    requestedEffort: usingCloud ? (cloudSelection?.effort ?? '') : localRequestedEffort,
+    requestedEffort: usingCloud ? (cloudSelection?.effort ?? '') : input.effort || localRuntime.defaultEffort,
     effortOptions: usingCloud ? (cloudSelection?.effortOptions ?? []) : localReasoning.reasoningOptions,
     pickAgent,
   }

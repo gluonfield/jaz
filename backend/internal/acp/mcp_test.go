@@ -48,7 +48,7 @@ func (s *fakeMCPService) Cancel(context.Context, string) (Job, error) {
 	return s.job, nil
 }
 
-func (s *fakeMCPService) AgentOptions(AgentOptionsRequest) (AgentOptionsOutput, error) {
+func (s *fakeMCPService) AgentOptions(context.Context, AgentOptionsRequest) (AgentOptionsOutput, error) {
 	names := s.agents
 	if names == nil {
 		names = []string{AgentCodex}

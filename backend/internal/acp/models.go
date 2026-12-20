@@ -68,7 +68,7 @@ type agentPolicy struct {
 	modelMetaKey            string
 	effortConfigID          string
 	effortInModelSuffix     bool // ids such as "gpt-6-luna/high", whose effort Jaz reads
-	modelIDCarriesEffort    bool // ids such as "gemini-4-neon-xhigh", whose effort only the agent's options tell apart
+	modelIDCarriesEffort    bool // ids such as "gemini-4-neon-xhigh", which the agent lists as a model and its effort
 	providerInLaunch        bool
 	modelConfiguredAtLaunch bool
 	systemPromptAtLaunch    bool

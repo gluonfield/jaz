@@ -72,7 +72,7 @@ func (m *Manager) agentSelection(ctx context.Context, session storage.Session, c
 	choice.SourceType = session.SourceType
 	choice.ArtifactSurface = session.RuntimeRef.ArtifactSurface
 	choice.MCPServerPolicy = session.RuntimeRef.MCPServerPolicy
-	req, cfg, effort, err := m.spawnConfig(choice)
+	req, cfg, effort, err := m.spawnConfig(ctx, choice)
 	if err != nil {
 		return storage.AgentSelection{}, err
 	}
@@ -86,70 +86,63 @@ func (m *Manager) agentSelection(ctx context.Context, session storage.Session, c
 	}, nil
 }
 
-// SetModel picks the model and reasoning effort an ACP thread runs with and
-// stores them on the thread. Before the current agent's first turn the stored
-// choice is applied when its native session starts, as a new thread's is.
-// After that it goes through the agent's own model and effort options first.
+// SetModel keeps the native session. If it needs resuming, the new pick
+// must take precedence even when the old model is no longer available.
 func (m *Manager) SetModel(ctx context.Context, sessionID, model, effort string) error {
-	unlock := m.resumeLocks.Lock(sessionID)
-	session, cfg, effort, live, err := m.modelChoice(sessionID, model, effort)
-	if err == nil && !live {
-		err = m.saveModel(session, cfg, effort)
-	}
-	unlock()
-	if err != nil || !live {
+	job, cfg, err := m.prepareModelChange(ctx, sessionID, model, effort)
+	if err != nil || job == nil {
 		return err
 	}
-	if err := m.setLiveModel(ctx, sessionID, cfg, effort); err != nil {
-		return err
-	}
-	defer m.resumeLocks.Lock(sessionID)()
-	if session, err = m.store.LoadSession(sessionID); err != nil {
-		return err
-	}
-	return m.saveModel(session, cfg, effort)
-}
-
-// modelChoice validates a pick for a thread's current agent and reports
-// whether the agent already has a native session or a process to apply it to.
-func (m *Manager) modelChoice(sessionID, model, effort string) (storage.Session, AgentConfig, string, bool, error) {
-	session, err := m.store.LoadSession(sessionID)
+	job, err = m.acquireSessionProcess(ctx, job, &cfg)
 	if err != nil {
-		return storage.Session{}, AgentConfig{}, "", false, err
-	}
-	if session.Runtime != storage.RuntimeACP || session.RuntimeRef == nil {
-		return storage.Session{}, AgentConfig{}, "", false, fmt.Errorf("session %s is not acp-backed", sessionID)
-	}
-	_, cfg, effort, err := m.spawnConfig(SpawnRequest{ACPAgent: session.RuntimeRef.Agent, Model: model, ModelProvider: requestedModelProvider(session.RuntimeRef.Agent, session.ModelProvider), ReasoningEffort: effort, CloudCredentialProfileID: session.RuntimeRef.CloudCredentialProfileID})
-	job, _ := m.job(sessionID)
-	return session, cfg, effort, session.RuntimeRef.SessionID != "" || job != nil, err
-}
-
-func (m *Manager) saveModel(session storage.Session, cfg AgentConfig, effort string) error {
-	session.ModelProvider = sessionModelProvider(CanonicalAgentName(session.RuntimeRef.Agent), cfg)
-	session.Model = strings.TrimSpace(cfg.Model)
-	session.ReasoningEffort = effort
-	if err := m.store.SaveSession(session); err != nil {
-		return err
-	}
-	m.publishSessionChanged(session.ID)
-	return nil
-}
-
-func (m *Manager) setLiveModel(ctx context.Context, sessionID string, cfg AgentConfig, effort string) error {
-	job, err := m.resume(ctx, sessionID)
-	if err != nil {
-		return err
-	}
-	if job, err = m.acquireSessionProcess(ctx, job); err != nil {
 		return err
 	}
 	defer job.release()
 	policy := agentPolicyForAgent(job.ACPAgent)
-	if err := m.setConfigCategory(ctx, job, "model", policy.sessionConfigModel(cfg)); err != nil || policy.effortEncodedInModel(cfg.Model) {
+	if err := m.setConfigCategory(ctx, job, "model", policy.sessionConfigModel(cfg)); err != nil {
 		return err
 	}
-	return m.setConfigCategory(ctx, job, "thought_level", policy.sessionConfigEffort(effort))
+	if !policy.effortEncodedInModel(cfg.Model) {
+		if err := m.setConfigCategory(ctx, job, "thought_level", policy.sessionConfigEffort(cfg.ReasoningEffort)); err != nil {
+			return err
+		}
+	}
+	return m.saveModel(job.ID, cfg)
+}
+
+func (m *Manager) prepareModelChange(ctx context.Context, id, model, effort string) (*jobState, AgentConfig, error) {
+	defer m.resumeLocks.Lock(id)()
+	session, err := m.store.LoadSession(id)
+	if err != nil {
+		return nil, AgentConfig{}, err
+	}
+	ref := session.RuntimeRef
+	if session.Runtime != storage.RuntimeACP || ref == nil {
+		return nil, AgentConfig{}, fmt.Errorf("session %s is not acp-backed", id)
+	}
+	_, cfg, _, err := m.spawnConfig(ctx, SpawnRequest{
+		ACPAgent: ref.Agent, ModelProvider: session.ModelProvider, CloudCredentialProfileID: ref.CloudCredentialProfileID,
+		Model: model, ReasoningEffort: effort,
+	})
+	if err != nil {
+		return nil, AgentConfig{}, err
+	}
+	if job := m.jobByID(id); job != nil {
+		return job, cfg, nil
+	}
+	if ref.SessionID == "" {
+		return nil, cfg, m.saveModel(id, cfg)
+	}
+	job, err := m.resumeLocked(ctx, id, nil, &cfg)
+	return job, cfg, err
+}
+
+func (m *Manager) saveModel(id string, cfg AgentConfig) error {
+	if err := m.store.UpdateSessionModel(id, cfg.Model, cfg.ReasoningEffort); err != nil {
+		return err
+	}
+	m.publishSessionChanged(id)
+	return nil
 }
 
 // setConfigCategory sets the agent's live option of one category, such as its

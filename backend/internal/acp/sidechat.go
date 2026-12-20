@@ -50,7 +50,7 @@ func (m *Manager) SendSideChat(ctx context.Context, req SideChatRequest) error {
 	if CanonicalAgentName(job.ACPAgent) != AgentCodex {
 		return fmt.Errorf("side chat requires a codex acp session")
 	}
-	job, err = m.acquireSessionProcess(ctx, job)
+	job, err = m.acquireSessionProcess(ctx, job, nil)
 	if err != nil {
 		return err
 	}

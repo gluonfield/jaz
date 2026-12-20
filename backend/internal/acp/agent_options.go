@@ -1,6 +1,9 @@
 package acp
 
 import (
+	"context"
+	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/gluonfield/jaz/backend/internal/provider"
@@ -23,6 +26,7 @@ type AgentSpawnOptions struct {
 	DefaultModelProvider   string             `json:"default_model_provider,omitempty"`
 	DefaultReasoningEffort string             `json:"default_reasoning_effort,omitempty"`
 	Models                 []AgentModelOption `json:"models,omitempty"`
+	ModelsError            string             `json:"models_error,omitempty"`
 	ModelSearch            *AgentModelSearch  `json:"model_search,omitempty"`
 }
 
@@ -40,7 +44,7 @@ type AgentModelSearch struct {
 	Use      string `json:"use"`
 }
 
-func (m *Manager) AgentOptions(req AgentOptionsRequest) (AgentOptionsOutput, error) {
+func (m *Manager) AgentOptions(ctx context.Context, req AgentOptionsRequest) (AgentOptionsOutput, error) {
 	agent := CanonicalAgentName(req.Agent)
 	names, err := m.agents.EnabledAgentNames()
 	if err != nil {
@@ -50,14 +54,14 @@ func (m *Manager) AgentOptions(req AgentOptionsRequest) (AgentOptionsOutput, err
 	if agent != "" {
 		agents = filterAgentNames(agents, agent)
 	}
-	options, err := m.agentOptions(agents, req.Name)
+	options, err := m.agentOptions(ctx, agents, req.Name)
 	if err != nil {
 		return AgentOptionsOutput{}, err
 	}
 	return AgentOptionsOutput{Agents: options}, nil
 }
 
-func (m *Manager) agentOptions(agents []string, query string) ([]AgentSpawnOptions, error) {
+func (m *Manager) agentOptions(ctx context.Context, agents []string, query string) ([]AgentSpawnOptions, error) {
 	out := make([]AgentSpawnOptions, 0, len(agents))
 	for _, agent := range agents {
 		cfg, ok, err := m.configuredAgent(agent)
@@ -74,7 +78,22 @@ func (m *Manager) agentOptions(agents []string, query string) ([]AgentSpawnOptio
 			DefaultReasoningEffort: strings.TrimSpace(cfg.ReasoningEffort),
 		}
 		if m.cfg.ModelCatalog != nil {
-			models, err := m.agentModelOptions(agent, cfg, query)
+			capabilities := ModelCapabilities{Catalog: m.cfg.ModelCatalog}
+			capabilities.Native, err = m.nativeModels(ctx, agent, cfg)
+			if err != nil {
+				option.ModelsError = err.Error()
+			}
+			if len(capabilities.Native) > 0 && option.DefaultModel != "" {
+				model, effort := resolveAgentModel(agent, cfg, capabilities)
+				if _, ok := findCapabilityModel(capabilities.Native, model); ok {
+					option.DefaultModel = model
+					option.DefaultReasoningEffort = firstNonEmpty(effort, option.DefaultReasoningEffort)
+				} else {
+					option.ModelsError = fmt.Sprintf("Saved model %q is unavailable with the current sign-in. Choose a listed model or reconnect.", option.DefaultModel)
+					option.DefaultModel, option.DefaultReasoningEffort = "", ""
+				}
+			}
+			models, err := m.agentModelOptions(agent, cfg, capabilities, query)
 			if err != nil {
 				return nil, err
 			}
@@ -92,11 +111,11 @@ func (m *Manager) agentOptions(agents []string, query string) ([]AgentSpawnOptio
 	return out, nil
 }
 
-func (m *Manager) agentModelOptions(agent string, cfg AgentConfig, query string) ([]AgentModelOption, error) {
+func (m *Manager) agentModelOptions(agent string, cfg AgentConfig, capabilities ModelCapabilities, query string) ([]AgentModelOption, error) {
 	catalogModels := AgentOptionsForConfig(agent, cfg, m.cfg.Root).Models
 	if catalogModels == nil {
 		var err error
-		catalogModels, err = (ModelCapabilities{Catalog: m.cfg.ModelCatalog}).AgentModelsForProvider(agent, cfg.ModelProvider)
+		catalogModels, err = capabilities.AgentModelsForProvider(agent, cfg.ModelProvider)
 		if err != nil {
 			return nil, err
 		}
@@ -105,7 +124,7 @@ func (m *Manager) agentModelOptions(agent string, cfg AgentConfig, query string)
 	if !m.agentSupportsModelProvider(agent, cfg, provider.ProviderOpenRouter) || strings.TrimSpace(query) == "" {
 		return models, nil
 	}
-	providerModels, err := (ModelCapabilities{Catalog: m.cfg.ModelCatalog}).ProviderModels(agent, provider.ProviderOpenRouter)
+	providerModels, err := capabilities.ProviderModels(agent, provider.ProviderOpenRouter)
 	if err != nil {
 		if len(models) == 0 {
 			return nil, err
@@ -233,5 +252,6 @@ func modelMatches(model AgentModel, query string) bool {
 	return strings.Contains(strings.ToLower(model.Value), query) ||
 		strings.Contains(strings.ToLower(model.Label), query) ||
 		strings.Contains(strings.ToLower(model.Description), query) ||
-		strings.Contains(strings.ToLower(model.OpenRouterID), query)
+		strings.Contains(strings.ToLower(model.OpenRouterID), query) ||
+		slices.ContainsFunc(model.Aliases, func(alias string) bool { return strings.Contains(strings.ToLower(alias), query) })
 }

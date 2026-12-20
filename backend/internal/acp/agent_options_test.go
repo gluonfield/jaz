@@ -20,7 +20,7 @@ func TestAgentOptionsIncludesConfiguredModelOptions(t *testing.T) {
 		},
 	}
 
-	out, err := manager.AgentOptions(AgentOptionsRequest{Agent: AgentClaude, Name: "opus"})
+	out, err := manager.AgentOptions(t.Context(), AgentOptionsRequest{Agent: AgentClaude, Name: "opus"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,7 +49,7 @@ func TestAgentOptionsIncludesCuratedOpenRouterModelsWithoutNameFilter(t *testing
 		},
 	}
 
-	out, err := manager.AgentOptions(AgentOptionsRequest{Agent: AgentOpenCode})
+	out, err := manager.AgentOptions(t.Context(), AgentOptionsRequest{Agent: AgentOpenCode})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,7 +85,7 @@ func TestAgentOptionsScopesOpenCodeModelsToConfiguredProvider(t *testing.T) {
 		},
 	}
 
-	out, err := manager.AgentOptions(AgentOptionsRequest{Agent: AgentOpenCode})
+	out, err := manager.AgentOptions(t.Context(), AgentOptionsRequest{Agent: AgentOpenCode})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,7 +118,7 @@ func TestAgentOptionsSearchesOpenRouterWithNameFilter(t *testing.T) {
 		},
 	}
 
-	unfiltered, err := manager.AgentOptions(AgentOptionsRequest{Agent: AgentOpenCode})
+	unfiltered, err := manager.AgentOptions(t.Context(), AgentOptionsRequest{Agent: AgentOpenCode})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,7 +127,7 @@ func TestAgentOptionsSearchesOpenRouterWithNameFilter(t *testing.T) {
 		t.Fatalf("unfiltered OpenRouter provider catalog leaked into list_agent_options: %#v", unfiltered.Agents[0].Models)
 	}
 
-	filtered, err := manager.AgentOptions(AgentOptionsRequest{Agent: AgentOpenCode, Name: "glm"})
+	filtered, err := manager.AgentOptions(t.Context(), AgentOptionsRequest{Agent: AgentOpenCode, Name: "glm"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,7 +139,7 @@ func TestAgentOptionsSearchesOpenRouterWithNameFilter(t *testing.T) {
 		t.Fatalf("filtered models = %#v", options.Models)
 	}
 
-	codex, err := manager.AgentOptions(AgentOptionsRequest{Agent: AgentCodex, Name: "glm"})
+	codex, err := manager.AgentOptions(t.Context(), AgentOptionsRequest{Agent: AgentCodex, Name: "glm"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -168,7 +168,7 @@ func TestAgentOptionsSearchReturnsOpenRouterCatalogErrorWhenNoCuratedMatch(t *te
 		},
 	}
 
-	_, err := manager.AgentOptions(AgentOptionsRequest{Agent: AgentOpenCode, Name: "qwen"})
+	_, err := manager.AgentOptions(t.Context(), AgentOptionsRequest{Agent: AgentOpenCode, Name: "qwen"})
 	if !errors.Is(err, modelcatalog.ErrCatalogUnavailable) {
 		t.Fatalf("err = %v, want ErrCatalogUnavailable", err)
 	}

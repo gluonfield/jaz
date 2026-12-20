@@ -91,6 +91,16 @@ func antigravityModels(ctx context.Context, env map[string]string) (AgentModelCa
 	return cloneAgentModelCatalog(result.catalog), nil
 }
 
+// nativeModels are the models an agent lists for its own account, nil for one
+// Jaz's catalogue describes.
+func (m *Manager) nativeModels(ctx context.Context, agent string, cfg AgentConfig) ([]AgentModel, error) {
+	if agent != AgentAntigravity || cfg.cloudCredentialProfileID != "" {
+		return nil, nil
+	}
+	catalog, err := antigravityModels(ctx, m.probeEnv(agent, cfg))
+	return catalog.Models, err
+}
+
 func antigravityProbeKey(path string, env map[string]string) string {
 	return path + "\x00" + env["HOME"]
 }
@@ -233,14 +243,23 @@ func antigravityCatalog(listing string) AgentModelCatalog {
 	return catalog
 }
 
+// antigravityThoughtLevel is the level an id such as "gemini-4-neon-xhigh" ends in.
+func antigravityThoughtLevel(id string) string {
+	if dash := strings.LastIndexByte(id, '-'); dash > 0 && slices.Contains(antigravityThoughtLevels, id[dash+1:]) {
+		return id[dash+1:]
+	}
+	return ""
+}
+
 // cutAntigravityThoughtLevel splits an entry such as "gemini-4-neon-xhigh",
 // labelled "Gemini Neon (Extra High)", into its model, the model's name and the
 // level. Only the id spells the level as agy takes it; the label's wording
 // changes between releases, and one without brackets names a whole model.
 func cutAntigravityThoughtLevel(id, label string) (model, name, level string) {
-	dash, open := strings.LastIndex(id, "-"), strings.LastIndex(label, " (")
-	if dash <= 0 || open < 0 || !strings.HasSuffix(label, ")") || !slices.Contains(antigravityThoughtLevels, id[dash+1:]) {
+	level = antigravityThoughtLevel(id)
+	open := strings.LastIndex(label, " (")
+	if level == "" || open < 0 || !strings.HasSuffix(label, ")") {
 		return id, label, ""
 	}
-	return id[:dash], label[:open], id[dash+1:]
+	return strings.TrimSuffix(id, "-"+level), label[:open], level
 }

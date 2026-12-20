@@ -14,7 +14,7 @@ import (
 
 type swarmTools struct {
 	service   *swarm.Service
-	models    func(acp.AgentOptionsRequest) (acp.AgentOptionsOutput, error)
+	models    func(context.Context, acp.AgentOptionsRequest) (acp.AgentOptionsOutput, error)
 	park      func(string) func()
 	responses *toolResponses
 }
@@ -75,7 +75,7 @@ func (t *swarmTools) call(ctx context.Context, req *mcp.CallToolRequest, input s
 		output.Members, err = service.Add(ctx, thread, input.AddInput)
 	case "models":
 		output.Models = new(acp.AgentOptionsOutput)
-		*output.Models, err = t.models(acp.AgentOptionsRequest{Agent: input.Agent, Name: input.Model})
+		*output.Models, err = t.models(ctx, acp.AgentOptionsRequest{Agent: input.Agent, Name: input.Model})
 	case "model":
 		err = service.Model(ctx, thread, input.Name, input.ModelChoice)
 	case "kill":

@@ -106,6 +106,7 @@ type Threads interface {
 }
 
 type TurnQueue interface {
+	NotifyQueuedThread(sessionID string)
 	QueueInternalTurn(context.Context, storage.TurnDelivery) error
 }
 

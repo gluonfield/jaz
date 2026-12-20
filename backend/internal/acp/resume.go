@@ -25,10 +25,10 @@ func (m *Manager) resume(ctx context.Context, ref string) (*jobState, error) {
 		return nil, fmt.Errorf("active acp session not found: %s", ref)
 	}
 	defer m.resumeLocks.Lock(session.ID)()
-	return m.resumeLocked(ctx, session.ID, nil)
+	return m.resumeLocked(ctx, session.ID, nil, nil)
 }
 
-func (m *Manager) restart(ctx context.Context, stale *jobState) (*jobState, error) {
+func (m *Manager) restart(ctx context.Context, stale *jobState, pick *AgentConfig) (*jobState, error) {
 	defer m.resumeLocks.Lock(stale.ID)()
 	m.mu.RLock()
 	current, process := m.jobsByID[stale.ID], m.processes[stale.ID]
@@ -50,10 +50,10 @@ func (m *Manager) restart(ctx context.Context, stale *jobState) (*jobState, erro
 		}
 	}
 	m.teardown(stale.ID)
-	return m.resumeLocked(ctx, stale.ID, auth)
+	return m.resumeLocked(ctx, stale.ID, auth, pick)
 }
 
-func (m *Manager) resumeLocked(ctx context.Context, ref string, auth *cloudLaunchAuth) (_ *jobState, err error) {
+func (m *Manager) resumeLocked(ctx context.Context, ref string, auth *cloudLaunchAuth, pick *AgentConfig) (_ *jobState, err error) {
 	ctx, finish, err := m.beginLaunch(ctx)
 	if err != nil {
 		return nil, err
@@ -103,9 +103,15 @@ func (m *Manager) resumeLocked(ctx context.Context, ref string, auth *cloudLaunc
 	if err != nil {
 		return nil, fmt.Errorf("restore agent session state: %w", err)
 	}
-	cfg.Model = strings.TrimSpace(session.Model)
-	cfg.ReasoningEffort = strings.TrimSpace(session.ReasoningEffort)
-	restoreConfiguredChoices(&cfg, overview)
+	policy := agentPolicyForAgent(agentName)
+	if pick != nil && policy.usesModelConfigOption() && !policy.modelConfiguredAtLaunch {
+		cfg.Model, cfg.ReasoningEffort = pick.Model, pick.ReasoningEffort
+		cfg.ModelRequested = pick.ModelRequested
+	} else {
+		cfg.Model = strings.TrimSpace(session.Model)
+		cfg.ReasoningEffort = strings.TrimSpace(session.ReasoningEffort)
+		restoreConfiguredChoices(&cfg, overview)
+	}
 	if cfg.UsesModelProvider() && cfg.cloudCredentialProfileID == "" {
 		cfg.ModelProvider = strings.TrimSpace(session.ModelProvider)
 		cfg = cfg.NormalizeProviderModel(cfg.ModelProvider)

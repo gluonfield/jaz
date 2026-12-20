@@ -276,6 +276,8 @@ type fakeThreads struct {
 
 // QueueInternalTurn queues a hidden turn on a thread and, like the server,
 // runs the thread's queued turns one at a time while it is free.
+func (fakeThreads) NotifyQueuedThread(string) {}
+
 func (t fakeThreads) QueueInternalTurn(_ context.Context, delivery storage.TurnDelivery) error {
 	id, message := delivery.SessionID, delivery.Message
 	t.world.mu.Lock()

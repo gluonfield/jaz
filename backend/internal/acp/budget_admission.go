@@ -59,7 +59,7 @@ func (m *Manager) StartBudgeted(ctx context.Context, req SpawnRequest, first sto
 		job, err := m.Start(ctx, req, first)
 		return job, BudgetDecision{Decision: "not_applicable", Reason: "This thread is not a bot worker"}, err
 	}
-	effective, cfg, _, err := m.spawnConfig(req)
+	effective, cfg, _, err := m.spawnConfig(ctx, req)
 	if err != nil {
 		return Job{}, BudgetDecision{}, err
 	}

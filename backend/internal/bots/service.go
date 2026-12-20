@@ -295,7 +295,7 @@ func (s *Service) CreateGroup(name string, members []string) (Bot, error) {
 }
 
 func (s *Service) Update(ctx context.Context, id string, input UpdateBot) (Bot, error) {
-	record, _, err := s.load(id)
+	record, session, err := s.load(id)
 	if err != nil {
 		return Bot{}, err
 	}
@@ -375,6 +375,11 @@ func (s *Service) Update(ctx context.Context, id string, input UpdateBot) (Bot, 
 	if name != "" {
 		if err := s.store.UpdateSessionTitle(id, name); err != nil {
 			return Bot{}, err
+		}
+	}
+	if input.Model != nil && session.Status == storage.StatusError {
+		if next, ready := storage.NextQueuedPrompt(session.QueuedMessages); ready && next.IsInternal() {
+			s.queue.NotifyQueuedThread(id)
 		}
 	}
 	s.events.Publish(sessionevents.Event{SessionID: id, Type: sessionevents.TypeSession})

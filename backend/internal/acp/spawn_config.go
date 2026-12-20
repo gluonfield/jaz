@@ -1,6 +1,7 @@
 package acp
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -18,11 +19,11 @@ func (m *Manager) CheckSpawn(req SpawnRequest) error {
 	if err != nil {
 		return err
 	}
-	_, _, _, err = m.spawnConfig(req)
+	_, _, _, err = m.spawnConfig(context.Background(), req)
 	return err
 }
 
-func (m *Manager) spawnConfig(req SpawnRequest) (SpawnRequest, AgentConfig, string, error) {
+func (m *Manager) spawnConfig(ctx context.Context, req SpawnRequest) (SpawnRequest, AgentConfig, string, error) {
 	req.ACPAgent = CanonicalAgentName(req.ACPAgent)
 	req.Directory = strings.TrimSpace(req.Directory)
 	if req.ACPAgent == "" {
@@ -51,16 +52,17 @@ func (m *Manager) spawnConfig(req SpawnRequest) (SpawnRequest, AgentConfig, stri
 	if err := validateAgentLaunch(req.ACPAgent, cfg); err != nil {
 		return SpawnRequest{}, AgentConfig{}, "", err
 	}
-	effort := configuredAgentReasoningEffort(req.ACPAgent, cfg.ReasoningEffort)
-	if req.ReasoningEffort != "" {
-		effort = configuredAgentReasoningEffort(req.ACPAgent, req.ReasoningEffort)
-	}
 	model := strings.TrimSpace(req.Model)
 	modelOverridden := model != ""
 	if modelOverridden {
 		cfg.Model = model
 	}
-	if providerID := strings.TrimSpace(req.ModelProvider); providerID != "" && req.CloudCredentialProfileID == "" {
+	providerID := strings.TrimSpace(req.ModelProvider)
+	if !cfg.UsesProvider() && strings.EqualFold(providerID, req.ACPAgent) {
+		// Threads of an agent without a separate provider store its own name.
+		providerID = ""
+	}
+	if providerID != "" && req.CloudCredentialProfileID == "" {
 		if !modelOverridden && providerID != strings.TrimSpace(cfg.ModelProvider) && cfg.UsesProvider() {
 			cfg.Model = agentProviderDefaultModel(req.ACPAgent, providerID, m.providers())
 		}
@@ -74,13 +76,20 @@ func (m *Manager) spawnConfig(req SpawnRequest) (SpawnRequest, AgentConfig, stri
 		base, _, _ := cutReasoningEffort(cfg.Model)
 		cfg.Model = strings.TrimSpace(base)
 	}
-	cfg.Model = m.resolveAgentModelAlias(req.ACPAgent, cfg)
+	capabilities := ModelCapabilities{Catalog: m.cfg.ModelCatalog}
+	if cfg.Model != "" {
+		// An agent whose list cannot be read judges the model and effort itself.
+		capabilities.Native, _ = m.nativeModels(ctx, req.ACPAgent, cfg)
+	}
+	var namedEffort string
+	cfg.Model, namedEffort = resolveAgentModel(req.ACPAgent, cfg, capabilities)
+	effort := configuredAgentReasoningEffort(req.ACPAgent, firstNonEmpty(req.ReasoningEffort, namedEffort, cfg.ReasoningEffort))
 	cfg.ModelRequested = modelOverridden && !req.StoredModel
 	if _, err := m.startingModel(req.ACPAgent, cfg); err != nil {
 		return SpawnRequest{}, AgentConfig{}, "", err
 	}
 	if m.cfg.ModelCatalog != nil {
-		if err := (ModelCapabilities{Catalog: m.cfg.ModelCatalog}).ValidateReasoningEffort(req.ACPAgent, cfg.ModelProvider, cfg.Model, effort); err != nil {
+		if err := capabilities.ValidateReasoningEffort(req.ACPAgent, cfg.ModelProvider, cfg.Model, effort); err != nil {
 			return SpawnRequest{}, AgentConfig{}, "", err
 		}
 	}
@@ -150,24 +159,14 @@ func (m *Manager) botThread(req SpawnRequest) (SpawnRequest, error) {
 		return req, nil
 	}
 	req.ACPAgent = bot.RuntimeRef.Agent
-	if req.Model == "" && req.ModelProvider == "" {
-		req.ModelProvider, req.Model = requestedModelProvider(bot.RuntimeRef.Agent, bot.ModelProvider), bot.Model
+	if req.Model == "" && (req.ModelProvider == "" || req.ModelProvider == req.ACPAgent) {
+		req.ModelProvider, req.Model = bot.ModelProvider, bot.Model
 		req.StoredModel = true
 		if req.ReasoningEffort == "" {
 			req.ReasoningEffort = bot.ReasoningEffort
 		}
 	}
 	return req, nil
-}
-
-// requestedModelProvider is the provider a spawn request names to reproduce a
-// session's stored one: none when the session stored its agent's own name, as
-// agents without a separate provider do.
-func requestedModelProvider(agent, stored string) string {
-	if strings.EqualFold(strings.TrimSpace(stored), CanonicalAgentName(agent)) {
-		return ""
-	}
-	return stored
 }
 
 var errNoSelectableAgent = errors.New("no selectable acp agent is configured")

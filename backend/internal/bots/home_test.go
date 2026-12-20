@@ -22,6 +22,8 @@ import (
 // acceptingQueue stands in for the durable turn queue, which takes every turn.
 type acceptingQueue struct{}
 
+func (acceptingQueue) NotifyQueuedThread(string) {}
+
 func (acceptingQueue) QueueInternalTurn(context.Context, storage.TurnDelivery) error {
 	return nil
 }

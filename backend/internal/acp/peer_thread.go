@@ -75,7 +75,7 @@ func (m *Manager) SetIdleThreadModel(ctx context.Context, id string, choice Spaw
 	choice.ReasoningEffort = strings.TrimSpace(choice.ReasoningEffort)
 	if choice.ACPAgent != current || (choice.ModelProvider != "" && choice.ModelProvider != session.ModelProvider) || agentPolicyForAgent(current).modelMetaKey != "" {
 		if choice.ACPAgent == current && choice.ModelProvider == "" {
-			choice.ModelProvider = requestedModelProvider(current, session.ModelProvider)
+			choice.ModelProvider = session.ModelProvider
 		}
 		return m.switchAgent(ctx, id, choice)
 	}
@@ -89,7 +89,7 @@ func (m *Manager) ResolveNextThreadModel(ctx context.Context, session storage.Se
 		choice.ACPAgent = current
 	}
 	if choice.ACPAgent == current && strings.TrimSpace(choice.ModelProvider) == "" {
-		choice.ModelProvider = requestedModelProvider(current, session.ModelProvider)
+		choice.ModelProvider = session.ModelProvider
 	}
 	return m.agentSelection(ctx, session, choice)
 }

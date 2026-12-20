@@ -120,7 +120,7 @@ func (m *Manager) Close() {
 
 // acquireSessionProcess returns the session's job with a live process, held
 // from being stopped as idle until the job's release.
-func (m *Manager) acquireSessionProcess(ctx context.Context, job *jobState) (*jobState, error) {
+func (m *Manager) acquireSessionProcess(ctx context.Context, job *jobState, pick *AgentConfig) (*jobState, error) {
 	for {
 		m.mu.RLock()
 		current := m.jobsByID[job.ID]
@@ -152,7 +152,7 @@ func (m *Manager) acquireSessionProcess(ctx context.Context, job *jobState) (*jo
 			return nil, serveErr
 		}
 		var err error
-		job, err = m.restart(ctx, job)
+		job, err = m.restart(ctx, job, pick)
 		if err != nil {
 			return nil, err
 		}

@@ -157,7 +157,7 @@ func (m *Manager) SetSessionConfig(ctx context.Context, session, id, value strin
 	if err != nil {
 		return err
 	}
-	job, err = m.acquireSessionProcess(ctx, job)
+	job, err = m.acquireSessionProcess(ctx, job, nil)
 	if err != nil {
 		return err
 	}

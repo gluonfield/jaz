@@ -18,7 +18,7 @@ type MCPService interface {
 	Input(context.Context, SteerRequest) (Job, error)
 	WaitThreads(context.Context, []string, time.Duration) (ThreadResults, error)
 	Cancel(context.Context, string) (Job, error)
-	AgentOptions(AgentOptionsRequest) (AgentOptionsOutput, error)
+	AgentOptions(context.Context, AgentOptionsRequest) (AgentOptionsOutput, error)
 }
 
 type MCPTools struct {
@@ -187,7 +187,7 @@ type MCPOptionsInput struct {
 	Name  string `json:"name,omitempty"`
 }
 
-func (t *MCPTools) Options(_ context.Context, _ *mcp.CallToolRequest, input MCPOptionsInput) (*mcp.CallToolResult, AgentOptionsOutput, error) {
-	out, err := t.Service.AgentOptions(AgentOptionsRequest(input))
+func (t *MCPTools) Options(ctx context.Context, _ *mcp.CallToolRequest, input MCPOptionsInput) (*mcp.CallToolResult, AgentOptionsOutput, error) {
+	out, err := t.Service.AgentOptions(ctx, AgentOptionsRequest(input))
 	return nil, out, err
 }

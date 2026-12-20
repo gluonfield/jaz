@@ -53,7 +53,7 @@ func (s fakeACPService) Agents() []string {
 	return []string{acp.AgentCodex, acp.AgentJaz}
 }
 
-func (s fakeACPService) AgentOptions(req acp.AgentOptionsRequest) (acp.AgentOptionsOutput, error) {
+func (s fakeACPService) AgentOptions(_ context.Context, req acp.AgentOptionsRequest) (acp.AgentOptionsOutput, error) {
 	agents := acp.SelectableAgentNames(s.Agents())
 	if req.Agent != "" && acp.CanonicalAgentName(req.Agent) == acp.AgentCodex {
 		agents = []string{acp.AgentCodex}

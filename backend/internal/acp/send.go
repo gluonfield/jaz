@@ -184,7 +184,7 @@ func (m *Manager) sendOnce(ctx context.Context, req SendRequest, opts sendOption
 			return Job{}, err
 		}
 	}
-	job, err = m.acquireSessionProcess(ctx, job)
+	job, err = m.acquireSessionProcess(ctx, job, nil)
 	if err != nil {
 		return Job{}, err
 	}

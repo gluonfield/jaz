@@ -42,6 +42,7 @@ type AgentModel struct {
 
 type ModelCapabilities struct {
 	Catalog ModelCatalog
+	Native  []AgentModel // the agent's own list for its account, over the catalogue's
 }
 
 func (c ModelCapabilities) AgentModels(agent string) []AgentModel {
@@ -56,6 +57,9 @@ func (c ModelCapabilities) AgentModelsForProvider(agent, providerID string) ([]A
 }
 
 func (c ModelCapabilities) curatedModels(agent, providerID string) []AgentModel {
+	if c.Native != nil {
+		return c.Native
+	}
 	return resolveModelCapabilities(agent, c.Catalog.AgentModels(agent), agentOwnsModelMetadata(agent, providerID))
 }
 
@@ -148,7 +152,7 @@ func (c ModelCapabilities) ValidateReasoningEffort(agent, providerID, model, eff
 		return err
 	}
 	found, ok := findCapabilityModel(models, model)
-	if agentOwnsModelMetadata(agent, providerID) && (!ok ||
+	if agentOwnsModelMetadata(agent, providerID) && (!ok || c.Native != nil && found.Reasoning.Status == modelcatalog.ReasoningUnavailable ||
 		CanonicalAgentName(agent) == AgentCodex && found.Reasoning.Status == modelcatalog.ReasoningPending) {
 		// Native session config options validate the effort before a turn starts.
 		return nil

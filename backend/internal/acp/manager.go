@@ -638,7 +638,7 @@ func (m *Manager) prepareSessionConfig(ctx context.Context, req SpawnRequest) (S
 	if err != nil {
 		return req, AgentConfig{}, "", err
 	}
-	configured, cfg, effort, err := m.spawnConfig(req)
+	configured, cfg, effort, err := m.spawnConfig(ctx, req)
 	if errors.Is(err, errNoSelectableAgent) && req.SourceType == storage.SourceBot {
 		req.ACPAgent = AgentCodex
 	} else if err != nil {

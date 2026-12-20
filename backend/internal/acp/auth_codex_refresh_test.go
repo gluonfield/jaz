@@ -72,7 +72,7 @@ func TestMain(m *testing.M) {
 	if dir := os.Getenv("COPILOT_JAZ_TEST_CLI"); dir != "" {
 		os.Exit(runFakeCopilotCLI(dir))
 	}
-	if dir := os.Getenv("JAZ_TEST_AGY_MODELS"); dir != "" {
+	if dir := os.Getenv("JAZ_TEST_AGY_MODELS"); dir != "" && !slices.Contains(os.Args, "-test.run=TestFakeACPAgentProcess") {
 		os.Exit(runFakeAntigravityModels(dir))
 	}
 	if dir := os.Getenv("MUSE_JAZ_TEST_CLI"); dir != "" {

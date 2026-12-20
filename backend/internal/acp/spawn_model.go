@@ -1,26 +1,31 @@
 package acp
 
 import (
+	"slices"
 	"strings"
 	"unicode"
 
 	"github.com/gluonfield/jaz/backend/internal/provider"
 )
 
-func (m *Manager) resolveAgentModelAlias(agent string, cfg AgentConfig) string {
-	model := strings.TrimSpace(cfg.Model)
-	if model == "" || m.cfg.ModelCatalog == nil {
-		return model
+// resolveAgentModel returns the id an agent takes for the model cfg names, and
+// the effort that name carries itself, as "gemini-4-neon-high" does.
+func resolveAgentModel(agent string, cfg AgentConfig, capabilities ModelCapabilities) (model, effort string) {
+	model = strings.TrimSpace(cfg.Model)
+	if agentPolicyForAgent(agent).modelIDCarriesEffort {
+		effort = antigravityThoughtLevel(strings.ToLower(model))
+	}
+	if model == "" || capabilities.Catalog == nil {
+		return model, effort
 	}
 	key := modelAliasKey(model)
 	openRouterNative := cfg.UsesProvider() && strings.EqualFold(strings.TrimSpace(cfg.ModelProvider), provider.ProviderOpenRouter)
-	capabilities := ModelCapabilities{Catalog: m.cfg.ModelCatalog}
 	candidates := capabilities.AgentModels(agent)
 	if cfg.UsesProvider() {
 		var err error
 		candidates, err = capabilities.AgentModelsForProvider(agent, cfg.ModelProvider)
 		if err != nil {
-			return model
+			return model, effort
 		}
 	}
 	for _, candidate := range candidates {
@@ -28,12 +33,15 @@ func (m *Manager) resolveAgentModelAlias(agent string, cfg AgentConfig) string {
 			key == modelAliasKey(candidate.Label) ||
 			key == modelAliasKey(candidate.OpenRouterID) {
 			if openRouterNative && candidate.OpenRouterID != "" {
-				return candidate.OpenRouterID
+				return candidate.OpenRouterID, ""
 			}
-			return candidate.Value
+			return candidate.Value, ""
+		}
+		if effort != "" && slices.ContainsFunc(candidate.Aliases, func(alias string) bool { return key == modelAliasKey(alias) }) {
+			return candidate.Value, effort
 		}
 	}
-	return model
+	return model, effort
 }
 
 func modelAliasKey(value string) string {

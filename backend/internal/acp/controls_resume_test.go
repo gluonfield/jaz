@@ -81,10 +81,12 @@ func TestRestartKeepsTheLevelAnAntigravityModelWasPickedWith(t *testing.T) {
 	for _, pick := range []struct {
 		name         string
 		defaultModel string
+		listing      string
 		request      acp.SpawnRequest
 	}{
-		{name: "model and level from the picker", request: acp.SpawnRequest{Model: "neon", ReasoningEffort: "xhigh"}},
-		{name: "saved catalogue id naming both", defaultModel: "neon-xhigh"},
+		{name: "model and level from the picker", listing: "neon-xhigh\tNeon (Extra High)\n", request: acp.SpawnRequest{Model: "neon", ReasoningEffort: "xhigh"}},
+		{name: "saved catalogue id naming both", listing: "neon-xhigh\tNeon (Extra High)\n", defaultModel: "neon-xhigh"},
+		{name: "saved catalogue id while the list is unreadable", defaultModel: "neon-xhigh"},
 	} {
 		t.Run(pick.name, func(t *testing.T) {
 			store, err := jsonstore.New(t.TempDir())
@@ -97,10 +99,7 @@ func TestRestartKeepsTheLevelAnAntigravityModelWasPickedWith(t *testing.T) {
 				"JAZ_FAKE_ACP_MODEL_LEVELS":     "1",
 				"JAZ_FAKE_ACP_EXPECT_CONFIG_ID": "thought_level",
 			}
-			manager := newFakeNamedAgentManagerWithOptions(t, store, t.TempDir(), acp.AgentAntigravity, env, pick.defaultModel, "", func(cfg *acp.Config) {
-				cfg.ModelCatalog = modelcatalog.NewService(nil)
-			})
-			t.Cleanup(manager.Close)
+			manager := startAntigravity(t, store, t.TempDir(), env, pick.defaultModel, "medium", pick.listing)
 			pick.request.ACPAgent, pick.request.Slug = acp.AgentAntigravity, "antigravity-level"
 			spawned, err := manager.Spawn(t.Context(), pick.request)
 			if err != nil {
@@ -124,4 +123,66 @@ func TestRestartKeepsTheLevelAnAntigravityModelWasPickedWith(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestReplaceWithdrawnAntigravityModelOnResume(t *testing.T) {
+	store, err := jsonstore.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	env := map[string]string{
+		"JAZ_FAKE_ACP_SESSION_OPTIONS":  `[{"id":"model","name":"Model","category":"model","type":"select","currentValue":"neon","options":[{"value":"neon","name":"Neon"}]},{"id":"thought_level","name":"Thinking","category":"thought_level","type":"select","currentValue":"high","options":[{"value":"high","name":"High"},{"value":"xhigh","name":"Extra High"}]}]`,
+		"JAZ_FAKE_ACP_SET_CONFIG":       "1",
+		"JAZ_FAKE_ACP_EXPECT_CONFIG_ID": "thought_level",
+	}
+	root := t.TempDir()
+	start := func(listing string) *acp.Manager {
+		return startAntigravity(t, store, root, env, "neon", "high", listing)
+	}
+	m := start("neon-high\tNeon (High)\n")
+	job, err := m.Spawn(t.Context(), acp.SpawnRequest{ACPAgent: acp.AgentAntigravity, Slug: "change-plan"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sendAndWait(t, t.Context(), m, job.SessionID, "first")
+	m.Close()
+	before, err := store.LoadSession(job.SessionID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	env["JAZ_FAKE_ACP_SESSION_OPTIONS"] = strings.NewReplacer("neon", "helium", "Neon", "Helium").Replace(env["JAZ_FAKE_ACP_SESSION_OPTIONS"])
+	env["JAZ_FAKE_ACP_EXPECT_MODEL_CONFIG"] = "helium"
+	const available = "helium-high\tHelium (High)\nhelium-xhigh\tHelium (Extra High)\n"
+	m = start(available)
+	if err := m.SetModel(t.Context(), job.SessionID, "withdrawn", "high"); err == nil {
+		t.Fatal("the agent rejected the replacement but the change succeeded")
+	}
+	if saved, err := store.LoadSession(job.SessionID); err != nil || saved.Model != before.Model || saved.ReasoningEffort != before.ReasoningEffort {
+		t.Fatalf("rejected replacement changed %s/%s: %v", saved.Model, saved.ReasoningEffort, err)
+	}
+	if err := m.SetModel(t.Context(), job.SessionID, "helium", "xhigh"); err != nil {
+		t.Fatal(err)
+	}
+	m.Close()
+	m = start(available)
+	sendAndWait(t, t.Context(), m, job.SessionID, "continue")
+	saved, err := store.LoadSession(job.SessionID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if saved.Model != "helium" || saved.ReasoningEffort != "xhigh" || saved.RuntimeRef.SessionID != before.RuntimeRef.SessionID {
+		t.Fatalf("resumed %s on %s/%s", saved.RuntimeRef.SessionID, saved.Model, saved.ReasoningEffort)
+	}
+}
+
+func startAntigravity(t *testing.T, store acp.Store, root string, env map[string]string, model, effort, listing string) *acp.Manager {
+	t.Helper()
+	manager := newFakeNamedAgentManagerWithOptions(t, store, root, acp.AgentAntigravity, env, model, effort, func(cfg *acp.Config) {
+		cfg.ModelCatalog = modelcatalog.NewService(nil)
+		agent := cfg.Agents[acp.AgentAntigravity]
+		acp.FakeAntigravity(t, &agent, listing)
+		cfg.Agents[acp.AgentAntigravity] = agent
+	})
+	t.Cleanup(manager.Close)
+	return manager
 }
