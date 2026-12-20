@@ -104,6 +104,7 @@ Object.assign(window, {
     const add = await button('acme/later')
     add.click()
     const remove = await until(() => document.querySelector<HTMLButtonElement>('[aria-label="Remove retired/other"]'))
+    await until(() => remove.checkVisibility({ opacityProperty: true }))
     remove.click()
     await until(() => picker.ariaLabel === 'Repositories: acme/later')
     picker.click()

@@ -26,11 +26,9 @@ function RepoName({ repo }: { repo: string }) {
 
 type TriggerProps = Pick<ButtonHTMLAttributes<HTMLButtonElement>, 'disabled' | 'aria-haspopup' | 'aria-expanded' | 'onClick'>
 
-type RepositoryAction =
-  | { onChange: (repos: CloudGitRepoSpec[]) => void }
-  | { onSelect: (repo: CloudGitRepoSpec) => void }
-
-function RepositoryMenu({ label, value, includePersonal, disabled, placement, align, trigger, ...action }: PickerProps & RepositoryAction & {
+function RepositoryMenu({ label, value, includePersonal, disabled, placement, align, trigger, children, onPick }: PickerProps & {
+  children?: ReactNode
+  onPick: (repo: CloudGitRepoSpec, close: () => void) => void
   label: string
   placement?: 'above' | 'below'
   align?: 'start' | 'end'
@@ -38,32 +36,22 @@ function RepositoryMenu({ label, value, includePersonal, disabled, placement, al
 }) {
   const [open, setOpen] = useState(false)
   const showing = open && !disabled
+  const close = () => setOpen(false)
   return (
     <Popover
       open={showing}
-      onClose={() => setOpen(false)}
+      onClose={close}
       placement={placement}
       align={align}
       trigger={trigger({ disabled, 'aria-haspopup': 'menu', 'aria-expanded': showing, onClick: () => setOpen((current) => !current) })}
     >
       <div role="menu" aria-label={label} className="w-[min(300px,calc(100vw-32px))]">
-        {'onChange' in action && value.length > 0 && (
-          <div className="mb-1 max-h-32 overflow-y-auto border-b border-border">
-            <RepositoryRows value={value} onChange={action.onChange} />
-          </div>
-        )}
+        {children}
         <RepositoryChoices
           value={value}
           includePersonal={includePersonal}
-          onPick={(repo) => {
-            if ('onChange' in action) {
-              action.onChange([...value, repo])
-            } else {
-              action.onSelect(repo)
-              setOpen(false)
-            }
-          }}
-          onDone={() => setOpen(false)}
+          onPick={(repo) => onPick(repo, close)}
+          onDone={close}
         />
       </div>
     </Popover>
@@ -81,7 +69,7 @@ export function ThreadRepoPicker({ value, onChange, ...menu }: PickerProps & {
       {...menu}
       label="Repositories"
       value={value}
-      onChange={onChange}
+      onPick={(repo) => onChange([...value, repo])}
       trigger={(props) => (
         <button
           type="button"
@@ -95,7 +83,13 @@ export function ThreadRepoPicker({ value, onChange, ...menu }: PickerProps & {
           {names.length > 2 ? <span className="shrink-0 text-ink-3 tabular-nums">+{names.length - 2}</span> : null}
         </button>
       )}
-    />
+    >
+      {value.length > 0 && (
+        <div className="mb-1 max-h-32 overflow-y-auto border-b border-border">
+          <RepositoryRows value={value} onChange={onChange} />
+        </div>
+      )}
+    </RepositoryMenu>
   )
 }
 
@@ -109,7 +103,10 @@ export function AddGitHubRepository({ onSelect, ...menu }: PickerProps & {
       label="Add repository"
       placement="below"
       align="end"
-      onSelect={onSelect}
+      onPick={(repo, close) => {
+        onSelect(repo)
+        close()
+      }}
       trigger={(props) => (
         <Button variant="ghost" size="sm" {...props}>
           <Plus size={13} />
@@ -125,14 +122,14 @@ export function RepositoryRows({ value, onChange }: {
   onChange: (repos: CloudGitRepoSpec[]) => void
 }) {
   return value.map((item) => (
-    <div key={item.repo} className="group/repo flex min-h-10 items-center gap-2.5 border-t border-border py-1 pr-1.5 pl-3 first:border-t-0">
+    <div key={item.repo} className="flex min-h-10 items-center gap-2.5 border-t border-border py-1 pr-1.5 pl-3 first:border-t-0">
       <FolderGit2 size={13} className="shrink-0 text-ink-3" />
       <span className="min-w-0 flex-1 truncate text-[13px] text-ink" title={item.repo}><RepoName repo={item.repo} /></span>
       <button
         type="button"
         aria-label={`Remove ${item.repo}`}
         onClick={() => onChange(value.filter((repo) => repo !== item))}
-        className="grid size-7 shrink-0 cursor-pointer place-items-center rounded-control text-ink-3 opacity-0 transition-[background-color,color,opacity] duration-150 hover:bg-ink/[0.06] hover:text-ink focus-visible:opacity-100 group-hover/repo:opacity-100 max-sm:opacity-100"
+        className="grid size-7 shrink-0 cursor-pointer place-items-center rounded-control text-ink-3 transition-[background-color,color] duration-150 hover:bg-ink/[0.06] hover:text-ink"
       >
         <X size={13} />
       </button>
