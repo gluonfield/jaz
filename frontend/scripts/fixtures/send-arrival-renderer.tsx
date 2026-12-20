@@ -49,13 +49,7 @@ window.fetch = async (input, init) => {
   return Response.json({ error: 'not found' }, { status: 404 })
 }
 
-// The flex wrapper squeezes the thread to its narrowest. At full width a short
-// bot chat still dips for two frames as the composer gives up a sent file's row.
-const open = (id: string) => mount(id, (
-  <div className="flex h-full">
-    <ThreadView sessionId={id} chat={id === bot.id ? (view) => <BotChat {...view} bot={bot} bots={[bot]} newBot={false} /> : undefined} />
-  </div>
-))
+const open = (id: string) => mount(id, <ThreadView sessionId={id} chat={id === bot.id ? (view) => <BotChat {...view} bot={bot} bots={[bot]} newBot={false} /> : undefined} />)
 
 const moving = () => [rowsOf(), ...rowsOf().querySelectorAll('*')].filter((node) => node.getAnimations().length).length
 const motionOf = (animation: Animation) => [...new Set((animation.effect as KeyframeEffect).getKeyframes().flatMap((keyframe) => Object.keys(keyframe).filter((key) => !['offset', 'computedOffset', 'easing', 'composite'].includes(key))))].sort()

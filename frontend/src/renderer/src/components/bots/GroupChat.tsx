@@ -54,15 +54,15 @@ export function GroupChat({ group, bots }: { group: Bot; bots: Bot[] }) {
   const session = history.data?.session
   const cloudRunId = session?.backend === 'cloud' || isCloudApiSession() ? session?.run_id || `run_${group.id}` : undefined
   const uploadAttachment = (file: File) => uploadSessionFile(group.id, file, { cloudRunId })
-  const live = useQuery(sessionEventsQuery(group.id))
-  useSessionEvents(group.id, history.data)
+  const stream = useQuery(sessionEventsQuery(group.id))
+  const { live } = useSessionEvents(group.id, history.data)
   const { scrollRef, attachScroll, onScroll, pinForSend } = useThreadAutoScroll({ resetKey: group.id })
   const [detailsOpen, setDetailsOpen] = useState(false)
   const [sending, setSending] = useState(false)
   const [posts, setPosts] = useState<GroupPosts>(() => ({ pending: [], saved: new Map() }))
   const events = useMemo(
-    () => coalesceSessionEvents([...(history.data?.events ?? []), ...live.data]),
-    [history.data?.events, live.data],
+    () => coalesceSessionEvents([...(history.data?.events ?? []), ...stream.data]),
+    [history.data?.events, stream.data],
   )
   const room = useMemo(() => botChat([], events, group, []).entries, [events, group])
   const log = useMemo(() => groupLog(room, posts), [room, posts])
@@ -158,6 +158,7 @@ export function GroupChat({ group, bots }: { group: Bot; bots: Bot[] }) {
                   mentionBots={members}
                   named
                   working={working.map((bot) => ({ bot }))}
+                  live={live}
                   scrollRef={scrollRef}
                   paging={history.paging}
                 />

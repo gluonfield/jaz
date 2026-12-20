@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { LiveTurnContext } from '@/lib/liveTurn'
 import { motionReduced } from '@/lib/motionReduced'
 import { streamingMarkdown } from '@/lib/streamingMarkdown'
 
@@ -35,13 +36,14 @@ export function fadeInFrom(root: ParentNode, settled: number): void {
 
 // Markdown that grows by appending is streaming: it is shown at a steady pace
 // however unevenly it arrives, each new word fades in, and its unfinished end
-// is held back or closed. Text that is there at mount, or replaced, is drawn at
-// once, as is everything when motion is reduced. Streaming ends once all of it
+// is held back or closed. Text that is there at mount, replaced, or caught up on
+// is drawn at once, as is everything when motion is reduced. Streaming ends once all of it
 // is shown and nothing has arrived for IDLE_MS.
 export function useStreamReveal(source: string) {
+  const live = useContext(LiveTurnContext)
   const [reply, setReply] = useState({ source, shown: source.length, streaming: false })
   if (reply.source !== source) {
-    const streaming = source.startsWith(reply.source)
+    const streaming = live && source.startsWith(reply.source)
     setReply({ source, shown: streaming && !motionReduced() ? reply.shown : source.length, streaming })
   }
   const { shown, streaming } = reply

@@ -1,7 +1,7 @@
 import { LoaderCircle } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { buildArtifactDocument } from '@/lib/artifactDocument'
-import { isWebLink, ARTIFACT_START_HEIGHT, artifactErrorForDisplay, artifactFrameHeight, type AgentState, type ArtifactInput, type ResolvedAsset } from '@/lib/artifacts'
+import { isWebLink, ARTIFACT_START_HEIGHT, artifactErrorForDisplay, artifactFrameHeight, artifactSourceKey, type AgentState, type ArtifactInput, type ResolvedAsset } from '@/lib/artifacts'
 import { useArtifactThemeCSS } from '@/lib/hooks/useArtifactThemeCSS'
 
 interface ArtifactMessage {
@@ -17,6 +17,10 @@ interface ArtifactMessage {
   id?: string
   path?: string
 }
+
+// How tall each artifact last drew, so that one drawn again has its room from
+// the first frame.
+const drawnHeights = new Map<string, number>()
 
 export function ArtifactFrame({ input, data, agentState, viewState, pluginView = false, fill = false, assetOrigin, pending = false, executionError = '', onSendPrompt, onOpenLink, onOpenView, onViewState, onResolveAsset }: {
   input: ArtifactInput
@@ -38,7 +42,8 @@ export function ArtifactFrame({ input, data, agentState, viewState, pluginView =
   const theme = useArtifactThemeCSS()
   const frameRef = useRef<HTMLIFrameElement>(null)
   const savedViewState = useRef(viewState)
-  const [height, setHeight] = useState(ARTIFACT_START_HEIGHT)
+  const key = useMemo(() => artifactSourceKey(input), [input])
+  const [height, setHeight] = useState(() => drawnHeights.get(key) ?? ARTIFACT_START_HEIGHT)
   const [error, setError] = useState('')
   const [built] = useState({ data, agentState })
   const hasResolveAsset = Boolean(onResolveAsset)
@@ -60,15 +65,19 @@ export function ArtifactFrame({ input, data, agentState, viewState, pluginView =
   useEffect(sendData, [sendData])
 
   useEffect(() => {
-    setHeight(ARTIFACT_START_HEIGHT)
+    setHeight(drawnHeights.get(key) ?? ARTIFACT_START_HEIGHT)
     setError('')
-  }, [doc])
+  }, [doc, key])
 
   useEffect(() => {
     const onMessage = (event: MessageEvent<ArtifactMessage>) => {
       if (event.source !== frameRef.current?.contentWindow) return
       const message = event.data
-      if (message?.type === 'jaz:artifact-height') setHeight(artifactFrameHeight(message.height ?? 0))
+      if (message?.type === 'jaz:artifact-height') {
+        const drawn = artifactFrameHeight(message.height ?? 0)
+        drawnHeights.set(key, drawn)
+        setHeight(drawn)
+      }
       if (message?.type === 'jaz:artifact-error' && typeof message.message === 'string') {
         const error = artifactErrorForDisplay(message.message)
         if (error) setError(error)
@@ -114,7 +123,7 @@ export function ArtifactFrame({ input, data, agentState, viewState, pluginView =
     }
     window.addEventListener('message', onMessage)
     return () => window.removeEventListener('message', onMessage)
-  }, [onOpenLink, onOpenView, onResolveAsset, onSendPrompt, onViewState])
+  }, [key, onOpenLink, onOpenView, onResolveAsset, onSendPrompt, onViewState])
 
   const displayError = executionError || error
 

@@ -236,13 +236,13 @@ const USER_REMARK_PLUGINS = [...CHAT_REMARK_PLUGINS, remarkLineBreaks]
 const REHYPE_PLUGINS = [[rehypeKatex, { trust: false }]] satisfies Options['rehypePlugins']
 const STREAMING_REHYPE_PLUGINS = [rehypeStreamReveal, ...REHYPE_PLUGINS]
 
-const MarkdownFileImage: NonNullable<Components['img']> = ({ src, ...props }) => {
+const MarkdownFileImage: NonNullable<Components['img']> = ({ src, alt, title }) => {
   const files = useFileLinks()
   const source = markdownImageSource(src ?? '', files?.documentPath)
   if (source && 'path' in source && files?.sessionId) {
-    return <MarkdownSessionImage sessionId={files.sessionId} path={source.path} cloudRunId={files.cloudRunId} alt={props.alt} title={props.title} />
+    return <MarkdownSessionImage sessionId={files.sessionId} path={source.path} cloudRunId={files.cloudRunId} alt={alt} title={title} />
   }
-  return <MarkdownImage {...props} src={source && 'url' in source ? source.url : undefined} />
+  return <MarkdownImage alt={alt} title={title} src={source && 'url' in source ? source.url : undefined} />
 }
 
 function MarkdownSessionImage({ sessionId, path, cloudRunId, alt, title }: {
@@ -254,11 +254,10 @@ function MarkdownSessionImage({ sessionId, path, cloudRunId, alt, title }: {
 }) {
   const imageId = useId()
   const { url, pending, renewExpired } = useSessionFileRawUrl(sessionId, path, cloudRunId)
-  if (pending) return alt || null
-  return <MarkdownImage alt={alt} title={title} src={url && withImageParam(url, imageId)} renewExpired={renewExpired} />
+  return <MarkdownImage id={`${sessionId}:${path}`} alt={alt} title={title} src={url && withImageParam(url, imageId)} pending={pending} renewExpired={renewExpired} />
 }
 
-function BaseMarkdown({
+const BaseMarkdown = memo(function BaseMarkdown({
   text,
   className,
   Link,
@@ -301,7 +300,7 @@ function BaseMarkdown({
       </Markdown>
     </div>
   )
-}
+})
 
 function MarkdownDocument({ path, label }: { path: string; label: string }) {
   const files = useFileLinks()!

@@ -14,6 +14,7 @@ import {
 } from './timeline'
 import { useHistoryWindow } from '@/components/session/useHistoryWindow'
 import { useEasedHeight } from '@/lib/hooks/useEasedHeight'
+import { LiveTurnContext } from '@/lib/liveTurn'
 import type { HistoryPaging } from '@/lib/hooks/useSessionHistory'
 import { SpokenReply } from '@/components/session/SpokenReply'
 import { ActivityBlock } from './ActivityBlock'
@@ -77,15 +78,15 @@ function WorkSection({
   )
 }
 
-// The latest turn grows on a spring, so the status line under it glides down as
+// A live turn grows on a spring, so the status line under it glides down as
 // lines and tool rows arrive. Its box clips what the spring has not reached, so
 // the scroller never measures content still to come, and reaches 4px below the
 // turn, which keeps a focus ring on the last row inside the clip.
-function Turn({ latest, children }: { latest: boolean; children: ReactNode }) {
-  const box = useEasedHeight(latest)
+function Turn({ live, onResize, children }: { live: boolean; onResize?: () => void; children: ReactNode }) {
+  const box = useEasedHeight(live, { standing: true, onResize })
   return (
-    <div ref={box} className={latest ? '-mb-1 overflow-y-clip' : '-mb-1'}>
-      <div className="flex flex-col gap-4 pb-1">{children}</div>
+    <div ref={box} className={live ? '-mb-1 overflow-y-clip' : '-mb-1'}>
+      <div className="flex flex-col gap-4 pb-1"><LiveTurnContext value={live}>{children}</LiveTurnContext></div>
     </div>
   )
 }
@@ -126,6 +127,8 @@ export const Transcript = memo(function Transcript({
   attachmentSessionId = sessionId,
   groupTurns = false,
   working = false,
+  live = true,
+  onResize,
   findActive = false,
   revealAll = false,
   tail,
@@ -141,6 +144,10 @@ export const Transcript = memo(function Transcript({
   attachmentSessionId?: string
   groupTurns?: boolean
   working?: boolean
+  // Whether what arrives now is new, or the thread is still catching up.
+  live?: boolean
+  // The latest turn has resized, in time to move the scroller in the same frame.
+  onResize?: () => void
   findActive?: boolean
   // A jump target may lie outside the rendered window: drop the window so it exists.
   revealAll?: boolean
@@ -168,7 +175,7 @@ export const Transcript = memo(function Transcript({
   const previousActivity = useRef({ sessionId, latestSequence, toolSequences })
   const previous = previousActivity.current
   let revealTools: Set<string> | undefined
-  if (working && !findActive && previous.sessionId === sessionId && latestSequence > previous.latestSequence) {
+  if (working && live && !findActive && previous.sessionId === sessionId && latestSequence > previous.latestSequence) {
     for (const [key, sequence] of toolSequences) {
       if (sequence > previous.latestSequence && !previous.toolSequences.has(key)) {
         (revealTools ??= new Set()).add(key)
@@ -332,7 +339,7 @@ export const Transcript = memo(function Transcript({
         }
         resultCards.forEach((item) => sections.push(renderItem(item)))
         return (
-          <Turn key={itemKey(turn.openers[0] ?? turn.items[0])} latest={turnIndex === turns.length - 1}>
+          <Turn key={itemKey(turn.openers[0] ?? turn.items[0])} live={live && turnIndex === turns.length - 1} onResize={onResize}>
             {sections}
           </Turn>
         )

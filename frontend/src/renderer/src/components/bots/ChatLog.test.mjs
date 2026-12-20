@@ -12,7 +12,7 @@ test('bot Markdown waits for a path grant and keeps ambient credentials out of t
   const path = '/workspace/.worktrees/design/light.png'
   const endpoint = 'http://127.0.0.1:5299/v1/sessions/bot-1/file'
   expect(pending).toContain('Preview')
-  expect(pending).not.toContain('alt="Preview"')
+  expect(pending).not.toContain('src=')
   expect(pending).not.toContain('image unavailable')
   expect(requests).toEqual([{
     method: 'POST',

@@ -112,7 +112,6 @@ function ScrollToBottomButton({ visible, onClick }: { visible: boolean; onClick:
 
 const SESSION_DRAFT_KEY_PREFIX = 'jaz.sessionDraft.'
 
-const TRANSCRIPT_DOCK_GAP_PX = 20
 const EMPTY_OVERVIEW: SessionOverview = { threads: [], subagents: [] }
 
 export interface ThreadChatView {
@@ -123,6 +122,8 @@ export interface ThreadChatView {
   scrollRef: RefObject<HTMLDivElement | null>
   paging: HistoryPaging
   working: boolean
+  // Whether what arrives now is new, or the thread is still catching up.
+  live: boolean
   send: (text: string) => void
   showDetails: () => void
   isCloud: boolean
@@ -239,7 +240,7 @@ export function ThreadView({
     for (const app of takeArtifacts(event, live)) openPublishedApp(app)
   }, [notifySessionEventError, openView, takeArtifacts, openPublishedApp])
   useEffect(() => setLastSessionEventAt(undefined), [sessionId])
-  const swarmAvailable = useSessionEvents(sessionId, accessDenied ? undefined : detail.data, handleSessionEvent)
+  const { swarmAvailable, live } = useSessionEvents(sessionId, accessDenied ? undefined : detail.data, handleSessionEvent)
   const supportsSwarm = !isCloudThreadView || cloud.capabilities.swarm === true
   const legacySwarm = useQuery({
     ...swarmQuery(sessionId),
@@ -268,11 +269,11 @@ export function ThreadView({
     initialPrompt,
   })
   const deliveryActions = useMemo(() => ({ retry, discard }), [retry, discard])
-  const [bottomDockHeight, setBottomDockHeight] = useState(0)
-  const transcriptBottomPadding = chat ? bottomDockHeight : Math.max(bottomDockHeight + TRANSCRIPT_DOCK_GAP_PX, 160)
   const {
     scrollRef,
     attachScroll,
+    settle,
+    setDockHeight,
     showScrollToBottom,
     onScroll: onThreadScroll,
     onClickCapture: onThreadClickCapture,
@@ -616,7 +617,7 @@ export function ThreadView({
               <div
                 ref={threadFind.rootRef}
                 className={canvas ? 'px-4 pt-6' : `${THREAD_COLUMN_CLASS} pt-[calc(var(--titlebar-height,0px)+1.5rem)] ${chat ? 'flex min-h-full flex-col justify-end' : ''}`}
-                style={{ paddingBottom: transcriptBottomPadding }}
+                style={{ paddingBottom: chat ? 'var(--dock-height, 0px)' : 'max(var(--dock-height, 0px) + 20px, 160px)' }}
               >
                 {chat ? (
                   <>
@@ -627,6 +628,7 @@ export function ThreadView({
                       scrollRef,
                       paging,
                       working: sessionRunning,
+                      live,
                       send: handleSend,
                       showDetails,
                       revealAll: jumping,
@@ -651,6 +653,8 @@ export function ThreadView({
                       sessionId={session.id}
                       groupTurns={isACP}
                       working={sessionRunning}
+                      live={live}
+                      onResize={settle}
                       findActive={threadFind.open && Boolean(threadFind.query.trim())}
                       revealAll={jumping}
                       errorAction={sessionError ? undefined : continueErrorAction}
@@ -698,7 +702,7 @@ export function ThreadView({
               before={<ScrollToBottomButton visible={showScrollToBottom && canvasChat.shown} onClick={scrollToBottom} />}
               compact={canvas}
               floating={!canvasChat.shown}
-              onHeightChange={setBottomDockHeight}
+              onHeightChange={setDockHeight}
             >
               <VoiceMode voice={voice} face={voice.bot?.avatar ?? null} />
               {isReadOnly ? (

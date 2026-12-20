@@ -1,4 +1,4 @@
-import { useQueryClient } from '@tanstack/react-query'
+import { notifyManager, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useEffectEvent, useState } from 'react'
 import { isCloudApiSession } from '@/lib/api/client'
 import { threadState } from '@/lib/api/canonicalThreadTypes'
@@ -14,6 +14,8 @@ import { reconcileLiveHistory } from '@/lib/sessionHistory'
 // Subscribes to a session's SSE stream while mounted; events accumulate in
 // the query cache. Cache writes are batched and sidebar invalidations
 // debounced so a busy turn costs one render per flush, not one per event.
+// `live` says the thread on screen has caught up, so what comes next is new:
+// what a connection replays first was there already.
 export function useSessionEvents(
   sessionId: string,
   history: SessionMessages | undefined,
@@ -21,6 +23,7 @@ export function useSessionEvents(
 ) {
   const queryClient = useQueryClient()
   const [swarmAvailable, setSwarmAvailable] = useState<boolean | 'legacy'>(false)
+  const [live, setLive] = useState(false)
   const afterSeq = history?.replay_cursor
   const bot = history?.session.source_type === 'bot'
   const cloud = history?.session.backend === 'cloud' || isCloudApiSession()
@@ -164,6 +167,7 @@ export function useSessionEvents(
       listsTimer ??= setTimeout(invalidateLists, 500)
     }, (connected, available) => {
       if (!connected) {
+        setLive(false)
         if (connectedOnce) disconnected = true
         return
       }
@@ -174,9 +178,17 @@ export function useSessionEvents(
       if (!cloud || reconnected) void refreshSessionQueue(queryClient, sessionId)
       if (bot || reconnected) refreshHistory()
       if (reconnected) void refreshSwarm()
-    }, () => cachedHistory()?.replay_cursor ?? 0)
+    }, () => cachedHistory()?.replay_cursor ?? 0, () => {
+      if (flushTimer !== null) clearTimeout(flushTimer)
+      flush()
+      // Queued behind the replay's own notifications, so it is drawn first.
+      notifyManager.schedule(() => {
+        if (!stopped) setLive(true)
+      })
+    })
     return () => {
       stopped = true
+      setLive(false)
       stop()
       clearTimeout(refreshTimer)
       if (flushTimer !== null) {
@@ -186,5 +198,5 @@ export function useSessionEvents(
       if (listsTimer !== null) clearTimeout(listsTimer)
     }
   }, [sessionId, ready, queryClient, bot, cloud, historyRevision])
-  return swarmAvailable
+  return { swarmAvailable, live }
 }

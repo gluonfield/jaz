@@ -25,8 +25,14 @@ slot.className = 'contents'
 element.append(content, slot)
 const root = createRoot(content)
 
+// Opens a thread as the app does on its first visit; `show` is every later one,
+// with what the app has already loaded.
 export function mount(id: string, view: ReactNode) {
   client.clear()
+  show(id, view)
+}
+
+export function show(id: string, view: ReactNode) {
   client.setQueryData(mcpEntrypointsQuery.queryKey, [])
   client.setQueryData(keys.computerSettings, { enabled: false })
   client.setQueryData(keys.sessionOverview(id), { threads: [], subagents: [] })
@@ -56,18 +62,19 @@ export const rowsOf = () => viewport().firstElementChild!.firstElementChild as H
 export const pinned = () => Math.abs(viewport().scrollHeight - viewport().clientHeight - viewport().scrollTop) < 2
 export const rowWith = (text: string) => [...element.querySelectorAll('p')].find((node) => node.textContent === text)?.closest<HTMLElement>('[data-message-seq], [aria-busy] > div') ?? undefined
 
-// Where a node stands in the next frame as painted: a probe observed after the
-// thread's own resize handling reads it last before the paint.
+// What `read` finds in the next frame as painted: a probe observed after the
+// thread's own resize handling runs it last before the paint.
 const probe = document.createElement('div')
 probe.style.cssText = 'position:fixed;width:1px;height:1px'
 document.body.append(probe)
-export const painted = (node: Element) => new Promise<number>((resolve) => requestAnimationFrame(() => {
+export const inPaint = <T,>(read: () => T) => new Promise<T>((resolve) => requestAnimationFrame(() => {
   const observer = new ResizeObserver(() => {
     observer.disconnect()
-    resolve(node.getBoundingClientRect().top)
+    resolve(read())
   })
   observer.observe(probe)
 }))
+export const painted = (node: Element) => inPaint(() => node.getBoundingClientRect().top)
 
 // Resolves with where a node comes to rest, after `frames` still frames.
 export async function atRest(node: Element, frames: number, onFrame?: (top: number) => void) {

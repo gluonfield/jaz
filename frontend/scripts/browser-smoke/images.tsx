@@ -115,10 +115,12 @@ export async function exerciseImages(authenticated: boolean) {
       const rejected = new URL(original)
       rejected.searchParams.set('grant', 'expired-test-grant')
       client.setQueryData(query.queryKey, rejected.href, { updatedAt: Date.now() - 300_000 })
+      render(3)
       await until(() => {
         const refreshed = client.getQueryData(query.queryKey)
-        return Boolean(refreshed && refreshed !== rejected.href && images()[1]?.naturalWidth === 24)
+        return Boolean(refreshed && refreshed !== rejected.href && images()[2]?.naturalWidth === 24)
       })
+      if (images()[1].src !== updatedSource) throw new Error('A renewed grant loaded an image on screen again')
     }
   } finally {
     root.unmount()

@@ -123,19 +123,30 @@ export function useThreadAutoScroll({ resetKey }: { resetKey: string }) {
   // Re-pin on any content-box change (sent bubble, streaming deltas, composer
   // collapse, image/markdown reflow). Proxying growth through render counters
   // missed shifts that landed after a send, so sends sometimes stopped short.
+  const settle = useCallback(() => {
+    const node = scrollRef.current
+    const content = node?.firstElementChild
+    const observer = observerRef.current
+    if (!node || !(content instanceof HTMLElement) || !observer) return
+    setShowScrollToBottom(scrollState.resize(node))
+    glide.follow(content, observer)
+  }, [scrollState, glide])
+
   const attachScroll = useCallback((node: HTMLDivElement | null) => {
     observerRef.current?.disconnect()
     scrollRef.current = node
-    const content = node?.firstElementChild
-    if (!node || !(content instanceof HTMLElement)) return
-    const observer = new ResizeObserver(() => {
-      setShowScrollToBottom(scrollState.resize(node))
-      glide.follow(content, observer)
-    })
+    if (!node?.firstElementChild) return
+    const observer = new ResizeObserver(settle)
     observer.observe(node)
-    observer.observe(content, { box: 'border-box' })
+    observer.observe(node.firstElementChild, { box: 'border-box' })
     observerRef.current = observer
-  }, [scrollState, glide])
+  }, [settle])
+
+  // The thread ends above the composer, and moves with it in the same frame.
+  const setDockHeight = useCallback((height: number) => {
+    scrollRef.current?.style.setProperty('--dock-height', `${height}px`)
+    settle()
+  }, [settle])
 
   useLayoutEffect(() => {
     pinToBottom()
@@ -165,6 +176,8 @@ export function useThreadAutoScroll({ resetKey }: { resetKey: string }) {
   return {
     scrollRef,
     attachScroll,
+    settle,
+    setDockHeight,
     showScrollToBottom,
     onScroll,
     onClickCapture,

@@ -28,6 +28,8 @@ export function openSessionEvents(
   onEvent: (event: SessionEvent, live: boolean) => void,
   onConnection?: StreamConnection,
   syncedCursor?: () => number,
+  // Everything recorded before this connection has been delivered.
+  onLive?: () => void,
 ): () => void {
   let lastSeq = afterSeq
   let retryTimer: ReturnType<typeof setTimeout> | undefined
@@ -69,7 +71,10 @@ export function openSessionEvents(
         let sep = buffer.indexOf('\n\n')
         while (sep !== -1 && !signal.aborted) {
           const frame = buffer.slice(0, sep).replace(/\r/g, '')
-          if (frame === ': live') live = true
+          if (frame === ': live') {
+            live = true
+            onLive?.()
+          }
           const parsed = parseSessionEventFrame(frame)
           buffer = buffer.slice(sep + 2)
           if (parsed) {

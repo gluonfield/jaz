@@ -1,17 +1,41 @@
 import { ImageOff } from 'lucide-react'
-import { createContext, useContext, useState, type ComponentProps } from 'react'
+import { createContext, useContext, useState } from 'react'
 import { Modal } from '@/components/ui/Modal'
 
 export const MarkdownImageLinkContext = createContext(false)
 
-export function MarkdownImage({ src, alt = '', title, renewExpired }: ComponentProps<'img'> & { renewExpired?: () => boolean }) {
+// How large each image was when it last loaded, so that one drawn again has its
+// room from the first frame.
+const sizes = new Map<string, { width: number; height: number }>()
+
+function reservedRoom(id: string) {
+  const size = sizes.get(id)
+  if (!size) return undefined
+  const aspectRatio = size.width / size.height
+  return { aspectRatio, width: `min(${size.width}px, ${32 * aspectRatio}rem)` }
+}
+
+// `id` names the image where its address does not stay the same. Once loaded,
+// it stays on screen whatever becomes of that address.
+export function MarkdownImage({ src: address, id = address ?? '', alt = '', title, pending = false, renewExpired }: {
+  src?: string
+  id?: string
+  alt?: string
+  title?: string
+  pending?: boolean
+  renewExpired?: () => boolean
+}) {
   const linked = useContext(MarkdownImageLinkContext)
+  const [loaded, setLoaded] = useState<{ id: string; src?: string }>()
   const [failedSource, setFailedSource] = useState('')
   const [open, setOpen] = useState(false)
+  const shown = loaded?.id === id
+  const src = shown ? loaded.src : address
   const failed = () => {
+    setLoaded(undefined)
     if (!renewExpired?.()) setFailedSource(src ?? '')
   }
-  if (!src || src === failedSource) {
+  if (src ? src === failedSource : !pending) {
     return (
       <span className="inline-flex max-w-full items-center gap-2 rounded-[8px] bg-surface-2 px-3 py-2 text-[12px] text-ink-3" title={title}>
         <ImageOff size={16} className="shrink-0" aria-hidden />
@@ -27,7 +51,12 @@ export function MarkdownImage({ src, alt = '', title, renewExpired }: ComponentP
       loading="lazy"
       decoding="async"
       referrerPolicy="no-referrer"
+      onLoad={({ currentTarget: { naturalWidth: width, naturalHeight: height } }) => {
+        if (width && height) sizes.set(id, { width, height })
+        setLoaded({ id, src })
+      }}
       onError={failed}
+      style={shown ? undefined : reservedRoom(id)}
       className="block h-auto max-h-[32rem] max-w-full rounded-[8px] object-contain outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10"
     />
   )

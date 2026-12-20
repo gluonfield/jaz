@@ -31,7 +31,7 @@ const VISIBLE_ENTRY_BATCH = 24
 export const ARRIVE = 'message-arrive 0.35s cubic-bezier(0.2,0,0,1) backwards'
 
 // Row refs attach before the log's layout effect advances the replay cursor.
-function useChatArrivals(entries: ChatEntry[], cursor = 0) {
+function useChatArrivals(entries: ChatEntry[], cursor = 0, live: boolean) {
   const reduced = useReducedEffectsMotion()
   const previous = useRef<{ keys: Set<string>; through: number }>(null)
   useLayoutEffect(() => {
@@ -50,7 +50,7 @@ function useChatArrivals(entries: ChatEntry[], cursor = 0) {
     if (!node || !last || last.keys.has(key)) return
     last.keys.add(key)
     if (entry.kind === 'user' && entry.localId) return sendArrival(node)
-    if (reduced || entry.kind === 'user' || (!entry.localId && !entry.eventSeq)) return
+    if (reduced || !live || entry.kind === 'user' || (!entry.localId && !entry.eventSeq)) return
     if (entry.eventSeq !== undefined && entry.eventSeq <= last.through) return
     node.style.animation = ARRIVE
   }
@@ -65,6 +65,7 @@ export function ChatLog({
   mentionBots = bots,
   named,
   working,
+  live,
   onOpenRoutines,
   onSendPrompt,
   scrollRef,
@@ -76,6 +77,8 @@ export function ChatLog({
   mentionBots?: Bot[]
   named: boolean
   working: ({ bot: Bot } & BotWork)[]
+  // Whether what arrives now is new, or the chat is still catching up.
+  live: boolean
   // Opens the routines a "Created routine" line names.
   onOpenRoutines?: () => void
   onSendPrompt?: (text: string) => void
@@ -100,7 +103,7 @@ export function ChatLog({
     paging,
     showAll: revealAll,
   })
-  const arrive = useChatArrivals(entries, paging.through)
+  const arrive = useChatArrivals(entries, paging.through, live)
   return (
     <div ref={historyRef} className="@container relative flex flex-col [overflow-anchor:none]" aria-busy={paging.loading}>
       {entries.slice(start).map((entry, offset) => {
