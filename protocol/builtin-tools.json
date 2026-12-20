@@ -100,12 +100,12 @@
     }
   },
   "bot_document_get": {
-    "description": "Read your own Instructions or Memory and its current version.",
+    "description": "Read this bot’s Instructions (behavior, rules and priorities) or Memory (learned user facts and context) and its current version.",
     "inputSchema": {"type":"object","properties":{"kind":{"type":"string","enum":["instructions","memory"]}},"required":["kind"],"additionalProperties":false},
     "annotations": {"readOnlyHint":true}
   },
   "bot_document_update": {
-    "description": "Replace your own Instructions or Memory using the version from bot_document_get. On conflict read again and merge.",
+    "description": "Save standing directions for how this bot should act in instructions. Use memory only for learned user facts and context. Replace the full document using the version from bot_document_get. On conflict read again and merge.",
     "inputSchema": {"type":"object","properties":{"kind":{"type":"string","enum":["instructions","memory"]},"content":{"type":"string"},"version":{"type":"string"}},"required":["kind","content","version"],"additionalProperties":false}
   },
   "bot_task_create": {
