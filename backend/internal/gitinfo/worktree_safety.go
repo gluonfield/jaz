@@ -162,7 +162,7 @@ func IncludedIn(ctx context.Context, repo, branch, head string) bool {
 }
 
 func UntrackedDirectory(ctx context.Context, dir string) bool {
-	files, err := git(ctx, filepath.Dir(dir), "ls-files", "-z", "--", filepath.Base(dir))
+	files, err := git(ctx, filepath.Dir(dir), "--literal-pathspecs", "ls-files", "-z", "--", filepath.Base(dir))
 	return err == nil && files == ""
 }
 
@@ -191,12 +191,15 @@ func RecoverBranch(ctx context.Context, repo, branch, head string) error {
 	return err
 }
 
-func MergedCheckout(ctx context.Context, dir string) (Revision, bool) {
+func MergedCheckout(ctx context.Context, dir, project string) (Revision, bool) {
 	info, err := os.Lstat(filepath.Join(dir, ".git"))
 	if err != nil || !info.Mode().IsRegular() || CheckClean(ctx, dir) != nil {
 		return Revision{}, false
 	}
 	root, target, linked := mainCheckout(ctx, dir)
+	if project == "" {
+		project = root
+	}
 	rev := CurrentRevision(ctx, dir)
-	return rev, linked && IncludedIn(ctx, root, target, rev.Head) && CheckWorktree(ctx, dir, root) == nil
+	return rev, linked && rev.Branch != "" && IncludedIn(ctx, root, target, rev.Head) && CheckWorktree(ctx, dir, project) == nil
 }

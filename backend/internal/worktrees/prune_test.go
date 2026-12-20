@@ -138,3 +138,84 @@ func TestLegacyCheckoutRequiresReviewAndStillMergedTip(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestResumeRefusesReplacementCheckout(t *testing.T) {
+	repo, git := jobRepo(t)
+	workspace := t.TempDir()
+	store, err := jsonstore.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(workspace, ".worktrees", "replaced")
+	s, err := store.CreateSession(storage.CreateSession{Slug: "replaced", RuntimeRef: &storage.RuntimeRef{Cwd: path, ProjectPath: repo}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := Create(t.Context(), workspace, repo, s.Slug, "", s.ID, nil); err != nil {
+		t.Fatal(err)
+	}
+	git("worktree", "remove", path)
+	git("worktree", "add", path, "jaz/replaced")
+	if err := Ensure(t.Context(), store, workspace, s); err == nil {
+		t.Fatal("resumed inside a replacement checkout")
+	}
+}
+
+func TestJobRetentionRejectsRedirectedRoot(t *testing.T) {
+	workspace := t.TempDir()
+	external := t.TempDir()
+	if err := os.Mkdir(filepath.Dir(jobRoot(workspace)), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(external, jobRoot(workspace)); err != nil {
+		t.Fatal(err)
+	}
+	if err := SweepJobs(t.Context(), workspace, nil, log.Default()); err == nil {
+		t.Fatal("followed a redirected job root")
+	}
+}
+
+func TestReleasedRegistrationSurvivesSlugReuse(t *testing.T) {
+	repo, git := jobRepo(t)
+	root := t.TempDir()
+	store, err := jsonstore.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(root, ".worktrees", "original")
+	s, err := store.CreateSession(storage.CreateSession{Slug: "original", RuntimeRef: &storage.RuntimeRef{Cwd: path, ProjectPath: repo}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := Create(t.Context(), root, repo, s.Slug, "", s.ID, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetArchived(s.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	p := Pruner{Workspace: root, Store: store, Lock: sessionlock.New().Lock, Terminal: func(string) bool { return false }, Log: log.Default()}
+	if err := p.Prune(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	git("branch", "-d", "jaz/original")
+	if _, _, err := Create(t.Context(), root, repo, s.Slug, "", "different", nil); err == nil {
+		t.Fatal("replaced a released thread's registration")
+	}
+	if err := Ensure(t.Context(), store, root, s); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestLegacyReviewProtectsAdditionalDirectories(t *testing.T) {
+	repo, git := jobRepo(t)
+	root := t.TempDir()
+	cwd := filepath.Join(root, ".worktrees", "additional")
+	git("worktree", "add", "-b", "additional", cwd)
+	sessions := []storage.Session{{ID: "thread", RuntimeRef: &storage.RuntimeRef{AdditionalDirectories: []storage.RuntimeDirectory{{Cwd: cwd}}}}}
+	if paths, err := Review(root, sessions); err != nil || len(paths) != 0 {
+		t.Errorf("offered a thread directory for adoption: %v %v", paths, err)
+	}
+	if err := Adopt(t.Context(), root, cwd, repo, sessions); err == nil {
+		t.Fatal("adopted a thread directory")
+	}
+}

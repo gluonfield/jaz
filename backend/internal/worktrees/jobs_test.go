@@ -186,3 +186,27 @@ func TestWorktreeCacheBudgetEvictsOldestCompletedCache(t *testing.T) {
 		}
 	}
 }
+
+func TestSweepJobsRejectsUnstampedReplacement(t *testing.T) {
+	repo, git := jobRepo(t)
+	workspace := t.TempDir()
+	home, err := newJobHome(workspace)
+	if err != nil {
+		t.Fatal(err)
+	}
+	name := filepath.Base(home)
+	job := storage.WorktreeRegistration{Path: filepath.Join(home, ".worktrees", name), Project: repo, Branch: "jaz/" + name}
+	if err := writeRegistration(home, job); err != nil {
+		t.Fatal(err)
+	}
+	if err := finishJob(home); err != nil {
+		t.Fatal(err)
+	}
+	git("worktree", "add", "-b", job.Branch, job.Path)
+	if err := SweepJobs(t.Context(), workspace, nil, log.Default()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(job.Path); err != nil {
+		t.Fatalf("removed unrelated replacement at registered path: %v", err)
+	}
+}

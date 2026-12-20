@@ -33,16 +33,24 @@ func LockCheckout(workspace, cwd string) func() {
 	return checkoutLocks.Lock(path)
 }
 
-func checkRoot(workspace string) error {
-	info, err := os.Lstat(filepath.Join(workspace, ".worktrees"))
-	if os.IsNotExist(err) {
-		return nil
+// Git and simctl accept paths, so reject redirected ancestors before invoking them.
+func checkRoot(workspace string, children ...string) error {
+	if workspace == "" {
+		return fmt.Errorf("missing worktree workspace")
 	}
-	if err != nil {
-		return err
-	}
-	if !info.IsDir() {
-		return fmt.Errorf("invalid worktree root")
+	dir := workspace
+	for _, part := range append([]string{".worktrees"}, children...) {
+		dir = filepath.Join(dir, part)
+		info, err := os.Lstat(dir)
+		if os.IsNotExist(err) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if !info.IsDir() {
+			return fmt.Errorf("invalid worktree directory %s", dir)
+		}
 	}
 	return nil
 }
@@ -111,16 +119,14 @@ func Owner(store sessionReader, workspace string, worktree Worktree) (Worktree, 
 	if worktree.Branch == "jaz/"+slug {
 		return worktree, nil
 	}
-	for _, archived := range []bool{false, true} {
-		sessions, err := store.ListSessions(storage.SessionFilter{IncludeChildren: true, IncludeSourced: true, Archived: archived})
-		if err != nil {
-			return Worktree{}, err
-		}
-		for _, session := range sessions {
-			for _, owner := range All(workspace, session) {
-				if owner.Cwd == worktree.Cwd && owner.Branch == "jaz/"+slug {
-					return owner, nil
-				}
+	sessions, err := allSessions(store)
+	if err != nil {
+		return Worktree{}, err
+	}
+	for _, session := range sessions {
+		for _, owner := range All(workspace, session) {
+			if owner.Cwd == worktree.Cwd && owner.Branch == "jaz/"+slug {
+				return owner, nil
 			}
 		}
 	}
@@ -142,26 +148,29 @@ func ensure(ctx context.Context, store sessionReader, workspace string, worktree
 	if err := checkRoot(workspace); err != nil {
 		return err
 	}
+	record, err := readRegistration(workspace, worktree.Cwd)
+	if err != nil && !os.IsNotExist(err) {
+		return err
+	}
 	if info, err := os.Lstat(worktree.Cwd); err == nil {
 		if !info.IsDir() {
 			return fmt.Errorf("invalid checkout path %s", worktree.Cwd)
+		}
+		if record.Ticket != "" {
+			return gitinfo.CheckWorktreeAdoption(ctx, worktree.Cwd, record.Ticket)
 		}
 		return nil
 	} else if !os.IsNotExist(err) {
 		return err
 	}
-	worktree, err := Owner(store, workspace, worktree)
+	worktree, err = Owner(store, workspace, worktree)
 	if err != nil {
 		return err
 	}
 	if worktree.ProjectPath == "" {
 		return fmt.Errorf("session worktree is missing and has no project path")
 	}
-	record, registrationErr := readRegistration(workspace, worktree.Cwd)
-	if registrationErr != nil && !os.IsNotExist(registrationErr) {
-		return registrationErr
-	}
-	if registrationErr == nil && record.Project != worktree.ProjectPath {
+	if record.Ticket != "" && record.Project != worktree.ProjectPath {
 		return fmt.Errorf("worktree project changed")
 	}
 	if record.Released != "" {
@@ -172,7 +181,7 @@ func ensure(ctx context.Context, store sessionReader, workspace string, worktree
 	if err := gitinfo.RestoreManagedWorktree(ctx, worktree.ProjectPath, worktree.Cwd, worktree.Branch); err != nil {
 		return err
 	}
-	if registrationErr == nil {
+	if record.Ticket != "" {
 		return record.bind(ctx, workspace, worktree.Cwd)
 	}
 	return nil
@@ -183,8 +192,11 @@ func Restorable(ctx context.Context, workspace string, w Worktree) bool {
 		return false
 	}
 	record, err := readRegistration(workspace, w.Cwd)
-	if os.IsNotExist(err) || err == nil && record.Released == "" {
-		return gitinfo.BranchExists(ctx, w.ProjectPath, w.Branch)
+	if err != nil && !os.IsNotExist(err) || record.Project != "" && record.Project != w.ProjectPath {
+		return false
 	}
-	return err == nil && record.Project == w.ProjectPath && gitinfo.CanRecover(ctx, w.ProjectPath, w.Branch, record.Released)
+	if record.Released != "" {
+		return gitinfo.CanRecover(ctx, w.ProjectPath, w.Branch, record.Released)
+	}
+	return gitinfo.BranchExists(ctx, w.ProjectPath, w.Branch)
 }

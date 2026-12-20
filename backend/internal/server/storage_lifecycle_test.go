@@ -79,7 +79,9 @@ func TestStorageReviewRequiresExplicitSelection(t *testing.T) {
 		t.Fatalf("runs missing: %v", view)
 		return nil
 	}
+	previous := selectRuns()
 	old := selectRuns()
+	request("POST", previous, 409)
 	s.MaintainStorage(t.Context())
 	if _, err := os.Stat(file); err != nil {
 		t.Fatal("legacy runs removed automatically")
@@ -122,10 +124,20 @@ func TestExternalMergeReleasesAndRestoresExactBranch(t *testing.T) {
 	if info, ok := s.missingWorktreeInfo(t.Context(), session); !ok || !info.WorktreeRestorable {
 		t.Fatalf("cannot restore after branch removal: %+v", info)
 	}
+	other := filepath.Join(workspace, "unrelated")
+	if out, err := exec.Command("git", "-C", repo, "worktree", "add", "-b", "unrelated", other).CombinedOutput(); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	if err := os.Rename(other, other+"-offline"); err != nil {
+		t.Fatal(err)
+	}
 	if err := s.ensureManagedWorktree(t.Context(), session); err != nil {
 		t.Fatal(err)
 	}
 	s.PruneManagedWorktrees(t.Context())
+	if _, err := os.Stat(filepath.Join(repo, ".git", "worktrees", "unrelated", "HEAD")); err != nil {
+		t.Error("restoring one checkout pruned another")
+	}
 	if got := gitinfo.CurrentRevision(t.Context(), tree); got != tip {
 		t.Fatalf("restored %v want %v", got, tip)
 	}

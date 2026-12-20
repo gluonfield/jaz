@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"slices"
+	"maps"
 	"strings"
 	"sync"
 	"time"
@@ -349,9 +349,7 @@ func (m *Manager) connectWithHandler(ctx context.Context, name string, cfg Agent
 		if err != nil {
 			return nil, err
 		}
-		for key, value := range paths {
-			env[key] = value
-		}
+		maps.Copy(env, paths)
 	}
 	if modelMetadata != "" {
 		env[codexModelMetadataEnv] = modelMetadata
@@ -661,7 +659,7 @@ func (m *Manager) prepareSessionConfig(ctx context.Context, req SpawnRequest) (S
 	if err := m.placeDelegatedThread(ctx, &req); err != nil {
 		return req, AgentConfig{}, "", err
 	}
-	if req.SourceType == storage.SourceBotWorker && m.cfg.Workspace != "" && (req.Worktree || slices.ContainsFunc(req.Folders, func(f Folder) bool { return f.Worktree })) {
+	if req.SourceType == storage.SourceBotWorker && m.cfg.Workspace != "" && req.createsWorktree() {
 		if err := worktrees.CheckSpace(ctx, m.cfg.Workspace); err != nil {
 			return req, cfg, effort, err
 		}

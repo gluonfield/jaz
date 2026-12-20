@@ -61,9 +61,10 @@ func TestRunExpiryPreservesDeliveredFilesAndLiveWork(t *testing.T) {
 	if _, err := os.Stat(draft); !os.IsNotExist(err) {
 		t.Fatal("expired scratch remains")
 	}
-	if err := expireRun(t.Context(), root, thread.ID, nil); err != nil {
+	if err := os.Remove(filepath.Join(store.SessionsDir(), thread.ID, "events.jsonl")); err != nil {
 		t.Fatal(err)
 	}
+	sweep(time.Now().Add(50 * time.Hour))
 	for _, path := range []string{delivered, output} {
 		if got, err := os.ReadFile(path); err != nil || string(got) != "kept" {
 			t.Fatalf("lost %q: %v", path, err)
@@ -178,5 +179,43 @@ func TestStorageReviewSeparatesRunsAndRejectsReplacedDirectories(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(two, "data")); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestDeliveredBundleDoesNotEvictFreshScratch(t *testing.T) {
+	root := t.TempDir()
+	store, err := jsonstore.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := Pruner{Store: store, Workspace: root, Lock: sessionlock.New().Lock, Terminal: func(string) bool { return false }, Log: log.Default()}
+	var paths []string
+	for _, slug := range []string{"delivered", "recent"} {
+		thread, err := store.CreateSession(storage.CreateSession{Slug: slug})
+		if err != nil {
+			t.Fatal(err)
+		}
+		env, err := Environment(root, thread.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		path := filepath.Join(env["JAZ_RUN_DIR"], "file")
+		if err := os.WriteFile(path, []byte("value"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		paths = append(paths, path)
+		if slug == "delivered" {
+			if err := store.AppendSessionEvents(thread.ID, sessionevents.Event{Type: sessionevents.TypeACPMessage, Content: path}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if err := p.sweepRuns(t.Context(), time.Now(), 5, 0); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range paths {
+		if _, err := os.Stat(path); err != nil {
+			t.Fatalf("delivery counted against scratch limit: %v", err)
+		}
 	}
 }

@@ -5,12 +5,17 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/gluonfield/jaz/backend/internal/pathsafe"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	"github.com/gluonfield/jaz/backend/internal/worktrees"
 )
+
+func (r SpawnRequest) createsWorktree() bool {
+	return r.Worktree || slices.ContainsFunc(r.Folders, func(f Folder) bool { return f.Worktree })
+}
 
 // prepareSessionDir resolves server-side projects, permanent homes and utility
 // directories, optionally creating a Git worktree.

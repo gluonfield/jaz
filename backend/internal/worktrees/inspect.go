@@ -3,6 +3,7 @@ package worktrees
 import (
 	"cmp"
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"errors"
 	"fmt"
@@ -32,6 +33,7 @@ type Item struct {
 	base     string
 	revision gitinfo.Revision
 	identity fs.FileInfo
+	digest   string
 }
 
 func (p Pruner) Inspect(ctx context.Context, root string) (Inventory, error) {
@@ -39,7 +41,16 @@ func (p Pruner) Inspect(ctx context.Context, root string) (Inventory, error) {
 	if err != nil {
 		return Inventory{}, err
 	}
-	return Inspect(ctx, root, p.Workspace, sessions)
+	view, err := Inspect(ctx, root, p.Workspace, sessions)
+	if err != nil {
+		return Inventory{}, err
+	}
+	for i, item := range view.Items {
+		if item.Reason == "" {
+			view.Items[i].Token = rand.Text()
+		}
+	}
+	return view, nil
 }
 
 func Inspect(ctx context.Context, root, workspace string, sessions []storage.Session) (Inventory, error) {
@@ -162,14 +173,13 @@ func inspectItem(ctx context.Context, base, path string, checkout bool, sessions
 	if !os.IsNotExist(err) {
 		return item, nil
 	}
-	rev, ok := gitinfo.MergedCheckout(ctx, path)
+	rev, ok := gitinfo.MergedCheckout(ctx, path, "")
 	if !ok || rev.Branch != "jaz/"+filepath.Base(path) {
 		return item, nil
 	}
 	item.Kind = "Merged legacy worktree"
 	item.Reason = ""
 	item.revision = rev
-	item.Token = fmt.Sprintf("%x", sha256.Sum256([]byte(path+"\x00"+rev.Head)))
 	return item, nil
 }
 
@@ -219,9 +229,7 @@ func legacyItem(ctx context.Context, item Item) (Item, error) {
 			break
 		}
 	}
-	if item.Reason == "" {
-		item.Token = fmt.Sprintf("%x", sum.Sum(nil))
-	}
+	item.digest = string(sum.Sum(nil))
 	return item, nil
 }
 
@@ -264,13 +272,13 @@ func (p Pruner) Reclaim(ctx context.Context, item Item) error {
 			return err
 		}
 		for _, s := range current {
-			if usingPath(s, item.Path) && (!slices.Contains(ids, s.ID) || p.Terminal(s.ID)) {
+			if usingPath(s, item.Path) && !slices.Contains(ids, s.ID) {
 				return ErrChanged
 			}
 		}
 		defer LockCheckout(p.Workspace, item.Path)()
 		fresh, err := inspectItem(ctx, item.base, item.Path, checkout, current)
-		if err != nil || fresh.Token != item.Token || !os.SameFile(item.identity, fresh.identity) {
+		if err != nil || fresh.Reason != "" || fresh.revision != item.revision || fresh.digest != item.digest || !os.SameFile(item.identity, fresh.identity) {
 			return ErrChanged
 		}
 		checked, err := parent.Lstat(name)

@@ -14,22 +14,28 @@ import (
 
 func New(root string, pruner worktrees.Pruner) http.HandlerFunc {
 	var mu sync.Mutex
-	var last []worktrees.Item
+	var last map[string]worktrees.Item
 	return func(w http.ResponseWriter, r *http.Request) {
 		if !httpapi.TrustedLocalRequest(r) {
 			httpapi.WriteError(w, http.StatusForbidden, errors.New("storage review requires a local connection"))
 			return
 		}
 		w.Header().Set("Cache-Control", "no-store")
-		mu.Lock()
-		defer mu.Unlock()
 		if r.Method == http.MethodGet || r.Method == http.MethodHead {
 			view, err := pruner.Inspect(r.Context(), root)
 			if err != nil {
 				httpapi.WriteError(w, http.StatusInternalServerError, err)
 				return
 			}
-			last = view.Items
+			selections := make(map[string]worktrees.Item)
+			for _, item := range view.Items {
+				if item.Token != "" {
+					selections[item.Token] = item
+				}
+			}
+			mu.Lock()
+			last = selections
+			mu.Unlock()
 			httpapi.WriteJSON(w, http.StatusOK, view)
 			return
 		}
@@ -43,18 +49,18 @@ func New(root string, pruner worktrees.Pruner) http.HandlerFunc {
 			httpapi.WriteError(w, http.StatusBadRequest, errors.New("select a directory to reclaim"))
 			return
 		}
-		for _, item := range last {
-			if item.Token != body.Token {
-				continue
-			}
-			last = nil
-			if err := pruner.Reclaim(r.Context(), item); err != nil {
-				httpapi.WriteError(w, http.StatusConflict, err)
-				return
-			}
-			httpapi.WriteJSON(w, http.StatusOK, struct{}{})
+		mu.Lock()
+		item, ok := last[body.Token]
+		delete(last, body.Token)
+		mu.Unlock()
+		if !ok {
+			httpapi.WriteError(w, http.StatusConflict, worktrees.ErrChanged)
 			return
 		}
-		httpapi.WriteError(w, http.StatusConflict, worktrees.ErrChanged)
+		if err := pruner.Reclaim(r.Context(), item); err != nil {
+			httpapi.WriteError(w, http.StatusConflict, err)
+			return
+		}
+		httpapi.WriteJSON(w, http.StatusOK, struct{}{})
 	}
 }

@@ -103,7 +103,11 @@ func (r registration) save(workspace, cwd string) error {
 	if err = errors.Join(err, tmp.Close()); err != nil {
 		return err
 	}
-	return os.Rename(tmp.Name(), registrationPath(workspace, cwd))
+	path := registrationPath(workspace, cwd)
+	if r.Base == "" {
+		return os.Link(tmp.Name(), path)
+	}
+	return os.Rename(tmp.Name(), path)
 }
 
 func Create(ctx context.Context, workspace, dir, slug, base, owner string, register func(string, string) error) (string, string, error) {
@@ -115,14 +119,15 @@ func Create(ctx context.Context, workspace, dir, slug, base, owner string, regis
 	}
 	record := registration{Owner: owner, Ticket: rand.Text()}
 	cwd, project, err := gitinfo.AddRegisteredWorktree(ctx, workspace, dir, slug, base, func(cwd, project string) error {
-		if register != nil {
-			if err := register(cwd, project); err != nil {
-				return err
-			}
-		}
 		record.Project = project
 		record.Target = gitinfo.CurrentRevision(ctx, project).Branch
-		return record.save(workspace, cwd)
+		if err := record.save(workspace, cwd); err != nil {
+			return err
+		}
+		if register != nil {
+			return register(cwd, project)
+		}
+		return nil
 	})
 	if err != nil {
 		return "", "", err
@@ -134,6 +139,9 @@ func (r registration) bind(ctx context.Context, workspace, cwd string) error {
 	rev := gitinfo.CurrentRevision(ctx, cwd)
 	if rev.Branch != "jaz/"+filepath.Base(cwd) || rev.Head == "" {
 		return errors.New("unexpected checkout revision")
+	}
+	if r.Released != "" && r.Released != rev.Head {
+		return errors.New("checkout tip changed during restore")
 	}
 	r.Base = rev.Head
 	r.Released = ""

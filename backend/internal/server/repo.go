@@ -276,21 +276,16 @@ func (s *Server) worktreePruner() worktrees.Pruner {
 }
 
 func (s *Server) PruneManagedWorktrees(ctx context.Context) {
-	s.sweepStorage(ctx, false)
+	s.sweepStorage(ctx, s.worktreePruner().Prune)
 }
 
 func (s *Server) MaintainStorage(ctx context.Context) {
-	s.sweepStorage(ctx, true)
+	s.sweepStorage(ctx, s.worktreePruner().Maintain)
 }
 
-func (s *Server) sweepStorage(ctx context.Context, maintenance bool) {
+func (s *Server) sweepStorage(ctx context.Context, sweep func(context.Context) error) {
 	s.worktreePruneMu.Lock()
 	defer s.worktreePruneMu.Unlock()
-	pruner := s.worktreePruner()
-	sweep := pruner.Prune
-	if maintenance {
-		sweep = pruner.Maintain
-	}
 	if err := sweep(ctx); err != nil {
 		s.logger().WithPrefix("worktrees").Warn("prune failed", "error", err)
 	}

@@ -18,6 +18,26 @@ export const agentSettingsQuery = queryOptions({
   refetchInterval: ({ state: { data } }) => Object.values(data?.acp_auth ?? {}).some(acpStatusPending) ? 500 : false,
 })
 
+type StorageInventory = {
+  free_bytes: number
+  floor_bytes: number
+  items: { kind: string; path: string; bytes: number; reason?: string; token?: string }[]
+}
+
+const storageEndpoint = '/v1/local/storage'
+
+export const storageQuery = queryOptions({
+  queryKey: keys.localStorage,
+  queryFn: ({ signal }) => get<StorageInventory>(storageEndpoint, { signal, scope: 'session' }),
+  refetchOnWindowFocus: false,
+  retry: false,
+  gcTime: 0,
+})
+
+export function reclaimStorage(token: string) {
+  return post(storageEndpoint, { token }, undefined, 'session')
+}
+
 export const computerSettingsQuery = queryOptions({
   queryKey: keys.computerSettings,
   queryFn: () => get<{ enabled: boolean }>('/v1/computer'),

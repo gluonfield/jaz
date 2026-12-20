@@ -59,8 +59,14 @@ func TestRemoveManagedWorktreeProtectsHiddenTrackedFiles(t *testing.T) {
 			t.Fatal(err)
 		}
 		commitGit(t, worktree, "sparse-checkout", "set", "--no-cone", "/other.txt")
-		writeRemovalFixture(t, filepath.Join(worktree, "cache.log"), "generated\n")
-
+		local := filepath.Join(worktree, "cache.log")
+		writeRemovalFixture(t, local, "generated\n")
+		if err := RemoveManagedWorktree(t.Context(), worktree, "jaz/sparse", "snapshot"); err == nil {
+			t.Fatal("pruned a sparse checkout with an ignored file")
+		}
+		if err := os.Remove(local); err != nil {
+			t.Fatal(err)
+		}
 		if err := RemoveManagedWorktree(t.Context(), worktree, "jaz/sparse", "snapshot"); err != nil {
 			t.Fatalf("prune sparse checkout: %v", err)
 		}

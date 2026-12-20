@@ -15,8 +15,7 @@ func Review(workspace string, sessions []storage.Session) ([]string, error) {
 	}
 	owners := make(map[string]bool)
 	for _, session := range sessions {
-		worktree, ok := Managed(workspace, session)
-		if ok && worktree.Branch == "jaz/"+filepath.Base(worktree.Cwd) {
+		for _, worktree := range All(workspace, session) {
 			owners[worktree.Cwd] = true
 		}
 	}

@@ -24,16 +24,18 @@ const (
 	releasedJob = "released.json"
 )
 
+const jobsDir = ".jaz-jobs"
+
 func jobRoot(workspace string) string {
-	return filepath.Join(workspace, ".worktrees", ".jaz-jobs")
+	return filepath.Join(workspace, ".worktrees", jobsDir)
 }
 
 func IsJobDirectory(workspace, cwd string) bool {
-	return filepath.Base(checkoutPath(workspace, cwd)) == filepath.Base(jobRoot(workspace))
+	return filepath.Base(checkoutPath(workspace, cwd)) == jobsDir
 }
 
 func newJobHome(workspace string) (string, error) {
-	if err := checkRoot(workspace); err != nil {
+	if err := checkRoot(workspace, jobsDir); err != nil {
 		return "", err
 	}
 	root, err := filepath.Abs(jobRoot(workspace))
@@ -76,17 +78,20 @@ func RunJob(ctx context.Context, workspace, repo, base string, args []string, st
 		return err
 	}
 	slug := filepath.Base(home)
+	env, err := buildEnvironment(workspace, slug, cache)
+	if err != nil {
+		return err
+	}
 	worktree, _, err := gitinfo.AddRegisteredWorktree(ctx, home, repo, slug, base, func(cwd, project string) error {
 		return writeRegistration(home, storage.WorktreeRegistration{Path: cwd, Project: project, Branch: "jaz/" + slug})
 	})
 	if err != nil {
 		return err
 	}
-
-	env, err := buildEnvironment(workspace, slug, cache)
-	if err != nil {
+	if err := gitinfo.StampWorktreeAdoption(ctx, worktree, slug); err != nil {
 		return err
 	}
+
 	cmd := exec.CommandContext(ctx, args[0], args[1:]...)
 	cmd.Dir = worktree
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdin, stdout, stderr
@@ -157,14 +162,6 @@ func releaseFinishedJob(ctx context.Context, workspace, home string, store sessi
 	if err := json.Unmarshal(raw, &job); err != nil {
 		return time.Time{}, err
 	}
-	if job.MergedHead == "" {
-		set := filepath.Join(home, "cache", "simulators")
-		if info, err := os.Lstat(set); err == nil && info.IsDir() {
-			if err := expireSimulators(ctx, set, simctl); err != nil {
-				return time.Time{}, err
-			}
-		}
-	}
 	if err := releaseRegisteredCheckout(ctx, workspace, home, job, store); err != nil {
 		return time.Time{}, err
 	}
@@ -172,35 +169,50 @@ func releaseFinishedJob(ctx context.Context, workspace, home string, store sessi
 }
 
 func releaseRegisteredCheckout(ctx context.Context, workspace, home string, job storage.WorktreeRegistration, store sessionReader) error {
-	if _, err := os.Lstat(job.Path); os.IsNotExist(err) {
-		return nil
-	} else if err != nil {
-		return err
-	}
+	name := filepath.Base(home)
 	if job.MergedHead == "" {
-		if job.Path != filepath.Join(home, ".worktrees", filepath.Base(home)) {
+		if job.Path != filepath.Join(home, ".worktrees", name) {
 			return fmt.Errorf("job checkout path does not match its registration")
+		}
+		if err := checkRoot(home, name); err != nil {
+			return err
 		}
 	} else {
 		if store == nil || checkoutPath(workspace, job.Path) != job.Path || IsJobDirectory(workspace, job.Path) {
 			return fmt.Errorf("adopted checkout is outside the workspace worktrees")
 		}
 		defer LockCheckout(workspace, job.Path)()
-		if err := checkAdoption(ctx, workspace, home, job, store); err != nil {
-			return err
-		}
+	}
+	if _, err := os.Lstat(job.Path); os.IsNotExist(err) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	if err := gitinfo.CheckWorktreeAdoption(ctx, job.Path, name); err != nil {
+		return err
+	}
+	if job.MergedHead != "" {
+		return releaseAdoption(ctx, workspace, job, store)
 	}
 	if err := gitinfo.CheckWorktree(ctx, job.Path, job.Project); err != nil {
 		return err
 	}
-	if job.MergedHead != "" {
-		return gitinfo.RemoveCleanWorktree(ctx, job.Path, gitinfo.Revision{Head: job.MergedHead, Branch: job.Branch})
+	if err := checkRoot(workspace, jobsDir, name, "cache", "simulators"); err != nil {
+		return err
+	}
+	set := filepath.Join(home, "cache", "simulators")
+	if _, err := os.Lstat(set); err == nil {
+		if err := expireSimulators(ctx, set, simctl); err != nil {
+			return err
+		}
+	} else if !os.IsNotExist(err) {
+		return err
 	}
 	return gitinfo.RemoveManagedWorktree(ctx, job.Path, job.Branch, "Save worktree job changes")
 }
 
 func SweepJobs(ctx context.Context, workspace string, store sessionReader, logger *log.Logger) error {
-	if err := checkRoot(workspace); err != nil {
+	if err := checkRoot(workspace, jobsDir); err != nil {
 		return err
 	}
 	root, err := filepath.Abs(jobRoot(workspace))

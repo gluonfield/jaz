@@ -188,16 +188,16 @@ func CommitAll(ctx context.Context, dir, message string) error {
 }
 
 func snapshotWorktree(ctx context.Context, dir, message string) error {
-	out, err := git(ctx, dir, "status", "--porcelain")
-	if err != nil || out == "" {
-		return err
-	}
 	ignored, err := git(ctx, dir, "ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z")
 	if err != nil {
 		return err
 	}
 	if ignored != "" {
-		return fmt.Errorf("worktree contains local changes alongside ignored files")
+		return fmt.Errorf("worktree contains ignored files")
+	}
+	out, err := git(ctx, dir, "status", "--porcelain")
+	if err != nil || out == "" {
+		return err
 	}
 	if _, err := git(ctx, dir, "add", "-A"); err != nil {
 		return err
@@ -410,20 +410,10 @@ func RestoreManagedWorktree(ctx context.Context, repo, worktree, branch string) 
 	if err := os.MkdirAll(filepath.Dir(worktree), 0o755); err != nil {
 		return err
 	}
-	_, _ = git(ctx, root, "worktree", "prune")
 	if _, err := git(ctx, root, "worktree", "add", worktree, branch); err != nil {
 		return fmt.Errorf("restore worktree: %w", err)
 	}
 	return nil
-}
-
-func PruneWorktreeMetadata(ctx context.Context, repo string) error {
-	root, err := git(ctx, repo, "rev-parse", "--show-toplevel")
-	if err != nil {
-		return err
-	}
-	_, err = git(ctx, root, "worktree", "prune")
-	return err
 }
 
 func firstRemoteURL(ctx context.Context, dir string) string {

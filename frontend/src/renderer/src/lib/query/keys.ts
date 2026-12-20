@@ -45,6 +45,7 @@ export const keys = {
   vaultItems: (kind = '', domain = '', workspaceID = '') => ['vault', 'items', workspaceID, kind, domain] as const,
   pluginQR: (id: string) => ['plugins', 'qr', id] as const,
   computerSettings: ['computer', 'settings'] as const,
+  localStorage: ['local-storage'] as const,
   computerStatus: ['computer', 'status'] as const,
   systemPermissions: ['system-permissions'] as const,
   notchAccess: ['notch-access'] as const,
