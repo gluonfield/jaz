@@ -102,7 +102,6 @@ function NewSession({ scope }: { scope: ReturnType<typeof useCloudCatalogScope> 
   const voiceAvailable = useNewThreadVoice()
   const projects = useQuery(projectsQuery)
   const selectedProject = spaceId ? projects.data?.find((item) => item.id === spaceId) : undefined
-  const repos = threadRepoSelection(selectedProject?.repos, repoOverride)
   const controls = useNewThreadControls({ preset: selectedProject?.default_model })
   const incomingPrompt = useLocation({ select: (loc) => loc.state.newThreadPrompt })
   const draftKey = controls.isCloudTarget ? `${NEW_SESSION_DRAFT_KEY}:${scope.account}` : NEW_SESSION_DRAFT_KEY
@@ -128,6 +127,7 @@ function NewSession({ scope }: { scope: ReturnType<typeof useCloudCatalogScope> 
     selectedProject,
   )
 
+  const repos = threadRepoSelection(targetIsCloud && environment.picksRepos, selectedProject?.repos, repoOverride)
   const openingAttempt = useRef<OpeningAttempt>(undefined)
   const handleStart = async (text?: string, options: SendMessageOptions = {}, fromApp = false) => {
     if (isViewer) {
@@ -167,7 +167,7 @@ function NewSession({ scope }: { scope: ReturnType<typeof useCloudCatalogScope> 
         ...(spaceId ? { space_id: spaceId } : {}),
         ...(cloud.active ? {
           environment_id: targetIsCloud ? environment.requestId : undefined,
-          git_repos: targetIsCloud && environment.picksRepos ? repos.override : undefined,
+          git_repos: repos?.override,
           ...access?.execution,
         } : {}),
       }
@@ -283,7 +283,7 @@ function NewSession({ scope }: { scope: ReturnType<typeof useCloudCatalogScope> 
       ) : null}
       {targetIsCloud ? (
         <>
-          {environment.picksRepos ? (
+          {repos ? (
             <ThreadRepoPicker
               value={repos.selected}
               placement={controlPlacement}

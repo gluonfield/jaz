@@ -8,7 +8,12 @@ export type CloudThreadGitRepoSpec = RepoAttachment
 
 // Omit untouched defaults so the server can treat them as optional.
 // An edited empty selection explicitly opts out of the project repositories.
-export function threadRepoSelection(project?: CloudGitRepoSpec[], override?: CloudGitRepoSpec[]) {
+export function threadRepoSelection(
+  picksRepos: boolean,
+  project?: CloudGitRepoSpec[],
+  override?: CloudGitRepoSpec[],
+) {
+  if (!picksRepos) return undefined
   return { selected: override ?? project ?? [], override }
 }
 

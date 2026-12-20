@@ -343,7 +343,8 @@ test('ten mixed-owner project repos stay inherited until the picker is edited', 
     return Response.json({ id: 'thread', owner_user_id: 'owner', status: 'idle' })
   })
   for (const override of [undefined, [], [repos[6]]]) {
-    const choice = api.threadRepoSelection(repos, override)
+    expect(api.threadRepoSelection(false, repos, override)).toBeUndefined()
+    const choice = api.threadRepoSelection(true, repos, override)
     expect(choice.selected).toEqual(override ?? repos)
     await api.createSession({ space_id: 'project', git_repos: choice.override })
   }

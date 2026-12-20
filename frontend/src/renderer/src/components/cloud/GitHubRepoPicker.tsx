@@ -73,7 +73,9 @@ export function ThreadRepoPicker({ value, onChange, ...menu }: PickerProps & {
       {...menu}
       label="Repositories"
       value={value}
-      onPick={(repo, selected) => onChange(selected ? value.filter((item) => repoKey(item.repo) !== repoKey(repo.repo)) : [...value, repo])}
+      onPick={(picked, selected) => onChange(selected
+        ? value.filter((item) => repoKey(item.repo) !== repoKey(picked.repo))
+        : [...value, picked])}
       trigger={(props) => (
         <button
           type="button"
