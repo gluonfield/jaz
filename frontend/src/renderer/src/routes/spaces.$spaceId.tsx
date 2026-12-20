@@ -107,8 +107,8 @@ function ProjectPage({ spaceId }: { spaceId: string }) {
       toast(isCloud ? 'No cloud models are configured for your workspace.' : 'Connect an agent in Settings before starting a chat.', 'danger')
       return
     }
-    if (controls.reasoningBlocked) {
-      toast('Model capabilities are still loading. Try again in a moment.', 'danger')
+    if (controls.modelError) {
+      toast(controls.modelError, 'danger')
       return
     }
     setCreating(true)

@@ -151,10 +151,8 @@ function NewSession({ scope }: { scope: ReturnType<typeof useCloudCatalogScope> 
       toast('Check the project workspace before starting a chat.', 'danger')
       return
     }
-    if (controls.reasoningBlocked) {
-      toast(controls.reasoningStatus === 'error'
-        ? 'Model capabilities are unavailable. Try again in a moment.'
-        : 'Model capabilities are still loading. Try again in a moment.', 'danger')
+    if (controls.modelError) {
+      toast(controls.modelError, 'danger')
       return
     }
     setCreating(true)

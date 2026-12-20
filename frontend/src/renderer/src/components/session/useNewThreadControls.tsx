@@ -15,6 +15,7 @@ import { useModelReasoningState } from '@/lib/modelReasoning'
 import {
   parseModelSelections,
   pickerEffortOptions,
+  unavailableModelMessage,
   type ModelSelection,
   type PickerAgentOption,
 } from '@/lib/modelPicker'
@@ -85,14 +86,17 @@ export function useNewThreadControls(
     settings: agentSettings,
     agent: nativeAgent,
     model: selectedModel,
-    reasoningEffort: selection?.effort ?? model.defaultEffort,
+    reasoningEffort: selection?.effort ?? '',
     provider,
   })
 
   const modelSuggestions = cloudSelection?.modelSuggestions ?? localReasoning.modelSuggestions
   const modelsLoading = !cloudSelection && (savedRuntimeChecking || localReasoning.modelsLoading)
   const effortOptions = cloudSelection?.effortOptions ?? localReasoning.reasoningOptions
-  const effort = cloudSelection?.effort ?? localReasoning.effectiveReasoningEffort
+  const unavailable = unavailableModelMessage(nativeAgent, selectedModel, modelSuggestions)
+  const effort = unavailable
+    ? selection?.effort ?? model.defaultEffort
+    : cloudSelection?.effort ?? localReasoning.effectiveReasoningEffort
   const reasoningStatus = cloudSelection ? 'ready' as const : savedRuntimeChecking ? 'pending' as const : localReasoning.reasoningStatus
   const reasoningBlocked = !cloudSelection && (savedRuntimeChecking || localReasoning.reasoningBlocked)
 
@@ -148,8 +152,11 @@ export function useNewThreadControls(
     model: selectedModel,
     modelSuggestions,
     modelsLoading,
-    reasoningStatus,
-    reasoningBlocked,
+    modelError: reasoningBlocked
+      ? reasoningStatus === 'error'
+        ? 'Model capabilities are unavailable. Try again in a moment.'
+        : 'Model capabilities are still loading. Try again in a moment.'
+      : unavailable,
     // ready means a start now uses the settled agent and model, or reports why it cannot.
     ready: runtimeReady && !(reasoningBlocked && reasoningStatus === 'pending'),
     setSelection,
@@ -227,6 +234,7 @@ export function AgentModelControls({
         value: controls.model,
         suggestions: controls.modelSuggestions,
         loading: controls.modelsLoading,
+        modelError: controls.modelError,
         effort: controls.effort,
         effortOptions: pickerEffortOptions(controls.effortOptions),
         fastMode: controls.fastMode ? { ...controls.fastMode, disabled } : undefined,

@@ -9,8 +9,7 @@ import { pluginsQuery } from '@/lib/api/plugins'
 import type { AgentSessionState, Bot } from '@/lib/api/types'
 import { useIsCloudViewer } from '@/lib/cloudSession'
 import { useAgentModelCatalog } from '@/lib/hooks/useAgentModelCatalog'
-import { type ModelSelection, pickerEffortOptions } from '@/lib/modelPicker'
-import { modelSuggestionFor } from '@/lib/modelSuggestion'
+import { type ModelSelection, pickerEffortOptions, unavailableModelMessage } from '@/lib/modelPicker'
 import { useUpdateBot } from './useUpdateBot'
 
 // The bot's agent, model, and plugin allowlist. A running agent's own options
@@ -38,8 +37,7 @@ export function BotAgentSettings({ bot, agentSession, working }: { bot: Bot; age
   const catalog = useAgentModelCatalog({ agent, model: shown.model, effort: shown.effort })
   const selectValue = catalog.agent
   const selectOptions = catalog.agentOptions
-  const unavailable = !catalog.usingCloud && agent === 'antigravity' && catalog.model &&
-    catalog.modelSuggestions.length > 0 && !modelSuggestionFor(catalog.modelSuggestions, catalog.model)
+  const unavailable = !catalog.usingCloud && unavailableModelMessage(agent, catalog.model, catalog.modelSuggestions)
   const inheritsAll = bot.plugins === undefined
   const selectedPlugins = new Set(bot.plugins ?? [])
   const pluginsLabel = inheritsAll
@@ -83,7 +81,7 @@ export function BotAgentSettings({ bot, agentSession, working }: { bot: Bot; age
           <ModelSelect
             key={selectValue}
             value={catalog.model}
-            effort={catalog.effort}
+            effort={unavailable ? shown.effort || catalog.effort : catalog.effort}
             suggestions={catalog.modelSuggestions}
             effortOptions={pickerEffortOptions(catalog.effortOptions)}
             loading={catalog.loading}
@@ -96,7 +94,7 @@ export function BotAgentSettings({ bot, agentSession, working }: { bot: Bot; age
       </Row>
       {unavailable ? (
         <p role="status" className="py-2 text-[12px] leading-relaxed text-danger">
-          This model is unavailable with the current sign-in. Choose another model or reconnect.
+          {unavailable}
         </p>
       ) : null}
       <Row label="Plugins">

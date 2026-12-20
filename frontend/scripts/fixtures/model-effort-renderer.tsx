@@ -48,14 +48,14 @@ function Composer() {
 }
 
 // Opens the picker over a saved pick, with the effort saved for the agent in Settings.
-async function openPicker(saved: { model: string; effort: string }, agentEffort: string) {
+async function openPicker(saved: { model: string; effort: string } | null, agentEffort: string) {
   localStorage.setItem(NEW_SESSION_AGENT_KEY, 'antigravity')
   localStorage.setItem(NEW_SESSION_MODELS_KEY, JSON.stringify({ 'antigravity/': saved }))
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
   client.setQueryData<AgentSettings>(keys.agentSettings, {
     agents: ['antigravity'],
     providers: [],
-    acp: { antigravity: { enabled: true, model: 'gemini-4-neon', reasoning_effort: agentEffort } },
+    acp: { antigravity: { enabled: true, model: 'gemini-4-neon-high', reasoning_effort: agentEffort } },
     acp_options: { antigravity: { supports_auth: true, reasoning_efforts: [] } },
     acp_auth: { antigravity: { authenticated: true, ready: true, api_key_configured: false, login_command_available: false } },
   })
@@ -63,7 +63,10 @@ async function openPicker(saved: { model: string; effort: string }, agentEffort:
   root.render(<QueryClientProvider key={++opened} client={client}><Composer /></QueryClientProvider>)
   await until(() => controls?.modelSuggestions.length)
   trigger().click()
-  await until(slider)
+  await until(() => document.querySelector('[role="menuitemradio"]'))
+  if (!slider()) {
+    return { message: document.querySelector('[role="dialog"] [role="status"]')?.textContent, blocked: Boolean(controls!.modelError) }
+  }
   return read()
 }
 
@@ -72,6 +75,7 @@ async function read() {
   await frame()
   await frame()
   await Promise.allSettled(document.getAnimations().map((animation) => animation.finished))
+  if (controls!.modelError) throw new Error(controls!.modelError)
   const { model, reasoning_effort } = controls!.sessionConfig()
   return {
     shown: trigger().getAttribute('aria-label')!.split(', ')[1],

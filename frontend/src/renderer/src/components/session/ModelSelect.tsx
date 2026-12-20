@@ -100,6 +100,7 @@ export function ModelSelect({
   effortOptions,
   agent,
   loading,
+  modelError,
   disabled,
   fastMode,
   placement,
@@ -112,6 +113,7 @@ export function ModelSelect({
   effortOptions: ReasoningEffortOption[]
   // Puts the agent's logo on the button and, with several options, agent tabs in the picker.
   agent?: AgentChoice
+  modelError?: string
   loading?: boolean
   disabled?: boolean
   fastMode?: FastModeControl
@@ -207,7 +209,11 @@ export function ModelSelect({
               })}
             />
           ) : null}
-          {listed || adjustable || fastMode ? (
+          {modelError && !loading ? (
+            <p role="status" className="mt-1.5 border-t border-border px-2.5 py-2 text-[12px] leading-relaxed text-ink-2">
+              {modelError}
+            </p>
+          ) : selected || adjustable || fastMode ? (
             <div className={`px-1 pt-1 ${listed ? 'mt-1.5 border-t border-border' : ''}`}>
               <div className="flex h-6 items-center px-1.5 text-[12px] font-medium">
                 <Roll value={effortLabel || 'No effort levels'} direction={effortDirection} className={effortClass || (effortLabel ? 'text-ink' : 'font-normal text-ink-3')} />

@@ -10,11 +10,14 @@ export default async function drive(window) {
     window.webContents.sendInputEvent({ type: 'mouseUp', ...point, button: 'left', clickCount: 1 })
     return page('read()')
   }
+  const inherited = await page("openPicker(null, 'medium')")
   const saved = await open('gemini-4-neon', 'xhigh', 'medium')
   const switched = await click('row("Gemini Carbon")')
   const chosen = await click('stop(2)')
   const dropped = await open('gemini-4-carbon', 'xhigh', 'medium')
   const unknown = await open('gemini-4-carbon', 'xhigh', '')
   const set = await click('stop(1)')
-  return { saved, switched, chosen, dropped, unknown, set }
+  const missing = await open('gemini-4-retired', 'high', 'medium')
+  const replaced = await click('row("Gemini Neon")')
+  return { inherited, saved, switched, chosen, dropped, unknown, set, missing, replaced }
 }

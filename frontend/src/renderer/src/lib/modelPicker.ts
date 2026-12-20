@@ -1,5 +1,5 @@
 import type { ReasoningEffortOption } from '@/lib/api/types'
-import type { ModelSuggestion } from '@/lib/modelSuggestion'
+import { formatModelLabel, modelSuggestionFor, type ModelSuggestion } from '@/lib/modelSuggestion'
 
 export interface PickerAgentOption {
   id: string
@@ -9,6 +9,11 @@ export interface PickerAgentOption {
 }
 
 export type ModelPickerOption = Pick<ModelSuggestion, 'value' | 'label' | 'aliases'> & { reasoning?: ModelSuggestion['reasoning'] }
+
+export function unavailableModelMessage(agent: string, model: string, models: ModelPickerOption[]): string {
+  if (agent !== 'antigravity' || !model || !models.length || modelSuggestionFor(models, model)) return ''
+  return `${formatModelLabel(model)} is unavailable with the current sign-in. Choose another model or reconnect.`
+}
 
 export interface ModelSelection {
   model: string

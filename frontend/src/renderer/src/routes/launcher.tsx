@@ -39,10 +39,7 @@ const DRAG_THRESHOLD = 6
 // model. A bot brings its own.
 function newTaskBlocked(controls: ReturnType<typeof useNewThreadControls>): string {
   if (!controls.runtimeAvailable) return 'Connect an agent in Settings before starting a session.'
-  if (!controls.reasoningBlocked) return ''
-  return controls.reasoningStatus === 'error'
-    ? 'Model capabilities are unavailable. Try again in a moment.'
-    : 'Model capabilities are still loading. Try again in a moment.'
+  return controls.modelError
 }
 
 function LauncherPage() {
