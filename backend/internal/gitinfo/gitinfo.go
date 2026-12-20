@@ -310,6 +310,30 @@ func BranchExists(ctx context.Context, dir, branch string) bool {
 }
 
 func RemoveManagedWorktree(ctx context.Context, dir, branch, message string) error {
+	return removeWorktree(ctx, dir, branch, func() error { return snapshotWorktree(ctx, dir, message) })
+}
+
+func RemoveCleanWorktree(ctx context.Context, dir string, expected Revision) error {
+	return removeWorktree(ctx, dir, expected.Branch, func() error {
+		if CurrentRevision(ctx, dir) != expected {
+			return fmt.Errorf("checkout changed during cleanup")
+		}
+		return CheckClean(ctx, dir)
+	})
+}
+
+func CheckClean(ctx context.Context, dir string) error {
+	out, err := git(ctx, dir, "--no-optional-locks", "status", "--porcelain", "--untracked-files=normal", "--ignored=matching", "--ignore-submodules=none")
+	if err != nil {
+		return err
+	}
+	if out != "" {
+		return fmt.Errorf("checkout contains local or ignored files")
+	}
+	return nil
+}
+
+func removeWorktree(ctx context.Context, dir, branch string, prepare func() error) error {
 	root, _, ok := mainCheckout(ctx, dir)
 	if !ok {
 		return fmt.Errorf("the session is not running on a worktree")
@@ -333,7 +357,7 @@ func RemoveManagedWorktree(ctx context.Context, dir, branch, message string) err
 	if err := preserveWorktreeReflog(ctx, dir); err != nil {
 		return err
 	}
-	if err := snapshotWorktree(ctx, dir, message); err != nil {
+	if err := prepare(); err != nil {
 		return err
 	}
 	if _, err := git(ctx, root, "-c", "status.showUntrackedFiles=normal", "worktree", "remove", dir); err != nil {
@@ -363,7 +387,7 @@ func preserveWorktreeReflog(ctx context.Context, dir string) error {
 		if unreferenced == "" {
 			continue
 		}
-		if _, err := git(ctx, dir, "update-ref", "refs/jaz/recovery/"+oid, oid); err != nil {
+		if err := PinRevision(ctx, dir, oid); err != nil {
 			return err
 		}
 	}

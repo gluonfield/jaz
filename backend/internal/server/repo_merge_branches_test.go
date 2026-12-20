@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gluonfield/jaz/backend/internal/gitinfo"
 	"github.com/gluonfield/jaz/backend/internal/storage"
@@ -170,4 +171,8 @@ func TestLocalCheckoutMergeSelectedWorktreeBranch(t *testing.T) {
 	if content, err := os.ReadFile(filepath.Join(repo, "file.txt")); err != nil || string(content) != "two\n" {
 		t.Fatalf("local checkout did not receive selected changes: %q, %v", content, err)
 	}
+	waitFor(t, 3*time.Second, func() bool {
+		_, err := os.Stat(child)
+		return os.IsNotExist(err)
+	})
 }

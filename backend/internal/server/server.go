@@ -335,7 +335,7 @@ func (s *Server) handleGetSession(w http.ResponseWriter, r *http.Request) {
 	case "transcript":
 		s.writeSessionTranscript(w, r, session)
 	case "repo/merge-branches":
-		repoapi.MergeBranches(w, r, optionalCwd(session))
+		repoapi.MergeBranches(w, r, optionalCwd(session), s.pruneManagedWorktreesSoon)
 	case "file":
 		s.handleSessionFile(w, r, session)
 	case "terminal":
@@ -383,7 +383,7 @@ func (s *Server) handleSessionAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if action == "repo/merge-branches" {
-		repoapi.MergeBranches(w, r, optionalCwd(session))
+		repoapi.MergeBranches(w, r, optionalCwd(session), s.pruneManagedWorktreesSoon)
 		return
 	}
 	if action == "repo/merge-from-main" {

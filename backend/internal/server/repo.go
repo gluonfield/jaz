@@ -225,7 +225,9 @@ func (s *Server) mergeSessionRepo(ctx context.Context, session storage.Session, 
 	if err != nil {
 		return "", gitinfo.Info{}, err
 	}
-	return root, gitinfo.Inspect(ctx, cwd), nil
+	info := gitinfo.Inspect(ctx, cwd)
+	s.pruneManagedWorktreesSoon()
+	return root, info, nil
 }
 
 func (s *Server) mergeFromMainSessionRepo(ctx context.Context, session storage.Session, rawMessage string) (gitinfo.Info, error) {
@@ -262,10 +264,8 @@ func repoCommitMessage(session storage.Session, raw string) string {
 	return firstNonEmpty(strings.TrimSpace(raw), strings.TrimSpace(session.Title), "jaz session changes")
 }
 
-func (s *Server) PruneManagedWorktrees(ctx context.Context) {
-	s.worktreePruneMu.Lock()
-	defer s.worktreePruneMu.Unlock()
-	pruner := worktrees.Pruner{
+func (s *Server) worktreePruner() worktrees.Pruner {
+	return worktrees.Pruner{
 		Store:     s.Store,
 		Workspace: s.Workspace,
 		Runtime:   s.ACP,
@@ -273,7 +273,25 @@ func (s *Server) PruneManagedWorktrees(ctx context.Context) {
 		Terminal:  s.terminalManager().Active,
 		Log:       s.logger().WithPrefix("worktrees"),
 	}
-	if err := pruner.Prune(ctx); err != nil {
+}
+
+func (s *Server) PruneManagedWorktrees(ctx context.Context) {
+	s.sweepStorage(ctx, false)
+}
+
+func (s *Server) MaintainStorage(ctx context.Context) {
+	s.sweepStorage(ctx, true)
+}
+
+func (s *Server) sweepStorage(ctx context.Context, maintenance bool) {
+	s.worktreePruneMu.Lock()
+	defer s.worktreePruneMu.Unlock()
+	pruner := s.worktreePruner()
+	sweep := pruner.Prune
+	if maintenance {
+		sweep = pruner.Maintain
+	}
+	if err := sweep(ctx); err != nil {
 		s.logger().WithPrefix("worktrees").Warn("prune failed", "error", err)
 	}
 }
@@ -298,7 +316,7 @@ func (s *Server) missingWorktreeInfo(ctx context.Context, session storage.Sessio
 		WorktreeMissing: true,
 		WorktreeBranch:  worktree.Branch,
 	}
-	if worktree.ProjectPath != "" && gitinfo.BranchExists(ctx, worktree.ProjectPath, worktree.Branch) {
+	if worktrees.Restorable(ctx, s.Workspace, worktree) {
 		info.WorktreeRestorable = true
 	}
 	return info, true

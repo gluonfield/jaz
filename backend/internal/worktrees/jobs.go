@@ -33,6 +33,9 @@ func IsJobDirectory(workspace, cwd string) bool {
 }
 
 func newJobHome(workspace string) (string, error) {
+	if err := checkRoot(workspace); err != nil {
+		return "", err
+	}
 	root, err := filepath.Abs(jobRoot(workspace))
 	if err != nil {
 		return "", err
@@ -80,10 +83,17 @@ func RunJob(ctx context.Context, workspace, repo, base string, args []string, st
 		return err
 	}
 
+	env, err := buildEnvironment(workspace, slug, cache)
+	if err != nil {
+		return err
+	}
 	cmd := exec.CommandContext(ctx, args[0], args[1:]...)
 	cmd.Dir = worktree
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdin, stdout, stderr
 	cmd.Env = append(cmd.Environ(), "JAZ_WORKTREE_CACHE="+cache)
+	for key, value := range env {
+		cmd.Env = append(cmd.Env, key+"="+value)
+	}
 	process := subprocess.New(cmd)
 	runErr := cmd.Start()
 	if runErr == nil {
@@ -147,6 +157,14 @@ func releaseFinishedJob(ctx context.Context, workspace, home string, store sessi
 	if err := json.Unmarshal(raw, &job); err != nil {
 		return time.Time{}, err
 	}
+	if job.MergedHead == "" {
+		set := filepath.Join(home, "cache", "simulators")
+		if info, err := os.Lstat(set); err == nil && info.IsDir() {
+			if err := expireSimulators(ctx, set, simctl); err != nil {
+				return time.Time{}, err
+			}
+		}
+	}
 	if err := releaseRegisteredCheckout(ctx, workspace, home, job, store); err != nil {
 		return time.Time{}, err
 	}
@@ -175,10 +193,16 @@ func releaseRegisteredCheckout(ctx context.Context, workspace, home string, job 
 	if err := gitinfo.CheckWorktree(ctx, job.Path, job.Project); err != nil {
 		return err
 	}
+	if job.MergedHead != "" {
+		return gitinfo.RemoveCleanWorktree(ctx, job.Path, gitinfo.Revision{Head: job.MergedHead, Branch: job.Branch})
+	}
 	return gitinfo.RemoveManagedWorktree(ctx, job.Path, job.Branch, "Save worktree job changes")
 }
 
 func SweepJobs(ctx context.Context, workspace string, store sessionReader, logger *log.Logger) error {
+	if err := checkRoot(workspace); err != nil {
+		return err
+	}
 	root, err := filepath.Abs(jobRoot(workspace))
 	if err != nil {
 		return err

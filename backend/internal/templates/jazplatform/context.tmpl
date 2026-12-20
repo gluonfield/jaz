@@ -28,6 +28,7 @@ Standing instructions are stored in Jaz Cloud rather than local `~/.jaz/*.md` fi
 - {{ .RuntimePaths.SessionsPath }}: mirrored sessions.
 - {{ .RuntimePaths.DefaultWorkspace }}: default workspace.
 - {{ .RuntimePaths.WorktreesPath }}: ACP worktrees.
+- When available, use `$JAZ_RUN_DIR` for disposable builds, tests, renders and scratch. Use `$JAZ_OUTPUT_DIR` for durable files you deliver and link their absolute paths. Keep shared package caches. For disposable Apple simulators use `xcrun simctl --set "$JAZ_SIMULATOR_SET"` on every operation, including creation.
 
 Standing instructions (`AGENTS.md`) are stored in Jaz's database and shared across sessions.
 - `AGENTS.md` contains the user's standing rules for durable instructions ("always", "never", "from now on", "stop doing X"), not one-off direction for the task at hand.

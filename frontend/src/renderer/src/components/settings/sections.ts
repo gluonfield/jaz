@@ -7,6 +7,7 @@ import {
   Brain,
   ChartNoAxesColumn,
   Globe,
+  HardDrive,
   Keyboard,
   Laptop,
   Layers,
@@ -24,6 +25,7 @@ import { useSyncExternalStore } from 'react'
 
 export type SettingsSection =
   | 'general'
+  | 'storage'
   | 'notifications'
   | 'appearance'
   | 'personalization'
@@ -72,6 +74,7 @@ export const SETTINGS_SECTIONS: SettingsNavItem[] = [
   { id: 'usage', label: 'Usage', icon: ChartNoAxesColumn, group: 'workspace', wide: true },
   { id: 'archived', label: 'Archived threads', icon: ArchiveRestore, group: 'workspace' },
   { id: 'general', label: 'General', icon: SlidersHorizontal, group: 'app' },
+  { id: 'storage', label: 'Storage', icon: HardDrive, group: 'app', requiresLocal: true },
   { id: 'appearance', label: 'Appearance', icon: Palette, group: 'app' },
   { id: 'notifications', label: 'Notifications', icon: Bell, group: 'app' },
   { id: 'keyboard', label: 'Keyboard shortcuts', icon: Keyboard, group: 'app' },

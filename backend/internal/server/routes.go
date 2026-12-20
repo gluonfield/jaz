@@ -7,12 +7,16 @@ import (
 
 	"github.com/gluonfield/jaz/backend/internal/api"
 	"github.com/gluonfield/jaz/backend/internal/cloudsync"
+	"github.com/gluonfield/jaz/backend/internal/httpapi/storageusage"
 	"github.com/gluonfield/jaz/backend/internal/serverconfig"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
 func (s *Server) Handler() http.Handler {
 	mux := workspaceMux{ServeMux: http.NewServeMux(), adapters: make(map[string]bool)}
+	localStorage := storageusage.New(s.Root, s.worktreePruner())
+	mux.HandleFunc("GET /v1/local/storage", localStorage)
+	mux.HandleFunc("POST /v1/local/storage", localStorage)
 	mux.HandleFunc("GET /health", s.handleHealth)
 	mux.HandleFunc("GET /.well-known/jaz-server", s.handleServerDiscovery)
 	mux.HandleFunc("GET /v1/auth/check", s.handleAuthCheck)

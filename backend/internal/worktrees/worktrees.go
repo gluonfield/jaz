@@ -33,6 +33,20 @@ func LockCheckout(workspace, cwd string) func() {
 	return checkoutLocks.Lock(path)
 }
 
+func checkRoot(workspace string) error {
+	info, err := os.Lstat(filepath.Join(workspace, ".worktrees"))
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !info.IsDir() {
+		return fmt.Errorf("invalid worktree root")
+	}
+	return nil
+}
+
 func checkoutPath(workspace, cwd string) string {
 	if workspace == "" || cwd == "" {
 		return ""
@@ -125,7 +139,13 @@ func Ensure(ctx context.Context, store sessionReader, workspace string, session 
 
 func ensure(ctx context.Context, store sessionReader, workspace string, worktree Worktree) error {
 	defer LockCheckout(workspace, worktree.Cwd)()
-	if _, err := os.Stat(worktree.Cwd); err == nil {
+	if err := checkRoot(workspace); err != nil {
+		return err
+	}
+	if info, err := os.Lstat(worktree.Cwd); err == nil {
+		if !info.IsDir() {
+			return fmt.Errorf("invalid checkout path %s", worktree.Cwd)
+		}
 		return nil
 	} else if !os.IsNotExist(err) {
 		return err
@@ -137,5 +157,34 @@ func ensure(ctx context.Context, store sessionReader, workspace string, worktree
 	if worktree.ProjectPath == "" {
 		return fmt.Errorf("session worktree is missing and has no project path")
 	}
-	return gitinfo.RestoreManagedWorktree(ctx, worktree.ProjectPath, worktree.Cwd, worktree.Branch)
+	record, registrationErr := readRegistration(workspace, worktree.Cwd)
+	if registrationErr != nil && !os.IsNotExist(registrationErr) {
+		return registrationErr
+	}
+	if registrationErr == nil && record.Project != worktree.ProjectPath {
+		return fmt.Errorf("worktree project changed")
+	}
+	if record.Released != "" {
+		if err := gitinfo.RecoverBranch(ctx, worktree.ProjectPath, worktree.Branch, record.Released); err != nil {
+			return err
+		}
+	}
+	if err := gitinfo.RestoreManagedWorktree(ctx, worktree.ProjectPath, worktree.Cwd, worktree.Branch); err != nil {
+		return err
+	}
+	if registrationErr == nil {
+		return record.bind(ctx, workspace, worktree.Cwd)
+	}
+	return nil
+}
+
+func Restorable(ctx context.Context, workspace string, w Worktree) bool {
+	if w.ProjectPath == "" {
+		return false
+	}
+	record, err := readRegistration(workspace, w.Cwd)
+	if os.IsNotExist(err) || err == nil && record.Released == "" {
+		return gitinfo.BranchExists(ctx, w.ProjectPath, w.Branch)
+	}
+	return err == nil && record.Project == w.ProjectPath && gitinfo.CanRecover(ctx, w.ProjectPath, w.Branch, record.Released)
 }

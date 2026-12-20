@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gluonfield/jaz/backend/internal/gitinfo"
 	"github.com/gluonfield/jaz/backend/internal/mcpsession"
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/storage"
@@ -23,6 +24,9 @@ func TestArchiveThreadTool(t *testing.T) {
 		t.Skip("git not installed")
 	}
 	workspace, _, worktree, store, target := managedWorktreeSession(t, "finished-work", storage.RuntimeACP)
+	if err := gitinfo.CommitAll(t.Context(), worktree, "save"); err != nil {
+		t.Fatal(err)
+	}
 	create := func(input storage.CreateSession) storage.Session {
 		t.Helper()
 		session, err := store.CreateSession(input)

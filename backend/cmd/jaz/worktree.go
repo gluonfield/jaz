@@ -33,19 +33,9 @@ func runWorktree(args []string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 	if *workspace == "" || args[0] != "run" {
-		cfg, err := configloader.Load()
+		root, err := resolveWorkspace(workspace)
 		if err != nil {
 			return err
-		}
-		root := cfg.Jaz.Root
-		if root == "" {
-			root = sqlitestore.DefaultRoot()
-		}
-		if *workspace == "" {
-			*workspace = cfg.Jaz.Workspace
-			if *workspace == "" {
-				*workspace = runtimefiles.New(root).DefaultWorkspace
-			}
 		}
 		if args[0] != "run" {
 			sessions, err := sqlitestore.ReadWorktreeSessions(root)
@@ -71,5 +61,26 @@ func runWorktree(args []string) error {
 			return nil
 		}
 	}
+	if err := worktrees.CheckSpace(ctx, *workspace); err != nil {
+		return err
+	}
 	return worktrees.RunJob(ctx, *workspace, repo, base, flags.Args(), os.Stdin, os.Stdout, os.Stderr)
+}
+
+func resolveWorkspace(workspace *string) (string, error) {
+	cfg, err := configloader.Load()
+	if err != nil {
+		return "", err
+	}
+	root := cfg.Jaz.Root
+	if root == "" {
+		root = sqlitestore.DefaultRoot()
+	}
+	if *workspace == "" {
+		*workspace = cfg.Jaz.Workspace
+		if *workspace == "" {
+			*workspace = runtimefiles.New(root).DefaultWorkspace
+		}
+	}
+	return root, nil
 }

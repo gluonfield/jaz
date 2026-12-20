@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -12,6 +13,7 @@ import (
 	"github.com/charmbracelet/log"
 	acpschema "github.com/gluonfield/acp-transport/acp"
 	"github.com/gluonfield/acp-transport/jsonrpc"
+	"github.com/gluonfield/jaz/backend/internal/mcpsession"
 	"github.com/gluonfield/jaz/backend/internal/projects"
 	"github.com/gluonfield/jaz/backend/internal/promptmodule"
 	"github.com/gluonfield/jaz/backend/internal/provider"
@@ -342,6 +344,15 @@ func (m *Manager) connectWithHandler(ctx context.Context, name string, cfg Agent
 	if err != nil {
 		return nil, err
 	}
+	if tools != nil && cfg.URL == "" && !cfg.BuiltinBridge && m.cfg.Workspace != "" {
+		paths, err := worktrees.Environment(m.cfg.Workspace, mcpsession.ID(ctx))
+		if err != nil {
+			return nil, err
+		}
+		for key, value := range paths {
+			env[key] = value
+		}
+	}
 	if modelMetadata != "" {
 		env[codexModelMetadataEnv] = modelMetadata
 	}
@@ -616,7 +627,7 @@ func (m *Manager) createSession(ctx context.Context, req SpawnRequest, queue []s
 	if err != nil {
 		return createdSession{}, m.abandonSession(session, err)
 	}
-	if session.RuntimeRef.AdditionalDirectories, err = m.prepareFolders(ctx, req.Folders, session.Slug); err != nil {
+	if session.RuntimeRef.AdditionalDirectories, err = m.prepareFolders(ctx, req.Folders, session.Slug, session.ID); err != nil {
 		return createdSession{}, m.abandonSession(session, err)
 	}
 	session.QueuedMessages = queue
@@ -649,6 +660,11 @@ func (m *Manager) prepareSessionConfig(ctx context.Context, req SpawnRequest) (S
 	req.WorkspaceID = m.spawnWorkspace(req)
 	if err := m.placeDelegatedThread(ctx, &req); err != nil {
 		return req, AgentConfig{}, "", err
+	}
+	if req.SourceType == storage.SourceBotWorker && m.cfg.Workspace != "" && (req.Worktree || slices.ContainsFunc(req.Folders, func(f Folder) bool { return f.Worktree })) {
+		if err := worktrees.CheckSpace(ctx, m.cfg.Workspace); err != nil {
+			return req, cfg, effort, err
+		}
 	}
 	if req.Directory == "" && req.Home == "" && !req.Worktree {
 		req.Home = runtimefiles.New(m.cfg.Root).Chats

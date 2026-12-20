@@ -12,7 +12,7 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/httpapi"
 )
 
-func MergeBranches(w http.ResponseWriter, r *http.Request, cwd string) {
+func MergeBranches(w http.ResponseWriter, r *http.Request, cwd string, merged func()) {
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
 	if r.Method == http.MethodPost {
@@ -35,6 +35,7 @@ func MergeBranches(w http.ResponseWriter, r *http.Request, cwd string) {
 			return
 		}
 		httpapi.WriteJSON(w, http.StatusOK, gitinfo.Inspect(ctx, cwd))
+		merged()
 		return
 	}
 	branches, err := gitinfo.MergeBranches(ctx, cwd)

@@ -152,3 +152,51 @@ func checkNestedGit(dir string) error {
 		return nil
 	})
 }
+
+func IncludedIn(ctx context.Context, repo, branch, head string) bool {
+	if branch == "" || head == "" {
+		return false
+	}
+	_, err := git(ctx, repo, "merge-base", "--is-ancestor", head, "refs/heads/"+branch)
+	return err == nil
+}
+
+func UntrackedDirectory(ctx context.Context, dir string) bool {
+	files, err := git(ctx, filepath.Dir(dir), "ls-files", "-z", "--", filepath.Base(dir))
+	return err == nil && files == ""
+}
+
+func PinRevision(ctx context.Context, dir, head string) error {
+	_, err := git(ctx, dir, "update-ref", "refs/jaz/recovery/"+head, head)
+	return err
+}
+
+func CanRecover(ctx context.Context, repo, branch, head string) bool {
+	current, err := git(ctx, repo, "rev-parse", "--verify", "--quiet", "refs/heads/"+branch)
+	if err == nil {
+		return current == head
+	}
+	pinned, err := git(ctx, repo, "rev-parse", "--verify", "--quiet", "refs/jaz/recovery/"+head)
+	return err == nil && pinned == head
+}
+
+func RecoverBranch(ctx context.Context, repo, branch, head string) error {
+	if !CanRecover(ctx, repo, branch, head) {
+		return fmt.Errorf("branch %q has moved or its saved commit is unavailable", branch)
+	}
+	if BranchExists(ctx, repo, branch) {
+		return nil
+	}
+	_, err := git(ctx, repo, "branch", "--", branch, head)
+	return err
+}
+
+func MergedCheckout(ctx context.Context, dir string) (Revision, bool) {
+	info, err := os.Lstat(filepath.Join(dir, ".git"))
+	if err != nil || !info.Mode().IsRegular() || CheckClean(ctx, dir) != nil {
+		return Revision{}, false
+	}
+	root, target, linked := mainCheckout(ctx, dir)
+	rev := CurrentRevision(ctx, dir)
+	return rev, linked && IncludedIn(ctx, root, target, rev.Head) && CheckWorktree(ctx, dir, root) == nil
+}

@@ -17,6 +17,9 @@ import (
 
 func TestWorktreeJobCleansUpAfterFailure(t *testing.T) {
 	if cache := os.Getenv("JAZ_WORKTREE_CACHE"); cache != "" && os.Getenv("JAZ_TEST_WORKTREE_JOB") == "run" {
+		if os.Getenv("JAZ_RUN_DIR") != cache || os.Getenv("JAZ_OUTPUT_DIR") == "" || filepath.Base(os.Getenv("GOCACHE")) != "go" {
+			t.Fatal("job did not receive managed storage")
+		}
 		if err := os.WriteFile(filepath.Join(cache, "cache.dat"), []byte("generated"), 0o600); err != nil {
 			t.Fatal(err)
 		}

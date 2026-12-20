@@ -33,6 +33,9 @@ func TestBotWorktreeIsKeptUntilEveryOwnerIsArchivedAndStopped(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(nested, "review.txt"), []byte("review evidence\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	if err := gitinfo.CommitAll(t.Context(), worktree, "save review"); err != nil {
+		t.Fatal(err)
+	}
 	peer, err := store.CreateSession(storage.CreateSession{Slug: "review", ParentID: worker.ID, SourceType: storage.SourceBotWorker, SourceID: "bot", Runtime: storage.RuntimeACP, RuntimeRef: &storage.RuntimeRef{Cwd: nested, ProjectPath: nested}})
 	if err != nil {
 		t.Fatal(err)
@@ -62,7 +65,7 @@ func TestBotWorktreeIsKeptUntilEveryOwnerIsArchivedAndStopped(t *testing.T) {
 		t.Fatal(err)
 	}
 	if content, err := os.ReadFile(filepath.Join(worktree, "file.txt")); err != nil || string(content) != "two\n" {
-		t.Fatalf("uncommitted work was not recoverable: %q, %v", content, err)
+		t.Fatalf("worker changes were not recoverable: %q, %v", content, err)
 	}
 	if content, err := os.ReadFile(filepath.Join(nested, "review.txt")); err != nil || string(content) != "review evidence\n" {
 		t.Fatalf("reviewer's directory was not recoverable: %q, %v", content, err)

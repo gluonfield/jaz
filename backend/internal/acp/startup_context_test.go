@@ -19,12 +19,16 @@ type fakeStartupConfig struct {
 	Args               []string
 	CopilotDirectories string
 	ClaudeConnectors   string
+	RunDir             string
+	GoCache            string
 }
 
 func captureStartup(t *testing.T, path string) {
 	t.Helper()
 	startup, err := json.Marshal(fakeStartupConfig{
 		Args:               os.Args,
+		RunDir:             os.Getenv("JAZ_RUN_DIR"),
+		GoCache:            os.Getenv("GOCACHE"),
 		CopilotDirectories: os.Getenv("COPILOT_CUSTOM_INSTRUCTIONS_DIRS"),
 		ClaudeConnectors:   os.Getenv("ENABLE_CLAUDEAI_MCP_SERVERS"),
 	})
@@ -102,7 +106,7 @@ func TestTurnOneUsesNativeStartupContextAcrossACPAgents(t *testing.T) {
 			if userTurns != 1 {
 				t.Fatalf("got %d provider prompts", userTurns)
 			}
-			startup = readStartupInstructions(t, agent, capture, config, startup)
+			startup = readStartupInstructions(t, agent, capture, config, startup, session.ID)
 			for _, marker := range []string{"Base startup policy", "Standing rules fixture", "Memory fixture", "Project fixture", "Bot identity fixture"} {
 				if !strings.Contains(startup, marker) {
 					t.Fatalf("startup instructions omit %q", marker)
@@ -112,7 +116,7 @@ func TestTurnOneUsesNativeStartupContextAcrossACPAgents(t *testing.T) {
 	}
 }
 
-func readStartupInstructions(t *testing.T, agent, capture, config, session string) string {
+func readStartupInstructions(t *testing.T, agent, capture, config, session, id string) string {
 	t.Helper()
 	var startup fakeStartupConfig
 	data, err := os.ReadFile(capture)
@@ -121,6 +125,9 @@ func readStartupInstructions(t *testing.T, agent, capture, config, session strin
 	}
 	if err := json.Unmarshal(data, &startup); err != nil {
 		t.Fatal(err)
+	}
+	if filepath.Base(startup.RunDir) != id || filepath.Base(startup.GoCache) != "go" {
+		t.Fatalf("agent storage paths = %q and %q", startup.RunDir, startup.GoCache)
 	}
 	var path string
 	switch agent {

@@ -90,6 +90,7 @@ test('SETTINGS_SECTIONS places Workspace group first and App group second with e
   ])
   expect(appIds).toEqual([
     'general',
+    'storage',
     'appearance',
     'notifications',
     'keyboard',
@@ -126,6 +127,7 @@ test('visibleSettingsSections enforces requiresCloud and requiresLocal boundarie
   expect(cloudOnlyIds).not.toContain('providers')
   expect(cloudOnlyIds).not.toContain('browser')
   expect(cloudOnlyIds).not.toContain('computer')
+  expect(cloudOnlyIds).not.toContain('storage')
 
   const cloudOnlyDisconnectedIds = visibleSettingsSections(true, false, false).map((item) => item.id)
   expect(cloudOnlyDisconnectedIds).not.toContain('machines')

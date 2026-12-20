@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/gluonfield/jaz/backend/internal/gitinfo"
 	"github.com/gluonfield/jaz/backend/internal/pathsafe"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	"github.com/gluonfield/jaz/backend/internal/worktrees"
@@ -76,7 +75,7 @@ func (m *Manager) prepareSessionDir(ctx context.Context, req SpawnRequest, cfg A
 	if !req.Worktree {
 		return abs, projectPath, nil
 	}
-	worktree, repo, err := gitinfo.AddRegisteredWorktree(ctx, workspace, abs, slug, branch, register)
+	worktree, repo, err := worktrees.Create(ctx, workspace, abs, slug, branch, id, register)
 	if err != nil {
 		return "", "", err
 	}
@@ -87,7 +86,7 @@ func (m *Manager) prepareSessionDir(ctx context.Context, req SpawnRequest, cfg A
 // prepareFolders gives a session its further working directories, each on a
 // worktree of its own when asked, named after the session with the folder's
 // position so that it cannot clash with another session's.
-func (m *Manager) prepareFolders(ctx context.Context, folders []Folder, slug string) ([]storage.RuntimeDirectory, error) {
+func (m *Manager) prepareFolders(ctx context.Context, folders []Folder, slug, id string) ([]storage.RuntimeDirectory, error) {
 	if len(folders) == 0 {
 		return nil, nil
 	}
@@ -101,7 +100,7 @@ func (m *Manager) prepareFolders(ctx context.Context, folders []Folder, slug str
 			dirs = append(dirs, storage.RuntimeDirectory{Cwd: folder.Path})
 			continue
 		}
-		worktree, repo, err := gitinfo.AddWorktree(ctx, workspace, folder.Path, fmt.Sprintf("%s.%d", slug, i+1), "")
+		worktree, repo, err := worktrees.Create(ctx, workspace, folder.Path, fmt.Sprintf("%s.%d", slug, i+1), "", id, nil)
 		if err != nil {
 			return dirs, err
 		}

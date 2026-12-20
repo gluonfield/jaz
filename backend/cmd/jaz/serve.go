@@ -495,7 +495,7 @@ func startServer(
 				defer close(worktreesStopped)
 				select {
 				case <-recovered:
-					app.RunWorktreeMaintenance(loopCtx, store, handler.Workspace, handler.PruneManagedWorktrees, logger.WithPrefix("worktrees"))
+					app.RunWorktreeMaintenance(loopCtx, store, handler.Workspace, handler.MaintainStorage, logger.WithPrefix("worktrees"))
 				case <-loopCtx.Done():
 				}
 			}()

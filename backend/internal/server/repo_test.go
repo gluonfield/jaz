@@ -17,6 +17,7 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	jsonstore "github.com/gluonfield/jaz/backend/internal/storage/json"
 	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
+	"github.com/gluonfield/jaz/backend/internal/worktrees"
 )
 
 func TestSessionRepoChangesAndDiff(t *testing.T) {
@@ -143,6 +144,9 @@ func TestArchivePrunesAndRestoresManagedWorktree(t *testing.T) {
 		t.Skip("git not installed")
 	}
 	workspace, _, worktree, store, session := managedWorktreeSession(t, "managed-thread", storage.RuntimeACP)
+	if err := gitinfo.CommitAll(t.Context(), worktree, "ready"); err != nil {
+		t.Fatal(err)
+	}
 	server := &Server{Store: store, Workspace: workspace}
 	handler := server.Handler()
 
@@ -221,17 +225,11 @@ func TestPruneSkipsManagedWorktreeOfThreadInUse(t *testing.T) {
 		t.Skip("git not installed")
 	}
 	workspace, repo, worktree, store, session := managedWorktreeSession(t, "used-acp-thread", storage.RuntimeACP)
-	folder, folderRepo, err := gitinfo.AddWorktree(t.Context(), workspace, repo, session.Slug+".1", "")
+	folder, folderRepo, err := worktrees.Create(t.Context(), workspace, repo, session.Slug+".1", "", session.ID, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(repo, ".git", "info", "exclude"), []byte("runs/\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Mkdir(filepath.Join(folder, "runs"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(folder, "runs", "build.cache"), []byte("generated\n"), 0o644); err != nil {
+	if err := gitinfo.CommitAll(t.Context(), worktree, "ready"); err != nil {
 		t.Fatal(err)
 	}
 	session.RuntimeRef.AdditionalDirectories = []storage.RuntimeDirectory{{Cwd: folder, ProjectPath: folderRepo}}
@@ -289,13 +287,7 @@ func managedWorktreeSession(t *testing.T, slug, runtime string) (workspace, repo
 	git(repo, "add", "-A")
 	git(repo, "commit", "-q", "-m", "init")
 	var err error
-	worktree, repo, err = gitinfo.AddWorktree(ctx, workspace, repo, slug, "")
-	if err != nil {
-		t.Fatalf("AddWorktree: %v", err)
-	}
-	if err := os.WriteFile(filepath.Join(worktree, "file.txt"), []byte("two\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	worktree = filepath.Join(workspace, ".worktrees", slug)
 	store, err = sqlitestore.New(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -308,6 +300,13 @@ func managedWorktreeSession(t *testing.T, slug, runtime string) (workspace, repo
 		RuntimeRef: &storage.RuntimeRef{Type: runtime, Cwd: worktree, ProjectPath: repo},
 	})
 	if err != nil {
+		t.Fatal(err)
+	}
+	worktree, repo, err = worktrees.Create(ctx, workspace, repo, slug, "", session.ID, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(worktree, "file.txt"), []byte("two\n"), 0644); err != nil {
 		t.Fatal(err)
 	}
 	return workspace, repo, worktree, store, session

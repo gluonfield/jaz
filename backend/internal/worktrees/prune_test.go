@@ -1,0 +1,140 @@
+package worktrees
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/charmbracelet/log"
+	"github.com/gluonfield/jaz/backend/internal/gitinfo"
+	"github.com/gluonfield/jaz/backend/internal/sessionlock"
+	"github.com/gluonfield/jaz/backend/internal/storage"
+	jsonstore "github.com/gluonfield/jaz/backend/internal/storage/json"
+)
+
+func TestInactiveCheckoutLimitAndResume(t *testing.T) {
+	repo, git := jobRepo(t)
+	root := t.TempDir()
+	store, err := jsonstore.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := Pruner{Workspace: root, Store: store, Lock: sessionlock.New().Lock, Terminal: func(string) bool { return false }, Log: log.Default()}
+	var threads []storage.Session
+	for i := 0; i < inactiveCount+2; i++ {
+		slug := fmt.Sprintf("idle-%02d", i)
+		s, err := store.CreateSession(storage.CreateSession{Slug: slug, RuntimeRef: &storage.RuntimeRef{Cwd: filepath.Join(root, ".worktrees", slug), ProjectPath: repo}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := Create(t.Context(), root, repo, slug, "", s.ID, nil); err != nil {
+			t.Fatal(err)
+		}
+		if i == 0 {
+			s.Pinned = true
+			if err := store.SaveSession(s); err != nil {
+				t.Fatal(err)
+			}
+		}
+		threads = append(threads, s)
+	}
+	old := threads[1]
+	git("-C", old.RuntimeRef.Cwd, "commit", "--allow-empty", "-qm", "unpublished")
+	tip := gitinfo.CurrentRevision(t.Context(), old.RuntimeRef.Cwd)
+	if err := p.Prune(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(old.RuntimeRef.Cwd); err != nil {
+		t.Fatal("recent checkout removed")
+	}
+	if err := p.prune(t.Context(), "", time.Now().Add(2*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	for i, s := range threads {
+		_, err := os.Stat(s.RuntimeRef.Cwd)
+		if i == 1 && !os.IsNotExist(err) || i != 1 && err != nil {
+			t.Fatalf("unexpected retention at %d: %v", i, err)
+		}
+	}
+	if err := Ensure(t.Context(), store, root, old); err != nil {
+		t.Fatal(err)
+	}
+	if got := gitinfo.CurrentRevision(t.Context(), old.RuntimeRef.Cwd); got != tip {
+		t.Fatal(got)
+	}
+}
+
+func TestRegistrationFailurePreventsCheckout(t *testing.T) {
+	repo, _ := jobRepo(t)
+	root := t.TempDir()
+	if err := os.Mkdir(filepath.Join(root, stateDir), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := Create(t.Context(), root, repo, "unsafe", "", "thread", nil); err == nil {
+		t.Fatal("adopted unknown storage")
+	}
+	if gitinfo.BranchExists(t.Context(), repo, "jaz/unsafe") {
+		t.Fatal("Git checkout preceded registration")
+	}
+}
+
+func TestRefuseRedirectedWorktrees(t *testing.T) {
+	repo, _ := jobRepo(t)
+	root := t.TempDir()
+	if err := os.Symlink(t.TempDir(), filepath.Join(root, ".worktrees")); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := Create(t.Context(), root, repo, "redirected", "", "thread", nil); err == nil {
+		t.Fatal("created checkout outside managed root")
+	}
+}
+
+func TestLegacyCheckoutRequiresReviewAndStillMergedTip(t *testing.T) {
+	repo, git := jobRepo(t)
+	workspace := t.TempDir()
+	path := filepath.Join(workspace, ".worktrees", "legacy")
+	git("worktree", "add", "-b", "jaz/legacy", path)
+	store, err := jsonstore.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := Pruner{Workspace: workspace, Store: store, Lock: sessionlock.New().Lock, Terminal: func(string) bool { return false }, Log: log.Default()}
+	thread, err := store.CreateSession(storage.CreateSession{Slug: "legacy", RuntimeRef: &storage.RuntimeRef{Cwd: path, ProjectPath: repo}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetArchived(thread.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Prune(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	selectItem := func() Item {
+		t.Helper()
+		view, err := p.Inspect(t.Context(), "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(view.Items) != 1 || view.Items[0].Token == "" {
+			t.Fatalf("missing legacy checkout: %+v", view)
+		}
+		return view.Items[0]
+	}
+	old := selectItem()
+	git("-C", path, "commit", "--allow-empty", "-qm", "new work")
+	if err := p.Reclaim(t.Context(), old); err == nil {
+		t.Fatal("removed new work")
+	}
+	git("merge", "--ff-only", "jaz/legacy")
+	if err := p.Reclaim(t.Context(), selectItem()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(path); !os.IsNotExist(err) {
+		t.Fatalf("checkout remains: %v", err)
+	}
+	if err := Ensure(t.Context(), store, workspace, thread); err != nil {
+		t.Fatal(err)
+	}
+}

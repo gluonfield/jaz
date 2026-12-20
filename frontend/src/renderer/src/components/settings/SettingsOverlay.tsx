@@ -33,6 +33,7 @@ import {
   useExperimentalFeaturesEnabled,
   visibleSettingsSections,
 } from './sections'
+import { StorageSettings } from '@/components/settings/StorageSettings'
 import { UsageSettings } from './UsageSettings'
 import { VaultSettings } from './VaultSettings'
 import { VoiceSettings } from '@/components/settings/VoiceSettings'
@@ -196,6 +197,8 @@ function SectionContent({
   switch (section) {
     case 'voice':
       return <VoiceSettings />
+    case 'storage':
+      return <StorageSettings />
     case 'general':
       return <GeneralSettings />
     case 'notifications':
