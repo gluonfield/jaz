@@ -8,6 +8,7 @@ test('Pay-as-you-go keeps its project and prevents a second login while the brow
       requests: [{ project: 'example-project', location: 'global', pay_as_you_go: true }],
       project: 'example-project',
       locked: true,
+      acceptsCode: false,
     },
   })
 }, 30_000)

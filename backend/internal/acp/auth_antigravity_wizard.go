@@ -9,7 +9,7 @@ import (
 	"os/exec"
 	"regexp"
 	"runtime"
-	"strconv"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -22,7 +22,7 @@ const (
 	antigravityWizardTick = 400 * time.Millisecond
 	// Every wizard screen but the browser hand-off answers at once, so one that
 	// lasts this long is a screen the steps do not cover.
-	antigravityWizardStall = 90 * time.Second
+	antigravityWizardStall = 15 * time.Second
 )
 
 type antigravityWizardStep struct {
@@ -30,54 +30,111 @@ type antigravityWizardStep struct {
 	answer func(screen string) string
 }
 
+func (step antigravityWizardStep) keys(frame string) string {
+	if !strings.Contains(strings.ToLower(frame), step.prompt) {
+		return ""
+	}
+	return step.answer(frame)
+}
+
 func antigravityPayAsYouGoSteps(login AntigravityCloudLogin, menu string) []antigravityWizardStep {
-	project := antigravityWizardStep{prompt: "provide google cloud project", answer: antigravityTypedLine(login.Project)}
 	if strings.Contains(menu, "Use enterprise SSO") && !strings.Contains(menu, "Use a Google Cloud project") {
-		region := login.Location
-		switch region {
-		case "us":
-			region = "United States"
-		case "eu":
-			region = "Europe"
-		}
 		return []antigravityWizardStep{
 			{prompt: "select login method", answer: antigravityMenuChoice("Continue with Google")},
-			{prompt: "select a plan", answer: antigravityMenuChoice("Gemini platform API")},
-			project,
-			{prompt: "choose region", answer: antigravityMenuChoice(region)},
+			{prompt: "other plan options", answer: antigravityMenuChoice("Other plan options")},
+			{prompt: "provide google cloud project", answer: login.fillProject},
+			{prompt: "choose region", answer: login.confirmProject},
 		}
 	}
 	return []antigravityWizardStep{
 		{prompt: "select login method", answer: antigravityMenuChoice("Use a Google Cloud project")},
 		{prompt: "google cloud sign-in method", answer: antigravityMenuChoice("Continue with Google Cloud")},
 		{prompt: "select billing model", answer: antigravityMenuChoice("Pay As You Go")},
-		project,
+		{prompt: "provide google cloud project", answer: antigravityTypedLine(login.Project)},
 		{prompt: "location", answer: antigravityTypedLine(login.Location)},
 	}
 }
 
-var antigravityMenuItem = regexp.MustCompile(`(?m)^\s*(>?)\s*(\d+)\.\s+(.+)$`)
+const payAsYouGoPlan = "Gemini platform API"
+
+// The unified picker shows billing, project and region together. Tab moves
+// between editable fields. Enter submits the entire form, even on billing.
+func (login AntigravityCloudLogin) fillProject(screen string) string {
+	form := strings.Join(strings.Fields(screen), " ")
+	if !strings.Contains(form, payAsYouGoPlan) {
+		return ""
+	}
+	if strings.Contains(form, "● Gemini Enterprise") {
+		return "\x1b[B"
+	}
+	if !strings.Contains(form, "● "+payAsYouGoPlan) {
+		return ""
+	}
+	keys := "\x15" + login.Project + "\t"
+	if strings.Contains(form, "Gemini Enterprise") {
+		return "\t" + keys
+	}
+	return keys
+}
+
+func (login AntigravityCloudLogin) confirmProject(screen string) string {
+	form := strings.Join(strings.Fields(screen), " ")
+	billing, fields, ok := strings.Cut(form, "Provide Google Cloud Project")
+	if !ok || !strings.Contains(billing, "● "+payAsYouGoPlan) {
+		return ""
+	}
+	project, regions, ok := strings.Cut(fields, "Choose Region")
+	if !ok || !slices.Contains(strings.Fields(project), login.Project) {
+		return ""
+	}
+	region := login.Location
+	switch region {
+	case "global":
+		region = "Global"
+	case "us":
+		region = "United States"
+	case "eu":
+		region = "Europe"
+	}
+	before, selected, ok := strings.Cut(regions, "● ")
+	switch {
+	case !ok:
+		return ""
+	case strings.HasPrefix(selected, region):
+		return "\r"
+	case strings.Contains(before, region):
+		return "\x1b[D"
+	case strings.Contains(selected, region):
+		return "\x1b[C"
+	default:
+		return ""
+	}
+}
+
+var antigravityMenuItem = regexp.MustCompile(`(?m)^[ \t]*(>?)[ \t]*\d+\.[ \t]+([^\n]+)`)
 
 func antigravityMenuChoice(label string) func(string) string {
 	return func(screen string) string {
-		cursor, target := 0, 0
-		for _, item := range antigravityMenuItem.FindAllStringSubmatch(screen, -1) {
-			n, _ := strconv.Atoi(item[2])
+		cursor, target := -1, -1
+		for i, item := range antigravityMenuItem.FindAllStringSubmatch(screen, -1) {
 			if item[1] != "" {
-				cursor = n
+				cursor = i
 			}
-			name, _, _ := strings.Cut(strings.TrimSpace(item[3]), "  ")
-			if strings.EqualFold(name, label) {
-				target = n
+			name := strings.TrimSpace(item[2])
+			if strings.EqualFold(name, label) || strings.HasPrefix(name, label+" ") {
+				target = i
 			}
 		}
-		if cursor == 0 || target == 0 {
+		switch {
+		case cursor < 0 || target < 0:
 			return ""
+		case cursor < target:
+			return "\x1b[B"
+		case cursor > target:
+			return "\x1b[A"
+		default:
+			return "\r"
 		}
-		if target < cursor {
-			return strings.Repeat("\x1b[A", cursor-target) + "\r"
-		}
-		return strings.Repeat("\x1b[B", target-cursor) + "\r"
 	}
 }
 
@@ -90,7 +147,7 @@ var (
 	antigravityTerminalControl = regexp.MustCompile(`\x1b\][^\x07]*\x07|\x1b\[[ -?]*[@-~]`)
 	// agy wraps the sign-in URL across screen lines, but the hyperlink it draws
 	// beside it carries the URL whole.
-	antigravitySignInLink = regexp.MustCompile(`\x1b\]8;[^;]*;(https://[^\x07]+)\x07`)
+	antigravitySignInLink = regexp.MustCompile(`\x1b\]8;[^;]*;(https://accounts\.google\.com/[^\x07]+)\x07`)
 )
 
 type antigravityScreen struct {
@@ -105,12 +162,26 @@ func (s *antigravityScreen) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-func (s *antigravityScreen) take() string {
+func (s *antigravityScreen) take() (frame, page string) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	raw := string(s.raw)
 	s.raw = s.raw[:0]
-	return raw
+	s.mu.Unlock()
+	if clear := strings.LastIndex(raw, "\x1b[2J"); clear >= 0 {
+		raw = raw[clear:]
+	}
+	frame = antigravityTerminalControl.ReplaceAllStringFunc(raw, func(seq string) string {
+		if strings.HasPrefix(seq, "\x1b]") || strings.HasSuffix(seq, "m") {
+			return ""
+		}
+		return "\n"
+	})
+	if strings.Contains(frame, "paste the authorization code") {
+		if link := antigravitySignInLink.FindStringSubmatch(raw); link != nil {
+			page = link[1]
+		}
+	}
+	return frame, page
 }
 
 // runAntigravityWizard runs agy's sign-in wizard on a pseudo-terminal nobody
@@ -157,6 +228,7 @@ func runAntigravityWizard(ctx context.Context, cfg AgentConfig, root string, log
 	ticker := time.NewTicker(antigravityWizardTick)
 	defer ticker.Stop()
 	var steps []antigravityWizardStep
+	var codes <-chan string
 	step, progress, page := 0, time.Now(), ""
 	for {
 		select {
@@ -164,22 +236,24 @@ func runAntigravityWizard(ctx context.Context, cfg AgentConfig, root string, log
 			return ctx.Err()
 		case <-screenClosed:
 			return errors.New("Antigravity exited before finishing sign-in")
-		case code := <-browser.Codes:
-			if _, err := io.WriteString(tty, code+"\r"); err != nil {
-				return fmt.Errorf("answer Antigravity sign-in: %w", err)
-			}
-			continue
 		case <-ticker.C:
 		}
-		raw := screen.take()
-		if link := antigravitySignInLink.FindStringSubmatch(raw); link != nil {
+		frame, link := screen.take()
+		if link != page && strings.TrimSpace(frame) != "" {
+			page = link
+			codes = browser(page)
+		}
+		if codes != nil && link != "" {
 			progress = time.Now()
-			if link[1] != page {
-				page = link[1]
-				browser.Page(page)
+			select {
+			case code := <-codes:
+				if _, err := io.WriteString(tty, code+"\r"); err != nil {
+					return fmt.Errorf("answer Antigravity sign-in: %w", err)
+				}
+				codes = nil
+			default:
 			}
 		}
-		frame := antigravityTerminalControl.ReplaceAllString(raw, "\n")
 		if step == 0 {
 			steps = antigravityPayAsYouGoSteps(login, frame)
 		}
@@ -187,23 +261,26 @@ func runAntigravityWizard(ctx context.Context, cfg AgentConfig, root string, log
 			if _, err := antigravityModels(ctx, env); err == nil {
 				return nil
 			}
-		} else if strings.Contains(strings.ToLower(frame), steps[step].prompt) {
-			if keys := steps[step].answer(frame); keys != "" {
+			if time.Since(progress) > time.Minute {
+				return errors.New("Antigravity did not finish connecting to the project")
+			}
+		} else {
+			current := steps[step]
+			if time.Since(progress) > antigravityWizardStall {
+				return fmt.Errorf("Antigravity sign-in stalled waiting for %q", current.prompt)
+			}
+			if keys := current.keys(frame); keys != "" {
 				if _, err := io.WriteString(tty, keys); err != nil {
 					return fmt.Errorf("answer Antigravity sign-in: %w", err)
 				}
-				step++
-				progress = time.Now()
-				if step == len(steps) {
-					InvalidateAntigravityAuthCache()
+				if strings.HasSuffix(keys, "\r") || strings.HasSuffix(keys, "\t") {
+					step++
+					progress = time.Now()
+					if step == len(steps) {
+						InvalidateAntigravityAuthCache()
+					}
 				}
 			}
-		}
-		if time.Since(progress) > antigravityWizardStall {
-			if step == len(steps) {
-				return errors.New("Antigravity did not finish connecting to the project")
-			}
-			return fmt.Errorf("Antigravity sign-in stalled waiting for %q", steps[step].prompt)
 		}
 		size.Cols ^= 1
 		_ = pty.Setsize(tty, &size)

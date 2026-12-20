@@ -9,7 +9,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"time"
+	"unicode"
 
 	acpschema "github.com/gluonfield/acp-transport/acp"
 	"github.com/gluonfield/acp-transport/jsonrpc"
@@ -29,13 +31,9 @@ type AntigravityCloudLogin struct {
 	PayAsYouGo bool   `json:"pay_as_you_go"`
 }
 
-// AntigravityBrowser connects a sign-in to the user's browser: Page receives
-// the sign-in page once agy shows it, and Codes carries a code that page told
-// the user to paste back.
-type AntigravityBrowser struct {
-	Page  func(url string)
-	Codes <-chan string
-}
+// AntigravityBrowser opens a single-use code prompt. An empty URL closes it
+// when the browser redirect completed sign-in without a pasted code.
+type AntigravityBrowser func(url string) <-chan string
 
 // LoginAntigravityCloud returns once the user has finished signing in. agy
 // opens the browser itself on the host it runs on; only the pay-as-you-go
@@ -49,6 +47,9 @@ func LoginAntigravityCloud(ctx context.Context, cfg AgentConfig, root string, lo
 		return errors.New("pay-as-you-go needs a Google Cloud project")
 	}
 	if login.PayAsYouGo {
+		if strings.IndexFunc(login.Project, unicode.IsControl) >= 0 || strings.IndexFunc(login.Location, unicode.IsControl) >= 0 {
+			return errors.New("enter a single project ID and location")
+		}
 		return runAntigravityWizard(ctx, cfg, root, login, browser)
 	}
 	if login.Project != "" {

@@ -17,14 +17,21 @@ client.setQueryData<AgentSettings>(keys.agentSettings, {
 
 const pending = Promise.withResolvers<void>()
 const requests: unknown[] = []
+const job = { id: 'login', agent: 'antigravity', status: 'running', opens_browser: true, auth_url: 'https://accounts.google.com/test', output: '' }
 window.fetch = async (input, init) => {
   const { pathname } = new URL(String(input))
   if (pathname === '/.well-known/jaz-server') return Response.json({ ok: true, mode: 'local', auth: 'none' })
   if (pathname === '/v1/acp/agents/antigravity/auth/login') {
     requests.push(JSON.parse(String(init?.body)).google_cloud)
     await pending.promise
-    return Response.json({ id: 'login', agent: 'antigravity', status: 'running', opens_browser: true })
+    return Response.json(job)
   }
+  if (pathname === '/v1/acp/auth-logins/login/input') {
+    job.auth_url = ''
+    job.output = 'Connecting to Google Cloud…'
+    return Response.json(job)
+  }
+  if (pathname === '/v1/acp/auth-logins/login') return Response.json(job)
   return Response.json({}, { status: 404 })
 }
 
@@ -58,7 +65,13 @@ async function scenario() {
   await until(() => requests.length && document.body.textContent?.includes('Starting sign-in'))
   pending.resolve()
   await until(() => document.body.textContent?.includes('Finish sign-in in your browser'))
-  return { requests, project: project()?.value, locked: signIn().disabled }
+  const code = () => document.querySelector<HTMLInputElement>('[aria-label="Authorization code"]')
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(code(), 'test-code')
+  code()!.dispatchEvent(new Event('input', { bubbles: true }))
+  await until(() => !code()!.form!.querySelector<HTMLButtonElement>('button')!.disabled)
+  code()!.form!.requestSubmit()
+  await until(() => document.body.textContent?.includes('Connecting to Google Cloud'))
+  return { requests, project: project()?.value, locked: signIn().disabled, acceptsCode: Boolean(code()) }
 }
 
 Object.assign(window, { scenario })

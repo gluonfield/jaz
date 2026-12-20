@@ -475,7 +475,8 @@ function AgentAuthPanel({
     if (canKey && !canLogin && method === 'login') setMethod('key')
   }, [canKey, canLogin, method])
 
-  if (status?.authenticated && status.ready === false) {
+  const connected = status?.authenticated && !(agent === 'antigravity' && running)
+  if (connected && status.ready === false) {
     return (
       <div className="flex flex-col gap-2 rounded-control bg-bg px-3 py-2.5">
         <div className="flex items-start gap-2 text-[13px] text-ink">
@@ -507,7 +508,7 @@ function AgentAuthPanel({
     )
   }
 
-  if (status?.authenticated) {
+  if (connected) {
     const viaKey = status.auth_kind === 'api_key'
     const noKey = status.auth_kind === 'none'
     return (
@@ -531,9 +532,9 @@ function AgentAuthPanel({
             Disconnect
           </Button>
         )}
-        {status.manual_disconnect ? (
+        {status.manual_disconnect || loginJob?.status === 'failed' ? (
           <div className="w-full">
-            <p className="text-[12px] text-ink-3">{status.manual_disconnect}</p>
+            {status.manual_disconnect ? <p className="text-[12px] text-ink-3">{status.manual_disconnect}</p> : null}
             <AuthLoginStatus job={loginJob} running={running} />
           </div>
         ) : null}

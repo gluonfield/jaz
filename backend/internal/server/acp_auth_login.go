@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/creack/pty"
 	"github.com/gluonfield/jaz/backend/internal/acp"
@@ -276,33 +277,48 @@ func (s *Server) runACPAuthLogin(ctx context.Context, agent string, auth acp.Age
 	return job, nil
 }
 
+func (j *acpAuthLoginJob) antigravityPage(url string) <-chan string {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	j.authURL = url
+	j.Output = ""
+	if url == "" {
+		j.onInput = nil
+		j.Output = "Connecting to Google Cloud…"
+		return nil
+	}
+	code := make(chan string, 1)
+	j.onInput = func(input string) error {
+		j.mu.Lock()
+		defer j.mu.Unlock()
+		if j.Status != "running" || j.authURL != url {
+			return errors.New("sign-in is not waiting for a code")
+		}
+		value := strings.TrimSpace(input)
+		if strings.IndexFunc(value, unicode.IsControl) >= 0 {
+			return errors.New("enter only the authorization code")
+		}
+		j.authURL = ""
+		j.Output = "Checking your code…"
+		code <- value
+		return nil
+	}
+	return code
+}
+
 func (s *Server) runAntigravityCloudLogin(ctx context.Context, cfg acp.AgentConfig, auth acp.AgentAuthConfig, login acp.AntigravityCloudLogin) (*acpAuthLoginJob, error) {
 	job, err := newACPAuthLoginJob(acp.AgentAntigravity)
 	if err != nil {
 		return nil, err
 	}
 	job.opensBrowser = true
-	codes := make(chan string, 1)
-	job.onInput = func(code string) error {
-		select {
-		case codes <- strings.TrimSpace(code):
-			return nil
-		default:
-			return errors.New("sign-in is still reading the last code")
-		}
-	}
-	browser := acp.AntigravityBrowser{Codes: codes, Page: func(url string) {
-		job.mu.Lock()
-		job.authURL = url
-		job.mu.Unlock()
-	}}
 	claimCtx, release := s.claimACPAuth(context.WithoutCancel(ctx), acp.AgentAntigravity)
 	loginCtx, cancel := context.WithTimeout(claimCtx, acpAuthLoginTimeout)
 	s.acpAuthLoginJobs.Store(job.ID, job)
 	go func() {
 		defer release()
 		defer cancel()
-		err := acp.LoginAntigravityCloud(loginCtx, cfg, s.runtimeRoot(), login, browser)
+		err := acp.LoginAntigravityCloud(loginCtx, cfg, s.runtimeRoot(), login, job.antigravityPage)
 		if err == nil {
 			err = s.verifyACPAuthLogin(acp.AgentAntigravity, auth)
 		}

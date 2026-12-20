@@ -467,6 +467,13 @@ func TestACPAuthLoginTimeoutAsksForFreshCode(t *testing.T) {
 
 func waitForACPAuthLogin(t *testing.T, handler http.Handler, id string) acpAuthLoginResponse {
 	t.Helper()
+	return waitForACPLoginState(t, handler, id, func(job acpAuthLoginResponse) bool {
+		return job.Status != "running"
+	})
+}
+
+func waitForACPLoginState(t *testing.T, handler http.Handler, id string, ready func(acpAuthLoginResponse) bool) acpAuthLoginResponse {
+	t.Helper()
 	var got acpAuthLoginResponse
 	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
@@ -476,15 +483,16 @@ func waitForACPAuthLogin(t *testing.T, handler http.Handler, id string) acpAuthL
 		if res.Code != http.StatusOK {
 			t.Fatalf("get status = %d, body = %s", res.Code, res.Body.String())
 		}
+		got = acpAuthLoginResponse{}
 		if err := json.Unmarshal(res.Body.Bytes(), &got); err != nil {
 			t.Fatal(err)
 		}
-		if got.Status != "running" {
+		if ready(got) {
 			return got
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	t.Fatalf("login %s did not finish: %#v", id, got)
+	t.Fatalf("login %s did not reach expected state: %#v", id, got)
 	return got
 }
 
@@ -642,7 +650,7 @@ func TestACPAuthLoginAntigravityPayAsYouGoAnswersTheSignInWizard(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the antigravity sign-in wizard runs on a unix pty")
 	}
-	for _, menu := range []string{"unified", "legacy"} {
+	for _, menu := range []string{"unified", "redirect", "legacy"} {
 		t.Run(menu, func(t *testing.T) {
 			testAntigravityPayAsYouGo(t, menu)
 		})
@@ -679,19 +687,6 @@ show() {
 ) &
 # bash's read turns Enter into its line end, so Enter is the empty key.
 key() { IFS= read -rsn1 key || exit 4; }
-pick() {
-    cursor=${2:-1}
-    while :; do
-        key
-        case "$key" in
-        $'\033') IFS= read -rsn2 arrow
-            [ "$arrow" = "[B" ] && cursor=$((cursor + 1))
-            [ "$arrow" = "[A" ] && cursor=$((cursor - 1)) ;;
-        '' | $'\r') [ "$cursor" = "$1" ] || exit 3
-            return ;;
-        esac
-    done
-}
 line() {
     value=$1
     while :; do
@@ -703,32 +698,83 @@ line() {
         esac
     done
 }
-if [ "$menu" = unified ]; then
-    show $' Select login method:\r\n > 1. Continue with Google\n\033[4G2. Use enterprise SSO'
+menu() {
+    local header=$1
+    local target=$2
+    local i
+    cursor=$3
+    shift 3
+    while :; do
+        screen=$header
+        i=0
+        for label in "$@"; do
+            i=$((i + 1))
+            marker=' '
+            [ "$i" = "$cursor" ] && marker='>'
+            screen+=$'\r\n '"$marker $label"
+        done
+        show "$screen"
+        key
+        case "$key" in
+        $'\033') IFS= read -rsn2 arrow
+            [ "$arrow" = "[B" ] && cursor=$((cursor + 1))
+            [ "$arrow" = "[A" ] && cursor=$((cursor - 1)) ;;
+        '' | $'\r') [ "$cursor" = "$target" ] || exit 3
+            return ;;
+        *) exit 5 ;;
+        esac
+    done
+}
+if [ "$menu" != legacy ]; then
+    menu 'Select login method:' 1 1 '1. Continue with Google' '2. Use enterprise SSO'
 else
-    show $' Select login method:\r\n > 1. Google OAuth\r\n   2. Use a Google Cloud project'
-    pick 2
-    show $' Select Google Cloud sign-in method:\r\n > 1. Continue with Google Cloud\r\n   2. Use advanced SSO config'
+    menu 'Select login method:' 2 1 '1. Google OAuth' '2. Use a Google Cloud project'
+    menu 'Select Google Cloud sign-in method:' 1 1 '1. Continue with Google Cloud' '2. Use advanced SSO config'
 fi
-pick 1
 show $' \033]8;id=1;https://accounts.google.com/o/oauth2/auth?state=fake\a Click here to authenticate\033]8;;\a\r\n paste the authorization code below:'
-line
-code=$value
-if [ "$menu" = unified ]; then
-    show $' Select a plan:\r\n Your plans\r\n > 1. Workspace\r\n Other plan options\r\n   2. Gemini Enterprise\r\n   3. \033[1mGemini platform API\033[m'
-    pick 3
+if [ "$menu" = redirect ]; then
+    while [ ! -f "$HOME/approved" ]; do
+        sleep 0.05
+    done
+    code=redirect
 else
-    show $' Select billing model:\r\n > 1. Gemini subscription\r\n   2. Pay As You Go'
-    pick 2
+    line
+    code=$value
 fi
-show ' Provide Google Cloud project:'
-line stale
-project=$value
-if [ "$menu" = unified ]; then
-    show $' Choose region:\r\n   1. Global\r\n > 2. United States\r\n   3. Europe'
-    pick 1 2
+if [ "$menu" != legacy ]; then
+    menu $'Signed in\r\n\033]8;;https://example.org/terms\aLearn more\033]8;;\a' 2 1 '1. Workspace' '2. Other plan options'
+    heading=$'Other plan options\r\n'
+    form=$'\r\nProvide Google Cloud Project\r\n'
+    regions=$'\r\nChoose Region\r\n'
+    show "$heading"$'● Gemini Enterprise\r\n  Gemini platform API'"$form"'stale'"$regions"'  Global   ● United States   Europe'
+    IFS= read -rsn3 arrow
+    [ "$arrow" = $'\033[B' ] || exit 6
+    selected=$'  Gemini Enterprise\r\n\033[1m● Gemini platform API\033[m'
+    show "$heading$selected$form"'stale'"$regions"'  Global   ● United States   Europe'
+    key
+    [ "$key" = $'\t' ] || exit 7
+    project=stale
+    while :; do
+        key
+        case "$key" in
+        $'\t') break ;;
+        $'\025') project= ;;
+        $'\r'|'') exit 8 ;;
+        *) project="$project$key" ;;
+        esac
+    done
+    show "$heading$selected$form$project$regions"'  Global   ● United States   Europe'
+    IFS= read -rsn3 arrow
+    [ "$arrow" = $'\033[D' ] || exit 9
+    show "$heading$selected$form$project$regions"'● Global     United States   Europe'
+    key
+    [ "$key" = $'\r' ] || [ -z "$key" ] || exit 10
     value=global
 else
+    menu 'Select billing model:' 2 1 '1. Gemini subscription' '2. Pay As You Go'
+    show ' Provide Google Cloud project:'
+    line stale
+    project=$value
     show ' Provide location:'
     line stale
 fi
@@ -757,32 +803,48 @@ sleep 60
 	if err := json.Unmarshal(res.Body.Bytes(), &started); err != nil {
 		t.Fatal(err)
 	}
-	for deadline := time.Now().Add(10 * time.Second); started.AuthURL == ""; time.Sleep(50 * time.Millisecond) {
-		if time.Now().After(deadline) {
-			t.Fatalf("sign-in page never surfaced: %#v", started)
-		}
-		get := httptest.NewRecorder()
-		handler.ServeHTTP(get, httptest.NewRequest(http.MethodGet, "/v1/acp/auth-logins/"+started.ID, nil))
-		if err := json.Unmarshal(get.Body.Bytes(), &started); err != nil {
-			t.Fatal(err)
-		}
-	}
+	started = waitForACPLoginState(t, handler, started.ID, func(job acpAuthLoginResponse) bool {
+		return job.AuthURL != ""
+	})
 	if started.AuthURL != "https://accounts.google.com/o/oauth2/auth?state=fake" {
 		t.Fatalf("sign-in page = %q", started.AuthURL)
 	}
-	in := httptest.NewRecorder()
-	handler.ServeHTTP(in, httptest.NewRequest(http.MethodPost, "/v1/acp/auth-logins/"+started.ID+"/input", strings.NewReader(`{"input":"CODE-7"}`)))
-	if in.Code != http.StatusOK {
-		t.Fatalf("input status = %d, body = %s", in.Code, in.Body.String())
+	want := "CODE-7 credits-project global"
+	if menu == "redirect" {
+		want = "redirect credits-project global"
+		if err := os.WriteFile(filepath.Join(home, "approved"), nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+		waitForACPLoginState(t, handler, started.ID, func(job acpAuthLoginResponse) bool {
+			return job.AuthURL == "" && job.Status == "running"
+		})
+	} else {
+		in := httptest.NewRecorder()
+		handler.ServeHTTP(in, httptest.NewRequest(http.MethodPost, "/v1/acp/auth-logins/"+started.ID+"/input", strings.NewReader(`{"input":"CODE-7"}`)))
+		if in.Code != http.StatusOK {
+			t.Fatalf("input status = %d, body = %s", in.Code, in.Body.String())
+		}
+		var submitted acpAuthLoginResponse
+		if err := json.Unmarshal(in.Body.Bytes(), &submitted); err != nil {
+			t.Fatal(err)
+		}
+		if submitted.AuthURL != "" || submitted.Status != "running" {
+			t.Fatalf("browser prompt still open after code submission: %#v", submitted)
+		}
 	}
-	if done := waitForACPAuthLogin(t, handler, started.ID); done.Status != "succeeded" {
+	retry := httptest.NewRecorder()
+	handler.ServeHTTP(retry, httptest.NewRequest(http.MethodPost, "/v1/acp/auth-logins/"+started.ID+"/input", strings.NewReader(`{"input":"CODE-7"}`)))
+	if retry.Code != http.StatusConflict {
+		t.Fatalf("second code returned %d", retry.Code)
+	}
+	if done := waitForACPAuthLogin(t, handler, started.ID); done.Status != "succeeded" || done.AuthURL != "" {
 		t.Fatalf("login status = %#v", done)
 	}
 	answered, err := os.ReadFile(filepath.Join(home, "pay-as-you-go"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(answered) != "CODE-7 credits-project global" {
+	if string(answered) != want {
 		t.Fatalf("wizard was answered with %q", answered)
 	}
 }

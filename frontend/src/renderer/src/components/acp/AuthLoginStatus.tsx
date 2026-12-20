@@ -22,15 +22,18 @@ export function AuthLoginStatus({
   const details = useMemo(() => authDetails(job), [job])
   const [code, setCode] = useState('')
   const [sending, setSending] = useState(false)
+  const [submitted, setSubmitted] = useState('')
   const [sendError, setSendError] = useState('')
+  const cloudLogin = job?.agent === 'antigravity' && job.opens_browser
 
   const onSubmitCode = async () => {
     const value = code.trim()
-    if (!job || !submitCode || !value) return
+    if (!job || !submitCode || !value || sending || submitted === job.id) return
     setSending(true)
     setSendError('')
     try {
       await submitCode(job.id, value)
+      if (cloudLogin) setSubmitted(job.id)
       setCode('')
     } catch (error) {
       setSendError(error instanceof Error ? error.message : 'Could not send the code')
@@ -51,7 +54,10 @@ export function AuthLoginStatus({
 
   const failed = job?.status === 'failed'
   const succeeded = job?.status === 'succeeded'
-  const showAuthDetails = !failed && !succeeded && (details.url || details.code)
+  const progress = cloudLogin && job.status === 'running'
+    ? job.output || (submitted === job.id ? 'Checking your code…' : '')
+    : ''
+  const showAuthDetails = !failed && !succeeded && !progress && (details.url || details.code)
   const title = failed
     ? 'Sign-in failed'
     : succeeded
@@ -88,8 +94,8 @@ export function AuthLoginStatus({
           )}
         </span>
         <div className="min-w-0 flex-1">
-          <p className="font-medium text-ink">{title}</p>
-          <p className="mt-0.5 text-ink-3">{text}</p>
+          <p role="status" className="font-medium text-ink">{progress || title}</p>
+          {progress ? null : <p className="mt-0.5 text-ink-3">{text}</p>}
         </div>
       </div>
 
@@ -129,6 +135,7 @@ export function AuthLoginStatus({
             <Input
               aria-label="Authorization code"
               value={code}
+              disabled={sending}
               onChange={(event) => setCode(event.target.value)}
               placeholder="Paste the code from the browser"
               spellCheck={false}
