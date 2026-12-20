@@ -2,7 +2,6 @@ package bots
 
 import (
 	"context"
-	"encoding/json"
 	"time"
 
 	"github.com/gluonfield/jaz/backend/internal/acp"
@@ -76,6 +75,8 @@ type CreateBot struct {
 	StoredModel bool   `json:"-"`
 	Main        bool   `json:"-"`
 	WorkspaceID string `json:"-"`
+
+	instructionOrigin string
 }
 
 type UpdateBot struct {
@@ -118,8 +119,6 @@ type Attachments interface {
 // Store keeps bot records and the threads they live in.
 type Store interface {
 	storage.LocalInstructionStore
-	LoadSetting(namespace, key string) (storage.Setting, error)
-	SaveSetting(namespace, key string, value json.RawMessage) (storage.Setting, error)
 	PromptStore
 	CommitmentStore
 	SaveBot(storage.BotRecord) error

@@ -11,4 +11,5 @@ type LocalInstruction struct {
 	BodyMd      string `json:"body_md"`
 	Version     string `json:"version"`
 	UpdatedAtMs int64  `json:"updated_at_ms"`
+	Origin      string `json:"origin"`
 }

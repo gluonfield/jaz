@@ -171,7 +171,7 @@ func TestConfigPreservesEditedAndClearedInstructions(t *testing.T) {
 		t.Fatalf("configured bots: %v, %v", bots, err)
 	}
 	id := bots[0].ID
-	for _, edit := range []string{"My own instructions.", ""} {
+	for _, edit := range []string{"My own instructions.", "Track robotics.", ""} {
 		files, err := service.Files(ctx, id)
 		if err != nil {
 			t.Fatal(err)
@@ -185,6 +185,34 @@ func TestConfigPreservesEditedAndClearedInstructions(t *testing.T) {
 		}
 		if got := botRules(t, service, id); got != edit {
 			t.Fatalf("config replaced %q with %q", edit, got)
+		}
+	}
+}
+
+func TestConfigOnlyAdoptsMatchingLegacyRoles(t *testing.T) {
+	ctx := t.Context()
+	service, store, _ := newConfiguredBotService(t, t.TempDir())
+	for _, role := range []string{"Matching", "Different"} {
+		bot, err := service.Create(ctx, CreateBot{Name: role})
+		if err != nil {
+			t.Fatal(err)
+		}
+		doc := botDocument(bot.ID, botdoc.Instructions, role)
+		doc.Origin = "role"
+		if _, conflict, err := store.SaveLocalInstruction(ctx, doc, ""); err != nil || conflict {
+			t.Fatalf("seed role: %v, %v", conflict, err)
+		}
+		for _, body := range []string{"Matching", "Revised"} {
+			if err := service.Declare(ctx, []Config{{Name: role, Prompt: body}}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		want := "Different"
+		if role == "Matching" {
+			want = "Revised"
+		}
+		if got := botRules(t, service, bot.ID); got != want {
+			t.Fatalf("after configuring %q, got %q, want %q", role, got, want)
 		}
 	}
 }

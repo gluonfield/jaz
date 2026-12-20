@@ -202,6 +202,7 @@ func (s *Service) Create(ctx context.Context, input CreateBot) (Bot, error) {
 	var doc storage.LocalInstruction
 	if rules != "" {
 		doc = botDocument(session.ID, botdoc.Instructions, rules)
+		doc.Origin = input.instructionOrigin
 	}
 	if err := s.store.SaveBotWithInstructions(record, doc); err != nil {
 		return Bot{}, err
@@ -339,7 +340,7 @@ func (s *Service) Update(ctx context.Context, id string, input UpdateBot) (Bot, 
 	var doc storage.LocalInstruction
 	if input.Prompt != nil {
 		if record.Kind != KindBot {
-			return Bot{}, errors.New("only a bot has a prompt")
+			return Bot{}, errors.New("only a bot has Instructions")
 		}
 		rules := strings.TrimSpace(*input.Prompt)
 		if len(rules) > botdoc.MaxBytes {

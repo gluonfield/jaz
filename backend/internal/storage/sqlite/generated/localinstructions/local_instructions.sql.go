@@ -10,7 +10,7 @@ import (
 )
 
 const getLocalInstruction = `-- name: GetLocalInstruction :one
-SELECT scope, scope_id, kind, body_md, version, updated_at_ms
+SELECT scope, scope_id, kind, body_md, version, updated_at_ms, origin
 FROM local_instructions
 WHERE scope = ?1
   AND scope_id = ?2
@@ -33,24 +33,27 @@ func (q *Queries) GetLocalInstruction(ctx context.Context, arg GetLocalInstructi
 		&i.BodyMd,
 		&i.Version,
 		&i.UpdatedAtMs,
+		&i.Origin,
 	)
 	return i, err
 }
 
 const upsertLocalInstruction = `-- name: UpsertLocalInstruction :exec
-INSERT INTO local_instructions (scope, scope_id, kind, body_md, version, updated_at_ms)
+INSERT INTO local_instructions (scope, scope_id, kind, body_md, version, updated_at_ms, origin)
 VALUES (
   ?1,
   ?2,
   ?3,
   ?4,
   ?5,
-  ?6
+  ?6,
+  ?7
 )
 ON CONFLICT(scope, scope_id, kind) DO UPDATE SET
   body_md = excluded.body_md,
   version = excluded.version,
-  updated_at_ms = excluded.updated_at_ms
+  updated_at_ms = excluded.updated_at_ms,
+  origin = excluded.origin
 `
 
 type UpsertLocalInstructionParams struct {
@@ -60,6 +63,7 @@ type UpsertLocalInstructionParams struct {
 	BodyMd      string `json:"body_md"`
 	Version     string `json:"version"`
 	UpdatedAtMs int64  `json:"updated_at_ms"`
+	Origin      string `json:"origin"`
 }
 
 func (q *Queries) UpsertLocalInstruction(ctx context.Context, arg UpsertLocalInstructionParams) error {
@@ -70,6 +74,7 @@ func (q *Queries) UpsertLocalInstruction(ctx context.Context, arg UpsertLocalIns
 		arg.BodyMd,
 		arg.Version,
 		arg.UpdatedAtMs,
+		arg.Origin,
 	)
 	return err
 }

@@ -28,11 +28,20 @@ func TestMigrateBotPromptsIntoInstructions(t *testing.T) {
 			if body == "" {
 				continue
 			}
-			if _, _, err := store.SaveLocalInstruction(t.Context(), storage.LocalInstruction{Scope: "bot", ScopeID: id, Kind: kind, BodyMD: body, Version: "v1"}, ""); err != nil {
+			if _, err := store.db.Exec(`INSERT INTO local_instructions (scope, scope_id, kind, body_md, version)
+				VALUES ('bot', ?, ?, ?, 'v1')`, id, kind, body); err != nil {
 				t.Fatal(err)
 			}
 		}
 	}
+	if err := store.migrate(); err != nil {
+		t.Fatal(err)
+	}
+	role, _, err := store.GetLocalInstruction(t.Context(), "bot", ids[""], "bots")
+	if err != nil || role.Origin != "role" {
+		t.Fatalf("legacy role: %+v, %v", role, err)
+	}
+	downgradeSchema(t, store, 126)
 	if err := store.migrate(); err != nil {
 		t.Fatal(err)
 	}

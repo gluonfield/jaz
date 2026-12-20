@@ -111,6 +111,7 @@ func upsertLocalInstruction(ctx context.Context, tx *sql.Tx, doc storage.LocalIn
 		BodyMd:      doc.BodyMD,
 		Version:     doc.Version,
 		UpdatedAtMs: timeToMs(doc.UpdatedAt),
+		Origin:      doc.Origin,
 	})
 }
 
@@ -122,5 +123,6 @@ func localInstructionFromRow(row localinstructions.LocalInstruction) storage.Loc
 		BodyMD:    row.BodyMd,
 		Version:   row.Version,
 		UpdatedAt: msToTime(row.UpdatedAtMs),
+		Origin:    row.Origin,
 	}
 }

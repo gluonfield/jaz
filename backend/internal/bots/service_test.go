@@ -21,7 +21,6 @@ import (
 
 type fakeWorld struct {
 	storage.LocalInstructionStore
-	storage.SettingsStorage
 	// CommitmentStore is left unset: these tests keep no commitments.
 	CommitmentStore
 	mu        sync.Mutex

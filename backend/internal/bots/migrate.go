@@ -98,6 +98,7 @@ func combineRules(first, next storage.LocalInstruction) storage.LocalInstruction
 	if strings.Contains("\n"+next.BodyMD+"\n", "\n"+first.BodyMD+"\n") {
 		return next
 	}
+	first.Origin = ""
 	first.BodyMD += "\n\n" + next.BodyMD
 	first.Version = instructions.Digest([]byte(first.BodyMD))
 	if next.UpdatedAt.After(first.UpdatedAt) {

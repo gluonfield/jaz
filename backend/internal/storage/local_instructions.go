@@ -14,6 +14,7 @@ type LocalInstruction struct {
 	BodyMD    string
 	Version   string
 	UpdatedAt time.Time
+	Origin    string
 }
 
 type LocalInstructionImport struct {
