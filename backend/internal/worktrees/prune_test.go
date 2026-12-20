@@ -24,14 +24,7 @@ func TestInactiveCheckoutLimitAndResume(t *testing.T) {
 	p := Pruner{Workspace: root, Store: store, Lock: sessionlock.New().Lock, Terminal: func(string) bool { return false }, Log: log.Default()}
 	var threads []storage.Session
 	for i := 0; i < inactiveCount+2; i++ {
-		slug := fmt.Sprintf("idle-%02d", i)
-		s, err := store.CreateSession(storage.CreateSession{Slug: slug, RuntimeRef: &storage.RuntimeRef{Cwd: filepath.Join(root, ".worktrees", slug), ProjectPath: repo}})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, _, err := Create(t.Context(), root, repo, slug, "", s.ID, nil); err != nil {
-			t.Fatal(err)
-		}
+		s := registeredThread(t, store, root, repo, fmt.Sprintf("idle-%02d", i))
 		if i == 0 {
 			s.Pinned = true
 			if err := store.SaveSession(s); err != nil {
@@ -146,14 +139,8 @@ func TestResumeRefusesReplacementCheckout(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(workspace, ".worktrees", "replaced")
-	s, err := store.CreateSession(storage.CreateSession{Slug: "replaced", RuntimeRef: &storage.RuntimeRef{Cwd: path, ProjectPath: repo}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, _, err := Create(t.Context(), workspace, repo, s.Slug, "", s.ID, nil); err != nil {
-		t.Fatal(err)
-	}
+	s := registeredThread(t, store, workspace, repo, "replaced")
+	path := s.RuntimeRef.Cwd
 	git("worktree", "remove", path)
 	git("worktree", "add", path, "jaz/replaced")
 	if err := Ensure(t.Context(), store, workspace, s); err == nil {
@@ -182,14 +169,7 @@ func TestReleasedRegistrationSurvivesSlugReuse(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(root, ".worktrees", "original")
-	s, err := store.CreateSession(storage.CreateSession{Slug: "original", RuntimeRef: &storage.RuntimeRef{Cwd: path, ProjectPath: repo}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, _, err := Create(t.Context(), root, repo, s.Slug, "", s.ID, nil); err != nil {
-		t.Fatal(err)
-	}
+	s := registeredThread(t, store, root, repo, "original")
 	if err := store.SetArchived(s.ID, true); err != nil {
 		t.Fatal(err)
 	}
@@ -218,4 +198,22 @@ func TestLegacyReviewProtectsAdditionalDirectories(t *testing.T) {
 	if err := Adopt(t.Context(), root, cwd, repo, sessions); err == nil {
 		t.Fatal("adopted a thread directory")
 	}
+}
+
+// registeredThread records git's project path on the thread as ACP does.
+func registeredThread(t *testing.T, store *jsonstore.Store, workspace, repo, slug string) storage.Session {
+	t.Helper()
+	s, err := store.CreateSession(storage.CreateSession{Slug: slug, RuntimeRef: &storage.RuntimeRef{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _, err = Create(t.Context(), workspace, repo, slug, "", s.ID, func(cwd, project string) error {
+		s.RuntimeRef.Cwd = cwd
+		s.RuntimeRef.ProjectPath = project
+		return store.SaveSession(s)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
 }

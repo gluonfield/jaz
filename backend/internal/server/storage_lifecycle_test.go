@@ -37,7 +37,7 @@ func TestArchiveProtectsUnclassifiedIgnoredFiles(t *testing.T) {
 
 func TestStorageReviewRequiresExplicitSelection(t *testing.T) {
 	workspace, repo, _, store, _ := managedWorktreeSession(t, "legacy", storage.RuntimeACP)
-	path := filepath.Join(repo, "runs")
+	path := filepath.Join(workspace, "repo", "runs")
 	if err := os.Mkdir(path, 0700); err != nil {
 		t.Fatal(err)
 	}

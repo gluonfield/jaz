@@ -287,7 +287,6 @@ func managedWorktreeSession(t *testing.T, slug, runtime string) (workspace, repo
 	git(repo, "add", "-A")
 	git(repo, "commit", "-q", "-m", "init")
 	var err error
-	worktree = filepath.Join(workspace, ".worktrees", slug)
 	store, err = sqlitestore.New(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -297,12 +296,16 @@ func managedWorktreeSession(t *testing.T, slug, runtime string) (workspace, repo
 		Slug:       slug,
 		Title:      "managed thread",
 		Runtime:    runtime,
-		RuntimeRef: &storage.RuntimeRef{Type: runtime, Cwd: worktree, ProjectPath: repo},
+		RuntimeRef: &storage.RuntimeRef{Type: runtime},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	worktree, repo, err = worktrees.Create(ctx, workspace, repo, slug, "", session.ID, nil)
+	worktree, repo, err = worktrees.Create(ctx, workspace, repo, slug, "", session.ID, func(cwd, project string) error {
+		session.RuntimeRef.Cwd = cwd
+		session.RuntimeRef.ProjectPath = project
+		return store.SaveSession(session)
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
