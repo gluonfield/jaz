@@ -80,6 +80,7 @@ export function modelReasoningSelection({
   agent,
   model,
   requested,
+  inherited = '',
   settingsMode,
   catalog,
 }: {
@@ -87,6 +88,8 @@ export function modelReasoningSelection({
   agent: string
   model: string
   requested: string
+  // The effort saved for the agent, which a start without one runs at.
+  inherited?: string
   settingsMode: boolean
   catalog: ModelReasoningCatalog
 }): ModelReasoningSelection {
@@ -117,9 +120,13 @@ export function modelReasoningSelection({
   const options = reasoningOptions(settings, agent, model, catalog.suggestions, settingsMode)
   // A saved Antigravity id such as gemini-4-neon-high names the level it runs at.
   const named = suggestion?.reasoning.efforts?.find((level) => model === `${suggestion.value}-${level}`)
+  const wanted = [effort, named, inherited].filter((level) => level)
   return {
     options,
-    effectiveEffort: effectiveReasoningEffort(effort || named || '', options),
+    // `none` keeps the inherited effort off a model that lacks it.
+    effectiveEffort: wanted.length === 0
+      ? ''
+      : [...wanted, suggestion?.reasoning.default_effort].find((level) => level && supportedReasoningEffort(level, options)) ?? 'none',
     supported: supportedReasoningEffort(effort, options),
     status: 'ready',
     blocked: false,
@@ -133,14 +140,6 @@ export function supportedReasoningEffort(value: string, options: ReasoningEffort
   return (
     effort === '' || effort === 'none' || options.some((option) => option.value === effort)
   )
-}
-
-export function effectiveReasoningEffort(
-  requested: string,
-  options: ReasoningEffortOption[],
-): string {
-  const effort = requested.trim()
-  return supportedReasoningEffort(effort, options) ? effort : 'none'
 }
 
 function reasoningOptions(

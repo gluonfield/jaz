@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { filterModelSuggestions, modelSuggestionLabel } from './modelSuggestion'
-import { effectiveReasoningEffort, modelReasoningSelection } from './reasoningEfforts'
+import { modelReasoningSelection } from './reasoningEfforts'
 
 const input = {
   settings: undefined,
@@ -130,31 +130,37 @@ describe('modelReasoningSelection', () => {
   })
 })
 
-describe('effectiveReasoningEffort', () => {
-  // Provider models (e.g. OpenRouter kimi-k3) expose Default + their efforts, never a
-  // 'none' sentinel. A stale inherited effort the model does not support must clamp to
-  // '' — this is the single value the composer both shows and launches, so a leftover
-  // 'xhigh' never reaches the backend as an unsupported reasoning_effort.
-  const providerOnlyMax = [
-    { value: '', label: 'Default' },
-    { value: 'max', label: 'Max' },
-  ]
+describe('the effort a thread starts at', () => {
+  const effortFor = (requested, inherited, reasoning) => modelReasoningSelection({
+    ...input,
+    requested,
+    inherited,
+    catalog: {
+      status: 'ready',
+      unknownModel: 'unavailable',
+      suggestions: [{ value: 'gpt-test', label: 'Test', reasoning: { status: 'ready', ...reasoning } }],
+    },
+  }).effectiveEffort
+  const levels = { efforts: ['low', 'medium', 'high'] }
 
-  test('clears an inherited effort that the selected model cannot accept', () => {
-    expect(effectiveReasoningEffort('xhigh', providerOnlyMax)).toBe('none')
+  test('falls back to the agent’s saved effort, then the model’s default', () => {
+    expect(effortFor('high', 'medium', levels)).toBe('high')
+    expect(effortFor('xhigh', 'medium', levels)).toBe('medium')
+    expect(effortFor('', 'medium', levels)).toBe('medium')
+    expect(effortFor('xhigh', 'max', { ...levels, default_effort: 'low' })).toBe('low')
   })
 
-  test('passes a supported effort through unchanged', () => {
-    expect(effectiveReasoningEffort('max', providerOnlyMax)).toBe('max')
-    expect(effectiveReasoningEffort('', providerOnlyMax)).toBe('')
+  test('clears an effort the model lacks when no other level is known', () => {
+    expect(effortFor('xhigh', '', levels)).toBe('none')
+    expect(effortFor('', 'xhigh', levels)).toBe('none')
+    expect(effortFor('', 'xhigh', { automatic: true })).toBe('none')
   })
 
-  test('preserves the explicit clear sentinel regardless of provider options', () => {
-    expect(effectiveReasoningEffort('none', providerOnlyMax)).toBe('none')
-    expect(effectiveReasoningEffort('xhigh', [{ value: 'none', label: 'None' }])).toBe('none')
+  test('leaves the provider its default when nothing was chosen', () => {
+    expect(effortFor('', '', { ...levels, default_effort: 'low' })).toBe('')
   })
 
-  test('clamps to none when reasoning is automatic or unavailable', () => {
-    expect(effectiveReasoningEffort('xhigh', [])).toBe('none')
+  test('keeps an explicit clear over the agent’s saved effort', () => {
+    expect(effortFor('none', 'medium', levels)).toBe('none')
   })
 })

@@ -234,18 +234,13 @@ func antigravityCatalog(listing string) AgentModelCatalog {
 }
 
 // cutAntigravityThoughtLevel splits an entry such as "gemini-4-neon-xhigh",
-// labelled "Gemini 4 Neon (XHigh)", into its model, the model's name and the
-// level. An entry whose id and label do not name the same level is a model
-// without one.
+// labelled "Gemini Neon (Extra High)", into its model, the model's name and the
+// level. Only the id spells the level as agy takes it; the label's wording
+// changes between releases, and one without brackets names a whole model.
 func cutAntigravityThoughtLevel(id, label string) (model, name, level string) {
-	open := strings.LastIndex(label, " (")
-	if open < 0 || !strings.HasSuffix(label, ")") {
+	dash, open := strings.LastIndex(id, "-"), strings.LastIndex(label, " (")
+	if dash <= 0 || open < 0 || !strings.HasSuffix(label, ")") || !slices.Contains(antigravityThoughtLevels, id[dash+1:]) {
 		return id, label, ""
 	}
-	level = strings.ToLower(label[open+2 : len(label)-1])
-	model, ok := strings.CutSuffix(id, "-"+level)
-	if !ok || model == "" || !slices.Contains(antigravityThoughtLevels, level) {
-		return id, label, ""
-	}
-	return model, label[:open], level
+	return id[:dash], label[:open], id[dash+1:]
 }

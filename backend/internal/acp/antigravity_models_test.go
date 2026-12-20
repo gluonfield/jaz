@@ -67,12 +67,12 @@ func TestAntigravityDiscoveryReadsNativeCatalogWithoutChangingSavedChoice(t *tes
 		Env: map[string]string{"JAZ_TEST_AGY_MODELS": root},
 	}}
 	manager := &Manager{agents: source, cfg: Config{ModelCatalog: modelcatalog.NewService(nil)}}
-	write(" neon-high\tNeon (High)\nneon-xhigh\tNeon (XHigh)\n\nneon-low\tNeon (Low)\nnative-z\tNative Z (High)\nnative-a\tNative A\nnative-unlabelled\n")
+	write(" neon-high\tNeon (High)\nneon-xhigh\tNeon (Extra High)\n\nneon-low\tNeon (Low)\nnative-z\tNative Z (High)\nnative-a\tNative A\nnative-unlabelled\nnative-high\tNative High\n")
 	catalog, err := manager.DiscoverModels(t.Context(), AgentAntigravity)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(catalog.Models) != 4 || catalog.DefaultModel != "" {
+	if len(catalog.Models) != 5 || catalog.DefaultModel != "" {
 		t.Fatalf("catalog = %#v", catalog)
 	}
 	neon := catalog.Models[0]
@@ -83,6 +83,7 @@ func TestAntigravityDiscoveryReadsNativeCatalogWithoutChangingSavedChoice(t *tes
 	}
 	for i, want := range []struct{ id, label string }{
 		{"native-z", "Native Z (High)"}, {"native-a", "Native A"}, {"native-unlabelled", "native-unlabelled"},
+		{"native-high", "Native High"},
 	} {
 		got := catalog.Models[i+1]
 		if got.Value != want.id || got.Label != want.label || got.ContextLength != 0 ||

@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { acpAgentModelsReady, acpUsesModelProvider } from './agentRuntimes'
+import { acpAgentModelsReady, acpUsesModelProvider, runtimeModelState } from './agentRuntimes'
 import type { AgentSettings, ReasoningEffortOption } from './api/types'
 import {
   modelCatalogQuery,
@@ -59,6 +59,7 @@ export function useModelReasoningState({
     agent,
     model: nextModel || defaultModel || '',
     requested: effort,
+    inherited: runtimeModelState(settings, agent, provider).defaultEffort,
     settingsMode,
     catalog,
   })

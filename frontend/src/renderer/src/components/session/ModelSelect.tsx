@@ -130,7 +130,9 @@ export function ModelSelect({
   }, [disabled])
   const triggerRef = useRef<HTMLButtonElement>(null)
   const selected = modelSuggestionFor(suggestions, value)
-  const effortValue = effort || selected?.reasoning?.default_effort || ''
+  // `none` leaves the model at its own default unless it is one of its levels.
+  const unset = effort === 'none' && !selected?.reasoning?.efforts?.includes('none')
+  const effortValue = (unset ? '' : effort) || selected?.reasoning?.default_effort || ''
   const label = value ? modelSuggestionLabel(suggestions, value) : activeAgentLabel || 'Model'
   const automatic = selected?.reasoning?.automatic && effortOptions.length === 0
   const effortLabel = automatic
