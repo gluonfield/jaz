@@ -7,7 +7,7 @@ import {
   GitBranch,
   LoaderCircle,
   Plus,
-  Trash2,
+  Unplug,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { CloudSessionExpiredCard } from '@/components/settings/CloudSessionExpiredCard'
@@ -64,10 +64,10 @@ export function CloudGitHubPluginSection({
     onSuccess: (res) => {
       openSafeGitHubUrl(res.install_url)
       onInstallStarted?.()
-      toast('Complete installation in GitHub')
+      toast('Finish connecting in GitHub')
     },
     onError: (err: Error) => {
-      toast(err.message || 'Could not start GitHub installation', 'danger')
+      toast(err.message || 'Could not start connecting GitHub', 'danger')
     },
   })
 
@@ -127,7 +127,7 @@ export function CloudGitHubPluginSection({
     <div className="space-y-5">
       {isViewer ? (
         <p className="rounded-card border border-border bg-surface px-3.5 py-2.5 text-[12.5px] text-ink-3">
-          View-only access — viewers can inspect GitHub status but cannot change installations or linked accounts.
+          View-only access — viewers can inspect GitHub status but cannot change connected accounts.
         </p>
       ) : null}
 
@@ -168,7 +168,7 @@ export function CloudGitHubPluginSection({
                     ) : (
                       <Plus size={13} />
                     )}
-                    Install on organization
+                    Connect organization
                   </Button>
                 ) : null}
                 <Button
@@ -182,7 +182,7 @@ export function CloudGitHubPluginSection({
                   ) : (
                     <Plus size={13} />
                   )}
-                  Install on personal account
+                  Connect personal account
                 </Button>
                 {status.install_manage_url ? (
                   <Button
@@ -202,14 +202,14 @@ export function CloudGitHubPluginSection({
 
       <section className="space-y-2.5">
         <div className="flex items-center justify-between">
-          <h3 className="text-[12px] font-medium uppercase tracking-wide text-ink-3">Installations</h3>
+          <h3 className="text-[12px] font-medium uppercase tracking-wide text-ink-3">GitHub accounts</h3>
           <span className="text-[12px] text-ink-3">
-            {status.installations.length} {status.installations.length === 1 ? 'installation' : 'installations'}
+            {status.installations.length} connected
           </span>
         </div>
         {status.installations.length === 0 ? (
           <SettingsCard className="px-4 py-3 text-[12.5px] text-ink-3">
-            No GitHub App installations yet. Install the app on your organization or personal account above.
+            No GitHub accounts connected yet. Connect your organization or personal account above.
           </SettingsCard>
         ) : (
           <div className="flex flex-col gap-2">
@@ -280,7 +280,7 @@ function InstallationRow({
     },
     onError: (err: Error) => {
       setValidationError(err.message)
-      toast(err.message || 'Could not save installation policy', 'danger')
+      toast(err.message || 'Could not save policy', 'danger')
     },
   })
 
@@ -288,10 +288,10 @@ function InstallationRow({
     mutationFn: () => deleteCloudGitHubInstallation(installation.installation_id),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: keys.cloudGitHubRoot })
-      toast(`Removed ${installation.account_login} installation`)
+      toast(`Disconnected ${installation.account_login}`)
     },
     onError: (err: Error) => {
-      toast(err.message || 'Could not remove installation', 'danger')
+      toast(err.message || 'Could not disconnect GitHub account', 'danger')
     },
   })
 
@@ -379,8 +379,8 @@ function InstallationRow({
                     disabled={remove.isPending}
                     onClick={() => remove.mutate()}
                   >
-                    {remove.isPending ? <LoaderCircle size={13} className="animate-spin" /> : <Trash2 size={13} />}
-                    Confirm remove
+                    {remove.isPending ? <LoaderCircle size={13} className="animate-spin" /> : <Unplug size={13} />}
+                    Confirm disconnect
                   </Button>
                   <Button variant="ghost" size="sm" onClick={() => setConfirmRemove(false)}>
                     Cancel
@@ -394,8 +394,8 @@ function InstallationRow({
                   disabled={savePolicy.isPending}
                   onClick={() => setConfirmRemove(true)}
                 >
-                  <Trash2 size={13} />
-                  Remove
+                  <Unplug size={13} />
+                  Disconnect
                 </Button>
               )}
 

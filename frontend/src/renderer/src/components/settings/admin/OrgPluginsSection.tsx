@@ -1,11 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Trash2 } from 'lucide-react'
+import { Plus, Unplug } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { type AddPluginMode, AddPluginModal } from '@/components/settings/AddPluginModal'
 import { MarketplaceRow } from '@/components/settings/MarketplacesModal'
+import { pluginConnected } from '@/components/settings/pluginFormatting'
 import { PluginAvatar } from '@/components/settings/PluginVisuals'
 import { ActionMenu } from '@/components/ui/ActionMenu'
-import { Button } from '@/components/ui/Button'
 import { IconButton } from '@/components/ui/IconButton'
 import { Select } from '@/components/ui/Select'
 import { useToast } from '@/components/ui/toast'
@@ -90,15 +90,16 @@ export function OrgPluginsSection() {
   const removeMarketplace = useMutation({
     ...mutation,
     mutationFn: (source: PluginSource) => removeOrgMarketplace(source.id),
-    onSuccess: (result, source) => toast(`Removed ${source.repository}${interrupted(result.fenced_turns)}`),
+    onSuccess: (result, source) => toast(`Disconnected ${source.repository}${interrupted(result.fenced_turns)}`),
   })
 
   const install = useMutation({
     ...mutation,
     mutationFn: installOrgPlugin,
-    onSuccess: (result) => {
+    onSuccess: ({ plugins }) => {
       setAddMode(null)
-      toast(`Installed ${result.plugins.map((plugin) => plugin.display_name).join(', ')}`)
+      const verb = plugins.every(pluginConnected) ? 'Connected' : 'Added'
+      toast(`${verb} ${plugins.map((plugin) => plugin.display_name).join(', ')}`)
     },
   })
 
@@ -112,7 +113,7 @@ export function OrgPluginsSection() {
   const uninstall = useMutation({
     ...mutation,
     mutationFn: (plugin: AdminPlugin) => uninstallOrgPlugin(plugin.id),
-    onSuccess: (result, plugin) => toast(`Uninstalled ${plugin.display_name}${interrupted(result.fenced_turns)}`),
+    onSuccess: (result, plugin) => toast(`Disconnected ${plugin.display_name}${interrupted(result.fenced_turns)}`),
   })
 
   const changePolicy = (plugin: AdminPlugin, policy: InstallationPolicy) => {
@@ -134,7 +135,7 @@ export function OrgPluginsSection() {
           <ActionMenu
             label="Plugin actions"
             actions={[
-              { label: 'Install from Git', onSelect: () => setAddMode('install') },
+              { label: 'Connect from Git', onSelect: () => setAddMode('install') },
               { label: 'Add marketplace', onSelect: () => setAddMode('marketplace') },
               { label: 'Check for updates', onSelect: () => refresh.mutate() },
             ]}
@@ -145,13 +146,15 @@ export function OrgPluginsSection() {
           {(plugin) => (
             <PluginRow key={plugin.id} plugin={plugin}>
               {plugin.installable ? (
-                <Button
+                <IconButton
                   size="sm"
+                  aria-label={`Connect ${plugin.display_name}`}
+                  title="Connect"
                   disabled={install.isPending}
                   onClick={() => install.mutate({ source_id: plugin.source_id, plugin_id: plugin.id })}
                 >
-                  Install
-                </Button>
+                  <Plus size={16} />
+                </IconButton>
               ) : (
                 <>
                   <Select
@@ -161,21 +164,21 @@ export function OrgPluginsSection() {
                     disabled={setPolicy.isPending}
                     onChange={(policy) => changePolicy(plugin, policy as InstallationPolicy)}
                   />
-                  {/* A plugin from a Git marketplace is removed with its marketplace. */}
+                  {/* A plugin from a Git marketplace is disconnected with its marketplace. */}
                   {!plugin.marketplace_id || plugin.marketplace_id === officialID ? (
                     <IconButton
                       variant="danger"
                       size="sm"
-                      aria-label={`Uninstall ${plugin.display_name}`}
-                      title="Uninstall"
+                      aria-label={`Disconnect ${plugin.display_name}`}
+                      title="Disconnect"
                       disabled={uninstall.isPending}
                       onClick={() => {
-                        if (window.confirm(`Uninstall ${plugin.display_name} for every member? ${INTERRUPTS}`)) {
+                        if (window.confirm(`Disconnect ${plugin.display_name} for every member? ${INTERRUPTS}`)) {
                           uninstall.mutate(plugin)
                         }
                       }}
                     >
-                      <Trash2 size={13} />
+                      <Unplug size={13} />
                     </IconButton>
                   ) : null}
                 </>
@@ -196,7 +199,7 @@ export function OrgPluginsSection() {
                 onRemove={() => {
                   if (
                     window.confirm(
-                      `Remove ${source.repository}? Its plugins are uninstalled for every member. ${INTERRUPTS}`,
+                      `Disconnect ${source.repository}? Its plugins are disconnected for every member. ${INTERRUPTS}`,
                     )
                   ) {
                     removeMarketplace.mutate(source)

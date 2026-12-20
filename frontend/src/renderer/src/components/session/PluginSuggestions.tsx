@@ -2,7 +2,7 @@ import { Link, useNavigate } from '@tanstack/react-router'
 import { ArrowUpRight, Check } from 'lucide-react'
 import { ConnectionQRModal } from '@/components/settings/ConnectionQRModal'
 import { PluginAvatar, PluginGlyph } from '@/components/settings/PluginVisuals'
-import { accountsSummary, pluginNeedsConfig } from '@/components/settings/pluginFormatting'
+import { accountsSummary, pluginConnected, pluginNeedsConfig } from '@/components/settings/pluginFormatting'
 import { usePluginActions } from '@/components/settings/usePluginActions'
 import { Button } from '@/components/ui/Button'
 import { Skeleton } from '@/components/ui/Skeleton'
@@ -11,9 +11,8 @@ import { pluginSettingsSearch, type Plugin } from '@/lib/api/plugins'
 function pluginStatus(plugin: Plugin, isViewer: boolean) {
   if (!plugin.installed && plugin.origin === 'marketplace') return isViewer ? 'View only' : 'Admin required'
   if (!plugin.enabled) return 'Disabled'
-  if (plugin.auth?.connected) return 'Connected'
+  if (pluginConnected(plugin)) return 'Connected'
   if (pluginNeedsConfig(plugin)) return 'Setup required'
-  if (!plugin.auth) return 'Installed'
   return isViewer ? 'View only' : 'Unavailable'
 }
 
@@ -57,7 +56,7 @@ export function PluginSuggestions({ ids }: { ids: string }) {
                 </Button>
               ) : (
                 <span className="inline-flex items-center gap-1 text-xs text-ink-2">
-                  {(status === 'Installed' || status === 'Connected') && <Check size={13} aria-hidden />}
+                  {status === 'Connected' && <Check size={13} aria-hidden />}
                   {status}
                 </span>
               )}

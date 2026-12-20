@@ -1,4 +1,4 @@
-import { Plus, Trash2 } from 'lucide-react'
+import { Plus, Unplug } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { IconButton } from '@/components/ui/IconButton'
 import { Modal } from '@/components/ui/Modal'
@@ -36,12 +36,12 @@ export function MarketplaceRow({
         <IconButton
           variant="ghost"
           size="xs"
-          aria-label={`Remove ${source.repository}`}
-          title={`Remove ${source.repository}`}
+          aria-label={`Disconnect ${source.repository}`}
+          title={`Disconnect ${source.repository}`}
           disabled={removing}
           onClick={onRemove}
         >
-          <Trash2 size={14} />
+          <Unplug size={14} />
         </IconButton>
       ) : null}
     </div>

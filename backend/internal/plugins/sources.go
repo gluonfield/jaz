@@ -125,7 +125,7 @@ func (s *Service) RemoveSource(ctx context.Context, id string) error {
 	}
 	id = strings.TrimSpace(id)
 	if id == DefaultMarketplaceSourceID() {
-		return fmt.Errorf("%w: the official Jaz marketplace cannot be removed", ErrInvalid)
+		return fmt.Errorf("%w: the official Jaz marketplace cannot be disconnected", ErrInvalid)
 	}
 	deleted, err := s.state.DeletePluginSource(ctx, s.activeWorkspaceID(), id)
 	if err != nil {

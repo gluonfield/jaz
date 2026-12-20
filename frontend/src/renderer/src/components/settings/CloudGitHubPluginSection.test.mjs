@@ -189,7 +189,7 @@ test('CloudGitHubPluginSection shows a quiet non-DevOps notice and zero App-crea
   expect(html).not.toContain('<input')
 })
 
-test('CloudGitHubPluginSection renders install controls for admins and enforces read-only RBAC for viewers', () => {
+test('CloudGitHubPluginSection renders connect controls for admins and enforces read-only RBAC for viewers', () => {
   const configuredData = {
     configured: true,
     app_name: 'Jaz',
@@ -228,8 +228,8 @@ test('CloudGitHubPluginSection renders install controls for admins and enforces 
     statusQueryState: { data: configuredData },
   })
   expect(adminHtml).toContain('Repository access')
-  expect(adminHtml).toContain('Install on organization')
-  expect(adminHtml).toContain('Install on personal account')
+  expect(adminHtml).toContain('Connect organization')
+  expect(adminHtml).toContain('Connect personal account')
   expect(adminHtml).toContain('Manage on GitHub')
   expect(adminHtml).toContain('acme-org')
   expect(adminHtml).not.toContain('Create Jaz GitHub App')
@@ -253,7 +253,7 @@ test('CloudGitHubPluginSection renders install controls for admins and enforces 
   })
   expect(viewerHtml).toContain('View-only access')
   expect(viewerHtml).toContain('acme-org')
-  expect(viewerHtml).not.toContain('Install on organization')
-  expect(viewerHtml).not.toContain('Install on personal account')
+  expect(viewerHtml).not.toContain('Connect organization')
+  expect(viewerHtml).not.toContain('Connect personal account')
   expect(viewerHtml).not.toContain('Manage on GitHub')
 })

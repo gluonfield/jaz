@@ -73,7 +73,7 @@ export async function exerciseMarketplace(): Promise<void> {
       if (performance.now() > deadline) throw new Error('Add plugin did not finish opening')
       await new Promise(requestAnimationFrame)
     }
-    for (const label of ['Add marketplace', 'Install plugin']) {
+    for (const label of ['Add marketplace', 'Connect plugin']) {
       const tab = [...panel.querySelectorAll('button')].find((button) => button.textContent === label)
       if (!tab) throw new Error(`Missing ${label} tab`)
       await new Promise(requestAnimationFrame)
@@ -105,6 +105,7 @@ async function exercisePluginSuggestions(logo: string) {
   const source = { id: 'market', path: 'plugins/wolfram', repository: 'example/market', commit: 'abc' }
   let installed = false
   let installs = 0
+  let needsSignIn = false
   const router = createRouter({
     history: createMemoryHistory({ initialEntries: ['/'] }),
     routeTree: createRootRoute({ component: () => <div className="w-full max-w-md">
@@ -127,10 +128,12 @@ async function exercisePluginSuggestions(logo: string) {
       if (body.plugin_id !== wolfram.id || body.source_id !== source.id) throw new Error('Wrong marketplace target')
       installs++
       installed = true
-      return Response.json({ plugins: [{ ...wolfram, installed, enabled: true }] })
+      const auth = needsSignIn ? { kind: 'mcp_oauth', status: 'available', connected: false } : undefined
+      return Response.json({ plugins: [{ ...wolfram, installed, enabled: true, auth }] })
     }
-    if (pathname === '/v1/plugins/slack/connect' && init?.method === 'POST') {
-      return Response.json({ type: 'oauth', auth_url: 'https://example.test/authorize' })
+    const signIn = pathname.match(/^\/v1\/plugins\/(\w+)\/connect$/)
+    if (signIn && init?.method === 'POST') {
+      return Response.json({ type: 'oauth', auth_url: `https://example.test/${signIn[1]}` })
     }
     return original(input, init)
   }
@@ -141,10 +144,11 @@ async function exercisePluginSuggestions(logo: string) {
       await new Promise(requestAnimationFrame)
     }
   }
-  const button = (label: string) => [...host.querySelectorAll('button')].find((b) => b.textContent === label)
+  const row = (id: string) => host.querySelector(`a[href*="plugin=${id}"]`)?.parentElement
+  const button = (label: string, id: string) => [...row(id)?.querySelectorAll('button') ?? []].find((b) => b.textContent === label)
   try {
     root.render(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>)
-    await until(() => button('Install'))
+    await until(() => button('Connect', 'wolfram'))
     const preview = host.querySelector<HTMLAnchorElement>('a[href*="plugin=wolfram"]')
     const browse = [...host.querySelectorAll('a')].find((a) => a.textContent?.includes('Browse more plugins'))
     const image = preview?.querySelector('img')
@@ -154,14 +158,17 @@ async function exercisePluginSuggestions(logo: string) {
     await until(() => router.state.location.search.plugin === 'wolfram')
     browse.click()
     await until(() => router.state.location.search.settings === 'plugins' && !router.state.location.search.plugin)
-    button('Install')?.click()
-    await until(() => host.textContent?.includes('Installed'))
-    if (installs !== 1 || button('Install')) throw new Error('Plugin not installed exactly once')
+    button('Connect', 'wolfram')?.click()
+    await until(() => row('wolfram')?.textContent?.includes('Connected'))
+    if (installs !== 1 || button('Connect', 'wolfram')) throw new Error('Plugin not connected exactly once')
     installed = false
     await client.invalidateQueries({ queryKey: pluginCatalogQuery.queryKey })
-    await until(() => button('Install'))
-    button('Connect')?.click()
-    await until(async () => (await window.smoke.openedURLs()).includes('https://example.test/authorize'))
+    await until(() => button('Connect', 'wolfram'))
+    button('Connect', 'slack')?.click()
+    await until(async () => (await window.smoke.openedURLs()).includes('https://example.test/slack'))
+    needsSignIn = true
+    button('Connect', 'wolfram')?.click()
+    await until(async () => (await window.smoke.openedURLs()).includes('https://example.test/wolfram'))
   } finally {
     root.unmount()
     client.clear()

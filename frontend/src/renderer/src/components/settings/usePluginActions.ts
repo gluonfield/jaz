@@ -5,7 +5,7 @@ import { installPlugin, setPluginEnabled, type Plugin, type PluginInstallResult 
 import { useCloudSession, useIsCloudViewer } from '@/lib/cloudSession'
 import { activeCloudWorkspace } from '@/lib/cloudWorkspaceDisplay'
 import { keys } from '@/lib/query/keys'
-import { pluginActionLabel, pluginCanConnect, pluginNeedsConfig } from './pluginFormatting'
+import { pluginActionLabel, pluginCanConnect, pluginConnected, pluginNeedsConfig } from './pluginFormatting'
 import { useCloudGitHubPlugin } from './useCloudGitHubPlugin'
 import { usePluginSignIn } from './usePluginSignIn'
 
@@ -42,7 +42,7 @@ export function usePluginActions({ select, onInstalled, requested }: {
   const isCloudGitHub = (plugin: Pick<Plugin, 'id'> | null | undefined): boolean =>
     Boolean(isCloudActive && plugin?.id === cloudGitHub.id)
 
-  const reportInstall = (result: PluginInstallResult, action: 'Installed' | 'Updated') => {
+  const reportInstall = (result: PluginInstallResult, action: 'Connected' | 'Added' | 'Updated') => {
     if (result.plugins.length) {
       toast(`${action} ${result.plugins.map((plugin) => plugin.display_name).join(', ')}`)
     }
@@ -54,12 +54,12 @@ export function usePluginActions({ select, onInstalled, requested }: {
   const install = useMutation({
     mutationFn: installPlugin,
     onSuccess: (result) => {
-      reportInstall(result, 'Installed')
+      reportInstall(result, result.plugins.every(pluginConnected) ? 'Connected' : 'Added')
       onInstalled?.()
       const needsConfig = result.plugins.find(pluginNeedsConfig)
       if (needsConfig) select(needsConfig.id)
     },
-    onError: (error: Error) => toast(`Couldn't install: ${error.message}`, 'danger'),
+    onError: (error: Error) => toast(`Couldn't connect: ${error.message}`, 'danger'),
     onSettled: invalidateAll,
   })
 
@@ -91,7 +91,7 @@ export function usePluginActions({ select, onInstalled, requested }: {
     if (plugin.installed || !source?.repository) return
     const busy = install.isPending && install.variables?.plugin_id === id
     return {
-      label: busy ? 'Installing…' : 'Install',
+      label: pluginActionLabel(plugin, busy),
       busy,
       run: () => install.mutate({
         repository: source.repository,
@@ -99,6 +99,9 @@ export function usePluginActions({ select, onInstalled, requested }: {
         paths: source.path ? [source.path] : undefined,
         plugin_id: id,
         source_id: source.id,
+      }, {
+        // Cloud says whether a plugin needs a sign-in only once it is added.
+        onSuccess: ({ plugins }) => plugins.forEach(signIn.start),
       }),
     }
   }

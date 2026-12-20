@@ -134,7 +134,7 @@ test('standalone plugin links use the current catalog and actions in chat only',
         source: { repository: 'example/marketplace', path: 'plugins/wolfram' },
         icon_data_url: 'data:image/png;base64,AA==',
       }),
-      plugin('notes', 'Notes', { auth: undefined }),
+      plugin('notes', 'Notes', { origin: 'git', auth: undefined }),
       plugin('paused', 'Paused', { enabled: false }),
       plugin('removed', 'Removed', {
         origin: 'git', installed: false, enabled: false, auth: undefined,
@@ -171,12 +171,11 @@ test('standalone plugin links use the current catalog and actions in chat only',
     const html = renderToStaticMarkup(createElement(QueryClientProvider, { client }, createElement(RouterProvider, { router })))
     expect(html).toContain('href="/?panel=files&amp;settings=plugins&amp;plugin=wolfram"')
     expect(html).toContain('src="data:image/png;base64,AA=="')
-    expect(html.match(/>Install<\/button>/g)).toHaveLength(1)
-    expect(html).toContain('Installed')
+    expect(html).toMatch(/Notes<\/span>.*?<\/svg>Connected<\/span>/)
     expect(html).toContain('href="/?panel=files&amp;settings=plugins"')
     expect(html.match(/Browse more plugins/g)).toHaveLength(4)
     expect(html).toContain('Slack tools')
-    expect(html.match(/>Connect<\/button>/g)).toHaveLength(1)
+    expect(html.match(/>Connect<\/button>/g)).toHaveLength(2)
     expect(html).toContain('>Enable</button>')
     expect(html).toContain('Disabled</span>')
     expect(html).toContain('august@work.example')

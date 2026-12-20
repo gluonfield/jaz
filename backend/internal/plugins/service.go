@@ -164,7 +164,7 @@ func (s *Service) SetEnabled(ctx context.Context, id string, enabled bool) (Plug
 		return Plugin{}, err
 	}
 	if !plugin.Installed {
-		return Plugin{}, fmt.Errorf("%w: install %s before enabling it", ErrInvalid, id)
+		return Plugin{}, fmt.Errorf("%w: connect %s before enabling it", ErrInvalid, id)
 	}
 	if s.state == nil {
 		return Plugin{}, fmt.Errorf("%w: plugin state store unavailable", ErrInvalid)
@@ -243,7 +243,7 @@ func (s *Service) Connect(ctx context.Context, id string, opts connections.Start
 	installedNow := false
 	if !plugin.Installed {
 		if plugin.Source == nil || plugin.Source.Repository == "" {
-			return connections.ConnectResult{}, fmt.Errorf("%w: plugin %q cannot be connected before installation", ErrInvalid, id)
+			return connections.ConnectResult{}, fmt.Errorf("%w: plugin %q has no source to connect from", ErrInvalid, id)
 		}
 		if _, err := s.store.InstallRepository(ctx, plugin.Source.installInput(plugin.ID)); err != nil {
 			return connections.ConnectResult{}, err
@@ -331,13 +331,19 @@ func (s *Service) Install(ctx context.Context, input RepositoryInput) (InstallRe
 	if s.store == nil {
 		return InstallResult{}, errors.New("plugin store unavailable")
 	}
+	install := s.store.InstallRepository
 	if strings.TrimSpace(input.Repository) == "" && strings.TrimSpace(input.PluginID) != "" {
-		return s.installFromBrowse(ctx, strings.TrimSpace(input.PluginID))
+		install = s.installFromBrowse
 	}
-	return s.store.InstallRepository(ctx, input)
+	result, err := install(ctx, input)
+	for i, plugin := range result.Plugins {
+		result.Plugins[i] = s.enrichInstalledAuth(ctx, plugin, true)
+	}
+	return result, err
 }
 
-func (s *Service) installFromBrowse(ctx context.Context, pluginID string) (InstallResult, error) {
+func (s *Service) installFromBrowse(ctx context.Context, input RepositoryInput) (InstallResult, error) {
+	pluginID := strings.TrimSpace(input.PluginID)
 	sources, err := s.ListSources(ctx)
 	if err != nil {
 		return InstallResult{}, err

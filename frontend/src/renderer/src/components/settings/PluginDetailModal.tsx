@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { ArrowDownToLine, Check, Copy, ExternalLink, Loader2, Plug, Plus, QrCode, RefreshCw, Trash2, Unplug } from 'lucide-react'
+import { Check, Copy, ExternalLink, Loader2, Plug, Plus, QrCode, RefreshCw, Unplug } from 'lucide-react'
 import { type FormEvent, type ReactNode, useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
@@ -19,6 +19,7 @@ import {
   accountDetail,
   accountLabel,
   categoryLabel,
+  pluginRemovable,
 } from './pluginFormatting'
 import type { PluginAction } from './usePluginActions'
 import { PluginAvatar } from './PluginVisuals'
@@ -30,6 +31,7 @@ export function PluginDetailModal({
   canToggleEnabled = false,
   togglingEnabled = false,
   action,
+  disconnectLabel,
   disconnectingAccountID,
   updating,
   removing,
@@ -46,6 +48,7 @@ export function PluginDetailModal({
   canToggleEnabled?: boolean
   togglingEnabled?: boolean
   action?: PluginAction
+  disconnectLabel: string
   disconnectingAccountID?: string
   updating: boolean
   removing: boolean
@@ -67,8 +70,7 @@ export function PluginDetailModal({
   const hasMCP = (plugin.mcp_servers?.length ?? 0) > 0
   const singleConnectedAccount =
     plugin.auth?.connected && !plugin.auth.multi_account && accounts.length === 1 ? accounts[0] : null
-  const isRemoteMCPOnly = Boolean(plugin.auth && !hasSkills && !(plugin.views?.length ?? 0))
-  const canRemove = canManage && plugin.installed && plugin.origin !== 'builtin' && !isRemoteMCPOnly
+  const canRemove = canManage && pluginRemovable(plugin)
 
   return (
     <Modal open onClose={onClose} title={plugin.display_name} size="wide" chromeless>
@@ -84,8 +86,8 @@ export function PluginDetailModal({
             ) : null}
             {canRemove ? (
               <Button variant="ghost" size="sm" disabled={removing || updating} onClick={() => onRemove(plugin)}>
-                <Trash2 size={13} />
-                Remove
+                <Unplug size={13} />
+                {disconnectLabel}
               </Button>
             ) : null}
           </div>
@@ -116,7 +118,7 @@ export function PluginDetailModal({
               className="shrink-0"
             >
               {disconnectingAccountID === singleConnectedAccount.id ? <Loader2 size={14} className="animate-spin" /> : <Unplug size={14} />}
-              {disconnectingAccountID === singleConnectedAccount.id ? 'Disconnecting…' : 'Disconnect'}
+              {disconnectingAccountID === singleConnectedAccount.id ? 'Disconnecting…' : canRemove ? 'Disconnect account' : 'Disconnect'}
             </Button>
           ) : canToggleEnabled && plugin.installed && !plugin.auth && onToggleEnabled ? (
             <div className="flex shrink-0 items-center gap-2 pt-1 text-[13px] text-ink-2">
@@ -201,8 +203,7 @@ export function PluginDetailModal({
 }
 
 function ActionButton({ plugin, action }: { plugin: Plugin; action: PluginAction }) {
-  let Icon = ArrowDownToLine
-  if (plugin.auth) Icon = plugin.auth.kind === 'session' ? QrCode : Plug
+  let Icon = plugin.auth?.kind === 'session' ? QrCode : Plug
   if (plugin.auth?.connected) Icon = Plus
   if (action.busy) Icon = Loader2
   return (

@@ -8,18 +8,25 @@ export function pluginCanConnect(plugin: Plugin): boolean {
   return auth.kind === 'oauth' || auth.kind === 'session' || auth.kind === 'mcp_oauth' || auth.kind === 'mcp_connection'
 }
 
+// A plugin that is only a remote sign-in goes with its last account.
+export function pluginRemovable(plugin: Plugin): boolean {
+  return plugin.installed && plugin.origin !== 'builtin' &&
+    (!plugin.auth || Boolean(plugin.skills?.length || plugin.views?.length))
+}
+
 export function pluginNeedsConfig(plugin: Plugin): boolean {
   return plugin.config_variables?.some((variable) => variable.required && !plugin.config_set?.[variable.name]) ?? false
 }
 
+// Ready to use: an account is linked, or there is none to link and nothing left to set up.
+export function pluginConnected(plugin: Plugin): boolean {
+  return plugin.auth?.connected ??
+    (plugin.installed && plugin.enabled && plugin.origin !== 'builtin' && !pluginNeedsConfig(plugin))
+}
+
 export function pluginActionLabel(plugin: Plugin, connecting: boolean): string {
-  const auth = plugin.auth
-  if (!auth) return 'Connect'
-  if (connecting) return auth.kind === 'session' ? 'Getting QR…' : 'Connecting…'
-  if (auth.connected) return auth.multi_account ? 'Add account' : 'Connected'
-  if (auth.status === 'local_sign_in_required') return 'Local sign-in required'
-  if (auth.kind === 'session') return 'Link with QR'
-  return 'Connect'
+  if (connecting) return 'Connecting…'
+  return plugin.auth?.connected ? 'Add account' : 'Connect'
 }
 
 export function accountAddress(account: IntegrationConnectionAccount): string {

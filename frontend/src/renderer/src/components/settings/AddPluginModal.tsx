@@ -56,7 +56,7 @@ export function AddPluginModal({
       description={
         isMarketplace
           ? 'Register a Git repository with a marketplace catalog so its plugins appear in Jaz.'
-          : 'Install a plugin repository directly into Jaz.'
+          : 'Connect a plugin from its own Git repository.'
       }
     >
       <form className="flex flex-col gap-3.5" onSubmit={submit}>
@@ -68,7 +68,7 @@ export function AddPluginModal({
             if (next === 'marketplace') setAutoUpdate(true)
           }}
           options={[
-            { value: 'install', label: 'Install plugin' },
+            { value: 'install', label: 'Connect plugin' },
             { value: 'marketplace', label: 'Add marketplace' },
           ]}
         />
@@ -116,7 +116,7 @@ export function AddPluginModal({
         </label>
 
         <p className="text-[12px] leading-5 text-ink-3">
-          Private repositories use Git credentials configured on the Jaz backend. Install only from sources you trust.
+          Private repositories use Git credentials configured on the Jaz backend. Connect only plugins from sources you trust.
         </p>
 
         <div className="flex justify-end gap-2 pt-1">
@@ -124,7 +124,7 @@ export function AddPluginModal({
             Cancel
           </Button>
           <Button type="submit" variant="primary" disabled={busy || !repository.trim()}>
-            {busy ? (isMarketplace ? 'Adding…' : 'Installing…') : isMarketplace ? 'Add marketplace' : 'Install'}
+            {busy ? (isMarketplace ? 'Adding…' : 'Connecting…') : isMarketplace ? 'Add marketplace' : 'Connect'}
           </Button>
         </div>
       </form>

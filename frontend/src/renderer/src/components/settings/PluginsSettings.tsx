@@ -28,7 +28,7 @@ import { ConnectionQRModal } from './ConnectionQRModal'
 import { MarketplacesModal } from './MarketplacesModal'
 import { PluginDetailModal } from './PluginDetailModal'
 import { browsePlugins, type CatalogGroup, indexPlugins, PLUGIN_BATCH, revealedGroups } from '@/components/settings/pluginCatalogBrowse'
-import { pluginCanConnect, pluginSummary } from './pluginFormatting'
+import { pluginCanConnect, pluginRemovable, pluginSummary } from './pluginFormatting'
 import { PluginAvatar } from './PluginVisuals'
 import { CLOUD_GITHUB_ACCOUNT_ID } from './useCloudGitHubPlugin'
 import { usePluginActions, type PluginAction } from './usePluginActions'
@@ -66,6 +66,7 @@ export function PluginsSettings({
     isCloudGitHub, quickAction, install, toggleEnabled, invalidateAll, reportInstall,
   } = usePluginActions({ select: setSelectedID, onInstalled: () => setAddMode(null) })
   const { catalog } = signIn
+  const disconnectLabel = workspace ? 'Disconnect for everyone' : 'Disconnect'
   const sources = useMemo(() => catalog.data?.sources ?? [], [catalog.data?.sources])
 
   const update = useMutation({
@@ -79,9 +80,9 @@ export function PluginsSettings({
     mutationFn: (id: string) => removePlugin(id),
     onSuccess: () => {
       setSelectedID(null)
-      toast('Removed plugin')
+      toast('Disconnected')
     },
-    onError: (error: Error) => toast(`Couldn't remove: ${error.message}`, 'danger'),
+    onError: (error: Error) => toast(`Couldn't disconnect: ${error.message}`, 'danger'),
     onSettled: invalidateAll,
   })
 
@@ -104,8 +105,8 @@ export function PluginsSettings({
 
   const removeSource = useMutation({
     mutationFn: (id: string) => removePluginSource(id),
-    onSuccess: () => toast('Removed marketplace'),
-    onError: (error: Error) => toast(`Couldn't remove marketplace: ${error.message}`, 'danger'),
+    onSuccess: () => toast('Disconnected marketplace'),
+    onError: (error: Error) => toast(`Couldn't disconnect marketplace: ${error.message}`, 'danger'),
     onSettled: invalidateAll,
   })
 
@@ -155,12 +156,6 @@ export function PluginsSettings({
     const githubPlugin = isCloudGitHub(plugin)
     const accounts = plugin.auth?.accounts ?? []
     const singleAccount = accounts.length === 1 ? accounts[0] : null
-    const hasSkillsOrViews = (plugin.skills?.length ?? 0) > 0 || (plugin.views?.length ?? 0) > 0
-    const canRemove =
-      canManageOrgPlugins &&
-      plugin.installed &&
-      plugin.origin !== 'builtin' &&
-      (!plugin.auth || hasSkillsOrViews)
     return (
       <ConnectedPluginRow
         key={plugin.id}
@@ -178,7 +173,8 @@ export function PluginsSettings({
             ? () => (githubPlugin ? cloudGitHub.disconnect() : disconnect.mutate(singleAccount.id))
             : undefined
         }
-        onRemove={canRemove ? () => remove.mutate(plugin.id) : undefined}
+        disconnectLabel={disconnectLabel}
+        onRemove={canManageOrgPlugins && pluginRemovable(plugin) ? () => remove.mutate(plugin.id) : undefined}
         onUpdate={canManageOrgPlugins && !workspace && plugin.installed && plugin.source ? () => update.mutate(plugin.id) : undefined}
       />
     )
@@ -310,6 +306,7 @@ export function PluginsSettings({
         canToggleEnabled={Boolean(workspace) && !isViewer}
         togglingEnabled={toggleEnabled.isPending && toggleEnabled.variables?.id === selected?.id}
         action={selected ? quickAction(selected) : undefined}
+        disconnectLabel={disconnectLabel}
         disconnectingAccountID={
           selectedIsCloudGitHub
             ? (cloudGitHub.disconnecting ? CLOUD_GITHUB_ACCOUNT_ID : undefined)
@@ -374,6 +371,7 @@ function ConnectedPluginRow({
   onOpen,
   onAddAccount,
   onDisconnect,
+  disconnectLabel,
   onRemove,
   onUpdate,
 }: {
@@ -382,6 +380,7 @@ function ConnectedPluginRow({
   onOpen: () => void
   onAddAccount?: () => void
   onDisconnect?: () => void
+  disconnectLabel: string
   onRemove?: () => void
   onUpdate?: () => void
 }) {
@@ -436,12 +435,12 @@ function ConnectedPluginRow({
             ) : null}
             {onDisconnect ? (
               <MenuRow role="menuitem" onClick={() => run(onDisconnect)}>
-                Disconnect
+                {onRemove ? 'Disconnect account' : 'Disconnect'}
               </MenuRow>
             ) : null}
             {onRemove ? (
               <MenuRow role="menuitem" onClick={() => run(onRemove)}>
-                Remove
+                {disconnectLabel}
               </MenuRow>
             ) : null}
           </div>

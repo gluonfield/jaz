@@ -1,5 +1,5 @@
 import type { Plugin } from '@/lib/api/plugins'
-import { categoryLabel, pluginNeedsConfig } from '@/components/settings/pluginFormatting'
+import { categoryLabel, pluginConnected } from '@/components/settings/pluginFormatting'
 
 const preferredGroups = ['Popular', 'Meetings', 'Productivity']
 export const PLUGIN_BATCH = 36
@@ -30,9 +30,9 @@ export function browsePlugins(index: ReturnType<typeof indexPlugins>, query: str
     if (category && item.category !== category) continue
     if (!terms.every((term) => item.search.includes(term))) continue
     const { plugin } = item
-    const active = plugin.auth?.connected ?? (plugin.installed && plugin.enabled && plugin.origin !== 'builtin' && !pluginNeedsConfig(plugin))
-    if (active) connectedPlugins.push(plugin)
-    if (active && !plugin.auth?.multi_account) continue
+    const connected = pluginConnected(plugin)
+    if (connected) connectedPlugins.push(plugin)
+    if (connected && !plugin.auth?.multi_account) continue
     const label = !category && plugin.origin === 'builtin' ? 'Popular' : item.category
     const group = byCategory.get(label)
     if (group) group.push(plugin)

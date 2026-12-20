@@ -330,8 +330,12 @@ func TestDisconnectAndRemoveClearPluginConnectionsAndMCPTokens(t *testing.T) {
 	connSvc := connections.NewService(connections.NewCatalog(nil), db)
 	svc := NewService(New(layout), db, connSvc, nil, nil, nil)
 
-	if _, err := svc.Install(t.Context(), RepositoryInput{Repository: repo}); err != nil {
+	installed, err := svc.Install(t.Context(), RepositoryInput{Repository: repo})
+	if err != nil {
 		t.Fatal(err)
+	}
+	if auth := installed.Plugins[0].Auth; auth == nil || auth.Connected {
+		t.Fatalf("install says auth = %+v, want a sign-in still to do", auth)
 	}
 
 	serverID := MCPServerID("granola", "granola")

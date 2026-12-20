@@ -288,7 +288,7 @@ func (s *Store) Remove(plugin string) error {
 		return fmt.Errorf("%w: name %q", ErrInvalid, plugin)
 	}
 	if s.reservedIDs != nil && s.reservedIDs(plugin) {
-		return fmt.Errorf("%w: %s is a built-in integration and cannot be removed", ErrInvalid, plugin)
+		return fmt.Errorf("%w: %s is a built-in integration; disconnect its accounts instead", ErrInvalid, plugin)
 	}
 	_, err := s.publish(context.Background(), []preparedPlugin{{plugin: Plugin{ID: plugin, Name: plugin}}})
 	return err

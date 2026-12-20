@@ -248,7 +248,7 @@ func (s *Store) Update(ctx context.Context, pluginID string) (InstallResult, err
 		return InstallResult{}, err
 	}
 	if !ok || state.SourceRepository == "" {
-		return InstallResult{}, fmt.Errorf("%w: this plugin was not installed from Git", ErrInvalid)
+		return InstallResult{}, fmt.Errorf("%w: this plugin was not connected from Git", ErrInvalid)
 	}
 	marketplace, _, err := s.stateStore.GetPluginSource(ctx, s.ActiveWorkspaceID(), state.SourceID)
 	if err != nil {

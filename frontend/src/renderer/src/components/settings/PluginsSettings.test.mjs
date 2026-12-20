@@ -11,7 +11,6 @@ const siblingExternals = new Set([
   './ConnectionQRModal',
   './MarketplacesModal',
   './PluginDetailModal',
-  './pluginFormatting',
   './PluginVisuals',
   './useCloudGitHubPlugin',
   './usePluginSignIn',
@@ -71,6 +70,9 @@ function renderPluginsSettings({
 }) {
   let refreshCalls = 0
   const effects = []
+  const toasts = []
+  const installPlugin = async () => ({ plugins: [] })
+  let reportInstalled
   const isViewer = Boolean(isCloudActive && role === 'viewer')
   const workspace = isCloudActive
     ? {
@@ -97,7 +99,10 @@ function renderPluginsSettings({
       }
       if (name === '@tanstack/react-query') {
         return {
-          useMutation: () => ({ mutate: () => {}, isPending: false, variables: undefined }),
+          useMutation: ({ mutationFn, onSuccess }) => {
+            if (mutationFn === installPlugin) reportInstalled = onSuccess
+            return { mutate: () => {}, isPending: false, variables: undefined }
+          },
           useQueryClient: () => ({
             invalidateQueries: () => Promise.resolve(),
             setQueryData: () => {},
@@ -105,7 +110,7 @@ function renderPluginsSettings({
         }
       }
       if (name === '@/components/ui/toast') {
-        return { useToast: () => () => {} }
+        return { useToast: () => (message) => toasts.push(message) }
       }
       if (name === '@/components/ui/Button') {
         return {
@@ -122,7 +127,7 @@ function renderPluginsSettings({
       }
       if (name === '@/components/ui/Popover') {
         return {
-          Popover: ({ trigger }) => trigger,
+          Popover: ({ trigger, children }) => React.createElement('div', null, trigger, children),
           MenuRow: ({ children }) => React.createElement('button', null, children),
         }
       }
@@ -142,7 +147,7 @@ function renderPluginsSettings({
         return {
           addPluginSource: async () => ({}),
           disconnectPluginAccount: async () => ({}),
-          installPlugin: async () => ({ plugins: [] }),
+          installPlugin,
           refreshPluginSources: async () => {
             refreshCalls += 1
             return { plugins, sources }
@@ -201,14 +206,6 @@ function renderPluginsSettings({
       if (name === './PluginDetailModal') {
         return { PluginDetailModal: () => null }
       }
-      if (name === './pluginFormatting') {
-        return {
-          categoryLabel: () => 'Other',
-          pluginCanConnect: () => false,
-          pluginNeedsConfig: () => false,
-          pluginSummary: () => '',
-        }
-      }
       if (name === './PluginVisuals') {
         return { PluginAvatar: () => null }
       }
@@ -260,7 +257,7 @@ function renderPluginsSettings({
   for (const fn of effects) {
     fn()
   }
-  return { html, refreshCalls }
+  return { html, refreshCalls, reportInstalled, toasts }
 }
 
 test('PluginsSettings skips mount auto-refresh and hides admin refresh controls for Cloud viewers and non-admin members', () => {
@@ -309,6 +306,36 @@ function catalogPlugins(count) {
 }
 
 const renderedRows = (html) => html.match(/>Plugin \d{3}</g) ?? []
+
+test('the Marketplace grid offers a + that connects, and Disconnect says who it is for', () => {
+  const git = { origin: 'git', installed: true, enabled: true, icon: { kind: 'initials', value: 'Pl' } }
+  const plugins = [
+    { ...git, id: 'reports', name: 'reports', display_name: 'Reports' },
+    { ...git, id: 'tenders', name: 'tenders', display_name: 'Tenders', skills: [{ name: 'query' }],
+      auth: { kind: 'mcp_oauth', status: 'available', connected: true, accounts: [{ id: 'a', provider: 'tenders' }] } },
+    { ...git, id: 'wolfram', name: 'wolfram', display_name: 'Wolfram', origin: 'marketplace', installed: false,
+      enabled: false, source: { repository: 'example/catalog' } },
+  ]
+  const buttons = (session) => {
+    const { html } = renderPluginsSettings({ ...session, plugins })
+    expect(html).not.toMatch(/Install|Uninstall|Remove/)
+    expect(html).toMatch(/aria-label="Connect Wolfram"[^>]*><svg[^>]*lucide-plus/)
+    return html.match(/Disconnect[^<"]*(?=<\/button>)/g)
+  }
+  expect(buttons({ isCloudActive: false, role: '' })).toEqual(['Disconnect', 'Disconnect account', 'Disconnect'])
+  expect(buttons({ isCloudActive: true, role: 'admin' })).toEqual([
+    'Disconnect for everyone', 'Disconnect account', 'Disconnect for everyone',
+  ])
+})
+
+test('a new plugin is called Connected only when no sign-in or setting is left', () => {
+  const { reportInstalled, toasts } = renderPluginsSettings({ isCloudActive: false, role: '' })
+  const ready = { id: 'ready', display_name: 'Ready', origin: 'git', installed: true, enabled: true }
+  reportInstalled({ plugins: [ready] })
+  reportInstalled({ plugins: [{ ...ready, auth: { kind: 'mcp_oauth', status: 'available', connected: false } }] })
+  reportInstalled({ plugins: [{ ...ready, config_variables: [{ name: 'API_KEY', required: true }] }] })
+  expect(toasts).toEqual(['Connected Ready', 'Added Ready', 'Added Ready'])
+})
 
 test('PluginsSettings renders the first batch under one header per category with no page controls', () => {
   const { html } = renderPluginsSettings({ isCloudActive: false, role: '', plugins: catalogPlugins(100) })
