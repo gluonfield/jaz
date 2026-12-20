@@ -49,7 +49,7 @@ func LoginAntigravityCloud(ctx context.Context, cfg AgentConfig, root string, lo
 		return errors.New("pay-as-you-go needs a Google Cloud project")
 	}
 	if login.PayAsYouGo {
-		return runAntigravityWizard(ctx, cfg, root, antigravityPayAsYouGoSteps(login), browser)
+		return runAntigravityWizard(ctx, cfg, root, login, browser)
 	}
 	if login.Project != "" {
 		if err := saveAntigravityCloudProject(login); err != nil {

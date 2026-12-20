@@ -560,8 +560,8 @@ function AgentAuthPanel({
 
       {(method === 'login' && canLogin) || !canKey ? (
         <div className="flex flex-col items-start gap-2">
-          {agent === 'antigravity' && (!running || loginJob?.opens_browser) ? (
-            <AntigravitySignIn disabled={disabled || !canLogin || loginPending} onStartLogin={onStartLogin} />
+          {agent === 'antigravity' ? (
+            <AntigravitySignIn disabled={disabled || !canLogin || running} onStartLogin={onStartLogin} />
           ) : running ? null : (
             <Button variant="primary" size="md" disabled={disabled || !canLogin} onClick={() => onStartLogin()}>
               <LogIn size={14} />

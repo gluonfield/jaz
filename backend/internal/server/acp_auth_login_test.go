@@ -642,6 +642,14 @@ func TestACPAuthLoginAntigravityPayAsYouGoAnswersTheSignInWizard(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the antigravity sign-in wizard runs on a unix pty")
 	}
+	for _, menu := range []string{"unified", "legacy"} {
+		t.Run(menu, func(t *testing.T) {
+			testAntigravityPayAsYouGo(t, menu)
+		})
+	}
+}
+
+func testAntigravityPayAsYouGo(t *testing.T, menu string) {
 	home := t.TempDir()
 	bin := t.TempDir()
 	// Like agy, the fake repaints its whole screen only when the terminal is
@@ -655,6 +663,7 @@ if [ "$1" = "models" ]; then
     exit 0
 fi
 [ $# = 0 ] || exit 2
+menu=`+menu+`
 stty raw -echo
 show() {
     printf '\033[2J\033[H%s' "$1" > "$HOME/screen"
@@ -671,7 +680,7 @@ show() {
 # bash's read turns Enter into its line end, so Enter is the empty key.
 key() { IFS= read -rsn1 key || exit 4; }
 pick() {
-    cursor=1
+    cursor=${2:-1}
     while :; do
         key
         case "$key" in
@@ -694,20 +703,35 @@ line() {
         esac
     done
 }
-show $' Select login method:\r\n > 1. Google OAuth\r\n   2. Use a Google Cloud project'
-pick 2
-show $' Select Google Cloud sign-in method:\r\n > 1. Continue with Google Cloud\r\n   2. Use advanced SSO config'
+if [ "$menu" = unified ]; then
+    show $' Select login method:\r\n > 1. Continue with Google\n\033[4G2. Use enterprise SSO'
+else
+    show $' Select login method:\r\n > 1. Google OAuth\r\n   2. Use a Google Cloud project'
+    pick 2
+    show $' Select Google Cloud sign-in method:\r\n > 1. Continue with Google Cloud\r\n   2. Use advanced SSO config'
+fi
 pick 1
 show $' \033]8;id=1;https://accounts.google.com/o/oauth2/auth?state=fake\a Click here to authenticate\033]8;;\a\r\n paste the authorization code below:'
 line
 code=$value
-show $' Select billing model:\r\n > 1. Gemini subscription\r\n   2. Pay As You Go'
-pick 2
+if [ "$menu" = unified ]; then
+    show $' Select a plan:\r\n Your plans\r\n > 1. Workspace\r\n Other plan options\r\n   2. Gemini Enterprise\r\n   3. \033[1mGemini platform API\033[m'
+    pick 3
+else
+    show $' Select billing model:\r\n > 1. Gemini subscription\r\n   2. Pay As You Go'
+    pick 2
+fi
 show ' Provide Google Cloud project:'
 line stale
 project=$value
-show ' Provide location:'
-line stale
+if [ "$menu" = unified ]; then
+    show $' Choose region:\r\n   1. Global\r\n > 2. United States\r\n   3. Europe'
+    pick 1 2
+    value=global
+else
+    show ' Provide location:'
+    line stale
+fi
 printf '%s %s %s' "$code" "$project" "$value" > "$HOME/pay-as-you-go"
 show ' Signed in'
 sleep 60
