@@ -1,46 +1,67 @@
 package skills
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 
-	"github.com/gluonfield/jaz/protocol/pptx"
+	"github.com/gluonfield/jaz/protocol/builtinskills"
 )
 
-// Running agents retain their original paths across upgrades.
-var pptxVersion = sha256.Sum256([]byte(pptx.Instructions + "\x00" + pptx.Helper))
-
 func builtinSkills(root string) ([]Skill, error) {
-	dir := filepath.Join(root, "cache", "builtin-skills", fmt.Sprintf("pptx-%x", pptxVersion[:12]))
-	if err := os.MkdirAll(dir, 0o700); err != nil {
+	dir, err := installBuiltins(filepath.Join(root, "cache", "builtin-skills"), builtinskills.Files)
+	if err != nil {
 		return nil, err
 	}
-	for name, content := range map[string]string{"jaz_pptx.py": pptx.Helper, "SKILL.md": pptx.Instructions} {
-		if err := cacheResource(dir, name, content); err != nil {
-			return nil, err
+	return LoadDir(dir)
+}
+
+// Each version gets its own folder, so running agents retain their original paths across upgrades.
+func installBuiltins(base string, files fs.FS) (string, error) {
+	contents := map[string][]byte{}
+	sum := sha256.New()
+	err := fs.WalkDir(files, ".", func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		data, err := fs.ReadFile(files, path)
+		if err != nil {
+			return err
+		}
+		contents[path] = data
+		fmt.Fprintf(sum, "%s\x00%d\x00", path, len(data))
+		sum.Write(data)
+		return nil
+	})
+	if err != nil {
+		return "", err
+	}
+	dir := filepath.Join(base, fmt.Sprintf("%x", sum.Sum(nil)[:12]))
+	for path, data := range contents {
+		if err := cacheResource(filepath.Join(dir, filepath.FromSlash(path)), data); err != nil {
+			return "", err
 		}
 	}
-	skill, ok := readSkill(filepath.Join(dir, "SKILL.md"))
-	if !ok {
-		return nil, fmt.Errorf("invalid built-in skill in %s", dir)
-	}
-	return []Skill{skill}, nil
+	return dir, nil
 }
 
 // Repair incomplete cache entries without exposing partial writes to other turns.
-func cacheResource(dir, name, content string) error {
-	path := filepath.Join(dir, name)
-	if data, err := os.ReadFile(path); err == nil && string(data) == content {
+func cacheResource(path string, content []byte) error {
+	if data, err := os.ReadFile(path); err == nil && bytes.Equal(data, content) {
 		return nil
 	}
-	tmp, err := os.CreateTemp(dir, ".install-")
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".install-")
 	if err != nil {
 		return err
 	}
 	defer os.Remove(tmp.Name())
-	if _, err := tmp.WriteString(content); err != nil {
+	if _, err := tmp.Write(content); err != nil {
 		tmp.Close()
 		return err
 	}

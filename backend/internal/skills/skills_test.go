@@ -1,12 +1,15 @@
 package skills
 
 import (
+	"bytes"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/fstest"
 
-	"github.com/gluonfield/jaz/protocol/pptx"
+	"github.com/gluonfield/jaz/protocol/builtinskills"
 )
 
 func TestLoadScansJazSkillsOnly(t *testing.T) {
@@ -124,10 +127,10 @@ func writeFile(t *testing.T, path, content string) {
 	}
 }
 
-func TestBuiltinPPTXSkill(t *testing.T) {
+func TestBuiltinSkills(t *testing.T) {
 	root := t.TempDir()
 	workspace := t.TempDir()
-	load := func() Skill {
+	load := func(name string) Skill {
 		t.Helper()
 		catalog, err := LoadForWorkspace(root, workspace)
 		if err != nil {
@@ -135,37 +138,69 @@ func TestBuiltinPPTXSkill(t *testing.T) {
 		}
 		var matches []Skill
 		for _, sk := range catalog.Skills {
-			if sk.Name == "pptx" {
+			if sk.Name == name {
 				matches = append(matches, sk)
 			}
 		}
 		if len(matches) != 1 || !strings.Contains(catalog.Prompt(), matches[0].Path) {
-			t.Fatalf("expected one accessible pptx skill, got %v", matches)
+			t.Fatalf("expected one accessible %s skill, got %v", name, matches)
 		}
 		return matches[0]
 	}
-	builtin := load()
-	for _, path := range []string{builtin.Path, filepath.Join(filepath.Dir(builtin.Path), "jaz_pptx.py")} {
-		if data, err := os.ReadFile(path); err != nil || len(data) == 0 {
-			t.Fatalf("missing skill resource %s: %v", path, err)
+	load("pptx")
+	anatomy := load("anatomy")
+	dir := filepath.Dir(filepath.Dir(anatomy.Path))
+	if err := fs.WalkDir(builtinskills.Files, ".", func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
 		}
-	}
-	helper := filepath.Join(filepath.Dir(builtin.Path), "jaz_pptx.py")
-	if err := os.Remove(helper); err != nil {
+		want, err := fs.ReadFile(builtinskills.Files, path)
+		if err != nil {
+			return err
+		}
+		if got, err := os.ReadFile(filepath.Join(dir, path)); err != nil || !bytes.Equal(got, want) {
+			t.Fatalf("resource %s not installed: %v", path, err)
+		}
+		return nil
+	}); err != nil {
 		t.Fatal(err)
 	}
-	if load().Path != builtin.Path {
+	resource := filepath.Join(dir, "anatomy", "kit", "iso-kit.mjs")
+	want, _ := fs.ReadFile(builtinskills.Files, "anatomy/kit/iso-kit.mjs")
+	if err := os.WriteFile(resource, want[:len(want)/2], 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if load("anatomy").Path != anatomy.Path {
 		t.Fatal("unstable skill path")
 	}
-	if script, err := os.ReadFile(helper); err != nil || string(script) != pptx.Helper {
-		t.Fatal("missing helper was not restored")
+	if got, err := os.ReadFile(resource); err != nil || !bytes.Equal(got, want) {
+		t.Fatalf("truncated resource was not repaired: %v", err)
 	}
 	writeSkill(t, root, "pptx", "pptx", "Personal workflow")
-	if load().Description != "Personal workflow" {
+	if load("pptx").Description != "Personal workflow" {
 		t.Fatal("built-in shadowed personal skill")
 	}
 	writeWorkspaceSkill(t, workspace, ".jaz", "pptx", "pptx", "Custom workflow")
-	if load().Description != "Custom workflow" {
+	if load("pptx").Description != "Custom workflow" {
 		t.Fatal("built-in shadowed workspace skill")
+	}
+}
+
+func TestBuiltinUpgradeKeepsPreviousVersion(t *testing.T) {
+	base := t.TempDir()
+	version := func(body string) string {
+		t.Helper()
+		dir, err := installBuiltins(base, fstest.MapFS{"SKILL.md": {Data: []byte("---\nname: demo\ndescription: Demo\n---\n" + body)}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return dir
+	}
+	previous := version("v1")
+	if version("v2") == previous {
+		t.Fatal("upgrade reused the running version's folder")
+	}
+	if data, err := os.ReadFile(filepath.Join(previous, "SKILL.md")); err != nil || !strings.HasSuffix(string(data), "v1") {
+		t.Fatalf("upgrade changed the running version: %q %v", data, err)
 	}
 }
