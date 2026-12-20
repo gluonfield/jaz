@@ -225,30 +225,30 @@ func (s *Service) SaveConfig(ctx context.Context, id string, values map[string]s
 	return s.Get(ctx, id, true)
 }
 
-func (s *Service) Connect(ctx context.Context, id string, opts connections.StartOptions) (connections.ConnectResult, error) {
+func (s *Service) Connect(ctx context.Context, id string, opts connections.StartOptions) (connections.ConnectStart, error) {
 	id = strings.TrimSpace(id)
 	if s.connect == nil {
-		return connections.ConnectResult{}, errors.New("connections are not configured")
+		return connections.ConnectStart{}, errors.New("connections are not configured")
 	}
 	if s.isLocalWorkspace() && s.connections != nil && s.connections.Catalog().IsNative(id) {
 		return s.connect.Start(ctx, id, opts)
 	}
 	plugin, err := s.Get(ctx, id, opts.MCP.LoopbackAllowed)
 	if err != nil {
-		return connections.ConnectResult{}, err
+		return connections.ConnectStart{}, err
 	}
 	if plugin.Auth == nil {
-		return connections.ConnectResult{}, fmt.Errorf("%w: plugin %q does not use OAuth", ErrInvalid, id)
+		return connections.ConnectStart{}, fmt.Errorf("%w: plugin %q does not use OAuth", ErrInvalid, id)
 	}
 	// A plugin that isn't installed yet is only read here, for where to sign in.
 	var install func(context.Context) error
 	if !plugin.Installed {
 		if plugin.Source == nil || plugin.Source.Repository == "" {
-			return connections.ConnectResult{}, fmt.Errorf("%w: plugin %q has no source to connect from", ErrInvalid, id)
+			return connections.ConnectStart{}, fmt.Errorf("%w: plugin %q has no source to connect from", ErrInvalid, id)
 		}
 		input := plugin.Source.installInput(plugin.ID)
 		if plugin, err = s.store.InspectPlugin(ctx, input); err != nil {
-			return connections.ConnectResult{}, err
+			return connections.ConnectStart{}, err
 		}
 		install = func(ctx context.Context) error {
 			_, err := s.store.InstallRepository(ctx, input)
@@ -257,9 +257,15 @@ func (s *Service) Connect(ctx context.Context, id string, opts connections.Start
 	}
 	srv, ok := plugin.oauthMCPServer()
 	if !ok {
-		return connections.ConnectResult{}, fmt.Errorf("%w: plugin %q has no remote MCP server to connect", ErrInvalid, id)
+		return connections.ConnectStart{}, fmt.Errorf("%w: plugin %q has no remote MCP server to connect", ErrInvalid, id)
 	}
-	return s.connect.StartMCP(ctx, plugin.ID, MCPServerID(plugin.ID, srv.Name), plugin.DisplayName, srv.URL, opts.MCP, install)
+	return s.connect.StartMCP(ctx, connections.MCPSignIn{
+		PluginID: plugin.ID,
+		ServerID: MCPServerID(plugin.ID, srv.Name),
+		Name:     plugin.DisplayName,
+		URL:      srv.URL,
+		Install:  install,
+	}, opts.MCP)
 }
 
 func (s *Service) DisconnectAccount(ctx context.Context, accountID string) (connections.DisconnectResult, error) {

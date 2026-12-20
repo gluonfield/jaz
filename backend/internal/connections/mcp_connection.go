@@ -27,32 +27,34 @@ func NewMCPConnectionConnector(store MCPConnectionStore, authorizer MCPConnectio
 	return &MCPConnectionConnector{store: store, authorizer: authorizer}
 }
 
-func (c *MCPConnectionConnector) ConnectServer(ctx context.Context, pluginID, serverID, displayName, rawURL string, client mcpconfig.OAuthConfig, opts mcpconfig.AuthorizeOptions, install func(context.Context) error) (OAuthStart, error) {
+// MCPSignIn is a plugin's sign-in to its remote server.
+type MCPSignIn struct {
+	PluginID string
+	ServerID string
+	Name     string
+	URL      string
+	// Install adds a plugin that Jaz doesn't have yet. Only a finished sign-in
+	// runs it, before the account is linked.
+	Install func(context.Context) error
+}
+
+func (c *MCPConnectionConnector) ConnectServer(ctx context.Context, signIn MCPSignIn, client mcpconfig.OAuthConfig, opts mcpconfig.AuthorizeOptions) (OAuthStart, error) {
 	input, err := mcpconfig.ValidateInput(mcpconfig.ServerInput{
-		Name:    displayName,
-		URL:     rawURL,
+		Name:    signIn.Name,
+		URL:     signIn.URL,
 		Enabled: true,
 	})
 	if err != nil {
 		return OAuthStart{}, err
 	}
-	connID := serverID
-	if connID == "" {
-		var idErr error
-		connID, idErr = integrations.ConnectionID(pluginID, input.URL)
-		if idErr != nil {
-			return OAuthStart{}, idErr
-		}
-		serverID = connID
-	}
 	connection := integrations.Connection{
-		ID:          connID,
-		Provider:    pluginID,
+		ID:          signIn.ServerID,
+		Provider:    signIn.PluginID,
 		AccountID:   input.URL,
-		AccountName: cmp.Or(displayName, pluginID),
+		AccountName: cmp.Or(signIn.Name, signIn.PluginID),
 	}
 	server := mcpconfig.Server{
-		ID:        serverID,
+		ID:        signIn.ServerID,
 		Name:      input.Name,
 		Transport: mcpconfig.TransportStreamableHTTP,
 		URL:       input.URL,
@@ -61,8 +63,8 @@ func (c *MCPConnectionConnector) ConnectServer(ctx context.Context, pluginID, se
 	}
 	opts.ReplacePending = true
 	status := c.authorizer.AuthorizeWithHook(ctx, server, opts, func(ctx context.Context) error {
-		if install != nil {
-			if err := install(ctx); err != nil {
+		if signIn.Install != nil {
+			if err := signIn.Install(ctx); err != nil {
 				return err
 			}
 		}
@@ -74,5 +76,5 @@ func (c *MCPConnectionConnector) ConnectServer(ctx context.Context, pluginID, se
 	if status.Error != "" {
 		return OAuthStart{}, errors.New(status.Error)
 	}
-	return OAuthStart{}, fmt.Errorf("plugin %q did not return an authorization URL", pluginID)
+	return OAuthStart{}, fmt.Errorf("plugin %q did not return an authorization URL", signIn.PluginID)
 }

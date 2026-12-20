@@ -211,8 +211,7 @@ func TestConnectionsSignInReconcilesActualTargetTools(t *testing.T) {
 			}
 			opts := mcpconfig.AuthorizeOptions{RedirectURL: "http://127.0.0.1:5599/callback"}
 			startConnect := func() (connections.ConnectStart, error) {
-				result, err := pluginService.Connect(ctx, "fixture", connections.StartOptions{MCP: opts})
-				return result.Start, err
+				return pluginService.Connect(ctx, "fixture", connections.StartOptions{MCP: opts})
 			}
 			start, err := startConnect()
 			if err != nil {

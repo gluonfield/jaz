@@ -233,12 +233,12 @@ func (s *Store) InspectSource(ctx context.Context, input RepositoryInput) (stora
 }
 
 func (s *Store) InstallRepository(ctx context.Context, input RepositoryInput) (InstallResult, error) {
-	return s.fetchRepository(ctx, input, strings.TrimSpace(input.PluginID), "", s.publish)
+	return s.fetchRepository(ctx, input, s.publish)
 }
 
 // InspectPlugin reads one plugin from its repository without installing it.
 func (s *Store) InspectPlugin(ctx context.Context, input RepositoryInput) (Plugin, error) {
-	result, err := s.fetchRepository(ctx, input, input.PluginID, "", func(_ context.Context, fetched []preparedPlugin) ([]Plugin, error) {
+	result, err := s.fetchRepository(ctx, input, func(_ context.Context, fetched []preparedPlugin) ([]Plugin, error) {
 		return []Plugin{fetched[0].plugin}, nil
 	})
 	if err != nil {
@@ -265,12 +265,15 @@ func (s *Store) Update(ctx context.Context, pluginID string) (InstallResult, err
 	if err != nil {
 		return InstallResult{}, err
 	}
-	return s.fetchRepository(ctx, installedSource(state, marketplace).installInput(pluginID), pluginID, state.CommitSHA, s.publish)
+	return s.fetchRepository(ctx, installedSource(state, marketplace).installInput(pluginID), func(ctx context.Context, fetched []preparedPlugin) ([]Plugin, error) {
+		fetched[0].expected = state.CommitSHA
+		return s.publish(ctx, fetched)
+	})
 }
 
-// fetchRepository checks a repository out and hands the plugins found there to
-// use before the checkout is deleted.
-func (s *Store) fetchRepository(ctx context.Context, input RepositoryInput, wanted, expectedCommit string, use func(context.Context, []preparedPlugin) ([]Plugin, error)) (result InstallResult, err error) {
+// fetchRepository checks a repository out and hands what it found there, only
+// input.PluginID when that is set, to use before the checkout is deleted.
+func (s *Store) fetchRepository(ctx context.Context, input RepositoryInput, use func(context.Context, []preparedPlugin) ([]Plugin, error)) (result InstallResult, err error) {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
 	work, checkout, repoURL, commit, err := s.cloneCheckout(ctx, input)
@@ -303,7 +306,7 @@ func (s *Store) fetchRepository(ctx context.Context, input RepositoryInput, want
 	}
 
 	// If wanted refers to an external git pointer inside a marketplace, follow it once.
-	if wanted != "" {
+	if wanted := strings.TrimSpace(input.PluginID); wanted != "" {
 		var selected []preparedPlugin
 		for _, candidate := range prepared {
 			if candidate.plugin.ID == wanted {
@@ -314,7 +317,7 @@ func (s *Store) fetchRepository(ctx context.Context, input RepositoryInput, want
 			for _, entry := range entries {
 				if entry.ID == wanted && entry.InstallRepo != "" && entry.InstallRepo != strings.TrimSpace(input.Repository) {
 					source := Source{ID: input.SourceID, Repository: entry.InstallRepo, Ref: entry.Ref, Path: entry.Path}
-					return s.fetchRepository(ctx, source.installInput(wanted), wanted, expectedCommit, use)
+					return s.fetchRepository(ctx, source.installInput(wanted), use)
 				}
 			}
 			return result, fmt.Errorf("%w: plugin %q not found in repository", ErrInvalid, wanted)
@@ -344,7 +347,6 @@ func (s *Store) fetchRepository(ctx context.Context, input RepositoryInput, want
 			Commit:     commit,
 		}
 		prepared[i].source = &src
-		prepared[i].expected = expectedCommit
 	}
 	prepared, err = stagePackages(checkout, prepared, filepath.Join(work, "ready"), dataDir)
 	if err != nil {

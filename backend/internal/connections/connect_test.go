@@ -49,11 +49,10 @@ func TestConnectServiceStartsChatQRProviders(t *testing.T) {
 	), nil)
 
 	for _, provider := range []string{telegram.ProviderID, whatsapp.ProviderID} {
-		result, err := service.Start(context.Background(), provider, StartOptions{})
+		start, err := service.Start(context.Background(), provider, StartOptions{})
 		if err != nil {
 			t.Fatalf("%s start err = %v", provider, err)
 		}
-		start := result.Start
 		if start.Type != "qr" || start.QR == nil || start.QR.Provider != provider || start.QR.Code == "" {
 			t.Fatalf("%s start = %#v", provider, start)
 		}
@@ -75,13 +74,13 @@ func TestConnectServiceStartsGitPluginMCPAuthorization(t *testing.T) {
 	catalog := NewCatalog(map[string]mcpconfig.OAuthConfig{"zoom": client})
 	service := NewConnectService(catalog, nil, nil, NewMCPConnectionConnector(store, authorizer))
 
-	result, err := service.StartMCP(context.Background(), "zoom", "plugin:zoom:bWFpbg", "Zoom", "https://mcp.zoom.us/mcp/zoom/streamable", mcpconfig.AuthorizeOptions{
-		RedirectURL: "https://jaz.example.com/v1/mcp/oauth/callback",
-	}, nil)
+	result, err := service.StartMCP(context.Background(), MCPSignIn{
+		PluginID: "zoom", ServerID: "plugin:zoom:bWFpbg", Name: "Zoom", URL: "https://mcp.zoom.us/mcp/zoom/streamable",
+	}, mcpconfig.AuthorizeOptions{RedirectURL: "https://jaz.example.com/v1/mcp/oauth/callback"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if result.Start.Type != "oauth" || result.Start.AuthURL != authorizer.authURL || result.MCPServersChanged {
+	if result.Type != "oauth" || result.AuthURL != authorizer.authURL {
 		t.Fatalf("result = %#v", result)
 	}
 	if authorizer.server.ID != "plugin:zoom:bWFpbg" || authorizer.server.OAuth != client || authorizer.server.URL != "https://mcp.zoom.us/mcp/zoom/streamable" {

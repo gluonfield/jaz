@@ -107,7 +107,7 @@ func (h *Handler) Connect(w http.ResponseWriter, r *http.Request) {
 	if input.CallbackPort != 0 {
 		callbackBaseURL = fmt.Sprintf("http://127.0.0.1:%d", input.CallbackPort)
 	}
-	result, err := h.service.Connect(r.Context(), r.PathValue("plugin"), connections.StartOptions{
+	start, err := h.service.Connect(r.Context(), r.PathValue("plugin"), connections.StartOptions{
 		OAuthRedirectURL: cmp.Or(callbackBaseURL, httpapi.RequestBaseURL(r)) + plugins.OAuthCallbackPath,
 		MCP:              mcpapi.AuthorizeOptions(r, callbackBaseURL),
 	})
@@ -119,10 +119,7 @@ func (h *Handler) Connect(w http.ResponseWriter, r *http.Request) {
 		httpapi.WriteError(w, statusFor(err), err)
 		return
 	}
-	if result.MCPServersChanged {
-		h.refreshMCP()
-	}
-	httpapi.WriteJSON(w, http.StatusOK, result.Start)
+	httpapi.WriteJSON(w, http.StatusOK, start)
 }
 
 func (h *Handler) OAuthCallback(w http.ResponseWriter, r *http.Request) {
