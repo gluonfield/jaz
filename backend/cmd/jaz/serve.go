@@ -380,7 +380,7 @@ func startServer(
 	handler.PublicRoutes = append(handler.PublicRoutes, app.HookRoute(hooksapi.NewHandler(loopService)))
 	handler.RoutineOwner = botService.RoutineOwner
 	recordObservers.Add(loopService.HandleIncoming)
-	jazTools.SetThreads(threadService.WithArchive(handler.ArchiveThread))
+	jazTools.SetThreads(threadService.WithUserState(handler.PatchThreadUserState))
 	jazTools.SetSwarm(swarmService, manager)
 	handler.ThreadRoutes = append(handler.ThreadRoutes, app.SwarmRoutes(swarmHandler)...)
 	jazTools.SetProjects(&projects.MCPTools{Projects: localProjects, Sessions: store, Cloud: cloud})

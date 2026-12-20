@@ -21,10 +21,8 @@ type ArchiveResponse struct {
 	Archived bool   `json:"archived"`
 }
 
-// WithArchive sets how archive_thread archives an idle thread. It returns
-// storage.ErrThreadRunning while the thread or a child thread runs.
-func (s *Service) WithArchive(archive func(id string) error) *Service {
-	s.archive = archive
+func (s *Service) WithUserState(patch func(string, storage.ThreadUserStatePatch) (storage.ThreadUserState, error)) *Service {
+	s.patchUserState = patch
 	return s
 }
 
@@ -52,10 +50,12 @@ func (s *Service) ArchiveMCP(ctx context.Context, req *mcp.CallToolRequest, inpu
 	case target.SourceType == storage.SourceBot || target.SourceType == storage.SourceBotMember:
 		return nil, ArchiveResponse{}, errors.New("a bot's chat cannot be archived")
 	}
-	if err := s.archive(target.ID); errors.Is(err, storage.ErrThreadRunning) {
+	state, err := s.patchUserState(target.ID, storage.ThreadUserStatePatch{Archived: new(true), RequireIdle: true})
+	if errors.Is(err, storage.ErrThreadRunning) {
 		return nil, ArchiveResponse{}, errors.New("the thread or one of its child threads is still running; stop it with stop_thread or wait for it before archiving")
-	} else if err != nil {
+	}
+	if err != nil {
 		return nil, ArchiveResponse{}, err
 	}
-	return nil, ArchiveResponse{ThreadID: target.ID, Title: target.Title, Archived: true}, nil
+	return nil, ArchiveResponse{ThreadID: target.ID, Title: target.Title, Archived: state.Archived}, nil
 }

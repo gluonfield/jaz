@@ -41,6 +41,7 @@ type Querier interface {
 	InsertThreadCreationKey(ctx context.Context, arg InsertThreadCreationKeyParams) error
 	InsertThreadTurnReceipt(ctx context.Context, arg InsertThreadTurnReceiptParams) error
 	IsMainBot(ctx context.Context, threadID string) (bool, error)
+	IsSubtreeRunning(ctx context.Context, id string) (bool, error)
 	KeepTurnSteers(ctx context.Context, arg KeepTurnSteersParams) error
 	ListChildSessions(ctx context.Context, arg ListChildSessionsParams) ([]ListChildSessionsRow, error)
 	ListErrorThreadIDsWithoutError(ctx context.Context, status string) ([]string, error)

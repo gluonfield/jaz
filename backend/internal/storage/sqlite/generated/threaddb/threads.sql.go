@@ -341,6 +341,24 @@ func (q *Queries) IsMainBot(ctx context.Context, threadID string) (bool, error) 
 	return exists, err
 }
 
+const isSubtreeRunning = `-- name: IsSubtreeRunning :one
+WITH RECURSIVE subtree(id, status) AS (
+  SELECT threads.id, threads.status FROM threads WHERE threads.id = ?1
+  UNION
+  SELECT threads.id, threads.status
+  FROM threads
+  JOIN subtree ON threads.parent_id = subtree.id
+)
+SELECT EXISTS (SELECT 1 FROM subtree WHERE subtree.status = 'running')
+`
+
+func (q *Queries) IsSubtreeRunning(ctx context.Context, id string) (bool, error) {
+	row := q.db.QueryRowContext(ctx, isSubtreeRunning, id)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const listChildSessions = `-- name: ListChildSessions :many
 SELECT threads.id, threads.slug, threads.title, threads.parent_id, threads.status, threads.error, threads.runtime, threads.acp_agent, threads.acp_session_id, threads.cwd, threads.model_provider, threads.model, threads.reasoning_effort, threads.input_tokens, threads.cached_input_tokens, threads.output_tokens, threads.reasoning_output_tokens, threads.total_tokens, threads.queued_messages, threads.source_type, threads.source_id, threads.archived, threads.created_at_ms, threads.updated_at_ms, threads.context_tokens, threads.context_window_tokens, threads.cached_write_tokens, threads.project_path, threads.last_attention_at_ms, threads.pinned, threads.artifact_surface, threads.mcp_server_policy, threads.pending_steer_message, threads.unread, threads.goal, threads.manual_title, threads.last_completed_at_ms, threads.title_locked, threads.event_compaction_version, threads.event_revision, threads.transcript_revision, threads.turn, threads.completed_turn_started_at_ms, threads.prompt_digest, threads.turns_ended, threads.background_work, threads.deferred_mcp_tools, threads.workspace_id, threads.cloud_credential_profile_id, threads.space_id, threads.additional_directories, CAST(COALESCE((SELECT seq FROM thread_history_heads WHERE thread_id = threads.id), 0) AS INTEGER) AS transcript_head
 FROM threads

@@ -42,7 +42,7 @@ func (s *Server) patchCanonicalThread(w http.ResponseWriter, r *http.Request, se
 	}
 	store, ok := s.Store.(storage.ThreadMutations)
 	if !ok {
-		writeError(w, http.StatusServiceUnavailable, errThreadMutationsUnavailable)
+		writeThreadMutationError(w, errThreadMutationsUnavailable)
 		return
 	}
 	updated, err := store.PatchThread(session.ID, req.Title, req.SpaceID)
@@ -72,7 +72,7 @@ func writeThreadMutationError(w http.ResponseWriter, err error) {
 func (s *Server) deleteCanonicalThread(w http.ResponseWriter, _ *http.Request, session storage.Session) {
 	store, ok := s.Store.(storage.ThreadMutations)
 	if !ok {
-		writeError(w, http.StatusServiceUnavailable, errThreadMutationsUnavailable)
+		writeThreadMutationError(w, errThreadMutationsUnavailable)
 		return
 	}
 	defer s.lockSession(promptAdmissionKey(session.ID))()
@@ -100,7 +100,7 @@ func (s *Server) patchCanonicalUserState(w http.ResponseWriter, r *http.Request,
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	state, err := s.patchThreadUserState(session.ID, patch)
+	state, err := s.PatchThreadUserState(session.ID, patch)
 	if err != nil {
 		writeThreadMutationError(w, err)
 		return

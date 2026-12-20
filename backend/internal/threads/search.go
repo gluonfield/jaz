@@ -44,10 +44,10 @@ type SearchResult struct {
 }
 
 type Service struct {
-	store     search.Querier
-	context   ContextStore
-	workspace func() string
-	archive   func(id string) error
+	store          search.Querier
+	context        ContextStore
+	workspace      func() string
+	patchUserState func(string, storage.ThreadUserStatePatch) (storage.ThreadUserState, error)
 }
 
 func NewService(store search.Querier, context ContextStore) *Service {

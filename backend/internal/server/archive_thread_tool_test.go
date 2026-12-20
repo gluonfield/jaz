@@ -56,7 +56,7 @@ func TestArchiveThreadTool(t *testing.T) {
 	events := sessionevents.New()
 	changes := events.Subscribe(t.Context(), target.ID)
 	server := &Server{Store: store, Workspace: workspace, Events: events}
-	service := threads.NewService(sqlitestore.NewSearchQueries(store), store).WithArchive(server.ArchiveThread)
+	service := threads.NewService(sqlitestore.NewSearchQueries(store), store).WithUserState(server.PatchThreadUserState)
 	tools := mcp.NewServer(&mcp.Implementation{Name: "test", Version: "1"}, nil)
 	service.AddMCPTools(tools)
 	handler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return tools }, &mcp.StreamableHTTPOptions{JSONResponse: true})

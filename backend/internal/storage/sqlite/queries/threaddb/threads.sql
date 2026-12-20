@@ -273,6 +273,16 @@ WITH RECURSIVE subtree(id) AS (
 )
 SELECT subtree.id FROM subtree;
 
+-- name: IsSubtreeRunning :one
+WITH RECURSIVE subtree(id, status) AS (
+  SELECT threads.id, threads.status FROM threads WHERE threads.id = sqlc.arg(id)
+  UNION
+  SELECT threads.id, threads.status
+  FROM threads
+  JOIN subtree ON threads.parent_id = subtree.id
+)
+SELECT EXISTS (SELECT 1 FROM subtree WHERE subtree.status = 'running');
+
 -- name: IsMainBot :one
 SELECT EXISTS (SELECT 1 FROM bots WHERE thread_id = sqlc.arg(thread_id) AND main = 1);
 
