@@ -34,7 +34,7 @@ function RepositoryMenu({ label, value, includePersonal, disabled, once, placeme
   placement?: 'above' | 'below'
   align?: 'start' | 'end'
   trigger: (props: TriggerProps) => ReactNode
-  onPick: (repo: string, selected: boolean) => void
+  onPick: (repo: CloudGitRepoSpec, selected: boolean) => void
 }) {
   const [open, setOpen] = useState(false)
   const showing = open && !disabled
@@ -73,7 +73,7 @@ export function ThreadRepoPicker({ value, onChange, ...menu }: PickerProps & {
       {...menu}
       label="Repositories"
       value={value}
-      onPick={(repo, selected) => onChange(selected ? value.filter((item) => repoKey(item.repo) !== repoKey(repo)) : [...value, { repo }])}
+      onPick={(repo, selected) => onChange(selected ? value.filter((item) => repoKey(item.repo) !== repoKey(repo.repo)) : [...value, repo])}
       trigger={(props) => (
         <button
           type="button"
@@ -102,7 +102,7 @@ export function AddGitHubRepository({ onSelect, ...menu }: PickerProps & {
       once
       placement="below"
       align="end"
-      onPick={(repo) => onSelect({ repo })}
+      onPick={onSelect}
       trigger={(props) => (
         <Button variant="ghost" size="sm" {...props}>
           <Plus size={13} />
@@ -139,7 +139,7 @@ function RepositoryChoices({ value, includePersonal, once, onPick, onDone }: {
   value: CloudGitRepoSpec[]
   includePersonal: boolean
   once?: boolean
-  onPick: (repo: string, selected: boolean) => void
+  onPick: (repo: CloudGitRepoSpec, selected: boolean) => void
   onDone: () => void
 }) {
   const [search, setSearch] = useState('')
@@ -215,12 +215,12 @@ function RepositoryChoices({ value, includePersonal, once, onPick, onDone }: {
     <>
       <MenuSearch label="Search repositories" value={search} onChange={setSearch} />
       <div className="max-h-[232px] overflow-y-auto">
-        {matches.map(({ full_name }) => (
+        {matches.map(({ full_name, repo_id }) => (
           <MenuRow
             key={full_name}
             role={once ? 'menuitem' : 'menuitemcheckbox'}
             selected={selected.has(repoKey(full_name))}
-            onClick={() => onPick(full_name, selected.has(repoKey(full_name)))}
+            onClick={() => onPick({ repo: full_name, repo_id }, selected.has(repoKey(full_name)))}
           >
             <RepoName repo={full_name} />
           </MenuRow>

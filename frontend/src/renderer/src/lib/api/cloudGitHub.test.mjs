@@ -331,3 +331,23 @@ test('Cloud repo selections preserve inheritance, explicit empty lists, and per-
   expect((await queries.fetchQuery(second)).previews[0].content).toBe('demo/docs')
   expect(calls.at(-1).params).toEqual({ repo: 'demo/docs', path: 'README.md' })
 })
+
+test('ten mixed-owner project repos stay inherited until the picker is edited', async () => {
+  const api = setupCloudApi()
+  const repos = Array.from({ length: 10 }, (_, i) => ({
+    repo: `${i < 4 ? 'first' : 'second'}/lib${i}`, repo_id: i + 1, mount_dir: `src${i}`, base_branch: 'main',
+  }))
+  const bodies = []
+  replace('fetch', async (_, init) => {
+    bodies.push(JSON.parse(init.body))
+    return Response.json({ id: 'thread', owner_user_id: 'owner', status: 'idle' })
+  })
+  for (const override of [undefined, [], [repos[6]]]) {
+    const choice = api.threadRepoSelection(repos, override)
+    expect(choice.selected).toEqual(override ?? repos)
+    await api.createSession({ space_id: 'project', git_repos: choice.override })
+  }
+  expect(bodies[0]).not.toHaveProperty('git_repos')
+  expect(bodies[1].git_repos).toEqual([])
+  expect(bodies[2].git_repos).toEqual([repos[6]])
+})

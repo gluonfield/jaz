@@ -408,7 +408,6 @@ type CreateSpaceRequest struct {
 	DefaultModel         string                       `json:"default_model,omitempty"`
 	Visibility           string                       `json:"visibility,omitempty"`
 	MemberUserIDs        []string                     `json:"member_user_ids,omitempty"`
-	DefaultGitRepos      []storage.CloudGitRepoSpec   `json:"default_git_repos,omitzero"`
 	DefaultEnvironmentID string                       `json:"default_environment_id,omitempty"`
 	Repos                []storage.CloudGitRepoSpec   `json:"repos,omitempty"`
 	LocalFolders         []storage.ProjectLocalFolder `json:"local_folders,omitempty"`

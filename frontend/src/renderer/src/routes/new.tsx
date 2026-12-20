@@ -1,4 +1,4 @@
-import type { CloudGitRepoSpec } from '@/lib/api/cloudThreadRepos'
+import { threadRepoSelection, type CloudGitRepoSpec } from '@/lib/api/cloudThreadRepos'
 import { createFileRoute, useLocation, useNavigate } from '@tanstack/react-router'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { ThreadRepoPicker } from '@/components/cloud/GitHubRepoPicker'
@@ -78,7 +78,7 @@ function NewSession({ scope }: { scope: ReturnType<typeof useCloudCatalogScope> 
   const [missingSecrets, setMissingSecrets] = useState<{ id: string; slots: EnvironmentUserSecret[] }>()
   const [spendCapError, setSpendCapError] = useState<string | null>(null)
   const [spaceId, setSpaceId] = useState(() => search.space ?? '')
-  const [repos, setRepos] = useState<CloudGitRepoSpec[]>([])
+  const [repoOverride, setRepoOverride] = useState<CloudGitRepoSpec[]>()
 
   const [execution, setExecution] = useState<{ location: ExecutionLocation; environmentId?: string }>()
   const localDevice = useQuery({ ...machineBridgeQuery(scope), enabled: cloud.active && canRunHere })
@@ -102,6 +102,7 @@ function NewSession({ scope }: { scope: ReturnType<typeof useCloudCatalogScope> 
   const voiceAvailable = useNewThreadVoice()
   const projects = useQuery(projectsQuery)
   const selectedProject = spaceId ? projects.data?.find((item) => item.id === spaceId) : undefined
+  const repos = threadRepoSelection(selectedProject?.repos, repoOverride)
   const controls = useNewThreadControls({ preset: selectedProject?.default_model })
   const incomingPrompt = useLocation({ select: (loc) => loc.state.newThreadPrompt })
   const draftKey = controls.isCloudTarget ? `${NEW_SESSION_DRAFT_KEY}:${scope.account}` : NEW_SESSION_DRAFT_KEY
@@ -116,7 +117,7 @@ function NewSession({ scope }: { scope: ReturnType<typeof useCloudCatalogScope> 
   const access = useMachineAccess(scope, needsBridge ? localDevice : undefined, spaceId, selectedProject)
 
   useEffect(() => {
-    setRepos([])
+    setRepoOverride(undefined)
     setSpaceId(search.space ?? '')
   }, [search.space])
 
@@ -166,7 +167,7 @@ function NewSession({ scope }: { scope: ReturnType<typeof useCloudCatalogScope> 
         ...(spaceId ? { space_id: spaceId } : {}),
         ...(cloud.active ? {
           environment_id: targetIsCloud ? environment.requestId : undefined,
-          git_repos: targetIsCloud && environment.picksRepos && repos.length ? repos : undefined,
+          git_repos: targetIsCloud && environment.picksRepos ? repos.override : undefined,
           ...access?.execution,
         } : {}),
       }
@@ -276,7 +277,7 @@ function NewSession({ scope }: { scope: ReturnType<typeof useCloudCatalogScope> 
           disabled={creating || isViewer}
           onChange={(next) => {
             setSpaceId(next)
-            setRepos([])
+            setRepoOverride(undefined)
           }}
         />
       ) : null}
@@ -284,11 +285,11 @@ function NewSession({ scope }: { scope: ReturnType<typeof useCloudCatalogScope> 
         <>
           {environment.picksRepos ? (
             <ThreadRepoPicker
-              value={repos}
+              value={repos.selected}
               placement={controlPlacement}
               disabled={creating || isViewer}
               includePersonal
-              onChange={setRepos}
+              onChange={setRepoOverride}
             />
           ) : null}
           <span className="flex-1" />

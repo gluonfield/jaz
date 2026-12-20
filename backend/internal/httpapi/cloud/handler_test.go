@@ -836,10 +836,10 @@ func TestProxyGitHubAndThreadRepoAndSpaceGitDefaults(t *testing.T) {
 			_ = json.NewDecoder(r.Body).Decode(&createdSpace)
 			w.WriteHeader(http.StatusCreated)
 			_ = json.NewEncoder(w).Encode(map[string]any{
-				"id":                "sp_gh",
-				"name":              createdSpace["name"],
-				"visibility":        "private",
-				"default_git_repos": createdSpace["default_git_repos"],
+				"id":         "sp_gh",
+				"name":       createdSpace["name"],
+				"visibility": "private",
+				"repos":      createdSpace["repos"],
 			})
 		default:
 			http.NotFound(w, r)
@@ -876,7 +876,7 @@ func TestProxyGitHubAndThreadRepoAndSpaceGitDefaults(t *testing.T) {
 	}
 
 	spaceRec := httptest.NewRecorder()
-	mux.ServeHTTP(spaceRec, httptest.NewRequest(http.MethodPost, "/v1/spaces", bytes.NewBufferString(`{"name":"Backend","default_git_repos":[{"repo":"acme/api","base_branch":"main"}]}`)))
+	mux.ServeHTTP(spaceRec, httptest.NewRequest(http.MethodPost, "/v1/spaces", bytes.NewBufferString(`{"name":"Backend","repos":[{"repo":"acme/api","base_branch":"main"}]}`)))
 	if spaceRec.Code != http.StatusCreated || !strings.Contains(spaceRec.Body.String(), `"repo":"acme/api"`) || !strings.Contains(spaceRec.Body.String(), `"base_branch":"main"`) {
 		t.Fatalf("POST /v1/spaces status=%d body=%s", spaceRec.Code, spaceRec.Body.String())
 	}

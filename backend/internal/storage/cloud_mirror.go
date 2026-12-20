@@ -37,6 +37,7 @@ type CloudSpaceMember struct {
 
 type CloudGitRepoSpec struct {
 	Repo       string `json:"repo"`
+	RepoID     int64  `json:"repo_id,omitempty"`
 	BaseBranch string `json:"base_branch,omitempty"`
 	MountDir   string `json:"mount_dir,omitempty"`
 }
@@ -65,7 +66,6 @@ type CloudSpace struct {
 	Role                 string               `json:"role,omitempty"`
 	Visibility           string               `json:"visibility,omitempty"`
 	CreatedBy            string               `json:"created_by,omitempty"`
-	DefaultGitRepos      []CloudGitRepoSpec   `json:"default_git_repos,omitempty"`
 	DefaultEnvironmentID string               `json:"default_environment_id,omitempty"`
 	CanEdit              bool                 `json:"can_edit,omitempty"`
 	MemberCount          int                  `json:"member_count,omitempty"`

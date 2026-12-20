@@ -2,6 +2,7 @@ package app
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -13,7 +14,15 @@ import (
 )
 
 func TestDesktopCloudMultiRepoRoutes(t *testing.T) {
-	const repos = `[{"repo":"demo/app","base_branch":"main"},{"repo":"demo/docs","base_branch":"release","mount_dir":"guide"}]`
+	specs := make([]string, 10)
+	for i := range specs {
+		owner := "first"
+		if i >= 4 {
+			owner = "second"
+		}
+		specs[i] = fmt.Sprintf(`{"repo":"%s/lib%d","repo_id":%d,"base_branch":"release","mount_dir":"src%d"}`, owner, i, i+1, i)
+	}
+	repos := "[" + strings.Join(specs, ",") + "]"
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		var response string
@@ -23,7 +32,7 @@ func TestDesktopCloudMultiRepoRoutes(t *testing.T) {
 		case "GET /v1/auth/me":
 			response = `{"user_id":"owner","org_id":"demo","role":"member"}`
 		case "GET /v1/spaces":
-			response = `{"spaces":[{"id":"project","name":"Demo","default_git_repos":` + repos + `}]}`
+			response = `{"spaces":[{"id":"project","name":"Demo","repos":` + repos + `}]}`
 		case "POST /v1/spaces", "POST /v1/threads":
 			var body map[string]json.RawMessage
 			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
@@ -31,7 +40,7 @@ func TestDesktopCloudMultiRepoRoutes(t *testing.T) {
 				return
 			}
 			if r.URL.Path == "/v1/spaces" {
-				response = `{"id":"new-project","name":"Demo","default_git_repos":` + string(body["default_git_repos"]) + `}`
+				response = `{"id":"new-project","name":"Demo","repos":` + string(body["repos"]) + `}`
 				break
 			}
 			if _, opening := body["initial_message"]; opening {
@@ -84,8 +93,8 @@ func TestDesktopCloudMultiRepoRoutes(t *testing.T) {
 		method, path, body, want string
 		status                   int
 	}{
-		{"GET", "/v1/spaces", "", repos, 200},
-		{"POST", "/v1/spaces", `{"name":"Demo","default_git_repos":` + repos + `}`, repos, 201},
+		{"GET", "/v1/spaces", "", `"repos":` + repos, 200},
+		{"POST", "/v1/spaces", `{"name":"Demo","repos":` + repos + `}`, `"repos":` + repos, 201},
 		{"POST", "/v1/threads", `{"backend":"cloud","title":"Inherited","space_id":"project"}`, `"owner_user_id":"owner"`, 200},
 		{"POST", "/v1/threads", `{"backend":"cloud","title":"Selected","space_id":"project","git_repos":` + repos + `}`, `"owner_user_id":"owner"`, 200},
 		{"POST", "/v1/threads", `{"backend":"cloud","title":"Cleared","space_id":"project","git_repos":[]}`, `"owner_user_id":"owner"`, 200},
