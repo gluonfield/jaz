@@ -59,4 +59,4 @@ jobs:
           sudo apt-get install -y --no-install-recommends python3-venv libreoffice-impress-nogui poppler-utils fonts-liberation2
           python3 -m venv "$RUNNER_TEMP/pptx"
           "$RUNNER_TEMP/pptx/bin/pip" install python-pptx==1.0.2 defusedxml==0.7.1
-          "$RUNNER_TEMP/pptx/bin/python" protocol/pptx/test_jaz_pptx.py
+          "$RUNNER_TEMP/pptx/bin/python" protocol/builtinskills/test_jaz_pptx.py

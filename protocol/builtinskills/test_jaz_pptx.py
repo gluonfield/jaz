@@ -25,7 +25,7 @@ class Presentations(unittest.TestCase):
 
     def cli(self, *args, error=False):
         result = subprocess.run(
-            [sys.executable, HERE / "jaz_pptx.py", *args],
+            [sys.executable, HERE / "pptx" / "jaz_pptx.py", *args],
             capture_output=True, text=True, timeout=75, cwd=self.out,
         )
         self.assertEqual(result.returncode, 1 if error else 0, result.stderr)
