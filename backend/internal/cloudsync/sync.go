@@ -3,7 +3,6 @@ package cloudsync
 import (
 	"cmp"
 	"context"
-	"net/http"
 	"slices"
 	"sync"
 	"time"
@@ -119,19 +118,8 @@ func (s *Service) SyncNow(ctx context.Context) (Status, error) {
 	}
 
 	var auxWG sync.WaitGroup
-	auxWG.Add(3)
-	go func() {
-		defer auxWG.Done()
-		s.syncInstructions(syncCtx, gen, acc, spaces)
-	}()
-	go func() {
-		defer auxWG.Done()
-		s.syncUsageEvents(syncCtx, gen, acc)
-	}()
-	go func() {
-		defer auxWG.Done()
-		s.refreshCachedEndpoints(syncCtx, gen, acc)
-	}()
+	auxWG.Go(func() { s.syncInstructions(syncCtx, gen, acc, spaces) })
+	s.syncUsageEvents(syncCtx, gen, acc)
 	auxWG.Wait()
 
 	s.persistMu.Lock()
@@ -249,19 +237,4 @@ func (s *Service) syncUsageEvents(ctx context.Context, gen uint64, acc storage.C
 			return
 		}
 	}
-}
-
-func (s *Service) refreshCachedEndpoints(ctx context.Context, gen uint64, acc storage.CloudAccount) {
-	paths := []string{"/v1/models", "/v1/machines", "/v1/usage/summary"}
-	var wg sync.WaitGroup
-	wg.Add(len(paths))
-	for _, path := range paths {
-		go func(p string) {
-			defer wg.Done()
-			if raw, _, err := s.clientFor(acc.ID).doJSON(ctx, http.MethodGet, acc.BaseURL, p, s.latestToken(acc), nil); err == nil {
-				s.storeEndpointCache(gen, p, raw)
-			}
-		}(path)
-	}
-	wg.Wait()
 }

@@ -2430,6 +2430,10 @@
           "repo": {
             "type": "string"
           },
+          "repo_id": {
+            "type": "integer",
+            "format": "int64"
+          },
           "base_branch": {
             "type": "string"
           },

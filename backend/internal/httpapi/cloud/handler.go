@@ -221,13 +221,9 @@ func (h *Handler) PutInstruction(w http.ResponseWriter, r *http.Request) {
 	httpapi.WriteJSON(w, http.StatusOK, saved)
 }
 
-func (h *Handler) UsageSummary(w http.ResponseWriter, r *http.Request) {
-	raw, err := h.service.GetUsageSummary(r.Context())
-	if err != nil {
-		WriteError(w, err)
-		return
-	}
-	WriteRawJSON(w, http.StatusOK, raw)
+// Cloud requests are forwarded by routeWorkspace before this Local fallback.
+func (h *Handler) UsageSummary(w http.ResponseWriter, _ *http.Request) {
+	WriteError(w, cloudsync.ErrNotConnected)
 }
 
 func Forward(w http.ResponseWriter, r *http.Request, limit int64, fn func(context.Context, string, json.RawMessage) (json.RawMessage, int, error)) {

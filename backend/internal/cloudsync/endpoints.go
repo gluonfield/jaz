@@ -6,46 +6,9 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
-	"time"
 
 	"github.com/gluonfield/jaz/backend/internal/storage"
 )
-
-func (s *Service) storeEndpointCache(gen uint64, path string, raw json.RawMessage) {
-	s.mu.Lock()
-	if s.accountGen == gen {
-		s.endpointCache[path] = cachedEndpoint{raw: raw, at: time.Now()}
-	}
-	s.mu.Unlock()
-}
-
-func (s *Service) fetchCachedEndpoint(ctx context.Context, path string, disconnectedFallback json.RawMessage) (json.RawMessage, error) {
-	s.mu.RLock()
-	gen := s.accountGen
-	var acc accountSession
-	var ok bool
-	if s.activeWorkspaceID != "" && s.activeWorkspaceID != LocalWorkspaceID {
-		acc, ok = s.accounts[s.activeWorkspaceID]
-	}
-	cached := s.endpointCache[path]
-	s.mu.RUnlock()
-
-	if !ok || acc.Token == "" {
-		if disconnectedFallback != nil {
-			return disconnectedFallback, nil
-		}
-		return nil, ErrNotConnected
-	}
-	raw, _, err := s.clientFor(acc.ID).doJSON(ctx, http.MethodGet, acc.BaseURL, path, acc.Token, nil)
-	if err != nil {
-		if len(cached.raw) > 0 && s.isGeneration(gen) {
-			return cached.raw, nil
-		}
-		return nil, err
-	}
-	s.storeEndpointCache(gen, path, raw)
-	return raw, nil
-}
 
 func (s *Service) ListModels(ctx context.Context) (json.RawMessage, error) {
 	return s.ListModelsForWorkspace(ctx, "")
@@ -61,10 +24,6 @@ func (s *Service) ListMachinesForWorkspace(ctx context.Context, expected string)
 		return json.RawMessage(`{"machines":[]}`), nil
 	}
 	return raw, err
-}
-
-func (s *Service) GetUsageSummary(ctx context.Context) (json.RawMessage, error) {
-	return s.fetchCachedEndpoint(ctx, "/v1/usage/summary", nil)
 }
 
 // Me fetches the active workspace's live identity, including the org name and icon.

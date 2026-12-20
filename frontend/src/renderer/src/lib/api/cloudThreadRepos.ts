@@ -3,7 +3,7 @@ import { queryOptions, useQuery } from '@tanstack/react-query'
 import { del, get, post } from '@/lib/api/client'
 import { keys } from '@/lib/query/keys'
 
-export type CloudGitRepoSpec = Omit<RepoAttachment, 'branch'> & { repo_id?: number }
+export type CloudGitRepoSpec = Omit<RepoAttachment, 'branch'>
 export type CloudThreadGitRepoSpec = RepoAttachment
 
 // Omit untouched defaults so the server can treat them as optional.

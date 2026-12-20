@@ -668,6 +668,7 @@ export type RepoAttachment = {
   branch?: string
   mount_dir?: string
   repo: string
+  repo_id?: number
 }
 
 export type RepoChangeSummary = {

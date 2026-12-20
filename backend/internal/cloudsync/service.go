@@ -21,11 +21,6 @@ const (
 	defaultSyncInterval = 30 * time.Second
 )
 
-type cachedEndpoint struct {
-	raw json.RawMessage
-	at  time.Time
-}
-
 type Service struct {
 	store  storage.CloudMirrorStore
 	client *cloudClient
@@ -37,7 +32,6 @@ type Service struct {
 	accountGen           uint64
 	workspaceCtx         context.Context
 	cancelWorkspace      context.CancelFunc
-	endpointCache        map[string]cachedEndpoint
 	onAccountChanged     []func(context.Context)
 	onCredentialsChanged func()
 
@@ -60,7 +54,6 @@ func New(store storage.CloudMirrorStore, logger *log.Logger) *Service {
 		log:               logger.WithPrefix("cloudsync"),
 		accounts:          map[string]accountSession{},
 		activeWorkspaceID: LocalWorkspaceID,
-		endpointCache:     map[string]cachedEndpoint{},
 		syncGate:          make(chan struct{}, 1),
 		wake:              make(chan struct{}, 1),
 		refreshFlights:    map[refreshKey]*refreshFlight{},
@@ -169,7 +162,6 @@ func (s *Service) selectWorkspaceLocked(id string) {
 	s.workspaceCtx, s.cancelWorkspace = context.WithCancel(context.Background())
 	s.accountGen++
 	s.activeWorkspaceID = id
-	clear(s.endpointCache)
 }
 
 func (s *Service) workspaceSummariesLocked() []WorkspaceSummary {

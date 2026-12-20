@@ -11,7 +11,7 @@ import { Route } from '@/routes/new'
 const changes: object[] = []
 const thread = Promise.withResolvers<object>()
 const config: MachineBridgeShareConfig = { enabled: true, display_name: 'Laptop', grants: [], allow_exec: false }
-const project: Project = { id: 'project', name: 'Project', description: '', role: 'admin', archived: false, default_model: '' }
+const project: Project = { id: 'project', name: 'Project', description: '', role: 'admin', archived: false, default_model: '', repos: [{ repo: 'retired/other', repo_id: 14, mount_dir: 'other' }] }
 const folder = '/work/checkout'
 
 const launch = Promise.withResolvers<Response>()
@@ -25,6 +25,10 @@ window.fetch = async (input, init) => {
       workspaces: [{ id: 'workspace' }],
       capabilities: { voice: true, create_with_initial_message: true },
     })
+  }
+  if (url.pathname.endsWith('/github/status')) return Response.json({ configured: true, user_linked: true })
+  if (url.pathname.endsWith('/github/repos')) {
+    return Response.json({ user_linked: true, repos: [{ full_name: 'acme/later', repo_id: 13, default_branch: 'main' }] })
   }
   if (url.pathname === '/v1/spaces') return Response.json({ spaces: [project] })
   if (url.pathname.endsWith('/models')) return Response.json([{ profile_id: 'profile', provider: 'vertex', default_model: 'gemini' }])
@@ -94,6 +98,18 @@ const button = (label: string) => until(() =>
 )
 
 Object.assign(window, {
+  async chooseRepository() {
+    const picker = await until(() => document.querySelector<HTMLButtonElement>('[aria-label="Repositories: retired/other"]'))
+    picker.click()
+    const add = await button('acme/later')
+    add.click()
+    const remove = await until(() => document.querySelector<HTMLButtonElement>('[aria-label="Remove retired/other"]'))
+    remove.click()
+    await until(() => picker.ariaLabel === 'Repositories: acme/later')
+    picker.click()
+    const draft = await until(() => document.querySelector<HTMLTextAreaElement>('textarea:enabled'))
+    draft.focus()
+  },
   async prepare() {
     const location = await until(() => document.querySelector<HTMLButtonElement>('[aria-label^="Work in: Cloud"]'))
     const draft = await until(() => document.querySelector<HTMLTextAreaElement>('textarea:enabled'))

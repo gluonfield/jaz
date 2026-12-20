@@ -26,15 +26,15 @@ function RepoName({ repo }: { repo: string }) {
 
 type TriggerProps = Pick<ButtonHTMLAttributes<HTMLButtonElement>, 'disabled' | 'aria-haspopup' | 'aria-expanded' | 'onClick'>
 
-// `once` adds a single repository and closes: chosen ones leave the list.
-// Without it the list stays open as a checklist of the whole selection.
-function RepositoryMenu({ label, value, includePersonal, disabled, once, placement, align, trigger, onPick }: PickerProps & {
+type RepositoryAction =
+  | { onChange: (repos: CloudGitRepoSpec[]) => void }
+  | { onSelect: (repo: CloudGitRepoSpec) => void }
+
+function RepositoryMenu({ label, value, includePersonal, disabled, placement, align, trigger, ...action }: PickerProps & RepositoryAction & {
   label: string
-  once?: boolean
   placement?: 'above' | 'below'
   align?: 'start' | 'end'
   trigger: (props: TriggerProps) => ReactNode
-  onPick: (repo: CloudGitRepoSpec, selected: boolean) => void
 }) {
   const [open, setOpen] = useState(false)
   const showing = open && !disabled
@@ -47,13 +47,21 @@ function RepositoryMenu({ label, value, includePersonal, disabled, once, placeme
       trigger={trigger({ disabled, 'aria-haspopup': 'menu', 'aria-expanded': showing, onClick: () => setOpen((current) => !current) })}
     >
       <div role="menu" aria-label={label} className="w-[min(300px,calc(100vw-32px))]">
+        {'onChange' in action && value.length > 0 && (
+          <div className="mb-1 max-h-32 overflow-y-auto border-b border-border">
+            <RepositoryRows value={value} onChange={action.onChange} />
+          </div>
+        )}
         <RepositoryChoices
           value={value}
           includePersonal={includePersonal}
-          once={once}
-          onPick={(repo, selected) => {
-            onPick(repo, selected)
-            if (once) setOpen(false)
+          onPick={(repo) => {
+            if ('onChange' in action) {
+              action.onChange([...value, repo])
+            } else {
+              action.onSelect(repo)
+              setOpen(false)
+            }
           }}
           onDone={() => setOpen(false)}
         />
@@ -73,9 +81,7 @@ export function ThreadRepoPicker({ value, onChange, ...menu }: PickerProps & {
       {...menu}
       label="Repositories"
       value={value}
-      onPick={(picked, selected) => onChange(selected
-        ? value.filter((item) => repoKey(item.repo) !== repoKey(picked.repo))
-        : [...value, picked])}
+      onChange={onChange}
       trigger={(props) => (
         <button
           type="button"
@@ -101,10 +107,9 @@ export function AddGitHubRepository({ onSelect, ...menu }: PickerProps & {
     <RepositoryMenu
       {...menu}
       label="Add repository"
-      once
       placement="below"
       align="end"
-      onPick={onSelect}
+      onSelect={onSelect}
       trigger={(props) => (
         <Button variant="ghost" size="sm" {...props}>
           <Plus size={13} />
@@ -135,17 +140,13 @@ export function RepositoryRows({ value, onChange }: {
   ))
 }
 
-// Mounted only while its menu is open, so each opening starts from a fresh
-// search with the current selection listed first.
-function RepositoryChoices({ value, includePersonal, once, onPick, onDone }: {
+function RepositoryChoices({ value, includePersonal, onPick, onDone }: {
   value: CloudGitRepoSpec[]
   includePersonal: boolean
-  once?: boolean
-  onPick: (repo: CloudGitRepoSpec, selected: boolean) => void
+  onPick: (repo: CloudGitRepoSpec) => void
   onDone: () => void
 }) {
   const [search, setSearch] = useState('')
-  const [first] = useState(() => new Set(value.map(({ repo }) => repoKey(repo))))
   const navigate = useNavigate()
   const toast = useToast()
   const isViewer = useIsCloudViewer()
@@ -210,9 +211,9 @@ function RepositoryChoices({ value, includePersonal, once, onPick, onDone }: {
 
   const selected = new Set(value.map(({ repo }) => repoKey(repo)))
   const filter = search.trim().toLowerCase()
-  const matches = (repos.data?.repos ?? [])
-    .filter(({ full_name }) => repoKey(full_name).includes(filter) && !(once && selected.has(repoKey(full_name))))
-    .sort((left, right) => Number(first.has(repoKey(right.full_name))) - Number(first.has(repoKey(left.full_name))))
+  const matches = (repos.data?.repos ?? []).filter(({ full_name }) =>
+    repoKey(full_name).includes(filter) && !selected.has(repoKey(full_name)),
+  )
   return (
     <>
       <MenuSearch label="Search repositories" value={search} onChange={setSearch} />
@@ -220,9 +221,8 @@ function RepositoryChoices({ value, includePersonal, once, onPick, onDone }: {
         {matches.map(({ full_name, repo_id }) => (
           <MenuRow
             key={full_name}
-            role={once ? 'menuitem' : 'menuitemcheckbox'}
-            selected={selected.has(repoKey(full_name))}
-            onClick={() => onPick({ repo: full_name, repo_id }, selected.has(repoKey(full_name)))}
+            role="menuitem"
+            onClick={() => onPick({ repo: full_name, repo_id })}
           >
             <RepoName repo={full_name} />
           </MenuRow>

@@ -130,12 +130,8 @@ func TestCloudSyncConnectMirrorAndInstructions(t *testing.T) {
 					},
 				},
 			})
-		case r.URL.Path == "/v1/models":
-			_ = json.NewEncoder(w).Encode(map[string]any{"models": []map[string]any{{"profile_id": "vertex", "provider": "vertex"}}})
-		case r.URL.Path == "/v1/machines":
-			_ = json.NewEncoder(w).Encode(map[string]any{"machines": []any{}})
-		case r.URL.Path == "/v1/usage/summary":
-			_ = json.NewEncoder(w).Encode(map[string]any{"month_start": "2026-11-01T00:00:00Z", "org_spent_usd": 1.25, "user_spent_usd": 0.50})
+		case r.URL.Path == "/v1/models", r.URL.Path == "/v1/machines", r.URL.Path == "/v1/usage/summary":
+			t.Errorf("background sync polled live route %s", r.URL.Path)
 		default:
 			http.NotFound(w, r)
 		}
