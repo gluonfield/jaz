@@ -47,7 +47,7 @@ func TestConfigureCodexEnv(t *testing.T) {
 		t.Fatalf("config = %#v", config)
 	}
 	features := config["features"].(map[string]any)
-	if !reflect.DeepEqual(features, map[string]any{"existing": true, "apps": false, "connectors": false, "plugins": false, "remote_plugin": false}) {
+	if !reflect.DeepEqual(features, map[string]any{"existing": true, "apps": false, "plugins": false, "remote_plugin": false}) {
 		t.Fatalf("features = %#v", features)
 	}
 	if config["features.remote_plugin"] != nil || config["features.connectors"] != nil {
@@ -81,9 +81,8 @@ func TestConfigureCodexEnvKeepsOpenAIAccountAuthNative(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	features, _ := config["features"].(map[string]any)
-	if features["apps"] != false || features["connectors"] != false || features["plugins"] != false || features["remote_plugin"] != false {
-		t.Fatalf("native plugin discovery enabled: %#v", features)
+	if !reflect.DeepEqual(config["features"], map[string]any{"apps": false, "plugins": false, "remote_plugin": false}) {
+		t.Fatalf("native plugin discovery enabled: %#v", config["features"])
 	}
 	if config["model_provider"] != "openai" {
 		t.Fatalf("env = %#v, config = %#v", env, config)

@@ -59,6 +59,9 @@ func configureCodexEnv(
 		return nil, err
 	}
 	features := nestedMap(config, "features")
+	// Codex reads the deprecated connectors key as apps and applies it after apps.
+	delete(features, "connectors")
+	delete(config, "features.connectors")
 	for _, name := range codexlaunch.DisabledFeatures() {
 		delete(config, "features."+name)
 		features[name] = false

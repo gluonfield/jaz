@@ -82,7 +82,7 @@ func TestMain(m *testing.M) {
 	if dir == "" {
 		os.Exit(m.Run())
 	}
-	if !slices.Equal(os.Args[1:], []string{"app-server", "-c", "features.apps=false", "-c", "features.connectors=false", "-c", "features.plugins=false", "-c", "features.remote_plugin=false"}) {
+	if !slices.Equal(os.Args[1:], []string{"app-server", "-c", "features.apps=false", "-c", "features.plugins=false", "-c", "features.remote_plugin=false"}) {
 		os.Exit(7)
 	}
 	if os.Getenv("CODEX_HOME") != dir || os.Getenv("OPENAI_API_KEY") != "" {

@@ -13,9 +13,9 @@ import (
 const nativeExecutableEnv = "JAZ_CODEX_EXECUTABLE"
 
 // skills/list reads the startup flags, while thread creation and resume replace
-// the features table. Codex still accepts connectors as an alias for apps.
+// the features table.
 func DisabledFeatures() []string {
-	return []string{"apps", "connectors", "plugins", "remote_plugin"}
+	return []string{"apps", "plugins", "remote_plugin"}
 }
 
 func Wrap(env map[string]string) error {
