@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { acpAgentModelsReady, acpUsesModelProvider, runtimeModelState } from './agentRuntimes'
+import { acpAgentModelsReady, runtimeModelState } from './agentRuntimes'
 import type { AgentSettings, ReasoningEffortOption } from './api/types'
 import {
   modelCatalogQuery,
@@ -19,7 +19,6 @@ export interface ModelReasoningState {
   modelsError?: string
   reasoningOptions: ReasoningEffortOption[]
   effectiveReasoningEffort: string
-  reasoningEffortSupported: boolean
   reasoningStatus: ModelReasoningSelection['status']
   reasoningBlocked: boolean
   reasoningForModel: (model: string, effort: string) => ModelReasoningSelection
@@ -40,7 +39,7 @@ export function useModelReasoningState({
   provider: string | undefined
   settingsMode?: boolean
 }): ModelReasoningState {
-  const usesProvider = acpUsesModelProvider(settings, agent)
+  const { usesProvider, defaultEffort } = runtimeModelState(settings, agent, provider)
   const enabled = acpAgentModelsReady(settings, agent, provider)
   const catalogQuery = modelCatalogQuery(agent, provider, settings)
   const query = useQuery({
@@ -59,7 +58,7 @@ export function useModelReasoningState({
     agent,
     model: nextModel || defaultModel || '',
     requested: effort,
-    inherited: runtimeModelState(settings, agent, provider).defaultEffort,
+    inherited: defaultEffort,
     settingsMode,
     catalog,
   })
@@ -74,7 +73,6 @@ export function useModelReasoningState({
       : undefined),
     reasoningOptions: reasoning.options,
     effectiveReasoningEffort: reasoning.effectiveEffort,
-    reasoningEffortSupported: reasoning.supported,
     reasoningStatus: reasoning.status,
     reasoningBlocked: reasoning.blocked,
     reasoningForModel,

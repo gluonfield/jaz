@@ -7,6 +7,7 @@ const input = {
   agent: 'codex',
   model: 'gpt-test',
   requested: 'high',
+  inherited: '',
   settingsMode: false,
 }
 
@@ -21,6 +22,13 @@ describe('modelReasoningSelection', () => {
       status,
       blocked: true,
     })
+  })
+
+  test('holds a start on the agent’s saved effort until the model’s levels are known', () => {
+    const selection = modelReasoningSelection({ ...input, requested: '', inherited: 'xhigh', catalog: { status: 'pending' } })
+
+    expect(selection.effectiveEffort).toBe('xhigh')
+    expect(selection.blocked).toBeTrue()
   })
 
   test('suppresses the inherited effort after an explicit unavailable capability', () => {

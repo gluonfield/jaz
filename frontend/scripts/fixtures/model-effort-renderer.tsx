@@ -36,78 +36,58 @@ async function until<T>(read: () => T | null | undefined | false): Promise<T> {
   throw new Error(`timed out waiting for ${read}`)
 }
 
-const trigger = () => document.querySelector<HTMLButtonElement>('[aria-label^="Model:"]')
-const slider = () => document.querySelector<HTMLInputElement>('input[type="range"]')
+const trigger = () => document.querySelector<HTMLButtonElement>('[aria-label^="Model:"]')!
+const slider = () => document.querySelector<HTMLInputElement>('input[type="range"]')!
+const root = createRoot(document.body)
+let opened = 0
+let controls: ReturnType<typeof useNewThreadControls> | undefined
+
+function Composer() {
+  controls = useNewThreadControls()
+  return <AgentModelControls controls={controls} placement="below" />
+}
 
 // Opens the picker over a saved pick, with the effort saved for the agent in Settings.
-async function scene(saved: { model: string; effort: string }, agentEffort: string) {
+async function openPicker(saved: { model: string; effort: string }, agentEffort: string) {
   localStorage.setItem(NEW_SESSION_AGENT_KEY, 'antigravity')
   localStorage.setItem(NEW_SESSION_MODELS_KEY, JSON.stringify({ 'antigravity/': saved }))
-  const settings: AgentSettings = {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
+  client.setQueryData<AgentSettings>(keys.agentSettings, {
     agents: ['antigravity'],
     providers: [],
     acp: { antigravity: { enabled: true, model: 'gemini-4-neon', reasoning_effort: agentEffort } },
     acp_options: { antigravity: { supports_auth: true, reasoning_efforts: [] } },
     acp_auth: { antigravity: { authenticated: true, ready: true, api_key_configured: false, login_command_available: false } },
-  }
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
-  client.setQueryData(keys.agentSettings, settings)
-  let controls: ReturnType<typeof useNewThreadControls>
-  function Composer() {
-    controls = useNewThreadControls()
-    return <AgentModelControls controls={controls} placement="below" />
-  }
-  const host = document.createElement('div')
-  document.body.replaceChildren(host)
-  const root = createRoot(host)
-  root.render(<QueryClientProvider client={client}><Composer /></QueryClientProvider>)
+  })
+  controls = undefined
+  root.render(<QueryClientProvider key={++opened} client={client}><Composer /></QueryClientProvider>)
   await until(() => controls?.modelSuggestions.length)
-  trigger()!.click()
+  trigger().click()
   await until(slider)
-
-  // What the open picker shows, and the model and effort a send starts with.
-  const read = async () => {
-    await frame()
-    await frame()
-    await Promise.allSettled(document.getAnimations().map((animation) => animation.finished))
-    const { model, reasoning_effort } = controls.sessionConfig()
-    return {
-      shown: trigger()!.getAttribute('aria-label')!.split(', ')[1],
-      stops: Number(slider()!.max) + 1,
-      stop: getComputedStyle(document.querySelector('[data-effort-thumb]')!).opacity === '0' ? null : slider()!.valueAsNumber,
-      starts: [model, reasoning_effort].join(' '),
-    }
-  }
-  const pick = async (label: string) => {
-    const row = [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].find((item) => item.textContent === label)
-    row!.click()
-    return read()
-  }
-  const slide = async (stop: number) => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(slider(), String(stop))
-    slider()!.dispatchEvent(new Event('input', { bubbles: true }))
-    return read()
-  }
-  return { read, pick, slide, close: () => root.unmount() }
+  return read()
 }
 
-Object.assign(window, {
-  scenario: async () => {
-    const neon = await scene({ model: 'gemini-4-neon', effort: 'xhigh' }, 'medium')
-    const saved = await neon.read()
-    const switched = await neon.pick('Gemini Carbon')
-    const chosen = await neon.slide(2)
-    neon.close()
-    const dropped = await scene({ model: 'gemini-4-carbon', effort: 'xhigh' }, 'medium')
-    const fallback = await dropped.read()
-    dropped.close()
-    const unset = await scene({ model: 'gemini-4-carbon', effort: 'xhigh' }, '')
-    const unknown = await unset.read()
-    const set = await unset.slide(1)
-    unset.close()
-    const unusable = await scene({ model: 'gemini-4-carbon', effort: '' }, 'xhigh')
-    const cleared = await unusable.read()
-    unusable.close()
-    return { saved, switched, chosen, fallback, unknown, set, cleared }
-  },
-})
+// What the open picker shows, and the model and effort a send starts with.
+async function read() {
+  await frame()
+  await frame()
+  await Promise.allSettled(document.getAnimations().map((animation) => animation.finished))
+  const { model, reasoning_effort } = controls!.sessionConfig()
+  return {
+    shown: trigger().getAttribute('aria-label')!.split(', ')[1],
+    stops: Number(slider().max) + 1,
+    stop: getComputedStyle(document.querySelector('[data-effort-thumb]')!).opacity === '0' ? null : slider().valueAsNumber,
+    starts: [model, reasoning_effort].join(' '),
+  }
+}
+
+function centre(element: Element) {
+  const { x, y, width, height } = element.getBoundingClientRect()
+  return { x: Math.round(x + width / 2), y: Math.round(y + height / 2) }
+}
+
+// Where a person would click a model's row or one of the slider's stops.
+const row = (label: string) => centre([...document.querySelectorAll('[role="menuitemradio"]')].find((item) => item.textContent === label)!)
+const stop = (index: number) => centre([...slider().parentElement!.querySelectorAll('span:not([data-effort-thumb])')][index])
+
+Object.assign(window, { openPicker, read, row, stop })

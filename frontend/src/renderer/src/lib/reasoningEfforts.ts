@@ -50,15 +50,6 @@ function settingsReasoningOptions(options: ReasoningEffortOption[]): ReasoningEf
     .map((option) => (option.value === '' ? { ...option, label: 'None' } : option))
 }
 
-export function modelReasoningEffortOptions(
-  settings: AgentSettings | undefined,
-  agent: string,
-  model: string,
-  suggestions: ModelSuggestion[],
-): ReasoningEffortOption[] {
-  return reasoningOptions(settings, agent, model, suggestions, false)
-}
-
 export interface ModelReasoningSelection {
   options: ReasoningEffortOption[]
   effectiveEffort: string
@@ -75,12 +66,14 @@ export type ModelReasoningCatalog =
       unknownModel: 'ready' | 'unavailable'
     }
 
+// Resolves the effort a thread starts at, which is also the one shown: the pick,
+// else the effort saved for the agent, else the model's default.
 export function modelReasoningSelection({
   settings,
   agent,
   model,
   requested,
-  inherited = '',
+  inherited,
   settingsMode,
   catalog,
 }: {
@@ -88,45 +81,26 @@ export function modelReasoningSelection({
   agent: string
   model: string
   requested: string
-  // The effort saved for the agent, which a start without one runs at.
-  inherited?: string
+  inherited: string
   settingsMode: boolean
   catalog: ModelReasoningCatalog
 }): ModelReasoningSelection {
   const effort = requested.trim()
-  if (catalog.status !== 'ready') {
-    return {
-      options: [],
-      effectiveEffort: effort,
-      supported: true,
-      status: catalog.status,
-      blocked: effort !== '',
-    }
-  }
-  const suggestion = modelSuggestionFor(catalog.suggestions, model)
-  const capabilityStatus = suggestion?.reasoning.status ?? catalog.unknownModel
-  if (capabilityStatus === 'pending') {
-    return { options: [], effectiveEffort: effort, supported: true, status: 'pending', blocked: effort !== '' }
-  }
-  if (capabilityStatus === 'unavailable') {
-    return {
-      options: [],
-      effectiveEffort: 'none',
-      supported: supportedReasoningEffort(effort, []),
-      status: 'ready',
-      blocked: false,
-    }
-  }
-  const options = reasoningOptions(settings, agent, model, catalog.suggestions, settingsMode)
+  const suggestion = catalog.status === 'ready' ? modelSuggestionFor(catalog.suggestions, model) : undefined
+  const status = catalog.status === 'ready' ? suggestion?.reasoning.status ?? catalog.unknownModel : catalog.status
   // A saved Antigravity id such as gemini-4-neon-high names the level it runs at.
   const named = suggestion?.reasoning.efforts?.find((level) => model === `${suggestion.value}-${level}`)
-  const wanted = [effort, named, inherited].filter((level) => level)
+  const wanted = effort || named || inherited
+  if (status === 'pending' || status === 'error') {
+    return { options: [], effectiveEffort: wanted, supported: true, status, blocked: wanted !== '' }
+  }
+  const options = status === 'unavailable' ? [] : reasoningOptions(settings, agent, suggestion, settingsMode)
+  const offered = [wanted, inherited, suggestion?.reasoning.default_effort]
+    .find((level) => level && supportedReasoningEffort(level, options))
   return {
     options,
-    // `none` keeps the inherited effort off a model that lacks it.
-    effectiveEffort: wanted.length === 0
-      ? ''
-      : [...wanted, suggestion?.reasoning.default_effort].find((level) => level && supportedReasoningEffort(level, options)) ?? 'none',
+    // `none` keeps the agent's saved effort off a model that lacks it.
+    effectiveEffort: wanted && (offered ?? 'none'),
     supported: supportedReasoningEffort(effort, options),
     status: 'ready',
     blocked: false,
@@ -145,16 +119,13 @@ export function supportedReasoningEffort(value: string, options: ReasoningEffort
 function reasoningOptions(
   settings: AgentSettings | undefined,
   agent: string,
-  model: string,
-  suggestions: ModelSuggestion[],
+  suggestion: ModelSuggestion | undefined,
   settingsMode: boolean,
 ): ReasoningEffortOption[] {
-  const suggestion = modelSuggestionFor(suggestions, model)
   if (!suggestion) {
     const agentOptions = acpReasoningEffortOptions(settings, agent)
     return settingsMode ? settingsReasoningOptions(agentOptions) : agentOptions
   }
-  if (suggestion.reasoning.status !== 'ready') return []
   const values = suggestion.reasoning.efforts ?? []
   if (values.length === 0) return []
   const options = [
