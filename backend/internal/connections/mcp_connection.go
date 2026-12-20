@@ -27,7 +27,7 @@ func NewMCPConnectionConnector(store MCPConnectionStore, authorizer MCPConnectio
 	return &MCPConnectionConnector{store: store, authorizer: authorizer}
 }
 
-func (c *MCPConnectionConnector) ConnectServer(ctx context.Context, pluginID, serverID, displayName, rawURL string, client mcpconfig.OAuthConfig, opts mcpconfig.AuthorizeOptions) (OAuthStart, error) {
+func (c *MCPConnectionConnector) ConnectServer(ctx context.Context, pluginID, serverID, displayName, rawURL string, client mcpconfig.OAuthConfig, opts mcpconfig.AuthorizeOptions, install func(context.Context) error) (OAuthStart, error) {
 	input, err := mcpconfig.ValidateInput(mcpconfig.ServerInput{
 		Name:    displayName,
 		URL:     rawURL,
@@ -61,6 +61,11 @@ func (c *MCPConnectionConnector) ConnectServer(ctx context.Context, pluginID, se
 	}
 	opts.ReplacePending = true
 	status := c.authorizer.AuthorizeWithHook(ctx, server, opts, func(ctx context.Context) error {
+		if install != nil {
+			if err := install(ctx); err != nil {
+				return err
+			}
+		}
 		return c.store.SaveConnection(ctx, connection)
 	})
 	if status.AuthURL != "" {

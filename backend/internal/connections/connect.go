@@ -78,12 +78,14 @@ func (s *ConnectService) Start(ctx context.Context, pluginID string, opts StartO
 	}
 }
 
-func (s *ConnectService) StartMCP(ctx context.Context, pluginID, serverID, name, rawURL string, opts mcpconfig.AuthorizeOptions) (ConnectResult, error) {
+// StartMCP starts a plugin's sign-in. A finished one runs install, when there is
+// one, before it links the account.
+func (s *ConnectService) StartMCP(ctx context.Context, pluginID, serverID, name, rawURL string, opts mcpconfig.AuthorizeOptions, install func(context.Context) error) (ConnectResult, error) {
 	if s.mcpConnection == nil {
 		return ConnectResult{}, fmt.Errorf("plugin %q does not support MCP sign-in here", pluginID)
 	}
 	client := s.catalog.OAuthClientByID(pluginID)
-	start, err := s.mcpConnection.ConnectServer(ctx, pluginID, serverID, name, rawURL, client, opts)
+	start, err := s.mcpConnection.ConnectServer(ctx, pluginID, serverID, name, rawURL, client, opts, install)
 	if err != nil {
 		return ConnectResult{}, err
 	}

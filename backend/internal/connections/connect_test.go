@@ -77,7 +77,7 @@ func TestConnectServiceStartsGitPluginMCPAuthorization(t *testing.T) {
 
 	result, err := service.StartMCP(context.Background(), "zoom", "plugin:zoom:bWFpbg", "Zoom", "https://mcp.zoom.us/mcp/zoom/streamable", mcpconfig.AuthorizeOptions{
 		RedirectURL: "https://jaz.example.com/v1/mcp/oauth/callback",
-	})
+	}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

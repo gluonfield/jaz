@@ -240,31 +240,26 @@ func (s *Service) Connect(ctx context.Context, id string, opts connections.Start
 	if plugin.Auth == nil {
 		return connections.ConnectResult{}, fmt.Errorf("%w: plugin %q does not use OAuth", ErrInvalid, id)
 	}
-	installedNow := false
+	// A plugin that isn't installed yet is only read here, for where to sign in.
+	var install func(context.Context) error
 	if !plugin.Installed {
 		if plugin.Source == nil || plugin.Source.Repository == "" {
 			return connections.ConnectResult{}, fmt.Errorf("%w: plugin %q has no source to connect from", ErrInvalid, id)
 		}
-		if _, err := s.store.InstallRepository(ctx, plugin.Source.installInput(plugin.ID)); err != nil {
+		input := plugin.Source.installInput(plugin.ID)
+		if plugin, err = s.store.InspectPlugin(ctx, input); err != nil {
 			return connections.ConnectResult{}, err
 		}
-		installedNow = true
-		plugin, err = s.Get(ctx, id, opts.MCP.LoopbackAllowed)
-		if err != nil {
-			return connections.ConnectResult{}, err
+		install = func(ctx context.Context) error {
+			_, err := s.store.InstallRepository(ctx, input)
+			return err
 		}
 	}
-	if srv, ok := plugin.oauthMCPServer(); ok {
-		res, startErr := s.connect.StartMCP(ctx, plugin.ID, MCPServerID(plugin.ID, srv.Name), plugin.DisplayName, srv.URL, opts.MCP)
-		if startErr != nil && installedNow && isPureRemoteMCP(plugin) {
-			_ = s.store.Remove(plugin.ID)
-		}
-		return res, startErr
+	srv, ok := plugin.oauthMCPServer()
+	if !ok {
+		return connections.ConnectResult{}, fmt.Errorf("%w: plugin %q has no remote MCP server to connect", ErrInvalid, id)
 	}
-	if installedNow && isPureRemoteMCP(plugin) {
-		_ = s.store.Remove(plugin.ID)
-	}
-	return connections.ConnectResult{}, fmt.Errorf("%w: plugin %q has no remote MCP server to connect", ErrInvalid, id)
+	return s.connect.StartMCP(ctx, plugin.ID, MCPServerID(plugin.ID, srv.Name), plugin.DisplayName, srv.URL, opts.MCP, install)
 }
 
 func (s *Service) DisconnectAccount(ctx context.Context, accountID string) (connections.DisconnectResult, error) {

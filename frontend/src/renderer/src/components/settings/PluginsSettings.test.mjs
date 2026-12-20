@@ -328,6 +328,17 @@ test('the Marketplace grid offers a + that connects, and Disconnect says who it 
   ])
 })
 
+test('an installed plugin without its account is offered for connecting, not listed as Connected', () => {
+  const higgsfield = {
+    id: 'higgsfield', name: 'higgsfield', display_name: 'Higgsfield', origin: 'git', category: 'ai', installed: true,
+    enabled: true, icon: { kind: 'initials', value: 'Hi' },
+    auth: { kind: 'mcp_oauth', status: 'available', connected: false },
+  }
+  const { html } = renderPluginsSettings({ isCloudActive: false, role: '', plugins: [higgsfield] })
+  expect(html.match(/<h3[^>]*>[^<]*/g)?.map((heading) => heading.replace(/.*>/, ''))).toEqual(['AI'])
+  expect(html).toContain('aria-label="Connect Higgsfield"')
+})
+
 test('a new plugin is called Connected only when no sign-in or setting is left', () => {
   const { reportInstalled, toasts } = renderPluginsSettings({ isCloudActive: false, role: '' })
   const ready = { id: 'ready', display_name: 'Ready', origin: 'git', installed: true, enabled: true }
