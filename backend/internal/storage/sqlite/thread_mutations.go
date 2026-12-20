@@ -77,6 +77,11 @@ func (s *Store) PatchThreadUserState(id string, patch storage.ThreadUserStatePat
 		}
 	}
 	if patch.Archived != nil {
+		if patch.RequireIdle {
+			if err := requireIdle(ctx, q, id); err != nil {
+				return storage.ThreadUserState{}, err
+			}
+		}
 		current.Archived = *patch.Archived
 		if err := setArchived(ctx, q, id, current.Archived); err != nil {
 			return storage.ThreadUserState{}, err
@@ -120,4 +125,21 @@ func (s *Store) PatchThreadUserState(id string, patch storage.ThreadUserStatePat
 		ThreadID: id, UserID: storage.LocalWorkspaceID, Pinned: current.Pinned, Archived: current.Archived,
 		Unread: unread, LastReadSeq: lastReadSeq,
 	}, nil
+}
+
+func requireIdle(ctx context.Context, q *threaddb.Queries, id string) error {
+	ids, err := q.ListSessionSubtree(ctx, id)
+	if err != nil {
+		return err
+	}
+	for _, id := range ids {
+		thread, err := q.GetSession(ctx, id)
+		if err != nil {
+			return err
+		}
+		if thread.Status == storage.StatusRunning {
+			return storage.ErrThreadRunning
+		}
+	}
+	return nil
 }

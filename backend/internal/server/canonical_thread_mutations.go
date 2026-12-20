@@ -59,6 +59,8 @@ var errThreadMutationsUnavailable = errors.New("thread mutation storage is unava
 func writeThreadMutationError(w http.ResponseWriter, err error) {
 	status := http.StatusInternalServerError
 	switch {
+	case errors.Is(err, errThreadMutationsUnavailable):
+		status = http.StatusServiceUnavailable
 	case errors.Is(err, storage.ErrSessionNotFound):
 		status = http.StatusNotFound
 	case errors.Is(err, storage.ErrMainBot), errors.Is(err, storage.ErrArchivedWorker):
@@ -98,19 +100,10 @@ func (s *Server) patchCanonicalUserState(w http.ResponseWriter, r *http.Request,
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	store, ok := s.Store.(storage.ThreadMutations)
-	if !ok {
-		writeError(w, http.StatusServiceUnavailable, errThreadMutationsUnavailable)
-		return
-	}
-	state, err := store.PatchThreadUserState(session.ID, patch)
+	state, err := s.patchThreadUserState(session.ID, patch)
 	if err != nil {
 		writeThreadMutationError(w, err)
 		return
 	}
-	if patch.Archived != nil && state.Archived {
-		s.pruneManagedWorktreesSoon()
-	}
-	s.publishSessionChanged(session.ID)
 	writeJSON(w, http.StatusOK, state)
 }

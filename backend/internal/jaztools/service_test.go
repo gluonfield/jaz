@@ -155,7 +155,7 @@ func TestUnifiedServerMemoryAndLoopTools(t *testing.T) {
 	}
 	for _, name := range []string{
 		"memory_search", "memory_get_page",
-		"read_thread", "list_threads", "search_threads",
+		"read_thread", "list_threads", "search_threads", "archive_thread",
 		"google_calendar_get_events", "google_calendar_create_event",
 		"gmail_get_profile", "gmail_search_threads", "gmail_read_thread", "gmail_create_draft", "gmail_create_reply_draft", "gmail_send_draft", "gmail_update_draft", "gmail_list_drafts", "gmail_read_attachment",
 		"whatsapp_search", "whatsapp_send_message", "telegram_search", "telegram_send_message",

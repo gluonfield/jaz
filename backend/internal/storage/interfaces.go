@@ -61,6 +61,9 @@ type ThreadUserStatePatch struct {
 	Archived    *bool  `json:"archived"`
 	Unread      *bool  `json:"unread"`
 	LastReadSeq *int64 `json:"last_read_seq"`
+	// RequireIdle refuses to archive with ErrThreadRunning while the thread or
+	// a child holds a turn.
+	RequireIdle bool `json:"-"`
 }
 
 type ThreadUserState struct {

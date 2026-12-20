@@ -47,6 +47,7 @@ type Service struct {
 	store     search.Querier
 	context   ContextStore
 	workspace func() string
+	archive   func(id string) error
 }
 
 func NewService(store search.Querier, context ContextStore) *Service {
