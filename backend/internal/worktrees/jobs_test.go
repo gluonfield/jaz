@@ -185,6 +185,15 @@ func TestWorktreeCacheBudgetEvictsOldestCompletedCache(t *testing.T) {
 			t.Fatalf("kept cache %s changed: %q, %v", cache, content, err)
 		}
 	}
+	if err := trimJobCaches(t.Context(), root, finished, 100, ^uint64(0)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(newCache); !os.IsNotExist(err) {
+		t.Fatalf("free-space pressure ignored: %v", err)
+	}
+	if _, err := os.Stat(liveCache); err != nil {
+		t.Fatalf("live cache removed under pressure: %v", err)
+	}
 }
 
 func TestSweepJobsRejectsUnstampedReplacement(t *testing.T) {

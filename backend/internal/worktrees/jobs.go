@@ -244,5 +244,9 @@ func SweepJobs(ctx context.Context, workspace string, store sessionReader, logge
 			caches = append(caches, jobCache{path: filepath.Join(home, "cache"), finished: finished})
 		}
 	}
-	return trimJobCaches(ctx, root, caches, jobCacheBudget, minimumFree)
+	target, err := pressureTarget(workspace)
+	if err != nil {
+		return err
+	}
+	return trimJobCaches(ctx, root, caches, jobCacheBudget, target)
 }

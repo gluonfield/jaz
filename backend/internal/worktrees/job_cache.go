@@ -9,18 +9,13 @@ import (
 	"time"
 )
 
-const (
-	jobCacheBudget = 8 << 30
-	minimumFree    = 15 << 30
-)
-
 type jobCache struct {
 	path     string
 	finished time.Time
 	bytes    uint64
 }
 
-func trimJobCaches(ctx context.Context, root string, caches []jobCache, budget, freeFloor uint64) error {
+func trimJobCaches(ctx context.Context, root string, caches []jobCache, budget, target uint64) error {
 	if len(caches) == 0 {
 		return nil
 	}
@@ -38,7 +33,7 @@ func trimJobCaches(ctx context.Context, root string, caches []jobCache, budget, 
 	}
 	slices.SortFunc(caches, func(a, b jobCache) int { return a.finished.Compare(b.finished) })
 	for _, cache := range caches {
-		if total <= budget && free >= freeFloor {
+		if total <= budget && free >= target {
 			break
 		}
 		if err := ctx.Err(); err != nil {
