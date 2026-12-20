@@ -1,10 +1,11 @@
-import { memo, useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react'
+import { memo, use, useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react'
 import { MCPAppResult } from '@/components/apps/MCPAppResult'
 import { DeliveryStatus, SendingStatus } from '@/components/session/DeliveryStatus'
 import { PresentedContent } from '@/components/session/PresentedContent'
 import { MessageActions } from '@/components/session/MessageActions'
 import { MessageAttachments } from '@/components/session/MessageAttachments'
 import { MessageContexts } from '@/components/session/MessageContexts'
+import { LiveThreadContext } from '@/lib/liveThread'
 import { useMessageMenu } from '@/components/bots/MessageMenu'
 import { ReplyQuote } from '@/components/session/Reply'
 import { sendArrival } from '@/components/session/sendArrival'
@@ -31,8 +32,9 @@ const VISIBLE_ENTRY_BATCH = 24
 export const ARRIVE = 'message-arrive 0.35s cubic-bezier(0.2,0,0,1) backwards'
 
 // Row refs attach before the log's layout effect advances the replay cursor.
-function useChatArrivals(entries: ChatEntry[], cursor = 0, live: boolean) {
+function useChatArrivals(entries: ChatEntry[], cursor = 0) {
   const reduced = useReducedEffectsMotion()
+  const live = use(LiveThreadContext)
   const previous = useRef<{ keys: Set<string>; through: number }>(null)
   useLayoutEffect(() => {
     const keys = new Set<string>()
@@ -65,7 +67,6 @@ export function ChatLog({
   mentionBots = bots,
   named,
   working,
-  live,
   onOpenRoutines,
   onSendPrompt,
   scrollRef,
@@ -77,8 +78,6 @@ export function ChatLog({
   mentionBots?: Bot[]
   named: boolean
   working: ({ bot: Bot } & BotWork)[]
-  // Whether what arrives now is new, or the chat is still catching up.
-  live: boolean
   // Opens the routines a "Created routine" line names.
   onOpenRoutines?: () => void
   onSendPrompt?: (text: string) => void
@@ -103,7 +102,7 @@ export function ChatLog({
     paging,
     showAll: revealAll,
   })
-  const arrive = useChatArrivals(entries, paging.through, live)
+  const arrive = useChatArrivals(entries, paging.through)
   return (
     <div ref={historyRef} className="@container relative flex flex-col [overflow-anchor:none]" aria-busy={paging.loading}>
       {entries.slice(start).map((entry, offset) => {

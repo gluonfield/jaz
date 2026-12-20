@@ -32,6 +32,7 @@ import { preparedSendMessage, type SendMessageOptions } from '@/lib/sendMessage'
 import { coalesceSessionEvents } from '@/lib/sessionEvents'
 import { SidePanelSlot } from '@/lib/sidePanelSlot'
 import { OVERVIEW_PANEL_WIDTH } from '@/lib/sidePanelTabs'
+import { LiveThreadContext } from '@/lib/liveThread'
 import { useTitlebarActions, useTitlebarSlot } from '@/lib/titlebar'
 import { BotPill } from './BotAvatar'
 import { ChatLog } from './ChatLog'
@@ -152,16 +153,17 @@ export function GroupChat({ group, bots }: { group: Bot; bots: Bot[] }) {
             ) : history.data ? (
               <MCPAppThreadContext value={{ id: group.id, send: (text) => void send(text) }}>
                 {!entries.length ? <EmptyState title="Say something to the group" /> : null}
-                <ChatLog
-                  entries={entries}
-                  bots={bots}
-                  mentionBots={members}
-                  named
-                  working={working.map((bot) => ({ bot }))}
-                  live={live}
-                  scrollRef={scrollRef}
-                  paging={history.paging}
-                />
+                <LiveThreadContext value={live}>
+                  <ChatLog
+                    entries={entries}
+                    bots={bots}
+                    mentionBots={members}
+                    named
+                    working={working.map((bot) => ({ bot }))}
+                    scrollRef={scrollRef}
+                    paging={history.paging}
+                  />
+                </LiveThreadContext>
               </MCPAppThreadContext>
             ) : null}
           </div>

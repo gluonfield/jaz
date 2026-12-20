@@ -8,34 +8,34 @@ export const MarkdownImageLinkContext = createContext(false)
 // room from the first frame.
 const sizes = new Map<string, { width: number; height: number }>()
 
-function reservedRoom(id: string) {
-  const size = sizes.get(id)
+function reservedRoom(identity: string) {
+  const size = sizes.get(identity)
   if (!size) return undefined
   const aspectRatio = size.width / size.height
   return { aspectRatio, width: `min(${size.width}px, ${32 * aspectRatio}rem)` }
 }
 
-// `id` names the image where its address does not stay the same. Once loaded,
-// it stays on screen whatever becomes of that address.
-export function MarkdownImage({ src: address, id = address ?? '', alt = '', title, pending = false, renewExpired }: {
+// `identity` names the image where its address does not stay the same. Once
+// loaded, it stays on screen whatever becomes of that address.
+export function MarkdownImage({ src: address, identity = address ?? '', alt = '', title, pending = false, renewExpired }: {
   src?: string
-  id?: string
+  identity?: string
   alt?: string
   title?: string
   pending?: boolean
   renewExpired?: () => boolean
 }) {
   const linked = useContext(MarkdownImageLinkContext)
-  const [loaded, setLoaded] = useState<{ id: string; src?: string }>()
+  const [loaded, setLoaded] = useState<{ identity: string; src?: string }>()
   const [failedSource, setFailedSource] = useState('')
   const [open, setOpen] = useState(false)
-  const shown = loaded?.id === id
+  const shown = loaded?.identity === identity
   const src = shown ? loaded.src : address
   const failed = () => {
     setLoaded(undefined)
     if (!renewExpired?.()) setFailedSource(src ?? '')
   }
-  if (src ? src === failedSource : !pending) {
+  if (src === failedSource || (!src && !pending)) {
     return (
       <span className="inline-flex max-w-full items-center gap-2 rounded-[8px] bg-surface-2 px-3 py-2 text-[12px] text-ink-3" title={title}>
         <ImageOff size={16} className="shrink-0" aria-hidden />
@@ -52,11 +52,11 @@ export function MarkdownImage({ src: address, id = address ?? '', alt = '', titl
       decoding="async"
       referrerPolicy="no-referrer"
       onLoad={({ currentTarget: { naturalWidth: width, naturalHeight: height } }) => {
-        if (width && height) sizes.set(id, { width, height })
-        setLoaded({ id, src })
+        if (width && height) sizes.set(identity, { width, height })
+        setLoaded({ identity, src })
       }}
       onError={failed}
-      style={shown ? undefined : reservedRoom(id)}
+      style={shown ? undefined : reservedRoom(identity)}
       className="block h-auto max-h-[32rem] max-w-full rounded-[8px] object-contain outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10"
     />
   )

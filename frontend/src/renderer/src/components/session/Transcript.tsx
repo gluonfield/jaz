@@ -1,4 +1,4 @@
-import { memo, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { memo, use, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import type { MCPEntrypoint, SessionEvent } from '@/lib/api/types'
 import type { TranscriptMessage } from '@/lib/outbox'
@@ -14,7 +14,7 @@ import {
 } from './timeline'
 import { useHistoryWindow } from '@/components/session/useHistoryWindow'
 import { useEasedHeight } from '@/lib/hooks/useEasedHeight'
-import { LiveTurnContext } from '@/lib/liveTurn'
+import { LiveThreadContext } from '@/lib/liveThread'
 import type { HistoryPaging } from '@/lib/hooks/useSessionHistory'
 import { SpokenReply } from '@/components/session/SpokenReply'
 import { ActivityBlock } from './ActivityBlock'
@@ -86,7 +86,7 @@ function Turn({ live, onResize, children }: { live: boolean; onResize?: () => vo
   const box = useEasedHeight(live, { standing: true, onResize })
   return (
     <div ref={box} className={live ? '-mb-1 overflow-y-clip' : '-mb-1'}>
-      <div className="flex flex-col gap-4 pb-1"><LiveTurnContext value={live}>{children}</LiveTurnContext></div>
+      <div className="flex flex-col gap-4 pb-1">{children}</div>
     </div>
   )
 }
@@ -127,7 +127,6 @@ export const Transcript = memo(function Transcript({
   attachmentSessionId = sessionId,
   groupTurns = false,
   working = false,
-  live = true,
   onResize,
   findActive = false,
   revealAll = false,
@@ -144,8 +143,6 @@ export const Transcript = memo(function Transcript({
   attachmentSessionId?: string
   groupTurns?: boolean
   working?: boolean
-  // Whether what arrives now is new, or the thread is still catching up.
-  live?: boolean
   // The latest turn has resized, in time to move the scroller in the same frame.
   onResize?: () => void
   findActive?: boolean
@@ -172,6 +169,7 @@ export const Transcript = memo(function Transcript({
     () => buildTimeline(messages, events, sessionId, groupTurns, entrypoints),
     [messages, events, sessionId, groupTurns, entrypoints],
   )
+  const live = use(LiveThreadContext)
   const previousActivity = useRef({ sessionId, latestSequence, toolSequences })
   const previous = previousActivity.current
   let revealTools: Set<string> | undefined

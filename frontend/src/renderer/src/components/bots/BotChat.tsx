@@ -18,7 +18,7 @@ const TYPING_MS = 900
 // than on every render of the thread view around it. The chat opens with the
 // bot's hello, as old as the bot; a bot you just created types it first.
 export const BotChat = memo(function BotChat({
-  bot, bots, newBot, empty, messages, events, scrollRef, paging, working, live, send, showDetails, revealAll,
+  bot, bots, newBot, empty, messages, events, scrollRef, paging, working, send, showDetails, revealAll,
   isCloud, isReadOnly, startReply, jumpToReply,
 }: ThreadChatView & { bot: Bot; bots: Bot[]; newBot: boolean }) {
   const isCloudOnly = useIsCloudOnly()
@@ -48,7 +48,7 @@ export const BotChat = memo(function BotChat({
     <>
       <ReplyActions value={reply}>
         <ReactionActions value={react}>
-          <ChatLog entries={entries} bots={bots} named={false} working={busy} live={live} onOpenRoutines={showDetails} onSendPrompt={send} scrollRef={scrollRef} paging={paging} revealAll={revealAll} />
+          <ChatLog entries={entries} bots={bots} named={false} working={busy} onOpenRoutines={showDetails} onSendPrompt={send} scrollRef={scrollRef} paging={paging} revealAll={revealAll} />
         </ReactionActions>
       </ReplyActions>
       {helloAt && empty ? <BotStarters arriving={newBot} onPick={send} /> : null}

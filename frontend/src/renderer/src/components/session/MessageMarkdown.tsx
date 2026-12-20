@@ -254,7 +254,7 @@ function MarkdownSessionImage({ sessionId, path, cloudRunId, alt, title }: {
 }) {
   const imageId = useId()
   const { url, pending, renewExpired } = useSessionFileRawUrl(sessionId, path, cloudRunId)
-  return <MarkdownImage id={`${sessionId}:${path}`} alt={alt} title={title} src={url && withImageParam(url, imageId)} pending={pending} renewExpired={renewExpired} />
+  return <MarkdownImage identity={`${sessionId}:${path}`} alt={alt} title={title} src={url && withImageParam(url, imageId)} pending={pending} renewExpired={renewExpired} />
 }
 
 const BaseMarkdown = memo(function BaseMarkdown({

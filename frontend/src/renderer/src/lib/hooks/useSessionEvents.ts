@@ -179,7 +179,6 @@ export function useSessionEvents(
       if (bot || reconnected) refreshHistory()
       if (reconnected) void refreshSwarm()
     }, () => cachedHistory()?.replay_cursor ?? 0, () => {
-      if (flushTimer !== null) clearTimeout(flushTimer)
       flush()
       // Queued behind the replay's own notifications, so it is drawn first.
       notifyManager.schedule(() => {

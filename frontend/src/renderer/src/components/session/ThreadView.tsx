@@ -39,6 +39,7 @@ import { deriveSessionView, isCodexACPSession, sessionEventErrorMessage } from '
 import { THREAD_COLUMN_CLASS } from '@/components/session/threadLayout'
 import { useThreadJump } from '@/components/session/useThreadJump'
 import { useThreadFind } from '@/components/session/useThreadFind'
+import { LiveThreadContext } from '@/lib/liveThread'
 import { useThreadAutoScroll } from '@/components/session/useThreadAutoScroll'
 import { useLiveSessionSend } from '@/components/session/useLiveSessionSend'
 import { EmptyState } from '@/components/ui/EmptyState'
@@ -122,8 +123,6 @@ export interface ThreadChatView {
   scrollRef: RefObject<HTMLDivElement | null>
   paging: HistoryPaging
   working: boolean
-  // Whether what arrives now is new, or the thread is still catching up.
-  live: boolean
   send: (text: string) => void
   showDetails: () => void
   isCloud: boolean
@@ -566,6 +565,7 @@ export function ThreadView({
 
   return (
     <MCPAppThreadContext value={appThread}>
+    <LiveThreadContext value={live}>
     <MessageDeliveryActions value={deliveryActions}>
     <MarkdownArtifactContext value={markdownArtifacts}>
     <ArtifactPanelContext value={artifactPanel}>
@@ -628,7 +628,6 @@ export function ThreadView({
                       scrollRef,
                       paging,
                       working: sessionRunning,
-                      live,
                       send: handleSend,
                       showDetails,
                       revealAll: jumping,
@@ -653,7 +652,6 @@ export function ThreadView({
                       sessionId={session.id}
                       groupTurns={isACP}
                       working={sessionRunning}
-                      live={live}
                       onResize={settle}
                       findActive={threadFind.open && Boolean(threadFind.query.trim())}
                       revealAll={jumping}
@@ -785,6 +783,7 @@ export function ThreadView({
     </ArtifactPanelContext>
     </MarkdownArtifactContext>
     </MessageDeliveryActions>
+    </LiveThreadContext>
     </MCPAppThreadContext>
   )
 }

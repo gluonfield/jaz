@@ -1,5 +1,5 @@
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { LiveTurnContext } from '@/lib/liveTurn'
+import { LiveThreadContext } from '@/lib/liveThread'
 import { motionReduced } from '@/lib/motionReduced'
 import { streamingMarkdown } from '@/lib/streamingMarkdown'
 
@@ -40,7 +40,7 @@ export function fadeInFrom(root: ParentNode, settled: number): void {
 // is drawn at once, as is everything when motion is reduced. Streaming ends once all of it
 // is shown and nothing has arrived for IDLE_MS.
 export function useStreamReveal(source: string) {
-  const live = useContext(LiveTurnContext)
+  const live = useContext(LiveThreadContext)
   const [reply, setReply] = useState({ source, shown: source.length, streaming: false })
   if (reply.source !== source) {
     const streaming = live && source.startsWith(reply.source)
