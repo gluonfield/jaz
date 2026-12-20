@@ -11,8 +11,8 @@ import (
 const (
 	scratchBudget = 10 << 30
 	buildBudget   = 25 << 30
-	freeFloor     = 40 << 30
-	freeTarget    = 60 << 30
+	freeFloor     = 10 << 30
+	freeTarget    = 20 << 30
 )
 
 func Environment(workspace, id string) (map[string]string, error) {
