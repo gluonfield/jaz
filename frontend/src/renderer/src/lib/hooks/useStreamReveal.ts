@@ -65,5 +65,7 @@ export function useStreamReveal(source: string) {
     )), waiting ? STEP_MS : IDLE_MS)
     return () => clearTimeout(timer)
   }, [streaming, shown, waiting])
-  return { root, text: markdown.text, streaming }
+  // A reply that is only an opening marker so far was drawn with it at mount:
+  // holding it back now would take away its line until the text arrives.
+  return { root, text: markdown.text || source.slice(0, shown), streaming }
 }

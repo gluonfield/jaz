@@ -154,22 +154,23 @@ function pluginServer(entry: ActivityEntry) {
   return entry.kind === 'tool' ? mcpInvocation(entry.call)?.server_id : undefined
 }
 
-// SQLite can replace the start row with a completion. Recover its position
-// inside this turn without reordering the surrounding messages or replay cursor.
-function restoreInvocationOrder(items: TimelineItem[]) {
+// A tool event carries its call's latest state, so its sequence and time move
+// with every update. Its row stands where the call started, or it would jump
+// below what came after it and back again.
+function placedAt(item: TimelineItem): number {
+  const call = item.kind === 'event' && item.event.type === 'acp_tool' ? item.event.acp?.tool_calls?.[0] : undefined
+  return itemTime(call?.started_at) || item.at
+}
+
+// Moves tool rows up to where they started without reordering the messages
+// around them or the replay cursor.
+function restoreCallOrder(items: TimelineItem[]) {
   for (const [index, item] of items.entries()) {
-    if (item.kind !== 'event' || item.event.type !== 'acp_tool' || item.event.first_seq) continue
-    const calls = item.event.acp?.tool_calls
-    if (calls?.length !== 1 || !calls[0].mcp || !calls[0].started_at) continue
-    const started = itemTime(calls[0].started_at)
-    if (!started || started > item.at) continue
-    item.at = started
+    const at = placedAt(item)
+    if (at === item.at) continue
     let position = index
-    while (position > 0 && items[position - 1].at > started) position--
-    if (position !== index) {
-      items.splice(index, 1)
-      items.splice(position, 0, item)
-    }
+    while (position > 0 && placedAt(items[position - 1]) > at) position--
+    if (position < index) items.splice(position, 0, ...items.splice(index, 1))
   }
 }
 
@@ -241,7 +242,7 @@ function groupActivities(items: TimelineItem[]): TimelineItem[] {
       const existing = entry.kind === 'tool' ? entries.findIndex((candidate) => candidate.key === entry.key) : -1
       if (existing >= 0) entries[existing] = entry
       else entries.push(entry)
-      activity.at = item.at
+      activity.at = Math.max(activity.at, item.at)
     }
   }
   return moved.size ? out.filter((item) => !moved.has(item)) : out
@@ -482,7 +483,7 @@ export function buildTimeline(
   const turns = splitTurns(chronologicalItems)
   const chronological: TimelineItem[] = []
   for (const turn of turns) {
-    restoreInvocationOrder(turn.items)
+    restoreCallOrder(turn.items)
     turn.items = liftSavedApps(groupActivities(turn.items))
     chronological.push(...turn.openers, ...turn.items)
     const hasWrittenReply = turn.items.some((item) => {

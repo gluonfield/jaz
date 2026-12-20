@@ -445,6 +445,7 @@ test('a finished reply is drawn at once and its table columns hold as rows arriv
   const html = render(table)
   const columns = (markup) => markup.match(/<colgroup>.*<\/colgroup>/)[0]
 
+  expect(render('42')).toContain('<p>42</p>')
   expect(html).not.toContain('data-reveal')
   expect(html).toContain('<p><strong>Compare</strong> the <code>two</code>:</p>')
   expect(html).toContain('<table class="reply-table"')

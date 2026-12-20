@@ -1,20 +1,10 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router'
-import { flushSync } from 'react-dom'
-import { createRoot } from 'react-dom/client'
 import { BotChat } from '@/components/bots/BotChat'
-import { BrowserWorkspace } from '@/components/browser/BrowserWorkspace'
-import { SidePanelStateProvider } from '@/components/session/SidePanelState'
 import { ThreadView } from '@/components/session/ThreadView'
-import { ToastProvider } from '@/components/ui/toast'
-import { mcpEntrypointsQuery } from '@/lib/api/mcp'
 import type { Bot, ChatMessage, SessionEvent, SessionMessages } from '@/lib/api/types'
 import { outbox } from '@/lib/outbox'
 import { keys } from '@/lib/query/keys'
-import { SidePanelSlot } from '@/lib/sidePanelSlot'
-import { TitlebarProvider } from '@/lib/titlebar'
-import { VoiceProvider } from '@/lib/voice/VoiceProvider'
 import { historyPage } from '../historyPage'
+import { atRest, client, element, frame, mount, painted, pinned, rowsOf, rowWith, unmount, until } from './threadStage'
 
 // The real thread view, as a regular thread with a long history and as a bot's
 // short chat, over a backend that lives in the page: it records a send only
@@ -59,68 +49,22 @@ window.fetch = async (input, init) => {
   return Response.json({ error: 'not found' }, { status: 404 })
 }
 
-const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
-const element = document.createElement('div')
-element.style.cssText = 'position:fixed;inset:0;display:flex;background:var(--color-bg)'
-document.body.append(element)
-const content = document.createElement('div')
-content.style.cssText = 'flex:1;min-width:0;height:100%'
-const slot = document.createElement('div')
-slot.className = 'contents'
-element.append(content, slot)
-const root = createRoot(content)
+// The flex wrapper squeezes the thread to its narrowest. At full width a short
+// bot chat still dips for two frames as the composer gives up a sent file's row.
+const open = (id: string) => mount(id, (
+  <div className="flex h-full">
+    <ThreadView sessionId={id} chat={id === bot.id ? (view) => <BotChat {...view} bot={bot} bots={[bot]} newBot={false} /> : undefined} />
+  </div>
+))
 
-function mount(id: string) {
-  client.clear()
-  client.setQueryData(mcpEntrypointsQuery.queryKey, [])
-  client.setQueryData(keys.computerSettings, { enabled: false })
-  client.setQueryData(keys.sessionOverview(id), { threads: [], subagents: [] })
-  client.setQueryData(keys.sessionRepo(id), { git: false })
-  const route = createRootRoute({
-    component: () => <TitlebarProvider><BrowserWorkspace><SidePanelStateProvider>
-      <div className="flex h-full">
-        <ThreadView sessionId={id} chat={id === bot.id ? (view) => <BotChat {...view} bot={bot} bots={[bot]} newBot={false} /> : undefined} />
-      </div>
-    </SidePanelStateProvider></BrowserWorkspace></TitlebarProvider>,
-  })
-  const router = createRouter({ routeTree: route, history: createMemoryHistory({ initialEntries: ['/'] }) })
-  flushSync(() => root.render(<QueryClientProvider client={client}><ToastProvider><VoiceProvider>
-    <SidePanelSlot value={{ slot, row: element }}><RouterProvider router={router} /></SidePanelSlot>
-  </VoiceProvider></ToastProvider></QueryClientProvider>))
-}
-
-const frame = () => new Promise((resolve) => requestAnimationFrame(resolve))
-async function until(label: string, check: () => unknown) {
-  const deadline = performance.now() + 8000
-  while (!check()) {
-    if (performance.now() > deadline) throw new Error(`${label}: ${element.innerText.slice(-300)}`)
-    await frame()
-  }
-}
-const viewport = () => element.querySelector<HTMLElement>('.scrollbar-quiet.overflow-y-auto')!
-const rowsOf = () => viewport().firstElementChild!.firstElementChild as HTMLElement
-const rowWith = (text: string) => [...element.querySelectorAll('p')].find((node) => node.textContent === text)?.closest<HTMLElement>('[data-message-seq], [aria-busy] > div') ?? undefined
 const moving = () => [rowsOf(), ...rowsOf().querySelectorAll('*')].filter((node) => node.getAnimations().length).length
 const motionOf = (animation: Animation) => [...new Set((animation.effect as KeyframeEffect).getKeyframes().flatMap((keyframe) => Object.keys(keyframe).filter((key) => !['offset', 'computedOffset', 'easing', 'composite'].includes(key))))].sort()
-const pinned = () => Math.abs(viewport().scrollHeight - viewport().clientHeight - viewport().scrollTop) < 2
-// Where a node stands in the next frame as painted: a probe observed after the
-// thread's own resize handling reads it last before the paint.
-const probe = document.createElement('div')
-probe.style.cssText = 'position:fixed;width:1px;height:1px'
-document.body.append(probe)
-const painted = (node: Element) => new Promise<number>((resolve) => requestAnimationFrame(() => {
-  const observer = new ResizeObserver(() => {
-    observer.disconnect()
-    resolve(node.getBoundingClientRect().top)
-  })
-  observer.observe(probe)
-}))
 
 // Opens a thread, pages in an older message, sends one with a file, follows
 // the message above it frame by frame while the send comes in, then lets the
 // send settle into its saved message and reopens the thread.
 async function exercise(id: string, earlier: string, previous: string) {
-  mount(id)
+  open(id)
   await until('history did not open', () => rowWith(previous))
   await frame()
   await frame()
@@ -141,12 +85,7 @@ async function exercise(id: string, earlier: string, previous: string) {
   const button = () => element.querySelector<HTMLButtonElement>('button[aria-label="Send message"]')
   await until('the file did not upload', () => button() && !button()!.disabled)
   const anchor = rowWith(previous)!
-  let before = NaN
-  for (let still = 0; still < 3; ) {
-    const top = await painted(anchor)
-    still = top === before ? still + 1 : 0
-    before = top
-  }
+  const before = await atRest(anchor, 3)
   await new Promise((resolve) => setTimeout(resolve))
   receipt = Promise.withResolvers<void>()
   button()!.click()
@@ -173,7 +112,7 @@ async function exercise(id: string, earlier: string, previous: string) {
   await frame()
   const settled = { sameRow: rowWith(text) === sent, sameFile: Boolean(file?.isConnected), row: sent?.getAnimations().length, glides: rowsOf().getAnimations().length, pinned: pinned() }
 
-  mount(id)
+  open(id)
   await until('the thread did not reopen', () => rowWith(text))
   await frame()
   await frame()
@@ -191,6 +130,6 @@ window.scenario = async () => {
   store(bot.id, [said(2, 'user', 'Hello bot')], [reply(3, 'Hello there')])
   const thread = await exercise('thread', 'Earlier message', 'Message 17 '.repeat(12).trim())
   const chat = await exercise(bot.id, 'Earlier bot message', 'Hello there')
-  root.render(null)
+  unmount()
   return { thread, bot: chat }
 }

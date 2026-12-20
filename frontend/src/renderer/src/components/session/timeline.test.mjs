@@ -386,6 +386,30 @@ test('SQLite completions retain invocation order across a message without pairin
   expect(latestSequence).toBe(7)
 })
 
+test('a tool row stays where its call started through every later update, live and on replay', () => {
+  const run = (seq, id, started) => ({
+    ...acpEvent('thread', 'acp_tool', seq, { tool_calls: [{ id, started_at: new Date(1000 * started).toISOString() }] }),
+    seq, projection_key: id, projection_op: 'replace',
+  })
+  const say = (seq, content) => ({ ...acpEvent('thread', 'acp_message', seq), seq, content, projection_key: 'answer', projection_op: 'append' })
+  const raw = [run(1, 'build', 1), run(2, 'test', 2), run(3, 'build', 1), say(4, 'Still '), run(5, 'build', 1), say(6, 'building.'), run(7, 'build', 1)]
+  const rows = (events) => buildTimeline([], events, 'thread', true).chronological
+    .flatMap((item) => item.entries?.map((entry) => entry.call.id) ?? item.event.content)
+  let live = []
+  const seen = raw.map((event) => rows(live = mergeSessionEvent(live, event)))
+  expect(seen).toEqual([
+    ['build'],
+    ['build', 'test'],
+    ['build', 'test'],
+    ['build', 'test', 'Still '],
+    ['build', 'test', 'Still '],
+    ['build', 'test', 'Still building.'],
+    ['build', 'test', 'Still building.'],
+  ])
+  const stored = [raw[1], raw[3], raw[5], raw[6]]
+  expect(rows(coalesceSessionEvents(stored))).toEqual(seen.at(-1))
+})
+
 test('a mixed answer snapshot pairs repeated invocation IDs by server and renders each result once', () => {
   const call = (id) => ({ id, mcp: { server_id: id, tool: 'show', invocation_id: '1' } })
   const result = (server, seq) => ({

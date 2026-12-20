@@ -345,6 +345,20 @@ test('the completed production transcript keeps one work fold with searchable ac
   expect(ordered).toEqual([...ordered].sort((a, b) => a - b))
 })
 
+test('a folded turn counts the command that finished last, wherever its row stands', () => {
+  const at = (seconds) => new Date(seconds * 1000).toISOString()
+  const acp = { id: 'thread', agent: 'codex', session_id: 'thread', state: 'running' }
+  const run = (id, started, ended) => ({ session_id: 'thread', type: 'acp_tool', at: at(ended), acp: { ...acp, tool_calls: [{ id, title: id, status: 'completed', started_at: at(started) }] } })
+  const say = (content, second) => ({ session_id: 'thread', type: 'acp_message', content, at: at(second), acp })
+  const html = renderToStaticMarkup(createElement(Transcript, {
+    messages: [{ seq: 1, role: 'user', content: 'Build it', created_at: at(1) }],
+    events: [run('lint', 3, 4), say('Building', 5), run('test', 6, 7), run('build', 2, 62), say('Built', 63)],
+    sessionId: 'thread',
+    groupTurns: true,
+  }))
+  expect(html).toContain('Worked for 1m 1s')
+})
+
 test('a map the agent shows stays with the answer, outside the work fold, with a Maps menu on each place and its link where it has one', () => {
   const at = (seconds) => new Date(seconds * 1000).toISOString()
   const acp = (state, extra) => ({ id: 'thread', agent: 'claude', session_id: 'thread', state, ...extra })

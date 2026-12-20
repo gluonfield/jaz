@@ -316,7 +316,7 @@ export const Transcript = memo(function Transcript({
           )
           if (workItems.length) {
             const durationMs =
-              workItems[workItems.length - 1].at - (turn.openers.at(-1)?.at ?? workItems[0].at)
+              Math.max(...workItems.map((item) => item.at)) - (turn.openers.at(-1)?.at ?? workItems[0].at)
             sections.push(
               <WorkSection
                 key="work"
