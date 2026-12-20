@@ -10,7 +10,7 @@ import (
 )
 
 const getBot = `-- name: GetBot :one
-SELECT thread_id, kind, shape, color, members, pinned, prompt, main, workspaces, plugins, workspace_id
+SELECT thread_id, kind, shape, color, members, pinned, main, workspaces, plugins, workspace_id
 FROM bots
 WHERE thread_id = ?1
 LIMIT 1
@@ -26,7 +26,6 @@ func (q *Queries) GetBot(ctx context.Context, threadID string) (Bot, error) {
 		&i.Color,
 		&i.Members,
 		&i.Pinned,
-		&i.Prompt,
 		&i.Main,
 		&i.Workspaces,
 		&i.Plugins,
@@ -79,7 +78,7 @@ func (q *Queries) GetMembershipByThread(ctx context.Context, threadID string) (B
 }
 
 const listBots = `-- name: ListBots :many
-SELECT thread_id, kind, shape, color, members, pinned, prompt, main, workspaces, plugins, workspace_id
+SELECT thread_id, kind, shape, color, members, pinned, main, workspaces, plugins, workspace_id
 FROM bots
 WHERE (CAST(?1 AS TEXT) = '' OR workspace_id = ?1)
 `
@@ -100,7 +99,6 @@ func (q *Queries) ListBots(ctx context.Context, filterWorkspaceID string) ([]Bot
 			&i.Color,
 			&i.Members,
 			&i.Pinned,
-			&i.Prompt,
 			&i.Main,
 			&i.Workspaces,
 			&i.Plugins,
@@ -202,12 +200,11 @@ func (q *Queries) UnpinBots(ctx context.Context, workspaceID string) error {
 }
 
 const upsertBot = `-- name: UpsertBot :exec
-INSERT INTO bots (thread_id, kind, prompt, shape, color, members, main, workspaces, plugins, workspace_id)
-VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+INSERT INTO bots (thread_id, kind, shape, color, members, main, workspaces, plugins, workspace_id)
+VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
 ON CONFLICT(thread_id) DO UPDATE SET
   kind = excluded.kind,
   main = MAX(bots.main, excluded.main),
-  prompt = excluded.prompt,
   shape = excluded.shape,
   color = excluded.color,
   members = excluded.members,
@@ -219,7 +216,6 @@ ON CONFLICT(thread_id) DO UPDATE SET
 type UpsertBotParams struct {
 	ThreadID    string `json:"thread_id"`
 	Kind        string `json:"kind"`
-	Prompt      string `json:"prompt"`
 	Shape       string `json:"shape"`
 	Color       string `json:"color"`
 	Members     string `json:"members"`
@@ -233,7 +229,6 @@ func (q *Queries) UpsertBot(ctx context.Context, arg UpsertBotParams) error {
 	_, err := q.db.ExecContext(ctx, upsertBot,
 		arg.ThreadID,
 		arg.Kind,
-		arg.Prompt,
 		arg.Shape,
 		arg.Color,
 		arg.Members,

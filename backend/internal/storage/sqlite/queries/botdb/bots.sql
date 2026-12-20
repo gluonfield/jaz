@@ -1,10 +1,9 @@
 -- name: UpsertBot :exec
-INSERT INTO bots (thread_id, kind, prompt, shape, color, members, main, workspaces, plugins, workspace_id)
-VALUES (sqlc.arg(thread_id), sqlc.arg(kind), sqlc.arg(prompt), sqlc.arg(shape), sqlc.arg(color), sqlc.arg(members), sqlc.arg(main), sqlc.arg(workspaces), sqlc.arg(plugins), sqlc.arg(workspace_id))
+INSERT INTO bots (thread_id, kind, shape, color, members, main, workspaces, plugins, workspace_id)
+VALUES (sqlc.arg(thread_id), sqlc.arg(kind), sqlc.arg(shape), sqlc.arg(color), sqlc.arg(members), sqlc.arg(main), sqlc.arg(workspaces), sqlc.arg(plugins), sqlc.arg(workspace_id))
 ON CONFLICT(thread_id) DO UPDATE SET
   kind = excluded.kind,
   main = MAX(bots.main, excluded.main),
-  prompt = excluded.prompt,
   shape = excluded.shape,
   color = excluded.color,
   members = excluded.members,
@@ -13,13 +12,13 @@ ON CONFLICT(thread_id) DO UPDATE SET
   workspace_id = excluded.workspace_id;
 
 -- name: GetBot :one
-SELECT thread_id, kind, shape, color, members, pinned, prompt, main, workspaces, plugins, workspace_id
+SELECT thread_id, kind, shape, color, members, pinned, main, workspaces, plugins, workspace_id
 FROM bots
 WHERE thread_id = sqlc.arg(thread_id)
 LIMIT 1;
 
 -- name: ListBots :many
-SELECT thread_id, kind, shape, color, members, pinned, prompt, main, workspaces, plugins, workspace_id
+SELECT thread_id, kind, shape, color, members, pinned, main, workspaces, plugins, workspace_id
 FROM bots
 WHERE (CAST(sqlc.arg(filter_workspace_id) AS TEXT) = '' OR workspace_id = sqlc.arg(filter_workspace_id));
 

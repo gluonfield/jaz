@@ -29,7 +29,7 @@ func (s *Store) GetLocalInstruction(ctx context.Context, scope, scopeID, kind st
 	return localInstructionFromRow(row), true, nil
 }
 
-func (s *Store) ImportLocalInstructions(ctx context.Context, migration string, docs []storage.LocalInstruction) error {
+func (s *Store) ImportLocalInstructions(ctx context.Context, migration string, docs []storage.LocalInstructionImport) error {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -37,9 +37,13 @@ func (s *Store) ImportLocalInstructions(ctx context.Context, migration string, d
 		return err
 	}
 	defer tx.Rollback()
-	for _, doc := range docs {
-		if _, _, err := saveLocalInstruction(ctx, tx, doc, ""); err != nil {
+	for _, item := range docs {
+		_, conflict, err := saveLocalInstruction(ctx, tx, item.Document, item.ExpectedVersion)
+		if err != nil {
 			return err
+		}
+		if conflict && item.ExpectedVersion != "" {
+			return errors.New("instructions changed during import")
 		}
 	}
 	now := time.Now().UnixMilli()
@@ -96,17 +100,18 @@ func saveLocalInstruction(ctx context.Context, tx *sql.Tx, doc storage.LocalInst
 	case existing.Version != expectedVersion:
 		return localInstructionFromRow(existing), true, nil
 	}
-	if err := q.UpsertLocalInstruction(ctx, localinstructions.UpsertLocalInstructionParams{
+	return doc, false, upsertLocalInstruction(ctx, tx, doc)
+}
+
+func upsertLocalInstruction(ctx context.Context, tx *sql.Tx, doc storage.LocalInstruction) error {
+	return localinstructions.New(tx).UpsertLocalInstruction(ctx, localinstructions.UpsertLocalInstructionParams{
 		Scope:       doc.Scope,
 		ScopeID:     doc.ScopeID,
 		Kind:        doc.Kind,
 		BodyMd:      doc.BodyMD,
 		Version:     doc.Version,
 		UpdatedAtMs: timeToMs(doc.UpdatedAt),
-	}); err != nil {
-		return storage.LocalInstruction{}, false, err
-	}
-	return doc, false, nil
+	})
 }
 
 func localInstructionFromRow(row localinstructions.LocalInstruction) storage.LocalInstruction {

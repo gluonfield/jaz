@@ -10,13 +10,12 @@ import (
 var ErrBotNotFound = errors.New("bot not found")
 
 // BotRecord is what a bot adds to its thread: the thread holds the name, agent
-// and history; the record holds the prompt, avatar, pin position (1-based,
+// and history; the record holds the avatar, pin position (1-based,
 // 0 unpinned), group members and whether it is the user's main bot.
 type BotRecord struct {
 	ThreadID    string
 	WorkspaceID string
 	Kind        string
-	Prompt      string
 	Workspaces  []string // Legacy bot API metadata.
 	Plugins     *[]string
 	Shape       string

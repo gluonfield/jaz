@@ -12,6 +12,7 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/mcpsession"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	"github.com/gluonfield/jaz/backend/internal/storage/sqlite"
+	"github.com/gluonfield/jaz/protocol/botdoc"
 	"github.com/gluonfield/jaz/protocol/prompt"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -104,7 +105,7 @@ func TestARoutineWorkerDoesNotInheritItsBotsCoordinationPolicy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := store.SaveBot(storage.BotRecord{ThreadID: bot.ID, Kind: KindBot, Prompt: "Sign every report as Gimli."}); err != nil {
+	if err := store.SaveBotWithInstructions(storage.BotRecord{ThreadID: bot.ID, Kind: KindBot}, botDocument(bot.ID, botdoc.Instructions, "Sign every report as Gimli.")); err != nil {
 		t.Fatal(err)
 	}
 	routines := loops.NewService(store, nil, log.New(nil))

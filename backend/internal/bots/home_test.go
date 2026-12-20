@@ -109,13 +109,17 @@ func TestBotChatsReceiveIdentityAndRoutineWorkersReceiveMemoryAccess(t *testing.
 	}
 
 	for kind, body := range map[botdoc.Kind]string{botdoc.Memory: "The user's dog is Biscuit.", botdoc.Instructions: "Sign reports as Research."} {
-		if _, err := service.ownDocument(t.Context(), seat.ID, kind, &botdoc.Edit{Content: body}); err != nil {
+		doc, err := service.ownDocument(t.Context(), seat.ID, kind, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := service.ownDocument(t.Context(), seat.ID, kind, &botdoc.Edit{Content: body, Version: doc.Version}); err != nil {
 			t.Fatal(err)
 		}
 	}
 	for _, id := range []string{bot.ID, seat.ID} {
 		modules := prompt(id)
-		if text := strings.Join(modules, "\n"); !strings.Contains(text, "Biscuit") || !strings.Contains(text, "Sign reports") {
+		if text := strings.Join(modules, "\n"); !strings.Contains(text, "Biscuit") || !strings.Contains(text, "Sign reports") || strings.Contains(text, "Follow robotics research.") {
 			t.Fatalf("thread %s must receive identity instructions and memory: %q", id, modules)
 		}
 		assertTaskLifecycleGuidance(t, strings.Join(modules, "\n"), 1)
@@ -718,5 +722,33 @@ func TestActivityIncludesConnectedTaskThreadsBeyondTheActivityWindow(t *testing.
 		return item.Kind == "side_chat" && item.ThreadID == cutChild.ID && item.Running
 	}) {
 		t.Fatalf("running rerun of a cut closed task vanished from Activity items: %+v, started=%+v", withCut.Items, withCut.Started)
+	}
+}
+
+func TestCreationPromptIsEditableInstructions(t *testing.T) {
+	service, store, _ := newHomeService(t)
+	ctx := t.Context()
+	bot, err := service.Create(ctx, CreateBot{Name: "Guide", Prompt: "  Prioritize access.  "})
+	if err != nil {
+		t.Fatal(err)
+	}
+	files, err := service.Files(ctx, bot.ID)
+	if err != nil || len(files) != 2 || files[0].Name != "BOTS.md" || files[0].Content != "Prioritize access." || files[0].Version == "" || files[1].Content != "" {
+		t.Fatalf("created documents = %+v, %v", files, err)
+	}
+	doc := files[0]
+	for _, content := range []string{"Prioritize cost.", ""} {
+		doc, err = service.SaveFile(ctx, bot.ID, doc.Name, botdoc.Edit{Content: content, Version: doc.Version})
+		if err != nil {
+			t.Fatal(err)
+		}
+		thread, err := store.LoadSession(bot.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		modules, err := Prompt(store, thread)
+		if err != nil || strings.Contains(modules.Text(), "Prioritize access.") || strings.Contains(modules.Text(), "Prioritize cost.") != (content != "") {
+			t.Fatalf("stale bot context after editing Instructions: %v, %v", modules, err)
+		}
 	}
 }

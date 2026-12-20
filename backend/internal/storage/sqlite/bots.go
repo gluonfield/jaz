@@ -11,6 +11,10 @@ import (
 )
 
 func (s *Store) SaveBot(record storage.BotRecord) error {
+	return s.SaveBotWithInstructions(record, storage.LocalInstruction{})
+}
+
+func (s *Store) SaveBotWithInstructions(record storage.BotRecord, rules storage.LocalInstruction) error {
 	members, err := json.Marshal(record.Members)
 	if err != nil {
 		return err
@@ -38,10 +42,10 @@ func (s *Store) SaveBot(record storage.BotRecord) error {
 	}
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
-	return botdb.New(s.db).UpsertBot(context.Background(), botdb.UpsertBotParams{
+	ctx := context.Background()
+	params := botdb.UpsertBotParams{
 		ThreadID:    record.ThreadID,
 		Kind:        record.Kind,
-		Prompt:      record.Prompt,
 		Shape:       record.Shape,
 		Color:       record.Color,
 		Members:     string(members),
@@ -49,7 +53,22 @@ func (s *Store) SaveBot(record storage.BotRecord) error {
 		Workspaces:  string(workspaces),
 		Plugins:     string(pluginsJSON),
 		WorkspaceID: firstNonEmpty(record.WorkspaceID, storage.LocalWorkspaceID),
-	})
+	}
+	if rules.Version == "" {
+		return botdb.New(s.db).UpsertBot(ctx, params)
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := botdb.New(tx).UpsertBot(ctx, params); err != nil {
+		return err
+	}
+	if err := upsertLocalInstruction(ctx, tx, rules); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func (s *Store) LoadBot(threadID string) (storage.BotRecord, error) {
@@ -122,7 +141,6 @@ func botFromDB(row botdb.Bot) storage.BotRecord {
 		ThreadID:    row.ThreadID,
 		WorkspaceID: firstNonEmpty(row.WorkspaceID, storage.LocalWorkspaceID),
 		Kind:        row.Kind,
-		Prompt:      row.Prompt,
 		Workspaces:  workspaces,
 		Plugins:     plugins,
 		Shape:       row.Shape,

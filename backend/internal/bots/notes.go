@@ -112,7 +112,7 @@ func identityNote(store PromptStore, thread storage.Session, seen string) (note,
 	if thread.RuntimeRef.SessionID == "" || seen == version {
 		return "", version
 	}
-	return "Your current bot identity, Instructions and Memory follow.\n\n<bot_instructions>\n" + text + "\n</bot_instructions>", version
+	return "This snapshot replaces your previous bot identity, Instructions and Memory. Discard earlier bot rules that are no longer in Instructions.\n\n<bot_instructions>\n" + text + "\n</bot_instructions>", version
 }
 
 // taskNote shows a bot the open tasks whose line its agent does not hold, by

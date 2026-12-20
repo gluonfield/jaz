@@ -54,11 +54,17 @@ func TestABotWhoseAgentKeepsItsStartPromptIsShownAChangedIdentityUntilATurnSucce
 			if err != nil {
 				t.Fatal(err)
 			}
+			if err := store.SaveBot(storage.BotRecord{ThreadID: bot.ID, Kind: bots.KindBot}); err != nil {
+				t.Fatal(err)
+			}
+			version := ""
 			setPrompt := func(prompt string) {
 				t.Helper()
-				if err := store.SaveBot(storage.BotRecord{ThreadID: bot.ID, Kind: bots.KindBot, Prompt: prompt}); err != nil {
-					t.Fatal(err)
+				_, conflict, err := store.SaveLocalInstruction(ctx, storage.LocalInstruction{Scope: "bot", ScopeID: bot.ID, Kind: "bots", BodyMD: prompt, Version: prompt}, version)
+				if err != nil || conflict {
+					t.Fatalf("save Instructions: conflict=%v, err=%v", conflict, err)
 				}
+				version = prompt
 			}
 			setPrompt("Codeword ALPHA.")
 			messages := []string{"first", "second", "third, refused", "fourth", "fifth", "sixth", acp.CompactCommand, "seventh", "eighth"}

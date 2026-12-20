@@ -14,6 +14,7 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
+	"github.com/gluonfield/jaz/protocol/botdoc"
 )
 
 func newConfiguredBotService(t *testing.T, root string, sources ...acp.AgentConfigSource) (*Service, *sqlitestore.Store, *acp.Manager) {
@@ -43,6 +44,15 @@ func newConfiguredBotService(t *testing.T, root string, sources ...acp.AgentConf
 	return service, store, manager
 }
 
+func botRules(t *testing.T, s *Service, id string) string {
+	t.Helper()
+	files, err := s.Files(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return files[0].Content
+}
+
 func TestConfiguredBotsReconcileAcrossRestarts(t *testing.T) {
 	root := t.TempDir()
 	service, store, manager := newConfiguredBotService(t, root)
@@ -64,7 +74,7 @@ func TestConfiguredBotsReconcileAcrossRestarts(t *testing.T) {
 	for _, bot := range bots {
 		if bot.Name == "Research" {
 			botID = bot.ID
-			if bot.Agent != "fixture" || bot.Model != "chosen-model" || bot.Prompt != config[0].Prompt {
+			if bot.Agent != "fixture" || bot.Model != "chosen-model" || botRules(t, service, bot.ID) != config[0].Prompt {
 				t.Fatalf("configured bot = %+v", bot)
 			}
 		} else if bot.Agent != "fixture" || bot.Model != "default-model" {
@@ -123,7 +133,7 @@ func TestConfiguredBotsReconcileAcrossRestarts(t *testing.T) {
 		t.Fatal(err)
 	}
 	bot, err := service.Load(botID)
-	if err != nil || bot.Agent != "other" || bot.Model != "new-model" || bot.Prompt != config[0].Prompt || bot.Preview != "Keep this conversation." {
+	if err != nil || bot.Agent != "other" || bot.Model != "new-model" || botRules(t, service, bot.ID) != config[0].Prompt || bot.Preview != "Keep this conversation." {
 		t.Fatalf("updated bot = %+v, %v", bot, err)
 	}
 	after, err = store.LoadLoop(morning.ID)
@@ -145,6 +155,36 @@ func TestConfiguredBotsReconcileAcrossRestarts(t *testing.T) {
 	for _, routine := range routines {
 		if routine.Name == "Weekly" && routine.Status != loops.StatusActive {
 			t.Fatalf("weekly routine stayed paused: %+v", routine)
+		}
+	}
+}
+
+func TestConfigPreservesEditedAndClearedInstructions(t *testing.T) {
+	ctx := t.Context()
+	service, _, _ := newConfiguredBotService(t, t.TempDir())
+	config := []Config{{Name: "Research", Prompt: "Track robotics."}}
+	if err := service.Declare(ctx, config); err != nil {
+		t.Fatal(err)
+	}
+	bots, err := service.List()
+	if err != nil || len(bots) != 1 {
+		t.Fatalf("configured bots: %v, %v", bots, err)
+	}
+	id := bots[0].ID
+	for _, edit := range []string{"My own instructions.", ""} {
+		files, err := service.Files(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := service.SaveFile(ctx, id, files[0].Name, botdoc.Edit{Content: edit, Version: files[0].Version}); err != nil {
+			t.Fatal(err)
+		}
+		config[0].Prompt = "Changed in configuration."
+		if err := service.Declare(ctx, config); err != nil {
+			t.Fatal(err)
+		}
+		if got := botRules(t, service, id); got != edit {
+			t.Fatalf("config replaced %q with %q", edit, got)
 		}
 	}
 }
@@ -213,7 +253,7 @@ func TestConfiguredPromptReachesOwnAndGroupChats(t *testing.T) {
 			t.Fatal(err)
 		}
 		modules, err := Prompt(store, thread)
-		if err != nil || len(modules) != 2 || modules[1] != "Follow robotics research." || !strings.Contains(modules[0], "send_message") {
+		if err != nil || len(modules) != 2 || modules[1] != "## Instructions\n\nFollow robotics research." || !strings.Contains(modules[0], "send_message") {
 			t.Fatalf("prompt for %s = %v, %v", id, modules, err)
 		}
 	}
@@ -248,7 +288,7 @@ func TestBotPromptIsPersistedBeforeModelResume(t *testing.T) {
 	if _, err := service.Update(t.Context(), bot.ID, UpdateBot{Prompt: new("New instructions."), Model: new("new-model")}); err == nil {
 		t.Fatal("unavailable fixture executable accepted a live model change")
 	}
-	if len(supplied) != 2 || supplied[1] != "New instructions." {
+	if len(supplied) != 2 || supplied[1] != "## Instructions\n\nNew instructions." {
 		t.Fatalf("resuming the model saw stale bot instructions: %v", supplied)
 	}
 }

@@ -26,7 +26,9 @@ Changing the agent starts a fresh native session while retaining the saved trans
 An unchanged schedule keeps its next run; a changed schedule computes a new one.
 Removing a definition from the file leaves the saved bot or routine in place.
 
-`prompt` supplies the bot's instructions in its own chat and group chats.
+`prompt` sets the bot’s editable Instructions for its own chat and group chats.
+Changes in configuration update those Instructions until you or the bot edit
+or clear them. Restarting preserves those edits.
 `model` is the agent's model identifier.
 Each schedule runs as a turn in that bot's thread and uses its agent and model.
 An omitted schedule prompt uses the bot's prompt. Schedules accept five-field

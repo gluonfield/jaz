@@ -15,6 +15,7 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/loops"
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/protocol/botdoc"
 )
 
 type Service struct {
@@ -162,6 +163,10 @@ func (s *Service) Create(ctx context.Context, input CreateBot) (Bot, error) {
 	if name == "" {
 		return Bot{}, errors.New("name is required")
 	}
+	rules := strings.TrimSpace(input.Prompt)
+	if len(rules) > botdoc.MaxBytes {
+		return Bot{}, errors.New("bot document too large")
+	}
 	avatar := randomAvatar()
 	if input.Avatar != nil {
 		if err := checkAvatar(*input.Avatar); err != nil {
@@ -189,7 +194,16 @@ func (s *Service) Create(ctx context.Context, input CreateBot) (Bot, error) {
 	if err := s.store.UpdateSessionTitle(session.ID, name); err != nil {
 		return Bot{}, err
 	}
-	if err := s.store.SaveBot(storage.BotRecord{ThreadID: session.ID, WorkspaceID: workspaceID, Kind: KindBot, Prompt: strings.TrimSpace(input.Prompt), Workspaces: input.Workspaces, Plugins: normalizeBotPlugins(input.Plugins), Shape: avatar.Shape, Color: avatar.Color, Main: input.Main}); err != nil {
+	record := storage.BotRecord{
+		ThreadID: session.ID, WorkspaceID: workspaceID, Kind: KindBot,
+		Workspaces: input.Workspaces, Plugins: normalizeBotPlugins(input.Plugins),
+		Shape: avatar.Shape, Color: avatar.Color, Main: input.Main,
+	}
+	var doc storage.LocalInstruction
+	if rules != "" {
+		doc = botDocument(session.ID, botdoc.Instructions, rules)
+	}
+	if err := s.store.SaveBotWithInstructions(record, doc); err != nil {
 		return Bot{}, err
 	}
 	s.events.Publish(sessionevents.Event{SessionID: session.ID, Type: sessionevents.TypeSession})
@@ -322,11 +336,16 @@ func (s *Service) Update(ctx context.Context, id string, input UpdateBot) (Bot, 
 	if (input.Agent != nil || input.Model != nil) && record.Kind != KindBot {
 		return Bot{}, errors.New("only a bot has an agent")
 	}
+	var doc storage.LocalInstruction
 	if input.Prompt != nil {
 		if record.Kind != KindBot {
 			return Bot{}, errors.New("only a bot has a prompt")
 		}
-		record.Prompt = strings.TrimSpace(*input.Prompt)
+		rules := strings.TrimSpace(*input.Prompt)
+		if len(rules) > botdoc.MaxBytes {
+			return Bot{}, errors.New("bot document too large")
+		}
+		doc = botDocument(id, botdoc.Instructions, rules)
 	}
 	if input.Members != nil && record.Kind != KindGroup {
 		return Bot{}, errors.New("only a group has members")
@@ -351,7 +370,7 @@ func (s *Service) Update(ctx context.Context, id string, input UpdateBot) (Bot, 
 			return Bot{}, err
 		}
 	}
-	if err := s.store.SaveBot(record); err != nil {
+	if err := s.store.SaveBotWithInstructions(record, doc); err != nil {
 		return Bot{}, err
 	}
 	if input.Agent != nil || input.Model != nil {
@@ -595,7 +614,6 @@ func (s *Service) view(record storage.BotRecord, session storage.Session, held m
 		WorkspaceID: normalizeWorkspaceID(record.WorkspaceID),
 		Kind:        record.Kind,
 		Name:        session.Title,
-		Prompt:      record.Prompt,
 		Workspaces:  slices.Clone(record.Workspaces),
 		Plugins:     cloneStringSlicePtr(record.Plugins),
 		Avatar:      Avatar{Shape: record.Shape, Color: record.Color},

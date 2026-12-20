@@ -2,6 +2,8 @@ package bots
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -10,6 +12,7 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/acp"
 	"github.com/gluonfield/jaz/backend/internal/loops"
 	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/protocol/botdoc"
 )
 
 type Config struct {
@@ -82,6 +85,9 @@ func planDeclarations(declared []Config, bots []Bot, routines []loops.Loop) ([]d
 	for _, input := range declared {
 		input.Name = strings.TrimSpace(input.Name)
 		input.Prompt = strings.TrimSpace(input.Prompt)
+		if len(input.Prompt) > botdoc.MaxBytes {
+			return nil, fmt.Errorf("configured bot %q: instructions too long", input.Name)
+		}
 		input.Agent = acp.CanonicalAgentName(input.Agent)
 		input.Model = strings.TrimSpace(input.Model)
 		if input.Name == "" || slices.ContainsFunc(result, func(other declaration) bool { return strings.EqualFold(other.input.Name, input.Name) }) {
@@ -131,12 +137,18 @@ func planDeclarations(declared []Config, bots []Bot, routines []loops.Loop) ([]d
 
 func (s *Service) declareBot(ctx context.Context, current Bot, input CreateBot) (Bot, error) {
 	if current.ID == "" {
-		return s.Create(ctx, input)
+		created, err := s.Create(ctx, input)
+		if err != nil {
+			return Bot{}, err
+		}
+		current = created
+	}
+	if input.Prompt != "" {
+		if err := s.declareInstructions(ctx, current.ID, input.Prompt); err != nil {
+			return Bot{}, err
+		}
 	}
 	update := UpdateBot{}
-	if current.Prompt != input.Prompt {
-		update.Prompt = &input.Prompt
-	}
 	if input.Agent != "" && current.Agent != input.Agent {
 		update.Agent = &input.Agent
 	}
@@ -146,10 +158,43 @@ func (s *Service) declareBot(ctx context.Context, current Bot, input CreateBot) 
 			update.ReasoningEffort = current.ReasoningEffort
 		}
 	}
-	if update.Prompt != nil || update.Agent != nil || update.Model != nil {
+	if update.Agent != nil || update.Model != nil {
 		return s.Update(ctx, current.ID, update)
 	}
 	return current, nil
+}
+
+// Reconcile only the version last supplied by configuration. An editor can
+// replace or clear it without the next startup undoing that change.
+func (s *Service) declareInstructions(ctx context.Context, id, body string) error {
+	const namespace = "bot_config"
+	doc, err := ReadDocument(ctx, s.store, id, botdoc.Instructions)
+	if err != nil {
+		return err
+	}
+	entry, err := s.store.LoadSetting(namespace, id)
+	if err != nil && !errors.Is(err, storage.ErrSettingNotFound) {
+		return err
+	}
+	var last string
+	if err == nil && json.Unmarshal(entry.Value, &last) != nil {
+		return errors.New("invalid configured instructions version")
+	}
+	if doc.Content != body {
+		if doc.Version != last {
+			return nil
+		}
+		doc, err = s.saveDocument(ctx, id, botdoc.Instructions, botdoc.Edit{Content: body, Version: doc.Version}, "file_edited")
+		if err != nil {
+			return err
+		}
+	}
+	if last == doc.Version {
+		return nil
+	}
+	version, _ := json.Marshal(doc.Version)
+	_, err = s.store.SaveSetting(namespace, id, version)
+	return err
 }
 
 func (s *Service) declareSchedule(current loops.Loop, input loops.CreateLoop) error {

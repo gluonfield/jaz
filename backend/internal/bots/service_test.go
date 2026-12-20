@@ -21,6 +21,7 @@ import (
 
 type fakeWorld struct {
 	storage.LocalInstructionStore
+	storage.SettingsStorage
 	// CommitmentStore is left unset: these tests keep no commitments.
 	CommitmentStore
 	mu        sync.Mutex
@@ -64,6 +65,13 @@ func (w *fakeWorld) SaveBot(record storage.BotRecord) error {
 	defer w.mu.Unlock()
 	w.records[record.ThreadID] = record
 	return nil
+}
+
+func (w *fakeWorld) SaveBotWithInstructions(record storage.BotRecord, rules storage.LocalInstruction) error {
+	if rules.Version != "" {
+		return errors.New("fake world has no documents")
+	}
+	return w.SaveBot(record)
 }
 
 func (w *fakeWorld) LoadBot(id string) (storage.BotRecord, error) {

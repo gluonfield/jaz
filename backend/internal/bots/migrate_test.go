@@ -73,7 +73,7 @@ func TestBotHomeMigrationOnlyMovesLegacyInstructionsOnce(t *testing.T) {
 func TestImportBotDocumentsOnce(t *testing.T) {
 	service, store, _ := newHomeService(t)
 	ctx := t.Context()
-	syncBot, err := service.Create(ctx, CreateBot{Name: "Sync"})
+	syncBot, err := service.Create(ctx, CreateBot{Name: "Sync", Prompt: "My original role."})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,7 +95,7 @@ func TestImportBotDocumentsOnce(t *testing.T) {
 	}
 	write(t, filepath.Join(home, "MEMORY.md"), "Stale")
 	for _, tc := range []struct{ id, kind, body string }{
-		{syncBot.ID, "bots", "Keep this.\n\n" + rules},
+		{syncBot.ID, "bots", "My original role.\n\nKeep this.\n\n" + rules},
 		{syncBot.ID, "memory", "Notes\n"},
 		{peer.ID, "bots", "Private."},
 	} {
@@ -108,8 +108,10 @@ func TestImportBotDocumentsOnce(t *testing.T) {
 	if err != nil || files[1].Content != "Notes\n" {
 		t.Fatalf("files = %+v, %v", files, err)
 	}
-	if _, err := service.SaveFile(t.Context(), syncBot.ID, "MEMORY.md", botdoc.Edit{Version: files[1].Version}); err != nil {
-		t.Fatal(err)
+	for _, file := range files {
+		if _, err := service.SaveFile(ctx, syncBot.ID, file.Name, botdoc.Edit{Version: file.Version}); err != nil {
+			t.Fatal(err)
+		}
 	}
 	write(t, filepath.Join(homeOf(t, store, peer.ID), "MEMORY.md"), "Late")
 	if err := MigrateHomes(store); err != nil {
@@ -117,7 +119,7 @@ func TestImportBotDocumentsOnce(t *testing.T) {
 	}
 	for _, id := range []string{syncBot.ID, peer.ID} {
 		docs, err := service.Files(t.Context(), id)
-		if err != nil || docs[1].Content != "" {
+		if err != nil || docs[1].Content != "" || id == syncBot.ID && docs[0].Content != "" {
 			t.Fatalf("reimported legacy data: %+v, %v", docs, err)
 		}
 	}

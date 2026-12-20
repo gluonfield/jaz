@@ -87,7 +87,7 @@ func TestAConfiguredBotNamedPrimeBecomesTheMainBot(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if main := mainBot(t, service); main.Name != "Prime" || main.Prompt != config[0].Prompt || main.Pinned != 1 {
+	if main := mainBot(t, service); main.Name != "Prime" || botRules(t, service, main.ID) != config[0].Prompt || main.Pinned != 1 {
 		t.Fatalf("main bot = %+v, want the configured Prime pinned first", main)
 	}
 	if bots, err := service.List(); err != nil || len(bots) != 1 {
@@ -163,7 +163,7 @@ func TestAnExistingMainNamedJazKeepsItsIdentityAfterRestart(t *testing.T) {
 	if err := service.EnsureMain(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if after := mainBot(t, service); after.ID != main.ID || after.Name != "Jaz" || after.Prompt != main.Prompt || after.Pinned != 1 {
+	if after := mainBot(t, service); after.ID != main.ID || after.Name != "Jaz" || botRules(t, service, after.ID) != "Keep my week in order." || after.Pinned != 1 {
 		t.Fatalf("existing main bot = %+v, want the saved Jaz unchanged", after)
 	}
 	if bots, err := service.List(); err != nil || len(bots) != 2 {

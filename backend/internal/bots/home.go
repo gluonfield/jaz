@@ -73,19 +73,23 @@ func (s *Service) ownDocument(ctx context.Context, threadID string, kind botdoc.
 	return s.saveDocument(ctx, id, kind, *edit, "file_changed")
 }
 
+func botDocument(id string, kind botdoc.Kind, content string) storage.LocalInstruction {
+	return storage.LocalInstruction{
+		Scope: "bot", ScopeID: id, Kind: string(kind), BodyMD: content,
+		Version: instructions.Digest([]byte(content)), UpdatedAt: time.Now().UTC().Truncate(time.Millisecond),
+	}
+}
+
 func (s *Service) saveDocument(ctx context.Context, id string, kind botdoc.Kind, edit botdoc.Edit, activity string) (File, error) {
 	if len(edit.Content) > botdoc.MaxBytes {
 		return File{}, errors.New("bot document too large")
 	}
-	now := time.Now().UTC().Truncate(time.Millisecond)
+	doc := botDocument(id, kind, edit.Content)
 	events := []sessionevents.Event{{
-		SessionID: id, Type: sessionevents.TypeBotActivity, At: now,
+		SessionID: id, Type: sessionevents.TypeBotActivity, At: doc.UpdatedAt,
 		BotActivity: &sessionevents.BotActivityEvent{Kind: activity, Label: kind.Label()},
 	}}
-	rec, conflict, err := s.store.SaveLocalInstruction(ctx, storage.LocalInstruction{
-		Scope: "bot", ScopeID: id, Kind: string(kind), BodyMD: edit.Content,
-		Version: instructions.Digest([]byte(edit.Content)), UpdatedAt: now,
-	}, edit.Version, events...)
+	rec, conflict, err := s.store.SaveLocalInstruction(ctx, doc, edit.Version, events...)
 	if conflict {
 		err = ErrFileChanged
 	}

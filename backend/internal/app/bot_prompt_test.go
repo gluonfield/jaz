@@ -45,13 +45,13 @@ func TestBotDelegationPromptsAndIdentityRefresh(t *testing.T) {
 		filepath.Join(root, "AGENTS.md"): "Shared personal rules.",
 		filepath.Join(root, "BOTS.md"):   "Global bot-only policy.",
 		filepath.Join(home, "MEMORY.md"): "Use the north tunnel.",
-		filepath.Join(home, "BOTS.md"):   "This bot coordinates; delegate every engineering task.",
+		filepath.Join(home, "BOTS.md"):   "This bot coordinates; delegate every engineering task.\nFollow robotics research.",
 	} {
 		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := store.SaveBot(storage.BotRecord{ThreadID: bot.ID, Kind: bots.KindBot, Prompt: "Follow robotics research."}); err != nil {
+	if err := store.SaveBot(storage.BotRecord{ThreadID: bot.ID, Kind: bots.KindBot}); err != nil {
 		t.Fatal(err)
 	}
 	group := create("Launch", storage.SourceBot, "", "")

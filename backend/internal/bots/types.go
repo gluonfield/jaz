@@ -2,6 +2,7 @@ package bots
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 
 	"github.com/gluonfield/jaz/backend/internal/acp"
@@ -32,7 +33,6 @@ type Bot struct {
 	WorkspaceID     string    `json:"workspace_id,omitempty"`
 	Kind            string    `json:"kind"`
 	Name            string    `json:"name"`
-	Prompt          string    `json:"prompt,omitempty"`
 	Workspaces      []string  `json:"workspaces,omitempty"`
 	Plugins         *[]string `json:"plugins,omitempty"`
 	Avatar          Avatar    `json:"avatar"`
@@ -118,9 +118,12 @@ type Attachments interface {
 // Store keeps bot records and the threads they live in.
 type Store interface {
 	storage.LocalInstructionStore
+	LoadSetting(namespace, key string) (storage.Setting, error)
+	SaveSetting(namespace, key string, value json.RawMessage) (storage.Setting, error)
 	PromptStore
 	CommitmentStore
 	SaveBot(storage.BotRecord) error
+	SaveBotWithInstructions(storage.BotRecord, storage.LocalInstruction) error
 	ListBots() ([]storage.BotRecord, error)
 	PinBots(ids []string) error
 	CreateSession(storage.CreateSession) (storage.Session, error)

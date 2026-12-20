@@ -10,7 +10,7 @@ import { useCreateBot } from '@/components/bots/useCreateBot'
 
 export function NewBotDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [name, setName] = useState('')
-  const [prompt, setPrompt] = useState('')
+  const [instructions, setInstructions] = useState('')
   const [profileId, setProfileId] = useState('')
   const [model, setModel] = useState('')
   const [effort, setEffort] = useState('')
@@ -24,7 +24,7 @@ export function NewBotDialog({ open, onClose }: { open: boolean; onClose: () => 
   })
   const close = () => {
     setName('')
-    setPrompt('')
+    setInstructions('')
     setProfileId('')
     setModel('')
     setEffort('')
@@ -36,7 +36,7 @@ export function NewBotDialog({ open, onClose }: { open: boolean; onClose: () => 
       {
         name: name.trim(),
         avatar: randomAvatar(),
-        prompt: prompt.trim(),
+        prompt: instructions.trim(),
         ...(resolved
           ? {
               agent: resolved.resolvedAgent || 'codex',
@@ -64,8 +64,8 @@ export function NewBotDialog({ open, onClose }: { open: boolean; onClose: () => 
     >
       <Input autoFocus value={name} placeholder="Name" onChange={(event) => setName(event.target.value)} />
       <label className="mt-4 flex flex-col gap-1.5 text-[13px] text-ink">
-        <span className="font-medium">Role and scope</span>
-        <textarea aria-label="Role and scope" value={prompt} onChange={(event) => setPrompt(event.target.value)} rows={3} placeholder="What should this bot do, and what should it leave to others?" className="w-full resize-y rounded-control bg-bg px-3 py-2 text-[13px] text-ink ring-1 ring-border outline-none placeholder:text-ink-3 focus:ring-primary" />
+        <span className="font-medium">Instructions</span>
+        <textarea aria-label="Instructions" value={instructions} onChange={(event) => setInstructions(event.target.value)} rows={3} placeholder="How should this bot work? Include any rules and priorities." className="w-full resize-y rounded-control bg-bg px-3 py-2 text-[13px] text-ink ring-1 ring-border outline-none placeholder:text-ink-3 focus:ring-primary" />
       </label>
       {open && catalog.usingCloud ? (
         <div className="mt-4 flex items-center justify-between gap-3">

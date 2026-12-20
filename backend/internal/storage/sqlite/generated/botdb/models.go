@@ -15,7 +15,6 @@ type Bot struct {
 	Color       string `json:"color"`
 	Members     string `json:"members"`
 	Pinned      int64  `json:"pinned"`
-	Prompt      string `json:"prompt"`
 	Main        int64  `json:"main"`
 	Workspaces  string `json:"workspaces"`
 	Plugins     string `json:"plugins"`

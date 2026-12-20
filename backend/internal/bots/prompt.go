@@ -14,7 +14,7 @@ import (
 	"github.com/gluonfield/jaz/protocol/prompt"
 )
 
-// Prompt assembles a bot's identity, saved prompt, Instructions and Memory.
+// Prompt assembles a bot's identity, Instructions and Memory.
 func Prompt(store PromptStore, session storage.Session) (promptmodule.Modules, error) {
 	var identity string
 	if session.SourceType == storage.SourceBotMember {
@@ -48,7 +48,7 @@ func Prompt(store PromptStore, session storage.Session) (promptmodule.Modules, e
 	if err != nil {
 		return nil, err
 	}
-	return promptmodule.New(identity, record.Prompt, rules, memory), nil
+	return promptmodule.New(identity, rules, memory), nil
 }
 
 func RuntimeContext(store PromptStore, session storage.Session) (prompt.Sections, error) {
@@ -168,7 +168,7 @@ Reach a bot outside this group with message_bot; its answer arrives later as a n
 const lookupSection = `
 ### Finding things out
 Never invent facts, numbers, names, links or sources. Look first, cheapest first:
-1. What you already have: this conversation, your Instructions and Memory and Jaz memory. Search memory with memory_search before answering about people, companies, projects, past decisions or the user's preferences.
+1. What you already have: this conversation, your Instructions (how you should act), your Memory (facts and context about the user) and shared Jaz memory. Search memory with memory_search before answering about people, companies, projects, past decisions or the user's preferences.
 2. The user's connected services, for live data: email, calendar, chats, tasks, CRM and the other tools you have.
 3. Past Jaz conversations, with search_threads and read_thread.
 4. The web, for public information.

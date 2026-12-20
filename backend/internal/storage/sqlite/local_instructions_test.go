@@ -28,9 +28,9 @@ func TestLocalInstructionsStorePersistenceAndOptimisticConcurrency(t *testing.T)
 		t.Fatalf("expected conflict for stale version on missing row, conflict=%v err=%v", conflict, err)
 	}
 
-	if err := store.ImportLocalInstructions(ctx, "test", []storage.LocalInstruction{
-		{Scope: "user", Kind: "agents", BodyMD: "imported", Version: "ver0", UpdatedAt: now},
-		{Scope: "user", Kind: "agents", BodyMD: "overwrite", Version: "verX", UpdatedAt: now},
+	if err := store.ImportLocalInstructions(ctx, "test", []storage.LocalInstructionImport{
+		{Document: storage.LocalInstruction{Scope: "user", Kind: "agents", BodyMD: "imported", Version: "ver0", UpdatedAt: now}},
+		{Document: storage.LocalInstruction{Scope: "user", Kind: "agents", BodyMD: "overwrite", Version: "verX", UpdatedAt: now}},
 	}); err != nil {
 		t.Fatal(err)
 	}

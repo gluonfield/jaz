@@ -43,7 +43,7 @@ func TestWorkspaceMigrationPreservesExistingBotAndConversation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	record := storage.BotRecord{ThreadID: bot.ID, Kind: "bot", Prompt: "Maintain the project", Shape: "cloud", Color: "teal"}
+	record := storage.BotRecord{ThreadID: bot.ID, Kind: "bot", Shape: "cloud", Color: "teal"}
 	if err := store.SaveBot(record); err != nil {
 		t.Fatal(err)
 	}
@@ -59,7 +59,7 @@ func TestWorkspaceMigrationPreservesExistingBotAndConversation(t *testing.T) {
 		t.Fatal(err)
 	}
 	loaded, err := store.LoadBot(bot.ID)
-	if err != nil || loaded.Prompt != record.Prompt || loaded.Shape != record.Shape || loaded.Color != record.Color || len(loaded.Workspaces) != 0 {
+	if err != nil || loaded.Shape != record.Shape || loaded.Color != record.Color || len(loaded.Workspaces) != 0 {
 		t.Fatalf("migrated bot = %+v, %v", loaded, err)
 	}
 	var text string
@@ -78,7 +78,7 @@ func TestWorkspaceMigrationPreservesExistingBotAndConversation(t *testing.T) {
 		t.Fatal(err)
 	}
 	reloaded, err := store.LoadBot(bot.ID)
-	if err != nil || len(reloaded.Workspaces) != 1 || reloaded.Workspaces[0] != loaded.Workspaces[0] || reloaded.Prompt != record.Prompt {
+	if err != nil || len(reloaded.Workspaces) != 1 || reloaded.Workspaces[0] != loaded.Workspaces[0] {
 		t.Fatalf("reopened bot = %+v, %v", reloaded, err)
 	}
 }

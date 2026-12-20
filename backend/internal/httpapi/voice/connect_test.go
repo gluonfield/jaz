@@ -93,7 +93,7 @@ func TestConnectBootstrapsSelectedBot(t *testing.T) {
 						t.Fatal(err)
 					}
 					if input.SourceType == storage.SourceBot {
-						if err := store.SaveBot(storage.BotRecord{ThreadID: session.ID, Kind: bots.KindBot, Prompt: "Private agent instructions."}); err != nil {
+						if err := store.SaveBot(storage.BotRecord{ThreadID: session.ID, Kind: bots.KindBot}); err != nil {
 							t.Fatal(err)
 						}
 						for kind, body := range map[botdoc.Kind]string{botdoc.Instructions: name + " coordinates the observatory.", botdoc.Memory: name + " raw memory dump still said ChatGPT."} {
@@ -148,7 +148,7 @@ func TestConnectBootstrapsSelectedBot(t *testing.T) {
 								t.Errorf("voice instructions missing %q", required)
 							}
 						}
-						for _, private := range []string{"Private agent instructions.", "Private ACP text.", "Private internal turn.", "raw memory dump"} {
+						for _, private := range []string{"Private ACP text.", "Private internal turn.", "raw memory dump"} {
 							if strings.Contains(wireBody, private) {
 								t.Errorf("private or raw memory text reached the voice provider: %q", private)
 							}

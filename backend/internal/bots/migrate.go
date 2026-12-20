@@ -16,12 +16,13 @@ import (
 )
 
 type homeStore interface {
+	DocumentReader
 	RootDir() string
 	ListBots() ([]storage.BotRecord, error)
 	LoadSession(string) (storage.Session, error)
 	ListLoops(context.Context, string) ([]loops.Loop, error)
 	LoadSetting(string, string) (storage.Setting, error)
-	ImportLocalInstructions(context.Context, string, []storage.LocalInstruction) error
+	ImportLocalInstructions(context.Context, string, []storage.LocalInstructionImport) error
 }
 
 func MigrateHomes(store homeStore) error {
@@ -45,7 +46,7 @@ func MigrateHomes(store homeStore) error {
 	if err != nil {
 		return err
 	}
-	var docs []storage.LocalInstruction
+	var docs []storage.LocalInstructionImport
 	for _, record := range records {
 		if record.Kind != KindBot {
 			continue
@@ -62,23 +63,47 @@ func MigrateHomes(store homeStore) error {
 			if err != nil {
 				return err
 			}
-			if kind == botdoc.Instructions && bot.ID == owner && !bot.Archived && !strings.Contains(doc.BodyMD, global.BodyMD) {
-				if doc.BodyMD != "" {
-					doc.BodyMD += "\n\n"
+			if kind == botdoc.Instructions && bot.ID == owner && !bot.Archived {
+				doc = combineRules(doc, global)
+			}
+			if doc.Version == "" {
+				continue
+			}
+			var expected string
+			if kind == botdoc.Instructions {
+				// The database upgrade may have already moved a role here.
+				saved, found, err := store.GetLocalInstruction(ctx, "bot", bot.ID, string(kind))
+				if err != nil {
+					return err
 				}
-				doc.BodyMD += global.BodyMD
-				doc.Version = instructions.Digest([]byte(doc.BodyMD))
-				if global.UpdatedAt.After(doc.UpdatedAt) {
-					doc.UpdatedAt = global.UpdatedAt
+				if found {
+					doc = combineRules(saved, doc)
+					expected = saved.Version
 				}
 			}
-			if doc.Version != "" {
-				doc.Scope, doc.ScopeID, doc.Kind = "bot", bot.ID, string(kind)
-				docs = append(docs, doc)
-			}
+			doc.Scope, doc.ScopeID, doc.Kind = "bot", bot.ID, string(kind)
+			docs = append(docs, storage.LocalInstructionImport{Document: doc, ExpectedVersion: expected})
 		}
 	}
 	return store.ImportLocalInstructions(ctx, migration, docs)
+}
+
+func combineRules(first, next storage.LocalInstruction) storage.LocalInstruction {
+	if first.BodyMD == "" {
+		return next
+	}
+	if next.BodyMD == "" || strings.Contains("\n"+first.BodyMD+"\n", "\n"+next.BodyMD+"\n") {
+		return first
+	}
+	if strings.Contains("\n"+next.BodyMD+"\n", "\n"+first.BodyMD+"\n") {
+		return next
+	}
+	first.BodyMD += "\n\n" + next.BodyMD
+	first.Version = instructions.Digest([]byte(first.BodyMD))
+	if next.UpdatedAt.After(first.UpdatedAt) {
+		first.UpdatedAt = next.UpdatedAt
+	}
+	return first
 }
 
 func homeDocument(home string, kind botdoc.Kind, legacy bool) (storage.LocalInstruction, error) {
