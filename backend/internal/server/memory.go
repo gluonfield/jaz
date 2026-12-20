@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/gluonfield/jaz/backend/internal/acp"
+	"github.com/gluonfield/jaz/backend/internal/jaztools"
 	jazsettings "github.com/gluonfield/jaz/backend/internal/settings"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	"github.com/gluonfield/jazmem/pkg/jazmem"
@@ -166,7 +167,7 @@ func (s *Server) handleMemoryUpdate(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	s.JazTools.Sync()
-	s.refreshMCP()
+	s.refreshMCPServer(jaztools.ServerID)
 	status, err := s.memoryStatus(r)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err)

@@ -6,7 +6,6 @@ import (
 	"os"
 	"os/exec"
 	"sync"
-	"time"
 
 	"github.com/gluonfield/jaz/backend/internal/mcpconfig"
 	"github.com/gluonfield/jaz/backend/internal/subprocess"
@@ -46,7 +45,7 @@ type stdioTransport struct {
 
 func (t stdioTransport) Connect(ctx context.Context) (mcpsdk.Connection, error) {
 	process := subprocess.New(t.command)
-	connection, err := (&mcpsdk.CommandTransport{Command: t.command, TerminateDuration: 2 * time.Second}).Connect(ctx)
+	connection, err := (&mcpsdk.CommandTransport{Command: t.command, TerminateDuration: sessionCloseTimeout}).Connect(ctx)
 	if err != nil {
 		return nil, err
 	}

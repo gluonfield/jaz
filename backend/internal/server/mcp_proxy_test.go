@@ -15,7 +15,7 @@ type proxyRuntime struct {
 	called bool
 }
 
-func (r *proxyRuntime) Refresh(context.Context) {}
+func (r *proxyRuntime) RefreshServersAsync(...string) {}
 
 func (r *proxyRuntime) RefreshServer(context.Context, string) mcpconfig.ServerStatus {
 	return mcpconfig.ServerStatus{}

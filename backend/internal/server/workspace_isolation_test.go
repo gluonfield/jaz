@@ -95,7 +95,7 @@ type workspaceMCPRuntime struct {
 func (r workspaceMCPRuntime) ListMCPServers() ([]mcpconfig.Server, error) {
 	return r.store.ListMCPServersForWorkspace(r.workspace())
 }
-func (workspaceMCPRuntime) Refresh(context.Context) {}
+func (workspaceMCPRuntime) RefreshServersAsync(...string) {}
 func (workspaceMCPRuntime) RefreshServer(context.Context, string) mcpconfig.ServerStatus {
 	return mcpconfig.ServerStatus{Status: "connected"}
 }

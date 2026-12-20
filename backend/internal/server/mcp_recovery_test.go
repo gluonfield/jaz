@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/charmbracelet/log"
 	mcpruntime "github.com/gluonfield/jaz/backend/internal/mcp"
@@ -105,5 +106,75 @@ func TestSavedMCPRetryRecoversLiveToolsWithoutCheckingOtherServers(t *testing.T)
 	}
 	if _, err := tool.Execute(t.Context(), nil); err != nil {
 		t.Fatalf("recovered live tool failed: %v", err)
+	}
+}
+
+func TestAddingMCPServerChecksOnlyTheNewServer(t *testing.T) {
+	tool := &mcpsdk.Tool{Name: "echo", InputSchema: map[string]any{"type": "object"}}
+	echo := func(context.Context, *mcpsdk.CallToolRequest) (*mcpsdk.CallToolResult, error) {
+		return &mcpsdk.CallToolResult{}, nil
+	}
+	remote := mcpsdk.NewServer(&mcpsdk.Implementation{Name: "remote"}, nil)
+	remote.AddTool(tool, echo)
+	mcpHandler := mcpsdk.NewStreamableHTTPHandler(func(*http.Request) *mcpsdk.Server { return remote }, nil)
+	var existingRequests atomic.Int32
+	existing := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		existingRequests.Add(1)
+		mcpHandler.ServeHTTP(w, r)
+	}))
+	defer existing.Close()
+	stalled, release := context.WithCancel(context.Background())
+	addedRemote := mcpsdk.NewServer(&mcpsdk.Implementation{Name: "added"}, nil)
+	addedRemote.AddTool(tool, echo)
+	addedRemote.AddReceivingMiddleware(func(next mcpsdk.MethodHandler) mcpsdk.MethodHandler {
+		return func(ctx context.Context, method string, req mcpsdk.Request) (mcpsdk.Result, error) {
+			if method == "tools/list" {
+				<-stalled.Done()
+			}
+			return next(ctx, method, req)
+		}
+	})
+	added := httptest.NewServer(mcpsdk.NewStreamableHTTPHandler(func(*http.Request) *mcpsdk.Server { return addedRemote }, nil))
+	defer added.Close()
+	defer release()
+	store, err := sqlitestore.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	if _, err := store.CreateMCPServer(mcpconfig.ServerInput{Name: "existing", URL: existing.URL, Enabled: true}); err != nil {
+		t.Fatal(err)
+	}
+	manager := mcpruntime.NewManager(store, nil, tools.NewRegistry(), log.New(io.Discard))
+	defer manager.Close()
+	manager.Refresh(t.Context())
+	before := existingRequests.Load()
+	handler := (&Server{ModelCatalog: modelcatalog.NewService(nil), Store: store, MCP: manager}).Handler()
+	responses := make(chan *httptest.ResponseRecorder, 1)
+	go func() {
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/v1/mcp/servers", strings.NewReader(`{"name":"added","url":"`+added.URL+`"}`)))
+		responses <- response
+	}()
+	var response *httptest.ResponseRecorder
+	select {
+	case response = <-responses:
+	case <-time.After(5 * time.Second):
+		t.Fatal("saving the server waited for its check")
+	}
+	var created struct {
+		ID string `json:"id"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &created); err != nil || response.Code != http.StatusOK {
+		t.Fatalf("create = %d %s, %v", response.Code, response.Body.String(), err)
+	}
+	release()
+	for deadline := time.Now().Add(5 * time.Second); manager.Status(created.ID).Status != "connected"; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("added server status = %#v", manager.Status(created.ID))
+		}
+	}
+	if existingRequests.Load() != before {
+		t.Fatal("adding a server checked an existing server")
 	}
 }

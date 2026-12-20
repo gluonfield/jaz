@@ -76,7 +76,7 @@ func (s *Server) handleCreateMCPServer(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	s.refreshMCP()
+	s.refreshMCPServer(server.ID)
 	writeJSON(w, http.StatusOK, s.mcpServerView(server))
 }
 
@@ -128,7 +128,7 @@ func (s *Server) handleMCPServerAction(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, err)
 			return
 		}
-		s.refreshMCP()
+		s.refreshMCPServer(id)
 		writeJSON(w, http.StatusOK, s.mcpServerView(server))
 	case http.MethodDelete:
 		if hasAction {
@@ -143,7 +143,7 @@ func (s *Server) handleMCPServerAction(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusNotFound, err)
 			return
 		}
-		s.refreshMCP()
+		s.refreshMCPServer(id)
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 	case http.MethodPost:
 		if !hasAction {
@@ -168,7 +168,7 @@ func (s *Server) handleMCPServerPostAction(w http.ResponseWriter, r *http.Reques
 			writeError(w, http.StatusNotFound, err)
 			return
 		}
-		s.refreshMCP()
+		s.refreshMCPServer(id)
 		writeJSON(w, http.StatusOK, s.mcpServerView(server))
 	case "test":
 		if s.MCP == nil {
@@ -246,15 +246,12 @@ func writeMCPOAuthCallbackHTML(w http.ResponseWriter, status int, title, message
 	_, _ = w.Write([]byte(`<!doctype html><html><head><meta charset="utf-8"><title>Jaz</title></head><body style="font-family:-apple-system,system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;color:#333;background:#fff"><main style="width:min(640px,calc(100vw - 48px));text-align:center"><h2 style="margin:0 0 10px;font-size:22px;font-weight:600">` + html.EscapeString(title) + `</h2><p style="margin:0;color:#666;font-size:14px;line-height:1.5">` + html.EscapeString(message) + `</p></main>` + script + `</body></html>`))
 }
 
-func (s *Server) refreshMCP() {
-	if s.MCP == nil {
-		return
+// refreshMCPServer checks a server whose settings changed in the background,
+// leaving every other server's live connection alone.
+func (s *Server) refreshMCPServer(id string) {
+	if s.MCP != nil {
+		s.MCP.RefreshServersAsync(id)
 	}
-	go func() {
-		ctx, cancel := serverActionContext()
-		defer cancel()
-		s.MCP.Refresh(ctx)
-	}()
 }
 
 func (s *Server) mcpProxyHandler() http.Handler {

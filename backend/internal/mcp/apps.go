@@ -46,6 +46,9 @@ type Entrypoint struct {
 }
 
 func sameAppCatalog(a, b *serverSession) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
 	return reflect.DeepEqual(a.apps.entrypoints, b.apps.entrypoints)
 }
 
@@ -183,9 +186,9 @@ func (m *Manager) CallAppTool(ctx context.Context, serverID, name string, argume
 		return nil, ErrAppNotFound
 	}
 	// A tool the catalog has never seen may have come with a new deploy of
-	// the server's app, so the catalogs reload once before it is refused.
+	// the server's app, so its catalog reloads once before it is refused.
 	if _, known := session.apps.callable[name]; !known {
-		m.Refresh(context.WithoutCancel(ctx))
+		m.RefreshServer(context.WithoutCancel(ctx), serverID)
 		session = m.session(serverID)
 	}
 	if session == nil || !session.apps.callable[name] {

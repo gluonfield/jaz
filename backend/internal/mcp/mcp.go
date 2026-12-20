@@ -8,11 +8,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
 	"net/http"
 	"net/url"
 	"regexp"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -22,7 +20,6 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/mcpschema"
 	"github.com/gluonfield/jaz/backend/internal/mcpsession"
 	"github.com/gluonfield/jaz/backend/internal/oauthbroker"
-	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/tools"
 	integrationoauth "github.com/gluonfield/jaz/backend/pkg/integrations/oauth"
 	"github.com/gluonfield/jaz/protocol"
@@ -35,6 +32,7 @@ const (
 	BuiltinRegistryGroup = "builtin"
 	maxToolNameLen       = 64
 	remoteStatusTimeout  = 25 * time.Second
+	sessionCloseTimeout  = 2 * time.Second
 
 	ProxyServerID   = "jaz_mcp"
 	ProxyServerName = "jaz_mcp"
@@ -64,11 +62,19 @@ type Manager struct {
 
 	localServers map[string]localServer
 
-	mu           sync.RWMutex
-	sessions     map[string]*serverSession
-	statuses     map[string]serverStatus
+	mu       sync.RWMutex
+	sessions map[string]*serverSession
+	statuses map[string]serverStatus
+	// Each server is checked on its own, one check at a time behind its gate.
+	// Checks carry their refresh's generation, so an older one never lands
+	// over a newer one; listed is the newest server list, which orders names.
+	gates        map[string]chan struct{}
+	checked      map[string]uint64
+	generation   uint64
+	listed       []mcpconfig.Server
+	listedAt     uint64
+	refreshing   sync.WaitGroup
 	refreshWake  chan struct{}
-	refreshGate  chan struct{}
 	proxy        *mcpsdk.Server
 	proxyCatalog map[string]remoteTool
 	revision     uint64
@@ -161,11 +167,6 @@ type remoteTool struct {
 	hasView    bool
 }
 
-type refreshResult struct {
-	server mcpconfig.Server
-	connectResult
-}
-
 type connectResult struct {
 	session *serverSession
 	status  serverStatus
@@ -191,8 +192,9 @@ func NewManager(store mcpconfig.ServerReader, tokens tokenStore, registry *tools
 		localServers: make(map[string]localServer),
 		sessions:     make(map[string]*serverSession),
 		statuses:     make(map[string]serverStatus),
+		gates:        make(map[string]chan struct{}),
+		checked:      make(map[string]uint64),
 		refreshWake:  make(chan struct{}, 1),
-		refreshGate:  make(chan struct{}, 1),
 		authStates:   make(map[string]*authorizationPending),
 		authFlows:    make(map[string]*authorizationPending),
 		proxyCatalog: make(map[string]remoteTool),
@@ -216,63 +218,6 @@ func (m *Manager) backgroundHandler(server mcpconfig.Server) *oauthHandler {
 
 func (m *Manager) ListMCPServers() ([]mcpconfig.Server, error) {
 	return m.store.ListMCPServers()
-}
-
-func (m *Manager) Refresh(ctx context.Context) {
-	m.refresh(ctx, nil, false)
-}
-
-func (m *Manager) RefreshLocal(ctx context.Context) {
-	m.refresh(ctx, func(server mcpconfig.Server) bool {
-		return m.hasLocalServer(server.ID)
-	}, false)
-}
-
-func (m *Manager) RefreshServer(ctx context.Context, id string) mcpconfig.ServerStatus {
-	return m.refreshServer(ctx, id, false)
-}
-
-func (m *Manager) refreshServer(ctx context.Context, id string, reconnect bool) mcpconfig.ServerStatus {
-	if err := m.refresh(ctx, func(server mcpconfig.Server) bool {
-		return server.ID == id
-	}, reconnect); err != nil {
-		return connectErrorStatus(err)
-	}
-	return m.Status(id)
-}
-
-func (m *Manager) RefreshServersAsync(ids ...string) {
-	selected := make(map[string]bool, len(ids))
-	for _, id := range ids {
-		selected[id] = true
-	}
-	go func() {
-		ctx, cancel := context.WithTimeout(m.ctx, 30*time.Second)
-		defer cancel()
-		_ = m.refresh(ctx, func(server mcpconfig.Server) bool { return selected[server.ID] }, false)
-	}()
-}
-
-func (m *Manager) refresh(ctx context.Context, include func(mcpconfig.Server) bool, reconnect bool) error {
-	select {
-	case m.refreshGate <- struct{}{}:
-		defer func() { <-m.refreshGate }()
-	case <-ctx.Done():
-		return ctx.Err()
-	}
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	if include == nil {
-		defer m.refreshedOnce.Do(func() { close(m.refreshed) })
-	}
-	servers, err := m.servers(nil)
-	if err != nil {
-		return err
-	}
-	m.refreshServerList(ctx, servers, include, reconnect)
-	m.wakeRecovery()
-	return nil
 }
 
 func (m *Manager) servers(include func(mcpconfig.Server) bool) ([]mcpconfig.Server, error) {
@@ -307,110 +252,6 @@ func (m *Manager) servers(include func(mcpconfig.Server) bool) ([]mcpconfig.Serv
 	return servers, nil
 }
 
-func (m *Manager) refreshServerList(ctx context.Context, servers []mcpconfig.Server, include func(mcpconfig.Server) bool, reconnect bool) {
-	m.mu.RLock()
-	old := m.sessions
-	m.mu.RUnlock()
-	results := make([]refreshResult, len(servers))
-	var wg sync.WaitGroup
-	for i, server := range servers {
-		results[i].server = server
-		if !server.Enabled {
-			results[i].status.Status = "disabled"
-			continue
-		}
-		if include != nil && !include(server) {
-			if previous := old[server.ID]; previous != nil {
-				preserved := *previous
-				preserved.tools = slices.Clone(previous.tools)
-				results[i].session = &preserved
-			}
-			m.mu.RLock()
-			results[i].status = m.statuses[server.ID]
-			m.mu.RUnlock()
-			continue
-		}
-		wg.Add(1)
-		go func(index int, server mcpconfig.Server) {
-			defer wg.Done()
-			sessionCtx, cancel := context.WithTimeout(ctx, remoteStatusTimeout)
-			defer cancel()
-			key, err := m.connectionKey(sessionCtx, server)
-			if err != nil {
-				results[index].status.ServerStatus = connectErrorStatus(err)
-				return
-			}
-			previous := old[server.ID]
-			if previous != nil && (reconnect || previous.key != key) {
-				previous = nil
-			}
-			result, err := m.connectForStatus(sessionCtx, server, previous)
-			if result.session != nil {
-				result.session.key = key
-			}
-			results[index].connectResult = result
-			if err != nil {
-				m.log.Warn("mcp server unavailable", "server", server.Name, "error", err)
-			}
-		}(i, server)
-	}
-	wg.Wait()
-
-	next := make(map[string]*serverSession)
-	statuses := make(map[string]serverStatus)
-	var remoteTools, builtinTools []tools.Tool
-	usedNames := map[string]string{}
-	for _, result := range results {
-		if result.session == nil {
-			statuses[result.server.ID] = result.status
-			continue
-		}
-		next[result.server.ID] = result.session
-		builtin := m.hasLocalServer(result.server.ID)
-		kept := result.session.tools[:0]
-		for i := range result.session.tools {
-			rt := result.session.tools[i]
-			rt.builtin = builtin
-			var name string
-			if builtin {
-				name = m.builtinToolName(result.server, rt.spec.Name, usedNames)
-				if name == "" {
-					continue
-				}
-			} else {
-				name = mappedToolName(result.server, rt.spec.Name, usedNames)
-			}
-			rt.definition = tools.Function(name, rt.spec.Description, false, inputSchema(rt.spec.InputSchema))
-			kept = append(kept, rt)
-			if builtin {
-				builtinTools = append(builtinTools, rt)
-			} else {
-				remoteTools = append(remoteTools, rt)
-			}
-		}
-		result.session.tools = kept
-		result.status.ServerStatus = statusWithTools(result.status.ServerStatus, kept)
-		statuses[result.server.ID] = result.status
-	}
-
-	m.mu.Lock()
-	m.sessions = next
-	m.statuses = statuses
-	m.registry.SetGroup(BuiltinRegistryGroup, builtinTools)
-	m.registry.SetGroup(RegistryGroup, remoteTools)
-	m.updateProxyLocked()
-	m.mu.Unlock()
-
-	if m.eventBus != nil && !maps.EqualFunc(old, next, sameAppCatalog) {
-		m.eventBus.Publish(sessionevents.Event{Type: sessionevents.TypeMCPCatalog})
-	}
-	for id, previous := range old {
-		if current := next[id]; current == nil || current.serverConnection != previous.serverConnection {
-			closeSession(previous)
-		}
-	}
-}
-
 func (m *Manager) builtinToolName(server mcpconfig.Server, remote string, used map[string]string) string {
 	source := server.ID + ":" + remote
 	name := clampToolName(sanitizeToolName(remote), source)
@@ -426,9 +267,12 @@ func (m *Manager) builtinToolName(server mcpconfig.Server, remote string, used m
 }
 
 func (m *Manager) Close() {
+	// Cancelling under mu orders it against beginRefresh, so no refresh
+	// joins the wait after it starts.
+	m.mu.Lock()
 	m.cancel()
-	m.refreshGate <- struct{}{}
-	defer func() { <-m.refreshGate }()
+	m.mu.Unlock()
+	m.refreshing.Wait()
 	m.mu.Lock()
 	sessions := m.sessions
 	m.sessions = make(map[string]*serverSession)
@@ -501,9 +345,7 @@ func (m *Manager) connectForStatus(ctx context.Context, server mcpconfig.Server,
 		}
 	}
 	if err := ss.checkOAuth(ctx, server); err != nil {
-		if previous == nil || ss.serverConnection != previous.serverConnection {
-			closeSession(ss)
-		}
+		closeUnlessLive(ss, previous)
 		return connectResult{status: serverStatus{ServerStatus: statusWithTools(connectErrorStatus(err), ss.tools)}}, nil
 	}
 	return connectResult{session: ss, status: serverStatus{ServerStatus: connectedStatus(ss.tools)}}, nil
@@ -646,7 +488,15 @@ func (t headerTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if t.origin != nil && (req.URL.Scheme != t.origin.Scheme || !strings.EqualFold(req.URL.Host, t.origin.Host)) {
 		return nil, fmt.Errorf("plugin MCP request cannot change origin")
 	}
-	clone := req.Clone(req.Context())
+	ctx := req.Context()
+	if req.Method == http.MethodDelete {
+		// The SDK ends a session with a DELETE that has no deadline and whose
+		// reply it never reads, so a server that never answers stalls closing.
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, sessionCloseTimeout)
+		defer cancel()
+	}
+	clone := req.Clone(ctx)
 	for _, header := range t.headers {
 		if strings.TrimSpace(header.Name) == "" {
 			continue

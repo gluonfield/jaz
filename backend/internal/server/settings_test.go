@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -973,38 +972,6 @@ func TestCORSAllowsStaticWebClient(t *testing.T) {
 	}
 }
 
-type blockingMCPRuntime struct {
-	mcpconfig.ServerReader
-	started chan struct{}
-	release chan struct{}
-	once    sync.Once
-}
-
-func (r *blockingMCPRuntime) Refresh(ctx context.Context) {
-	r.once.Do(func() { close(r.started) })
-	select {
-	case <-r.release:
-	case <-ctx.Done():
-	}
-}
-
-func (r *blockingMCPRuntime) RefreshServer(ctx context.Context, _ string) mcpconfig.ServerStatus {
-	r.Refresh(ctx)
-	return mcpconfig.ServerStatus{}
-}
-
-func (r *blockingMCPRuntime) Status(string) mcpconfig.ServerStatus {
-	return mcpconfig.ServerStatus{}
-}
-
-func (r *blockingMCPRuntime) Test(context.Context, mcpconfig.Server) mcpconfig.ServerStatus {
-	return mcpconfig.ServerStatus{}
-}
-
-func (r *blockingMCPRuntime) Authorize(context.Context, mcpconfig.Server, mcpconfig.AuthorizeOptions) mcpconfig.ServerStatus {
-	return mcpconfig.ServerStatus{}
-}
-
 type recordingMCPRuntime struct {
 	mcpconfig.ServerReader
 	options mcpconfig.AuthorizeOptions
@@ -1014,7 +981,7 @@ func (r *recordingMCPRuntime) RefreshServer(context.Context, string) mcpconfig.S
 	return mcpconfig.ServerStatus{}
 }
 
-func (r *recordingMCPRuntime) Refresh(context.Context) {}
+func (r *recordingMCPRuntime) RefreshServersAsync(...string) {}
 
 func (r *recordingMCPRuntime) Status(string) mcpconfig.ServerStatus {
 	return mcpconfig.ServerStatus{}
@@ -1117,42 +1084,6 @@ func TestMCPAuthorizeUsesConfiguredPublicCallbackBeforeForwardedHost(t *testing.
 	}
 	if runtime.options.RedirectURL != "https://public.example.com/v1/mcp/oauth/callback" {
 		t.Fatalf("redirect url = %q", runtime.options.RedirectURL)
-	}
-}
-
-func TestMCPServerSettingsRefreshDoesNotBlockResponse(t *testing.T) {
-	store, err := sqlitestore.New(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
-	runtime := &blockingMCPRuntime{
-		ServerReader: store,
-		started:      make(chan struct{}),
-		release:      make(chan struct{}),
-	}
-	defer close(runtime.release)
-	handler := (&Server{ModelCatalog: modelcatalog.NewService(nil), Store: store, MCP: runtime}).Handler()
-
-	req := httptest.NewRequest(http.MethodPost, "/v1/mcp/servers", strings.NewReader(`{
-		"name":"Docs",
-		"url":"https://mcp.example.com/mcp",
-		"enabled":true
-	}`))
-	req.Header.Set("Content-Type", "application/json")
-	res := httptest.NewRecorder()
-	start := time.Now()
-	handler.ServeHTTP(res, req)
-	if res.Code != http.StatusOK {
-		t.Fatalf("create status = %d, body = %s", res.Code, res.Body.String())
-	}
-	if elapsed := time.Since(start); elapsed > 200*time.Millisecond {
-		t.Fatalf("response waited on refresh for %s", elapsed)
-	}
-	select {
-	case <-runtime.started:
-	case <-time.After(time.Second):
-		t.Fatal("refresh was not scheduled")
 	}
 }
 
