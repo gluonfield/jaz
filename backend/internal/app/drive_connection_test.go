@@ -27,6 +27,8 @@ import (
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
+const phoneCallback = "http://127.0.0.1:49152" + plugins.OAuthCallbackPath
+
 func TestDriveConnectionSignInRefreshAndDisconnect(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -46,8 +48,8 @@ func TestDriveConnectionSignInRefreshAndDisconnect(t *testing.T) {
 			}
 			switch r.FormValue("grant_type") {
 			case "authorization_code":
-				if r.FormValue("code") != "approved" || r.FormValue("code_verifier") == "" {
-					t.Error("missing authorization code or PKCE verifier")
+				if r.FormValue("code") != "approved" || r.FormValue("code_verifier") == "" || r.FormValue("redirect_uri") != phoneCallback {
+					t.Errorf("token exchange = %v", r.Form)
 				}
 			case "refresh_token":
 				if r.FormValue("refresh_token") != "refresh-drive" {
@@ -98,11 +100,21 @@ func TestDriveConnectionSignInRefreshAndDisconnect(t *testing.T) {
 	registry := tools.NewRegistry()
 	manager := mcpruntime.NewManager(connectionMCPServerReader{store: store, catalog: catalog}, store, registry, log.New(io.Discard))
 	defer manager.Close()
-	handler := pluginsapi.NewHandler(pluginService, store, manager, "http://127.0.0.1:5299")
-	request := httptest.NewRequest(http.MethodPost, "/v1/plugins/google_drive/connect", nil)
-	request.SetPathValue("plugin", drive.ProviderID)
-	response := httptest.NewRecorder()
-	handler.Connect(response, request)
+	handler := pluginsapi.NewHandler(pluginService, store, manager, "https://jaz.example.com")
+	connectFrom := func(body string) *httptest.ResponseRecorder {
+		request := httptest.NewRequest(http.MethodPost, "/v1/plugins/google_drive/connect", strings.NewReader(body))
+		request.SetPathValue("plugin", drive.ProviderID)
+		response := httptest.NewRecorder()
+		handler.Connect(response, request)
+		return response
+	}
+	if response := connectFrom(""); !strings.Contains(response.Body.String(), url.QueryEscape("https://jaz.example.com"+plugins.OAuthCallbackPath)) {
+		t.Fatalf("a browser signs in through the server's address: %s", response.Body)
+	}
+	if response := connectFrom(`{"callback_port":70000}`); response.Code != http.StatusBadRequest {
+		t.Fatalf("an impossible port was accepted: %d %s", response.Code, response.Body)
+	}
+	response := connectFrom(`{"callback_port":49152}`)
 	var start connections.ConnectStart
 	if err := json.Unmarshal(response.Body.Bytes(), &start); err != nil || response.Code != http.StatusOK {
 		t.Fatalf("start: %d %s, error = %v", response.Code, response.Body.String(), err)
@@ -112,6 +124,9 @@ func TestDriveConnectionSignInRefreshAndDisconnect(t *testing.T) {
 		t.Fatal(err)
 	}
 	query := authURL.Query()
+	if query.Get("redirect_uri") != phoneCallback {
+		t.Fatalf("a phone signs in through its own loopback address, got %q", query.Get("redirect_uri"))
+	}
 	if start.Type != "oauth" || authURL.Host != "accounts.google.com" || query.Get("client_id") != "drive-client" || query.Get("access_type") != "offline" || query.Get("code_challenge_method") != "S256" || query.Get("code_challenge") == "" {
 		t.Fatalf("sign-in = %+v", start)
 	}

@@ -2,11 +2,13 @@
 package plugins
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"html"
+	"io"
 	"net/http"
 	"strings"
 
@@ -90,10 +92,24 @@ func (h *Handler) SaveConfig(w http.ResponseWriter, r *http.Request) {
 	h.refreshMCP()
 }
 
+// Connect starts a plugin's sign-in. Google accepts only loopback redirects for
+// the bundled client, so an app on another device names a port it listens on
+// itself and forwards the provider's response from there.
 func (h *Handler) Connect(w http.ResponseWriter, r *http.Request) {
+	var input struct {
+		CallbackPort uint16 `json:"callback_port"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&input); err != nil && !errors.Is(err, io.EOF) {
+		httpapi.WriteError(w, http.StatusBadRequest, err)
+		return
+	}
+	callbackBaseURL := h.callbackBaseURL
+	if input.CallbackPort != 0 {
+		callbackBaseURL = fmt.Sprintf("http://127.0.0.1:%d", input.CallbackPort)
+	}
 	result, err := h.service.Connect(r.Context(), r.PathValue("plugin"), connections.StartOptions{
-		OAuthRedirectURL: h.callbackURL(r),
-		MCP:              mcpapi.AuthorizeOptions(r, h.callbackBaseURL),
+		OAuthRedirectURL: cmp.Or(callbackBaseURL, httpapi.RequestBaseURL(r)) + plugins.OAuthCallbackPath,
+		MCP:              mcpapi.AuthorizeOptions(r, callbackBaseURL),
 	})
 	if err != nil {
 		if errors.Is(err, connections.ErrQRProviderUnavailable) {
@@ -304,14 +320,6 @@ func (h *Handler) refreshMCP() {
 	if h.runtime != nil {
 		go h.runtime.Refresh(context.Background())
 	}
-}
-
-func (h *Handler) callbackURL(r *http.Request) string {
-	base := h.callbackBaseURL
-	if base == "" {
-		base = httpapi.RequestBaseURL(r)
-	}
-	return base + plugins.OAuthCallbackPath
 }
 
 func writeCallbackHTML(w http.ResponseWriter, status int, title, message string, autoClose bool) {
