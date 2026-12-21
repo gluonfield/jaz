@@ -80,10 +80,13 @@ function editing(saveBotFile) {
       return closed
     },
     shown: () => renderToStaticMarkup(createElement('div', null, modal.headerAccessory, modal.footer)),
+    // React's scheduler runs on an immediate and query notifications on a zero
+    // timer. Both read window, so both drain before the test puts it back.
     done: async () => {
       root.unmount()
-      await new Promise(setImmediate)
       client.clear()
+      await new Promise(setImmediate)
+      await new Promise((resolve) => setTimeout(resolve))
     },
   }
 }
