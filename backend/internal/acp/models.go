@@ -90,7 +90,7 @@ var baseReasoningEffortOptions = []ReasoningEffortOption{
 	{Value: "xhigh", Label: "Extra high"},
 }
 
-var grokReasoningEffortOptions = []ReasoningEffortOption{
+var standardReasoningEffortOptions = []ReasoningEffortOption{
 	{Value: "", Label: "Default"},
 	{Value: "low", Label: "Low"},
 	{Value: "medium", Label: "Medium"},
@@ -98,7 +98,7 @@ var grokReasoningEffortOptions = []ReasoningEffortOption{
 	{Value: "xhigh", Label: "Extra high"},
 }
 
-var claudeReasoningEffortOptions = append(append([]ReasoningEffortOption(nil), baseReasoningEffortOptions...),
+var claudeReasoningEffortOptions = append(append([]ReasoningEffortOption(nil), standardReasoningEffortOptions...),
 	ReasoningEffortOption{Value: "max", Label: "Max"},
 	ReasoningEffortOption{Value: claudeReasoningEffortUltracode, Label: "Ultracode"},
 )
@@ -157,7 +157,7 @@ func agentPolicyForAgent(agentName string) agentPolicy {
 		return agentPolicy{
 			modelMetaKey:      "modelId",
 			unadvertisedModel: unadvertisedModelRejected,
-			effortOptions:     grokReasoningEffortOptions,
+			effortOptions:     standardReasoningEffortOptions,
 		}
 	case AgentOpenCode:
 		return agentPolicy{

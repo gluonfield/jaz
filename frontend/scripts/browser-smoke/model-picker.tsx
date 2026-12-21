@@ -22,7 +22,7 @@ export async function exerciseModelPicker(): Promise<void> {
     model('gpt-5.6-terra', 'GPT-5.6 Terra', efforts),
   ]
   const claude = [
-    model('opus[1m]', 'Opus 5.5', [...efforts, 'ultracode']),
+    model('opus[1m]', 'Opus 5.6', ['none', 'low', 'medium', 'high', 'xhigh', 'max', 'ultracode']),
     model('fable[1m]', 'Fable 5.2', efforts),
     model('fable-5', 'Fable 5', efforts),
     model('sonnet', 'Sonnet 5', efforts),
@@ -225,21 +225,21 @@ export async function exerciseModelPicker(): Promise<void> {
     await until(() => document.activeElement?.getAttribute('aria-label') === 'Claude' && configIs('claude', 'opus[1m]', 'xhigh'))
     await until(() => document.querySelectorAll('[role="menu"]').length === 1)
     await window.smoke.key('Tab')
-    await until(() => document.activeElement?.textContent === 'Opus 5.5')
+    await until(() => document.activeElement?.textContent === 'Opus 5.6')
     await window.smoke.key('Down')
     await until(() => document.activeElement?.textContent === 'Fable 5.2')
     await window.smoke.key('Up')
-    await until(() => document.activeElement?.textContent === 'Opus 5.5')
-    await click(button('Opus 5.5'))
+    await until(() => document.activeElement?.textContent === 'Opus 5.6')
+    await click(button('Opus 5.6'))
     await until(() => Boolean(slider()))
     await window.smoke.key('Tab')
-    if (slider().max !== '4') {
-      throw new Error('Claude must have five efforts')
+    if (slider().max !== '5') {
+      throw new Error('Claude must have six efforts')
     }
     assertNoFocusBorder(slider())
     await window.smoke.key('Home')
     await until(() => configIs('claude', 'opus[1m]', 'low'))
-    for (const effort of ['medium', 'high', 'xhigh', 'ultracode']) {
+    for (const effort of ['medium', 'high', 'xhigh', 'max', 'ultracode']) {
       await window.smoke.key('Right')
       await until(() => configIs('claude', 'opus[1m]', effort))
     }

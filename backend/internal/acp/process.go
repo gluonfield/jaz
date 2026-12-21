@@ -358,6 +358,7 @@ func (m *Manager) buildProcessEnv(name string, agent AgentConfig, prepare bool) 
 		auth.BindAPIKeyEnv(env)
 	}
 	if name == AgentClaude {
+		env["CLAUDE_AGENT_ACP_PROTOCOL"] = "v1"
 		claudeHostEnv := []string{
 			"ANTHROPIC_AUTH_TOKEN",
 			"ANTHROPIC_BASE_URL",
