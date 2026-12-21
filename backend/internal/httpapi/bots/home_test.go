@@ -14,9 +14,12 @@ import (
 	"github.com/charmbracelet/log"
 	"github.com/gluonfield/jaz/backend/internal/acp"
 	botcore "github.com/gluonfield/jaz/backend/internal/bots"
+	"github.com/gluonfield/jaz/backend/internal/instructions"
 	"github.com/gluonfield/jaz/backend/internal/loops"
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
+	"github.com/gluonfield/jaz/backend/internal/storage"
 	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
+	"github.com/gluonfield/jaz/protocol/botdoc"
 )
 
 func newHomeHandler(t *testing.T) (*Handler, *sqlitestore.Store, botcore.Bot) {
@@ -126,5 +129,55 @@ func TestBotUpdateCannotReplaceInstructions(t *testing.T) {
 	var updated botcore.Bot
 	if code := call("PATCH", path, `{"name":"Scout","avatar":{"shape":"hex","color":"teal"},"plugins":["gmail"],"inherit_plugins":false}`, &updated); code != http.StatusOK || updated.Name != "Scout" || updated.Avatar.Shape != "hex" {
 		t.Fatalf("a bot update without Instructions = %d %+v", code, updated)
+	}
+}
+
+func TestOversizedBotInstructionsCanOnlyShrink(t *testing.T) {
+	handler, store, bot := newHomeHandler(t)
+	call := botRoutes(t, handler)
+	path := "/v1/bots/" + bot.ID + "/files/BOTS.md"
+	// Migration 0127 joined each role to its Instructions without a size check.
+	merged := strings.Repeat("r", botdoc.MaxBytes) + "\n\nSign every report as Gimli."
+	seeded, conflict, err := store.SaveLocalInstruction(t.Context(), storage.LocalInstruction{
+		Scope: "bot", ScopeID: bot.ID, Kind: string(botdoc.Instructions), BodyMD: merged,
+		Version: instructions.Digest([]byte(merged)), UpdatedAt: time.Now().UTC(),
+	}, "")
+	if err != nil || conflict {
+		t.Fatalf("seeding the merged document: conflict=%v, %v", conflict, err)
+	}
+	save := func(content, version string, into any) int {
+		t.Helper()
+		body, err := json.Marshal(botdoc.Edit{Content: content, Version: version})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return call("PUT", path, string(body), into)
+	}
+	const limit = "Instructions can hold up to 256 KB"
+	for name, content := range map[string]string{"longer": merged + "!", "the same size": "s" + merged[1:]} {
+		var refused struct{ Error string }
+		if code := save(content, seeded.Version, &refused); code != http.StatusBadRequest || refused.Error != limit {
+			t.Fatalf("an oversized edit that is %s = %d %q, want 400 %q", name, code, refused.Error, limit)
+		}
+	}
+	var current botcore.File
+	if code := save("stale", "outdated", &current); code != http.StatusConflict || current.Content != merged || current.Version != seeded.Version {
+		t.Fatalf("a stale edit = %d with %d bytes at %q, want 409 with the stored document", code, len(current.Content), current.Version)
+	}
+	if code := save(merged[1:], "outdated", &current); code != http.StatusConflict || current.Version != seeded.Version {
+		t.Fatalf("a stale oversized edit = %d at %q, want 409 with the stored document", code, current.Version)
+	}
+	shorter := merged[:len(merged)-10]
+	var shrunk botcore.File
+	if code := save(shorter, seeded.Version, &shrunk); code != http.StatusOK || shrunk.Content != shorter {
+		t.Fatalf("shortening an oversized document = %d with %d bytes, want 200", code, len(shrunk.Content))
+	}
+	var fitted botcore.File
+	if code := save("Sign every report as Gimli.", shrunk.Version, &fitted); code != http.StatusOK {
+		t.Fatalf("bringing the document within the limit = %d", code)
+	}
+	var refused struct{ Error string }
+	if code := save(merged, fitted.Version, &refused); code != http.StatusBadRequest || refused.Error != limit {
+		t.Fatalf("growing a document past the limit = %d %q, want 400 %q", code, refused.Error, limit)
 	}
 }

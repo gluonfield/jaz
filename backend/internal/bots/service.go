@@ -165,7 +165,7 @@ func (s *Service) Create(ctx context.Context, input CreateBot) (Bot, error) {
 	}
 	rules := strings.TrimSpace(input.Prompt)
 	if len(rules) > botdoc.MaxBytes {
-		return Bot{}, errors.New("bot document too large")
+		return Bot{}, DocumentTooLarge{Kind: botdoc.Instructions}
 	}
 	avatar := randomAvatar()
 	if input.Avatar != nil {

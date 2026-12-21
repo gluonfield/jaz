@@ -30,7 +30,7 @@ function FileDocument({ bot, file, onClose }: { bot: Bot; file: BotFile; onClose
   const isViewer = useIsCloudViewer()
   const label = BOT_FILE_LABELS[file.name]
   const queryClient = useQueryClient()
-  const { state, unsaved, touch, takeTheirs, keepMine } = useDocumentSave(file, {
+  const { state, refusal, unsaved, touch, takeTheirs, keepMine } = useDocumentSave(file, {
     read: async () => (await queryClient.fetchQuery({ ...botFilesQuery(bot.id), staleTime: 0 })).find((item) => item.name === file.name)!,
     write: async (content, version) => {
       if (isViewer) return file
@@ -62,7 +62,7 @@ function FileDocument({ bot, file, onClose }: { bot: Bot; file: BotFile; onClose
   }
 
   // A fixed height keeps the modal from resizing as the document grows or the
-  // conflict choice appears.
+  // footer appears.
   return (
     <Modal
       open
@@ -100,6 +100,10 @@ function FileDocument({ bot, file, onClose }: { bot: Bot; file: BotFile; onClose
               </Button>
             </span>
           </>
+        ) : refusal ? (
+          <span role="alert" className="text-[13px] text-ink-2">
+            {refusal}.
+          </span>
         ) : undefined
       }
     >

@@ -2,7 +2,7 @@ package bots
 
 import (
 	"context"
-	"errors"
+	"fmt"
 	"time"
 
 	"github.com/gluonfield/jaz/backend/internal/instructions"
@@ -14,6 +14,14 @@ import (
 var ErrFileChanged = instructions.ErrConflict
 
 type File = botdoc.Document
+
+// DocumentTooLarge refuses content over botdoc.MaxBytes. A document already
+// over the limit accepts only an edit that shortens it.
+type DocumentTooLarge struct{ Kind botdoc.Kind }
+
+func (e DocumentTooLarge) Error() string {
+	return fmt.Sprintf("%s can hold up to %d KB", e.Kind.Label(), botdoc.MaxBytes>>10)
+}
 
 type DocumentReader interface {
 	GetLocalInstruction(context.Context, string, string, string) (storage.LocalInstruction, bool, error)
@@ -82,7 +90,16 @@ func botDocument(id string, kind botdoc.Kind, content string) storage.LocalInstr
 
 func (s *Service) saveDocument(ctx context.Context, id string, kind botdoc.Kind, edit botdoc.Edit, activity string) (File, error) {
 	if len(edit.Content) > botdoc.MaxBytes {
-		return File{}, errors.New("bot document too large")
+		current, err := ReadDocument(ctx, s.store, id, kind)
+		if err != nil {
+			return File{}, err
+		}
+		if current.Version != edit.Version {
+			return current, ErrFileChanged
+		}
+		if len(edit.Content) >= len(current.Content) {
+			return File{}, DocumentTooLarge{Kind: kind}
+		}
 	}
 	doc := botDocument(id, kind, edit.Content)
 	events := []sessionevents.Event{{
