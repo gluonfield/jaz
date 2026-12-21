@@ -1,5 +1,6 @@
 import { ipcMain, webContents, type WebContents } from 'electron'
 import { BROWSER_COMMAND_METHODS, BROWSER_COMMAND_CHANNEL, type BrowserCommandRequest } from '@shared/browserControl'
+import { captureScreenshot } from '@main/browserCapture'
 import { BrowserFrames } from '@main/browserFrames'
 
 export function installBrowserControl(): void {
@@ -41,6 +42,9 @@ export function installBrowserControl(): void {
     }
     if (request.method.startsWith('Input.')) {
       await target.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true })
+    }
+    if (request.method === 'Page.captureScreenshot') {
+      return captureScreenshot(target, request.params, request.sessionId || undefined)
     }
     return target.debugger.sendCommand(request.method, request.params, request.sessionId || undefined)
   })

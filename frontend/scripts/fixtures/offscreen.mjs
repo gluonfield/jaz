@@ -12,14 +12,32 @@ import { viteSuffixes } from './vite-suffixes.mjs'
 const frontend = fileURLToPath(new URL('../../', import.meta.url))
 const fixtures = join(frontend, 'scripts/fixtures/')
 
-// Runs a fixture, wearing the app's compiled styles, hidden in Electron under
-// its driver, or another driving the same page, and returns what it found.
-// `stubs` swaps app modules at an external boundary for fixture modules.
-export async function offscreen(name, driver = name, stubs = {}) {
+// Runs a fixture script hidden in Electron, in a directory of its own that
+// `prepare` fills, and returns what the script printed.
+export async function hiddenElectron(name, script, prepare, ...args) {
   const runs = join(frontend, '../runs/')
   await mkdir(runs, { recursive: true })
   const output = await mkdtemp(join(runs, `${name}-`))
   try {
+    await prepare(output)
+    const child = spawn([electron, join(fixtures, script), output, ...args], {
+      env: { ...process.env, TMPDIR: output },
+      stdout: 'pipe',
+      stderr: 'pipe',
+    })
+    const [code, stdout, stderr] = await Promise.all([child.exited, readableStreamToText(child.stdout), readableStreamToText(child.stderr)])
+    expect({ code, error: code ? stdout + stderr : '' }).toEqual({ code: 0, error: '' })
+    return JSON.parse(stdout)
+  } finally {
+    await rm(output, { recursive: true, force: true })
+  }
+}
+
+// Runs a fixture, wearing the app's compiled styles, hidden in Electron under
+// its driver, or another driving the same page, and returns what it found.
+// `stubs` swaps app modules at an external boundary for fixture modules.
+export function offscreen(name, driver = name, stubs = {}) {
+  return hiddenElectron(name, 'offscreen-main.mjs', async (output) => {
     const built = await build({
       entrypoints: [join(fixtures, `${name}-renderer.tsx`)],
       target: 'browser',
@@ -43,15 +61,5 @@ export async function offscreen(name, driver = name, stubs = {}) {
     })
     const css = styles.output.find(({ fileName }) => fileName.endsWith('.css'))
     await writeFile(join(output, 'styles.css'), css.source)
-    const child = spawn([electron, join(fixtures, 'offscreen-main.mjs'), output, join(fixtures, `${driver}-driver.mjs`)], {
-      env: { ...process.env, TMPDIR: output },
-      stdout: 'pipe',
-      stderr: 'pipe',
-    })
-    const [code, stdout, stderr] = await Promise.all([child.exited, readableStreamToText(child.stdout), readableStreamToText(child.stderr)])
-    expect({ code, error: code ? stdout + stderr : '' }).toEqual({ code: 0, error: '' })
-    return JSON.parse(stdout)
-  } finally {
-    await rm(output, { recursive: true, force: true })
-  }
+  }, join(fixtures, `${driver}-driver.mjs`))
 }
