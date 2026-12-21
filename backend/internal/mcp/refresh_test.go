@@ -373,3 +373,79 @@ func TestProxySessionLivesOnlyWhileItsNotificationStreamIsConnected(t *testing.T
 		t.Fatalf("session outlived its dropped stream: status %d", status)
 	}
 }
+
+// A server's first check can still be waiting on its catalogue when the
+// person deletes or disables it. Nothing of it may show once that answers.
+func TestServerRemovedDuringItsFirstCheckLeavesNoTools(t *testing.T) {
+	for name, remove := range map[string]func(mcpconfig.Server) []mcpconfig.Server{
+		"deleted": func(mcpconfig.Server) []mcpconfig.Server { return nil },
+		"disabled": func(server mcpconfig.Server) []mcpconfig.Server {
+			server.Enabled = false
+			return []mcpconfig.Server{server}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			defer cancel()
+			entered := make(chan struct{})
+			release := make(chan struct{})
+			var once sync.Once
+			remote := newEchoServer()
+			remote.AddReceivingMiddleware(func(next mcpsdk.MethodHandler) mcpsdk.MethodHandler {
+				return func(ctx context.Context, method string, req mcpsdk.Request) (mcpsdk.Result, error) {
+					if method == "tools/list" {
+						once.Do(func() {
+							close(entered)
+							<-release
+						})
+					}
+					return next(ctx, method, req)
+				}
+			})
+			upstream := httptest.NewServer(mcpsdk.NewStreamableHTTPHandler(func(*http.Request) *mcpsdk.Server { return remote }, nil))
+			defer upstream.Close()
+			server := mcpconfig.Server{ID: "remote", Name: "remote", URL: upstream.URL, Enabled: true}
+			inventory := &recoveryInventory{servers: []mcpconfig.Server{server}}
+			registry := tools.NewRegistry()
+			manager := NewManager(inventory, nil, registry, log.New(io.Discard))
+			defer manager.Close()
+			checked := make(chan struct{})
+			go func() {
+				manager.Refresh(ctx)
+				close(checked)
+			}()
+			select {
+			case <-entered:
+			case <-ctx.Done():
+				close(release)
+				t.Fatal("the first check did not reach the server's catalogue")
+			}
+			inventory.replace(remove(server))
+			removed := manager.RefreshServer(ctx, server.ID)
+			close(release)
+			<-checked
+
+			proxy := httptest.NewServer(manager.Handler())
+			defer proxy.Close()
+			client := mcpsdk.NewClient(&mcpsdk.Implementation{Name: "agent"}, nil)
+			agent, err := client.Connect(ctx, &mcpsdk.StreamableClientTransport{Endpoint: proxy.URL, DisableStandaloneSSE: true}, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer agent.Close()
+			list, err := agent.ListTools(ctx, nil)
+			if err != nil || len(list.Tools) != 0 {
+				t.Fatalf("agent proxy tools after the server was %s = %v, %v", name, list, err)
+			}
+			if definitions := registry.Definitions(); len(definitions) != 0 {
+				t.Fatalf("registry tools after the server was %s = %v", name, definitions)
+			}
+			if status := manager.Status(server.ID); status.Status != removed.Status || status.ToolCount != 0 {
+				t.Fatalf("status after the late catalogue = %+v, want %+v", status, removed)
+			}
+			if manager.session(server.ID) != nil {
+				t.Fatalf("a %s server kept a live connection", name)
+			}
+		})
+	}
+}

@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"slices"
 	"sync"
 	"time"
 
@@ -178,11 +179,13 @@ func (m *Manager) gate(id string) chan struct{} {
 }
 
 // land records a check's result unless a newer check of the server landed
-// first or the manager closed, then closes the connection no longer in use.
+// first, the server has since been removed or disabled, or the manager
+// closed, then closes the connection no longer in use.
 func (m *Manager) land(generation uint64, id string, result connectResult) {
 	m.mu.Lock()
 	previous := m.sessions[id]
-	landed := m.ctx.Err() == nil && m.checked[id] <= generation
+	landed := m.ctx.Err() == nil && m.checked[id] <= generation &&
+		slices.ContainsFunc(m.listed, func(server mcpconfig.Server) bool { return server.ID == id && server.Enabled })
 	if landed {
 		m.checked[id] = generation
 		delete(m.sessions, id)
