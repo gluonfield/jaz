@@ -4,6 +4,7 @@ import { useToast } from '@/components/ui/toast'
 import { installPlugin, setPluginEnabled, type Plugin, type PluginInstallResult } from '@/lib/api/plugins'
 import { useCloudSession, useIsCloudViewer } from '@/lib/cloudSession'
 import { activeCloudWorkspace } from '@/lib/cloudWorkspaceDisplay'
+import { MODEL_VIEWER_PLUGIN_ID, modelViewerPlugin, setModelViewerConnected, useModelViewerConnected } from '@/lib/modelViewer'
 import { keys } from '@/lib/query/keys'
 import { pluginActionLabel, pluginCanConnect, pluginConnected, pluginNeedsConfig } from './pluginFormatting'
 import { useCloudGitHubPlugin } from './useCloudGitHubPlugin'
@@ -29,12 +30,12 @@ export function usePluginActions({ select, onInstalled, requested }: {
   const canManageOrgPlugins = !isCloudActive || (!isViewer && cloud.user?.role?.trim().toLowerCase() === 'admin')
   const signIn = usePluginSignIn({ onStartAccepted: () => select(null) })
   const cloudGitHub = useCloudGitHubPlugin(isCloudActive && (!requested || requested.includes('github')), isViewer)
+  const modelViewer = useModelViewerConnected()
 
   const allPlugins = useMemo(() => {
-    if (!cloudGitHub.plugin) return signIn.plugins
-    if (signIn.plugins.some((plugin) => plugin.id === cloudGitHub.id)) return signIn.plugins
-    return [cloudGitHub.plugin, ...signIn.plugins]
-  }, [cloudGitHub.id, cloudGitHub.plugin, signIn.plugins])
+    const github = cloudGitHub.plugin && !signIn.plugins.some((plugin) => plugin.id === cloudGitHub.id) ? [cloudGitHub.plugin] : []
+    return [modelViewerPlugin(modelViewer), ...github, ...signIn.plugins]
+  }, [cloudGitHub.id, cloudGitHub.plugin, modelViewer, signIn.plugins])
 
   const invalidateAll = () =>
     Promise.all([keys.plugins, keys.mcpServers, keys.mcpApps].map((queryKey) => queryClient.invalidateQueries({ queryKey })))
@@ -71,6 +72,10 @@ export function usePluginActions({ select, onInstalled, requested }: {
   })
 
   const quickAction = (plugin: Plugin): PluginAction | undefined => {
+    // The 3D model viewer belongs to this device, so anyone may connect it, without the backend.
+    if (plugin.id === MODEL_VIEWER_PLUGIN_ID) {
+      return plugin.installed ? undefined : { label: 'Connect', busy: false, run: () => setModelViewerConnected(true) }
+    }
     if (isViewer) return
     const { id, source } = plugin
     if (!plugin.installed && (!canManageOrgPlugins || plugin.origin !== 'marketplace')) return
@@ -106,8 +111,12 @@ export function usePluginActions({ select, onInstalled, requested }: {
     }
   }
 
+  // Disconnects a plugin as a whole, where that has no account to drop.
+  const disconnectPlugin = (plugin: Plugin) =>
+    plugin.id === MODEL_VIEWER_PLUGIN_ID && plugin.installed ? () => setModelViewerConnected(false) : undefined
+
   return {
     workspace, isViewer, canManageOrgPlugins, allPlugins, signIn, cloudGitHub,
-    isCloudGitHub, quickAction, install, toggleEnabled, invalidateAll, reportInstall,
+    isCloudGitHub, quickAction, disconnectPlugin, install, toggleEnabled, invalidateAll, reportInstall,
   }
 }

@@ -63,7 +63,7 @@ export function PluginsSettings({
 
   const {
     workspace, isViewer, canManageOrgPlugins, allPlugins, signIn, cloudGitHub,
-    isCloudGitHub, quickAction, install, toggleEnabled, invalidateAll, reportInstall,
+    isCloudGitHub, quickAction, disconnectPlugin, install, toggleEnabled, invalidateAll, reportInstall,
   } = usePluginActions({ select: setSelectedID, onInstalled: () => setAddMode(null) })
   const { catalog } = signIn
   const disconnectLabel = workspace ? 'Disconnect for everyone' : 'Disconnect'
@@ -169,9 +169,8 @@ export function PluginsSettings({
         onOpen={() => setSelectedID(plugin.id)}
         onAddAccount={!isViewer && plugin.auth?.multi_account && pluginCanConnect(plugin) ? () => signIn.start(plugin) : undefined}
         onDisconnect={
-          singleAccount && !isViewer
-            ? () => (githubPlugin ? cloudGitHub.disconnect() : disconnect.mutate(singleAccount.id))
-            : undefined
+          disconnectPlugin(plugin) ??
+          (singleAccount && !isViewer ? () => (githubPlugin ? cloudGitHub.disconnect() : disconnect.mutate(singleAccount.id)) : undefined)
         }
         disconnectLabel={disconnectLabel}
         onRemove={canManageOrgPlugins && pluginRemovable(plugin) ? () => remove.mutate(plugin.id) : undefined}
@@ -307,6 +306,7 @@ export function PluginsSettings({
         togglingEnabled={toggleEnabled.isPending && toggleEnabled.variables?.id === selected?.id}
         action={selected ? quickAction(selected) : undefined}
         disconnectLabel={disconnectLabel}
+        onDisconnectPlugin={selected ? disconnectPlugin(selected) : undefined}
         disconnectingAccountID={
           selectedIsCloudGitHub
             ? (cloudGitHub.disconnecting ? CLOUD_GITHUB_ACCOUNT_ID : undefined)

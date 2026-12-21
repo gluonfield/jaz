@@ -20,8 +20,7 @@ export function pluginNeedsConfig(plugin: Plugin): boolean {
 
 // Ready to use: an account is linked, or there is none to link and nothing left to set up.
 export function pluginConnected(plugin: Plugin): boolean {
-  return plugin.auth?.connected ??
-    (plugin.installed && plugin.enabled && plugin.origin !== 'builtin' && !pluginNeedsConfig(plugin))
+  return plugin.auth?.connected ?? (plugin.installed && plugin.enabled && !pluginNeedsConfig(plugin))
 }
 
 export function pluginActionLabel(plugin: Plugin, connecting: boolean): string {

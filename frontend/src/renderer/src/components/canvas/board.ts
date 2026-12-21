@@ -357,9 +357,3 @@ export function flows(item: CanvasItem): boolean {
   return item.type === 'file' && ['markdown', 'csv'].includes(viewerFor(String(item.file)))
 }
 
-// Viewers that take the pointer for their own gestures; the user focuses them
-// first so dragging still moves the item.
-export function focusable(item: CanvasItem): boolean {
-  return item.type === 'link' || (typeof item.file === 'string' && ['pdf', 'cad', 'dxf'].includes(viewerFor(item.file)))
-}
-

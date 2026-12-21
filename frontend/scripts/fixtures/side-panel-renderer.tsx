@@ -12,6 +12,7 @@ import { sessionFileQuery } from '@/lib/api/sessions'
 import type { Session } from '@/lib/api/types'
 import { clientRuntime } from '@/lib/clientRuntime'
 import { installKeyboardFocus } from '@/lib/dom/keyboardFocus'
+import { setModelViewerConnected } from '@/lib/modelViewer'
 import type { SidePanelTab } from '@/lib/sidePanelTabs'
 
 // The real side panel of a local thread on its desktop card, on a desktop that
@@ -22,10 +23,12 @@ const session = { id: 'thread', runtime_ref: { cwd: '/work' } } as Session
 const code = '/work/src/main.go'
 const plan = '/work/docs/Plan.md'
 const notes = '/work/notes.txt'
+const model = '/work/bracket.step'
 const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
 client.setQueryData(sessionFileQuery(session.id, code).queryKey, { path: code, content: 'package main\n\nfunc main() {}\n', size: 30 })
 client.setQueryData(sessionFileQuery(session.id, plan).queryKey, { path: plan, content: '# Launch plan\n\nShip on Friday.\n', size: 31, version: 'v1' })
 client.setQueryData(sessionFileQuery(session.id, notes).queryKey, { path: notes, content: 'Ship on Friday.\n', size: 16 })
+client.setQueryData(sessionFileQuery(session.id, model).queryKey, { path: model, content: 'ISO-10303-21;\n', size: 14 })
 client.setQueryData(appsQuery({ scope: 'mine', sourceThreadId: session.id }).queryKey, [])
 client.setQueryData(mcpEntrypointsQuery.queryKey, [])
 const artifact = { id: 'pricing', title: 'Pricing', kind: 'app', entry_path: 'index.html' } as JazApp
@@ -229,12 +232,26 @@ const closing = {
   },
 }
 
+// What a STEP model's tab shows while the 3D model viewer is connected, once
+// it is disconnected, and once it is connected again.
+const models = async () => {
+  await until(() => panel)
+  panel!.openFile(model)
+  const shows = async (connected: boolean) => {
+    setModelViewerConnected(connected)
+    await until(() => body(`file:${model}`)?.querySelector(connected ? '[aria-pressed]' : '[data-file-line]'))
+    return { controls: chrome(`file:${model}`), text: body(`file:${model}`).querySelector('[data-file-line] td + td')?.textContent ?? null }
+  }
+  return { connected: await shows(true), disconnected: await shows(false), reconnected: await shows(true) }
+}
+
 // Opens a source file and an editable document, reading what each shows around
 // its content and what each tab's menu offers, then saves an unsaved edit as an
 // artifact from the menu and recovers from the failed save.
 Object.assign(window, {
   showTabs,
   closing,
+  models,
   closeShortcut: () => closeShortcut!(),
   scenario: async () => {
     await until(() => panel)

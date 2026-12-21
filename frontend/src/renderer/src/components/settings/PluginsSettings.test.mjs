@@ -3,6 +3,7 @@ import { build } from 'bun'
 import { createRequire } from 'node:module'
 import * as React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
+import { offscreen } from '../../../../../scripts/fixtures/offscreen.mjs'
 import { PLUGIN_BATCH } from './pluginCatalogBrowse'
 
 const siblingExternals = new Set([
@@ -322,9 +323,10 @@ test('the Marketplace grid offers a + that connects, and Disconnect says who it 
     expect(html).toMatch(/aria-label="Connect Wolfram"[^>]*><svg[^>]*lucide-plus/)
     return html.match(/Disconnect[^<"]*(?=<\/button>)/g)
   }
-  expect(buttons({ isCloudActive: false, role: '' })).toEqual(['Disconnect', 'Disconnect account', 'Disconnect'])
+  // The built-in 3D Model Viewer comes first and only ever disconnects on this device.
+  expect(buttons({ isCloudActive: false, role: '' })).toEqual(['Disconnect', 'Disconnect', 'Disconnect account', 'Disconnect'])
   expect(buttons({ isCloudActive: true, role: 'admin' })).toEqual([
-    'Disconnect for everyone', 'Disconnect account', 'Disconnect for everyone',
+    'Disconnect', 'Disconnect for everyone', 'Disconnect account', 'Disconnect for everyone',
   ])
 })
 
@@ -335,8 +337,10 @@ test('an installed plugin without its account is offered for connecting, not lis
     auth: { kind: 'mcp_oauth', status: 'available', connected: false },
   }
   const { html } = renderPluginsSettings({ isCloudActive: false, role: '', plugins: [higgsfield] })
-  expect(html.match(/<h3[^>]*>[^<]*/g)?.map((heading) => heading.replace(/.*>/, ''))).toEqual(['AI'])
-  expect(html).toContain('aria-label="Connect Higgsfield"')
+  const [connected, catalog] = html.split('>AI</h3>')
+  expect(connected).toContain('>3D Model Viewer<')
+  expect(connected).not.toContain('Higgsfield')
+  expect(catalog).toContain('aria-label="Connect Higgsfield"')
 })
 
 test('a new plugin is called Connected only when no sign-in or setting is left', () => {
@@ -379,3 +383,16 @@ test('PluginsSettings keeps loaded plugins and offers Retry when a catalog refet
   expect(loadFailed.html).toContain('Retry')
   expect(loadFailed.html).not.toContain('No plugins available')
 })
+
+test('a Cloud member disconnects the device’s 3D Model Viewer from its details and connects it again from the catalog', async () => {
+  expect(await offscreen('plugins', 'plugins', { '@/lib/cloudSession': 'plugins-cloud.ts' })).toEqual({
+    seen: false,
+    result: {
+      connected: ['3D Model Viewer', 'Tasks'],
+      open: { disconnect: true, connect: false, switch: false },
+      disconnected: { disconnect: false, connect: true, switch: false },
+      offered: { connected: ['Tasks'], popular: ['3D Model Viewer', 'GitHub'] },
+      reconnected: ['3D Model Viewer', 'Tasks'],
+    },
+  })
+}, 30_000)

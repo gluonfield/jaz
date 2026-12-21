@@ -3,6 +3,7 @@ import { build, spawn } from 'bun'
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { offscreen } from '../../../../../scripts/fixtures/offscreen.mjs'
 import { viteSuffixes } from '../../../../../scripts/fixtures/vite-suffixes.mjs'
 import { electron } from '../../../../../scripts/test-electron.mjs'
 
@@ -49,4 +50,12 @@ test('a file tab shows only its file, and its tab menu carries the file actions'
   } finally {
     await rm(output, { recursive: true, force: true })
   }
+}, 30_000)
+
+test('a STEP model opens in the 3D model viewer while it is connected, and as text once it is disconnected', async () => {
+  const viewer = { controls: ['Iso', 'Top', 'Front', 'Right'], text: null }
+  expect(await offscreen('side-panel', 'side-panel-models')).toEqual({
+    seen: false,
+    result: { connected: viewer, disconnected: { controls: [], text: 'ISO-10303-21;' }, reconnected: viewer },
+  })
 }, 30_000)

@@ -14,6 +14,7 @@ import { useRefetchAfterWork } from '@/lib/hooks/useRefetchAfterWork'
 import type { HealthResponse } from '@/lib/api/types'
 import type { SendMessageHandler } from '@/lib/sendMessage'
 import { markdownDocumentTitle } from '@/lib/markdownDocuments'
+import { useModelViewerConnected } from '@/lib/modelViewer'
 import { FileActions } from '@/components/session/FileActions'
 import { Button } from '@/components/ui/Button'
 import { documentFormat, isMarkdownPath, resolveFileLink, resolvePageLink, type FileLocation, type FileReference } from '@shared/fileReader'
@@ -60,6 +61,7 @@ export const FileReaderPanel = memo(function FileReaderPanel({
     }
   }, [sessionId, target, runId])
   const format = documentFormat(filePath)
+  const modelViewer = useModelViewerConnected()
   const markdown = format === 'md'
   const spreadsheet = format === 'spreadsheet'
   const source = { sessionId, cloudRunId: runId, file: target }
@@ -72,7 +74,7 @@ export const FileReaderPanel = memo(function FileReaderPanel({
     reader = <WordFileView load={loadBytes} location={location} visible={visible} />
   } else if (format === 'pptx') {
     reader = <PptxFileView {...source} working={working} visible={visible} location={location} onSend={onSend} />
-  } else if (format === 'cad') {
+  } else if (format === 'cad' && modelViewer) {
     reader = <ModelFileView load={loadBytes} path={filePath} />
   }
   const scrollsInternally = Boolean(reader) || spreadsheet || format === 'html'

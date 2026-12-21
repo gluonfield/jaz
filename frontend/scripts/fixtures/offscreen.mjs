@@ -14,7 +14,8 @@ const fixtures = join(frontend, 'scripts/fixtures/')
 
 // Runs a fixture, wearing the app's compiled styles, hidden in Electron under
 // its driver, or another driving the same page, and returns what it found.
-export async function offscreen(name, driver = name) {
+// `stubs` swaps app modules at an external boundary for fixture modules.
+export async function offscreen(name, driver = name, stubs = {}) {
   const runs = join(frontend, '../runs/')
   await mkdir(runs, { recursive: true })
   const output = await mkdtemp(join(runs, `${name}-`))
@@ -25,7 +26,12 @@ export async function offscreen(name, driver = name) {
       outdir: output,
       naming: 'renderer.js',
       define: { 'import.meta.env': '{}' },
-      plugins: [viteSuffixes],
+      plugins: [viteSuffixes, {
+        name: 'stubs',
+        setup(builder) {
+          builder.onResolve({ filter: /^@\// }, ({ path }) => (stubs[path] ? { path: join(fixtures, stubs[path]) } : undefined))
+        },
+      }],
     })
     expect(built.logs).toEqual([])
     const styles = await viteBuild({

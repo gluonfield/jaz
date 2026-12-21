@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { modelViewerPlugin } from '@/lib/modelViewer'
 import { browsePlugins, indexPlugins, PLUGIN_BATCH, revealedGroups } from './pluginCatalogBrowse'
 
 function plugin(id, category, overrides = {}) {
@@ -62,4 +63,15 @@ test('connected plugins stay visible and only multi-account plugins also remain 
   const browse = browsePlugins(index, '', 'Productivity')
   expect(browse.connectedPlugins.map((item) => item.id)).toEqual(['active', 'configured', 'multi'])
   expect(browse.groups[0].plugins.map((item) => item.id)).toEqual(['key-required', 'multi'])
+})
+
+test('the built-in 3D Model Viewer is Connected until it is disconnected, then offered under Popular', () => {
+  const connected = browsePlugins(indexPlugins([modelViewerPlugin(true)]), '', '')
+  expect(connected.connectedPlugins.map((item) => item.display_name)).toEqual(['3D Model Viewer'])
+  expect(connected.total).toBe(0)
+  const disconnected = browsePlugins(indexPlugins([modelViewerPlugin(false)]), 'step', '')
+  expect(disconnected.connectedPlugins).toEqual([])
+  expect(disconnected.groups.map((group) => [group.label, group.plugins.map((item) => item.display_name)])).toEqual([
+    ['Popular', ['3D Model Viewer']],
+  ])
 })

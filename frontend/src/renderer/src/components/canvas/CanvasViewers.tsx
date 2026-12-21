@@ -7,9 +7,10 @@ import { apiRequestRevision } from '@/lib/api/client'
 import { effectiveCloudRunId, localSessionPDFBlob, readSessionFile, sessionFileBytes } from '@/lib/api/sessions'
 import { useObjectUrl } from '@/lib/hooks/useObjectUrl'
 import { useSessionFileRawUrl } from '@/lib/hooks/useSessionFileRawUrl'
+import { useModelViewerConnected } from '@/lib/modelViewer'
 import { keys } from '@/lib/query/keys'
 import { MessageMarkdown } from '@/components/session/MessageMarkdown'
-import { extension, fileName, viewerFor } from './board'
+import { extension, fileName, viewerFor, type Viewer } from './board'
 import { useCanvas } from './canvasContext'
 import { FitContent } from '@/components/canvas/FitContent'
 import { ViewerFrame } from './ViewerFrame'
@@ -17,9 +18,19 @@ import { ViewerFrame } from './ViewerFrame'
 const CadViewer = lazy(() => import('./CadViewer'))
 const DxfViewer = lazy(() => import('./DxfViewer'))
 
+// The viewer a file opens in on the board. Models are plain files while the 3D
+// model viewer is disconnected.
+export function useViewerFor(): (path: string) => Viewer {
+  const models = useModelViewerConnected()
+  return (path) => {
+    const viewer = viewerFor(path)
+    return viewer === 'cad' && !models ? 'file' : viewer
+  }
+}
+
 export function FileViewer({ id, file, data }: { id: string; file: CanvasFile; data: unknown }) {
   const { view } = useCanvas()
-  const kind = viewerFor(file.path)
+  const kind = useViewerFor()(file.path)
   if (!file.version) {
     return <ViewerFrame id={id}><div className="canvas-viewer-empty">File missing</div></ViewerFrame>
   }

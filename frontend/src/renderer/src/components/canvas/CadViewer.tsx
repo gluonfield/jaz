@@ -18,7 +18,7 @@ type OcctMesh = {
 type OcctResult = { success: boolean; meshes: OcctMesh[] }
 type OcctReader = (bytes: Uint8Array, params: null) => OcctResult
 type Occt = { ReadStepFile: OcctReader; ReadIgesFile: OcctReader; ReadBrepFile: OcctReader }
-type Model = { object: THREE.Object3D; bodies: number; zUp: boolean; units: string }
+type Model = { object: THREE.Object3D; zUp: boolean }
 type View = 'iso' | 'top' | 'front' | 'right'
 type Views = { value: View; label: string }[]
 export type ModelFrame = { model: ReactNode; status: string; views: Views; view: View; choose: (view: View) => void }
@@ -83,28 +83,28 @@ async function loadModel(data: ArrayBuffer, kind: string): Promise<Model> {
       const tinted = mesh.color && mesh.color.some((channel) => channel > 0.02)
       group.add(solid(geometry, tinted ? new THREE.Color().setRGB(...mesh.color!, THREE.LinearSRGBColorSpace) : undefined))
     }
-    return { object: group, bodies: result.meshes.length, zUp: true, units: 'mm' }
+    return { object: group, zUp: true }
   }
   if (kind === 'stl' || kind === 'ply') {
     const geometry = kind === 'stl' ? new STLLoader().parse(data) : new PLYLoader().parse(data)
     // Exported normals are often zero; recompute rather than render black.
     geometry.deleteAttribute('normal')
-    return { object: solid(geometry), bodies: 1, zUp: true, units: 'mm' }
+    return { object: solid(geometry), zUp: true }
   }
   const object = kind === 'obj'
     ? new OBJLoader().parse(new TextDecoder().decode(data))
     : kind === '3mf' ? new ThreeMFLoader().parse(data) : (await new GLTFLoader().parseAsync(data, '')).scene
-  const meshes: THREE.Mesh[] = []
-  object.traverse((child) => {
-    if (child instanceof THREE.Mesh) meshes.push(child)
-  })
   if (kind === 'obj') {
+    const meshes: THREE.Mesh[] = []
+    object.traverse((child) => {
+      if (child instanceof THREE.Mesh) meshes.push(child)
+    })
     for (const mesh of meshes) {
       mesh.parent!.add(solid(mesh.geometry))
       mesh.removeFromParent()
     }
   }
-  return { object, bodies: meshes.length, zUp: kind === '3mf', units: kind === '3mf' ? 'mm' : kind === 'obj' ? '' : 'm' }
+  return { object, zUp: kind === '3mf' }
 }
 
 export default function CadViewer({ load, path, active, frame }: {
@@ -125,7 +125,6 @@ export default function CadViewer({ load, path, active, frame }: {
     const run = async () => {
       const model = await loadModel(await load(abort.signal), kind)
       if (abort.signal.aborted) return
-      const raw = new THREE.Box3().setFromObject(model.object).getSize(new THREE.Vector3())
       const holder = new THREE.Group()
       holder.add(model.object)
       if (model.zUp) model.object.rotation.x = -Math.PI / 2
@@ -168,8 +167,7 @@ export default function CadViewer({ load, path, active, frame }: {
       resize()
       place('iso')
       controls.current = { setView: place, enable: (on) => (orbit.enabled = on) }
-      const size = [raw.x, model.zUp ? raw.y : raw.z, model.zUp ? raw.z : raw.y].map((n) => n.toFixed(1)).join(' × ')
-      setStatus(`${kind.toUpperCase()} · ${model.bodies} ${model.bodies === 1 ? 'body' : 'bodies'} · ${size}${model.units ? ` ${model.units}` : ''}`)
+      setStatus('')
       cleanup = () => {
         observer.disconnect()
         orbit.dispose()

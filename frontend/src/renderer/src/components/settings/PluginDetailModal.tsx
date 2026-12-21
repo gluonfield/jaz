@@ -32,6 +32,7 @@ export function PluginDetailModal({
   togglingEnabled = false,
   action,
   disconnectLabel,
+  onDisconnectPlugin,
   disconnectingAccountID,
   updating,
   removing,
@@ -49,6 +50,7 @@ export function PluginDetailModal({
   togglingEnabled?: boolean
   action?: PluginAction
   disconnectLabel: string
+  onDisconnectPlugin?: () => void
   disconnectingAccountID?: string
   updating: boolean
   removing: boolean
@@ -119,6 +121,11 @@ export function PluginDetailModal({
             >
               {disconnectingAccountID === singleConnectedAccount.id ? <Loader2 size={14} className="animate-spin" /> : <Unplug size={14} />}
               {disconnectingAccountID === singleConnectedAccount.id ? 'Disconnecting…' : canRemove ? 'Disconnect account' : 'Disconnect'}
+            </Button>
+          ) : onDisconnectPlugin ? (
+            <Button variant="secondary" size="lg" onClick={onDisconnectPlugin} className="shrink-0">
+              <Unplug size={14} />
+              Disconnect
             </Button>
           ) : canToggleEnabled && plugin.installed && !plugin.auth && onToggleEnabled ? (
             <div className="flex shrink-0 items-center gap-2 pt-1 text-[13px] text-ink-2">

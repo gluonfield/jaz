@@ -30,7 +30,6 @@ import {
   centre,
   fileName,
   flows,
-  focusable,
   itemLabel,
   mergeEdges,
   mergeNodes,
@@ -44,7 +43,6 @@ import {
   sidesBetween,
   toFlowEdges,
   toFlowNodes,
-  viewerFor,
   viewRect,
   withContents,
   type BoardEdge,
@@ -55,6 +53,7 @@ import { CanvasContext, type CanvasBoard } from './canvasContext'
 import { CanvasDock, type Tool } from './CanvasDock'
 import { ConnectorEdge } from './CanvasEdges'
 import { FileNode, GroupNode, LinkNode, TextNode } from './CanvasNodes'
+import { useViewerFor } from './CanvasViewers'
 import { StrokeNode } from './CanvasStroke'
 import { TableNode } from './CanvasTable'
 import { TimerNode } from './CanvasTimer'
@@ -90,6 +89,8 @@ interface Props {
 const nodeTypes = { text: TextNode, file: FileNode, link: LinkNode, group: GroupNode, table: TableNode, stroke: StrokeNode, timer: TimerNode }
 const edgeTypes = { connector: ConnectorEdge }
 const TOOL_KEYS: Record<string, Tool> = { V: 'select', H: 'hand', S: 'sticky', T: 'text', R: 'shape', B: 'table', X: 'connector', P: 'pen', K: 'sticker' }
+// Viewers that take the pointer for their own gestures, and how to use each. The
+// user focuses them first so dragging still moves the item.
 const HINTS: Record<string, string> = { link: 'Use the page', cad: 'Drag to rotate, scroll to zoom', dxf: 'Drag to pan, scroll to zoom', pdf: 'Scroll and use the page controls' }
 
 export function ThreadCanvas(props: Props) {
@@ -343,7 +344,9 @@ function Board({ sessionId, cloudRunId, pageId, pageName, inset, bindSelection, 
 
   const picked = nodes.filter((node) => node.selected)
   const focusedItem = nodes.find((node) => node.id === focused)?.data.item
-  const focusedKind = focusedItem?.type === 'link' ? 'link' : viewerFor(String(focusedItem?.file ?? ''))
+  const viewerFor = useViewerFor()
+  const kindOf = (item?: CanvasItem) => item?.type === 'link' ? 'link' : viewerFor(String(item?.file ?? ''))
+  const focusedKind = kindOf(focusedItem)
 
   return (
     <div
@@ -397,7 +400,7 @@ function Board({ sessionId, cloudRunId, pageId, pageName, inset, bindSelection, 
           onNodeClick={onNodeClick}
           onNodeDoubleClick={(event, node) => {
             if (node.type !== 'group') {
-              if (focusable(node.data.item)) setFocused(node.id)
+              if (HINTS[kindOf(node.data.item)]) setFocused(node.id)
               return
             }
             // Double-clicking a section's edge fits it to what it holds.
