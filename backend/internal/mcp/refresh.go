@@ -193,13 +193,12 @@ func (m *Manager) land(generation uint64, id string, result connectResult) {
 		if result.session != nil {
 			m.sessions[id] = result.session
 		}
-		republish := !offersSameTools(previous, result.session)
-		if !republish {
+		if offersSameTools(previous, result.session) {
 			result.session.tools = previous.tools
 			result.status.ServerStatus = statusWithTools(result.status.ServerStatus, previous.tools)
-		}
-		m.statuses[id] = result.status
-		if republish {
+			m.statuses[id] = result.status
+		} else {
+			m.statuses[id] = result.status
 			m.publishToolsLocked()
 		}
 	}

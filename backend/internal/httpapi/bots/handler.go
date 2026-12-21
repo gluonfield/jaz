@@ -78,6 +78,8 @@ func (h *Handler) CreateGroup(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 	var input botcore.UpdateBot
+	// A field this update cannot change, such as the retired prompt, is refused
+	// rather than dropped: Instructions are saved on the files endpoint.
 	decoder := json.NewDecoder(r.Body)
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&input); err != nil {
