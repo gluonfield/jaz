@@ -34,7 +34,7 @@ export function PublicSharePage({ token }: { token: string }) {
           </>
         ) : null}
       </header>
-      <main className="scrollbar-quiet min-h-0 flex-1 overflow-y-auto">
+      <main className="min-h-0 flex-1 overflow-y-auto">
         {found ? (
           found.kind === 'thread'
             ? <PublicThread token={token} thread={found.thread} />

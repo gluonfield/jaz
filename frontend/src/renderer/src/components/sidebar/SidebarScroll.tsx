@@ -92,7 +92,7 @@ export function SidebarScroll({ mobile, children }: { mobile: boolean; children:
       <nav
         ref={navRef}
         onScroll={updateNavEdge}
-        className="scrollbar-quiet isolate flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto pl-1.5 pr-3 pt-4 max-sm:gap-6 max-sm:px-4"
+        className="isolate flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto pl-1.5 pr-3 pt-4 max-sm:gap-6 max-sm:px-4"
       >
         {/* Phones have no rail, so its tabs ride at the top of the drawer. */}
         {mobile && (

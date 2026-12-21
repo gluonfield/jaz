@@ -15,7 +15,7 @@ export function SidePanelShell({
     <aside
       data-thread-find-shortcuts="off"
       onKeyDownCapture={onKeyDownCapture}
-      className={`flex size-full flex-col ${scroll ? 'scrollbar-quiet overflow-y-auto' : ''} ${className}`}
+      className={`flex size-full flex-col ${scroll ? 'overflow-y-auto' : ''} ${className}`}
     >
       {children}
     </aside>

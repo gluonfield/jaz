@@ -3,6 +3,7 @@ import '@fontsource-variable/jetbrains-mono'
 import '@fontsource/instrument-serif/400-italic.css'
 import '@xterm/xterm/css/xterm.css'
 import './styles/globals.css'
+import '../../../../protocol/artifacthost/scrollbars.js'
 
 // Side-effect import: applies saved appearance prefs (effects, zoom, fonts) to
 // the document root at startup, keeping it aligned with the pre-paint script.

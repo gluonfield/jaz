@@ -256,7 +256,7 @@ export async function exerciseMarkdownDocuments() {
       await click(host.querySelector('.markdown-document-card > button'))
       await until(() => Boolean(host.querySelector('[data-document-reader] h1')))
       const reader = host.querySelector<HTMLElement>('[data-document-reader]')!
-      const scroll = reader.querySelector<HTMLElement>('.scrollbar-quiet')!
+      const scroll = reader.querySelector<HTMLElement>('.overflow-auto')!
       if (reader.querySelector('[aria-label="Outline"]')) throw new Error('The reader still has a table-of-contents control')
       if (reader.querySelector('header, [aria-label="File actions"]')) throw new Error('The document repeats its tab above itself')
       const menu = await openTabMenu(reader)

@@ -404,7 +404,7 @@ function RootLayout() {
                     {titleRow}
                   </div>
                 )}
-                <main className="scrollbar-quiet min-w-0 flex-1 overflow-y-auto bg-bg pt-[var(--titlebar-height,0px)]">
+                <main className="min-w-0 flex-1 overflow-y-auto bg-bg pt-[var(--titlebar-height,0px)]">
                   <SidebarVisibility.Provider value={setSidebarOpen}>
                     <SidePanelSlot.Provider value={sidePanelSlot}>
                       <Outlet />

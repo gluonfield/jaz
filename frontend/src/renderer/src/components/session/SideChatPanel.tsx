@@ -123,7 +123,7 @@ export function SideChatPanel({
   return (
     <FileDropScope className="h-full">
       <div className="flex h-full min-h-0 flex-col">
-        <div ref={scrollRef} className="scrollbar-quiet min-h-0 flex-1 overflow-y-auto bg-bg px-4 py-4">
+        <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto bg-bg px-4 py-4">
           <div className="flex min-h-full flex-col justify-end">
             <Transcript
               scrollRef={scrollRef}

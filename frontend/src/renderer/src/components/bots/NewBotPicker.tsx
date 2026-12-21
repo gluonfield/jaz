@@ -94,7 +94,7 @@ export function NewBotPicker({ bots }: { bots: Bot[] }) {
             }}
             className="h-8 w-full bg-transparent px-2 text-[13px] text-ink outline-none placeholder:text-ink-3"
           />
-          <div className="scrollbar-quiet max-h-72 overflow-y-auto">
+          <div className="max-h-72 overflow-y-auto">
             {rows.map((row, index) => (
               <button
                 key={row.key}

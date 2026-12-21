@@ -37,7 +37,7 @@ export const ToolRawDetails = memo(function ToolRawDetails({
             <div className="px-2.5 pt-1.5 text-[10px] font-medium uppercase tracking-[0.08em] text-ink-3">
               {field.label}
             </div>
-            <pre className="scrollbar-quiet max-h-60 overflow-auto px-2.5 pb-2 pt-0.5 font-mono text-[11px] leading-relaxed whitespace-pre-wrap text-ink-2 select-text">
+            <pre className="max-h-60 overflow-auto px-2.5 pb-2 pt-0.5 font-mono text-[11px] leading-relaxed whitespace-pre-wrap text-ink-2 select-text">
               {formatValue(field.value)}
             </pre>
           </div>

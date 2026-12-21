@@ -1,9 +1,14 @@
 import { expect, test } from 'bun:test'
 import { buildArtifactCSP, buildArtifactDocument } from './artifactDocument'
 import { artifactErrorForDisplay, parseArtifactToolArgs, resolvePluginAssetRelpath, sanitizeAssetOrigin } from './artifacts'
-import hostBridge from '../../../../../protocol/artifacthost/bridge.js?raw'
-import hostTokens from '../../../../../protocol/artifacthost/tokens.css?raw'
+import bridgeScript from '../../../../../protocol/artifacthost/bridge.js?raw'
+import scrollbarCSS from '../../../../../protocol/artifacthost/scrollbars.css?raw'
+import scrollbarScript from '../../../../../protocol/artifacthost/scrollbars.js?raw'
+import tokensCSS from '../../../../../protocol/artifacthost/tokens.css?raw'
 import widgetCSS from '../../../../../protocol/artifacthost/widget.css?raw'
+
+const hostTokens = tokensCSS + scrollbarCSS
+const hostBridge = bridgeScript + scrollbarScript
 
 test('a streaming show_widget call renders from html, and from widget_code in older transcripts', () => {
   const shown = { title: 'Clock', code: '<svg></svg>', loadingMessages: ['Winding'] }

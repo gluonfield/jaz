@@ -61,7 +61,7 @@ export function ReactionPicker({ reactions, onPick }: { reactions: Reaction[]; o
         <SmilePlus size={16} />
       </button>
       {more ? (
-        <div className="scrollbar-quiet col-span-full grid max-h-[10.5rem] grid-cols-subgrid gap-y-0.5 overflow-y-auto">
+        <div className="col-span-full grid max-h-[10.5rem] grid-cols-subgrid gap-y-0.5 overflow-y-auto">
           {MORE_REACTIONS.map(button)}
         </div>
       ) : null}

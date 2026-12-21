@@ -130,7 +130,7 @@ export const CodeDiffPanel = memo(function CodeDiffPanel({
           ))}
         </div>
       ) : null}
-      <div className="scrollbar-quiet min-h-0 flex-1 overflow-y-auto">
+      <div className="min-h-0 flex-1 overflow-y-auto">
         {source.error ? (
           <div className="space-y-2 px-3 py-4 text-[12px] text-danger">
             <p>{source.error.message}</p>

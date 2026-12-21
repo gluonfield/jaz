@@ -1,0 +1,8 @@
+* {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+
+:where([data-scrolling]) {
+  scrollbar-color: color-mix(in oklab, var(--color-ink-3) 55%, transparent) transparent;
+}

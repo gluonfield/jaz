@@ -128,7 +128,7 @@ export function BoardPage({ board }: { board: JazApp }) {
         </EmptyState>
       ) : (
         // The top padding keeps a dragged tile's lift shadow inside the scroll clip.
-        <div className={`scrollbar-quiet min-h-0 flex-1 overflow-y-auto px-5 pt-4 ${isBoardWindow ? 'pb-0' : 'pb-6'}`}>
+        <div className={`min-h-0 flex-1 overflow-y-auto px-5 pt-4 ${isBoardWindow ? 'pb-0' : 'pb-6'}`}>
           <BoardGrid
             view={view.data}
             onLayoutChange={canEdit ? layoutMutation.mutate : undefined}

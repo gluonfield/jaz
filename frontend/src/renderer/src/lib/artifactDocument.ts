@@ -1,10 +1,16 @@
-import hostBridge from '../../../../../protocol/artifacthost/bridge.js?raw'
-import hostTokens from '../../../../../protocol/artifacthost/tokens.css?raw'
+import bridgeScript from '../../../../../protocol/artifacthost/bridge.js?raw'
+import scrollbarCSS from '../../../../../protocol/artifacthost/scrollbars.css?raw'
+import scrollbarScript from '../../../../../protocol/artifacthost/scrollbars.js?raw'
+import tokensCSS from '../../../../../protocol/artifacthost/tokens.css?raw'
 import widgetCSS from '../../../../../protocol/artifacthost/widget.css?raw'
 import { sanitizeAssetOrigin, type AgentState, type ArtifactInput } from './artifacts'
 
 // The sandboxed document an artifact runs in: the shared host stylesheet and
 // bridge, the app's theme, the CSP, and each surface's own scripts.
+
+// Joined as artifacthost.Tokens and artifacthost.Bridge join them.
+const hostTokens = tokensCSS + scrollbarCSS
+const hostBridge = bridgeScript + scrollbarScript
 
 const ARTIFACT_CSP =
   "default-src 'none'; script-src 'unsafe-inline' https://cdnjs.cloudflare.com https://esm.sh https://cdn.jsdelivr.net https://unpkg.com; style-src 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://unpkg.com; font-src data: https://fonts.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://unpkg.com; img-src data: blob: https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://unpkg.com https://fonts.gstatic.com https://fonts.googleapis.com; connect-src https://cdnjs.cloudflare.com https://esm.sh https://cdn.jsdelivr.net https://unpkg.com; media-src data: blob: https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://unpkg.com; frame-src 'none'; base-uri 'none'; form-action 'none'"
@@ -293,7 +299,7 @@ export function buildArtifactDocument(
   const viewState = opts.viewState !== undefined ? viewStateScript(opts.viewState) : ''
   const assets = opts.resolveAsset ? assetBridgeScript : ''
   const bridge = hostBridge + (opts.measureLayout ? tileBridgeScript : '') + (opts.canvas ? canvasBridgeScript : '') + data + viewState + assets + (opts.hostScript ?? '')
-  const tokens = theme + (opts.canvas ? canvasCSS : '') + hostTokens
+  const tokens = theme + hostTokens + (opts.canvas ? canvasCSS : '')
   const page = isFullHTMLDocument(input.code)
   // A board tile fills a fixed cell, so the document height must resolve to the
   // viewport — then a fragment using height:100% fills the tile. Inline

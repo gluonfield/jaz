@@ -48,7 +48,7 @@ export const MapBlock = memo(function MapBlock({ map }: { map: PlaceMap }) {
           <MapCanvas places={map.places} selected={selected} highlighted={hovered ?? selected} onSelect={reveal} />
         </Suspense>
       </div>
-      <div ref={strip} className="scrollbar-quiet relative -mx-1 mt-2 flex snap-x snap-mandatory scroll-px-1 gap-2 overflow-x-auto px-1 pb-1">
+      <div ref={strip} className="relative -mx-1 mt-2 flex snap-x snap-mandatory scroll-px-1 gap-2 overflow-x-auto px-1 pb-1">
         {map.places.map((place, index) => (
           <PlaceCard
             key={index}

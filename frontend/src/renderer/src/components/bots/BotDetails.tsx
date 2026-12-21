@@ -77,7 +77,7 @@ export function BotDetails({ bot, focusName, agentSession, working }: { bot: Bot
         role="tabpanel"
         id={id}
         aria-labelledby={id + tab}
-        className={`scrollbar-quiet min-h-0 flex-1 overflow-y-auto pt-[26px] pb-7 ${tab === 'Identity' ? 'px-[clamp(16px,5.5cqw,20px)]' : 'px-[22px]'}`}
+        className={`min-h-0 flex-1 overflow-y-auto pt-[26px] pb-7 ${tab === 'Identity' ? 'px-[clamp(16px,5.5cqw,20px)]' : 'px-[22px]'}`}
       >
         {tab === 'Activity' ? (
           <BotActivity bot={bot} />

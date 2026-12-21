@@ -213,7 +213,7 @@ export default function SpreadsheetGrid({ sheet: source, initialSelection }: { s
     <div className="spreadsheet-formula-bar">
       <output className="spreadsheet-address" aria-label="Selected range">{address}</output>
       <span className="spreadsheet-fx" title={active?.f ? `Cached result: ${active.w ?? active.v ?? 'unavailable'}` : 'Cell value'} aria-hidden>fx</span>
-      <div role="textbox" aria-readonly="true" aria-multiline="true" aria-label={active?.f ? 'Formula' : 'Cell value'} className="spreadsheet-value scrollbar-quiet">{fullValue}</div>
+      <div role="textbox" aria-readonly="true" aria-multiline="true" aria-label={active?.f ? 'Formula' : 'Cell value'} className="spreadsheet-value">{fullValue}</div>
     </div>
     <div
       ref={scroll}
@@ -224,7 +224,7 @@ export default function SpreadsheetGrid({ sheet: source, initialSelection }: { s
       aria-colcount={sheet.columns.length - 1}
       aria-activedescendant={activeVisible ? `${id}-${activePane}-${utils.encode_cell(activeRange.s)}` : undefined}
       tabIndex={0}
-      className={`spreadsheet-scroll scrollbar-quiet ${sheet.gridlines ? '' : 'is-plain'}`}
+      className={`spreadsheet-scroll ${sheet.gridlines ? '' : 'is-plain'}`}
       onScroll={(event) => {
         const element = event.currentTarget
         setViewport({ width: element.clientWidth, height: element.clientHeight, left: element.scrollLeft, top: element.scrollTop })

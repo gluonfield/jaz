@@ -123,7 +123,7 @@ export function NavRail({
   ))
 
   return (
-    <nav ref={rail} aria-label="Sections" className="scrollbar-quiet flex w-[60px] shrink-0 flex-col items-center gap-2 overflow-y-auto pb-2 max-sm:hidden">
+    <nav ref={rail} aria-label="Sections" className="flex w-[60px] shrink-0 flex-col items-center gap-2 overflow-y-auto pb-2 max-sm:hidden">
       <div className={GROUP_CLASS}>
         <Link
           to={current ? '/sessions/$sessionId' : '/new'}

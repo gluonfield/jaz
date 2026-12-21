@@ -159,7 +159,7 @@ export function DocumentEditor({
       ) : null}
       <FileReaderLinkProvider sessionId={sessionId} cloudRunId={runId} documentPath={file.path} onOpen={onOpenFile}>
         <ArtifactPreviewContext value={!active}>
-          <EditorContent editor={editor} className="document-reader document-editor scrollbar-quiet min-h-0 flex-1 overflow-auto bg-bg" />
+          <EditorContent editor={editor} className="document-reader document-editor min-h-0 flex-1 overflow-auto bg-bg" />
         </ArtifactPreviewContext>
       </FileReaderLinkProvider>
       {editor && !readOnly ? (

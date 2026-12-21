@@ -57,7 +57,7 @@ export async function until(label: string, check: () => unknown) {
   }
 }
 
-const viewport = () => element.querySelector<HTMLElement>('.scrollbar-quiet.overflow-y-auto')!
+const viewport = () => element.querySelector<HTMLElement>('.overflow-y-auto')!
 export const rowsOf = () => viewport().firstElementChild!.firstElementChild as HTMLElement
 export const pinned = () => Math.abs(viewport().scrollHeight - viewport().clientHeight - viewport().scrollTop) < 2
 export const rowWith = (text: string) => [...element.querySelectorAll('p')].find((node) => node.textContent === text)?.closest<HTMLElement>('[data-message-seq], [aria-busy] > div') ?? undefined

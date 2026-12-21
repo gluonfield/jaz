@@ -210,7 +210,7 @@ export async function exerciseSessionConfig(): Promise<void> {
     }
     await window.smoke.capture('canvas-chat-resized')
     const chatToggle = () => element.querySelector<HTMLButtonElement>('button[aria-label$=" chat"]')!
-    const transcript = element.querySelector('.scrollbar-quiet.overflow-y-auto')!
+    const transcript = element.querySelector('.overflow-y-auto')!
     const chatArea = transcript.getBoundingClientRect()
     const boardLeft = element.querySelector('.canvas')!.getBoundingClientRect().left
     const onBoard = () => Boolean(document.elementFromPoint(chatArea.x + chatArea.width / 2, chatArea.y + chatArea.height / 3)?.closest('.canvas'))

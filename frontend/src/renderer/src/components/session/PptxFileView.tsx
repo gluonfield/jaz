@@ -131,7 +131,7 @@ function SlideViewer({ model, notes, version, path, visible, location, onSend, d
           {count} {count === 1 ? 'slide' : 'slides'}
           <IconButton size="xs" aria-label="Hide slides" title="Hide slides" onClick={() => setRail(false)}><PanelLeft size={15} /></IconButton>
         </div>
-        <div ref={list} className="scrollbar-quiet flex min-h-0 flex-col gap-1 overflow-y-auto px-1.5 pb-1.5">
+        <div ref={list} className="flex min-h-0 flex-col gap-1 overflow-y-auto px-1.5 pb-1.5">
           {model.slides.map((slide, position) => <button key={slide.index} type="button" aria-label={`Slide ${slide.index + 1}`} aria-current={current === position ? 'page' : undefined}
             className="group flex shrink-0 cursor-pointer items-start gap-2 rounded-xl p-1.5 pl-1 text-left text-xs text-ink-3 tabular-nums transition-colors duration-150 hover:bg-list-hover aria-[current=page]:bg-blue-500/10 aria-[current=page]:text-blue-500"
             onClick={() => setIndex(position)}>
@@ -146,7 +146,7 @@ function SlideViewer({ model, notes, version, path, visible, location, onSend, d
           <button type="button" aria-expanded={notesOpen} className="-mr-2.5 flex h-8 shrink-0 cursor-pointer items-center gap-1.5 self-end rounded-full px-2.5 text-[13px] text-ink-3 transition-colors duration-150 hover:text-ink" onClick={() => setNotesOpen(!notesOpen)}>
             <ChevronDown size={14} className={`transition-transform duration-200 ${notesOpen ? 'rotate-180' : ''}`} />Speaker notes
           </button>
-          {notesOpen ? <p className="scrollbar-quiet min-h-0 overflow-y-auto pt-1 text-[13px] leading-relaxed whitespace-pre-wrap text-ink-2 select-text">
+          {notesOpen ? <p className="min-h-0 overflow-y-auto pt-1 text-[13px] leading-relaxed whitespace-pre-wrap text-ink-2 select-text">
             {notes[current] || <span className="text-ink-3">No notes on this slide.</span>}
           </p> : null}
         </section> : null}

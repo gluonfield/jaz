@@ -73,7 +73,7 @@ export async function exerciseBotChat() {
     }
   }
   const paragraph = (text: string) => [...element.querySelectorAll('p')].find((node) => node.textContent === text)
-  const viewport = () => element.querySelector<HTMLDivElement>('.scrollbar-quiet.overflow-y-auto')!
+  const viewport = () => element.querySelector<HTMLDivElement>('.overflow-y-auto')!
   const dockTop = () => viewport().parentElement!.querySelector(':scope > .absolute.bottom-0')!.getBoundingClientRect().top
   const page = () => client.getQueryData<SessionMessages>(keys.sessionMessages(id))
   const bubbles = () => [...element.querySelectorAll<HTMLElement>('[class~="group/message"]')]
@@ -236,7 +236,7 @@ export async function exerciseBotChat() {
             <div id="titlebar-slot" className="relative z-shell ml-3 flex min-w-0 flex-1 items-center gap-1.5"><TitlebarSlotOutlet /></div>
             <div id="titlebar-actions" className="relative z-shell ml-auto flex min-w-0 items-center gap-1.5"><TitlebarActionsOutlet /></div>
           </div>
-          <main className="scrollbar-quiet min-w-0 flex-1 overflow-y-auto bg-bg pt-[var(--titlebar-height,0px)]"><BrowserWorkspace><SidePanelStateProvider><Outlet /></SidePanelStateProvider></BrowserWorkspace></main>
+          <main className="min-w-0 flex-1 overflow-y-auto bg-bg pt-[var(--titlebar-height,0px)]"><BrowserWorkspace><SidePanelStateProvider><Outlet /></SidePanelStateProvider></BrowserWorkspace></main>
         </div>
       </TitlebarProvider>,
     })

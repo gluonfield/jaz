@@ -268,7 +268,7 @@ export function AppRenderer({
       ) : null}
 
       {fills ? body : (
-        <div className="scrollbar-quiet @container min-h-0 flex-1 overflow-auto bg-bg">
+        <div className="@container min-h-0 flex-1 overflow-auto bg-bg">
           <div className={`mx-auto box-content px-5 py-6 @3xl:px-10 @3xl:py-9 ${isMarkdownEntry ? 'max-w-[780px]' : 'max-w-widget'}`}>
             {body}
           </div>

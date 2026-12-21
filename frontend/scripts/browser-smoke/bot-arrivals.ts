@@ -53,7 +53,7 @@ export async function exerciseBotArrivals(
     const opened = Date.now()
     reopen()
     await until('group history did not reopen', () => Boolean(row(12)))
-    const view = row(12)!.closest('.scrollbar-quiet')!
+    const view = row(12)!.closest('.overflow-y-auto')!
     const pinned = () => view.scrollHeight - view.clientHeight - view.scrollTop < 2
     const gap = view.getBoundingClientRect().bottom - row(12)!.getBoundingClientRect().bottom
     if (row(12)!.getAnimations().length || gap < 0 || gap > 32) throw new Error(`Group history moved or floated above the composer (gap ${gap})`)

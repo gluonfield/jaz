@@ -124,7 +124,7 @@ function SwarmBoard({ threadId, data, onUnavailable }: { threadId: string; data:
     }
   }
 
-  return <div className="scrollbar-quiet h-full overflow-auto px-4 pb-5 pt-2 text-ink">
+  return <div className="h-full overflow-auto px-4 pb-5 pt-2 text-ink">
     <header className="mb-4">
       <h2 className="break-words text-base font-semibold [text-wrap:balance]">{data.title}</h2>
       {data.plan && <div className="mt-1 space-y-1 text-sm text-ink-2">

@@ -84,7 +84,7 @@ export function PptxSlide({ model, slide, zoom, path, onSend, below = '0px', chi
       dismiss()
     }
   }}>
-    <div ref={viewport} className="scrollbar-quiet absolute inset-0 flex overflow-auto px-6 py-4 [container-type:size]">
+    <div ref={viewport} className="absolute inset-0 flex overflow-auto px-6 py-4 [container-type:size]">
       <div className="m-auto flex shrink-0 flex-col" style={{ width: zoom === 'fit' ? `min(100cqw, ${aspectRatio} * (100cqh - ${below}))` : `${model.width * zoom / 100}px` }}>
         <div className="relative min-h-0 shadow-[0_1px_2px_rgb(0_0_0/0.06),0_8px_24px_-6px_rgb(0_0_0/0.16)] outline-1 outline-ink/10" tabIndex={0} role="region"
           aria-label={`Slide ${slide.index + 1} of ${model.slides.length}`} style={{ aspectRatio }}
