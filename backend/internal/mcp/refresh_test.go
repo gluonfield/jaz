@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -447,5 +448,54 @@ func TestServerRemovedDuringItsFirstCheckLeavesNoTools(t *testing.T) {
 				t.Fatalf("a %s server kept a live connection", name)
 			}
 		})
+	}
+}
+
+// A check that finds a server's tools unchanged leaves them published as they
+// are; one that finds a tool added or reworded publishes the difference.
+func TestRefreshPublishesAServersToolsOnlyWhenTheyChange(t *testing.T) {
+	answer := func(context.Context, *mcpsdk.CallToolRequest) (*mcpsdk.CallToolResult, error) {
+		return &mcpsdk.CallToolResult{}, nil
+	}
+	schema := map[string]any{"type": "object"}
+	remote := mcpsdk.NewServer(&mcpsdk.Implementation{Name: "remote"}, nil)
+	remote.AddTool(&mcpsdk.Tool{Name: "echo", Description: "Repeats a value.", InputSchema: schema}, answer)
+	upstream := httptest.NewServer(mcpsdk.NewStreamableHTTPHandler(func(*http.Request) *mcpsdk.Server { return remote }, nil))
+	defer upstream.Close()
+	registry := tools.NewRegistry()
+	manager := NewManager(&testStore{servers: []mcpconfig.Server{{ID: "remote", Name: "remote", URL: upstream.URL, Enabled: true}}}, nil, registry, log.New(io.Discard))
+	defer manager.Close()
+	published := func() []mcpconfig.ServerTool {
+		t.Helper()
+		manager.Refresh(t.Context())
+		status := manager.Status("remote")
+		definitions := registry.Definitions()
+		if status.Status != "connected" || status.ToolCount != len(status.Tools) || len(definitions) != len(status.Tools) {
+			t.Fatalf("status = %+v with %d registered tools", status, len(definitions))
+		}
+		for i, tool := range status.Tools {
+			if definition := definitions[i].GetFunction(); definition.Name != tool.Name || definition.Description.Value != tool.Description {
+				t.Fatalf("registered tool %d = %+v, status lists %+v", i, definition, tool)
+			}
+		}
+		return status.Tools
+	}
+	connection := func() *serverConnection { return manager.session("remote").serverConnection }
+
+	first := published()
+	original, revision := connection(), manager.Revision()
+	if len(first) != 1 || first[0].Name != "mcp_remote_echo" || first[0].RemoteName != "echo" {
+		t.Fatalf("first catalogue = %+v", first)
+	}
+	if again := published(); !slices.Equal(again, first) || manager.Revision() != revision || connection() != original {
+		t.Fatalf("an unchanged catalogue = %+v at revision %d, want %+v at %d", again, manager.Revision(), first, revision)
+	}
+	remote.AddTool(&mcpsdk.Tool{Name: "extra", InputSchema: schema}, answer)
+	if grown := published(); len(grown) != 2 || grown[1].Name != "mcp_remote_extra" || manager.Revision() == revision || connection() != original {
+		t.Fatalf("catalogue after a tool was added = %+v at revision %d", grown, manager.Revision())
+	}
+	remote.AddTool(&mcpsdk.Tool{Name: "echo", Description: "Repeats a value twice.", InputSchema: schema}, answer)
+	if reworded := published(); len(reworded) != 2 || !strings.HasSuffix(reworded[0].Description, "Repeats a value twice.") || connection() != original {
+		t.Fatalf("catalogue after a tool was reworded = %+v", reworded)
 	}
 }

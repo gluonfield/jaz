@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"reflect"
 	"slices"
 	"sync"
 	"time"
@@ -192,8 +193,15 @@ func (m *Manager) land(generation uint64, id string, result connectResult) {
 		if result.session != nil {
 			m.sessions[id] = result.session
 		}
+		republish := !offersSameTools(previous, result.session)
+		if !republish {
+			result.session.tools = previous.tools
+			result.status.ServerStatus = statusWithTools(result.status.ServerStatus, previous.tools)
+		}
 		m.statuses[id] = result.status
-		m.publishToolsLocked()
+		if republish {
+			m.publishToolsLocked()
+		}
 	}
 	live := m.sessions[id]
 	m.mu.Unlock()
@@ -202,6 +210,16 @@ func (m *Manager) land(generation uint64, id string, result connectResult) {
 	if landed && !sameAppCatalog(previous, result.session) {
 		m.publishCatalog()
 	}
+}
+
+// offersSameTools reports whether a check found, on the connection already
+// published, the tools it publishes, so their names and every other server's
+// stand as they are.
+func offersSameTools(published, checked *serverSession) bool {
+	return published != nil && checked != nil && published.serverConnection == checked.serverConnection &&
+		slices.EqualFunc(published.tools, checked.tools, func(a, b remoteTool) bool {
+			return a.serverName == b.serverName && a.hasView == b.hasView && a.invocation == b.invocation && reflect.DeepEqual(a.spec, b.spec)
+		})
 }
 
 // closeUnlessLive closes a session unless live still uses its connection.
