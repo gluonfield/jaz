@@ -1,6 +1,6 @@
 import occtScript from 'occt-import-js/dist/occt-import-js.js?url'
 import occtWasm from 'occt-import-js/dist/occt-import-js.wasm?url'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { ThreeMFLoader } from 'three/addons/loaders/3MFLoader.js'
@@ -8,7 +8,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { OBJLoader } from 'three/addons/loaders/OBJLoader.js'
 import { PLYLoader } from 'three/addons/loaders/PLYLoader.js'
 import { STLLoader } from 'three/addons/loaders/STLLoader.js'
-import { ViewerFrame } from './ViewerFrame'
+import { extension } from './board'
 
 type OcctMesh = {
   attributes: { position: { array: number[] }; normal?: { array: number[] } }
@@ -20,12 +20,21 @@ type OcctReader = (bytes: Uint8Array, params: null) => OcctResult
 type Occt = { ReadStepFile: OcctReader; ReadIgesFile: OcctReader; ReadBrepFile: OcctReader }
 type Model = { object: THREE.Object3D; bodies: number; zUp: boolean; units: string }
 type View = 'iso' | 'top' | 'front' | 'right'
+type Views = { value: View; label: string }[]
+export type ModelFrame = { model: ReactNode; status: string; views: Views; view: View; choose: (view: View) => void }
 
 declare global {
   interface Window {
     occtimportjs?: (options: { locateFile: (file: string) => string }) => Promise<Occt>
   }
 }
+
+const views: Views = [
+  { value: 'iso', label: 'Iso' },
+  { value: 'top', label: 'Top' },
+  { value: 'front', label: 'Front' },
+  { value: 'right', label: 'Right' },
+]
 
 const directions: Record<View, [number, number, number]> = {
   iso: [1, 0.85, 1],
@@ -58,12 +67,11 @@ function solid(geometry: THREE.BufferGeometry, color?: THREE.Color): THREE.Group
   return group
 }
 
-async function loadModel(src: string, kind: string): Promise<Model> {
+async function loadModel(data: ArrayBuffer, kind: string): Promise<Model> {
   if (['step', 'stp', 'iges', 'igs', 'brep', 'brp'].includes(kind)) {
     const reader = await loadOcct()
-    const bytes = new Uint8Array(await (await fetch(src)).arrayBuffer())
     const read = kind.startsWith('br') ? reader.ReadBrepFile : kind.startsWith('ig') ? reader.ReadIgesFile : reader.ReadStepFile
-    const result = read(bytes, null)
+    const result = read(new Uint8Array(data), null)
     if (!result.success || !result.meshes.length) throw new Error('no solid geometry in the file')
     const group = new THREE.Group()
     for (const mesh of result.meshes) {
@@ -78,15 +86,14 @@ async function loadModel(src: string, kind: string): Promise<Model> {
     return { object: group, bodies: result.meshes.length, zUp: true, units: 'mm' }
   }
   if (kind === 'stl' || kind === 'ply') {
-    const buffer = await (await fetch(src)).arrayBuffer()
-    const geometry = kind === 'stl' ? new STLLoader().parse(buffer) : new PLYLoader().parse(buffer)
+    const geometry = kind === 'stl' ? new STLLoader().parse(data) : new PLYLoader().parse(data)
     // Exported normals are often zero; recompute rather than render black.
     geometry.deleteAttribute('normal')
     return { object: solid(geometry), bodies: 1, zUp: true, units: 'mm' }
   }
   const object = kind === 'obj'
-    ? new OBJLoader().parse(await (await fetch(src)).text())
-    : kind === '3mf' ? await new ThreeMFLoader().loadAsync(src) : (await new GLTFLoader().loadAsync(src)).scene
+    ? new OBJLoader().parse(new TextDecoder().decode(data))
+    : kind === '3mf' ? new ThreeMFLoader().parse(data) : (await new GLTFLoader().parseAsync(data, '')).scene
   const meshes: THREE.Mesh[] = []
   object.traverse((child) => {
     if (child instanceof THREE.Mesh) meshes.push(child)
@@ -100,18 +107,24 @@ async function loadModel(src: string, kind: string): Promise<Model> {
   return { object, bodies: meshes.length, zUp: kind === '3mf', units: kind === '3mf' ? 'mm' : kind === 'obj' ? '' : 'm' }
 }
 
-export default function CadViewer({ id, src, kind, focused }: { id: string; src: string; kind: string; focused: boolean }) {
+export default function CadViewer({ load, path, active, frame }: {
+  load: (signal: AbortSignal) => Promise<ArrayBuffer>
+  path: string
+  active: boolean
+  frame: (parts: ModelFrame) => ReactNode
+}) {
+  const kind = extension(path)
   const host = useRef<HTMLDivElement>(null)
   const controls = useRef<{ setView: (view: View) => void; enable: (on: boolean) => void } | null>(null)
   const [status, setStatus] = useState('Reading…')
   const [view, setView] = useState<View>('iso')
   useEffect(() => {
     const element = host.current!
-    let disposed = false
+    const abort = new AbortController()
     let cleanup = () => {}
     const run = async () => {
-      const model = await loadModel(src, kind)
-      if (disposed) return
+      const model = await loadModel(await load(abort.signal), kind)
+      if (abort.signal.aborted) return
       const raw = new THREE.Box3().setFromObject(model.object).getSize(new THREE.Vector3())
       const holder = new THREE.Group()
       holder.add(model.object)
@@ -164,32 +177,21 @@ export default function CadViewer({ id, src, kind, focused }: { id: string; src:
         renderer.domElement.remove()
       }
     }
-    run().catch((error: Error) => setStatus(`Could not open ${kind.toUpperCase()}: ${error.message}`))
+    run().catch((error: Error) => {
+      if (!abort.signal.aborted) setStatus(`Could not open ${kind.toUpperCase()}: ${error.message}`)
+    })
     return () => {
-      disposed = true
+      abort.abort()
       controls.current = null
       cleanup()
     }
-  }, [src, kind])
+  }, [load, kind])
   useEffect(() => {
-    controls.current?.enable(focused)
-  }, [focused, status])
+    controls.current?.enable(active)
+  }, [active, status])
   const choose = (name: View) => {
     setView(name)
     controls.current?.setView(name)
   }
-  return (
-    <ViewerFrame
-      id={id}
-      status={status}
-      focusable
-      controls={(['iso', 'top', 'front', 'right'] as const).map((name) => (
-        <button key={name} type="button" className={view === name ? 'on' : ''} onClick={() => choose(name)}>
-          {name[0].toUpperCase() + name.slice(1)}
-        </button>
-      ))}
-    >
-      <div ref={host} className="canvas-fill" />
-    </ViewerFrame>
-  )
+  return frame({ model: <div ref={host} className="absolute inset-0" />, status, views, view, choose })
 }

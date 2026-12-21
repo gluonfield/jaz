@@ -35,6 +35,7 @@ export function documentFormat(path: string) {
   if (/\.pptx$/i.test(path)) return 'pptx'
   if (/\.pdf$/i.test(path)) return 'pdf'
   if (/\.svg$/i.test(path)) return 'svg'
+  if (/\.(step|stp|iges|igs|brep|brp|stl|obj|gltf|glb|3mf|ply)$/i.test(path)) return 'cad'
   if (/\.txt$/i.test(path)) return 'txt'
 }
 

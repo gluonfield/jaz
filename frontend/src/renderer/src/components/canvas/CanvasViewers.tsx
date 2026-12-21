@@ -4,7 +4,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { buildArtifactDocument, buildComponentDocument } from '@/lib/artifactDocument'
 import type { CanvasFile } from '@/lib/api/canvas'
 import { apiRequestRevision } from '@/lib/api/client'
-import { effectiveCloudRunId, localSessionPDFBlob, readSessionFile } from '@/lib/api/sessions'
+import { effectiveCloudRunId, localSessionPDFBlob, readSessionFile, sessionFileBytes } from '@/lib/api/sessions'
 import { useObjectUrl } from '@/lib/hooks/useObjectUrl'
 import { useSessionFileRawUrl } from '@/lib/hooks/useSessionFileRawUrl'
 import { keys } from '@/lib/query/keys'
@@ -26,9 +26,10 @@ export function FileViewer({ id, file, data }: { id: string; file: CanvasFile; d
   switch (kind) {
     case 'component':
       return <ComponentFrame id={id} code={view.components[id]?.code} error={view.components[id]?.error} data={data} />
+    case 'cad':
+      return <ModelViewer key={file.version} id={id} path={file.path} />
     case 'image':
     case 'pdf':
-    case 'cad':
     case 'dxf':
       return <BinaryFileViewer id={id} file={file} kind={kind} />
     case 'markdown':
@@ -40,7 +41,23 @@ export function FileViewer({ id, file, data }: { id: string; file: CanvasFile; d
   }
 }
 
-function BinaryFileViewer({ id, file, kind }: { id: string; file: CanvasFile; kind: 'image' | 'pdf' | 'cad' | 'dxf' }) {
+function ModelViewer({ id, path }: { id: string; path: string }) {
+  const { sessionId, cloudRunId, focused } = useCanvas()
+  const load = useCallback((signal: AbortSignal) => sessionFileBytes(sessionId, path, signal, cloudRunId), [sessionId, path, cloudRunId])
+  return (
+    <Suspense fallback={<ViewerFrame id={id} focusable><div className="canvas-viewer-empty">Opening…</div></ViewerFrame>}>
+      <CadViewer load={load} path={path} active={focused === id} frame={({ model, status, views, view, choose }) => (
+        <ViewerFrame id={id} status={status} focusable controls={views.map(({ value, label }) => (
+          <button key={value} type="button" className={view === value ? 'on' : ''} onClick={() => choose(value)}>{label}</button>
+        ))}>
+          {model}
+        </ViewerFrame>
+      )} />
+    </Suspense>
+  )
+}
+
+function BinaryFileViewer({ id, file, kind }: { id: string; file: CanvasFile; kind: 'image' | 'pdf' | 'dxf' }) {
   const { sessionId, cloudRunId, focused: focusedId } = useCanvas()
   const focused = focusedId === id
   const localPDF = kind === 'pdf' && !effectiveCloudRunId(sessionId, cloudRunId)
@@ -73,12 +90,6 @@ function BinaryFileViewer({ id, file, kind }: { id: string; file: CanvasFile; ki
         <ViewerFrame id={id} focusable paper>
           <iframe className="canvas-frame" title={fileName(file.path)} src={`${src}#${focused ? 'view=FitH' : 'toolbar=0&view=FitH'}`} />
         </ViewerFrame>
-      )
-    case 'cad':
-      return (
-        <Suspense fallback={<ViewerFrame id={id} focusable><div className="canvas-viewer-empty">Opening…</div></ViewerFrame>}>
-          <CadViewer id={id} src={src} kind={extension(file.path)} focused={focused} />
-        </Suspense>
       )
     case 'dxf':
       return (

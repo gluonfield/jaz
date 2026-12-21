@@ -1,5 +1,6 @@
 import { MarkerType, type Edge, type Node } from '@xyflow/react'
 import type { CSSProperties } from 'react'
+import { documentFormat } from '@shared/fileReader'
 import type { CanvasBoard, CanvasDocument, CanvasItem, CanvasPagePatch, CanvasPatch, CanvasView } from '@/lib/api/canvas'
 import { edgeLookOf, inkColor, lookOf, tableRows, type EdgeLook } from './format'
 
@@ -335,18 +336,6 @@ const VIEWERS: Record<string, Viewer> = {
   svg: 'image',
   avif: 'image',
   pdf: 'pdf',
-  step: 'cad',
-  stp: 'cad',
-  iges: 'cad',
-  igs: 'cad',
-  brep: 'cad',
-  brp: 'cad',
-  stl: 'cad',
-  obj: 'cad',
-  gltf: 'cad',
-  glb: 'cad',
-  '3mf': 'cad',
-  ply: 'cad',
   dxf: 'dxf',
   md: 'markdown',
   markdown: 'markdown',
@@ -357,7 +346,7 @@ const VIEWERS: Record<string, Viewer> = {
 }
 
 export function viewerFor(path: string): Viewer {
-  return VIEWERS[extension(path)] ?? 'file'
+  return documentFormat(path) === 'cad' ? 'cad' : VIEWERS[extension(path)] ?? 'file'
 }
 
 // Text, tables and documents flow at their width, so the board measures their
