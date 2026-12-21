@@ -9,7 +9,7 @@ import _ "embed"
 // Tokens maps the theme tokens to the names the guides document and draws
 // scrollbars as the app does. Every document gets it; the host supplies the
 // token values.
-var Tokens = tokens + scrollbars
+var Tokens = tokens + scrollbarCSS
 
 //go:embed tokens.css
 var tokens string
@@ -21,10 +21,10 @@ var tokens string
 // streaming reply, stay quiet.
 //
 //go:embed scrollbars.css
-var scrollbars string
+var scrollbarCSS string
 
 //go:embed scrollbars.js
-var revealScrollbars string
+var scrollbarScript string
 
 // Widget styles a widget's bare elements and the guide's SVG classes. A whole
 // page brings its own styles, so it never gets this.
@@ -36,7 +36,7 @@ var Widget string
 // host, and shows a scrollbar while its box scrolls. A frame named
 // {"jaz-theme":{"scheme","vars"}} also takes its theme from the name, before
 // the document's own styles.
-var Bridge = bridge + revealScrollbars
+var Bridge = bridge + scrollbarScript
 
 //go:embed bridge.js
 var bridge string

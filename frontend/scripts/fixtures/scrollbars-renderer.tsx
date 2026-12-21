@@ -1,4 +1,5 @@
 import '../../../protocol/artifacthost/scrollbars.js'
+import { buildArtifactDocument } from '@/lib/artifactDocument'
 
 // A scroller holding a wide one, and a strip that hides its bar with a
 // utility, wearing the app's styles and scrollbar script.
@@ -23,8 +24,22 @@ async function until(check: () => boolean) {
   return bars()
 }
 
+// A whole-page artifact and a canvas card in same-origin frames, so their
+// computed bars can be read from here.
+async function artifact(canvas: boolean) {
+  const code = `<!doctype html><html><body>${'<p>Line</p>'.repeat(60)}</body></html>`
+  const page = document.createElement('iframe')
+  page.srcdoc = buildArtifactDocument({ title: 'page', code, loadingMessages: [] }, '', { canvas })
+  const loaded = new Promise((resolve) => page.addEventListener('load', resolve, { once: true }))
+  document.body.append(page)
+  await loaded
+  const style = getComputedStyle(page.contentDocument!.documentElement)
+  return { width: style.scrollbarWidth, color: style.scrollbarColor }
+}
+
 Object.assign(window, {
   bars,
+  artifacts: async () => ({ page: await artifact(false), canvas: await artifact(true) }),
   centre: () => {
     const rect = outer.getBoundingClientRect()
     return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }

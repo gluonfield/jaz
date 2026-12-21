@@ -8,8 +8,8 @@ export const viteSuffixes = {
   name: 'vite-suffixes',
   setup(builder) {
     builder.onLoad({ filter: /\.css$/, namespace: 'file' }, () => ({ contents: '', loader: 'js' }))
-    builder.onResolve({ filter: /\?raw$/ }, ({ path, resolveDir }) => ({ path: join(resolveDir, path.slice(0, -4)), namespace: 'raw' }))
-    builder.onLoad({ filter: /.*/, namespace: 'raw' }, async ({ path }) => ({ contents: await readFile(path, 'utf8'), loader: 'text' }))
+    builder.onResolve({ filter: /\?raw$/ }, ({ path, resolveDir }) => ({ path: join(resolveDir, path), namespace: 'raw' }))
+    builder.onLoad({ filter: /.*/, namespace: 'raw' }, async ({ path }) => ({ contents: await readFile(path.slice(0, -4), 'utf8'), loader: 'text' }))
     builder.onResolve({ filter: /\?(worker|url)$/ }, ({ path }) => ({ path, namespace: 'unused' }))
     builder.onLoad({ filter: /.*/, namespace: 'unused' }, ({ path }) => ({ contents: path.endsWith('?worker') ? 'export default class extends EventTarget { postMessage() {} terminate() {} }' : 'export default ""', loader: 'js' }))
   },

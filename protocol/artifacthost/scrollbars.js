@@ -1,4 +1,6 @@
 (() => {
+  const INPUT_MS = 300;
+  const LINGER_MS = 900;
   let touched = -Infinity;
   const touch = () => {
     touched = performance.now();
@@ -9,10 +11,11 @@
   const timers = new WeakMap();
   document.addEventListener('scroll', (event) => {
     const box = event.target instanceof Element ? event.target : document.documentElement;
-    const shown = box.hasAttribute('data-scrolling');
-    if (!shown && performance.now() - touched > 300) return;
+    if (!box.hasAttribute('data-scrolling')) {
+      if (performance.now() - touched > INPUT_MS) return;
+      box.setAttribute('data-scrolling', '');
+    }
     clearTimeout(timers.get(box));
-    if (!shown) box.setAttribute('data-scrolling', '');
-    timers.set(box, setTimeout(() => box.removeAttribute('data-scrolling'), 900));
+    timers.set(box, setTimeout(() => box.removeAttribute('data-scrolling'), LINGER_MS));
   }, { capture: true, passive: true });
 })();

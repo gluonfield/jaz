@@ -1,5 +1,6 @@
 // Reads the bars at rest, while the person wheels the outer scroller, once it
-// settles, and while the page scrolls it on its own.
+// settles, and while the page scrolls it on its own, then an artifact page's
+// and a canvas card's.
 export default async function drive(window) {
   const page = (script) => window.webContents.executeJavaScript(script)
   const rest = await page('window.bars()')
@@ -8,5 +9,6 @@ export default async function drive(window) {
   const wheeled = await page('window.wheeled()')
   const settled = await page('window.settled()')
   const appScrolled = await page('window.scrollByApp()')
-  return { rest, wheeled, settled, appScrolled }
+  const artifacts = await page('window.artifacts()')
+  return { rest, wheeled, settled, appScrolled, artifacts }
 }
