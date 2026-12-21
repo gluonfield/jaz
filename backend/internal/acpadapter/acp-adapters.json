@@ -95,43 +95,43 @@
       }
     },
     "claude": {
-      "version": "0.118.1-jaz.1",
+      "version": "0.118.1-jaz.2",
       "assets": {
         "darwin-arm64": {
-          "url": "https://github.com/gluonfield/claude-agent-acp/releases/download/v0.118.1-jaz.1/claude-agent-acp-0.118.1-jaz.1-darwin-arm64.tar.gz",
-          "sha256": "47deb10dfa7ccc72b5da862bcf1b0f751f57dc607690b48650f6c69366a9ea64",
+          "url": "https://github.com/gluonfield/claude-agent-acp/releases/download/v0.118.1-jaz.2/claude-agent-acp-0.118.1-jaz.2-darwin-arm64.tar.gz",
+          "sha256": "5aa0f93b1876d992370492c9961f360c6977db4a3abd64bb89abeaddff5cc0a3",
           "binary": "claude-agent-acp",
           "env": {
             "CLAUDE_CODE_EXECUTABLE": "claude"
           }
         },
         "darwin-x64": {
-          "url": "https://github.com/gluonfield/claude-agent-acp/releases/download/v0.118.1-jaz.1/claude-agent-acp-0.118.1-jaz.1-darwin-x64.tar.gz",
-          "sha256": "73cfe5c262fead031ae788751c7d875e5d6ee965a78e33a22e1b094f91b1511e",
+          "url": "https://github.com/gluonfield/claude-agent-acp/releases/download/v0.118.1-jaz.2/claude-agent-acp-0.118.1-jaz.2-darwin-x64.tar.gz",
+          "sha256": "390983d888ff4ea8c95305d77e74be95ac72dd7a6fbc84143ec72710b714c899",
           "binary": "claude-agent-acp",
           "env": {
             "CLAUDE_CODE_EXECUTABLE": "claude"
           }
         },
         "linux-arm64": {
-          "url": "https://github.com/gluonfield/claude-agent-acp/releases/download/v0.118.1-jaz.1/claude-agent-acp-0.118.1-jaz.1-linux-arm64.tar.gz",
-          "sha256": "dbe1300ee6aaced2035212fb7f9e34a85a0180886bb86c43e3d0e778ce446f6c",
+          "url": "https://github.com/gluonfield/claude-agent-acp/releases/download/v0.118.1-jaz.2/claude-agent-acp-0.118.1-jaz.2-linux-arm64.tar.gz",
+          "sha256": "2b03a6c67cf263da10d6ec0f9701c8b46e75a9482795041928e0ff875c4bdeda",
           "binary": "claude-agent-acp",
           "env": {
             "CLAUDE_CODE_EXECUTABLE": "claude"
           }
         },
         "linux-x64": {
-          "url": "https://github.com/gluonfield/claude-agent-acp/releases/download/v0.118.1-jaz.1/claude-agent-acp-0.118.1-jaz.1-linux-x64.tar.gz",
-          "sha256": "4fce69287e5e73b6406287b908aa70b225598cfb3d7566c8b178347d863f4cf3",
+          "url": "https://github.com/gluonfield/claude-agent-acp/releases/download/v0.118.1-jaz.2/claude-agent-acp-0.118.1-jaz.2-linux-x64.tar.gz",
+          "sha256": "d552f8bae54cf6a94e7355dc017d52ab4da1153cede2d61a371c4a405d1bb2f0",
           "binary": "claude-agent-acp",
           "env": {
             "CLAUDE_CODE_EXECUTABLE": "claude"
           }
         },
         "win32-x64": {
-          "url": "https://github.com/gluonfield/claude-agent-acp/releases/download/v0.118.1-jaz.1/claude-agent-acp-0.118.1-jaz.1-win32-x64.tar.gz",
-          "sha256": "ee47fe4d2f20db0f3b85537c6cef3cd361932e103dc04a519eec8f17ecfd0dda",
+          "url": "https://github.com/gluonfield/claude-agent-acp/releases/download/v0.118.1-jaz.2/claude-agent-acp-0.118.1-jaz.2-win32-x64.tar.gz",
+          "sha256": "2acfc62d505364cfd423e58cddb3ed82c4dfd09ae16cf2be3df7893ffe26e387",
           "binary": "claude-agent-acp.exe",
           "env": {
             "CLAUDE_CODE_EXECUTABLE": "claude.exe"
