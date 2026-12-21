@@ -460,11 +460,10 @@ func TestProcessEnvUsesHostHomeForClaude(t *testing.T) {
 		t.Fatalf("CLAUDE_CONFIG_DIR = %q, want %q", env["CLAUDE_CONFIG_DIR"], wantConfigDir)
 	}
 	assertEnv(t, env, map[string]string{
-		"HOME":                      hostHome,
-		"CLAUDE_AGENT_ACP_PROTOCOL": "v1",
-		"PATH":                      "/bin",
-		"CLAUDE_CONFIG_DIR":         wantConfigDir,
-		"ANTHROPIC_CONFIG_DIR":      filepath.Join(wantConfigDir, "anthropic"),
+		"HOME":                 hostHome,
+		"PATH":                 "/bin",
+		"CLAUDE_CONFIG_DIR":    wantConfigDir,
+		"ANTHROPIC_CONFIG_DIR": filepath.Join(wantConfigDir, "anthropic"),
 	})
 }
 

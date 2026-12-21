@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -81,43 +82,26 @@ type agentPolicy struct {
 	promptSuggestions       bool
 }
 
-var baseReasoningEffortOptions = []ReasoningEffortOption{
-	{Value: "", Label: "Default"},
-	{Value: "minimal", Label: "Minimal"},
-	{Value: "low", Label: "Low"},
-	{Value: "medium", Label: "Medium"},
-	{Value: "high", Label: "High"},
-	{Value: "xhigh", Label: "Extra high"},
-}
-
-var standardReasoningEffortOptions = []ReasoningEffortOption{
-	{Value: "", Label: "Default"},
-	{Value: "low", Label: "Low"},
-	{Value: "medium", Label: "Medium"},
-	{Value: "high", Label: "High"},
-	{Value: "xhigh", Label: "Extra high"},
-}
-
-var claudeReasoningEffortOptions = append(append([]ReasoningEffortOption(nil), standardReasoningEffortOptions...),
-	ReasoningEffortOption{Value: "max", Label: "Max"},
-	ReasoningEffortOption{Value: claudeReasoningEffortUltracode, Label: "Ultracode"},
-)
-
-var extendedReasoningEffortOptions = append(append([]ReasoningEffortOption(nil), baseReasoningEffortOptions...),
-	ReasoningEffortOption{Value: "max", Label: "Max"},
-	ReasoningEffortOption{Value: "ultra", Label: "Ultra"},
-)
-
-var codexReasoningEffortOptions = append(append([]ReasoningEffortOption(nil), extendedReasoningEffortOptions...),
-	ReasoningEffortOption{Value: "persistent", Label: "Persistent"},
-)
-
-var openCodeReasoningEffortOptions = append(append([]ReasoningEffortOption(nil), baseReasoningEffortOptions...),
-	ReasoningEffortOption{Value: "max", Label: "Max"},
-)
-
-var museReasoningEffortOptions = append(append([]ReasoningEffortOption(nil), extendedReasoningEffortOptions...),
-	ReasoningEffortOption{Value: "none", Label: "None"},
+var (
+	defaultEffort = ReasoningEffortOption{Value: "", Label: "Default"}
+	lowToXHigh    = []ReasoningEffortOption{
+		{Value: "low", Label: "Low"},
+		{Value: "medium", Label: "Medium"},
+		{Value: "high", Label: "High"},
+		{Value: "xhigh", Label: "Extra high"},
+	}
+	maxEffort                      = ReasoningEffortOption{Value: "max", Label: "Max"}
+	standardReasoningEffortOptions = append([]ReasoningEffortOption{defaultEffort}, lowToXHigh...)
+	baseReasoningEffortOptions     = append([]ReasoningEffortOption{defaultEffort, {Value: "minimal", Label: "Minimal"}}, lowToXHigh...)
+	claudeReasoningEffortOptions   = append(slices.Clone(standardReasoningEffortOptions), maxEffort,
+		ReasoningEffortOption{Value: claudeReasoningEffortUltracode, Label: "Ultracode"})
+	openCodeReasoningEffortOptions = append(slices.Clone(baseReasoningEffortOptions), maxEffort)
+	extendedReasoningEffortOptions = append(slices.Clone(openCodeReasoningEffortOptions),
+		ReasoningEffortOption{Value: "ultra", Label: "Ultra"})
+	codexReasoningEffortOptions = append(slices.Clone(extendedReasoningEffortOptions),
+		ReasoningEffortOption{Value: "persistent", Label: "Persistent"})
+	museReasoningEffortOptions = append(slices.Clone(extendedReasoningEffortOptions),
+		ReasoningEffortOption{Value: "none", Label: "None"})
 )
 
 func agentPolicyForAgent(agentName string) agentPolicy {
@@ -226,10 +210,7 @@ func (p agentPolicy) sessionConfigModel(cfg AgentConfig) string {
 }
 
 func (p agentPolicy) reasoningEffortOptions() []ReasoningEffortOption {
-	if len(p.effortOptions) == 0 {
-		return nil
-	}
-	return append([]ReasoningEffortOption(nil), p.effortOptions...)
+	return slices.Clone(p.effortOptions)
 }
 
 func (p agentPolicy) supportsReasoningEffort(value string) bool {

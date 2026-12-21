@@ -892,7 +892,7 @@ test('cloudThreadToSession preserves failed error text and resolves Codex/Claude
   const profiles = [
     { profile_id: 'vertex-default', provider: 'vertex', agent: 'gemini', default_model: 'google/gemini-4-neon', default_effort: 'high', models: [{ value: 'google/gemini-4-neon', label: 'Gemini 4 Neon' }] },
     { profile_id: 'acp:codex', provider: 'codex_oauth', agent: 'codex', default_model: 'gpt-6.2-sol', default_effort: 'high', models: [{ value: 'gpt-6.2-sol', label: 'GPT-6.2 Sol' }] },
-    { profile_id: 'acp:claude', provider: 'anthropic', agent: 'claude', default_model: 'claude-opus-5-6', default_effort: 'high', models: [{ value: 'claude-opus-5-6', label: 'Claude Opus 5.6' }] },
+    { profile_id: 'acp:claude', provider: 'anthropic', agent: 'claude', default_model: 'claude-opus-5-6', default_effort: 'medium', models: [{ value: 'claude-opus-5-6', label: 'Claude Opus 5.6' }] },
     { profile_id: 'acp:antigravity', provider: 'gemini', agent: 'antigravity', default_model: 'gemini-4-neon', default_effort: 'high', models: [{ value: 'gemini-4-neon', label: 'Gemini 4 Neon' }] },
     { profile_id: 'acp:grok', provider: 'grok', agent: 'grok', default_model: 'grok-4.7', default_effort: 'high', models: [{ value: 'grok-4.7', label: 'Grok 4.7' }] },
   ]
