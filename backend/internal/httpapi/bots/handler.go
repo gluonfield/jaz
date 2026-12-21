@@ -78,7 +78,10 @@ func (h *Handler) CreateGroup(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 	var input botcore.UpdateBot
-	if !decode(w, r, &input) {
+	decoder := json.NewDecoder(r.Body)
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&input); err != nil {
+		httpapi.WriteError(w, http.StatusBadRequest, err)
 		return
 	}
 	id := r.PathValue("bot")

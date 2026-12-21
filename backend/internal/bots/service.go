@@ -337,17 +337,6 @@ func (s *Service) Update(ctx context.Context, id string, input UpdateBot) (Bot, 
 	if (input.Agent != nil || input.Model != nil) && record.Kind != KindBot {
 		return Bot{}, errors.New("only a bot has an agent")
 	}
-	var doc storage.LocalInstruction
-	if input.Prompt != nil {
-		if record.Kind != KindBot {
-			return Bot{}, errors.New("only a bot has Instructions")
-		}
-		rules := strings.TrimSpace(*input.Prompt)
-		if len(rules) > botdoc.MaxBytes {
-			return Bot{}, errors.New("bot document too large")
-		}
-		doc = botDocument(id, botdoc.Instructions, rules)
-	}
 	if input.Members != nil && record.Kind != KindGroup {
 		return Bot{}, errors.New("only a group has members")
 	}
@@ -371,7 +360,7 @@ func (s *Service) Update(ctx context.Context, id string, input UpdateBot) (Bot, 
 			return Bot{}, err
 		}
 	}
-	if err := s.store.SaveBotWithInstructions(record, doc); err != nil {
+	if err := s.store.SaveBot(record); err != nil {
 		return Bot{}, err
 	}
 	if input.Agent != nil || input.Model != nil {

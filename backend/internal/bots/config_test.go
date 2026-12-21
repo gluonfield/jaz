@@ -290,7 +290,7 @@ func TestConfiguredPromptReachesOwnAndGroupChats(t *testing.T) {
 func TestBotPromptIsPersistedBeforeModelResume(t *testing.T) {
 	root := t.TempDir()
 	service, store, _ := newConfiguredBotService(t, root)
-	bot, err := service.Create(t.Context(), CreateBot{Name: "Research", Agent: "fixture", Prompt: "Old instructions."})
+	bot, err := service.Create(t.Context(), CreateBot{Name: "Research", Agent: "fixture", Prompt: "Old instructions.", instructionOrigin: configOrigin})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -313,7 +313,7 @@ func TestBotPromptIsPersistedBeforeModelResume(t *testing.T) {
 	}, log.New(io.Discard))
 	t.Cleanup(manager.Close)
 	service.threads = manager
-	if _, err := service.Update(t.Context(), bot.ID, UpdateBot{Prompt: new("New instructions."), Model: new("new-model")}); err == nil {
+	if err := service.Declare(t.Context(), []Config{{Name: "Research", Prompt: "New instructions.", Model: "new-model"}}); err == nil {
 		t.Fatal("unavailable fixture executable accepted a live model change")
 	}
 	if len(supplied) != 2 || supplied[1] != "## Instructions\n\nNew instructions." {

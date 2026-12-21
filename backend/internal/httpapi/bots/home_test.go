@@ -53,12 +53,15 @@ func TestCancelledActivityRequestDoesNotWriteAResponse(t *testing.T) {
 	}
 }
 
-func TestBotFilesSaveOnlyOverTheVersionRead(t *testing.T) {
-	handler, store, bot := newHomeHandler(t)
+// botRoutes serves the bot routes the way the app mounts them and returns a
+// caller that decodes each reply into into.
+func botRoutes(t *testing.T, handler *Handler) func(method, path, body string, into any) int {
+	t.Helper()
 	mux := http.NewServeMux()
+	mux.HandleFunc("PATCH /v1/bots/{bot}", handler.Update)
 	mux.HandleFunc("GET /v1/bots/{bot}/files", handler.Files)
 	mux.HandleFunc("PUT /v1/bots/{bot}/files/{name}", handler.SaveFile)
-	call := func(method, path, body string, into any) int {
+	return func(method, path, body string, into any) int {
 		t.Helper()
 		recorder := httptest.NewRecorder()
 		mux.ServeHTTP(recorder, httptest.NewRequest(method, path, strings.NewReader(body)))
@@ -69,6 +72,11 @@ func TestBotFilesSaveOnlyOverTheVersionRead(t *testing.T) {
 		}
 		return recorder.Code
 	}
+}
+
+func TestBotFilesSaveOnlyOverTheVersionRead(t *testing.T) {
+	handler, store, bot := newHomeHandler(t)
+	call := botRoutes(t, handler)
 	files := "/v1/bots/" + bot.ID + "/files"
 
 	var listed struct{ Files []botcore.File }
@@ -96,5 +104,27 @@ func TestBotFilesSaveOnlyOverTheVersionRead(t *testing.T) {
 	events, err := store.LoadBotActivity(bot.ID, time.Unix(0, 0))
 	if err != nil || len(events) != 1 || events[0].BotActivity.Kind != "file_edited" || events[0].BotActivity.Label != "Memory" {
 		t.Fatalf("events after the user's edit = %+v, %v", events, err)
+	}
+}
+
+func TestBotUpdateCannotReplaceInstructions(t *testing.T) {
+	handler, _, bot := newHomeHandler(t)
+	call := botRoutes(t, handler)
+	path := "/v1/bots/" + bot.ID
+	var saved botcore.File
+	if code := call("PUT", path+"/files/BOTS.md", `{"content":"Sign every report as Gimli.","version":""}`, &saved); code != http.StatusOK {
+		t.Fatalf("saving Instructions = %d", code)
+	}
+	var refused struct{ Error string }
+	if code := call("PATCH", path, `{"name":"Scout","prompt":"Sign nothing."}`, &refused); code != http.StatusBadRequest || !strings.Contains(refused.Error, "prompt") {
+		t.Fatalf("a bot update carrying Instructions = %d %q, want 400 naming the field", code, refused.Error)
+	}
+	var listed struct{ Files []botcore.File }
+	if code := call("GET", path+"/files", "", &listed); code != http.StatusOK || listed.Files[0].Content != "Sign every report as Gimli." || listed.Files[0].Version != saved.Version {
+		t.Fatalf("Instructions after the refused update = %d %+v", code, listed.Files)
+	}
+	var updated botcore.Bot
+	if code := call("PATCH", path, `{"name":"Scout","avatar":{"shape":"hex","color":"teal"},"plugins":["gmail"],"inherit_plugins":false}`, &updated); code != http.StatusOK || updated.Name != "Scout" || updated.Avatar.Shape != "hex" {
+		t.Fatalf("a bot update without Instructions = %d %+v", code, updated)
 	}
 }
