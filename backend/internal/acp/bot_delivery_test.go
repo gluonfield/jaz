@@ -196,7 +196,9 @@ func TestEarlyPeerReplySurvivesServiceAndProviderRestart(t *testing.T) {
 
 func TestThreadABotStartsForAnotherBotReportsBackToThatBotAcrossARestart(t *testing.T) {
 	store, root := newTestStore(t)
-	jaz := startJaz(t, testContext(t), store, root, map[string]string{})
+	// Each thread's agent has its own session, so the helper's held tool call
+	// is not credited to the worker.
+	jaz := startJaz(t, testContext(t), store, root, map[string]string{"JAZ_FAKE_ACP_UNIQUE_SESSION": "1"})
 	asker, helper := jaz.newBot("Asker"), jaz.newBot("Helper")
 	turns := make(chan acp.InternalTurnRequest, 8)
 	worker := make(chan string, 1)
@@ -237,7 +239,7 @@ func TestThreadABotStartsForAnotherBotReportsBackToThatBotAcrossARestart(t *test
 
 	jaz.manager.Close()
 	jaz = startJaz(t, jaz.ctx, store, root, map[string]string{
-		"JAZ_FAKE_ACP_RESUME": "1", "JAZ_FAKE_ACP_HOLD_TEXT": "[result for the bot that asked]",
+		"JAZ_FAKE_ACP_UNIQUE_SESSION": "1", "JAZ_FAKE_ACP_RESUME": "1", "JAZ_FAKE_ACP_HOLD_TEXT": "[result for the bot that asked]",
 	})
 	jaz.server.ACP = act(jaz)
 	jaz.recover()
