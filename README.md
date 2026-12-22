@@ -148,9 +148,11 @@ remote server you connect to over HTTP.
   memory, and tools; owns your credentials and workspaces. REST + SSE; drives agents
   over [ACP](https://agentclientprotocol.com) and tools over MCP.
 - **Desktop** (`frontend/`, Electron + React) — the control surface. Runs the backend
-  locally by default, or connects to a remote one over HTTP with a per-device token.
+  locally by default, or connects to a remote one with an access token.
 
 Running the backend on a server: see [`docs/remote-backend.md`](docs/remote-backend.md).
+
+To connect an iPhone or iPad to Jaz on your Mac, see [Jaz for iOS over Tailscale](docs/tailscale-mobile.md).
 
 ### Paired shell on Linux and Windows
 

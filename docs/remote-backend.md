@@ -2,6 +2,8 @@
 
 Jaz can run with the backend on a server and desktop, browser, or mobile clients on user devices. The backend owns sessions, memory, tools, credentials, workspaces, and connected-device policy. Clients are control surfaces.
 
+For iPhone or iPad access to Jaz Desktop on a Mac, follow [Jaz for iOS over Tailscale](tailscale-mobile.md).
+
 ## Server Setup
 
 Install a release backend on a Linux server:
@@ -229,22 +231,13 @@ JAZ_API_URL=https://jaz.example.com bun run dev
 
 The browser client is a static web app. Host `frontend/dist-web` on any static host, for example `https://web.jaz.chat` or a self-hosted origin. It connects directly to the backend URL the user supplies; the backend is not involved in serving the web app.
 
-An approved device can share a one-use enrollment link. To open it in the browser client, put its invitation in the fragment:
-
-```text
-https://web.jaz.chat/#server=https%3A%2F%2Fjaz.example.com&key=...
-```
-
-
-After a successful connection, the browser saves the backend URL in `localStorage` and the device credential encrypted in IndexedDB with a non-exportable AES-GCM key, bound to the backend origin. Refreshing the page revalidates the saved device with the server before reconnecting. Switching from `web.jaz.chat` to a self-hosted copy starts with separate browser storage. Forget removes the saved login; if site storage is unavailable, access lasts for the current page session.
+After a successful connection, the browser saves the backend URL in `localStorage` and encrypts the access token in IndexedDB with a non-exportable AES-GCM key, bound to the backend origin. Refreshing the page revalidates the saved login with the server before reconnecting. Switching from `web.jaz.chat` to a self-hosted copy starts with separate browser storage. Forget removes the saved login. If site storage is unavailable, access lasts for the current page session.
 
 Trusted browser origins may call a private or loopback backend, for example `http://localhost:5299`, as long as the browser allows the request. Jaz answers normal CORS preflights and Chrome Private Network Access preflights with `Access-Control-Allow-Private-Network: true`.
 
 Additional self-hosted browser origins must be explicitly listed with `--allowed-origins=https://app.example.com`. The public backend origin, Jaz web origins and loopback development origins are supported by default.
 
 ### Self-host the app and backend behind one origin (optional)
-
-You only need this to reach the backend from a **browser** client. The Electron desktop app connects straight to a remote backend over plain HTTP, so it needs none of this — TLS and a reverse proxy matter only because a browser blocks an HTTPS page from calling a plain-HTTP backend (mixed content).
 
 One HTTPS origin serves the web build at `/` and reverse-proxies the API to a backend that stays on `localhost`. The browser only talks to that origin (no mixed content, no CORS) and the backend is never exposed; the proxy is pure routing — requests still originate in the browser. This assumes the backend is already installed and running (see [Server Setup](#server-setup)).
 
@@ -282,7 +275,7 @@ Keep `:5299` out of the firewall; open only `:80` and `:443`.
 sudo apt-get install -y caddy        # or download from caddyserver.com/download
 sudo tee /etc/caddy/Caddyfile >/dev/null <<EOF
 $HOST {
-    @api path /v1/* /health
+    @api path /v1/* /health /.well-known/jaz-server
     handle @api {
         reverse_proxy 127.0.0.1:5299
     }
@@ -298,7 +291,7 @@ sudo systemctl reload caddy          # or run directly: sudo caddy run --config 
 
 Caddy provisions the cert on first start (needs `:80`/`:443` reachable) and upgrades websocket/SSE streams automatically.
 
-Two lines in that `handle` block are load-bearing. **`try_files {path} /index.html` is the single-page-app fallback:** routes like `/new` or `/sessions/<id>` are client-side only — no such file exists on disk — so opening one directly or hard-refreshing it would 404 without this. `try_files` serves the real asset when the path matches a file and otherwise rewrites the request to `index.html`, letting the app's router resolve the route in the browser. It must come **before** `file_server`. And the `@api` block must stay **above** the web `handle` so `/v1/*` and `/health` reach the backend instead of falling through to `index.html`. Verify with `curl -sI https://$HOST/new | head -1` — it should report `200` and `Content-Type: text/html`, not `404`. The same fallback is required on any static host that serves the web build (nginx: `try_files $uri /index.html;`). Hosts that read a `_redirects` file — Cloudflare Pages, Netlify — are already covered: the build ships one at the deploy root (`frontend/src/renderer/public/_redirects` → `dist-web/_redirects`) with `/*  /index.html  200`.
+Two lines in that `handle` block are load-bearing. **`try_files {path} /index.html` is the single-page-app fallback:** routes like `/new` or `/sessions/<id>` are client-side only — no such file exists on disk — so opening one directly or hard-refreshing it would 404 without this. `try_files` serves the real asset when the path matches a file and otherwise rewrites the request to `index.html`, letting the app's router resolve the route in the browser. It must come **before** `file_server`. And the `@api` block must stay **above** the web `handle` so API requests reach the backend instead of falling through to `index.html`. Verify with `curl -sI https://$HOST/new | head -1` — it should report `200` and `Content-Type: text/html`, not `404`. The same fallback is required on any static host that serves the web build (nginx: `try_files $uri /index.html;`). Hosts that read a `_redirects` file — Cloudflare Pages, Netlify — are already covered: the build ships one at the deploy root (`frontend/src/renderer/public/_redirects` → `dist-web/_redirects`) with `/*  /index.html  200`.
 
 **5. Verify and connect.**
 
@@ -306,31 +299,17 @@ Two lines in that `handle` block are load-bearing. **`try_files {path} /index.ht
 curl -fsS https://$HOST/health        # -> {"ok":true,...}
 ```
 
-Open the server URL in Jaz and request device approval. For the first device on
-a headless server, approve its pending request over SSH with `jaz devices approve`.
-The desktop app can bootstrap locally from its protected root credential.
+Connect using the HTTPS server URL and the `api_key` from `<root>/auth.json` as
+the access token. On the server, startup logs show the file path under
+`client key`. The token grants full access to the backend, so share it only
+with trusted clients.
 
-Server logs print the public base URL and protected auth file path. The root key
-stays on the server for local bootstrap, recovery and authenticated agent MCP
-connections; remote clients receive device credentials or bounded invitations.
+## Credentials
 
-## Connected Devices
-
-Each installation has a random, revocable bearer credential, stored as a hash
-on the server. Devices in Settings lists approved, pending and revoked devices.
-Revoking a device closes its active streams and cancels its unused invitations.
-
-**Add Device** produces a one-use enrollment invitation that expires in ten
-minutes. The invitation sits in the link fragment and is exchanged for a separate
-device credential. It carries no permanent root authority. Entering the base URL
-instead creates a pending request that an approved device or server operator
-must approve.
-
-Pairing proof is sent in `X-Jaz-Pairing-Secret` and redeemed once for a fresh
-credential. Browser event streams and embedded files use one-minute resource tickets
-from the authenticated `/v1/auth/check` response. Native clients use Authorization
-headers; browser WebSockets and the Chrome bridge use a WebSocket subprotocol. Durable `?key=` resource
-authentication is rejected.
+Clients send the token as an Authorization bearer credential. Browser event
+streams and embedded files can use short-lived resource tickets from the
+authenticated `/v1/auth/check` response. Browser WebSockets and the Chrome
+bridge use a WebSocket subprotocol.
 
 OAuth credentials are encrypted with AES-256-GCM and bound to their account ID.
 The separate 32-byte key defaults to `<root>/secrets.key`; `JAZ_SECRET_KEY_FILE`
@@ -341,23 +320,4 @@ purged. The runtime directory is private and DB/WAL files use mode 0600.
 Desktop credentials use the OS encryption service; iOS uses Keychain.
 
 Upgrade the server and desktop client together, stopping the old server before
-opening its database with the upgraded binary. Existing per-device credentials
-continue to work. Unused invitations and resource tickets expire on restart.
-
-## Device CLI
-
-The backend binary can inspect and approve devices directly against the Jaz root:
-
-```sh
-jaz devices --root /var/lib/jaz
-jaz devices --root /var/lib/jaz approve <pairing-or-device-id>
-```
-
-If `--root` is omitted, the command uses the configured `jaz.root`, so on a systemd host this also works with the service config environment:
-
-```sh
-APPLICATION_CONFIG=/etc/jaz/application.yaml jaz devices
-APPLICATION_CONFIG=/etc/jaz/application.yaml jaz devices approve <pairing-or-device-id>
-```
-
-The listing includes display metadata for each approved device and pending request. Approval accepts either the pending pairing request ID or the pending device ID shown by `jaz devices`.
+opening its database with the upgraded binary.
