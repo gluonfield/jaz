@@ -153,9 +153,23 @@ window.scenario = async () => {
   record(bot.id, says(5, 'Here is one more.'))
   show(bot.id, view(bot.id))
   const botAgain = await foot()
+  let arrival: Animation | undefined
+  const started = (event: AnimationEvent) => {
+    if (!(event.target instanceof HTMLElement) || event.target.textContent?.includes('And one that is new.') !== true) return
+    arrival = event.target.getAnimations().find((animation) => animation instanceof CSSAnimation && animation.animationName === event.animationName)
+    arrival?.pause()
+  }
+  element.addEventListener('animationstart', started)
   record(bot.id, says(6, 'And one that is new.'))
-  await until('the new message never came', () => rows().at(-1)?.textContent === 'And one that is new.')
-  const chat = { opened: botOpened, again: botAgain, arrives: await foot() > 3 }
+  await until('the new message did not animate', () => arrival)
+  element.removeEventListener('animationstart', started)
+  const path = new Set<number>()
+  for (let frame = 0; frame < 25; frame++) {
+    arrival!.currentTime = Number(arrival!.effect!.getTiming().duration) * frame / 24
+    path.add(await inPaint(() => bottom(rows().at(-1))!))
+  }
+  arrival!.finish()
+  const chat = { opened: botOpened, again: botAgain, arrives: path.size > 3 }
 
   // Away while the agent worked on: what it wrote is replayed on return.
   await visit('working')
