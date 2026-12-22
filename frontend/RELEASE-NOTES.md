@@ -1,6 +1,8 @@
-# v0.0.334
+# v0.0.335
 
-Changes since v0.0.333
+Changes since v0.0.334
 
-- Agents can inspect, create and check PowerPoint presentations with a built-in workflow.
+- Preview STEP and other 3D models in the side panel.
+- Search Google from a new side-panel tab.
+- Updated coding-agent models and sign-in support.
 - Bug fixes and UI improvements.
