@@ -16,14 +16,17 @@ test('agent screenshots leave the page on screen at its full size', async () => 
     expect(built.logs).toEqual([])
   }, { timeout: 24_000 })
   expect(seen).toBe(false)
+  const { density } = result.clips
+  expect(density).toBeGreaterThan(0)
   expect(result).toEqual({
     overlapped: [600, 400],
     stalled: [600, 400],
     clips: {
-      whole: { width: 1200, height: 800, first: 'blue', last: 'red' },
-      scaled: { width: 200, height: 100, first: 'magenta', last: 'magenta' },
-      zoomed: { width: 500, height: 250, first: 'magenta', last: 'magenta' },
-      partlyVisible: { width: 200, height: 200, first: 'blue', last: 'red' },
+      density,
+      whole: { width: 600 * density, height: 400 * density, first: 'blue', last: 'red' },
+      scaled: { width: 100 * density, height: 50 * density, first: 'magenta', last: 'magenta' },
+      zoomed: { width: 250 * density, height: 125 * density, first: 'magenta', last: 'magenta' },
+      partlyVisible: { width: 100 * density, height: 100 * density, first: 'blue', last: 'red' },
       outside: 'The clip is outside the visible page. Scroll it into view first; clip coordinates are relative to the document.',
       beyond: 'captureBeyondViewport would resize the page on screen. Scroll and capture what is visible instead.',
     },

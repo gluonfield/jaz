@@ -12,7 +12,6 @@ import { app, BrowserWindow, nativeImage, webContents } from 'electron'
 const [output] = process.argv.slice(2)
 if (process.platform === 'darwin') app.setActivationPolicy('prohibited')
 app.disableHardwareAcceleration()
-app.commandLine.appendSwitch('force-device-scale-factor', '2')
 app.setPath('userData', join(output, 'profile'))
 
 const page = (color) => `<!doctype html><style>
@@ -66,14 +65,14 @@ async function run() {
     return { guest: webContents.fromId(id), command }
   }
   // Waits for the pane to paint `color`, then finds where the page's bottom right corner is painted.
-  const corner = async (color) => {
+  const corner = async (color, density) => {
     for (;;) {
       const image = await window.webContents.capturePage({ x: 0, y: 0, width: 600, height: 400 }, { stayHidden: true })
       const { width, height, at } = pixels(image)
       if (at(2, 2) !== color) continue
       for (let y = height - 1; y >= 0; y -= 1) {
         for (let x = width - 1; x >= 0; x -= 1) {
-          if (at(x, y) === 'red') return [(x + 1) / 2, (y + 1) / 2]
+          if (at(x, y) === 'red') return [(x + 1) / density, (y + 1) / density]
         }
       }
     }
@@ -83,17 +82,17 @@ async function run() {
     const { guest, command } = await open()
     await Promise.all([command('Page.captureScreenshot', SMALL), command('Page.captureScreenshot', SMALL)])
     await guest.executeJavaScript('new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))')
-    return corner('blue')
+    return corner('blue', await guest.executeJavaScript('devicePixelRatio'))
   }
 
   // A hidden page draws no frames, so its capture is still waiting when a new site replaces the renderer.
   const stalled = async () => {
-    const { command } = await open()
+    const { guest, command } = await open()
     await host("view.style.visibility = 'hidden'")
     void command('Page.captureScreenshot', SMALL).catch(() => {})
     await command('Jaz.navigate', { url: `http://localhost:${port}/lime` })
     await host("view.style.visibility = 'visible'")
-    return corner('lime')
+    return corner('lime', await guest.executeJavaScript('devicePixelRatio'))
   }
 
   const clips = async () => {
@@ -108,7 +107,9 @@ async function run() {
       }
     }
     await guest.executeJavaScript('scrollTo(0, 800)')
+    const density = await guest.executeJavaScript('devicePixelRatio')
     const result = {
+      density,
       whole: await capture({ format: 'png' }),
       scaled: await capture({ clip: { x: 100.2, y: 900.2, width: 200, height: 100, scale: 0.5 } }),
       partlyVisible: await capture({ clip: { x: 500, y: 1100, width: 300, height: 300, scale: 1 } }),
