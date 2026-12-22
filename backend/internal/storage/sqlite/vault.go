@@ -168,23 +168,21 @@ func (s *Store) CreateVaultItem(ctx context.Context, record storage.VaultItemRec
 func (s *Store) UpdateVaultItem(ctx context.Context, record storage.VaultItemRecord) (storage.VaultItem, error) {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
-	if record.Item.UpdatedAt.IsZero() {
-		record.Item.UpdatedAt = time.Now().UTC()
-	}
 	sealed, err := s.encryptVaultSecret(record.Item.ID, record.Secret)
 	if err != nil {
 		return storage.VaultItem{}, err
 	}
 	updatedAt, err := vaultdb.New(s.db).UpdateVaultItem(ctx, vaultdb.UpdateVaultItemParams{
-		Label:           record.Item.Label,
-		OriginsJson:     marshalJSONString(record.Item.Origins, "[]"),
-		MetaJson:        encodeVaultMeta(record.Item),
-		SecretEncrypted: sealed,
-		UpdatedAtMs:     timeToMs(record.Item.UpdatedAt),
-		ID:              record.Item.ID,
+		Label:               record.Item.Label,
+		OriginsJson:         marshalJSONString(record.Item.Origins, "[]"),
+		MetaJson:            encodeVaultMeta(record.Item),
+		SecretEncrypted:     sealed,
+		UpdatedAtMs:         time.Now().UnixMilli(),
+		PreviousUpdatedAtMs: timeToMs(record.Item.UpdatedAt),
+		ID:                  record.Item.ID,
 	})
 	if errors.Is(err, sql.ErrNoRows) {
-		return storage.VaultItem{}, storage.ErrVaultItemNotFound
+		return storage.VaultItem{}, storage.ErrVaultItemChanged
 	}
 	if err != nil {
 		return storage.VaultItem{}, err

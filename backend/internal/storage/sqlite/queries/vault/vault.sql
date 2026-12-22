@@ -31,7 +31,7 @@ SET label = sqlc.arg(label),
     meta_json = sqlc.arg(meta_json),
     secret_encrypted = sqlc.arg(secret_encrypted),
     updated_at_ms = max(updated_at_ms + 1, CAST(sqlc.arg(updated_at_ms) AS INTEGER))
-WHERE id = sqlc.arg(id)
+WHERE id = sqlc.arg(id) AND updated_at_ms = sqlc.arg(previous_updated_at_ms)
 RETURNING updated_at_ms;
 
 -- name: UpdateVaultItemSecret :exec

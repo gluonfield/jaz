@@ -195,17 +195,18 @@ SET label = ?1,
     meta_json = ?3,
     secret_encrypted = ?4,
     updated_at_ms = max(updated_at_ms + 1, CAST(?5 AS INTEGER))
-WHERE id = ?6
+WHERE id = ?6 AND updated_at_ms = ?7
 RETURNING updated_at_ms
 `
 
 type UpdateVaultItemParams struct {
-	Label           string `json:"label"`
-	OriginsJson     string `json:"origins_json"`
-	MetaJson        string `json:"meta_json"`
-	SecretEncrypted string `json:"secret_encrypted"`
-	UpdatedAtMs     int64  `json:"updated_at_ms"`
-	ID              string `json:"id"`
+	Label               string `json:"label"`
+	OriginsJson         string `json:"origins_json"`
+	MetaJson            string `json:"meta_json"`
+	SecretEncrypted     string `json:"secret_encrypted"`
+	UpdatedAtMs         int64  `json:"updated_at_ms"`
+	ID                  string `json:"id"`
+	PreviousUpdatedAtMs int64  `json:"previous_updated_at_ms"`
 }
 
 func (q *Queries) UpdateVaultItem(ctx context.Context, arg UpdateVaultItemParams) (int64, error) {
@@ -216,6 +217,7 @@ func (q *Queries) UpdateVaultItem(ctx context.Context, arg UpdateVaultItemParams
 		arg.SecretEncrypted,
 		arg.UpdatedAtMs,
 		arg.ID,
+		arg.PreviousUpdatedAtMs,
 	)
 	var updated_at_ms int64
 	err := row.Scan(&updated_at_ms)

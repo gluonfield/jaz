@@ -12,6 +12,7 @@ const (
 	VaultKindIdentity = "identity"
 )
 
+var ErrVaultItemChanged = errors.New("vault item changed, please retry")
 var ErrVaultItemNotFound = errors.New("vault item not found")
 
 // VaultItem holds non-secret metadata safe for UI listing and LLM discovery.

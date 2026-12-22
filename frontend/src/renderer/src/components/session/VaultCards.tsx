@@ -24,7 +24,8 @@ export function VaultApprovalCard({
   const approval = permission?.vault_approval
   const workspaceID = activeCloudWorkspace(useCloudSession())?.id
   const requestedAt = Date.parse(event.at)
-  const { data: cardholderName } = useQuery({
+  const queryClient = useQueryClient()
+  const { data: card, isPending } = useQuery({
     ...vaultItemsQuery('card', '', workspaceID),
     enabled: Boolean(approval?.item_id),
     select: (items) => items.find((item) =>
@@ -34,7 +35,7 @@ export function VaultApprovalCard({
       item.card_last4 === approval.card_last4 &&
       item.card_exp_month === approval.card_exp_month &&
       item.card_exp_year === approval.card_exp_year
-    )?.cardholder_name,
+    ),
   })
   const [localSelection, setLocalSelection] = useState('')
   const [submitting, setSubmitting] = useState('')
@@ -44,12 +45,13 @@ export function VaultApprovalCard({
   const selected = localSelection || resolution?.selected_option_id || permission.selected_option_id || ''
   const status = normalized(resolution?.status || permission.status)
   const cancelled = status === 'cancelled'
-  const approved = selected === 'approve_once'
+  const approved = selected === 'approve_once' || selected === 'allow_site'
   const denied = selected === 'deny' || cancelled
   const locked = Boolean(selected) || cancelled || Boolean(submitting)
-  const merchant = approval.merchant_origin?.trim()
+  const merchant = approval.merchant_origin
+  const validSite = merchant?.startsWith('https://') && !merchant.includes('*') && URL.parse(merchant)?.origin === merchant
 
-  const decide = async (optionID: 'approve_once' | 'deny') => {
+  const decide = async (optionID: string) => {
     setSubmitting(optionID)
     setError('')
     try {
@@ -58,6 +60,7 @@ export function VaultApprovalCard({
         option_id: optionID,
       })
       setLocalSelection(optionID)
+      if (optionID === 'allow_site') void queryClient.invalidateQueries({ queryKey: keys.vaultRoot })
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Approval response failed.')
     } finally {
@@ -75,7 +78,7 @@ export function VaultApprovalCard({
         {approved ? (
           <span className="inline-flex shrink-0 items-center gap-1 text-[12px] font-medium text-ok">
             <Check className="size-3.5" aria-hidden />
-            Approved once
+            {selected === 'allow_site' ? 'Approved for this site' : 'Approved once'}
           </span>
         ) : denied ? (
           <span className="inline-flex shrink-0 items-center gap-1 text-[12px] font-medium text-danger">
@@ -86,7 +89,7 @@ export function VaultApprovalCard({
       </div>
 
       <div className="mt-3 flex min-w-0 flex-wrap items-start gap-3">
-        <PaymentCardFace card={{ ...approval, cardholder_name: cardholderName }} className="max-w-[13rem]" />
+        <PaymentCardFace card={{ ...approval, cardholder_name: card?.cardholder_name }} className="max-w-[13rem]" />
         <dl className="grid min-w-0 flex-[1_1_13rem] gap-2 rounded-control border border-border bg-bg px-3 py-2 text-[12px]">
           <div>
             <dt className="text-ink-3">Merchant</dt>
@@ -103,22 +106,30 @@ export function VaultApprovalCard({
 
       {!approved && !denied ? (
         <div className="mt-2.5 flex flex-wrap items-center gap-2">
-          <Button variant="primary" disabled={locked || !merchant} onClick={() => void decide('approve_once')}>
-            {submitting === 'approve_once' ? (
-              <LoaderCircle className="size-3.5 animate-spin" aria-hidden />
-            ) : (
-              <ShieldCheck className="size-3.5" aria-hidden />
-            )}
-            Approve once
-          </Button>
-          <Button variant="soft" disabled={locked} onClick={() => void decide('deny')}>
-            {submitting === 'deny' ? (
-              <LoaderCircle className="size-3.5 animate-spin" aria-hidden />
-            ) : (
-              <X className="size-3.5" aria-hidden />
-            )}
-            Deny
-          </Button>
+          {permission.options?.map(({ id, name }) => {
+            const deny = id === 'deny'
+            if (!deny && id !== 'approve_once' && id !== 'allow_site') return null
+            const Icon = deny ? X : ShieldCheck
+            return (
+              <Button
+                key={id}
+                variant={id === 'approve_once' ? 'primary' : 'soft'}
+                className="h-auto min-h-8 max-w-full py-1"
+                disabled={locked || (!deny && (!validSite || !card))}
+                onClick={() => void decide(id)}
+              >
+                {submitting === id ? (
+                  <LoaderCircle className="size-3.5 shrink-0 animate-spin" aria-hidden />
+                ) : (
+                  <Icon className="size-3.5 shrink-0" aria-hidden />
+                )}
+                <span className="min-w-0">{name}</span>
+              </Button>
+            )
+          })}
+          {validSite && !isPending && !card ? (
+            <p className="w-full text-[12px] text-danger">Couldn’t verify this card. Request autofill again.</p>
+          ) : null}
         </div>
       ) : null}
 

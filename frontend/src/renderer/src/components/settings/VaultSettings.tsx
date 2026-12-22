@@ -44,12 +44,45 @@ function itemSubtitle(item: VaultItem): string {
   return [item.email, item.city_country].filter(Boolean).join(' · ')
 }
 
+function ApprovedSites({ item, workspaceID }: { item: VaultItem; workspaceID?: string }) {
+  const queryClient = useQueryClient()
+  const toast = useToast()
+  const revoke = useMutation({
+    mutationFn: (origin: string) => updateVaultItem(item.id, {
+      replace_origins: true,
+      origins: item.origins?.filter((site) => site !== origin),
+    }, workspaceID),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: keys.vaultRoot }),
+    onError: (err: Error) => toast(`Couldn't revoke site: ${err.message}`, 'danger'),
+  })
+
+  return (
+    <div className="relative mt-2 text-[12px]">
+      <p className="text-ink-3">Approved sites</p>
+      {item.origins?.map((origin) => (
+        <div key={origin} className="flex items-center justify-between gap-2">
+          <span className="min-w-0 text-ink-2 [overflow-wrap:anywhere]">{origin}</span>
+          <Button
+            size="sm"
+            variant="danger"
+            aria-label={`Revoke ${origin} for ${item.label}`}
+            disabled={revoke.isPending}
+            onClick={() => revoke.mutate(origin)}
+          >
+            Revoke
+          </Button>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 export function VaultSettings() {
   const queryClient = useQueryClient()
   const toast = useToast()
   const cloud = useCloudSession()
   const workspaceID = activeCloudWorkspace(cloud)?.id
-  const itemsQuery = useQuery(vaultItemsQuery('', '', workspaceID))
+  const itemsQuery = useQuery({ ...vaultItemsQuery('', '', workspaceID), staleTime: 0 })
 
   const [filter, setFilter] = useState<FilterKind>('all')
   const [search, setSearch] = useState('')
@@ -148,21 +181,26 @@ export function VaultSettings() {
                     key={item.id}
                     className="group/row relative flex items-center gap-3 rounded-control px-2.5 py-2 transition-colors duration-150 hover:bg-list-hover"
                   >
-                    <button
-                      type="button"
-                      onClick={() => edit(item)}
-                      className="flex min-w-0 flex-1 cursor-pointer flex-wrap items-center gap-3 text-left after:absolute after:inset-0"
-                    >
+                    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-3">
                       {item.kind === 'card' ? (
                         <PaymentCardFace card={item} className="max-w-[13rem]" />
                       ) : (
                         <Icon className="size-4 shrink-0 text-ink-3" aria-hidden />
                       )}
-                      <div className="min-w-0">
-                        <p className="truncate text-[13.5px] font-medium text-ink">{item.label}</p>
-                        {subtitle ? <p className="truncate text-[12px] text-ink-2">{subtitle}</p> : null}
+                      <div className="min-w-0 flex-[1_1_13rem]">
+                        <button
+                          type="button"
+                          onClick={() => edit(item)}
+                          className="block w-full cursor-pointer text-left after:absolute after:inset-0"
+                        >
+                          <span className="block truncate text-[13.5px] font-medium text-ink">{item.label}</span>
+                          {subtitle ? <span className="block truncate text-[12px] text-ink-2">{subtitle}</span> : null}
+                        </button>
+                        {item.kind === 'card' && item.origins?.length ? (
+                          <ApprovedSites item={item} workspaceID={workspaceID} />
+                        ) : null}
                       </div>
-                    </button>
+                    </div>
                     <div className="relative flex shrink-0 items-center gap-1">
                       {confirming ? (
                         <>

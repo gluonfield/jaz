@@ -25,6 +25,8 @@ func writeVaultError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, storage.ErrVaultItemNotFound):
 		httpapi.WriteError(w, http.StatusNotFound, err)
+	case errors.Is(err, storage.ErrVaultItemChanged):
+		httpapi.WriteError(w, http.StatusConflict, err)
 	case errors.Is(err, vaultcore.ErrInvalidInput):
 		httpapi.WriteError(w, http.StatusBadRequest, err)
 	default:

@@ -110,6 +110,9 @@ func TestVaultStoreCRUDAndEncryptionAtRest(t *testing.T) {
 	if updated.Label != "GitHub Work" || !updated.UpdatedAt.After(loaded.Item.UpdatedAt) {
 		t.Fatalf("update with the same clock value did not advance the Vault entry: %+v", updated)
 	}
+	if _, err := store.UpdateVaultItem(ctx, loaded); err == nil {
+		t.Fatal("a stale Vault edit overwrote a newer version")
+	}
 	reloaded, err := store.GetVaultItemRecord(ctx, loginRec.Item.ID)
 	if err != nil {
 		t.Fatalf("GetVaultItemRecord after update: %v", err)

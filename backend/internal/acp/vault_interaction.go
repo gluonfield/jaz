@@ -6,23 +6,27 @@ import (
 	"strings"
 
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
+	"github.com/gluonfield/jaz/backend/internal/vault"
 )
 
 const (
-	vaultApproveOptionID = "approve_once"
-	vaultDenyOptionID    = "deny"
-	vaultSavedPrefix     = "saved:"
+	vaultDenyOptionID = "deny"
+	vaultSavedPrefix  = "saved:"
 )
 
-func (m *Manager) ConfirmVaultFill(ctx context.Context, sessionID string, approval sessionevents.VaultApprovalSpec) (bool, error) {
+func (m *Manager) ConfirmVaultFill(ctx context.Context, sessionID string, spec sessionevents.VaultApprovalSpec) (vault.CardDecision, error) {
 	if sessionID == "" {
-		return false, fmt.Errorf("vault approval requires a current Jaz thread")
+		return "", fmt.Errorf("vault approval requires a current Jaz thread")
 	}
 	job := m.jobByID(sessionID)
 	if job == nil {
-		return false, fmt.Errorf("current Jaz thread is not active")
+		return "", fmt.Errorf("current Jaz thread is not active")
 	}
-	spec := approval
+	origin, err := vault.NormalizeMerchantOrigin(spec.MerchantOrigin)
+	if err != nil {
+		return "", err
+	}
+	spec.MerchantOrigin = origin
 	title := "Approve payment card autofill"
 	if spec.Label != "" {
 		title = "Approve " + spec.Label
@@ -33,11 +37,12 @@ func (m *Manager) ConfirmVaultFill(ctx context.Context, sessionID string, approv
 		Status:        "pending",
 		VaultApproval: &spec,
 		Options: []sessionevents.ACPPermissionOption{
-			{ID: vaultApproveOptionID, Name: "Approve once", Kind: "allow_once"},
+			{ID: vault.ApproveOnce, Name: "Approve once", Kind: "allow_once"},
+			{ID: vault.AllowSite, Name: "Always allow on " + strings.TrimPrefix(origin, "https://"), Kind: "allow_always"},
 			{ID: vaultDenyOptionID, Name: "Deny", Kind: "reject_once"},
 		},
 	}, nil)
-	return answer.OptionID == vaultApproveOptionID, nil
+	return vault.CardDecision(answer.OptionID), nil
 }
 
 func (m *Manager) RequestVaultItem(ctx context.Context, sessionID string, req sessionevents.VaultRequestSpec) (string, bool, error) {

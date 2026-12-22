@@ -4,14 +4,19 @@ import (
 	"testing"
 
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
+	"github.com/gluonfield/jaz/backend/internal/vault"
 )
 
 func TestVaultApprovalAndRequestPermissionRoundTrip(t *testing.T) {
 	manager, _, session, ctx := askUserFixture(t)
 	events := manager.Events.Subscribe(ctx, session.ID)
 
-	// 1. Card approval approved once
-	approveCh := make(chan bool, 1)
+	for _, origin := range []string{"", "http://localhost", "https://*.example"} {
+		if _, err := manager.ConfirmVaultFill(ctx, session.ID, sessionevents.VaultApprovalSpec{MerchantOrigin: origin}); err == nil {
+			t.Fatalf("offered a payment prompt for %q", origin)
+		}
+	}
+	approveCh := make(chan vault.CardDecision, 1)
 	errCh := make(chan error, 1)
 	go func() {
 		approved, err := manager.ConfirmVaultFill(ctx, session.ID, sessionevents.VaultApprovalSpec{
@@ -33,6 +38,10 @@ func TestVaultApprovalAndRequestPermissionRoundTrip(t *testing.T) {
 	var permID string
 	for ev := range events {
 		if ev.Type == "permission_request" && ev.Permission != nil && ev.Permission.VaultApproval != nil {
+			options := ev.Permission.Options
+			if len(options) != 3 || options[0].ID != "approve_once" || options[1].Name != "Always allow on checkout.example.com" || options[2].ID != "deny" {
+				t.Errorf("unexpected Vault choices: %+v", options)
+			}
 			permID = ev.Permission.ID
 			break
 		}
@@ -43,7 +52,7 @@ func TestVaultApprovalAndRequestPermissionRoundTrip(t *testing.T) {
 	if err := manager.AnswerInteractive(ctx, InteractiveAnswer{
 		Session:   session.ID,
 		RequestID: permID,
-		OptionID:  vaultApproveOptionID,
+		OptionID:  "allow_site",
 	}); err != nil {
 		t.Fatalf("AnswerInteractive approve: %v", err)
 	}
@@ -51,12 +60,12 @@ func TestVaultApprovalAndRequestPermissionRoundTrip(t *testing.T) {
 	case err := <-errCh:
 		t.Fatalf("ConfirmVaultFill failed: %v", err)
 	case approved := <-approveCh:
-		if !approved {
-			t.Fatal("expected approved=true")
+		if approved != vault.AllowSite {
+			t.Fatalf("site approval returned %q", approved)
 		}
 	}
 
-	// 2. RequestVaultItem accepts opaque saved:<itemID> and rejects bogus option IDs
+	// RequestVaultItem accepts opaque saved:<itemID> and rejects bogus option IDs
 	type reqResult struct {
 		itemID    string
 		cancelled bool

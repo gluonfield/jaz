@@ -74,6 +74,16 @@ The history starts when this feature is installed. Existing files remain accessi
 through the Downloads folder. Downloads and their history stay on the desktop,
 including when the Jaz backend runs remotely.
 
+## Vault payment cards
+
+For cards, `vault_fill` requires the active tab and `expected_origin` to match the
+same HTTPS merchant origin. Choose **Approve once**, **Always allow on**
+the displayed site, or **Deny**. A saved approval applies only to that card,
+host and port. Cross-origin payment frames still require an approved processor.
+
+Use **Settings → Vault → Approved sites → Revoke** to remove one site. Changing
+the card number, expiry, CVV, cardholder or billing address clears all its sites.
+
 ## Saved passwords
 
 Submitting a top-level HTTPS login form offers **Save password?** or

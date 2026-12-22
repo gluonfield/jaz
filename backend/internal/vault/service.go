@@ -4,9 +4,10 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
-	"errors"
 	"fmt"
+	"maps"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -118,6 +119,7 @@ func (s *Service) Update(ctx context.Context, id string, input UpdateInput) (sto
 			}
 		}
 	case storage.VaultKindCard:
+		before := record
 		if input.CardholderName != nil {
 			record.Item.CardholderName = strings.TrimSpace(*input.CardholderName)
 		}
@@ -147,6 +149,14 @@ func (s *Service) Update(ctx context.Context, id string, input UpdateInput) (sto
 		} else if input.BillingSummary != nil {
 			record.Item.BillingSummary = strings.TrimSpace(*input.BillingSummary)
 		}
+		if before.Secret != record.Secret || before.Item.CardholderName != record.Item.CardholderName ||
+			before.Item.CardExpMonth != record.Item.CardExpMonth || before.Item.CardExpYear != record.Item.CardExpYear {
+			record.Item.Origins = nil
+		} else if input.ReplaceOrigins {
+			record.Item.Origins = slices.DeleteFunc(record.Item.Origins, func(origin string) bool {
+				return !slices.Contains(input.Origins, origin)
+			})
+		}
 	case storage.VaultKindIdentity:
 		if input.Email != nil {
 			record.Item.Email = strings.TrimSpace(*input.Email)
@@ -173,7 +183,6 @@ func (s *Service) Update(ctx context.Context, id string, input UpdateInput) (sto
 	if record.Item.Label == "" {
 		record.Item.Label = defaultLabel(record.Item)
 	}
-	record.Item.UpdatedAt = s.now()
 	return s.store.UpdateVaultItem(ctx, record)
 }
 
@@ -181,32 +190,51 @@ func (s *Service) Delete(ctx context.Context, id string) error {
 	return s.store.DeleteVaultItem(ctx, strings.TrimSpace(id))
 }
 
-func (s *Service) resolveFillValues(ctx context.Context, item storage.VaultItem, expectedOrigin string, slots []string) (map[string]string, error) {
+func (s *Service) blindFill(ctx context.Context, browser BrowserFiller, sessionID string, item storage.VaultItem, input FillInput, decision CardDecision) (FillOutput, error) {
 	record, err := s.store.GetVaultItemRecord(ctx, item.ID)
 	if err != nil {
-		return nil, err
+		return FillOutput{}, err
 	}
 	switch record.Item.Kind {
 	case storage.VaultKindLogin:
-		if !OriginMatchesLogin(record.Item.Origins, expectedOrigin) {
-			return nil, fmt.Errorf("%w: %s is not allowed for login %s", ErrOriginMismatch, expectedOrigin, record.Item.ID)
+		if !OriginMatchesLogin(record.Item.Origins, input.ExpectedOrigin) {
+			return FillOutput{}, fmt.Errorf("%w: %s is not allowed for login %s", ErrOriginMismatch, input.ExpectedOrigin, item.ID)
 		}
 	case storage.VaultKindCard:
 		if !record.Item.UpdatedAt.Equal(item.UpdatedAt) {
-			return nil, errors.New("vault card changed during approval. Request autofill again")
+			return FillOutput{}, storage.ErrVaultItemChanged
 		}
 	}
-	values := make(map[string]string, len(slots))
-	for _, rawSlot := range slots {
-		slot := strings.ToLower(strings.TrimSpace(rawSlot))
-		val, err := s.slotValue(record, slot)
+	fields := make([]BlindFillField, 0, len(input.Fields))
+	defer func() { clear(fields) }()
+	for _, raw := range slices.Sorted(maps.Keys(input.Fields)) {
+		slot := strings.ToLower(strings.TrimSpace(raw))
+		ref := strings.TrimSpace(input.Fields[raw])
+		if ref == "" {
+			return FillOutput{}, fmt.Errorf("%w: empty element ref for slot %q", ErrInvalidInput, slot)
+		}
+		value, err := s.slotValue(record, slot)
 		if err != nil {
-			clear(values)
-			return nil, err
+			return FillOutput{}, err
 		}
-		values[slot] = val
+		fields = append(fields, BlindFillField{Slot: slot, Ref: ref, Value: value})
 	}
-	return values, nil
+	result, err := browser.BlindFill(ctx, sessionID, BlindFillRequest{
+		ExpectedOrigin:      input.ExpectedOrigin,
+		AllowPaymentIframes: item.Kind == storage.VaultKindCard,
+		Fields:              fields,
+	})
+	if err != nil {
+		return FillOutput{}, err
+	}
+	output := FillOutput{Status: "filled", FilledSlots: result.FilledSlots}
+	if decision == AllowSite {
+		record.Item.Origins = append(record.Item.Origins, input.ExpectedOrigin)
+		if _, err := s.store.UpdateVaultItem(ctx, record); err != nil {
+			output.Reason = "Card filled once. Site approval could not be saved."
+		}
+	}
+	return output, nil
 }
 
 func (s *Service) slotValue(record storage.VaultItemRecord, slot string) (string, error) {

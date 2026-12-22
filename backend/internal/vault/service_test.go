@@ -7,89 +7,31 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
 	"github.com/gluonfield/jaz/backend/internal/mcpsession"
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/storage/sqlite"
 	rules "github.com/gluonfield/jaz/protocol/vault"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-type memVaultStore struct {
-	mu      sync.Mutex
-	records map[string]storage.VaultItemRecord
-}
-
-func newMemVaultStore() *memVaultStore {
-	return &memVaultStore{records: map[string]storage.VaultItemRecord{}}
-}
-
-func (s *memVaultStore) ListVaultItems(_ context.Context, kind string) ([]storage.VaultItem, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	out := make([]storage.VaultItem, 0, len(s.records))
-	for _, rec := range s.records {
-		if kind != "" && rec.Item.Kind != kind {
-			continue
-		}
-		out = append(out, rec.Item)
+func testVault(t *testing.T) *Service {
+	t.Helper()
+	store, err := sqlite.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
 	}
-	return out, nil
-}
-
-func (s *memVaultStore) GetVaultItem(_ context.Context, id string) (storage.VaultItem, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	rec, ok := s.records[id]
-	if !ok {
-		return storage.VaultItem{}, storage.ErrVaultItemNotFound
-	}
-	return rec.Item, nil
-}
-
-func (s *memVaultStore) GetVaultItemRecord(_ context.Context, id string) (storage.VaultItemRecord, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	rec, ok := s.records[id]
-	if !ok {
-		return storage.VaultItemRecord{}, storage.ErrVaultItemNotFound
-	}
-	return rec, nil
-}
-
-func (s *memVaultStore) CreateVaultItem(_ context.Context, record storage.VaultItemRecord) (storage.VaultItem, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.records[record.Item.ID] = record
-	return record.Item, nil
-}
-
-func (s *memVaultStore) UpdateVaultItem(_ context.Context, record storage.VaultItemRecord) (storage.VaultItem, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if _, ok := s.records[record.Item.ID]; !ok {
-		return storage.VaultItem{}, storage.ErrVaultItemNotFound
-	}
-	s.records[record.Item.ID] = record
-	return record.Item, nil
-}
-
-func (s *memVaultStore) DeleteVaultItem(_ context.Context, id string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if _, ok := s.records[id]; !ok {
-		return storage.ErrVaultItemNotFound
-	}
-	delete(s.records, id)
-	return nil
+	t.Cleanup(func() { _ = store.Close() })
+	return NewService(store)
 }
 
 type fakeBrowserFiller struct {
-	origin string
-	calls  []BlindFillRequest
+	origin    string
+	calls     []BlindFillRequest
+	afterFill func()
 }
 
 func (f *fakeBrowserFiller) ActivePageOrigin(_ context.Context, _ string) (string, error) {
@@ -97,16 +39,22 @@ func (f *fakeBrowserFiller) ActivePageOrigin(_ context.Context, _ string) (strin
 }
 
 func (f *fakeBrowserFiller) BlindFill(_ context.Context, _ string, req BlindFillRequest) (BlindFillResult, error) {
+	if req.ExpectedOrigin != f.origin {
+		return BlindFillResult{}, ErrOriginMismatch
+	}
 	f.calls = append(f.calls, req)
 	slots := make([]string, 0, len(req.Fields))
 	for _, field := range req.Fields {
 		slots = append(slots, field.Slot)
 	}
+	if f.afterFill != nil {
+		f.afterFill()
+	}
 	return BlindFillResult{FilledSlots: slots}, nil
 }
 
 type fakeInteractionBroker struct {
-	approveCard   bool
+	decision      CardDecision
 	beforeApprove func(context.Context) error
 	approvals     []sessionevents.VaultApprovalSpec
 	requests      []sessionevents.VaultRequestSpec
@@ -114,14 +62,14 @@ type fakeInteractionBroker struct {
 	requestCancel bool
 }
 
-func (b *fakeInteractionBroker) ConfirmVaultFill(ctx context.Context, _ string, approval sessionevents.VaultApprovalSpec) (bool, error) {
+func (b *fakeInteractionBroker) ConfirmVaultFill(ctx context.Context, _ string, approval sessionevents.VaultApprovalSpec) (CardDecision, error) {
 	b.approvals = append(b.approvals, approval)
 	if b.beforeApprove != nil {
 		if err := b.beforeApprove(ctx); err != nil {
-			return false, err
+			return "", err
 		}
 	}
-	return b.approveCard, nil
+	return b.decision, nil
 }
 
 func (b *fakeInteractionBroker) RequestVaultItem(_ context.Context, _ string, req sessionevents.VaultRequestSpec) (string, bool, error) {
@@ -162,9 +110,8 @@ func TestNormalizeOriginAndRFC6238TOTP(t *testing.T) {
 }
 
 func TestMCPToolsBlindAutofillPoliciesAndZeroSecretLeakage(t *testing.T) {
-	store := newMemVaultStore()
 	fixedTime := time.Unix(59, 0).UTC()
-	svc := NewService(store).WithClock(func() time.Time { return fixedTime })
+	svc := testVault(t).WithClock(func() time.Time { return fixedTime })
 	browser := &fakeBrowserFiller{origin: "https://github.com"}
 	broker := &fakeInteractionBroker{}
 
@@ -271,7 +218,7 @@ func TestMCPToolsBlindAutofillPoliciesAndZeroSecretLeakage(t *testing.T) {
 
 	// 4. vault_fill card requires approval; denied never calls BlindFill
 	browser.origin = "https://checkout.shop.example"
-	broker.approveCard = false
+	broker.decision = "deny"
 	deniedRes, err := session.CallTool(context.Background(), &mcp.CallToolParams{
 		Name: ToolVaultFill,
 		Arguments: map[string]any{
@@ -295,7 +242,7 @@ func TestMCPToolsBlindAutofillPoliciesAndZeroSecretLeakage(t *testing.T) {
 	}
 
 	// 5. vault_fill card approved calls BlindFill with AllowPaymentIframes=true and zero secret echo
-	broker.approveCard = true
+	broker.decision = ApproveOnce
 	approvedRes, err := session.CallTool(context.Background(), &mcp.CallToolParams{
 		Name: ToolVaultFill,
 		Arguments: map[string]any{
@@ -319,9 +266,7 @@ func TestMCPToolsBlindAutofillPoliciesAndZeroSecretLeakage(t *testing.T) {
 	}
 
 	broker.beforeApprove = func(ctx context.Context) error {
-		fixedTime = fixedTime.Add(time.Second)
-		newExpiryMonth := 11
-		_, err := svc.Update(ctx, card.ID, UpdateInput{CardExpMonth: &newExpiryMonth})
+		_, err := svc.Update(ctx, card.ID, UpdateInput{CardExpMonth: new(11)})
 		return err
 	}
 	changedRes, err := session.CallTool(context.Background(), &mcp.CallToolParams{

@@ -51,8 +51,15 @@ type BrowserFiller interface {
 	BlindFill(ctx context.Context, sessionID string, req BlindFillRequest) (BlindFillResult, error)
 }
 
+type CardDecision string
+
+const (
+	ApproveOnce = "approve_once"
+	AllowSite   = "allow_site"
+)
+
 type InteractionBroker interface {
-	ConfirmVaultFill(ctx context.Context, sessionID string, approval sessionevents.VaultApprovalSpec) (bool, error)
+	ConfirmVaultFill(ctx context.Context, sessionID string, approval sessionevents.VaultApprovalSpec) (CardDecision, error)
 	RequestVaultItem(ctx context.Context, sessionID string, req sessionevents.VaultRequestSpec) (itemID string, cancelled bool, err error)
 }
 
@@ -108,7 +115,7 @@ func AddMCPTools(server *mcp.Server, service *Service, browser BrowserFiller, br
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        ToolVaultFill,
 		Title:       "Blind-autofill vault item into browser",
-		Description: "Inject a personal Vault item directly into browser form fields by opaque item_id and element refs without exposing secrets to the model. Logins autofill silently on an exact matching origin; payment cards always pause for explicit per-transaction user approval.",
+		Description: "Fill browser fields by Vault item ID and element refs without revealing secrets. Logins require an exact origin match. Cards prompt unless the user approved this card for the exact HTTPS merchant origin. Users can revoke sites in Vault.",
 		Annotations: &mcp.ToolAnnotations{DestructiveHint: &destructive, OpenWorldHint: &openWorld},
 	}, tools.Fill)
 	mcp.AddTool(server, &mcp.Tool{
@@ -146,29 +153,37 @@ func (t mcpTools) Fill(ctx context.Context, req *mcp.CallToolRequest, input Fill
 	if len(input.Fields) == 0 {
 		return nil, FillOutput{}, fmt.Errorf("%w: fields map must include at least one slot", ErrInvalidInput)
 	}
-	expectedOrigin, err := rules.NormalizeOrigin(input.ExpectedOrigin)
-	if err != nil {
-		return nil, FillOutput{}, err
-	}
-	sessionID := mcpsession.SessionID(req)
-	liveOrigin, err := t.browser.ActivePageOrigin(ctx, sessionID)
-	if err != nil {
-		return nil, FillOutput{}, err
-	}
-	normLive, err := rules.NormalizeOrigin(liveOrigin)
-	if err != nil || normLive != expectedOrigin {
-		return nil, FillOutput{}, fmt.Errorf("%w: active tab origin %q does not match expected_origin %q", ErrOriginMismatch, liveOrigin, expectedOrigin)
-	}
-
 	item, err := t.service.Get(ctx, input.ItemID)
 	if err != nil {
 		return nil, FillOutput{}, err
 	}
+	sessionID := mcpsession.SessionID(req)
+	normalize := rules.NormalizeOrigin
 	if item.Kind == storage.VaultKindCard {
-		if t.broker == nil || sessionID == "" {
+		if sessionID == "" {
 			return nil, FillOutput{}, ErrSessionRequired
 		}
-		approved, err := t.broker.ConfirmVaultFill(ctx, sessionID, sessionevents.VaultApprovalSpec{
+		normalize = NormalizeMerchantOrigin
+	}
+	input.ExpectedOrigin, err = normalize(input.ExpectedOrigin)
+	if err != nil {
+		return nil, FillOutput{}, err
+	}
+	liveOrigin, err := t.browser.ActivePageOrigin(ctx, sessionID)
+	if err != nil {
+		return nil, FillOutput{}, err
+	}
+	normLive, err := normalize(liveOrigin)
+	if err != nil || normLive != input.ExpectedOrigin {
+		return nil, FillOutput{}, fmt.Errorf("%w: active tab origin %q does not match expected_origin %q", ErrOriginMismatch, liveOrigin, input.ExpectedOrigin)
+	}
+
+	var decision CardDecision
+	if item.Kind == storage.VaultKindCard && !slices.Contains(item.Origins, input.ExpectedOrigin) {
+		if t.broker == nil {
+			return nil, FillOutput{}, ErrSessionRequired
+		}
+		decision, err = t.broker.ConfirmVaultFill(ctx, sessionID, sessionevents.VaultApprovalSpec{
 			ItemID:          item.ID,
 			Kind:            item.Kind,
 			Label:           item.Label,
@@ -176,55 +191,19 @@ func (t mcpTools) Fill(ctx context.Context, req *mcp.CallToolRequest, input Fill
 			CardLast4:       item.CardLast4,
 			CardExpMonth:    item.CardExpMonth,
 			CardExpYear:     item.CardExpYear,
-			MerchantOrigin:  expectedOrigin,
+			MerchantOrigin:  input.ExpectedOrigin,
 			CheckoutSummary: strings.TrimSpace(input.CheckoutSummary),
 		})
 		if err != nil {
 			return nil, FillOutput{}, err
 		}
-		if !approved {
+		if decision != ApproveOnce && decision != AllowSite {
 			return nil, FillOutput{Status: "denied", Reason: "User denied card autofill."}, nil
 		}
 	}
 
-	slots := make([]string, 0, len(input.Fields))
-	for slot := range input.Fields {
-		slots = append(slots, slot)
-	}
-	slices.Sort(slots)
-
-	values, err := t.service.resolveFillValues(ctx, item, expectedOrigin, slots)
-	if err != nil {
-		return nil, FillOutput{}, err
-	}
-	defer clear(values)
-	fields := make([]BlindFillField, 0, len(slots))
-	defer func() { clear(fields) }()
-	for _, slot := range slots {
-		normSlot := strings.ToLower(strings.TrimSpace(slot))
-		ref := strings.TrimSpace(input.Fields[slot])
-		if ref == "" {
-			return nil, FillOutput{}, fmt.Errorf("%w: empty element ref for slot %q", ErrInvalidInput, slot)
-		}
-		fields = append(fields, BlindFillField{
-			Slot:  normSlot,
-			Ref:   ref,
-			Value: values[normSlot],
-		})
-	}
-
-	res, err := t.browser.BlindFill(ctx, sessionID, BlindFillRequest{
-		ExpectedOrigin:      expectedOrigin,
-		AllowPaymentIframes: item.Kind == storage.VaultKindCard,
-		Fields:              fields,
-	})
-	if err != nil {
-		return nil, FillOutput{}, err
-	}
-	return nil, FillOutput{
-		Status:      "filled",
-		FilledSlots: res.FilledSlots,
-	}, nil
+	result, err := t.service.blindFill(ctx, t.browser, sessionID, item, input, decision)
+	return nil, result, err
 }
 
 func (t mcpTools) RequestItem(ctx context.Context, req *mcp.CallToolRequest, input RequestItemInput) (*mcp.CallToolResult, RequestItemOutput, error) {
