@@ -3,7 +3,7 @@ import { Fragment } from 'react'
 import { SidebarWorkspaceSwitcher } from '@/components/sidebar/SidebarWorkspaceSwitcher'
 import { useCloudSession, useIsCloudOnly } from '@/lib/cloudSession'
 import { activeCloudWorkspace } from '@/lib/cloudWorkspaceDisplay'
-import { type SettingsSection, useExperimentalFeaturesEnabled, visibleSettingsSections } from './sections'
+import { type SettingsSection, visibleSettingsSections } from './sections'
 
 // The Settings menu. On desktop it takes the left column on the window colour,
 // like the thread list; phones show it as a drawer inside full-screen Settings.
@@ -16,11 +16,9 @@ export function SettingsNav({
   onSectionChange: (section: SettingsSection) => void
   onClose: () => void
 }) {
-  const [experimentalEnabled] = useExperimentalFeaturesEnabled()
   const cloud = useCloudSession()
   const cloudOnly = useIsCloudOnly()
   const items = visibleSettingsSections(
-    experimentalEnabled,
     Boolean(activeCloudWorkspace(cloud)),
     !cloudOnly,
     cloud.user?.role === 'admin',

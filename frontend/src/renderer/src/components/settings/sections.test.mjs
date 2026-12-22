@@ -104,19 +104,19 @@ test('SETTINGS_SECTIONS places Workspace group first and App group second with e
 })
 
 test('visibleSettingsSections enforces requiresCloud and requiresLocal boundaries', () => {
-  const localOnlyIds = visibleSettingsSections(true, false, true).map((item) => item.id)
+  const localOnlyIds = visibleSettingsSections(false, true).map((item) => item.id)
   expect(localOnlyIds).not.toContain('machines')
   expect(localOnlyIds).not.toContain('github')
   expect(localOnlyIds).toEqual(expect.arrayContaining(['cloud', 'vault', 'agents', 'providers', 'browser', 'computer']))
 
-  const desktopCloudIds = visibleSettingsSections(true, true, true).map((item) => item.id)
+  const desktopCloudIds = visibleSettingsSections(true, true).map((item) => item.id)
   expect(desktopCloudIds).toContain('machines')
   expect(desktopCloudIds).toContain('vault')
   expect(desktopCloudIds).not.toContain('github')
   expect(desktopCloudIds).toEqual(expect.arrayContaining(['memory', 'voice']))
   expect(desktopCloudIds).toEqual(expect.arrayContaining(['agents', 'providers', 'browser', 'computer']))
 
-  const cloudOnlyIds = visibleSettingsSections(true, true, false).map((item) => item.id)
+  const cloudOnlyIds = visibleSettingsSections(true, false).map((item) => item.id)
   expect(cloudOnlyIds).toContain('cloud')
   expect(cloudOnlyIds).toContain('machines')
   expect(cloudOnlyIds).toContain('vault')
@@ -129,7 +129,7 @@ test('visibleSettingsSections enforces requiresCloud and requiresLocal boundarie
   expect(cloudOnlyIds).not.toContain('computer')
   expect(cloudOnlyIds).not.toContain('storage')
 
-  const cloudOnlyDisconnectedIds = visibleSettingsSections(true, false, false).map((item) => item.id)
+  const cloudOnlyDisconnectedIds = visibleSettingsSections(false, false).map((item) => item.id)
   expect(cloudOnlyDisconnectedIds).not.toContain('machines')
   expect(cloudOnlyDisconnectedIds).not.toContain('vault')
   expect(cloudOnlyDisconnectedIds).not.toContain('github')
@@ -218,9 +218,9 @@ test('SettingsNav heads workspace settings with the switcher alone and keeps App
 test('Admin is offered only to org admins of an active Cloud workspace', () => {
   const ids = (...args) => visibleSettingsSections(...args).map((item) => item.id)
 
-  expect(ids(true, true, true, true)).toContain('admin')
-  expect(ids(true, true, false, true)).toContain('admin')
-  expect(ids(true, true, true, false)).not.toContain('admin')
+  expect(ids(true, true, true)).toContain('admin')
+  expect(ids(true, false, true)).toContain('admin')
+  expect(ids(true, true, false)).not.toContain('admin')
 
   const cloud = { active: true, activeWorkspaceId: exampleWorkspace.id, workspaces: [exampleWorkspace] }
   const adminNav = renderSettingsNav({ cloudState: { ...cloud, user: { role: 'admin' } } })

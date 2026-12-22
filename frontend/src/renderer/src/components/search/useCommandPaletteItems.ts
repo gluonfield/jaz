@@ -3,11 +3,7 @@ import { useNavigate } from '@tanstack/react-router'
 import { Server, Settings, SquarePen } from 'lucide-react'
 import { useMemo } from 'react'
 import { useDebouncedValue } from '@/lib/hooks/useDebouncedValue'
-import {
-  type SettingsSection,
-  useExperimentalFeaturesEnabled,
-  visibleSettingsSections,
-} from '@/components/settings/sections'
+import { type SettingsSection, visibleSettingsSections } from '@/components/settings/sections'
 import { searchConnections, searchThreads } from '@/lib/api/search'
 import { clientRuntime } from '@/lib/clientRuntime'
 import { useHasCloud, useIsCloudAdmin, useIsCloudOnly } from '@/lib/cloudSession'
@@ -34,7 +30,6 @@ export function useCommandPaletteItems({
   onOpenConnect: () => void
 }) {
   const navigate = useNavigate()
-  const [experimentalEnabled] = useExperimentalFeaturesEnabled()
   const hasCloud = useHasCloud()
   const cloudOnly = useIsCloudOnly()
   const cloudAdmin = useIsCloudAdmin()
@@ -84,7 +79,7 @@ export function useCommandPaletteItems({
   // section name), keeping the resting palette uncluttered.
   const settingsCommands = useMemo<PaletteCommand[]>(
     () =>
-      visibleSettingsSections(experimentalEnabled, hasCloud, !cloudOnly, cloudAdmin).map((sectionItem) => ({
+      visibleSettingsSections(hasCloud, !cloudOnly, cloudAdmin).map((sectionItem) => ({
         id: `settings-${sectionItem.id}`,
         kind: 'command',
         title: sectionItem.label,
@@ -94,7 +89,7 @@ export function useCommandPaletteItems({
           onOpenSettings(sectionItem.id)
         },
       })),
-    [cloudAdmin, cloudOnly, experimentalEnabled, hasCloud, onOpenChange, onOpenSettings],
+    [cloudAdmin, cloudOnly, hasCloud, onOpenChange, onOpenSettings],
   )
 
   // Archived chats stay searchable and get their own section after the active

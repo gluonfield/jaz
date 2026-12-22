@@ -23,12 +23,14 @@ import { devPreview } from '@/lib/devPreview'
 import { useACPLoginPolling } from '@/lib/hooks/useACPLoginPolling'
 import { selectableACPAgent } from '@/lib/agentRuntimes'
 import { keys } from '@/lib/query/keys'
+import { telemetry } from '@/lib/telemetry'
 import { AgentList, agentReady } from './OnboardingAgents'
 import { BotName } from './OnboardingBots'
 import { ConnectionsList } from './OnboardingConnections'
 import { wakeBot } from './OnboardingLaunch'
 import { STEPS, type SetupStep } from './OnboardingSteps'
 import { OnboardingFooter, OnboardingStage } from './OnboardingStage'
+import { OnboardingTelemetry } from './OnboardingTelemetry'
 import { OnboardingWelcome } from './OnboardingWelcome'
 
 const MEMORY_AGENT_PRIORITY = ['codex', 'claude', 'kimi', 'opencode', 'antigravity', 'grok']
@@ -106,6 +108,7 @@ function OnboardingScreen({
   const connection = useConnection()
   const remote = !isLocalBackendUrl(connection.url)
   const [step, setStep] = useState(savedStep)
+  const [askingTelemetry, setAskingTelemetry] = useState(() => telemetry.preference() === null)
   const [loginAuthByAgent, setLoginAuthByAgent] = useState<Record<string, ACPAgentAuth>>({})
   const [acpKeysByAgent, setACPKeysByAgent] = useState<Record<string, string>>({})
   const [botName, setBotName] = useState<string>()
@@ -193,6 +196,18 @@ function OnboardingScreen({
       />
     )
   }
+  if (askingTelemetry) {
+    return (
+      <OnboardingTelemetry
+        onChoose={(enabled) => {
+          telemetry.setEnabled(enabled)
+          if (enabled) telemetry.appOpened()
+          setAskingTelemetry(false)
+        }}
+      />
+    )
+  }
+
   return (
     <OnboardingStage
       step={step}

@@ -28,11 +28,7 @@ import { PluginsSettings } from './PluginsSettings'
 import { MemorySettings } from './MemorySettings'
 import { PersonalizationSettings } from './PersonalizationSettings'
 import { SettingsNav } from './SettingsNav'
-import {
-  type SettingsSection,
-  useExperimentalFeaturesEnabled,
-  visibleSettingsSections,
-} from './sections'
+import { type SettingsSection, visibleSettingsSections } from './sections'
 import { StorageSettings } from '@/components/settings/StorageSettings'
 import { UsageSettings } from './UsageSettings'
 import { VaultSettings } from './VaultSettings'
@@ -60,7 +56,6 @@ export function SettingsOverlay({
   const hasCloud = useHasCloud()
   const cloudOnly = useIsCloudOnly()
   const cloudAdmin = useIsCloudAdmin()
-  const [experimentalEnabled] = useExperimentalFeaturesEnabled()
   const escapeLayerID = useRef<string | null>(null)
   if (!escapeLayerID.current) escapeLayerID.current = createEscapeLayerID('settings')
   // Phone: the nav is a full-screen drawer over the content rather than a fixed
@@ -100,7 +95,7 @@ export function SettingsOverlay({
     else menuButton.current?.focus()
   }, [open, isMobile, navOpen])
 
-  const visibleSections = visibleSettingsSections(experimentalEnabled, hasCloud, !cloudOnly, cloudAdmin)
+  const visibleSections = visibleSettingsSections(hasCloud, !cloudOnly, cloudAdmin)
   const current = visibleSections.find((item) => item.id === section) ?? visibleSections[0]
 
   useEffect(() => {

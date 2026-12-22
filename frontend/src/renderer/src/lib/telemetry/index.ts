@@ -42,23 +42,23 @@ interface LoopCreated {
   hasReasoningEffort: boolean
 }
 
-export function telemetryEnabled(): boolean {
-  if (typeof window === 'undefined') return false
+function preference(): boolean | null {
+  if (typeof window === 'undefined') return null
   try {
-    return window.localStorage.getItem(TELEMETRY_ENABLED_KEY) !== 'false'
+    const saved = window.localStorage.getItem(TELEMETRY_ENABLED_KEY)
+    if (saved === 'true') return true
+    if (saved === 'false') return false
   } catch {
-    return false
+    return null
   }
+  return null
 }
 
-export function setTelemetryEnabled(enabled: boolean) {
+function setEnabled(enabled: boolean) {
   if (typeof window === 'undefined') return
   try {
-    if (enabled) window.localStorage.removeItem(TELEMETRY_ENABLED_KEY)
-    else {
-      window.localStorage.setItem(TELEMETRY_ENABLED_KEY, 'false')
-      window.localStorage.removeItem(TELEMETRY_ID_KEY)
-    }
+    window.localStorage.setItem(TELEMETRY_ENABLED_KEY, String(enabled))
+    if (!enabled) window.localStorage.removeItem(TELEMETRY_ID_KEY)
   } catch {
     return
   }
@@ -71,8 +71,8 @@ export const telemetry = {
   loopRunStarted,
   messageSent,
   threadCreated,
-  enabled: telemetryEnabled,
-  setEnabled: setTelemetryEnabled,
+  preference,
+  setEnabled,
   subscribe,
 }
 
@@ -119,7 +119,7 @@ function loopRunStarted() {
 
 function capture(event: TelemetryEvent, properties: TelemetryProperties = {}) {
   const token = import.meta.env.VITE_POSTHOG_TOKEN?.trim()
-  if (!token || !telemetryEnabled()) return
+  if (!token || preference() !== true) return
 
   const distinctID = telemetryID()
   if (!distinctID) return
