@@ -26,7 +26,7 @@ installKeyboardFocus()
 // One open event per launch from the main window — board and app windows are
 // secondary surfaces and would inflate the count. PostHog derives new vs.
 // returning users from the per-install distinct id.
-if (clientRuntime.windowKind === 'main') telemetry.appOpened()
+telemetry.trackAppOpen()
 
 // These windows are barely larger than their content, so they keep the
 // browser's tooltips, which may draw outside the window.

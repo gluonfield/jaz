@@ -30,53 +30,62 @@ function click(label: string) {
   flushSync(() => button.click())
 }
 
-function open(completed = false) {
-  flushSync(() => root.render(null))
-  const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } })
-  client.setQueryData(keys.onboardingState, { completed })
-  client.setQueryData(keys.onboarding, { completed, acp: [] })
-  client.setQueryData(keys.bots, [])
-  telemetry.appOpened()
-  flushSync(() => root.render(
-    <QueryClientProvider client={client}>
-      <Horizon>
-        <OnboardingGate><GeneralSettings /></OnboardingGate>
-      </Horizon>
-    </QueryClientProvider>,
-  ))
-}
-
 function showing(text: string) {
   return document.body.textContent?.includes(text) === true
 }
 
-Object.assign(window, { scenario() {
-  open()
-  click('Get Started')
-  check(showing('Share usage data?') && events.length === 0, 'Ask before sending an event')
-  click('Don’t share')
-  telemetry.loopRunStarted()
-  check(showing('Make it yours') && events.length === 0, 'Declining continues setup with telemetry off')
-  open()
-  check(showing('Make it yours') && !showing('Share usage data?') && events.length === 0, 'Keep the saved decline across launches')
+const completed = sessionStorage.getItem('completed') === 'true'
+const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } })
+client.setQueryData(keys.onboardingState, { completed })
+client.setQueryData(keys.onboarding, { completed, acp: [] })
+client.setQueryData(keys.bots, [])
+telemetry.trackAppOpen()
+flushSync(() => root.render(
+  <QueryClientProvider client={client}>
+    <Horizon>
+      <OnboardingGate><GeneralSettings /></OnboardingGate>
+    </Horizon>
+  </QueryClientProvider>,
+))
 
-  localStorage.clear()
-  open()
-  click('Get Started')
-  click('Share usage data')
-  check(showing('Make it yours') && events.join() === 'app_opened', 'Opting in records the first open')
-  open()
-  check(showing('Make it yours') && !showing('Share usage data?') && events.join() === 'app_opened,app_opened', 'Keep the saved opt-in across launches')
+Object.assign(window, { consentChecks: {
+  decline() {
+    click('Get Started')
+    telemetry.loopRunStarted()
+    check(showing('Share usage data?') && events.length === 0, 'Ask before sending an event')
+    click('Don’t share')
+    telemetry.loopRunStarted()
+    check(showing('Make it yours') && events.length === 0, 'Declining continues setup with telemetry off')
+  },
+  declined() {
+    check(showing('Make it yours') && events.length === 0, 'Keep the saved decline across launches')
+    localStorage.clear()
+  },
+  allow() {
+    click('Get Started')
+    click('Share usage data')
+    check(showing('Make it yours') && events.join() === 'app_opened', 'Opting in records the first open')
+    sessionStorage.setItem('completed', 'true')
+  },
+  settings() {
+    const shareTelemetry = document.querySelector('[role="switch"][aria-label="Share telemetry"]')
+    check(shareTelemetry?.getAttribute('aria-checked') === 'true', 'Settings reflects the saved opt-in')
+    check(!showing('Enable experimental features'), 'General Settings has no experimental toggle')
+    click('Share telemetry')
+    telemetry.loopRunStarted()
+    check(events.join() === 'app_opened', 'Disabling in Settings stops capture')
+    click('Share telemetry')
+    telemetry.loopRunStarted()
+    check(events.join() === 'app_opened,loop_run_started', 'Re-enabling resumes capture without duplicating the open event')
 
-  open(true)
-  check(document.querySelector('[role="switch"][aria-label="Share telemetry"]')?.getAttribute('aria-checked') === 'true', 'Settings reflects onboarding consent')
-  check(!showing('Enable experimental features'), 'General Settings has no experimental toggle')
-  click('Share telemetry')
-  const sent = events.length
-  telemetry.loopRunStarted()
-  check(events.length === sent, 'Disabling in Settings stops capture')
-  click('Share telemetry')
-  telemetry.loopRunStarted()
-  check(events.at(-1) === 'loop_run_started' && events.length === sent + 1, 'Enabling in Settings resumes capture')
-  return true
+    const write = Storage.prototype.setItem
+    Storage.prototype.setItem = () => { throw new DOMException('Storage full', 'QuotaExceededError') }
+    try {
+      click('Share telemetry')
+      telemetry.loopRunStarted()
+      check(events.length === 2, 'A failed opt-out write still stops capture in this renderer')
+    } finally {
+      Storage.prototype.setItem = write
+    }
+  },
 } })

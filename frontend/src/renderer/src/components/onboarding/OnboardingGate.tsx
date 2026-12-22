@@ -24,6 +24,7 @@ import { useACPLoginPolling } from '@/lib/hooks/useACPLoginPolling'
 import { selectableACPAgent } from '@/lib/agentRuntimes'
 import { keys } from '@/lib/query/keys'
 import { telemetry } from '@/lib/telemetry'
+import { useTelemetryPreference } from '@/lib/telemetry/useTelemetryPreference'
 import { AgentList, agentReady } from './OnboardingAgents'
 import { BotName } from './OnboardingBots'
 import { ConnectionsList } from './OnboardingConnections'
@@ -108,7 +109,7 @@ function OnboardingScreen({
   const connection = useConnection()
   const remote = !isLocalBackendUrl(connection.url)
   const [step, setStep] = useState(savedStep)
-  const [askingTelemetry, setAskingTelemetry] = useState(() => telemetry.preference() === null)
+  const telemetryPreference = useTelemetryPreference()
   const [loginAuthByAgent, setLoginAuthByAgent] = useState<Record<string, ACPAgentAuth>>({})
   const [acpKeysByAgent, setACPKeysByAgent] = useState<Record<string, string>>({})
   const [botName, setBotName] = useState<string>()
@@ -196,17 +197,7 @@ function OnboardingScreen({
       />
     )
   }
-  if (askingTelemetry) {
-    return (
-      <OnboardingTelemetry
-        onChoose={(enabled) => {
-          telemetry.setEnabled(enabled)
-          if (enabled) telemetry.appOpened()
-          setAskingTelemetry(false)
-        }}
-      />
-    )
-  }
+  if (telemetryPreference === null) return <OnboardingTelemetry onChoose={telemetry.setEnabled} />
 
   return (
     <OnboardingStage

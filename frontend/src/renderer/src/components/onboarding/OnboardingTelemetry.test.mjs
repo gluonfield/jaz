@@ -15,6 +15,6 @@ test('onboarding and General Settings share one opt-in for telemetry', async () 
       plugins: [viteSuffixes],
     })
     expect(built.logs).toEqual([])
-  })
+  }, { args: [fileURLToPath(new URL('../../../../../scripts/fixtures/onboarding-telemetry-driver.mjs', import.meta.url))] })
   expect(check).toEqual({ result: true, seen: false })
 }, 20_000)

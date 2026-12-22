@@ -1,9 +1,11 @@
-import { clientRuntime } from '../clientRuntime'
+import { clientRuntime } from '@/lib/clientRuntime'
 
 const TELEMETRY_ENABLED_KEY = 'jaz.telemetry.enabled'
 const TELEMETRY_ID_KEY = 'jaz.telemetry.id'
 const TELEMETRY_EVENT = 'jaz:telemetry'
 const DEFAULT_HOST = 'https://us.i.posthog.com'
+const token = import.meta.env.VITE_POSTHOG_TOKEN?.trim()
+let preferenceWriteFailed = false
 
 type TelemetryEvent =
   | 'app_opened'
@@ -43,15 +45,15 @@ interface LoopCreated {
 }
 
 function preference(): boolean | null {
+  if (preferenceWriteFailed) return false
   if (typeof window === 'undefined') return null
   try {
     const saved = window.localStorage.getItem(TELEMETRY_ENABLED_KEY)
     if (saved === 'true') return true
-    if (saved === 'false') return false
+    return saved === 'false' ? false : null
   } catch {
     return null
   }
-  return null
 }
 
 function setEnabled(enabled: boolean) {
@@ -59,14 +61,15 @@ function setEnabled(enabled: boolean) {
   try {
     window.localStorage.setItem(TELEMETRY_ENABLED_KEY, String(enabled))
     if (!enabled) window.localStorage.removeItem(TELEMETRY_ID_KEY)
+    preferenceWriteFailed = false
   } catch {
-    return
+    preferenceWriteFailed = true
   }
   window.dispatchEvent(new Event(TELEMETRY_EVENT))
 }
 
 export const telemetry = {
-  appOpened,
+  trackAppOpen,
   loopCreated,
   loopRunStarted,
   messageSent,
@@ -76,8 +79,11 @@ export const telemetry = {
   subscribe,
 }
 
-function appOpened() {
-  capture('app_opened')
+function trackAppOpen() {
+  if (!token || clientRuntime.windowKind !== 'main' || capture('app_opened')) return
+  const unsubscribe = subscribe(() => {
+    if (capture('app_opened')) unsubscribe()
+  })
 }
 
 function messageSent(input: MessageSent) {
@@ -117,12 +123,11 @@ function loopRunStarted() {
   capture('loop_run_started')
 }
 
-function capture(event: TelemetryEvent, properties: TelemetryProperties = {}) {
-  const token = import.meta.env.VITE_POSTHOG_TOKEN?.trim()
-  if (!token || preference() !== true) return
+function capture(event: TelemetryEvent, properties: TelemetryProperties = {}): boolean {
+  if (!token || preference() !== true) return false
 
   const distinctID = telemetryID()
-  if (!distinctID) return
+  if (!distinctID) return false
 
   const payload = {
     api_key: token,
@@ -138,6 +143,7 @@ function capture(event: TelemetryEvent, properties: TelemetryProperties = {}) {
   }
 
   void send(payload)
+  return true
 }
 
 function subscribe(callback: () => void): () => void {
