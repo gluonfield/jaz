@@ -13,6 +13,7 @@ import (
 	"reflect"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -241,5 +242,54 @@ func TestStdioConnectionErrorsAndDiscoveryCleanup(t *testing.T) {
 	}
 	if err := syscall.Kill(pid, 0); err != syscall.ESRCH {
 		t.Fatalf("hung process is still alive or unreaped: %v", err)
+	}
+}
+
+func TestServerCheckLandsWhileAnotherServerIsStillChecking(t *testing.T) {
+	local, _ := stdioTestServer(t)
+	added := local
+	added.ID, added.Name = "added", "Added"
+	store := &testStore{}
+	registry := tools.NewRegistry()
+	manager := NewManager(store, nil, registry, log.New(io.Discard))
+	t.Cleanup(manager.Close)
+	var stall atomic.Bool
+	stall.Store(true)
+	slow, entered := stallingServer(t, &stall)
+	store.servers = []mcpconfig.Server{{ID: "slow", Name: "Slow", URL: slow, Enabled: true}, local}
+	refreshed := make(chan struct{})
+	go func() {
+		manager.Refresh(t.Context())
+		close(refreshed)
+	}()
+	select {
+	case <-entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("refresh did not reach the slow server")
+	}
+	for deadline := time.Now().Add(5 * time.Second); manager.Status(local.ID).Status != "connected"; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("local server waited for the slow server: %#v", manager.Status(local.ID))
+		}
+	}
+	store.servers = append(store.servers, added)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	if status := manager.RefreshServer(ctx, added.ID); status.Status != "connected" || status.ToolCount != 1 {
+		t.Fatalf("added server waited for another server's refresh: %#v", status)
+	}
+	select {
+	case <-refreshed:
+		t.Fatal("the slow server's check finished early")
+	default:
+	}
+	for _, id := range []string{local.ID, added.ID} {
+		tool, ok := registry.Get(tools.DefinitionName(manager.session(id).tools[0].definition))
+		if !ok {
+			t.Fatalf("%s tool is not registered", id)
+		}
+		if _, err := tool.Execute(t.Context(), map[string]any{}); err != nil {
+			t.Fatalf("%s tool failed: %v", id, err)
+		}
 	}
 }
