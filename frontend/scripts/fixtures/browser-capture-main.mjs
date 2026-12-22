@@ -116,7 +116,8 @@ async function run() {
       beyond: await capture({ captureBeyondViewport: true }),
     }
     guest.setZoomFactor(1.25)
-    await guest.executeJavaScript('new Promise((resolve) => { const ready = () => devicePixelRatio === 2.5 ? (scrollTo(0, 800), requestAnimationFrame(resolve)) : setTimeout(ready, 10); ready() })')
+    await command('Page.captureScreenshot', { format: 'png' })
+    await guest.executeJavaScript('scrollTo(0, 800)')
     return { ...result, zoomed: await capture({ clip: { x: 125, y: 1125, width: 250, height: 125, scale: 1 } }) }
   }
 
