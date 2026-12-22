@@ -1,8 +1,7 @@
-# v0.0.339
+# v0.0.340
 
-Changes since v0.0.334
+Changes since v0.0.339
 
-- Preview STEP and other 3D models in the side panel.
-- Search Google from a new side-panel tab.
-- Updated coding-agent models and sign-in support.
+- Remember card autofill approval for an exact HTTPS site and revoke it in your Local Vault.
+- Choose whether to share usage data during onboarding.
 - Bug fixes and UI improvements.
