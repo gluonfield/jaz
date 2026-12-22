@@ -44,11 +44,11 @@ function itemSubtitle(item: VaultItem): string {
   return [item.email, item.city_country].filter(Boolean).join(' · ')
 }
 
-function ApprovedSites({ item, workspaceID }: { item: VaultItem; workspaceID?: string }) {
+function ApprovedSites({ item }: { item: VaultItem }) {
   const queryClient = useQueryClient()
   const toast = useToast()
   const revoke = useMutation({
-    mutationFn: (origin: string) => updateVaultItem(item.id, { revoke_origin: origin }, workspaceID),
+    mutationFn: (origin: string) => updateVaultItem(item.id, { revoke_origin: origin }),
     onSettled: () => queryClient.invalidateQueries({ queryKey: keys.vaultRoot }),
     onError: (err: Error) => toast(`Couldn't revoke site: ${err.message}`, 'danger'),
   })
@@ -194,7 +194,7 @@ export function VaultSettings() {
                           {subtitle ? <span className="block truncate text-[12px] text-ink-2">{subtitle}</span> : null}
                         </button>
                         {!cloud.active && item.kind === 'card' && item.origins?.length ? (
-                          <ApprovedSites item={item} workspaceID={workspaceID} />
+                          <ApprovedSites item={item} />
                         ) : null}
                       </div>
                     </div>
