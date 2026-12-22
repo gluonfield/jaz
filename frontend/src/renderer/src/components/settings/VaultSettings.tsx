@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CreditCard, KeyRound, LockKeyhole, Plus, Trash2, UserRound } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { SettingsHeader } from '@/components/settings/SettingsCard'
+import { VaultItemModal } from '@/components/settings/VaultItemModal'
 import { Button } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { IconButton } from '@/components/ui/IconButton'
@@ -9,6 +10,7 @@ import { SearchField } from '@/components/ui/SearchField'
 import { Segmented } from '@/components/ui/Segmented'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { useToast } from '@/components/ui/toast'
+import { PaymentCardFace } from '@/components/vault/PaymentCardFace'
 import {
   createVaultItem,
   deleteVaultItem,
@@ -21,7 +23,6 @@ import {
 import { useCloudSession } from '@/lib/cloudSession'
 import { activeCloudWorkspace } from '@/lib/cloudWorkspaceDisplay'
 import { keys } from '@/lib/query/keys'
-import { VaultItemModal } from './VaultItemModal'
 
 type FilterKind = 'all' | VaultItem['kind']
 
@@ -39,13 +40,7 @@ function itemSubtitle(item: VaultItem): string {
   if (item.kind === 'login') {
     return [item.origins?.[0]?.replace(/^https:\/\//, ''), item.username, item.has_totp ? '2FA' : ''].filter(Boolean).join(' · ')
   }
-  if (item.kind === 'card') {
-    const expiry =
-      item.card_exp_month && item.card_exp_year
-        ? `Exp ${String(item.card_exp_month).padStart(2, '0')}/${String(item.card_exp_year).slice(-2)}`
-        : ''
-    return [item.card_brand, item.card_last4 ? `•••• ${item.card_last4}` : '', expiry].filter(Boolean).join(' · ')
-  }
+  if (item.kind === 'secret') return item.secret_key === item.label ? '' : item.secret_key ?? ''
   return [item.email, item.city_country].filter(Boolean).join(' · ')
 }
 
@@ -64,16 +59,25 @@ export function VaultSettings() {
 
   const invalidate = () => queryClient.invalidateQueries({ queryKey: keys.vaultRoot })
 
-  const saveMutation = useMutation({
-    mutationFn: (input: VaultItemInput & { kind: VaultKind }) =>
-      editing && editing !== 'new' ? updateVaultItem(editing.id, input, workspaceID) : createVaultItem(input, workspaceID),
-    onSuccess: () => {
+  const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState('')
+  const save = async (input: VaultItemInput & { kind: VaultKind }) => {
+    if (!editing || saving) return
+    setSaving(true)
+    setSaveError('')
+    try {
+      if (editing === 'new') await createVaultItem(input, workspaceID)
+      else await updateVaultItem(editing.id, input, workspaceID)
       void invalidate()
       setEditing(null)
-    },
-  })
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : 'Could not save Vault entry.')
+    } finally {
+      setSaving(false)
+    }
+  }
   const edit = (target: VaultItem | 'new') => {
-    saveMutation.reset()
+    setSaveError('')
     setEditing(target)
   }
 
@@ -94,6 +98,7 @@ export function VaultSettings() {
       if (!needle) return true
       const haystack = [
         item.label,
+        item.secret_key,
         ...(item.origins ?? []),
         item.username,
         item.card_brand,
@@ -143,15 +148,20 @@ export function VaultSettings() {
                     key={item.id}
                     className="group/row relative flex items-center gap-3 rounded-control px-2.5 py-2 transition-colors duration-150 hover:bg-list-hover"
                   >
-                    <Icon className="size-4 shrink-0 text-ink-3" aria-hidden />
                     <button
                       type="button"
-                      disabled={item.kind === 'secret'}
                       onClick={() => edit(item)}
-                      className="min-w-0 flex-1 cursor-pointer text-left after:absolute after:inset-0"
+                      className="flex min-w-0 flex-1 cursor-pointer flex-wrap items-center gap-3 text-left after:absolute after:inset-0"
                     >
-                      <p className="truncate text-[13.5px] font-medium text-ink">{item.label}</p>
-                      {subtitle ? <p className="truncate text-[12px] text-ink-2">{subtitle}</p> : null}
+                      {item.kind === 'card' ? (
+                        <PaymentCardFace card={item} className="max-w-[13rem]" />
+                      ) : (
+                        <Icon className="size-4 shrink-0 text-ink-3" aria-hidden />
+                      )}
+                      <div className="min-w-0">
+                        <p className="truncate text-[13.5px] font-medium text-ink">{item.label}</p>
+                        {subtitle ? <p className="truncate text-[12px] text-ink-2">{subtitle}</p> : null}
+                      </div>
                     </button>
                     <div className="relative flex shrink-0 items-center gap-1">
                       {confirming ? (
@@ -191,11 +201,12 @@ export function VaultSettings() {
       {editing && itemsQuery.isSuccess ? (
         <VaultItemModal
           item={editing === 'new' ? null : editing}
-          initialKind={filter === 'all' || filter === 'secret' ? 'login' : filter}
-          saving={saveMutation.isPending}
-          error={saveMutation.error?.message ?? ''}
+          initialKind={filter === 'all' ? 'login' : filter}
+          allowSecrets={cloud.active}
+          saving={saving}
+          error={saveError}
           onClose={() => setEditing(null)}
-          onSubmit={saveMutation.mutate}
+          onSubmit={(input) => void save(input)}
         />
       ) : null}
     </section>

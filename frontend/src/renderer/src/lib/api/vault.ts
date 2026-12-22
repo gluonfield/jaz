@@ -4,12 +4,14 @@ import { cloudWorkspaceHeaders } from '@/lib/api/cloudScope'
 import { ApiError } from '@/lib/api/response'
 import { keys } from '@/lib/query/keys'
 
-export type VaultKind = 'login' | 'card' | 'identity'
+export type VaultKind = 'login' | 'card' | 'identity' | 'secret'
 
 export interface VaultItem {
   id: string
-  kind: VaultKind | 'secret'
+  kind: VaultKind
   label: string
+  hints?: string
+  secret_key?: string
   origins?: string[]
   username?: string
   has_totp?: boolean
@@ -28,6 +30,9 @@ export interface VaultItem {
 export interface VaultItemInput {
   kind?: VaultKind
   label?: string
+  hints?: string
+  secret_key?: string
+  secret_value?: string
   origins?: string[]
   replace_origins?: boolean
   username?: string

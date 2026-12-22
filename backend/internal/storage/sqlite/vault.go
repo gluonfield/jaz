@@ -12,6 +12,7 @@ import (
 )
 
 type vaultMetaJSON struct {
+	Hints          string `json:"hints,omitempty"`
 	Username       string `json:"username,omitempty"`
 	HasTOTP        bool   `json:"has_totp,omitempty"`
 	CardBrand      string `json:"card_brand,omitempty"`
@@ -30,6 +31,7 @@ func vaultSecretID(id string) string {
 
 func encodeVaultMeta(item storage.VaultItem) string {
 	return marshalJSONString(vaultMetaJSON{
+		Hints:          item.Hints,
 		Username:       item.Username,
 		HasTOTP:        item.HasTOTP,
 		CardBrand:      item.CardBrand,
@@ -54,6 +56,7 @@ func vaultItemFromColumns(id, kind, label, originsJSON, metaJSON string, created
 		ID:             id,
 		Kind:           kind,
 		Label:          label,
+		Hints:          meta.Hints,
 		Origins:        origins,
 		Username:       meta.Username,
 		HasTOTP:        meta.HasTOTP,

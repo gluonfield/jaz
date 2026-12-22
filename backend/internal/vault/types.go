@@ -23,6 +23,7 @@ var (
 )
 
 type CreateInput struct {
+	Hints          string   `json:"hints,omitempty"`
 	Kind           string   `json:"kind"`
 	Label          string   `json:"label"`
 	Origins        []string `json:"origins,omitempty"`
@@ -46,6 +47,7 @@ type CreateInput struct {
 }
 
 type UpdateInput struct {
+	Hints          *string  `json:"hints,omitempty"`
 	Label          *string  `json:"label,omitempty"`
 	Origins        []string `json:"origins,omitempty"`
 	ReplaceOrigins bool     `json:"replace_origins,omitempty"`

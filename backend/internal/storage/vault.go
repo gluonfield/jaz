@@ -17,6 +17,7 @@ var ErrVaultItemNotFound = errors.New("vault item not found")
 // VaultItem holds non-secret metadata safe for UI listing and LLM discovery.
 // Raw secrets live exclusively in VaultSecretPayload and are never serialized here.
 type VaultItem struct {
+	Hints          string    `json:"hints,omitempty"`
 	ID             string    `json:"id"`
 	Kind           string    `json:"kind"`
 	Label          string    `json:"label"`

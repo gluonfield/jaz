@@ -31,7 +31,7 @@ func newTestMux(t *testing.T) *http.ServeMux {
 func TestVaultHTTPHandlerCRUDNeverLeaksSecrets(t *testing.T) {
 	mux := newTestMux(t)
 
-	createBody := `{"kind":"login","label":"GitHub","origins":["https://github.com"],"username":"octocat","password":"top-secret-password","totp_secret":"JBSWY3DPEHPK3PXP"}`
+	createBody := `{"kind":"login","label":"GitHub","hints":" Work account ","origins":["https://github.com"],"username":"octocat","password":"top-secret-password","totp_secret":"JBSWY3DPEHPK3PXP"}`
 	req := httptest.NewRequest(http.MethodPost, "/v1/vault/items", strings.NewReader(createBody))
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
@@ -48,14 +48,14 @@ func TestVaultHTTPHandlerCRUDNeverLeaksSecrets(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil {
 		t.Fatalf("decode create response: %v", err)
 	}
-	if created.Item.ID == "" || !created.Item.HasTOTP {
+	if created.Item.ID == "" || !created.Item.HasTOTP || created.Item.Hints != "Work account" {
 		t.Fatalf("unexpected created item: %+v", created.Item)
 	}
 
 	// List with domain filter
 	listRec := httptest.NewRecorder()
 	mux.ServeHTTP(listRec, httptest.NewRequest(http.MethodGet, "/v1/vault/items?kind=login&domain=github.com", nil))
-	if listRec.Code != http.StatusOK {
+	if listRec.Code != http.StatusOK || !strings.Contains(listRec.Body.String(), `"hints":"Work account"`) {
 		t.Fatalf("list failed: %d %s", listRec.Code, listRec.Body.String())
 	}
 	if strings.Contains(listRec.Body.String(), "top-secret-password") {
@@ -63,11 +63,11 @@ func TestVaultHTTPHandlerCRUDNeverLeaksSecrets(t *testing.T) {
 	}
 
 	// Patch label without wiping password
-	patchReq := httptest.NewRequest(http.MethodPatch, "/v1/vault/items/"+created.Item.ID, strings.NewReader(`{"label":"GitHub Personal"}`))
+	patchReq := httptest.NewRequest(http.MethodPatch, "/v1/vault/items/"+created.Item.ID, strings.NewReader(`{"label":"GitHub Personal","hints":""}`))
 	patchReq.Header.Set("Content-Type", "application/json")
 	patchRec := httptest.NewRecorder()
 	mux.ServeHTTP(patchRec, patchReq)
-	if patchRec.Code != http.StatusOK || !strings.Contains(patchRec.Body.String(), "GitHub Personal") {
+	if patchRec.Code != http.StatusOK || !strings.Contains(patchRec.Body.String(), "GitHub Personal") || strings.Contains(patchRec.Body.String(), `"hints"`) {
 		t.Fatalf("patch failed: %d %s", patchRec.Code, patchRec.Body.String())
 	}
 

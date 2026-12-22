@@ -76,6 +76,7 @@ func (s *Service) Create(ctx context.Context, input CreateInput) (storage.VaultI
 			ID:        newVaultID(),
 			Kind:      kind,
 			Label:     strings.TrimSpace(input.Label),
+			Hints:     strings.TrimSpace(input.Hints),
 			CreatedAt: now,
 			UpdatedAt: now,
 		},
@@ -93,6 +94,9 @@ func (s *Service) Update(ctx context.Context, id string, input UpdateInput) (sto
 	}
 	if input.Label != nil {
 		record.Item.Label = strings.TrimSpace(*input.Label)
+	}
+	if input.Hints != nil {
+		record.Item.Hints = strings.TrimSpace(*input.Hints)
 	}
 	switch record.Item.Kind {
 	case storage.VaultKindLogin:

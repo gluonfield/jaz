@@ -1,0 +1,113 @@
+.vault-payment-card {
+  container-type: inline-size;
+  width: min(100%, 15rem);
+  min-width: 0;
+  flex-shrink: 0;
+  color: #fff;
+  --card-light: #453654;
+  --card-dark: #1e1728;
+}
+
+.vault-payment-card[data-network="visa"] {
+  --card-light: #234b69;
+  --card-dark: #101d35;
+}
+
+.vault-payment-card[data-network="mastercard"] {
+  --card-light: #454752;
+  --card-dark: #171820;
+}
+
+.vault-payment-card[data-network="amex"] {
+  --card-light: #236374;
+  --card-dark: #102b3a;
+}
+
+.vault-payment-card__face {
+  display: flex;
+  aspect-ratio: 1.586;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: hidden;
+  border: 1px solid rgb(255 255 255 / 20%);
+  border-radius: 6cqi;
+  background:
+    radial-gradient(ellipse at 110% -45%, transparent 55%, rgb(255 255 255 / 8%) 55.5%, transparent 56.5%),
+    radial-gradient(ellipse at 110% -45%, transparent 65%, rgb(255 255 255 / 8%) 65.5%, transparent 66.5%),
+    linear-gradient(140deg, var(--card-light), var(--card-dark) 82%);
+  padding: 7cqi;
+  font-size: 5.1cqi;
+  line-height: 1.25;
+  font-weight: 550;
+}
+
+.vault-payment-card__chip {
+  position: relative;
+  width: 15cqi;
+  height: 11cqi;
+  overflow: hidden;
+  border: 1px solid #796542;
+  border-radius: 2cqi;
+  background: linear-gradient(145deg, #e4d1a2, #bca471 45%, #efdbab 65%, #a48a59);
+}
+
+.vault-payment-card__chip::before {
+  position: absolute;
+  inset: 24% 0;
+  border-block: 1px solid #938056;
+  content: '';
+}
+
+.vault-payment-card__chip::after {
+  position: absolute;
+  inset: 0 31%;
+  border-inline: 1px solid #938056;
+  border-radius: 33%;
+  background: linear-gradient(140deg, #d8c292, #eddaaf 56%, #ae955f);
+  content: '';
+}
+
+.vault-payment-card__mastercard {
+  display: flex;
+}
+
+.vault-payment-card__mastercard::before,
+.vault-payment-card__mastercard::after {
+  width: 10cqi;
+  height: 10cqi;
+  border-radius: 50%;
+  content: '';
+}
+
+.vault-payment-card__mastercard::before {
+  background: #eb001b;
+}
+
+.vault-payment-card__mastercard::after {
+  margin-left: -4cqi;
+  background: linear-gradient(90deg, #ff5f00 40%, #f79e1b 40%);
+}
+
+.vault-payment-card__network {
+  font-size: 7cqi;
+  font-weight: 850;
+  font-style: italic;
+  letter-spacing: -0.05em;
+  text-transform: uppercase;
+}
+
+.vault-payment-card__number {
+  font-family: var(--font-mono);
+  font-size: 7.3cqi;
+  letter-spacing: 0.035em;
+  white-space: nowrap;
+}
+
+.vault-payment-card__label {
+  display: block;
+  margin-bottom: 0.5cqi;
+  color: #ded9e7;
+  font-size: 3.5cqi;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+}

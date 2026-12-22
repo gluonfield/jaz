@@ -1,24 +1,17 @@
 import { Check, CreditCard, KeyRound, LoaderCircle, Lock, ShieldCheck, UserRound, X } from 'lucide-react'
 import { useState } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
-import {
-  buildVaultItemPayload,
-  initialVaultFormValues,
-  VaultItemFormFields,
-  type VaultFormValues,
-} from '@/components/vault/VaultItemFormFields'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { Button } from '@/components/ui/Button'
+import { PaymentCardFace } from '@/components/vault/PaymentCardFace'
+import { VaultItemFormFields } from '@/components/vault/VaultItemFormFields'
 import { answerSessionInteractiveResponse } from '@/lib/api/sessions'
 import type { ACPPermission, SessionEvent } from '@/lib/api/types'
-import { createVaultItem, type VaultKind } from '@/lib/api/vault'
+import { createVaultItem, vaultItemsQuery } from '@/lib/api/vault'
 import { useCloudSession } from '@/lib/cloudSession'
 import { activeCloudWorkspace } from '@/lib/cloudWorkspaceDisplay'
 import { keys } from '@/lib/query/keys'
-import { normalized } from './TranscriptUtils'
-
-function formatCardExpiry(month?: number, year?: number): string {
-  if (!month || !year) return ''
-  return `${String(month).padStart(2, '0')}/${String(year).slice(-2)}`
-}
+import { buildVaultItemPayload, canSaveVaultItem, initialVaultFormValues } from '@/lib/vaultForm'
+import { normalized } from '@/components/session/TranscriptUtils'
 
 export function VaultApprovalCard({
   event,
@@ -29,6 +22,17 @@ export function VaultApprovalCard({
 }) {
   const permission = event.permission
   const approval = permission?.vault_approval
+  const workspaceID = activeCloudWorkspace(useCloudSession())?.id
+  const { data: cardholderName } = useQuery({
+    ...vaultItemsQuery('card', '', workspaceID),
+    enabled: Boolean(approval?.item_id),
+    select: (items) => items.find((item) =>
+      item.id === approval?.item_id &&
+      item.card_last4 === approval.card_last4 &&
+      item.card_exp_month === approval.card_exp_month &&
+      item.card_exp_year === approval.card_exp_year
+    )?.cardholder_name,
+  })
   const [localSelection, setLocalSelection] = useState('')
   const [submitting, setSubmitting] = useState('')
   const [error, setError] = useState('')
@@ -57,25 +61,12 @@ export function VaultApprovalCard({
     }
   }
 
-  const expiry = formatCardExpiry(approval.card_exp_month, approval.card_exp_year)
-
   return (
-    <div className="rounded-card border border-border bg-surface px-3.5 py-3">
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex min-w-0 items-start gap-2.5">
-          <span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-lg border border-border bg-bg text-ink-2">
-            <CreditCard className="size-4" aria-hidden />
-          </span>
-          <div className="min-w-0">
-            <p className="text-sm font-medium text-ink">Approve payment card autofill</p>
-            <p className="mt-0.5 text-[12px] text-ink-2">
-              {approval.label}
-              {approval.card_brand || approval.card_last4
-                ? ` · ${[approval.card_brand, approval.card_last4 ? `•••• ${approval.card_last4}` : ''].filter(Boolean).join(' ')}`
-                : ''}
-              {expiry ? ` · Exp ${expiry}` : ''}
-            </p>
-          </div>
+    <div className="min-w-0 rounded-card border border-border bg-surface px-3.5 py-3 [overflow-wrap:anywhere]">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-sm font-medium text-ink">Approve payment card autofill</p>
+          <p className="mt-0.5 text-[12px] text-ink-2">{approval.label}</p>
         </div>
         {approved ? (
           <span className="inline-flex shrink-0 items-center gap-1 text-[12px] font-medium text-ok">
@@ -90,58 +81,46 @@ export function VaultApprovalCard({
         ) : null}
       </div>
 
-      <div className="mt-2.5 grid gap-1 rounded-control border border-border bg-bg px-2.5 py-2 text-[12px]">
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-ink-3">Merchant</span>
-          <span className="truncate font-mono text-ink">{approval.merchant_origin}</span>
-        </div>
-        {approval.checkout_summary ? (
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-ink-3">Summary</span>
-            <span className="truncate text-ink">{approval.checkout_summary}</span>
+      <div className="mt-3 flex min-w-0 flex-wrap items-start gap-3">
+        <PaymentCardFace card={{ ...approval, cardholder_name: cardholderName }} className="max-w-[13rem]" />
+        <dl className="grid min-w-0 flex-[1_1_13rem] gap-2 rounded-control border border-border bg-bg px-3 py-2 text-[12px]">
+          <div>
+            <dt className="text-ink-3">Merchant</dt>
+            <dd className="font-mono text-ink">{approval.merchant_origin?.trim() || 'Site unavailable'}</dd>
           </div>
-        ) : null}
+          {approval.checkout_summary?.trim() ? (
+            <div>
+              <dt className="text-ink-3">Summary</dt>
+              <dd className="whitespace-pre-wrap text-ink">{approval.checkout_summary}</dd>
+            </div>
+          ) : null}
+        </dl>
       </div>
 
       {!approved && !denied ? (
         <div className="mt-2.5 flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            disabled={locked}
-            onClick={() => void decide('approve_once')}
-            className="inline-flex h-7 items-center gap-1.5 rounded-full bg-primary px-3 text-[12px] font-medium text-primary-fg transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
-          >
+          <Button variant="primary" disabled={locked} onClick={() => void decide('approve_once')}>
             {submitting === 'approve_once' ? (
               <LoaderCircle className="size-3.5 animate-spin" aria-hidden />
             ) : (
               <ShieldCheck className="size-3.5" aria-hidden />
             )}
             Approve once
-          </button>
-          <button
-            type="button"
-            disabled={locked}
-            onClick={() => void decide('deny')}
-            className="inline-flex h-7 items-center gap-1.5 rounded-full border border-border bg-bg px-3 text-[12px] font-medium text-ink-2 transition hover:border-danger hover:text-danger disabled:cursor-not-allowed disabled:opacity-60"
-          >
+          </Button>
+          <Button variant="soft" disabled={locked} onClick={() => void decide('deny')}>
             {submitting === 'deny' ? (
               <LoaderCircle className="size-3.5 animate-spin" aria-hidden />
             ) : (
               <X className="size-3.5" aria-hidden />
             )}
             Deny
-          </button>
+          </Button>
         </div>
       ) : null}
 
       {error ? <p className="mt-2 text-[12px] text-danger">{error}</p> : null}
     </div>
   )
-}
-
-function normalizeRequestKind(kind: string | undefined): VaultKind {
-  if (kind === 'card' || kind === 'identity') return kind
-  return 'login'
 }
 
 export function VaultRequestCard({
@@ -156,12 +135,13 @@ export function VaultRequestCard({
   const queryClient = useQueryClient()
   const cloud = useCloudSession()
   const workspaceID = activeCloudWorkspace(cloud)?.id
-  const kind = normalizeRequestKind(req?.kind)
+  const kind = req?.kind === 'card' || req?.kind === 'identity' ? req.kind : 'login'
 
-  const [values, setValues] = useState<VaultFormValues>(() =>
+  const [values, setValues] = useState(() =>
     initialVaultFormValues({ label: req?.label, domain: req?.domain }),
   )
   const [localSelection, setLocalSelection] = useState('')
+  const [createdID, setCreatedID] = useState('')
   const [submitting, setSubmitting] = useState<'save' | 'cancel' | ''>('')
   const [error, setError] = useState('')
 
@@ -178,19 +158,24 @@ export function VaultRequestCard({
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (locked) return
+    if (locked || (!createdID && !canSaveVaultItem(kind, values, false))) return
     setSubmitting('save')
     setError('')
     try {
-      const created = await createVaultItem(buildVaultItemPayload(kind, values, false), workspaceID)
-      const optionID = `saved:${created.id}`
+      let itemID = createdID
+      if (!itemID) {
+        const created = await createVaultItem(buildVaultItemPayload(kind, values, false), workspaceID)
+        itemID = created.id
+        setCreatedID(itemID)
+        setValues(initialVaultFormValues())
+        void queryClient.invalidateQueries({ queryKey: keys.vaultRoot })
+      }
+      const optionID = `saved:${itemID}`
       await answerSessionInteractiveResponse(event.session_id, {
         request_id: permission.id,
         option_id: optionID,
       })
       setLocalSelection(optionID)
-      setValues((prev) => ({ ...prev, password: '', totpSecret: '', pan: '', cvv: '' }))
-      void queryClient.invalidateQueries({ queryKey: keys.vaultRoot })
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to save to Vault.')
     } finally {
@@ -228,10 +213,7 @@ export function VaultRequestCard({
             </p>
             <p className="mt-0.5 flex items-center gap-1 text-[11.5px] text-ink-3">
               <Lock className="size-3 shrink-0" aria-hidden />
-              <span>
-                {req.reason ? `${req.reason} · ` : ''}
-                Encrypted directly in your Vault — secrets never enter chat history.
-              </span>
+              <span>Encrypted and saved directly to your Vault.</span>
             </p>
           </div>
         </div>
@@ -249,35 +231,28 @@ export function VaultRequestCard({
       </div>
 
       {!saved && !cancelled ? (
-        <form onSubmit={(e) => void handleSave(e)} className="mt-3 space-y-2">
-          <VaultItemFormFields
-            kind={kind}
-            values={values}
-            compact
-            disabled={locked}
-            onChange={(patch) => setValues((prev) => ({ ...prev, ...patch }))}
-          />
-          <div className="flex items-center gap-2 pt-1">
-            <button
-              type="submit"
+        <form onSubmit={(e) => void handleSave(e)} className="mt-3 space-y-3">
+          {req.reason ? <p className="text-[13px] text-ink-2 [overflow-wrap:anywhere]">{req.reason}</p> : null}
+          {createdID ? (
+            <p className="text-[13px] text-ink-2">Saved to Vault. Finish to share this entry with the agent.</p>
+          ) : (
+            <VaultItemFormFields
+              kind={kind}
+              values={values}
               disabled={locked}
-              className="inline-flex h-7 items-center gap-1.5 rounded-full bg-primary px-3 text-[12px] font-medium text-primary-fg transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
-            >
+              onChange={(patch) => setValues((prev) => ({ ...prev, ...patch }))}
+            />
+          )}
+          <div className="flex items-center gap-2 pt-1">
+            <Button type="submit" variant="primary" disabled={locked || (!createdID && !canSaveVaultItem(kind, values, false))}>
               {submitting === 'save' ? (
                 <LoaderCircle className="size-3.5 animate-spin" aria-hidden />
               ) : (
                 <Lock className="size-3.5" aria-hidden />
               )}
-              Save to Vault
-            </button>
-            <button
-              type="button"
-              disabled={locked}
-              onClick={() => void handleCancel()}
-              className="inline-flex h-7 items-center gap-1.5 rounded-full border border-border bg-bg px-3 text-[12px] font-medium text-ink-2 transition hover:text-ink disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              Cancel
-            </button>
+              {createdID ? 'Finish' : 'Save to Vault'}
+            </Button>
+            <Button variant="soft" disabled={locked} onClick={() => void handleCancel()}>Cancel</Button>
           </div>
           {error ? <p className="text-[12px] text-danger">{error}</p> : null}
         </form>
