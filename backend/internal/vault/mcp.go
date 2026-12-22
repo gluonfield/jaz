@@ -2,9 +2,6 @@ package vault
 
 import (
 	"context"
-	"errors"
-	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/gluonfield/jaz/backend/internal/mcpsession"
@@ -29,34 +26,6 @@ var mcpToolNames = []string{
 func MCPToolNames() []string {
 	return append([]string(nil), mcpToolNames...)
 }
-
-type BlindFillField struct {
-	Slot  string
-	Ref   string
-	Value string
-}
-
-type BlindFillRequest struct {
-	ExpectedOrigin      string
-	AllowPaymentIframes bool
-	Fields              []BlindFillField
-}
-
-type BlindFillResult struct {
-	FilledSlots []string
-}
-
-type BrowserFiller interface {
-	ActivePageOrigin(ctx context.Context, sessionID string) (string, error)
-	BlindFill(ctx context.Context, sessionID string, req BlindFillRequest) (BlindFillResult, error)
-}
-
-type CardDecision string
-
-const (
-	ApproveOnce = "approve_once"
-	AllowSite   = "allow_site"
-)
 
 type InteractionBroker interface {
 	ConfirmVaultFill(ctx context.Context, sessionID string, approval sessionevents.VaultApprovalSpec) (CardDecision, error)
@@ -138,71 +107,26 @@ type mcpTools struct {
 	broker  InteractionBroker
 }
 
+func agentItem(item storage.VaultItem) storage.VaultItem {
+	if item.Kind == storage.VaultKindCard {
+		item.Origins = nil
+	}
+	return item
+}
+
 func (t mcpTools) List(ctx context.Context, _ *mcp.CallToolRequest, input ListInput) (*mcp.CallToolResult, ListOutput, error) {
 	items, err := t.service.List(ctx, input.Kind, input.Domain)
 	if err != nil {
 		return nil, ListOutput{}, err
 	}
+	for i := range items {
+		items[i] = agentItem(items[i])
+	}
 	return nil, ListOutput{Items: items}, nil
 }
 
 func (t mcpTools) Fill(ctx context.Context, req *mcp.CallToolRequest, input FillInput) (*mcp.CallToolResult, FillOutput, error) {
-	if t.browser == nil {
-		return nil, FillOutput{}, errors.New("browser backend is not connected; open this conversation in the Jaz desktop app")
-	}
-	if len(input.Fields) == 0 {
-		return nil, FillOutput{}, fmt.Errorf("%w: fields map must include at least one slot", ErrInvalidInput)
-	}
-	item, err := t.service.Get(ctx, input.ItemID)
-	if err != nil {
-		return nil, FillOutput{}, err
-	}
-	sessionID := mcpsession.SessionID(req)
-	normalize := rules.NormalizeOrigin
-	if item.Kind == storage.VaultKindCard {
-		if sessionID == "" {
-			return nil, FillOutput{}, ErrSessionRequired
-		}
-		normalize = NormalizeMerchantOrigin
-	}
-	input.ExpectedOrigin, err = normalize(input.ExpectedOrigin)
-	if err != nil {
-		return nil, FillOutput{}, err
-	}
-	liveOrigin, err := t.browser.ActivePageOrigin(ctx, sessionID)
-	if err != nil {
-		return nil, FillOutput{}, err
-	}
-	normLive, err := normalize(liveOrigin)
-	if err != nil || normLive != input.ExpectedOrigin {
-		return nil, FillOutput{}, fmt.Errorf("%w: active tab origin %q does not match expected_origin %q", ErrOriginMismatch, liveOrigin, input.ExpectedOrigin)
-	}
-
-	var decision CardDecision
-	if item.Kind == storage.VaultKindCard && !slices.Contains(item.Origins, input.ExpectedOrigin) {
-		if t.broker == nil {
-			return nil, FillOutput{}, ErrSessionRequired
-		}
-		decision, err = t.broker.ConfirmVaultFill(ctx, sessionID, sessionevents.VaultApprovalSpec{
-			ItemID:          item.ID,
-			Kind:            item.Kind,
-			Label:           item.Label,
-			CardBrand:       item.CardBrand,
-			CardLast4:       item.CardLast4,
-			CardExpMonth:    item.CardExpMonth,
-			CardExpYear:     item.CardExpYear,
-			MerchantOrigin:  input.ExpectedOrigin,
-			CheckoutSummary: strings.TrimSpace(input.CheckoutSummary),
-		})
-		if err != nil {
-			return nil, FillOutput{}, err
-		}
-		if decision != ApproveOnce && decision != AllowSite {
-			return nil, FillOutput{Status: "denied", Reason: "User denied card autofill."}, nil
-		}
-	}
-
-	result, err := t.service.blindFill(ctx, t.browser, sessionID, item, input, decision)
+	result, err := t.service.fill(ctx, mcpsession.SessionID(req), input, t.browser, t.broker)
 	return nil, result, err
 }
 
@@ -237,6 +161,7 @@ func (t mcpTools) RequestItem(ctx context.Context, req *mcp.CallToolRequest, inp
 	if err != nil {
 		return nil, RequestItemOutput{}, err
 	}
+	item = agentItem(item)
 	return nil, RequestItemOutput{
 		Status: "created",
 		ItemID: item.ID,

@@ -4,37 +4,23 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/url"
 	"strings"
 	"time"
+
+	"github.com/gluonfield/jaz/backend/internal/vault"
+	rules "github.com/gluonfield/jaz/protocol/vault"
 )
 
-type VaultFillField struct {
-	Slot  string
-	Ref   string
-	Value string
-}
-
-type VaultFillRequest struct {
-	ExpectedOrigin      string
-	AllowPaymentIframes bool
-	Fields              []VaultFillField
-}
-
-type VaultFillResult struct {
-	FilledSlots []string
-}
-
-var allowlistedPaymentHosts = map[string]bool{
-	"js.stripe.com":                  true,
-	"checkout.stripe.com":            true,
-	"elements.stripe.com":            true,
-	"assets.braintreegateway.com":    true,
-	"elements.braintreegateway.com":  true,
-	"checkoutshopper-live.adyen.com": true,
-	"checkoutshopper-test.adyen.com": true,
-	"pci-connect.squareup.com":       true,
-	"www.paypal.com":                 true,
+var paymentFrameOrigins = map[string]bool{
+	"https://js.stripe.com":                  true,
+	"https://checkout.stripe.com":            true,
+	"https://elements.stripe.com":            true,
+	"https://assets.braintreegateway.com":    true,
+	"https://elements.braintreegateway.com":  true,
+	"https://checkoutshopper-live.adyen.com": true,
+	"https://checkoutshopper-test.adyen.com": true,
+	"https://pci-connect.squareup.com":       true,
+	"https://www.paypal.com":                 true,
 }
 
 func (b *DesktopBackend) ActivePageOrigin(ctx context.Context, sessionID string) (string, error) {
@@ -55,72 +41,61 @@ func (b *DesktopBackend) ActivePageOrigin(ctx context.Context, sessionID string)
 	return frameOrigin(frame.URL)
 }
 
-func (b *DesktopBackend) BlindFill(ctx context.Context, sessionID string, req VaultFillRequest) (VaultFillResult, error) {
+func (b *DesktopBackend) BlindFill(ctx context.Context, sessionID string, req vault.BlindFillRequest) error {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	page, err := b.page(ctx, sessionID)
 	if err != nil {
-		return VaultFillResult{}, err
+		return err
 	}
 	if !page.opMu.TryLock() {
-		return VaultFillResult{}, errors.New("Another browser action is running for this conversation")
+		return errors.New("Another browser action is running for this conversation")
 	}
 	defer page.opMu.Unlock()
 	return page.blindFill(ctx, req)
 }
 
-func (p *browserPage) blindFill(ctx context.Context, req VaultFillRequest) (VaultFillResult, error) {
-	expectedOrigin, err := frameOrigin(req.ExpectedOrigin)
-	if err != nil {
-		return VaultFillResult{}, fmt.Errorf("invalid expected origin: %w", err)
-	}
+func (p *browserPage) blindFill(ctx context.Context, req vault.BlindFillRequest) error {
 	top, err := p.topFrame(ctx)
 	if err != nil {
-		return VaultFillResult{}, err
+		return err
 	}
 	liveOrigin, err := frameOrigin(top.URL)
-	if err != nil || liveOrigin != expectedOrigin {
-		return VaultFillResult{}, fmt.Errorf("active tab origin %q does not match expected origin %q", top.URL, expectedOrigin)
+	if err != nil || liveOrigin != req.ExpectedOrigin {
+		return fmt.Errorf("active tab origin %q does not match expected origin %q", liveOrigin, req.ExpectedOrigin)
 	}
-	filled := make([]string, 0, len(req.Fields))
 	for _, field := range req.Fields {
-		ref := strings.TrimSpace(field.Ref)
-		if ref == "" {
-			return VaultFillResult{}, fmt.Errorf("missing ref for slot %q", field.Slot)
-		}
+		ref := field.Ref
+		targetOrigin := liveOrigin
 		if strings.HasPrefix(ref, "ax:") {
 			target, ok := p.ax.targets[ref]
 			if !ok {
-				return VaultFillResult{}, fmt.Errorf("accessibility index %s is unavailable; call browser_get_ax_state again", ref)
+				return fmt.Errorf("accessibility index %s is unavailable; call browser_get_ax_state again", ref)
 			}
-			targetOrigin, err := frameOrigin(target.Frame.URL)
+			targetOrigin, err = vaultTargetOrigin(target.Frame.URL, req)
 			if err != nil {
-				return VaultFillResult{}, fmt.Errorf("target frame for %s has unsupported origin", field.Slot)
-			}
-			if targetOrigin != expectedOrigin && (!req.AllowPaymentIframes || !isPaymentIframeOrigin(targetOrigin)) {
-				return VaultFillResult{}, fmt.Errorf("target iframe origin %q is not authorized for slot %q", targetOrigin, field.Slot)
+				return fmt.Errorf("fill slot %q: %w", field.Slot, err)
 			}
 			p.markRedactedNode(target.Frame.ID, target.BackendID)
 		} else if backendID := p.describeTopRefBackendID(ctx, ref); backendID != 0 {
 			p.markRedactedNode(top.ID, backendID)
 		}
 		var out elementResult
-		if err := p.evalRef(ctx, ref, setControlValueScript(ref, field.Value, true), &out); err != nil {
-			return VaultFillResult{}, fmt.Errorf("fill slot %q: %w", field.Slot, err)
+		if err := p.evalRef(ctx, ref, setControlValueScript(ref, field.Value, targetOrigin), &out); err != nil {
+			return fmt.Errorf("fill slot %q: %w", field.Slot, err)
 		}
 		if !out.Found {
-			return VaultFillResult{}, fmt.Errorf("element ref for slot %q was not found or is stale", field.Slot)
+			return fmt.Errorf("element ref for slot %q was not found or is stale", field.Slot)
 		}
 		if !out.Changed {
 			reason := out.Reason
 			if reason == "" {
 				reason = "browser rejected the vault value"
 			}
-			return VaultFillResult{}, fmt.Errorf("fill slot %q failed: %s", field.Slot, reason)
+			return fmt.Errorf("fill slot %q failed: %s", field.Slot, reason)
 		}
-		filled = append(filled, field.Slot)
 	}
-	return VaultFillResult{FilledSlots: filled}, nil
+	return nil
 }
 
 func (p *browserPage) describeTopRefBackendID(ctx context.Context, ref string) int64 {
@@ -252,41 +227,19 @@ func screenshotMaskScript(enable bool) string {
 }
 
 func frameOrigin(raw string) (string, error) {
-	u, err := url.Parse(strings.TrimSpace(raw))
-	if err != nil || u.Host == "" {
-		return "", fmt.Errorf("invalid frame URL %q", raw)
+	if !strings.Contains(raw, "://") {
+		return "", errors.New("frame URL requires an absolute origin")
 	}
-	scheme := strings.ToLower(u.Scheme)
-	host := strings.ToLower(u.Hostname())
-	switch scheme {
-	case "https":
-	case "http":
-		if host != "localhost" && host != "127.0.0.1" && host != "::1" {
-			return "", fmt.Errorf("frame origin %q must use HTTPS or localhost", raw)
-		}
-	default:
-		return "", fmt.Errorf("unsupported frame scheme %q", u.Scheme)
-	}
-	port := u.Port()
-	if (scheme == "https" && port == "443") || (scheme == "http" && port == "80") {
-		port = ""
-	}
-	if strings.Contains(host, ":") {
-		host = "[" + host + "]"
-	}
-	if port != "" {
-		return scheme + "://" + host + ":" + port, nil
-	}
-	return scheme + "://" + host, nil
+	return rules.NormalizeOrigin(raw)
 }
 
-func isPaymentIframeOrigin(origin string) bool {
-	u, err := url.Parse(origin)
-	if err != nil || strings.ToLower(u.Scheme) != "https" {
-		return false
+func vaultTargetOrigin(frameURL string, req vault.BlindFillRequest) (string, error) {
+	origin, err := frameOrigin(frameURL)
+	if err != nil {
+		return "", err
 	}
-	if port := u.Port(); port != "" && port != "443" {
-		return false
+	if origin == req.ExpectedOrigin || (req.AllowPaymentIframes && paymentFrameOrigins[origin]) {
+		return origin, nil
 	}
-	return allowlistedPaymentHosts[strings.ToLower(u.Hostname())]
+	return "", fmt.Errorf("unauthorized target frame origin %q", origin)
 }

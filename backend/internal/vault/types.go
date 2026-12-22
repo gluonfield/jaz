@@ -18,7 +18,6 @@ import (
 var (
 	ErrInvalidInput    = rules.ErrInvalidInput
 	ErrOriginMismatch  = errors.New("vault item origin does not match active browser page")
-	ErrApprovalDenied  = errors.New("vault autofill was denied by user")
 	ErrSessionRequired = errors.New("vault action requires an active Jaz thread")
 )
 
@@ -51,6 +50,7 @@ type UpdateInput struct {
 	Label          *string  `json:"label,omitempty"`
 	Origins        []string `json:"origins,omitempty"`
 	ReplaceOrigins bool     `json:"replace_origins,omitempty"`
+	RevokeOrigin   string   `json:"revoke_origin,omitempty"`
 	Username       *string  `json:"username,omitempty"`
 	Password       *string  `json:"password,omitempty"`
 	TOTPSecret     *string  `json:"totp_secret,omitempty"`

@@ -74,8 +74,17 @@ func TestCardApprovalIsPerCardAndExactOrigin(t *testing.T) {
 		t.Fatal(err)
 	}
 	result, err := fillCard(t, tools, card.ID, "HTTPS://SHOP.EXAMPLE:443/")
-	if err != nil || result.Status != "filled" || len(broker.approvals) != 1 || broker.approvals[0].MerchantOrigin != merchant {
+	if err != nil || !slices.Equal(result.FilledSlots, []string{"cc_number"}) || result.Status != "filled" || len(broker.approvals) != 1 || broker.approvals[0].MerchantOrigin != merchant {
 		t.Fatalf("expected explicit site approval for normalized origin: %+v %v", result, err)
+	}
+	_, listing, err := tools.List(ctx, nil, ListInput{Kind: "card"})
+	if err != nil || len(listing.Items) != 2 {
+		t.Fatalf("could not list cards: %v", err)
+	}
+	for _, item := range listing.Items {
+		if len(item.Origins) > 0 {
+			t.Error("agent listing revealed card approval history")
+		}
 	}
 	broker.decision = "deny"
 	result, err = fillCard(t, tools, card.ID, merchant)
@@ -97,23 +106,37 @@ func TestCardApprovalIsPerCardAndExactOrigin(t *testing.T) {
 	if len(browser.calls) != 2 || len(broker.approvals) != 5 {
 		t.Fatal("mismatched origin reached approval or fill")
 	}
+}
 
+func TestCardRevocationOnlyRemovesTheRequestedSite(t *testing.T) {
+	ctx := t.Context()
+	browser := &fakeBrowserFiller{}
+	broker := &fakeInteractionBroker{decision: AllowSite}
+	tools := mcpTools{testVault(t), browser, broker}
+	card := testCard(t, tools.service)
 	const second = merchant + ":8443"
-	browser.origin = second
-	broker.decision = AllowSite
-	if _, err := fillCard(t, tools, card.ID, second); err != nil {
-		t.Fatal(err)
+	for _, site := range []string{merchant, second} {
+		browser.origin = site
+		if _, err := fillCard(t, tools, card.ID, site); err != nil {
+			t.Fatal(err)
+		}
 	}
-	updated, err := tools.service.Update(ctx, card.ID, UpdateInput{Label: new("Work"), CardExpYear: new(2030)})
+	updated, err := tools.service.Update(ctx, card.ID, UpdateInput{
+		Label: new("Work"), CardExpYear: new(2030),
+		ReplaceOrigins: true, Origins: []string{merchant},
+	})
 	if err != nil || !slices.Equal(updated.Origins, []string{merchant, second}) {
 		t.Fatalf("metadata edit lost approvals: %v %v", updated.Origins, err)
 	}
-	updated, err = tools.service.Update(ctx, card.ID, UpdateInput{ReplaceOrigins: true, Origins: []string{second}})
+	updated, err = tools.service.Update(ctx, card.ID, UpdateInput{RevokeOrigin: merchant})
 	if err != nil || !slices.Equal(updated.Origins, []string{second}) {
 		t.Fatalf("revoke failed: %v %v", updated.Origins, err)
 	}
-	browser.origin = merchant
 	broker.decision = "deny"
+	if result, err := fillCard(t, tools, card.ID, second); err != nil || result.Status != "filled" {
+		t.Fatalf("other site lost its approval: %+v %v", result, err)
+	}
+	browser.origin = merchant
 	if result, err := fillCard(t, tools, card.ID, merchant); err != nil || result.Status != "denied" {
 		t.Fatalf("revoked site still allowed: %+v %v", result, err)
 	}

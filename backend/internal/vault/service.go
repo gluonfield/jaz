@@ -5,7 +5,6 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
-	"maps"
 	"net/url"
 	"slices"
 	"strings"
@@ -119,43 +118,8 @@ func (s *Service) Update(ctx context.Context, id string, input UpdateInput) (sto
 			}
 		}
 	case storage.VaultKindCard:
-		before := record
-		if input.CardholderName != nil {
-			record.Item.CardholderName = strings.TrimSpace(*input.CardholderName)
-		}
-		if input.PAN != nil && strings.TrimSpace(*input.PAN) != "" {
-			if err := setCardPAN(&record, *input.PAN); err != nil {
-				return storage.VaultItem{}, err
-			}
-		}
-		if input.CardExpMonth != nil {
-			if err := setCardExpMonth(&record, *input.CardExpMonth); err != nil {
-				return storage.VaultItem{}, err
-			}
-		}
-		if input.CardExpYear != nil {
-			if err := setCardExpYear(&record, *input.CardExpYear); err != nil {
-				return storage.VaultItem{}, err
-			}
-		}
-		if input.CVV != nil && strings.TrimSpace(*input.CVV) != "" {
-			if err := setCardCVV(&record, *input.CVV); err != nil {
-				return storage.VaultItem{}, err
-			}
-		}
-		if input.BillingAddress != nil {
-			record.Secret.BillingAddress = strings.TrimSpace(*input.BillingAddress)
-			record.Item.BillingSummary = rules.SummarizeBillingAddress(record.Secret.BillingAddress, valueOrEmpty(input.BillingSummary))
-		} else if input.BillingSummary != nil {
-			record.Item.BillingSummary = strings.TrimSpace(*input.BillingSummary)
-		}
-		if before.Secret != record.Secret || before.Item.CardholderName != record.Item.CardholderName ||
-			before.Item.CardExpMonth != record.Item.CardExpMonth || before.Item.CardExpYear != record.Item.CardExpYear {
-			record.Item.Origins = nil
-		} else if input.ReplaceOrigins {
-			record.Item.Origins = slices.DeleteFunc(record.Item.Origins, func(origin string) bool {
-				return !slices.Contains(input.Origins, origin)
-			})
+		if err := updateCard(&record, input); err != nil {
+			return storage.VaultItem{}, err
 		}
 	case storage.VaultKindIdentity:
 		if input.Email != nil {
@@ -188,113 +152,6 @@ func (s *Service) Update(ctx context.Context, id string, input UpdateInput) (sto
 
 func (s *Service) Delete(ctx context.Context, id string) error {
 	return s.store.DeleteVaultItem(ctx, strings.TrimSpace(id))
-}
-
-func (s *Service) blindFill(ctx context.Context, browser BrowserFiller, sessionID string, item storage.VaultItem, input FillInput, decision CardDecision) (FillOutput, error) {
-	record, err := s.store.GetVaultItemRecord(ctx, item.ID)
-	if err != nil {
-		return FillOutput{}, err
-	}
-	switch record.Item.Kind {
-	case storage.VaultKindLogin:
-		if !OriginMatchesLogin(record.Item.Origins, input.ExpectedOrigin) {
-			return FillOutput{}, fmt.Errorf("%w: %s is not allowed for login %s", ErrOriginMismatch, input.ExpectedOrigin, item.ID)
-		}
-	case storage.VaultKindCard:
-		if !record.Item.UpdatedAt.Equal(item.UpdatedAt) {
-			return FillOutput{}, storage.ErrVaultItemChanged
-		}
-	}
-	fields := make([]BlindFillField, 0, len(input.Fields))
-	defer func() { clear(fields) }()
-	for _, raw := range slices.Sorted(maps.Keys(input.Fields)) {
-		slot := strings.ToLower(strings.TrimSpace(raw))
-		ref := strings.TrimSpace(input.Fields[raw])
-		if ref == "" {
-			return FillOutput{}, fmt.Errorf("%w: empty element ref for slot %q", ErrInvalidInput, slot)
-		}
-		value, err := s.slotValue(record, slot)
-		if err != nil {
-			return FillOutput{}, err
-		}
-		fields = append(fields, BlindFillField{Slot: slot, Ref: ref, Value: value})
-	}
-	result, err := browser.BlindFill(ctx, sessionID, BlindFillRequest{
-		ExpectedOrigin:      input.ExpectedOrigin,
-		AllowPaymentIframes: item.Kind == storage.VaultKindCard,
-		Fields:              fields,
-	})
-	if err != nil {
-		return FillOutput{}, err
-	}
-	output := FillOutput{Status: "filled", FilledSlots: result.FilledSlots}
-	if decision == AllowSite {
-		record.Item.Origins = append(record.Item.Origins, input.ExpectedOrigin)
-		if _, err := s.store.UpdateVaultItem(ctx, record); err != nil {
-			output.Reason = "Card filled once. Site approval could not be saved."
-		}
-	}
-	return output, nil
-}
-
-func (s *Service) slotValue(record storage.VaultItemRecord, slot string) (string, error) {
-	switch record.Item.Kind {
-	case storage.VaultKindLogin:
-		switch slot {
-		case "username":
-			return record.Item.Username, nil
-		case "password":
-			if record.Secret.Password == "" {
-				return "", fmt.Errorf("%w: login has no password stored", ErrInvalidInput)
-			}
-			return record.Secret.Password, nil
-		case "totp":
-			if record.Secret.TOTPSecret == "" {
-				return "", fmt.Errorf("%w: login has no TOTP secret stored", ErrInvalidInput)
-			}
-			return GenerateTOTP(record.Secret.TOTPSecret, s.now())
-		default:
-			return "", fmt.Errorf("%w: slot %q is not valid for login items", ErrInvalidInput, slot)
-		}
-	case storage.VaultKindCard:
-		switch slot {
-		case "cc_number":
-			return record.Secret.PAN, nil
-		case "cc_cvv":
-			return record.Secret.CVV, nil
-		case "cc_exp_month":
-			return fmt.Sprintf("%02d", record.Item.CardExpMonth), nil
-		case "cc_exp_year":
-			return fmt.Sprintf("%04d", record.Item.CardExpYear), nil
-		case "cc_exp_mmyy":
-			return fmt.Sprintf("%02d/%02d", record.Item.CardExpMonth, record.Item.CardExpYear%100), nil
-		case "cc_name":
-			return record.Item.CardholderName, nil
-		case "billing_address":
-			return record.Secret.BillingAddress, nil
-		default:
-			return "", fmt.Errorf("%w: slot %q is not valid for card items", ErrInvalidInput, slot)
-		}
-	case storage.VaultKindIdentity:
-		switch slot {
-		case "email":
-			return record.Item.Email, nil
-		case "full_name":
-			return record.Secret.FullName, nil
-		case "phone":
-			return record.Secret.Phone, nil
-		case "address_lines":
-			return record.Secret.AddressLines, nil
-		case "postal_code":
-			return record.Secret.PostalCode, nil
-		case "country":
-			return record.Secret.Country, nil
-		default:
-			return "", fmt.Errorf("%w: slot %q is not valid for identity items", ErrInvalidInput, slot)
-		}
-	default:
-		return "", fmt.Errorf("%w: unsupported vault kind %q", ErrInvalidInput, record.Item.Kind)
-	}
 }
 
 func (s *Service) applyCreateFields(record *storage.VaultItemRecord, input CreateInput) error {
@@ -371,6 +228,50 @@ func (s *Service) setLoginTOTP(record *storage.VaultItemRecord, rawSecret string
 	}
 	record.Secret.TOTPSecret = secret
 	record.Item.HasTOTP = secret != ""
+	return nil
+}
+
+func updateCard(record *storage.VaultItemRecord, input UpdateInput) error {
+	before := *record
+	if input.CardholderName != nil {
+		record.Item.CardholderName = strings.TrimSpace(*input.CardholderName)
+	}
+	if input.PAN != nil && strings.TrimSpace(*input.PAN) != "" {
+		if err := setCardPAN(record, *input.PAN); err != nil {
+			return err
+		}
+	}
+	if input.CardExpMonth != nil {
+		if err := setCardExpMonth(record, *input.CardExpMonth); err != nil {
+			return err
+		}
+	}
+	if input.CardExpYear != nil {
+		if err := setCardExpYear(record, *input.CardExpYear); err != nil {
+			return err
+		}
+	}
+	if input.CVV != nil && strings.TrimSpace(*input.CVV) != "" {
+		if err := setCardCVV(record, *input.CVV); err != nil {
+			return err
+		}
+	}
+	if input.BillingAddress != nil {
+		record.Secret.BillingAddress = strings.TrimSpace(*input.BillingAddress)
+		record.Item.BillingSummary = rules.SummarizeBillingAddress(record.Secret.BillingAddress, valueOrEmpty(input.BillingSummary))
+	} else if input.BillingSummary != nil {
+		record.Item.BillingSummary = strings.TrimSpace(*input.BillingSummary)
+	}
+	if before.Secret != record.Secret || before.Item.CardholderName != record.Item.CardholderName ||
+		before.Item.CardExpMonth != record.Item.CardExpMonth || before.Item.CardExpYear != record.Item.CardExpYear {
+		record.Item.Origins = nil
+	} else if input.RevokeOrigin != "" {
+		origin, err := NormalizeMerchantOrigin(input.RevokeOrigin)
+		if err != nil {
+			return err
+		}
+		record.Item.Origins = slices.DeleteFunc(record.Item.Origins, func(site string) bool { return site == origin })
+	}
 	return nil
 }
 

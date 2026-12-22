@@ -6,6 +6,7 @@ import (
 
 	"github.com/gluonfield/jaz/backend/internal/settings"
 	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/vault"
 )
 
 type ConfiguredBackend struct {
@@ -31,9 +32,9 @@ func (b *ConfiguredBackend) ActivePageOrigin(ctx context.Context, sessionID stri
 	return b.DesktopBackend.ActivePageOrigin(ctx, sessionID)
 }
 
-func (b *ConfiguredBackend) BlindFill(ctx context.Context, sessionID string, req VaultFillRequest) (VaultFillResult, error) {
+func (b *ConfiguredBackend) BlindFill(ctx context.Context, sessionID string, req vault.BlindFillRequest) error {
 	if err := b.requireEnabled(); err != nil {
-		return VaultFillResult{}, err
+		return err
 	}
 	return b.DesktopBackend.BlindFill(ctx, sessionID, req)
 }

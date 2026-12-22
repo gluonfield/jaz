@@ -3,6 +3,8 @@ package browsercontrol
 import (
 	"strings"
 	"testing"
+
+	"github.com/gluonfield/jaz/backend/internal/vault"
 )
 
 func TestSemanticPageStateRedactsPasswordAndSensitiveControls(t *testing.T) {
@@ -84,20 +86,26 @@ func TestAXTreeRedactsSensitiveAttributesAndVaultFilledNodes(t *testing.T) {
 }
 
 func TestPaymentIframeOriginAllowlist(t *testing.T) {
-	if !isPaymentIframeOrigin("https://js.stripe.com") {
-		t.Fatal("expected https://js.stripe.com allowlisted")
+	req := vault.BlindFillRequest{ExpectedOrigin: "https://shop.example"}
+	if _, err := vaultTargetOrigin("https://shop.example/checkout", req); err != nil {
+		t.Fatal(err)
 	}
-	if !isPaymentIframeOrigin("https://elements.braintreegateway.com") {
-		t.Fatal("expected Braintree elements allowlisted")
+	if _, err := vaultTargetOrigin("https://js.stripe.com", req); err == nil {
+		t.Fatal("non-card fill accepted a cross-origin payment iframe")
+	}
+	req.AllowPaymentIframes = true
+	for _, allowed := range []string{"https://js.stripe.com", "https://elements.braintreegateway.com"} {
+		origin, err := vaultTargetOrigin(allowed+":443/fields", req)
+		if err != nil || origin != allowed {
+			t.Fatalf("expected normalized payment frame %q, got %q, %v", allowed, origin, err)
+		}
 	}
 	for _, blocked := range []string{
-		"http://js.stripe.com",
-		"https://js.stripe.com.evil.com",
-		"https://evil.example.com",
-		"https://js.stripe.com:8443",
+		"http://js.stripe.com", "js.stripe.com", "https://js.stripe.com.evil.com",
+		"https://evil.example.com", "https://js.stripe.com:8443", "https://shop.example:8443",
 	} {
-		if isPaymentIframeOrigin(blocked) {
-			t.Fatalf("expected %q rejected from payment iframe allowlist", blocked)
+		if _, err := vaultTargetOrigin(blocked, req); err == nil {
+			t.Fatalf("accepted unauthorized payment frame %q", blocked)
 		}
 	}
 }

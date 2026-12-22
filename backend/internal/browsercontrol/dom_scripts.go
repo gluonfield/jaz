@@ -87,16 +87,19 @@ func probeRefScript(ref string) string {
 }
 
 func formInputScript(ref string, value any) string {
-	return setControlValueScript(ref, value, false)
+	return setControlValueScript(ref, value, "")
 }
 
-func setControlValueScript(ref string, value any, vaultMode bool) string {
+func setControlValueScript(ref string, value any, vaultOrigin string) string {
 	encoded, _ := json.Marshal(value)
 	return elementResolverJS() + `
-	(function(q, value, vaultMode){
+	(function(q, value, vaultOrigin){
+	if (vaultOrigin && globalThis.origin !== vaultOrigin) {
+	  return {found:true, changed:false, reason:"vault target origin changed"};
+	}
 	const el = jazFindElement(q);
 	if (!el) return {found:false};
-	if (vaultMode) {
+	if (vaultOrigin) {
 	  globalThis.__jazVaultRedacted = globalThis.__jazVaultRedacted || new WeakSet();
 	  globalThis.__jazVaultRedacted.add(el);
 	}
@@ -109,7 +112,7 @@ func setControlValueScript(ref string, value any, vaultMode bool) string {
 	  changed = false;
 	  reason = "target is disabled or read-only";
 	} else if (el instanceof HTMLInputElement && (type === "checkbox" || type === "radio")) {
-	  if (vaultMode) {
+	  if (vaultOrigin) {
 	    changed = false;
 	    reason = "vault cannot fill " + type + " inputs";
 	  } else if (typeof value !== "boolean" || (type === "radio" && !value)) {
@@ -143,9 +146,9 @@ func setControlValueScript(ref string, value any, vaultMode bool) string {
 	  if (next && el.value !== next) {
 	    if (setter && setter.set) setter.set.call(el, previous); else el.value = previous;
 	    changed = false;
-	    reason = vaultMode ? "browser rejected the vault value" : "browser rejected the form value";
+	    reason = vaultOrigin ? "browser rejected the vault value" : "browser rejected the form value";
 	  }
-	} else if (!vaultMode && el.isContentEditable) {
+	} else if (!vaultOrigin && el.isContentEditable) {
 	  el.textContent = String(value);
 	} else {
 	  changed = false;
@@ -156,7 +159,7 @@ func setControlValueScript(ref string, value any, vaultMode bool) string {
 	  el.dispatchEvent(new Event("change", {bubbles:true, composed:true}));
 	}
 	return {found:true, changed, label: jazLabel(el), reason};
-	})` + "(" + jsString(strings.TrimSpace(ref)) + "," + string(encoded) + "," + fmt.Sprint(vaultMode) + ");"
+	})` + "(" + jsString(strings.TrimSpace(ref)) + "," + string(encoded) + "," + jsString(vaultOrigin) + ");"
 }
 
 func textPresentScript(text string) string {

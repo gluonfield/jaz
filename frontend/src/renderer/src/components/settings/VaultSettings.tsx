@@ -48,10 +48,7 @@ function ApprovedSites({ item, workspaceID }: { item: VaultItem; workspaceID?: s
   const queryClient = useQueryClient()
   const toast = useToast()
   const revoke = useMutation({
-    mutationFn: (origin: string) => updateVaultItem(item.id, {
-      replace_origins: true,
-      origins: item.origins?.filter((site) => site !== origin),
-    }, workspaceID),
+    mutationFn: (origin: string) => updateVaultItem(item.id, { revoke_origin: origin }, workspaceID),
     onSettled: () => queryClient.invalidateQueries({ queryKey: keys.vaultRoot }),
     onError: (err: Error) => toast(`Couldn't revoke site: ${err.message}`, 'danger'),
   })

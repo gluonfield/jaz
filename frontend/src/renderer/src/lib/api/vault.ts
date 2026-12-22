@@ -35,6 +35,7 @@ export interface VaultItemInput {
   secret_value?: string
   origins?: string[]
   replace_origins?: boolean
+  revoke_origin?: string
   username?: string
   password?: string
   totp_secret?: string

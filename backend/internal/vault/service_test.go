@@ -38,19 +38,15 @@ func (f *fakeBrowserFiller) ActivePageOrigin(_ context.Context, _ string) (strin
 	return f.origin, nil
 }
 
-func (f *fakeBrowserFiller) BlindFill(_ context.Context, _ string, req BlindFillRequest) (BlindFillResult, error) {
+func (f *fakeBrowserFiller) BlindFill(_ context.Context, _ string, req BlindFillRequest) error {
 	if req.ExpectedOrigin != f.origin {
-		return BlindFillResult{}, ErrOriginMismatch
+		return ErrOriginMismatch
 	}
 	f.calls = append(f.calls, req)
-	slots := make([]string, 0, len(req.Fields))
-	for _, field := range req.Fields {
-		slots = append(slots, field.Slot)
-	}
 	if f.afterFill != nil {
 		f.afterFill()
 	}
-	return BlindFillResult{FilledSlots: slots}, nil
+	return nil
 }
 
 type fakeInteractionBroker struct {
