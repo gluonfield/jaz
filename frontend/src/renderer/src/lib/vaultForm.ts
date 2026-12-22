@@ -41,60 +41,63 @@ function websites(value: string) {
   return value.split(/[\n,]/).map((site) => site.trim()).filter(Boolean)
 }
 
-export function canSaveVaultItem(kind: VaultKind, values: VaultFormValues, isEdit: boolean) {
-  switch (kind) {
-    case 'login':
-      return websites(values.origins).length > 0 && (isEdit || !!values.password)
-    case 'card':
-      return !!parseCardExpiry(values.expiry) && (isEdit || !!(values.pan.trim() && values.cvv.trim()))
-    case 'identity':
-      return isEdit || !!(values.fullName.trim() || values.email.trim())
-    case 'secret':
-      return isEdit || !!(values.secretKey.trim() && values.secretValue.trim() && values.origins.trim())
-  }
-}
-
-export function buildVaultItemPayload(
+export function readyVaultItem(
   kind: VaultKind,
   values: VaultFormValues,
   isEdit: boolean,
-): VaultItemInput & { kind: VaultKind } {
+): (VaultItemInput & { kind: VaultKind }) | undefined {
   const common = { kind, label: values.label.trim(), hints: values.hints.trim() }
   switch (kind) {
-    case 'login':
+    case 'login': {
+      const origins = websites(values.origins)
+      if (!origins.length || (!isEdit && !values.password)) return
       return {
         ...common,
-        origins: websites(values.origins),
+        origins,
         replace_origins: isEdit || undefined,
         username: values.username.trim(),
         password: values.password || undefined,
         totp_secret: values.totpSecret.trim() || undefined,
       }
-    case 'card':
+    }
+    case 'card': {
+      const expiry = parseCardExpiry(values.expiry)
+      const pan = values.pan.trim() || undefined
+      const cvv = values.cvv.trim() || undefined
+      if (!expiry || (!isEdit && (!pan || !cvv))) return
       return {
         ...common,
-        ...parseCardExpiry(values.expiry),
+        ...expiry,
         cardholder_name: values.cardholderName.trim(),
-        pan: values.pan.trim() || undefined,
-        cvv: values.cvv.trim() || undefined,
+        pan,
+        cvv,
         billing_address: values.billingAddress.trim() || undefined,
       }
-    case 'identity':
+    }
+    case 'identity': {
+      const fullName = values.fullName.trim()
+      const email = values.email.trim()
+      if (!isEdit && !fullName && !email) return
       return {
         ...common,
-        full_name: values.fullName.trim() || undefined,
-        email: values.email.trim(),
+        full_name: fullName || undefined,
+        email,
         phone: values.phone.trim() || undefined,
         address_lines: values.addressLines.trim() || undefined,
         postal_code: values.postalCode.trim() || undefined,
         country: values.country.trim() || undefined,
       }
-    case 'secret':
+    }
+    case 'secret': {
+      const origin = values.origins.trim()
+      const key = values.secretKey.trim()
+      if (!isEdit && (!origin || !key || !values.secretValue.trim())) return
       return {
         ...common,
-        origins: isEdit ? undefined : [values.origins.trim()],
-        secret_key: isEdit ? undefined : values.secretKey.trim(),
+        origins: isEdit ? undefined : [origin],
+        secret_key: isEdit ? undefined : key,
         secret_value: values.secretValue || undefined,
       }
+    }
   }
 }

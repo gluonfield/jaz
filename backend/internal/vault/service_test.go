@@ -107,14 +107,20 @@ func (f *fakeBrowserFiller) BlindFill(_ context.Context, _ string, req BlindFill
 
 type fakeInteractionBroker struct {
 	approveCard   bool
+	beforeApprove func(context.Context) error
 	approvals     []sessionevents.VaultApprovalSpec
 	requests      []sessionevents.VaultRequestSpec
 	requestItemID string
 	requestCancel bool
 }
 
-func (b *fakeInteractionBroker) ConfirmVaultFill(_ context.Context, _ string, approval sessionevents.VaultApprovalSpec) (bool, error) {
+func (b *fakeInteractionBroker) ConfirmVaultFill(ctx context.Context, _ string, approval sessionevents.VaultApprovalSpec) (bool, error) {
 	b.approvals = append(b.approvals, approval)
+	if b.beforeApprove != nil {
+		if err := b.beforeApprove(ctx); err != nil {
+			return false, err
+		}
+	}
 	return b.approveCard, nil
 }
 
@@ -310,6 +316,24 @@ func TestMCPToolsBlindAutofillPoliciesAndZeroSecretLeakage(t *testing.T) {
 	}
 	if len(browser.calls) != 2 || !browser.calls[1].AllowPaymentIframes {
 		t.Fatalf("expected approved card fill with AllowPaymentIframes=true, got %+v", browser.calls)
+	}
+
+	broker.beforeApprove = func(ctx context.Context) error {
+		fixedTime = fixedTime.Add(time.Second)
+		newExpiryMonth := 11
+		_, err := svc.Update(ctx, card.ID, UpdateInput{CardExpMonth: &newExpiryMonth})
+		return err
+	}
+	changedRes, err := session.CallTool(context.Background(), &mcp.CallToolParams{
+		Name: ToolVaultFill,
+		Arguments: map[string]any{
+			"item_id":         card.ID,
+			"expected_origin": "https://checkout.shop.example",
+			"fields":          map[string]string{"cc_number": "ax:10"},
+		},
+	})
+	if err != nil || !changedRes.IsError || len(browser.calls) != 2 {
+		t.Fatalf("editing a card during approval must prevent autofill: err=%v result=%+v", err, changedRes)
 	}
 
 	// 6. vault_request_item returns opaque handle on save and cancelled on cancel

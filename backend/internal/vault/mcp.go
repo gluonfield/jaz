@@ -164,10 +164,6 @@ func (t mcpTools) Fill(ctx context.Context, req *mcp.CallToolRequest, input Fill
 	if err != nil {
 		return nil, FillOutput{}, err
 	}
-	if item.Kind == storage.VaultKindLogin && !OriginMatchesLogin(item.Origins, expectedOrigin) {
-		return nil, FillOutput{}, fmt.Errorf("%w: login %s is not authorized for %s", ErrOriginMismatch, item.ID, expectedOrigin)
-	}
-
 	if item.Kind == storage.VaultKindCard {
 		if t.broker == nil || sessionID == "" {
 			return nil, FillOutput{}, ErrSessionRequired
@@ -197,11 +193,13 @@ func (t mcpTools) Fill(ctx context.Context, req *mcp.CallToolRequest, input Fill
 	}
 	slices.Sort(slots)
 
-	_, values, err := t.service.ResolveFillValues(ctx, item.ID, expectedOrigin, slots)
+	values, err := t.service.resolveFillValues(ctx, item, expectedOrigin, slots)
 	if err != nil {
 		return nil, FillOutput{}, err
 	}
+	defer clear(values)
 	fields := make([]BlindFillField, 0, len(slots))
+	defer func() { clear(fields) }()
 	for _, slot := range slots {
 		normSlot := strings.ToLower(strings.TrimSpace(slot))
 		ref := strings.TrimSpace(input.Fields[slot])
@@ -214,12 +212,6 @@ func (t mcpTools) Fill(ctx context.Context, req *mcp.CallToolRequest, input Fill
 			Value: values[normSlot],
 		})
 	}
-	defer func() {
-		for i := range fields {
-			fields[i].Value = ""
-		}
-		clear(values)
-	}()
 
 	res, err := t.browser.BlindFill(ctx, sessionID, BlindFillRequest{
 		ExpectedOrigin:      expectedOrigin,

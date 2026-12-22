@@ -188,14 +188,15 @@ func (q *Queries) ListVaultItems(ctx context.Context, filterKind interface{}) ([
 	return items, nil
 }
 
-const updateVaultItem = `-- name: UpdateVaultItem :execrows
+const updateVaultItem = `-- name: UpdateVaultItem :one
 UPDATE vault_items
-SET label = ?,
-    origins_json = ?,
-    meta_json = ?,
-    secret_encrypted = ?,
-    updated_at_ms = ?
-WHERE id = ?
+SET label = ?1,
+    origins_json = ?2,
+    meta_json = ?3,
+    secret_encrypted = ?4,
+    updated_at_ms = max(updated_at_ms + 1, CAST(?5 AS INTEGER))
+WHERE id = ?6
+RETURNING updated_at_ms
 `
 
 type UpdateVaultItemParams struct {
@@ -208,7 +209,7 @@ type UpdateVaultItemParams struct {
 }
 
 func (q *Queries) UpdateVaultItem(ctx context.Context, arg UpdateVaultItemParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, updateVaultItem,
+	row := q.db.QueryRowContext(ctx, updateVaultItem,
 		arg.Label,
 		arg.OriginsJson,
 		arg.MetaJson,
@@ -216,10 +217,9 @@ func (q *Queries) UpdateVaultItem(ctx context.Context, arg UpdateVaultItemParams
 		arg.UpdatedAtMs,
 		arg.ID,
 	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
+	var updated_at_ms int64
+	err := row.Scan(&updated_at_ms)
+	return updated_at_ms, err
 }
 
 const updateVaultItemSecret = `-- name: UpdateVaultItemSecret :exec

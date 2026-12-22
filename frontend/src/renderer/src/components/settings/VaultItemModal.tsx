@@ -4,7 +4,7 @@ import { Modal } from '@/components/ui/Modal'
 import { Segmented } from '@/components/ui/Segmented'
 import { VaultItemFormFields } from '@/components/vault/VaultItemFormFields'
 import type { VaultItem, VaultItemInput, VaultKind } from '@/lib/api/vault'
-import { buildVaultItemPayload, canSaveVaultItem, initialVaultFormValues } from '@/lib/vaultForm'
+import { initialVaultFormValues, readyVaultItem } from '@/lib/vaultForm'
 
 const KINDS = [
   { value: 'login', label: 'Login' },
@@ -36,7 +36,7 @@ export function VaultItemModal({
   const [values, setValues] = useState(() => initialVaultFormValues({ item }))
   const formId = useId()
   const isEdit = Boolean(item)
-  const canSave = !saving && canSaveVaultItem(kind, values, isEdit)
+  const input = readyVaultItem(kind, values, isEdit)
   const close = () => {
     if (!saving) onClose()
   }
@@ -51,7 +51,7 @@ export function VaultItemModal({
       footer={
         <div className="flex w-full justify-end gap-2">
           <Button variant="soft" onClick={close} disabled={saving}>Cancel</Button>
-          <Button type="submit" form={formId} variant="primary" disabled={!canSave}>
+          <Button type="submit" form={formId} variant="primary" disabled={saving || !input}>
             {saving ? 'Saving…' : isEdit ? 'Save changes' : `Save ${kind === 'secret' ? 'secret' : names[kind]}`}
           </Button>
         </div>
@@ -61,23 +61,22 @@ export function VaultItemModal({
         id={formId}
         onSubmit={(event) => {
           event.preventDefault()
-          if (canSave) onSubmit(buildVaultItemPayload(kind, values, isEdit))
+          if (input && !saving) onSubmit(input)
         }}
         className="-mt-2 space-y-4"
       >
         {isEdit ? null : (
-          <fieldset disabled={saving} className="min-w-0">
-            <Segmented
-              value={kind}
-              options={allowSecrets ? KINDS : KINDS.filter(({ value }) => value !== 'secret')}
-              onChange={(next) => {
-                if (next === kind) return
-                setKind(next)
-                setValues(initialVaultFormValues())
-              }}
-              layoutId="vault-kind"
-            />
-          </fieldset>
+          <Segmented
+            value={kind}
+            disabled={saving}
+            options={allowSecrets ? KINDS : KINDS.filter(({ value }) => value !== 'secret')}
+            onChange={(next) => {
+              if (next === kind) return
+              setKind(next)
+              setValues(initialVaultFormValues())
+            }}
+            layoutId="vault-kind"
+          />
         )}
         <VaultItemFormFields
           key={kind}

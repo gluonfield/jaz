@@ -1,6 +1,7 @@
 import { Check, CreditCard, KeyRound, LoaderCircle, Lock, ShieldCheck, UserRound, X } from 'lucide-react'
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { normalized } from '@/components/session/TranscriptUtils'
 import { Button } from '@/components/ui/Button'
 import { PaymentCardFace } from '@/components/vault/PaymentCardFace'
 import { VaultItemFormFields } from '@/components/vault/VaultItemFormFields'
@@ -10,8 +11,7 @@ import { createVaultItem, vaultItemsQuery } from '@/lib/api/vault'
 import { useCloudSession } from '@/lib/cloudSession'
 import { activeCloudWorkspace } from '@/lib/cloudWorkspaceDisplay'
 import { keys } from '@/lib/query/keys'
-import { buildVaultItemPayload, canSaveVaultItem, initialVaultFormValues } from '@/lib/vaultForm'
-import { normalized } from '@/components/session/TranscriptUtils'
+import { initialVaultFormValues, readyVaultItem, type VaultFormValues } from '@/lib/vaultForm'
 
 export function VaultApprovalCard({
   event,
@@ -23,11 +23,14 @@ export function VaultApprovalCard({
   const permission = event.permission
   const approval = permission?.vault_approval
   const workspaceID = activeCloudWorkspace(useCloudSession())?.id
+  const requestedAt = Date.parse(event.at)
   const { data: cardholderName } = useQuery({
     ...vaultItemsQuery('card', '', workspaceID),
     enabled: Boolean(approval?.item_id),
     select: (items) => items.find((item) =>
       item.id === approval?.item_id &&
+      Date.parse(item.updated_at) <= requestedAt &&
+      item.card_brand === approval.card_brand &&
       item.card_last4 === approval.card_last4 &&
       item.card_exp_month === approval.card_exp_month &&
       item.card_exp_year === approval.card_exp_year
@@ -44,6 +47,7 @@ export function VaultApprovalCard({
   const approved = selected === 'approve_once'
   const denied = selected === 'deny' || cancelled
   const locked = Boolean(selected) || cancelled || Boolean(submitting)
+  const merchant = approval.merchant_origin?.trim()
 
   const decide = async (optionID: 'approve_once' | 'deny') => {
     setSubmitting(optionID)
@@ -86,7 +90,7 @@ export function VaultApprovalCard({
         <dl className="grid min-w-0 flex-[1_1_13rem] gap-2 rounded-control border border-border bg-bg px-3 py-2 text-[12px]">
           <div>
             <dt className="text-ink-3">Merchant</dt>
-            <dd className="font-mono text-ink">{approval.merchant_origin?.trim() || 'Site unavailable'}</dd>
+            <dd className="font-mono text-ink">{merchant || 'Site unavailable'}</dd>
           </div>
           {approval.checkout_summary?.trim() ? (
             <div>
@@ -99,7 +103,7 @@ export function VaultApprovalCard({
 
       {!approved && !denied ? (
         <div className="mt-2.5 flex flex-wrap items-center gap-2">
-          <Button variant="primary" disabled={locked} onClick={() => void decide('approve_once')}>
+          <Button variant="primary" disabled={locked || !merchant} onClick={() => void decide('approve_once')}>
             {submitting === 'approve_once' ? (
               <LoaderCircle className="size-3.5 animate-spin" aria-hidden />
             ) : (
@@ -118,7 +122,7 @@ export function VaultApprovalCard({
         </div>
       ) : null}
 
-      {error ? <p className="mt-2 text-[12px] text-danger">{error}</p> : null}
+      {error ? <p role="alert" className="mt-2 text-[12px] text-danger">{error}</p> : null}
     </div>
   )
 }
@@ -132,73 +136,16 @@ export function VaultRequestCard({
 }) {
   const permission = event.permission
   const req = permission?.vault_request
-  const queryClient = useQueryClient()
-  const cloud = useCloudSession()
-  const workspaceID = activeCloudWorkspace(cloud)?.id
-  const kind = req?.kind === 'card' || req?.kind === 'identity' ? req.kind : 'login'
-
-  const [values, setValues] = useState(() =>
-    initialVaultFormValues({ label: req?.label, domain: req?.domain }),
-  )
   const [localSelection, setLocalSelection] = useState('')
-  const [createdID, setCreatedID] = useState('')
-  const [submitting, setSubmitting] = useState<'save' | 'cancel' | ''>('')
-  const [error, setError] = useState('')
-
   if (!permission || !req) return null
 
+  const kind = req.kind === 'card' || req.kind === 'identity' ? req.kind : 'login'
   const selected = localSelection || resolution?.selected_option_id || permission.selected_option_id || ''
   const status = normalized(resolution?.status || permission.status)
   const saved = selected.startsWith('saved:')
   const cancelled = status === 'cancelled' || selected === 'deny'
-  const locked = saved || cancelled || Boolean(submitting)
-
   const Icon = kind === 'card' ? CreditCard : kind === 'identity' ? UserRound : KeyRound
   const kindLabel = kind === 'card' ? 'payment card' : kind === 'identity' ? 'identity' : 'login'
-
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (locked || (!createdID && !canSaveVaultItem(kind, values, false))) return
-    setSubmitting('save')
-    setError('')
-    try {
-      let itemID = createdID
-      if (!itemID) {
-        const created = await createVaultItem(buildVaultItemPayload(kind, values, false), workspaceID)
-        itemID = created.id
-        setCreatedID(itemID)
-        setValues(initialVaultFormValues())
-        void queryClient.invalidateQueries({ queryKey: keys.vaultRoot })
-      }
-      const optionID = `saved:${itemID}`
-      await answerSessionInteractiveResponse(event.session_id, {
-        request_id: permission.id,
-        option_id: optionID,
-      })
-      setLocalSelection(optionID)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save to Vault.')
-    } finally {
-      setSubmitting('')
-    }
-  }
-
-  const handleCancel = async () => {
-    if (locked) return
-    setSubmitting('cancel')
-    setError('')
-    try {
-      await answerSessionInteractiveResponse(event.session_id, {
-        request_id: permission.id,
-        option_id: 'deny',
-      })
-      setLocalSelection('deny')
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to cancel request.')
-    } finally {
-      setSubmitting('')
-    }
-  }
 
   return (
     <div className="rounded-card border border-border bg-surface px-3.5 py-3">
@@ -231,32 +178,92 @@ export function VaultRequestCard({
       </div>
 
       {!saved && !cancelled ? (
-        <form onSubmit={(e) => void handleSave(e)} className="mt-3 space-y-3">
-          {req.reason ? <p className="text-[13px] text-ink-2 [overflow-wrap:anywhere]">{req.reason}</p> : null}
-          {createdID ? (
-            <p className="text-[13px] text-ink-2">Saved to Vault. Finish to share this entry with the agent.</p>
-          ) : (
-            <VaultItemFormFields
-              kind={kind}
-              values={values}
-              disabled={locked}
-              onChange={(patch) => setValues((prev) => ({ ...prev, ...patch }))}
-            />
-          )}
-          <div className="flex items-center gap-2 pt-1">
-            <Button type="submit" variant="primary" disabled={locked || (!createdID && !canSaveVaultItem(kind, values, false))}>
-              {submitting === 'save' ? (
-                <LoaderCircle className="size-3.5 animate-spin" aria-hidden />
-              ) : (
-                <Lock className="size-3.5" aria-hidden />
-              )}
-              {createdID ? 'Finish' : 'Save to Vault'}
-            </Button>
-            <Button variant="soft" disabled={locked} onClick={() => void handleCancel()}>Cancel</Button>
-          </div>
-          {error ? <p className="text-[12px] text-danger">{error}</p> : null}
-        </form>
+        <VaultRequestForm
+          key={permission.id}
+          kind={kind}
+          request={req}
+          answer={async (optionID) => {
+            await answerSessionInteractiveResponse(event.session_id, {
+              request_id: permission.id,
+              option_id: optionID,
+            })
+            setLocalSelection(optionID)
+          }}
+        />
       ) : null}
     </div>
+  )
+}
+
+function VaultRequestForm({ kind, request, answer }: {
+  kind: 'card' | 'identity' | 'login'
+  request: NonNullable<ACPPermission['vault_request']>
+  answer: (optionID: string) => Promise<void>
+}) {
+  const queryClient = useQueryClient()
+  const workspaceID = activeCloudWorkspace(useCloudSession())?.id
+  const [draft, setDraft] = useState<{ values: VaultFormValues } | { savedID: string }>(() => ({
+    values: initialVaultFormValues({ label: request.label, domain: request.domain }),
+  }))
+  const [submitting, setSubmitting] = useState<'save' | 'cancel' | ''>('')
+  const [error, setError] = useState('')
+  const input = 'values' in draft ? readyVaultItem(kind, draft.values, false) : undefined
+  const canSubmit = 'savedID' in draft || Boolean(input)
+
+  const submit = async (action: 'save' | 'cancel') => {
+    if (submitting) return
+    setSubmitting(action)
+    setError('')
+    try {
+      if (action === 'cancel') {
+        await answer('deny')
+        return
+      }
+      let savedID = 'savedID' in draft ? draft.savedID : ''
+      if (input) {
+        const item = await createVaultItem(input, workspaceID)
+        savedID = item.id
+        setDraft({ savedID })
+        void queryClient.invalidateQueries({ queryKey: keys.vaultRoot })
+      }
+      if (savedID) await answer(`saved:${savedID}`)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not complete the Vault request.')
+    } finally {
+      setSubmitting('')
+    }
+  }
+
+  return (
+    <form onSubmit={(event) => {
+      event.preventDefault()
+      void submit('save')
+    }} className="mt-3 space-y-3">
+      {request.reason ? <p className="text-[13px] text-ink-2 [overflow-wrap:anywhere]">{request.reason}</p> : null}
+      {'values' in draft ? (
+        <VaultItemFormFields
+          kind={kind}
+          values={draft.values}
+          disabled={Boolean(submitting)}
+          onChange={(patch) => setDraft({ values: { ...draft.values, ...patch } })}
+        />
+      ) : (
+        <p className="text-[13px] text-ink-2">Saved to Vault. Finish to share this entry with the agent.</p>
+      )}
+      <div className="flex items-center gap-2 pt-1">
+        <Button type="submit" variant="primary" disabled={Boolean(submitting) || !canSubmit}>
+          {submitting === 'save' ? (
+            <LoaderCircle className="size-3.5 animate-spin" aria-hidden />
+          ) : (
+            <Lock className="size-3.5" aria-hidden />
+          )}
+          {'savedID' in draft ? 'Finish' : 'Save to Vault'}
+        </Button>
+        <Button variant="soft" disabled={Boolean(submitting)} onClick={() => void submit('cancel')}>
+          {'savedID' in draft ? 'Cancel request' : 'Cancel'}
+        </Button>
+      </div>
+      {error ? <p role="alert" className="text-[12px] text-danger">{error}</p> : null}
+    </form>
   )
 }

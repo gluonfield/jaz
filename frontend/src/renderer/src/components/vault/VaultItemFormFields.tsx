@@ -1,5 +1,5 @@
 import { Info, Plus } from 'lucide-react'
-import { useId, useState, type InputHTMLAttributes, type ReactNode } from 'react'
+import { useId, useState, type ChangeEventHandler, type InputHTMLAttributes } from 'react'
 import { Button } from '@/components/ui/Button'
 import { PaymentCardFace } from '@/components/vault/PaymentCardFace'
 import type { VaultItem, VaultKind } from '@/lib/api/vault'
@@ -8,21 +8,32 @@ import { parseCardExpiry, type VaultFormValues } from '@/lib/vaultForm'
 const control = 'w-full min-w-0 rounded-control border border-border bg-bg px-3 text-ink outline-none placeholder:text-ink-3 focus:border-primary disabled:opacity-60'
 const pair = 'grid grid-cols-2 items-start gap-3'
 
-function VaultField({ label, optional, hint, children, ...input }: Omit<InputHTMLAttributes<HTMLInputElement>, 'children'> & {
+type VaultFieldProps = {
   label: string
   optional?: boolean
   hint?: string
-  children?: (description: string | undefined) => ReactNode
-}) {
+  value: string
+  onChange: ChangeEventHandler<HTMLInputElement | HTMLTextAreaElement>
+  placeholder?: string
+  required?: boolean
+} & (
+  | { rows: number; type?: never }
+  | { rows?: never } & Pick<InputHTMLAttributes<HTMLInputElement>,
+      'type' | 'autoComplete' | 'inputMode' | 'readOnly' | 'onFocus' | 'onBlur' | 'aria-invalid'>
+)
+
+function VaultField({ label, optional, hint, rows, value, onChange, required, placeholder, ...input }: VaultFieldProps) {
   const id = useId()
-  const description = hint ? id : undefined
+  const field = { value, onChange, required, placeholder, autoComplete: 'off', 'aria-describedby': hint ? id : undefined }
   return (
     <label className="grid min-w-0 gap-1.5 text-[13px]">
       <span className="font-medium text-ink-2">
         {label}{optional ? <span className="font-normal text-ink-3"> (optional)</span> : null}
       </span>
-      {children ? children(description) : (
-        <input autoComplete="off" aria-describedby={description} className={`${control} h-9`} {...input} />
+      {rows ? (
+        <textarea className={`${control} resize-y py-2`} rows={rows} {...field} />
+      ) : (
+        <input className={`${control} h-9`} {...field} {...input} />
       )}
       {hint ? <span id={id} className="text-[12px] leading-relaxed text-ink-3">{hint}</span> : null}
     </label>
@@ -40,6 +51,7 @@ function cardBrand(pan: string) {
 
 function CardExpiryField({ digits, onChange }: { digits: string; onChange: (digits: string) => void }) {
   const expiry = parseCardExpiry(digits)
+  const invalid = (digits.length === 4 || digits.length === 6) && !expiry
   const year = digits.length === 6 && expiry ? digits.slice(-2) : digits.slice(2)
   return (
     <VaultField
@@ -52,8 +64,8 @@ function CardExpiryField({ digits, onChange }: { digits: string; onChange: (digi
         const next = event.target.value.replace(/[\s/]/g, '')
         if (/^\d{0,6}$/.test(next)) onChange(next)
       }}
-      aria-invalid={(digits.length === 4 || digits.length === 6) && !expiry}
-      hint={(digits.length === 4 || digits.length === 6) && !expiry ? 'Enter a valid expiry date.' : undefined}
+      aria-invalid={invalid}
+      hint={invalid ? 'Enter a valid expiry date.' : undefined}
     />
   )
 }
@@ -85,18 +97,14 @@ export function VaultItemFormFields({ kind, values, item, disabled, onChange }: 
     <fieldset disabled={disabled} className="min-w-0 space-y-3.5">
       {kind === 'login' ? (
         <>
-          <VaultField label="Websites" hint="One website per line. Autofill uses the exact site origin.">
-            {(description) => (
-              <textarea
-                {...bind('origins')}
-                aria-describedby={description}
-                className={`${control} resize-y py-2`}
-                rows={2}
-                placeholder="example.com"
-                required
-              />
-            )}
-          </VaultField>
+          <VaultField
+            label="Websites"
+            rows={2}
+            required
+            placeholder="example.com"
+            hint="One website per line. Autofill uses the exact site origin."
+            {...bind('origins')}
+          />
           <VaultField label="Username or email" optional placeholder="name@example.com" {...bind('username')} />
           <VaultField
             label="Password"
@@ -156,11 +164,13 @@ export function VaultItemFormFields({ kind, values, item, disabled, onChange }: 
             <VaultField label="Nickname" optional placeholder="e.g. Travel" {...bind('label')} />
           </div>
           {billingOpen ? (
-            <VaultField label="Billing address" optional hint={item?.billing_summary ? 'Leave blank to keep the saved billing address.' : undefined}>
-              {(description) => (
-                <textarea {...bind('billingAddress')} aria-describedby={description} rows={2} className={`${control} resize-y py-2`} />
-              )}
-            </VaultField>
+            <VaultField
+              label="Billing address"
+              optional
+              rows={2}
+              hint={item?.billing_summary ? 'Leave blank to keep the saved billing address.' : undefined}
+              {...bind('billingAddress')}
+            />
           ) : (
             <Button variant="soft" onClick={() => setBillingOpen(true)}>
               <Plus size={14} aria-hidden /> Add billing address
@@ -171,18 +181,15 @@ export function VaultItemFormFields({ kind, values, item, disabled, onChange }: 
 
       {kind === 'identity' ? (
         <>
-          <VaultField label="Full name" optional={isEdit} placeholder={isEdit ? 'Leave blank to keep' : undefined} {...bind('fullName')} />
-          <VaultField label="Address" optional hint={isEdit ? 'Leave blank to keep the saved address.' : undefined}>
-            {(description) => (
-              <textarea
-                {...bind('addressLines')}
-                aria-describedby={description}
-                className={`${control} resize-y py-2`}
-                rows={2}
-                placeholder="Street, city and region"
-              />
-            )}
-          </VaultField>
+          <VaultField label="Full name" optional placeholder={isEdit ? 'Leave blank to keep' : undefined} {...bind('fullName')} />
+          <VaultField
+            label="Address"
+            optional
+            rows={2}
+            placeholder="Street, city and region"
+            hint={isEdit ? 'Leave blank to keep the saved address.' : undefined}
+            {...bind('addressLines')}
+          />
           <div className={pair}>
             <VaultField label="Country" optional placeholder={isEdit ? 'Leave blank to keep' : undefined} {...bind('country')} />
             <VaultField label="Postal code" optional placeholder={isEdit ? 'Leave blank to keep' : undefined} {...bind('postalCode')} />

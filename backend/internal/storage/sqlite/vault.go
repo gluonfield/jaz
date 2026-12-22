@@ -175,7 +175,7 @@ func (s *Store) UpdateVaultItem(ctx context.Context, record storage.VaultItemRec
 	if err != nil {
 		return storage.VaultItem{}, err
 	}
-	affected, err := vaultdb.New(s.db).UpdateVaultItem(ctx, vaultdb.UpdateVaultItemParams{
+	updatedAt, err := vaultdb.New(s.db).UpdateVaultItem(ctx, vaultdb.UpdateVaultItemParams{
 		Label:           record.Item.Label,
 		OriginsJson:     marshalJSONString(record.Item.Origins, "[]"),
 		MetaJson:        encodeVaultMeta(record.Item),
@@ -183,12 +183,13 @@ func (s *Store) UpdateVaultItem(ctx context.Context, record storage.VaultItemRec
 		UpdatedAtMs:     timeToMs(record.Item.UpdatedAt),
 		ID:              record.Item.ID,
 	})
+	if errors.Is(err, sql.ErrNoRows) {
+		return storage.VaultItem{}, storage.ErrVaultItemNotFound
+	}
 	if err != nil {
 		return storage.VaultItem{}, err
 	}
-	if affected == 0 {
-		return storage.VaultItem{}, storage.ErrVaultItemNotFound
-	}
+	record.Item.UpdatedAt = msToTime(updatedAt)
 	return record.Item, nil
 }
 

@@ -103,17 +103,19 @@ func TestVaultStoreCRUDAndEncryptionAtRest(t *testing.T) {
 
 	loaded.Item.Label = "GitHub Work"
 	loaded.Secret.Password = "rotated-secret-42"
-	loaded.Item.UpdatedAt = now.Add(2 * time.Second)
 	updated, err := store.UpdateVaultItem(ctx, loaded)
 	if err != nil {
 		t.Fatalf("UpdateVaultItem: %v", err)
 	}
-	if updated.Label != "GitHub Work" {
-		t.Fatalf("expected updated label, got %q", updated.Label)
+	if updated.Label != "GitHub Work" || !updated.UpdatedAt.After(loaded.Item.UpdatedAt) {
+		t.Fatalf("update with the same clock value did not advance the Vault entry: %+v", updated)
 	}
 	reloaded, err := store.GetVaultItemRecord(ctx, loginRec.Item.ID)
 	if err != nil {
 		t.Fatalf("GetVaultItemRecord after update: %v", err)
+	}
+	if !reloaded.Item.UpdatedAt.Equal(updated.UpdatedAt) {
+		t.Fatalf("stored Vault update time = %v, want %v", reloaded.Item.UpdatedAt, updated.UpdatedAt)
 	}
 	if reloaded.Secret.Password != "rotated-secret-42" {
 		t.Fatalf("expected rotated password, got %q", reloaded.Secret.Password)

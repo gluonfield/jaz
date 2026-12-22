@@ -24,14 +24,15 @@ INSERT INTO vault_items (
   id, kind, label, origins_json, meta_json, secret_encrypted, created_at_ms, updated_at_ms
 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?);
 
--- name: UpdateVaultItem :execrows
+-- name: UpdateVaultItem :one
 UPDATE vault_items
-SET label = ?,
-    origins_json = ?,
-    meta_json = ?,
-    secret_encrypted = ?,
-    updated_at_ms = ?
-WHERE id = ?;
+SET label = sqlc.arg(label),
+    origins_json = sqlc.arg(origins_json),
+    meta_json = sqlc.arg(meta_json),
+    secret_encrypted = sqlc.arg(secret_encrypted),
+    updated_at_ms = max(updated_at_ms + 1, CAST(sqlc.arg(updated_at_ms) AS INTEGER))
+WHERE id = sqlc.arg(id)
+RETURNING updated_at_ms;
 
 -- name: UpdateVaultItemSecret :exec
 UPDATE vault_items

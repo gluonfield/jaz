@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"net/url"
 	"strings"
@@ -180,26 +181,32 @@ func (s *Service) Delete(ctx context.Context, id string) error {
 	return s.store.DeleteVaultItem(ctx, strings.TrimSpace(id))
 }
 
-// ResolveFillValues decrypts only the requested slots for the trusted browser host.
-// For logins it strictly enforces exact origin match against expectedOrigin.
-func (s *Service) ResolveFillValues(ctx context.Context, id, expectedOrigin string, slots []string) (storage.VaultItem, map[string]string, error) {
-	record, err := s.store.GetVaultItemRecord(ctx, strings.TrimSpace(id))
+func (s *Service) resolveFillValues(ctx context.Context, item storage.VaultItem, expectedOrigin string, slots []string) (map[string]string, error) {
+	record, err := s.store.GetVaultItemRecord(ctx, item.ID)
 	if err != nil {
-		return storage.VaultItem{}, nil, err
+		return nil, err
 	}
-	if record.Item.Kind == storage.VaultKindLogin && !OriginMatchesLogin(record.Item.Origins, expectedOrigin) {
-		return storage.VaultItem{}, nil, fmt.Errorf("%w: %s is not allowed for login %s", ErrOriginMismatch, expectedOrigin, record.Item.ID)
+	switch record.Item.Kind {
+	case storage.VaultKindLogin:
+		if !OriginMatchesLogin(record.Item.Origins, expectedOrigin) {
+			return nil, fmt.Errorf("%w: %s is not allowed for login %s", ErrOriginMismatch, expectedOrigin, record.Item.ID)
+		}
+	case storage.VaultKindCard:
+		if !record.Item.UpdatedAt.Equal(item.UpdatedAt) {
+			return nil, errors.New("vault card changed during approval. Request autofill again")
+		}
 	}
 	values := make(map[string]string, len(slots))
 	for _, rawSlot := range slots {
 		slot := strings.ToLower(strings.TrimSpace(rawSlot))
 		val, err := s.slotValue(record, slot)
 		if err != nil {
-			return storage.VaultItem{}, nil, err
+			clear(values)
+			return nil, err
 		}
 		values[slot] = val
 	}
-	return record.Item, values, nil
+	return values, nil
 }
 
 func (s *Service) slotValue(record storage.VaultItemRecord, slot string) (string, error) {
