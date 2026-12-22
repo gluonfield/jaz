@@ -193,7 +193,7 @@ export function VaultSettings() {
                           <span className="block truncate text-[13.5px] font-medium text-ink">{item.label}</span>
                           {subtitle ? <span className="block truncate text-[12px] text-ink-2">{subtitle}</span> : null}
                         </button>
-                        {item.kind === 'card' && item.origins?.length ? (
+                        {!cloud.active && item.kind === 'card' && item.origins?.length ? (
                           <ApprovedSites item={item} workspaceID={workspaceID} />
                         ) : null}
                       </div>
