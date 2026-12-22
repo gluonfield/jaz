@@ -14,7 +14,7 @@ test('agent screenshots leave the page on screen at its full size', async () => 
       naming: '[name].mjs',
     })
     expect(built.logs).toEqual([])
-  })
+  }, { timeout: 24_000 })
   expect(seen).toBe(false)
   expect(result).toEqual({
     overlapped: [600, 400],

@@ -3,7 +3,6 @@ import { readFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { join } from 'node:path'
 import process from 'node:process'
-import { clearTimeout, setTimeout } from 'node:timers'
 import { pathToFileURL } from 'node:url'
 import { app, BrowserWindow } from 'electron'
 
@@ -41,8 +40,7 @@ async function run() {
   console.log(JSON.stringify({ result, seen: window.isVisible() || window.isFocused() }))
 }
 
-const timeout = setTimeout(() => app.exit(1), 15_000)
 run().then(() => app.exit(0), (error) => {
   console.error(error)
   app.exit(1)
-}).finally(() => clearTimeout(timeout))
+})

@@ -14,7 +14,7 @@ const fixtures = join(frontend, 'scripts/fixtures/')
 
 // Runs a fixture script hidden in Electron, in a directory of its own that
 // `prepare` fills, and returns what the script printed.
-export async function hiddenElectron(name, script, prepare, ...args) {
+export async function hiddenElectron(name, script, prepare, { args = [], timeout = 15_000 } = {}) {
   const runs = join(frontend, '../runs/')
   await mkdir(runs, { recursive: true })
   const output = await mkdtemp(join(runs, `${name}-`))
@@ -24,6 +24,7 @@ export async function hiddenElectron(name, script, prepare, ...args) {
       env: { ...process.env, TMPDIR: output },
       stdout: 'pipe',
       stderr: 'pipe',
+      timeout,
     })
     const [code, stdout, stderr] = await Promise.all([child.exited, readableStreamToText(child.stdout), readableStreamToText(child.stderr)])
     expect({ code, error: code ? stdout + stderr : '' }).toEqual({ code: 0, error: '' })
@@ -36,7 +37,7 @@ export async function hiddenElectron(name, script, prepare, ...args) {
 // Runs a fixture, wearing the app's compiled styles, hidden in Electron under
 // its driver, or another driving the same page, and returns what it found.
 // `stubs` swaps app modules at an external boundary for fixture modules.
-export function offscreen(name, driver = name, stubs = {}) {
+export function offscreen(name, driver = name, stubs = {}, timeout = 15_000) {
   return hiddenElectron(name, 'offscreen-main.mjs', async (output) => {
     const built = await build({
       entrypoints: [join(fixtures, `${name}-renderer.tsx`)],
@@ -61,5 +62,5 @@ export function offscreen(name, driver = name, stubs = {}) {
     })
     const css = styles.output.find(({ fileName }) => fileName.endsWith('.css'))
     await writeFile(join(output, 'styles.css'), css.source)
-  }, join(fixtures, `${driver}-driver.mjs`))
+  }, { args: [join(fixtures, `${driver}-driver.mjs`)], timeout })
 }
