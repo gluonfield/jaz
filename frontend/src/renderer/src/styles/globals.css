@@ -6,6 +6,7 @@
 @import 'katex/dist/katex.min.css';
 @import './document.css';
 @import './tasks.css';
+@import './session-plan.css';
 
 /* Class-based dark mode: tokens are redefined under :root.dark below, so the
  * `dark:` variant is only needed for the rare per-element tweak. `.night` is
@@ -777,15 +778,15 @@ img.chat-prose-link-icon {
 .live-shimmer {
   background-image: linear-gradient(
     100deg,
-    var(--color-ink-3) 45%,
+    var(--live-shimmer-ink, var(--color-ink-3)) 45%,
     var(--live-shimmer-hi) 50%,
-    var(--color-ink-3) 55%
+    var(--live-shimmer-ink, var(--color-ink-3)) 55%
   );
   background-size: 300% 100%;
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  animation: live-shimmer-sweep 8s linear infinite;
+  animation: live-shimmer-sweep var(--live-shimmer-duration, 8s) linear infinite;
 }
 
 @keyframes live-shimmer-sweep {
@@ -798,14 +799,14 @@ img.chat-prose-link-icon {
   .live-shimmer {
     animation: none;
     background: none;
-    color: var(--color-ink-3);
+    color: var(--live-shimmer-ink, var(--color-ink-3));
   }
 }
 
 :root.jaz-no-effects .live-shimmer {
   animation: none;
   background: none;
-  color: var(--color-ink-3);
+  color: var(--live-shimmer-ink, var(--color-ink-3));
 }
 
 @property --tool-row-edge {

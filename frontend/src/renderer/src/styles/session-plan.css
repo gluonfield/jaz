@@ -1,0 +1,41 @@
+.session-plan-popover {
+  --plan-near: var(--color-bg);
+  --plan-far: var(--color-surface);
+  --plan-rim: color-mix(in oklab, var(--color-border) 75%, transparent);
+  --live-shimmer-ink: var(--color-ink);
+  --live-shimmer-duration: 3.5s;
+  background: linear-gradient(155deg, color-mix(in oklab, var(--plan-near) 85%, transparent), color-mix(in oklab, var(--plan-far) 88%, transparent));
+  border-color: var(--plan-rim);
+  backdrop-filter: blur(16px) saturate(1.25);
+  box-shadow: var(--shadow-floating);
+}
+
+:where(.dark) .session-plan-popover {
+  --plan-near: var(--color-surface-2);
+  --plan-far: var(--color-surface);
+}
+
+.session-plan-popover::before {
+  content: '';
+  position: absolute;
+  left: calc(var(--plan-tip) - 4px);
+  width: 9px;
+  height: 9px;
+  transform: rotate(45deg);
+  pointer-events: none;
+  border: solid var(--plan-rim);
+}
+
+.session-plan-popover[data-side='above']::before {
+  bottom: -5px;
+  background: var(--plan-far);
+  border-width: 0 1px 1px 0;
+  border-bottom-right-radius: 2px;
+}
+
+.session-plan-popover[data-side='below']::before {
+  top: -5px;
+  background: var(--plan-near);
+  border-width: 1px 0 0 1px;
+  border-top-left-radius: 2px;
+}

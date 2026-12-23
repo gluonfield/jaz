@@ -5,9 +5,9 @@ import { WorkingMatrix } from '@/components/ui/WorkingMatrix'
 import { agentLabel } from '@/lib/agentLabel'
 import { formatDuration } from '@/lib/format/time'
 import { deriveSessionRunSignal } from '@/lib/sessionLiveness'
+import type { LivePlan } from '@/lib/taskSurface'
+import { SessionPlanPopover } from '@/components/session/SessionPlanPopover'
 
-// Elapsed time shows only beside an alert; a turn that is working says so and
-// nothing else.
 function detailFor(stale: boolean, ageMs: number | undefined, retrying: boolean): string {
   const age = formatDuration(ageMs)
   if (retrying) return age ? `- ${age} ago` : ''
@@ -26,6 +26,7 @@ export function SessionLivenessIndicator({
   activity = 'working',
   retrying,
   activeOperation,
+  plan,
   updatedAt,
   lastActivityAt,
 }: {
@@ -34,6 +35,7 @@ export function SessionLivenessIndicator({
   activity?: TurnActivity
   retrying?: string
   activeOperation?: string
+  plan?: LivePlan
   updatedAt: string
   lastActivityAt?: string
 }) {
@@ -55,27 +57,29 @@ export function SessionLivenessIndicator({
   const alert = stale || Boolean(retrying)
   const detail = detailFor(stale, ageMs, Boolean(retrying))
   const label = retrying || livenessLabel(agent, activeOperation, stale, activity)
+  const showPlan = plan && !alert && activeOperation !== 'compact' && activity !== 'starting'
+  const matrix = <WorkingMatrix size={14} pattern={showPlan ? PATTERN.working : PATTERN[activity]} step={lastActivityAt} />
 
   return (
     <AnimatePresence initial={false}>
       {signal !== 'idle' ? (
         <motion.div
-          role="status"
+          role={showPlan ? undefined : 'status'}
           initial={{ opacity: 0, y: 4, scale: 0.98 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: 4, scale: 0.98 }}
           transition={{ type: 'spring', duration: 0.3, bounce: 0 }}
           className={`flex w-fit max-w-full items-center gap-1.5 text-sm leading-5 ${alert ? 'text-danger' : 'text-ink-3'}`}
         >
-          {alert ? (
-            <CircleAlert className="size-3.5 shrink-0" aria-hidden />
+          {showPlan ? (
+            <SessionPlanPopover plan={plan}>{matrix}</SessionPlanPopover>
           ) : (
-            <WorkingMatrix size={14} pattern={PATTERN[activity]} step={lastActivityAt} />
+            <>
+              {alert ? <CircleAlert className="size-3.5 shrink-0" aria-hidden /> : matrix}
+              <span className="min-w-0 truncate">{label}</span>
+              {detail ? <span className="shrink-0 tabular-nums">{detail}</span> : null}
+            </>
           )}
-          <span className="min-w-0 truncate">{label}</span>
-          {detail ? (
-            <span className="shrink-0 tabular-nums">{detail}</span>
-          ) : null}
         </motion.div>
       ) : null}
     </AnimatePresence>

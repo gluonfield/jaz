@@ -14,6 +14,7 @@ import {
   approvalPlanSurfaceFromEvent,
   hasProgressSignal,
   progressSurfaceFromEvent,
+  taskStepState,
   taskSurfaceBelongsToSession,
 } from '@/lib/taskSurface'
 import { coalesceSessionEvents, sessionEventPlacement } from '@/lib/sessionEvents'
@@ -100,7 +101,7 @@ function acpSnapshotEvents(job: ACPJobSnapshot): SessionEvent[] {
   if (
     job.assistant ||
     job.thought ||
-    job.plan?.length ||
+    job.plan != null ||
     job.tool_calls?.length ||
     job.error
   ) {
@@ -125,7 +126,7 @@ function acpSnapshotEvents(job: ACPJobSnapshot): SessionEvent[] {
         thought: job.thought,
         error: job.error,
         modes: job.modes,
-        plan: job.plan,
+        ...(job.plan != null ? { plan: job.plan } : {}),
         tool_calls: job.tool_calls,
         permissions: job.permissions,
         goal_requested: job.goal_requested,
@@ -315,9 +316,13 @@ export function deriveSessionView(
   const panelProgressEvent = settledTranscriptEvents.findLast(
     (event) => hasProgressSignal(event) && taskSurfaceBelongsToSession(event, session.id),
   )
-  // Progress lives in the side panel, never in the thread; only a proposed
-  // plan that needs the user's approval stays inline. Errors are
-  // notified as toasts, not rendered as rows.
+  const panelProgress = panelProgressEvent && progressSurfaceFromEvent(panelProgressEvent)
+  const running = session.status === 'running' || (session.runtime === 'acp' && isACPStateRunning(acpState))
+  const activeStep = panelProgress?.entries.find((entry) => taskStepState(entry) === 'active')
+  const livePlan = running && panelProgress && activeStep && panelProgressEvent && Date.parse(panelProgressEvent.at) >= latestUserAt
+    ? { entries: panelProgress.entries, activeText: activeStep.content }
+    : undefined
+  // The working row owns live progress. Approvals stay inline and errors use toasts.
   const displayEvents = coalesceSessionEvents(
     settledTranscriptEvents.flatMap((event) => {
       if (sessionEventPlacement(event) !== 'transcript') return []
@@ -344,7 +349,7 @@ export function deriveSessionView(
   const agentSession = serverEvents.findLast((event) => event.session_id === session.id && (event.agent_session || event.type === 'agent_switch'))?.agent_session
   return {
     agentSession,
-    running: session.status === 'running' || (session.runtime === 'acp' && isACPStateRunning(acpState)),
+    running,
     // The latest own envelope states the predicted next prompt; a turn start clears it.
     suggestedPrompt: serverEvents.findLast((event) => event.acp?.id === session.id)?.acp?.suggested_prompt,
     transcriptEvents: settledTranscriptEvents,
@@ -363,7 +368,8 @@ export function deriveSessionView(
     latestPlanDecisionSurface,
     planDecisionApproval: latestPlanDecisionSurface?.approval,
     planDecisionIsCurrent: !Number.isNaN(planDecisionAt) && planDecisionAt >= latestUserAt,
-    panelProgress: panelProgressEvent ? progressSurfaceFromEvent(panelProgressEvent) : undefined,
+    panelProgress,
+    livePlan,
     providerSubagents: providerSubagentsFromSources(overview?.subagents, settledTranscriptEvents),
     spawnedThreads: spawnedThreadsFromSources(
       overview?.threads ?? acpChildren,

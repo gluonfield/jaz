@@ -166,7 +166,7 @@ export function useThreadAutoScroll({ resetKey }: { resetKey: string }) {
 
   const onClickCapture = useCallback((event: MouseEvent<HTMLDivElement>) => {
     const target = event.target
-    if (!(target instanceof Element) || !target.closest('button[aria-expanded="false"]')) return
+    if (!(target instanceof Element) || !target.closest('button[aria-expanded="false"]:not([aria-haspopup])')) return
     // A disclosure is a reading interaction: let it grow below its trigger
     // instead of treating its transition as new transcript output.
     scrollState.pause()

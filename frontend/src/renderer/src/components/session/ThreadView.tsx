@@ -492,6 +492,7 @@ export function ThreadView({
     planDecisionApproval,
     planDecisionIsCurrent,
     panelProgress,
+    livePlan,
     providerSubagents,
     spawnedThreads,
     sideChatEvents,
@@ -545,7 +546,7 @@ export function ThreadView({
         />}
         session={session}
         cloudRunId={cloudRunId}
-        progress={panelProgress}
+        progress={livePlan && !chat && canvasChat.shown ? undefined : panelProgress}
         subagents={providerSubagents}
         spawnedThreads={spawnedThreads}
         working={sessionRunning}
@@ -668,6 +669,7 @@ export function ThreadView({
                               activity={activity}
                               retrying={retrying}
                               activeOperation={detail.data?.acp_active_operation}
+                              plan={livePlan}
                               updatedAt={session.updated_at}
                               lastActivityAt={latestEventTimeISO(lastSessionEventAt, pending?.message.created_at)}
                             />

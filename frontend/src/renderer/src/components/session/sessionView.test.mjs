@@ -32,6 +32,17 @@ const data = (events = [], userAt = 1) => ({
   events,
 })
 
+test('a plan from the previous turn does not become the current working label', () => {
+  const plan = [{ content: 'Verify the layout', status: 'in_progress' }]
+  const progress = event(2, 'plan_update', { acp: undefined, plan: { plan } })
+  const history = data([progress])
+  expect(deriveSessionView(history, []).livePlan?.activeText).toBe('Verify the layout')
+  expect(deriveSessionView(data([progress], 3), []).livePlan).toBeUndefined()
+  expect(deriveSessionView({ ...history, session: { ...history.session, status: 'idle' } }, []).livePlan).toBeUndefined()
+  expect(deriveSessionView({ ...history, acp_assistant: 'Still checking', acp_last_event_at: at(3) }, []).livePlan?.activeText)
+    .toBe('Verify the layout')
+})
+
 test('saved questions remain open without a live waiter while ended approvals retire', () => {
   const question = event(2, 'permission_request', { permission: { id: 'question', status: 'pending', questions: [{ id: 'choice', question: 'Which option?' }] } })
   const approval = event(3, 'permission_request', { permission: { id: 'approval', status: 'pending', options: [{ id: 'allow', kind: 'allow_once' }] } })
