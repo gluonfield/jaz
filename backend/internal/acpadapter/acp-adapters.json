@@ -1,11 +1,11 @@
 {
   "adapters": {
     "codex": {
-      "version": "2.16.1-jaz.1",
+      "version": "2.16.1-jaz.2",
       "assets": {
         "darwin-arm64": {
-          "url": "https://github.com/gluonfield/codex-acp-app-server/releases/download/v2.16.1-jaz.1/codex-acp-app-server-2.16.1-jaz.1-darwin-arm64.tar.gz",
-          "sha256": "875a56824d6cd2ccfa15e4a617cb552a8095364a3ea45fdfe512da26a8b499a1",
+          "url": "https://github.com/gluonfield/codex-acp-app-server/releases/download/v2.16.1-jaz.2/codex-acp-app-server-2.16.1-jaz.2-darwin-arm64.tar.gz",
+          "sha256": "fd5c8e9584860e626f19fc1b820300369fe980805db533393cee96c7b6b6d8f2",
           "binary": "codex-acp",
           "env": {
             "CODEX_PATH": "codex-runtime/aarch64-apple-darwin/bin/codex",
@@ -13,8 +13,8 @@
           }
         },
         "darwin-x64": {
-          "url": "https://github.com/gluonfield/codex-acp-app-server/releases/download/v2.16.1-jaz.1/codex-acp-app-server-2.16.1-jaz.1-darwin-x64.tar.gz",
-          "sha256": "d42baa773a03c210ec7147d1e205978e36a5549637d60676280e4db671cdbf7d",
+          "url": "https://github.com/gluonfield/codex-acp-app-server/releases/download/v2.16.1-jaz.2/codex-acp-app-server-2.16.1-jaz.2-darwin-x64.tar.gz",
+          "sha256": "8d652865d2432b40594a67b446625f4bcad03d1e4e4abdcccdd0835f3ddadb55",
           "binary": "codex-acp",
           "env": {
             "CODEX_PATH": "codex-runtime/x86_64-apple-darwin/bin/codex",
@@ -22,8 +22,8 @@
           }
         },
         "linux-arm64": {
-          "url": "https://github.com/gluonfield/codex-acp-app-server/releases/download/v2.16.1-jaz.1/codex-acp-app-server-2.16.1-jaz.1-linux-arm64.tar.gz",
-          "sha256": "3c1ae0931900ec947ad0befb30b3f3e50bc7fff99029114a172509e2b051b1ba",
+          "url": "https://github.com/gluonfield/codex-acp-app-server/releases/download/v2.16.1-jaz.2/codex-acp-app-server-2.16.1-jaz.2-linux-arm64.tar.gz",
+          "sha256": "ae126de21100699894691a2add60cf6f51e94cc9159add495b826f2b7c75d5b1",
           "binary": "codex-acp",
           "env": {
             "CODEX_PATH": "codex-runtime/aarch64-unknown-linux-musl/bin/codex",
@@ -31,8 +31,8 @@
           }
         },
         "linux-x64": {
-          "url": "https://github.com/gluonfield/codex-acp-app-server/releases/download/v2.16.1-jaz.1/codex-acp-app-server-2.16.1-jaz.1-linux-x64.tar.gz",
-          "sha256": "3198710a3a78e7fdbe0718e22b7ecd9e8bd0811117e124609262c9dd588325cd",
+          "url": "https://github.com/gluonfield/codex-acp-app-server/releases/download/v2.16.1-jaz.2/codex-acp-app-server-2.16.1-jaz.2-linux-x64.tar.gz",
+          "sha256": "df217add1d99a6a52867ce406d97fde534e44f7cacbd609ea1b4051e1625ec8d",
           "binary": "codex-acp",
           "env": {
             "CODEX_PATH": "codex-runtime/x86_64-unknown-linux-musl/bin/codex",
@@ -40,8 +40,8 @@
           }
         },
         "win32-arm64": {
-          "url": "https://github.com/gluonfield/codex-acp-app-server/releases/download/v2.16.1-jaz.1/codex-acp-app-server-2.16.1-jaz.1-win32-arm64.tar.gz",
-          "sha256": "e829acafd1d39ab42de9fd5d39abe88a5e87350e4bbabbc8151407d4cded8fe6",
+          "url": "https://github.com/gluonfield/codex-acp-app-server/releases/download/v2.16.1-jaz.2/codex-acp-app-server-2.16.1-jaz.2-win32-arm64.tar.gz",
+          "sha256": "ac39980b0cd445c373e66dd0db7fdf604b5a1f6c2975e0d58bdc04705ca4d093",
           "binary": "codex-acp.exe",
           "env": {
             "CODEX_PATH": "codex-runtime/aarch64-pc-windows-msvc/bin/codex.exe",
@@ -49,8 +49,8 @@
           }
         },
         "win32-x64": {
-          "url": "https://github.com/gluonfield/codex-acp-app-server/releases/download/v2.16.1-jaz.1/codex-acp-app-server-2.16.1-jaz.1-win32-x64.tar.gz",
-          "sha256": "eaf711f448f707696ed229b1d645644d8a4f94e09845f76b13697f8cee22b8dd",
+          "url": "https://github.com/gluonfield/codex-acp-app-server/releases/download/v2.16.1-jaz.2/codex-acp-app-server-2.16.1-jaz.2-win32-x64.tar.gz",
+          "sha256": "b48460d17db3eaaad51496e745ccc0b093c23f5b2d88b8cad4f79c12f35af35b",
           "binary": "codex-acp.exe",
           "env": {
             "CODEX_PATH": "codex-runtime/x86_64-pc-windows-msvc/bin/codex.exe",
