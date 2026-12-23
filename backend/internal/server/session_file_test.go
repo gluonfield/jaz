@@ -18,6 +18,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gluonfield/jaz/backend/internal/attachments"
 	"github.com/gluonfield/jaz/backend/internal/filepathx"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	jsonstore "github.com/gluonfield/jaz/backend/internal/storage/json"
@@ -549,7 +550,7 @@ func TestSessionFileReadsThreadAttachmentsOutsideWorkingDirectories(t *testing.T
 		status                          int
 	}{
 		{http.MethodPut, thread.ID, "/file", path, "", http.StatusForbidden},
-		{http.MethodPut, other.ID, "/file", strings.Replace(attachment.ServerPath, attachmentDirectory, strings.ToUpper(attachmentDirectory), 1), "", http.StatusForbidden},
+		{http.MethodPut, other.ID, "/file", strings.Replace(attachment.ServerPath, attachments.Directory, strings.ToUpper(attachments.Directory), 1), "", http.StatusForbidden},
 		{http.MethodGet, other.ID, "/file", path, grant.Token, http.StatusUnauthorized},
 	} {
 		if res := req(tc.method, tc.id, tc.action, tc.path, tc.grant); res.Code != tc.status {

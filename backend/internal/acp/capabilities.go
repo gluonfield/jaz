@@ -23,11 +23,18 @@ const (
 	steerGrokInterject  steerMethod = "_x.ai/interject"
 )
 
-func supportedSteerMethod(raw json.RawMessage) steerMethod {
+func (j *jobState) setPromptCapabilities(raw json.RawMessage) {
 	var resp acpschema.InitializeResponse
 	if json.Unmarshal(raw, &resp) != nil {
-		return steerUnsupported
+		resp = acpschema.InitializeResponse{}
 	}
+	j.steerMethod = supportedSteerMethod(resp)
+	j.separateTurnContext = boolMeta(resp.Meta, protocol.ACPTurnContextMeta)
+	caps := resp.AgentCapabilities
+	j.audioPrompts = caps != nil && caps.PromptCapabilities != nil && caps.PromptCapabilities.Audio
+}
+
+func supportedSteerMethod(resp acpschema.InitializeResponse) steerMethod {
 	if resp.AgentCapabilities != nil && metaPromptQueueing(resp.AgentCapabilities.Meta) {
 		return steerPromptQueueing
 	}

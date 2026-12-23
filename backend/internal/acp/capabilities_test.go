@@ -28,7 +28,9 @@ func TestSupportedSteerMethod(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			if got := supportedSteerMethod(json.RawMessage(test.raw)); got != test.want {
+			var job jobState
+			job.setPromptCapabilities(json.RawMessage(test.raw))
+			if got := job.steerMethod; got != test.want {
 				t.Fatalf("supportedSteerMethod() = %q, want %q", got, test.want)
 			}
 		})

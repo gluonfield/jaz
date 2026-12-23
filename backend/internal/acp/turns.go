@@ -13,10 +13,8 @@ import (
 
 	acpschema "github.com/gluonfield/acp-transport/acp"
 	"github.com/gluonfield/acp-transport/jsonrpc"
-	"github.com/gluonfield/jaz/backend/internal/filepathx"
 	"github.com/gluonfield/jaz/backend/internal/provider"
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
-	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
 func (m *Manager) runPrompt(ctx context.Context, job *jobState, prompt acpschema.PromptRequest, queued ...acpschema.PromptRequest) {
@@ -282,91 +280,6 @@ func (m *Manager) finishTurn(done chan struct{}, job *jobState) {
 		m.discardTurnResultWhenReleased(job)
 		m.replayDeferred(job)
 	}
-}
-
-func (m *Manager) attachmentResourceResolver(job *jobState) (attachmentResourceResolver, error) {
-	cfg, ok, err := m.configuredAgent(job.ACPAgent)
-	if err != nil {
-		return attachmentResourceResolver{}, err
-	}
-	if !ok {
-		return attachmentResourceResolver{}, fmt.Errorf("acp agent %q is not configured", job.ACPAgent)
-	}
-	return attachmentResourceResolver{localFiles: strings.TrimSpace(cfg.URL) == "" && !cfg.BuiltinBridge}, nil
-}
-
-type attachmentResourceResolver struct {
-	localFiles bool
-}
-
-var localAttachmentResources = attachmentResourceResolver{localFiles: true}
-
-func (m *Manager) promptRequest(job *jobState, message string, attachments []storage.Attachment) (acpschema.PromptRequest, error) {
-	resolver := localAttachmentResources
-	if len(attachments) > 0 {
-		var err error
-		resolver, err = m.attachmentResourceResolver(job)
-		if err != nil {
-			return acpschema.PromptRequest{}, err
-		}
-	}
-	prompt, err := promptContentBlocks(message, attachments, resolver)
-	if err != nil {
-		return acpschema.PromptRequest{}, err
-	}
-	return acpschema.PromptRequest{
-		SessionID: acpschema.SessionID(job.ACPSession),
-		Prompt:    prompt,
-	}, nil
-}
-
-func (r attachmentResourceResolver) URI(attachment storage.Attachment) (string, error) {
-	serverPath := strings.TrimSpace(attachment.ServerPath)
-	if serverPath != "" {
-		if r.localFiles {
-			return filepathx.FileURI(serverPath), nil
-		}
-		if uri := strings.TrimSpace(attachment.URI); uri != "" && !strings.HasPrefix(strings.ToLower(uri), "file:") {
-			return uri, nil
-		}
-		return "", fmt.Errorf("attachment %q is server-local; remote ACP attachment resources are not supported yet", attachment.Name)
-	}
-	if uri := strings.TrimSpace(attachment.URI); uri != "" {
-		return uri, nil
-	}
-	return "", fmt.Errorf("attachment %q has no resource URI", attachment.Name)
-}
-
-func promptContentBlocks(message string, attachments []storage.Attachment, resolver attachmentResourceResolver) ([]acpschema.ContentBlock, error) {
-	out := make([]acpschema.ContentBlock, 0, 1+len(attachments))
-	if strings.TrimSpace(message) != "" {
-		block, err := promptTextBlock(message)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, block)
-	}
-	for _, attachment := range attachments {
-		uri, err := resolver.URI(attachment)
-		if err != nil {
-			return nil, err
-		}
-		block := acpschema.ResourceLinkContentBlock{
-			Kind: acpschema.ContentBlockResourceLink,
-			ResourceLink: acpschema.ResourceLink{
-				Name:     attachment.Name,
-				URI:      uri,
-				MimeType: attachment.MimeType,
-				Size:     attachment.Size,
-			},
-		}
-		raw, err := marshalContentBlock(block)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, raw)
-	}
-	return out, nil
 }
 
 func promptTextBlock(text string) (acpschema.ContentBlock, error) {

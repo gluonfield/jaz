@@ -14,12 +14,11 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/gluonfield/jaz/backend/internal/pathsafe"
+	"github.com/gluonfield/jaz/backend/internal/attachments"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
 const defaultAttachmentMaxBytes int64 = 128 << 20
-const attachmentDirectory = ".jaz-attachments"
 const attachmentMetadataLimit = 64 << 10
 
 type openedAttachment struct {
@@ -56,12 +55,12 @@ func (s *Server) openStoredAttachment(sessionID, id string) (openedAttachment, e
 	if err != nil {
 		return openedAttachment{}, err
 	}
-	root, err := pathsafe.OpenDir(filepath.Dir(base), attachmentDirectory, sessionID)
+	root, err := attachments.OpenSession(filepath.Dir(base), sessionID)
 	if err != nil {
 		return openedAttachment{}, err
 	}
 	defer root.Close()
-	metadata, _, err := openAttachmentFile(root, id+".json")
+	metadata, _, err := attachments.OpenFile(root, id+".json")
 	if err != nil {
 		return openedAttachment{}, err
 	}
@@ -72,7 +71,7 @@ func (s *Server) openStoredAttachment(sessionID, id string) (openedAttachment, e
 	}
 	attachment.Name = safeAttachmentName(attachment.Name)
 	name := id + "-" + attachment.Name
-	file, info, err := openAttachmentFile(root, name)
+	file, info, err := attachments.OpenFile(root, name)
 	if err != nil {
 		return openedAttachment{}, err
 	}
@@ -80,19 +79,6 @@ func (s *Server) openStoredAttachment(sessionID, id string) (openedAttachment, e
 	attachment.URI = ""
 	attachment.Size = info.Size()
 	return openedAttachment{Attachment: attachment, file: file, info: info}, nil
-}
-
-func openAttachmentFile(root *os.Root, name string) (*os.File, fs.FileInfo, error) {
-	entry, err := root.Lstat(name)
-	if err != nil || !entry.Mode().IsRegular() {
-		return nil, nil, fs.ErrNotExist
-	}
-	file, info, err := openSessionFile(root, name, os.O_RDONLY)
-	if err == nil && !os.SameFile(entry, info) {
-		file.Close()
-		return nil, nil, fs.ErrNotExist
-	}
-	return file, info, err
 }
 
 func (s *Server) attachmentRoot() (string, error) {
@@ -103,7 +89,7 @@ func (s *Server) attachmentRoot() (string, error) {
 	if base == "" {
 		return "", fmt.Errorf("workspace is not configured")
 	}
-	return filepath.Abs(filepath.Join(base, attachmentDirectory))
+	return filepath.Abs(filepath.Join(base, attachments.Directory))
 }
 
 func (s *Server) isAttachmentPath(path string) bool {
@@ -113,7 +99,7 @@ func (s *Server) isAttachmentPath(path string) bool {
 	}
 	rel, ok := relativeFilePath(filepath.Dir(base), path)
 	dir, _, _ := strings.Cut(rel, string(filepath.Separator))
-	return ok && strings.EqualFold(dir, attachmentDirectory)
+	return ok && strings.EqualFold(dir, attachments.Directory)
 }
 
 func attachmentMaxBytes() int64 {

@@ -749,8 +749,7 @@ func (m *Manager) startSession(ctx context.Context, created createdSession, stat
 	job := newIdleJob(session, req.ACPAgent, acpSessionID, absCwd, modes)
 	job.turnContextExtensions = req.TurnContextExtensions.Strings()
 	job.State = state
-	job.steerMethod = supportedSteerMethod(ac.initRaw)
-	job.separateTurnContext = hasTurnContextCapability(ac.initRaw)
+	job.setPromptCapabilities(ac.initRaw)
 	if err := m.register(job, process); err != nil {
 		ac.close()
 		return nil, err

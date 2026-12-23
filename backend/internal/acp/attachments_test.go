@@ -1,11 +1,15 @@
 package acp
 
 import (
+	"encoding/base64"
+	"encoding/json"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	acpschema "github.com/gluonfield/acp-transport/acp"
+	"github.com/gluonfield/jaz/backend/internal/attachments"
 	"github.com/gluonfield/jaz/backend/internal/filepathx"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 )
@@ -97,5 +101,72 @@ func TestPromptContentBlocksRejectsServerLocalAttachmentForRemoteACP(t *testing.
 	}}, attachmentResourceResolver{})
 	if err == nil || !strings.Contains(err.Error(), "remote ACP attachment resources") {
 		t.Fatalf("error = %v, want remote ACP attachment resource error", err)
+	}
+}
+
+func TestAudioPromptNegotiationAndReplay(t *testing.T) {
+	workspace := t.TempDir()
+	m := &Manager{cfg: Config{Workspace: workspace}, agents: AgentCatalog{AgentCodex: {}}}
+	job := &jobState{Job: Job{ID: "one", ACPAgent: AgentCodex, ACPSession: "native"}}
+	dir := filepath.Join(workspace, attachments.Directory, job.ID)
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	a := storage.Attachment{ID: "recording", Name: "song.wav", MimeType: "Audio/WAV; codecs=pcm"}
+	a.ServerPath = filepath.Join(dir, a.ID+"-"+a.Name)
+	original := []byte("RIFF\x00\xff")
+	if err := os.WriteFile(a.ServerPath, original, 0600); err != nil {
+		t.Fatal(err)
+	}
+	pending := storage.TurnPrompt{Message: "Listen", Attachments: []storage.Attachment{a, {Name: "clip.mp4", MimeType: "video/mp4", URI: "file:///clip.mp4"}}}
+	links, err := m.promptRequest(job, pending.Message, pending.Attachments)
+	if err != nil {
+		t.Fatal(err)
+	}
+	job.setPromptCapabilities(json.RawMessage(`{"protocolVersion":1,"agentCapabilities":{"promptCapabilities":{"audio":true}}}`))
+	request, err := m.journalPrompt(job, &pending)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(request.Prompt) != 3 || string(request.Prompt[2]) != string(links.Prompt[2]) {
+		t.Fatalf("unexpected mixed prompt: %s", request.Prompt)
+	}
+	fallback, err := acpschema.DecodeContentBlock(links.Prompt[1])
+	if _, ok := fallback.(acpschema.ResourceLinkContentBlock); !ok || err != nil {
+		t.Fatalf("unnegotiated block = %T, %v", fallback, err)
+	}
+	if err := os.Remove(a.ServerPath); err != nil {
+		t.Fatal(err)
+	}
+	replay, err := m.journalPrompt(job, &pending)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := acpschema.DecodeContentBlock(replay.Prompt[1])
+	audio, ok := raw.(acpschema.AudioContentBlock)
+	if err != nil || !ok || audio.MimeType != "audio/wav" || audio.Data != base64.StdEncoding.EncodeToString(original) {
+		t.Fatalf("replayed block = %#v, %v", raw, err)
+	}
+	if _, err := m.promptRequest(job, "", pending.Attachments); err == nil {
+		t.Fatal("missing recording silently accepted")
+	}
+}
+
+func TestAudioPromptRefusesSymlinkReplacement(t *testing.T) {
+	workspace := t.TempDir()
+	dir := filepath.Join(workspace, attachments.Directory, "session")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "private"), []byte("private"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	a := storage.Attachment{ID: "id", Name: "clip.wav", MimeType: "audio/wav", ServerPath: filepath.Join(dir, "id-clip.wav")}
+	if err := os.Symlink("private", a.ServerPath); err != nil {
+		t.Skipf("symlink unavailable: %v", err)
+	}
+	resolver := attachmentResourceResolver{localFiles: true, audio: true, workspace: workspace, sessionID: "session"}
+	if _, err := promptContentBlocks("listen", []storage.Attachment{a}, resolver); err == nil {
+		t.Fatal("read a symlink")
 	}
 }

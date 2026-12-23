@@ -185,8 +185,7 @@ func (m *Manager) resumeLocked(ctx context.Context, ref string, auth *cloudLaunc
 			job.backgroundTasks[event.AgentTask.ID] = *event.AgentTask
 		}
 	}
-	job.steerMethod = supportedSteerMethod(ac.initRaw)
-	job.separateTurnContext = hasTurnContextCapability(ac.initRaw)
+	job.setPromptCapabilities(ac.initRaw)
 	m.trackPromptSends(ac, job)
 	process := newAgentProcess(ac)
 	m.disconnectAgentWork(job)

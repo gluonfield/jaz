@@ -110,6 +110,7 @@ type jobState struct {
 	backgroundWork        bool
 	steerMethod           steerMethod
 	separateTurnContext   bool
+	audioPrompts          bool
 	turn                  *activeTurn
 	finishing             chan struct{}
 	toolByID              map[string]sessionevents.ACPToolCall
