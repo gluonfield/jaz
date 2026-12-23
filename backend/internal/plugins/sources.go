@@ -128,6 +128,10 @@ func (s *Service) SyncSources(ctx context.Context) error {
 
 const defaultSkillsID = "jaz-skills"
 
+func (p Plugin) skillsOnly() bool {
+	return len(p.Skills) > 0 && len(p.MCPServers) == 0 && len(p.Tools) == 0 && p.Page == nil
+}
+
 func (s *Store) skillsMarker() string { return filepath.Join(s.dir, ".jaz-skills-seeded") }
 
 func (s *Store) markSkillsSeeded() error {
@@ -190,11 +194,7 @@ func (s *Store) commitSkillsSeed(ctx context.Context, fetched []preparedPlugin) 
 		if fetched == nil {
 			return false, nil
 		}
-		if len(fetched) != 1 {
-			return false, ErrInvalid
-		}
-		p := fetched[0].plugin
-		if p.ID != id || len(p.Skills) == 0 || len(p.MCPServers) != 0 || len(p.Tools) != 0 || p.Page != nil {
+		if len(fetched) != 1 || fetched[0].plugin.ID != id {
 			return false, ErrInvalid
 		}
 		if _, err := s.publishLocked(ctx, storage.LocalWorkspaceID, fetched); err != nil {

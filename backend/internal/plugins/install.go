@@ -44,6 +44,10 @@ func (s *Store) publishLocked(ctx context.Context, ws string, prepared []prepare
 			}
 		}
 		if candidate.path != "" && candidate.source != nil {
+			p := candidate.plugin
+			if p.ID == defaultSkillsID && candidate.source.ID == DefaultMarketplaceSourceID() && !p.skillsOnly() {
+				return nil, fmt.Errorf("%w: %s must contain skills only", ErrInvalid, p.ID)
+			}
 			prev := existingStates[candidate.plugin.ID]
 			// A marketplace may move its own listing; another source may not take the ID over.
 			if prev.SourceRepository != "" && prev.SourceRepository != candidate.source.Repository && prev.SourceID != candidate.source.ID {

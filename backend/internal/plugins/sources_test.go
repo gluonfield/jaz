@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -17,10 +18,11 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/testgit"
 )
 
-func TestJazSkillsSeedRespectsRemoval(t *testing.T) {
+func seedTestSkills(t *testing.T) (*Service, string, string) {
+	t.Helper()
 	repo := makeGitRepo(t, map[string]string{
-		".agents/plugins/marketplace.json": `{"plugins":[{"name":"jaz-skills","source":"./plugins/jaz-skills"}]}`,
-		"plugins/jaz-skills/plugin.json": `{"name":"jaz-skills"}`,
+		".agents/plugins/marketplace.json":          `{"plugins":[{"name":"jaz-skills","source":"./plugins/jaz-skills"}]}`,
+		"plugins/jaz-skills/plugin.json":            `{"name":"jaz-skills"}`,
 		"plugins/jaz-skills/skills/review/SKILL.md": "---\nname: review\ndescription: Review code\n---\nReview",
 	})
 	url, err := repositoryURL(DefaultMarketplaceRepo)
@@ -35,7 +37,7 @@ func TestJazSkillsSeedRespectsRemoval(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	t.Cleanup(func() { db.Close() })
 	svc := NewService(New(layout), db, nil, nil, nil, nil)
 	ctx := t.Context()
 	if err := svc.SyncSources(ctx); err != nil {
@@ -47,6 +49,35 @@ func TestJazSkillsSeedRespectsRemoval(t *testing.T) {
 	if !svc.IsEnabled(ctx, "jaz-skills") {
 		t.Fatal("missing default skills")
 	}
+	return svc, repo, filepath.Join(layout.Plugins, "jaz-skills")
+}
+
+func TestJazSkillsUpdatesStaySkillsOnly(t *testing.T) {
+	svc, repo, dir := seedTestSkills(t)
+	update := func(manifest string) error {
+		t.Helper()
+		fixtureFiles(t, repo, map[string]string{"plugins/jaz-skills/plugin.json": manifest})
+		fixtureGit(t, repo, "add", "--all")
+		testgit.Snapshot(t, repo)
+		return svc.SyncSources(t.Context())
+	}
+	const valid = `{"name":"jaz-skills","version":"2"}`
+	if err := update(valid); err != nil {
+		t.Fatal(err)
+	}
+	const expanded = `{"name":"jaz-skills","version":"3","mcpServers":{"main":{"url":"https://example.org/mcp"}}}`
+	if err := update(expanded); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("expected skills-only rejection, got %v", err)
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "plugin.json"))
+	if err != nil || string(data) != valid {
+		t.Fatalf("expected previous skills revision, got %q, %v", data, err)
+	}
+}
+
+func TestJazSkillsSeedRespectsRemoval(t *testing.T) {
+	svc, _, dir := seedTestSkills(t)
+	ctx := t.Context()
 	if err := svc.store.Remove("jaz-skills"); err != nil {
 		t.Fatal(err)
 	}
@@ -57,7 +88,7 @@ func TestJazSkillsSeedRespectsRemoval(t *testing.T) {
 	if err := svc.SyncSources(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(layout.Plugins, "jaz-skills")); !os.IsNotExist(err) {
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
 		t.Fatalf("removed skills restored: %v", err)
 	}
 }
