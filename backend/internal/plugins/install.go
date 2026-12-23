@@ -24,12 +24,15 @@ type preparedPlugin struct {
 func (s *Store) publish(ctx context.Context, prepared []preparedPlugin) (out []Plugin, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	dir, _ := s.workspaceDirs()
-	ws := s.ActiveWorkspaceID()
+	return s.publishLocked(ctx, s.ActiveWorkspaceID(), prepared)
+}
+
+func (s *Store) publishLocked(ctx context.Context, ws string, prepared []preparedPlugin) (out []Plugin, err error) {
+	dir, _ := s.dirsFor(ws)
 	if err = os.MkdirAll(dir, 0o755); err != nil {
 		return nil, err
 	}
-	existingStates := s.loadStates(ctx)
+	existingStates := s.loadStatesFor(ctx, ws)
 	for _, candidate := range prepared {
 		if candidate.path != "" && s.reservedIDs != nil && s.reservedIDs(candidate.plugin.ID) {
 			return nil, fmt.Errorf("%w: %s is a reserved built-in integration", ErrConflict, candidate.plugin.ID)

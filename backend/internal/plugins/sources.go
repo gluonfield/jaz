@@ -7,6 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -116,7 +119,89 @@ func (s *Service) SyncSources(ctx context.Context) error {
 	if added {
 		skipID = DefaultMarketplaceSourceID()
 	}
-	return errors.Join(ensureErr, s.refreshSources(ctx, skipID))
+	refreshErr := s.refreshSources(ctx, skipID)
+	if ensureErr != nil || s.store == nil || s.state == nil || !s.isLocalWorkspace() {
+		return errors.Join(ensureErr, refreshErr)
+	}
+	return errors.Join(refreshErr, s.seedJazSkills(ctx))
+}
+
+const defaultSkillsID = "jaz-skills"
+
+func (s *Store) skillsMarker() string { return filepath.Join(s.dir, ".jaz-skills-seeded") }
+
+func (s *Store) markSkillsSeeded() error {
+	if err := os.MkdirAll(s.dir, 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(s.skillsMarker(), nil, 0o600)
+}
+
+// A successful seed outlives removal. A failed fetch retries on the next sync.
+func (s *Service) seedJazSkills(ctx context.Context) error {
+	const id = defaultSkillsID
+	if _, err := os.Stat(s.store.skillsMarker()); !os.IsNotExist(err) {
+		return err
+	}
+	sourceID := DefaultMarketplaceSourceID()
+	src, ok, err := s.state.GetPluginSource(ctx, storage.LocalWorkspaceID, sourceID)
+	if err != nil || !ok {
+		return err
+	}
+	var entries []MarketplaceEntry
+	if err := json.Unmarshal(src.CatalogJSON, &entries); err != nil {
+		return err
+	}
+	if !slices.ContainsFunc(entries, func(entry MarketplaceEntry) bool { return entry.ID == id }) {
+		return nil
+	}
+	if done, err := s.store.commitSkillsSeed(ctx, nil); done || err != nil {
+		return err
+	}
+	input := RepositoryInput{Repository: DefaultMarketplaceRepo, SourceID: sourceID, PluginID: id, Paths: []string{"plugins/jaz-skills"}}
+	_, err = s.store.fetchRepository(ctx, input, func(ctx context.Context, fetched []preparedPlugin) ([]Plugin, error) {
+		_, err := s.store.commitSkillsSeed(ctx, fetched)
+		return nil, err
+	})
+	return err
+}
+
+// A nil candidate is a preflight. Recheck after fetching under the same lock as Remove.
+func (s *Store) commitSkillsSeed(ctx context.Context, fetched []preparedPlugin) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	const id = defaultSkillsID
+	if s.ActiveWorkspaceID() != storage.LocalWorkspaceID {
+		return false, ErrConflict
+	}
+	if _, err := os.Stat(s.skillsMarker()); !os.IsNotExist(err) {
+		return true, err
+	}
+	_, installed, err := s.stateStore.GetPluginState(ctx, storage.LocalWorkspaceID, id)
+	if err != nil {
+		return false, err
+	}
+	if _, err := os.Lstat(filepath.Join(s.dir, id)); err == nil {
+		installed = true
+	} else if !os.IsNotExist(err) {
+		return false, err
+	}
+	if !installed {
+		if fetched == nil {
+			return false, nil
+		}
+		if len(fetched) != 1 {
+			return false, ErrInvalid
+		}
+		p := fetched[0].plugin
+		if p.ID != id || len(p.Skills) == 0 || len(p.MCPServers) != 0 || len(p.Tools) != 0 || p.Page != nil {
+			return false, ErrInvalid
+		}
+		if _, err := s.publishLocked(ctx, storage.LocalWorkspaceID, fetched); err != nil {
+			return false, err
+		}
+	}
+	return true, s.markSkillsSeeded()
 }
 
 func (s *Service) RemoveSource(ctx context.Context, id string) error {

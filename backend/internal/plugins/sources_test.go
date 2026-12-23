@@ -17,6 +17,51 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/testgit"
 )
 
+func TestJazSkillsSeedRespectsRemoval(t *testing.T) {
+	repo := makeGitRepo(t, map[string]string{
+		".agents/plugins/marketplace.json": `{"plugins":[{"name":"jaz-skills","source":"./plugins/jaz-skills"}]}`,
+		"plugins/jaz-skills/plugin.json": `{"name":"jaz-skills"}`,
+		"plugins/jaz-skills/skills/review/SKILL.md": "---\nname: review\ndescription: Review code\n---\nReview",
+	})
+	url, err := repositoryURL(DefaultMarketplaceRepo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GIT_CONFIG_COUNT", "1")
+	t.Setenv("GIT_CONFIG_KEY_0", "url."+repo+".insteadOf")
+	t.Setenv("GIT_CONFIG_VALUE_0", url)
+	layout := runtimefiles.New(t.TempDir())
+	db, err := sqlitestore.New(layout.Root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	svc := NewService(New(layout), db, nil, nil, nil, nil)
+	ctx := t.Context()
+	if err := svc.SyncSources(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(layout.Plugins, "jaz-skills", "skills", "review", "SKILL.md")); err != nil {
+		t.Fatal(err)
+	}
+	if !svc.IsEnabled(ctx, "jaz-skills") {
+		t.Fatal("missing default skills")
+	}
+	if err := svc.store.Remove("jaz-skills"); err != nil {
+		t.Fatal(err)
+	}
+	// Simulate another fetch completing after the first seed was removed.
+	if done, err := svc.store.commitSkillsSeed(ctx, []preparedPlugin{{}}); !done || err != nil {
+		t.Fatalf("stale fetch was not ignored: %v", err)
+	}
+	if err := svc.SyncSources(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(layout.Plugins, "jaz-skills")); !os.IsNotExist(err) {
+		t.Fatalf("removed skills restored: %v", err)
+	}
+}
+
 func TestMarketplaceRepairsLegacyCatalogAtSameCommit(t *testing.T) {
 	const legacyCount, fullCount = 6, 232
 	legacy := make([]MarketplaceEntry, 0, legacyCount)

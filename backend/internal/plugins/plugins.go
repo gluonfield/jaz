@@ -163,7 +163,10 @@ func (s *Store) ActiveWorkspaceID() string {
 }
 
 func (s *Store) workspaceDirs() (string, string) {
-	ws := s.ActiveWorkspaceID()
+	return s.dirsFor(s.ActiveWorkspaceID())
+}
+
+func (s *Store) dirsFor(ws string) (string, string) {
 	if ws == storage.LocalWorkspaceID {
 		return s.dir, s.dataDir
 	}
@@ -290,16 +293,29 @@ func (s *Store) Remove(plugin string) error {
 	if s.reservedIDs != nil && s.reservedIDs(plugin) {
 		return fmt.Errorf("%w: %s is a built-in integration; disconnect its accounts instead", ErrInvalid, plugin)
 	}
-	_, err := s.publish(context.Background(), []preparedPlugin{{plugin: Plugin{ID: plugin, Name: plugin}}})
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	ws := s.ActiveWorkspaceID()
+	if ws == storage.LocalWorkspaceID && plugin == defaultSkillsID {
+		// Record an explicit removal even when a first-time fetch is still in flight.
+		if err := s.markSkillsSeeded(); err != nil {
+			return err
+		}
+	}
+	_, err := s.publishLocked(context.Background(), ws, []preparedPlugin{{plugin: Plugin{ID: plugin, Name: plugin}}})
 	return err
 }
 
 func (s *Store) loadStates(ctx context.Context) map[string]storage.PluginStateRecord {
+	return s.loadStatesFor(ctx, s.ActiveWorkspaceID())
+}
+
+func (s *Store) loadStatesFor(ctx context.Context, ws string) map[string]storage.PluginStateRecord {
 	out := map[string]storage.PluginStateRecord{}
 	if s.stateStore == nil {
 		return out
 	}
-	records, err := s.stateStore.ListPluginStates(ctx, s.ActiveWorkspaceID())
+	records, err := s.stateStore.ListPluginStates(ctx, ws)
 	if err != nil {
 		return out
 	}
