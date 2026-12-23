@@ -25,7 +25,7 @@ func (m *Manager) attachmentResourceResolver(job *jobState) (attachmentResourceR
 	return attachmentResourceResolver{
 		localFiles: strings.TrimSpace(cfg.URL) == "" && !cfg.BuiltinBridge,
 		audio:      job.audioPrompts,
-		workspace:  cmp.Or(m.cfg.Workspace, m.cfg.Root),
+		workspace:  cmp.Or(strings.TrimSpace(m.cfg.Workspace), strings.TrimSpace(m.cfg.Root)),
 		sessionID:  job.ID,
 	}, nil
 }
@@ -36,10 +36,8 @@ type attachmentResourceResolver struct {
 	workspace, sessionID string
 }
 
-var localAttachmentResources = attachmentResourceResolver{localFiles: true}
-
 func (m *Manager) promptRequest(job *jobState, message string, attachments []storage.Attachment) (acpschema.PromptRequest, error) {
-	resolver := localAttachmentResources
+	var resolver attachmentResourceResolver
 	if len(attachments) > 0 {
 		var err error
 		resolver, err = m.attachmentResourceResolver(job)
@@ -95,7 +93,10 @@ func promptContentBlocks(message string, attachments []storage.Attachment, resol
 
 func (r attachmentResourceResolver) block(attachment storage.Attachment) (acpschema.ContentBlock, error) {
 	if r.audio && r.localFiles && attachment.ID != "" && attachment.ServerPath != "" {
-		mimeType, _, _ := mime.ParseMediaType(attachment.MimeType)
+		mimeType, _, err := mime.ParseMediaType(attachment.MimeType)
+		if err != nil && strings.HasPrefix(strings.ToLower(strings.TrimSpace(attachment.MimeType)), "audio/") {
+			return nil, fmt.Errorf("invalid audio MIME type for %q", attachment.Name)
+		}
 		if strings.HasPrefix(mimeType, "audio/") {
 			return r.audioBlock(attachment, mimeType)
 		}
@@ -128,9 +129,12 @@ func (r attachmentResourceResolver) audioBlock(a storage.Attachment, mimeType st
 	}
 	defer file.Close()
 	const maxURL = 50 << 20
-	maxBytes := int64((maxURL - len("data:;base64,") - len(mimeType)) / 4 * 3)
-	if info.Size() <= 0 || info.Size() > maxBytes {
+	maxEncoded := maxURL - len("data:;base64,") - len(mimeType)
+	if info.Size() <= 0 || info.Size() > int64(base64.StdEncoding.DecodedLen(maxEncoded)) {
 		return nil, fmt.Errorf("audio attachment %q is empty or exceeds the 50 MiB inline limit", a.Name)
+	}
+	if a.Size > 0 && info.Size() != a.Size {
+		return nil, fmt.Errorf("audio attachment %q changed after upload", a.Name)
 	}
 	var data strings.Builder
 	data.Grow(base64.StdEncoding.EncodedLen(int(info.Size())))

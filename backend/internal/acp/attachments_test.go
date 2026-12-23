@@ -14,6 +14,8 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
+var localAttachmentResources = attachmentResourceResolver{localFiles: true}
+
 func TestPromptContentBlocksUsesResourceLinks(t *testing.T) {
 	blocks, err := promptContentBlocks("read this", []storage.Attachment{{
 		Name:     "note.txt",
@@ -168,5 +170,33 @@ func TestAudioPromptRefusesSymlinkReplacement(t *testing.T) {
 	resolver := attachmentResourceResolver{localFiles: true, audio: true, workspace: workspace, sessionID: "session"}
 	if _, err := promptContentBlocks("listen", []storage.Attachment{a}, resolver); err == nil {
 		t.Fatal("read a symlink")
+	}
+}
+
+func TestAudioPromptRequiresLocalUnchangedRecordingWithinLimit(t *testing.T) {
+	workspace := t.TempDir()
+	dir := filepath.Join(workspace, attachments.Directory, "one")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	a := storage.Attachment{ID: "id", Name: "clip.wav", ServerPath: filepath.Join(dir, "id-clip.wav"), MimeType: "audio/wav", Size: 3}
+	if err := os.WriteFile(a.ServerPath, []byte("RIFF"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	r := attachmentResourceResolver{audio: true, workspace: workspace, sessionID: "one"}
+	if _, err := promptContentBlocks("", []storage.Attachment{a}, r); err == nil || !strings.Contains(err.Error(), "server-local") {
+		t.Fatalf("unexpected remote audio delivery: %v", err)
+	}
+	r.localFiles = true
+	if _, err := promptContentBlocks("", []storage.Attachment{a}, r); err == nil || !strings.Contains(err.Error(), "changed") {
+		t.Fatalf("accepted a changed recording: %v", err)
+	}
+	// The encoded bytes alone reach 50 MiB. The prefix puts this over the wire limit.
+	a.Size = (50 << 20) / 4 * 3
+	if err := os.Truncate(a.ServerPath, a.Size); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := promptContentBlocks("", []storage.Attachment{a}, r); err == nil || !strings.Contains(err.Error(), "50 MiB") {
+		t.Fatalf("incorrect inline limit: %v", err)
 	}
 }
