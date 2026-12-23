@@ -18,7 +18,7 @@ import {
   BROWSER_PASSKEY_FALLBACK_ARGUMENT,
   BROWSER_PASSKEY_FALLBACK_CHANNEL,
 } from '@shared/preview'
-import { BROWSER_COMMAND_CHANNEL, type BrowserCommandRequest } from '@shared/browserControl'
+import { browserCommand } from '@preload/browserCommand'
 import { BROWSER_PROFILE_CHANNELS, type BrowserProfileAPI } from '@shared/browserProfile'
 import {
   BROWSER_NAVIGATION_CHANNEL,
@@ -201,8 +201,7 @@ if (process.argv.includes(CLAUDE_VOICE_ARGUMENT)) {
       list: () => ipcRenderer.invoke(BROWSER_PROFILE_CHANNELS.list),
       import: (profileId, selection) => ipcRenderer.invoke(BROWSER_PROFILE_CHANNELS.import, profileId, selection),
     } satisfies BrowserProfileAPI,
-    browserCommand: (request: BrowserCommandRequest): Promise<unknown> =>
-      ipcRenderer.invoke(BROWSER_COMMAND_CHANNEL, request),
+    browserCommand,
     encryptCredential: (value: string): string => {
       const result = ipcRenderer.sendSync('jaz:credential-encryption', 'encrypt', value) as { value?: string; error?: string }
       if (result.error || !result.value) {

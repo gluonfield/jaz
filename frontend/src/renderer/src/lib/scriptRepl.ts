@@ -17,7 +17,6 @@ export class ScriptRepl<Input> {
   private deadline = 0
   private expiresAt = 0
   private running = false
-  private cancelled = false
   private rejectRun: ((error: Error) => void) | undefined
   private abort = new AbortController()
   private jobs = new Set<Promise<void>>()
@@ -34,7 +33,6 @@ export class ScriptRepl<Input> {
       throw new Error(`Another ${this.options.name} script is running`)
     }
     this.running = true
-    this.cancelled = false
     this.abort = new AbortController()
     const documentation = !this.documented || !code.trim() ? this.options.documentation + '\n' : ''
     this.output = { status: 'ok' }
@@ -45,7 +43,7 @@ export class ScriptRepl<Input> {
       const module = await engine
       this.abort.signal.throwIfAborted()
       const fresh = !this.vm
-      this.vm ??= module.newContext()
+      this.vm ??= newScriptContext(module)
       const vm = this.vm
       vm.runtime.setMemoryLimit(64 * 1024 * 1024)
       vm.runtime.setMaxStackSize(512 * 1024)
@@ -53,7 +51,7 @@ export class ScriptRepl<Input> {
         if (Date.now() > Math.min(this.deadline, this.expiresAt)) {
           this.cancel()
         }
-        return this.cancelled
+        return this.abort.signal.aborted
       })
       this.deadline = Date.now() + 1500
       if (fresh) {
@@ -102,7 +100,7 @@ export class ScriptRepl<Input> {
       this.documented = true
       return this.output
     } catch (error) {
-      const failure = this.cancelled ? this.abort.signal.reason : error
+      const failure = this.abort.signal.reason ?? error
       if (this.jobs.size) {
         this.cancel()
       }
@@ -114,34 +112,34 @@ export class ScriptRepl<Input> {
       clearTimeout(timeout)
       this.rejectRun = undefined
       this.running = false
-      if (this.cancelled) {
+      if (this.abort.signal.aborted) {
         this.dispose()
       }
     }
   }
 
   cancel(): void {
-    this.cancelled = true
     this.abort.abort(new Error(`${this.options.name} script was cancelled or exceeded its time limit`))
-    this.rejectRun?.(new Error(`${this.options.name} script was cancelled or exceeded its time limit`))
+    this.rejectRun?.(this.abort.signal.reason)
     if (!this.running) {
       this.dispose()
     }
   }
 
   private dispose(): void {
-    this.vm?.dispose()
+    const vm = this.vm
     this.vm = undefined
     this.documented = false
     this.output = { status: 'ok' }
+    vm?.dispose()
   }
 
   private executeJobs(vm: QuickJSContext): void {
     while (vm.runtime.hasPendingJob()) {
-      if (this.cancelled || Date.now() > Math.min(this.deadline, this.expiresAt)) {
+      if (Date.now() > Math.min(this.deadline, this.expiresAt)) {
         this.cancel()
-        throw new Error(`${this.options.name} script was cancelled or exceeded its time limit`)
       }
+      this.abort.signal.throwIfAborted()
       vm.runtime.executePendingJobs(100).unwrap()
     }
   }
@@ -174,6 +172,24 @@ export class ScriptRepl<Input> {
     }
     return result.data ?? { status: result.status, text: result.text }
   }
+}
+
+function newScriptContext(module: QuickJSWASMModule): QuickJSContext {
+  const vm = module.newContext()
+  // QuickJS 0.32 holds output pointers across WASM calls. Heap growth detaches
+  // those views, losing the job context or the promise resolvers before disposal.
+  for (const memory of [vm.runtime['memory'], vm['memory']]) {
+    const allocate = memory.newMutablePointerArray.bind(memory)
+    memory.newMutablePointerArray = <T extends number>(length: number) => {
+      const pointers = allocate<T>(length)
+      const { ptr } = pointers.value
+      Object.defineProperty(pointers.value, 'typedArray', {
+        get: () => new Int32Array(memory.module.HEAPU8.buffer, ptr, length),
+      })
+      return pointers
+    }
+  }
+  return vm
 }
 
 function outputTail(text: string, limit: number): string {

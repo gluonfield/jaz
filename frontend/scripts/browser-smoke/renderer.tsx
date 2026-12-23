@@ -257,7 +257,7 @@ function Fixture() {
         progress('agent browser panel visibility')
         await exerciseBrowserVisibility()
         if (suite === 'browser-visibility') {
-          window.smoke.result({ ok: true, checks: ['agent navigation, reads and scripts reveal their owning browser; background activity reveals on return and preserves the page; canvas conversations keep agent browsing out of sight; a page opens new tabs in its own conversation, beside itself when shown, never in the conversation on screen'] })
+          window.smoke.result({ ok: true, checks: ['agent navigation, reads and scripts reveal their owning browser; background activity reveals on return and preserves the page; canvas conversations keep agent browsing out of sight; a page opens new tabs in its own conversation, beside itself when shown, never in the conversation on screen', 'Command-W after QuickJS heap growth rejects pending and stale commands and allows a fresh browser script'] })
           return
         }
       }

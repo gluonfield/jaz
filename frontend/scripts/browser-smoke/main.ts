@@ -64,7 +64,8 @@ const marketplace = process.env.JAZ_BROWSER_SMOKE_SUITE === 'marketplace'
 const botChat = process.env.JAZ_BROWSER_SMOKE_SUITE === 'bot-chat'
 const environmentPublish = process.env.JAZ_BROWSER_SMOKE_SUITE === 'environment-publish'
 const wordDocuments = process.env.JAZ_BROWSER_SMOKE_SUITE === 'word-documents'
-const enforceHidden = marketplace || wordDocuments || environmentPublish || googlePasskeys || process.env.JAZ_BROWSER_SMOKE_SUITE === 'markdown-documents'
+const enforceHidden = marketplace || wordDocuments || environmentPublish || googlePasskeys ||
+  ['markdown-documents', 'browser-visibility', 'browser-close'].includes(process.env.JAZ_BROWSER_SMOKE_SUITE ?? '')
 if (enforceHidden) {
   app.on('browser-window-created', (_, window) => {
     window.on('show', () => {
@@ -440,8 +441,9 @@ body{font:16px system-ui;padding:60px;background:#faf9f6;color:#242424}form{disp
     }
     if (!target.isDestroyed()) {
       target.sendInputEvent({ type: 'keyUp', keyCode, modifiers })
-      await target.executeJavaScript('new Promise(requestAnimationFrame)')
     }
+    // The shortcut can destroy its guest before the next frame.
+    await window.webContents.executeJavaScript('new Promise(requestAnimationFrame)')
   })
   ipcMain.handle('smoke:wheel', async (_event, x: number, y: number, deltaY: number, control = false) => {
     await window.webContents.debugger.sendCommand('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX: 0, deltaY, modifiers: control ? 2 : 0 })

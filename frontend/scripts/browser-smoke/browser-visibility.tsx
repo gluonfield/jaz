@@ -77,6 +77,13 @@ export async function exerciseBrowserVisibility(): Promise<void> {
     return element.querySelector<HTMLElement>('[data-visibility-chat]')?.dataset.visibilityChat === id && panel?.open && panel.mode === 'tabs' && panel.activeTab?.id === id && host && !host.inert && host.getBoundingClientRect().width > 240
   }
   const view = (id: string) => document.querySelector<PreviewWebviewElement>(`[data-browser-session="${id}"] webview`)
+  const pageURL = (id: string) => {
+    try {
+      return view(id)?.getURL()
+    } catch (error) {
+      if (!isPreviewWebviewPending(error)) throw error
+    }
+  }
   try {
     const error = await connectRemote(backend + '#key=browser-smoke-credential')
     if (error) throw new Error('Could not connect the browser visibility fixture: ' + error)
@@ -88,14 +95,7 @@ export async function exerciseBrowserVisibility(): Promise<void> {
     await router.navigate({ to: '/$id', params: { id: 'cloud-only' } })
     await until(() => element.querySelector('[data-visibility-chat]')?.getAttribute('data-visibility-chat') === 'cloud-only')
     panel!.openPreview(`${location.origin}/target?manual`)
-    await until(() => {
-      try {
-        return Boolean(shown('cloud-only') && view('cloud-only')?.getURL().includes('manual'))
-      } catch (error) {
-        if (!isPreviewWebviewPending(error)) throw error
-        return false
-      }
-    })
+    await until(() => Boolean(shown('cloud-only') && pageURL('cloud-only')?.includes('manual')))
     await panel!.closeTab('cloud-only')
     await router.navigate({ to: '/$id', params: { id: primary } })
     await until(async () => {
@@ -194,13 +194,36 @@ export async function exerciseBrowserVisibility(): Promise<void> {
     await router.navigate({ to: '/$id', params: { id: background } })
     const activeURL = () => {
       const tab = panel!.activeTab
-      return tab && view(tab.id)?.getURL()
+      return tab && pageURL(tab.id)
     }
     await until(() => Boolean(panel!.open && activeURL() === newTab))
     const besideTab = `${location.origin}/target?beside-tab`
     await view(panel!.activeTab!.id)!.executeJavaScript(`window.open(${JSON.stringify(besideTab)}, '_blank')`, true)
     await until(() => Boolean(panel!.open && activeURL() === besideTab))
     if (unexpected.length) throw new Error(`Visiting a Cloud chat opened local browser sockets: ${unexpected}`)
+
+    await router.navigate({ to: '/$id', params: { id: primary } })
+    await action(primary, { action: 'script', code: `await tab.getAXState()
+const scratch = new ArrayBuffer(32 * 1024 * 1024)` })
+    await until(() => Boolean(shown(primary)))
+    const command = () => window.jaz!.browserCommand({
+      webContentsId: first,
+      method: 'Runtime.evaluate',
+      params: { expression: 'new Promise(resolve => { window.finish = resolve })', awaitPromise: true },
+    }).then(() => 'completed', (error: Error) => error.message)
+    const pending = command()
+    await until(() => view(primary)!.executeJavaScript<boolean>('typeof window.finish === "function"'))
+    await window.smoke.key('W', ['meta'], first)
+    await until(async () => !await window.smoke.browserExists(first))
+    const [interrupted, stale] = await Promise.all([pending, command()])
+    if (!/closed/i.test(stale) || interrupted !== stale) {
+      throw new Error(`Expected both commands to report a closed tab, received ${interrupted} and ${stale}`)
+    }
+    await action(primary, { action: 'navigate', url: `${location.origin}/target?reopened` })
+    const fresh = await action(primary, { action: 'script', code: 'nodeRepl.write(typeof scratch)' })
+    if (!fresh.text.endsWith('undefined') || view(primary)!.getWebContentsId() === first) {
+      throw new Error('Closing the browser did not release its page and script scope')
+    }
   } finally {
     window.WebSocket = Socket
     root.unmount()

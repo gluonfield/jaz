@@ -3,7 +3,7 @@ import { inspectDroppedFile } from '@preload/inspectDroppedFile'
 import { claudeVoice } from '@preload/claudeVoiceAPI'
 import { browserPasswords } from '@preload/browserPasswords'
 import { browserDownloads } from '@preload/browserDownloads'
-import { BROWSER_COMMAND_CHANNEL } from '@shared/browserControl'
+import { browserCommand } from '@preload/browserCommand'
 import { CLOSE_SHORTCUT_CHANNEL } from '@shared/closeShortcut'
 import { BROWSER_NEW_TAB_CHANNEL, BROWSER_PASSKEY_FALLBACK_CHANNEL } from '@shared/preview'
 import { BROWSER_PROFILE_CHANNELS, type BrowserProfileAPI } from '@shared/browserProfile'
@@ -74,7 +74,7 @@ if (process.env.JAZ_BROWSER_SMOKE_SUITE === 'google-passkeys') {
   get apiBaseUrl() {
     return location.origin
   },
-  browserCommand: (request: unknown) => ipcRenderer.invoke(BROWSER_COMMAND_CHANNEL, request),
+  browserCommand,
 })
 contextBridge.exposeInMainWorld('smoke', {
   claudeFixture: (delay?: boolean) => ipcRenderer.invoke('smoke:claude-fixture', delay),

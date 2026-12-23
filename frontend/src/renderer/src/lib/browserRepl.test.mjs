@@ -6,6 +6,22 @@ import { fileURLToPath, URL } from 'node:url'
 import { TextEncoder } from 'node:util'
 import { BrowserRepl } from './browserRepl'
 
+test('a script cancelled after growing the QuickJS heap releases its runtime', async () => {
+  const started = Promise.withResolvers()
+  const repl = new BrowserRepl(async () => {
+    started.resolve()
+    return new Promise(() => {})
+  })
+  const running = repl.run(`await Promise.resolve()
+const buffer = new ArrayBuffer(32 * 1024 * 1024)
+await tab.getState()`)
+  await started.promise
+  repl.cancel()
+  await expect(running).rejects.toThrow('cancelled')
+  expect((await repl.run('nodeRepl.write(typeof buffer)')).text).toEndWith('undefined')
+  repl.cancel()
+})
+
 test('disposing releases retained output without changing the delivered screenshot', async () => {
   const repl = new BrowserRepl(async () => ({ status: 'ok', image_base64: 'c2NyZWVuc2hvdA==', image_mime_type: 'image/png' }))
   const delivered = await repl.run('await tab.getScreenshot()')
