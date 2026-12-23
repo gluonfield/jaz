@@ -4,10 +4,15 @@
   --plan-rim: color-mix(in oklab, var(--color-border) 75%, transparent);
   --live-shimmer-ink: var(--color-ink);
   --live-shimmer-duration: 3.5s;
+  transform-origin: var(--plan-tip) bottom;
   background: linear-gradient(155deg, color-mix(in oklab, var(--plan-near) 85%, transparent), color-mix(in oklab, var(--plan-far) 88%, transparent));
   border-color: var(--plan-rim);
   backdrop-filter: blur(16px) saturate(1.25);
   box-shadow: var(--shadow-floating);
+}
+
+.session-plan-popover[data-side='below'] {
+  transform-origin: var(--plan-tip) top;
 }
 
 :where(.dark) .session-plan-popover {

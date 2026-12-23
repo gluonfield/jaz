@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { WorkingMatrix } from '@/components/ui/WorkingMatrix'
 import { agentLabel } from '@/lib/agentLabel'
 import { formatDuration } from '@/lib/format/time'
-import { deriveSessionRunSignal } from '@/lib/sessionLiveness'
+import { deriveSessionRunSignal, latestEventTimeISO } from '@/lib/sessionLiveness'
 import type { LivePlan } from '@/lib/taskSurface'
 import { SessionPlanPopover } from '@/components/session/SessionPlanPopover'
 
@@ -40,10 +40,11 @@ export function SessionLivenessIndicator({
   lastActivityAt?: string
 }) {
   const [, setTick] = useState(0)
+  const lastUpdate = latestEventTimeISO(lastActivityAt, plan?.updatedAt)
   const { signal, ageMs } = deriveSessionRunSignal({
     running,
     updatedAt,
-    lastActivityAt,
+    lastActivityAt: lastUpdate,
     now: Date.now(),
   })
 
@@ -58,7 +59,7 @@ export function SessionLivenessIndicator({
   const detail = detailFor(stale, ageMs, Boolean(retrying))
   const label = retrying || livenessLabel(agent, activeOperation, stale, activity)
   const showPlan = plan && !alert && activeOperation !== 'compact' && activity !== 'starting'
-  const matrix = <WorkingMatrix size={14} pattern={showPlan ? PATTERN.working : PATTERN[activity]} step={lastActivityAt} />
+  const matrix = <WorkingMatrix size={14} pattern={showPlan ? PATTERN.working : PATTERN[activity]} step={lastUpdate} />
 
   return (
     <AnimatePresence initial={false}>

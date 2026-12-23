@@ -1,10 +1,12 @@
 import { ThreadView } from '@/components/session/ThreadView'
+import { SessionPlanPopover } from '@/components/session/SessionPlanPopover'
 import type { PlanEntry, SessionEvent } from '@/lib/api/types'
 import { historyPage } from '../historyPage'
 import { mount, until } from './threadStage'
 
 const thread = 'thread'
 const now = Date.now()
+const threadUpdatedAt = new Date(now - 180_000).toISOString()
 const at = (seq: number) => new Date(now + seq * 1000).toISOString()
 const steps = [
   'Review the chat and search layouts',
@@ -45,7 +47,7 @@ window.fetch = async (input) => {
   if (pathname.endsWith('/messages')) {
     return Response.json({
       ...page,
-      session: { id: thread, slug: thread, title: 'Polish the thread layout', backend: cloud ? 'cloud' : 'local', runtime: 'acp', status: 'running', created_at: at(0), updated_at: at(4), runtime_ref: { agent: 'codex' } },
+      session: { id: thread, slug: thread, title: 'Polish the thread layout', backend: cloud ? 'cloud' : 'local', runtime: 'acp', status: 'running', created_at: threadUpdatedAt, updated_at: threadUpdatedAt, runtime_ref: { agent: 'codex' } },
       acp_state: 'running',
       messages: initialMessages,
       events: [planEvent(5, entries(2))],
@@ -69,12 +71,21 @@ function update(seq: number, plan: PlanEntry[]) {
 }
 
 Object.assign(window, {
-  async openThread(dark: boolean) {
-    cloud = dark
-    document.documentElement.classList.toggle('dark', dark)
+  async openThread(backend: 'local' | 'cloud', theme: 'light' | 'dark') {
+    cloud = backend === 'cloud'
+    document.documentElement.classList.toggle('dark', theme === 'dark')
     mount(thread, <ThreadView sessionId={thread} />)
     await until('live plan did not load', () => stream && document.body.innerText.includes(steps[2]))
   },
   nextPlanStep: () => update(6, entries(3)),
   clearPlan: () => update(7, []),
+  openFixedPlan() {
+    mount(thread, (
+      <div className="fixed left-6 top-[72px]">
+        <SessionPlanPopover plan={{ entries: entries(2), activeText: steps[2], updatedAt: at(5) }}>
+          {null}
+        </SessionPlanPopover>
+      </div>
+    ))
+  },
 })

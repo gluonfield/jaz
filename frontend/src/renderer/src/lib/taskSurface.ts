@@ -3,7 +3,7 @@ import { isPlanApprovalPermission } from '@/lib/sessionPermissions'
 
 export type TaskSurfaceKind = 'approval_plan' | 'progress'
 
-export type LivePlan = { entries: PlanEntry[]; activeText: string }
+export type LivePlan = { entries: PlanEntry[]; activeText: string; updatedAt: string }
 
 export type PlanApprovalAction =
   | { type: 'message'; sessionId: string }

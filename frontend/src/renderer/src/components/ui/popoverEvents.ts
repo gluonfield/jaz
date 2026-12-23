@@ -1,5 +1,5 @@
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useState } from 'react'
-import { layoutRect } from '@/lib/dom/zoom'
+import { layoutRect, layoutViewport } from '@/lib/dom/zoom'
 
 type Anchoring = {
   anchor: RefObject<Element | null>
@@ -7,8 +7,8 @@ type Anchoring = {
   onClose: () => void
 }
 
-function sameRect(a: DOMRect | null, b: DOMRect): boolean {
-  return a?.left === b.left && a.top === b.top && a.width === b.width && a.height === b.height
+function sameRect(a: DOMRect, b: DOMRect): boolean {
+  return a.left === b.left && a.top === b.top && a.width === b.width && a.height === b.height
 }
 
 // A menu anchored to a trigger closes on an outside press or Escape only. Scrolls
@@ -49,10 +49,16 @@ export function bindPopoverEvents({ anchor, menu, onClose, onAnchorMove }: Ancho
 // The trigger's rect while its menu is open, kept current as renders, scrolls
 // and resizes move the trigger.
 export function useAnchorRect(open: boolean, { anchor, menu, onClose }: Anchoring): DOMRect | null {
-  const [rect, setRect] = useState<DOMRect | null>(null)
+  const [measured, setMeasured] = useState<{ rect: DOMRect; width: number; height: number } | null>(null)
   const measure = useCallback(() => {
-    const next = anchor.current && layoutRect(anchor.current)
-    setRect((current) => (!next || sameRect(current, next) ? current : next))
+    if (!anchor.current) return
+    const rect = layoutRect(anchor.current)
+    const { width, height } = layoutViewport()
+    setMeasured((current) => (
+      current?.width === width && current.height === height && sameRect(current.rect, rect)
+        ? current
+        : { rect, width, height }
+    ))
   }, [anchor])
 
   useLayoutEffect(() => {
@@ -64,5 +70,5 @@ export function useAnchorRect(open: boolean, { anchor, menu, onClose }: Anchorin
     return bindPopoverEvents({ anchor, menu, onClose, onAnchorMove: measure })
   }, [anchor, menu, measure, onClose, open])
 
-  return rect
+  return measured?.rect ?? null
 }

@@ -4,6 +4,15 @@ import { join } from 'node:path'
 import process from 'node:process'
 
 export default async function drive(window) {
+  await checkPlan(window, 'local', 'light')
+  const page = window.webContents
+  await page.debugger.sendCommand('Emulation.clearDeviceMetricsOverride')
+  await page.loadURL(page.getURL())
+  await checkPlan(window, 'cloud', 'dark')
+  return true
+}
+
+async function checkPlan(window, backend, theme) {
   const { webContents: page } = window
   const run = (script) => page.executeJavaScript(script)
   const cdp = (command, params) => page.debugger.sendCommand(command, params)
@@ -16,7 +25,6 @@ export default async function drive(window) {
     }
     check()
   })`)
-  const theme = process.env.JAZ_PLAN_TEST_THEME ?? 'light'
   const screenshot = async (state) => {
     if (!process.env.JAZ_PLAN_SCREENSHOTS) return
     await run(`document.querySelectorAll('.live-shimmer').forEach(label => {
@@ -27,6 +35,7 @@ export default async function drive(window) {
   }
   const panel = 'document.querySelector(\'[aria-label="Plan steps"]\')'
   const trigger = 'Array.from(document.querySelectorAll("button[aria-expanded]")).find(button => button.innerText.includes("Verify the thread UI on desktop"))'
+  const scroller = `(${trigger}).closest('.overflow-y-auto')`
   const click = async ({ x, y }) => {
     await cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 })
     await cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 })
@@ -43,14 +52,15 @@ export default async function drive(window) {
     await click(hit)
   }
   const pin = () => run(`(() => {
-    const scroller = (${trigger}).closest('.overflow-y-auto')
+    const scroller = ${scroller}
     scroller.scrollTop = scroller.scrollHeight
   })()`)
 
-  await run(`openThread(${theme === 'dark'})`)
+  await run(`openThread(${JSON.stringify(backend)}, ${JSON.stringify(theme)})`)
   await wait(`(${trigger})?.getBoundingClientRect().bottom < innerHeight - 90`)
   assert.equal(await run('document.body.innerText.match(/Verify the thread UI on desktop/g).length'), 1)
   assert.equal(await run('document.body.innerText.includes("Working")'), false)
+  assert.equal(await run('document.body.innerText.includes("still marked running")'), false)
   await screenshot('collapsed')
 
   await toggle()
@@ -81,6 +91,7 @@ export default async function drive(window) {
   await screenshot('expanded')
 
   await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 })
+  assert.equal(await run(`!${panel} || Boolean(${panel}.closest('[inert]'))`), true)
   await wait(`!${panel}`)
   assert.equal(await run(`document.activeElement === (${trigger})`), true)
 
@@ -100,5 +111,13 @@ export default async function drive(window) {
   await wait(`${panel}?.querySelector('[aria-current="step"]')?.textContent === 'Run the production build'`)
   await run('clearPlan()')
   await wait(`!${panel} && document.body.innerText.includes('Working')`)
-  return true
+
+  await run('openFixedPlan()')
+  await wait(trigger)
+  await toggle()
+  await wait(`${panel}?.style.opacity === '1'`)
+  const anchorTop = await run(`(${trigger}).getBoundingClientRect().top`)
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 420, height: 203, deviceScaleFactor: 1, mobile: false })
+  await wait(`${panel}?.getBoundingClientRect().bottom <= innerHeight - 6`)
+  assert.equal(await run(`(${trigger}).getBoundingClientRect().top`), anchorTop)
 }

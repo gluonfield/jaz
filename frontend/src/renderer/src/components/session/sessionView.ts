@@ -13,6 +13,7 @@ import { spawnedThreadsFromSources } from '@/lib/spawnedThreads'
 import {
   approvalPlanSurfaceFromEvent,
   hasProgressSignal,
+  type LivePlan,
   progressSurfaceFromEvent,
   taskStepState,
   taskSurfaceBelongsToSession,
@@ -318,10 +319,11 @@ export function deriveSessionView(
   )
   const panelProgress = panelProgressEvent && progressSurfaceFromEvent(panelProgressEvent)
   const running = session.status === 'running' || (session.runtime === 'acp' && isACPStateRunning(acpState))
-  const activeStep = panelProgress?.entries.find((entry) => taskStepState(entry) === 'active')
-  const livePlan = running && panelProgress && activeStep && panelProgressEvent && Date.parse(panelProgressEvent.at) >= latestUserAt
-    ? { entries: panelProgress.entries, activeText: activeStep.content }
-    : undefined
+  let livePlan: LivePlan | undefined
+  if (running && panelProgress && panelProgressEvent && Date.parse(panelProgressEvent.at) >= latestUserAt) {
+    const activeStep = panelProgress.entries.find((entry) => taskStepState(entry) === 'active')
+    if (activeStep) livePlan = { entries: panelProgress.entries, activeText: activeStep.content, updatedAt: panelProgressEvent.at }
+  }
   // The working row owns live progress. Approvals stay inline and errors use toasts.
   const displayEvents = coalesceSessionEvents(
     settledTranscriptEvents.flatMap((event) => {

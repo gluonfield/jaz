@@ -29,6 +29,12 @@ async function run() {
   const origin = `http://127.0.0.1:${server.address().port}`
   await app.whenReady()
   const window = new BrowserWindow({ show: false, focusable: false, width: 800, height: 600, webPreferences: { offscreen: true, backgroundThrottling: false } })
+  let seen = false
+  for (const event of ['show', 'focus']) {
+    window.on(event, () => {
+      seen = true
+    })
+  }
   window.webContents.session.webRequest.onBeforeRequest(({ url }, done) => done({ cancel: !url.startsWith(`${origin}/`) }))
   await window.loadURL(origin)
   window.webContents.debugger.attach()
@@ -37,7 +43,7 @@ async function run() {
   })
   const drive = driver ? (await import(pathToFileURL(driver).href)).default : (page) => page.webContents.executeJavaScript('window.scenario()')
   const result = await drive(window)
-  console.log(JSON.stringify({ result, seen: window.isVisible() || window.isFocused() }))
+  console.log(JSON.stringify({ result, seen: seen || window.isVisible() || window.isFocused() }))
 }
 
 run().then(() => app.exit(0), (error) => {
