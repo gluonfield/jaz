@@ -1,7 +1,7 @@
-# v0.0.340
+# v0.0.341
 
-Changes since v0.0.339
+Changes since v0.0.340
 
-- Remember card autofill approval for an exact HTTPS site and revoke it in your Local Vault.
-- Choose whether to share usage data during onboarding.
+- Send audio recordings to coding agents that support audio attachments.
+- Get official Jaz skills automatically on Desktop.
 - Bug fixes and UI improvements.
