@@ -317,10 +317,10 @@ function Fixture() {
         window.smoke.result({ ok: true, checks: ['Codex and Claude model selection, five efforts, animation, borderless focus, dragging, provider settings and persistence'] })
         return
       }
-      if (new URLSearchParams(location.search).get('suite') === 'browser-close') {
+      if (suite === 'browser-close') {
         progress('Command-W from browser and host')
         await exerciseSidePanelTabs(true)
-        window.smoke.result({ ok: true, checks: ['Command-W closes the active webview, retains the last empty panel until the next press, ignores file tabs, modal dialogs and Command-Shift-W'] })
+        window.smoke.result({ ok: true, checks: ['Command-W closes the active webview, closes file tabs, retains an empty panel until the next press and respects modal dialogs and Command-Shift-W'] })
         return
       }
       if (new URLSearchParams(location.search).get('suite') === 'side-panel') {

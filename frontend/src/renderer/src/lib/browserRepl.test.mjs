@@ -6,22 +6,6 @@ import { fileURLToPath, URL } from 'node:url'
 import { TextEncoder } from 'node:util'
 import { BrowserRepl } from './browserRepl'
 
-test('a script cancelled after growing the QuickJS heap releases its runtime', async () => {
-  const started = Promise.withResolvers()
-  const repl = new BrowserRepl(async () => {
-    started.resolve()
-    return new Promise(() => {})
-  })
-  const running = repl.run(`await Promise.resolve()
-const buffer = new ArrayBuffer(32 * 1024 * 1024)
-await tab.getState()`)
-  await started.promise
-  repl.cancel()
-  await expect(running).rejects.toThrow('cancelled')
-  expect((await repl.run('nodeRepl.write(typeof buffer)')).text).toEndWith('undefined')
-  repl.cancel()
-})
-
 test('disposing releases retained output without changing the delivered screenshot', async () => {
   const repl = new BrowserRepl(async () => ({ status: 'ok', image_base64: 'c2NyZWVuc2hvdA==', image_mime_type: 'image/png' }))
   const delivered = await repl.run('await tab.getScreenshot()')
@@ -226,7 +210,7 @@ test('a failed script cancels unfinished actions before returning its original e
   }
 })
 
-test('cancellation does not wait for an unresponsive host operation or leak its late output', async () => {
+test('cancellation after heap growth releases the runtime without waiting for a late host response', async () => {
   const started = Promise.withResolvers()
   const action = Promise.withResolvers()
   let watchdogFired = false
@@ -234,7 +218,9 @@ test('cancellation does not wait for an unresponsive host operation or leak its 
     started.resolve()
     return action.promise
   })
-  const running = repl.run('await tab.getState()')
+  const running = repl.run(`await Promise.resolve()
+const buffer = new ArrayBuffer(32 * 1024 * 1024)
+await tab.getState()`)
   await started.promise
   repl.cancel()
   const watchdog = setTimeout(() => {
@@ -244,10 +230,10 @@ test('cancellation does not wait for an unresponsive host operation or leak its 
   try {
     await expect(running).rejects.toThrow('cancelled')
     expect(watchdogFired).toBe(false)
-    const next = await repl.run('nodeRepl.write("next script")')
+    const next = await repl.run('nodeRepl.write(typeof buffer)')
     action.resolve({ status: 'ok', text: 'late page result' })
     await action.promise
-    expect(next.text).toContain('next script')
+    expect(next.text).toEndWith('undefined')
     expect(next.text).not.toContain('late page result')
   } finally {
     clearTimeout(watchdog)

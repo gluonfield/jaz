@@ -17,7 +17,6 @@ export class ScriptRepl<Input> {
   private deadline = 0
   private expiresAt = 0
   private running = false
-  private rejectRun: ((error: Error) => void) | undefined
   private abort = new AbortController()
   private jobs = new Set<Promise<void>>()
   private output: ScriptResult = { status: 'ok' }
@@ -34,7 +33,8 @@ export class ScriptRepl<Input> {
     }
     this.running = true
     this.abort = new AbortController()
-    const documentation = !this.documented || !code.trim() ? this.options.documentation + '\n' : ''
+    const hasCode = Boolean(code.trim())
+    const documentation = !this.documented || !hasCode ? this.options.documentation + '\n' : ''
     this.output = { status: 'ok' }
     this.expiresAt = Date.now() + this.timeoutMS
     const timeout = setTimeout(() => this.cancel(), this.timeoutMS)
@@ -42,44 +42,10 @@ export class ScriptRepl<Input> {
       engine ??= newQuickJSWASMModuleFromVariant(RELEASE_SYNC)
       const module = await engine
       this.abort.signal.throwIfAborted()
-      const fresh = !this.vm
-      this.vm ??= newScriptContext(module)
-      const vm = this.vm
-      vm.runtime.setMemoryLimit(64 * 1024 * 1024)
-      vm.runtime.setMaxStackSize(512 * 1024)
-      vm.runtime.setInterruptHandler(() => {
-        if (Date.now() > Math.min(this.deadline, this.expiresAt)) {
-          this.cancel()
-        }
-        return this.abort.signal.aborted
-      })
       this.deadline = Date.now() + 1500
-      if (fresh) {
-        vm.newFunction('__write', (value) => {
-          this.write(vm.getString(value))
-        }).consume((fn) => vm.setProp(vm.global, '__write', fn))
-        vm.newFunction('__action', (value) => {
-          const input = vm.dump(value) as Input
-          const pending = vm.newPromise()
-          const job = this.perform(input).then((result) => {
-            using value = vm.newString(JSON.stringify(result))
-            pending.resolve(value)
-          }, (error) => {
-            using value = vm.newError(error instanceof Error ? error.message : String(error))
-            pending.reject(value)
-          }).finally(async () => {
-            pending.dispose()
-            await new Promise((resolve) => setTimeout(resolve, 0))
-            this.deadline = Date.now() + 1500
-            this.jobs.delete(job)
-          })
-          this.jobs.add(job)
-          return pending.handle
-        }).consume((fn) => vm.setProp(vm.global, '__hostAction', fn))
-        vm.unwrapResult(vm.evalCode('const __action = async input => JSON.parse(await __hostAction(input))')).dispose()
-        vm.unwrapResult(vm.evalCode(this.options.api)).dispose()
-      }
-      if (code.trim()) {
+      this.vm ??= this.createContext(module)
+      if (hasCode) {
+        const vm = this.vm
         using handle = vm.unwrapResult(vm.evalCode(code, `${this.options.name}.js`, JS_EVAL_FLAG_ASYNC))
         while (true) {
           this.executeJobs(vm)
@@ -90,10 +56,7 @@ export class ScriptRepl<Input> {
               break
             }
           }
-          await new Promise<void>((resolve, reject) => {
-            this.rejectRun = reject
-            Promise.race(this.jobs).then(resolve, reject)
-          })
+          await this.untilCancelled(() => Promise.race(this.jobs))
         }
       }
       this.output.text = documentation + outputTail(this.output.text || '', OUTPUT_BYTES - encoder.encode(documentation).length)
@@ -110,7 +73,6 @@ export class ScriptRepl<Input> {
         await Promise.allSettled(this.jobs)
       }
       clearTimeout(timeout)
-      this.rejectRun = undefined
       this.running = false
       if (this.abort.signal.aborted) {
         this.dispose()
@@ -120,7 +82,6 @@ export class ScriptRepl<Input> {
 
   cancel(): void {
     this.abort.abort(new Error(`${this.options.name} script was cancelled or exceeded its time limit`))
-    this.rejectRun?.(this.abort.signal.reason)
     if (!this.running) {
       this.dispose()
     }
@@ -134,12 +95,53 @@ export class ScriptRepl<Input> {
     vm?.dispose()
   }
 
+  private createContext(module: QuickJSWASMModule): QuickJSContext {
+    const vm = module.newContext()
+    try {
+      refreshQuickJSPointers(vm)
+      vm.runtime.setMemoryLimit(64 * 1024 * 1024)
+      vm.runtime.setMaxStackSize(512 * 1024)
+      vm.runtime.setInterruptHandler(() => this.interrupted())
+      vm.newFunction('__write', (value) => {
+        this.write(vm.getString(value))
+      }).consume((fn) => vm.setProp(vm.global, '__write', fn))
+      vm.newFunction('__action', (value) => {
+        const input = vm.dump(value) as Input
+        const pending = vm.newPromise()
+        const job = this.perform(input).then((result) => {
+          using value = vm.newString(JSON.stringify(result))
+          pending.resolve(value)
+        }, (error) => {
+          using value = vm.newError(error instanceof Error ? error.message : String(error))
+          pending.reject(value)
+        }).finally(async () => {
+          pending.dispose()
+          await new Promise((resolve) => setTimeout(resolve, 0))
+          this.deadline = Date.now() + 1500
+          this.jobs.delete(job)
+        })
+        this.jobs.add(job)
+        return pending.handle
+      }).consume((fn) => vm.setProp(vm.global, '__hostAction', fn))
+      vm.unwrapResult(vm.evalCode('const __action = async input => JSON.parse(await __hostAction(input))')).dispose()
+      vm.unwrapResult(vm.evalCode(this.options.api)).dispose()
+      return vm
+    } catch (error) {
+      vm.dispose()
+      throw error
+    }
+  }
+
+  private interrupted(): boolean {
+    if (Date.now() > Math.min(this.deadline, this.expiresAt)) {
+      this.cancel()
+    }
+    return this.abort.signal.aborted
+  }
+
   private executeJobs(vm: QuickJSContext): void {
     while (vm.runtime.hasPendingJob()) {
-      if (Date.now() > Math.min(this.deadline, this.expiresAt)) {
-        this.cancel()
-      }
-      this.abort.signal.throwIfAborted()
+      if (this.interrupted()) throw this.abort.signal.reason
       vm.runtime.executePendingJobs(100).unwrap()
     }
   }
@@ -148,7 +150,7 @@ export class ScriptRepl<Input> {
     this.output.text = outputTail((this.output.text || '') + '\n' + text, OUTPUT_BYTES)
   }
 
-  private async perform(input: Input): Promise<unknown> {
+  private async untilCancelled<T>(start: (signal: AbortSignal) => Promise<T>): Promise<T> {
     const signal = this.abort.signal
     signal.throwIfAborted()
     let abort!: () => void
@@ -156,13 +158,17 @@ export class ScriptRepl<Input> {
       abort = () => reject(signal.reason)
       signal.addEventListener('abort', abort, { once: true })
     })
-    let result: ScriptResult
     try {
-      result = await Promise.race([this.action(input, signal), cancelled])
+      const result = await Promise.race([start(signal), cancelled])
       signal.throwIfAborted()
+      return result
     } finally {
       signal.removeEventListener('abort', abort)
     }
+  }
+
+  private async perform(input: Input): Promise<unknown> {
+    const result = await this.untilCancelled((signal) => this.action(input, signal))
     if (this.options.observe(input)) {
       this.write(result.text || JSON.stringify(result.data))
     }
@@ -174,22 +180,19 @@ export class ScriptRepl<Input> {
   }
 }
 
-function newScriptContext(module: QuickJSWASMModule): QuickJSContext {
-  const vm = module.newContext()
+function refreshQuickJSPointers(vm: QuickJSContext): void {
   // QuickJS 0.32 holds output pointers across WASM calls. Heap growth detaches
   // those views, losing the job context or the promise resolvers before disposal.
   for (const memory of [vm.runtime['memory'], vm['memory']]) {
-    const allocate = memory.newMutablePointerArray.bind(memory)
     memory.newMutablePointerArray = <T extends number>(length: number) => {
-      const pointers = allocate<T>(length)
-      const { ptr } = pointers.value
+      const pointers = memory.newTypedArray<Int32Array, T>(Int32Array, length)
+      const { ptr, typedArray } = pointers.value
       Object.defineProperty(pointers.value, 'typedArray', {
-        get: () => new Int32Array(memory.module.HEAPU8.buffer, ptr, length),
+        get: () => typedArray.byteLength ? typedArray : new Int32Array(memory.module.HEAPU8.buffer, ptr, length),
       })
       return pointers
     }
   }
-  return vm
 }
 
 function outputTail(text: string, limit: number): string {

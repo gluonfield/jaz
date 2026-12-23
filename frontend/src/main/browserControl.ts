@@ -25,39 +25,39 @@ export function installBrowserControl(): void {
     if (request.method === 'Jaz.cursorScale') {
       return target.getZoomFactor() / event.sender.getZoomFactor()
     }
-    let navigation: URL | undefined
     if (request.method === 'Page.navigate' || request.method === 'Jaz.navigate') {
       const url = new URL(String(request.params?.url))
       if (url.protocol !== 'http:' && url.protocol !== 'https:') {
         throw new Error('Browser navigation requires HTTP or HTTPS')
       }
-      if (request.method === 'Jaz.navigate') navigation = url
+      if (request.method === 'Jaz.navigate') {
+        try {
+          await target.loadURL(url.href)
+          return {}
+        } catch (error) {
+          if (target.isDestroyed()) return null
+          throw error
+        }
+      }
     }
-    if (!navigation && !target.debugger.isAttached()) {
+    if (!target.debugger.isAttached()) {
       target.debugger.attach('1.3')
     }
     try {
-      if (navigation) {
-        await target.loadURL(navigation.href)
-        return {}
+      if (request.method === 'Jaz.frames') {
+        return await ownedFrames.list()
       }
-      return await sendCommand(target, ownedFrames, request)
+      if (request.method.startsWith('Input.')) {
+        await target.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true })
+      }
+      if (request.method === 'Page.captureScreenshot') {
+        return await captureScreenshot(target, request.params, request.sessionId || undefined)
+      }
+      return await target.debugger.sendCommand(request.method, request.params, request.sessionId || undefined)
     } catch (error) {
-      if (target.isDestroyed() || (!navigation && !target.debugger.isAttached())) return null
+      // Electron can detach the debugger before marking the webview destroyed.
+      if (target.isDestroyed() || !target.debugger.isAttached()) return null
       throw error
     }
   })
-}
-
-async function sendCommand(target: WebContents, frames: BrowserFrames, request: BrowserCommandRequest) {
-  if (request.method === 'Jaz.frames') {
-    return frames.list()
-  }
-  if (request.method.startsWith('Input.')) {
-    await target.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true })
-  }
-  if (request.method === 'Page.captureScreenshot') {
-    return captureScreenshot(target, request.params, request.sessionId || undefined)
-  }
-  return target.debugger.sendCommand(request.method, request.params, request.sessionId || undefined)
 }

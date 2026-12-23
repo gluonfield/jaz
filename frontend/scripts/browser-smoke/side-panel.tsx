@@ -26,7 +26,12 @@ import { setThemePref } from '@/lib/theme'
 import { TitlebarActionsOutlet, TitlebarProvider, TitlebarSlotOutlet } from '@/lib/titlebar'
 
 export async function exerciseSidePanelTabs(closeShortcutOnly = false): Promise<void> {
-  await exercisePluginViews()
+  if (closeShortcutOnly) {
+    const error = await connectRemote(await window.smoke.backend() + '#key=browser-smoke-credential')
+    if (error) throw new Error(error)
+  } else {
+    await exercisePluginViews()
+  }
   const fixture = await fetch('/file-fixture').then((response) => response.json()) as { path: string }
   const element = document.createElement('div')
   element.style.cssText = 'position:fixed;inset:0;background:var(--color-bg);z-index:1'
@@ -189,6 +194,8 @@ export async function exerciseSidePanelTabs(closeShortcutOnly = false): Promise<
       return false
     }
     try {
+      const url = view.getURL()
+      if (!url || url === 'about:blank') return false
       return await evaluate(view, `document.readyState === "complete" && location.href !== "about:blank" && (${condition})`) === true
     } catch (error) {
       if (!isPreviewWebviewPending(error) && !(error instanceof Error && error.message.includes('Cannot find default execution context'))) {
@@ -196,6 +203,42 @@ export async function exerciseSidePanelTabs(closeShortcutOnly = false): Promise<
       }
       return false
     }
+  }
+  const navigate = async (sessionId: string) => {
+    await router.navigate({ to: '/sessions/$sessionId', params: { sessionId } })
+    await until(() => activeSessionId === sessionId)
+  }
+  async function exerciseCloseShortcut() {
+    await navigate('close-shortcut')
+    panel.openPreview(`${location.origin}/target?close-first`)
+    await until(() => ready('close-shortcut'))
+    panel.openPreview(`${location.origin}/target?close-second`)
+    await until(() => panel.tabs.length === 2 && Boolean(panel.activeTab))
+    const secondBrowser = panel.activeTab!.id
+    await until(() => ready(secondBrowser))
+    await window.smoke.key('W', ['meta'], webview(secondBrowser).getWebContentsId())
+    await until(() => panel.tabs.length === 1 && panel.activeTab?.id === 'close-shortcut')
+    await window.smoke.key('W', ['meta'])
+    await until(() => panel.open && panel.tabs.length === 0)
+    await window.smoke.key('W', ['meta'])
+    await until(() => !panel.open)
+    panel.addTab('file')
+    await until(() => panel.open && panel.activeTab?.kind === 'file')
+    await window.smoke.key('W', ['meta'])
+    await until(() => panel.open && panel.tabs.length === 0)
+    const dialog = document.createElement('div')
+    dialog.setAttribute('role', 'dialog')
+    dialog.setAttribute('aria-modal', 'true')
+    element.append(dialog)
+    await window.smoke.key('W', ['meta'])
+    if (!panel.open) throw new Error('Command-W closed the panel behind a modal dialog')
+    dialog.remove()
+    await window.smoke.key('W', ['meta', 'shift'])
+    if (!panel.open) throw new Error('Command-Shift-W closed the panel')
+    await window.smoke.key('W', ['meta'])
+    await until(() => !panel.open)
+    await window.smoke.capture('command-w-verified')
+    console.log('COMMAND_W_SCENARIOS_PASSED')
   }
   const tabMenu = async (id: string, label: string) => {
     await click(tab(id), 'right')
@@ -236,7 +279,11 @@ export async function exerciseSidePanelTabs(closeShortcutOnly = false): Promise<
     root.render(<QueryClientProvider client={queryClient}><App router={router} /></QueryClientProvider>)
     await until(() => Boolean(button('Side Panel')))
     await until(() => Boolean(element.querySelector('.markdown-document-card table')))
-    if (!closeShortcutOnly) {
+    if (closeShortcutOnly) {
+      await exerciseCloseShortcut()
+      return
+    }
+    async function exerciseCanvasTabs() {
       await click(button('Side Panel')!)
       await until(() => panel.open && panel.mode === 'tabs' && Math.abs(element.querySelector('[role="separator"]')!.parentElement!.getBoundingClientRect().width - panel.width) < 1)
       const originalTabs = panel.tabs
@@ -337,6 +384,7 @@ export async function exerciseSidePanelTabs(closeShortcutOnly = false): Promise<
       await until(() => !panel.open)
       console.log('CANVAS_SIDE_PANEL_SCENARIOS_PASSED')
     }
+    await exerciseCanvasTabs()
     await click(element.querySelector('.markdown-document-card button'))
     await until(() => panel?.activeTab?.kind === 'file' && Boolean(element.querySelector('[role="tabpanel"] h1')))
     const tabActions = () => document.querySelector('[role="menu"][aria-label="Tab actions"]')
@@ -641,10 +689,6 @@ export async function exerciseSidePanelTabs(closeShortcutOnly = false): Promise<
     panel.resize(720)
     await until(() => panel.width === 720)
     const savedTabs = JSON.stringify(panel.tabs)
-    const navigate = async (sessionId: string) => {
-      await router.navigate({ to: '/sessions/$sessionId', params: { sessionId } })
-      await until(() => activeSessionId === sessionId)
-    }
     await navigate('other-chat')
     if (panel.open || panel.tabs.length || panel.mode !== 'overview') {
       throw new Error('A new chat inherited another chat\'s open panel, tabs or mode')
@@ -683,37 +727,7 @@ export async function exerciseSidePanelTabs(closeShortcutOnly = false): Promise<
     await until(() => Math.abs(element.querySelector('[role="separator"]')!.parentElement!.getBoundingClientRect().width - panel.width) < 1)
     await window.smoke.capture('side-panel-restored-tabs')
 
-    await navigate('close-shortcut')
-    panel.openPreview(`${location.origin}/target?close-first`)
-    await until(() => ready('close-shortcut'))
-    panel.openPreview(`${location.origin}/target?close-second`)
-    await until(() => panel.tabs.length === 2 && Boolean(panel.activeTab))
-    const secondBrowser = panel.activeTab!.id
-    await until(() => ready(secondBrowser))
-    await window.smoke.key('W', ['meta'], webview(secondBrowser).getWebContentsId())
-    await until(() => panel.tabs.length === 1 && panel.activeTab?.id === 'close-shortcut')
-    await window.smoke.key('W', ['meta'])
-    await until(() => panel.open && panel.tabs.length === 0)
-    await window.smoke.key('W', ['meta'])
-    await until(() => !panel.open)
-    panel.addTab('file')
-    await until(() => panel.open && panel.activeTab?.kind === 'file')
-    await window.smoke.key('W', ['meta'])
-    await until(() => panel.open && panel.tabs.length === 0)
-    const dialog = document.createElement('div')
-    dialog.setAttribute('role', 'dialog')
-    dialog.setAttribute('aria-modal', 'true')
-    element.append(dialog)
-    await window.smoke.key('W', ['meta'])
-    if (!panel.open) throw new Error('Command-W closed the panel behind a modal dialog')
-    dialog.remove()
-    await window.smoke.key('W', ['meta', 'shift'])
-    if (!panel.open) throw new Error('Command-Shift-W closed the panel')
-    await window.smoke.key('W', ['meta'])
-    await until(() => !panel.open)
-    await window.smoke.capture('command-w-verified')
-    console.log('COMMAND_W_SCENARIOS_PASSED')
-    if (closeShortcutOnly) return
+    await exerciseCloseShortcut()
     await navigate('tabs')
     const viewCode = `<!doctype html><html><body><output></output><script>
 const loaded = Math.random();
@@ -894,6 +908,7 @@ await tab.cdp.send('Runtime.evaluate', { expression: 'window.visibilityProbe += 
     throw error
   } finally {
     root.unmount()
+    if (closeShortcutOnly) disconnectBackend()
     setApiBaseUrl(location.origin)
     queryClient.clear()
     window.WebSocket = NativeSocket
