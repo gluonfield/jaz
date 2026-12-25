@@ -1,6 +1,6 @@
 import { ImageOff } from 'lucide-react'
 import { createContext, useContext, useState } from 'react'
-import { Modal } from '@/components/ui/Modal'
+import { ImageLightbox } from '@/components/ui/ImageLightbox'
 
 export const MarkdownImageLinkContext = createContext(false)
 
@@ -73,18 +73,8 @@ export function MarkdownImage({ src: address, identity = address ?? '', alt = ''
       >
         {image}
       </button>
-      {open ? (
-        <Modal open={open} onClose={() => setOpen(false)} title={alt || 'Image'} size="xl" chromeless>
-          <div className="grid min-h-0 place-items-center bg-bg p-3 sm:p-4">
-            <img
-              src={src}
-              alt={alt}
-              referrerPolicy="no-referrer"
-              onError={failed}
-              className="max-h-[calc(100dvh-7rem)] max-w-full rounded-[8px] object-contain"
-            />
-          </div>
-        </Modal>
+      {open && src ? (
+        <ImageLightbox src={src} alt={alt} onClose={() => setOpen(false)} onError={failed} />
       ) : null}
     </>
   )

@@ -5,7 +5,6 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router'
 
 mock.module('@/lib/theme', () => ({ useTheme: () => ({ resolved: 'light' }) }))
-mock.module('@/components/ui/Modal', () => ({ Modal: () => null }))
 mock.module('@/lib/appearance', () => ({
   useEffectsEnabled: () => false,
   useInlineDiffs: () => false,
