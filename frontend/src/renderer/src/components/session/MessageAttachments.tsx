@@ -74,53 +74,45 @@ export function AttachmentTile({
 }
 
 function MediaTile({ attachment, attachmentSessionId, variant }: { attachment: MessageAttachment; attachmentSessionId?: string; variant: Variant }) {
-  const [open, setOpen] = useState(false)
   const [failedSrc, setFailedSrc] = useState('')
   const isImage = isImageAttachment(attachment)
   const objectUrl = useObjectUrl(isImage ? attachment.file : undefined)
   const src = objectUrl || attachmentContentUrl(attachment, attachmentSessionId)
-  const available = isImage && Boolean(src) && src !== failedSrc
-  if (!available && variant === 'message') {
-    return <FileAttachmentPill attachment={attachment} />
-  }
-  return (
-    <>
+  if (!isImage || !src || src === failedSrc) {
+    if (variant === 'message') return <FileAttachmentPill attachment={attachment} />
+    return (
       <button
         type="button"
-        aria-label={`${available ? 'Open ' : ''}${attachment.name}`}
+        disabled
+        aria-label={attachment.name}
         title={attachmentTitle(attachment)}
-        disabled={!available}
-        className={`relative block max-w-full shrink-0 overflow-hidden bg-bg text-left enabled:cursor-zoom-in focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${variant === 'message' ? 'size-20 rounded-[10px]' : available ? 'size-16 rounded-[12px]' : 'h-16 w-40 rounded-[12px]'}`}
-        onClick={() => setOpen(true)}
+        className="relative flex h-16 w-40 max-w-full shrink-0 items-center gap-2 overflow-hidden rounded-[12px] bg-bg px-3 text-xs text-ink"
       >
-        {available ? (
-          <img
-            src={src}
-            alt={attachment.name}
-            loading="lazy"
-            onError={() => setFailedSrc(src)}
-            className="block size-full rounded-[inherit] object-cover outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10"
-          />
-        ) : (
-          <div className="flex h-full min-w-0 items-center gap-2 px-3 text-xs text-ink">
-            <FileIcon size={16} className="shrink-0 text-ink-3" aria-hidden />
-            <span className="truncate">{attachment.name}</span>
-          </div>
-        )}
+        <FileIcon size={16} className="shrink-0 text-ink-3" aria-hidden />
+        <span className="truncate">{attachment.name}</span>
         <AttachmentStatusBadge attachment={attachment} />
       </button>
-      {open && available ? (
-        <ImageLightbox
-          src={src}
-          alt={attachment.name}
-          onClose={() => setOpen(false)}
-          onError={() => setFailedSrc(src)}
-        >
-          <span className="truncate">{attachment.name}</span>
-          <span className="shrink-0 tabular-nums">{attachmentStatus(attachment) || formatAttachmentSize(attachment.size)}</span>
-        </ImageLightbox>
-      ) : null}
-    </>
+    )
+  }
+  const image = { src, alt: attachment.name, onError: () => setFailedSrc(src) }
+  return (
+    <ImageLightbox
+      {...image}
+      label={`Open ${attachment.name}`}
+      title={attachmentTitle(attachment)}
+      className={`relative block shrink-0 overflow-hidden bg-bg ${variant === 'message' ? 'size-20 rounded-[10px]' : 'size-16 rounded-[12px]'}`}
+      caption={<>
+        <span className="truncate">{attachment.name}</span>
+        <span className="shrink-0 tabular-nums">{attachmentStatus(attachment) || formatAttachmentSize(attachment.size)}</span>
+      </>}
+    >
+      <img
+        {...image}
+        loading="lazy"
+        className="block size-full rounded-[inherit] object-cover outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10"
+      />
+      <AttachmentStatusBadge attachment={attachment} />
+    </ImageLightbox>
   )
 }
 

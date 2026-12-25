@@ -4,10 +4,10 @@ import { Dialog, type DialogProps } from '@/components/ui/Dialog'
 import { IconButton } from '@/components/ui/IconButton'
 
 const SIZES = {
-  sm: 'w-full max-w-md',
-  md: 'w-full max-w-lg',
-  lg: 'w-full max-w-2xl',
-  wide: 'w-full max-w-3xl',
+  sm: 'max-w-md',
+  md: 'max-w-lg',
+  lg: 'max-w-2xl',
+  wide: 'max-w-3xl',
 } as const
 
 export function Modal({
@@ -39,7 +39,7 @@ export function Modal({
       open={open}
       onClose={onClose}
       title={title}
-      className={`flex max-h-[calc(100dvh-2rem)] ${SIZES[size]} flex-col overflow-hidden rounded-card bg-bg shadow-raised sm:max-h-[calc(100dvh-3rem)] ${className}`}
+      className={`flex w-full max-h-[calc(100dvh-2rem)] ${SIZES[size]} flex-col overflow-hidden rounded-card bg-bg shadow-raised sm:max-h-[calc(100dvh-3rem)] ${className}`}
     >
       {chromeless ? (
         <IconButton

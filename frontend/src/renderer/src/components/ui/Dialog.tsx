@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { useEffect, useLayoutEffect, useRef } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useRef } from 'react'
 import type { ReactNode, RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import {
@@ -62,39 +62,29 @@ export function Dialog({
   const reduce = useReducedEffectsMotion()
   const panelRef = useRef<HTMLDivElement>(null)
   usePanelHeight(panelRef, open, reduce)
-  const escapeLayerID = useRef<string | null>(null)
-  if (!escapeLayerID.current) escapeLayerID.current = createEscapeLayerID('modal')
+  const close = useEffectEvent(onClose)
 
-  // Auto-focus the first field only as the modal opens. Keeping this off the
-  // onClose dependency stops re-renders (e.g. typing) from yanking focus back.
   useEffect(() => {
-    if (!open) return
-    const previouslyFocused = document.activeElement as HTMLElement | null
     const panel = panelRef.current
-    const firstField = panel?.querySelector<HTMLElement>('input, textarea, select')
-    ;(firstField ?? panel)?.focus()
-    return () => previouslyFocused?.focus?.()
-  }, [open])
-
-  useEffect(() => {
-    if (!open) return
-    const layerID = escapeLayerID.current
-    if (!layerID) return
+    if (!open || !panel) return
+    const layerID = createEscapeLayerID('modal')
     const unregisterLayer = pushEscapeLayer(layerID)
+    const previouslyFocused = document.activeElement
+    const target = panel.querySelector<HTMLElement>('input, textarea, select') ?? panel
+    target.focus()
+
     const onKey = (event: KeyboardEvent) => {
       if (!isTopEscapeLayer(layerID)) return
       if (event.key === 'Escape') {
         // An open transient surface inside the panel (popover menu, mention
         // suggestions) owns Escape — it dismisses itself via its own listener,
         // and the modal only closes on the next press.
-        if (panelRef.current?.querySelector('[data-escape-surface]')) return
+        if (panel.querySelector('[data-escape-surface]')) return
         consumeEscapeKey(event)
-        onClose()
+        close()
         return
       }
       if (event.key !== 'Tab') return
-      const panel = panelRef.current
-      if (!panel) return
       const focusable = panel.querySelectorAll<HTMLElement>(
         'a[href],button:not([disabled]),input:not([disabled]),textarea:not([disabled]),select:not([disabled]),[tabindex]:not([tabindex="-1"])',
       )
@@ -114,8 +104,9 @@ export function Dialog({
     return () => {
       document.removeEventListener('keydown', onKey, true)
       unregisterLayer()
+      if (previouslyFocused instanceof HTMLElement) previouslyFocused.focus()
     }
-  }, [open, onClose])
+  }, [open])
 
   return createPortal(
     <AnimatePresence>

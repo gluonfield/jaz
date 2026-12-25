@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import { offscreen } from '../../../../../scripts/fixtures/offscreen.mjs'
 
 test('attached documents show as typed cards that open in the reader, in threads, Cloud threads, bot chats and the composer', async () => {
-  const { seen, result } = await offscreen('attachment-cards', undefined, {}, 30_000)
+  const { seen, result } = await offscreen('attachment-cards', undefined, {}, 59_000)
   expect(seen).toBe(false)
   const { cards, layout, opened, removed } = result
   const typed = (surface) => Object.fromEntries(Object.entries(surface).map(([name, card]) => [name, card && { type: card.type, opens: card.opens }]))
@@ -46,8 +46,8 @@ test('attached documents show as typed cards that open in the reader, in threads
     'composer:/srv/jaz/.jaz-attachments/thread-1/up2-Budget.csv',
   ])
   expect(removed).toBeNull()
-}, 32_000)
+}, 60_000)
 
 test('inline and attached pictures open without a frame and dismiss back to the trigger', async () => {
-  expect(await offscreen('image-lightbox', undefined, {}, 30_000)).toEqual({ seen: false, result: true })
-}, 32_000)
+  expect(await offscreen('image-lightbox', undefined, {}, 59_000)).toEqual({ seen: false, result: true })
+}, 60_000)

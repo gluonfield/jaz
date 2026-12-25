@@ -28,7 +28,6 @@ export function MarkdownImage({ src: address, identity = address ?? '', alt = ''
   const linked = useContext(MarkdownImageLinkContext)
   const [loaded, setLoaded] = useState<{ identity: string; src?: string }>()
   const [failedSource, setFailedSource] = useState('')
-  const [open, setOpen] = useState(false)
   const shown = loaded?.identity === identity
   const src = shown ? loaded.src : address
   const failed = () => {
@@ -60,22 +59,16 @@ export function MarkdownImage({ src: address, identity = address ?? '', alt = ''
       className="block h-auto max-h-[32rem] max-w-full rounded-[8px] object-contain outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10"
     />
   )
-  if (linked) {
-    return image
-  }
+  if (linked || !src) return image
   return (
-    <>
-      <button
-        type="button"
-        aria-label={alt ? 'Expand image: ' + alt : 'Expand image'}
-        className="inline-block max-w-full cursor-zoom-in rounded-[8px] align-middle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-        onClick={() => setOpen(true)}
-      >
-        {image}
-      </button>
-      {open && src ? (
-        <ImageLightbox src={src} alt={alt} onClose={() => setOpen(false)} onError={failed} />
-      ) : null}
-    </>
+    <ImageLightbox
+      src={src}
+      alt={alt}
+      onError={failed}
+      label={alt ? 'Expand image: ' + alt : 'Expand image'}
+      className="inline-block rounded-[8px] align-middle"
+    >
+      {image}
+    </ImageLightbox>
   )
 }
