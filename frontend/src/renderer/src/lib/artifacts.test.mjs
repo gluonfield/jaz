@@ -14,10 +14,12 @@ const hostTokens = tokensCSS + scrollbarCSS
 const hostBridge = bridgeScript + scrollbarScript
 
 test('the widget host respects compact controls and keeps bare buttons usable', async () => {
-  const code = `<style>.tick { width:20px; height:20px; padding:0 }</style>
+  const code = `<style>.tick, #check { width:20px; height:20px; padding:0 }</style>
     <button class="tick" aria-label="Done"></button>
     <button style="width:24px;height:24px;padding:0" aria-label="Add"><svg width="12" height="12"></svg></button>
-    <button>Continue</button>`
+    <button id="check" aria-label="Done"></button>
+    <button>Continue</button>
+    <button class="action" style="color: red">Continue</button>`
   const html = buildArtifactDocument({ title: 'Checklist', code, loadingMessages: [] }, '')
   const { seen, result } = await hiddenElectron('widget-controls', 'offscreen-main.mjs', async (output) => {
     await writeFile(join(output, 'renderer.js'), `
@@ -32,8 +34,9 @@ test('the widget host respects compact controls and keeps bare buttons usable', 
     `)
   }, { timeout: 45_000 })
   expect(seen).toBe(false)
-  expect(result.slice(0, 2)).toEqual([[20, 20], [24, 24]])
-  expect(result[2][1]).toBeGreaterThanOrEqual(40)
+  expect(result.slice(0, 3)).toEqual([[20, 20], [24, 24], [20, 20]])
+  expect(result[3][1]).toBeGreaterThanOrEqual(40)
+  expect(result[4]).toEqual(result[3])
 }, 60_000)
 
 test('a streaming show_widget call renders from html, and from widget_code in older transcripts', () => {

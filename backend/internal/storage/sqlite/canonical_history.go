@@ -185,12 +185,8 @@ func readCanonicalEvents(ctx context.Context, queries *eventdb.Queries, id strin
 			return nil, err
 		}
 		if chatOnly || row.ArtifactCall != 0 {
-			keep, err := projectChatArtifact(ctx, queries, &event)
-			if err != nil {
+			if err := projectChatArtifact(ctx, queries, &event); err != nil {
 				return nil, err
-			}
-			if !keep {
-				continue
 			}
 		}
 		if event.ProjectionKey == "" {

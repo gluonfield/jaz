@@ -154,18 +154,14 @@ func turnHistory(ctx context.Context, tx *sql.Tx, id string, request storage.Tra
 			return storage.TranscriptPage{}, decodeErr
 		}
 		if request.ChatOnly {
-			keep, err := projectChatArtifact(ctx, events, &event)
-			if err != nil {
+			if err := projectChatArtifact(ctx, events, &event); err != nil {
 				return storage.TranscriptPage{}, err
-			}
-			if !keep {
-				continue
 			}
 		}
 		page.Events = append(page.Events, event)
 	}
-	if eventsMore && len(eventRows) > 0 {
-		page.BeforeEventSeq = eventRows[len(eventRows)-1].Seq
+	if eventsMore && len(page.Events) > 0 {
+		page.BeforeEventSeq = page.Events[0].Seq
 	}
 	page.HasEarlier = eventsMore || messageHasEarlier
 	page.LatestEventSeq, err = events.LatestSessionEventSeq(ctx, id)
@@ -175,30 +171,25 @@ func turnHistory(ctx context.Context, tx *sql.Tx, id string, request storage.Tra
 	return page, nil
 }
 
-func projectChatArtifact(ctx context.Context, queries *eventdb.Queries, event *sessionevents.Event) (bool, error) {
-	if event.Type != "acp_tool" && (event.Artifact == nil || event.Artifact.Presented) {
-		return true, nil
+func projectChatArtifact(ctx context.Context, queries *eventdb.Queries, event *sessionevents.Event) error {
+	if event.Type == "acp_tool" {
+		call := event.ACP.ToolCalls[0]
+		event.Content = ""
+		event.ACP = &sessionevents.ACPEvent{
+			ID: event.SessionID,
+			ToolCalls: []sessionevents.ACPToolCall{{
+				ID: call.ID, ToolName: protocol.ToolCreateArtifact, Status: call.Status, RawOutput: call.RawOutput,
+			}},
+		}
 	}
-	visible, err := queries.ArtifactChatVisibility(ctx, eventdb.ArtifactChatVisibilityParams{ThreadID: event.SessionID, Seq: event.Seq})
-	if err != nil {
-		return false, err
-	}
-	if event.Artifact != nil {
+	if event.Artifact != nil && !event.Artifact.Presented {
+		visible, err := queries.ArtifactChatVisibility(ctx, eventdb.ArtifactChatVisibilityParams{ThreadID: event.SessionID, Seq: event.Seq})
+		if err != nil {
+			return err
+		}
 		event.Artifact.Presented = visible != 0
-		return true, nil
 	}
-	if visible == 0 {
-		return false, nil
-	}
-	call := event.ACP.ToolCalls[0]
-	event.Content = ""
-	event.ACP = &sessionevents.ACPEvent{
-		ID: event.SessionID,
-		ToolCalls: []sessionevents.ACPToolCall{{
-			ID: call.ID, ToolName: protocol.ToolCreateArtifact, Status: call.Status, RawOutput: call.RawOutput,
-		}},
-	}
-	return true, nil
+	return nil
 }
 
 func loadTranscriptEventRows(

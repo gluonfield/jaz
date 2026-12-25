@@ -47,8 +47,8 @@ func (q *Queries) CanonicalBotStatus(ctx context.Context, arg CanonicalBotStatus
 const canonicalHistoryDelta = `-- name: CanonicalHistoryDelta :many
 SELECT w.thread_id, w.seq, w.bytes, w.chat_visible FROM transcript_window w
 WHERE w.thread_id = ?1 AND w.seq > ?2
-  AND (NOT ?3 OR chat_visible = 1 OR EXISTS (
-    SELECT 1 FROM bot_artifact_calls a WHERE a.thread_id = w.thread_id AND a.history_seq = w.seq
+  AND (NOT ?3 OR chat_visible = 1 OR w.seq IN (
+    SELECT history_seq FROM bot_artifact_calls WHERE thread_id = ?1 AND visible = 1
   ))
 ORDER BY seq
 LIMIT ?4
@@ -96,11 +96,16 @@ func (q *Queries) CanonicalHistoryDelta(ctx context.Context, arg CanonicalHistor
 
 const canonicalHistoryEvents = `-- name: CanonicalHistoryEvents :many
 SELECT e.thread_id, h.seq, h.source_seq, e.projection_key, e.projection_op, e.type, e.content, e.acp, e.plan, e.permission, e.created_at_ms,
-  CAST(EXISTS (SELECT 1 FROM bot_artifact_calls a WHERE a.thread_id = e.thread_id AND a.seq = e.seq) AS INTEGER) AS artifact_call
+  CAST(CASE WHEN e.type = 'acp_tool' THEN EXISTS (
+    SELECT 1 FROM bot_artifact_calls a WHERE a.history_seq = h.seq
+  ) ELSE 0 END AS INTEGER) AS artifact_call
 FROM thread_history h
 JOIN session_events e ON e.thread_id = h.thread_id AND e.seq = h.source_seq
 WHERE h.thread_id = ?1 AND h.is_message = 0
   AND h.seq IN (/*SLICE:seqs*/?)
+  AND (e.type <> 'acp_tool' OR NOT EXISTS (
+    SELECT 1 FROM bot_artifact_calls a WHERE a.history_seq = h.seq AND a.visible = 0
+  ))
 ORDER BY h.seq
 `
 
@@ -185,8 +190,8 @@ func (q *Queries) CanonicalHistoryHead(ctx context.Context, threadID string) (in
 const canonicalHistoryWindow = `-- name: CanonicalHistoryWindow :many
 SELECT w.thread_id, w.seq, w.bytes, w.chat_visible FROM transcript_window w
 WHERE w.thread_id = ?1 AND w.seq < ?2
-  AND (NOT ?3 OR chat_visible = 1 OR EXISTS (
-    SELECT 1 FROM bot_artifact_calls a WHERE a.thread_id = w.thread_id AND a.history_seq = w.seq
+  AND (NOT ?3 OR chat_visible = 1 OR w.seq IN (
+    SELECT history_seq FROM bot_artifact_calls WHERE thread_id = ?1 AND visible = 1
   ))
 ORDER BY seq DESC
 LIMIT ?4

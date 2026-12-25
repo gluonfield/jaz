@@ -1,4 +1,8 @@
-const prefixes = /^(?:mcp_jaztools_|mcp__jaztools__|(?:mcp\.)?jaztools\.)/
+import type { ACPToolCall } from '@/lib/api/types'
+
+export type DisplayToolCall = Omit<ACPToolCall, 'raw_input'> & { raw_input?: unknown }
+
+const prefixes = /^(?:MCP Tool |jaztools: |mcp_jaztools_|mcp__jaztools__|(?:mcp\.)?jaztools\.)/
 
 export function isRunningToolStatus(status?: string): boolean {
   return ['pending', 'in_progress', 'in-progress', 'running'].includes(status?.trim().toLowerCase() ?? '')

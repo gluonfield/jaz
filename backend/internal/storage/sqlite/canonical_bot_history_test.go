@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io/fs"
-	"slices"
+	"reflect"
 	"testing"
 	"time"
 
@@ -51,48 +51,49 @@ func TestBotHistoryKeepsOnlyUserFacingArtifactReceipts(t *testing.T) {
 	failed.ID, failed.Status = "failed", "failed"
 	peer := save
 	peer.ID = "private"
-	second := peer
-	second.ID = "private-again"
-	if err := store.AppendSessionEvents(bot.ID, tool(1, failed), tool(2, save), tool(3, draft), tool(4, plugin), tool(4, unrelated),
+	legacy := save
+	legacy.ID, legacy.Title = "legacy", "jaztools: publish_app"
+	legacy.RawOutput = json.RawMessage(`{"content":[{"type":"text","text":"{\"app_id\":\"old-clock\"}"}]}`)
+	empty := save
+	empty.ID, empty.RawOutput = "error", json.RawMessage(`{"isError":true,"app_id":"invalid"}`)
+	hint := save
+	hint.ID, hint.RawOutput = "hint", json.RawMessage(`{"app_id_hint":"not a saved app"}`)
+	if err := store.AppendSessionEvents(bot.ID,
+		tool(1, failed), tool(1, legacy), tool(2, save), tool(3, draft),
+		tool(4, plugin), tool(4, unrelated), tool(4, empty), tool(4, hint),
 		sessionevents.Event{Type: sessionevents.TypeBotActivity, At: start.Add(5 * time.Second), BotActivity: &sessionevents.BotActivityEvent{Kind: "message_received"}},
-		tool(6, peer), tool(7, second)); err != nil {
+		tool(6, peer)); err != nil {
 		t.Fatal(err)
 	}
+	receipts := func(events []sessionevents.Event) []sessionevents.ACPToolCall {
+		var calls []sessionevents.ACPToolCall
+		for _, event := range events {
+			if event.ACP != nil {
+				calls = append(calls, event.ACP.ToolCalls...)
+			}
+		}
+		return calls
+	}
+	published := sessionevents.ACPToolCall{ID: save.ID, ToolName: "create_artifact", Status: "completed", RawOutput: save.RawOutput}
+	old := published
+	old.ID, old.RawOutput = legacy.ID, legacy.RawOutput
+	approval := sessionevents.ACPToolCall{ID: draft.ID, ToolName: "create_artifact", Status: "completed", RawOutput: draft.RawOutput}
 	page, err := store.LoadTranscriptPage(t.Context(), bot.ID, storage.TranscriptPageRequest{Turns: 1, ChatOnly: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !page.HasEarlier || page.BeforeEventSeq == 0 {
-		t.Fatal("a page of private results lost its continuation")
+	if got := receipts(page.Events); !reflect.DeepEqual(got, []sessionevents.ACPToolCall{approval}) || !page.HasEarlier {
+		t.Errorf("private receipt displaced the last public turn: %v", got)
 	}
 	replay, _, err := store.LoadCanonicalEvents(t.Context(), bot.ID, 0, page.ServerHead)
 	if err != nil {
 		t.Fatal(err)
 	}
-	check := func(events []sessionevents.Event, chatOnly bool) {
-		t.Helper()
-		var ids []string
-		for _, event := range events {
-			if event.ACP == nil {
-				continue
-			}
-			for _, call := range event.ACP.ToolCalls {
-				if !chatOnly && call.ToolName != "create_artifact" && (call.ID == failed.ID || call.ID == plugin.ID || call.ID == unrelated.ID) {
-					continue
-				}
-				if call.ToolName != "create_artifact" || call.RawInput != nil || len(call.RawOutput) == 0 {
-					t.Fatalf("expected a receipt only, got %+v", call)
-				}
-				ids = append(ids, call.ID)
-			}
-		}
-		if !slices.Equal(ids, []string{"save", "draft"}) {
-			t.Fatalf("delivered = %v", ids)
-		}
+	if got := receipts(replay); !reflect.DeepEqual(got, []sessionevents.ACPToolCall{failed, old, published, approval, plugin, unrelated, empty, hint}) {
+		t.Errorf("unexpected tool replay: %+v", got)
 	}
-	check(replay, false)
 	for _, request := range []storage.TranscriptPageRequest{
-		{Limit: 10, ChatOnly: true},
+		{Limit: 4, ChatOnly: true},
 		{Limit: 10, ChatOnly: true, AfterSeq: new(int64), HistoryRevision: page.HistoryRevision},
 		{Turns: 10, ChatOnly: true},
 	} {
@@ -100,7 +101,9 @@ func TestBotHistoryKeepsOnlyUserFacingArtifactReceipts(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		check(page.Events, true)
+		if got := receipts(page.Events); !reflect.DeepEqual(got, []sessionevents.ACPToolCall{old, published, approval}) {
+			t.Errorf("receipts for %+v: %+v", request, got)
+		}
 	}
 }
 

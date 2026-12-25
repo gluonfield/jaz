@@ -9,6 +9,7 @@ test('create_artifact and the names saved transcripts used for it are recognised
     expect(isAppToolCall({ tool_name: tool })).toBe(true)
     expect(isAppToolCall({ tool_name: `mcp__jaztools__${tool}` })).toBe(true)
     expect(isAppToolCall({ title: `mcp.jaztools.${tool}` })).toBe(true)
+    expect(isAppToolCall({ tool_name: `jaztools: ${tool}` })).toBe(true)
     expect(isAppToolCall({ tool_name: 'call_tool', raw_input: { name: tool, arguments: { title: 'Clock' } } })).toBe(true)
     // An unrelated tool that happens to carry a `name` argument is not an app tool.
     expect(isAppToolCall({ tool_name: 'write_file', raw_input: { name: tool } })).toBe(false)

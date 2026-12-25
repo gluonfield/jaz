@@ -23,16 +23,12 @@ button, input, select, textarea {
 }
 
 :where(button) {
+  padding: 8px 14px;
   border-radius: var(--border-radius-md);
   border: .5px solid var(--color-border-secondary);
   background: transparent;
   color: var(--color-ink);
   cursor: pointer;
-}
-
-:where(button:not([class], [style])) {
-  min-height: 40px;
-  padding: 0 14px;
 }
 
 :where(button:hover) {

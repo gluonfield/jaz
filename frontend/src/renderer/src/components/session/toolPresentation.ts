@@ -1,9 +1,9 @@
 import { mcpLabel } from '@/lib/mcpApps'
-import { isRunningToolStatus } from '@/lib/toolVisibility'
-import type { ACPToolCall, ACPToolContent, MCPInvocation } from '@/lib/api/types'
+import { type DisplayToolCall, isRunningToolStatus } from '@/lib/toolVisibility'
+import type { ACPToolContent, MCPInvocation } from '@/lib/api/types'
 import { normalized } from './TranscriptUtils'
 
-export type DisplayToolCall = Omit<ACPToolCall, 'raw_input'> & { raw_input?: unknown }
+export { type DisplayToolCall, isRunningToolStatus }
 
 export type ToolCategory =
   | 'agent'
@@ -36,8 +36,6 @@ export interface ToolPresentation {
   description?: string
   preview?: ToolPreview
 }
-
-export { isRunningToolStatus }
 
 const toolNames: Record<string, { category?: ToolCategory; label: string }> = {
   agent: { label: 'Agent' },

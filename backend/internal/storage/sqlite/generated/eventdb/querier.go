@@ -10,7 +10,6 @@ import (
 
 type Querier interface {
 	AdvanceSessionEventRevision(ctx context.Context, arg AdvanceSessionEventRevisionParams) error
-	// Millisecond ties are ambiguous; private or unknown provenance wins.
 	ArtifactChatVisibility(ctx context.Context, arg ArtifactChatVisibilityParams) (int64, error)
 	BotChatPageStart(ctx context.Context, arg BotChatPageStartParams) (int64, error)
 	BotChatPageTarget(ctx context.Context, arg BotChatPageTargetParams) (int64, error)

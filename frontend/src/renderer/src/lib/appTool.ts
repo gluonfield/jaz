@@ -1,14 +1,14 @@
 import type { BundleKind, PendingAppDraft } from '@/lib/api/apps'
 import type { PublishedAppRef } from '@/lib/sidePanelTabs'
-import type { ACPToolCall, SessionEvent } from '@/lib/api/types'
-import { isJazTool, isRunningToolStatus } from '@/lib/toolVisibility'
+import type { SessionEvent } from '@/lib/api/types'
+import { type DisplayToolCall, isJazTool, isRunningToolStatus } from '@/lib/toolVisibility'
 
 // What create_artifact returned: the saved artifact, or a draft held until the
 // user approves its capabilities.
-type AppToolResult = { app: PublishedAppRef & { kind: BundleKind } } | { draft: PendingAppDraft }
+export type AppToolResult = { app: PublishedAppRef & { kind: BundleKind } } | { draft: PendingAppDraft }
 
 export type AppDeliverable = 'saving' | AppToolResult
-export type AppCall = Pick<ACPToolCall, 'tool_name' | 'title' | 'mcp' | 'raw_output' | 'status'> & { raw_input?: unknown }
+export type AppCall = Pick<DisplayToolCall, 'tool_name' | 'title' | 'mcp' | 'raw_input' | 'raw_output' | 'status'>
 
 const MAX_EXTRACT_DEPTH = 6
 
@@ -20,7 +20,7 @@ export function isAppToolCall(call: AppCall): boolean {
   const server = call.mcp?.server_id ?? input?.server
   if (server && server !== 'jaztools') return false
   const tool = call.mcp?.tool ?? input?.tool
-  const name = call.tool_name || (server && typeof tool === 'string' ? tool : call.title?.replace(/^(?:MCP Tool |jaztools: )/, ''))
+  const name = call.tool_name || (server && typeof tool === 'string' ? tool : call.title)
   if (isJazTool(name, APP_TOOLS)) return true
   if (!isJazTool(name, ['call_tool'])) return false
   const wrapped = input?.name ?? asRecord(input?.arguments)?.name
@@ -37,9 +37,9 @@ export function appDeliverable(call: AppCall): AppDeliverable | null {
 export function completedAppResults(event: SessionEvent, threadId: string) {
   if (event.type !== 'acp_tool' || event.session_id !== threadId || event.acp?.id !== threadId) return []
   return (event.acp.tool_calls ?? []).flatMap((call) => {
-    if (!call.id || call.status !== 'completed' || !isAppToolCall(call)) return []
-    const result = parseAppToolOutput(call.raw_output)
-    return result ? [{ id: call.id, result }] : []
+    if (!call.id || call.status !== 'completed') return []
+    const result = appDeliverable(call)
+    return result && result !== 'saving' ? [{ id: call.id, result }] : []
   })
 }
 
