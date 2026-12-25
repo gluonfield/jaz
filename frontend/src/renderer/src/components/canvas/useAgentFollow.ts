@@ -1,5 +1,5 @@
-import { getViewportForBounds, useReactFlow, useStoreApi } from '@xyflow/react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { getViewportForBounds, useReactFlow, useStore, useStoreApi } from '@xyflow/react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { CanvasView } from '@/lib/api/canvas'
 import { changedNodeIds, rectOfNode, type BoardEdge, type BoardNode } from './board'
 
@@ -16,6 +16,8 @@ const IDLE_MS = 3000
 export function useAgentFollow(local: CanvasView, inset: number, initialFit = true) {
   const flow = useReactFlow<BoardNode, BoardEdge>()
   const store = useStoreApi<BoardNode, BoardEdge>()
+  const boardWidth = useStore((state) => state.width)
+  const boardHeight = useStore((state) => state.height)
   const touched = useRef(0)
   const settling = useRef(initialFit)
   const shown = useRef<CanvasView | null>(null)
@@ -49,18 +51,35 @@ export function useAgentFollow(local: CanvasView, inset: number, initialFit = tr
     else setNews(changed)
   }, [local, flow, store, show, inset])
 
-  // Items take their size as their content loads, so the opening view fits
-  // them again each time, until the user or the agent moves on. It fits in
-  // the pass that measures them, and the board stays `opening`, its items
-  // unseen, until the first one, so they are never painted unfitted.
+  // Items take their size as their content loads, and containers such as the
+  // side panel animate to their final width, so the opening view refits until
+  // the user or agent moves on. The board stays `opening` until the first fit
+  // against a non-zero container, so items are never painted unfitted.
   const settle = useCallback(() => {
-    setOpening(false)
-    if (!settling.current) return
-    const drawn = local.nodes.map((item) => item.id).filter((id) => flow.getInternalNode(id)?.measured.height)
-    if (!drawn.length) return
+    if (!settling.current) {
+      setOpening(false)
+      return
+    }
     const { width, height, minZoom } = store.getState()
+    if (width <= 0 || height <= 0) {
+      return
+    }
+    if (!local.nodes.length) {
+      setOpening(false)
+      return
+    }
+    const drawn = local.nodes.map((item) => item.id).filter((id) => flow.getInternalNode(id)?.measured.height)
+    if (!drawn.length) {
+      return
+    }
     void flow.setViewport(getViewportForBounds(flow.getNodesBounds(drawn), width, height, minZoom, 1, fitPadding(inset).padding))
+    setOpening(false)
   }, [flow, store, local, inset])
+
+  useLayoutEffect(() => {
+    settle()
+  }, [boardWidth, boardHeight, settle])
+
   const touch = useCallback(() => {
     touched.current = Date.now()
     settling.current = false

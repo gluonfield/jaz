@@ -7,7 +7,7 @@ import { resolveFileLink } from '@shared/fileReader'
 import type { ArtifactEvent } from '@/lib/api/types'
 import { artifactErrorForDisplay, artifactInputFromEvent, artifactSourceKey, artifactToolError, parseArtifactToolArgs, type AgentState, type ResolvedAsset } from '@/lib/artifacts'
 
-export const ArtifactBlock = memo(function ArtifactBlock({ artifact, args, result, pending = false, data = artifact?.data, agentState, viewState, pluginView = false, assetOrigin, onSendPrompt, onOpenFile, onOpenView, onViewState, onResolveAsset }: {
+export const ArtifactBlock = memo(function ArtifactBlock({ artifact, args, result, pending = false, data = artifact?.data, agentState, viewState, pluginView = false, forwardWheel = false, assetOrigin, onSendPrompt, onOpenFile, onOpenView, onViewState, onResolveAsset }: {
   artifact?: ArtifactEvent
   args?: string
   result?: string
@@ -16,6 +16,7 @@ export const ArtifactBlock = memo(function ArtifactBlock({ artifact, args, resul
   agentState?: AgentState
   viewState?: unknown
   pluginView?: boolean
+  forwardWheel?: boolean
   assetOrigin?: string
   onSendPrompt?: (text: string) => void
   onOpenFile?: (href: string) => boolean
@@ -50,7 +51,7 @@ export const ArtifactBlock = memo(function ArtifactBlock({ artifact, args, resul
           <SaveAsApp threadId={files?.sessionId} source={{ sourceKey: artifactSourceKey(input), bundle: () => ({ title: input.title, kind: 'artifact', html: input.code }) }} onSaved={panel?.openPublishedApp} />
         </div>
       ) : null}
-      <ArtifactFrame input={input} data={data} agentState={agentState} viewState={viewState} pluginView={pluginView} assetOrigin={assetOrigin} pending={pending} executionError={execError} onSendPrompt={onSendPrompt} onOpenLink={openLink} onOpenView={onOpenView} onViewState={onViewState} onResolveAsset={onResolveAsset} />
+      <ArtifactFrame input={input} data={data} agentState={agentState} viewState={viewState} pluginView={pluginView} forwardWheel={forwardWheel} assetOrigin={assetOrigin} pending={pending} executionError={execError} onSendPrompt={onSendPrompt} onOpenLink={openLink} onOpenView={onOpenView} onViewState={onViewState} onResolveAsset={onResolveAsset} />
     </div>
   )
 })

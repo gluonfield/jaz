@@ -306,6 +306,121 @@ document.querySelector('button').onclick = () => {
       return Boolean(typed) && node(typed!.id)?.querySelector<HTMLElement>('.canvas-fit-content')?.style.transform === 'scale(1)'
     }, 'Typed lines were not kept as paragraphs at full size')
     await window.smoke.capture('canvas')
+    // Dragging an unbounded flowing item must not stamp a height cap onto it.
+    const typedItem = view.nodes.find((item) => item.text === 'a\n\nb\n\nc')!
+    const typedRect = node(typedItem.id).getBoundingClientRect()
+    const typedX = Number(typedItem.x)
+    await drag(typedRect.x + typedRect.width / 2, typedRect.y + typedRect.height / 2, 24, 0)
+    await until(() => Number(view.nodes.find((item) => item.id === typedItem.id)?.x) > typedX, 'Typed item did not move on drag')
+    if (view.nodes.find((item) => item.id === typedItem.id)?.height !== undefined) {
+      throw new Error('Dragging a flowing text item stamped a fixed height cap onto it')
+    }
+
+    // Shortening a wide scaled Markdown card must recover to scale(1) instead of collapsing to 0px.
+    const wideTable = '| C1 | C2 | C3 | C4 | C5 | C6 | C7 | C8 |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n| Alpha-Long-Value | Beta-Long-Value | Gamma-Long-Value | Delta-Long-Value | Epsilon-Long-Value | Zeta-Long-Value | Eta-Long-Value | Theta-Long-Value |\n\n' + paragraphs
+    client.setQueryData([...keys.sessionFile(sessionId, 'brief.md'), '2'], { content: wideTable })
+    view = { ...view, version: String(Number(view.version) + 1), files: { ...view.files, brief: { path: 'brief.md', version: '2' } } }
+    await client.invalidateQueries({ queryKey: keys.sessionCanvas(sessionId) })
+    await until(() => {
+      const content = node('brief').querySelector<HTMLElement>('.canvas-fit-content')
+      return Boolean(content) && new DOMMatrix(getComputedStyle(content!).transform).a < 0.8
+    }, 'Wide document did not scale down before shorten regression check')
+    client.setQueryData([...keys.sessionFile(sessionId, 'brief.md'), '3'], { content: 'Short again.' })
+    view = { ...view, version: String(Number(view.version) + 1), files: { ...view.files, brief: { path: 'brief.md', version: '3' } } }
+    await client.invalidateQueries({ queryKey: keys.sessionCanvas(sessionId) })
+    await until(() => {
+      const box = node('brief').querySelector<HTMLElement>('.canvas-fit')
+      const content = node('brief').querySelector<HTMLElement>('.canvas-fit-content')
+      return Boolean(box && content) && box!.clientHeight > 10 && Math.abs(new DOMMatrix(getComputedStyle(content!).transform).a - 1) < 0.01
+    }, 'Shortening a wide flowing document left FitContent collapsed or shrunk')
+
+    // Replacing a 1-row wide Markdown table with a 1-row narrow table (identical height) must still un-pin width and recover to scale(1).
+    const oneRowWideTable = '| C1 | C2 | C3 | C4 | C5 | C6 | C7 | C8 |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n| Alpha-Long-Value | Beta-Long-Value | Gamma-Long-Value | Delta-Long-Value | Epsilon-Long-Value | Zeta-Long-Value | Eta-Long-Value | Theta-Long-Value |'
+    client.setQueryData([...keys.sessionFile(sessionId, 'brief.md'), '3b'], { content: oneRowWideTable })
+    view = { ...view, version: String(Number(view.version) + 1), files: { ...view.files, brief: { path: 'brief.md', version: '3b' } } }
+    await client.invalidateQueries({ queryKey: keys.sessionCanvas(sessionId) })
+    await until(() => {
+      const content = node('brief').querySelector<HTMLElement>('.canvas-fit-content')
+      return Boolean(content) && new DOMMatrix(getComputedStyle(content!).transform).a < 0.85
+    }, 'Single-row wide table did not scale down')
+    client.setQueryData([...keys.sessionFile(sessionId, 'brief.md'), '3c'], { content: '| C1 | C2 |\n| --- | --- |\n| Ok | Done |' })
+    view = { ...view, version: String(Number(view.version) + 1), files: { ...view.files, brief: { path: 'brief.md', version: '3c' } } }
+    await client.invalidateQueries({ queryKey: keys.sessionCanvas(sessionId) })
+    await until(() => {
+      const content = node('brief').querySelector<HTMLElement>('.canvas-fit-content')
+      return Boolean(content) && Math.abs(new DOMMatrix(getComputedStyle(content!).transform).a - 1) < 0.01
+    }, 'Replacing a single-row wide table with a narrow table left FitContent stuck scaled down')
+
+    // A Markdown card must render jaz-artifact fences as live sandboxed widgets and jaz-map as figures, with pinch zoom forwarded over the embedded iframe.
+    const svgDiagram = '<svg viewBox="0 0 720 225" xmlns="http://www.w3.org/2000/svg"><rect x="10" y="10" width="700" height="205" rx="8" fill="none" stroke="currentColor"/><text x="360" y="118" text-anchor="middle" fill="currentColor">Measurement Plan</text></svg>'
+    const mapFence = '{"title":"Clinics","places":[{"name":"Clinic A","latitude":51.5,"longitude":-0.1}]}'
+    client.setQueryData([...keys.sessionFile(sessionId, 'brief.md'), '4'], { content: `### Plan\n\n\`\`\`jaz-artifact Measurement Plan\n${svgDiagram}\n\`\`\`\n\n\`\`\`jaz-map\n${mapFence}\n\`\`\`` })
+    view = { ...applyPatch(view, { nodes: [{ id: 'brief', width: 720, height: null }] }), version: String(Number(view.version) + 1), files: { ...view.files, brief: { path: 'brief.md', version: '4' } } }
+    await client.invalidateQueries({ queryKey: keys.sessionCanvas(sessionId) })
+    await until(() => {
+      const card = node('brief')
+      const embedded = card.querySelector<HTMLIFrameElement>('iframe')
+      return Boolean(embedded && embedded.clientHeight >= 180 && !card.querySelector('pre') && card.querySelector('figure'))
+    }, 'Canvas Markdown card did not render jaz-artifact as a live widget iframe and jaz-map as a figure')
+    const embeddedFrame = node('brief').querySelector<HTMLIFrameElement>('iframe')!
+    const beforeEmbeddedPinch = zoom()
+    const embeddedRect = embeddedFrame.getBoundingClientRect()
+    await window.smoke.wheel(Math.round(embeddedRect.x + embeddedRect.width / 2), Math.round(embeddedRect.y + embeddedRect.height / 2), -30, true)
+    await until(() => Math.abs(zoom() - beforeEmbeddedPinch) > 0.001, 'Pinch zoom was blocked over a jaz-artifact iframe inside a Canvas Markdown card')
+    const embeddedNext = embeddedFrame.getBoundingClientRect()
+    await window.smoke.wheel(Math.round(embeddedNext.x + embeddedNext.width / 2), Math.round(embeddedNext.y + embeddedNext.height / 2), 30, true)
+    await until(() => Math.abs(zoom() - beforeEmbeddedPinch) < 0.001)
+
+    // A height:100% component iframe whose content collapses via body class + CSSOM must auto-recover to scale 1 without parent resize.
+    let cssomScale = 0
+    const onCssom = (event: MessageEvent) => {
+      if (event.data?.type === 'fixture:cssom') {
+        cssomScale = event.data.scale
+      }
+    }
+    window.addEventListener('message', onCssom)
+    try {
+      client.setQueryData([...keys.sessionFile(sessionId, 'card.html'), '2'], {
+        content: `<!doctype html><html><head><style id="dyn">html,body,#root{height:100%;margin:0}.tall{height:2400px}body.done .tall{height:120px}</style></head><body><div id="root"><div class="tall"><p>Settled text</p></div></div><script>
+          setTimeout(() => {
+            document.body.classList.add('done')
+            const sheet = document.getElementById('dyn').sheet
+            sheet.insertRule('.tall{padding:8px}', sheet.cssRules.length)
+            requestAnimationFrame(() => requestAnimationFrame(() => {
+              parent.postMessage({ type: 'fixture:cssom', scale: new DOMMatrix(getComputedStyle(document.body).transform).a }, '*')
+            }))
+          }, 120)
+        </script></body></html>`,
+      })
+      view = { ...applyPatch(view, { nodes: [{ id: 'artifact', width: 420, height: 260 }] }), version: String(Number(view.version) + 1), files: { ...view.files, artifact: { path: 'card.html', version: '2' } } }
+      await client.invalidateQueries({ queryKey: keys.sessionCanvas(sessionId) })
+      await until(() => Math.abs(cssomScale - 1) < 0.01, `Component iframe stayed scaled (${cssomScale}) after CSSOM/body class settlement`)
+    } finally {
+      window.removeEventListener('message', onCssom)
+    }
+
+    // Opening a Canvas in a narrow animating container (such as the side panel) must refit when the container expands.
+    const narrow = document.createElement('div')
+    narrow.style.cssText = 'position:fixed;top:0;right:0;width:24px;height:640px;z-index:2;background:var(--color-bg)'
+    document.body.append(narrow)
+    const narrowRoot = createRoot(narrow)
+    try {
+      narrowRoot.render(<QueryClientProvider client={client}><Fixture /></QueryClientProvider>)
+      await until(() => Boolean(narrow.querySelector('.react-flow__node[data-id="report"]')), 'Narrow canvas did not mount')
+      await new Promise((resolve) => setTimeout(resolve, 100))
+      const narrowZoom = () => {
+        const paneTransform = narrow.querySelector<HTMLElement>('.react-flow__viewport')?.style.transform ?? ''
+        const match = paneTransform.match(/scale\(([^)]+)\)/)
+        return match ? Number(match[1]) : 0
+      }
+      const beforeExpand = narrowZoom()
+      narrow.style.width = '760px'
+      await until(() => narrowZoom() > Math.max(0.2, beforeExpand * 2), `Canvas opened in a narrow container stayed at zoom ${narrowZoom()} (before: ${beforeExpand}) after expanding`)
+    } finally {
+      narrowRoot.unmount()
+      narrow.remove()
+    }
+
     root.render(<QueryClientProvider client={client}><Fixture inset={360} /></QueryClientProvider>)
     await until(() => element.querySelector<HTMLElement>('.canvas')!.style.getPropertyValue('--canvas-inset') === '360px')
     element.querySelector<HTMLButtonElement>('button[title="Fit everything"]')!.click()

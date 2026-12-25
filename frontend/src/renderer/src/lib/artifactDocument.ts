@@ -97,16 +97,32 @@ const assetBridgeScript = `
 })();
 `
 
+const wheelBridgeScript = `
+(() => {
+  document.addEventListener('wheel', (event) => {
+    event.preventDefault()
+    const { clientX, clientY, deltaX, deltaY, deltaMode, ctrlKey, shiftKey } = event
+    parent.postMessage({ type: 'jaz:canvas-wheel', wheel: { clientX, clientY, deltaX, deltaY, deltaMode, ctrlKey, shiftKey } }, '*')
+  }, { passive: false })
+})();
+`
+
 const canvasBridgeScript = `
 (() => {
+  let mutationObserver = null
   const fit = () => {
     const body = document.body
     if (!body || !innerWidth || !innerHeight) {
       return
     }
     body.style.transform = ''
-    const scale = Math.min(1, innerWidth / body.scrollWidth, innerHeight / body.scrollHeight)
-    body.style.transform = 'scale(' + scale + ')'
+    const contentWidth = Math.max(body.scrollWidth, document.documentElement.scrollWidth)
+    const contentHeight = Math.max(body.scrollHeight, document.documentElement.scrollHeight)
+    if (contentWidth && contentHeight) {
+      const scale = Math.min(1, innerWidth / contentWidth, innerHeight / contentHeight)
+      body.style.transform = scale < 1 ? 'scale(' + scale + ')' : ''
+    }
+    mutationObserver?.takeRecords()
   }
   let pending = false
   const schedule = () => {
@@ -119,24 +135,101 @@ const canvasBridgeScript = `
       fit()
     })
   }
-  document.addEventListener('DOMContentLoaded', () => {
-    new ResizeObserver(schedule).observe(document.body)
-    new MutationObserver((changes) => {
-      if (changes.some((change) => change.target !== document.body)) {
-        schedule()
+  const attach = () => {
+    const body = document.body
+    if (!body) {
+      return
+    }
+    const resizeObserver = new ResizeObserver(schedule)
+    const observed = new Set()
+    const watchTree = () => {
+      for (const element of observed) {
+        if (!element.isConnected) {
+          resizeObserver.unobserve(element)
+          observed.delete(element)
+        }
       }
-    }).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true })
+      const watch = (element) => {
+        if (!element || observed.has(element) || observed.size >= 64) {
+          return
+        }
+        observed.add(element)
+        resizeObserver.observe(element)
+      }
+      watch(document.documentElement)
+      watch(body)
+      for (const child of body.children) {
+        watch(child)
+      }
+      const root = document.getElementById('root')
+      if (root) {
+        watch(root)
+        for (const child of root.children) {
+          watch(child)
+          for (const grandchild of child.children) {
+            watch(grandchild)
+          }
+        }
+      }
+    }
+    watchTree()
+    mutationObserver = new MutationObserver(() => {
+      watchTree()
+      schedule()
+    })
+    mutationObserver.observe(document.documentElement, { subtree: true, childList: true, characterData: true, attributes: true })
+    if (document.fonts) {
+      document.fonts.addEventListener('loadingdone', schedule)
+      void document.fonts.ready.then(schedule)
+    }
     fit()
-  }, { once: true })
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', attach, { once: true })
+  } else {
+    attach()
+  }
+  window.addEventListener('load', schedule)
   window.addEventListener('resize', schedule)
   document.addEventListener('load', schedule, true)
-  document.addEventListener('wheel', (event) => {
-    event.preventDefault()
-    const { clientX, clientY, deltaX, deltaY, deltaMode, ctrlKey, shiftKey } = event
-    parent.postMessage({ type: 'jaz:canvas-wheel', wheel: { clientX, clientY, deltaX, deltaY, deltaMode, ctrlKey, shiftKey } }, '*')
-  }, { passive: false })
 })();
-`
+` + wheelBridgeScript
+
+type CanvasWheelPayload = Pick<WheelEvent, 'clientX' | 'clientY' | 'deltaX' | 'deltaY' | 'deltaMode' | 'ctrlKey' | 'shiftKey'>
+
+function isCanvasWheelPayload(value: unknown): value is CanvasWheelPayload {
+  if (!value || typeof value !== 'object') {
+    return false
+  }
+  const candidate = value as Record<string, unknown>
+  return (
+    typeof candidate.clientX === 'number' && Number.isFinite(candidate.clientX) &&
+    typeof candidate.clientY === 'number' && Number.isFinite(candidate.clientY) &&
+    typeof candidate.deltaX === 'number' && Number.isFinite(candidate.deltaX) &&
+    typeof candidate.deltaY === 'number' && Number.isFinite(candidate.deltaY) &&
+    typeof candidate.deltaMode === 'number' && Number.isFinite(candidate.deltaMode) &&
+    typeof candidate.ctrlKey === 'boolean' &&
+    typeof candidate.shiftKey === 'boolean'
+  )
+}
+
+export function forwardCanvasWheel(frame: HTMLIFrameElement | null, wheel: unknown): void {
+  if (!frame || !frame.clientWidth || !frame.clientHeight || !isCanvasWheelPayload(wheel)) {
+    return
+  }
+  const box = frame.getBoundingClientRect()
+  frame.dispatchEvent(new WheelEvent('wheel', {
+    bubbles: true,
+    cancelable: true,
+    clientX: box.x + (wheel.clientX * box.width) / frame.clientWidth,
+    clientY: box.y + (wheel.clientY * box.height) / frame.clientHeight,
+    deltaX: wheel.deltaX,
+    deltaY: wheel.deltaY,
+    deltaMode: wheel.deltaMode,
+    ctrlKey: wheel.ctrlKey,
+    shiftKey: wheel.shiftKey,
+  }))
+}
 
 export function inlineJSON(value: unknown): string {
   return JSON.stringify(value ?? null).replace(/[<\u2028\u2029]/g, (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`)
@@ -285,6 +378,7 @@ export function buildArtifactDocument(
   opts: {
     measureLayout?: boolean
     canvas?: boolean
+    forwardWheel?: boolean
     data?: unknown
     agentState?: AgentState
     viewState?: unknown
@@ -298,7 +392,8 @@ export function buildArtifactDocument(
   const data = opts.canvas || opts.data !== undefined ? dataScript(opts.data, opts.agentState) : ''
   const viewState = opts.viewState !== undefined ? viewStateScript(opts.viewState) : ''
   const assets = opts.resolveAsset ? assetBridgeScript : ''
-  const bridge = hostBridge + (opts.measureLayout ? tileBridgeScript : '') + (opts.canvas ? canvasBridgeScript : '') + data + viewState + assets + (opts.hostScript ?? '')
+  const canvasBridge = opts.canvas ? canvasBridgeScript : opts.forwardWheel ? wheelBridgeScript : ''
+  const bridge = hostBridge + (opts.measureLayout ? tileBridgeScript : '') + canvasBridge + data + viewState + assets + (opts.hostScript ?? '')
   const tokens = theme + hostTokens + (opts.canvas ? canvasCSS : '')
   const page = isFullHTMLDocument(input.code)
   // A board tile fills a fixed cell, so the document height must resolve to the

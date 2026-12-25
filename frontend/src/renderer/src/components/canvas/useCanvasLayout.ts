@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useRef, type RefObject } from 'react'
 import { putCanvasLayout, type CanvasPatch, type CanvasView } from '@/lib/api/canvas'
-import { flows, rectOfItem, type BoardNode } from './board'
+import { rectOfItem, type BoardNode } from './board'
 import { layoutIssues, resolvePlaces, type Drawn } from './layout'
 
 const QUIET = 400
@@ -23,7 +23,7 @@ export function useCanvasLayout({ sessionId, page, local, nodes, hold, apply, co
     const drawn = local.nodes.flatMap<Drawn>((item) => {
       const size = sizes.get(item.id)
       if (!size) return []
-      const fitted = flows(item) ? container.current?.querySelector(`.react-flow__node[data-id="${CSS.escape(item.id)}"] .canvas-fit-content`) : null
+      const fitted = container.current?.querySelector(`.react-flow__node[data-id="${CSS.escape(item.id)}"] .canvas-fit-content`)
       return [{
         id: item.id,
         type: item.type,

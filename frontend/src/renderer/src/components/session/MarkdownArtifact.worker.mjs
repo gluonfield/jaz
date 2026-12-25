@@ -17,6 +17,7 @@ globalThis.localStorage = { getItem: () => null }
 const reactDOM = await import('react-dom')
 mock.module('react-dom', () => ({ ...reactDOM, createPortal: (children) => children }))
 const { FileReaderLinkProvider, RenderedMarkdown, MessageMarkdown } = await import('./MessageMarkdown')
+const { MarkdownArtifactContext } = await import('./MarkdownArtifact')
 const { FileReaderPanel } = await import('./FileReaderPanel')
 const { sessionFileQuery } = await import('@/lib/api/sessions')
 globalThis.document = { body: null }
@@ -41,11 +42,23 @@ function reader(path, content, truncated = false) {
     sessionId: 'artifact-doc', fileRef: { path }, visible: true, onOpenFile: () => {}, onClose: () => {},
   })))
 }
+const canvasMarkdown = renderToStaticMarkup(
+  createElement(QueryClientProvider, { client },
+    createElement(MarkdownArtifactContext, { value: { mode: 'source', onSendPrompt: () => {}, forwardWheel: true } },
+      createElement(FileReaderLinkProvider, { sessionId: 'artifact-doc', documentPath: '/work/canvas/protocol.md', onOpen: () => {} },
+        createElement(RenderedMarkdown, {
+          text: `${fence('```', '<svg viewBox="0 0 720 225"></svg>', 'Plan')}\n\n\`\`\`jaz-map\n{"title":"Clinics","places":[{"name":"Clinic A","latitude":51.5,"longitude":-0.1}]}\n\`\`\``,
+        }),
+      ),
+    ),
+  ),
+)
 const result = {
   page: reader('/work/report.html', full),
   partial: reader('/work/partial.htm', full, true),
   drawing: reader('/work/plot.svg', '<svg xmlns="http://www.w3.org/2000/svg"><title>Plot</title></svg>'),
   code,
+  canvasMarkdown,
   live: [
     ...['```', '````', '~~~', '~~~~'].map((marker) => render(fence(marker))),
     render(fence('~~~').split('\n').map((line) => '> ' + line).join('\n')),

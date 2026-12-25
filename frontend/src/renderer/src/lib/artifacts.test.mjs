@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { buildArtifactCSP, buildArtifactDocument } from './artifactDocument'
+import { buildArtifactCSP, buildArtifactDocument, forwardCanvasWheel } from './artifactDocument'
 import { artifactErrorForDisplay, parseArtifactToolArgs, resolvePluginAssetRelpath, sanitizeAssetOrigin } from './artifacts'
 import bridgeScript from '../../../../../protocol/artifacthost/bridge.js?raw'
 import scrollbarCSS from '../../../../../protocol/artifacthost/scrollbars.css?raw'
@@ -155,6 +155,52 @@ test('the host policy is outside quoted page attributes and precedes authored sc
     .transform(new Response(html)).text()
   expect(seen).toEqual([buildArtifactCSP(), 'script', 'script'])
   expect(html).toContain('data-question="2 > 1"')
+})
+
+test('canvas markdown widgets forward wheel gestures without fixed-box scaling and map coordinates safely', () => {
+  const embedded = buildArtifactDocument({ title: 'Diagram', code: '<svg viewBox="0 0 720 225"></svg>', loadingMessages: [] }, '', { forwardWheel: true })
+  expect(embedded).toContain('jaz:canvas-wheel')
+  expect(embedded).not.toContain('transform-origin:top left')
+  const plain = buildArtifactDocument({ title: 'Diagram', code: '<svg viewBox="0 0 720 225"></svg>', loadingMessages: [] }, '')
+  expect(plain).not.toContain('jaz:canvas-wheel')
+
+  const dispatched = []
+  const OriginalWheelEvent = globalThis.WheelEvent
+  globalThis.WheelEvent = class FakeWheelEvent {
+    constructor(type, init) {
+      this.type = type
+      this.init = init
+    }
+  }
+  try {
+    const zeroFrame = {
+      clientWidth: 0,
+      clientHeight: 200,
+      getBoundingClientRect: () => ({ x: 10, y: 20, width: 100, height: 200 }),
+      dispatchEvent: (event) => dispatched.push(event),
+    }
+    forwardCanvasWheel(zeroFrame, { clientX: 50, clientY: 100, deltaX: 0, deltaY: -30, deltaMode: 0, ctrlKey: true, shiftKey: false })
+    expect(dispatched).toHaveLength(0)
+
+    const scaledFrame = {
+      clientWidth: 400,
+      clientHeight: 200,
+      getBoundingClientRect: () => ({ x: 100, y: 50, width: 200, height: 100 }),
+      dispatchEvent: (event) => dispatched.push(event),
+    }
+    for (const invalid of [null, undefined, 'wheel', { clientX: Number.NaN, clientY: 0, deltaX: 0, deltaY: 1, deltaMode: 0, ctrlKey: false, shiftKey: false }, { clientX: 1, clientY: 1, deltaX: 0, deltaY: 1, deltaMode: 0, ctrlKey: 'yes', shiftKey: false }]) {
+      forwardCanvasWheel(scaledFrame, invalid)
+    }
+    expect(dispatched).toHaveLength(0)
+
+    forwardCanvasWheel(scaledFrame, { clientX: 80, clientY: 40, deltaX: 0, deltaY: -30, deltaMode: 0, ctrlKey: true, shiftKey: false })
+    expect(dispatched).toHaveLength(1)
+    expect(dispatched[0].init.clientX).toBe(140)
+    expect(dispatched[0].init.clientY).toBe(70)
+    expect(dispatched[0].init.ctrlKey).toBe(true)
+  } finally {
+    globalThis.WheelEvent = OriginalWheelEvent
+  }
 })
 
 test('the reader follows relative files inside the page directory only', async () => {

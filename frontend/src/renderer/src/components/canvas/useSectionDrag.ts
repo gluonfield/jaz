@@ -63,8 +63,15 @@ export function useSectionDrag(setNodes: Dispatch<SetStateAction<BoardNode[]>>, 
     if (!from) return
     const moved = flow.getNodes().flatMap((node) => {
       const before = from.get(node.id)
+      if (!before) {
+        return []
+      }
+      const prev = rounded(before)
       const rect = rounded(rectOfNode(node))
-      return before && JSON.stringify(rect) !== JSON.stringify(rounded(before)) ? [{ id: node.id, ...rect }] : []
+      if (node.type === 'group') {
+        return JSON.stringify(rect) !== JSON.stringify(prev) ? [{ id: node.id, ...rect }] : []
+      }
+      return rect.x !== prev.x || rect.y !== prev.y ? [{ id: node.id, x: rect.x, y: rect.y }] : []
     })
     if (moved.length) commit({ nodes: moved })
   }

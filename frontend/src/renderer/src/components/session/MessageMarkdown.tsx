@@ -393,9 +393,9 @@ export const RenderedMarkdown = memo(function RenderedMarkdown({
 }) {
   const artifacts = useContext(MarkdownArtifactContext)
   const scope = useMemo(() => ({
+    ...artifacts,
     mode: artifactPreview ? 'preview' as const : 'live' as const,
-    onSendPrompt: artifacts.onSendPrompt,
-  }), [artifactPreview, artifacts.onSendPrompt])
+  }), [artifacts, artifactPreview])
   return <MarkdownArtifactContext value={scope}><BaseMarkdown text={text} className={className} Link={PlainMarkdownLink} /></MarkdownArtifactContext>
 })
 

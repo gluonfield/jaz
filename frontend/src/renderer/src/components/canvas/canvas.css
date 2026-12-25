@@ -352,6 +352,12 @@
   overflow: visible;
 }
 
+.canvas-fit-content figure > .overflow-x-auto {
+  flex-wrap: wrap;
+  margin-inline: 0;
+  padding-inline: 0;
+}
+
 .canvas-fit-content .markdown-table {
   width: fit-content;
   min-width: 100%;

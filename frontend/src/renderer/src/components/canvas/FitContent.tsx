@@ -1,29 +1,166 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, type ReactNode } from 'react'
+
+const SCALE_STEPS = 7
+const FIT_EPSILON = 0.5
+
+function availableHeight(box: HTMLDivElement, flowing: boolean, reserveHost: HTMLElement | null, reserve: string): number {
+  if (!flowing) {
+    return box.clientHeight
+  }
+  const maxHeight = Number.parseFloat(reserve)
+  if (!Number.isFinite(maxHeight) || !reserveHost) {
+    return Number.POSITIVE_INFINITY
+  }
+  const style = getComputedStyle(reserveHost)
+  const chrome =
+    Number.parseFloat(style.paddingTop) +
+    Number.parseFloat(style.paddingBottom) +
+    Number.parseFloat(style.borderTopWidth) +
+    Number.parseFloat(style.borderBottomWidth)
+  return Math.max(1, maxHeight - chrome)
+}
 
 export function FitContent({ children }: { children: ReactNode }) {
   const container = useRef<HTMLDivElement>(null)
   const content = useRef<HTMLDivElement>(null)
-  const [scale, setScale] = useState(1)
-  const [trim, setTrim] = useState(0)
+  const runMeasure = useRef<((force?: boolean) => void) | null>(null)
+
   useLayoutEffect(() => {
     const box = container.current!
     const body = content.current!
-    const measure = () => {
-      if (box.clientWidth && box.clientHeight) {
-        const width = Math.min(1, box.clientWidth / body.scrollWidth)
-        setScale(Math.min(width, box.clientHeight / body.scrollHeight))
-        // A scaled body keeps its unscaled height in layout; the margin gives
-        // that back so a content-sized item ends where its content does.
-        setTrim(body.scrollHeight * (width - 1))
+    const nodeRoot = box.closest<HTMLElement>('.react-flow__node')
+    const reserveHost = box.parentElement
+    let frame = 0
+    let pendingForce = false
+    let disposed = false
+    let lastKey = ''
+    let mutationObserver: MutationObserver | null = null
+
+    const stateKey = (flowing: boolean, reserve: string) =>
+      `${flowing ? 1 : 0}:${box.clientWidth}:${box.clientHeight}:${body.scrollWidth}:${body.scrollHeight}:${reserve}`
+
+    const measure = (force = false) => {
+      if (disposed) {
+        return
       }
+      const flowing = nodeRoot?.classList.contains('canvas-flows') ?? false
+      const reserve = reserveHost ? getComputedStyle(reserveHost).maxHeight : ''
+      if (!force && stateKey(flowing, reserve) === lastKey) {
+        return
+      }
+      // Clear previous overrides before reading dimensions so negative margins
+      // or transforms never feed back into box.clientHeight.
+      body.style.transform = ''
+      body.style.width = ''
+      body.style.marginBottom = ''
+      const boxWidth = box.clientWidth
+      const boxHeight = availableHeight(box, flowing, reserveHost, reserve)
+      if (!boxWidth || !boxHeight) {
+        lastKey = ''
+        mutationObserver?.takeRecords()
+        return
+      }
+      const naturalWidth = body.scrollWidth
+      const naturalHeight = body.scrollHeight
+      if (!naturalWidth || !naturalHeight) {
+        body.style.transform = 'scale(1)'
+        body.style.marginBottom = '0px'
+        lastKey = stateKey(flowing, reserve)
+        mutationObserver?.takeRecords()
+        return
+      }
+      const widthScale = Math.min(1, boxWidth / naturalWidth)
+      const heightScale = Number.isFinite(boxHeight) ? Math.min(1, boxHeight / naturalHeight) : 1
+      let scale = Math.min(widthScale, heightScale)
+
+      if (scale < 1) {
+        if (heightScale < widthScale) {
+          let lo = scale
+          let hi = widthScale
+          for (let step = 0; step < SCALE_STEPS; step++) {
+            const mid = (lo + hi) / 2
+            body.style.width = `${boxWidth / mid}px`
+            const fits = body.scrollWidth * mid <= boxWidth + FIT_EPSILON && body.scrollHeight * mid <= boxHeight + FIT_EPSILON
+            if (fits) {
+              lo = mid
+            } else {
+              hi = mid
+            }
+          }
+          scale = lo
+        }
+        body.style.width = `${boxWidth / scale}px`
+        const finalWidth = Math.min(scale, boxWidth / body.scrollWidth)
+        const finalScale = Number.isFinite(boxHeight) ? Math.min(finalWidth, boxHeight / body.scrollHeight) : finalWidth
+        if (finalScale < scale) {
+          scale = finalScale
+          body.style.width = `${boxWidth / scale}px`
+        }
+      }
+
+      body.style.transform = `scale(${scale})`
+      // A scaled body keeps its unscaled height in layout; trimming the excess
+      // lets flowing items hug their content and keeps flex-centred shapes
+      // aligned on the visible text box.
+      body.style.marginBottom = scale < 1 ? `${body.scrollHeight * (scale - 1)}px` : '0px'
+      lastKey = stateKey(flowing, reserve)
+      mutationObserver?.takeRecords()
     }
-    const observer = new ResizeObserver(measure)
-    observer.observe(box)
-    observer.observe(body)
-    measure()
-    return () => observer.disconnect()
+
+    const schedule = (force = false) => {
+      if (disposed) {
+        return
+      }
+      pendingForce = pendingForce || force
+      if (frame) {
+        return
+      }
+      frame = requestAnimationFrame(() => {
+        const shouldForce = pendingForce
+        frame = 0
+        pendingForce = false
+        measure(shouldForce)
+      })
+    }
+
+    const onResize = () => schedule(false)
+    const onContentChange = () => schedule(true)
+
+    runMeasure.current = measure
+    const resizeObserver = new ResizeObserver(onResize)
+    resizeObserver.observe(box)
+    resizeObserver.observe(body)
+    mutationObserver = new MutationObserver(onContentChange)
+    mutationObserver.observe(body, { subtree: true, childList: true, characterData: true, attributes: true })
+    if (nodeRoot) {
+      mutationObserver.observe(nodeRoot, { attributes: true, attributeFilter: ['style', 'class'] })
+    }
+    body.addEventListener('load', onContentChange, true)
+    const fonts = document.fonts
+    fonts?.addEventListener('loadingdone', onContentChange)
+    void fonts?.ready.then(onContentChange)
+    measure(true)
+
+    return () => {
+      disposed = true
+      runMeasure.current = null
+      if (frame) {
+        cancelAnimationFrame(frame)
+      }
+      resizeObserver.disconnect()
+      mutationObserver?.disconnect()
+      body.removeEventListener('load', onContentChange, true)
+      fonts?.removeEventListener('loadingdone', onContentChange)
+    }
+  }, [])
+
+  useLayoutEffect(() => {
+    runMeasure.current?.(true)
   }, [children])
-  return <div ref={container} className="canvas-fit">
-    <div ref={content} className="canvas-fit-content" style={{ transform: `scale(${scale})`, marginBottom: trim }}>{children}</div>
-  </div>
+
+  return (
+    <div ref={container} className="canvas-fit">
+      <div ref={content} className="canvas-fit-content">{children}</div>
+    </div>
+  )
 }

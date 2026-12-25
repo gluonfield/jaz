@@ -1,7 +1,7 @@
 import type { NodeProps } from '@xyflow/react'
 import { PanelTop, Plus } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { MessageMarkdown } from '@/components/session/MessageMarkdown'
+import { RenderedMarkdown } from '@/components/session/MessageMarkdown'
 import { FitContent } from '@/components/canvas/FitContent'
 import type { BoardNode } from './board'
 import { useCanvas } from './canvasContext'
@@ -62,7 +62,7 @@ export function TableNode({ id, data, selected }: NodeProps<BoardNode>) {
                             setTyping(data.item.locked !== true)
                           }}
                         >
-                          {on && typing ? <CellEditor key={`${r}:${c}`} initial={text} onDone={(value, step) => finish([r, c], value, step)} /> : <MessageMarkdown text={text} />}
+                          {on && typing ? <CellEditor key={`${r}:${c}`} initial={text} onDone={(value, step) => finish([r, c], value, step)} /> : <RenderedMarkdown text={text} />}
                         </Tag>
                       )
                     })}

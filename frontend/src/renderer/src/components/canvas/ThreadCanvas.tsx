@@ -21,6 +21,7 @@ import { Minus, Plus } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import type { CanvasItem, CanvasPatch, CanvasView } from '@/lib/api/canvas'
 import { dataTransferHasFiles } from '@/components/ui/fileTransfer'
+import { MarkdownArtifactContext } from '@/components/session/MarkdownArtifact'
 import { useToast } from '@/components/ui/toast'
 import { apiBaseUrl } from '@/lib/api/client'
 import { useArtifactThemeCSS } from '@/lib/hooks/useArtifactThemeCSS'
@@ -208,8 +209,11 @@ function Board({ sessionId, cloudRunId, pageId, pageName, inset, bindSelection, 
   const made = useRef<string[]>([])
   useEffect(() => {
     if (!dragging) {
-      const fresh = made.current
-      made.current = []
+      const present = new Set(local.nodes.map((item) => item.id))
+      const fresh = made.current.filter((id) => present.has(id))
+      if (fresh.length) {
+        made.current = made.current.filter((id) => !present.has(id))
+      }
       setNodes((current) => {
         const arriving = fresh.filter((id) => !current.some((node) => node.id === id))
         return mergeNodes(current, toFlowNodes(local), new Set(arriving.length ? arriving : current.filter((node) => node.selected).map((node) => node.id)))
@@ -342,6 +346,12 @@ function Board({ sessionId, cloudRunId, pageId, pageName, inset, bindSelection, 
     prompt: onPrompt,
   }), [sessionId, cloudRunId, view, theme, focused, flash, editing, dropTarget, connectSource, commit, add, duplicate, onPrompt])
 
+  const artifactScope = useMemo(() => ({
+    mode: 'source' as const,
+    onSendPrompt: onPrompt,
+    forwardWheel: true,
+  }), [onPrompt])
+
   const picked = nodes.filter((node) => node.selected)
   const focusedItem = nodes.find((node) => node.id === focused)?.data.item
   const viewerFor = useViewerFor()
@@ -380,7 +390,8 @@ function Board({ sessionId, cloudRunId, pageId, pageName, inset, bindSelection, 
           event.target.value = ''
         }}
       />
-      <CanvasContext.Provider value={board}>
+      <MarkdownArtifactContext value={artifactScope}>
+        <CanvasContext.Provider value={board}>
         <ReactFlow
           nodes={nodes}
           edges={edges}
@@ -464,7 +475,8 @@ function Board({ sessionId, cloudRunId, pageId, pageName, inset, bindSelection, 
           </Panel>
         </ReactFlow>
         <ToolLayer tool={tool} shape={shape} onDone={() => setTool('select')} />
-      </CanvasContext.Provider>
+        </CanvasContext.Provider>
+      </MarkdownArtifactContext>
 
       <CanvasDock tool={tool} shape={shape} onTool={chooseTool} onShape={setShape} onUpload={() => picker.current?.click()} />
 

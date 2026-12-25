@@ -1,6 +1,6 @@
 import { LoaderCircle } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { buildArtifactDocument } from '@/lib/artifactDocument'
+import { buildArtifactDocument, forwardCanvasWheel } from '@/lib/artifactDocument'
 import { isWebLink, ARTIFACT_START_HEIGHT, artifactErrorForDisplay, artifactFrameHeight, artifactSourceKey, type AgentState, type ArtifactInput, type ResolvedAsset } from '@/lib/artifacts'
 import { useArtifactThemeCSS } from '@/lib/hooks/useArtifactThemeCSS'
 
@@ -16,16 +16,18 @@ interface ArtifactMessage {
   state?: unknown
   id?: string
   path?: string
+  wheel?: unknown
 }
 
 // How tall each artifact last drew, so that one drawn again has its room from
 // the first frame.
 const drawnHeights = new Map<string, number>()
 
-export function ArtifactFrame({ input, data, agentState, viewState, pluginView = false, fill = false, assetOrigin, pending = false, executionError = '', onSendPrompt, onOpenLink, onOpenView, onViewState, onResolveAsset }: {
+export function ArtifactFrame({ input, data, agentState, viewState, pluginView = false, fill = false, forwardWheel = false, assetOrigin, pending = false, executionError = '', onSendPrompt, onOpenLink, onOpenView, onViewState, onResolveAsset }: {
   input: ArtifactInput
   // A page fills its container and scrolls inside itself, instead of growing to its content.
   fill?: boolean
+  forwardWheel?: boolean
   data?: unknown
   agentState?: AgentState
   viewState?: unknown
@@ -53,10 +55,11 @@ export function ArtifactFrame({ input, data, agentState, viewState, pluginView =
       ...built,
       viewState: savedViewState.current,
       pluginView,
+      forwardWheel,
       assetOrigin,
       resolveAsset: hasResolveAsset,
     })
-  }, [assetOrigin, built, executionError, hasResolveAsset, input, pluginView, theme])
+  }, [assetOrigin, built, executionError, forwardWheel, hasResolveAsset, input, pluginView, theme])
   const sendData = useCallback(() => {
     const frame = frameRef.current?.contentWindow
     if (data !== built.data) frame?.postMessage({ type: 'jaz:canvas-data', data }, '*')
@@ -91,6 +94,9 @@ export function ArtifactFrame({ input, data, agentState, viewState, pluginView =
         savedViewState.current = message.state ?? null
         onViewState(savedViewState.current)
       }
+      if (forwardWheel && message?.type === 'jaz:canvas-wheel') {
+        forwardCanvasWheel(frameRef.current, message.wheel)
+      }
       if (message?.type === 'jaz:artifact-send-prompt' && typeof message.text === 'string') {
         const text = message.text.trim()
         const files = message.files ?? []
@@ -123,7 +129,7 @@ export function ArtifactFrame({ input, data, agentState, viewState, pluginView =
     }
     window.addEventListener('message', onMessage)
     return () => window.removeEventListener('message', onMessage)
-  }, [key, onOpenLink, onOpenView, onResolveAsset, onSendPrompt, onViewState])
+  }, [forwardWheel, key, onOpenLink, onOpenView, onResolveAsset, onSendPrompt, onViewState])
 
   const displayError = executionError || error
 

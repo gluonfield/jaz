@@ -34,6 +34,14 @@ test('Markdown documents reuse sandboxed Jaz artifacts only for explicit live fe
       expect(html).not.toContain('const pattern')
     }
     for (const html of result.plain) expect(decode(html)).toContain('const pattern')
+    expect(result.canvasMarkdown).toContain('<iframe')
+    expect(result.canvasMarkdown).toContain('title="Plan"')
+    expect(result.canvasMarkdown).toContain('<figure')
+    expect(result.canvasMarkdown).toContain('Clinics')
+    const canvasArtifactDoc = decode(result.canvasMarkdown.match(/srcDoc="([^"]+)"/)[1])
+    expect(canvasArtifactDoc).toContain('jaz:canvas-wheel')
+    expect(canvasArtifactDoc).toContain('viewBox="0 0 720 225"')
+    expect(canvasArtifactDoc).not.toContain('transform-origin:top left')
   } finally {
     worker.terminate()
   }

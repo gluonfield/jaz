@@ -1,7 +1,7 @@
 import { Handle, NodeResizeControl, NodeResizer, Position, type NodeProps } from '@xyflow/react'
 import { Ungroup } from 'lucide-react'
 import { useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
-import { MessageMarkdown } from '@/components/session/MessageMarkdown'
+import { RenderedMarkdown } from '@/components/session/MessageMarkdown'
 import type { CanvasItem } from '@/lib/api/canvas'
 import { extension, flows, itemLabel, rounded, viewerFor, type BoardNode, type Side } from './board'
 import { useCanvas } from './canvasContext'
@@ -158,7 +158,7 @@ export function TextNode({ id, data, selected }: NodeProps<BoardNode>) {
   const style = { '--canvas-fill': look.fill?.custom, '--canvas-ink': inkColor(look.ink) } as CSSProperties
   const rich = editing === id ? parseRich(text) : null
   const body = editing !== id
-    ? <FitContent><MessageMarkdown text={text} /></FitContent>
+    ? <FitContent><RenderedMarkdown text={text} /></FitContent>
     : rich
       ? <RichEditor ref={editor} blocks={rich} onDone={finish} />
       : <SourceEditor ref={editor} initial={text} onDone={finish} />
