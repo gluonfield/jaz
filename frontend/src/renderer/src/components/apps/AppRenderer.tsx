@@ -24,7 +24,7 @@ import {
   type AppBridgeAPI,
 } from '@/lib/appBridge'
 import { isFullHTMLDocument } from '@/lib/artifactDocument'
-import { artifactErrorForDisplay, artifactFrameHeight, isWebLink } from '@/lib/artifacts'
+import { artifactErrorForDisplay, createHeightThrottle, isWebLink } from '@/lib/artifacts'
 import { clientRuntime, openExternal } from '@/lib/clientRuntime'
 import { useArtifactThemeCSS } from '@/lib/hooks/useArtifactThemeCSS'
 import type { DesktopAppPermission } from '@shared/desktopApps'
@@ -151,6 +151,21 @@ export function AppRenderer({
     )
   }, [app.allowed_tools, app.capabilities, app.title, content, fill, isMarkdownEntry, themeCSS])
 
+  const heightThrottleRef = useRef<ReturnType<typeof createHeightThrottle> | null>(null)
+  useEffect(() => {
+    if (fills || !sandboxDoc) {
+      heightThrottleRef.current = null
+      return
+    }
+    setHeight(420)
+    const throttle = createHeightThrottle(setHeight, { initial: 420, minHeight: 200 })
+    heightThrottleRef.current = throttle
+    return () => {
+      throttle.dispose()
+      if (heightThrottleRef.current === throttle) heightThrottleRef.current = null
+    }
+  }, [fills, sandboxDoc])
+
   useEffect(() => {
     if (!ticket || isMarkdownEntry) return
     const onMessage = (event: MessageEvent) => {
@@ -159,9 +174,8 @@ export function AppRenderer({
       const data = event.data as Record<string, unknown> | null
       if (!data || typeof data !== 'object') return
 
-      if (data.type === 'jaz:artifact-height' && typeof data.height === 'number' && !fills) {
-        const next = artifactFrameHeight(data.height)
-        if (next !== null) setHeight(Math.max(200, next))
+      if (data.type === 'jaz:artifact-height' && !fills) {
+        heightThrottleRef.current?.push(data.height)
         return
       }
       if (data.type === 'jaz:artifact-error' && typeof data.message === 'string') {

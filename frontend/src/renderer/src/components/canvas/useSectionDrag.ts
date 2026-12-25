@@ -9,12 +9,15 @@ function pointerOf(event: MouseEvent | TouchEvent) {
 
 // Dragging a section carries the items inside it; dragging items over a section
 // grows it to hold them. The result is saved once, when the drag ends.
-export function useSectionDrag(setNodes: Dispatch<SetStateAction<BoardNode[]>>, commit: (change: CanvasPatch) => void) {
+export function useSectionDrag(
+  setNodes: Dispatch<SetStateAction<BoardNode[]>>,
+  commit: (change: CanvasPatch) => void,
+  onDropTarget: (id: string | null) => void,
+) {
   const flow = useReactFlow<BoardNode, BoardEdge>()
   const start = useRef<Map<string, Rect> | null>(null)
   const members = useRef(new Map<string, string[]>())
   const [dragging, setDragging] = useState(false)
-  const [dropTarget, setDropTarget] = useState<string | null>(null)
 
   const onNodeDragStart = (_event: unknown, _node: BoardNode, dragged: BoardNode[]) => {
     const all = flow.getNodes()
@@ -44,7 +47,7 @@ export function useSectionDrag(setNodes: Dispatch<SetStateAction<BoardNode[]>>, 
       const sections = flow.getNodes().filter((node) => node.type === 'group' && !draggedIds.has(node.id))
       target = innermostSection(sections.map((node) => ({ id: node.id, rect: from.get(node.id)! })), point.x, point.y)?.id ?? null
     }
-    setDropTarget(target)
+    onDropTarget(target)
     setNodes((current) => current.map((node) => {
       const delta = offsets.get(node.id)
       const origin = from.get(node.id)
@@ -59,7 +62,7 @@ export function useSectionDrag(setNodes: Dispatch<SetStateAction<BoardNode[]>>, 
     const from = start.current
     start.current = null
     setDragging(false)
-    setDropTarget(null)
+    onDropTarget(null)
     if (!from) return
     const moved = flow.getNodes().flatMap((node) => {
       const before = from.get(node.id)
@@ -76,5 +79,5 @@ export function useSectionDrag(setNodes: Dispatch<SetStateAction<BoardNode[]>>, 
     if (moved.length) commit({ nodes: moved })
   }
 
-  return { dragging, dropTarget, onNodeDragStart, onNodeDrag, onNodeDragStop }
+  return { dragging, onNodeDragStart, onNodeDrag, onNodeDragStop }
 }

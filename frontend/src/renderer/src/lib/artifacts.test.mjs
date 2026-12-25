@@ -219,6 +219,7 @@ test('artifactFrameHeight caps runaway heights and ignores teardown collapses an
   expect(artifactFrameHeight(Number.NaN)).toBeNull()
   expect(artifactFrameHeight(Number.POSITIVE_INFINITY)).toBeNull()
   expect(artifactFrameHeight(9)).toBe(180)
+  expect(artifactFrameHeight(9, 5000, 200)).toBe(200)
   expect(artifactFrameHeight(224.2)).toBe(225)
   expect(artifactFrameHeight(9000)).toBe(5000)
   expect(artifactFrameHeight(9000, 1200)).toBe(1200)

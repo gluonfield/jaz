@@ -47,7 +47,14 @@ export class CanvasUIStore {
     }
   }
 
-  set(next: CanvasUIState): void {
+  patch(changes: Partial<CanvasUIState>): void {
+    const next: CanvasUIState = {
+      focused: changes.focused !== undefined ? changes.focused : this.state.focused,
+      flash: changes.flash !== undefined ? changes.flash : this.state.flash,
+      editing: changes.editing !== undefined ? changes.editing : this.state.editing,
+      dropTarget: changes.dropTarget !== undefined ? changes.dropTarget : this.state.dropTarget,
+      connectSource: changes.connectSource !== undefined ? changes.connectSource : this.state.connectSource,
+    }
     if (
       next.focused === this.state.focused &&
       next.flash === this.state.flash &&

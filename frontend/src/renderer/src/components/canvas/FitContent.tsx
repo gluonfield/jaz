@@ -5,7 +5,7 @@ const FIT_EPSILON = 0.5
 // Cards containing embedded frames, images, canvas, video, or non-icon graphics
 // keep their layout width locked to the card and scale uniformly so widening
 // never trips media-query breakpoints or grows aspect-coupled media.
-const LOCKED_WIDTH_MEDIA = 'iframe, img:not(.chat-prose-link-icon), video, canvas, svg:not([aria-hidden]):not(.katex svg):not(button svg)'
+const LOCKED_WIDTH_MEDIA = 'iframe, img:not(.chat-prose-link-icon), video, canvas, svg:not([aria-hidden]):not(.katex *):not(button *)'
 
 function availableHeight(box: HTMLDivElement, flowing: boolean, reserveHost: HTMLElement | null, reserve: string): number {
   if (!flowing) {
@@ -37,6 +37,8 @@ export const FitContent = memo(function FitContent({ children }: { children: Rea
     let pendingForce = false
     let disposed = false
     let lastKey = ''
+    let lastNodeFlowing = nodeRoot?.classList.contains('canvas-flows') ?? false
+    let lastNodeReserve = nodeRoot?.style.getPropertyValue('--canvas-reserve') ?? ''
     let mutationObserver: MutationObserver | null = null
 
     const stateKey = (flowing: boolean, reserve: string) =>
@@ -47,7 +49,10 @@ export const FitContent = memo(function FitContent({ children }: { children: Rea
         return
       }
       const flowing = nodeRoot?.classList.contains('canvas-flows') ?? false
+      const reserveProp = nodeRoot?.style.getPropertyValue('--canvas-reserve') ?? ''
       const reserve = reserveHost ? getComputedStyle(reserveHost).maxHeight : ''
+      lastNodeFlowing = flowing
+      lastNodeReserve = reserveProp
       if (!force && stateKey(flowing, reserve) === lastKey) {
         return
       }
@@ -128,7 +133,15 @@ export const FitContent = memo(function FitContent({ children }: { children: Rea
     const onResize = () => schedule(false)
     const onContentChange = () => schedule(true)
     const onMutation = (records: MutationRecord[]) => {
-      schedule(records.some((record) => record.target !== nodeRoot))
+      if (records.some((record) => record.target !== nodeRoot)) {
+        schedule(true)
+        return
+      }
+      const flowing = nodeRoot?.classList.contains('canvas-flows') ?? false
+      const reserveProp = nodeRoot?.style.getPropertyValue('--canvas-reserve') ?? ''
+      if (flowing !== lastNodeFlowing || reserveProp !== lastNodeReserve) {
+        schedule(false)
+      }
     }
 
     const resizeObserver = new ResizeObserver(onResize)

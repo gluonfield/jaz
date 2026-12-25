@@ -37,12 +37,17 @@ export const ARTIFACT_MAX_HEIGHT = 5000
 export const ARTIFACT_COLLAPSE_HEIGHT = 8
 export const ARTIFACT_HEIGHT_THROTTLE_MS = 180
 
-export function artifactFrameHeight(reported: unknown, maxHeight = ARTIFACT_MAX_HEIGHT): number | null {
+export function artifactFrameHeight(
+  reported: unknown,
+  maxHeight = ARTIFACT_MAX_HEIGHT,
+  minHeight = ARTIFACT_MIN_HEIGHT,
+): number | null {
   if (typeof reported !== 'number' || !Number.isFinite(reported) || reported <= ARTIFACT_COLLAPSE_HEIGHT) {
     return null
   }
-  const ceiling = Math.max(ARTIFACT_MIN_HEIGHT, Math.min(ARTIFACT_MAX_HEIGHT, Math.floor(maxHeight)))
-  return Math.min(ceiling, Math.max(ARTIFACT_MIN_HEIGHT, Math.ceil(reported)))
+  const floor = Math.max(ARTIFACT_MIN_HEIGHT, Math.floor(minHeight))
+  const ceiling = Math.max(floor, Math.min(ARTIFACT_MAX_HEIGHT, Math.floor(maxHeight)))
+  return Math.min(ceiling, Math.max(floor, Math.ceil(reported)))
 }
 
 export function createHeightThrottle(
@@ -50,6 +55,7 @@ export function createHeightThrottle(
   {
     initial,
     intervalMs = ARTIFACT_HEIGHT_THROTTLE_MS,
+    minHeight = ARTIFACT_MIN_HEIGHT,
     maxHeight = ARTIFACT_MAX_HEIGHT,
     now = () => Date.now(),
     schedule = (fn: () => void, ms: number) => setTimeout(fn, ms),
@@ -57,6 +63,7 @@ export function createHeightThrottle(
   }: {
     initial: number
     intervalMs?: number
+    minHeight?: number
     maxHeight?: number
     now?: () => number
     schedule?: (fn: () => void, ms: number) => ReturnType<typeof setTimeout>
@@ -78,7 +85,7 @@ export function createHeightThrottle(
 
   return {
     push(reported: unknown) {
-      const next = artifactFrameHeight(reported, maxHeight)
+      const next = artifactFrameHeight(reported, maxHeight, minHeight)
       if (next === null) return
       if (timer !== null) {
         if (next === applied) {

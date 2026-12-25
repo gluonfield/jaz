@@ -4,31 +4,25 @@ import type { CanvasView } from '@/lib/api/canvas'
 import { changedNodeIds, rectOfNode, type BoardEdge, type BoardNode } from './board'
 
 // `inset` is the width of the board's left edge that the chat covers.
-export const fitPadding = (inset: number) => ({ padding: { top: '56px', bottom: '96px', left: `${56 + inset}px`, right: '56px' } }) as const
+const fitPadding = (inset: number) => ({ padding: { top: '56px', bottom: '96px', left: `${56 + inset}px`, right: '56px' } }) as const
 // After this long without input the camera may follow the agent's edits.
 const IDLE_MS = 3000
 
 export interface CameraState {
   settling: boolean
-  opening: boolean
   touchedAt: number
-  gliding: number
 }
 
 export function createCameraState(initialFit: boolean): CameraState {
   return {
     settling: initialFit,
-    opening: initialFit,
     touchedAt: 0,
-    gliding: 0,
   }
 }
 
 export function markCameraMoved(state: CameraState, now?: number): CameraState {
   return {
-    ...state,
     settling: false,
-    opening: false,
     touchedAt: now ?? state.touchedAt,
   }
 }
@@ -42,7 +36,12 @@ export function shouldAutoFollow(state: CameraState, now: number, idleMs = IDLE_
 // and saving is what moves the version on. Those items
 // flash; the camera follows them while the user is idle, otherwise a pill
 // offers to.
-export function useAgentFollow(local: CanvasView, inset: number, initialFit = true) {
+export function useAgentFollow(
+  local: CanvasView,
+  inset: number,
+  initialFit = true,
+  onFlash?: (ids: string[], at: number) => void,
+) {
   const flow = useReactFlow<BoardNode, BoardEdge>()
   const store = useStoreApi<BoardNode, BoardEdge>()
   const boardWidth = useStore((state) => state.width)
@@ -50,7 +49,6 @@ export function useAgentFollow(local: CanvasView, inset: number, initialFit = tr
   const cameraState = useRef<CameraState>(createCameraState(initialFit))
   const pendingMove = useRef(0)
   const shown = useRef<CanvasView | null>(null)
-  const [flash, setFlash] = useState<Record<string, number>>({})
   const [news, setNews] = useState<string[]>([])
   const [opening, setOpening] = useState(initialFit)
 
@@ -70,26 +68,20 @@ export function useAgentFollow(local: CanvasView, inset: number, initialFit = tr
   }, [cancelPendingMove])
 
   // All intentional camera moves pass through here so initial settling is
-  // always disarmed and programmatic glides are tracked distinctly from input.
+  // always disarmed and stale deferred moves never race newer ones.
   const move = useCallback((run: () => Promise<boolean> | void, { user, defer = false }: { user: boolean; defer?: boolean }) => {
     cancelPendingMove()
     cameraState.current = markCameraMoved(cameraState.current, user ? Date.now() : undefined)
     setOpening(false)
     setNews([])
-    const execute = () => {
-      cameraState.current = { ...cameraState.current, gliding: cameraState.current.gliding + 1 }
-      void Promise.resolve(run()).finally(() => {
-        cameraState.current = { ...cameraState.current, gliding: Math.max(0, cameraState.current.gliding - 1) }
-      })
-    }
     if (defer) {
       pendingMove.current = requestAnimationFrame(() => {
         pendingMove.current = 0
-        execute()
+        void run()
       })
       return
     }
-    execute()
+    void run()
   }, [cancelPendingMove])
 
   const camera = useMemo(() => ({
@@ -109,7 +101,7 @@ export function useAgentFollow(local: CanvasView, inset: number, initialFit = tr
     cameraState.current = markCameraMoved(cameraState.current)
     setOpening(false)
     const now = Date.now()
-    setFlash((current) => ({ ...current, ...Object.fromEntries(changed.map((id) => [id, now])) }))
+    onFlash?.(changed, now)
     const { width, height } = store.getState()
     const { x, y, zoom } = flow.getViewport()
     const visible = (id: string) => {
@@ -121,7 +113,7 @@ export function useAgentFollow(local: CanvasView, inset: number, initialFit = tr
     if (changed.every(visible)) return
     if (shouldAutoFollow(cameraState.current, now)) camera.show(changed)
     else setNews(changed)
-  }, [local, flow, store, camera, inset])
+  }, [local, flow, store, camera, inset, onFlash])
 
   // Items take their size as their content loads, and containers such as the
   // side panel animate to their final width, so the opening view refits until
@@ -152,5 +144,5 @@ export function useAgentFollow(local: CanvasView, inset: number, initialFit = tr
     settle()
   }, [boardWidth, boardHeight, settle])
 
-  return { flash, news, camera, touch, settle, opening }
+  return { news, camera, touch, settle, opening }
 }

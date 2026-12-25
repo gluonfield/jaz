@@ -54,10 +54,16 @@
     if (observed || !document.body) return;
     observed = true;
     new ResizeObserver(measure).observe(document.body);
-    measure();
   };
-  if (document.body) observeBody();
-  else document.addEventListener('DOMContentLoaded', observeBody, { once: true });
+  if (document.body) {
+    observeBody();
+    measure();
+  } else {
+    document.addEventListener('DOMContentLoaded', () => {
+      observeBody();
+      measure();
+    }, { once: true });
+  }
   window.addEventListener('load', () => {
     hydrated = true;
     observeBody();

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ARTIFACT_START_HEIGHT, createHeightThrottle, isWebLink } from '@/lib/artifacts'
+import { ARTIFACT_START_HEIGHT, canOpenFrameLink, createHeightThrottle, isWebLink } from '@/lib/artifacts'
 import { useArtifactTheme } from '@/lib/hooks/useArtifactThemeCSS'
 
 // HTML from a public link, loaded straight from Cloud, which serves it under an
@@ -13,18 +13,22 @@ export function PublicFrame({ title, src, fill = false }: { title: string; src: 
   const frame = useRef<HTMLIFrameElement>(null)
   const [height, setHeight] = useState(ARTIFACT_START_HEIGHT)
   useEffect(() => {
+    setHeight(ARTIFACT_START_HEIGHT)
     const throttle = createHeightThrottle(setHeight, { initial: ARTIFACT_START_HEIGHT })
     const listen = ({ source, data }: MessageEvent) => {
       if (source !== frame.current?.contentWindow) return
       if (!fill && data?.type === 'jaz:artifact-height') throttle.push(data.height)
-      if (data?.type === 'jaz:artifact-link' && isWebLink(data.href)) window.open(data.href, '_blank', 'noopener,noreferrer')
+      if (data?.type === 'jaz:artifact-link' && isWebLink(data.href)) {
+        if (!canOpenFrameLink(frame.current)) return
+        window.open(data.href, '_blank', 'noopener,noreferrer')
+      }
     }
     window.addEventListener('message', listen)
     return () => {
       throttle.dispose()
       window.removeEventListener('message', listen)
     }
-  }, [fill, name])
+  }, [fill, name, src])
   return (
     <iframe
       key={name}

@@ -18,8 +18,8 @@ import '@xyflow/react/dist/base.css'
 import './canvas.css'
 import './canvas-format.css'
 import { Minus, Plus } from 'lucide-react'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import type { CanvasItem, CanvasPatch, CanvasView } from '@/lib/api/canvas'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
+import type { CanvasItem, CanvasPage, CanvasPatch } from '@/lib/api/canvas'
 import { dataTransferHasFiles } from '@/components/ui/fileTransfer'
 import { MarkdownArtifactContext } from '@/components/session/MarkdownArtifact'
 import { useToast } from '@/components/ui/toast'
@@ -144,57 +144,30 @@ function SessionCanvas({ storageKey, ...props }: Props & { storageKey: string })
     setJump(props.item ? { page: target.id, item: props.item } : null)
     setNavigationError('')
   }, [props.navigationKey, props.page, props.item, sync.local, sync.refreshed])
-  const pageId = page?.id
-  const { commit: syncCommit, apply: syncApply, replay: syncReplay } = sync
-  const localVersion = sync.local?.version
-  const localDir = sync.local?.dir
-  const viewVersion = sync.view?.version
-  const viewDir = sync.view?.dir
-  const viewPage = page && sync.view ? (sync.view.pages.find((entry) => entry.id === page.id) ?? page) : undefined
-  const local = useMemo(
-    () => (page && localVersion !== undefined && localDir !== undefined ? { ...page, version: localVersion, dir: localDir } : undefined),
-    [page, localVersion, localDir],
-  )
-  const view = useMemo(
-    () => (viewPage && viewVersion !== undefined && viewDir !== undefined ? { ...viewPage, version: viewVersion, dir: viewDir } : undefined),
-    [viewPage, viewVersion, viewDir],
-  )
-  const commit = useCallback((change: CanvasPatch) => {
-    if (pageId) syncCommit(pageId, change)
-  }, [syncCommit, pageId])
-  const apply = useCallback((change: CanvasPatch) => {
-    if (pageId) syncApply(pageId, change)
-  }, [syncApply, pageId])
-  const replay = useCallback((from: 'undo' | 'redo') => {
-    if (pageId) syncReplay(pageId, from)
-  }, [syncReplay, pageId])
-  const onViewport = useCallback((viewport: Viewport) => {
-    if (pageId) viewports.current.set(pageId, viewport)
-  }, [pageId])
-  const targetItem = pageId && jump?.page === pageId ? jump.item : undefined
-  const onJump = useCallback(() => {
-    if (pageId) setJump((current) => current?.page === pageId && current.item === targetItem ? null : current)
-  }, [pageId, targetItem])
-  if (!sync.view || !sync.local || !page || !local || !view) {
+  const clearJump = useCallback((pageId: string, itemId: string) => {
+    setJump((current) => current?.page === pageId && current.item === itemId ? null : current)
+  }, [])
+  if (!sync.view || !sync.local || !page) {
     return <div className="canvas">{sync.error ? <div className="canvas-overlay canvas-banner danger">{sync.error.message}</div> : null}</div>
   }
+  const viewPage = sync.view.pages.find((entry) => entry.id === page.id) ?? page
   return (
     <div className="canvas" style={{ '--canvas-inset': `${props.inset}px` } as CSSProperties}>
       <ReactFlowProvider key={page.id}>
         <Board
           {...props}
-          pageId={page.id}
-          pageName={page.name}
-          view={view}
-          local={local}
-          commit={commit}
-          apply={apply}
-          replay={replay}
+          pageData={page}
+          viewPage={viewPage}
+          localVersion={sync.local.version}
+          viewVersion={sync.view.version}
+          dir={sync.local.dir}
+          commitPage={sync.commit}
+          applyPage={sync.apply}
+          replayPage={sync.replay}
           error={sync.error}
-          initialViewport={viewports.current.get(page.id)}
-          onViewport={onViewport}
-          targetItem={targetItem}
-          onJump={onJump}
+          viewports={viewports.current}
+          targetItem={jump?.page === page.id ? jump.item : undefined}
+          clearJump={clearJump}
         />
       </ReactFlowProvider>
       <CanvasPages pages={sync.local.pages} page={page} onPage={choosePage} onCreate={async () => {
@@ -208,31 +181,48 @@ function SessionCanvas({ storageKey, ...props }: Props & { storageKey: string })
 }
 
 interface BoardProps extends Props {
-  pageId: string
-  pageName: string
-  initialViewport?: Viewport
-  onViewport: (viewport: Viewport) => void
+  pageData: CanvasPage
+  viewPage: CanvasPage
+  localVersion: string
+  viewVersion: string
+  dir: string
+  viewports: Map<string, Viewport>
   targetItem?: string
-  onJump: () => void
-  view: CanvasView
-  local: CanvasView
-  commit: (change: CanvasPatch) => void
-  apply: (change: CanvasPatch) => void
-  replay: (from: 'undo' | 'redo') => void
+  clearJump: (page: string, item: string) => void
+  commitPage: (page: string, change: CanvasPatch) => void
+  applyPage: (page: string, change: CanvasPatch) => void
+  replayPage: (page: string, from: 'undo' | 'redo') => void
   error: Error | null
 }
 
-function Board({ sessionId, cloudRunId, pageId, pageName, inset, bindSelection, onPage, onSelect, onPrompt, view, local, commit, apply, replay, error, initialViewport, onViewport, targetItem, onJump }: BoardProps) {
+function Board({ sessionId, cloudRunId, pageData, viewPage, localVersion, viewVersion, dir, inset, bindSelection, onPage, onSelect, onPrompt, commitPage, applyPage, replayPage, error, viewports, targetItem, clearJump }: BoardProps) {
+  const pageId = pageData.id
+  const pageName = pageData.name
+  const local = useMemo(() => ({ ...pageData, version: localVersion, dir }), [pageData, localVersion, dir])
+  const view = useMemo(() => ({ ...viewPage, version: viewVersion, dir }), [viewPage, viewVersion, dir])
+  const commit = useCallback((change: CanvasPatch) => commitPage(pageId, change), [commitPage, pageId])
+  const apply = useCallback((change: CanvasPatch) => applyPage(pageId, change), [applyPage, pageId])
+  const replay = useCallback((from: 'undo' | 'redo') => replayPage(pageId, from), [replayPage, pageId])
+  const [initialViewport] = useState(() => viewports.get(pageId))
   const flow = useReactFlow<BoardNode, BoardEdge>()
   const { zoom } = useViewport()
   const theme = useArtifactThemeCSS()
   const container = useRef<HTMLDivElement>(null)
   const picker = useRef<HTMLInputElement>(null)
   const toast = useToast()
-  const { flash, news, camera, touch, settle, opening } = useAgentFollow(local, inset, !initialViewport && !targetItem)
+  const uiStore = useMemo(() => new CanvasUIStore(), [])
+  const setFocused = useCallback((focused: string | null) => uiStore.patch({ focused }), [uiStore])
+  const setEditing = useCallback((editing: string | null) => uiStore.patch({ editing }), [uiStore])
+  const setDropTarget = useCallback((dropTarget: string | null) => uiStore.patch({ dropTarget }), [uiStore])
+  const onFlash = useCallback((ids: string[], at: number) => {
+    uiStore.patch({ flash: { ...uiStore.get().flash, ...Object.fromEntries(ids.map((id) => [id, at])) } })
+  }, [uiStore])
+  const focused = useSyncExternalStore(uiStore.subscribe, () => uiStore.get().focused, () => uiStore.get().focused)
+  const isEditing = useSyncExternalStore(uiStore.subscribe, () => uiStore.get().editing !== null, () => uiStore.get().editing !== null)
+  const { news, camera, touch, settle, opening } = useAgentFollow(local, inset, !initialViewport && !targetItem, onFlash)
   const [nodes, setNodes, onNodesChange] = useNodesState<BoardNode>([])
   const [edges, setEdges, onEdgesChange] = useEdgesState<BoardEdge>([])
-  const { dragging, dropTarget, ...drag } = useSectionDrag(setNodes, commit)
+  const { dragging, ...drag } = useSectionDrag(setNodes, commit, setDropTarget)
   // Nothing from the server lands mid-drag; the drag's own result merges after.
   // Items the user just made arrive selected, so their controls are at hand.
   const made = useRef<string[]>([])
@@ -264,11 +254,8 @@ function Board({ sessionId, cloudRunId, pageId, pageName, inset, bindSelection, 
 
   const [tool, setTool] = useState<Tool>('select')
   const [shape, setShape] = useState<Shape>('rounded')
-  const [editing, setEditing] = useState<string | null>(null)
-  const [focused, setFocused] = useState<string | null>(null)
-  const [connectSource, setConnectSource] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  useCanvasLayout({ sessionId, page: pageId, local, nodes, hold: dragging || editing !== null, apply, container })
+  useCanvasLayout({ sessionId, page: pageId, local, nodes, hold: dragging || isEditing, apply, container })
 
   const onSelectionChange = useCallback(({ nodes: picked }: OnSelectionChangeParams<BoardNode, BoardEdge>) => {
     onSelect(picked.map((node) => ({ page: pageId, node: node.id, label: itemLabel(node.data.item) })))
@@ -284,14 +271,15 @@ function Board({ sessionId, cloudRunId, pageId, pageName, inset, bindSelection, 
 
   const onNodeClick = (_event: unknown, node: BoardNode) => {
     if (tool !== 'connector') return
+    const connectSource = uiStore.get().connectSource
     if (!connectSource) {
-      setConnectSource(node.id)
+      uiStore.patch({ connectSource: node.id })
       return
     }
     if (node.id === connectSource) return
     const [fromSide, toSide] = sidesBetween(rectOfNode(flow.getNode(connectSource)!), rectOfNode(node))
     commit({ edges: [{ id: newId('edge'), fromNode: connectSource, toNode: node.id, fromSide, toSide }] })
-    setConnectSource(null)
+    uiStore.patch({ connectSource: null })
     setTool('select')
   }
 
@@ -310,7 +298,7 @@ function Board({ sessionId, cloudRunId, pageId, pageName, inset, bindSelection, 
 
   const chooseTool = (next: Tool) => {
     setTool(next)
-    setConnectSource(null)
+    uiStore.patch({ connectSource: null })
   }
 
   // A new item arrives selected, grows the section it lands in, and opens for
@@ -319,7 +307,7 @@ function Board({ sessionId, cloudRunId, pageId, pageName, inset, bindSelection, 
     made.current = [item.id]
     commit({ nodes: [{ ...item, ...(flows(item) ? { height: null } : {}) }, ...sectionGrowth(flow.getNodes(), item)], edges })
     if (item.type === 'text' && !item.text) setEditing(item.id)
-  }, [commit, flow])
+  }, [commit, flow, setEditing])
 
   const restack = (to: 'front' | 'back') => () => {
     const ids = new Set(flow.getNodes().filter((node) => node.selected).map((node) => node.id))
@@ -354,19 +342,14 @@ function Board({ sessionId, cloudRunId, pageId, pageName, inset, bindSelection, 
     if (!targetItem || !nodes.some((node) => node.id === targetItem)) return
     setNodes((current) => current.map((node) => ({ ...node, selected: node.id === targetItem })))
     camera.jump(targetItem)
-    onJump()
-  }, [targetItem, nodes, setNodes, camera, onJump])
+    clearJump(pageId, targetItem)
+  }, [targetItem, nodes, setNodes, camera, clearJump, pageId])
 
   const promptRef = useRef(onPrompt)
   useLayoutEffect(() => {
     promptRef.current = onPrompt
   }, [onPrompt])
   const prompt = useCallback((text: string) => promptRef.current(text), [])
-
-  const uiStore = useMemo(() => new CanvasUIStore(), [])
-  useLayoutEffect(() => {
-    uiStore.set({ focused, flash, editing, dropTarget, connectSource })
-  }, [uiStore, focused, flash, editing, dropTarget, connectSource])
 
   const board = useMemo<CanvasBoard>(() => ({
     sessionId,
@@ -379,7 +362,7 @@ function Board({ sessionId, cloudRunId, pageId, pageName, inset, bindSelection, 
     add,
     duplicate,
     prompt,
-  }), [sessionId, cloudRunId, view, theme, commit, add, duplicate, prompt])
+  }), [sessionId, cloudRunId, view, theme, setFocused, setEditing, commit, add, duplicate, prompt])
 
   const artifactScope = useMemo(() => ({
     mode: 'source' as const,
@@ -462,7 +445,7 @@ function Board({ sessionId, cloudRunId, pageId, pageName, inset, bindSelection, 
           onMoveStart={(event) => event && setBusy(true)}
           onMoveEnd={(_event, viewport) => {
             setBusy(false)
-            onViewport(viewport)
+            viewports.set(pageId, viewport)
           }}
           onSelectionStart={() => setBusy(true)}
           onSelectionEnd={() => setBusy(false)}
