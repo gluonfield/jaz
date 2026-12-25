@@ -33,10 +33,8 @@ func (q *Queries) AdvanceSessionEventRevision(ctx context.Context, arg AdvanceSe
 
 const botChatPageStart = `-- name: BotChatPageStart :one
 SELECT CAST(COALESCE((
-  SELECT MAX(seq) AS seq FROM session_events
+  SELECT MAX(seq) AS seq FROM bot_chat_entries
   WHERE thread_id = ?1 AND seq < ?2
-    AND (type IN ('room_message', 'voice_message', 'mcp_app', 'artifact', 'permission_request', 'loop_created', 'agent_switch')
-      OR (type = 'bot_activity' AND json_extract(CASE WHEN json_valid(content) THEN content END, '$.kind') = 'unreachable'))
   GROUP BY CASE WHEN projection_key <> '' THEN 'k:' || projection_key ELSE 's:' || CAST(seq AS TEXT) END
   ORDER BY seq DESC LIMIT 1 OFFSET ?3
 ), 0) AS INTEGER) AS seq
@@ -58,10 +56,8 @@ func (q *Queries) BotChatPageStart(ctx context.Context, arg BotChatPageStartPara
 const botChatPageTarget = `-- name: BotChatPageTarget :one
 SELECT CAST(COALESCE(MIN(seq), 0) AS INTEGER) AS seq
 FROM (
-  SELECT MAX(seq) AS seq FROM session_events
+  SELECT MAX(seq) AS seq FROM bot_chat_entries
   WHERE thread_id = ?1
-    AND (type IN ('room_message', 'voice_message', 'mcp_app', 'artifact', 'permission_request', 'loop_created', 'agent_switch')
-      OR (type = 'bot_activity' AND json_extract(CASE WHEN json_valid(content) THEN content END, '$.kind') = 'unreachable'))
   GROUP BY CASE WHEN projection_key <> '' THEN 'k:' || projection_key ELSE 's:' || CAST(seq AS TEXT) END
   ORDER BY seq DESC LIMIT ?2
 )
@@ -746,12 +742,11 @@ SELECT
   plan,
   permission,
   created_at_ms
-FROM session_events
-WHERE session_events.thread_id = ?2
-  AND session_events.seq < ?3
-  AND session_events.seq > ?4
+FROM bot_chat_events
+WHERE bot_chat_events.thread_id = ?2
+  AND bot_chat_events.seq < ?3
+  AND bot_chat_events.seq > ?4
   AND ?5
-  AND session_events.type IN ('acp', 'room_message', 'voice_message', 'bot_activity', 'mcp_app', 'artifact', 'permission_request', 'permission_response', 'loop_created', 'agent_switch')
 ORDER BY seq DESC
 LIMIT ?1
 `
@@ -836,12 +831,11 @@ SELECT
     + COALESCE(LENGTH(CAST(acp AS BLOB)), 0)
     + COALESCE(LENGTH(CAST(plan AS BLOB)), 0)
     + COALESCE(LENGTH(CAST(permission AS BLOB)), 0) AS bytes
-FROM session_events
-WHERE session_events.thread_id = ?2
-  AND session_events.seq < ?3
-  AND session_events.seq > ?4
+FROM bot_chat_events
+WHERE bot_chat_events.thread_id = ?2
+  AND bot_chat_events.seq < ?3
+  AND bot_chat_events.seq > ?4
   AND ?5
-  AND session_events.type IN ('acp', 'room_message', 'voice_message', 'bot_activity', 'mcp_app', 'artifact', 'permission_request', 'permission_response', 'loop_created', 'agent_switch')
 ORDER BY seq DESC
 LIMIT ?1
 `

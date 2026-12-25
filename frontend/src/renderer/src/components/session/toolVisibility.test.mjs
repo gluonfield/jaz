@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { isHiddenToolName, isWidgetToolName } from './toolVisibility.ts'
+import { isHiddenToolName, isWidgetToolName } from '@/lib/toolVisibility'
 
 test('widget calls render inline and guide calls stay hidden under their current names and the names saved transcripts used', () => {
   for (const name of ['show_widget', 'mcp_jaztools_show_widget', 'show_artifact', 'visualise_show_widget', 'visualize_show_widget', 'visualize:show_widget', 'mcp__jaztools__show_widget', 'mcp.jaztools.show_widget']) {

@@ -127,6 +127,20 @@ const roomMessage = {
   at: '2026-10-06T09:01:00Z',
   room_message: { speaker: 'bot', bot_id: 'bot-1', name: 'Bot', text: 'Here is the draft' },
 }
+const { ArtifactPanelContext } = await import('@/lib/artifactPanel')
+const saved = {
+  session_id: self.id, type: 'acp_tool', seq: 6, at: '2026-10-06T09:00:50Z',
+  acp: { id: self.id, agent: 'antigravity', tool_calls: [{
+    id: 'save', title: 'MCP Tool create_artifact', kind: 'execute', status: 'completed',
+    raw_output: JSON.stringify({ app_id: 'clock', title: 'World clock', kind: 'artifact', visibility: 'private' }),
+  }] },
+}
+const cards = botChat([], [saved, roomMessage], self, []).entries
+const deliveryHTML = renderToStaticMarkup(createElement(QueryClientProvider, { client },
+  createElement(ArtifactPanelContext, { value: { openPublishedApp: () => {} } },
+    createElement(ChatLog, { entries: cards, bots: [], named: false, working: [], ...history }),
+  ),
+))
 const answered = botChat([savedReply], [roomMessage], self, []).entries
 const replies = [{ start: () => {}, jump: () => {} }, { jump: () => {} }, null].map((actions) => {
   const seen = { anchors: [], menuButtons: 0, quote: '', quoteLeads: false }
@@ -197,4 +211,4 @@ const pending = renderPreview()
 await client.fetchQuery(sessionFileGrantQuery(self.id, path))
 const granted = renderPreview()
 client.clear()
-globalThis.postMessage({ attachments: html, mentions, delivery, replies, reactions, regular, regularActions, pending, granted, requests })
+globalThis.postMessage({ attachments: html, mentions, delivery, deliveryHTML, replies, reactions, regular, regularActions, pending, granted, requests })

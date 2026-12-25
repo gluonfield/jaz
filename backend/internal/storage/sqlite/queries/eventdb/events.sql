@@ -136,10 +136,8 @@ LIMIT sqlc.arg(limit_count);
 -- name: BotChatPageTarget :one
 SELECT CAST(COALESCE(MIN(seq), 0) AS INTEGER) AS seq
 FROM (
-  SELECT MAX(seq) AS seq FROM session_events
+  SELECT MAX(seq) AS seq FROM bot_chat_entries
   WHERE thread_id = sqlc.arg(thread_id)
-    AND (type IN ('room_message', 'voice_message', 'mcp_app', 'artifact', 'permission_request', 'loop_created', 'agent_switch')
-      OR (type = 'bot_activity' AND json_extract(CASE WHEN json_valid(content) THEN content END, '$.kind') = 'unreachable'))
   GROUP BY CASE WHEN projection_key <> '' THEN 'k:' || projection_key ELSE 's:' || CAST(seq AS TEXT) END
   ORDER BY seq DESC LIMIT sqlc.arg(turns)
 );
@@ -170,10 +168,8 @@ LIMIT sqlc.arg(limit_count);
 
 -- name: BotChatPageStart :one
 SELECT CAST(COALESCE((
-  SELECT MAX(seq) AS seq FROM session_events
+  SELECT MAX(seq) AS seq FROM bot_chat_entries
   WHERE thread_id = sqlc.arg(thread_id) AND seq < sqlc.arg(before_seq)
-    AND (type IN ('room_message', 'voice_message', 'mcp_app', 'artifact', 'permission_request', 'loop_created', 'agent_switch')
-      OR (type = 'bot_activity' AND json_extract(CASE WHEN json_valid(content) THEN content END, '$.kind') = 'unreachable'))
   GROUP BY CASE WHEN projection_key <> '' THEN 'k:' || projection_key ELSE 's:' || CAST(seq AS TEXT) END
   ORDER BY seq DESC LIMIT 1 OFFSET sqlc.arg(turns)
 ), 0) AS INTEGER) AS seq;
@@ -207,12 +203,11 @@ SELECT
   plan,
   permission,
   created_at_ms
-FROM session_events
-WHERE session_events.thread_id = sqlc.arg(thread_id)
-  AND session_events.seq < sqlc.arg(before_seq)
-  AND session_events.seq > sqlc.arg(start_seq)
+FROM bot_chat_events
+WHERE bot_chat_events.thread_id = sqlc.arg(thread_id)
+  AND bot_chat_events.seq < sqlc.arg(before_seq)
+  AND bot_chat_events.seq > sqlc.arg(start_seq)
   AND sqlc.arg(chat_only)
-  AND session_events.type IN ('acp', 'room_message', 'voice_message', 'bot_activity', 'mcp_app', 'artifact', 'permission_request', 'permission_response', 'loop_created', 'agent_switch')
 ORDER BY seq DESC
 LIMIT sqlc.arg(limit_count);
 
@@ -235,12 +230,11 @@ SELECT
     + COALESCE(LENGTH(CAST(acp AS BLOB)), 0)
     + COALESCE(LENGTH(CAST(plan AS BLOB)), 0)
     + COALESCE(LENGTH(CAST(permission AS BLOB)), 0) AS bytes
-FROM session_events
-WHERE session_events.thread_id = sqlc.arg(thread_id)
-  AND session_events.seq < sqlc.arg(before_seq)
-  AND session_events.seq > sqlc.arg(start_seq)
+FROM bot_chat_events
+WHERE bot_chat_events.thread_id = sqlc.arg(thread_id)
+  AND bot_chat_events.seq < sqlc.arg(before_seq)
+  AND bot_chat_events.seq > sqlc.arg(start_seq)
   AND sqlc.arg(chat_only)
-  AND session_events.type IN ('acp', 'room_message', 'voice_message', 'bot_activity', 'mcp_app', 'artifact', 'permission_request', 'permission_response', 'loop_created', 'agent_switch')
 ORDER BY seq DESC
 LIMIT sqlc.arg(limit_count);
 

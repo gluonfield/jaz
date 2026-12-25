@@ -1,5 +1,9 @@
 const prefixes = /^(?:mcp_jaztools_|mcp__jaztools__|(?:mcp\.)?jaztools\.)/
 
+export function isRunningToolStatus(status?: string): boolean {
+  return ['pending', 'in_progress', 'in-progress', 'running'].includes(status?.trim().toLowerCase() ?? '')
+}
+
 export const isJazTool = (name: string | undefined, tools: string[]) =>
   !!name && tools.includes(name.replace(prefixes, ''))
 

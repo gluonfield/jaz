@@ -1,14 +1,14 @@
 import type { BundleKind, PendingAppDraft } from '@/lib/api/apps'
 import type { PublishedAppRef } from '@/lib/sidePanelTabs'
-import { isRunningToolStatus, type DisplayToolCall } from '@/components/session/toolPresentation'
-import { isJazTool } from '@/components/session/toolVisibility'
+import type { ACPToolCall, SessionEvent } from '@/lib/api/types'
+import { isJazTool, isRunningToolStatus } from '@/lib/toolVisibility'
 
 // What create_artifact returned: the saved artifact, or a draft held until the
 // user approves its capabilities.
 type AppToolResult = { app: PublishedAppRef & { kind: BundleKind } } | { draft: PendingAppDraft }
 
 export type AppDeliverable = 'saving' | AppToolResult
-export type AppCall = Pick<DisplayToolCall, 'tool_name' | 'title' | 'raw_input' | 'raw_output' | 'status'>
+export type AppCall = Pick<ACPToolCall, 'tool_name' | 'title' | 'mcp' | 'raw_output' | 'status'> & { raw_input?: unknown }
 
 const MAX_EXTRACT_DEPTH = 6
 
@@ -16,11 +16,14 @@ const MAX_EXTRACT_DEPTH = 6
 const APP_TOOLS = ['create_artifact', 'publish_app', 'prepare_app_draft']
 
 export function isAppToolCall(call: AppCall): boolean {
-  const name = call.tool_name || call.title
+  const input = asRecord(typeof call.raw_input === 'string' ? parseJsonString(call.raw_input) : call.raw_input)
+  const server = call.mcp?.server_id ?? input?.server
+  if (server && server !== 'jaztools') return false
+  const tool = call.mcp?.tool ?? input?.tool
+  const name = call.tool_name || (server && typeof tool === 'string' ? tool : call.title?.replace(/^(?:MCP Tool |jaztools: )/, ''))
   if (isJazTool(name, APP_TOOLS)) return true
   if (!isJazTool(name, ['call_tool'])) return false
-  const input = typeof call.raw_input === 'string' ? parseJsonString(call.raw_input) : call.raw_input
-  const wrapped = asRecord(input)?.name
+  const wrapped = input?.name ?? asRecord(input?.arguments)?.name
   return typeof wrapped === 'string' && isJazTool(wrapped, APP_TOOLS)
 }
 
@@ -29,6 +32,15 @@ export function appDeliverable(call: AppCall): AppDeliverable | null {
   if (isRunningToolStatus(call.status)) return 'saving'
   if (call.status && call.status !== 'completed') return null
   return parseAppToolOutput(call.raw_output)
+}
+
+export function completedAppResults(event: SessionEvent, threadId: string) {
+  if (event.type !== 'acp_tool' || event.session_id !== threadId || event.acp?.id !== threadId) return []
+  return (event.acp.tool_calls ?? []).flatMap((call) => {
+    if (!call.id || call.status !== 'completed' || !isAppToolCall(call)) return []
+    const result = parseAppToolOutput(call.raw_output)
+    return result ? [{ id: call.id, result }] : []
+  })
 }
 
 function asRecord(v: unknown): Record<string, unknown> | null {

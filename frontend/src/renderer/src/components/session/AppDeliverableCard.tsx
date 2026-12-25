@@ -11,7 +11,7 @@ import { ArtifactPanelContext } from '@/lib/artifactPanel'
 import { installFolder } from '@/lib/desktopApps'
 import { keys } from '@/lib/query/keys'
 import type { PublishedAppRef } from '@/lib/sidePanelTabs'
-import { isAppDraftExpired, type AppDeliverable } from '@/components/session/appTool'
+import { isAppDraftExpired, type AppDeliverable } from '@/lib/appTool'
 
 function Card({ icon, title, note, noteTitle, children }: { icon: ReactNode; title: string; note: string; noteTitle?: string; children?: ReactNode }) {
   return (

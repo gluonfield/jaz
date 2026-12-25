@@ -2,16 +2,20 @@
 SELECT CAST(COALESCE((SELECT seq FROM thread_history_heads WHERE thread_id = sqlc.arg(thread_id)), 0) AS INTEGER);
 
 -- name: CanonicalHistoryWindow :many
-SELECT * FROM transcript_window
-WHERE thread_id = sqlc.arg(thread_id) AND seq < sqlc.arg(before_seq)
-  AND (NOT sqlc.arg(chat_only) OR chat_visible = 1)
+SELECT w.* FROM transcript_window w
+WHERE w.thread_id = sqlc.arg(thread_id) AND w.seq < sqlc.arg(before_seq)
+  AND (NOT sqlc.arg(chat_only) OR chat_visible = 1 OR EXISTS (
+    SELECT 1 FROM bot_artifact_calls a WHERE a.thread_id = w.thread_id AND a.history_seq = w.seq
+  ))
 ORDER BY seq DESC
 LIMIT sqlc.arg(limit_count);
 
 -- name: CanonicalHistoryDelta :many
-SELECT * FROM transcript_window
-WHERE thread_id = sqlc.arg(thread_id) AND seq > sqlc.arg(after_seq)
-  AND (NOT sqlc.arg(chat_only) OR chat_visible = 1)
+SELECT w.* FROM transcript_window w
+WHERE w.thread_id = sqlc.arg(thread_id) AND w.seq > sqlc.arg(after_seq)
+  AND (NOT sqlc.arg(chat_only) OR chat_visible = 1 OR EXISTS (
+    SELECT 1 FROM bot_artifact_calls a WHERE a.thread_id = w.thread_id AND a.history_seq = w.seq
+  ))
 ORDER BY seq
 LIMIT sqlc.arg(limit_count);
 
@@ -30,7 +34,8 @@ WHERE e.thread_id = sqlc.arg(thread_id) AND e.type = 'acp'
 ORDER BY e.seq DESC LIMIT 1;
 
 -- name: CanonicalHistoryEvents :many
-SELECT e.thread_id, h.seq, h.source_seq, e.projection_key, e.projection_op, e.type, e.content, e.acp, e.plan, e.permission, e.created_at_ms
+SELECT e.thread_id, h.seq, h.source_seq, e.projection_key, e.projection_op, e.type, e.content, e.acp, e.plan, e.permission, e.created_at_ms,
+  CAST(EXISTS (SELECT 1 FROM bot_artifact_calls a WHERE a.thread_id = e.thread_id AND a.seq = e.seq) AS INTEGER) AS artifact_call
 FROM thread_history h
 JOIN session_events e ON e.thread_id = h.thread_id AND e.seq = h.source_seq
 WHERE h.thread_id = sqlc.arg(thread_id) AND h.is_message = 0

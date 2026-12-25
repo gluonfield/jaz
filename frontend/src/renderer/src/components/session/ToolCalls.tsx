@@ -1,10 +1,10 @@
 import type { DisplayToolCall } from './toolPresentation'
 import type { ReactNode } from 'react'
 import { AppDeliverableCard } from './AppDeliverableCard'
-import { appDeliverable } from './appTool'
+import { appDeliverable } from '@/lib/appTool'
 import { ArtifactBlock } from './ArtifactBlock'
 import { ToolDisclosure } from './ToolDisclosure'
-import { isWidgetToolName } from './toolVisibility'
+import { isWidgetToolName } from '@/lib/toolVisibility'
 
 interface ToolCallItem {
   key: string

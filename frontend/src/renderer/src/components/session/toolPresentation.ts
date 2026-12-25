@@ -1,4 +1,5 @@
 import { mcpLabel } from '@/lib/mcpApps'
+import { isRunningToolStatus } from '@/lib/toolVisibility'
 import type { ACPToolCall, ACPToolContent, MCPInvocation } from '@/lib/api/types'
 import { normalized } from './TranscriptUtils'
 
@@ -36,9 +37,7 @@ export interface ToolPresentation {
   preview?: ToolPreview
 }
 
-export function isRunningToolStatus(status?: string): boolean {
-  return ['pending', 'in_progress', 'in-progress', 'running'].includes(normalized(status))
-}
+export { isRunningToolStatus }
 
 const toolNames: Record<string, { category?: ToolCategory; label: string }> = {
   agent: { label: 'Agent' },

@@ -22,21 +22,24 @@ button, input, select, textarea {
   font: inherit;
 }
 
-button {
-  min-height: 40px;
+:where(button) {
   border-radius: var(--border-radius-md);
   border: .5px solid var(--color-border-secondary);
   background: transparent;
   color: var(--color-ink);
-  padding: 0 14px;
   cursor: pointer;
 }
 
-button:hover {
+:where(button:not([class], [style])) {
+  min-height: 40px;
+  padding: 0 14px;
+}
+
+:where(button:hover) {
   background: var(--color-surface-2);
 }
 
-button:active {
+:where(button:active) {
   transform: scale(.98);
 }
 

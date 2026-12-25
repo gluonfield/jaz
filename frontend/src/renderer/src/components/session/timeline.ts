@@ -8,7 +8,7 @@ import { isPresentedApp } from '@/lib/mcpApps'
 import { taskSurfaceFromEvent } from '@/lib/taskSurface'
 import { messageText } from '@/lib/messageText'
 import { isParentChildACPEvent, sessionEventCoalesceKey } from '@/lib/sessionEvents'
-import { appDeliverable, type AppDeliverable } from '@/components/session/appTool'
+import { appDeliverable, type AppDeliverable } from '@/lib/appTool'
 import { mcpInvocation, type DisplayToolCall } from './toolPresentation'
 import { hasPermissionSurface, normalized } from './TranscriptUtils'
 

@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import { liveArtifacts } from './artifactDelivery'
 import { QueryClient } from '@tanstack/react-query'
 import { keys } from '@/lib/query/keys'
-import { isAppDraftExpired, isAppToolCall, parseAppToolOutput } from './appTool.ts'
+import { isAppDraftExpired, isAppToolCall, parseAppToolOutput } from '@/lib/appTool'
 
 test('create_artifact and the names saved transcripts used for it are recognised directly, prefixed and through deferred call_tool', () => {
   for (const tool of ['create_artifact', 'publish_app', 'prepare_app_draft']) {
@@ -55,6 +55,9 @@ test('a saved app and an app held for approval are read from every agent envelop
 })
 
 test('a similarly named plugin tool cannot deliver a saved artifact', () => {
+  expect(isAppToolCall({ title: 'MCP Tool other.create_artifact' })).toBe(false)
+  expect(isAppToolCall({ title: 'MCP Tool create_artifact', mcp: { server_id: 'other', tool: 'create_artifact' } })).toBe(false)
+  expect(isAppToolCall({ title: 'MCP Tool create_artifact', raw_input: { server: 'other', tool: 'create_artifact' } })).toBe(false)
   expect(isAppToolCall({ tool_name: 'other.create_artifact' })).toBe(false)
   expect(isAppToolCall({ tool_name: 'other.create_artifact', title: 'create_artifact' })).toBe(false)
   expect(isAppToolCall({ tool_name: 'other.call_tool', raw_input: { name: 'create_artifact' } })).toBe(false)
@@ -64,7 +67,7 @@ test('a similarly named plugin tool cannot deliver a saved artifact', () => {
 test('a live completion opens once in its own thread and never on a replay, snapshot, draft or failure', () => {
   const client = new QueryClient()
   const detail = keys.appDetail('a')
-  const call = { id: 'save', tool_name: 'create_artifact', status: 'completed', raw_output: { app_id: 'a', title: 'Report' } }
+  const call = { id: 'save', title: 'MCP Tool create_artifact', status: 'completed', raw_output: JSON.stringify({ app_id: 'a', title: 'Report' }) }
   const event = { type: 'acp_tool', session_id: 'thread', acp: { id: 'thread', tool_calls: [call] } }
   const update = (changes) => ({ ...event, acp: { ...event.acp, tool_calls: [{ ...call, ...changes }] } })
   const prior = update({ id: 'hydrated' })

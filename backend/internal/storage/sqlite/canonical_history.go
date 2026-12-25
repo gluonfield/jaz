@@ -184,12 +184,14 @@ func readCanonicalEvents(ctx context.Context, queries *eventdb.Queries, id strin
 		if err != nil {
 			return nil, err
 		}
-		if chatOnly && event.Artifact != nil && !event.Artifact.Presented {
-			visible, err := queries.ArtifactChatVisibility(ctx, eventdb.ArtifactChatVisibilityParams{ThreadID: id, Seq: row.SourceSeq})
+		if chatOnly || row.ArtifactCall != 0 {
+			keep, err := projectChatArtifact(ctx, queries, &event)
 			if err != nil {
 				return nil, err
 			}
-			event.Artifact.Presented = visible != 0
+			if !keep {
+				continue
+			}
 		}
 		if event.ProjectionKey == "" {
 			event.SourceSeq = row.SourceSeq

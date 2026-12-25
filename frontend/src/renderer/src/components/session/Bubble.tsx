@@ -11,7 +11,7 @@ import { MessageAttachments, type MessageAttachment } from '@/components/session
 import { MessageContexts } from './MessageContexts'
 import { ThinkingBlock } from './ThinkingBlock'
 import { ToolCalls } from './ToolCalls'
-import { isHiddenToolName } from './toolVisibility'
+import { isHiddenToolName } from '@/lib/toolVisibility'
 
 type ToolBlock = Extract<MessageBlock, { type: 'tool' }>
 

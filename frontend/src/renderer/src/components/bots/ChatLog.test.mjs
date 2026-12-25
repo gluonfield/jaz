@@ -7,6 +7,15 @@ const rendered = new Promise((resolve, reject) => {
 })
 afterAll(() => worker.terminate())
 
+test('a title-only ACP save renders an openable artifact before the bot reply', async () => {
+  const { deliveryHTML } = await rendered
+  expect(deliveryHTML).toContain('World clock')
+  expect(deliveryHTML).toContain('Saved to your Artifacts')
+  expect(deliveryHTML).toContain('>Open</button>')
+  expect(deliveryHTML.indexOf('World clock')).toBeLessThan(deliveryHTML.indexOf('Here is the draft'))
+  expect(deliveryHTML).not.toContain('MCP Tool')
+})
+
 test('bot Markdown waits for a path grant and keeps ambient credentials out of the image URL', async () => {
   const { pending, granted, requests } = await rendered
   const path = '/workspace/.worktrees/design/light.png'

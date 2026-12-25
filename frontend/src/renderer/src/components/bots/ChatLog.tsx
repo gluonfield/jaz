@@ -1,5 +1,6 @@
 import { memo, use, useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react'
 import { MCPAppResult } from '@/components/apps/MCPAppResult'
+import { AppDeliverableCard } from '@/components/session/AppDeliverableCard'
 import { DeliveryStatus, SendingStatus } from '@/components/session/DeliveryStatus'
 import { PresentedContent } from '@/components/session/PresentedContent'
 import { MessageActions } from '@/components/session/MessageActions'
@@ -130,6 +131,8 @@ export function ChatLog({
               <SystemEventRow event={entry.event} onOpen={entry.event.loop_created ? onOpenRoutines : undefined} />
             ) : entry.kind === 'app' ? (
               <MCPAppResult app={entry.app} />
+            ) : entry.kind === 'deliverable' ? (
+              <AppDeliverableCard result={entry.result} />
             ) : entry.kind === 'artifact' ? (
               entry.event.artifact ? <PresentedContent presentation={entry.event.artifact} onSendPrompt={onSendPrompt} /> : null
             ) : entry.kind === 'question' ? (

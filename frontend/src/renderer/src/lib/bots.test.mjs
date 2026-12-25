@@ -90,6 +90,20 @@ describe('bot chat log', () => {
     expect(botChat([], events, self, opens).entries.map((entry) => entry.kind)).toEqual(['activity', 'app'])
   })
 
+  test('only the bot’s completed saves and approval requests belong in chat', () => {
+    const save = { id: 'save', status: 'completed', title: 'jaztools: create_artifact', raw_output: { app_id: 'clock', title: 'Clock' } }
+    const draft = { id: 'draft', status: 'completed', raw_input: { server: 'jaztools', tool: 'call_tool', arguments: { name: 'create_artifact' } }, raw_output: { draft_id: 'pending', bundle_sha256: 'hash' } }
+    const receipt = (call, id = self.id) => event(1, { type: 'acp_tool', acp: { id, tool_calls: [call] } })
+    const { entries } = botChat([], [
+      receipt({ ...save, status: 'in_progress' }),
+      receipt({ ...save, status: 'failed' }),
+      receipt(save, 'child'),
+      receipt(save),
+      receipt(draft),
+    ], self, [])
+    expect(entries.map(({ result }) => result.app?.id ?? result.draft?.draft_id)).toEqual(['clock', 'pending'])
+  })
+
   test('artifacts retain their source event and public deliveries survive pages without turn context', () => {
     const legacy = event(2, { type: 'artifact', artifact: { title: 'Original map', widget_code: '<svg></svg>', presented: true } })
     const privateMap = event(4, { type: 'artifact', artifact: { title: 'Private map', widget_code: '<svg></svg>' } })

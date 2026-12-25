@@ -1,5 +1,6 @@
 import type { ACPPermission, Attachment, Bot, BotActivityEvent, BotAvatar, BotColor, BotFileName, BotOwed, BotOwedThread, BotShape, BotThreadActivity, MCPAppEvent, MCPEntrypoint, MessageDelivery, SessionEvent } from '@/lib/api/types'
 import { contextChips, messageContexts } from '@/lib/messageBlocks'
+import { completedAppResults, type AppDeliverable } from '@/lib/appTool'
 import type { ComposerContext, ReplyTarget } from '@/lib/messageContext'
 import { messageText } from '@/lib/messageText'
 import { isPresentedApp } from '@/lib/mcpApps'
@@ -265,6 +266,7 @@ export type ChatEntry = { localId?: string; eventSeq?: number; seq?: number; anc
   | { kind: 'bot'; key: string; at: string; botId?: string; name: string; text: string }
   | { kind: 'activity'; key: string; at: string; event: SessionEvent }
   | { kind: 'app'; key: string; at: string; app: MCPAppEvent }
+  | { kind: 'deliverable'; key: string; at: string; result: AppDeliverable }
   | { kind: 'artifact'; key: string; at: string; event: SessionEvent }
   | { kind: 'question'; key: string; at: string; event: SessionEvent; answer?: ACPPermission }
 )
@@ -368,6 +370,10 @@ export function botChat(
       entries.push({ kind: 'app', ...source, app: event.mcp_app })
     } else if (event.type === 'artifact' && event.artifact?.presented) {
       entries.push({ kind: 'artifact', ...source, event })
+    } else if (event.type === 'acp_tool') {
+      for (const { id, result } of completedAppResults(event, self.id)) {
+        entries.push({ kind: 'deliverable', ...source, key: `app:${id}`, result })
+      }
     } else if (event.type === 'permission_request' && event.permission && hasPermissionSurface(event.permission)) {
       // A question asked again replaces its card; the latest one is answered.
       const asked = questions.get(event.permission.id)

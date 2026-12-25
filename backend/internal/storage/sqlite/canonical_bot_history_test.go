@@ -1,9 +1,12 @@
 package sqlite
 
 import (
+	"encoding/json"
 	"fmt"
 	"io/fs"
+	"slices"
 	"testing"
+	"time"
 
 	"github.com/pressly/goose/v3"
 
@@ -11,6 +14,95 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	"github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/eventdb"
 )
+
+func TestBotHistoryKeepsOnlyUserFacingArtifactReceipts(t *testing.T) {
+	store, err := New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	bot, err := store.CreateSession(storage.CreateSession{SourceType: storage.SourceBot})
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now().UTC().Add(-time.Minute)
+	if err := store.AppendMessageRecords(bot.ID, storage.Message{Role: "user", FromUser: true, Content: "Make a clock", CreatedAt: start}); err != nil {
+		t.Fatal(err)
+	}
+	save := sessionevents.ACPToolCall{
+		ID: "save", Title: "MCP Tool create_artifact", Status: "completed",
+		RawOutput: json.RawMessage(`"{\"app_id\":\"clock\",\"title\":\"Clock\"}"`),
+	}
+	draft := sessionevents.ACPToolCall{
+		ID: "draft", ToolName: "mcp__jaztools__call_tool", Status: "completed",
+		RawInput:  map[string]any{"name": "create_artifact", "arguments": map[string]any{"html": "private source"}},
+		RawOutput: json.RawMessage(`{"draft_id":"approval","bundle_sha256":"hash"}`),
+	}
+	tool := func(second int, call sessionevents.ACPToolCall) sessionevents.Event {
+		return sessionevents.Event{Type: "acp_tool", At: start.Add(time.Duration(second) * time.Second),
+			ACP: &sessionevents.ACPEvent{ID: bot.ID, ToolCalls: []sessionevents.ACPToolCall{call}}}
+	}
+	plugin := save
+	plugin.ID, plugin.ToolName = "plugin", "mcp__other__create_artifact"
+	unrelated := save
+	unrelated.ID, unrelated.Title = "other", "Search tools"
+	unrelated.RawInput = map[string]any{"tool": "create_artifact"}
+	failed := save
+	failed.ID, failed.Status = "failed", "failed"
+	peer := save
+	peer.ID = "private"
+	second := peer
+	second.ID = "private-again"
+	if err := store.AppendSessionEvents(bot.ID, tool(1, failed), tool(2, save), tool(3, draft), tool(4, plugin), tool(4, unrelated),
+		sessionevents.Event{Type: sessionevents.TypeBotActivity, At: start.Add(5 * time.Second), BotActivity: &sessionevents.BotActivityEvent{Kind: "message_received"}},
+		tool(6, peer), tool(7, second)); err != nil {
+		t.Fatal(err)
+	}
+	page, err := store.LoadTranscriptPage(t.Context(), bot.ID, storage.TranscriptPageRequest{Turns: 1, ChatOnly: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !page.HasEarlier || page.BeforeEventSeq == 0 {
+		t.Fatal("a page of private results lost its continuation")
+	}
+	replay, _, err := store.LoadCanonicalEvents(t.Context(), bot.ID, 0, page.ServerHead)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(events []sessionevents.Event, chatOnly bool) {
+		t.Helper()
+		var ids []string
+		for _, event := range events {
+			if event.ACP == nil {
+				continue
+			}
+			for _, call := range event.ACP.ToolCalls {
+				if !chatOnly && call.ToolName != "create_artifact" && (call.ID == failed.ID || call.ID == plugin.ID || call.ID == unrelated.ID) {
+					continue
+				}
+				if call.ToolName != "create_artifact" || call.RawInput != nil || len(call.RawOutput) == 0 {
+					t.Fatalf("expected a receipt only, got %+v", call)
+				}
+				ids = append(ids, call.ID)
+			}
+		}
+		if !slices.Equal(ids, []string{"save", "draft"}) {
+			t.Fatalf("delivered = %v", ids)
+		}
+	}
+	check(replay, false)
+	for _, request := range []storage.TranscriptPageRequest{
+		{Limit: 10, ChatOnly: true},
+		{Limit: 10, ChatOnly: true, AfterSeq: new(int64), HistoryRevision: page.HistoryRevision},
+		{Turns: 10, ChatOnly: true},
+	} {
+		page, err := store.LoadTranscriptPage(t.Context(), bot.ID, request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		check(page.Events, true)
+	}
+}
 
 func TestCanonicalBotHistorySurvivesPrivateToolTailAndCompaction(t *testing.T) {
 	store, err := New(t.TempDir())

@@ -153,17 +153,19 @@ func turnHistory(ctx context.Context, tx *sql.Tx, id string, request storage.Tra
 		if decodeErr != nil {
 			return storage.TranscriptPage{}, decodeErr
 		}
-		if request.ChatOnly && event.Artifact != nil && !event.Artifact.Presented {
-			visible, err := events.ArtifactChatVisibility(ctx, eventdb.ArtifactChatVisibilityParams{ThreadID: id, Seq: event.Seq})
+		if request.ChatOnly {
+			keep, err := projectChatArtifact(ctx, events, &event)
 			if err != nil {
 				return storage.TranscriptPage{}, err
 			}
-			event.Artifact.Presented = visible != 0
+			if !keep {
+				continue
+			}
 		}
 		page.Events = append(page.Events, event)
 	}
-	if eventsMore && len(page.Events) > 0 {
-		page.BeforeEventSeq = page.Events[0].Seq
+	if eventsMore && len(eventRows) > 0 {
+		page.BeforeEventSeq = eventRows[len(eventRows)-1].Seq
 	}
 	page.HasEarlier = eventsMore || messageHasEarlier
 	page.LatestEventSeq, err = events.LatestSessionEventSeq(ctx, id)
@@ -171,6 +173,32 @@ func turnHistory(ctx context.Context, tx *sql.Tx, id string, request storage.Tra
 		return storage.TranscriptPage{}, err
 	}
 	return page, nil
+}
+
+func projectChatArtifact(ctx context.Context, queries *eventdb.Queries, event *sessionevents.Event) (bool, error) {
+	if event.Type != "acp_tool" && (event.Artifact == nil || event.Artifact.Presented) {
+		return true, nil
+	}
+	visible, err := queries.ArtifactChatVisibility(ctx, eventdb.ArtifactChatVisibilityParams{ThreadID: event.SessionID, Seq: event.Seq})
+	if err != nil {
+		return false, err
+	}
+	if event.Artifact != nil {
+		event.Artifact.Presented = visible != 0
+		return true, nil
+	}
+	if visible == 0 {
+		return false, nil
+	}
+	call := event.ACP.ToolCalls[0]
+	event.Content = ""
+	event.ACP = &sessionevents.ACPEvent{
+		ID: event.SessionID,
+		ToolCalls: []sessionevents.ACPToolCall{{
+			ID: call.ID, ToolName: protocol.ToolCreateArtifact, Status: call.Status, RawOutput: call.RawOutput,
+		}},
+	}
+	return true, nil
 }
 
 func loadTranscriptEventRows(

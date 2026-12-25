@@ -13,9 +13,9 @@ import (
 
 const artifactChatVisibility = `-- name: ArtifactChatVisibility :one
 WITH artifact AS (
-  SELECT origin.content, origin.created_at_ms
+  SELECT CASE WHEN origin.type = 'artifact' THEN origin.content END AS content, origin.created_at_ms
   FROM session_events AS origin
-  WHERE origin.thread_id = ?1 AND origin.seq = ?2 AND origin.type = 'artifact'
+  WHERE origin.thread_id = ?1 AND origin.seq = ?2 AND origin.type IN ('artifact', 'acp_tool')
 ), message_boundary AS (
   SELECT messages.created_at_ms,
     messages.from_user = 1 AND messages.created_at_ms < (SELECT created_at_ms FROM artifact) AS visible

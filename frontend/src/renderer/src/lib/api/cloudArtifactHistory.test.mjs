@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from 'bun:test'
 import { deriveSessionView } from '@/components/session/sessionView'
 import { buildTimeline, classifyTurnItems } from '@/components/session/timeline'
+import { botChat } from '@/lib/bots'
 import { mergeSessionEvent } from '@/lib/sessionEvents'
 import { completeLatestHistory, mergeLatestHistory, reconcileLiveHistory } from '@/lib/sessionHistory'
 import { fixture, replace, restoreCloudApiGlobals } from './cloudTestFixture'
@@ -81,11 +82,14 @@ test.each([['Desktop proxy', 1], ['Web', 2]])('%s keeps Cloud cards across SSE a
     const view = deriveSessionView(history, live)
     const timeline = buildTimeline(history.messages, view.displayEvents, id, true)
     const { resultItems } = classifyTurnItems(timeline.chronological, timeline.pendingPermissionIds, new Map())
-    return resultItems.flatMap((item) => {
+    const results = resultItems.flatMap((item) => {
       if (item.kind === 'event' && item.event.type === 'artifact') return [item.event.artifact.artifact.title]
       if (item.kind === 'app') return [item.result.app]
       return []
     })
+    const chat = botChat(history.messages, view.displayEvents, { id, name: 'Bot' }, [])
+    expect(chat.entries.map((entry) => entry.kind === 'artifact' ? entry.event.artifact.artifact.title : entry.result.app)).toEqual(results)
+    return results
   }
   const start = await api.getSessionMessagesPage(id)
   expect(cards(start, [])).toEqual(['Draft report', 'Archive'])

@@ -45,9 +45,11 @@ func (q *Queries) CanonicalBotStatus(ctx context.Context, arg CanonicalBotStatus
 }
 
 const canonicalHistoryDelta = `-- name: CanonicalHistoryDelta :many
-SELECT thread_id, seq, bytes, chat_visible FROM transcript_window
-WHERE thread_id = ?1 AND seq > ?2
-  AND (NOT ?3 OR chat_visible = 1)
+SELECT w.thread_id, w.seq, w.bytes, w.chat_visible FROM transcript_window w
+WHERE w.thread_id = ?1 AND w.seq > ?2
+  AND (NOT ?3 OR chat_visible = 1 OR EXISTS (
+    SELECT 1 FROM bot_artifact_calls a WHERE a.thread_id = w.thread_id AND a.history_seq = w.seq
+  ))
 ORDER BY seq
 LIMIT ?4
 `
@@ -93,7 +95,8 @@ func (q *Queries) CanonicalHistoryDelta(ctx context.Context, arg CanonicalHistor
 }
 
 const canonicalHistoryEvents = `-- name: CanonicalHistoryEvents :many
-SELECT e.thread_id, h.seq, h.source_seq, e.projection_key, e.projection_op, e.type, e.content, e.acp, e.plan, e.permission, e.created_at_ms
+SELECT e.thread_id, h.seq, h.source_seq, e.projection_key, e.projection_op, e.type, e.content, e.acp, e.plan, e.permission, e.created_at_ms,
+  CAST(EXISTS (SELECT 1 FROM bot_artifact_calls a WHERE a.thread_id = e.thread_id AND a.seq = e.seq) AS INTEGER) AS artifact_call
 FROM thread_history h
 JOIN session_events e ON e.thread_id = h.thread_id AND e.seq = h.source_seq
 WHERE h.thread_id = ?1 AND h.is_message = 0
@@ -118,6 +121,7 @@ type CanonicalHistoryEventsRow struct {
 	Plan          sql.NullString `json:"plan"`
 	Permission    sql.NullString `json:"permission"`
 	CreatedAtMs   int64          `json:"created_at_ms"`
+	ArtifactCall  int64          `json:"artifact_call"`
 }
 
 func (q *Queries) CanonicalHistoryEvents(ctx context.Context, arg CanonicalHistoryEventsParams) ([]CanonicalHistoryEventsRow, error) {
@@ -152,6 +156,7 @@ func (q *Queries) CanonicalHistoryEvents(ctx context.Context, arg CanonicalHisto
 			&i.Plan,
 			&i.Permission,
 			&i.CreatedAtMs,
+			&i.ArtifactCall,
 		); err != nil {
 			return nil, err
 		}
@@ -178,9 +183,11 @@ func (q *Queries) CanonicalHistoryHead(ctx context.Context, threadID string) (in
 }
 
 const canonicalHistoryWindow = `-- name: CanonicalHistoryWindow :many
-SELECT thread_id, seq, bytes, chat_visible FROM transcript_window
-WHERE thread_id = ?1 AND seq < ?2
-  AND (NOT ?3 OR chat_visible = 1)
+SELECT w.thread_id, w.seq, w.bytes, w.chat_visible FROM transcript_window w
+WHERE w.thread_id = ?1 AND w.seq < ?2
+  AND (NOT ?3 OR chat_visible = 1 OR EXISTS (
+    SELECT 1 FROM bot_artifact_calls a WHERE a.thread_id = w.thread_id AND a.history_seq = w.seq
+  ))
 ORDER BY seq DESC
 LIMIT ?4
 `

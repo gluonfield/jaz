@@ -1,4 +1,7 @@
 import { expect, test } from 'bun:test'
+import { writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { hiddenElectron } from '../../../../scripts/fixtures/offscreen.mjs'
 import { buildArtifactCSP, buildArtifactDocument, forwardCanvasWheel } from './artifactDocument'
 import { artifactErrorForDisplay, artifactFrameHeight, canOpenFrameLink, createHeightThrottle, parseArtifactToolArgs, resolvePluginAssetRelpath, sanitizeAssetOrigin } from './artifacts'
 import bridgeScript from '../../../../../protocol/artifacthost/bridge.js?raw'
@@ -9,6 +12,29 @@ import widgetCSS from '../../../../../protocol/artifacthost/widget.css?raw'
 
 const hostTokens = tokensCSS + scrollbarCSS
 const hostBridge = bridgeScript + scrollbarScript
+
+test('the widget host respects compact controls and keeps bare buttons usable', async () => {
+  const code = `<style>.tick { width:20px; height:20px; padding:0 }</style>
+    <button class="tick" aria-label="Done"></button>
+    <button style="width:24px;height:24px;padding:0" aria-label="Add"><svg width="12" height="12"></svg></button>
+    <button>Continue</button>`
+  const html = buildArtifactDocument({ title: 'Checklist', code, loadingMessages: [] }, '')
+  const { seen, result } = await hiddenElectron('widget-controls', 'offscreen-main.mjs', async (output) => {
+    await writeFile(join(output, 'renderer.js'), `
+      window.scenario = async () => {
+        const frame = document.createElement('iframe')
+        frame.srcdoc = ${JSON.stringify(html)}
+        const loaded = new Promise(resolve => frame.onload = resolve)
+        document.body.append(frame)
+        await loaded
+        return Array.from(frame.contentDocument.querySelectorAll('button'), b => [b.offsetWidth, b.offsetHeight])
+      }
+    `)
+  }, { timeout: 45_000 })
+  expect(seen).toBe(false)
+  expect(result.slice(0, 2)).toEqual([[20, 20], [24, 24]])
+  expect(result[2][1]).toBeGreaterThanOrEqual(40)
+}, 60_000)
 
 test('a streaming show_widget call renders from html, and from widget_code in older transcripts', () => {
   const shown = { title: 'Clock', code: '<svg></svg>', loadingMessages: ['Winding'] }

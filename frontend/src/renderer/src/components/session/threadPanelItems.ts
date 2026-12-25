@@ -1,7 +1,7 @@
 import { Marked } from 'marked'
 import { documentFormat, findFileReferences, type FileReference } from '@shared/fileReader'
 import { itemLabel } from '@/components/canvas/board'
-import { savedArtifact, type AppCall } from '@/components/session/appTool'
+import { savedArtifact, type AppCall } from '@/lib/appTool'
 import type { CanvasDocument } from '@/lib/api/canvas'
 import type { ChatMessage, Session, SessionEvent } from '@/lib/api/types'
 import { standaloneFileReference } from '@/lib/markdownDocuments'
